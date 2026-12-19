@@ -3043,6 +3043,89 @@ table hash moves. No save, scene or cooked format changes.
 
 ## v134
 
+A view rights itself after a tilted crossing. `camera/CameraRightingState.h` is new: a World
+resource beside `CameraTiltState`, with `ViewLean`, `RigCrossing`, `LeanAfterCrossing`, `EaseLean`
+and `LeanedPose`; `PresentCameraView` takes the camera's rig. `FrameRelocation` gains `PoseMapping`
+and `Tick`, and `FrameRelocations` `SetTicksRun`; a host that drives its own ticks calls
+`SetFrameRelocationsTicksRun` after each with the ticks the clock has run. `TransformHistory.h`
+gains `ShiftNotYetDrawn`, `IsDrawnBeforeTiltingCrossing` and `RequestTransformHistorySnapForSerial`;
+a camera system that writes its own pitch from a `LookOrientation` holds it while the second is
+true. `TurnAt` is in `RelocationTurns.h`. `MeasuredFrom` is in `CameraViewOffset.h` and
+`SmoothStep` in `math/Smoothing.h`. `AdmitsStraddleThrough` is gone from `StraddlingMeshes.h` for
+`ShowsWayThroughTo` in `RecentLinkExits.h`. No component, save, scene, cooked or wire format changes.
+
+## v135
+
+The debug overlay owns its window's input instead of sharing it. `PlatformServices` gains
+`TextInput`, a `WindowTextInput` (`platform/WindowTextInput.h`, new): the only caller of SDL's text
+input, so a host that called `SDL_StartTextInput` itself holds it there. `UiService` takes one
+after its window. `ImGuiDebugOverlay` loses `ProcessSdlEvent` and `IsCapturingInput` for `Input()`,
+a `DebugOverlayInput` (`debug/DebugOverlayInput.h`, new) whose `Mode()` answers the second; its
+constructor takes the frame loop and the text input. Also new: `debug/ImGuiSdlInput.h` and
+`platform/SystemCursors.h`. ImGui's SDL backend is no longer in the engine, and without
+`SENCHA_ENABLE_DEBUG_UI` neither is ImGui. A panel is written as before. No component, save, scene,
+cooked or wire format changes.
+
+## v136
+
+A link says how far a character is sure to rise out of an end that lies in a floor. `WorldLink` gains
+`MinimumExitRise` and `ResolvedLink` a copy of it. New: `math/MinimumRise.h` (`VelocityRisingAtLeast`,
+`RiseClearsRim`, `RiseToReachRim`) and, in `WorldLinkValidation.h`, `LinkRule::ExitRiseInvalid` and
+`LinkRule::ExitRiseTooLow`; `LetsTravellerOut` stands beside `LetsTravellerIn`. `ValidateAuthoredLinks`
+takes the height of the character that walks the level. A scene written without the field loads with
+the default, 1 m. Cooked worlds and levels that hold a link recook, by the component's schema
+fingerprint. No save or wire format changes.
+
+## v137
+
+Opening the debug overlay pauses the game, beside the pause menu. `PauseState` takes a
+`PauseRequest` (`None`, `InputOnly`, `SuspendSimulation`) from each `PauseSource` (`Shell`,
+`Diagnostics`) and works the pause out from them: `PausePhase`, `PausePolicy`, `PauseTransition`,
+`Phase`, `SetPolicy`, `GetPolicy`, `Effective` and `HasPendingRequest` are gone for `Request`,
+`IsPaused` and `SuspendsSimulation`. `Apply` returns nothing and takes the contexts as a pointer,
+null in a world without input mapping. A game that set the policy calls
+`PauseMenu::SetPauseWhileOpen`; `PauseMenu::Update` takes no arguments, and the engine applies what
+it asked for before the next frame's ticks. `Engine::Pause` and `Engine::Back` exist without
+`SENCHA_ENABLE_UI`. `EngineConsoleConfig` gains `PauseOnOpen`, which `console.pause_on_open` writes,
+so `RegisterConsoleCVars` takes the config by reference. `DebugOverlayInput` gains `HandleBack` and
+`ImGuiSdlInput` `IsPopupOpen`. No component, save, scene, cooked or wire format changes.
+
+## v138
+
+The debug overlay owns its windows, and one can stay on screen while playing. An `IDebugPanel` no
+longer calls `ImGui::Begin` and `End`: `Draw` is gone for `Describe`, which returns a
+`DebugWindowDesc` (id, title, default size, whether it starts open), and `DrawContents`, the inside
+of the window; `OnOverlayOpened` may be overridden. A panel starts closed unless it says otherwise,
+and opens from the overlay's toolbar. `DebugOverlayMode` moves to `debug/DebugOverlayMode.h` (new)
+and gains `Passive`, so a caller that compared it with `Interactive` asks `TakesInput`.
+`DebugOverlayInput` takes the overlay's `DebugWindowSet`, `DebugService` gains `TimesOpened`, and
+`ImGuiDebugOverlay::AddPanel` returns nothing. Also new: `debug/DebugOverlayView.h`,
+`debug/DebugWindowSet.h`, `debug/DebugWindowPlacement.h` and `math/geometry/2d/RectPlacement.h`. No
+component, save, scene, cooked or wire format changes.
+
+## v139
+
+The debug overlay has a look of its own and a whole-number scale. `DebugWindowDesc::DefaultSize` is
+the size at `debug.ui.scale` 1, and the overlay multiplies it. A panel takes a colour for text that
+means something from `DebugColors` (`debug/DebugOverlayColors.h`, new), in linear colour as the
+swapchain expects. `ImGuiDebugOverlay` takes the scale before its log, `FindDebugWindowRect` the
+spacing between windows, and `EngineConsoleBuiltins` gains `ReadDebugUiScale`. Also new:
+`debug/DebugOverlayStyle.h`, `debug/DebugOverlayToolbar.h`, `debug/DebugUiScale.h` and
+`math/SrgbColor.h`, the one sRGB conversion. No component, save, scene, cooked or wire format
+changes.
+
+## v140
+
+The debug overlay's windows are kept between runs. `DebugWindowSet` holds where each window stands
+beside its open and pinned flags: `DebugWindowFlags` is `DebugWindowLayout`, with a `Rect` at
+`debug.ui.scale` 1, and `FlagsOf` is `LayoutOf`. `DebugOverlayInput` gains `SetOnClosed` and
+`ImGuiDebugOverlay` gains `Windows`. Also new: `debug/DebugWindowFile.h`, `debug/DebugWindowJson.h`
+and `WriteFileTextMakingFolders` in `core/io/FileBytes.h`. `Engine` holds the file, so its size
+changes. A panel is written as before. No component, save, scene, cooked or wire format changes; the
+new `debug_windows.json` is read only by the overlay.
+
+## v141
+
 Joints. `physics/PhysicsConstraintTypes.h` gains a description for each kind
 (`FixedConstraintDesc`, `BallConstraintDesc`, `HingeConstraintDesc`, `DistanceConstraintDesc`,
 `SliderConstraintDesc`, `SwingTwistConstraintDesc`, `PulleyConstraintDesc`), `JointEnd`, `JointFrame`,
@@ -3072,6 +3155,10 @@ saved and not replicated. `carry.take`, `carry.drop`, `carry.carrying`, `carry.b
 `carry.ended` join the engine's vocabulary (`carry/CarryVerbs.h`, `carry/CarryEndedEvent.h`).
 `math/geometry/3d/ClampedToLength.h` and `math/geometry/3d/AabbDistance.h` are new.
 
+A scene's collision is one mesh. `SmapContents::Collision` is an optional `SmapCollision` where
+it was a list of cells, `LoadZoneCollision` takes it and returns whether it made a collider, and
+`CollisionShapeCache` loses `Join` and `Part`. The cooked `.smap` is version 3: recook levels.
+
 A carry that cannot stand is ended as `gone`, so `CarryRefusal` gains `InChain` (`in_chain`),
 before `StoodOn`, for a carrier that is carried or a body that carries. `BodyCarrySystem::Services::Movers`
 is a `CharacterMoverPool*` and no longer const, as the system makes a mover that is due before
@@ -3092,7 +3179,34 @@ under an entity that snaps snaps with it.
 level that says nothing of it gets the new default; one that says `discrete` keeps it. The scene format
 is unchanged.
 
-## v135
+`CharacterCrouch` (`movement/components/CharacterCrouch.h`) lets a character shorten its capsule, stepped by
+`CharacterCrouchSystem` and `StepCrouch` (`movement/CrouchStep.h`). It is saved, replicated and predicted,
+so the replication table hash moves; the net protocol stays 15. A character without one is as before.
+`MovementIntent` gains `Crouch`. `CharacterMover` gains `SetCapsule`, `CharacterMoverPool` gains
+`SetHeight` and `StaticCollisionOf`, and `world/SimulationTimeline.h` gains `IsSimulatedHere`. A save that names
+an arrival leaves out `CharacterCrouch` as it does `KinematicState`.
+
+`JointMotor` has an `Acceleration`, without end unless set, and `PhysicsJoint` a `motor_acceleration`, 5 unless
+set. `math/StoppingSpeed.h` is new.
+
+## v142
+
+A wall an opening lies on is cut away under it. `RenderQueueItem` gains `OpeningCutMask`, a bit mask,
+and `IsDrawnInPart()`; `RenderQueue` gains `CutAtOpening` and `OpeningCuts()`, and `OutlineFrame`
+`CutAtOpenings`. New: `render/OpeningCut.h`, whose fields name what `w` holds
+(`NormalAndHalfThickness`, `RightAndHalfExtent`, `UpAndHalfExtent`), and `BoxTouchesAperture` in
+`ApertureFrame.h`. `MeshPushConstants` gains `OpeningCutMask` after `Params` (112 to 116 bytes), and
+the view block an array of sixteen cuts (6608 to 7632 bytes), so a module's material shaders
+recompile; they are cut through `MeshOutput`, and the built-in forward shader cuts at the top of
+`main`. `EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 32 KiB and
+`ScratchWorldFloorBytes` to 401 KiB, `ScratchTag::LinkedViewSurfaces` charging the World pool instead
+of Optional. `LinkedViewExtractInputs` gains `Outlines`, `RenderStats` `LinkedOpeningsClosed` and
+`LinkedSurfacesMissing`, `RepeatedFailureLog` `Report` and `EndPeriod(failures)`, and captures are
+schema 17. Gone, with the depth bias of a linked view's surface: `LinkedViewSurfaceDepthBias`, the
+margins in `LinkedViewSurfacePushConstants` (96 to 88 bytes) and `FixedPointDepthStep`. No component,
+save, scene, cooked or wire format changes.
+
+## v143
 
 Vehicles. `PhysicsWorld` gains `AddWheeledVehicle`, `AddTrackedVehicle`, `CanCarryVehicle`,
 `ApplyVehicleControls`, `SaveVehicleState`, `RestoreVehicleState` and `ReadVehicle`, with their types in

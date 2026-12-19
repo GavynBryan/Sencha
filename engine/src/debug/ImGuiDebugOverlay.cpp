@@ -1,5 +1,7 @@
 #include <debug/ImGuiDebugOverlay.h>
 
+#include <debug/DebugOverlayStyle.h>
+
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanFrameService.h>
 #include <graphics/vulkan/VulkanInstanceService.h>
@@ -7,43 +9,30 @@
 #include <graphics/vulkan/VulkanQueueService.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
 #include <platform/SdlWindow.h>
+#include <runtime/RuntimeFrameLoop.h>
 
-#include <SDL3/SDL.h>
 #include <imgui.h>
-#include <imgui_impl_sdl3.h>
 #include <imgui_impl_vulkan.h>
 
 #include <array>
 
-namespace
-{
-bool IsDebugUiInputEvent(const SDL_Event& event)
-{
-	switch (event.type)
-	{
-	case SDL_EVENT_KEY_DOWN:
-	case SDL_EVENT_KEY_UP:
-	case SDL_EVENT_TEXT_INPUT:
-	case SDL_EVENT_TEXT_EDITING:
-	case SDL_EVENT_MOUSE_BUTTON_DOWN:
-	case SDL_EVENT_MOUSE_BUTTON_UP:
-	case SDL_EVENT_MOUSE_MOTION:
-	case SDL_EVENT_MOUSE_WHEEL:
-		return true;
-	default:
-		return false;
-	}
-}
-}
-
 ImGuiDebugOverlay::ImGuiDebugOverlay(DebugService& debug,
+                                     const RuntimeFrameLoop& frameLoop,
                                      SdlWindow& window,
+                                     WindowTextInput& textInput,
                                      VulkanInstanceService& instance,
-                                     VulkanFrameService& frames)
+                                     VulkanFrameService& frames,
+                                     int uiScale,
+                                     const Logger& log)
 	: Debug(debug)
+	, FrameLoop(frameLoop)
 	, Window(window)
+	, TextInput(textInput)
 	, Instance(instance)
 	, Frames(frames)
+	, UiScale(uiScale)
+	, Log(log)
+	, View(debug, log)
 {
 }
 
@@ -54,10 +43,9 @@ ImGuiDebugOverlay::~ImGuiDebugOverlay()
 
 bool ImGuiDebugOverlay::Setup(const RenderFeatureServices& services)
 {
-	Log = services.Logging ? &services.Logging->GetLogger<ImGuiDebugOverlay>() : nullptr;
 	Valid = InitImGui(*services.Backend);
-	if (Valid && Log)
-		Log->Info("ImGui debug overlay ready - press ` to toggle");
+	if (Valid)
+		Log.Info("ImGui debug overlay ready at scale {} - press ` to toggle", UiScale);
 	// Nothing this feature does works without an ImGui context, so a failed
 	// init leaves nothing worth registering.
 	return Valid;
@@ -68,17 +56,16 @@ void ImGuiDebugOverlay::OnDraw(const RenderFrame& frame)
 	if (!Valid)
 		return;
 
+	const ImGuiFrameDesc desc{
+		.Window = Window.GetExtent(),
+		.Target = frame.TargetExtent,
+		.DeltaSeconds = FrameLoop.GetCurrentFrame().WallTime.UnscaledDt,
+	};
+	if (!OverlayInput->BeginFrame(desc))
+		return;
 	ImGui_ImplVulkan_NewFrame();
-	ImGui_ImplSDL3_NewFrame();
-	ImGui::NewFrame();
-
-	if (Debug.IsOpen())
-	{
-		for (auto& panel : Panels)
-			panel->Draw();
-	}
-
-	ImGui::Render();
+	View.Draw({ .Mode = OverlayInput->Mode(), .GamePaused = FrameLoop.IsSimulationSuspended() });
+	OverlayInput->EndFrame();
 	ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), frame.Backend->Cmd);
 }
 
@@ -91,35 +78,18 @@ void ImGuiDebugOverlay::Teardown()
 	Valid = false;
 }
 
-bool ImGuiDebugOverlay::ProcessSdlEvent(const SDL_Event& event)
-{
-	const bool isToggle = event.type == SDL_EVENT_KEY_DOWN
-		&& !event.key.repeat
-		&& event.key.scancode == SDL_SCANCODE_GRAVE;
-	if (isToggle)
-		Debug.Toggle();
-
-	if (Valid)
-		ImGui_ImplSDL3_ProcessEvent(&event);
-
-	// The toggle key is always the overlay's own. Claiming it on the closing
-	// press too keeps it from reaching whatever gameplay binding shares the key
-	// on the one frame the console goes away.
-	return isToggle || (Debug.IsOpen() && IsDebugUiInputEvent(event));
-}
-
 bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 {
 	if (!services.Device || !services.PhysicalDevice || !services.Queues || !services.Swapchain)
 	{
-		if (Log) Log->Error("missing renderer services");
+		Log.Error("missing renderer services");
 		return false;
 	}
 
 	const auto& queueFamilies = services.Queues->GetQueueFamilies();
 	if (!queueFamilies.Graphics)
 	{
-		if (Log) Log->Error("graphics queue family unavailable");
+		Log.Error("graphics queue family unavailable");
 		return false;
 	}
 
@@ -130,11 +100,10 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 	ImGuiContextReady = true;
 
 	ImGuiIO& io = ImGui::GetIO();
-	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-	// No layout persistence: the overlay ships in every game build and must
-	// not shed an imgui.ini into the game's working directory.
+	// ImGui would write an imgui.ini into the game's working directory. DebugWindowFile
+	// keeps the windows between runs instead.
 	io.IniFilename = nullptr;
-	ImGui::StyleColorsDark();
+	ApplyDebugOverlayStyle(UiScale);
 
 	const std::array<VkDescriptorPoolSize, 11> poolSizes{{
 		{ VK_DESCRIPTOR_TYPE_SAMPLER, 32 },
@@ -159,18 +128,13 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 
 	if (vkCreateDescriptorPool(DeviceHandle, &poolInfo, nullptr, &DescriptorPool) != VK_SUCCESS)
 	{
-		if (Log) Log->Error("failed to create descriptor pool");
+		Log.Error("failed to create descriptor pool");
 		ShutdownImGui();
 		return false;
 	}
 
-	if (!ImGui_ImplSDL3_InitForVulkan(Window.GetHandle()))
-	{
-		if (Log) Log->Error("SDL backend init failed");
-		ShutdownImGui();
-		return false;
-	}
-	SdlBackendReady = true;
+	PlatformInput = std::make_unique<ImGuiSdlInput>(Window.GetHandle(), TextInput);
+	OverlayInput = std::make_unique<DebugOverlayInput>(Debug, View.Windows(), *PlatformInput);
 
 	ImGui_ImplVulkan_InitInfo vulkanInfo{};
 	vulkanInfo.Instance = Instance.GetInstance();
@@ -196,11 +160,20 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 
 	if (!ImGui_ImplVulkan_Init(&vulkanInfo))
 	{
-		if (Log) Log->Error("Vulkan backend init failed");
+		Log.Error("Vulkan backend init failed");
 		ShutdownImGui();
 		return false;
 	}
 	VulkanBackendReady = true;
+
+	// The upload waits for the queue to drain, which would be a hitch on the
+	// frame the overlay first opens.
+	if (!ImGui_ImplVulkan_CreateFontsTexture())
+	{
+		Log.Error("font atlas upload failed");
+		ShutdownImGui();
+		return false;
+	}
 
 	return true;
 }
@@ -212,8 +185,8 @@ void ImGuiDebugOverlay::ShutdownImGui()
 
 	if (VulkanBackendReady)
 		ImGui_ImplVulkan_Shutdown();
-	if (SdlBackendReady)
-		ImGui_ImplSDL3_Shutdown();
+	OverlayInput.reset();
+	PlatformInput.reset();
 
 	if (ImGuiContextReady && ImGui::GetCurrentContext())
 		ImGui::DestroyContext();
@@ -227,6 +200,5 @@ void ImGuiDebugOverlay::ShutdownImGui()
 	DeviceHandle = VK_NULL_HANDLE;
 	ColorFormat = VK_FORMAT_UNDEFINED;
 	ImGuiContextReady = false;
-	SdlBackendReady = false;
 	VulkanBackendReady = false;
 }

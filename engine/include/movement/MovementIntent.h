@@ -28,6 +28,8 @@ struct SENCHA_COMPONENT("sencha.movement_intent") MovementIntent
     // Held, not edge-triggered: a replayed tick has to see what the live tick
     // saw, and an edge is a fact about two ticks rather than one.
     bool Jump = false;
+    // Held too. Only a character with a CharacterCrouch answers it.
+    bool Crouch = false;
 };
 
 static_assert(std::is_trivially_copyable_v<MovementIntent>,

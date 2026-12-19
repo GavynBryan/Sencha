@@ -45,6 +45,17 @@ struct CarrySwing
     void Follow(const CarryHeading& wanted, const SwingLimits& round, const SwingLimits& upDown, float dt);
 };
 
+// The place a body is held from. It goes with its carrier, and comes after whatever else moves the aim, a
+// crouch or a step up, only as quickly as the body can be brought.
+struct CarryOrigin
+{
+    Vec3d Place = Vec3d::Zero();
+    Vec3d Catching = Vec3d::Zero(); // metres per second beyond the carrier's own
+
+    // `level` and `upDown` are metres per second squared.
+    void Follow(const Vec3d& wanted, const Vec3d& velocity, float level, float upDown, float dt);
+};
+
 // What `carrier` carries; none when that is nothing or is not here.
 [[nodiscard]] EntityId CarriedBy(const World& world, EntityId carrier);
 // Who carries `body`, or none.

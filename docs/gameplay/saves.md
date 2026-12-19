@@ -253,6 +253,9 @@ a level entity's baseline, so one at rest writes nothing):
 - **Velocity.** `KinematicState`'s velocity is a run-time field. A quicksave
   mid-jump continues the arc: a body or character built with a
   `KinematicState` takes it as its first velocity.
+- **Crouch.** `CharacterCrouch` keeps how far down the character is, and the
+  capsule takes that height before its first step, so one saved in a vent loads in
+  the vent (`docs/gameplay/movement.md`, "Crouching").
 - **Movement mode.** `CharacterMovement` is `Saved`, and its mode is a named
   id written by name (`docs/core-systems-map.md`, "Named-id fields"). Its
   generated form is registered through `MakeCharacterMovementSerializer`,
@@ -769,8 +772,8 @@ prefab passes its own entity (`{"port": "self"}`), so each placed station names
 its own arrival point however many share a level. An entity that resolves to no
 arrival point with a persistent id, or to two in its placement, is refused
 (`SaveAdmission::NoArrival`, which the verb answers as `no_arrival`). With an arrival, the body's record holds the arrival point's persistent
-id and no transform, and its patch keeps no motion: the `KinematicState` and
-`CharacterMovement` members are left out, so the body comes back at the
+id and no transform, and its patch keeps no motion: the `KinematicState`,
+`CharacterMovement` and `CharacterCrouch` members are left out, so the body comes back at the
 arrival point at rest in its prefab's mode, never mid-fall or crouched. Without one
 (a quicksave), the record holds where the body stood and how it was moving. A
 write with an arrival in a world sets the save's focus to the zone the arrival point
@@ -1027,7 +1030,7 @@ What a quicksave anywhere, loaded later, gives back:
 |---|---|
 | Things are where they were, moving as they were, asleep if they were | Kept ("Placement") |
 | Characters keep their velocity; a jump continues | Kept ("Characters and actors") |
-| Crouched in a vent restores crouched | Kept: a mode no lease holds, and the game's own capsule state |
+| Crouched in a vent restores crouched | Kept (`CharacterCrouch`) |
 | Standing in a trigger does not fire it again; plates do not double-count | Kept (`occupied`, `docs/physics/sensor-overlaps.md`) |
 | NPCs alerted or idle as they were, heading for what they last knew | Kept ("Characters and actors") |
 | A follow order or a walk order continues | Kept, its route planned again |

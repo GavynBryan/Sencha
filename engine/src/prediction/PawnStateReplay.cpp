@@ -157,8 +157,7 @@ namespace
 
         if (serial != live.Serial)
         {
-            if (!snapped)
-                RequestTransformHistorySnap(world, pawn);
+            RequestTransformHistorySnapForSerial(world, pawn);
             EnsureLinkCrossings(world).Events.push_back(LinkCrossingEvent{
                 .Kind = LinkCrossingEventKind::Reconciled, .Entity = pawn, .Origin = LinkCrossingOrigin::Replayed });
         }

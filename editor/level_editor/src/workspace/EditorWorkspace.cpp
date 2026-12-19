@@ -67,7 +67,7 @@ EditorWorkspace::EditorWorkspace(LoggingProvider& logging, CommandStack& command
     , Selection(LevelSelection)
     , MeshEdit(logging)
     , Commands(commands)
-    , Actions(World, Selection, commands, MeshEdit, BridgeEdit,
+    , Actions(World, Selection, Layout, commands, MeshEdit, BridgeEdit,
               [this] { return static_cast<IMeshEditTarget*>(Interaction.Sink.get()); },
               MakeDuplicateRemap())
 {

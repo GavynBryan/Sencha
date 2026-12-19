@@ -78,6 +78,8 @@ namespace
     constexpr PersistentEntityId kRoomAperture{ 0x10 };
     constexpr PersistentEntityId kHallAperture{ 0x20 };
     constexpr PeerId kOwner{ 1 };
+    constexpr float kHallHeight = 1.0f;
+    constexpr float kLift = 4.0f;
     // Walking +Z through the room's door comes out walking -X from the hall's.
     constexpr float kDoorTurn = -std::numbers::pi_v<float> / 2.0f;
 
@@ -126,7 +128,7 @@ namespace
             world.SetResource(WorldGravity{ .Strength = 0.0f });
             world.AddResource<ResolvedLinks>();
             Import(kRoom, ApertureZone(kRoomAperture, Vec3d{ 0, 1, 0 }, Quatf::Identity()), kPlayed);
-            Import(kHall, ApertureZone(kHallAperture, Vec3d{ 40, 1, 0 }, hallFacing), hall);
+            Import(kHall, ApertureZone(kHallAperture, Vec3d{ 40, kHallHeight, 0 }, hallFacing), hall);
             EntityBuildPackage links;
             WorldLink door;
             door.Id = kDoor;
@@ -170,6 +172,16 @@ namespace
 
         World& Entities() { return Runtime.Entities(); }
         const World& Reader() { return Runtime.Entities(); }
+        // Under gravity, which the machines otherwise run without, through a link whose minimum rise is
+        // more than a walk's speed gives.
+        void LiftArrivalsUnderGravity()
+        {
+            World& world = Entities();
+            world.GetResource<WorldGravity>() = WorldGravity{};
+            world.ForEachComponent<WorldLink>([](EntityId, WorldLink& link) { link.MinimumExitRise = kLift; });
+            world.GetResource<ResolvedLinks>().Update(Runtime);
+            world.AdvanceFrame();
+        }
         Vec3d Centre() { return Reader().TryGet<LocalTransform>(Pawn)->Value.Position; }
         AimAngles Aim()
         {
@@ -325,6 +337,12 @@ namespace
         {
         }
 
+        void LiftArrivalsUnderGravity()
+        {
+            Client.LiftArrivalsUnderGravity();
+            Host.LiftArrivalsUnderGravity();
+        }
+
         void Run(std::uint64_t ticks, std::uint64_t latency, std::uint64_t nudgeTick = ~0ull, float nudge = 0.0f)
         {
             for (std::uint64_t tick = 0; tick < ticks + latency; ++tick)
@@ -341,6 +359,8 @@ namespace
                     if (HostCrossed < 0 && Host.Serial() == 1u)
                         HostCrossed = static_cast<int>(served);
                     HostAims.push_back(Host.Aim());
+                    if (Host.Serial() == 1u)
+                        HostHighest = std::max(HostHighest, Host.Centre().Y);
 
                     if (tick < ticks)
                     {
@@ -374,6 +394,8 @@ namespace
         // The owner turns round the tick after it crosses.
         bool TurnBack = false;
         int HostCrossed = -1;
+        // Once across.
+        float HostHighest = 0.0f;
         int OwnerCrossed = -1;
         float WorstCorrection = 0.0f;
         int SideChanges = 0;
@@ -623,6 +645,47 @@ TEST(ReplicatedTraversal, ATiltedCrossingIsAgreedOnWhicheverMachineCrossesFirst)
                               tick < session.HostCrossed ? AimAngles{} : turned,
                               std::format("{}: the authority, tick {}", what, tick));
         }
+}
+
+TEST(ReplicatedTraversal, ASlowArrivalRaisedOutOfAFloorIsAgreedOnWhicheverMachineCrossesFirst)
+{
+    const Undisturbed walk = UndisturbedWalk();
+    ASSERT_GE(walk.Crossing, 2);
+    const TiltedExit floor = TiltedExits().front();
+    for (const float ahead : { 0.0f, 1.0f, -1.0f })
+    {
+        const std::string what = std::format("the authority {} ticks ahead", ahead);
+        Session session(kPlayed, floor.Facing);
+        session.LiftArrivalsUnderGravity();
+        session.Run(160, 4, walk.NudgeTick, ahead * walk.Nudge);
+
+        ASSERT_GE(session.HostCrossed, 0) << what;
+        EXPECT_EQ(session.OwnerCrossed - session.HostCrossed, static_cast<int>(ahead)) << what;
+        EXPECT_EQ(session.Client.Serial(), session.Host.Serial()) << what;
+        EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f) << what;
+        EXPECT_NEAR(session.HostHighest - kHallHeight, kLift, 0.1f) << what;
+    }
+}
+
+TEST(ReplicatedTraversal, AReplayThroughARaisedArrivalReproducesTheLiveTicks)
+{
+    Owner owner(kPlayed, TiltedExits().front().Facing);
+    owner.LiftArrivalsUnderGravity();
+    owner.SeedShadowFrom(owner);
+    std::uint64_t first = 0;
+    float highest = 0.0f;
+    for (std::uint64_t tick = 1000; tick < 1060; ++tick)
+    {
+        const PawnCommandTick sampled = owner.Tick(tick);
+        first = first == 0 ? sampled.Tick : first;
+        if (owner.Serial() == 1u)
+            highest = std::max(highest, owner.Centre().Y);
+    }
+    ASSERT_GT(highest - kHallHeight, 3.0f) << "above the 2.5 m a walk's own speed gives";
+    const Vec3d lived = owner.Centre();
+
+    ASSERT_FALSE(owner.Replay(first - 1).Snapped);
+    EXPECT_EQ(owner.Centre(), lived);
 }
 
 TEST(ReplicatedTraversal, ARefusedTiltedCrossingIsTurnedBack)
@@ -1111,8 +1174,12 @@ TEST(MirroredRelocation, ThePresentedSerialAndPoseChangeTogetherAndTheHistorySna
         const float x = world.TryGet<LocalTransform>(entity)->Value.Position.X;
         const std::uint32_t serial = RelocationSerialOf(world, entity);
         EXPECT_TRUE((serial == 0 && x < 1.0f) || (serial == 1 && x > 39.0f)) << local;
-        const bool snapped = world.TryGet<WorldTransformHistory>(entity)->State == HistoryState::Snapping;
+        const bool snapped = SnapsAtNextCapture(*world.TryGet<WorldTransformHistory>(entity));
         EXPECT_EQ(snapped, serial == 1 && !changed) << local;
+        if (snapped)
+        {
+            EXPECT_EQ(PresentationSampleOf(world, entity, 1.0).Serial, 0u) << "drawn from before until the capture";
+        }
         changed = changed || serial == 1;
     }
     EXPECT_TRUE(changed) << "the presented tick never reached the relocated sample";

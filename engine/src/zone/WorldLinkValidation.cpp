@@ -1,10 +1,14 @@
 #include <zone/WorldLinkValidation.h>
 
-#include <math/geometry/3d/ApertureFrame.h>
+#include <math/MinimumRise.h>
 #include <zone/ApertureClaims.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <format>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -30,12 +34,63 @@ bool DockJoins(std::span<const AuthoredDockCookInput> docks, ZoneId a, ZoneId b)
     });
 }
 
+ContentRiskRecord LinkRecord(ContentRiskSeverity severity, LinkId link, std::string rule, std::string message)
+{
+    return { .Severity = severity,
+             .Kind = ContentRiskSourceKind::Link,
+             .SourceId = link.Value,
+             .RuleId = std::move(rule),
+             .Message = std::move(message) };
+}
+
 struct LinkSide
 {
+    DockSide Side;
     const char* Name;
     const PersistableRef& Ref;
     ZoneId Zone;
 };
+
+using LinkSides = std::array<LinkSide, 2>;
+using LinkApertures = std::array<const AuthoredApertureCookInput*, 2>;
+
+std::optional<ContentRiskRecord> InvalidExitRise(const WorldLink& link)
+{
+    const float rise = link.MinimumExitRise;
+    if (std::isfinite(rise) && rise >= 0.0f)
+        return std::nullopt;
+    return LinkRecord(ContentRiskSeverity::Error, link.Id, std::string(LinkRule::ExitRiseInvalid),
+                      std::format("the minimum rise of link {} must be a number of metres, 0 or more; it is {}",
+                                  LinkIdToString(link.Id), rise));
+}
+
+std::vector<ContentRiskRecord> ExitsShortOfRim(const WorldLink& link, const LinkSides& sides,
+                                               const LinkApertures& apertures, float characterHeight)
+{
+    std::vector<ContentRiskRecord> records;
+    for (std::size_t index = 0; index < sides.size(); ++index)
+    {
+        const ApertureFrame exit =
+            MakeApertureFrame(apertures[index]->Transform, apertures[index]->Aperture.HalfExtents);
+        if (LetsTravellerOut(sides[index].Side, link.Directions)
+            && !RiseClearsRim(exit, link.MinimumExitRise, characterHeight))
+            records.push_back(LinkRecord(
+                ContentRiskSeverity::Warning, link.Id, std::string(LinkRule::ExitRiseTooLow),
+                std::format("link {} end {} lies in a floor, and a minimum rise of {} m does not bring a character "
+                            "coming out of it slowly up to the edge: it needs {} m for one {} m tall",
+                            LinkIdToString(link.Id), sides[index].Name, link.MinimumExitRise,
+                            RiseToReachRim(characterHeight), characterHeight)));
+    }
+    return records;
+}
+
+std::vector<ContentRiskRecord> ExitRiseRecords(const WorldLink& link, const LinkSides& sides,
+                                               const LinkApertures& apertures, float characterHeight)
+{
+    if (std::optional<ContentRiskRecord> invalid = InvalidExitRise(link))
+        return { std::move(*invalid) };
+    return ExitsShortOfRim(link, sides, apertures, characterHeight);
+}
 
 } // namespace
 
@@ -43,7 +98,8 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
                                                      std::span<const AuthoredDockCookInput> docks,
                                                      std::span<const AuthoredLinkCookInput> links,
                                                      std::span<const AuthoredApertureCookInput> apertures,
-                                                     std::span<const ZoneId> collectedZones)
+                                                     std::span<const ZoneId> collectedZones,
+                                                     float characterHeight)
 {
     std::vector<const WorldLink*> sorted;
     sorted.reserve(links.size());
@@ -58,11 +114,7 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
 
     std::vector<ContentRiskRecord> records;
     const auto report = [&](ContentRiskSeverity severity, LinkId link, std::string rule, std::string message) {
-        records.push_back({ .Severity = severity,
-                            .Kind = ContentRiskSourceKind::Link,
-                            .SourceId = link.Value,
-                            .RuleId = std::move(rule),
-                            .Message = std::move(message) });
+        records.push_back(LinkRecord(severity, link, std::move(rule), std::move(message)));
     };
 
     for (const WorldLink* link : sorted)
@@ -83,10 +135,11 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
                    std::format("link {} names aperture {} at both ends", name,
                                PersistentEntityIdToString(link->EndpointA.Target)));
 
-        const LinkSide sides[] = { { "A", link->EndpointA, link->ZoneA }, { "B", link->EndpointB, link->ZoneB } };
-        const AuthoredApertureCookInput* found[2] = { nullptr, nullptr };
+        const LinkSides sides{ { { DockSide::A, "A", link->EndpointA, link->ZoneA },
+                                 { DockSide::B, "B", link->EndpointB, link->ZoneB } } };
+        LinkApertures found{};
         bool framesValid = true;
-        for (int index = 0; index < 2; ++index)
+        for (std::size_t index = 0; index < sides.size(); ++index)
         {
             const LinkSide& side = sides[index];
             const std::string target = PersistentEntityIdToString(side.Ref.Target);
@@ -129,6 +182,7 @@ std::vector<ContentRiskRecord> ValidateAuthoredLinks(const WorldPartitionManifes
                 report(ContentRiskSeverity::Error, link->Id, std::string(LinkRule::ExtentsDiffer),
                        std::format("link {} joins apertures of {}x{} and {}x{} half extents", name, halfA.X, halfA.Y,
                                    halfB.X, halfB.Y));
+            std::ranges::move(ExitRiseRecords(*link, sides, found, characterHeight), std::back_inserter(records));
         }
 
         const ZoneHeader* zoneA = FindZoneHeader(manifest, link->ZoneA);

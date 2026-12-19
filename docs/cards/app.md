@@ -6,7 +6,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 
 - Every phase: `Engine::RegisterFramePhases` (`engine/src/app/EngineFramePhases.cpp:105`) registers all engine work into the `FrameDriver`, and `EngineSchedule` lanes are run from those registrations.
 - `ExtractRender`: `RunExtractRender` (`engine/src/app/EngineFramePhases.cpp:1151`) runs `DefaultRenderPipeline` (`engine/src/app/Engine.cpp:174`).
-- `ScheduleTicks`: `RunPreSimulate` (`engine/src/app/EngineFramePhases.cpp:768`) runs `PauseInputSystem` (`engine/src/app/Engine.cpp:1407`) when the application shell is on.
+- `ScheduleTicks`: `RunPreSimulate` (`engine/src/app/EngineFramePhases.cpp:768`) runs `PauseInputSystem` in a host with a window or the application shell, after `Engine::ApplyPauseRequests` (`engine/src/app/Engine.cpp`) has told `PauseState` about the overlay and the session.
 
 ## 2. Inputs
 
@@ -20,14 +20,14 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 - `EngineSchedule` (`engine/include/app/EngineSchedule.h:64`): the ordered system list every engine module registers into.
 - The material shader catalog, filled by `Game::OnRegisterMaterialShaders` (`engine/include/app/Game.h:104`) before content loads: consumed by render through `MaterialCache::Shaders`.
 - Phase contexts such as `ZoneResidencyContext` (`engine/include/app/GameContexts.h:74`): the structs scheduled systems receive.
-- The pause shell, `PauseState` (`engine/include/app/PauseState.h:47`) and `PauseMenuModel` (`engine/include/app/PauseMenuModel.h:64`): consumed within app by the pause menu, `engine/include/app/PauseMenu.h`.
+- Whether the game is paused, `PauseState` (`engine/include/app/PauseState.h`), and `PauseMenuModel` (`engine/include/app/PauseMenuModel.h:64`): consumed by the pause menu, `engine/include/app/PauseMenu.h`.
 
 ## 4. Central decisions
 
 - `Engine::Run` (`engine/src/app/Engine.cpp:1014`): startup, the frame loop and shutdown for a game.
 - `EngineSchedule::Init` (`engine/include/app/EngineSchedule.h:87`): resolves declared ordering edges into each lane's run order.
 - `DescribeGameModuleAbiMismatch` (`engine/src/app/GameModuleLoader.cpp:38`): accepts or refuses a game module by comparing ABI fingerprints.
-- `PauseState::Apply` (`engine/include/app/PauseState.h:87`): resolves requested pause transitions into one edge per frame.
+- `PauseState::Apply` (`engine/include/app/PauseState.h`): suspends input and the simulation to match what the menu and the debug overlay ask for (`docs/gameplay/pause.md`).
 
 ## 5. Invariants
 
@@ -36,7 +36,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 - An edge naming an unregistered system is fatal: `EngineScheduleOrderingDeath.AnEdgeNamingAnUnregisteredSystemDies` (`test/core/EngineScheduleTests.cpp`).
 - A module with a different ABI is refused: `GameModuleLoader.RefusesAbiMismatch` (`test/runtime/GameModuleLoaderTests.cpp`).
 - The module descriptor layout is frozen: `ModuleAbi.DescriptorLayoutIsFrozen` (`test/runtime/ModuleAbiLayoutTests.cpp`).
-- Repeated pause requests coalesce into one transition: `PauseStateTest.RepeatedRequestsCoalesceIntoOneTransition` (`test/runtime/PauseStateTests.cpp`).
+- The game stays paused until the menu and the overlay have both let go: `PauseStateTest.EitherOfTwoPausesOutlivesTheOther` (`test/runtime/PauseStateTests.cpp`).
+- A paused host goes on simulating for its session: `NetSessionFrame.APausedHostKeepsSimulatingForItsSession` (`test/runtime/NetSessionFrameTests.cpp`).
 - Back-routing bands hold regardless of registration order: `BackRouterTest.BandOrderHoldsRegardlessOfRegistrationOrder` (`test/runtime/BackRouterTests.cpp`).
 
 ### Unchecked

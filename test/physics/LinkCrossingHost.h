@@ -134,6 +134,16 @@ namespace LinkCrossingTest
             Resolve();
         }
 
+        void ImportLinks(const EntityBuildPackage& links, const ComponentSerializerRegistry& serializers)
+        {
+            SceneSerializationContext sceneContext(Logging);
+            ZoneImportError error;
+            EXPECT_TRUE(ImportPackageIntoPartition(Runtime.Entities(), Schema, links, PersistentStoragePartition,
+                                                   ZoneStateScope{}, serializers, sceneContext, &error))
+                << error.Message;
+            Resolve();
+        }
+
         // What a frame does before its ticks: links resolve, then their sets follow.
         void Resolve()
         {
@@ -412,8 +422,9 @@ namespace LinkCrossingTest
         MotionRequest request = *std::as_const(one).TryGet<MotionRequest>(replayed);
         if (RelocationSerialOf(one, replayed) != serialBefore)
         {
-            request.Velocity =
-                one.GetResource<ResolvedLinks>().Find(kDoor)->BToA.Rotation.RotateVector(request.Velocity);
+            const ResolvedLink& door = *one.GetResource<ResolvedLinks>().Find(kDoor);
+            const bool arrivedInTheRoom = one.TryGet<LinkCrossing>(replayed)->Entered == DockSide::B;
+            request.Velocity = (arrivedInTheRoom ? door.AToB : door.BToA).Rotation.RotateVector(request.Velocity);
             request.UpAxis = Vec3d::Up();
         }
         *two.TryGet<MotionRequest>(live) = request;

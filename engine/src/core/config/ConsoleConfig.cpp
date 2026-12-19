@@ -127,6 +127,14 @@ namespace
         return true;
     }
 
+    bool ReadCVars(const JsonValue& root,
+                   EngineConsoleConfig& config,
+                   std::string& error)
+    {
+        const JsonValue* cvars = root.Find("cvars");
+        return cvars == nullptr || FlattenCVars(*cvars, {}, config.CVars, error);
+    }
+
     bool ReadExec(const JsonValue& root,
                   EngineConsoleConfig& config,
                   std::string& error)
@@ -166,6 +174,7 @@ std::optional<EngineConsoleConfig> DeserializeConsoleConfig(
     std::string sectionError;
     if (!ReadBoolEither(root, "uiEnabled", "ui_enabled", config.UiEnabled, sectionError)
         || !ReadBoolEither(root, "openOnStart", "open_on_start", config.OpenOnStart, sectionError)
+        || !ReadBoolEither(root, "pauseOnOpen", "pause_on_open", config.PauseOnOpen, sectionError)
         || !ReadIntEither(root, "historyCapacity", "history_capacity",
                           config.HistoryCapacity, sectionError)
         || !ReadStringEither(root, "settingsRoot", "settings_root",
@@ -181,16 +190,7 @@ std::optional<EngineConsoleConfig> DeserializeConsoleConfig(
         return std::nullopt;
     }
 
-    if (const JsonValue* cvars = root.Find("cvars"))
-    {
-        if (!FlattenCVars(*cvars, {}, config.CVars, sectionError))
-        {
-            if (error) error->Message = sectionError;
-            return std::nullopt;
-        }
-    }
-
-    if (!ReadExec(root, config, sectionError))
+    if (!ReadCVars(root, config, sectionError) || !ReadExec(root, config, sectionError))
     {
         if (error) error->Message = sectionError;
         return std::nullopt;

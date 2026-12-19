@@ -1,13 +1,13 @@
 #include <render/outline/OutlineContributions.h>
 #include <render/outline/OutlineFrame.h>
 
+#include <math/SrgbColor.h>
 #include <presentation/PresentationContributions.h>
 #include <render/ScreenBounds.h>
 
 #include <ecs/World.h>
 
 #include <algorithm>
-#include <cmath>
 
 namespace
 {
@@ -29,11 +29,6 @@ namespace
     {
         PresentationContributions<EntityId, OutlineContribution, EntityIdHash> ByEntity;
     };
-
-    float SrgbToLinear(float encoded)
-    {
-        return encoded <= 0.04045f ? encoded / 12.92f : std::pow((encoded + 0.055f) / 1.055f, 2.4f);
-    }
 }
 
 OutlineStyleId RegisterOutlineStyle(World& world, std::string_view name, const OutlineStyleDesc& desc)
@@ -110,6 +105,18 @@ void OutlineFrame::Finish(const Mat4& viewProjection)
         return Styles[a.Slot].Priority < Styles[b.Slot].Priority;
     });
     UpdateScreenBounds(viewProjection);
+}
+
+void OutlineFrame::CutAtOpenings(std::span<const ApertureFrame> openings)
+{
+    for (const OutlineStyleId style : DrawOrder)
+    {
+        RenderQueue& queue = Queues[style.Slot];
+        for (const ApertureFrame& opening : openings)
+            (void)queue.CutAtOpening(opening);
+        if (!queue.OpeningCuts().empty())
+            queue.SortOpaque();
+    }
 }
 
 void OutlineFrame::UpdateScreenBounds(const Mat4& viewProjection)

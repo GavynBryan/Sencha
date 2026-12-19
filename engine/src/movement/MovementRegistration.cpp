@@ -16,6 +16,7 @@
 #include <gameplay_tags/GameplayTagQuery.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <movement/CharacterMovementSerializer.h>
+#include <movement/CrouchStep.h>
 #include <movement/FreeLocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <anim/AnimContentSystem.h>
@@ -109,6 +110,7 @@ void RegisterMovementSystems(EngineSchedule& schedule, DataAssetCache& dataAsset
     schedule.Register<LocomotionModeTransitionSystem>();
     schedule.Register<ModeTagProjectionSystem>();
     schedule.Register<MovementTuningResolutionSystem>(dataAssets, logging);
+    schedule.Register<CharacterCrouchSystem>(schedule.Get<PhysicsStepSystem>());
     schedule.Register<FreeLocomotionSystem>();
     schedule.Register<JumpExecutionSystem>();
     schedule.Register<RootMotionSystem>();
@@ -134,7 +136,8 @@ void RegisterMovementSystems(EngineSchedule& schedule, DataAssetCache& dataAsset
     schedule.After<MovementTuningResolutionSystem, ModeTagProjectionSystem>();
     schedule.After<MovementTuningResolutionSystem, AttributeResolveSystem>();
 
-    schedule.After<FreeLocomotionSystem, MovementTuningResolutionSystem>();
+    schedule.After<CharacterCrouchSystem, MovementTuningResolutionSystem>();
+    schedule.After<FreeLocomotionSystem, CharacterCrouchSystem>();
 
     // Jump contributes over locomotion's base output, before composition folds
     // the channels together.

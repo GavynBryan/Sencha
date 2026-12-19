@@ -57,7 +57,7 @@ public:
     void ApplyPending();
 
     // Stop every context except the engine's shell one from resolving, for as
-    // long as the application shell owns input.
+    // long as the game is paused.
     //
     // Leases are untouched. Their holders still want their contexts and get
     // them back exactly as they were, which is what lets this suppress a game's

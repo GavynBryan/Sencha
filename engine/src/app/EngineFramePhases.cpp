@@ -1,7 +1,6 @@
 #ifdef SENCHA_ENABLE_UI
 #include <profiling/CpuScopeTimings.h>
 #include <app/PauseMenu.h>
-#include <input/InputContextSet.h>
 #include <ui/UiService.h>
 #endif
 #include <abilities/AbilityPredictionJournal.h>
@@ -73,6 +72,7 @@ namespace
         return loaded.has_value() ? loaded->Name : std::string();
     }
 
+#ifdef SENCHA_ENABLE_DEBUG_UI
     // An event with no window -- a key while nothing is focused, a device --
     // belongs to the primary as much as to anything.
     [[nodiscard]] bool IsPrimaryWindowEvent(const SDL_Event& event, std::uint32_t primaryWindow)
@@ -80,6 +80,24 @@ namespace
         const std::uint32_t window = SdlEventWindowId(event);
         return window == 0 || window == primaryWindow;
     }
+
+    // Asks the engine for the overlay at each event: the renderer owns it, and
+    // may refuse to set it up.
+    void RouteEventsToDebugOverlay(Engine& engine, std::uint32_t primaryWindow)
+    {
+        engine.PlatformEvents().AddConsumer(
+            "debug_overlay",
+            [&engine, primaryWindow](const SDL_Event& event) {
+                ImGuiDebugOverlay* overlay = engine.GetDebugOverlay();
+                return overlay != nullptr && IsPrimaryWindowEvent(event, primaryWindow)
+                    && overlay->Input().HandleEvent(event);
+            },
+            [&engine](std::uint32_t) {
+                if (ImGuiDebugOverlay* overlay = engine.GetDebugOverlay())
+                    overlay->Input().EndPointerGesture();
+            });
+    }
+#endif
 
     [[nodiscard, maybe_unused]] TimingWorldCounts WorldCountsOf(const World& world)
     {
@@ -838,6 +856,7 @@ void Engine::RegisterSimulationFramePhases()
     driver.Register(FramePhase::ScheduleTicks, [&engine, &config](PhaseContext& ctx) {
         const FrameZoneView& zones = engine.World().BuildFrameView();
         ctx.Zones = &zones;
+        engine.ApplyPauseRequests();
         ctx.Runtime->ScheduleFixedTicks();
 
         // After the tick budget so the frame view is settled, and before the
@@ -926,6 +945,7 @@ void Engine::RegisterSimulationFramePhases()
             zones.Simulated,
             HasRuntimeFrameEvent(ctx.Runtime->GetCurrentFrame().Events,
                                  RuntimeFrameEventFlags::TemporalDiscontinuity));
+        SetFrameRelocationsTicksRun(entities, ctx.CurrentTick.TickIndex + 1);
     });
 
     driver.Register(FramePhase::Update, [&engine, &config](PhaseContext& ctx) {
@@ -960,27 +980,12 @@ void Engine::RegisterSimulationFramePhases()
         engine.PublishSimulationAuthority();
         engine.RefreshShellBindings();
 
-        // The shell first: it drains what its documents asked for, resolves any
-        // transition that caused, and republishes. Before the UI update below,
-        // for the same reason a host controller runs before it -- an action
-        // taken this frame has to be visible in this frame.
+        // Before the UI update below, so an entry chosen this frame shows in it.
         if (PauseMenu* menu = engine.TryPauseMenu(); menu != nullptr)
-        {
-            if (InputContextSet* contexts =
-                    entities.TryGetResource<InputContextSet>();
-                contexts != nullptr)
-            {
-                menu->Update(*ctx.Runtime, *contexts);
-            }
-        }
+            menu->Update();
 
-        // A transition resolved above, or in this frame's PreSimulate, changed
-        // whether the pointer may be captured -- and the arbiter's own call
-        // site is back in the platform pump, which ran before either of them.
-        // Left until the next frame, Escape would draw a menu over a cursor
-        // that is still hidden and grabbed, and Resume would hide the menu a
-        // frame before the pointer came back. Free when nothing changed: the
-        // arbiter early-outs unless the desired state actually moved.
+        // Again, after the platform pump's call: a menu opened or closed since
+        // then frees or takes back the pointer in the frame it shows.
         engine.ApplyPointerCapture();
 
         // Explicitly after the game's frame-update systems, and explicitly not
@@ -1065,13 +1070,8 @@ void Engine::RegisterPresentationFramePhases([[maybe_unused]] Game& game)
 #ifdef SENCHA_ENABLE_DEBUG_UI
     // Diagnostics sit at the top of the routing order for the same reason they
     // sit at the top of the z-order: the console has to be usable while looking
-    // at whatever is underneath it. Registered once here rather than when the
-    // overlay is constructed, and resolved per event, so it costs no lifetime
-    // coupling to a feature the renderer owns and may refuse to set up.
-    engine.PlatformEvents().AddConsumer("debug_overlay", [&engine, primaryWindow = engine.Platform().Windows.GetPrimaryWindowId()](const SDL_Event& event) {
-        ImGuiDebugOverlay* overlay = engine.GetDebugOverlay();
-        return overlay != nullptr && IsPrimaryWindowEvent(event, primaryWindow) && overlay->ProcessSdlEvent(event);
-    });
+    // at whatever is underneath it.
+    RouteEventsToDebugOverlay(engine, windowId);
 #endif
 
 #ifdef SENCHA_ENABLE_UI
@@ -1141,6 +1141,11 @@ void Engine::RegisterPresentationFramePhases([[maybe_unused]] Game& game)
                 engine.PrimaryWindowFocused = true;
         }
 
+#ifdef SENCHA_ENABLE_DEBUG_UI
+        if (ImGuiDebugOverlay* overlay = engine.GetDebugOverlay())
+            overlay->Input().EndEventPump();
+#endif
+
         // After the events, so a focus change or an overlay opening this frame
         // releases the pointer this frame rather than after the game notices.
         engine.ApplyPointerCapture();
@@ -1157,8 +1162,7 @@ void Engine::RegisterPresentationFramePhases([[maybe_unused]] Game& game)
         // Published, not compensated for. The snapshot keeps every keystroke
         // that happened; this is what tells a raw reader which of them were
         // typed into the console rather than aimed at the game.
-        if (const ImGuiDebugOverlay* overlay = engine.GetDebugOverlay();
-            overlay != nullptr && overlay->IsCapturingInput())
+        if (engine.DebugOverlayTakesInput())
         {
             ctx.Input->UiCapture.Keyboard = true;
             ctx.Input->UiCapture.Mouse = true;

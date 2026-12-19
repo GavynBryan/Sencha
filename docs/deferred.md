@@ -2083,27 +2083,66 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## A view carried through a tilted link
+## Righting an orbit camera at a tilt
 
-- **What:** a character that crosses a link that tilts world up keeps its aim, but
-  the drawn view turns to the upright pose at the plane instead of rolling upright
-  from where it was carried, and the eye, half a metre over the centre, can be
-  drawn past the exit's plane for a frame or two. What the easing needs is already
-  recorded: `FrameRelocation`'s rotation, the pose before and the serial.
-- **Where:** `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 5;
-  `engine/src/camera/`.
-- **Trigger:** the next branch of stage 16E, which owns the view righting itself.
+- **What:** the platformer's orbit camera turns its boom to the new aim where its body
+  crosses a link that tilts world up, so the picture rolls at once there. The righting of
+  a first-person view does not cover it: that camera is no part of what crosses, its pivot
+  stands over the body, and the pose it is placed at may already be on the link's near
+  side, reached by the boom. It needs the lean applied to the boom before the boom is
+  continued through links, with the orbit's own pitch limits.
+- **Where:** `OrbitCameraSystem` (`templates/platformer/src/`), `LeanAfterCrossing` and
+  `EaseLean` (`engine/include/camera/CameraRightingState.h`).
+- **Trigger:** the first third-person game or level with a tilted link, plan
+  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, stage 16E.
 
-## A slow arrival out of a floor
+## Righting a drawn body
 
-- **What:** a character that walks into a wall whose other end lies in a floor rises
-  only as far as its walking speed lifts it, falls back through and comes out of the
-  wall again. Nothing lifts it onto the rim. `world.reachable` counts such an exit as
-  reached, since its walk lands one step in front of the aperture.
-- **Where:** `ArrivalThrough` (`engine/src/movement/LinkTraversal.cpp`); plan
-  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 3.4,
-  `minimum_exit_rise`.
-- **Trigger:** the branch of stage 16E that adds the minimum exit rise to a link.
+- **What:** a character someone else watches cross a link that tilts world up stands
+  upright at the plane at once, as does the view of a spectator following it. `EaseLean`
+  gives the curve, but a drawn pose is read from `WorldTransformHistory` alone, which
+  holds one tick: the difference at the crossing would have to be kept per entity for the
+  time it takes, and read by meshes, shadows, attachments, skinned palettes and the
+  straddling halves alike. A mirror has no record of the crossing and only the owner is
+  sent its turn.
+- **Where:** `ResolvePresentationPose` (`engine/src/world/transform/TransformHistory.cpp`).
+- **Trigger:** networked play, or a character the player can watch, through a tilted link.
+
+## An eye righted through an opening at a crawl
+
+- **What:** an eye drawn behind its exit comes past the plane as its body moves on and as
+  it rights itself. A body that meets an opening in a floor slower than about 3 m/s, with
+  its centre a radius from the edge the eye rights towards, has the eye pass the plane
+  beside the opening, so a few frames are drawn from inside the wall around it. Nothing
+  falls in that slowly; something lowered in, or flying, could.
+- **Where:** `EaseLean` (`engine/src/camera/CameraRightingState.cpp`).
+- **Trigger:** a movement mode, a low gravity or a moving platform that takes a character
+  through an opening in a floor slower than that.
+
+## The frames before a missed crossing is drawn
+
+- **What:** a client that missed a crossing of a link that tilts world up is corrected
+  between two ticks, and its body is drawn at the old place until the next one. Its look
+  is turned already, and the first-person templates write that pitch to the camera, so
+  the view jumps in pitch for a frame or two and the lean is measured from there.
+  `IsDrawnBeforeTiltingCrossing` answers for a recorded crossing only. Two such crossings
+  missed in one correction are also read as if the body were past the first.
+- **Where:** `IsDrawnBeforeTiltingCrossing`, `PresentationSampleOf`
+  (`engine/src/world/transform/TransformHistory.cpp`); `TurnAt` has the rotation it would
+  need.
+- **Trigger:** networked play through a tilted link, with "Righting a drawn body".
+
+## Links judged against the default character
+
+- **What:** the cook, Kyusu's validation and the sheet's rows ask whether a link's minimum
+  rise brings a character's feet to the rim of an exit in a floor for the default
+  `CharacterController` height, 1.8 m. A game whose character is another height gets the
+  warning (`partition.link.exit_rise_too_low`) for 1.8 m. `world.reachable` already reads the
+  height of the navigation profile it is asked about.
+- **Where:** `kDefaultCharacterHeight` (`editor/level_editor/src/document/LinkCook.h`),
+  passed to `ValidateAuthoredLinks` (`engine/src/zone/WorldLinkValidation.cpp`).
+- **Trigger:** the first game with a character of another height. Loss Function is the
+  consumer. Pass the height of that game's character in place of the default.
 
 ## A thin shelf just in front of a tilted exit
 
@@ -2113,7 +2152,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   has no room where the sweep starts.
 - **Where:** `NearestRoomToStandUp` (`engine/src/movement/CharacterRoom.cpp`).
 - **Trigger:** the first level with a shelf, pipe or rail within a capsule's half
-  height of a tilted exit, or the minimum exit rise, which moves the same arrival.
+  height of a tilted exit.
 
 ## Curved-path crossing within one step
 
@@ -2904,7 +2943,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Navigation preview reads uncleaned brushes
 
 - **What:** the editor's navigation preview builds from the brushes as
-  authored. The cook builds navigation from the cleaned cells, so the two can
+  authored. The cook builds navigation from the cleaned ones, so the two can
   differ where buried faces mattered to the voxelizer.
 - **Where:** `BuildDocumentNavigation` in
   `editor/level_editor/src/document/DocumentNavigation.cpp`.
@@ -3100,20 +3139,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   steps of the table where the particle phase can read them, and keep mesh
   classification in extraction.
 
-## A seam along a straddling half at a grazing angle
-
-- **What:** the linked-view surface is drawn with a depth bias toward the eye
-  (`LinkedViewSurfaceDepthBias`), so in a thin band in front of the near aperture's
-  plane the surface wins over the near half. That band maps behind the exit plane in
-  the linked view, where the far half is clipped, so the linked view's clear colour
-  shows. The band is sub-pixel facing the eye and grows with the tangent of the
-  surface's tilt: `linked_straddle_oblique.png` shows a handful of pixels along the top face.
-- **Where:** `LinkedViewSurfaceDepthBias` (`docs/renderer/linked-views.md`, "The
-  surface"); the halves in `RenderExtractionSystem::EmitStraddlingMeshes`.
-- **Trigger:** the seam reported on a character walking through a link seen from the
-  side. Then draw clipped near halves after the surface with no bias against it, so
-  the near half owns everything in front of its plane.
-
 ## Links made during play into a zone that is not loaded
 
 - **What:** a link made during play joins two zones already resident. Nothing
@@ -3208,3 +3233,38 @@ described in `docs/navigation/runtime.md`, "Agents".
   thrown one does not either.
 - **Trigger:** bodies that straddle an aperture (portal Stages 10 and 11). The hold then has to be
   worked out through the link, from the side the body is on.
+
+## The seam between two zones
+
+- **What:** each zone's collision is a body of its own, so a floor that runs from one zone into the next
+  has real edges where they meet, and what slides or rolls across can bump.
+- **Where:** `LoadZoneCollision` in `engine/src/physics/ZoneCollisionLoader.cpp`;
+  `docs/physics/rigid-bodies.md`, "Crossing the level's seams".
+- **Impact:** a crate or a wheel crossing a doorway between zones. Characters step over it.
+- **Trigger:** a vehicle or a pushed body that is felt to catch at a zone border.
+
+## A capsule body driven into a wall
+
+- **What:** a dynamic capsule whose speed is set again every tick, at 4 m/s or more into a wall, can pass
+  through it: the level is a shell, and a tumbling capsule's end can get its middle behind the face.
+  Thrown capsules, and spheres and boxes driven the same way, did not pass in the same test.
+- **Where:** the backend's capsule against mesh; `PhysicsWorld::SetLinearVelocity`.
+- **Impact:** none known. Characters are not such bodies, and nothing in the engine drives one so.
+- **Trigger:** a game that does. Drive it with a force, or a pose drive with a force limit.
+
+## One owner for pointer capture across windows
+
+- **What:** two things put a window into relative mouse mode. `Engine::ApplyPointerCapture`
+  does it for the primary window, from the game's request, focus, the pause state and the
+  debug overlay. Kyusu does it itself, for whichever window a viewport being flown is in.
+  Neither knows of the other.
+- **Where:** `Engine::ApplyPointerCapture` (`engine/src/app/Engine.cpp`); `SetRelativeMouseMode`
+  (`editor/common/src/input/SdlEventTranslation.cpp`), called from the workspaces' viewport
+  navigation.
+- **Impact:** none today. Kyusu never asks the engine for capture, and it ends live navigation
+  when the console opens (`KyusuApp::EndMainWindowInputWhenOverlayOpens`). A host that used
+  both on its primary window would have them undo each other.
+- **Trigger:** the next change to Kyusu viewport pointer capture or to
+  `Engine::ApplyPointerCapture`. One owner needs a capture request per window, with the
+  overlay's claim applied to the primary one.
+- **Consumer:** Kyusu's viewport navigation.

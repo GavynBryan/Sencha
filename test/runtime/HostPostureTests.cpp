@@ -175,7 +175,6 @@ TEST(HostPosture, ANonApplicationGetsNoBackReader)
     ASSERT_EQ(RunOnce(game), 0);
 
     EXPECT_FALSE(game.SawBackReader)
-        << "a host that is not an application must not have Escape flipping a pause "
-           "state nothing presents";
+        << "a host with neither a menu nor a window has nothing for Back to close";
     EXPECT_FALSE(game.SawSettingsStore);
 }

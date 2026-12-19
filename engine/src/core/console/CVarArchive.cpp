@@ -222,15 +222,7 @@ bool CVarArchive::Save(const ConsoleRegistry& registry)
     JsonValue::Object root;
     root.emplace_back(kSection, JsonValue(std::move(entries)));
 
-    std::error_code ec;
-    if (Path.has_parent_path())
-    {
-        std::filesystem::create_directories(Path.parent_path(), ec);
-        if (ec)
-            return false;
-    }
-
-    if (!WriteFileText(Path, JsonStringify(JsonValue(std::move(root)), /*pretty*/ true) + '\n'))
+    if (!WriteFileTextMakingFolders(Path, JsonStringify(JsonValue(std::move(root)), /*pretty*/ true) + '\n'))
         return false;
 
     SyncedRevision = registry.ArchiveRevision();

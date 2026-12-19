@@ -130,7 +130,7 @@ compile time, not by runtime type lookup.
 Simulation runs on a fixed timestep decoupled from presentation.
 `RuntimeFrameLoop` accumulates each frame's elapsed wall time (zero while
 `SetSimulationSuspended` is set, otherwise scaled by `SetSimulationTimescale` --
-two facts with one owner each, so the application shell pausing cannot overwrite
+two facts with one owner each, so a pause cannot overwrite
 a rate somebody else chose) through `FixedStepScheduler` and emits however many
 whole ticks that time now covers: zero on a short frame, several on a long one.
 Simulated time therefore tracks wall time at any frame rate, and every tick is
@@ -204,11 +204,12 @@ differs. `PresentationSampleOf` returns the drawn pose with that serial: the
 serial of the entity whose pose decides it (the entity's own history or the
 nearest one up its parent chain, an attachment's coming from its body; else
 the root of the chain), one behind while that history is still drawn from
-before its latest jump, which is a snap that advanced the serial waiting for
-the capture that takes the new pose, or a crossing drawn at an alpha before its tick fraction. So the
-serial changes exactly in the frame the drawn pose jumps; several ticks in one
-frame, several requests before one capture, a frame with no tick and a
-consumer that skipped frames all read correctly. The serial replicates, so a
+before its latest jump. That is a snap that advanced the serial and waits for the
+capture that takes the new pose (on a mirror or after a reconcile, a snap whose caller
+set the serial itself: `RequestTransformHistorySnapForSerial`), or a crossing drawn at
+an alpha before its tick fraction. So the serial changes exactly in the frame the
+drawn pose jumps; several ticks in one frame, several requests before one capture,
+a frame with no tick and a consumer that skipped frames all read correctly. The serial replicates, so a
 teleport on the authority reaches every mirror, and a mirror's interpolation
 holds the pose taken under the old serial until the presented tick reaches the
 new one, then changes pose and serial together (`docs/plans/networking.md`,

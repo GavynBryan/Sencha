@@ -4,6 +4,7 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/Plane.h>
 #include <render/Material.h>
+#include <render/OpeningCut.h>
 #include <render/skinned_mesh/SkinnedMeshHandle.h>
 #include <render/static_mesh/StaticMeshHandle.h>
 
@@ -95,7 +96,13 @@ struct RenderQueueItem
     // Per instance, so a clipped item merges with any clipped item and never
     // with an unclipped one: the two draw with different pipelines.
     std::optional<Plane> ClipPlane = std::nullopt;
+    // The openings cut out of the mesh, one bit for each of the queue's OpeningCuts.
+    // Uniform per draw, run-merge identity.
+    uint32_t OpeningCutMask = 0;
     uint64_t SortKey = 0;
+
+    // A half behind a plane or a wall with an opening cut out: either takes the pipelines that discard.
+    [[nodiscard]] bool IsDrawnInPart() const { return ClipPlane.has_value() || OpeningCutMask != 0; }
 };
 
 [[nodiscard]] uint64_t BuildOpaqueSortKey(const RenderQueueItem& item);
@@ -137,11 +144,18 @@ public:
         return TransparentItems;
     }
 
-    // Whether an item added since Reset carries a clip plane, and so needs the clipped pipelines.
-    [[nodiscard]] bool HasClippedItems() const { return ClippedItems; }
+    // Cuts `opening` out of every item that comes within the cut's depth of its plane and inside
+    // its rectangle's rim, except a half its own plane already ends there; a mesh that only meets
+    // the rim is not cut. False when an item touches it and the queue holds kMaxOpeningCuts
+    // already: nothing is cut. The opaque items need sorting again after the last cut.
+    [[nodiscard]] bool CutAtOpening(const ApertureFrame& opening);
+    [[nodiscard]] std::span<const OpeningCut> OpeningCuts() const { return Cuts; }
 
-    // Whether a link is active this frame, so a clipped half may be drawn through it: the
-    // pass builds the clipped pipelines ahead of the first. Cleared by Reset.
+    // Whether an item since Reset is drawn in part, and so needs the pipelines that discard.
+    [[nodiscard]] bool HasItemsDrawnInPart() const { return ItemsDrawnInPart; }
+
+    // Whether a link is active this frame, so a half may be drawn through it: the pass
+    // builds the pipelines that discard ahead of the first. Cleared by Reset.
     [[nodiscard]] bool LinksActive() const { return LinksActiveThisFrame; }
     void SetLinksActive(bool active) { LinksActiveThisFrame = active; }
 
@@ -153,7 +167,11 @@ private:
     // Reused (key, index) scratch for SortOpaque, kept across frames so the
     // per-frame sort does not reallocate.
     std::vector<std::pair<uint64_t, uint32_t>> OpaqueSortScratch;
-    bool ClippedItems = false;
+    std::vector<OpeningCut> Cuts;
+    // The items CutAtOpening found touching its opening, kept across calls so a cut allocates nothing.
+    std::vector<uint32_t> TouchedOpaque;
+    std::vector<uint32_t> TouchedTransparent;
+    bool ItemsDrawnInPart = false;
     bool LinksActiveThisFrame = false;
 };
 

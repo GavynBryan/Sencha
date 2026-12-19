@@ -215,7 +215,7 @@ void PhysicsWorld::DriveConstraints(float dt)
     for (ConstraintSlot& slot : Impl->Constraints)
     {
         if (Joint* const joint = std::get_if<Joint>(&slot.Held))
-            StopMotorAtLimits(*joint, dt);
+            StepMotorSpeed(*joint, dt);
         DrivenPose* const driven = std::get_if<DrivenPose>(&slot.Held);
         if (driven == nullptr)
             continue;
@@ -309,10 +309,25 @@ float AtLeastZero(float value)
 JPH::ShapeRefC ShapeOf(const BodyDesc& desc, const CollisionShapeCache* cache)
 {
     const bool isCooked = desc.MeshShape.IsValid() && cache != nullptr;
-    const JPH::ShapeRefC shape = isCooked ? cache->Internal().Resolve(desc.MeshShape) : BuildShape(desc.Shape);
-    if (shape == nullptr || desc.Motion != BodyMotion::Dynamic || desc.CenterOfMassOffset == Vec3d::Zero())
+    return isCooked ? cache->Internal().Resolve(desc.MeshShape) : BuildShape(desc.Shape);
+}
+
+JPH::ShapeRefC WithCenterOfMass(const BodyDesc& desc, const JPH::ShapeRefC& shape)
+{
+    if (desc.Motion != BodyMotion::Dynamic || desc.CenterOfMassOffset == Vec3d::Zero())
         return shape;
     return new JPH::OffsetCenterOfMassShape(shape, ToJph(desc.CenterOfMassOffset));
+}
+
+// Whether the backend drops, for this body, contacts on the edges of faces it already touches. At a flat
+// seam it otherwise straightens the normal but leaves the contact ahead of a body that rolls toward it, whose
+// spin then lifts it. Not for a box: it meets an inner corner at the very edge, where the next wall's contact
+// would be dropped as well.
+bool DropsSeamContacts(const BodyDesc& desc, const JPH::Shape& shape)
+{
+    const JPH::EShapeSubType kind = shape.GetSubType();
+    const bool round = kind == JPH::EShapeSubType::Sphere || kind == JPH::EShapeSubType::Capsule;
+    return round && desc.Motion == BodyMotion::Dynamic && !desc.IsTrigger;
 }
 } // namespace
 
@@ -323,7 +338,7 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
         return PhysicsBodyId{};
 
     JPH::BodyCreationSettings settings(
-        shape,
+        WithCenterOfMass(desc, shape),
         ToJphR(desc.Position),
         ToJph(desc.Rotation),
         ToJph(desc.Motion),
@@ -337,12 +352,10 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     settings.mMaxLinearVelocity = AtLeastZero(desc.MaxSpeed);
     settings.mFriction = AtLeastZero(desc.Friction);
     settings.mRestitution = desc.Restitution;
+    settings.mEnhancedInternalEdgeRemoval = DropsSeamContacts(desc, *shape);
     const CollisionFilter kindDefault = DefaultCollisionFilter(desc.Motion);
     const CollisionFilter collision = desc.Collision.value_or(kindDefault);
     settings.mCollisionGroup = GroupOf(collision);
-    // A moving body crosses the level's flat seams, between two cells of it
-    // too, without striking the edges there.
-    settings.mEnhancedInternalEdgeRemoval = desc.Motion == BodyMotion::Dynamic && !desc.IsTrigger;
     if (desc.Motion == BodyMotion::Dynamic && desc.Mass > 0.0f)
     {
         settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;

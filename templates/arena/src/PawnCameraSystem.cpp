@@ -9,6 +9,7 @@
 #include <ecs/World.h>
 #include <participant/LocalControl.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
 
 #include <algorithm>
 
@@ -68,6 +69,11 @@ void PawnCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
     }
 
     if (!Camera.IsValid() || !world.IsAlive(Camera) || !world.IsAlive(Body))
+        return;
+
+    // The crossing turned the look on its tick, but the body is drawn before it until its moment in
+    // that tick: the camera keeps the pitch it went in with.
+    if (IsDrawnBeforeTiltingCrossing(world, Body, ctx.Presentation.Alpha))
         return;
 
     // Yaw and position come through the hierarchy from the body. Pitch is the

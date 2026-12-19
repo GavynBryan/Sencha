@@ -46,6 +46,13 @@ bool DrawnBeforeLatestJump(const WorldTransformHistory& history, float t)
     return history.State == HistoryState::SnappingCounted || DrawnBeforeCrossing(history, t);
 }
 
+// The share of the tick after the crossing that is drawn by `t`.
+float DrawnSinceCrossing(const WorldTransformHistory& history, float t)
+{
+    const float left = 1.0f - history.CrossedAt;
+    return left > 0.0f ? (t - history.CrossedAt) / left : 1.0f;
+}
+
 void Roll(WorldTransformHistory& history, const Transform3f& pose, bool snapAll)
 {
     if (snapAll || IsSnapping(history.State))
@@ -162,6 +169,14 @@ void RequestTransformHistorySnap(World& world, EntityId entity)
     }
 }
 
+void RequestTransformHistorySnapForSerial(World& world, EntityId entity)
+{
+    if (!world.IsRegistered<WorldTransformHistory>())
+        return;
+    if (WorldTransformHistory* history = world.TryGet<WorldTransformHistory>(entity))
+        history->State = HistoryState::SnappingCounted;
+}
+
 bool SnapsAtNextCapture(const WorldTransformHistory& history)
 {
     return IsSnapping(history.State);
@@ -275,6 +290,13 @@ PresentationSample PresentationSampleOf(const World& world, EntityId entity, dou
     return PresentationSampleAt(world, entity, alpha, 0);
 }
 
+bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double alpha)
+{
+    const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
+    return history != nullptr && DrawnBeforeCrossing(*history, BlendFraction(alpha))
+        && !KeepsWorldUp(history->CrossingRotation);
+}
+
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)
 {
     const float t = BlendFraction(alpha);
@@ -302,6 +324,13 @@ Vec3d ResolvePresentationPosition(const WorldTransformHistory& history, double a
         Vec3d::Lerp(history.Previous.Position, history.Current.Position - history.CrossingShift, t);
     if (t < history.CrossedAt)
         return InverseRigidMapping(CrossingOf(history)).TransformPoint(along);
-    const float left = 1.0f - history.CrossedAt;
-    return along + history.CrossingShift * (left > 0.0f ? (t - history.CrossedAt) / left : 1.0f);
+    return along + history.CrossingShift * DrawnSinceCrossing(history, t);
+}
+
+Vec3d ShiftNotYetDrawn(const WorldTransformHistory& history, double alpha)
+{
+    const float t = BlendFraction(alpha);
+    if (history.State != HistoryState::Crossing || t < history.CrossedAt)
+        return Vec3d::Zero();
+    return history.CrossingShift * (1.0f - DrawnSinceCrossing(history, t));
 }

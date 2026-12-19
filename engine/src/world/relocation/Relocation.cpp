@@ -47,14 +47,22 @@ namespace
                     rule.Relocate(rule.Context, world, member, frame);
     }
 
+    FrameRelocations& EnsureFrameRelocations(World& world)
+    {
+        FrameRelocations* record = world.TryGetResource<FrameRelocations>();
+        return record != nullptr ? *record : world.AddResource<FrameRelocations>();
+    }
+
     std::vector<FrameRelocation> RecordsBeforeMoving(const World& world, std::span<const EntityId> group,
-                                           const Transform3f& mapping, float tickFraction)
+                                           const Transform3f& mapping, const Transform3f& poseMapping,
+                                           float tickFraction)
     {
         std::vector<FrameRelocation> records;
         records.reserve(group.size());
         for (const EntityId member : group)
             records.push_back(FrameRelocation{ .Entity = member,
                                                .Mapping = mapping,
+                                               .PoseMapping = poseMapping,
                                                .Before = ComposeWorldTransform(world, member),
                                                .TickFraction = tickFraction });
         return records;
@@ -84,9 +92,11 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
         return RelocationResult{ .Outcome = RelocationOutcome::Refused, .Component = refusing };
 
     const float tickFraction = std::clamp(relocation.TickFraction, 0.0f, 1.0f);
-    std::vector<FrameRelocation> records = RecordsBeforeMoving(world, group, relocation.Mapping, tickFraction);
+    const Transform3f poseMapping = relocation.PoseMapping.value_or(relocation.Mapping);
+    std::vector<FrameRelocation> records =
+        RecordsBeforeMoving(world, group, relocation.Mapping, poseMapping, tickFraction);
     const RelocationFrame frame{ .Mapping = relocation.Mapping,
-                                 .PoseMapping = relocation.PoseMapping.value_or(relocation.Mapping),
+                                 .PoseMapping = poseMapping,
                                  .RootBefore = records.front().Before,
                                  .TickFraction = tickFraction,
                                  .Group = group };
@@ -97,16 +107,14 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
             rule.Relocate(rule.Context, world, group, frame);
     RunComponentRules(world, rules, group, frame, RelocationRuleKind::Mirrors);
 
-    FrameRelocations* record = world.TryGetResource<FrameRelocations>();
-    if (record == nullptr)
-        record = &world.AddResource<FrameRelocations>();
+    FrameRelocations& record = EnsureFrameRelocations(world);
     for (FrameRelocation& moved : records)
     {
         moved.Serial = world.IsRegistered<RelocationSerial>() ? AdvanceSerial(world, moved.Entity) : 0;
         if (RelocationTurns* turns = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(moved.Entity)
                                                                            : nullptr)
             RecordRelocationTurn(*turns, moved.Serial, moved.Mapping.Rotation);
-        record->Record(moved);
+        record.Record(moved);
     }
     return RelocationResult{ .Serial = records.front().Serial, .Group = std::move(group) };
 }
@@ -138,6 +146,11 @@ PlacementOutcome PlaceEntity(World& world, EntityId root, const Vec3d& position)
     if (const ZonePlacement* zones = world.TryGetResource<ZonePlacement>(); zones != nullptr && zones->RelocateFocusFollowing)
         zones->RelocateFocusFollowing(root, position);
     return PlacementOutcome::Placed;
+}
+
+void SetFrameRelocationsTicksRun(World& world, std::uint64_t ticks)
+{
+    EnsureFrameRelocations(world).SetTicksRun(ticks);
 }
 
 void ClearFrameRelocations(World& world)

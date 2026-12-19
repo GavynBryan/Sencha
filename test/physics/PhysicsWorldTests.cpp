@@ -354,7 +354,7 @@ SceneTrace RunTraceScene()
 // mismatch anywhere is a determinism break to find, never a value to re-record there.
 TEST(PhysicsWorld, TraceHashIsStable)
 {
-    constexpr std::uint64_t kExpected = 0x9c68beed127f77ecull;
+    constexpr std::uint64_t kExpected = 0xd702b5d836034d42ull;
 
     const SceneTrace first = RunTraceScene();
     const SceneTrace second = RunTraceScene();

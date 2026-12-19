@@ -59,6 +59,7 @@
 #include <app/EngineConsoleBuiltins.h>
 #include <app/PauseInputSystem.h>
 #include <input/InputActionResolveSystem.h>
+#include <input/InputContextSet.h>
 #include <input/InputRegistration.h>
 #include <core/console/CVarArchive.h>
 #include <core/console/ConsoleTranscript.h>
@@ -81,6 +82,7 @@
 #include <core/logging/FileLogSink.h>
 #include <core/logging/LogHistory.h>
 #include <debug/DebugService.h>
+#include <debug/DebugUiScale.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <jobs/JobSystem.h>
 #include <prediction/PawnStateReplay.h>
@@ -111,6 +113,7 @@
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
 #include <debug/ConsolePanel.h>
+#include <debug/DebugWindowFile.h>
 #include <debug/ImGuiDebugOverlay.h>
 #include <debug/NavAgentPanel.h>
 #include <debug/NavigationPanel.h>
@@ -145,6 +148,12 @@ namespace
     bool PresentsAWindow(const EngineConfig& config)
     {
         return config.Window.GraphicsApi != WindowGraphicsApi::None;
+    }
+
+    // A window can have the debug overlay in it, which closes on Back.
+    bool ReadsBackAction(const EngineConfig& config)
+    {
+        return config.Runtime.ApplicationShell || PresentsAWindow(config);
     }
 
     void RequireWholeKit(bool vocabulary, bool systems, std::string_view kit, std::string_view install,
@@ -211,6 +220,22 @@ namespace
             AddLogFile(logging, config);
         return history;
     }
+
+#ifdef SENCHA_ENABLE_UI
+    std::unique_ptr<UiService> CreateUiServiceForPrimaryWindow(LoggingProvider& logging, RuntimeAssets& assets,
+                                                               PlatformServices* platform)
+    {
+        SDL_Window* window = nullptr;
+        WindowTextInput* textInput = nullptr;
+        if (platform != nullptr)
+        {
+            window = platform->Windows.GetNativeHandle(platform->Windows.GetPrimaryWindowId());
+            textInput = &platform->TextInput;
+        }
+        return std::make_unique<UiService>(logging, assets.Assets, assets.UiPackages, assets.Fonts,
+                                           assets.Textures.get(), window, textInput);
+    }
+#endif
 }
 
 Engine::Engine(EngineConfig engineConfig)
@@ -484,7 +509,9 @@ void Engine::Shutdown()
     RuntimeWorldState.reset();
 #ifdef SENCHA_ENABLE_DEBUG_UI
     // The renderer owns the feature; only the borrowed view is cleared here.
+    DebugOverlayBack.Reset();
     DebugOverlayFeature = nullptr;
+    SavedDebugWindows.reset();
     PendingDebugPanels.clear();
 #endif
 #ifdef SENCHA_ENABLE_VULKAN
@@ -864,17 +891,30 @@ void Engine::SetPointerCaptured(bool captured)
     ApplyPointerCapture();
 }
 
+bool Engine::DebugOverlayTakesInput() const
+{
+#ifdef SENCHA_ENABLE_DEBUG_UI
+    return DebugOverlayFeature != nullptr && TakesInput(DebugOverlayFeature->Input().Mode());
+#else
+    return false;
+#endif
+}
+
+void Engine::ApplyPauseRequests()
+{
+    PauseStateInstance.Request(PauseSource::Diagnostics,
+                               DebugOverlayPauseRequest(DebugOverlayTakesInput(), Configuration.Console));
+    PauseStateInstance.SetSessionLive(NetState != nullptr && NetState->Role() != NetSessionRole::Standalone);
+    PauseStateInstance.Apply(RuntimeLoop, RuntimeWorldState->Entities().TryGetResource<InputContextSet>());
+}
+
 void Engine::ApplyPointerCapture()
 {
-    bool overlayCapturing = false;
-#ifdef SENCHA_ENABLE_DEBUG_UI
-    overlayCapturing = DebugOverlayFeature != nullptr && DebugOverlayFeature->IsCapturingInput();
-#endif
     // The game's standing intent, and the two facts that can override it. The
     // request itself is never written here: a game that never asked for capture
     // must not acquire it when a menu closes, and one that did gets exactly
     // what it asked for back.
-    const bool desired = PointerCaptureRequested && PrimaryWindowFocused && !overlayCapturing
+    const bool desired = PointerCaptureRequested && PrimaryWindowFocused && !DebugOverlayTakesInput()
                       && !PauseStateInstance.SuppressesPointerCapture();
     if (desired == PointerCaptureApplied)
         return;
@@ -1348,15 +1388,7 @@ int Engine::Run(Game& game)
 #ifdef SENCHA_ENABLE_UI
     // After the content stack, because a screen leases out of it, and before
     // OnStart, so a game can open one from its startup hook.
-    {
-        RuntimeAssets& assets = ContentState->Assets();
-        SDL_Window* const window = PlatformState != nullptr
-            ? PlatformState->Windows.GetNativeHandle(
-                  PlatformState->Windows.GetPrimaryWindowId())
-            : nullptr;
-        UiState = std::make_unique<UiService>(LoggingState, assets.Assets, assets.UiPackages,
-                                              assets.Fonts, assets.Textures.get(), window);
-    }
+    UiState = CreateUiServiceForPrimaryWindow(LoggingState, ContentState->Assets(), PlatformState.get());
     PublishWindowView();
 
     // The application shell, composed here rather than by the game.
@@ -1525,9 +1557,7 @@ int Engine::Run(Game& game)
     (void)RegisterResponsesSystem(EngineSystems, RuntimeWorldState->Entities(), RuntimeLoop.GetSimulationClock(),
                                   *VerbDispatcherState, QueryDispatcherState.get(), &ContentState->Assets().Registry,
                                   &ContentState->Assets().DataAssets, console.Registry(), LoggingState);
-    // The shell's Back reader goes with the shell: a host that composes no
-    // menu must not have Escape flipping a pause state nothing presents.
-    if (Configuration.Runtime.ApplicationShell)
+    if (ReadsBackAction(Configuration))
     {
         EngineSystems.Register<PauseInputSystem>(PauseStateInstance, BackRouterInstance);
         EngineSystems.After<PauseInputSystem, InputActionResolveSystem>();
@@ -1809,6 +1839,7 @@ int Engine::Run(Game& game)
     // writes nothing.
     if (SettingsStore != nullptr)
         (void)SettingsStore->Save(Console().Registry());
+    SaveDebugWindows();
     SavedGameState->Finish();
 
     GameShutdownContext shutdown{
@@ -2001,8 +2032,11 @@ void Engine::CreateDebugOverlay()
     if (window == nullptr)
         return;
 
+    const int uiScale =
+        ChooseDebugUiScale(EngineConsoleBuiltins::ReadDebugUiScale(ConsoleState->Registry()), window->GetDisplayScale());
     auto overlay = std::make_unique<ImGuiDebugOverlay>(
-        *DebugState, *window, GraphicsState->Instance, GraphicsState->Frames);
+        *DebugState, RuntimeLoop, *window, PlatformState->TextInput, GraphicsState->Instance,
+        GraphicsState->Frames, uiScale, LoggingState.GetLogger<ImGuiDebugOverlay>());
     overlay->AddPanel<ConsolePanel>(DebugState->GetLogHistory(), *ConsoleState,
                                     LoggingState.GetLogger(kConsoleLogCategory));
     overlay->AddPanel<TimingPanel>(TimingData);
@@ -2029,10 +2063,38 @@ void Engine::CreateDebugOverlay()
     PendingDebugPanels.clear();
     DebugOverlayFeature = static_cast<ImGuiDebugOverlay*>(
         GraphicsState->MainRenderer.AddFeature(std::move(overlay)));
+    // The renderer may have refused to set the overlay up.
+    if (DebugOverlayFeature == nullptr)
+        return;
+    OfferBackToDebugOverlay();
+    RestoreDebugWindows();
+#endif
+}
+
+void Engine::SaveDebugWindows()
+{
+#ifdef SENCHA_ENABLE_DEBUG_UI
+    if (SavedDebugWindows != nullptr)
+        (void)SavedDebugWindows->Save(DebugOverlayFeature->Windows());
 #endif
 }
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
+void Engine::OfferBackToDebugOverlay()
+{
+    DebugOverlayBack = BackRouterInstance.AddConsumer("debug_overlay", BackPriority::Diagnostics, [this] {
+        return DebugOverlayFeature->Input().HandleBack(PrimaryWindowFocused);
+    });
+}
+
+void Engine::RestoreDebugWindows()
+{
+    SavedDebugWindows = std::make_unique<DebugWindowFile>(Configuration.Console.SettingsRoot, Configuration.App.Name,
+                                                          LoggingState.GetLogger<DebugWindowFile>());
+    SavedDebugWindows->Load(DebugOverlayFeature->Windows());
+    DebugOverlayFeature->Input().SetOnClosed([this] { SaveDebugWindows(); });
+}
+
 void Engine::AddDebugPanel(std::unique_ptr<IDebugPanel> panel)
 {
     if (panel == nullptr)

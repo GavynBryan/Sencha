@@ -9,8 +9,9 @@ UiService::UiService(LoggingProvider& logging,
                      UiPackageCache& packages,
                      FontFaceCache& fonts,
                      TextureCache* textures,
-                     SDL_Window* window)
-    : Runtime(std::make_unique<UiRuntime>(logging, assets, packages, fonts, textures, window))
+                     SDL_Window* window,
+                     WindowTextInput* textInput)
+    : Runtime(std::make_unique<UiRuntime>(logging, assets, packages, fonts, textures, window, textInput))
 {
 }
 

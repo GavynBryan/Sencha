@@ -42,7 +42,8 @@ public:
                   PeerCommandRuntime& commands,
                   ConsoleRegistry& console);
 
-    void Draw() override;
+    DebugWindowDesc Describe() const override;
+    void DrawContents() override;
 
 private:
     const std::unique_ptr<NetSession>& Session;

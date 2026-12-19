@@ -17,8 +17,8 @@
 // half of the offscreen linked view feature. docs/renderer/linked-views.md, "Limits".
 
 // The frame scratch one view takes: what it cannot draw without (its view
-// uniform block and instance stream) and what it can drop (particles, mesh
-// particles, flat surfaces).
+// uniform block, instance stream and the surfaces over its walls' openings)
+// and what it can drop (particles and mesh particles).
 struct LinkedViewScratchNeeds
 {
     ScratchNeed Essential{};
@@ -28,7 +28,7 @@ struct LinkedViewScratchNeeds
 enum class LinkedViewAdmission : std::uint8_t
 {
     Dropped,
-    // Drawn without its particles and flat surfaces.
+    // Drawn without its particles.
     WithoutOptional,
     Whole,
 };
@@ -51,7 +51,7 @@ class LinkedViewDrawPlan
 {
 public:
     // In the order chosen, so a view's parent is decided first. A view draws when the
-    // view it is seen in drew whole, its scratch fits beside `main` and the views drawn
+    // view it is seen in drew, its scratch fits beside `main` and the views drawn
     // before it (its optional work shed first), and its target is acquired; only a view
     // that draws reserves scratch, and a target is asked for only when the scratch fits.
     void Decide(std::span<LinkedView> views, const ScratchRoom& room, const ScratchNeed& main,

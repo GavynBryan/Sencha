@@ -215,7 +215,7 @@ void ReplicationInterpolationSystem::HandToPrediction(World& world, EntityId ent
     if (authoritative == nullptr || held == nullptr || held->Value == authoritative->Value)
         return;
     const std::uint32_t serial = authoritative->Value;
-    RequestTransformHistorySnap(world, entity);
+    RequestTransformHistorySnapForSerial(world, entity);
     held->Value = serial;
     const LocalTransform* pose = Interpolation->TryAuthoritative(entity);
     if (LocalTransform* drawn = world.TryGet<LocalTransform>(entity); pose != nullptr && drawn != nullptr)
@@ -269,7 +269,7 @@ void ReplicationInterpolationSystem::FixedLogic(FixedLogicContext& ctx)
             : nullptr;
         if (serial != nullptr && serial->Value != presented->Serial)
         {
-            RequestTransformHistorySnap(ctx.Entities, entity);
+            RequestTransformHistorySnapForSerial(ctx.Entities, entity);
             ctx.Entities.TryGet<RelocationSerial>(entity)->Value = presented->Serial;
         }
     }

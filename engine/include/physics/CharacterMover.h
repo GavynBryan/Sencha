@@ -52,7 +52,7 @@ enum class CharacterSupportKind : uint8_t
 {
     None,
     Stable, // within SlopeLimitDegrees: standable
-    Steep,  // touched, but too steep to stand on
+    Steep,  // under it, but too steep to stand on
 };
 
 // One tick of motion for the capsule, in world space. Velocity is the full
@@ -84,7 +84,8 @@ struct CharacterMoveRequest
     StaticCollisionSource StaticCollision{};
 };
 
-// What the motor found under the capsule after moving.
+// What the motor found under the capsule after moving. A wall beside it or a
+// ceiling above it is not support.
 struct CharacterSupportResult
 {
     EntityId Surface;
@@ -135,6 +136,8 @@ public:
     // What queries strike for this character. It moves with the mover and pushes nothing.
     [[nodiscard]] PhysicsBodyId Body() const;
     void SetPosition(const Vec3d& position);
+    // About its centre, through whatever is there.
+    void SetCapsule(float radius, float halfSegment);
     [[nodiscard]] Vec3d GetVelocity() const;
     void ObserveSensors(EntityId entity, SensorOverlaps& observations);
 

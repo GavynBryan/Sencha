@@ -11,7 +11,6 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 
-#include <assets/cook/BrushClustering.h>
 #include <assets/cook/CollisionShapeCook.h>
 #include <assets/cook/StaticCollisionGeometry.h>
 #include <core/logging/LoggingProvider.h>
@@ -71,41 +70,35 @@ namespace
             return { m };
         }
 
-        // The level as the collision bake receives it: every cleanup step on,
-        // clustered into cells, cell-local.
-        std::vector<BrushCell> Cells()
+        // The level as the collision bake receives it, every cleanup step on.
+        StaticCollisionGeometry Solid()
         {
             Scene.RefreshDerivedTransforms();
             const CookBrushCleanupInput cleanup{ {}, [](const AssetRef&) { return FaceSight{ true, false }; } };
-            const std::vector<CookBrushGeometry> cooked =
+            return CollectStaticCollisionGeometry(
                 CollectCookBrushes(Document, nullptr, 45.0f, 0.25f, BrushEvaluationPolicy::Cook(), nullptr, &cleanup,
-                                   nullptr).CollisionBrushes();
-            return ClusterBrushesIntoCells(cooked, 16.0);
+                                   nullptr).CollisionBrushes());
         }
 
         Thinness Measure()
         {
             Thinness result;
-            for (const BrushCell& cell : Cells())
+            const StaticCollisionGeometry solid = Solid();
+            EXPECT_FALSE(BakeCollisionBlob(solid.Positions, solid.Indices).empty());
+            for (std::size_t i = 0; i + 2 < solid.Indices.size(); i += 3)
             {
-                std::vector<Vec3d> positions;
-                std::vector<std::uint32_t> indices;
-                AppendCellCollisionTriangles(cell, CollisionTriangleSpace::CellLocal, positions, indices);
-                EXPECT_FALSE(BakeCollisionBlob(positions, indices).empty());
-                for (std::size_t i = 0; i + 2 < indices.size(); i += 3)
-                {
-                    const Vec3d a = positions[indices[i]], b = positions[indices[i + 1]], c = positions[indices[i + 2]];
-                    EXPECT_TRUE(std::isfinite(a.X + a.Y + a.Z + b.X + b.Y + b.Z + c.X + c.Y + c.Z));
-                    const double cross = static_cast<double>((b - a).Cross(c - a).Magnitude());
-                    const double longest = std::max({ static_cast<double>((b - a).Magnitude()),
-                                                      static_cast<double>((c - b).Magnitude()),
-                                                      static_cast<double>((a - c).Magnitude()) });
-                    const double altitude = longest > 0.0 ? cross / longest : 0.0;
-                    ++result.Triangles;
-                    result.Collapsed += cross <= 0.0 ? 1 : 0;
-                    result.Slivers += altitude < kThinnest ? 1 : 0;
-                    result.Altitude = std::min(result.Altitude, altitude);
-                }
+                const Vec3d a = solid.Positions[solid.Indices[i]], b = solid.Positions[solid.Indices[i + 1]],
+                            c = solid.Positions[solid.Indices[i + 2]];
+                EXPECT_TRUE(std::isfinite(a.X + a.Y + a.Z + b.X + b.Y + b.Z + c.X + c.Y + c.Z));
+                const double cross = static_cast<double>((b - a).Cross(c - a).Magnitude());
+                const double longest = std::max({ static_cast<double>((b - a).Magnitude()),
+                                                  static_cast<double>((c - b).Magnitude()),
+                                                  static_cast<double>((a - c).Magnitude()) });
+                const double altitude = longest > 0.0 ? cross / longest : 0.0;
+                ++result.Triangles;
+                result.Collapsed += cross <= 0.0 ? 1 : 0;
+                result.Slivers += altitude < kThinnest ? 1 : 0;
+                result.Altitude = std::min(result.Altitude, altitude);
             }
             return result;
         }
@@ -226,18 +219,12 @@ TEST_F(CollisionSliverTest, BrushesAHairOffFlushLeaveNoCrackBetweenThem)
     PhysicsWorld world;
     CollisionShapeCache shapes;
     world.SetShapeCache(&shapes);
-    for (const BrushCell& cell : Cells())
-    {
-        std::vector<Vec3d> positions;
-        std::vector<std::uint32_t> indices;
-        AppendCellCollisionTriangles(cell, CollisionTriangleSpace::CellLocal, positions, indices);
-        BodyDesc desc;
-        desc.MeshShape = shapes.LoadBlob(BakeCollisionBlob(positions, indices));
-        desc.Position = cell.Origin;
-        desc.Motion = BodyMotion::Static;
-        desc.Layer = CollisionLayer::Static;
-        ASSERT_TRUE(world.AddBody(desc).IsValid());
-    }
+    const StaticCollisionGeometry solid = Solid();
+    BodyDesc desc;
+    desc.MeshShape = shapes.LoadBlob(BakeCollisionBlob(solid.Positions, solid.Indices));
+    desc.Motion = BodyMotion::Static;
+    desc.Layer = CollisionLayer::Static;
+    ASSERT_TRUE(world.AddBody(desc).IsValid());
     const PhysicsQueries queries(world);
     int through = 0, cast = 0;
     for (float x = off.X; x <= 0.0f; x += 5e-6f)

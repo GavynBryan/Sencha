@@ -11,6 +11,7 @@
 #include "CookedSceneAssembly.h"
 #include "DocumentArtifactCatalog.h"
 #include "DocumentBakeOcclusion.h"
+#include "DocumentCollisionCook.h"
 #include "DocumentCookContext.h"
 #include "DocumentCookFingerprints.h"
 #include "DocumentCookPaths.h"
@@ -107,7 +108,6 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     DocumentCookReceipt cachedReceipt;
     const bool hasCachedReceipt = !request.ForceRebuild
         && LoadDocumentCookReceipt(paths.Receipt, cachedReceipt);
-    std::error_code cacheEc;
     if (std::optional<DocumentCookResult> hit = TryDocumentCookCacheHit(
             request, paths, assetsRoot, sourceRel, geometryHash,
             referencedAssetsFresh, hasCachedReceipt, cachedReceipt, progress))
@@ -122,20 +122,13 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
         ResolveDocumentCookReuse(priorReceipt, assetsRoot, snapshot, fingerprints);
     progress.Begin(DocumentCookStepIds::BrushCells);
     std::vector<BrushCell> cells = ClusterBrushesIntoCells(snapshot.Brushes.Render, cellSize);
-    // Collision and navigation read the render cells unless some brush asked
-    // to collide otherwise than it is drawn.
-    std::vector<BrushCell> ownCollisionCells;
-    if (snapshot.Brushes.Collision.has_value())
-        ownCollisionCells = ClusterBrushesIntoCells(*snapshot.Brushes.Collision, cellSize);
-    const std::vector<BrushCell>& collisionCells =
-        snapshot.Brushes.Collision.has_value() ? ownCollisionCells : cells;
     progress.Complete();
     if (progress.Cancelled(result))
         return result;
-    // No prior published .smap means no prior collision cells to carry
-    // forward, so collision must be produced even if the profile skips it.
-    const bool runCollision = runCollisionTarget
-        || !std::filesystem::exists(paths.Scene, cacheEc);
+    // A cook that skips collision carries the active publication's forward;
+    // without one this build reads, there is none, and it is produced anyway.
+    SmapContents prior;
+    const bool runCollision = runCollisionTarget || !ReadSmapMetadataFile(paths.Scene, prior);
 
     // Pack the atlas and write final atlas UVs into the cell vertices BEFORE
     // the per-cell mesh bake: the weld compares whole vertices, so identical
@@ -160,7 +153,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
 
     JsonValue::Array cellEntities;
     DocumentArtifactCatalog catalog;
-    std::vector<CellCollisionEntry> collisionEntries;
+    std::optional<SmapCollision> collision = std::move(prior.Collision);
     std::optional<CookedArtifact> directLightmapArtifact;
     std::optional<CookedArtifact> ambientOcclusionArtifact;
     std::optional<CookedArtifact> probeArtifact;
@@ -177,14 +170,15 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
         .Result = result,
     };
 
-    if (!EmitCellArtifacts(ctx, cells, collisionCells, runCollision, pendingMeshes, cellEntities,
-                           collisionEntries))
+    if (!EmitCellArtifacts(ctx, cells, pendingMeshes, cellEntities))
         return result;
 
-    // Navigation reads the same cells the collision bake just consumed, so the
-    // two products agree on what is solid.
-    if (runNavigation
-        && !CookDocumentNavigation(ctx, snapshot, collisionCells, navigationArtifact))
+    // Collision and navigation read the same triangles, so the two products
+    // agree on what is solid.
+    const StaticCollisionGeometry solid = CollectStaticCollisionGeometry(snapshot.Brushes.CollisionBrushes());
+    if (runCollision && !CookDocumentCollision(ctx, solid, collision))
+        return result;
+    if (runNavigation && !CookDocumentNavigation(ctx, snapshot, solid, navigationArtifact))
         return result;
 
     // One occlusion BVH over every cell's world triangles serves both bakes:
@@ -256,8 +250,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     ApplyPreservedPublication(plan, catalog, cellEntities);
 
     if (!WriteCookedSceneArtifacts(ctx, std::move(snapshot.PassthroughScene),
-                                   pendingMeshes, cellEntities, collisionEntries,
-                                   runCollision, snapshot.Presentation))
+                                   pendingMeshes, cellEntities, collision, snapshot.Presentation))
         return result;
 
     if (!StageDocumentIndex(ctx, sourceRel, geometryHash, runReferencedAssets,

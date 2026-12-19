@@ -9,13 +9,14 @@ working menu. What a game does instead is edit the model.
 
 ```
 ui.back  ──> BackRouter ──> the innermost thing that wants it
-                            (console, a text field, game UI, ... )
-                        └─> nothing wanted it, so: PauseMenu
-                                 │
-                                 ├─> PauseState  ──> input suspension
-                                 │                   simulation suspension
-                                 │                   pointer-capture release
-                                 └─> page stack ──> UiService
+                            (debug overlay, a text field, game UI, ... )
+                        └─> nothing wanted it, so: PauseMenu ──> page stack ──> UiService
+                                                       │
+                                                  asks │ as Shell
+                                                       v
+debug overlay, while open ── asks as Diagnostics ──> PauseState ──> input suspension
+                                                                    simulation suspension
+                                                                    pointer-capture release
 ```
 
 ## What owns what
@@ -23,7 +24,9 @@ ui.back  ──> BackRouter ──> the innermost thing that wants it
 | Concern | Owner |
 |---|---|
 | Is local play suspended, and everything that flips with it | `PauseState` (`app/PauseState.h`) |
-| May this process suspend its simulation | `PauseState::Effective()` |
+| May this process suspend its simulation | `PauseState::SuspendsSimulation()` |
+| What the pause menu asks for while it is open | `PauseMenu::SetPauseWhileOpen` |
+| What the debug overlay asks for while it is open | `DebugOverlayPauseRequest` (`app/PauseState.h`), from `console.pause_on_open` |
 | Which page is on top, and what Back means there | `PauseMenu` (`app/PauseMenu.h`) |
 | Who gets Back first | `BackRouter` (`app/BackRouter.h`) |
 | What the entries are and what each does | `PauseMenuModel` |
@@ -89,7 +92,7 @@ unregisters. Same answer `InputContextSet` gives to the same question.
 
 | Band | Occupant |
 |---|---|
-| `Diagnostics` | the debug console |
+| `Diagnostics` | the debug overlay, while it is open |
 | `TextEntry` | an in-progress text edit |
 | `Shell` | the pause page stack, while it is open |
 | `Surface` | game UI layers, innermost first |
@@ -98,55 +101,93 @@ unregisters. Same answer `InputContextSet` gives to the same question.
 Registration order alone is wrong for nested UI: an inventory registered at
 startup that later spawns a modal must not out-rank the modal it spawned.
 
-The console's band is required for correctness, not politeness. The platform
+The overlay's band is required for correctness, not politeness. The platform
 router folds every event into the input snapshot *before* offering it to
-consumers, so the console claiming Escape at the event layer does not stop
+consumers, so the overlay claiming Escape at the event layer does not stop
 `ui.back` firing — the mapper resolves from the snapshot afterwards. It has to
-claim it here too.
+claim it here too. What it does with it is in
+[the overlay's own document](../debug/overlay.md#escape).
 
 `PauseMenu` holds two leases: `Fallback` permanently, so "Back opens the menu"
 is the absence of anyone else wanting it, and `Shell` while a page is open, so an
 inventory left open behind a menu cannot take the player's Resume press.
 
-## Suspension is its own fact
+## Who asks, and what for
+
+Two things can pause a game: the pause menu and the debug overlay. Each says what
+it wants of `PauseState`, under its own name, and that stands until it says
+something else:
 
 ```cpp
-enum class PausePolicy { SuspendSimulation, InputOnly };
+enum class PauseSource  { Shell, Diagnostics };
+enum class PauseRequest { None, InputOnly, SuspendSimulation };
 ```
 
+`PauseState` works out the rest from the requests every time it is asked, so no
+order of opening and closing can leave it wrong:
+
+- **Gameplay input is quiet, and the pointer free, while anyone asks for
+  anything.** Closing the console over an open menu resumes nothing.
+- **The simulation stops while anyone asks for `SuspendSimulation` and no network
+  session is live.**
+
+| Source | Asks for | Chosen by |
+|---|---|---|
+| `Shell` | `SuspendSimulation` while a page is open | the game: `PauseMenu::SetPauseWhileOpen` |
+| `Diagnostics` | `SuspendSimulation` while the overlay is open, or `InputOnly` when `console.pause_on_open` is false | whoever is at the console; the host sets the default with `EngineConsoleConfig::PauseOnOpen` |
+
+`console.pause_on_open` only chooses whether the world stops. Keys typed into the
+console never reach gameplay either way. A change to it takes hold the next frame,
+with the console still open. Kyusu's default is false: its viewports are not a
+game to stop.
+
 **Pause does not write the timescale.** `RuntimeFrameLoop` carries suspension and
-rate as two facts with one owner each: the shell suspends, `time.timescale` sets
+rate as two facts with one owner each: `PauseState` suspends, `time.timescale` sets
 the rate, and neither can overwrite the other. Recording the rate and restoring
 it later would be a last-writer-wins rule — a game that legitimately changed
 speed while paused would find the change reverted on resume.
 
-**Session shape decides the effective policy, not authority.** `SuspendSimulation`
-is honoured when there is no live session; with one — client *or* host — the
-effective policy is `InputOnly`. A host does own its simulation, so an authority
-rule would let it freeze the match while the menu claimed to be a local thing,
-and would make correctness a per-game chore. A game that wants a host pause to
-stop everyone writes `time.timescale` itself, which is replicated.
+**A live session is never frozen, at either end.** Authority is the wrong test. A
+host does own its simulation, so an authority rule would let it freeze the match
+while the menu claimed to be a local thing, and would make correctness a per-game
+chore. A game that wants a host pause to stop everyone writes `time.timescale`
+itself, which is replicated.
 
 "Live" means hosting or joined: `NetSessionRole::Standalone` is a real state for
-an idle session and does not count.
+an idle session and does not count. The engine reads the role every frame, so a
+session that starts while something is paused sets the world going again, and one
+that ends stops it again.
 
 ## The frame
 
-`ScheduleFixedTicks` decides a frame's tick budget, and `PauseInputSystem` runs
-after it in the same phase. That is the one window in which a frame still has
-ticks to cancel.
+`PauseState::Apply` makes the input contexts and the simulation match the requests.
+It runs twice in `ScheduleTicks`:
+
+1. **Before the tick budget and before actions resolve**, in
+   `Engine::ApplyPauseRequests`, which first reads the overlay and the session. A
+   console opened by this frame's events, or by `console.open` from a startup
+   script, stops the frame that opened it and no key of that frame reaches
+   gameplay.
+2. **After Back is dispatched**, in `PauseInputSystem`, because Back opens the menu
+   once the budget is already decided. This is the one window in which a frame
+   still has ticks to cancel.
 
 | Frame | Phase | |
 |---|---|---|
-| N | `ScheduleTicks` | budget computed; the mapper resolves; `PauseInputSystem` dispatches Back |
-| N | | `PauseState::Apply()` → `Entered`: suspend input, suspend simulation, **cancel this frame's remaining ticks** |
+| N | `ScheduleTicks` | budget computed; the mapper resolves; `PauseInputSystem` dispatches Back and the menu opens its root page |
+| N | | `PauseState::Apply()`: suspend input, suspend simulation, **cancel this frame's remaining ticks** |
 | N | `Simulate` | budget is zero — the loop body never executes |
-| N | `Update` | the menu opens its root page; the capture arbiter is re-driven; `UiService::Update` follows |
+| N | `Update` | the menu presents its entries; the capture arbiter is re-driven; `UiService::Update` follows |
 | N | `Render` | the menu draws **in the frame Escape was pressed**, over a cursor already released |
 
-**Cancellation follows the transition, never the keystroke.** Back is not a
-synonym for pause: an inventory closing on it must leave the frame simulating,
-so only `Apply()` returning `Entered` cancels.
+**Cancellation follows the suspension, never the keystroke.** Back is not a
+synonym for pause: an inventory closing on it must leave the frame simulating, and
+so must a menu opened in a live session.
+
+Anything that asks later in the frame — a Resume pressed in the menu, a HUD button
+that opens it, the overlay closed by Escape — takes hold at the start of the next
+`ScheduleTicks`. By then the frame's own ticks are decided, so nothing is lost by
+waiting.
 
 Resume is the mirror, and two things have to happen that are easy to miss:
 
@@ -154,8 +195,8 @@ Resume is the mirror, and two things have to happen that are easy to miss:
   nothing drains that latch — but every frame still folds its transitions and
   motion into it. A minute in a menu accumulates a minute of pointer travel and
   every button edge, including the click that pressed Resume, and the first tick
-  back would take the lot. Leaving the paused state marks a
-  `SimulationPause` discontinuity, which the mapper subscribes to.
+  back would take the lot. Restarting a suspended simulation, whatever the
+  reason, marks a `SimulationPause` discontinuity, which the mapper subscribes to.
 
   Only the simulation clock, and only that reason. The presentation clock drains
   every frame, and a world event has no business swallowing a UI click.
@@ -180,7 +221,7 @@ survives to the next boundary, which is what "pending" always said it would do.
 
 ## What stops and what continues
 
-Under an effective `SuspendSimulation`:
+While `PauseState::SuspendsSimulation()` holds:
 
 **Stops**, because the tick budget goes to zero: `FixedLogic`, `Physics`,
 `PostFixed`, simulation-domain transform propagation, `WorldTransformHistory`
@@ -190,7 +231,7 @@ timer, because all of them accumulate `FixedSimTime::DeltaSeconds`:
 `JumpState::CooldownRemaining`, animation playback. **Cooldowns do not expire
 while paused, for free.** Host snapshot publishing also stops, since
 `ReplicationRuntime::Publish` gates on a tick difference — which is why a live
-session degrades to `InputOnly`.
+session is never suspended.
 
 **Continues**, because it is driven per frame: the platform pump, swapchain
 rebuild, async commits and scene spawns, zone residency and streaming (on
@@ -392,18 +433,21 @@ are known. **`App.Name` is the settings namespace**: renaming a game moves its
 settings, and two names that slug alike share a file. `app --settings <dir|none>`
 overrides the root for a launch; a headless host defaults to `none`, so a
 server's frame cap is the operator's and not whoever last played on the machine.
+The debug overlay keeps its windows in `debug_windows.json` beside the settings file,
+under the same rules ([between runs](../debug/overlay.md#between-runs)).
 
 ## Which hosts have a shell at all
 
 `EngineRuntimeConfig::ApplicationShell` is the host's declaration that a player
-sits in front of this process. It gates the shell's composition — the surface,
-the pause menu, the options page — and the registration of `PauseInputSystem`,
-the one system that reads the shell's Back action. The four editors and a
-headless `app` set it false. Nothing else is gated on it: player-setting cvars
-are console tunables and exist regardless, and the engine's built-in content
-mounts for any host with a UI layer. "Has a window and some UI packages" was
-never a declaration of anything, which is how an editor came to boot a pause
-menu.
+sits in front of this process. It gates the shell's composition: the surface,
+the pause menu, the options page. Kyusu and a headless `app` set it false.
+`PauseInputSystem`, which reads the Back action, also runs in every host with a
+window, because the debug overlay closes on Back; with the overlay closed and no
+menu, nobody takes it and nothing happens. Nothing else is gated on
+`ApplicationShell`: player-setting cvars are console tunables and exist
+regardless, and the engine's built-in content mounts for any host with a UI
+layer. "Has a window and some UI packages" was never a declaration of anything,
+which is how an editor came to boot a pause menu.
 
 The file is a record of assignments, not a script: the same JSON shape
 `engine.json`'s `cvars` section uses, read through the registry's ordinary set
@@ -431,8 +475,8 @@ void MyGame::OnStart(GameStartupContext&)
 }
 ```
 
-`SetPointerCaptured` is a standing intent, stated once. The shell releases the
-pointer while a menu is up and takes it back on resume; the platform layer drops
+`SetPointerCaptured` is a standing intent, stated once. The pointer is released
+while anything pauses the game and taken back on resume; the platform layer drops
 it on focus loss and restores it after. A game never has to notice any of that.
 
 The templates carry no pause code and handle no platform events. The hold-right-
@@ -442,6 +486,7 @@ button-to-look convention they used to share is gone.
 
 | Doc | Relationship |
 |---|---|
+| `docs/debug/overlay.md` | the debug overlay, the other thing that pauses a game |
 | `docs/gameplay/input.md` | the action mapping, contexts, and the clocks this reads |
 | `docs/ui/architecture.md` | the surfaces, screens and semantic actions the pages are built on |
 | `editor/ARCHITECTURE.md` | The UI Preview workspace the shell documents are authored against |

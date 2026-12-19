@@ -130,6 +130,11 @@ struct RenderStats
     // less than its area floor; not drops.
     std::uint32_t LinkedViewsDepthLimited = 0;
     std::uint32_t LinkedViewsBelowArea = 0;
+    // Openings left closed, their wall drawn whole, for lying past the cuts a view holds.
+    std::uint32_t LinkedOpeningsClosed = 0;
+    // Surfaces of a frame's views that were asked for and not drawn, for want of scratch or a pipeline:
+    // each leaves a hole, its wall being cut away.
+    std::uint32_t LinkedSurfacesMissing = 0;
     std::uint64_t LinkedViewTargetPixels = 0;
     // The pixels the drawn views' scissors cover: what they shade, against the target pixels they hold.
     std::uint64_t LinkedViewDrawnPixels = 0;

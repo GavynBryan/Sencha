@@ -42,6 +42,8 @@ void RunFpsWorld(std::string world, double framesPerSecond, const std::function<
     config.Runtime.ApplicationShell = false;
     config.Runtime.ContentRoots = { SENCHA_REPO_ROOT "/templates/fps/assets" };
     config.Runtime.TargetFps = framesPerSecond;
+    // What a probe decides after one tick reaches the next, whatever the machine's load.
+    config.Runtime.MaxFixedTicksPerFrame = 1;
     config.Console.UiEnabled = false;
     config.Debug.ConsoleLogging = false;
 

@@ -35,6 +35,7 @@ vec3 HeatColor(float value)
 void main()
 {
     DiscardBehindClipPlane();
+    DiscardInsideOpenings();
     vec4 baseColor = SampleBaseColor();
     if (MATERIAL_ALPHA_MASK && baseColor.a < pushData.AlphaCutoff)
         discard;

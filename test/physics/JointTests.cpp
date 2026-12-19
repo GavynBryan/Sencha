@@ -175,6 +175,24 @@ TEST_P(DrivenJoint, AMotorLeftAgainstItsLimitTurnsRoundAtOnce)
     }
 }
 
+TEST_P(DrivenJoint, AMotorWithAnAccelerationComesUpToItsSpeedAndSlowsForItsLimit)
+{
+    const Driven driven = Make({ .Mode = JointMotorMode::Velocity, .Target = 2.0f, .Acceleration = 4.0f }, 0.0f, 3.0f);
+    float before = 0.0f;
+    float fastest = 0.0f;
+    for (int step = 0; step < 180; ++step)
+    {
+        StepTimes(Scene, 1);
+        const float speed = GetParam().Speed(Scene, driven.Crate);
+        ASSERT_LE(std::abs(speed - before), 4.0f / 60.0f + 0.01f) << step;
+        fastest = std::max(fastest, speed);
+        before = speed;
+    }
+    EXPECT_NEAR(fastest, 2.0f, 0.02f);
+    EXPECT_NEAR(Scene.GetJointPosition(driven.Joint), 3.0f, 0.01f);
+    EXPECT_NEAR(before, 0.0f, 1e-3f);
+}
+
 TEST_P(DrivenJoint, AMotorHeldByItsOwnLimitIsNoLoad)
 {
     const Driven driven = Make({ .Mode = JointMotorMode::Velocity, .Target = 0.1f, .MaxForce = 500.0f }, -0.4f, 0.05f,

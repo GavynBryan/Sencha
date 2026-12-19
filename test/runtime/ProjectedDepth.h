@@ -30,7 +30,7 @@ inline Vec4 ClipFromEye(const CameraRenderData& camera, const Vec3d& world)
     return MakeEyeRelativeViewProjection(camera).Matrix.Transposed() * Vec4{ fromEye.X, fromEye.Y, fromEye.Z, 1.0f };
 }
 
-// ClipDepthTermsSize in the same file.
+// The sum of the sizes of the terms clip z is added up from: what it rounds in steps of.
 inline float ClipDepthTermsSize(const CameraRenderData& camera, const Vec3d& world)
 {
     const Mat4 matrix = MakeEyeRelativeViewProjection(camera).Matrix.Transposed();

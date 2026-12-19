@@ -295,6 +295,13 @@ make) or **None**. A brush that does not collide as drawn cuts nothing from the
 collision of the brushes around it, so a floor under a walk-through rug still
 collides whole. Box and Hull need a closed outward brush; on a room or an open
 brush they collide as drawn and the cook warns `brush.collision.not_solid`.
+Boxes and hulls lose the faces between them where they meet, and cut nothing from
+anything else; one whose Cleanup is None keeps every face.
+
+A floor that bodies slide or roll over belongs in one cleanup group. Brushes that
+do not clean with each other keep the buried faces between them, and what crosses
+the seam can catch on it (`docs/physics/rigid-bodies.md`, "Crossing the level's
+seams").
 
 **Visible in game**, on by default: off, the brush collides and steers
 navigation but draws nothing, bakes no light and hides nothing. A brush neither
@@ -302,7 +309,9 @@ visible nor colliding cooks to nothing, and the cook warns
 `brush.cook.does_nothing`.
 
 Rendering, lightmaps and occlusion read what is drawn; collision and navigation
-read what collides. When every brush keeps the defaults these are one cook. The
+read what collides. When every brush keeps the defaults and no material is seen
+through or drawn from both sides, these are one cook. To collision every material
+is solid, so glass hides what lies flush against it there. The
 cook's warnings about drawn faces (drawn twice, buried, uncleaned) describe what
 is drawn: a brush that is not visible is reported only for hidden faces the
 cook could not work out, since nobody sees it.
@@ -389,7 +398,7 @@ for any joint.
 | Make a trigger volume | select a brush → Space → Make Trigger Volume; its responses in the Trigger group (`docs/gameplay/responses.md`) | palette: "Make Trigger Volume" |
 | Join rooms (doorway, passage, alcove) | draw the passage as an Inner brush flush against (or into) the rooms it joins → Space → More… → Modifiers → Add Modifier → Subtract. It opens every room (Inner brush) it touches, and its own faces outside them draw the passage in its own materials. Where a passage pushed into a room lies level with its floor, wall or ceiling, the room's face is the one drawn. Rooms drawn flush without one stay separate. A wall separated from a room (Separate) still opens where the passage meets it. Its row says how many brushes it opens | — |
 | Cut a hole in a solid (window, doorway) | make an outward brush the hole's shape, place it through the solid → Add Modifier → Subtract. It turns violet and cuts every closed outward solid brush it overlaps but its own children; it never touches rooms, or open brushes (a lone face, or a brush with a face separated). Move, resize or hide it and the cut follows. Its row says how many brushes it cuts and why any is left uncut | — |
-| Link two faces (a portal, in one zone or two) | select an upright face → Space → Mark Face for Link; select the other end's face (in another zone, focus it first) → Space → Link to Marked Face. An aperture stands on each face, its bottom edge on the face's, as large as the smaller face, looking into the air the face borders: into a room from its wall, out of a solid brush's face, into a cutter or a volume. One undo step, and the focus stays where it is. A leaning face, or the same face twice, is refused with a warning in the log | palette: "Mark Face for Link", "Link to Marked Face" |
+| Link two faces (a portal, in one zone or two) | select a face, at any angle → Space → Mark Face for Link; select the other end's face (in another zone, focus it first) → Space → Link to Marked Face. An aperture lies on each face, as large as the smaller face, looking into the air the face borders. On a wall or slope it stands on the face's bottom edge; on a floor or ceiling it lies in the middle, its top pointing away from the view you marked or linked from: into a room from its wall, out of a solid brush's face, into a cutter or a volume. One undo step, and the focus stays where it is. The same face twice is refused with a warning in the log | palette: "Mark Face for Link", "Link to Marked Face" |
 | Make a cut permanent | select the cutter → Space → Apply Cut. Each brush it cuts keeps its cut in its own record, with its modifiers baked (the row says which); an outward cutter is then deleted and its children stay where they stand; a passage stays as an ordinary brush. One undo step | palette: "Apply Cut" |
 | Hide cutters without stopping their cuts | View → Cutters | palette: "Cutters" |
 | Draw a floor outline (L-shaped room, odd plot) | Brush tool → Outline variant → click each corner → click the first corner again, or Enter. It becomes a pending brush one cell tall; drag its height with the handles, then Enter. Backspace takes a corner back, Esc starts over | B, then the variant fan |

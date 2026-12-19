@@ -100,6 +100,11 @@ Vec3d EditorCamera::GetOrthoUpVector() const
     return up;
 }
 
+Vec3d EditorCamera::GetAwayDirection() const
+{
+    return ActiveMode == Mode::Perspective ? GetForwardVector() : (GetOrthoUpVector() - OrthoAxis).Normalized();
+}
+
 void EditorCamera::ApplyPerspectiveLook(float deltaX, float deltaY)
 {
     if (ActiveMode != Mode::Perspective)

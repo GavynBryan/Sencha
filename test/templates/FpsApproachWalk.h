@@ -1,7 +1,8 @@
 #pragma once
 
 // The fps pawn walked headless from given starts through the template's real
-// module and input path, and where each walk ended.
+// module and input path, and where each walk ended. Every stage is timed in
+// fixed ticks, so a walk ends alike at any frame rate.
 
 #include "FpsWorldRun.h"
 
@@ -30,11 +31,12 @@
 namespace FpsApproachWalk
 {
     inline constexpr double kFramesPerSecond = 240.0;
-    inline constexpr int kSettleFrames = 30;
+    inline constexpr int kBootTicks = 30;
+    inline constexpr int kSettleTicks = 8;
     // Two metres at a walk takes well under a second; a pawn still short after this is stuck.
-    inline constexpr int kWalkFrames = 480;
+    inline constexpr int kWalkTicks = 120;
     // Then on out of the exit for half a second, which takes even a jumping pawn clear of it.
-    inline constexpr int kLeaveFrames = 120;
+    inline constexpr int kLeaveTicks = 30;
 
     // Keys W/S/A/D and the left stick, as a player holds them.
     struct Hands
@@ -53,13 +55,13 @@ namespace FpsApproachWalk
         std::string Name;
         Vec3d Start = Vec3d::Zero();
         Hands Input{};
-        // The walk frames during which jump is held, if any.
+        // The walk ticks during which jump is held, if any.
         int JumpFrom = -1;
         int JumpTo = -1;
-        // Frames the input stays held after crossing, then the frames it rests
+        // Ticks the input stays held after crossing, then the ticks it rests
         // before walking back with Return, when there is one.
-        int LeaveFrames = kLeaveFrames;
-        int RestFrames = 0;
+        int LeaveTicks = kLeaveTicks;
+        int RestTicks = 0;
         std::optional<Hands> Return{};
     };
 
@@ -114,20 +116,24 @@ namespace FpsApproachWalk
         std::vector<Outcome> Outcomes;
         Stage At = Stage::Booting;
         std::size_t Current = 0;
-        int InStage = 0;
+        std::uint64_t Ticks = 0;
+        std::uint64_t StageStart = 0;
         int Frames = 0;
         EntityId Pawn;
         std::uint64_t CommitsBefore = 0;
         Vec3d Arrival = Vec3d::Zero();
 
+        [[nodiscard]] int InStage() const { return static_cast<int>(Ticks - StageStart); }
+
         void Enter(Stage stage)
         {
             At = stage;
-            InStage = 0;
+            StageStart = Ticks;
         }
 
         void FixedLogic(FixedLogicContext& ctx)
         {
+            ++Ticks;
             if (At != Stage::Placing)
                 return;
             CharacterMoverPool& movers = Host->Schedule().Get<PhysicsStepSystem>()->GetCharacterMovers();
@@ -152,20 +158,22 @@ namespace FpsApproachWalk
             }
             const EntityId pawn = LocalControlSubjectOf(world);
             if (!pawn.IsValid() || !world.IsAlive(pawn) || !world.HasComponent<KinematicState>(pawn))
+            {
+                StageStart = Ticks;
                 return;
+            }
             Pawn = pawn;
-            ++InStage;
             const LinkCrossings* log = world.TryGetResource<LinkCrossings>();
             const std::uint64_t commits = log != nullptr ? log->Stats.Commits : 0;
             switch (At)
             {
             case Stage::Booting:
-                if (InStage >= 120)
+                if (InStage() >= kBootTicks)
                     Enter(Stage::Placing);
                 return;
             case Stage::Placing: return;
             case Stage::Settling:
-                if (InStage >= kSettleFrames)
+                if (InStage() >= kSettleTicks)
                 {
                     CommitsBefore = commits;
                     Enter(Stage::Walking);
@@ -185,23 +193,24 @@ namespace FpsApproachWalk
                 Enter(Stage::Leaving);
             }
             const Approach& approach = Approaches[Current];
-            if (At == Stage::Leaving && InStage >= approach.LeaveFrames && approach.Return)
+            if (At == Stage::Leaving && InStage() >= approach.LeaveTicks && approach.Return)
                 Enter(Stage::Resting);
-            if (At == Stage::Resting && InStage >= approach.RestFrames)
+            if (At == Stage::Resting && InStage() >= approach.RestTicks)
                 Enter(Stage::Returning);
             const bool cameBack = commits > CommitsBefore + 1;
             if (At == Stage::Resting)
                 return;
-            if (At == Stage::Returning && !cameBack && InStage < kWalkFrames)
+            if (At == Stage::Returning && !cameBack && InStage() < kWalkTicks)
             {
                 Press(ctx.Input, *approach.Return);
                 return;
             }
-            if ((At == Stage::Walking && InStage < kWalkFrames)
-                || (At == Stage::Leaving && InStage < approach.LeaveFrames))
+            if ((At == Stage::Walking && InStage() < kWalkTicks)
+                || (At == Stage::Leaving && InStage() < approach.LeaveTicks))
             {
                 Hands hands = approach.Input;
-                hands.Jump = At == Stage::Walking && InStage >= approach.JumpFrom && InStage < approach.JumpTo;
+                const int walked = InStage();
+                hands.Jump = At == Stage::Walking && walked >= approach.JumpFrom && walked < approach.JumpTo;
                 Press(ctx.Input, hands);
                 return;
             }
@@ -219,12 +228,13 @@ namespace FpsApproachWalk
     };
 
     // Walks each approach in turn in one run of the fps template on `world`.
-    inline std::vector<Outcome> WalkApproaches(std::string world, std::vector<Approach> approaches)
+    inline std::vector<Outcome> WalkApproaches(std::string world, std::vector<Approach> approaches,
+                                               double framesPerSecond = kFramesPerSecond)
     {
         const std::size_t count = approaches.size();
         std::vector<Outcome> outcomes;
         RunFpsWorld<ApproachProbe>(
-            std::move(world), kFramesPerSecond,
+            std::move(world), framesPerSecond,
             [&](ApproachProbe& probe) { probe.Approaches = std::move(approaches); },
             [&](const ApproachProbe& probe) { outcomes = probe.Outcomes; });
         EXPECT_EQ(outcomes.size(), count) << "the run ended before every approach was walked";

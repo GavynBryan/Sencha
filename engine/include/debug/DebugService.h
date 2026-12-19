@@ -2,6 +2,7 @@
 
 #include <core/logging/LoggingProvider.h>
 
+#include <cstdint>
 #include <functional>
 
 class LogHistory;
@@ -31,6 +32,8 @@ public:
 	void Open();
 	void Close();
 	bool IsOpen() const { return Opened; }
+	// Changes with every opening, even one that closed again before anybody looked.
+	[[nodiscard]] std::uint64_t TimesOpened() const { return Openings; }
 	void SetOpenChangedCallback(std::function<void(bool)> callback)
 	{
 		OnOpenChanged = std::move(callback);
@@ -43,4 +46,5 @@ private:
 	const LogHistory& History;
 	std::function<void(bool)> OnOpenChanged;
 	bool Opened = false;
+	std::uint64_t Openings = 0;
 };

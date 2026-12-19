@@ -17,12 +17,14 @@
 
 #include <core/metadata/RuntimeSchema.h>
 #include <core/text/ValueText.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionManifest.h>
 
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,21 +33,23 @@ namespace
 {
 constexpr std::string_view kDuplicatePair = "duplicate_pair";
 constexpr std::string_view kDeletePair = "delete_pair";
+constexpr std::string_view kQuarterTurn = "quarter_turn";
 constexpr std::string_view kEndA = "endpoint_a";
 constexpr std::string_view kEndB = "endpoint_b";
 constexpr std::string_view kCarriesLiveLight = "carries_live_light";
+constexpr std::string_view kMinimumExitRise = "minimum_exit_rise";
 constexpr float kSmallestHalfExtent = 0.025f;
 // Metres the front arrow reaches out of an aperture.
 constexpr float kFrontArrow = 1.0f;
 constexpr float kLabelClearance = 0.35f;
 
-ApertureState ShownAs(LinkState state)
+ApertureState ShownAs(AuthoredLinkState state)
 {
     switch (state)
     {
-    case LinkState::Linked: return ApertureState::Linked;
-    case LinkState::DemandOnly: return ApertureState::Unlinked;
-    case LinkState::Invalid: return ApertureState::Invalid;
+    case AuthoredLinkState::Linked: return ApertureState::Linked;
+    case AuthoredLinkState::DemandOnly: return ApertureState::Unlinked;
+    case AuthoredLinkState::Invalid: return ApertureState::Invalid;
     }
     return ApertureState::Invalid;
 }
@@ -259,8 +263,10 @@ public:
         const std::span<const ContentRiskRecord> records = context.World.ValidationRecords();
 
         PropertyNode group = GroupProperty("aperture", "Aperture");
+        group.Descriptor.Verbs.push_back({ .Id = std::string(kQuarterTurn), .Label = "Turn 90\xC2\xB0" });
         if (claims.size() == 1)
-            group.Descriptor.Verbs = PairVerbs();
+            for (PropertyVerb& verb : PairVerbs())
+                group.Descriptor.Verbs.push_back(std::move(verb));
         const std::array<double, 2> half{ aperture->HalfExtents.X, aperture->HalfExtents.Y };
         group.Children.push_back(VectorProperty(
             "half_extents", "Half Extents", half,
@@ -317,7 +323,10 @@ public:
     {
         if (key != "aperture")
             return PropertyEditResult::Gone;
-        const std::span<const ApertureClaim> claims = context.World.ApertureClaims(context.Scene.PersistentIdOf(context.Entity));
+        const PersistentEntityId id = context.Scene.PersistentIdOf(context.Entity);
+        if (verb == kQuarterTurn)
+            return Run(context.Commands, MakeQuarterTurnApertureCommand(context.Document, id));
+        const std::span<const ApertureClaim> claims = context.World.ApertureClaims(id);
         if (claims.size() != 1)
             return PropertyEditResult::Refused;
         return ActOnPair(context, claims.front().Link, verb);
@@ -384,6 +393,7 @@ public:
         group.Children.push_back(std::move(id));
         group.Children.push_back(DirectionsRow(link->Directions));
         group.Children.push_back(CarriesLiveLightRow(link->CarriesLiveLight));
+        group.Children.push_back(MinimumExitRiseRow(context.World, *link));
         group.Children.push_back(EndRow(context, kEndA, "End A", link->EndpointA.Target, link->ZoneA));
         group.Children.push_back(EndRow(context, kEndB, "End B", link->EndpointB.Target, link->ZoneB));
         if (!HoldsOneZone(manifest))
@@ -393,9 +403,9 @@ public:
             group.Children.push_back(spatial ? NoteProperty("zone_b", "Zone B", ZoneDisplayName(manifest, link->ZoneB))
                                              : ZoneChoiceRow("zone_b", "Zone B", manifest, link->ZoneB));
         }
-        const LinkState state = StateOfLink(*link, context.World.ValidationRecords());
+        const AuthoredLinkState state = StateOfLink(*link, context.World.ValidationRecords());
         group.Children.push_back(NoteProperty("state", "State",
-                                              state == LinkState::DemandOnly
+                                              state == AuthoredLinkState::DemandOnly
                                                   ? std::string("Demand only: zone B streams in beside zone A")
                                                   : StateSentence(ShownAs(state))));
         AppendValidationNotes(group.Children, context.World.ValidationRecords(), ContentRiskSourceKind::Link,
@@ -419,35 +429,25 @@ public:
         if (link == nullptr)
             return PropertyEditResult::Gone;
         WorldLink after = *link;
+        bool understood = false;
         if (key == kEndA || key == kEndB)
         {
             const bool isA = key == kEndA;
-            if (!PointEndAt(context, value, isA ? after.EndpointA : after.EndpointB, isA ? after.ZoneA : after.ZoneB))
-                return PropertyEditResult::Refused;
+            understood = PointEndAt(context, value, isA ? after.EndpointA : after.EndpointB, isA ? after.ZoneA : after.ZoneB);
         }
         else if (key == "directions")
-        {
-            const std::optional<std::uint32_t> directions = ParseDirections(value);
-            if (!directions.has_value())
-                return PropertyEditResult::Refused;
-            after.Directions = *directions;
-        }
+            understood = SetIfParsed(after.Directions, ParseDirections(value));
         else if (key == kCarriesLiveLight)
-        {
-            const std::optional<bool> on = ParseToggle(value);
-            if (!on.has_value())
-                return PropertyEditResult::Refused;
-            after.CarriesLiveLight = *on;
-        }
+            understood = SetIfParsed(after.CarriesLiveLight, ParseToggle(value));
+        else if (key == kMinimumExitRise)
+            understood = SetIfParsed(after.MinimumExitRise, ParseRise(value));
         else if (key == "zone_a" || key == "zone_b")
-        {
-            const std::optional<ZoneId> zone = ZoneDisplayedAs(context.World.Manifest(), value);
-            if (!zone.has_value())
-                return PropertyEditResult::Refused;
-            (key == "zone_a" ? after.ZoneA : after.ZoneB) = *zone;
-        }
+            understood = SetIfParsed(key == "zone_a" ? after.ZoneA : after.ZoneB,
+                                ZoneDisplayedAs(context.World.Manifest(), value));
         else
             return PropertyEditResult::Gone;
+        if (!understood)
+            return PropertyEditResult::Refused;
         return Commit(context, *link, after);
     }
 
@@ -512,14 +512,56 @@ private:
         return true;
     }
 
-    // Labelled and explained as the schema field is.
+    template <typename T>
+    static bool SetIfParsed(T& field, const std::optional<T>& parsed)
+    {
+        if (parsed.has_value())
+            field = *parsed;
+        return parsed.has_value();
+    }
+
+    static std::optional<float> ParseRise(std::string_view value)
+    {
+        const std::optional<double> metres = ParseNumber(value);
+        if (!metres.has_value() || !std::isfinite(*metres) || *metres < 0.0)
+            return std::nullopt;
+        return static_cast<float>(*metres);
+    }
+
     static PropertyNode CarriesLiveLightRow(bool on)
     {
-        const std::vector<RuntimeField>& fields = RuntimeFieldsOf<WorldLink>();
-        const auto field = std::ranges::find(fields, kCarriesLiveLight, &RuntimeField::Name);
-        assert(field != fields.end());
-        return ToggleProperty(std::string(kCarriesLiveLight), RuntimeFieldLabel(*field), on,
-                              std::string(field->Tooltip));
+        const RuntimeField& field = WorldLinkField(kCarriesLiveLight);
+        return ToggleProperty(std::string(kCarriesLiveLight), RuntimeFieldLabel(field), on,
+                              std::string(field.Tooltip));
+    }
+
+    static bool MayComeUpOutOfAFloor(WorldDocument& world, const WorldLink& link, DockSide side)
+    {
+        const bool isA = side == DockSide::A;
+        const PersistentEntityId target = isA ? link.EndpointA.Target : link.EndpointB.Target;
+        if (!target.IsValid() || !LetsTravellerOut(side, link.Directions))
+            return false;
+        const auto aperture = ApertureAt(FindLinkEnd(world, isA ? link.ZoneA : link.ZoneB, target));
+        const bool endIsUnknown = !aperture.has_value();
+        return endIsUnknown || ApertureFacesUp(MakeApertureFrame(aperture->first, aperture->second), Vec3d::Up());
+    }
+
+    static PropertyNode MinimumExitRiseRow(WorldDocument& world, const WorldLink& link)
+    {
+        const RuntimeField& field = WorldLinkField(kMinimumExitRise);
+        const bool inert =
+            !MayComeUpOutOfAFloor(world, link, DockSide::A) && !MayComeUpOutOfAFloor(world, link, DockSide::B);
+        std::string tooltip(field.Tooltip);
+        if (inert)
+            tooltip = "Nothing comes up out of a floor through this link, so this has no effect. " + tooltip;
+        return PropertyNode{ .Key = std::string(kMinimumExitRise),
+                             .Descriptor = { .Kind = PropertyKind::Number,
+                                             .Label = RuntimeFieldLabel(field),
+                                             .Tooltip = std::move(tooltip),
+                                             .Min = 0.0,
+                                             .Step = 0.05,
+                                             .ReadOnly = inert },
+                             .Value = NumberText(link.MinimumExitRise) };
     }
 
     static PropertyNode EndRow(const EditorComponentInspectorContext& context, std::string_view key,

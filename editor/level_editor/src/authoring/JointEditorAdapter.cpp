@@ -65,6 +65,7 @@ constexpr FieldUse kUses[] = {
     { "rope_length", Bit(JointKind::Pulley) },
     { "motor", kDriven },
     { "motor_max_force", kDriven },
+    { "motor_acceleration", kDriven },
     { "break_torque", ~(kTiedAtPoints | Bit(JointKind::Ball)) },
     // Rows of the adapter's own stand for these.
     { kEndA, 0 },

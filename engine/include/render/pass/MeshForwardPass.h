@@ -12,6 +12,7 @@ struct RenderFrameHealth;
 #include <graphics/vulkan/MeshClip.h>
 #include <render/MaterialCache.h>
 #include <render/MeshPushConstants.h>
+#include <render/OpeningCut.h>
 #include <render/RenderLight.h>
 #include <render/RenderQueue.h>
 #include <render/SkinnedPoseFrameData.h>
@@ -22,6 +23,7 @@ struct RenderFrameHealth;
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 
 struct GpuSpotShadow
@@ -75,8 +77,9 @@ struct MeshViewUniforms
     std::uint32_t OutlineStyleSlot = 0;
     std::uint32_t DebugViewPad1 = 0;
     std::uint32_t DebugViewPad2 = 0;
-    // Last, so a view with none uploads nothing for them.
+    // These two last, so a view with none uploads nothing for them.
     GpuLightImage LightImages[kMaxLightImages];
+    OpeningCut OpeningCuts[kMaxOpeningCuts];
 };
 
 // The transparent family varies over the opaque family's low two axes -- bit 0
@@ -196,34 +199,39 @@ private:
     // Records the blended items back-to-front after the opaque half.
     void DrawTransparent(const FrameContext& frame, const DrawContext& ctx,
                          const DrawToken& token);
-    // `clip` is a clip variant, ClipVariantOf.
+    // `inPart` is a variant DrawnInPartVariant chooses: 1 for items drawn in part.
     // `images` is a light image variant, LightImageVariantOf.
-    [[nodiscard]] bool EnsurePipelines(const FrameContext& frame, std::size_t clip, std::size_t images);
-    [[nodiscard]] bool EnsureTransparentPipelines(const FrameContext& frame, std::size_t clip, std::size_t images);
-    [[nodiscard]] bool EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t clip);
+    [[nodiscard]] bool EnsurePipelines(const FrameContext& frame, std::size_t inPart, std::size_t images);
+    [[nodiscard]] bool EnsureTransparentPipelines(const FrameContext& frame, std::size_t inPart, std::size_t images);
+    [[nodiscard]] bool EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t inPart);
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
-    [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame, bool overdraw, std::size_t clip,
+    [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame, bool overdraw, std::size_t inPart,
                                             std::size_t images);
 #endif
-    // Created when a link is first active or a clipped item first drawn, so a game with
+    // Created when a link is first active or an item drawn in part first queued, so a game with
     // neither pays nothing for them. All modules or none.
-    [[nodiscard]] bool EnsureClippedShaders();
+    [[nodiscard]] bool EnsureDrawnInPartShaders();
     // Created when a view first draws light images. All modules or none.
     [[nodiscard]] bool EnsureLightImageShaders();
-    void DestroyShaders(std::size_t clip);
+    void DestroyShaders(std::size_t inPart);
     void DestroyLightImageShaders();
     // The families one variant draws with: the outline mask's, the debug view's, or the shaded ones.
-    [[nodiscard]] bool EnsureVariant(const FrameContext& frame, std::size_t clip, std::size_t images,
+    [[nodiscard]] bool EnsureVariant(const FrameContext& frame, std::size_t inPart, std::size_t images,
                                      bool transparent);
     void RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const;
-    // The families the view's items draw with, for each clip variant they use.
+    // The families the view's items draw with, for each variant they use.
     [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool wantTransparent);
     [[nodiscard]] std::optional<Plane> DrawnClipPlane(const RenderQueueItem& item) const
     {
-        return ::DrawnClipPlane(ClippedFamily, item.ClipPlane);
+        return ::DrawnClipPlane(DrawnInPartFamily, item.ClipPlane);
+    }
+    // The variant an item draws with: 1 when drawn in part, unless the family for them did not build.
+    [[nodiscard]] std::size_t DrawnInPartVariant(const RenderQueueItem& item) const
+    {
+        return DrawnInPartFamily == OnDemandFamilyState::Ready && item.IsDrawnInPart() ? 1u : 0u;
     }
     [[nodiscard]] std::optional<VkDeviceSize> UploadViewUniforms(
-        const CameraRenderData& camera, const RenderLightSet& lights);
+        const CameraRenderData& camera, const RenderLightSet& lights, std::span<const OpeningCut> cuts);
     // Uploads and binds the instance stream -- the opaque draw order followed
     // by the view's transparent order -- returning how many entries it covers.
     // Zero means the slice had no room at all. A short grant clips from the
@@ -261,7 +269,7 @@ private:
     VkDevice Device = VK_NULL_HANDLE;
 
     // The modules of one clip variant. Each variant owns its handles, though
-    // clip distances leave the clipped fragment code the same as the unclipped.
+    // clip distances leave the fragment code of a half the same as of a whole mesh.
     struct ForwardShaders
     {
         ShaderHandle Vertex;
@@ -283,7 +291,7 @@ private:
     };
     std::array<ForwardShaders, kClipVariantCount> ShaderSets;
     MeshClipMethod ClipMethod = MeshClipMethod::Discard;
-    OnDemandFamilyState ClippedFamily = OnDemandFamilyState::NotBuilt;
+    OnDemandFamilyState DrawnInPartFamily = OnDemandFamilyState::NotBuilt;
     // The fragment modules with the light image loop, one per clip variant.
     struct LightImageShaders
     {
@@ -320,8 +328,8 @@ private:
     ByLightImagesAndClip<kTransparentPipelineCount> TransparentPipelines;
     // Cull and mask axes, the same two the debug families vary over.
     ByClip<kDebugPipelineCount> OutlineMaskPipelines;
-    // Discarding needs the fragment code, so without clip distances a clipped
-    // item of a material shader draws with the built-in shading.
+    // Discarding behind a plane needs the fragment code, so without clip distances a
+    // half of a material shader's mesh draws with the built-in shading.
     struct MaterialShaderFamily
     {
         ShaderHandle Fragment;

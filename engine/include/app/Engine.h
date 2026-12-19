@@ -64,6 +64,7 @@ class AudioService;
 class CaptionRuntime;
 class ConsoleService;
 class DebugService;
+class DebugWindowFile;
 class FrameDriver;
 class Game;
 class GpuTimestampPool;
@@ -512,10 +513,6 @@ public:
 
     void PublishWindowView();
 
-    [[nodiscard]] PauseState& Pause() { return PauseStateInstance; }
-    [[nodiscard]] const PauseState& Pause() const { return PauseStateInstance; }
-    [[nodiscard]] BackRouter& Back() { return BackRouterInstance; }
-
     // The settings the shell's options page offers. A game adds, relabels or
     // removes a row by editing this before the page is opened.
     [[nodiscard]] OptionsPage& Options() { return OptionsState; }
@@ -529,6 +526,15 @@ public:
     [[nodiscard]] CVarArchive* TrySettings() { return SettingsStore.get(); }
     [[nodiscard]] const CVarArchive* TrySettings() const { return SettingsStore.get(); }
 #endif
+
+    [[nodiscard]] PauseState& Pause() { return PauseStateInstance; }
+    [[nodiscard]] const PauseState& Pause() const { return PauseStateInstance; }
+    // Who gets Back, and in what order.
+    [[nodiscard]] BackRouter& Back() { return BackRouterInstance; }
+
+    // Whether the debug overlay is open and has the primary window's pointer and
+    // keys. False in a process with no overlay.
+    [[nodiscard]] bool DebugOverlayTakesInput() const;
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
     // The runtime debug overlay (console + timing panels, grave-key toggle).
@@ -557,6 +563,9 @@ private:
     void RegisterFramePhases(Game& game);
     // Reconciles the capture request with focus and overlay state.
     void ApplyPointerCapture();
+    // Tells PauseState about the overlay and the session, then applies it. Call
+    // before the frame's ticks are budgeted and its actions resolved.
+    void ApplyPauseRequests();
     void RegisterHostCommandPhase();
     void RegisterSimulationFramePhases();
     void RegisterNetFramePhases();
@@ -586,6 +595,14 @@ private:
     // the game's startup hooks so the overlay's MainColor draw follows every
     // scene feature the game registered.
     void CreateDebugOverlay();
+#ifdef SENCHA_ENABLE_DEBUG_UI
+    void OfferBackToDebugOverlay();
+    // Opens the overlay's windows as the last run left them, and has them saved each
+    // time the overlay closes.
+    void RestoreDebugWindows();
+#endif
+    // Nothing in a process with no overlay.
+    void SaveDebugWindows();
 
     // Removes the serializers the game module registered. Must run while the
     // module is still mapped: the serializer objects were constructed by it,
@@ -618,13 +635,13 @@ private:
     // a pad has to be held open to report anything.
     std::unique_ptr<SdlGamepadCapture> GamepadCaptureState;
     PlatformEventRouter PlatformEventRouterState;
+    PauseState PauseStateInstance;
+    // Before its consumers, which hand their leases back to it as they go.
+    BackRouter BackRouterInstance;
 #ifdef SENCHA_ENABLE_UI
     std::unique_ptr<UiService> UiState;
     std::unique_ptr<CVarArchive> SettingsStore;
-    // Before its consumers, which hand their leases back to it as they go.
-    BackRouter BackRouterInstance;
     std::unique_ptr<PauseMenu> PauseMenuState;
-    PauseState PauseStateInstance;
     OptionsPage OptionsState;
     UiSurfaceId ShellSurface;
 #endif
@@ -736,6 +753,9 @@ private:
     // Borrowed view of the renderer-owned overlay feature (event forwarding
     // and panel registration); cleared when graphics tear down.
     ImGuiDebugOverlay* DebugOverlayFeature = nullptr;
+    // Null exactly when the overlay is.
+    std::unique_ptr<DebugWindowFile> SavedDebugWindows;
+    BackConsumerLease DebugOverlayBack;
     // Panels added before the overlay exists, attached at creation.
     std::vector<std::unique_ptr<IDebugPanel>> PendingDebugPanels;
 #endif

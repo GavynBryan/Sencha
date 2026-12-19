@@ -9,6 +9,7 @@
 #include <ecs/EntityText.h>
 #include <ecs/World.h>
 #include <math/MathSchemas.h>
+#include <movement/components/CharacterCrouch.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
 #include <participant/ParticipantLifecycle.h>
@@ -52,7 +53,8 @@ namespace
         if (!patch.IsObject())
             return;
         std::erase_if(patch.AsObject(), [](const JsonValue::Object::value_type& member) {
-            return member.first == TypeSchema<KinematicState>::Name || member.first == TypeSchema<CharacterMovement>::Name;
+            return member.first == TypeSchema<KinematicState>::Name || member.first == TypeSchema<CharacterMovement>::Name
+                || member.first == TypeSchema<CharacterCrouch>::Name;
         });
     }
 

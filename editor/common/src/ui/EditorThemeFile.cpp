@@ -4,11 +4,11 @@
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonValue.h>
+#include <math/SrgbColor.h>
 
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <cmath>
 #include <cstdio>
 #include <format>
 #include <fstream>
@@ -65,16 +65,9 @@ void CaptureBuiltIn()
     kBuiltInCaptured = true;
 }
 
-// Linear -> sRGB (inverse of EditorUi::detail::ToLinear).
-float ToSrgb(float linear)
-{
-    return linear <= 0.0031308f ? linear * 12.92f
-                                : 1.055f * std::pow(linear, 1.0f / 2.4f) - 0.055f;
-}
-
 unsigned SrgbByte(float linear)
 {
-    const float s = ToSrgb(linear < 0.0f ? 0.0f : (linear > 1.0f ? 1.0f : linear));
+    const float s = LinearToSrgb(linear < 0.0f ? 0.0f : (linear > 1.0f ? 1.0f : linear));
     return static_cast<unsigned>(s * 255.0f + 0.5f);
 }
 
@@ -160,9 +153,9 @@ bool ParseThemeColor(const std::string& hex, float& r, float& g, float& b, float
 
     // Authored sRGB -> linear (the swapchain encodes on write); alpha is linear
     // already.
-    r = EditorUi::detail::ToLinear(sr);
-    g = EditorUi::detail::ToLinear(sg);
-    b = EditorUi::detail::ToLinear(sb);
+    r = SrgbToLinear(sr);
+    g = SrgbToLinear(sg);
+    b = SrgbToLinear(sb);
     a = sa;
     return true;
 }

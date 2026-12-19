@@ -39,7 +39,7 @@ falling along a wall with the player following; both behaviours in one level).
 | Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
 | Prediction | `RelocationTurns` keeps each relocation's rotation so commands and replay carry the aim | `docs/plans/networking.md` 7.5 |
 | Bodies through links | Not built. Portal Stage 7 waits on physics Stage 1f. Nothing feels a body through a link before Stages 10 and 11. No grab mechanism exists. | `04`, `docs/plans/physics-overhaul.md` |
-| Editor | `LinkFaceOf` refuses a face more than about 10 degrees from upright | `document/LinkAuthoring.cpp` |
+| Editor | `LinkFaceOf` reads a face at any angle: upright within about 10 degrees of vertical, a floor or ceiling within about 10 of horizontal, a slope otherwise | `document/LinkAuthoring.cpp` |
 
 What the physics overhaul supplies so far: impulses and mass, contact events and a
 contact predicate, pair exclusion, a fixed joint, cross-platform determinism. None of it
@@ -208,13 +208,16 @@ the body is under another gravity.
   Never on a Carried one. It is a floor, not an addition: a traveller already fast enough
   to rise that far keeps its velocity exactly, so momentum is preserved. A slower one
   leaves at the speed that reaches it under its own gravity scale. A height, since one
-  speed lifts a character at `gravity_scale` 2.07 half as far. Default: enough to step
-  onto the rim (half height less step height, 0.55 m for the default character), tuned on
-  the map. Without it a slow walker sinks back in, and a gentle fall between two floors
-  crosses every four ticks for ever.
-- `ExitSeparation` lifts an upward crossing by 2 cm. That energy is taken back out of a
-  faster exit speed. With the minimum at 0 and less speed than that, the centre is placed
-  `PlaneSide` in front and held until it moves, so it cannot loop.
+  speed lifts a character at `gravity_scale` 2.07 half as far. Default 1 m: half the
+  default character's height, so its feet clear the rim, and a margin for what a tick's
+  gravity takes. Half height less step height was planned, 0.55 m, but stairs are off at an
+  opening in a floor, and 0.55 m never got a walker onto the rim. Without a rise a slow
+  walker sinks back in, and a gentle fall between two floors crosses every four ticks for
+  ever. At 0 there is no help and the character behaves so. Built.
+- `ExitSeparation` lifts an upward crossing by 2 cm. That energy was to be taken back out of
+  a faster exit speed, and is not. `MinimumExitRise.AFallBetweenTwoFloorsSettlesAtOneHeight`
+  drops a character between two floors from 0.3 to 4 m, with a rise of 0 and the default, and
+  holds every one of 400 passes to within a tick's fall of the greater of the two heights.
 
 ## 4. Prediction and replication
 
@@ -247,7 +250,8 @@ The first half moved the protocol version to 15 and the module ABI to 133.
 
 Carried: none. The camera hangs from the body, the body from the frame.
 
-Preserved and tilted: presentation only, from commit. The drawn view keeps its carried
+Preserved and tilted: built for a first-person camera (`docs/gameplay/camera.md`,
+"Righting"). Presentation only, from commit. The drawn view keeps its carried
 roll and eye position and eases to the upright pose over an authored time (default 0.3 s;
 a live cvar until tuned).
 
@@ -263,7 +267,12 @@ a live cvar until tuned).
   floor-to-wall map.
 - The residual is keyed by relocation serial. A rolled-back crossing drops it; one the
   authority made and the client missed starts it.
-- A body others see gets the same easing on its drawn pose.
+- A body others see gets the same easing on its drawn pose. Not built
+  (`docs/deferred.md`, "Righting a drawn body"), nor is an orbit camera's
+  ("Righting an orbit camera at a tilt").
+- Built as: the eye goes in a straight line about the body's centre, not along an arc, so
+  that a floor to floor crossing does not swing it half a metre to the side. It passes the
+  plane inside the opening for anything that fell in; camera.md gives the bound.
 
 ## 6. Everything that assumes world up
 
@@ -343,10 +352,11 @@ sides at once: portal Stages 10 and 11.
 - Each aperture of the selected link draws where an arrival ends up: a standing figure and
   an arrow along its down. The figure updates while the aperture or the setting changes.
 - **Link to Marked Face** takes a face at any angle. On a floor or ceiling the aperture's
-  up follows the marked edge or the view, and a turn handle changes it.
+  up follows the view, and **Turn 90°** on its sheet changes it. Done
+  (`docs/zone/links.md`, "Making a link").
 - "Not upright" stops being a warning. Validation warns only where the content cannot
   work: an opening too small for the arriving capsule, or a Preserved exit facing up with
-  an exit rise of 0.
+  an exit rise that does not clear the rim (built).
 - `link.place_at` takes both fields.
 
 ### Seeing an entity's gravity
@@ -367,7 +377,7 @@ Each is one branch and one pull request, buildable on its own.
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
 | 16C | Bodies, projectiles, particles, remaining cameras. | 16B |
 | 16D | Carried links: data, cook, crossing, editor, maps. | 16B |
-| 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Left: linking a face at any angle in Kyusu, the minimum exit rise, the view righting itself, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
+| 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Linking a face at any angle in Kyusu and the minimum exit rise are done. Left: the righting of an orbit camera and of a body others see, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
 | 16F | Bodies through links under both behaviours (with portal Stage 7). | 16C, 16E, physics 1f |
 
 16C and 16D can run side by side.

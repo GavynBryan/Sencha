@@ -22,9 +22,12 @@ public:
 	                 const RenderStatsHistory& history,
 	                 ConsoleRegistry& console);
 
-	void Draw() override;
+	DebugWindowDesc Describe() const override;
+	void DrawContents() override;
 
 private:
+	void DrawDebugViewChoice();
+
 	const RenderProfileMode& ActiveMode;
 	const RenderStatsHistory& History;
 	ConsoleRegistry& Console;

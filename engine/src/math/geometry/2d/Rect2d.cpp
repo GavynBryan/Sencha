@@ -39,6 +39,14 @@ bool Rect2d::Intersects(const Rect2d& other) const
 		&& Position.Y <= maxB.Y && maxA.Y >= other.Position.Y;
 }
 
+bool Rect2d::Overlaps(const Rect2d& other) const
+{
+	const Vec2d maxA = Max();
+	const Vec2d maxB = other.Max();
+	return Position.X < maxB.X && maxA.X > other.Position.X
+		&& Position.Y < maxB.Y && maxA.Y > other.Position.Y;
+}
+
 bool Rect2d::operator==(const Rect2d& other) const
 {
 	return Position == other.Position && Size == other.Size;

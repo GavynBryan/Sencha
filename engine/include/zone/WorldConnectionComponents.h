@@ -91,6 +91,14 @@ WorldLink
                    "for each light that reaches the opening. Baked light passes through an authored link whatever "
                    "this says.")
     bool CarriesLiveLight = false;
+
+    SENCHA_FIELD("minimum_exit_rise")
+    SENCHA_LABEL("Minimum Rise")
+    SENCHA_TOOLTIP("How high, in metres, a character always rises out of an end that lies in a floor, so that one "
+                   "walking in slowly can step off onto the edge. One already rising that high keeps its speed. "
+                   "Under half the character's height and a few centimetres it may sink back in, and the link "
+                   "warns; 0 gives no help.")
+    float MinimumExitRise = 1.0f;
 };
 
 // One end of a link: the entity's transform is the frame, its forward the front.

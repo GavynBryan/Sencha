@@ -34,6 +34,7 @@ TEST(EngineConfig, DefaultsDescribeLaunchableEngine)
     EXPECT_TRUE(config.Debug.ConsoleLogging);
     EXPECT_TRUE(config.Console.UiEnabled);
     EXPECT_FALSE(config.Console.OpenOnStart);
+    EXPECT_TRUE(config.Console.PauseOnOpen);
     EXPECT_EQ(config.Console.HistoryCapacity, 256);
     // A default configuration is an application, and persists nothing: the
     // host that wants an archive names a directory for it.
@@ -75,6 +76,7 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
         "console": {
             "ui_enabled": true,
             "open_on_start": true,
+            "pause_on_open": false,
             "history_capacity": 64,
             "settings_root": "/var/lib/sencha",
             "cvars": {
@@ -113,6 +115,7 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
     EXPECT_EQ(loaded->Debug.LogRoot, "/var/log/sencha");
     EXPECT_TRUE(loaded->Console.UiEnabled);
     EXPECT_TRUE(loaded->Console.OpenOnStart);
+    EXPECT_FALSE(loaded->Console.PauseOnOpen);
     EXPECT_EQ(loaded->Console.HistoryCapacity, 64);
     EXPECT_FALSE(loaded->Runtime.ApplicationShell);
     EXPECT_EQ(loaded->Console.SettingsRoot, "/var/lib/sencha");

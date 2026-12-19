@@ -441,6 +441,27 @@ bool CharacterMoverPool::RestorePosition(World& world, EntityId entity,
     return true;
 }
 
+StaticCollisionSource CharacterMoverPool::StaticCollisionOf(const World& world, EntityId entity, const Vec3d& travel)
+{
+    const std::optional<uint32_t> slot = Ready(world) && S ? S->SlotOf(world, entity) : std::nullopt;
+    if (!slot)
+        return {};
+    MotionRequest request;
+    request.Velocity = travel;
+    request.SpeedLimit = travel.Magnitude();
+    return ChooseStaticCollision(world, entity, *slot, request, 1.0f).Source;
+}
+
+void CharacterMoverPool::SetHeight(const World& world, EntityId entity, float height)
+{
+    const std::optional<uint32_t> slot = Ready(world) && S ? S->SlotOf(world, entity) : std::nullopt;
+    if (!slot)
+        return;
+    State::Slot& held = S->Slots[*slot];
+    held.Shape.Height = height;
+    held.Mover->SetCapsule(held.Shape.Radius, CapsuleHalfSegment(held.Shape));
+}
+
 void CharacterMoverPool::EvictPartition(
     World& world,
     StoragePartitionId partition)

@@ -6,6 +6,7 @@
 #include "StaticCollisionFilter.h"
 
 #include <algorithm>
+#include <utility>
 
 #include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
@@ -17,6 +18,8 @@
 namespace
 {
 constexpr float kMinimumAxisLengthSquared = 1.0e-8f;
+// The least a surface's normal rises for the backend to take it for a slope and not a wall.
+constexpr float kLeastRiseOfGround = 1.0e-3f;
 
 Vec3d SafeUpAxis(const Vec3d& candidate)
 {
@@ -32,12 +35,48 @@ CharacterSupportKind ClassifySupport(const JPH::CharacterVirtual& character)
     case JPH::CharacterBase::EGroundState::OnGround:
         return CharacterSupportKind::Stable;
     case JPH::CharacterBase::EGroundState::OnSteepGround:
+        // A wall meets the capsule exactly where its rounded bottom ends, so it can count as under it.
+        return character.GetGroundNormal().Dot(character.GetUp()) > kLeastRiseOfGround ? CharacterSupportKind::Steep
+                                                                                      : CharacterSupportKind::None;
     case JPH::CharacterBase::EGroundState::NotSupported:
-        return CharacterSupportKind::Steep;
     case JPH::CharacterBase::EGroundState::InAir:
         break;
     }
     return CharacterSupportKind::None;
+}
+
+// What to take off the rise of a standing character whose ground has slowed: it falls onto it, as anything
+// else there does, unless the ground slowed harder than things fall. Nothing for a jump.
+float FallOntoSlowedGround(JPH::CharacterVirtual& character, const CharacterMoveRequest& request, const Vec3d& up,
+                           const Vec3d& gravity)
+{
+    if (!request.AllowGroundSnap || !character.IsSupported())
+        return 0.0f;
+    character.UpdateGroundVelocity();
+    const float rise = (request.Velocity - FromJph(character.GetGroundVelocity())).Dot(up);
+    const float fall = -gravity.Dot(up) * request.DeltaSeconds;
+    return rise > 0.0f && rise < fall ? rise + fall : 0.0f;
+}
+
+// The backend fixes what of a character may hold it up when it is made.
+class CapsuleCharacter final : public JPH::CharacterVirtual
+{
+public:
+    using JPH::CharacterVirtual::CharacterVirtual;
+
+    void SetSupportingVolume(const JPH::Plane& volume) { mSupportingVolume = volume; }
+};
+
+// The backend makes no capsule without a straight part, so one as short as it is wide has a millimetre.
+JPH::Ref<JPH::Shape> CapsuleOf(float halfSegment, float radius)
+{
+    return new JPH::CapsuleShape(std::max(halfSegment, 0.0005f), radius);
+}
+
+// Only what touches the rounded bottom holds it up, never what its side brushes.
+JPH::Plane RoundedBottom(float halfSegment)
+{
+    return JPH::Plane(JPH::Vec3::sAxisY(), halfSegment);
 }
 } // namespace
 
@@ -59,11 +98,13 @@ struct CharacterMoverImpl
     }
 
     PhysicsWorldImpl* Scene = nullptr;
-    JPH::Ref<JPH::CharacterVirtual> Character;
+    JPH::Ref<CapsuleCharacter> Character;
     float StepHeight = 0.35f;
     float GroundSnapDistance = 0.25f;
     Vec3d SensorPosition{};
     CollisionFilter Collision;
+    // It was put somewhere or made another size, so what it last touched is not what it touches.
+    bool Placed = false;
 };
 
 CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& config, const Vec3d& position)
@@ -79,7 +120,7 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     const float cylinderHalfHeight = std::max(0.0f, config.Height * 0.5f - radius);
 
     JPH::Ref<JPH::CharacterVirtualSettings> settings = new JPH::CharacterVirtualSettings();
-    settings->mShape = new JPH::CapsuleShape(cylinderHalfHeight, radius); // centered: position is capsule center
+    settings->mShape = CapsuleOf(cylinderHalfHeight, radius); // centered: position is capsule center
     settings->mInnerBodyShape = settings->mShape;
     settings->mInnerBodyLayer = PhysicsObjectLayers::CharacterBody;
     settings->mMaxSlopeAngle = ToRadians(config.SlopeLimitDegrees);
@@ -87,10 +128,9 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     settings->mUp = JPH::Vec3::sAxisY();
     settings->mCharacterPadding = std::max(0.0f, config.SkinWidth);
     settings->mPredictiveContactDistance = ContactScanDistance;
-    // Only what touches the rounded bottom holds it up, never what its side brushes.
-    settings->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), cylinderHalfHeight);
+    settings->mSupportingVolume = RoundedBottom(cylinderHalfHeight);
 
-    Impl->Character = new JPH::CharacterVirtual(settings, ToJphR(position), JPH::Quat::sIdentity(),
+    Impl->Character = new CapsuleCharacter(settings, ToJphR(position), JPH::Quat::sIdentity(),
                                                 PackEntity(config.Owner), &Impl->Scene->System);
     if (Impl->Character->GetInnerBodyID().IsInvalid())
         ++Impl->Scene->CapacityFailures.BodiesRefused;
@@ -115,8 +155,17 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     // composed velocity.
     const Vec3d gravity = request.Gravity * request.GravityScale;
 
-    character.SetLinearVelocity(ToJph(request.Velocity));
+    const JPH::PhysicsSystem& system = Impl->Scene->System;
+    const JPH::DefaultObjectLayerFilter characterLayers = system.GetDefaultLayerFilter(PhysicsObjectLayers::Character);
+    const JPH::DefaultBroadPhaseLayerFilter broadPhase =
+        system.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character);
+    const StaticCollisionLayerFilter layers(characterLayers, request.StaticCollision);
+    const MetByBodyFilter bodies(request.StaticCollision, Impl->Collision, Impl->Scene->PairFilters, Impl->Body());
+
     character.SetUp(ToJph(up));
+    if (std::exchange(Impl->Placed, false))
+        character.RefreshContacts(broadPhase, layers, bodies, {}, Impl->Scene->Temp);
+    character.SetLinearVelocity(ToJph(request.Velocity - up * FallOntoSlowedGround(character, request, up, gravity)));
 
     JPH::CharacterVirtual::ExtendedUpdateSettings updateSettings;
     updateSettings.mWalkStairsStepUp = request.AllowStairStep ? ToJph(up * Impl->StepHeight) : JPH::Vec3::sZero();
@@ -130,15 +179,13 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         updateSettings.mStickToFloorStepDown = JPH::Vec3::sZero();
     }
 
-    const JPH::PhysicsSystem& system = Impl->Scene->System;
-    const JPH::DefaultObjectLayerFilter characterLayers = system.GetDefaultLayerFilter(PhysicsObjectLayers::Character);
     character.ExtendedUpdate(
         request.DeltaSeconds,
         ToJph(gravity),
         updateSettings,
-        system.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character),
-        StaticCollisionLayerFilter(characterLayers, request.StaticCollision),
-        MetByBodyFilter(request.StaticCollision, Impl->Collision, Impl->Scene->PairFilters, Impl->Body()),
+        broadPhase,
+        layers,
+        bodies,
         {},
         Impl->Scene->Temp);
 
@@ -177,6 +224,18 @@ void CharacterMover::SetPosition(const Vec3d& position)
 {
     Impl->Character->SetPosition(ToJphR(position));
     Impl->SensorPosition = position;
+    Impl->Placed = true;
+}
+
+void CharacterMover::SetCapsule(float radius, float halfSegment)
+{
+    CapsuleCharacter& character = *Impl->Character;
+    const JPH::RefConst<JPH::Shape> capsule = CapsuleOf(halfSegment, radius);
+    // As deep as can be, which is without looking: the caller has.
+    (void)character.SetShape(capsule, FLT_MAX, {}, {}, {}, {}, Impl->Scene->Temp);
+    character.SetInnerBodyShape(capsule);
+    character.SetSupportingVolume(RoundedBottom(halfSegment));
+    Impl->Placed = true;
 }
 
 Vec3d CharacterMover::GetVelocity() const

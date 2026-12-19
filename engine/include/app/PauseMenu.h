@@ -15,8 +15,6 @@
 #include <string>
 #include <vector>
 
-class InputContextSet;
-class RuntimeFrameLoop;
 class UiService;
 
 //=============================================================================
@@ -32,8 +30,7 @@ class UiService;
 // whole of it.
 //
 // Touches no SDL, no timescale and no input context. It asks PauseState for a
-// transition and publishes to UiService; what a pause does to the world is the
-// other object's answer.
+// pause while a page is open; what that does to the world is PauseState's answer.
 //=============================================================================
 class PauseMenu
 {
@@ -52,8 +49,12 @@ public:
     // Opens the root page, pausing as it goes. What a HUD button calls.
     void Open();
 
-    // Closes every page and resumes.
+    // Closes every page and stops asking for a pause.
     void Close();
+
+    // What an open menu asks for. A game whose world should run on behind its
+    // menu sets InputOnly.
+    void SetPauseWhileOpen(PauseRequest request);
 
     [[nodiscard]] bool IsOpen() const { return !Pages.empty(); }
     [[nodiscard]] std::size_t Depth() const { return Pages.size(); }
@@ -123,11 +124,9 @@ public:
     // a diagnostic surface. Absent when the entry ran a native handler.
     [[nodiscard]] VerbAdmission LastAuthoredAdmission() const { return LastAdmission; }
 
-    // Per frame, inside the host's frame update: act on what the documents
-    // asked for, resolve any transition it caused, then reconcile what is open
-    // against the state and publish. The engine updates the UI immediately
-    // after, which is what makes an action taken this frame visible in it.
-    void Update(RuntimeFrameLoop& runtime, InputContextSet& contexts);
+    // Once a frame, before the UI service's own update, so that what a page
+    // asked for this frame shows in it.
+    void Update();
 
     // The page stack's answer to Back. Registered with the router twice: as the
     // fallback that opens the shell from gameplay, and -- while pages are open
@@ -157,6 +156,7 @@ private:
     UiService& Ui;
     UiSurfaceId Surface;
     PauseState& Pause;
+    PauseRequest PauseWhileOpen = PauseRequest::SuspendSimulation;
     BackRouter& Router;
     PauseMenuModel Model_;
 

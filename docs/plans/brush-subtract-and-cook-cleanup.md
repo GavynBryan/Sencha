@@ -426,9 +426,12 @@ neighbouring zone may not be loaded.
   What is drawn and what collides are two streams. Each is cleaned on its own,
   so a brush that does not collide as drawn (Box, Hull, None) cuts nothing from
   its neighbours' collision, and a hidden brush nothing from what is drawn. Box
-  and Hull shapes join the collision stream uncleaned. With every brush at the
-  defaults the two are one stream, cleaned once. Rendering, lightmaps and
-  occlusion read the drawn stream; collision and navigation the other.
+  and Hull shapes clean among themselves, in a group of their own. With every
+  brush at the defaults and every material opaque and one-sided the two are one
+  stream, cleaned once. Rendering, lightmaps and occlusion read the drawn
+  stream; collision and navigation the other, where every material is opaque.
+  (*Changed 2026-12-18*: Box and Hull shapes joined uncleaned, and a see-through
+  material hid nothing from collision either.)
 - A face that survives whole keeps its loop. A vertex the union makes on an
   edge such a face keeps is inserted there, so the piece has no T-junction of
   its own.

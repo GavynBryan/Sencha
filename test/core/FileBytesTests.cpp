@@ -68,6 +68,14 @@ TEST_F(FileBytes, AWriteThatCannotStartLeavesNothing)
     EXPECT_EQ(std::distance(std::filesystem::directory_iterator(Root), std::filesystem::directory_iterator{}), 0);
 }
 
+TEST_F(FileBytes, AWriteCanMakeTheFoldersItNeeds)
+{
+    const std::filesystem::path path = Root / "missing" / "deeper" / "settings.json";
+    ASSERT_TRUE(WriteFileTextMakingFolders(path, "saved"));
+    EXPECT_EQ(Read(path), "saved");
+    EXPECT_FALSE(WriteFileTextMakingFolders(path / "below a file" / "settings.json", "lost"));
+}
+
 TEST_F(FileBytes, AnotherWritersStagingFileIsLeftAlone)
 {
     const std::filesystem::path path = Root / "settings.json";

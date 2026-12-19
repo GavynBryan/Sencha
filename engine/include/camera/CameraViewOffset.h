@@ -25,3 +25,6 @@ struct CameraViewOffset
 
 // The pose a camera is drawn from once `offset` moves it.
 [[nodiscard]] Transform3f ApplyCameraViewOffset(const Transform3f& pose, const CameraViewOffset& offset);
+
+// `pose` as the space of `base` holds it.
+[[nodiscard]] Transform3f MeasuredFrom(const Transform3f& base, const Transform3f& pose);

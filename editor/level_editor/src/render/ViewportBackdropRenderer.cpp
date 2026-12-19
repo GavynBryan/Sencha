@@ -7,34 +7,21 @@
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
+#include <math/SrgbColor.h>
 #include <shaders/kViewportBackdropVertSpv.h>
 #include <shaders/kViewportBackdropFragSpv.h>
 
 #include <algorithm>
-#include <cmath>
 
 namespace
 {
 struct BackdropPushConstants
 {
-    float TopColor[4]; // linear RGBA
-    float BotColor[4]; // linear RGBA
+    Vec4 TopColor; // linear RGBA
+    Vec4 BotColor; // linear RGBA
 };
 static_assert(sizeof(BackdropPushConstants) == 32, "BackdropPushConstants must be 32 bytes");
 
-float ToLinear(float s)
-{
-    return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
-}
-
-// sRGB hex -> linear, into dst[0..3] (alpha forced opaque).
-void Hex(float dst[4], unsigned int rgb)
-{
-    dst[0] = ToLinear(((rgb >> 16) & 0xFF) / 255.0f);
-    dst[1] = ToLinear(((rgb >> 8) & 0xFF) / 255.0f);
-    dst[2] = ToLinear((rgb & 0xFF) / 255.0f);
-    dst[3] = 1.0f;
-}
 }
 
 void ViewportBackdropRenderer::Setup(const RendererServices& services)
@@ -118,13 +105,13 @@ void ViewportBackdropRenderer::DrawViewport(VkCommandBuffer cmd,
     BackdropPushConstants push{};
     if (viewport.Camera.ActiveMode == EditorCamera::Mode::Perspective)
     {
-        Hex(push.TopColor, 0x07090B);
-        Hex(push.BotColor, 0x0C1417);
+        push.TopColor = SrgbHexToLinear(0x07090B);
+        push.BotColor = SrgbHexToLinear(0x0C1417);
     }
     else
     {
-        Hex(push.TopColor, 0x0A0D0F);
-        Hex(push.BotColor, 0x0A0D0F);
+        push.TopColor = SrgbHexToLinear(0x0A0D0F);
+        push.BotColor = SrgbHexToLinear(0x0A0D0F);
     }
     for (int channel = 0; channel < 3; ++channel)
     {

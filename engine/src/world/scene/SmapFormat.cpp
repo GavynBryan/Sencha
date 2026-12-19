@@ -221,28 +221,19 @@ struct ParsedContainer
                                   SmapError* error)
 {
     ByteReader& reader = container.Collision;
-    std::uint64_t count = 0;
-    // at least one path-index byte + the three origin floats
-    if (!reader.Varint(count) || !reader.CanHold(count, 13))
+    if (reader.AtEnd())
+        return true;
+    std::uint64_t pathIndex = 0;
+    SmapCollision collision;
+    if (!reader.Varint(pathIndex) || pathIndex >= container.Strings.size()
+        || !reader.F32(collision.Origin.X) || !reader.F32(collision.Origin.Y)
+        || !reader.F32(collision.Origin.Z))
     {
         SetError(error, "Malformed .smap collision section.");
         return false;
     }
-    contents.Collision.reserve(static_cast<std::size_t>(count));
-    for (std::uint64_t i = 0; i < count; ++i)
-    {
-        std::uint64_t pathIndex = 0;
-        SmapCollisionCell cell;
-        if (!reader.Varint(pathIndex) || pathIndex >= container.Strings.size()
-            || !reader.F32(cell.Origin.X) || !reader.F32(cell.Origin.Y)
-            || !reader.F32(cell.Origin.Z))
-        {
-            SetError(error, "Malformed .smap collision cell.");
-            return false;
-        }
-        cell.BlobPath = container.Strings[static_cast<std::size_t>(pathIndex)];
-        contents.Collision.push_back(std::move(cell));
-    }
+    collision.BlobPath = container.Strings[static_cast<std::size_t>(pathIndex)];
+    contents.Collision = std::move(collision);
     if (!reader.AtEnd())
     {
         SetError(error, ".smap collision section has trailing bytes.");
@@ -437,13 +428,12 @@ bool WriteSmap(const SmapContents& contents,
     }
 
     ByteBuilder collision;
-    collision.Varint(contents.Collision.size());
-    for (const SmapCollisionCell& cell : contents.Collision)
+    if (contents.Collision.has_value())
     {
-        collision.Varint(strings.Intern(cell.BlobPath));
-        collision.F32(cell.Origin.X);
-        collision.F32(cell.Origin.Y);
-        collision.F32(cell.Origin.Z);
+        collision.Varint(strings.Intern(contents.Collision->BlobPath));
+        collision.F32(contents.Collision->Origin.X);
+        collision.F32(contents.Collision->Origin.Y);
+        collision.F32(contents.Collision->Origin.Z);
     }
 
     ByteBuilder presentation;
