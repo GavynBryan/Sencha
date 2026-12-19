@@ -13,6 +13,7 @@
 
 #include <core/assets/AssetPath.h>
 #include <assets/cook/SceneCookOutput.h>
+#include <assets/cook/SourceRoots.h>
 #include <world/scene/SmapFormat.h>
 
 #include <string>
@@ -66,9 +67,10 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
     std::filesystem::create_directories(paths.Scene.parent_path(), ec);
 
     // asset:// resolution: Generated cell meshes live under .cooked/; every other
-    // ref (materials, their textures) is an authored asset under the root.
+    // ref (materials, their textures) is an authored asset, the project's or the engine's.
+    const SourceRoots sources(assetsRoot);
     const auto physicalPathFor =
-        [&assetsRoot, &catalog, &transaction](
+        [&assetsRoot, &sources, &catalog, &transaction](
             std::string_view assetPath) -> std::filesystem::path {
             const std::string rel(ContentRelativePath(assetPath));
             if (catalog.IsGenerated(assetPath))
@@ -79,7 +81,8 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
                     return assetsRoot / ".cooked" / rel;
                 return transaction.Stage(assetsRoot / ".cooked" / rel);
             }
-            return assetsRoot / rel;
+            const std::filesystem::path authored = sources.Find(rel);
+            return authored.empty() ? assetsRoot / rel : authored;
         };
 
     std::string cookError;

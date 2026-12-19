@@ -13,7 +13,6 @@
 #include <core/hash/ContentHash.h>
 #include <core/logging/LoggingProvider.h>
 #include <navigation/NavLinkComponent.h>
-#include <physics/components/FluidVolume.h>
 #include <render/IrradianceVolumeComponent.h>
 #include <render/LightGpuTypes.h>
 #include <render/PointLightComponent.h>
@@ -361,12 +360,9 @@ std::vector<FluidSurface> CollectFluidSurfaces(const EditorDocument& document,
     const EditorScene& scene = document.GetScene();
     const World& world = document.GetRegistry().Components;
     std::vector<FluidSurface> surfaces;
-    if (!world.IsRegistered<FluidVolume>())
-        return surfaces;
     for (const EntityId entity : world.GetAliveEntities())
     {
-        if (!world.HasComponent<FluidVolume>(entity) || scene.TryGetBrush(entity) == nullptr
-            || !scene.IsEntityEffectivelyVisible(entity))
+        if (!IsFluidBrush(scene, entity))
             continue;
         const auto index = sceneIndices.find(entity.Index);
         if (index == sceneIndices.end())
@@ -378,7 +374,8 @@ std::vector<FluidSurface> CollectFluidSurfaces(const EditorDocument& document,
         if (!CookSettingsOf(world, entity).VisibleInGame)
             continue;
         std::string reason;
-        std::vector<CookFace> faces = CookFluidSurfaceFaces(scene, entity, document.GetDefaultMaterial(), reason);
+        std::vector<CookFace> faces = CookFluidSurfaceFaces(scene, entity, BrushEvaluationPolicy::Cook(),
+                                                            document.GetDefaultMaterial(), reason);
         if (faces.empty())
             refused.push_back(std::format("fluid volume '{}' cannot draw its surface: {}",
                                           EntityLabel(document, entity), reason));

@@ -72,7 +72,7 @@ void BrushBakeCache::Reconcile(BrushBakedRecord& record, const BrushEvaluated& e
         retired = std::move(record.Meshes);
     else
         for (const BrushBakedMesh& baked : record.Meshes)
-            ReleaseMesh(baked);
+            Release(baked);
     record.Meshes.clear();
     record.DefaultMaterialHash = defaultHash;
 
@@ -92,7 +92,7 @@ void BrushBakeCache::Reconcile(BrushBakedRecord& record, const BrushEvaluated& e
         record.Meshes.push_back(BakeOne(mesh, levelDefault, defaultHash));
     }
     for (const BrushBakedMesh& baked : retired)
-        ReleaseMesh(baked);
+        Release(baked);
 }
 
 BrushBakedMesh BrushBakeCache::BakeOne(const BrushEvaluatedMesh& mesh,
@@ -100,19 +100,22 @@ BrushBakedMesh BrushBakeCache::BakeOne(const BrushEvaluatedMesh& mesh,
                                        std::uint64_t defaultHash)
 {
     BrushBakedMesh baked;
+    if (mesh.Mesh != nullptr)
+        baked = BakeFaces(CollectBrushGeometry(*mesh.Mesh, Transform3f::Identity(), levelDefault).Faces);
     baked.Signature = mesh.Signature;
     baked.ContentHash = mesh.Signature ^ (defaultHash * 0x9E3779B97F4A7C15ull);
-    if (mesh.Mesh == nullptr)
+    return baked;
+}
+
+BrushBakedMesh BrushBakeCache::BakeFaces(std::span<const CookFace> faces)
+{
+    BrushBakedMesh baked;
+    if (faces.empty())
         return baked;
 
-    const CookBrushGeometry geometry =
-        CollectBrushGeometry(*mesh.Mesh, Transform3f::Identity(), levelDefault);
-    if (geometry.Faces.empty())
-        return baked;
-
-    const std::vector<AssetRef> order = CollectMaterialOrder(geometry.Faces);
+    const std::vector<AssetRef> order = CollectMaterialOrder(faces);
     MeshGeometry meshGeometry;
-    if (!BakeBrushFacesToStaticMesh(geometry.Faces, order, meshGeometry))
+    if (!BakeBrushFacesToStaticMesh(faces, order, meshGeometry))
         return baked;
 
     baked.Handle = Callbacks.Bake(meshGeometry);
@@ -127,7 +130,7 @@ BrushBakedMesh BrushBakeCache::BakeOne(const BrushEvaluatedMesh& mesh,
     return baked;
 }
 
-void BrushBakeCache::ReleaseMesh(const BrushBakedMesh& baked)
+void BrushBakeCache::Release(const BrushBakedMesh& baked)
 {
     for (const MaterialHandle material : baked.SlotMaterials)
         if (material.IsValid())
@@ -153,7 +156,7 @@ void BrushBakeCache::Sweep(std::span<const RegistryId> openRegistries,
             continue;
         }
         for (const BrushBakedMesh& baked : it->second.Meshes)
-            ReleaseMesh(baked);
+            Release(baked);
         it = Records.erase(it);
     }
 }
@@ -162,6 +165,6 @@ void BrushBakeCache::Clear()
 {
     for (auto& [key, record] : Records)
         for (const BrushBakedMesh& baked : record.Meshes)
-            ReleaseMesh(baked);
+            Release(baked);
     Records.clear();
 }

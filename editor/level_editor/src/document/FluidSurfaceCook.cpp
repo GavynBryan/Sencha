@@ -7,6 +7,7 @@
 #include "EditorScene.h"
 #include "RenderMeshArtifact.h"
 
+#include <physics/components/FluidVolume.h>
 #include <render/StaticMeshComponent.h>
 #include <world/WorldGravity.h>
 
@@ -22,10 +23,17 @@ namespace
     constexpr float kLevelTolerance = 0.001f;
 }
 
-std::vector<CookFace> CookFluidSurfaceFaces(const EditorScene& scene, EntityId volume, const AssetRef& levelDefault,
+bool IsFluidBrush(const EditorScene& scene, EntityId entity)
+{
+    return scene.GetRegistry().Components.TryGetIfRegistered<FluidVolume>(entity) != nullptr
+        && scene.TryGetBrush(entity) != nullptr && scene.IsEntityEffectivelyVisible(entity);
+}
+
+std::vector<CookFace> CookFluidSurfaceFaces(const EditorScene& scene, EntityId volume,
+                                            const BrushEvaluationPolicy& policy, const AssetRef& levelDefault,
                                             std::string& reason)
 {
-    const BrushEvaluated* evaluated = scene.TryGetBrushPieces(volume, BrushEvaluationPolicy::Cook());
+    const BrushEvaluated* evaluated = scene.TryGetBrushPieces(volume, policy);
     const Transform3f* world = scene.TryGetWorldTransform(volume);
     if (evaluated == nullptr || world == nullptr)
     {

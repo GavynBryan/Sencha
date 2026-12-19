@@ -1,5 +1,7 @@
 #pragma once
 
+#include "brush/BrushEvaluation.h"
+
 #include <assets/cook/BrushGeometryCook.h>
 #include <core/json/JsonValue.h>
 #include <ecs/EntityId.h>
@@ -13,10 +15,14 @@ struct AssetRef;
 struct DocumentCookContext;
 struct FluidSurface;
 
+// Whether `entity` is a shown brush that holds fluid.
+[[nodiscard]] bool IsFluidBrush(const EditorScene& scene, EntityId entity);
+
 // The faces drawn as a fluid volume's surface: its brush's level top, in the
 // entity's own frame, with the materials painted on it. Empty, with `reason`,
 // when the brush has no level top or its entity already draws a mesh.
 [[nodiscard]] std::vector<CookFace> CookFluidSurfaceFaces(const EditorScene& scene, EntityId volume,
+                                                          const BrushEvaluationPolicy& policy,
                                                           const AssetRef& levelDefault, std::string& reason);
 
 // Gives each surface's entity in `scene` a mesh of its own. It is no part of the

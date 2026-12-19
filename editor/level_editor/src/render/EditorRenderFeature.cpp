@@ -123,22 +123,6 @@ void EditorRenderFeature::RegisterCVars(ConsoleRegistry& console)
              "Editor: prefabs kept prepared for the placement ghost.");
 }
 
-void EditorRenderFeature::DrawStageSolid(const FrameContext& frame, const CameraRenderData& camera,
-                                         const DocumentStage& stage, const Vec4& tint)
-{
-    // Solid, lit by the focus scene, depth-tested and depth-writing; its own
-    // lights and casters are never gathered (docs/editor/placement.md).
-    const SceneRenderQueueBuilder& queues = *stage.Queues();
-    for (const RenderQueue* queue : { &queues.BrushQueue(), &queues.MeshQueue() })
-        Forward.Draw(frame, MeshForwardPass::DrawContext{ .Camera = camera,
-                                                          .Lights = QueueBuilder->Lights(),
-                                                          .Queue = *queue,
-                                                          .Meshes = *MeshCache,
-                                                          .Materials = *MaterialStore,
-                                                          .SkinnedMeshes = SkinnedMeshCacheRef,
-                                                          .Tint = tint });
-}
-
 // Placed meshes gain a highlight here; brushes keep their wireframe, which the
 // selection renderer draws.
 void EditorRenderFeature::BuildSelectionOutlines()
@@ -234,11 +218,11 @@ EditorRenderFeature::EditorRenderFeature(ViewportLayout& viewportLayout,
     , Console(&console)
 {
     BodyRenderers[static_cast<std::size_t>(ViewportShading::Wireframe)] = &Wireframe;
+    BodyRenderers[static_cast<std::size_t>(ViewportShading::Solid)] = &BrushSolid;
 
     // Real-material WYSIWYG path when an asset environment is present (the editor
-    // always has one). The builder + SceneSolidRenderer replace BrushSolid for the
-    // Solid body, and the placed-mesh queue replaces the StaticMeshRenderer draw.
-    // The IBrushBodyRenderer seam stays at two implementations (Wireframe + SceneSolid).
+    // always has one): the builder's queues draw the solid scene (SceneDrawsFor) in
+    // place of the checkered BrushSolid and Meshes.
     RuntimeAssetsRef = runtimeAssets;
     LoggingRef = &logging;
     if (runtimeAssets != nullptr)
@@ -250,18 +234,10 @@ EditorRenderFeature::EditorRenderFeature(ViewportLayout& viewportLayout,
                              runtimeAssets->Materials, runtimeAssets->MaterialSets,
                              logging, runtimeAssets->Textures.get(),
                              runtimeAssets->SkinnedMeshes.get());
-        SceneSolid.emplace(Forward, *QueueBuilder, *runtimeAssets->StaticMeshes,
-                           runtimeAssets->Materials);
         SceneWire.emplace(selection, overlay, *QueueBuilder, InstancedLines);
         Highlight.SetInstancing(&QueueBuilder->BrushDraws(), &InstancedLines, &InstancedFill);
         MaterialPath = true;
-        BodyRenderers[static_cast<std::size_t>(ViewportShading::Solid)] = &*SceneSolid;
         BodyRenderers[static_cast<std::size_t>(ViewportShading::Wireframe)] = &*SceneWire;
-    }
-    else
-    {
-        // No asset environment (brush-only/headless): fall back to the procedural checker.
-        BodyRenderers[static_cast<std::size_t>(ViewportShading::Solid)] = &BrushSolid;
     }
 }
 
@@ -430,6 +406,11 @@ void EditorRenderFeature::OnDraw(const RenderFrame& renderFrame)
         std::erase_if(ContextBuilders, [&](const auto& entry)
                       { return !World.IsZoneOpen(ZoneId{ entry.first }); });
         EditorDocument& focusDocument = World.FocusDocument();
+        ContextLights.AmbientSky = Vec<3>(1.0f, 1.0f, 1.0f);
+        ContextLights.AmbientGround = Vec<3>(1.0f, 1.0f, 1.0f);
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+        ContextLights.DebugView = WorldView.DebugViewMode;
+#endif
         World.VisitOpenZones(
             [&](ZoneId zone, EditorDocument& document, const ZoneViewState& view)
             {
@@ -703,29 +684,43 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
 #endif
         ;
     const PresentationSettings preview = gameLook ? PreviewSettings : PresentationSettings{};
-    RecordSceneThenDisplay(
-        frame, targets, kSceneClear.color, Output, ViewOutput,
-        [&](const FrameContext& local) { DrawViewportScene(local, viewport, camera); },
-        [&](const FrameContext& between) {
-            PostEffects.Record(between, viewport.Id, preview, ViewOutput);
-            if (!outlining)
-                return;
-            SelectionOutlines.UpdateScreenBounds(camera.ViewProjection);
-            RecordOutlineMask(between,
-                              OutlineMaskAttachments{ .Mask = mask->Mask,
-                                                      .SceneDepth = { .View = target.Display.DepthView,
-                                                                      .Format = target.Display.DepthFormat } },
-                              [&](const FrameContext& scope) {
-                                  Forward.DrawOutlineMask(scope, camera, *MeshCache, *MaterialStore,
-                                                          SkinnedMeshCacheRef, SelectionOutlines);
-                              });
-            PublishOutlineComposite(between, post, SelectionTiles,
-                                    OutlineCompositeTargets{ .MaskBindless = mask->Mask.BindlessIndex,
-                                                             .StyleBindless = styleImage,
-                                                             .Tiles = mask->Tiles },
-                                    SelectionOutlines.CompositeInputs(), camera.Projection, target.Display.Extent);
-        },
-        [&](const FrameContext& local) { DrawViewportChrome(local, viewport, camera); }, &post);
+    const std::vector<SceneDraw> scene = SceneDrawsFor(viewport, camera);
+    const bool depthSampled = target.Display.DepthBindlessIndex != UINT32_MAX
+        && std::ranges::any_of(scene, [](const SceneDraw& draw) {
+               return MeshForwardPass::BlendedSamplesSceneDepth(draw.Meshes.Queue, draw.Meshes.Materials,
+                                                                draw.Meshes.Lights);
+           });
+    const ViewDrawFn drawBlended = [&](const FrameContext& local) { DrawSceneBlended(local, viewport, camera, scene); };
+    ViewDraws draws;
+    draws.Post = &post;
+    draws.Scene = [&](const FrameContext& local) {
+        DrawSceneOpaque(local, viewport, camera, scene);
+        if (!depthSampled)
+            drawBlended(local);
+    };
+    if (depthSampled)
+        draws.OverSceneDepth = drawBlended;
+    draws.PostEffects = [&](const FrameContext& between) {
+        PostEffects.Record(between, viewport.Id, preview, ViewOutput);
+        if (!outlining)
+            return;
+        SelectionOutlines.UpdateScreenBounds(camera.ViewProjection);
+        RecordOutlineMask(between,
+                          OutlineMaskAttachments{ .Mask = mask->Mask,
+                                                  .SceneDepth = { .View = target.Display.DepthView,
+                                                                  .Format = target.Display.DepthFormat } },
+                          [&](const FrameContext& scope) {
+                              Forward.DrawOutlineMask(scope, camera, *MeshCache, *MaterialStore,
+                                                      SkinnedMeshCacheRef, SelectionOutlines);
+                          });
+        PublishOutlineComposite(between, post, SelectionTiles,
+                                OutlineCompositeTargets{ .MaskBindless = mask->Mask.BindlessIndex,
+                                                         .StyleBindless = styleImage,
+                                                         .Tiles = mask->Tiles },
+                                SelectionOutlines.CompositeInputs(), camera.Projection, target.Display.Extent);
+    };
+    draws.Display = [&](const FrameContext& local) { DrawViewportChrome(local, viewport, camera); };
+    RecordSceneThenDisplay(frame, targets, kSceneClear.color, Output, ViewOutput, draws);
 
     if (BloomEnabled)
         RecordViewportBloom(frame, viewport, target, camera);
@@ -734,14 +729,72 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
     viewport.RegionMax = savedMax;
 }
 
-// What the output pass transforms: light the scene emits. Colours tuned as editor
-// chrome draw in DrawViewportChrome instead, against this depth.
-void EditorRenderFeature::DrawViewportScene(const FrameContext& local, EditorViewport& viewport,
-                                            const CameraRenderData& camera)
+std::vector<EditorRenderFeature::SceneDraw> EditorRenderFeature::SceneDrawsFor(const EditorViewport& viewport,
+                                                                               const CameraRenderData& camera)
 {
-    EditorDocument& focusDocument = World.FocusDocument();
-    const EditorScene& scene = focusDocument.GetScene();
+    std::vector<SceneDraw> draws;
+    if (!MaterialPath)
+        return draws;
+    const auto add = [&](const RenderQueue& queue, const RenderLightSet& lights, const Vec4& tint,
+                         const EditorScene* washed = nullptr) {
+        draws.push_back({ .Meshes = { .Camera = camera,
+                                      .Lights = lights,
+                                      .Queue = queue,
+                                      .Meshes = *MeshCache,
+                                      .Materials = *MaterialStore,
+                                      .SkinnedMeshes = SkinnedMeshCacheRef,
+                                      .Tint = tint },
+                          .Washed = washed });
+    };
+    constexpr Vec4 kUntinted{ 1.0f, 1.0f, 1.0f, 1.0f };
+    const bool solid = viewport.Shading == ViewportShading::Solid;
 
+    // Context zones (open, visible, not the focus) draw dimmed and reduced: no
+    // selection highlight, no hover glow, and picking never sees them. Placed meshes
+    // cannot take the brushes' grey wash, so their tint folds it in: exact on white,
+    // close on bright textures.
+    const Vec4& wash = EditorTheme::ContextZoneOverlay;
+    const Vec4 meshDim(1.0f - wash.W + wash.X * wash.W, 1.0f - wash.W + wash.Y * wash.W,
+                       1.0f - wash.W + wash.Z * wash.W, 1.0f);
+    EditorDocument& focusDocument = World.FocusDocument();
+    World.VisitOpenZones(
+        [&](ZoneId zone, EditorDocument& document, const ZoneViewState& view)
+        {
+            const auto builder = ContextBuilders.find(zone.Value);
+            if (&document == &focusDocument || !view.VisibleInEditor || !solid || builder == ContextBuilders.end())
+                return;
+            add(builder->second->BrushQueue(), ContextLights, kUntinted, &document.GetScene());
+            add(builder->second->MeshQueue(), ContextLights, meshDim);
+        });
+
+    // The focus zone draws exactly as a single document does, its placed meshes in
+    // every viewport so they read regardless of shading.
+    const RenderLightSet& lights = QueueBuilder->Lights();
+    if (solid)
+        add(QueueBuilder->BrushQueue(), lights, kUntinted);
+    add(QueueBuilder->MeshQueue(), lights, kUntinted);
+
+    // Stages are lit by the focus scene; their own lights and casters are never
+    // gathered (docs/editor/placement.md).
+    const auto addStage = [&](const DocumentStage* stage, const Vec4& tint) {
+        if (stage == nullptr || stage->Queues() == nullptr)
+            return;
+        add(stage->Queues()->BrushQueue(), lights, tint);
+        add(stage->Queues()->MeshQueue(), lights, tint);
+    };
+    if (const SceneSourceStage* ghost = Ghost ? Ghost->Shown() : nullptr; ghost != nullptr)
+        addStage(&ghost->Staged(), EditorTheme::PlacementGhostTint);
+    if (Drafts)
+    {
+        addStage(Drafts->Added(), EditorTheme::DraftAddedTint);
+        addStage(Drafts->Removed(), EditorTheme::DraftRemovedTint);
+    }
+    return draws;
+}
+
+void EditorRenderFeature::DrawSceneBackground(const FrameContext& local, EditorViewport& viewport,
+                                              const CameraRenderData& camera)
+{
     // A perspective viewport shows the game's background; an ortho one keeps the
     // flat editor backdrop, since a sky in a 2D working view describes nothing.
     const RenderLightSet& viewLights = QueueBuilder->Lights();
@@ -749,90 +802,49 @@ void EditorRenderFeature::DrawViewportScene(const FrameContext& local, EditorVie
     {
         Sky.Draw(local, MakeInverseSkyViewProjection(camera.View, camera.Projection),
                  SkyGradientParams{ .Top = viewLights.AmbientSky, .Bottom = viewLights.AmbientGround });
+        return;
     }
-    else
-    {
-        Backdrop.DrawViewport(local.Cmd, viewport, local.TargetExtent, local.TargetFormat, local.DepthFormat,
-                              ViewOutput);
-    }
+    Backdrop.DrawViewport(local.Cmd, viewport, local.TargetExtent, local.TargetFormat, local.DepthFormat, ViewOutput);
+}
 
-    // Context zones (open, visible, not the focus) render dimmed and reduced:
-    // no selection highlight, no hover glow; picking never sees them, so they
-    // read as present but inert.
-    World.VisitOpenZones(
-        [&](ZoneId zone, EditorDocument& document, const ZoneViewState& view)
-        {
-            if (&document == &focusDocument || !view.VisibleInEditor
-                || viewport.Shading != ViewportShading::Solid)
-                return;
-            const EditorScene& contextScene = document.GetScene();
-            // Real materials under the grey overlay when the WYSIWYG path is up;
-            // the checker fallback only without an asset system.
-            const auto it = ContextBuilders.find(zone.Value);
-            if (!MaterialPath || it == ContextBuilders.end())
-            {
-                BrushSolid.DrawViewportTinted(local, viewport, camera, contextScene, EditorTheme::ContextZoneDim);
-                return;
-            }
-            // Full-bright neutral ambient under a translucent grey wash: the
-            // textures stay readable and the grey does not depend on whether a
-            // focus-zone light happens to reach this zone.
-            RenderLightSet contextLights;
-            contextLights.AmbientSky = Vec<3>(1.0f, 1.0f, 1.0f);
-            contextLights.AmbientGround = Vec<3>(1.0f, 1.0f, 1.0f);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-            contextLights.DebugView = WorldView.DebugViewMode;
-#endif
-            Forward.Draw(local, MeshForwardPass::DrawContext{ .Camera = camera,
-                                                              .Lights = contextLights,
-                                                              .Queue = it->second->BrushQueue(),
-                                                              .Meshes = *MeshCache,
-                                                              .Materials = *MaterialStore,
-                                                              .SkinnedMeshes = SkinnedMeshCacheRef });
-            // Placed meshes cannot receive the brush-triangle wash, so the overlay
-            // folds into their multiply tint instead (exact on white, close on
-            // bright textures).
-            const Vec4& wash = EditorTheme::ContextZoneOverlay;
-            const Vec4 meshDim(1.0f - wash.W + wash.X * wash.W, 1.0f - wash.W + wash.Y * wash.W,
-                               1.0f - wash.W + wash.Z * wash.W, 1.0f);
-            Forward.Draw(local, MeshForwardPass::DrawContext{ .Camera = camera,
-                                                              .Lights = contextLights,
-                                                              .Queue = it->second->MeshQueue(),
-                                                              .Meshes = *MeshCache,
-                                                              .Materials = *MaterialStore,
-                                                              .SkinnedMeshes = SkinnedMeshCacheRef,
-                                                              .Tint = meshDim });
-            BrushFills.DrawZoneOverlay(local, viewport, camera, contextScene, EditorTheme::ContextZoneOverlay);
-        });
-
-    // The focus zone renders exactly as a single document does.
+void EditorRenderFeature::DrawCheckerScene(const FrameContext& local, EditorViewport& viewport,
+                                           const CameraRenderData& camera)
+{
+    EditorDocument& focusDocument = World.FocusDocument();
     if (viewport.Shading == ViewportShading::Solid)
     {
-        if (IBrushBodyRenderer* body = BodyRenderers[static_cast<std::size_t>(viewport.Shading)])
-            body->DrawViewport(local, viewport, camera, scene);
+        World.VisitOpenZones(
+            [&](ZoneId, EditorDocument& document, const ZoneViewState& view)
+            {
+                if (&document != &focusDocument && view.VisibleInEditor)
+                    BrushSolid.DrawViewportTinted(local, viewport, camera, document.GetScene(),
+                                                  EditorTheme::ContextZoneDim);
+            });
+        BrushSolid.DrawViewport(local, viewport, camera, focusDocument.GetScene());
     }
-    // Placed meshes draw in every viewport so they read regardless of shading: through
-    // the real-material queue when active, else the procedural-checker fallback.
-    if (MaterialPath)
+    Meshes.DrawViewport(local, viewport, camera, focusDocument.GetScene());
+}
+
+// What the output pass transforms: light the scene emits. Colours tuned as editor
+// chrome draw in DrawViewportChrome instead, against this depth.
+void EditorRenderFeature::DrawSceneOpaque(const FrameContext& local, EditorViewport& viewport,
+                                          const CameraRenderData& camera, std::span<const SceneDraw> draws)
+{
+    DrawSceneBackground(local, viewport, camera);
+    if (!MaterialPath)
+        DrawCheckerScene(local, viewport, camera);
+    for (const SceneDraw& draw : draws)
+        (void)Forward.DrawOpaque(local, draw.Meshes);
+}
+
+void EditorRenderFeature::DrawSceneBlended(const FrameContext& local, EditorViewport& viewport,
+                                           const CameraRenderData& camera, std::span<const SceneDraw> draws)
+{
+    for (const SceneDraw& draw : draws)
     {
-        Forward.Draw(local, MeshForwardPass::DrawContext{ .Camera = camera,
-                                                          .Lights = QueueBuilder->Lights(),
-                                                          .Queue = QueueBuilder->MeshQueue(),
-                                                          .Meshes = *MeshCache,
-                                                          .Materials = *MaterialStore,
-                                                          .SkinnedMeshes = SkinnedMeshCacheRef });
-    }
-    else
-        Meshes.DrawViewport(local, viewport, camera, scene);
-    if (const SceneSourceStage* ghost = Ghost ? Ghost->Shown() : nullptr;
-        MaterialPath && ghost != nullptr && ghost->Staged().Queues() != nullptr)
-        DrawStageSolid(local, camera, ghost->Staged(), EditorTheme::PlacementGhostTint);
-    if (MaterialPath && Drafts)
-    {
-        if (const DocumentStage* added = Drafts->Added(); added != nullptr && added->Queues() != nullptr)
-            DrawStageSolid(local, camera, *added, EditorTheme::DraftAddedTint);
-        if (const DocumentStage* removed = Drafts->Removed(); removed != nullptr && removed->Queues() != nullptr)
-            DrawStageSolid(local, camera, *removed, EditorTheme::DraftRemovedTint);
+        (void)Forward.DrawBlended(local, draw.Meshes);
+        if (draw.Washed != nullptr)
+            BrushFills.DrawZoneOverlay(local, viewport, camera, *draw.Washed, EditorTheme::ContextZoneOverlay);
     }
 }
 
@@ -975,14 +987,11 @@ void EditorRenderFeature::Teardown()
     PostEffects.Teardown();
     // Scene resources first: the brush GPU meshes and material refs below are
     // borrowed from the editor's asset caches, which outlive this feature only
-    // because the host removes it before releasing them. Point the Solid body
-    // back at the checker so nothing dereferences the released builder.
-    BodyRenderers[static_cast<std::size_t>(ViewportShading::Solid)] = &BrushSolid;
+    // because the host removes it before releasing them.
     BodyRenderers[static_cast<std::size_t>(ViewportShading::Wireframe)] = &Wireframe;
     MaterialPath = false;
     Highlight.SetInstancing(nullptr, nullptr, nullptr);
     SceneWire.reset();
-    SceneSolid.reset();
     ContextBuilders.clear();
     QueueBuilder.reset();
     BrushBakes.Clear();
