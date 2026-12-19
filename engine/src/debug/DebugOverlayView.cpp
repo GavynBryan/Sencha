@@ -1,5 +1,6 @@
 #include <debug/DebugOverlayView.h>
 
+#include <core/logging/Logger.h>
 #include <debug/DebugService.h>
 #include <debug/DebugWindowPlacement.h>
 
@@ -15,11 +16,11 @@ namespace
 constexpr float kScreenMargin = 8.0f;
 constexpr const char* kWindowMenu = "window_menu";
 
-// Left to ImGui, each window that appears as the overlay opens would take the
-// focus from the one before. The console asks for it, and so does a toggle.
-constexpr ImGuiWindowFlags kOpenOverlayFlags = ImGuiWindowFlags_NoFocusOnAppearing;
-constexpr ImGuiWindowFlags kPinnedWindowFlags = ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoInputs
-                                              | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
+// By default ImGui focuses every window that appears, so the last one drawn would
+// take the focus from the console. A window that should have it is focused by name.
+constexpr ImGuiWindowFlags kInteractiveWindowFlags = ImGuiWindowFlags_NoFocusOnAppearing;
+constexpr ImGuiWindowFlags kPassiveWindowFlags = ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoInputs
+                                               | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize;
 
 // ImGui tells windows and widgets apart by what follows "###", so a title can
 // change without ImGui taking it for a new window.
@@ -28,9 +29,9 @@ std::string ImGuiLabel(const std::string& title, const std::string& id)
 	return title + "###" + id;
 }
 
-// The toolbar's height is left free while playing too, so that a pinned window
-// does not jump when the overlay opens.
-Rect2d ScreenBelowToolbar()
+// The display without the toolbar and a margin. The toolbar's height is left free
+// while playing too, so that a pinned window does not jump when the overlay opens.
+Rect2d AreaForWindows()
 {
 	const ImVec2 display = ImGui::GetIO().DisplaySize;
 	const float top = ImGui::GetFrameHeight() + kScreenMargin;
@@ -51,8 +52,8 @@ Rect2d CurrentWindowRect()
 	return Rect2d(position.x, position.y, size.x, size.y);
 }
 
-// A pinned window takes no input, but a panel can still hand the keyboard to one
-// of its own fields, as the console does. A disabled field refuses it.
+// ImGuiWindowFlags_NoInputs does not stop a panel that focuses its own text field,
+// as the console does. A disabled field refuses the focus.
 void DrawContentsWithoutInput(IDebugPanel& panel)
 {
 	constexpr float kNotGreyedOut = 1.0f;
@@ -72,16 +73,24 @@ void DrawPausedOrLive(bool gamePaused)
 }
 }
 
-DebugOverlayView::DebugOverlayView(const DebugService& debug)
+DebugOverlayView::DebugOverlayView(const DebugService& debug, const Logger& log)
 	: Debug(debug)
+	, Log(log)
 {
 }
 
 void DebugOverlayView::AddPanel(std::unique_ptr<IDebugPanel> panel)
 {
 	const DebugWindowDesc desc = panel->Describe();
-	WindowSet.FlagsOf(desc.Id).Open = desc.OpenByDefault;
-	PanelWindows.emplace_back().Panel = std::move(panel);
+	if (std::ranges::find(PanelWindows, desc.Id, &PanelWindow::Id) != PanelWindows.end())
+	{
+		Log.Error("debug panel '{}' left out: another panel has the id '{}'", desc.Title, desc.Id);
+		return;
+	}
+	WindowSet.AddWindow(desc.Id, desc.OpenByDefault);
+	PanelWindow& window = PanelWindows.emplace_back();
+	window.Panel = std::move(panel);
+	window.Id = desc.Id;
 }
 
 void DebugOverlayView::Draw(const DebugOverlayFrame& frame)
@@ -91,10 +100,10 @@ void DebugOverlayView::Draw(const DebugOverlayFrame& frame)
 		TellPanelsOfOpening();
 		DrawToolbar(frame.GamePaused);
 	}
-	const Rect2d screen = ScreenBelowToolbar();
+	const Rect2d area = AreaForWindows();
 	for (PanelWindow& window : PanelWindows)
-		if (WindowSet.Shows(window.Panel->Describe().Id, frame.Mode))
-			DrawWindow(window, frame.Mode, screen);
+		if (WindowSet.Shows(window.Id, frame.Mode))
+			DrawWindow(window, frame.Mode, area);
 }
 
 void DebugOverlayView::TellPanelsOfOpening()
@@ -118,70 +127,87 @@ void DebugOverlayView::DrawToolbar(bool gamePaused)
 
 void DebugOverlayView::DrawToggle(PanelWindow& window)
 {
-	const DebugWindowDesc desc = window.Panel->Describe();
-	DebugWindowFlags& flags = WindowSet.FlagsOf(desc.Id);
-	const std::string title = flags.Pinned ? desc.Title + " *" : desc.Title;
-	if (ImGui::MenuItem(ImGuiLabel(title, desc.Id).c_str(), nullptr, &flags.Open))
+	DebugWindowFlags& flags = WindowSet.FlagsOf(window.Id);
+	std::string title = window.Panel->Describe().Title;
+	if (flags.Pinned)
+		title += " *";
+	const bool toggled = ImGui::MenuItem(ImGuiLabel(title, window.Id).c_str(), nullptr, &flags.Open);
+	if (toggled)
 		window.JustOpened = flags.Open;
 	if (flags.Pinned)
 		ImGui::SetItemTooltip("Kept on screen while playing");
 }
 
-void DebugOverlayView::DrawWindow(PanelWindow& window, DebugOverlayMode mode, const Rect2d& screen)
+void DebugOverlayView::DrawWindow(PanelWindow& window, DebugOverlayMode mode, const Rect2d& area)
 {
 	const DebugWindowDesc desc = window.Panel->Describe();
-	PlaceWindow(window, desc.DefaultSize, mode, screen);
+	SetNextWindowPlacement(window, desc.DefaultSize, mode, area);
 	if (window.JustOpened)
 		ImGui::SetNextWindowFocus();
 	window.JustOpened = false;
 
-	const std::string label = ImGuiLabel(desc.Title, desc.Id);
+	const std::string label = ImGuiLabel(desc.Title, window.Id);
 	if (TakesInput(mode))
 	{
 		// The close button clears the flag.
-		if (ImGui::Begin(label.c_str(), &WindowSet.FlagsOf(desc.Id).Open, kOpenOverlayFlags))
+		bool& open = WindowSet.FlagsOf(window.Id).Open;
+		const bool contentsVisible = ImGui::Begin(label.c_str(), &open, kInteractiveWindowFlags);
+		if (contentsVisible)
 			window.Panel->DrawContents();
-		DrawWindowMenu(desc.Id);
+		DrawWindowMenu(window);
 	}
-	else if (ImGui::Begin(label.c_str(), nullptr, kPinnedWindowFlags))
-		DrawContentsWithoutInput(*window.Panel);
-	window.Place = CurrentWindowRect();
-	window.Screen = screen;
+	else
+	{
+		const bool contentsVisible = ImGui::Begin(label.c_str(), nullptr, kPassiveWindowFlags);
+		if (contentsVisible)
+			DrawContentsWithoutInput(*window.Panel);
+	}
+	RememberRect(window, CurrentWindowRect(), area);
 	ImGui::End();
 }
 
-void DebugOverlayView::PlaceWindow(const PanelWindow& window, Vec2d defaultSize, DebugOverlayMode mode,
-                                   const Rect2d& screen) const
+void DebugOverlayView::RememberRect(PanelWindow& window, const Rect2d& drawn, const Rect2d& area)
 {
-	if (!window.Place.has_value())
-	{
-		const Rect2d home(screen.Position, defaultSize);
-		SetNextWindowRect(FindDebugWindowPlace(home, PlacesOfOthers(window, mode), screen), ImGuiCond_FirstUseEver);
-	}
-	else if (window.JustOpened)
-		SetNextWindowRect(FindDebugWindowPlace(*window.Place, PlacesOfOthers(window, mode), screen), ImGuiCond_Always);
-	else if (window.Screen != screen)
-		SetNextWindowRect(FitOnScreen(*window.Place, screen), ImGuiCond_Always);
+	const bool firstDrawn = !window.Rect.has_value();
+	const bool movedInSameArea = window.Area == area && window.Rect != drawn;
+	if (firstDrawn || movedInSameArea)
+		window.PreferredRect = drawn;
+	window.Rect = drawn;
+	window.Area = area;
 }
 
-void DebugOverlayView::DrawWindowMenu(std::string_view id)
+void DebugOverlayView::SetNextWindowPlacement(const PanelWindow& window, Vec2d defaultSize, DebugOverlayMode mode,
+                                              const Rect2d& area) const
+{
+	if (!window.Rect.has_value())
+	{
+		const Rect2d home(area.Position, defaultSize);
+		SetNextWindowRect(FindDebugWindowRect(home, RectsOfOthers(window, mode), area), ImGuiCond_FirstUseEver);
+	}
+	else if (window.JustOpened)
+		SetNextWindowRect(FindDebugWindowRect(window.PreferredRect, RectsOfOthers(window, mode), area), ImGuiCond_Always);
+	else if (window.Area != area)
+		SetNextWindowRect(FitInside(window.PreferredRect, area), ImGuiCond_Always);
+}
+
+void DebugOverlayView::DrawWindowMenu(const PanelWindow& window)
 {
 	// ImGui::BeginPopupContextWindow would miss a right click on a child window,
 	// such as the console's log.
-	if (ImGui::IsMouseReleased(ImGuiMouseButton_Right) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)
-	    && !ImGui::IsAnyItemHovered())
+	const bool overEmptySpace = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) && !ImGui::IsAnyItemHovered();
+	if (overEmptySpace && ImGui::IsMouseReleased(ImGuiMouseButton_Right))
 		ImGui::OpenPopup(kWindowMenu);
 	if (!ImGui::BeginPopup(kWindowMenu))
 		return;
-	ImGui::MenuItem("Keep on screen while playing", nullptr, &WindowSet.FlagsOf(id).Pinned);
+	ImGui::MenuItem("Keep on screen while playing", nullptr, &WindowSet.FlagsOf(window.Id).Pinned);
 	ImGui::EndPopup();
 }
 
-std::vector<Rect2d> DebugOverlayView::PlacesOfOthers(const PanelWindow& window, DebugOverlayMode mode) const
+std::vector<Rect2d> DebugOverlayView::RectsOfOthers(const PanelWindow& window, DebugOverlayMode mode) const
 {
-	std::vector<Rect2d> places;
+	std::vector<Rect2d> rects;
 	for (const PanelWindow& other : PanelWindows)
-		if (&other != &window && other.Place.has_value() && WindowSet.Shows(other.Panel->Describe().Id, mode))
-			places.push_back(*other.Place);
-	return places;
+		if (&other != &window && other.Rect.has_value() && WindowSet.Shows(other.Id, mode))
+			rects.push_back(*other.Rect);
+	return rects;
 }

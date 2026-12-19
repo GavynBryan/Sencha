@@ -6,12 +6,12 @@
 
 struct DebugWindowDesc
 {
-	// Names the window for good. No other panel may use it, and it must not
-	// change: the window's place and whether it is open go by it.
+	// Unique and never changing. The window's rectangle, and whether it is open and
+	// pinned, are kept under it.
 	std::string Id;
 	// Shown to the person. May change from frame to frame.
 	std::string Title;
-	// In window points.
+	// In ImGui coordinates. Used the first time the window opens.
 	Vec2d DefaultSize;
 	bool OpenByDefault = false;
 };
@@ -24,9 +24,11 @@ class IDebugPanel
 public:
 	virtual ~IDebugPanel() = default;
 
+	// Called every frame the window or its toggle is drawn.
 	[[nodiscard]] virtual DebugWindowDesc Describe() const = 0;
 	// ImGui calls for the inside of the window, once a frame while it shows. With
-	// nothing to show, say why. Must not add a panel.
+	// nothing to show, draw a line that says why. Must not add a panel: the overlay
+	// is going through them.
 	virtual void DrawContents() = 0;
 	// The overlay opened, by any route. Comes before that frame's DrawContents,
 	// and also to a panel whose window is closed.

@@ -40,14 +40,12 @@ struct HeadlessDebugOverlay
     template <typename DrawWindows>
     void DrawFrame(DrawWindows drawWindows)
     {
-        if (Input.Mode() == DebugOverlayMode::Hidden)
-            return;
-        ImGuiInput.BeginFrame({ .Window = Screen,
+        if (!Input.BeginFrame({ .Window = Screen,
                                 .Target = { Screen.Width, Screen.Height },
-                                .DeltaSeconds = 1.0f / 60.0f });
+                                .DeltaSeconds = 1.0f / 60.0f }))
+            return;
         drawWindows();
-        ImGui::Render();
-        Input.ApplyPointerShapeAndTextInput();
+        Input.EndFrame();
     }
 
     void DrawFrame()
@@ -64,7 +62,7 @@ struct HeadlessDebugOverlay
     WindowTextInput TextInput;
     ScopedImGuiContext Context;
     ImGuiSdlInput ImGuiInput;
-    DebugOverlayView View{ Debug };
+    DebugOverlayView View{ Debug, Logging.GetLogger<DebugOverlayView>() };
     DebugOverlayInput Input{ Debug, View.Windows(), ImGuiInput };
 };
 

@@ -2013,7 +2013,7 @@ void Engine::CreateDebugOverlay()
 
     auto overlay = std::make_unique<ImGuiDebugOverlay>(
         *DebugState, RuntimeLoop, *window, PlatformState->TextInput, GraphicsState->Instance,
-        GraphicsState->Frames);
+        GraphicsState->Frames, LoggingState.GetLogger<ImGuiDebugOverlay>());
     overlay->AddPanel<ConsolePanel>(DebugState->GetLogHistory(), *ConsoleState,
                                     LoggingState.GetLogger(kConsoleLogCategory));
     overlay->AddPanel<TimingPanel>(TimingData);

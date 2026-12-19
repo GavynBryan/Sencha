@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "CapturedLog.h"
 #include "HeadlessDebugOverlay.h"
 #include "HeadlessWindow.h"
 
@@ -68,11 +69,6 @@ Rect2d RectOf(const std::string& id)
         return {};
     }
     return Rect2d(window->Pos.x, window->Pos.y, window->SizeFull.x, window->SizeFull.y);
-}
-
-bool Overlap(const Rect2d& a, const Rect2d& b)
-{
-    return a.Min().X < b.Max().X && b.Min().X < a.Max().X && a.Min().Y < b.Max().Y && b.Min().Y < a.Max().Y;
 }
 
 bool IsOnScreen(const Rect2d& window, WindowExtent screen)
@@ -316,6 +312,19 @@ TEST_F(DebugOverlayConsoleTest, AKeptConsoleHasNoActiveFieldWhilePlaying)
     EXPECT_FALSE(SDL_TextInputActive(Native.Handle()));
 }
 
+TEST_F(DebugOverlayConsoleTest, AKeptConsoleLetsGoOfTheKeyboardAsSoonAsTheOverlayCloses)
+{
+    Flags("console").Pinned = true;
+    PressToggleKey();
+    ASSERT_TRUE(SDL_TextInputActive(Native.Handle()));
+
+    // Closed by something other than an event, after the frame's events.
+    Headless.Debug.Close();
+    DrawFrames(1);
+    EXPECT_FALSE(ImGui::IsAnyItemActive());
+    EXPECT_FALSE(SDL_TextInputActive(Native.Handle()));
+}
+
 TEST_F(DebugOverlayConsoleTest, TheConsoleAndTheTimingWindowFitSideBySide)
 {
     TimingHistory timings;
@@ -324,7 +333,7 @@ TEST_F(DebugOverlayConsoleTest, TheConsoleAndTheTimingWindowFitSideBySide)
     PressToggleKey();
     Flags("timing").Open = true;
     DrawFrames();
-    EXPECT_FALSE(Overlap(RectOf("console"), RectOf("timing")))
+    EXPECT_FALSE(RectOf("console").Overlaps(RectOf("timing")))
         << RectOf("console") << " and " << RectOf("timing");
     EXPECT_TRUE(IsOnScreen(RectOf("console"), Headless.Screen));
     EXPECT_TRUE(IsOnScreen(RectOf("timing"), Headless.Screen));
@@ -518,7 +527,7 @@ TEST_F(DebugOverlayViewTest, WindowsOpenBesideEachOtherWhileThereIsRoom)
         ClickToggle(id);
     for (const std::string& a : Ids)
         for (const std::string& b : Ids)
-            EXPECT_TRUE(a == b || !Overlap(RectOf(a), RectOf(b))) << a << " and " << b;
+            EXPECT_TRUE(a == b || !RectOf(a).Overlaps(RectOf(b))) << a << " and " << b;
 }
 
 TEST_F(DebugOverlayViewTest, WindowsWithNoRoomOpenAStepApart)
@@ -548,7 +557,7 @@ TEST_F(DebugOverlayViewTest, AWindowReopensWhereItWasUnlessSomethingIsThere)
     ClickToggle("b");
     ASSERT_EQ(RectOf("b"), first);
     ClickToggle("a");
-    EXPECT_FALSE(Overlap(RectOf("a"), RectOf("b")));
+    EXPECT_FALSE(RectOf("a").Overlaps(RectOf("b")));
 }
 
 TEST_F(DebugOverlayViewTest, AChangedTitleKeepsTheWindow)
@@ -579,6 +588,36 @@ TEST_F(DebugOverlayViewTest, AShrinkingScreenKeepsWindowsOnIt)
     DrawFrames();
     EXPECT_TRUE(IsOnScreen(RectOf("a"), Headless.Screen)) << RectOf("a");
     EXPECT_TRUE(IsOnScreen(RectOf("b"), Headless.Screen)) << RectOf("b");
+}
+
+TEST_F(DebugOverlayViewTest, AWindowGoesBackWhereItWasWhenTheScreenGrowsAgain)
+{
+    AddPanel("a").Size = Vec2d(620.0f, 400.0f);
+    AddPanel("b").Size = Vec2d(620.0f, 400.0f);
+    PressToggleKey();
+    ClickToggle("a");
+    ClickToggle("b");
+    const Rect2d before = RectOf("b");
+
+    Headless.Screen = { 400, 300 };
+    DrawFrames();
+    ASSERT_NE(RectOf("b"), before);
+    Headless.Screen = { 1280, 720 };
+    DrawFrames();
+    EXPECT_EQ(RectOf("b"), before);
+}
+
+TEST_F(DebugOverlayViewTest, ASecondPanelWithTheSameIdIsLeftOut)
+{
+    CapturedLog& log = Headless.Logging.AddSink<CapturedLog>();
+    CountingPanel& first = AddPanel("same");
+    Flags("same").Open = true;
+    Headless.View.AddPanel(std::make_unique<CountingPanel>("same"));
+    EXPECT_EQ(log.Count(LogLevel::Error, "same"), 1u);
+
+    PressToggleKey();
+    EXPECT_TRUE(Shows(first));
+    EXPECT_TRUE(Flags("same").Open) << "the refused panel reset the first one's window";
 }
 
 TEST_F(DebugOverlayViewTest, ACollapsedWindowKeepsItsSize)

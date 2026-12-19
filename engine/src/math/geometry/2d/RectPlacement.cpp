@@ -5,26 +5,21 @@
 
 namespace
 {
-// Rect2d::Intersects also counts two that only share an edge.
-bool Overlaps(const Rect2d& a, const Rect2d& b)
-{
-	return a.Min().X < b.Max().X && b.Min().X < a.Max().X && a.Min().Y < b.Max().Y && b.Min().Y < a.Max().Y;
-}
-
 bool IsFree(const Rect2d& rect, std::span<const Rect2d> taken)
 {
-	return std::ranges::none_of(taken, [&](const Rect2d& other) { return Overlaps(rect, other); });
+	return std::ranges::none_of(taken, [&](const Rect2d& other) { return rect.Overlaps(other); });
 }
 
-float KeepAxisInside(float offset, float min, float max, float boundsMin, float boundsMax)
+float ClampOffsetOnAxis(float offset, float rectMin, float rectMax, float boundsMin, float boundsMax)
 {
-	if (max - min > boundsMax - boundsMin)
-		return boundsMin - min;
-	return std::clamp(offset, boundsMin - min, boundsMax - max);
+	const bool fits = rectMax - rectMin <= boundsMax - boundsMin;
+	if (!fits)
+		return boundsMin - rectMin;
+	return std::clamp(offset, boundsMin - rectMin, boundsMax - rectMax);
 }
 }
 
-Rect2d FindSpace(const Rect2d& home, std::span<const Rect2d> taken, const Rect2d& bounds, float step)
+Rect2d FindFreePlace(const Rect2d& home, std::span<const Rect2d> taken, const Rect2d& bounds, float step)
 {
 	const Rect2d start = MovedInside(home, bounds);
 	if (step <= 0.0f || IsFree(start, taken))
@@ -45,13 +40,13 @@ Rect2d FindSpace(const Rect2d& home, std::span<const Rect2d> taken, const Rect2d
 	return best;
 }
 
-Vec2d KeepInside(Vec2d offset, const Rect2d& placed, const Rect2d& bounds)
+Vec2d ClampOffsetInside(Vec2d offset, const Rect2d& rect, const Rect2d& bounds)
 {
-	return Vec2d(KeepAxisInside(offset.X, placed.Min().X, placed.Max().X, bounds.Min().X, bounds.Max().X),
-	             KeepAxisInside(offset.Y, placed.Min().Y, placed.Max().Y, bounds.Min().Y, bounds.Max().Y));
+	return Vec2d(ClampOffsetOnAxis(offset.X, rect.Min().X, rect.Max().X, bounds.Min().X, bounds.Max().X),
+	             ClampOffsetOnAxis(offset.Y, rect.Min().Y, rect.Max().Y, bounds.Min().Y, bounds.Max().Y));
 }
 
 Rect2d MovedInside(const Rect2d& rect, const Rect2d& bounds)
 {
-	return Rect2d(rect.Position + KeepInside(Vec2d(), rect, bounds), rect.Size);
+	return Rect2d(rect.Position + ClampOffsetInside(Vec2d(), rect, bounds), rect.Size);
 }

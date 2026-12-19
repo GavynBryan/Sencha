@@ -32,25 +32,32 @@ never calls `ImGui::Begin`, so every window has the same close button, menu and
 placement, and none can be drawn while it should not be. A game adds its own with
 `Engine::AddDebugPanel`.
 
-**The id is the window.** ImGui is given `title###id` and goes by what follows the
+**The id is the window.** A second panel with an id already taken is refused, with an
+error in the log. ImGui is given `title###id` and goes by what follows the
 `###`, so a title that changes keeps its window's place. Open and pinned are kept
 by id too.
 
 **Pinned is not open.** A window shows while playing only if it is both
 (`DebugWindowSet`). Closing one keeps its pin for the next time it opens.
 
-**Windows open in free space.** `FindDebugWindowPlace` looks for the nearest free
+**Windows open in free space.** `FindDebugWindowRect` looks for the nearest free
 place to the top left corner the first time, and to where the window last was after
 that. With nothing free it steps down and right, so that no title bar is covered.
-An open window is then left where the person puts it. Only a change of screen size
-moves it, and makes it smaller if it no longer fits. The default sizes of the
-console and the Timing window leave room for both at 1280 by 720.
+An open window is then left where the person puts it. A screen too small for it moves
+it over and makes it smaller, and when the screen has room again it goes back. The
+default sizes of the
+of the console and the Timing window leave room for both at 1280 by 720.
 
 **Opening tells every panel.** The view calls `IDebugPanel::OnOverlayOpened` when
 `DebugService::TimesOpened` has changed since it last drew. A count catches every way
 in, `console.open` included, and an overlay closed and opened again between two
-frames. The console uses it to raise its window and take the keyboard. No window takes the focus just by appearing, or the
-last one drawn would take it from the console.
+frames. The console uses it to raise its window and take the keyboard. No window
+takes the focus just by appearing, or the last one drawn would take it from the
+console.
+
+**While playing, a window's contents are drawn disabled.** ImGui's `NoInputs` stops
+the pointer, but a panel could still give the keyboard to one of its own fields. A
+disabled field refuses it. The contents are not greyed out.
 
 ## Who hears an event
 
@@ -82,8 +89,8 @@ overlay may claim it, never "just in case".
 `DebugService` and the pinned windows every time, because a console command can
 open or close the overlay with no event. What is remembered is only whether the
 overlay took input when ImGui was last brought in line with it. The two are
-compared at each event and once after the frame's events, before the engine
-decides on pointer capture and publishes `InputFrame::UiCapture`.
+compared at each event, once after the frame's events, before the engine decides on
+pointer capture and publishes `InputFrame::UiCapture`, and again before ImGui's frame.
 
 **Letting go is complete.** When the overlay stops being interactive,
 `ImGuiSdlInput::EndInteraction` drops ImGui's held keys and buttons, its unread

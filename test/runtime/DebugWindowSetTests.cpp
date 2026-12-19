@@ -15,6 +15,17 @@ TEST(DebugWindowSet, AnOpenOverlayShowsEveryOpenWindow)
     EXPECT_FALSE(windows.Shows("never added", DebugOverlayMode::Interactive));
 }
 
+TEST(DebugWindowSet, AddingAWindowItHasKeepsItsFlags)
+{
+    DebugWindowSet windows;
+    windows.FlagsOf("known") = { .Open = false, .Pinned = true };
+    windows.AddWindow("known", true);
+    windows.AddWindow("new", true);
+    EXPECT_FALSE(windows.FlagsOf("known").Open);
+    EXPECT_TRUE(windows.FlagsOf("known").Pinned);
+    EXPECT_TRUE(windows.FlagsOf("new").Open);
+}
+
 TEST(DebugWindowSet, WhilePlayingOnlyAWindowBothOpenAndPinnedShows)
 {
     DebugWindowSet windows;

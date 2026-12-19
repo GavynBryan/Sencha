@@ -5,6 +5,7 @@
 #include <debug/ImGuiSdlInput.h>
 
 #include <SDL3/SDL_events.h>
+#include <imgui.h>
 
 namespace
 {
@@ -13,7 +14,7 @@ bool IsOverlayTogglePress(const SDL_Event& event)
 	return event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.scancode == SDL_SCANCODE_GRAVE;
 }
 
-bool IsPointerKeyOrTextEvent(const SDL_Event& event)
+bool IsPointerKeyboardOrTextEvent(const SDL_Event& event)
 {
 	switch (event.type)
 	{
@@ -49,12 +50,12 @@ DebugOverlayMode DebugOverlayInput::Mode() const
 bool DebugOverlayInput::HandleEvent(const SDL_Event& event)
 {
 	// A console command can have closed the overlay since the last event.
-	ReleaseInputIfClosed();
+	EndInteractionIfInputStopped();
 
 	if (IsOverlayTogglePress(event))
 	{
 		Debug.Toggle();
-		ReleaseInputIfClosed();
+		EndInteractionIfInputStopped();
 		DropsTextThisPump = true;
 		return true;
 	}
@@ -64,7 +65,7 @@ bool DebugOverlayInput::HandleEvent(const SDL_Event& event)
 		return false;
 
 	ImGuiInput.HandleEvent(event);
-	return IsPointerKeyOrTextEvent(event);
+	return IsPointerKeyboardOrTextEvent(event);
 }
 
 bool DebugOverlayInput::HandleBack(bool windowHasFocus)
@@ -77,7 +78,7 @@ bool DebugOverlayInput::HandleBack(bool windowHasFocus)
 		return true;
 	}
 	Debug.Close();
-	ReleaseInputIfClosed();
+	EndInteractionIfInputStopped();
 	return true;
 }
 
@@ -89,19 +90,30 @@ void DebugOverlayInput::EndPointerGesture()
 void DebugOverlayInput::EndEventPump()
 {
 	DropsTextThisPump = false;
-	ReleaseInputIfClosed();
+	EndInteractionIfInputStopped();
 }
 
-void DebugOverlayInput::ApplyPointerShapeAndTextInput()
+bool DebugOverlayInput::BeginFrame(const ImGuiFrameDesc& frame)
 {
+	// Something other than an event can have closed the overlay since the last one.
+	EndInteractionIfInputStopped();
+	if (Mode() == DebugOverlayMode::Hidden)
+		return false;
+	ImGuiInput.BeginFrame(frame);
+	return true;
+}
+
+void DebugOverlayInput::EndFrame()
+{
+	ImGui::Render();
 	if (TakesInput(Mode()))
 		ImGuiInput.ApplyPointerShapeAndTextInput();
 }
 
-void DebugOverlayInput::ReleaseInputIfClosed()
+void DebugOverlayInput::EndInteractionIfInputStopped()
 {
 	const bool takesInput = TakesInput(Mode());
-	if (TookInputLastSeen && !takesInput)
+	if (TookInputAtLastCheck && !takesInput)
 		ImGuiInput.EndInteraction();
-	TookInputLastSeen = takesInput;
+	TookInputAtLastCheck = takesInput;
 }

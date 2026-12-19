@@ -10,7 +10,8 @@
 struct DebugWindowFlags
 {
 	bool Open = false;
-	// Stays on screen while playing, after the overlay closes.
+	// "Keep on screen while playing" in the window's menu: while open, it is drawn
+	// after the overlay closes too.
 	bool Pinned = false;
 };
 
@@ -19,10 +20,14 @@ struct DebugWindowFlags
 class DebugWindowSet
 {
 public:
+	// A window the set already has keeps its flags.
+	void AddWindow(std::string_view id, bool open);
+
 	// Adds the window, closed, if it is not in the set yet. The reference stays
-	// good while the set lives.
+	// valid for as long as the set does.
 	[[nodiscard]] DebugWindowFlags& FlagsOf(std::string_view id);
 
+	// False for a window that is not in the set.
 	[[nodiscard]] bool Shows(std::string_view id, DebugOverlayMode mode) const;
 	[[nodiscard]] bool ShowsAny(DebugOverlayMode mode) const;
 

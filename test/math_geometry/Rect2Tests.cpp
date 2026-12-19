@@ -84,6 +84,8 @@ TEST(Rect2d, IntersectsOverlappingRect)
 	Rect2f b(Vec2d(5.0f, 5.0f), Vec2d(10.0f, 10.0f));
 	EXPECT_TRUE(a.Intersects(b));
 	EXPECT_TRUE(b.Intersects(a));
+	EXPECT_TRUE(a.Overlaps(b));
+	EXPECT_TRUE(b.Overlaps(a));
 }
 
 TEST(Rect2d, IntersectsTouchingRect)
@@ -91,6 +93,7 @@ TEST(Rect2d, IntersectsTouchingRect)
 	Rect2f a(Vec2d(0.0f, 0.0f), Vec2d(10.0f, 10.0f));
 	Rect2f b(Vec2d(10.0f, 0.0f), Vec2d(10.0f, 10.0f));
 	EXPECT_TRUE(a.Intersects(b));
+	EXPECT_FALSE(a.Overlaps(b));
 }
 
 TEST(Rect2d, DoesNotIntersectSeparateRect)

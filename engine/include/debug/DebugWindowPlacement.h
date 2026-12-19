@@ -4,10 +4,10 @@
 
 #include <span>
 
-// Where a debug window opens: at `home`, or the nearest place `taken` leaves
-// free. With no free place it overlaps, but never with its corner on another's,
-// so that every title bar shows.
-[[nodiscard]] Rect2d FindDebugWindowPlace(const Rect2d& home, std::span<const Rect2d> taken, const Rect2d& screen);
+// Where a debug window opens: at `home` if `taken` leaves that free, else at the
+// nearest free place. If none is free it covers other windows, a step down and
+// right of their corners so that their title bars show.
+[[nodiscard]] Rect2d FindDebugWindowRect(const Rect2d& home, std::span<const Rect2d> taken, const Rect2d& area);
 
-// `window` made small enough for `screen` and moved inside it.
-[[nodiscard]] Rect2d FitOnScreen(const Rect2d& window, const Rect2d& screen);
+// `window` made small enough for `area`, then moved as little as puts it inside.
+[[nodiscard]] Rect2d FitInside(const Rect2d& window, const Rect2d& area);

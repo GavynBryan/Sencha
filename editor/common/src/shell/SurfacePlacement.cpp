@@ -14,7 +14,7 @@ Rect2d SurfaceLayout::Place(std::string_view key, SurfaceAnchor anchor, const Re
     if (!entry.Moved && anchor == SurfaceAnchor::Home)
         entry.Rect.Position = home.Position;
     else if (!entry.Moved && !entry.Showing)
-        entry.Rect = FindSpace(home, taken, bounds, step);
+        entry.Rect = FindFreePlace(home, taken, bounds, step);
     entry.Showing = true;
     if (!entry.Resized)
         entry.Rect.Size = home.Size;
@@ -67,7 +67,7 @@ void SurfaceLayout::Drag(Vec2d pointer, const Rect2d& bounds, Vec2d minimum)
     const Vec2d travel = pointer - PressedAt;
     if (Now == Phase::Moving)
     {
-        entry.Rect = Rect2d(RectAtPress.Position + KeepInside(travel, RectAtPress, bounds), RectAtPress.Size);
+        entry.Rect = Rect2d(RectAtPress.Position + ClampOffsetInside(travel, RectAtPress, bounds), RectAtPress.Size);
         entry.Moved = true;
         return;
     }

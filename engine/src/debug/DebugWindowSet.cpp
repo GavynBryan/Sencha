@@ -16,12 +16,14 @@ bool ShowsWindow(const DebugWindowFlags& window, DebugOverlayMode mode)
 }
 }
 
+void DebugWindowSet::AddWindow(std::string_view id, bool open)
+{
+	Windows.try_emplace(std::string(id), DebugWindowFlags{ .Open = open });
+}
+
 DebugWindowFlags& DebugWindowSet::FlagsOf(std::string_view id)
 {
-	const auto found = Windows.find(id);
-	if (found != Windows.end())
-		return found->second;
-	return Windows.emplace(std::string(id), DebugWindowFlags{}).first->second;
+	return Windows.try_emplace(std::string(id)).first->second;
 }
 
 bool DebugWindowSet::Shows(std::string_view id, DebugOverlayMode mode) const

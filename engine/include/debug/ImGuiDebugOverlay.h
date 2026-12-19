@@ -8,6 +8,7 @@
 #include <utility>
 
 class DebugService;
+class Logger;
 class RuntimeFrameLoop;
 class SdlWindow;
 class VulkanFrameService;
@@ -28,7 +29,8 @@ public:
 	                  SdlWindow& window,
 	                  WindowTextInput& textInput,
 	                  VulkanInstanceService& instance,
-	                  VulkanFrameService& frames);
+	                  VulkanFrameService& frames,
+	                  const Logger& log);
 	~ImGuiDebugOverlay() override;
 
 	ImGuiDebugOverlay(const ImGuiDebugOverlay&) = delete;
@@ -69,8 +71,8 @@ private:
 	WindowTextInput& TextInput;
 	VulkanInstanceService& Instance;
 	VulkanFrameService& Frames;
+	const Logger& Log;
 
-	Logger* Log = nullptr;
 	VkDescriptorPool DescriptorPool = VK_NULL_HANDLE;
 	VkDevice DeviceHandle = VK_NULL_HANDLE;
 	VkFormat ColorFormat = VK_FORMAT_UNDEFINED;

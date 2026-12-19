@@ -26,7 +26,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: presentation.
 
 - `DebugOverlayInput::HandleEvent` (`engine/src/debug/DebugOverlayInput.cpp`): decides which events the overlay takes (`docs/debug/overlay.md`).
 - `DebugWindowSet::Shows` (`engine/src/debug/DebugWindowSet.cpp`): decides whether a window is on screen, from its open and pinned flags and the overlay's mode.
-- `FindDebugWindowPlace` (`engine/src/debug/DebugWindowPlacement.cpp`): decides where a window opens.
+- `FindDebugWindowRect` (`engine/src/debug/DebugWindowPlacement.cpp`): decides where a window opens.
 - `DrawConsoleView` (`engine/src/debug/ConsoleView.cpp:156`): draws the console log, history and completion.
 - `NetStatsPanel::DrawContents` (`engine/src/debug/NetStatsPanel.cpp:84`): lays out traffic and session state.
 - `NavAgentPanel::DrawContents` (`engine/src/debug/NavAgentPanel.cpp:45`): lays out agent orders, routes and failures.
