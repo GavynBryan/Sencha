@@ -3065,3 +3065,13 @@ constructor takes the frame loop and the text input. Also new: `debug/ImGuiSdlIn
 `platform/SystemCursors.h`. ImGui's SDL backend is no longer in the engine, and without
 `SENCHA_ENABLE_DEBUG_UI` neither is ImGui. A panel is written as before. No component, save, scene,
 cooked or wire format changes.
+
+## v136
+
+A link says how far a character is sure to rise out of an end that lies in a floor. `WorldLink` gains
+`MinimumExitRise` and `ResolvedLink` a copy of it. New: `math/MinimumRise.h` (`VelocityRisingAtLeast`,
+`RiseClearsRim`, `RiseToReachRim`) and, in `WorldLinkValidation.h`, `LinkRule::ExitRiseInvalid` and
+`LinkRule::ExitRiseTooLow`; `LetsTravellerOut` stands beside `LetsTravellerIn`. `ValidateAuthoredLinks`
+takes the height of the character that walks the level. A scene written without the field loads with
+the default, 1 m. Cooked worlds and levels that hold a link recook, by the component's schema
+fingerprint. No save or wire format changes.

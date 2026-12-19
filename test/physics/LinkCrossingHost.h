@@ -412,8 +412,9 @@ namespace LinkCrossingTest
         MotionRequest request = *std::as_const(one).TryGet<MotionRequest>(replayed);
         if (RelocationSerialOf(one, replayed) != serialBefore)
         {
-            request.Velocity =
-                one.GetResource<ResolvedLinks>().Find(kDoor)->BToA.Rotation.RotateVector(request.Velocity);
+            const ResolvedLink& door = *one.GetResource<ResolvedLinks>().Find(kDoor);
+            const bool arrivedInTheRoom = one.TryGet<LinkCrossing>(replayed)->Entered == DockSide::B;
+            request.Velocity = (arrivedInTheRoom ? door.AToB : door.BToA).Rotation.RotateVector(request.Velocity);
             request.UpAxis = Vec3d::Up();
         }
         *two.TryGet<MotionRequest>(live) = request;

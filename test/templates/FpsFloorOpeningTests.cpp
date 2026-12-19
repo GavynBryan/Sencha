@@ -27,7 +27,7 @@ namespace
         return Approach{ .Name = std::move(name),
                          .Start = start,
                          .Input = input,
-                         .LeaveFrames = 0,
+                         .LeaveTicks = 0,
                          .Return = Hands{} };
     }
 }
@@ -42,8 +42,8 @@ TEST(FpsFloorOpening, ThePawnWalksOverTheRimFallsThroughAndLandsInTheHall)
         WalkInAndLand("diagonally", { 2.5f, 0.95f, -1.5f }, { .Forward = true, .Left = true }),
     };
     Approach jumping = WalkInAndLand("jumping in", { 0.0f, 0.95f, -0.5f }, { .Forward = true });
-    jumping.JumpFrom = 10;
-    jumping.JumpTo = 14;
+    jumping.JumpFrom = 3;
+    jumping.JumpTo = 4;
     approaches.push_back(jumping);
 
     for (const Outcome& outcome : WalkApproaches(kWorld, std::move(approaches)))
@@ -59,7 +59,7 @@ TEST(FpsFloorOpening, ThePawnWalksOverTheRimFallsThroughAndLandsInTheHall)
 TEST(FpsFloorOpening, TheEndlessDropIsFallenThroughNoFasterThanTheSpeedLimit)
 {
     Approach drop = WalkInAndLand("endless", { 203.0f, 0.95f, 0.0f }, { .Right = true });
-    drop.RestFrames = 2400;
+    drop.RestTicks = 600;
     const std::vector<Outcome> outcomes = WalkApproaches(kWorld, { drop });
     ASSERT_EQ(outcomes.size(), 1u);
     EXPECT_GT(outcomes[0].Crossings, 20u);

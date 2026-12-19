@@ -7,9 +7,11 @@
 #include "editmodes/AffordanceHandleMath.h"
 #include "meshedit/MeshElements.h"
 
+#include <core/metadata/RuntimeSchema.h>
 #include <zone/WorldLinkValidation.h>
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -21,6 +23,14 @@ bool NamesApertures(const WorldLink& link)
     return link.EndpointA.Target.IsValid() || link.EndpointB.Target.IsValid();
 }
 } // namespace
+
+const RuntimeField& WorldLinkField(std::string_view name)
+{
+    const std::vector<RuntimeField>& fields = RuntimeFieldsOf<WorldLink>();
+    const auto field = std::ranges::find(fields, name, &RuntimeField::Name);
+    assert(field != fields.end());
+    return *field;
+}
 
 void SwapWorldLinkEnds(WorldLink& link)
 {
