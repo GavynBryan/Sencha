@@ -352,7 +352,7 @@ void LinkTraversalSystem::PutInFrontOfTheWall(const Straddler& straddler)
         || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, centre, StaticCollisionSource{});
     if (ahead >= ApertureTolerance::PlaneSide && hasRoom)
         return;
-    const Vec3d onSide = centre + straddler.Frame.Normal * std::max(0.0f, ApertureTolerance::PlaneSide - ahead);
+    const Vec3d onSide = centre + straddler.Frame.Normal * std::max(0.0f, ApertureStandOff(straddler.Frame) - ahead);
     const std::optional<Vec3d> roomy = shape != nullptr
         ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, GravityOf(Entities).Up, centre,
                              StaticCollisionSource{})

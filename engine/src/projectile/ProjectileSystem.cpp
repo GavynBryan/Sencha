@@ -13,6 +13,7 @@
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <logic/ResponsesSystem.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/ConeScatter.h>
 #include <math/geometry/3d/FacingRotation.h>
 #include <net/NetReplicationComponents.h>
@@ -78,7 +79,22 @@ float ShortOfAnotherAperture(const World& world, const LinkPassage& through, con
         return length;
     const std::optional<LinkEndCrossing> next =
         NextApertureAfterExit(*links, through.Id, through.Entered, from, from + direction * length);
-    return next ? std::max(next->Crossing.Fraction * length - ApertureTolerance::PlaneSide, 0.0f) : length;
+    if (!next)
+        return length;
+    const ApertureFrame& ahead = *next->End.Frame;
+    const float approach = std::max(-direction.Dot(ahead.Normal), 0.0f);
+    const float shortOfIt = std::max(ApertureTolerance::PlaneSide, ApertureReadBackError(ahead) / approach);
+    return std::max(next->Crossing.Fraction * length - shortOfIt, 0.0f);
+}
+
+// From a stored position that reads as behind the exit, the next tick would strike the wall it is set on.
+Vec3d NotBehindTheExit(const World& world, const std::optional<LinkPassage>& crossed, const Vec3d& position)
+{
+    const ResolvedLinks* links = crossed ? world.TryGetResource<ResolvedLinks>() : nullptr;
+    const ApertureFrame* exit = links != nullptr ? links->FrameOf(crossed->Id, OtherSide(crossed->Entered)) : nullptr;
+    if (exit == nullptr || ClassifyApertureSide(*exit, position) != ApertureSide::Back)
+        return position;
+    return position + exit->Normal * (ApertureStandOff(*exit) - ApertureSignedDistance(*exit, position));
 }
 
 bool Struck(const ProjectileMotion& motion, EntityId entity)
@@ -510,6 +526,7 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const V
     motion = world.TryGet<ProjectileMotion>(projectile);
     if (local == nullptr || motion == nullptr)
         return;
+    position = NotBehindTheExit(world, crossed, position);
     *motion = state;
     local->Value.Position = position;
     if (state.Velocity.SqrMagnitude() > 1.0e-10f)

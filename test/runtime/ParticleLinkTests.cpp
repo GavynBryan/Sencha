@@ -2,6 +2,7 @@
 // what crossed and their limit, the way back, trails, collision at an aperture, and equivalence
 // across workers (docs/particles/runtime.md, "Through a link").
 
+#include "../support/FarPlaces.h"
 #include "LinkedZonesFixture.h"
 #include "ParticleRibbonStream.h"
 #include "ParticleTestContent.h"
@@ -28,11 +29,17 @@ namespace
 {
 constexpr LinkId kDoor{ 0xd1 };
 
-// A faces -Z at the origin, B faces -X 40 m along: a particle flying +Z through A
+// A faces -Z at `out`, B faces -X 40 m along: a particle flying +Z through A
 // comes out of B flying -X.
+ResolvedLink DoorAt(const Vec3d& out, Vec2d half = Vec2d{ 1.0f, 2.0f }, std::uint32_t directions = DockDirectionBoth)
+{
+    return MakeResolvedLink(kDoor, At(out + Vec3d(0.0f, 1.0f, 0.0f)), At(out + Vec3d(40.0f, 1.0f, 0.0f), 90.0f), half,
+                            directions);
+}
+
 ResolvedLink Door(Vec2d half = Vec2d{ 1.0f, 2.0f }, std::uint32_t directions = DockDirectionBoth)
 {
-    return MakeResolvedLink(kDoor, At(Vec3d(0.0f, 1.0f, 0.0f)), At(Vec3d(40.0f, 1.0f, 0.0f), 90.0f), half, directions);
+    return DoorAt(Vec3d::Zero(), half, directions);
 }
 
 ParticleEnvironment Through(const ResolvedLink& link)
@@ -632,14 +639,15 @@ struct Played
 // Wandering smoke away from any aperture, a wandering spray and a colliding one through the door, a trail
 // whose anchor is carried through it laying spawns on both sides, and an instance that pauses holding what
 // crossed, played with every column and bound kept.
-Played PlayedThrough(std::span<const ResolvedLink> links, JobSystem* jobs, int frames)
+Played PlayedThrough(std::span<const ResolvedLink> links, JobSystem* jobs, int frames,
+                     const Vec3d& out = Vec3d::Zero())
 {
     PhysicsWorld physics;
     CollisionShapeCache shapes;
     physics.SetShapeCache(&shapes);
     BodyDesc floor;
     floor.Shape = CollisionShape::MakeBox(Vec3d(400.0f, 0.25f, 400.0f));
-    floor.Position = Vec3d(0.0f, -0.25f, 0.0f);
+    floor.Position = out + Vec3d(0.0f, -0.25f, 0.0f);
     floor.Motion = BodyMotion::Static;
     floor.Layer = CollisionLayer::Static;
     (void)physics.AddBody(floor);
@@ -663,20 +671,21 @@ Played PlayedThrough(std::span<const ResolvedLink> links, JobSystem* jobs, int f
         { )" + wander + R"(, "per_metre": 40 } ] })");
     const DataAssetHandle sleeper = content.Add("asset://sleeper.sdata", R"({ "when_unseen": "pause", "emitters": [
         { )" + spray + R"( } ] })");
-    (void)content.Runtime.Enqueue({ .Effect = smoke, .Point = Vec3d(-30.0f, 0.0f, -30.0f), .Seed = 11 });
-    (void)content.Runtime.Enqueue({ .Effect = smoke, .Point = Vec3d(30.0f, 0.0f, -30.0f), .Seed = 12 });
-    (void)content.Runtime.Enqueue({ .Effect = smoke, .Point = Vec3d(0.0f, 0.0f, -60.0f), .Seed = 13 });
+    (void)content.Runtime.Enqueue({ .Effect = smoke, .Point = out + Vec3d(-30.0f, 0.0f, -30.0f), .Seed = 11 });
+    (void)content.Runtime.Enqueue({ .Effect = smoke, .Point = out + Vec3d(30.0f, 0.0f, -30.0f), .Seed = 12 });
+    (void)content.Runtime.Enqueue({ .Effect = smoke, .Point = out + Vec3d(0.0f, 0.0f, -60.0f), .Seed = 13 });
     (void)content.Runtime.Enqueue(
-        { .Effect = doorway, .Point = Vec3d(0.0f, 1.0f, -1.5f), .Normal = Vec3d(0.0f, 0.0f, 1.0f), .Seed = 14 });
+        { .Effect = doorway, .Point = out + Vec3d(0.0f, 1.0f, -1.5f), .Normal = Vec3d(0.0f, 0.0f, 1.0f), .Seed = 14 });
     (void)content.Runtime.Enqueue(
-        { .Effect = pellets, .Point = Vec3d(0.0f, 1.0f, -2.0f), .Normal = Vec3d(0.0f, 0.0f, 1.0f), .Seed = 15 });
-    const ParticleEffectHandle trailer = content.Hold(trail, Vec3d(0.0f, 1.0f, -3.0f), 16);
-    const ParticleEffectHandle paused = content.Hold(sleeper, Vec3d(0.0f, 1.0f, -1.5f), 17);
+        { .Effect = pellets, .Point = out + Vec3d(0.0f, 1.0f, -2.0f), .Normal = Vec3d(0.0f, 0.0f, 1.0f), .Seed = 15 });
+    const ParticleEffectHandle trailer = content.Hold(trail, out + Vec3d(0.0f, 1.0f, -3.0f), 16);
+    const ParticleEffectHandle paused = content.Hold(sleeper, out + Vec3d(0.0f, 1.0f, -1.5f), 17);
 
     constexpr int kFirstUnseenFrame = 50;
-    const ResolvedLink door = Door();
+    const ResolvedLink door = DoorAt(out);
     const ParticleViewer lookingAway =
-        ParticleTestContent::ViewerOf(ParticleTestContent::CameraLooking(Vec3d(0.0f, 5000.0f, 0.0f), Vec3d(0.0f, 6000.0f, 0.0f)));
+        ParticleTestContent::ViewerOf(ParticleTestContent::CameraLooking(out + Vec3d(0.0f, 5000.0f, 0.0f),
+                                                                         out + Vec3d(0.0f, 6000.0f, 0.0f)));
     Played played;
     std::uint32_t serial = 0;
     for (int frame = 0; frame < frames; ++frame)
@@ -686,11 +695,11 @@ Played PlayedThrough(std::span<const ResolvedLink> links, JobSystem* jobs, int f
         const bool carried = along >= 0.0;
         if (carried && serial == 0)
             content.Runtime.NoteRelocation(trailer, ++serial, door.AToB);
-        const Vec3d at = carried ? door.AToB.TransformPoint(Vec3d(0.0f, 1.0f, static_cast<float>(along)))
-                                 : Vec3d(0.0f, 1.0f, static_cast<float>(along));
+        const Vec3d at = carried ? door.AToB.TransformPoint(out + Vec3d(0.0f, 1.0f, static_cast<float>(along)))
+                                 : out + Vec3d(0.0f, 1.0f, static_cast<float>(along));
         content.Runtime.Admit(content.Effects);
         content.Runtime.Place(trailer, ParticleTestContent::FrameAt(at), serial);
-        content.Runtime.Place(paused, ParticleTestContent::FrameAt(Vec3d(0.0f, 1.0f, -1.5f), kAimedAlongZ), 0);
+        content.Runtime.Place(paused, ParticleTestContent::FrameAt(out + Vec3d(0.0f, 1.0f, -1.5f), kAimedAlongZ), 0);
         content.Runtime.Advance(content.Effects, 1.0 / 60.0 + 0.0013 * (frame % 3),
                                 { .Collision = &queries,
                                   .Wind = Vec3d(0.5f, 0.0f, 0.2f),
@@ -726,6 +735,52 @@ TEST(ParticleLink, ParticlesThroughALinkMatchTheSerialStepAcrossWorkers)
         JobSystem jobs(workers);
         EXPECT_TRUE(PlayedThrough(links, &jobs, 100).Bytes.BitwiseEqual(serial.Bytes)) << workers << " workers";
     }
+}
+
+TEST(ParticleLink, FourKilometresOutParticlesThroughALinkStillMatchTheSerialStepAcrossWorkers)
+{
+    const Vec3d out = far_places::PlaceOut(4000.0f, 1);
+    const ResolvedLink door = DoorAt(out);
+    const std::span<const ResolvedLink> links(&door, 1);
+    const Played serial = PlayedThrough(links, nullptr, 60, out);
+    ASSERT_GT(serial.Crossings, 100u);
+    ASSERT_GT(serial.Collisions, 0u);
+    ASSERT_GE(serial.Bytes.Wanderers, ParticleRuntime::kParallelWanderers) << "enough wander to move across workers";
+    for (const std::uint32_t workers : { 0u, 3u })
+    {
+        JobSystem jobs(workers);
+        EXPECT_TRUE(PlayedThrough(links, &jobs, 60, out).Bytes.BitwiseEqual(serial.Bytes)) << workers << " workers";
+    }
+}
+
+// Each flies into the door with a step that ends within millimetres of its plane.
+TEST(ParticleLink, FarFromTheOriginAParticleWhoseStepEndsAtADoorCrossesItOnce)
+{
+    constexpr float flown = 2.0f;
+    constexpr int kShots = 80;
+    for (const far_places::Facing& facing : far_places::Facings())
+        for (const float metres : { 0.0f, 200.0f, 4000.0f, 8000.0f })
+        {
+            const Vec3d out = far_places::PlaceOut(metres, 2);
+            const ResolvedLink door =
+                MakeResolvedLink(kDoor, Transform3f{ out, facing.Room, Vec3d::One() },
+                                 Transform3f{ Vec3d(40.0f, 0.0f, 0.0f) - out, facing.Hall, Vec3d::One() });
+            const Vec3d into = facing.Room.RotateVector(Vec3d::Backward());
+            for (int shot = 0; shot < kShots; ++shot)
+            {
+                const float past = 0.004f * (static_cast<float>(shot) / kShots - 0.5f);
+                ParticleTestContent content;
+                (void)content.Emit(content.Add("asset://shot.sdata", Shot(flown / 0.5f)), out - into * (flown - past), 1,
+                                   into);
+                std::uint32_t crossings = 0;
+                for (int step = 0; step < 3; ++step)
+                {
+                    content.Runtime.Update(content.Effects, 0.5, Through(door));
+                    crossings += content.Runtime.LastUpdate().Crossings;
+                }
+                EXPECT_EQ(crossings, 1u) << facing.Name << ", " << metres << " m out, ending " << past << " m past";
+            }
+        }
 }
 
 TEST(ParticleLink, ALinkNoParticleReachesChangesNothing)
