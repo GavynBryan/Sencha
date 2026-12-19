@@ -8,10 +8,12 @@
 #include "meshedit/MeshElements.h"
 #include "viewport/GridFrame.h"
 
+#include <core/metadata/RuntimeSchema.h>
 #include <math/geometry/3d/Plane.h>
 #include <zone/WorldLinkValidation.h>
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -129,6 +131,14 @@ LinkFace ExtentInBasis(std::span<const Vec3d> corners, const FaceBasis& basis)
     return extent;
 }
 } // namespace
+
+const RuntimeField& WorldLinkField(std::string_view name)
+{
+    const std::vector<RuntimeField>& fields = RuntimeFieldsOf<WorldLink>();
+    const auto field = std::ranges::find(fields, name, &RuntimeField::Name);
+    assert(field != fields.end());
+    return *field;
+}
 
 void SwapWorldLinkEnds(WorldLink& link)
 {

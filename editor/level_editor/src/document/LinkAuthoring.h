@@ -12,7 +12,10 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
+
+struct RuntimeField;
 
 class EditorDocument;
 class EditorScene;
@@ -24,6 +27,9 @@ struct ApertureClaim;
 
 // Which aperture is end A: references, zones and directions turn together.
 void SwapWorldLinkEnds(WorldLink& link);
+
+// The schema's field of that name on a link, whose label and tooltip every place that shows it reads.
+[[nodiscard]] const RuntimeField& WorldLinkField(std::string_view name);
 
 struct ApertureFit
 {

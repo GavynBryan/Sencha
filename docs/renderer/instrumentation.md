@@ -206,8 +206,9 @@ outside capture-mode recording.
 
 `SENCHA_ENABLE_DEBUG_UI` builds the ImGui overlay (grave key toggles it), which
 hosts `engine/src/debug/RenderStatsPanel.cpp` and `TimingPanel.cpp`. The overlay
-ships ON in game builds and is engine-owned in `Engine::Run`; a host opts out
-per process with `EngineConfig.Console.UiEnabled = false`, which the editors do.
+ships ON, in game builds and in Kyusu, and is engine-owned in `Engine::Run`; a host
+opts out per process with `EngineConfig.Console.UiEnabled = false`. How it shares the
+window's input is in [the debug overlay](../debug/overlay.md).
 
 ## Bench harness
 

@@ -6,6 +6,7 @@
 #include <assets/cook/LinkedLightTransport.h>
 #include <ecs/EntityId.h>
 #include <navigation/NavigationFile.h>
+#include <physics/components/CharacterController.h>
 #include <zone/ContentRiskRecord.h>
 #include <zone/WorldPartitionManifest.h>
 #include <zone/WorldTopologyCook.h>
@@ -16,6 +17,9 @@
 #include <span>
 #include <string>
 #include <vector>
+
+// The height links are judged against until a game names its own character (docs/deferred.md).
+inline constexpr float kDefaultCharacterHeight = CharacterController{}.Height;
 
 class EditorDocument;
 class LoggingProvider;

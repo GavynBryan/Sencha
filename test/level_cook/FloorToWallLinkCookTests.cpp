@@ -86,7 +86,7 @@ protected:
         MakeLinkBetweenFaces(world,
                              { room, FaceToLink(world.ZoneDocument(room)->GetScene(), floor, { 0, 1, 0 }) },
                              { hall, FaceToLink(world.ZoneDocument(hall)->GetScene(), wall, { -1, 0, 0 }) },
-                             DockDirectionBoth, nullptr)
+                             WorldLink{}, nullptr)
             .Command->Execute();
         EXPECT_TRUE(world.SaveWorldAs((Root / "floor_to_wall.sworld").string()));
 

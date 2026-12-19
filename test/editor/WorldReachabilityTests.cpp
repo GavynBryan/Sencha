@@ -125,9 +125,11 @@ namespace
 
         // A link from an aperture on the upper floor, facing the walk's start,
         // to one standing on the basement floor.
-        LinkId Link(std::uint32_t directions, float basementPitch = 0.0f)
+        LinkId Link(std::uint32_t directions, float basementPitch = 0.0f,
+                    float minimumExitRise = WorldLink{}.MinimumExitRise)
         {
             WorldLink link;
+            link.MinimumExitRise = minimumExitRise;
             link.Id = World.MintLinkId();
             link.ZoneA = Upper;
             link.ZoneB = Basement;
@@ -283,6 +285,28 @@ namespace
         EXPECT_EQ(Outcome(down), "unreached");
         ASSERT_EQ(down.Find("unconsidered")->AsArray().size(), 1u);
         EXPECT_EQ(down.Find("unconsidered")->AsArray()[0].AsString(), LinkIdToString(demand.Id));
+    }
+
+    TEST_F(WorldReachabilityTest, AnEndInAFloorIsReachedOnlyWhenTheRiseClearsItsRim)
+    {
+        (void)Link(DockDirectionAToB, 90.0f, 0.5f);
+        EXPECT_EQ(Outcome(Ok("world.reachable", std::string(kDown) + "}")), "unreached");
+    }
+
+    TEST_F(WorldReachabilityTest, NoRiseIsNeededOutOfAWall)
+    {
+        (void)Link(DockDirectionAToB, 0.0f, 0.0f);
+        EXPECT_EQ(Outcome(Ok("world.reachable", std::string(kDown) + "}")), "reached");
+    }
+
+    TEST_F(WorldReachabilityTest, ATagThatIsNoNavigationProfileIsRefusedAsOne)
+    {
+        (void)Link(DockDirectionAToB, 90.0f);
+        const JsonValue answer = Operations.Invoke(
+            "world.reachable", *JsonParse(R"({"from": [-5, 0, 5], "to": [-5, -8, -5], "held": ["navigation.jump"], )"
+                                          R"("profile": "navigation.jump"})"));
+        EXPECT_EQ(answer.Find("status")->AsString(), "refused") << JsonStringify(answer);
+        EXPECT_EQ(answer.Find("code")->AsString(), "nav.profile_unknown");
     }
 
     TEST_F(WorldReachabilityTest, ALinkThatTiltsWorldUpIsWalkedLikeAnyOther)

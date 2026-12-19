@@ -88,19 +88,20 @@ protected:
     }
 
     // The room door of the crossing tests' door world, and the hall door 40 m on, turned to face -X.
-    void AddDoor(bool carriesLiveLight = false)
+    void AddDoor(const WorldLink& settings = {})
     {
         const PersistentEntityId room = AddAperture({ 0, 1, 0 }, 0.0f);
         const PersistentEntityId hall = AddAperture({ 40, 1, 0 }, 90.0f);
         WorldLink door = LinkCrossingTest::LinkBetween(kDoor, kSceneLevelZone, room, kSceneLevelZone, hall);
-        door.CarriesLiveLight = carriesLiveLight;
+        door.CarriesLiveLight = settings.CarriesLiveLight;
+        door.MinimumExitRise = settings.MinimumExitRise;
         AddLink(door);
     }
 
     // The door cooked, read back as the runtime reads a cooked level, and imported into kSceneLevelZone.
-    void ImportCookedDoor(LinkCrossingTest::LinkCrossingHost& host, bool carriesLiveLight = false)
+    void ImportCookedDoor(LinkCrossingTest::LinkCrossingHost& host, const WorldLink& settings = {})
     {
-        AddDoor(carriesLiveLight);
+        AddDoor(settings);
         const DocumentCookResult cooked = CookDocument(Save(), Root, 16.0);
         ASSERT_TRUE(cooked.Success) << cooked.Error;
         const CookedScenePackage level(cooked.CookedScenePath);
@@ -275,19 +276,23 @@ TEST_F(StandaloneLevelLinkCookTest, TheCookedLevelsLinkIsActiveAndCrossed)
     EXPECT_EQ(stats.Refusals[static_cast<std::size_t>(CrossingRefusal::BoundToZone)], 0u);
 }
 
-// The link entity of a cooked level carries whether it was authored to carry live light, and the id the level was
+// The link entity of a cooked level carries its authored settings, live light among them, and the id the level was
 // authored with, which is what keeps the cook's baked light flagged baked on the images it makes
 // (docs/renderer/linked-lights.md, "Baked lights").
-TEST_F(StandaloneLevelLinkCookTest, TheCookedLevelsLinkCarriesLiveLightAsAuthoredAndKeepsALightBaked)
+TEST_F(StandaloneLevelLinkCookTest, TheCookedLevelsLinkKeepsItsSettingsAndKeepsALightBaked)
 {
     LinkCrossingTest::LinkCrossingHost host;
-    ImportCookedDoor(host, true);
+    WorldLink settings;
+    settings.CarriesLiveLight = true;
+    settings.MinimumExitRise = 1.25f;
+    ImportCookedDoor(host, settings);
     ASSERT_FALSE(HasFatalFailure());
     host.Resolve();
     World& world = host.Runtime.Entities();
     const ResolvedLink* door = world.GetResource<ResolvedLinks>().Find(kDoor);
     ASSERT_NE(door, nullptr);
     EXPECT_TRUE(door->CarriesLiveLight) << "the cook carried the authored choice";
+    EXPECT_EQ(door->MinimumExitRise, 1.25f);
     ASSERT_TRUE(world.IsRegistered<PersistentIdComponent>());
     ASSERT_NE(world.TryGet<PersistentIdComponent>(door->Link), nullptr) << "the cook gave the link an id";
     EXPECT_TRUE(HasAuthoredPersistentId(world, door->Link));

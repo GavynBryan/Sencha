@@ -2,9 +2,8 @@
 
 #include <RmlUi/Core/SystemInterface.h>
 
-#include <SDL3/SDL_mouse.h>
+#include <platform/SystemCursors.h>
 
-#include <array>
 #include <chrono>
 
 class UiDiagnosticLog;
@@ -16,8 +15,6 @@ class RmlSystemBridge final : public Rml::SystemInterface
 {
 public:
     explicit RmlSystemBridge(UiDiagnosticLog& diagnostics);
-
-    ~RmlSystemBridge() override;
 
     double GetElapsedTime() override;
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override;
@@ -34,6 +31,5 @@ public:
 private:
     UiDiagnosticLog& Diagnostics;
     std::chrono::steady_clock::time_point Start;
-    // Created on first use and kept, indexed by SDL_SystemCursor.
-    std::array<SDL_Cursor*, SDL_SYSTEM_CURSOR_COUNT> Cursors{};
+    SystemCursors Cursors;
 };
