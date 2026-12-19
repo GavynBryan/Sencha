@@ -142,6 +142,12 @@ material field), and run merging compares clippedness, so a clipped item never
 merges into an unclipped run. Clipped items merge with each other: the plane is
 per instance.
 
+The clipped variant also cuts a link's opening out of the wall it lies on
+([linked-views.md](linked-views.md#the-wall-an-opening-lies-on)). An item is clipped when it has a
+plane or an opening to be cut at (`RenderQueueItem::IsClipped`), one or the other. An item with only
+an opening writes the affine bottom row, whose plane `(0, 0, 0, 1)` keeps every vertex, and a half's mask of
+openings is zero. Items cut at different openings do not merge.
+
 ## Clip method
 
 The device decides, once, how a clipped variant drops what lies behind its plane:
@@ -149,7 +155,7 @@ The device decides, once, how a clipped variant drops what lies behind its plane
 | Method | When | What the variant does |
 |---|---|---|
 | `ClipDistance` | the device has `shaderClipDistance`, requested as an optional feature through `VulkanBootstrapPolicy::OptionalDeviceFeatures`, and the graphics config leaves `clipDistance` on | the vertex shader writes `gl_ClipDistance[0]`; the rasterizer clips |
-| `Discard` | otherwise | the vertex shader passes the distance in location 6 and the fragment shader discards behind the plane; clipped draws lose early depth rejection |
+| `Discard` | otherwise | the vertex shader passes the distance in location 6 and the fragment shader discards behind the plane; a clipped shadow caster loses early depth rejection, as every clipped colour draw does |
 
 `VulkanDeviceService` logs which on device creation ("clip distances enabled" or
 "not enabled"). `SENCHA_CLIP_DISTANCE=0` or `"clipDistance": false` in the
@@ -178,14 +184,14 @@ measured (it needs a device). A game with no links never builds them.
 A pass's clipped modules are all or none: a build that gets some and not others
 destroys what it made. A clipped family that fails to build is not retried until the
 pass is torn down, and is logged once by each pass. Its halves are drawn whole, the
-plane dropped from the instance and the ordinary pipeline used, so a mesh half way
+plane dropped from the instance and the ordinary pipeline used, and a wall is not cut, so a mesh half way
 through a link shows in full in each view holding a half, poking through the wall in
 the main view, instead of vanishing.
 
 A material shader names its own fragment inputs, so the discard variant's location
-6 could collide with them. Under `Discard`, a clipped item with a material shader
+6 could collide with them. Under `Discard`, a half with a material shader
 falls back to the built-in shading; under `ClipDistance` it keeps its material
-shader.
+shader. A wall cut at an opening keeps its material shader under either: the cut is in `MeshOutput`.
 
 ## Limits and cost
 
@@ -206,12 +212,6 @@ A spatial index replaces the walk in `CollectRootsNearOpenings`
 (`docs/deferred.md`, "Spatial index for straddling roots").
 
 ## What is not cut
-
-- Where a half's face meets the aperture at a grazing angle, a seam a pixel or two
-  wide can show the linked view's clear colour: the surface's depth bias draws the
-  linked view over the band just in front of the near plane, and in the linked view
-  that band is behind the exit plane (`docs/deferred.md`, "A seam along a straddling
-  half at a grazing angle"). The oblique golden shows a handful of such pixels.
 
 - Rigid bodies carry no transform history today, so a crate pushed into an open
   doorway is drawn whole (`docs/deferred.md`, "Rigid bodies straddling links").

@@ -299,9 +299,11 @@ mesh's far half clipped to the exit plane, as every view does.
 
 ## The surface
 
-`LinkedViewSurfacePass` draws each aperture's rectangle and nothing behind it, so
-what lies behind the plane, a flush wall, a recess or open space, is the
-designer's choice (plan D6). Each fragment samples the view's target at its own
+`LinkedViewSurfacePass` draws each aperture's rectangle, in its plane and a hair larger
+([why](#the-wall-an-opening-lies-on)), and nothing behind it, so what lies behind the plane, a flush wall, a recess or open space, is the
+designer's choice (plan D6). A wall lying in the plane is cut away there
+([below](#the-wall-an-opening-lies-on)), so the surface takes no depth bias: a mesh in
+front of the plane draws over it however near, and one behind it does not. Each fragment samples the view's target at its own
 screen position (the target lines up with the screen), or writes the flat colour
 (`render.linked_views.fallback_r/g/b`, linear) when the aperture has no view.
 Depth is tested and written. The fragment shader can discard, so the surface is
@@ -340,65 +342,6 @@ been carried through (`docs/plans/spatial-portals/03-linked-views.md`, section
 the opening, in the opening the screen side does, and once past it the near
 aperture is behind the eye, so no frame shows a back face or a gap.
 
-**A coplanar wall.** An aperture set flat on a wall lies in the wall's face, and
-the surface, drawn before the meshes, wins that tie by standing a little in front of its
-plane. Two coplanar primitives do not land on equal depths: each is transformed, clipped
-and snapped to the subpixel grid on its own. Four terms cover what rounds apart. Each is
-positive toward the eye and in the unit of what it covers, which is why the four are not
-one number. What each hides is what stands that near in front of the plane and still draws
-under the surface, for a surface facing the eye, a float depth buffer and planes at 0.1 and
-1000 m (`LinkedViewSurfaceDepthBias.HidesWhatStandsThisNearInFrontOfTheSurface`):
-
-| Term | Covers | Unit | The number | Hides at 3 m | at 100 m |
-|---|---|---|---|---|---|
-| `PositionRoundingLift` (`LinkedViewFrame.cpp`) | the stored positions of the wall, the aperture and the wall's corners, each rounded to a float | metres in front of the plane, capped at half way to the eye | 6 float spacings at the wall's farthest coordinate from the origin, at least at 200 m: 6 * 2^-16 m | 0.092 mm | 0.092 mm |
-| `ArithmeticTermsFraction` | the vertex shader's arithmetic | fraction of the terms clip z is summed from | 2^-18, 64 float roundoffs (2^-24): headroom over the few roundings of a sum of four products | 0.011 mm | 0.42 mm |
-| `FixedPointDepthSteps` | a fixed-point depth format's steps; nothing for a float format | steps of the format | 8: headroom over the step or two two coplanar primitives round apart | 24-bit: 0.043 mm | 24-bit: 48 mm |
-| `PixelSlopeFraction` | the subpixel grid | fraction of the depth's change across one pixel, taken by the rasterizer | 0.1: the 4 bits of subpixel precision Vulkan guarantees move a vertex up to 1/32 of a pixel along each axis, up to 1/16 of the slope | 0.58 mm per unit of tangent | 19 mm per unit of tangent |
-
-The tangent is that of the surface's tilt from the view ray. The slope term is
-`0.1 * 2 * z * tan(fov / 2) / height` times it, at a 70 degree vertical field of view and 720
-rows. So a hand or a bolt a centimetre in front of the plane draws over a surface facing the
-eye at any distance, over one seen at 45 degrees out to about 50 m, and at 72 degrees about 17 m.
-
-Every pass projects from eye-relative positions
-([shaders.md](shaders.md#projecting-from-the-eye)), so the arithmetic's error grows with the
-distance to what is drawn and not with its distance from the world's origin. The positions
-still round to the nearest float, and those of a tilted wall and the aperture on it round
-apart. A wall's corners round too, at their own distance from the eye: the surface's nearest
-pixels are drawn from a wall whose corners may be a hundred metres off.
-
-A position rounds by at most 2^-24 of its reach, so the lift of 0.092 mm, 6 * 2^-16 m, is the
-worst rounding at a reach of 6 * 2^-16 / 2^-24 = 1536 m from the eye, and it grows with the
-reach of a wall far from the origin: 0.37 mm at 1 km, 1.5 mm at 4 km, and never more than half
-way to the eye. Past that reach, a surface more than about 1.5 km from the eye and within 200 m
-of the origin, nothing covers the rounding: the wall can show through the surface in patches,
-and nothing counts it. The game's far plane is at 1 km
-(`LinkedViewSurface.DrawsOverATiltedWallItLiesFlatOnKilometresFromTheOrigin`,
-`LinkedViewSurface.DrawsOverAWallThatReachesFarPastIt`).
-
-In an orthographic view the arithmetic term is 2^-18 of the far plane plus the distance, in
-metres: 3.8 mm at the game's near plane growing to 7.6 mm at its far plane, 38 to 76 mm for
-Kyusu's planes.
-
-The goldens check a wall face coplanar with the aperture never winning
-(`GoldenImage.AWallCoplanarWithALinkNeverDrawsOverIt`, `linked_flush_coplanar`), and a mesh a
-centimetre in front still drawing over it
-(`GoldenImage.AMeshJustInFrontOfALinkDrawsOverIt`, `linked_flush_mesh_in_front`).
-
-**The margin behind the eye.** The vertex shader adds the arithmetic and fixed-point terms, and the
-pipeline's own constant bias is zero; only the slope term is the rasterizer's. A rasterizer
-counts its constant bias in units that, for a float depth format, grow with the largest depth
-the primitive reaches. Depth clamp leaves the surface unclipped in depth, so where the
-rectangle passes the eye's plane that depth has no bound, nor would the bias: the surface would
-win over all the stone in front of it. The depths interpolated across such a rectangle, and
-their slope, are right; only the unit is not. The eye inside a deep arch, looking up until the
-rectangle's foot is behind it, is that case
-(`GoldenImage.ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt`,
-`linked_arch_behind_eye`). Cutting the rectangle in front of the eye is not the remedy: at any
-distance large enough to bound the unit, an eye nearer the opening than that would see the cut.
-Where a surface is clipped in depth (`Clip`), the margin moves the near and far cuts by itself.
-
 **The far plane.** Depth clamp removes far clipping as it removes near clipping:
 a fragment past the far plane takes the far depth and is drawn. A rectangle that
 straddles the far plane is drawn whole, its far part over the sky and the clear
@@ -415,10 +358,70 @@ afterwards as over any opaque surface. Drawn before the opaque meshes rather tha
 between the opaque and blended halves of the forward pass, which records both in
 one call, it gives the same image with one exception: under the Overdraw debug
 view the surface writes its own colour where the view expects the clear. A
-surface coplanar with an aperture's front loses to it by the bias above, in either
-order. The ordinary opaque shader knows nothing of links. Linked views are not
+mesh no opening touches is drawn by the ordinary shader, which knows nothing of links. Linked views are not
 post-processed: they are composited into scene colour before post, so post
 applies once to the final image.
+
+## The wall an opening lies on
+
+An opening set flat on a wall lies in the wall's face, and two things drawn in one plane tie in
+depth. Nothing settles the tie: each view cuts the opening out of the meshes it touches, so
+inside the rectangle there is only the surface.
+
+**Which meshes, and with what.** Once the views are chosen,
+`RenderViewExtraction::CutOpenings` takes each view's record and every surface that view will
+draw: those of the views seen in it, then its flat apertures. `RenderQueue::CutAtOpening`
+gives a bit of `RenderQueueItem::OpeningCuts` to each item whose bounds reach the opening's plane
+inside its rectangle (`BoxTouchesAperture`). The bits name entries of the view block's
+`OpeningCuts`, and a draw's push constant carries them to the shader. The cuts are made from the
+list of surfaces, so a view has no hole without a surface over it: past the view cap, below an
+area floor, waiting or dropped, an opening shows the flat colour in its hole, and a link that goes
+inactive has neither in that frame
+(`LinkedViewExtraction.TheWallIsCutAtEveryOpeningTheViewDrawsASurfaceFor`,
+`.AWallIsWholeAgainTheFrameItsLinkGoesInactive`). An opening that touches no mesh takes no entry,
+and a frame with no link makes no test.
+
+**What is cut.** The clipped shader variant ([straddling-meshes.md](straddling-meshes.md#clip-plane))
+discards a fragment that is inside the rectangle, within a millimetre of its plane, and on a face lying
+along the plane (`LiesInOpening` in `mesh_material.glsli`; its normal is within 60 degrees of the
+opening's). The back of a recess, a frame around the opening, a body, a bolt and a decal a centimetre
+in front are not in that slab, whatever their bounds touch. A floor, a jamb or the inside of an arch
+that ends on the plane faces another way and is whole to its last pixel, though it be one mesh with the
+wall. What does lie there and is meant to show is lost with the wall: a decal less than a millimetre in
+front of the opening. No test is for a wall: whatever lies in the plane is cut.
+
+A half of a mesh reaching through an opening is never cut: its own plane ends it there.
+
+**The edge.** The surface is the larger, so no pixel is left to the clear colour between it and the
+wall. The cut reaches past the rectangle by the rounding below. The surface reaches past the cut by
+that much again (`SurfaceOverCut`, which also bounds the part of the screen a view is drawn in) and by
+an eighth of a pixel, worked out at each corner in `linked_view_surface.vert.glsl`, because the
+rasterizer snaps corners to a sixteenth of a pixel (the 4 bits of subpixel precision Vulkan
+guarantees). In that rim the surface
+lies over wall that is still there and either may win a pixel; inside the rectangle nothing is left to
+tie. An opening with its foot on the floor has no line of wall between the floor and the picture, and
+the surface's rim below is behind the floor. An opening grows to no more than twice its size, which
+only one thinner than an eighth of a pixel on the screen reaches.
+
+**Rounding.** The wall's positions come from its corners, the cut from the opening's frame and
+the surface from the opening's corners, each rounded to a float. `PositionRoundingMetres` allows eight
+float spacings at the opening's farthest coordinate from the origin, taken as at least 200 m for the
+wall's own corners: 0.12 mm there, 1 mm at 2 km, 2 mm at 4 km
+(`OpeningCut.TakesAllTheWallInsideAnOpeningAndNoneItsSurfaceDoesNotCover`).
+
+**Who agrees.** The forward colour with its material shaders, the debug views and the outline
+mask make the same cut in the same place, in every record and so at every depth. Kyusu's viewports draw
+no linked views, so they cut nothing and show every wall whole.
+Shadows do not: a wall with an opening on it casts the shadow of a whole wall.
+
+**The limit.** A view block holds sixteen cuts (`kMaxOpeningCuts`). Openings with a view behind them
+come first and always fit (`kMaxLinkedViews` is eight). A flat opening past the sixteenth is closed
+for that frame: its surface is not drawn and its wall stays whole, counted in
+`linked_openings_closed_count` and logged once when a run of such frames starts and once when it
+ends (`LinkedViewExtraction.OpeningsPastTheCutsOfAViewAreClosedCountedAndLoggedOnceAtEachEnd`).
+
+If the clipped pipelines cannot be built, walls are drawn whole and tie with the surfaces on them; the
+forward pass logs that once.
 
 ## What a view draws
 
@@ -446,10 +449,10 @@ when a view draws. A view samples the targets of the views seen in it, so
 `LinkedViewDrawPlan::Declare` declares the drawn views deepest first: each view
 produces a dependency point (`linked_view_<slot>`) and depends on the drawn views
 seen in it, and the frame composition orders the recording and the barriers. A
-view is drawn only when the view it is seen in was drawn whole
+view is drawn only when the view it is seen in is drawn
 (`LinkedViewOutcome::ParentNotDrawn` otherwise), so a target a view samples always
 holds this frame's image, and no view waits on one that was not declared
-(`LinkedViewDrawPlan.ViewsRecordAfterTheViewsSeenInThemAndOnlyInsideAViewDrawnWhole`).
+(`LinkedViewDrawPlan.ViewsRecordAfterTheViewsSeenInThemAndOnlyInsideAViewThatDraws`).
 
 ## Limits
 
@@ -463,7 +466,8 @@ Recorded in [`constraints.md`](constraints.md#linked-views) with their counters.
 | Target scale | 1.0 | `render.linked_views.scale`, live | clamped to 0.25..1; each side to 16..4096 |
 | Target bytes | extent x (8 + depth texel) per view drawn | derived | a view whose target cannot be made draws flat; counted |
 | Projected area | 0 | `render.linked_views.min_area`, live | below it, no request: drawn flat; counted in `linked_views_below_area_count` |
-| Main view-uniform floor | 28 KiB, the main view's block and three linked views' | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
+| Openings cut out of walls, per view | 16 | `kMaxOpeningCuts`, fixed | a flat opening past it is closed: no surface, its wall whole; counted in `linked_openings_closed_count`, logged |
+| Main view-uniform floor | 32 KiB, the main view's block and three linked views' | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
 
 `render.linked_views.max_depth 1` chooses exactly the views the one-hop selection
 chose at the same `render.linked_views.max`; it does not restore the old cost by
@@ -478,7 +482,9 @@ each in the order chosen and admits it against the room the slice still has
 (`ScratchRoom`: each pool's unused floor, and the shared space counted once)
 beside everything the main view will take (its view uniforms, instance stream,
 particles, mesh particles and surfaces) and everything the views drawn before it
-take. A view inside one not drawn whole is dropped without reserving anything: it
+take. The surfaces a view draws are part of what it cannot be drawn without, since the walls
+they lie on are cut away (`LinkedViewScratch.AViewsSurfacesAreNotAmongWhatItCanBeDrawnWithout`).
+A view inside one that is dropped is dropped without reserving anything: it
 could not be shown. A view whose scratch fits then asks for its target, and only a
 view that gets one reserves its scratch: a view without a target holds no room
 from the views after it, and neither do the views inside it
@@ -486,12 +492,12 @@ from the views after it, and neither do the views inside it
 No target is asked for a view the scratch cannot carry. Each view's need includes the
 worst-case padding the ring puts before its uniform block (the uniform alignment
 less the stream alignment), which it charges to the block's pool. A view that fits only
-without its optional work (particles, mesh particles, flat surfaces) draws
+without its optional work (particles, mesh particles) draws
 without them, counted in `particles_dropped_from_linked_views_count`; one that
 does not fit at all is dropped. The main view's outlines and debug lines are not
 reserved: they are small and have no count at admission time. Dropping logs a warning when it
 starts, splitting the frame's drops into those past the cap, those without a target, those
-without frame scratch and those inside a view not drawn whole, and a line when it stops, and counts between
+without frame scratch and those inside a view not drawn, and a line when it stops, and counts between
 (`LinkedViewFrame::FinishRecording`). Ends drawn flat because their far side is waiting or not
 visible, their direction refuses the traveller, they are under an area floor, or they are past
 the depth limit are not drops: they are the image asked for, counted and not logged.
@@ -511,6 +517,12 @@ links. Measured against the build before nesting, frame time is inside the
 run-to-run spread and the `Extract/LinkedViews` scope is about 0.1 microseconds
 (`docs/plans/evidence/spatial-portals/nested-view-cost/README.md`).
 
+A wall cut at an opening is drawn by a shader that can discard, so it loses early depth
+rejection. The cut is asked of a mesh's bounds, and cooked brushes are merged by material, so most
+of a room's few draws touch an opening in it: 2 to 4 of the 4 to 7 draws of the main view in
+`portal_demo`, and 2 to 6 of 4 to 11 in `momentum`. What that costs in time is not measured. Marking costs one
+test of each queued item per opening a view shows, and a second sort of a queue that is cut.
+
 With links, selection is linear in active link ends for the main eye and again
 for each view taken (at most `kMaxLinkedViews` times), and each drawn view costs a
 culled extraction of its far zone and the persistent partition, a pass over the
@@ -523,7 +535,7 @@ is proportional to total resident content.
 
 ## Counters
 
-`RenderStats`, capture schema 16: `linked_views_requested_count`, `_drawn_count`,
+`RenderStats`, capture schema 17: `linked_openings_closed_count`, `linked_views_requested_count`, `_drawn_count`,
 `_dropped_count`, `_depth_limited_count`, `_below_area_count`,
 `linked_view_target_pixels_count`, `_drawn_pixels_count` (the scissor pixels the
 drawn views cover, the work they cost), `_target_bytes`,
@@ -661,7 +673,7 @@ if the figure's claim were broken.
 - `linked_flush_near_oblique`: An eye 5 cm in front at (3.4, 2.2, 3.95), turned 50
   degrees and pitched down 10: room B across the rectangle, the part nearer than the
   near plane included, and the wall's back face past its edge. Without depth clamp a wedge beside the eye shows room A
-  through the cut; a tie lost to the wall speckles the rest gray.
+  through the cut; a wall not cut speckles the rest gray.
 - `linked_flush_on_plane`: The eye exactly on the flush end's plane, at (3.75, 2, 4)
   inside its rectangle, looking through it: the whole frame is room B from its far end,
   and no wall anywhere. A surface that stays the rectangle shows nothing from there, so
@@ -669,27 +681,45 @@ if the figure's claim were broken.
   room A.
 - `linked_flush_coplanar`: From (0, 2.4, 2.5), about 68 degrees off the end's normal and
   4 m away: the whole rectangle shows room B with straight edges against the wall, the
-  red plate over its lower right. A tie lost to the coplanar wall shows gray speckle or
+  red plate over its lower right. A wall not cut shows gray speckle or
   bands across the rectangle.
 - `linked_flush_far`: In `levels/golden_linked_far`, whose two rooms each stand over 200 m
   from the origin: an end of 2 m by 2.6 m flat on the gray wall at x 212, joined to one flat
   on a wall at x -180. From (208.15, 1.37, -57.64), 3.9 m in front and nearly head on: the
   whole rectangle shows room B, the red pillar on its blue floor with an edge of the green
-  block at the right, with straight edges against the wall. Projected from world positions,
-  the wall covered about the left half of it, up to a ragged edge.
+  block at the right, with straight edges against the wall. A wall not cut, or
+  cut too shallow for the rounding there, covers part of it up to a ragged edge.
 - `linked_flush_far_oblique`: The same from (208.83, 1.8, -60.49), 3.2 m from the wall and
   about 40 degrees off the end's normal: the whole rectangle again, the green block at its
-  left. Projected from world positions, the wall covered the top of it.
+  left. A dotted line of wall between the floor and the picture means the cut stops short of the
+  rectangle's foot.
 - `linked_flush_mesh_in_front`: From (6.5, 1.6, 2.8), about 56 degrees off the normal
   and 2.2 m from the plate: the plate, a centimetre in front of the plane, is drawn
-  whole over room B. A bias wider than a centimetre at that distance cuts the plate's
+  whole over room B. A cut deeper than a centimetre takes the plate's
   face away and shows room B through it.
 - `linked_arch_behind_eye`: In `levels/golden_linked_arch`, whose pointed arch is a metre
   deep, with an end at the back of it whose 2 m by 3 m rectangle encloses the arch. From
   (0.3, 1.6, 0.68), 0.32 m inside and pitched up 27 degrees, so that the rectangle's foot
   is behind the eye; the surface is flat magenta. It fills the arch's pointed outline,
-  stone either side. A bias that grows with the rectangle's depth behind the eye draws
-  the whole rectangle over the stone.
+  stone either side. A surface given a depth bias that grows with its depth behind the eye
+  draws the whole rectangle over the stone.
+- `linked_straddle_flush`: The cube of the straddle figures, 0.3 m in front of the flush end on the
+  solid wall, seen from the side at (0.6, 2.9, 2.6): its near half stands out of the wall and its
+  lit far half continues it inside room B with no gap along the line where they meet. The wall runs whole
+  round the opening. A row of clear-coloured dots along that line means the surface is drawn in
+  front of its plane.
+- `linked_rim_near`: A free-standing wall high over the level with nothing behind it, an opening
+  20 m by 12 m on its face, turned and tilted so that its corners round, the surface flat magenta
+  and no view to spare. The eye is 2.6 m before the opening's near edge and 0.41 m off the wall: a
+  magenta band with the dark wall either side. Any pixel along its edges that is neither, the gray
+  of the sky, is a gap between the cut and the surface: with the surface no larger than the opening
+  there are five.
+- `linked_rim_far`: The same wall from 100 m, ten degrees from edge-on: a magenta sliver in the dark
+  wall, and no gray pixel at its edges.
+- `linked_rim_far_out`: An opening of 4 m by 3 m on a turned and tilted wall 2 km from the origin,
+  from 2.2 m off the wall: one unbroken magenta shape with straight edges. Stripes of wall in it
+  mean the cut is shallower than the positions round there; gray dots along its edges, that it
+  reaches past the surface (270 with the surface no larger than the opening).
 
 - `linked_own_body_head_on`: linked_straddle_head_on with the cube excluded from the
   camera, as a first-person camera excludes its own body: head_on with no cube on either

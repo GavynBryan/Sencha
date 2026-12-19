@@ -42,7 +42,8 @@ void main()
 | Lit, masked and blended variants | the `MATERIAL_UNLIT`, `MATERIAL_ALPHA_MASK` and `MATERIAL_BLEND` constants |
 
 Write the colour through `MeshOutput`: it premultiplies when the material blends, so
-emission is not dimmed by coverage. The vertex stage is the engine's, and the depth,
+emission is not dimmed by coverage, and it cuts a link's opening out of a wall, which a
+shader that does not call it would draw over the opening. The vertex stage is the engine's, and the depth,
 shadow, outline and debug passes draw a material shader's surfaces with their own
 shaders.
 
