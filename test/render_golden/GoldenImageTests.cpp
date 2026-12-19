@@ -922,6 +922,24 @@ TEST(GoldenImage, AnOpeningsEdgeHasNoGapSeenNearlyEdgeOnFromAHundredMetres)
                               "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
 }
 
+// A wall half a millimetre off the opening's plane, seen at five degrees from it, is cut so that no
+// pixel between its edge and the surface is left to the clear colour.
+TEST(GoldenImage, AWallHalfAMillimetreInFrontOfAnOpeningLeavesNoGapAtItsFarEdge)
+{
+    CheckScene({ .Name = "linked_rim_proud", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link free_wall_proud +set render_host.camera.pose -6.460,61.134,-2.470,68.09,0.95 "
+                              "+set render.linked_views.max 0 +set render.linked_views.fallback_r 1 "
+                              "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
+}
+
+TEST(GoldenImage, AWallHalfAMillimetreBehindAnOpeningLeavesNoGapAtItsNearEdge)
+{
+    CheckScene({ .Name = "linked_rim_sunk", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link free_wall_sunk +set render_host.camera.pose -12.176,61.134,-4.218,-102.09,0.95 "
+                              "+set render.linked_views.max 0 +set render.linked_views.fallback_r 1 "
+                              "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
+}
+
 TEST(GoldenImage, AnOpeningTwoKilometresFromTheOriginIsCutOutOfItsTiltedWall)
 {
     CheckScene({ .Name = "linked_rim_far_out", .Map = "levels/golden_linked_views",

@@ -543,7 +543,7 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
         return LinksOfFigure("flush");
     // High over the level, where nothing but the figure's own wall is in sight, and turned and
     // tilted so that no coordinate of the wall is exact.
-    if (name == "free_wall")
+    if (name == "free_wall" || name == "free_wall_proud" || name == "free_wall_sunk")
         return { { { Vec3d{ 0.37f, 60.3f, -0.83f }, 163.0f, -11.0f }, kFacingAway, Vec2d{ 10.0f, 6.0f } } };
     // The same 2 km from the origin.
     if (name == "free_wall_far_out")
@@ -552,17 +552,23 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
 }
 
 // A solid wall with its face in the plane of its link's first end and nothing cut out behind it,
-// its middle `Aside` from the end's along the face.
+// its middle `Aside` from the end's along the face and its face `InFront` of the plane, metres
+// toward the end's front.
 struct WallPlacement
 {
     Vec2d Size;
     Vec2d Aside;
+    float InFront = 0.0f;
 };
 
 std::optional<WallPlacement> WallOfFigure(std::string_view name)
 {
     if (name == "free_wall")
         return WallPlacement{ Vec2d{ 43.7f, 21.3f }, Vec2d{ 3.1f, 1.7f } };
+    if (name == "free_wall_proud")
+        return WallPlacement{ Vec2d{ 43.7f, 21.3f }, Vec2d{ 3.1f, 1.7f }, 0.0005f };
+    if (name == "free_wall_sunk")
+        return WallPlacement{ Vec2d{ 43.7f, 21.3f }, Vec2d{ 3.1f, 1.7f }, -0.0005f };
     if (name == "free_wall_far_out")
         return WallPlacement{ Vec2d{ 17.3f, 9.1f }, Vec2d{ 2.3f, 1.1f } };
     return std::nullopt;
@@ -695,7 +701,8 @@ struct LinkFigureSystem
     {
         constexpr float kThickness = 0.3f;
         Transform3f pose = end;
-        pose.Position = end.TransformPoint(Vec3d{ placement.Aside.X, placement.Aside.Y, 0.5f * kThickness });
+        pose.Position =
+            end.TransformPoint(Vec3d{ placement.Aside.X, placement.Aside.Y, 0.5f * kThickness - placement.InFront });
         pose.Scale = Vec3d{ placement.Size.X, placement.Size.Y, kThickness };
         const EntityId wall = world.CreateEntity(partition);
         world.AddComponent<LocalTransform>(wall, LocalTransform{ pose });
@@ -953,7 +960,7 @@ public:
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
                     "one_pixel, full_screen, exit_plane, link_through_link, corridor, particles, far_shadow, lifecycle, flush, "
                     "straddle_head_on, straddle_oblique, clear_of_head_on, own_body_head_on, own_body_exit_in_sight, arch, "
-                    "light_through, flush_far, straddle_flush, free_wall, free_wall_far_out). "
+                    "light_through, flush_far, straddle_flush, free_wall, free_wall_far_out, free_wall_proud, free_wall_sunk). "
                     "Empty places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },
