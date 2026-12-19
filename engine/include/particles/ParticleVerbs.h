@@ -43,7 +43,10 @@ public:
                                SENCHA_WIDGET("direction") std::optional<Vec3d> normal = std::nullopt,
                        SENCHA_ARG("seed") SENCHA_LABEL("Seed")
                            SENCHA_DESCRIPTION("Picks the particles: the same seed spawns the same ones, 0 new ones each time.")
-                               std::int64_t seed = 0);
+                               std::int64_t seed = 0,
+                       SENCHA_ARG("scale") SENCHA_LABEL("Scale")
+                           SENCHA_DESCRIPTION("How large it plays, of what the effect authors: its sizes, speeds and spread.")
+                               SENCHA_RANGE(0.01, 1) float scale = 1.0f);
 
     SENCHA_LEASE("vfx.attach")
     SENCHA_LABEL("Attach particles")

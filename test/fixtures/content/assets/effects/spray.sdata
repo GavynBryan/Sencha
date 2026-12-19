@@ -22,7 +22,7 @@
         "contact_chance": 0.4,
         "color_over_life": [ { "at": 0, "color": [0.7, 0.82, 1] } ],
         "opacity_over_life": [ { "at": 0, "value": 0.9 } ],
-        "texture": "asset://textures/particles/soft_dot.png",
+        "texture": "asset://textures/engine/soft_dot.png",
         "additive": 0.6
       }
     ]

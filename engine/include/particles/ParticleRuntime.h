@@ -149,6 +149,8 @@ struct ParticleSpawnRequest
     Vec3d Point = Vec3d::Zero();
     Vec3d Normal = Vec3d::Up();
     std::uint64_t Seed = 0;
+    // Above 0 and at most 1: it only shrinks, as every bound is taken at the authored size.
+    float Scale = 1.0f;
     ParticleInstanceKind Kind = ParticleInstanceKind::Transient;
     ParticleSimulationSpace Space = ParticleSimulationSpace::World;
     ParticleEndPolicy OnRelease = ParticleEndPolicy::Expire;
@@ -285,6 +287,8 @@ struct ParticleEffectInstance
 {
     std::uint32_t EffectSlot = 0;
     std::uint64_t Seed = 0;
+    // Of where its particles start, how fast they leave and how large they are.
+    float Scale = 1.0f;
     ParticleInstanceKind Kind = ParticleInstanceKind::Transient;
     ParticleSimulationSpace Space = ParticleSimulationSpace::World;
     ParticleEmission Emission = ParticleEmission::Playing;
@@ -324,6 +328,8 @@ struct ParticleEmitterView
     // Changes whenever the slot holds a different compiled effect.
     std::uint32_t EffectSerial = 0;
     std::uint32_t Emitter = 0;
+    // Its particles' size, of what the emitter authored.
+    float Scale = 1.0f;
     // Where local-space particles are placed from; null for world space.
     const ParticleEmitterFrame* Local = nullptr;
     // Where a ribbon ends, in world space: its emitter, while it still emits.
@@ -438,13 +444,14 @@ public:
             for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
                 if (instance.Emitters[emitter].Count > 0)
                     visit(ParticleEmitterView{ slot.Effect->Emitters[emitter], instance.Emitters[emitter],
-                                               instance.EffectSlot, slot.Serial, emitter,
+                                               instance.EffectSlot, slot.Serial, emitter, instance.Scale,
                                                local ? &instance.Frame : nullptr, RibbonHeadOf(instance, emitter) });
             if (linked) [[unlikely]]
                 for (const ParticleLinkedState& state : LinkedStatesOf(instance))
                     if (state.State.Count > 0)
                         visit(ParticleEmitterView{ slot.Effect->Emitters[state.Emitter], state.State,
-                                                   instance.EffectSlot, slot.Serial, state.Emitter, nullptr, nullptr });
+                                                   instance.EffectSlot, slot.Serial, state.Emitter, instance.Scale,
+                                                   nullptr, nullptr });
         });
     }
 

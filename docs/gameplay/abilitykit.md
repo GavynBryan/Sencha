@@ -543,7 +543,9 @@ each cue is shown. The ability's simulation never runs a presentation, and a
 presentation can never change the simulation: the library keeps only
 cosmetic-scope operations (`scope_mismatch` otherwise), `once` entries must be
 verbs and `sustain` entries leases. Bindings read the ports `actor`, `target`,
-`point`, `normal`, `seed` and `count`. Several assets may present the same cue;
+`point`, `normal`, `seed`, `count` and `strength`, which is how hard it happened from 0 to 1 and 1 for
+whatever an ability does. `CuePresenter` runs a cue's presentation, for abilities and for anything else that
+has one, such as a [fluid's splash](../physics/fluid-volumes.md#what-it-shows-of-what-moves-in-it). Several assets may present the same cue;
 their entries run in path order.
 
 Three channels carry what happened, all in replicated state:

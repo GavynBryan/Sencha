@@ -155,6 +155,7 @@ private:
         std::uint32_t EffectSlot = 0;
         std::uint32_t EffectSerial = 0;
         std::uint32_t Emitter = 0;
+        float Scale = 1.0f;
         const ParticleEmitterFrame* Local = nullptr;
         const Vec3d* Head = nullptr;
         // Records it writes: a particle each, and a ribbon's head.

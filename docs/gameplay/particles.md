@@ -16,8 +16,9 @@ shows its effect without any game code. The runtime behind it is described in
 | `point` | vector3 | where, in world space |
 | `normal` | vector3, optional | which way a cone faces; up when unset or zero |
 | `seed` | int, default 0 | the same seed spawns the same particles; 0 picks new ones each time |
+| `scale` | float, default 1 | how large it plays, 0.01 to 1: where its particles start, how fast they leave and how large they are. Gravity, counts and lifetimes stay, and a contact effect takes the scale too |
 
-It is cosmetic (`AuthoredScope::Cosmetic`): a presentation runs it on each
+It only shrinks: author an effect at its largest. It is cosmetic (`AuthoredScope::Cosmetic`): a presentation runs it on each
 machine that presents, and nothing in the simulation can read what it does. It
 only queues a spawn; the effect starts in that frame's presentation update and
 ends by itself once its emitters have finished and its last particle has
@@ -32,7 +33,7 @@ expired. Answers:
 | `QueueFull` | the frame's spawn requests are at `particles.max_spawn_requests` |
 
 There is no other way to start particles from gameplay: no native spawn call
-and no effect parameters, only these two verbs and the placed component.
+and no effect parameters but `scale`, only these two verbs and the placed component.
 
 ## Holding an effect on an entity: `vfx.attach`
 

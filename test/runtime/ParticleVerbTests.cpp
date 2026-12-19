@@ -31,14 +31,15 @@ AuthoredValue VectorValue(Vec3d value)
 
 struct EmitCall
 {
-    AuthoredArguments Arguments{ 4 };
+    AuthoredArguments Arguments{ 5 };
     VerbInvocation Invocation;
 
-    EmitCall(const char* effect, Vec3d point, std::int64_t seed = 3)
+    EmitCall(const char* effect, Vec3d point, std::int64_t seed = 3, double scale = 1.0)
     {
         Arguments.Set(0, AuthoredValue::DataAsset(AssetRef{ AssetType::Data, effect }));
         Arguments.Set(1, VectorValue(point));
         Arguments.Set(3, AuthoredValue::Int(seed));
+        Arguments.Set(4, AuthoredValue::Float(scale));
         Invocation.Arguments = &Arguments;
     }
 };
@@ -118,6 +119,16 @@ TEST(ParticleVerbs, EmitQueuesASpawnTheNextUpdateStarts)
     EXPECT_EQ(started->Seed, 3u);
     EXPECT_EQ(runtime.LiveParticles(), 4u);
     runtime.Clear();
+}
+
+TEST(ParticleVerbs, EmitPlaysAtTheScaleItIsGiven)
+{
+    PresentingHost host;
+    ASSERT_EQ(host.Emit(EmitCall(kImpactPath, Vec3d::Zero(), 3, 0.25)), VerbAdmission::Accepted);
+    ParticleRuntime& runtime = host.Entities.GetResource<ParticleRuntime>();
+    runtime.Update(host.Effects, 0.0);
+    ASSERT_EQ(runtime.Started().size(), 1u);
+    EXPECT_EQ(runtime.Find(runtime.Started().front())->Scale, 0.25f);
 }
 
 TEST(ParticleVerbs, AMachineThatPresentsNothingAnswersUnavailable)

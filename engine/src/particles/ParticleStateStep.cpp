@@ -152,6 +152,7 @@ public:
         , Definition(step.Definition)
         , State(step.State)
         , EffectSeed(step.EffectSeed)
+        , Scale(step.Scale)
         , Emitter(step.Emitter)
         , Motion(step.Motion)
         , Contacts(step.Contacts)
@@ -345,7 +346,7 @@ private:
     {
         if (Definition.Render == ParticleRenderMode::Billboard && Definition.Facing == ParticleFacing::Flat)
             return 0.0f;
-        return ParticleHalfSize(Definition, seed, life);
+        return Scale * ParticleHalfSize(Definition, seed, life);
     }
 
     // Moves `to` and `velocity` to where the path's contacts leave them, a bounce at a
@@ -548,6 +549,7 @@ private:
                                        .Point = point,
                                        .Normal = normal,
                                        .Seed = contactSeed != 0 ? contactSeed : 1,
+                                       .Scale = Scale,
                                        .Depth = Contacts.EffectDepth });
     }
 
@@ -764,9 +766,9 @@ private:
         ++Stats.Spawned;
         const ParticleMotionStep motion = ParticleMotionOver(Definition.Drag, age);
         const Vec3d a = Acceleration;
-        const Vec3d start = sample.Velocity + inherited * Definition.InheritVelocity;
+        const Vec3d start = sample.Velocity * Scale + inherited * Definition.InheritVelocity;
         const Vec3d origin = kLinking ? at.Origin : PointAlong(Motion.From, Motion.To, fraction);
-        const Vec3d spawned = origin + sample.Offset;
+        const Vec3d spawned = origin + sample.Offset * Scale;
         Vec3d position = spawned + start * motion.VelocityGain + a * motion.AccelerationGain;
         Vec3d velocity = start * motion.Decay + a * motion.VelocityGain;
         if (Definition.Turbulence > 0.0f)
@@ -824,6 +826,7 @@ private:
     const ParticleEmitterDefinition& Definition;
     ParticleEmitterState& State;
     std::uint64_t EffectSeed;
+    float Scale;
     std::uint32_t Emitter;
     const ParticleStepMotion& Motion;
     ParticleStepContacts& Contacts;
@@ -977,6 +980,7 @@ void ParticleRuntime::Step(ParticleEffectInstance& instance, double seconds, dou
                                            .Definition = definition,
                                            .State = state,
                                            .EffectSeed = instance.Seed,
+                                           .Scale = instance.Scale,
                                            .Emitter = emitter,
                                            .Motion = motion,
                                            .Contacts = contacts };

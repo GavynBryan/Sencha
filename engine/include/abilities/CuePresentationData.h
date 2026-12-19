@@ -14,8 +14,8 @@
 inline constexpr std::string_view kCuePresentationType = "cue.presentation";
 
 // What presenting a cue may read, as a binding names it with {"port": ...}.
-inline constexpr std::array<std::string_view, 6> kCuePresentationPorts{
-    "actor", "target", "point", "normal", "seed", "count",
+inline constexpr std::array<std::string_view, 7> kCuePresentationPorts{
+    "actor", "target", "point", "normal", "seed", "count", "strength",
 };
 
 // One cue's presentation: cosmetic verbs run once per occurrence, and cosmetic

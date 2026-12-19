@@ -21,6 +21,25 @@
       ]
     },
     {
+      "source": "textures/engine/soft_dot.png",
+      "id": "507a0207b4f3eb68",
+      "input_fingerprint": "1de655dcb582075f",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "1558",
+      "mtime": "-4639971262711400939",
+      "meta_size": "31",
+      "meta_mtime": "-4639971262707979798",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/soft_dot.png",
+          "id": "507a0207b4f3eb68",
+          "file": ".cooked/textures/engine/soft_dot.png.stex",
+          "type": "Texture",
+          "hash": "0c1216a3452bbff5"
+        }
+      ]
+    },
+    {
       "source": "ui/fonts/Inter-Regular.ttf",
       "id": "0bddd1697d473b3b",
       "input_fingerprint": "c694bb143377f2be",

@@ -6,6 +6,7 @@
 
 #include <particles/ParticleMotion.h>
 #include <particles/ParticleSampling.h>
+#include <render/extract/ParticleExtraction.h>
 
 #include <gtest/gtest.h>
 
@@ -435,6 +436,53 @@ TEST(ParticleSampling, ShapesSampleUniformlyAndSeedsRepeat)
     EXPECT_NEAR(static_cast<float>(upperHalf) / n, 0.5f, 0.02f);
     EXPECT_NEAR(static_cast<float>(innerBall) / n, 0.125f, 0.01f) << "uniform in volume: half the radius, an eighth";
     EXPECT_NEAR(static_cast<float>(coneUpperHalfOfCap) / n, 0.5f, 0.02f) << "uniform over the cap's area";
+}
+
+TEST(ParticleRuntime, AScaledEffectStartsMovesAndLooksThatMuchSmaller)
+{
+    constexpr float kScale = 0.5f;
+    constexpr Vec3d kAt(3.0f, 2.0f, 1.0f);
+    struct Particle
+    {
+        Vec3d Offset;
+        Vec3d Velocity;
+    };
+    const auto play = [&](float scale, std::vector<Particle>& particles, ParticleRenderFrame& frame) {
+        ParticleTestContent content;
+        const DataAssetHandle burst = content.Add("asset://fx/ball.sdata", R"({ "emitters": [ { "max_particles": 64,
+            "bursts": [ { "count": 20 } ], "lifetime": [5, 5], "shape": "sphere", "radius": 2, "speed": [1, 4],
+            "size": [0.2, 0.6] } ] })");
+        ASSERT_TRUE(content.Runtime.Enqueue({ .Effect = burst, .Point = kAt, .Seed = 9, .Scale = scale }));
+        content.Advance(0.0);
+        content.Advance(0.25);
+        const ParticleColumnsView columns = content.Runtime.Blocks().Columns();
+        content.ForEachParticle([&](const ParticleEmitterView&, std::size_t p) {
+            particles.push_back({ Vec3d(columns.PositionX[p], columns.PositionY[p], columns.PositionZ[p]) - kAt,
+                                  Vec3d(columns.VelocityX[p], columns.VelocityY[p], columns.VelocityZ[p]) });
+        });
+        ParticleExtractor{}.Extract(content.Runtime, ParticleTestContent::CameraLooking(Vec3d(3.0f, 2.0f, 20.0f), kAt),
+                                    nullptr, 64, frame);
+    };
+    std::vector<Particle> authored, scaled;
+    ParticleRenderFrame authoredFrame, scaledFrame;
+    play(1.0f, authored, authoredFrame);
+    play(kScale, scaled, scaledFrame);
+
+    ASSERT_EQ(authored.size(), 20u);
+    ASSERT_EQ(scaled.size(), authored.size());
+    for (std::size_t index = 0; index < authored.size(); ++index)
+    {
+        EXPECT_NEAR((scaled[index].Offset - authored[index].Offset * kScale).Magnitude(), 0.0f, 1e-5f);
+        EXPECT_NEAR((scaled[index].Velocity - authored[index].Velocity * kScale).Magnitude(), 0.0f, 1e-5f);
+    }
+    const auto halfSizes = [](const ParticleRenderFrame& frame) {
+        float sum = 0.0f;
+        for (const ParticleRenderInstance& instance : frame.Instances)
+            sum += instance.HalfSize;
+        return sum;
+    };
+    ASSERT_EQ(scaledFrame.Instances.size(), authored.size());
+    EXPECT_NEAR(halfSizes(scaledFrame), halfSizes(authoredFrame) * kScale, 1e-4f);
 }
 
 TEST(ParticleSampling, AppearanceIsTheSeedsAndTheTablesAlone)

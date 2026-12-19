@@ -122,10 +122,12 @@ struct QuadLook
     bool Turns = false;
     // Only a colliding particle comes to rest, so only its rest age is read.
     bool Rests = false;
+    float Scale = 1.0f;
     const ParticleEmitterFrame* Local = nullptr;
 };
 
-QuadLook QuadLookOf(const ParticleEmitterDefinition& emitter, std::uint32_t texture, const ParticleEmitterFrame* local)
+QuadLook QuadLookOf(const ParticleEmitterDefinition& emitter, std::uint32_t texture, float scale,
+                    const ParticleEmitterFrame* local)
 {
     return { .Emitter = &emitter,
              .Coverage = 1.0f - emitter.Additive,
@@ -135,6 +137,7 @@ QuadLook QuadLookOf(const ParticleEmitterDefinition& emitter, std::uint32_t text
              .Velocity = emitter.Facing == ParticleFacing::Velocity,
              .Turns = emitter.Facing == ParticleFacing::Camera || emitter.Facing == ParticleFacing::Flat,
              .Rests = emitter.Collision.Enabled,
+             .Scale = scale,
              .Local = local };
 }
 
@@ -156,7 +159,7 @@ inline void WriteQuad(const QuadLook& look, const ParticleColumnsView& columns, 
     instance.Position[0] = position.X;
     instance.Position[1] = position.Y;
     instance.Position[2] = position.Z;
-    instance.HalfSize = ParticleHalfSize(emitter, seed, life);
+    instance.HalfSize = look.Scale * ParticleHalfSize(emitter, seed, life);
     instance.Color = PackColor(emitter.ColorOverLife.Evaluate(life) * opacity, opacity * look.Coverage);
     float turn = 0.0f;
     if (look.Turns)
@@ -254,6 +257,7 @@ void ParticleExtractor::Extract(const ParticleRuntime& runtime, const CameraRend
                          .EffectSlot = view.EffectSlot,
                          .EffectSerial = view.EffectSerial,
                          .Emitter = view.Emitter,
+                         .Scale = view.Scale,
                          .Local = view.Local,
                          .Head = view.Head,
                          .Count = view.State.Count + (view.Head != nullptr ? 1u : 0u),
@@ -458,7 +462,7 @@ void ParticleExtractor::WriteAll(const ParticleRuntime& runtime, ParticleRenderF
 void ParticleExtractor::Write(const ParticleRuntime& runtime, const WriteRange& range, Scratch&,
                               ParticleRenderFrame& out) const
 {
-    const QuadLook look = QuadLookOf(*range.Of->Definition, range.Texture, range.Of->Local);
+    const QuadLook look = QuadLookOf(*range.Of->Definition, range.Texture, range.Of->Scale, range.Of->Local);
     const ParticleColumnsView columns = runtime.Blocks().Columns();
     ParticleRenderInstance* record = out.Instances.data() + range.Out;
     ForEachFrom(runtime.Blocks(), range.Block, range.First, range.Count,
@@ -469,7 +473,7 @@ void ParticleExtractor::WriteSorted(const ParticleRuntime& runtime, const WriteR
                                     ParticleRenderFrame& out) const
 {
     const Unit& unit = *range.Of;
-    const QuadLook look = QuadLookOf(*unit.Definition, range.Texture, unit.Local);
+    const QuadLook look = QuadLookOf(*unit.Definition, range.Texture, unit.Scale, unit.Local);
     const ParticleColumnsView columns = runtime.Blocks().Columns();
     // Local-space particles are sorted against the camera brought into their space.
     const Vec3d sortFrom = unit.Local != nullptr
@@ -534,7 +538,7 @@ void ParticleExtractor::WriteRibbon(const ParticleRuntime& runtime, const WriteR
         instance.Position[0] = joint.Position.X;
         instance.Position[1] = joint.Position.Y;
         instance.Position[2] = joint.Position.Z;
-        instance.HalfSize = ParticleHalfSize(emitter, joint.Seed, joint.Life);
+        instance.HalfSize = unit.Scale * ParticleHalfSize(emitter, joint.Seed, joint.Life);
         instance.Color = PackColor(emitter.ColorOverLife.Evaluate(joint.Life) * opacity, opacity * coverage);
         instance.EmissiveShape = emissive | UnitShort(joint.Life) << 16;
         instance.Axis = PackOctahedral(along);
@@ -563,7 +567,7 @@ void ParticleExtractor::WriteMeshes(const ParticleRuntime& runtime, const WriteR
         instance.Position[0] = at.X;
         instance.Position[1] = at.Y;
         instance.Position[2] = at.Z;
-        instance.Scale = ParticleHalfSize(emitter, seed, life) / range.MeshRadius;
+        instance.Scale = unit.Scale * ParticleHalfSize(emitter, seed, life) / range.MeshRadius;
         instance.Rotation[0] = SnormShort(turn.X) | SnormShort(turn.Y) << 16;
         instance.Rotation[1] = SnormShort(turn.Z) | SnormShort(turn.W) << 16;
         instance.Color = PackColor(emitter.ColorOverLife.Evaluate(life), 0.0f);
