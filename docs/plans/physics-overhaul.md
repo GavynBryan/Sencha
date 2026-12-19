@@ -834,13 +834,23 @@ plan differ:
 
 ### 7c. Getting in and driving
 
-- Entering a seat changes the control subject (`ParticipantControl`). It does not change
-  who owns the vehicle.
+- Sitting is a link from the pawn's body to a seat, as `BodyCarry` links a carrier to what it
+  carries. The body stays the control subject (`ParticipantControl`), so its health, weapons,
+  look, camera and use key go on as they were, and a driver and a passenger are alike but for
+  the wheel. Nobody who sits down comes to own the vehicle.
+- This was first planned the other way round, with the vehicle as the control subject. That
+  took the input off the body, so its use key could not get it out; it made a driver and a
+  passenger two mechanisms; it made every reader of the control subject that means the body
+  wrong; and a load, which makes the body the subject, would have put nobody at the wheel.
+  The control subject is for what is steered while the body is left elsewhere: a turret, a drone.
+- The link is the only record of who sits where. Nothing on the vehicle or the seat names an
+  occupant, so nothing can disagree with it when a body is destroyed or a peer leaves.
 - A seated pawn has a seated locomotion mode: no walking, no capsule against its own
   vehicle, and its position follows the seat. Every occupant uses it.
 - Leaving needs a place that has room for the capsule, and a rule for when there is none.
-- Controls are read from the tick's action values, the ones `PawnCommandTick` already
-  records, by one function the server and the client share.
+- One system gives the vehicle the input of whoever is in its driving seat. It reads the
+  tick's action values, the ones `PawnCommandTick` already records, by one function the server
+  and the client share. With nobody there the handbrake is on.
 - The camera and the handling numbers belong to the game. Tune them with the owner.
 
 ### 7d. Vehicles and portals
@@ -967,21 +977,36 @@ it counts four shared lines; the rules for a lost command and for a snap are sha
 well, and they are the ones that must not differ. Test:
 `PawnStateReplay.ReachesExactlyWhereTheLiveTicksReached` passes untouched.
 
-**8c. Owner and driver are different questions.** `NetDrivenBy` already exists for
-someone driving what they do not own, but several rules ask only `NetOwner`:
+A seated pawn (7c) is why commands and prediction come apart here. Its commands are recorded
+for the body, which is what reads them; what is predicted is the vehicle it drives, or nothing
+for a passenger, and the body goes where its seat does. So:
+
+- Commands are captured from the control subject, not from what is predicted, and changing what
+  is predicted keeps the ones not yet answered.
+- A seated pawn is not snapped. A mode that cannot be replayed is snapped today, and that
+  discards every unanswered command, which for someone seated is their steering and their shots.
+
+**8c. Owner, driver and control subject are different questions.** `NetDrivenBy` already
+exists for someone driving what they do not own. On the server it is worked out from who sits
+in the driving seat, outside `net/`, which knows of no seats. Several rules ask only `NetOwner`:
 
 | Rule | Should ask |
 |---|---|
 | Which peer is sent a component's private fields (`ReplicationChangeStore`, `ReplicationSnapshot`) | Owner or driver |
 | The desync probe's view of the same (`NetDesyncProbe`) | The same rule, shared |
-| Whose aim a command turns (`PeerCommandRuntime`) | Driver |
-| Turns kept for commands that missed a relocation (`RelocationTurns`) | Owner or driver |
+| Whose aim a command turns (`PeerCommandRuntime`) | Control subject: the body, seated or not |
+| Turns kept for commands that missed a relocation (`RelocationTurns`) | Control subject, or driver |
 | Where a peer's streaming focus follows (`NetZoneStreaming`) | Owner: a seated pawn moves with its seat |
 | Who an anchored entity is relevant to | Owner |
 
 Put the answer in one function per question. When the driver changes, the new driver is
 sent the private state whole and the old one stops receiving it. Do not make a driver a
 temporary owner: the two separate on purpose when a driver disconnects.
+
+A client is told only what it drives (`NetDrivenBy`) and takes that for its body too. With the
+vehicle driven and the body in control those are two entities, so the replicated participant
+says which are its body and its control subject. Working it out from `NetOwner` does not do: a
+peer may own more than its body.
 
 **8d. Static changes with more than one reader.** `PhysicsWorld::TakeStaticChanges`
 empties the list, so it can have one reader, and `LocalCollisionSets` turns the tracking
