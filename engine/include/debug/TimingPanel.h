@@ -29,4 +29,5 @@ private:
     std::array<float, 512> LifecycleEvents{};
 
     void FillSeries();
+    void DrawGraphs() const;
 };

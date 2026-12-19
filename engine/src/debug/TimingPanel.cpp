@@ -1,5 +1,9 @@
 #include <debug/TimingPanel.h>
 
+#include "NamedValueTable.h"
+
+#include <debug/DebugOverlayColors.h>
+
 #include <imgui.h>
 
 #include <algorithm>
@@ -87,6 +91,110 @@ namespace
         default: return "Unknown";
         }
     }
+
+    const char* YesOrNo(bool value)
+    {
+        return value ? "yes" : "no";
+    }
+
+    void DrawFrameIntervals(const TimingHistory& history)
+    {
+        ImGui::SeparatorText("Frame interval (ms)");
+        if (!BeginNamedValueTable("intervals", 4))
+            return;
+        const WindowStats oneSecond = RawStats(history, 1.0);
+        DrawNamedValue("1 s avg", "%.3f", Ms(oneSecond.Avg));
+        DrawNamedValue("min", "%.3f", Ms(oneSecond.Min));
+        DrawNamedValue("max", "%.3f", Ms(oneSecond.Max));
+        DrawNamedValue("std", "%.3f", Ms(oneSecond.StdDev));
+        const WindowStats fiveSeconds = RawStats(history, 5.0);
+        DrawNamedValue("5 s avg", "%.3f", Ms(fiveSeconds.Avg));
+        DrawNamedValue("min", "%.3f", Ms(fiveSeconds.Min));
+        DrawNamedValue("max", "%.3f", Ms(fiveSeconds.Max));
+        DrawNamedValue("std", "%.3f", Ms(fiveSeconds.StdDev));
+        EndNamedValueTable();
+    }
+
+    void DrawFrameTimes(const TimingFrameSample& latest)
+    {
+        ImGui::SeparatorText("This frame (ms)");
+        if (!BeginNamedValueTable("frame", 3))
+            return;
+        DrawNamedValue("raw dt", "%.3f", Ms(latest.RawDtSeconds));
+        // Raw is the measurement; Locked is what the simulation consumed. The gap
+        // between them is the scheduler noise the cadence lock removed this frame.
+        DrawNamedValue("locked dt", "%.3f", Ms(latest.LockedDtSeconds));
+        DrawNamedValue("raw - locked", "%+.3f", Ms(latest.RawDtSeconds - latest.LockedDtSeconds));
+        DrawNamedValue("tick dt", "%.3f", Ms(latest.TickDtSeconds));
+        DrawNamedValue("presentation dt", "%.3f", Ms(latest.PresentationDtSeconds));
+        DrawNamedValue("render record", "%.3f", Ms(latest.RenderRecordSeconds));
+        DrawNamedValue("frame slot wait", "%.3f", Ms(latest.FrameSlotWaitSeconds));
+        DrawNamedValue("acquire wait", "%.3f", Ms(latest.AcquireWaitSeconds));
+        DrawNamedValue("submit", "%.3f", Ms(latest.SubmitSeconds));
+        DrawNamedValue("present", "%.3f", Ms(latest.PresentSeconds));
+        const auto estimateMs = [](double seconds) { return seconds < 0.0 ? -1.0f : Ms(seconds); };
+        DrawNamedValue("present latency", "%.2f", estimateMs(latest.PresentLatencyEstimateSeconds));
+        DrawNamedValue("frame latency", "%.2f", estimateMs(latest.FrameLatencyEstimateSeconds));
+        EndNamedValueTable();
+    }
+
+    void DrawSimulation(const TimingFrameSample& latest)
+    {
+        ImGui::SeparatorText("Simulation");
+        if (!BeginNamedValueTable("simulation", 3))
+            return;
+        const double fps = latest.RawDtSeconds > 0.0 ? 1.0 / latest.RawDtSeconds : 0.0;
+        DrawNamedValue("fps", "%.1f", fps);
+        DrawNamedValue("fixed ticks", "%u", latest.FixedTicks);
+        DrawNamedValue("alpha", "%.3f", latest.InterpolationAlpha);
+        DrawNamedValue("relocations", "%u", latest.World.Relocations);
+        DrawNamedValue("most in a frame", "%u", latest.World.RelocationsHighWater);
+        EndNamedValueTable();
+    }
+
+    void DrawPresentation(const TimingFrameSample& latest)
+    {
+        ImGui::SeparatorText("Presentation");
+        if (BeginNamedValueTable("presentation", 3))
+        {
+            DrawNamedValue("present mode", "%d", latest.PresentMode);
+            DrawNamedValue("images", "%u", latest.SwapchainImageCount);
+            DrawNamedValue("image", "%u", latest.SwapchainImageIndex);
+            DrawNamedValue("generation", "%llu", static_cast<unsigned long long>(latest.SwapchainGeneration));
+            DrawNamedValue("recreates", "%llu", static_cast<unsigned long long>(latest.SwapchainRecreateCount));
+            DrawNamedValue("render result", "%d", latest.RenderResult);
+            DrawNamedValue("outstanding", "<= %d", latest.PresentsOutstandingMax);
+            DrawNamedValue("late waits", "%u", latest.PresentWaitLate);
+            DrawNamedValue("presented", "%s", YesOrNo(latest.Presented));
+            DrawNamedValue("lifecycle only", "%s", YesOrNo(latest.LifecycleOnly));
+            EndNamedValueTable();
+        }
+        ImGui::TextColored(DebugColors::Dim, "lifecycle");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(LifecycleName(latest.LifecycleState));
+        ImGui::SameLine();
+        ImGui::TextColored(DebugColors::Dim, " discontinuity");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(DiscontinuityName(latest.TemporalDiscontinuityReason));
+
+        if (latest.SwapchainRecreated)
+            ImGui::TextColored(DebugColors::Good, "Swapchain recreated this frame");
+        if (latest.PresentationReset)
+            ImGui::TextColored(DebugColors::Warning, "Presentation reset this frame");
+    }
+
+    // A graph of the samples kept, as many lines of text high as `lines`.
+    void DrawLineGraph(const char* name, const std::array<float, 512>& values, int count, float highest, float lines)
+    {
+        ImGui::PlotLines(name, values.data(), count, 0, nullptr, 0.0f, highest,
+                         ImVec2(0.0f, lines * ImGui::GetTextLineHeight()));
+    }
+
+    void DrawBarGraph(const char* name, const std::array<float, 512>& values, int count, float highest, float lines)
+    {
+        ImGui::PlotHistogram(name, values.data(), count, 0, nullptr, 0.0f, highest,
+                             ImVec2(0.0f, lines * ImGui::GetTextLineHeight()));
+    }
 }
 
 TimingPanel::TimingPanel(TimingHistory& history)
@@ -109,74 +217,27 @@ void TimingPanel::DrawContents()
     }
     FillSeries();
 
-    const WindowStats oneSecond = RawStats(History, 1.0);
-    const WindowStats fiveSecond = RawStats(History, 5.0);
-    const double fps = latest->RawDtSeconds > 0.0 ? 1.0 / latest->RawDtSeconds : 0.0;
+    DrawFrameIntervals(History);
+    DrawFrameTimes(*latest);
+    DrawSimulation(*latest);
+    DrawPresentation(*latest);
+    DrawGraphs();
+}
 
-    ImGui::Text("Raw DT: %.3f ms  1s avg/min/max/std %.3f / %.3f / %.3f / %.3f",
-                Ms(latest->RawDtSeconds),
-                Ms(oneSecond.Avg), Ms(oneSecond.Min), Ms(oneSecond.Max), Ms(oneSecond.StdDev));
-    ImGui::Text("Raw DT 5s avg/min/max/std %.3f / %.3f / %.3f / %.3f",
-                Ms(fiveSecond.Avg), Ms(fiveSecond.Min), Ms(fiveSecond.Max), Ms(fiveSecond.StdDev));
-    // Raw is the measurement; Locked is what the simulation consumed. The gap
-    // between them is the scheduler noise the cadence lock removed this frame.
-    ImGui::Text("Locked DT: %.3f ms  (raw - locked: %+.3f ms)",
-                Ms(latest->LockedDtSeconds),
-                Ms(latest->RawDtSeconds - latest->LockedDtSeconds));
-    ImGui::Text("Tick DT: %.3f ms  Presentation DT: %.3f ms  Alpha: %.3f",
-                Ms(latest->TickDtSeconds),
-                Ms(latest->PresentationDtSeconds),
-                latest->InterpolationAlpha);
-    ImGui::Text("Fixed ticks: %u  FPS: %.1f  Present mode: %d  Images: %u",
-                latest->FixedTicks,
-                fps,
-                latest->PresentMode,
-                latest->SwapchainImageCount);
-    ImGui::Text("Frame slot: %.3f ms  Acquire: %.3f ms  Submit: %.3f ms",
-                Ms(latest->FrameSlotWaitSeconds),
-                Ms(latest->AcquireWaitSeconds),
-                Ms(latest->SubmitSeconds));
-    ImGui::Text("Present: %.3f ms  Render record: %.3f ms",
-                Ms(latest->PresentSeconds),
-                Ms(latest->RenderRecordSeconds));
-    const auto estimateMs = [](double seconds) { return seconds < 0.0 ? -1.0f : Ms(seconds); };
-    ImGui::Text("Presents outstanding <= %d  Late present wait: %u",
-                latest->PresentsOutstandingMax,
-                latest->PresentWaitLate);
-    ImGui::Text("Latency estimate: present %.2f ms  frame %.2f ms",
-                estimateMs(latest->PresentLatencyEstimateSeconds),
-                estimateMs(latest->FrameLatencyEstimateSeconds));
-    ImGui::Text("Relocations: %u  (most in a frame: %u)", latest->World.Relocations,
-                latest->World.RelocationsHighWater);
-    ImGui::Text("Lifecycle: %s  Discontinuity: %s  Render result: %d",
-                LifecycleName(latest->LifecycleState),
-                DiscontinuityName(latest->TemporalDiscontinuityReason),
-                latest->RenderResult);
-    ImGui::Text("Presented: %s  Lifecycle-only: %s",
-                latest->Presented ? "yes" : "no",
-                latest->LifecycleOnly ? "yes" : "no");
-    ImGui::Text("Swapchain generation: %llu  recreates: %llu  image: %u",
-                static_cast<unsigned long long>(latest->SwapchainGeneration),
-                static_cast<unsigned long long>(latest->SwapchainRecreateCount),
-                latest->SwapchainImageIndex);
-
-    if (latest->SwapchainRecreated)
-        ImGui::TextColored(ImVec4(0.3f, 1.0f, 0.5f, 1.0f), "Swapchain recreated this frame");
-    if (latest->PresentationReset)
-        ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.25f, 1.0f), "Presentation reset this frame");
-
-    ImGui::Separator();
+void TimingPanel::DrawGraphs() const
+{
+    ImGui::SeparatorText("History");
     const int count = static_cast<int>(std::min<std::size_t>(History.Size(), RawDt.size()));
-    ImGui::PlotLines("Raw DT", RawDt.data(), count, 0, nullptr, 0.0f, 40.0f, ImVec2(0, 72));
-    ImGui::PlotLines("Tick DT", TickDt.data(), count, 0, nullptr, 0.0f, 40.0f, ImVec2(0, 72));
-    ImGui::PlotLines("Presentation DT", PresentationDt.data(), count, 0, nullptr, 0.0f, 40.0f, ImVec2(0, 72));
-    ImGui::PlotLines("Alpha", Alpha.data(), count, 0, nullptr, 0.0f, 1.0f, ImVec2(0, 72));
-    ImGui::PlotHistogram("Fixed Ticks", FixedTicks.data(), count, 0, nullptr, 0.0f, 5.0f, ImVec2(0, 64));
-    ImGui::PlotHistogram("Swapchain Events", SwapchainEvents.data(), count, 0, nullptr, 0.0f, 1.0f, ImVec2(0, 28));
-    ImGui::PlotHistogram("Presentation Resets", PresentationResetEvents.data(), count, 0, nullptr, 0.0f, 1.0f, ImVec2(0, 28));
-    ImGui::PlotHistogram("Lifecycle-only Frames", LifecycleEvents.data(), count, 0, nullptr, 0.0f, 1.0f, ImVec2(0, 28));
-    ImGui::PlotLines("Acquire", Acquire.data(), count, 0, nullptr, 0.0f, 20.0f, ImVec2(0, 56));
-    ImGui::PlotLines("Present", Present.data(), count, 0, nullptr, 0.0f, 20.0f, ImVec2(0, 56));
+    DrawLineGraph("Raw DT", RawDt, count, 40.0f, 5.0f);
+    DrawLineGraph("Tick DT", TickDt, count, 40.0f, 5.0f);
+    DrawLineGraph("Presentation DT", PresentationDt, count, 40.0f, 5.0f);
+    DrawLineGraph("Alpha", Alpha, count, 1.0f, 5.0f);
+    DrawBarGraph("Fixed Ticks", FixedTicks, count, 5.0f, 5.0f);
+    DrawBarGraph("Swapchain Events", SwapchainEvents, count, 1.0f, 2.0f);
+    DrawBarGraph("Presentation Resets", PresentationResetEvents, count, 1.0f, 2.0f);
+    DrawBarGraph("Lifecycle-only Frames", LifecycleEvents, count, 1.0f, 2.0f);
+    DrawLineGraph("Acquire", Acquire, count, 20.0f, 4.0f);
+    DrawLineGraph("Present", Present, count, 20.0f, 4.0f);
 }
 
 void TimingPanel::FillSeries()

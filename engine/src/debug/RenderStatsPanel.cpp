@@ -1,6 +1,9 @@
 #include <debug/RenderStatsPanel.h>
 
+#include "NamedValueTable.h"
+
 #include <core/console/ConsoleRegistry.h>
+#include <debug/DebugOverlayColors.h>
 #include <render/RenderDebugView.h>
 
 #include <imgui.h>
@@ -8,6 +11,195 @@
 #include <algorithm>
 
 #include <cinttypes>
+
+namespace
+{
+constexpr int kValuesPerRow = 3;
+
+float KiB(std::uint64_t bytes)
+{
+	return static_cast<float>(bytes) / 1024.0f;
+}
+
+float MiB(std::uint64_t bytes)
+{
+	return KiB(bytes) / 1024.0f;
+}
+
+void DrawForwardPass(const RenderStats& stats)
+{
+	ImGui::SeparatorText("Forward pass");
+	if (!BeginNamedValueTable("forward", kValuesPerRow))
+		return;
+	DrawNamedValue("objects", "%u", stats.VisibleObjects);
+	DrawNamedValue("draws", "%u", stats.DrawCalls);
+	DrawNamedValue("triangles", "%u", stats.SubmittedTriangles);
+	DrawNamedValue("pipeline binds", "%u", stats.PipelineSwitches);
+	DrawNamedValue("material binds", "%u", stats.MaterialSwitches);
+	DrawFailureCount("dropped", stats.InstancesDropped);
+	EndNamedValueTable();
+}
+
+void DrawLights(const RenderStats& stats)
+{
+	ImGui::SeparatorText("Lights");
+	if (!BeginNamedValueTable("lights", kValuesPerRow))
+		return;
+	DrawNamedValue("packed", "%u", stats.LightsVisible);
+	DrawNamedValue("dropped at cap", "%u", stats.LightsDroppedAtCap);
+	DrawNamedValue("casting shadows", "%u", stats.ShadowCastingLights);
+	DrawNamedValue("probe volumes", "%u", stats.ProbeVolumesResident);
+	EndNamedValueTable();
+}
+
+void DrawAuthoredUi(const RenderStats& stats)
+{
+	ImGui::SeparatorText("Authored UI");
+	if (!BeginNamedValueTable("authored_ui", kValuesPerRow))
+		return;
+	DrawNamedValue("draws", "%u", stats.UiDrawCalls);
+	DrawNamedValue("triangles", "%u", stats.UiTriangles);
+	ImGui::TableNextRow();
+	// Steady state is zero uploads. A number that stays nonzero frame after
+	// frame is a document re-minting an atlas it already had.
+	DrawNamedValue("texture uploads", "%u", stats.UiTextureUploads);
+	DrawNamedValue("uploaded", "%.1f KiB", KiB(stats.UiTextureUploadBytes));
+	EndNamedValueTable();
+}
+
+std::uint32_t ParticlesNotDrawn(const RenderStats& stats)
+{
+	return stats.ParticlesVisible - std::min(stats.ParticlesDrawn, stats.ParticlesVisible)
+	     + stats.ParticleMeshesVisible - std::min(stats.ParticleMeshesDrawn, stats.ParticleMeshesVisible);
+}
+
+void DrawParticles(const RenderStats& stats)
+{
+	ImGui::SeparatorText("Particles");
+	if (!BeginNamedValueTable("particles", kValuesPerRow))
+		return;
+	DrawNamedValue("live", "%u", stats.ParticlesLive);
+	DrawNamedValue("capacity", "%u", stats.ParticleCapacity);
+	DrawNamedValue("memory", "%.1f MiB", MiB(stats.ParticleMemoryBytes));
+	DrawNamedValue("effects", "%u", stats.ParticleEffectsActive);
+	DrawNamedValue("effects paused", "%u", stats.ParticleEffectsPaused);
+	DrawNamedValue("effects far", "%u", stats.ParticleEffectsFar);
+	DrawNamedValue("emitters", "%u", stats.ParticleEmittersActive);
+	DrawNamedValue("emitters culled", "%u", stats.ParticleEmittersCulled);
+	DrawNamedValue("upload", "%.1f KiB", KiB(stats.ParticleUploadBytes));
+	DrawNamedValue("spawned", "%u", stats.ParticlesSpawned);
+	DrawNamedValue("expired", "%u", stats.ParticlesExpired);
+	DrawNamedValue("visible", "%u", stats.ParticlesVisible);
+	DrawFailureCount("refused", stats.ParticlesRefused);
+	DrawFailureCount("effects refused", stats.ParticleEffectsRefused);
+	DrawFailureCount("not drawn", ParticlesNotDrawn(stats));
+	EndNamedValueTable();
+}
+
+void DrawParticleMeshes(const RenderStats& stats)
+{
+	if (stats.ParticleMeshesVisible == 0 || !BeginNamedValueTable("particle_meshes", kValuesPerRow))
+		return;
+	DrawNamedValue("meshes visible", "%u", stats.ParticleMeshesVisible);
+	DrawNamedValue("meshes drawn", "%u", stats.ParticleMeshesDrawn);
+	DrawNamedValue("mesh draws", "%u", stats.ParticleMeshDrawCalls);
+	DrawNamedValue("mesh upload", "%.1f KiB", KiB(stats.ParticleMeshUploadBytes));
+	EndNamedValueTable();
+}
+
+void DrawParticleRays(const RenderStats& stats)
+{
+	const bool anyAsked = stats.ParticleRaysCast > 0 || stats.ParticleRaysRefused > 0;
+	if (!anyAsked || !BeginNamedValueTable("particle_rays", kValuesPerRow))
+		return;
+	DrawNamedValue("rays", "%u", stats.ParticleRaysCast);
+	DrawNamedValue("out of rays", "%u", stats.ParticleRaysRefused);
+	DrawNamedValue("gone for want", "%u", stats.ParticlesDestroyedOutOfRays);
+	DrawNamedValue("contacts", "%u", stats.ParticleCollisions);
+	DrawNamedValue("contact effects", "%u", stats.ParticleContactEffects);
+	DrawNamedValue("effects refused", "%u", stats.ParticleContactEffectsRefused);
+	EndNamedValueTable();
+}
+
+float ShadowCacheHitPercent(const RenderStats& stats)
+{
+	const std::uint32_t cacheable = stats.ShadowCacheHits + stats.ShadowViewsRendered;
+	return cacheable > 0 ? 100.0f * static_cast<float>(stats.ShadowCacheHits) / static_cast<float>(cacheable) : 0.0f;
+}
+
+void DrawShadows(const RenderStats& stats)
+{
+	ImGui::SeparatorText("Shadows");
+	if (!BeginNamedValueTable("shadows", kValuesPerRow))
+		return;
+	DrawNamedValue("slots", "%u", stats.ShadowSlotsHeld);
+	DrawNamedValue("denied", "%u", stats.ShadowRequestsDenied);
+	DrawNamedValue("views rendered", "%u", stats.ShadowViewsRendered);
+	DrawNamedValue("caster draws", "%u", stats.ShadowCasterDraws);
+	DrawNamedValue("casters tested", "%u", stats.ShadowCastersTested);
+	DrawNamedValue("casters visible", "%u", stats.ShadowCastersVisible);
+	DrawNamedValue("instance runs", "%u", stats.ShadowInstanceRuns);
+	DrawNamedValue("cache hits", "%u", stats.ShadowCacheHits);
+	DrawNamedValue("cache hit rate", "%.0f %%", ShadowCacheHitPercent(stats));
+	DrawNamedValue("diff events", "%u", stats.CasterDiffEvents);
+	DrawNamedValue("point cubes", "%u", stats.PointShadowCubesHeld);
+	DrawNamedValue("faces rendered", "%u", stats.PointShadowFacesRendered);
+	DrawNamedValue("1024 tiles", "%u", stats.AtlasTiles1024);
+	DrawNamedValue("512 tiles", "%u", stats.AtlasTiles512);
+	DrawNamedValue("256 tiles", "%u", stats.AtlasTiles256);
+	DrawNamedValue("atlas", "%.1f MiB", MiB(stats.ShadowTileBytes));
+	EndNamedValueTable();
+}
+
+void DrawSkinning(const RenderStats& stats)
+{
+	ImGui::SeparatorText("Skinning");
+	if (!BeginNamedValueTable("skinning", kValuesPerRow))
+		return;
+	DrawNamedValue("first pose", "%u", stats.SkinnedFirstPose);
+	DrawNamedValue("refreshed", "%u", stats.SkinnedRefreshed);
+	DrawNamedValue("held", "%u", stats.SkinnedHeld);
+	DrawNamedValue("awaiting", "%u", stats.SkinnedAwaitingFirstPose);
+	DrawNamedValue("bind fallback", "%u", stats.SkinnedBindFallback);
+	DrawFailureCount("failures", stats.SkinnedPoseFailures);
+	DrawNamedValue("posed buffers", "%u", stats.PosedBuffers);
+	DrawNamedValue("buffer memory", "%.1f MiB", MiB(stats.PosedBufferBytes));
+	EndNamedValueTable();
+}
+
+// Per consumer, so an exhausted slice names who filled it rather than only
+// who happened to ask last.
+void DrawScratchByConsumer(const RenderStats& stats)
+{
+	for (std::size_t i = 0; i < ScratchTagCounters::kTagCount; ++i)
+	{
+		const std::uint64_t peak = stats.ScratchTagHighWaterBytes[i];
+		const std::uint32_t failures = stats.ScratchTagFailures[i];
+		if (peak == 0 && failures == 0)
+			continue;
+		const char* const name = ToString(static_cast<ScratchTag>(i)).data();
+		if (failures > 0)
+			ImGui::TextColored(DebugColors::Error, "%-24s %8.1f KiB peak, %u failed", name, KiB(peak), failures);
+		else
+			ImGui::Text("%-24s %8.1f KiB peak", name, KiB(peak));
+	}
+}
+
+void DrawFrameServices(const RenderStats& stats)
+{
+	ImGui::SeparatorText("Frame services");
+	if (BeginNamedValueTable("frame_services", kValuesPerRow))
+	{
+		DrawNamedValue("scratch", "%.1f KiB", KiB(stats.ScratchUsedBytes));
+		DrawNamedValue("of", "%.1f KiB", KiB(stats.ScratchBytesPerFrame));
+		DrawNamedValue("high water", "%.1f KiB", KiB(stats.ScratchHighWaterBytes));
+		DrawFailureCount("scratch failures", stats.ScratchAllocFailures);
+		DrawFailureCount("passes skipped", stats.PassesSkipped);
+		EndNamedValueTable();
+	}
+	DrawScratchByConsumer(stats);
+}
+}
 
 RenderStatsPanel::RenderStatsPanel(const RenderProfileMode& activeMode,
                                    const RenderStatsHistory& history,
@@ -27,6 +219,35 @@ void RenderStatsPanel::DrawContents()
 {
 	ImGui::Text("render.profile.mode: %s", ToString(ActiveMode));
 
+	DrawDebugViewChoice();
+
+	if (ActiveMode < RenderProfileMode::Counters)
+	{
+		ImGui::TextDisabled("Counters off. Set render.profile.mode counters.");
+		return;
+	}
+
+	const RenderStats* stats = History.Latest();
+	if (stats == nullptr)
+	{
+		ImGui::TextDisabled("No completed frame yet.");
+		return;
+	}
+
+	ImGui::Text("frame %" PRIu64, stats->FrameIndex);
+	DrawForwardPass(*stats);
+	DrawLights(*stats);
+	DrawAuthoredUi(*stats);
+	DrawParticles(*stats);
+	DrawParticleMeshes(*stats);
+	DrawParticleRays(*stats);
+	DrawShadows(*stats);
+	DrawSkinning(*stats);
+	DrawFrameServices(*stats);
+}
+
+void RenderStatsPanel::DrawDebugViewChoice()
+{
 	RenderDebugView debugView = RenderDebugView::None;
 	if (const CVarMetadata* cvar = Console.FindCVar("render.debug.view");
 	    cvar != nullptr && std::holds_alternative<std::string>(cvar->CurrentValue))
@@ -50,138 +271,5 @@ void RenderStatsPanel::DrawContents()
 				ImGui::SetItemDefaultFocus();
 		}
 		ImGui::EndCombo();
-	}
-
-	if (ActiveMode < RenderProfileMode::Counters)
-	{
-		ImGui::TextDisabled("Counters off. Set render.profile.mode counters.");
-		return;
-	}
-
-	const RenderStats* stats = History.Latest();
-	if (stats == nullptr)
-	{
-		ImGui::TextDisabled("No completed frame yet.");
-		return;
-	}
-
-	ImGui::Text("frame %" PRIu64, stats->FrameIndex);
-	ImGui::Separator();
-
-	ImGui::Text("Forward pass");
-	ImGui::Text("  objects %u  draws %u  tris %u",
-	            stats->VisibleObjects, stats->DrawCalls, stats->SubmittedTriangles);
-	ImGui::Text("  pipeline switches %u  material switches %u",
-	            stats->PipelineSwitches, stats->MaterialSwitches);
-	if (stats->InstancesDropped > 0)
-	{
-		ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f),
-		                   "  instances dropped %u", stats->InstancesDropped);
-	}
-
-	ImGui::Separator();
-	ImGui::Text("Lights");
-	ImGui::Text("  packed %u  dropped at cap %u  shadow-casting %u",
-	            stats->LightsVisible, stats->LightsDroppedAtCap,
-	            stats->ShadowCastingLights);
-	ImGui::Text("  probe volumes resident %u", stats->ProbeVolumesResident);
-
-	ImGui::Separator();
-	ImGui::Text("Authored UI");
-	ImGui::Text("  draws %u  triangles %u", stats->UiDrawCalls, stats->UiTriangles);
-	// Steady state is zero uploads. A number that stays nonzero frame after
-	// frame is a document re-minting an atlas it already had.
-	ImGui::Text("  texture uploads %u  (%.1f KiB)", stats->UiTextureUploads,
-	            static_cast<float>(stats->UiTextureUploadBytes) / 1024.0f);
-
-	ImGui::Separator();
-	ImGui::Text("Particles");
-	ImGui::Text("  live %u / %u  (%.1f MiB)  effects %u  emitters %u", stats->ParticlesLive,
-	            stats->ParticleCapacity, static_cast<float>(stats->ParticleMemoryBytes) / (1024.0f * 1024.0f),
-	            stats->ParticleEffectsActive, stats->ParticleEmittersActive);
-	ImGui::Text("  spawned %u  expired %u  visible %u  drawn %u  (%.1f KiB)", stats->ParticlesSpawned,
-	            stats->ParticlesExpired, stats->ParticlesVisible, stats->ParticlesDrawn,
-	            static_cast<float>(stats->ParticleUploadBytes) / 1024.0f);
-	ImGui::Text("  emitters culled %u  effects paused %u  far %u", stats->ParticleEmittersCulled,
-	            stats->ParticleEffectsPaused, stats->ParticleEffectsFar);
-	if (stats->ParticleMeshesVisible > 0)
-		ImGui::Text("  meshes visible %u  drawn %u  draws %u  (%.1f KiB)", stats->ParticleMeshesVisible,
-		            stats->ParticleMeshesDrawn, stats->ParticleMeshDrawCalls,
-		            static_cast<float>(stats->ParticleMeshUploadBytes) / 1024.0f);
-	if (stats->ParticleRaysCast > 0 || stats->ParticleRaysRefused > 0)
-		ImGui::Text("  rays %u  out of rays %u (%u gone)  contacts %u  contact effects %u (%u refused)",
-		            stats->ParticleRaysCast, stats->ParticleRaysRefused, stats->ParticlesDestroyedOutOfRays,
-		            stats->ParticleCollisions, stats->ParticleContactEffects, stats->ParticleContactEffectsRefused);
-	const std::uint32_t undrawn = stats->ParticlesVisible - std::min(stats->ParticlesDrawn, stats->ParticlesVisible)
-	                            + stats->ParticleMeshesVisible
-	                            - std::min(stats->ParticleMeshesDrawn, stats->ParticleMeshesVisible);
-	if (stats->ParticlesRefused > 0 || stats->ParticleEffectsRefused > 0 || undrawn > 0)
-	{
-		ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "  refused %u  effects refused %u  not drawn %u",
-		                   stats->ParticlesRefused, stats->ParticleEffectsRefused, undrawn);
-	}
-
-	ImGui::Separator();
-	ImGui::Text("Shadows");
-	ImGui::Text("  slots %u  denied %u  views rendered %u  caster draws %u",
-	            stats->ShadowSlotsHeld, stats->ShadowRequestsDenied,
-	            stats->ShadowViewsRendered, stats->ShadowCasterDraws);
-	const std::uint32_t cacheable = stats->ShadowCacheHits + stats->ShadowViewsRendered;
-	ImGui::Text("  cache hits %u (%.0f%%)  diff events %u",
-	            stats->ShadowCacheHits,
-	            cacheable > 0
-	                ? 100.0f * static_cast<float>(stats->ShadowCacheHits)
-	                    / static_cast<float>(cacheable)
-	                : 0.0f,
-	            stats->CasterDiffEvents);
-	ImGui::Text("  tiles 1024:%u 512:%u 256:%u  atlas %.1f MiB",
-	            stats->AtlasTiles1024, stats->AtlasTiles512, stats->AtlasTiles256,
-	            static_cast<float>(stats->ShadowTileBytes) / (1024.0f * 1024.0f));
-	ImGui::Text("  point cubes %u  faces rendered %u",
-	            stats->PointShadowCubesHeld, stats->PointShadowFacesRendered);
-	ImGui::Text("  casters tested %u  visible %u  runs %u",
-	            stats->ShadowCastersTested, stats->ShadowCastersVisible,
-	            stats->ShadowInstanceRuns);
-
-	ImGui::Separator();
-	ImGui::Text("Skinning");
-	ImGui::Text("  first pose %u  refreshed %u  held %u", stats->SkinnedFirstPose, stats->SkinnedRefreshed, stats->SkinnedHeld);
-	ImGui::Text("  awaiting %u  bind fallback %u  failures %u", stats->SkinnedAwaitingFirstPose,
-	            stats->SkinnedBindFallback, stats->SkinnedPoseFailures);
-	ImGui::Text("  posed buffers %u (%.1f MiB)", stats->PosedBuffers,
-	            static_cast<float>(stats->PosedBufferBytes) / (1024.0f * 1024.0f));
-
-	ImGui::Separator();
-	ImGui::Text("Frame services");
-	ImGui::Text("  scratch %.1f / %.1f KiB (high water %.1f KiB)",
-	            static_cast<float>(stats->ScratchUsedBytes) / 1024.0f,
-	            static_cast<float>(stats->ScratchBytesPerFrame) / 1024.0f,
-	            static_cast<float>(stats->ScratchHighWaterBytes) / 1024.0f);
-	if (stats->ScratchAllocFailures > 0 || stats->PassesSkipped > 0)
-	{
-		ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f),
-		                   "  scratch failures %u  passes skipped %u",
-		                   stats->ScratchAllocFailures, stats->PassesSkipped);
-	}
-	// Per consumer, so an exhausted slice names who filled it rather than only
-	// who happened to ask last.
-	for (std::size_t i = 0; i < ScratchTagCounters::kTagCount; ++i)
-	{
-		const std::uint64_t high = stats->ScratchTagHighWaterBytes[i];
-		if (high == 0 && stats->ScratchTagFailures[i] == 0)
-			continue;
-		const char* name = ToString(static_cast<ScratchTag>(i)).data();
-		if (stats->ScratchTagFailures[i] > 0)
-		{
-			ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f),
-			                   "    %s %.1f KiB peak, %u failed", name,
-			                   static_cast<float>(high) / 1024.0f,
-			                   stats->ScratchTagFailures[i]);
-		}
-		else
-		{
-			ImGui::Text("    %s %.1f KiB peak", name,
-			            static_cast<float>(high) / 1024.0f);
-		}
 	}
 }

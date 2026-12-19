@@ -4,11 +4,13 @@
 #include <core/console/ConsoleService.h>
 #include <core/console/ConsoleTranscript.h>
 #include <core/logging/LogHistory.h>
+#include <debug/DebugOverlayColors.h>
 
 #include <imgui.h>
 
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cstdint>
 #include <cstdio>
 #include <optional>
@@ -19,24 +21,80 @@
 namespace
 {
     constexpr std::array kLevelNames{ "Debug", "Info", "Warn", "Error", "Crit" };
-    constexpr std::array kLevelColors{
-        ImVec4{ 0.60f, 0.60f, 0.60f, 1.0f },
-        ImVec4{ 1.00f, 1.00f, 1.00f, 1.0f },
-        ImVec4{ 1.00f, 0.85f, 0.20f, 1.0f },
-        ImVec4{ 1.00f, 0.35f, 0.35f, 1.0f },
-        ImVec4{ 1.00f, 0.20f, 0.80f, 1.0f },
-    };
+    constexpr int kMostSuggestionsShown = 8;
+    // With room for fewer, the category filter goes on a line of its own.
+    constexpr float kNarrowestCategoryLetters = 12.0f;
 
     // The filters are the log's; the console's own exchange always shows.
-    void DrawLine(const ConsoleFeed::Line& line, const ConsoleViewState& state)
+    bool PassesFilters(const ConsoleFeed::Line& line, const ConsoleViewState& state)
     {
-        const auto level = static_cast<std::size_t>(line.Level);
-        if (line.Category != kConsoleLogCategory
-            && (!state.LevelFilter[level] || line.Category.find(state.CategoryFilter) == std::string::npos))
+        if (line.Category == kConsoleLogCategory)
+            return true;
+        return state.LevelFilter[static_cast<std::size_t>(line.Level)]
+            && line.Category.find(state.CategoryFilter) != std::string::npos;
+    }
+
+    // Beside the last item, in the margin left of the text.
+    void DrawSeverityBar(const ImVec4& color)
+    {
+        if (!ImGui::IsItemVisible())
             return;
-        ImGui::PushStyleColor(ImGuiCol_Text, kLevelColors[level]);
+        const float width = ImGui::GetFontSize() * 0.25f;
+        const ImVec2 textMin = ImGui::GetItemRectMin();
+        const float left = textMin.x - 2.0f * width;
+        ImGui::GetWindowDrawList()->AddRectFilled({ left, textMin.y }, { left + width, ImGui::GetItemRectMax().y },
+                                                  ImGui::GetColorU32(color));
+    }
+
+    void DrawLine(const ConsoleFeed::Line& line)
+    {
+        const ImVec4& color = DebugColors::OfLogLevel(line.Level);
+        ImGui::PushStyleColor(ImGuiCol_Text, color);
         ImGui::TextUnformatted(line.Text.data(), line.Text.data() + line.Text.size());
         ImGui::PopStyleColor();
+        if (line.Level >= LogLevel::Warning)
+            DrawSeverityBar(color);
+    }
+
+    float RoomBehindLastItem()
+    {
+        const float rightEdge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        return rightEdge - ImGui::GetItemRectMax().x - ImGui::GetStyle().ItemSpacing.x;
+    }
+
+    void DrawFilters(ConsoleViewState& state)
+    {
+        if (ImGui::Button("Clear"))
+            state.Feed.Clear();
+        for (std::size_t level = 0; level < kLevelNames.size(); ++level)
+        {
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Text, DebugColors::OfLogLevel(static_cast<LogLevel>(level)));
+            ImGui::Checkbox(kLevelNames[level], &state.LevelFilter[level]);
+            ImGui::PopStyleColor();
+        }
+        if (RoomBehindLastItem() >= kNarrowestCategoryLetters * ImGui::CalcTextSize("0").x)
+            ImGui::SameLine();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::InputTextWithHint("##category", "category", state.CategoryFilter, sizeof(state.CategoryFilter));
+    }
+
+    // `heightBelow` is left free for the input.
+    void DrawOutput(ConsoleViewState& state, float heightBelow)
+    {
+        ImGui::BeginChild("##console_output", ImVec2(0.0f, -heightBelow), ImGuiChildFlags_Borders,
+                          ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoNavInputs);
+        const bool stick = state.ScrollToBottom || ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
+        state.ScrollToBottom = false;
+
+        state.Feed.ForEach([&](const ConsoleFeed::Line& line) {
+            if (PassesFilters(line, state))
+                DrawLine(line);
+        });
+
+        if (stick)
+            ImGui::SetScrollHereY(1.0f);
+        ImGui::EndChild();
     }
 
     struct InputCallbackData
@@ -151,80 +209,41 @@ namespace
         }
         return 0;
     }
-}
 
-void DrawConsoleView(const LogHistory& history, ConsoleService& console, const Logger& transcript,
-                     ConsoleViewState& state)
-{
-    ConsoleRegistry& registry = console.Registry();
-    state.Feed.Pull(history);
-
-    if (!state.Initialized)
+    void ReadHistoryCapacity(const ConsoleRegistry& registry, ConsoleViewState& state)
     {
-        if (const CVarMetadata* cvar = registry.FindCVar("console.history_capacity");
-            cvar != nullptr && std::holds_alternative<std::int64_t>(cvar->CurrentValue))
-        {
-            const std::int64_t capacity = std::get<std::int64_t>(cvar->CurrentValue);
-            if (capacity > 0)
-                state.History = ConsoleHistory(static_cast<std::size_t>(capacity));
-        }
-        state.Initialized = true;
+        const CVarMetadata* cvar = registry.FindCVar("console.history_capacity");
+        if (cvar == nullptr || !std::holds_alternative<std::int64_t>(cvar->CurrentValue))
+            return;
+        const std::int64_t capacity = std::get<std::int64_t>(cvar->CurrentValue);
+        if (capacity > 0)
+            state.History = ConsoleHistory(static_cast<std::size_t>(capacity));
     }
 
-    // -- Toolbar --------------------------------------------------------------
-    if (ImGui::Button("Clear"))
-        state.Feed.Clear();
-    for (std::size_t level = 0; level < kLevelNames.size(); ++level)
+    // True when a line has been entered. Leaves the input as ImGui's last item.
+    bool DrawInput(const ConsoleRegistry& registry, ConsoleViewState& state)
     {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(DebugColors::Live, ">");
         ImGui::SameLine();
-        ImGui::PushStyleColor(ImGuiCol_Text, kLevelColors[level]);
-        ImGui::Checkbox(kLevelNames[level], &state.LevelFilter[level]);
-        ImGui::PopStyleColor();
+        if (state.RefocusInput)
+        {
+            ImGui::SetKeyboardFocusHere();
+            state.RefocusInput = false;
+        }
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        InputCallbackData callbackData{ &state, &registry };
+        constexpr ImGuiInputTextFlags flags =
+            ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory
+            | ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackEdit;
+        return ImGui::InputText("##console_input", state.Input, sizeof(state.Input), flags, &InputTextCallback,
+                                &callbackData);
     }
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(160.0f);
-    ImGui::InputText("Category", state.CategoryFilter, sizeof(state.CategoryFilter));
 
-    ImGui::Separator();
-
-    // The output fills everything above the input row. The autosuggest list is a
-    // floating overlay (drawn last, positioned above the input) so showing or
-    // hiding it never reflows the input or the log.
-    const float footer = ImGui::GetFrameHeightWithSpacing();
-
-    // -- Output ---------------------------------------------------------------
-    ImGui::BeginChild("##console_output", ImVec2(0.0f, -footer), false,
-                      ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoNavInputs);
-
-    const bool stick = state.ScrollToBottom || ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
-    state.ScrollToBottom = false;
-
-    state.Feed.ForEach([&](const ConsoleFeed::Line& line) { DrawLine(line, state); });
-
-    if (stick)
-        ImGui::SetScrollHereY(1.0f);
-    ImGui::EndChild();
-
-    // -- Input box ------------------------------------------------------------
-    if (state.RefocusInput)
+    void RunInput(const LogHistory& history, ConsoleService& console, const Logger& transcript,
+                  ConsoleViewState& state)
     {
-        ImGui::SetKeyboardFocusHere();
-        state.RefocusInput = false;
-    }
-    ImGui::SetNextItemWidth(-1.0f);
-    InputCallbackData cb{ &state, &registry };
-    const ImGuiInputTextFlags inputFlags =
-        ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory
-        | ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackEdit;
-    const bool submitted = ImGui::InputText("##console_input", state.Input, sizeof(state.Input),
-                                            inputFlags, &InputTextCallback, &cb);
-    const ImVec2 inputMin = ImGui::GetItemRectMin();
-    const ImVec2 inputSize = ImGui::GetItemRectSize();
-
-    if (submitted && state.Input[0] != '\0')
-    {
-        const ConsoleResult result =
-            console.ExecuteLine(state.Input, { .Description = "console ui" }, false);
+        const ConsoleResult result = console.ExecuteLine(state.Input, { .Description = "console ui" }, false);
         LogConsoleExchange(transcript, state.Input, result);
         state.Feed.Pull(history);
         state.History.Push(state.Input);
@@ -235,25 +254,22 @@ void DrawConsoleView(const LogHistory& history, ConsoleService& console, const L
         state.RefocusInput = true;
     }
 
-    // -- Autosuggest overlay --------------------------------------------------
-    // Floats just above the input, drawn last (as a sibling child submitted after
-    // the output, so it paints over the log) and positioned absolutely, so it
-    // never takes layout space. Focus stays in the input; arrows/Tab drive it from
-    // the input callback, and a click accepts a row.
-    const int shownSuggestions = std::min<int>(static_cast<int>(state.Suggestions.size()), 8);
-    if (shownSuggestions > 0)
+    // Over the output and just above the input, which must be the last item: it takes
+    // no room in the layout. The keyboard stays with the input, whose callback moves
+    // the highlight.
+    void DrawSuggestions(const ConsoleRegistry& registry, ConsoleViewState& state)
     {
-        const ImGuiStyle& imStyle = ImGui::GetStyle();
-        const float popupHeight =
-            shownSuggestions * ImGui::GetTextLineHeightWithSpacing() + imStyle.WindowPadding.y * 2.0f;
-        ImGui::SetCursorScreenPos(
-            ImVec2(inputMin.x, inputMin.y - popupHeight - imStyle.ItemSpacing.y));
+        const int shown = std::min<int>(static_cast<int>(state.Suggestions.size()), kMostSuggestionsShown);
+        if (shown == 0)
+            return;
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const ImVec2 inputMin = ImGui::GetItemRectMin();
+        const ImVec2 size(ImGui::GetItemRectSize().x,
+                          static_cast<float>(shown) * ImGui::GetTextLineHeightWithSpacing() + style.WindowPadding.y * 2.0f);
+        ImGui::SetCursorScreenPos({ inputMin.x, inputMin.y - size.y - style.ItemSpacing.y });
 
-        ImVec4 popupBg = ImGui::GetStyleColorVec4(ImGuiCol_PopupBg);
-        popupBg.w = 1.0f; // opaque so the log behind it does not bleed through
-
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, popupBg);
-        ImGui::BeginChild("##console_suggest", ImVec2(inputSize.x, popupHeight), true,
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, style.Colors[ImGuiCol_PopupBg]);
+        ImGui::BeginChild("##console_suggest", size, ImGuiChildFlags_Borders,
                           ImGuiWindowFlags_NoNavInputs | ImGuiWindowFlags_NoScrollbar
                               | ImGuiWindowFlags_NoSavedSettings);
         for (int i = 0; i < static_cast<int>(state.Suggestions.size()); ++i)
@@ -272,4 +288,21 @@ void DrawConsoleView(const LogHistory& history, ConsoleService& console, const L
         ImGui::EndChild();
         ImGui::PopStyleColor();
     }
+}
+
+void DrawConsoleView(const LogHistory& history, ConsoleService& console, const Logger& transcript,
+                     ConsoleViewState& state)
+{
+    state.Feed.Pull(history);
+    if (!state.Initialized)
+    {
+        ReadHistoryCapacity(console.Registry(), state);
+        state.Initialized = true;
+    }
+
+    DrawFilters(state);
+    DrawOutput(state, ImGui::GetFrameHeightWithSpacing());
+    if (DrawInput(console.Registry(), state) && state.Input[0] != '\0')
+        RunInput(history, console, transcript, state);
+    DrawSuggestions(console.Registry(), state);
 }
