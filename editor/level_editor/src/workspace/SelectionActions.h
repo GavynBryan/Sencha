@@ -81,9 +81,7 @@ public:
 
     // The selection holds one zone's faces and a link may join two zones, so a
     // link is made in two steps: mark the one selected face, then link it to
-    // the one selected after, as one undoable step. An opening on a floor or
-    // ceiling has its top away from the viewer, as the active view stood when
-    // that face was marked or linked. Refusals are logged.
+    // the one selected after, as one undoable step. Refusals are logged.
     void MarkLinkFace();
     void LinkToMarkedFace();
     [[nodiscard]] bool CanMarkLinkFace() const;
@@ -130,7 +128,9 @@ private:
         bool operator==(const ZoneFaceRef&) const = default;
     };
     [[nodiscard]] std::optional<ZoneFaceRef> SelectedLinkFace() const;
-    [[nodiscard]] std::optional<Vec3d> AwayFromViewer() const;
+    // Where the active view looks, which sets the top of an opening on a floor or
+    // ceiling; nothing without an active view, so the top follows the longest edge.
+    [[nodiscard]] std::optional<Vec3d> ActiveViewDirection() const;
     // Whether copying `sources` is refused, saying why.
     [[nodiscard]] bool RefusesCopying(const EditorScene& scene, std::span<const EntityId> sources) const;
 
@@ -154,7 +154,7 @@ private:
     struct MarkedFace
     {
         ZoneFaceRef Face;
-        std::optional<Vec3d> AwayFromViewer;
+        std::optional<Vec3d> ViewDirection;
     };
     std::optional<MarkedFace> MarkedLinkFace;
 

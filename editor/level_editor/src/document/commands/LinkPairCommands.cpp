@@ -266,7 +266,7 @@ std::unique_ptr<ICommand> MakeQuarterTurnApertureCommand(EditorDocument& documen
     if (!before.has_value())
         return nullptr;
     ApertureValue after = *before;
-    after.Frame.Rotation = before->Frame.Rotation * Quatf::FromAxisAngle(-Vec3d::Forward(), ToRadians(90.0f));
+    after.Frame.Rotation = before->Frame.Rotation * Quatf::FromAxisAngle(Vec3d::Backward(), ToRadians(90.0f));
     return MakeSetAperturesCommand(
         { ApertureEdit{ .Document = &document, .Aperture = aperture, .Before = *before, .After = after } });
 }

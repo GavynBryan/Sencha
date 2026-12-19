@@ -325,10 +325,10 @@ std::optional<SelectionActions::ZoneFaceRef> SelectionActions::SelectedLinkFace(
     return ZoneFaceRef{ document.GetRegistry().Zone, brush, selected.front().ElementId };
 }
 
-std::optional<Vec3d> SelectionActions::AwayFromViewer() const
+std::optional<Vec3d> SelectionActions::ActiveViewDirection() const
 {
     const EditorViewport* view = Views.Active();
-    return view != nullptr ? std::optional(view->Camera.GetAwayVector()) : std::nullopt;
+    return view != nullptr ? std::optional(view->Camera.GetAwayDirection()) : std::nullopt;
 }
 
 bool SelectionActions::CanMarkLinkFace() const
@@ -345,7 +345,7 @@ void SelectionActions::MarkLinkFace()
 {
     MarkedLinkFace.reset();
     if (const std::optional<ZoneFaceRef> face = SelectedLinkFace())
-        MarkedLinkFace = MarkedFace{ *face, AwayFromViewer() };
+        MarkedLinkFace = MarkedFace{ *face, ActiveViewDirection() };
 }
 
 void SelectionActions::LinkToMarkedFace()
@@ -359,7 +359,7 @@ void SelectionActions::LinkToMarkedFace()
         log.Warn("link: a link joins two different faces; select the other end's face");
         return;
     }
-    const auto faceOf = [&](const ZoneFaceRef& ref, const std::optional<Vec3d>& away) -> std::optional<LinkFace> {
+    const auto faceOf = [&](const ZoneFaceRef& ref, const std::optional<Vec3d>& viewDirection) -> std::optional<LinkFace> {
         const EditorDocument* document = World.ZoneDocument(ref.Zone);
         if (document == nullptr)
         {
@@ -368,13 +368,13 @@ void SelectionActions::LinkToMarkedFace()
         }
         const EditorScene& scene = document->GetScene();
         const std::optional<LinkFace> found =
-            LinkFaceOf(scene, scene.EntityWithPersistentId(ref.Brush), ref.Face, away);
+            LinkFaceOf(scene, scene.EntityWithPersistentId(ref.Brush), ref.Face, viewDirection);
         if (!found)
             log.Warn("link: the marked face is gone; mark a face again");
         return found;
     };
-    const std::optional<LinkFace> a = faceOf(MarkedLinkFace->Face, MarkedLinkFace->AwayFromViewer);
-    const std::optional<LinkFace> b = a ? faceOf(*here, AwayFromViewer()) : std::nullopt;
+    const std::optional<LinkFace> a = faceOf(MarkedLinkFace->Face, MarkedLinkFace->ViewDirection);
+    const std::optional<LinkFace> b = a ? faceOf(*here, ActiveViewDirection()) : std::nullopt;
     if (!a || !b)
         return;
     PlacedLink placed =
