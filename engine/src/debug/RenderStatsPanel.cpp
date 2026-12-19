@@ -18,14 +18,13 @@ RenderStatsPanel::RenderStatsPanel(const RenderProfileMode& activeMode,
 {
 }
 
-void RenderStatsPanel::Draw()
+DebugWindowDesc RenderStatsPanel::Describe() const
 {
-	if (!ImGui::Begin("Render Stats"))
-	{
-		ImGui::End();
-		return;
-	}
+	return { .Id = "render_stats", .Title = "Render Stats", .DefaultSize = Vec2d(600.0f, 520.0f) };
+}
 
+void RenderStatsPanel::DrawContents()
+{
 	ImGui::Text("render.profile.mode: %s", ToString(ActiveMode));
 
 	RenderDebugView debugView = RenderDebugView::None;
@@ -56,7 +55,6 @@ void RenderStatsPanel::Draw()
 	if (ActiveMode < RenderProfileMode::Counters)
 	{
 		ImGui::TextDisabled("Counters off. Set render.profile.mode counters.");
-		ImGui::End();
 		return;
 	}
 
@@ -64,7 +62,6 @@ void RenderStatsPanel::Draw()
 	if (stats == nullptr)
 	{
 		ImGui::TextDisabled("No completed frame yet.");
-		ImGui::End();
 		return;
 	}
 
@@ -187,6 +184,4 @@ void RenderStatsPanel::Draw()
 			            static_cast<float>(high) / 1024.0f);
 		}
 	}
-
-	ImGui::End();
 }

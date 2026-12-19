@@ -80,13 +80,16 @@ public:
     {
     }
 
-    void Draw() override
+    DebugWindowDesc Describe() const override
     {
-        ImGui::Begin("Cube Demo");
+        return { .Id = "cube_demo", .Title = "Cube Demo", .DefaultSize = Vec2d(420.0f, 220.0f) };
+    }
+
+    void DrawContents() override
+    {
         if (!Entities.IsAlive(Scene.CenterCube))
         {
             ImGui::Text("Zone loading...");
-            ImGui::End();
             return;
         }
 
@@ -116,8 +119,6 @@ public:
                 &cube->Value.Position.X,
                 0.05f);
         }
-
-        ImGui::End();
     }
 
 private:

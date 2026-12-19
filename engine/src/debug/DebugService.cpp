@@ -23,6 +23,7 @@ void DebugService::Open()
 		return;
 
 	Opened = true;
+	++Openings;
 	Log.Debug("Debug opened");
 	if (OnOpenChanged)
 		OnOpenChanged(Opened);

@@ -76,19 +76,17 @@ NetStatsPanel::NetStatsPanel(const std::unique_ptr<NetSession>& session,
 {
 }
 
-void NetStatsPanel::Draw()
+DebugWindowDesc NetStatsPanel::Describe() const
 {
-    if (!ImGui::Begin("Net"))
-    {
-        ImGui::End();
-        return;
-    }
+    return { .Id = "net", .Title = "Net", .DefaultSize = Vec2d(640.0f, 520.0f) };
+}
 
+void NetStatsPanel::DrawContents()
+{
     const NetSession* session = Session.get();
     if (session == nullptr)
     {
         ImGui::TextUnformatted("No session. `host <port>` or `connect <addr>`.");
-        ImGui::End();
         return;
     }
 
@@ -329,6 +327,4 @@ void NetStatsPanel::Draw()
                 "%" PRIu64 " strikes, %" PRIu64 " refusals",
                 Traffic.LifetimeBytesIn(), Traffic.LifetimeBytesOut(),
                 session->StrikesIssued(), session->Refusals());
-
-    ImGui::End();
 }

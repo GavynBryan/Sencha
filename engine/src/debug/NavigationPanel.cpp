@@ -14,15 +14,13 @@ NavigationPanel::NavigationPanel(const RuntimeWorld& world, const NavigationSyst
 {
 }
 
-void NavigationPanel::Draw()
+DebugWindowDesc NavigationPanel::Describe() const
 {
-    ImGui::SetNextWindowSize(ImVec2(520, 360), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Navigation"))
-    {
-        ImGui::End();
-        return;
-    }
+    return { .Id = "navigation", .Title = "Navigation", .DefaultSize = Vec2d(520.0f, 360.0f) };
+}
 
+void NavigationPanel::DrawContents()
+{
     const NavigationSystem::LinkStateStats& stats = Navigation.LastLinkStateStats();
     ImGui::Text("link state: %zu components, %zu changed, %zu name unknown links",
                 stats.StateComponents, stats.LinksChanged, stats.UnknownLinks);
@@ -65,5 +63,4 @@ void NavigationPanel::Draw()
         }
         ImGui::PopID();
     }
-    ImGui::End();
 }

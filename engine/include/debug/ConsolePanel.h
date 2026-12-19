@@ -13,11 +13,14 @@ class ConsolePanel : public IDebugPanel
 public:
 	ConsolePanel(const LogHistory& history, ConsoleService& console, const Logger& transcript);
 
-	void Draw() override;
+	DebugWindowDesc Describe() const override;
+	void DrawContents() override;
+	void OnOverlayOpened() override;
 
 private:
 	const LogHistory& History;
 	ConsoleService& Console;
 	const Logger& Transcript;
 	ConsoleViewState State;
+	bool TakesFocusWhenDrawn = false;
 };

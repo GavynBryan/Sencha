@@ -19,13 +19,16 @@ ImGuiDebugOverlay::ImGuiDebugOverlay(DebugService& debug,
                                      SdlWindow& window,
                                      WindowTextInput& textInput,
                                      VulkanInstanceService& instance,
-                                     VulkanFrameService& frames)
+                                     VulkanFrameService& frames,
+                                     const Logger& log)
 	: Debug(debug)
 	, FrameLoop(frameLoop)
 	, Window(window)
 	, TextInput(textInput)
 	, Instance(instance)
 	, Frames(frames)
+	, Log(log)
+	, View(debug, log)
 {
 }
 
@@ -36,10 +39,9 @@ ImGuiDebugOverlay::~ImGuiDebugOverlay()
 
 bool ImGuiDebugOverlay::Setup(const RenderFeatureServices& services)
 {
-	Log = services.Logging ? &services.Logging->GetLogger<ImGuiDebugOverlay>() : nullptr;
 	Valid = InitImGui(*services.Backend);
-	if (Valid && Log)
-		Log->Info("ImGui debug overlay ready - press ` to toggle");
+	if (Valid)
+		Log.Info("ImGui debug overlay ready - press ` to toggle");
 	// Nothing this feature does works without an ImGui context, so a failed
 	// init leaves nothing worth registering.
 	return Valid;
@@ -47,21 +49,19 @@ bool ImGuiDebugOverlay::Setup(const RenderFeatureServices& services)
 
 void ImGuiDebugOverlay::OnDraw(const RenderFrame& frame)
 {
-	if (!Valid || OverlayInput->Mode() == DebugOverlayMode::Hidden)
+	if (!Valid)
 		return;
 
-	ImGui_ImplVulkan_NewFrame();
-	PlatformInput->BeginFrame({
+	const ImGuiFrameDesc desc{
 		.Window = Window.GetExtent(),
 		.Target = frame.TargetExtent,
 		.DeltaSeconds = FrameLoop.GetCurrentFrame().WallTime.UnscaledDt,
-	});
-
-	for (auto& panel : Panels)
-		panel->Draw();
-
-	ImGui::Render();
-	PlatformInput->ApplyPointerShapeAndTextInput();
+	};
+	if (!OverlayInput->BeginFrame(desc))
+		return;
+	ImGui_ImplVulkan_NewFrame();
+	View.Draw({ .Mode = OverlayInput->Mode(), .GamePaused = FrameLoop.IsSimulationSuspended() });
+	OverlayInput->EndFrame();
 	ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), frame.Backend->Cmd);
 }
 
@@ -78,14 +78,14 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 {
 	if (!services.Device || !services.PhysicalDevice || !services.Queues || !services.Swapchain)
 	{
-		if (Log) Log->Error("missing renderer services");
+		Log.Error("missing renderer services");
 		return false;
 	}
 
 	const auto& queueFamilies = services.Queues->GetQueueFamilies();
 	if (!queueFamilies.Graphics)
 	{
-		if (Log) Log->Error("graphics queue family unavailable");
+		Log.Error("graphics queue family unavailable");
 		return false;
 	}
 
@@ -124,13 +124,13 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 
 	if (vkCreateDescriptorPool(DeviceHandle, &poolInfo, nullptr, &DescriptorPool) != VK_SUCCESS)
 	{
-		if (Log) Log->Error("failed to create descriptor pool");
+		Log.Error("failed to create descriptor pool");
 		ShutdownImGui();
 		return false;
 	}
 
 	PlatformInput = std::make_unique<ImGuiSdlInput>(Window.GetHandle(), TextInput);
-	OverlayInput = std::make_unique<DebugOverlayInput>(Debug, *PlatformInput);
+	OverlayInput = std::make_unique<DebugOverlayInput>(Debug, View.Windows(), *PlatformInput);
 
 	ImGui_ImplVulkan_InitInfo vulkanInfo{};
 	vulkanInfo.Instance = Instance.GetInstance();
@@ -156,7 +156,7 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 
 	if (!ImGui_ImplVulkan_Init(&vulkanInfo))
 	{
-		if (Log) Log->Error("Vulkan backend init failed");
+		Log.Error("Vulkan backend init failed");
 		ShutdownImGui();
 		return false;
 	}
@@ -166,7 +166,7 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 	// frame the overlay first opens.
 	if (!ImGui_ImplVulkan_CreateFontsTexture())
 	{
-		if (Log) Log->Error("font atlas upload failed");
+		Log.Error("font atlas upload failed");
 		ShutdownImGui();
 		return false;
 	}

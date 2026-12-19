@@ -24,7 +24,7 @@ class DataAssetCache;
 // predicts what a profile will do; this reports what the running game did with
 // it, so a designer can tell "my edit landed" from "my edit did nothing".
 //
-// Cost is confined to the overlay being open: Draw runs only then, and the
+// Cost is confined to the window showing: DrawContents runs only then, and the
 // trace-collecting resolve happens here for one selected entity. The fixed tick
 // keeps resolving without a trace, unchanged.
 //=============================================================================
@@ -35,7 +35,8 @@ public:
     // without reload counters.
     explicit MovementStatePanel(World& world, const DataAssetCache* dataAssets = nullptr);
 
-    void Draw() override;
+    DebugWindowDesc Describe() const override;
+    void DrawContents() override;
 
 private:
     void DrawSelector();
