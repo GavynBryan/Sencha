@@ -52,7 +52,7 @@ enum class CharacterSupportKind : uint8_t
 {
     None,
     Stable, // within SlopeLimitDegrees: standable
-    Steep,  // touched, but too steep to stand on
+    Steep,  // under it, but too steep to stand on
 };
 
 // One tick of motion for the capsule, in world space. Velocity is the full
@@ -84,7 +84,8 @@ struct CharacterMoveRequest
     StaticCollisionSource StaticCollision{};
 };
 
-// What the motor found under the capsule after moving.
+// What the motor found under the capsule after moving. A wall beside it or a
+// ceiling above it is not support.
 struct CharacterSupportResult
 {
     EntityId Surface;

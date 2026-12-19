@@ -18,6 +18,8 @@
 namespace
 {
 constexpr float kMinimumAxisLengthSquared = 1.0e-8f;
+// The least a surface's normal rises for the backend to take it for a slope and not a wall.
+constexpr float kLeastRiseOfGround = 1.0e-3f;
 
 Vec3d SafeUpAxis(const Vec3d& candidate)
 {
@@ -33,8 +35,10 @@ CharacterSupportKind ClassifySupport(const JPH::CharacterVirtual& character)
     case JPH::CharacterBase::EGroundState::OnGround:
         return CharacterSupportKind::Stable;
     case JPH::CharacterBase::EGroundState::OnSteepGround:
+        // A wall meets the capsule exactly where its rounded bottom ends, so it can count as under it.
+        return character.GetGroundNormal().Dot(character.GetUp()) > kLeastRiseOfGround ? CharacterSupportKind::Steep
+                                                                                      : CharacterSupportKind::None;
     case JPH::CharacterBase::EGroundState::NotSupported:
-        return CharacterSupportKind::Steep;
     case JPH::CharacterBase::EGroundState::InAir:
         break;
     }
