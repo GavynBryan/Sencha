@@ -889,8 +889,7 @@ void Engine::SetPointerCaptured(bool captured)
 bool Engine::DebugOverlayTakesInput() const
 {
 #ifdef SENCHA_ENABLE_DEBUG_UI
-    return DebugOverlayFeature != nullptr
-        && DebugOverlayFeature->Input().Mode() == DebugOverlayMode::Interactive;
+    return DebugOverlayFeature != nullptr && TakesInput(DebugOverlayFeature->Input().Mode());
 #else
     return false;
 #endif

@@ -94,24 +94,20 @@ TimingPanel::TimingPanel(TimingHistory& history)
 {
 }
 
-void TimingPanel::Draw()
+DebugWindowDesc TimingPanel::Describe() const
 {
-    FillSeries();
+    return { .Id = "timing", .Title = "Timing", .DefaultSize = Vec2d(640.0f, 560.0f) };
+}
 
-    ImGui::SetNextWindowSize(ImVec2(760, 560), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Timing"))
-    {
-        ImGui::End();
-        return;
-    }
-
+void TimingPanel::DrawContents()
+{
     const TimingFrameSample* latest = History.Latest();
     if (latest == nullptr)
     {
         ImGui::TextUnformatted("Waiting for timing samples.");
-        ImGui::End();
         return;
     }
+    FillSeries();
 
     const WindowStats oneSecond = RawStats(History, 1.0);
     const WindowStats fiveSecond = RawStats(History, 5.0);
@@ -136,16 +132,18 @@ void TimingPanel::Draw()
                 fps,
                 latest->PresentMode,
                 latest->SwapchainImageCount);
-    ImGui::Text("Frame slot: %.3f ms  Acquire: %.3f ms  Submit: %.3f ms  Present: %.3f ms  Render record: %.3f ms",
+    ImGui::Text("Frame slot: %.3f ms  Acquire: %.3f ms  Submit: %.3f ms",
                 Ms(latest->FrameSlotWaitSeconds),
                 Ms(latest->AcquireWaitSeconds),
-                Ms(latest->SubmitSeconds),
+                Ms(latest->SubmitSeconds));
+    ImGui::Text("Present: %.3f ms  Render record: %.3f ms",
                 Ms(latest->PresentSeconds),
                 Ms(latest->RenderRecordSeconds));
     const auto estimateMs = [](double seconds) { return seconds < 0.0 ? -1.0f : Ms(seconds); };
-    ImGui::Text("Presents outstanding <= %d  Late present wait: %u  Latency estimate: present %.2f ms  frame %.2f ms",
+    ImGui::Text("Presents outstanding <= %d  Late present wait: %u",
                 latest->PresentsOutstandingMax,
-                latest->PresentWaitLate,
+                latest->PresentWaitLate);
+    ImGui::Text("Latency estimate: present %.2f ms  frame %.2f ms",
                 estimateMs(latest->PresentLatencyEstimateSeconds),
                 estimateMs(latest->FrameLatencyEstimateSeconds));
     ImGui::Text("Relocations: %u  (most in a frame: %u)", latest->World.Relocations,
@@ -154,9 +152,10 @@ void TimingPanel::Draw()
                 LifecycleName(latest->LifecycleState),
                 DiscontinuityName(latest->TemporalDiscontinuityReason),
                 latest->RenderResult);
-    ImGui::Text("Presented: %s  Lifecycle-only: %s  Swapchain generation: %llu  recreates: %llu  image: %u",
+    ImGui::Text("Presented: %s  Lifecycle-only: %s",
                 latest->Presented ? "yes" : "no",
-                latest->LifecycleOnly ? "yes" : "no",
+                latest->LifecycleOnly ? "yes" : "no");
+    ImGui::Text("Swapchain generation: %llu  recreates: %llu  image: %u",
                 static_cast<unsigned long long>(latest->SwapchainGeneration),
                 static_cast<unsigned long long>(latest->SwapchainRecreateCount),
                 latest->SwapchainImageIndex);
@@ -178,8 +177,6 @@ void TimingPanel::Draw()
     ImGui::PlotHistogram("Lifecycle-only Frames", LifecycleEvents.data(), count, 0, nullptr, 0.0f, 1.0f, ImVec2(0, 28));
     ImGui::PlotLines("Acquire", Acquire.data(), count, 0, nullptr, 0.0f, 20.0f, ImVec2(0, 56));
     ImGui::PlotLines("Present", Present.data(), count, 0, nullptr, 0.0f, 20.0f, ImVec2(0, 56));
-
-    ImGui::End();
 }
 
 void TimingPanel::FillSeries()

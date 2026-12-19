@@ -37,15 +37,13 @@ NavAgentPanel::NavAgentPanel(const World& world, NavAgentSystem& agents)
 {
 }
 
-void NavAgentPanel::Draw()
+DebugWindowDesc NavAgentPanel::Describe() const
 {
-    ImGui::SetNextWindowSize(ImVec2(520, 460), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Navigation agents"))
-    {
-        ImGui::End();
-        return;
-    }
+    return { .Id = "navigation_agents", .Title = "Navigation agents", .DefaultSize = Vec2d(560.0f, 460.0f) };
+}
 
+void NavAgentPanel::DrawContents()
+{
     const NavAgentSystem::Stats& stats = Agents.LastStats();
     ImGui::Text("agents %zu  active %zu  queued %zu  route slots %zu", stats.Agents, stats.Active, stats.Queued,
                 Agents.RouteSlotsInUse());
@@ -73,7 +71,6 @@ void NavAgentPanel::Draw()
     if (progress == nullptr || order == nullptr)
     {
         ImGui::TextDisabled("select an agent to see its order and route");
-        ImGui::End();
         return;
     }
 
@@ -112,5 +109,4 @@ void NavAgentPanel::Draw()
     if (const MovementIntent* intent = Entities.TryGet<MovementIntent>(selected))
         ImGui::Text("intent %.2f %.2f %.2f%s", intent->WishDir.X, intent->WishDir.Y, intent->WishDir.Z,
                     intent->Jump ? " jump" : "");
-    ImGui::End();
 }

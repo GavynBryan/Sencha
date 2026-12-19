@@ -13,7 +13,8 @@ class NavAgentPanel : public IDebugPanel
 public:
     NavAgentPanel(const World& world, NavAgentSystem& agents);
 
-    void Draw() override;
+    DebugWindowDesc Describe() const override;
+    void DrawContents() override;
 
 private:
     const World& Entities;

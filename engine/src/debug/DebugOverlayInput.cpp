@@ -1,6 +1,7 @@
 #include <debug/DebugOverlayInput.h>
 
 #include <debug/DebugService.h>
+#include <debug/DebugWindowSet.h>
 #include <debug/ImGuiSdlInput.h>
 
 #include <SDL3/SDL_events.h>
@@ -31,15 +32,18 @@ bool IsPointerKeyOrTextEvent(const SDL_Event& event)
 }
 }
 
-DebugOverlayInput::DebugOverlayInput(DebugService& debug, ImGuiSdlInput& imguiInput)
+DebugOverlayInput::DebugOverlayInput(DebugService& debug, const DebugWindowSet& windows, ImGuiSdlInput& imguiInput)
 	: Debug(debug)
+	, Windows(windows)
 	, ImGuiInput(imguiInput)
 {
 }
 
 DebugOverlayMode DebugOverlayInput::Mode() const
 {
-	return Debug.IsOpen() ? DebugOverlayMode::Interactive : DebugOverlayMode::Hidden;
+	if (Debug.IsOpen())
+		return DebugOverlayMode::Interactive;
+	return Windows.ShowsAny(DebugOverlayMode::Passive) ? DebugOverlayMode::Passive : DebugOverlayMode::Hidden;
 }
 
 bool DebugOverlayInput::HandleEvent(const SDL_Event& event)
@@ -56,7 +60,7 @@ bool DebugOverlayInput::HandleEvent(const SDL_Event& event)
 	}
 	if (DropsTextThisPump && event.type == SDL_EVENT_TEXT_INPUT)
 		return true;
-	if (Mode() == DebugOverlayMode::Hidden)
+	if (!TakesInput(Mode()))
 		return false;
 
 	ImGuiInput.HandleEvent(event);
@@ -65,7 +69,7 @@ bool DebugOverlayInput::HandleEvent(const SDL_Event& event)
 
 bool DebugOverlayInput::HandleBack(bool windowHasFocus)
 {
-	if (!windowHasFocus || Mode() == DebugOverlayMode::Hidden)
+	if (!windowHasFocus || !TakesInput(Mode()))
 		return false;
 	if (ImGuiInput.IsPopupOpen())
 	{
@@ -88,10 +92,16 @@ void DebugOverlayInput::EndEventPump()
 	ReleaseInputIfClosed();
 }
 
+void DebugOverlayInput::ApplyPointerShapeAndTextInput()
+{
+	if (TakesInput(Mode()))
+		ImGuiInput.ApplyPointerShapeAndTextInput();
+}
+
 void DebugOverlayInput::ReleaseInputIfClosed()
 {
-	const DebugOverlayMode mode = Mode();
-	if (ModeLastSeen == DebugOverlayMode::Interactive && mode != DebugOverlayMode::Interactive)
+	const bool takesInput = TakesInput(Mode());
+	if (TookInputLastSeen && !takesInput)
 		ImGuiInput.EndInteraction();
-	ModeLastSeen = mode;
+	TookInputLastSeen = takesInput;
 }

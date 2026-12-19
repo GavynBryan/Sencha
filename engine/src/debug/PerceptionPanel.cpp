@@ -42,15 +42,13 @@ PerceptionPanel::PerceptionPanel(const World& world, PerceptionSystem& perceptio
 {
 }
 
-void PerceptionPanel::Draw()
+DebugWindowDesc PerceptionPanel::Describe() const
 {
-    ImGui::SetNextWindowSize(ImVec2(480, 420), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Perception"))
-    {
-        ImGui::End();
-        return;
-    }
+    return { .Id = "perception", .Title = "Perception", .DefaultSize = Vec2d(600.0f, 420.0f) };
+}
 
+void PerceptionPanel::DrawContents()
+{
     const SightStats& stats = Perception.LastSightStats();
     ImGui::Text("sensors %u (unusable %u)  targets %u  candidates %u", stats.Sensors, stats.UnusableSensors,
                 stats.Targets, stats.Candidates);
@@ -76,7 +74,6 @@ void PerceptionPanel::Draw()
     if (!selected.IsValid())
     {
         ImGui::TextDisabled("select an observer to see each candidate");
-        ImGui::End();
         return;
     }
     ImGui::SeparatorText("Candidates");
@@ -101,13 +98,13 @@ void PerceptionPanel::Draw()
         ImGui::EndTable();
     }
 
+    ImGui::SeparatorText("Memory");
     const ObservationMemory* memory = Entities.TryGet<ObservationMemory>(selected);
     if (memory == nullptr)
     {
-        ImGui::End();
+        ImGui::TextDisabled("this observer has no memory");
         return;
     }
-    ImGui::SeparatorText("Memory");
     if (ImGui::BeginTable("memory", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
     {
         ImGui::TableSetupColumn("subject");
@@ -133,5 +130,4 @@ void PerceptionPanel::Draw()
         }
         ImGui::EndTable();
     }
-    ImGui::End();
 }

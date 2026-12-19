@@ -26,6 +26,7 @@ ImGuiDebugOverlay::ImGuiDebugOverlay(DebugService& debug,
 	, TextInput(textInput)
 	, Instance(instance)
 	, Frames(frames)
+	, View(debug)
 {
 }
 
@@ -47,7 +48,10 @@ bool ImGuiDebugOverlay::Setup(const RenderFeatureServices& services)
 
 void ImGuiDebugOverlay::OnDraw(const RenderFrame& frame)
 {
-	if (!Valid || OverlayInput->Mode() == DebugOverlayMode::Hidden)
+	if (!Valid)
+		return;
+	const DebugOverlayMode mode = OverlayInput->Mode();
+	if (mode == DebugOverlayMode::Hidden)
 		return;
 
 	ImGui_ImplVulkan_NewFrame();
@@ -57,11 +61,9 @@ void ImGuiDebugOverlay::OnDraw(const RenderFrame& frame)
 		.DeltaSeconds = FrameLoop.GetCurrentFrame().WallTime.UnscaledDt,
 	});
 
-	for (auto& panel : Panels)
-		panel->Draw();
-
+	View.Draw({ .Mode = mode, .GamePaused = FrameLoop.IsSimulationSuspended() });
 	ImGui::Render();
-	PlatformInput->ApplyPointerShapeAndTextInput();
+	OverlayInput->ApplyPointerShapeAndTextInput();
 	ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), frame.Backend->Cmd);
 }
 
@@ -130,7 +132,7 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 	}
 
 	PlatformInput = std::make_unique<ImGuiSdlInput>(Window.GetHandle(), TextInput);
-	OverlayInput = std::make_unique<DebugOverlayInput>(Debug, *PlatformInput);
+	OverlayInput = std::make_unique<DebugOverlayInput>(Debug, View.Windows(), *PlatformInput);
 
 	ImGui_ImplVulkan_InitInfo vulkanInfo{};
 	vulkanInfo.Instance = Instance.GetInstance();
