@@ -142,11 +142,14 @@ material field), and run merging compares clippedness, so a clipped item never
 merges into an unclipped run. Clipped items merge with each other: the plane is
 per instance.
 
-The clipped variant also cuts a link's opening out of the wall it lies on
-([linked-views.md](linked-views.md#the-wall-an-opening-lies-on)). An item is clipped when it has a
-plane or an opening to be cut at (`RenderQueueItem::IsClipped`), one or the other. An item with only
+The drawn-in-part variant is the clipped variant, and it also cuts a link's opening out of the wall it lies on
+([linked-views.md](linked-views.md#the-wall-an-opening-lies-on)). An item is drawn in part when it has a
+plane or an opening to be cut at (`RenderQueueItem::IsDrawnInPart`), one or the other. An item with only
 an opening writes the affine bottom row, whose plane `(0, 0, 0, 1)` keeps every vertex, and a half's mask of
 openings is zero. Items cut at different openings do not merge.
+
+A half cut by clip distance shares the variant that discards, so it loses early depth rejection
+as an item cut at an opening does, though the rasterizer alone would drop what lies behind its plane.
 
 ## Clip method
 

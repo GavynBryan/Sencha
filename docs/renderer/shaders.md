@@ -203,8 +203,8 @@ what makes a second silent copy impossible rather than merely discouraged.
 
 `MATERIAL_UNLIT` (`constant_id = 0`), `MATERIAL_ALPHA_MASK` (`constant_id = 1`)
 and `MATERIAL_BLEND` (`constant_id = 2`), all bool, declared once in
-`mesh_material.glsli` for every shader that includes it, with `MESH_CLIPPED`
-(`constant_id = 3`), true in the clipped family: it compiles in the test against
+`mesh_material.glsli` for every shader that includes it, with `MESH_DRAWN_IN_PART`
+(`constant_id = 3`), true in the drawn-in-part family: it compiles in the test against
 the openings a draw is cut at, so an ordinary draw has no discard and keeps early
 depth rejection. `MeshOutput` there is the
 one place a mesh fragment's colour is assembled: the clipped variant is cut there, and the

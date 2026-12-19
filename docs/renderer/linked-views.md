@@ -364,6 +364,10 @@ applies once to the final image.
 
 ## The wall an opening lies on
 
+An *opening* is the rectangle of a link end's aperture, set in a plane. Its *surface* is what
+`LinkedViewSurfacePass` draws over it: the view's image or the flat colour. A *view* is one record of
+the frame: the main one, or a linked one drawn from the far side of a link.
+
 An opening set flat on a wall lies in the wall's face, and two things drawn in one plane tie in
 depth. Nothing settles the tie: each view cuts the opening out of the meshes it touches, so
 inside the rectangle there is only the surface.
@@ -371,9 +375,9 @@ inside the rectangle there is only the surface.
 **Which meshes, and with what.** Once the views are chosen,
 `RenderViewExtraction::CutOpenings` takes each view's record and every surface that view will
 draw: those of the views seen in it, then its flat apertures. `RenderQueue::CutAtOpening`
-gives a bit of `RenderQueueItem::OpeningCuts` to each item whose bounds reach the opening's plane
-inside its rectangle (`BoxTouchesAperture`). The bits name entries of the view block's
-`OpeningCuts`, and a draw's push constant carries them to the shader. The cuts are made from the
+gives a bit of `RenderQueueItem::OpeningCutMask` to each item whose bounds reach the opening's plane
+inside its rectangle (`BoxTouchesAperture`); a mesh whose bounds only meet the rim is not cut. The bits
+name entries of the view block's `OpeningCuts`, and a draw's push constant carries them to the shader. The cuts are made from the
 list of surfaces, so a view has no hole without a surface over it: past the view cap, below an
 area floor, waiting or dropped, an opening shows the flat colour in its hole, and a link that goes
 inactive has neither in that frame
@@ -381,9 +385,9 @@ inactive has neither in that frame
 `.AWallIsWholeAgainTheFrameItsLinkGoesInactive`). An opening that touches no mesh takes no entry,
 and a frame with no link makes no test.
 
-**What is cut.** The clipped shader variant ([straddling-meshes.md](straddling-meshes.md#clip-plane))
-discards a fragment that is inside the rectangle, within a millimetre of its plane, and on a face lying
-along the plane (`LiesInOpening` in `mesh_material.glsli`; its normal is within 60 degrees of the
+**What is cut.** The drawn-in-part shader variant ([straddling-meshes.md](straddling-meshes.md#clip-plane))
+discards a fragment that is inside the rectangle, within a millimetre of its plane (the rectangle's
+half thickness), and on a face lying along the plane (`LiesInOpening` in `mesh_material.glsli`; its normal is within 60 degrees of the
 opening's). The back of a recess, a frame around the opening, a body, a bolt and a decal a centimetre
 in front are not in that slab, whatever their bounds touch. A floor, a jamb or the inside of an arch
 that ends on the plane faces another way and is whole to its last pixel, though it be one mesh with the
@@ -393,21 +397,41 @@ front of the opening. No test is for a wall: whatever lies in the plane is cut.
 A half of a mesh reaching through an opening is never cut: its own plane ends it there.
 
 **The edge.** The surface is the larger, so no pixel is left to the clear colour between it and the
-wall. The cut reaches past the rectangle by the rounding below. The surface reaches past the cut by
-that much again (`SurfaceOverCut`, which also bounds the part of the screen a view is drawn in) and by
-an eighth of a pixel, worked out at each corner in `linked_view_surface.vert.glsl`, because the
-rasterizer snaps corners to a sixteenth of a pixel (the 4 bits of subpixel precision Vulkan
-guarantees). In that rim the surface
-lies over wall that is still there and either may win a pixel; inside the rectangle nothing is left to
-tie. An opening with its foot on the floor has no line of wall between the floor and the picture, and
-the surface's rim below is behind the floor. An opening grows to no more than twice its size, which
-only one thinner than an eighth of a pixel on the screen reaches.
+wall. Going out from the rectangle:
+
+- The cut reaches past it by `PositionRoundingMetres`, so the wall's rounding cannot leave a sliver.
+- The surface reaches past the cut by as much again (`SurfaceOverCut`, which also bounds the part of
+  the screen a view is drawn in).
+- The surface then grows by an eighth of a pixel on the screen, worked out at each corner in
+  `linked_view_surface.vert.glsl`. The rasterizer snaps a corner to a sixteenth of a pixel (the 4 bits
+  of subpixel precision Vulkan guarantees), which moves an edge by up to a sixteenth, and the cut
+  does not move with it, so the surface grows by twice that.
+- A surface at most doubles: the growth is capped at the rectangle's own half extent, which only an
+  opening thinner than an eighth of a pixel on the screen reaches.
+
+In that rim the surface lies over wall that is still there and either may win a pixel; inside the
+rectangle nothing is left to tie. An opening with its foot on the floor has no line of wall between
+the floor and the picture, and the surface's rim below is behind the floor.
+
+**How far the cut sees.** A fragment is cut by where it is, not where the eye's ray meets the plane.
+The two differ by the fragment's distance from the plane over the tangent of the angle the ray makes with
+it, and on screen that is that distance over the fragment's distance from the eye, since a ray along the plane
+foreshortens it. A wall half a millimetre in front of or behind its opening, seen at 5 degrees from
+3 m, is off by about a tenth of a pixel, inside the eighth the surface grows by; the two pictures
+(`linked_rim_proud`, `linked_rim_sunk`) show no pixel of the clear colour between surface and wall. The
+cut's depth is a millimetre plus rounding, so a wall further off than that is drawn whole and ties
+with nothing.
 
 **Rounding.** The wall's positions come from its corners, the cut from the opening's frame and
-the surface from the opening's corners, each rounded to a float. `PositionRoundingMetres` allows eight
-float spacings at the opening's farthest coordinate from the origin, taken as at least 200 m for the
-wall's own corners: 0.12 mm there, 1 mm at 2 km, 2 mm at 4 km
-(`OpeningCut.TakesAllTheWallInsideAnOpeningAndNoneItsSurfaceDoesNotCover`).
+the surface from the opening's corners, each rounded to a float. `PositionRoundingMetres` is:
+
+- what it measures: the farthest coordinate of the opening from the world's origin, taken as at least
+  200 m so the wall's own corners (up to 200 m from the origin) are covered;
+- how big: eight float spacings (`kMarginInFloatSpacings`) at that coordinate, 0.12 mm at 200 m, 1 mm
+  at 2 km, 2 mm at 4 km;
+- why: a position is rounded at each of the three steps, and the margin is what they can differ by
+  with room to spare
+  (`OpeningCut.CutsAllTheWallInsideAnOpeningAndNoneAtTheEdgeOfItsSurface`).
 
 **Who agrees.** The forward colour with its material shaders, the debug views and the outline
 mask make the same cut in the same place, in every record and so at every depth. Kyusu's viewports draw
@@ -420,7 +444,7 @@ for that frame: its surface is not drawn and its wall stays whole, counted in
 `linked_openings_closed_count` and logged once when a run of such frames starts and once when it
 ends (`LinkedViewExtraction.OpeningsPastTheCutsOfAViewAreClosedCountedAndLoggedOnceAtEachEnd`).
 
-If the clipped pipelines cannot be built, walls are drawn whole and tie with the surfaces on them; the
+If the drawn-in-part pipelines cannot be built, walls are drawn whole and tie with the surfaces on them; the
 forward pass logs that once.
 
 ## What a view draws
@@ -467,6 +491,7 @@ Recorded in [`constraints.md`](constraints.md#linked-views) with their counters.
 | Target bytes | extent x (8 + depth texel) per view drawn | derived | a view whose target cannot be made draws flat; counted |
 | Projected area | 0 | `render.linked_views.min_area`, live | below it, no request: drawn flat; counted in `linked_views_below_area_count` |
 | Openings cut out of walls, per view | 16 | `kMaxOpeningCuts`, fixed | a flat opening past it is closed: no surface, its wall whole; counted in `linked_openings_closed_count`, logged |
+| Surfaces per record | the apertures the view draws; the World pool's floor holds `kMaxOpeningCuts` of them (401 KiB with the instances) | `graphics.scratchWorldFloorBytes` (`EngineGraphicsConfig::ScratchWorldFloorBytes`) | one that cannot be given scratch or a pipeline leaves a hole; counted in `linked_surfaces_missing_count`, logged once at each end of a run of such frames |
 | Main view-uniform floor | 32 KiB, the main view's block and three linked views' | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
 
 `render.linked_views.max_depth 1` chooses exactly the views the one-hop selection
@@ -520,8 +545,10 @@ run-to-run spread and the `Extract/LinkedViews` scope is about 0.1 microseconds
 A wall cut at an opening is drawn by a shader that can discard, so it loses early depth
 rejection. The cut is asked of a mesh's bounds, and cooked brushes are merged by material, so most
 of a room's few draws touch an opening in it: 2 to 4 of the 4 to 7 draws of the main view in
-`portal_demo`, and 2 to 6 of 4 to 11 in `momentum`. What that costs in time is not measured. Marking costs one
-test of each queued item per opening a view shows, and a second sort of a queue that is cut.
+`portal_demo`, and 2 to 6 of 4 to 11 in `momentum`. What that costs in time is not measured. Marking walks each queue once and costs one
+bounds test per queued item per opening the view shows, so openings times items, and only in a
+frame with an active link; the items it touched are kept in storage the queue retains, and each cut
+queue is sorted once after all the openings, not once per opening.
 
 With links, selection is linear in active link ends for the main eye and again
 for each view taken (at most `kMaxLinkedViews` times), and each drawn view costs a
@@ -535,7 +562,7 @@ is proportional to total resident content.
 
 ## Counters
 
-`RenderStats`, capture schema 17: `linked_openings_closed_count`, `linked_views_requested_count`, `_drawn_count`,
+`RenderStats`, capture schema 17: `linked_openings_closed_count`, `linked_surfaces_missing_count`, `linked_views_requested_count`, `_drawn_count`,
 `_dropped_count`, `_depth_limited_count`, `_below_area_count`,
 `linked_view_target_pixels_count`, `_drawn_pixels_count` (the scissor pixels the
 drawn views cover, the work they cost), `_target_bytes`,
@@ -720,6 +747,12 @@ if the figure's claim were broken.
   from 2.2 m off the wall: one unbroken magenta shape with straight edges. Stripes of wall in it
   mean the cut is shallower than the positions round there; gray dots along its edges, that it
   reaches past the surface (270 with the surface no larger than the opening).
+- `linked_rim_proud`: The same wall as `linked_rim_near` (the figure `free_wall_proud`), its face
+  half a millimetre in front of the opening's plane, seen at five degrees from 3 m, the surface flat
+  magenta: a magenta band with the dark wall either side. A gray pixel along its far edge is a gap the
+  cut leaves where the eye's ray meets the plane beside the wall's own pixel.
+- `linked_rim_sunk`: The same with the face half a millimetre behind the plane (`free_wall_sunk`), seen
+  from the other side so that it is the near edge that matters.
 
 - `linked_own_body_head_on`: linked_straddle_head_on with the cube excluded from the
   camera, as a first-person camera excludes its own body: head_on with no cube on either
