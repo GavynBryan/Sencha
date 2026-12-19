@@ -148,6 +148,35 @@ void EditorRenderFeature::BuildSelectionOutlines()
     SelectionOutlines.MaxWidthPixels = 2.0f;
 }
 
+// Context zones build their own queues so they render real materials.
+void EditorRenderFeature::BuildContextZones(const BrushEvaluationPolicy& previewPolicy)
+{
+    std::erase_if(ContextBuilders, [&](const auto& entry)
+                  { return !World.IsZoneOpen(ZoneId{ entry.first }); });
+    EditorDocument& focusDocument = World.FocusDocument();
+    ContextLights.AmbientSky = Vec<3>(1.0f, 1.0f, 1.0f);
+    ContextLights.AmbientGround = Vec<3>(1.0f, 1.0f, 1.0f);
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    ContextLights.DebugView = WorldView.DebugViewMode;
+#endif
+    World.VisitOpenZones(
+        [&](ZoneId zone, EditorDocument& document, const ZoneViewState& view)
+        {
+            if (&document == &focusDocument || !view.VisibleInEditor)
+                return;
+            auto& builder = ContextBuilders[zone.Value];
+            if (builder == nullptr)
+                builder = std::make_unique<SceneRenderQueueBuilder>(
+                    RuntimeAssetsRef->Assets, BrushBakes, *RuntimeAssetsRef->StaticMeshes,
+                    RuntimeAssetsRef->Materials, RuntimeAssetsRef->MaterialSets,
+                    *LoggingRef, nullptr,
+                    RuntimeAssetsRef->SkinnedMeshes.get());
+            document.GetScene().SetInteractiveEvaluationPolicy(previewPolicy);
+            document.GetScene().RefreshDerivedTransforms();
+            builder->Build(document);
+        });
+}
+
 void EditorRenderFeature::SweepBrushBakes()
 {
     // Residency follows the open documents and their stores, never
@@ -402,31 +431,7 @@ void EditorRenderFeature::OnDraw(const RenderFrame& renderFrame)
             Drafts->Update(shown.Draft, shown.Base, previewPolicy);
         }
 
-        // Context zones build their own queues so they render real materials.
-        std::erase_if(ContextBuilders, [&](const auto& entry)
-                      { return !World.IsZoneOpen(ZoneId{ entry.first }); });
-        EditorDocument& focusDocument = World.FocusDocument();
-        ContextLights.AmbientSky = Vec<3>(1.0f, 1.0f, 1.0f);
-        ContextLights.AmbientGround = Vec<3>(1.0f, 1.0f, 1.0f);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-        ContextLights.DebugView = WorldView.DebugViewMode;
-#endif
-        World.VisitOpenZones(
-            [&](ZoneId zone, EditorDocument& document, const ZoneViewState& view)
-            {
-                if (&document == &focusDocument || !view.VisibleInEditor)
-                    return;
-                auto& builder = ContextBuilders[zone.Value];
-                if (builder == nullptr)
-                    builder = std::make_unique<SceneRenderQueueBuilder>(
-                        RuntimeAssetsRef->Assets, BrushBakes, *RuntimeAssetsRef->StaticMeshes,
-                        RuntimeAssetsRef->Materials, RuntimeAssetsRef->MaterialSets,
-                        *LoggingRef, nullptr,
-                        RuntimeAssetsRef->SkinnedMeshes.get());
-                document.GetScene().SetInteractiveEvaluationPolicy(previewPolicy);
-                document.GetScene().RefreshDerivedTransforms();
-                builder->Build(document);
-            });
+        BuildContextZones(previewPolicy);
         SweepBrushBakes();
         // Arbitrating and recording the focus scene's shadow atlas is one
         // frame's work that every Solid viewport then samples, so it is

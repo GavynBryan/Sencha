@@ -71,8 +71,8 @@ The frame's per-view state lives in `RenderViewFrame` records
 (`render/RenderViewFrame.h`): camera, queue, light set with its sky switch,
 particle draw set and shadow requests. `DefaultRenderPipeline` holds
 them in a `RenderViewRecords`: the main view's built in at a fixed address, which
-features bind, and the linked views' allocated by the first one drawn. The main view is drawn by the MainColor features
-inside the scene scope; linked views are drawn into their own targets in
+features bind, and the linked views' allocated by the first one drawn. The main view is drawn by the MainColor and Blended
+features over the scene target; linked views are drawn into their own targets in
 Offscreen and composited before the meshes ([linked-views.md](linked-views.md)).
 
 ## Record and present
@@ -103,11 +103,14 @@ DrawFrameScheduled                                           [FramePhase 12, aft
     for each Offscreen feature: OnDraw   (Global ones always; presentation-scoped
                                           ones only if their presentation was acquired)
   for each acquired presentation:                           [phase GpuScopes for the primary]
-    RecordScenePhase                                         [only with a MainColor feature here]
+    RecordScenePhases                                        [only with a MainColor or Blended feature here]
       acquire the scene target; its depth Recreate(extent) + barrier
       session: scene -> COLOR_ATTACHMENT_OPTIMAL
       vkCmdBeginRendering (color clear, depth clear, depth storeOp STORE)
       for each MainColor feature scoped to this presentation: OnDraw
+      [when a Blended feature samples the scene's depth: vkCmdEndRendering, depth barrier ->
+       read-only, then a scope that loads the colour and reads the depth]
+      for each Blended feature scoped to this presentation: OnDraw
       vkCmdEndRendering
       session end: scene -> SHADER_READ_ONLY_OPTIMAL
     RecordPostPhase                                          [features open their own scopes]
@@ -141,12 +144,12 @@ swapchain rendering scope is open around them.
 
 ## Scene, post, and output
 
-A presentation with a `MainColor` feature draws its scene into its own colour
+A presentation with a `MainColor` or `Blended` feature draws its scene into its own colour
 target (`kSceneColorFormat`, the extent of the swapchain) with the presentation's
 depth, and an `Output` feature carries the result into the swapchain as the first
 draw of the swapchain scope. `Post` features run between them, opening their own
 scopes. The UI phases keep the swapchain scope, and the stencil their clip masks
-write. A presentation with no `MainColor` feature, as a Kyusu window is, allocates
+write. A presentation with neither, as a Kyusu window is, allocates
 no scene target and records neither step.
 
 `FrameContext::SceneColorBindless` and `SceneExtent` carry the finished scene to
@@ -174,6 +177,10 @@ scene's depth, for the same reason.
 
 Depth stores at the end of the scene scope and loads in the swapchain scope.
 
+Blended surfaces and particles record in `Blended`, after everything that writes depth. The two
+phases share one scope unless a blended shader samples the depth, which costs the second one: no
+depth is copied, and a frame with no such surface in view records what it did before.
+
 ### Screen effects
 
 A `Post` feature that will draw the frame's `Screen` phase sets
@@ -196,7 +203,9 @@ Kyusu's viewports, thumbnails, and stage pictures render through
 `RecordSceneThenDisplay`, the one path that takes an editor view from a scene
 target through the output pass to the display target the UI samples. Light the
 scene emits draws before the pass; chrome draws after it against the scene's depth,
-in display-referred linear, as its colours were tuned. The editor's flat backdrop is the
+in display-referred linear, as its colours were tuned. A viewport's scene is one list of mesh draws,
+recorded opaque and then blended; the blended half gets the scope over readable depth
+(`ViewDraws::OverSceneDepth`) under the same condition as the game's. The editor's flat backdrop is the
 exception: its colours are tuned on screen, but it draws first in the scene, as the
 values the output pass turns into those colours (`SceneValueForDisplay`), so a
 translucent surface blends over it as it would over a sky.

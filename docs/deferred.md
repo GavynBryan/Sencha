@@ -2584,14 +2584,10 @@ described in `docs/navigation/runtime.md`, "Agents".
   edge where they cross geometry.
 - **Where:** `ParticlePass` and `particle_billboard.frag.glsl`; the scene depth is
   `VulkanDepthTarget`.
-- **Missing prerequisite:** a scene depth the main colour phase can sample. The
-  presentation's depth can be sampled, and is after the scene is drawn, but
-  `MainColor` is one scope in which the forward pass writes depth and the particle
-  feature then tests against it. Sampling it there means ending the scope after the
-  opaque surfaces and reopening it with the depth read only (`DepthUse::ReadOnly`),
-  which is a change to the forward renderer's pass structure.
-- **Trigger:** the forward renderer splitting its opaque and blended halves. Then a per-emitter `soft` distance, read in the fragment shader against
-  the sampled depth.
+- **Missing prerequisite:** none. Particles record in `Blended`, which can sample the
+  scene's depth (`IRenderFeature::SamplesSceneDepth`); no effect authors a distance to fade over.
+- **Trigger:** an effect whose hard edge shows. Then a per-emitter `soft` distance, read in the
+  fragment shader against the sampled depth.
 
 ## Mesh particles lit by the scene's lights
 

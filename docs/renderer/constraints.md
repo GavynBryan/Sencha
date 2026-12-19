@@ -23,7 +23,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Shadow softness clamp | 0.5 to 4.0 texels | `kSpotShadowSoftnessMin/MaxTexels` | clamped again in GLSL |
 | Light images per view | 8 | `kMaxLightImages` | `mesh_view.glsli` `MAX_LIGHT_IMAGES` |
 | Light image record | 112 bytes | `sizeof(GpuLightImage)`, asserted | `mesh_view.glsli` `GpuLightImage` |
-| View UBO size | 7632 bytes | `sizeof(MeshViewUniforms)`, asserted | |
+| View UBO size | 7648 bytes | `sizeof(MeshViewUniforms)`, asserted | |
 | Push constant size | 116 bytes | `sizeof(MeshPushConstants)`, asserted | |
 | Post effect push constants | 120 bytes | `sizeof(PostEffectPush)`, asserted under the guaranteed 128 | `post_effect.glsli` |
 | Fixed shadow memory | 20 MiB (8 atlas + 12 cubes) | derived | |
@@ -81,7 +81,7 @@ Each has a default, an overload behaviour, a counter and a boundary test.
 | Light images per view (lights carried through links, unshadowed) | 8: 896 bytes of the view block, which has 560 bytes left under its budget | `render.light_images.max`, live, 0 to `kMaxLightImages` | the lowest ranked are not drawn (`docs/renderer/linked-lights.md`, "Choosing"); ordinary lights keep their 64 slots either way | `light_images_dropped_count`, of `light_image_candidates_count`; logged once at each end of a run of frames with drops | `LightImageCap.ImagesPastTheCapAreDroppedCountedAndLoggedOnceAtEachEnd`, `.ImagesNeverTakeAnOrdinaryLightsSlot` |
 | Openings cut out of walls, per view | 16: the eight a view can be behind, and as many flat; 1 KiB of the view block | `kMaxOpeningCuts` (`render/OpeningCut.h`), fixed | openings with a view behind them are cut first; a flat one past the limit is closed, its surface not drawn and its wall whole | `linked_openings_closed_count`; logged once at each end of a run of frames with closed openings | `OpeningCut.AQueueHoldsSixteenAndRefusesTheNextThatTouchesAMesh`, `LinkedViewExtraction.OpeningsPastTheCutsOfAViewAreClosedCountedAndLoggedOnceAtEachEnd` |
 | Linked-view surfaces per record | 16 (`kMaxOpeningCuts`) of 64 bytes: 1 KiB in the World pool, whose floor is 401 KiB (400 KiB of instances) | `EngineGraphicsConfig::ScratchWorldFloorBytes` | past the floor surfaces take shared bytes; a record whose surfaces cannot be given scratch, or whose pipeline did not build, draws none and leaves holes | `linked_surfaces_missing_count`; logged once at each end of a run of frames with missing surfaces | `LinkedViewFeatures.SurfacesThatAreNotDrawnAreCountedAndLoggedOnceAtEachEnd`, `LinkedViewScratch.OptionalWorkThatFillsTheSliceLeavesTheSurfacesTheirRoom` |
-| Main view-uniform floor | 32 KiB, four 7680-byte blocks with their worst padding | `EngineGraphicsConfig::ScratchViewFloorBytes` | the main view's block and three linked views' fit the floor; further linked views take theirs from the shared pool, and one that would leave any of the main view's known scratch unservable sheds its particles, then is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews`, `.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
+| Main view-uniform floor | 64 KiB, eight 7680-byte blocks with their worst padding: each half of a view's queue, opaque and blended, takes one | `EngineGraphicsConfig::ScratchViewFloorBytes` | the main view's block and three linked views' fit the floor; further linked views take theirs from the shared pool, and one that would leave any of the main view's known scratch unservable sheds its particles, then is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews`, `.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
 
 Dropping logs once when it starts and once when it stops. Particles in a linked
 view take what the main view left of `render.particles.max_instances`; the rest
@@ -274,7 +274,7 @@ under 12 ms. These are the numbers the counters are read against.
 | Probe sampling added fragment cost | <= 0.3 ms full screen (measured 0.04 to 0.06 on a 4060) |
 | Shadow memory | 20 MiB fixed |
 | Probe memory per zone, default density | <= 2 MiB (typical room around 50 KiB) |
-| Frame UBO | <= 8 KiB (16 KiB hard line). Currently 7632 bytes, one block per view drawn |
+| Frame UBO | <= 8 KiB (16 KiB hard line). Currently 7648 bytes, one block per half of a view's queue that draws |
 | Frame scratch slice | 3 MiB by default, with per-consumer floors (`vulkan-backend.md`, Frame scratch) |
 | CPU extraction (meshes + lights + casters) at 5k queue items | <= 1.2 ms |
 | Caster table diff, 3k casters, on-change slots resident | <= 0.10 ms |

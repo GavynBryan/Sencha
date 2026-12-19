@@ -410,7 +410,7 @@ A linked view's projection has a tilted near plane, so a depth there does not co
 to a distance the same way. The view block carries a flag, and a depth-reading shader
 falls back to no fade in such a view.
 
-**The shader.** `sencha.water_surface`, registered by the engine in
+**The shader.** `sencha.fluid_surface`, registered by the engine in
 `MaterialShaderCatalog` the way the engine registers its post effects:
 
 - two normal maps scrolling at different speeds and directions, from
@@ -434,7 +434,7 @@ the tint, so the material is tuned where it is placed.
 
 Checks: headless extraction tests that the split happens only when a depth-reading
 blended item is queued and that the linked-view flag is set; a golden image scene,
-`water_surface`, seen from above and from below. Then section 12.
+`fluid_surface_above` and `fluid_surface_below`. Then section 12.
 
 ## 11. Stage 6: refraction
 
@@ -448,7 +448,7 @@ scene colour gains transfer-source usage. The copy is a blit, at a size set by
 confirmed or changed by the measurement in section 12. A view with nothing refracting
 takes no grab. Linked views take none, and their water draws as in Stage 5.
 
-**The shader.** `sencha.water_surface` samples the grab at the pixel's own position,
+**The shader.** `sencha.fluid_surface` samples the grab at the pixel's own position,
 pushed sideways by the surface normal times a strength that shrinks with distance.
 Before using the pushed sample it reads the depth there: if what it found is nearer
 than the water, it is something in front of the surface, and the shader uses the

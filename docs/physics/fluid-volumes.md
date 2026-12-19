@@ -20,6 +20,25 @@ and the light bakes do not see it. A brush whose "Visible in game" is off holds 
 draws nothing. The cook refuses, by name, a drawn volume whose top is not level, and one
 whose entity already has a `StaticMesh`.
 
+### How it looks
+
+The material painted on the level top draws the surface, and Kyusu's solid viewports draw it
+there too (`render/FluidSurfaceDraws.h`). One that names the shader `sencha.fluid_surface` gets
+moving ripples, a reflection that grows as it is looked along, the lights' glints, a colour that
+thickens with the fluid behind each pixel and foam where something stands in it. From below it is
+a round window with the fluid mirrored about it. `asset://materials/engine/water.smat` is one,
+ready to paint; copy it to change it. Its material must be blended and double sided.
+
+| Value | Meaning |
+|---|---|
+| `base_color_factor` | The fluid's colour, and as alpha the most of what lies under it that it hides. |
+| `normal_texture`, `normal_scale` | The ripples and how steep they are. |
+| `roughness_factor` | How far the lights' glints spread. |
+| `shader_params[0]` | Metres a ripple pattern covers; its drift in metres per second; the metres of fluid that hide 63% of what they can; the metres of depth over which foam fades. |
+| `shader_params[1]` | Foam's strength, then three unused. |
+
+The ripples are placed by world position, so the surfaces of volumes set side by side join.
+
 ## What fluid is here
 
 `QueryFluidAt` answers for one point: which volume holds it, that volume's surface, and how

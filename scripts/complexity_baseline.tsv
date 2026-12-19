@@ -204,8 +204,7 @@
 16	editor/level_editor/src/project/CookProfileEditor.cpp	CookProfileEditor::Set
 16	editor/level_editor/src/render/DraftPreview.cpp	Stage
 25	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::DrawViewportChrome
-22	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::DrawViewportScene
-25	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::OnDraw
+22	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::OnDraw
 16	editor/level_editor/src/render/IrradianceVolumeRenderer.cpp	IrradianceVolumeRenderer::DrawViewport
 22	editor/level_editor/src/render/SceneRenderQueueBuilder.cpp	SceneRenderQueueBuilder::BuildMeshQueue
 19	editor/level_editor/src/render/SceneRenderQueueBuilder.cpp	SceneRenderQueueBuilder::EmitPreviewQueue
@@ -518,7 +517,6 @@
 21	engine/src/platform/SdlWindowService.cpp	SdlEventWindowId
 27	engine/src/platform/WindowFrameHit.cpp	ClassifyWindowFrameHit
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState
-16	engine/src/profiling/RenderInstrumentation.cpp	ToString
 16	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::FixedLogic
 40	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Fly
 28	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Launch

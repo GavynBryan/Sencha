@@ -54,7 +54,7 @@ What a scene view draws has one owner per part: the sky, mesh particle, surface,
 mesh and particle features each implement `ISceneViewContent::RecordView` for a
 record, and record the main view through it in their `OnDraw`. After the
 renderer commits the features, the pipeline hands the linked view feature those
-content features in the order the resolver gave them in MainColor
+content features in the order the resolver gave them in MainColor, then in Blended
 (`Renderer::FeaturesInPhase`), so the order a view draws in is the feature
 graph's, written once. Outlines and debug lines are main-view only. The
 editor's viewports still compose their own scene (`docs/deferred.md`,
@@ -462,10 +462,11 @@ the clipped pipelines ready, before a half appears in any view.
 
 `LinkedViewRenderFeature` (Offscreen, after shadow and pose) clears the target's
 scissor to the scene clear (`kSceneClear`) and records, inside the scissor, every content
-feature's `RecordView` for the view's record, in MainColor order: the sky (from
+feature's `RecordView` for the view's record, in that order: the sky (from
 the untilted projection, since the sky reads only directions), the mesh
-particles, the flat surfaces of the apertures it meets, the opaque and blended
-meshes through the main view's forward pass, then the particles. The forward
+particles, the flat surfaces of the apertures it meets, the opaque and then the blended
+meshes through the main view's forward pass, then the particles. Nothing in it can sample the
+view's depth, so a fluid's surface seen through a link is as dark as deep fluid and has no foam. The forward
 pass overwrites its stats per draw, so the content features add them up per
 view. One GPU scope, `LinkedViews`, brackets all the views; it is recorded only
 when a view draws. A view samples the targets of the views seen in it, so
@@ -491,7 +492,7 @@ Recorded in [`constraints.md`](constraints.md#linked-views) with their counters.
 | Projected area | 0 | `render.linked_views.min_area`, live | below it, no request: drawn flat; counted in `linked_views_below_area_count` |
 | Openings cut out of walls, per view | 16 | `kMaxOpeningCuts`, fixed | a flat opening past it is closed: no surface, its wall whole; counted in `linked_openings_closed_count`, logged |
 | Surfaces per record | the apertures the view draws; the World pool's floor holds `kMaxOpeningCuts` of them (401 KiB with the instances) | `graphics.scratchWorldFloorBytes` (`EngineGraphicsConfig::ScratchWorldFloorBytes`) | one that cannot be given scratch or a pipeline leaves a hole; counted in `linked_surfaces_missing_count`, logged once at each end of a run of such frames |
-| Main view-uniform floor | 32 KiB, the main view's block and three linked views' | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
+| Main view-uniform floor | 64 KiB, the main view's block and three linked views' | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
 
 `render.linked_views.max_depth 1` chooses exactly the views the one-hop selection
 chose at the same `render.linked_views.max`; it does not restore the old cost by

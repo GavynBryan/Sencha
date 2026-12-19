@@ -3,7 +3,7 @@
 #extension GL_EXT_nonuniform_qualifier : require
 
 // The level top of a fluid, from above and from below. Its material's values are in
-// docs/physics/fluid-volumes.md, "The surface".
+// docs/physics/fluid-volumes.md, "How it looks".
 
 #include "mesh_view.glsli"
 #include "shadow_sampling.glsli"

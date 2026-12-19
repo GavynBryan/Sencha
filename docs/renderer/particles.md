@@ -30,8 +30,8 @@ Code: `render/extract/ParticleExtraction.h`, `render/feature/ParticleRenderFeatu
    `RenderPhase::MainColor`, staged after `runtime_sky`; `runtime_mesh` depends
    on it). `ParticleMeshPass` uploads the frame's mesh instances and draws each
    run of one mesh as an indexed instanced draw, opaque, before any mesh surface.
-3. **Recording, quads and ribbons** (`ParticleRenderFeature`, `RenderPhase::MainColor`,
-   staged with a dependency on `runtime_mesh`). `ParticlePass` uploads the
+3. **Recording, quads and ribbons** (`ParticleRenderFeature`, `RenderPhase::Blended`,
+   staged with a dependency on `runtime_blended_meshes`). `ParticlePass` uploads the
    frame's instances to the frame scratch and draws them in one instanced call.
 
 ## Extraction
@@ -267,7 +267,7 @@ no loader of its own. Debris chunks are the consumer (`settling_debris.sdata`).
   `kParticleStillSpeed`.
 - **Opaque.** A mesh particle writes depth and is drawn in `MainColor` after the
   sky and before every mesh surface (`runtime_mesh` depends on
-  `runtime_particle_meshes`), so the forward pass's blended surfaces test against
+  `runtime_particle_meshes`), so blended surfaces test against
   it: a chunk behind glass is seen through the glass, unlike a quad. Opaque
   needs no sort and fits the existing pass structure without a change to the
   forward pass. The compiler therefore refuses `additive`, `sort` and an opacity
@@ -399,7 +399,7 @@ moving emitter and a tumbling chunk move, so extraction tests cover them.
 ## Outstanding limitations
 
 - Quads and ribbons always draw over blended meshes (above).
-- No soft particles: the scene depth is not sampleable in `MainColor`
+- No soft particles: the billboard shader does not sample the scene's depth
   (`docs/deferred.md`, "Soft particles"). Quads and ribbons are unlit.
 - Mesh particles are lit by the ambient hemisphere only: no point or spot
   lights, no shadows cast or received, no probes, no materials or normal maps

@@ -272,7 +272,7 @@ Rules worth knowing before you use it:
 
 ## Add a render phase
 
-Only when a feature genuinely cannot run inside `Offscreen` or `MainColor`. A
+Only when a feature genuinely cannot run inside the phases there are. A
 phase is a point in the command stream with its own rendering scope policy.
 
 1. Add the value to `RenderPhase` **before `Count`**

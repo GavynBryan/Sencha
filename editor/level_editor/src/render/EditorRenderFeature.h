@@ -193,6 +193,7 @@ private:
     // before any viewport renders.
     void SweepBrushBakes();
     void BuildSelectionOutlines();
+    void BuildContextZones(const BrushEvaluationPolicy& previewPolicy);
     // One queue of a viewport's scene. Its camera and lights outlive the viewport's recording.
     struct SceneDraw
     {

@@ -39,6 +39,7 @@ void main()
 | A world position's place in clip space | `frame.EyeRelativeViewProjection * vec4(p - frame.ViewPositionTime.xyz, 1.0)`; the block holds no matrix that takes `p` itself ([shaders.md](shaders.md#projecting-from-the-eye)) |
 | The material's factors and four texture slots | `pushData`, with `SampleBaseColor`, `ResolveEmission` and the other samplers |
 | Two `vec4`s that mean whatever the shader says | `pushData.Params`, from the material's `shader_params` |
+| How far the opaque scene lies behind a blended pixel | `MetresToSceneBehind()` in `scene_depth.glsli`, for a shader registered with `SamplesSceneDepth`. 10 km where the view has no depth to sample, as in a linked view |
 | Lit, masked and blended variants | the `MATERIAL_UNLIT`, `MATERIAL_ALPHA_MASK` and `MATERIAL_BLEND` constants |
 
 Write the colour through `MeshOutput`: it premultiplies when the material blends, so
@@ -46,6 +47,18 @@ emission is not dimmed by coverage, and it cuts a link's opening out of a wall, 
 shader that does not call it would draw over the opening. The vertex stage is the engine's, and the depth,
 shadow, outline and debug passes draw a material shader's surfaces with their own
 shaders.
+
+`SamplesSceneDepth` on the `MaterialShaderDesc` asks for the scene's depth while a blended
+material that names the shader is in view. It costs that frame a second scope over the scene
+([frame.md](frame.md#scene-post-and-output)).
+
+## The engine's own
+
+`RegisterEngineMaterialShaders` puts these in every catalog before a game adds to it:
+
+| Name | Draws |
+|---|---|
+| `sencha.fluid_surface` | a fluid's surface ([fluid-volumes.md](../physics/fluid-volumes.md#how-it-looks)) |
 
 ## Authoring
 

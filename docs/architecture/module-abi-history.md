@@ -3259,3 +3259,14 @@ one draws as before. Renderer headers: `DepthUse` and `VulkanBarriers::OrderDept
 `OutlineMaskAttachments` takes a `DepthToRead`. `FluidQuery.h` gains `FluidSurfaceNear`, and `clip_depth.glsli`
 gains `ViewZOfDepth` and `DepthOfViewZ`.
 `FluidVolume`'s schema fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.
+
+## v148
+
+`RenderPhase::Blended` comes between `MainColor` and `Post`, so the values after it move. `IRenderFeature` gains
+the virtual `SamplesSceneDepth`. Particles and blended meshes record in it: `MeshForwardPass` draws a queue's halves
+with `DrawOpaque` and `DrawBlended`, and `BlendedMeshRenderFeature` is new. `MaterialShaderDesc` gains
+`SamplesSceneDepth`, and the view block gains the scene depth's index and terms (7632 to 7648 bytes), so a module's
+material shaders recompile; `scene_depth.glsli` and `fluid_light.glsli` are new. The engine registers
+`sencha.fluid_surface` (`render/EngineMaterialShaders.h`, new) and ships `materials/engine/water.smat`.
+`EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 64 KiB. `GpuScope` gains `PhaseBlended`. `RenderTargetDesc`
+gains `DepthSampler` and `RenderTargetView` `DepthBindlessIndex`. No save or wire format changes.
