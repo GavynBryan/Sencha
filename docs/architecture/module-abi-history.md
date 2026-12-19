@@ -3113,3 +3113,13 @@ spacing between windows, and `EngineConsoleBuiltins` gains `ReadDebugUiScale`. A
 `debug/DebugOverlayStyle.h`, `debug/DebugOverlayToolbar.h`, `debug/DebugUiScale.h` and
 `math/SrgbColor.h`, the one sRGB conversion. No component, save, scene, cooked or wire format
 changes.
+
+## v140
+
+The debug overlay's windows are kept between runs. `DebugWindowSet` holds where each window stands
+beside its open and pinned flags: `DebugWindowFlags` is `DebugWindowLayout`, with a `Rect` at
+`debug.ui.scale` 1, and `FlagsOf` is `LayoutOf`. `DebugOverlayInput` gains `SetOnClosed` and
+`ImGuiDebugOverlay` gains `Windows`. Also new: `debug/DebugWindowFile.h`, `debug/DebugWindowJson.h`
+and `WriteFileTextMakingFolders` in `core/io/FileBytes.h`. `Engine` holds the file, so its size
+changes. A panel is written as before. No component, save, scene, cooked or wire format changes; the
+new `debug_windows.json` is read only by the overlay.

@@ -26,8 +26,9 @@ member destruction is a use-after-free, not a style problem.
 2. Any shell page still open closes, and its `Closed` commit runs. A page's
    commit may read state the game frees in its hook, and the options page saves
    settings itself, so this comes before both.
-3. Settings are saved. This comes before the game's hook, so a setting the game
-   changes while tearing down is never persisted.
+3. Settings and the debug overlay's windows are saved. This comes before the
+   game's hook, so a setting the game changes while tearing down is never
+   persisted.
 4. `Game::OnShutdown` -- the game gives back its own leases and tokens, and
    removes any render feature it added that borrows the UI service or the
    content stack (Kyusu's content layers, for one).

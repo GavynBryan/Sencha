@@ -1,0 +1,67 @@
+#include <debug/DebugWindowFile.h>
+
+#include <core/console/CVarArchive.h>
+#include <core/io/FileBytes.h>
+#include <core/json/JsonParser.h>
+#include <core/json/JsonStringify.h>
+#include <core/logging/Logger.h>
+#include <debug/DebugWindowJson.h>
+
+#include <optional>
+#include <system_error>
+#include <utility>
+
+namespace
+{
+std::filesystem::path PathBesideSettings(const std::filesystem::path& settingsRoot, std::string_view appName)
+{
+	if (settingsRoot.empty())
+		return {};
+	return CVarArchive::FileFor(settingsRoot, appName).replace_filename("debug_windows.json");
+}
+
+std::string TextOf(const DebugWindowSet& windows)
+{
+	return JsonStringify(DebugWindowsToJson(windows), /*pretty*/ true) + '\n';
+}
+}
+
+DebugWindowFile::DebugWindowFile(const std::filesystem::path& settingsRoot, std::string_view appName, const Logger& log)
+	: Path(PathBesideSettings(settingsRoot, appName))
+	, Log(log)
+{
+}
+
+void DebugWindowFile::Load(DebugWindowSet& windows)
+{
+	std::error_code ec;
+	if (!Path.empty() && std::filesystem::exists(Path, ec))
+		ReadFile(windows);
+	LastText = TextOf(windows);
+}
+
+void DebugWindowFile::ReadFile(DebugWindowSet& windows) const
+{
+	std::string error;
+	const std::optional<JsonValue> json = JsonParseFile(Path, &error);
+	if (!json.has_value())
+		Log.Warn("debug windows open as they do by default, '{}' could not be read: {}", Path.string(), error);
+	else if (!ReadDebugWindowsJson(*json, windows))
+		Log.Warn("debug windows open as they do by default, '{}' has no list of windows", Path.string());
+}
+
+bool DebugWindowFile::Save(const DebugWindowSet& windows)
+{
+	if (Path.empty())
+		return false;
+	std::string text = TextOf(windows);
+	if (text == LastText)
+		return false;
+	if (!WriteFileTextMakingFolders(Path, text))
+	{
+		Log.Warn("debug windows not saved, '{}' could not be written", Path.string());
+		return false;
+	}
+	LastText = std::move(text);
+	return true;
+}

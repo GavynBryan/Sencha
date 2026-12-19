@@ -433,6 +433,8 @@ are known. **`App.Name` is the settings namespace**: renaming a game moves its
 settings, and two names that slug alike share a file. `app --settings <dir|none>`
 overrides the root for a launch; a headless host defaults to `none`, so a
 server's frame cap is the operator's and not whoever last played on the machine.
+The debug overlay keeps its windows in `debug_windows.json` beside the settings file,
+under the same rules ([between runs](../debug/overlay.md#between-runs)).
 
 ## Which hosts have a shell at all
 
