@@ -718,6 +718,9 @@ Therefore:
 
 ### D17. Mode identity is open without strategy objects
 
+Amended 2026-12-19 by `docs/plans/fluid-volumes.md` (Stage 0b, not built yet): a mode also
+registers the step that replay runs, so a mode other than Free can be predicted.
+
 `LocomotionModeRegistry` interns dotted names into runtime ids and records:
 
 - active gameplay tag;
