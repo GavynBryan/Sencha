@@ -1,6 +1,6 @@
 # Fluid Volumes
 
-Status: execution plan, revision 2 (2026-12-19), read at `5ad91f97f`. Approved by the
+Status: execution plan, revision 3 (2026-12-19), read at `5ad91f97f`. Approved by the
 owner on 2026-12-19. Stage 0 is built. Each stage lands as its own branch and pull
 request.
 
@@ -161,10 +161,9 @@ from.
 Revision 1 kept one scheduled system per mode and asked, as a rule, that it and the
 registered step be the same function. Instead one `LocomotionSystem` runs every mode's
 registered step, live, and `StepOnce` runs the same one in a replay, so the two cannot
-differ. `FreeLocomotionSystem` is gone. The step is required: a
-mode without one could not be predicted, and nothing moved its character while its time
-was dilated. This also resolves
-"Dilating a character in a game-defined locomotion mode" in `docs/deferred.md`.
+differ. `FreeLocomotionSystem` is gone. The step is required: a mode without one could not
+be predicted, and nothing moved its character while its time was dilated. This also
+resolves "Dilating a character in a game-defined locomotion mode" in `docs/deferred.md`.
 
 **0c. A motion request says whether to snap.** `AllowGroundSnap` on `LocomotionOutput`
 and `MotionRequest`. Stair stepping stays always on: a swimmer pushing at a ledge lower
@@ -174,44 +173,37 @@ than a step is helped out of the water by it.
 for buoyancy. The joints branch shows the place exists: joints are a binding the step
 system owns and calls between the body sync and the step. Buoyancy (Stage 3) is another.
 
-**Moved to Stage 1**, where their first caller is: a volume sensor keeping an authored
-collision profile, and the point overlap.
-
 ## 6. Stage 1: fluid volumes
 
-**The channel.** Take bit 5 as `Fluid`. An engine profile, Fluid Volume, is on Fluid
-and meets Prop and Character. It does not meet Shot or Sight, so bullets and
-perception pass through water unless a query asks for Fluid. A query filter
-`kFluidQuery` is on and meets Fluid alone.
-
 **The component.** `FluidVolume` (`engine/include/physics/components/FluidVolume.h`),
-authored, saved with its scene:
+authored, saved with its scene. It marks a sensor as holding fluid. Each field arrives
+with the stage that reads it:
 
-| Field | Meaning |
-|---|---|
-| `density_scale` | Multiplies every body's `buoyancy` in this volume. 1 is water. |
-| `linear_drag`, `angular_drag` | How fast the fluid slows a body's motion and spin. |
-| `flow` | Metres per second the fluid carries what is in it. Zero for still water. |
-| `fog_color`, `fog_density`, `ripple` | The underwater look (Stage 4). |
-| `draws_surface` | Whether the cook draws the top face (below). On by default. |
+| Field | Meaning | Stage |
+|---|---|---|
+| `flow` | Metres per second the fluid carries what is in it. Zero for still water. | 2 |
+| `density_scale` | Multiplies every body's `buoyancy` in this volume. 1 is water. | 3 |
+| `linear_drag`, `angular_drag` | How fast the fluid slows a body's motion and spin. | 3 |
+| `fog_color`, `fog_density`, `ripple` | The underwater look. | 4 |
 
-The surface plane is not a field. It is the top face of the entity's box collider,
-found from the collider and the entity's transform by one function,
-`FluidSurfaceOf`. The cook refuses a fluid volume whose top face is not level with the
-world's up, by name, as it refuses a non-box sensor.
+Whether the surface is drawn is the brush's "Visible in game", which every brush has.
 
-**What it needs first.** `BuildPassthroughScene` writes a sensor's cooked collider with
-no profile, so every sensor is on World. It takes the authored `Collider`'s profile
-instead when the entity has one; existing trigger volumes author none and cook as before.
-`PhysicsQueries` gains a point overlap over Jolt's `CollidePoint`, with the filter and the
-ordering `OverlapShape` has, which avoids building a throwaway shape per call.
+**The surface** is not a field. `FluidSurfaceOf` finds it from the collider and the
+entity's transform: the level plane through the collider's highest point. It is level
+however the box is turned, so there is no tilted case to refuse at run time. The cook
+refuses a volume whose top face is not level, since the face it draws would not be where
+the fluid ends.
 
-**The query.** `QueryFluidAt(world, point)` answers which fluid volume holds a point,
-its surface plane, and how far under the surface the point is. It uses `OverlapPoint`
-with `kFluidQuery`. Where volumes overlap, as two boxes making an L-shaped pool do, the
-one with the higher surface wins, and entity id breaks a tie. `ImmersionOf(world,
-capsule)` is the same query for a character: the fraction of the capsule's height
-below the surface.
+**The query.** `QueryFluidAt(world, queries, point)` answers which fluid volume holds a
+point, its surface plane, and how far under the surface the point is. Where volumes
+overlap, as two boxes making an L-shaped pool do, the one with the higher surface wins,
+and the lower entity id breaks a tie. It asks `PhysicsQueries::SensorsAt`, which tests
+sensors alone: a general point overlap would also test the level's one collision mesh.
+
+**Not needed.** Revision 1 gave fluid its own collision channel and profile. The
+component already says what is fluid, queries already pass through sensors, and a game
+profile that lists what it meets would have had to name the channel or its bodies would
+never touch water. `ImmersionOf` moves to Stage 2, with its first caller.
 
 A fluid volume does not continue through a world link. `MovementRelocation.cpp`
 already forgets `Immersion` on a relocation, and the next tick asks again.
@@ -221,21 +213,24 @@ already forgets `Immersion` on a relocation, and the next tick asks again.
 `VolumeRenderer` draws it with no new editor render code. The inspector comes from the
 component's annotations.
 
-**The cook.** For a fluid volume that draws its surface, the top face goes into the
-cell's render stream with the material painted on that face, with cleanup `None`, and
-with no lightmap chart: a lightmapped receiver skips baked lights, and water wants
-their highlights. The sides and bottom are not drawn. The cook warns when the face has
-no material, or one that casts shadows. Kyusu previews the face in its viewports.
-Bump the cook step version this changes.
+**The cook.** A fluid volume that is visible in game gets a mesh of its own: the brush's
+level top, in the material painted on it, as a `StaticMesh` that casts no shadows on the
+volume's own entity. The sides and bottom are not drawn. It is not put in the level's
+cells. The bakes trace every drawn brush face in a cell, whatever its material, so a
+pool's floor would bake dark; and a cell's faces are charted, where a lightmapped
+receiver skips baked lights and water wants their highlights. On its own entity it is in
+neither, with nothing to exclude, and it moves with the volume.
+
+Kyusu shows the volume's tint, not the painted face. The preview comes with the surface
+shader in Stage 5, when there is something to judge by eye.
 
 Left for later: registering fluid volumes as navigation areas
 (`DocumentNavigationCook.cpp` passes no area volumes today). It waits for an agent that
 must avoid or prefer water.
 
-Checks, all headless: the query on one box, a rotated box (refused by the cook, and by
-`FluidSurfaceOf` at run time with a log line), two abutting boxes, a point on the
-surface; a zone attaching and detaching; the cook's profile, single emitted face, and
-refusals.
+Checks, all headless: the query on one box, a scaled and a turned box, two overlapping
+boxes, above and beside a volume, and one that leaves physics; the cook's single emitted
+face, its refusals, and a pool floor that bakes as bright with the surface as without.
 
 ## 7. Stage 2: characters
 
@@ -429,6 +424,9 @@ default water material so a template has water with no art.
 Known limit: particles draw after every blended mesh (`docs/renderer/open-work.md`), so
 bubbles under the surface draw over it when seen from above.
 
+**Kyusu.** The viewports draw a fluid volume's level top in its painted material, beside
+the tint, so the material is tuned where it is placed.
+
 Checks: headless extraction tests that the split happens only when a depth-reading
 blended item is queued and that the linked-view flag is set; a golden image scene,
 `water_surface`, seen from above and from below. Then section 12.
@@ -554,5 +552,3 @@ in a playtest room, once all stages are built.
   Free by construction, and the prediction tests are the proof. Land it alone.
 - **Sensor capacity.** A flooded room full of debris adds a pair per body to a table of
   4,096. The Stage 3 bench reports how close 600 bodies come.
-- **A sensor on a new channel.** Stage 1 must confirm that the sensor system still sees
-  a volume on Fluid, since its filter was written when every sensor was on World.

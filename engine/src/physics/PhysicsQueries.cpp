@@ -17,6 +17,7 @@
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Body/BodyLockInterface.h>
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollidePointResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
@@ -259,6 +260,12 @@ ShapeSweepHit CastShape(const PhysicsWorld& world,
     return hit;
 }
 
+void SortUnique(std::vector<EntityId>& entities)
+{
+    std::sort(entities.begin(), entities.end());
+    entities.erase(std::unique(entities.begin(), entities.end()), entities.end());
+}
+
 void CollideShape(const PhysicsWorld& world,
                   const CollisionShape& shape,
                   const Vec3d& position,
@@ -290,8 +297,7 @@ void CollideShape(const PhysicsWorld& world,
             out.push_back(entity);
     }
 
-    std::sort(out.begin(), out.end());
-    out.erase(std::unique(out.begin(), out.end()), out.end());
+    SortUnique(out);
 }
 } // namespace
 
@@ -335,4 +341,17 @@ void PhysicsQueries::OverlapShape(
 {
     CollideShape(*Simulation, shape, position, rotation, out, QueryBodyFilter{ filter }, filter.StaticCollision,
                  filter.IgnoreEntities);
+}
+
+void PhysicsQueries::SensorsAt(const Vec3d& point, std::vector<EntityId>& out) const
+{
+    out.clear();
+    const PhysicsWorldImpl& impl = Simulation->Internal();
+    JPH::AllHitCollisionCollector<JPH::CollidePointCollector> collector;
+    impl.System.GetNarrowPhaseQuery().CollidePoint(
+        ToJphR(point), collector, JPH::SpecifiedBroadPhaseLayerFilter(PhysicsBroadPhaseLayers::NonMoving),
+        JPH::SpecifiedObjectLayerFilter(PhysicsObjectLayers::Trigger));
+    for (const JPH::CollidePointResult& result : collector.mHits)
+        out.push_back(SourceOfHit(impl, result.mBodyID, result.mSubShapeID2).Entity);
+    SortUnique(out);
 }

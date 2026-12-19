@@ -38,6 +38,23 @@ struct LightmapPlacement
     bool CastsIntoBake = true;
 };
 
+// The surface one fluid volume draws, in its entity's own frame.
+struct FluidSurface
+{
+    std::uint32_t SceneEntityIndex = UINT32_MAX;
+    std::vector<CookFace> Faces;
+};
+
+// The components of the passthrough entity a SceneEntityIndex names, or null.
+[[nodiscard]] inline JsonValue* SceneEntityComponents(JsonValue& scene, std::uint32_t sceneEntityIndex)
+{
+    JsonValue* entities = scene.Find("entities");
+    if (entities == nullptr || !entities->IsArray() || sceneEntityIndex >= entities->Size())
+        return nullptr;
+    JsonValue* components = entities->AsArray()[sceneEntityIndex].Find("components");
+    return components != nullptr && components->IsObject() ? components : nullptr;
+}
+
 // The captured document state one cook consumes: geometry, lights, probe
 // volumes, halo occluders, resolved lighting parameters, and the passthrough
 // scene. Collection gathers only what the resolved graph needs (a collision
@@ -55,6 +72,7 @@ struct DocumentCookSnapshot
     std::vector<CookDiagnostic> BrushDiagnostics;
     CookChartSet Charts;
     std::vector<LightmapPlacement> Placements;
+    std::vector<FluidSurface> FluidSurfaces;
     std::vector<BakeDirectLight> BakeLights;
     std::vector<BakeDirectLight> BounceLights;
     std::vector<ProbeVolumeInput> ProbeVolumes;

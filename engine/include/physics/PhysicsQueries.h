@@ -126,6 +126,10 @@ public:
         std::vector<EntityId>& out,
         const PhysicsQueryFilter& filter) const;
 
+    // Entities whose sensors hold `point`, each once and in identity order. Cleared
+    // before filling.
+    void SensorsAt(const Vec3d& point, std::vector<EntityId>& out) const;
+
 private:
     const PhysicsWorld* Simulation;
 };

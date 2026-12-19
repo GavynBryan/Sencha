@@ -6,6 +6,7 @@
 #include "brush/BrushMesh.h"
 #include "brush/BrushModifier.h"
 #include "brush/BrushOps.h"
+#include "document/BrushComponents.h"
 #include "document/EntityNameComponent.h"
 #include "properties/PropertyEditSession.h"
 #include "workspace/ElementVerbs.h"
@@ -18,6 +19,7 @@
 
 #include <gtest/gtest.h>
 
+#include <physics/components/FluidVolume.h>
 #include <world/identity/PersistentIdComponent.h>
 
 #include <algorithm>
@@ -85,6 +87,21 @@ TEST_F(ElementVerbsTest, AnObjectThatIsNoBrushOffersNoBrushVerbs)
     EXPECT_TRUE(Lists(facet, "edit.duplicate"));
     EXPECT_FALSE(Lists(facet, "brush.normals"));
     EXPECT_FALSE(Lists(facet, "brush.bake"));
+}
+
+TEST_F(ElementVerbsTest, ABrushBecomesAFluidVolumeInOneUndoableStep)
+{
+    const EntityId brush = AddBrush({ 0, 0, 0 });
+    SelectEntity(brush);
+    const World& entities = Scene().GetRegistry().Components;
+    ASSERT_TRUE(Stack.Invoke("brush.fluid"));
+    EXPECT_TRUE(entities.HasComponent<BrushVolume>(brush));
+    EXPECT_TRUE(entities.HasComponent<VolumeSensor>(brush));
+    EXPECT_TRUE(entities.HasComponent<FluidVolume>(brush));
+
+    Workspace.Commands.Undo();
+    EXPECT_FALSE(entities.HasComponent<BrushVolume>(brush));
+    EXPECT_FALSE(entities.HasComponent<FluidVolume>(brush));
 }
 
 TEST_F(ElementVerbsTest, EachElementKindOffersItsOwnVerbs)

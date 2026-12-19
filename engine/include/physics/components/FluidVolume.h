@@ -1,0 +1,28 @@
+#pragma once
+
+#include <core/metadata/EditorVisual.h>
+#include <ecs/ComponentAnnotations.h>
+
+// A sensor whose inside is fluid up to a level surface, the top of its collider
+// (docs/physics/fluid-volumes.md).
+struct SENCHA_COMPONENT("sencha.fluid_volume")
+       SENCHA_SCHEMA("fluid_volume")
+       SENCHA_SCENE_CHUNK("FLUD")
+FluidVolume
+{
+};
+
+#if !defined(SENCHA_CODEGEN)
+#  include <physics/components/FluidVolume.sencha.h>
+#endif
+
+template <>
+struct ComponentEditorVisual<FluidVolume>
+{
+    static constexpr std::optional<EditorVisual> Value = EditorVisual{
+        .VisualKind = EditorVisual::Kind::VolumeTint,
+        .AssetPath = {},
+        .Fill = { 0.02f, 0.25f, 0.7f, 0.2f },
+        .Edge = { 0.1f, 0.5f, 1.0f, 0.95f },
+    };
+};

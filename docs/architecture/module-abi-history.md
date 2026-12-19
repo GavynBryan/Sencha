@@ -3201,3 +3201,10 @@ runs every registered step, so a game that ordered a system against the first na
 `LocomotionOutput` and `MotionRequest` gain `AllowGroundSnap`, true by default. A replayed or
 dilated step resolves its own tuning (`movement/CharacterTuning.h`, new). Also new:
 `math/geometry/3d/UnitOr.h`. No save, scene, cooked or wire format changes.
+
+## v143
+
+A `FluidVolume` component (`physics/components/FluidVolume.h`, schema `fluid_volume`, scene chunk `FLUD`)
+marks a sensor whose inside is fluid, and `physics/FluidQuery.h` answers for it: `FluidSurfaceOf` and
+`QueryFluidAt`. `PhysicsQueries` gains `SensorsAt`, and `CollisionShape.h` gains `CollisionShapeReach`.
+Nothing that existed changes, and no save or wire format does.

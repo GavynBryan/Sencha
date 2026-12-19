@@ -13,6 +13,7 @@
 #include <core/hash/ContentHash.h>
 #include <core/logging/LoggingProvider.h>
 #include <navigation/NavLinkComponent.h>
+#include <physics/components/FluidVolume.h>
 #include <render/IrradianceVolumeComponent.h>
 #include <render/LightGpuTypes.h>
 #include <render/PointLightComponent.h>
@@ -39,7 +40,7 @@
 #include "DocumentSerialization.h"
 #include "document/BrushComponents.h"
 #include "document/EntityLabel.h"
-#include "document/EntityNameComponent.h"
+#include "document/FluidSurfaceCook.h"
 #include "document/VolumeSensorCook.h"
 
 #include <core/serialization/JsonArchive.h>
@@ -231,16 +232,6 @@ Aabb3d LightmapReceiverBounds(const DocumentCookSnapshot& snapshot)
     return bounds;
 }
 
-JsonValue* FindMutable(JsonValue& value, std::string_view key)
-{
-    if (!value.IsObject())
-        return nullptr;
-    for (auto& [field, child] : value.AsObject())
-        if (field == key)
-            return &child;
-    return nullptr;
-}
-
 // A sensor volume reaches the level as its entity, carrying the collider its
 // box cooks to; every other brush is geometry the cells and collision carry.
 // A hidden one is left out, as a hidden brush is.
@@ -251,15 +242,6 @@ bool PassesThrough(const EditorDocument& document, EntityId entity)
         return true;
     return world.IsRegistered<VolumeSensor>() && world.HasComponent<VolumeSensor>(entity)
         && document.GetScene().IsEntityEffectivelyVisible(entity);
-}
-
-std::string NameForCook(const EditorDocument& document, EntityId entity)
-{
-    const World& world = document.GetRegistry().Components;
-    const EntityNameComponent* name =
-        world.IsRegistered<EntityNameComponent>() ? world.TryGet<EntityNameComponent>(entity) : nullptr;
-    return name != nullptr && !name->Value.View().empty() ? std::string(name->Value.View())
-                                                         : std::format("entity {}", entity.Index);
 }
 
 JsonValue BuildPassthroughScene(const EditorDocument& document,
@@ -296,7 +278,7 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
             sensor = CookVolumeSensor(document.GetScene(), entity, reason);
             if (!sensor)
             {
-                refused.push_back(std::format("sensor volume '{}' cannot cook: {}", NameForCook(document, entity),
+                refused.push_back(std::format("sensor volume '{}' cannot cook: {}", EntityLabel(document, entity),
                                               reason));
                 continue;
             }
@@ -305,7 +287,7 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
         remap[oldIndex] = static_cast<std::uint32_t>(entities.size());
         sceneIndices.emplace(entity.Index, remap[oldIndex]);
         JsonValue entityJson = sourceEntities->AsArray()[oldIndex];
-        if (JsonValue* components = FindMutable(entityJson, "components");
+        if (JsonValue* components = entityJson.Find("components");
             components != nullptr && components->IsObject())
         {
             // Editor-only components are absent from the runtime schema, and
@@ -367,6 +349,34 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
         { "entities", JsonValue(std::move(entities)) },
         { "hierarchy", JsonValue(std::move(hierarchy)) },
     });
+}
+
+// A fluid volume that is visible in game draws its surface. One without a brush
+// has nothing to draw; a hidden one is not in the scene.
+std::vector<FluidSurface> CollectFluidSurfaces(const EditorDocument& document,
+                                               const std::unordered_map<EntityIndex, std::uint32_t>& sceneIndices,
+                                               std::vector<std::string>& refused)
+{
+    const EditorScene& scene = document.GetScene();
+    const World& world = document.GetRegistry().Components;
+    std::vector<FluidSurface> surfaces;
+    if (!world.IsRegistered<FluidVolume>())
+        return surfaces;
+    for (const EntityId entity : world.GetAliveEntities())
+    {
+        const auto index = sceneIndices.find(entity.Index);
+        if (!world.HasComponent<FluidVolume>(entity) || scene.TryGetBrush(entity) == nullptr
+            || index == sceneIndices.end() || !CookSettingsOf(world, entity).VisibleInGame)
+            continue;
+        std::string reason;
+        std::vector<CookFace> faces = CookFluidSurfaceFaces(scene, entity, document.GetDefaultMaterial(), reason);
+        if (faces.empty())
+            refused.push_back(std::format("fluid volume '{}' cannot draw its surface: {}",
+                                          EntityLabel(document, entity), reason));
+        else
+            surfaces.push_back(FluidSurface{ index->second, std::move(faces) });
+    }
+    return surfaces;
 }
 } // namespace
 
@@ -548,6 +558,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.ComposedFrom = document.ComposedFrom();
     snapshot.PassthroughScene = BuildPassthroughScene(
         document, logging, assetSystem, sceneIndices, refused);
+    snapshot.FluidSurfaces = CollectFluidSurfaces(document, sceneIndices, refused);
     snapshot.Presentation = document.GetPresentation();
     if (!refused.empty())
     {

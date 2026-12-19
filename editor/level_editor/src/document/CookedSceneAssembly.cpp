@@ -6,11 +6,13 @@
 #include "CookStepProgress.h"
 #include "DocumentArtifactCatalog.h"
 #include "DocumentCookContext.h"
+#include "DocumentCookSnapshot.h"
 #include "DocumentSerialization.h"
+#include "FluidSurfaceCook.h"
+#include "RenderMeshArtifact.h"
 
 #include <core/assets/AssetPath.h>
 #include <assets/cook/SceneCookOutput.h>
-#include <assets/static_mesh/MeshSerializer.h>
 #include <world/scene/SmapFormat.h>
 
 #include <string>
@@ -19,30 +21,25 @@
 #include <utility>
 
 bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
-                               JsonValue passthroughScene,
+                               DocumentCookSnapshot& snapshot,
                                const std::vector<PendingCellMesh>& meshes,
                                JsonValue::Array& cellEntities,
-                               const std::optional<SmapCollision>& collision,
-                               const PresentationSettingsLayer& presentation)
+                               const std::optional<SmapCollision>& collision)
 {
     const DocumentArtifactCatalog& catalog = ctx.Catalog;
     const DocumentCookPaths& paths = ctx.Paths;
     const std::filesystem::path& assetsRoot = ctx.AssetsRoot;
     CookArtifactTransaction& transaction = ctx.Transaction;
     CookStepProgress& progress = ctx.Progress;
-    LoggingProvider& logging = ctx.Logging;
     DocumentCookResult& result = ctx.Result;
 
-    MeshSerializer serializer(logging);
     for (const PendingCellMesh& pending : meshes)
-        if (!serializer.WriteToFile(pending.Physical.generic_string(), pending.Geometry))
-        {
-            result.Error = "CookDocument: could not write mesh '"
-                + pending.Physical.generic_string() + "'";
+        if (!WriteRenderMesh(ctx, pending.Physical, pending.Geometry))
             return false;
-        }
 
-    JsonValue cooked = std::move(passthroughScene);
+    JsonValue cooked = std::move(snapshot.PassthroughScene);
+    if (!EmitFluidSurfaces(ctx, snapshot.FluidSurfaces, cooked))
+        return false;
     progress.Begin(DocumentCookStepIds::CookedScene);
     bool appended = false;
     if (cooked.IsObject())
@@ -86,7 +83,7 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
         };
 
     std::string cookError;
-    if (!WriteCookedScene(cooked, catalog.SceneRefs(), collision, presentation,
+    if (!WriteCookedScene(cooked, catalog.SceneRefs(), collision, snapshot.Presentation,
             EditorSceneSerializers(), physicalPathFor, transaction.Stage(paths.Scene), &cookError))
     {
         result.Error = "CookDocument: " + cookError;
