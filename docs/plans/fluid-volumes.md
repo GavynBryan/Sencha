@@ -234,17 +234,17 @@ face, its refusals, and a pool floor that bakes as bright with the surface as wi
 
 ## 7. Stage 2: characters
 
-**Who writes `Immersion`.** One function, `SampleImmersion`, calls `ImmersionOf` and
-writes the component. It is called from two places: a system after
-`CharacterControllerSystem` in the physics step, for every character that carries
-`Immersion`; and replay, once after a correction has put the character at the
-authority's position and then after every replayed move. `Immersion` is not replicated:
+**Who writes `Immersion`.** One function, `SampleImmersion`, at the head of every step:
+from `ImmersionSystem` first in `FixedLogic`, for every character that carries
+`Immersion`, and from `StepScaledCharacterTick` for a replayed or dilated step. A step
+therefore knows the fluid where it starts from, and a replay needs nothing said to it
+after a correction has moved the character. `Immersion` is not replicated:
 it follows from where the character is and from volumes both machines loaded, and an
 entity id would not mean the same volume on both. It stays opt-in: a prefab that never
 meets water does not carry it and pays nothing.
 
 Two tags are projected from it for content, beside `movement.grounded`:
-`movement.in_fluid` and `movement.submerged` (the eye point is under). Breath, damage
+`movement.in_fluid` (any of the character is under) and `movement.submerged` (all of it). Breath, damage
 and ability gating are a game's data on those tags. The engine has no breath timer.
 
 **Wading** needs no code: profile layers conditioned on `immersion_at_least` slow the
@@ -256,7 +256,7 @@ the tuning. One pure function, `SwimModeFor`, takes the current mode, the immers
 support and the two thresholds and answers the mode to be in: Swim past the enter
 threshold, Free under a lower exit threshold or on stable ground in shallow fluid, and
 otherwise no change. The thresholds are tuning, in a `swim` block of the movement
-profile.
+profile. A profile without the block does not swim.
 
 **Crossing the surface during a replay.** The live tick asks `SwimModeFor` in a system
 that files an ordinary mode request, so arbitration with other modes is unchanged.
@@ -273,31 +273,34 @@ layer conditioned on `movement.submerged` would lag there; `movement.md` says so
 
 `StepSwimLocomotion` is a kernel like `StepFreeLocomotion`:
 
-- The wish direction keeps its vertical part. Acceleration, top speed and drag come
+- The wish has a rise: `MovementIntent::WishRise`, the share of it that points up, which
+  the ground modes do not read. Steering therefore never asks which mode a pawn is in. Acceleration, top speed and drag come
   from the resolved tuning, as in Free, through the same `movement::` helpers.
 - Held jump adds upward wish. There is no jump impulse under water.
-- Buoyancy is a spring toward a float depth: the further below it, the stronger the
-  rise. That is what settles a character with its head out, which a constant gravity
-  scale cannot.
-- At the surface, held jump with a ledge in front leaves the water at the profile's
-  exit speed, so a character can climb out of a pool.
+- Weight is scaled by how far the body is from its float depth: all of it in the air,
+  none at `float_immersion`, and a push up below that. That settles a character with its
+  head out, which a constant gravity scale cannot, and needs no stiffness to tune.
+- At the surface the wish has no upward part, so a swimmer cannot paddle into the air.
+- A held jump against a ledge in front, with room to stand on it, climbs out. The profile
+  says how high a ledge may be, and gravity says how fast that is.
 - The fluid's `flow` is added as a carry, the way a platform's surface velocity is.
 - `AllowGroundSnap` is false (Stage 0c).
 
-**Templates.** The first-person steering systems (`fps`, `arena`) pass a wish
-direction along the look direction, pitch included, while the pawn is in the swim
-mode. The platformer's camera-relative steering does the same with its orbit. Each
-template's `player_movement.sdata` gains wading layers and a `swim` block.
+**Templates.** The `fps`, `arena` and `platformer` steering systems share `SteerAlong`,
+which turns a stick and an aim into a wish and its rise. The platformer's aim is its
+orbit's, with the pitch taken from where the camera rests, so that a swimmer seen from the
+usual height swims level. Each template's `player_movement.sdata` gains wading layers, a
+`swim` block and a layer for the mode, and its pawn an `Immersion`.
 
 **Loss Function.** The same change to its steering, layers in its movement profile,
 and a decision in data on which Vector abilities work while submerged.
 
 Checks, headless: wading speeds; entering and leaving the mode with hysteresis, with no
 flicker for a character bobbing at the threshold; settling at the float depth from
-above and below; diving along a pitched look; climbing out at a ledge; flow carry;
-serial and parallel equivalence. Prediction: `PredictionConvergence` cases that replay
-across the surface, wholly inside the swim mode, and through a correction that moves
-the pawn from one side of the surface to the other.
+above and below; diving along a pitched look; climbing out at a ledge; flow carry.
+Prediction (`SwimReplayTests`): replays across the surface, wholly inside the swim mode,
+and through a correction that moves the pawn from one side of the surface to the other,
+each ending exactly where the live ticks did.
 
 ## 8. Stage 3: rigid bodies
 

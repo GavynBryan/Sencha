@@ -3,6 +3,7 @@
 #include <math/Vec.h>
 
 #include <algorithm>
+#include <cmath>
 
 //=============================================================================
 // Movement step math (pure)
@@ -46,5 +47,24 @@ namespace movement
             return;
         const float step = std::min(accel * wishSpeed * dt, add);
         velocity += wishDir * step;
+    }
+
+    // Accelerate along `wish`, whose length, up to one, is the share of `maxSpeed` asked for.
+    // `speedCap` holds what is accelerated to; zero holds nothing.
+    inline void AccelerateToward(Vec3d& velocity, const Vec3d& wish, float maxSpeed, float speedCap, float accel,
+                                 float dt)
+    {
+        const float strength = wish.Magnitude();
+        if (strength <= kEpsilon)
+            return;
+        const float asked = std::max(0.0f, maxSpeed) * std::min(strength, 1.0f);
+        Accelerate(velocity, wish * (1.0f / strength), speedCap > 0.0f ? std::min(asked, speedCap) : asked,
+                   std::max(0.0f, accel), dt);
+    }
+
+    // The share of a velocity that `dt` of exponential drag leaves.
+    [[nodiscard]] inline float KeptThroughDrag(float drag, float dt)
+    {
+        return drag > 0.0f ? std::exp(-drag * dt) : 1.0f;
     }
 }

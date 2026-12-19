@@ -3208,3 +3208,14 @@ A `FluidVolume` component (`physics/components/FluidVolume.h`, schema `fluid_vol
 marks a sensor whose inside is fluid, and `physics/FluidQuery.h` answers for it: `FluidSurfaceOf` and
 `QueryFluidAt`. `PhysicsQueries` gains `SensorsAt`, and `CollisionShape.h` gains `CollisionShapeReach`.
 Nothing that existed changes, and no save or wire format does.
+
+## v144
+
+Characters swim. `movement.mode.swim` is a second built-in mode (`LocomotionModeRegistry::SwimMode`), stepped by
+`StepSwimLocomotion` and chosen by `SwimModeFor` (`movement/SwimLocomotion.h`, new). `Immersion` is a declared
+component, schema `Immersion`, scene chunk `IMRS`, that content opts a character into; `ImmersionSystem` and
+`SampleImmersion` (`movement/ImmersionSampling.h`, new) are its only writers. `MovementIntent` gains `WishRise` and
+`movement/SteerAlong.h` is new. `LocomotionStepInput` gains `Movers`. `CompiledMovementProfile`, its bound form and
+`ResolvedMovementTuning` gain `Swim`, from an optional `swim` block in a movement profile. `MovementTags` gains
+`InFluid` and `Submerged`, both projected. `FluidVolume` gains `flow`, and `FluidQuery.h` gains `FluidFlowOf`. A
+character with no `Immersion` moves as before. No save or wire format changes.

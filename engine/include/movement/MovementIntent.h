@@ -25,6 +25,9 @@
 struct SENCHA_COMPONENT("sencha.movement_intent") MovementIntent
 {
     Vec3d WishDir = Vec3d::Zero();
+    // The share of WishDir that points up instead of across, from -1, down, to 1: the
+    // look's pitch, for a mode that climbs and dives. One that walks does not read it.
+    float WishRise = 0.0f;
     // Held, not edge-triggered: a replayed tick has to see what the live tick
     // saw, and an edge is a fact about two ticks rather than one.
     bool Jump = false;

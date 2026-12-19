@@ -1,3 +1,5 @@
+#include "../support/ShadowPawn.h"
+
 #include <gtest/gtest.h>
 
 #include <ecs/StoragePartitionSet.h>
@@ -203,29 +205,9 @@ namespace
         return script;
     }
 
-    // Copies one machine's pawn state into a prediction's shadow, the way a
-    // snapshot carrying that state would: every component the table calls
-    // predicted, so this cannot fall behind the set the runtime uses.
-    void ShadowPawn(ClientPrediction& prediction, const Machine& machine,
-                    EntityId pawn)
+    void ShadowPawn(ClientPrediction& prediction, const Machine& machine, EntityId pawn)
     {
-        const World& world = machine.Entities;
-        for (const ReplicatedComponent& component : machine.Layout.Components())
-        {
-            if (!component.Predicted)
-                continue;
-
-            const ComponentId column = world.GetComponentIdByType(component.Type);
-            if (!world.HasComponent(pawn, column))
-                continue;
-
-            const std::span<std::byte> bytes =
-                prediction.AuthoritativeBytes(component.Type);
-            ASSERT_EQ(bytes.size(), component.Size);
-            std::memcpy(bytes.data(), world.GetComponentRaw(pawn, column),
-                        component.Size);
-            prediction.MarkSeen(component.Type);
-        }
+        ::ShadowPawn(prediction, machine.Layout, machine.Entities, pawn);
     }
 
     // A prediction bound to a machine's table and pointed at its pawn.

@@ -2,6 +2,7 @@
 
 #include <core/metadata/EditorVisual.h>
 #include <ecs/ComponentAnnotations.h>
+#include <math/Vec.h>
 
 // A sensor whose inside is fluid up to a level surface, the top of its collider
 // (docs/physics/fluid-volumes.md).
@@ -10,6 +11,10 @@ struct SENCHA_COMPONENT("sencha.fluid_volume")
        SENCHA_SCENE_CHUNK("FLUD")
 FluidVolume
 {
+    SENCHA_FIELD("flow")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("Metres per second the fluid carries a swimmer, along the volume's own axes.")
+    Vec3d Flow = Vec3d::Zero();
 };
 
 #if !defined(SENCHA_CODEGEN)

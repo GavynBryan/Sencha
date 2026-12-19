@@ -3,6 +3,7 @@
 #include <app/GameContexts.h>
 #include <ecs/StoragePartitionSet.h>
 #include <movement/LocomotionMode.h>
+#include <physics/PhysicsStepSystem.h>
 #include <world/WorldGravity.h>
 
 #include <utility>
@@ -35,6 +36,7 @@ void LocomotionSystem::StepImpl(World& world, const StoragePartitionSet* partiti
     }
 
     const Gravity gravity = GravityOf(world);
+    CharacterMoverPool* movers = Physics != nullptr ? &Physics->GetCharacterMovers() : nullptr;
     const auto visit = [&](auto& view)
     {
         auto outputs = view.template Write<LocomotionOutput>();
@@ -55,6 +57,7 @@ void LocomotionSystem::StepImpl(World& world, const StoragePartitionSet* partiti
                                                    .Intent = intents[i],
                                                    .Tuning = tunings[i],
                                                    .Fall = gravity,
+                                                   .Movers = movers,
                                                    .DeltaSeconds = dt });
         }
     };

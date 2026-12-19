@@ -46,30 +46,12 @@ LocomotionOutput StepFreeLocomotion(const LocomotionStepInput& input)
             dt);
     }
 
-    Vec3d planarWish = ProjectOntoPlane(input.Intent.WishDir, output.UpAxis);
-    const float wishMagnitude = planarWish.Magnitude();
-    if (wishMagnitude > movement::kEpsilon)
-    {
-        const Vec3d wishDirection = planarWish * (1.0f / wishMagnitude);
-        const float inputStrength = std::clamp(wishMagnitude, 0.0f, 1.0f);
-        const float authoredWishSpeed = std::max(0.0f, tuning.MaxSpeed) * inputStrength;
-        const float acceleratedWishSpeed = tuning.WishSpeedCap > 0.0f
-            ? std::min(authoredWishSpeed, tuning.WishSpeedCap)
-            : authoredWishSpeed;
-        movement::Accelerate(
-            planarVelocity,
-            wishDirection,
-            acceleratedWishSpeed,
-            std::max(0.0f, tuning.Acceleration),
-            dt);
-    }
+    movement::AccelerateToward(planarVelocity, ProjectOntoPlane(input.Intent.WishDir, output.UpAxis), tuning.MaxSpeed,
+                               tuning.WishSpeedCap, tuning.Acceleration, dt);
 
-    if (tuning.Drag > 0.0f)
-    {
-        const float decay = std::exp(-tuning.Drag * dt);
-        planarVelocity *= decay;
-        upVelocity *= decay;
-    }
+    const float kept = movement::KeptThroughDrag(tuning.Drag, dt);
+    planarVelocity *= kept;
+    upVelocity *= kept;
 
     upVelocity += input.Fall.Acceleration().Dot(output.UpAxis) * output.GravityScale * dt;
     if (support.Kind == SupportKind::Stable && upVelocity < 0.0f)

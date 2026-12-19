@@ -8,6 +8,7 @@ class GameplayTagRegistry;
 
 inline constexpr std::string_view kModeTagProjection = "movement.mode";
 inline constexpr std::string_view kSupportTagProjection = "movement.support";
+inline constexpr std::string_view kImmersionTagProjection = "movement.immersion";
 
 //=============================================================================
 // MovementTags
@@ -34,6 +35,10 @@ struct MovementTags
     // predicted step has to see the support the sweep just produced rather than
     // a tag projected from the step before it.
     GameplayTagId Grounded;
+    // Projected from Immersion by ImmersionTagProjectionSystem: any of the character is under, and
+    // all of it is.
+    GameplayTagId InFluid;
+    GameplayTagId Submerged;
 };
 
 // Register the movement.* tag hierarchy and return the resolved ids. Idempotent:

@@ -60,6 +60,8 @@ public:
 
     [[nodiscard]] LocomotionModeId RegisterFree(std::string name = "movement.mode.free");
 
+    [[nodiscard]] LocomotionModeId RegisterSwim(std::string name = "movement.mode.swim");
+
     // A mode that keeps nothing of its own between ticks.
     [[nodiscard]] LocomotionModeId Register(std::string name, LocomotionStepFn step);
 
@@ -113,6 +115,7 @@ public:
     }
     [[nodiscard]] std::span<const LocomotionModeEntry> Entries() const { return Modes; }
     [[nodiscard]] LocomotionModeId FreeMode() const { return Free; }
+    [[nodiscard]] LocomotionModeId SwimMode() const { return Swim; }
     [[nodiscard]] uint64_t Generation() const { return RegistryGeneration; }
 
 private:
@@ -136,6 +139,7 @@ private:
     GameplayTagRegistry& Tags;
     std::vector<LocomotionModeEntry> Modes;
     LocomotionModeId Free;
+    LocomotionModeId Swim;
     uint64_t RegistryGeneration = 0;
 };
 

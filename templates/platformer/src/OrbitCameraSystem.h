@@ -13,13 +13,16 @@ class Logger;
 class World;
 struct FrameUpdateContext;
 
+// How far down the orbit looks until the player turns it.
+inline constexpr float kOrbitRestPitch = -0.45f;
+
 // Where the orbit is looking from. Written by the look action each frame, read
 // by the steering system for its frame: the two agree because they read one
 // resource rather than each deriving a yaw of their own.
 struct OrbitCameraState
 {
     float Yaw = 0.0f;
-    float Pitch = -0.45f;
+    float Pitch = kOrbitRestPitch;
     float Distance = 6.0f;
     float MinPitch = -1.2f;
     float MaxPitch = 0.2f;

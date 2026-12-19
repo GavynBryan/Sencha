@@ -3,6 +3,7 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <movement/FreeLocomotion.h>
 #include <movement/MovementTags.h>
+#include <movement/SwimLocomotion.h>
 
 #include <algorithm>
 #include <cassert>
@@ -32,6 +33,14 @@ LocomotionModeId LocomotionModeRegistry::RegisterFree(std::string name)
         [](const World&, EntityId, const LocomotionStepInput& input) { return StepFreeLocomotion(input); });
     if (!Free.IsValid())
         Free = id;
+    return id;
+}
+
+LocomotionModeId LocomotionModeRegistry::RegisterSwim(std::string name)
+{
+    const LocomotionModeId id = Register(std::move(name), &StepSwimLocomotion);
+    if (!Swim.IsValid())
+        Swim = id;
     return id;
 }
 

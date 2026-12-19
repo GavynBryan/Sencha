@@ -23,6 +23,12 @@ std::optional<Plane> FluidSurfaceOf(const World& world, EntityId volume)
     return Plane::FromNormalAndPoint(up, place.Position + up * rise);
 }
 
+Vec3d FluidFlowOf(const World& world, EntityId volume)
+{
+    const FluidVolume* fluid = world.TryGetIfRegistered<FluidVolume>(volume);
+    return fluid != nullptr ? PlaceOf(world, volume).Rotation.Normalized().RotateVector(fluid->Flow) : Vec3d::Zero();
+}
+
 std::optional<FluidSample> QueryFluidAt(const World& world, const PhysicsQueries& queries, const Vec3d& point)
 {
     std::vector<EntityId> sensors;

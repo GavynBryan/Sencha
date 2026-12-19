@@ -5,11 +5,13 @@
 #include <movement/CrouchStep.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/JumpState.h>
+#include <movement/ImmersionSampling.h>
 #include <movement/LinkTraversal.h>
 #include <movement/LocomotionMode.h>
 #include <movement/RootMotionSource.h>
 #include <movement/MotionComposition.h>
 #include <movement/HeldMotionStep.h>
+#include <movement/SwimLocomotion.h>
 #include <movement/components/CharacterCrouch.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
@@ -68,7 +70,6 @@ namespace
     struct CharacterTick
     {
         CharacterMoverPool* Movers = nullptr;
-        LocomotionStepFn Locomotion = nullptr;
         const MovementIntent& Intent;
         // Null when nothing carries the character this tick.
         const RootMotionSample* RootMotion = nullptr;
@@ -99,8 +100,17 @@ namespace
         return true;
     }
 
-    // One complete step -- tuning, crouch, locomotion, jump, root motion, composition,
-    // sweep, link crossing -- covering `span` of the tick.
+    // Free and swim keep no session, so a step changes between them with nothing to hand over. Any other
+    // change is the arbiter's.
+    void ChooseSwimMode(World& world, EntityId entity)
+    {
+        if (const LocomotionModeId mode = SwimModeFor(world, entity);
+            mode != std::as_const(world).TryGet<CharacterMovement>(entity)->Mode)
+            world.TryGet<CharacterMovement>(entity)->Mode = mode;
+    }
+
+    // One complete step -- immersion, mode, tuning, crouch, locomotion, jump, root motion,
+    // composition, sweep, link crossing -- covering `span` of the tick.
     void StepOnce(World& world, EntityId entity, const CharacterTick& tick,
                   const CharacterTickContributions* contributions, SweepSpan span)
     {
@@ -110,6 +120,11 @@ namespace
         ResolvedMovementTuning* tuning = world.TryGet<ResolvedMovementTuning>(entity);
         if (motion == nullptr || support == nullptr || tuning == nullptr)
             return;
+        SampleImmersion(world, tick.Movers, entity);
+        ChooseSwimMode(world, entity);
+        const LocomotionStepFn step = LocomotionStepOf(world, entity);
+        if (step == nullptr)
+            return;
         // Resolved per step, as it is per live tick: the last step may have left the ground.
         if (MovementProfileBindingCache* bindings = world.TryGetResource<MovementProfileBindingCache>())
             *tuning = ResolveCharacterTuning(world, entity, &tick.Intent, *bindings, /*bindError*/ nullptr).Tuning;
@@ -117,10 +132,10 @@ namespace
         SupportState carried = *support;
         carried.SurfaceVelocity = carried.SurfaceVelocity * tick.CarryScale;
 
-        const LocomotionOutput locomotion = tick.Locomotion(
+        const LocomotionOutput locomotion = step(
             world, entity,
             LocomotionStepInput{ .Motion = *motion, .Support = carried, .Intent = tick.Intent, .Tuning = *tuning,
-                                 .Fall = tick.Fall, .DeltaSeconds = dt });
+                                 .Fall = tick.Fall, .Movers = tick.Movers, .DeltaSeconds = dt });
 
         // The mailboxes are rebuilt per step rather than read off the entity: the
         // live tick clears them during composition, so a step that inherited them
@@ -166,8 +181,7 @@ void StepScaledCharacterTick(World& world,
                              std::int64_t scaleQ16,
                              const CharacterTickContributions* contributions)
 {
-    const LocomotionStepFn locomotion = LocomotionStepOf(world, entity);
-    if (locomotion == nullptr || scaleQ16 <= 0)
+    if (!CharacterTickModeSupported(world, entity) || scaleQ16 <= 0)
         return;
     const double scale = ActorScaleValue(scaleQ16);
     const int substeps = scale > 1.0 ? static_cast<int>(std::ceil(scale)) : 1;
@@ -178,7 +192,6 @@ void StepScaledCharacterTick(World& world,
     rootMotion.TurnRadians /= static_cast<float>(substeps);
     const CharacterTick tick{
         .Movers = movers,
-        .Locomotion = locomotion,
         .Intent = intent,
         .RootMotion = carried ? &rootMotion : nullptr,
         .Fall = GravityOf(world),

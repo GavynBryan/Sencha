@@ -8,6 +8,7 @@
 #include <world/ComponentAssetOwnership.h>
 
 #include <cstddef>
+#include <optional>
 
 //=============================================================================
 // Where a character's coefficients come from, and what they resolved to
@@ -70,6 +71,8 @@ struct SENCHA_COMPONENT("sencha.resolved_movement_tuning") ResolvedMovementTunin
     float StrideLength = 0.0f;
     // Metres per second, every contribution together: what it runs, falls and is thrown at.
     float SpeedLimit = kDefaultCharacterSpeedLimit;
+    // The profile's own, which no layer changes. Absent for a character that does not swim.
+    std::optional<SwimTuning> Swim = std::nullopt;
 };
 
 #if !defined(SENCHA_CODEGEN)

@@ -18,6 +18,44 @@
 #include <utility>
 #include <vector>
 
+namespace
+{
+    // Gives `tag` to every character simulated here whose Fact `holds` it, and takes it from the rest.
+    template <typename Fact, typename Holds>
+    void ProjectFact(World& world, const StoragePartitionSet* partitions, GameplayTagId tag, const Holds& holds)
+    {
+        if (!tag.IsValid() || !world.IsRegistered<Fact>() || !world.IsRegistered<GameplayTagContainer>())
+            return;
+        std::vector<EntityId> unsettled;
+        Query<Read<Fact>, Read<GameplayTagContainer>> query(world);
+        const auto visit = [&](auto& view)
+        {
+            const auto facts = view.template Read<Fact>();
+            const auto containers = view.template Read<GameplayTagContainer>();
+            for (std::uint32_t i = 0; i < view.Count(); ++i)
+            {
+                const std::uint16_t stacks = holds(facts[i]) ? 1 : 0;
+                const std::uint16_t held = containers[i].ContributedCount(tag);
+                if (held != stacks && IsSimulatedHere(world, view.Entity(i))
+                    && (held > stacks || AdmitGameplayTags(world, view.Entity(i), containers[i], std::span(&tag, 1))))
+                    unsettled.push_back(view.Entity(i));
+            }
+        };
+        if (partitions != nullptr)
+            query.ForEachChunkIn(*partitions, visit);
+        else
+            query.ForEachChunk(visit);
+
+        for (const EntityId entity : unsettled)
+        {
+            const bool holding = holds(*std::as_const(world).TryGet<Fact>(entity));
+            GameplayTagContainer& tags = *world.TryGet<GameplayTagContainer>(entity);
+            assert(tags.BaselineCount(tag) == 0 && "a projected tag is never authored");
+            (void)tags.SetContribution(tag, holding ? 1 : 0);
+        }
+    }
+}
+
 void ModeRequestCollectionSystem::Step(World& world)
 {
     StepImpl(world, nullptr);
@@ -266,47 +304,33 @@ void SupportTagProjectionSystem::Step(World& world)
 
 void SupportTagProjectionSystem::StepImpl(World& world, const StoragePartitionSet* partitions)
 {
-    if (!world.IsRegistered<SupportState>()
-        || !world.IsRegistered<GameplayTagContainer>())
-    {
-        return;
-    }
-
-    const MovementTags* movementTags = std::as_const(world).TryGetResource<MovementTags>();
-    if (movementTags == nullptr || !movementTags->Grounded.IsValid())
-        return;
-
-    const GameplayTagId grounded = movementTags->Grounded;
-    std::vector<EntityId> unsettled;
-    Query<Read<SupportState>, Read<GameplayTagContainer>> query(world);
-    const auto visit = [&](auto& view)
-    {
-        const auto supports = view.template Read<SupportState>();
-        const auto containers = view.template Read<GameplayTagContainer>();
-        for (std::uint32_t i = 0; i < view.Count(); ++i)
-        {
-            const std::uint16_t stacks = supports[i].Kind == SupportKind::Stable ? 1 : 0;
-            const std::uint16_t held = containers[i].ContributedCount(grounded);
-            if (held != stacks && IsSimulatedHere(world, view.Entity(i))
-                && (held > stacks || AdmitGameplayTags(world, view.Entity(i), containers[i], std::span(&grounded, 1))))
-                unsettled.push_back(view.Entity(i));
-        }
-    };
-    if (partitions != nullptr)
-        query.ForEachChunkIn(*partitions, visit);
-    else
-        query.ForEachChunk(visit);
-
-    for (const EntityId entity : unsettled)
-    {
-        const bool stable = std::as_const(world).TryGet<SupportState>(entity)->Kind == SupportKind::Stable;
-        GameplayTagContainer& tags = *world.TryGet<GameplayTagContainer>(entity);
-        assert(tags.BaselineCount(grounded) == 0 && "a projected tag is never authored");
-        (void)tags.SetContribution(grounded, stable ? 1 : 0);
-    }
+    if (const MovementTags* tags = std::as_const(world).TryGetResource<MovementTags>())
+        ProjectFact<SupportState>(world, partitions, tags->Grounded,
+                                  [](const SupportState& support) { return support.Kind == SupportKind::Stable; });
 }
 
 void SupportTagProjectionSystem::FixedLogic(FixedLogicContext& ctx)
+{
+    StepImpl(ctx.Entities, &ctx.Partitions);
+}
+
+void ImmersionTagProjectionSystem::Step(World& world)
+{
+    StepImpl(world, nullptr);
+}
+
+void ImmersionTagProjectionSystem::StepImpl(World& world, const StoragePartitionSet* partitions)
+{
+    const MovementTags* tags = std::as_const(world).TryGetResource<MovementTags>();
+    if (tags == nullptr)
+        return;
+    ProjectFact<Immersion>(world, partitions, tags->InFluid,
+                           [](const Immersion& immersion) { return immersion.Fraction > 0.0f; });
+    ProjectFact<Immersion>(world, partitions, tags->Submerged,
+                           [](const Immersion& immersion) { return immersion.Fraction >= 1.0f; });
+}
+
+void ImmersionTagProjectionSystem::FixedLogic(FixedLogicContext& ctx)
 {
     StepImpl(ctx.Entities, &ctx.Partitions);
 }

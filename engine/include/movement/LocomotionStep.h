@@ -3,6 +3,7 @@
 #include <ecs/EntityId.h>
 #include <world/WorldGravity.h>
 
+class CharacterMoverPool;
 class World;
 struct KinematicState;
 struct LocomotionOutput;
@@ -19,6 +20,8 @@ struct LocomotionStepInput
     const MovementIntent& Intent;
     const ResolvedMovementTuning& Tuning;
     Gravity Fall;
+    // For a mode that looks at what is around the character; null where there is no physics.
+    CharacterMoverPool* Movers = nullptr;
     float DeltaSeconds = 0.0f;
 };
 

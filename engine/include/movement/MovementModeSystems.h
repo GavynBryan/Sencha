@@ -60,3 +60,13 @@ public:
 private:
     void StepImpl(World& world, const StoragePartitionSet* partitions);
 };
+
+class ImmersionTagProjectionSystem
+{
+public:
+    void FixedLogic(FixedLogicContext& ctx);
+    void Step(World& world);
+
+private:
+    void StepImpl(World& world, const StoragePartitionSet* partitions);
+};

@@ -30,6 +30,14 @@ surfaces it is the volume with the lower entity id.
 It asks the physics world for the sensors at the point (`PhysicsQueries::SensorsAt`), so a
 volume in a zone that takes no part in physics holds nothing.
 
+## What it does to a character
+
+A character that carries an `Immersion` is slowed, floats and swims as its movement profile
+says (`docs/gameplay/movement.md`, "Swimming").
+
+`flow` is how fast the fluid moves, in metres per second along the volume's own axes, and
+so it turns with the volume. `FluidFlowOf` gives it in world space. It carries a swimmer.
+
 ## Limits
 
 - A fluid volume does not continue through a world link.

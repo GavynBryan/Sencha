@@ -39,6 +39,7 @@
           "profile": "asset://data/player_movement.sdata"
         },
         "StrideCycle": {},
+        "Immersion": {},
         "CharacterMovement": {
           "mode": "movement.mode.free"
         },

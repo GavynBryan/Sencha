@@ -178,6 +178,32 @@ namespace
         return layer;
     }
 
+    DataFieldSchema SwimSchema()
+    {
+        constexpr SwimTuning defaults;
+        DataFieldSchema swim;
+        swim.Key = "swim";
+        swim.DisplayName = "Swimming";
+        swim.Summary = "How the character swims. Without it, the character walks on the bottom.";
+        swim.Kind = DataFieldKind::Record;
+        swim.Required = false;
+        swim.Children = {
+            FloatField("enter_immersion", "Swims from", "How much of its height is under when it begins to swim.",
+                       "fraction", 0.0, 1.0),
+            FloatField("leave_immersion", "Stops at", "How much is under when it stops; less than it begins at.",
+                       "fraction", 0.0, 1.0),
+            FloatField("float_immersion", "Floats at",
+                       "How much is under at rest. One hangs wherever it is, and more sinks.", "fraction", 0.0),
+            FloatField("climb_out_height", "Climbs out onto",
+                       "The highest ledge over the surface it climbs onto while a jump is held.", "m", 0.0),
+        };
+        const float values[] = { defaults.EnterImmersion, defaults.LeaveImmersion, defaults.FloatImmersion,
+                                 defaults.ClimbOutHeight };
+        for (std::size_t i = 0; i < swim.Children.size(); ++i)
+            swim.Children[i].Default = static_cast<double>(values[i]);
+        return swim;
+    }
+
     DataSchema MakeMovementProfileSchema()
     {
         DataFieldSchema name;
@@ -231,7 +257,7 @@ namespace
 
         DataFieldSchema root;
         root.Kind = DataFieldKind::Record;
-        root.Children = { std::move(name), std::move(layers), std::move(modes) };
+        root.Children = { std::move(name), std::move(layers), std::move(modes), SwimSchema() };
 
         DataSchema schema;
         schema.TypeName = std::string(kTypeName);
@@ -346,6 +372,31 @@ namespace
         return true;
     }
 
+    // `value` is null for a profile that has no swim block.
+    bool ParseSwim(const JsonValue* value, std::optional<SwimTuning>& output, std::string& error)
+    {
+        if (value == nullptr)
+            return true;
+        if (!value->IsObject())
+        {
+            error = "$.data.swim must be an object";
+            return false;
+        }
+        SwimTuning swim;
+        swim.EnterImmersion = OptionalFloat(*value, "enter_immersion").value_or(swim.EnterImmersion);
+        swim.LeaveImmersion = OptionalFloat(*value, "leave_immersion").value_or(swim.LeaveImmersion);
+        swim.FloatImmersion = OptionalFloat(*value, "float_immersion").value_or(swim.FloatImmersion);
+        swim.ClimbOutHeight = OptionalFloat(*value, "climb_out_height").value_or(swim.ClimbOutHeight);
+        if (!(0.0f < swim.LeaveImmersion && swim.LeaveImmersion < swim.EnterImmersion
+              && swim.LeaveImmersion < swim.FloatImmersion))
+        {
+            error = "$.data.swim needs leave_immersion above 0 and below both enter_immersion and float_immersion";
+            return false;
+        }
+        output = swim;
+        return true;
+    }
+
     DataAssetCompileResult CompileMovementProfile(const JsonValue& data)
     {
         DataAssetCompileResult result;
@@ -366,6 +417,9 @@ namespace
         auto profile = std::make_shared<CompiledMovementProfile>();
         profile->Name = name->AsString();
         if (!ParseLayers(*layers, "$.data.layers", profile->Layers, result.Error))
+            return result;
+
+        if (!ParseSwim(data.Find("swim"), profile->Swim, result.Error))
             return result;
 
         if (const JsonValue* modes = data.Find("modes"))

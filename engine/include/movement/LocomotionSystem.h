@@ -11,6 +11,7 @@
 
 #include <optional>
 
+class PhysicsStepSystem;
 class StoragePartitionSet;
 struct FixedLogicContext;
 
@@ -19,6 +20,11 @@ struct FixedLogicContext;
 class LocomotionSystem
 {
 public:
+    explicit LocomotionSystem(PhysicsStepSystem* physics = nullptr)
+        : Physics(physics)
+    {
+    }
+
     void FixedLogic(FixedLogicContext& ctx);
 
     // Whole-world overload for tests; the scheduled path visits only the
@@ -28,6 +34,7 @@ public:
 private:
     void StepImpl(World& world, const StoragePartitionSet* partitions, float dt);
 
+    PhysicsStepSystem* Physics;
     const World* QueriedWorld = nullptr;
     std::optional<Query<Write<LocomotionOutput>,
                         Read<CharacterMovement>,

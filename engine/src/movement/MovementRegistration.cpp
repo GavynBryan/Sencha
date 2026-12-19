@@ -17,6 +17,7 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <movement/CharacterMovementSerializer.h>
 #include <movement/CrouchStep.h>
+#include <movement/ImmersionSampling.h>
 #include <movement/LocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <anim/AnimContentSystem.h>
@@ -29,6 +30,7 @@
 #include <movement/MovementTags.h>
 #include <movement/MovementTuningResolutionSystem.h>
 #include <movement/StrideCycleSystem.h>
+#include <movement/SwimLocomotion.h>
 #include <movement/MovementTuningSourceSerializer.h>
 #include <world/ComponentRegistrar.h>
 
@@ -62,15 +64,17 @@ void InstallMovementVocabulary(World& world)
     InstallAbilityKitVocabulary(world);
     (void)EnsureMovementTags(world);
 
-    // Free is the one built-in mode: one planar algorithm whose ground and air
-    // behavior is a difference in resolved coefficients, not a difference in
-    // archetype. A game adds its own modes through the same registry.
+    // Free is one planar algorithm whose ground and air behavior is a difference in
+    // resolved coefficients, not in archetype; swim moves in every direction. A game
+    // adds its own modes through the same registry.
     GameplayTagRegistry& tagRegistry = world.GetResource<GameplayTagRegistry>();
     LocomotionModeRegistry& modes = world.HasResource<LocomotionModeRegistry>()
         ? world.GetResource<LocomotionModeRegistry>()
         : world.AddResource<LocomotionModeRegistry>(tagRegistry);
     if (!modes.FreeMode().IsValid())
         (void)modes.RegisterFree();
+    if (!modes.SwimMode().IsValid())
+        (void)modes.RegisterSwim();
 }
 
 void RegisterMovementComponents(World& world)
@@ -105,13 +109,16 @@ void RegisterMovement(World& world)
 void RegisterMovementSystems(EngineSchedule& schedule, DataAssetCache& dataAssets,
                              LoggingProvider* logging)
 {
+    schedule.Register<ImmersionSystem>(schedule.Get<PhysicsStepSystem>());
+    schedule.Register<SwimModeRequestSystem>();
+    schedule.Register<ImmersionTagProjectionSystem>();
     schedule.Register<SupportTagProjectionSystem>();
     schedule.Register<ModeRequestCollectionSystem>();
     schedule.Register<LocomotionModeTransitionSystem>();
     schedule.Register<ModeTagProjectionSystem>();
     schedule.Register<MovementTuningResolutionSystem>(dataAssets, logging);
     schedule.Register<CharacterCrouchSystem>(schedule.Get<PhysicsStepSystem>());
-    schedule.Register<LocomotionSystem>();
+    schedule.Register<LocomotionSystem>(schedule.Get<PhysicsStepSystem>());
     schedule.Register<JumpExecutionSystem>();
     schedule.Register<RootMotionSystem>();
     schedule.Register<HeldMotionSystem>();
@@ -119,6 +126,12 @@ void RegisterMovementSystems(EngineSchedule& schedule, DataAssetCache& dataAsset
     schedule.Register<DilatedCharacterStepSystem>(schedule.Get<PhysicsStepSystem>());
     // After the motor, so a stride counts the ground the tick actually covered.
     schedule.Register<StrideCycleSystem>();
+
+    // Where each character stands in fluid comes first; its tags and the swim mode follow from it.
+    schedule.After<ImmersionTagProjectionSystem, ImmersionSystem>();
+    schedule.After<AbilitySystem, ImmersionTagProjectionSystem>();
+    schedule.After<SwimModeRequestSystem, ImmersionSystem>();
+    schedule.After<LocomotionModeTransitionSystem, SwimModeRequestSystem>();
 
     // The tick reads as one sentence: project last step's physical facts onto
     // tags, collect and apply mode transitions, resolve this tick's

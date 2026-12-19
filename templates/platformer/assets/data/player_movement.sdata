@@ -43,8 +43,46 @@
         "set": {
           "friction": 0
         }
+      },
+      {
+        "name": "Wading",
+        "when": {
+          "immersion_at_least": 0.25
+        },
+        "scale": {
+          "max_speed": 0.75
+        }
+      },
+      {
+        "name": "Wading deep",
+        "when": {
+          "immersion_at_least": 0.5
+        },
+        "scale": {
+          "max_speed": 0.7
+        }
       }
     ],
-    "modes": []
+    "modes": [
+      {
+        "mode": "movement.mode.swim",
+        "layers": [
+          {
+            "name": "Swimming",
+            "set": {
+              "max_speed": 3,
+              "acceleration": 8,
+              "drag": 3
+            }
+          }
+        ]
+      }
+    ],
+    "swim": {
+      "enter_immersion": 0.7,
+      "leave_immersion": 0.55,
+      "float_immersion": 0.85,
+      "climb_out_height": 0.3
+    }
   }
 }

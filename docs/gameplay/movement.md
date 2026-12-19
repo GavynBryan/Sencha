@@ -19,7 +19,7 @@ The pipeline is built on a strict three-way split, and most extension questions
 answer themselves once the split is clear:
 
 - **Physical facts** — what the world did to the character last step.
-  `SupportState`, `Immersion`, `KinematicState`. Written by physics, read by
+  `SupportState`, `Immersion`, `KinematicState`. Found by asking physics, read by
   everything. A fact is never a mode: nothing switches to "airborne" because
   support vanished; systems and authored data *condition on the fact directly*.
 - **Locomotion decisions** — what the character wants this tick.
@@ -44,9 +44,10 @@ All movement systems run in the `FixedLogic` phase; the motor runs in the
 
 | # | System | Does |
 |---|--------|------|
-| 1 | `SupportTagProjectionSystem` | Sets the `movement.grounded` tag from last step's `SupportState`. |
+| 0 | `ImmersionSystem` | Brings the `Immersion` of each character that carries one up to date with where its last step left it; see "Swimming". |
+| 1 | `SupportTagProjectionSystem`, `ImmersionTagProjectionSystem` | Set the `movement.grounded` tag from last step's `SupportState`, and `movement.in_fluid` and `movement.submerged` from `Immersion`. |
 | 2 | `AbilitySystem` (AbilityKit) | Runs abilities: actions that ask the authority for something (fire, cast, interact). Jump is not one of them; see below. |
-| 3 | `ModeRequestCollectionSystem` | Consumes granted `movement.request.*` tags into the arbitrated transition mailbox. |
+| 3 | `ModeRequestCollectionSystem`, `SwimModeRequestSystem` | Consumes granted `movement.request.*` tags into the arbitrated transition mailbox; asks there for the swim mode, or for free again, as `Immersion` says. |
 | 4 | `LocomotionModeTransitionSystem` | Applies at most one mode transition per entity: exit old session, enter new, set the mode. |
 | 4a | `ModeTagProjectionSystem` | Sets the active mode's `movement.mode.*` tag to one stack and every other mode's to none. |
 | 5 | `AttributeResolveSystem`, then `MovementTuningResolutionSystem` | Resolves this tick's `ResolvedMovementTuning` from the profile layers against the current facts, mode, and tags. |
@@ -70,9 +71,9 @@ Components (all POD, `engine/include/movement/MovementComponents.h`):
 | Component | Written by | Read by | Notes |
 |-----------|-----------|---------|-------|
 | `SupportState` | `CharacterMoverPool::Drive` | locomotion, tuning resolution, gameplay | `Stable` / `Steep` / `None`, contact normal, surface entity, surface velocity. **`Steep` covers any touched-but-unsupported contact, including vertical walls** (Jolt `NotSupported` maps to it), so a wall graze surfaces the wall normal here. |
-| `Immersion` | volume systems | tuning resolution | Fraction of the capsule inside a volume. A fact, not a "swimming mode". |
+| `Immersion` | `SampleImmersion` only | tuning resolution, the swim mode, its two tags | How much of the capsule's height is under the surface of the fluid it is in, and which volume that is. A fact, not a "swimming mode". Opt-in: a character that meets fluid carries one because its content says so (`"Immersion": {}` in a prefab), and no other pays for it. Never replicated: it follows from where the character is and from volumes every machine loaded. |
 | `KinematicState` | `CharacterMoverPool::Drive` | locomotion | Full achieved world velocity, vertical channel included. A character that hit a wall does not keep the velocity it asked for. |
-| `MovementIntent` | the game's steering system, or AI | locomotion | World-space planar wish direction, magnitude = input strength, plus `Jump` and `Crouch` (held, not edge-triggered). Jump is the one discrete action carried here, because a client must be able to replay it from a tick's input alone; actions that wait on the authority are ability activations. The engine has no producer: turning actions into intent is game code (`templates/*/src/*SteeringSystem.cpp`), ordered by `OrderMovementAfterInput<T>`. |
+| `MovementIntent` | the game's steering system, or AI | locomotion | World-space planar wish direction, magnitude = input strength, the share of it that points up or down (`WishRise`, the look's pitch, which only a mode that climbs and dives reads), plus `Jump` and `Crouch` (held, not edge-triggered). Jump is the one discrete action carried here, because a client must be able to replay it from a tick's input alone; actions that wait on the authority are ability activations. The engine has no producer: turning actions into intent is game code (`templates/*/src/*SteeringSystem.cpp`), ordered by `OrderMovementAfterInput<T>`. `SteerAlong` (`movement/SteerAlong.h`) is the part they share: a stick pushed along an aim. |
 | `CharacterCrouch` | `StepCrouch` only | the motor's capsule, `AimOrigin`, cameras | How tall a character stands and crouches, and how far down it is. Opt-in; see "Crouching". |
 | `CharacterMovement` | transition system (Mode), spawn (Profile) | everything | The authored profile handle plus the current `LocomotionModeId`. |
 | `ResolvedMovementTuning` | `MovementTuningResolutionSystem` only | locomotion, action producers | This tick's coefficients. Nothing else writes it. |
@@ -104,8 +105,8 @@ A locomotion mode is a **registration, not a type**
 (`engine/include/movement/LocomotionMode.h`). Registering mints two gameplay
 tags — `movement.mode.<name>` (active) and `movement.request.<name>` — and
 optionally binds a session component whose add/remove the registry owns. A game
-module adds a mode without touching any engine system; `Free` is the only
-built-in.
+module adds a mode without touching any engine system; `Free` and `Swim` are the
+built-ins.
 
 ```cpp
 LocomotionModeRegistry& modes = world.GetResource<LocomotionModeRegistry>();
@@ -152,7 +153,8 @@ exit the old mode's session, enter the new one (converting the staged candidate
 if the mode has one), set `CharacterMovement::Mode`.
 
 The active tag is a projection of the mode, not a write of the transition.
-Each mode's active tag, and `movement.grounded`, is **projected**
+Each mode's active tag, `movement.grounded`, `movement.in_fluid` and
+`movement.submerged` are **projected**
 (`GameplayTagRegistry::SetProjected`): its projection is its only writer.
 `ModeTagProjectionSystem` sets the active mode's tag to exactly one
 contributed stack and every other mode's to none (`SetContribution`); it
@@ -175,8 +177,8 @@ Because the projection is the only writer, nothing else may hold the tag:
 The authority projects every character. A client projects only what it
 predicts: it knows no other character's mode (`CharacterMovement::Mode` is
 owner-only), so another peer's character keeps the tags the authority's own
-projection sent. `SupportTagProjectionSystem` follows the same rules for
-`movement.grounded`.
+projection sent. `SupportTagProjectionSystem` and `ImmersionTagProjectionSystem`
+follow the same rules.
 
 A request tag is not projected: it is a one-tick mailbox content may author,
 consumed whole (`Erase`).
@@ -443,6 +445,41 @@ gets shorter while `MovementIntent::Crouch` is held, from `standing_height` to
 - **Over a network** the intent is replayed with the rest, so a client's own
   character crouches at once. Others are shown at the height the server sent.
 - **Saves** keep how far down it is. One that names an arrival does not.
+
+### Swimming
+
+A character that carries an `Immersion` and whose movement profile has a `swim` block
+swims in a `FluidVolume` (`docs/physics/fluid-volumes.md`) deep enough for it. Without the
+block it walks on the bottom, with its profile's layers for `immersion_at_least`.
+
+```json
+"swim": { "enter_immersion": 0.7, "leave_immersion": 0.55,
+          "float_immersion": 0.85, "climb_out_height": 0.3 }
+```
+
+- **When.** `SwimModeFor` (`movement/SwimLocomotion.h`) answers the mode to be in. It is
+  `movement.mode.swim` from `enter_immersion` down, until the character is shallower than
+  `leave_immersion` or stands on ground where it would not have begun to swim. It moves a
+  character between the free and swim modes only, and leaves any other mode alone.
+- **Where.** It goes along its wish with the wish's rise, so it swims where the player
+  looks, and a held jump rises. Wholly under, its strokes also keep its depth, so nothing
+  pulls it off that line. How fast, and how the fluid slows it, are the ordinary
+  coefficients, so a profile gives the mode a layer with a `drag` and a `max_speed`.
+- **Floating.** Weight is cancelled as far as the body is under and settles it with
+  `float_immersion` of it under. It does not push itself any higher than that.
+- **Climbing out.** A held jump, with the wish against a ledge no more than
+  `climb_out_height` over the surface and room to stand there, throws it up onto the
+  ledge. The speed is worked out from the height and gravity.
+- **The flow** of the volume carries it, as moving ground carries a walker. A character
+  that stands on the bottom is not carried.
+- **Over a network** it is predicted. `Immersion` is sampled at the head of a step, live,
+  replayed and dilated alike, and a replayed step asks `SwimModeFor` itself, so ticks run
+  again after a correction swim from where the correction put the character.
+
+`movement.in_fluid` is on a character while any of it is under, and
+`movement.submerged` while all of it is. What that does to breath, health or abilities is
+a game's content. Neither is projected again inside a replay, so a tuning layer conditions
+on `immersion_at_least` or the mode instead.
 
 ## Held motion
 

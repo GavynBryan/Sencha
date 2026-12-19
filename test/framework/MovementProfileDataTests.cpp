@@ -9,6 +9,7 @@
 
 #include <optional>
 #include <span>
+#include <string>
 #include <variant>
 
 namespace
@@ -461,4 +462,40 @@ TEST(MovementProfileData, ModeSustainUsesBoundTagIds)
     EXPECT_FALSE(MovementModeSustainMatches(*bound.Profile, LocomotionModeId{2}, active));
     active.Grant(*volume);
     EXPECT_TRUE(MovementModeSustainMatches(*bound.Profile, LocomotionModeId{2}, active));
+}
+
+TEST(MovementProfileData, ASwimBlockIsReadAndWithoutOneThereIsNone)
+{
+    DataAssetTypeRegistry types;
+    DataSchemaRegistry schemas;
+    const auto swims = CompileProfile(types, schemas, R"({
+        "name": "test", "layers": [], "swim": { "enter_immersion": 0.8, "climb_out_height": 0.5 }
+    })");
+    ASSERT_NE(swims, nullptr);
+    ASSERT_TRUE(swims->Swim.has_value());
+    EXPECT_FLOAT_EQ(swims->Swim->EnterImmersion, 0.8f);
+    EXPECT_FLOAT_EQ(swims->Swim->LeaveImmersion, SwimTuning{}.LeaveImmersion);
+    EXPECT_FLOAT_EQ(swims->Swim->ClimbOutHeight, 0.5f);
+
+    GameplayTagRegistry tags;
+    const MovementProfileBindResult bound =
+        BindMovementProfile(*swims, tags, [](std::string_view) { return LocomotionModeId{}; });
+    ASSERT_TRUE(bound.IsValid()) << bound.Error;
+    EXPECT_TRUE(bound.Profile->Swim.has_value());
+
+    const auto walks = CompileProfile(types, schemas, R"({ "name": "test", "layers": [] })");
+    ASSERT_NE(walks, nullptr);
+    EXPECT_FALSE(walks->Swim.has_value());
+}
+
+TEST(MovementProfileData, ASwimBlockThatCouldNotSettleIsRefused)
+{
+    DataAssetTypeRegistry types;
+    DataSchemaRegistry schemas;
+    for (const char* swim : { R"({ "leave_immersion": 0.8 })", R"({ "leave_immersion": 0 })",
+                              R"({ "float_immersion": 0.5 })" })
+    {
+        const std::string json = std::string(R"({ "name": "test", "layers": [], "swim": )") + swim + "}";
+        EXPECT_EQ(CompileProfile(types, schemas, json), nullptr) << swim;
+    }
 }
