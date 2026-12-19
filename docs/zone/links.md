@@ -144,8 +144,8 @@ origin:
 
 | | 200 m | 1 km | 4 km | 8 km |
 |---|---|---|---|---|
-| A character walking 4 m through at 4.5 m/s | 0.6 mm | 2 mm | 8 mm | 7 cm |
-| The same at 0.6 m/s | 6 mm | 8 mm | 4 cm | 7 cm |
+| A character walking 4 m through at 4.5 m/s | 0.5 mm | 1.3 mm | 4 mm | 1.4 cm |
+| The same at 0.6 m/s | 3 mm | 7 mm | 2 cm | 11 cm |
 | Where a ray through a link hits | 0.07 mm | 0.4 mm | 1.5 mm | 2.7 mm |
 | Where a swept ball through a link hits | 1 mm | 2 mm | 8 mm | 2 cm |
 | Where a camera's boom or a segment lands | 0.07 mm | 0.4 mm | 1.4 mm | 2.7 mm |
@@ -154,7 +154,9 @@ origin:
 A character's share is its own steps, each rounded, link or no link: it builds up
 before it reaches the opening. Slow enough, that can make it cross a tick sooner or
 later, and the exit then places it up to 6 cm from where the other tick would
-have, as it does at the origin for a start 5 mm nearer. The mapping adds two
+have, as it does at the origin for a start 5 mm nearer. One that leaves along the
+side of an exit is held back by its edge on some ticks, at the origin too, and
+rounding picks which: it ends within a tick's travel of the same place. The mapping adds two
 positions of the apertures' own size, so its image is off by a few spacings at
 the farther end. Particles cross the same apertures as at the origin, and on
 workers exactly as on one thread.

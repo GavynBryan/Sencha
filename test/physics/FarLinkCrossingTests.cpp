@@ -44,6 +44,8 @@ namespace
         int Ticks = 60;
         std::uint32_t Directions = DockDirectionBoth;
         bool ExitBlocked = false;
+        // Metres it may be off by besides rounding.
+        double Slack = 0.0;
     };
 
     struct Outcome
@@ -78,14 +80,24 @@ namespace
     {
         std::vector<Journey> all;
         for (const float speed : { 0.6f, 4.5f, 20.0f, 49.0f })
-            for (const float degrees : { 0.0f, 60.0f })
+            for (const float degrees : { 0.0f, 45.0f })
             {
                 const Vec3d heading(std::sin(ToRadians(degrees)), 0.0f, std::cos(ToRadians(degrees)));
                 all.push_back({ .Name = std::format("at {} m/s, {} degrees off head on", speed, degrees),
-                                .Start = Vec3d(-0.9f * heading.X, 0.1f, -1.137f),
+                                .Start = Vec3d(-1.137f * heading.X / heading.Z, 0.1f, -1.137f),
                                 .Velocity = [=](int, const auto&) { return heading * speed; },
                                 .Ticks = static_cast<int>(kMetresWalked / (speed * kDt)) + 1 });
             }
+        // At 60 degrees the edge of the exit holds it back on some ticks, and rounding picks which comes first.
+        for (const float speed : { 4.5f, 20.0f })
+        {
+            const Vec3d heading(0.866f, 0.0f, 0.5f);
+            all.push_back({ .Name = std::format("out along the side of the opening at {} m/s", speed),
+                            .Start = Vec3d(-0.78f, 0.1f, -1.137f),
+                            .Velocity = [=](int, const auto&) { return heading * speed; },
+                            .Ticks = static_cast<int>(kMetresWalked / (speed * kDt)) + 1,
+                            .Slack = speed * kDt });
+        }
         const Push pushThenRestThenLeave = [](int tick, const auto&) {
             return tick < 60 ? Vec3d(0.3f, 0.0f, 3.0f) : tick < 90 ? Vec3d::Zero() : Vec3d(0.0f, 0.0f, -2.0f);
         };
@@ -124,7 +136,8 @@ namespace
         return all;
     }
 
-    void ExpectTheSameJourney(const Outcome& near, const Outcome& far, float metres, const std::string& what)
+    void ExpectTheSameJourney(const Outcome& near, const Outcome& far, float metres, double slack,
+                              const std::string& what)
     {
         EXPECT_EQ(far.Steps.back().Crossings, near.Steps.back().Crossings) << what;
         EXPECT_EQ(far.Stats.Commits, near.Stats.Commits) << what;
@@ -147,7 +160,7 @@ namespace
             }
             const double steps = static_cast<double>(tick) + 1.0;
             ASSERT_LT(far.Steps[tick].At.DistanceTo(near.Steps[tick].At),
-                      crossedATickApart ? 0.1 : 0.001 + (16.0 + 3.0 * steps) * spacing)
+                      slack + (crossedATickApart ? 0.07 : 0.0) + 0.001 + (16.0 + steps) * spacing)
                 << what << ", tick " << tick;
         }
     }
@@ -165,11 +178,11 @@ TEST_P(FarLinkCrossing, EveryJourneyGoesAsItDoesAtTheOrigin)
         for (const float metres : { 200.0f, 1000.0f, 2000.0f, 4000.0f, 8000.0f })
         {
             const Vec3d out = PlaceOut(metres, 0);
-            ExpectTheSameJourney(near, Travel(GetParam(), journey, out, -out), metres,
+            ExpectTheSameJourney(near, Travel(GetParam(), journey, out, -out), metres, journey.Slack,
                                  std::format("{}, both ends {} m out", journey.Name, metres));
         }
         ExpectTheSameJourney(near, Travel(GetParam(), journey, PlaceOut(4000.0f, 1), Vec3d::Zero()), 4000.0f,
-                             journey.Name + ", one end 4 km out");
+                             journey.Slack, journey.Name + ", one end 4 km out");
     }
 }
 
