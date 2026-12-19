@@ -95,7 +95,7 @@ void PauseMenu::Open()
     if (IsOpen())
         return;
 
-    Pause.Request(PausePhase::Paused);
+    Pause.Request(PauseSource::Shell, PauseWhileOpen);
 
     OpenPage root;
     root.ModelName = kRootModel;
@@ -117,7 +117,14 @@ void PauseMenu::Close()
 {
     while (!Pages.empty())
         CloseTop();
-    Pause.Request(PausePhase::Playing);
+    Pause.Request(PauseSource::Shell, PauseRequest::None);
+}
+
+void PauseMenu::SetPauseWhileOpen(PauseRequest request)
+{
+    PauseWhileOpen = request;
+    if (IsOpen())
+        Pause.Request(PauseSource::Shell, request);
 }
 
 void PauseMenu::Push(Page page)
@@ -219,7 +226,7 @@ void PauseMenu::Dispatch(PauseCommandId command)
     }
 }
 
-void PauseMenu::Update(RuntimeFrameLoop& runtime, InputContextSet& contexts)
+void PauseMenu::Update()
 {
     if (!Pages.empty() && Pages.back().Screen.IsValid())
     {
@@ -260,11 +267,6 @@ void PauseMenu::Update(RuntimeFrameLoop& runtime, InputContextSet& contexts)
         ResumeRequested = false;
         Close();
     }
-
-    // The transition, resolved here because this is the second of the two
-    // points it can be: a Resume drained above lands in the same frame rather
-    // than the next one.
-    (void)Pause.Apply(runtime, contexts);
 
     PublishTop();
 }

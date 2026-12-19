@@ -63,6 +63,20 @@ bool DebugOverlayInput::HandleEvent(const SDL_Event& event)
 	return IsPointerKeyOrTextEvent(event);
 }
 
+bool DebugOverlayInput::HandleBack(bool windowHasFocus)
+{
+	if (!windowHasFocus || Mode() == DebugOverlayMode::Hidden)
+		return false;
+	if (ImGuiInput.IsPopupOpen())
+	{
+		ImGuiInput.CloseInnermostPopup();
+		return true;
+	}
+	Debug.Close();
+	ReleaseInputIfClosed();
+	return true;
+}
+
 void DebugOverlayInput::EndPointerGesture()
 {
 	ImGuiInput.ForgetHeldInput();

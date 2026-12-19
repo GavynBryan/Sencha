@@ -139,8 +139,11 @@ void KyusuApp::OnConfigure(GameConfigureContext& ctx)
     // only where client decorations are unavailable.
     ctx.Config.Window.ClientDecorations = true;
     // An editor is a tool, not an application a player sits in front of: no
-    // pause shell, no options page, no Back action reading its Escape.
+    // pause menu and no options page. Escape is Kyusu's own, except that it
+    // closes the debug overlay while that is open.
     ctx.Config.Runtime.ApplicationShell = false;
+    // Its viewports are not a game to stop.
+    ctx.Config.Console.PauseOnOpen = false;
     // The project session mounts the project's content roots into the engine's
     // stack; the runtime's default mount of `assets` beside the working
     // directory would be the wrong directory.

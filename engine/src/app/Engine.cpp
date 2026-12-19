@@ -59,6 +59,7 @@
 #include <app/EngineConsoleBuiltins.h>
 #include <app/PauseInputSystem.h>
 #include <input/InputActionResolveSystem.h>
+#include <input/InputContextSet.h>
 #include <input/InputRegistration.h>
 #include <core/console/CVarArchive.h>
 #include <core/console/ConsoleTranscript.h>
@@ -143,6 +144,12 @@ namespace
     bool PresentsAWindow(const EngineConfig& config)
     {
         return config.Window.GraphicsApi != WindowGraphicsApi::None;
+    }
+
+    // A window can have the debug overlay in it, which closes on Back.
+    bool ReadsBackAction(const EngineConfig& config)
+    {
+        return config.Runtime.ApplicationShell || PresentsAWindow(config);
     }
 
     void RequireWholeKit(bool vocabulary, bool systems, std::string_view kit, std::string_view install,
@@ -498,6 +505,7 @@ void Engine::Shutdown()
     RuntimeWorldState.reset();
 #ifdef SENCHA_ENABLE_DEBUG_UI
     // The renderer owns the feature; only the borrowed view is cleared here.
+    DebugOverlayBack.Reset();
     DebugOverlayFeature = nullptr;
     PendingDebugPanels.clear();
 #endif
@@ -886,6 +894,14 @@ bool Engine::DebugOverlayTakesInput() const
 #else
     return false;
 #endif
+}
+
+void Engine::ApplyPauseRequests()
+{
+    PauseStateInstance.Request(PauseSource::Diagnostics,
+                               DebugOverlayPauseRequest(DebugOverlayTakesInput(), Configuration.Console));
+    PauseStateInstance.SetSessionLive(NetState != nullptr && NetState->Role() != NetSessionRole::Standalone);
+    PauseStateInstance.Apply(RuntimeLoop, RuntimeWorldState->Entities().TryGetResource<InputContextSet>());
 }
 
 void Engine::ApplyPointerCapture()
@@ -1537,9 +1553,7 @@ int Engine::Run(Game& game)
     (void)RegisterResponsesSystem(EngineSystems, RuntimeWorldState->Entities(), RuntimeLoop.GetSimulationClock(),
                                   *VerbDispatcherState, QueryDispatcherState.get(), &ContentState->Assets().Registry,
                                   &ContentState->Assets().DataAssets, console.Registry(), LoggingState);
-    // The shell's Back reader goes with the shell: a host that composes no
-    // menu must not have Escape flipping a pause state nothing presents.
-    if (Configuration.Runtime.ApplicationShell)
+    if (ReadsBackAction(Configuration))
     {
         EngineSystems.Register<PauseInputSystem>(PauseStateInstance, BackRouterInstance);
         EngineSystems.After<PauseInputSystem, InputActionResolveSystem>();
@@ -2027,10 +2041,21 @@ void Engine::CreateDebugOverlay()
     PendingDebugPanels.clear();
     DebugOverlayFeature = static_cast<ImGuiDebugOverlay*>(
         GraphicsState->MainRenderer.AddFeature(std::move(overlay)));
+    OfferBackToDebugOverlay();
 #endif
 }
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
+void Engine::OfferBackToDebugOverlay()
+{
+    // The renderer may have refused to set the overlay up.
+    if (DebugOverlayFeature == nullptr)
+        return;
+    DebugOverlayBack = BackRouterInstance.AddConsumer("debug_overlay", BackPriority::Diagnostics, [this] {
+        return DebugOverlayFeature->Input().HandleBack(PrimaryWindowFocused);
+    });
+}
+
 void Engine::AddDebugPanel(std::unique_ptr<IDebugPanel> panel)
 {
     if (panel == nullptr)
