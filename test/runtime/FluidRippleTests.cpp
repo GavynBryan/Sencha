@@ -14,7 +14,6 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <math/Angle.h>
-#include <math/geometry/3d/Frustum.h>
 #include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
@@ -23,12 +22,14 @@
 #include <physics/components/FluidVolume.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileRegistration.h>
-#include <render/CameraProjection.h>
+#include <render/FluidRippleMap.h>
 #include <render/FluidRipples.h>
+#include <render/extract/Camera.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
+#include <cmath>
 #include <memory>
 #include <span>
 #include <string>
@@ -43,12 +44,19 @@ FluidRipple Ring(float strength, const Vec3d& centre = Vec3d::Zero(), double sta
     return { .Centre = centre, .Radius = 0.3f, .Strength = strength, .StartedAt = startedAt };
 }
 
-// Straight down from 10 m over the origin.
-Frustum LookingDown()
+CameraRenderData EyeAt(const Vec3d& position, const Quatf& rotation)
 {
-    const Transform3f eye{ Vec3d(0.0f, 10.0f, 0.0f), Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(-90.0f)), Vec3d::One() };
-    return Frustum::FromViewProjection(MakeVulkanPerspective(ToRadians(60.0f), 1.0f, 0.1f, 100.0f)
-                                       * eye.ToMat4().AffineInverse());
+    CameraRenderData eye;
+    eye.Position = position;
+    eye.View = Transform3f{ position, rotation, Vec3d::One() }.ToMat4().AffineInverse();
+    return eye;
+}
+
+// Where the map has a world point, in metres from its corner.
+Vec2d PlaceOn(const FluidRippleMap& map, const Vec3d& point)
+{
+    const Vec4 at(point.X, point.Y, point.Z, 1.0f);
+    return Vec2d(map.U.Dot(at), map.V.Dot(at)) * FluidRippleMap::kMetres;
 }
 
 // What a splash's presentation ran with.
@@ -176,15 +184,15 @@ struct Pools
 TEST(FluidRipples, ARingSpreadsAndLowersUntilItIsSpent)
 {
     const FluidRipple ring = Ring(0.8f);
-    GpuFluidRipple last = RingAt(ring, 0.0);
+    FluidRippleShape last = ShapeAt(ring, 0.0);
     for (double seconds = 0.25; StrengthLeft(ring, seconds) > 0.0f; seconds += 0.25)
     {
-        const GpuFluidRipple now = RingAt(ring, seconds);
-        EXPECT_GT(now.CentreFront.W, last.CentreFront.W);
-        EXPECT_LT(now.Wave.X, last.Wave.X);
+        const FluidRippleShape now = ShapeAt(ring, seconds);
+        EXPECT_GT(now.Front, last.Front);
+        EXPECT_LT(now.Slope, last.Slope);
         last = now;
     }
-    EXPECT_EQ(RingAt(ring, 10.0).Wave.X, 0.0f);
+    EXPECT_EQ(ShapeAt(ring, 10.0).Slope, 0.0f);
     EXPECT_GT(StrengthLeft(ring, 1.0), StrengthLeft(Ring(0.2f), 1.0)) << "a harder one outlasts a weaker";
 }
 
@@ -203,16 +211,47 @@ TEST(FluidRipples, PastItsCapacityTheWeakestGoes)
     EXPECT_EQ(ripples.All().size(), 1u) << "the spent ones made room";
 }
 
-TEST(FluidRipples, AViewDrawsTheOnesThatLookLargestAndNoneOutOfSight)
+TEST(FluidRippleMap, ItHoldsTheRingsThatReachItWhereTheyStand)
 {
-    std::vector<FluidRipple> ripples(kMaxViewFluidRipples + 4, Ring(0.2f));
-    ripples.push_back(Ring(0.9f, Vec3d(1.0f, 0.0f, 0.0f)));
-    ripples.push_back(Ring(1.0f, Vec3d(80.0f, 0.0f, 0.0f)));
-    const FluidRippleSet shown = RipplesInView(ripples, Vec3d(0.0f, 10.0f, 0.0f), LookingDown(), 0.1);
-    ASSERT_EQ(shown.Count, kMaxViewFluidRipples);
-    EXPECT_EQ(shown.Rings[0].CentreFront.X, 1.0f);
-    for (std::uint32_t index = 1; index < shown.Count; ++index)
-        EXPECT_EQ(shown.Rings[index].CentreFront.X, 0.0f);
+    const std::vector<FluidRipple> ripples{ Ring(0.5f, Vec3d(3.0f, 2.0f, -5.0f)), Ring(0.5f, Vec3d(200.0f, 0.0f, 0.0f)),
+                                            Ring(0.5f, Vec3d::Zero(), -20.0) };
+    FluidRippleMap map;
+    map.LayOut(ripples, EyeAt(Vec3d(0.0f, 1.0f, 0.0f), Quatf::Identity()), Vec3d::Up());
+    ASSERT_EQ(map.Rings.size(), 1u) << "the one out of reach and the one spent are not drawn";
+    const Vec2d place = PlaceOn(map, ripples[0].Centre);
+    EXPECT_NEAR(map.Rings[0].CentreU, place.X, 1e-3f);
+    EXPECT_NEAR(map.Rings[0].CentreV, place.Y, 1e-3f);
+}
+
+TEST(FluidRippleMap, ItsMiddleLiesAheadOfTheEyeAndUnderOneThatLooksDown)
+{
+    const float half = 0.5f * FluidRippleMap::kMetres;
+    const float texel = FluidRippleMap::kMetres / static_cast<float>(FluidRippleMap::kTexels);
+    const Vec3d position(7.0f, 10.0f, 4.0f);
+    FluidRippleMap map;
+    map.LayOut({}, EyeAt(position, Quatf::Identity()), Vec3d::Up());
+    const Vec2d ahead = PlaceOn(map, position + Vec3d::Forward() * FluidRippleMap::kAheadMetres);
+    EXPECT_NEAR(ahead.X, half, texel * 1.01f);
+    EXPECT_NEAR(ahead.Y, half, texel * 1.01f);
+
+    map.LayOut({}, EyeAt(position, Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(-90.0f))), Vec3d::Up());
+    const Vec2d under = PlaceOn(map, position);
+    EXPECT_NEAR(under.X, half, texel * 1.01f);
+    EXPECT_NEAR(under.Y, half, texel * 1.01f);
+}
+
+TEST(FluidRippleMap, ItMovesByWholeTexelsSoRingsDoNotShimmer)
+{
+    const float texel = FluidRippleMap::kMetres / static_cast<float>(FluidRippleMap::kTexels);
+    const Vec3d point(1.0f, 0.0f, -2.0f);
+    FluidRippleMap before;
+    before.LayOut({}, EyeAt(Vec3d::Zero(), Quatf::Identity()), Vec3d::Up());
+    FluidRippleMap after;
+    after.LayOut({}, EyeAt(Vec3d(0.33f, 0.0f, -0.71f), Quatf::Identity()), Vec3d::Up());
+    const Vec2d moved = (PlaceOn(after, point) - PlaceOn(before, point)) / texel;
+    EXPECT_NEAR(moved.X, std::round(moved.X), 0.02f);
+    EXPECT_NEAR(moved.Y, std::round(moved.Y), 0.02f);
+    EXPECT_NE(std::round(moved.X), 0.0f);
 }
 
 TEST(FluidDisturbances, AProjectileRingsTheSurfaceOnceWhereItGoesIn)

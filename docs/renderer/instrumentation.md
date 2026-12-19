@@ -141,6 +141,7 @@ which is how the off path pays nothing.
 | `Particles` | `ParticleRenderFeature::OnDraw`, only on a frame with particles to draw |
 | `ParticleMeshes` | `ParticleMeshRenderFeature::OnDraw`, only on a frame with mesh particles to draw |
 | `LinkedViews` | `LinkedViewRenderFeature::OnDraw`, around every linked view together, only on a frame that draws one |
+| `FluidRipples` | `FluidRippleMapPass::Record`, only on a frame with rings on a fluid |
 
 Each scope is also wrapped in a `VK_EXT_debug_utils` label with the same name,
 so a RenderDoc or Nsight capture shows the same tree. Pipelines are given object

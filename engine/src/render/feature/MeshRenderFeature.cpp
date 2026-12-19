@@ -24,7 +24,8 @@ MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
                                      std::shared_ptr<LightBindings> bindings,
                                      const SkinnedMeshCache* skinnedMeshes,
                                      std::shared_ptr<const SkinnedPoseFrameData> skinnedPoses,
-                                     ProbeVolumeSet* probes)
+                                     ProbeVolumeSet* probes,
+                                     const FluidRippleMap* ripples)
     : View(view)
     , Meshes(&meshes)
     , SkinnedMeshes(skinnedMeshes)
@@ -32,6 +33,7 @@ MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
     , Bindings(std::move(bindings))
     , SkinnedPoses(std::move(skinnedPoses))
     , Probes(probes)
+    , Ripples(ripples)
 {
 }
 
@@ -40,6 +42,7 @@ bool MeshRenderFeature::Setup(const RenderFeatureServices& services)
     Instrumentation = services.Instrumentation;
     Pass.Setup(*services.Backend, *Bindings);
     Pass.SetSkinnedPoses(SkinnedPoses.get());
+    Pass.SetFluidRipples(Ripples);
     // The pass degrades to inert when the lighting bindings are unusable,
     // which is a deliberate policy: the frame still presents. That is not a
     // setup failure.
@@ -71,8 +74,7 @@ MeshForwardPass::DrawContext MeshRenderFeature::ContextOf(const RenderViewFrame&
              .Queue = view.Queue,
              .Meshes = *Meshes,
              .Materials = *Materials,
-             .SkinnedMeshes = SkinnedMeshes,
-             .Ripples = std::span(view.Ripples.Rings).first(view.Ripples.Count) };
+             .SkinnedMeshes = SkinnedMeshes };
 }
 
 void MeshRenderFeature::RecordView(const RenderFrame& frame, std::size_t, const RenderViewFrame& view,

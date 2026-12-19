@@ -3273,10 +3273,10 @@ gains `DepthSampler` and `RenderTargetView` `DepthBindlessIndex`. No save or wir
 
 ## v149
 
-A fluid answers what moves in it. `FluidVolume` gains `splash_cue`, and `sencha.fluid_surface` draws the rings held in
+A fluid answers what moves in it. `FluidVolume` gains `splash_cue`, and `sencha.fluid_surface` shows the rings held in
 the new `FluidRipples` (`render/FluidRipples.h`), which `FluidDisturbanceSystem` (`app/FluidDisturbanceSystem.h`, new)
-adds. The view block gains them (7648 to 8160 bytes), so a module's material shaders recompile,
-and `EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 72 KiB. `sencha.fluid_film`
+adds. `FluidRippleRenderFeature` draws them into a `FluidRippleMap` (both new), whose index and place the view block
+gains (7648 to 7680 bytes), so a module's material shaders recompile. `GpuScope` gains `FluidRipples`. `sencha.fluid_film`
 (`render/post/FluidFilmEffect.h`, new) eases an eye through a surface, and `SubmergedEffectParams` gains `Seconds`.
 A swimmer with `float_immersion` below 1 stays where it stops once wholly under, where it rose before, and the field defaults to
 0.8. `PresentCameraView` takes the view's aspect, `NearPlaneReach` replaces `NearPlaneClearance`, and

@@ -61,6 +61,14 @@ struct ColorBlendAttachmentDesc
     bool operator==(const ColorBlendAttachmentDesc&) const = default;
 };
 
+// Adds what is drawn to what the target holds.
+[[nodiscard]] constexpr ColorBlendAttachmentDesc AdditiveBlend()
+{
+    return { .BlendEnable = true,
+             .SrcColor = VK_BLEND_FACTOR_ONE, .DstColor = VK_BLEND_FACTOR_ONE,
+             .SrcAlpha = VK_BLEND_FACTOR_ONE, .DstAlpha = VK_BLEND_FACTOR_ONE };
+}
+
 // Stencil state, for a pipeline that writes or tests a clip mask. Front and back
 // share one description: nothing using this is culled, so a per-face split would
 // be two names for the same value.

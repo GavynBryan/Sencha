@@ -34,6 +34,7 @@ constexpr std::array kGpuScopeNames{
     "Particles",
     "ParticleMeshes",
     "LinkedViews",
+    "FluidRipples",
 };
 static_assert(kGpuScopeNames.size() == static_cast<std::size_t>(GpuScope::Count));
 }

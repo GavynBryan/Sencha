@@ -2,13 +2,10 @@
 
 #include <math/Vec.h>
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <vector>
-
-struct Frustum;
 
 // A ring spreading over a fluid's surface from where something disturbed it
 // (docs/physics/fluid-volumes.md, "What it shows of what moves in it").
@@ -41,28 +38,17 @@ private:
 // How much of a ring's height is left at `seconds`: 0 once it is spent.
 [[nodiscard]] float StrengthLeft(const FluidRipple& ripple, double seconds);
 
-// The std140 twin of GpuFluidRipple in mesh_view.glsli.
-struct GpuFluidRipple
+// A ring's wave at one moment, in metres and radians a metre.
+struct FluidRippleShape
 {
-    // World centre, then how far out the ring has got.
-    Vec4 CentreFront;
-    // Its steepest slope, radians a metre, half its width, and one unused.
-    Vec4 Wave;
-};
-static_assert(sizeof(GpuFluidRipple) == 32);
+    // How far out it has got, and half its width.
+    float Front = 0.0f;
+    float HalfWidth = 0.0f;
+    // The steepest it leans a surface.
+    float Slope = 0.0f;
+    float WaveNumber = 0.0f;
 
-// The most rings one view draws: every fluid pixel tests each of them.
-inline constexpr std::uint32_t kMaxViewFluidRipples = 16;
-
-struct FluidRippleSet
-{
-    std::array<GpuFluidRipple, kMaxViewFluidRipples> Rings{};
-    std::uint32_t Count = 0;
+    [[nodiscard]] float Reach() const { return Front + HalfWidth; }
 };
 
-[[nodiscard]] GpuFluidRipple RingAt(const FluidRipple& ripple, double seconds);
-
-// The rings a view from `eye` sees at `seconds`: where there are more than it draws, those that
-// look largest.
-[[nodiscard]] FluidRippleSet RipplesInView(std::span<const FluidRipple> ripples, const Vec3d& eye,
-                                           const Frustum& view, double seconds);
+[[nodiscard]] FluidRippleShape ShapeAt(const FluidRipple& ripple, double seconds);

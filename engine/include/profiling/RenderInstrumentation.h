@@ -52,6 +52,8 @@ enum class GpuScope : std::uint8_t
     ParticleMeshes,
     // Every linked view the frame draws, together (LinkedViewRenderFeature).
     LinkedViews,
+    // The rings on fluids, into their map (FluidRippleRenderFeature).
+    FluidRipples,
     Count
 };
 

@@ -57,7 +57,7 @@ enum class RenderPhase : uint8_t
 
 | Phase | Rendering scope | Used by |
 |---|---|---|
-| `Offscreen` | none is opened. The feature owns its own passes, targets, and image barriers | `ShadowRenderFeature`, `SkinnedPoseRenderFeature`, `UiTextureRenderFeature`, `EditorRenderFeature` |
+| `Offscreen` | none is opened. The feature owns its own passes, targets, and image barriers | `ShadowRenderFeature`, `SkinnedPoseRenderFeature`, `UiTextureRenderFeature`, `FluidRippleRenderFeature`, `LinkedViewRenderFeature`, `EditorRenderFeature` |
 | `MainColor` | the scene target plus depth scope is already open | `SkyRenderFeature`, `ParticleMeshRenderFeature`, `MeshRenderFeature`, `LinkedViewCompositeFeature` |
 | `Blended` | the scene target is open, over every opaque surface. The depth is tested and not written; when a feature here answers `SamplesSceneDepth`, the scope is one of its own and `FrameContext::SceneDepthBindless` names the depth | `BlendedMeshRenderFeature`, `ParticleRenderFeature` |
 | `Post` | none is opened. The feature owns its own passes, reading the scene through `FrameContext` | `PostRenderFeature` |
@@ -143,6 +143,13 @@ the view has a shader registered with `SamplesSceneDepth`
 
 These features wrap their `OnDraw` body in a `CpuScopeTimer` and, when the mode
 is Gpu or above, in a debug label plus a GPU timestamp scope.
+
+### `FluidRippleRenderFeature` (Offscreen)
+
+Draws the frame's `FluidRippleMap`, which `DefaultRenderPipeline::ExtractFluidRipples` lays out around the main
+camera. Every view's meshes sample it, so the mesh and linked view features declare a dependency on it. With no
+rings nothing is drawn, and the map's `TextureIndex` says there is nothing to sample
+([fluid-volumes.md](../physics/fluid-volumes.md#what-it-shows-of-what-moves-in-it)).
 
 ### `DebugLineRenderFeature` (MainColor)
 

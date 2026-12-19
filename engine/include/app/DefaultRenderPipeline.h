@@ -8,6 +8,7 @@
 #include <render/extract/DebugLineExtraction.h>
 #include <render/extract/LightExtractionSystem.h>
 #include <render/extract/ParticleExtraction.h>
+#include <render/FluidRippleMap.h>
 #include <render/MaterialCache.h>
 #include <render/OutputTransformParams.h>
 #include <render/outline/OutlineFrame.h>
@@ -109,7 +110,6 @@ private:
 
     void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
-    // For every view, so once their cameras are known.
     void ExtractFluidRipples(const World& world);
 
     // Empties every per-frame collection the features read. Runs before any
@@ -127,6 +127,7 @@ private:
     const PostEffectCatalog* PostEffects = nullptr;
     PostEffectFrame PostEffectsThisFrame;
     OutlineFrame Outlines;
+    FluidRippleMap Ripples;
     // The frame's skinned instances and their palettes. Extraction fills it,
     // the Offscreen pose feature poses them, the mesh feature draws them; the
     // shared pointer is the channel between the two features.

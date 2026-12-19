@@ -124,8 +124,10 @@ none. How hard a ring is grows with the thing's speed and the root of its mass (
 A character counts as 75 kg, and a projectile, or a body that authors no mass, weighs what water its size would.
 
 Rings (`render/FluidRipples.h`) are kept in world space, spread at the speed of waves their length and die
-away. `sencha.fluid_surface` leans its surface by them, so they show in its reflection, its glints and its foam's
-light; a surface with another shader shows none.
+away. Each frame they are drawn once into one texture, `FluidRippleMap` (`render/FluidRippleMap.h`), which holds
+how far they lean a level surface over a 48 m square around the main camera. `sencha.fluid_surface` samples it,
+so a ring shows in its reflection, its glints and its foam, and costs the same however many there are; a surface
+with another shader samples it with `LeanOfRipples` (`fluid_ripples.glsli`).
 
 Something that goes through hard enough also throws a splash: the volume's `splash_cue` is presented at that
 point, along the surface's normal, with how hard it was as the port `strength`
@@ -137,6 +139,8 @@ prop, are never replicated or saved, and never change the simulation.
 
 ## Limits
 
+- Rings show only within the map's square, 40 m ahead of the main camera and 8 m behind it, in every view. The map
+  has no height, so where one pool lies straight over another each shows both's rings.
 - A fluid volume does not continue through a world link, and a room seen through one takes the
   main view's fluid (`docs/deferred.md`, "A linked view of another fluid").
 - Its surface is flat, whatever its rings make it look like, and does not move by itself. Moving or turning the entity moves it.

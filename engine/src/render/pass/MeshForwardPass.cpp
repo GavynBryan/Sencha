@@ -216,16 +216,14 @@ static_assert(offsetof(MeshViewUniforms, DebugView)
                      + sizeof(GpuProbeVolume) * kMaxActiveProbeVolumes);
 static_assert(offsetof(MeshViewUniforms, LightImageCount)
               == offsetof(MeshViewUniforms, LightCount) + sizeof(std::uint32_t));
-static_assert(offsetof(MeshViewUniforms, LightImages)
+static_assert(offsetof(MeshViewUniforms, FluidRippleU)
               == offsetof(MeshViewUniforms, DebugView) + 4 * sizeof(std::uint32_t));
+static_assert(offsetof(MeshViewUniforms, LightImages)
+              == offsetof(MeshViewUniforms, FluidRippleU) + 2 * sizeof(Vec4));
 static_assert(offsetof(MeshViewUniforms, OpeningCuts)
               == offsetof(MeshViewUniforms, LightImages) + sizeof(GpuLightImage) * kMaxLightImages);
-static_assert(offsetof(MeshViewUniforms, FluidRipples)
-              == offsetof(MeshViewUniforms, OpeningCuts) + sizeof(OpeningCut) * kMaxOpeningCuts);
 static_assert(sizeof(MeshViewUniforms)
-              == offsetof(MeshViewUniforms, FluidRipples) + sizeof(GpuFluidRipple) * kMaxViewFluidRipples);
-static_assert(offsetof(GpuFluidRipple, CentreFront) == 0);
-static_assert(offsetof(GpuFluidRipple, Wave) == 16);
+              == offsetof(MeshViewUniforms, OpeningCuts) + sizeof(OpeningCut) * kMaxOpeningCuts);
 static_assert(offsetof(OpeningCut, Origin) == 0);
 static_assert(offsetof(OpeningCut, NormalAndHalfThickness) == 16);
 static_assert(offsetof(OpeningCut, RightAndHalfExtent) == 32);
@@ -241,7 +239,7 @@ static_assert(offsetof(GpuSpotShadow, SamplingParams) == 80);
 static_assert(sizeof(GpuPointShadow) == 32);
 static_assert(offsetof(GpuPointShadow, PositionFar) == 0);
 static_assert(offsetof(GpuPointShadow, Params) == 16);
-static_assert(sizeof(MeshViewUniforms) == 8160);
+static_assert(sizeof(MeshViewUniforms) == 7680);
 static_assert(offsetof(GpuLight, PositionRange) == 0);
 static_assert(offsetof(GpuLight, DirectionCone) == 16);
 static_assert(offsetof(GpuLight, ColorIntensity) == 32);
@@ -686,9 +684,12 @@ std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(const FrameConte
     uniforms.DebugView = static_cast<std::uint32_t>(ActiveDebugView);
 #endif
     uniforms.OutlineStyleSlot = ActiveOutlineSlot;
-    const std::span<const GpuFluidRipple> ripples =
-        ctx.Ripples.first(std::min<std::size_t>(ctx.Ripples.size(), kMaxViewFluidRipples));
-    uniforms.FluidRippleCount = static_cast<std::uint32_t>(ripples.size());
+    if (Ripples != nullptr)
+    {
+        uniforms.FluidRippleIndex = Ripples->TextureIndex;
+        uniforms.FluidRippleU = Ripples->U;
+        uniforms.FluidRippleV = Ripples->V;
+    }
 
     auto allocation = Scratch->AllocateUniform(sizeof(MeshViewUniforms),
                                                ActiveOutlineSlot != 0 ? ScratchTag::OutlineViewUniforms
@@ -697,12 +698,9 @@ std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(const FrameConte
         return std::nullopt;
     std::memcpy(allocation.Mapped, &uniforms,
                 offsetof(MeshViewUniforms, LightImages) + sizeof(GpuLightImage) * imageCount);
-    const auto uploadAt = [&](std::size_t offset, const auto& records) {
-        if (!records.empty())
-            std::memcpy(static_cast<std::byte*>(allocation.Mapped) + offset, records.data(), records.size_bytes());
-    };
-    uploadAt(offsetof(MeshViewUniforms, OpeningCuts), cuts);
-    uploadAt(offsetof(MeshViewUniforms, FluidRipples), ripples);
+    if (!cuts.empty())
+        std::memcpy(static_cast<std::byte*>(allocation.Mapped) + offsetof(MeshViewUniforms, OpeningCuts), cuts.data(),
+                    cuts.size_bytes());
     return allocation.Offset;
 }
 

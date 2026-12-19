@@ -129,7 +129,7 @@ void main()
     SurfaceAxes axes = AxesOf(up);
     vec2 slope = DriftingSlope(axes);
     vec3 drifting = (axes.U * slope.x + axes.V * slope.y) * pushData.NormalScale;
-    vec3 rings = LeanOfRipples(inWorldPos, up);
+    vec3 rings = LeanOfRipples(inWorldPos);
     vec3 rippled = normalize(up + drifting + rings);
     vec3 toEye = normalize(frame.ViewPositionTime.xyz - inWorldPos);
     bool above = gl_FrontFacing;

@@ -10,7 +10,7 @@ struct RenderFrameHealth;
 #include <render/extract/Camera.h>
 #include <render/pass/LightBindings.h>
 #include <graphics/vulkan/MeshClip.h>
-#include <render/FluidRipples.h>
+#include <render/FluidRippleMap.h>
 #include <render/MaterialCache.h>
 #include <render/MeshPushConstants.h>
 #include <render/OpeningCut.h>
@@ -79,11 +79,13 @@ struct MeshViewUniforms
     std::uint32_t OutlineStyleSlot = 0;
     // The scene's depth, while a blended surface may sample it; UINT32_MAX otherwise.
     std::uint32_t SceneDepthIndex = UINT32_MAX;
-    std::uint32_t FluidRippleCount = 0;
-    // These three last, so a view with none uploads nothing for them.
+    // Of the FluidRippleMap the next two place; UINT32_MAX while there is none to sample.
+    std::uint32_t FluidRippleIndex = UINT32_MAX;
+    Vec4 FluidRippleU;
+    Vec4 FluidRippleV;
+    // These two last, so a view with none uploads nothing for them.
     GpuLightImage LightImages[kMaxLightImages];
     OpeningCut OpeningCuts[kMaxOpeningCuts];
-    GpuFluidRipple FluidRipples[kMaxViewFluidRipples];
 };
 
 // The transparent family varies over the opaque family's low two axes -- bit 0
@@ -139,6 +141,8 @@ public:
     // feature. Null (or not Ready) draws skinned items at rest -- the
     // pre-pose behavior, and the fallback when a dispatch was skipped.
     void SetSkinnedPoses(const SkinnedPoseFrameData* poses) { Poses = poses; }
+    // The frame's rings on fluids. Null for a host that shows none.
+    void SetFluidRipples(const FluidRippleMap* ripples) { Ripples = ripples; }
 
     // Everything one Draw call reads, so hosts replaying one queue under
     // several cameras rebuild only this. `SkinnedMeshes` resolves items whose
@@ -153,7 +157,6 @@ public:
         StaticMeshCache& Meshes;
         MaterialCache& Materials;
         const SkinnedMeshCache* SkinnedMeshes = nullptr;
-        std::span<const GpuFluidRipple> Ripples{};
         Vec4 Tint = Vec4{ 1.0f, 1.0f, 1.0f, 1.0f };
         // Nonzero draws the queue into the outline mask instead of shading it,
         // writing this slot where the surface passes the scene's depth.
@@ -258,6 +261,7 @@ private:
     VulkanShaderCache* Shaders = nullptr;
     LightBindings* Bindings = nullptr;
     const SkinnedPoseFrameData* Poses = nullptr;
+    const FluidRippleMap* Ripples = nullptr;
     VkDevice Device = VK_NULL_HANDLE;
 
     // The modules of one clip variant. Each variant owns its handles, though

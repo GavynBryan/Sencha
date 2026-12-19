@@ -21,6 +21,7 @@
 #include <render/feature/LinkedViewRenderFeature.h>
 #include <render/FluidRipples.h>
 #include <render/feature/BlendedMeshRenderFeature.h>
+#include <render/feature/FluidRippleRenderFeature.h>
 #include <render/feature/MeshRenderFeature.h>
 #include <render/feature/OutlineRenderFeature.h>
 #include <render/feature/OutputRenderFeature.h>
@@ -30,6 +31,7 @@
 #include <render/feature/ShadowRenderFeature.h>
 #include <render/feature/SkinnedPoseRenderFeature.h>
 #include <render/feature/SkyRenderFeature.h>
+#include <world/WorldGravity.h>
 #endif
 
 #include <algorithm>
@@ -133,6 +135,7 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     //                    layout the forward pass builds its pipeline layout
     //                    against, and Offscreen records the atlas before
     //                    MainColor samples it.
+    //   mesh   -> ripples  a fluid's surface samples the rings' map.
     //   mesh   -> sky    within MainColor the background fills the view with
     //                    no depth test, so it records first.
     //   mesh   -> particle meshes  opaque mesh particles need the background
@@ -146,14 +149,16 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     static constexpr std::string_view kPose = "runtime_skinned_pose";
     static constexpr std::string_view kShadow = "runtime_shadow";
     static constexpr std::string_view kSky = "runtime_sky";
+    static constexpr std::string_view kFluidRipples = "runtime_fluid_ripples";
     static constexpr std::array<std::string_view, 1> kShadowDeps{ kPose };
     static constexpr std::string_view kMesh = "runtime_mesh";
     static constexpr std::string_view kParticleMeshes = "runtime_particle_meshes";
     static constexpr std::array<std::string_view, 1> kParticleMeshDeps{ kSky };
     static constexpr std::string_view kLinkedViewSurfaces = "runtime_linked_view_surfaces";
     static constexpr std::array<std::string_view, 2> kLinkedViewSurfaceDeps{ kSky, kParticleMeshes };
-    static constexpr std::array<std::string_view, 4> kMeshDeps{ kShadow, kSky, kParticleMeshes, kLinkedViewSurfaces };
-    static constexpr std::array<std::string_view, 2> kLinkedViewDeps{ kShadow, "runtime_mesh" };
+    static constexpr std::array<std::string_view, 5> kMeshDeps{ kShadow, kSky, kParticleMeshes, kLinkedViewSurfaces,
+                                                                 kFluidRipples };
+    static constexpr std::array<std::string_view, 3> kLinkedViewDeps{ kShadow, kFluidRipples, "runtime_mesh" };
     static constexpr std::string_view kOutput = "runtime_output";
     static constexpr std::array<std::string_view, 2> kDebugLineDeps{ kMesh, kOutput };
 
@@ -166,7 +171,7 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     RenderViewFrame& main = MainView();
     MeshRenderFeature* mesh = graphics.MainRenderer.StageFeature(
         std::make_unique<MeshRenderFeature>(
-            main, *Meshes, *Materials, bindings, SkinnedMeshes, SkinnedPoses, &ProbeVolumes),
+            main, *Meshes, *Materials, bindings, SkinnedMeshes, SkinnedPoses, &ProbeVolumes, &Ripples),
         FeatureRegistration{ .Id = kMesh, .DependsOn = kMeshDeps });
 
     static constexpr std::string_view kBlendedMeshes = "runtime_blended_meshes";
@@ -214,6 +219,9 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
             std::make_unique<ScreenEffectRenderFeature>(*post),
             FeatureRegistration{ .Id = "runtime_screen_effects", .DependsOn = kScreenEffectDeps });
     }
+
+    graphics.MainRenderer.StageFeature(std::make_unique<FluidRippleRenderFeature>(Ripples),
+                                       FeatureRegistration{ .Id = kFluidRipples });
 
     SkyRenderFeature* sky = graphics.MainRenderer.StageFeature(
         std::make_unique<SkyRenderFeature>(main),
@@ -404,21 +412,15 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const Storage
 
 void DefaultRenderPipeline::ExtractFluidRipples(const World& world)
 {
-    const FluidRipples* ripples = world.TryGetResource<FluidRipples>();
-    if (ripples == nullptr)
-        return;
-    for (std::size_t record = 0; record < Views.Count(); ++record)
-    {
-        RenderViewFrame& view = Views[record];
-        view.Ripples = RipplesInView(ripples->All(), view.Camera.Position, view.Camera.ViewFrustum,
-                                     view.Camera.TimeSeconds);
-    }
+    if (const FluidRipples* ripples = world.TryGetResource<FluidRipples>())
+        Ripples.LayOut(ripples->All(), MainView().Camera, GravityOf(world).Up);
 }
 
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()
 {
     Views.Reset();
     LinkedViews.BeginFrame();
+    Ripples.Clear();
     if (SkinnedPoses != nullptr)
         SkinnedPoses->Reset();
     CasterEvents.clear();
