@@ -14,23 +14,6 @@
         || format == VK_FORMAT_D16_UNORM_S8_UINT;
 }
 
-// The step between two depths a fixed-point format holds, the same at every depth; zero for a
-// float format, whose steps shrink with the depth.
-[[nodiscard]] constexpr float FixedPointDepthStep(VkFormat format)
-{
-    switch (format)
-    {
-    case VK_FORMAT_D16_UNORM:
-    case VK_FORMAT_D16_UNORM_S8_UINT:
-        return 1.0f / 65535.0f;
-    case VK_FORMAT_X8_D24_UNORM_PACK32:
-    case VK_FORMAT_D24_UNORM_S8_UINT:
-        return 1.0f / 16777215.0f;
-    default:
-        return 0.0f;
-    }
-}
-
 // Whether a display target stores encoded values with nothing to encode them on
 // write. The frame encodes once: an _SRGB target does it in hardware, a float one
 // holds linear values for whoever samples it, and only these need the shader to.

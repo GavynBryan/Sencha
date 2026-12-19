@@ -146,15 +146,29 @@ Aabb3d ApertureBounds(const ApertureFrame& frame)
     return bounds;
 }
 
-bool BoxStraddlesAperture(const ApertureFrame& frame, const Aabb3d& box, float edgeTolerance)
+namespace
 {
-    const ApertureInterval depth = BoxSupportInterval(box, frame.Origin, frame.Normal);
+// Whether the box's shadow along the normal meets the rectangle widened by `edgeTolerance`.
+bool BoxShadowMeetsRectangle(const ApertureFrame& frame, const Aabb3d& box, float edgeTolerance)
+{
     const ApertureInterval across = BoxSupportInterval(box, frame.Origin, frame.Right);
     const ApertureInterval up = BoxSupportInterval(box, frame.Origin, frame.Up);
     const float halfAcross = frame.HalfExtents.X + edgeTolerance;
     const float halfUp = frame.HalfExtents.Y + edgeTolerance;
-    return depth.Near < 0.0f && depth.Far >= 0.0f && across.Near <= halfAcross && across.Far >= -halfAcross
-        && up.Near <= halfUp && up.Far >= -halfUp;
+    return across.Near <= halfAcross && across.Far >= -halfAcross && up.Near <= halfUp && up.Far >= -halfUp;
+}
+} // namespace
+
+bool BoxStraddlesAperture(const ApertureFrame& frame, const Aabb3d& box, float edgeTolerance)
+{
+    const ApertureInterval depth = BoxSupportInterval(box, frame.Origin, frame.Normal);
+    return depth.Near < 0.0f && depth.Far >= 0.0f && BoxShadowMeetsRectangle(frame, box, edgeTolerance);
+}
+
+bool BoxTouchesAperture(const ApertureFrame& frame, const Aabb3d& box, float reach, float edgeTolerance)
+{
+    const ApertureInterval depth = BoxSupportInterval(box, frame.Origin, frame.Normal);
+    return depth.Near <= reach && depth.Far >= -reach && BoxShadowMeetsRectangle(frame, box, edgeTolerance);
 }
 
 bool BoxWithinApertureReach(const ApertureFrame& frame, const Aabb3d& box, float margin)

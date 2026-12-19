@@ -17,10 +17,3 @@ vec4 WorldClipPosition(mat4 eyeRelativeViewProjection, vec3 eye, vec3 world)
     precise vec3 fromEye = world - eye;
     return ClipPositionFromEye(eyeRelativeViewProjection, fromEye);
 }
-
-// The size of the terms clip z is summed from, which its rounding error is a fraction of.
-float ClipDepthTermsSize(mat4 eyeRelativeViewProjection, vec3 fromEye)
-{
-    vec4 depthRow = transpose(eyeRelativeViewProjection)[2];
-    return dot(abs(depthRow), vec4(abs(fromEye), 1.0));
-}

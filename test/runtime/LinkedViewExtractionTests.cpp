@@ -1,3 +1,4 @@
+#include "CapturedLog.h"
 #include "LinkedViewTestScene.h"
 #include "ParticleTestContent.h"
 
@@ -10,6 +11,7 @@
 #include <render/SpotLightComponent.h>
 #include <render/StaticMeshComponent.h>
 #include <render/extract/RenderViewExtraction.h>
+#include <render/outline/OutlineFrame.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/static_mesh/StaticMeshCache.h>
 #include <world/RuntimeWorld.h>
@@ -37,6 +39,16 @@ const CameraRenderData kEye = Eye(Vec3d{ 0.0f, 1.5f, 6.0f }, 0.0f);
 const ApertureFrame kHallEnd = Aperture(Vec3d{ 40.0f, 1.5f, 0.0f }, 0.0f);
 const ApertureFrame kCellarEnd = Aperture(Vec3d{ 80.0f, 1.5f, 0.0f }, 0.0f);
 
+// A wall the near ends lie flat on: its face is the plane z 0 they face out of.
+RenderQueueItem NearWall(float left, float right)
+{
+    RenderQueueItem wall{};
+    wall.Mesh = StaticMeshHandle{ 1, 1 };
+    wall.Material = MaterialHandle{ 1, 1 };
+    wall.WorldBounds = Aabb3d(Vec3d{ left, 0.0f, -0.3f }, Vec3d{ right, 4.0f, 0.0f });
+    return wall;
+}
+
 constexpr const char* kStill = R"({ "emitters": [ { "max_particles": 64, "bursts": [ { "count": 10 } ],
     "lifetime": [5, 5], "size": [0.2, 0.2] } ] })";
 
@@ -55,7 +67,9 @@ struct TwoLinks
     };
     RenderViewRecords Views;
     LinkedViewFrame State;
-    RenderViewExtraction Extraction;
+    OutlineFrame Outlines;
+    CapturedLog& Logged = Logging.AddSink<CapturedLog>();
+    RenderViewExtraction Extraction{ &Logging.GetLogger<RenderViewExtraction>() };
 
     TwoLinks()
     {
@@ -106,9 +120,20 @@ struct TwoLinks
                 .Particles = &Particles.Runtime,
                 .ParticleBudget = budget,
                 .ParticleMeshes = &NoMeshes,
+                .Outlines = &Outlines,
             },
             Views, State, nullptr);
         return Views.Count();
+    }
+
+    // One frame of the main view looking at `wall`.
+    void ExtractLookingAt(const RenderQueueItem& wall, std::uint32_t maxViews)
+    {
+        RenderViewFrame& main = Views.Main();
+        main.Queue.Reset();
+        main.FlatApertures.clear();
+        main.Queue.AddOpaque(wall);
+        (void)Extract(maxViews, ParticleBudgets{ 1000, 1000 });
     }
 };
 
@@ -120,7 +145,7 @@ struct Corridor
     LoggingProvider Logging;
     StaticMeshCache Meshes{ Logging, GpuBuffers{} };
     MaterialCache Materials;
-    MaterialSetCache MaterialSets;
+    MaterialSetCache MaterialSets{ &Materials };
     World Entities;
     ParticleTestContent Particles;
     ParticleMeshSource NoMeshes{};
@@ -145,6 +170,19 @@ struct Corridor
         RenderViewFrame& main = Views.Main();
         main.Camera = Eye(Vec3d{ 0.0f, 1.5f, 2.0f }, 0.0f);
         main.DirectionProjection = main.Camera.Projection;
+    }
+
+    // A wall in the room itself, its face in the near end's plane.
+    void WithAWallBehindTheNearEnd()
+    {
+        GpuStaticMesh mesh;
+        mesh.LocalBounds = Aabb3d(Vec3d{ -4.0f, 0.0f, -0.3f }, Vec3d{ 4.0f, 4.0f, 0.0f });
+        mesh.Sections.push_back({ .IndexOffset = 0, .IndexCount = 3, .MaterialSlot = 0 });
+        const std::array<MaterialHandle, 1> slots{ Materials.Create(Material{}) };
+        const EntityId wall = Entities.CreateEntity(kRoom);
+        Entities.AddComponent(wall, WorldTransform{});
+        Entities.AddComponent(wall, StaticMeshComponent{ .Mesh = Meshes.Adopt("wall", mesh),
+                                                         .Materials = MaterialSets.Acquire(slots) });
     }
 
     std::size_t Extract(LinkedViewSettings settings, JobSystem* jobs = nullptr,
@@ -371,5 +409,103 @@ TEST(LinkedViewExtraction, NestedViewsExtractTheSameOnWorkersAsInSeries)
             << record;
         EXPECT_EQ(serial.State.Views()[record - 1].Scissor, parallel.State.Views()[record - 1].Scissor);
         EXPECT_EQ(serial.State.Views()[record - 1].Path, parallel.State.Views()[record - 1].Path);
+    }
+}
+
+// The wall is cut at exactly the openings whose surface the view draws: never a hole without a
+// surface over it, whichever views the frame had room for.
+TEST(LinkedViewExtraction, TheWallIsCutAtEveryOpeningTheViewDrawsASurfaceFor)
+{
+    for (const std::uint32_t maxViews : { 2u, 1u, 0u })
+    {
+        SCOPED_TRACE(maxViews);
+        TwoLinks scene;
+        scene.ExtractLookingAt(NearWall(-8.0f, 8.0f), maxViews);
+        const RenderViewFrame& main = scene.Views.Main();
+        EXPECT_EQ(scene.State.Views().size(), maxViews);
+        EXPECT_EQ(main.Queue.OpeningCuts().size(), 2u);
+        EXPECT_EQ(main.Queue.Opaque()[0].OpeningCutMask, 0b11u);
+        EXPECT_EQ(scene.State.SurfaceCountIn(kMainRenderView, main), 2u);
+        EXPECT_EQ(scene.Extraction.OpeningsClosed(), 0u);
+    }
+}
+
+TEST(LinkedViewExtraction, AWallIsWholeAgainTheFrameItsLinkGoesInactive)
+{
+    TwoLinks scene;
+    scene.ExtractLookingAt(NearWall(-8.0f, 8.0f), 2);
+    ASSERT_EQ(scene.Views.Main().Queue.OpeningCuts().size(), 2u);
+    scene.Links.pop_back();
+    scene.ExtractLookingAt(NearWall(-8.0f, 8.0f), 2);
+    EXPECT_EQ(scene.Views.Main().Queue.OpeningCuts().size(), 1u);
+    EXPECT_EQ(scene.State.SurfaceCountIn(kMainRenderView, scene.Views.Main()), 1u);
+    scene.Links.clear();
+    scene.ExtractLookingAt(NearWall(-8.0f, 8.0f), 2);
+    EXPECT_FALSE(scene.Views.Main().Queue.HasItemsDrawnInPart());
+    EXPECT_EQ(scene.State.SurfaceCountIn(kMainRenderView, scene.Views.Main()), 0u);
+}
+
+TEST(LinkedViewExtraction, AnOutlinedWallIsCutWhereTheWallIs)
+{
+    TwoLinks scene;
+    scene.Outlines.Queues[1].AddOpaque(NearWall(-8.0f, 0.0f));
+    scene.Outlines.DrawOrder.push_back(OutlineStyleId{ 1 });
+    scene.ExtractLookingAt(NearWall(-8.0f, 0.0f), 1);
+    EXPECT_EQ(scene.Outlines.Queues[1].OpeningCuts().size(), 1u);
+    EXPECT_EQ(scene.Outlines.Queues[1].Opaque()[0].OpeningCutMask, 1u);
+}
+
+// Past what a view can cut, an opening is closed: neither hole nor surface, so its wall is whole.
+TEST(LinkedViewExtraction, OpeningsPastTheCutsOfAViewAreClosedCountedAndLoggedOnceAtEachEnd)
+{
+    const auto openings = [](std::uint32_t count) {
+        std::vector<ResolvedLink> links;
+        for (std::uint32_t index = 0; index < count; ++index)
+            links.push_back(Link(index + 1,
+                                 Aperture(Vec3d{ 0.4f * static_cast<float>(index) - 3.6f, 1.5f, 0.0f }, 180.0f,
+                                          Vec2d{ 0.15f, 0.5f }),
+                                 kHallEnd, kRoom, kHall));
+        return links;
+    };
+    TwoLinks scene;
+    const RenderViewFrame& main = scene.Views.Main();
+    const RenderQueueItem wall = NearWall(-8.0f, 8.0f);
+
+    scene.Links = openings(kMaxOpeningCuts);
+    scene.ExtractLookingAt(wall, 2);
+    EXPECT_EQ(main.Queue.OpeningCuts().size(), kMaxOpeningCuts);
+    EXPECT_EQ(scene.State.SurfaceCountIn(kMainRenderView, main), kMaxOpeningCuts);
+    EXPECT_EQ(scene.Extraction.OpeningsClosed(), 0u);
+    EXPECT_EQ(scene.Logged.Count("Openings"), 0u);
+
+    scene.Links = openings(kMaxOpeningCuts + 2);
+    for (int frame = 0; frame < 3; ++frame)
+    {
+        scene.ExtractLookingAt(wall, 2);
+        EXPECT_EQ(main.Queue.OpeningCuts().size(), kMaxOpeningCuts);
+        EXPECT_EQ(scene.State.SurfaceCountIn(kMainRenderView, main), kMaxOpeningCuts);
+        EXPECT_EQ(scene.Extraction.OpeningsClosed(), 2u);
+    }
+    EXPECT_EQ(scene.Logged.Count("Openings left closed"), 1u);
+
+    scene.Links.clear();
+    for (int frame = 0; frame < 2; ++frame)
+        scene.ExtractLookingAt(wall, 2);
+    EXPECT_EQ(scene.Extraction.OpeningsClosed(), 0u);
+    EXPECT_EQ(scene.Logged.Count("Openings are all cut again"), 1u);
+}
+
+TEST(LinkedViewExtraction, EveryDepthCutsItsOwnWallAtTheOpeningsItShows)
+{
+    Corridor corridor;
+    corridor.WithAWallBehindTheNearEnd();
+    ASSERT_EQ(corridor.Extract(LinkedViewSettings{ .MaxViews = 2, .MaxDepth = 8 }), 3u);
+    for (std::size_t record = 1; record < 3; ++record)
+    {
+        SCOPED_TRACE(record);
+        const RenderViewFrame& view = corridor.Views[record];
+        ASSERT_EQ(view.Queue.Opaque().size(), 1u);
+        EXPECT_EQ(view.Queue.Opaque()[0].OpeningCutMask, 1u);
+        EXPECT_EQ(corridor.State.SurfaceCountIn(record, view), 1u);
     }
 }

@@ -23,13 +23,7 @@ void main()
     vec4 worldPosition = world * vec4(inPosition, 1.0);
 
     mat3 linear = mat3(world);
-    vec3 cofactor0 = cross(linear[1], linear[2]);
-    vec3 cofactor1 = cross(linear[2], linear[0]);
-    vec3 cofactor2 = cross(linear[0], linear[1]);
-    float orientation = dot(linear[0], cofactor0) < 0.0 ? -1.0 : 1.0;
-    mat3 normalMatrix = mat3(cofactor0, cofactor1, cofactor2) * orientation;
-
-    vec3 worldNormal = normalize(normalMatrix * inNormal);
+    vec3 worldNormal = MeshWorldNormal(linear, inNormal);
     vec3 worldTangent = linear * inTangent.xyz;
     worldTangent = normalize(worldTangent - worldNormal * dot(worldNormal, worldTangent));
 
@@ -37,7 +31,7 @@ void main()
     outUv0 = inUv0;
     outWorldPos = worldPosition.xyz;
     outWorldTangent = worldTangent;
-    outTangentSign = inTangent.w * orientation;
+    outTangentSign = inTangent.w * Handedness(linear);
     outLightmapUv = inLightmapUv * inLightmapScaleBias.xy + inLightmapScaleBias.zw;
     WriteClipDistance(worldPosition);
     gl_Position = MeshClipPosition(worldPosition);

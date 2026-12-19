@@ -126,9 +126,9 @@ and nothing is counted or logged.
 
 Images never take one of a view's 64 ordinary lights, nor the reverse
 (`LightImageCap.ImagesNeverTakeAnOrdinaryLightsSlot`). `kMaxLightImages` is what the
-view block holds: the images take 896 of its 6608 bytes, and
+view block holds: the images take 896 of its 7632 bytes, and
 `graphics.scratchViewFloorBytes` is sized so that the main view and three linked views
-keep theirs guaranteed, with 2 KiB to spare that holds no further block
+keep theirs guaranteed
 ([constraints.md](constraints.md), "Main view-uniform floor").
 
 ## Counters
