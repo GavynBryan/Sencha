@@ -13,7 +13,7 @@
 std::optional<Plane> FluidSurfaceOf(const World& world, EntityId volume)
 {
     const Collider* collider = world.TryGet<Collider>(volume);
-    if (collider == nullptr || collider->Mesh.IsValid() || !world.HasComponent<FluidVolume>(volume))
+    if (collider == nullptr || !collider->IsTrigger || collider->Mesh.IsValid() || !world.HasComponent<FluidVolume>(volume))
         return std::nullopt;
     const Vec3d up = GravityOf(world).Up;
     const Transform3f place = PlaceOf(world, volume);

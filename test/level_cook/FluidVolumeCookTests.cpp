@@ -76,11 +76,11 @@ protected:
         return entity;
     }
 
-    DocumentCookResult Cook()
+    DocumentCookResult Cook(bool rebuild = false)
     {
         const std::string level = (Root / "levels/pool.sscene").generic_string();
         EXPECT_TRUE(Doc.SaveAs(level));
-        return CookDocument(level, Root, 16.0, &Logging);
+        return CookDocument(level, Root, 16.0, &Logging, nullptr, {}, { .ForceRebuild = rebuild });
     }
 
     // The cooked entity that holds fluid.
@@ -209,6 +209,27 @@ TEST_F(FluidVolumeCookTest, AVolumeNotVisibleInGameHoldsFluidAndDrawsNothing)
     EXPECT_EQ(FindCookedComponent(*cooked, "StaticMesh"), nullptr);
 }
 
+TEST_F(FluidVolumeCookTest, RepaintingTheSurfaceCooksItAgainAndNothingElseDoes)
+{
+    const EntityId pool = Pool(Transform3f::Identity());
+    ASSERT_TRUE(Cook().Success);
+    EXPECT_TRUE(Cook().CacheHit);
+
+    Doc.GetScene().SetBrushMesh(pool, WithTopPainted(BrushOps::MakeBox(kHalf), "asset://materials/water.smat"));
+    const DocumentCookResult repainted = Cook();
+    ASSERT_TRUE(repainted.Success) << repainted.Error;
+    EXPECT_FALSE(repainted.CacheHit);
+}
+
+TEST_F(FluidVolumeCookTest, AFluidBrushThatIsNoSensorRefusesTheCookByName)
+{
+    const EntityId pool = Pool(Transform3f::Identity());
+    Entities().RemoveComponent<VolumeSensor>(pool);
+    const DocumentCookResult result = Cook();
+    EXPECT_FALSE(result.Success);
+    EXPECT_NE(result.Error.find("volume_sensor"), std::string::npos) << result.Error;
+}
+
 TEST_F(FluidVolumeCookTest, APoolsFloorBakesAsBrightUnderTheSurfaceAsWithoutIt)
 {
     (void)Doc.GetScene().CreateBrush(Vec3d{ 0, -1.5, 0 }, Vec3d{ 4, 0.25, 4 });
@@ -223,7 +244,8 @@ TEST_F(FluidVolumeCookTest, APoolsFloorBakesAsBrightUnderTheSurfaceAsWithoutIt)
     ASSERT_FALSE(open.empty());
 
     (void)Pool(Transform3f::Identity());
-    const DocumentCookResult result = Cook();
+    // Rebuilt: an unchanged light bake would be reused, and prove nothing.
+    const DocumentCookResult result = Cook(/*rebuild*/ true);
     ASSERT_TRUE(result.Success) << result.Error;
     ASSERT_TRUE(DrawsASurface());
     EXPECT_TRUE(Lightmap() == open) << "the surface shaded or charted the bake";

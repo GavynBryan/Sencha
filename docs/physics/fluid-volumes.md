@@ -33,4 +33,6 @@ volume in a zone that takes no part in physics holds nothing.
 ## Limits
 
 - A fluid volume does not continue through a world link.
-- Its surface is flat and does not move by itself. Moving the entity moves it.
+- Its surface is flat and does not move by itself. Moving or turning the entity moves it.
+  Scaling it after its body exists does not resize what holds the fluid, as with any
+  sensor, so a volume that rises is one that moves up.

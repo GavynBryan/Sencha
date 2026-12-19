@@ -38,9 +38,9 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
             return false;
 
     JsonValue cooked = std::move(snapshot.PassthroughScene);
+    progress.Begin(DocumentCookStepIds::CookedScene);
     if (!EmitFluidSurfaces(ctx, snapshot.FluidSurfaces, cooked))
         return false;
-    progress.Begin(DocumentCookStepIds::CookedScene);
     bool appended = false;
     if (cooked.IsObject())
         for (auto& [key, value] : cooked.AsObject())

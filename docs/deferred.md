@@ -687,6 +687,14 @@ do the work and delete the entry.
   docks (`docs/zone/links.md`, "Reachability"); the planner takes them over
   with the docks.
 
+## Fluid volumes as navigation areas
+
+- **What:** an agent plans through a fluid volume as through air. A `FluidVolume` marks no
+  area on the navigation mesh.
+- **Where:** `DocumentNavigationCook.cpp`, which passes no area volumes to the cook today.
+- **Impact:** a walker given no way to swim takes the bottom of a pool as its floor.
+- **Trigger:** the first agent that has to avoid fluid, or prefer it.
+
 ## Navigation agents
 
 From `docs/plans/navigation-agent.md` (section 11). The agents themselves are

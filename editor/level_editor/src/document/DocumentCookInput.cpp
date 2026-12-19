@@ -352,7 +352,8 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
 }
 
 // A fluid volume that is visible in game draws its surface. One without a brush
-// has nothing to draw; a hidden one is not in the scene.
+// has nothing to draw; a hidden one is not in the scene. A brush that is no sensor
+// would hold no fluid, so it is refused.
 std::vector<FluidSurface> CollectFluidSurfaces(const EditorDocument& document,
                                                const std::unordered_map<EntityIndex, std::uint32_t>& sceneIndices,
                                                std::vector<std::string>& refused)
@@ -364,9 +365,17 @@ std::vector<FluidSurface> CollectFluidSurfaces(const EditorDocument& document,
         return surfaces;
     for (const EntityId entity : world.GetAliveEntities())
     {
-        const auto index = sceneIndices.find(entity.Index);
         if (!world.HasComponent<FluidVolume>(entity) || scene.TryGetBrush(entity) == nullptr
-            || index == sceneIndices.end() || !CookSettingsOf(world, entity).VisibleInGame)
+            || !scene.IsEntityEffectivelyVisible(entity))
+            continue;
+        const auto index = sceneIndices.find(entity.Index);
+        if (index == sceneIndices.end())
+        {
+            refused.push_back(std::format("fluid volume '{}' holds no fluid without volume_sensor",
+                                          EntityLabel(document, entity)));
+            continue;
+        }
+        if (!CookSettingsOf(world, entity).VisibleInGame)
             continue;
         std::string reason;
         std::vector<CookFace> faces = CookFluidSurfaceFaces(scene, entity, document.GetDefaultMaterial(), reason);

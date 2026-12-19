@@ -29,12 +29,13 @@
 //=============================================================================
 
 // One brush face's contribution: its (resolved) material and the triangles it
-// tessellated to, in world space, fan order, 3*N vertices. Tangent is ignored on
-// input — the bake produces it from the baked UVs.
+// tessellated to, fan order, 3*N vertices. Tangent is ignored on input — the bake
+// produces it from the baked UVs. A cell's faces are in world space, and a mesh's
+// own entity's are in that entity's.
 struct CookFace
 {
     AssetRef                      Material;  // resolved: the level default is already applied
-    std::vector<StaticMeshVertex> Triangles; // world space, 3 per triangle
+    std::vector<StaticMeshVertex> Triangles; // 3 per triangle
     // Lightmap chart identity, present only when the cook bakes lighting:
     // Chart is a document-global chart index and ChartUv holds one chart-space
     // UV (world units) per Triangles entry. Chart-space UVs are computed from

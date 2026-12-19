@@ -89,6 +89,14 @@ TEST(FluidQuery, ASensorThatIsNoFluidHoldsNone)
     EXPECT_FALSE(FluidSurfaceOf(pools.Entities, trigger).has_value());
 }
 
+TEST(FluidQuery, AVolumeThatIsNoSensorHasNoSurface)
+{
+    Pools pools;
+    const EntityId solid = pools.AddPool(CollisionShape::MakeBox(Vec3d::One()), At(Vec3d::Zero()));
+    pools.Entities.TryGet<Collider>(solid)->IsTrigger = false;
+    EXPECT_FALSE(FluidSurfaceOf(pools.Entities, solid).has_value());
+}
+
 // Two boxes that make one pool with a deep end: what is under the shallow one's floor is
 // still measured from the surface they share.
 TEST(FluidQuery, WhereVolumesOverlapTheHighestSurfaceCounts)
@@ -140,4 +148,10 @@ TEST(CollisionShapeReach, IsHowFarEachShapeGoesAlongADirection)
     EXPECT_NEAR(CollisionShapeReach(CollisionShape::MakeSphere(0.5f), diagonal), 0.5f, 1.0e-6f);
     EXPECT_NEAR(CollisionShapeReach(CollisionShape::MakeCapsule(0.5f, 1.0f), Vec3d::Up()), 1.5f, 1.0e-6f);
     EXPECT_NEAR(CollisionShapeReach(CollisionShape::MakeCapsule(0.5f, 1.0f), Vec3d(1.0f, 0.0f, 0.0f)), 0.5f, 1.0e-6f);
+
+    CollisionShape lying = CollisionShape::MakeBox(Vec3d(1.0f, 2.0f, 3.0f));
+    lying.Orientation = Quatf::FromAxisAngle(Vec3d(0.0f, 0.0f, 1.0f), std::numbers::pi_v<float> / 2.0f);
+    lying.Center = Vec3d(0.0f, 5.0f, 0.0f);
+    EXPECT_NEAR(CollisionShapeReach(lying, Vec3d::Up()), 6.0f, 1.0e-5f);
+    EXPECT_NEAR(CollisionShapeReach(lying, Vec3d::Down()), -4.0f, 1.0e-5f) << "all of it is above the origin";
 }

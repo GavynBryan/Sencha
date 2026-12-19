@@ -18,7 +18,7 @@ struct FluidSample
 };
 
 // The level plane through the highest point of a volume's collider; nullopt for an entity
-// that is not a FluidVolume or whose collider is a cooked mesh.
+// that is not a FluidVolume, or whose collider is a cooked mesh or no sensor.
 [[nodiscard]] std::optional<Plane> FluidSurfaceOf(const World& world, EntityId volume);
 
 // The fluid that holds `point`. Where volumes overlap it is the one whose surface is highest,
