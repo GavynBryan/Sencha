@@ -5,6 +5,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 namespace
 {
 using namespace VehicleScene;
@@ -149,4 +151,32 @@ TEST(VehicleWheelShape, ClimbsAStepLowerThanItsAxle)
     const Car car = AddCar(world);
     Drive(world, car, { .Throttle = 1.0f }, 360);
     EXPECT_EQ(WheelsOn(world, car, kerb), 4);
+}
+
+// The chassis is narrower than its wheels are apart, so a post meets a wheel and not the chassis.
+TEST(VehicleWheelShape, DoesNotStandOnTheSideOfWhatItRunsInto)
+{
+    for (const BodyMotion motion : { BodyMotion::Static, BodyMotion::Dynamic })
+    {
+        SCOPED_TRACE(static_cast<int>(motion));
+        PhysicsWorld world;
+        (void)world.AddBody(Plain());
+        BodyDesc post = Solid(kOther, motion, CollisionShape::MakeBox(Vec3d(0.2f, 0.5f, 0.2f)),
+                              Vec3d(kWheelSide, 0.5f, -8.0f));
+        post.Mass = 30.0f;
+        (void)world.AddBody(post);
+        BodyDesc chassis = Chassis(Vec3d(0.0f, kRideHeight, 0.0f));
+        chassis.Shape = CollisionShape::MakeBox(Vec3d(0.5f, kChassisHalf.Y, kChassisHalf.Z));
+        const Car car = AddCar(world, chassis);
+        Drive(world, car, { .Handbrake = 1.0f }, 60);
+        const float settled = world.ReadVehicle(car.Vehicle).Wheels[1].Pose.Position.Y;
+        float highest = settled;
+        while (Place(world, car).Z > -12.0f && highest < settled + 1.0f)
+        {
+            Drive(world, car, { .Throttle = 1.0f }, 1);
+            highest = std::max(highest, world.ReadVehicle(car.Vehicle).Wheels[1].Pose.Position.Y);
+            ASSERT_TRUE(world.IsBodyActive(car.Chassis));
+        }
+        EXPECT_LT(highest, settled + 0.05f);
+    }
 }

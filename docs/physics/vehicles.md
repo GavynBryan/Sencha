@@ -151,6 +151,10 @@ So the wheels pass through what a joint ties the chassis to, as a joint's ends p
 That suits a hitch, whose bar and trailer must not lift the car. A car strapped to a trailer it stands on
 wants the joint's `EndsCollide`, or its wheels hang through the bed.
 
+A wheel stands on what is within 80 degrees of level to it, so it climbs a kerb and is not put up by the
+side of what it runs into. Nothing stops a wheel there but the chassis: one whose wheels stand out past its
+shape runs them through a post that its shape misses.
+
 A wheel's touch is not a contact: it makes no `ContactEvent` and the contact predicate is not asked.
 The wheels push on what they stand on.
 
