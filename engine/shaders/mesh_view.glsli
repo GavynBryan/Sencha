@@ -39,9 +39,9 @@ struct GpuLightImage
 struct OpeningCut
 {
     vec4 Origin;
-    vec4 NormalReach;
-    vec4 RightReach;
-    vec4 UpReach;
+    vec4 NormalAndHalfThickness;
+    vec4 RightAndHalfExtent;
+    vec4 UpAndHalfExtent;
 };
 
 struct GpuSpotShadow

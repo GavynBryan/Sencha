@@ -31,7 +31,9 @@ const int kCorners[6] = int[6](0, 3, 1, 0, 2, 3);
 
 const uint kShapeScreenBehindPlane = 1u;
 
-// The rasterizer may move an edge a sixteenth of a pixel; the cut under the surface does not move.
+// Vertices snap to a sixteenth of a pixel, which moves an edge by up to a sixteenth (a thirty-second
+// along each axis). The cut under the surface does not move, so the surface grows by twice that bound:
+// a pixel the snap fails to cover shows the clear colour.
 const float kPixelsPastTheEdge = 0.125;
 
 // A direction from the eye as pixels from the screen's centre, before the divide by z.
@@ -40,13 +42,16 @@ vec3 ScreenPoint(vec4 clip)
     return vec3(clip.xy * 0.5 / Push.InverseExtent, clip.w);
 }
 
-// The share of `across` that moves an edge lying along `edge` outward by kPixelsPastTheEdge at `corner`.
+// How much of the half extent `across` the rectangle grows by so that the edge through `corner` along
+// `edge` moves out by kPixelsPastTheEdge: 0 to 1, where 1 doubles that half extent.
+// Growing by all of `across` moves the edge by pixelsToFarSide pixels, which is
+// farSideScaled / (corner.z * edgeScale); the growth wanted is the pixels wanted over those.
 float GrowthPastEdge(vec3 corner, vec3 across, vec3 edge)
 {
-    const float area = abs(dot(corner, cross(across, edge)));
-    const float edgeLength = length(edge.xy * corner.z - corner.xy * edge.z);
-    const float wanted = kPixelsPastTheEdge * max(corner.z, 0.0) * edgeLength;
-    return wanted < area ? wanted / area : 1.0;
+    const float farSideScaled = abs(dot(corner, cross(across, edge)));
+    const float edgeScale = length(edge.xy * corner.z - corner.xy * edge.z);
+    const float wantedScaled = kPixelsPastTheEdge * max(corner.z, 0.0) * edgeScale;
+    return wantedScaled < farSideScaled ? wantedScaled / farSideScaled : 1.0;
 }
 
 void main()
@@ -67,8 +72,8 @@ void main()
     const vec3 up = ScreenPoint(Push.EyeRelativeViewProjection * vec4(InUp, 0.0));
     const vec3 at = ScreenPoint(WorldClipPosition(Push.EyeRelativeViewProjection, Push.Eye.xyz,
                                                   InOrigin + InRight * x + InUp * y));
-    const float pastRight = x * (1.0 + GrowthPastEdge(at, right, up));
-    const float pastTop = y * (1.0 + GrowthPastEdge(at, up, right));
+    const float rightScale = x * (1.0 + GrowthPastEdge(at, right, up));
+    const float upScale = y * (1.0 + GrowthPastEdge(at, up, right));
     gl_Position = WorldClipPosition(Push.EyeRelativeViewProjection, Push.Eye.xyz,
-                                    InOrigin + InRight * pastRight + InUp * pastTop);
+                                    InOrigin + InRight * rightScale + InUp * upScale);
 }

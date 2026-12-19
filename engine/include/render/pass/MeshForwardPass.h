@@ -199,36 +199,36 @@ private:
     // Records the blended items back-to-front after the opaque half.
     void DrawTransparent(const FrameContext& frame, const DrawContext& ctx,
                          const DrawToken& token);
-    // `clip` is a clip variant, DrawnClipVariant.
+    // `inPart` is a variant DrawnInPartVariant chooses: 1 for items drawn in part.
     // `images` is a light image variant, LightImageVariantOf.
-    [[nodiscard]] bool EnsurePipelines(const FrameContext& frame, std::size_t clip, std::size_t images);
-    [[nodiscard]] bool EnsureTransparentPipelines(const FrameContext& frame, std::size_t clip, std::size_t images);
-    [[nodiscard]] bool EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t clip);
+    [[nodiscard]] bool EnsurePipelines(const FrameContext& frame, std::size_t inPart, std::size_t images);
+    [[nodiscard]] bool EnsureTransparentPipelines(const FrameContext& frame, std::size_t inPart, std::size_t images);
+    [[nodiscard]] bool EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t inPart);
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
-    [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame, bool overdraw, std::size_t clip,
+    [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame, bool overdraw, std::size_t inPart,
                                             std::size_t images);
 #endif
-    // Created when a link is first active or a clipped item first drawn, so a game with
+    // Created when a link is first active or an item drawn in part first queued, so a game with
     // neither pays nothing for them. All modules or none.
-    [[nodiscard]] bool EnsureClippedShaders();
+    [[nodiscard]] bool EnsureDrawnInPartShaders();
     // Created when a view first draws light images. All modules or none.
     [[nodiscard]] bool EnsureLightImageShaders();
-    void DestroyShaders(std::size_t clip);
+    void DestroyShaders(std::size_t inPart);
     void DestroyLightImageShaders();
     // The families one variant draws with: the outline mask's, the debug view's, or the shaded ones.
-    [[nodiscard]] bool EnsureVariant(const FrameContext& frame, std::size_t clip, std::size_t images,
+    [[nodiscard]] bool EnsureVariant(const FrameContext& frame, std::size_t inPart, std::size_t images,
                                      bool transparent);
     void RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const;
-    // The families the view's items draw with, for each clip variant they use.
+    // The families the view's items draw with, for each variant they use.
     [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool wantTransparent);
     [[nodiscard]] std::optional<Plane> DrawnClipPlane(const RenderQueueItem& item) const
     {
-        return ::DrawnClipPlane(ClippedFamily, item.ClipPlane);
+        return ::DrawnClipPlane(DrawnInPartFamily, item.ClipPlane);
     }
-    // The clip variant an item draws with: the unclipped one when the clipped family did not build.
-    [[nodiscard]] std::size_t DrawnClipVariant(const RenderQueueItem& item) const
+    // The variant an item draws with: 1 when drawn in part, unless the family for them did not build.
+    [[nodiscard]] std::size_t DrawnInPartVariant(const RenderQueueItem& item) const
     {
-        return ClippedFamily == OnDemandFamilyState::Ready && item.IsClipped() ? 1u : 0u;
+        return DrawnInPartFamily == OnDemandFamilyState::Ready && item.IsDrawnInPart() ? 1u : 0u;
     }
     [[nodiscard]] std::optional<VkDeviceSize> UploadViewUniforms(
         const CameraRenderData& camera, const RenderLightSet& lights, std::span<const OpeningCut> cuts);
@@ -269,7 +269,7 @@ private:
     VkDevice Device = VK_NULL_HANDLE;
 
     // The modules of one clip variant. Each variant owns its handles, though
-    // clip distances leave the clipped fragment code the same as the unclipped.
+    // clip distances leave the fragment code of a half the same as of a whole mesh.
     struct ForwardShaders
     {
         ShaderHandle Vertex;
@@ -291,7 +291,7 @@ private:
     };
     std::array<ForwardShaders, kClipVariantCount> ShaderSets;
     MeshClipMethod ClipMethod = MeshClipMethod::Discard;
-    OnDemandFamilyState ClippedFamily = OnDemandFamilyState::NotBuilt;
+    OnDemandFamilyState DrawnInPartFamily = OnDemandFamilyState::NotBuilt;
     // The fragment modules with the light image loop, one per clip variant.
     struct LightImageShaders
     {

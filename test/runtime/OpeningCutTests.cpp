@@ -12,8 +12,11 @@ using namespace LinkedViewTestScene;
 // Which meshes an opening is cut out of, and how much of what lies in its plane the cut takes.
 namespace
 {
+// The yaw from -Z that turns an aperture's front to face +Z.
+constexpr float kFacesPlusZ = 180.0f;
+
 // Two metres by three, facing +Z, its foot at y 0.
-const ApertureFrame kOpening = Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f);
+const ApertureFrame kOpening = Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, kFacesPlusZ);
 
 RenderQueueItem Box(const Vec3d& low, const Vec3d& high)
 {
@@ -35,10 +38,17 @@ Vec3d Xyz(const Vec4& v)
 bool LiesInOpening(const OpeningCut& opening, const Vec3d& point, const Vec3d& facing)
 {
     const Vec3d fromOrigin = point - Xyz(opening.Origin);
-    const auto within = [&](const Vec4& reach) { return std::abs(fromOrigin.Dot(Xyz(reach))) <= reach.W; };
-    return within(opening.NormalReach) && within(opening.RightReach) && within(opening.UpReach)
-        && std::abs(facing.Dot(Xyz(opening.NormalReach))) > 0.5f;
+    const auto within = [&](const Vec4& axisAndHalfExtent) {
+        return std::abs(fromOrigin.Dot(Xyz(axisAndHalfExtent))) <= axisAndHalfExtent.W;
+    };
+    return within(opening.NormalAndHalfThickness) && within(opening.RightAndHalfExtent)
+        && within(opening.UpAndHalfExtent) && std::abs(facing.Dot(Xyz(opening.NormalAndHalfThickness))) > 0.5f;
 }
+
+// The half extents of the largest wall the margin allows for: its corners lie about 200 m from the
+// origin, as PositionRoundingMetres takes a wall's to.
+constexpr float kLargestWallHalfWidth = 190.0f;
+constexpr float kLargestWallHalfHeight = 160.0f;
 
 // A wall turned and tilted about a corner of its own, with an opening flat on its face, `distance`
 // from the origin along X and Z.
@@ -66,10 +76,11 @@ struct TiltedWall
         const auto corner = [&](float cornerX, float cornerY) {
             return Xyz(world * Vec4{ cornerX, cornerY, 0.0f, 1.0f });
         };
-        const Vec3d foot = corner(-190.0f, -160.0f);
-        const float along = (3.1f + x + 190.0f) / 380.0f;
-        const float above = (2.7f + y + 160.0f) / 320.0f;
-        return foot + (corner(190.0f, -160.0f) - foot) * along + (corner(-190.0f, 160.0f) - foot) * above;
+        const Vec3d foot = corner(-kLargestWallHalfWidth, -kLargestWallHalfHeight);
+        const float along = (3.1f + x + kLargestWallHalfWidth) / (2.0f * kLargestWallHalfWidth);
+        const float above = (2.7f + y + kLargestWallHalfHeight) / (2.0f * kLargestWallHalfHeight);
+        return foot + (corner(kLargestWallHalfWidth, -kLargestWallHalfHeight) - foot) * along
+             + (corner(-kLargestWallHalfWidth, kLargestWallHalfHeight) - foot) * above;
     }
 };
 } // namespace
@@ -102,9 +113,9 @@ TEST(OpeningCut, TouchesOnlyWhatReachesItsPlaneInsideItsRectangle)
             blended ? queue.AddTransparent(c.Item) : queue.AddOpaque(c.Item);
             EXPECT_TRUE(queue.CutAtOpening(kOpening));
             const RenderQueueItem& item = blended ? queue.Transparent()[0] : queue.Opaque()[0];
-            EXPECT_EQ(item.OpeningCuts, c.Cut ? 1u : 0u);
+            EXPECT_EQ(item.OpeningCutMask, c.Cut ? 1u : 0u);
             EXPECT_EQ(queue.OpeningCuts().size(), c.Cut ? 1u : 0u);
-            EXPECT_EQ(queue.HasClippedItems(), c.Cut || c.Item.ClipPlane.has_value());
+            EXPECT_EQ(queue.HasItemsDrawnInPart(), c.Cut || c.Item.ClipPlane.has_value());
         }
 }
 
@@ -122,12 +133,12 @@ TEST(OpeningCut, AnUncutMeshKeepsItsSortKeyAndNeverDrawsInACutRun)
 
     queue.Reset();
     EXPECT_TRUE(queue.OpeningCuts().empty());
-    EXPECT_FALSE(queue.HasClippedItems());
+    EXPECT_FALSE(queue.HasItemsDrawnInPart());
 }
 
 TEST(OpeningCut, MeshesCutAtTheSameOpeningsShareARunAndOthersDoNot)
 {
-    const ApertureFrame beside = Aperture(Vec3d{ 4.0f, 1.5f, 0.0f }, 180.0f);
+    const ApertureFrame beside = Aperture(Vec3d{ 4.0f, 1.5f, 0.0f }, kFacesPlusZ);
     RenderQueue queue;
     queue.AddOpaque(Box(Vec3d{ -2.0f, 0.0f, -0.3f }, Vec3d{ 6.0f, 3.0f, 0.0f }));
     queue.AddOpaque(Box(Vec3d{ -3.0f, 0.0f, -0.3f }, Vec3d{ 7.0f, 3.0f, 0.0f }));
@@ -135,9 +146,9 @@ TEST(OpeningCut, MeshesCutAtTheSameOpeningsShareARunAndOthersDoNot)
     ASSERT_TRUE(queue.CutAtOpening(kOpening));
     ASSERT_TRUE(queue.CutAtOpening(beside));
     queue.SortOpaque();
-    EXPECT_EQ(queue.Opaque()[0].OpeningCuts, 0b11u);
-    EXPECT_EQ(queue.Opaque()[1].OpeningCuts, 0b11u);
-    EXPECT_EQ(queue.Opaque()[2].OpeningCuts, 0b01u);
+    EXPECT_EQ(queue.Opaque()[0].OpeningCutMask, 0b11u);
+    EXPECT_EQ(queue.Opaque()[1].OpeningCutMask, 0b11u);
+    EXPECT_EQ(queue.Opaque()[2].OpeningCutMask, 0b01u);
     EXPECT_EQ(queue.OpaqueRuns().size(), 2u);
 }
 
@@ -146,21 +157,21 @@ TEST(OpeningCut, AQueueHoldsSixteenAndRefusesTheNextThatTouchesAMesh)
     RenderQueue queue;
     queue.AddOpaque(Box(Vec3d{ -1.0f, 0.0f, -0.3f }, Vec3d{ 100.0f, 3.0f, 0.0f }));
     const auto opening = [](std::uint32_t index) {
-        return Aperture(Vec3d{ 3.0f * static_cast<float>(index), 1.5f, 0.0f }, 180.0f);
+        return Aperture(Vec3d{ 3.0f * static_cast<float>(index), 1.5f, 0.0f }, kFacesPlusZ);
     };
     for (std::uint32_t index = 0; index < kMaxOpeningCuts; ++index)
         EXPECT_TRUE(queue.CutAtOpening(opening(index))) << index;
-    EXPECT_EQ(queue.Opaque()[0].OpeningCuts, 0xFFFFu);
+    EXPECT_EQ(queue.Opaque()[0].OpeningCutMask, 0xFFFFu);
 
     EXPECT_FALSE(queue.CutAtOpening(opening(kMaxOpeningCuts)));
-    EXPECT_EQ(queue.Opaque()[0].OpeningCuts, 0xFFFFu);
+    EXPECT_EQ(queue.Opaque()[0].OpeningCutMask, 0xFFFFu);
     EXPECT_EQ(queue.OpeningCuts().size(), kMaxOpeningCuts);
-    EXPECT_TRUE(queue.CutAtOpening(Aperture(Vec3d{ 0.0f, 1.5f, -9.0f }, 180.0f))) << "it touches nothing, so it needs no cut";
+    EXPECT_TRUE(queue.CutAtOpening(Aperture(Vec3d{ 0.0f, 1.5f, -9.0f }, kFacesPlusZ))) << "it touches nothing, so it needs no cut";
 }
 
 // The wall, the opening and the surface are placed by different sums of rounded positions. Wall left
 // inside the rectangle ties with the surface; wall cut where the surface does not reach shows the clear colour.
-TEST(OpeningCut, TakesAllTheWallInsideAnOpeningAndNoneItsSurfaceDoesNotCover)
+TEST(OpeningCut, CutsAllTheWallInsideAnOpeningAndNoneAtTheEdgeOfItsSurface)
 {
     for (const float distance : { 0.0f, 212.0f, 1000.0f, 2000.0f, 4000.0f })
         for (int turn = 0; turn < 24; ++turn)

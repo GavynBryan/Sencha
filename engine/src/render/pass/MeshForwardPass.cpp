@@ -82,15 +82,15 @@ namespace
         return blend;
     }
 
-    // MESH_CLIPPED in mesh_material.glsli.
-    ShaderSpecializationConstant ClippedConstant(std::size_t clip)
+    // MESH_DRAWN_IN_PART in mesh_material.glsli.
+    ShaderSpecializationConstant DrawnInPartConstant(std::size_t inPart)
     {
-        return { .Id = 3, .Value = static_cast<std::uint32_t>(clip) };
+        return { .Id = 3, .Value = static_cast<std::uint32_t>(inPart) };
     }
 
     GraphicsPipelineDesc MakeShadedPipeline(ShaderHandle vertexShader, ShaderHandle fragmentShader,
                                             VkPipelineLayout layout, const FrameContext& frame,
-                                            std::size_t variant, std::size_t clip, bool blended)
+                                            std::size_t variant, std::size_t inPart, bool blended)
     {
         const auto has = [variant](std::uint8_t bit) { return (variant & bit) != 0 ? 1u : 0u; };
         GraphicsPipelineDesc desc = MakeMeshPipelineBase(vertexShader, layout);
@@ -105,7 +105,7 @@ namespace
             ShaderSpecializationConstant{ .Id = 0, .Value = has(kOpaquePipelineUnlitBit) },
             ShaderSpecializationConstant{ .Id = 1, .Value = has(kOpaquePipelineMaskedBit) },
             ShaderSpecializationConstant{ .Id = 2, .Value = blended ? 1u : 0u },
-            ClippedConstant(clip),
+            DrawnInPartConstant(inPart),
         };
         desc.CullMode = has(kOpaquePipelineDoubleSidedBit) != 0 ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
         return desc;
@@ -143,7 +143,7 @@ namespace
         push.AoTextureIndex = item.AoTextureIndex;
         push.AlphaCutoff = material.AlphaCutoff;
         push.Params = material.ShaderParams;
-        push.OpeningCuts = item.OpeningCuts;
+        push.OpeningCutMask = item.OpeningCutMask;
         return push;
     }
 } // namespace
@@ -163,7 +163,7 @@ static_assert(offsetof(MeshPushConstants, LightmapTextureIndex) == 68);
 static_assert(offsetof(MeshPushConstants, AoTextureIndex) == 72);
 static_assert(offsetof(MeshPushConstants, AlphaCutoff) == 76);
 static_assert(offsetof(MeshPushConstants, Params) == 80);
-static_assert(offsetof(MeshPushConstants, OpeningCuts) == 112);
+static_assert(offsetof(MeshPushConstants, OpeningCutMask) == 112);
 static_assert(sizeof(MeshPushConstants) == 116);
 
 static_assert(offsetof(MeshInstanceData, World) == 0);
@@ -220,9 +220,9 @@ static_assert(offsetof(MeshViewUniforms, OpeningCuts)
 static_assert(sizeof(MeshViewUniforms)
               == offsetof(MeshViewUniforms, OpeningCuts) + sizeof(OpeningCut) * kMaxOpeningCuts);
 static_assert(offsetof(OpeningCut, Origin) == 0);
-static_assert(offsetof(OpeningCut, NormalReach) == 16);
-static_assert(offsetof(OpeningCut, RightReach) == 32);
-static_assert(offsetof(OpeningCut, UpReach) == 48);
+static_assert(offsetof(OpeningCut, NormalAndHalfThickness) == 16);
+static_assert(offsetof(OpeningCut, RightAndHalfExtent) == 32);
+static_assert(offsetof(OpeningCut, UpAndHalfExtent) == 48);
 static_assert(offsetof(GpuLightImage, Light) == 0);
 static_assert(offsetof(GpuLightImage, NormalDepth) == 64);
 static_assert(offsetof(GpuLightImage, Across) == 80);
@@ -329,13 +329,13 @@ void MeshForwardPass::Setup(const RendererServices& services, LightBindings& bin
     }
 }
 
-bool MeshForwardPass::EnsureClippedShaders()
+bool MeshForwardPass::EnsureDrawnInPartShaders()
 {
-    ForwardShaders& clipped = ShaderSets[1];
-    if (clipped.Complete())
+    ForwardShaders& drawnInPart = ShaderSets[1];
+    if (drawnInPart.Complete())
         return true;
     const bool distance = ClipMethod == MeshClipMethod::ClipDistance;
-    clipped = ForwardShaders{
+    drawnInPart = ForwardShaders{
         .Vertex = distance ? Shaders->CreateModuleFromSpirv(kMeshForwardVertClipDistanceSpv,
                                                             kMeshForwardVertClipDistanceSpvWordCount,
                                                             "Mesh forward vertex, clip distance")
@@ -368,7 +368,7 @@ bool MeshForwardPass::EnsureClippedShaders()
                                                                    "Mesh debug-view fragment, clip discard"),
 #endif
     };
-    if (clipped.Complete())
+    if (drawnInPart.Complete())
         return true;
     DestroyShaders(1);
     return false;
@@ -379,10 +379,10 @@ bool MeshForwardPass::EnsureLightImageShaders()
     if (LightImageShaderSets[0].Complete() && LightImageShaderSets[1].Complete())
         return true;
     const bool distance = ClipMethod == MeshClipMethod::ClipDistance;
-    for (std::size_t clip = 0; clip < kClipVariantCount; ++clip)
+    for (std::size_t inPart = 0; inPart < kClipVariantCount; ++inPart)
     {
-        const bool discard = clip == 1 && !distance;
-        LightImageShaderSets[clip] = LightImageShaders{
+        const bool discard = inPart == 1 && !distance;
+        LightImageShaderSets[inPart] = LightImageShaders{
             .Fragment = discard ? Shaders->CreateModuleFromSpirv(kMeshForwardFragLightImagesClipDiscardSpv,
                                                                  kMeshForwardFragLightImagesClipDiscardSpvWordCount,
                                                                  "Mesh forward fragment, light images, clip discard")
@@ -418,9 +418,9 @@ void MeshForwardPass::DestroyLightImageShaders()
     }
 }
 
-void MeshForwardPass::DestroyShaders(std::size_t clip)
+void MeshForwardPass::DestroyShaders(std::size_t inPart)
 {
-    ForwardShaders& set = ShaderSets[clip];
+    ForwardShaders& set = ShaderSets[inPart];
     Shaders->Destroy(set.Vertex);
     Shaders->Destroy(set.Fragment);
     Shaders->Destroy(set.OutlineMaskVertex);
@@ -431,7 +431,7 @@ void MeshForwardPass::DestroyShaders(std::size_t clip)
     set = {};
 }
 
-bool MeshForwardPass::EnsurePipelines(const FrameContext& frame, std::size_t clip, std::size_t images)
+bool MeshForwardPass::EnsurePipelines(const FrameContext& frame, std::size_t inPart, std::size_t images)
 {
     static constexpr const char* kPipelineNames[kOpaquePipelineCount] = {
         "Forward/StandardLitBack",
@@ -444,18 +444,18 @@ bool MeshForwardPass::EnsurePipelines(const FrameContext& frame, std::size_t cli
         "Forward/UnlitDoubleSidedMasked",
     };
 
-    const ShaderHandle vertex = ShaderSets[clip].Vertex;
-    const ShaderHandle fragment = images != 0 ? LightImageShaderSets[clip].Fragment : ShaderSets[clip].Fragment;
-    return OpaquePipelines[images][clip].Ensure(
+    const ShaderHandle vertex = ShaderSets[inPart].Vertex;
+    const ShaderHandle fragment = images != 0 ? LightImageShaderSets[inPart].Fragment : ShaderSets[inPart].Fragment;
+    return OpaquePipelines[images][inPart].Ensure(
         frame.AttachmentFormats(),
         [&](std::size_t index) {
             return BuildNamed(*Pipelines, Device,
-                              MakeShadedPipeline(vertex, fragment, PipelineLayout, frame, index, clip, false),
+                              MakeShadedPipeline(vertex, fragment, PipelineLayout, frame, index, inPart, false),
                               kPipelineNames[index]);
         });
 }
 
-bool MeshForwardPass::EnsureTransparentPipelines(const FrameContext& frame, std::size_t clip, std::size_t images)
+bool MeshForwardPass::EnsureTransparentPipelines(const FrameContext& frame, std::size_t inPart, std::size_t images)
 {
     static constexpr const char* kTransparentNames[kTransparentPipelineCount] = {
         "Forward/TransparentLitBack",
@@ -464,18 +464,18 @@ bool MeshForwardPass::EnsureTransparentPipelines(const FrameContext& frame, std:
         "Forward/TransparentUnlitDoubleSided",
     };
 
-    const ShaderHandle vertex = ShaderSets[clip].Vertex;
-    const ShaderHandle fragment = images != 0 ? LightImageShaderSets[clip].Fragment : ShaderSets[clip].Fragment;
-    return TransparentPipelines[images][clip].Ensure(
+    const ShaderHandle vertex = ShaderSets[inPart].Vertex;
+    const ShaderHandle fragment = images != 0 ? LightImageShaderSets[inPart].Fragment : ShaderSets[inPart].Fragment;
+    return TransparentPipelines[images][inPart].Ensure(
         frame.AttachmentFormats(),
         [&](std::size_t index) {
             return BuildNamed(*Pipelines, Device,
-                              MakeShadedPipeline(vertex, fragment, PipelineLayout, frame, index, clip, true),
+                              MakeShadedPipeline(vertex, fragment, PipelineLayout, frame, index, inPart, true),
                               kTransparentNames[index]);
         });
 }
 
-bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t clip)
+bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t inPart)
 {
     static constexpr const char* kNames[kDebugPipelineCount] = {
         "Forward/OutlineMaskBack",
@@ -483,8 +483,8 @@ bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std:
         "Forward/OutlineMaskBackMasked",
         "Forward/OutlineMaskDoubleSidedMasked",
     };
-    const ForwardShaders& shaders = ShaderSets[clip];
-    return OutlineMaskPipelines[clip].Ensure(
+    const ForwardShaders& shaders = ShaderSets[inPart];
+    return OutlineMaskPipelines[inPart].Ensure(
         frame.AttachmentFormats(),
         [&](std::size_t index) {
             GraphicsPipelineDesc desc = MakeMeshPipelineBase(shaders.OutlineMaskVertex, PipelineLayout);
@@ -505,7 +505,7 @@ bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std:
             const bool masked = (index & 2u) != 0;
             desc.FragmentSpecializationConstants = {
                 ShaderSpecializationConstant{ .Id = 1, .Value = masked ? 1u : 0u },
-                ClippedConstant(clip),
+                DrawnInPartConstant(inPart),
             };
             desc.CullMode = doubleSided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
             return BuildNamed(*Pipelines, Device, desc, kNames[index]);
@@ -513,7 +513,7 @@ bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std:
 }
 
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
-bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overdraw, std::size_t clip,
+bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overdraw, std::size_t inPart,
                                            std::size_t images)
 {
     static constexpr const char* kDebugNames[kDebugPipelineCount] = {
@@ -533,9 +533,9 @@ bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overd
     // depth test and blends additively; the two families are otherwise the
     // same debug shader over the same cull axis.
     const ShaderHandle fragment =
-        images != 0 && !overdraw ? LightImageShaderSets[clip].DebugFragment : ShaderSets[clip].DebugFragment;
+        images != 0 && !overdraw ? LightImageShaderSets[inPart].DebugFragment : ShaderSets[inPart].DebugFragment;
     auto build = [&](std::size_t index) {
-        GraphicsPipelineDesc desc = MakeMeshPipelineBase(ShaderSets[clip].Vertex, PipelineLayout);
+        GraphicsPipelineDesc desc = MakeMeshPipelineBase(ShaderSets[inPart].Vertex, PipelineLayout);
         desc.FragmentShader = fragment;
         desc.DepthTest = !overdraw;
         desc.DepthWrite = !overdraw;
@@ -556,26 +556,26 @@ bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overd
         // No lit or unlit constant: the debug shader has no such variant.
         desc.FragmentSpecializationConstants = {
             ShaderSpecializationConstant{ .Id = 1, .Value = (index & 2u) != 0 ? 1u : 0u },
-            ClippedConstant(clip),
+            DrawnInPartConstant(inPart),
         };
         return BuildNamed(*Pipelines, Device, desc, overdraw ? kOverdrawNames[index] : kDebugNames[index]);
     };
 
     const AttachmentFormatKey key = frame.AttachmentFormats();
-    return overdraw ? OverdrawPipelines[clip].Ensure(key, build)
-                    : DebugPipelines[images][clip].Ensure(key, build);
+    return overdraw ? OverdrawPipelines[inPart].Ensure(key, build)
+                    : DebugPipelines[images][inPart].Ensure(key, build);
 }
 #endif
 
-bool MeshForwardPass::EnsureVariant(const FrameContext& frame, std::size_t clip, std::size_t images, bool transparent)
+bool MeshForwardPass::EnsureVariant(const FrameContext& frame, std::size_t inPart, std::size_t images, bool transparent)
 {
     if (ActiveOutlineSlot != 0)
-        return EnsureOutlineMaskPipelines(frame, clip);
+        return EnsureOutlineMaskPipelines(frame, inPart);
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     if (ActiveDebugView != RenderDebugView::None)
-        return EnsureDebugPipelines(frame, ActiveDebugView == RenderDebugView::Overdraw, clip, images);
+        return EnsureDebugPipelines(frame, ActiveDebugView == RenderDebugView::Overdraw, inPart, images);
 #endif
-    return EnsurePipelines(frame, clip, images) && (!transparent || EnsureTransparentPipelines(frame, clip, images));
+    return EnsurePipelines(frame, inPart, images) && (!transparent || EnsureTransparentPipelines(frame, inPart, images));
 }
 
 void MeshForwardPass::RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const
@@ -591,17 +591,17 @@ bool MeshForwardPass::EnsureFamilies(const FrameContext& frame, const DrawContex
     if (!EnsureVariant(frame, 0, 0, wantTransparent))
         return false;
 
-    const bool clippedMayDraw = ctx.Queue.HasClippedItems() || ctx.Queue.LinksActive();
+    const bool drawnInPartMayDraw = ctx.Queue.HasItemsDrawnInPart() || ctx.Queue.LinksActive();
     // A straddling half may be transparent, so the warm-up builds both families.
-    if (clippedMayDraw && ClippedFamily != OnDemandFamilyState::Failed)
-        RecordOnDemandBuild(ClippedFamily, EnsureClippedShaders() && EnsureVariant(frame, 1, 0, true),
-                            "The clipped mesh pipelines did not build; halves of meshes straddling links draw whole, "
-                            "and so do the walls links' openings lie on");
+    if (drawnInPartMayDraw && DrawnInPartFamily != OnDemandFamilyState::Failed)
+        RecordOnDemandBuild(DrawnInPartFamily, EnsureDrawnInPartShaders() && EnsureVariant(frame, 1, 0, true),
+                            "The pipelines for meshes drawn in part did not build; halves of meshes straddling links draw "
+                            "whole, and so do the walls links' openings lie on");
 
     if (LightImageVariantOf(ctx.Lights) == 0 || LightImageFamily == OnDemandFamilyState::Failed)
         return true;
     const bool built = EnsureLightImageShaders() && EnsureVariant(frame, 0, 1, true)
-                    && (ClippedFamily != OnDemandFamilyState::Ready || EnsureVariant(frame, 1, 1, true));
+                    && (DrawnInPartFamily != OnDemandFamilyState::Ready || EnsureVariant(frame, 1, 1, true));
     RecordOnDemandBuild(LightImageFamily, built,
                         "The light image pipelines did not build; light carried through links is not drawn");
     ActiveLightImages = built ? 1u : 0u;
@@ -781,22 +781,22 @@ BufferHandle ResolveVertexBuffer(const RenderQueueItem& item,
 VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                            const Material& material, const RenderQueueItem& item, bool blended)
 {
-    const std::size_t clip = DrawnClipVariant(item);
+    const std::size_t inPart = DrawnInPartVariant(item);
     if (ActiveOutlineSlot != 0)
-        return OutlineMaskPipelines[clip].Get(DebugPipelineIndex(item.Pipeline));
+        return OutlineMaskPipelines[inPart].Get(DebugPipelineIndex(item.Pipeline));
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     if (ActiveDebugView != RenderDebugView::None)
-        return (ActiveDebugView == RenderDebugView::Overdraw ? OverdrawPipelines[clip]
-                                                             : DebugPipelines[ActiveLightImages][clip])
+        return (ActiveDebugView == RenderDebugView::Overdraw ? OverdrawPipelines[inPart]
+                                                             : DebugPipelines[ActiveLightImages][inPart])
             .Get(DebugPipelineIndex(item.Pipeline));
 #endif
-    const bool shaderClips = !DrawnClipPlane(item) || ClipMethod == MeshClipMethod::ClipDistance;
-    if (material.Shader.IsValid() && shaderClips)
+    const bool materialShaderCanDraw = !DrawnClipPlane(item) || ClipMethod == MeshClipMethod::ClipDistance;
+    if (material.Shader.IsValid() && materialShaderCanDraw)
         if (const VkPipeline custom = MaterialShaderPipeline(frame, shaders, material.Shader, item, blended);
             custom != VK_NULL_HANDLE)
             return custom;
-    return blended ? TransparentPipelines[ActiveLightImages][clip].Get(TransparentPipelineIndex(item.Pipeline))
-                   : OpaquePipelines[ActiveLightImages][clip].Get(static_cast<std::size_t>(item.Pipeline));
+    return blended ? TransparentPipelines[ActiveLightImages][inPart].Get(TransparentPipelineIndex(item.Pipeline))
+                   : OpaquePipelines[ActiveLightImages][inPart].Get(static_cast<std::size_t>(item.Pipeline));
 }
 
 VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
@@ -820,16 +820,16 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
         family.Fragment = Shaders->CreateModuleFromSpirv(
             type->FragmentSpirv.data(), static_cast<uint32_t>(type->FragmentSpirv.size()), type->Name.c_str());
 
-    const std::size_t clip = DrawnClipVariant(item);
+    const std::size_t inPart = DrawnInPartVariant(item);
     const auto build = [&](std::size_t index) {
         return BuildNamed(*Pipelines, Device,
-                          MakeShadedPipeline(ShaderSets[clip].Vertex, family.Fragment, PipelineLayout, frame, index, clip,
+                          MakeShadedPipeline(ShaderSets[inPart].Vertex, family.Fragment, PipelineLayout, frame, index, inPart,
                                              blended),
                           type->Name.c_str());
     };
     const AttachmentFormatKey formats = frame.AttachmentFormats();
-    const bool built = family.Fragment.IsValid() && ShaderSets[clip].Vertex.IsValid()
-        && (blended ? family.Transparent[clip].Ensure(formats, build) : family.Opaque[clip].Ensure(formats, build));
+    const bool built = family.Fragment.IsValid() && ShaderSets[inPart].Vertex.IsValid()
+        && (blended ? family.Transparent[inPart].Ensure(formats, build) : family.Opaque[inPart].Ensure(formats, build));
     if (!built)
     {
         family.Failed = true;
@@ -838,8 +838,8 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
                        type->Name);
         return VK_NULL_HANDLE;
     }
-    return blended ? family.Transparent[clip].Get(TransparentPipelineIndex(item.Pipeline))
-                   : family.Opaque[clip].Get(static_cast<std::size_t>(item.Pipeline));
+    return blended ? family.Transparent[inPart].Get(TransparentPipelineIndex(item.Pipeline))
+                   : family.Opaque[inPart].Get(static_cast<std::size_t>(item.Pipeline));
 }
 
 void MeshForwardPass::ReleaseMaterialShaderFamilies()
@@ -1032,27 +1032,27 @@ void MeshForwardPass::Teardown()
     if (Shaders != nullptr)
     {
         ReleaseMaterialShaderFamilies();
-        for (std::size_t clip = 0; clip < kClipVariantCount; ++clip)
-            DestroyShaders(clip);
+        for (std::size_t inPart = 0; inPart < kClipVariantCount; ++inPart)
+            DestroyShaders(inPart);
         DestroyLightImageShaders();
     }
     ShaderSets = {};
     LightImageShaderSets = {};
-    ClippedFamily = OnDemandFamilyState::NotBuilt;
+    DrawnInPartFamily = OnDemandFamilyState::NotBuilt;
     LightImageFamily = OnDemandFamilyState::NotBuilt;
     ActiveLightImages = 0;
-    for (std::size_t clip = 0; clip < kClipVariantCount; ++clip)
+    for (std::size_t inPart = 0; inPart < kClipVariantCount; ++inPart)
     {
-        OutlineMaskPipelines[clip].Reset();
+        OutlineMaskPipelines[inPart].Reset();
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
-        OverdrawPipelines[clip].Reset();
+        OverdrawPipelines[inPart].Reset();
 #endif
         for (std::size_t images = 0; images < kLightImageVariantCount; ++images)
         {
-            OpaquePipelines[images][clip].Reset();
-            TransparentPipelines[images][clip].Reset();
+            OpaquePipelines[images][inPart].Reset();
+            TransparentPipelines[images][inPart].Reset();
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
-            DebugPipelines[images][clip].Reset();
+            DebugPipelines[images][inPart].Reset();
 #endif
         }
     }

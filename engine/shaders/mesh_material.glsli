@@ -2,7 +2,7 @@
 layout(constant_id = 0) const bool MATERIAL_UNLIT = false;
 layout(constant_id = 1) const bool MATERIAL_ALPHA_MASK = false;
 layout(constant_id = 2) const bool MATERIAL_BLEND = false;
-layout(constant_id = 3) const bool MESH_CLIPPED = false;
+layout(constant_id = 3) const bool MESH_DRAWN_IN_PART = false;
 
 layout(location = 0) in vec3 inWorldNormal;
 layout(location = 1) in vec2 inUv0;
@@ -32,7 +32,7 @@ layout(push_constant) uniform MeshPush
     uint AoTextureIndex;
     float AlphaCutoff;
     vec4 Params[2];
-    uint OpeningCuts; // one bit for each of frame.OpeningCuts the mesh touches
+    uint OpeningCutMask; // one bit for each of frame.OpeningCuts the mesh touches
 } pushData;
 
 layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024];
@@ -108,20 +108,27 @@ vec3 ResolveEmission()
          * emissiveTexture;
 }
 
-// Only a face lying along the opening's plane: a floor or a jamb may end on it and stays whole.
+// A face whose normal is within 60 degrees of the opening's normal lies along its plane.
+const float kAlongPlaneMinCosine = 0.5;
+
 bool LiesInOpening(OpeningCut opening)
 {
-    mat3 axes = mat3(opening.NormalReach.xyz, opening.RightReach.xyz, opening.UpReach.xyz);
-    vec3 reach = vec3(opening.NormalReach.w, opening.RightReach.w, opening.UpReach.w);
-    return all(lessThanEqual(abs((inWorldPos - opening.Origin.xyz) * axes), reach))
-        && abs(dot(inWorldNormal, opening.NormalReach.xyz)) > 0.5;
+    vec3 fromOrigin = inWorldPos - opening.Origin.xyz;
+    float alongNormal = dot(fromOrigin, opening.NormalAndHalfThickness.xyz);
+    float alongRight = dot(fromOrigin, opening.RightAndHalfExtent.xyz);
+    float alongUp = dot(fromOrigin, opening.UpAndHalfExtent.xyz);
+    bool withinThickness = abs(alongNormal) <= opening.NormalAndHalfThickness.w;
+    bool withinWidth = abs(alongRight) <= opening.RightAndHalfExtent.w;
+    bool withinHeight = abs(alongUp) <= opening.UpAndHalfExtent.w;
+    bool liesAlongPlane = abs(dot(inWorldNormal, opening.NormalAndHalfThickness.xyz)) > kAlongPlaneMinCosine;
+    return withinThickness && withinWidth && withinHeight && liesAlongPlane;
 }
 
 void DiscardInsideOpenings()
 {
-    if (!MESH_CLIPPED)
+    if (!MESH_DRAWN_IN_PART)
         return;
-    for (uint left = pushData.OpeningCuts; left != 0u; left &= left - 1u)
+    for (uint left = pushData.OpeningCutMask; left != 0u; left &= left - 1u)
         if (LiesInOpening(frame.OpeningCuts[findLSB(left)]))
             discard;
 }

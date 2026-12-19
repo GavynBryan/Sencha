@@ -17,6 +17,7 @@
 #include <array>
 #include <cstddef>
 #include <span>
+#include <vector>
 
 class JobSystem;
 class Logger;
@@ -89,10 +90,16 @@ private:
     [[nodiscard]] std::span<const LightImageCandidate> GatherLightImages(const LinkedViewExtractInputs& inputs);
     void FinishLightImages();
     // Cuts each opening out of the meshes it touches in the view that draws the opening's
-    // surface, so no view has a hole without a surface over it. A flat opening past
-    // kMaxOpeningCuts is closed: its surface is not drawn and its wall stays whole.
-    void CutOpenings(RenderViewRecords& views, const LinkedViewFrame& state, OutlineFrame* outlines);
-    void ReportClosedOpenings();
+    // surface, so no view has a hole without a surface over it. Returns how many flat openings
+    // are closed: past kMaxOpeningCuts, their surface is not drawn and their wall stays whole.
+    [[nodiscard]] std::uint32_t CutOpenings(RenderViewRecords& views, const LinkedViewFrame& state,
+                                            OutlineFrame* outlines);
+    void CutOpeningsWithViews(RenderViewRecords& views, const LinkedViewFrame& state);
+    [[nodiscard]] std::uint32_t CutFlatOpenings(RenderViewRecords& views);
+    void CutOutlines(const RenderViewFrame& main, const LinkedViewFrame& state, OutlineFrame& outlines);
+    // Closes the period of the light image and closed opening reports, as a frame with no links does.
+    void EndFailureReports();
+    void ReportClosedOpenings(std::uint32_t closed);
 
     Logger* Log = nullptr;
     RenderExtractionSystem Meshes;
@@ -104,7 +111,9 @@ private:
     LightImageCounts ImageCounts;
     std::uint32_t ClosedCount = 0;
     RepeatedFailureLog ClosedOpenings;
-    // Set by a frame with links, so the first without any closes what it left open.
-    bool ReportsOpen = false;
+    // Reused by CutOutlines: the openings cut out of the main view's meshes.
+    std::vector<ApertureFrame> MainOpenings;
+    // Set by a frame with links, so the first without any ends the reports it left open.
+    bool FailureEpisodesMayBeOpen = false;
     std::array<StoragePartitionSet, kMaxLinkedViews> Partitions;
 };

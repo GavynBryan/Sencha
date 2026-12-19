@@ -112,12 +112,15 @@ void OutlineFrame::Finish(const Mat4& viewProjection)
     UpdateScreenBounds(viewProjection);
 }
 
-void OutlineFrame::CutAtOpening(const ApertureFrame& opening)
+void OutlineFrame::CutAtOpenings(std::span<const ApertureFrame> openings)
 {
     for (const OutlineStyleId style : DrawOrder)
     {
-        (void)Queues[style.Slot].CutAtOpening(opening);
-        Queues[style.Slot].SortOpaque();
+        RenderQueue& queue = Queues[style.Slot];
+        for (const ApertureFrame& opening : openings)
+            (void)queue.CutAtOpening(opening);
+        if (!queue.OpeningCuts().empty())
+            queue.SortOpaque();
     }
 }
 

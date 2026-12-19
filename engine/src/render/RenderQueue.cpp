@@ -4,12 +4,11 @@
 
 #include <algorithm>
 #include <cstring>
-#include <ranges>
 
 uint64_t BuildOpaqueSortKey(const RenderQueueItem& item)
 {
     // Key layout (MSB -> LSB):
-    // [8b pass][3b pipeline][1b clipped][12b material][20b mesh][4b section][16b depth]
+    // [8b pass][3b pipeline][1b drawn in part][12b material][20b mesh][4b section][16b depth]
     //
     // The pipeline field is sized to hold every OpaquePipelineId, not merely
     // today's count: a value wider than its field carries into the pass bits
@@ -22,7 +21,7 @@ uint64_t BuildOpaqueSortKey(const RenderQueueItem& item)
     std::memcpy(&depthBits, &item.CameraDepth, sizeof(depthBits));
     return (static_cast<uint64_t>(item.Pass) << 56)
          | (static_cast<uint64_t>(item.Pipeline) << 53)
-         | (static_cast<uint64_t>(item.IsClipped() ? 1u : 0u) << 52)
+         | (static_cast<uint64_t>(item.IsDrawnInPart() ? 1u : 0u) << 52)
          | (static_cast<uint64_t>(SlotIndex(item.Material) & 0xFFFu) << 40)
          | (static_cast<uint64_t>(SlotIndex(item.Mesh) & 0xFFFFFu) << 20)
          | (static_cast<uint64_t>(item.SectionIndex & 0xFu) << 16)
@@ -36,7 +35,7 @@ void RenderQueue::Reset()
     OpaqueOrderIndices.clear();
     OpaqueRunList.clear();
     Cuts.clear();
-    ClippedItems = false;
+    ItemsDrawnInPart = false;
     LinksActiveThisFrame = false;
 }
 
@@ -45,7 +44,7 @@ void RenderQueue::AddTransparent(const RenderQueueItem& item)
     // No sort key: the opaque key exists to group state, and grouping is
     // exactly what a blended draw must never do at the cost of order.
     TransparentItems.push_back(item);
-    ClippedItems = ClippedItems || item.IsClipped();
+    ItemsDrawnInPart = ItemsDrawnInPart || item.IsDrawnInPart();
 }
 
 void BuildTransparentOrder(std::span<const RenderQueueItem> items,
@@ -61,32 +60,49 @@ void RenderQueue::AddOpaque(const RenderQueueItem& item)
 {
     OpaqueItems.push_back(item);
     OpaqueItems.back().SortKey = BuildOpaqueSortKey(OpaqueItems.back());
-    ClippedItems = ClippedItems || item.IsClipped();
+    ItemsDrawnInPart = ItemsDrawnInPart || item.IsDrawnInPart();
 }
+
+namespace
+{
+template <typename Touches>
+void CollectIndicesOfTouchedItems(const std::vector<RenderQueueItem>& items, const Touches& touches,
+                                  std::vector<uint32_t>& indices)
+{
+    indices.clear();
+    for (uint32_t index = 0; index < items.size(); ++index)
+        if (touches(items[index]))
+            indices.push_back(index);
+}
+} // namespace
 
 bool RenderQueue::CutAtOpening(const ApertureFrame& opening)
 {
     const OpeningCut cut = MakeOpeningCut(opening);
-    const float rounding = PositionRoundingMetres(opening);
+    const float nearEnoughToPlane = cut.NormalAndHalfThickness.W;
+    const float farEnoughInsideRim = PositionRoundingMetres(opening);
     const auto touches = [&](const RenderQueueItem& item) {
         return !item.ClipPlane.has_value()
-            && BoxTouchesAperture(opening, item.WorldBounds, cut.NormalReach.W, -rounding);
+            && BoxTouchesAperture(opening, item.WorldBounds, nearEnoughToPlane, -farEnoughInsideRim);
     };
-    if (!std::ranges::any_of(OpaqueItems, touches) && !std::ranges::any_of(TransparentItems, touches))
+    CollectIndicesOfTouchedItems(OpaqueItems, touches, TouchedOpaque);
+    CollectIndicesOfTouchedItems(TransparentItems, touches, TouchedTransparent);
+    if (TouchedOpaque.empty() && TouchedTransparent.empty())
         return true;
     if (Cuts.size() >= kMaxOpeningCuts)
         return false;
 
     const uint32_t bit = 1u << Cuts.size();
     Cuts.push_back(cut);
-    ClippedItems = true;
-    for (RenderQueueItem& item : OpaqueItems | std::views::filter(touches))
+    ItemsDrawnInPart = true;
+    for (const uint32_t index : TouchedOpaque)
     {
-        item.OpeningCuts |= bit;
+        RenderQueueItem& item = OpaqueItems[index];
+        item.OpeningCutMask |= bit;
         item.SortKey = BuildOpaqueSortKey(item);
     }
-    for (RenderQueueItem& item : TransparentItems | std::views::filter(touches))
-        item.OpeningCuts |= bit;
+    for (const uint32_t index : TouchedTransparent)
+        TransparentItems[index].OpeningCutMask |= bit;
     return true;
 }
 
@@ -103,7 +119,7 @@ bool DrawTogether(const RenderQueueItem& a, const RenderQueueItem& b)
         && a.Material == b.Material
         && a.Pass == b.Pass
         && a.ClipPlane.has_value() == b.ClipPlane.has_value()
-        && a.OpeningCuts == b.OpeningCuts
+        && a.OpeningCutMask == b.OpeningCutMask
         && a.LightmapTextureIndex == b.LightmapTextureIndex
         && a.AoTextureIndex == b.AoTextureIndex;
 }

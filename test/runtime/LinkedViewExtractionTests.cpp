@@ -424,7 +424,7 @@ TEST(LinkedViewExtraction, TheWallIsCutAtEveryOpeningTheViewDrawsASurfaceFor)
         const RenderViewFrame& main = scene.Views.Main();
         EXPECT_EQ(scene.State.Views().size(), maxViews);
         EXPECT_EQ(main.Queue.OpeningCuts().size(), 2u);
-        EXPECT_EQ(main.Queue.Opaque()[0].OpeningCuts, 0b11u);
+        EXPECT_EQ(main.Queue.Opaque()[0].OpeningCutMask, 0b11u);
         EXPECT_EQ(scene.State.SurfaceCountIn(kMainRenderView, main), 2u);
         EXPECT_EQ(scene.Extraction.OpeningsClosed(), 0u);
     }
@@ -441,7 +441,7 @@ TEST(LinkedViewExtraction, AWallIsWholeAgainTheFrameItsLinkGoesInactive)
     EXPECT_EQ(scene.State.SurfaceCountIn(kMainRenderView, scene.Views.Main()), 1u);
     scene.Links.clear();
     scene.ExtractLookingAt(NearWall(-8.0f, 8.0f), 2);
-    EXPECT_FALSE(scene.Views.Main().Queue.HasClippedItems());
+    EXPECT_FALSE(scene.Views.Main().Queue.HasItemsDrawnInPart());
     EXPECT_EQ(scene.State.SurfaceCountIn(kMainRenderView, scene.Views.Main()), 0u);
 }
 
@@ -452,7 +452,7 @@ TEST(LinkedViewExtraction, AnOutlinedWallIsCutWhereTheWallIs)
     scene.Outlines.DrawOrder.push_back(OutlineStyleId{ 1 });
     scene.ExtractLookingAt(NearWall(-8.0f, 0.0f), 1);
     EXPECT_EQ(scene.Outlines.Queues[1].OpeningCuts().size(), 1u);
-    EXPECT_EQ(scene.Outlines.Queues[1].Opaque()[0].OpeningCuts, 1u);
+    EXPECT_EQ(scene.Outlines.Queues[1].Opaque()[0].OpeningCutMask, 1u);
 }
 
 // Past what a view can cut, an opening is closed: neither hole nor surface, so its wall is whole.
@@ -505,7 +505,7 @@ TEST(LinkedViewExtraction, EveryDepthCutsItsOwnWallAtTheOpeningsItShows)
         SCOPED_TRACE(record);
         const RenderViewFrame& view = corridor.Views[record];
         ASSERT_EQ(view.Queue.Opaque().size(), 1u);
-        EXPECT_EQ(view.Queue.Opaque()[0].OpeningCuts, 1u);
+        EXPECT_EQ(view.Queue.Opaque()[0].OpeningCutMask, 1u);
         EXPECT_EQ(corridor.State.SurfaceCountIn(record, view), 1u);
     }
 }

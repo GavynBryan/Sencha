@@ -6,23 +6,26 @@
 
 float PositionRoundingMetres(const ApertureFrame& opening)
 {
-    constexpr float kFloatSpacings = 8.0f;
-    constexpr float kLeastReachMetres = 200.0f;
+    constexpr float kWallCornersFarthestFromOriginMetres = 200.0f;
+    constexpr float kMarginInFloatSpacings = 8.0f;
     const Vec3d& origin = opening.Origin;
-    const float reach = std::max({ std::abs(origin.X), std::abs(origin.Y), std::abs(origin.Z), kLeastReachMetres });
-    return kFloatSpacings * (std::nextafter(reach, std::numeric_limits<float>::infinity()) - reach);
+    const float farthestCoordinate = std::max(
+        { std::abs(origin.X), std::abs(origin.Y), std::abs(origin.Z), kWallCornersFarthestFromOriginMetres });
+    const float spacing =
+        std::nextafter(farthestCoordinate, std::numeric_limits<float>::infinity()) - farthestCoordinate;
+    return kMarginInFloatSpacings * spacing;
 }
 
 OpeningCut MakeOpeningCut(const ApertureFrame& opening)
 {
-    constexpr float kPlaneReachMetres = 0.001f;
+    constexpr float kHalfThicknessMetres = 0.001f;
     const float rounding = PositionRoundingMetres(opening);
     const auto with = [](const Vec3d& vector, float w) { return Vec4(vector.X, vector.Y, vector.Z, w); };
     return OpeningCut{
         .Origin = with(opening.Origin, 1.0f),
-        .NormalReach = with(opening.Normal, kPlaneReachMetres + rounding),
-        .RightReach = with(opening.Right, opening.HalfExtents.X + rounding),
-        .UpReach = with(opening.Up, opening.HalfExtents.Y + rounding),
+        .NormalAndHalfThickness = with(opening.Normal, kHalfThicknessMetres + rounding),
+        .RightAndHalfExtent = with(opening.Right, opening.HalfExtents.X + rounding),
+        .UpAndHalfExtent = with(opening.Up, opening.HalfExtents.Y + rounding),
     };
 }
 
