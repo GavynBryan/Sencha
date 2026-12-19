@@ -6,6 +6,18 @@
 // Further than this over or under a ring is another surface.
 const float RING_LEVEL_METRES = 0.05;
 
+vec3 LeanOfRing(vec3 away, vec3 up, float front, vec4 wave)
+{
+    float over = dot(away, up);
+    vec3 outward = away - up * over;
+    float radius = length(outward);
+    float across = (radius - front) / wave.z;
+    float fades = max(1.0 - across * across, 0.0);
+    float slope = abs(over) < RING_LEVEL_METRES ? wave.x * fades * fades * cos((radius - front) * wave.y) : 0.0;
+    // A wave's own length from the centre, it has no one way to lean.
+    return outward * (-slope / max(radius, 1.0 / wave.y));
+}
+
 // How the rings lean the surface at `position`, as a vector along it to add to its unit normal.
 vec3 LeanOfRipples(vec3 position, vec3 up)
 {
@@ -13,23 +25,12 @@ vec3 LeanOfRipples(vec3 position, vec3 up)
     uint count = min(frame.FluidRippleCount, MAX_FLUID_RIPPLES);
     for (uint i = 0u; i < count; ++i)
     {
-        GpuFluidRipple ring = frame.FluidRipples[i];
-        vec3 away = position - ring.CentreFront.xyz;
-        float over = dot(away, up);
-        vec3 outward = away - up * over;
-        float squared = dot(outward, outward);
-        float front = ring.CentreFront.w;
-        float halfWidth = ring.Wave.z;
-        float inner = max(front - halfWidth, 0.0);
-        float outer = front + halfWidth;
-        if (abs(over) > RING_LEVEL_METRES || squared >= outer * outer || squared <= inner * inner)
-            continue;
-        float radius = sqrt(squared);
-        float across = (radius - front) / halfWidth;
-        float fades = 1.0 - across * across;
-        float slope = ring.Wave.x * fades * fades * cos((radius - front) * ring.Wave.y);
-        // A wave's own length from the centre, it has no one way to lean.
-        lean -= outward / max(radius, 1.0 / ring.Wave.y) * slope;
+        vec4 centreFront = frame.FluidRipples[i].CentreFront;
+        vec4 wave = frame.FluidRipples[i].Wave;
+        vec3 away = position - centreFront.xyz;
+        float outer = centreFront.w + wave.z;
+        if (dot(away, away) < outer * outer)
+            lean += LeanOfRing(away, up, centreFront.w, wave);
     }
     return lean;
 }
