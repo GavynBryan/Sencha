@@ -24,9 +24,11 @@ struct SubmergedEffectParams
     float Depth = 0.0f;
     // How far the picture sways, as a fraction of its height.
     float Ripple = 0.0f;
+    // What it sways by.
+    float Seconds = 0.0f;
 
     [[nodiscard]] constexpr std::array<float, kPostEffectParamCount> ToParams() const
     {
-        return { FogColor.X, FogColor.Y, FogColor.Z, FogDensity, Up.X, Up.Y, Up.Z, Depth, Ripple };
+        return { FogColor.X, FogColor.Y, FogColor.Z, FogDensity, Up.X, Up.Y, Up.Z, Depth, Ripple, Seconds };
     }
 };

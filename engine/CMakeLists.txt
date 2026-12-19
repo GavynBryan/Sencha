@@ -396,6 +396,16 @@ if(SENCHA_ENABLE_VULKAN)
         OUT_HEADER _sencha_submerged_frag_header
     )
     sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_film.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _sencha_fluid_film_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_sencha_fluid_film_frag_spv}"
+        VAR_NAME kSenchaFluidFilmFragSpv
+        OUT_HEADER _sencha_fluid_film_frag_header
+    )
+    sencha_compile_shader(
         SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_surface.frag.glsl"
         STAGE frag
         OUTPUT_SPV _sencha_fluid_surface_frag_spv
@@ -625,6 +635,7 @@ if(SENCHA_ENABLE_VULKAN)
         "${_output_present_frag_header}"
         "${_sencha_fade_frag_header}"
         "${_sencha_submerged_frag_header}"
+        "${_sencha_fluid_film_frag_header}"
         "${_sencha_fluid_surface_frag_header}"
         "${_sencha_crt_frag_header}"
         "${_outline_mask_vert_header}"

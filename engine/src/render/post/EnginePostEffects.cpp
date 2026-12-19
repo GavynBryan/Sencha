@@ -1,10 +1,12 @@
 #include <render/post/EnginePostEffects.h>
 
 #include <render/post/CrtEffect.h>
+#include <render/post/FluidFilmEffect.h>
 #include <render/post/PostEffectCatalog.h>
 #include <render/post/SubmergedEffect.h>
 #include <shaders/kSenchaCrtFragSpv.h>
 #include <shaders/kSenchaFadeFragSpv.h>
+#include <shaders/kSenchaFluidFilmFragSpv.h>
 #include <shaders/kSenchaSubmergedFragSpv.h>
 
 #include <cstdint>
@@ -19,6 +21,13 @@ void RegisterEnginePostEffects(PostEffectCatalog& catalog)
         .FragmentSpirv = std::span<const std::uint32_t>(kSenchaSubmergedFragSpv, kSenchaSubmergedFragSpvWordCount),
         .Domain = PostEffectDomain::Scene,
         .Order = std::numeric_limits<std::int16_t>::min(),
+    });
+    // Over what is seen through the fluid.
+    (void)catalog.Register(PostEffectDesc{
+        .Name = kFluidFilmEffectName,
+        .FragmentSpirv = std::span<const std::uint32_t>(kSenchaFluidFilmFragSpv, kSenchaFluidFilmFragSpvWordCount),
+        .Domain = PostEffectDomain::Scene,
+        .Order = std::numeric_limits<std::int16_t>::min() + 1,
     });
     (void)catalog.Register(PostEffectDesc{
         .Name = "sencha.bloom",

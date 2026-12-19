@@ -22,12 +22,14 @@
 #include <physics/components/Collider.h>
 #include <physics/components/FluidVolume.h>
 #include <render/post/EnginePostEffects.h>
+#include <render/post/FluidFilmEffect.h>
 #include <render/post/PostEffectContributions.h>
 #include <render/post/SubmergedEffect.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/SimClock.h>
 #include <world/transform/TransformComponents.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace
@@ -67,14 +69,25 @@ struct Pool
 
     static Transform3f At(const Vec3d& position) { return Transform3f{ position, Quatf::Identity(), Vec3d::One() }; }
 
-    [[nodiscard]] float Clearance() const { return NearPlaneClearance(CameraComponent{}, CameraComponent{}.FovYRadians); }
+    static constexpr RenderExtent kWindow{ 1280, 720 };
+
+    // How far off the surface an eye looking level is kept.
+    [[nodiscard]] static float Clearance()
+    {
+        return NearPlaneReach(CameraComponent{}, CameraComponent{}.FovYRadians, AspectOf(kWindow), Quatf::Identity(),
+                              Vec3d::Up());
+    }
+    [[nodiscard]] static float AspectOf(RenderExtent window)
+    {
+        return static_cast<float>(window.Width) / static_cast<float>(window.Height);
+    }
 
     // Where the eye is drawn when the camera policy places it at `eye`, watching `subject`.
     float DrawnHeight(const Vec3d& eye, const Vec3d& subject)
     {
         KeepEyeClearOfFluid(Entities, PhysicsQueries(Physics), Camera, eye, subject);
         Entities.TryGet<LocalTransform>(Camera)->Value = At(eye);
-        return ResolvePresentedFrame(Entities, Camera, RenderExtent{ 1280, 720 }, {}).View.Pose.Position.Y;
+        return ResolvePresentedFrame(Entities, Camera, kWindow, {}).View.Pose.Position.Y;
     }
     float DrawnHeight(float height) { return DrawnHeight(Vec3d(0.0f, height, 0.0f), Vec3d(0.0f, height, 0.0f)); }
 };
@@ -93,16 +106,23 @@ struct Views
         System.emplace(Water.Physics, Effects, Console);
     }
 
-    std::optional<PostEffectFrameEntry> Show(const PresentedFrame& frame)
+    std::optional<PostEffectFrameEntry> Show(const PresentedFrame& frame, double seconds = 0.0)
     {
         EngineConfig config;
         RuntimeFrameLoop loop;
-        PresentationUpdateContext ctx{ .Config = config, .Runtime = loop, .Presentation = {}, .Frame = frame,
-                                       .Entities = Water.Entities, .Partitions = Water.Partitions };
+        PresentationUpdateContext ctx{ .Config = config, .Runtime = loop, .Presentation = { .SimulationSeconds = seconds },
+                                       .Frame = frame, .Entities = Water.Entities, .Partitions = Water.Partitions };
         System->PresentationUpdate(ctx);
+        return Held(kSubmergedEffectName);
+    }
+
+    // What the last frame shown holds of an effect.
+    [[nodiscard]] std::optional<PostEffectFrameEntry> Held(std::string_view effect) const
+    {
         PostEffectFrame shown;
-        ExtractPostEffects(Water.Entities, frame.Camera, Effects, 0.0f, shown);
-        return shown.Entries.empty() ? std::nullopt : std::optional(shown.Entries.front());
+        ExtractPostEffects(Water.Entities, Water.Camera, Effects, 0.0f, shown);
+        const auto found = std::ranges::find(shown.Entries, Effects.Find(effect), &PostEffectFrameEntry::Effect);
+        return found != shown.Entries.end() ? std::optional(*found) : std::nullopt;
     }
 
     [[nodiscard]] PresentedFrame DrawnFrom(const Transform3f& eye) const
@@ -116,18 +136,25 @@ struct Views
 };
 } // namespace
 
-TEST(FluidClearance, TheNearPlaneStaysOnTheEyesSideHoweverTheCameraIsPitched)
+TEST(FluidClearance, TheNearPlaneReachesJustToItsFurthestCornerHoweverTheCameraIsTurned)
 {
     const CameraComponent camera;
-    const float clearance = NearPlaneClearance(camera, camera.FovYRadians);
+    const float aspect = Pool::AspectOf(Pool::kWindow);
     const float halfHeight = camera.NearPlane * std::tan(camera.FovYRadians * 0.5f);
-    for (int degrees = -90; degrees <= 90; ++degrees)
-    {
-        const float pitch = ToRadians(static_cast<float>(degrees));
-        const float highestEdge = camera.NearPlane * std::sin(pitch) + halfHeight * std::cos(pitch);
-        EXPECT_GT(clearance, highestEdge) << degrees;
-    }
-    EXPECT_LT(clearance, 0.15f);
+    for (int pitch = -90; pitch <= 90; pitch += 5)
+        for (int roll = -90; roll <= 90; roll += 5)
+        {
+            const Quatf turn = Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(static_cast<float>(pitch)))
+                * Quatf::FromAxisAngle(Vec3d::Forward(), ToRadians(static_cast<float>(roll)));
+            float highest = 0.0f;
+            for (const float x : { -aspect * halfHeight, aspect * halfHeight })
+                for (const float y : { -halfHeight, halfHeight })
+                    highest = std::max(highest, std::abs(turn.RotateVector(Vec3d(x, y, -camera.NearPlane)).Y));
+            const float reach = NearPlaneReach(camera, camera.FovYRadians, aspect, turn, Vec3d::Up());
+            EXPECT_GT(reach, highest) << pitch << " " << roll;
+            EXPECT_LT(reach, highest + 0.01f) << pitch << " " << roll;
+        }
+    EXPECT_LT(Pool::Clearance(), 0.08f) << "a level eye steps no further than it has to";
 }
 
 TEST(FluidClearance, AnEyeSinkingAndRisingIsNeverDrawnAcrossTheSurfaceAndChangesSidesOnceEachWay)
@@ -155,11 +182,12 @@ TEST(FluidClearance, AnEyeBobbingAtTheSurfaceStaysOnTheSideItWasOn)
 {
     Pool pool;
     (void)pool.DrawnHeight(0.5f);
-    for (const float height : { 0.05f, -0.05f, 0.1f, -0.1f })
+    for (const float height : { 0.02f, -0.02f, 0.1f, -0.02f })
         EXPECT_GT(pool.DrawnHeight(height), 0.0f) << height;
     (void)pool.DrawnHeight(-0.5f);
-    for (const float height : { -0.05f, 0.05f, -0.1f, 0.1f })
+    for (const float height : { -0.02f, 0.02f, -0.1f, 0.02f })
         EXPECT_LT(pool.DrawnHeight(height), 0.0f) << height;
+    EXPECT_GT(pool.DrawnHeight(0.05f), 0.0f) << "and comes out as soon as it is over the surface";
 }
 
 TEST(FluidClearance, AnEyeOnABoomGoesUnderOnlyOnceWhatItWatchesHas)
@@ -190,7 +218,7 @@ TEST(FluidClearance, AShakeCannotCarryTheEyeUnder)
     EXPECT_LT(pool.DrawnHeight(2.0f), 1.8f) << "the shake moves an eye with room to move";
 
     EXPECT_NEAR(pool.DrawnHeight(0.3f), pool.Clearance(), 1e-4f);
-    const PresentedFrame frame = ResolvePresentedFrame(pool.Entities, pool.Camera, RenderExtent{ 1280, 720 }, {});
+    const PresentedFrame frame = ResolvePresentedFrame(pool.Entities, pool.Camera, Pool::kWindow, {});
     EXPECT_NEAR((frame.Placed * frame.View.Offset).Position.Y, frame.View.Pose.Position.Y, 1e-4f)
         << "what the view holds moves with it";
 }
@@ -237,6 +265,43 @@ TEST(FluidView, TheEyeThatCountsIsTheOneDrawnFromNotTheCamera)
     EXPECT_FALSE(views.Show(frame).has_value()) << "carried out of it";
 }
 
+TEST(FluidView, GoingThroughASurfaceIsEasedBothWays)
+{
+    Views views;
+    const auto at = [&](float height) { return views.DrawnFrom(Pool::At(Vec3d(0.0f, height, 0.0f))); };
+    EXPECT_FALSE(views.Show(at(0.1f), 0.0).has_value());
+    EXPECT_FALSE(views.Held(kFluidFilmEffectName).has_value());
+
+    const float first = views.Show(at(-0.1f), 1.0)->Weight;
+    EXPECT_GT(first, 0.0f);
+    EXPECT_LT(first, 0.5f) << "it thickens";
+    EXPECT_TRUE(views.Held(kFluidFilmEffectName).has_value());
+    const float second = views.Show(at(-0.1f), 1.05)->Weight;
+    EXPECT_GT(second, first);
+    EXPECT_EQ(views.Show(at(-0.1f), 2.0)->Weight, 1.0f);
+    EXPECT_FALSE(views.Held(kFluidFilmEffectName).has_value());
+
+    EXPECT_FALSE(views.Show(at(0.1f), 3.0).has_value()) << "no fluid dims a dry room";
+    const std::optional<PostEffectFrameEntry> wet = views.Held(kFluidFilmEffectName);
+    ASSERT_TRUE(wet.has_value());
+    EXPECT_EQ(wet->Params[0], 0.1f) << "it is the fluid it came out of";
+    (void)views.Show(at(0.1f), 3.2);
+    EXPECT_LT(views.Held(kFluidFilmEffectName)->Weight, wet->Weight);
+    (void)views.Show(at(0.1f), 3.2);
+    EXPECT_GT(views.Held(kFluidFilmEffectName)->Weight, 0.0f) << "a pause holds it";
+    (void)views.Show(at(0.1f), 4.0);
+    EXPECT_FALSE(views.Held(kFluidFilmEffectName).has_value());
+}
+
+TEST(FluidView, AnEyePutUnderOrTakenOutWentThroughNothing)
+{
+    Views views;
+    EXPECT_EQ(views.Show(views.DrawnFrom(Pool::At(Vec3d(0.0f, -1.0f, 0.0f))), 0.0)->Weight, 1.0f);
+    EXPECT_FALSE(views.Show(views.DrawnFrom(Pool::At(Vec3d(0.0f, 3.0f, 0.0f))), 0.1).has_value());
+    EXPECT_FALSE(views.Held(kFluidFilmEffectName).has_value());
+    EXPECT_EQ(views.Show(views.DrawnFrom(Pool::At(Vec3d(0.0f, -1.0f, 0.0f))), 0.2)->Weight, 1.0f);
+}
+
 TEST(FluidView, ReducedFlashingStillsTheSway)
 {
     Views views;
@@ -248,4 +313,6 @@ TEST(FluidView, ReducedFlashingStillsTheSway)
     const std::optional<PostEffectFrameEntry> under = views.Show(views.DrawnFrom(Pool::At(Vec3d(0.0f, -1.0f, 0.0f))));
     ASSERT_TRUE(under.has_value());
     EXPECT_EQ(under->Params[8], 0.0f);
+    (void)views.Show(views.DrawnFrom(Pool::At(Vec3d(0.0f, 0.5f, 0.0f))), 0.1);
+    EXPECT_EQ(views.Held(kFluidFilmEffectName)->Params[3], 0.0f);
 }

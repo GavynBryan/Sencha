@@ -12,7 +12,7 @@ const float kStillEdge = 0.08;
 
 vec2 Sway(vec2 uv)
 {
-    float t = post.wallSeconds;
+    float t = post.params[2].y;
     vec2 wave = vec2(sin(uv.y * 9.0 + t * 1.1) + 0.5 * sin(uv.y * 21.0 - t * 1.7),
                      sin(uv.x * 11.0 - t * 0.9) + 0.5 * sin(uv.x * 25.0 + t * 1.3));
     vec2 inside = smoothstep(vec2(0.0), vec2(kStillEdge), min(uv, 1.0 - uv));
