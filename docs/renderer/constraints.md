@@ -25,6 +25,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Light image record | 112 bytes | `sizeof(GpuLightImage)`, asserted | `mesh_view.glsli` `GpuLightImage` |
 | View UBO size | 7632 bytes | `sizeof(MeshViewUniforms)`, asserted | |
 | Push constant size | 116 bytes | `sizeof(MeshPushConstants)`, asserted | |
+| Post effect push constants | 120 bytes | `sizeof(PostEffectPush)`, asserted under the guaranteed 128 | `post_effect.glsli` |
 | Fixed shadow memory | 20 MiB (8 atlas + 12 cubes) | derived | |
 | Particle instance record | 32 bytes | `sizeof(ParticleRenderInstance)`, asserted | `particle_billboard.vert.glsl` inputs |
 | Particle push constants | 112 bytes | `sizeof(ParticlePushConstants)`, asserted | `particle_billboard.vert.glsl` |

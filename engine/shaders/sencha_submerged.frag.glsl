@@ -1,9 +1,6 @@
 #version 450
 
-// The view from inside a fluid. Params (SubmergedEffectParams::ToParams):
-//   params[0]  rgb the fluid's colour, linear; a how much is lost a metre
-//   params[1]  xyz up, in view space; w metres from the eye up to the surface
-//   params[2]  x how far the picture sways, as a fraction of its height
+// The view from inside a fluid; its params are SubmergedEffectParams::ToParams.
 
 #include "post_effect.glsli"
 

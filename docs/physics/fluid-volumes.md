@@ -23,7 +23,8 @@ whose entity already has a `StaticMesh`.
 ## What fluid is here
 
 `QueryFluidAt` answers for one point: which volume holds it, that volume's surface, and how
-many metres under the surface the point is. It is the one way to ask. Where volumes overlap
+many metres under the surface the point is. `FluidSurfaceNear` finds the surface from outside, within a
+reach. They are the only ways to ask. Where volumes overlap
 the highest surface counts, so boxes joined into one pool answer as one; between equal
 surfaces it is the volume with the lower entity id.
 
@@ -78,7 +79,7 @@ While the presented eye is inside a volume, `FluidViewSystem` (`app/FluidViewSys
 | Field | Meaning |
 |---|---|
 | `fog_color` | The colour distance fades into, in linear light. |
-| `fog_density` | How much is lost a metre: `exp(-fog_density * d)` of the light is left after `d` metres, and more of the fluid's own colour, which carries furthest. |
+| `fog_density` | How fast light is lost: `exp(-fog_density * d)` is left after `d` metres of a colour the fluid has none of. Its own colour is lost at 0.4 of that rate, so it carries furthest. |
 | `ripple` | How far the picture sways, as a fraction of its height. None under `render.reduced_flashing`. |
 
 The eye is the one the frame is drawn from, after shakes and links. Nothing is drawn for a dry one.
@@ -95,6 +96,8 @@ level put it.
 - Its surface is flat and does not move by itself. Moving or turning the entity moves it.
   Scaling it after its body exists does not resize what holds the fluid, as with any
   sensor, so a volume that rises is one that moves up.
+- Fog counts every metre under the surface's level, so from inside a tank with a window the dry room
+  beyond is fogged as if it were full.
 - A body that touches a volume is lifted as if the fluid went on past the volume's sides and
   floor, so a pool is walled in or ends where bodies do not cross its edge.
 - A changed `buoyancy` acts when the body is next awake; `PhysicsWorld::WakeBody` wakes it.

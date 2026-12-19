@@ -8,7 +8,25 @@
 #include <physics/components/FluidVolume.h>
 #include <world/WorldGravity.h>
 
+#include <span>
 #include <vector>
+
+namespace
+{
+// The fluid among `entities` that FluidPrecedes puts first, sampled at `point`.
+std::optional<FluidSample> FirstFluidOf(const World& world, std::span<const EntityId> entities, const Vec3d& point)
+{
+    std::optional<FluidSample> first;
+    for (const EntityId entity : entities)
+    {
+        const std::optional<Plane> surface = FluidSurfaceOf(world, entity);
+        if (!surface || (first && !FluidPrecedes(entity, *surface, first->Volume, first->Surface)))
+            continue;
+        first = FluidSample{ .Volume = entity, .Surface = *surface, .Depth = -surface->SignedDistanceTo(point) };
+    }
+    return first;
+}
+} // namespace
 
 std::optional<Plane> FluidSurfaceOf(const World& world, EntityId volume)
 {
@@ -39,13 +57,14 @@ std::optional<FluidSample> QueryFluidAt(const World& world, const PhysicsQueries
 {
     std::vector<EntityId> sensors;
     queries.SensorsAt(point, sensors);
-    std::optional<FluidSample> highest;
-    for (const EntityId sensor : sensors)
-    {
-        const std::optional<Plane> surface = FluidSurfaceOf(world, sensor);
-        if (!surface || (highest && !FluidPrecedes(sensor, *surface, highest->Volume, highest->Surface)))
-            continue;
-        highest = FluidSample{ .Volume = sensor, .Surface = *surface, .Depth = -surface->SignedDistanceTo(point) };
-    }
-    return highest;
+    return FirstFluidOf(world, sensors, point);
+}
+
+std::optional<Plane> FluidSurfaceNear(const World& world, const PhysicsQueries& queries, const Vec3d& point, float reach)
+{
+    std::vector<EntityId> touching;
+    queries.OverlapShape(CollisionShape::MakeSphere(reach), point, Quatf::Identity(), touching,
+                         PhysicsQueryFilter{ .IncludeTriggers = true, .IncludeCharacters = false });
+    const std::optional<FluidSample> fluid = FirstFluidOf(world, touching, point);
+    return fluid ? std::optional(fluid->Surface) : std::nullopt;
 }

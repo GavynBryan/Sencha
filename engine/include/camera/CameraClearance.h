@@ -5,21 +5,25 @@
 
 #include <type_traits>
 
-// On a camera entity: a plane the presented eye stays in front of, by at least Distance, whatever
-// a shake or a bob moves it by. A Distance of 0 holds nothing. The camera itself never moves.
-//
-// Runtime-only, like CameraExclusion: the camera policy writes it each frame.
+struct CameraComponent;
+
+// On a camera entity: while Held, a plane the presented eye and its near plane stay in front of.
+// Runtime-only: the camera policy writes it each frame. docs/gameplay/camera.md.
 struct SENCHA_COMPONENT("sencha.camera_clearance") CameraClearance
 {
     Plane Boundary;
-    float Distance = 0.0f;
+    bool Held = false;
 };
 
 static_assert(std::is_trivially_copyable_v<CameraClearance>,
               "CameraClearance must be trivially copyable to live in ECS chunks");
 
-// `eye`, moved straight out from the boundary as far as `clearance` asks.
-[[nodiscard]] Vec3d HoldClear(const CameraClearance& clearance, const Vec3d& eye);
+// How far from a plane the eye must be for a near plane seen through `fovYRadians` to lie wholly on
+// its side, pitched any way: about 14 cm for the default camera.
+[[nodiscard]] float NearPlaneClearance(const CameraComponent& camera, float fovYRadians);
+
+// `eye`, moved straight out from the boundary until it is `distance` in front of it.
+[[nodiscard]] Vec3d HoldClear(const CameraClearance& clearance, float distance, const Vec3d& eye);
 
 #if !defined(SENCHA_CODEGEN)
 #  include <camera/CameraClearance.sencha.h>

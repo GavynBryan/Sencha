@@ -7,6 +7,7 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdint>
+#include <optional>
 
 class VulkanPhysicalDeviceService;
 
@@ -39,7 +40,7 @@ public:
     [[nodiscard]] VkImage GetImage() const;
     [[nodiscard]] VkImageView GetView() const;
     // Its index for a shader that samples it, unfiltered, while it is laid out read only.
-    // UINT32_MAX when it has no image. The image's own, so ask each frame.
+    // UINT32_MAX when it has no image or no slot. The image's own, so ask each frame.
     [[nodiscard]] std::uint32_t AcquireBindless(VulkanDescriptorCache& descriptors, VkSampler nearest);
     [[nodiscard]] VkFormat GetFormat() const { return Format; }
 
@@ -54,7 +55,8 @@ private:
     VkPhysicalDevice PhysicalDevice = VK_NULL_HANDLE;
     ImageHandle Handle{};
     VulkanDescriptorCache* Descriptors = nullptr;
-    BindlessImageIndex Bindless{};
+    // Asked for once per image; invalid when there was no slot to have.
+    std::optional<BindlessImageIndex> Bindless;
     VkExtent2D Extent{};
 
     [[nodiscard]] VkFormat ChooseDepthFormat() const;

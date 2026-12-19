@@ -42,9 +42,9 @@ void VulkanDepthTarget::Create(VkExtent2D extent)
 
 void VulkanDepthTarget::Destroy()
 {
-    if (Bindless.IsValid())
-        Descriptors->UnregisterSampledImage(Bindless);
-    Bindless = {};
+    if (Bindless && Bindless->IsValid())
+        Descriptors->UnregisterSampledImage(*Bindless);
+    Bindless.reset();
     if (Images != nullptr && Handle.IsValid())
     {
         Images->Destroy(Handle);
@@ -76,12 +76,12 @@ VkImageView VulkanDepthTarget::GetView() const
 
 std::uint32_t VulkanDepthTarget::AcquireBindless(VulkanDescriptorCache& descriptors, VkSampler nearest)
 {
-    if (!Bindless.IsValid() && Handle.IsValid())
+    if (!Bindless && Handle.IsValid())
     {
         Descriptors = &descriptors;
         Bindless = descriptors.RegisterSampledImage(Handle, nearest);
     }
-    return Bindless.IsValid() ? Bindless.Value : UINT32_MAX;
+    return Bindless && Bindless->IsValid() ? Bindless->Value : UINT32_MAX;
 }
 
 VkFormat VulkanDepthTarget::ChooseDepthFormat() const

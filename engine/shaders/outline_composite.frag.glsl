@@ -22,7 +22,7 @@ layout(push_constant) uniform OutlineCompositePC {
     uint outlineStyleIndex;
     uint outlineTilesIndex;
     float outlineMaxWidth;
-    // The projection's rows: clip z = a * z + b, clip w = c * z + d, for view z.
+    // DepthTermsOf the view's projection.
     vec4 depthTerms;
 } pc;
 
@@ -35,13 +35,9 @@ const float kHideBeyondFraction = 0.02;
 // A depth moved `meters` toward the camera.
 float NearerDepth(float depth, float meters)
 {
-    float a = pc.depthTerms.x;
-    float b = pc.depthTerms.y;
-    float c = pc.depthTerms.z;
-    float d = pc.depthTerms.w;
-    float viewZ = (b - depth * d) / (depth * c - a);
+    float viewZ = ViewZOfDepth(depth, pc.depthTerms);
     float nearer = viewZ - sign(viewZ) * max(meters, abs(viewZ) * kHideBeyondFraction);
-    return clamp((a * nearer + b) / (c * nearer + d), FAR_PLANE_DEPTH, NEAR_PLANE_DEPTH);
+    return clamp(DepthOfViewZ(nearer, pc.depthTerms), FAR_PLANE_DEPTH, NEAR_PLANE_DEPTH);
 }
 
 const int kTileSize = 8;

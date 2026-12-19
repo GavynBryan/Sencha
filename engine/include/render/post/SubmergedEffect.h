@@ -15,7 +15,8 @@ struct SubmergedEffectParams
 {
     // Linear light.
     Vec3d FogColor = Vec3d::Zero();
-    // How much of what is seen is lost a metre; what is left at distance d is exp(-FogDensity * d).
+    // How fast what is seen is lost: exp(-FogDensity * d) is left at d metres of a colour the fluid
+    // has none of, and more of the fluid's own.
     float FogDensity = 0.0f;
     // Unit, in view space.
     Vec3d Up = Vec3d::Up();

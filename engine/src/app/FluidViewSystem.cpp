@@ -11,6 +11,7 @@
 #include <render/post/SubmergedEffect.h>
 
 #include <optional>
+#include <utility>
 
 FluidViewSystem::FluidViewSystem(const PhysicsWorld& physics, const PostEffectCatalog& effects,
                                  const ConsoleRegistry& console)
@@ -34,7 +35,7 @@ void FluidViewSystem::PresentationUpdate(PresentationUpdateContext& ctx)
         ClearPostEffectsOf(world, Writer);
         return;
     }
-    const FluidVolume& volume = *world.TryGet<FluidVolume>(fluid->Volume);
+    const FluidVolume& volume = *std::as_const(world).TryGet<FluidVolume>(fluid->Volume);
     const SubmergedEffectParams look{
         .FogColor = volume.FogColor,
         .FogDensity = volume.FogDensity,

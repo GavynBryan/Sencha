@@ -7,9 +7,8 @@ class ConsoleRegistry;
 class PhysicsWorld;
 struct PresentationUpdateContext;
 
-// Gives the presented view the look of the fluid its eye is in, as a contribution to
-// "sencha.submerged", and takes it away when the eye comes out. The eye is the one the frame is
-// drawn from, carried through a link and held clear of a surface. Docs: docs/physics/fluid-volumes.md.
+// Holds "sencha.submerged" with the look of the fluid the presented eye is in, and lets go when it
+// comes out. Docs: docs/physics/fluid-volumes.md.
 class FluidViewSystem
 {
 public:

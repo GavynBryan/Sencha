@@ -64,9 +64,10 @@ PresentedView PresentCameraView(const World& world,
                                   ToRadians(1.0f), ToRadians(179.0f)),
     };
     const CameraClearance* clearance = world.TryGetIfRegistered<CameraClearance>(camera);
-    const Vec3d clear = clearance != nullptr ? HoldClear(*clearance, view.Pose.Position) : view.Pose.Position;
-    const bool held = clear != view.Pose.Position;
-    view.Pose.Position = clear;
+    const Vec3d moved = view.Pose.Position;
+    if (clearance != nullptr)
+        view.Pose.Position = HoldClear(*clearance, NearPlaneClearance(component, view.FovYRadians), moved);
+    const bool held = view.Pose.Position != moved;
     const std::optional<ResolvedLinkEnd> entered = EndTheEyeIsThrough(world, rig, rigAnchor, view.Pose.Position);
     if (entered)
     {

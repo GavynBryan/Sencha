@@ -26,4 +26,15 @@ float PerspectiveDepth(float distance, float nearPlane, float farPlane)
     return nearPlane * (farPlane - distance) / ((farPlane - nearPlane) * distance);
 }
 
+// Between a depth and view z, through DepthTermsOf a projection.
+float ViewZOfDepth(float depth, vec4 terms)
+{
+    return (terms.y - depth * terms.w) / (depth * terms.z - terms.x);
+}
+
+float DepthOfViewZ(float viewZ, vec4 terms)
+{
+    return (terms.x * viewZ + terms.y) / (terms.z * viewZ + terms.w);
+}
+
 #endif

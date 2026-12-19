@@ -129,6 +129,18 @@ TEST(FluidQuery, TheSurfaceFollowsTheEntitysScaleAndStaysLevelWhenItIsTurned)
                 0.0f, 1.0e-5f);
 }
 
+TEST(FluidQuery, ASurfaceIsFoundFromWithinReachOfItAndNoFurther)
+{
+    Pools pools;
+    (void)pools.AddPool(CollisionShape::MakeBox(Vec3d(5.0f, 0.1f, 5.0f)), At(Vec3d(0.0f, -0.1f, 0.0f)));
+    pools.Bind();
+    const PhysicsQueries queries(pools.Physics);
+    const std::optional<Plane> near = FluidSurfaceNear(pools.Entities, queries, Vec3d(0.0f, 0.9f, 0.0f), 1.0f);
+    ASSERT_TRUE(near.has_value()) << "however shallow the fluid is";
+    EXPECT_NEAR(near->SignedDistanceTo(Vec3d(0.0f, 0.9f, 0.0f)), 0.9f, 1.0e-5f);
+    EXPECT_FALSE(FluidSurfaceNear(pools.Entities, queries, Vec3d(0.0f, 1.1f, 0.0f), 1.0f).has_value());
+}
+
 TEST(FluidQuery, AVolumeThatLeavesPhysicsHoldsNothing)
 {
     Pools pools;

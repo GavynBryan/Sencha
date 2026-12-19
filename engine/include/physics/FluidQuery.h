@@ -31,3 +31,7 @@ struct FluidSample
 // The fluid that holds `point`; where volumes overlap, the one FluidPrecedes puts first.
 [[nodiscard]] std::optional<FluidSample> QueryFluidAt(const World& world, const PhysicsQueries& queries,
                                                       const Vec3d& point);
+
+// The surface of the fluid that comes within `reach` of `point`, chosen as QueryFluidAt chooses.
+[[nodiscard]] std::optional<Plane> FluidSurfaceNear(const World& world, const PhysicsQueries& queries,
+                                                    const Vec3d& point, float reach);

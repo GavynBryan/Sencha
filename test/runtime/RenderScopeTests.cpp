@@ -55,6 +55,22 @@ TEST(MakeScopeContext, CarriesTheCommandBufferAndSlotFromTheOuterFrame)
     EXPECT_EQ(inner.FrameInFlightIndex, outer.FrameInFlightIndex);
 }
 
+TEST(MakeScopeContext, SaysHowItsOwnDepthIsUsedAndKeepsTheScenesToSample)
+{
+    FrameContext outer = MakeOuterFrame();
+    outer.DepthUsage = DepthUse::ReadOnly;
+    outer.SceneDepthBindless = 5;
+    RenderScopeDesc desc = MakeOffscreenDesc();
+    EXPECT_EQ(MakeScopeContext(outer, desc).DepthUsage, DepthUse::Attachment);
+
+    AttachDepthToRead(desc, DepthToReadOf(outer));
+    const FrameContext inner = MakeScopeContext(outer, desc);
+    EXPECT_EQ(inner.DepthUsage, DepthUse::ReadOnly);
+    EXPECT_EQ(inner.DepthView, outer.DepthView);
+    EXPECT_EQ(inner.SceneDepthBindless, 5u);
+    EXPECT_EQ(desc.Depth.StoreOp, VK_ATTACHMENT_STORE_OP_NONE);
+}
+
 TEST(MakeScopeContext, CarriesTheRetirementClockThrough)
 {
     const FrameContext outer = MakeOuterFrame();

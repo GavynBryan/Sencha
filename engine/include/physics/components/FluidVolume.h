@@ -39,7 +39,8 @@ FluidVolume
 
     SENCHA_FIELD("fog_density")
     SENCHA_OPTIONAL
-    SENCHA_TOOLTIP("How fast what is seen from inside fades: at 0.3, half is gone after about two metres.")
+    SENCHA_TOOLTIP("How fast what is seen from inside fades: at 0.3, half of any "
+                   "colour but the fluid's own is gone after about two metres.")
     float FogDensity = 0.3f;
 
     SENCHA_FIELD("ripple")

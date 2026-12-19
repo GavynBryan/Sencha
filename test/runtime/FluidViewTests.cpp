@@ -6,6 +6,8 @@
 #include <app/FluidViewSystem.h>
 #include <app/GameContexts.h>
 #include <camera/CameraClearance.h>
+#include <camera/CameraEffects.h>
+#include <camera/CameraShake.h>
 #include <camera/FluidClearance.h>
 #include <camera/PresentedFrame.h>
 #include <components/CameraComponent.h>
@@ -23,6 +25,7 @@
 #include <render/post/PostEffectContributions.h>
 #include <render/post/SubmergedEffect.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <time/SimClock.h>
 #include <world/transform/TransformComponents.h>
 
 #include <cmath>
@@ -64,7 +67,7 @@ struct Pool
 
     static Transform3f At(const Vec3d& position) { return Transform3f{ position, Quatf::Identity(), Vec3d::One() }; }
 
-    [[nodiscard]] float Clearance() const { return SurfaceClearanceOf(CameraComponent{}); }
+    [[nodiscard]] float Clearance() const { return NearPlaneClearance(CameraComponent{}, CameraComponent{}.FovYRadians); }
 
     // Where the eye is drawn when the camera policy places it at `eye`, watching `subject`.
     float DrawnHeight(const Vec3d& eye, const Vec3d& subject)
@@ -116,7 +119,7 @@ struct Views
 TEST(FluidClearance, TheNearPlaneStaysOnTheEyesSideHoweverTheCameraIsPitched)
 {
     const CameraComponent camera;
-    const float clearance = SurfaceClearanceOf(camera);
+    const float clearance = NearPlaneClearance(camera, camera.FovYRadians);
     const float halfHeight = camera.NearPlane * std::tan(camera.FovYRadians * 0.5f);
     for (int degrees = -90; degrees <= 90; ++degrees)
     {
@@ -167,6 +170,29 @@ TEST(FluidClearance, AnEyeOnABoomGoesUnderOnlyOnceWhatItWatchesHas)
     EXPECT_FLOAT_EQ(pool.DrawnHeight(eye, Vec3d(0.0f, -1.0f, 0.0f)), -1.0f);
     EXPECT_FLOAT_EQ(pool.DrawnHeight(Vec3d(0.0f, 2.0f, 3.0f), Vec3d(0.0f, -1.0f, 0.0f)), 2.0f)
         << "and stays out when its boom ends over the surface";
+}
+
+TEST(FluidClearance, AShakeCannotCarryTheEyeUnder)
+{
+    Pool pool;
+    CameraShakeProfile down;
+    down.Kick.Translation = Vec3d(0.0f, -0.5f, 0.0f);
+    down.Envelope = { .Attack = 0.0f, .Hold = 10.0f, .Release = 0.1f };
+    const FixedSimulationLoop clock;
+    const CameraEffectClock now = CameraEffectClock::At(clock, 0.0);
+    pool.Entities.AddResource<CameraShakeState>().Start({ .Timing = CameraEffectTiming::Once(down.Envelope, now.Tick, {}),
+                                                          .Profile = down,
+                                                          .Scale = 1.0f,
+                                                          .Seed = 1,
+                                                          .Point = std::nullopt },
+                                                        now);
+    PresentCameraEffects(pool.Entities, pool.Camera, clock, 0.0);
+    EXPECT_LT(pool.DrawnHeight(2.0f), 1.8f) << "the shake moves an eye with room to move";
+
+    EXPECT_NEAR(pool.DrawnHeight(0.3f), pool.Clearance(), 1e-4f);
+    const PresentedFrame frame = ResolvePresentedFrame(pool.Entities, pool.Camera, RenderExtent{ 1280, 720 }, {});
+    EXPECT_NEAR((frame.Placed * frame.View.Offset).Position.Y, frame.View.Pose.Position.Y, 1e-4f)
+        << "what the view holds moves with it";
 }
 
 TEST(FluidClearance, AwayFromFluidNothingHoldsTheEye)
