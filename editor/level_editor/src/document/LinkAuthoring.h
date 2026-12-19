@@ -34,29 +34,33 @@ struct ApertureFit
 // A brush face as a link end lies on it, at any angle.
 struct LinkFace
 {
-    // Origin at the middle of the bottom edge, +Y along the face and uphill.
-    // +Z points away from the open air the face borders, where a traveller
-    // stands: along the normal on a volume or a cutter, whose air is inside it,
-    // and against it on a solid brush, inner rooms and passages included.
+    // Right-handed: +Y is the top of the face, +Z points away from the air the
+    // face borders, +X is Y x Z. The origin is the middle of the bottom of the
+    // box around the face in this frame.
     Transform3f Frame;
     float Width = 0.0f;
     float Height = 0.0f;
-    // A level face has no uphill, so no edge of it is the bottom one.
-    bool Level = false;
+    bool FloorOrCeiling = false;
 };
 
-// A wall may lean this far, as the sine of the angle, and its link end still
-// stands exactly upright; past it the end lies in the face as it tilts.
+// How far a face may lean from vertical, or from horizontal, as a sine, and
+// still count as upright, or as a floor or ceiling. An upright face's frame is
+// stood exactly upright; every other face's lies in the face.
 inline constexpr float kLinkFaceLean = 0.17f;
 
 // Face `face` of `entity`'s brush where its scene places it, or nothing when
-// there is no such face. On a level face +Y runs along the edge nearest to
-// `levelFaceTop`, or along the longest edge without one; no other face reads it.
+// there is no such face. On a floor or ceiling the top is the edge nearest to
+// `topHint` laid in the face, or the longest edge without one; no other face
+// reads the hint.
 [[nodiscard]] std::optional<LinkFace> LinkFaceOf(const EditorScene& scene, EntityId entity, std::uint32_t face,
-                                                 const std::optional<Vec3d>& levelFaceTop);
+                                                 const std::optional<Vec3d>& topHint);
+
+// Whether `topHint` chose the top of `face`, which it does only on a floor or
+// ceiling and only when it does not point straight through it.
+[[nodiscard]] bool TopFollowsHint(const LinkFace& face, const Vec3d& topHint);
 
 // An aperture `halfExtents` large on `face`, its front looking into the air the
-// face borders: on the bottom edge, or in the middle of a level face.
+// face borders: on the bottom edge, or in the middle of a floor or ceiling.
 [[nodiscard]] ApertureFit FitApertureToFace(const LinkFace& face, Vec2d halfExtents);
 
 // The two ends of a link between faces, each fitted to its face, as wide and

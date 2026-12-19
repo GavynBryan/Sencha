@@ -878,8 +878,6 @@ TEST_F(LinkEditorCommandTest, ALinkOrDockAddedFromTheSheetHasAnIdOfItsOwn)
     EXPECT_NE(secondDock->Id.Value, 0u);
     EXPECT_NE(dock->Id, secondDock->Id) << "docks added together share an id";
 }
-} // namespace
-
 TEST_F(LinkEditorCommandTest, AFloorLinkedToAWallIsOneStepThatDirtiesBothZonesAndRestoresThem)
 {
     const EntityId floor = AddFloor(Room, { -10, 0, 0 }, 3.0f, 4.0f);
@@ -979,3 +977,36 @@ TEST_F(LinkEditorCommandTest, AQuarterTurnTurnsOneApertureClockwiseAndLeavesItsP
     EXPECT_EQ(adapter->ActInspector(loose, "aperture", "quarter_turn", {}), PropertyEditResult::Applied)
         << "an aperture no link names turns too";
 }
+
+TEST_F(LinkEditorCommandTest, PlaceAtSaysWhenItIgnoresATopHint)
+{
+    const std::string floor = PersistentEntityIdToString(
+        Zone(Room).GetScene().PersistentIdOf(AddFloor(Room, { -10, 0, 0 }, 3.0f, 4.0f)));
+    const std::string wall =
+        PersistentEntityIdToString(Zone(Hall).GetScene().PersistentIdOf(AddWall(Hall, 10, 2.0f, 2.4f)));
+    LevelTarget level{ World, Stack };
+    EditorOperations operations;
+    std::vector<std::string> errors;
+    ASSERT_TRUE(operations.Register("level", LevelOperations(level, operations), errors));
+    const auto ignoredBy = [&](const std::string& faces, const std::string& tops) {
+        const JsonValue answer = operations.Invoke(
+            "link.place_at", *JsonParse(R"({"brush_a": ")" + floor + R"(", "brush_b": ")" + wall + R"(", )" + faces
+                                        + R"(, )" + tops + "}"));
+        EXPECT_EQ(answer.Find("status")->AsString(), "ok") << JsonStringify(answer);
+        std::vector<std::string> messages;
+        for (const JsonValue& problem : answer.Find("data")->Find("problems")->AsArray())
+            if (problem.Find("rule")->AsString() == "link.top_hint_ignored")
+                messages.push_back(problem.Find("message")->AsString());
+        Stack.Undo();
+        return messages;
+    };
+    const std::string floorToWall = R"("face_a": "up", "face_b": "west")";
+    EXPECT_TRUE(ignoredBy(floorToWall, R"("up_a": "east")").empty()) << "a floor takes it";
+    EXPECT_EQ(ignoredBy(floorToWall, R"("up_a": "east", "up_b": "up")").size(), 1u) << "a wall does not";
+    EXPECT_EQ(ignoredBy(floorToWall, R"("up_b": "east")").size(), 1u);
+    const std::vector<std::string> alongTheNormal = ignoredBy(floorToWall, R"("up_a": "up")");
+    ASSERT_EQ(alongTheNormal.size(), 1u) << "straight through the floor";
+    EXPECT_TRUE(alongTheNormal.front().starts_with("up_a")) << alongTheNormal.front();
+    EXPECT_TRUE(ignoredBy(floorToWall, "\"directions\": \"both\"").empty()) << "none asked, none ignored";
+}
+} // namespace

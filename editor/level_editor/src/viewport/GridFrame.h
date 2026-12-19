@@ -81,23 +81,32 @@ inline void Basis(const GridSettings& settings, Vec3d& u, Vec3d& n, Vec3d& v)
     return plane;
 }
 
-// The longest edge direction of a polygon loop (world-space corners, in order).
-// Zero vector when the loop has fewer than two points.
-[[nodiscard]] inline Vec3d LongestEdgeDirection(std::span<const Vec3d> corners)
+// The edge of a polygon loop (world-space corners, in order) that `score` puts
+// highest, as the corner-to-corner vector. The first of edges within the
+// relative `tie` of the best wins; a zero vector when no edge scores above zero.
+template <typename Score>
+[[nodiscard]] inline Vec3d BestScoringEdge(std::span<const Vec3d> corners, Score score, float tie = 0.0f)
 {
     Vec3d best = {};
-    float bestSqr = 0.0f;
+    float bestScore = 0.0f;
     for (std::size_t i = 0; i < corners.size(); ++i)
     {
         const Vec3d edge = corners[(i + 1) % corners.size()] - corners[i];
-        const float sqr = edge.SqrMagnitude();
-        if (sqr > bestSqr)
+        const float edgeScore = score(edge);
+        if (edgeScore > bestScore * (1.0f + tie))
         {
-            bestSqr = sqr;
+            bestScore = edgeScore;
             best = edge;
         }
     }
     return best;
+}
+
+// The longest edge direction of a polygon loop. Zero vector when the loop has
+// fewer than two points.
+[[nodiscard]] inline Vec3d LongestEdgeDirection(std::span<const Vec3d> corners, float tie = 0.0f)
+{
+    return BestScoringEdge(corners, [](const Vec3d& edge) { return edge.SqrMagnitude(); }, tie);
 }
 
 // Rotates the frame's axes about their own plane normal, re-orthonormalized so

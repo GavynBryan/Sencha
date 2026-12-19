@@ -192,7 +192,7 @@ TEST(LinkAuthoring, AWallsFrameIsWhatItWasBeforeOtherFacesHadOne)
         EXPECT_EQ(face->Frame, (Transform3f{ wall.Position, wall.Rotation, Vec3d::One() }));
         EXPECT_EQ(face->Width, wall.Width);
         EXPECT_EQ(face->Height, wall.Height);
-        EXPECT_FALSE(face->Level);
+        EXPECT_FALSE(face->FloorOrCeiling);
     }
 }
 
@@ -206,7 +206,7 @@ TEST(LinkAuthoring, AnApertureLiesInAFaceAtAnyTilt)
         const char* Name;
         Vec3d Looks;
         bool Inner;
-        bool Level;
+        bool FloorOrCeiling;
     };
     const Case cases[] = {
         { "floor", { 0, 1, 0 }, false, true },     { "a room's floor", { 0, 1, 0 }, true, true },
@@ -226,22 +226,22 @@ TEST(LinkAuthoring, AnApertureLiesInAFaceAtAnyTilt)
         if (tilt.Inner)
             scene.SetBrushMesh(brush, BrushOps::FlipAllFaces(*scene.TryGetBrushMesh(brush)));
         const Quatf turn =
-            tilt.Level ? Quatf::Identity() : Quatf::FromAxisAngle({ 0, 0, 1 }, 0.25f * std::numbers::pi_v<float>);
+            tilt.FloorOrCeiling ? Quatf::Identity() : Quatf::FromAxisAngle({ 0, 0, 1 }, 0.25f * std::numbers::pi_v<float>);
         scene.SetWorldTransform(brush, Transform3f{ centre, turn, Vec3d::One() });
         scene.RefreshDerivedTransforms();
 
         const std::optional<LinkFace> face = LinkFaceOf(scene, brush, FaceLooking(scene, brush, tilt.Looks), {});
         ASSERT_TRUE(face.has_value());
-        EXPECT_EQ(face->Level, tilt.Level);
+        EXPECT_EQ(face->FloorOrCeiling, tilt.FloorOrCeiling);
         const ApertureFit fit = FitApertureToFace(*face, { 0.5f, 1.0f });
         EXPECT_EQ(CheckApertureFrame(fit.Frame, fit.HalfExtents), ApertureFrameFault::None);
         EXPECT_NEAR(fit.Frame.Forward().Dot(tilt.Looks), 1.0f, kNear) << "into the air a solid or inner face is seen from";
         const Vec3d middle = centre + tilt.Looks * (tilt.Inner ? -2.0f : 2.0f);
         EXPECT_NEAR((fit.Frame.Position - middle).Dot(tilt.Looks), 0.0f, kNear) << "flat in the face";
 
-        if (tilt.Level)
+        if (tilt.FloorOrCeiling)
         {
-            EXPECT_NEAR((fit.Frame.Position - middle).Magnitude(), 0.0f, kNear) << "a level face has no bottom edge";
+            EXPECT_NEAR((fit.Frame.Position - middle).Magnitude(), 0.0f, kNear) << "a floor or ceiling has no bottom edge";
             EXPECT_NEAR(std::abs(fit.Frame.Up().Z), 1.0f, kNear) << "along the longest edge";
             continue;
         }
@@ -252,7 +252,7 @@ TEST(LinkAuthoring, AnApertureLiesInAFaceAtAnyTilt)
     }
 }
 
-TEST(LinkAuthoring, TheTopOfALevelFacePointsAlongTheEdgeNearestToTheHint)
+TEST(LinkAuthoring, TheTopOfAFloorOrCeilingPointsAlongTheEdgeNearestToTheHint)
 {
     LoggingProvider logging;
     EditorDocument document(logging);
@@ -278,7 +278,7 @@ TEST(LinkAuthoring, TheTopOfALevelFacePointsAlongTheEdgeNearestToTheHint)
     }
 }
 
-TEST(LinkAuthoring, AFaceLeaningALittleIsStoodUprightAndPastThatKeepsItsTilt)
+TEST(LinkAuthoring, AWallLeaningALittleIsStoodUprightAndPastThatKeepsItsTilt)
 {
     LoggingProvider logging;
     EditorDocument document(logging);
@@ -294,7 +294,104 @@ TEST(LinkAuthoring, AFaceLeaningALittleIsStoodUprightAndPastThatKeepsItsTilt)
     EXPECT_EQ(leanBy(0.9f * boundary).Frame.Up(), Vec3d::Up()) << "so the link's mapping keeps up up";
     const LinkFace leaning = leanBy(1.1f * boundary);
     EXPECT_NEAR(leaning.Frame.Up().Y, std::cos(1.1f * boundary), kNear);
-    EXPECT_FALSE(leaning.Level);
+    EXPECT_FALSE(leaning.FloorOrCeiling);
+}
+
+// A face within the lean a wall may have of horizontal is a floor or ceiling and keeps its true normal,
+// so the opening lies in the face; past it the face is a slope.
+TEST(LinkAuthoring, AFaceWithinTheWallsLeanOfHorizontalIsAFloorOrCeilingAndPastItASlope)
+{
+    LoggingProvider logging;
+    EditorDocument document(logging);
+    EditorScene& scene = document.GetScene();
+    const EntityId slab = scene.CreateBrush({ 0, 0, 0 }, { 2, 0.5f, 3 });
+    const float boundary = std::asin(kLinkFaceLean);
+    for (const Vec3d looks : { Vec3d{ 0, 1, 0 }, Vec3d{ 0, -1, 0 } })
+        for (const float side : { -1.0f, 1.0f })
+        {
+            const auto faceLeaningBy = [&](float radians) {
+                const Quatf lean = Quatf::FromAxisAngle(Vec3d{ 0, 0, 1 }, side * radians);
+                scene.SetWorldTransform(slab, Transform3f{ Vec3d{ 0, 0, 0 }, lean, Vec3d::One() });
+                scene.RefreshDerivedTransforms();
+                return *LinkFaceOf(scene, slab, FaceLooking(scene, slab, looks), Vec3d{ 1, 0, 0 });
+            };
+            const LinkFace inside = faceLeaningBy(0.95f * boundary);
+            EXPECT_TRUE(inside.FloorOrCeiling);
+            const Vec3d awayFromAir = inside.Frame.Rotation.RotateVector(Vec3d::Backward());
+            EXPECT_NEAR(awayFromAir.Y, -looks.Y * std::cos(0.95f * boundary), kNear)
+                << "a floor keeps its true normal";
+            EXPECT_NEAR(inside.Frame.Up().Dot(awayFromAir), 0.0f, kNear) << "the top lies in the face";
+
+            const LinkFace outside = faceLeaningBy(1.05f * boundary);
+            EXPECT_FALSE(outside.FloorOrCeiling);
+            EXPECT_NEAR(outside.Frame.Up().Y, std::sin(1.05f * boundary), kNear) << "uphill";
+        }
+}
+
+TEST(LinkAuthoring, AFloorWithAVertexNudgedKeepsTheOpeningOfTheFlatOne)
+{
+    LoggingProvider logging;
+    EditorDocument document(logging);
+    EditorScene& scene = document.GetScene();
+    const EntityId slab = scene.CreateBrush({ 0, 0, 0 }, { 0.5f, 0.25f, 0.5f });
+    scene.RefreshDerivedTransforms();
+    const std::uint32_t top = FaceLooking(scene, slab, { 0, 1, 0 });
+    const std::vector<Vec3d> hints{ { 1, 0, 0 }, { 0.9f, 0.4f, 0.1f }, { 0, 0, -1 }, { -0.2f, 0, 1 } };
+    const auto openings = [&] {
+        std::vector<ApertureFit> fits;
+        for (const Vec3d& hint : hints)
+        {
+            const LinkFace face = *LinkFaceOf(scene, slab, top, hint);
+            EXPECT_TRUE(face.FloorOrCeiling);
+            fits.push_back(FitApertureToFace(face, { 0.25f, 0.25f }));
+        }
+        return fits;
+    };
+    const std::vector<ApertureFit> flat = openings();
+
+    constexpr float kNudge = 0.005f;
+    BrushMesh nudged = *scene.TryGetBrushMesh(slab);
+    for (const std::uint32_t index : nudged.Faces[top].Loop)
+        if (nudged.Vertices[index].Position.X > 0.0f && nudged.Vertices[index].Position.Z > 0.0f)
+            nudged.Vertices[index].Position.Y += kNudge;
+    scene.SetBrushMesh(slab, nudged);
+    scene.RefreshDerivedTransforms();
+
+    const std::vector<ApertureFit> moved = openings();
+    for (std::size_t i = 0; i < hints.size(); ++i)
+    {
+        SCOPED_TRACE("hint " + std::to_string(i));
+        EXPECT_NEAR((moved[i].Frame.Position - flat[i].Frame.Position).Magnitude(), 0.0f, 2.0f * kNudge);
+        EXPECT_NEAR(moved[i].Frame.Up().Dot(flat[i].Frame.Up()), 1.0f, 1.0e-3f);
+    }
+}
+
+// A square face's edges tie, and so does a hint halfway between two of them: the answer, in the brush's
+// own terms, must not depend on how the brush is turned.
+TEST(LinkAuthoring, EdgesThatTieGiveOneSteadyTop)
+{
+    LoggingProvider logging;
+    EditorDocument document(logging);
+    EditorScene& scene = document.GetScene();
+    const EntityId slab = scene.CreateBrush({ 0, 0, 0 }, { 1.5f, 0.25f, 1.5f });
+    const auto topAt = [&](float yaw, float sign, const std::optional<Vec3d>& hintInBrush) {
+        const Quatf turn = Quatf::FromAxisAngle(Vec3d::Up(), yaw);
+        scene.SetWorldTransform(slab, Transform3f{ Vec3d{ 0, 0, 0 }, turn, Vec3d::One() });
+        scene.RefreshDerivedTransforms();
+        const std::optional<Vec3d> hint =
+            hintInBrush ? std::optional(turn.RotateVector(*hintInBrush)) : std::nullopt;
+        const Vec3d top = LinkFaceOf(scene, slab, FaceLooking(scene, slab, { 0, sign, 0 }), hint)->Frame.Up();
+        return turn.Conjugate().RotateVector(top);
+    };
+    const std::optional<Vec3d> halfway = Vec3d{ 1, 0, 1 }.Normalized();
+    for (const float sign : { 1.0f, -1.0f })
+        for (const std::optional<Vec3d>& hint : { std::optional<Vec3d>(), halfway })
+        {
+            const Vec3d reference = topAt(0.0f, sign, hint);
+            EXPECT_NEAR(std::abs(reference.X) + std::abs(reference.Z), 1.0f, kNear) << "along an edge";
+            for (const float yaw : { 0.1f, 0.7f, 1.3f, 2.2f, 2.9f, -0.4f })
+                EXPECT_NEAR((topAt(yaw, sign, hint) - reference).Magnitude(), 0.0f, kNear) << "yaw " << yaw;
+        }
 }
 
 TEST(LinkAuthoring, BothEndsTakeTheSmallerFace)

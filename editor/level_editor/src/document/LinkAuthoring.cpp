@@ -13,7 +13,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
+#include <span>
 #include <utility>
 
 namespace
@@ -23,44 +25,108 @@ bool NamesApertures(const WorldLink& link)
     return link.EndpointA.Target.IsValid() || link.EndpointB.Target.IsValid();
 }
 
-Vec3d StraightenSmallLean(const Vec3d& normal)
+constexpr float kAlongNormalSine = 0.005f;
+constexpr float kEdgeTie = 1.0e-5f;
+
+enum class Tilt : std::uint8_t
 {
-    return std::abs(normal.Y) <= kLinkFaceLean ? Vec3d{ normal.X, 0.0f, normal.Z }.Normalized() : normal;
+    Upright,
+    Sloped,
+    FloorOrCeiling,
+};
+
+Tilt TiltOf(const Vec3d& normal)
+{
+    if (std::abs(normal.Y) <= kLinkFaceLean)
+        return Tilt::Upright;
+    return std::hypot(normal.X, normal.Z) <= kLinkFaceLean ? Tilt::FloorOrCeiling : Tilt::Sloped;
 }
 
-// `direction` laid into the face, or nothing when it points straight through it.
+Vec3d NormalOf(const FaceElement& face, Tilt tilt)
+{
+    const Vec3d& normal = face.Normal;
+    return tilt == Tilt::Upright ? Vec3d{ normal.X, 0.0f, normal.Z }.Normalized() : normal;
+}
+
+// `direction` laid into the face, or nothing when it points along the normal.
 std::optional<Vec3d> DirectionInFace(const Vec3d& direction, const Vec3d& normal)
 {
-    constexpr float kSineOfStraightThrough = 0.005f;
     const Vec3d inFace = ProjectOntoPlane(direction, normal);
-    if (inFace.SqrMagnitude() <= kSineOfStraightThrough * kSineOfStraightThrough * direction.SqrMagnitude())
+    if (inFace.SqrMagnitude() <= kAlongNormalSine * kAlongNormalSine * direction.SqrMagnitude())
         return std::nullopt;
     return inFace.Normalized();
 }
 
-// Along the edge, one way or the other, that runs nearest to `direction`.
-Vec3d NearestEdgeDirection(const FaceElement& face, const Vec3d& direction)
+// Along the edge, laid in the face and pointing the way of `along`, that runs nearest to it.
+std::optional<Vec3d> EdgeNearestTo(const FaceElement& face, const Vec3d& normal, const Vec3d& along)
 {
-    Vec3d nearest = direction;
-    float nearestDot = 0.0f;
-    for (std::size_t i = 0; i < face.Corners.size(); ++i)
-    {
-        const Vec3d edge = face.Corners[(i + 1) % face.Corners.size()] - face.Corners[i];
-        const std::optional<Vec3d> along = DirectionInFace(edge, face.Normal);
-        const float dot = along ? along->Dot(direction) : 0.0f;
-        if (std::abs(dot) > nearestDot)
-        {
-            nearestDot = std::abs(dot);
-            nearest = dot > 0.0f ? *along : -*along;
-        }
-    }
-    return nearest;
+    const auto alignment = [&](const Vec3d& edge) {
+        const std::optional<Vec3d> inFace = DirectionInFace(edge, normal);
+        return inFace ? std::abs(inFace->Dot(along)) : 0.0f;
+    };
+    const Vec3d nearest = GridFrame::BestScoringEdge(face.Corners, alignment, kEdgeTie);
+    const std::optional<Vec3d> edge = DirectionInFace(nearest, normal);
+    if (!edge)
+        return std::nullopt;
+    return edge->Dot(along) > 0.0f ? *edge : -*edge;
 }
 
-Vec3d TopOfLevelFace(const FaceElement& face, const std::optional<Vec3d>& levelFaceTop)
+std::optional<Vec3d> TopOfFloorOrCeiling(const FaceElement& face, const Vec3d& normal,
+                                         const std::optional<Vec3d>& hint)
 {
-    const std::optional<Vec3d> asked = levelFaceTop ? DirectionInFace(*levelFaceTop, face.Normal) : std::nullopt;
-    return NearestEdgeDirection(face, asked.value_or(GridFrame::LongestEdgeDirection(face.Corners)));
+    const std::optional<Vec3d> hinted = hint ? DirectionInFace(*hint, normal) : std::nullopt;
+    const std::optional<Vec3d> along =
+        hinted ? hinted : DirectionInFace(GridFrame::LongestEdgeDirection(face.Corners, kEdgeTie), normal);
+    return along ? EdgeNearestTo(face, normal, *along) : std::nullopt;
+}
+
+std::optional<Vec3d> TopOf(const FaceElement& face, Tilt tilt, const Vec3d& normal, const std::optional<Vec3d>& hint)
+{
+    return tilt == Tilt::FloorOrCeiling ? TopOfFloorOrCeiling(face, normal, hint)
+                                        : DirectionInFace(Vec3d::Up(), normal);
+}
+
+// The aperture's front looks into the air, or the link is entered from behind and carries no one.
+Vec3d AwayFromAirOf(const EditorScene& scene, EntityId entity, const Vec3d& normal)
+{
+    return scene.RoleOf(entity) == BrushRole::Volume ? normal : -normal;
+}
+
+struct FaceBasis
+{
+    Vec3d Right;
+    Vec3d Top;
+    Vec3d AwayFromAir;
+};
+
+FaceBasis RightHandedFaceBasis(const Vec3d& top, const Vec3d& awayFromAir)
+{
+    return { top.Cross(awayFromAir), top, awayFromAir };
+}
+
+LinkFace ExtentInBasis(std::span<const Vec3d> corners, const FaceBasis& basis)
+{
+    float minRight = std::numeric_limits<float>::max(), maxRight = std::numeric_limits<float>::lowest();
+    float minUp = std::numeric_limits<float>::max(), maxUp = std::numeric_limits<float>::lowest();
+    float depth = 0.0f;
+    for (const Vec3d& corner : corners)
+    {
+        minRight = std::min(minRight, corner.Dot(basis.Right));
+        maxRight = std::max(maxRight, corner.Dot(basis.Right));
+        minUp = std::min(minUp, corner.Dot(basis.Top));
+        maxUp = std::max(maxUp, corner.Dot(basis.Top));
+        depth += corner.Dot(basis.AwayFromAir);
+    }
+    depth /= static_cast<float>(corners.size());
+
+    LinkFace extent;
+    extent.Frame = Transform3f::Identity();
+    extent.Frame.Rotation = Quatf::FromBasis(basis.Right, basis.Top, basis.AwayFromAir);
+    extent.Frame.Position = basis.Right * (0.5f * (minRight + maxRight)) + basis.Top * minUp
+                          + basis.AwayFromAir * depth;
+    extent.Width = maxRight - minRight;
+    extent.Height = maxUp - minUp;
+    return extent;
 }
 } // namespace
 
@@ -75,12 +141,12 @@ ApertureFit FitApertureToFace(const LinkFace& face, Vec2d halfExtents)
 {
     ApertureFit fit{ .Frame = face.Frame, .HalfExtents = halfExtents };
     fit.Frame.Scale = Vec3d(1.0f, 1.0f, 1.0f);
-    fit.Frame.Position += face.Frame.Up() * (face.Level ? 0.5f * face.Height : halfExtents.Y);
+    fit.Frame.Position += face.Frame.Up() * (face.FloorOrCeiling ? 0.5f * face.Height : halfExtents.Y);
     return fit;
 }
 
 std::optional<LinkFace> LinkFaceOf(const EditorScene& scene, EntityId entity, std::uint32_t face,
-                                   const std::optional<Vec3d>& levelFaceTop)
+                                   const std::optional<Vec3d>& topHint)
 {
     const BrushMesh* mesh = entity.IsValid() ? scene.TryGetBrushMesh(entity) : nullptr;
     const Transform3f* world = entity.IsValid() ? scene.TryGetWorldTransform(entity) : nullptr;
@@ -89,34 +155,21 @@ std::optional<LinkFace> LinkFaceOf(const EditorScene& scene, EntityId entity, st
     if (!placed || placed->Corners.size() < 3 || placed->Normal.SqrMagnitude() <= 0.0f)
         return std::nullopt;
 
-    const Vec3d normal = StraightenSmallLean(placed->Normal);
-    const std::optional<Vec3d> uphill = DirectionInFace(Vec3d::Up(), normal);
-    const Vec3d up = uphill ? *uphill : TopOfLevelFace(*placed, levelFaceTop);
-    // The aperture's front must look into the air the traveller comes from, or
-    // the link is entered from behind and never carries anyone.
-    const Vec3d out = scene.RoleOf(entity) == BrushRole::Volume ? normal : -normal;
-    const Vec3d right = up.Cross(out);
-    float minRight = std::numeric_limits<float>::max(), maxRight = std::numeric_limits<float>::lowest();
-    float minUp = std::numeric_limits<float>::max(), maxUp = std::numeric_limits<float>::lowest();
-    float depth = 0.0f;
-    for (const Vec3d& corner : placed->Corners)
-    {
-        minRight = std::min(minRight, corner.Dot(right));
-        maxRight = std::max(maxRight, corner.Dot(right));
-        minUp = std::min(minUp, corner.Dot(up));
-        maxUp = std::max(maxUp, corner.Dot(up));
-        depth += corner.Dot(out);
-    }
-    depth /= static_cast<float>(placed->Corners.size());
-
-    LinkFace linked;
-    linked.Frame = Transform3f::Identity();
-    linked.Frame.Rotation = Quatf::FromBasis(right, up, out);
-    linked.Frame.Position = right * (0.5f * (minRight + maxRight)) + up * minUp + out * depth;
-    linked.Width = maxRight - minRight;
-    linked.Height = maxUp - minUp;
-    linked.Level = !uphill.has_value();
+    const Tilt tilt = TiltOf(placed->Normal);
+    const Vec3d normal = NormalOf(*placed, tilt);
+    const std::optional<Vec3d> top = TopOf(*placed, tilt, normal, topHint);
+    if (!top)
+        return std::nullopt;
+    const Vec3d awayFromAir = AwayFromAirOf(scene, entity, normal);
+    LinkFace linked = ExtentInBasis(placed->Corners, RightHandedFaceBasis(*top, awayFromAir));
+    linked.FloorOrCeiling = tilt == Tilt::FloorOrCeiling;
     return linked;
+}
+
+bool TopFollowsHint(const LinkFace& face, const Vec3d& topHint)
+{
+    const Vec3d awayFromAir = face.Frame.Rotation.RotateVector(Vec3d::Backward());
+    return face.FloorOrCeiling && DirectionInFace(topHint, awayFromAir).has_value();
 }
 
 std::array<ApertureFit, 2> FitLinkToFaces(const LinkFace& a, const LinkFace& b)

@@ -39,7 +39,7 @@ falling along a wall with the player following; both behaviours in one level).
 | Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
 | Prediction | `RelocationTurns` keeps each relocation's rotation so commands and replay carry the aim | `docs/plans/networking.md` 7.5 |
 | Bodies through links | Not built. Portal Stage 7 waits on physics Stage 1f. Nothing feels a body through a link before Stages 10 and 11. No grab mechanism exists. | `04`, `docs/plans/physics-overhaul.md` |
-| Editor | `LinkFaceOf` refuses a face more than about 10 degrees from upright | `document/LinkAuthoring.cpp` |
+| Editor | `LinkFaceOf` reads a face at any angle: upright within about 10 degrees of vertical, a floor or ceiling within about 10 of horizontal, a slope otherwise | `document/LinkAuthoring.cpp` |
 
 What the physics overhaul supplies so far: impulses and mass, contact events and a
 contact predicate, pair exclusion, a fixed joint, cross-platform determinism. None of it

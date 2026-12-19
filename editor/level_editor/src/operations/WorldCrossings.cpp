@@ -282,7 +282,7 @@ namespace
         if (!KeepsWorldUp(shape.Frame.Rotation))
         {
             refusal = EditorOperationOutcome::Refused("dock.face_not_upright",
-                                                      "that face leans more than 10 degrees; a dock stands upright");
+                                                      "that face does not stand upright; a dock stands on an upright face");
             return std::nullopt;
         }
         return DockFrame{ shape.Frame.Position, shape.Frame.Rotation.RotateVector(Vec3d{ 0, 0, 1 }), shape.Width,
