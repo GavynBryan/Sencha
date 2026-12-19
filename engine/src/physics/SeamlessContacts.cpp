@@ -15,6 +15,8 @@ namespace
 constexpr float kAlongFace = 0.999848f;
 constexpr float kRise = 0.017452f;
 constexpr float kSameCornerSquared = 1.0e-8f;
+// The part of an edge at each end that is its corner.
+constexpr float kAtCorner = 1.0e-6f;
 
 using Hit = JPH::CollideShapeResult;
 // Room for the hits of an ordinary pair, so that only an unusual one allocates.
@@ -56,7 +58,7 @@ std::pair<JPH::Vec3, JPH::Vec3> NearestEdge(const Hit& hit)
         if (distance < least)
         {
             least = distance;
-            nearest = { along < 1.0f ? from : to, along > 0.0f ? to : from };
+            nearest = { along < 1.0f - kAtCorner ? from : to, along > kAtCorner ? to : from };
         }
         from = to;
     }

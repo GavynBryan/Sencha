@@ -25,6 +25,7 @@
 #include <world/transform/TransformComponents.h>
 
 #include <cmath>
+#include <utility>
 
 bool CharacterTickSubject(const World& world, EntityId entity)
 {
@@ -157,10 +158,15 @@ void StepScaledCharacterTick(World& world,
     RootMotionSample rootMotion;
     const bool carried = SampleRootMotion(world, entity, tick, fixedDeltaSeconds, rootMotion);
     rootMotion.TurnRadians /= static_cast<float>(substeps);
+    const CharacterCrouch* crouch = std::as_const(world).TryGetIfRegistered<CharacterCrouch>(entity);
+    const float lowered = crouch != nullptr ? crouch->Lowered : 0.0f;
     for (int i = 0; i < substeps; ++i)
         StepOnce(world, movers, entity, intent, carried ? &rootMotion : nullptr, step, carry, gravity,
                  i == 0 ? contributions : nullptr,
                  SweepSpan{ .Begin = static_cast<float>(i) / substeps, .End = static_cast<float>(i + 1) / substeps });
+    // Drawn over the whole tick, as its place is.
+    if (substeps > 1 && crouch != nullptr && crouch->LoweredBefore != lowered)
+        world.TryGet<CharacterCrouch>(entity)->LoweredBefore = lowered;
 }
 
 void StepCharacterTick(World& world,

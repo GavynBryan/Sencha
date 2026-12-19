@@ -8,6 +8,7 @@
 #include <movement/CharacterRoom.h>
 #include <movement/MovementIntent.h>
 #include <movement/components/CharacterCrouch.h>
+#include <movement/components/CharacterFacts.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsStepSystem.h>
 #include <physics/components/CharacterController.h>
@@ -16,6 +17,7 @@
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <utility>
 
 namespace
@@ -46,18 +48,34 @@ void Fit(World& world, CharacterMoverPool* movers, EntityId entity)
         movers->SetHeight(world, entity, height);
 }
 
-// Whether the body may be `taller` metres taller, its feet where they are.
-bool HasRoomToRise(const World& world, const CharacterMoverPool* movers, EntityId entity, const Vec3d& centre,
-                   float taller)
+// Which point of the body stays where it is as its height changes: the feet of one that stands on something,
+// and the middle of one in the air, so that only its sweep takes its middle anywhere near a link.
+enum class Held : std::uint8_t
+{
+    Feet,
+    Middle,
+};
+
+Held HeldPointOf(const World& world, EntityId entity)
+{
+    const SupportState* support = world.TryGetIfRegistered<SupportState>(entity);
+    return support == nullptr || support->Kind == SupportKind::Stable ? Held::Feet : Held::Middle;
+}
+
+// Whether the body may be `taller` metres taller, `held` staying where it is.
+bool HasRoomToRise(const World& world, CharacterMoverPool* movers, EntityId entity, const Vec3d& centre, float taller,
+                   Held held)
 {
     if (movers == nullptr)
         return true;
     CharacterController risen = *world.TryGet<CharacterController>(entity);
-    // The test leaves out that much of the capsule, and the mover keeps its skin clear of a ceiling.
-    const float over = taller + risen.SkinWidth + ApertureTolerance::CapsuleRoom;
-    risen.Height += over;
-    return CharacterHasRoomAt(movers->Physics(), entity, risen, centre + Vec3d::Up() * (0.5f * over),
-                              StaticCollisionSource{});
+    // The test leaves out that much of the capsule, and the mover keeps its skin clear of what it meets.
+    const float clear = risen.SkinWidth + ApertureTolerance::CapsuleRoom;
+    const float up = (held == Held::Feet ? taller : 0.5f * taller) + clear;
+    risen.Height += held == Held::Feet ? up : 2.0f * up;
+    const Vec3d middle = held == Held::Feet ? centre + Vec3d::Up() * (0.5f * up) : centre;
+    return CharacterHasRoomAt(movers->Physics(), entity, risen, middle,
+                              movers->StaticCollisionOf(world, entity, Vec3d::Up() * up));
 }
 
 bool HasCrouch(const World& world, EntityId entity)
@@ -83,7 +101,8 @@ void StepCrouch(World& world, CharacterMoverPool* movers, EntityId entity, bool 
     const float most = std::max(0.0f, crouch.StandingHeight - std::max(crouch.CrouchedHeight, 2.0f * radius));
     const float change = crouch.Seconds > 0.0f ? most * dt / crouch.Seconds : most;
     float next = wants ? std::min(before + change, most) : std::max(before - change, 0.0f);
-    if (next < before && !HasRoomToRise(reader, movers, entity, centre, before - next))
+    const Held held = HeldPointOf(reader, entity);
+    if (next < before && !HasRoomToRise(reader, movers, entity, centre, before - next, held))
         next = before;
     if (next == before && crouch.LoweredBefore == before)
         return;
@@ -94,8 +113,9 @@ void StepCrouch(World& world, CharacterMoverPool* movers, EntityId entity, bool 
     if (next == before)
         return;
     Fit(world, movers, entity);
-    PlaceCharacterCentre(world, movers, entity, centre + Vec3d::Up() * (0.5f * (before - next)),
-                         CharacterPlacement::Continuous);
+    if (held == Held::Feet)
+        PlaceCharacterCentre(world, movers, entity, centre + Vec3d::Up() * (0.5f * (before - next)),
+                             CharacterPlacement::Continuous);
 }
 
 float DrawnEyeOffset(const CharacterCrouch& crouch, double alpha)

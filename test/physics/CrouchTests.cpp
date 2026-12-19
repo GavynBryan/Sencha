@@ -131,6 +131,52 @@ TEST(Crouch, ItGoesUnderWhatItCouldNotStandUnderAndStaysDownThere)
     EXPECT_FLOAT_EQ(scene.Height(), 1.8f) << "out from under it, it stands";
 }
 
+// Only a sweep takes a middle in the air across a link, so a crouch leaves it where it is.
+TEST(Crouch, InTheAirItDrawsUpBothEndsAndStretchesThemOutWhereThereIsRoom)
+{
+    CrouchScene scene;
+    const EntityId character = scene.Croucher(Vec3d(0.0f, 2.0f, 0.0f));
+    scene.Tick(1);
+    ASSERT_FALSE(scene.Stands());
+    const auto before = [&] { return scene.Middle(); };
+    scene.Down = true;
+    for (int tick = 0; tick < 9; ++tick)
+    {
+        const float middle = before();
+        const float falling = scene.Reader().TryGet<KinematicState>(character)->Velocity.Y * CrouchScene::kDt;
+        scene.Tick();
+        ASSERT_NEAR(scene.Middle() - middle, falling, 0.01f) << tick;
+    }
+    EXPECT_FLOAT_EQ(scene.Height(), 1.2f);
+    ASSERT_FALSE(scene.Stands());
+
+    scene.Down = false;
+    for (int tick = 0; tick < 90; ++tick)
+    {
+        scene.Tick();
+        ASSERT_GT(scene.Soles(), -0.005f) << tick;
+    }
+    EXPECT_FLOAT_EQ(scene.Height(), 1.8f);
+    EXPECT_TRUE(scene.Stands());
+}
+
+TEST(Crouch, ABodyNoTallerThanItIsWideStillMoves)
+{
+    CrouchScene scene;
+    const EntityId character = scene.Croucher(Vec3d::Zero());
+    scene.Entities().TryGet<CharacterCrouch>(character)->CrouchedHeight = 0.0f;
+    scene.Down = true;
+    scene.Tick(CrouchScene::kDown);
+    EXPECT_FLOAT_EQ(scene.Height(), 0.6f);
+    scene.Walk(character, Vec3d(2.0f, 0.0f, 0.0f));
+    scene.Tick(30);
+    EXPECT_TRUE(scene.Stands());
+    EXPECT_GT(scene.Reader().TryGet<LocalTransform>(character)->Value.Position.X, 0.8f);
+    scene.Down = false;
+    scene.Tick(CrouchScene::kDown);
+    EXPECT_FLOAT_EQ(scene.Height(), 1.8f);
+}
+
 TEST(Crouch, WhatItCarriesComesDownWithIt)
 {
     CrouchScene scene;

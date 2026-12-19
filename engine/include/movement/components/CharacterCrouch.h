@@ -8,7 +8,7 @@
 // CharacterCrouch
 //
 // A character that can make itself shorter while its MovementIntent asks, its
-// feet staying where they are. It says how tall the character is:
+// feet staying where they stand. It says how tall the character is:
 // CharacterController::Height follows it, and its AimOrigin goes down with the
 // top of the body. Opt-in; StepCrouch is its only writer. See
 // docs/gameplay/movement.md, "Crouching".

@@ -393,24 +393,29 @@ step height, ground-snap distance, skin width, push mass.
 
 A request is in world velocity, and the one made this tick was made from the
 ground as the last step found it. If the ground has slowed since, as a lift does
-at the top, the request still carries its old rise and the rider hops. So the
-request also names that ground's velocity (`CharacterMoveRequest::GroundVelocity`),
-and a character that is not asking to rise from it loses the rise it lost. A hop
-higher than the ground snap reaches is kept, so a platform that stops from great
-speed still throws what stands on it (over about 2.2 m/s with the defaults).
+at the top, the request still carries its old rise. A standing character then
+falls onto the ground for that tick, as a crate on it does, and stays standing.
+
+Ground that slows harder than things fall (9.8 m/s² by default) throws what is on
+it, characters and crates alike, and a platform that stops at once always does.
+So a lift has to brake: a joint's motor does (`docs/physics/rigid-bodies.md`,
+"Motors"), and a platform moved by script or animation should ease into its stop.
 
 ### Crouching
 
 A character with a `CharacterCrouch` (`movement/components/CharacterCrouch.h`)
 gets shorter while `MovementIntent::Crouch` is held, from `standing_height` to
-`crouched_height` over `seconds`, with its feet where they are.
+`crouched_height` over `seconds`, with its feet where they stand.
 
 - **The capsule is really shorter.** It goes under what it could not stand under,
   shots pass over it, and portals, navigation and zone streaming see its true size.
-  `CharacterController::Height` is written from it, so a height authored there
-  counts for nothing on a character that can crouch.
+  `CharacterController::Height` is written from it on the first tick, about the
+  middle of the body, so author the same height there as `standing_height`.
 - **It stands only where there is room**, testing each step up, so under a low
-  ceiling it rises as far as it can and the rest of the way once it is out.
+  ceiling it rises as far as it can and the rest of the way once it is out. In a
+  link's opening the room is the one its motor meets there, both sides of the link.
+- **In the air its middle stays put instead of its feet**: it draws up both ends,
+  and stretches both out again as far as there is room.
 - **`AimOrigin` goes down with the top of the body**, `eye_below_top` under it.
   Whatever aims or is held from there follows: shots, and what is carried. A
   `SightSensor` has its own eye and does not. A camera parented to the body asks
