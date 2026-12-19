@@ -5,6 +5,7 @@
 #include <abilities/AbilityRegistry.h>
 #include <movement/DilatedCharacterStepSystem.h>
 #include <physics/PhysicsStepSystem.h>
+#include <physics/components/CharacterMoverSuspended.h>
 #include <time/TimeComponentRegistration.h>
 #include <app/EngineSchedule.h>
 #include <attributes/AttributeRegistry.h>
@@ -62,7 +63,7 @@ void InstallMovementVocabulary(World& world)
     InstallAbilityKitVocabulary(world);
     (void)EnsureMovementTags(world);
 
-    // Free is the one built-in way of moving: one planar algorithm whose ground and
+    // Free is how a character moves by itself: one planar algorithm whose ground and
     // air behavior is a difference in resolved coefficients, not a difference in
     // archetype. A game adds its own modes through the same registry.
     GameplayTagRegistry& tagRegistry = world.GetResource<GameplayTagRegistry>();

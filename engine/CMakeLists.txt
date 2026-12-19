@@ -710,7 +710,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/perception/PerceptionVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/JointVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/PhysicsAuthoredQueries.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/physics/VehicleAuthoredQueries.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/physics/VehicleVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/save/SavedGameVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeVerbs.h"

@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace
 {
@@ -160,12 +161,12 @@ TEST(Seat, EnteringAVehicleTakesTheDrivingSeatAndThenTheNearest)
     EXPECT_TRUE(scene.IsIn(first, scene.Driving));
     EXPECT_TRUE(scene.IsIn(second, back));
     EXPECT_TRUE(scene.IsIn(third, scene.Beside));
-    EXPECT_TRUE(SeatScene::Refused(scene.Enter(late, scene.Car), SeatRefusal::Taken));
-    EXPECT_TRUE(SeatScene::Refused(scene.Enter(late, back), SeatRefusal::Taken));
-    EXPECT_TRUE(SeatScene::Refused(scene.Enter(first, scene.Car), SeatRefusal::AlreadySeated));
-    EXPECT_TRUE(SeatScene::Refused(scene.Enter(late, scene.Floor), SeatRefusal::NoSeat));
-    EXPECT_TRUE(SeatScene::Refused(scene.Enter(scene.Crate(Vec3d(9.0f, 0.5f, 0.0f)), scene.Car), SeatRefusal::NotCharacter));
-    EXPECT_TRUE(SeatScene::Refused(scene.Leave(late), SeatRefusal::NotSeated));
+    EXPECT_TRUE(Refused(scene.Enter(late, scene.Car), SeatRefusal::Taken));
+    EXPECT_TRUE(Refused(scene.Enter(late, back), SeatRefusal::Taken));
+    EXPECT_TRUE(Refused(scene.Enter(first, scene.Car), SeatRefusal::AlreadySeated));
+    EXPECT_TRUE(Refused(scene.Enter(late, scene.Floor), SeatRefusal::NoSeat));
+    EXPECT_TRUE(Refused(scene.Enter(scene.Crate(Vec3d(9.0f, 0.5f, 0.0f)), scene.Car), SeatRefusal::NotCharacter));
+    EXPECT_TRUE(Refused(scene.Leave(late), SeatRefusal::NotSeated));
 }
 
 TEST(Seat, LeavingPutsThemOnTheirFeetAtTheSeatsExit)
@@ -216,7 +217,7 @@ TEST(Seat, TheyStayInWhereNothingHasRoom)
         (void)scene.Solid(SeatScene::At(Vec3d(0.0f, 2.0f, end * 2.6f)), Vec3d(1.0f, 2.0f, 0.5f), std::nullopt);
     (void)scene.Solid(SeatScene::At(Vec3d(0.0f, 2.6f, 0.0f)), Vec3d(1.0f, 0.2f, 2.1f), std::nullopt);
     scene.Tick(2);
-    EXPECT_TRUE(SeatScene::Refused(scene.Leave(scene.Driver), SeatRefusal::NoRoom));
+    EXPECT_TRUE(Refused(scene.Leave(scene.Driver), SeatRefusal::NoRoom));
     scene.Tick(5);
     EXPECT_TRUE(scene.IsIn(scene.Driver, scene.Driving));
 }
@@ -252,16 +253,68 @@ TEST(Seat, ASlopeIsNoHindrance)
     }
 }
 
-TEST(Seat, OneWhoseCarIsGoneGoesOnFootFromThere)
+TEST(Seat, OneWhoseSeatOrCarIsGoneGoesOnFootFromThere)
+{
+    for (const auto& [seatGoes, carGoes] : { std::pair(true, true), std::pair(true, false), std::pair(false, true) })
+    {
+        SCOPED_TRACE(testing::Message() << "seat " << seatGoes << ", car " << carGoes);
+        Driven scene;
+        const Vec3d at = scene.Middle(scene.Driver);
+        if (seatGoes)
+            scene.Entities().DestroyEntity(scene.Driving);
+        if (carGoes)
+            scene.Entities().DestroyEntity(scene.Car);
+        scene.Tick();
+        EXPECT_TRUE(scene.IsOnFoot(scene.Driver));
+        // A car that is still there pushes them out of it.
+        EXPECT_LT((scene.Middle(scene.Driver) - at).Magnitude(), carGoes ? 0.1f : 1.5f);
+    }
+}
+
+TEST(Seat, OneWhoseSeatGoesBeforeTheySatInItIsNotKeptWaiting)
+{
+    SeatScene scene;
+    scene.ParkACar();
+    const EntityId late = scene.Character(Vec3d(-3.0f, 0.0f, 0.0f));
+    ASSERT_TRUE(scene.Enter(late, scene.Driving).Accepted());
+    scene.Entities().DestroyEntity(scene.Driving);
+    scene.Tick();
+    EXPECT_TRUE(scene.IsOnFoot(late));
+}
+
+TEST(Seat, WhatIsNoSeatHoldsNoOne)
+{
+    SeatScene scene;
+    const EntityId character = scene.Character(Vec3d::Zero());
+    scene.Entities().AddComponent<SeatOccupancy>(character, SeatOccupancy{ scene.Named(scene.Floor) });
+    scene.Tick();
+    EXPECT_TRUE(scene.IsOnFoot(character));
+}
+
+TEST(Seat, LeavingAfterTheSeatsWereSettledIsNotUndone)
 {
     Driven scene;
-    const Vec3d at = scene.Middle(scene.Driver);
-    scene.Entities().DestroyEntity(scene.Driving);
-    scene.Entities().DestroyEntity(scene.Car);
+    scene.AfterSettling = [&] { EXPECT_TRUE(scene.Leave(scene.Driver).Accepted()); };
+    scene.Tick();
+    scene.AfterSettling = {};
+    EXPECT_GT((scene.Middle(scene.Driver) - ComposeWorldTransform(scene.Reader(), scene.Driving).Position).Magnitude(), 1.0f);
     scene.Tick();
     EXPECT_TRUE(scene.IsOnFoot(scene.Driver));
-    EXPECT_EQ(scene.Seats.SeatedCount(), 0u);
-    EXPECT_LT((scene.Middle(scene.Driver) - at).Magnitude(), 0.1f);
+}
+
+TEST(Seat, ABodyThatFollowsNoAimFacesAsTheSeatDoesAndStaysUpright)
+{
+    SeatScene scene;
+    scene.ParkACar();
+    const EntityId rider = scene.Character(Vec3d(-3.0f, 0.0f, 0.0f));
+    scene.Entities().RemoveComponent<AimFacing>(rider);
+    scene.Board(rider, scene.Driving);
+    const Quatf leaning = Quatf::FromPitchYawRoll(0.3f, 1.2f, 0.5f);
+    scene.Simulation().TeleportBody(scene.BodyOf(scene.Car), Vec3d(0.0f, 3.0f, 0.0f), leaning);
+    scene.Tick();
+    const Quatf turned = scene.Reader().TryGet<LocalTransform>(rider)->Value.Rotation;
+    EXPECT_NEAR(turned.RotateVector(Vec3d::Up()).Y, 1.0f, 1e-5f);
+    EXPECT_NEAR(YawAboutWorldUp(turned), YawAboutWorldUp(scene.PoseOf(scene.Car).Rotation), 1e-3f);
 }
 
 TEST(Seat, OneWhoIsGoneLeavesTheSeatFreeAndTheCarParked)
@@ -286,6 +339,11 @@ TEST(Seat, ATeleportTakesThemOutOfIt)
     scene.Tick();
     EXPECT_TRUE(scene.IsOnFoot(scene.Driver));
     EXPECT_LT((scene.Middle(scene.Driver) - at).Magnitude(), 0.1f);
+
+    Driven other;
+    (void)RelocateEntity(other.Entities(), other.Car, RigidRelocation{ .Mapping = away });
+    other.Tick();
+    EXPECT_TRUE(other.IsOnFoot(other.Driver)) << "and when it is the car that goes";
 }
 
 TEST(Seat, OfTwoThatDataPutsInOneSeatOneStays)

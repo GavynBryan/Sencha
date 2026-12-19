@@ -3221,12 +3221,12 @@ A dynamic body may balance elsewhere than at its shape's centre: `BodyDesc::Cent
 saved. `VehicleWheelVisual` has a child entity drawn as one of the wheels. None of the four is replicated.
 `VehicleBinding` makes and drives them, and `PhysicsStepSystem` owns it (`GetVehicles`) and takes the cache
 its definitions are in (`SetDataAssets`). `VehicleFault` ends with `Chassis` and `Definition`.
-`vehicle.speed`, `vehicle.gear` and `vehicle.engine_speed` join the engine's vocabulary
-(`physics/VehicleAuthoredQueries.h`). Saves gain the patches of the two saved components, and the scene,
+`vehicle.speed`, `vehicle.gear`, `vehicle.engine_speed`, `vehicle.lean` and `vehicle.flip_upright` join the
+engine's vocabulary (`physics/VehicleVerbs.h`). Saves gain the patches of the two saved components, and the scene,
 save and wire formats are otherwise unchanged.
 
 Seats (`docs/gameplay/seats.md`). `Seat`, `SeatOccupancy` (saved) and `CharacterMoverSuspended` are new
-components, `SeatSystem` places and drives for whoever sits, and the locomotion mode `movement.mode.seated`
+components, the first two with the scene chunks `SEAT` and `SOCC`, `SeatSystem` places and drives for whoever sits, and the locomotion mode `movement.mode.seated`
 (`kSeatedMode`) is built in. `seat.enter`, `seat.leave` and `seat.seated` join the engine's vocabulary. A game
 names the actions a driver uses in the resource `VehicleInputActions`. `RoomToStepOut` and
 `CapsuleStandOff` are public in `movement/CharacterRoom.h`.

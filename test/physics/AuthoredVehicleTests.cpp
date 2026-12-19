@@ -4,12 +4,14 @@
 #include "AuthoredVehicleScene.h"
 #include "BodyTrace.h"
 #include "VehicleScene.h"
+#include "VerbRefused.h"
 
 #include <core/hash/Fnv1a.h>
-#include <physics/VehicleAuthoredQueries.h>
+#include <physics/VehicleVerbs.h>
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <string>
 #include <utility>
 
@@ -359,7 +361,7 @@ TEST(AuthoredVehicle, AnswersHowItIsGoing)
 {
     Scene scene;
     const EntityId car = scene.Drivable();
-    const VehicleQueryOperations vehicles(scene.Reader(), scene.Vehicles());
+    const VehicleOperations vehicles(scene.Reader(), scene.Vehicles(), scene.Simulation());
     EXPECT_FALSE(vehicles.Speed(car).has_value()) << "nothing has stepped yet";
     scene.Steer(car, { .Throttle = 1.0f });
     scene.Tick(180);
@@ -368,4 +370,33 @@ TEST(AuthoredVehicle, AnswersHowItIsGoing)
     EXPECT_GT(*vehicles.EngineSpeed(car), 1000.0f);
     EXPECT_FALSE(vehicles.Gear(scene.Floor).has_value());
     EXPECT_FALSE(vehicles.EngineSpeed(EntityId{}).has_value());
+}
+
+TEST_P(AuthoredVehicleOf, FlipsUprightHoweverItLies)
+{
+    const struct { const char* Name; Vec3d Axis; float Degrees; } lies[] = {
+        { "on its back", Vec3d::Forward(), 180.0f },
+        { "on its left side", Vec3d::Forward(), -90.0f },
+        { "on its right side", Vec3d::Forward(), 90.0f },
+        { "on its nose", Vec3d::Right(), -90.0f },
+    };
+    for (const auto& [name, axis, degrees] : lies)
+    {
+        SCOPED_TRACE(name);
+        Scene scene;
+        Transform3f pose = Transform3f::Identity();
+        pose.Position = Vec3d(0.0f, degrees == -90.0f && axis.X != 0.0f ? 2.0f : 1.0f, 0.0f);
+        pose.Rotation = Quatf::FromAxisAngle(axis, ToRadians(degrees));
+        const EntityId vehicle = scene.Drivable(GetParam(), pose);
+        scene.Entities().TryGet<RigidBody>(vehicle)->CenterOfMassOffset = Vec3d(0.0f, -0.4f, 0.0f);
+        VehicleOperations vehicles(scene.Reader(), scene.Vehicles(), scene.Simulation());
+        EXPECT_TRUE(Refused(vehicles.FlipUpright(vehicle).Answer(), VehicleFlipRefusal::NotMade)) << "nothing has stepped yet";
+        scene.Tick(2);
+        ASSERT_GT(*vehicles.Lean(vehicle), 80.0f);
+        ASSERT_TRUE(vehicles.FlipUpright(vehicle).Answer().Accepted());
+        scene.Tick(240);
+        EXPECT_LT(*vehicles.Lean(vehicle), 3.0f);
+        const Vec3d landed = scene.PoseOf(vehicle).Position;
+        EXPECT_LT(std::hypot(landed.X, landed.Z), 3.0f) << "it lands where it was";
+    }
 }

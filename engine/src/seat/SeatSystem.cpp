@@ -24,14 +24,8 @@
 
 namespace
 {
-// What moves when the seat is taken elsewhere: what it is fixed to, or the seat where that is nothing.
-std::uint32_t SerialOfSeat(const World& world, EntityId seat)
-{
-    const EntityId host = HostOf(world, seat);
-    return RelocationSerialOf(world, host.IsValid() ? host : seat);
-}
-
-// Radians about world up that what faced `from` and now faces `to` has gone round.
+// Radians about world up that what faced `from` and now faces `to` has gone round. By its heading, since the
+// turns between ticks of what leans do not add up to where it heads.
 float TurnedRound(const Quatf& from, const Quatf& to)
 {
     constexpr float kSteep = 0.9f;
@@ -73,9 +67,9 @@ void SeatSystem::SettleClaims(World& world, const StoragePartitionSet& partition
 {
     const World& reader = world;
     Claims.clear();
-    reader.ForEachComponent<SeatOccupancy>([&](EntityId occupant, const SeatOccupancy&) {
+    reader.ForEachComponent<SeatOccupancy>([&](EntityId occupant, const SeatOccupancy& sits) {
         if (partitions.Contains(reader.GetEntityPartition(occupant)))
-            Claims.push_back({ occupant, SeatOf(reader, occupant) });
+            Claims.push_back({ occupant, SeatOf(reader, occupant), sits.Seat.Entity.IsValid() });
     });
     std::ranges::sort(Claims, {}, &Claim::Occupant);
     std::swap(Sittings, SatBefore);
@@ -99,20 +93,24 @@ std::optional<SeatSystem::Sitting> SeatSystem::Settle(const World& world, const 
 {
     const auto before = std::ranges::find(SatBefore, claim.Occupant, &Sitting::Occupant);
     const bool hasSat = before != SatBefore.end();
-    // After a load the seat may come later, and is waited for; one that was sat in is gone.
+    // After a load the seat may come later, and is waited for; one that was here is gone.
     if (!claim.Seat.IsValid())
-        return hasSat ? std::nullopt : std::optional(Sitting{ .Occupant = claim.Occupant });
+        return hasSat || claim.WasHere ? std::nullopt : std::optional(Sitting{ .Occupant = claim.Occupant });
+    if (world.TryGetIfRegistered<Seat>(claim.Seat) == nullptr)
+        return std::nullopt;
     if (std::ranges::find(Sittings, claim.Seat, &Sitting::Seat) != Sittings.end())
         return std::nullopt;
+    const EntityId host = HostOf(world, claim.Seat);
     Sitting now{ .Occupant = claim.Occupant,
                  .Seat = claim.Seat,
+                 .Host = host,
                  .OccupantSerial = RelocationSerialOf(world, claim.Occupant),
-                 .SeatSerial = SerialOfSeat(world, claim.Seat),
+                 .SeatSerial = RelocationSerialOf(world, host.IsValid() ? host : claim.Seat),
                  .Last = ComposeWorldTransform(world, claim.Seat) };
     if (!hasSat || before->Seat != claim.Seat)
         return now;
-    // A portal or a teleport took one from the other.
-    if (before->OccupantSerial != now.OccupantSerial || before->SeatSerial != now.SeatSerial)
+    // The vehicle went, or a portal or a teleport took one from the other.
+    if (before->Host != now.Host || before->OccupantSerial != now.OccupantSerial || before->SeatSerial != now.SeatSerial)
         return std::nullopt;
     return *before;
 }
@@ -164,7 +162,8 @@ void SeatSystem::Physics(PhysicsContext& ctx)
 {
     const float dt = static_cast<float>(ctx.Time.DeltaSeconds);
     for (Sitting& sitting : Sittings)
-        if (dt > 0.0f && ctx.Entities.IsAlive(sitting.Occupant) && ctx.Entities.IsAlive(sitting.Seat))
+        if (dt > 0.0f && std::as_const(ctx.Entities).TryGet<SeatOccupancy>(sitting.Occupant) != nullptr
+            && ctx.Entities.IsAlive(sitting.Seat))
             Place(ctx.Entities, sitting, dt);
 }
 
@@ -184,7 +183,8 @@ void SeatSystem::Place(World& world, Sitting& sitting, float dt)
     if (look != nullptr && turned != 0.0f)
         ApplyLook(*world.TryGet<LookOrientation>(occupant), look->Yaw + turned, look->Pitch);
     if (!reader.HasComponent<AimFacing>(occupant))
-        world.TryGet<LocalTransform>(occupant)->Value.Rotation = seat.Rotation;
+        world.TryGet<LocalTransform>(occupant)->Value.Rotation =
+            Quatf::FromAxisAngle(Vec3d::Up(), YawAboutWorldUp(seat.Rotation));
 
     if (reader.TryGetIfRegistered<KinematicState>(occupant) != nullptr)
         world.TryGet<KinematicState>(occupant)->Velocity = (seat.Position - sitting.Last.Position) / dt;

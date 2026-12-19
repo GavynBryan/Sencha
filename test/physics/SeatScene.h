@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AuthoredVehicleScene.h"
+#include "VerbRefused.h"
 
 #include <controller/AimOrigin.h>
 #include <controller/LookOrientation.h>
@@ -23,6 +24,7 @@
 
 #include <world/transform/DerivedTransform.h>
 
+#include <functional>
 #include <vector>
 
 // Characters, and cars with seats in them, run as a game runs them: seats, locomotion modes, crouches, the
@@ -93,10 +95,6 @@ public:
 
     VerbAnswer Enter(EntityId occupant, EntityId seat) { return Verbs.Enter(occupant, seat).Answer(); }
     VerbAnswer Leave(EntityId occupant) { return Verbs.Leave(occupant).Answer(); }
-    static bool Refused(const VerbAnswer& answer, SeatRefusal reason)
-    {
-        return answer.Status == VerbAdmission::Refused && answer.Detail == static_cast<std::uint16_t>(reason);
-    }
 
     const LocomotionModeRegistry& Modes() { return *Reader().TryGetResource<LocomotionModeRegistry>(); }
     bool IsIn(EntityId occupant, EntityId seat)
@@ -126,6 +124,7 @@ public:
     // What the keys hold.
     Vec2d Stick = Vec2d::Zero();
     bool Handbrake = false;
+    std::function<void()> AfterSettling;
 
 protected:
     void BeforeStep(PhysicsContext& context) override
@@ -137,6 +136,8 @@ protected:
         FixedLogicContext logic{ .Config = context.Config, .Runtime = context.Runtime, .Time = context.Time,
                                  .Entities = context.Entities, .Partitions = context.Partitions };
         Seats.FixedLogic(logic);
+        if (AfterSettling)
+            AfterSettling();
         Transitions.FixedLogic(logic);
         Crouches.Step(Entities(), context.Partitions, kDt);
         std::erase_if(Characters, [&](EntityId character) { return !Entities().IsAlive(character); });

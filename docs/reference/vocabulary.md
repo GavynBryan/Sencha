@@ -68,6 +68,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `tags.revoke` | instant | gameplay / authority_only | `target: entity`<br>`tag: tag`<br>`stacks: int = 1 [1 .. 65535]` | — | — | Takes stacks of a tag the target keeps; never what an effect or ability holds. |
 | `time.scale` | lease | gameplay / simulation | `target: entity`<br>`scale: float [0.01 .. 4]` | — | — | Runs an actor's time faster or slower while held: its movement, effects, phases and animation. |
 | `trigger.interact` | instant | gameplay / authority_only | `activator: entity` | — | — | Interacts with every trigger volume the activator stands in. |
+| `vehicle.flip_upright` | instant | gameplay / authority_only | `vehicle: entity` | — | `not_made`<br>`weightless` | Tosses a vehicle that has rolled over, so that it turns in the air and lands on its wheels. |
 | `vfx.attach` | lease | cosmetic / presentation | `effect: data asset (particle.effect)`<br>`target: entity`<br>`socket?: string`<br>`position?: vector3`<br>`rotation?: vector3`<br>`space: choice(world, local) = "world"`<br>`on_release: choice(expire, destroy, continue) = "expire"`<br>`on_target_lost: choice(expire, destroy, continue) = "expire"`<br>`seed: int = 0` | — | — | Plays a particle effect on the target, following it or one of its sockets, while held. |
 | `vfx.emit` | instant | cosmetic / presentation | `effect: data asset (particle.effect)`<br>`point: vector3`<br>`normal?: vector3`<br>`seed: int = 0` | — | — | Plays a particle effect once, where it is told; it ends by itself, so an endless effect is refused. |
 
@@ -114,6 +115,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `seat.seated` | `occupant: entity` | `bool` | Whether it sits in a seat. |
 | `vehicle.engine_speed` | `vehicle: entity` | `float` | Turns a minute. |
 | `vehicle.gear` | `vehicle: entity` | `int` | The gear it is in: 0 in neutral, below zero in reverse. |
+| `vehicle.lean` | `vehicle: entity` | `float` | Degrees from upright: 90 on its side and 180 on its back. |
 | `vehicle.speed` | `vehicle: entity` | `float` | Metres a second forward over what its wheels stand on, below zero backward. |
 
 ## Events

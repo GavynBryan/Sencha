@@ -71,7 +71,7 @@ Put the branch that uses before the one that leaves, or the press that leaves ge
 - `CharacterMoverSuspended` keeps its mover from walking, falling or pushing. Its body still goes with
   it, so shots and triggers find it there.
 - After the physics step its middle is put at the seat, and its velocity is the seat's. A body without
-  `AimFacing` is turned as the seat is.
+  `AimFacing` faces the way the seat does.
 - Its look turns as the seat turns about world up. Pitch and roll are the camera's to add.
 - It sits upright: one that was crouching stands up in the seat, whatever is over it.
 
@@ -93,12 +93,11 @@ gets out, dies or loses control, the handbrake goes on and everything else off.
 `seat.leave`, or by itself, and then the character is on foot where it is:
 
 - The seat or the vehicle is removed, or its zone is unloaded.
-- A portal, a teleport or a history snap moves one and not the other (`RelocationSerial`). Going
+- A portal, a teleport or a history snap moves either (`RelocationSerial`). Going
   through a portal in a vehicle comes with 7d of `docs/plans/physics-overhaul.md`.
 - Data put two in one seat: the one whose entity id is later gets up.
 
-Removing the component does the same, and may leave them inside the vehicle, which then pushes them
-out. Death is the game's: one that dies and stays in the world sits on until `seat.leave`.
+Removing the component does the same. Where the vehicle is still there, it pushes them out of it. Death is the game's: one that dies and stays in the world sits on until `seat.leave`.
 
 ## Saves
 

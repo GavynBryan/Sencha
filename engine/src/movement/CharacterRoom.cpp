@@ -87,11 +87,12 @@ namespace
         return Vec2d{ std::clamp(at.X, -fitX, fitX), std::clamp(at.Y, -fitY, fitY) };
     }
 
-    void NearestFirst(std::span<Vec3d> candidates, const Vec3d& centre)
-    {
-        std::ranges::stable_sort(candidates, {},
-                                 [&](const Vec3d& candidate) { return (candidate - centre).SqrMagnitude(); });
-    }
+}
+
+void NearestFirst(std::span<Vec3d> candidates, const Vec3d& centre)
+{
+    std::ranges::stable_sort(candidates, {},
+                             [&](const Vec3d& candidate) { return (candidate - centre).SqrMagnitude(); });
 }
 
 bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,

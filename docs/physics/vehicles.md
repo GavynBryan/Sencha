@@ -90,8 +90,19 @@ it was. One made again starts awake, a parked one out of a save too, and soon sl
 The physics log says once of a vehicle that it is not made, and why, and that one `starts afresh` when its
 definition no longer fits the state it was left in: a gear that is gone, for example.
 
-`vehicle.speed`, `vehicle.gear` and `vehicle.engine_speed` (`physics/VehicleAuthoredQueries.h`) answer
+`vehicle.speed`, `vehicle.gear` and `vehicle.engine_speed` (`physics/VehicleVerbs.h`) answer
 authored data, such as a dashboard.
+
+One that has rolled over stays so. `vehicle.flip_upright {vehicle}` tosses it just high enough to turn over
+in the air and land on its wheels, and `vehicle.lean {vehicle}` tells in degrees how far it is from upright,
+so that Use on an overturned car can flip it and on any other get in:
+
+```json
+"flip": {"on": "interact.use", "cooldown": 1.5, "sequence": {
+  "conditions": [{"query": "vehicle.lean", "arguments": {"vehicle": {"port": "self"}},
+                  "require": {"min": 60}}],
+  "commands": [{"verb": "vehicle.flip_upright", "arguments": {"vehicle": {"port": "self"}}}]}}
+```
 
 ### Drawing the wheels
 

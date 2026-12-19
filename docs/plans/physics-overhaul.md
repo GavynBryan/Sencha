@@ -859,6 +859,8 @@ plan differ:
 - There is nothing to exclude between an occupant and the vehicle. A character's body is what rays and
   sensors find, and collides with nothing. Only its mover has to stop, which `CharacterMoverSuspended` does.
 - Only a character that some input steers drives by it. An AI in the driving seat writes `VehicleControls`.
+- The handbrake goes on when a driver stops driving. A vehicle nobody has driven yet keeps the
+  `VehicleControls` its level gave it.
 - With no room anywhere beside or on top of the vehicle, `seat.leave` refuses and they stay in.
 - For Stage 8: `SeatOccupancy` and the seated mode are the server's and not replicated.
 
@@ -877,6 +879,8 @@ Owned by the portal plan; listed here because the playground needs it.
   (`kStraddlingRootReach`, 2.5 m, `docs/deferred.md`, "Meshes reaching past the mover
   reach"), which a vehicle's mesh also outgrows.
 - A car partway through is missing far-side movers until portal Stage 11.
+- Loss Function holds its player back at a zone that is not loaded by placing the pawn (`PawnStreaming`), which
+  takes a seated one out of the car and lets the car go on. What has to be held back is the car, with everyone in it.
 
 ### Deferred
 

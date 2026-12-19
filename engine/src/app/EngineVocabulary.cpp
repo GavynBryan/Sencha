@@ -31,7 +31,7 @@
 #include <physics/JointBrokenEvent.h>
 #include <physics/JointVerbs.h>
 #include <physics/PhysicsAuthoredQueries.h>
-#include <physics/VehicleAuthoredQueries.h>
+#include <physics/VehicleVerbs.h>
 #include <projectile/ProjectileVerbs.h>
 #include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
@@ -80,7 +80,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareCounterVocabulary(scope, queryScope, eventScope);
     DeclareInventoryVocabulary(scope, queryScope);
     DeclareEquipmentVocabulary(scope, queryScope);
-    DeclareAuthoredApi<VehicleQueryOperations>(nullptr, &queryScope);
+    DeclareAuthoredApi<VehicleOperations>(&scope, &queryScope);
 
     const bool engineDeclared = CommitTogether(scope, queryScope, eventScope);
     const bool perceptionDeclared = InstallPerceptionVocabulary(world);

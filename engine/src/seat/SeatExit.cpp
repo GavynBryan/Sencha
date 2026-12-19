@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <iterator>
+#include <span>
 #include <vector>
 
 namespace
@@ -34,8 +35,7 @@ std::array<Vec3d, 5> PlacesRound(const PhysicsWorld& physics, PhysicsBodyId body
     const Vec3d right = at.Rotation.RotateVector(Vec3d::Right());
     const Vec3d forward = at.Rotation.RotateVector(Vec3d::Forward());
     std::array<Vec3d, 5> places{ along(-right), along(right), along(-forward), along(forward), along(Vec3d::Up()) };
-    std::ranges::stable_sort(places.begin(), places.end() - 1, {},
-                             [&](const Vec3d& place) { return (place - seat).SqrMagnitude(); });
+    NearestFirst(std::span(places).first(4), seat);
     return places;
 }
 } // namespace

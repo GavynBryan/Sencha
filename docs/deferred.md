@@ -3224,6 +3224,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level or game that needs to tell two reasons apart in data. Add a condition
   that compares a choice port with one of its choices.
 
+## Friction of a brush
+
+- **What:** a brush cannot say its friction. All of a cell's brushes are one static body with the default, 0.2.
+- **Where:** `docs/physics/rigid-bodies.md`, "Surfaces"; `docs/physics/vehicles.md`, `TyreGrip`.
+- **Impact:** a tyre of friction 1.2 grips a brush floor at 0.49 and slides. A floor to drive on needs a box
+  `collider` with a friction of its own over a brush that does not collide, or a vehicle with stickier tyres,
+  which then grips props too well.
+- **Trigger:** the first level of brushes that is driven on. A friction by material, kept for each triangle of the
+  cooked collision, is what would suit.
+
 ## Carrying a body through a portal
 
 - **What:** a carried body drops when its carrier goes through a portal.

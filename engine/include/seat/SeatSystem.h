@@ -6,7 +6,6 @@
 #include <physics/components/CharacterMoverSuspended.h>
 #include <seat/Seat.h>
 
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -32,13 +31,12 @@ public:
     // After the step and the characters have moved.
     void Physics(PhysicsContext& ctx);
 
-    [[nodiscard]] std::size_t SeatedCount() const { return Sittings.size(); }
-
 private:
     struct Sitting
     {
         EntityId Occupant{};
         EntityId Seat{};
+        EntityId Host{};
         std::uint32_t OccupantSerial = 0;
         std::uint32_t SeatSerial = 0;
         Transform3f Last = Transform3f::Identity(); // the seat, as it was last tick
@@ -49,6 +47,7 @@ private:
     {
         EntityId Occupant{};
         EntityId Seat{};
+        bool WasHere = false;
     };
 
     void SettleClaims(World& world, const StoragePartitionSet& partitions);

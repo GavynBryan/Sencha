@@ -5,6 +5,7 @@
 #include <physics/PhysicsTypes.h>
 
 #include <optional>
+#include <span>
 
 class PhysicsWorld;
 struct ApertureFrame;
@@ -18,6 +19,9 @@ struct CharacterController;
 // along world up.
 [[nodiscard]] bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
                                       const Vec3d& centre, StaticCollisionSource staticCollision);
+
+// Sorts places to try by how far they are from `centre`.
+void NearestFirst(std::span<Vec3d> candidates, const Vec3d& centre);
 
 // How far the capsule's centre stands off a plane it touches, its axis along `up`.
 [[nodiscard]] float CapsuleStandOff(const CharacterController& shape, const Vec3d& normal, const Vec3d& up);

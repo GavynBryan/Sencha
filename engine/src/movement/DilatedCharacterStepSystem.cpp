@@ -17,7 +17,7 @@ void DilatedCharacterStepSystem::FixedLogic(FixedLogicContext& ctx)
 {
     World& world = ctx.Entities;
     if (!world.IsRegistered<ActorTimeDilated>() || !world.IsRegistered<MovementIntent>()
-        || !world.IsRegistered<CharacterMovement>() || !world.IsRegistered<CharacterMoverSuspended>())
+        || !world.IsRegistered<CharacterMovement>())
         return;
     if (!Dilated)
         Dilated.emplace(world);

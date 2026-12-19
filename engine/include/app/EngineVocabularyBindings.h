@@ -46,7 +46,7 @@ class ResponsesSystem;
 class SavedGameOperations;
 class SavedGames;
 class VehicleBinding;
-class VehicleQueryOperations;
+class VehicleOperations;
 class World;
 
 //=============================================================================
@@ -83,7 +83,8 @@ public:
     void BindJoints(const JointBinding& joints, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
     // The vehicle.* queries, answered by `vehicles`, which must outlive this.
-    void BindVehicles(const VehicleBinding& vehicles, AuthoredQueryDispatcher& queries);
+    void BindVehicles(const VehicleBinding& vehicles, PhysicsWorld& physics, VerbDispatcher& verbs,
+                      AuthoredQueryDispatcher& queries);
 
     // carry.take, carry.drop and the carry.* queries. `physics` must outlive this.
     void BindCarrying(PhysicsWorld& physics, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
@@ -133,7 +134,7 @@ private:
     std::unique_ptr<ProjectileOperations> Projectiles;
     std::unique_ptr<PhysicsQueryOperations> Physics;
     std::unique_ptr<JointOperations> Joints;
-    std::unique_ptr<VehicleQueryOperations> Vehicles;
+    std::unique_ptr<VehicleOperations> Vehicles;
     std::unique_ptr<CarryOperations> Carrying;
     std::unique_ptr<SeatOperations> Seats;
     std::unique_ptr<InteractUseOperations> Interaction;
