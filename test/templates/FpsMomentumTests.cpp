@@ -29,7 +29,7 @@ namespace
     Approach CrossAndLand(std::string name, const Vec3d& start, const Hands& input, const Hands& after = {})
     {
         return Approach{
-            .Name = std::move(name), .Start = start, .Input = input, .LeaveFrames = 0, .Return = after
+            .Name = std::move(name), .Start = start, .Input = input, .LeaveTicks = 0, .Return = after
         };
     }
 
@@ -65,14 +65,14 @@ TEST(FpsMomentum, WithoutTheDropTheGapIsNotCrossed)
         CrossAndLand("stepped in, forward held", { 0.0f, 0.95f, 3.5f }, forward, forward),
         CrossAndLand("jumped into the opening", { 0.0f, 0.95f, 3.5f }, forward, forward),
     };
-    approaches.back().JumpFrom = 60;
-    approaches.back().JumpTo = 64;
-    for (const int jumpAt : { 200, 220, 230, 240, 250 })
+    approaches.back().JumpFrom = 15;
+    approaches.back().JumpTo = 16;
+    for (const int jumpAt : { 50, 55, 58, 60, 63 })
     {
-        Approach run = CrossAndLand(std::format("ran and jumped at frame {}", jumpAt), { 100.5f, 2.95f, 0.0f },
+        Approach run = CrossAndLand(std::format("ran and jumped at tick {}", jumpAt), { 100.5f, 2.95f, 0.0f },
                                     { .Right = true });
         run.JumpFrom = jumpAt;
-        run.JumpTo = jumpAt + 4;
+        run.JumpTo = jumpAt + 1;
         approaches.push_back(run);
     }
     for (const Outcome& outcome : WalkApproaches(kWorld, std::move(approaches)))
@@ -80,6 +80,22 @@ TEST(FpsMomentum, WithoutTheDropTheGapIsNotCrossed)
         EXPECT_LT(outcome.End.X, kFarLedgeStart) << Where(outcome);
         EXPECT_LT(outcome.End.Y, kLedgeTop + 0.5f) << Where(outcome) << ": still over the gap or standing";
     }
+}
+
+// Stages are timed in ticks, so walks end as at 240 frames a second; held longer, the first would cross twice.
+TEST(FpsMomentum, WalksEndAsAtTwoHundredFortyFramesASecondAtSixty)
+{
+    const Hands forward{ .Forward = true };
+    Approach jumped = CrossAndLand("jumped into the opening", { 0.0f, 0.95f, 3.5f }, forward, forward);
+    jumped.JumpFrom = 15;
+    jumped.JumpTo = 16;
+    const std::vector<Outcome> outcomes = WalkApproaches(
+        kWorld, { CrossAndLand("forward held all the way", { 0.0f, 14.95f, 3.0f }, forward, forward), jumped }, 60.0);
+    ASSERT_EQ(outcomes.size(), 2u);
+    EXPECT_EQ(outcomes[0].Crossings, 1u) << Where(outcomes[0]);
+    EXPECT_GT(outcomes[0].End.X, kFarLedgeStart) << Where(outcomes[0]);
+    EXPECT_NEAR(outcomes[0].End.Y, kLedgeTop + kStanding, 0.05f) << Where(outcomes[0]);
+    EXPECT_LT(outcomes[1].End.X, kFarLedgeStart) << Where(outcomes[1]);
 }
 
 TEST(FpsMomentum, EveryPlaceItLandsLeadsBackToTheDeck)
