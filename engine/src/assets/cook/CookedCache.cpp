@@ -14,7 +14,6 @@
 #include <fstream>
 #include <optional>
 #include <sstream>
-#include <system_error>
 
 namespace
 {
@@ -296,9 +295,5 @@ bool CookedCacheIndex::LoadFromFile(std::string_view path, CookedCacheIndex& out
 
 bool CookedCacheIndex::SaveToFile(std::string_view path) const
 {
-    const std::filesystem::path target{ std::string(path) };
-    std::error_code ec;
-    if (target.has_parent_path())
-        std::filesystem::create_directories(target.parent_path(), ec);
-    return WriteFileText(target, JsonStringify(ToJson(), /*pretty*/ true));
+    return WriteFileTextMakingFolders(path, JsonStringify(ToJson(), /*pretty*/ true));
 }

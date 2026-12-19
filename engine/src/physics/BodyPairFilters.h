@@ -41,10 +41,18 @@ public:
     bool CanCollide(const JPH::CollisionGroup& group, const JPH::CollisionGroup& other) const override;
 
     [[nodiscard]] PhysicsBodyId Body() const { return Owner; }
-    [[nodiscard]] const std::vector<PhysicsBodyId>& Excluded() const { return Others; }
+    struct Exclusion
+    {
+        PhysicsBodyId Other;
+        uint8_t By = 0; // PairExclusion bits
+    };
+
+    [[nodiscard]] const std::vector<Exclusion>& Excluded() const { return Others; }
     [[nodiscard]] bool Excludes(PhysicsBodyId other) const;
-    void Exclude(PhysicsBodyId other);
-    void Include(PhysicsBodyId other);
+    // True when the pair now meets differently.
+    bool Exclude(PhysicsBodyId other, PairExclusion by);
+    bool Include(PhysicsBodyId other, PairExclusion by);
+    void Forget(PhysicsBodyId other);
 
     [[nodiscard]] bool SaysNothing() const;
 
@@ -53,8 +61,10 @@ public:
     bool HasOwnChannels = false;
 
 private:
+    [[nodiscard]] std::vector<Exclusion>::iterator Find(PhysicsBodyId other);
+
     PhysicsBodyId Owner;
-    std::vector<PhysicsBodyId> Others; // sorted by id
+    std::vector<Exclusion> Others; // sorted by id
 };
 
 class BodyPairFilters
@@ -62,10 +72,10 @@ class BodyPairFilters
 public:
     explicit BodyPairFilters(JPH::PhysicsSystem& system);
 
-    // True when the pair was not already as asked. False too for one body given twice
+    // True when the pair now meets differently. False too for one body given twice
     // and for a body that is not in the world.
-    bool Exclude(PhysicsBodyId a, PhysicsBodyId b);
-    bool Include(PhysicsBodyId a, PhysicsBodyId b);
+    bool Exclude(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by);
+    bool Include(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by);
     [[nodiscard]] bool Excludes(PhysicsBodyId a, PhysicsBodyId b) const;
 
     // True when the source changed. False too for a body that does not move or is not in the world.
@@ -82,7 +92,6 @@ public:
 private:
     [[nodiscard]] BodyPairFilter* FilterOf(PhysicsBodyId body) const;
     BodyPairFilter& FilterFor(PhysicsBodyId body);
-    void RemoveFrom(PhysicsBodyId body, PhysicsBodyId other);
     void DropIfSilent(PhysicsBodyId body);
     void Install(PhysicsBodyId body, const BodyPairFilter* filter);
 

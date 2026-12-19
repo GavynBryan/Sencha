@@ -2,6 +2,8 @@
 
 #include <debug/DebugOverlayMode.h>
 
+#include <functional>
+
 union SDL_Event;
 
 class DebugService;
@@ -32,6 +34,10 @@ public:
 	// Call once a frame, after the last of its events.
 	void EndEventPump();
 
+	// `onClosed` is called once each time the overlay closes, by any route, and at the
+	// latest before ImGui's next frame.
+	void SetOnClosed(std::function<void()> onClosed);
+
 	// Starts ImGui's frame. False while the overlay is hidden: then ImGui has no
 	// frame and EndFrame must not be called.
 	[[nodiscard]] bool BeginFrame(const ImGuiFrameDesc& frame);
@@ -46,6 +52,7 @@ private:
 	DebugService& Debug;
 	const DebugWindowSet& Windows;
 	ImGuiSdlInput& ImGuiInput;
+	std::function<void()> OnClosed;
 	bool TookInputAtLastCheck = false;
 	// Set by the toggle key until the frame's events end: SDL sends the character
 	// the key types right after the press, and nobody meant to type it.

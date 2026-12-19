@@ -19,6 +19,7 @@
 #include <core/json/JsonStringify.h>
 #include <core/metadata/DataSchemaFields.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/AabbDistance.h>
 #include <world/registry/Registry.h>
 #include <world/transform/TransformComponents.h>
 
@@ -71,14 +72,6 @@ namespace
         if (const Transform3f* world = scene.TryGetWorldTransform(entity))
             return Aabb3d(world->Position, world->Position);
         return std::nullopt;
-    }
-
-    float DistanceToBounds(const Vec3d& point, const Aabb3d& bounds)
-    {
-        const float dx = std::max({ bounds.Min.X - point.X, 0.0f, point.X - bounds.Max.X });
-        const float dy = std::max({ bounds.Min.Y - point.Y, 0.0f, point.Y - bounds.Max.Y });
-        const float dz = std::max({ bounds.Min.Z - point.Z, 0.0f, point.Z - bounds.Max.Z });
-        return std::sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     // Operations ---------------------------------------------------------------

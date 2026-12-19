@@ -4,6 +4,7 @@
 #include <physics/RigidBodyBinding.h>
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 // Bodies named by the entity they stand for, and what a step reported of them.
@@ -39,6 +40,29 @@ inline BodyDesc Crate(const Vec3d& position, EntityId entity = kMover)
     BodyDesc desc = Solid(entity, BodyMotion::Dynamic, CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)), position);
     desc.ReportsContacts = true;
     return desc;
+}
+
+inline BodyDesc At(BodyDesc desc, const BodyTransform& pose)
+{
+    desc.Position = pose.Position;
+    desc.Rotation = pose.Rotation;
+    return desc;
+}
+
+inline PhysicsWorldConfig Weightless()
+{
+    return PhysicsWorldConfig{ .Gravity = Vec3d::Zero() };
+}
+
+inline BodyTransform Compose(const BodyTransform& parent, const BodyTransform& child)
+{
+    return { parent.Position + parent.Rotation.RotateVector(child.Position), parent.Rotation * child.Rotation };
+}
+
+inline float AngleBetween(const Quatf& from, const Quatf& to)
+{
+    const Quatf delta = from.Normalized().Inverse() * to;
+    return 2.0f * std::asin(std::min(1.0f, Vec3d(delta.X, delta.Y, delta.Z).Magnitude()));
 }
 
 inline void StepTimes(PhysicsWorld& world, int ticks)

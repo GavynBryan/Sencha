@@ -7,6 +7,7 @@
 #include <movement/JumpState.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementModeSystems.h>
+#include <movement/components/CharacterCrouch.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/LinkCrossing.h>
@@ -40,6 +41,7 @@ class World;
 using MovementComponents = ComponentSet<
     MovementIntent,
     JumpState,
+    CharacterCrouch,
     KinematicState,
     SupportState,
     Immersion,

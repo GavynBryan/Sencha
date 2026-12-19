@@ -15,7 +15,10 @@
 #include <assets/cook/CollisionShapeCook.h>
 
 #include <algorithm>
+#include <deque>
+#include <limits>
 #include <span>
+#include <string>
 #include <unordered_map>
 
 CookBrushGeometry CollectBrushGeometry(const BrushMesh& mesh,
@@ -80,6 +83,9 @@ namespace
 {
     // The group id Detail cleans in; a level's own groups follow it.
     constexpr std::uint32_t kDetailCleanupGroup = 1;
+    // Box and Hull shapes clean among themselves: they take nothing from the
+    // brushes around them.
+    constexpr CleanupMembership kSimplifiedCollisionGroup{ std::numeric_limits<std::uint32_t>::max(), false };
 
     // A piece in its world placement, and where its brush asked it to go.
     struct CookPiece
@@ -90,7 +96,7 @@ namespace
         // Absent: the piece cooks as drawn and touches nothing.
         std::optional<CleanupMembership> Cleanup;
         bool Drawn = true;
-        bool CollidesAsDrawn = true;
+        bool Collides = true;
     };
 
     class NoteSink
@@ -132,13 +138,12 @@ namespace
         return CleanupMembership{ kDetailCleanupGroup + group->Id.Value, group->TrimsAgainstMain };
     }
 
-    // The brush's box in its own frame, or the convex hull of its vertices in
-    // world space; nullopt when it has no such shape.
-    std::optional<CookBrushGeometry> SimplifiedCollision(BrushCollision shape, const BrushEvaluated& evaluated,
-                                                         const Transform3f& entityWorld, const AssetRef& levelDefault)
+    // What a brush with Box or Hull collides as, in its own frame: the box of its
+    // vertices, or their convex hull. nullopt when it has no such shape.
+    std::optional<BrushMesh> SimplifiedCollision(BrushCollision shape, const BrushEvaluated& evaluated)
     {
-        Aabb3d local = Aabb3d::Empty();
-        std::vector<Vec3d> world;
+        Aabb3d bounds = Aabb3d::Empty();
+        std::vector<Vec3d> points;
         for (const BrushPiece& piece : evaluated.Pieces)
         {
             if (!Admits(BrushRoleFilter::Solids, evaluated.Meshes[piece.MeshIndex].Role))
@@ -146,38 +151,81 @@ namespace
             const BrushMesh& mesh = *piece.Mesh;
             if (!BrushIsClosed(mesh) || BrushWindsInward(mesh))
                 return std::nullopt;
-            const Transform3f toWorld = PieceWorldTransform(entityWorld, piece);
             for (const BrushFace& face : mesh.Faces)
                 for (const std::uint32_t v : face.Loop)
                 {
-                    local.ExpandToInclude(piece.Placement.TransformPoint(mesh.Vertices[v].Position));
-                    world.push_back(toWorld.TransformPoint(mesh.Vertices[v].Position));
+                    points.push_back(piece.Placement.TransformPoint(mesh.Vertices[v].Position));
+                    bounds.ExpandToInclude(points.back());
                 }
         }
-        if (world.empty())
+        if (points.empty())
             return std::nullopt;
+        BrushMesh simplified;
         if (shape == BrushCollision::Box)
-            return CollectBrushGeometry(BrushOps::MakeBox((local.Max - local.Min) * 0.5f),
-                                        entityWorld * Transform3f::Translation((local.Min + local.Max) * 0.5f),
-                                        levelDefault);
-
-        const std::vector<Vec3d> hull = CookConvexHullTriangles(world);
-        if (hull.empty())
-            return std::nullopt;
-        CookBrushGeometry brush;
-        brush.WorldBounds = Aabb3d::Empty();
-        CookFace& face = brush.Faces.emplace_back();
-        face.Material = levelDefault;
-        for (std::size_t i = 0; i + 2 < hull.size(); i += 3)
         {
-            const Vec3d normal = (hull[i + 1] - hull[i]).Cross(hull[i + 2] - hull[i]).Normalized();
-            for (std::size_t corner = i; corner < i + 3; ++corner)
-            {
-                face.Triangles.push_back(StaticMeshVertex{ .Position = hull[corner], .Normal = normal });
-                brush.WorldBounds.ExpandToInclude(hull[corner]);
-            }
+            BrushOps::AppendRebased(simplified, Transform3f::Identity(),
+                                    BrushOps::MakeBox((bounds.Max - bounds.Min) * 0.5f),
+                                    Transform3f::Translation(bounds.Center()));
+            return simplified;
         }
-        return brush;
+
+        for (const Vec3d& corner : CookConvexHullTriangles(points))
+        {
+            const auto index = static_cast<std::uint32_t>(simplified.Vertices.size());
+            simplified.Vertices.push_back(BrushVertex{ corner });
+            if (index % 3 == 0)
+                simplified.Faces.emplace_back();
+            simplified.Faces.back().Loop.push_back(index);
+        }
+        if (!BrushValidateAndRepair(simplified).Closed)
+            return std::nullopt;
+        return simplified;
+    }
+
+    using MaterialSight = std::function<FaceSight(const AssetRef&)>;
+
+    // `sight` asked once per material; without one, nothing hides anything.
+    MaterialSight Remembering(const MaterialSight& sight)
+    {
+        if (!sight)
+            return [](const AssetRef&) { return FaceSight{}; };
+        return [sight, seen = std::unordered_map<std::string, FaceSight>{}](const AssetRef& material) mutable {
+            // Keyed as SameAsset compares: by id where there is one.
+            const auto [at, added] =
+                seen.try_emplace(material.Id.IsValid() ? AssetIdToString(material.Id) : material.Path);
+            if (added)
+                at->second = sight(material);
+            return at->second;
+        };
+    }
+
+    // What blocks a body hides what lies against it, however it looks.
+    constexpr FaceSight kSolidSight{ .Opaque = true, .DoubleSided = false };
+
+    // Whether what is drawn of `pieces` is also what collides, and cleans the same.
+    bool DrawnIsWhatCollides(std::span<const CookPiece> pieces, bool hidesFaces, const MaterialSight& sight,
+                             const AssetRef& levelDefault)
+    {
+        const auto looksSolid = [&](const BrushFace& face) {
+            return sight(EffectiveMaterial(face.Material, levelDefault)) == kSolidSight;
+        };
+        return std::ranges::all_of(pieces, [&](const CookPiece& piece) {
+            return piece.Drawn && piece.Collides
+                && (!hidesFaces || std::ranges::all_of(piece.Mesh->Faces, looksSolid));
+        });
+    }
+
+    // The piece `entity` collides as where it asks for a Box or Hull; nullopt
+    // where it has no such shape. Its mesh is kept in `meshes`.
+    std::optional<CookPiece> SimplifiedPiece(EntityId entity, BrushCollision shape, const BrushEvaluated& evaluated,
+                                             const Transform3f& entityWorld, bool cleans,
+                                             std::deque<BrushMesh>& meshes)
+    {
+        std::optional<BrushMesh> mesh = SimplifiedCollision(shape, evaluated);
+        if (!mesh.has_value())
+            return std::nullopt;
+        return CookPiece{ entity, &meshes.emplace_back(std::move(*mesh)), entityWorld,
+                          cleans ? std::optional(kSimplifiedCollisionGroup) : std::nullopt, false, true };
     }
 
     // One stream: `pieces` cleaned among themselves by their groups when
@@ -187,7 +235,8 @@ namespace
     std::vector<CookBrushGeometry> CookStream(std::span<const CookPiece* const> pieces, bool drawnStream,
                                               const AssetRef& levelDefault, CookChartSet* charts,
                                               float chartConeDegrees, float luxelSize, std::uint64_t maxCutTriangles,
-                                              const CookBrushCleanupInput* cleanup, const NoteSink& note)
+                                              const CookBrushCleanupInput* cleanup, const MaterialSight& sight,
+                                              const NoteSink& note)
     {
         std::vector<CookBrushGeometry> brushes;
         const auto asDrawn = [&](const CookPiece& piece) {
@@ -235,17 +284,6 @@ namespace
         const CookBrushCleanup& steps = cleanup->Steps;
         if (steps.RemoveHiddenFaces)
         {
-            // Keyed as SameAsset compares: by id where there is one.
-            std::unordered_map<std::string, FaceSight> sightOf;
-            const auto sight = [&](const AssetRef& material) {
-                if (!cleanup->Sight)
-                    return FaceSight{};
-                const auto [at, added] =
-                    sightOf.try_emplace(material.Id.IsValid() ? AssetIdToString(material.Id) : material.Path);
-                if (added)
-                    at->second = cleanup->Sight(material);
-                return at->second;
-            };
             for (std::size_t p = 0; p < world.size(); ++p)
                 for (const BrushFace& face : world[p].Faces)
                     facts[p].Sight.push_back(sight(face.Material.Material));
@@ -318,7 +356,7 @@ CookBrushStreams CollectCookBrushes(const EditorDocument& document,
     const World& world = scene.GetRegistry().Components;
     const NoteSink note(notes);
     std::vector<CookPiece> pieces;
-    std::vector<CookBrushGeometry> shapes;
+    std::deque<BrushMesh> simplified; // what pieces colliding as a Box or Hull point at
 
     // Renderers pass skipLocked=false; the cook follows suit — a locked brush is
     // still part of the level geometry, locking is an editing affordance only.
@@ -347,20 +385,20 @@ CookBrushStreams CollectCookBrushes(const EditorDocument& document,
             note({ CookBrushNote::Kind::Unseen, entity, {} });
             continue;
         }
+        const std::optional<CleanupMembership> membership =
+            MembershipOf(settings, document, entity, note);
         bool collidesAsDrawn = settings.Collision == BrushCollision::AsDrawn;
         if (settings.Collision == BrushCollision::Box || settings.Collision == BrushCollision::Hull)
         {
-            if (std::optional<CookBrushGeometry> shape =
-                    SimplifiedCollision(settings.Collision, *evaluated, *transform, levelDefault))
-                shapes.push_back(std::move(*shape));
+            if (const std::optional<CookPiece> shape = SimplifiedPiece(
+                    entity, settings.Collision, *evaluated, *transform, membership.has_value(), simplified))
+                pieces.push_back(*shape);
             else
             {
                 note({ CookBrushNote::Kind::ShapeAsDrawn, entity, {} });
                 collidesAsDrawn = true;
             }
         }
-        const std::optional<CleanupMembership> membership =
-            MembershipOf(settings, document, entity, note);
         for (const BrushPiece& piece : evaluated->Pieces)
             if (Admits(BrushRoleFilter::Solids, evaluated->Meshes[piece.MeshIndex].Role))
                 pieces.push_back(CookPiece{ entity, piece.Mesh, PieceWorldTransform(*transform, piece), membership,
@@ -374,16 +412,18 @@ CookBrushStreams CollectCookBrushes(const EditorDocument& document,
                 kept.push_back(&piece);
         return kept;
     };
-    const auto cook = [&](std::span<const CookPiece* const> stream, bool drawnStream, CookChartSet* streamCharts) {
+    const auto cook = [&](std::span<const CookPiece* const> stream, bool drawnStream, CookChartSet* streamCharts,
+                          const MaterialSight& sight) {
         return CookStream(stream, drawnStream, levelDefault, streamCharts, chartConeDegrees, luxelSize,
-                          policy.MaxCutTriangles, cleanup, note);
+                          policy.MaxCutTriangles, cleanup, sight, note);
     };
+    const bool hides = cleanup != nullptr && cleanup->Steps.RemoveHiddenFaces;
+    const MaterialSight drawnSight = Remembering(hides ? cleanup->Sight : nullptr);
     CookBrushStreams streams;
-    streams.Render = cook(where([](const CookPiece& piece) { return piece.Drawn; }), true, charts);
-    if (shapes.empty() && std::ranges::all_of(pieces, [](const CookPiece& p) { return p.Drawn && p.CollidesAsDrawn; }))
+    streams.Render = cook(where([](const CookPiece& piece) { return piece.Drawn; }), true, charts, drawnSight);
+    if (DrawnIsWhatCollides(pieces, hides, drawnSight, levelDefault))
         return streams;
-    streams.Collision = cook(where([](const CookPiece& piece) { return piece.CollidesAsDrawn; }), false, nullptr);
-    streams.Collision->insert(streams.Collision->end(), std::make_move_iterator(shapes.begin()),
-                              std::make_move_iterator(shapes.end()));
+    streams.Collision = cook(where([](const CookPiece& piece) { return piece.Collides; }), false, nullptr,
+                             [](const AssetRef&) { return kSolidSight; });
     return streams;
 }

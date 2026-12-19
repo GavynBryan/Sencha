@@ -7,6 +7,8 @@
 #include <SDL3/SDL_events.h>
 #include <imgui.h>
 
+#include <utility>
+
 namespace
 {
 bool IsOverlayTogglePress(const SDL_Event& event)
@@ -93,6 +95,11 @@ void DebugOverlayInput::EndEventPump()
 	EndInteractionIfInputStopped();
 }
 
+void DebugOverlayInput::SetOnClosed(std::function<void()> onClosed)
+{
+	OnClosed = std::move(onClosed);
+}
+
 bool DebugOverlayInput::BeginFrame(const ImGuiFrameDesc& frame)
 {
 	// Something other than an event can have closed the overlay since the last one.
@@ -113,7 +120,11 @@ void DebugOverlayInput::EndFrame()
 void DebugOverlayInput::EndInteractionIfInputStopped()
 {
 	const bool takesInput = TakesInput(Mode());
-	if (TookInputAtLastCheck && !takesInput)
-		ImGuiInput.EndInteraction();
+	const bool closed = TookInputAtLastCheck && !takesInput;
 	TookInputAtLastCheck = takesInput;
+	if (!closed)
+		return;
+	ImGuiInput.EndInteraction();
+	if (OnClosed)
+		OnClosed();
 }

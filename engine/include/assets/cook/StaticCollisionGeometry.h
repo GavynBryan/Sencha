@@ -12,14 +12,12 @@
 // Static collision triangles
 //
 // The single source of static collision geometry for every cook product that
-// needs to agree on what is solid. The collision bake consumes it per cell;
-// the navigation cook consumes the whole zone in world space. Both read the
-// same triangles, so a wall that exists physically cannot vanish from
+// needs to agree on what is solid: the collision bake and the navigation cook
+// read the same triangles, so a wall that exists physically cannot vanish from
 // navigation because two cooks classified geometry differently.
 //
-// Today every static collider is a brush cell: Collider has no authored form,
-// and the runtime creates colliders only from cooked cells. Authored static
-// colliders join this source when they gain one.
+// Today every static collider is a brush. Authored static colliders join this
+// source when they gain an authored form.
 //=============================================================================
 
 // A triangle soup: every three indices name one triangle's positions.
@@ -30,23 +28,8 @@ struct StaticCollisionGeometry
     Aabb3d Bounds = Aabb3d::Empty();
 };
 
-enum class CollisionTriangleSpace : std::uint8_t
-{
-    // Positions exactly as the cell stores them, matching the cell's collider
-    // entity placed at the cell origin. Copied untouched, so the collision
-    // bake's bytes do not depend on floating-point translation.
-    CellLocal,
-    // Cell origin added to every position.
-    World,
-};
-
-// Appends one cell's triangles. Vertices are not welded, so triangle order and
-// winding follow the cell's faces exactly.
-void AppendCellCollisionTriangles(const BrushCell& cell,
-                                  CollisionTriangleSpace space,
-                                  std::vector<Vec3d>& positions,
-                                  std::vector<std::uint32_t>& indices);
-
-// Every cell's triangles in world space, in cell order.
+// Every brush's triangles in world space, in order. Positions are the brushes'
+// own, to the bit, so corners that brushes share stay shared; vertices are not
+// welded.
 [[nodiscard]] StaticCollisionGeometry
-CollectStaticCollisionGeometry(std::span<const BrushCell> cells);
+CollectStaticCollisionGeometry(std::span<const CookBrushGeometry> brushes);

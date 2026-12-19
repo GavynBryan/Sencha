@@ -18,14 +18,6 @@
 #include <utility>
 #include <vector>
 
-namespace
-{
-    bool ProjectsHere(const World& world, EntityId entity)
-    {
-        return IsSimulationAuthority(world) || IsLocallyPredicted(world, entity);
-    }
-}
-
 void ModeRequestCollectionSystem::Step(World& world)
 {
     StepImpl(world, nullptr);
@@ -236,7 +228,7 @@ void ModeTagProjectionSystem::StepImpl(World& world, const StoragePartitionSet* 
         const auto movements = view.template Read<CharacterMovement>();
         const auto containers = view.template Read<GameplayTagContainer>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
-            if (!settled(containers[i], movements[i].Mode) && ProjectsHere(world, view.Entity(i))
+            if (!settled(containers[i], movements[i].Mode) && IsSimulatedHere(world, view.Entity(i))
                 && !refused(view.Entity(i), containers[i], movements[i].Mode))
                 unsettled.push_back(view.Entity(i));
     };
@@ -295,7 +287,7 @@ void SupportTagProjectionSystem::StepImpl(World& world, const StoragePartitionSe
         {
             const std::uint16_t stacks = supports[i].Kind == SupportKind::Stable ? 1 : 0;
             const std::uint16_t held = containers[i].ContributedCount(grounded);
-            if (held != stacks && ProjectsHere(world, view.Entity(i))
+            if (held != stacks && IsSimulatedHere(world, view.Entity(i))
                 && (held > stacks || AdmitGameplayTags(world, view.Entity(i), containers[i], std::span(&grounded, 1))))
                 unsettled.push_back(view.Entity(i));
         }

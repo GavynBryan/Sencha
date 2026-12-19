@@ -15,7 +15,7 @@ behind it or vanish at the plane. Links, their frames and their mappings are in
 `DefaultRenderPipeline::ExtractRender`, inside `CpuScope::Extraction` and before
 any view extracts ([frame.md](frame.md#extract)). It does not change after that:
 the main view, every linked view and the shadow caster gather read the same entries.
-It is geometric and names no kind of entity: a character, a bolt and anything else
+It is geometric and names no kind of entity: a character, a bolt, a crate and anything else
 whose root carries `WorldTransformHistory` straddle by the same test.
 
 With no active link `Build` clears the table and returns: one resource lookup
@@ -216,7 +216,5 @@ A spatial index replaces the walk in `CollectRootsNearOpenings`
 
 ## What is not cut
 
-- Rigid bodies carry no transform history today, so a crate pushed into an open
-  doorway is drawn whole (`docs/deferred.md`, "Rigid bodies straddling links").
 - A client's mirror of an entity coming out of a one-way link has no exit record,
   so it is drawn whole at the exit (`docs/deferred.md`, "Recent exits on clients").

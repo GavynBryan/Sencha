@@ -55,7 +55,7 @@ const ImVec4& ToggleTextColor(bool open, bool hovered)
 }
 
 // A raised metal button while its window is closed. Open, it is pushed in and lit.
-void DrawToggleFace(const Rect2d& toggle, const DebugWindowFlags& window, bool hovered)
+void DrawToggleFace(const Rect2d& toggle, const DebugWindowLayout& window, bool hovered)
 {
 	const float unit = DebugUiUnit();
 	DrawSolidRect(toggle, ToggleFaceColor(window.Open, hovered));
@@ -147,7 +147,7 @@ void DebugOverlayToolbar::Begin(bool gamePaused)
 	DrawNameplate();
 }
 
-bool DebugOverlayToolbar::DrawToggle(const char* label, const DebugWindowFlags& window)
+bool DebugOverlayToolbar::DrawToggle(const char* label, const DebugWindowLayout& window)
 {
 	const ImVec2 padding = ImGui::GetStyle().FramePadding;
 	const float markGap = ImGui::GetStyle().ItemSpacing.x;

@@ -76,6 +76,7 @@
 #include <physics/PhysicsStepSystem.h>
 #include <audio/CaptionRuntime.h>
 #include <audio/CaptionSystem.h>
+#include <carry/BodyCarrySystem.h>
 #include <core/console/ConsoleService.h>
 #include <core/logging/ConsoleLogSink.h>
 #include <core/logging/FileLogSink.h>
@@ -94,6 +95,7 @@
 #include <world/RuntimeWorld.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
+#include <app/JointBreakSystem.h>
 #include <app/LinkTraversalSystem.h>
 #include <movement/DilatedCharacterStepSystem.h>
 #include <physics/CharacterControllerSystem.h>
@@ -111,6 +113,7 @@
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
 #include <debug/ConsolePanel.h>
+#include <debug/DebugWindowFile.h>
 #include <debug/ImGuiDebugOverlay.h>
 #include <debug/NavAgentPanel.h>
 #include <debug/NavigationPanel.h>
@@ -508,6 +511,7 @@ void Engine::Shutdown()
     // The renderer owns the feature; only the borrowed view is cleared here.
     DebugOverlayBack.Reset();
     DebugOverlayFeature = nullptr;
+    SavedDebugWindows.reset();
     PendingDebugPanels.clear();
 #endif
 #ifdef SENCHA_ENABLE_VULKAN
@@ -1643,8 +1647,19 @@ int Engine::Run(Game& game)
                                             physics->GetCharacterMovers());
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
                                             physics->GetCharacterMovers().LocalCollision());
+            VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
+            VocabularyBindings->BindCarrying(physics->GetSimulation(), *VerbDispatcherState, *QueryDispatcherState);
+            EngineSystems.Register<BodyCarrySystem>(
+                BodyCarrySystem::Services{ .Physics = &physics->GetSimulation(),
+                                           .Movers = &physics->GetCharacterMovers(),
+                                           .Responses = EngineSystems.Get<ResponsesSystem>() });
+            EngineSystems.After<PhysicsStepSystem, BodyCarrySystem>();
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
+            {
                 VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState);
+                EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *responses);
+                EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
+            }
             // Projectiles fly through the physics the game registered, so a game
             // without physics launches none. After the ability pass, which is
             // where most launches come from, so a projectile flies on the tick it
@@ -1820,6 +1835,7 @@ int Engine::Run(Game& game)
     // writes nothing.
     if (SettingsStore != nullptr)
         (void)SettingsStore->Save(Console().Registry());
+    SaveDebugWindows();
     SavedGameState->Finish();
 
     GameShutdownContext shutdown{
@@ -2043,19 +2059,36 @@ void Engine::CreateDebugOverlay()
     PendingDebugPanels.clear();
     DebugOverlayFeature = static_cast<ImGuiDebugOverlay*>(
         GraphicsState->MainRenderer.AddFeature(std::move(overlay)));
+    // The renderer may have refused to set the overlay up.
+    if (DebugOverlayFeature == nullptr)
+        return;
     OfferBackToDebugOverlay();
+    RestoreDebugWindows();
+#endif
+}
+
+void Engine::SaveDebugWindows()
+{
+#ifdef SENCHA_ENABLE_DEBUG_UI
+    if (SavedDebugWindows != nullptr)
+        (void)SavedDebugWindows->Save(DebugOverlayFeature->Windows());
 #endif
 }
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
 void Engine::OfferBackToDebugOverlay()
 {
-    // The renderer may have refused to set the overlay up.
-    if (DebugOverlayFeature == nullptr)
-        return;
     DebugOverlayBack = BackRouterInstance.AddConsumer("debug_overlay", BackPriority::Diagnostics, [this] {
         return DebugOverlayFeature->Input().HandleBack(PrimaryWindowFocused);
     });
+}
+
+void Engine::RestoreDebugWindows()
+{
+    SavedDebugWindows = std::make_unique<DebugWindowFile>(Configuration.Console.SettingsRoot, Configuration.App.Name,
+                                                          LoggingState.GetLogger<DebugWindowFile>());
+    SavedDebugWindows->Load(DebugOverlayFeature->Windows());
+    DebugOverlayFeature->Input().SetOnClosed([this] { SaveDebugWindows(); });
 }
 
 void Engine::AddDebugPanel(std::unique_ptr<IDebugPanel> panel)

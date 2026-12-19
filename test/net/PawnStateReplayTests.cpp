@@ -4,11 +4,13 @@
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
 #include <movement/CharacterTickStep.h>
+#include <movement/CrouchStep.h>
 #include <movement/FreeLocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/JumpState.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MotionComposition.h>
+#include <movement/components/CharacterCrouch.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/MovementTuning.h>
 #include <movement/MovementIntent.h>
@@ -27,6 +29,7 @@
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -158,6 +161,7 @@ namespace
         void Tick(const MovementIntent& intent)
         {
             *Entities.TryGet<MovementIntent>(Pawn) = intent;
+            StepCrouch(Entities, &Movers, Pawn, intent.Crouch, kDt);
             Locomotion.Step(Entities, kDt);
             Jump.Step(Entities, kDt);
             Composition.Step(Entities);
@@ -303,6 +307,59 @@ TEST(PawnStateReplay, ReachesWhereTheLiveTicksReachedInAWorldWithItsOwnGravity)
     EXPECT_NEAR(liveAndReplayed(3.0f), -3.0f * static_cast<float>(kTicks) * kDt, 1.0e-4f);
     EXPECT_NEAR(liveAndReplayed(WorldGravity{}.Strength), -WorldGravity{}.Strength * static_cast<float>(kTicks) * kDt,
                 1.0e-4f);
+}
+
+// The authority's copy is of the pawn as it stood, or part of the way down, and the pawn it is put back on is
+// already lower: the body takes the authority's height and replays its way down again.
+TEST(PawnStateReplay, ACrouchIsTakenUpAgainFromWhereverTheAuthorityHadIt)
+{
+    constexpr std::uint64_t kFirstTick = 1000;
+    constexpr std::size_t kTicks = 40;
+    std::vector<PawnCommandTick> script = ScriptedRun(kFirstTick, kTicks);
+    for (std::size_t index = 0; index < kTicks; ++index)
+        script[index].Intent.Crouch = index >= 6 && index < 30;
+
+    const auto replaysAs = [&](bool underASlab, std::size_t answered) {
+        Machine machine;
+        machine.Entities.AddComponent<CharacterCrouch>(machine.Pawn,
+                                                       CharacterCrouch{ .Lowered = underASlab ? 0.6f : 0.0f });
+        if (underASlab)
+        {
+            // Room for a body 1.5 metres tall, and it never gets out.
+            (void)machine.Movers.SetPosition(machine.Entities, machine.Pawn, Vec3d(0.0f, 1.12f, 0.0f));
+            BodyDesc slab;
+            slab.Shape = CollisionShape::MakeBox(Vec3d(50.0f, 0.25f, 50.0f));
+            slab.Position = Vec3d(0.0f, 2.25f, 0.0f);
+            slab.Motion = BodyMotion::Static;
+            slab.Layer = CollisionLayer::Static;
+            (void)machine.Physics.AddBody(slab);
+        }
+        ClientPrediction prediction = PredictingPawn(machine);
+        std::vector<float> heights;
+        for (std::size_t index = 0; index < kTicks; ++index)
+        {
+            if (index == answered)
+                ShadowPawn(prediction, machine, machine.Pawn);
+            prediction.Commands().Push(script[index]);
+            machine.Tick(script[index].Intent);
+            heights.push_back(std::as_const(machine.Entities).TryGet<CharacterController>(machine.Pawn)->Height);
+        }
+        EXPECT_FLOAT_EQ(*std::ranges::min_element(heights), 1.2f);
+        EXPECT_EQ(*std::ranges::max_element(heights) < 1.5f, underASlab);
+        const Vec3d lived = machine.Position();
+
+        EXPECT_EQ(ReplayPawnState(RequestFor(machine, prediction, kFirstTick + answered - 1)).TicksReplayed,
+                  kTicks - answered);
+        EXPECT_EQ(machine.Position(), lived);
+        EXPECT_EQ(std::as_const(machine.Entities).TryGet<CharacterController>(machine.Pawn)->Height, heights.back());
+    };
+    for (const bool underASlab : { false, true })
+        for (const std::size_t answered : { std::size_t{ 0 }, std::size_t{ 10 }, std::size_t{ 20 }, std::size_t{ 33 } })
+        {
+            SCOPED_TRACE(underASlab);
+            SCOPED_TRACE(answered);
+            replaysAs(underASlab, answered);
+        }
 }
 
 // The control for the test above: if the two paths were agreeing for some

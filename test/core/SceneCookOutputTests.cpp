@@ -62,7 +62,7 @@ namespace
                                 std::span<const std::string> extraRefs,
                                 std::string* error)
         {
-            return WriteCookedScene(scene, extraRefs, /*collisionCells*/ {}, /*presentation*/ {},
+            return WriteCookedScene(scene, extraRefs, /*collision*/ {}, /*presentation*/ {},
                 Serializers, Resolver(), Root / "scene.smap", error);
         }
 

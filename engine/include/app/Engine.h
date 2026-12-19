@@ -64,6 +64,7 @@ class AudioService;
 class CaptionRuntime;
 class ConsoleService;
 class DebugService;
+class DebugWindowFile;
 class FrameDriver;
 class Game;
 class GpuTimestampPool;
@@ -596,7 +597,12 @@ private:
     void CreateDebugOverlay();
 #ifdef SENCHA_ENABLE_DEBUG_UI
     void OfferBackToDebugOverlay();
+    // Opens the overlay's windows as the last run left them, and has them saved each
+    // time the overlay closes.
+    void RestoreDebugWindows();
 #endif
+    // Nothing in a process with no overlay.
+    void SaveDebugWindows();
 
     // Removes the serializers the game module registered. Must run while the
     // module is still mapped: the serializer objects were constructed by it,
@@ -747,6 +753,8 @@ private:
     // Borrowed view of the renderer-owned overlay feature (event forwarding
     // and panel registration); cleared when graphics tear down.
     ImGuiDebugOverlay* DebugOverlayFeature = nullptr;
+    // Null exactly when the overlay is.
+    std::unique_ptr<DebugWindowFile> SavedDebugWindows;
     BackConsumerLease DebugOverlayBack;
     // Panels added before the overlay exists, attached at creation.
     std::vector<std::unique_ptr<IDebugPanel>> PendingDebugPanels;

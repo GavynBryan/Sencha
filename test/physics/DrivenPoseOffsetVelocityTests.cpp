@@ -35,8 +35,4 @@ TEST(PhysicsConstraint, OffCenterFollowerGetsBodyCenterFeedForward)
 
     EXPECT_NEAR(world.GetLinearVelocity(follower).X, 0.0f, 0.01f);
     EXPECT_NEAR(world.GetLinearVelocity(follower).Z, 0.8f, 0.05f);
-    EXPECT_NEAR(
-        world.GetConstraintTelemetry(constraint).CommandedLinearSpeed,
-        0.8f,
-        0.05f);
 }

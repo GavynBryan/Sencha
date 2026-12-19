@@ -93,7 +93,7 @@ namespace
         AssetSystem Assets;
     };
 
-    // A two-entity scene with one collision cell.
+    // A two-entity scene with collision.
     [[nodiscard]] SmapContents MakeZoneContents()
     {
         SmapContents contents;
@@ -106,8 +106,7 @@ namespace
                     { "value", JsonValue(static_cast<double>(i)) } }));
             contents.Entities.push_back(std::move(record));
         }
-        contents.Collision.push_back(
-            SmapCollisionCell{ "levels/cell.scol", Vec3d(1.0f, 0.0f, 0.0f) });
+        contents.Collision = SmapCollision{ "levels/zone.scol", Vec3d(1.0f, 0.0f, 0.0f) };
         return contents;
     }
 
@@ -132,13 +131,13 @@ TEST(AsyncZoneSceneLoad, ZeroThreadEndToEnd)
     SceneZoneHarness h;
     TempSmapScene scene(h.Registry, h.Serializers, MakeZoneContents(), "hall");
 
-    std::size_t finalizeCollisionCells = 0;
+    bool finalizeHadCollision = false;
     const ZoneId zone{ 5 };
     const AsyncTaskHandle handle = h.Loader.BeginLoadScene(
         zone, scene.Path, h.Assets, h.Scenes, AsyncZoneLoader::SceneStageFn{},
-        [&finalizeCollisionCells](RuntimeWorld&, RuntimeZoneRecord&,
+        [&finalizeHadCollision](RuntimeWorld&, RuntimeZoneRecord&,
                                   const SmapContents& contents) {
-            finalizeCollisionCells = contents.Collision.size();
+            finalizeHadCollision = contents.Collision.has_value();
             return true;
         },
         ZoneParticipation{ .Logic = true });
@@ -150,7 +149,7 @@ TEST(AsyncZoneSceneLoad, ZeroThreadEndToEnd)
 
     ASSERT_TRUE(h.World.IsZoneResident(zone));
     EXPECT_EQ(CountMarkers(h.World, zone), 2u);
-    EXPECT_EQ(finalizeCollisionCells, 1u);
+    EXPECT_TRUE(finalizeHadCollision);
 
     // The load's scene reference was scaffolding, released once publication
     // settled; nothing else holds the entry.

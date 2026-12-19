@@ -7,6 +7,7 @@
 #include "document/EditorScene.h"
 #include "document/WorldDocument.h"
 #include "document/tools/BrushTool.h"
+#include "document/tools/ChainTool.h"
 #include "document/tools/EdgeCutTool.h"
 #include "document/tools/ClipTool.h"
 #include "document/tools/PlaceTool.h"
@@ -83,6 +84,7 @@ void WorkspaceInteractionRuntime::Rebuild(const WorkspaceInteractionInputs& inpu
         Tools->Register(std::make_unique<EdgeCutTool>());
         Tools->Register(std::make_unique<FaceCarveTool>());
         Tools->Register(std::make_unique<PlaceTool>());
+        Tools->Register(std::make_unique<ChainTool>());
         Tools->Register(std::make_unique<ClipTool>());
         Tools->Activate("select");
         Tools->ForwardResourceChanges(inputs.Settings.Resources);

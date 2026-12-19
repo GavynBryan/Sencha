@@ -1,5 +1,5 @@
-// Driven pose constraints at the PhysicsWorld facade: one-way locked velocity
-// driving toward a start-of-step target frame, collision preserved,
+// Driven pose constraints at the PhysicsWorld facade: one-way driving
+// toward a start-of-step target frame, collision preserved,
 // generational handles, and body-removal safety in either cleanup order.
 
 #include <gtest/gtest.h>
@@ -70,7 +70,7 @@ TEST(PhysicsConstraint, StartOfStepTargetDoesNotDoubleCountFeedForward)
 
     const float expectedX = frameVelocity.X * kFixedDt;
     EXPECT_NEAR(world.GetBodyTransform(follower).Position.X, expectedX, 0.01f);
-    EXPECT_NEAR(world.GetConstraintTelemetry(constraint).CommandedLinearSpeed, 2.0f, 0.01f);
+    EXPECT_NEAR(world.GetLinearVelocity(follower).X, 2.0f, 0.01f);
 }
 
 TEST(PhysicsConstraint, LockedPositionFollowsTranslatingFrame)
@@ -118,7 +118,6 @@ TEST(PhysicsConstraint, LockedOrientationFollowsRotatingFrame)
 
     EXPECT_LT(world.GetConstraintTelemetry(constraint).AngularError, 0.05f);
     EXPECT_NEAR(world.GetAngularVelocity(follower).Y, 1.0f, 0.1f);
-    EXPECT_NEAR(world.GetConstraintTelemetry(constraint).CommandedAngularSpeed, 1.0f, 0.1f);
 }
 
 TEST(PhysicsConstraint, OffCenterFollowerTracesTheFrameRotation)
@@ -298,7 +297,7 @@ TEST(PhysicsConstraint, UnrefreshedConstraintAssertsInDebug)
         "not refreshed");
 }
 
-TEST(PhysicsConstraint, UnsupportedSpringAssertsInPrototype)
+TEST(PhysicsConstraint, ASpringWithoutAFrequencyIsRefused)
 {
     EXPECT_DEATH(
         {
@@ -309,7 +308,7 @@ TEST(PhysicsConstraint, UnsupportedSpringAssertsInPrototype)
             desc.LinearDrive.Response = PoseDriveResponse::Spring;
             (void)world.AddDrivenPoseConstraint(desc);
         },
-        "require P3");
+        "frequency above zero");
 }
 #endif
 

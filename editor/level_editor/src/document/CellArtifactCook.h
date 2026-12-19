@@ -29,27 +29,13 @@ struct PendingCellMesh
     Vec3d                 Origin;
 };
 
-// One cell's cooked collision: the blob path (relative to the cooked root) and
-// the cell origin the runtime places the static collider at.
-struct CellCollisionEntry
-{
-    std::string BlobRelPath;
-    Vec3d       Origin;
-};
-
-// Bakes each clustered render cell into a render mesh (staged, held in `meshes`)
-// and its scene StaticMesh entity (`entities`), and, when `emitCollision`, each
-// collision cell into a pre-baked collision blob (`collision`); the two cell
-// sets are often one. Records mesh, material, and collision membership
-// in the context's catalog and mesh asset paths on its result. Owns the
-// RenderMeshes (and, when emitting, Collision) progress steps and the per-cell
-// cancellation check. Returns false with the context result carrying the error
-// or cancellation.
+// Bakes each clustered cell into a render mesh (staged, held in `meshes`) and
+// its scene StaticMesh entity (`entities`). Records mesh and material
+// membership in the context's catalog and mesh asset paths on its result. Owns
+// the RenderMeshes progress step and the per-cell cancellation check. Returns
+// false with the context result carrying the error or cancellation.
 [[nodiscard]] bool EmitCellArtifacts(
     const DocumentCookContext& ctx,
     const std::vector<BrushCell>& cells,
-    const std::vector<BrushCell>& collisionCells,
-    bool emitCollision,
     std::vector<PendingCellMesh>& meshes,
-    JsonValue::Array& entities,
-    std::vector<CellCollisionEntry>& collision);
+    JsonValue::Array& entities);

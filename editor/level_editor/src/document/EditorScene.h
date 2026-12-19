@@ -49,6 +49,8 @@ public:
     // the inspector. The non-brush authoring path (the cook passes such entities
     // through unchanged).
     EntityId CreateEntity(Vec3d position);
+    // As above, placed whole and named on `name` (NextEntityName).
+    EntityId CreateEntity(const Transform3f& transform, std::string_view name);
     void DestroyEntity(EntityId entity);
     // Adopts an externally-created entity into the tracked list (used to restore
     // a deleted entity, which the registry recreates under a fresh id). Adoption

@@ -56,14 +56,6 @@ public:
     // `triangles`, which BodyDesc::TriangleSources is read by.
     [[nodiscard]] MeshBuild BuildMesh(std::span<const Vec3d> triangles);
 
-    struct Part
-    {
-        CollisionShapeHandle Shape{};
-        Vec3d                Position = Vec3d::Zero();
-    };
-    // Several shapes as one, each at its position: a body made from it is one
-    // surface to what moves across it. The parts stay the caller's to release.
-    [[nodiscard]] CollisionShapeHandle Join(std::span<const Part> parts);
     // Frees the handle for reuse; a body made from it keeps the shape until removed.
     void Release(CollisionShapeHandle handle);
 

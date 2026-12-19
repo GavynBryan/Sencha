@@ -2943,7 +2943,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Navigation preview reads uncleaned brushes
 
 - **What:** the editor's navigation preview builds from the brushes as
-  authored. The cook builds navigation from the cleaned cells, so the two can
+  authored. The cook builds navigation from the cleaned ones, so the two can
   differ where buried faces mattered to the voxelizer.
 - **Where:** `BuildDocumentNavigation` in
   `editor/level_editor/src/document/DocumentNavigation.cpp`.
@@ -3078,15 +3078,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the posed-bounds work in that entry, or a report of a limb poking
   through the wall behind a link while its body does not straddle.
 
-## Rigid bodies straddling links
-
-- **What:** bodies carry no `WorldTransformHistory`, so the straddling table never
-  considers them: a crate pushed into an open doorway's aperture is drawn whole.
-- **Where:** the candidate query in `StraddlingMeshTable`; plan
-  `docs/plans/spatial-portals/04-crossing-entities-and-rigid-bodies.md`, section 2.
-- **Trigger:** Stage 7 (uncoupled body transfer). A body joins by carrying
-  transform history; nothing in the table changes.
-
 ## The seam in a set
 
 - **What:** a local collision set leaves 2 cm between the near floor and the far one. A
@@ -3178,6 +3169,78 @@ described in `docs/navigation/runtime.md`, "Agents".
   set the resource when the level loads. Changing it during play also needs the three
   above.
 - **Consumer:** that level; none is planned yet.
+
+## Handles for a joint's points
+
+- **What:** a pulley's second wheel and the two offsets of a distance joint and a pulley are
+  set as numbers. Nothing in the view drags them, and a swing and twist joint's cone is not
+  drawn.
+- **Where:** the rule table in `editor/level_editor/src/workspace/PropertyHandles.cpp`, whose
+  kinds each set one number, and `DrawLimits` in
+  `editor/level_editor/src/authoring/JointEditorAdapter.cpp`.
+- **Impact:** the rope is drawn and follows the numbers, so a pulley can be placed by eye, but
+  slowly.
+- **Trigger:** a level with more than a few pulleys. Give the table a kind that drags a point. The
+  chain tool sets its own tie's points, so it did not need this.
+
+## A joint whose end was moved before it was seen
+
+- **What:** a joint works out where its ends were placed when it first sees them. An end in
+  another zone that had already moved by then is measured where it is, so its zero is wrong.
+- **Where:** `WithKeptPoses` in `engine/src/physics/JointBinding.cpp`;
+  `docs/physics/rigid-bodies.md`, "Authored joints".
+- **Impact:** none while a joint is in the zone of the end that moves.
+- **Trigger:** a level that needs a joint in one zone holding a moving end in another that can be
+  loaded first. The authored pose of the end then has to travel with the joint, which needs a cook
+  that reads both zones.
+
+## A smooth, bending rope mesh
+
+- **What:** a rope is a chain of capsules, so it bends in steps at each link. Nothing draws one mesh
+  that follows the links as a curve.
+- **Where:** `docs/editor/level-design.md`, "Chains and ropes". `engine/include/line` was looked at:
+  `ContactLineSpan` stretches one mesh along one straight line, so it does not fit.
+- **Impact:** a short, thick or tightly bent rope shows its links.
+- **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
+  serve as the bones of one skinned mesh, or as the points of a drawn curve.
+
+## Testing a choice in a response's condition
+
+- **What:** an event's payload can carry a choice, as `carry.ended`'s `reason` does, and a response can
+  pass it to a command. No condition can test it, so a binding answers every reason alike.
+- **Where:** the condition kinds of `engine/src/logic/ResponseSet.cpp`; `docs/gameplay/responses.md`.
+- **Impact:** a prop cannot play one sound when it is wrenched away and another when a portal parts it
+  from its carrier, unless a verb of the game's makes the choice.
+- **Trigger:** the first level or game that needs to tell two reasons apart in data. Add a condition
+  that compares a choice port with one of its choices.
+
+## Carrying a body through a portal
+
+- **What:** a carried body drops when its carrier goes through a portal.
+- **Where:** `BodyCarrySystem::WhyEnded` in `engine/src/carry/BodyCarrySystem.cpp`;
+  `docs/gameplay/carrying.md`, "How it ends".
+- **Impact:** a player cannot bring a crate through. No rigid body crosses an aperture yet, so a
+  thrown one does not either.
+- **Trigger:** bodies that straddle an aperture (portal Stages 10 and 11). The hold then has to be
+  worked out through the link, from the side the body is on.
+
+## The seam between two zones
+
+- **What:** each zone's collision is a body of its own, so a floor that runs from one zone into the next
+  has real edges where they meet, and what slides or rolls across can bump.
+- **Where:** `LoadZoneCollision` in `engine/src/physics/ZoneCollisionLoader.cpp`;
+  `docs/physics/rigid-bodies.md`, "Crossing the level's seams".
+- **Impact:** a crate or a wheel crossing a doorway between zones. Characters step over it.
+- **Trigger:** a vehicle or a pushed body that is felt to catch at a zone border.
+
+## A capsule body driven into a wall
+
+- **What:** a dynamic capsule whose speed is set again every tick, at 4 m/s or more into a wall, can pass
+  through it: the level is a shell, and a tumbling capsule's end can get its middle behind the face.
+  Thrown capsules, and spheres and boxes driven the same way, did not pass in the same test.
+- **Where:** the backend's capsule against mesh; `PhysicsWorld::SetLinearVelocity`.
+- **Impact:** none known. Characters are not such bodies, and nothing in the engine drives one so.
+- **Trigger:** a game that does. Drive it with a force, or a pose drive with a force limit.
 
 ## One owner for pointer capture across windows
 

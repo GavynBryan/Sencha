@@ -505,12 +505,27 @@ namespace
 
 #include "document/commands/ReparentEntitiesCommand.h"
 #include "document/commands/SceneInstanceCommands.h"
+#include "document/placement/PlacementCommand.h"
 
 namespace
 {
     class SceneInstanceCommandTest : public SceneProjectionTest
     {
     protected:
+        // Placed as the editor places it, and executed.
+        [[nodiscard]] std::unique_ptr<ICommand> Place(std::string source, const Transform3f& placement,
+                                                      EditorDocument& host)
+        {
+            const PendingPlacement pending{
+                .Subject = { .What = PlacementSubject::Kind::SceneSource, .Key = std::move(source) },
+                .Placement = placement
+            };
+            std::unique_ptr<ICommand> command = MakePlacementCommand(pending, host, Selection);
+            if (command != nullptr)
+                command->Execute();
+            return command;
+        }
+
         SelectionContext Context;
         SelectionService Selection{ Context };
     };
@@ -522,10 +537,8 @@ namespace
 
         Transform3f placement = Transform3f::Identity();
         placement.Position = Vec3d{ 4.0f, 0.0f, 0.0f };
-        PlaceSceneInstanceCommand command("asset://props/door.sscene", placement,
-                                          host, Selection);
-        command.Execute();
-        ASSERT_TRUE(command.Placed());
+        const std::unique_ptr<ICommand> command = Place("asset://props/door.sscene", placement, host);
+        ASSERT_NE(command, nullptr);
         ASSERT_EQ(host.GetScene().GetEntityCount(), 3u); // root + body + light
         EXPECT_TRUE(host.IsDirty());
 
@@ -535,10 +548,10 @@ namespace
         const PersistentEntityId rootId = IdOf(host, primary.Entity);
         EXPECT_TRUE(host.IsSceneInstanceRoot(primary.Entity));
 
-        command.Undo();
+        command->Undo();
         EXPECT_EQ(host.GetScene().GetEntityCount(), 0u);
 
-        command.Execute(); // redo
+        command->Execute(); // redo
         ASSERT_EQ(host.GetScene().GetEntityCount(), 3u);
         EXPECT_TRUE(FindById(host, rootId).IsValid())
             << "redo must restore the same minted identity";
@@ -563,10 +576,8 @@ namespace
         Selection.BindDocument(&host.GetScene().GetRegistry().Components);
         host.SetHandleObserver([this] { Selection.RetargetToDocument(); });
 
-        PlaceSceneInstanceCommand place("asset://props/door.sscene",
-                                        Transform3f::Identity(), host, Selection);
-        place.Execute();
-        ASSERT_TRUE(place.Placed());
+        const std::unique_ptr<ICommand> place = Place("asset://props/door.sscene", Transform3f::Identity(), host);
+        ASSERT_NE(place, nullptr);
 
         // Select the light the placement contributed: a projected member, not
         // the root, so nothing re-selects it on our behalf.
@@ -608,10 +619,8 @@ namespace
         Selection.BindDocument(&host.GetScene().GetRegistry().Components);
         host.SetHandleObserver([this] { Selection.RetargetToDocument(); });
 
-        PlaceSceneInstanceCommand place("asset://props/door.sscene",
-                                        Transform3f::Identity(), host, Selection);
-        place.Execute();
-        ASSERT_TRUE(place.Placed());
+        const std::unique_ptr<ICommand> place = Place("asset://props/door.sscene", Transform3f::Identity(), host);
+        ASSERT_NE(place, nullptr);
 
         EntityId light;
         for (EntityId entity : host.GetScene().GetAllEntities())
@@ -702,10 +711,8 @@ namespace
         host.SetContentRoots({ Root });
         Transform3f placement = Transform3f::Identity();
         placement.Position = Vec3d{ 5.0f, 0.0f, 0.0f };
-        PlaceSceneInstanceCommand place("asset://props/door.sscene", placement,
-                                        host, Selection);
-        place.Execute();
-        ASSERT_TRUE(place.Placed());
+        const std::unique_ptr<ICommand> place = Place("asset://props/door.sscene", placement, host);
+        ASSERT_NE(place, nullptr);
         fs::create_directories(Root / "levels");
         fs::create_directories(Root / "materials/dev");
         std::ofstream(Root / "materials/dev/gray.smat", std::ios::trunc) << "{}";
@@ -789,10 +796,8 @@ namespace
         EditorDocument host(Logging);
         host.SetContentRoots({ Root });
 
-        auto place = std::make_unique<PlaceSceneInstanceCommand>(
-            "asset://props/door.sscene", Transform3f::Identity(), host, Selection);
-        place->Execute();
-        ASSERT_TRUE(place->Placed());
+        const std::unique_ptr<ICommand> place = Place("asset://props/door.sscene", Transform3f::Identity(), host);
+        ASSERT_NE(place, nullptr);
 
         // Delete the placement the way the hierarchy panel does: the selected
         // root expands to its subtree.
@@ -805,22 +810,16 @@ namespace
         EXPECT_EQ(host.GetScene().GetEntityCount(), 0u);
 
         // The second drag.
-        auto placeAgain = std::make_unique<PlaceSceneInstanceCommand>(
-            "asset://props/lamp.sscene", Transform3f::Identity(), host, Selection);
-        placeAgain->Execute();
-        ASSERT_TRUE(placeAgain->Placed());
+        const std::unique_ptr<ICommand> placeAgain = Place("asset://props/lamp.sscene", Transform3f::Identity(), host);
+        ASSERT_NE(placeAgain, nullptr);
         EXPECT_EQ(host.GetScene().GetEntityCount(), 2u); // lamp root + bulb
 
         // And a same-source double placement, the other half of the report.
-        auto placeDoor = std::make_unique<PlaceSceneInstanceCommand>(
-            "asset://props/door.sscene", Transform3f::Identity(), host, Selection);
-        placeDoor->Execute();
-        ASSERT_TRUE(placeDoor->Placed());
+        const std::unique_ptr<ICommand> placeDoor = Place("asset://props/door.sscene", Transform3f::Identity(), host);
+        ASSERT_NE(placeDoor, nullptr);
         EXPECT_EQ(host.GetScene().GetEntityCount(), 5u);
-        auto placeDoorTwice = std::make_unique<PlaceSceneInstanceCommand>(
-            "asset://props/door.sscene", Transform3f::Identity(), host, Selection);
-        placeDoorTwice->Execute();
-        ASSERT_TRUE(placeDoorTwice->Placed());
+        const std::unique_ptr<ICommand> placeDoorTwice = Place("asset://props/door.sscene", Transform3f::Identity(), host);
+        ASSERT_NE(placeDoorTwice, nullptr);
         EXPECT_EQ(host.GetScene().GetEntityCount(), 8u);
     }
 } // namespace

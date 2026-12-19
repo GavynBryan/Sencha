@@ -148,3 +148,11 @@ bool WriteFileText(const std::filesystem::path& path, std::string_view text)
 {
     return WriteFileBytes(path, std::as_bytes(std::span(text.data(), text.size())));
 }
+
+bool WriteFileTextMakingFolders(const std::filesystem::path& path, std::string_view text)
+{
+    std::error_code ec;
+    if (path.has_parent_path())
+        std::filesystem::create_directories(path.parent_path(), ec);
+    return !ec && WriteFileText(path, text);
+}

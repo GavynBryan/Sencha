@@ -84,16 +84,17 @@ struct CookBrushNote
     EntityId Other;
 };
 
-// The brushwork as the game draws it and as it collides. They differ only where
-// a brush asks (BrushCookSettings); a brush not colliding as drawn cuts nothing
-// from the collision around it, and a Box or Hull joins uncleaned.
+// The brushwork as the game draws it and as it collides. They differ where a
+// brush asks (BrushCookSettings), and where a material is seen through: what
+// collides hides what lies against it however it looks. A brush not colliding
+// as drawn cuts nothing from the collision around it; Box and Hull shapes clean
+// among themselves.
 struct CookBrushStreams
 {
     // Visible brushes, cleaned among themselves.
     std::vector<CookBrushGeometry> Render;
-    // Brushes colliding as drawn, cleaned among themselves, then every Box and
-    // Hull. Absent when it would be Render: every brush is drawn and collides
-    // as drawn, so the level is cleaned once.
+    // What collides. Absent when it would be Render: every brush is drawn,
+    // collides as drawn and looks solid, so the level is cleaned once.
     std::optional<std::vector<CookBrushGeometry>> Collision;
 
     [[nodiscard]] const std::vector<CookBrushGeometry>& CollisionBrushes() const

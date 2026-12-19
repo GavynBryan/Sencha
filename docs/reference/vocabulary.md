@@ -22,6 +22,8 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `camera.fov_scale.hold` | lease | cosmetic / presentation | `scale: float [0.25 .. 4]`<br>`attack: float = 0 [0 ..] (s)`<br>`hold: float = 0 [0 ..] (s)`<br>`release: float = 0 [0 ..] (s)`<br>`subject?: entity` | — | — | Narrows or widens the view while held, then eases back. |
 | `camera.shake` | instant | cosmetic / presentation | `profile: data asset (camera.shake)`<br>`scale: float = 1 [0 ..]`<br>`subject?: entity`<br>`point?: vector3`<br>`seed: int = 0` | — | — | Shakes the view once. |
 | `camera.shake.hold` | lease | cosmetic / presentation | `profile: data asset (camera.shake)`<br>`scale: float = 1 [0 ..]`<br>`subject?: entity`<br>`point?: vector3`<br>`seed: int = 0` | — | — | Shakes the view while held, then lets it settle. |
+| `carry.drop` | instant | gameplay / authority_only | `carrier: entity`<br>`throw_speed: float = 0 [0 ..]` | — | `not_carrying` | Lets go of what the carrier carries. It keeps the motion it had. |
+| `carry.take` | instant | gameplay / authority_only | `carrier: entity`<br>`body: entity`<br>`distance: float = 1 [0 ..]`<br>`frequency: float = 5 [0.1 ..]`<br>`damping: float = 1 [0 ..]`<br>`max_force: float = 1500 [0 ..]`<br>`max_torque: float = 200 [0 ..]`<br>`break_distance: float = 1 [0 ..]`<br>`heaviest_mass: float = 100 [0 ..]`<br>`reach: float = 3 [0 ..]` | — | `not_dynamic`<br>`out_of_reach`<br>`already_carried`<br>`already_carrying`<br>`in_chain`<br>`stood_on`<br>`too_heavy` | Takes up a dynamic body and carries it in front of the carrier's aim, on a spring. It still collides with everything but the carrier. |
 | `claims.hold` | lease | gameplay / authority_only | `group: tag`<br>`claim: tag`<br>`count: int = 1 [0 .. 4294967295]`<br>`share: float = 0 [0 ..]` | — | — | Holds a place in a group's claim while held: a role, a token, a signal. Refused when every place is taken. |
 | `counter.add` | instant | gameplay / authority_only | `name: tag`<br>`amount: int = 1`<br>`holder?: entity` | — | — | Adds to a named number, kept by saves. Reaching zero unsets it. Values past a 32-bit integer are held at its bound. |
 | `counter.set` | instant | gameplay / authority_only | `name: tag`<br>`value: int`<br>`holder?: entity` | — | — | Sets a named number, kept by saves. Zero unsets it. Values past a 32-bit integer are held at its bound. |
@@ -37,6 +39,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `inventory.take` | instant | gameplay / authority_only | `pickup: entity`<br>`into: entity` | `entity` | `not_authority`<br>`missing`<br>`not_accepted`<br>`container_full`<br>`too_deep`<br>`not_permitted`<br>`withheld` | Takes a pickup into a container; the pickup goes. |
 | `inventory.transfer` | instant | gameplay / authority_only | `entry: entity`<br>`into: entity`<br>`count: int = 0 [0 .. 4294967295]`<br>`force: bool = false` | — | `not_authority`<br>`missing`<br>`not_accepted`<br>`container_full`<br>`too_deep`<br>`not_permitted`<br>`withheld` | Moves an entry, or part of a stack, into a container. |
 | `inventory.use` | instant | gameplay / authority_only | `entry: entity`<br>`user?: entity` | — | `not_authority`<br>`missing`<br>`not_accepted`<br>`container_full`<br>`too_deep`<br>`not_permitted`<br>`withheld` | Runs the item's use, with the entry as its source, in the next ability pass. |
+| `joint.set_motor` | instant | gameplay / authority_only | `joint: entity`<br>`mode: choice(off, velocity, position)`<br>`target: float = 0`<br>`strength?: float [0 ..]` | — | `no_motor`<br>`out_of_range` | Sets the motor of a hinge or a slider. It stays as set, through a save too. |
 | `line.cut` | instant | gameplay / authority_only | `instigator: entity` | — | — | Ends every line the instigator has out, where it is, striking nothing more. |
 | `line.extend` | lease, completes | gameplay / authority_only | `instigator: entity`<br>`line: asset (Scene)`<br>`projectile: asset (Scene)`<br>`at?: vector3`<br>`keep?: bool` | — | — | Throws a line with a projectile and keeps it out while held. Letting go draws it home. |
 | `line.retract` | instant | gameplay / authority_only | `instigator: entity`<br>`keep_newest?: bool` | — | — | Draws home every line the instigator has left anchored. |
@@ -70,6 +73,8 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 
 | Query | Arguments | Result | Description |
 |---|---|---|---|
+| `carry.body` | `carrier: entity` | `entity` | What the carrier carries; unavailable when that is nothing. |
+| `carry.carrying` | `carrier: entity` | `bool` | Whether the carrier carries anything. |
 | `claims.count` | `group: tag`<br>`claim: tag` | `int` | How many places in a group's claim are held. |
 | `claims.held` | `holder: entity`<br>`group: tag`<br>`claim: tag` | `bool` | Whether the entity holds a place in a group's claim. |
 | `counter.value` | `name: tag`<br>`holder?: entity` | `int` | A named number; zero when it was never set. |
@@ -79,6 +84,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `inventory.entry` | `container: entity`<br>`definition?: data asset (item.definition)`<br>`tag?: tag`<br>`within: bool = false`<br>`last: bool = false` | `entity` | Searches a container, in its order, for the first unspent entry of an item or carrying a tag, or the last with 'last'. Not the entry a give made: that is the give's result. |
 | `inventory.property` | `entry: entity`<br>`property: tag` | `float` | The number an entry's item states for a property; unavailable when it states none, or a value that is not a number. |
 | `inventory.total` | `container: entity`<br>`property: tag`<br>`definition?: data asset (item.definition)`<br>`tag?: tag`<br>`within: bool = false` | `float` | Over a container's matching unspent entries, the sum of each entry's count times the number its item states for a property; an item stating none adds nothing. |
+| `joint.position` | `joint: entity` | `float` | How far a hinge has turned, in degrees, or a slider has moved, in metres, from where it was placed. No answer for another kind, a broken joint, or one whose ends are not here. |
 | `line.anchor` | `instigator: entity` | `vector3` | Where the line the instigator is holding is anchored; unavailable when none is. |
 | `line.anchored` | `instigator: entity` | `bool` | Whether the instigator is holding a line anchored. |
 | `line.anchored_within` | `instigator: entity`<br>`point: vector3`<br>`distance: float` | `bool` | Whether the instigator is holding a line anchored within a distance of a point. |
@@ -108,8 +114,10 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 
 | Event | Source | Payload | Instigator | Description |
 |---|---|---|---|---|
+| `carry.ended` | — | `carrier: entity`<br>`body: entity`<br>`reason: choice(too_far, parted, gone)` | — | This was carried, or was carrying, and the body was let go without being dropped. |
 | `counter.changed` | — | `name: tag`<br>`value: int`<br>`holder: entity` | — | A named number took a new value, zero when unset. |
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |
+| `joint.broken` | — | `a: entity`<br>`b: entity` | — | This joint carried more than it can and let go, or a portal parted its ends. |
 | `link.crossed` | — | `instigator: entity` | instigator | Someone passed through this link, delivered at both of its apertures. |
 | `projectile.hit` | — | `instigator: entity`<br>`projectile: entity`<br>`kind: tag`<br>`point: vector3`<br>`normal: vector3`<br>`region: tag` | instigator | A projectile struck this entity directly. Splash is not a strike. |
 | `sensor.enter` | — | `activator: entity` | activator | Something entered the volume. |

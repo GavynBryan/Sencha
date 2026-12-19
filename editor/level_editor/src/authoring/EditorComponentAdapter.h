@@ -143,8 +143,15 @@ public:
     [[nodiscard]] virtual bool AuthorsInspectorRows() const { return false; }
     // The rows come after the component's own field rows rather than in place
     // of them: what the schema holds is edited as every component's is, and
-    // the adapter adds what no field can say.
+    // the adapter adds what no field can say. A row keyed by a field's name
+    // stands where that field's would.
     [[nodiscard]] virtual bool InspectorRowsFollowFields() const { return false; }
+    // Whether the field says anything as the entity's other values stand: a
+    // field row, and a handle on the object, is left out when it does not.
+    [[nodiscard]] virtual bool ShowsField(const EditorComponentInspectorContext&, std::string_view /*field*/) const
+    {
+        return true;
+    }
     [[nodiscard]] virtual std::vector<PropertyNode> InspectorNodes(const EditorComponentInspectorContext&) const
     {
         return {};

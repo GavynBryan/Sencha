@@ -1,13 +1,28 @@
 #include "PlacementCommand.h"
 
+#include "ChainBuild.h"
 #include "PlacementSession.h"
 
 #include "commands/CommandStack.h"
 #include "document/EditorDocument.h"
+#include "document/EntityChangeSet.h"
+#include "document/commands/BuildEntitiesCommand.h"
 #include "document/commands/PlaceEntityCommand.h"
-#include "document/commands/SceneInstanceCommands.h"
 
 #include <world/serialization/ComponentSerializerRegistry.h>
+
+namespace
+{
+std::vector<EntityId> PlaceScene(const std::string& source, const Transform3f& placement, EditorDocument& document,
+                                 EntityChangeRecorder& recorder)
+{
+    const SceneInstanceId placed = document.PlaceSceneInstance(source, placement);
+    if (!placed.IsValid())
+        return {};
+    recorder.Placed(placed);
+    return { document.GetScene().EntityWithPersistentId(PersistentEntityId{ placed.Value }) };
+}
+} // namespace
 
 std::string PlacementRefusal(const PlacementSubject& subject, EditorDocument& document)
 {
@@ -27,11 +42,20 @@ std::string PlacementRefusal(const PlacementSubject& subject, EditorDocument& do
 std::unique_ptr<ICommand> MakePlacementCommand(const PendingPlacement& pending, EditorDocument& document,
                                                SelectionService& selection)
 {
-    if (!PlacementRefusal(pending.Subject, document).empty())
+    if (!pending.Refusal.empty() || !PlacementRefusal(pending.Subject, document).empty())
         return nullptr;
+    if (pending.Chain)
+        return std::make_unique<BuildEntitiesCommand>(
+            [prefab = pending.Subject.Key, plan = *pending.Chain](EditorDocument& into, EntityChangeRecorder& recorder) {
+                return BuildChain(prefab, plan, into, recorder);
+            },
+            document, selection);
     if (pending.Subject.What == PlacementSubject::Kind::SceneSource)
-        return std::make_unique<PlaceSceneInstanceCommand>(pending.Subject.Key, pending.Placement, document,
-                                                           selection);
+        return std::make_unique<BuildEntitiesCommand>(
+            [source = pending.Subject.Key, at = pending.Placement](EditorDocument& into, EntityChangeRecorder& recorder) {
+                return PlaceScene(source, at, into, recorder);
+            },
+            document, selection);
     return std::make_unique<PlaceEntityCommand>(pending.Subject.Key, pending.Placement, document, selection);
 }
 

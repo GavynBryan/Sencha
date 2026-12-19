@@ -5,6 +5,7 @@
 #include <physics/components/Collider.h>
 #include <physics/components/HitRegion.h>
 #include <physics/components/PhysicsBodyLink.h>
+#include <physics/components/PhysicsJoint.h>
 #include <physics/components/RigidBody.h>
 #include <world/ComponentSet.h>
 
@@ -40,6 +41,7 @@ using PhysicsComponents = ComponentSet<
     RigidBody,
     CharacterController,
     HitRegion,
+    PhysicsJoint,
     // The runtime links the bridges add at reconcile time. Named here so a
     // caller cannot forget them and the reconcile's AddComponent never asserts.
     PhysicsBodyLink,

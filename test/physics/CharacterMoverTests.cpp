@@ -116,6 +116,36 @@ TEST(CharacterMover, UpwardVelocityLeavesGroundAndFallsBack)
     EXPECT_NEAR(result.Position.Y, restY, 0.05f);
 }
 
+TEST(CharacterMover, PassesThroughABodyItsOwnIsExcludedFromAndNoOther)
+{
+    PhysicsWorld world;
+    AddStaticBox(world, Vec3d(0.0f, 0.0f, 0.0f), Vec3d(50.0f, 0.5f, 50.0f));
+    BodyDesc crate;
+    crate.Shape = CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f));
+    crate.Motion = BodyMotion::Dynamic;
+    crate.Layer = CollisionLayer::Moving;
+    crate.Mass = 1000.0f;
+    const auto walksTo = [&](float z, bool excluded) {
+        crate.Position = Vec3d(2.0f, 1.0f, z);
+        const PhysicsBodyId body = world.AddBody(crate);
+        CharacterMover mover(world, MakeConfig(), Vec3d(0.0f, 1.42f, z));
+        EXPECT_TRUE(mover.Body().IsValid());
+        if (excluded)
+            world.ExcludePair(mover.Body(), body);
+        Vec3d velocity = Vec3d::Zero();
+        CharacterSupportKind support = CharacterSupportKind::None;
+        for (int tick = 0; tick < 120; ++tick)
+        {
+            support = Advance(mover, velocity, Vec3d(2.0f, 0.0f, 0.0f), support).Support.Kind;
+            world.Step(kFixedDt);
+        }
+        EXPECT_NEAR(world.GetBodyTransform(body).Position.X, 2.0f, 0.1f);
+        return mover.GetPosition().X;
+    };
+    EXPECT_NEAR(walksTo(0.0f, true), 4.0f, 0.1f);
+    EXPECT_LT(walksTo(10.0f, false), 1.4f);
+}
+
 // A contact on the capsule's side holds nothing up; one on its rounded bottom does.
 TEST(CharacterMover, AFallingCapsulePressedIntoAFloorsEdgeFallsPastIt)
 {

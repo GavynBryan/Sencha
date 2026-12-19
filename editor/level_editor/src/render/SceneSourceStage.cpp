@@ -2,9 +2,7 @@
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
-
-#include <assets/runtime/RuntimeAssets.h>
-#include <world/identity/PersistentEntityIndex.h>
+#include "document/SceneAlone.h"
 
 #include <algorithm>
 
@@ -13,24 +11,12 @@ std::unique_ptr<SceneSourceStage> SceneSourceStage::Prepare(const std::string& a
                                                             RuntimeAssets* assets, LoggingProvider& logging,
                                                             std::string* error)
 {
+    SceneAlone alone = PlaceSceneAlone(assetPath, std::move(roots), assets, logging, error);
+    if (alone.Document == nullptr)
+        return nullptr;
     std::unique_ptr<SceneSourceStage> stage(new SceneSourceStage());
-    auto document = std::make_unique<EditorDocument>(logging);
-    document->SetContentRoots(std::move(roots));
-    if (assets != nullptr)
-        document->SetAssetEnvironment(*assets);
-
-    const SceneInstanceId placed = document->PlaceSceneInstance(assetPath, Transform3f::Identity(), {}, error);
-    if (!placed.IsValid())
-        return nullptr;
-    const auto* index = document->GetRegistry().Components.TryGetResource<PersistentEntityIndex>();
-    stage->RootEntity = index != nullptr ? index->TryResolve(PersistentEntityId{ placed.Value }) : EntityId{};
-    if (!stage->RootEntity.IsValid())
-    {
-        if (error != nullptr)
-            *error = "the placement of '" + assetPath + "' has no root";
-        return nullptr;
-    }
-    stage->Stage = std::make_unique<DocumentStage>(std::move(document), assets, logging);
+    stage->RootEntity = alone.Root;
+    stage->Stage = std::make_unique<DocumentStage>(std::move(alone.Document), assets, logging);
     return stage;
 }
 

@@ -17,6 +17,10 @@ class World;
 
 [[nodiscard]] bool IsLocallyPredicted(const World& world, EntityId entity);
 
+// Whether this process steps the entity itself, as the authority or ahead of it, rather than showing what
+// arrives for it.
+[[nodiscard]] bool IsSimulatedHere(const World& world, EntityId entity);
+
 // `localTick` as `entity`'s simulation names it: the command timeline for the
 // entity this process predicts, the authority's estimated present for any other.
 // Floors at zero.

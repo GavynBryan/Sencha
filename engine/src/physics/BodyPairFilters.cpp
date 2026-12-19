@@ -7,6 +7,14 @@
 
 #include <algorithm>
 
+namespace
+{
+uint32_t IdOf(const BodyPairFilter::Exclusion& held)
+{
+    return held.Other.Value;
+}
+} // namespace
+
 BodyPairFilter::BodyPairFilter(PhysicsBodyId body)
     : Owner(body)
 {
@@ -30,17 +38,39 @@ bool BodyPairFilter::SaysNothing() const
 
 bool BodyPairFilter::Excludes(PhysicsBodyId other) const
 {
-    return std::ranges::binary_search(Others, other.Value, {}, &PhysicsBodyId::Value);
+    return std::ranges::binary_search(Others, other.Value, {}, IdOf);
 }
 
-void BodyPairFilter::Exclude(PhysicsBodyId other)
+std::vector<BodyPairFilter::Exclusion>::iterator BodyPairFilter::Find(PhysicsBodyId other)
 {
-    Others.insert(std::ranges::lower_bound(Others, other.Value, {}, &PhysicsBodyId::Value), other);
+    return std::ranges::lower_bound(Others, other.Value, {}, IdOf);
 }
 
-void BodyPairFilter::Include(PhysicsBodyId other)
+bool BodyPairFilter::Exclude(PhysicsBodyId other, PairExclusion by)
 {
-    std::erase(Others, other);
+    auto at = Find(other);
+    const bool isNew = at == Others.end() || at->Other != other;
+    if (isNew)
+        at = Others.insert(at, Exclusion{ .Other = other });
+    at->By |= static_cast<uint8_t>(by);
+    return isNew;
+}
+
+bool BodyPairFilter::Include(PhysicsBodyId other, PairExclusion by)
+{
+    const auto at = Find(other);
+    if (at == Others.end() || at->Other != other)
+        return false;
+    at->By &= static_cast<uint8_t>(~static_cast<uint8_t>(by));
+    if (at->By != 0)
+        return false;
+    Others.erase(at);
+    return true;
+}
+
+void BodyPairFilter::Forget(PhysicsBodyId other)
+{
+    std::erase_if(Others, [&](const Exclusion& held) { return held.Other == other; });
 }
 
 BodyPairFilters::BodyPairFilters(JPH::PhysicsSystem& system)
@@ -74,22 +104,24 @@ void BodyPairFilters::Install(PhysicsBodyId body, const BodyPairFilter* filter)
         lock.GetBody().GetCollisionGroup().SetGroupFilter(filter);
 }
 
-bool BodyPairFilters::Exclude(PhysicsBodyId a, PhysicsBodyId b)
+bool BodyPairFilters::Exclude(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by)
 {
     const JPH::BodyInterface& bodies = System.GetBodyInterface();
-    if (a == b || !bodies.IsAdded(ToJph(a)) || !bodies.IsAdded(ToJph(b)) || Excludes(a, b))
+    if (a == b || !bodies.IsAdded(ToJph(a)) || !bodies.IsAdded(ToJph(b)))
         return false;
-    FilterFor(a).Exclude(b);
-    FilterFor(b).Exclude(a);
-    return true;
+    FilterFor(a).Exclude(b, by);
+    return FilterFor(b).Exclude(a, by);
 }
 
-bool BodyPairFilters::Include(PhysicsBodyId a, PhysicsBodyId b)
+bool BodyPairFilters::Include(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by)
 {
     if (!Excludes(a, b))
         return false;
-    RemoveFrom(a, b);
-    RemoveFrom(b, a);
+    (void)FilterOf(a)->Include(b, by);
+    if (!FilterOf(b)->Include(a, by))
+        return false;
+    DropIfSilent(a);
+    DropIfSilent(b);
     return true;
 }
 
@@ -138,8 +170,11 @@ std::vector<PhysicsBodyId> BodyPairFilters::Forget(PhysicsBodyId body)
     if (filter == nullptr)
         return named;
     Filters[ToJph(body).GetIndex()] = nullptr;
-    for (const PhysicsBodyId other : filter->Excluded())
-        RemoveFrom(other, body);
+    for (const BodyPairFilter::Exclusion& held : filter->Excluded())
+    {
+        FilterOf(held.Other)->Forget(body);
+        DropIfSilent(held.Other);
+    }
     if (!filter->IsLocalSet)
         return named;
     for (const JPH::Ref<BodyPairFilter>& other : Filters)
@@ -149,12 +184,6 @@ std::vector<PhysicsBodyId> BodyPairFilters::Forget(PhysicsBodyId body)
             named.push_back(other->Body());
         }
     return named;
-}
-
-void BodyPairFilters::RemoveFrom(PhysicsBodyId body, PhysicsBodyId other)
-{
-    FilterOf(body)->Include(other);
-    DropIfSilent(body);
 }
 
 // A body with no rule left goes back to having no filter, so it costs nothing again.

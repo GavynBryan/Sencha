@@ -51,7 +51,7 @@ struct DocumentPublicationPlan
     std::optional<CookedArtifact> PreservedAo;        // .../ao.stex
     std::optional<CookedArtifact> PreservedProbe;     // .../probes.sprobe
     std::optional<CookedArtifact> PreservedNavigation; // .../navigation.snav
-    std::vector<CookedArtifact>   PreservedCollision; // per-cell .scol blobs
+    std::optional<CookedArtifact> PreservedCollision; // .../collision.scol
 
     [[nodiscard]] bool PreservesLighting() const
     {

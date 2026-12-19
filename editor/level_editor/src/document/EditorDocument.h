@@ -125,13 +125,20 @@ public:
                                        const Transform3f& placement,
                                        PersistentEntityId parent = {},
                                        std::string* error = nullptr);
-    // Re-adds a previously captured record verbatim -- the redo half of a
+    // As above for several placements of one source, projected once. All of them, or none.
+    std::vector<SceneInstanceId> PlaceSceneInstances(const std::string& source,
+                                                     std::span<const Transform3f> placements,
+                                                     PersistentEntityId parent = {},
+                                                     std::string* error = nullptr);
+    // Re-adds previously captured records verbatim -- the redo half of a
     // placement command, which is what keeps minted ids stable across
-    // undo/redo. Refuses an id that is already placed.
-    bool RestoreSceneInstance(SceneInstanceRecord record);
+    // undo/redo. Skips an id that is already placed; projected once.
+    void RestoreSceneInstances(std::span<const SceneInstanceRecord> records);
     // Removes the placement and its projection. The removed record, harvested
     // up to the moment of removal, lands in `removed` for the undo to restore.
     bool RemoveSceneInstance(SceneInstanceId id, SceneInstanceRecord* removed = nullptr);
+    // As above for several, projected once.
+    void RemoveSceneInstances(std::span<const SceneInstanceId> ids);
     // Severs the link: every entity the placement contributed becomes a plain
     // local entity of this document, nested content flattened, and the record
     // is gone. The captured record is the undo's rebuild input.

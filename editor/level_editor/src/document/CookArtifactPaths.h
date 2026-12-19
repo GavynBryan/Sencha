@@ -11,6 +11,7 @@ inline constexpr std::string_view kLightmapAtlasFile = "lightmap.stex";
 inline constexpr std::string_view kAoAtlasFile = "ao.stex";
 inline constexpr std::string_view kProbeVolumeFile = "probes.sprobe";
 inline constexpr std::string_view kNavigationFile = "navigation.snav";
+inline constexpr std::string_view kCollisionFile = "collision.scol";
 
 // Path relative to the cooked root (".cooked/") for a document's baked
 // artifact. The stem is directory-qualified (levels/room_2, prefabs/turret),
@@ -42,6 +43,11 @@ inline constexpr std::string_view kNavigationFile = "navigation.snav";
 [[nodiscard]] inline std::string NavigationRel(std::string_view stem)
 {
     return DocumentArtifactRel(stem, kNavigationFile);
+}
+
+[[nodiscard]] inline std::string CollisionRel(std::string_view stem)
+{
+    return DocumentArtifactRel(stem, kCollisionFile);
 }
 
 // Whether a stored reference or artifact path ends in "/<file>": the match the

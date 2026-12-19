@@ -47,8 +47,8 @@ RigidBody
     bool Asleep = false;
 
     SENCHA_FIELD("motion_quality")
-    SENCHA_TOOLTIP("Swept stops a small, fast dynamic body at a thin wall it would otherwise pass through, at a cost.")
-    BodyMotionQuality MotionQuality = BodyMotionQuality::Discrete;
+    SENCHA_TOOLTIP("Swept stops a fast dynamic body at a wall it would otherwise pass through. Discrete is cheaper, for debris.")
+    BodyMotionQuality MotionQuality = kDefaultBodyMotionQuality;
 
     SENCHA_FIELD("max_speed")
     SENCHA_LABEL("Speed limit")

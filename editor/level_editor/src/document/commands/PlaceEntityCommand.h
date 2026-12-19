@@ -3,7 +3,6 @@
 #include "commands/ICommand.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
-#include "document/EntityNameComponent.h"
 #include "document/EntitySnapshot.h"
 #include "selection/SelectableRef.h"
 #include "selection/SelectionService.h"
@@ -13,7 +12,6 @@
 
 #include <optional>
 #include <string>
-#include <string_view>
 #include <utility>
 
 // Makes one new entity as one step, selecting it: carrying one placeable
@@ -74,7 +72,7 @@ private:
     {
         EditorScene& scene = Document.GetScene();
         if (ComponentKey.empty())
-            return Create(scene, "Entity");
+            return scene.CreateEntity(Placement, "Entity");
         IComponentSerializer* serializer = EditorSceneSerializers().FindByJsonKey(ComponentKey);
         if (serializer == nullptr || serializer->Placement().Label.empty())
             return {};
@@ -84,19 +82,10 @@ private:
         if (meta == nullptr)
             return {};
 
-        const EntityId entity = Create(scene, serializer->Placement().Label);
+        const EntityId entity = scene.CreateEntity(Placement, serializer->Placement().Label);
         const std::vector<std::byte> defaults = serializer->DefaultBytes();
         world.AddComponentRaw(entity, component, defaults.size() == meta->Size ? defaults.data() : nullptr,
                               meta->Size);
-        return entity;
-    }
-
-    [[nodiscard]] EntityId Create(EditorScene& scene, std::string_view name) const
-    {
-        const std::string unique = scene.NextEntityName(name);
-        const EntityId entity = scene.CreateEntity(Placement.Position);
-        scene.SetTransform(entity, Placement);
-        scene.SetComponent(entity, EntityNameComponent{ InlineString<64>(unique) });
         return entity;
     }
 
