@@ -625,6 +625,25 @@ TEST_F(DebugOverlayViewTest, AWindowGoesBackWhereItWasWhenTheScreenGrowsAgain)
     EXPECT_EQ(RectOf("b"), before);
 }
 
+TEST_F(DebugOverlayViewTest, AWindowReopenedSmallerAndAsideGrowsBackWithTheScreen)
+{
+    Headless.Screen = { 480, 270 };
+    AddPanel("wide").Size = Vec2d(600.0f, 80.0f);
+    AddPanel("other").Size = Vec2d(200.0f, 80.0f);
+    PressToggleKey();
+    ClickToggle("wide");
+    const Rect2d alone = RectOf("wide");
+    ClickToggle("wide");
+    ClickToggle("other");
+    ClickToggle("wide");
+    ASSERT_NE(RectOf("wide").Position, alone.Position);
+    ASSERT_LT(RectOf("wide").Width(), 600.0f);
+
+    Headless.Screen = { 1280, 720 };
+    DrawFrames();
+    EXPECT_EQ(RectOf("wide").Size, Vec2d(600.0f, 80.0f));
+}
+
 TEST_F(DebugOverlayViewTest, ASecondPanelWithTheSameIdIsLeftOut)
 {
     CapturedLog& log = Headless.Logging.AddSink<CapturedLog>();

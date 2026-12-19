@@ -96,7 +96,8 @@ empty reads and writes nothing. Kyusu, the tests, a headless host and
 **Read once, written when the overlay closes.** `Engine` reads the file as soon as the
 overlay is set up, before the first frame, so a window kept on screen is there from the
 start with the overlay closed. It writes each time the overlay closes and when the run
-ends, and only if a window has changed since. Two programs with one file overwrite each
+ends, and only if a window has changed since. The write is on the main thread and waits for the
+disk, at the moment play resumes. Two programs with one file overwrite each
 other, as they do with `settings.json`: the last one to write wins. A write that fails
 is a warning in the log and is tried again at the next closing.
 
@@ -110,9 +111,9 @@ window it is drawn moved and made smaller, as when a running game's window shrin
 the saved rectangle stays until the person moves the window.
 
 **Every window that has ever been open is written**, whether or not this run has a panel
-for it.
-`DebugWindowSet` holds them by id, so a panel added long after the file was read finds
-its window there, and one that another game mode adds is not lost.
+for it. `DebugWindowSet` holds the layouts by id, so a panel added long after the file was
+read finds its window there, and one that only another game mode adds is not lost. A
+layout with no panel shows nothing: pinned or not, it does not keep the overlay drawing.
 
 **What cannot be understood is left out.** A file that is not JSON, or has no `windows`,
 gives one warning and the default windows, and stays as it is until a window changes. An

@@ -2,9 +2,22 @@
 
 #include <gtest/gtest.h>
 
-TEST(DebugWindowSet, AnOpenOverlayShowsEveryOpenWindow)
+#include <initializer_list>
+
+namespace
+{
+DebugWindowSet WithWindows(std::initializer_list<const char*> ids)
 {
     DebugWindowSet windows;
+    for (const char* const id : ids)
+        windows.AddWindow(id, false);
+    return windows;
+}
+}
+
+TEST(DebugWindowSet, AnOpenOverlayShowsEveryOpenWindow)
+{
+    DebugWindowSet windows = WithWindows({ "open", "pinned", "closed" });
     windows.LayoutOf("open") = { .Open = true };
     windows.LayoutOf("pinned") = { .Open = true, .Pinned = true };
     windows.LayoutOf("closed") = { .Open = false, .Pinned = true };
@@ -28,7 +41,7 @@ TEST(DebugWindowSet, AddingAWindowItHasKeepsItsLayout)
 
 TEST(DebugWindowSet, WhilePlayingOnlyAWindowBothOpenAndPinnedShows)
 {
-    DebugWindowSet windows;
+    DebugWindowSet windows = WithWindows({ "open", "closed" });
     windows.LayoutOf("open") = { .Open = true };
     windows.LayoutOf("closed") = { .Open = false, .Pinned = true };
     EXPECT_FALSE(windows.ShowsAny(DebugOverlayMode::Passive));
@@ -38,4 +51,16 @@ TEST(DebugWindowSet, WhilePlayingOnlyAWindowBothOpenAndPinnedShows)
     EXPECT_TRUE(windows.Shows("closed", DebugOverlayMode::Passive)) << "a closed window forgot its pin";
     EXPECT_FALSE(windows.Shows("open", DebugOverlayMode::Passive));
     EXPECT_FALSE(windows.ShowsAny(DebugOverlayMode::Hidden));
+}
+
+TEST(DebugWindowSet, ALayoutForAWindowNotAddedYetShowsNothingUntilItIs)
+{
+    DebugWindowSet windows;
+    windows.LayoutOf("later") = { .Open = true, .Pinned = true };
+    EXPECT_FALSE(windows.ShowsAny(DebugOverlayMode::Passive));
+    EXPECT_FALSE(windows.Shows("later", DebugOverlayMode::Interactive));
+
+    windows.AddWindow("later", false);
+    EXPECT_TRUE(windows.ShowsAny(DebugOverlayMode::Passive));
+    EXPECT_TRUE(windows.Shows("later", DebugOverlayMode::Interactive));
 }

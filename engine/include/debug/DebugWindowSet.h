@@ -6,6 +6,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -22,24 +23,26 @@ struct DebugWindowLayout
 
 // Which of the debug overlay's windows are open, which are pinned and where each
 // stands, by window id. A window that is closed keeps its pin and its place for when
-// it opens again. So does one that no panel fills in this run.
+// it opens again.
 class DebugWindowSet
 {
 public:
 	using LayoutsById = std::map<std::string, DebugWindowLayout, std::less<>>;
 
-	// A window the set already has keeps its layout.
+	// `open` is for a window with no layout yet. One that has a layout keeps it.
 	void AddWindow(std::string_view id, bool open);
 
-	// Adds the window, closed, if it is not in the set yet. The reference stays
+	// The window need not have been added: an earlier run's layout waits here for a panel
+	// that may come later or not at all. Layouts are never removed, so the reference stays
 	// valid for as long as the set does.
 	[[nodiscard]] DebugWindowLayout& LayoutOf(std::string_view id);
-	[[nodiscard]] const LayoutsById& Layouts() const { return Windows; }
+	[[nodiscard]] const LayoutsById& Layouts() const { return LayoutById; }
 
-	// False for a window that is not in the set.
+	// False for a window that has not been added, whatever its layout says.
 	[[nodiscard]] bool Shows(std::string_view id, DebugOverlayMode mode) const;
 	[[nodiscard]] bool ShowsAny(DebugOverlayMode mode) const;
 
 private:
-	LayoutsById Windows;
+	LayoutsById LayoutById;
+	std::set<std::string, std::less<>> AddedIds;
 };

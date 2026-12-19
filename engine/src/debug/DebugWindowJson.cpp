@@ -11,7 +11,7 @@ namespace
 {
 constexpr const char* kWindowsKey = "windows";
 
-// Far beyond any display. A larger number in the file is a mistake.
+// In pixels at debug.ui.scale 1. Far beyond any display, so more is a mistake in the file.
 constexpr double kLargestCoordinate = 100'000.0;
 
 JsonValue LayoutToJson(const DebugWindowLayout& layout, const Rect2d& rect)

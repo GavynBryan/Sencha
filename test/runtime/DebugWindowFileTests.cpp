@@ -29,6 +29,7 @@ protected:
     }
     void TearDown() override
     {
+        std::filesystem::current_path(FolderBefore);
         std::error_code ec;
         std::filesystem::remove_all(Root, ec);
     }
@@ -54,6 +55,7 @@ protected:
         windows.LayoutOf(id) = { .Open = true, .Pinned = true, .Rect = Rect2d(8.0f, 37.0f, 200.0f, 100.0f) };
     }
 
+    const std::filesystem::path FolderBefore = std::filesystem::current_path();
     std::filesystem::path Root;
     LoggingProvider Logging;
     CapturedLog& Log = Logging.AddSink<CapturedLog>();
@@ -134,7 +136,6 @@ TEST_F(DebugWindowFileTest, WithoutASettingsRootNothingIsReadOrWritten)
 {
     // Where the file would be if an empty root were taken for the current folder.
     ASSERT_TRUE(std::filesystem::create_directories(Root));
-    const std::filesystem::path folderBefore = std::filesystem::current_path();
     std::filesystem::current_path(Root);
     const std::filesystem::path stray = CVarArchive::FileFor("", kAppName).parent_path() / "debug_windows.json";
     EXPECT_TRUE(WriteFileTextMakingFolders(
@@ -149,7 +150,6 @@ TEST_F(DebugWindowFileTest, WithoutASettingsRootNothingIsReadOrWritten)
     EXPECT_FALSE(file.Save(windows));
     EXPECT_EQ(std::filesystem::last_write_time(stray), written);
     EXPECT_TRUE(Log.Lines.empty());
-    std::filesystem::current_path(folderBefore);
 }
 
 TEST_F(DebugWindowFileTest, AFailedWriteIsReportedAndTriedAgain)

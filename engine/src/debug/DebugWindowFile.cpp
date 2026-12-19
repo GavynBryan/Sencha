@@ -34,10 +34,12 @@ DebugWindowFile::DebugWindowFile(const std::filesystem::path& settingsRoot, std:
 
 void DebugWindowFile::Load(DebugWindowSet& windows)
 {
-	std::error_code ec;
-	if (!Path.empty() && std::filesystem::exists(Path, ec))
+	std::error_code error;
+	const bool exists = !Path.empty() && std::filesystem::exists(Path, error);
+	// An error means it could not be told. Reading it then reports why.
+	if (exists || error)
 		ReadFile(windows);
-	LastText = TextOf(windows);
+	TextAtLastLoadOrSave = TextOf(windows);
 }
 
 void DebugWindowFile::ReadFile(DebugWindowSet& windows) const
@@ -45,9 +47,9 @@ void DebugWindowFile::ReadFile(DebugWindowSet& windows) const
 	std::string error;
 	const std::optional<JsonValue> json = JsonParseFile(Path, &error);
 	if (!json.has_value())
-		Log.Warn("debug windows open as they do by default, '{}' could not be read: {}", Path.string(), error);
+		Log.Warn("'{}' could not be read, so debug windows open as they do by default: {}", Path.string(), error);
 	else if (!ReadDebugWindowsJson(*json, windows))
-		Log.Warn("debug windows open as they do by default, '{}' has no list of windows", Path.string());
+		Log.Warn("'{}' has no list of windows, so debug windows open as they do by default", Path.string());
 }
 
 bool DebugWindowFile::Save(const DebugWindowSet& windows)
@@ -55,13 +57,13 @@ bool DebugWindowFile::Save(const DebugWindowSet& windows)
 	if (Path.empty())
 		return false;
 	std::string text = TextOf(windows);
-	if (text == LastText)
+	if (text == TextAtLastLoadOrSave)
 		return false;
 	if (!WriteFileTextMakingFolders(Path, text))
 	{
 		Log.Warn("debug windows not saved, '{}' could not be written", Path.string());
 		return false;
 	}
-	LastText = std::move(text);
+	TextAtLastLoadOrSave = std::move(text);
 	return true;
 }

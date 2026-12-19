@@ -138,6 +138,7 @@ TEST_F(DebugOverlayNextRunTest, AWindowWithNoPanelInThisRunIsStillSaved)
 
     StartRun();
     AddPanel("other");
+    EXPECT_EQ(Overlay->Input.Mode(), DebugOverlayMode::Hidden) << "drawing for a window that is not there";
     OpenOverlay();
     EndRun();
     EXPECT_EQ(SavedText, first);
@@ -208,6 +209,31 @@ TEST_F(DebugOverlayNextRunTest, ADefaultSizeTooLargeForTheDisplayIsNotSavedSmall
     AddPanel("a");
     DrawFrames();
     EXPECT_EQ(RectOf("a").Size, Vec2d(600.0f, 400.0f));
+}
+
+TEST_F(DebugOverlayNextRunTest, AWindowMadeSmallerAndMovedAsideIsNotSavedSmaller)
+{
+    StartRun(1, { 480, 270 });
+    AddPanel("a").Size = Vec2d(200.0f, 80.0f);
+    AddPanel("b").Size = Vec2d(600.0f, 80.0f);
+    Windows().LayoutOf("a") = { .Open = true, .Pinned = true };
+    Windows().LayoutOf("b") = { .Open = true, .Pinned = true };
+    DrawFrames();
+    const Rect2d squeezed = RectOf("b");
+    ASSERT_LT(squeezed.Width(), 600.0f);
+    ASSERT_GT(squeezed.Position.Y, RectOf("a").Position.Y) << "not moved aside";
+    EndRun();
+
+    StartRun(1, { 480, 270 });
+    AddPanel("b");
+    DrawFrames();
+    EXPECT_EQ(RectOf("b"), squeezed) << "the same display does not bring back the same place";
+    EndRun();
+
+    StartRun();
+    AddPanel("b");
+    DrawFrames();
+    EXPECT_EQ(RectOf("b").Size, Vec2d(600.0f, 80.0f));
 }
 
 TEST_F(DebugOverlayNextRunTest, ACollapsedWindowComesBackOpenedOut)

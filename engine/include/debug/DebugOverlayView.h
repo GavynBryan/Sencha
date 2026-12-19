@@ -32,8 +32,8 @@ public:
 	// Refuses, with an error in the log, a panel whose id another panel has.
 	void AddPanel(std::unique_ptr<IDebugPanel> panel);
 
-	// DebugOverlayInput reads these too: a pinned window keeps the overlay drawing.
-	// DebugWindowFile keeps them between runs.
+	// DebugOverlayInput reads the set too, as a pinned window keeps the overlay drawing.
+	// DebugWindowFile keeps it between runs.
 	[[nodiscard]] DebugWindowSet& Windows() { return WindowSet; }
 
 	void Draw(const DebugOverlayFrame& frame);
@@ -45,8 +45,8 @@ private:
 		std::string Id;
 		// Its place in the toolbar, from 1. Shown on the title strip.
 		int Number = 0;
-		// Where it was last drawn. None until it has been. An area too small for the
-		// window makes this differ from its layout until there is room again.
+		// Where it was last drawn since it opened. None until it has been. An area too
+		// small for the window makes this differ from its layout until there is room.
 		std::optional<Rect2d> DrawnRect;
 		// The area windows could use then.
 		Rect2d DrawnInArea;

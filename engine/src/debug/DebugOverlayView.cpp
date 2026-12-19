@@ -47,12 +47,12 @@ DebugWindowSpacing SpacingOfWindows()
 
 // A layout holds rectangles as they are at debug.ui.scale 1, so that windows saved at
 // one scale come out in the same proportions at another.
-Rect2d RectForLayout(const Rect2d& drawn)
+Rect2d AtScaleOne(const Rect2d& drawn)
 {
 	return Rect2d(drawn.Position / DebugUiUnit(), drawn.Size / DebugUiUnit());
 }
 
-Rect2d RectFromLayout(const Rect2d& remembered)
+Rect2d AtCurrentScale(const Rect2d& remembered)
 {
 	return Rect2d(remembered.Position * DebugUiUnit(), remembered.Size * DebugUiUnit());
 }
@@ -145,6 +145,7 @@ void DebugOverlayView::DrawToggle(PanelWindow& window)
 	{
 		layout.Open = !layout.Open;
 		window.JustOpened = layout.Open;
+		window.DrawnRect.reset();
 	}
 	if (layout.Pinned)
 		ImGui::SetItemTooltip("Kept on screen while playing");
@@ -167,7 +168,7 @@ void DebugOverlayView::DrawWindow(PanelWindow& window, DebugOverlayMode mode, co
 
 void DebugOverlayView::DrawInteractiveWindow(PanelWindow& window, const char* label, const Rect2d& area)
 {
-	// The close button clears the flag.
+	// The close button clears this.
 	bool& open = WindowSet.LayoutOf(window.Id).Open;
 	if (BeginInteractiveWindow(label, window.Number, &open))
 		window.Panel->DrawContents();
@@ -188,12 +189,14 @@ void DebugOverlayView::PlaceWindow(const PanelWindow& window, Vec2d defaultSize,
                                    const Rect2d& area)
 {
 	const std::optional<Rect2d>& remembered = WindowSet.LayoutOf(window.Id).Rect;
+	const bool notDrawnYet = !window.DrawnRect.has_value();
+	const bool areaChanged = window.DrawnInArea != area;
 	if (!remembered.has_value())
 		PlaceOpeningWindow(window, Rect2d(area.Position, defaultSize * DebugUiUnit()), mode, area);
 	else if (window.JustOpened)
-		PlaceOpeningWindow(window, RectFromLayout(*remembered), mode, area);
-	else if (!window.DrawnRect.has_value() || window.DrawnInArea != area)
-		SetNextWindowRect(FitInside(RectFromLayout(*remembered), area));
+		PlaceOpeningWindow(window, AtCurrentScale(*remembered), mode, area);
+	else if (notDrawnYet || areaChanged)
+		SetNextWindowRect(FitInside(AtCurrentScale(*remembered), area));
 }
 
 void DebugOverlayView::PlaceOpeningWindow(const PanelWindow& window, const Rect2d& wanted, DebugOverlayMode mode,
@@ -202,16 +205,19 @@ void DebugOverlayView::PlaceOpeningWindow(const PanelWindow& window, const Rect2
 	const Rect2d fitted = FitInside(wanted, area);
 	const Rect2d found = FindDebugWindowRect(fitted, RectsOfOthers(window, mode), area, SpacingOfWindows());
 	SetNextWindowRect(found);
-	// What was fitted to a small area is not remembered, so it grows back with the area.
-	WindowSet.LayoutOf(window.Id).Rect = RectForLayout(found == fitted ? wanted : found);
+	// The wanted size even if the area is too small for it, so that the window grows back.
+	const bool movedAside = found != fitted;
+	const Rect2d remembered = movedAside ? Rect2d(found.Position, wanted.Size) : wanted;
+	WindowSet.LayoutOf(window.Id).Rect = AtScaleOne(remembered);
 }
 
 void DebugOverlayView::RememberRect(PanelWindow& window, const Rect2d& drawn, const Rect2d& area)
 {
+	// A window also moves to fit when the area changes. That was not the person's choice.
 	const bool sameArea = window.DrawnRect.has_value() && window.DrawnInArea == area;
-	const bool movedInSameArea = sameArea && *window.DrawnRect != drawn;
-	if (movedInSameArea)
-		WindowSet.LayoutOf(window.Id).Rect = RectForLayout(drawn);
+	const bool movedByThePerson = sameArea && *window.DrawnRect != drawn;
+	if (movedByThePerson)
+		WindowSet.LayoutOf(window.Id).Rect = AtScaleOne(drawn);
 	window.DrawnRect = drawn;
 	window.DrawnInArea = area;
 }
