@@ -24,7 +24,7 @@ void LinkedViewDrawPlan::Decide(std::span<LinkedView> views, const ScratchRoom& 
     {
         LinkedView& view = views[slot];
         if (view.Record >= Admissions.size() || view.Parent >= view.Record
-            || Admissions[view.Parent] != LinkedViewAdmission::Whole)
+            || Admissions[view.Parent] == LinkedViewAdmission::Dropped)
         {
             view.Outcome = LinkedViewOutcome::ParentNotDrawn;
             continue;

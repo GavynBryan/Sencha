@@ -23,8 +23,8 @@ using namespace LinkedViewTestScene;
 // then declares the drawn ones into a FrameComposition.
 namespace
 {
-// The view uniform block as the forward pass takes it: 6608 bytes on a 256-byte boundary.
-constexpr std::uint64_t kBlock = 6656;
+// The view uniform block as the forward pass takes it: 7632 bytes on a 256-byte boundary.
+constexpr std::uint64_t kBlock = 7680;
 
 ScratchPoolBudgets MainViewFloor(std::uint64_t floor)
 {
@@ -196,36 +196,45 @@ TEST(LinkedViewScratch, ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem)
     EXPECT_TRUE(FitsScratch(room, taken));
 }
 
-// A view seen inside another shows on that view's surface: when the view it is seen
-// in is dropped or sheds its surfaces, it has nowhere to show and takes no scratch,
+// A view seen inside another shows on that view's surface, which a view drawn without its
+// optional work still has. Inside a dropped one it has nowhere to show and takes no scratch,
 // so the views after it keep the room.
-TEST(LinkedViewScratch, AViewInsideOneNotAdmittedWholeIsDroppedWithoutTakingScratch)
+TEST(LinkedViewScratch, AViewInsideADroppedOneIsDroppedWithoutTakingScratch)
 {
     ScratchRoom room;
-    room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)] = 3 * kBlock;
-    room.FloorLeft[static_cast<std::size_t>(ScratchPool::World)] = 3000;
+    room.FloorLeft[static_cast<std::size_t>(ScratchPool::MainView)] = 4 * kBlock;
+    room.FloorLeft[static_cast<std::size_t>(ScratchPool::World)] = 4000;
     room.SharedLeft = 0;
     const ScratchNeed main = Need(kBlock, 1000, 0);
     const std::array<LinkedViewScratchNeeds, 5> views{ {
-        // No optional room at all: drawn without its surfaces.
+        // No optional room at all.
         { .Essential = Need(kBlock, 1000, 0), .Optional = Need(0, 0, 100) },
-        // Inside the first; would take the last block the third needs.
+        { .Essential = Need(kBlock, 1000, 0) },
+        { .Essential = Need(kBlock, 2000, 0) },
+        // Would take the last block the fifth needs.
         { .Essential = Need(kBlock, 1000, 0) },
         { .Essential = Need(kBlock, 1000, 0) },
-        // Inside the third, which is whole.
-        { .Essential = Need(0, 0, 0) },
-        // Inside the second, which was dropped.
-        { .Essential = Need(0, 0, 0) },
     } };
-    PlannedFrame frame{ kMainRenderView, 1, kMainRenderView, 3, 2 };
+    PlannedFrame frame{ kMainRenderView, 1, kMainRenderView, 3, kMainRenderView };
     frame.Decide(room, main, views);
     EXPECT_EQ(frame.AdmissionOf(0), LinkedViewAdmission::WithoutOptional);
-    EXPECT_EQ(frame.AdmissionOf(1), LinkedViewAdmission::Dropped);
-    EXPECT_EQ(frame.Frame.Views()[1].Outcome, LinkedViewOutcome::ParentNotDrawn);
-    EXPECT_EQ(frame.AdmissionOf(2), LinkedViewAdmission::Whole) << "the dropped view took none of the room";
-    EXPECT_EQ(frame.AdmissionOf(3), LinkedViewAdmission::Whole);
-    EXPECT_EQ(frame.AdmissionOf(4), LinkedViewAdmission::Dropped);
-    EXPECT_EQ(frame.Frame.Views()[4].Outcome, LinkedViewOutcome::ParentNotDrawn);
+    EXPECT_EQ(frame.AdmissionOf(1), LinkedViewAdmission::Whole) << "inside the first";
+    EXPECT_EQ(frame.Frame.Views()[2].Outcome, LinkedViewOutcome::NoScratch);
+    EXPECT_EQ(frame.Frame.Views()[3].Outcome, LinkedViewOutcome::ParentNotDrawn);
+    EXPECT_EQ(frame.AdmissionOf(4), LinkedViewAdmission::Whole) << "the dropped view took none of the room";
+}
+
+// The wall behind a surface is cut away, so a view drawn at all is drawn with its surfaces.
+TEST(LinkedViewScratch, AViewsSurfacesAreNotAmongWhatItCanBeDrawnWithout)
+{
+    const RenderViewFrame empty;
+    const LinkedViewScratchNeeds without = ScratchNeedsOf(empty, 0, 256);
+    const LinkedViewScratchNeeds with = ScratchNeedsOf(empty, 3, 256);
+    EXPECT_EQ(with.Optional, without.Optional);
+    std::uint64_t grownBy = 0;
+    for (std::size_t pool = 0; pool < with.Essential.size(); ++pool)
+        grownBy += with.Essential[pool] - without.Essential[pool];
+    EXPECT_GE(grownBy, 3 * sizeof(LinkedViewSurfaceInstance));
 }
 
 TEST(LinkedViewScratch, AParentNamedAfterItsChildIsNeverOne)
@@ -339,7 +348,7 @@ TEST(LinkedViewScratch, AViewWithoutATargetReservesNoScratchForItselfOrTheViewsI
 // What the plan decides and declares for a frame's chosen views, with scratch to spare:
 // each row names the record every view is seen in, the slots whose target fails, each
 // view's outcome, and the slots in the order the composition records them.
-TEST(LinkedViewDrawPlan, ViewsRecordAfterTheViewsSeenInThemAndOnlyInsideAViewDrawnWhole)
+TEST(LinkedViewDrawPlan, ViewsRecordAfterTheViewsSeenInThemAndOnlyInsideAViewThatDraws)
 {
     using enum LinkedViewOutcome;
     struct Row
