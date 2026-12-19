@@ -22,7 +22,7 @@ still to come (replicated traversal, bodies, dynamic light) is
 | `WorldLink::ZoneA`, `ZoneB` | same | For a spatial link, the zones holding the apertures. They must agree. A same-zone link names one zone twice. |
 | `WorldLink::Directions` | same | `DockDirectionAToB` lets a traveller enter A and leave B; `BToA` the reverse. |
 | `WorldLink::CarriesLiveLight` | same | Live point and spot lights shine through the link ([Seen through](#seen-through)). Off by default and in a scene written before it existed. Baked light ignores it. |
-| `WorldLink::MinimumExitRise` | same | How high, in metres, a character rises at least out of an end that lies in a floor ([Crossing upright](#crossing-upright)). 1 by default and in a scene written before it existed; 0 gives no help. |
+| `WorldLink::MinimumExitRise` | same | How high, in metres, a character rises at least out of an end that lies in a floor ([Crossing upright](#crossing-upright)). 1 by default and in a scene written before it existed; below half the character's height plus 5 cm it warns, and 0 gives no help. |
 
 An aperture holds nothing else: no partner, link id, matrix, zone, target, body
 or state. Endpoint references are persistent entity ids, which are unique across
@@ -256,7 +256,7 @@ unlinked-aperture warnings, sorted by aperture id.
 | `partition.link.aperture_invalid` | error | the aperture's frame or extents are invalid |
 | `partition.link.extents_differ` | error | the two half extents differ by more than `MatchingExtents` |
 | `partition.link.exit_rise_invalid` | error | `MinimumExitRise` is negative or not a finite number, on a link whose two apertures are valid |
-| `partition.link.exit_rise_too_low` | warning | a traveller may come out of an end that lies in a floor, and the minimum rise does not bring the default character's feet up to the rim ("Coming up out of a floor") |
+| `partition.link.exit_rise_too_low` | warning | a traveller may come out of an end that lies in a floor, and the minimum rise is under half the default character's height plus 5 cm, `RiseToReachRim` ("Coming up out of a floor") |
 | `partition.link.zone_mismatch` | error | `ZoneA` or `ZoneB` is not the zone holding the aperture |
 | `partition.link.zones_overlap` | error | the two zones' bounds overlap in volume and no dock joins them; one Jolt world means overlapping content would collide |
 | `partition.link.aperture_unlinked` | warning | no link names an aperture |
@@ -414,11 +414,11 @@ read. A rebuild is O(L log L) in authored links and allocates. There is no cap:
 the table holds exactly the authored links.
 
 Each `ResolvedLink` also carries its zones' storage partitions and the link's
-`CarriesLiveLight` and `MinimumExitRise`, set when it resolves, and its zones' participation, refreshed every update without a rebuild,
-so a fixed tick reads the frame's participation from the record. A link
-awaiting one zone whose other end resolved lists that end in `Waiting()`
-(`WaitingLinkEnd`): what a traveller meets there is a door that does not open
-yet. `FrameOf` answers either kind's frame.
+`CarriesLiveLight` and `MinimumExitRise`, set when it resolves, and its zones' participation,
+refreshed every update without a rebuild, so a fixed tick reads the frame's participation from
+the record. A link awaiting one zone whose other end resolved lists that end in `Waiting()`
+(`WaitingLinkEnd`): what a traveller meets there is a door that does not open yet. `FrameOf`
+answers either kind's frame.
 
 `ZoneDemand` already treats a link as a one-hop edge, so a linked zone streams
 in with neighbour participation (visible and physics by default). With
@@ -753,22 +753,24 @@ tilted opening in a floor is floor to it.
 twice the gravity and a quarter at half the stick, so a slow one would sink back in before
 it got to the edge.
 `WorldLink::MinimumExitRise` is how high, in metres, it rises at least. The commit
-(`RiseAtLeast`, `movement/LinkTraversal.cpp`) raises the part of its velocity along up
-to what reaches that height (`RaisedToRise`, `math/MinimumRise.h`) under its own gravity
-scale, the one its last motion was composed with. It is a height because one speed lifts
-characters of different gravity scales differently. What is across up is never changed, and
-a character that already rises that far keeps its velocity bit for bit: a fling is never
-added to. It applies to characters only, at any end that lies in a floor
+(`RaiseCharacterToRise`, `movement/LinkTraversal.cpp`) raises the part of its velocity
+along up to what reaches that rise (`VelocityRisingAtLeast`, `math/MinimumRise.h`) under its
+own gravity scale, the one its last motion was composed with. It is a rise in metres because
+one speed lifts characters of different gravity scales differently. What is across up is never
+changed, and a character that already rises that far keeps its velocity bit for bit: a fling
+is never added to. It applies to characters only, at any end that lies in a floor
 (`ApertureFacesUp`), whatever the other end does.
 
-The default is 1 m. The feet are at the rim once the centre has risen half the character's
-height: 0.9 m. Step height does not help, since stairs are off at an opening in a floor
-(below). The rest is for what one tick's gravity takes off the top of the arc, 5 cm at a
-gravity scale of 2. `SlowArrivalClearsRim` is that comparison, and validation and
-`world.reachable` both ask it. The rise gives the character time, not speed across: one
-that walked straight in comes straight up, so it reaches the edge by the key it holds. With
-the key let go it falls back in, and so may one at a third of the stick. At 0 there is no
-help.
+The default is 1 m. The centre comes out at the plane, so the feet are at the rim once it has
+risen half the character's height: 0.9 m for the default character. Step height does not help,
+since stairs are off at an opening in a floor (below). One tick's gravity takes some off the
+top of the arc, up to 5 cm at gravity scale 2, so `RiseToReachRim` asks for 5 cm more: 0.95 m.
+Over 50 starting distances, exactly half the height puts half the stick under gravity scale
+2.07 on the rim from 20 of them and a third of the stick under scale 1 from none; 0.91 m puts
+both on from all 50. `RiseClearsRim` is that comparison, and validation and `world.reachable`
+both ask it. The rise gives the character time, not speed across: one that walked straight
+in comes straight up, so it reaches the edge by the key it holds. With the key let go it falls
+back in, and so may one at a third of the stick. At 0 there is no help.
 
 The centre comes out up to `ExitSeparation`, 2 cm, above the plane. That does not add up: a
 fall between two floors peaks within a tick's fall of where it began, pass after pass,
@@ -1124,7 +1126,7 @@ a world with no such link pays nothing for it beyond a flag test.
 link the way they walk a dock. A walker reaches the mouth of the aperture it
 enters, from in front of it only, then lands one step in front of the other
 aperture. An end that lies in a floor is landed at only when the link's minimum rise
-clears its rim for the navigation profile's height (`SlowArrivalClearsRim`). The walk works
+clears its rim for the navigation profile's height (`RiseClearsRim`). The walk works
 within a zone and between two. The result lists links crossed under `links`.
 Demand-only links and links `ValidateAuthoredLinks` rejects are listed under
 `unconsidered`.

@@ -190,9 +190,13 @@ walks up to it from:
   it.
 
 What goes in at the front of one aperture comes out at the front of the
-other. `minimum_exit_rise` is how high a character always rises out of an end
-that lies in a floor, so that it can step off onto the edge. `dock.place_at brush=@Gate face=east` fits a dock to a face the same
+other. `dock.place_at brush=@Gate face=east` fits a dock to a face the same
 way, facing out of the air the face borders.
+
+`minimum_exit_rise` is how high, in metres, a character always rises out of an
+end that lies in a floor, so that one walking in slowly can step off onto the
+edge. It defaults to 1. Below half the character's height plus 5 cm (0.95 m at
+1.8 m) the link warns that it may sink back in, and 0 gives no help.
 
 In Kyusu the designer does it by hand: select a face, **Mark Face for Link**,
 select a face in another zone (or the same one), **Link to Marked Face**.

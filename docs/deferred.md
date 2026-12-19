@@ -2132,6 +2132,18 @@ described in `docs/navigation/runtime.md`, "Agents".
   need.
 - **Trigger:** networked play through a tilted link, with "Righting a drawn body".
 
+## Links judged against the default character
+
+- **What:** the cook, Kyusu's validation and the sheet's rows ask whether a link's minimum
+  rise brings a character's feet to the rim of an exit in a floor for the default
+  `CharacterController` height, 1.8 m. A game whose character is another height gets the
+  warning (`partition.link.exit_rise_too_low`) for 1.8 m. `world.reachable` already reads the
+  height of the navigation profile it is asked about.
+- **Where:** `kDefaultCharacterHeight` (`editor/level_editor/src/document/LinkCook.h`),
+  passed to `ValidateAuthoredLinks` (`engine/src/zone/WorldLinkValidation.cpp`).
+- **Trigger:** the first game with a character of another height. Loss Function is the
+  consumer. Pass the height of that game's character in place of the default.
+
 ## A thin shelf just in front of a tilted exit
 
 - **What:** a character with no room where it comes out is moved out along the exit's

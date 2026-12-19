@@ -215,10 +215,9 @@ the body is under another gravity.
   walker sinks back in, and a gentle fall between two floors crosses every four ticks for
   ever. At 0 there is no help and the character behaves so. Built.
 - `ExitSeparation` lifts an upward crossing by 2 cm. That energy was to be taken back out of
-  a faster exit speed, and is not: a tick applies a whole tick's gravity before it moves, which
-  takes as much, so a fall between two floors does not climb. Taking it out made one in
-  four falls climb, some to many times the height they began at.
-  `MinimumExitRise.AFallBetweenTwoFloorsSettlesAtOneHeight` holds it over 400 passes.
+  a faster exit speed, and is not. `MinimumExitRise.AFallBetweenTwoFloorsSettlesAtOneHeight`
+  drops a character between two floors from 0.3 to 4 m, with a rise of 0 and the default, and
+  holds every one of 400 passes to within a tick's fall of the greater of the two heights.
 
 ## 4. Prediction and replication
 
