@@ -7,6 +7,7 @@
 
 #include <assets/texture/TextureSerializer.h>
 #include <jobs/JobSystem.h>
+#include <math/SrgbColor.h>
 #include <assets/texture/Image.h>
 #include <assets/texture/ImageLoader.h>
 
@@ -27,16 +28,6 @@
 namespace
 {
     // -- Colorspace ----------------------------------------------------------
-
-    float SrgbToLinear(float c)
-    {
-        return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
-    }
-
-    float LinearToSrgb(float c)
-    {
-        return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
-    }
 
     uint8_t FloatToByte(float c)
     {

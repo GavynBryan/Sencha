@@ -1,13 +1,13 @@
 #include <render/outline/OutlineContributions.h>
 #include <render/outline/OutlineFrame.h>
 
+#include <math/SrgbColor.h>
 #include <presentation/PresentationContributions.h>
 #include <render/ScreenBounds.h>
 
 #include <ecs/World.h>
 
 #include <algorithm>
-#include <cmath>
 
 namespace
 {
@@ -29,11 +29,6 @@ namespace
     {
         PresentationContributions<EntityId, OutlineContribution, EntityIdHash> ByEntity;
     };
-
-    float SrgbToLinear(float encoded)
-    {
-        return encoded <= 0.04045f ? encoded / 12.92f : std::pow((encoded + 0.055f) / 1.055f, 2.4f);
-    }
 }
 
 OutlineStyleId RegisterOutlineStyle(World& world, std::string_view name, const OutlineStyleDesc& desc)

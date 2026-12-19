@@ -2,11 +2,11 @@
 #include "RmlGradient.h"
 
 #include <core/logging/Logger.h>
+#include <math/SrgbColor.h>
 
 #include <algorithm>
 #include <span>
 #include <array>
-#include <cmath>
 #include <cstring>
 #include <utility>
 
@@ -20,12 +20,7 @@ const std::array<float, 256>& SrgbToLinearTable()
     static const std::array<float, 256> table = [] {
         std::array<float, 256> values{};
         for (std::size_t i = 0; i < values.size(); ++i)
-        {
-            const float srgb = static_cast<float>(i) / 255.0f;
-            values[i] = srgb <= 0.04045f
-                ? srgb / 12.92f
-                : std::pow((srgb + 0.055f) / 1.055f, 2.4f);
-        }
+            values[i] = SrgbToLinear(static_cast<float>(i) / 255.0f);
         return values;
     }();
     return table;
