@@ -113,14 +113,13 @@ JsonValue PersistentIdPayload(const std::string& hex)
 }
 
 // Two entities (child parented to root), a persistent id on the root, one
-// dependency, one collision cell -- every section populated.
+// dependency, its collision -- every section populated.
 SmapContents MakeContents()
 {
     SmapContents contents;
     contents.Dependencies.push_back(
         SmapDependency{ AssetId{ 77 }, "asset://meshes/crate.smesh" });
-    contents.Collision.push_back(
-        SmapCollisionCell{ ".cooked/levels/zone.scol", Vec3d(1.0f, 2.0f, 3.0f) });
+    contents.Collision = SmapCollision{ ".cooked/levels/zone.scol", Vec3d(1.0f, 2.0f, 3.0f) };
 
     SmapEntityRecord root;
     root.Persistent = PersistentEntityId{ 0xaa };
@@ -163,11 +162,11 @@ TEST(SmapFormat, RoundTripPreservesEverySection)
     EXPECT_EQ(read.Dependencies[0].Id, (AssetId{ 77 }));
     EXPECT_EQ(read.Dependencies[0].Path, "asset://meshes/crate.smesh");
 
-    ASSERT_EQ(read.Collision.size(), 1u);
-    EXPECT_EQ(read.Collision[0].BlobPath, ".cooked/levels/zone.scol");
-    EXPECT_EQ(read.Collision[0].Origin.X, 1.0f);
-    EXPECT_EQ(read.Collision[0].Origin.Y, 2.0f);
-    EXPECT_EQ(read.Collision[0].Origin.Z, 3.0f);
+    ASSERT_TRUE(read.Collision.has_value());
+    EXPECT_EQ(read.Collision->BlobPath, ".cooked/levels/zone.scol");
+    EXPECT_EQ(read.Collision->Origin.X, 1.0f);
+    EXPECT_EQ(read.Collision->Origin.Y, 2.0f);
+    EXPECT_EQ(read.Collision->Origin.Z, 3.0f);
 
     ASSERT_EQ(read.Entities.size(), 2u);
     EXPECT_EQ(read.Entities[0].Persistent, (PersistentEntityId{ 0xaa }));

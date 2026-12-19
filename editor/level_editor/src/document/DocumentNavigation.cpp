@@ -4,13 +4,11 @@
 #include "EditorDocument.h"
 #include "NavigationCookInput.h"
 
-#include <assets/cook/BrushClustering.h>
 #include <assets/cook/NavigationCook.h>
 #include <assets/cook/StaticCollisionGeometry.h>
 
 DocumentNavigation BuildDocumentNavigation(const EditorDocument& document,
                                            const std::filesystem::path& assetsRoot,
-                                           double cellSize,
                                            std::span<const NavLinkRecord> worldLinks)
 {
     DocumentNavigation result;
@@ -20,8 +18,7 @@ DocumentNavigation BuildDocumentNavigation(const EditorDocument& document,
         return result;
 
     const CookBrushStreams brushes = CollectCookBrushes(document);
-    const std::vector<BrushCell> cells = ClusterBrushesIntoCells(brushes.CollisionBrushes(), cellSize);
-    const StaticCollisionGeometry geometry = CollectStaticCollisionGeometry(cells);
+    const StaticCollisionGeometry geometry = CollectStaticCollisionGeometry(brushes.CollisionBrushes());
     const std::vector<NavLinkRecord> links = CollectNavLinks(document);
     NavigationCookResult cooked = CookZoneNavigation(NavigationCookInput{
         .Positions = geometry.Positions,

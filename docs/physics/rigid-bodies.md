@@ -26,26 +26,30 @@ component, Static removes it, and the component's own section shows the rest.
 
 ## Crossing the level's seams
 
-A level's cooked collision is a triangle mesh per cook cell, of what collides
-rather than what is drawn: a brush may collide as its box, its hull, or not at
-all, or collide unseen (`docs/editor/level-design.md`, "Cleanup and
-collision"). Everything a zone loads is joined into one static body
-(`LoadZoneCollision`). A ball rolls over the flush seam of two brushes, and of
-two cells, as it does over one slab. The bake gives corners at the same position
-one vertex and moves none.
+A zone's cooked collision is one triangle mesh, of what collides rather than what
+is drawn: a brush may collide as its box, its hull, or not at all, or collide
+unseen (`docs/editor/level-design.md`, "Cleanup and collision"). It is one static
+body (`LoadZoneCollision`). A body crosses the flush seam of two brushes as it
+does one slab.
 
-That takes a rule, because a body resting on one triangle also finds the hidden
-edge of the next. `CollideWithoutSeams` (`engine/src/physics/SeamlessContacts.h`)
-drops a contact on an edge of a face the body already touches when the contact
-pushes some other way than its own face does. An edge is a seam only where the
-other face is level with the touched one or falls away from it. Where it rises by
-more than 1 degree it is an inner corner, and the contact stands. The backend's own
-rule (`mEnhancedInternalEdgeRemoval`) does not ask that, and a body sliding along
-one wall went through the next at their corner. It is switched on only to choose
-which bodies get ours.
+That works because a body resting on one triangle also finds the hidden edge of
+the next, and the backend knows which edges are hidden only within one mesh: those
+two triangles share and that lie flat or bend inward. At such an edge it pushes
+along the triangle's face. So the cook keeps shared corners shared: it bakes from
+the brushes' own positions, moves them all by one offset, gives corners at the same
+position one vertex, and cleans away the buried face between two flush brushes,
+whose third triangle would make the edge a real one.
 
-A lip is still a lip: brushes about 0.15 mm or more out of line bump what rolls
-over them, and so does the seam between two zones, which are two bodies.
+A body that rolls needs one thing more. Its spin presses on the contact ahead of
+it, so even a flat push there lifts it, 3 cm for a 15 cm ball at 4 m/s. Balls and
+capsules therefore take the backend's `mEnhancedInternalEdgeRemoval`, which drops
+the contact. Nothing else does: it also drops an inner corner's second wall for a
+body that meets the corner at its very edge. A box does that. A round body meets
+the wall about its own radius away from the corner.
+
+Seams that are still felt: brushes about 0.15 mm or more out of line, a floor made
+of brushes from different cleanup groups or with Cleanup None, a bend outward of
+more than 5 degrees, and the seam between two zones, which are two bodies.
 
 ## The world's gravity
 
@@ -310,9 +314,8 @@ contact before it is solved. It is given a `BodyContact`: both entities, both bo
 the point and the normal, in the same order as an event. Where it returns false the
 bodies pass through each other and no event is reported. It is asked about each
 contact, so a body can stand on a mesh's floor while passing through its wall. A
-triangle it rejects has already played its part in hiding the internal edges of its
-neighbours ("Crossing the level's seams"), so reject whole surfaces, not one triangle
-of a flat one.
+triangle it rejects still hides its edges from its neighbours ("Crossing the level's
+seams"), so reject whole surfaces, not one triangle of a flat one.
 
 It runs inside the step, on the thread that steps. It must depend only on its
 arguments and on what does not change during the step, and it must call nothing on

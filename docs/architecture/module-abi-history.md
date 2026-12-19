@@ -3085,6 +3085,10 @@ saved and not replicated. `carry.take`, `carry.drop`, `carry.carrying`, `carry.b
 `carry.ended` join the engine's vocabulary (`carry/CarryVerbs.h`, `carry/CarryEndedEvent.h`).
 `math/geometry/3d/ClampedToLength.h` and `math/geometry/3d/AabbDistance.h` are new.
 
+A scene's collision is one mesh. `SmapContents::Collision` is an optional `SmapCollision` where
+it was a list of cells, `LoadZoneCollision` takes it and returns whether it made a collider, and
+`CollisionShapeCache` loses `Join` and `Part`. The cooked `.smap` is version 3: recook levels.
+
 A carry that cannot stand is ended as `gone`, so `CarryRefusal` gains `InChain` (`in_chain`),
 before `StoodOn`, for a carrier that is carried or a body that carries. `BodyCarrySystem::Services::Movers`
 is a `CharacterMoverPool*` and no longer const, as the system makes a mover that is due before

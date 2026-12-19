@@ -2942,7 +2942,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Navigation preview reads uncleaned brushes
 
 - **What:** the editor's navigation preview builds from the brushes as
-  authored. The cook builds navigation from the cleaned cells, so the two can
+  authored. The cook builds navigation from the cleaned ones, so the two can
   differ where buried faces mattered to the voxelizer.
 - **Where:** `BuildDocumentNavigation` in
   `editor/level_editor/src/document/DocumentNavigation.cpp`.
@@ -3236,3 +3236,21 @@ described in `docs/navigation/runtime.md`, "Agents".
   thrown one does not either.
 - **Trigger:** bodies that straddle an aperture (portal Stages 10 and 11). The hold then has to be
   worked out through the link, from the side the body is on.
+
+## The seam between two zones
+
+- **What:** each zone's collision is a body of its own, so a floor that runs from one zone into the next
+  has real edges where they meet, and what slides or rolls across can bump.
+- **Where:** `LoadZoneCollision` in `engine/src/physics/ZoneCollisionLoader.cpp`;
+  `docs/physics/rigid-bodies.md`, "Crossing the level's seams".
+- **Impact:** a crate or a wheel crossing a doorway between zones. Characters step over it.
+- **Trigger:** a vehicle or a pushed body that is felt to catch at a zone border.
+
+## A capsule body driven into a wall
+
+- **What:** a dynamic capsule whose speed is set again every tick, at 4 m/s or more into a wall, can pass
+  through it: the level is a shell, and a tumbling capsule's end can get its middle behind the face.
+  Thrown capsules, and spheres and boxes driven the same way, did not pass in the same test.
+- **Where:** the backend's capsule against mesh; `PhysicsWorld::SetLinearVelocity`.
+- **Impact:** none known. Characters are not such bodies, and nothing in the engine drives one so.
+- **Trigger:** a game that does. Drive it with a force, or a pose drive with a force limit.

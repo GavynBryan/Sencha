@@ -295,6 +295,13 @@ make) or **None**. A brush that does not collide as drawn cuts nothing from the
 collision of the brushes around it, so a floor under a walk-through rug still
 collides whole. Box and Hull need a closed outward brush; on a room or an open
 brush they collide as drawn and the cook warns `brush.collision.not_solid`.
+Boxes and hulls lose the faces between them where they meet, and cut nothing from
+anything else; one whose Cleanup is None keeps every face.
+
+A floor that bodies slide or roll over belongs in one cleanup group. Brushes that
+do not clean with each other keep the buried faces between them, and what crosses
+the seam can catch on it (`docs/physics/rigid-bodies.md`, "Crossing the level's
+seams").
 
 **Visible in game**, on by default: off, the brush collides and steers
 navigation but draws nothing, bakes no light and hides nothing. A brush neither
@@ -302,7 +309,9 @@ visible nor colliding cooks to nothing, and the cook warns
 `brush.cook.does_nothing`.
 
 Rendering, lightmaps and occlusion read what is drawn; collision and navigation
-read what collides. When every brush keeps the defaults these are one cook. The
+read what collides. When every brush keeps the defaults and no material is seen
+through or drawn from both sides, these are one cook. To collision every material
+is solid, so glass hides what lies flush against it there. The
 cook's warnings about drawn faces (drawn twice, buried, uncleaned) describe what
 is drawn: a brush that is not visible is reported only for hidden faces the
 cook could not work out, since nobody sees it.

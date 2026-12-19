@@ -3,7 +3,6 @@
 #include "CollisionShapeCacheImpl.h"
 #include "JoltStartup.h"
 #include "PhysicsWorldImpl.h"
-#include "SeamlessContacts.h"
 #include "SensorShapeQuery.h"
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
@@ -87,7 +86,6 @@ PhysicsWorld::PhysicsWorld(const PhysicsWorldConfig& config)
         Impl->ObjectVsObject);
     Impl->System.SetGravity(ToJph(config.Gravity));
     Impl->System.SetContactListener(&Impl->Contacts);
-    Impl->System.SetSimCollideBodyVsBody(&CollideWithoutSeams);
     Impl->Poses.MaxClosingSpeed = config.MaxDriveClosingSpeed;
     Impl->Poses.MaxClosingAngularSpeed = config.MaxDriveClosingAngularSpeed;
 }
@@ -234,6 +232,17 @@ float AtLeastZero(float value)
 {
     return std::max(value, 0.0f);
 }
+
+// Whether the backend drops, for this body, contacts on the edges of faces it already touches. At a flat
+// seam it otherwise straightens the normal but leaves the contact ahead of a body that rolls toward it, whose
+// spin then lifts it. Not for a box: it meets an inner corner at the very edge, where the next wall's contact
+// would be dropped as well.
+bool DropsSeamContacts(const BodyDesc& desc, const JPH::Shape& shape)
+{
+    const JPH::EShapeSubType kind = shape.GetSubType();
+    const bool round = kind == JPH::EShapeSubType::Sphere || kind == JPH::EShapeSubType::Capsule;
+    return round && desc.Motion == BodyMotion::Dynamic && !desc.IsTrigger;
+}
 } // namespace
 
 PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
@@ -261,12 +270,10 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     settings.mMaxLinearVelocity = AtLeastZero(desc.MaxSpeed);
     settings.mFriction = AtLeastZero(desc.Friction);
     settings.mRestitution = desc.Restitution;
+    settings.mEnhancedInternalEdgeRemoval = DropsSeamContacts(desc, *shape);
     const CollisionFilter kindDefault = DefaultCollisionFilter(desc.Motion);
     const CollisionFilter collision = desc.Collision.value_or(kindDefault);
     settings.mCollisionGroup = GroupOf(collision);
-    // A moving body crosses the level's flat seams, between two cells of it
-    // too, without striking the edges there.
-    settings.mEnhancedInternalEdgeRemoval = desc.Motion == BodyMotion::Dynamic && !desc.IsTrigger;
     if (desc.Motion == BodyMotion::Dynamic && desc.Mass > 0.0f)
     {
         settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;

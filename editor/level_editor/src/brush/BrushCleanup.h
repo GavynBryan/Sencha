@@ -43,6 +43,8 @@ struct FaceSight
 {
     bool Opaque = false;
     bool DoubleSided = true;
+
+    bool operator==(const FaceSight&) const = default;
 };
 
 // Which pieces clean together. A piece cleans with the pieces of its own

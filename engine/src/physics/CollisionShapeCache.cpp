@@ -9,7 +9,6 @@
 #include <string>
 
 #include <Jolt/Core/StreamWrapper.h>
-#include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 
 CollisionShapeCache::CollisionShapeCache()
     : Impl(std::make_unique<CollisionShapeCacheImpl>())
@@ -61,19 +60,6 @@ CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(std::span<const Ve
     return MeshBuild{ .Shape = Impl->Add(result.Get()), .Status = MeshBuildStatus::Built };
 }
 
-CollisionShapeHandle CollisionShapeCache::Join(std::span<const Part> parts)
-{
-    EnsureJoltRegistered();
-    JPH::StaticCompoundShapeSettings joined;
-    for (const Part& part : parts)
-        if (const JPH::ShapeRefC shape = Impl->Resolve(part.Shape); shape != nullptr)
-            joined.AddShape(ToJph(part.Position), JPH::Quat::sIdentity(), shape);
-    if (joined.mSubShapes.empty())
-        return CollisionShapeHandle{};
-    const JPH::Shape::ShapeResult result = joined.Create();
-    return result.HasError() || !result.IsValid() ? CollisionShapeHandle{} : Impl->Add(result.Get());
-}
-
 void CollisionShapeCache::Release(CollisionShapeHandle handle)
 {
     if (Impl->Resolve(handle) == nullptr)
@@ -92,8 +78,7 @@ std::size_t CollisionShapeCache::SizeBytes(CollisionShapeHandle handle) const
     const JPH::ShapeRefC shape = Impl->Resolve(handle);
     if (shape == nullptr)
         return 0;
-    JPH::Shape::VisitedShapes visited; // a joined shape counts its parts
-    return shape->GetStatsRecursive(visited).mSizeBytes;
+    return shape->GetStats().mSizeBytes;
 }
 
 std::size_t CollisionShapeCache::Count() const

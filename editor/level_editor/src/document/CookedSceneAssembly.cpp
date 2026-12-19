@@ -22,8 +22,7 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
                                JsonValue passthroughScene,
                                const std::vector<PendingCellMesh>& meshes,
                                JsonValue::Array& cellEntities,
-                               const std::vector<CellCollisionEntry>& collisionEntries,
-                               bool emitCollision,
+                               const std::optional<SmapCollision>& collision,
                                const PresentationSettingsLayer& presentation)
 {
     const DocumentArtifactCatalog& catalog = ctx.Catalog;
@@ -69,30 +68,6 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
     // the directory to guarantee, not the cooked root.
     std::filesystem::create_directories(paths.Scene.parent_path(), ec);
 
-    // Collision cells fold into the .smap. A cook that skipped the collision
-    // step carries the active publication's cells forward, the same Preserve
-    // semantics the blob artifacts themselves get from the publication plan.
-    std::vector<SmapCollisionCell> collisionCells;
-    if (emitCollision)
-    {
-        collisionCells.reserve(collisionEntries.size());
-        for (const CellCollisionEntry& entry : collisionEntries)
-            collisionCells.push_back(
-                SmapCollisionCell{ entry.BlobRelPath, entry.Origin });
-    }
-    else
-    {
-        SmapContents prior;
-        SmapError priorError;
-        if (!ReadSmapMetadataFile(paths.Scene, prior, &priorError))
-        {
-            result.Error = "CookDocument: cannot carry collision forward: "
-                + priorError.Message;
-            return false;
-        }
-        collisionCells = std::move(prior.Collision);
-    }
-
     // asset:// resolution: Generated cell meshes live under .cooked/; every other
     // ref (materials, their textures) is an authored asset under the root.
     const auto physicalPathFor =
@@ -111,7 +86,7 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
         };
 
     std::string cookError;
-    if (!WriteCookedScene(cooked, catalog.SceneRefs(), collisionCells, presentation,
+    if (!WriteCookedScene(cooked, catalog.SceneRefs(), collision, presentation,
             EditorSceneSerializers(), physicalPathFor, transaction.Stage(paths.Scene), &cookError))
     {
         result.Error = "CookDocument: " + cookError;
