@@ -33,6 +33,7 @@ public:
 	void AddPanel(std::unique_ptr<IDebugPanel> panel);
 
 	// DebugOverlayInput reads these too: a pinned window keeps the overlay drawing.
+	// DebugWindowFile keeps them between runs.
 	[[nodiscard]] DebugWindowSet& Windows() { return WindowSet; }
 
 	void Draw(const DebugOverlayFrame& frame);
@@ -44,13 +45,11 @@ private:
 		std::string Id;
 		// Its place in the toolbar, from 1. Shown on the title strip.
 		int Number = 0;
-		// Where it was last drawn. None until it has been.
-		std::optional<Rect2d> Rect;
+		// Where it was last drawn. None until it has been. An area too small for the
+		// window makes this differ from its layout until there is room again.
+		std::optional<Rect2d> DrawnRect;
 		// The area windows could use then.
-		Rect2d Area;
-		// Where it opened or the person put it. An area too small for it makes
-		// Rect differ until there is room again.
-		Rect2d PreferredRect;
+		Rect2d DrawnInArea;
 		// Its toolbar toggle was pressed and it has not been drawn since.
 		bool JustOpened = false;
 	};
@@ -63,9 +62,12 @@ private:
 	void DrawWindow(PanelWindow& window, DebugOverlayMode mode, const Rect2d& area);
 	void DrawInteractiveWindow(PanelWindow& window, const char* label, const Rect2d& area);
 	void DrawPassiveWindow(PanelWindow& window, const char* label, const Rect2d& area);
-	void SetNextWindowPlacement(const PanelWindow& window, Vec2d defaultSize, DebugOverlayMode mode, const Rect2d& area) const;
+	// Tells ImGui where to put the window it is about to begin, if it is not there already.
+	void PlaceWindow(const PanelWindow& window, Vec2d defaultSize, DebugOverlayMode mode, const Rect2d& area);
+	// At `wanted`, or beside it if other windows are in the way.
+	void PlaceOpeningWindow(const PanelWindow& window, const Rect2d& wanted, DebugOverlayMode mode, const Rect2d& area);
 	void DrawWindowMenu(const PanelWindow& window);
-	static void RememberRect(PanelWindow& window, const Rect2d& drawn, const Rect2d& area);
+	void RememberRect(PanelWindow& window, const Rect2d& drawn, const Rect2d& area);
 	[[nodiscard]] std::vector<Rect2d> RectsOfOthers(const PanelWindow& window, DebugOverlayMode mode) const;
 
 	const DebugService& Debug;

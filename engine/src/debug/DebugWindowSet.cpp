@@ -4,7 +4,7 @@
 
 namespace
 {
-bool ShowsWindow(const DebugWindowFlags& window, DebugOverlayMode mode)
+bool ShowsWindow(const DebugWindowLayout& window, DebugOverlayMode mode)
 {
 	switch (mode)
 	{
@@ -18,10 +18,10 @@ bool ShowsWindow(const DebugWindowFlags& window, DebugOverlayMode mode)
 
 void DebugWindowSet::AddWindow(std::string_view id, bool open)
 {
-	Windows.try_emplace(std::string(id), DebugWindowFlags{ .Open = open });
+	Windows.try_emplace(std::string(id), DebugWindowLayout{ .Open = open });
 }
 
-DebugWindowFlags& DebugWindowSet::FlagsOf(std::string_view id)
+DebugWindowLayout& DebugWindowSet::LayoutOf(std::string_view id)
 {
 	return Windows.try_emplace(std::string(id)).first->second;
 }

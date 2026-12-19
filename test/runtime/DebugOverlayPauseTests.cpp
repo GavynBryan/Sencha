@@ -281,7 +281,7 @@ TEST_F(DebugOverlayPauseTest, EscapeInAnotherWindowLeavesTheOverlayOpen)
 
 TEST_F(DebugOverlayPauseTest, AWindowKeptOnScreenPausesNothing)
 {
-    Console.View.Windows().FlagsOf("timing") = { .Open = true, .Pinned = true };
+    Console.View.Windows().LayoutOf("timing") = { .Open = true, .Pinned = true };
     ASSERT_EQ(Console.Input.Mode(), DebugOverlayMode::Passive);
     EXPECT_GT(RunFrame(), 0);
     EXPECT_TRUE(GameHearsForward());
@@ -296,7 +296,7 @@ TEST_F(DebugOverlayPauseTest, AWindowKeptOnScreenPausesNothing)
 
 TEST_F(DebugOverlayPauseTest, EscapeBesideAWindowKeptOnScreenIsTheMenus)
 {
-    Console.View.Windows().FlagsOf("timing") = { .Open = true, .Pinned = true };
+    Console.View.Windows().LayoutOf("timing") = { .Open = true, .Pinned = true };
     PressEscape();
     EXPECT_TRUE(MenuOpen);
 }

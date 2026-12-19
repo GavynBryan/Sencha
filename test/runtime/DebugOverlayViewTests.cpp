@@ -1,12 +1,15 @@
 #include <gtest/gtest.h>
 
 #include "CapturedLog.h"
+#include "CountingPanel.h"
 #include "HeadlessDebugOverlay.h"
 #include "HeadlessWindow.h"
 
 #include <core/console/ConsoleService.h>
 #include <core/console/ConsoleTranscript.h>
+#include <core/json/JsonParser.h>
 #include <debug/ConsolePanel.h>
+#include <debug/DebugWindowJson.h>
 #include <debug/TimingPanel.h>
 #include <input/InputFrame.h>
 #include <input/PlatformEventRouter.h>
@@ -17,6 +20,7 @@
 #include <imgui_internal.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,56 +30,6 @@
 namespace
 {
 constexpr std::uint32_t kWindow = 1;
-
-struct CountingPanel : IDebugPanel
-{
-    explicit CountingPanel(std::string id)
-        : Id(id)
-        , Title(std::move(id))
-    {
-    }
-
-    DebugWindowDesc Describe() const override
-    {
-        return { .Id = Id, .Title = Title, .DefaultSize = Size, .OpenByDefault = OpenByDefault };
-    }
-    void DrawContents() override
-    {
-        ++Draws;
-        if (ImGui::Button("Press", { 100.0f, 30.0f }))
-            ++Presses;
-        ButtonCentre = ImGui::GetItemRectMin();
-        ButtonCentre.x += 50.0f;
-        ButtonCentre.y += 15.0f;
-    }
-    void OnOverlayOpened() override { ++Openings; }
-
-    std::string Id;
-    std::string Title;
-    Vec2d Size{ 200.0f, 150.0f };
-    bool OpenByDefault = false;
-    int Draws = 0;
-    int Presses = 0;
-    int Openings = 0;
-    ImVec2 ButtonCentre{};
-};
-
-Rect2d RectOf(const std::string& id)
-{
-    const ImGuiWindow* const window = ImGui::FindWindowByName(("###" + id).c_str());
-    if (window == nullptr)
-    {
-        ADD_FAILURE() << "no window has the id " << id;
-        return {};
-    }
-    return Rect2d(window->Pos.x, window->Pos.y, window->SizeFull.x, window->SizeFull.y);
-}
-
-bool IsOnScreen(const Rect2d& window, WindowExtent screen)
-{
-    return window.Min().X >= 0.0f && window.Min().Y >= 0.0f && window.Max().X <= static_cast<float>(screen.Width)
-        && window.Max().Y <= static_cast<float>(screen.Height);
-}
 
 class DebugOverlayViewTest : public testing::Test
 {
@@ -181,7 +135,7 @@ protected:
         return { window.Max().X - 30.0f, window.Max().Y - 30.0f };
     }
 
-    DebugWindowFlags& Flags(const std::string& id) { return Headless.View.Windows().FlagsOf(id); }
+    DebugWindowLayout& Layout(const std::string& id) { return Headless.View.Windows().LayoutOf(id); }
 
     // Whether the next frame draws the panel's window.
     bool Shows(CountingPanel& panel)
@@ -270,7 +224,7 @@ TEST_F(DebugOverlayConsoleTest, OpeningShowsOnlyTheConsoleReadyToType)
 TEST_F(DebugOverlayConsoleTest, TheConsoleIsReadyToTypeHoweverTheOverlayOpened)
 {
     CountingPanel& other = AddPanel("other");
-    Flags("other").Open = true;
+    Layout("other").Open = true;
 
     // What console.open does from a command line.
     Headless.Debug.Open();
@@ -290,20 +244,35 @@ TEST_F(DebugOverlayConsoleTest, TheConsoleIsReadyToTypeHoweverTheOverlayOpened)
     EXPECT_EQ(ImGui::GetCurrentContext()->NavWindow->RootWindow, ImGui::FindWindowByName("###console"));
 }
 
+TEST_F(DebugOverlayConsoleTest, TheConsoleIsReadyToTypeWithWindowsFromTheLastRun)
+{
+    CountingPanel& other = AddPanel("other");
+    const std::optional<JsonValue> saved = JsonParse(R"({"windows": {
+        "console": {"open": true, "pinned": true, "x": 20, "y": 60, "width": 600, "height": 300},
+        "other": {"open": true, "pinned": true, "x": 400, "y": 200, "width": 300, "height": 300}}})");
+    ASSERT_TRUE(saved.has_value() && ReadDebugWindowsJson(*saved, Headless.View.Windows()));
+    DrawFrames();
+    ASSERT_GT(other.Draws, 0);
+
+    PressToggleKey();
+    TypePing();
+    EXPECT_EQ(Pings, 1) << "typing needed a click first";
+}
+
 TEST_F(DebugOverlayConsoleTest, ARightClickOnTheLogOpensTheWindowsMenu)
 {
     PressToggleKey();
     const Rect2d console = RectOf("console");
     RightClickAt({ console.Center().X, console.Center().Y });
     EXPECT_TRUE(MenuIsOpen());
-    EXPECT_FALSE(Flags("console").Pinned);
+    EXPECT_FALSE(Layout("console").Pinned);
     ChooseKeepOnScreen();
-    EXPECT_TRUE(Flags("console").Pinned);
+    EXPECT_TRUE(Layout("console").Pinned);
 }
 
 TEST_F(DebugOverlayConsoleTest, AKeptConsoleHasNoActiveFieldWhilePlaying)
 {
-    Flags("console").Pinned = true;
+    Layout("console").Pinned = true;
     PressToggleKey();
     ASSERT_TRUE(ImGui::IsAnyItemActive());
 
@@ -329,7 +298,7 @@ TEST_F(DebugOverlayConsoleTest, AKeptConsoleHasNoActiveFieldWhilePlaying)
 
 TEST_F(DebugOverlayConsoleTest, AKeptConsoleLetsGoOfTheKeyboardAsSoonAsTheOverlayCloses)
 {
-    Flags("console").Pinned = true;
+    Layout("console").Pinned = true;
     PressToggleKey();
     ASSERT_TRUE(SDL_TextInputActive(Native.Handle()));
 
@@ -345,7 +314,7 @@ TEST_F(DebugOverlayConsoleTest, TheConsoleAndTheTimingWindowFitSideBySide)
     TimingHistory timings;
     Headless.View.AddPanel(std::make_unique<TimingPanel>(timings));
     PressToggleKey();
-    Flags("timing").Open = true;
+    Layout("timing").Open = true;
     DrawFrames();
     EXPECT_FALSE(RectOf("console").Overlaps(RectOf("timing")))
         << RectOf("console") << " and " << RectOf("timing");
@@ -370,9 +339,9 @@ TEST_F(DebugOverlayAtScaleTwoTest, EveryToggleCanBeReachedWhenTheyDoNotFitInOneR
         AddPanel(id);
     PressToggleKey();
     ClickToggle("Last");
-    EXPECT_TRUE(Flags("Last").Open);
+    EXPECT_TRUE(Layout("Last").Open);
     ClickCloseButton("Last");
-    EXPECT_FALSE(Flags("Last").Open) << "the toolbar covers the window's title bar";
+    EXPECT_FALSE(Layout("Last").Open) << "the toolbar covers the window's title bar";
 }
 
 TEST_F(DebugOverlayAtScaleTwoTest, WindowsWithNoRoomLeaveEachOthersTitleBarsShowing)
@@ -421,12 +390,12 @@ TEST_F(DebugOverlayViewTest, OnlyAWindowKeptOnScreenShowsWhilePlaying)
 {
     CountingPanel& kept = AddPanel("kept");
     CountingPanel& other = AddPanel("other");
-    Flags("kept").Open = true;
-    Flags("other").Open = true;
+    Layout("kept").Open = true;
+    Layout("other").Open = true;
     PressToggleKey();
     RightClickAt(EmptySpaceIn("kept"));
     ChooseKeepOnScreen();
-    ASSERT_TRUE(Flags("kept").Pinned);
+    ASSERT_TRUE(Layout("kept").Pinned);
 
     PressToggleKey();
     EXPECT_EQ(Headless.Input.Mode(), DebugOverlayMode::Passive);
@@ -452,15 +421,15 @@ TEST_F(DebugOverlayViewTest, ARightClickOnlyOpensAMenuAndItsEntryTogglesKeeping)
     {
         RightClickAt(at);
         ASSERT_TRUE(MenuIsOpen());
-        EXPECT_FALSE(Flags("a").Pinned) << "the right click alone kept the window";
+        EXPECT_FALSE(Layout("a").Pinned) << "the right click alone kept the window";
         ChooseKeepOnScreen();
-        EXPECT_TRUE(Flags("a").Pinned);
+        EXPECT_TRUE(Layout("a").Pinned);
         EXPECT_FALSE(MenuIsOpen());
 
         RightClickAt(at);
-        EXPECT_TRUE(Flags("a").Pinned);
+        EXPECT_TRUE(Layout("a").Pinned);
         ChooseKeepOnScreen();
-        EXPECT_FALSE(Flags("a").Pinned) << "choosing it again does not undo it";
+        EXPECT_FALSE(Layout("a").Pinned) << "choosing it again does not undo it";
     }
     EXPECT_EQ(RectOf("a"), placed);
 }
@@ -475,7 +444,7 @@ TEST_F(DebugOverlayViewTest, DismissingTheMenuChangesNothing)
     ASSERT_TRUE(MenuIsOpen());
     ClickAt({ 900.0f, 600.0f });
     EXPECT_FALSE(MenuIsOpen());
-    EXPECT_FALSE(Flags("a").Pinned);
+    EXPECT_FALSE(Layout("a").Pinned);
 
     RightClickAt(TitleBarOf("a"));
     ASSERT_TRUE(MenuIsOpen());
@@ -483,7 +452,7 @@ TEST_F(DebugOverlayViewTest, DismissingTheMenuChangesNothing)
     DrawFrames();
     EXPECT_FALSE(MenuIsOpen());
     EXPECT_TRUE(Headless.Debug.IsOpen());
-    EXPECT_FALSE(Flags("a").Pinned);
+    EXPECT_FALSE(Layout("a").Pinned);
 }
 
 TEST_F(DebugOverlayViewTest, AWindowKeptOnScreenStaysWhereThePersonPutIt)
@@ -500,7 +469,7 @@ TEST_F(DebugOverlayViewTest, AWindowKeptOnScreenStaysWhereThePersonPutIt)
 
     RightClickAt(TitleBarOf("a"));
     ChooseKeepOnScreen();
-    ASSERT_TRUE(Flags("a").Pinned);
+    ASSERT_TRUE(Layout("a").Pinned);
     EXPECT_EQ(RectOf("a"), put);
     PressToggleKey();
     EXPECT_EQ(RectOf("a"), put);
@@ -511,7 +480,7 @@ TEST_F(DebugOverlayViewTest, AWindowKeptOnScreenStaysWhereThePersonPutIt)
 TEST_F(DebugOverlayViewTest, TheToolbarSaysWhetherTheGameIsPausedAndWhatIsKeptOnScreen)
 {
     AddPanel("kept");
-    Flags("kept").Pinned = true;
+    Layout("kept").Pinned = true;
     PressToggleKey();
     EXPECT_NE(TextDrawn().find("kept *"), std::string::npos) << TextDrawn();
     EXPECT_NE(TextDrawn().find("LIVE"), std::string::npos) << TextDrawn();
@@ -524,7 +493,7 @@ TEST_F(DebugOverlayViewTest, TheToolbarSaysWhetherTheGameIsPausedAndWhatIsKeptOn
 TEST_F(DebugOverlayViewTest, AClosedOverlayGivesImGuiNoWork)
 {
     AddPanel("other");
-    Flags("other").Open = true;
+    Layout("other").Open = true;
     PressToggleKey();
     PressToggleKey();
     const int frames = ImGui::GetFrameCount();
@@ -535,7 +504,7 @@ TEST_F(DebugOverlayViewTest, AClosedOverlayGivesImGuiNoWork)
 TEST_F(DebugOverlayViewTest, TheGameGetsAClickAndAKeyOverAWindowKeptOnScreen)
 {
     CountingPanel& kept = AddPanel("kept");
-    Flags("kept") = { .Open = true, .Pinned = true };
+    Layout("kept") = { .Open = true, .Pinned = true };
     DrawFrames();
     const ImVec2 button = kept.ButtonCentre;
 
@@ -556,7 +525,7 @@ TEST_F(DebugOverlayViewTest, TheGameGetsAClickAndAKeyOverAWindowKeptOnScreen)
 TEST_F(DebugOverlayViewTest, AKeptWindowStaysPutAsTheOverlayOpensAndCloses)
 {
     AddPanel("kept");
-    Flags("kept") = { .Open = true, .Pinned = true };
+    Layout("kept") = { .Open = true, .Pinned = true };
     DrawFrames();
     const Rect2d playing = RectOf("kept");
     PressToggleKey();
@@ -606,14 +575,15 @@ TEST_F(DebugOverlayViewTest, AWindowReopensWhereItWasUnlessSomethingIsThere)
     ASSERT_EQ(RectOf("b"), first);
     ClickToggle("a");
     EXPECT_FALSE(RectOf("a").Overlaps(RectOf("b")));
+    EXPECT_EQ(Layout("a").Rect, RectOf("a")) << "the next run would put it back on top of the other";
 }
 
 TEST_F(DebugOverlayViewTest, AChangedTitleKeepsTheWindow)
 {
     CountingPanel& panel = AddPanel("a");
     AddPanel("b");
-    Flags("b").Open = true;
-    Flags("a").Open = true;
+    Layout("b").Open = true;
+    Layout("a").Open = true;
     PressToggleKey();
     const Rect2d before = RectOf("a");
     const std::size_t windows = static_cast<std::size_t>(ImGui::GetCurrentContext()->Windows.Size);
@@ -659,13 +629,13 @@ TEST_F(DebugOverlayViewTest, ASecondPanelWithTheSameIdIsLeftOut)
 {
     CapturedLog& log = Headless.Logging.AddSink<CapturedLog>();
     CountingPanel& first = AddPanel("same");
-    Flags("same").Open = true;
+    Layout("same").Open = true;
     Headless.View.AddPanel(std::make_unique<CountingPanel>("same"));
     EXPECT_EQ(log.Count(LogLevel::Error, "same"), 1u);
 
     PressToggleKey();
     EXPECT_TRUE(Shows(first));
-    EXPECT_TRUE(Flags("same").Open) << "the refused panel reset the first one's window";
+    EXPECT_TRUE(Layout("same").Open) << "the refused panel reset the first one's window";
 }
 
 TEST_F(DebugOverlayViewTest, ACollapsedWindowKeepsItsSize)
