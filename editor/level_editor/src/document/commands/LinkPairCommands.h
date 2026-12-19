@@ -39,11 +39,12 @@ struct PlacedLink
 };
 
 // An aperture at each site and the link joining them in the link host, end A
-// at `a`. Given a selection, what is placed in the focused document is
-// selected: the link with the world scene focused, an aperture with its zone
-// focused. No command when a site's zone is not open.
+// at `a`. `settings` gives all of the link but its id, its zones and its ends.
+// Given a selection, what is placed in the focused document is selected: the
+// link with the world scene focused, an aperture with its zone focused. No
+// command when a site's zone is not open.
 [[nodiscard]] PlacedLink MakePlaceLinkCommand(WorldDocument& world, const LinkApertureSite& a,
-                                              const LinkApertureSite& b, std::uint32_t directions,
+                                              const LinkApertureSite& b, const WorldLink& settings,
                                               SelectionService* selection);
 
 struct ZoneLinkFace
@@ -54,7 +55,7 @@ struct ZoneLinkFace
 
 // A link between two brush faces, an aperture fitted to each (FitLinkToFaces).
 [[nodiscard]] PlacedLink MakeLinkBetweenFaces(WorldDocument& world, const ZoneLinkFace& a, const ZoneLinkFace& b,
-                                              std::uint32_t directions, SelectionService* selection);
+                                              const WorldLink& settings, SelectionService* selection);
 
 [[nodiscard]] std::unique_ptr<ICommand> MakeSetWorldLinkCommand(WorldDocument& world, PersistentEntityId link,
                                                                 WorldLink before, WorldLink after);

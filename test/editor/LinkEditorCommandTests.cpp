@@ -96,8 +96,10 @@ protected:
 
     PlacedLink PlacePair(std::uint32_t directions = DockDirectionBoth)
     {
+        WorldLink settings;
+        settings.Directions = directions;
         PlacedLink placed = MakePlaceLinkCommand(World, Site(Room, { -10, 2, 0 }), Site(Hall, { 10, 2, 0 }),
-                                                 directions, &Selection);
+                                                 settings, &Selection);
         EXPECT_NE(placed.Command, nullptr);
         Stack.Execute(std::move(placed.Command));
         return placed;
@@ -280,7 +282,7 @@ TEST_F(LinkEditorCommandTest, MakingAPairIsOneStepAcrossThreeDocuments)
 TEST_F(LinkEditorCommandTest, ASameZonePairNamesItsTwoAperturesApart)
 {
     PlacedLink placed =
-        MakePlaceLinkCommand(World, Site(Room, { -15, 2, 0 }), Site(Room, { -5, 2, 0 }), DockDirectionBoth, nullptr);
+        MakePlaceLinkCommand(World, Site(Room, { -15, 2, 0 }), Site(Room, { -5, 2, 0 }), WorldLink{}, nullptr);
     Stack.Execute(std::move(placed.Command));
     const EditorScene& scene = Zone(Room).GetScene();
     const EntityId a = scene.EntityWithPersistentId(placed.ApertureA);
@@ -694,6 +696,49 @@ TEST_F(LinkEditorCommandTest, CarryingLiveLightIsOneUndoableStepFromTheLinksShee
     EXPECT_TRUE(LinkKnownBy(placed.Link)->CarriesLiveLight);
 }
 
+TEST_F(LinkEditorCommandTest, TheMinimumRiseIsOneUndoableStepWhereAnEndLiesInAFloor)
+{
+    LinkApertureSite inTheFloor = Site(Hall, { 10, 0, 0 });
+    inTheFloor.Frame.Rotation = Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(90.0f));
+    PlacedLink placed = MakePlaceLinkCommand(World, Site(Room, { -10, 2, 0 }), inTheFloor, WorldLink{}, &Selection);
+    Stack.Execute(std::move(placed.Command));
+    const std::unique_ptr<IEditorComponentAdapter> adapter = MakeWorldLinkEditorAdapter();
+    EditorComponentInspectorContext context = InspectLink(placed.Link);
+    const std::vector<PropertyNode> rows = adapter->InspectorNodes(context);
+    const PropertyNode* row = FindProperty(rows, "minimum_exit_rise");
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->Descriptor.Kind, PropertyKind::Number);
+    EXPECT_EQ(row->Descriptor.Label, "Minimum Rise");
+    EXPECT_NE(row->Descriptor.Tooltip.find("step off onto the edge"), std::string::npos);
+    EXPECT_FALSE(row->Descriptor.ReadOnly);
+    EXPECT_EQ(row->Value, "1");
+
+    ASSERT_EQ(adapter->SetInspectorValue(context, "minimum_exit_rise", "1.5"), PropertyEditResult::Applied);
+    EXPECT_EQ(LinkKnownBy(placed.Link)->MinimumExitRise, 1.5f);
+    for (const char* refused : { "-1", "nan", "inf", "high" })
+        EXPECT_EQ(adapter->SetInspectorValue(context, "minimum_exit_rise", refused), PropertyEditResult::Refused)
+            << refused;
+    Stack.Undo();
+    EXPECT_EQ(LinkKnownBy(placed.Link)->MinimumExitRise, 1.0f);
+    Stack.Redo();
+    EXPECT_EQ(LinkKnownBy(placed.Link)->MinimumExitRise, 1.5f);
+
+    ASSERT_EQ(adapter->SetInspectorValue(context, "directions", "B to A"), PropertyEditResult::Applied);
+    const std::vector<PropertyNode> oneWay = adapter->InspectorNodes(context);
+    EXPECT_TRUE(FindProperty(oneWay, "minimum_exit_rise")->Descriptor.ReadOnly) << "nobody comes out of the floor";
+}
+
+TEST_F(LinkEditorCommandTest, TheMinimumRiseIsShutWithAReasonWhereNoEndLiesInAFloor)
+{
+    const PlacedLink placed = PlacePair();
+    EditorComponentInspectorContext context = InspectLink(placed.Link);
+    const std::vector<PropertyNode> rows = MakeWorldLinkEditorAdapter()->InspectorNodes(context);
+    const PropertyNode* row = FindProperty(rows, "minimum_exit_rise");
+    ASSERT_NE(row, nullptr);
+    EXPECT_TRUE(row->Descriptor.ReadOnly);
+    EXPECT_TRUE(row->Descriptor.Tooltip.starts_with("Nothing comes up out of a floor through this link"));
+}
+
 TEST_F(LinkEditorCommandTest, TheLinkDrawsBothEndsAndEitherPicksIt)
 {
     const PlacedLink placed = PlacePair();
@@ -720,7 +765,7 @@ TEST_F(LinkEditorCommandTest, ALinkBetweenFacesMakesThePairWithTheZoneFocused)
     const EntityId door = AddWall(Room, -10, 1.0f, 2.2f);
     const EntityId arch = AddWall(Hall, 10, 1.6f, 2.0f);
     PlacedLink placed = MakeLinkBetweenFaces(World, { Room, FaceAlongX(Room, door, 1.0f) },
-                                             { Hall, FaceAlongX(Hall, arch, -1.0f) }, DockDirectionBoth, &Selection);
+                                             { Hall, FaceAlongX(Hall, arch, -1.0f) }, WorldLink{}, &Selection);
     ASSERT_NE(placed.Command, nullptr);
     Stack.Execute(std::move(placed.Command));
     EXPECT_EQ(World.FocusZone(), Room) << "the focus does not move";

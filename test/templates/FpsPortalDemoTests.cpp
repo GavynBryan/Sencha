@@ -68,13 +68,13 @@ namespace
                               .Input = towardsPlus ? aperture.Diagonal : aperture.DiagonalBack });
             }
         for (const float offset : { 0.0f, 0.7f })
-            for (const int jumpAt : { 10, 90 })
+            for (const int jumpAt : { 3, 23 })
                 approaches.push_back(Approach{ .Name = std::format("{} offset {:+.2f} jumping at {}", aperture.Name,
                                                                    offset, jumpAt),
                                                .Start = aperture.Start + aperture.Lateral * offset,
                                                .Input = aperture.Straight,
                                                .JumpFrom = jumpAt,
-                                               .JumpTo = jumpAt + 4 });
+                                               .JumpTo = jumpAt + 1 });
         return approaches;
     }
 
@@ -154,17 +154,17 @@ TEST(FpsPortalDemo, TheHallEndCrossesFromAcrossItsWidth)
 }
 
 // Out of the turning arch into the hall, then straight back the way it came:
-// the moment it arrives, or a few frames on, it crosses back to the courtyard.
+// the moment it arrives, or a few ticks on, it crosses back to the courtyard.
 TEST(FpsPortalDemo, TurningStraightBackOutOfTheTurningArchCrossesBack)
 {
     std::vector<Approach> approaches;
-    for (const int leave : { 0, 1, 10 })
-        for (const int rest : { 0, 30 })
+    for (const int leave : { 0, 1, 3 })
+        for (const int rest : { 0, 8 })
             approaches.push_back(Approach{ .Name = std::format("leave {} rest {}", leave, rest),
                                            .Start = { 10.0f, 0.95f, -3.8f },
                                            .Input = { .Forward = true },
-                                           .LeaveFrames = leave,
-                                           .RestFrames = rest,
+                                           .LeaveTicks = leave,
+                                           .RestTicks = rest,
                                            .Return = Hands{ .Back = true } });
     for (const Outcome& outcome : WalkApproaches(kWorld, std::move(approaches)))
     {

@@ -1,7 +1,7 @@
 // LinkAperture and WorldLink's endpoints in a scene: they round trip, a
 // default aperture is the documented size, a world link written before
 // links had endpoints reads as a demand-only link, and one written before
-// links carried live light carries none.
+// links carried live light or a minimum rise carries none and has the default.
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
@@ -58,6 +58,7 @@ TEST(LinkApertureSerialization, ApertureAndEndpointsRoundTrip)
     link.EndpointA.Target = PersistentEntityId{ 0x10 };
     link.EndpointB.Target = PersistentEntityId{ 0x20 };
     link.CarriesLiveLight = true;
+    link.MinimumExitRise = 1.75f;
     source.Components.AddComponent(linkEntity, link);
 
     const auto parsed = JsonParse(JsonStringify(SaveSceneJson(source, serializers), true));
@@ -75,6 +76,7 @@ TEST(LinkApertureSerialization, ApertureAndEndpointsRoundTrip)
     EXPECT_EQ(readLink->EndpointA.Target, PersistentEntityId{ 0x10 });
     EXPECT_EQ(readLink->EndpointB.Target, PersistentEntityId{ 0x20 });
     EXPECT_TRUE(readLink->CarriesLiveLight);
+    EXPECT_EQ(readLink->MinimumExitRise, 1.75f);
     EXPECT_FALSE(readLink->EndpointA.Entity.IsValid()) << "a scene holds the persistent id, never a live entity";
 }
 
@@ -131,7 +133,7 @@ TEST(LinkApertureSerialization, AWorldLinkWithoutEndpointFieldsLoadsAsDemandOnly
     EXPECT_FALSE(link->EndpointB.Target.IsValid());
 }
 
-TEST(LinkApertureSerialization, AWorldLinkWrittenBeforeLiveLightThroughLinksCarriesNone)
+TEST(LinkApertureSerialization, AWorldLinkWrittenBeforeItsSettingsLoadsWithTheirDefaults)
 {
     EXPECT_FALSE(WorldLink{}.CarriesLiveLight);
     const ComponentSerializerRegistry serializers = EngineSerializers();
@@ -162,4 +164,5 @@ TEST(LinkApertureSerialization, AWorldLinkWrittenBeforeLiveLightThroughLinksCarr
     ASSERT_NE(link, nullptr);
     EXPECT_EQ(link->EndpointB.Target, PersistentEntityId{ 0x20 });
     EXPECT_FALSE(link->CarriesLiveLight);
+    EXPECT_EQ(link->MinimumExitRise, 1.0f);
 }

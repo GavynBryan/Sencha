@@ -144,7 +144,7 @@ namespace
 
     Approach Drop(std::string name, const Vec3d& start, const Hands& input)
     {
-        return Approach{ .Name = std::move(name), .Start = start, .Input = input, .LeaveFrames = 0, .Return = Hands{} };
+        return Approach{ .Name = std::move(name), .Start = start, .Input = input, .LeaveTicks = 0, .Return = Hands{} };
     }
 }
 
