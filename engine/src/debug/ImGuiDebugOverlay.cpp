@@ -100,8 +100,8 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 	ImGuiContextReady = true;
 
 	ImGuiIO& io = ImGui::GetIO();
-	// No layout persistence: the overlay ships in every game build and must
-	// not shed an imgui.ini into the game's working directory.
+	// ImGui would write an imgui.ini into the game's working directory. DebugWindowFile
+	// keeps the windows between runs instead.
 	io.IniFilename = nullptr;
 	ApplyDebugOverlayStyle(UiScale);
 

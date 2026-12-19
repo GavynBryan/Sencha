@@ -45,10 +45,22 @@ DebugWindowSpacing SpacingOfWindows()
 	return { .Gap = WindowGap(), .CascadeStep = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y };
 }
 
-void SetNextWindowRect(const Rect2d& rect, ImGuiCond when)
+// A layout holds rectangles as they are at debug.ui.scale 1, so that windows saved at
+// one scale come out in the same proportions at another.
+Rect2d AtScaleOne(const Rect2d& drawn)
 {
-	ImGui::SetNextWindowPos({ rect.Position.X, rect.Position.Y }, when);
-	ImGui::SetNextWindowSize({ rect.Size.X, rect.Size.Y }, when);
+	return Rect2d(drawn.Position / DebugUiUnit(), drawn.Size / DebugUiUnit());
+}
+
+Rect2d AtCurrentScale(const Rect2d& remembered)
+{
+	return Rect2d(remembered.Position * DebugUiUnit(), remembered.Size * DebugUiUnit());
+}
+
+void SetNextWindowRect(const Rect2d& rect)
+{
+	ImGui::SetNextWindowPos({ rect.Position.X, rect.Position.Y });
+	ImGui::SetNextWindowSize({ rect.Size.X, rect.Size.Y });
 }
 
 Rect2d CurrentWindowRect()
@@ -127,21 +139,22 @@ void DebugOverlayView::DrawToolbar(bool gamePaused)
 
 void DebugOverlayView::DrawToggle(PanelWindow& window)
 {
-	DebugWindowFlags& flags = WindowSet.FlagsOf(window.Id);
+	DebugWindowLayout& layout = WindowSet.LayoutOf(window.Id);
 	const std::string label = ImGuiLabel(window.Panel->Describe().Title, window.Id);
-	if (Toolbar.DrawToggle(label.c_str(), flags))
+	if (Toolbar.DrawToggle(label.c_str(), layout))
 	{
-		flags.Open = !flags.Open;
-		window.JustOpened = flags.Open;
+		layout.Open = !layout.Open;
+		window.JustOpened = layout.Open;
+		window.DrawnRect.reset();
 	}
-	if (flags.Pinned)
+	if (layout.Pinned)
 		ImGui::SetItemTooltip("Kept on screen while playing");
 }
 
 void DebugOverlayView::DrawWindow(PanelWindow& window, DebugOverlayMode mode, const Rect2d& area)
 {
 	const DebugWindowDesc desc = window.Panel->Describe();
-	SetNextWindowPlacement(window, desc.DefaultSize * DebugUiUnit(), mode, area);
+	PlaceWindow(window, desc.DefaultSize, mode, area);
 	if (window.JustOpened)
 		ImGui::SetNextWindowFocus();
 	window.JustOpened = false;
@@ -155,8 +168,8 @@ void DebugOverlayView::DrawWindow(PanelWindow& window, DebugOverlayMode mode, co
 
 void DebugOverlayView::DrawInteractiveWindow(PanelWindow& window, const char* label, const Rect2d& area)
 {
-	// The close button clears the flag.
-	bool& open = WindowSet.FlagsOf(window.Id).Open;
+	// The close button clears this.
+	bool& open = WindowSet.LayoutOf(window.Id).Open;
 	if (BeginInteractiveWindow(label, window.Number, &open))
 		window.Panel->DrawContents();
 	DrawWindowMenu(window);
@@ -172,28 +185,41 @@ void DebugOverlayView::DrawPassiveWindow(PanelWindow& window, const char* label,
 	EndPassiveWindow();
 }
 
-void DebugOverlayView::RememberRect(PanelWindow& window, const Rect2d& drawn, const Rect2d& area)
+void DebugOverlayView::PlaceWindow(const PanelWindow& window, Vec2d defaultSize, DebugOverlayMode mode,
+                                   const Rect2d& area)
 {
-	const bool firstDrawn = !window.Rect.has_value();
-	const bool movedInSameArea = window.Area == area && window.Rect != drawn;
-	if (firstDrawn || movedInSameArea)
-		window.PreferredRect = drawn;
-	window.Rect = drawn;
-	window.Area = area;
+	const std::optional<Rect2d>& remembered = WindowSet.LayoutOf(window.Id).Rect;
+	const bool notDrawnYet = !window.DrawnRect.has_value();
+	const bool areaChanged = window.DrawnInArea != area;
+	if (!remembered.has_value())
+		PlaceOpeningWindow(window, Rect2d(area.Position, defaultSize * DebugUiUnit()), mode, area);
+	else if (window.JustOpened)
+		PlaceOpeningWindow(window, AtCurrentScale(*remembered), mode, area);
+	else if (notDrawnYet || areaChanged)
+		SetNextWindowRect(FitInside(AtCurrentScale(*remembered), area));
 }
 
-void DebugOverlayView::SetNextWindowPlacement(const PanelWindow& window, Vec2d defaultSize, DebugOverlayMode mode,
-                                              const Rect2d& area) const
+void DebugOverlayView::PlaceOpeningWindow(const PanelWindow& window, const Rect2d& wanted, DebugOverlayMode mode,
+                                          const Rect2d& area)
 {
-	const auto findPlaceNear = [&](const Rect2d& home) {
-		return FindDebugWindowRect(home, RectsOfOthers(window, mode), area, SpacingOfWindows());
-	};
-	if (!window.Rect.has_value())
-		SetNextWindowRect(findPlaceNear(Rect2d(area.Position, defaultSize)), ImGuiCond_FirstUseEver);
-	else if (window.JustOpened)
-		SetNextWindowRect(findPlaceNear(window.PreferredRect), ImGuiCond_Always);
-	else if (window.Area != area)
-		SetNextWindowRect(FitInside(window.PreferredRect, area), ImGuiCond_Always);
+	const Rect2d fitted = FitInside(wanted, area);
+	const Rect2d found = FindDebugWindowRect(fitted, RectsOfOthers(window, mode), area, SpacingOfWindows());
+	SetNextWindowRect(found);
+	// The wanted size even if the area is too small for it, so that the window grows back.
+	const bool movedAside = found != fitted;
+	const Rect2d remembered = movedAside ? Rect2d(found.Position, wanted.Size) : wanted;
+	WindowSet.LayoutOf(window.Id).Rect = AtScaleOne(remembered);
+}
+
+void DebugOverlayView::RememberRect(PanelWindow& window, const Rect2d& drawn, const Rect2d& area)
+{
+	// A window also moves to fit when the area changes. That was not the person's choice.
+	const bool sameArea = window.DrawnRect.has_value() && window.DrawnInArea == area;
+	const bool movedByThePerson = sameArea && *window.DrawnRect != drawn;
+	if (movedByThePerson)
+		WindowSet.LayoutOf(window.Id).Rect = AtScaleOne(drawn);
+	window.DrawnRect = drawn;
+	window.DrawnInArea = area;
 }
 
 void DebugOverlayView::DrawWindowMenu(const PanelWindow& window)
@@ -205,7 +231,7 @@ void DebugOverlayView::DrawWindowMenu(const PanelWindow& window)
 		ImGui::OpenPopup(kWindowMenu);
 	if (!ImGui::BeginPopup(kWindowMenu))
 		return;
-	ImGui::MenuItem("Keep on screen while playing", nullptr, &WindowSet.FlagsOf(window.Id).Pinned);
+	ImGui::MenuItem("Keep on screen while playing", nullptr, &WindowSet.LayoutOf(window.Id).Pinned);
 	ImGui::EndPopup();
 }
 
@@ -213,7 +239,7 @@ std::vector<Rect2d> DebugOverlayView::RectsOfOthers(const PanelWindow& window, D
 {
 	std::vector<Rect2d> rects;
 	for (const PanelWindow& other : PanelWindows)
-		if (&other != &window && other.Rect.has_value() && WindowSet.Shows(other.Id, mode))
-			rects.push_back(*other.Rect);
+		if (&other != &window && other.DrawnRect.has_value() && WindowSet.Shows(other.Id, mode))
+			rects.push_back(*other.DrawnRect);
 	return rects;
 }

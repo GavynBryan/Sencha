@@ -270,6 +270,31 @@ TEST_F(DebugOverlayInputTest, ClosingWithNoEventLetsGoToo)
     EXPECT_FALSE(ImGui::IsAnyItemActive());
 }
 
+TEST_F(DebugOverlayInputTest, EachClosingIsToldOnceWhateverClosedIt)
+{
+    int closings = 0;
+    Overlay.SetOnClosed([&] { ++closings; });
+    Pump({});
+    DrawFrame();
+    EXPECT_EQ(closings, 0) << "it was never open";
+
+    OpenAndDraw();
+    Pump({ ToggleKey(SDL_EVENT_KEY_DOWN) });
+    Pump({ ToggleKey(SDL_EVENT_KEY_UP) });
+    EXPECT_EQ(closings, 1);
+
+    OpenAndDraw();
+    EXPECT_TRUE(PressEscape());
+    EXPECT_EQ(closings, 2);
+
+    // What console.open does from a command line.
+    OpenAndDraw();
+    Debug.Close();
+    Pump({});
+    Pump({});
+    EXPECT_EQ(closings, 3);
+}
+
 TEST_F(DebugOverlayInputTest, ClosingClosesAnOpenPopup)
 {
     OpenWithPopup();

@@ -3116,6 +3116,16 @@ changes.
 
 ## v140
 
+The debug overlay's windows are kept between runs. `DebugWindowSet` holds where each window stands
+beside its open and pinned flags: `DebugWindowFlags` is `DebugWindowLayout`, with a `Rect` at
+`debug.ui.scale` 1, and `FlagsOf` is `LayoutOf`. `DebugOverlayInput` gains `SetOnClosed` and
+`ImGuiDebugOverlay` gains `Windows`. Also new: `debug/DebugWindowFile.h`, `debug/DebugWindowJson.h`
+and `WriteFileTextMakingFolders` in `core/io/FileBytes.h`. `Engine` holds the file, so its size
+changes. A panel is written as before. No component, save, scene, cooked or wire format changes; the
+new `debug_windows.json` is read only by the overlay.
+
+## v141
+
 Joints. `physics/PhysicsConstraintTypes.h` gains a description for each kind
 (`FixedConstraintDesc`, `BallConstraintDesc`, `HingeConstraintDesc`, `DistanceConstraintDesc`,
 `SliderConstraintDesc`, `SwingTwistConstraintDesc`, `PulleyConstraintDesc`), `JointEnd`, `JointFrame`,
