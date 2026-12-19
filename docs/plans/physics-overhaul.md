@@ -673,6 +673,18 @@ The facade has the fixed joint and the driven pose lock. Add, each with a test:
   limit and reports it once, in joint order. This is the way Jolt's own header suggests
   (`Constraint.h`, the note on disabling a constraint over a limit).
 
+**Done** on `claude/physics-joints`. Where the code and this plan differ:
+
+- An end with no body is the world, for every joint and the fixed one too, which 6b's empty
+  end needs.
+- `AddFixedConstraint` takes a description as the others do, and can break.
+- A swing limit is one angle, a round cone; the backend's two would serve no listed use.
+- The pulley is Sencha's own (`PulleyJoint`), on Jolt's solver part. Jolt 5.5.0's
+  `PulleyConstraint` is wrong unless both bodies are dynamic: it weighs a kinematic end as if
+  the solver moved it, and reads an unset lever arm for a static one or the world.
+- A pulley is also given its rope's length. Taking it from the poses would shorten a slack
+  rope each time the joint is made again.
+
 ### 6b. The joint component and its authoring
 
 - A new component is needed: nothing that exists records that two entities' bodies are
@@ -689,6 +701,16 @@ The facade has the fixed joint and the driven pose lock. Add, each with a test:
   `PropertyHandles` rules. Search there before adding a gizmo.
 - Validation: both ends the same body, two static ends, or an end with no body.
 
+**Done** on `claude/physics-joints`. Where the code and this plan differ:
+
+- The joint is always on an entity of its own, whose place and turn are the joint's, so the
+  ordinary move and rotate tools are its handles. `PropertyHandles` gives the limits of a hinge
+  and a slider theirs.
+- More is saved than the break and the motor: where the joint was placed, and that pose in each
+  end's space. A door that comes back half open has no other way to know where shut is.
+- Pair exclusions carry who asked for them (`PairExclusion`), so a joint never undoes a game's.
+- A joint whose ends a portal parts breaks. The plan only said that a joint does not cross one.
+
 ### 6c. Chains and ropes
 
 - A chain is bodies and joints, nothing else. Provide one authoring tool that places the
@@ -698,6 +720,16 @@ The facade has the fixed joint and the driven pose lock. Add, each with a test:
   first.
 - Find the longest chain that holds a heavy body without visible stretch or jitter at one
   collision step, and write the number in `docs/physics/rigid-bodies.md`.
+
+**Done** on `claude/physics-joints`. Where the code and this plan differ:
+
+- The tie runs to whatever hangs on the far end, when something does, not to the last link. It is
+  the weight that stretches a chain.
+- A rope is not drawn with the engine's line rendering. `ContactLineSpan` in `line/` stretches one
+  mesh along one straight line, so it cannot bend. A rope is a chain of capsules whose round ends
+  overlap. A smooth one is in `docs/deferred.md`.
+- The tool needed two fixes outside it. What is placed now lands on bodies as well as brushes, and
+  copying entities makes a copy that names another copied entity name that one's copy.
 
 ### 6d. Carrying
 
@@ -710,6 +742,20 @@ on springs and still collides.
 - Carrying is the server's, under the replication rules of Stage 4. Whether it needs
   prediction is decided when it can be felt over a connection, not now.
 
+**Done** on `claude/physics-joints`; how it works is in `docs/gameplay/carrying.md` and
+`docs/physics/rigid-bodies.md`, "Driven poses". Where the code and this plan differ:
+
+- The engine supplies the verbs too, with a limit on mass and reach. A game says in data what
+  answers a key with them. `Held` is an inventory's record with a slot, so the carry has a component
+  of its own, `BodyCarry`.
+- A locked driven pose is not made of fixed axes. The backend's position correction closes only part
+  of an error a step and drags a follower through a floor, so its axes are velocity motors with a
+  bounded strength.
+- Characters move after the step, so the hold is aimed where the carrier will be when the step ends,
+  not where it has gone.
+- A character mover now passes through what its own body is excluded from. Before, an exclusion
+  meant nothing to it.
+
 ### Across a portal
 
 A joint whose two bodies are on opposite sides of an aperture is portal Stages 10 and
@@ -720,6 +766,9 @@ tooltip and in validation; do not build a partial version here.
 
 A test level with a door, a lever, a pendulum, a pulley and a chain: each survives a
 save and load, a zone leaving and returning, and gives the same trace twice.
+
+**Checked** by `JointedDevice` (`test/physics/JointedDeviceTests.cpp`), headless. Loss Function's
+`levels/physics_playground` has all five to play with.
 
 ## 11. Stage 7: vehicles on one machine
 

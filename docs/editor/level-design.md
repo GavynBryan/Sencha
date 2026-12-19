@@ -32,6 +32,7 @@ A tool with parameters raises a **tool card** from the station:
 | Clip | keep front / back / split, cap, Apply / Cancel |
 | Edge cut | single / loop |
 | Entity | yaw, turn step (align to surface planned) |
+| Chain | length, spacing, turn every other link, joint, lean (swing and twist only), tie |
 
 The world-pinned Apply/Cancel buttons, the carve dial and the rise/segment
 handles stay in the world; the card mirrors them for typed entry.
@@ -294,6 +295,13 @@ make) or **None**. A brush that does not collide as drawn cuts nothing from the
 collision of the brushes around it, so a floor under a walk-through rug still
 collides whole. Box and Hull need a closed outward brush; on a room or an open
 brush they collide as drawn and the cook warns `brush.collision.not_solid`.
+Boxes and hulls lose the faces between them where they meet, and cut nothing from
+anything else; one whose Cleanup is None keeps every face.
+
+A floor that bodies slide or roll over belongs in one cleanup group. Brushes that
+do not clean with each other keep the buried faces between them, and what crosses
+the seam can catch on it (`docs/physics/rigid-bodies.md`, "Crossing the level's
+seams").
 
 **Visible in game**, on by default: off, the brush collides and steers
 navigation but draws nothing, bakes no light and hides nothing. A brush neither
@@ -301,22 +309,92 @@ visible nor colliding cooks to nothing, and the cook warns
 `brush.cook.does_nothing`.
 
 Rendering, lightmaps and occlusion read what is drawn; collision and navigation
-read what collides. When every brush keeps the defaults these are one cook. The
+read what collides. When every brush keeps the defaults and no material is seen
+through or drawn from both sides, these are one cook. To collision every material
+is solid, so glass hides what lies flush against it there. The
 cook's warnings about drawn faces (drawn twice, buried, uncleaned) describe what
 is drawn: a brush that is not visible is reported only for hidden faces the
 cook could not work out, since nobody sees it.
+
+## Joints
+
+A joint is placed from the create list like a light, and stands where it holds: move it onto
+the hinge edge of a door, and turn it so that its arrow (its up) is the axis. The component is
+`PhysicsJoint`; `docs/physics/rigid-bodies.md`, "Authored joints", says what it does in a game.
+
+- **Ends.** Each is picked from what has a collider; empty is **The world**. A brush cannot be
+  picked, since it becomes part of the level: use the world.
+- **Rows** are those its kind uses, angles in degrees.
+- **Drawn**: a cross where it stands, the axis, a line to each end, a hinge's limits as an arc
+  from where zero is, a slider's as a track, and a distance joint's or a pulley's rope. A swing and
+  twist joint's cone is not drawn.
+- **Handles**: a hinge's two limits turn and a slider's two slide, each on its own side of zero.
+- **Validation** warns when no joint would be made: both ends the same thing, neither able to
+  move, an end that is a brush or has no collider, or limits no joint can have. It also warns when
+  a portal stands between the joint and an end of the same document, and when an end names something
+  that is gone from every zone. An end in a zone that is not open is not judged.
+
+| To make | Place |
+| --- | --- |
+| A door | a Dynamic collider for the leaf; a Hinge on its edge, End B the leaf, End A the world or the frame; Highest angle 90 |
+| A lever | the same with both limits set, and Motor on Position to return it |
+| A pendulum | a Dynamic weight; a Ball where it hangs from, End B the weight |
+| A pulley | two weights, one Dynamic; a Pulley at the first wheel, Second wheel where the other is |
+
+## Chains and ropes
+
+The Chain tool (H) makes a chain of the link prefab in hand. What it leaves are ordinary entities:
+one named Chain where it was anchored, and under it a placement of the prefab for each link, a
+joint before each link, and the tie. Select any of them and edit it. Select **Chain** to move, copy
+or delete all of it.
+
+**The link** is a prefab with one thing at its top: a mesh, a collider, and a Rigid Body whose
+motion is Dynamic. The collider's longest side runs along the chain. Change the prefab and every
+link follows. A chain that was **copied** is the exception: its links are plain entities, as the
+copy of any placed prefab is, and no longer follow it.
+
+**The gesture.** A click hangs the chain straight down from the pointer, as long as Length says. A
+drag runs it straight from where it was pressed to where it is let go.
+
+- An end on something with a collider is held by that thing. An end on a brush is held by the
+  world. A drag that ends on neither leaves the end loose.
+- A drag that ends on a Dynamic body hangs the body on the chain.
+- Where nothing at either end can move, the chain is made taut and has no tie. The hint says so.
+
+**The rows.**
+
+- **Length** is in metres.
+- **Spacing** is from one link to the next. Zero takes it from the link: round ends overlap until
+  they share a centre, and flat ends touch. Links are drawn together a little where the spacing does
+  not go into the length, never so far that links two apart touch.
+- **Turn every other link** gives the quarter turn of a real chain.
+- **Joint** is Ball, or Swing and twist, which leans only as far as **Lean** and never spins. The
+  lean counts from how the chain is placed, so place it hanging.
+- **Tie** is a distance joint from the anchor to the far end. Leave it on: without it a weight
+  stretches the chain (`docs/physics/rigid-bodies.md`, "Chains and ropes").
+
+The views show the line, a cross at each joint and the number of links. The ghost shows the first
+link. The hint warns past 20 links, where joints start to open up under a heavy weight that swings.
+
+**A rope** is a chain of capsules. Their round ends overlap, so it reads as one line that bends at
+each link. A smooth one is in `docs/deferred.md`.
+
+**A chain does not pass through a portal.** Validation warns at the joint a portal cuts, as it does
+for any joint.
 
 ## Workflows
 
 | Task | Pointer | Keys |
 | --- | --- | --- |
-| Switch tool | click station → wheel | Q (hold, release), V B C X K P |
+| Switch tool | click station → wheel | Q (hold, release), V B C X K P H |
 | Element mode | tool variant fan | 1–4, Shift+V |
 | Transform mode and space | readout popovers | Z (+ space fan), Shift+Q/W/E/R, Ctrl+G |
 | Grid | readout popover | `[` `]`, Shift+G, Alt+G |
 | Choose material | cartridge → tray | M, Shift+RMB sample |
 | Apply material | tray (Enter / double-click) | Shift+T |
 | Place prefab | cartridge → tray → click world, or drag a tile into the world | P |
+| Hang a weight on a chain | make the weight a Dynamic collider and place it; put a link prefab in hand, take the Chain tool, press on the ceiling, drag onto the weight, release | H |
+| Make a rope | save a prefab of one thin mesh with a Capsule collider as long as it and a Dynamic Rigid Body; put it in hand, take the Chain tool, click to hang it or drag it between two points | H |
 | Make a trigger volume | select a brush → Space → Make Trigger Volume; its responses in the Trigger group (`docs/gameplay/responses.md`) | palette: "Make Trigger Volume" |
 | Join rooms (doorway, passage, alcove) | draw the passage as an Inner brush flush against (or into) the rooms it joins → Space → More… → Modifiers → Add Modifier → Subtract. It opens every room (Inner brush) it touches, and its own faces outside them draw the passage in its own materials. Where a passage pushed into a room lies level with its floor, wall or ceiling, the room's face is the one drawn. Rooms drawn flush without one stay separate. A wall separated from a room (Separate) still opens where the passage meets it. Its row says how many brushes it opens | — |
 | Cut a hole in a solid (window, doorway) | make an outward brush the hole's shape, place it through the solid → Add Modifier → Subtract. It turns violet and cuts every closed outward solid brush it overlaps but its own children; it never touches rooms, or open brushes (a lone face, or a brush with a face separated). Move, resize or hide it and the cut follows. Its row says how many brushes it cuts and why any is left uncut | — |

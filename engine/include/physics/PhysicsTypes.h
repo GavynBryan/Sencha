@@ -48,14 +48,18 @@ template <>
 struct EnumSchema<BodyMotionQuality>
 {
     static constexpr std::array Values = {
-        EnumValue{ BodyMotionQuality::Discrete, "discrete", {}, "Tested where each step ends: a small, fast body can pass through a thin wall." },
-        EnumValue{ BodyMotionQuality::Swept, "swept", {}, "A dynamic body is swept along each step, so it stops at a wall it would pass. Costs more." },
+        EnumValue{ BodyMotionQuality::Discrete, "discrete", {}, "Tested where each step ends: a fast body can pass through a wall. For cheap debris." },
+        EnumValue{ BodyMotionQuality::Swept, "swept", {}, "A dynamic body moving fast for its size is swept along each step, so it stops at a wall it would pass." },
     };
 };
 
 // What a body's surface gives a contact unless it is authored otherwise.
 inline constexpr float kDefaultBodyFriction = 0.2f;
 inline constexpr float kDefaultBodyRestitution = 0.0f;
+
+// Swept costs nothing until a body moves fast for its size, and the level is a shell: what crosses its
+// surface within one step is through a wall of any thickness.
+inline constexpr BodyMotionQuality kDefaultBodyMotionQuality = BodyMotionQuality::Swept;
 
 // Metres per second a dynamic body stops at unless it is authored otherwise.
 inline constexpr float kDefaultBodyMaxSpeed = 500.0f;
@@ -146,6 +150,14 @@ struct PhysicsBodyId
 
     [[nodiscard]] bool IsValid() const { return Value != kInvalid; }
     friend bool operator==(PhysicsBodyId, PhysicsBodyId) = default;
+};
+
+// Who asked for a pair to pass through each other. Each undoes only what it asked for.
+enum class PairExclusion : uint8_t
+{
+    Asked = 1 << 0,  // by code, a pair at a time
+    Joined = 1 << 1, // by authored joints, whose ends do not collide
+    Carried = 1 << 2, // by what carries a body, which it must not push or stand on
 };
 
 template <>

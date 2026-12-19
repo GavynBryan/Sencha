@@ -110,6 +110,21 @@ namespace
 }
 #endif
 
+namespace
+{
+    // The poses of a zone that simulates no more are captured no more.
+    void RestWhatStopped(World& world, std::span<const ZoneResidencyChange> changes)
+    {
+        StoragePartitionSet stopped;
+        for (const ZoneResidencyChange& change : changes)
+            if (change.Kind != ZoneResidencyChangeKind::Detaching && change.Previous.Simulated()
+                && !change.Current.Simulated())
+                stopped.Add(change.Partition);
+        if (!stopped.Empty())
+            SettleWorldTransformHistory(world, stopped);
+    }
+}
+
 // Defined here rather than in Engine.cpp so the phase bodies -- which reach
 // deep into graphics, platform, and schedule state -- stay in one translation
 bool Engine::HasPresentation() const
@@ -814,6 +829,7 @@ void Engine::RegisterSimulationFramePhases()
             EnsureZoneHuntTravel(runtimeWorld.Entities())
                 .Start(runtimeWorld, *hunted, residency.Changes, &travelLog);
         engine.Schedule().RunZoneResidency(residency);
+        RestWhatStopped(runtimeWorld.Entities(), residency.Changes);
         runtimeWorld.FinalizeResidencyProcessing();
         auto& entities = runtimeWorld.Entities();
         if (DisplacedEntities* displaced = entities.TryGetResource<DisplacedEntities>())
@@ -895,7 +911,7 @@ void Engine::RegisterSimulationFramePhases()
 
         PropagateTransforms(
             entities,
-            zones.Logic,
+            zones.Simulated,
             TransformPropagationDomain::Simulation,
             config.Runtime.TransformForceFullPropagation);
 
@@ -926,7 +942,7 @@ void Engine::RegisterSimulationFramePhases()
         // pose to blend from, so it collapses every history instead.
         CaptureWorldTransformHistory(
             entities,
-            zones.Logic,
+            zones.Simulated,
             HasRuntimeFrameEvent(ctx.Runtime->GetCurrentFrame().Events,
                                  RuntimeFrameEventFlags::TemporalDiscontinuity));
         SetFrameRelocationsTicksRun(entities, ctx.CurrentTick.TickIndex + 1);

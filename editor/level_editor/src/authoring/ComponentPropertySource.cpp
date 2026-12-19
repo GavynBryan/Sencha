@@ -463,13 +463,8 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
         // asset handle must never travel through.
         if (overridden && !holdsAssets)
             group.Descriptor.Verbs.push_back({ .Id = "reset", .Label = "Reset Component to Source" });
-        if (adapter != nullptr && adapter->AuthorsInspectorRows() && holders.size() == 1)
-        {
-            std::vector<PropertyNode> authored = adapter->InspectorNodes(InspectorContext(holders.front()));
-            PrefixPropertyKeys(authored, key + kAdapterSeparator);
-            group.Children.insert(group.Children.end(), std::make_move_iterator(authored.begin()),
-                                  std::make_move_iterator(authored.end()));
-        }
+        if (adapter != nullptr)
+            FitRows(group, *adapter, holders);
         nodes.push_back(std::move(group));
     }
 
@@ -519,6 +514,35 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
     }
     ShowEntityReferences(nodes, WorldDoc);
     return nodes;
+}
+
+void ComponentPropertySource::FitRows(PropertyNode& group, const IEditorComponentAdapter& adapter,
+                                      std::span<const EntityId> holders) const
+{
+    const std::string fieldPrefix = group.Key + "/";
+    if (adapter.AuthorsInspectorRows() && holders.size() == 1)
+    {
+        std::vector<PropertyNode> authored = adapter.InspectorNodes(InspectorContext(holders.front()));
+        const std::string adapterPrefix = group.Key + kAdapterSeparator;
+        PrefixPropertyKeys(authored, adapterPrefix);
+        for (PropertyNode& row : authored)
+        {
+            const std::string field = fieldPrefix + row.Key.substr(adapterPrefix.size());
+            group.Children.insert(std::ranges::find(group.Children, field, &PropertyNode::Key), std::move(row));
+        }
+    }
+    std::erase_if(group.Children, [&](const PropertyNode& row) {
+        return row.Key.starts_with(fieldPrefix) && std::ranges::any_of(holders, [&](EntityId holder) {
+                   return !adapter.ShowsField(InspectorContext(holder),
+                                              std::string_view(row.Key).substr(fieldPrefix.size()));
+               });
+    });
+}
+
+bool ComponentPropertySource::ShowsField(EntityId entity, ComponentTypeId type, std::string_view field) const
+{
+    const IEditorComponentAdapter* adapter = Adapters.Find(type);
+    return adapter == nullptr || adapter->ShowsField(InspectorContext(entity), field);
 }
 
 EditorComponentInspectorContext ComponentPropertySource::InspectorContext(EntityId entity) const

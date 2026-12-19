@@ -36,18 +36,8 @@ bool DocumentPublicationPlan::ValidatePreserved(
         return false;
     };
     if (!check(PreservedDirect) || !check(PreservedAo) || !check(PreservedProbe)
-        || !check(PreservedNavigation))
+        || !check(PreservedNavigation) || !check(PreservedCollision))
         return false;
-    for (const CookedArtifact& blob : PreservedCollision)
-    {
-        std::error_code ec;
-        if (!std::filesystem::exists(assetsRoot / blob.FileRelPath, ec))
-        {
-            if (error != nullptr)
-                *error = "preserved cook artifact is missing '" + blob.FileRelPath + "'";
-            return false;
-        }
-    }
     return true;
 }
 
@@ -60,7 +50,7 @@ DocumentPublicationPlan ResolveDocumentPublicationPlan(
     const CookedArtifact* priorAo = nullptr;
     const CookedArtifact* priorProbe = nullptr;
     const CookedArtifact* priorNavigation = nullptr;
-    std::vector<const CookedArtifact*> priorCollision;
+    const CookedArtifact* priorCollision = nullptr;
     if (priorEntry != nullptr)
         for (const CookedArtifact& artifact : priorEntry->Artifacts)
         {
@@ -76,7 +66,7 @@ DocumentPublicationPlan ResolveDocumentPublicationPlan(
             else if (artifact.Type == AssetType::Navigation)
                 priorNavigation = &artifact;
             else if (artifact.Type == AssetType::Collision)
-                priorCollision.push_back(&artifact);
+                priorCollision = &artifact;
         }
 
     DocumentPublicationPlan plan;
@@ -87,8 +77,7 @@ DocumentPublicationPlan ResolveDocumentPublicationPlan(
     plan.Navigation = ResolveFamily(request, CookOutputFamilies::Navigation,
                                     navigationProduced, priorNavigation);
     plan.Collision = ResolveFamily(request, CookOutputFamilies::Collision,
-                                   collisionProduced,
-                                   priorCollision.empty() ? nullptr : priorCollision.front());
+                                   collisionProduced, priorCollision);
 
     // AO shares the ZoneLightmap entity with direct, so it produces or preserves
     // only alongside direct. A direct-only cook (AO disabled) leaves AO absent,
@@ -123,8 +112,7 @@ DocumentPublicationPlan ResolveDocumentPublicationPlan(
     if (plan.Navigation == FamilyPublication::Preserved)
         plan.PreservedNavigation = *priorNavigation;
     if (plan.Collision == FamilyPublication::Preserved)
-        for (const CookedArtifact* blob : priorCollision)
-            plan.PreservedCollision.push_back(*blob);
+        plan.PreservedCollision = *priorCollision;
 
     return plan;
 }
@@ -157,6 +145,6 @@ void ApplyPreservedPublication(const DocumentPublicationPlan& plan,
         catalog.AddPreserved(*plan.PreservedProbe);
     if (plan.Navigation == FamilyPublication::Preserved)
         catalog.AddPreserved(*plan.PreservedNavigation);
-    for (const CookedArtifact& blob : plan.PreservedCollision)
-        catalog.AddPreserved(blob);
+    if (plan.Collision == FamilyPublication::Preserved)
+        catalog.AddPreserved(*plan.PreservedCollision);
 }

@@ -54,35 +54,6 @@ namespace
         return components;
     }
 
-    template <typename Visit>
-    void VisitEntityReferences(Json5Value& value, const DataFieldSchema& schema, const Visit& visit)
-    {
-        switch (schema.Kind)
-        {
-        case DataFieldKind::Entity:
-            if (value.IsString())
-                visit(value.Text);
-            return;
-        case DataFieldKind::Record:
-            if (value.IsObject())
-                for (Json5Value::Member& member : value.Members)
-                    if (const DataFieldSchema* child = FindChild(schema, member.first))
-                        VisitEntityReferences(member.second, *child, visit);
-            return;
-        case DataFieldKind::Array:
-            if (value.IsArray() && schema.Children.size() == 1)
-                for (Json5Value& element : value.Elements)
-                    VisitEntityReferences(element, schema.Children.front(), visit);
-            return;
-        case DataFieldKind::Optional:
-            if (!value.IsNull() && schema.Children.size() == 1)
-                VisitEntityReferences(value, schema.Children.front(), visit);
-            return;
-        default:
-            return;
-        }
-    }
-
     [[nodiscard]] std::vector<std::string> SplitRemovals(const Json5Value& patch, Json5Value& rest)
     {
         std::vector<std::string> removed;
@@ -763,6 +734,35 @@ namespace
         }
     };
 } // namespace
+
+void VisitEntityReferences(Json5Value& value, const DataFieldSchema& schema,
+                           const std::function<void(std::string&)>& visit)
+{
+    switch (schema.Kind)
+    {
+    case DataFieldKind::Entity:
+        if (value.IsString())
+            visit(value.Text);
+        return;
+    case DataFieldKind::Record:
+        if (value.IsObject())
+            for (Json5Value::Member& member : value.Members)
+                if (const DataFieldSchema* child = FindChild(schema, member.first))
+                    VisitEntityReferences(member.second, *child, visit);
+        return;
+    case DataFieldKind::Array:
+        if (value.IsArray() && schema.Children.size() == 1)
+            for (Json5Value& element : value.Elements)
+                VisitEntityReferences(element, schema.Children.front(), visit);
+        return;
+    case DataFieldKind::Optional:
+        if (!value.IsNull() && schema.Children.size() == 1)
+            VisitEntityReferences(value, schema.Children.front(), visit);
+        return;
+    default:
+        return;
+    }
+}
 
 std::optional<SceneCompositionResult> ResolveSceneComposition(
     const SceneSourceDocument& root,

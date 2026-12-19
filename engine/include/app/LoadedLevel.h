@@ -127,7 +127,7 @@ private:
                             StagedSceneContent& staged);
     [[nodiscard]] static AsyncZoneLoader::SceneStageFn MakeContentStage(
         std::string sceneFilePath, std::shared_ptr<StagedSceneContent> staged);
-    // The cooked directory collision cells resolve against: the first mounted
+    // The cooked directory a scene's collision resolves against: the first mounted
     // root's. Levels come from one root today; when they can come from several,
     // the scene has to say which one it was loaded from.
     [[nodiscard]] std::string CookedRoot() const;
@@ -154,6 +154,6 @@ private:
     ZoneStateScope WorldSceneScope;
     // Collision a level carried before physics existed, loaded once there is
     // somewhere to put it.
-    std::vector<SmapCollisionCell> PendingCollision;
+    std::optional<SmapCollision> PendingCollision;
     CollisionShapeCache* PhysicsShapes = nullptr;
 };

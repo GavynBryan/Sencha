@@ -15,6 +15,7 @@
 #include "authoring/GameplayVocabularyAdapters.h"
 #include "authoring/EquipmentStateEditorAdapter.h"
 #include "authoring/HeldEditorAdapter.h"
+#include "authoring/JointEditorAdapter.h"
 #include "authoring/BrushModifierEditorAdapter.h"
 
 #include "authoring/ColliderEditorAdapter.h"
@@ -217,6 +218,7 @@ void EditorWorkspace::Build()
     Affordances->Registry().Register(MakeResponsesEditorAdapter());
     Affordances->Registry().Register(MakeStrideCycleEditorAdapter());
     Affordances->Registry().Register(MakeColliderEditorAdapter());
+    Affordances->Registry().Register(MakeJointEditorAdapter());
     CreationRecipes.Register("world_dock", std::make_unique<WorldDockRecipe>());
     Picking.SetEntityProxyProvider(
         [this](const EditorViewport& viewport, Vec2d point, const Ray3d& ray, const EditorScene& scene)

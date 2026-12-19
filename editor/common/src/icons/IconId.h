@@ -19,6 +19,7 @@ enum class IconId : std::uint8_t
     Resize,
     Pivot,
     Anchor,
+    Chain,
     World, // the gizmo along world axes
     Local, // the gizmo along the selection's own axes
 

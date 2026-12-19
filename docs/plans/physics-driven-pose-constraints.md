@@ -809,7 +809,7 @@ Track B (residency)      B1 binding move + rename            (independent of A)
                          B2 protocol extraction               (after C/P4)
 Track C (feature)        P1 body completion                   (independent)
                          P2 backend constraint foundation     (independent)
-                         P3 compliance and limits
+                         P3 compliance and limits             (built)
                          P4 DrivenPoseBinding + orchestration (needs A2, A3, B1, B3)
                          P5 breaking and events
                          P6 diagnostics + example scene
@@ -827,7 +827,8 @@ Phase exit conditions are stated inline in Tracks A and B. For Track C:
   colliding; source receives no feedback; stale-refresh asserts in debug;
   handles are generational and idempotent to remove.
 - **P3**: rigid and forgiving following from one mechanism; limits enforced;
-  deterministic repeated runs.
+  deterministic repeated runs. **Built** as Stage 6d of `docs/plans/physics-overhaul.md`;
+  how it works is in `docs/physics/rigid-bodies.md`, "Driven poses".
 - **P4**: constraints bind and unbind across registries with no leaks and no
   steady-state topology scans; events flow through the channel; leave,
   detach, and restore paths exercised through the residency phase.

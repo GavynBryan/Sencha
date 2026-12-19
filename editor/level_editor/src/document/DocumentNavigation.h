@@ -23,5 +23,4 @@ struct DocumentNavigation
 // its world's same-zone links give it. Writes nothing.
 [[nodiscard]] DocumentNavigation BuildDocumentNavigation(const EditorDocument& document,
                                                          const std::filesystem::path& assetsRoot,
-                                                         double cellSize = 16.0,
                                                          std::span<const NavLinkRecord> worldLinks = {});

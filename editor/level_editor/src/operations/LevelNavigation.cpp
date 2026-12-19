@@ -85,7 +85,7 @@ std::unique_ptr<LevelNavigation> BuildLevelNavigation(const EditorDocument& docu
             "nav.unavailable", "navigation needs a project: no content root holds navigation.settings");
         return nullptr;
     }
-    DocumentNavigation built = BuildDocumentNavigation(document, document.ContentRoots().front(), 16.0, worldLinks);
+    DocumentNavigation built = BuildDocumentNavigation(document, document.ContentRoots().front(), worldLinks);
     if (!built.File)
     {
         std::string why = "the project has no navigation.settings asset or the level has no walkable geometry";

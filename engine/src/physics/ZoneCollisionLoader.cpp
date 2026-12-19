@@ -12,48 +12,29 @@
 #include <physics/components/Collider.h>
 #include <world/transform/TransformComponents.h>
 
-int LoadZoneCollision(
+bool LoadZoneCollision(
     World& world,
     CollisionShapeCache& cache,
-    std::span<const SmapCollisionCell> cells,
+    const std::optional<SmapCollision>& collision,
     const std::string& cookedRoot,
     StoragePartitionId partition)
 {
-    if (cells.empty())
-        return 0;
+    std::vector<std::byte> bytes;
+    if (!collision.has_value() || !ReadFileBytes(cookedRoot + "/" + collision->BlobPath, bytes) || bytes.empty())
+        return false;
+    const CollisionShapeHandle shape = cache.LoadBlob(bytes);
+    if (!shape.IsValid())
+        return false;
 
     ArchetypeSignature colliderSignature;
     colliderSignature.set(world.GetComponentId<LocalTransform>());
     colliderSignature.set(world.GetComponentId<Collider>());
-
-    std::vector<CollisionShapeCache::Part> parts;
-    Vec3d origin = Vec3d::Zero();
-    for (const SmapCollisionCell& cell : cells)
-    {
-        std::vector<std::byte> bytes;
-        if (!ReadFileBytes(cookedRoot + "/" + cell.BlobPath, bytes)
-            || bytes.empty())
-            continue;
-
-        const CollisionShapeHandle handle = cache.LoadBlob(bytes);
-        if (!handle.IsValid())
-            continue;
-        if (parts.empty())
-            origin = cell.Origin;
-        parts.push_back({ handle, cell.Origin - origin });
-    }
-    const CollisionShapeHandle joined = cache.Join(parts);
-    for (const CollisionShapeCache::Part& part : parts)
-        cache.Release(part.Shape);
-    if (!joined.IsValid())
-        return 0;
-
     Transform3f transform;
-    transform.Position = origin;
+    transform.Position = collision->Origin;
     const EntityId entity = world.CreateEntityWithSignature(partition, colliderSignature);
     *world.TryGet<LocalTransform>(entity) = LocalTransform{ transform };
     Collider collider;
-    collider.Mesh = joined;
+    collider.Mesh = shape;
     *world.TryGet<Collider>(entity) = collider;
-    return static_cast<int>(parts.size());
+    return true;
 }

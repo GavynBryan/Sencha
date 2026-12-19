@@ -56,6 +56,8 @@ struct FrameZoneView
     StoragePartitionSet Visible;
     StoragePartitionSet Physics;
     StoragePartitionSet Logic;
+    // Logic or Physics: where a tick may move something, so where its poses are propagated and captured.
+    StoragePartitionSet Simulated;
     StoragePartitionSet Audio;
     StoragePartitionSet Resident;
 };

@@ -63,6 +63,18 @@ struct PhysicsQueryFilter
 [[nodiscard]] std::optional<float> RaycastShape(const CollisionShape& shape, const Transform3f& pose,
                                                 const Vec3d& origin, const Vec3d& unitDirection, float maxDistance);
 
+// Where a ray enters a shape, and the way the surface faces there, in world space.
+struct ShapeRayHit
+{
+    float Distance = 0.0f;
+    Vec3d Normal = Vec3d::Zero();
+};
+
+// RaycastShape, and the surface it struck.
+[[nodiscard]] std::optional<ShapeRayHit> RaycastShapeSurface(const CollisionShape& shape, const Transform3f& pose,
+                                                             const Vec3d& origin, const Vec3d& unitDirection,
+                                                             float maxDistance);
+
 class PhysicsQueries
 {
 public:

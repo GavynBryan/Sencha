@@ -5,6 +5,7 @@
 #include <attach/AttachmentComponentRegistration.h>
 #include <audio/AudioComponentRegistration.h>
 #include <camera/CameraComponentRegistration.h>
+#include <carry/BodyCarryRegistration.h>
 #include <controller/ControllerComponentRegistration.h>
 #include <ecs/WorldComponentSchema.h>
 #include <input/InputComponentRegistration.h>
@@ -59,6 +60,7 @@ namespace
         PerceptionComponents,
         ProjectileComponents,
         ContactLineComponents,
+        BodyCarryComponents,
         AttachmentComponents,
         ParticleComponents>;
 
@@ -117,6 +119,7 @@ void RegisterEngineComponents(ComponentRegistrar& registrar)
     RegisterPerceptionComponents(registrar);
     RegisterProjectileComponents(registrar);
     RegisterContactLineComponents(registrar);
+    RegisterBodyCarryComponents(registrar);
     RegisterAttachmentComponents(registrar);
     RegisterParticleComponents(registrar);
 }

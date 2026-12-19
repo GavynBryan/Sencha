@@ -247,7 +247,7 @@ ZoneId LoadedLevel::PlayZone() const
 void LoadedLevel::ConnectCollision(CollisionShapeCache& shapes)
 {
     PhysicsShapes = &shapes;
-    if (PendingCollision.empty())
+    if (!PendingCollision.has_value())
         return;
 
     LoadZoneCollision(
@@ -256,7 +256,7 @@ void LoadedLevel::ConnectCollision(CollisionShapeCache& shapes)
         PendingCollision,
         CookedRoot(),
         PersistentStoragePartition);
-    PendingCollision.clear();
+    PendingCollision.reset();
 }
 
 // A streamed scene's cooked siblings, read on the task thread beside the scene
@@ -269,7 +269,7 @@ struct StagedSceneContent
 };
 
 // A streamed scene's cooked content, attached while the zone is still hidden:
-// collision from the cells the .smap carries, probes and navigation from the
+// collision from the blob the .smap names, probes and navigation from the
 // sibling cooked files. The one body both a scene load and every world-zone
 // recipe share.
 void LoadedLevel::AttachSceneContent(RuntimeWorld& runtime,
@@ -546,7 +546,7 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
                 CookedRoot(),
                 PersistentStoragePartition);
         }
-        else if (!contents->Collision.empty())
+        else
         {
             PendingCollision = contents->Collision;
         }
@@ -708,7 +708,7 @@ void LoadedLevel::Unload(UnloadedState state)
     // Before the runtime it points at goes.
     Host.SetWorldStreaming(nullptr, nullptr);
     Partition.reset();
-    PendingCollision.clear();
+    PendingCollision.reset();
     SceneLoaded = false;
     Current.reset();
 }

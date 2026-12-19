@@ -262,6 +262,10 @@ responses captured under the old declaration are abandoned.
 | `interact.use {activator, range, origin?, direction?}` | verb, authority only | delivers `interact.use` at the one entity the ray strikes first, when it answers ("Use") |
 | `sensor.enter`, `sensor.stay`, `sensor.exit`, `sensor.interact {activator}` | events | a sensor volume's occurrences |
 | `interact.use {activator}` | event | the entity was used: it was what the activator's ray struck |
+| `joint.broken {a, b}` | event | this joint broke (`docs/physics/rigid-bodies.md`, "Authored joints") |
+| `joint.set_motor {joint, mode, target = 0, strength?}` | verb, authority only | drives a hinge or a slider |
+| `carry.take {carrier, body, ...}`, `carry.drop {carrier, throw_speed = 0}` | verbs, authority only | `docs/gameplay/carrying.md` |
+| `carry.ended {carrier, body, reason}` | event | this was carried, or was carrying, and was let go without `carry.drop` |
 | `movement.launch {target, direction, speed = 10, rise = 0}` | verb, authority only | `docs/gameplay/movement.md`, "Launch" |
 
 ## Use

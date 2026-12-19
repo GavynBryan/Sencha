@@ -4,6 +4,7 @@
 
 #include <core/composition/Composition.h>
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -110,6 +111,10 @@ struct SceneCompositionOptions
 {
     bool Provenance = false;
 };
+
+// Every field of `value` that names an entity, as the text it is written as; `visit` may rewrite it.
+void VisitEntityReferences(Json5Value& value, const DataFieldSchema& schema,
+                           const std::function<void(std::string&)>& visit);
 
 [[nodiscard]] std::optional<SceneCompositionResult> ResolveSceneComposition(
     const SceneSourceDocument& root,

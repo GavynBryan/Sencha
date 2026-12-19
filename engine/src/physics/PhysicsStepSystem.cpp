@@ -7,6 +7,7 @@
 
 PhysicsStepSystem::PhysicsStepSystem()
     : Bodies(Simulation)
+    , Joints(Simulation)
     , CollisionSets(Simulation, Shapes)
     , Characters(Simulation, &CollisionSets)
 {
@@ -44,11 +45,13 @@ void PhysicsStepSystem::Physics(PhysicsContext& ctx)
     // Before the sync, which makes bodies a level authored asleep: a change wakes only those already here.
     Simulation.SetGravity(GravityOf(ctx.Entities).Acceleration());
     Bodies.SyncToPhysics(ctx.Entities, ctx.Partitions, dt);
+    Joints.SyncToPhysics(ctx.Entities, ctx.Partitions, Bodies.BodySetVersion());
     ReportBeyondReach();
     (void)CollisionSets.BuildPending();
     Simulation.Step(dt, CollisionSteps);
     ReportCapacityFailures();
     Bodies.SyncFromPhysics(ctx.Entities, ctx.Partitions);
+    Joints.SyncFromPhysics(ctx.Entities);
 }
 
 void PhysicsStepSystem::ReportCapacityFailures()

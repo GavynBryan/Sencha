@@ -3123,3 +3123,68 @@ beside its open and pinned flags: `DebugWindowFlags` is `DebugWindowLayout`, wit
 and `WriteFileTextMakingFolders` in `core/io/FileBytes.h`. `Engine` holds the file, so its size
 changes. A panel is written as before. No component, save, scene, cooked or wire format changes; the
 new `debug_windows.json` is read only by the overlay.
+
+## v141
+
+Joints. `physics/PhysicsConstraintTypes.h` gains a description for each kind
+(`FixedConstraintDesc`, `BallConstraintDesc`, `HingeConstraintDesc`, `DistanceConstraintDesc`,
+`SliderConstraintDesc`, `SwingTwistConstraintDesc`, `PulleyConstraintDesc`), `JointEnd`, `JointFrame`,
+`JointMotor`, `JointMotorMode`, `JointBreakLimits` and `BrokenConstraint`. `PhysicsWorld` gains
+an `Add...Constraint` for each, `SetJointMotor`, `GetJointPosition` and `BrokenConstraints`.
+`AddFixedConstraint` takes a `FixedConstraintDesc` where it took two bodies and a pose, and
+either end may be the world. Existing bodies and joints behave as
+before.
+
+`PhysicsJoint` (`physics/components/PhysicsJoint.h`) is a joint a level authors, made by
+`JointBinding`, which `PhysicsStepSystem` owns (`GetJoints`). It is saved and not replicated:
+a save gains its patches, and the scene, save and wire formats are otherwise unchanged.
+`PhysicsWorld::ExcludePair` and `IncludePair` take a `PairExclusion`, `Asked` by default, and
+`PhysicsWorld` gains `CanJoin`. `physics/JointFaults.h` says what makes a description one of no
+joint. `joint.set_motor`, `joint.position` and `joint.broken` join the engine's vocabulary
+(`physics/JointVerbs.h`, `physics/JointBrokenEvent.h`, `app/JointBreakSystem.h`).
+
+A driven pose takes the spring response, force limits and torque limits it refused.
+`PhysicsConstraintTelemetry` is `PositionError`, `AngularError`, `Force` and `Torque`; the two
+commanded speeds and their spellings are gone. `PhysicsWorld` gains `GetLocalBounds` and
+`AreWithin`, `PairExclusion` gains `Carried`, and `CharacterMover::Body` and
+`CharacterMoverPool::BodyOf` give the body a mover has in the world. A mover passes through
+what that body is excluded from; nothing excluded one before.
+
+`BodyCarry` (`carry/BodyCarry.h`) is what a carrier carries, held by `BodyCarrySystem`. It is
+saved and not replicated. `carry.take`, `carry.drop`, `carry.carrying`, `carry.body` and
+`carry.ended` join the engine's vocabulary (`carry/CarryVerbs.h`, `carry/CarryEndedEvent.h`).
+`math/geometry/3d/ClampedToLength.h` and `math/geometry/3d/AabbDistance.h` are new.
+
+A scene's collision is one mesh. `SmapContents::Collision` is an optional `SmapCollision` where
+it was a list of cells, `LoadZoneCollision` takes it and returns whether it made a collider, and
+`CollisionShapeCache` loses `Join` and `Part`. The cooked `.smap` is version 3: recook levels.
+
+A carry that cannot stand is ended as `gone`, so `CarryRefusal` gains `InChain` (`in_chain`),
+before `StoodOn`, for a carrier that is carried or a body that carries. `BodyCarrySystem::Services::Movers`
+is a `CharacterMoverPool*` and no longer const, as the system makes a mover that is due before
+it passes it through. `physics/PhysicsQueries.h` gains `ShapeRayHit` and `RaycastShapeSurface`, which is
+`RaycastShape` and also says which way the surface faces. `PhysicsWorld::OrderConstraints` orders joints among
+joints and driven poses among driven poses, so a mixed list swaps no places between the two. A spring driven
+pose is told no more error than it closes on at `MaxDriveClosingSpeed` and `MaxDriveClosingAngularSpeed`, as
+their comment always said.
+
+A dynamic or kinematic body is drawn between ticks: `RigidBodyBinding` gives its entity a
+`WorldTransformHistory`, and so a `RelocationSerial`. An attachment that has such a body is refused as
+`NotCosmetic`. `FrameZoneView` gains `Simulated` and `ZoneParticipation` gains `Simulated()`;
+poses are propagated and captured there, where they were in `Logic` alone.
+`SettleWorldTransformHistory` and `SnapsAtNextCapture(World, EntityId)` are new, and what is parented
+under an entity that snaps snaps with it.
+
+`kDefaultBodyMotionQuality` is `Swept`, where `BodyDesc` and `RigidBody` defaulted to `Discrete`. A
+level that says nothing of it gets the new default; one that says `discrete` keeps it. The scene format
+is unchanged.
+
+`CharacterCrouch` (`movement/components/CharacterCrouch.h`) lets a character shorten its capsule, stepped by
+`CharacterCrouchSystem` and `StepCrouch` (`movement/CrouchStep.h`). It is saved, replicated and predicted,
+so the replication table hash moves; the net protocol stays 15. A character without one is as before.
+`MovementIntent` gains `Crouch`. `CharacterMover` gains `SetCapsule`, `CharacterMoverPool` gains
+`SetHeight` and `StaticCollisionOf`, and `world/SimulationTimeline.h` gains `IsSimulatedHere`. A save that names
+an arrival leaves out `CharacterCrouch` as it does `KinematicState`.
+
+`JointMotor` has an `Acceleration`, without end unless set, and `PhysicsJoint` a `motor_acceleration`, 5 unless
+set. `math/StoppingSpeed.h` is new.

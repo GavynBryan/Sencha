@@ -213,6 +213,9 @@ public:
         }
     }
 
+    // Every open zone's, then the world scene's.
+    [[nodiscard]] std::vector<const EditorDocument*> OpenDocuments();
+
     [[nodiscard]] bool IsDirty() const;   // any zone document dirty, or the manifest edited
     // Whether `file` is the world file, the world scene, or an open zone's scene.
     [[nodiscard]] bool HoldsFile(const std::filesystem::path& file) const;

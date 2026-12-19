@@ -68,6 +68,51 @@ TEST(TransformHistory, FirstCaptureHasNothingToBlendFrom)
     EXPECT_FLOAT_EQ(ResolvePresentationPose(history, 0.0).Position.X, 5.0f);
 }
 
+// A zone still drawn after it stops simulating would show it swinging between the two poses.
+TEST(TransformHistory, WhatIsNoLongerCapturedRestsWhereItWasLast)
+{
+    HistoryWorld world;
+    const EntityId entity = world.SpawnAt(0.0f);
+    world.Capture();
+    world.MoveTo(entity, 1.0f);
+    world.Capture();
+    ASSERT_FLOAT_EQ(ResolvePresentationPose(world.HistoryOf(entity), 0.25).Position.X, 0.25f);
+
+    SettleWorldTransformHistory(world.Entities, world.Partitions);
+    EXPECT_FLOAT_EQ(ResolvePresentationPose(world.HistoryOf(entity), 0.25).Position.X, 1.0f);
+
+    world.MoveTo(entity, 2.0f);
+    world.Capture();
+    EXPECT_FLOAT_EQ(ResolvePresentationPose(world.HistoryOf(entity), 0.5).Position.X, 1.5f);
+}
+
+// A teleport asks the one it moves; what hangs from it, at any depth, went too.
+TEST(TransformHistory, WhatIsParentedUnderASnapSnapsWithIt)
+{
+    HistoryWorld world;
+    world.Entities.RegisterComponent<Parent>();
+    const EntityId root = world.SpawnAt(0.0f);
+    const EntityId bare = world.Entities.CreateEntity();
+    const EntityId child = world.SpawnAt(1.0f);
+    const EntityId other = world.SpawnAt(2.0f);
+    world.Entities.AddComponent<Parent>(bare, Parent{ root });
+    world.Entities.AddComponent<Parent>(child, Parent{ bare });
+    world.Capture();
+
+    for (const EntityId entity : { root, child, other })
+        world.MoveTo(entity, 100.0f);
+    RequestTransformHistorySnap(world.Entities, root);
+    EXPECT_TRUE(SnapsAtNextCapture(world.Entities, child));
+    EXPECT_FALSE(SnapsAtNextCapture(world.Entities, other));
+    world.Capture();
+    EXPECT_FLOAT_EQ(ResolvePresentationPose(world.HistoryOf(child), 0.5).Position.X, 100.0f);
+    EXPECT_FLOAT_EQ(ResolvePresentationPose(world.HistoryOf(other), 0.5).Position.X, 51.0f);
+
+    world.MoveTo(child, 101.0f);
+    world.Capture();
+    EXPECT_FLOAT_EQ(ResolvePresentationPose(world.HistoryOf(child), 0.5).Position.X, 100.5f) << "once";
+}
+
 TEST(TransformHistory, CaptureShiftsCurrentIntoPrevious)
 {
     HistoryWorld world;

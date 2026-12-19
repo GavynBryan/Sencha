@@ -65,15 +65,17 @@ EntityId EditorScene::CreateCamera(Vec3d position)
 
 EntityId EditorScene::CreateEntity(Vec3d position)
 {
-    Transform3f transform = Transform3f::Identity();
-    transform.Position = position;
+    return CreateEntity(Transform3f::Translation(position), "Entity");
+}
 
+EntityId EditorScene::CreateEntity(const Transform3f& transform, std::string_view name)
+{
     World& world = Registry_.Components;
     EntityId entity = world.CreateEntity();
     world.AddComponent(entity, LocalTransform{ transform });
     world.AddComponent(entity, PersistentIdComponent{ MintPersistentId() });
     world.AddComponent(entity,
-                       EntityNameComponent{ InlineString<64>(NextEntityName("Entity")) });
+                       EntityNameComponent{ InlineString<64>(NextEntityName(name)) });
 
     Entities.push_back(entity);
     ++MembershipVersion_;
