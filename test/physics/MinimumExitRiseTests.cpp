@@ -5,8 +5,10 @@
 
 #include <controller/Aim.h>
 #include <controller/LookOrientation.h>
+#include <math/MinimumRise.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/MovementTuning.h>
+#include <physics/components/CharacterController.h>
 
 #include <gtest/gtest.h>
 
@@ -153,21 +155,23 @@ namespace
     constexpr float kAway[] = { 0.5f, 0.7f, 1.0f, 1.33f, 2.0f };
 }
 
+// The default, and the least the link asks of its author: half the height and the allowance.
 TEST(MinimumExitRise, WalkingSlowlyIntoAWallThatOpensInAFloorEndsStandingOnTheRim)
 {
-    for (const Walk& walk : kSlowWalks)
-        for (const float away : kAway)
-        {
-            WallToFloor fx;
-            const EntityId walker = fx.WalkerAtTheWall(away);
-            fx.WalkIn(walker, walk);
-            const Vec3d centre = fx.Centre(walker);
-            EXPECT_EQ(fx.Crossings(walker), 1u) << Described(walk, away);
-            EXPECT_TRUE(fx.Stands(walker)) << Described(walk, away);
-            EXPECT_NEAR(centre.Y, kStanding, 0.05f) << Described(walk, away);
-            EXPECT_TRUE(std::abs(centre.X) > kHalfWidth || std::abs(centre.Z) > kHalfHeight)
-                << Described(walk, away) << ": on the floor, not over the opening";
-        }
+    for (const float rise : { kDefaultRise, RiseToReachRim(CharacterController{}.Height) })
+        for (const Walk& walk : kSlowWalks)
+            for (const float away : kAway)
+            {
+                WallToFloor fx(rise);
+                const EntityId walker = fx.WalkerAtTheWall(away);
+                fx.WalkIn(walker, walk);
+                const Vec3d centre = fx.Centre(walker);
+                EXPECT_EQ(fx.Crossings(walker), 1u) << Described(walk, away) << ", rise " << rise;
+                EXPECT_TRUE(fx.Stands(walker)) << Described(walk, away) << ", rise " << rise;
+                EXPECT_NEAR(centre.Y, kStanding, 0.05f) << Described(walk, away) << ", rise " << rise;
+                EXPECT_TRUE(std::abs(centre.X) > kHalfWidth || std::abs(centre.Z) > kHalfHeight)
+                    << Described(walk, away) << ", rise " << rise << ": on the floor, not over the opening";
+            }
 }
 
 TEST(MinimumExitRise, WithNoneItSinksBackIn)
@@ -227,7 +231,11 @@ TEST(MinimumExitRise, AFallBetweenTwoFloorsSettlesAtOneHeight)
         float From;
         float Rise;
     };
-    for (const Fall& fall : { Fall{ 4.0f, kDefaultRise }, Fall{ 2.3f, 0.0f }, Fall{ 0.3f, kDefaultRise } })
+    std::vector<Fall> falls;
+    for (const float from : { 0.3f, 0.8f, 1.2f, 2.3f, 4.0f })
+        for (const float rise : { 0.0f, kDefaultRise })
+            falls.push_back({ from, rise });
+    for (const Fall& fall : falls)
     {
         LinkedOpenings fx(kOutOfAFloor, kOutOfAFloor, 0.0f, fall.Rise);
         const EntityId faller = fx.Walker(Vec3d{ 0.0f, fall.From, 0.0f });
@@ -248,11 +256,11 @@ TEST(MinimumExitRise, AFallBetweenTwoFloorsSettlesAtOneHeight)
         const float highest = std::max(fall.From, fall.Rise);
         const float withinATick = std::sqrt(2.0f * WorldGravity{}.Strength * highest) * kDt;
         for (const float peak : peaks)
-            EXPECT_NEAR(peak, highest, withinATick) << "from " << fall.From;
+            EXPECT_NEAR(peak, highest, withinATick) << "from " << fall.From << ", rise " << fall.Rise;
         const auto [least, most] = std::ranges::minmax(std::span(peaks).last(200));
         const auto [leastBefore, mostBefore] = std::ranges::minmax(std::span(peaks).subspan(100, 100));
-        EXPECT_NEAR(least, leastBefore, 1e-3f) << "from " << fall.From;
-        EXPECT_NEAR(most, mostBefore, 1e-3f) << "from " << fall.From;
+        EXPECT_NEAR(least, leastBefore, 1e-3f) << "from " << fall.From << ", rise " << fall.Rise;
+        EXPECT_NEAR(most, mostBefore, 1e-3f) << "from " << fall.From << ", rise " << fall.Rise;
     }
 }
 

@@ -299,6 +299,16 @@ namespace
         EXPECT_EQ(Outcome(Ok("world.reachable", std::string(kDown) + "}")), "reached");
     }
 
+    TEST_F(WorldReachabilityTest, ATagThatIsNoNavigationProfileIsRefusedAsOne)
+    {
+        (void)Link(DockDirectionAToB, 90.0f);
+        const JsonValue answer = Operations.Invoke(
+            "world.reachable", *JsonParse(R"({"from": [-5, 0, 5], "to": [-5, -8, -5], "held": ["navigation.jump"], )"
+                                          R"("profile": "navigation.jump"})"));
+        EXPECT_EQ(answer.Find("status")->AsString(), "refused") << JsonStringify(answer);
+        EXPECT_EQ(answer.Find("code")->AsString(), "nav.profile_unknown");
+    }
+
     TEST_F(WorldReachabilityTest, ALinkThatTiltsWorldUpIsWalkedLikeAnyOther)
     {
         const LinkId tilted = Link(DockDirectionAToB, 90.0f);

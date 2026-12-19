@@ -44,9 +44,9 @@ NavQueryRequest LevelNavigation::Request(std::span<const GameplayTagId> capabili
     return request;
 }
 
-float LevelNavigation::WalkerHeight() const
+float LevelNavigation::ProfileHeight() const
 {
-    return std::ranges::find(File.Profiles, Profile, &NavProfileRecord::Name)->Build.Height;
+    return File.Profiles[ProfileIndex].Build.Height;
 }
 
 JsonValue LevelNavigation::AssumptionsJson() const
@@ -153,7 +153,7 @@ std::unique_ptr<LevelNavigation> BuildLevelNavigation(const EditorDocument& docu
     level->Profile = profile != nullptr && profile->IsString()
         ? profile->AsString()
         : (file.Profiles.empty() ? std::string{} : file.Profiles.front().Name);
-    if (!tags.FindTag(level->Profile).IsValid())
+    if (std::ranges::find(file.Profiles, level->Profile, &NavProfileRecord::Name) == file.Profiles.end())
     {
         refusal = EditorOperationOutcome::Refused("nav.profile_unknown",
                                                   "the navigation has no profile '" + level->Profile + "'");

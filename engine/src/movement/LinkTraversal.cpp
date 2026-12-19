@@ -37,8 +37,7 @@ namespace
         Transform3f PoseMapping{};
         ZoneId Zone{};
         Vec3d Centre = Vec3d::Zero();
-        // Metres it rises at least; 0 but out of a floor.
-        float MinimumRise = 0.0f;
+        float RiseOutOfFloor = 0.0f;
         // Whether `Centre` is not where PoseMapping takes the swept centre.
         bool Adjusted = false;
         bool HasRoom = false;
@@ -188,7 +187,8 @@ namespace
 
     // Where a centre that passed `entered` comes out: the swept centre carried through the link, moved to
     // at least ExitSeparation in front of the exit and to where the capsule stands up, and stopped short of
-    // a second aperture the rest of the sweep reaches. None while the zone past the end is not resident.
+    // a second aperture the rest of the sweep reaches; and the rise it is owed out of a floor.
+    // None while the zone past the end is not resident.
     std::optional<LinkArrival> ArrivalThrough(const World& world, const CharacterMoverPool* movers,
                                               const ResolvedLinks& links, const ResolvedLinkEnd& entered,
                                               const CapsuleSweep& sweep)
@@ -217,7 +217,7 @@ namespace
         }
         arrival.PoseMapping = PoseMappingFor(world, sweep, arrival.Mapping, stoodUp);
         if (ApertureFacesUp(exit, sweep.Up))
-            arrival.MinimumRise = link.MinimumExitRise;
+            arrival.RiseOutOfFloor = link.MinimumExitRise;
         arrival.Adjusted = arrival.Centre != carried + stoodUp;
         arrival.HasRoom = movers == nullptr
             || (around && CharacterHasRoomAt(movers->Physics(), sweep.Entity, sweep.Shape, arrival.Centre, *around));
@@ -273,8 +273,8 @@ namespace
         return passage;
     }
 
-    // Under the gravity scale the character's motion was last composed with.
-    void RiseAtLeast(World& world, EntityId entity, float height)
+    // Lifts at the gravity scale the character's motion was last composed with.
+    void RaiseCharacterToRise(World& world, EntityId entity, float rise)
     {
         KinematicState* motion = world.TryGet<KinematicState>(entity);
         const MotionRequest* request = std::as_const(world).TryGet<MotionRequest>(entity);
@@ -282,7 +282,7 @@ namespace
             return;
         const Gravity gravity = GravityOf(world);
         motion->Velocity =
-            RaisedToRise(motion->Velocity, gravity.Up, gravity.Strength * request->GravityScale, height);
+            VelocityRisingAtLeast(motion->Velocity, gravity.Up, gravity.Strength * request->GravityScale, rise);
     }
 
     // False, with nothing changed, when the relocation refused. A zone change the admission
@@ -304,8 +304,8 @@ namespace
             log.CountLive(&LinkTraversalStats::DeferredSecondCrossings);
         if (arrival.Adjusted)
             PlaceCharacterCentre(world, movers, entity, arrival.Centre, CharacterPlacement::Continuous);
-        if (arrival.MinimumRise > 0.0f)
-            RiseAtLeast(world, entity, arrival.MinimumRise);
+        if (arrival.RiseOutOfFloor > 0.0f)
+            RaiseCharacterToRise(world, entity, arrival.RiseOutOfFloor);
         return true;
     }
 

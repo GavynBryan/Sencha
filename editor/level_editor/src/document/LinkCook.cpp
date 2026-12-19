@@ -7,7 +7,6 @@
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/Query.h>
-#include <physics/components/CharacterController.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldConnectionComponents.h>
@@ -184,7 +183,7 @@ std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
         CollectAuthoredApertures(*zones[zoneIndex].Document, zoneIds.back(), apertures);
     }
     for (const ContentRiskRecord& record :
-         ValidateAuthoredLinks(manifest, docks, links, apertures, zoneIds, CharacterController{}.Height))
+         ValidateAuthoredLinks(manifest, docks, links, apertures, zoneIds, kDefaultCharacterHeight))
     {
         if (record.Severity == ContentRiskSeverity::Error)
             return fail(record.RuleId + ": " + record.Message);

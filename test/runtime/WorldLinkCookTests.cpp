@@ -4,6 +4,7 @@
 
 #include <core/json/JsonStringify.h>
 #include <math/Angle.h>
+#include <math/MinimumRise.h>
 #include <zone/WorldLinkValidation.h>
 #include <zone/WorldPartitionIndex.h>
 #include <zone/WorldPartitionValidation.h>
@@ -12,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <string>
 #include <vector>
@@ -240,6 +242,14 @@ TEST(WorldLinkCook, EveryValidationRuleFiresOnItsCase)
           { "partition.link.exit_rise_too_low" } },
         { "a rise that leaves the feet below the rim",
           { WithExitRise(roomToFloor, 0.85f) },
+          { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
+          { "partition.link.exit_rise_too_low" } },
+        { "a rise that just brings the feet to the rim",
+          { WithExitRise(roomToFloor, RiseToReachRim(kCharacterHeight)) },
+          { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
+          {} },
+        { "a rise a hair under it",
+          { WithExitRise(roomToFloor, std::nextafter(RiseToReachRim(kCharacterHeight), 0.0f)) },
           { Aperture(kRoomAperture, kRoom, At(Vec3d{})), Aperture(kHallAperture, kHall, At(Vec3d{ 40, 0, 0 }, onItsBack)) },
           { "partition.link.exit_rise_too_low" } },
         { "no rise at a floor nobody comes out of",

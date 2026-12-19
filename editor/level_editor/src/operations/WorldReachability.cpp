@@ -14,9 +14,9 @@
 #include <navigation/DockNavigation.h>
 #include <navigation/NavQueryContext.h>
 #include <navigation/NavigationQuery.h>
+#include <math/MinimumRise.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <navigation/tooling/NavMeshSnapshot.h>
-#include <physics/components/CharacterController.h>
 #include <world/registry/Registry.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/WorldConnectionComponents.h>
@@ -68,7 +68,6 @@ namespace
         Transform3f FrameB{};
         Vec2d Half{};
         std::uint32_t Directions = DockDirectionBoth;
-        // A link's, for an arrival out of a floor.
         float MinimumExitRise = 0.0f;
         bool Gated = false;
 
@@ -129,7 +128,7 @@ namespace
     {
         std::set<std::uint64_t> rejected;
         for (const ContentRiskRecord& record :
-                 ValidateAuthoredLinks(world.Manifest(), docks, links, apertures, zones, CharacterController{}.Height))
+                 ValidateAuthoredLinks(world.Manifest(), docks, links, apertures, zones, kDefaultCharacterHeight))
             if (record.Severity == ContentRiskSeverity::Error && record.Kind == ContentRiskSourceKind::Link)
                 rejected.insert(record.SourceId);
         return rejected;
@@ -284,7 +283,7 @@ namespace
                                        Side side, bool possible)
     {
         if (connection.Link.IsValid()
-            && !SlowArrivalClearsRim(connection.Facing(side), connection.MinimumExitRise, zone.Navigation->WalkerHeight()))
+            && !RiseClearsRim(connection.Facing(side), connection.MinimumExitRise, zone.Navigation->ProfileHeight()))
             return std::nullopt;
         return NavApertureLanding(zone.Navigation->Navigation, context,
                                   zone.Navigation->Request(Capabilities(zone, possible)), connection.Facing(side));

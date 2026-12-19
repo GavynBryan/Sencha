@@ -13,6 +13,7 @@
 #include "document/commands/LinkPairCommands.h"
 
 #include <core/metadata/DataSchemaFields.h>
+#include <core/metadata/RuntimeSchema.h>
 #include <zone/WorldConnectionComponents.h>
 
 #include <optional>
@@ -54,9 +55,7 @@ namespace
             DataField::Enum("directions", {}, "which way a traveller may pass; both when absent",
                             { { "both", "Both", {} }, { "a_to_b", "A to B", {} }, { "b_to_a", "B to A", {} } },
                             false),
-            DataField::OptionalNumber("minimum_exit_rise", {},
-                                      "how high, in metres, a character always rises out of an end that lies in a "
-                                      "floor; 0 for no help",
+            DataField::OptionalNumber("minimum_exit_rise", {}, std::string(WorldLinkField("minimum_exit_rise").Tooltip),
                                       WorldLink{}.MinimumExitRise, 0.0),
         });
         entry.Definition.Result = MutationResultSchema({

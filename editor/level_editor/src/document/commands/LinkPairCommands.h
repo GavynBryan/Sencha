@@ -39,9 +39,10 @@ struct PlacedLink
 };
 
 // An aperture at each site and the link joining them in the link host, end A
-// at `a`. `settings` gives all of the link but its id, its zones and its ends. Given a selection, what is placed in the focused document is
-// selected: the link with the world scene focused, an aperture with its zone
-// focused. No command when a site's zone is not open.
+// at `a`. `settings` gives all of the link but its id, its zones and its ends.
+// Given a selection, what is placed in the focused document is selected: the
+// link with the world scene focused, an aperture with its zone focused. No
+// command when a site's zone is not open.
 [[nodiscard]] PlacedLink MakePlaceLinkCommand(WorldDocument& world, const LinkApertureSite& a,
                                               const LinkApertureSite& b, const WorldLink& settings,
                                               SelectionService* selection);

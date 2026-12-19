@@ -1,6 +1,5 @@
 #pragma once
 
-#include <math/geometry/3d/ApertureFrame.h>
 #include <zone/ContentRiskRecord.h>
 #include <zone/WorldTopologyCook.h>
 
@@ -27,10 +26,6 @@ namespace LinkRule
     inline constexpr std::string_view ZoneUnknown = "partition.link.zone_unknown";
     inline constexpr std::string_view OutsideWorldScene = "partition.link.outside_world_scene";
 }
-
-// Whether a character `characterHeight` tall that comes out of `exit` slowly has its feet up at the rim
-// at the top of its rise. Only an exit in a floor has a rim to clear.
-[[nodiscard]] bool SlowArrivalClearsRim(const ApertureFrame& exit, float minimumExitRise, float characterHeight);
 
 // Whether each authored link is well formed against the apertures collected
 // from `collectedZones`: link records sorted by link id then rule, then the

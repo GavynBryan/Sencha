@@ -22,10 +22,9 @@ class JsonValue;
 {
     return (directions & (entered == DockSide::A ? 1u : 2u)) != 0;
 }
-// The same for a traveller coming out of the `left` side.
-[[nodiscard]] constexpr bool LetsTravellerOut(DockSide left, uint32_t directions)
+[[nodiscard]] constexpr bool LetsTravellerOut(DockSide exitSide, uint32_t directions)
 {
-    return LetsTravellerIn(left == DockSide::A ? DockSide::B : DockSide::A, directions);
+    return LetsTravellerIn(exitSide == DockSide::A ? DockSide::B : DockSide::A, directions);
 }
 
 struct DockEndpoint

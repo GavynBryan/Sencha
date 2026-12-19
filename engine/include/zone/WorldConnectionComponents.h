@@ -94,9 +94,10 @@ WorldLink
 
     SENCHA_FIELD("minimum_exit_rise")
     SENCHA_LABEL("Minimum Rise")
-    SENCHA_TOOLTIP("How high, in metres, a character always rises out of an end that lies in a floor, so one that "
-                   "walks in slowly can still step off onto the edge. One that is already faster keeps its speed. "
-                   "0 gives no help: it may sink back in.")
+    SENCHA_TOOLTIP("How high, in metres, a character always rises out of an end that lies in a floor, so that one "
+                   "walking in slowly can step off onto the edge. One already rising that high keeps its speed. "
+                   "Under half the character's height and a few centimetres it may sink back in, and the link "
+                   "warns; 0 gives no help.")
     float MinimumExitRise = 1.0f;
 };
 

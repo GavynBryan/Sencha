@@ -423,24 +423,24 @@ public:
         if (link == nullptr)
             return PropertyEditResult::Gone;
         WorldLink after = *link;
-        bool taken = false;
+        bool understood = false;
         if (key == kEndA || key == kEndB)
         {
             const bool isA = key == kEndA;
-            taken = PointEndAt(context, value, isA ? after.EndpointA : after.EndpointB, isA ? after.ZoneA : after.ZoneB);
+            understood = PointEndAt(context, value, isA ? after.EndpointA : after.EndpointB, isA ? after.ZoneA : after.ZoneB);
         }
         else if (key == "directions")
-            taken = SetIfParsed(after.Directions, ParseDirections(value));
+            understood = SetIfParsed(after.Directions, ParseDirections(value));
         else if (key == kCarriesLiveLight)
-            taken = SetIfParsed(after.CarriesLiveLight, ParseToggle(value));
+            understood = SetIfParsed(after.CarriesLiveLight, ParseToggle(value));
         else if (key == kMinimumExitRise)
-            taken = SetIfParsed(after.MinimumExitRise, ParseRise(value));
+            understood = SetIfParsed(after.MinimumExitRise, ParseRise(value));
         else if (key == "zone_a" || key == "zone_b")
-            taken = SetIfParsed(key == "zone_a" ? after.ZoneA : after.ZoneB,
+            understood = SetIfParsed(key == "zone_a" ? after.ZoneA : after.ZoneB,
                                 ZoneDisplayedAs(context.World.Manifest(), value));
         else
             return PropertyEditResult::Gone;
-        if (!taken)
+        if (!understood)
             return PropertyEditResult::Refused;
         return Commit(context, *link, after);
     }
@@ -522,23 +522,13 @@ private:
         return static_cast<float>(*metres);
     }
 
-    // Whose label and tooltip a row for the field called `name` shows.
-    static const RuntimeField& LinkField(std::string_view name)
-    {
-        const std::vector<RuntimeField>& fields = RuntimeFieldsOf<WorldLink>();
-        const auto field = std::ranges::find(fields, name, &RuntimeField::Name);
-        assert(field != fields.end());
-        return *field;
-    }
-
     static PropertyNode CarriesLiveLightRow(bool on)
     {
-        const RuntimeField& field = LinkField(kCarriesLiveLight);
+        const RuntimeField& field = WorldLinkField(kCarriesLiveLight);
         return ToggleProperty(std::string(kCarriesLiveLight), RuntimeFieldLabel(field), on,
                               std::string(field.Tooltip));
     }
 
-    // Whether a character may come out of `link` at `side` from a floor. An end in a closed zone may lie in one.
     static bool MayComeUpOutOfAFloor(WorldDocument& world, const WorldLink& link, DockSide side)
     {
         const bool isA = side == DockSide::A;
@@ -546,22 +536,26 @@ private:
         if (!target.IsValid() || !LetsTravellerOut(side, link.Directions))
             return false;
         const auto aperture = ApertureAt(FindLinkEnd(world, isA ? link.ZoneA : link.ZoneB, target));
-        return !aperture.has_value()
-            || ApertureFacesUp(MakeApertureFrame(aperture->first, aperture->second), Vec3d::Up());
+        const bool endIsUnknown = !aperture.has_value();
+        return endIsUnknown || ApertureFacesUp(MakeApertureFrame(aperture->first, aperture->second), Vec3d::Up());
     }
 
     static PropertyNode MinimumExitRiseRow(WorldDocument& world, const WorldLink& link)
     {
-        const RuntimeField& field = LinkField(kMinimumExitRise);
-        PropertyNode row = NumberProperty(std::string(kMinimumExitRise), RuntimeFieldLabel(field), link.MinimumExitRise,
-                                          0.0, -1.0, 0.05, std::string(field.Tooltip));
-        if (!MayComeUpOutOfAFloor(world, link, DockSide::A) && !MayComeUpOutOfAFloor(world, link, DockSide::B))
-        {
-            row.Descriptor.ReadOnly = true;
-            row.Descriptor.Tooltip = "Nothing comes up out of a floor through this link, so this has no effect. "
-                + row.Descriptor.Tooltip;
-        }
-        return row;
+        const RuntimeField& field = WorldLinkField(kMinimumExitRise);
+        const bool inert =
+            !MayComeUpOutOfAFloor(world, link, DockSide::A) && !MayComeUpOutOfAFloor(world, link, DockSide::B);
+        std::string tooltip(field.Tooltip);
+        if (inert)
+            tooltip = "Nothing comes up out of a floor through this link, so this has no effect. " + tooltip;
+        return PropertyNode{ .Key = std::string(kMinimumExitRise),
+                             .Descriptor = { .Kind = PropertyKind::Number,
+                                             .Label = RuntimeFieldLabel(field),
+                                             .Tooltip = std::move(tooltip),
+                                             .Min = 0.0,
+                                             .Step = 0.05,
+                                             .ReadOnly = inert },
+                             .Value = NumberText(link.MinimumExitRise) };
     }
 
     static PropertyNode EndRow(const EditorComponentInspectorContext& context, std::string_view key,
