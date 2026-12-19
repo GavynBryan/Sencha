@@ -421,10 +421,8 @@
 19	engine/src/core/json/JsonParser.cpp	Parser::ParseStringRaw
 22	engine/src/core/json/JsonStringify.cpp	StringifyValue
 68	engine/src/core/metadata/DataSchema.cpp	NormalizeDataValue
-16	engine/src/debug/ConsoleView.cpp	DrawConsoleView
 23	engine/src/debug/NavAgentPanel.cpp	NavAgentPanel::DrawContents
 25	engine/src/debug/NetStatsPanel.cpp	NetStatsPanel::DrawContents
-23	engine/src/debug/RenderStatsPanel.cpp	RenderStatsPanel::DrawContents
 43	engine/src/ecs/CommandBuffer.cpp	CommandBuffer::Flush
 16	engine/src/effects/AppliedEffects.cpp	AppliedEffectsSerializer::LoadIntoWorld
 19	engine/src/effects/EffectCost.cpp	CheckTarget

@@ -80,8 +80,8 @@ bool IsOnScreen(const Rect2d& window, WindowExtent screen)
 class DebugOverlayViewTest : public testing::Test
 {
 protected:
-    explicit DebugOverlayViewTest(SDL_Window* window = nullptr)
-        : Headless(window)
+    explicit DebugOverlayViewTest(SDL_Window* window = nullptr, int uiScale = 1)
+        : Headless(window, uiScale)
     {
         Headless.Screen = { 1280, 720 };
         Router.AddConsumer("debug_overlay", [this](const SDL_Event& event) { return Headless.Input.HandleEvent(event); });
@@ -125,46 +125,54 @@ protected:
         DrawFrames();
     }
 
-    // Toggles stand in the toolbar in the order their panels were added.
+    // Moves the pointer over `area` until ImGui says it is on the item with this id.
+    ImVec2 FindItem(ImGuiID item, const ImRect& area)
+    {
+        const float step = ImGui::GetFontSize() * 0.5f;
+        for (float y = area.Min.y + step; y < area.Max.y; y += step)
+            for (float x = area.Min.x + step; x < area.Max.x; x += step)
+            {
+                Send(MouseMotionEvent(kWindow, { x, y }));
+                DrawFrames(1);
+                if (ImGui::GetCurrentContext()->HoveredId == item)
+                    return { x, y };
+            }
+        ADD_FAILURE() << "the item is not on the screen";
+        return {};
+    }
+
     void ClickToggle(const std::string& id)
     {
-        const ImGuiStyle& style = ImGui::GetStyle();
-        float left = style.WindowPadding.x + style.ItemSpacing.x * 0.5f;
-        for (const std::string& other : Ids)
-        {
-            const bool pinned = Flags(other).Pinned;
-            const float width = ImGui::CalcTextSize((pinned ? other + " *" : other).c_str()).x;
-            if (other == id)
-            {
-                ClickAt({ left + width * 0.5f, ImGui::GetFrameHeight() * 0.5f });
-                return;
-            }
-            left += width + style.ItemSpacing.x * 2.0f;
-        }
-        FAIL() << id << " has no toggle";
+        ImGuiWindow* const toolbar = ImGui::FindWindowByName("##debug_toolbar");
+        ASSERT_NE(toolbar, nullptr);
+        ClickAt(FindItem(toolbar->GetID(("###" + id).c_str()), toolbar->Rect()));
     }
 
-    void ClickCloseButton(const std::string& id)
+    void ClickTitleButton(const std::string& id, const char* button)
     {
-        const Rect2d window = RectOf(id);
-        ClickAt({ window.Max().X - 12.0f, window.Min().Y + 9.0f });
+        ImGuiWindow* const window = ImGui::FindWindowByName(("###" + id).c_str());
+        ASSERT_NE(window, nullptr);
+        ClickAt(FindItem(window->GetID(button), window->TitleBarRect()));
     }
 
-    void RightClickAt(ImVec2 at)
+    void ClickCloseButton(const std::string& id) { ClickTitleButton(id, "#CLOSE"); }
+    void ClickCollapseButton(const std::string& id) { ClickTitleButton(id, "#COLLAPSE"); }
+
+    void RightClickAt(ImVec2 at) { ClickAt(at, SDL_BUTTON_RIGHT); }
+
+    // The menu's one entry.
+    void ChooseKeepOnScreen()
     {
-        ClickAt(at, SDL_BUTTON_RIGHT);
-        MenuOpenedAt = at;
+        ASSERT_TRUE(MenuIsOpen());
+        ClickAt(ImGui::GetCurrentContext()->OpenPopupStack.back().Window->Rect().GetCenter());
     }
-
-    // The menu opens with its one entry just inside the pointer.
-    void ChooseKeepOnScreen() { ClickAt({ MenuOpenedAt.x + 20.0f, MenuOpenedAt.y + 14.0f }); }
 
     [[nodiscard]] bool MenuIsOpen() const { return Headless.ImGuiInput.IsPopupOpen(); }
 
     ImVec2 TitleBarOf(const std::string& id)
     {
-        const Rect2d window = RectOf(id);
-        return { window.Center().X, window.Min().Y + 9.0f };
+        const ImGuiWindow* const window = ImGui::FindWindowByName(("###" + id).c_str());
+        return window != nullptr ? window->TitleBarRect().GetCenter() : ImVec2{};
     }
 
     ImVec2 EmptySpaceIn(const std::string& id)
@@ -199,7 +207,15 @@ protected:
     PlatformEventRouter Router;
     InputFrame InputSnapshot;
     std::vector<std::string> Ids;
-    ImVec2 MenuOpenedAt{};
+};
+
+class DebugOverlayAtScaleTwoTest : public DebugOverlayViewTest
+{
+protected:
+    DebugOverlayAtScaleTwoTest()
+        : DebugOverlayViewTest(nullptr, 2)
+    {
+    }
 };
 
 struct OwnsWindow
@@ -224,7 +240,6 @@ protected:
         });
         Headless.View.AddPanel(std::make_unique<ConsolePanel>(Headless.History, Service,
                                                               Headless.Logging.GetLogger(kConsoleLogCategory)));
-        Ids.push_back("Console");
     }
 
     void TypePing()
@@ -329,7 +344,6 @@ TEST_F(DebugOverlayConsoleTest, TheConsoleAndTheTimingWindowFitSideBySide)
 {
     TimingHistory timings;
     Headless.View.AddPanel(std::make_unique<TimingPanel>(timings));
-    Ids.push_back("Timing");
     PressToggleKey();
     Flags("timing").Open = true;
     DrawFrames();
@@ -337,6 +351,40 @@ TEST_F(DebugOverlayConsoleTest, TheConsoleAndTheTimingWindowFitSideBySide)
         << RectOf("console") << " and " << RectOf("timing");
     EXPECT_TRUE(IsOnScreen(RectOf("console"), Headless.Screen));
     EXPECT_TRUE(IsOnScreen(RectOf("timing"), Headless.Screen));
+}
+
+TEST_F(DebugOverlayAtScaleTwoTest, AWindowOpensTwiceItsSizeOnTheScreen)
+{
+    AddPanel("a").Size = Vec2d(300.0f, 200.0f);
+    AddPanel("large").Size = Vec2d(620.0f, 400.0f);
+    PressToggleKey();
+    ClickToggle("a");
+    ClickToggle("large");
+    EXPECT_EQ(RectOf("a").Size, Vec2d(600.0f, 400.0f));
+    EXPECT_TRUE(IsOnScreen(RectOf("large"), Headless.Screen)) << RectOf("large");
+}
+
+TEST_F(DebugOverlayAtScaleTwoTest, EveryToggleCanBeReachedWhenTheyDoNotFitInOneRow)
+{
+    for (const char* id : { "Navigation", "Navigation agents", "Perception", "Render Stats", "Movement", "Last" })
+        AddPanel(id);
+    PressToggleKey();
+    ClickToggle("Last");
+    EXPECT_TRUE(Flags("Last").Open);
+    ClickCloseButton("Last");
+    EXPECT_FALSE(Flags("Last").Open) << "the toolbar covers the window's title bar";
+}
+
+TEST_F(DebugOverlayAtScaleTwoTest, WindowsWithNoRoomLeaveEachOthersTitleBarsShowing)
+{
+    for (const char* id : { "a", "b", "c" })
+        AddPanel(id).Size = Vec2d(500.0f, 250.0f);
+    PressToggleKey();
+    for (const std::string& id : Ids)
+        ClickToggle(id);
+    const float titleBar = ImGui::GetFrameHeight();
+    EXPECT_GE((RectOf("b").Position - RectOf("a").Position).Y, titleBar);
+    EXPECT_GE((RectOf("c").Position - RectOf("b").Position).Y, titleBar);
 }
 
 TEST_F(DebugOverlayViewTest, AWindowOpensAndClosesFromTheToolbarAndItsOwnButton)
@@ -466,11 +514,11 @@ TEST_F(DebugOverlayViewTest, TheToolbarSaysWhetherTheGameIsPausedAndWhatIsKeptOn
     Flags("kept").Pinned = true;
     PressToggleKey();
     EXPECT_NE(TextDrawn().find("kept *"), std::string::npos) << TextDrawn();
-    EXPECT_NE(TextDrawn().find("Live"), std::string::npos) << TextDrawn();
+    EXPECT_NE(TextDrawn().find("LIVE"), std::string::npos) << TextDrawn();
 
     Headless.GamePaused = true;
-    EXPECT_NE(TextDrawn().find("Paused"), std::string::npos) << TextDrawn();
-    EXPECT_EQ(TextDrawn().find("Live"), std::string::npos) << TextDrawn();
+    EXPECT_NE(TextDrawn().find("PAUSED"), std::string::npos) << TextDrawn();
+    EXPECT_EQ(TextDrawn().find("LIVE"), std::string::npos) << TextDrawn();
 }
 
 TEST_F(DebugOverlayViewTest, AClosedOverlayGivesImGuiNoWork)
@@ -626,13 +674,12 @@ TEST_F(DebugOverlayViewTest, ACollapsedWindowKeepsItsSize)
     PressToggleKey();
     ClickToggle("a");
     const Rect2d open = RectOf("a");
-    const ImVec2 collapseButton{ open.Min().X + 12.0f, open.Min().Y + 9.0f };
-    ClickAt(collapseButton);
+    ClickCollapseButton("a");
     ASSERT_FALSE(Shows(panel));
 
     ClickToggle("a");
     ClickToggle("a");
-    ClickAt(collapseButton);
+    ClickCollapseButton("a");
     EXPECT_TRUE(Shows(panel));
     EXPECT_EQ(RectOf("a"), open);
 }

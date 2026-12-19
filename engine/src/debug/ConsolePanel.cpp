@@ -11,7 +11,7 @@ ConsolePanel::ConsolePanel(const LogHistory& history, ConsoleService& console, c
 
 DebugWindowDesc ConsolePanel::Describe() const
 {
-	return { .Id = "console", .Title = "Console", .DefaultSize = Vec2d(620.0f, 400.0f), .OpenByDefault = true };
+	return { .Id = "console", .Title = "Console", .DefaultSize = Vec2d(616.0f, 400.0f), .OpenByDefault = true };
 }
 
 void ConsolePanel::DrawContents()

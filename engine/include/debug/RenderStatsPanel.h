@@ -26,6 +26,8 @@ public:
 	void DrawContents() override;
 
 private:
+	void DrawDebugViewChoice();
+
 	const RenderProfileMode& ActiveMode;
 	const RenderStatsHistory& History;
 	ConsoleRegistry& Console;

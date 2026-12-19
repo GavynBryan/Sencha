@@ -130,12 +130,14 @@ if(NOT SENCHA_ENABLE_VULKAN)
 endif()
 
 # The overlay and its panels, which are the engine's only use of ImGui. What
-# stays in debug/ (DebugService, DebugLines, ConsoleFeed) is in every build.
+# stays in debug/ (DebugService, DebugLines, ConsoleFeed, DebugUiScale) is in every
+# build.
 if(NOT SENCHA_ENABLE_DEBUG_UI)
     foreach(_pattern
         "[/\\\\]debug[/\\\\][A-Za-z]*Panel\\.(h|cpp)$"
         "[/\\\\]debug[/\\\\]ConsoleView\\.(h|cpp)$"
-        "[/\\\\]debug[/\\\\]Debug(Overlay|Window)[A-Za-z]*\\.(h|cpp)$"
+        "[/\\\\]debug[/\\\\]Debug(Metal|Overlay|Window)[A-Za-z]*\\.(h|cpp)$"
+        "[/\\\\]debug[/\\\\]NamedValueTable\\.(h|cpp)$"
         "[/\\\\]debug[/\\\\]ImGui[A-Za-z]*\\.(h|cpp)$"
     )
         list(FILTER SENCHA_ENGINE_SOURCES EXCLUDE REGEX "${_pattern}")

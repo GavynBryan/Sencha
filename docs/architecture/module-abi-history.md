@@ -3105,6 +3105,17 @@ component, save, scene, cooked or wire format changes.
 
 ## v139
 
+The debug overlay has a look of its own and a whole-number scale. `DebugWindowDesc::DefaultSize` is
+the size at `debug.ui.scale` 1, and the overlay multiplies it. A panel takes a colour for text that
+means something from `DebugColors` (`debug/DebugOverlayColors.h`, new), in linear colour as the
+swapchain expects. `ImGuiDebugOverlay` takes the scale before its log, `FindDebugWindowRect` the
+spacing between windows, and `EngineConsoleBuiltins` gains `ReadDebugUiScale`. Also new:
+`debug/DebugOverlayStyle.h`, `debug/DebugOverlayToolbar.h`, `debug/DebugUiScale.h` and
+`math/SrgbColor.h`, the one sRGB conversion. No component, save, scene, cooked or wire format
+changes.
+
+## v140
+
 A wall an opening lies on is cut away under it. `RenderQueueItem` gains `OpeningCutMask`, a bit mask,
 and `IsDrawnInPart()`; `RenderQueue` gains `CutAtOpening` and `OpeningCuts()`, and `OutlineFrame`
 `CutAtOpenings`. New: `render/OpeningCut.h`, whose fields name what `w` holds
