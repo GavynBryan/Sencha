@@ -38,6 +38,7 @@
 #include <particles/ParticleSystem.h>
 #include <app/PresentationSettingsSystem.h>
 #include <render/post/CrtEffectCVars.h>
+#include <render/EngineMaterialShaders.h>
 #include <render/post/EnginePostEffects.h>
 
 #include <app/EngineVocabularyBindings.h>
@@ -1182,6 +1183,7 @@ int Engine::Run(Game& game)
     PostEffectTypes = PostEffectCatalog{};
     RegisterEnginePostEffects(PostEffectTypes);
     MaterialShaderTypes = MaterialShaderCatalog{};
+    RegisterEngineMaterialShaders(MaterialShaderTypes);
     RuntimeComponentSchemaState = WorldComponentSchema{};
     ReplicationLayoutState = ReplicationLayout{};
 

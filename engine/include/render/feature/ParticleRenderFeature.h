@@ -12,7 +12,7 @@ class ParticleRenderFeature : public IRenderFeature, public ISceneViewContent
 public:
     explicit ParticleRenderFeature(const RenderViewFrame& view);
 
-    [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::MainColor; }
+    [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::Blended; }
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
     void OnDraw(const RenderFrame& frame) override;
     void Teardown() override;

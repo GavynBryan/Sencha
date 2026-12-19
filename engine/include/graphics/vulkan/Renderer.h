@@ -38,6 +38,7 @@ class VulkanUploadContextService;
 class SdlWindow;
 struct PresentationDesc;
 struct RenderInstrumentation;
+struct RenderTargetView;
 
 //=============================================================================
 // Renderer
@@ -158,7 +159,8 @@ struct FrameContext
     // the scene scope closes. UINT32_MAX until then, and on a frame with none.
     std::uint32_t SceneColorBindless = UINT32_MAX;
     VkExtent2D SceneExtent{};
-    // Its depth, in the Post phase only. UINT32_MAX elsewhere, where it is written to.
+    // Its depth: in the Post phase, and in the Blended phase of a frame where a feature
+    // samples it. UINT32_MAX elsewhere, where it may be written to.
     std::uint32_t SceneDepthBindless = UINT32_MAX;
     // In the Screen phase only: what Output and the application UI drew, and the
     // presentation's image, which a feature there must write in full.
@@ -382,11 +384,20 @@ private:
     void WaitForDeviceIdle();
 
     [[nodiscard]] bool HasFeatureFor(RenderPhase phase, PresentationId presentation) const;
-    void RecordPresentationPhase(const FrameContext& context, RenderPhase phase, PresentationId presentation) const;
+    [[nodiscard]] bool AnySamplesSceneDepth(PresentationId presentation) const;
+    // Records the phase's features for one presentation and times them; nothing without any.
+    void RecordPresentationPhase(const FrameContext& context, RenderPhase phase, GpuScope timedAs,
+                                 PresentationId presentation) const;
+    // `context` with the presentation's depth laid out to be tested against and sampled.
+    [[nodiscard]] FrameContext WithReadableDepth(const FrameContext& context,
+                                                 const AcquiredPresentation& presentation) const;
 
     void RecordOffscreenPhase(const VulkanFrame& frame);
     // Leaves the frame's scene in `context` for the two phases after it.
-    void RecordScenePhase(FrameContext& context, const AcquiredPresentation& presentation);
+    void RecordScenePhases(FrameContext& context, const AcquiredPresentation& presentation);
+    // The blended surfaces in a scope of their own, over depth the opaque ones finished.
+    void RecordBlendedOverDepth(const FrameContext& context, const RenderTargetView& scene,
+                                const AcquiredPresentation& presentation) const;
     void RecordPostPhase(const FrameContext& context, const AcquiredPresentation& presentation);
     void RecordSwapchainPhases(const VulkanFrame& frame, const FrameContext& context,
                                const AcquiredPresentation& presentation);

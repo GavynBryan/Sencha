@@ -71,6 +71,9 @@ namespace VulkanBarriers
     // stencil, since a barrier naming stencil may not use a depth-only layout.
     [[nodiscard]] VkImageLayout DepthLayoutFor(DepthUse use, bool hasStencil);
 
+    // Orders a scope that loads a colour attachment after the one that wrote it.
+    void OrderColorAttachment(VkCommandBuffer commandBuffer, VkImage image);
+
     // Orders the next scopes' use of a depth image after everything the last ones did with
     // it, from `oldLayout` into DepthLayoutFor. A load or store op of DONT_CARE still
     // counts as a write.

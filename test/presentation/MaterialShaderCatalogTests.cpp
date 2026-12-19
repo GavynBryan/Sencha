@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <render/EngineMaterialShaders.h>
 #include <render/MaterialShaderCatalog.h>
 #include <shaders/kMeshForwardFragSpv.h>
 #include <shaders/kMeshForwardVertSpv.h>
@@ -51,4 +52,14 @@ TEST(MaterialShaderCatalog, AReplacedCatalogIsToldApartFromTheOneItReplaced)
     const std::uint64_t first = catalog.Stamp();
     catalog = MaterialShaderCatalog{};
     EXPECT_NE(catalog.Stamp(), first);
+}
+
+TEST(MaterialShaderCatalog, HoldsTheEnginesOwnShadersBeforeAGameAddsToIt)
+{
+    MaterialShaderCatalog catalog;
+    RegisterEngineMaterialShaders(catalog);
+    EXPECT_TRUE(catalog.Refusals().empty());
+    const MaterialShaderType* surface = catalog.Get(catalog.Find(kFluidSurfaceShaderName));
+    ASSERT_NE(surface, nullptr);
+    EXPECT_TRUE(surface->SamplesSceneDepth);
 }

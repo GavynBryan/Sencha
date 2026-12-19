@@ -30,7 +30,7 @@ class LinkedViewRenderFeature final : public IRenderFeature
 public:
     LinkedViewRenderFeature(LinkedViewFrame& state, RenderViewRecords& views);
 
-    // The content a view is made of, in the main view's resolved MainColor order.
+    // The content a view is made of, in the order the main view draws it.
     void SetContent(std::vector<ISceneViewContent*> content) { Content = std::move(content); }
 
     [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::Offscreen; }

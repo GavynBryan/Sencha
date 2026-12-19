@@ -35,6 +35,7 @@ enum class GpuScope : std::uint8_t
 {
     PhaseOffscreen,
     PhaseMainColor,
+    PhaseBlended,
     PhasePost,
     PhaseOutput,
     PhaseApplicationUi,

@@ -159,6 +159,14 @@ TEST(TargetSlotNeedsRebuild, RebuildsWhenTheReadKindChanges)
     EXPECT_TRUE(TargetSlotNeedsRebuild(built, wanted, true));
 }
 
+TEST(TargetSlotNeedsRebuild, RebuildsWhenTheDepthStartsBeingSampled)
+{
+    const RenderTargetDesc built = Desc(800, 600);
+    RenderTargetDesc wanted = built;
+    wanted.DepthSampler = reinterpret_cast<VkSampler>(std::uintptr_t{ 1 });
+    EXPECT_TRUE(TargetSlotNeedsRebuild(built, wanted, true));
+}
+
 TEST(TargetSlotNeedsRebuild, DoesNotBuildForAZeroExtent)
 {
     // A hidden panel zeroes its rect. Building a zero-sized image is invalid

@@ -7,7 +7,7 @@
 // the face it draws with -- has to be cooked ahead of time and committed, the
 // way editor/ui/.cooked already is. Re-run this after editing that content:
 //
-//   ctest --test-dir build -R CookEngineUiContent
+//   ctest --test-dir build -R CookEngineContent
 //
 // Skipped unless SENCHA_COOK_ROOT names the root to cook.
 

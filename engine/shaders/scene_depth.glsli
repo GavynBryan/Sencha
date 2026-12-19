@@ -1,0 +1,26 @@
+#ifndef SENCHA_SCENE_DEPTH_GLSLI
+#define SENCHA_SCENE_DEPTH_GLSLI
+
+// The opaque scene behind a blended fragment, for a material shader registered with
+// SamplesSceneDepth. Include mesh_view.glsli and mesh_material.glsli first.
+
+#include "clip_depth.glsli"
+
+// What stands behind it where the view has no depth to sample, as a linked view has not.
+const float METRES_WITH_NO_SCENE = 1.0e4;
+
+// How far past the fragment the eye's ray meets the opaque scene.
+float MetresToSceneBehind()
+{
+    if (frame.SceneDepthIndex == 0xFFFFFFFFu)
+        return METRES_WITH_NO_SCENE;
+    vec4 terms = frame.SceneDepthTerms;
+    float scene = texelFetch(BindlessTextures[frame.SceneDepthIndex], ivec2(gl_FragCoord.xy), 0).r;
+    float own = ViewZOfDepth(gl_FragCoord.z, terms);
+    float behind = max(own - ViewZOfDepth(scene, terms), 0.0);
+    // Along the view axis until here; a perspective ray runs aslant it.
+    bool perspective = terms.z != 0.0;
+    return perspective ? behind * distance(frame.ViewPositionTime.xyz, inWorldPos) / -own : behind;
+}
+
+#endif

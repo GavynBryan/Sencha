@@ -35,6 +35,7 @@ MaterialShaderId MaterialShaderCatalog::Register(const MaterialShaderDesc& desc)
 {
     return Add("material shader",
                MaterialShaderType{ .Name = std::string(desc.Name),
-                                   .FragmentSpirv = { desc.FragmentSpirv.begin(), desc.FragmentSpirv.end() } },
+                                   .FragmentSpirv = { desc.FragmentSpirv.begin(), desc.FragmentSpirv.end() },
+                                   .SamplesSceneDepth = desc.SamplesSceneDepth },
                InterfaceMismatch(desc.FragmentSpirv));
 }

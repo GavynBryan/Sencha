@@ -386,6 +386,20 @@ TEST(GoldenImage, ASubmergedViewFadesWithDistance)
     CheckScene({ .Name = "post_submerged", .Map = "levels/shadow_probe", .ExtraArgs = "+set render_host.post.submerged 1" });
 }
 
+// Still water: its depths darken, it whitens round the post, and the lights glint along it.
+TEST(GoldenImage, AFluidSurfaceShowsItsDepthFromAbove)
+{
+    CheckScene({ .Name = "fluid_surface_above", .Map = "levels/golden_fluid",
+                 .ExtraArgs = "+set render_host.camera.pose -2,2.2,3,0,-20" });
+}
+
+// The same from below: the room through the window overhead, and the mirrored depths around it.
+TEST(GoldenImage, AFluidSurfaceMirrorsItsDepthsFromBelow)
+{
+    CheckScene({ .Name = "fluid_surface_below", .Map = "levels/golden_fluid",
+                 .ExtraArgs = "+set render_host.camera.pose -1.5,-3,-10.3,-25,30" });
+}
+
 // The scanlines and the bent edges cross the authored UI as they cross the scene.
 TEST(GoldenImage, AScreenEffectRunsOverTheApplicationUi)
 {

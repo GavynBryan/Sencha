@@ -23,12 +23,15 @@ struct MaterialShaderDesc
 {
     std::string_view Name;
     std::span<const std::uint32_t> FragmentSpirv;
+    // It samples the scene's depth behind a blended surface, through scene_depth.glsli.
+    bool SamplesSceneDepth = false;
 };
 
 struct MaterialShaderType
 {
     std::string Name;
     std::vector<std::uint32_t> FragmentSpirv;
+    bool SamplesSceneDepth = false;
 };
 
 // Docs: docs/renderer/material-shaders.md.

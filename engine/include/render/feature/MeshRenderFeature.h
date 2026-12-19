@@ -8,11 +8,15 @@
 
 #include <memory>
 
+// Adds one pass's draws to the frame's counters, when they are being kept.
+void CountMeshDraws(const RenderInstrumentation* instrumentation, const MeshForwardPass::DrawStats& drawn);
+
 //=============================================================================
 // MeshRenderFeature
 //
 // IRenderFeature that draws all opaque meshes in the RenderQueue using the
-// mesh_forward shader. Runs in RenderPhase::MainColor. A thin wrapper that
+// mesh_forward shader. Runs in RenderPhase::MainColor; BlendedMeshRenderFeature
+// draws the rest of the queue through it. A thin wrapper that
 // holds the game's queue/caches/camera and drives a MeshForwardPass; the draw
 // itself lives in the pass so the editor can reuse it. The lighting bindings
 // are shared with the ShadowRenderFeature that renders the shadow targets; that
@@ -45,12 +49,16 @@ public:
     void RecordView(const RenderFrame& frame, std::size_t record, const RenderViewFrame& view,
                     SceneViewDraws& draws) override;
 
+    // The view's blended meshes, for BlendedMeshRenderFeature.
+    MeshForwardPass::DrawStats DrawBlended(const RenderFrame& frame, const RenderViewFrame& view);
+    [[nodiscard]] bool BlendedSamplesSceneDepth(const RenderViewFrame& view) const;
+
     // For the outline feature, which draws through the same pass and pipeline
     // layout. Good once this feature is set up.
     [[nodiscard]] MeshForwardPass& ForwardPass() { return Pass; }
 
 private:
-    void Draw(const RenderFrame& frame, const RenderViewFrame& view);
+    [[nodiscard]] MeshForwardPass::DrawContext ContextOf(const RenderViewFrame& view);
 
     const RenderViewFrame& View;
     StaticMeshCache* Meshes = nullptr;

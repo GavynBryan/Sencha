@@ -243,9 +243,9 @@ if(LEVEL_COOK_TEST_SOURCES AND TARGET level_authoring)
     # loads. Not a check -- a generator: a build with SENCHA_ENABLE_COOK off has
     # no cooker in it, so engine/assets/.cooked is committed and this is how it
     # is regenerated after editing the sources under engine/assets.
-    add_test(NAME CookEngineUiContent
+    add_test(NAME CookEngineContent
         COMMAND level_cook_tests --gtest_filter=CookContentRoot.Generate)
-    set_tests_properties(CookEngineUiContent PROPERTIES
+    set_tests_properties(CookEngineContent PROPERTIES
         ENVIRONMENT "SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/engine/assets")
 endif()
 

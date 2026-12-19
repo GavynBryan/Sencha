@@ -87,6 +87,19 @@ namespace VulkanBarriers
         TransitionImage(commandBuffer, t);
     }
 
+    void OrderColorAttachment(VkCommandBuffer commandBuffer, VkImage image)
+    {
+        ImageTransition t{};
+        t.Image = image;
+        t.OldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        t.NewLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        t.SrcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        t.DstStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        t.SrcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        t.DstAccess = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        TransitionImage(commandBuffer, t);
+    }
+
     VkImageLayout DepthLayoutFor(DepthUse use, bool hasStencil)
     {
         if (use == DepthUse::ReadOnly)

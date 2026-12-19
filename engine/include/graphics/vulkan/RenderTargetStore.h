@@ -73,6 +73,8 @@ struct RenderTargetDesc
     RenderTargetRead Read = RenderTargetRead::None;
     // Sampler for the bindless registration; ignored otherwise.
     VkSampler Sampler = VK_NULL_HANDLE;
+    // Set to sample the depth through the bindless set too, while it is laid out read-only.
+    VkSampler DepthSampler = VK_NULL_HANDLE;
     const char* DebugName = nullptr;
     RenderTargetLifetime Lifetime = RenderTargetLifetime::PerFrameInFlight;
 
@@ -109,6 +111,8 @@ struct RenderTargetView
     RenderTargetLifetime Lifetime = RenderTargetLifetime::PerFrameInFlight;
     // UINT32_MAX unless the descriptor asked for Bindless.
     std::uint32_t BindlessIndex = UINT32_MAX;
+    // UINT32_MAX unless the descriptor gave a DepthSampler.
+    std::uint32_t DepthBindlessIndex = UINT32_MAX;
 };
 
 // -- Policy, split out so it is testable without a device --------------------
@@ -140,6 +144,7 @@ struct RenderTargetView
         || built.Extent.height != wanted.Extent.height
         || built.ColorFormat != wanted.ColorFormat
         || built.DepthFormat != wanted.DepthFormat
+        || built.DepthSampler != wanted.DepthSampler
         || built.Read != wanted.Read
         || built.Lifetime != wanted.Lifetime;
 }
@@ -188,6 +193,7 @@ private:
         ImageHandle Color;
         ImageHandle Depth;
         BindlessImageIndex Bindless;
+        BindlessImageIndex DepthBindless;
         RenderTargetAccess ColorAccess;
         // The descriptor these images were built for.
         RenderTargetDesc Built;
@@ -206,6 +212,10 @@ private:
     [[nodiscard]] std::uint32_t CurrentSlotIndexOf(const Target& target) const;
     [[nodiscard]] RenderTargetView ViewOf(RenderTargetId id, const Slot& slot);
     void BuildSlot(Slot& slot, const RenderTargetDesc& desc);
+    [[nodiscard]] ImageHandle BuildDepth(const RenderTargetDesc& desc);
+    // The slot's images where the bindless set can read them, each if its descriptor asks.
+    [[nodiscard]] bool RegisterReads(Slot& slot, const RenderTargetDesc& desc);
+    void Unregister(BindlessImageIndex& index);
     void ReleaseSlot(Slot& slot);
 
     RendererServices Services{};

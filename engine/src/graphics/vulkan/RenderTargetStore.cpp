@@ -123,13 +123,17 @@ void RenderTargetStore::SetExtent(RenderTargetId id, VkExtent2D extent)
         target->Desc.Extent = extent;
 }
 
+void RenderTargetStore::Unregister(BindlessImageIndex& index)
+{
+    if (index.IsValid())
+        Services.Descriptors->UnregisterSampledImage(index);
+    index = {};
+}
+
 void RenderTargetStore::ReleaseSlot(Slot& slot)
 {
-    if (slot.Bindless.IsValid())
-    {
-        Services.Descriptors->UnregisterSampledImage(slot.Bindless);
-        slot.Bindless = {};
-    }
+    Unregister(slot.Bindless);
+    Unregister(slot.DepthBindless);
     if (!slot.Color.IsNull())
     {
         Services.Images->Destroy(slot.Color);
@@ -161,47 +165,58 @@ void RenderTargetStore::BuildSlot(Slot& slot, const RenderTargetDesc& desc)
     color.AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     color.DebugName = desc.DebugName != nullptr ? desc.DebugName : "render_target_color";
     slot.Color = Services.Images->Create(color);
-    if (slot.Color.IsNull())
+    if (desc.DepthFormat != VK_FORMAT_UNDEFINED && !slot.Color.IsNull())
+        slot.Depth = BuildDepth(desc);
+
+    const bool depthMissing = desc.DepthFormat != VK_FORMAT_UNDEFINED && slot.Depth.IsNull();
+    if (slot.Color.IsNull() || depthMissing || !RegisterReads(slot, desc))
+    {
+        ReleaseSlot(slot);
         return;
-
-    if (desc.DepthFormat != VK_FORMAT_UNDEFINED)
-    {
-        ImageCreateInfo depth;
-        depth.Format = desc.DepthFormat;
-        depth.Extent = desc.Extent;
-        depth.Usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
-        // Both aspects for a combined format, or the stencil half is created
-        // without a view and a pass that clips through it falls back to a
-        // rectangle without saying so.
-        depth.AspectMask = FormatHasStencil(desc.DepthFormat)
-            ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
-            : VK_IMAGE_ASPECT_DEPTH_BIT;
-        // Named after its target: every depth image sharing one label makes a
-        // capture unreadable the moment a second viewport exists.
-        const std::string depthName =
-            std::string(desc.DebugName != nullptr ? desc.DebugName : "render_target")
-            + "_depth";
-        depth.DebugName = depthName.c_str();
-        slot.Depth = Services.Images->Create(depth);
-        if (slot.Depth.IsNull())
-        {
-            ReleaseSlot(slot);
-            return;
-        }
-    }
-
-    if (desc.Read == RenderTargetRead::Bindless && desc.Sampler != VK_NULL_HANDLE)
-    {
-        slot.Bindless = Services.Descriptors->RegisterSampledImage(slot.Color, desc.Sampler);
-        if (!slot.Bindless.IsValid())
-        {
-            ReleaseSlot(slot);
-            return;
-        }
     }
 
     slot.ColorAccess = {};
     slot.Built = desc;
+}
+
+ImageHandle RenderTargetStore::BuildDepth(const RenderTargetDesc& desc)
+{
+    ImageCreateInfo depth;
+    depth.Format = desc.DepthFormat;
+    depth.Extent = desc.Extent;
+    depth.Usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    if (desc.DepthSampler != VK_NULL_HANDLE)
+        depth.Usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
+    // Both aspects for a combined format, or the stencil half is created
+    // without a view and a pass that clips through it falls back to a
+    // rectangle without saying so.
+    depth.AspectMask = FormatHasStencil(desc.DepthFormat)
+        ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)
+        : VK_IMAGE_ASPECT_DEPTH_BIT;
+    // Named after its target: every depth image sharing one label makes a
+    // capture unreadable the moment a second viewport exists.
+    const std::string depthName =
+        std::string(desc.DebugName != nullptr ? desc.DebugName : "render_target")
+        + "_depth";
+    depth.DebugName = depthName.c_str();
+    return Services.Images->Create(depth);
+}
+
+bool RenderTargetStore::RegisterReads(Slot& slot, const RenderTargetDesc& desc)
+{
+    if (desc.Read == RenderTargetRead::Bindless && desc.Sampler != VK_NULL_HANDLE)
+    {
+        slot.Bindless = Services.Descriptors->RegisterSampledImage(slot.Color, desc.Sampler);
+        if (!slot.Bindless.IsValid())
+            return false;
+    }
+    if (desc.DepthSampler != VK_NULL_HANDLE && !slot.Depth.IsNull())
+    {
+        slot.DepthBindless = Services.Descriptors->RegisterSampledImage(slot.Depth, desc.DepthSampler);
+        if (!slot.DepthBindless.IsValid())
+            return false;
+    }
+    return true;
 }
 
 std::optional<RenderTargetView> RenderTargetStore::Acquire(RenderTargetId id)
@@ -235,6 +250,7 @@ RenderTargetView RenderTargetStore::ViewOf(RenderTargetId id, const Slot& slot)
         .Extent = slot.Built.Extent,
         .Lifetime = slot.Built.Lifetime,
         .BindlessIndex = slot.Bindless.IsValid() ? slot.Bindless.Value : UINT32_MAX,
+        .DepthBindlessIndex = slot.DepthBindless.IsValid() ? slot.DepthBindless.Value : UINT32_MAX,
     };
 }
 

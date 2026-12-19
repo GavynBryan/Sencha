@@ -2,12 +2,31 @@
   "version": 10,
   "sources": [
     {
+      "source": "textures/engine/ripples.png",
+      "id": "7b1e4c902fd863a5",
+      "input_fingerprint": "f50ac5da0f37fbcd",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "499279",
+      "mtime": "-4639954544856748424",
+      "meta_size": "125",
+      "meta_mtime": "-4639954512810775393",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/ripples.png",
+          "id": "7b1e4c902fd863a5",
+          "file": ".cooked/textures/engine/ripples.png.stex",
+          "type": "Texture",
+          "hash": "9eb871fc7367afbd"
+        }
+      ]
+    },
+    {
       "source": "ui/fonts/Inter-Regular.ttf",
       "id": "0bddd1697d473b3b",
       "input_fingerprint": "c694bb143377f2be",
       "cook_identity": "9ef2365382486487",
       "size": "411640",
-      "mtime": "-4642907844170268407",
+      "mtime": "-4639971263265114528",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -26,19 +45,19 @@
       "input_fingerprint": "df92bd00dcd2c9a5",
       "cook_identity": "4765341e77032c66",
       "size": "2241",
-      "mtime": "-4642883477384938667",
+      "mtime": "-4639971263265114528",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "ui/base.rcss",
           "size": "250",
-          "mtime": "-4642883477397283162"
+          "mtime": "-4639971263265869622"
         },
         {
           "source": "ui/pause.rcss",
           "size": "5016",
-          "mtime": "-4642883474090356733"
+          "mtime": "-4639971263265114528"
         }
       ],
       "artifacts": [
@@ -57,19 +76,19 @@
       "input_fingerprint": "8be798cb67413049",
       "cook_identity": "4765341e77032c66",
       "size": "1302",
-      "mtime": "-4642883477384990336",
+      "mtime": "-4639971263265114528",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "ui/base.rcss",
           "size": "250",
-          "mtime": "-4642883477397283162"
+          "mtime": "-4639971263265869622"
         },
         {
           "source": "ui/pause.rcss",
           "size": "5016",
-          "mtime": "-4642883474090356733"
+          "mtime": "-4639971263265114528"
         }
       ],
       "artifacts": [

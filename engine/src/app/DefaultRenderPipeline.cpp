@@ -19,6 +19,7 @@
 #include <render/feature/DebugLineRenderFeature.h>
 #include <render/feature/LinkedViewCompositeFeature.h>
 #include <render/feature/LinkedViewRenderFeature.h>
+#include <render/feature/BlendedMeshRenderFeature.h>
 #include <render/feature/MeshRenderFeature.h>
 #include <render/feature/OutlineRenderFeature.h>
 #include <render/feature/OutputRenderFeature.h>
@@ -133,9 +134,8 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     //                    MainColor samples it.
     //   mesh   -> sky    within MainColor the background fills the view with
     //                    no depth test, so it records first.
-    //   mesh   -> particle meshes  opaque mesh particles write depth before the
-    //                    meshes' blended surfaces test against it; they need
-    //                    the background drawn, so they follow the sky.
+    //   mesh   -> particle meshes  opaque mesh particles need the background
+    //                    drawn, so they follow the sky.
     //   lines  -> mesh   depth-tested debug lines need the scene's depth.
     //   lines  -> output a diagnostic keeps its exact colour, so it draws over
     //                    the scene after the transform rather than through it.
@@ -168,6 +168,12 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
             main, *Meshes, *Materials, bindings, SkinnedMeshes, SkinnedPoses, &ProbeVolumes),
         FeatureRegistration{ .Id = kMesh, .DependsOn = kMeshDeps });
 
+    static constexpr std::string_view kBlendedMeshes = "runtime_blended_meshes";
+    static constexpr std::array<std::string_view, 1> kBlendedMeshDeps{ kMesh };
+    BlendedMeshRenderFeature* blendedMeshes = graphics.MainRenderer.StageFeature(
+        std::make_unique<BlendedMeshRenderFeature>(main, *mesh),
+        FeatureRegistration{ .Id = kBlendedMeshes, .DependsOn = kBlendedMeshDeps });
+
     // Takes the mesh feature's pass by reference, and writes its mask before the
     // post feature so the frame it leaves behind is the one the chain sees.
     static constexpr std::string_view kOutline = "runtime_outline";
@@ -182,9 +188,8 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
         std::make_unique<ParticleMeshRenderFeature>(main),
         FeatureRegistration{ .Id = kParticleMeshes, .DependsOn = kParticleMeshDeps });
 
-    // After the meshes, so particles test against the scene's depth and blend
-    // over every surface, the blended ones included.
-    static constexpr std::array<std::string_view, 1> kParticleDeps{ kMesh };
+    // Particles blend over every surface, the blended meshes included.
+    static constexpr std::array<std::string_view, 1> kParticleDeps{ kBlendedMeshes };
     ParticleRenderFeature* particles = graphics.MainRenderer.StageFeature(
         std::make_unique<ParticleRenderFeature>(main),
         FeatureRegistration{ .Id = "runtime_particles", .DependsOn = kParticleDeps });
@@ -242,18 +247,19 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     // The pointers are only compared until the commit succeeds.
     const std::pair<const IRenderFeature*, ISceneViewContent*> content[] = {
         { sky, sky }, { particleMeshes, particleMeshes }, { surfaces, surfaces }, { mesh, mesh },
-        { particles, particles },
+        { blendedMeshes, blendedMeshes }, { particles, particles },
     };
     if (!graphics.MainRenderer.CommitStagedFeatures())
         return false;
 
     // A linked view draws what the main view draws, in the order the resolver
-    // gave the MainColor features, so that order has one owner.
+    // gave the scene's features, so that order has one owner.
     std::vector<ISceneViewContent*> ordered;
-    for (const IRenderFeature* feature : graphics.MainRenderer.FeaturesInPhase(RenderPhase::MainColor))
-        for (const auto& [owner, drawn] : content)
-            if (owner == feature)
-                ordered.push_back(drawn);
+    for (const RenderPhase phase : { RenderPhase::MainColor, RenderPhase::Blended })
+        for (const IRenderFeature* feature : graphics.MainRenderer.FeaturesInPhase(phase))
+            for (const auto& [owner, drawn] : content)
+                if (owner == feature)
+                    ordered.push_back(drawn);
     linkedViews->SetContent(std::move(ordered));
 
     // Probe residency shares the lighting set: it swaps binding-2 slots as

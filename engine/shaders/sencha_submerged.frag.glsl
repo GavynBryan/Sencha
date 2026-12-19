@@ -3,11 +3,10 @@
 // The view from inside a fluid; its params are SubmergedEffectParams::ToParams.
 
 #include "post_effect.glsli"
+#include "fluid_light.glsli"
 
 // How much less of the fluid's own colour is lost than of the others, so it carries furthest.
 const float kOwnColourKept = 0.6;
-// The fluid is brighter toward the surface than straight down.
-const float kLightFromBelow = 0.5;
 // The sway dies away this close to the picture's edge, past which there is nothing to show.
 const float kStillEdge = 0.08;
 
@@ -41,7 +40,6 @@ void main()
     vec3 lost = post.params[0].a * (1.0 - kOwnColourKept * own);
     vec3 left = exp(-lost * MetresOfFluid(position));
 
-    float lookingUp = 0.5 + 0.5 * dot(normalize(position), post.params[1].xyz);
-    vec3 fluid = colour * mix(kLightFromBelow, 1.0, lookingUp);
+    vec3 fluid = colour * FluidLightToward(dot(normalize(position), post.params[1].xyz));
     outColor = vec4(mix(scene.rgb, mix(fluid, scene.rgb, left), post.weight), scene.a);
 }

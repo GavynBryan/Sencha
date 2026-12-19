@@ -159,6 +159,19 @@ TEST_F(FluidVolumeCookTest, TheTopOfTheBrushIsDrawnByTheVolumesOwnEntity)
     }
 }
 
+// The engine's water is in no project's content.
+TEST_F(FluidVolumeCookTest, ASurfaceMayWearAnEngineMaterial)
+{
+    (void)Pool(Transform3f::Identity(),
+               WithTopPainted(BrushOps::MakeBox(kHalf), "asset://materials/engine/water.smat"));
+    const DocumentCookResult result = Cook();
+    ASSERT_TRUE(result.Success) << result.Error;
+    const std::optional<SmapEntityRecord> pool = CookedPool();
+    ASSERT_TRUE(pool.has_value());
+    EXPECT_NE(JsonStringify(*FindCookedComponent(*pool, "StaticMesh")->Find("materials")).find("engine/water.smat"),
+              std::string::npos);
+}
+
 TEST_F(FluidVolumeCookTest, ABoxLyingOnItsSideDrawsWhicheverFaceIsUp)
 {
     Transform3f transform = Transform3f::Identity();
@@ -189,7 +202,8 @@ TEST_F(FluidVolumeCookTest, AVolumeThatAlreadyDrawsAMeshHasNoPlaceForItsSurface)
     Entities().AddComponent(pool, StaticMeshComponent{});
     Doc.GetScene().RefreshDerivedTransforms();
     std::string reason;
-    EXPECT_TRUE(CookFluidSurfaceFaces(Doc.GetScene(), pool, Doc.GetDefaultMaterial(), reason).empty());
+    EXPECT_TRUE(CookFluidSurfaceFaces(Doc.GetScene(), pool, BrushEvaluationPolicy::Cook(), Doc.GetDefaultMaterial(), reason)
+                    .empty());
     EXPECT_NE(reason.find("already has a Static Mesh"), std::string::npos) << reason;
 }
 

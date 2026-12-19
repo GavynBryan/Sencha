@@ -77,6 +77,7 @@ layout(set = 0, binding = 0) uniform MeshView
     vec4 ViewPositionTime;  // w: CameraRenderData::TimeSeconds, what materials animate on
     vec4 AmbientSky;
     vec4 AmbientGround;
+    vec4 SceneDepthTerms; // DepthTermsOf the view's projection
     float DiffuseWrap;
     float MinAmbient;
     float ShadowDarkness;
@@ -103,7 +104,7 @@ layout(set = 0, binding = 0) uniform MeshView
     GpuProbeVolume ProbeVolumes[MAX_PROBE_VOLUMES];
     uint DebugView;
     uint OutlineStyleSlot; // the outline mask pass's slot; 0 in every other pass
-    uint DebugViewPad1;
+    uint SceneDepthIndex;  // the scene's depth, while a blended surface may sample it; else 0xFFFFFFFF
     uint DebugViewPad2;
     GpuLightImage LightImages[MAX_LIGHT_IMAGES];
     OpeningCut OpeningCuts[MAX_OPENING_CUTS];

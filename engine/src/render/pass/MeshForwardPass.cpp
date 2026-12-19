@@ -12,6 +12,7 @@
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
+#include <render/CameraProjection.h>
 #include <render/EyeRelativeViewProjection.h>
 #include <shaders/kMeshForwardFragClipDiscardSpv.h>
 #include <shaders/kMeshForwardFragLightImagesClipDiscardSpv.h>
@@ -184,8 +185,10 @@ static_assert(offsetof(MeshViewUniforms, AmbientSky)
               == offsetof(MeshViewUniforms, ViewPositionTime) + sizeof(Vec4));
 static_assert(offsetof(MeshViewUniforms, AmbientGround)
               == offsetof(MeshViewUniforms, AmbientSky) + sizeof(Vec4));
-static_assert(offsetof(MeshViewUniforms, DiffuseWrap)
+static_assert(offsetof(MeshViewUniforms, SceneDepthTerms)
               == offsetof(MeshViewUniforms, AmbientGround) + sizeof(Vec4));
+static_assert(offsetof(MeshViewUniforms, DiffuseWrap)
+              == offsetof(MeshViewUniforms, SceneDepthTerms) + 4 * sizeof(float));
 static_assert(offsetof(MeshViewUniforms, LightCount)
               == offsetof(MeshViewUniforms, DiffuseWrap) + 4 * sizeof(float));
 // LightCount, LightImageCount and two pads fill one 16-byte slot, so the light array lands
@@ -234,7 +237,7 @@ static_assert(offsetof(GpuSpotShadow, SamplingParams) == 80);
 static_assert(sizeof(GpuPointShadow) == 32);
 static_assert(offsetof(GpuPointShadow, PositionFar) == 0);
 static_assert(offsetof(GpuPointShadow, Params) == 16);
-static_assert(sizeof(MeshViewUniforms) == 7632);
+static_assert(sizeof(MeshViewUniforms) == 7648);
 static_assert(offsetof(GpuLight, PositionRange) == 0);
 static_assert(offsetof(GpuLight, DirectionCone) == 16);
 static_assert(offsetof(GpuLight, ColorIntensity) == 32);
@@ -567,7 +570,7 @@ bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overd
 }
 #endif
 
-bool MeshForwardPass::EnsureVariant(const FrameContext& frame, std::size_t inPart, std::size_t images, bool transparent)
+bool MeshForwardPass::EnsureVariant(const FrameContext& frame, std::size_t inPart, std::size_t images, bool blended)
 {
     if (ActiveOutlineSlot != 0)
         return EnsureOutlineMaskPipelines(frame, inPart);
@@ -575,7 +578,7 @@ bool MeshForwardPass::EnsureVariant(const FrameContext& frame, std::size_t inPar
     if (ActiveDebugView != RenderDebugView::None)
         return EnsureDebugPipelines(frame, ActiveDebugView == RenderDebugView::Overdraw, inPart, images);
 #endif
-    return EnsurePipelines(frame, inPart, images) && (!transparent || EnsureTransparentPipelines(frame, inPart, images));
+    return blended ? EnsureTransparentPipelines(frame, inPart, images) : EnsurePipelines(frame, inPart, images);
 }
 
 void MeshForwardPass::RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const
@@ -585,37 +588,43 @@ void MeshForwardPass::RecordOnDemandBuild(OnDemandFamilyState& family, bool buil
         Log->Error("{}", failure);
 }
 
-bool MeshForwardPass::EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool wantTransparent)
+bool MeshForwardPass::EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool blended)
 {
     ActiveLightImages = 0;
-    if (!EnsureVariant(frame, 0, 0, wantTransparent))
+    if (!EnsureVariant(frame, 0, 0, blended))
         return false;
 
+    // Either half may be the first to need one of these, so each builds for both.
+    const auto ensureBothHalves = [&](std::size_t inPart, std::size_t images) {
+        return EnsureVariant(frame, inPart, images, false) && EnsureVariant(frame, inPart, images, true);
+    };
     const bool drawnInPartMayDraw = ctx.Queue.HasItemsDrawnInPart() || ctx.Queue.LinksActive();
-    // A straddling half may be transparent, so the warm-up builds both families.
     if (drawnInPartMayDraw && DrawnInPartFamily != OnDemandFamilyState::Failed)
-        RecordOnDemandBuild(DrawnInPartFamily, EnsureDrawnInPartShaders() && EnsureVariant(frame, 1, 0, true),
+        RecordOnDemandBuild(DrawnInPartFamily, EnsureDrawnInPartShaders() && ensureBothHalves(1, 0),
                             "The pipelines for meshes drawn in part did not build; halves of meshes straddling links draw "
                             "whole, and so do the walls links' openings lie on");
 
     if (LightImageVariantOf(ctx.Lights) == 0 || LightImageFamily == OnDemandFamilyState::Failed)
         return true;
-    const bool built = EnsureLightImageShaders() && EnsureVariant(frame, 0, 1, true)
-                    && (DrawnInPartFamily != OnDemandFamilyState::Ready || EnsureVariant(frame, 1, 1, true));
+    const bool built = EnsureLightImageShaders() && ensureBothHalves(0, 1)
+                    && (DrawnInPartFamily != OnDemandFamilyState::Ready || ensureBothHalves(1, 1));
     RecordOnDemandBuild(LightImageFamily, built,
                         "The light image pipelines did not build; light carried through links is not drawn");
     ActiveLightImages = built ? 1u : 0u;
     return true;
 }
 
-std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(
-    const CameraRenderData& camera, const RenderLightSet& lights, std::span<const OpeningCut> cuts)
+std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(const FrameContext& frame, const DrawContext& ctx)
 {
+    const RenderLightSet& lights = ctx.Lights;
+    const std::span<const OpeningCut> cuts = ctx.Queue.OpeningCuts();
     MeshViewUniforms uniforms{};
-    const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
+    const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(ctx.Camera);
     uniforms.EyeRelativeViewProjection = eyeView.Matrix;
     uniforms.ViewPositionTime = eyeView.Eye;
-    uniforms.ViewPositionTime.W = static_cast<float>(camera.TimeSeconds);
+    uniforms.ViewPositionTime.W = static_cast<float>(ctx.Camera.TimeSeconds);
+    uniforms.SceneDepthTerms = DepthTermsOf(ctx.Camera.Projection);
+    uniforms.SceneDepthIndex = frame.SceneDepthBindless;
     uniforms.AmbientSky = Vec4(lights.AmbientSky.X, lights.AmbientSky.Y, lights.AmbientSky.Z, 0.0f);
     uniforms.AmbientGround = Vec4(lights.AmbientGround.X, lights.AmbientGround.Y, lights.AmbientGround.Z, 0.0f);
     uniforms.DiffuseWrap = lights.DiffuseWrap;
@@ -687,43 +696,24 @@ std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(
     return allocation.Offset;
 }
 
-uint32_t MeshForwardPass::BindInstanceStream(const FrameContext& frame,
-                                             const RenderQueue& queue)
+uint32_t MeshForwardPass::BindInstanceStream(const FrameContext& frame, std::span<const RenderQueueItem> items,
+                                             std::span<const uint32_t> order)
 {
-    const std::vector<RenderQueueItem>& items = queue.Opaque();
-    const std::vector<uint32_t>& order = queue.OpaqueOrder();
-    const std::vector<RenderQueueItem>& transparent = queue.Transparent();
-
-    // A short grant is a prefix of the draw order, not a gap in it: draws
-    // index instances by queue position, and every run left over would need
-    // slice space that the short grant just proved is gone. Transparent
-    // instances sit at the tail, after every opaque one, so they are also the
-    // first to be clipped -- effects drop before world geometry does.
-    auto stream = Scratch->AllocateVertexElements(
-        static_cast<uint32_t>(order.size() + TransparentOrder.size()),
-        sizeof(MeshInstanceData),
+    const auto stream = Scratch->AllocateVertexElements(
+        static_cast<uint32_t>(order.size()), sizeof(MeshInstanceData),
         ActiveOutlineSlot != 0 ? ScratchTag::OutlineInstanceData : ScratchTag::ForwardInstanceData);
     if (!stream.IsValid())
         return 0;
 
-    const uint32_t opaqueCount =
-        std::min(stream.Count, static_cast<uint32_t>(order.size()));
-    MeshInstanceData* instances = static_cast<MeshInstanceData*>(stream.Grant.Mapped);
-    for (uint32_t i = 0; i < opaqueCount; ++i)
+    auto* instances = static_cast<MeshInstanceData*>(stream.Grant.Mapped);
+    for (uint32_t i = 0; i < stream.Count; ++i)
     {
         const RenderQueueItem& item = items[order[i]];
         instances[i].World = InstanceWorldWithClipPlane(item.WorldMatrix, DrawnClipPlane(item)).Transposed();
         instances[i].LightmapScaleBias = item.LightmapScaleBias;
     }
-    for (uint32_t i = opaqueCount; i < stream.Count; ++i)
-    {
-        const RenderQueueItem& item =
-            transparent[TransparentOrder[i - opaqueCount]];
-        instances[i].World = InstanceWorldWithClipPlane(item.WorldMatrix, DrawnClipPlane(item)).Transposed();
-        instances[i].LightmapScaleBias = item.LightmapScaleBias;
-    }
 
-    VkBuffer instanceBuffer = Buffers->GetBuffer(stream.Grant.Buffer);
+    const VkBuffer instanceBuffer = Buffers->GetBuffer(stream.Grant.Buffer);
     vkCmdBindVertexBuffers(frame.Cmd, 1, 1, &instanceBuffer, &stream.Grant.Offset);
     return stream.Count;
 }
@@ -865,7 +855,7 @@ void MeshForwardPass::RecordItem(const FrameContext& frame, const DrawContext& c
     // Layout-scoped, so independent of whatever the submitter decides to rebind.
     const MeshPushConstants push = MakePushConstants(*material, item, ctx.Tint, ctx.Materials.TargetTextures());
     vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
-    ++LastStats.MaterialSwitches;
+    ++Stats.MaterialSwitches;
 
     const StaticMeshSection& section = mesh->Sections[item.SectionIndex];
     MeshDrawCommand draw{};
@@ -877,53 +867,6 @@ void MeshForwardPass::RecordItem(const FrameContext& frame, const DrawContext& c
     draw.InstanceCount = instanceCount;
     draw.FirstInstance = firstInstance;
     Submitter.Submit(frame.Cmd, draw);
-}
-
-void MeshForwardPass::PublishTally()
-{
-    const MeshDrawTally& tally = Submitter.Tally();
-    LastStats.DrawCalls = tally.Draws;
-    LastStats.Triangles = tally.Triangles;
-    LastStats.PipelineSwitches = tally.PipelineBinds;
-}
-
-void MeshForwardPass::DrawRuns(const FrameContext& frame, const DrawContext& ctx,
-                               uint32_t streamedInstances)
-{
-    const std::vector<RenderQueueItem>& items = ctx.Queue.Opaque();
-    const std::vector<uint32_t>& order = ctx.Queue.OpaqueOrder();
-
-    // BindFrameState and the instance stream have just been bound, so nothing
-    // this submitter recorded on an earlier frame still describes the buffer.
-    Submitter.ClearTally();
-    Submitter.Invalidate();
-
-    for (const RenderQueueRun& run : ctx.Queue.OpaqueRuns())
-    {
-        if (run.First >= streamedInstances)
-            continue;
-        RecordItem(frame, ctx, items[order[run.First]], false, run.First,
-                   std::min(run.Count, streamedInstances - run.First));
-    }
-    PublishTally();
-}
-
-void MeshForwardPass::RecordTransparentItems(const FrameContext& frame,
-                                             const DrawContext& ctx,
-                                             uint32_t streamedInstances)
-{
-    const std::vector<RenderQueueItem>& items = ctx.Queue.Transparent();
-    const uint32_t opaqueCount = static_cast<uint32_t>(ctx.Queue.OpaqueOrder().size());
-
-    for (uint32_t position = 0; position < TransparentOrder.size(); ++position)
-    {
-        // Past the streamed grant there is no instance data to read.
-        const uint32_t instanceIndex = opaqueCount + position;
-        if (instanceIndex >= streamedInstances)
-            break;
-        RecordItem(frame, ctx, items[TransparentOrder[position]], true, instanceIndex, 1);
-    }
-    PublishTally();
 }
 
 void MeshForwardPass::DrawOutlineMask(const FrameContext& frame, const CameraRenderData& camera,
@@ -944,61 +887,60 @@ void MeshForwardPass::DrawOutlineMask(const FrameContext& frame, const CameraRen
 
 void MeshForwardPass::Draw(const FrameContext& frame, const DrawContext& ctx)
 {
-    const DrawToken token = DrawOpaque(frame, ctx);
-    DrawTransparent(frame, ctx, token);
+    DrawOpaque(frame, ctx);
+    DrawBlended(frame, ctx);
 }
 
-MeshForwardPass::DrawToken MeshForwardPass::DrawOpaque(const FrameContext& frame,
-                                                       const DrawContext& ctx)
+uint32_t MeshForwardPass::BeginHalf(const FrameContext& frame, const DrawContext& ctx,
+                                    std::span<const RenderQueueItem> items, std::span<const uint32_t> order,
+                                    bool blended)
 {
-    const CameraRenderData& camera = ctx.Camera;
-    const RenderLightSet& lights = ctx.Lights;
-    const RenderQueue& queue = ctx.Queue;
-    LastStats = DrawStats{
-        .QueueItems = static_cast<uint32_t>(queue.OpaqueOrder().size()
-                                            + queue.Transparent().size()),
-    };
+    Stats = DrawStats{ .QueueItems = static_cast<uint32_t>(order.size()) };
+    if (PipelineLayout == VK_NULL_HANDLE || frame.DepthFormat == VK_FORMAT_UNDEFINED || order.empty())
+        return 0;
 
-    if (PipelineLayout == VK_NULL_HANDLE || frame.DepthFormat == VK_FORMAT_UNDEFINED)
-        return DrawToken{};
-    if (queue.OpaqueOrder().empty() && queue.Transparent().empty())
-        return DrawToken{};
-
-    // Back-to-front for this view. Per call rather than per frame: a host may
-    // replay one queue under several cameras, and the order belongs to each.
-    BuildTransparentOrder(queue.Transparent(), camera.Position, TransparentOrder, TransparentKeys);
-
-    // Past this point the pass has work, so every early return is a frame
-    // that renders none of it.
-    const auto giveUp = [this]
-    {
-        LastStats.Skipped = true;
-        LastStats.InstancesDropped = LastStats.QueueItems;
-        PublishDropped(LastStats.QueueItems, true);
-        return DrawToken{};
-    };
-    // The transparent family only has to exist when something blends.
-    const bool wantTransparent = !TransparentOrder.empty();
     ActiveOutlineSlot = ctx.OutlineStyleSlot;
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
-    ActiveDebugView = ActiveOutlineSlot != 0 ? RenderDebugView::None : lights.DebugView;
+    ActiveDebugView = ActiveOutlineSlot != 0 ? RenderDebugView::None : ctx.Lights.DebugView;
 #endif
-    if (!EnsureFamilies(frame, ctx, wantTransparent))
-        return giveUp();
+    const std::optional<VkDeviceSize> uniformOffset =
+        EnsureFamilies(frame, ctx, blended) ? UploadViewUniforms(frame, ctx) : std::nullopt;
+    const uint32_t streamed = uniformOffset.has_value() ? BindInstanceStream(frame, items, order) : 0;
 
-    const std::optional<VkDeviceSize> uniformOffset = UploadViewUniforms(camera, lights, queue.OpeningCuts());
-    if (!uniformOffset.has_value())
-        return giveUp();
-    const uint32_t streamed = BindInstanceStream(frame, queue);
+    // Whatever could not be carried goes unrendered this frame, and is counted
+    // rather than silently missing from the image.
+    Stats.Skipped = streamed == 0;
+    Stats.InstancesDropped = Stats.QueueItems - streamed;
+    PublishDropped(Stats.InstancesDropped, Stats.Skipped);
     if (streamed == 0)
-        return giveUp();
-    // Whatever the slice could not carry goes unrendered this frame, and is
-    // counted rather than silently missing from the image.
-    LastStats.InstancesDropped = LastStats.QueueItems - streamed;
-    PublishDropped(LastStats.InstancesDropped, false);
+        return 0;
 
     BindFrameState(frame, *uniformOffset);
+    // Whatever an earlier half or another feature bound describes nothing now.
+    Submitter.ClearTally();
+    Submitter.Invalidate();
+    return streamed;
+}
+
+MeshForwardPass::DrawStats MeshForwardPass::FinishHalf()
+{
+    const MeshDrawTally& tally = Submitter.Tally();
+    Stats.DrawCalls = tally.Draws;
+    Stats.Triangles = tally.Triangles;
+    Stats.PipelineSwitches = tally.PipelineBinds;
+    return Stats;
+}
+
+MeshForwardPass::DrawStats MeshForwardPass::DrawOpaque(const FrameContext& frame, const DrawContext& ctx)
+{
+    const std::vector<RenderQueueItem>& items = ctx.Queue.Opaque();
+    const std::vector<uint32_t>& order = ctx.Queue.OpaqueOrder();
+    const uint32_t streamed = BeginHalf(frame, ctx, items, order, false);
+    if (streamed == 0)
+        return Stats;
+
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
+    // Overdraw adds one fragment at a time, from black.
     if (ActiveDebugView == RenderDebugView::Overdraw)
     {
         VkClearAttachment clear{};
@@ -1011,20 +953,44 @@ MeshForwardPass::DrawToken MeshForwardPass::DrawOpaque(const FrameContext& frame
         vkCmdClearAttachments(frame.Cmd, 1, &clear, 1, &rect);
     }
 #endif
-    DrawRuns(frame, ctx, streamed);
-    return DrawToken{ .Valid = true, .StreamedInstances = streamed };
+    for (const RenderQueueRun& run : ctx.Queue.OpaqueRuns())
+    {
+        if (run.First < streamed)
+            RecordItem(frame, ctx, items[order[run.First]], false, run.First,
+                       std::min(run.Count, streamed - run.First));
+    }
+    return FinishHalf();
 }
 
-void MeshForwardPass::DrawTransparent(const FrameContext& frame,
-                                      const DrawContext& ctx,
-                                      const DrawToken& token)
+MeshForwardPass::DrawStats MeshForwardPass::DrawBlended(const FrameContext& frame, const DrawContext& ctx)
 {
-    if (!token.Valid || TransparentOrder.empty())
-        return;
+    // Back-to-front for this view. Per call rather than per frame: a host may
+    // replay one queue under several cameras, and the order belongs to each.
+    const std::vector<RenderQueueItem>& items = ctx.Queue.Transparent();
+    BuildTransparentOrder(items, ctx.Camera.Position, TransparentOrder, TransparentKeys);
+    const uint32_t streamed = BeginHalf(frame, ctx, items, TransparentOrder, true);
+    if (streamed == 0)
+        return Stats;
 
-    // The frame state and instance stream the opaque half bound are still
-    // current; only the pipeline changes, and the submitter handles that.
-    RecordTransparentItems(frame, ctx, token.StreamedInstances);
+    // One draw per item, never merged: instances inside one draw have no order
+    // against each other, and order is the contract.
+    for (uint32_t position = 0; position < streamed; ++position)
+        RecordItem(frame, ctx, items[TransparentOrder[position]], true, position, 1);
+    return FinishHalf();
+}
+
+bool MeshForwardPass::BlendedSamplesSceneDepth(const RenderQueue& queue, const MaterialCache& materials,
+                                               const RenderLightSet& lights)
+{
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    if (lights.DebugView != RenderDebugView::None)
+        return false;
+#endif
+    return std::ranges::any_of(queue.Transparent(), [&](const RenderQueueItem& item) {
+        const Material* material = materials.Get(item.Material);
+        const MaterialShaderType* shader = material != nullptr ? materials.Shaders().Get(material->Shader) : nullptr;
+        return shader != nullptr && shader->SamplesSceneDepth;
+    });
 }
 
 void MeshForwardPass::Teardown()
