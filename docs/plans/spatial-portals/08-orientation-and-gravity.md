@@ -39,7 +39,7 @@ falling along a wall with the player following; both behaviours in one level).
 | Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
 | Prediction | `RelocationTurns` keeps each relocation's rotation so commands and replay carry the aim | `docs/plans/networking.md` 7.5 |
 | Bodies through links | Not built. Portal Stage 7 waits on physics Stage 1f. Nothing feels a body through a link before Stages 10 and 11. No grab mechanism exists. | `04`, `docs/plans/physics-overhaul.md` |
-| Editor | `LinkFaceOf` refuses a face more than about 10 degrees from upright | `document/LinkAuthoring.cpp` |
+| Editor | `LinkFaceOf` reads a face at any angle: upright within about 10 degrees of vertical, a floor or ceiling within about 10 of horizontal, a slope otherwise | `document/LinkAuthoring.cpp` |
 
 What the physics overhaul supplies so far: impulses and mass, contact events and a
 contact predicate, pair exclusion, a fixed joint, cross-platform determinism. None of it
@@ -352,7 +352,8 @@ sides at once: portal Stages 10 and 11.
 - Each aperture of the selected link draws where an arrival ends up: a standing figure and
   an arrow along its down. The figure updates while the aperture or the setting changes.
 - **Link to Marked Face** takes a face at any angle. On a floor or ceiling the aperture's
-  up follows the marked edge or the view, and a turn handle changes it.
+  up follows the view, and **Turn 90°** on its sheet changes it. Done
+  (`docs/zone/links.md`, "Making a link").
 - "Not upright" stops being a warning. Validation warns only where the content cannot
   work: an opening too small for the arriving capsule, or a Preserved exit facing up with
   an exit rise that does not clear the rim (built).
@@ -376,7 +377,7 @@ Each is one branch and one pull request, buildable on its own.
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
 | 16C | Bodies, projectiles, particles, remaining cameras. | 16B |
 | 16D | Carried links: data, cook, crossing, editor, maps. | 16B |
-| 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. The minimum exit rise. Left: linking a face at any angle in Kyusu, the righting of an orbit camera and of a body others see, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
+| 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Linking a face at any angle in Kyusu and the minimum exit rise are done. Left: the righting of an orbit camera and of a body others see, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
 | 16F | Bodies through links under both behaviours (with portal Stage 7). | 16C, 16E, physics 1f |
 
 16C and 16D can run side by side.

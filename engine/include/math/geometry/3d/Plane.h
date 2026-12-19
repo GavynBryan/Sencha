@@ -29,6 +29,12 @@ struct Plane
 
 std::ostream& operator<<(std::ostream& os, const Plane& plane);
 
+// What is left of a direction once its part along a plane's unit normal is taken out.
+[[nodiscard]] inline Vec3d ProjectOntoPlane(const Vec3d& direction, const Vec3d& unitNormal)
+{
+	return direction - unitNormal * direction.Dot(unitNormal);
+}
+
 // The one point on all three planes; nullopt when two are parallel or all three
 // share a line, judged by the triple product of the normals against `epsilon`.
 [[nodiscard]] std::optional<Vec3d> IntersectPlanes(const Plane& a, const Plane& b, const Plane& c,

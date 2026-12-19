@@ -1,15 +1,16 @@
 #include <gtest/gtest.h>
 
 #include <app/PauseState.h>
+#include <core/config/ConsoleConfig.h>
 #include <input/InputBindings.h>
 #include <input/InputContextSet.h>
 #include <runtime/RuntimeFrameLoop.h>
 
+#include <cstdint>
 #include <vector>
 
-// The transition, on its own. No UI, no documents, no page stack -- which is
-// the point of keeping this separate from the menu: what pause does to input,
-// the pointer and the clock is answerable without any of that.
+// What a pause does to input, the pointer and the clock, on its own: no menu, no
+// overlay and no documents.
 
 namespace
 {
@@ -33,183 +34,205 @@ BoundInputProfile TwoContextProfile()
     return profile;
 }
 
-[[nodiscard]] bool ShellActive(const InputContextSet& contexts, const BoundInputProfile& profile)
+struct ActiveContexts
+{
+    bool Shell = false;
+    bool Gameplay = false;
+};
+
+ActiveContexts ActiveIn(const InputContextSet& contexts, const BoundInputProfile& profile)
 {
     std::vector<std::uint8_t> mask;
     contexts.BuildActiveMask(profile, mask);
-    return mask[0] != 0;
+    return { .Shell = mask[0] != 0, .Gameplay = mask[1] != 0 };
 }
 
-[[nodiscard]] bool GameplayActive(const InputContextSet& contexts, const BoundInputProfile& profile)
+class PauseStateTest : public ::testing::Test
 {
-    std::vector<std::uint8_t> mask;
-    contexts.BuildActiveMask(profile, mask);
-    return mask[1] != 0;
-}
-}
+protected:
+    void AskFor(PauseSource source, PauseRequest request)
+    {
+        Pause.Request(source, request);
+        Pause.Apply(Runtime, &Contexts);
+    }
 
-TEST(PauseStateTest, EnteringAndLeavingReportTheEdgeAndNothingElseDoes)
+    void SetSessionLive(bool live)
+    {
+        Pause.SetSessionLive(live);
+        Pause.Apply(Runtime, &Contexts);
+    }
+
+    // Starts the next frame's ticks, and says whether the simulation was told that
+    // time had stopped for it.
+    bool NextFrameSeesAPauseEnd()
+    {
+        bool seen = false;
+        const auto token = Runtime.GetDiscontinuityBus().Subscribe([&seen](const FrameDiscontinuityEvent& event) {
+            seen |= event.Reason == TemporalDiscontinuityReason::SimulationPause;
+        });
+        Runtime.BeginFrame();
+        Runtime.ScheduleFixedTicks();
+        Runtime.EndFrame();
+        Runtime.GetDiscontinuityBus().Unsubscribe(token);
+        return seen;
+    }
+
+    RuntimeFrameLoop Runtime;
+    InputContextSet Contexts;
+    PauseState Pause;
+};
+} // namespace
+
+TEST_F(PauseStateTest, NothingIsPausedUntilSomebodyAsks)
 {
-    RuntimeFrameLoop runtime;
-    InputContextSet contexts;
-    PauseState pause;
-
-    EXPECT_EQ(pause.Apply(runtime, contexts), PauseTransition::None);
-
-    pause.Request(PausePhase::Paused);
-    EXPECT_TRUE(pause.HasPendingRequest());
-    EXPECT_EQ(pause.Apply(runtime, contexts), PauseTransition::Entered);
-    EXPECT_TRUE(pause.IsPaused());
-
-    // Resolved. A second Apply with nothing asked for is not a second entry.
-    EXPECT_EQ(pause.Apply(runtime, contexts), PauseTransition::None);
-
-    pause.Request(PausePhase::Playing);
-    EXPECT_EQ(pause.Apply(runtime, contexts), PauseTransition::Left);
-    EXPECT_FALSE(pause.IsPaused());
-    EXPECT_EQ(pause.Apply(runtime, contexts), PauseTransition::None);
+    Pause.Apply(Runtime, &Contexts);
+    EXPECT_FALSE(Pause.IsPaused());
+    EXPECT_FALSE(Contexts.IsSuspended());
+    EXPECT_FALSE(Runtime.IsSimulationSuspended());
 }
 
-TEST(PauseStateTest, RepeatedRequestsCoalesceIntoOneTransition)
-{
-    // Holding the key, or a focus loss landing beside a Back press, must not
-    // queue two entries -- the second would be a transition out of a state
-    // nothing was ever in.
-    RuntimeFrameLoop runtime;
-    InputContextSet contexts;
-    PauseState pause;
-
-    pause.Request(PausePhase::Paused);
-    pause.Request(PausePhase::Paused);
-    pause.Request(PausePhase::Paused);
-    EXPECT_EQ(pause.Apply(runtime, contexts), PauseTransition::Entered);
-    EXPECT_EQ(pause.Apply(runtime, contexts), PauseTransition::None);
-}
-
-TEST(PauseStateTest, AskingForTheStateAlreadyInForceChangesNothing)
-{
-    RuntimeFrameLoop runtime;
-    InputContextSet contexts;
-    PauseState pause;
-
-    pause.Request(PausePhase::Playing);
-    EXPECT_FALSE(pause.HasPendingRequest());
-    EXPECT_EQ(pause.Apply(runtime, contexts), PauseTransition::None);
-}
-
-TEST(PauseStateTest, PausingSuspendsGameplayControlsAndLeavesTheShellsAlone)
+TEST_F(PauseStateTest, PausingSuspendsGameplayControlsAndLeavesTheShellsAlone)
 {
     const BoundInputProfile profile = TwoContextProfile();
-    RuntimeFrameLoop runtime;
-    InputContextSet contexts;
-    InputContextLease gameplay = contexts.Activate("gameplay");
-    contexts.ApplyPending();
+    const InputContextLease gameplay = Contexts.Activate("gameplay");
+    Contexts.ApplyPending();
+    ASSERT_TRUE(ActiveIn(Contexts, profile).Gameplay);
 
-    PauseState pause;
-    ASSERT_TRUE(GameplayActive(contexts, profile));
+    AskFor(PauseSource::Shell, PauseRequest::SuspendSimulation);
+    EXPECT_FALSE(ActiveIn(Contexts, profile).Gameplay);
+    EXPECT_TRUE(ActiveIn(Contexts, profile).Shell) << "the action that resumes went quiet";
 
-    pause.Request(PausePhase::Paused);
-    ASSERT_EQ(pause.Apply(runtime, contexts), PauseTransition::Entered);
-    EXPECT_FALSE(GameplayActive(contexts, profile));
-    EXPECT_TRUE(ShellActive(contexts, profile)) << "the action that resumes went quiet";
-
-    pause.Request(PausePhase::Playing);
-    ASSERT_EQ(pause.Apply(runtime, contexts), PauseTransition::Left);
-    EXPECT_TRUE(GameplayActive(contexts, profile));
+    AskFor(PauseSource::Shell, PauseRequest::None);
+    EXPECT_TRUE(ActiveIn(Contexts, profile).Gameplay);
     EXPECT_TRUE(gameplay.IsValid()) << "the holder's lease was taken from it";
 }
 
-TEST(PauseStateTest, PauseNeverWritesTheTimescale)
+TEST_F(PauseStateTest, PauseNeverWritesTheTimescale)
 {
-    // Suspension and rate are separate facts. Recording the rate and restoring
-    // it would be a last-writer-wins rule: a game that legitimately changed
-    // speed while paused would find the change reverted on resume.
-    RuntimeFrameLoop runtime;
-    InputContextSet contexts;
-    PauseState pause;
-
-    runtime.SetSimulationTimescale(0.5f);
-    pause.Request(PausePhase::Paused);
-    ASSERT_EQ(pause.Apply(runtime, contexts), PauseTransition::Entered);
-    EXPECT_FLOAT_EQ(runtime.GetSimulationTimescale(), 0.5f);
-    EXPECT_TRUE(runtime.IsSimulationSuspended());
+    Runtime.SetSimulationTimescale(0.5f);
+    AskFor(PauseSource::Shell, PauseRequest::SuspendSimulation);
+    EXPECT_FLOAT_EQ(Runtime.GetSimulationTimescale(), 0.5f);
+    EXPECT_TRUE(Runtime.IsSimulationSuspended());
 
     // Somebody changes the rate while the world is stopped.
-    runtime.SetSimulationTimescale(0.75f);
+    Runtime.SetSimulationTimescale(0.75f);
 
-    pause.Request(PausePhase::Playing);
-    ASSERT_EQ(pause.Apply(runtime, contexts), PauseTransition::Left);
-    EXPECT_FALSE(runtime.IsSimulationSuspended());
-    EXPECT_FLOAT_EQ(runtime.GetSimulationTimescale(), 0.75f)
-        << "resuming reverted a rate it never owned";
+    AskFor(PauseSource::Shell, PauseRequest::None);
+    EXPECT_FALSE(Runtime.IsSimulationSuspended());
+    EXPECT_FLOAT_EQ(Runtime.GetSimulationTimescale(), 0.75f) << "resuming reverted a rate it never owned";
 }
 
-TEST(PauseStateTest, InputOnlyLeavesTheSimulationRunning)
+TEST_F(PauseStateTest, InputOnlyLeavesTheSimulationRunning)
 {
-    RuntimeFrameLoop runtime;
-    InputContextSet contexts;
-    PauseState pause;
-    pause.SetPolicy(PausePolicy::InputOnly);
-
-    pause.Request(PausePhase::Paused);
-    ASSERT_EQ(pause.Apply(runtime, contexts), PauseTransition::Entered);
-    EXPECT_FALSE(runtime.IsSimulationSuspended());
-    EXPECT_TRUE(contexts.IsSuspended()) << "local controls kept driving the world";
+    AskFor(PauseSource::Diagnostics, PauseRequest::InputOnly);
+    EXPECT_TRUE(Pause.IsPaused());
+    EXPECT_TRUE(Contexts.IsSuspended()) << "local controls kept driving the world";
+    EXPECT_FALSE(Runtime.IsSimulationSuspended());
 }
 
-TEST(PauseStateTest, ALiveSessionDegradesSuspensionToInputOnlyAtEitherEnd)
+TEST_F(PauseStateTest, EitherOfTwoPausesOutlivesTheOther)
 {
-    // Opening a stock menu must not freeze a match, for a client or for a host.
-    // Session shape decides this, not authority: a host does own the simulation,
-    // so an authority rule would let it stop everyone's game while the menu
-    // claimed to be local -- and would make correctness a per-game chore.
-    RuntimeFrameLoop runtime;
-    InputContextSet contexts;
-    PauseState pause;
-    ASSERT_EQ(pause.GetPolicy(), PausePolicy::SuspendSimulation);
+    const PauseSource sources[] = { PauseSource::Shell, PauseSource::Diagnostics };
+    for (const PauseSource closedFirst : sources)
+    {
+        const PauseSource closedLast =
+            closedFirst == PauseSource::Shell ? PauseSource::Diagnostics : PauseSource::Shell;
+        AskFor(PauseSource::Shell, PauseRequest::SuspendSimulation);
+        AskFor(PauseSource::Diagnostics, PauseRequest::SuspendSimulation);
 
-    pause.SetSessionLive(true);
-    EXPECT_EQ(pause.Effective(), PausePolicy::InputOnly);
+        AskFor(closedFirst, PauseRequest::None);
+        EXPECT_TRUE(Contexts.IsSuspended());
+        EXPECT_TRUE(Runtime.IsSimulationSuspended());
+        EXPECT_FALSE(NextFrameSeesAPauseEnd());
 
-    pause.Request(PausePhase::Paused);
-    ASSERT_EQ(pause.Apply(runtime, contexts), PauseTransition::Entered);
-    EXPECT_FALSE(runtime.IsSimulationSuspended());
-    EXPECT_TRUE(contexts.IsSuspended());
-
-    pause.SetSessionLive(false);
-    EXPECT_EQ(pause.Effective(), PausePolicy::SuspendSimulation);
+        AskFor(closedLast, PauseRequest::None);
+        EXPECT_FALSE(Contexts.IsSuspended());
+        EXPECT_FALSE(Runtime.IsSimulationSuspended());
+        EXPECT_TRUE(NextFrameSeesAPauseEnd());
+    }
 }
 
-TEST(PauseStateTest, LeavingDoesNotClearASuspensionItNeverApplied)
+TEST_F(PauseStateTest, TheSimulationRunsAgainWhenOnlyAnInputPauseIsLeft)
 {
-    // Under InputOnly the shell never suspended the clock, so resuming must not
-    // lift a suspension somebody else owns.
-    RuntimeFrameLoop runtime;
-    InputContextSet contexts;
-    PauseState pause;
-    pause.SetPolicy(PausePolicy::InputOnly);
+    AskFor(PauseSource::Shell, PauseRequest::SuspendSimulation);
+    AskFor(PauseSource::Diagnostics, PauseRequest::InputOnly);
+    EXPECT_TRUE(Runtime.IsSimulationSuspended());
 
-    runtime.SetSimulationSuspended(true);   // somebody else's
-    pause.Request(PausePhase::Paused);
-    ASSERT_EQ(pause.Apply(runtime, contexts), PauseTransition::Entered);
-    pause.Request(PausePhase::Playing);
-    ASSERT_EQ(pause.Apply(runtime, contexts), PauseTransition::Left);
-
-    EXPECT_TRUE(runtime.IsSimulationSuspended())
-        << "resuming lifted a suspension the shell did not apply";
+    AskFor(PauseSource::Shell, PauseRequest::None);
+    EXPECT_FALSE(Runtime.IsSimulationSuspended());
+    EXPECT_TRUE(NextFrameSeesAPauseEnd()) << "input gathered during the pause was kept";
+    EXPECT_TRUE(Contexts.IsSuspended());
 }
 
-TEST(PauseStateTest, PointerCaptureIsSuppressedExactlyWhilePaused)
+TEST_F(PauseStateTest, ASourceCanChangeWhatItAsksForWhilePaused)
 {
-    RuntimeFrameLoop runtime;
-    InputContextSet contexts;
-    PauseState pause;
+    AskFor(PauseSource::Diagnostics, PauseRequest::SuspendSimulation);
+    AskFor(PauseSource::Diagnostics, PauseRequest::InputOnly);
+    EXPECT_FALSE(Runtime.IsSimulationSuspended());
+    AskFor(PauseSource::Diagnostics, PauseRequest::SuspendSimulation);
+    EXPECT_TRUE(Runtime.IsSimulationSuspended());
+}
 
-    EXPECT_FALSE(pause.SuppressesPointerCapture());
-    pause.Request(PausePhase::Paused);
-    (void)pause.Apply(runtime, contexts);
-    EXPECT_TRUE(pause.SuppressesPointerCapture());
-    pause.Request(PausePhase::Playing);
-    (void)pause.Apply(runtime, contexts);
-    EXPECT_FALSE(pause.SuppressesPointerCapture());
+TEST_F(PauseStateTest, ALiveSessionIsNeverFrozenByEitherSource)
+{
+    SetSessionLive(true);
+    for (const PauseSource source : { PauseSource::Shell, PauseSource::Diagnostics })
+    {
+        AskFor(source, PauseRequest::SuspendSimulation);
+        EXPECT_TRUE(Contexts.IsSuspended());
+        EXPECT_FALSE(Runtime.IsSimulationSuspended());
+    }
+}
+
+TEST_F(PauseStateTest, ASessionThatStartsWhilePausedRestartsTheSimulation)
+{
+    AskFor(PauseSource::Shell, PauseRequest::SuspendSimulation);
+    ASSERT_TRUE(Runtime.IsSimulationSuspended());
+
+    SetSessionLive(true);
+    EXPECT_FALSE(Runtime.IsSimulationSuspended());
+    EXPECT_TRUE(NextFrameSeesAPauseEnd());
+    EXPECT_TRUE(Contexts.IsSuspended()) << "the menu is still up";
+
+    SetSessionLive(false);
+    EXPECT_TRUE(Runtime.IsSimulationSuspended()) << "the session ended with the menu still up";
+}
+
+TEST_F(PauseStateTest, LeavingDoesNotClearASuspensionItNeverApplied)
+{
+    Runtime.SetSimulationSuspended(true);
+    AskFor(PauseSource::Shell, PauseRequest::InputOnly);
+    AskFor(PauseSource::Shell, PauseRequest::None);
+    EXPECT_TRUE(Runtime.IsSimulationSuspended()) << "resuming lifted a suspension nobody here applied";
+}
+
+TEST_F(PauseStateTest, AWorldWithNoInputContextsStillStops)
+{
+    Pause.Request(PauseSource::Diagnostics, PauseRequest::SuspendSimulation);
+    Pause.Apply(Runtime, nullptr);
+    EXPECT_TRUE(Runtime.IsSimulationSuspended());
+
+    // The set appears later, with the pause still on.
+    Pause.Apply(Runtime, &Contexts);
+    EXPECT_TRUE(Contexts.IsSuspended());
+}
+
+TEST_F(PauseStateTest, PointerCaptureIsSuppressedExactlyWhilePaused)
+{
+    EXPECT_FALSE(Pause.SuppressesPointerCapture());
+    AskFor(PauseSource::Diagnostics, PauseRequest::InputOnly);
+    EXPECT_TRUE(Pause.SuppressesPointerCapture());
+    AskFor(PauseSource::Diagnostics, PauseRequest::None);
+    EXPECT_FALSE(Pause.SuppressesPointerCapture());
+}
+
+TEST(DebugOverlayPauseRequest, PausesOnOpenUnlessTheConsoleSaysNot)
+{
+    EngineConsoleConfig console;
+    EXPECT_EQ(DebugOverlayPauseRequest(false, console), PauseRequest::None);
+    EXPECT_EQ(DebugOverlayPauseRequest(true, console), PauseRequest::SuspendSimulation);
+
+    console.PauseOnOpen = false;
+    EXPECT_EQ(DebugOverlayPauseRequest(false, console), PauseRequest::None);
+    EXPECT_EQ(DebugOverlayPauseRequest(true, console), PauseRequest::InputOnly);
 }

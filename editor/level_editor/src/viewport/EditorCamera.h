@@ -37,6 +37,9 @@ struct EditorCamera
     [[nodiscard]] Vec3d GetUpVector() const;
     [[nodiscard]] Vec3d GetOrthoRightVector() const;
     [[nodiscard]] Vec3d GetOrthoUpVector() const;
+    // Unit length. The way the view looks, for laying on a plane; an orthographic view leans
+    // it toward the top of the screen, so one from straight above still points up the screen.
+    [[nodiscard]] Vec3d GetAwayDirection() const;
     void ApplyPerspectiveLook(float deltaX, float deltaY);
     void ApplyPerspectiveMove(Vec3d moveVector, float deltaSeconds);
     void ApplyPerspectiveDolly(float amount);

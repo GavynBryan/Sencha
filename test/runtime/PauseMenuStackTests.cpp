@@ -6,8 +6,6 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
-#include <input/InputContextSet.h>
-#include <runtime/RuntimeFrameLoop.h>
 #include <ui/UiService.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
@@ -45,7 +43,7 @@ public:
 
     void Frame()
     {
-        Menu->Update(Runtime, Contexts);
+        Menu->Update();
         Ui->Update();
     }
 
@@ -79,8 +77,6 @@ public:
     RuntimeAssets Assets;
     std::unique_ptr<UiService> Ui;
     UiSurfaceId Surface;
-    RuntimeFrameLoop Runtime;
-    InputContextSet Contexts;
     PauseState Pause;
     BackRouter Router;
     std::unique_ptr<PauseMenu> Menu;
@@ -109,6 +105,21 @@ TEST(PauseMenuStack, BackAtTheRootResumes)
     host.Frame();
     EXPECT_FALSE(host.Menu->IsOpen());
     EXPECT_FALSE(host.Pause.IsPaused());
+}
+
+TEST(PauseMenuStack, AGameChoosesWhetherItsMenuStopsTheWorld)
+{
+    ShellHost host;
+    host.Menu->Open();
+    EXPECT_TRUE(host.Pause.SuspendsSimulation());
+
+    host.Menu->SetPauseWhileOpen(PauseRequest::InputOnly);
+    EXPECT_FALSE(host.Pause.SuspendsSimulation());
+    EXPECT_TRUE(host.Pause.IsPaused());
+
+    host.Menu->Close();
+    host.Menu->SetPauseWhileOpen(PauseRequest::SuspendSimulation);
+    EXPECT_FALSE(host.Pause.IsPaused()) << "a closed menu asked for a pause";
 }
 
 TEST(PauseMenuStack, BackOnAPushedPagePopsToTheRootWithoutResuming)

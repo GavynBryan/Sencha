@@ -1,9 +1,11 @@
 #include <debug/DebugOverlayInput.h>
 
 #include <debug/DebugService.h>
+#include <debug/DebugWindowSet.h>
 #include <debug/ImGuiSdlInput.h>
 
 #include <SDL3/SDL_events.h>
+#include <imgui.h>
 
 namespace
 {
@@ -12,7 +14,7 @@ bool IsOverlayTogglePress(const SDL_Event& event)
 	return event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && event.key.scancode == SDL_SCANCODE_GRAVE;
 }
 
-bool IsPointerKeyOrTextEvent(const SDL_Event& event)
+bool IsPointerKeyboardOrTextEvent(const SDL_Event& event)
 {
 	switch (event.type)
 	{
@@ -31,36 +33,53 @@ bool IsPointerKeyOrTextEvent(const SDL_Event& event)
 }
 }
 
-DebugOverlayInput::DebugOverlayInput(DebugService& debug, ImGuiSdlInput& imguiInput)
+DebugOverlayInput::DebugOverlayInput(DebugService& debug, const DebugWindowSet& windows, ImGuiSdlInput& imguiInput)
 	: Debug(debug)
+	, Windows(windows)
 	, ImGuiInput(imguiInput)
 {
 }
 
 DebugOverlayMode DebugOverlayInput::Mode() const
 {
-	return Debug.IsOpen() ? DebugOverlayMode::Interactive : DebugOverlayMode::Hidden;
+	if (Debug.IsOpen())
+		return DebugOverlayMode::Interactive;
+	return Windows.ShowsAny(DebugOverlayMode::Passive) ? DebugOverlayMode::Passive : DebugOverlayMode::Hidden;
 }
 
 bool DebugOverlayInput::HandleEvent(const SDL_Event& event)
 {
 	// A console command can have closed the overlay since the last event.
-	ReleaseInputIfClosed();
+	EndInteractionIfInputStopped();
 
 	if (IsOverlayTogglePress(event))
 	{
 		Debug.Toggle();
-		ReleaseInputIfClosed();
+		EndInteractionIfInputStopped();
 		DropsTextThisPump = true;
 		return true;
 	}
 	if (DropsTextThisPump && event.type == SDL_EVENT_TEXT_INPUT)
 		return true;
-	if (Mode() == DebugOverlayMode::Hidden)
+	if (!TakesInput(Mode()))
 		return false;
 
 	ImGuiInput.HandleEvent(event);
-	return IsPointerKeyOrTextEvent(event);
+	return IsPointerKeyboardOrTextEvent(event);
+}
+
+bool DebugOverlayInput::HandleBack(bool windowHasFocus)
+{
+	if (!windowHasFocus || !TakesInput(Mode()))
+		return false;
+	if (ImGuiInput.IsPopupOpen())
+	{
+		ImGuiInput.CloseInnermostPopup();
+		return true;
+	}
+	Debug.Close();
+	EndInteractionIfInputStopped();
+	return true;
 }
 
 void DebugOverlayInput::EndPointerGesture()
@@ -71,13 +90,30 @@ void DebugOverlayInput::EndPointerGesture()
 void DebugOverlayInput::EndEventPump()
 {
 	DropsTextThisPump = false;
-	ReleaseInputIfClosed();
+	EndInteractionIfInputStopped();
 }
 
-void DebugOverlayInput::ReleaseInputIfClosed()
+bool DebugOverlayInput::BeginFrame(const ImGuiFrameDesc& frame)
 {
-	const DebugOverlayMode mode = Mode();
-	if (ModeLastSeen == DebugOverlayMode::Interactive && mode != DebugOverlayMode::Interactive)
+	// Something other than an event can have closed the overlay since the last one.
+	EndInteractionIfInputStopped();
+	if (Mode() == DebugOverlayMode::Hidden)
+		return false;
+	ImGuiInput.BeginFrame(frame);
+	return true;
+}
+
+void DebugOverlayInput::EndFrame()
+{
+	ImGui::Render();
+	if (TakesInput(Mode()))
+		ImGuiInput.ApplyPointerShapeAndTextInput();
+}
+
+void DebugOverlayInput::EndInteractionIfInputStopped()
+{
+	const bool takesInput = TakesInput(Mode());
+	if (TookInputAtLastCheck && !takesInput)
 		ImGuiInput.EndInteraction();
-	ModeLastSeen = mode;
+	TookInputAtLastCheck = takesInput;
 }

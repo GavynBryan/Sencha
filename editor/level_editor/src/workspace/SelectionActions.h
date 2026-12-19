@@ -24,6 +24,7 @@ class EditorScene;
 class LoggingProvider;
 class MeshEditService;
 class SelectionService;
+class ViewportLayout;
 class WorldDocument;
 struct IMeshEditTarget;
 struct RuntimeAssets;
@@ -38,8 +39,8 @@ struct RuntimeAssets;
 class SelectionActions
 {
 public:
-    SelectionActions(WorldDocument& world, SelectionService& selection, CommandStack& commands,
-                     MeshEditService& meshEdit, PendingBridgeEdit& bridgeEdit,
+    SelectionActions(WorldDocument& world, SelectionService& selection, const ViewportLayout& views,
+                     CommandStack& commands, MeshEditService& meshEdit, PendingBridgeEdit& bridgeEdit,
                      std::function<IMeshEditTarget*()> editTarget,
                      std::function<void(std::vector<EntitySnapshot>&)> duplicateRemap);
 
@@ -127,11 +128,15 @@ private:
         bool operator==(const ZoneFaceRef&) const = default;
     };
     [[nodiscard]] std::optional<ZoneFaceRef> SelectedLinkFace() const;
+    // Where the active view looks, which sets the top of an opening on a floor or
+    // ceiling; nothing without an active view, so the top follows the longest edge.
+    [[nodiscard]] std::optional<Vec3d> ActiveViewDirection() const;
     // Whether copying `sources` is refused, saying why.
     [[nodiscard]] bool RefusesCopying(const EditorScene& scene, std::span<const EntityId> sources) const;
 
     WorldDocument& World;
     SelectionService& Selection;
+    const ViewportLayout& Views;
     CommandStack& Commands;
     MeshEditService& MeshEdit;
     PendingBridgeEdit& BridgeEdit;
@@ -146,7 +151,12 @@ private:
     // duplicate-with-offset from the gizmo's Shift-drag.
     std::function<void()> LastRepeatable;
 
-    std::optional<ZoneFaceRef> MarkedLinkFace;
+    struct MarkedFace
+    {
+        ZoneFaceRef Face;
+        std::optional<Vec3d> ViewDirection;
+    };
+    std::optional<MarkedFace> MarkedLinkFace;
 
     // The flattened mesh SelectedExportMesh hands out, owned here because the
     // evaluated result is not one stored mesh.

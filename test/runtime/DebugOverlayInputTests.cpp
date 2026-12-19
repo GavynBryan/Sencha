@@ -1,15 +1,10 @@
 #include <gtest/gtest.h>
 
+#include "HeadlessDebugOverlay.h"
 #include "HeadlessWindow.h"
 
-#include <core/logging/LogHistory.h>
-#include <core/logging/LoggingProvider.h>
-#include <debug/DebugOverlayInput.h>
-#include <debug/DebugService.h>
-#include <debug/ImGuiSdlInput.h>
 #include <input/InputFrame.h>
 #include <input/PlatformEventRouter.h>
-#include <platform/WindowTextInput.h>
 
 #include <SDL3/SDL_events.h>
 #include <imgui.h>
@@ -28,32 +23,22 @@ constexpr std::uint32_t kWindow = 1;
 
 SDL_Event MouseButton(std::uint32_t type, std::uint8_t button, ImVec2 at = { 300.0f, 300.0f })
 {
-    SDL_Event event{};
-    event.type = type;
-    event.button.windowID = kWindow;
-    event.button.button = button;
-    event.button.x = at.x;
-    event.button.y = at.y;
-    return event;
+    return MouseButtonEvent(type, kWindow, button, at);
 }
 
 SDL_Event ToggleKey(std::uint32_t type)
 {
-    SDL_Event event{};
-    event.type = type;
-    event.key.windowID = kWindow;
-    event.key.scancode = SDL_SCANCODE_GRAVE;
-    event.key.key = SDLK_GRAVE;
-    return event;
+    return OverlayToggleKey(type, kWindow);
+}
+
+SDL_Event EscapeKey(std::uint32_t type)
+{
+    return KeyEvent(type, kWindow, SDL_SCANCODE_ESCAPE, SDLK_ESCAPE);
 }
 
 SDL_Event TypedText(const char* text)
 {
-    SDL_Event event{};
-    event.type = SDL_EVENT_TEXT_INPUT;
-    event.text.windowID = kWindow;
-    event.text.text = text;
-    return event;
+    return TextEvent(kWindow, text);
 }
 
 SDL_Event WindowHidden()
@@ -70,7 +55,11 @@ struct TestPanel
     static constexpr ImVec2 kButtonCentre{ 60.0f, 55.0f };
     static constexpr ImVec2 kFieldCentre{ 60.0f, 105.0f };
 
+    static constexpr const char* kPopup = "menu";
+
     int Presses = 0;
+    bool OpensPopup = false;
+    bool PopupWasDrawn = false;
     char Field[64] = {};
 
     void Draw()
@@ -84,7 +73,18 @@ struct TestPanel
         ImGui::SetCursorPos({ 10.0f, 95.0f });
         ImGui::SetNextItemWidth(150.0f);
         ImGui::InputText("##field", Field, sizeof(Field));
+        DrawPopup();
         ImGui::End();
+    }
+
+    void DrawPopup()
+    {
+        if (OpensPopup)
+            ImGui::OpenPopup(kPopup);
+        OpensPopup = false;
+        PopupWasDrawn = ImGui::BeginPopup(kPopup);
+        if (PopupWasDrawn)
+            ImGui::EndPopup();
     }
 };
 
@@ -92,16 +92,8 @@ class DebugOverlayInputTest : public testing::Test
 {
 protected:
     explicit DebugOverlayInputTest(SDL_Window* window = nullptr)
-        : ImGuiInput(window, TextInput)
+        : Headless(window)
     {
-        ImGuiIO& io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        // ImGui will not begin a frame before its font atlas is built.
-        unsigned char* pixels = nullptr;
-        int width = 0;
-        int height = 0;
-        io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
-
         Router.AddConsumer(
             "debug_overlay", [this](const SDL_Event& event) { return Overlay.HandleEvent(event); },
             [this](std::uint32_t) { Overlay.EndPointerGesture(); });
@@ -121,12 +113,7 @@ protected:
 
     void DrawFrame()
     {
-        if (Overlay.Mode() == DebugOverlayMode::Hidden)
-            return;
-        ImGuiInput.BeginFrame({ .Window = { 640, 480 }, .Target = { 640, 480 }, .DeltaSeconds = 1.0f / 60.0f });
-        Panel.Draw();
-        ImGui::Render();
-        ImGuiInput.ApplyPointerShapeAndTextInput();
+        Headless.DrawFrame([this] { Panel.Draw(); });
     }
 
     // Two frames, because ImGui ignores a click on a window's first item in the
@@ -148,24 +135,36 @@ protected:
         DrawFrame();
     }
 
+    void OpenWithPopup()
+    {
+        OpenAndDraw();
+        Panel.OpensPopup = true;
+        DrawFrame();
+        ASSERT_TRUE(Panel.PopupWasDrawn);
+    }
+
+    // In the engine's order: the key arrives as an event, then as the Back
+    // action, and ImGui reads it when the frame is drawn. True if the overlay
+    // took the action.
+    bool PressEscape()
+    {
+        Pump({ EscapeKey(SDL_EVENT_KEY_DOWN) });
+        const bool taken = Overlay.HandleBack(true);
+        DrawFrame();
+        Pump({ EscapeKey(SDL_EVENT_KEY_UP) });
+        DrawFrame();
+        return taken;
+    }
+
     static bool ImGuiHasAButtonDown()
     {
         return std::ranges::any_of(ImGui::GetIO().MouseDown, [](bool down) { return down; });
     }
 
-    struct ScopedImGuiContext
-    {
-        ScopedImGuiContext() { ImGui::CreateContext(); }
-        ~ScopedImGuiContext() { ImGui::DestroyContext(); }
-    };
-
-    LoggingProvider Logging;
-    LogHistory History;
-    DebugService Debug{ Logging, History };
-    WindowTextInput TextInput;
-    ScopedImGuiContext Context;
-    ImGuiSdlInput ImGuiInput;
-    DebugOverlayInput Overlay{ Debug, ImGuiInput };
+    HeadlessDebugOverlay Headless;
+    DebugService& Debug = Headless.Debug;
+    WindowTextInput& TextInput = Headless.TextInput;
+    DebugOverlayInput& Overlay = Headless.Input;
     PlatformEventRouter Router;
     InputFrame InputSnapshot;
     TestPanel Panel;
@@ -273,17 +272,60 @@ TEST_F(DebugOverlayInputTest, ClosingWithNoEventLetsGoToo)
 
 TEST_F(DebugOverlayInputTest, ClosingClosesAnOpenPopup)
 {
-    Debug.Open();
-    Pump({});
-    ImGuiInput.BeginFrame({ .Window = { 640, 480 }, .Target = { 640, 480 }, .DeltaSeconds = 1.0f / 60.0f });
-    ImGui::OpenPopup("menu");
-    if (ImGui::BeginPopup("menu"))
-        ImGui::EndPopup();
-    ASSERT_TRUE(ImGui::IsPopupOpen("menu"));
-    ImGui::Render();
-
+    OpenWithPopup();
     Pump({ ToggleKey(SDL_EVENT_KEY_DOWN) });
     EXPECT_TRUE(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+}
+
+TEST_F(DebugOverlayInputTest, BackClosesTheOverlay)
+{
+    OpenAndDraw();
+    EXPECT_TRUE(PressEscape());
+    EXPECT_FALSE(Debug.IsOpen());
+    EXPECT_FALSE(PressEscape()) << "a closed overlay took Back from the game";
+}
+
+TEST_F(DebugOverlayInputTest, BackClosesAPopupBeforeTheOverlay)
+{
+    OpenWithPopup();
+    EXPECT_TRUE(PressEscape());
+    EXPECT_TRUE(Debug.IsOpen());
+    EXPECT_FALSE(Panel.PopupWasDrawn) << "ImGui left its popup open";
+
+    EXPECT_TRUE(PressEscape());
+    EXPECT_FALSE(Debug.IsOpen());
+}
+
+TEST_F(DebugOverlayInputTest, BackFromAGamepadClosesAPopupToo)
+{
+    OpenWithPopup();
+    EXPECT_TRUE(Overlay.HandleBack(true));
+    DrawFrame();
+    EXPECT_TRUE(Debug.IsOpen());
+    EXPECT_FALSE(Panel.PopupWasDrawn) << "with no key for ImGui to read, the popup stayed and kept taking Back";
+}
+
+TEST_F(DebugOverlayInputTest, BackFromATextFieldClosesTheOverlayAndKeepsTheText)
+{
+    OpenAndDraw();
+    ClickAt(TestPanel::kFieldCentre);
+    Pump({ TypedText("map") });
+    DrawFrame();
+    ASSERT_TRUE(ImGui::IsAnyItemActive());
+
+    EXPECT_TRUE(PressEscape());
+    EXPECT_FALSE(Debug.IsOpen());
+    EXPECT_FALSE(ImGui::IsAnyItemActive());
+
+    OpenAndDraw();
+    EXPECT_STREQ(Panel.Field, "map");
+}
+
+TEST_F(DebugOverlayInputTest, BackInAnotherWindowLeavesTheOverlayOpen)
+{
+    OpenAndDraw();
+    EXPECT_FALSE(Overlay.HandleBack(false));
+    EXPECT_TRUE(Debug.IsOpen());
 }
 
 TEST_F(DebugOverlayInputTest, TheToggleKeysCharacterIsNeverTyped)

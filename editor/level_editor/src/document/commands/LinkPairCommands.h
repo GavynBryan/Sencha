@@ -87,6 +87,12 @@ void ResizeLinkedApertures(std::span<ApertureEdit> edits, Vec2d offset, Vec2d ha
 void ApplyApertureEdits(std::span<const ApertureEdit> edits, bool after);
 [[nodiscard]] std::unique_ptr<ICommand> MakeSetAperturesCommand(std::vector<ApertureEdit> edits);
 
+// `aperture` a quarter turn round about its normal, clockwise seen from in
+// front. The other end stays, so what crosses comes out turned by as much. Null
+// when `document` holds no such aperture.
+[[nodiscard]] std::unique_ptr<ICommand> MakeQuarterTurnApertureCommand(EditorDocument& document,
+                                                                       PersistentEntityId aperture);
+
 // The link and both its apertures copied under fresh identities and a fresh
 // link id. The copy in the focused document is selected: the link's when the
 // world scene is focused. Null unless both apertures can be found; a closed

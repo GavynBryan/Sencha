@@ -33,6 +33,25 @@ namespace
         return end.Loaded() ? EntityNameJson(*end.Document, end.Entity) : JsonValue{};
     }
 
+    std::optional<Vec3d> TopHintOf(const JsonValue& arguments, std::string_view key)
+    {
+        const JsonValue* hint = arguments.Find(key);
+        return hint != nullptr ? AxisDirection(hint->AsString()) : std::nullopt;
+    }
+
+    void AddIgnoredTopHint(std::vector<ContentRiskRecord>& problems, LinkId link, std::string_view parameter,
+                           const LinkFace& face, const std::optional<Vec3d>& hint)
+    {
+        if (!hint || TopFollowsHint(face, *hint))
+            return;
+        problems.push_back({ .Severity = ContentRiskSeverity::Warning,
+                             .Kind = ContentRiskSourceKind::Link,
+                             .SourceId = link.Value,
+                             .RuleId = "link.top_hint_ignored",
+                             .Message = std::string(parameter)
+                                      + " was ignored: only a floor or ceiling takes it, and not along its normal" });
+    }
+
     EditorOperationEntry PlaceLink(LevelTarget& level)
     {
         EditorOperationEntry entry;
@@ -40,18 +59,29 @@ namespace
         entry.Definition.Kind = EditorOperationKind::Mutation;
         entry.Definition.Category = "World";
         entry.Definition.Description =
-            "Joins two brush faces with a world link, as one undoable step: an aperture stands on each, its "
-            "bottom edge on the middle of the face's, as wide and tall as the smaller face. Its front looks "
-            "into the air the face borders: the side a solid brush's face is seen from (a room's wall from "
-            "inside it), or the inside of a volume or cutter. What goes in at the front of one comes out at the "
-            "front of the other. Each face must be upright, within 10 degrees. The brushes may be in one zone or two, both "
-            "open. In a world the world scene must be focused (world.focus target=world); a level without a world "
-            "holds the link itself. The link writes up to three documents, so no draft can hold it.";
+            "Links two brush faces, at any angle, as one undoable step: what goes in at the front of one opening "
+            "comes out at the front of the other. An opening lies on each face, as wide and tall as the smaller of "
+            "the two. On a wall or slope it stands on the middle of the face's bottom edge. A floor or ceiling has "
+            "no bottom, so there it lies in the middle, its top along the edge nearest up_a or up_b. An opening "
+            "looks into the air its face borders: from a solid brush's face the side the face is seen from (a "
+            "room's wall from inside it), from a volume's or cutter's the inside. The brushes may be in one zone "
+            "or two, both open. In a world, focus the world scene first (world.focus target=world); a level "
+            "without a world holds the link itself. The link writes up to three documents, so no draft can hold it.";
+        const auto optionalAxisDirection = [](std::string key, std::string summary) {
+            DataFieldSchema field = AxisDirectionField(std::move(key), std::move(summary));
+            field.Required = false;
+            return field;
+        };
         entry.Definition.Parameters = DataField::Record({}, {}, {}, {
             DataField::Field("brush_a", DataFieldKind::String, {}, "a brush's id or '@<name>', in any open zone"),
             AxisDirectionField("face_a", "the face of brush_a looking this way"),
+            optionalAxisDirection("up_a", "where the top of the opening points on a floor or ceiling, snapped to the "
+                                          "nearest edge of the face; the longest edge when absent. On any other face, "
+                                          "or straight through the floor or ceiling, it is ignored and problems "
+                                          "says so"),
             DataField::Field("brush_b", DataFieldKind::String, {}, "the other brush, likewise"),
             AxisDirectionField("face_b", "the face of brush_b looking this way"),
+            optionalAxisDirection("up_b", "likewise for face_b"),
             DataField::Enum("directions", {}, "which way a traveller may pass; both when absent",
                             { { "both", "Both", {} }, { "a_to_b", "A to B", {} }, { "b_to_a", "B to A", {} } },
                             false),
@@ -70,12 +100,14 @@ namespace
                 return EditorOperationOutcome::Refused("link.needs_world_scene",
                                                        "links live in the world scene; world.focus target=world first");
             EditorOperationOutcome refusal;
+            const std::optional<Vec3d> topA = TopHintOf(arguments, "up_a");
+            const std::optional<Vec3d> topB = TopHintOf(arguments, "up_b");
             const std::optional<ZoneFace> a = FaceInOpenZones(world, arguments.Find("brush_a")->AsString(),
-                                                              arguments.Find("face_a")->AsString(), refusal);
+                                                              arguments.Find("face_a")->AsString(), topA, refusal);
             if (!a)
                 return refusal;
             const std::optional<ZoneFace> b = FaceInOpenZones(world, arguments.Find("brush_b")->AsString(),
-                                                              arguments.Find("face_b")->AsString(), refusal);
+                                                              arguments.Find("face_b")->AsString(), topB, refusal);
             if (!b)
                 return refusal;
             if (a->Document == b->Document && a->Entity == b->Entity && a->Face == b->Face)
@@ -104,9 +136,13 @@ namespace
             const EntityId made = host.GetScene().EntityWithPersistentId(link);
             std::vector<ContentRiskRecord> problems;
             if (const WorldLink* value = host.GetRegistry().Components.TryGet<WorldLink>(made))
+            {
                 for (const ContentRiskRecord& record : world.ValidationRecords())
                     if (record.Kind == ContentRiskSourceKind::Link && record.SourceId == value->Id.Value)
                         problems.push_back(record);
+                AddIgnoredTopHint(problems, value->Id, "up_a", a->Shape, topA);
+                AddIgnoredTopHint(problems, value->Id, "up_b", b->Shape, topB);
+            }
             JsonValue::Object& answer = outcome.Data.AsObject();
             answer.emplace_back("link", EntityNameJson(host, made));
             answer.emplace_back("aperture_a", EndJson(world, a->Zone, apertureA));

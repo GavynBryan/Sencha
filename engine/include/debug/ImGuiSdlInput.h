@@ -43,6 +43,12 @@ public:
 	// the pointer shape and text input belong to whatever is under it.
 	void ApplyPointerShapeAndTextInput();
 
+	// As of the last frame drawn.
+	[[nodiscard]] bool IsPopupOpen() const;
+	// Closes the innermost popup. Drops input not yet read, so that a key press
+	// behind this does not close the next one too.
+	void CloseInnermostPopup();
+
 	// For when the releases will not arrive: every key and button counts as up,
 	// and input not yet read is dropped.
 	void ForgetHeldInput();

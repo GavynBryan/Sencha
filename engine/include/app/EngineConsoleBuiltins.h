@@ -26,9 +26,10 @@ namespace EngineConsoleBuiltins
 {
     void RegisterLoggingCVars(ConsoleRegistry& registry, LoggingProvider& logging);
 
+    // Keeps `config`: console.pause_on_open writes it while the process runs.
     void RegisterConsoleCVars(ConsoleRegistry& registry,
                               DebugService& debug,
-                              const EngineConsoleConfig& config);
+                              EngineConsoleConfig& config);
 
     void RegisterRuntimeCVars(ConsoleRegistry& registry,
                               RuntimeFrameLoop& runtimeLoop,

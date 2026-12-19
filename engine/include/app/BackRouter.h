@@ -36,10 +36,8 @@
 
 enum class BackPriority : std::uint8_t
 {
-    // The debug console. First because raw-event consumption cannot suppress a
-    // mapped action -- the router folds every event into the snapshot before
-    // offering it to anyone -- so the console claiming Escape at the event
-    // layer does not stop the action firing. It has to claim it here too.
+    // The debug overlay. Claiming Escape as an event does not stop the action
+    // it is bound to, so the overlay claims it here too.
     Diagnostics = 0,
     // An edit in progress. Its own band rather than the top of Surface because
     // an engine consumer registered at startup is older than every game one and

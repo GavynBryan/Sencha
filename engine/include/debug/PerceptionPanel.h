@@ -13,7 +13,8 @@ class PerceptionPanel : public IDebugPanel
 public:
     PerceptionPanel(const World& world, PerceptionSystem& perception);
 
-    void Draw() override;
+    DebugWindowDesc Describe() const override;
+    void DrawContents() override;
 
 private:
     const World& Entities;

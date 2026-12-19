@@ -3189,7 +3189,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   (`editor/common/src/input/SdlEventTranslation.cpp`), called from the workspaces' viewport
   navigation.
 - **Impact:** none today. Kyusu never asks the engine for capture, and it ends live navigation
-  when the console opens (`KyusuApp::EndMainWindowInputWhenConsoleOpens`). A host that used
+  when the console opens (`KyusuApp::EndMainWindowInputWhenOverlayOpens`). A host that used
   both on its primary window would have them undo each other.
 - **Trigger:** the next change to Kyusu viewport pointer capture or to
   `Engine::ApplyPointerCapture`. One owner needs a capture request per window, with the

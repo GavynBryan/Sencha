@@ -24,6 +24,7 @@
 #include "meshedit/IMeshEditTarget.h"
 #include "meshedit/MeshEditService.h"
 #include "selection/SelectionService.h"
+#include "viewport/ViewportLayout.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 
@@ -33,12 +34,13 @@
 #include <utility>
 
 SelectionActions::SelectionActions(WorldDocument& world, SelectionService& selection,
-                                   CommandStack& commands, MeshEditService& meshEdit,
-                                   PendingBridgeEdit& bridgeEdit,
+                                   const ViewportLayout& views, CommandStack& commands,
+                                   MeshEditService& meshEdit, PendingBridgeEdit& bridgeEdit,
                                    std::function<IMeshEditTarget*()> editTarget,
                                    std::function<void(std::vector<EntitySnapshot>&)> duplicateRemap)
     : World(world)
     , Selection(selection)
+    , Views(views)
     , Commands(commands)
     , MeshEdit(meshEdit)
     , BridgeEdit(bridgeEdit)
@@ -323,6 +325,12 @@ std::optional<SelectionActions::ZoneFaceRef> SelectionActions::SelectedLinkFace(
     return ZoneFaceRef{ document.GetRegistry().Zone, brush, selected.front().ElementId };
 }
 
+std::optional<Vec3d> SelectionActions::ActiveViewDirection() const
+{
+    const EditorViewport* view = Views.Active();
+    return view != nullptr ? std::optional(view->Camera.GetAwayDirection()) : std::nullopt;
+}
+
 bool SelectionActions::CanMarkLinkFace() const
 {
     return SelectedLinkFace().has_value();
@@ -335,7 +343,9 @@ bool SelectionActions::CanLinkToMarkedFace() const
 
 void SelectionActions::MarkLinkFace()
 {
-    MarkedLinkFace = SelectedLinkFace();
+    MarkedLinkFace.reset();
+    if (const std::optional<ZoneFaceRef> face = SelectedLinkFace())
+        MarkedLinkFace = MarkedFace{ *face, ActiveViewDirection() };
 }
 
 void SelectionActions::LinkToMarkedFace()
@@ -344,12 +354,12 @@ void SelectionActions::LinkToMarkedFace()
     if (!MarkedLinkFace || !here)
         return;
     Logger& log = World.Logging().GetLogger<SelectionActions>();
-    if (*MarkedLinkFace == *here)
+    if (MarkedLinkFace->Face == *here)
     {
         log.Warn("link: a link joins two different faces; select the other end's face");
         return;
     }
-    const auto faceOf = [&](const ZoneFaceRef& ref) -> std::optional<LinkFace> {
+    const auto faceOf = [&](const ZoneFaceRef& ref, const std::optional<Vec3d>& viewDirection) -> std::optional<LinkFace> {
         const EditorDocument* document = World.ZoneDocument(ref.Zone);
         if (document == nullptr)
         {
@@ -357,19 +367,18 @@ void SelectionActions::LinkToMarkedFace()
             return std::nullopt;
         }
         const EditorScene& scene = document->GetScene();
-        const LinkFaceResult found = LinkFaceOf(scene, scene.EntityWithPersistentId(ref.Brush), ref.Face);
-        if (found.Status == LinkFaceStatus::NotUpright)
-            log.Warn("link: a link end stands on an upright face; this one leans more than 10 degrees");
-        else if (!found.Face)
+        const std::optional<LinkFace> found =
+            LinkFaceOf(scene, scene.EntityWithPersistentId(ref.Brush), ref.Face, viewDirection);
+        if (!found)
             log.Warn("link: the marked face is gone; mark a face again");
-        return found.Face;
+        return found;
     };
-    const std::optional<LinkFace> a = faceOf(*MarkedLinkFace);
-    const std::optional<LinkFace> b = a ? faceOf(*here) : std::nullopt;
+    const std::optional<LinkFace> a = faceOf(MarkedLinkFace->Face, MarkedLinkFace->ViewDirection);
+    const std::optional<LinkFace> b = a ? faceOf(*here, ActiveViewDirection()) : std::nullopt;
     if (!a || !b)
         return;
     PlacedLink placed =
-        MakeLinkBetweenFaces(World, { MarkedLinkFace->Zone, *a }, { here->Zone, *b }, WorldLink{}, &Selection);
+        MakeLinkBetweenFaces(World, { MarkedLinkFace->Face.Zone, *a }, { here->Zone, *b }, WorldLink{}, &Selection);
     if (placed.Command == nullptr)
         return;
     MarkedLinkFace.reset();

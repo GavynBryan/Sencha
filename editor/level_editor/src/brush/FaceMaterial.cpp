@@ -1,6 +1,7 @@
 #include "FaceMaterial.h"
 
 #include <math/Angle.h>
+#include <math/geometry/3d/Plane.h>
 
 #include <algorithm>
 #include <cmath>
@@ -184,7 +185,7 @@ UvProjection UvProjectionForNormal(Vec3d normal, bool worldAligned)
     // Pick a reference axis least parallel to n, then Gram-Schmidt.
     const Vec3d reference =
         std::abs(n.Z) < 0.99f ? Vec3d{ 0.0f, 0.0f, 1.0f } : Vec3d{ 1.0f, 0.0f, 0.0f };
-    Vec3d u = reference - n * reference.Dot(n);
+    Vec3d u = ProjectOntoPlane(reference, n);
     u = u.SqrMagnitude() > 0.0f ? u.Normalized() : Vec3d{ 1.0f, 0.0f, 0.0f };
     const Vec3d v = n.Cross(u);
 

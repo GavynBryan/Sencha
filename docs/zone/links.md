@@ -147,28 +147,61 @@ joining two brush faces:
 
 - `link.place_at` (a level operation, World category) joins a face of each of
   two brushes, named by id or `@name` in any open zone and by the way the face
-  looks. In a world it is refused unless the world scene is focused; a level
-  without a world holds the link itself. Before anything is made it is also
-  refused while a draft is written, since a draft copies one document. It
-  answers as every mutation does.
+  looks, at any angle. `up_a` and `up_b` say where the top of an opening on a
+  floor or ceiling points. In a world it is refused unless the world scene is
+  focused; a level without a world holds the link itself. Before anything is
+  made it is also refused while a draft is written, since a draft copies one
+  document. It answers as every mutation does; a hint it could not use is a
+  warning in `problems` (`link.top_hint_ignored`).
 - **Mark Face for Link** on a selected face, then **Link to Marked Face** on
   a face selected in the same zone or another (the face verbs), makes the
-  link with the second face's zone still focused, selecting its aperture.
+  link with the second face's zone still focused, selecting its aperture. A
+  floor, a ceiling and a slope are linked as a wall is.
 
 `LinkFaceOf` reads a face where its scene places it, through
-`MeshElements::TryGetFace`, as a frame: the origin at the middle of its bottom
-edge, +Y world up, and +Z made level and pointing away from the air the face
-borders, where a traveller stands. That is the face's outward normal on a
-volume or a cutter, whose air is inside it, and against the normal on a solid
-brush (an inner room or passage included), whose air is the side the face is
-seen from. A face leaning more than about 10 degrees from upright is refused
-(`link.face_not_upright`), and so is the same face at both ends
-(`link.same_face`). `FitLinkToFaces` stands an aperture on each with its bottom
-edge on the face's and its front (its own -Z, its forward) looking into that
-air, as wide and as tall as the smaller of the two faces, since both ends must
-match. The link keeps no tie to the faces: moving a brush afterwards leaves
-the apertures where they were. An aperture placed alone from the
-Entity tool is unlinked until a link names it.
+`MeshElements::TryGetFace`, as a face frame, the same way at every tilt. The
+frame is right-handed: +Y is the top of the face, +Z points square to it and away
+from the air the face borders, where a traveller stands, and +X is Y x Z. The origin is
+the middle of the bottom of the box the face fills in that frame. +Z is the
+face's outward normal on a volume or a cutter, whose air is inside it, and
+against the normal on a solid brush (an inner room or passage included), whose
+air is the side the face is seen from. `FitLinkToFaces` lays an aperture on each
+with its front (its own -Z, its forward) looking into that air, as wide and as
+tall as the smaller of the two faces, since both ends must match.
+
+A face is one of three, by one angle: how far it leans from vertical or from
+horizontal, as a sine, against `kLinkFaceLean` (about 10 degrees).
+
+- **Upright**, within `kLinkFaceLean` of vertical. The frame stands exactly upright,
+  through the middle of the lean, so a link between two such walls keeps world up:
+  +Y is straight up and the opening stands on the middle of the face's bottom edge.
+- **Floor or ceiling**, within `kLinkFaceLean` of horizontal. The frame keeps the
+  face's true normal, so the opening lies in the face. It has no uphill, so no
+  bottom edge: the opening lies in the middle of the box, and its top is along the
+  edge nearest to a hint, laid in the face. In Kyusu the hint is the way the active
+  view looked when that face was marked or linked, so the top is away from the
+  designer; in a view from straight above it is the top of the screen, and without
+  an active view there is none. `link.place_at` takes it as `up_a` and `up_b`.
+  A hint is snapped to the nearest edge, either way along it, and one halfway
+  between two edges, like the edges of a square, gives the first of them in the
+  face's corner order, the same whichever way the brush is turned. With no hint, or
+  one pointing straight through the face, the top is along the longest edge.
+- **Sloped**, any other face. +Y is world up laid into the face, uphill, and the
+  opening stands on the middle of the face's bottom edge, lying in the face at its
+  true tilt.
+
+At the 10 degrees themselves the opening jumps to the other kind.
+
+The opening is as wide and tall as the smaller of the two ends' boxes. On a
+triangular or L-shaped face the box is not the face: the opening sits in the middle
+of the box and may miss the face, or hang over its edge. A quarter turn (**Turn 90°**
+below) may carry an oblong opening past its face for the same reason.
+
+Both ends on the same face is refused (`link.same_face`), and so is a brush with no
+face that way (`brush.no_face`). A dock stands upright, so `dock.place_at` asks for
+an upright face (`dock.face_not_upright`). The link keeps no tie to
+the faces: moving a brush afterwards leaves the apertures where they were. An aperture
+placed alone from the Entity tool is unlinked until a link names it.
 
 ### Editing
 
@@ -192,7 +225,10 @@ resizes the aperture at its other end in the same step, opening that zone if it
 is closed. An edge drag moves the dragged aperture's centre and moves the other
 end's by the mirror of that offset (`ShiftLinkedApertures`), so the mapping
 between the two does not change and what lies beyond stays where it was. A
-height typed on the sheet keeps both bottom edges where they stand.
+height typed on the sheet keeps both bottom edges where they stand. **Turn 90°**
+turns the aperture about its normal, clockwise seen from in front, as one step.
+The other end does not turn, so what crosses comes out a quarter turn round; an
+oblong opening may then reach past its face.
 
 ### Copying, deleting and moving
 

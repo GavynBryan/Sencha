@@ -22,7 +22,10 @@ struct Rect2d
 	float Height() const;
 	float Area() const;
 	bool Contains(const Vec2d& point) const;
+	// Counts two that only share an edge.
 	bool Intersects(const Rect2d& other) const;
+	// Two that only share an edge do not overlap.
+	bool Overlaps(const Rect2d& other) const;
 
 	bool operator==(const Rect2d& other) const;
 

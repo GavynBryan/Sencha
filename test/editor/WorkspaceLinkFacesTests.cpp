@@ -7,6 +7,7 @@
 #include "brush/BrushMesh.h"
 #include "document/commands/PlaceEntityCommand.h"
 
+#include <math/Angle.h>
 #include <zone/WorldConnectionComponents.h>
 
 namespace
@@ -83,19 +84,55 @@ TEST_F(WorkspaceLinkFacesTest, LinkToMarkedFaceKeepsTheHistoryBeforeIt)
     EXPECT_EQ(here.GetScene().GetEntityCount(), before - 1);
 }
 
-TEST_F(WorkspaceLinkFacesTest, AFaceDoesNotLinkToItselfOrToALeaningFace)
+TEST_F(WorkspaceLinkFacesTest, AFaceDoesNotLinkToItself)
 {
     const EntityId wall = AddWall(-10);
     SelectFaceLooking(wall, { 1, 0, 0 });
     Workspace.Actions.MarkLinkFace();
 
     Workspace.Actions.LinkToMarkedFace();
-    EXPECT_EQ(LinksIn(Workspace.World), 0u) << "the same face at both ends";
-
-    SelectFaceLooking(wall, { 0, 1, 0 });
-    Workspace.Actions.LinkToMarkedFace();
-    EXPECT_EQ(LinksIn(Workspace.World), 0u) << "a floor or ceiling face carries no link end";
+    EXPECT_EQ(LinksIn(Workspace.World), 0u);
     EXPECT_FALSE(Commands.CanUndo());
+}
+
+// Each opening's top points away from where the designer stood at that face's own
+// click, which may be a camera move apart.
+TEST_F(WorkspaceLinkFacesTest, TheTopOfAnOpeningInAFloorIsAwayFromTheView)
+{
+    const EntityId floor = AddBrush({ -10, -0.25, 0 }, { 2.0, 0.25, 2.0 });
+    const EntityId ceiling = AddBrush({ -10, 4.25, 0 }, { 2.0, 0.25, 2.0 });
+    const auto lookAlong = [&](float yawDegrees, float pitchDegrees) {
+        Workspace.Layout.ActivateFacing(ViewportOrientation::Perspective);
+        Workspace.Layout.Active()->Camera.Yaw = ToRadians(yawDegrees);
+        Workspace.Layout.Active()->Camera.Pitch = ToRadians(pitchDegrees);
+    };
+    const auto topOf = [&](bool endB) {
+        const EditorScene& links = Workspace.World.LinkHostDocument().GetScene();
+        for (const EntityId entity : links.GetAllEntities())
+            if (const WorldLink* link = links.GetRegistry().Components.TryGet<WorldLink>(entity))
+                return Scene().TryGetWorldTransform(
+                    Scene().EntityWithPersistentId((endB ? link->EndpointB : link->EndpointA).Target))->Up();
+        ADD_FAILURE() << "no link";
+        return Vec3d{};
+    };
+
+    SelectFaceLooking(floor, { 0, 1, 0 });
+    lookAlong(-80.0f, -70.0f);
+    Workspace.Actions.MarkLinkFace();
+    SelectFaceLooking(ceiling, { 0, -1, 0 });
+    lookAlong(10.0f, 60.0f);
+    Workspace.Actions.LinkToMarkedFace();
+    EXPECT_NEAR(topOf(false).X, 1.0f, 1.0e-4f) << "the floor was marked looking down and east";
+    EXPECT_NEAR(topOf(true).Z, -1.0f, 1.0e-4f) << "the ceiling was linked looking up and north";
+    Commands.Undo();
+
+    SelectFaceLooking(floor, { 0, 1, 0 });
+    Workspace.Layout.ActivateFacing(ViewportOrientation::Top);
+    Workspace.Actions.MarkLinkFace();
+    SelectFaceLooking(AddWall(-15), { 1, 0, 0 });
+    Workspace.Actions.LinkToMarkedFace();
+    const Vec3d screenUp = Workspace.Layout.Active()->Camera.GetOrthoUpVector();
+    EXPECT_NEAR(topOf(false).Dot(screenUp), 1.0f, 1.0e-4f) << "from straight above, towards the top of the screen";
 }
 
 // A level without a world holds its own links, so its faces link as a world's do.

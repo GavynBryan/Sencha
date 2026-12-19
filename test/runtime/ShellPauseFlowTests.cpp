@@ -50,7 +50,7 @@ protected:
         // pauses.
         Fallback = Router.AddConsumer("test_shell", BackPriority::Fallback, [this] {
             ++Opened;
-            Pause.Request(PausePhase::Paused);
+            Pause.Request(PauseSource::Shell, PauseRequest::SuspendSimulation);
             return true;
         });
     }
@@ -65,6 +65,7 @@ protected:
 
         Runtime.BeginFrame();
         Runtime.ResolveLifecycleTransitions();
+        Pause.Apply(Runtime, WorldState.TryGetResource<InputContextSet>());
         Runtime.ScheduleFixedTicks();
 
         PreSimulateContext preSimulate{
@@ -172,10 +173,7 @@ TEST_F(ShellFlowFixture, ResumingRunsNoCatchUpBurst)
     for (int frame = 0; frame < 60; ++frame)
         (void)RunFrame();
 
-    Pause.Request(PausePhase::Playing);
-    const int onResume = RunFrame(1.0 / 30.0);
-    EXPECT_EQ(onResume, 0) << "the resuming frame simulated before the state was applied";
-
+    Pause.Request(PauseSource::Shell, PauseRequest::None);
     // One frame's worth of wall time is two ticks at 60 Hz. The menu was up for
     // a second: a catch-up burst would be sixty, and the per-frame cap would
     // still let four through.
@@ -188,7 +186,7 @@ TEST_F(ShellFlowFixture, ResumingRunsNoCatchUpBurst)
 TEST_F(ShellFlowFixture, BackTakenBySomethingElseDoesNotStopTheFrame)
 {
     // Back is not a synonym for pause. An inventory closing on it must leave
-    // the frame simulating, which is why cancellation follows the transition
+    // the frame simulating, which is why cancellation follows the suspension
     // rather than the keystroke.
     int inventoryClosed = 0;
     BackConsumerLease inventory = Router.AddConsumer("inventory", BackPriority::Surface,
@@ -203,4 +201,15 @@ TEST_F(ShellFlowFixture, BackTakenBySomethingElseDoesNotStopTheFrame)
     EXPECT_EQ(Opened, 0) << "the shell opened behind a consumer that had taken Back";
     EXPECT_FALSE(Pause.IsPaused());
     EXPECT_GT(ticks, 0) << "closing an inventory turned the frame into a zero-tick frame";
+}
+
+TEST_F(ShellFlowFixture, EscapeInALiveSessionDropsNoTicks)
+{
+    Pause.SetSessionLive(true);
+    ASSERT_EQ(RunFrame(0.0), 0);
+    ASSERT_GT(RunFrame(1.0 / 30.0), 0);
+
+    PressKey(SDL_SCANCODE_ESCAPE);
+    EXPECT_GT(RunFrame(1.0 / 30.0), 0) << "opening a menu stopped everyone else's match for a frame";
+    EXPECT_TRUE(Pause.IsPaused());
 }
