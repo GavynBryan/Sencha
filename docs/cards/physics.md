@@ -37,6 +37,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `AddJoint` (`engine/src/physics/PhysicsJoints.cpp`): the one way every kind of joint is checked, made and held (`docs/physics/rigid-bodies.md`, "Joints").
 - `FaultOf` (`engine/src/physics/JointFaults.cpp`): what makes a joint's description one of no joint, asked by the facade, the binding and Kyusu.
 - `JointBinding::SyncToPhysics` (`engine/src/physics/JointBinding.cpp`): makes a backend joint of each component whose ends are here, after the bodies.
+- `FluidBuoyancy::Apply` (`engine/src/physics/FluidBuoyancy.cpp`): which fluid acts on which body, and what wakes when a fluid volume changes (`docs/physics/fluid-volumes.md`).
 - `PoseDriver::Aim` (`engine/src/physics/PoseDriver.cpp`): what a driven pose's motors are told each collision step (`docs/physics/rigid-bodies.md`, "Driven poses").
 - `JointBreaker::EndStep` (`engine/src/physics/JointBreaker.cpp`): finds the joints that carried more than their limit in a step.
 

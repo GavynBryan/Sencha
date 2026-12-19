@@ -38,9 +38,46 @@ says (`docs/gameplay/movement.md`, "Swimming").
 `flow` is how fast the fluid moves, in metres per second along the volume's own axes, and
 so it turns with the volume. `FluidFlowOf` gives it in world space. It carries a swimmer.
 
+## What it does to a body
+
+Every dynamic `RigidBody` in a fluid volume is lifted, slowed and carried by it, with nothing
+to add to the body. Its `buoyancy` says how it behaves: above 1 it floats with one part in
+`buoyancy` of it under the surface, at 1 it neither rises nor sinks, and below 1 it sinks. The
+default is 0.8 (`kDefaultBodyBuoyancy`), so a prop nobody thought about settles on the bottom,
+and crates and barrels are authored to float.
+
+The volume says the rest:
+
+| Field | Meaning |
+|---|---|
+| `flow` | The velocity the fluid moves at; drag brings a body to it. |
+| `density_scale` | Multiplies the `buoyancy` of every body in it. 1 is water. |
+| `linear_drag` | Slows a body by the square of its speed against the fluid. About 1 is a box in water. |
+| `angular_drag` | Slows its turning. |
+
+Drag grows with the body's lift, `buoyancy` times `density_scale`, and the backend gives a body
+barely under the surface the drag of one wholly under.
+
+The lift acts at the middle of the part that is under, so a tilted slab turns flat.
+
+`FluidBuoyancy` does this, between the bodies' sync and the physics step
+(`PhysicsStepSystem`). It reads who is in which volume from `SensorOverlaps`, which tests
+every moving body against every sensor anyway, so a body feels the fluid from the step after
+the one it enters on. Where volumes overlap, the highest surface alone acts on a body, as it
+does for `QueryFluidAt`.
+
+A floating body that has stopped bobbing goes to sleep and costs nothing. Moving the volume,
+changing its fields or removing it wakes the bodies in it. One authored `asleep` under the
+surface stays there until something touches it.
+
 ## Limits
 
 - A fluid volume does not continue through a world link.
 - Its surface is flat and does not move by itself. Moving or turning the entity moves it.
   Scaling it after its body exists does not resize what holds the fluid, as with any
   sensor, so a volume that rises is one that moves up.
+- A body that touches a volume is lifted as if the fluid went on past the volume's sides and
+  floor, so a pool is walled in or ends where bodies do not cross its edge.
+- A changed `buoyancy` acts when the body is next awake; `PhysicsWorld::WakeBody` wakes it.
+- A volume that never stops moving keeps every body in and beside it awake.
+- A body whose collider is a triangle mesh has no inside and is not lifted.

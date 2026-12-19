@@ -9,6 +9,7 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/Collider.h>
+#include <physics/components/FluidVolume.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
 #include <world/ComponentRegistrar.h>
@@ -25,6 +26,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace
 {
@@ -110,7 +112,7 @@ TEST_F(RigidBodyAuthoring, TheMotionIsWrittenByNameAndABodyIsSaved)
     ASSERT_NE(record.Find("motion"), nullptr);
     EXPECT_EQ(record.Find("motion")->AsString(), "kinematic");
     for (const char* field : { "mass", "gravity_scale", "linear_damping", "angular_damping", "linear_velocity",
-                               "angular_velocity", "asleep", "motion_quality", "max_speed" })
+                               "angular_velocity", "asleep", "motion_quality", "max_speed", "buoyancy" })
         EXPECT_NE(record.Find(field), nullptr) << field;
 }
 
@@ -136,6 +138,23 @@ TEST_F(RigidBodyAuthoring, AnAuthoredVelocityIsTheBodysFirst)
     Tick();
     EXPECT_NEAR(Local(crate).Position.X, 3.0f * kDt, 1e-3f) << "the authored velocity did not move it on its first step";
     EXPECT_NEAR(Body(crate).LinearVelocity.X, 3.0f, 1e-3f);
+}
+
+TEST_F(RigidBodyAuthoring, ARecordWithoutBuoyancyOrDragReadsTheirDefaults)
+{
+    const EntityId old = Authored(R"({"RigidBody": {"motion": "dynamic"}, "fluid_volume": {"flow": [0, 0, 1]}})");
+    EXPECT_FLOAT_EQ(Body(old).Buoyancy, kDefaultBodyBuoyancy);
+    const FluidVolume& plain = *std::as_const(Entities()).TryGet<FluidVolume>(old);
+    EXPECT_FLOAT_EQ(plain.DensityScale, FluidVolume{}.DensityScale);
+    EXPECT_FLOAT_EQ(plain.LinearDrag, FluidVolume{}.LinearDrag);
+
+    const EntityId made = Authored(R"({"RigidBody": {"motion": "dynamic", "buoyancy": 2},
+                                       "fluid_volume": {"density_scale": 3, "linear_drag": 4, "angular_drag": 5}})");
+    EXPECT_FLOAT_EQ(Body(made).Buoyancy, 2.0f);
+    const FluidVolume& thick = *std::as_const(Entities()).TryGet<FluidVolume>(made);
+    EXPECT_FLOAT_EQ(thick.DensityScale, 3.0f);
+    EXPECT_FLOAT_EQ(thick.LinearDrag, 4.0f);
+    EXPECT_FLOAT_EQ(thick.AngularDrag, 5.0f);
 }
 
 TEST_F(RigidBodyAuthoring, AnAuthoredSpeedLimitHoldsTheBodyAndOneWithoutItKeepsTheDefault)

@@ -29,6 +29,12 @@ Vec3d FluidFlowOf(const World& world, EntityId volume)
     return fluid != nullptr ? PlaceOf(world, volume).Rotation.Normalized().RotateVector(fluid->Flow) : Vec3d::Zero();
 }
 
+bool FluidPrecedes(EntityId a, const Plane& surfaceA, EntityId b, const Plane& surfaceB)
+{
+    // Every surface faces up, so the higher one has the smaller D.
+    return surfaceA.D != surfaceB.D ? surfaceA.D < surfaceB.D : a < b;
+}
+
 std::optional<FluidSample> QueryFluidAt(const World& world, const PhysicsQueries& queries, const Vec3d& point)
 {
     std::vector<EntityId> sensors;
@@ -37,11 +43,9 @@ std::optional<FluidSample> QueryFluidAt(const World& world, const PhysicsQueries
     for (const EntityId sensor : sensors)
     {
         const std::optional<Plane> surface = FluidSurfaceOf(world, sensor);
-        if (!surface)
+        if (!surface || (highest && !FluidPrecedes(sensor, *surface, highest->Volume, highest->Surface)))
             continue;
-        const float depth = -surface->SignedDistanceTo(point);
-        if (!highest || depth > highest->Depth)
-            highest = FluidSample{ .Volume = sensor, .Surface = *surface, .Depth = depth };
+        highest = FluidSample{ .Volume = sensor, .Surface = *surface, .Depth = -surface->SignedDistanceTo(point) };
     }
     return highest;
 }

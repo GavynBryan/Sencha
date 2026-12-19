@@ -5,6 +5,7 @@
 
 #include <physics/CharacterMoverPool.h>
 #include <physics/CollisionShapeCache.h>
+#include <physics/FluidBuoyancy.h>
 #include <physics/JointBinding.h>
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
@@ -51,6 +52,7 @@ private:
     PhysicsWorld Simulation;
     RigidBodyBinding Bodies;
     JointBinding Joints;
+    FluidBuoyancy Buoyancy;
     // Before the movers that read it, and removed before the world it builds bodies in.
     LocalCollisionSets CollisionSets;
     CharacterMoverPool Characters;

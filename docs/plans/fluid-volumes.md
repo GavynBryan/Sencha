@@ -308,17 +308,22 @@ sinks. The default is below 1, so a prop nobody thought about settles on the bot
 crates and barrels are authored to float. The default is one named constant beside
 `kDefaultBodyFriction`; the first playtest sets its value.
 
-**The facade.** `PhysicsWorld::ApplyBuoyancy(body, surface, buoyancy, drag, flow, dt)`
-over `Body::ApplyBuoyancyImpulse`. The types are backend-free. It does nothing to a
-static or kinematic body, as the impulse functions do. It takes gravity from what the
-physics world was told, times the body's gravity scale, so there is one gravity.
+**The facade.** `PhysicsWorld::ApplyBuoyancy(body, fluid, buoyancy, dt)` over
+`Body::ApplyBuoyancyImpulse`, where `fluid` is a backend-free `FluidMedium`: the surface,
+the flow, `density_scale` and the drags. It does nothing to a body that is static, kinematic
+or asleep. It takes gravity from what the physics world was told, times the body's gravity
+scale, so there is one gravity. The backend lets drag change a body's speed by no more than
+that speed, which would leave a still body still in a current, so the impulse is worked out
+as seen from the fluid.
 
 **The binding.** `FluidBuoyancy` is owned by `PhysicsStepSystem` and called between the
-body sync and the step, as joints are. It walks the pairs in
-`SensorOverlaps` whose sensor carries `FluidVolume`, in the order they are published,
-which is sorted by entity id. For each awake dynamic body it calls `ApplyBuoyancy`
-with the volume's surface, `density_scale` times the body's `buoyancy`, and the
-volume's drag and flow. A sleeping body is left asleep.
+body sync and the step, as joints are. For each fluid volume it takes the pairs in
+`SensorOverlaps` with that sensor and calls `ApplyBuoyancy` on their bodies. Where volumes
+overlap, a body takes the highest surface alone, as `QueryFluidAt` does; each volume in
+turn would lift it twice.
+
+A body asleep in fluid is left asleep, so a pool of settled crates costs nothing. A volume
+that moves, goes or has its fields changed wakes what is in and beside it.
 
 Why pairs and not `QueryFluidAt` per body: the sensor system already tests every
 moving body against every sensor each step, and a fluid volume is a sensor. Asking
@@ -337,8 +342,8 @@ Checks, headless: a body that floats, one that hangs, one that sinks; a tilted b
 rights itself; flow carries a floating body; a sleeping body under water stays asleep
 and a touched one wakes; a kinematic body is unaffected; a body joined to another
 (a floating door, once joints are merged) solves in the same step; the trace hash
-(`PhysicsWorld.TraceHashIsStable`) extended with a scene of floating bodies, on Linux
-and Windows.
+(`PhysicsWorld.TraceHashIsStable`) joined by one of floating bodies, on Linux and
+Windows.
 
 ## 9. Stage 4: under the surface
 
@@ -505,13 +510,11 @@ the game's own passes share the budget.
 Give each new piece its own GPU scope (the underwater pass, the blended scope, the
 grab) so a capture can tell them apart.
 
-**Physics, Stage 3.** A bench beside the existing sensor bench
-(`scripts/bench_sensors.sh` is the model): one fluid volume and 0, 100 and 600 dynamic
-boxes dropped into it, stepped for a fixed number of ticks. Report the step's time, the
-buoyancy system's time, and the sensor query counts (`SensorOverlaps::QueryCounts`).
-Three cases matter: all bodies awake and floating; all settled and asleep, which must
-cost almost nothing; and no fluid volume in the level, which must match main. Run every
-bench under a hard timeout.
+**Physics, Stage 3.** Cases in the existing sensor bench (`scripts/bench_sensors.sh`): 100
+and 600 bodies inside one sensor, moving and asleep, once with the sensor holding fluid
+(`fluid_*`) and once without (`around_*`). The difference in `physics_and_sync_median` is
+what buoyancy costs. The asleep pair must match, and so must the cases with no fluid and
+main. Run every bench under a hard timeout.
 
 **Movement, Stages 0 and 2.** Stage 0a adds a tuning resolve to every replayed tick, and
 Stage 2 adds a query. Measure a replay of 8 and of 32 ticks for one pawn before and

@@ -24,7 +24,10 @@ struct FluidSample
 // Which way and how fast a volume's fluid moves, in world space; zero for what is not a volume.
 [[nodiscard]] Vec3d FluidFlowOf(const World& world, EntityId volume);
 
-// The fluid that holds `point`. Where volumes overlap it is the one whose surface is highest,
-// so boxes joined into one pool answer as one.
+// Whether volume `a` is the one that counts where `a` and `b` overlap: the higher surface does, so
+// boxes joined into one pool act as one, and of two level ones the lower entity.
+[[nodiscard]] bool FluidPrecedes(EntityId a, const Plane& surfaceA, EntityId b, const Plane& surfaceB);
+
+// The fluid that holds `point`; where volumes overlap, the one FluidPrecedes puts first.
 [[nodiscard]] std::optional<FluidSample> QueryFluidAt(const World& world, const PhysicsQueries& queries,
                                                       const Vec3d& point);

@@ -212,7 +212,7 @@ void RecordStaticChange(PhysicsWorldImpl& impl, const JPH::AABox& bounds)
 {
     if (!impl.TrackingStaticChanges)
         return;
-    const Aabb3d box(FromJph(bounds.mMin), FromJph(bounds.mMax));
+    const Aabb3d box = FromJph(bounds);
     if (impl.StaticChanges.size() < PhysicsWorld::MaxStaticChangeBoxes)
         impl.StaticChanges.push_back(box);
     else
@@ -353,12 +353,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
         WakeBody(body);
 
     if (wakesNeighbours)
-    {
-        bounds.ExpandBy(JPH::Vec3::sReplicate(0.1f));
-        const JPH::BroadPhaseLayerFilter allBroadPhase;
-        const JPH::ObjectLayerFilter allObjects;
-        bodies.ActivateBodiesInAABox(bounds, allBroadPhase, allObjects);
-    }
+        WakeBodiesNear(FromJph(bounds));
 }
 
 BodyTransform PhysicsWorld::GetBodyTransform(PhysicsBodyId id) const
@@ -456,6 +451,15 @@ void PhysicsWorld::WakeBody(PhysicsBodyId id)
     bodies.ActivateBody(ToJph(id));
 }
 
+void PhysicsWorld::WakeBodiesNear(const Aabb3d& box)
+{
+    JPH::AABox reach = ToJph(box);
+    reach.ExpandBy(JPH::Vec3::sReplicate(0.1f));
+    const JPH::BroadPhaseLayerFilter allBroadPhase;
+    const JPH::ObjectLayerFilter allObjects;
+    Impl->System.GetBodyInterface().ActivateBodiesInAABox(reach, allBroadPhase, allObjects);
+}
+
 void PhysicsWorld::ApplyImpulse(PhysicsBodyId id, const Vec3d& impulse)
 {
     Impl->System.GetBodyInterface().AddImpulse(ToJph(id), ToJph(impulse));
@@ -469,6 +473,27 @@ void PhysicsWorld::ApplyImpulseAt(PhysicsBodyId id, const Vec3d& impulse, const 
 void PhysicsWorld::ApplyAngularImpulse(PhysicsBodyId id, const Vec3d& angularImpulse)
 {
     Impl->System.GetBodyInterface().AddAngularImpulse(ToJph(id), ToJph(angularImpulse));
+}
+
+void PhysicsWorld::ApplyBuoyancy(PhysicsBodyId id, const FluidMedium& fluid, float buoyancy, float dt)
+{
+    const JPH::BodyLockWrite lock(Impl->System.GetBodyLockInterface(), ToJph(id));
+    if (!lock.Succeeded())
+        return;
+    JPH::Body& body = lock.GetBody();
+    // A shape that must be static is a surface with no inside to measure.
+    if (!body.IsDynamic() || !body.IsActive() || body.GetShape()->MustBeStatic())
+        return;
+    // The backend lets drag change a body's speed by no more than that speed, so a still body would
+    // never be carried. Seen from the fluid, the fluid is still and it is the body that moves.
+    JPH::MotionProperties& motion = *body.GetMotionProperties();
+    const JPH::Vec3 flow = ToJph(fluid.Flow);
+    const Vec3d onSurface = fluid.Surface.Normal * -fluid.Surface.D;
+    motion.SubLinearVelocityStep(flow);
+    body.ApplyBuoyancyImpulse(ToJphR(onSurface), ToJph(fluid.Surface.Normal),
+                              AtLeastZero(buoyancy * fluid.DensityScale), AtLeastZero(fluid.LinearDrag),
+                              AtLeastZero(fluid.AngularDrag), JPH::Vec3::sZero(), Impl->System.GetGravity(), dt);
+    motion.AddLinearVelocityStep(flow);
 }
 
 BodyMassProperties PhysicsWorld::GetMassProperties(PhysicsBodyId id) const
@@ -495,7 +520,13 @@ Aabb3d PhysicsWorld::GetLocalBounds(PhysicsBodyId id) const
     const JPH::Shape& shape = *lock.GetBody().GetShape();
     JPH::AABox bounds = shape.GetLocalBounds();
     bounds.Translate(shape.GetCenterOfMass());
-    return Aabb3d(FromJph(bounds.mMin), FromJph(bounds.mMax));
+    return FromJph(bounds);
+}
+
+Aabb3d PhysicsWorld::GetWorldBounds(PhysicsBodyId id) const
+{
+    const JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), ToJph(id));
+    return lock.Succeeded() ? FromJph(lock.GetBody().GetWorldSpaceBounds()) : Aabb3d::Empty();
 }
 
 bool PhysicsWorld::AreWithin(PhysicsBodyId a, PhysicsBodyId b, float distance) const
@@ -735,7 +766,7 @@ std::vector<Aabb3d> PhysicsWorld::TakeStaticChanges()
 
 void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, SourcedTriangles& out) const
 {
-    const JPH::AABox region(ToJph(box.Min), ToJph(box.Max));
+    const JPH::AABox region = ToJph(box);
     JPH::AllHitCollisionCollector<JPH::TransformedShapeCollector> shapes;
     Impl->System.GetNarrowPhaseQuery().CollectTransformedShapes(region, shapes, {}, StaticLayerOnly{},
                                                                 SolidBodiesOnly{});

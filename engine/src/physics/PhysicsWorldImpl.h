@@ -113,9 +113,11 @@ struct PhysicsWorldImpl
 inline JPH::Vec3 ToJph(const Vec3d& v) { return JPH::Vec3(v.X, v.Y, v.Z); }
 inline JPH::RVec3 ToJphR(const Vec3d& v) { return JPH::RVec3(v.X, v.Y, v.Z); }
 inline JPH::Quat ToJph(const Quatf& q) { return JPH::Quat(q.X, q.Y, q.Z, q.W); }
+inline JPH::AABox ToJph(const Aabb3d& box) { return JPH::AABox(ToJph(box.Min), ToJph(box.Max)); }
 
 inline Vec3d FromJph(JPH::Vec3Arg v) { return Vec3d(v.GetX(), v.GetY(), v.GetZ()); }
 inline Vec3d FromJphR(JPH::RVec3Arg v) { return Vec3d(float(v.GetX()), float(v.GetY()), float(v.GetZ())); }
+inline Aabb3d FromJph(const JPH::AABox& box) { return Aabb3d(FromJph(box.mMin), FromJph(box.mMax)); }
 inline Quatf FromJph(JPH::QuatArg q) { return Quatf(q.GetX(), q.GetY(), q.GetZ(), q.GetW()); }
 
 inline JPH::BodyID ToJph(PhysicsBodyId id) { return JPH::BodyID(id.Value); }

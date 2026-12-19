@@ -54,6 +54,10 @@ RigidBody
     SENCHA_LABEL("Speed limit")
     SENCHA_TOOLTIP("Metres per second: the fastest a dynamic body goes, however it is thrown or falls.")
     float MaxSpeed = kDefaultBodyMaxSpeed;
+
+    SENCHA_FIELD("buoyancy")
+    SENCHA_TOOLTIP("How a dynamic body behaves in fluid: above 1 it floats, at 1 it neither rises nor sinks, below 1 it sinks.")
+    float Buoyancy = kDefaultBodyBuoyancy;
 };
 
 template <>

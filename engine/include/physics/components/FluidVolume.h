@@ -13,8 +13,23 @@ FluidVolume
 {
     SENCHA_FIELD("flow")
     SENCHA_OPTIONAL
-    SENCHA_TOOLTIP("Metres per second the fluid carries a swimmer, along the volume's own axes.")
+    SENCHA_TOOLTIP("Metres per second the fluid carries what is in it, along the volume's own axes.")
     Vec3d Flow = Vec3d::Zero();
+
+    SENCHA_FIELD("density_scale")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("Multiplies the buoyancy of every body in it: 1 is water, more floats heavier things.")
+    float DensityScale = 1.0f;
+
+    SENCHA_FIELD("linear_drag")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("How strongly the fluid slows a body moving through it.")
+    float LinearDrag = 1.0f;
+
+    SENCHA_FIELD("angular_drag")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("How strongly the fluid slows a body turning in it.")
+    float AngularDrag = 0.05f;
 };
 
 #if !defined(SENCHA_CODEGEN)

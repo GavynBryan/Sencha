@@ -3219,3 +3219,12 @@ component, schema `Immersion`, scene chunk `IMRS`, that content opts a character
 `ResolvedMovementTuning` gain `Swim`, from an optional `swim` block in a movement profile. `MovementTags` gains
 `InFluid` and `Submerged`, both projected. `FluidVolume` gains `flow`, and `FluidQuery.h` gains `FluidFlowOf`. A
 character with no `Immersion` moves as before. `ecs/CachedQuery.h` is new. No save or wire format changes.
+
+## v145
+
+Rigid bodies float. `RigidBody` gains `buoyancy`, 0.8 by default (`kDefaultBodyBuoyancy`), so a body already in a fluid
+volume now sinks through it more slowly than it fell. `FluidVolume` gains `density_scale`, `linear_drag` and
+`angular_drag`. `PhysicsWorld` gains `ApplyBuoyancy`, which takes the new `FluidMedium` (`physics/PhysicsTypes.h`),
+`WakeBodiesNear` and `GetWorldBounds`; `FluidQuery.h` gains `FluidPrecedes`. `physics/FluidBuoyancy.h` is new, owned by `PhysicsStepSystem`. Scene and save
+JSON read a record without the new fields at their defaults, so neither format changes; both components' schema
+fingerprints change, so cooked scenes holding one are recooked. Nothing new is replicated.

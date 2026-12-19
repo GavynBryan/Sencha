@@ -4390,7 +4390,8 @@
         },
         "RigidBody": {
           "motion": "dynamic",
-          "mass": 20
+          "mass": 20,
+          "buoyancy": 2.5
         }
       }
     },
@@ -4423,7 +4424,56 @@
         "StaticMesh": {
           "mesh": "asset://meshes/dev/cube.smesh",
           "materials": [
-            "asset://materials/dev/red.smat"
+            "asset://materials/dev/green.smat"
+          ]
+        },
+        "collider": {
+          "shape": {
+            "type": "box",
+            "half_extents": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          }
+        },
+        "RigidBody": {
+          "motion": "dynamic",
+          "mass": 20,
+          "buoyancy": 1.2
+        }
+      }
+    },
+    {
+      "id": "7b001e5a90f10018",
+      "components": {
+        "name": {
+          "value": "Crate"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -2,
+              0.5,
+              2
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "StaticMesh": {
+          "mesh": "asset://meshes/dev/cube.smesh",
+          "materials": [
+            "asset://materials/dev/gray.smat"
           ]
         },
         "collider": {
@@ -4443,7 +4493,7 @@
       }
     },
     {
-      "id": "7b001e5a90f10018",
+      "id": "7b001e5a90f10019",
       "components": {
         "name": {
           "value": "Crate"
@@ -4486,7 +4536,106 @@
         },
         "RigidBody": {
           "motion": "dynamic",
-          "mass": 20
+          "mass": 20,
+          "buoyancy": 2.5
+        }
+      }
+    },
+    {
+      "id": "7b001e5a90f1001a",
+      "components": {
+        "name": {
+          "value": "Crate"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -3,
+              3,
+              -15
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "StaticMesh": {
+          "mesh": "asset://meshes/dev/cube.smesh",
+          "materials": [
+            "asset://materials/dev/green.smat"
+          ]
+        },
+        "collider": {
+          "shape": {
+            "type": "box",
+            "half_extents": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          }
+        },
+        "RigidBody": {
+          "motion": "dynamic",
+          "mass": 20,
+          "buoyancy": 1.2
+        }
+      }
+    },
+    {
+      "id": "7b001e5a90f1001b",
+      "components": {
+        "name": {
+          "value": "Crate"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              10,
+              1,
+              -18
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "StaticMesh": {
+          "mesh": "asset://meshes/dev/cube.smesh",
+          "materials": [
+            "asset://materials/dev/red.smat"
+          ]
+        },
+        "collider": {
+          "shape": {
+            "type": "box",
+            "half_extents": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          }
+        },
+        "RigidBody": {
+          "motion": "dynamic",
+          "mass": 20,
+          "buoyancy": 2.5
         }
       }
     }

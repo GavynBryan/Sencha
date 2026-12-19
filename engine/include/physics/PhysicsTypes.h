@@ -7,6 +7,7 @@
 #include <core/metadata/EnumSchema.h>
 #include <math/Quat.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/Plane.h>
 
 //=============================================================================
 // Physics public vocabulary
@@ -68,6 +69,21 @@ inline constexpr float kDefaultBodyMaxSpeed = 500.0f;
 inline constexpr float kDefaultCharacterSpeedLimit = 50.0f;
 // The lowest a character's speed limit composes to: a limit of zero would hold gravity too.
 inline constexpr float kMinimumCharacterSpeedLimit = 1.0f;
+
+// Below 1, so a body nobody thought about settles on the bottom.
+inline constexpr float kDefaultBodyBuoyancy = 0.8f;
+
+// Fluid as a body in it meets it: everywhere under the surface, in world space.
+struct FluidMedium
+{
+    Plane Surface{};
+    Vec3d Flow = Vec3d::Zero();
+    float DensityScale = 1.0f;
+    float LinearDrag = 0.0f;
+    float AngularDrag = 0.0f;
+
+    friend bool operator==(const FluidMedium&, const FluidMedium&) = default;
+};
 
 // Coarse collision category. Drives broadphase pairing: Static never pairs with
 // Static, everything solid pairs with Static and Moving, Trigger reports overlap

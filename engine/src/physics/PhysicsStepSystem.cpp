@@ -8,6 +8,7 @@
 PhysicsStepSystem::PhysicsStepSystem()
     : Bodies(Simulation)
     , Joints(Simulation)
+    , Buoyancy(Simulation)
     , CollisionSets(Simulation, Shapes)
     , Characters(Simulation, &CollisionSets)
 {
@@ -46,6 +47,7 @@ void PhysicsStepSystem::Physics(PhysicsContext& ctx)
     Simulation.SetGravity(GravityOf(ctx.Entities).Acceleration());
     Bodies.SyncToPhysics(ctx.Entities, ctx.Partitions, dt);
     Joints.SyncToPhysics(ctx.Entities, ctx.Partitions, Bodies.BodySetVersion());
+    Buoyancy.Apply(ctx.Entities, ctx.Partitions, dt);
     ReportBeyondReach();
     (void)CollisionSets.BuildPending();
     Simulation.Step(dt, CollisionSteps);

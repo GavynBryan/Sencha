@@ -687,6 +687,16 @@ do the work and delete the entry.
   docks (`docs/zone/links.md`, "Reachability"); the planner takes them over
   with the docks.
 
+## A changed buoyancy wakes no sleeping body
+
+- **What:** `FluidBuoyancy` reads `RigidBody::Buoyancy` each tick and the simulation keeps no
+  copy, so a body asleep in fluid stays where it is when the field changes. A changed
+  `GravityScale` does wake its body, because the simulation's own value is there to compare.
+- **Where:** `engine/src/physics/FluidBuoyancy.cpp`, `RigidBodyBinding::SyncToPhysics`.
+- **Impact:** a prop made to float or sink while it sleeps moves only after something wakes it.
+- **Trigger:** a verb or a game that changes `buoyancy` at run time. Then push it through the
+  binding as the gravity scale is, so one comparison wakes the body for either.
+
 ## Fluid volumes as navigation areas
 
 - **What:** an agent plans through a fluid volume as through air. A `FluidVolume` marks no
