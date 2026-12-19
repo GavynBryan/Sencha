@@ -23,6 +23,7 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
 #include <core/console/ConsoleTypes.h>
+#include <debug/DebugService.h>
 #include <graphics/vulkan/GraphicsServices.h>
 #include <graphics/vulkan/PresentationTarget.h>
 #include <graphics/vulkan/PresentationWindows.h>
@@ -645,10 +646,31 @@ void KyusuApp::OnRegisterSystems(SystemRegisterContext& ctx)
         ctx.Schedule.Register<WorkspaceTickSystem>(*Workspaces, FramesStarted, [this] {
             CloseRequestedWindows();
             SyncActionLayers();
+            EndMainWindowInputWhenConsoleOpens();
             UpdateShells();
             ServeOperations();
             Input.Advance();
         });
+}
+
+void KyusuApp::EndMainWindowInputWhenConsoleOpens()
+{
+    Engine& engine = GetEngine();
+    const bool open = engine.Debug().IsOpen();
+    const bool opened = open && !ConsoleWasOpen;
+    ConsoleWasOpen = open;
+    if (!opened)
+        return;
+
+    SDL_Event focusLost{};
+    focusLost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+    focusLost.window.windowID = engine.Platform().Windows.GetPrimaryWindowId();
+    PlatformEventContext ctx{
+        .Config = engine.Config(),
+        .Event = focusLost,
+        .WindowId = focusLost.window.windowID,
+    };
+    OnPlatformEvent(ctx);
 }
 
 void KyusuApp::OnPlatformEvent(PlatformEventContext& ctx)
