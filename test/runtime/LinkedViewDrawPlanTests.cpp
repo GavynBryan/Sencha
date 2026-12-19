@@ -237,6 +237,32 @@ TEST(LinkedViewScratch, AViewsSurfacesAreNotAmongWhatItCanBeDrawnWithout)
     EXPECT_GE(grownBy, 3 * sizeof(LinkedViewSurfaceInstance));
 }
 
+// The surfaces fill the holes the cut walls leave, so work that takes the shared bytes first, and
+// the instance stream after them, leave them what the default floor holds.
+TEST(LinkedViewScratch, OptionalWorkThatFillsTheSliceLeavesTheSurfacesTheirRoom)
+{
+    constexpr std::uint64_t instanceBytes = 80;
+    constexpr std::uint64_t instanceFloorBytes = 400 * 1024;
+    constexpr std::uint64_t surfaceBytes = kMaxOpeningCuts * sizeof(LinkedViewSurfaceInstance);
+    const EngineGraphicsConfig config;
+    ScratchPoolBudgets pools{};
+    pools[static_cast<std::size_t>(ScratchPool::World)].Floor = config.ScratchWorldFloorBytes;
+    FrameScratchRing ring(1, config.FrameScratchBytesPerFrame, pools);
+    ring.BeginFrame();
+
+    while (ring.Allocate(1024, GpuFrameScratch::kVertexAlignment, PoolOf(ScratchTag::ParticleInstances)).IsValid())
+    {
+    }
+    ASSERT_FALSE(ring.Allocate(1, 1, PoolOf(ScratchTag::ParticleInstances)).IsValid());
+
+    EXPECT_TRUE(
+        ring.Allocate(surfaceBytes, GpuFrameScratch::kVertexAlignment, PoolOf(ScratchTag::LinkedViewSurfaces)).IsValid());
+    const FrameScratchRing::Grant instances = ring.AllocateElements(
+        UINT32_MAX, instanceBytes, GpuFrameScratch::kVertexAlignment, PoolOf(ScratchTag::ForwardInstanceData));
+    EXPECT_EQ(instances.Bytes / instanceBytes * instanceBytes, instanceFloorBytes)
+        << "the surfaces took room the instance stream was guaranteed";
+}
+
 TEST(LinkedViewScratch, AParentNamedAfterItsChildIsNeverOne)
 {
     std::array<LinkedView, 2> views{};
