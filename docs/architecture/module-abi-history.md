@@ -3109,7 +3109,7 @@ The debug overlay has a look of its own and a whole-number scale. `DebugWindowDe
 the size at `debug.ui.scale` 1, and the overlay multiplies it. A panel takes a colour for text that
 means something from `DebugColors` (`debug/DebugOverlayColors.h`, new), in linear colour as the
 swapchain expects. `ImGuiDebugOverlay` takes the scale before its log, `FindDebugWindowRect` the
-step between windows, and `EngineConsoleBuiltins` gains `ReadDebugUiScale`. Also new:
+spacing between windows, and `EngineConsoleBuiltins` gains `ReadDebugUiScale`. Also new:
 `debug/DebugOverlayStyle.h`, `debug/DebugOverlayToolbar.h`, `debug/DebugUiScale.h` and
 `math/SrgbColor.h`, the one sRGB conversion. No component, save, scene, cooked or wire format
 changes.

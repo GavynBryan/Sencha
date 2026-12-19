@@ -31,7 +31,7 @@ TEST(DebugWindowPlacement, AWindowDoesNotOpenAFewPointsFromAnothersTitleBar)
     const std::vector<Rect2d> taken{ Rect2d(kScreen.Position + Vec2d(3.0f, 2.0f), kLargeWindow) };
     const Rect2d place = FindDebugWindowRect(Rect2d(kScreen.Position, kLargeWindow), taken, kScreen, kSpacing);
     const Vec2d apart = place.Position - taken[0].Position;
-    EXPECT_GE(std::max(apart.X, apart.Y), kCascadeStep) << place;
+    EXPECT_GE(std::max(apart.X, apart.Y), kSpacing.CascadeStep) << place;
 }
 
 TEST(DebugWindowPlacement, AWindowOpensAGapAwayFromTheOneBesideIt)

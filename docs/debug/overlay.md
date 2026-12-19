@@ -49,7 +49,8 @@ by id too.
 
 **Windows open in free space.** `FindDebugWindowRect` looks for the nearest free
 place to the top left corner the first time, and to where the window last was after
-that. With nothing free it steps down and right, so that no title bar is covered.
+that, and leaves a gap between neighbours. With nothing free it steps down and right,
+so that no title bar is covered.
 An open window is then left where the person puts it. A screen too small for it moves
 it over and makes it smaller, and when the screen has room again it goes back. The
 default sizes of the console and the Timing window leave room for both at 1280 by 720.
