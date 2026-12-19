@@ -38,7 +38,8 @@ public:
     // True while this process hosts or has joined a network session.
     void SetSessionLive(bool live) { SessionLive = live; }
 
-    // Some source asks for a pause: gameplay input is quiet and the pointer is free.
+    // Whether any source asks for a pause. Input and the simulation follow at the
+    // next Apply.
     [[nodiscard]] bool IsPaused() const;
     [[nodiscard]] bool SuspendsSimulation() const;
     [[nodiscard]] bool SuppressesPointerCapture() const { return IsPaused(); }

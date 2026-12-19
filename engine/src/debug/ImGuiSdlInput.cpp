@@ -74,7 +74,6 @@ ImGuiSdlInput::ImGuiSdlInput(SDL_Window* window, WindowTextInput& textInput)
 {
 	ImGuiIO& io = ImGui::GetIO();
 	io.BackendFlags |= ImGuiBackendFlags_HasMouseCursors;
-	// Also what makes Escape close a popup.
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
 	ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
@@ -149,6 +148,13 @@ void ImGuiSdlInput::ApplyPointerShapeAndTextInput()
 bool ImGuiSdlInput::IsPopupOpen() const
 {
 	return ImGui::GetCurrentContext()->OpenPopupStack.Size > 0;
+}
+
+void ImGuiSdlInput::CloseInnermostPopup()
+{
+	ForgetHeldInput();
+	if (IsPopupOpen())
+		ImGui::ClosePopupToLevel(ImGui::GetCurrentContext()->OpenPopupStack.Size - 1, true);
 }
 
 void ImGuiSdlInput::ForgetHeldInput()

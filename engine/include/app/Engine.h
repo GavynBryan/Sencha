@@ -595,7 +595,7 @@ private:
     // scene feature the game registered.
     void CreateDebugOverlay();
 #ifdef SENCHA_ENABLE_DEBUG_UI
-    void CloseDebugOverlayOnBack();
+    void OfferBackToDebugOverlay();
 #endif
 
     // Removes the serializers the game module registered. Must run while the

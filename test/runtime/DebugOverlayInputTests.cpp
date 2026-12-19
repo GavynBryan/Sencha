@@ -306,6 +306,15 @@ TEST_F(DebugOverlayInputTest, BackClosesAPopupBeforeTheOverlay)
     EXPECT_FALSE(Debug.IsOpen());
 }
 
+TEST_F(DebugOverlayInputTest, BackFromAGamepadClosesAPopupToo)
+{
+    OpenWithPopup();
+    EXPECT_TRUE(Overlay.HandleBack(true));
+    DrawFrame();
+    EXPECT_TRUE(Debug.IsOpen());
+    EXPECT_FALSE(Panel.PopupWasDrawn) << "with no key for ImGui to read, the popup stayed and kept taking Back";
+}
+
 TEST_F(DebugOverlayInputTest, BackFromATextFieldClosesTheOverlayAndKeepsTheText)
 {
     OpenAndDraw();

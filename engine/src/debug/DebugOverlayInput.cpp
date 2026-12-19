@@ -67,9 +67,11 @@ bool DebugOverlayInput::HandleBack(bool windowHasFocus)
 {
 	if (!windowHasFocus || Mode() == DebugOverlayMode::Hidden)
 		return false;
-	// ImGui closes its own popup when it reads the same key, later this frame.
 	if (ImGuiInput.IsPopupOpen())
+	{
+		ImGuiInput.CloseInnermostPopup();
 		return true;
+	}
 	Debug.Close();
 	ReleaseInputIfClosed();
 	return true;

@@ -2041,12 +2041,12 @@ void Engine::CreateDebugOverlay()
     PendingDebugPanels.clear();
     DebugOverlayFeature = static_cast<ImGuiDebugOverlay*>(
         GraphicsState->MainRenderer.AddFeature(std::move(overlay)));
-    CloseDebugOverlayOnBack();
+    OfferBackToDebugOverlay();
 #endif
 }
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
-void Engine::CloseDebugOverlayOnBack()
+void Engine::OfferBackToDebugOverlay()
 {
     // The renderer may have refused to set the overlay up.
     if (DebugOverlayFeature == nullptr)

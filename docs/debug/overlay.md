@@ -71,10 +71,11 @@ a pad and whatever a game binds Back to:
   stays as it was typed. ImGui alone would put back the old text, but it never
   reads the key: closing drops the input it has not read.
 - **Unless an ImGui popup is open.** Then the popup closes and the overlay stays.
-  ImGui does that itself when it reads the key while drawing, later in the same
-  frame, which is why its keyboard navigation has to be on.
+  The overlay closes it, because ImGui would only do so for the Escape key and not
+  for a pad. With one popup inside another, each press closes one.
 - **Only while the primary window has focus.** Back is worked out from the keyboard
-  as a whole, so Escape pressed in one of Kyusu's other windows reaches it too.
+  as a whole, so the overlay would otherwise hear Escape pressed in another of
+  Kyusu's windows.
 
 Back is an action, not a character. In a game that binds it to a letter, typing
 that letter into the console closes the overlay.
