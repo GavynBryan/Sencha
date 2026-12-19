@@ -7,7 +7,7 @@
 
 #include <optional>
 
-RmlTextInputBridge::RmlTextInputBridge(SDL_Window* window, WindowTextInput* textInput)
+RmlTextInputBridge::RmlTextInputBridge(SDL_WindowID window, WindowTextInput* textInput)
     : TextInput(textInput)
     , Window(window)
 {
@@ -75,5 +75,5 @@ void RmlTextInputBridge::Stop()
     Active = nullptr;
     if (TextInput != nullptr)
         TextInput->Release(ActiveOn, TextInputHolder::AuthoredUi);
-    ActiveOn = nullptr;
+    ActiveOn = 0;
 }

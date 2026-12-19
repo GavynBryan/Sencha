@@ -44,13 +44,13 @@ DebugOverlayMode DebugOverlayInput::Mode() const
 
 bool DebugOverlayInput::HandleEvent(const SDL_Event& event)
 {
-	// The console can open or close the overlay with no event at all.
-	FollowMode();
+	// A console command can have closed the overlay since the last event.
+	ReleaseInputIfClosed();
 
 	if (IsOverlayTogglePress(event))
 	{
 		Debug.Toggle();
-		FollowMode();
+		ReleaseInputIfClosed();
 		DropsTextThisPump = true;
 		return true;
 	}
@@ -71,15 +71,13 @@ void DebugOverlayInput::EndPointerGesture()
 void DebugOverlayInput::EndEventPump()
 {
 	DropsTextThisPump = false;
-	FollowMode();
+	ReleaseInputIfClosed();
 }
 
-void DebugOverlayInput::FollowMode()
+void DebugOverlayInput::ReleaseInputIfClosed()
 {
 	const DebugOverlayMode mode = Mode();
-	if (mode == FollowedMode)
-		return;
-	if (FollowedMode == DebugOverlayMode::Interactive)
-		ImGuiInput.LetGoOfWindow();
-	FollowedMode = mode;
+	if (ModeLastSeen == DebugOverlayMode::Interactive && mode != DebugOverlayMode::Interactive)
+		ImGuiInput.EndInteraction();
+	ModeLastSeen = mode;
 }

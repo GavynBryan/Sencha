@@ -13,6 +13,7 @@
 
 #include <SDL3/SDL_events.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -95,6 +96,7 @@ protected:
     {
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
+        // ImGui will not begin a frame before its font atlas is built.
         unsigned char* pixels = nullptr;
         int width = 0;
         int height = 0;
@@ -111,7 +113,7 @@ protected:
     {
         int unclaimed = 0;
         for (const SDL_Event& event : events)
-            if (!Router.Route(event, Devices, nullptr))
+            if (!Router.Route(event, InputSnapshot, nullptr))
                 ++unclaimed;
         Overlay.EndEventPump();
         return unclaimed;
@@ -165,7 +167,7 @@ protected:
     ImGuiSdlInput ImGuiInput;
     DebugOverlayInput Overlay{ Debug, ImGuiInput };
     PlatformEventRouter Router;
-    InputFrame Devices;
+    InputFrame InputSnapshot;
     TestPanel Panel;
 };
 
@@ -173,6 +175,7 @@ class DebugOverlayClosedClickTest : public DebugOverlayInputTest, public testing
 {
 };
 
+// A base, so the window exists before the fixture that is built on it.
 struct OwnsHeadlessWindow
 {
     HeadlessWindow Native;
@@ -235,7 +238,7 @@ TEST_F(DebugOverlayInputTest, AButtonHeldAcrossACloseIsUpWhenItOpensAgain)
     EXPECT_EQ(Panel.Presses, 0) << "closing the overlay pressed the button that was held";
 }
 
-TEST_F(DebugOverlayInputTest, APressInTheSamePumpAsTheCloseIsNotHeldEither)
+TEST_F(DebugOverlayInputTest, APressAndCloseInOneFrameLeavesNoButtonDown)
 {
     OpenAndDraw();
     Pump({ MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT), ToggleKey(SDL_EVENT_KEY_DOWN) });
@@ -266,6 +269,21 @@ TEST_F(DebugOverlayInputTest, ClosingWithNoEventLetsGoToo)
     Debug.Close();
     Pump({});
     EXPECT_FALSE(ImGui::IsAnyItemActive());
+}
+
+TEST_F(DebugOverlayInputTest, ClosingClosesAnOpenPopup)
+{
+    Debug.Open();
+    Pump({});
+    ImGuiInput.BeginFrame({ .Window = { 640, 480 }, .Target = { 640, 480 }, .DeltaSeconds = 1.0f / 60.0f });
+    ImGui::OpenPopup("menu");
+    if (ImGui::BeginPopup("menu"))
+        ImGui::EndPopup();
+    ASSERT_TRUE(ImGui::IsPopupOpen("menu"));
+    ImGui::Render();
+
+    Pump({ ToggleKey(SDL_EVENT_KEY_DOWN) });
+    EXPECT_TRUE(ImGui::GetCurrentContext()->OpenPopupStack.empty());
 }
 
 TEST_F(DebugOverlayInputTest, TheToggleKeysCharacterIsNeverTyped)
@@ -321,11 +339,11 @@ TEST_F(DebugOverlayInputTest, KeysAreNamedByTheirLabelAndPunctuationByItsPlace)
 
 TEST_F(DebugOverlayTextInputTest, AMenuLosingItsFieldDoesNotSilenceTheConsole)
 {
-    TextInput.Hold(Native.Handle(), TextInputHolder::AuthoredUi, SDL_Rect{ 1, 2, 3, 4 });
+    TextInput.Hold(SDL_GetWindowID(Native.Handle()), TextInputHolder::AuthoredUi, SDL_Rect{ 1, 2, 3, 4 });
     OpenAndDraw();
     ClickAt(TestPanel::kFieldCentre);
 
-    TextInput.Release(Native.Handle(), TextInputHolder::AuthoredUi);
+    TextInput.Release(SDL_GetWindowID(Native.Handle()), TextInputHolder::AuthoredUi);
     DrawFrame();
     EXPECT_TRUE(WindowTakesText());
 }

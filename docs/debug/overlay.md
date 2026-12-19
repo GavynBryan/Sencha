@@ -39,7 +39,7 @@ before the engine decides on pointer capture and publishes
 `InputFrame::UiCapture`.
 
 **Letting go is complete.** When the overlay stops being interactive,
-`ImGuiSdlInput::LetGoOfWindow` drops ImGui's held keys and buttons, its unread
+`ImGuiSdlInput::EndInteraction` drops ImGui's held keys and buttons, its unread
 input, its active widget and any open popup, and gives back text input and the
 pointer's shape. Whatever was held is released to somebody else, so ImGui starts
 clean the next time. The router's `GestureEnded`, sent when the window goes away
@@ -69,6 +69,8 @@ SDL has one text input switch per window, and both authored UI and ImGui have
 text fields. `WindowTextInput` is the only caller of `SDL_StartTextInput`,
 `SDL_StopTextInput` and `SDL_SetTextInputArea`. Each side holds and releases; a
 window has text input while anyone holds it, and the input method's candidates
-sit at the caret of whoever asked last. With two direct callers, a menu closing
+sit at the caret of whoever asked last. Holds name the window by its SDL id,
+which is never used twice, so a window destroyed with a field active cannot leave
+a later one without text input. With two direct callers, a menu closing
 its field would turn text input off under an active console field, and ImGui would
 not ask again.

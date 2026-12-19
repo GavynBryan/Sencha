@@ -458,7 +458,6 @@ private:
     std::unique_ptr<RmlPackageFileSource> FileSource;
     std::unique_ptr<RmlTextInputBridge> TextInput;
     RmlWheelZoom WheelZoom;
-    SDL_Window* PrimaryWindow = nullptr;
     std::uint32_t PrimaryWindowId = 0;
 
     struct WindowViewRecord
@@ -481,7 +480,7 @@ private:
     std::vector<std::size_t> DrawOrder;
     std::uint64_t NextCreationSequence = 0;
     void RebuildStackOrder();
-    [[nodiscard]] SDL_Window* WindowOf(const Surface& surface) const;
+    [[nodiscard]] std::uint32_t WindowIdOf(const Surface& surface) const;
     [[nodiscard]] UiInputCapture CaptureOver(std::optional<std::uint32_t> window) const;
     std::unique_ptr<RmlRenderRecorder> Recorder;
 

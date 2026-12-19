@@ -14,49 +14,48 @@ bool SameCaret(const std::optional<SDL_Rect>& a, const std::optional<SDL_Rect>& 
     return SDL_RectsEqual(&*a, &*b);
 }
 
-void PlaceCandidatesAt(SDL_Window* window, const std::optional<SDL_Rect>& caret)
+void PlaceCandidatesAt(SDL_WindowID window, const std::optional<SDL_Rect>& caret)
 {
-    SDL_SetTextInputArea(window, caret.has_value() ? &*caret : nullptr, 0);
+    SDL_SetTextInputArea(SDL_GetWindowFromID(window), caret.has_value() ? &*caret : nullptr, 0);
 }
 } // namespace
 
-void WindowTextInput::Hold(SDL_Window* window, TextInputHolder holder, const std::optional<SDL_Rect>& caret)
+void WindowTextInput::Hold(SDL_WindowID window, TextInputHolder holder, const std::optional<SDL_Rect>& caret)
 {
-    if (window == nullptr)
+    if (window == 0)
         return;
 
-    // Asked every frame by a holder that polls its field, so nothing new is told
-    // to the platform.
+    // The overlay asks again every frame; only a change is worth telling SDL.
     const TextInputHold* const latest = LatestHoldOn(window);
     if (latest != nullptr && latest->Holder == holder && SameCaret(latest->Caret, caret))
         return;
 
-    const bool wasHeld = latest != nullptr;
+    const bool isAlreadyOn = latest != nullptr;
     RemoveHold(window, holder);
     Holds.push_back({ window, holder, caret });
     PlaceCandidatesAt(window, caret);
-    if (!wasHeld)
-        SDL_StartTextInput(window);
+    if (!isAlreadyOn)
+        SDL_StartTextInput(SDL_GetWindowFromID(window));
 }
 
-void WindowTextInput::Release(SDL_Window* window, TextInputHolder holder)
+void WindowTextInput::Release(SDL_WindowID window, TextInputHolder holder)
 {
     if (!RemoveHold(window, holder))
         return;
     if (const TextInputHold* const latest = LatestHoldOn(window))
         PlaceCandidatesAt(window, latest->Caret);
     else
-        SDL_StopTextInput(window);
+        SDL_StopTextInput(SDL_GetWindowFromID(window));
 }
 
-const WindowTextInput::TextInputHold* WindowTextInput::LatestHoldOn(SDL_Window* window) const
+const WindowTextInput::TextInputHold* WindowTextInput::LatestHoldOn(SDL_WindowID window) const
 {
     const auto newestFirst = std::views::reverse(Holds);
     const auto found = std::ranges::find(newestFirst, window, &TextInputHold::Window);
     return found != newestFirst.end() ? &*found : nullptr;
 }
 
-bool WindowTextInput::RemoveHold(SDL_Window* window, TextInputHolder holder)
+bool WindowTextInput::RemoveHold(SDL_WindowID window, TextInputHolder holder)
 {
     return std::erase_if(Holds, [&](const TextInputHold& hold) {
         return hold.Window == window && hold.Holder == holder;

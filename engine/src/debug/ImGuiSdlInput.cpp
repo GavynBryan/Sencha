@@ -27,7 +27,7 @@ void PressImGuiButton(const SDL_MouseButtonEvent& event)
 	const std::optional<ImGuiMouseButton> button = ToImGuiMouseButton(event.button);
 	if (!button.has_value())
 		return;
-	// A press can be the first ImGui hears of the pointer: it opened under a still one.
+	// If the pointer has not moved since the overlay opened, only this event says where it is.
 	MoveImGuiPointer(event.which, event.x, event.y);
 	ImGui::GetIO().AddMouseButtonEvent(*button, event.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
 }
@@ -35,6 +35,7 @@ void PressImGuiButton(const SDL_MouseButtonEvent& event)
 void TurnImGuiWheel(const SDL_MouseWheelEvent& event)
 {
 	MoveImGuiPointer(event.which, event.mouse_x, event.mouse_y);
+	// SDL counts a scroll to the right as positive, ImGui one to the left.
 	ImGui::GetIO().AddMouseWheelEvent(-event.x, event.y);
 }
 
@@ -77,14 +78,14 @@ ImGuiSdlInput::ImGuiSdlInput(SDL_Window* window, WindowTextInput& textInput)
 	platform.Platform_ClipboardUserData = this;
 	platform.Platform_GetClipboardTextFn = &ImGuiSdlInput::ReadClipboard;
 	platform.Platform_SetClipboardTextFn = &ImGuiSdlInput::WriteClipboard;
-	// Called only when the field changes, which misses a field focused again after
-	// the window was let go; ApplyTextInput reads the same data every frame.
+	// Unset on purpose: ImGui calls it only when the focused field changes, which
+	// misses the same field focused again after a close. ApplyTextInput polls instead.
 	platform.Platform_SetImeDataFn = nullptr;
 }
 
 ImGuiSdlInput::~ImGuiSdlInput()
 {
-	LetGoOfWindow();
+	EndInteraction();
 	ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
 	platform.Platform_ClipboardUserData = nullptr;
 	platform.Platform_GetClipboardTextFn = nullptr;
@@ -113,6 +114,7 @@ void ImGuiSdlInput::HandleEvent(const SDL_Event& event)
 		ImGui::GetIO().AddInputCharactersUTF8(event.text.text);
 		break;
 	case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+		// How ImGui spells "no pointer".
 		ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);
 		break;
 	case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -149,13 +151,15 @@ void ImGuiSdlInput::ForgetHeldInput()
 	io.ClearInputMouse();
 }
 
-void ImGuiSdlInput::LetGoOfWindow()
+void ImGuiSdlInput::EndInteraction()
 {
 	ForgetHeldInput();
 	ImGui::ClearActiveID();
+	// ImGui has no public call to close every popup, and one left open would still
+	// be there the next time the overlay opens.
 	if (ImGui::GetCurrentContext()->OpenPopupStack.Size > 0)
 		ImGui::ClosePopupToLevel(0, true);
-	TextInput.Release(Window, TextInputHolder::DebugOverlay);
+	TextInput.Release(SDL_GetWindowID(Window), TextInputHolder::DebugOverlay);
 	RestorePointerShape();
 }
 
@@ -175,14 +179,19 @@ void ImGuiSdlInput::WriteClipboard(ImGuiContext*, const char* text)
 
 void ImGuiSdlInput::ApplyPointerShape()
 {
-	if (Window == nullptr)
+	// There is one pointer for every window, and another of Kyusu's may have it.
+	if (Window == nullptr || SDL_GetMouseFocus() != Window)
+	{
+		RestorePointerShape();
 		return;
+	}
 	SDL_Cursor* const wanted = Cursors.CursorOf(SystemShapeOf(ImGui::GetMouseCursor()));
 	SDL_Cursor* const shown = SDL_GetCursor();
 	if (wanted == nullptr || wanted == shown)
 		return;
 	if (ShapeBeforeImGui == nullptr)
 		ShapeBeforeImGui = shown;
+	ShapeFromImGui = wanted;
 	SDL_SetCursor(wanted);
 }
 
@@ -190,16 +199,20 @@ void ImGuiSdlInput::RestorePointerShape()
 {
 	if (ShapeBeforeImGui == nullptr)
 		return;
-	SDL_SetCursor(ShapeBeforeImGui);
+	// A shape somebody else has set since is theirs to keep.
+	if (SDL_GetCursor() == ShapeFromImGui)
+		SDL_SetCursor(ShapeBeforeImGui);
 	ShapeBeforeImGui = nullptr;
+	ShapeFromImGui = nullptr;
 }
 
 void ImGuiSdlInput::ApplyTextInput()
 {
+	// Filled in as the frame is drawn, and kept until the next one begins.
 	const ImGuiPlatformImeData& field = ImGui::GetCurrentContext()->PlatformImeData;
 	if (!field.WantVisible)
 	{
-		TextInput.Release(Window, TextInputHolder::DebugOverlay);
+		TextInput.Release(SDL_GetWindowID(Window), TextInputHolder::DebugOverlay);
 		return;
 	}
 	const SDL_Rect caret{
@@ -208,5 +221,5 @@ void ImGuiSdlInput::ApplyTextInput()
 		1,
 		static_cast<int>(field.InputLineHeight),
 	};
-	TextInput.Hold(Window, TextInputHolder::DebugOverlay, caret);
+	TextInput.Hold(SDL_GetWindowID(Window), TextInputHolder::DebugOverlay, caret);
 }

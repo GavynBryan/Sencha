@@ -62,6 +62,7 @@ constexpr LabelledKey kLabelledKeys[] = {
 	{ SDLK_RALT, ImGuiKey_RightAlt },
 	{ SDLK_RGUI, ImGuiKey_RightSuper },
 
+	// SDL numbers keypad 0 after 9, so it is not in the run above.
 	{ SDLK_KP_0, ImGuiKey_Keypad0 },
 	{ SDLK_KP_PERIOD, ImGuiKey_KeypadDecimal },
 	{ SDLK_KP_DIVIDE, ImGuiKey_KeypadDivide },

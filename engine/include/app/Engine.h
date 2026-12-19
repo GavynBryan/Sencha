@@ -530,6 +530,10 @@ public:
     [[nodiscard]] const CVarArchive* TrySettings() const { return SettingsStore.get(); }
 #endif
 
+    // Whether the debug overlay is open and has the primary window's pointer and
+    // keys. False in a process with no overlay.
+    [[nodiscard]] bool DebugOverlayTakesInput() const;
+
 #ifdef SENCHA_ENABLE_DEBUG_UI
     // The runtime debug overlay (console + timing panels, grave-key toggle).
     // Created by Run when windowed and Config().Console.UiEnabled. Null when
@@ -557,7 +561,6 @@ private:
     void RegisterFramePhases(Game& game);
     // Reconciles the capture request with focus and overlay state.
     void ApplyPointerCapture();
-    [[nodiscard]] bool DebugOverlayTakesInput() const;
     void RegisterHostCommandPhase();
     void RegisterSimulationFramePhases();
     void RegisterNetFramePhases();

@@ -45,8 +45,8 @@ public:
 	void OnDraw(const RenderFrame& frame) override;
 	void Teardown() override;
 
-	// Valid once Setup has succeeded, which is before the renderer hands the
-	// feature back.
+	// Only after a successful Setup. The renderer drops a feature whose Setup
+	// failed, so an overlay the engine can reach always has this.
 	[[nodiscard]] DebugOverlayInput& Input() { return *OverlayInput; }
 	[[nodiscard]] const DebugOverlayInput& Input() const { return *OverlayInput; }
 

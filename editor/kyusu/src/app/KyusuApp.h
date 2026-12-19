@@ -62,9 +62,9 @@ private:
     // workspace's out once it is no longer the one in use.
     struct WindowActions;
     void SyncActionLayers();
-    // The console opening takes the main window's pointer and keys, so what is
-    // in flight there ends as it does when the window loses focus.
-    void EndMainWindowInputWhenConsoleOpens();
+    // The debug overlay opening takes the main window's pointer and keys, so what
+    // is in flight there ends as it does when the window loses focus.
+    void EndMainWindowInputWhenOverlayOpens();
     // The theme, then each window's shell: act on and publish its rail.
     void UpdateShells();
     // Opens or closes the operation socket as its cvar says, and answers it.
@@ -162,5 +162,5 @@ private:
     // Until the first frame nothing records, so the startup script's workspace
     // commands apply at once and the commands after them find what they open.
     bool FramesStarted = false;
-    bool ConsoleWasOpen = false;
+    bool OverlayTookInput = false;
 };

@@ -65,7 +65,7 @@ All `SENCHA_ENABLE_*` options are declared in
 |----------------------------|---------|--------|
 | `SENCHA_ENABLE_VULKAN`     | ON      | Vulkan graphics foundation (VMA). |
 | `SENCHA_ENABLE_COOK`       | ON      | Dev-only asset cook layer + importers. Never ships. |
-| `SENCHA_ENABLE_DEBUG_UI`   | ON      | ImGui debug overlay, and ImGui itself. Requires `SENCHA_ENABLE_VULKAN`; the editors require it. See [the debug overlay](debug/overlay.md). |
+| `SENCHA_ENABLE_DEBUG_UI`   | ON      | ImGui debug overlay, and ImGui itself. Requires `SENCHA_ENABLE_VULKAN`. See [the debug overlay](debug/overlay.md). |
 | `SENCHA_ENABLE_HOT_RELOAD` | OFF     | glslang for live GLSL reload. Never in release. |
 | `SENCHA_ENABLE_TSAN`       | OFF     | ThreadSanitizer (GCC/Clang). |
 | `SENCHA_WARNINGS_AS_ERRORS` | OFF (ON in `dev`) | Compiler warnings fail the build. See [Warnings](#warnings). |

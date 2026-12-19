@@ -11,7 +11,7 @@ enum class DebugOverlayMode : std::uint8_t
 {
 	// Nothing is drawn and ImGui hears nothing.
 	Hidden,
-	// The overlay is drawn and the window's pointer, keys and text are its own.
+	// The overlay is drawn and takes the window's pointer, keys and text.
 	Interactive,
 };
 
@@ -25,20 +25,20 @@ public:
 	// Worked out from the debug service each time, so it is never out of date.
 	[[nodiscard]] DebugOverlayMode Mode() const;
 
-	// True claims the event, hiding it from every surface below the overlay.
+	// True claims the event, hiding it from the authored UI and the game below.
 	[[nodiscard]] bool HandleEvent(const SDL_Event& event);
-	// A press the overlay took will never be released to it: its window went away.
+	// The window was hidden or lost focus during a drag, so its release never comes.
 	void EndPointerGesture();
-	// Every event of this frame has been offered.
+	// Call once a frame, after the last of its events.
 	void EndEventPump();
 
 private:
-	void FollowMode();
+	void ReleaseInputIfClosed();
 
 	DebugService& Debug;
 	ImGuiSdlInput& ImGuiInput;
-	// The mode ImGui was last brought in line with.
-	DebugOverlayMode FollowedMode = DebugOverlayMode::Hidden;
-	// The character the toggle key types arrives after the press, in the same pump.
+	DebugOverlayMode ModeLastSeen = DebugOverlayMode::Hidden;
+	// Set by the toggle key until the frame's events end: SDL sends the character
+	// the key types right after the press, and nobody meant to type it.
 	bool DropsTextThisPump = false;
 };

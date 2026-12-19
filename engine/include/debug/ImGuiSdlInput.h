@@ -23,9 +23,9 @@ struct ImGuiFrameDesc
 	float DeltaSeconds = 0.0f;
 };
 
-// Dear ImGui's link to the platform: one window's events in; the clipboard, the
-// pointer's shape and text input out. Works on the current ImGui context, which
-// must outlive it.
+// Connects Dear ImGui to one SDL window. Events go in; what ImGui wants of the
+// clipboard, the pointer's shape and text input goes out. Uses the current ImGui
+// context, which must be created before this and destroyed after it.
 class ImGuiSdlInput
 {
 public:
@@ -39,16 +39,16 @@ public:
 	void HandleEvent(const SDL_Event& event);
 
 	void BeginFrame(const ImGuiFrameDesc& frame);
-	// Gives the window the pointer shape and the text input the finished frame
-	// asked for. Only for a frame the person can interact with.
+	// Call after ImGui::Render, and only while the overlay takes input: otherwise
+	// the pointer shape and text input belong to whatever is under it.
 	void ApplyPointerShapeAndTextInput();
 
-	// Every key and button counts as up, and input not yet read is dropped: the
-	// releases are going somewhere else.
+	// For when the releases will not arrive: every key and button counts as up,
+	// and input not yet read is dropped.
 	void ForgetHeldInput();
-	// Also ends whatever the person was in the middle of, and gives the window
-	// its pointer shape and text input back.
-	void LetGoOfWindow();
+	// For when the overlay closes: forgets held input, leaves the active field,
+	// closes popups, and gives up the pointer shape and text input.
+	void EndInteraction();
 
 private:
 	static const char* ReadClipboard(ImGuiContext* context);
@@ -61,8 +61,10 @@ private:
 	SDL_Window* Window;
 	WindowTextInput& TextInput;
 	SystemCursors Cursors;
-	// The shape the window had before ImGui first changed it; null while it has not.
+	// What the pointer looked like before ImGui changed it, and what ImGui
+	// changed it to. Both null while ImGui has not.
 	SDL_Cursor* ShapeBeforeImGui = nullptr;
+	SDL_Cursor* ShapeFromImGui = nullptr;
 	// ImGui reads the clipboard through a pointer that must stay valid.
 	std::string ClipboardText;
 };

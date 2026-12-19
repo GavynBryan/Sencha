@@ -23,7 +23,6 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
 #include <core/console/ConsoleTypes.h>
-#include <debug/DebugService.h>
 #include <graphics/vulkan/GraphicsServices.h>
 #include <graphics/vulkan/PresentationTarget.h>
 #include <graphics/vulkan/PresentationWindows.h>
@@ -646,20 +645,20 @@ void KyusuApp::OnRegisterSystems(SystemRegisterContext& ctx)
         ctx.Schedule.Register<WorkspaceTickSystem>(*Workspaces, FramesStarted, [this] {
             CloseRequestedWindows();
             SyncActionLayers();
-            EndMainWindowInputWhenConsoleOpens();
+            EndMainWindowInputWhenOverlayOpens();
             UpdateShells();
             ServeOperations();
             Input.Advance();
         });
 }
 
-void KyusuApp::EndMainWindowInputWhenConsoleOpens()
+void KyusuApp::EndMainWindowInputWhenOverlayOpens()
 {
     Engine& engine = GetEngine();
-    const bool open = engine.Debug().IsOpen();
-    const bool opened = open && !ConsoleWasOpen;
-    ConsoleWasOpen = open;
-    if (!opened)
+    const bool takesInput = engine.DebugOverlayTakesInput();
+    const bool justOpened = takesInput && !OverlayTookInput;
+    OverlayTookInput = takesInput;
+    if (!justOpened)
         return;
 
     SDL_Event focusLost{};
