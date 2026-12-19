@@ -388,7 +388,7 @@ The initial contracts are:
 | Game simulation proof operation | Owns a bounded typed queue, consumed at a documented fixed-logic boundary; validates the target again before mutation. |
 
 Bind resume to the shell operation, not directly to a timescale write. Preserve
-`PauseState::Effective()` and the network-session input-only behavior. A host
+`PauseState::SuspendsSimulation()` and the network-session input-only behavior. A host
 without an application shell can expose the name for discovery while reporting
 the implementation unavailable.
 

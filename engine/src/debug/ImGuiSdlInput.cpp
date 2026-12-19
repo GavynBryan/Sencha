@@ -72,7 +72,9 @@ ImGuiSdlInput::ImGuiSdlInput(SDL_Window* window, WindowTextInput& textInput)
 	: Window(window)
 	, TextInput(textInput)
 {
-	ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_HasMouseCursors;
+	ImGuiIO& io = ImGui::GetIO();
+	io.BackendFlags |= ImGuiBackendFlags_HasMouseCursors;
+	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
 	ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
 	platform.Platform_ClipboardUserData = this;
@@ -143,6 +145,18 @@ void ImGuiSdlInput::ApplyPointerShapeAndTextInput()
 	ApplyTextInput();
 }
 
+bool ImGuiSdlInput::IsPopupOpen() const
+{
+	return ImGui::GetCurrentContext()->OpenPopupStack.Size > 0;
+}
+
+void ImGuiSdlInput::CloseInnermostPopup()
+{
+	ForgetHeldInput();
+	if (IsPopupOpen())
+		ImGui::ClosePopupToLevel(ImGui::GetCurrentContext()->OpenPopupStack.Size - 1, true);
+}
+
 void ImGuiSdlInput::ForgetHeldInput()
 {
 	ImGuiIO& io = ImGui::GetIO();
@@ -157,7 +171,7 @@ void ImGuiSdlInput::EndInteraction()
 	ImGui::ClearActiveID();
 	// ImGui has no public call to close every popup, and one left open would still
 	// be there the next time the overlay opens.
-	if (ImGui::GetCurrentContext()->OpenPopupStack.Size > 0)
+	if (IsPopupOpen())
 		ImGui::ClosePopupToLevel(0, true);
 	TextInput.Release(SDL_GetWindowID(Window), TextInputHolder::DebugOverlay);
 	RestorePointerShape();

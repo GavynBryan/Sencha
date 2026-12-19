@@ -132,12 +132,8 @@ public:
     // Whether simulated time advances at all, which is a different question
     // from how fast it advances when it does.
     //
-    // Two facts rather than one so each has an owner: the application shell
-    // suspends while a menu is up, `time.timescale` sets the rate, and neither
-    // can overwrite the other. Representing a pause by writing the timescale
-    // instead would mean recording the old value and restoring it, which is a
-    // last-writer-wins rule -- a game that legitimately changed the rate while
-    // paused would have the change reverted on resume.
+    // Two facts so each has one owner: PauseState suspends, `time.timescale`
+    // sets the rate, and neither overwrites the other (docs/gameplay/pause.md).
     void SetSimulationSuspended(bool suspended) { SimulationSuspended = suspended; }
     [[nodiscard]] bool IsSimulationSuspended() const { return SimulationSuspended; }
 
@@ -146,9 +142,7 @@ public:
     // carried, so resuming cannot replay it as a catch-up burst.
     //
     // Callable between ScheduleFixedTicks and the tick loop, which is the one
-    // window in which a frame still has ticks to cancel. The shell uses it so
-    // that recognising a pause request stops the frame that recognised it,
-    // rather than letting an already-budgeted batch run first.
+    // window in which a frame still has ticks to cancel.
     void CancelFixedTicksThisFrame();
 
     // Bounds on catch-up after a stall. Ticks beyond the cap are dropped, not
