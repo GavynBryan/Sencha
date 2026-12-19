@@ -33,6 +33,7 @@
 #include <physics/PhysicsAuthoredQueries.h>
 #include <physics/VehicleAuthoredQueries.h>
 #include <projectile/ProjectileVerbs.h>
+#include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
 
 
@@ -73,6 +74,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareJointBrokenEvent(eventScope);
     DeclareAuthoredApi<CarryOperations>(&scope, &queryScope);
     DeclareCarryEndedEvent(eventScope);
+    DeclareAuthoredApi<SeatOperations>(&scope, &queryScope);
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);
     DeclareCounterVocabulary(scope, queryScope, eventScope);

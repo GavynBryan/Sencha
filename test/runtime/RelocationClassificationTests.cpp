@@ -56,6 +56,10 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.contact_line_state",
     // Parted by a relocation of either end, which BodyCarrySystem sees by the serial.
     "sencha.body_carry",
+    // The same, which SeatSystem sees; an exit is in the seat's own frame.
+    "sencha.seat_occupancy",
+    "sencha.seat",
+    "sencha.physics.mover_suspended",
     // No position, direction or heading at all.
     "StaticMesh",
     "SkinnedMesh",

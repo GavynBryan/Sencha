@@ -2,6 +2,7 @@
 
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
+#include <physics/components/CharacterMoverSuspended.h>
 #include <physics/components/Collider.h>
 #include <physics/components/HitRegion.h>
 #include <physics/components/PhysicsBodyLink.h>
@@ -51,7 +52,8 @@ using PhysicsComponents = ComponentSet<
     // The runtime links the bridges add at reconcile time. Named here so a
     // caller cannot forget them and the reconcile's AddComponent never asserts.
     PhysicsBodyLink,
-    CharacterMoverLink>;
+    CharacterMoverLink,
+    CharacterMoverSuspended>;
 
 void RegisterPhysicsComponents(ComponentRegistrar& registrar);
 void RegisterPhysicsComponents(World& world);

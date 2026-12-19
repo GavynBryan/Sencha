@@ -28,6 +28,7 @@
 #include <projectile/ProjectileVerbs.h>
 #include <save/SavedGameVocabulary.h>
 #include <save/SavedGames.h>
+#include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
 
 #include <utility>
@@ -156,4 +157,11 @@ void EngineVocabularyBindings::BindCarrying(PhysicsWorld& physics, VerbDispatche
 {
     Carrying = std::make_unique<CarryOperations>(Entities, physics);
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Carrying));
+}
+
+void EngineVocabularyBindings::BindSeats(CharacterMoverPool& movers, VerbDispatcher& verbs,
+                                         AuthoredQueryDispatcher& queries)
+{
+    Seats = std::make_unique<SeatOperations>(Entities, movers);
+    Generated.push_back(BindAuthoredApi(&verbs, &queries, *Seats));
 }

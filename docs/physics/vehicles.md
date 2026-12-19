@@ -111,6 +111,9 @@ The physics log says once of one whose parent is no vehicle, or has no wheel of 
 `ApplyVehicleControls` is the only way to drive one. It takes a tick's `VehicleControls`, and they stand
 until others are given. The server, a game of one player and a predicting client all call it.
 
+A character drives one from a seat (`docs/gameplay/seats.md`). Anything else that drives writes the
+vehicle's `VehicleControls`.
+
 - Throttle runs from -1, backward, to 1, forward. Against the way the vehicle rolls it brakes until the
   vehicle stands, and then drives. A vehicle in gear that rolls back down a slope goes on pulling.
 - Which way it rolls, and `VehicleReading::ForwardSpeed`, are over what its wheels stand on. A car on a

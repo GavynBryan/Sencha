@@ -90,6 +90,7 @@
 #include <runtime/spawn/GainedMemberSpawns.h>
 #include <runtime/spawn/NetPrefabSpawner.h>
 #include <runtime/spawn/SceneSpawnService.h>
+#include <seat/SeatRegistration.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -1655,6 +1656,8 @@ int Engine::Run(Game& game)
                                            .Movers = &physics->GetCharacterMovers(),
                                            .Responses = EngineSystems.Get<ResponsesSystem>() });
             EngineSystems.After<PhysicsStepSystem, BodyCarrySystem>();
+            VocabularyBindings->BindSeats(physics->GetCharacterMovers(), *VerbDispatcherState, *QueryDispatcherState);
+            RegisterSeatSystem(EngineSystems, *physics);
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
             {
                 VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState);

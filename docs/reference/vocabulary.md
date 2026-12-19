@@ -62,6 +62,8 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `save.delete` | instant | gameplay / authority_only | `slot: string` | — | `busy` | Deletes a slot's save and its backup. |
 | `save.restore` | instant | gameplay / authority_only | `slot: string = ""` | — | `busy`<br>`not_authority`<br>`in_session` | Loads the saved level again and puts back what the save kept. |
 | `save.write` | instant | gameplay / authority_only | `slot: string = ""`<br>`arrival?: entity` | — | `busy`<br>`nothing_loaded`<br>`not_authority`<br>`in_session`<br>`no_arrival` | Writes how the world differs from its authored content. |
+| `seat.enter` | instant | gameplay / authority_only | `occupant: entity`<br>`seat: entity` | — | `not_character`<br>`already_seated`<br>`no_seat`<br>`taken` | Sits a character down, facing the way the seat does. |
+| `seat.leave` | instant | gameplay / authority_only | `occupant: entity` | — | `not_seated`<br>`no_room` | Puts who sits beside what the seat is in, at the speed that goes. |
 | `tags.grant` | instant | gameplay / authority_only | `target: entity`<br>`tag: tag`<br>`stacks: int = 1 [1 .. 65535]` | — | — | Gives the target stacks of a tag it keeps and saves; an entity with no tags gains them. |
 | `tags.revoke` | instant | gameplay / authority_only | `target: entity`<br>`tag: tag`<br>`stacks: int = 1 [1 .. 65535]` | — | — | Takes stacks of a tag the target keeps; never what an effect or ability holds. |
 | `time.scale` | lease | gameplay / simulation | `target: entity`<br>`scale: float [0.01 .. 4]` | — | — | Runs an actor's time faster or slower while held: its movement, effects, phases and animation. |
@@ -109,6 +111,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `physics.clear_path` | `from: vector3`<br>`to: vector3`<br>`radius: float [0 ..]`<br>`height: float [0 ..]`<br>`ignore?: entity` | `bool` | Whether a line, or an upright capsule centred on it, reaches the end without meeting anything solid. Characters and triggers do not count. |
 | `physics.overlap` | `position: vector3`<br>`radius: float [0.001 ..]`<br>`ignore?: entity` | `array of entity` | Every entity whose body overlaps a sphere. |
 | `physics.trace` | `origin: vector3`<br>`direction: vector3`<br>`range: float [0 ..]`<br>`ignore?: entity` | `{hit: bool, entity: entity, point: vector3, normal: vector3, link: entity}` | The first body a ray strikes, through a world link for one hop. |
+| `seat.seated` | `occupant: entity` | `bool` | Whether it sits in a seat. |
 | `vehicle.engine_speed` | `vehicle: entity` | `float` | Turns a minute. |
 | `vehicle.gear` | `vehicle: entity` | `int` | The gear it is in: 0 in neutral, below zero in reverse. |
 | `vehicle.speed` | `vehicle: entity` | `float` | Metres a second forward over what its wheels stand on, below zero backward. |

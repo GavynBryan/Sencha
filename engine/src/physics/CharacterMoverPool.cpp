@@ -20,6 +20,7 @@
 #include <movement/components/MotionChannels.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
+#include <physics/components/CharacterMoverSuspended.h>
 #include <world/WorldGravity.h>
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
@@ -108,7 +109,8 @@ struct CharacterMoverPool::State
         Write<MotionRequest>,
         Write<KinematicState>,
         Write<SupportState>,
-        Without<ActorTimeDilated>>;
+        Without<ActorTimeDilated>,
+        Without<CharacterMoverSuspended>>;
     std::optional<CharacterDriveQuery> DriveQuery;
     StoragePartitionSet ActivePartitions;
 
@@ -179,6 +181,7 @@ bool CharacterMoverPool::Ready(const World& world) const
 {
     return world.IsRegistered<CharacterController>()
         && world.IsRegistered<CharacterMoverLink>()
+        && world.IsRegistered<CharacterMoverSuspended>()
         && world.IsRegistered<LocalTransform>();
 }
 

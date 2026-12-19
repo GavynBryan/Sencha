@@ -23,22 +23,23 @@ namespace
         return CollisionShape::MakeCapsule(ShrunkRadius(shape), CapsuleHalfSegment(shape));
     }
 
-    PhysicsQueryFilter SolidAround(const EntityId& entity, StaticCollisionSource staticCollision)
+    // `ignored` has to outlive the query.
+    PhysicsQueryFilter SolidAround(std::span<const EntityId> ignored, StaticCollisionSource staticCollision)
     {
-        return PhysicsQueryFilter{ .IgnoreEntities = std::span(&entity, 1),
+        return PhysicsQueryFilter{ .IgnoreEntities = ignored,
                                    .IncludeCharacters = false,
                                    .StaticCollision = staticCollision };
     }
 
     // How far `swept` goes from `from` along the unit `direction` before it meets something solid, up to `most`.
-    float FreeWay(const PhysicsWorld& physics, EntityId entity, const CollisionShape& swept, const Vec3d& from,
-                  const Vec3d& direction, float most, StaticCollisionSource staticCollision)
+    float FreeWay(const PhysicsWorld& physics, std::span<const EntityId> ignored, const CollisionShape& swept,
+                  const Vec3d& from, const Vec3d& direction, float most, StaticCollisionSource staticCollision)
     {
         if (most <= 0.0f)
             return 0.0f;
         return most
             * PhysicsQueries(physics)
-                  .SweepShape(swept, from, Quatf::Identity(), direction, most, SolidAround(entity, staticCollision))
+                  .SweepShape(swept, from, Quatf::Identity(), direction, most, SolidAround(ignored, staticCollision))
                   .Fraction;
     }
 
@@ -48,8 +49,29 @@ namespace
     {
         const Vec3d path = to - from;
         const float length = path.Magnitude();
-        return FreeWay(physics, entity, ShrunkCapsule(shape), from, path * (1.0f / length), length, staticCollision)
+        return FreeWay(physics, std::span(&entity, 1), ShrunkCapsule(shape), from, path * (1.0f / length), length,
+                       staticCollision)
             >= length;
+    }
+
+    // Short of what it meets by the skin a mover keeps.
+    float ClearWay(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
+                   const CollisionShape& swept, const Vec3d& from, const Vec3d& direction, float most,
+                   StaticCollisionSource staticCollision)
+    {
+        const float way = FreeWay(physics, std::span(&entity, 1), swept, from, direction, most, staticCollision);
+        return way < most ? std::max(0.0f, way - std::max(0.0f, shape.SkinWidth)) : most;
+    }
+
+    // Round a ball of the capsule's radius at `at`: moved along `up` by as much as its feet or head would be in.
+    Vec3d StoodUpAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape, const Vec3d& up,
+                    const Vec3d& at, StaticCollisionSource around)
+    {
+        const CollisionShape ball = CollisionShape::MakeSphere(ShrunkRadius(shape));
+        const float toFeetOrHead = CapsuleHalfSegment(shape) + ApertureTolerance::CapsuleRoom;
+        const float roomOverhead = ClearWay(physics, entity, shape, ball, at, up, toFeetOrHead, around);
+        const float roomUnderfoot = ClearWay(physics, entity, shape, ball, at, -up, toFeetOrHead, around);
+        return at + up * (roomOverhead - roomUnderfoot);
     }
 
     Vec3d OnPlane(const ApertureFrame& frame, const Vec2d& at)
@@ -65,12 +87,6 @@ namespace
         return Vec2d{ std::clamp(at.X, -fitX, fitX), std::clamp(at.Y, -fitY, fitY) };
     }
 
-    // How far the capsule's centre stands off a plane it touches, its axis along `up`.
-    float CapsuleStandOff(const CharacterController& shape, const Vec3d& normal, const Vec3d& up)
-    {
-        return shape.Radius + CapsuleHalfSegment(shape) * std::abs(normal.Dot(up));
-    }
-
     void NearestFirst(std::span<Vec3d> candidates, const Vec3d& centre)
     {
         std::ranges::stable_sort(candidates, {},
@@ -83,8 +99,30 @@ bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const Char
 {
     std::vector<EntityId> blocking;
     PhysicsQueries(physics).OverlapShape(ShrunkCapsule(shape), centre, Quatf::Identity(), blocking,
-                                         SolidAround(entity, staticCollision));
+                                         SolidAround(std::span(&entity, 1), staticCollision));
     return blocking.empty();
+}
+
+float CapsuleStandOff(const CharacterController& shape, const Vec3d& normal, const Vec3d& up)
+{
+    return shape.Radius + CapsuleHalfSegment(shape) * std::abs(normal.Dot(up));
+}
+
+std::optional<Vec3d> RoomToStepOut(const PhysicsWorld& physics, EntityId entity, EntityId within,
+                                   const CharacterController& shape, const Vec3d& up, const Vec3d& from,
+                                   const Vec3d& place, StaticCollisionSource around)
+{
+    const Vec3d stood = StoodUpAt(physics, entity, shape, up, place, around);
+    if (!CharacterHasRoomAt(physics, entity, shape, stood, around))
+        return std::nullopt;
+    // Narrower than the capsule, which in a low seat is in the ground.
+    const CollisionShape passing = CollisionShape::MakeSphere(0.5f * ShrunkRadius(shape));
+    const std::array ignored{ entity, within };
+    const Vec3d path = stood - from;
+    const float length = path.Magnitude();
+    const bool isClear = length <= 0.0f
+        || FreeWay(physics, ignored, passing, from, path * (1.0f / length), length, around) >= length;
+    return isClear ? std::optional(stood) : std::nullopt;
 }
 
 std::optional<Vec3d> NearestRoomInFront(const PhysicsWorld* physics, EntityId entity,
@@ -112,26 +150,20 @@ std::optional<Vec3d> NearestRoomToStandUp(const PhysicsWorld& physics, EntityId 
 {
     if (CharacterHasRoomAt(physics, entity, shape, centre, around))
         return centre;
-    // Short of what it meets by the skin a mover keeps.
-    const auto clearWay = [&](const CollisionShape& swept, const Vec3d& from, const Vec3d& direction, float most) {
-        const float way = FreeWay(physics, entity, swept, from, direction, most, around);
-        return way < most ? std::max(0.0f, way - std::max(0.0f, shape.SkinWidth)) : most;
-    };
     const CollisionShape ball = CollisionShape::MakeSphere(ShrunkRadius(shape));
     const float halfHeight = CapsuleHalfSegment(shape) + shape.Radius;
     const float pastThePlane = CapsuleStandOff(shape, frame.Normal, up) + ApertureTolerance::CapsuleRoom
         - ApertureSignedDistance(frame, centre);
-    const float out = clearWay(ball, centre, frame.Normal, std::clamp(pastThePlane, 0.0f, halfHeight));
+    const float out = ClearWay(physics, entity, shape, ball, centre, frame.Normal,
+                               std::clamp(pastThePlane, 0.0f, halfHeight), around);
     const Vec3d outside = centre + frame.Normal * out;
 
-    const float toFeetOrHead = CapsuleHalfSegment(shape) + ApertureTolerance::CapsuleRoom;
-    const float roomOverhead = clearWay(ball, outside, up, toFeetOrHead);
-    const float roomUnderfoot = clearWay(ball, outside, -up, toFeetOrHead);
-    const Vec3d stood = outside + up * (roomOverhead - roomUnderfoot);
+    const Vec3d stood = StoodUpAt(physics, entity, shape, up, outside, around);
     if (!CharacterHasRoomAt(physics, entity, shape, stood, around))
         return std::nullopt;
 
-    const Vec3d nearest = stood - frame.Normal * clearWay(ShrunkCapsule(shape), stood, -frame.Normal, out);
+    const Vec3d nearest = stood
+        - frame.Normal * ClearWay(physics, entity, shape, ShrunkCapsule(shape), stood, -frame.Normal, out, around);
     const bool behindWhereItCameOut =
         ApertureSignedDistance(frame, nearest) < ApertureSignedDistance(frame, centre) - ApertureTolerance::PlaneSide;
     return !behindWhereItCameOut && (nearest - centre).Magnitude() <= halfHeight ? std::optional(nearest)

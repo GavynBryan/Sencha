@@ -3225,6 +3225,12 @@ its definitions are in (`SetDataAssets`). `VehicleFault` ends with `Chassis` and
 (`physics/VehicleAuthoredQueries.h`). Saves gain the patches of the two saved components, and the scene,
 save and wire formats are otherwise unchanged.
 
+Seats (`docs/gameplay/seats.md`). `Seat`, `SeatOccupancy` (saved) and `CharacterMoverSuspended` are new
+components, `SeatSystem` places and drives for whoever sits, and the locomotion mode `movement.mode.seated`
+(`kSeatedMode`) is built in. `seat.enter`, `seat.leave` and `seat.seated` join the engine's vocabulary. A game
+names the actions a driver uses in the resource `VehicleInputActions`. `RoomToStepOut` and
+`CapsuleStandOff` are public in `movement/CharacterRoom.h`.
+
 A `std::array` member of a component's schema is archived as a list (`core/serialization/Archive.h`).
 A world's first step takes up the impulses of a vehicle restored before it.
 

@@ -4,6 +4,7 @@
 #include <ecs/Query.h>
 #include <movement/MovementIntent.h>
 #include <movement/components/CharacterMovement.h>
+#include <physics/components/CharacterMoverSuspended.h>
 #include <time/ActorTime.h>
 
 #include <optional>
@@ -25,6 +26,8 @@ public:
 
 private:
     PhysicsStepSystem* Physics;
-    std::optional<Query<Read<ActorTime>, Read<MovementIntent>, Read<CharacterMovement>, With<ActorTimeDilated>>> Dilated;
+    std::optional<Query<Read<ActorTime>, Read<MovementIntent>, Read<CharacterMovement>, With<ActorTimeDilated>,
+                        Without<CharacterMoverSuspended>>>
+        Dilated;
     std::vector<std::pair<EntityId, MovementIntent>> Pending;
 };

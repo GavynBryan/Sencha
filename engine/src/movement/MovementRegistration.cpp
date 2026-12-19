@@ -62,8 +62,8 @@ void InstallMovementVocabulary(World& world)
     InstallAbilityKitVocabulary(world);
     (void)EnsureMovementTags(world);
 
-    // Free is the one built-in mode: one planar algorithm whose ground and air
-    // behavior is a difference in resolved coefficients, not a difference in
+    // Free is the one built-in way of moving: one planar algorithm whose ground and
+    // air behavior is a difference in resolved coefficients, not a difference in
     // archetype. A game adds its own modes through the same registry.
     GameplayTagRegistry& tagRegistry = world.GetResource<GameplayTagRegistry>();
     LocomotionModeRegistry& modes = world.HasResource<LocomotionModeRegistry>()
@@ -71,6 +71,7 @@ void InstallMovementVocabulary(World& world)
         : world.AddResource<LocomotionModeRegistry>(tagRegistry);
     if (!modes.FreeMode().IsValid())
         (void)modes.RegisterFree();
+    (void)modes.Register<CharacterMoverSuspended>(std::string(kSeatedMode));
 }
 
 void RegisterMovementComponents(World& world)

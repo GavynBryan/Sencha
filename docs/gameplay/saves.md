@@ -80,7 +80,7 @@ The engine's `Identity` components are `PersistentIdComponent` and
 included, `docs/physics/rigid-bodies.md`), `PhysicsJoint` (its motor, whether it is
 broken and the break told, and where its ends were placed; same page, "Authored joints"), `VehicleControls`
 and `VehicleState` (`docs/physics/vehicles.md`), `BodyCarry`
-(`docs/gameplay/carrying.md`), and the character and actor state
+(`docs/gameplay/carrying.md`), `SeatOccupancy` (`docs/gameplay/seats.md`), and the character and actor state
 of "Characters and actors": `KinematicState`, `CharacterMovement`,
 `DecisionAgent` and `NavAgentRequest`, `AppliedEffects` ("Lasting
 effects"), and a kept projectile's `ProjectileMotion` and `ProjectileFlight`

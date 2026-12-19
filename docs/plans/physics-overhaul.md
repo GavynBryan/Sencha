@@ -853,6 +853,15 @@ plan differ:
   and the client share. With nobody there the handbrake is on.
 - The camera and the handling numbers belong to the game. Tune them with the owner.
 
+**Done** on `claude/physics-vehicles`; how it works is in `docs/gameplay/seats.md`. Where the code and this
+plan differ:
+
+- There is nothing to exclude between an occupant and the vehicle. A character's body is what rays and
+  sensors find, and collides with nothing. Only its mover has to stop, which `CharacterMoverSuspended` does.
+- Only a character that some input steers drives by it. An AI in the driving seat writes `VehicleControls`.
+- With no room anywhere beside or on top of the vehicle, `seat.leave` refuses and they stay in.
+- For Stage 8: `SeatOccupancy` and the seated mode are the server's and not replicated.
+
 ### 7d. Vehicles and portals
 
 Owned by the portal plan; listed here because the playground needs it.
