@@ -42,6 +42,7 @@ std::optional<ResolvedLinkEnd> EndTheEyeIsThrough(const World& world, EntityId r
 PresentedView PresentCameraView(const World& world,
                                 EntityId camera,
                                 const CameraComponent& component,
+                                float aspect,
                                 const Transform3f& placed,
                                 EntityId rig,
                                 const Vec3d& rigAnchor)
@@ -66,7 +67,10 @@ PresentedView PresentCameraView(const World& world,
     const CameraClearance* clearance = world.TryGetIfRegistered<CameraClearance>(camera);
     const Vec3d moved = view.Pose.Position;
     if (clearance != nullptr)
-        view.Pose.Position = HoldClear(*clearance, NearPlaneClearance(component, view.FovYRadians), moved);
+        view.Pose.Position = HoldClear(*clearance,
+                                       NearPlaneReach(component, view.FovYRadians, aspect, view.Pose.Rotation,
+                                                      clearance->Boundary.Normal),
+                                       moved);
     const bool held = view.Pose.Position != moved;
     const std::optional<ResolvedLinkEnd> entered = EndTheEyeIsThrough(world, rig, rigAnchor, view.Pose.Position);
     if (entered)

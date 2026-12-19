@@ -285,15 +285,16 @@ drawn past.
 ### Holding the eye off a surface
 
 `CameraClearance` (`camera/CameraClearance.h`), on a camera entity, is a plane the presented eye
-and its near plane stay in front of: `NearPlaneClearance`, about 14 cm by default, for the field of view it is
-drawn with and however it is pitched. It is applied after the shake, bob, tilt and righting, so none of them carries
+and its near plane stay in front of. `NearPlaneReach` is how far off that is for the way the camera is turned and the
+field of view it is drawn with: 7.5 cm over a level surface for the default camera looking level, about twice that at
+the most. It is applied after the shake, bob, tilt and righting, so none of them carries
 the eye across, and before the eye is carried through a link. Like them it moves the view and not the camera.
 
 `KeepEyeClearOfFluid` (`camera/FluidClearance.h`) writes it for the surface of a
-[fluid volume](../physics/fluid-volumes.md), so a picture is never half under. A camera policy calls it
-each frame with where it places the eye and the point it watches; a plane it stops writing stays. The
-eye changes sides only when it is past the surface by that clearance, so a swimmer bobbing at the surface does not
-flicker between the two. It then steps across both clearances in one frame. It goes under only when the point it watches has too. In first person that
+[fluid volume](../physics/fluid-volumes.md) straight over or under the eye, so a picture is never half under. A camera
+policy calls it each frame with where it places the eye and the point it watches; a plane it stops writing stays. The
+eye changes sides once it is 3 cm past the surface, so one resting there does not flicker between the two, and steps
+across the near plane's reach on both sides in that frame. It goes under only when the point it watches has too. In first person that
 point is the eye; for a boom it is the pivot, so an orbit camera stays above until the body is under. The
 horror template, whose cameras are placed by the level, does not call it.
 

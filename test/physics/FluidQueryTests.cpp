@@ -139,6 +139,8 @@ TEST(FluidQuery, ASurfaceIsFoundFromWithinReachOfItAndNoFurther)
     ASSERT_TRUE(near.has_value()) << "however shallow the fluid is";
     EXPECT_NEAR(near->SignedDistanceTo(Vec3d(0.0f, 0.9f, 0.0f)), 0.9f, 1.0e-5f);
     EXPECT_FALSE(FluidSurfaceNear(pools.Entities, queries, Vec3d(0.0f, 1.1f, 0.0f), 1.0f).has_value());
+    EXPECT_FALSE(FluidSurfaceNear(pools.Entities, queries, Vec3d(5.3f, 0.1f, 0.0f), 1.0f).has_value())
+        << "a point beside the fluid is not over it";
 }
 
 TEST(FluidQuery, AVolumeThatLeavesPhysicsHoldsNothing)

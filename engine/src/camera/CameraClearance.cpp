@@ -7,16 +7,19 @@
 
 namespace
 {
-// Covers what a tilt rolls a corner of the near plane out by.
-constexpr float kMarginMeters = 0.02f;
+// Keeps rounding from drawing the surface through the near plane.
+constexpr float kMarginMeters = 0.005f;
 } // namespace
 
-float NearPlaneClearance(const CameraComponent& camera, float fovYRadians)
+float NearPlaneReach(const CameraComponent& camera, float fovYRadians, float aspect, const Quatf& turn,
+                     const Vec3d& towards)
 {
     const float halfHeight = camera.Projection == ProjectionKind::Perspective
         ? camera.NearPlane * std::tan(fovYRadians * 0.5f)
         : camera.OrthographicHeight * 0.5f;
-    return std::hypot(camera.NearPlane, halfHeight) + kMarginMeters;
+    return camera.NearPlane * std::abs(turn.RotateVector(Vec3d::Forward()).Dot(towards))
+        + halfHeight * std::abs(turn.RotateVector(Vec3d::Up()).Dot(towards))
+        + halfHeight * aspect * std::abs(turn.RotateVector(Vec3d::Right()).Dot(towards)) + kMarginMeters;
 }
 
 Vec3d HoldClear(const CameraClearance& clearance, float distance, const Vec3d& eye)

@@ -193,7 +193,7 @@ namespace
             FloatField("leave_immersion", "Stops at", "How much is under when it stops; less than it begins at.",
                        "fraction", 0.0, 1.0),
             FloatField("float_immersion", "Floats at",
-                       "How much is under at rest. One hangs wherever it is, and more sinks.", "fraction", 0.0),
+                       "How much is under at rest at the surface. Wholly under it keeps its depth, or sinks if this is over one.", "fraction", 0.0),
             FloatField("climb_out_height", "Climbs out onto",
                        "The highest ledge over the surface it climbs onto while a jump is held.", "m", 0.0),
         };

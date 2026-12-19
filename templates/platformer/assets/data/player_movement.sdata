@@ -81,7 +81,7 @@
     "swim": {
       "enter_immersion": 0.7,
       "leave_immersion": 0.55,
-      "float_immersion": 0.85,
+      "float_immersion": 0.8,
       "climb_out_height": 0.3
     }
   }

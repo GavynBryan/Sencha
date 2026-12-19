@@ -26,15 +26,25 @@
 
 namespace
 {
-    // Where a swimmer pushes, up to a length of one and no further up than `mostLift`.
+    // Where a swimmer pushes, up to a length of one and no further up than `mostLift`. A jump goes up
+    // whichever way it looks.
     Vec3d SwimWish(const MovementIntent& intent, const Vec3d& up, float mostLift)
     {
         const Vec3d across = ProjectOntoPlane(intent.WishDir, up);
         const float strength = std::min(across.Magnitude(), 1.0f);
         const float rise = strength * std::clamp(intent.WishRise, -1.0f, 1.0f);
-        const float lift = rise + (intent.Jump ? 1.0f : 0.0f);
+        const float lift = intent.Jump ? 1.0f : rise;
         const Vec3d level = UnitOr(across, Vec3d::Zero()) * std::sqrt(strength * strength - rise * rise);
         return ClampedToLength(level + up * std::min(lift, mostLift), 1.0f);
+    }
+
+    // How much of its weight a body with `under` of it in the fluid falls with: all of it out of the
+    // fluid, none where it floats, and less than none from there down. What lifts it there is the
+    // part still out, so one wholly under stays where it stops.
+    float WeightLeft(float under, float floats)
+    {
+        const float left = 1.0f - under / floats;
+        return under <= floats ? left : left * (1.0f - under) / (1.0f - floats);
     }
 
     // Whether the body is against something along `ahead` that it would clear `rise` higher.
@@ -109,11 +119,8 @@ LocomotionOutput StepSwimLocomotion(const World& world, EntityId entity, const L
     movement::AccelerateToward(velocity, wish, tuning.MaxSpeed, tuning.WishSpeedCap, tuning.Acceleration, dt);
     velocity *= movement::KeptThroughDrag(tuning.Drag, dt);
 
-    // What is under the surface is held up, so a body at rest settles with FloatImmersion of it under.
-    // One wholly under keeps its depth by its strokes, and goes just where it pushes.
     const Vec3d weight = input.Fall.Acceleration() * tuning.GravityScale;
-    const float stroke = immersion.Fraction >= 1.0f ? wish.Magnitude() : 0.0f;
-    velocity += weight * ((1.0f - immersion.Fraction / swim.FloatImmersion) * (1.0f - stroke) * dt);
+    velocity += weight * (WeightLeft(immersion.Fraction, swim.FloatImmersion) * dt);
 
     // A climb throws it up, and the ground holds up what stands on it.
     const auto riseAtLeast = [&](float speed) {

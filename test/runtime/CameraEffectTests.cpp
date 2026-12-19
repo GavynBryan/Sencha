@@ -398,7 +398,7 @@ TEST(PresentedView, IsTheViewTheFrameIsDrawnWith)
     views.Entities.TryGet<WorldTransform>(views.Camera)->Value = placed;
     const CameraComponent& camera = *views.Entities.TryGet<CameraComponent>(views.Camera);
     PresentedView still =
-        PresentCameraView(views.Entities, views.Camera, camera, placed, views.Camera, placed.Position);
+        PresentCameraView(views.Entities, views.Camera, camera, 1.0f, placed, views.Camera, placed.Position);
     EXPECT_EQ(still.Pose.ToMat4(), placed.ToMat4());
     EXPECT_FLOAT_EQ(still.FovYRadians, camera.FovYRadians);
 
@@ -413,7 +413,7 @@ TEST(PresentedView, IsTheViewTheFrameIsDrawnWith)
     CameraRenderData data;
     ASSERT_TRUE(views.Build(data));
     const PresentedView presented =
-        PresentCameraView(views.Entities, views.Camera, camera, placed, views.Camera, placed.Position);
+        PresentCameraView(views.Entities, views.Camera, camera, 1.0f, placed, views.Camera, placed.Position);
     EXPECT_EQ(data.View, presented.Pose.ToMat4().AffineInverse());
     EXPECT_FLOAT_EQ(presented.FovYRadians, camera.FovYRadians * 0.5f);
     EXPECT_NEAR(data.Projection[1][1], -1.0f / std::tan(presented.FovYRadians * 0.5f), 1e-5f);

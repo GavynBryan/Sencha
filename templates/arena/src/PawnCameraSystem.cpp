@@ -2,6 +2,7 @@
 
 #include <app/GameContexts.h>
 #include <camera/CameraExclusion.h>
+#include <camera/CameraSubject.h>
 #include <camera/FluidClearance.h>
 #include <components/ActiveCameraService.h>
 #include <components/CameraComponent.h>
@@ -60,6 +61,7 @@ void PawnCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
                 else
                     world.AddComponent<CameraExclusion>(Camera, CameraExclusion{ Body });
             }
+            SetCameraSubject(world, Camera, Body);
             if (Log != nullptr)
                 Log->Info("local player attached to its pawn");
         }

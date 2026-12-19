@@ -69,12 +69,12 @@ TEST(Swim, AWaderWalksSlowerAndDoesNotSwim)
 
 TEST(Swim, ItSettlesAtItsFloatDepthFromAboveAndBelow)
 {
-    for (const float feet : { 2.0f, -6.0f })
+    for (const float under : { SwimTuning{}.EnterImmersion + 0.01f, 0.95f })
     {
-        SCOPED_TRACE(feet);
+        SCOPED_TRACE(under);
         SwimScene scene;
         (void)scene.Pool(10.0f);
-        (void)scene.Character(Vec3d(0.0f, feet, 0.0f));
+        (void)scene.Character(Vec3d(0.0f, -under * SwimScene::kHeight, 0.0f));
         int changes = 0;
         bool swimming = scene.Swimming();
         for (int tick = 0; tick < 15 * kSecond; ++tick)
@@ -88,6 +88,31 @@ TEST(Swim, ItSettlesAtItsFloatDepthFromAboveAndBelow)
         EXPECT_NEAR(scene.Under(), kFloats, 0.01f);
         EXPECT_LT(scene.Velocity().Magnitude(), 0.02f);
     }
+}
+
+TEST(Swim, WhollyUnderItStaysWhereItStopped)
+{
+    SwimScene scene;
+    (void)scene.Pool(10.0f);
+    (void)scene.Character(Vec3d(0.0f, -4.0f, 0.0f));
+    scene.Tick(Toward(kAhead, 0.5f), kSecond / 2);
+    scene.Tick({}, 4 * kSecond);
+    const float stopped = scene.Feet().Y;
+    EXPECT_LT(stopped, -SwimScene::kHeight);
+    EXPECT_LT(scene.Velocity().Magnitude(), 0.01f);
+    scene.Tick({}, 10 * kSecond);
+    EXPECT_NEAR(scene.Feet().Y, stopped, 0.01f);
+}
+
+TEST(Swim, OneThatFloatsDeeperThanItIsTallSinks)
+{
+    CompiledMovementProfile heavy = SwimScene::Swims();
+    heavy.Swim->FloatImmersion = 1.2f;
+    SwimScene scene;
+    (void)scene.Pool(10.0f);
+    (void)scene.Character(Vec3d(0.0f, -1.6f, 0.0f), heavy);
+    scene.Tick({}, 15 * kSecond);
+    EXPECT_NEAR(scene.Feet().Y, -10.0f, 0.05f);
 }
 
 TEST(Swim, ItGoesWhereItLooks)
@@ -109,6 +134,9 @@ TEST(Swim, ItGoesWhereItLooks)
     }
 
     EXPECT_GT(after(Jumping()).Y, 0.8f * SwimScene::kSwimSpeed) << "a held jump rises";
+    MovementIntent lookingDown = Jumping(kAhead);
+    lookingDown.WishRise = -0.9f;
+    EXPECT_GT(after(lookingDown).Y, 0.5f * SwimScene::kSwimSpeed) << "whichever way it looks";
 }
 
 TEST(Swim, AHeldJumpDoesNotLiftItOutOfOpenFluid)
@@ -219,7 +247,9 @@ TEST(Swim, TheTagsSayWhetherItIsInFluidAndWhollyUnder)
     const MovementTags& tags = scene.Reader().GetResource<MovementTags>();
     scene.Tick();
     EXPECT_FALSE(scene.Tagged(tags.InFluid));
-    scene.Tick({}, 10 * kSecond);
+    scene.Tick({}, 2 * kSecond);
+    EXPECT_TRUE(scene.Tagged(tags.Submerged)) << "its fall carries it under";
+    scene.Tick(Jumping(), 4 * kSecond);
     EXPECT_TRUE(scene.Tagged(tags.InFluid));
     EXPECT_FALSE(scene.Tagged(tags.Submerged)) << "it floats with its head out";
     scene.Tick(Toward(kAhead, -1.0f), 2 * kSecond);

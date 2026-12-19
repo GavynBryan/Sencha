@@ -76,8 +76,9 @@ struct SwimTuning
     float EnterImmersion = 0.7f;
     // Swims on until it is this shallow.
     float LeaveImmersion = 0.55f;
-    // Where it settles at rest. One hangs wherever it is; more sinks.
-    float FloatImmersion = 0.85f;
+    // Where it settles at rest while any of it is out. Wholly under it keeps its depth, or sinks
+    // if this is over one.
+    float FloatImmersion = 0.8f;
     // Metres over the surface of the highest ledge it climbs onto while a jump is held. Reached
     // under the swim mode's gravity, so a profile gives the mode the gravity of the air.
     float ClimbOutHeight = 0.3f;

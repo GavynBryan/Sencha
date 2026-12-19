@@ -86,6 +86,16 @@ TEST(Buoyancy, ABodyAsDenseAsTheFluidHangsWhereItStops)
     EXPECT_NEAR(scene.HeightOf(crate), stopped, 1e-3f);
 }
 
+TEST(Buoyancy, ABodyGravityDoesNotPullIsNotLifted)
+{
+    FloatScene scene;
+    (void)scene.Pool();
+    const EntityId crate = scene.Afloat(2.0f, Vec3d(0.0f, -2.0f, 0.0f));
+    scene.Entities().TryGet<RigidBody>(crate)->GravityScale = 0.0f;
+    scene.Tick(300);
+    EXPECT_NEAR(scene.HeightOf(crate), -2.0f, 1e-3f);
+}
+
 TEST(Buoyancy, AThingThatIsHeavierThanWaterFloatsInADenserFluid)
 {
     FloatScene scene;

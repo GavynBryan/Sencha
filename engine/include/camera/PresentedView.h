@@ -37,6 +37,7 @@ struct PresentedView
 [[nodiscard]] PresentedView PresentCameraView(const World& world,
                                               EntityId camera,
                                               const CameraComponent& component,
+                                              float aspect,
                                               const Transform3f& placed,
                                               EntityId rig,
                                               const Vec3d& rigAnchor);

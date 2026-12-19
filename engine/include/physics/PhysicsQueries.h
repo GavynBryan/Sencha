@@ -130,6 +130,9 @@ public:
     // before filling.
     void SensorsAt(const Vec3d& point, std::vector<EntityId>& out) const;
 
+    // As SensorsAt, for the sensors the line from `from` to `to` meets.
+    void SensorsAlong(const Vec3d& from, const Vec3d& to, std::vector<EntityId>& out) const;
+
 private:
     const PhysicsWorld* Simulation;
 };

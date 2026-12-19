@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ecs/ComponentAnnotations.h>
+#include <math/Quat.h>
 #include <math/geometry/3d/Plane.h>
 
 #include <type_traits>
@@ -18,9 +19,10 @@ struct SENCHA_COMPONENT("sencha.camera_clearance") CameraClearance
 static_assert(std::is_trivially_copyable_v<CameraClearance>,
               "CameraClearance must be trivially copyable to live in ECS chunks");
 
-// How far from a plane the eye must be for a near plane seen through `fovYRadians` to lie wholly on
-// its side, pitched any way: about 14 cm for the default camera.
-[[nodiscard]] float NearPlaneClearance(const CameraComponent& camera, float fovYRadians);
+// How far the near plane's corners go from the eye, along the unit vector `towards` or against it:
+// 7.5 cm upwards for the default camera held level, and twice that pitched or rolled.
+[[nodiscard]] float NearPlaneReach(const CameraComponent& camera, float fovYRadians, float aspect,
+                                   const Quatf& turn, const Vec3d& towards);
 
 // `eye`, moved straight out from the boundary until it is `distance` in front of it.
 [[nodiscard]] Vec3d HoldClear(const CameraClearance& clearance, float distance, const Vec3d& eye);

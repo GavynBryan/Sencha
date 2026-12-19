@@ -458,7 +458,7 @@ block it walks on the bottom, with its profile's layers for `immersion_at_least`
 
 ```json
 "swim": { "enter_immersion": 0.7, "leave_immersion": 0.55,
-          "float_immersion": 0.85, "climb_out_height": 0.3 }
+          "float_immersion": 0.8, "climb_out_height": 0.3 }
 ```
 
 - **When.** `SwimModeFor` (`movement/SwimLocomotion.h`) answers the mode to be in. It is
@@ -466,11 +466,12 @@ block it walks on the bottom, with its profile's layers for `immersion_at_least`
   `leave_immersion`. It moves a character between the free and swim modes only, and leaves
   any other mode alone.
 - **Where.** It goes along its wish with the wish's rise, so it swims where the player
-  looks, and a held jump rises. Wholly under, its strokes also keep its depth, so nothing
-  pulls it off that line. How fast, and how the fluid slows it, are the ordinary
+  looks, and a held jump rises whichever way that is. How fast, and how the fluid slows it, are the ordinary
   coefficients, so a profile gives the mode a layer with a `drag` and a `max_speed`.
-- **Floating.** Weight is cancelled as far as the body is under and settles it with
-  `float_immersion` of it under. It does not push itself any higher than that.
+- **Floating.** Wholly under, a swimmer weighs nothing: it stays at the depth it stops at.
+  With any of it out it settles to `float_immersion` of it under, and does not push itself
+  any higher than that. A `float_immersion` over one never lets it float, so it sinks. Leave
+  the eye well over the surface at rest: the templates' 0.8 of a 1.8 m body has it 16 cm up.
 - **Climbing out.** A held jump, with the wish against a ledge no more than
   `climb_out_height` over the surface and room to stand there, throws it up onto the
   ledge. The speed is worked out from the height and the mode's gravity, so leave

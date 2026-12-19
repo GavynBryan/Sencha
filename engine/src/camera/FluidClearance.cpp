@@ -11,33 +11,31 @@ namespace
 {
 // Further than a shake, a bob and a tilt move an eye together, so none brings it to a surface not seen here.
 constexpr float kReachMeters = 1.0f;
+// How far past the surface a point goes to count as on the other side, so one resting there stays put.
+constexpr float kSwitchMeters = 0.03f;
 
-CameraClearance ClearOf(const Plane& surface, const CameraClearance& before, float distance, const Vec3d& eye,
-                        const Vec3d& subject)
+bool IsAbove(const Plane& surface, const Vec3d& point, bool wasAbove)
 {
-    const float height = surface.SignedDistanceTo(eye);
-    const bool wasAbove = before.Held ? before.Boundary.Normal.Dot(surface.Normal) > 0.0f : height > 0.0f;
-    const bool above = IsShownAbove(height, distance, wasAbove)
-        || IsShownAbove(surface.SignedDistanceTo(subject), distance, wasAbove);
+    return surface.SignedDistanceTo(point) > (wasAbove ? -kSwitchMeters : kSwitchMeters);
+}
+
+CameraClearance ClearOf(const Plane& surface, const CameraClearance& before, const Vec3d& eye, const Vec3d& subject)
+{
+    const bool wasAbove = before.Held ? before.Boundary.Normal.Dot(surface.Normal) > 0.0f
+                                      : surface.SignedDistanceTo(eye) > 0.0f;
+    const bool above = IsAbove(surface, eye, wasAbove) || IsAbove(surface, subject, wasAbove);
     return { .Boundary = above ? surface : Plane(-surface.Normal, -surface.D), .Held = true };
 }
 } // namespace
 
-bool IsShownAbove(float height, float clearance, bool wasAbove)
-{
-    return height > (wasAbove ? -clearance : clearance);
-}
-
 void KeepEyeClearOfFluid(World& world, const PhysicsQueries& queries, EntityId camera, const Vec3d& eye,
                          const Vec3d& subject)
 {
-    const CameraComponent* component = world.TryGetIfRegistered<CameraComponent>(camera);
-    if (component == nullptr || !world.IsRegistered<CameraClearance>())
+    if (!world.HasComponent<CameraComponent>(camera) || !world.IsRegistered<CameraClearance>())
         return;
-    const float distance = NearPlaneClearance(*component, component->FovYRadians);
     const std::optional<Plane> surface = FluidSurfaceNear(world, queries, eye, kReachMeters);
     if (CameraClearance* clearance = world.TryGet<CameraClearance>(camera))
-        *clearance = surface ? ClearOf(*surface, *clearance, distance, eye, subject) : CameraClearance{};
+        *clearance = surface ? ClearOf(*surface, *clearance, eye, subject) : CameraClearance{};
     else if (surface)
-        world.AddComponent<CameraClearance>(camera, ClearOf(*surface, {}, distance, eye, subject));
+        world.AddComponent<CameraClearance>(camera, ClearOf(*surface, {}, eye, subject));
 }

@@ -79,7 +79,7 @@ struct BobbingEye
 
     PresentedView ViewFrom(const Transform3f& placed)
     {
-        return PresentCameraView(Zones.Entities(), Camera, *Zones.Entities().TryGet<CameraComponent>(Camera), placed,
+        return PresentCameraView(Zones.Entities(), Camera, *Zones.Entities().TryGet<CameraComponent>(Camera), 1.0f, placed,
                                  PresentationRootOf(Zones.Entities(), Camera), placed.Position);
     }
 

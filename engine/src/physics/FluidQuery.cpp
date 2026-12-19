@@ -62,9 +62,9 @@ std::optional<FluidSample> QueryFluidAt(const World& world, const PhysicsQueries
 
 std::optional<Plane> FluidSurfaceNear(const World& world, const PhysicsQueries& queries, const Vec3d& point, float reach)
 {
-    std::vector<EntityId> touching;
-    queries.OverlapShape(CollisionShape::MakeSphere(reach), point, Quatf::Identity(), touching,
-                         PhysicsQueryFilter{ .IncludeTriggers = true, .IncludeCharacters = false });
-    const std::optional<FluidSample> fluid = FirstFluidOf(world, touching, point);
+    const Vec3d away = GravityOf(world).Up * reach;
+    std::vector<EntityId> sensors;
+    queries.SensorsAlong(point - away, point + away, sensors);
+    const std::optional<FluidSample> fluid = FirstFluidOf(world, sensors, point);
     return fluid ? std::optional(fluid->Surface) : std::nullopt;
 }

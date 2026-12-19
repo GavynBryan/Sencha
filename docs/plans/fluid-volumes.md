@@ -277,8 +277,9 @@ layer conditioned on `movement.submerged` would lag there; `movement.md` says so
   from the resolved tuning, as in Free, through the same `movement::` helpers.
 - Held jump adds upward wish. Standing on the bottom, it is an ordinary jump as well.
 - Weight is scaled by how far the body is from its float depth: all of it in the air,
-  none at `float_immersion`, and a push up below that. That settles a character with its
-  head out, which a constant gravity scale cannot, and needs no stiffness to tune.
+  none at `float_immersion`, a push up below that, and none again wholly under. A character
+  at the surface settles with its head out and one under it stays where it stops; the owner's
+  first playtest rejected one that always rose.
 - At the surface the wish has no upward part, so a swimmer cannot paddle into the air.
 - A held jump against a ledge in front, with room to stand on it, climbs out. The profile
   says how high a ledge may be, and gravity says how fast that is.
@@ -362,8 +363,9 @@ around it, decided when built. The ripple honours `render.reduced_flashing`.
 
 **Who turns it on.** `FluidViewSystem`, in the frame update after the presented frame
 is published. For each presented view it calls `QueryFluidAt` at the presented eye,
-which is the eye after a world link has carried it, and holds a contribution at weight 1
-with the volume's look, or lets it go. It depends on
+which is the eye after a world link has carried it, and holds a contribution
+with the volume's look, or lets it go. Crossing the surface is eased both ways: the owner found the
+plain switch too drastic. It depends on
 `physics/` and `render/post/` and on nothing of movement.
 
 **The band helper.** A camera carries a `CameraClearance`: a plane its presented eye stays

@@ -489,10 +489,12 @@ void PhysicsWorld::ApplyBuoyancy(PhysicsBodyId id, const FluidMedium& fluid, flo
     JPH::MotionProperties& motion = *body.GetMotionProperties();
     const JPH::Vec3 flow = ToJph(fluid.Flow);
     const Vec3d onSurface = fluid.Surface.Normal * -fluid.Surface.D;
+    // The lift answers the body's own weight, so one gravity barely pulls is barely lifted.
+    const JPH::Vec3 gravity = Impl->System.GetGravity() * motion.GetGravityFactor();
     motion.SubLinearVelocityStep(flow);
     body.ApplyBuoyancyImpulse(ToJphR(onSurface), ToJph(fluid.Surface.Normal),
                               AtLeastZero(buoyancy * fluid.DensityScale), AtLeastZero(fluid.LinearDrag),
-                              AtLeastZero(fluid.AngularDrag), JPH::Vec3::sZero(), Impl->System.GetGravity(), dt);
+                              AtLeastZero(fluid.AngularDrag), JPH::Vec3::sZero(), gravity, dt);
     motion.AddLinearVelocityStep(flow);
 }
 

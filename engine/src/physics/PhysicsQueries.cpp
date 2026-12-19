@@ -343,15 +343,41 @@ void PhysicsQueries::OverlapShape(
                  filter.IgnoreEntities);
 }
 
-void PhysicsQueries::SensorsAt(const Vec3d& point, std::vector<EntityId>& out) const
+namespace
+{
+// What a query for sensors alone meets.
+struct OnlySensors
+{
+    JPH::SpecifiedBroadPhaseLayerFilter BroadPhase{ PhysicsBroadPhaseLayers::NonMoving };
+    JPH::SpecifiedObjectLayerFilter Objects{ PhysicsObjectLayers::Trigger };
+};
+
+// The entity of each hit, once and in identity order.
+template <typename Hits>
+void EntitiesOf(const PhysicsWorldImpl& impl, const Hits& hits, std::vector<EntityId>& out)
 {
     out.clear();
-    const PhysicsWorldImpl& impl = Simulation->Internal();
-    JPH::AllHitCollisionCollector<JPH::CollidePointCollector> collector;
-    impl.System.GetNarrowPhaseQuery().CollidePoint(
-        ToJphR(point), collector, JPH::SpecifiedBroadPhaseLayerFilter(PhysicsBroadPhaseLayers::NonMoving),
-        JPH::SpecifiedObjectLayerFilter(PhysicsObjectLayers::Trigger));
-    for (const JPH::CollidePointResult& result : collector.mHits)
-        out.push_back(SourceOfHit(impl, result.mBodyID, result.mSubShapeID2).Entity);
+    for (const auto& hit : hits)
+        out.push_back(SourceOfHit(impl, hit.mBodyID, hit.mSubShapeID2).Entity);
     SortUnique(out);
+}
+} // namespace
+
+void PhysicsQueries::SensorsAt(const Vec3d& point, std::vector<EntityId>& out) const
+{
+    const PhysicsWorldImpl& impl = Simulation->Internal();
+    const OnlySensors sensors;
+    JPH::AllHitCollisionCollector<JPH::CollidePointCollector> collector;
+    impl.System.GetNarrowPhaseQuery().CollidePoint(ToJphR(point), collector, sensors.BroadPhase, sensors.Objects);
+    EntitiesOf(impl, collector.mHits, out);
+}
+
+void PhysicsQueries::SensorsAlong(const Vec3d& from, const Vec3d& to, std::vector<EntityId>& out) const
+{
+    const PhysicsWorldImpl& impl = Simulation->Internal();
+    const OnlySensors sensors;
+    JPH::AllHitCollisionCollector<JPH::CastRayCollector> collector;
+    impl.System.GetNarrowPhaseQuery().CastRay(JPH::RRayCast(ToJphR(from), ToJph(to - from)), JPH::RayCastSettings(),
+                                              collector, sensors.BroadPhase, sensors.Objects);
+    EntitiesOf(impl, collector.mHits, out);
 }
