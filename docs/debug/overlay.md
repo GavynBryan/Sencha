@@ -51,6 +51,34 @@ covers the closing press too, whose character would otherwise reach a text field
 under the overlay. No character is filtered: a keyboard layout that types a
 backtick with another key can still do so.
 
+## What it does to the game behind it
+
+An open overlay asks `PauseState` to pause, as `PauseSource::Diagnostics`
+([who can pause](../gameplay/pause.md#who-asks-and-what-for)). Gameplay input is
+always quiet while it is open. The simulation stops too, unless
+`console.pause_on_open` is false or a network session is live. Closing it resumes
+the game, unless the pause menu is also open.
+
+A process with no overlay is never paused by `console.open`.
+
+## Escape
+
+Escape is the shell's Back action. The overlay takes it ahead of the pause menu
+([Back](../gameplay/pause.md#back-is-routed-pause-is-the-fallback)), as do Start on
+a pad and whatever a game binds Back to:
+
+- **One Escape closes the overlay**, even from a text field. The text in the field
+  stays as it was typed. ImGui alone would put back the old text, but it never
+  reads the key: closing drops the input it has not read.
+- **Unless an ImGui popup is open.** Then the popup closes and the overlay stays.
+  ImGui does that itself when it reads the key while drawing, later in the same
+  frame, which is why its keyboard navigation has to be on.
+- **Only while the primary window has focus.** Back is worked out from the keyboard
+  as a whole, so Escape pressed in one of Kyusu's other windows reaches it too.
+
+Back is an action, not a character. In a game that binds it to a letter, typing
+that letter into the console closes the overlay.
+
 ## Why not ImGui's own SDL backend
 
 `imgui_impl_sdl3.cpp` is written for an application that belongs to ImGui. Here

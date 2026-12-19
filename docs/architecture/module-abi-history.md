@@ -3065,3 +3065,17 @@ constructor takes the frame loop and the text input. Also new: `debug/ImGuiSdlIn
 `platform/SystemCursors.h`. ImGui's SDL backend is no longer in the engine, and without
 `SENCHA_ENABLE_DEBUG_UI` neither is ImGui. A panel is written as before. No component, save, scene,
 cooked or wire format changes.
+
+## v136
+
+Opening the debug overlay pauses the game, beside the pause menu. `PauseState` takes a
+`PauseRequest` (`None`, `InputOnly`, `SuspendSimulation`) from each `PauseSource` (`Shell`,
+`Diagnostics`) and works the pause out from them: `PausePhase`, `PausePolicy`, `PauseTransition`,
+`Phase`, `SetPolicy`, `GetPolicy`, `Effective` and `HasPendingRequest` are gone for `Request`,
+`IsPaused` and `SuspendsSimulation`. `Apply` returns nothing and takes the contexts as a pointer,
+null in a world without input mapping. A game that set the policy calls
+`PauseMenu::SetPauseWhileOpen`; `PauseMenu::Update` takes no arguments, and the engine applies what
+it asked for before the next frame's ticks. `Engine::Pause` and `Engine::Back` exist without
+`SENCHA_ENABLE_UI`. `EngineConsoleConfig` gains `PauseOnOpen`, which `console.pause_on_open` writes,
+so `RegisterConsoleCVars` takes the config by reference. `DebugOverlayInput` gains `HandleBack` and
+`ImGuiSdlInput` `IsPopupOpen`. No component, save, scene, cooked or wire format changes.

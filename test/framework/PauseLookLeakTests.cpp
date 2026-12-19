@@ -98,7 +98,7 @@ protected:
         Gameplay = WorldState.GetResource<InputContextSet>().Activate("gameplay");
 
         Fallback = Router.AddConsumer("test_shell", BackPriority::Fallback, [this] {
-            Pause.Request(Pause.IsPaused() ? PausePhase::Playing : PausePhase::Paused);
+            Pause.Request(PauseSource::Shell, Pause.IsPaused() ? PauseRequest::None : PauseRequest::SuspendSimulation);
             return true;
         });
 
@@ -137,6 +137,7 @@ protected:
 
         Runtime.BeginFrame();
         Runtime.ResolveLifecycleTransitions();
+        Pause.Apply(Runtime, WorldState.TryGetResource<InputContextSet>());
         Runtime.ScheduleFixedTicks();
 
         PreSimulateContext preSimulate{

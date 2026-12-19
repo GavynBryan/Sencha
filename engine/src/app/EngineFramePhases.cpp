@@ -1,7 +1,6 @@
 #ifdef SENCHA_ENABLE_UI
 #include <profiling/CpuScopeTimings.h>
 #include <app/PauseMenu.h>
-#include <input/InputContextSet.h>
 #include <ui/UiService.h>
 #endif
 #include <abilities/AbilityPredictionJournal.h>
@@ -841,6 +840,7 @@ void Engine::RegisterSimulationFramePhases()
     driver.Register(FramePhase::ScheduleTicks, [&engine, &config](PhaseContext& ctx) {
         const FrameZoneView& zones = engine.World().BuildFrameView();
         ctx.Zones = &zones;
+        engine.ApplyPauseRequests();
         ctx.Runtime->ScheduleFixedTicks();
 
         // After the tick budget so the frame view is settled, and before the
@@ -964,27 +964,12 @@ void Engine::RegisterSimulationFramePhases()
         engine.PublishSimulationAuthority();
         engine.RefreshShellBindings();
 
-        // The shell first: it drains what its documents asked for, resolves any
-        // transition that caused, and republishes. Before the UI update below,
-        // for the same reason a host controller runs before it -- an action
-        // taken this frame has to be visible in this frame.
+        // Before the UI update below, so an entry chosen this frame shows in it.
         if (PauseMenu* menu = engine.TryPauseMenu(); menu != nullptr)
-        {
-            if (InputContextSet* contexts =
-                    entities.TryGetResource<InputContextSet>();
-                contexts != nullptr)
-            {
-                menu->Update(*ctx.Runtime, *contexts);
-            }
-        }
+            menu->Update();
 
-        // A transition resolved above, or in this frame's PreSimulate, changed
-        // whether the pointer may be captured -- and the arbiter's own call
-        // site is back in the platform pump, which ran before either of them.
-        // Left until the next frame, Escape would draw a menu over a cursor
-        // that is still hidden and grabbed, and Resume would hide the menu a
-        // frame before the pointer came back. Free when nothing changed: the
-        // arbiter early-outs unless the desired state actually moved.
+        // Again, after the platform pump's call: a menu opened or closed since
+        // then frees or takes back the pointer in the frame it shows.
         engine.ApplyPointerCapture();
 
         // Explicitly after the game's frame-update systems, and explicitly not

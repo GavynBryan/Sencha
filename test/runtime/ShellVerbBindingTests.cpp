@@ -18,8 +18,6 @@
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
-#include <input/InputContextSet.h>
-#include <runtime/RuntimeFrameLoop.h>
 #include <sencha/testing/UiPointerEvents.h>
 #include <ui/UiService.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
@@ -199,7 +197,7 @@ public:
 
     void Frame()
     {
-        Menu->Update(Runtime, Contexts);
+        Menu->Update();
         Ui->Update();
     }
 
@@ -209,8 +207,6 @@ public:
     RuntimeAssets Assets;
     std::unique_ptr<UiService> Ui;
     UiSurfaceId Surface;
-    RuntimeFrameLoop Runtime;
-    InputContextSet Contexts;
     PauseState Pause;
     BackRouter Router;
     std::unique_ptr<PauseMenu> Menu;
@@ -383,25 +379,22 @@ TEST(ShellVerbBindings, AHostThatComposedNoVocabularyReportsTheEntryUnavailable)
     EXPECT_TRUE(host.Pause.IsPaused());
 }
 
-TEST(ShellVerbBindings, AuthoredResumeLeavesTheNetworkSessionsPausePolicyAlone)
+TEST(ShellVerbBindings, AuthoredResumeClosesAMenuThatNeverStoppedALiveSession)
 {
-    // A stock menu never freezes a live session, at either end. The authored
-    // path asks the shell for the same deferred resume a native handler does,
-    // so PauseState decides this exactly as it did before.
     ShellVerbHost host;
     ASSERT_TRUE(host.InstallAuthoredBehaviour());
     host.Pause.SetSessionLive(true);
 
     host.Menu->Open();
     host.Frame();
-    EXPECT_EQ(host.Pause.Effective(), PausePolicy::InputOnly);
+    EXPECT_TRUE(host.Pause.IsPaused());
+    EXPECT_FALSE(host.Pause.SuspendsSimulation());
 
     ClickRow(*host.Ui, 0);
     host.Frame();
 
     EXPECT_FALSE(host.Menu->IsOpen());
     EXPECT_FALSE(host.Pause.IsPaused());
-    EXPECT_EQ(host.Pause.Effective(), PausePolicy::InputOnly);
 }
 
 TEST(ShellVerbBindings, ResumingWithNothingOpenIsRefusedRatherThanSilentlyAccepted)

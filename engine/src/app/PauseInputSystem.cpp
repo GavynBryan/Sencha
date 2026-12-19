@@ -18,22 +18,18 @@ PauseInputSystem::PauseInputSystem(PauseState& pause, BackRouter& router)
 
 void PauseInputSystem::PreSimulate(PreSimulateContext& ctx)
 {
-    InputContextSet* contexts = ctx.Entities.TryGetResource<InputContextSet>();
-    if (contexts == nullptr)
-        return;
-
-    const InputActionState* actions = ctx.Entities.TryGetResource<InputActionState>();
-    if (actions != nullptr && actions->Frame().Fired(BackAction))
-    {
-        // Offered, not claimed. A console, a text field, a game's own screen
-        // may each want it first; opening the shell is what happens when none
-        // of them does.
+    if (BackWasPressed(ctx.Entities))
         (void)Router->Dispatch();
-    }
 
-    // Only a transition into the paused state cancels the frame's simulation.
-    // Back is not a synonym for pause: closing an inventory with it must not
-    // turn the frame into a zero-tick frame.
-    if (Pause->Apply(ctx.Runtime, *contexts) == PauseTransition::Entered)
+    Pause->Apply(ctx.Runtime, ctx.Entities.TryGetResource<InputContextSet>());
+
+    // The frame's ticks were counted out before Back could pause it.
+    if (Pause->SuspendsSimulation() && ctx.Runtime.CanRunFixedTickThisFrame())
         ctx.Runtime.CancelFixedTicksThisFrame();
+}
+
+bool PauseInputSystem::BackWasPressed(const World& entities) const
+{
+    const InputActionState* actions = entities.TryGetResource<InputActionState>();
+    return actions != nullptr && actions->Frame().Fired(BackAction);
 }

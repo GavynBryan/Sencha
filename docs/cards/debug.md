@@ -19,6 +19,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: presentation.
 
 - The ImGui overlay and console, `DrawConsoleView` (`engine/include/debug/ConsoleView.h:50`).
 - Debug line geometry, `DebugLineList` (`engine/include/debug/DebugLines.h:21`): written by navigation and perception, copied out by render extraction.
+- A pause, while the overlay is open: app asks `PauseState` for it (`DebugOverlayPauseRequest`, `engine/include/app/PauseState.h`).
 - Pointer shape and text input of the primary window while the overlay is open: `ImGuiSdlInput`, the latter through platform's `WindowTextInput`.
 
 ## 4. Central decisions
@@ -32,6 +33,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: presentation.
 
 - A click made while the overlay is closed leaves ImGui with no button down: `EveryButton/DebugOverlayClosedClickTest.LeavesImGuiWithNoButtonDown` (`test/runtime/DebugOverlayInputTests.cpp`).
 - Closing the overlay lets go of every held button: `DebugOverlayInputTest.AButtonHeldAcrossACloseIsUpWhenItOpensAgain` (`test/runtime/DebugOverlayInputTests.cpp`).
+- Escape closes an open popup, then the overlay: `DebugOverlayInputTest.BackClosesAPopupBeforeTheOverlay` (`test/runtime/DebugOverlayInputTests.cpp`).
+- The game hears no keys while the overlay is open: `DebugOverlayPauseTest.TheGameHearsNoKeysWhileTheOverlayIsOpen` (`test/runtime/DebugOverlayPauseTests.cpp`).
 - The toggle key types nothing: `DebugOverlayInputTest.TheToggleKeysCharacterIsNeverTyped` (`test/runtime/DebugOverlayInputTests.cpp`).
 - A channel is found by name and keeps its lines until cleared: `DebugLines.AChannelIsFoundByNameAndKeepsItsLinesUntilCleared` (`test/runtime/DebugLineExtractionTests.cpp`).
 - Extraction copies every channel into vertex pairs by depth: `DebugLines.ExtractionCopiesEveryChannelIntoVertexPairsByDepth` (`test/runtime/DebugLineExtractionTests.cpp`).
