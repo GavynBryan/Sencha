@@ -238,15 +238,15 @@ TEST_F(RigidBodyAuthoring, AnAuthoredSurfaceAndMotionQualityReachTheBody)
     const EntityId shot = Authored(R"({"Transform": {"local": {"position": [0, 4, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}},
                                        "collider": {"shape": {"type": "sphere", "radius": 0.05},
                                                     "friction": 0.7, "restitution": 0.4},
-                                       "RigidBody": {"motion": "dynamic", "motion_quality": "swept"}})");
+                                       "RigidBody": {"motion": "dynamic", "motion_quality": "discrete"}})");
     Tick();
-    EXPECT_EQ(Body(shot).MotionQuality, BodyMotionQuality::Swept);
-    EXPECT_EQ(Physics.GetMotionQuality(Simulated(shot)), BodyMotionQuality::Swept);
+    EXPECT_EQ(Body(shot).MotionQuality, BodyMotionQuality::Discrete);
+    EXPECT_EQ(Physics.GetMotionQuality(Simulated(shot)), BodyMotionQuality::Discrete);
     EXPECT_FLOAT_EQ(Physics.GetFriction(Simulated(shot)), 0.7f);
     EXPECT_FLOAT_EQ(Physics.GetRestitution(Simulated(shot)), 0.4f);
 }
 
-TEST_F(RigidBodyAuthoring, ARecordFromBeforeSurfacesAndMotionQualityReadsTheBackendDefaults)
+TEST_F(RigidBodyAuthoring, ARecordFromBeforeSurfacesAndMotionQualityReadsTheDefaults)
 {
     const EntityId floor = Floor();
     const EntityId crate = Authored(R"({"Transform": {"local": {"position": [0, 4, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}},
@@ -256,7 +256,7 @@ TEST_F(RigidBodyAuthoring, ARecordFromBeforeSurfacesAndMotionQualityReadsTheBack
                                                       "linear_velocity": [0, 0, 0], "angular_velocity": [0, 0, 0],
                                                       "asleep": false}})");
     Tick();
-    EXPECT_EQ(Body(crate).MotionQuality, BodyMotionQuality::Discrete);
+    EXPECT_EQ(Body(crate).MotionQuality, BodyMotionQuality::Swept);
     for (const EntityId entity : { floor, crate })
     {
         const Collider& collider = *Entities().TryGet<Collider>(entity);
@@ -265,14 +265,14 @@ TEST_F(RigidBodyAuthoring, ARecordFromBeforeSurfacesAndMotionQualityReadsTheBack
         EXPECT_EQ(Physics.GetFriction(Simulated(entity)), 0.2f);
         EXPECT_EQ(Physics.GetRestitution(Simulated(entity)), 0.0f);
     }
-    EXPECT_EQ(Physics.GetMotionQuality(Simulated(crate)), BodyMotionQuality::Discrete);
+    EXPECT_EQ(Physics.GetMotionQuality(Simulated(crate)), BodyMotionQuality::Swept);
 
     const IComponentSerializer* serializer = Serializers.FindByType(ResolveComponentTypeId<RigidBody>());
     ASSERT_NE(serializer, nullptr);
     const std::optional<JsonValue> defaults = SavedDefaultRecord(*serializer);
     ASSERT_TRUE(defaults.has_value());
     ASSERT_NE(defaults->Find("motion_quality"), nullptr) << "a save would not diff the motion quality";
-    EXPECT_EQ(defaults->Find("motion_quality")->AsString(), "discrete");
+    EXPECT_EQ(defaults->Find("motion_quality")->AsString(), "swept");
 }
 
 TEST_F(RigidBodyAuthoring, ASavePatchFromBeforeMotionQualityKeepsWhatTheLevelAuthorsOrTheDefault)
@@ -291,9 +291,9 @@ TEST_F(RigidBodyAuthoring, ASavePatchFromBeforeMotionQualityKeepsWhatTheLevelAut
     };
 
     PackageEntity authored;
-    authored.SetSerialized(type, *JsonParse(R"({"motion": "dynamic", "motion_quality": "swept"})"));
-    EXPECT_EQ(qualityAfterPatching(authored), BodyMotionQuality::Swept);
+    authored.SetSerialized(type, *JsonParse(R"({"motion": "dynamic", "motion_quality": "discrete"})"));
+    EXPECT_EQ(qualityAfterPatching(authored), BodyMotionQuality::Discrete);
 
     PackageEntity gained;
-    EXPECT_EQ(qualityAfterPatching(gained), BodyMotionQuality::Discrete);
+    EXPECT_EQ(qualityAfterPatching(gained), BodyMotionQuality::Swept);
 }

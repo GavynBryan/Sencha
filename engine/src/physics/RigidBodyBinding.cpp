@@ -1,5 +1,7 @@
 #include <physics/RigidBodyBinding.h>
 
+#include "EntityPose.h"
+
 #include <cassert>
 #include <cmath>
 
@@ -17,6 +19,9 @@
 
 namespace
 {
+// No version a world reaches: the next sync looks for what was added.
+constexpr uint64_t kReconcileDue = ~uint64_t{ 0 };
+
 CollisionLayer DeriveLayer(BodyMotion motion, bool isTrigger)
 {
     if (isTrigger)
@@ -24,54 +29,6 @@ CollisionLayer DeriveLayer(BodyMotion motion, bool isTrigger)
     return motion == BodyMotion::Static
         ? CollisionLayer::Static
         : CollisionLayer::Moving;
-}
-
-BodyTransform ReadPose(const World& world, EntityId entity)
-{
-    if (world.IsRegistered<WorldTransform>())
-    {
-        if (const WorldTransform* transform =
-                world.TryGet<WorldTransform>(entity))
-        {
-            return BodyTransform{
-                transform->Value.Position,
-                transform->Value.Rotation,
-            };
-        }
-    }
-
-    if (const LocalTransform* transform =
-            world.TryGet<LocalTransform>(entity))
-    {
-        return BodyTransform{
-            transform->Value.Position,
-            transform->Value.Rotation,
-        };
-    }
-    return BodyTransform{ Vec3d::Zero(), Quatf::Identity() };
-}
-
-// The body carries no scale; its shape takes the entity's instead, read once
-// when the body is built.
-Vec3d ReadScale(const World& world, EntityId entity)
-{
-    if (world.IsRegistered<WorldTransform>())
-    {
-        if (const WorldTransform* transform =
-                world.TryGet<WorldTransform>(entity))
-            return transform->Value.Scale;
-    }
-    if (const LocalTransform* transform =
-            world.TryGet<LocalTransform>(entity))
-        return transform->Value.Scale;
-    return Vec3d::One();
-}
-
-// A pose that was not moved to, such as a placement or a replicated snap.
-bool PlacedThisTick(const World& world, EntityId entity)
-{
-    const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
-    return history != nullptr && SnapsAtNextCapture(*history);
 }
 
 BodyTransform InParentFrame(const World& world, EntityId entity, const BodyTransform& pose)
@@ -84,6 +41,13 @@ BodyTransform InParentFrame(const World& world, EntityId entity, const BodyTrans
         return pose;
     return BodyTransform{ frame->Value.InverseTransformPoint(pose.Position),
                           (frame->Value.Rotation.Conjugate() * pose.Rotation).Normalized() };
+}
+
+// As the camera is, or what the step moves steps against it.
+void DrawBetweenTicks(const World& world, CommandBuffer& commands, EntityId entity, BodyMotion motion)
+{
+    if (motion != BodyMotion::Static && world.IsRegistered<WorldTransformHistory>() && !world.HasComponent<WorldTransformHistory>(entity))
+        commands.AddComponent<WorldTransformHistory>(entity, WorldTransformHistory{});
 }
 
 void PullDynamicState(const PhysicsWorld& simulation, const World& world, EntityId entity, PhysicsBodyId id,
@@ -188,13 +152,14 @@ void RigidBodyBinding::Reconcile(
         const BodyMotion motion = body != nullptr
             ? body->Motion
             : BodyMotion::Static;
-        const BodyTransform pose = ReadPose(readOnly, entity);
+        const Transform3f place = PlaceOf(readOnly, entity);
 
         BodyDesc desc;
-        desc.Shape = ScaledCollisionShape(collider.Shape, ReadScale(readOnly, entity));
+        // The body carries no scale; its shape takes the entity's instead, read once here.
+        desc.Shape = ScaledCollisionShape(collider.Shape, place.Scale);
         desc.MeshShape = collider.Mesh;
-        desc.Position = pose.Position;
-        desc.Rotation = pose.Rotation;
+        desc.Position = place.Position;
+        desc.Rotation = place.Rotation;
         desc.Motion = motion;
         desc.Layer = DeriveLayer(motion, collider.IsTrigger);
         desc.IsTrigger = collider.IsTrigger;
@@ -218,6 +183,7 @@ void RigidBodyBinding::Reconcile(
             return;
 
         Owned.push_back(BodyRecord{ entity, id });
+        ++BodySetChanges;
         if (motion == BodyMotion::Dynamic && !body->Asleep)
         {
             Simulation->SetLinearVelocity(
@@ -230,6 +196,7 @@ void RigidBodyBinding::Reconcile(
         state.Commands.AddComponent<PhysicsBodyLink>(
             entity,
             PhysicsBodyLink{ id });
+        DrawBetweenTicks(world, state.Commands, entity, motion);
     });
 
     const auto leaving = [&](const BodyRecord& record) {
@@ -255,6 +222,7 @@ void RigidBodyBinding::Reconcile(
             }
             Owned[index] = Owned.back();
             Owned.pop_back();
+            ++BodySetChanges;
             continue;
         }
         ++index;
@@ -299,7 +267,8 @@ void RigidBodyBinding::SyncToPhysics(
             {
                 const EntityId entity = view.Entity(index);
                 const BodyTransform wanted = ReadPose(readOnly, entity);
-                if (PlacedThisTick(readOnly, entity))
+                // Placed there, as by a replicated snap, and not moved.
+                if (SnapsAtNextCapture(readOnly, entity))
                     Simulation->TeleportBody(links[index].Body, wanted.Position, wanted.Rotation);
                 else
                     Simulation->MoveKinematicBody(links[index].Body, wanted.Position, wanted.Rotation, dt);
@@ -367,6 +336,8 @@ void RigidBodyBinding::EvictPartition(
     World& world,
     StoragePartitionId partition)
 {
+    // The flush below changes the version too, so a change waiting for the next sync is told apart now.
+    const bool synced = State != nullptr && world.StructuralVersion(State->ActivePartitions) == LastStructuralVersion;
     if (State)
         State->ActivePartitions.Remove(partition);
     if (!Ready(world) || Owned.empty())
@@ -396,9 +367,10 @@ void RigidBodyBinding::EvictPartition(
         }
         Owned[index] = Owned.back();
         Owned.pop_back();
+        ++BodySetChanges;
     }
     state.Commands.Flush();
-    LastStructuralVersion = world.StructuralVersion(state.ActivePartitions);
+    LastStructuralVersion = synced ? world.StructuralVersion(state.ActivePartitions) : kReconcileDue;
 }
 
 bool RigidBodyBinding::HoldsBodiesOf(StoragePartitionId partition) const
@@ -427,6 +399,7 @@ void RigidBodyBinding::EvictAll(World& world)
         }
     }
     Owned.clear();
+    ++BodySetChanges;
     state.Commands.Flush();
     state.ActivePartitions.Clear();
     LastStructuralVersion = world.StructuralVersion(state.ActivePartitions);

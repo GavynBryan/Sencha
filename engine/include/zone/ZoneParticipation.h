@@ -11,5 +11,8 @@ struct ZoneParticipation
     // span — it cannot affect simulation or presentation.
     [[nodiscard]] bool Any() const { return Visible || Physics || Logic || Audio; }
 
+    // Whether a tick may move what is in it.
+    [[nodiscard]] bool Simulated() const { return Physics || Logic; }
+
     bool operator==(const ZoneParticipation&) const = default;
 };

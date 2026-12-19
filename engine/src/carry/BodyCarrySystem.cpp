@@ -1,0 +1,417 @@
+#include <carry/BodyCarrySystem.h>
+
+#include <app/GameContexts.h>
+#include <carry/CarryHold.h>
+#include <controller/Aim.h>
+#include <ecs/World.h>
+#include <logic/ResponsesSystem.h>
+#include <movement/components/CharacterFacts.h>
+#include <movement/components/MotionChannels.h>
+#include <physics/CharacterMoverPool.h>
+#include <physics/PhysicsWorld.h>
+#include <physics/RigidBodyBinding.h>
+#include <physics/components/CharacterController.h>
+#include <physics/components/PhysicsBodyLink.h>
+#include <physics/components/RigidBody.h>
+#include <time/ActorTime.h>
+#include <world/RuntimeWorld.h>
+#include <world/WorldGravity.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/transform/TransformComponents.h>
+
+#include <algorithm>
+#include <cmath>
+#include <span>
+#include <utility>
+
+namespace
+{
+// Metres between a carrier and what it let go before they meet again.
+constexpr float kApart = 0.02f;
+// Metres per second toward where it is held at which a body that is far from it is still on its way.
+constexpr float kComing = 0.3f;
+
+Vec3d AskedOf(const World& world, EntityId carrier)
+{
+    const MotionRequest* request = world.TryGetIfRegistered<MotionRequest>(carrier);
+    return request != nullptr ? request->Velocity : Vec3d::Zero();
+}
+
+Vec3d PlaceOf(const World& world, EntityId carrier)
+{
+    const WorldTransform* placed = world.TryGetIfRegistered<WorldTransform>(carrier);
+    return placed != nullptr ? placed->Value.Position : Vec3d::Zero();
+}
+
+// What a character goes at that asks for `asked`, and went at `went` when it asked for `before`: whatever
+// stopped it then stops as much of the same again.
+Vec3d GoesAt(const Vec3d& asked, const Vec3d& before, const Vec3d& went)
+{
+    const Vec3d stopped = before - went;
+    const float share = before.Dot(stopped);
+    return asked - stopped * (share > 0.0f ? std::clamp(asked.Dot(stopped) / share, 0.0f, 1.0f) : 1.0f);
+}
+
+// What the carrier goes at over this tick. A character moves after the step; one on its own clock has moved
+// already, and only its WorldTransform lags. Anything else is taken to go on as it did.
+Vec3d CarrierVelocity(const World& world, EntityId carrier, const Vec3d& askedBefore, const Vec3d& placeBefore,
+                      float dt)
+{
+    const KinematicState* moving = world.TryGetIfRegistered<KinematicState>(carrier);
+    if (moving == nullptr)
+        return (PlaceOf(world, carrier) - placeBefore) / dt;
+    if (!world.IsRegistered<ActorTimeDilated>() || !world.HasComponent<ActorTimeDilated>(carrier))
+        return GoesAt(AskedOf(world, carrier), askedBefore, moving->Velocity);
+    const LocalTransform* now = world.TryGetIfRegistered<LocalTransform>(carrier);
+    return now != nullptr ? (now->Value.Position - PlaceOf(world, carrier)) / dt : Vec3d::Zero();
+}
+
+Vec3d MiddleOf(const BodyTransform& at, const Aabb3d& bounds)
+{
+    return at.Position + at.Rotation.RotateVector(bounds.Center());
+}
+
+bool IsFinite(const Quatf& turn)
+{
+    return std::isfinite(turn.X) && std::isfinite(turn.Y) && std::isfinite(turn.Z) && std::isfinite(turn.W)
+        && turn.Length() > 0.0f;
+}
+
+// Whether no waiting will let this carry begin: the body can never be carried, or the spring can never be made.
+// A body not here yet, or one with no collider yet, is not that.
+bool CanNeverBegin(const World& world, EntityId body, const BodyCarry& carry)
+{
+    const RigidBody* rigid = world.TryGetIfRegistered<RigidBody>(body);
+    if (rigid != nullptr && rigid->Motion != BodyMotion::Dynamic)
+        return true;
+    const bool springs = std::isfinite(carry.Frequency) && carry.Frequency > 0.0f && std::isfinite(carry.Damping)
+        && carry.Damping >= 0.0f;
+    const bool limits = carry.MaxForce >= 0.0f && carry.MaxTorque >= 0.0f;
+    const bool places = std::isfinite(carry.Distance) && std::isfinite(carry.BreakDistance) && IsFinite(carry.Turn);
+    return !(springs && limits && places);
+}
+
+// Whether `claim` cannot stand beside the claims kept before it: one body held twice, a carrier that
+// is carried, or a body that carries.
+template <typename Claim>
+bool Conflicts(std::span<const Claim> kept, const Claim& claim)
+{
+    return claim.Carrier == claim.Body || std::ranges::any_of(kept, [&](const Claim& other) {
+               return other.Body == claim.Body || other.Body == claim.Carrier || other.Carrier == claim.Body;
+           });
+}
+} // namespace
+
+BodyCarrySystem::BodyCarrySystem(const Services& services)
+    : Simulation(services.Physics)
+    , Movers(services.Movers)
+    , Responses(services.Responses)
+{
+}
+
+BodyCarrySystem::~BodyCarrySystem() = default;
+
+void BodyCarrySystem::ZoneResidency(ZoneResidencyContext& ctx)
+{
+    if (Holds.empty())
+        return;
+    World& world = ctx.Entities;
+    const auto isLeaving = [&](EntityId entity) {
+        return world.IsAlive(entity) && std::ranges::any_of(ctx.Changes, [&](const ZoneResidencyChange& change) {
+                   return change.Partition == world.GetEntityPartition(entity)
+                       && (change.Kind == ZoneResidencyChangeKind::Detaching
+                           || (change.Previous.Physics && !change.Current.Physics));
+               });
+    };
+    std::erase_if(Holds, [&](const Hold& hold) {
+        if (!isLeaving(hold.Carrier) && !isLeaving(hold.Body))
+            return false;
+        End(world, hold, CarryEnd::Parted);
+        return true;
+    });
+}
+
+void BodyCarrySystem::Physics(PhysicsContext& ctx)
+{
+    World& world = ctx.Entities;
+    if (!world.IsRegistered<BodyCarry>())
+        return;
+    const float dt = static_cast<float>(ctx.Time.DeltaSeconds);
+    // Nothing moves in no time, and a target's speed is its travel over the step.
+    if (!(dt > 0.0f))
+        return;
+    FollowMovers(ctx);
+    MeetAgainWhenApart(world);
+    SettleClaims(world);
+    EndHolds(world, dt);
+    BeginHolds(world, dt);
+    for (Hold& hold : Holds)
+        Drive(world, hold, dt);
+}
+
+// A mover made since the last tick is excluded before anything sweeps it, which the movement after
+// this tick's step would otherwise do first.
+void BodyCarrySystem::FollowMovers(PhysicsContext& ctx)
+{
+    if (Holds.empty() && Overlapping.empty())
+        return;
+    if (Movers != nullptr && ctx.Entities.IsRegistered<CharacterController>())
+        Movers->Reconcile(ctx.Entities, ctx.Partitions);
+    for (Hold& hold : Holds)
+        PassThrough(ctx.Entities, hold);
+}
+
+// What every component names, with the ones that cannot stand ended: carries that can never begin, a
+// body named twice, a carrier that is carried and a body that carries. Of two in the way of each other the
+// later carrier, in id order, is the one that ends.
+void BodyCarrySystem::SettleClaims(World& world)
+{
+    Claims.clear();
+    const World& readable = world;
+    readable.ForEachComponent<BodyCarry>([&](EntityId carrier, const BodyCarry& carry) {
+        const EntityId body = ResolvePersistableRef(readable, carry.Body);
+        if (!body.IsValid())
+            return;
+        const bool holding = std::ranges::find(Holds, carrier, &Hold::Carrier) != Holds.end();
+        Claims.push_back({ carrier, body, !holding && CanNeverBegin(readable, body, carry) });
+    });
+    if (Claims.empty())
+        return;
+    std::ranges::sort(Claims, {}, &Claim::Carrier);
+    Kept.clear();
+    Refused.clear();
+    for (const Claim& claim : Claims)
+        (claim.Impossible || Conflicts<Claim>(Kept, claim) ? Refused : Kept).push_back(claim);
+    for (const Claim& claim : Refused)
+        Refuse(world, claim);
+}
+
+void BodyCarrySystem::Refuse(World& world, const Claim& claim)
+{
+    const auto held = std::ranges::find(Holds, claim.Carrier, &Hold::Carrier);
+    if (held == Holds.end())
+    {
+        Tell(world, claim.Carrier, claim.Body, CarryEnd::Gone);
+        return;
+    }
+    End(world, *held, CarryEnd::Gone);
+    Holds.erase(held);
+}
+
+void BodyCarrySystem::EndHolds(World& world, float dt)
+{
+    std::erase_if(Holds, [&](Hold& hold) {
+        if (world.IsAlive(hold.Carrier) && !StillAsked(world, hold))
+        {
+            Release(hold);
+            return true;
+        }
+        const std::optional<CarryEnd> reason = WhyEnded(world, hold, dt);
+        if (reason)
+            End(world, hold, *reason);
+        return reason.has_value();
+    });
+}
+
+bool BodyCarrySystem::StillAsked(const World& world, const Hold& hold)
+{
+    const BodyCarry* carry = world.TryGet<BodyCarry>(hold.Carrier);
+    if (carry == nullptr || (carry->Body != hold.Seen.Body && ResolvePersistableRef(world, carry->Body) != hold.Body))
+        return false;
+    BodyCarry seen = *carry;
+    seen.Body = hold.Seen.Body;
+    return seen == hold.Seen;
+}
+
+std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold, float dt) const
+{
+    if (!world.IsAlive(hold.Carrier) || !world.IsAlive(hold.Body))
+        return CarryEnd::Gone;
+    if (RelocationSerialOf(world, hold.Carrier) != hold.CarrierSerial
+        || RelocationSerialOf(world, hold.Body) != hold.BodySerial)
+        return CarryEnd::Parted;
+    const PhysicsBodyLink* link = world.TryGet<PhysicsBodyLink>(hold.Body);
+    const RigidBody* body = world.TryGet<RigidBody>(hold.Body);
+    if (link == nullptr || link->Body != hold.BodyPhysics || body == nullptr || body->Motion != BodyMotion::Dynamic)
+        return CarryEnd::Gone;
+
+    const Vec3d middle = MiddleOf(Simulation->GetBodyTransform(hold.BodyPhysics), hold.Bounds);
+    const float off = (middle - hold.Asked).Magnitude();
+    const bool coming = off < hold.Off - kComing * dt;
+    hold.Off = off;
+    if (off <= hold.Seen.BreakDistance)
+    {
+        hold.Strained = 0.0f;
+        hold.Arrived = true;
+    }
+    // What was just taken may be far off and heavy, and has until it stops coming.
+    else if (hold.Arrived || !coming)
+        hold.Strained += dt;
+    return hold.Strained >= BreakDelay ? std::optional(CarryEnd::TooFar) : std::nullopt;
+}
+
+void BodyCarrySystem::BeginHolds(const World& world, float dt)
+{
+    const std::size_t before = Holds.size();
+    // Which begins first changes nothing in the step: SettleClaims left no two with one body.
+    world.ForEachComponent<BodyCarry>([&](EntityId carrier, const BodyCarry& carry) {
+        const EntityId body = ResolvePersistableRef(world, carry.Body);
+        if (body.IsValid() && !ConstraintOf(carrier).IsValid())
+            Begin(world, carrier, carry, body, dt);
+    });
+    if (Holds.size() != before)
+        std::ranges::sort(Holds, {}, &Hold::Carrier);
+}
+
+void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarry& carry, EntityId body, float dt)
+{
+    const PhysicsBodyLink* link = world.TryGetIfRegistered<PhysicsBodyLink>(body);
+    const RigidBody* rigid = world.TryGetIfRegistered<RigidBody>(body);
+    // After a load the body's zone, or its body, may come later.
+    if (link == nullptr || rigid == nullptr || rigid->Motion != BodyMotion::Dynamic)
+        return;
+
+    Hold hold{
+        .Carrier = carrier,
+        .Body = body,
+        .Seen = carry,
+        .BodyPhysics = link->Body,
+        .CarrierSerial = RelocationSerialOf(world, carrier),
+        .BodySerial = RelocationSerialOf(world, body),
+        .Bounds = Simulation->GetLocalBounds(link->Body),
+        .Mass = Simulation->GetMassProperties(link->Body).Mass,
+    };
+    const Aim aim = AimOf(world, carrier);
+    hold.Swing.Heading = CarryHeadingOf(world, carrier, aim);
+    hold.Target = CarryTarget(carry, aim.Origin, hold.Swing.Heading, hold.Bounds);
+    hold.Asked = hold.Target.Position;
+    hold.Origin.Place = aim.Origin;
+    hold.CarrierAsked = AskedOf(world, carrier);
+    hold.CarrierPlace = PlaceOf(world, carrier);
+    hold.Velocity = CarrierVelocity(world, carrier, hold.CarrierAsked, hold.CarrierPlace, dt);
+    hold.Constraint = Simulation->AddDrivenPoseConstraint({
+        .Follower = hold.BodyPhysics,
+        .FollowerLocalFrame = { hold.Bounds.Center(), Quatf::Identity() },
+        .LinearDrive = { PoseDriveResponse::Spring, carry.Frequency, carry.Damping, carry.MaxForce },
+        .AngularDrive = { PoseDriveResponse::Spring, carry.Frequency, carry.Damping, carry.MaxTorque },
+        .UserData = PackEntity(carrier),
+    });
+    if (!hold.Constraint.IsValid())
+        return;
+    Holds.push_back(hold);
+}
+
+void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
+{
+    PassThrough(world, hold);
+    const Aim aim = AimOf(world, hold.Carrier);
+    const float arm = (hold.Target.Position - aim.Origin).Magnitude();
+    const float weight =
+        hold.Mass * std::abs(Simulation->GetGravityScale(hold.BodyPhysics)) * GravityOf(world).Strength;
+    const float lift = std::max(hold.Seen.MaxForce - weight, 0.0f);
+    const CarryHeading asked = CarryHeadingOf(world, hold.Carrier, aim);
+    hold.Swing.Follow(asked, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, arm), SwingLimitsOf(lift, hold.Mass, arm), dt);
+
+    const Vec3d velocity = CarrierVelocity(world, hold.Carrier, hold.CarrierAsked, hold.CarrierPlace, dt);
+    const Vec3d origin = aim.Origin + velocity * dt;
+    // At one metre a radian is a metre.
+    hold.Origin.Follow(origin, velocity, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, 1.0f).Acceleration,
+                       SwingLimitsOf(lift, hold.Mass, 1.0f).Acceleration, dt);
+    const BodyTransform target = CarryTarget(hold.Seen, hold.Origin.Place, hold.Swing.Heading, hold.Bounds);
+    hold.Asked = CarryTarget(hold.Seen, origin, asked, hold.Bounds).Position;
+    const Vec3d toGoAt = (target.Position - hold.Target.Position) / dt;
+    TakeAlong(hold, toGoAt);
+    Simulation->SetDrivenPoseTarget(hold.Constraint,
+                                    { .WorldFrame = hold.Target,
+                                      .LinearVelocity = toGoAt,
+                                      .AngularVelocity = Vec3d::Up() * hold.Swing.Rate.Yaw });
+    hold.Target = target;
+    hold.CarrierAsked = AskedOf(world, hold.Carrier);
+    hold.CarrierPlace = PlaceOf(world, hold.Carrier);
+    hold.Velocity = toGoAt;
+}
+
+void BodyCarrySystem::TakeAlong(const Hold& hold, const Vec3d& toGoAt)
+{
+    const Vec3d change = toGoAt - hold.Velocity;
+    const float size = change.Dot(change);
+    if (!(size > 0.0f))
+        return;
+    const Vec3d goes = Simulation->GetLinearVelocity(hold.BodyPhysics);
+    // One that a wall holds still has nothing to lose when its carrier stops.
+    const float share = std::clamp((toGoAt - goes).Dot(change) / size, 0.0f, 1.0f);
+    if (share > 0.0f)
+        Simulation->SetLinearVelocity(hold.BodyPhysics, goes + change * share);
+}
+
+void BodyCarrySystem::End(World& world, const Hold& hold, CarryEnd reason)
+{
+    Release(hold);
+    Tell(world, hold.Carrier, hold.Body, reason);
+}
+
+void BodyCarrySystem::Tell(World& world, EntityId carrier, EntityId body, CarryEnd reason)
+{
+    if (world.IsAlive(carrier))
+        if (BodyCarry* carry = world.TryGet<BodyCarry>(carrier))
+            carry->Body = {};
+    if (Responses == nullptr)
+        return;
+    const CarryEnded ended{ .Carrier = world.IsAlive(carrier) ? carrier : EntityId{},
+                            .Body = world.IsAlive(body) ? body : EntityId{},
+                            .Reason = reason };
+    for (const EntityId told : { ended.Carrier, ended.Body })
+        if (told.IsValid())
+            (void)Responses->Deliver(told, ended);
+}
+
+void BodyCarrySystem::Release(const Hold& hold)
+{
+    Simulation->RemoveConstraint(hold.Constraint);
+    Overlapping.push_back({ hold.Carrier, hold.CarrierPhysics, hold.BodyPhysics });
+}
+
+// The carrier's own body is made again when its shape changes, and the new one meets everything.
+void BodyCarrySystem::PassThrough(const World& world, Hold& hold)
+{
+    const PhysicsBodyId carrier = PhysicsOf(world, hold.Carrier);
+    if (carrier == hold.CarrierPhysics)
+        return;
+    hold.CarrierPhysics = carrier;
+    if (carrier.IsValid())
+        Simulation->ExcludePair(carrier, hold.BodyPhysics, PairExclusion::Carried);
+}
+
+void BodyCarrySystem::MeetAgainWhenApart(const World& world)
+{
+    std::erase_if(Overlapping, [&](Passing& pair) {
+        if (std::ranges::any_of(Holds, [&](const Hold& hold) {
+                return hold.Carrier == pair.Carrier && hold.BodyPhysics == pair.Body;
+            }))
+            return true; // Taken up again.
+        if (const PhysicsBodyId now = PhysicsOf(world, pair.Carrier); now.IsValid() && now != pair.CarrierPhysics)
+        {
+            pair.CarrierPhysics = now;
+            Simulation->ExcludePair(now, pair.Body, PairExclusion::Carried);
+        }
+        if (Simulation->AreWithin(pair.CarrierPhysics, pair.Body, kApart))
+            return false;
+        Simulation->IncludePair(pair.CarrierPhysics, pair.Body, PairExclusion::Carried);
+        return true;
+    });
+}
+
+PhysicsBodyId BodyCarrySystem::PhysicsOf(const World& world, EntityId carrier) const
+{
+    if (const PhysicsBodyId mover = Movers != nullptr ? Movers->BodyOf(world, carrier) : PhysicsBodyId{};
+        mover.IsValid())
+        return mover;
+    const PhysicsBodyLink* link = world.TryGetIfRegistered<PhysicsBodyLink>(carrier);
+    return link != nullptr ? link->Body : PhysicsBodyId{};
+}
+
+PhysicsConstraintId BodyCarrySystem::ConstraintOf(EntityId carrier) const
+{
+    const auto found = std::ranges::find(Holds, carrier, &Hold::Carrier);
+    return found != Holds.end() ? found->Constraint : PhysicsConstraintId{};
+}

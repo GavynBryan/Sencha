@@ -44,16 +44,30 @@ SceneInstanceId EditorDocument::PlaceSceneInstance(std::string source,
                                                    PersistentEntityId parent,
                                                    std::string* error)
 {
-    if (!CanPlaceSceneSource(source, error))
-        return SceneInstanceId{};
+    const std::vector<SceneInstanceId> placed = PlaceSceneInstances(source, { &placement, 1 }, parent, error);
+    return placed.empty() ? SceneInstanceId{} : placed.front();
+}
 
-    const SceneInstanceId id{ Scene.MintPersistentId().Value };
-    SceneInstanceRecord record;
-    record.Id = id;
-    record.Parent = parent;
-    record.Source = std::move(source);
-    record.Placement = placement;
-    Retained_.Instances.push_back(std::move(record));
+std::vector<SceneInstanceId> EditorDocument::PlaceSceneInstances(const std::string& source,
+                                                                 std::span<const Transform3f> placements,
+                                                                 PersistentEntityId parent,
+                                                                 std::string* error)
+{
+    if (!CanPlaceSceneSource(source, error))
+        return {};
+
+    std::vector<SceneInstanceId> placed;
+    placed.reserve(placements.size());
+    for (const Transform3f& placement : placements)
+    {
+        SceneInstanceRecord record;
+        record.Id = SceneInstanceId{ Scene.MintPersistentId().Value };
+        record.Parent = parent;
+        record.Source = source;
+        record.Placement = placement;
+        placed.push_back(record.Id);
+        Retained_.Instances.push_back(std::move(record));
+    }
 
     // Minting an id for every path the source contributes is the authoring act
     // that makes the placement real, and it re-projects on its way out.
@@ -62,13 +76,13 @@ SceneInstanceId EditorDocument::PlaceSceneInstance(std::string source,
 
     // By id, never by position: the mint's rebuild harvests, and the record's
     // survival is the placement's success.
-    if (FindSceneInstance(id) == nullptr)
-    {
-        if (error != nullptr)
-            *error = "the placement did not survive projection";
-        return SceneInstanceId{};
-    }
-    return id;
+    const auto survived = [this](SceneInstanceId id) { return FindSceneInstance(id) != nullptr; };
+    if (std::ranges::all_of(placed, survived))
+        return placed;
+    if (error != nullptr)
+        *error = "the placement did not survive projection";
+    RemoveSceneInstances(placed);
+    return {};
 }
 
 const SceneInstanceRecord* EditorDocument::FindSceneInstance(SceneInstanceId id) const
@@ -79,14 +93,16 @@ const SceneInstanceRecord* EditorDocument::FindSceneInstance(SceneInstanceId id)
     return nullptr;
 }
 
-bool EditorDocument::RestoreSceneInstance(SceneInstanceRecord record)
+void EditorDocument::RestoreSceneInstances(std::span<const SceneInstanceRecord> records)
 {
-    if (FindSceneInstance(record.Id) != nullptr)
-        return false;
-    Retained_.Instances.push_back(std::move(record));
+    const std::size_t before = Retained_.Instances.size();
+    for (const SceneInstanceRecord& record : records)
+        if (FindSceneInstance(record.Id) == nullptr)
+            Retained_.Instances.push_back(record);
+    if (Retained_.Instances.size() == before)
+        return;
     MarkDirty();
     Projection.Rebuild();
-    return true;
 }
 
 bool EditorDocument::RemoveSceneInstance(SceneInstanceId id, SceneInstanceRecord* removed)
@@ -94,18 +110,23 @@ bool EditorDocument::RemoveSceneInstance(SceneInstanceId id, SceneInstanceRecord
     // Harvest first so the captured record carries every unsaved edit; that is
     // what makes an undo of the removal restore the placement as it was.
     Projection.Harvest();
-    const auto found = std::find_if(Retained_.Instances.begin(),
-                                    Retained_.Instances.end(),
-                                    [&](const SceneInstanceRecord& record)
-                                    { return record.Id == id; });
-    if (found == Retained_.Instances.end())
+    const SceneInstanceRecord* found = FindSceneInstance(id);
+    if (found == nullptr)
         return false;
     if (removed != nullptr)
         *removed = *found;
-    Retained_.Instances.erase(found);
+    RemoveSceneInstances({ &id, 1 });
+    return true;
+}
+
+void EditorDocument::RemoveSceneInstances(std::span<const SceneInstanceId> ids)
+{
+    Projection.Harvest();
+    const auto isGoing = [ids](const SceneInstanceRecord& record) { return std::ranges::find(ids, record.Id) != ids.end(); };
+    if (std::erase_if(Retained_.Instances, isGoing) == 0)
+        return;
     MarkDirty();
     Projection.Rebuild();
-    return true;
 }
 
 bool EditorDocument::BreakSceneInstance(SceneInstanceId id, SceneInstanceRecord* broken)

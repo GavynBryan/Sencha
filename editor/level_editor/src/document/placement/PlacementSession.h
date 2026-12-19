@@ -31,6 +31,8 @@ public:
     // Idle or Aiming: the placement now pending. The document judges the
     // subject when it changes and when aiming starts, never per move.
     void Aim(const PlacementSubject& subject, const PlacementSite& site, float yaw, EditorDocument& document);
+    // Idle or Aiming: a placement already judged and posed by whoever aims it.
+    void Aim(PendingPlacement judged);
     // Aiming: nothing pending.
     void Withdraw();
 

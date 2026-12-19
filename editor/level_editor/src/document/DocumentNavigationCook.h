@@ -2,11 +2,10 @@
 
 #include "DocumentCookSnapshot.h"
 
-#include <assets/cook/BrushClustering.h>
 #include <assets/cook/CookedCache.h>
+#include <assets/cook/StaticCollisionGeometry.h>
 
 #include <optional>
-#include <vector>
 
 struct DocumentCookContext;
 
@@ -17,5 +16,5 @@ struct DocumentCookContext;
 // geometry. Returns false only when the cook must stop.
 [[nodiscard]] bool CookDocumentNavigation(const DocumentCookContext& ctx,
                                           const DocumentCookSnapshot& snapshot,
-                                          const std::vector<BrushCell>& cells,
+                                          const StaticCollisionGeometry& geometry,
                                           std::optional<CookedArtifact>& navigationArtifact);

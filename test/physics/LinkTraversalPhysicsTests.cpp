@@ -7,10 +7,12 @@
 #include <math/Angle.h>
 #include <movement/CharacterTickStep.h>
 #include <movement/CharacterRoom.h>
+#include <movement/CrouchStep.h>
 #include <movement/LinkCrossingLog.h>
 #include <movement/LinkTraversal.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementIntent.h>
+#include <movement/components/CharacterCrouch.h>
 #include <movement/components/CharacterFacts.h>
 #include <physics/components/CharacterMoverLink.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -608,4 +610,32 @@ TEST(LinkTraversalBulkPass, TheBulkPassAndTheSharedStepCrossOnTheSameTickAtTheSa
     }
     ASSERT_GE(steppedTick, 0) << "the walk reached the door";
     EXPECT_EQ(steppedTick, bulkTick);
+}
+
+// The level's wall fills the opening; what the body meets there is the local set, with the wall cut out of it.
+TEST(LinkTraversalBulkPass, ACrouchedCharacterStandsUpInAnOpening)
+{
+    DoorWorld fx(Around::FlushWalls);
+    fx.Movers.RecordSweeps(true);
+    World& world = fx.Runtime.Entities();
+    const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -1 }, PersistentStoragePartition);
+    world.AddComponent<CharacterCrouch>(walker, CharacterCrouch{});
+    const auto height = [&] { return std::as_const(world).TryGet<CharacterController>(walker)->Height; };
+    const auto tick = [&](bool down, float ahead) {
+        StepCrouch(world, &fx.Movers, walker, down, kDt);
+        fx.Tick(walker, Vec3d(0.0f, -2.0f, ahead));
+    };
+    for (int i = 0; i < 20; ++i)
+        tick(true, 0.0f);
+    ASSERT_FLOAT_EQ(height(), 1.2f);
+    for (int i = 0; i < 120 && fx.Centre(walker).Z < -0.1f; ++i)
+        tick(true, 1.0f);
+    ASSERT_EQ(RelocationSerialOf(world, walker), 0u);
+    ASSERT_LT(fx.Centre(walker).Z, 0.0f) << "it stands across the plane, not past it";
+
+    const float soles = fx.Centre(walker).Y - 0.6f;
+    for (int i = 0; i < 20; ++i)
+        tick(false, 0.0f);
+    EXPECT_FLOAT_EQ(height(), 1.8f);
+    EXPECT_NEAR(fx.Centre(walker).Y - 0.9f, soles, 0.01f);
 }

@@ -191,6 +191,7 @@ TEST(DocumentCookFingerprints, EachLinkedUseRestalesOnlyItsOwnProduct)
 
 // Values computed with the fingerprint code as it was before links carried
 // light. A zone no link lights must keep them, so its cooked cache stays valid.
+// Document moves with the document cook's version; the lighting does not.
 TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
 {
     DocumentCookSnapshot snapshot = MakeLitSnapshot();
@@ -205,7 +206,7 @@ TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
     EXPECT_EQ(fingerprints.Direct, 0xe207b6199f6dda61ull);
     EXPECT_EQ(fingerprints.Ao, 0xe6d0ca10283faac7ull);
     EXPECT_EQ(fingerprints.Probe, 0xf8e3623b86e71404ull);
-    EXPECT_EQ(fingerprints.Document, 0x3ece46bc4801e7f5ull);
+    EXPECT_EQ(fingerprints.Document, 0x9de944181159fc33ull);
 }
 
 TEST(DocumentCookFingerprints, AWorldLinksNavigationRestalesTheDocumentOnlyWhenItCooksNavigation)

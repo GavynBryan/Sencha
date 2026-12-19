@@ -1,18 +1,10 @@
 #include "PrefabSourceFixture.h"
-#include "WorkspaceFixture.h"
+#include "ViewGestureFixture.h"
 
-#include "document/placement/PlacementSession.h"
-#include "input/InputRouter.h"
-#include "input/ViewportToolDispatcher.h"
 #include "interaction/InteractionHost.h"
-#include "tools/ToolRegistry.h"
-#include "viewport/EditorViewport.h"
-#include "viewport/ViewportProjection.h"
 
 #include <world/identity/PersistentIdComponent.h>
 #include <world/transform/TransformComponents.h>
-
-#include <SDL3/SDL_keycode.h>
 
 #include <cmath>
 #include <cstring>
@@ -25,58 +17,21 @@
 // a gesture can end without its release places nothing.
 namespace
 {
-class PlacementGestureTest : public WorkspaceTest
+class PlacementGestureTest : public ViewGestureTest
 {
 protected:
     void SetUp() override
     {
-        WorkspaceTest::SetUp();
+        ViewGestureTest::SetUp();
         Workspace.ActiveDocument().SetContentRoots({ Prefabs.Root });
-        for (const std::unique_ptr<EditorViewport>& viewport : Workspace.Layout.All())
-            viewport->RegionMin = viewport->RegionMax = Vec2d{};
-        EditorViewport& top = *Workspace.Layout.All()[0];
-        top.ApplyOrientation(ViewportOrientation::Top);
-        top.RegionMin = Vec2d(0.0f, 0.0f);
-        top.RegionMax = Vec2d(400.0f, 400.0f);
-        Top = top.Id;
-        Router.AddHandler([this](const InputEvent& e, PointerCapture& capture) {
-            return Workspace.Interaction.Dispatcher->OnInput(e, capture);
-        });
         Hold(Prefabs.Door);
         ASSERT_TRUE(Workspace.Interaction.Tools->Activate("place"));
     }
 
-    void Hold(const std::string& prefab) { Workspace.Resources.SetActive(AssetRef{ AssetType::Scene, prefab }); }
-
-    [[nodiscard]] Vec2d PixelOf(Vec3d world) const
-    {
-        return ViewportProjection(*Workspace.Layout.Find(Top)).WorldToPixel(world)->Pixel;
-    }
-
-    void Move(Vec2d pixel, ViewportId view)
-    {
-        (void)Router.Route(PointerMoveEvent{ .Position = pixel, .Delta = {}, .Modifiers = {}, .Viewport = view });
-    }
-    void Move(Vec3d world) { Move(PixelOf(world), Top); }
-    void Press(Vec2d pixel)
-    {
-        (void)Router.Route(
-            PointerDownEvent{ .Position = pixel, .Button = MouseButton::Left, .Modifiers = {}, .Viewport = Top });
-    }
-    void Press(Vec3d world) { Press(PixelOf(world)); }
-    void Release(Vec2d pixel, ViewportId view)
-    {
-        (void)Router.Route(
-            PointerUpEvent{ .Position = pixel, .Button = MouseButton::Left, .Modifiers = {}, .Viewport = view });
-    }
-    void Release(Vec3d world) { Release(PixelOf(world), Top); }
     void Hand(Vec3d world)
     {
-        (void)Router.Route(PointerHandedEvent{ .Position = PixelOf(world), .Modifiers = {}, .Viewport = Top });
+        (void)Router.Route(PointerHandedEvent{ .Position = PixelOf(world), .Modifiers = {}, .Viewport = View });
     }
-    void Escape() { (void)Router.Route(KeyDownEvent{ .Key = SDLK_ESCAPE, .Modifiers = {} }); }
-
-    [[nodiscard]] PlacementSession& Session() { return Workspace.Interaction.Placement; }
 
     // The root of the one placement made, by the selection a placement leaves.
     [[nodiscard]] const Transform3f* PlacedRoot()
@@ -92,8 +47,6 @@ protected:
 
     LoggingProvider PrefabLogging;
     PrefabSourceFixture Prefabs{ PrefabLogging };
-    InputRouter Router;
-    ViewportId Top{};
     const Vec3d Spot{ 2.0f, 0.0f, 3.0f };
     const Vec3d East{ 9.0f, 0.0f, 3.0f };
 };
@@ -141,7 +94,7 @@ TEST_F(PlacementGestureTest, AClickIsSettledAtItsPressNotItsRelease)
 {
     Move(East);
     Press(Spot); // no move between: the press catches the hover up
-    Release(PixelOf(Spot) + Vec2d(3.0f, 0.0f), Top);
+    Release(PixelOf(Spot) + Vec2d(3.0f, 0.0f), View);
     const Transform3f* placed = PlacedRoot();
     ASSERT_NE(placed, nullptr);
     ExpectNear(placed->Position, Spot);
@@ -153,7 +106,7 @@ TEST_F(PlacementGestureTest, AHeldButtonIsNotAHover)
     Move(Spot);
     Press(Spot);
     const Vec3d pressed = Session().Pending()->Site.Point;
-    Move(PixelOf(Spot) + Vec2d(2.0f, 1.0f), Top);
+    Move(PixelOf(Spot) + Vec2d(2.0f, 1.0f), View);
     EXPECT_EQ(Session().Pending()->Site.Point, pressed);
     EXPECT_EQ(Session().Phase(), PlacementPhase::Aiming);
 }
@@ -268,7 +221,7 @@ TEST_F(PlacementGestureTest, ATurnReleasedOutsideItsViewPlacesItAsLastShown)
     Move(East);
     const Transform3f shown = Session().Pending()->Placement;
     // Captured to its view, the release arrives stamped with it, far outside.
-    Release(Vec2d(-250.0f, 900.0f), Top);
+    Release(Vec2d(-250.0f, 900.0f), View);
     const Transform3f* placed = PlacedRoot();
     ASSERT_NE(placed, nullptr);
     EXPECT_TRUE(SameBits(*placed, shown));

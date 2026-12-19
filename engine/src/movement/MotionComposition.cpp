@@ -2,6 +2,7 @@
 
 #include <app/GameContexts.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/ClampedToLength.h>
 #include <math/geometry/3d/Plane.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/CharacterTickStep.h>
@@ -11,7 +12,6 @@
 #include <ecs/StoragePartitionSet.h>
 
 #include <algorithm>
-#include <cmath>
 
 namespace
 {
@@ -22,12 +22,6 @@ namespace
         if (candidate.SqrMagnitude() <= kMinimumAxisLengthSquared)
             return Vec3d(0.0f, 1.0f, 0.0f);
         return candidate.Normalized();
-    }
-
-    Vec3d HeldToSpeed(const Vec3d& velocity, float limit)
-    {
-        const float squared = velocity.SqrMagnitude();
-        return squared > limit * limit ? velocity * (limit / std::sqrt(squared)) : velocity;
     }
 }
 
@@ -125,7 +119,7 @@ MotionRequest ComposeMotion(const LocomotionOutput& locomotion,
         ? support->SurfaceVelocity
         : Vec3d::Zero();
 
-    request.Velocity = HeldToSpeed(relativePlanar
+    request.Velocity = ClampedToLength(relativePlanar
         + request.UpAxis * relativeUp
         + supportVelocity
         + impulses.DeltaVelocity, request.SpeedLimit);

@@ -243,9 +243,9 @@ TEST_F(ColliderAuthoringTest, ABodysSectionOffersItsMotionQuality)
     const std::vector<PropertyNode> rows = Inspector->Nodes();
     const PropertyNode* quality = Find(rows, "RigidBody/motion_quality");
     ASSERT_NE(quality, nullptr);
-    EXPECT_EQ(quality->Value, "discrete");
-    ASSERT_EQ(Inspector->CommitEdit("RigidBody/motion_quality", "swept"), PropertyEditResult::Applied);
-    EXPECT_EQ(Entities().TryGet<RigidBody>(crate)->MotionQuality, BodyMotionQuality::Swept);
+    EXPECT_EQ(quality->Value, "swept");
+    ASSERT_EQ(Inspector->CommitEdit("RigidBody/motion_quality", "discrete"), PropertyEditResult::Applied);
+    EXPECT_EQ(Entities().TryGet<RigidBody>(crate)->MotionQuality, BodyMotionQuality::Discrete);
 }
 
 TEST_F(ColliderAuthoringTest, AColliderOffersEveryLoadedProfileAndEachEditIsAStep)

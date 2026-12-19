@@ -58,6 +58,8 @@ public:
     [[nodiscard]] size_t BodyCount() const { return Owned.size(); }
     // Whether the last sync gave the partition's colliders their bodies and it has not been evicted since.
     [[nodiscard]] bool HoldsBodiesOf(StoragePartitionId partition) const;
+    // Changes whenever a body is made or removed here, and not otherwise.
+    [[nodiscard]] uint64_t BodySetVersion() const { return BodySetChanges; }
     [[nodiscard]] uint64_t ReconcilePasses() const
     {
         return ReconcileCount;
@@ -87,4 +89,5 @@ private:
     std::unique_ptr<SceneState> State;
     uint64_t LastStructuralVersion = 0;
     uint64_t ReconcileCount = 0;
+    uint64_t BodySetChanges = 0;
 };

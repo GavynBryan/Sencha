@@ -302,6 +302,39 @@ TEST_F(BrushCookSettingsTest, AHullRampsOverAStaircaseOfPieces)
     EXPECT_NEAR(std::ranges::min(corners, {}, &Vec3d::Y).Y, -0.5f, 1e-5f);
 }
 
+TEST_F(BrushCookSettingsTest, FlushBoxesAndHullsLoseTheFacesBetweenThemAndCutNothingDrawn)
+{
+    for (const BrushCollision shape : { BrushCollision::Box, BrushCollision::Hull })
+    {
+        Scene.Clear();
+        Floor();
+        Set(Box({ 0, 1, 0 }), Collision(shape));
+        Set(Box({ 2, 1, 0 }), Collision(shape));
+        const CookBrushStreams streams = Cook();
+        ASSERT_TRUE(streams.Collision.has_value());
+        ASSERT_EQ(streams.Collision->size(), 3u);
+        EXPECT_NEAR(Area((*streams.Collision)[0]), 2 * 64.0 + 4 * 16.0, 1e-3) << "the floor is whole";
+        EXPECT_NEAR(Area((*streams.Collision)[1]) + Area((*streams.Collision)[2]), 2 * 24.0 - 2 * 4.0, 1e-3);
+    }
+}
+
+TEST_F(BrushCookSettingsTest, GlassHidesNothingYetBlocksLikeAnyWall)
+{
+    Box({ 0, 0, 0 }, { 1, 1, 1 }, "asset://materials/glass.smat");
+    Box({ 2, 0, 0 });
+    Scene.RefreshDerivedTransforms();
+    const CookBrushCleanupInput cleanup{ {}, [](const AssetRef& material) {
+                                            return FaceSight{ !material.Path.ends_with("glass.smat"), false };
+                                        } };
+    const CookBrushStreams streams = CollectCookBrushes(Document, nullptr, 45.0f, 0.25f, BrushEvaluationPolicy::Cook(),
+                                                        nullptr, &cleanup);
+    ASSERT_EQ(streams.Render.size(), 2u);
+    EXPECT_NEAR(Area(streams.Render[0]) + Area(streams.Render[1]), 2 * 24.0, 1e-3) << "seen through the glass";
+    ASSERT_TRUE(streams.Collision.has_value());
+    ASSERT_EQ(streams.Collision->size(), 2u);
+    EXPECT_NEAR(Area((*streams.Collision)[0]) + Area((*streams.Collision)[1]), 2 * 24.0 - 2 * 4.0, 1e-3);
+}
+
 TEST_F(BrushCookSettingsTest, NoCollisionStillDrawsAndAnInvisibleBrushStillCollides)
 {
     Floor();

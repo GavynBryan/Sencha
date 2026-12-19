@@ -134,14 +134,14 @@ void PlaceTool::OnResourceChanged(ToolContext& ctx, AssetType type)
 InputConsumed PlaceTool::OnHover(ToolContext& ctx, EditorViewport& viewport, Vec2d pos)
 {
     const std::optional<PlacementSubject> subject = Subject(ctx);
-    const std::optional<PlacementSite> site =
-        subject.has_value() ? PlacementSiteAt(ctx.Picking, viewport, pos, ctx.Scene, ctx.Grid) : std::nullopt;
-    if (!site.has_value())
+    const std::optional<PlacementLanding> landing =
+        subject.has_value() ? PlacementLandingAt(ctx.Picking, viewport, pos, ctx.Scene, ctx.Grid) : std::nullopt;
+    if (!landing.has_value())
     {
         ctx.Placement.Withdraw();
         return InputConsumed::No;
     }
-    ctx.Placement.Aim(*subject, *site, RestingYaw, ctx.Document);
+    ctx.Placement.Aim(*subject, landing->Site, RestingYaw, ctx.Document);
     return InputConsumed::Yes;
 }
 

@@ -54,7 +54,7 @@ private:
     return MeetsStaticCollision(body, source) && FiltersMeet(CollisionOf(body.GetCollisionGroup()), collision);
 }
 
-class MetBodyFilter final : public JPH::BodyFilter
+class MetBodyFilter : public JPH::BodyFilter
 {
 public:
     MetBodyFilter(StaticCollisionSource source, CollisionFilter collision)
@@ -68,4 +68,26 @@ public:
 private:
     StaticCollisionSource Source;
     CollisionFilter Collision;
+};
+
+// And passes through what `self` is excluded from.
+class MetByBodyFilter final : public MetBodyFilter
+{
+public:
+    MetByBodyFilter(StaticCollisionSource source, CollisionFilter collision, const BodyPairFilters& pairs,
+                    PhysicsBodyId self)
+        : MetBodyFilter(source, collision)
+        , Pairs(pairs)
+        , Self(self)
+    {
+    }
+
+    bool ShouldCollideLocked(const JPH::Body& body) const override
+    {
+        return MetBodyFilter::ShouldCollideLocked(body) && !Pairs.Excludes(Self, FromJph(body.GetID()));
+    }
+
+private:
+    const BodyPairFilters& Pairs;
+    PhysicsBodyId Self;
 };

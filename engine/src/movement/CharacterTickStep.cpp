@@ -1,6 +1,7 @@
 #include <movement/CharacterTickStep.h>
 
 #include <ecs/World.h>
+#include <movement/CrouchStep.h>
 #include <movement/FreeLocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/JumpState.h>
@@ -9,6 +10,7 @@
 #include <movement/RootMotionSource.h>
 #include <movement/MotionComposition.h>
 #include <movement/HeldMotionStep.h>
+#include <movement/components/CharacterCrouch.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/MotionChannels.h>
@@ -23,6 +25,7 @@
 #include <world/transform/TransformComponents.h>
 
 #include <cmath>
+#include <utility>
 
 bool CharacterTickSubject(const World& world, EntityId entity)
 {
@@ -42,9 +45,9 @@ bool CharacterTickModeSupported(const World& world, EntityId entity)
         && movement->Mode == modes->FreeMode();
 }
 
-// The first nine are advanced by the step below: locomotion, the sweep, the jump
-// gate, held motion and a link crossing carry state between ticks, and a
-// crossing's relocation advances the serial and records its turn.
+// All but the last two are advanced by the step below: the crouch, locomotion, the
+// sweep, the jump gate, held motion and a link crossing carry state between ticks,
+// and a crossing's relocation advances the serial and records its turn.
 //
 // The last two are read rather than advanced, and still resumed: the step
 // derives everything above from them, and neither is a function of its own
@@ -52,7 +55,7 @@ bool CharacterTickModeSupported(const World& world, EntityId entity)
 // tuning is re-resolved from the profile every tick, so a restored copy is
 // corrected by the next live tick rather than left behind by the replayed ones.
 using CharacterTickResumedComponents = ComponentSet<
-    KinematicState, SupportState, LocalTransform, JumpState, MotionBursts, TetherSession, LinkCrossing,
+    KinematicState, SupportState, LocalTransform, JumpState, CharacterCrouch, MotionBursts, TetherSession, LinkCrossing,
     RelocationSerial, RelocationTurns, CharacterMovement, ResolvedMovementTuning>;
 
 bool CharacterTickResumes(ComponentTypeId type)
@@ -75,6 +78,7 @@ namespace
         const ResolvedMovementTuning* tuning = world.TryGet<ResolvedMovementTuning>(entity);
         if (motion == nullptr || support == nullptr || tuning == nullptr)
             return;
+        StepCrouch(world, movers, entity, intent.Crouch, dt);
         SupportState carried = *support;
         carried.SurfaceVelocity = carried.SurfaceVelocity * carry;
 
@@ -154,10 +158,15 @@ void StepScaledCharacterTick(World& world,
     RootMotionSample rootMotion;
     const bool carried = SampleRootMotion(world, entity, tick, fixedDeltaSeconds, rootMotion);
     rootMotion.TurnRadians /= static_cast<float>(substeps);
+    const CharacterCrouch* crouch = std::as_const(world).TryGetIfRegistered<CharacterCrouch>(entity);
+    const float lowered = crouch != nullptr ? crouch->Lowered : 0.0f;
     for (int i = 0; i < substeps; ++i)
         StepOnce(world, movers, entity, intent, carried ? &rootMotion : nullptr, step, carry, gravity,
                  i == 0 ? contributions : nullptr,
                  SweepSpan{ .Begin = static_cast<float>(i) / substeps, .End = static_cast<float>(i + 1) / substeps });
+    // Drawn over the whole tick, as its place is.
+    if (substeps > 1 && crouch != nullptr && crouch->LoweredBefore != lowered)
+        world.TryGet<CharacterCrouch>(entity)->LoweredBefore = lowered;
 }
 
 void StepCharacterTick(World& world,

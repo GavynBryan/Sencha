@@ -15,9 +15,9 @@ PlaceCarryInteraction::PlaceCarryInteraction(PlacementSubject subject, float yaw
 
 void PlaceCarryInteraction::OnPointerMove(ToolContext& ctx, EditorViewport& viewport, const PointerEvent& pointer)
 {
-    if (const std::optional<PlacementSite> site =
-            PlacementSiteAt(ctx.Picking, viewport, pointer.Position, ctx.Scene, ctx.Grid))
-        ctx.Placement.Aim(Subject, *site, Yaw, ctx.Document);
+    if (const std::optional<PlacementLanding> landing =
+            PlacementLandingAt(ctx.Picking, viewport, pointer.Position, ctx.Scene, ctx.Grid))
+        ctx.Placement.Aim(Subject, landing->Site, Yaw, ctx.Document);
     else
         ctx.Placement.Withdraw();
 }

@@ -177,22 +177,44 @@ RaycastHit PhysicsQueries::Raycast(const Vec3d& origin,
                    filter.StaticCollision, filter.IgnoreEntities);
 }
 
-std::optional<float> RaycastShape(const CollisionShape& shape, const Transform3f& pose, const Vec3d& origin,
-                                  const Vec3d& unitDirection, float maxDistance)
+namespace
+{
+// The surface is only found when asked for: shots at hit regions have no use for it.
+std::optional<ShapeRayHit> CastRayAtShape(const CollisionShape& shape, const Transform3f& pose, const Vec3d& origin,
+                                          const Vec3d& unitDirection, float maxDistance, bool wantsSurface)
 {
     // No world need exist yet to build the shape.
     EnsureJoltRegistered();
     const JPH::ShapeRefC jShape = BuildShape(ScaledCollisionShape(shape, pose.Scale));
     if (jShape == nullptr || !(maxDistance > 0.0f))
         return std::nullopt;
-    const Quatf inverse = pose.Rotation.Normalized().Inverse();
+    const Quatf turn = pose.Rotation.Normalized();
+    const Quatf inverse = turn.Inverse();
     const Vec3d localOrigin = inverse.RotateVector(origin - pose.Position);
     const Vec3d localReach = inverse.RotateVector(unitDirection * maxDistance);
     const JPH::RayCast ray(ToJph(localOrigin), ToJph(localReach));
     JPH::RayCastResult hit;
     if (!jShape->CastRay(ray, JPH::SubShapeIDCreator(), hit))
         return std::nullopt;
-    return hit.mFraction * maxDistance;
+    ShapeRayHit found{ .Distance = hit.mFraction * maxDistance };
+    if (wantsSurface)
+        found.Normal =
+            turn.RotateVector(FromJph(jShape->GetSurfaceNormal(hit.mSubShapeID2, ray.GetPointOnRay(hit.mFraction))));
+    return found;
+}
+} // namespace
+
+std::optional<float> RaycastShape(const CollisionShape& shape, const Transform3f& pose, const Vec3d& origin,
+                                  const Vec3d& unitDirection, float maxDistance)
+{
+    const std::optional<ShapeRayHit> hit = CastRayAtShape(shape, pose, origin, unitDirection, maxDistance, false);
+    return hit ? std::optional(hit->Distance) : std::nullopt;
+}
+
+std::optional<ShapeRayHit> RaycastShapeSurface(const CollisionShape& shape, const Transform3f& pose,
+                                               const Vec3d& origin, const Vec3d& unitDirection, float maxDistance)
+{
+    return CastRayAtShape(shape, pose, origin, unitDirection, maxDistance, true);
 }
 
 namespace

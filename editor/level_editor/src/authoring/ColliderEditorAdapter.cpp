@@ -188,21 +188,6 @@ PropertyEditResult EditShape(CollisionShape& shape, std::string_view key, std::s
     return PropertyEditResult::Applied;
 }
 
-void AppendArc(ViewportAffordanceOutput& output, Vec3d centre, Vec3d u, Vec3d v, float radius, float from,
-               float to, Vec4 colour)
-{
-    constexpr int kSegments = 32;
-    const int steps = std::max(2, static_cast<int>(std::ceil(kSegments * (to - from) / (2.0f * std::numbers::pi_v<float>))));
-    Vec3d last = centre + (u * std::cos(from) + v * std::sin(from)) * radius;
-    for (int i = 1; i <= steps; ++i)
-    {
-        const float angle = from + (to - from) * static_cast<float>(i) / static_cast<float>(steps);
-        const Vec3d next = centre + (u * std::cos(angle) + v * std::sin(angle)) * radius;
-        AppendLine(output, last, next, colour);
-        last = next;
-    }
-}
-
 // Where the body holds the shape: the entity's position and turn, and the
 // shape grown by the entity's scale exactly as the runtime grows it.
 void DrawShape(const Transform3f& entity, const Collider& collider, Vec4 colour, ViewportAffordanceOutput& output)

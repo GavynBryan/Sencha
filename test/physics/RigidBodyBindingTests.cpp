@@ -283,6 +283,39 @@ TEST(RigidBodyBinding, AKinematicBodyMovesToItsTransformAtTheVelocityThatCoversI
     EXPECT_TRUE(Near(physics.GetAngularVelocity(body), Vec3d::Zero(), 1e-4f));
 }
 
+// The camera is drawn between ticks, and a body that was not would step against it.
+TEST(RigidBodyBinding, WhatTheStepMovesIsDrawnBetweenTicks)
+{
+    PhysicsWorld physics;
+    World ecs;
+    SetUpPhysics(ecs);
+    ecs.RegisterComponent<WorldTransform>();
+    ecs.RegisterComponent<WorldTransformHistory>();
+    RigidBodyBinding binding(physics);
+    const EntityId fixed = SpawnAt(ecs, Vec3d(0.0f, -5.0f, 0.0f));
+    ecs.AddComponent<Collider>(fixed, Collider{ CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)) });
+    const EntityId platform = KinematicBox(ecs, Vec3d(5.0f, 0.0f, 0.0f));
+    const EntityId crate = SpawnAt(ecs, Vec3d(0.0f, 5.0f, 0.0f));
+    ecs.AddComponent<Collider>(crate, Collider{ CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f)) });
+    ecs.AddComponent<RigidBody>(crate, RigidBody{ .LinearVelocity = Vec3d(6.0f, 0.0f, 0.0f), .GravityScale = 0.0f });
+    ecs.AddComponent<WorldTransform>(crate, WorldTransform{});
+    const auto tick = [&] {
+        Tick(binding, ecs, physics, 1);
+        ecs.TryGet<WorldTransform>(crate)->Value = ecs.TryGet<LocalTransform>(crate)->Value;
+        CaptureWorldTransformHistory(ecs, ActivePartitions(), false);
+        return ecs.TryGet<LocalTransform>(crate)->Value.Position.X;
+    };
+
+    const float first = tick();
+    EXPECT_FALSE(ecs.HasComponent<WorldTransformHistory>(fixed)) << "what never moves pays nothing";
+    EXPECT_TRUE(ecs.HasComponent<WorldTransformHistory>(platform));
+    ASSERT_TRUE(ecs.HasComponent<WorldTransformHistory>(crate));
+    EXPECT_FLOAT_EQ(PresentationPoseOf(ecs, crate, 0.0).Position.X, first) << "drawn where it began, not at the origin";
+    const float second = tick();
+    ASSERT_GT(second, first + 0.05f);
+    EXPECT_NEAR(PresentationPoseOf(ecs, crate, 0.5).Position.X, (first + second) * 0.5f, 1e-4f);
+}
+
 // A snapping history marks a pose nothing moved to, such as a replicated snap.
 TEST(RigidBodyBinding, AKinematicBodyWhoseHistorySnapsIsSetThereWithoutVelocity)
 {
@@ -309,6 +342,33 @@ TEST(RigidBodyBinding, AKinematicBodyWhoseHistorySnapsIsSetThereWithoutVelocity)
     physics.Step(kFixedDt);
     EXPECT_TRUE(Near(physics.GetBodyTransform(body).Position, Vec3d(500.0f, 0.0f, 0.0f), 1e-3f));
     EXPECT_EQ(physics.GetLinearVelocity(body), Vec3d::Zero()) << "it never crossed the world between the two";
+}
+
+TEST(RigidBodyBinding, AKinematicBodyUnderWhatSnapsIsSetThereToo)
+{
+    PhysicsWorld physics;
+    World ecs;
+    SetUpPhysics(ecs);
+    ecs.RegisterComponent<WorldTransform>();
+    ecs.RegisterComponent<Parent>();
+    ecs.RegisterComponent<WorldTransformHistory>();
+    RigidBodyBinding binding(physics);
+    const EntityId carrier = SpawnAt(ecs, Vec3d::Zero());
+    ecs.AddComponent<WorldTransform>(carrier, WorldTransform{});
+    ecs.AddComponent<WorldTransformHistory>(carrier, WorldTransformHistory{});
+    const EntityId shield = KinematicBox(ecs, Vec3d::Zero());
+    ecs.AddComponent<WorldTransform>(shield, WorldTransform{});
+    ecs.AddComponent<Parent>(shield, Parent{ carrier });
+    Tick(binding, ecs, physics, 1);
+    CaptureWorldTransformHistory(ecs, ActivePartitions(), false);
+    const PhysicsBodyId body = ecs.TryGet<PhysicsBodyLink>(shield)->Body;
+
+    for (const EntityId moved : { carrier, shield })
+        ecs.TryGet<WorldTransform>(moved)->Value.Position = Vec3d(500.0f, 0.0f, 0.0f);
+    RequestTransformHistorySnap(ecs, carrier);
+    Tick(binding, ecs, physics, 1);
+    EXPECT_TRUE(Near(physics.GetBodyTransform(body).Position, Vec3d(500.0f, 0.0f, 0.0f), 1e-3f));
+    EXPECT_EQ(physics.GetLinearVelocity(body), Vec3d::Zero());
 }
 
 TEST(RigidBodyBinding, ReconcileSkipsWhenNothingStructuralChanged)

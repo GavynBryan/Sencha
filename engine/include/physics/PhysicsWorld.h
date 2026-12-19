@@ -38,7 +38,8 @@ struct PhysicsWorldConfig
     // Ceiling on the error-closing speed a driven pose constraint commands,
     // beyond the target frame's own velocity. Discrete collision cannot resolve
     // arbitrary closing speeds; the cap keeps large initial error from becoming
-    // an immediate tunneling request.
+    // an immediate tunneling request. A spring is told no more error than it
+    // closes on at the cap, so one far off goes no faster than the cap.
     float MaxDriveClosingSpeed = 50.0f;
     float MaxDriveClosingAngularSpeed = 30.0f;
 };
@@ -76,7 +77,7 @@ struct BodyDesc
     float LinearDamping = 0.05f;
     float AngularDamping = 0.05f;
     bool StartAsleep = false;
-    BodyMotionQuality MotionQuality = BodyMotionQuality::Discrete;
+    BodyMotionQuality MotionQuality = kDefaultBodyMotionQuality;
     float MaxSpeed = kDefaultBodyMaxSpeed;
     float Friction = kDefaultBodyFriction;
     float Restitution = kDefaultBodyRestitution;
@@ -159,6 +160,11 @@ public:
 
     // In world space, at the body's current pose.
     [[nodiscard]] BodyMassProperties GetMassProperties(PhysicsBodyId id) const;
+    // Around its shape in the body's own space, unturned. Empty for a body not in the world.
+    [[nodiscard]] Aabb3d GetLocalBounds(PhysicsBodyId id) const;
+    // Whether the two shapes are `distance` apart or nearer, whatever lets them pass through
+    // each other. False when either is not in the world.
+    [[nodiscard]] bool AreWithin(PhysicsBodyId a, PhysicsBodyId b, float distance) const;
 
     // Swept acts on dynamic bodies only; a static body keeps no motion quality.
     void SetMotionQuality(PhysicsBodyId id, BodyMotionQuality quality);
@@ -179,10 +185,11 @@ public:
     void SetContactPredicate(ContactPredicate predicate);
 
     // The two pass through each other from the next step on, with no contact event and
-    // nothing asked of the predicate, until included again or either is removed. A change
-    // wakes both. Sensors, queries and character movers still find them.
-    void ExcludePair(PhysicsBodyId a, PhysicsBodyId b);
-    void IncludePair(PhysicsBodyId a, PhysicsBodyId b);
+    // nothing asked of the predicate, until whoever excluded them includes them again or
+    // either is removed. A change wakes both. Sensors and queries still find them; a character
+    // mover passes through what its own body (CharacterMover::Body) is excluded from.
+    void ExcludePair(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by = PairExclusion::Asked);
+    void IncludePair(PhysicsBodyId a, PhysicsBodyId b, PairExclusion by = PairExclusion::Asked);
     [[nodiscard]] bool IsPairExcluded(PhysicsBodyId a, PhysicsBodyId b) const;
 
     // The static geometry a body of the Moving layer meets from the next step on; no other
@@ -216,14 +223,38 @@ public:
     void RemoveConstraint(PhysicsConstraintId id);
     [[nodiscard]] bool IsConstraintValid(PhysicsConstraintId id) const;
 
-    // Holds `b` at the pose `bInA`, given in `a`'s body space. One of the two must be dynamic.
-    // Wakes both, as removing it does. They still collide unless the pair is excluded
-    // (docs/physics/rigid-bodies.md, "Joints").
-    [[nodiscard]] PhysicsConstraintId AddFixedConstraint(PhysicsBodyId a, PhysicsBodyId b, const BodyTransform& bInA);
+    // Joints. Making or removing one wakes both bodies, which still collide unless the pair
+    // is excluded (docs/physics/rigid-bodies.md, "Joints").
+    [[nodiscard]] PhysicsConstraintId AddFixedConstraint(const FixedConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddBallConstraint(const BallConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddHingeConstraint(const HingeConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddDistanceConstraint(const DistanceConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddSliderConstraint(const SliderConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddSwingTwistConstraint(const SwingTwistConstraintDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddPulleyConstraint(const PulleyConstraintDesc& desc);
+    // Whether a joint may tie these two ends: different ones, each the world or a live body,
+    // and at least one of them dynamic.
+    [[nodiscard]] bool CanJoin(const JointEnd& a, const JointEnd& b) const;
 
+    // On a hinge or a slider; ignored on any other constraint. A different motor wakes both
+    // bodies; the same one does nothing.
+    void SetJointMotor(PhysicsConstraintId id, const JointMotor& motor);
+    // A hinge's angle, within half a turn either way, or how far a slider has moved. Zero
+    // for any other constraint.
+    [[nodiscard]] float GetJointPosition(PhysicsConstraintId id) const;
+    // Solves the constraints listed, among themselves, in the order listed. Each takes a place one of
+    // them held, so those not listed keep theirs. Joints are ordered among joints and driven poses
+    // among driven poses: a pose is always solved after every joint, listed with them or not. Wakes nothing.
+    void OrderConstraints(std::span<const PhysicsConstraintId> constraints);
+    // The joints the last step broke, in the order they are solved. Valid until the next step.
+    [[nodiscard]] std::span<const BrokenConstraint> BrokenConstraints() const;
+
+    // Refused, with an assert, for a follower that is not a live dynamic body, a spring without a
+    // frequency above zero, and a limit below zero. Adding one wakes the follower, and each step
+    // it is given a target for wakes it again before it begins. Removing it wakes it once more.
     // Targets are refreshed for every live driven pose constraint before each step. An
     // unrefreshed constraint is an orchestration bug: debug builds assert;
-    // release builds skip it and count the miss.
+    // release builds let go for that step and count the miss.
     [[nodiscard]] PhysicsConstraintId AddDrivenPoseConstraint(const DrivenPoseConstraintDesc& desc);
 
     void SetDrivenPoseTarget(PhysicsConstraintId id, const DrivenPoseTarget& target);

@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <span>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,7 +25,7 @@ struct IComponentSerializer;
 // One fixed little-endian, bounds-checked file replaces the cooked-scene JSON,
 // its manifest, and the collision sidecar: a section directory over an
 // interned string table, the asset dependency table, the entity records, and
-// the collision cells. Runtime streaming parses this; nothing at runtime
+// its collision. Runtime streaming parses this; nothing at runtime
 // parses scene JSON text.
 //
 // A component record carries its ComponentTypeId (the content-addressed
@@ -43,7 +44,7 @@ struct IComponentSerializer;
 //=============================================================================
 
 inline constexpr std::uint32_t kSmapMagic = 0x50414D53; // 'SMAP' little-endian
-inline constexpr std::uint32_t kSmapVersion = 2;
+inline constexpr std::uint32_t kSmapVersion = 3;
 
 // Section identities, four-character codes.
 inline constexpr std::uint32_t kSmapSectionStrings = 0x53525453;      // 'STRS'
@@ -63,9 +64,9 @@ struct SmapDependency
     std::string Path;
 };
 
-// One collision cell: the .scol blob it references and the cell origin the
-// collider spawns at. What the JSON sidecar used to carry.
-struct SmapCollisionCell
+// What the scene's brushwork collides as: the one .scol blob it was baked into,
+// and where the collider made from it stands.
+struct SmapCollision
 {
     std::string BlobPath;
     Vec3d Origin{};
@@ -83,7 +84,7 @@ struct SmapContents
 {
     std::uint64_t ContentHash = 0;
     std::vector<SmapDependency> Dependencies;
-    std::vector<SmapCollisionCell> Collision;
+    std::optional<SmapCollision> Collision; // none where nothing collides
     std::vector<SmapEntityRecord> Entities;
     PresentationSettingsLayer Presentation;
 };
@@ -121,7 +122,7 @@ struct SmapError
                                 SmapError* error = nullptr);
 
 // Decodes only the tables a consumer needs before any entity exists -- the
-// dependency list a preload warms and the collision cells -- leaving
+// dependency list a preload warms and the collision -- leaving
 // `out.Entities` empty. No entity payload is decoded and no schema gate runs,
 // so this needs no serializer registry; the content hash is still verified.
 [[nodiscard]] bool ReadSmapMetadata(std::span<const std::byte> bytes,

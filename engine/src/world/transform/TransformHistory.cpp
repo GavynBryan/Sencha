@@ -66,6 +66,23 @@ void Roll(WorldTransformHistory& history, const Transform3f& pose, bool snapAll)
     history.Current = pose;
     history.State = history.State == HistoryState::Carrying ? HistoryState::Crossing : HistoryState::Steady;
 }
+
+// Before any capture ends a parent's snap.
+void SnapWithParents(World& world, const StoragePartitionSet& partitions)
+{
+    if (!world.IsRegistered<Parent>())
+        return;
+    const World& readable = world;
+    Query<Write<WorldTransformHistory>, Read<Parent>> query(world);
+    query.ForEachChunkIn(partitions, [&readable](auto& view)
+    {
+        auto histories = view.template Write<WorldTransformHistory>();
+        const auto parents = view.template Read<Parent>();
+        for (uint32_t row = 0; row < view.Count(); ++row)
+            if (!IsSnapping(histories[row].State) && SnapsAtNextCapture(readable, parents[row].Entity))
+                histories[row].State = HistoryState::Snapping;
+    });
+}
 } // namespace
 
 void CaptureWorldTransformHistory(World& world,
@@ -75,6 +92,7 @@ void CaptureWorldTransformHistory(World& world,
     if (!world.IsRegistered<WorldTransformHistory>() || !world.IsRegistered<WorldTransform>())
         return;
 
+    SnapWithParents(world, partitions);
     Query<Write<WorldTransformHistory>, Read<WorldTransform>> query(world);
     query.ForEachChunkIn(partitions, [snapAll](auto& view)
     {
@@ -83,6 +101,23 @@ void CaptureWorldTransformHistory(World& world,
 
         for (uint32_t row = 0; row < view.Count(); ++row)
             Roll(histories[row], worlds[row].Value, snapAll);
+    });
+}
+
+void SettleWorldTransformHistory(World& world, const StoragePartitionSet& partitions)
+{
+    if (!world.IsRegistered<WorldTransformHistory>())
+        return;
+
+    Query<Write<WorldTransformHistory>> query(world);
+    query.ForEachChunkIn(partitions, [](auto& view)
+    {
+        for (WorldTransformHistory& history : view.template Write<WorldTransformHistory>())
+        {
+            history.Previous = history.Current;
+            if (history.State == HistoryState::Crossing)
+                history.State = HistoryState::Steady;
+        }
     });
 }
 
@@ -145,6 +180,21 @@ void RequestTransformHistorySnapForSerial(World& world, EntityId entity)
 bool SnapsAtNextCapture(const WorldTransformHistory& history)
 {
     return IsSnapping(history.State);
+}
+
+bool SnapsAtNextCapture(const World& world, EntityId entity)
+{
+    while (world.IsAlive(entity))
+    {
+        const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
+        if (history != nullptr && IsSnapping(history->State))
+            return true;
+        const Parent* parent = world.TryGetIfRegistered<Parent>(entity);
+        if (parent == nullptr)
+            return false;
+        entity = parent->Entity;
+    }
+    return false;
 }
 
 void PlaceSpawnedRoot(World& world, EntityId root, const Vec3d& position, std::optional<Quatf> rotation)

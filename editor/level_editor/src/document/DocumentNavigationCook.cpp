@@ -8,7 +8,6 @@
 
 #include <core/assets/AssetPath.h>
 #include <assets/cook/NavigationCook.h>
-#include <assets/cook/StaticCollisionGeometry.h>
 #include <navigation/NavigationFile.h>
 #include <project/CookProfile.h>
 
@@ -50,7 +49,7 @@ namespace
 
 bool CookDocumentNavigation(const DocumentCookContext& ctx,
                             const DocumentCookSnapshot& snapshot,
-                            const std::vector<BrushCell>& cells,
+                            const StaticCollisionGeometry& geometry,
                             std::optional<CookedArtifact>& navigationArtifact)
 {
     DocumentCookResult& result = ctx.Result;
@@ -69,7 +68,6 @@ bool CookDocumentNavigation(const DocumentCookContext& ctx,
 
     if (snapshot.Navigation.has_value())
     {
-        const StaticCollisionGeometry geometry = CollectStaticCollisionGeometry(cells);
         const NavigationCookResult cooked = CookZoneNavigation(NavigationCookInput{
             .Positions = geometry.Positions,
             .Indices = geometry.Indices,

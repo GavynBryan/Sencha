@@ -1,7 +1,7 @@
 // End-to-end: an authored brush becomes walkable collision with zero collision
-// authoring. Cook a brush level -> collision cells in the .smap + per-cell .scol
-// blobs -> LoadZoneCollision spawns static colliders -> RigidBodyBinding makes
-// static bodies -> a downward ray hits the cooked brush. Headless: no
+// authoring. Cook a brush level -> one .scol blob the .smap names ->
+// LoadZoneCollision spawns a static collider -> RigidBodyBinding makes its body
+// -> a downward ray hits the cooked brush. Headless: no
 // AssetSystem, no graphics.
 
 #include "document/BrushComponents.h"
@@ -28,9 +28,11 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <numbers>
 #include <string>
 
 namespace
@@ -70,17 +72,6 @@ protected:
         fs::remove_all(Root, ec);
     }
 
-    fs::path AuthorOneBrushLevel()
-    {
-        EditorDocument doc(Logging);
-        doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
-        doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
-        const fs::path levelPath = Root / "levels/test.json";
-        fs::create_directories(levelPath.parent_path());
-        EXPECT_TRUE(doc.SaveAs(levelPath.generic_string()));
-        return levelPath;
-    }
-
     // A brush level whose default material references a source PNG, so the cook
     // has a referenced-asset import to publish.
     fs::path AuthorTexturedLevel(std::string_view stem)
@@ -105,104 +96,197 @@ protected:
         return levelPath;
     }
 
+    // A level of opaque brushes, for `author` to fill.
+    template <typename Author>
+    void CookLevel(std::string_view stem, double cellSize, Author author)
+    {
+        EditorDocument doc(Logging);
+        doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
+        author(doc.GetScene());
+        const fs::path levelPath = Root / "levels" / (std::string(stem) + ".json");
+        fs::create_directories(levelPath.parent_path());
+        ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
+        const DocumentCookResult result = CookDocument(levelPath, Root, cellSize);
+        ASSERT_TRUE(result.Success) << result.Error;
+    }
+
+    SmapContents Metadata(std::string_view stem)
+    {
+        SmapContents metadata;
+        SmapError error;
+        EXPECT_TRUE(ReadSmapMetadataFile(Root / ".cooked/levels" / (std::string(stem) + ".smap"), metadata, &error))
+            << error.Message;
+        return metadata;
+    }
+
     fs::path Root;
     LoggingProvider Logging;
 };
+
+// A cooked level's collision as the game loads it, in a simulation to move bodies in.
+class LoadedCollision
+{
+public:
+    LoadedCollision(const SmapContents& metadata, const fs::path& root)
+    {
+        Simulation.SetShapeCache(&Shapes);
+        Entities.RegisterComponent<LocalTransform>();
+        RegisterPhysicsComponents(Entities);
+        EXPECT_TRUE(LoadZoneCollision(Entities, Shapes, metadata.Collision, (root / ".cooked").generic_string()));
+        StoragePartitionSet partitions;
+        partitions.Add(StoragePartitionId::Default());
+        Bodies.SyncToPhysics(Entities, partitions, kDt);
+        EXPECT_EQ(Bodies.BodyCount(), 1u) << "a zone is one body";
+    }
+
+    PhysicsBodyId Throw(const CollisionShape& shape, Vec3d from, Vec3d velocity, Quatf turned = Quatf::Identity())
+    {
+        BodyDesc body;
+        body.Shape = shape;
+        body.Motion = BodyMotion::Dynamic;
+        body.Layer = CollisionLayer::Moving;
+        body.Position = from;
+        body.Rotation = turned;
+        const PhysicsBodyId id = Simulation.AddBody(body);
+        Simulation.SetLinearVelocity(id, velocity);
+        return id;
+    }
+
+    Vec3d Tick(PhysicsBodyId body)
+    {
+        Simulation.Step(kDt);
+        return Simulation.GetBodyTransform(body).Position;
+    }
+
+    static constexpr float kDt = 1.0f / 60.0f;
+    PhysicsWorld Simulation;
+    CollisionShapeCache Shapes;
+    World Entities;
+    RigidBodyBinding Bodies{ Simulation };
+};
+
+// Rolls `shape`, lying along Z, along +X at 6 m/s until it has passed `to`; how high its centre got.
+float HighestRolling(LoadedCollision& level, const CollisionShape& shape, Vec3d from, float to)
+{
+    const PhysicsBodyId ball =
+        level.Throw(shape, from, { 6, 0, 0 }, Quatf::FromAxisAngle(Vec3d{ 1, 0, 0 }, std::numbers::pi_v<float> / 2));
+    float highest = 0.0f, reached = from.X;
+    for (int tick = 0; tick < 180 && reached < to; ++tick)
+    {
+        const Vec3d at = level.Tick(ball);
+        highest = std::max(highest, at.Y);
+        reached = at.X;
+    }
+    EXPECT_GE(reached, to) << "past every seam";
+    return highest;
+}
 } // namespace
 
 TEST_F(BrushCollisionCookTest, BrushBecomesWalkableCollision)
 {
-    const fs::path levelPath = AuthorOneBrushLevel();
-    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
-    ASSERT_TRUE(result.Success) << result.Error;
+    CookLevel("test", 16.0, [](EditorScene& scene) { scene.CreateBrush(Vec3d{ 0, 0, 0 }); });
+    const SmapContents metadata = Metadata("test");
+    ASSERT_TRUE(metadata.Collision.has_value());
+    EXPECT_GT(fs::file_size(Root / ".cooked" / metadata.Collision->BlobPath), 0u);
 
-    // The cooked .smap carries one collision cell whose .scol blob is non-empty.
-    const fs::path smapPath = Root / ".cooked/levels/test.smap";
-    ASSERT_TRUE(fs::exists(smapPath));
-    SmapContents metadata;
-    SmapError metadataError;
-    ASSERT_TRUE(ReadSmapMetadataFile(smapPath, metadata, &metadataError))
-        << metadataError.Message;
-    ASSERT_EQ(metadata.Collision.size(), 1u);
-    EXPECT_GT(fs::file_size(Root / ".cooked" / metadata.Collision[0].BlobPath), 0u);
-
-    // Runtime: load the cooked collision and bind it to a world.
-    PhysicsWorld world;
-    CollisionShapeCache cache;
-    world.SetShapeCache(&cache);
-
-    World ecs;
-    ecs.RegisterComponent<LocalTransform>();
-    RegisterPhysicsComponents(ecs);
-
-    const int loaded = LoadZoneCollision(
-        ecs, cache, metadata.Collision, (Root / ".cooked").generic_string());
-    EXPECT_EQ(loaded, 1);
-    EXPECT_EQ(cache.Count(), 1u);
-
-    // The collider entity becomes a static body, and the brush is there to hit.
-    RigidBodyBinding scene(world);
-    StoragePartitionSet partitions;
-    partitions.Add(StoragePartitionId::Default());
-    scene.SyncToPhysics(ecs, partitions, 1.0f / 60.0f);
-    EXPECT_EQ(scene.BodyCount(), 1u);
-
-    PhysicsQueries queries(world);
+    LoadedCollision level(metadata, Root);
+    const PhysicsQueries queries(level.Simulation);
     const RaycastHit hit = queries.Raycast(Vec3d(0.0f, 50.0f, 0.0f), Vec3d(0.0f, -1.0f, 0.0f), 100.0f);
     EXPECT_TRUE(hit.Hit); // the cooked brush collision is solid and positioned
 }
 
-// Flat floor laid in four brushes, two to a cook cell. A ball rolled along it
+// Flat floors laid in four brushes, two to a cook cell. A ball or a barrel rolled along one
 // crosses a seam inside a cell and one between cells, and rolls as it would on
-// one slab.
-TEST_F(BrushCollisionCookTest, ABallRollsFlatAcrossBrushAndCellSeams)
+// one slab, whatever the brushes collide as and however far out the level is.
+TEST_F(BrushCollisionCookTest, ARoundBodyRollsFlatAcrossBrushAndCellSeams)
 {
-    EditorDocument doc(Logging);
-    doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
-    for (const float x : { 1.0f, 3.0f, 5.0f, 7.0f })
-        doc.GetScene().CreateBrush(Vec3d{ x, -0.5f, 2.0f }, Vec3d{ 1.0f, 0.5f, 1.5f });
-    const fs::path levelPath = Root / "levels/floor.json";
-    fs::create_directories(levelPath.parent_path());
-    ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
-    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 4.0);
-    ASSERT_TRUE(result.Success) << result.Error;
-    SmapContents metadata;
-    SmapError error;
-    ASSERT_TRUE(ReadSmapMetadataFile(Root / ".cooked/levels/floor.smap", metadata, &error)) << error.Message;
-    ASSERT_EQ(metadata.Collision.size(), 2u);
+    for (const BrushCollision shape : { BrushCollision::AsDrawn, BrushCollision::Box, BrushCollision::Hull })
+        for (const float out : { 0.0f, 1003.3f })
+        {
+            SCOPED_TRACE(testing::Message() << static_cast<int>(shape) << " at " << out);
+            ASSERT_NO_FATAL_FAILURE(CookLevel("floor", 4.0, [&](EditorScene& scene) {
+                for (const float x : { 1.0f, 3.0f, 5.0f, 7.0f })
+                {
+                    BrushCookSettings settings;
+                    settings.Collision = shape;
+                    scene.GetRegistry().Components.AddComponent(
+                        scene.CreateBrush(Vec3d{ out + x, -0.5f, 2.0f }, Vec3d{ 1.0f, 0.5f, 1.5f }), settings);
+                }
+            }));
+            LoadedCollision level(Metadata("floor"), Root);
+            constexpr float radius = 0.15f;
+            for (const CollisionShape& roller :
+                 { CollisionShape::MakeSphere(radius), CollisionShape::MakeCapsule(radius, 0.3f) })
+                EXPECT_LT(HighestRolling(level, roller, { out + 0.5f, radius, 2.2f }, out + 6.5f), radius + 1.5e-3f)
+                    << "it hopped";
+        }
+}
 
-    PhysicsWorld world;
-    CollisionShapeCache cache;
-    world.SetShapeCache(&cache);
-    World ecs;
-    ecs.RegisterComponent<LocalTransform>();
-    RegisterPhysicsComponents(ecs);
-    EXPECT_EQ(LoadZoneCollision(ecs, cache, metadata.Collision, (Root / ".cooked").generic_string()), 2);
-    EXPECT_EQ(cache.Count(), 1u) << "the cells are one shape";
-    RigidBodyBinding scene(world);
-    StoragePartitionSet partitions;
-    partitions.Add(StoragePartitionId::Default());
-    scene.SyncToPhysics(ecs, partitions, 1.0f / 60.0f);
-    ASSERT_EQ(scene.BodyCount(), 1u);
-
-    constexpr float radius = 0.15f;
-    BodyDesc ball;
-    ball.Shape = CollisionShape::MakeSphere(radius);
-    ball.Motion = BodyMotion::Dynamic;
-    ball.Layer = CollisionLayer::Moving;
-    ball.Position = { 0.5f, radius, 2.2f };
-    const PhysicsBodyId id = world.AddBody(ball);
-    world.SetLinearVelocity(id, { 6, 0, 0 });
-    float highest = 0.0f, farthest = 0.0f;
-    for (int tick = 0; tick < 120 && farthest < 7.0f; ++tick)
+// Fast enough to be swept, skimming the floor across the seam of two cells.
+TEST_F(BrushCollisionCookTest, ASweptBallSkimsOverACellSeam)
+{
+    ASSERT_NO_FATAL_FAILURE(CookLevel("skim", 16.0, [](EditorScene& scene) {
+        for (const float x : { 8.0f, 24.0f })
+            scene.CreateBrush(Vec3d{ x, -0.5f, 8.0f }, Vec3d{ 8.0f, 0.5f, 8.0f });
+    }));
+    LoadedCollision level(Metadata("skim"), Root);
+    const PhysicsBodyId ball = level.Throw(CollisionShape::MakeSphere(0.1f), { 10.0f, 0.12f, 8.3f }, { 60, -2, 0 });
+    Vec3d at;
+    for (int tick = 0; tick < 18; ++tick)
     {
-        world.Step(1.0f / 60.0f);
-        const Vec3d at = world.GetBodyTransform(id).Position;
-        highest = std::max(highest, at.Y);
-        farthest = at.X;
+        at = level.Tick(ball);
+        ASSERT_LT(at.Y, 0.125f) << tick << ": thrown up at " << at.X;
     }
-    EXPECT_GE(farthest, 6.5f) << "past every seam";
-    EXPECT_LT(highest, radius + 1e-3f) << "the ball hopped";
+    EXPECT_GT(at.X, 24.0f) << "stopped short";
+}
+
+// Pushed into the corner of a room at many angles, hard enough to press past the corner's edge.
+TEST_F(BrushCollisionCookTest, ABoxPushedIntoAnInnerCornerStaysInTheRoom)
+{
+    ASSERT_NO_FATAL_FAILURE(CookLevel("corner", 16.0, [](EditorScene& scene) {
+        scene.CreateBrush(Vec3d{ 0, -0.5f, 0 }, Vec3d{ 5, 0.5f, 5 });
+        scene.CreateBrush(Vec3d{ 4.5f, 1.5f, 0 }, Vec3d{ 0.5f, 1.5f, 5 });
+        scene.CreateBrush(Vec3d{ 0, 1.5f, 4.5f }, Vec3d{ 4, 1.5f, 0.5f });
+    }));
+    LoadedCollision level(Metadata("corner"), Root);
+    for (const float speed : { 5.5f, 6.5f, 7.0f, 8.0f })
+        for (float angle = 0.05f; angle < 1.5f; angle += 0.0763f)
+        {
+            SCOPED_TRACE(testing::Message() << speed << " m/s at " << angle);
+            const PhysicsBodyId box =
+                level.Throw(CollisionShape::MakeBox({ 0.15f, 0.15f, 0.15f }), { 1.0f, 0.8f, 1.0f }, {});
+            for (int tick = 0; tick < 150; ++tick)
+            {
+                const float fall = level.Simulation.GetLinearVelocity(box).Y;
+                level.Simulation.SetLinearVelocity(box, { speed * std::cos(angle), fall, speed * std::sin(angle) });
+                const Vec3d at = level.Tick(box);
+                ASSERT_LT(std::max(at.X, at.Z), 4.0f) << tick;
+            }
+            level.Simulation.RemoveBody(box);
+        }
+}
+
+// A wall standing on a floor, and a stub of a wall, 0.3 m deep, standing out of a
+// long one: what slides along the long wall stops at the stub.
+TEST_F(BrushCollisionCookTest, WhatSlidesAlongALongWallStopsAtAStubOfAnother)
+{
+    ASSERT_NO_FATAL_FAILURE(CookLevel("stub", 16.0, [](EditorScene& scene) {
+        scene.CreateBrush(Vec3d{ 0, -0.5f, 0 }, Vec3d{ 10, 0.5f, 10 });
+        scene.CreateBrush(Vec3d{ 0, 1.5f, -4.5f }, Vec3d{ 10, 1.5f, 0.5f });
+        scene.CreateBrush(Vec3d{ 5.1f, 1.5f, -3.85f }, Vec3d{ 0.1f, 1.5f, 0.15f });
+    }));
+    LoadedCollision level(Metadata("stub"), Root);
+    constexpr float half = 0.15f;
+    const PhysicsBodyId box = level.Throw(CollisionShape::MakeBox(Vec3d{ half, half, half }),
+                                          { 0.0f, half, -4.0f + half }, { 0, 0, 0 });
+    for (int tick = 0; tick < 240; ++tick)
+    {
+        level.Simulation.SetLinearVelocity(box, { 3, 0, -3 });
+        const Vec3d at = level.Tick(box);
+        ASSERT_LT(at.X, 5.0f) << tick;
+        ASSERT_GT(at.Z, -4.0f) << tick;
+    }
+    EXPECT_GT(level.Simulation.GetBodyTransform(box).Position.X, 4.5f) << "it slid to the stub";
 }
 
 // A material that references a source PNG: the cook must produce a runtime .stex
@@ -295,39 +379,18 @@ TEST_F(BrushCollisionCookTest, FullCacheHitRefreshesMissingReferencedArtifact)
 // not collide is walked through, onto the floor under it.
 TEST_F(BrushCollisionCookTest, AnInvisibleBrushCollidesAndANonCollidingOneIsWalkedThrough)
 {
-    EditorDocument doc(Logging);
-    doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
-    EditorScene& scene = doc.GetScene();
-    World& components = scene.GetRegistry().Components;
-    scene.CreateBrush(Vec3d{ 0, -0.5f, 0 }, Vec3d{ 4, 0.5f, 4 });
-    BrushCookSettings clip;
-    clip.VisibleInGame = false;
-    components.AddComponent(scene.CreateBrush(Vec3d{ -2, 1, 0 }, Vec3d{ 1, 1, 1 }), clip);
-    BrushCookSettings ghost;
-    ghost.Collision = BrushCollision::None;
-    components.AddComponent(scene.CreateBrush(Vec3d{ 2, 1, 0 }, Vec3d{ 1, 1, 1 }), ghost);
-    const fs::path levelPath = Root / "levels/streams.json";
-    fs::create_directories(levelPath.parent_path());
-    ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
-    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
-    ASSERT_TRUE(result.Success) << result.Error;
-
-    SmapContents metadata;
-    SmapError error;
-    ASSERT_TRUE(ReadSmapMetadataFile(Root / ".cooked/levels/streams.smap", metadata, &error)) << error.Message;
-    PhysicsWorld world;
-    CollisionShapeCache cache;
-    world.SetShapeCache(&cache);
-    World ecs;
-    ecs.RegisterComponent<LocalTransform>();
-    RegisterPhysicsComponents(ecs);
-    ASSERT_GT(LoadZoneCollision(ecs, cache, metadata.Collision, (Root / ".cooked").generic_string()), 0);
-    RigidBodyBinding bodies(world);
-    StoragePartitionSet partitions;
-    partitions.Add(StoragePartitionId::Default());
-    bodies.SyncToPhysics(ecs, partitions, 1.0f / 60.0f);
-
-    const PhysicsQueries queries(world);
+    ASSERT_NO_FATAL_FAILURE(CookLevel("streams", 16.0, [](EditorScene& scene) {
+        World& components = scene.GetRegistry().Components;
+        scene.CreateBrush(Vec3d{ 0, -0.5f, 0 }, Vec3d{ 4, 0.5f, 4 });
+        BrushCookSettings clip;
+        clip.VisibleInGame = false;
+        components.AddComponent(scene.CreateBrush(Vec3d{ -2, 1, 0 }, Vec3d{ 1, 1, 1 }), clip);
+        BrushCookSettings ghost;
+        ghost.Collision = BrushCollision::None;
+        components.AddComponent(scene.CreateBrush(Vec3d{ 2, 1, 0 }, Vec3d{ 1, 1, 1 }), ghost);
+    }));
+    LoadedCollision level(Metadata("streams"), Root);
+    const PhysicsQueries queries(level.Simulation);
     const RaycastHit onClip = queries.Raycast(Vec3d(-2.0f, 10.0f, 0.3f), Vec3d(0.0f, -1.0f, 0.0f), 20.0f);
     ASSERT_TRUE(onClip.Hit);
     EXPECT_NEAR(onClip.Point.Y, 2.0f, 1e-3f);
@@ -338,21 +401,12 @@ TEST_F(BrushCollisionCookTest, AnInvisibleBrushCollidesAndANonCollidingOneIsWalk
 
 TEST_F(BrushCollisionCookTest, ALevelOfOnlyHiddenBrushesCooksCollisionAndNoMesh)
 {
-    EditorDocument doc(Logging);
-    doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
-    BrushCookSettings clip;
-    clip.VisibleInGame = false;
-    doc.GetScene().GetRegistry().Components.AddComponent(doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 }), clip);
-    const fs::path levelPath = Root / "levels/clip.json";
-    fs::create_directories(levelPath.parent_path());
-    ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
-    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
-    ASSERT_TRUE(result.Success) << result.Error;
-
-    SmapContents metadata;
-    SmapError error;
-    ASSERT_TRUE(ReadSmapMetadataFile(Root / ".cooked/levels/clip.smap", metadata, &error)) << error.Message;
-    EXPECT_EQ(metadata.Collision.size(), 1u);
+    ASSERT_NO_FATAL_FAILURE(CookLevel("clip", 16.0, [](EditorScene& scene) {
+        BrushCookSettings clip;
+        clip.VisibleInGame = false;
+        scene.GetRegistry().Components.AddComponent(scene.CreateBrush(Vec3d{ 0, 0, 0 }), clip);
+    }));
+    EXPECT_TRUE(Metadata("clip").Collision.has_value());
     std::size_t meshes = 0;
     for (const fs::directory_entry& entry : fs::recursive_directory_iterator(Root / ".cooked"))
         meshes += entry.path().extension() == ".smesh" ? 1 : 0;

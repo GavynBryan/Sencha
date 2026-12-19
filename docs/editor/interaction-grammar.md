@@ -234,7 +234,9 @@ are never offered.
 **Handles** put a selected object's spatial values on it: a size is a ring
 facing each view with a knob to drag, small at rest and larger with the pointer
 near; an angle — a spot light's cone, a camera's field of view — is the pair of
-edges it opens about the object's forward axis, with a knob on one edge; a
+edges it opens about the object's forward axis, with a knob on one edge; a turn
+about the object's up, as a hinge's limit is, is the line it reaches with a knob at
+its end; a place along the object's up is a knob on it; a
 number with no place of its own changes by scrolling over the object.
 The value shows beside the handle only while it changes (`PropertyHandles`).
 

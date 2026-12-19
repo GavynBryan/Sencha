@@ -7,6 +7,7 @@
 #include <audio/AudioVerbs.h>
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
+#include <carry/CarryVerbs.h>
 #include <effects/EffectVerbs.h>
 #include <equipment/EquipmentVocabulary.h>
 #include <gameplay_tags/GameplayTagVerbs.h>
@@ -20,6 +21,7 @@
 #include <logic/ClaimVocabulary.h>
 #include <logic/CounterVocabulary.h>
 #include <perception/PerceptionVocabulary.h>
+#include <physics/JointVerbs.h>
 #include <physics/PhysicsAuthoredQueries.h>
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>
@@ -133,4 +135,18 @@ void EngineVocabularyBindings::BindPhysics(const PhysicsWorld& physics, Authored
 {
     Physics = std::make_unique<PhysicsQueryOperations>(physics, Entities, sets);
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Physics));
+}
+
+void EngineVocabularyBindings::BindJoints(const JointBinding& joints, VerbDispatcher& verbs,
+                                          AuthoredQueryDispatcher& queries)
+{
+    Joints = std::make_unique<JointOperations>(Entities, joints);
+    Generated.push_back(BindAuthoredApi(&verbs, &queries, *Joints));
+}
+
+void EngineVocabularyBindings::BindCarrying(PhysicsWorld& physics, VerbDispatcher& verbs,
+                                            AuthoredQueryDispatcher& queries)
+{
+    Carrying = std::make_unique<CarryOperations>(Entities, physics);
+    Generated.push_back(BindAuthoredApi(&verbs, &queries, *Carrying));
 }

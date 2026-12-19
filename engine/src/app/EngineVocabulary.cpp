@@ -8,6 +8,8 @@
 #include <audio/AudioVerbs.h>
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
+#include <carry/CarryEndedEvent.h>
+#include <carry/CarryVerbs.h>
 #include <authored/AuthoredApi.h>
 #include <authored/WorldVocabulary.h>
 #include <effects/EffectVerbs.h>
@@ -26,6 +28,8 @@
 #include <particles/ParticleVerbs.h>
 #include <line/ContactLineSystem.h>
 #include <perception/PerceptionVocabulary.h>
+#include <physics/JointBrokenEvent.h>
+#include <physics/JointVerbs.h>
 #include <physics/PhysicsAuthoredQueries.h>
 #include <projectile/ProjectileVerbs.h>
 #include <time/ActorTimeVerbs.h>
@@ -64,6 +68,10 @@ bool InstallEngineVocabulary(World& world)
     DeclareInteractUseVocabulary(scope, eventScope);
     DeclareAuthoredApi<SavedGameOperations>(&scope, nullptr);
     DeclareLinkCrossedEvent(eventScope);
+    DeclareAuthoredApi<JointOperations>(&scope, &queryScope);
+    DeclareJointBrokenEvent(eventScope);
+    DeclareAuthoredApi<CarryOperations>(&scope, &queryScope);
+    DeclareCarryEndedEvent(eventScope);
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);
     DeclareCounterVocabulary(scope, queryScope, eventScope);

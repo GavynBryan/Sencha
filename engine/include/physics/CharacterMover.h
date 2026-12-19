@@ -132,7 +132,11 @@ public:
     [[nodiscard]] CharacterMoveResult Move(const CharacterMoveRequest& request);
 
     [[nodiscard]] Vec3d GetPosition() const;
+    // What queries strike for this character. It moves with the mover and pushes nothing.
+    [[nodiscard]] PhysicsBodyId Body() const;
     void SetPosition(const Vec3d& position);
+    // About its centre, through whatever is there.
+    void SetCapsule(float radius, float halfSegment);
     [[nodiscard]] Vec3d GetVelocity() const;
     void ObserveSensors(EntityId entity, SensorOverlaps& observations);
 

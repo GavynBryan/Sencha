@@ -5,6 +5,7 @@
 
 #include <physics/CharacterMoverPool.h>
 #include <physics/CollisionShapeCache.h>
+#include <physics/JointBinding.h>
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
@@ -37,9 +38,11 @@ public:
     {
         return Bodies;
     }
+    [[nodiscard]] const JointBinding& GetJoints() const { return Joints; }
     void SetLog(Logger* log)
     {
         Log = log;
+        Joints.SetLog(log);
         CollisionSets.SetLog(log);
     }
 
@@ -47,6 +50,7 @@ private:
     CollisionShapeCache Shapes;
     PhysicsWorld Simulation;
     RigidBodyBinding Bodies;
+    JointBinding Joints;
     // Before the movers that read it, and removed before the world it builds bodies in.
     LocalCollisionSets CollisionSets;
     CharacterMoverPool Characters;

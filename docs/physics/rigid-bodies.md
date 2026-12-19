@@ -12,7 +12,7 @@ body that moves:
 | `linear_damping`, `angular_damping` | the fraction of velocity and spin lost each second |
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
 | `asleep` | a dynamic body that does not move until something touches it |
-| `motion_quality` | `discrete` (the default) or `swept`; see "Motion quality" |
+| `motion_quality` | `swept` (the default) or `discrete`; see "Motion quality" |
 | `max_speed` | metres per second, shown as Speed limit: the fastest a dynamic body goes, whatever threw it or however far it falls. The whole speed is held, so its direction is kept. 500 by default, which is the backend's own limit; a negative value is zero. Read when the body is made, as the damping is |
 
 Every field has a default, so a level authors only what it changes:
@@ -26,18 +26,30 @@ component, Static removes it, and the component's own section shows the rest.
 
 ## Crossing the level's seams
 
-A level's cooked collision is a triangle mesh per cook cell, of what collides
-rather than what is drawn: a brush may collide as its box, its hull, or not at
-all, or collide unseen (`docs/editor/level-design.md`, "Cleanup and
-collision"). Everything a zone loads is joined into one static body
-(`LoadZoneCollision`). Dynamic bodies
-are created with the backend's internal edge removal, which works within one
-body: a ball rolls over the flush seam of two brushes, and of two cells, as it
-does over one slab. The bake gives corners at the same position one vertex and
-moves none.
+A zone's cooked collision is one triangle mesh, of what collides rather than what
+is drawn: a brush may collide as its box, its hull, or not at all, or collide
+unseen (`docs/editor/level-design.md`, "Cleanup and collision"). It is one static
+body (`LoadZoneCollision`). A body crosses the flush seam of two brushes as it
+does one slab.
 
-A lip is still a lip: brushes about 0.15 mm or more out of line bump what rolls
-over them, and so does the seam between two zones, which are two bodies.
+That works because a body resting on one triangle also finds the hidden edge of
+the next, and the backend knows which edges are hidden only within one mesh: those
+two triangles share and that lie flat or bend inward. At such an edge it pushes
+along the triangle's face. So the cook keeps shared corners shared: it bakes from
+the brushes' own positions, moves them all by one offset, gives corners at the same
+position one vertex, and cleans away the buried face between two flush brushes,
+whose third triangle would make the edge a real one.
+
+A body that rolls needs one thing more. Its spin presses on the contact ahead of
+it, so even a flat push there lifts it, 3 cm for a 15 cm ball at 4 m/s. Balls and
+capsules therefore take the backend's `mEnhancedInternalEdgeRemoval`, which drops
+the contact. Nothing else does: it also drops an inner corner's second wall for a
+body that meets the corner at its very edge. A box does that. A round body meets
+the wall about its own radius away from the corner.
+
+Seams that are still felt: brushes about 0.15 mm or more out of line, a floor made
+of brushes from different cleanup groups or with Cleanup None, a bend outward of
+more than 5 degrees, and the seam between two zones, which are two bodies.
 
 ## The world's gravity
 
@@ -97,6 +109,15 @@ acts on the next tick.
 - Kinematic and static bodies are pushed from the entity's world transform and
   never pulled ("Kinematic bodies" below).
 
+## Drawn between ticks
+
+`RigidBodyBinding` gives each dynamic or kinematic body's entity a
+`WorldTransformHistory` as it makes the body, in the same structural change as its
+`PhysicsBodyLink`, so it is drawn blended between its last two ticks as the camera
+is. Without one it would step against the camera at the tick rate, most visibly up
+close. A static body gets none. Nothing needs authoring, and the component stays when
+the body goes.
+
 ## Kinematic bodies
 
 Game code moves a kinematic body by writing its entity's transform during fixed
@@ -122,7 +143,8 @@ velocity, so it neither sweeps the world between nor flings what it meets:
   and leaves a dynamic one its velocity.
 - **A snap.** An entity whose `WorldTransformHistory` is snapping this tick
   (`RequestTransformHistorySnap`, as a replicated snap or a spawn asks) is
-  teleported rather than moved.
+  teleported rather than moved. So is one parented under an entity that snaps,
+  since it is carried along.
 
 Any other transform write is motion, however far it goes. Move a kinematic body
 somewhere discontinuously through `PlaceEntity` or `RelocateEntity`, never by
@@ -150,12 +172,18 @@ that does not move; its centre of mass is still reported.
 
 ## Motion quality
 
-A `discrete` body is tested where each step leaves it: a body small and fast
-enough to cross a wall within one step passes through it. A `swept` body is
-cast along its step and stopped at the first thing in its path, for a
-projectile-sized prop or anything thrown hard. It costs a cast per step for
-each such body moving more than a fraction of its own size, so it is not the
-default. Only a dynamic body that is not a sensor is swept; the backend cannot
+A `swept` body, the default, is cast along its step and stopped at the first thing
+in its path. A `discrete` body is tested where each step leaves it, so one that
+covers more than its own size in a step can pass through a wall. The level is a
+shell of triangles, so the wall's thickness does not help: a 30 cm crate is
+through at 18 m/s.
+
+The cast is made only in a step that takes the body further than three quarters of
+its inner radius, so a swept body at ordinary speed costs what a discrete one does.
+Measured with 30 cm crates: 600 at 5 m/s step in 0.28 ms either way. With all 600 at
+25 m/s a step takes 0.38 ms against 0.27, and the worst one 4.4 ms against 1.7.
+Author `discrete` for small debris thrown in numbers, where one lost through a wall
+is not missed. Only a dynamic body that is not a sensor is swept; the backend cannot
 stop a kinematic one, and a static body has no motion quality to set.
 `BodyDesc::MotionQuality` sets it at creation and
 `PhysicsWorld::SetMotionQuality` at any time outside the step.
@@ -286,9 +314,8 @@ contact before it is solved. It is given a `BodyContact`: both entities, both bo
 the point and the normal, in the same order as an event. Where it returns false the
 bodies pass through each other and no event is reported. It is asked about each
 contact, so a body can stand on a mesh's floor while passing through its wall. A
-triangle it rejects has already played its part in hiding the internal edges of its
-neighbours ("Crossing the level's seams"), so reject whole surfaces, not one triangle
-of a flat one.
+triangle it rejects still hides its edges from its neighbours ("Crossing the level's
+seams"), so reject whole surfaces, not one triangle of a flat one.
 
 It runs inside the step, on the thread that steps. It must depend only on its
 arguments and on what does not change during the step, and it must call nothing on
@@ -330,9 +357,15 @@ matter. It is a property of the pair: both still meet everything else.
   physics, and a body built again when its zone returns is excluded from nothing. Code
   that excluded the pair does it again. A body given twice, or one no longer in the
   world, is ignored.
+- **Who asked.** A pair may be excluded for three reasons (`PairExclusion`): `Asked`, the
+  default, by a game; `Joined`, by an authored joint; and `Carried`, by what carries one of
+  them (`docs/gameplay/carrying.md`). Each undoes only its own, and the pair meets again when
+  none is left.
 - **Sensors, queries and characters.** Exclusion governs only what the step solves. A
   sensor still observes a body it is excluded from, a ray or sweep still strikes both,
-  and a character mover meets a body whatever that body is excluded from.
+  and a character mover meets a body whatever that body is excluded from, unless it is from
+  the mover's own (`CharacterMover::Body`, `CharacterMoverPool::BodyOf`). A mover passes
+  through that one and cannot stand on it.
 
 **Where it is decided.** Each body in an excluded pair carries a Jolt `GroupFilter`
 holding the ids it is excluded from (`BodyPairFilter`). The backend asks it of every
@@ -400,18 +433,93 @@ summed to 64.9 then 65.8 ms, and 69.5 then 70.4 ms, in the two pairs run under l
 The fastest crate run of each build, and the first of those sensor pairs, are in
 `docs/physics/benchmarks/collision-channels-*.json`.
 
+Four alternating pairs of this stage against the channels build, medians of the four: the 600 crates went
+from 0.760 to 0.759 ms still and from 1.376 to 1.371 ms sliding, and 16 carried crates (driven poses
+held where they began) cost 0.776 and 1.395 ms against 0.755 and 1.384 ms for none, about 1.3 microseconds
+a carry. The fastest crate run is `docs/physics/benchmarks/physics-joints-bodies-after.json`.
+
+## Driven poses
+
+`AddDrivenPoseConstraint` makes a dynamic body, the follower, follow a place given to it each step
+with `SetDrivenPoseTarget`, while it goes on colliding. What it follows feels nothing. Carrying is
+made of one (`docs/gameplay/carrying.md`).
+
+Position and turn are each held in one of two ways (`PoseDriveResponse`):
+
+- **Locked.** On the target by the end of the step, unless the limit or something solid is in the
+  way. It does not fight what is in the way: past what the step needs it has 300 m/s² to spare, and
+  60 rad/s² in turning. So a follower sent into the floor lies on it, and one that carries more than
+  some thirty times its own weight sags.
+- **Spring.** Pulled by a spring of `FrequencyHz` and `DampingRatio`, which do not depend on the
+  mass. A ratio of 1 does not overshoot; the step adds a little damping of its own, about π times
+  the frequency times the length of a collision step. It rests below its target by gravity over the
+  square of 2π times the frequency: 1 cm at 5 Hz.
+
+`MaxForce` and `MaxTorque` bound both, each along every world axis and about every axis of the
+follower's inertia, so along a diagonal they come to as much as 1.7 times the number.
+
+The target is a frame and how fast it moves, so a follower does not trail one that moves steadily. A
+target not given again before a step drives nothing in it. `Teleported` puts the follower on the
+target at once.
+
+`GetConstraintTelemetry` gives the force and torque over the last step, and how far off the follower was as it
+began. The force of one that hangs still is the weight it holds.
+
+**What it is made of.** A `SixDOFConstraint` whose six axes are all motors, between the follower and
+a kinematic anchor (`PoseDriver`, `engine/src/physics/PoseDriver.h`). The anchor is never given to
+the simulation, so no query, contact, sensor, body count or capacity meets it, and it goes with the
+constraint. It is set on the follower as each step begins and moved as the target does. Locked axes
+are velocity motors: the constraint's own position correction closes only part of an error a step.
+Driven poses are solved after every joint, in the order they were made or `OrderConstraints` gives.
+`OrderConstraints` orders joints among joints and poses among poses, so listing both together cannot move a pose before a joint.
+
+**A far target.** `PhysicsWorldConfig::MaxDriveClosingSpeed` and `MaxDriveClosingAngularSpeed`
+(50 m/s and 30 rad/s) cap how fast a driven pose closes on its target, past the target's own motion,
+so a target taken far away does not ask a body to tunnel. A locked response closes no faster than the
+cap. A spring is told no more error than it closes on at the cap: the cap over 2 pi times its
+frequency, times twice its damping ratio when that is over a half. At 5 Hz and a ratio of 1 that is
+3.2 m and 1.9 rad. A target further off is closed on at the cap, then at the spring's own rate. A spring with a limit on its force goes no faster than that allows, whatever the
+cap says. The carrying defaults stay inside these, so what they measure is as it was
+(`PoseDrive.TheCapLeavesWhatACarryDoesAsItWas`).
+
+**Awake.** Adding a driven pose wakes the follower, and each step it is given a target for wakes it
+again before it begins, so a follower held still does not fall asleep or flicker. A step it is given
+none for leaves it as any body is. Removing the constraint wakes it once more.
+
 ## Joints
 
-`PhysicsWorld::AddFixedConstraint(a, b, bInA)` holds `b` at the pose `bInA` in `a`'s body
-space, so `b`'s position is `a.Position + a.Rotation * bInA.Position` and its rotation
-`a.Rotation * bInA.Rotation`. These are the poses `GetBodyTransform` gives, not of the
-centres of mass. It returns a `PhysicsConstraintId`, which `RemoveConstraint` and
-`IsConstraintValid` take as they do a driven pose's; a driven pose target given to it is
-ignored.
+A joint ties two bodies, `A` and `B`, together. `PhysicsWorld` makes each kind from its own
+description (`physics/PhysicsConstraintTypes.h`) and returns a `PhysicsConstraintId`, which
+`RemoveConstraint` and `IsConstraintValid` take as they do a driven pose's; a driven pose
+target given to it is ignored.
 
-- **Which bodies.** Two different bodies in the world, of which one is dynamic; the other
-  may be dynamic, kinematic or static, in either place. Anything else is refused: a debug
-  build asserts, a release build returns an invalid id.
+| Call | What it does |
+|---|---|
+| `AddFixedConstraint` | holds `B` at the pose `BInA`, so `B`'s position is `A.Position + A.Rotation * BInA.Position` and its rotation `A.Rotation * BInA.Rotation` |
+| `AddBallConstraint` | holds two anchors together and leaves every turn free |
+| `AddHingeConstraint` | holds two anchors together and leaves the turn about one axis, within `MinAngle` and `MaxAngle`; has a motor |
+| `AddDistanceConstraint` | keeps two anchors between `MinDistance` and `MaxDistance` apart |
+| `AddSliderConstraint` | leaves the move along one axis, within `MinPosition` and `MaxPosition`, and holds every turn; has a motor |
+| `AddSwingTwistConstraint` | holds two anchors together; `B`'s axis leans at most `MaxSwing` from `A`'s and `B` turns about it between `MinTwist` and `MaxTwist` |
+| `AddPulleyConstraint` | a rope from `A` over two points fixed in the world to `B`: one length plus `Ratio` times the other is at most `Length`. It pulls and never pushes |
+
+- **Spaces.** Anchors, axes and poses are given per end, in that body's space as
+  `GetBodyTransform` gives it, not the centre of mass's. Angles are in radians. Limits are
+  hard.
+- **Where zero is.** A hinge, a slider and a twist read zero where both ends' frames agree: the
+  anchors meet and the axes and normals point the same way. It is not the pose the bodies
+  were in when joined, so a door made again standing open still knows where shut is. Zero lies
+  within the limits. A positive angle turns `B` right-handed about the axis, and a positive
+  position is along `A`'s axis.
+- **Which bodies.** Two different ends, of which one is a dynamic body; the other may be a
+  dynamic, kinematic or static body, or the world, in either place. Anything else is refused,
+  and so is a description of no joint: an axis that is zero or not finite or along its normal,
+  a minimum over its maximum, a hinge or slider with no room between its limits (use a fixed
+  joint), a negative distance or break limit. A debug build asserts, a release build returns
+  an invalid id.
+- **The world as an end.** `JointEnd::World()` is the world, and what is given in that end's
+  space is in world space. An end with no body, as a failed `AddBody` returns, or with a body
+  that has been removed is refused.
 - **Bodies that start elsewhere** are moved to the pose over the next steps, the lighter
   one further, closing about a third of the gap each step and gaining no speed from it. The
   backend corrects their poses without sweeping them, so a wide gap can take them through
@@ -419,12 +527,186 @@ ignored.
   joined pair.
 - **Waking.** Adding a joint wakes both bodies, and so does removing it: what hung from it
   falls. Joined bodies sleep and wake together.
-- **Collision.** Joined bodies still collide. Two that overlap or touch at the pose need
+- **Collision.** Bodies joined through the facade still collide; an authored joint parts them. Two that overlap or touch at the pose need
   `ExcludePair` too, or the contact holds them off the pose while the joint pulls them in.
 - **Removing a body** ends its joints, by destruction or because its zone left physics, and
-  wakes the body at the other end. A returning zone does not make them again.
+  wakes the body at the other end. A returning zone does not make them again; an authored joint
+  is made again.
 - **Order.** Joints are solved in the order they were made, so removing one does not change
-  how the others are solved.
+  how the others are solved. `OrderConstraints` sets the order of some among themselves: each
+  takes a place one of them held, and the joints not listed keep theirs. It wakes nothing.
+
+### Motors
+
+A hinge and a slider carry a `JointMotor`: off, driven at a velocity or driven to a position,
+with the most torque or force it may use. `SetJointMotor` changes it on a live joint and wakes
+both bodies; setting the motor it already has does nothing, so a game may set it every tick.
+`GetJointPosition` reads a hinge's angle or a slider's position.
+
+- The limits hold against the motor, and a position past one is taken as the limit.
+- A position is closed on as a spring of 5 Hz that does not overshoot, so a free part is there
+  in about a third of a second and one holding a load against gravity rests a centimetre off.
+  The maximum slows it, and a motor held to a low one may overshoot.
+- A motor at zero velocity is a brake as strong as its maximum.
+- Driven at a velocity, a motor changes it by no more than `Acceleration` a second, starting,
+  stopping and turning round, and slows in time to stop at a limit. It then holds there, so a
+  lift left at its stop by a motor of any strength comes back the moment it is told to.
+- `Acceleration` is without end in a `JointMotor` unless set. An authored joint's
+  `motor_acceleration` is 5 unless set, and zero is without end. Keep a lift's under gravity's
+  9.8 m/s², or it throws what stands on it when it stops.
+
+### Breaking
+
+`Break` on any description gives a force limit and a torque limit, both without end unless
+set. After a step, a joint that carried more than either is removed, as `RemoveConstraint`
+removes it, and is in `BrokenConstraints()` until the next step. Each joint is there once, in
+the order they are solved, with its id, which is valid no longer and never given again, and
+the description's `UserData`.
+
+- The load is what the joint passes from one body to the other. A motor pushing against its
+  own joint's limit passes nothing. A ball, a distance joint and a pulley carry no torque, and
+  a pulley's force is the pull on `A`'s side of the rope.
+- A fixed joint's torque is taken about the point where the two centres of mass balance, or
+  about the centre of the one that moves.
+- With several collision steps each one's load counts, over its own length. A blow is taken
+  within one, so the force it comes to is its impulse divided by that length: a limit meant
+  for blows depends on the step rate.
+- Joints the step does not solve keep their last load in the backend and are not read, so a
+  sleeping joint never breaks.
+
+## Authored joints
+
+`PhysicsJoint` (`physics/components/PhysicsJoint.h`) is a joint a level places, on an entity
+of its own. The component is the state and the backend's joint is derived from it, by
+`JointBinding`, after the bodies are synced and before the step. An entity without one pays
+nothing. A level without one holds a small query and looks for the component only when
+something structural changes or a body is made or removed. It examines nothing.
+
+**Where it stands.** The entity's place and turn are the joint's. Its **up** is the axis: what a
+hinge turns about, a slider moves along and a swing and twist joint leans from. Its **right** is
+where an angle reads zero. A positive angle turns End B right-handed about up, so seen from
+above a door opens anticlockwise.
+
+**Its ends.** `A` and `B` are each a `PersistableRef`.
+
+- An empty one is the world.
+- One that names an entity is never the world. While that entity is not loaded, is dead or has
+  no body, the joint waits, and nothing holds the other end.
+- Brushes become part of the level and are not entities in a game: use the world for them.
+- At run time, name an end with `PersistableRefOf` or `MakePersistableRef`. An end given only as
+  an `EntityId` that has no persistent id would save as empty, and so come back as the world, so
+  the binding gives that entity an id when it first examines the joint. Only the authority can
+  mint one. A dead entity, or one whose index has been reused, is not the end: the joint waits.
+
+**What is kept.** Limits mean nothing without where zero is, and after a door has opened its
+pose no longer says. So the joint keeps where it was placed (`Placed`) and where that is in each
+end's space (`InA`, `InB`). Each is worked out once, when the joint or that end is first here,
+and saved. Each end is worked out on its own, so a door in a zone that loads later is right even
+if its frame has moved by then. This is done at run time rather than in the cook so that a joint
+made by code and one between two zones work the same way. What it gets wrong:
+
+- An end that had already moved when the joint first saw it. That takes an end in a zone that
+  loaded and moved while the joint's own zone had never been loaded, or game code that moves the
+  end before the first physics step. Keep a joint in the zone of the end that moves.
+- A level changed after a save was made. The save keeps the frames it was made with, so a joint
+  moved since is still where it was in that save.
+- Naming another entity as an end measures that end afresh, from where it and `Placed` are then.
+
+**Distance and pulley** tie two points, not one: `OffsetA` and `OffsetB`, each in its end's own
+space, or in the joint's when the end is the world. A pulley's first wheel is where the joint
+stands and its second is `SecondWheel`, in the joint's space. `MaxDistance` and
+`RopeLength` at zero are as placed. `MinDistance` at zero is no shortest distance, so a distance
+joint left alone is a rope that goes slack. For a rod, set both to one length. Offsets and the
+second wheel follow their entity's scale. Limits and lengths are metres and do not.
+
+**When it is made.** While its own zone steps, both ends have bodies and it is not broken. It is
+made again when a zone returns, when an end's body is rebuilt, when a load brings it back and when
+the component is edited. A change of the motor alone drives the live joint. One the facade would
+refuse is not made, and the log says why once.
+
+**What is looked at.** A structural change refreshes which joints are here. It examines only the
+joints that are new, that wait for an end or that were written, and all of them when a body was
+made or removed (`RigidBodyBinding::BodySetVersion`). Spawning something with no body examines no
+settled joint.
+
+**The order it is solved in** is that of the joints' persistent ids, and then of their entities for
+any with none, however often one was made again. A joint made again takes a place the joints hold
+among themselves, so a chain solves as it does on a fresh load. Each sync that made a joint
+orders them again. Joints a game made through the facade keep their own places.
+
+**Its ends pass through each other** unless `EndsCollide` is set. Two joints on one pair hold
+them apart until both are gone, and neither undoes a game's own `ExcludePair`.
+
+**Breaking.** `BreakForce` and `BreakTorque` at zero never break. One that breaks sets `Broken`,
+which is saved, delivers `joint.broken` to its own entity's responses, and is not made again until
+`Broken` is cleared. Its ends collide again. `BreakTold` is saved beside it and set once the event
+has gone out, and cleared with `Broken`. So a break made where its zone did not step, such as one
+a portal made, is told when the zone next steps, and a save restored onto a joint that told it
+tells it no second time.
+
+**From a level's logic.** `joint.set_motor` drives a hinge or a slider, in degrees or metres, and
+`joint.position` reads one (`docs/reference/vocabulary.md`). Game code writes the component.
+
+**Portals.** A joint does not pass through a portal. When a relocation carries some of what a
+joint ties and not the rest, the joint breaks. Both ends of one crossing together stay joined,
+unless it has a place of its own: an end that is the world, or a pulley's wheels. Placing one end
+somewhere else without a portal does not break it: the joint pulls the two together.
+
+**Over a network** nothing of a joint travels yet, nor do the bodies it holds (Stage 4 of
+`docs/plans/physics-overhaul.md`). A client makes the joint from the level and simulates its own
+copy. `joint.set_motor` acts only where the simulation has authority, so a door a lever drives
+does not open on a client.
+
+Kyusu's side is in `docs/editor/level-design.md`, "Joints".
+
+## Chains and ropes
+
+A chain is bodies and joints and nothing else: each link a body, a ball joint between neighbours,
+and a distance joint, the **tie**, from what holds the chain to what hangs on it. The engine has no
+chain component. Kyusu's Chain tool places one (`docs/editor/level-design.md`, "Chains and ropes").
+
+**Use at most 20 links, with the tie.** That holds a weight of 10 to 500 times a link's mass, still
+or swinging. For a longer chain make the links longer, not more of them.
+
+A joint solver passes the weight along one joint at a time, so a long chain under a heavy weight
+does not finish in one step, and the joints stand open. The tie carries the weight in one joint.
+
+Measured at 60 Hz and one collision step, with links of 0.2 m and 1 kg. "Still" is two seconds
+after five to settle. "Swinging" is ten seconds after letting go at 60 degrees. Each figure is the
+worst seen.
+
+| Links | Tie | Weight to link | Still: stretch | Still: joint gap | Still: movement a tick | Swinging: stretch | Swinging: joint gap |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | yes | 100 | 0.00% | 0.01 mm | under 0.01 mm | 0.13% | 12 mm |
+| 20 | yes | 10 | 0.00% | 0.4 mm | 0.01 mm | 0.11% | 17 mm |
+| 20 | yes | 100 | 0.00% | 0.4 mm | 0.01 mm | 0.07% | 17 mm |
+| 20 | yes | 500 | 0.00% | 0.4 mm | 0.01 mm | 0.06% | 17 mm |
+| 30 | yes | 100 | 0.00% | 1.7 mm | 0.04 mm | 0.04% | 24 mm |
+| 40 | yes | 100 | 0.00% | 3.2 mm | 0.05 mm | 0.04% | 63 mm |
+| 60 | yes | 100 | 0.00% | 6.2 mm | 0.25 mm | 0.02% | 132 mm |
+| 10 | no | 10 | 1.2% | 3 mm | 0.04 mm | 11% | 26 mm |
+| 20 | no | 10 | 2.3% | 6 mm | 0.2 mm | 15% | 41 mm |
+| 20 | no | 100 | 21% | 48 mm | 18 mm | comes apart | comes apart |
+
+A fault counts as visible past these limits. At 2 m, in a 1080p view 90 degrees wide, a pixel is
+about 2 mm.
+
+- **Stretch:** 1% of the length.
+- **Movement once settled:** 0.5 mm a tick, a quarter of a pixel.
+- **Change of length while swinging:** about a pixel a tick. With the tie it is at most
+  2.2 mm for a weight of 10 links or more.
+- **Joint gap:** a tenth of a link, 20 mm here. Round ends 60 mm wide still overlap at that.
+
+The joint gap while swinging is what sets the limit. It is 18 to 19 mm at 25 links and over 20 at
+30, so 20 links leaves a little room.
+
+- **Without the tie** even five links under ten times their mass stretch 11% when they swing.
+- **A weight no heavier than a link** flicks about at the end, by up to 19 mm a tick at 20 links.
+  It is not held badly. It is light.
+- **The order the joints are solved in** makes no real difference.
+
+`ChainLength.*` in `physics_tests` pins the 20-link case. `SENCHA_CHAIN_SWEEP_OUT=<file>` with
+`--gtest_filter='ChainLengthSweep.*'` writes the whole sweep, in about two minutes.
 
 ## Bodies without an entity
 
@@ -447,6 +729,10 @@ level authored, its velocities and sleep included. A body code adds at its
 defaults writes nothing. A dynamic body also holds its entity's placement, so
 the patch keeps where it went (`docs/gameplay/saves.md`, "Placement"); a
 kinematic body's transform is derived from whatever moves it and is not kept.
+
+`PhysicsJoint` is `Saved` too: its motor, whether it is broken and told, and the poses of "Authored
+joints" above. The poses are always new to the level, so every joint that has been stepped
+writes a patch.
 
 ## Determinism
 
@@ -471,7 +757,9 @@ trace hash is the same with it as without.
 
 `PhysicsWorld.TraceHashIsStable` runs a scripted scene for 600 ticks and hashes
 every body's pose and velocities by their exact bits against one constant for every
-platform. Measured with `scripts/bench_sensors.sh` (profile preset, GCC 15, Core
+platform. `JointTrace.HashIsStable` does the same for a scene with every kind of joint, and
+`JointedDevice` stops a door, a lever, a pendulum, a pulley and a chain half way, by a save and by their
+zone leaving, and finds each on its course again. Measured with `scripts/bench_sensors.sh` (profile preset, GCC 15, Core
 i7-13620H, one pinned CPU), the switch costs nothing measurable here: the summed
 `physics_and_sync_median` of all 26 cases went from 20.00 ms to 19.83 ms, and 2,048
 moving bodies from 0.669 ms to 0.668 ms a tick. GCC already built Jolt without
