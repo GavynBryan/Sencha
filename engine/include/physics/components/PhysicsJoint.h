@@ -194,7 +194,7 @@ PhysicsJoint
 
     SENCHA_FIELD("motor_acceleration")
     SENCHA_LABEL("Motor acceleration")
-    SENCHA_TOOLTIP("How quickly a motor driven at a speed reaches it, and slows before its stop: radians a second each second on a hinge, metres on a slider. A lift above 9.8 throws what stands on it. Zero is at once.")
+    SENCHA_TOOLTIP("How quickly a motor driven at a speed reaches it, and slows before its stop: radians a second each second on a hinge, metres on a slider. A lift that slows faster than things fall throws what stands on it. Zero is at once.")
     float MotorAcceleration = 5.0f;
 
     SENCHA_FIELD("break_force")
