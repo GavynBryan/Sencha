@@ -73,6 +73,7 @@ namespace
         return loaded.has_value() ? loaded->Name : std::string();
     }
 
+#ifdef SENCHA_ENABLE_DEBUG_UI
     // An event with no window -- a key while nothing is focused, a device --
     // belongs to the primary as much as to anything.
     [[nodiscard]] bool IsPrimaryWindowEvent(const SDL_Event& event, std::uint32_t primaryWindow)
@@ -80,6 +81,24 @@ namespace
         const std::uint32_t window = SdlEventWindowId(event);
         return window == 0 || window == primaryWindow;
     }
+
+    // Asks the engine for the overlay at each event: the renderer owns it, and
+    // may refuse to set it up.
+    void RouteEventsToDebugOverlay(Engine& engine, std::uint32_t primaryWindow)
+    {
+        engine.PlatformEvents().AddConsumer(
+            "debug_overlay",
+            [&engine, primaryWindow](const SDL_Event& event) {
+                ImGuiDebugOverlay* overlay = engine.GetDebugOverlay();
+                return overlay != nullptr && IsPrimaryWindowEvent(event, primaryWindow)
+                    && overlay->Input().HandleEvent(event);
+            },
+            [&engine](std::uint32_t) {
+                if (ImGuiDebugOverlay* overlay = engine.GetDebugOverlay())
+                    overlay->Input().EndPointerGesture();
+            });
+    }
+#endif
 
     [[nodiscard, maybe_unused]] TimingWorldCounts WorldCountsOf(const World& world)
     {
@@ -1050,13 +1069,8 @@ void Engine::RegisterPresentationFramePhases([[maybe_unused]] Game& game)
 #ifdef SENCHA_ENABLE_DEBUG_UI
     // Diagnostics sit at the top of the routing order for the same reason they
     // sit at the top of the z-order: the console has to be usable while looking
-    // at whatever is underneath it. Registered once here rather than when the
-    // overlay is constructed, and resolved per event, so it costs no lifetime
-    // coupling to a feature the renderer owns and may refuse to set up.
-    engine.PlatformEvents().AddConsumer("debug_overlay", [&engine, primaryWindow = engine.Platform().Windows.GetPrimaryWindowId()](const SDL_Event& event) {
-        ImGuiDebugOverlay* overlay = engine.GetDebugOverlay();
-        return overlay != nullptr && IsPrimaryWindowEvent(event, primaryWindow) && overlay->ProcessSdlEvent(event);
-    });
+    // at whatever is underneath it.
+    RouteEventsToDebugOverlay(engine, windowId);
 #endif
 
 #ifdef SENCHA_ENABLE_UI
@@ -1126,6 +1140,11 @@ void Engine::RegisterPresentationFramePhases([[maybe_unused]] Game& game)
                 engine.PrimaryWindowFocused = true;
         }
 
+#ifdef SENCHA_ENABLE_DEBUG_UI
+        if (ImGuiDebugOverlay* overlay = engine.GetDebugOverlay())
+            overlay->Input().EndEventPump();
+#endif
+
         // After the events, so a focus change or an overlay opening this frame
         // releases the pointer this frame rather than after the game notices.
         engine.ApplyPointerCapture();
@@ -1142,8 +1161,7 @@ void Engine::RegisterPresentationFramePhases([[maybe_unused]] Game& game)
         // Published, not compensated for. The snapshot keeps every keystroke
         // that happened; this is what tells a raw reader which of them were
         // typed into the console rather than aimed at the game.
-        if (const ImGuiDebugOverlay* overlay = engine.GetDebugOverlay();
-            overlay != nullptr && overlay->IsCapturingInput())
+        if (engine.DebugOverlayTakesInput())
         {
             ctx.Input->UiCapture.Keyboard = true;
             ctx.Input->UiCapture.Mouse = true;

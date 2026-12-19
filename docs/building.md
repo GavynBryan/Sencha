@@ -46,7 +46,7 @@ suite.
 
 The debug UI ships in every build, including `release`: the console is a
 player-facing feature, not a development-only one. A host that does not want it
-sets `EngineConfig.Console.UiEnabled = false` per process (the editors do). A
+sets `EngineConfig.Console.UiEnabled = false` per process; Kyusu keeps it. A
 no-Vulkan build has nowhere to draw it and forces it off automatically.
 
 Each configure preset has a matching build preset; `dev`, `tsan`, and `ci` also
@@ -65,7 +65,7 @@ All `SENCHA_ENABLE_*` options are declared in
 |----------------------------|---------|--------|
 | `SENCHA_ENABLE_VULKAN`     | ON      | Vulkan graphics foundation (VMA). |
 | `SENCHA_ENABLE_COOK`       | ON      | Dev-only asset cook layer + importers. Never ships. |
-| `SENCHA_ENABLE_DEBUG_UI`   | OFF     | ImGui debug overlay. Requires `SENCHA_ENABLE_VULKAN`. |
+| `SENCHA_ENABLE_DEBUG_UI`   | ON      | ImGui debug overlay, and ImGui itself. Requires `SENCHA_ENABLE_VULKAN`. See [the debug overlay](debug/overlay.md). |
 | `SENCHA_ENABLE_HOT_RELOAD` | OFF     | glslang for live GLSL reload. Never in release. |
 | `SENCHA_ENABLE_TSAN`       | OFF     | ThreadSanitizer (GCC/Clang). |
 | `SENCHA_WARNINGS_AS_ERRORS` | OFF (ON in `dev`) | Compiler warnings fail the build. See [Warnings](#warnings). |

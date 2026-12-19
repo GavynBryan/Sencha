@@ -645,10 +645,31 @@ void KyusuApp::OnRegisterSystems(SystemRegisterContext& ctx)
         ctx.Schedule.Register<WorkspaceTickSystem>(*Workspaces, FramesStarted, [this] {
             CloseRequestedWindows();
             SyncActionLayers();
+            EndMainWindowInputWhenOverlayOpens();
             UpdateShells();
             ServeOperations();
             Input.Advance();
         });
+}
+
+void KyusuApp::EndMainWindowInputWhenOverlayOpens()
+{
+    Engine& engine = GetEngine();
+    const bool takesInput = engine.DebugOverlayTakesInput();
+    const bool justOpened = takesInput && !OverlayTookInput;
+    OverlayTookInput = takesInput;
+    if (!justOpened)
+        return;
+
+    SDL_Event focusLost{};
+    focusLost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+    focusLost.window.windowID = engine.Platform().Windows.GetPrimaryWindowId();
+    PlatformEventContext ctx{
+        .Config = engine.Config(),
+        .Event = focusLost,
+        .WindowId = focusLost.window.windowID,
+    };
+    OnPlatformEvent(ctx);
 }
 
 void KyusuApp::OnPlatformEvent(PlatformEventContext& ctx)

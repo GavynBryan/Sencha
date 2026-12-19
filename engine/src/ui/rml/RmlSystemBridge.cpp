@@ -112,15 +112,6 @@ bool RmlSystemBridge::LogMessage(Rml::Log::Type type, const Rml::String& message
     return true;
 }
 
-RmlSystemBridge::~RmlSystemBridge()
-{
-    for (SDL_Cursor* cursor : Cursors)
-    {
-        if (cursor != nullptr)
-            SDL_DestroyCursor(cursor);
-    }
-}
-
 void RmlSystemBridge::SetClipboardText(const Rml::String& text)
 {
     if (SDL_WasInit(SDL_INIT_VIDEO) != 0)
@@ -172,12 +163,6 @@ namespace
 
 void RmlSystemBridge::SetMouseCursor(const Rml::String& cursorName)
 {
-    if (SDL_WasInit(SDL_INIT_VIDEO) == 0)
-        return;
-    const SDL_SystemCursor shape = SystemCursorFor(cursorName);
-    SDL_Cursor*& cursor = Cursors[static_cast<std::size_t>(shape)];
-    if (cursor == nullptr)
-        cursor = SDL_CreateSystemCursor(shape);
-    if (cursor != nullptr)
+    if (SDL_Cursor* const cursor = Cursors.CursorOf(SystemCursorFor(cursorName)))
         (void)SDL_SetCursor(cursor);
 }

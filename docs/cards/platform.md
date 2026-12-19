@@ -16,6 +16,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: foundation.
 ## 3. Outputs
 
 - `PlatformServices` (`engine/include/platform/PlatformServices.h:20`): window and video services, consumed by app.
+- Text input per window, `WindowTextInput` (`engine/include/platform/WindowTextInput.h`): held by ui and debug.
+- The desktop's pointer shapes, `SystemCursors` (`engine/include/platform/SystemCursors.h`): used by ui and debug.
 - Window state per window, through `SdlWindowService` (`engine/include/platform/SdlWindowService.h:19`): consumed by app, graphics, input and ui.
 
 ## 4. Central decisions
@@ -29,6 +31,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: foundation.
 - A held pointer is client everywhere: `WindowFrameHit.AHeldPointerIsClientEverywhere` (`test/core/WindowFrameHitTests.cpp`).
 - Degenerate inputs classify as client: `WindowFrameHit.DegenerateInputsAreClient` (`test/core/WindowFrameHitTests.cpp`).
 - Resizing one window leaves the others rendering: `PresentationTest.ResizingOneWindowLeavesTheOthersRendering` (`test/presentation/PresentationTests.cpp`).
+- Text input stays on until its last holder lets go: `WindowTextInputTest.RunsFromTheFirstHoldToTheLastRelease` (`test/runtime/WindowTextInputTests.cpp`).
 
 ### Unchecked
 
