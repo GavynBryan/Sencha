@@ -52,7 +52,8 @@ UiRuntime::UiRuntime(LoggingProvider& logging,
                      UiPackageCache& packages,
                      FontFaceCache& fonts,
                      TextureCache* textures,
-                     SDL_Window* window)
+                     SDL_Window* window,
+                     WindowTextInput* textInput)
     : Log(logging.GetLogger<UiRuntime>())
     , Assets(assets)
     , Packages(packages)
@@ -70,7 +71,7 @@ UiRuntime::UiRuntime(LoggingProvider& logging,
 
     SystemBridge = std::make_unique<RmlSystemBridge>(Diagnostics);
     FileSource = std::make_unique<RmlPackageFileSource>(Log);
-    TextInput = std::make_unique<RmlTextInputBridge>(window);
+    TextInput = std::make_unique<RmlTextInputBridge>(window, textInput);
     PrimaryWindow = window;
     PrimaryWindowId = window != nullptr ? SDL_GetWindowID(window) : 0;
     Recorder = std::make_unique<RmlRenderRecorder>(Log);

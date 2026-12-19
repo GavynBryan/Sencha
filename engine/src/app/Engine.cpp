@@ -209,6 +209,22 @@ namespace
             AddLogFile(logging, config);
         return history;
     }
+
+#ifdef SENCHA_ENABLE_UI
+    std::unique_ptr<UiService> CreateUiServiceForPrimaryWindow(LoggingProvider& logging, RuntimeAssets& assets,
+                                                               PlatformServices* platform)
+    {
+        SDL_Window* window = nullptr;
+        WindowTextInput* textInput = nullptr;
+        if (platform != nullptr)
+        {
+            window = platform->Windows.GetNativeHandle(platform->Windows.GetPrimaryWindowId());
+            textInput = &platform->TextInput;
+        }
+        return std::make_unique<UiService>(logging, assets.Assets, assets.UiPackages, assets.Fonts,
+                                           assets.Textures.get(), window, textInput);
+    }
+#endif
 }
 
 Engine::Engine(EngineConfig engineConfig)
@@ -1346,15 +1362,7 @@ int Engine::Run(Game& game)
 #ifdef SENCHA_ENABLE_UI
     // After the content stack, because a screen leases out of it, and before
     // OnStart, so a game can open one from its startup hook.
-    {
-        RuntimeAssets& assets = ContentState->Assets();
-        SDL_Window* const window = PlatformState != nullptr
-            ? PlatformState->Windows.GetNativeHandle(
-                  PlatformState->Windows.GetPrimaryWindowId())
-            : nullptr;
-        UiState = std::make_unique<UiService>(LoggingState, assets.Assets, assets.UiPackages,
-                                              assets.Fonts, assets.Textures.get(), window);
-    }
+    UiState = CreateUiServiceForPrimaryWindow(LoggingState, ContentState->Assets(), PlatformState.get());
     PublishWindowView();
 
     // The application shell, composed here rather than by the game.

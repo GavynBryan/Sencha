@@ -225,7 +225,10 @@ reconstructed from keycodes -- that is wrong in every locale but the author's.
 
 Text input is started and stopped rather than left on, because a platform with
 it always active is one where the IME is always eligible to eat a keystroke
-meant for the game.
+meant for the game. SDL has one switch per window and the debug overlay has
+fields of its own, so `RmlTextInputBridge` never calls SDL: it holds and releases
+`WindowTextInput` (`platform/WindowTextInput.h`), which keeps text input on while
+either of them has a field ([the debug overlay](../debug/overlay.md#text-input)).
 
 **Focus leaves when the person does.** The document engine moves focus only to
 something a press lands on, so a press that lands on nothing -- empty space on

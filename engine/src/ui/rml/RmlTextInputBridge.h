@@ -4,6 +4,7 @@
 #include <RmlUi/Core/Traits.h>
 #include <RmlUi/Core/TextInputHandler.h>
 
+class WindowTextInput;
 struct SDL_Window;
 
 //=============================================================================
@@ -25,9 +26,9 @@ struct SDL_Window;
 class RmlTextInputBridge final : public Rml::TextInputHandler
 {
 public:
-    // The window text input is requested against. Null disables the bridge --
-    // a headless process has no input method to talk to.
-    explicit RmlTextInputBridge(SDL_Window* window);
+    // The window text input is held on, and who holds it there. Both null in a
+    // headless process, which has no input method to talk to.
+    RmlTextInputBridge(SDL_Window* window, WindowTextInput* textInput);
     ~RmlTextInputBridge() override;
 
     void OnActivate(Rml::TextInputContext* context) override;
@@ -49,6 +50,7 @@ public:
 private:
     void Stop();
 
+    WindowTextInput* TextInput = nullptr;
     SDL_Window* Window = nullptr;
     SDL_Window* ActiveOn = nullptr;
     Rml::TextInputContext* Active = nullptr;

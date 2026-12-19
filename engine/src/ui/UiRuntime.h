@@ -76,7 +76,8 @@ public:
               UiPackageCache& packages,
               FontFaceCache& fonts,
               TextureCache* textures,
-              SDL_Window* window);
+              SDL_Window* window,
+              WindowTextInput* textInput);
     ~UiRuntime();
 
     UiRuntime(const UiRuntime&) = delete;

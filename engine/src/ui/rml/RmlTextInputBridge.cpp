@@ -1,12 +1,15 @@
 #include "RmlTextInputBridge.h"
 
+#include <platform/WindowTextInput.h>
+
 #include <RmlUi/Core/TextInputContext.h>
 #include <RmlUi/Core/Types.h>
 
-#include <SDL3/SDL_keyboard.h>
+#include <optional>
 
-RmlTextInputBridge::RmlTextInputBridge(SDL_Window* window)
-    : Window(window)
+RmlTextInputBridge::RmlTextInputBridge(SDL_Window* window, WindowTextInput* textInput)
+    : TextInput(textInput)
+    , Window(window)
 {
 }
 
@@ -28,25 +31,23 @@ void RmlTextInputBridge::OnActivate(Rml::TextInputContext* context)
         Stop();
     Active = context;
     ActiveOn = Window;
-    if (Window == nullptr)
+    if (TextInput == nullptr)
         return;
-
-    SDL_StartTextInput(Window);
 
     // Where the candidate window should sit. An IME that does not know where
     // the caret is puts its candidates over the text being composed, which is
     // the one place they must not be.
-    Rml::Rectanglef caret;
-    if (context->GetBoundingBox(caret))
+    std::optional<SDL_Rect> caret;
+    if (Rml::Rectanglef box; context->GetBoundingBox(box))
     {
-        const SDL_Rect area{
-            static_cast<int>(caret.Left()),
-            static_cast<int>(caret.Top()),
-            static_cast<int>(caret.Width()),
-            static_cast<int>(caret.Height()),
+        caret = SDL_Rect{
+            static_cast<int>(box.Left()),
+            static_cast<int>(box.Top()),
+            static_cast<int>(box.Width()),
+            static_cast<int>(box.Height()),
         };
-        SDL_SetTextInputArea(Window, &area, 0);
     }
+    TextInput->Hold(Window, TextInputHolder::AuthoredUi, caret);
 }
 
 void RmlTextInputBridge::OnDeactivate(Rml::TextInputContext* context)
@@ -72,7 +73,7 @@ void RmlTextInputBridge::Stop()
     if (Active == nullptr)
         return;
     Active = nullptr;
-    if (ActiveOn != nullptr)
-        SDL_StopTextInput(ActiveOn);
+    if (TextInput != nullptr)
+        TextInput->Release(ActiveOn, TextInputHolder::AuthoredUi);
     ActiveOn = nullptr;
 }
