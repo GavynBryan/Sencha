@@ -4,7 +4,7 @@
 
 namespace
 {
-bool ShowsWindow(const DebugWindowFlags& window, DebugOverlayMode mode)
+bool ShowsWindow(const DebugWindowLayout& window, DebugOverlayMode mode)
 {
 	switch (mode)
 	{
@@ -18,21 +18,21 @@ bool ShowsWindow(const DebugWindowFlags& window, DebugOverlayMode mode)
 
 void DebugWindowSet::AddWindow(std::string_view id, bool open)
 {
-	Windows.try_emplace(std::string(id), DebugWindowFlags{ .Open = open });
+	AddedIds.emplace(id);
+	LayoutById.try_emplace(std::string(id), DebugWindowLayout{ .Open = open });
 }
 
-DebugWindowFlags& DebugWindowSet::FlagsOf(std::string_view id)
+DebugWindowLayout& DebugWindowSet::LayoutOf(std::string_view id)
 {
-	return Windows.try_emplace(std::string(id)).first->second;
+	return LayoutById.try_emplace(std::string(id)).first->second;
 }
 
 bool DebugWindowSet::Shows(std::string_view id, DebugOverlayMode mode) const
 {
-	const auto found = Windows.find(id);
-	return found != Windows.end() && ShowsWindow(found->second, mode);
+	return AddedIds.contains(id) && ShowsWindow(LayoutById.find(id)->second, mode);
 }
 
 bool DebugWindowSet::ShowsAny(DebugOverlayMode mode) const
 {
-	return std::ranges::any_of(Windows, [mode](const auto& window) { return ShowsWindow(window.second, mode); });
+	return std::ranges::any_of(AddedIds, [&](const std::string& id) { return Shows(id, mode); });
 }

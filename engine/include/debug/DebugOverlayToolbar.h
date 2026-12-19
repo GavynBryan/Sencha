@@ -10,9 +10,9 @@ class DebugOverlayToolbar
 public:
 	// Each frame: Begin, then DrawToggle for every window, then End.
 	void Begin(bool gamePaused);
-	// True when pressed. `label` is an ImGui label. The window's flags only change how
+	// True when pressed. `label` is an ImGui label. The layout only changes how
 	// the toggle looks: the caller opens or closes the window.
-	[[nodiscard]] bool DrawToggle(const char* label, const DebugWindowFlags& window);
+	[[nodiscard]] bool DrawToggle(const char* label, const DebugWindowLayout& window);
 	void End();
 
 	// As last drawn, so a frame late when the rows change. One row if not drawn yet.

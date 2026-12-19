@@ -24,3 +24,5 @@
 [[nodiscard]] bool WriteFileBytes(const std::filesystem::path& path,
                                   std::span<const std::byte> bytes);
 [[nodiscard]] bool WriteFileText(const std::filesystem::path& path, std::string_view text);
+// WriteFileText, first making the folders above the file that are not there yet.
+[[nodiscard]] bool WriteFileTextMakingFolders(const std::filesystem::path& path, std::string_view text);

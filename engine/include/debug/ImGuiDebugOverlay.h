@@ -53,6 +53,7 @@ public:
 	// failed, so an overlay the engine can reach always has this.
 	[[nodiscard]] DebugOverlayInput& Input() { return *OverlayInput; }
 	[[nodiscard]] const DebugOverlayInput& Input() const { return *OverlayInput; }
+	[[nodiscard]] DebugWindowSet& Windows() { return View.Windows(); }
 
 	void AddPanel(std::unique_ptr<IDebugPanel> panel) { View.AddPanel(std::move(panel)); }
 

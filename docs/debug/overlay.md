@@ -5,8 +5,9 @@ whatever a game or Kyusu is showing. The grave key opens and closes it, as does
 the `console.open` cvar. It ships in every build with Vulkan; a host that does
 not want it sets `EngineConfig.Console.UiEnabled = false`.
 
-It opens with the console alone, ready to type in. The toolbar along the top has
-a toggle for every other window and says at its right end whether the game is
+The first time, it opens with the console alone, ready to type in. After that it opens
+with the windows the last run left ([between runs](#between-runs)). The toolbar along
+the top has a toggle for every window and says at its right end whether the game is
 paused or live. Right-clicking a window opens a menu; choosing "Keep on screen while
 playing" there leaves the window up, where it is, after the overlay closes, and
 choosing it again undoes that. The toolbar marks a kept window with a star.
@@ -24,7 +25,9 @@ choosing it again undoes that. The toolbar marks a kept window with a star.
 | `src/debug/DebugWindowFrame.h` | The metal frame and title strip of a window. |
 | `src/debug/DebugMetalShapes.h` | The edges, lines and brackets the metal is drawn with. |
 | `src/debug/NamedValueTable.h` | Names and numbers in lined-up columns, for a panel's contents. |
-| `debug/DebugWindowSet.h` | Which windows are open and which are pinned. |
+| `debug/DebugWindowSet.h` | Which windows are open, which are pinned and where each stands. |
+| `debug/DebugWindowJson.h` | Turning those windows into JSON and back. |
+| `debug/DebugWindowFile.h` | The file they are kept in between runs. |
 | `debug/DebugWindowPlacement.h` | Where a window opens. |
 | `debug/IDebugPanel.h` | What a panel says about its window, and what it draws inside. |
 | `debug/ImGuiSdlInput.h` | Turning SDL events into ImGui's, and ImGui's wishes into SDL calls. |
@@ -41,16 +44,16 @@ placement, and none can be drawn while it should not be. A game adds its own wit
 
 **The id is the window.** A second panel with an id already taken is refused, with an
 error in the log. ImGui is given `title###id` and goes by what follows the
-`###`, so a title that changes keeps its window's place. Open and pinned are kept
-by id too.
+`###`, so a title that changes keeps its window. Where the window stands, and whether
+it is open and pinned, are remembered by id too.
 
 **Pinned is not open.** A window shows while playing only if it is both
 (`DebugWindowSet`). Closing one keeps its pin for the next time it opens.
 
 **Windows open in free space.** `FindDebugWindowRect` looks for the nearest free
 place to the top left corner the first time, and to where the window last was after
-that, and leaves a gap between neighbours. With nothing free it steps down and right,
-so that no title bar is covered.
+that, even in an earlier run. It leaves a gap between neighbours. With nothing free it
+steps down and right, so that no title bar is covered.
 An open window is then left where the person puts it. A screen too small for it moves
 it over and makes it smaller, and when the screen has room again it goes back. The
 default sizes of the console and the Timing window leave room for both at 1280 by 720.
@@ -65,6 +68,63 @@ console.
 **While playing, a window's contents are drawn disabled.** ImGui's `NoInputs` stops
 the pointer, but a panel could still give the keyboard to one of its own fields. A
 disabled field refuses it. The contents are not greyed out.
+
+## Between runs
+
+The windows are kept in `debug_windows.json`, in the same folder as the application's
+`settings.json` ([settings](../gameplay/pause.md#settings-persistence)):
+
+```json
+{
+  "windows": {
+    "timing": {
+      "open": true,
+      "pinned": true,
+      "x": 632,
+      "y": 37,
+      "width": 420,
+      "height": 360
+    }
+  }
+}
+```
+
+**No settings root, no file.** A host that leaves `EngineConsoleConfig::SettingsRoot`
+empty reads and writes nothing. Kyusu, the tests, a headless host and
+`app --settings none` all do.
+
+**Read once, written when the overlay closes.** `Engine` reads the file as soon as the
+overlay is set up, before the first frame, so a window kept on screen is there from the
+start with the overlay closed. It writes each time the overlay closes and when the run
+ends, and only if a window has changed since. The write is on the main thread and waits for the
+disk, at the moment play resumes. Two programs with one file overwrite each
+other, as they do with `settings.json`: the last one to write wins. A write that fails
+is a warning in the log and is tried again at the next closing.
+
+**Rectangles are those of scale 1**, as a panel's `DefaultSize` is. `DebugOverlayView`
+multiplies by the scale in use when it places a window and divides when it notes where
+one was put, so everything outside it deals in one unit, and a window saved at scale 2
+comes out half as many pixels wide at scale 1.
+
+**The file keeps what the person chose, not what fitted.** On a display too small for a
+window it is drawn moved and made smaller, as when a running game's window shrinks, and
+the saved rectangle stays until the person moves the window.
+
+**Every window that has ever been open is written**, whether or not this run has a panel
+for it. `DebugWindowSet` holds the layouts by id, so a panel added long after the file was
+read finds its window there, and one that only another game mode adds is not lost. A
+layout with no panel shows nothing: pinned or not, it does not keep the overlay drawing.
+
+**What cannot be understood is left out.** A file that is not JSON, or has no `windows`,
+gives one warning and the default windows, and stays as it is until a window changes. An
+entry with a field missing or out of range is skipped without a word.
+
+**Not kept:** which window has the focus, because the console takes it at every opening;
+and whether a window is collapsed to its title strip, so each comes back opened out.
+
+ImGui can save windows itself, in `imgui.ini`, but that is turned off. It holds the
+pixels last drawn at one scale on one display, and knows nothing of open, pinned or where
+a window would go with more room. The overlay has all of that as plain data.
 
 ## Look
 
@@ -91,7 +151,7 @@ included, takes a name from there and never writes a colour of its own;
 **One font, in whole multiples.** The text is ImGui's built-in bitmap font, 13 pixels
 high times a whole number, so it is never blurred. `debug.ui.scale` is that number,
 from 1 to 4; 0, the default, takes the nearest whole number to the display's scale.
-Sizes and the windows' default rectangles scale with it. The font is uploaded once, so
+Sizes and the windows' rectangles scale with it. The font is uploaded once, so
 a change takes effect at the next start. A size in drawing code is multiplied by
 `DebugUiUnit()`.
 
