@@ -27,6 +27,9 @@ public:
 
 	// True claims the event, hiding it from the authored UI and the game below.
 	[[nodiscard]] bool HandleEvent(const SDL_Event& event);
+	// Takes the Back action, usually Escape, while the overlay is open and its
+	// window has focus: closes the overlay, unless a popup is there to close first.
+	[[nodiscard]] bool HandleBack(bool windowHasFocus);
 	// The window was hidden or lost focus during a drag, so its release never comes.
 	void EndPointerGesture();
 	// Call once a frame, after the last of its events.

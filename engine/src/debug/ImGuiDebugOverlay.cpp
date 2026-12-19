@@ -96,7 +96,6 @@ bool ImGuiDebugOverlay::InitImGui(const RendererServices& services)
 	ImGuiContextReady = true;
 
 	ImGuiIO& io = ImGui::GetIO();
-	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 	// No layout persistence: the overlay ships in every game build and must
 	// not shed an imgui.ini into the game's working directory.
 	io.IniFilename = nullptr;
