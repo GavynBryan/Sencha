@@ -1,8 +1,9 @@
 #include <render/LinkedViewFrame.h>
 
+#include <render/OpeningCut.h>
+
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <optional>
 
 namespace
@@ -19,29 +20,16 @@ void Store(float (&out)[3], const Vec3d& value)
     out[1] = value.Y;
     out[2] = value.Z;
 }
-
-// Metres in front of its wall: docs/renderer/linked-views.md, "The surface". Never past the eye.
-[[nodiscard]] float PositionRoundingLift(const ApertureFrame& frame, const Vec3d& eye)
-{
-    // Six spacings at 200 m is 0.092 mm, a position's worst rounding out to 1.5 km from the eye.
-    constexpr float kFloatSpacings = 6.0f;
-    constexpr float kLeastReachMetres = 200.0f;
-    const float fromOrigin = std::max({ std::abs(frame.Origin.X), std::abs(frame.Origin.Y), std::abs(frame.Origin.Z) })
-                           + std::max(frame.HalfExtents.X, frame.HalfExtents.Y);
-    const float reach = std::max(fromOrigin, kLeastReachMetres);
-    const float floatSpacing = std::nextafter(reach, std::numeric_limits<float>::infinity()) - reach;
-    const float eyeInFront = std::max(ApertureSignedDistance(frame, eye), 0.0f);
-    return std::min(kFloatSpacings * floatSpacing, 0.5f * eyeInFront);
-}
 } // namespace
 
 LinkedViewSurfaceInstance MakeLinkedViewSurface(const ApertureFrame& frame, const CameraRenderData& eye,
                                                 const LinkedViewSurfaceLook& look, std::uint32_t target)
 {
     LinkedViewSurfaceInstance surface;
-    Store(surface.Origin, frame.Origin + frame.Normal * PositionRoundingLift(frame, eye.Position));
-    Store(surface.Right, frame.Right * frame.HalfExtents.X);
-    Store(surface.Up, frame.Up * frame.HalfExtents.Y);
+    const ApertureFrame filled = SurfaceOverCut(frame);
+    Store(surface.Origin, filled.Origin);
+    Store(surface.Right, filled.Right * filled.HalfExtents.X);
+    Store(surface.Up, filled.Up * filled.HalfExtents.Y);
     surface.Target = target;
     surface.Color = UnitByte(look.FallbackColor.X) | (UnitByte(look.FallbackColor.Y) << 8)
                   | (UnitByte(look.FallbackColor.Z) << 16) | (255u << 24);
@@ -85,8 +73,7 @@ std::uint32_t LinkedViewFrame::AppendSurfacesIn(std::size_t record, const Render
     std::uint32_t withImage = 0;
     for (const LinkedView& linked : Views())
     {
-        // A view drawn without its optional work sheds the surfaces seen in it with its flat ones.
-        if (linked.Parent != record || linked.Outcome == LinkedViewOutcome::ParentNotDrawn)
+        if (linked.Parent != record)
             continue;
         const bool drawn = linked.Outcome == LinkedViewOutcome::Drawn;
         out.push_back(MakeLinkedViewSurface(linked.Near, view.Camera, Look,
@@ -135,8 +122,8 @@ LinkedViewDropReport LinkedViewFrame::FinishRecording()
         report.NoScratch += view.Outcome == LinkedViewOutcome::NoScratch ? 1u : 0u;
         report.ParentNotDrawn += view.Outcome == LinkedViewOutcome::ParentNotDrawn ? 1u : 0u;
     }
-    for (std::uint32_t dropped = 0; dropped < report.Dropped; ++dropped)
-        report.Started = Drops.Record() || report.Started;
-    report.Ended = Drops.EndPeriod();
+    const RepeatedFailureLog::Report period = Drops.EndPeriod(report.Dropped);
+    report.Started = period.Started;
+    report.Ended = period.Ended;
     return report;
 }

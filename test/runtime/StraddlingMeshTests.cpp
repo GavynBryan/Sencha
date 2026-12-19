@@ -369,7 +369,7 @@ TEST(StraddlingMeshes, AFrameWithAnActiveLinkReadiesTheClippedPipelinesBeforeAny
     (void)scene.Build();
     EXPECT_TRUE(scene.Table.LinksActive());
     EXPECT_TRUE(scene.Drawn({ kRoom }, scene.RoomEye).LinksActive());
-    EXPECT_FALSE(scene.Drawn({ kRoom }, scene.RoomEye).HasClippedItems());
+    EXPECT_FALSE(scene.Drawn({ kRoom }, scene.RoomEye).HasItemsDrawnInPart());
     EXPECT_TRUE(scene.CastBy({ kRoom }).LinksActive);
 
     (void)scene.Build({});
@@ -535,7 +535,7 @@ TEST(StraddlingMeshes, AFrameWithoutLinksBuildsNothingAndDrawsNothingClipped)
     EXPECT_TRUE(scene.Build({}).Empty());
     const RenderQueue queue = scene.Drawn({ kRoom }, scene.RoomEye);
     ASSERT_EQ(queue.Opaque().size(), 1u);
-    EXPECT_FALSE(queue.HasClippedItems());
+    EXPECT_FALSE(queue.HasItemsDrawnInPart());
     EXPECT_FALSE(queue.Opaque()[0].ClipPlane.has_value());
 }
 

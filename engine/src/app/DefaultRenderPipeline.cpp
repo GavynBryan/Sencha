@@ -378,6 +378,7 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const Storage
                 .Straddling = &Straddling,
                 .Visible = &visible,
                 .MaxLightImages = ReadMaxLightImages(Console),
+                .Outlines = &Outlines,
             },
             Views, LinkedViews, SkinnedPoses.get());
     }
@@ -388,6 +389,7 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const Storage
     Instrumentation->Stats->LightImageCandidates = images.Candidates;
     Instrumentation->Stats->LightImagesPacked = images.Packed;
     Instrumentation->Stats->LightImagesDropped = images.Dropped();
+    Instrumentation->Stats->LinkedOpeningsClosed = Extraction.OpeningsClosed();
     for (const RenderViewFrame& view : Views.Linked())
         Instrumentation->Stats->ParticlesDroppedFromLinkedViews +=
             view.Particles.ParticlesOverBudget + view.Particles.MeshParticlesOverBudget;

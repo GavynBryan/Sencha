@@ -14,6 +14,13 @@ public:
         std::uint32_t Periods = 0;
     };
 
+    // What to log for one period: the failure that opened an episode, or the episode a quiet period closed.
+    struct Report
+    {
+        bool Started = false;
+        std::optional<Episode> Ended;
+    };
+
     // True for the failure that opens an episode, the one worth logging in detail.
     [[nodiscard]] bool Record(std::uint64_t failures = 1)
     {
@@ -39,6 +46,13 @@ public:
         Current = {};
         Open = false;
         return ended;
+    }
+
+    // Records `failures` when there are any, then closes the period.
+    [[nodiscard]] Report EndPeriod(std::uint64_t failures)
+    {
+        const bool started = failures > 0 && Record(failures);
+        return Report{ .Started = started, .Ended = EndPeriod() };
     }
 
 private:

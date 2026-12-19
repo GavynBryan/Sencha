@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -35,6 +36,8 @@ struct OutlineFrame
     void Reset();
     // Sorts what extraction filled, and works out the draw order and screen bounds.
     void Finish(const Mat4& viewProjection);
+    // Cuts the openings of the main view's queue out of what is outlined, so a mask has the hole its mesh has.
+    void CutAtOpenings(std::span<const ApertureFrame> openings);
     // The screen bounds alone, for a host replaying these queues under another camera.
     void UpdateScreenBounds(const Mat4& viewProjection);
     [[nodiscard]] OutlineCompositeInputs CompositeInputs() const;

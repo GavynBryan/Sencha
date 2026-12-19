@@ -3188,3 +3188,20 @@ an arrival leaves out `CharacterCrouch` as it does `KinematicState`.
 
 `JointMotor` has an `Acceleration`, without end unless set, and `PhysicsJoint` a `motor_acceleration`, 5 unless
 set. `math/StoppingSpeed.h` is new.
+
+## v142
+
+A wall an opening lies on is cut away under it. `RenderQueueItem` gains `OpeningCutMask`, a bit mask,
+and `IsDrawnInPart()`; `RenderQueue` gains `CutAtOpening` and `OpeningCuts()`, and `OutlineFrame`
+`CutAtOpenings`. New: `render/OpeningCut.h`, whose fields name what `w` holds
+(`NormalAndHalfThickness`, `RightAndHalfExtent`, `UpAndHalfExtent`), and `BoxTouchesAperture` in
+`ApertureFrame.h`. `MeshPushConstants` gains `OpeningCutMask` after `Params` (112 to 116 bytes), and
+the view block an array of sixteen cuts (6608 to 7632 bytes), so a module's material shaders
+recompile; they are cut through `MeshOutput`, and the built-in forward shader cuts at the top of
+`main`. `EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 32 KiB and
+`ScratchWorldFloorBytes` to 401 KiB, `ScratchTag::LinkedViewSurfaces` charging the World pool instead
+of Optional. `LinkedViewExtractInputs` gains `Outlines`, `RenderStats` `LinkedOpeningsClosed` and
+`LinkedSurfacesMissing`, `RepeatedFailureLog` `Report` and `EndPeriod(failures)`, and captures are
+schema 17. Gone, with the depth bias of a linked view's surface: `LinkedViewSurfaceDepthBias`, the
+margins in `LinkedViewSurfacePushConstants` (96 to 88 bytes) and `FixedPointDepthStep`. No component,
+save, scene, cooked or wire format changes.

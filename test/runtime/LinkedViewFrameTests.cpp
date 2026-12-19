@@ -3,6 +3,7 @@
 #include "AllocationCounter.h"
 
 #include <render/LinkedViewFrame.h>
+#include <render/OpeningCut.h>
 
 #include <array>
 
@@ -163,15 +164,6 @@ TEST(LinkedViewFrame, AViewsSurfaceIsDrawnOnlyInTheViewItIsSeenIn)
     surfaces.clear();
     EXPECT_EQ(frame.AppendSurfacesIn(2, records[2], surfaces), 0u);
     EXPECT_TRUE(surfaces.empty());
-
-    // Drawn without its optional work, the first view sheds its flat apertures and the
-    // views inside it are not drawn: no surface of theirs is left to take unreserved scratch.
-    records[1].FlatApertures.clear();
-    inside->Outcome = LinkedViewOutcome::ParentNotDrawn;
-    missing->Outcome = LinkedViewOutcome::ParentNotDrawn;
-    surfaces.clear();
-    EXPECT_EQ(frame.AppendSurfacesIn(1, records[1], surfaces), 0u);
-    EXPECT_TRUE(surfaces.empty());
 }
 
 TEST(LinkedViewFrame, ASteadyFrameAllocatesNothing)
@@ -206,8 +198,9 @@ TEST(LinkedViewSurface, IsTheRectangleAndAFlatColour)
     EXPECT_EQ(flat.Target, kNoLinkedViewTarget);
     EXPECT_EQ(flat.Shape, LinkedViewSurfaceShape::Rectangle);
     EXPECT_FLOAT_EQ(flat.Origin[0], 2.0f);
-    EXPECT_NEAR(flat.Right[0], -1.0f, 1.0e-5f);
-    EXPECT_NEAR(flat.Up[1], 2.0f, 1.0e-5f);
+    const ApertureFrame filled = SurfaceOverCut(frame);
+    EXPECT_NEAR(flat.Right[0], -filled.HalfExtents.X, 1.0e-5f);
+    EXPECT_NEAR(flat.Up[1], filled.HalfExtents.Y, 1.0e-5f);
     EXPECT_EQ(flat.Color, 0xFF0080FFu);
     EXPECT_EQ(flat.ScreenLine[0], 0.0f);
     EXPECT_EQ(flat.ScreenLine[1], 0.0f);
@@ -258,14 +251,4 @@ TEST(LinkedViewSurface, AnEyeOutsideTheOpeningSeesTheRectangle)
                                   Vec3d{ 1.5f, 1.5f, 0.0f } })
         EXPECT_EQ(MakeLinkedViewSurface(frame, Eye(position, 0.0f), look).Shape, LinkedViewSurfaceShape::Rectangle)
             << position.X << "," << position.Z;
-}
-
-TEST(LinkedViewSurface, IsNeverDrawnPastTheEye)
-{
-    const ApertureFrame frame = Aperture(Vec3d{ 4000.0f, 1.5f, 0.0f }, 180.0f);
-    const CameraRenderData eye = Eye(Vec3d{ 4000.0f, 1.5f, 2.0f * ApertureTolerance::PlaneSide }, 0.0f);
-    const LinkedViewSurfaceInstance surface = MakeLinkedViewSurface(frame, eye, {});
-    ASSERT_EQ(surface.Shape, LinkedViewSurfaceShape::Rectangle);
-    EXPECT_GT(surface.Origin[2], 0.0f);
-    EXPECT_LT(surface.Origin[2], eye.Position.Z);
 }
