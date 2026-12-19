@@ -95,6 +95,7 @@
 #include <world/RuntimeWorld.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
+#include <app/FluidViewSystem.h>
 #include <app/JointBreakSystem.h>
 #include <app/LinkTraversalSystem.h>
 #include <movement/DilatedCharacterStepSystem.h>
@@ -1641,6 +1642,7 @@ int Engine::Run(Game& game)
     // After the game's systems, which is where physics is registered if at all.
     {
         PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>();
+        PhysicsWorld* simulation = physics != nullptr ? &physics->GetSimulation() : nullptr;
         if (physics != nullptr)
         {
             InstallPhysicsBackendRelocation(RuntimeWorldState->Entities(), physics->GetSimulation(),
@@ -1704,7 +1706,7 @@ int Engine::Run(Game& game)
             *RuntimeWorldState,
             LinkTraversalSystem::Services{
                 .Movers = physics != nullptr ? &physics->GetCharacterMovers() : nullptr,
-                .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,
+                .Physics = simulation,
                 .Bodies = physics != nullptr ? &physics->GetRigidBodies() : nullptr,
                 .Responses = EngineSystems.Get<ResponsesSystem>(),
                 .Streaming = [this] { return WorldStreaming(); },
@@ -1721,16 +1723,18 @@ int Engine::Run(Game& game)
             EngineSystems.After<DilatedCharacterStepSystem, LinkTraversalSystem>();
         CandidateEvaluatorState = std::make_unique<CandidateEvaluator>(
             *RuntimeWorldState, ContentState->Assets().CandidateOperations,
-            physics != nullptr ? &physics->GetSimulation() : nullptr, QueryDispatcherState.get());
+            simulation, QueryDispatcherState.get());
         // Here rather than beside the attachments, so particles collide with the
         // physics the game registered, if any.
         if (PresentsAWindow(Configuration))
         {
+            if (simulation != nullptr)
+                EngineSystems.Register<FluidViewSystem>(*simulation, PostEffectTypes, console.Registry());
             const PresentationSettingsSystem* presentation = EngineSystems.Get<PresentationSettingsSystem>();
             (void)RegisterParticleSystem(
                 EngineSystems, RuntimeWorldState->Entities(), ContentState->Assets().DataAssets, console.Registry(),
                 LoggingState,
-                ParticleSources{ .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,
+                ParticleSources{ .Physics = simulation,
                                  .Presentation = presentation != nullptr ? &presentation->Current() : nullptr,
                                  .Jobs = &Jobs(),
                                  .LocalCollision =

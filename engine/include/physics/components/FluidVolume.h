@@ -30,6 +30,22 @@ FluidVolume
     SENCHA_OPTIONAL
     SENCHA_TOOLTIP("How strongly the fluid slows a body turning in it.")
     float AngularDrag = 0.05f;
+
+    SENCHA_FIELD("fog_color")
+    SENCHA_COLOR
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("What distance fades into for an eye inside it.")
+    Vec<3> FogColor = Vec<3>(0.015f, 0.13f, 0.15f);
+
+    SENCHA_FIELD("fog_density")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("How fast what is seen from inside fades: at 0.3, half is gone after about two metres.")
+    float FogDensity = 0.3f;
+
+    SENCHA_FIELD("ripple")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("How far the view from inside sways, as a fraction of its height.")
+    float Ripple = 0.004f;
 };
 
 #if !defined(SENCHA_CODEGEN)

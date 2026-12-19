@@ -394,8 +394,8 @@ void VulkanDescriptorCache::WriteBindlessSlot(uint32_t slot, ImageHandle image, 
 {
     VkDescriptorImageInfo imgInfo{};
     imgInfo.sampler = sampler;
-    imgInfo.imageView = Images->GetView(image);
-    imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    imgInfo.imageView = Images->GetSampledView(image);
+    imgInfo.imageLayout = Images->GetSampledLayout(image);
 
     VkWriteDescriptorSet write{};
     write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;

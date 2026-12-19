@@ -713,8 +713,8 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
             SelectionOutlines.UpdateScreenBounds(camera.ViewProjection);
             RecordOutlineMask(between,
                               OutlineMaskAttachments{ .Mask = mask->Mask,
-                                                      .DepthView = target.Display.DepthView,
-                                                      .DepthFormat = target.Display.DepthFormat },
+                                                      .SceneDepth = { .View = target.Display.DepthView,
+                                                                      .Format = target.Display.DepthFormat } },
                               [&](const FrameContext& scope) {
                                   Forward.DrawOutlineMask(scope, camera, *MeshCache, *MaterialStore,
                                                           SkinnedMeshCacheRef, SelectionOutlines);

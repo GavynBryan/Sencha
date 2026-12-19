@@ -155,6 +155,11 @@ VulkanImageService::~VulkanImageService()
             vkDestroyImageView(Device, entry.View, nullptr);
             entry.View = VK_NULL_HANDLE;
         }
+        if (entry.DepthOnlyView != VK_NULL_HANDLE)
+        {
+            vkDestroyImageView(Device, entry.DepthOnlyView, nullptr);
+            entry.DepthOnlyView = VK_NULL_HANDLE;
+        }
         if (entry.Image != VK_NULL_HANDLE)
         {
             vmaDestroyImage(Allocator, entry.Image, entry.Allocation);
@@ -318,7 +323,7 @@ ImageHandle VulkanImageService::Create(const ImageCreateInfo& info)
         entry.Generation = 1;
     }
 
-    if (!CreateDefaultView(entry))
+    if (!CreateViews(entry, usage))
     {
         vmaDestroyImage(Allocator, entry.Image, entry.Allocation);
         entry.Image = VK_NULL_HANDLE;
@@ -330,26 +335,41 @@ ImageHandle VulkanImageService::Create(const ImageCreateInfo& info)
     return MakeHandle(index, entry.Generation);
 }
 
-bool VulkanImageService::CreateDefaultView(ImageEntry& entry)
+VkImageView VulkanImageService::CreateView(const ImageEntry& entry, VkImageAspectFlags aspects)
 {
     VkImageViewCreateInfo viewInfo{};
     viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     viewInfo.image = entry.Image;
     viewInfo.viewType = entry.ViewType;
     viewInfo.format = entry.Format;
-    viewInfo.subresourceRange.aspectMask = entry.AspectMask;
+    viewInfo.subresourceRange.aspectMask = aspects;
     viewInfo.subresourceRange.baseMipLevel = 0;
     viewInfo.subresourceRange.levelCount = entry.MipLevels;
     viewInfo.subresourceRange.baseArrayLayer = 0;
     viewInfo.subresourceRange.layerCount = entry.ArrayLayers;
 
-    const VkResult result = vkCreateImageView(Device, &viewInfo, nullptr, &entry.View);
+    VkImageView view = VK_NULL_HANDLE;
+    const VkResult result = vkCreateImageView(Device, &viewInfo, nullptr, &view);
     if (result != VK_SUCCESS)
-    {
         Log.Error("vkCreateImageView failed ({})", static_cast<int>(result));
+    return view;
+}
+
+bool VulkanImageService::CreateViews(ImageEntry& entry, VkImageUsageFlags usage)
+{
+    entry.View = CreateView(entry, entry.AspectMask);
+    if (entry.View == VK_NULL_HANDLE)
         return false;
-    }
-    return true;
+    const bool sampledDepth = (usage & VK_IMAGE_USAGE_SAMPLED_BIT) != 0
+        && entry.AspectMask == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT);
+    if (!sampledDepth)
+        return true;
+    entry.DepthOnlyView = CreateView(entry, VK_IMAGE_ASPECT_DEPTH_BIT);
+    if (entry.DepthOnlyView != VK_NULL_HANDLE)
+        return true;
+    vkDestroyImageView(Device, entry.View, nullptr);
+    entry.View = VK_NULL_HANDLE;
+    return false;
 }
 
 void VulkanImageService::Destroy(ImageHandle handle)
@@ -361,10 +381,12 @@ void VulkanImageService::Destroy(ImageHandle handle)
     // reused immediately (Create bumps the generation on next alloc, making
     // any surviving ImageHandle copies fail Resolve).
     const VkImageView   view  = entry->View;
+    const VkImageView   depthOnlyView = entry->DepthOnlyView;
     const VkImage       image = entry->Image;
     const VmaAllocation alloc = entry->Allocation;
 
     entry->View       = VK_NULL_HANDLE;
+    entry->DepthOnlyView = VK_NULL_HANDLE;
     entry->Image      = VK_NULL_HANDLE;
     entry->Allocation = VK_NULL_HANDLE;
 
@@ -373,7 +395,7 @@ void VulkanImageService::Destroy(ImageHandle handle)
 
     // Defer the physical destroy until the GPU has retired all command buffers
     // that could reference these handles.
-    DeletionQueue->EnqueueImageDestroy({ Device, Allocator, view, image, alloc });
+    DeletionQueue->EnqueueImageDestroy({ Device, Allocator, view, depthOnlyView, image, alloc });
 }
 
 VkImage VulkanImageService::GetImage(ImageHandle handle) const
@@ -386,6 +408,21 @@ VkImageView VulkanImageService::GetView(ImageHandle handle) const
 {
     const auto* entry = Resolve(handle);
     return entry ? entry->View : VK_NULL_HANDLE;
+}
+
+VkImageView VulkanImageService::GetSampledView(ImageHandle handle) const
+{
+    const auto* entry = Resolve(handle);
+    if (entry == nullptr)
+        return VK_NULL_HANDLE;
+    return entry->DepthOnlyView != VK_NULL_HANDLE ? entry->DepthOnlyView : entry->View;
+}
+
+VkImageLayout VulkanImageService::GetSampledLayout(ImageHandle handle) const
+{
+    const auto* entry = Resolve(handle);
+    const bool depth = entry != nullptr && (entry->AspectMask & VK_IMAGE_ASPECT_DEPTH_BIT) != 0;
+    return depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 }
 
 VkFormat VulkanImageService::GetFormat(ImageHandle handle) const

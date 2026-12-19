@@ -685,7 +685,8 @@ namespace EngineConsoleBuiltins
                 .DefaultValue = false,
                 .CurrentValue = false,
                 .Flags = CVarFlags::Archive,
-                .Help = "Takes the sudden pulse out of lights worn by bodies and slows their fades.",
+                .Help = "Takes the sudden pulse out of lights worn by bodies, slows their fades, and stills the "
+                        "sway of the view under a fluid.",
                 .Source = { "player settings" },
                 .OnChange = [world](const CVarChangeContext& ctx) {
                     if (AttachedLightState* state = world->TryGetResource<AttachedLightState>())

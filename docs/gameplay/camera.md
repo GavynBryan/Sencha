@@ -282,6 +282,21 @@ camera that leaves the hold out has its pitch pop for a frame or two around the 
 and nothing worse: the lean is taken off wherever the camera is placed once the body is
 drawn past.
 
+### Holding the eye off a surface
+
+`CameraClearance` (`camera/CameraClearance.h`), on a camera entity, is a plane the presented eye
+stays in front of by some distance. It is applied after the shake, bob, tilt and righting, so none of them carries
+the eye across, and before the eye is carried through a link. Like them it moves the view and not the camera.
+
+`KeepEyeClearOfFluid` (`camera/FluidClearance.h`) writes it for the surface of a
+[fluid volume](../physics/fluid-volumes.md), so a picture is never half under. A camera policy calls it
+each frame with where it places the eye and the point it watches. The distance keeps the near
+plane on one side however the camera is pitched, about 14 cm by default. The eye changes sides
+only when it is past the surface by that distance, so a swimmer bobbing at the surface does not flicker
+between the two, and it goes under only when the point it watches has too. In first person that
+point is the eye; for a boom it is the pivot, so an orbit camera stays above until the body is under. The
+horror template, whose cameras are placed by the level, does not call it.
+
 ### Where they apply
 
 Publishing the frame's presented view (below) advances the effects to the
@@ -290,7 +305,7 @@ frame's presentation time and sums them for the camera about to be drawn
 window presents. `CameraRenderDataSystem::Build` then composes the shake, bob and
 tilt into the pose it draws from, in the camera's own space (each is a
 `CameraViewOffset`, and they add), on top of what is left of a righting, and
-scales the field of view it projects with. The camera's transform is never written,
+scales the field of view it projects with, then holds the eye off any `CameraClearance`. The camera's transform is never written,
 so aiming, traces and anything else that reads it see the camera where the
 simulation put it. The frustum is built from the moved view, so culling agrees
 with what is drawn.

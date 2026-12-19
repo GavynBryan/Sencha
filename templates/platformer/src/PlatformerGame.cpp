@@ -13,6 +13,7 @@
 #include <movement/MovementRegistration.h>
 #include <participant/ParticipantLifecycle.h>
 #include <physics/PhysicsRegistration.h>
+#include <physics/PhysicsStepSystem.h>
 #include <world/RuntimeWorld.h>
 
 #include <SDL3/SDL.h>
@@ -103,6 +104,8 @@ void PlatformerGame::OnRegisterSystems(SystemRegisterContext& ctx)
         Logger& log = GetEngine().Logging().GetLogger<PlatformerGame>();
         OrbitCameraSystem& camera = ctx.Schedule.Register<OrbitCameraSystem>();
         camera.Log = &GetEngine().Logging().GetLogger<PlatformerGame>();
+        if (const PhysicsStepSystem* physics = ctx.Schedule.Get<PhysicsStepSystem>())
+            camera.Physics = &physics->GetSimulation();
         SessionPlayerSystem& players = ctx.Schedule.Register<SessionPlayerSystem>();
         players.Owner = &GetEngine();
         players.Log = &log;

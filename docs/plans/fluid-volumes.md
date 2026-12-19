@@ -48,7 +48,7 @@ corrects it (`movement/CharacterTickStep.h`).
 | The field is `buoyancy`, a ratio, not a density. | `RigidBody` already has `mass`. A `density` beside it reads as though it sets the mass, and it does not. Deriving density from mass over volume fails for the default: a body with no authored mass takes the backend's default density, which is water's, so every default prop would hover. |
 | Buoyancy uses Jolt's own `Body::ApplyBuoyancyImpulse` behind the facade. | It computes the submerged volume and the centre of buoyancy for every shape we have and for the hulls Stage 5 of the physics plan adds, so a tilted box rights itself with no authored float points. |
 | The camera's eye is above or below the surface, never across it. | Owner, 2026-12-19. Clipping the underwater effect at the waterline costs almost nothing on the GPU (section 3), but a person floating at a surface does not perceive a split view, and the split needs a meniscus line, two fog states in one frame and a flat surface to hold up. |
-| The band rule is an engine helper. What a camera does with it is template and game code. | `docs/gameplay/camera.md`: camera policy is game code. The helper is pure arithmetic. |
+| The band rule is an engine helper. What a camera does with it is template and game code. | `docs/gameplay/camera.md`: camera policy is game code. The helper decides nothing a template cannot overrule. |
 | Refraction is required. | Owner, 2026-12-19. It is its own stage because it needs a copy of the drawn scene that the renderer does not take today, and it is the part whose cost on the Intel iGPU is least certain. |
 | The surface is flat. Motion comes from normal maps. | A flat surface matches the single plane buoyancy and immersion use, and the material vertex stage is the engine's and fixed (`docs/renderer/material-shaders.md`). |
 
@@ -135,7 +135,7 @@ These restate repository rules where this work is most likely to break them.
   value that feeds either (`physics-overhaul.md`, Stage 1a).
 - **Firewall.** Jolt stays inside `engine/src/physics/`. ctest `physics_isolation`.
 - **Layering.** `camera/` may not include `movement/`, `controller/` or `input/`
-  (`check_engine_layering.sh`). The band helper takes numbers, not components.
+  (`check_engine_layering.sh`). The rule for which side of the band an eye is on takes numbers, not components.
 - **Existing content behaves the same** unless a stage lists the change.
 - **Never write "phase"** for anything but the engine's `FramePhase`.
 - **Module ABI.** A stage that changes a public header takes main's
@@ -354,7 +354,7 @@ Publish `depthIndex`, and put the two numbers that turn a depth into a distance 
 free 32 bytes of the post push block. Depth is reversed (`docs/renderer/depth.md`):
 take the conversion from `clip_depth.glsli`, never write it out.
 
-**The effect.** `sencha.underwater`, a Scene-domain effect, so it works in linear light
+**The effect.** `sencha.submerged`, a Scene-domain effect, so it works in linear light
 and never touches the UI. One pass: fog toward `fog_color` by distance, a tint, and a
 slow ripple of the sample position. Its order puts it before bloom, so distant lights
 are dimmed before they bloom; that means moving bloom off `INT16_MIN` or ordering
@@ -362,26 +362,24 @@ around it, decided when built. The ripple honours `render.reduced_flashing`.
 
 **Who turns it on.** `FluidViewSystem`, in the frame update after the presented frame
 is published. For each presented view it calls `QueryFluidAt` at the presented eye,
-which is the eye after a world link has carried it, and holds a contribution for that
-view's subject at weight 1 with the volume's look, or lets it go. It depends on
+which is the eye after a world link has carried it, and holds a contribution at weight 1
+with the volume's look, or lets it go. It depends on
 `physics/` and `render/post/` and on nothing of movement.
 
-**The band helper.** `KeepEyeOutOfBand` in `engine/include/camera/`: given the eye
-height a camera wants, the surface height, the band's half height and which side the
-eye was on last frame, it answers the height to use and the side. The eye changes side
-only once it wants to be past the far edge of the band, which is the hysteresis that
-stops a bobbing swimmer from flickering. The half height is the near plane's half
-height plus a margin: about 9 cm at the default near plane of 0.1 m and 70 degrees.
-A second small function gives that number from a `CameraComponent`.
+**The band helper.** A camera carries a `CameraClearance`: a plane its presented eye stays
+in front of by some distance, applied after shake, bob and tilt, so none of them can carry
+the eye across and no effect needs to know about fluid. `KeepEyeClearOfFluid` in
+`engine/include/camera/` writes it, given where the camera policy places the eye and the
+point it watches. The eye changes side only once both are past the surface by the band's
+half height, which is the hysteresis that stops a bobbing swimmer from flickering. The half
+height is the distance from the eye to the near plane's top edge plus 2 cm, so it holds at any pitch: about
+14 cm at the default near plane of 0.1 m and 70 degrees.
 
 **Templates.**
 
-- First person (`fps`, `arena`): the camera system asks `QueryFluidAt` near the eye and
-  applies the helper to the eye's height. Camera bob is scaled down near the surface so
-  it cannot carry the eye across.
-- Orbit (`platformer`): while the subject's eye point is above the surface, the boom's
-  end is kept above the band; once the subject is submerged the camera may follow it
-  under, through the same helper.
+- First person (`fps`, `arena`): the eye is also the point it watches.
+- Orbit (`platformer`): the point it watches is the boom's pivot, so the camera stays above
+  until the body is under, and may then follow it.
 - Fixed (`horror`): nothing. An authored camera is where the level put it.
 
 **Loss Function** copies the first-person rule into its `PawnCameraSystem` and tunes

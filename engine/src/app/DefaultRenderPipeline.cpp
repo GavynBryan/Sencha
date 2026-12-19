@@ -515,8 +515,11 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     ExtractDebugLines(world, DebugLines);
     if (PostEffects != nullptr)
+    {
         ExtractPostEffects(world, presented.Camera, *PostEffects, ctx.Runtime.GetCurrentFrame().WallTime.Elapsed,
                            PostEffectsThisFrame);
+        PostEffectsThisFrame.Projection = presented.ProjectionMatrix;
+    }
 
     if (Log != nullptr)
     {

@@ -111,6 +111,7 @@ DrawFrameScheduled                                           [FramePhase 12, aft
       vkCmdEndRendering
       session end: scene -> SHADER_READ_ONLY_OPTIMAL
     RecordPostPhase                                          [features open their own scopes]
+      depth barrier -> DEPTH_STENCIL_READ_ONLY_OPTIMAL       [tested against and sampled]
       for each Post feature scoped to this presentation: OnDraw
     RecordSwapchainPhases
       barrier: swapchain image -> COLOR_ATTACHMENT_OPTIMAL

@@ -146,7 +146,8 @@ namespace
     // what orders these accesses after the last writes. That needs a first scope
     // naming those writes: TOP_OF_PIPE names no stage, which would leave the
     // dependency empty.
-    ScopeDepth PrepareScopeDepth(VkCommandBuffer cmd, PresentationTarget& target, VkExtent2D extent)
+    ScopeDepth PrepareScopeDepth(VkCommandBuffer cmd, PresentationTarget& target, VkExtent2D extent,
+                                 DepthUse use = DepthUse::Attachment)
     {
         VulkanDepthTarget* depth = target.Depth();
         if (depth == nullptr)
@@ -158,12 +159,12 @@ namespace
             target.DepthLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
         // A rendering scope's attachments have to agree with the layout the image is
-        // actually in, so the whole attachment takes the one DepthAttachmentLayout.
+        // actually in, so the whole attachment takes the one DepthLayoutFor the use.
         const bool hasStencil = depth->HasStencil();
         if (depth->GetImage() != VK_NULL_HANDLE)
         {
-            VulkanBarriers::OrderDepthAttachment(cmd, depth->GetImage(), hasStencil, target.DepthLayout);
-            target.DepthLayout = VulkanBarriers::DepthAttachmentLayout(hasStencil);
+            VulkanBarriers::OrderDepth(cmd, depth->GetImage(), hasStencil, target.DepthLayout, use);
+            target.DepthLayout = VulkanBarriers::DepthLayoutFor(use, hasStencil);
         }
         return { depth->GetView(), depth->GetFormat(), hasStencil && depth->GetView() != VK_NULL_HANDLE };
     }
@@ -770,9 +771,14 @@ void Renderer::RecordPostPhase(const FrameContext& context, const AcquiredPresen
         return;
     const PhaseTiming timing(Services, context.Cmd, GpuScope::PhasePost,
                              presentation.Id == Frames.PrimaryPresentation());
-    // The scene's depth, ordered after its writes, for a feature that tests against it.
-    const ScopeDepth depth = PrepareScopeDepth(context.Cmd, *presentation.Target, presentation.Extent);
+    // The scene's depth, ordered after its writes, for a feature that tests against it or samples it.
+    const ScopeDepth depth =
+        PrepareScopeDepth(context.Cmd, *presentation.Target, presentation.Extent, DepthUse::ReadOnly);
     FrameContext post = context;
+    post.DepthUsage = DepthUse::ReadOnly;
+    if (context.SceneColorBindless != UINT32_MAX && depth.View != VK_NULL_HANDLE)
+        post.SceneDepthBindless = presentation.Target->Depth()->AcquireBindless(
+            *Services.Descriptors, Services.Samplers->GetNearestClamp());
     post.DepthView = depth.View;
     post.DepthFormat = depth.Format;
     post.StencilFormat = depth.HasStencil ? depth.Format : VK_FORMAT_UNDEFINED;

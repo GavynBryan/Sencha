@@ -70,9 +70,28 @@ A floating body that has stopped bobbing goes to sleep and costs nothing. Moving
 changing its fields or removing it wakes the bodies in it. One authored `asleep` under the
 surface stays there until something touches it.
 
+## What it does to a view
+
+While the presented eye is inside a volume, `FluidViewSystem` (`app/FluidViewSystem.h`) holds the
+[submerged effect](../renderer/post-effects.md#the-submerged-effect) with the volume's look:
+
+| Field | Meaning |
+|---|---|
+| `fog_color` | The colour distance fades into, in linear light. |
+| `fog_density` | How much is lost a metre: `exp(-fog_density * d)` of the light is left after `d` metres, and more of the fluid's own colour, which carries furthest. |
+| `ripple` | How far the picture sways, as a fraction of its height. None under `render.reduced_flashing`. |
+
+The eye is the one the frame is drawn from, after shakes and links. Nothing is drawn for a dry one.
+
+A view is wholly above the surface or wholly under it. The game's camera policy calls
+`KeepEyeClearOfFluid`, which holds the presented eye off the surface
+([camera.md](../gameplay/camera.md#holding-the-eye-off-a-surface)). A fixed camera is left where the
+level put it.
+
 ## Limits
 
-- A fluid volume does not continue through a world link.
+- A fluid volume does not continue through a world link, and a room seen through one takes the
+  main view's fluid (`docs/deferred.md`, "A linked view of another fluid").
 - Its surface is flat and does not move by itself. Moving or turning the entity moves it.
   Scaling it after its body exists does not resize what holds the fluid, as with any
   sensor, so a volume that rises is one that moves up.

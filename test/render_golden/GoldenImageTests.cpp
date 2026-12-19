@@ -380,6 +380,12 @@ TEST(GoldenImage, ASceneEffectRunsBeforeTheTransform)
     CheckScene({ .Name = "post_displace", .Map = "levels/shadow_probe", .ExtraArgs = "+set render_host.post.displace 1" });
 }
 
+// What is near keeps its light and what is far takes the fluid's colour, from the scene's own depth.
+TEST(GoldenImage, ASubmergedViewFadesWithDistance)
+{
+    CheckScene({ .Name = "post_submerged", .Map = "levels/shadow_probe", .ExtraArgs = "+set render_host.post.submerged 1" });
+}
+
 // The scanlines and the bent edges cross the authored UI as they cross the scene.
 TEST(GoldenImage, AScreenEffectRunsOverTheApplicationUi)
 {

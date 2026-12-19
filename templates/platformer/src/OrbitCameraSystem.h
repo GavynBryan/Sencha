@@ -10,6 +10,7 @@
 #include <span>
 
 class Logger;
+class PhysicsWorld;
 class World;
 struct FrameUpdateContext;
 
@@ -60,6 +61,8 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
 struct OrbitCameraSystem
 {
     Logger* Log = nullptr;
+    // What holds the fluid the camera stays out of until the body is under; none in a game without physics.
+    const PhysicsWorld* Physics = nullptr;
 
     void FrameUpdate(FrameUpdateContext& ctx);
 

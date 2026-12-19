@@ -3,6 +3,7 @@
 #include <graphics/vulkan/RenderScope.h>
 
 #include <graphics/vulkan/VulkanSamplerCache.h>
+#include <render/CameraProjection.h>
 
 #include <algorithm>
 #include <array>
@@ -22,19 +23,7 @@ void RecordOutlineMask(const FrameContext& frame, const OutlineMaskAttachments& 
     desc.Color.View = attachments.Mask.ColorView;
     desc.Color.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     desc.ColorFormat = kOutlineMaskFormat;
-    // Read only: the mask tests against the scene's depth and writes none, and a
-    // store would count as a write a later reader in the phase must be ordered after.
-    desc.Depth.View = attachments.DepthView;
-    desc.Depth.LoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-    desc.Depth.StoreOp = VK_ATTACHMENT_STORE_OP_NONE;
-    desc.DepthFormat = attachments.DepthFormat;
-    if (attachments.StencilFormat != VK_FORMAT_UNDEFINED)
-    {
-        desc.Stencil.View = attachments.DepthView;
-        desc.Stencil.LoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-        desc.Stencil.StoreOp = VK_ATTACHMENT_STORE_OP_NONE;
-        desc.StencilFormat = attachments.StencilFormat;
-    }
+    AttachDepthToRead(desc, attachments.SceneDepth);
     desc.Phase = RenderPhase::Post;
     const RenderScope scope(frame, desc);
     draw(scope.Context());
@@ -56,11 +45,6 @@ VkRect2D OutlineScissorFor(const OutlineCompositeInputs& outlines, VkExtent2D ex
     return VkRect2D{ { static_cast<std::int32_t>(std::floor(left)), static_cast<std::int32_t>(std::floor(top)) },
                      { static_cast<std::uint32_t>(std::ceil(right) - std::floor(left)),
                        static_cast<std::uint32_t>(std::ceil(bottom) - std::floor(top)) } };
-}
-
-std::array<float, 4> OutlineDepthTermsOf(const Mat4& projection)
-{
-    return { projection[2][2], projection[2][3], projection[3][2], projection[3][3] };
 }
 
 void OutlineStyleImage::Setup(const RendererServices& services)
@@ -172,10 +156,7 @@ std::optional<OutlineMaskAttachments> OutlineMaskTargets::Begin(const FrameConte
     Tiles = OutlineTileTargets{ .Marked = *marked, .Near = *near };
 
     MaskBindless = mask->BindlessIndex;
-    return OutlineMaskAttachments{ .Mask = *mask,
-                                   .DepthView = frame.DepthView,
-                                   .DepthFormat = frame.DepthFormat,
-                                   .StencilFormat = frame.StencilFormat };
+    return OutlineMaskAttachments{ .Mask = *mask, .SceneDepth = DepthToReadOf(frame) };
 }
 
 void PublishOutlineComposite(const FrameContext& frame, ScenePostState& post, OutlineTilePass& tilePass,
@@ -193,7 +174,7 @@ void PublishOutlineComposite(const FrameContext& frame, ScenePostState& post, Ou
     post.OutlineStyleBindless = targets.StyleBindless;
     post.OutlineTilesBindless = tiles;
     post.OutlineMaxWidthPixels = outlines.MaxWidthPixels;
-    post.OutlineDepthTerms = OutlineDepthTermsOf(projection);
+    post.OutlineDepthTerms = DepthTermsOf(projection);
     post.OutlineScissor = scissor;
 }
 

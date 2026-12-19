@@ -2,8 +2,10 @@
 
 #include <render/post/CrtEffect.h>
 #include <render/post/PostEffectCatalog.h>
+#include <render/post/SubmergedEffect.h>
 #include <shaders/kSenchaCrtFragSpv.h>
 #include <shaders/kSenchaFadeFragSpv.h>
+#include <shaders/kSenchaSubmergedFragSpv.h>
 
 #include <cstdint>
 #include <limits>
@@ -11,12 +13,18 @@
 
 void RegisterEnginePostEffects(PostEffectCatalog& catalog)
 {
-    // First among scene effects, so it spreads the scene's own light.
+    // First among scene effects, so a light the fluid dims blooms dimmed.
+    (void)catalog.Register(PostEffectDesc{
+        .Name = kSubmergedEffectName,
+        .FragmentSpirv = std::span<const std::uint32_t>(kSenchaSubmergedFragSpv, kSenchaSubmergedFragSpvWordCount),
+        .Domain = PostEffectDomain::Scene,
+        .Order = std::numeric_limits<std::int16_t>::min(),
+    });
     (void)catalog.Register(PostEffectDesc{
         .Name = "sencha.bloom",
         .FragmentSpirv = {},
         .Domain = PostEffectDomain::Scene,
-        .Order = std::numeric_limits<std::int16_t>::min(),
+        .Order = kBloomOrder,
         .Kind = PostEffectKind::Bloom,
     });
     // Last among display effects, so a fade covers what they drew.

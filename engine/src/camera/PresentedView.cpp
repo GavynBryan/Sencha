@@ -1,6 +1,7 @@
 #include <camera/PresentedView.h>
 
 #include <camera/CameraBobState.h>
+#include <camera/CameraClearance.h>
 #include <camera/CameraFovScale.h>
 #include <camera/CameraRightingState.h>
 #include <camera/CameraShake.h>
@@ -62,6 +63,10 @@ PresentedView PresentCameraView(const World& world,
         .FovYRadians = std::clamp(component.FovYRadians * (fovScale != nullptr ? fovScale->ScaleFor(camera) : 1.0f),
                                   ToRadians(1.0f), ToRadians(179.0f)),
     };
+    const CameraClearance* clearance = world.TryGetIfRegistered<CameraClearance>(camera);
+    const Vec3d clear = clearance != nullptr ? HoldClear(*clearance, view.Pose.Position) : view.Pose.Position;
+    const bool held = clear != view.Pose.Position;
+    view.Pose.Position = clear;
     const std::optional<ResolvedLinkEnd> entered = EndTheEyeIsThrough(world, rig, rigAnchor, view.Pose.Position);
     if (entered)
     {
@@ -69,7 +74,7 @@ PresentedView PresentCameraView(const World& world,
         view.CarriedThrough = entered->Link->Id;
         view.CarriedOutOf = OtherSide(entered->Side);
     }
-    if (entered || !lean.IsSettled())
+    if (entered || held || !lean.IsSettled())
         view.Offset = MeasuredFrom(placed, view.Pose);
     else if (!offset.IsIdentity())
         view.Offset = CameraViewOffsetTransform(offset);

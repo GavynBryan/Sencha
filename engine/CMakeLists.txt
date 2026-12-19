@@ -38,6 +38,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/AudioCaptionComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/AudioSourceComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraBob.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraClearance.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraExclusion.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraSubject.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraTilt.h"
@@ -385,6 +386,16 @@ if(SENCHA_ENABLE_VULKAN)
         OUT_HEADER _sencha_fade_frag_header
     )
     sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_submerged.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _sencha_submerged_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_sencha_submerged_frag_spv}"
+        VAR_NAME kSenchaSubmergedFragSpv
+        OUT_HEADER _sencha_submerged_frag_header
+    )
+    sencha_compile_shader(
         SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_crt.frag.glsl"
         STAGE frag
         OUTPUT_SPV _sencha_crt_frag_spv
@@ -603,6 +614,7 @@ if(SENCHA_ENABLE_VULKAN)
         "${_fullscreen_vert_header}"
         "${_output_present_frag_header}"
         "${_sencha_fade_frag_header}"
+        "${_sencha_submerged_frag_header}"
         "${_sencha_crt_frag_header}"
         "${_outline_mask_vert_header}"
         "${_outline_mask_frag_header}"

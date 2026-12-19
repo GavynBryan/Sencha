@@ -8,7 +8,8 @@ class World;
 struct CameraComponent;
 
 // The view a camera is drawn with this frame. Its pose is leaned as a tilted crossing
-// left it, then moved by its presented shake, bob and tilt. If that moves the eye through
+// left it, then moved by its presented shake, bob and tilt and held off its
+// CameraClearance. If that moves the eye through
 // a link, the pose is carried through it. Its vertical field of view is scaled by its
 // presented pulses and held within what the renderer projects.
 //

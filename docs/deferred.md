@@ -1034,16 +1034,15 @@ described in `docs/navigation/runtime.md`, "Agents".
   `PresentationLifetimeSystem`; they are cosmetic and local, so they do not count
   toward this trigger for the simulation's leases.
 
-## Scene depth in post effects
+## A linked view of another fluid
 
-- **What:** `post_effect.glsli` declares `depthIndex`, which stays `0xFFFFFFFF`.
-  `PostEffectDesc` has no declared inputs, since every input is in the fixed push block.
-- **Where:** `engine/src/graphics/vulkan/PostEffectChain.cpp`,
-  `engine/include/graphics/vulkan/VulkanDepthTarget.h`.
-- **Impact:** an effect cannot read depth, so no depth of field or fog.
-- **Trigger:** the first effect that samples depth. Give the presentation's depth
-  `SAMPLED` usage, a depth-aspect view registered through the descriptor cache, and a
-  barrier into a read layout around the chain.
+- **What:** a room seen through a world link takes the main view's fluid: submerged, the far
+  room is fogged as if the fluid went on through the link, and from a dry room a flooded one
+  is seen clear.
+- **Where:** `FluidViewSystem` (`engine/src/app/FluidViewSystem.cpp`) holds one look for the
+  presented view, and linked views run no post effects.
+- **Trigger:** the first level that joins a dry room to a flooded one by a link. The look then
+  belongs to each linked view, applied where its picture is drawn into the main one.
 
 ## Authored post effects
 
@@ -2586,15 +2585,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `ParticlePass` and `particle_billboard.frag.glsl`; the scene depth is
   `VulkanDepthTarget`.
 - **Missing prerequisite:** a scene depth the main colour phase can sample. The
-  depth target is created with attachment usage only, and `MainColor` is one
-  scope in which the forward pass writes depth and the particle feature then
-  tests against it; sampling it there means a copy of the depth after the opaque
-  surfaces, or ending the scope, moving the depth to a read-only layout and
-  reopening it, which is a change to the forward renderer's pass structure. It
-  shares the first step with "Scene depth in post effects" above.
-- **Trigger:** that entry landing (the presentation's depth gaining sampled usage
-  and a read layout), or the forward renderer splitting its opaque and blended
-  halves. Then a per-emitter `soft` distance, read in the fragment shader against
+  presentation's depth can be sampled, and is after the scene is drawn, but
+  `MainColor` is one scope in which the forward pass writes depth and the particle
+  feature then tests against it. Sampling it there means ending the scope after the
+  opaque surfaces and reopening it with the depth read only (`DepthUse::ReadOnly`),
+  which is a change to the forward renderer's pass structure.
+- **Trigger:** the forward renderer splitting its opaque and blended halves. Then a per-emitter `soft` distance, read in the fragment shader against
   the sampled depth.
 
 ## Mesh particles lit by the scene's lights

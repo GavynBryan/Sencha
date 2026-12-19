@@ -10,6 +10,7 @@
 #include <graphics/vulkan/FrameImageCapture.h>
 #include <graphics/vulkan/PipelineVariantSet.h>
 #include <graphics/vulkan/UiTextureResidency.h>
+#include <graphics/vulkan/VulkanBarriers.h>
 #include <graphics/vulkan/VulkanFrameService.h>
 #include <vulkan/vulkan.h>
 
@@ -124,7 +125,7 @@ struct ScenePostState
     std::uint32_t OutlineTilesBindless = UINT32_MAX;
     float OutlineMaxWidthPixels = 0.0f;
     // The view's projection rows the composite reads to keep its outline behind
-    // whatever stands in front of the object (OutlineDepthTermsOf).
+    // whatever stands in front of the object (DepthTermsOf).
     std::array<float, 4> OutlineDepthTerms{};
     // Where the composite can land: the highlighted objects' bounds on screen.
     VkRect2D OutlineScissor{};
@@ -144,6 +145,8 @@ struct FrameContext
     VkFormat TargetFormat = VK_FORMAT_UNDEFINED;
     VkImageView DepthView = VK_NULL_HANDLE;
     VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
+    // What the image behind DepthView is laid out for.
+    DepthUse DepthUsage = DepthUse::Attachment;
     // The stencil aspect of the same attachment, or UNDEFINED when the depth
     // format has none. Every pipeline recording into this scope must declare
     // it: dynamic rendering requires the pipeline's attachment formats to match
@@ -155,6 +158,8 @@ struct FrameContext
     // the scene scope closes. UINT32_MAX until then, and on a frame with none.
     std::uint32_t SceneColorBindless = UINT32_MAX;
     VkExtent2D SceneExtent{};
+    // Its depth, in the Post phase only. UINT32_MAX elsewhere, where it is written to.
+    std::uint32_t SceneDepthBindless = UINT32_MAX;
     // In the Screen phase only: what Output and the application UI drew, and the
     // presentation's image, which a feature there must write in full.
     std::uint32_t ScreenSourceBindless = UINT32_MAX;

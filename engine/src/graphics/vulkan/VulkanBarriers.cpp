@@ -87,21 +87,36 @@ namespace VulkanBarriers
         TransitionImage(commandBuffer, t);
     }
 
-    VkImageLayout DepthAttachmentLayout(bool hasStencil)
+    VkImageLayout DepthLayoutFor(DepthUse use, bool hasStencil)
     {
+        if (use == DepthUse::ReadOnly)
+            return VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
         return hasStencil ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
     }
 
-    void OrderDepthAttachment(VkCommandBuffer commandBuffer, VkImage image, bool hasStencil, VkImageLayout oldLayout)
+    void OrderDepth(VkCommandBuffer commandBuffer, VkImage image, bool hasStencil, VkImageLayout oldLayout,
+                    DepthUse next)
     {
+        constexpr VkPipelineStageFlags2 kTests =
+            VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        const bool wasSampled = oldLayout == DepthLayoutFor(DepthUse::ReadOnly, hasStencil);
         ImageTransition t{};
         t.Image = image;
         t.OldLayout = oldLayout;
-        t.NewLayout = DepthAttachmentLayout(hasStencil);
-        t.SrcStage = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-        t.DstStage = t.SrcStage;
+        t.NewLayout = DepthLayoutFor(next, hasStencil);
+        t.SrcStage = wasSampled ? kTests | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT : kTests;
         t.SrcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-        t.DstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        t.DstStage = kTests;
+        t.DstAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+        if (next == DepthUse::ReadOnly)
+        {
+            t.DstStage |= VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+            t.DstAccess |= VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+        }
+        else
+        {
+            t.DstAccess |= VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        }
         t.AspectMask = hasStencil ? (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) : VK_IMAGE_ASPECT_DEPTH_BIT;
         TransitionImage(commandBuffer, t);
     }

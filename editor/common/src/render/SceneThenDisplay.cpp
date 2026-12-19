@@ -8,7 +8,8 @@
 void OrderViewDepthAccess(VkCommandBuffer cmd, VkImage depth, VkFormat format)
 {
     const bool hasStencil = FormatHasStencil(format);
-    VulkanBarriers::OrderDepthAttachment(cmd, depth, hasStencil, VulkanBarriers::DepthAttachmentLayout(hasStencil));
+    VulkanBarriers::OrderDepth(cmd, depth, hasStencil, VulkanBarriers::DepthLayoutFor(DepthUse::Attachment, hasStencil),
+                               DepthUse::Attachment);
 }
 
 void RecordSceneThenDisplay(const FrameContext& frame, const SceneDisplayTargets& targets, VkClearColorValue clear,

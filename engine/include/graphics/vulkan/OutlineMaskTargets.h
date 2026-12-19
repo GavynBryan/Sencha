@@ -1,6 +1,7 @@
 #pragma once
 
 #include <graphics/vulkan/OutlineTilePass.h>
+#include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/RenderTargetSession.h>
 #include <graphics/vulkan/RenderTargetStore.h>
@@ -21,9 +22,7 @@ inline constexpr VkFormat kOutlineMaskFormat = VK_FORMAT_R32_SFLOAT;
 struct OutlineMaskAttachments
 {
     RenderTargetView Mask;
-    VkImageView DepthView = VK_NULL_HANDLE;
-    VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
-    VkFormat StencilFormat = VK_FORMAT_UNDEFINED;
+    DepthToRead SceneDepth;
 };
 
 // Opens the mask's scope -- cleared, testing against the scene's depth and writing
@@ -35,10 +34,6 @@ void RecordOutlineMask(const FrameContext& frame, const OutlineMaskAttachments& 
 // Where the composite can land for this camera's screen bounds, in `extent` pixels.
 // Empty when nothing outlined is on screen.
 [[nodiscard]] VkRect2D OutlineScissorFor(const OutlineCompositeInputs& outlines, VkExtent2D extent);
-
-// The projection's depth and w rows, which the composite needs to move a depth by a
-// distance in either a perspective or an orthographic view.
-[[nodiscard]] std::array<float, 4> OutlineDepthTermsOf(const Mat4& projection);
 
 // What a host drew this frame's outlines into, for the composite to read.
 struct OutlineCompositeTargets

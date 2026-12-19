@@ -27,6 +27,7 @@
 #include <render/post/PostEffectCatalog.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/post/PostEffectContributions.h>
+#include <render/post/SubmergedEffect.h>
 #include <shaders/kGoldenDisplaceFragSpv.h>
 #include <shaders/kGoldenParamsEmitFragSpv.h>
 #include <ui/UiService.h>
@@ -279,12 +280,13 @@ private:
 struct PostEffectFigureSystem
 {
     PostEffectFigureSystem(Engine& engine, const double& fade, const double& displace, const double& bloom,
-                           const double& crt, const PostEffectId& displaceEffect)
+                           const double& crt, const double& submerged, const PostEffectId& displaceEffect)
         : EnginePtr(&engine)
         , Fade(fade)
         , Displace(displace)
         , Bloom(bloom)
         , Crt(crt)
+        , Submerged(submerged)
         , DisplaceEffect(displaceEffect)
     {
     }
@@ -305,6 +307,9 @@ struct PostEffectFigureSystem
         hold(DisplaceEffect, Displace, {});
         hold(EnginePtr->PostEffects().Find("sencha.bloom"), Bloom, { 0.6f, 1.0f, 1.0f });
         hold(EnginePtr->PostEffects().Find(kCrtEffectName), Crt, CrtEffectParams{}.ToParams());
+        // Two metres under, and still: a sway follows the wall clock, which no reference could hold.
+        const SubmergedEffectParams fluid{ .FogColor = { 0.015f, 0.13f, 0.15f }, .FogDensity = 0.3f, .Depth = 2.0f };
+        hold(EnginePtr->PostEffects().Find(kSubmergedEffectName), Submerged, fluid.ToParams());
     }
 
     Engine* EnginePtr = nullptr;
@@ -312,6 +317,7 @@ struct PostEffectFigureSystem
     const double& Displace;
     const double& Bloom;
     const double& Crt;
+    const double& Submerged;
     const PostEffectId& DisplaceEffect;
     PresentationWriterId Writer;
 };
@@ -832,6 +838,17 @@ public:
             .OnChange = [this](const CVarChangeContext& ctx) { PostCrt = std::get<double>(ctx.NewValue); },
         });
         engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.post.submerged",
+            .Owner = "render_host",
+            .Type = CVarType::Double,
+            .DefaultValue = 0.0,
+            .CurrentValue = 0.0,
+            .Flags = CVarFlags::Transient,
+            .Help = "Weight of the engine's submerged effect, for the post effect goldens.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { PostSubmerged = std::get<double>(ctx.NewValue); },
+        });
+        engine.Console().Registry().RegisterCVar({
             .Name = "render_host.ui",
             .Owner = "render_host",
             .Type = CVarType::String,
@@ -937,7 +954,8 @@ public:
 
     void OnRegisterSystems(SystemRegisterContext& ctx) override
     {
-        ctx.Schedule.Register<PostEffectFigureSystem>(GetEngine(), PostFade, PostDisplace, PostBloom, PostCrt, DisplaceEffect);
+        ctx.Schedule.Register<PostEffectFigureSystem>(GetEngine(), PostFade, PostDisplace, PostBloom, PostCrt,
+                                                      PostSubmerged, DisplaceEffect);
         ctx.Schedule.Register<ScriptedCameraPathSystem>(Camera, ScriptedCamera);
         ctx.Schedule.Register<CameraPoseSystem>(Camera, Pose);
         ctx.Schedule.Register<UiHostSystem>(GetEngine(), UiPackagePath, Picture);
@@ -981,6 +999,7 @@ private:
     double PostDisplace = 0.0;
     double PostBloom = 0.0;
     double PostCrt = 0.0;
+    double PostSubmerged = 0.0;
     PostEffectId DisplaceEffect;
     std::string UiPackagePath;
     ParticleFigure Particles;

@@ -3228,3 +3228,15 @@ volume now sinks through it more slowly than it fell. `FluidVolume` gains `densi
 `WakeBodiesNear` and `GetWorldBounds`; `FluidQuery.h` gains `FluidPrecedes`. `physics/FluidBuoyancy.h` is new, owned by `PhysicsStepSystem`. Scene and save
 JSON read a record without the new fields at their defaults, so neither format changes; both components' schema
 fingerprints change, so cooked scenes holding one are recooked. Nothing new is replicated.
+
+## v146
+
+A view can be under a fluid. `FluidVolume` gains `fog_color`, `fog_density` and `ripple`. `sencha.submerged`
+(`render/post/SubmergedEffect.h`, new) is a scene effect that `FluidViewSystem` (`app/FluidViewSystem.h`, new) holds. `sencha.bloom`
+moves to `kBloomOrder`, so an effect can run before it. Post effects can read the scene's depth: their push block
+grows to 120 bytes, so an effect's shader is recompiled against the new `post_effect.glsli`, which gains
+`SceneViewPosition`; `PostEffectFrame` gains `Projection`. `CameraClearance`
+(`camera/CameraClearance.h`, new) is a runtime-only camera component and `camera/FluidClearance.h` writes it; a camera without
+one draws as before. Renderer headers: `DepthUse` and `VulkanBarriers::OrderDepth` replace `OrderDepthAttachment`,
+`RenderScopeDesc` and `FrameContext` gain `DepthUsage`, `FrameContext` gains `SceneDepthBindless`, and
+`OutlineMaskAttachments` takes a `DepthToRead`. No save or wire format changes.

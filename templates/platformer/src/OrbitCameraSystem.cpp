@@ -4,6 +4,7 @@
 
 #include <app/GameContexts.h>
 #include <camera/CameraSubject.h>
+#include <camera/FluidClearance.h>
 #include <components/ActiveCameraService.h>
 #include <components/CameraComponent.h>
 #include <core/logging/Logger.h>
@@ -11,6 +12,7 @@
 #include <input/InputActionState.h>
 #include <math/Quat.h>
 #include <participant/LocalControl.h>
+#include <physics/PhysicsQueries.h>
 #include <world/RuntimeWorld.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
@@ -139,4 +141,6 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
                                              ActiveLinksOf(world));
     transform->Value.Position = pose.Position;
     transform->Value.Rotation = pose.Rotation;
+    if (Physics != nullptr)
+        KeepEyeClearOfFluid(world, PhysicsQueries(*Physics), Camera, pose.Position, pivot);
 }
