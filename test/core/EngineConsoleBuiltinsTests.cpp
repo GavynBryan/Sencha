@@ -25,6 +25,7 @@ namespace
         LoggingProvider Logging;
         LogHistory History;
         DebugService Debug{ Logging, History };
+        EngineConsoleConfig Config;
     };
 }
 
@@ -37,7 +38,7 @@ TEST(EngineConsoleBuiltins, RegistersExpectedEngineCVars)
     std::unique_ptr<FrameDriver> driver;
 
     ConsoleRegistry& registry = console.Registry();
-    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, {});
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
     EngineConsoleBuiltins::RegisterRuntimeCVars(registry, loop, runtime);
     EngineConsoleBuiltins::RegisterFramePacingCVars(registry, runtime, driver);
 
@@ -217,7 +218,7 @@ TEST(EngineConsoleBuiltins, ConfigAssignmentsSetRegisteredAndQueueUnknownCVars)
     ConsoleService console;
     DebugFixture debug;
     ConsoleRegistry& registry = console.Registry();
-    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, {});
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
 
     EngineConsoleConfig config;
     config.CVars.push_back({ "console.history_capacity", "32" });
@@ -238,7 +239,7 @@ TEST(EngineConsoleBuiltins, ConsoleOpenReflectsDebugServiceWithoutDesync)
     ConsoleService console;
     DebugFixture debug;
     ConsoleRegistry& registry = console.Registry();
-    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, {});
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
 
     EXPECT_FALSE(debug.Debug.IsOpen());
     EXPECT_TRUE(registry.SetCVar("console.open", true, { "test" },
@@ -250,6 +251,23 @@ TEST(EngineConsoleBuiltins, ConsoleOpenReflectsDebugServiceWithoutDesync)
     debug.Debug.Close();
     EXPECT_FALSE(debug.Debug.IsOpen());
     EXPECT_FALSE(std::get<bool>(registry.FindCVar("console.open")->CurrentValue));
+}
+
+TEST(EngineConsoleBuiltins, PauseOnOpenStartsAtTheHostsChoiceAndIsArchivedOnceChanged)
+{
+    ConsoleService console;
+    DebugFixture debug;
+    debug.Config.PauseOnOpen = false;
+    ConsoleRegistry& registry = console.Registry();
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
+
+    const CVarMetadata* pauseOnOpen = registry.FindCVar("console.pause_on_open");
+    ASSERT_NE(pauseOnOpen, nullptr);
+    EXPECT_FALSE(std::get<bool>(pauseOnOpen->DefaultValue));
+    EXPECT_TRUE(HasFlag(pauseOnOpen->Flags, CVarFlags::Archive));
+
+    EXPECT_TRUE(registry.SetCVar("console.pause_on_open", true, { "test" }, ConsolePhase::EngineReady).Succeeded());
+    EXPECT_TRUE(debug.Config.PauseOnOpen);
 }
 
 TEST(EngineConsoleBuiltins, RuntimeCVarsUpdateRuntimeLoopAndRespectInitOnly)
@@ -295,7 +313,7 @@ TEST(EngineConsoleBuiltins, OwnerUnregisterDoesNotRemoveEngineBuiltins)
     ConsoleService console;
     DebugFixture debug;
     ConsoleRegistry& registry = console.Registry();
-    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, {});
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
     ASSERT_TRUE(registry.RegisterCVar({
         .Name = "game.foo",
         .Owner = "game",

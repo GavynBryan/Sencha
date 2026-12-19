@@ -58,7 +58,7 @@ namespace EngineConsoleBuiltins
 
     void RegisterConsoleCVars(ConsoleRegistry& registry,
                               DebugService& debug,
-                              const EngineConsoleConfig& config)
+                              EngineConsoleConfig& config)
     {
         registry.RegisterCVar({
             .Name = "console.ui_enabled",
@@ -95,6 +95,21 @@ namespace EngineConsoleBuiltins
                 { .Description = "debug service" },
                 ConsolePhase::EngineReady,
                 true);
+        });
+
+        registry.RegisterCVar({
+            .Name = "console.pause_on_open",
+            .Owner = "engine",
+            .Type = CVarType::Bool,
+            .DefaultValue = config.PauseOnOpen,
+            .CurrentValue = config.PauseOnOpen,
+            .Flags = CVarFlags::Archive,
+            .Help = "Whether the simulation stops while the debug overlay is open. A live network "
+                    "session never stops, and gameplay input is always quiet.",
+            .Source = { "engine config" },
+            .OnChange = [&config](const CVarChangeContext& ctx) {
+                config.PauseOnOpen = std::get<bool>(ctx.NewValue);
+            },
         });
 
         registry.RegisterCVar({
