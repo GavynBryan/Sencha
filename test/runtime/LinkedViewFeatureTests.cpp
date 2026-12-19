@@ -1,9 +1,14 @@
 #include "AllocationCounter.h"
+#include "CapturedLog.h"
+#include "LinkedViewTestScene.h"
 
 #include <app/DefaultRenderPipeline.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/Renderer.h>
+#include <profiling/RenderInstrumentation.h>
+#include <profiling/RenderStats.h>
 #include <render/FrameComposition.h>
 #include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
@@ -81,6 +86,49 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
     EXPECT_EQ(state.RequestCounts().BelowArea, 0u);
     EXPECT_TRUE(state.HeldLastFrame().empty());
     EXPECT_TRUE(composition.Resolve().empty()) << "no view declared";
+}
+
+// The wall under a surface is cut away, so a surface the pass cannot draw leaves a hole: counted in the
+// frame's stats and logged once when a run of such frames starts and once when it ends. A frame whose
+// target has no extent draws no surface.
+TEST(LinkedViewFeatures, SurfacesThatAreNotDrawnAreCountedAndLoggedOnceAtEachEnd)
+{
+    LoggingProvider logging;
+    CapturedLog& logged = logging.AddSink<CapturedLog>();
+    RenderStats stats;
+    const RenderInstrumentation instrumentation{ .Stats = &stats };
+    const RendererServices backend{ .Logging = &logging };
+    RenderViewRecords views;
+    LinkedViewFrame state;
+    LinkedViewCompositeFeature composite(state, views.Main());
+    RenderFeatureServices services;
+    services.Logging = &logging;
+    services.Instrumentation = &instrumentation;
+    services.Backend = &backend;
+    ASSERT_TRUE(composite.Setup(services));
+
+    FrameContext context;
+    RenderFrame frame;
+    frame.Backend = &context;
+    views.Main().FlatApertures = { LinkedViewTestScene::Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f),
+                                   LinkedViewTestScene::Aperture(Vec3d{ 3.0f, 1.5f, 0.0f }, 180.0f) };
+    for (int repeat = 0; repeat < 3; ++repeat)
+    {
+        stats = RenderStats{};
+        composite.OnDraw(frame);
+        EXPECT_EQ(stats.LinkedSurfacesMissing, 2u);
+    }
+    EXPECT_EQ(logged.Count("Linked view surfaces not drawn"), 1u);
+
+    views.Main().FlatApertures.clear();
+    for (int repeat = 0; repeat < 3; ++repeat)
+    {
+        stats = RenderStats{};
+        composite.OnDraw(frame);
+        EXPECT_EQ(stats.LinkedSurfacesMissing, 0u);
+    }
+    EXPECT_EQ(logged.Count("Linked view surfaces not drawn"), 1u);
+    EXPECT_EQ(logged.Count("Linked view surfaces are all drawn again after 3 frames that missed 6 in all"), 1u);
 }
 
 // The pipeline's wrapper reads no cvar, cache or resource when the world

@@ -164,8 +164,8 @@ LightImageReport LightImageSelection::FinishFrame()
     LightImageReport report;
     report.Counts = Counts;
     Counts = {};
-    for (std::uint32_t dropped = 0; dropped < report.Counts.Dropped(); ++dropped)
-        report.Started = Drops.Record() || report.Started;
-    report.Ended = Drops.EndPeriod();
+    const RepeatedFailureLog::Report period = Drops.EndPeriod(report.Counts.Dropped());
+    report.Started = period.Started;
+    report.Ended = period.Ended;
     return report;
 }

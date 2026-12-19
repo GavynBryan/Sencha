@@ -122,8 +122,8 @@ LinkedViewDropReport LinkedViewFrame::FinishRecording()
         report.NoScratch += view.Outcome == LinkedViewOutcome::NoScratch ? 1u : 0u;
         report.ParentNotDrawn += view.Outcome == LinkedViewOutcome::ParentNotDrawn ? 1u : 0u;
     }
-    for (std::uint32_t dropped = 0; dropped < report.Dropped; ++dropped)
-        report.Started = Drops.Record() || report.Started;
-    report.Ended = Drops.EndPeriod();
+    const RepeatedFailureLog::Report period = Drops.EndPeriod(report.Dropped);
+    report.Started = period.Started;
+    report.Ended = period.Ended;
     return report;
 }
