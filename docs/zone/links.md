@@ -64,6 +64,7 @@ They touch no ECS, renderer, physics or cvar.
 | `IsValidApertureFrame` | whether a stored frame (a manifest's) is orthonormal with positive extents |
 | `ApertureExtentsMatch` | whether two apertures are the same size within `MatchingExtents` |
 | `ApertureSignedDistance`, `ClassifyApertureSide` | which side of the plane a point is on |
+| `ApertureStandOff`, `ApertureReadBackError` | how far in front of the plane a point must be put to read back as in front ([Far from the world's origin](#far-from-the-worlds-origin)) |
 | `ApertureCoordinates`, `InsideApertureRectangle` | where a point falls in the rectangle, with an explicit edge tolerance |
 | `SphereSupportInterval`, `CapsuleSupportInterval` | the nearest and farthest signed distance a shape reaches |
 | `CrossAperture` | where a segment passes through the rectangle, and which way |
@@ -117,6 +118,54 @@ primitive. A bake ray traces against the flow of light, so the direction bit
 it honours is the reverse of a traveller's; each crossing selects a
 per-link occluder BVH; a further aperture stops the ray; and the cook has no
 runtime `EntityId`s to build `ResolvedLink` records from.
+
+### Far from the world's origin
+
+Positions are stored in single precision, so two neighbouring ones lie farther
+apart the farther they are from the world's origin: 0.015 mm at 200 m, 0.24 mm
+at 4 km, 0.49 mm at 8 km (`PositionSpacing`, `math/PositionSpacing.h`). A point
+computed to stand on an aperture's plane reads up to 1.75 of those off it once
+stored, in front or behind: half a spacing on each axis, so up to 0.87 along the
+normal, once for the point and once for the step that places it.
+`ApertureReadBackError` rounds that up to two.
+
+What must be *in front* of a plane is therefore put `ApertureStandOff` in front
+of it: the larger of `PlaneSide` and the read-back error. It is `PlaneSide`
+within about 500 m of the origin, 0.5 mm at 4 km and 1 mm at 8 km. That is where a
+refused centre is held, where a rest of a tick stops at a second aperture, and
+where a projectile is put when its tick ends so close past an exit that its
+stored position reads as behind it. Read as behind a plane, the next sweep would
+find no crossing from the front: it would fly on behind the aperture, or strike
+the wall the aperture is set on.
+
+Everything here holds to 4 km from the origin on every axis, at any tilt and
+with one end far or both, and is tested to 8 km. Against the same run at the
+origin:
+
+| | 200 m | 1 km | 4 km | 8 km |
+|---|---|---|---|---|
+| A character walking 4 m through at 4.5 m/s | 0.6 mm | 2 mm | 8 mm | 7 cm |
+| The same at 0.6 m/s | 6 mm | 8 mm | 4 cm | 7 cm |
+| Where a ray through a link hits | 0.07 mm | 0.4 mm | 1.5 mm | 2.7 mm |
+| Where a swept ball through a link hits | 1 mm | 2 mm | 8 mm | 2 cm |
+| Where a camera's boom or a segment lands | 0.07 mm | 0.4 mm | 1.4 mm | 2.7 mm |
+| Depth of the wall round the opening | 0.02 mm | 0.1 mm | 0.35 mm | 0.64 mm |
+
+A character's share is its own steps, each rounded, link or no link: it builds up
+before it reaches the opening. Slow enough, that can make it cross a tick sooner or
+later, and the exit then places it up to 6 cm from where the other tick would
+have, as it does at the origin for a start 5 mm nearer. The mapping adds two
+positions of the apertures' own size, so its image is off by a few spacings at
+the farther end. Particles cross the same apertures as at the origin, and on
+workers exactly as on one thread.
+
+Past 8 km nothing is tested. The stand-off grows with the spacing, so which side
+of a plane a thing stands on still holds, but everything in the table doubles
+with the distance. The other limit is the physics engine: Jolt is built in single
+precision and solves in world space, and its own documentation
+(Jolt's Architecture document, "Big Worlds") calls that accurate enough within
+roughly 5 km of the origin. Resting contacts, stacks and joints past that are not
+promised, at a link or away from one.
 
 ## Authoring
 
@@ -588,8 +637,8 @@ that rectangle before clearing it is held (`ReverseBeforeClear`). This amends
 character that turned round on arrival was held on the exit plane for as long
 as it walked back.
 If the remainder carried through reaches a second aperture, it is not followed
-(one hop a tick): the centre stops `PlaneSide` in front of that aperture, so the
-next sweep crosses it, and `DeferredSecondCrossings` counts it. Any aperture
+(one hop a tick): the centre stops `ApertureStandOff` in front of that aperture,
+so the next sweep crosses it, and `DeferredSecondCrossings` counts it. Any aperture
 stops it, whatever its link allows and anywhere inside its rectangle, so a
 remainder never ends up behind a plane.
 
@@ -715,8 +764,8 @@ before the commit (plan Stage 11).
 
 ### Refusal
 
-A refused centre is held `PlaneSide` in front of the plane, its velocity into
-the plane removed, and the refusal counted by reason (`CrossingRefusal`,
+A refused centre is held `ApertureStandOff` in front of the plane, its velocity
+into the plane removed, and the refusal counted by reason (`CrossingRefusal`,
 `LinkTraversalStats::Refusals`). A persistent pawn's logic runs wherever it
 stands, so it needs no Logic past the link. A destination that becomes ready
 lets the same push cross.
@@ -932,7 +981,7 @@ walk it. Cook and play it as the portal demo
   The wall the opening cut is whole again, so a straddler behind the plane it was
   last judged at, or without room for its capsule among the bodies around it, is moved to
   the nearest pose in front that has room, by the search the rescue below uses;
-  with none, it is put `PlaneSide` in front of the plane. One that already has
+  with none, it is put `ApertureStandOff` in front of the plane. One that already has
   room is not moved. A straddler whose crossing already ended or moved on is only
   released. No mapping to a destination that no longer resolves
   is applied. A host without the system, and prediction replay, meet a vanished

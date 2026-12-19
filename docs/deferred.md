@@ -3028,12 +3028,21 @@ described in `docs/navigation/runtime.md`, "Agents".
   each such aperture's rectangle, grown by the agent's radius, as an area of its own that the
   default query filter excludes, and give a one-way link down to what stands below the far end.
 
+## The linked view's surface counts float spacings itself
+
+- **What:** `PositionRoundingLift` takes the float spacing at a wall's farthest coordinate with its
+  own `std::nextafter`. `PositionSpacing` (`engine/include/math/PositionSpacing.h`) is the same
+  number, `PositionSpacing(origin, reach)`, and gives the same bits.
+- **Where:** `engine/src/render/LinkedViewFrame.cpp`.
+- **Trigger:** the change that cuts a wall where a linked view stands in it, which moves that
+  function and is under way. Call `PositionSpacing` there.
+
 ## A floor opening that fills a shaft with no rim to stand on
 
 - **What:** a character kept from crossing an opening in a floor is put on the rim
   (`NearestRoomOnRim`). When no side of the rim has room for the capsule, as with an opening that
   fills the whole floor of a shaft and a blocked far side, it is held at the plane
-  instead: the centre stays `PlaneSide` in front of it, the lower half of the capsule in the
+  instead: the centre stays `ApertureStandOff` in front of it, the lower half of the capsule in the
   opening, with nothing under it. It does not cross, sink or jitter, and a jump or a push
   against the wall ends the same way
   (`FloorOpening.WithNoSideOfTheRimToStandOnTheCharacterIsHeldAtThePlane`), but it stands on
