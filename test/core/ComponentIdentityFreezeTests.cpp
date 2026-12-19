@@ -108,6 +108,7 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.support_state",                 0x99E14A8B98F4C26Eull },
     { "sencha.immersion",                     0x4994E4DE11A9E224ull },
     { "sencha.character_movement",            0xD1A31FA332384D88ull },
+    { "sencha.character_crouch",              0xC52B9E165E5AB87Bull },
     { "sencha.movement_tuning_source",        0xF266148A7AF04584ull },
     { "sencha.resolved_movement_tuning",      0xD2DD0F275ACF40C1ull },
     { "sencha.locomotion_output",             0x7666C21F460A9000ull },
@@ -141,6 +142,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "BodyCarry",           0xBCB563517DCE41F5ull, MakeFourCC('B','C','R','Y'), 0x6052802FC23031A0ull },
     { "Camera",              0x54D1B2A64667E32Eull, MakeFourCC('C','A','M','R'), 0x42DB5872ADA403FEull },
     { "CharacterController", 0x9F1D2CE24A903B74ull, MakeFourCC('C','H','C','T'), 0xD92FFBE18359ED80ull },
+    { "CharacterCrouch",     0xC52B9E165E5AB87Bull, MakeFourCC('C','C','R','H'), 0x2A81C0E889890BFFull },
     { "CharacterMovement",   0xD1A31FA332384D88ull, MakeFourCC('C','H','M','V'), 0xEC8B33C79065BB2Cull },
     { "CrossesZones",        0x1AA60A2E97015933ull, MakeFourCC('X','Z','O','N'), 0x5FF8014A732A4142ull },
     { "DecisionAgent",       0xCCDF07E040670BB4ull, MakeFourCC('D','C','A','G'), 0x343C2E608FCE2010ull },
@@ -154,7 +156,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "Nav Agent Request",   0x6F37578BCE0A31B6ull, MakeFourCC('N','A','G','R'), 0xBE257C2468E6865Aull },
     { "Nav Link",            0xCCCBA53DADE6C9F3ull, MakeFourCC('N','L','N','K'), 0xD0462B30022F2BE2ull },
     { "Nav Link State",      0xC634FEDD79698D79ull, MakeFourCC('N','L','S','T'), 0xF4222739CE2AEA8Eull },
-    { "PhysicsJoint",        0x996E6E8007672A78ull, MakeFourCC('P','J','N','T'), 0x482FE80CED1A0BDDull },
+    { "PhysicsJoint",        0x996E6E8007672A78ull, MakeFourCC('P','J','N','T'), 0x2DFF66E4551C7E9Bull },
     { "PointLight",          0x6A79ACB9CBC5CDDBull, MakeFourCC('P','L','G','T'), 0x133C5B9C945CFC5Aull },
     { "SkinnedMesh",         0x1EE6CB7FBD7486D6ull, MakeFourCC('S','K','I','N'), 0x354907348BB3323Bull },
     { "SpotLight",           0x553229AC9C575AC7ull, MakeFourCC('S','P','O','T'), 0x92A3AB095926FFB1ull },
@@ -196,9 +198,9 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move made
-// RelocationTurns keep each crossing's rotation rather than its yaw.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0xDE73F7FC72FCD47EULL;
+// it is a deliberate act with a reason, never a side effect: the last move sent
+// CharacterCrouch, so that a client replays its own.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0x7BA8640295255D2FULL;
 
 struct EngineVocabulary
 {
