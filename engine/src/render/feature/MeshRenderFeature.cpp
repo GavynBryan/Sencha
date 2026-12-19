@@ -71,7 +71,8 @@ MeshForwardPass::DrawContext MeshRenderFeature::ContextOf(const RenderViewFrame&
              .Queue = view.Queue,
              .Meshes = *Meshes,
              .Materials = *Materials,
-             .SkinnedMeshes = SkinnedMeshes };
+             .SkinnedMeshes = SkinnedMeshes,
+             .Ripples = std::span(view.Ripples.Rings).first(view.Ripples.Count) };
 }
 
 void MeshRenderFeature::RecordView(const RenderFrame& frame, std::size_t, const RenderViewFrame& view,

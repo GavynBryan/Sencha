@@ -492,7 +492,7 @@ Recorded in [`constraints.md`](constraints.md#linked-views) with their counters.
 | Projected area | 0 | `render.linked_views.min_area`, live | below it, no request: drawn flat; counted in `linked_views_below_area_count` |
 | Openings cut out of walls, per view | 16 | `kMaxOpeningCuts`, fixed | a flat opening past it is closed: no surface, its wall whole; counted in `linked_openings_closed_count`, logged |
 | Surfaces per record | the apertures the view draws; the World pool's floor holds `kMaxOpeningCuts` of them (401 KiB with the instances) | `graphics.scratchWorldFloorBytes` (`EngineGraphicsConfig::ScratchWorldFloorBytes`) | one that cannot be given scratch or a pipeline leaves a hole; counted in `linked_surfaces_missing_count`, logged once at each end of a run of such frames |
-| Main view-uniform floor | 64 KiB, the main view's block and three linked views' | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
+| Main view-uniform floor | 72 KiB, the main view's block and three linked views' | `graphics.scratchViewFloorBytes` | a linked view that would leave any of the main view's known scratch unservable sheds its optional work, then is dropped and counted |
 
 `render.linked_views.max_depth 1` chooses exactly the views the one-hop selection
 chose at the same `render.linked_views.max`; it does not restore the old cost by

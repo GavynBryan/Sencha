@@ -7,6 +7,7 @@ const uint MAX_SPOT_SHADOWS = 8u;
 const uint MAX_POINT_SHADOWS = 4u;
 const uint MAX_PROBE_VOLUMES = 8u;
 const uint MAX_OPENING_CUTS = 16u;
+const uint MAX_FLUID_RIPPLES = 16u;
 const uint PROBE_VOLUME_CHANNELS = 3u;
 
 // GpuLight.Type packs kGpuLightBakedBit above the type value: a baked light
@@ -42,6 +43,13 @@ struct OpeningCut
     vec4 NormalAndHalfThickness;
     vec4 RightAndHalfExtent;
     vec4 UpAndHalfExtent;
+};
+
+// A ring spreading over a fluid's surface (render/FluidRipples.h).
+struct GpuFluidRipple
+{
+    vec4 CentreFront; // how far out the ring has got in w
+    vec4 Wave;        // steepest slope, radians a metre, half its width, unused
 };
 
 struct GpuSpotShadow
@@ -105,7 +113,8 @@ layout(set = 0, binding = 0) uniform MeshView
     uint DebugView;
     uint OutlineStyleSlot; // the outline mask pass's slot; 0 in every other pass
     uint SceneDepthIndex;  // the scene's depth, while a blended surface may sample it; else 0xFFFFFFFF
-    uint DebugViewPad2;
+    uint FluidRippleCount;
     GpuLightImage LightImages[MAX_LIGHT_IMAGES];
     OpeningCut OpeningCuts[MAX_OPENING_CUTS];
+    GpuFluidRipple FluidRipples[MAX_FLUID_RIPPLES];
 } frame;

@@ -43,7 +43,7 @@ The ripples are placed by world position, so the surfaces of volumes set side by
 
 `QueryFluidAt` answers for one point: which volume holds it, that volume's surface, and how
 many metres under the surface the point is. `FluidSurfaceNear` finds the surface from outside, within a
-reach. They are the only ways to ask. Where volumes overlap
+reach straight over or under the point. They are the only ways to ask. Where volumes overlap
 the highest surface counts, so boxes joined into one pool answer as one; between equal
 surfaces it is the volume with the lower entity id.
 
@@ -75,6 +75,8 @@ The volume says the rest:
 | `linear_drag` | Slows a body by the square of its speed against the fluid. About 1 is a box in water. |
 | `angular_drag` | Slows its turning. |
 
+The lift answers the body's own weight, so one whose `gravity_scale` is 0 is not lifted.
+
 Drag grows with the body's lift, `buoyancy` times `density_scale`, and the backend gives a body
 barely under the surface the drag of one wholly under.
 
@@ -103,16 +105,41 @@ While the presented eye is inside a volume, `FluidViewSystem` (`app/FluidViewSys
 
 The eye is the one the frame is drawn from, after shakes and links. Nothing is drawn for a dry one.
 
+Going through the surface is eased, as the eye is never drawn halfway. The fluid thickens over 0.15
+seconds as the eye goes under, and for 0.45 seconds either way the
+[film effect](../renderer/post-effects.md#the-fluid-film-effect) runs off the view in the fluid's colour. An
+eye that moves more than 2 metres in a frame was put where it is, and sees neither.
+
 A view is wholly above the surface or wholly under it. The game's camera policy calls
 `KeepEyeClearOfFluid`, which holds the presented eye off the surface
 ([camera.md](../gameplay/camera.md#holding-the-eye-off-a-surface)). A fixed camera is left where the
 level put it.
 
+## What it shows of what moves in it
+
+`FluidDisturbanceSystem` (`app/FluidDisturbanceSystem.h`) watches every character, rigid body and shown
+projectile that meets a surface, where something presents. Going through the surface makes one ring there, and
+moving about in it makes one every 0.2 seconds; a character makes faint ones even at rest, and a body at rest
+none. How hard a ring is grows with the thing's speed and the root of its mass (`physics/FluidDisturbance.h`).
+A character counts as 75 kg, and a projectile, or a body that authors no mass, weighs what water its size would.
+
+Rings (`render/FluidRipples.h`) are kept in world space, spread at the speed of waves their length and die
+away. `sencha.fluid_surface` leans its surface by them, so they show in its reflection, its glints and its foam's
+light; a surface with another shader shows none.
+
+Something that goes through hard enough also throws a splash: the volume's `splash_cue` is presented at that
+point, along the surface's normal, with how hard it was as the port `strength`
+([abilitykit.md](../gameplay/abilitykit.md#presentation)). `templates/fps` scales a burst of droplets by it.
+With no cue there are rings and no splash.
+
+Each machine makes these from what it draws, so they are the same for a predicted swimmer, a remote one and a
+prop, are never replicated or saved, and never change the simulation.
+
 ## Limits
 
 - A fluid volume does not continue through a world link, and a room seen through one takes the
   main view's fluid (`docs/deferred.md`, "A linked view of another fluid").
-- Its surface is flat and does not move by itself. Moving or turning the entity moves it.
+- Its surface is flat, whatever its rings make it look like, and does not move by itself. Moving or turning the entity moves it.
   Scaling it after its body exists does not resize what holds the fluid, as with any
   sensor, so a volume that rises is one that moves up.
 - Fog counts every metre under the surface's level, so from inside a tank with a window the dry room

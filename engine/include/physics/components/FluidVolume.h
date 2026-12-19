@@ -2,6 +2,7 @@
 
 #include <core/metadata/EditorVisual.h>
 #include <ecs/ComponentAnnotations.h>
+#include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 
 // A sensor whose inside is fluid up to a level surface, the top of its collider
@@ -47,6 +48,11 @@ FluidVolume
     SENCHA_OPTIONAL
     SENCHA_TOOLTIP("How far the view from inside sways, as a fraction of its height.")
     float Ripple = 0.004f;
+
+    SENCHA_FIELD("splash_cue")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("A cue presented where something goes through its surface hard enough to throw it up.")
+    GameplayTagId SplashCue{};
 };
 
 #if !defined(SENCHA_CODEGEN)

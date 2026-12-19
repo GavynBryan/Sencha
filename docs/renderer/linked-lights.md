@@ -89,7 +89,7 @@ comparison. The ordinary shading model does the rest. The CPU twin is tested aga
 (`LightImage.TheFragmentRuleIsTheCrossingRuleTheBakeUses`).
 
 `GpuLight` is unchanged, so an ordinary light carries nothing for images. The images sit
-last in the view block, after everything a view without one reads.
+near the end of the view block, after everything a view without one reads.
 
 ### Baked lights
 
@@ -126,7 +126,7 @@ and nothing is counted or logged.
 
 Images never take one of a view's 64 ordinary lights, nor the reverse
 (`LightImageCap.ImagesNeverTakeAnOrdinaryLightsSlot`). `kMaxLightImages` is what the
-view block holds: the images take 896 of its 7648 bytes, and
+view block holds: the images take 896 of its 8160 bytes, and
 `graphics.scratchViewFloorBytes` is sized so that the main view and three linked views
 keep theirs guaranteed
 ([constraints.md](constraints.md), "Main view-uniform floor").

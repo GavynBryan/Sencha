@@ -3270,3 +3270,17 @@ material shaders recompile; `scene_depth.glsli` and `fluid_light.glsli` are new.
 `sencha.fluid_surface` (`render/EngineMaterialShaders.h`, new) and ships `materials/engine/water.smat`.
 `EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 64 KiB. `GpuScope` gains `PhaseBlended`. `RenderTargetDesc`
 gains `DepthSampler` and `RenderTargetView` `DepthBindlessIndex`. No save or wire format changes.
+
+## v149
+
+A fluid answers what moves in it. `FluidVolume` gains `splash_cue`, and `sencha.fluid_surface` draws the rings held in
+the new `FluidRipples` (`render/FluidRipples.h`), which `FluidDisturbanceSystem` (`app/FluidDisturbanceSystem.h`, new)
+adds. The view block gains them (7648 to 8160 bytes), so a module's material shaders recompile,
+and `EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 72 KiB. `sencha.fluid_film`
+(`render/post/FluidFilmEffect.h`, new) eases an eye through a surface, and `SubmergedEffectParams` gains `Seconds`.
+A swimmer with `float_immersion` below 1 stays where it stops once wholly under, where it rose before, and the field defaults to
+0.8. `PresentCameraView` takes the view's aspect, `NearPlaneReach` replaces `NearPlaneClearance`, and
+`FluidSurfaceNear` looks only straight over and under. `PhysicsQueries` gains `SensorsAlong`. A body whose `gravity_scale` is 0 is
+no longer lifted. `vfx.emit` gains `scale`, carried by `ParticleSpawnRequest`, `ParticleEffectInstance` and
+`ParticleEmitterView`. A cue's presentation may read the port `strength`; `CuePresenter` (`abilities/CuePresenter.h`, new) runs one.
+`FluidVolume`'s schema fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.

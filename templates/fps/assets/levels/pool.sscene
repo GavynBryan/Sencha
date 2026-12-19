@@ -4098,7 +4098,9 @@
         },
         "volume": {},
         "volume_sensor": {},
-        "fluid_volume": {}
+        "fluid_volume": {
+          "splash_cue": "cue.splash"
+        }
       }
     },
     {
@@ -4137,7 +4139,8 @@
             0,
             0,
             1.5
-          ]
+          ],
+          "splash_cue": "cue.splash"
         }
       }
     },

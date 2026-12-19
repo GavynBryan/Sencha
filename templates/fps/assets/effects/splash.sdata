@@ -1,0 +1,62 @@
+{
+  "id": "5c1f0a7be2d94663",
+  "type": "particle.effect",
+  "version": 1,
+  "data": {
+    "emitters": [
+      {
+        "name": "spray",
+        "max_particles": 24,
+        "bursts": [
+          { "count": 14 }
+        ],
+        "shape": "cone",
+        "angle": 22,
+        "lifetime": [0.4, 0.75],
+        "speed": [3, 6.5],
+        "drag": 1.5,
+        "size": [0.5, 0.9],
+        "gravity": 1,
+        "size_over_life": [
+          { "at": 0, "value": 0.4 },
+          { "at": 1, "value": 1.4 }
+        ],
+        "color_over_life": [
+          { "at": 0, "color": [0.75, 0.86, 0.9] }
+        ],
+        "opacity_over_life": [
+          { "at": 0, "value": 0.45 },
+          { "at": 1, "value": 0 }
+        ],
+        "texture": "asset://textures/engine/soft_dot.png",
+        "additive": 0.2
+      },
+      {
+        "name": "droplets",
+        "max_particles": 48,
+        "bursts": [
+          { "count": 32 }
+        ],
+        "shape": "cone",
+        "angle": 48,
+        "lifetime": [0.6, 1.1],
+        "speed": [3, 8],
+        "size": [0.06, 0.11],
+        "gravity": 1,
+        "facing": "velocity",
+        "stretch": 0.02,
+        "max_stretch": 0.15,
+        "color_over_life": [
+          { "at": 0, "color": [0.8, 0.92, 1] }
+        ],
+        "opacity_over_life": [
+          { "at": 0, "value": 0.9 },
+          { "at": 0.7, "value": 0.7 },
+          { "at": 1, "value": 0 }
+        ],
+        "texture": "asset://textures/engine/soft_dot.png",
+        "additive": 0.4
+      }
+    ]
+  }
+}

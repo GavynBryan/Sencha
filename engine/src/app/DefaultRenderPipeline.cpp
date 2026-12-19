@@ -19,6 +19,7 @@
 #include <render/feature/DebugLineRenderFeature.h>
 #include <render/feature/LinkedViewCompositeFeature.h>
 #include <render/feature/LinkedViewRenderFeature.h>
+#include <render/FluidRipples.h>
 #include <render/feature/BlendedMeshRenderFeature.h>
 #include <render/feature/MeshRenderFeature.h>
 #include <render/feature/OutlineRenderFeature.h>
@@ -401,6 +402,19 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const Storage
             view.Particles.ParticlesOverBudget + view.Particles.MeshParticlesOverBudget;
 }
 
+void DefaultRenderPipeline::ExtractFluidRipples(const World& world)
+{
+    const FluidRipples* ripples = world.TryGetResource<FluidRipples>();
+    if (ripples == nullptr)
+        return;
+    for (std::size_t record = 0; record < Views.Count(); ++record)
+    {
+        RenderViewFrame& view = Views[record];
+        view.Ripples = RipplesInView(ripples->All(), view.Camera.Position, view.Camera.ViewFrustum,
+                                     view.Camera.TimeSeconds);
+    }
+}
+
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()
 {
     Views.Reset();
@@ -481,6 +495,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
         CpuScopeTimer timer(scopes, CpuScope::LinkedViewExtraction);
         ExtractLinkedViews(world, ctx.Partitions, ctx.Presentation.Alpha, extent);
     }
+    ExtractFluidRipples(world);
 
     {
         CpuScopeTimer timer(scopes, CpuScope::ShadowGather);

@@ -36,7 +36,7 @@ assets/effects/bolt_cooldown.sdata the least time between presses, as cooldown.b
 assets/prefabs/bolt.sscene         the projectile: Projectile, a cube mesh and material
 assets/presentations/bolt.sdata    cue.bolt.impact -> vfx.emit of effects/bolt_impact.sdata
 assets/effects/bolt_impact.sdata   the sparks
-assets/data/tags.sdata             cooldown.bolt and cue.bolt.impact
+assets/data/tags.sdata             cooldown.bolt, cue.bolt.impact and cue.splash
 ```
 
 To change it:
@@ -55,6 +55,13 @@ The bolt prefab is cooked like the pawn's (`docs/renderer/linked-views.md`,
 (`docs/gameplay/projectiles.md`). This template hosts no session, so here the
 gun is singleplayer; in a game with a session the launch still happens on
 the authority (the ability does not predict), though no test covers that here.
+
+## The pool
+
+`levels/pool` has water to swim in and crates to float. What goes in fast throws a splash up, also without code:
+the pool's `fluid_volume` names `cue.splash` as its `splash_cue`, `assets/presentations/splash.sdata` answers it
+with `effects/splash.sdata`, and the effect is played larger the harder the thing hit
+(`docs/physics/fluid-volumes.md`, "What it shows of what moves in it").
 
 ## Build
 

@@ -12,6 +12,7 @@
 #include "lighting.glsli"
 #include "scene_depth.glsli"
 #include "fluid_light.glsli"
+#include "fluid_ripples.glsli"
 
 layout(location = 0) out vec4 outColor;
 
@@ -24,6 +25,10 @@ const float SECOND_LAYER_SCALE = 2.7;
 const vec2 FIRST_DRIFT = vec2(0.83, 0.56);
 const vec2 SECOND_DRIFT = vec2(-0.47, 0.36);
 
+// The slopes over which a ring breaks into foam.
+const float BREAKS_FROM = 0.35;
+const float BREAKS_BY = 0.9;
+
 float RippleMetres()   { return max(pushData.Params[0].x, 1e-3); }
 float RippleSpeed()    { return pushData.Params[0].y; }
 float ClearMetres()    { return max(pushData.Params[0].z, 1e-3); }
@@ -35,12 +40,26 @@ vec2 RippleSlope(vec2 uv)
     return texture(BindlessTextures[pushData.NormalTextureIndex], uv).xy * 2.0 - 1.0;
 }
 
-// How the surface leans, along world x and z. Placed by world position, so a pool's faces join.
-vec2 Ripples()
+// Two directions along a surface that faces `up`: world x and z when it is level.
+struct SurfaceAxes
+{
+    vec3 U;
+    vec3 V;
+};
+
+SurfaceAxes AxesOf(vec3 up)
+{
+    vec3 across = vec3(up.y, -up.x, 0.0);
+    vec3 u = dot(across, across) > 1e-4 ? normalize(across) : vec3(1.0, 0.0, 0.0);
+    return SurfaceAxes(u, cross(u, up));
+}
+
+// How the material's ripples lean the surface. Placed by world position, so a pool's faces join.
+vec2 DriftingSlope(SurfaceAxes axes)
 {
     if (pushData.NormalTextureIndex == 0xFFFFFFFFu)
         return vec2(0.0);
-    vec2 at = inWorldPos.xz / RippleMetres();
+    vec2 at = vec2(dot(inWorldPos, axes.U), dot(inWorldPos, axes.V)) / RippleMetres();
     float drift = frame.ViewPositionTime.w * RippleSpeed() / RippleMetres();
     return RippleSlope(at + FIRST_DRIFT * drift) + RippleSlope(at.yx * SECOND_LAYER_SCALE + SECOND_DRIFT * drift);
 }
@@ -98,29 +117,38 @@ float FoamAt(float metresDown, vec2 slope)
     return clamp(FoamStrength() * (1.0 - smoothstep(0.0, edge, metresDown)), 0.0, 1.0);
 }
 
+// Where a ring stands steep enough to break.
+float FoamOfRipples(vec3 lean)
+{
+    return clamp(FoamStrength() * smoothstep(BREAKS_FROM, BREAKS_BY, length(lean)), 0.0, 1.0);
+}
+
 void main()
 {
     vec3 up = normalize(inWorldNormal);
-    vec2 slope = Ripples();
-    vec3 rippled = normalize(up + vec3(slope.x, 0.0, slope.y) * pushData.NormalScale);
+    SurfaceAxes axes = AxesOf(up);
+    vec2 slope = DriftingSlope(axes);
+    vec3 drifting = (axes.U * slope.x + axes.V * slope.y) * pushData.NormalScale;
+    vec3 rings = LeanOfRipples(inWorldPos, up);
+    vec3 rippled = normalize(up + drifting + rings);
     vec3 toEye = normalize(frame.ViewPositionTime.xyz - inWorldPos);
     bool above = gl_FrontFacing;
 
     // Seen from below, a light shines through to the eye where it would glint above to its mirror image.
     vec3 toEyeAbove = above ? toEye : reflect(toEye, up);
-    toEyeAbove.y = max(toEyeAbove.y, 1e-3);
+    toEyeAbove += up * max(1e-3 - dot(toEyeAbove, up), 0.0);
     float cosine = clamp(dot(rippled, normalize(toEyeAbove)), 0.0, 1.0);
     SurfaceLight light = LightFromAbove(up, rippled, normalize(toEyeAbove));
     vec3 fluid = pushData.BaseColor.rgb * light.Diffuse;
 
     float reflected = above ? SchlickReflectance(cosine) : ReflectanceFromBelow(cosine);
     vec3 mirrorward = reflect(-toEye, rippled);
-    vec3 mirrored = above ? AmbientToward(mirrorward) : fluid * FluidLightToward(mirrorward.y);
+    vec3 mirrored = above ? AmbientToward(mirrorward) : fluid * FluidLightToward(dot(mirrorward, up));
 
     // Seen from below, what is behind the surface is air.
     float through = above ? MetresToSceneBehind() : 0.0;
     float hidden = pushData.BaseColor.a * (1.0 - exp(-through / ClearMetres()));
-    float foam = above ? FoamAt(through * dot(toEye, up), slope) : 0.0;
+    float foam = above ? max(FoamAt(through * dot(toEye, up), slope), FoamOfRipples(rings)) : 0.0;
 
     float coverage = 1.0 - (1.0 - hidden) * (1.0 - reflected);
     vec3 colour = fluid * hidden * (1.0 - reflected) + mirrored * reflected + light.Highlight;

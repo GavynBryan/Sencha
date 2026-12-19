@@ -10,6 +10,7 @@ struct RenderFrameHealth;
 #include <render/extract/Camera.h>
 #include <render/pass/LightBindings.h>
 #include <graphics/vulkan/MeshClip.h>
+#include <render/FluidRipples.h>
 #include <render/MaterialCache.h>
 #include <render/MeshPushConstants.h>
 #include <render/OpeningCut.h>
@@ -78,10 +79,11 @@ struct MeshViewUniforms
     std::uint32_t OutlineStyleSlot = 0;
     // The scene's depth, while a blended surface may sample it; UINT32_MAX otherwise.
     std::uint32_t SceneDepthIndex = UINT32_MAX;
-    std::uint32_t DebugViewPad2 = 0;
-    // These two last, so a view with none uploads nothing for them.
+    std::uint32_t FluidRippleCount = 0;
+    // These three last, so a view with none uploads nothing for them.
     GpuLightImage LightImages[kMaxLightImages];
     OpeningCut OpeningCuts[kMaxOpeningCuts];
+    GpuFluidRipple FluidRipples[kMaxViewFluidRipples];
 };
 
 // The transparent family varies over the opaque family's low two axes -- bit 0
@@ -151,6 +153,7 @@ public:
         StaticMeshCache& Meshes;
         MaterialCache& Materials;
         const SkinnedMeshCache* SkinnedMeshes = nullptr;
+        std::span<const GpuFluidRipple> Ripples{};
         Vec4 Tint = Vec4{ 1.0f, 1.0f, 1.0f, 1.0f };
         // Nonzero draws the queue into the outline mask instead of shading it,
         // writing this slot where the surface passes the scene's depth.

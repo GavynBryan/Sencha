@@ -96,6 +96,7 @@
 #include <world/RuntimeWorld.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
+#include <app/FluidDisturbanceSystem.h>
 #include <app/FluidViewSystem.h>
 #include <app/JointBreakSystem.h>
 #include <app/LinkTraversalSystem.h>
@@ -1731,7 +1732,10 @@ int Engine::Run(Game& game)
         if (PresentsAWindow(Configuration))
         {
             if (simulation != nullptr)
+            {
                 EngineSystems.Register<FluidViewSystem>(*simulation, PostEffectTypes, console.Registry());
+                EngineSystems.Register<FluidDisturbanceSystem>(*simulation, *VerbDispatcherState);
+            }
             const PresentationSettingsSystem* presentation = EngineSystems.Get<PresentationSettingsSystem>();
             (void)RegisterParticleSystem(
                 EngineSystems, RuntimeWorldState->Entities(), ContentState->Assets().DataAssets, console.Registry(),

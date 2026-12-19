@@ -109,6 +109,8 @@ private:
 
     void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
+    // For every view, so once their cameras are known.
+    void ExtractFluidRipples(const World& world);
 
     // Empties every per-frame collection the features read. Runs before any
     // path that can abandon extraction, so a frame that cannot extract

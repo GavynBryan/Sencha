@@ -1,0 +1,32 @@
+{
+  "id": "a84c3e51d07f2b96",
+  "type": "cue.presentation",
+  "version": 1,
+  "data": {
+    "cues": [
+      {
+        "key": "splash",
+        "cue": "cue.splash",
+        "once": [
+          {
+            "verb": "vfx.emit",
+            "arguments": {
+              "effect": {
+                "data": "asset://effects/splash.sdata"
+              },
+              "point": {
+                "port": "point"
+              },
+              "normal": {
+                "port": "normal"
+              },
+              "scale": {
+                "port": "strength"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

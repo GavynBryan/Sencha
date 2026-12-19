@@ -2,6 +2,7 @@
 
 #include <math/Mat.h>
 #include <math/geometry/3d/ApertureFrame.h>
+#include <render/FluidRipples.h>
 #include <render/RenderLight.h>
 #include <render/RenderQueue.h>
 #include <render/ShadowResidencyTypes.h>
@@ -26,6 +27,7 @@ struct RenderViewFrame
     // The view's lights, ambient and sky. Its tunables persist across frames.
     RenderLightSet Lights;
     ParticleRenderFrame Particles;
+    FluidRippleSet Ripples;
     std::vector<SpotShadowRequest> SpotShadowRequests;
     std::vector<PointShadowRequest> PointShadowRequests;
     LightExtractionCounts LightCounts;
@@ -44,6 +46,7 @@ struct RenderViewFrame
         Lights.Reset();
         Lights.SkyEnabled = false;
         Particles.Clear();
+        Ripples.Count = 0;
         SpotShadowRequests.clear();
         PointShadowRequests.clear();
         LightCounts = {};
