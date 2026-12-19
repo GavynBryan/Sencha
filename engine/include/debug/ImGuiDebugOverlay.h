@@ -1,17 +1,19 @@
 #pragma once
 
-#include <debug/DebugService.h>
+#include <debug/DebugOverlayInput.h>
 #include <debug/IDebugPanel.h>
+#include <debug/ImGuiSdlInput.h>
 #include <graphics/vulkan/Renderer.h>
 #include <memory>
 #include <utility>
 #include <vector>
 
-union SDL_Event;
-
+class DebugService;
+class RuntimeFrameLoop;
 class SdlWindow;
 class VulkanFrameService;
 class VulkanInstanceService;
+class WindowTextInput;
 
 //=============================================================================
 // ImGuiDebugOverlay
@@ -23,7 +25,9 @@ class ImGuiDebugOverlay : public IRenderFeature
 {
 public:
 	ImGuiDebugOverlay(DebugService& debug,
+	                  const RuntimeFrameLoop& frameLoop,
 	                  SdlWindow& window,
+	                  WindowTextInput& textInput,
 	                  VulkanInstanceService& instance,
 	                  VulkanFrameService& frames);
 	~ImGuiDebugOverlay() override;
@@ -41,12 +45,10 @@ public:
 	void OnDraw(const RenderFrame& frame) override;
 	void Teardown() override;
 
-	bool ProcessSdlEvent(const SDL_Event& event);
-
-	// Whether the overlay is claiming keyboard and mouse events this frame, so
-	// the caller can keep device state that stops reaching gameplay from
-	// sticking held.
-	[[nodiscard]] bool IsCapturingInput() const { return Debug.IsOpen(); }
+	// Valid once Setup has succeeded, which is before the renderer hands the
+	// feature back.
+	[[nodiscard]] DebugOverlayInput& Input() { return *OverlayInput; }
+	[[nodiscard]] const DebugOverlayInput& Input() const { return *OverlayInput; }
 
 	template <typename T, typename... Args>
 	T& AddPanel(Args&&... args)
@@ -71,7 +73,9 @@ private:
 	void ShutdownImGui();
 
 	DebugService& Debug;
+	const RuntimeFrameLoop& FrameLoop;
 	SdlWindow& Window;
+	WindowTextInput& TextInput;
 	VulkanInstanceService& Instance;
 	VulkanFrameService& Frames;
 
@@ -80,9 +84,12 @@ private:
 	VkDevice DeviceHandle = VK_NULL_HANDLE;
 	VkFormat ColorFormat = VK_FORMAT_UNDEFINED;
 	bool ImGuiContextReady = false;
-	bool SdlBackendReady = false;
 	bool VulkanBackendReady = false;
 	bool Valid = false;
+
+	// Alive exactly while the ImGui context is.
+	std::unique_ptr<ImGuiSdlInput> PlatformInput;
+	std::unique_ptr<DebugOverlayInput> OverlayInput;
 
 	std::vector<std::unique_ptr<IDebugPanel>> Panels;
 };

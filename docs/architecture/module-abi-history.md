@@ -3053,3 +3053,15 @@ a camera system that writes its own pitch from a `LookOrientation` holds it whil
 true. `TurnAt` is in `RelocationTurns.h`. `MeasuredFrom` is in `CameraViewOffset.h` and
 `SmoothStep` in `math/Smoothing.h`. `AdmitsStraddleThrough` is gone from `StraddlingMeshes.h` for
 `ShowsWayThroughTo` in `RecentLinkExits.h`. No component, save, scene, cooked or wire format changes.
+
+## v135
+
+The debug overlay owns its window's input instead of sharing it. `PlatformServices` gains
+`TextInput`, a `WindowTextInput` (`platform/WindowTextInput.h`, new): the only caller of SDL's text
+input, so a host that called `SDL_StartTextInput` itself holds it there. `UiService` takes one
+after its window. `ImGuiDebugOverlay` loses `ProcessSdlEvent` and `IsCapturingInput` for `Input()`,
+a `DebugOverlayInput` (`debug/DebugOverlayInput.h`, new) whose `Mode()` answers the second; its
+constructor takes the frame loop and the text input. Also new: `debug/ImGuiSdlInput.h` and
+`platform/SystemCursors.h`. ImGui's SDL backend is no longer in the engine, and without
+`SENCHA_ENABLE_DEBUG_UI` neither is ImGui. A panel is written as before. No component, save, scene,
+cooked or wire format changes.

@@ -557,6 +557,7 @@ private:
     void RegisterFramePhases(Game& game);
     // Reconciles the capture request with focus and overlay state.
     void ApplyPointerCapture();
+    [[nodiscard]] bool DebugOverlayTakesInput() const;
     void RegisterHostCommandPhase();
     void RegisterSimulationFramePhases();
     void RegisterNetFramePhases();

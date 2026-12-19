@@ -878,17 +878,23 @@ void Engine::SetPointerCaptured(bool captured)
     ApplyPointerCapture();
 }
 
+bool Engine::DebugOverlayTakesInput() const
+{
+#ifdef SENCHA_ENABLE_DEBUG_UI
+    return DebugOverlayFeature != nullptr
+        && DebugOverlayFeature->Input().Mode() == DebugOverlayMode::Interactive;
+#else
+    return false;
+#endif
+}
+
 void Engine::ApplyPointerCapture()
 {
-    bool overlayCapturing = false;
-#ifdef SENCHA_ENABLE_DEBUG_UI
-    overlayCapturing = DebugOverlayFeature != nullptr && DebugOverlayFeature->IsCapturingInput();
-#endif
     // The game's standing intent, and the two facts that can override it. The
     // request itself is never written here: a game that never asked for capture
     // must not acquire it when a menu closes, and one that did gets exactly
     // what it asked for back.
-    const bool desired = PointerCaptureRequested && PrimaryWindowFocused && !overlayCapturing
+    const bool desired = PointerCaptureRequested && PrimaryWindowFocused && !DebugOverlayTakesInput()
                       && !PauseStateInstance.SuppressesPointerCapture();
     if (desired == PointerCaptureApplied)
         return;
@@ -1993,7 +1999,8 @@ void Engine::CreateDebugOverlay()
         return;
 
     auto overlay = std::make_unique<ImGuiDebugOverlay>(
-        *DebugState, *window, GraphicsState->Instance, GraphicsState->Frames);
+        *DebugState, RuntimeLoop, *window, PlatformState->TextInput, GraphicsState->Instance,
+        GraphicsState->Frames);
     overlay->AddPanel<ConsolePanel>(DebugState->GetLogHistory(), *ConsoleState,
                                     LoggingState.GetLogger(kConsoleLogCategory));
     overlay->AddPanel<TimingPanel>(TimingData);
