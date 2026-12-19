@@ -115,10 +115,13 @@ protected:
         {
             if (!Entities().IsAlive(character))
                 continue;
-            const bool stands = Reader().TryGet<SupportState>(character)->Kind == SupportKind::Stable;
+            const SupportState& ground = *Reader().TryGet<SupportState>(character);
+            const bool stands = ground.Kind == SupportKind::Stable;
             const float falling = Reader().TryGet<KinematicState>(character)->Velocity.Y - 9.81f * kDt;
             MotionRequest& request = *Entities().TryGet<MotionRequest>(character);
-            request.Velocity = Vec3d(walk.X, walk.Y != 0.0f ? walk.Y : stands ? 0.0f : falling, walk.Z);
+            request.Velocity = Vec3d(walk.X, walk.Y != 0.0f || stands ? walk.Y : falling, walk.Z);
+            if (stands)
+                request.Velocity += ground.SurfaceVelocity;
             // One on its own clock moves by itself, before anything else.
             if (Reader().HasComponent<ActorTimeDilated>(character))
                 (void)Step.GetCharacterMovers().Step(Entities(), character, request, kDt * kSlowed);

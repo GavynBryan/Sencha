@@ -6,6 +6,7 @@
 #include <ecs/World.h>
 #include <logic/ResponsesSystem.h>
 #include <movement/components/CharacterFacts.h>
+#include <movement/components/MotionChannels.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
@@ -30,18 +31,39 @@ constexpr float kApart = 0.02f;
 // Metres per second toward where it is held at which a body that is far from it is still on its way.
 constexpr float kComing = 0.3f;
 
-// How far the carrier goes from its WorldTransform by the end of this tick. A character moves after the
-// step, by what it last moved at; one on its own clock has moved already, and only its WorldTransform lags.
-Vec3d TravelThisTick(const World& world, EntityId carrier, float dt)
+Vec3d AskedOf(const World& world, EntityId carrier)
+{
+    const MotionRequest* request = world.TryGetIfRegistered<MotionRequest>(carrier);
+    return request != nullptr ? request->Velocity : Vec3d::Zero();
+}
+
+Vec3d PlaceOf(const World& world, EntityId carrier)
+{
+    const WorldTransform* placed = world.TryGetIfRegistered<WorldTransform>(carrier);
+    return placed != nullptr ? placed->Value.Position : Vec3d::Zero();
+}
+
+// What a character goes at that asks for `asked`, and went at `went` when it asked for `before`: whatever
+// stopped it then stops as much of the same again.
+Vec3d GoesAt(const Vec3d& asked, const Vec3d& before, const Vec3d& went)
+{
+    const Vec3d stopped = before - went;
+    const float share = before.Dot(stopped);
+    return asked - stopped * (share > 0.0f ? std::clamp(asked.Dot(stopped) / share, 0.0f, 1.0f) : 1.0f);
+}
+
+// What the carrier goes at over this tick. A character moves after the step; one on its own clock has moved
+// already, and only its WorldTransform lags. Anything else is taken to go on as it did.
+Vec3d CarrierVelocity(const World& world, EntityId carrier, const Vec3d& askedBefore, const Vec3d& placeBefore,
+                      float dt)
 {
     const KinematicState* moving = world.TryGetIfRegistered<KinematicState>(carrier);
     if (moving == nullptr)
-        return Vec3d::Zero();
+        return (PlaceOf(world, carrier) - placeBefore) / dt;
     if (!world.IsRegistered<ActorTimeDilated>() || !world.HasComponent<ActorTimeDilated>(carrier))
-        return moving->Velocity * dt;
+        return GoesAt(AskedOf(world, carrier), askedBefore, moving->Velocity);
     const LocalTransform* now = world.TryGetIfRegistered<LocalTransform>(carrier);
-    const WorldTransform* before = world.TryGetIfRegistered<WorldTransform>(carrier);
-    return now != nullptr && before != nullptr ? now->Value.Position - before->Value.Position : Vec3d::Zero();
+    return now != nullptr ? (now->Value.Position - PlaceOf(world, carrier)) / dt : Vec3d::Zero();
 }
 
 Vec3d MiddleOf(const BodyTransform& at, const Aabb3d& bounds)
@@ -122,7 +144,7 @@ void BodyCarrySystem::Physics(PhysicsContext& ctx)
     MeetAgainWhenApart(world);
     SettleClaims(world);
     EndHolds(world, dt);
-    BeginHolds(world);
+    BeginHolds(world, dt);
     for (Hold& hold : Holds)
         Drive(world, hold, dt);
 }
@@ -228,20 +250,20 @@ std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold
     return hold.Strained >= BreakDelay ? std::optional(CarryEnd::TooFar) : std::nullopt;
 }
 
-void BodyCarrySystem::BeginHolds(const World& world)
+void BodyCarrySystem::BeginHolds(const World& world, float dt)
 {
     const std::size_t before = Holds.size();
     // Which begins first changes nothing in the step: SettleClaims left no two with one body.
     world.ForEachComponent<BodyCarry>([&](EntityId carrier, const BodyCarry& carry) {
         const EntityId body = ResolvePersistableRef(world, carry.Body);
         if (body.IsValid() && !ConstraintOf(carrier).IsValid())
-            Begin(world, carrier, carry, body);
+            Begin(world, carrier, carry, body, dt);
     });
     if (Holds.size() != before)
         std::ranges::sort(Holds, {}, &Hold::Carrier);
 }
 
-void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarry& carry, EntityId body)
+void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarry& carry, EntityId body, float dt)
 {
     const PhysicsBodyLink* link = world.TryGetIfRegistered<PhysicsBodyLink>(body);
     const RigidBody* rigid = world.TryGetIfRegistered<RigidBody>(body);
@@ -263,6 +285,10 @@ void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarr
     hold.Swing.Heading = CarryHeadingOf(world, carrier, aim);
     hold.Target = CarryTarget(carry, aim.Origin, hold.Swing.Heading, hold.Bounds);
     hold.Asked = hold.Target.Position;
+    hold.Origin.Place = aim.Origin;
+    hold.CarrierAsked = AskedOf(world, carrier);
+    hold.CarrierPlace = PlaceOf(world, carrier);
+    hold.Velocity = CarrierVelocity(world, carrier, hold.CarrierAsked, hold.CarrierPlace, dt);
     hold.Constraint = Simulation->AddDrivenPoseConstraint({
         .Follower = hold.BodyPhysics,
         .FollowerLocalFrame = { hold.Bounds.Center(), Quatf::Identity() },
@@ -278,21 +304,44 @@ void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarr
 void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
 {
     PassThrough(world, hold);
-    Aim aim = AimOf(world, hold.Carrier);
+    const Aim aim = AimOf(world, hold.Carrier);
     const float arm = (hold.Target.Position - aim.Origin).Magnitude();
     const float weight =
         hold.Mass * std::abs(Simulation->GetGravityScale(hold.BodyPhysics)) * GravityOf(world).Strength;
+    const float lift = std::max(hold.Seen.MaxForce - weight, 0.0f);
     const CarryHeading asked = CarryHeadingOf(world, hold.Carrier, aim);
-    hold.Swing.Follow(asked, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, arm),
-                      SwingLimitsOf(std::max(hold.Seen.MaxForce - weight, 0.0f), hold.Mass, arm), dt);
-    aim.Origin += TravelThisTick(world, hold.Carrier, dt);
-    const BodyTransform target = CarryTarget(hold.Seen, aim.Origin, hold.Swing.Heading, hold.Bounds);
-    hold.Asked = CarryTarget(hold.Seen, aim.Origin, asked, hold.Bounds).Position;
+    hold.Swing.Follow(asked, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, arm), SwingLimitsOf(lift, hold.Mass, arm), dt);
+
+    const Vec3d velocity = CarrierVelocity(world, hold.Carrier, hold.CarrierAsked, hold.CarrierPlace, dt);
+    const Vec3d origin = aim.Origin + velocity * dt;
+    // At one metre a radian is a metre.
+    hold.Origin.Follow(origin, velocity, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, 1.0f).Acceleration,
+                       SwingLimitsOf(lift, hold.Mass, 1.0f).Acceleration, dt);
+    const BodyTransform target = CarryTarget(hold.Seen, hold.Origin.Place, hold.Swing.Heading, hold.Bounds);
+    hold.Asked = CarryTarget(hold.Seen, origin, asked, hold.Bounds).Position;
+    const Vec3d toGoAt = (target.Position - hold.Target.Position) / dt;
+    TakeAlong(hold, toGoAt);
     Simulation->SetDrivenPoseTarget(hold.Constraint,
                                     { .WorldFrame = hold.Target,
-                                      .LinearVelocity = (target.Position - hold.Target.Position) / dt,
+                                      .LinearVelocity = toGoAt,
                                       .AngularVelocity = Vec3d::Up() * hold.Swing.Rate.Yaw });
     hold.Target = target;
+    hold.CarrierAsked = AskedOf(world, hold.Carrier);
+    hold.CarrierPlace = PlaceOf(world, hold.Carrier);
+    hold.Velocity = toGoAt;
+}
+
+void BodyCarrySystem::TakeAlong(const Hold& hold, const Vec3d& toGoAt)
+{
+    const Vec3d change = toGoAt - hold.Velocity;
+    const float size = change.Dot(change);
+    if (!(size > 0.0f))
+        return;
+    const Vec3d goes = Simulation->GetLinearVelocity(hold.BodyPhysics);
+    // One that a wall holds still has nothing to lose when its carrier stops.
+    const float share = std::clamp((toGoAt - goes).Dot(change) / size, 0.0f, 1.0f);
+    if (share > 0.0f)
+        Simulation->SetLinearVelocity(hold.BodyPhysics, goes + change * share);
 }
 
 void BodyCarrySystem::End(World& world, const Hold& hold, CarryEnd reason)

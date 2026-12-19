@@ -100,25 +100,30 @@ arc (`SwingLimitsOf`). Asked for more, a body would leave along the tangent and 
 light load keeps up with the look and a heavy one comes round after it, at the same distance. One
 left too far behind is let go ("How it ends").
 
+The body goes with its carrier. When the carrier starts, stops or jumps, the body is given the same
+change of speed, whatever it weighs, and the spring only brings back what has come off. A body that
+something holds still is given nothing, so stopping does not throw back what a wall has stopped.
+
 It is held from the carrier's `AimOrigin`, so it goes down and up with a carrier that crouches
-(`docs/gameplay/movement.md`, "Crouching").
+(`docs/gameplay/movement.md`, "Crouching"). It follows that, and a step up, no faster than
+`max_force` can bring it and stop it again, so a heavy one comes after and none goes past.
 
 Characters move after the physics step, so the target is where the carrier will be when the step
-ends, going by the velocity it last moved at. A carrier that starts or stops is one tick behind
-that. A carrier that is not a character is taken to stand where it was.
+ends, going by the velocity it is about to move at less what stopped it last tick. A carrier that is
+not a character is taken to go on as it last did.
 
 With the defaults a body rests 1 cm below its target. That is what its weight stretches the
 spring, whatever it weighs. Measured at 60 ticks a second with one collision step:
 
-| Crate | Taken from the floor, settled in | Starting to walk at 5 m/s at once | Turning 180 degrees in 0.3 s, standing | The same, walking at 5 m/s |
+| Crate | Taken from the floor, settled in | Starting or stopping a walk at 5 m/s at once | Crouching by 60 cm in 0.15 s | Turning 180 degrees in 0.3 s, standing or walking |
 |---|---|---|---|---|
-| 5 kg, 30 cm | 0.22 s | 8 cm behind, 0.07 s | 25 degrees behind, 0.42 s | the same |
-| 30 kg, 50 cm | 0.32 s | 29 cm behind, 0.23 s | let go | let go |
-| 80 kg, 70 cm | 0.57 s | 71 cm behind, 0.77 s | let go | let go |
+| 5 kg, 30 cm | 0.22 s | stays in place | stays in place | 0.33 s |
+| 30 kg, 50 cm | 0.32 s | stays in place | 0.25 s | 0.80 s |
+| 80 kg, 70 cm | 0.57 s | stays in place | 0.55 s | let go |
 
 Each time is until it stays within 5 cm of where it rests, counted from the start of the move.
-At a steady walk none of them trails. Through a turn that does not let go of it, each stays within
-10 cm of its distance from the carrier, and none goes more than 3 degrees past its end.
+Through a turn that does not let go of it, each keeps its distance from the carrier and stops at the
+end of the turn.
 
 ## What it meets
 
@@ -159,11 +164,11 @@ removed, the body keeps its motion, and `carry.ended` goes to the responses of b
   | Crate | Let go by a half turn in | Kept through one in |
   |---|---|---|
   | 5 kg | no turn | 0.3 s |
-  | 30 kg | 0.3 s | 0.6 s |
-  | 80 kg | 0.6 s | 1 s |
-  | 100 kg | 1 s | |
+  | 30 kg | 0.25 s | 0.3 s |
+  | 80 kg | 0.8 s | 1 s |
+  | 100 kg | 1 s | 1.2 s |
 
-  No quarter turn lets go of any of them.
+  A quarter turn lets go only of the 100 kg one, in 0.1 s or less.
 - **A carrier that dies** and stays in the world still carries, because what death is belongs to the
   game. Call `carry.drop` where the game handles it. Removing the entity ends the carry.
 - **Portals.** A body does not go through with its carrier. It drops on the side it is on.

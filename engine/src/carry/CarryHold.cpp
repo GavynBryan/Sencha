@@ -5,12 +5,14 @@
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
 #include <math/Angle.h>
+#include <math/StoppingSpeed.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace
@@ -28,19 +30,6 @@ constexpr float kAlongShare = 0.6f;
 // What keeps the limits finite for a force without end, a body without weight and one held at the aim.
 constexpr float kLeastLoad = 1e-3f;   // kilogram metres
 constexpr float kMostTurning = 1e6f; // radians per second squared
-
-// Turns `angle` at most as far as is left to go, and never faster than it can stop in that.
-void TurnToward(float& angle, float& rate, float left, const SwingLimits& limits, float dt)
-{
-    const float distance = std::abs(left);
-    const float toward = std::copysign(1.0f, left);
-    const float gained = limits.Acceleration * dt;
-    const float most = std::min({ distance / dt, std::sqrt(2.0f * limits.Acceleration * distance), limits.Speed,
-                                  rate * toward + gained });
-    // Already turning away: it slows before it turns back.
-    rate = toward * std::max(most, std::min(rate * toward + gained, 0.0f));
-    angle += rate * dt;
-}
 } // namespace
 
 float CarrierYaw(const World& world, EntityId carrier)
@@ -76,9 +65,18 @@ SwingLimits SwingLimitsOf(float force, float mass, float arm)
 
 void CarrySwing::Follow(const CarryHeading& wanted, const SwingLimits& round, const SwingLimits& upDown, float dt)
 {
-    TurnToward(Heading.Yaw, Rate.Yaw, std::remainder(wanted.Yaw - Heading.Yaw, 2.0f * std::numbers::pi_v<float>),
-               round, dt);
-    TurnToward(Heading.Pitch, Rate.Pitch, wanted.Pitch - Heading.Pitch, upDown, dt);
+    const float left = std::remainder(wanted.Yaw - Heading.Yaw, 2.0f * std::numbers::pi_v<float>);
+    StepToStopAt(Heading.Yaw, Rate.Yaw, Heading.Yaw + left, round.Speed, round.Acceleration, dt);
+    StepToStopAt(Heading.Pitch, Rate.Pitch, wanted.Pitch, upDown.Speed, upDown.Acceleration, dt);
+}
+
+void CarryOrigin::Follow(const Vec3d& wanted, const Vec3d& velocity, float level, float upDown, float dt)
+{
+    constexpr float kAsFastAsItStops = std::numeric_limits<float>::infinity();
+    Place += velocity * dt;
+    StepToStopAt(Place.X, Catching.X, wanted.X, kAsFastAsItStops, level, dt);
+    StepToStopAt(Place.Y, Catching.Y, wanted.Y, kAsFastAsItStops, upDown, dt);
+    StepToStopAt(Place.Z, Catching.Z, wanted.Z, kAsFastAsItStops, level, dt);
 }
 
 EntityId CarriedBy(const World& world, EntityId carrier)

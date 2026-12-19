@@ -188,7 +188,7 @@ void PhysicsWorld::DriveConstraints(float dt)
     for (ConstraintSlot& slot : Impl->Constraints)
     {
         if (Joint* const joint = std::get_if<Joint>(&slot.Held))
-            StopMotorAtLimits(*joint, dt);
+            StepMotorSpeed(*joint, dt);
         DrivenPose* const driven = std::get_if<DrivenPose>(&slot.Held);
         if (driven == nullptr)
             continue;

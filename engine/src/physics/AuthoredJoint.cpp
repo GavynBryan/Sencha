@@ -52,7 +52,10 @@ BodyTransform PoseOfBInA(const KeptPose& inA, const KeptPose& inB)
 
 JointMotor MotorOf(const PhysicsJoint& joint)
 {
-    return { .Mode = joint.MotorMode, .Target = joint.MotorTarget, .MaxForce = NoLimitWhenZero(joint.MotorMaxForce) };
+    return { .Mode = joint.MotorMode,
+             .Target = joint.MotorTarget,
+             .MaxForce = NoLimitWhenZero(joint.MotorMaxForce),
+             .Acceleration = NoLimitWhenZero(joint.MotorAcceleration) };
 }
 
 JointDesc DescribeJoint(const PhysicsJoint& joint, const JointEndNow& a, const JointEndNow& b, const Vec3d& scale)

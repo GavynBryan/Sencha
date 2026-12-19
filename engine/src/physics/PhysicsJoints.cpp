@@ -3,6 +3,7 @@
 
 #include <physics/PhysicsWorld.h>
 
+#include <math/StoppingSpeed.h>
 #include <physics/JointFaults.h>
 
 #include "PhysicsWorldImpl.h"
@@ -20,6 +21,7 @@
 #include <cassert>
 #include <cfloat>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace
@@ -351,17 +353,21 @@ void PhysicsWorld::OrderConstraints(std::span<const PhysicsConstraintId> constra
 
 // A motor of any strength that pushes on past a limit is met by the limit with as much, and both carry what
 // they built up into the next step. Turned round, it would first have to work all of that off.
-void StopMotorAtLimits(Joint& joint, float dt)
+void StepMotorSpeed(Joint& joint, float dt)
 {
     if (!joint.Motor || joint.Motor->Mode != JointMotorMode::Velocity)
+    {
+        joint.MotorSpeed = 0.0f;
         return;
+    }
     WithMotorJoint(*joint.Backend, [&](auto& backend) {
-        if (!backend.HasLimits())
-            return;
+        constexpr float kEndless = std::numeric_limits<float>::infinity();
         const float position = PositionOf(backend);
-        const float back = std::min((backend.GetLimitsMin() - position) / dt, 0.0f);
-        const float on = std::max((backend.GetLimitsMax() - position) / dt, 0.0f);
-        SetTargetSpeed(backend, std::clamp(joint.Motor->Target, back, on));
+        const float behind = backend.HasLimits() ? position - backend.GetLimitsMin() : kEndless;
+        const float ahead = backend.HasLimits() ? backend.GetLimitsMax() - position : kEndless;
+        joint.MotorSpeed =
+            SpeedWithinRoom(joint.MotorSpeed, joint.Motor->Target, behind, ahead, joint.Motor->Acceleration, dt);
+        SetTargetSpeed(backend, joint.MotorSpeed);
     });
 }
 
@@ -374,7 +380,7 @@ void PhysicsWorld::SetJointMotor(PhysicsConstraintId id, const JointMotor& motor
         return;
     if (FaultOf(motor) != JointFault::None)
     {
-        assert(false && "SetJointMotor: needs a finite target and a maximum of zero or more");
+        assert(false && "SetJointMotor: needs a finite target, a maximum of zero or more and an acceleration");
         return;
     }
     joint->Motor = motor;

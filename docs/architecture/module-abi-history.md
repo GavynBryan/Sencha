@@ -3109,6 +3109,8 @@ is unchanged.
 `CharacterCrouchSystem` and `StepCrouch` (`movement/CrouchStep.h`). It is saved, replicated and predicted,
 so the replication table hash moves; the net protocol stays 15. A character without one is as before.
 `MovementIntent` gains `Crouch`. `CharacterMover` gains `SetCapsule`, `CharacterMoverPool` gains
-`SetHeight`, and `world/SimulationTimeline.h` gains `IsSimulatedHere`. `CharacterMoveRequest` gains
-`GroundVelocity`; left at zero, a request moves as it did. A save that names an arrival leaves out
-`CharacterCrouch` as it does `KinematicState`.
+`SetHeight` and `StaticCollisionOf`, and `world/SimulationTimeline.h` gains `IsSimulatedHere`. A save that names
+an arrival leaves out `CharacterCrouch` as it does `KinematicState`.
+
+`JointMotor` has an `Acceleration`, without end unless set, and `PhysicsJoint` a `motor_acceleration`, 5 unless
+set. `math/StoppingSpeed.h` is new.

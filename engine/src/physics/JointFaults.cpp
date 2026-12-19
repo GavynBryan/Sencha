@@ -62,7 +62,7 @@ JointFault First(std::initializer_list<JointFault> faults)
 
 JointFault FaultOf(const JointMotor& motor)
 {
-    return std::isfinite(motor.Target) && motor.MaxForce >= 0.0f ? JointFault::None : JointFault::Motor;
+    return std::isfinite(motor.Target) && motor.MaxForce >= 0.0f && motor.Acceleration > 0.0f ? JointFault::None : JointFault::Motor;
 }
 
 JointFault FaultOf(const FixedConstraintDesc& desc)

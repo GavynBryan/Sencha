@@ -160,6 +160,8 @@ struct JointMotor
     JointMotorMode Mode = JointMotorMode::Off;
     float Target = 0.0f;
     float MaxForce = std::numeric_limits<float>::infinity(); // newtons, or newton metres on a hinge
+    // How quickly a motor driven at a velocity changes it, a second, and so how early it slows for a limit.
+    float Acceleration = std::numeric_limits<float>::infinity();
 
     friend bool operator==(const JointMotor&, const JointMotor&) = default;
 };

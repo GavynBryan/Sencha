@@ -123,7 +123,8 @@ TEST_F(JointAuthoringTest, AJointIsPlacedFromTheCreateListWithAMarkerOfItsOwn)
 TEST_F(JointAuthoringTest, OnlyTheRowsItsKindUsesAreShownInTheOrderTheyAreDeclared)
 {
     EXPECT_EQ(Rows(), (std::vector<std::string>{ "kind", "a", "b", "ends_collide", "min_angle", "max_angle", "motor",
-                                                 "motor_max_force", "break_force", "break_torque", "valid" }));
+                                                 "motor_max_force", "motor_acceleration", "break_force", "break_torque",
+                                                 "valid" }));
     ASSERT_EQ(Inspector.CommitEdit("PhysicsJoint/kind", "pulley"), PropertyEditResult::Applied);
     EXPECT_EQ(Made().Kind, JointKind::Pulley);
     EXPECT_TRUE(Shows("second_wheel"));

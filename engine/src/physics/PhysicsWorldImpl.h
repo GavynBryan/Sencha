@@ -46,10 +46,11 @@ struct Joint
     PhysicsBodyId B;
     JPH::Ref<JPH::TwoBodyConstraint> Backend;
     std::optional<JointMotor> Motor; // on the joints that have one
+    float MotorSpeed = 0.0f;         // what the last step drove it at
 };
 
-// Before each step of `dt` seconds: a motor driven at a speed goes no further than its joint's limits.
-void StopMotorAtLimits(Joint& joint, float dt);
+// Before each step of `dt` seconds: a motor driven at a velocity comes up to it, and stops at its joint's limits.
+void StepMotorSpeed(Joint& joint, float dt);
 
 struct ConstraintSlot
 {

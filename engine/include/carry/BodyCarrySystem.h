@@ -63,6 +63,10 @@ private:
         // Where the last step was to leave it.
         BodyTransform Target{};
         CarrySwing Swing{};
+        CarryOrigin Origin{};
+        Vec3d CarrierAsked = Vec3d::Zero(); // the velocity the carrier last asked for, a character's
+        Vec3d CarrierPlace = Vec3d::Zero(); // where it was last tick
+        Vec3d Velocity = Vec3d::Zero();     // what the body was last to go at
         float Mass = 0.0f;
         Vec3d Asked = Vec3d::Zero(); // where the aim would have it, which Target comes round to
         float Off = 0.0f;            // metres from Asked as the last step ended
@@ -87,9 +91,12 @@ private:
     void SettleClaims(World& world);
     void Refuse(World& world, const Claim& claim);
     void EndHolds(World& world, float dt);
-    void BeginHolds(const World& world);
-    void Begin(const World& world, EntityId carrier, const BodyCarry& carry, EntityId body);
+    void BeginHolds(const World& world, float dt);
+    void Begin(const World& world, EntityId carrier, const BodyCarry& carry, EntityId body, float dt);
     void Drive(const World& world, Hold& hold, float dt);
+    // Gives the body the change in what it is to go at, as far as that is toward it, so that the spring
+    // only brings back what has come off.
+    void TakeAlong(const Hold& hold, const Vec3d& toGoAt);
     // Whether the component still asks for this hold; when it does not, nothing is told.
     [[nodiscard]] static bool StillAsked(const World& world, const Hold& hold);
     [[nodiscard]] std::optional<CarryEnd> WhyEnded(const World& world, Hold& hold, float dt) const;

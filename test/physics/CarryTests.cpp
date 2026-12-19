@@ -13,6 +13,7 @@
 #include <functional>
 #include <limits>
 #include <numbers>
+#include <tuple>
 #include <utility>
 
 namespace
@@ -119,6 +120,64 @@ TEST(Carry, AWalkingCarriersLoadDoesNotTrail)
         ASSERT_LT(scene.Off(), atRest + 0.01f) << tick;
     }
     EXPECT_LT(scene.Feet(scene.Carrier).Z, -9.0f);
+}
+
+TEST(Carry, ALoadStartsAndStopsWithItsCarrier)
+{
+    for (const auto& [mass, half] : { std::pair{ 5.0f, 0.15f }, { 80.0f, 0.35f } })
+    {
+        SCOPED_TRACE(mass);
+        CarryScene scene;
+        scene.Carried(mass, half);
+        const float atRest = scene.Off();
+        for (const float speed : { -5.0f, 0.0f, 5.0f, 0.0f })
+        {
+            scene.Walk(scene.Carrier, Vec3d(0.0f, 0.0f, speed));
+            for (int tick = 0; tick < 40; ++tick)
+            {
+                scene.Tick();
+                ASSERT_LT(scene.Off(), atRest + 0.005f) << speed << " tick " << tick;
+            }
+        }
+    }
+}
+
+TEST(Carry, ALoadFollowsACrouchAndDoesNotPassIt)
+{
+    for (const auto& [mass, half, by] : { std::tuple{ 5.0f, 0.15f, -0.6f }, { 5.0f, 0.15f, 0.6f },
+                                          { 30.0f, 0.25f, -0.6f }, { 80.0f, 0.35f, -0.6f }, { 80.0f, 0.35f, 0.6f } })
+    {
+        SCOPED_TRACE(testing::Message() << mass << " kg by " << by);
+        CarryScene scene;
+        scene.Carried(mass, half);
+        const float before = scene.PoseOf(scene.Body).Position.Y;
+        float furthest = 0.0f;
+        for (int tick = 1; tick <= 90; ++tick)
+        {
+            const float done = std::min(1.0f, static_cast<float>(tick) / 9.0f);
+            scene.Entities().TryGet<AimOrigin>(scene.Carrier)->Offset.Y = CarryScene::kEye + by * done;
+            scene.Tick();
+            furthest = std::max(furthest, (scene.PoseOf(scene.Body).Position.Y - before) / by);
+        }
+        EXPECT_NEAR(scene.PoseOf(scene.Body).Position.Y - before, by, 0.01f);
+        EXPECT_LT(furthest, 1.02f);
+    }
+}
+
+TEST(Carry, WhatAWallHoldsIsNotThrownBackWhenItsCarrierStops)
+{
+    CarryScene scene;
+    scene.Solid(CarryScene::At(Vec3d(0.0f, 1.0f, -2.5f)), Vec3d(3.0f, 1.0f, 0.1f), std::nullopt);
+    scene.Carried(80.0f, 0.35f);
+    scene.Walk(scene.Carrier, Vec3d(0.0f, 0.0f, -3.0f));
+    scene.Tick(20);
+    const float against = scene.PoseOf(scene.Body).Position.Z;
+    scene.Walk(scene.Carrier, Vec3d::Zero());
+    for (int tick = 0; tick < 30; ++tick)
+    {
+        scene.Tick();
+        ASSERT_NEAR(scene.PoseOf(scene.Body).Position.Z, against, 0.03f) << tick;
+    }
 }
 
 TEST(Carry, ACarrierOnASlowerClockIsFollowedToo)
@@ -323,7 +382,7 @@ TEST(Carry, TurningAwayFasterThanABodyComesRoundLetsItGo)
         return scene.IsHeld(scene.Carrier);
     };
     EXPECT_TRUE(isKept(5.0f, 0.15f, 0.15f));
-    EXPECT_FALSE(isKept(30.0f, 0.25f, 0.3f));
+    EXPECT_FALSE(isKept(30.0f, 0.25f, 0.2f));
     EXPECT_TRUE(isKept(30.0f, 0.25f, 0.6f));
     EXPECT_FALSE(isKept(80.0f, 0.35f, 0.6f));
     EXPECT_TRUE(isKept(80.0f, 0.35f, 1.0f));
@@ -332,17 +391,19 @@ TEST(Carry, TurningAwayFasterThanABodyComesRoundLetsItGo)
 TEST(Carry, AMomentPastTheBreakDistanceDoesNotLetGo)
 {
     CarryScene scene;
-    scene.Carried(10.0f);
-    (void)scene.Solid(CarryScene::At(Vec3d(0.0f, 2.0f, -0.6f)), Vec3d(8.0f, 2.0f, 0.05f), std::nullopt);
-    for (int glance = 0; glance < 4; ++glance)
+    scene.Carried(5.0f);
+    int past = 0;
+    for (int turn = 1; turn <= 10; ++turn)
     {
-        scene.Look(scene.Carrier, kPi);
-        scene.Tick(kDelayTicks * 2 / 3);
-        EXPECT_GT(scene.Off(), 1.0f);
-        scene.Look(scene.Carrier, 0.0f);
-        scene.Tick(30);
-        ASSERT_TRUE(scene.IsHeld(scene.Carrier)) << "each moment is counted from the start";
+        scene.Look(scene.Carrier, turn % 2 == 0 ? 0.0f : 3.0f);
+        for (int tick = 0; tick < kDelayTicks; ++tick)
+        {
+            scene.Tick();
+            ASSERT_TRUE(scene.IsHeld(scene.Carrier)) << "each moment is counted from the start";
+            past += scene.Off() > BodyCarry{}.BreakDistance ? 1 : 0;
+        }
     }
+    EXPECT_GT(past, 2 * kDelayTicks);
 }
 
 TEST(Carry, WhatCannotBeCarriedIsRefusedWithTheReason)

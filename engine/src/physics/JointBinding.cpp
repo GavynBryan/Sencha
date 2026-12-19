@@ -88,6 +88,7 @@ bool OnlyTheMotorDiffers(PhysicsJoint before, const PhysicsJoint& after)
     before.MotorMode = after.MotorMode;
     before.MotorTarget = after.MotorTarget;
     before.MotorMaxForce = after.MotorMaxForce;
+    before.MotorAcceleration = after.MotorAcceleration;
     return before == after;
 }
 } // namespace

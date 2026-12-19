@@ -192,6 +192,11 @@ PhysicsJoint
     SENCHA_TOOLTIP("The most it pushes with: newton metres on a hinge, newtons on a slider. Zero is as hard as it needs to.")
     float MotorMaxForce = 0.0f;
 
+    SENCHA_FIELD("motor_acceleration")
+    SENCHA_LABEL("Motor acceleration")
+    SENCHA_TOOLTIP("How quickly a motor driven at a speed reaches it, and slows before its stop: radians a second each second on a hinge, metres on a slider. A lift above 9.8 throws what stands on it. Zero is at once.")
+    float MotorAcceleration = 5.0f;
+
     SENCHA_FIELD("break_force")
     SENCHA_LABEL("Breaks at force")
     SENCHA_TOOLTIP("Newtons it carries before it breaks. Zero never breaks.")
