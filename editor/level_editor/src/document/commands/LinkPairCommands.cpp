@@ -14,6 +14,8 @@
 #include "selection/SelectionService.h"
 #include "selection/commands/SelectCommand.h"
 
+#include <math/Angle.h>
+
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -140,7 +142,7 @@ std::unique_ptr<ICommand> Composite(std::vector<std::unique_ptr<ICommand>> comma
 } // namespace
 
 PlacedLink MakePlaceLinkCommand(WorldDocument& world, const LinkApertureSite& a, const LinkApertureSite& b,
-                                std::uint32_t directions, SelectionService* selection)
+                                const WorldLink& settings, SelectionService* selection)
 {
     EditorDocument* documentA = world.ZoneDocument(a.Zone);
     EditorDocument* documentB = world.ZoneDocument(b.Zone);
@@ -158,11 +160,10 @@ PlacedLink MakePlaceLinkCommand(WorldDocument& world, const LinkApertureSite& a,
         claimed.insert(nameA);
     const std::string nameB = documentB->GetScene().NextEntityName(kApertureName, &claimed);
 
-    WorldLink link;
+    WorldLink link = settings;
     link.Id = world.MintLinkId();
     link.ZoneA = a.Zone;
     link.ZoneB = b.Zone;
-    link.Directions = directions;
     link.EndpointA.Target = placed.ApertureA;
     link.EndpointB.Target = placed.ApertureB;
 
@@ -175,11 +176,11 @@ PlacedLink MakePlaceLinkCommand(WorldDocument& world, const LinkApertureSite& a,
 }
 
 PlacedLink MakeLinkBetweenFaces(WorldDocument& world, const ZoneLinkFace& a, const ZoneLinkFace& b,
-                                std::uint32_t directions, SelectionService* selection)
+                                const WorldLink& settings, SelectionService* selection)
 {
     const std::array<ApertureFit, 2> fits = FitLinkToFaces(a.Face, b.Face);
     return MakePlaceLinkCommand(world, { a.Zone, fits[0].Frame, fits[0].HalfExtents },
-                                { b.Zone, fits[1].Frame, fits[1].HalfExtents }, directions, selection);
+                                { b.Zone, fits[1].Frame, fits[1].HalfExtents }, settings, selection);
 }
 
 std::unique_ptr<ICommand> MakeSetWorldLinkCommand(WorldDocument& world, PersistentEntityId link, WorldLink before,
@@ -255,6 +256,18 @@ std::unique_ptr<ICommand> MakeSetAperturesCommand(std::vector<ApertureEdit> edit
     if (edits.empty())
         return nullptr;
     return std::make_unique<SetAperturesCommand>(std::move(edits));
+}
+
+std::unique_ptr<ICommand> MakeQuarterTurnApertureCommand(EditorDocument& document, PersistentEntityId aperture)
+{
+    const EditorScene& scene = document.GetScene();
+    const std::optional<ApertureValue> before = ApertureValueOf(scene, scene.EntityWithPersistentId(aperture));
+    if (!before.has_value())
+        return nullptr;
+    ApertureValue after = *before;
+    after.Frame.Rotation = before->Frame.Rotation * Quatf::FromAxisAngle(Vec3d::Backward(), ToRadians(90.0f));
+    return MakeSetAperturesCommand(
+        { ApertureEdit{ .Document = &document, .Aperture = aperture, .Before = *before, .After = after } });
 }
 
 std::unique_ptr<ICommand> MakeDuplicateLinkPairCommand(WorldDocument& world, PersistentEntityId link,

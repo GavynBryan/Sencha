@@ -1,6 +1,7 @@
 #include <debug/NetStatsPanel.h>
 
 #include <core/console/ConsoleRegistry.h>
+#include <debug/DebugOverlayColors.h>
 #include <net/ClientPrediction.h>
 #include <net/NetSession.h>
 #include <net/NetStats.h>
@@ -53,7 +54,7 @@ namespace
         const float peak = *std::max_element(series.begin(), series.end());
         ImGui::PlotLines(label, series.data(), static_cast<int>(series.size()),
                          0, nullptr, 0.0f, std::max(peak, 1.0f),
-                         ImVec2(0.0f, 48.0f));
+                         ImVec2(0.0f, 4.0f * ImGui::GetTextLineHeight()));
     }
 }
 
@@ -76,19 +77,17 @@ NetStatsPanel::NetStatsPanel(const std::unique_ptr<NetSession>& session,
 {
 }
 
-void NetStatsPanel::Draw()
+DebugWindowDesc NetStatsPanel::Describe() const
 {
-    if (!ImGui::Begin("Net"))
-    {
-        ImGui::End();
-        return;
-    }
+    return { .Id = "net", .Title = "Net", .DefaultSize = Vec2d(640.0f, 520.0f) };
+}
 
+void NetStatsPanel::DrawContents()
+{
     const NetSession* session = Session.get();
     if (session == nullptr)
     {
         ImGui::TextUnformatted("No session. `host <port>` or `connect <addr>`.");
-        ImGui::End();
         return;
     }
 
@@ -239,7 +238,7 @@ void NetStatsPanel::Draw()
                 // peer at any budget they would fit in, so waiting will not
                 // help and only a smaller entity or a larger budget will.
                 ImGui::TextColored(
-                    ImVec4(1.0f, 0.45f, 0.35f, 1.0f),
+                    DebugColors::Error,
                     "%u entities too large for a snapshot -- raise "
                     "net.snapshot_bytes", publish.EntitiesUnsendable);
             }
@@ -329,6 +328,4 @@ void NetStatsPanel::Draw()
                 "%" PRIu64 " strikes, %" PRIu64 " refusals",
                 Traffic.LifetimeBytesIn(), Traffic.LifetimeBytesOut(),
                 session->StrikesIssued(), session->Refusals());
-
-    ImGui::End();
 }

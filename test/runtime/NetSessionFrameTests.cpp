@@ -611,3 +611,64 @@ TEST(NetSessionFrame, TheConsoleAndTheWorldAgreeOnAuthorityTheMomentTheRoleChang
     EXPECT_TRUE(left.WorldAuthoritative);
     EXPECT_FALSE(left.Console.InSession);
 }
+
+namespace
+{
+    // Runs until the simulation has advanced, or long enough to say it will not.
+    struct StopOnceTicking
+    {
+        Engine* Host = nullptr;
+        int Frames = 0;
+        int Ticks = 0;
+
+        void FixedLogic(FixedLogicContext&) { ++Ticks; }
+        void FrameUpdate(FrameUpdateContext&)
+        {
+            ++Frames;
+            if (Ticks >= 3 || Frames >= 400)
+                Host->RequestExit();
+        }
+    };
+
+    // Hosts a session with its pause menu up from the first frame.
+    class PausedHost final : public Game
+    {
+    public:
+        void OnConfigure(GameConfigureContext& ctx) override
+        {
+            ctx.Config.Window.GraphicsApi = WindowGraphicsApi::None;
+            ctx.Config.Debug.ConsoleLogging = false;
+            ctx.Config.Runtime.TargetFps = 1000.0;
+        }
+
+        void OnStart(GameStartupContext&) override
+        {
+            NetSession* session = GetEngine().CreateNetSession(Transport);
+            Hosting = session != nullptr && session->Host(0, NetIdentity{ .FixedTickRateMilliHz = 60000 });
+            GetEngine().Pause().Request(PauseSource::Shell, PauseRequest::SuspendSimulation);
+        }
+
+        void OnRegisterSystems(SystemRegisterContext& ctx) override
+        {
+            Counter = &ctx.Schedule.Register<StopOnceTicking>();
+            Counter->Host = &GetEngine();
+        }
+
+        void OnShutdown(GameShutdownContext&) override { Ticks = Counter->Ticks; }
+
+        UdpTransport Transport;
+        StopOnceTicking* Counter = nullptr;
+        bool Hosting = false;
+        int Ticks = 0;
+    };
+}
+
+TEST(NetSessionFrame, APausedHostKeepsSimulatingForItsSession)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    PausedHost game;
+    Application app(0, nullptr);
+    ASSERT_EQ(app.Run(game), 0);
+    ASSERT_TRUE(game.Hosting);
+    EXPECT_GE(game.Ticks, 3) << "a menu on the host froze the match";
+}

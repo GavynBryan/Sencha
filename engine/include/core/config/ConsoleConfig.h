@@ -16,6 +16,9 @@ struct EngineConsoleConfig
 {
     bool UiEnabled = true;
     bool OpenOnStart = false;
+    // Whether opening the debug overlay stops the simulation. Gameplay input is
+    // quiet while it is open either way. console.pause_on_open writes this.
+    bool PauseOnOpen = true;
     int HistoryCapacity = 256;
     std::vector<EngineConsoleCVarAssignment> CVars;
     std::vector<std::string> ExecScripts;

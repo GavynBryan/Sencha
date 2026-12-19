@@ -182,7 +182,8 @@ std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
         zoneIds.push_back(manifest.Zones[zoneIndex].Id);
         CollectAuthoredApertures(*zones[zoneIndex].Document, zoneIds.back(), apertures);
     }
-    for (const ContentRiskRecord& record : ValidateAuthoredLinks(manifest, docks, links, apertures, zoneIds))
+    for (const ContentRiskRecord& record :
+         ValidateAuthoredLinks(manifest, docks, links, apertures, zoneIds, kDefaultCharacterHeight))
     {
         if (record.Severity == ContentRiskSeverity::Error)
             return fail(record.RuleId + ": " + record.Message);

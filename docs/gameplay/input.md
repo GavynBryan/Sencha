@@ -239,11 +239,12 @@ InputContextLease menu = world.GetResource<InputContextSet>().Activate("menu");
 // ... dropping `menu` deactivates it
 ```
 
-`InputContextSet::SetSuspended` is the other switch, and it belongs to the
-application shell: every context except the engine's own goes quiet while a menu
-owns input, and every lease stays exactly where it was. It suppresses rather than
+`InputContextSet::SetSuspended` is the other switch, and it belongs to
+`PauseState` ([pause.md](pause.md)): every context except the engine's own goes
+quiet while a menu or the debug overlay owns input, and every lease stays exactly
+where it was. It suppresses rather than
 deactivates because the leases belong to whoever took them -- a game gets its
-controls back untouched without having to notice the shell existed. Priority
+controls back untouched without having to notice the pause. Priority
 could not do this: a context claims only the controls it *binds*, so a menu
 context above gameplay would leave movement and firing resolving.
 

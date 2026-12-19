@@ -41,10 +41,13 @@
 #include <assets/cook/TextureCook.h>
 #endif
 
-#include <debug/IDebugPanel.h>
 #include <graphics/vulkan/VulkanFrameService.h>
 #include <graphics/vulkan/VulkanInstanceService.h>
+
+#ifdef SENCHA_ENABLE_DEBUG_UI
+#include <debug/IDebugPanel.h>
 #include <imgui.h>
+#endif
 
 #include <SDL3/SDL.h>
 
@@ -59,6 +62,7 @@ namespace
 {
 constexpr ZoneId kDemoZone{ 1 };
 
+#ifdef SENCHA_ENABLE_DEBUG_UI
 class CubeDemoPanel : public IDebugPanel
 {
 public:
@@ -76,13 +80,16 @@ public:
     {
     }
 
-    void Draw() override
+    DebugWindowDesc Describe() const override
     {
-        ImGui::Begin("Cube Demo");
+        return { .Id = "cube_demo", .Title = "Cube Demo", .DefaultSize = Vec2d(420.0f, 220.0f) };
+    }
+
+    void DrawContents() override
+    {
         if (!Entities.IsAlive(Scene.CenterCube))
         {
             ImGui::Text("Zone loading...");
-            ImGui::End();
             return;
         }
 
@@ -112,8 +119,6 @@ public:
                 &cube->Value.Position.X,
                 0.05f);
         }
-
-        ImGui::End();
     }
 
 private:
@@ -123,6 +128,7 @@ private:
     World& Entities;
     DemoScene& Scene;
 };
+#endif
 
 #ifdef SENCHA_ENABLE_COOK
 struct HotReloadPollSystem

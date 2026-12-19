@@ -1,5 +1,6 @@
 #include "MovementResponseSim.h"
 
+#include <math/geometry/3d/Plane.h>
 #include <movement/FreeLocomotionSystem.h>
 #include <movement/MovementIntent.h>
 
@@ -13,11 +14,6 @@ namespace
     // coefficients on the launch tick itself.
     const std::vector<std::string> kJumpTags = { "movement.jump.requested" };
     const std::vector<std::string> kNoTags = {};
-
-    Vec3d ProjectOntoPlane(const Vec3d& value, const Vec3d& unitNormal)
-    {
-        return value - unitNormal * value.Dot(unitNormal);
-    }
 
     SupportState MakeSupport(SupportKind kind, Vec3d upAxis)
     {

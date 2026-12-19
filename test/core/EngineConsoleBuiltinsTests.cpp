@@ -25,6 +25,7 @@ namespace
         LoggingProvider Logging;
         LogHistory History;
         DebugService Debug{ Logging, History };
+        EngineConsoleConfig Config;
     };
 }
 
@@ -37,7 +38,7 @@ TEST(EngineConsoleBuiltins, RegistersExpectedEngineCVars)
     std::unique_ptr<FrameDriver> driver;
 
     ConsoleRegistry& registry = console.Registry();
-    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, {});
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
     EngineConsoleBuiltins::RegisterRuntimeCVars(registry, loop, runtime);
     EngineConsoleBuiltins::RegisterFramePacingCVars(registry, runtime, driver);
 
@@ -217,7 +218,7 @@ TEST(EngineConsoleBuiltins, ConfigAssignmentsSetRegisteredAndQueueUnknownCVars)
     ConsoleService console;
     DebugFixture debug;
     ConsoleRegistry& registry = console.Registry();
-    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, {});
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
 
     EngineConsoleConfig config;
     config.CVars.push_back({ "console.history_capacity", "32" });
@@ -238,7 +239,7 @@ TEST(EngineConsoleBuiltins, ConsoleOpenReflectsDebugServiceWithoutDesync)
     ConsoleService console;
     DebugFixture debug;
     ConsoleRegistry& registry = console.Registry();
-    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, {});
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
 
     EXPECT_FALSE(debug.Debug.IsOpen());
     EXPECT_TRUE(registry.SetCVar("console.open", true, { "test" },
@@ -250,6 +251,43 @@ TEST(EngineConsoleBuiltins, ConsoleOpenReflectsDebugServiceWithoutDesync)
     debug.Debug.Close();
     EXPECT_FALSE(debug.Debug.IsOpen());
     EXPECT_FALSE(std::get<bool>(registry.FindCVar("console.open")->CurrentValue));
+}
+
+TEST(EngineConsoleBuiltins, PauseOnOpenStartsAtTheHostsChoiceAndIsArchivedOnceChanged)
+{
+    ConsoleService console;
+    DebugFixture debug;
+    debug.Config.PauseOnOpen = false;
+    ConsoleRegistry& registry = console.Registry();
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
+
+    const CVarMetadata* pauseOnOpen = registry.FindCVar("console.pause_on_open");
+    ASSERT_NE(pauseOnOpen, nullptr);
+    EXPECT_FALSE(std::get<bool>(pauseOnOpen->DefaultValue));
+    EXPECT_TRUE(HasFlag(pauseOnOpen->Flags, CVarFlags::Archive));
+
+    EXPECT_TRUE(registry.SetCVar("console.pause_on_open", true, { "test" }, ConsolePhase::EngineReady).Succeeded());
+    EXPECT_TRUE(debug.Config.PauseOnOpen);
+}
+
+TEST(EngineConsoleBuiltins, DebugUiScaleFollowsTheDisplayUnlessAWholeNumberInRangeIsAskedFor)
+{
+    ConsoleService console;
+    DebugFixture debug;
+    ConsoleRegistry& registry = console.Registry();
+    EXPECT_EQ(EngineConsoleBuiltins::ReadDebugUiScale(registry), 0) << "a host without the cvar";
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
+
+    const auto set = [&](std::int64_t scale) {
+        return registry.SetCVar("debug.ui.scale", scale, { "test" }, ConsolePhase::EngineReady).Succeeded();
+    };
+    EXPECT_EQ(EngineConsoleBuiltins::ReadDebugUiScale(registry), 0);
+    EXPECT_TRUE(HasFlag(registry.FindCVar("debug.ui.scale")->Flags, CVarFlags::Archive));
+    EXPECT_TRUE(set(2));
+    EXPECT_EQ(EngineConsoleBuiltins::ReadDebugUiScale(registry), 2);
+    EXPECT_FALSE(set(-1));
+    EXPECT_FALSE(set(99));
+    EXPECT_EQ(EngineConsoleBuiltins::ReadDebugUiScale(registry), 2);
 }
 
 TEST(EngineConsoleBuiltins, RuntimeCVarsUpdateRuntimeLoopAndRespectInitOnly)
@@ -295,7 +333,7 @@ TEST(EngineConsoleBuiltins, OwnerUnregisterDoesNotRemoveEngineBuiltins)
     ConsoleService console;
     DebugFixture debug;
     ConsoleRegistry& registry = console.Registry();
-    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, {});
+    EngineConsoleBuiltins::RegisterConsoleCVars(registry, debug.Debug, debug.Config);
     ASSERT_TRUE(registry.RegisterCVar({
         .Name = "game.foo",
         .Owner = "game",

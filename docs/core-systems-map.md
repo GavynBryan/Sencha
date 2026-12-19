@@ -130,7 +130,7 @@ compile time, not by runtime type lookup.
 Simulation runs on a fixed timestep decoupled from presentation.
 `RuntimeFrameLoop` accumulates each frame's elapsed wall time (zero while
 `SetSimulationSuspended` is set, otherwise scaled by `SetSimulationTimescale` --
-two facts with one owner each, so the application shell pausing cannot overwrite
+two facts with one owner each, so a pause cannot overwrite
 a rate somebody else chose) through `FixedStepScheduler` and emits however many
 whole ticks that time now covers: zero on a short frame, several on a long one.
 Simulated time therefore tracks wall time at any frame rate, and every tick is

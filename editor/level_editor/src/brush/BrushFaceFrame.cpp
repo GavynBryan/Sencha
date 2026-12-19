@@ -1,5 +1,7 @@
 #include "brush/BrushFaceFrame.h"
 
+#include <math/geometry/3d/Plane.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -97,7 +99,7 @@ BrushFaceFrameResult FaceFrame(const BrushMesh& mesh, std::uint32_t face, float 
         // there is nothing to stand upright against. The fallback promises
         // determinism and world alignment instead.
         const Vec3d seed = LeastAlignedWorldAxis(normal);
-        axisU = seed - normal * seed.Dot(normal);
+        axisU = ProjectOntoPlane(seed, normal);
         const float length = axisU.Magnitude();
         if (length < 1e-6f)
             return { std::nullopt, CarveStatus::NonPlanarFace };

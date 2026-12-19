@@ -3,6 +3,7 @@
 #include <core/config/EngineConfig.h>
 #include <platform/SdlVideoService.h>
 #include <platform/SdlWindowService.h>
+#include <platform/WindowTextInput.h>
 
 class LoggingProvider;
 class SdlWindow;
@@ -21,6 +22,7 @@ struct PlatformServices
 {
     SdlVideoService Video;
     SdlWindowService Windows;
+    WindowTextInput TextInput;
 
     explicit PlatformServices(LoggingProvider& logging)
         : Video(logging)

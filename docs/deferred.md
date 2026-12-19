@@ -2132,16 +2132,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   need.
 - **Trigger:** networked play through a tilted link, with "Righting a drawn body".
 
-## A slow arrival out of a floor
+## Links judged against the default character
 
-- **What:** a character that walks into a wall whose other end lies in a floor rises
-  only as far as its walking speed lifts it, falls back through and comes out of the
-  wall again. Nothing lifts it onto the rim. `world.reachable` counts such an exit as
-  reached, since its walk lands one step in front of the aperture.
-- **Where:** `ArrivalThrough` (`engine/src/movement/LinkTraversal.cpp`); plan
-  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 3.4,
-  `minimum_exit_rise`.
-- **Trigger:** the branch of stage 16E that adds the minimum exit rise to a link.
+- **What:** the cook, Kyusu's validation and the sheet's rows ask whether a link's minimum
+  rise brings a character's feet to the rim of an exit in a floor for the default
+  `CharacterController` height, 1.8 m. A game whose character is another height gets the
+  warning (`partition.link.exit_rise_too_low`) for 1.8 m. `world.reachable` already reads the
+  height of the navigation profile it is asked about.
+- **Where:** `kDefaultCharacterHeight` (`editor/level_editor/src/document/LinkCook.h`),
+  passed to `ValidateAuthoredLinks` (`engine/src/zone/WorldLinkValidation.cpp`).
+- **Trigger:** the first game with a character of another height. Loss Function is the
+  consumer. Pass the height of that game's character in place of the default.
 
 ## A thin shelf just in front of a tilted exit
 
@@ -2151,7 +2152,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   has no room where the sweep starts.
 - **Where:** `NearestRoomToStandUp` (`engine/src/movement/CharacterRoom.cpp`).
 - **Trigger:** the first level with a shelf, pipe or rail within a capsule's half
-  height of a tilted exit, or the minimum exit rise, which moves the same arrival.
+  height of a tilted exit.
 
 ## Curved-path crossing within one step
 
@@ -3254,3 +3255,20 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** the backend's capsule against mesh; `PhysicsWorld::SetLinearVelocity`.
 - **Impact:** none known. Characters are not such bodies, and nothing in the engine drives one so.
 - **Trigger:** a game that does. Drive it with a force, or a pose drive with a force limit.
+
+## One owner for pointer capture across windows
+
+- **What:** two things put a window into relative mouse mode. `Engine::ApplyPointerCapture`
+  does it for the primary window, from the game's request, focus, the pause state and the
+  debug overlay. Kyusu does it itself, for whichever window a viewport being flown is in.
+  Neither knows of the other.
+- **Where:** `Engine::ApplyPointerCapture` (`engine/src/app/Engine.cpp`); `SetRelativeMouseMode`
+  (`editor/common/src/input/SdlEventTranslation.cpp`), called from the workspaces' viewport
+  navigation.
+- **Impact:** none today. Kyusu never asks the engine for capture, and it ends live navigation
+  when the console opens (`KyusuApp::EndMainWindowInputWhenOverlayOpens`). A host that used
+  both on its primary window would have them undo each other.
+- **Trigger:** the next change to Kyusu viewport pointer capture or to
+  `Engine::ApplyPointerCapture`. One owner needs a capture request per window, with the
+  overlay's claim applied to the primary one.
+- **Consumer:** Kyusu's viewport navigation.

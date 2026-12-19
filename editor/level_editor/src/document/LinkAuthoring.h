@@ -12,7 +12,10 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
+
+struct RuntimeField;
 
 class EditorDocument;
 class EditorScene;
@@ -25,52 +28,48 @@ struct ApertureClaim;
 // Which aperture is end A: references, zones and directions turn together.
 void SwapWorldLinkEnds(WorldLink& link);
 
+// The schema's field of that name on a link, whose label and tooltip every place that shows it reads.
+[[nodiscard]] const RuntimeField& WorldLinkField(std::string_view name);
+
 struct ApertureFit
 {
     Transform3f Frame;
     Vec2d HalfExtents;
 };
 
-// An aperture `halfExtents` large standing on a face whose frame is `face`
-// (origin mid bottom edge, +Z away from the air a traveller stands in): bottom
-// edge on the face's, front facing into that air.
-[[nodiscard]] ApertureFit FitApertureToFace(const Transform3f& face, Vec2d halfExtents);
-
-// A brush face as a link end stands on it.
+// A brush face as a link end lies on it, at any angle.
 struct LinkFace
 {
-    // Origin at the middle of the bottom edge, +Y world up, +Z made level and
-    // pointing away from the open air the face borders, where a traveller
-    // stands: the face's outward normal on a volume or a cutter, whose air is
-    // inside it, and against the normal on a solid brush (an inner room or
-    // passage included), whose air is the side the face is seen from.
+    // Right-handed: +Y is the top of the face, +Z points away from the air the
+    // face borders, +X is Y x Z. The origin is the middle of the bottom of the
+    // box around the face in this frame.
     Transform3f Frame;
     float Width = 0.0f;
     float Height = 0.0f;
+    bool FloorOrCeiling = false;
 };
 
-enum class LinkFaceStatus : std::uint8_t
-{
-    Ok,
-    NoFace,
-    NotUpright,
-};
-
-struct LinkFaceResult
-{
-    std::optional<LinkFace> Face;
-    LinkFaceStatus Status = LinkFaceStatus::Ok;
-};
-
-// How far a face's normal may lean up or down, as the sine of the angle to
-// level, and still carry a link end.
+// How far a face may lean from vertical, or from horizontal, as a sine, and
+// still count as upright, or as a floor or ceiling. An upright face's frame is
+// stood exactly upright; every other face's lies in the face.
 inline constexpr float kLinkFaceLean = 0.17f;
 
-// Face `face` of `entity`'s brush where its scene places it, or why it cannot
-// carry a link end: no such face, or one leaning more than kLinkFaceLean.
-[[nodiscard]] LinkFaceResult LinkFaceOf(const EditorScene& scene, EntityId entity, std::uint32_t face);
+// Face `face` of `entity`'s brush where its scene places it, or nothing when
+// there is no such face. On a floor or ceiling the top is the edge nearest to
+// `topHint` laid in the face, or the longest edge without one; no other face
+// reads the hint.
+[[nodiscard]] std::optional<LinkFace> LinkFaceOf(const EditorScene& scene, EntityId entity, std::uint32_t face,
+                                                 const std::optional<Vec3d>& topHint);
 
-// The two ends of a link between faces: each stands on its face, as wide and
+// Whether `topHint` chose the top of `face`, which it does only on a floor or
+// ceiling and only when it does not point straight through it.
+[[nodiscard]] bool TopFollowsHint(const LinkFace& face, const Vec3d& topHint);
+
+// An aperture `halfExtents` large on `face`, its front looking into the air the
+// face borders: on the bottom edge, or in the middle of a floor or ceiling.
+[[nodiscard]] ApertureFit FitApertureToFace(const LinkFace& face, Vec2d halfExtents);
+
+// The two ends of a link between faces, each fitted to its face, as wide and
 // as tall as the smaller of the two, since both ends match.
 [[nodiscard]] std::array<ApertureFit, 2> FitLinkToFaces(const LinkFace& a, const LinkFace& b);
 
@@ -79,7 +78,7 @@ inline constexpr float kLinkFaceLean = 0.17f;
 // two apertures does not change.
 void ShiftLinkedApertures(Transform3f& edited, Transform3f& partner, Vec2d offset);
 
-enum class LinkState : std::uint8_t
+enum class AuthoredLinkState : std::uint8_t
 {
     DemandOnly,
     Linked,
@@ -87,7 +86,7 @@ enum class LinkState : std::uint8_t
 };
 
 // What the world's validation records say of `link`.
-[[nodiscard]] LinkState StateOfLink(const WorldLink& link, std::span<const ContentRiskRecord> records);
+[[nodiscard]] AuthoredLinkState StateOfLink(const WorldLink& link, std::span<const ContentRiskRecord> records);
 
 enum class ApertureState : std::uint8_t
 {

@@ -12,7 +12,8 @@ class TimingPanel : public IDebugPanel
 public:
     explicit TimingPanel(TimingHistory& history);
 
-    void Draw() override;
+    DebugWindowDesc Describe() const override;
+    void DrawContents() override;
 
 private:
     TimingHistory& History;
@@ -28,4 +29,5 @@ private:
     std::array<float, 512> LifecycleEvents{};
 
     void FillSeries();
+    void DrawGraphs() const;
 };

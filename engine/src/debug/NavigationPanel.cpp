@@ -1,5 +1,6 @@
 #include <debug/NavigationPanel.h>
 
+#include <debug/DebugOverlayColors.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <navigation/NavTileMesh.h>
 #include <navigation/NavigationSystem.h>
@@ -14,15 +15,13 @@ NavigationPanel::NavigationPanel(const RuntimeWorld& world, const NavigationSyst
 {
 }
 
-void NavigationPanel::Draw()
+DebugWindowDesc NavigationPanel::Describe() const
 {
-    ImGui::SetNextWindowSize(ImVec2(520, 360), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Navigation"))
-    {
-        ImGui::End();
-        return;
-    }
+    return { .Id = "navigation", .Title = "Navigation", .DefaultSize = Vec2d(520.0f, 360.0f) };
+}
 
+void NavigationPanel::DrawContents()
+{
     const NavigationSystem::LinkStateStats& stats = Navigation.LastLinkStateStats();
     ImGui::Text("link state: %zu components, %zu changed, %zu name unknown links",
                 stats.StateComponents, stats.LinksChanged, stats.UnknownLinks);
@@ -61,9 +60,8 @@ void NavigationPanel::Draw()
                                   link.Revision);
             }
             for (const std::string& diagnostic : navigation->Diagnostics())
-                ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.2f, 1.0f), "%s", diagnostic.c_str());
+                ImGui::TextColored(DebugColors::Warning, "%s", diagnostic.c_str());
         }
         ImGui::PopID();
     }
-    ImGui::End();
 }

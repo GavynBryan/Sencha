@@ -52,7 +52,8 @@ UiRuntime::UiRuntime(LoggingProvider& logging,
                      UiPackageCache& packages,
                      FontFaceCache& fonts,
                      TextureCache* textures,
-                     SDL_Window* window)
+                     SDL_Window* window,
+                     WindowTextInput* textInput)
     : Log(logging.GetLogger<UiRuntime>())
     , Assets(assets)
     , Packages(packages)
@@ -70,9 +71,8 @@ UiRuntime::UiRuntime(LoggingProvider& logging,
 
     SystemBridge = std::make_unique<RmlSystemBridge>(Diagnostics);
     FileSource = std::make_unique<RmlPackageFileSource>(Log);
-    TextInput = std::make_unique<RmlTextInputBridge>(window);
-    PrimaryWindow = window;
     PrimaryWindowId = window != nullptr ? SDL_GetWindowID(window) : 0;
+    TextInput = std::make_unique<RmlTextInputBridge>(PrimaryWindowId, textInput);
     Recorder = std::make_unique<RmlRenderRecorder>(Log);
 
     Rml::SetSystemInterface(SystemBridge.get());
@@ -554,13 +554,13 @@ bool UiRuntime::Hears(const Surface& surface, std::uint32_t eventWindow) const
 {
     if (eventWindow == 0)
         return surface.WindowId == 0;
-    const std::uint32_t own = surface.WindowId != 0 ? surface.WindowId : PrimaryWindowId;
+    const std::uint32_t own = WindowIdOf(surface);
     return eventWindow == own;
 }
 
-SDL_Window* UiRuntime::WindowOf(const Surface& surface) const
+std::uint32_t UiRuntime::WindowIdOf(const Surface& surface) const
 {
-    return surface.WindowId != 0 ? SDL_GetWindowFromID(surface.WindowId) : PrimaryWindow;
+    return surface.WindowId != 0 ? surface.WindowId : PrimaryWindowId;
 }
 
 const UiDrawFrame* UiRuntime::OffscreenFrame(UiSurfaceId surface) const

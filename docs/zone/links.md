@@ -22,6 +22,7 @@ still to come (replicated traversal, bodies, dynamic light) is
 | `WorldLink::ZoneA`, `ZoneB` | same | For a spatial link, the zones holding the apertures. They must agree. A same-zone link names one zone twice. |
 | `WorldLink::Directions` | same | `DockDirectionAToB` lets a traveller enter A and leave B; `BToA` the reverse. |
 | `WorldLink::CarriesLiveLight` | same | Live point and spot lights shine through the link ([Seen through](#seen-through)). Off by default and in a scene written before it existed. Baked light ignores it. |
+| `WorldLink::MinimumExitRise` | same | How high, in metres, a character rises at least out of an end that lies in a floor ([Crossing upright](#crossing-upright)). 1 by default and in a scene written before it existed; below half the character's height plus 5 cm it warns, and 0 gives no help. |
 
 An aperture holds nothing else: no partner, link id, matrix, zone, target, body
 or state. Endpoint references are persistent entity ids, which are unique across
@@ -146,33 +147,68 @@ joining two brush faces:
 
 - `link.place_at` (a level operation, World category) joins a face of each of
   two brushes, named by id or `@name` in any open zone and by the way the face
-  looks. In a world it is refused unless the world scene is focused; a level
-  without a world holds the link itself. Before anything is made it is also
-  refused while a draft is written, since a draft copies one document. It
-  answers as every mutation does.
+  looks, at any angle. `up_a` and `up_b` say where the top of an opening on a
+  floor or ceiling points. In a world it is refused unless the world scene is
+  focused; a level without a world holds the link itself. Before anything is
+  made it is also refused while a draft is written, since a draft copies one
+  document. It answers as every mutation does; a hint it could not use is a
+  warning in `problems` (`link.top_hint_ignored`).
 - **Mark Face for Link** on a selected face, then **Link to Marked Face** on
   a face selected in the same zone or another (the face verbs), makes the
-  link with the second face's zone still focused, selecting its aperture.
+  link with the second face's zone still focused, selecting its aperture. A
+  floor, a ceiling and a slope are linked as a wall is.
 
 `LinkFaceOf` reads a face where its scene places it, through
-`MeshElements::TryGetFace`, as a frame: the origin at the middle of its bottom
-edge, +Y world up, and +Z made level and pointing away from the air the face
-borders, where a traveller stands. That is the face's outward normal on a
-volume or a cutter, whose air is inside it, and against the normal on a solid
-brush (an inner room or passage included), whose air is the side the face is
-seen from. A face leaning more than about 10 degrees from upright is refused
-(`link.face_not_upright`), and so is the same face at both ends
-(`link.same_face`). `FitLinkToFaces` stands an aperture on each with its bottom
-edge on the face's and its front (its own -Z, its forward) looking into that
-air, as wide and as tall as the smaller of the two faces, since both ends must
-match. The link keeps no tie to the faces: moving a brush afterwards leaves
-the apertures where they were. An aperture placed alone from the
-Entity tool is unlinked until a link names it.
+`MeshElements::TryGetFace`, as a face frame, the same way at every tilt. The
+frame is right-handed: +Y is the top of the face, +Z points square to it and away
+from the air the face borders, where a traveller stands, and +X is Y x Z. The origin is
+the middle of the bottom of the box the face fills in that frame. +Z is the
+face's outward normal on a volume or a cutter, whose air is inside it, and
+against the normal on a solid brush (an inner room or passage included), whose
+air is the side the face is seen from. `FitLinkToFaces` lays an aperture on each
+with its front (its own -Z, its forward) looking into that air, as wide and as
+tall as the smaller of the two faces, since both ends must match.
+
+A face is one of three, by one angle: how far it leans from vertical or from
+horizontal, as a sine, against `kLinkFaceLean` (about 10 degrees).
+
+- **Upright**, within `kLinkFaceLean` of vertical. The frame stands exactly upright,
+  through the middle of the lean, so a link between two such walls keeps world up:
+  +Y is straight up and the opening stands on the middle of the face's bottom edge.
+- **Floor or ceiling**, within `kLinkFaceLean` of horizontal. The frame keeps the
+  face's true normal, so the opening lies in the face. It has no uphill, so no
+  bottom edge: the opening lies in the middle of the box, and its top is along the
+  edge nearest to a hint, laid in the face. In Kyusu the hint is the way the active
+  view looked when that face was marked or linked, so the top is away from the
+  designer; in a view from straight above it is the top of the screen, and without
+  an active view there is none. `link.place_at` takes it as `up_a` and `up_b`.
+  A hint is snapped to the nearest edge, either way along it, and one halfway
+  between two edges, like the edges of a square, gives the first of them in the
+  face's corner order, the same whichever way the brush is turned. With no hint, or
+  one pointing straight through the face, the top is along the longest edge.
+- **Sloped**, any other face. +Y is world up laid into the face, uphill, and the
+  opening stands on the middle of the face's bottom edge, lying in the face at its
+  true tilt.
+
+At the 10 degrees themselves the opening jumps to the other kind.
+
+The opening is as wide and tall as the smaller of the two ends' boxes. On a
+triangular or L-shaped face the box is not the face: the opening sits in the middle
+of the box and may miss the face, or hang over its edge. A quarter turn (**Turn 90°**
+below) may carry an oblong opening past its face for the same reason.
+
+Both ends on the same face is refused (`link.same_face`), and so is a brush with no
+face that way (`brush.no_face`). A dock stands upright, so `dock.place_at` asks for
+an upright face (`dock.face_not_upright`). The link keeps no tie to
+the faces: moving a brush afterwards leaves the apertures where they were. An aperture
+placed alone from the Entity tool is unlinked until a link names it.
 
 ### Editing
 
-The link's sheet shows the id, the directions, **Carries Live Light**, both ends
-as entity references, the zones and its validation records. A link or dock added from a sheet's add
+The link's sheet shows the id, the directions, **Carries Live Light**, **Minimum Rise**,
+both ends as entity references, the zones and its validation records. **Minimum Rise** is
+read-only, its tooltip saying why, unless a traveller may come out of an end that lies in a
+floor, or of one whose zone is closed. A link or dock added from a sheet's add
 starts with a fresh id; **Generate** on the id mints another, repairing a
 document saved without one. An end offers every aperture in an open
 zone that no link names, and its own aperture, so picking it again is not
@@ -189,7 +225,10 @@ resizes the aperture at its other end in the same step, opening that zone if it
 is closed. An edge drag moves the dragged aperture's centre and moves the other
 end's by the mirror of that offset (`ShiftLinkedApertures`), so the mapping
 between the two does not change and what lies beyond stays where it was. A
-height typed on the sheet keeps both bottom edges where they stand.
+height typed on the sheet keeps both bottom edges where they stand. **Turn 90°**
+turns the aperture about its normal, clockwise seen from in front, as one step.
+The other end does not turn, so what crosses comes out a quarter turn round; an
+oblong opening may then reach past its face.
 
 ### Copying, deleting and moving
 
@@ -252,6 +291,8 @@ unlinked-aperture warnings, sorted by aperture id.
 | `partition.link.aperture_claimed_twice` | error | another link names the same aperture; reported on each link |
 | `partition.link.aperture_invalid` | error | the aperture's frame or extents are invalid |
 | `partition.link.extents_differ` | error | the two half extents differ by more than `MatchingExtents` |
+| `partition.link.exit_rise_invalid` | error | `MinimumExitRise` is negative or not a finite number, on a link whose two apertures are valid |
+| `partition.link.exit_rise_too_low` | warning | a traveller may come out of an end that lies in a floor, and the minimum rise is under half the default character's height plus 5 cm, `RiseToReachRim` ("Coming up out of a floor") |
 | `partition.link.zone_mismatch` | error | `ZoneA` or `ZoneB` is not the zone holding the aperture |
 | `partition.link.zones_overlap` | error | the two zones' bounds overlap in volume and no dock joins them; one Jolt world means overlapping content would collide |
 | `partition.link.aperture_unlinked` | warning | no link names an aperture |
@@ -409,11 +450,11 @@ read. A rebuild is O(L log L) in authored links and allocates. There is no cap:
 the table holds exactly the authored links.
 
 Each `ResolvedLink` also carries its zones' storage partitions and the link's
-`CarriesLiveLight`, set when it resolves, and its zones' participation, refreshed every update without a rebuild,
-so a fixed tick reads the frame's participation from the record. A link
-awaiting one zone whose other end resolved lists that end in `Waiting()`
-(`WaitingLinkEnd`): what a traveller meets there is a door that does not open
-yet. `FrameOf` answers either kind's frame.
+`CarriesLiveLight` and `MinimumExitRise`, set when it resolves, and its zones' participation,
+refreshed every update without a rebuild, so a fixed tick reads the frame's participation from
+the record. A link awaiting one zone whose other end resolved lists that end in `Waiting()`
+(`WaitingLinkEnd`): what a traveller meets there is a door that does not open yet. `FrameOf`
+answers either kind's frame.
 
 `ZoneDemand` already treats a link as a one-hop edge, so a linked zone streams
 in with neighbour participation (visible and physics by default). With
@@ -697,13 +738,12 @@ nothing to block it. Once the exit clears, the same push crosses.
 
 Gravity stays the world's and the capsule stays along world up, whatever the
 link's tilt. Walking into a wall whose other end lies in a floor, a character
-comes up out of the floor at its walking speed; falling into a floor whose other
-end is in a wall, it flies out of the wall at the speed it fell. There is one way
-through the code for every tilt:
+comes up out of the floor; falling into a floor whose other end is in a wall, it flies out
+of the wall at the speed it fell. There is one way through the code for every tilt:
 
 - **Velocity and aim** go through the mapping's rotation
   (`docs/gameplay/relocation.md`, "Upright travellers" and "Aim"). The speed is
-  the same before and after.
+  the same before and after, but for a slow arrival out of a floor (below).
 - **The centre** goes where the mapping takes it. The body turns only about world
   up, by the change in the yaw of its look.
 - **Standing up.** The capsule lay along the mapped up for an instant and stands
@@ -745,8 +785,33 @@ A navigating agent asks for an upright link (`ZoneCrossingRow::Upright`, set fro
 `NavAgent` by the engine's zone rules), so it is held at a tilted one, and a
 tilted opening in a floor is floor to it.
 
-A character that comes up out of a floor slowly rises as far as its speed lifts it
-and falls back through (`docs/deferred.md`, "A slow arrival out of a floor").
+**Coming up out of a floor.** A walk at 4.5 m/s lifts a character a metre, half that under
+twice the gravity and a quarter at half the stick, so a slow one would sink back in before
+it got to the edge.
+`WorldLink::MinimumExitRise` is how high, in metres, it rises at least. The commit
+(`RaiseCharacterToRise`, `movement/LinkTraversal.cpp`) raises the part of its velocity
+along up to what reaches that rise (`VelocityRisingAtLeast`, `math/MinimumRise.h`) under its
+own gravity scale, the one its last motion was composed with. It is a rise in metres because
+one speed lifts characters of different gravity scales differently. What is across up is never
+changed, and a character that already rises that far keeps its velocity bit for bit: a fling
+is never added to. It applies to characters only, at any end that lies in a floor
+(`ApertureFacesUp`), whatever the other end does.
+
+The default is 1 m. The centre comes out at the plane, so the feet are at the rim once it has
+risen half the character's height: 0.9 m for the default character. Step height does not help,
+since stairs are off at an opening in a floor (below). One tick's gravity takes some off the
+top of the arc, up to 5 cm at gravity scale 2, so `RiseToReachRim` asks for 5 cm more: 0.95 m.
+Over 50 starting distances, exactly half the height puts half the stick under gravity scale
+2.07 on the rim from 20 of them and a third of the stick under scale 1 from none; 0.91 m puts
+both on from all 50. `RiseClearsRim` is that comparison, and validation and `world.reachable`
+both ask it. The rise gives the character time, not speed across: one that walked straight
+in comes straight up, so it reaches the edge by the key it holds. With the key let go it falls
+back in, and so may one at a third of the stick. At 0 there is no help.
+
+The centre comes out up to `ExitSeparation`, 2 cm, above the plane. That does not add up: a
+fall between two floors peaks within a tick's fall of where it began, pass after pass,
+because gravity is applied a tick at a time and takes as much. With no key held it
+goes on for ever, at the minimum rise or the height it fell from.
 
 `templates/fps/assets/momentum.sworld` is the map to try it on. From the start, on
 the deck of a tower, walk north into the hatch. The drop is 14 m, onto an opening
@@ -755,7 +820,8 @@ no key or with forward held it crosses the gap (red floor) and lands on the far
 ledge (green). Stepping into the same opening from the low room's floor falls
 short, and so does a running jump from the near ledge (blue). Doorways lead back:
 from the gap to the low room, from the low room's north wall and the far ledge to
-the deck. The low room's south wall opens in that room's floor. `MomentumWorld.*`
+the deck. The low room's south wall opens in that room's floor: walk into it and step off
+onto the edge. `MomentumWorld.*`
 (level cook tests) and `FpsMomentum.*` (template tests) check and walk it. Cook
 and play it as the portal demo (`docs/renderer/linked-views.md`, "Demo") with
 `momentum` for `portal_demo`.
@@ -817,9 +883,9 @@ character's up (`ApertureFacesUp`). What a floor needs past a wall:
   `LocalCollisionSets::MaxAskedReach`, 8 m, keeps the default reach and meets the
   floor uncut at that opening.
 
-Coming up out of a floor, a character rises as far as its speed takes it and
-falls back in; out of a floor that lets nothing in, it is put on the rim. Nothing
-lifts a slow arrival clear of the opening.
+Coming up out of a floor, a character rises at least `MinimumExitRise` ("Crossing
+upright") and falls back in unless it steers off; out of a floor that lets nothing in, it
+is put on the rim.
 
 Agents do not path around an opening in a floor (`docs/deferred.md`, "Navigation
 around openings in a floor").
@@ -1095,7 +1161,8 @@ a world with no such link pays nothing for it beyond a flag test.
 `world.reachable` and `world.bypasses` (Kyusu level operations) walk a spatial
 link the way they walk a dock. A walker reaches the mouth of the aperture it
 enters, from in front of it only, then lands one step in front of the other
-aperture. The walk works
+aperture. An end that lies in a floor is landed at only when the link's minimum rise
+clears its rim for the navigation profile's height (`RiseClearsRim`). The walk works
 within a zone and between two. The result lists links crossed under `links`.
 Demand-only links and links `ValidateAuthoredLinks` rejects are listed under
 `unconsidered`.

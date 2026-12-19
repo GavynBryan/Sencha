@@ -25,6 +25,7 @@ class LoggingProvider;
 class TextureCache;
 class UiPackageCache;
 class UiRuntime;
+class WindowTextInput;
 struct SDL_Window;
 
 //=============================================================================
@@ -47,15 +48,16 @@ class UiService
 public:
     // `textures` may be null: a process with no texture cache simply cannot
     // resolve content images, and says so when a document asks for one.
-    // `window` is what text input is requested against. Null in a process with
-    // no window: documents still load and lay out, and a text field simply
-    // never asks the platform for an input method.
+    // `window` is what text input is held on, through `textInput`. Both null in
+    // a process with no window: documents still load and lay out, and a text
+    // field simply never asks the platform for an input method.
     UiService(LoggingProvider& logging,
               AssetSystem& assets,
               UiPackageCache& packages,
               FontFaceCache& fonts,
               TextureCache* textures = nullptr,
-              SDL_Window* window = nullptr);
+              SDL_Window* window = nullptr,
+              WindowTextInput* textInput = nullptr);
     ~UiService();
 
     UiService(const UiService&) = delete;

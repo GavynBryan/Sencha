@@ -48,6 +48,10 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     list(FILTER RUNTIME_TEST_SOURCES EXCLUDE REGEX "/EntityReplicationBench\\.cpp$")
 endif()
 
+if(NOT SENCHA_ENABLE_DEBUG_UI)
+    list(FILTER RUNTIME_TEST_SOURCES EXCLUDE REGEX "/Debug(Overlay|Window)[A-Za-z]*Tests\\.cpp$")
+endif()
+
 file(GLOB_RECURSE ECS_TEST_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/ecs/*.cpp
 )
@@ -732,6 +736,10 @@ if(NOT WIN32)
     add_test(
         NAME ui_color_discipline
         COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_ui_colors.sh ${CMAKE_SOURCE_DIR}
+    )
+    add_test(
+        NAME ui_color_discipline_catches_literals
+        COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/test_check_ui_colors.sh ${CMAKE_SOURCE_DIR}
     )
     add_test(
         NAME editor_layering_directions

@@ -66,7 +66,7 @@ bool UiRuntime::ProcessPlatformEvent(const SDL_Event& event)
             continue;
         if (!Hears(surface, eventWindow))
             continue;
-        TextInput->SetWindow(WindowOf(surface));
+        TextInput->SetWindow(WindowIdOf(surface));
         const bool keys = surface.InputPolicy == UiSurfaceInputPolicy::Full;
 
         Rml::Context& context = *surface.Context;
@@ -288,7 +288,7 @@ UiInputCapture UiRuntime::CaptureOver(std::optional<std::uint32_t> window) const
         // The keyboard is taken on the window whose field has text input, not
         // on every window that has a surface able to take keys.
         anyTakesKeys |= surface.InputPolicy == UiSurfaceInputPolicy::Full
-            && (!window.has_value() || WindowOf(surface) == TextInput->ActiveWindow());
+            && (!window.has_value() || WindowIdOf(surface) == TextInput->ActiveWindow());
         // A surface the pointer is not over is not interacting with it,
         // whatever hover state its context still remembers; one it holds a
         // press in is, wherever the pointer went.
