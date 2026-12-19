@@ -203,7 +203,7 @@ sensors alone: a general point overlap would also test the level's one collision
 **Not needed.** Revision 1 gave fluid its own collision channel and profile. The
 component already says what is fluid, queries already pass through sensors, and a game
 profile that lists what it meets would have had to name the channel or its bodies would
-never touch water. `ImmersionOf` moves to Stage 2, with its first caller.
+never touch water. What samples a character moves to Stage 2, with its first caller.
 
 A fluid volume does not continue through a world link. `MovementRelocation.cpp`
 already forgets `Immersion` on a relocation, and the next tick asks again.
@@ -235,7 +235,7 @@ face, its refusals, and a pool floor that bakes as bright with the surface as wi
 ## 7. Stage 2: characters
 
 **Who writes `Immersion`.** One function, `SampleImmersion`, at the head of every step:
-from `ImmersionSystem` first in `FixedLogic`, for every character that carries
+from `ImmersionSystem` in `FixedLogic`, for every character simulated here that carries
 `Immersion`, and from `StepScaledCharacterTick` for a replayed or dilated step. A step
 therefore knows the fluid where it starts from, and a replay needs nothing said to it
 after a correction has moved the character. `Immersion` is not replicated:
@@ -252,10 +252,9 @@ character and shorten its stride.
 
 **The swim mode.** `movement.mode.swim`, registered by the engine with a step
 (Stage 0b) and no session: everything it needs is in `KinematicState`, `Immersion` and
-the tuning. One pure function, `SwimModeFor`, takes the current mode, the immersion, the
-support and the two thresholds and answers the mode to be in: Swim past the enter
-threshold, Free under a lower exit threshold or on stable ground in shallow fluid, and
-otherwise no change. The thresholds are tuning, in a `swim` block of the movement
+the tuning. One function, `SwimModeFor`, reads a character's mode, immersion and tuning
+and answers the mode to be in: Swim past the enter threshold, Free under a lower exit
+threshold, and otherwise no change. The thresholds are tuning, in a `swim` block of the movement
 profile. A profile without the block does not swim.
 
 **Crossing the surface during a replay.** The live tick asks `SwimModeFor` in a system
@@ -276,7 +275,7 @@ layer conditioned on `movement.submerged` would lag there; `movement.md` says so
 - The wish has a rise: `MovementIntent::WishRise`, the share of it that points up, which
   the ground modes do not read. Steering therefore never asks which mode a pawn is in. Acceleration, top speed and drag come
   from the resolved tuning, as in Free, through the same `movement::` helpers.
-- Held jump adds upward wish. There is no jump impulse under water.
+- Held jump adds upward wish. Standing on the bottom, it is an ordinary jump as well.
 - Weight is scaled by how far the body is from its float depth: all of it in the air,
   none at `float_immersion`, and a push up below that. That settles a character with its
   head out, which a constant gravity scale cannot, and needs no stiffness to tune.

@@ -3215,7 +3215,7 @@ Characters swim. `movement.mode.swim` is a second built-in mode (`LocomotionMode
 `StepSwimLocomotion` and chosen by `SwimModeFor` (`movement/SwimLocomotion.h`, new). `Immersion` is a declared
 component, schema `Immersion`, scene chunk `IMRS`, that content opts a character into; `ImmersionSystem` and
 `SampleImmersion` (`movement/ImmersionSampling.h`, new) are its only writers. `MovementIntent` gains `WishRise` and
-`movement/SteerAlong.h` is new. `LocomotionStepInput` gains `Movers`. `CompiledMovementProfile`, its bound form and
+`movement/SteerAlong.h` is new. `LocomotionStepInput` gains `Movers` and `CarryScale`. `CompiledMovementProfile`, its bound form and
 `ResolvedMovementTuning` gain `Swim`, from an optional `swim` block in a movement profile. `MovementTags` gains
 `InFluid` and `Submerged`, both projected. `FluidVolume` gains `flow`, and `FluidQuery.h` gains `FluidFlowOf`. A
-character with no `Immersion` moves as before. No save or wire format changes.
+character with no `Immersion` moves as before. `ecs/CachedQuery.h` is new. No save or wire format changes.

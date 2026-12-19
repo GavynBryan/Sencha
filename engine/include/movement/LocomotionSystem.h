@@ -1,6 +1,6 @@
 #pragma once
 
-#include <ecs/Query.h>
+#include <ecs/CachedQuery.h>
 #include <ecs/World.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
@@ -8,8 +8,6 @@
 #include <movement/components/MovementTuning.h>
 #include <movement/MovementIntent.h>
 #include <time/ActorTime.h>
-
-#include <optional>
 
 class PhysicsStepSystem;
 class StoragePartitionSet;
@@ -35,12 +33,11 @@ private:
     void StepImpl(World& world, const StoragePartitionSet* partitions, float dt);
 
     PhysicsStepSystem* Physics;
-    const World* QueriedWorld = nullptr;
-    std::optional<Query<Write<LocomotionOutput>,
-                        Read<CharacterMovement>,
-                        Read<KinematicState>,
-                        Read<SupportState>,
-                        Read<MovementIntent>,
-                        Read<ResolvedMovementTuning>,
-                        Without<ActorTimeDilated>>> Characters;
+    CachedQuery<Query<Write<LocomotionOutput>,
+                      Read<CharacterMovement>,
+                      Read<KinematicState>,
+                      Read<SupportState>,
+                      Read<MovementIntent>,
+                      Read<ResolvedMovementTuning>,
+                      Without<ActorTimeDilated>>> Characters;
 };

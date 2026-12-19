@@ -49,14 +49,6 @@ void StrideCycleSystem::StepImpl(World& world, const StoragePartitionSet* partit
     {
         return;
     }
-    if (QueriedWorld != &world)
-    {
-        Strides.reset();
-        QueriedWorld = &world;
-    }
-    if (!Strides.has_value())
-        Strides.emplace(world);
-
     const auto visit = [tickSeconds](auto& view)
     {
         auto strides = view.template Write<StrideCycle>();
@@ -71,7 +63,7 @@ void StrideCycleSystem::StepImpl(World& world, const StoragePartitionSet* partit
         }
     };
     if (partitions != nullptr)
-        Strides->ForEachChunkIn(*partitions, visit);
+        Strides.In(world).ForEachChunkIn(*partitions, visit);
     else
-        Strides->ForEachChunk(visit);
+        Strides.In(world).ForEachChunk(visit);
 }

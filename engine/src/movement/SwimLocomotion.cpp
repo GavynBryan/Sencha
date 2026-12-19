@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 namespace
@@ -52,18 +53,17 @@ namespace
     }
 
     // The up speed that brings a swimmer's feet ClimbOutHeight over the surface, where the wish presses
-    // it against a ledge no higher; zero where there is none. It swims at that speed until it leaves the
-    // mode, and is thrown from there.
-    float ClimbOutSpeed(const World& world, EntityId entity, const LocomotionStepInput& input, const SwimTuning& swim,
-                        float immersion, const Vec3d& up, float gravity)
+    // it against a ledge no higher. It swims at that speed until it leaves the mode, and is thrown from there.
+    std::optional<float> ClimbOutSpeed(const World& world, EntityId entity, const LocomotionStepInput& input,
+                                       const SwimTuning& swim, float immersion, const Vec3d& up, float gravity)
     {
         const CharacterController* shape = world.TryGetIfRegistered<CharacterController>(entity);
         const Vec3d toward = UnitOr(ProjectOntoPlane(input.Intent.WishDir, up), Vec3d::Zero());
         if (!input.Intent.Jump || immersion >= 1.0f || shape == nullptr || toward == Vec3d::Zero())
-            return 0.0f;
+            return std::nullopt;
         const Vec3d rise = up * (immersion * shape->Height + swim.ClimbOutHeight);
         if (!ClearsLedge(world, input.Movers, entity, *shape, toward * shape->Radius, rise))
-            return 0.0f;
+            return std::nullopt;
         return std::sqrt(2.0f * gravity * (swim.LeaveImmersion * shape->Height + swim.ClimbOutHeight));
     }
 }
@@ -77,15 +77,13 @@ LocomotionModeId SwimModeFor(const World& world, EntityId entity)
         return current;
     const Immersion* immersion = world.TryGetIfRegistered<Immersion>(entity);
     const ResolvedMovementTuning* tuning = world.TryGetIfRegistered<ResolvedMovementTuning>(entity);
-    const SupportState* support = world.TryGetIfRegistered<SupportState>(entity);
-    if (immersion == nullptr || tuning == nullptr || support == nullptr)
+    if (immersion == nullptr || tuning == nullptr)
         return current;
     if (!tuning->Swim.has_value())
         return modes->FreeMode();
     if (immersion->Fraction >= tuning->Swim->EnterImmersion)
         return modes->SwimMode();
-    const bool staysIn = immersion->Fraction >= tuning->Swim->LeaveImmersion && support->Kind != SupportKind::Stable;
-    return staysIn ? current : modes->FreeMode();
+    return immersion->Fraction >= tuning->Swim->LeaveImmersion ? current : modes->FreeMode();
 }
 
 LocomotionOutput StepSwimLocomotion(const World& world, EntityId entity, const LocomotionStepInput& input)
@@ -103,7 +101,7 @@ LocomotionOutput StepSwimLocomotion(const World& world, EntityId entity, const L
     output.SpeedLimit = tuning.SpeedLimit;
     output.AllowGroundSnap = false;
 
-    const Vec3d flow = FluidFlowOf(world, immersion.Volume);
+    const Vec3d flow = FluidFlowOf(world, immersion.Volume) * input.CarryScale;
     Vec3d velocity = input.Motion.Velocity - flow;
     // Its arms find no hold on the air, so it pushes no higher than it floats.
     const float mostLift = immersion.Fraction < swim.FloatImmersion ? 0.0f : 1.0f;
@@ -117,13 +115,19 @@ LocomotionOutput StepSwimLocomotion(const World& world, EntityId entity, const L
     const float stroke = immersion.Fraction >= 1.0f ? wish.Magnitude() : 0.0f;
     velocity += weight * ((1.0f - immersion.Fraction / swim.FloatImmersion) * (1.0f - stroke) * dt);
 
-    const float climbing =
-        ClimbOutSpeed(world, entity, input, swim, immersion.Fraction, output.UpAxis, weight.Magnitude());
-    if (climbing > 0.0f)
-        velocity += output.UpAxis * std::max(0.0f, climbing - velocity.Dot(output.UpAxis));
+    // A climb throws it up, and the ground holds up what stands on it.
+    const auto riseAtLeast = [&](float speed) {
+        velocity += output.UpAxis * std::max(0.0f, speed - velocity.Dot(output.UpAxis));
+    };
+    if (const std::optional<float> climb = ClimbOutSpeed(world, entity, input, swim, immersion.Fraction,
+                                                         output.UpAxis, weight.Magnitude()))
+        riseAtLeast(*climb);
+    const bool stands = input.Support.Kind == SupportKind::Stable;
+    const Vec3d ground = stands ? input.Support.SurfaceVelocity : Vec3d::Zero();
+    if (stands)
+        riseAtLeast((ground - flow).Dot(output.UpAxis));
 
     // Composition adds the ground's carry to what stands on it, and this one is carried by the fluid.
-    const Vec3d ground = input.Support.Kind == SupportKind::Stable ? input.Support.SurfaceVelocity : Vec3d::Zero();
     output.Velocity = velocity + flow - ground;
     return output;
 }

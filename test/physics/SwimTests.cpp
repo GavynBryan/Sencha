@@ -4,7 +4,9 @@
 
 #include <movement/CharacterTickStep.h>
 #include <movement/SteerAlong.h>
+#include <movement/SwimLocomotion.h>
 #include <time/ActorTime.h>
+#include <time/ActorTimeLeases.h>
 
 #include <gtest/gtest.h>
 
@@ -246,4 +248,47 @@ TEST(Swim, AStepOutsideTheScheduleGoesWhereTheScheduledOneDoes)
         return scene.Feet();
     };
     EXPECT_EQ(swim(true), swim(false));
+}
+
+TEST(Swim, ItBeginsDeeperThanItStops)
+{
+    SwimScene scene;
+    (void)scene.Pool(0.5f);
+    (void)scene.Character(Vec3d::Zero());
+    scene.Tick();
+    const LocomotionModeId walking = scene.Modes().FreeMode();
+    const LocomotionModeId swimming = scene.Modes().SwimMode();
+    const auto chosen = [&](LocomotionModeId from, float fraction) {
+        scene.Entities.TryGet<CharacterMovement>(scene.Pawn)->Mode = from;
+        scene.Entities.TryGet<Immersion>(scene.Pawn)->Fraction = fraction;
+        return SwimModeFor(scene.Entities, scene.Pawn);
+    };
+    const SwimTuning tuning;
+    const float between = 0.5f * (tuning.EnterImmersion + tuning.LeaveImmersion);
+    for (const LocomotionModeId from : { walking, swimming })
+    {
+        EXPECT_EQ(chosen(from, tuning.EnterImmersion), swimming);
+        EXPECT_EQ(chosen(from, between), from) << "either is kept between the two";
+        EXPECT_EQ(chosen(from, tuning.LeaveImmersion - 0.01f), walking);
+    }
+    const LocomotionModeId other = scene.Entities.GetResource<LocomotionModeRegistry>().Register(
+        "movement.mode.other", &StepSwimLocomotion);
+    EXPECT_EQ(chosen(other, 1.0f), other) << "any other mode is its own";
+}
+
+TEST(Swim, ASlowedSwimmerDriftsAsFastAsTheStream)
+{
+    const Vec3d flow(1.5f, 0.0f, 0.0f);
+    SwimScene scene;
+    (void)scene.Pool(10.0f, flow);
+    const EntityId slowed = scene.Character(Vec3d(0.0f, -1.6f, 0.0f));
+    scene.Entities.AddComponent<ActorTimeLeases>(slowed, ActorTimeLeases{});
+    ASSERT_TRUE(AcquireActorTimeLease(*scene.Entities.TryGet<ActorTimeLeases>(slowed), LeaseOwner{ .Entity = slowed },
+                                      kActorTimeOne / 2, 0));
+    scene.Tick({}, 6 * kSecond);
+    ASSERT_TRUE(scene.Entities.HasComponent<ActorTimeDilated>(slowed));
+    EXPECT_TRUE(scene.Swimming());
+    const float from = scene.Feet().X;
+    scene.Tick({}, kSecond);
+    EXPECT_NEAR(scene.Feet().X - from, flow.X, 0.02f);
 }

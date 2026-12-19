@@ -76,8 +76,8 @@ namespace
         Gravity Fall;
         // Actor seconds.
         float StepSeconds = 0.0f;
-        // Scales what the ground carries the character by, so a dilated character on a
-        // platform rides it at the platform's speed.
+        // Scales what carries the character, so a dilated one on a platform or in a stream
+        // moves with it at its speed.
         float CarryScale = 1.0f;
     };
 
@@ -135,7 +135,7 @@ namespace
         const LocomotionOutput locomotion = step(
             world, entity,
             LocomotionStepInput{ .Motion = *motion, .Support = carried, .Intent = tick.Intent, .Tuning = *tuning,
-                                 .Fall = tick.Fall, .Movers = tick.Movers, .DeltaSeconds = dt });
+                                 .Fall = tick.Fall, .Movers = tick.Movers, .DeltaSeconds = dt, .CarryScale = tick.CarryScale });
 
         // The mailboxes are rebuilt per step rather than read off the entity: the
         // live tick clears them during composition, so a step that inherited them

@@ -695,6 +695,24 @@ do the work and delete the entry.
 - **Impact:** a walker given no way to swim takes the bottom of a pool as its floor.
 - **Trigger:** the first agent that has to avoid fluid, or prefer it.
 
+## Navigation agents under water
+
+- **What:** an agent that swims stays at its float depth. It is steered across the ground and
+  never up or down, so it neither dives to a goal under the surface nor rises from one.
+- **Where:** `NavAgentSystem.cpp` and `NavTraversal.cpp`, which leave `MovementIntent::WishRise`
+  at zero.
+- **Impact:** an agent whose profile swims does not reach a place on the bottom of a pool.
+- **Trigger:** the first agent that has to dive.
+
+## Queries kept per world by hand
+
+- **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
+  world. Movement uses it; other systems write the same lines themselves.
+- **Where:** `HitRegionResolver`, `SightScan`, `HearingScan`, `ObservationMemorySystem`,
+  `DecisionAgentSystem`, `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
+- **Impact:** the same few lines in seven places.
+- **Trigger:** the next change to one of those systems; it moves over with the change.
+
 ## Navigation agents
 
 From `docs/plans/navigation-agent.md` (section 11). The agents themselves are

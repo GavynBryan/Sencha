@@ -23,6 +23,9 @@ struct LocomotionStepInput
     // For a mode that looks at what is around the character; null where there is no physics.
     CharacterMoverPool* Movers = nullptr;
     float DeltaSeconds = 0.0f;
+    // What carries the character is multiplied by this to keep its own speed in a dilated
+    // character's time. Support already is.
+    float CarryScale = 1.0f;
 };
 
 // One character's locomotion for one tick of a mode, live and replayed alike. The World and

@@ -36,12 +36,6 @@ void MovementTuningResolutionSystem::StepImpl(World& world,
     if (bindings == nullptr)
         bindings = &world.AddResource<MovementProfileBindingCache>(*DataAssets, *tags, *modes);
 
-    if (QueriedWorld != &world)
-    {
-        Characters.emplace(world);
-        QueriedWorld = &world;
-    }
-
     const auto visit = [&](auto& view)
     {
         auto tunings = view.template Write<ResolvedMovementTuning>();
@@ -62,9 +56,9 @@ void MovementTuningResolutionSystem::StepImpl(World& world,
     };
 
     if (partitions != nullptr)
-        Characters->ForEachChunkIn(*partitions, visit);
+        Characters.In(world).ForEachChunkIn(*partitions, visit);
     else
-        Characters->ForEachChunk(visit);
+        Characters.In(world).ForEachChunk(visit);
 }
 
 void MovementTuningResolutionSystem::FixedLogic(FixedLogicContext& ctx)

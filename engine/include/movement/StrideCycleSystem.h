@@ -1,13 +1,11 @@
 #pragma once
 
 #include <components/StrideCycle.h>
-#include <ecs/Query.h>
+#include <ecs/CachedQuery.h>
 #include <math/Vec.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/MotionChannels.h>
 #include <movement/components/MovementTuning.h>
-
-#include <optional>
 
 class StoragePartitionSet;
 class World;
@@ -40,6 +38,5 @@ private:
 
     void StepImpl(World& world, const StoragePartitionSet* partitions, float tickSeconds);
 
-    std::optional<StrideQuery> Strides;
-    const World* QueriedWorld = nullptr;
+    CachedQuery<StrideQuery> Strides;
 };

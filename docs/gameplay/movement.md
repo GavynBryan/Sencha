@@ -44,7 +44,7 @@ All movement systems run in the `FixedLogic` phase; the motor runs in the
 
 | # | System | Does |
 |---|--------|------|
-| 0 | `ImmersionSystem` | Brings the `Immersion` of each character that carries one up to date with where its last step left it; see "Swimming". |
+| 0 | `ImmersionSystem` | Before the rest that read it, brings the `Immersion` of each character simulated here that carries one up to date with where its last step left it; see "Swimming". |
 | 1 | `SupportTagProjectionSystem`, `ImmersionTagProjectionSystem` | Set the `movement.grounded` tag from last step's `SupportState`, and `movement.in_fluid` and `movement.submerged` from `Immersion`. |
 | 2 | `AbilitySystem` (AbilityKit) | Runs abilities: actions that ask the authority for something (fire, cast, interact). Jump is not one of them; see below. |
 | 3 | `ModeRequestCollectionSystem`, `SwimModeRequestSystem` | Consumes granted `movement.request.*` tags into the arbitrated transition mailbox; asks there for the swim mode, or for free again, as `Immersion` says. |
@@ -223,6 +223,10 @@ live. A mode's step is handed the answer.
 
 `LocomotionOutput::AllowGroundSnap` is whether the motor may pull the character down
 onto ground just below it. A mode that leaves the floor without jumping sets it false.
+
+A step that looks at what is around the character asks `LocomotionStepInput::Movers`, and
+one that is carried by something other than the ground multiplies that velocity by
+`CarryScale`, which keeps its speed for a character whose own time is slowed.
 
 `LocomotionOutput::UpAxis` is the seam that makes non-walking modes cheap: the
 motor treats "planar" as the plane perpendicular to whatever up axis the output
@@ -459,8 +463,8 @@ block it walks on the bottom, with its profile's layers for `immersion_at_least`
 
 - **When.** `SwimModeFor` (`movement/SwimLocomotion.h`) answers the mode to be in. It is
   `movement.mode.swim` from `enter_immersion` down, until the character is shallower than
-  `leave_immersion` or stands on ground where it would not have begun to swim. It moves a
-  character between the free and swim modes only, and leaves any other mode alone.
+  `leave_immersion`. It moves a character between the free and swim modes only, and leaves
+  any other mode alone.
 - **Where.** It goes along its wish with the wish's rise, so it swims where the player
   looks, and a held jump rises. Wholly under, its strokes also keep its depth, so nothing
   pulls it off that line. How fast, and how the fluid slows it, are the ordinary
@@ -469,9 +473,11 @@ block it walks on the bottom, with its profile's layers for `immersion_at_least`
   `float_immersion` of it under. It does not push itself any higher than that.
 - **Climbing out.** A held jump, with the wish against a ledge no more than
   `climb_out_height` over the surface and room to stand there, throws it up onto the
-  ledge. The speed is worked out from the height and gravity.
-- **The flow** of the volume carries it, as moving ground carries a walker. A character
-  that stands on the bottom is not carried.
+  ledge. The speed is worked out from the height and the mode's gravity, so leave
+  `gravity_scale` out of the mode's layer: floating does not need it.
+- **On the bottom** a jump pushes it off as it does anywhere it stands.
+- **The flow** of the volume carries it, as moving ground carries a walker, and at the
+  same speed whatever rate its own time runs at. A character that wades is not carried.
 - **Over a network** it is predicted. `Immersion` is sampled at the head of a step, live,
   replayed and dilated alike, and a replayed step asks `SwimModeFor` itself, so ticks run
   again after a correction swim from where the correction put the character.

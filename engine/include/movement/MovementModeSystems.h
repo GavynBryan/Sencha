@@ -1,6 +1,8 @@
 #pragma once
 
-#include <ecs/World.h>
+#include <ecs/CachedQuery.h>
+#include <gameplay_tags/GameplayTagContainer.h>
+#include <movement/components/CharacterFacts.h>
 
 class StoragePartitionSet;
 struct FixedLogicContext;
@@ -59,14 +61,15 @@ public:
 
 private:
     void StepImpl(World& world, const StoragePartitionSet* partitions);
+
+    CachedQuery<Query<Read<SupportState>, Read<GameplayTagContainer>>> Characters;
 };
 
 class ImmersionTagProjectionSystem
 {
 public:
     void FixedLogic(FixedLogicContext& ctx);
-    void Step(World& world);
 
 private:
-    void StepImpl(World& world, const StoragePartitionSet* partitions);
+    CachedQuery<Query<Read<Immersion>, Read<GameplayTagContainer>>> Characters;
 };

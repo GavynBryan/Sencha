@@ -63,8 +63,8 @@ SupportState
 };
 
 // How much of the character's height is under the surface of the fluid it is in,
-// from 0 to 1, where its last step left it. A fact like SupportState, found by
-// SampleImmersion and by nothing else. Opt-in: a character whose content carries
+// from 0 to 1, where its last step left it. A fact like SupportState, found only by
+// SampleImmersion. Opt-in: a character whose content carries
 // one meets fluid, and no other pays for it. Nothing in it is authored, so its
 // schema has no fields. It is not replicated, since it follows from where the
 // character is and volumes every machine loaded.
