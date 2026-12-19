@@ -903,6 +903,58 @@ TEST(GoldenImage, AMeshJustInFrontOfALinkDrawsOverIt)
                  .ExtraArgs = "+set render_host.link flush +set render_host.camera.pose 6.5,1.6,2.8,123,-8" });
 }
 
+// The cube's near half stands in the opening and the wall it stands against is cut away around it.
+TEST(GoldenImage, ABodyHalfwayThroughAnOpeningOnASolidWallHasNoGapAtThePlane)
+{
+    CheckScene({ .Name = "linked_straddle_flush", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link straddle_flush +set render_host.camera.pose 0.6,2.9,2.6,246,-17.6" });
+}
+
+// Nothing stands behind these walls, so a pixel of the opening's edge that neither the wall nor
+// the surface draws shows the clear colour.
+TEST(GoldenImage, AnOpeningsEdgeHasNoGapSeenNearlyEdgeOn)
+{
+    CheckScene({ .Name = "linked_rim_near", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link free_wall +set render_host.camera.pose -11.847,61.105,-3.965,-101.37,-10.24 "
+                              "+set render.linked_views.max 0 +set render.linked_views.fallback_r 1 "
+                              "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
+}
+
+TEST(GoldenImage, AnOpeningsEdgeHasNoGapSeenNearlyEdgeOnFromAHundredMetres)
+{
+    CheckScene({ .Name = "linked_rim_far", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link free_wall +set render_host.camera.pose -98.993,60.023,-12.729,-96.83,0.16 "
+                              "+set render.linked_views.max 0 +set render.linked_views.fallback_r 1 "
+                              "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
+}
+
+// A wall half a millimetre off the opening's plane, seen at five degrees from half a metre, is cut so that no
+// pixel between its edge and the surface is left to the clear colour.
+TEST(GoldenImage, AWallHalfAMillimetreInFrontOfAnOpeningLeavesNoGapAtItsFarEdge)
+{
+    CheckScene({ .Name = "linked_rim_proud", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link free_wall_proud +set render_host.camera.pose -8.779,61.175,-3.403,68.09,0.95 "
+                              "+set render.linked_views.max 0 +set render.linked_views.fallback_r 1 "
+                              "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
+}
+
+TEST(GoldenImage, AWallHalfAMillimetreBehindAnOpeningLeavesNoGapAtItsNearEdge)
+{
+    CheckScene({ .Name = "linked_rim_sunk", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link free_wall_sunk +set render_host.camera.pose -9.732,61.175,-3.694,-102.09,0.95 "
+                              "+set render.linked_views.max 0 +set render.linked_views.fallback_r 1 "
+                              "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
+}
+
+TEST(GoldenImage, AnOpeningTwoKilometresFromTheOriginIsCutOutOfItsTiltedWall)
+{
+    CheckScene({ .Name = "linked_rim_far_out", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link free_wall_far_out "
+                              "+set render_host.camera.pose 1409.925,59.44,-1415.209,-94.7,12.8 "
+                              "+set render.linked_views.max 0 +set render.linked_views.fallback_r 1 "
+                              "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
+}
+
 TEST(GoldenImage, ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt)
 {
     CheckScene({ .Name = "linked_arch_behind_eye", .Map = "levels/golden_linked_arch",

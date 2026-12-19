@@ -3191,6 +3191,23 @@ set. `math/StoppingSpeed.h` is new.
 
 ## v142
 
+A wall an opening lies on is cut away under it. `RenderQueueItem` gains `OpeningCutMask`, a bit mask,
+and `IsDrawnInPart()`; `RenderQueue` gains `CutAtOpening` and `OpeningCuts()`, and `OutlineFrame`
+`CutAtOpenings`. New: `render/OpeningCut.h`, whose fields name what `w` holds
+(`NormalAndHalfThickness`, `RightAndHalfExtent`, `UpAndHalfExtent`), and `BoxTouchesAperture` in
+`ApertureFrame.h`. `MeshPushConstants` gains `OpeningCutMask` after `Params` (112 to 116 bytes), and
+the view block an array of sixteen cuts (6608 to 7632 bytes), so a module's material shaders
+recompile; they are cut through `MeshOutput`, and the built-in forward shader cuts at the top of
+`main`. `EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 32 KiB and
+`ScratchWorldFloorBytes` to 401 KiB, `ScratchTag::LinkedViewSurfaces` charging the World pool instead
+of Optional. `LinkedViewExtractInputs` gains `Outlines`, `RenderStats` `LinkedOpeningsClosed` and
+`LinkedSurfacesMissing`, `RepeatedFailureLog` `Report` and `EndPeriod(failures)`, and captures are
+schema 17. Gone, with the depth bias of a linked view's surface: `LinkedViewSurfaceDepthBias`, the
+margins in `LinkedViewSurfacePushConstants` (96 to 88 bytes) and `FixedPointDepthStep`. No component,
+save, scene, cooked or wire format changes.
+
+## v143
+
 A locomotion mode registers the step it moves by, so a client can predict any mode and an actor's
 own time reaches it. `LocomotionModeEntry` gains `Step`, a `LocomotionStepFn`
 (`movement/LocomotionStep.h`, new); `LocomotionModeRegistry` gains `StepOf` and a `Register` for a
@@ -3202,14 +3219,14 @@ runs every registered step, so a game that ordered a system against the first na
 dilated step resolves its own tuning (`movement/CharacterTuning.h`, new). Also new:
 `math/geometry/3d/UnitOr.h`. No save, scene, cooked or wire format changes.
 
-## v143
+## v144
 
 A `FluidVolume` component (`physics/components/FluidVolume.h`, schema `fluid_volume`, scene chunk `FLUD`)
 marks a sensor whose inside is fluid, and `physics/FluidQuery.h` answers for it: `FluidSurfaceOf` and
 `QueryFluidAt`. `PhysicsQueries` gains `SensorsAt`, and `CollisionShape.h` gains `CollisionShapeReach`.
 Nothing that existed changes, and no save or wire format does.
 
-## v144
+## v145
 
 Characters swim. `movement.mode.swim` is a second built-in mode (`LocomotionModeRegistry::SwimMode`), stepped by
 `StepSwimLocomotion` and chosen by `SwimModeFor` (`movement/SwimLocomotion.h`, new). `Immersion` is a declared
@@ -3220,7 +3237,7 @@ component, schema `Immersion`, scene chunk `IMRS`, that content opts a character
 `InFluid` and `Submerged`, both projected. `FluidVolume` gains `flow`, and `FluidQuery.h` gains `FluidFlowOf`. A
 character with no `Immersion` moves as before. `ecs/CachedQuery.h` is new. No save or wire format changes.
 
-## v145
+## v146
 
 Rigid bodies float. `RigidBody` gains `buoyancy`, 0.8 by default (`kDefaultBodyBuoyancy`), so a body already in a fluid
 volume now sinks through it more slowly than it fell. `FluidVolume` gains `density_scale`, `linear_drag` and
@@ -3229,7 +3246,7 @@ volume now sinks through it more slowly than it fell. `FluidVolume` gains `densi
 JSON read a record without the new fields at their defaults, so neither format changes; both components' schema
 fingerprints change, so cooked scenes holding one are recooked. Nothing new is replicated.
 
-## v146
+## v147
 
 A view can be under a fluid. `FluidVolume` gains `fog_color`, `fog_density` and `ripple`. `sencha.submerged`
 (`render/post/SubmergedEffect.h`, new) is a scene effect that `FluidViewSystem` (`app/FluidViewSystem.h`, new) holds. `sencha.bloom`
@@ -3239,4 +3256,6 @@ grows to 120 bytes, so an effect's shader is recompiled against the new `post_ef
 (`camera/CameraClearance.h`, new) is a runtime-only camera component and `camera/FluidClearance.h` writes it; a camera without
 one draws as before. Renderer headers: `DepthUse` and `VulkanBarriers::OrderDepth` replace `OrderDepthAttachment`,
 `RenderScopeDesc` and `FrameContext` gain `DepthUsage`, `FrameContext` gains `SceneDepthBindless`, and
-`OutlineMaskAttachments` takes a `DepthToRead`. No save or wire format changes.
+`OutlineMaskAttachments` takes a `DepthToRead`. `FluidQuery.h` gains `FluidSurfaceNear`, and `clip_depth.glsli`
+gains `ViewZOfDepth` and `DepthOfViewZ`.
+`FluidVolume`'s schema fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.

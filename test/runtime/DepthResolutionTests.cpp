@@ -3,7 +3,6 @@
 #include <gtest/gtest.h>
 
 #include <graphics/vulkan/DepthState.h>
-#include <graphics/vulkan/LinkedViewSurfacePass.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <math/Angle.h>
 #include <render/CameraProjection.h>
@@ -138,14 +137,11 @@ TEST(DepthState, ABiasAwayFromTheEyeMovesDepthFartherAndTowardItNearer)
     overlayStyle.DepthBiasConstantAwayFromEye = -4.0f;
     overlayStyle.DepthBiasSlopeAwayFromEye = -1.0f;
 
-    const GraphicsPipelineDesc surface = LinkedViewSurfacePipelineState(LinkedViewSurfaceNearPlane::Clamp);
-
     for (const Mat4& projection : { PerspectiveOf(kGame), MakeVulkanOrthographic(-4.0f, 4.0f, -3.0f, 3.0f, 0.1f, 1000.0f) })
     {
         const Vec4 clip = projection * Vec4{ 0.0f, 0.0f, -5.0f, 1.0f };
         const float depth = clip.Z / clip.W;
         EXPECT_TRUE(IsNearerDepth(depth, DepthAfterBias(depth, shadowStyle, 1.0e-3f)));
         EXPECT_TRUE(IsNearerDepth(DepthAfterBias(depth, overlayStyle, 1.0e-3f), depth));
-        EXPECT_TRUE(IsNearerDepth(DepthAfterBias(depth, surface, 1.0e-3f), depth)) << "the linked-view surface";
     }
 }

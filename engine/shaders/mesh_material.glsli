@@ -2,6 +2,7 @@
 layout(constant_id = 0) const bool MATERIAL_UNLIT = false;
 layout(constant_id = 1) const bool MATERIAL_ALPHA_MASK = false;
 layout(constant_id = 2) const bool MATERIAL_BLEND = false;
+layout(constant_id = 3) const bool MESH_DRAWN_IN_PART = false;
 
 layout(location = 0) in vec3 inWorldNormal;
 layout(location = 1) in vec2 inUv0;
@@ -31,6 +32,7 @@ layout(push_constant) uniform MeshPush
     uint AoTextureIndex;
     float AlphaCutoff;
     vec4 Params[2];
+    uint OpeningCutMask; // one bit for each of frame.OpeningCuts the mesh touches
 } pushData;
 
 layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024];
@@ -106,9 +108,47 @@ vec3 ResolveEmission()
          * emissiveTexture;
 }
 
-// Premultiplied when blended, so coverage never dims emission.
+// A face whose normal is within 60 degrees of the opening's normal lies along its plane.
+const float kAlongPlaneMinCosine = 0.5;
+
+// Where the eye sees a fragment on the opening's plane, which is where the surface covers it. An eye
+// as near the plane as the cut is thick takes the fragment where it is.
+vec3 SeenOnPlane(OpeningCut opening, float fragmentInFront)
+{
+    vec3 eye = frame.ViewPositionTime.xyz;
+    float eyeInFront = dot(eye - opening.Origin.xyz, opening.NormalAndHalfThickness.xyz);
+    if (eyeInFront <= opening.NormalAndHalfThickness.w)
+        return inWorldPos;
+    return inWorldPos + (inWorldPos - eye) * (fragmentInFront / (eyeInFront - fragmentInFront));
+}
+
+bool LiesInOpening(OpeningCut opening)
+{
+    float inFront = dot(inWorldPos - opening.Origin.xyz, opening.NormalAndHalfThickness.xyz);
+    bool withinThickness = abs(inFront) <= opening.NormalAndHalfThickness.w;
+    bool liesAlongPlane = abs(dot(inWorldNormal, opening.NormalAndHalfThickness.xyz)) > kAlongPlaneMinCosine;
+    if (!withinThickness || !liesAlongPlane)
+        return false;
+    vec3 seen = SeenOnPlane(opening, inFront) - opening.Origin.xyz;
+    bool withinWidth = abs(dot(seen, opening.RightAndHalfExtent.xyz)) <= opening.RightAndHalfExtent.w;
+    bool withinHeight = abs(dot(seen, opening.UpAndHalfExtent.xyz)) <= opening.UpAndHalfExtent.w;
+    return withinWidth && withinHeight;
+}
+
+void DiscardInsideOpenings()
+{
+    if (!MESH_DRAWN_IN_PART)
+        return;
+    for (uint left = pushData.OpeningCutMask; left != 0u; left &= left - 1u)
+        if (LiesInOpening(frame.OpeningCuts[findLSB(left)]))
+            discard;
+}
+
+// Every mesh colour goes through here: nothing is drawn inside an opening, and a blended
+// colour is premultiplied so coverage never dims emission.
 vec4 MeshOutput(vec3 surface, vec3 emission, float alpha)
 {
+    DiscardInsideOpenings();
     return MATERIAL_BLEND ? vec4(surface * alpha + emission, alpha)
                           : vec4(surface + emission, alpha);
 }

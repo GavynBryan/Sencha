@@ -148,6 +148,9 @@ struct ApertureInterval
 // `edgeTolerance`: whether a segment inside it may cross the aperture.
 [[nodiscard]] bool BoxStraddlesAperture(const ApertureFrame& frame, const Aabb3d& box,
                                         float edgeTolerance = ApertureTolerance::RectangleEdge);
+// Whether a box comes within `reach` of the plane across the rectangle widened by `edgeTolerance`.
+[[nodiscard]] bool BoxTouchesAperture(const ApertureFrame& frame, const Aabb3d& box, float reach,
+                                      float edgeTolerance);
 // Whether the box lies inside the aperture's rectangle grown by `margin` on every
 // side, and `margin` either side of its plane.
 [[nodiscard]] bool BoxWithinApertureReach(const ApertureFrame& frame, const Aabb3d& box, float margin);

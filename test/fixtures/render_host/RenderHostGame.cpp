@@ -489,6 +489,8 @@ constexpr LinkFigureEnd kInTheOpening{ Vec3d{ 0.0f, 2.0f, 4.2f }, 180.0f };
 constexpr LinkFigureEnd kIntoRoomB{ Vec3d{ 40.0f, 2.0f, 6.0f }, 0.0f };
 // Flat on the solid wall's back face, facing -Z, with nothing cut out behind it.
 constexpr LinkFigureEnd kFlatOnTheWall{ Vec3d{ 3.75f, 2.0f, 4.0f }, 0.0f };
+// Its back to the eyes of the figures in the open.
+constexpr LinkFigureEnd kFacingAway{ Vec3d{ 60.0f, 60.0f, 0.0f }, -90.0f };
 
 std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
 {
@@ -543,7 +545,39 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
     if (name == "flush_far")
         return { { { Vec3d{ 212.0f, 1.3f, -58.4f }, 90.0f }, { Vec3d{ -180.0f, 1.3f, 141.2f }, -90.0f },
                    Vec2d{ 1.0f, 1.3f } } };
+    if (name == "straddle_flush")
+        return LinksOfFigure("flush");
+    // High over the level, where nothing but the figure's own wall is in sight, and turned and
+    // tilted so that no coordinate of the wall is exact.
+    if (name == "free_wall" || name == "free_wall_proud" || name == "free_wall_sunk")
+        return { { { Vec3d{ 0.37f, 60.3f, -0.83f }, 163.0f, -11.0f }, kFacingAway, Vec2d{ 10.0f, 6.0f } } };
+    // The same 2 km from the origin.
+    if (name == "free_wall_far_out")
+        return { { { Vec3d{ 1413.7f, 60.3f, -1414.9f }, 143.0f, -23.0f }, kFacingAway, Vec2d{ 2.0f, 1.5f } } };
     return {};
+}
+
+// A solid wall with its face in the plane of its link's first end and nothing cut out behind it,
+// its middle `Aside` from the end's along the face and its face `InFront` of the plane, metres
+// toward the end's front.
+struct WallPlacement
+{
+    Vec2d Size;
+    Vec2d Aside;
+    float InFront = 0.0f;
+};
+
+std::optional<WallPlacement> WallOfFigure(std::string_view name)
+{
+    if (name == "free_wall")
+        return WallPlacement{ Vec2d{ 43.7f, 21.3f }, Vec2d{ 3.1f, 1.7f } };
+    if (name == "free_wall_proud")
+        return WallPlacement{ Vec2d{ 43.7f, 21.3f }, Vec2d{ 3.1f, 1.7f }, 0.0005f };
+    if (name == "free_wall_sunk")
+        return WallPlacement{ Vec2d{ 43.7f, 21.3f }, Vec2d{ 3.1f, 1.7f }, -0.0005f };
+    if (name == "free_wall_far_out")
+        return WallPlacement{ Vec2d{ 17.3f, 9.1f }, Vec2d{ 2.3f, 1.1f } };
+    return std::nullopt;
 }
 
 // The straddle figures' mover: a cube placed into its link's first end so a part of
@@ -568,11 +602,14 @@ std::optional<StraddlePlacement> StraddleOfFigure(std::string_view name)
     // 0.3 m in front of the oblique end, along its normal.
     if (name == "straddle_oblique")
         return StraddlePlacement{ Vec3d{ -2.793f, 1.6f, 6.73f }, 165.0f };
+    // 0.3 m in front of the end flat on the wall.
+    if (name == "straddle_flush")
+        return StraddlePlacement{ Vec3d{ 3.75f, 1.6f, 3.7f }, 30.0f };
     return std::nullopt;
 }
 
 // A material the level's brushes keep resident.
-constexpr std::string_view kStraddleCubeMaterial = "asset://materials/dev/blue.smat";
+constexpr std::string_view kFigureBoxMaterial = "asset://materials/dev/blue.smat";
 
 struct LinkFigure
 {
@@ -580,7 +617,7 @@ struct LinkFigure
     bool Placed = false;
     std::vector<EntityId> Entities;
     std::uint64_t FramesPlaced = 0;
-    // The straddle figures' cube, held until shutdown.
+    // The unit cube the straddle and wall figures draw, held until shutdown.
     StaticMeshHandle CubeMesh;
     MaterialSetHandle CubeMaterials;
 };
@@ -660,28 +697,33 @@ struct LinkFigureSystem
         }
         if (const std::optional<StraddlePlacement> straddle = StraddleOfFigure(Figure.Name))
             PlaceStraddlingBox(world, zone->Partition, *straddle);
+        if (const std::optional<WallPlacement> wall = WallOfFigure(Figure.Name))
+            PlaceWall(world, zone->Partition, PoseOf(LinksOfFigure(Figure.Name).front().A), *wall);
         Figure.Placed = true;
+    }
+
+    // Level geometry: a mesh with no history, which nothing carries through a link.
+    void PlaceWall(World& world, StoragePartitionId partition, const Transform3f& end, const WallPlacement& placement)
+    {
+        constexpr float kThickness = 0.3f;
+        Transform3f pose = end;
+        pose.Position =
+            end.TransformPoint(Vec3d{ placement.Aside.X, placement.Aside.Y, 0.5f * kThickness - placement.InFront });
+        pose.Scale = Vec3d{ placement.Size.X, placement.Size.Y, kThickness };
+        const EntityId wall = world.CreateEntity(partition);
+        world.AddComponent<LocalTransform>(wall, LocalTransform{ pose });
+        world.AddComponent<WorldTransform>(wall, WorldTransform{ pose });
+        Figure.Entities.push_back(wall);
+        DrawAsCube(world, wall);
     }
 
     // A cube on a root with pose history, which is what a mover is.
     void PlaceStraddlingBox(World& world, StoragePartitionId partition, const StraddlePlacement& placement)
     {
-        RuntimeAssets& assets = EnginePtr->Content().Assets();
-        const MaterialHandle material = assets.Materials.Find(kStraddleCubeMaterial);
-        if (!material.IsValid() || assets.StaticMeshes == nullptr)
-        {
-            EnginePtr->Logging().GetLogger<LinkFigureSystem>().Error(
-                "render_host: no {} resident to draw the cube of '{}'", kStraddleCubeMaterial, Figure.Name);
-            return;
-        }
-        Figure.CubeMesh =
-            assets.StaticMeshes->CreateFromData("render_host/straddle_cube", StaticMeshPrimitives::BuildCube(1.0f));
-        Figure.CubeMaterials = assets.MaterialSets.Acquire(std::span(&material, 1));
         const EntityId mover = world.CreateEntity(partition);
         world.AddComponent<LocalTransform>(mover, LocalTransform{});
         world.AddComponent<WorldTransform>(mover, WorldTransform{});
-        world.AddComponent<StaticMeshComponent>(
-            mover, StaticMeshComponent{ .Mesh = Figure.CubeMesh, .Materials = Figure.CubeMaterials });
+        DrawAsCube(world, mover);
         PlaceSpawnedRoot(world, mover, placement.Position,
                          Quatf::FromAxisAngle(Vec3d::Up(), placement.YawDegrees * kDegrees));
         Figure.Entities.push_back(mover);
@@ -689,13 +731,36 @@ struct LinkFigureSystem
             world.AddComponent<CameraExclusion>(Camera, CameraExclusion{ mover });
     }
 
-    PersistentEntityId Place(World& world, StoragePartitionId partition, const LinkFigureEnd& end, Vec2d half,
-                             std::uint64_t id)
+    void DrawAsCube(World& world, EntityId entity)
+    {
+        RuntimeAssets& assets = EnginePtr->Content().Assets();
+        const MaterialHandle material = assets.Materials.Find(kFigureBoxMaterial);
+        if (!material.IsValid() || assets.StaticMeshes == nullptr)
+        {
+            EnginePtr->Logging().GetLogger<LinkFigureSystem>().Error("render_host: no {} resident to draw the box of '{}'",
+                                                                     kFigureBoxMaterial, Figure.Name);
+            return;
+        }
+        Figure.CubeMesh =
+            assets.StaticMeshes->CreateFromData("render_host/figure_cube", StaticMeshPrimitives::BuildCube(1.0f));
+        Figure.CubeMaterials = assets.MaterialSets.Acquire(std::span(&material, 1));
+        world.AddComponent<StaticMeshComponent>(
+            entity, StaticMeshComponent{ .Mesh = Figure.CubeMesh, .Materials = Figure.CubeMaterials });
+    }
+
+    static Transform3f PoseOf(const LinkFigureEnd& end)
     {
         Transform3f pose;
         pose.Position = end.Position;
         pose.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), end.YawDegrees * kDegrees)
                       * Quatf::FromAxisAngle(Vec3d::Right(), end.PitchDegrees * kDegrees);
+        return pose;
+    }
+
+    PersistentEntityId Place(World& world, StoragePartitionId partition, const LinkFigureEnd& end, Vec2d half,
+                             std::uint64_t id)
+    {
+        const Transform3f pose = PoseOf(end);
         const EntityId entity = world.CreateEntity(partition);
         world.AddComponent<LocalTransform>(entity, LocalTransform{ pose });
         world.AddComponent<WorldTransform>(entity, WorldTransform{ pose });
@@ -912,7 +977,7 @@ public:
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
                     "one_pixel, full_screen, exit_plane, link_through_link, corridor, particles, far_shadow, lifecycle, flush, "
                     "straddle_head_on, straddle_oblique, clear_of_head_on, own_body_head_on, own_body_exit_in_sight, arch, "
-                    "light_through, flush_far). "
+                    "light_through, flush_far, straddle_flush, free_wall, free_wall_far_out, free_wall_proud, free_wall_sunk). "
                     "Empty places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },

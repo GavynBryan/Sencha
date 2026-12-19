@@ -50,20 +50,17 @@ plane at 0 the steps would be finest there and worst at the far plane.
 
 **Fixed-point formats.** A 24-bit or 16-bit depth has the same step everywhere, so turning the range
 round mirrors it and changes nothing: where a device has no 32-bit float depth, distant surfaces
-resolve as they would with the near plane at 0. What has to win a tie there needs a margin in steps
-of the format (`FixedPointDepthStep`), which a float format does not.
+resolve as they would with the near plane at 0.
 [Shadow maps](shadows.md) are 16-bit, and follow the convention so that there is one, not for
 precision.
 
 ## Winning a tie
 
-Two things drawn in one plane do not land on one depth, and what should show over the other needs
-a margin toward the eye. A float's step shrinks with distance while the rounding of the vertex
-shader does not, so a margin in steps is not enough at a distance:
+Two things drawn in one plane do not land on one depth. Where one of them is not wanted, do not draw
+it: [a link's opening](linked-views.md#the-wall-an-opening-lies-on) is cut out of the wall it lies
+on, and its surface takes no margin. What should show over the other needs a margin, which also
+hides whatever stands within it:
 
-- [The linked-view surface](linked-views.md#the-surface) takes a fraction of the terms its clip
-  depth is summed from (`ClipDepthTermsSize`), which is what its rounding is a fraction of, and
-  a lift in metres for the rounding of the stored positions.
 - Editor lines and fills (`OverlayDepthBias`) take the rasterizer's bias: four steps of the depth
   and the depth's change across one pixel.
 - [Shadow casters](shadows.md) take the rasterizer's bias away from the light.

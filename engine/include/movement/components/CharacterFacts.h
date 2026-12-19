@@ -19,7 +19,7 @@ enum class SupportKind : uint8_t
 {
     None,
     Stable, // standable: within the motor's slope limit
-    Steep,  // touched, but too steep to stand on
+    Steep,  // under it, but too steep to stand on
 };
 
 // What the motor found under the character last step.

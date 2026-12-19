@@ -123,9 +123,10 @@ distribute the matrix over it.
 subtracted: the sum in a model matrix, or in an aperture's corner, rounds to the nearest
 float. Floats are 15 micrometres apart between 128 and 256 m from the origin, so the worst error
 there is 8 micrometres, and 61 apart between 512 and 1024 m, so 30. A vertex on a plane floats
-hold exactly (an axis-aligned wall, cooked brushes on the grid) loses nothing. A surface laid
-flat on a tilted one has to stand off it by a few of those spacings, as a link's aperture does
-([linked-views.md](linked-views.md#the-surface)).
+hold exactly (an axis-aligned wall, cooked brushes on the grid) loses nothing. What is laid flat on
+a tilted one ties with it to within a few of those spacings. A link's opening has the wall cut
+away under it, by a slab that allows for them
+([linked-views.md](linked-views.md#the-wall-an-opening-lies-on)).
 
 **Who uses it.** `mesh_forward` and `outline_mask` (through `mesh_position.glsli`),
 `linked_view_surface`, `particle_billboard`, `particle_mesh`, `colored`, `colored_instanced`,
@@ -202,8 +203,12 @@ what makes a second silent copy impossible rather than merely discouraged.
 
 `MATERIAL_UNLIT` (`constant_id = 0`), `MATERIAL_ALPHA_MASK` (`constant_id = 1`)
 and `MATERIAL_BLEND` (`constant_id = 2`), all bool, declared once in
-`mesh_material.glsli` for every shader that includes it. `MeshOutput` there is the
-one place a mesh fragment's colour is assembled: the blend variant writes it
+`mesh_material.glsli` for every shader that includes it, with `MESH_DRAWN_IN_PART`
+(`constant_id = 3`), true in the drawn-in-part family: it compiles in the test against
+the openings a draw is cut at, so an ordinary draw has no discard and keeps early
+depth rejection. `MeshOutput` there is the
+one place a mesh fragment's colour is assembled: the clipped variant is cut there, and the
+blend variant writes it
 premultiplied, so emission adds at full strength whatever the coverage. The pipeline cache hashes fragment
 specialization constants as part of the pipeline
 desc, so the eight opaque variants are distinct `VkPipeline` objects sharing

@@ -70,7 +70,7 @@ Components (all POD, `engine/include/movement/MovementComponents.h`):
 
 | Component | Written by | Read by | Notes |
 |-----------|-----------|---------|-------|
-| `SupportState` | `CharacterMoverPool::Drive` | locomotion, tuning resolution, gameplay | `Stable` / `Steep` / `None`, contact normal, surface entity, surface velocity. **`Steep` covers any touched-but-unsupported contact, including vertical walls** (Jolt `NotSupported` maps to it), so a wall graze surfaces the wall normal here. |
+| `SupportState` | `CharacterMoverPool::Drive` | locomotion, tuning resolution, gameplay | `Stable` / `Steep` / `None`, contact normal, surface entity, surface velocity. Support is only what is under the capsule's rounded bottom: a wall beside it or a ceiling above it is `None`. |
 | `Immersion` | `SampleImmersion` only | tuning resolution, the swim mode, its two tags | How much of the capsule's height is under the surface of the fluid it is in, and which volume that is. A fact, not a "swimming mode". Opt-in: a character that meets fluid carries one because its content says so (`"Immersion": {}` in a prefab), and no other pays for it. Never replicated: it follows from where the character is and from volumes every machine loaded. |
 | `KinematicState` | `CharacterMoverPool::Drive` | locomotion | Full achieved world velocity, vertical channel included. A character that hit a wall does not keep the velocity it asked for. |
 | `MovementIntent` | the game's steering system, or AI | locomotion | World-space planar wish direction, magnitude = input strength, the share of it that points up or down (`WishRise`, the look's pitch, which only a mode that climbs and dives reads), plus `Jump` and `Crouch` (held, not edge-triggered). Jump is the one discrete action carried here, because a client must be able to replay it from a tick's input alone; actions that wait on the authority are ability activations. The engine has no producer: turning actions into intent is game code (`templates/*/src/*SteeringSystem.cpp`), ordered by `OrderMovementAfterInput<T>`. `SteerAlong` (`movement/SteerAlong.h`) is the part they share: a stick pushed along an aim. |
@@ -634,9 +634,9 @@ fact.
   only composition writes `MotionRequest`.
 - Mode ids and tag ids are registration-order runtime values. Serialize names,
   never ids.
-- `Steep` support is not just slopes — a wall graze while airborne reports
-  `Steep` with the wall's normal. Condition carefully (`support: "steep"`
-  matches both), and treat it as the cheap wall-contact signal it is.
+- `SupportState` says nothing about walls. A character hugging one in the air is
+  `None`, so it keeps its air control and its air abilities; `Steep` is a slope
+  under it that it slides down. A mode that needs a wall has to look for one.
 - Session add/remove is structural and happens only inside the transition
   system's apply phase, via the registry hooks. Do not add or remove session
   components from inside a query.

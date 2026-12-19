@@ -5,6 +5,7 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/Plane.h>
 #include <render/LinkedViewCamera.h>
+#include <render/OpeningCut.h>
 #include <render/RenderViewFrame.h>
 #include <world/RuntimeWorld.h>
 
@@ -50,7 +51,7 @@ struct SeenAperture
         return std::nullopt;
     if (!reach.IntersectsAabb(RectangleBox(frame)))
         return std::nullopt;
-    const NdcBounds screen = ClipBounds(ApertureScreenBounds(frame, eye.ViewProjection), within);
+    const NdcBounds screen = ClipBounds(ApertureScreenBounds(SurfaceOverCut(frame), eye.ViewProjection), within);
     const float area = ScreenAreaFraction(screen);
     if (!(area > 0.0f))
         return std::nullopt;

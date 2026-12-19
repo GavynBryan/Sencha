@@ -29,11 +29,12 @@ LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t s
         AlignUp(sizeof(MeshViewUniforms), uniformAlignment) + padding;
     needs.Essential[PoolIndex(ScratchTag::ForwardInstanceData)] =
         AlignUp((view.Queue.Opaque().size() + view.Queue.Transparent().size()) * sizeof(MeshInstanceData), vertex);
+    needs.Essential[PoolIndex(ScratchTag::LinkedViewSurfaces)] +=
+        AlignUp(surfaces * sizeof(LinkedViewSurfaceInstance), vertex);
     const std::size_t particles = view.Particles.Instances.empty() ? 0 : view.Particles.Instances.size() + 1;
     needs.Optional[PoolIndex(ScratchTag::ParticleInstances)] =
         AlignUp(particles * sizeof(ParticleRenderInstance), vertex)
-        + AlignUp(view.Particles.MeshInstances.size() * sizeof(ParticleMeshInstance), vertex)
-        + AlignUp(surfaces * sizeof(LinkedViewSurfaceInstance), vertex);
+        + AlignUp(view.Particles.MeshInstances.size() * sizeof(ParticleMeshInstance), vertex);
     return needs;
 }
 
@@ -86,7 +87,6 @@ void LinkedViewRenderFeature::ShedAndCount()
             Totals.ParticlesDropped +=
                 static_cast<std::uint32_t>(record.Particles.Instances.size() + record.Particles.MeshInstances.size());
             record.Particles.Clear();
-            record.FlatApertures.clear();
         }
         const RenderExtent extent = Plan.TargetOf(view).Extent;
         Totals.TargetPixels += static_cast<std::uint64_t>(extent.Width) * extent.Height;
@@ -157,7 +157,7 @@ void LinkedViewRenderFeature::Publish(const LinkedViewDropReport& report)
     {
         if (report.Started)
             Log->Warn("Linked views dropped to the flat surface: {} this frame ({} past render.linked_views.max, {} "
-                      "without a target, {} without frame scratch, {} inside a view not drawn whole); counting "
+                      "without a target, {} without frame scratch, {} inside a view not drawn); counting "
                       "until none are",
                       report.Dropped, report.OverCap, report.NoTarget, report.NoScratch, report.ParentNotDrawn);
         if (report.Ended.has_value())
