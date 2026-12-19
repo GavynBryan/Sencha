@@ -1,5 +1,5 @@
 # Function pairs a reviewer judged intentionally alike, so function_catalogue.py
 # does not list them again: file, name, file, name, reason. Tab separated.
 engine/src/zone/WorldPartitionManifest.cpp	FindZoneHeader	engine/src/zone/WorldPartitionManifest.cpp	FindZoneHeader	The non-const overload forwards to the const one.
-engine/src/debug/DebugOverlayInput.cpp	IsPointerKeyOrTextEvent	engine/src/input/PlatformEventRouter.cpp	IsPointerEvent	What the overlay claims is the pointer plus keys and text; the router asks only about gestures.
-engine/src/debug/DebugOverlayInput.cpp	IsPointerKeyOrTextEvent	engine/src/input/PlatformEventRouter.cpp	EndsGestures	Both name a set of SDL event types, and the sets share no member.
+engine/src/debug/DebugOverlayInput.cpp	IsPointerKeyboardOrTextEvent	engine/src/input/PlatformEventRouter.cpp	IsPointerEvent	What the overlay claims is the pointer plus keys and text; the router asks only about gestures.
+engine/src/debug/DebugOverlayInput.cpp	IsPointerKeyboardOrTextEvent	engine/src/input/PlatformEventRouter.cpp	EndsGestures	Both name a set of SDL event types, and the sets share no member.

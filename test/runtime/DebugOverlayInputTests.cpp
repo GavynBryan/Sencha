@@ -23,13 +23,7 @@ constexpr std::uint32_t kWindow = 1;
 
 SDL_Event MouseButton(std::uint32_t type, std::uint8_t button, ImVec2 at = { 300.0f, 300.0f })
 {
-    SDL_Event event{};
-    event.type = type;
-    event.button.windowID = kWindow;
-    event.button.button = button;
-    event.button.x = at.x;
-    event.button.y = at.y;
-    return event;
+    return MouseButtonEvent(type, kWindow, button, at);
 }
 
 SDL_Event ToggleKey(std::uint32_t type)
@@ -44,11 +38,7 @@ SDL_Event EscapeKey(std::uint32_t type)
 
 SDL_Event TypedText(const char* text)
 {
-    SDL_Event event{};
-    event.type = SDL_EVENT_TEXT_INPUT;
-    event.text.windowID = kWindow;
-    event.text.text = text;
-    return event;
+    return TextEvent(kWindow, text);
 }
 
 SDL_Event WindowHidden()

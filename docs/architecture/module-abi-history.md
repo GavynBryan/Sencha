@@ -3089,3 +3089,16 @@ it asked for before the next frame's ticks. `Engine::Pause` and `Engine::Back` e
 `SENCHA_ENABLE_UI`. `EngineConsoleConfig` gains `PauseOnOpen`, which `console.pause_on_open` writes,
 so `RegisterConsoleCVars` takes the config by reference. `DebugOverlayInput` gains `HandleBack` and
 `ImGuiSdlInput` `IsPopupOpen`. No component, save, scene, cooked or wire format changes.
+
+## v138
+
+The debug overlay owns its windows, and one can stay on screen while playing. An `IDebugPanel` no
+longer calls `ImGui::Begin` and `End`: `Draw` is gone for `Describe`, which returns a
+`DebugWindowDesc` (id, title, default size, whether it starts open), and `DrawContents`, the inside
+of the window; `OnOverlayOpened` may be overridden. A panel starts closed unless it says otherwise,
+and opens from the overlay's toolbar. `DebugOverlayMode` moves to `debug/DebugOverlayMode.h` (new)
+and gains `Passive`, so a caller that compared it with `Interactive` asks `TakesInput`.
+`DebugOverlayInput` takes the overlay's `DebugWindowSet`, `DebugService` gains `TimesOpened`, and
+`ImGuiDebugOverlay::AddPanel` returns nothing. Also new: `debug/DebugOverlayView.h`,
+`debug/DebugWindowSet.h`, `debug/DebugWindowPlacement.h` and `math/geometry/2d/RectPlacement.h`. No
+component, save, scene, cooked or wire format changes.

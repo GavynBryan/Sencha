@@ -92,7 +92,7 @@ protected:
         Console.Input.EndEventPump();
         Runtime.ResolveLifecycleTransitions();
 
-        const bool takesInput = Console.Input.Mode() == DebugOverlayMode::Interactive;
+        const bool takesInput = TakesInput(Console.Input.Mode());
         Pause.Request(PauseSource::Diagnostics, DebugOverlayPauseRequest(takesInput, Config.Console));
         Pause.Apply(Runtime, Entities.TryGetResource<InputContextSet>());
         Runtime.ScheduleFixedTicks();
@@ -108,7 +108,7 @@ protected:
             Runtime.EndFixedTick();
         }
         Runtime.BuildPresentationFrame();
-        Console.DrawFrame([] {});
+        Console.DrawFrame();
         Runtime.EndFrame();
         Input.ClearTransitions();
         return ticks;
@@ -277,4 +277,26 @@ TEST_F(DebugOverlayPauseTest, EscapeInAnotherWindowLeavesTheOverlayOpen)
     GameWindowFocused = false;
     PressEscape();
     EXPECT_TRUE(Console.Debug.IsOpen());
+}
+
+TEST_F(DebugOverlayPauseTest, AWindowKeptOnScreenPausesNothing)
+{
+    Console.View.Windows().FlagsOf("timing") = { .Open = true, .Pinned = true };
+    ASSERT_EQ(Console.Input.Mode(), DebugOverlayMode::Passive);
+    EXPECT_GT(RunFrame(), 0);
+    EXPECT_TRUE(GameHearsForward());
+    EXPECT_FALSE(Pause.SuppressesPointerCapture());
+
+    PressGrave();
+    EXPECT_EQ(RunFrame(), 0);
+    PressGrave();
+    EXPECT_GT(RunFrame(), 0);
+    EXPECT_FALSE(Pause.SuppressesPointerCapture());
+}
+
+TEST_F(DebugOverlayPauseTest, EscapeBesideAWindowKeptOnScreenIsTheMenus)
+{
+    Console.View.Windows().FlagsOf("timing") = { .Open = true, .Pinned = true };
+    PressEscape();
+    EXPECT_TRUE(MenuOpen);
 }

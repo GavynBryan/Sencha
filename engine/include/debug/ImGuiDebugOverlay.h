@@ -1,14 +1,14 @@
 #pragma once
 
 #include <debug/DebugOverlayInput.h>
-#include <debug/IDebugPanel.h>
+#include <debug/DebugOverlayView.h>
 #include <debug/ImGuiSdlInput.h>
 #include <graphics/vulkan/Renderer.h>
 #include <memory>
 #include <utility>
-#include <vector>
 
 class DebugService;
+class Logger;
 class RuntimeFrameLoop;
 class SdlWindow;
 class VulkanFrameService;
@@ -18,8 +18,8 @@ class WindowTextInput;
 //=============================================================================
 // ImGuiDebugOverlay
 //
-// Optional debug frontend. Owns Dear ImGui and plugs into the renderer as a
-// normal render feature. The backend DebugService remains renderer-agnostic.
+// The render feature that puts the debug overlay on screen. Owns the ImGui
+// context and its Vulkan backend; DebugOverlayView draws what is in it.
 //=============================================================================
 class ImGuiDebugOverlay : public IRenderFeature
 {
@@ -29,7 +29,8 @@ public:
 	                  SdlWindow& window,
 	                  WindowTextInput& textInput,
 	                  VulkanInstanceService& instance,
-	                  VulkanFrameService& frames);
+	                  VulkanFrameService& frames,
+	                  const Logger& log);
 	~ImGuiDebugOverlay() override;
 
 	ImGuiDebugOverlay(const ImGuiDebugOverlay&) = delete;
@@ -50,20 +51,12 @@ public:
 	[[nodiscard]] DebugOverlayInput& Input() { return *OverlayInput; }
 	[[nodiscard]] const DebugOverlayInput& Input() const { return *OverlayInput; }
 
-	template <typename T, typename... Args>
-	T& AddPanel(Args&&... args)
-	{
-		auto panel = std::make_unique<T>(std::forward<Args>(args)...);
-		auto* raw = panel.get();
-		Panels.push_back(std::move(panel));
-		return *raw;
-	}
+	void AddPanel(std::unique_ptr<IDebugPanel> panel) { View.AddPanel(std::move(panel)); }
 
-	IDebugPanel& AddPanel(std::unique_ptr<IDebugPanel> panel)
+	template <typename T, typename... Args>
+	void AddPanel(Args&&... args)
 	{
-		auto* raw = panel.get();
-		Panels.push_back(std::move(panel));
-		return *raw;
+		AddPanel(std::make_unique<T>(std::forward<Args>(args)...));
 	}
 
 	[[nodiscard]] bool IsValid() const { return Valid; }
@@ -78,8 +71,8 @@ private:
 	WindowTextInput& TextInput;
 	VulkanInstanceService& Instance;
 	VulkanFrameService& Frames;
+	const Logger& Log;
 
-	Logger* Log = nullptr;
 	VkDescriptorPool DescriptorPool = VK_NULL_HANDLE;
 	VkDevice DeviceHandle = VK_NULL_HANDLE;
 	VkFormat ColorFormat = VK_FORMAT_UNDEFINED;
@@ -87,9 +80,8 @@ private:
 	bool VulkanBackendReady = false;
 	bool Valid = false;
 
+	DebugOverlayView View;
 	// Alive exactly while the ImGui context is.
 	std::unique_ptr<ImGuiSdlInput> PlatformInput;
 	std::unique_ptr<DebugOverlayInput> OverlayInput;
-
-	std::vector<std::unique_ptr<IDebugPanel>> Panels;
 };

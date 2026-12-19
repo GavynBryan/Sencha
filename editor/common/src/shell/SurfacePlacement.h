@@ -10,11 +10,6 @@
 #include <string>
 #include <string_view>
 
-// Where a surface of `home`'s size opens: at `home` when nothing in `taken`
-// overlaps it, else at the free place nearest home on a `step` grid inside
-// `bounds`, else at home over whatever is there.
-[[nodiscard]] Rect2d FindSpace(const Rect2d& home, std::span<const Rect2d> taken, const Rect2d& bounds, float step);
-
 // Which way something opened beside `anchor` goes for the more of the window:
 // leftward from an anchor right of its middle, upward from one below it.
 struct OpeningToward
@@ -23,10 +18,6 @@ struct OpeningToward
     bool Up = false;
 };
 [[nodiscard]] OpeningToward OpenTowardRoom(const Rect2d& anchor, Vec2d window);
-
-// The offset nearest `offset` that keeps `placed` moved by it inside `bounds`.
-// A surface larger than the bounds keeps its top left edge inside them.
-[[nodiscard]] Vec2d KeepInside(Vec2d offset, const Rect2d& placed, const Rect2d& bounds);
 
 // How a surface finds its place until the person moves it: a summoned one opens
 // in free space and stays there; an anchored one keeps to its home as that

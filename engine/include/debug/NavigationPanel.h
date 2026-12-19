@@ -19,7 +19,8 @@ class NavigationPanel : public IDebugPanel
 public:
     NavigationPanel(const RuntimeWorld& world, const NavigationSystem& navigation);
 
-    void Draw() override;
+    DebugWindowDesc Describe() const override;
+    void DrawContents() override;
 
 private:
     const RuntimeWorld& World;

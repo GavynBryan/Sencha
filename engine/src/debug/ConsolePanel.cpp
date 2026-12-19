@@ -9,10 +9,24 @@ ConsolePanel::ConsolePanel(const LogHistory& history, ConsoleService& console, c
 {
 }
 
-void ConsolePanel::Draw()
+DebugWindowDesc ConsolePanel::Describe() const
 {
-	ImGui::SetNextWindowSize(ImVec2(700, 400), ImGuiCond_FirstUseEver);
-	if (ImGui::Begin("Console"))
-		DrawConsoleView(History, Console, Transcript, State);
-	ImGui::End();
+	return { .Id = "console", .Title = "Console", .DefaultSize = Vec2d(620.0f, 400.0f), .OpenByDefault = true };
+}
+
+void ConsolePanel::DrawContents()
+{
+	if (TakesFocusWhenDrawn)
+	{
+		// Focusing the input alone would leave the window behind the others.
+		ImGui::SetWindowFocus();
+		State.RefocusInput = true;
+		TakesFocusWhenDrawn = false;
+	}
+	DrawConsoleView(History, Console, Transcript, State);
+}
+
+void ConsolePanel::OnOverlayOpened()
+{
+	TakesFocusWhenDrawn = true;
 }

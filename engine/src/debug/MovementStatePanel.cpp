@@ -66,33 +66,26 @@ MovementStatePanel::MovementStatePanel(World& world, const DataAssetCache* dataA
 {
 }
 
-void MovementStatePanel::Draw()
+DebugWindowDesc MovementStatePanel::Describe() const
 {
-    if (!ImGui::Begin("Movement"))
-    {
-        ImGui::End();
-        return;
-    }
+    return { .Id = "movement", .Title = "Movement", .DefaultSize = Vec2d(420.0f, 560.0f) };
+}
 
+void MovementStatePanel::DrawContents()
+{
     if (!WorldState.IsRegistered<CharacterMovement>())
     {
         ImGui::TextDisabled("This world has no movement characters.");
-        ImGui::End();
         return;
     }
 
     DrawSelector();
     if (!WorldState.IsAlive(Selected))
-    {
-        ImGui::TextDisabled("Select a character.");
-        ImGui::End();
         return;
-    }
 
     DrawFacts(Selected);
     DrawReloadStatus();
     DrawResolvedTuning(Selected);
-    ImGui::End();
 }
 
 void MovementStatePanel::DrawSelector()

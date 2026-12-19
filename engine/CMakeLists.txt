@@ -135,7 +135,7 @@ if(NOT SENCHA_ENABLE_DEBUG_UI)
     foreach(_pattern
         "[/\\\\]debug[/\\\\][A-Za-z]*Panel\\.(h|cpp)$"
         "[/\\\\]debug[/\\\\]ConsoleView\\.(h|cpp)$"
-        "[/\\\\]debug[/\\\\]DebugOverlayInput\\.(h|cpp)$"
+        "[/\\\\]debug[/\\\\]Debug(Overlay|Window)[A-Za-z]*\\.(h|cpp)$"
         "[/\\\\]debug[/\\\\]ImGui[A-Za-z]*\\.(h|cpp)$"
     )
         list(FILTER SENCHA_ENGINE_SOURCES EXCLUDE REGEX "${_pattern}")

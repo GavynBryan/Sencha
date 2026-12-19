@@ -1,17 +1,63 @@
 # The debug overlay
 
-The console and the engine's diagnostic panels, drawn with Dear ImGui over
+The console and the engine's diagnostic windows, drawn with Dear ImGui over
 whatever a game or Kyusu is showing. The grave key opens and closes it, as does
 the `console.open` cvar. It ships in every build with Vulkan; a host that does
 not want it sets `EngineConfig.Console.UiEnabled = false`.
 
+It opens with the console alone, ready to type in. The toolbar along the top has
+a toggle for every other window and says at its right end whether the game is
+paused or live. Right-clicking a window opens a menu; choosing "Keep on screen while
+playing" there leaves the window up, where it is, after the overlay closes, and
+choosing it again undoes that. The toolbar marks a kept window with a star.
+
 | File | Owns |
 |---|---|
 | `debug/DebugService.h` | Whether the overlay is open. Knows nothing of ImGui or SDL. |
+| `debug/DebugOverlayMode.h` | The three ways the overlay can be on screen, and which takes input. |
 | `debug/DebugOverlayInput.h` | Which of the window's events the overlay takes, and when it lets go. |
+| `debug/DebugOverlayView.h` | Drawing the toolbar and the windows. |
+| `debug/DebugWindowSet.h` | Which windows are open and which are pinned. |
+| `debug/DebugWindowPlacement.h` | Where a window opens. |
+| `debug/IDebugPanel.h` | What a panel says about its window, and what it draws inside. |
 | `debug/ImGuiSdlInput.h` | Turning SDL events into ImGui's, and ImGui's wishes into SDL calls. |
-| `debug/ImGuiDebugOverlay.h` | The render feature: the ImGui context, its Vulkan backend, the panels. |
+| `debug/ImGuiDebugOverlay.h` | The render feature: the ImGui context and its Vulkan backend. |
 | `platform/WindowTextInput.h` | Who has text input on in each window. |
+
+## Windows
+
+**A panel fills a window; the overlay owns it.** `IDebugPanel::Describe` gives the
+window's id, title and default size, and `DrawContents` draws the inside. The panel
+never calls `ImGui::Begin`, so every window has the same close button, menu and
+placement, and none can be drawn while it should not be. A game adds its own with
+`Engine::AddDebugPanel`.
+
+**The id is the window.** A second panel with an id already taken is refused, with an
+error in the log. ImGui is given `title###id` and goes by what follows the
+`###`, so a title that changes keeps its window's place. Open and pinned are kept
+by id too.
+
+**Pinned is not open.** A window shows while playing only if it is both
+(`DebugWindowSet`). Closing one keeps its pin for the next time it opens.
+
+**Windows open in free space.** `FindDebugWindowRect` looks for the nearest free
+place to the top left corner the first time, and to where the window last was after
+that. With nothing free it steps down and right, so that no title bar is covered.
+An open window is then left where the person puts it. A screen too small for it moves
+it over and makes it smaller, and when the screen has room again it goes back. The
+default sizes of the
+of the console and the Timing window leave room for both at 1280 by 720.
+
+**Opening tells every panel.** The view calls `IDebugPanel::OnOverlayOpened` when
+`DebugService::TimesOpened` has changed since it last drew. A count catches every way
+in, `console.open` included, and an overlay closed and opened again between two
+frames. The console uses it to raise its window and take the keyboard. No window
+takes the focus just by appearing, or the last one drawn would take it from the
+console.
+
+**While playing, a window's contents are drawn disabled.** ImGui's `NoInputs` stops
+the pointer, but a panel could still give the keyboard to one of its own fields. A
+disabled field refuses it. The contents are not greyed out.
 
 ## Who hears an event
 
@@ -21,8 +67,16 @@ only. `DebugOverlayMode` says whether it takes part:
 
 - **Hidden**: ImGui hears nothing, draws nothing and does no work. Every event
   goes on to the surfaces below.
-- **Interactive**: ImGui hears the pointer, keys and text, and the overlay claims
-  them.
+- **Passive**: the overlay is closed and at least one open window is pinned. Those
+  windows are drawn, with no toolbar. ImGui still hears nothing, so a click or a key
+  reaches the game even with a window under the pointer. Nothing is paused and the
+  game keeps the pointer.
+- **Interactive**: the overlay is open. ImGui hears the pointer, keys and text, and
+  the overlay claims them.
+
+`TakesInput(mode)` is true for Interactive alone. Everything that treats an open
+overlay differently asks it: event routing, Back, the pause, pointer capture,
+`InputFrame::UiCapture`, pointer shape and text input.
 
 **ImGui must never hear half a gesture.** The router gives a whole gesture,
 release included, to whoever claimed its press. If ImGui were told about a press
@@ -32,11 +86,11 @@ everywhere until the window lost focus. So ImGui hears an event exactly when the
 overlay may claim it, never "just in case".
 
 **The mode is worked out, not stored.** `DebugOverlayInput::Mode` reads
-`DebugService` every time, because a console command can open or close the overlay
-with no event. What is remembered is only the mode ImGui was last brought in line
-with. The two are compared at each event and once after the frame's events,
-before the engine decides on pointer capture and publishes
-`InputFrame::UiCapture`.
+`DebugService` and the pinned windows every time, because a console command can
+open or close the overlay with no event. What is remembered is only whether the
+overlay took input when ImGui was last brought in line with it. The two are
+compared at each event, once after the frame's events, before the engine decides on
+pointer capture and publishes `InputFrame::UiCapture`, and again before ImGui's frame.
 
 **Letting go is complete.** When the overlay stops being interactive,
 `ImGuiSdlInput::EndInteraction` drops ImGui's held keys and buttons, its unread
@@ -89,8 +143,9 @@ opens gamepads, sets process-wide SDL hints, and keeps a record of held buttons
 that nothing outside it can clear. It also sends a click without its position, so
 a click with no motion before it misses. `ImGuiSdlInput` does none of these.
 
-It needs no window to run, so `test/runtime/DebugOverlayInputTests.cpp` drives
-the real router and a real ImGui context with no desktop.
+It needs no window to run, and `DebugOverlayView` needs no renderer, so
+`test/runtime/DebugOverlayInputTests.cpp` and `DebugOverlayViewTests.cpp` drive the
+real router and a real ImGui context with no desktop.
 
 ## Text input
 
