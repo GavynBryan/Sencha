@@ -5,9 +5,6 @@
 const float NEAR_PLANE_DEPTH = 1.0;
 const float FAR_PLANE_DEPTH = 0.0;
 
-// What a distance in depth is multiplied by to move toward the eye.
-const float TOWARD_EYE = NEAR_PLANE_DEPTH - FAR_PLANE_DEPTH;
-
 float NearestDepth(float depth, float other)
 {
     return max(depth, other);

@@ -12,6 +12,7 @@ struct RenderFrameHealth;
 #include <graphics/vulkan/MeshClip.h>
 #include <render/MaterialCache.h>
 #include <render/MeshPushConstants.h>
+#include <render/OpeningCut.h>
 #include <render/RenderLight.h>
 #include <render/RenderQueue.h>
 #include <render/SkinnedPoseFrameData.h>
@@ -22,6 +23,7 @@ struct RenderFrameHealth;
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 
 struct GpuSpotShadow
@@ -75,8 +77,9 @@ struct MeshViewUniforms
     std::uint32_t OutlineStyleSlot = 0;
     std::uint32_t DebugViewPad1 = 0;
     std::uint32_t DebugViewPad2 = 0;
-    // Last, so a view with none uploads nothing for them.
+    // These two last, so a view with none uploads nothing for them.
     GpuLightImage LightImages[kMaxLightImages];
+    OpeningCut OpeningCuts[kMaxOpeningCuts];
 };
 
 // The transparent family varies over the opaque family's low two axes -- bit 0
@@ -196,7 +199,7 @@ private:
     // Records the blended items back-to-front after the opaque half.
     void DrawTransparent(const FrameContext& frame, const DrawContext& ctx,
                          const DrawToken& token);
-    // `clip` is a clip variant, ClipVariantOf.
+    // `clip` is a clip variant, DrawnClipVariant.
     // `images` is a light image variant, LightImageVariantOf.
     [[nodiscard]] bool EnsurePipelines(const FrameContext& frame, std::size_t clip, std::size_t images);
     [[nodiscard]] bool EnsureTransparentPipelines(const FrameContext& frame, std::size_t clip, std::size_t images);
@@ -222,8 +225,13 @@ private:
     {
         return ::DrawnClipPlane(ClippedFamily, item.ClipPlane);
     }
+    // The clip variant an item draws with: the unclipped one when the clipped family did not build.
+    [[nodiscard]] std::size_t DrawnClipVariant(const RenderQueueItem& item) const
+    {
+        return ClippedFamily == OnDemandFamilyState::Ready && item.IsClipped() ? 1u : 0u;
+    }
     [[nodiscard]] std::optional<VkDeviceSize> UploadViewUniforms(
-        const CameraRenderData& camera, const RenderLightSet& lights);
+        const CameraRenderData& camera, const RenderLightSet& lights, std::span<const OpeningCut> cuts);
     // Uploads and binds the instance stream -- the opaque draw order followed
     // by the view's transparent order -- returning how many entries it covers.
     // Zero means the slice had no room at all. A short grant clips from the
@@ -320,8 +328,8 @@ private:
     ByLightImagesAndClip<kTransparentPipelineCount> TransparentPipelines;
     // Cull and mask axes, the same two the debug families vary over.
     ByClip<kDebugPipelineCount> OutlineMaskPipelines;
-    // Discarding needs the fragment code, so without clip distances a clipped
-    // item of a material shader draws with the built-in shading.
+    // Discarding behind a plane needs the fragment code, so without clip distances a
+    // half of a material shader's mesh draws with the built-in shading.
     struct MaterialShaderFamily
     {
         ShaderHandle Fragment;

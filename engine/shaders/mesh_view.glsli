@@ -6,6 +6,7 @@ const uint MAX_LIGHT_IMAGES = 8u;
 const uint MAX_SPOT_SHADOWS = 8u;
 const uint MAX_POINT_SHADOWS = 4u;
 const uint MAX_PROBE_VOLUMES = 8u;
+const uint MAX_OPENING_CUTS = 16u;
 const uint PROBE_VOLUME_CHANNELS = 3u;
 
 // GpuLight.Type packs kGpuLightBakedBit above the type value: a baked light
@@ -32,6 +33,15 @@ struct GpuLightImage
     vec4 NormalDepth; // aperture normal, the light's depth behind its plane
     vec4 Across;      // right axis over its half extent, the light's place along it
     vec4 Up;          // up axis over its half extent, the light's place along it
+};
+
+// The GLSL twin of OpeningCut (render/OpeningCut.h).
+struct OpeningCut
+{
+    vec4 Origin;
+    vec4 NormalReach;
+    vec4 RightReach;
+    vec4 UpReach;
 };
 
 struct GpuSpotShadow
@@ -96,4 +106,5 @@ layout(set = 0, binding = 0) uniform MeshView
     uint DebugViewPad1;
     uint DebugViewPad2;
     GpuLightImage LightImages[MAX_LIGHT_IMAGES];
+    OpeningCut OpeningCuts[MAX_OPENING_CUTS];
 } frame;

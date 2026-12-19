@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <ranges>
 
 uint64_t BuildOpaqueSortKey(const RenderQueueItem& item)
 {
@@ -21,7 +22,7 @@ uint64_t BuildOpaqueSortKey(const RenderQueueItem& item)
     std::memcpy(&depthBits, &item.CameraDepth, sizeof(depthBits));
     return (static_cast<uint64_t>(item.Pass) << 56)
          | (static_cast<uint64_t>(item.Pipeline) << 53)
-         | (static_cast<uint64_t>(item.ClipPlane.has_value() ? 1u : 0u) << 52)
+         | (static_cast<uint64_t>(item.IsClipped() ? 1u : 0u) << 52)
          | (static_cast<uint64_t>(SlotIndex(item.Material) & 0xFFFu) << 40)
          | (static_cast<uint64_t>(SlotIndex(item.Mesh) & 0xFFFFFu) << 20)
          | (static_cast<uint64_t>(item.SectionIndex & 0xFu) << 16)
@@ -34,6 +35,7 @@ void RenderQueue::Reset()
     TransparentItems.clear();
     OpaqueOrderIndices.clear();
     OpaqueRunList.clear();
+    Cuts.clear();
     ClippedItems = false;
     LinksActiveThisFrame = false;
 }
@@ -43,7 +45,7 @@ void RenderQueue::AddTransparent(const RenderQueueItem& item)
     // No sort key: the opaque key exists to group state, and grouping is
     // exactly what a blended draw must never do at the cost of order.
     TransparentItems.push_back(item);
-    ClippedItems = ClippedItems || item.ClipPlane.has_value();
+    ClippedItems = ClippedItems || item.IsClipped();
 }
 
 void BuildTransparentOrder(std::span<const RenderQueueItem> items,
@@ -59,8 +61,53 @@ void RenderQueue::AddOpaque(const RenderQueueItem& item)
 {
     OpaqueItems.push_back(item);
     OpaqueItems.back().SortKey = BuildOpaqueSortKey(OpaqueItems.back());
-    ClippedItems = ClippedItems || item.ClipPlane.has_value();
+    ClippedItems = ClippedItems || item.IsClipped();
 }
+
+bool RenderQueue::CutAtOpening(const ApertureFrame& opening)
+{
+    const OpeningCut cut = MakeOpeningCut(opening);
+    const float rounding = PositionRoundingMetres(opening);
+    const auto touches = [&](const RenderQueueItem& item) {
+        return !item.ClipPlane.has_value()
+            && BoxTouchesAperture(opening, item.WorldBounds, cut.NormalReach.W, -rounding);
+    };
+    if (!std::ranges::any_of(OpaqueItems, touches) && !std::ranges::any_of(TransparentItems, touches))
+        return true;
+    if (Cuts.size() >= kMaxOpeningCuts)
+        return false;
+
+    const uint32_t bit = 1u << Cuts.size();
+    Cuts.push_back(cut);
+    ClippedItems = true;
+    for (RenderQueueItem& item : OpaqueItems | std::views::filter(touches))
+    {
+        item.OpeningCuts |= bit;
+        item.SortKey = BuildOpaqueSortKey(item);
+    }
+    for (RenderQueueItem& item : TransparentItems | std::views::filter(touches))
+        item.OpeningCuts |= bit;
+    return true;
+}
+
+namespace
+{
+// Whether two items differ only in what each instance carries.
+bool DrawTogether(const RenderQueueItem& a, const RenderQueueItem& b)
+{
+    return a.Pipeline == b.Pipeline
+        && a.Mesh == b.Mesh
+        && a.SkinnedMesh == b.SkinnedMesh
+        && a.PoseSlot == b.PoseSlot
+        && a.SectionIndex == b.SectionIndex
+        && a.Material == b.Material
+        && a.Pass == b.Pass
+        && a.ClipPlane.has_value() == b.ClipPlane.has_value()
+        && a.OpeningCuts == b.OpeningCuts
+        && a.LightmapTextureIndex == b.LightmapTextureIndex
+        && a.AoTextureIndex == b.AoTextureIndex;
+}
+} // namespace
 
 void RenderQueue::SortOpaque()
 {
@@ -85,16 +132,7 @@ void RenderQueue::SortOpaque()
         {
             const RenderQueueItem& head =
                 OpaqueItems[OpaqueOrderIndices[OpaqueRunList.back().First]];
-            if (item.Pipeline == head.Pipeline
-                && item.Mesh == head.Mesh
-                && item.SkinnedMesh == head.SkinnedMesh
-                && item.PoseSlot == head.PoseSlot
-                && item.SectionIndex == head.SectionIndex
-                && item.Material == head.Material
-                && item.Pass == head.Pass
-                && item.ClipPlane.has_value() == head.ClipPlane.has_value()
-                && item.LightmapTextureIndex == head.LightmapTextureIndex
-                && item.AoTextureIndex == head.AoTextureIndex)
+            if (DrawTogether(item, head))
             {
                 ++OpaqueRunList.back().Count;
                 continue;

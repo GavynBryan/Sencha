@@ -4,6 +4,7 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/Plane.h>
 #include <render/Material.h>
+#include <render/OpeningCut.h>
 #include <render/skinned_mesh/SkinnedMeshHandle.h>
 #include <render/static_mesh/StaticMeshHandle.h>
 
@@ -95,7 +96,13 @@ struct RenderQueueItem
     // Per instance, so a clipped item merges with any clipped item and never
     // with an unclipped one: the two draw with different pipelines.
     std::optional<Plane> ClipPlane = std::nullopt;
+    // The openings cut out of the mesh, one bit for each of the queue's OpeningCuts.
+    // Uniform per draw, run-merge identity.
+    uint32_t OpeningCuts = 0;
     uint64_t SortKey = 0;
+
+    // Drawn in part, by the clipped pipelines.
+    [[nodiscard]] bool IsClipped() const { return ClipPlane.has_value() || OpeningCuts != 0; }
 };
 
 [[nodiscard]] uint64_t BuildOpaqueSortKey(const RenderQueueItem& item);
@@ -137,7 +144,13 @@ public:
         return TransparentItems;
     }
 
-    // Whether an item added since Reset carries a clip plane, and so needs the clipped pipelines.
+    // Cuts `opening` out of every item that touches its plane inside its rectangle, except a
+    // half its own plane already ends there. False when an item touches it and the queue holds
+    // kMaxOpeningCuts already: nothing is cut. The opaque items need sorting again after.
+    [[nodiscard]] bool CutAtOpening(const ApertureFrame& opening);
+    [[nodiscard]] std::span<const OpeningCut> OpeningCuts() const { return Cuts; }
+
+    // Whether an item since Reset is clipped, and so needs the clipped pipelines.
     [[nodiscard]] bool HasClippedItems() const { return ClippedItems; }
 
     // Whether a link is active this frame, so a clipped half may be drawn through it: the
@@ -153,6 +166,7 @@ private:
     // Reused (key, index) scratch for SortOpaque, kept across frames so the
     // per-frame sort does not reallocate.
     std::vector<std::pair<uint64_t, uint32_t>> OpaqueSortScratch;
+    std::vector<OpeningCut> Cuts;
     bool ClippedItems = false;
     bool LinksActiveThisFrame = false;
 };

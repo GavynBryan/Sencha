@@ -35,6 +35,8 @@ struct OutlineFrame
     void Reset();
     // Sorts what extraction filled, and works out the draw order and screen bounds.
     void Finish(const Mat4& viewProjection);
+    // Cuts an opening of the main view's queue out of what is outlined, so a mask has the hole its mesh has.
+    void CutAtOpening(const ApertureFrame& opening);
     // The screen bounds alone, for a host replaying these queues under another camera.
     void UpdateScreenBounds(const Mat4& viewProjection);
     [[nodiscard]] OutlineCompositeInputs CompositeInputs() const;

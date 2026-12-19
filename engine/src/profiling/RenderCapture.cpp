@@ -140,6 +140,7 @@ namespace
 			{ "linked_views_dropped_count", static_cast<double>(stats.LinkedViewsDropped) },
 			{ "linked_views_depth_limited_count", static_cast<double>(stats.LinkedViewsDepthLimited) },
 			{ "linked_views_below_area_count", static_cast<double>(stats.LinkedViewsBelowArea) },
+			{ "linked_openings_closed_count", static_cast<double>(stats.LinkedOpeningsClosed) },
 			{ "linked_view_target_pixels_count", static_cast<double>(stats.LinkedViewTargetPixels) },
 			{ "linked_view_drawn_pixels_count", static_cast<double>(stats.LinkedViewDrawnPixels) },
 			{ "linked_view_target_bytes", static_cast<double>(stats.LinkedViewTargetBytes) },

@@ -112,6 +112,15 @@ void OutlineFrame::Finish(const Mat4& viewProjection)
     UpdateScreenBounds(viewProjection);
 }
 
+void OutlineFrame::CutAtOpening(const ApertureFrame& opening)
+{
+    for (const OutlineStyleId style : DrawOrder)
+    {
+        (void)Queues[style.Slot].CutAtOpening(opening);
+        Queues[style.Slot].SortOpaque();
+    }
+}
+
 void OutlineFrame::UpdateScreenBounds(const Mat4& viewProjection)
 {
     NdcBounds covered;

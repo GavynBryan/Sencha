@@ -30,7 +30,7 @@ enum class LinkedViewOutcome : std::uint8_t
     NoTarget,
     // The frame scratch could not carry it beside the main view.
     NoScratch,
-    // The view it is seen in was not drawn, or drew without its surfaces.
+    // The view it is seen in was not drawn.
     ParentNotDrawn,
 };
 

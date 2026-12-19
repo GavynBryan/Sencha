@@ -2,6 +2,7 @@
 layout(constant_id = 0) const bool MATERIAL_UNLIT = false;
 layout(constant_id = 1) const bool MATERIAL_ALPHA_MASK = false;
 layout(constant_id = 2) const bool MATERIAL_BLEND = false;
+layout(constant_id = 3) const bool MESH_CLIPPED = false;
 
 layout(location = 0) in vec3 inWorldNormal;
 layout(location = 1) in vec2 inUv0;
@@ -31,6 +32,7 @@ layout(push_constant) uniform MeshPush
     uint AoTextureIndex;
     float AlphaCutoff;
     vec4 Params[2];
+    uint OpeningCuts; // one bit for each of frame.OpeningCuts the mesh touches
 } pushData;
 
 layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024];
@@ -106,9 +108,29 @@ vec3 ResolveEmission()
          * emissiveTexture;
 }
 
-// Premultiplied when blended, so coverage never dims emission.
+// Only a face lying along the opening's plane: a floor or a jamb may end on it and stays whole.
+bool LiesInOpening(OpeningCut opening)
+{
+    mat3 axes = mat3(opening.NormalReach.xyz, opening.RightReach.xyz, opening.UpReach.xyz);
+    vec3 reach = vec3(opening.NormalReach.w, opening.RightReach.w, opening.UpReach.w);
+    return all(lessThanEqual(abs((inWorldPos - opening.Origin.xyz) * axes), reach))
+        && abs(dot(inWorldNormal, opening.NormalReach.xyz)) > 0.5;
+}
+
+void DiscardInsideOpenings()
+{
+    if (!MESH_CLIPPED)
+        return;
+    for (uint left = pushData.OpeningCuts; left != 0u; left &= left - 1u)
+        if (LiesInOpening(frame.OpeningCuts[findLSB(left)]))
+            discard;
+}
+
+// Every mesh colour goes through here: nothing is drawn inside an opening, and a blended
+// colour is premultiplied so coverage never dims emission.
 vec4 MeshOutput(vec3 surface, vec3 emission, float alpha)
 {
+    DiscardInsideOpenings();
     return MATERIAL_BLEND ? vec4(surface * alpha + emission, alpha)
                           : vec4(surface + emission, alpha);
 }

@@ -3075,3 +3075,16 @@ A link says how far a character is sure to rise out of an end that lies in a flo
 takes the height of the character that walks the level. A scene written without the field loads with
 the default, 1 m. Cooked worlds and levels that hold a link recook, by the component's schema
 fingerprint. No save or wire format changes.
+
+## v137
+
+A wall an opening lies on is cut away under it. `RenderQueueItem` gains `OpeningCuts`, a mask, and
+`IsClipped()`; `RenderQueue` gains `CutAtOpening` and `OpeningCuts()`. New: `render/OpeningCut.h`
+and `BoxTouchesAperture` in `ApertureFrame.h`. `MeshPushConstants` gains `OpeningCuts` after
+`Params` (112 to 116 bytes), and the view block an array of sixteen cuts (6608 to 7632 bytes), so
+a module's material shaders recompile; they are cut through `MeshOutput`.
+`EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 32 KiB. `LinkedViewExtractInputs` gains
+`Outlines`, `RenderStats` `LinkedOpeningsClosed`, and captures are schema 17. Gone, with the depth
+bias of a linked view's surface: `LinkedViewSurfaceDepthBias`, the margins in
+`LinkedViewSurfacePushConstants` (96 to 88 bytes) and `FixedPointDepthStep`. No component, save, scene,
+cooked or wire format changes.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/logging/RepeatedFailureLog.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <graphics/RenderExtent.h>
@@ -44,6 +45,8 @@ struct LinkedViewExtractInputs
     // The frame's visible partitions, whose lights links carry; without them none is carried.
     const StoragePartitionSet* Visible = nullptr;
     std::uint32_t MaxLightImages = kMaxLightImages;
+    // The main view's outlines, cut at the openings its meshes are cut at.
+    OutlineFrame* Outlines = nullptr;
 };
 
 // Fills a frame's view records from the World, one record per camera: the main
@@ -75,6 +78,9 @@ public:
     // The light images of the last ExtractLinkedViews, over every view.
     [[nodiscard]] const LightImageCounts& LightImagesExtracted() const { return ImageCounts; }
 
+    // Openings the last ExtractLinkedViews left closed for want of a cut, over every view.
+    [[nodiscard]] std::uint32_t OpeningsClosed() const { return ClosedCount; }
+
     // The partitions the last call extracted linked view `slot` from.
     [[nodiscard]] const StoragePartitionSet& PartitionsOf(std::size_t slot) const { return Partitions[slot]; }
 
@@ -82,6 +88,11 @@ private:
     // The lights the frame's links carry. Empty, and nothing walked, when no link is set to carry them.
     [[nodiscard]] std::span<const LightImageCandidate> GatherLightImages(const LinkedViewExtractInputs& inputs);
     void FinishLightImages();
+    // Cuts each opening out of the meshes it touches in the view that draws the opening's
+    // surface, so no view has a hole without a surface over it. A flat opening past
+    // kMaxOpeningCuts is closed: its surface is not drawn and its wall stays whole.
+    void CutOpenings(RenderViewRecords& views, const LinkedViewFrame& state, OutlineFrame* outlines);
+    void ReportClosedOpenings();
 
     Logger* Log = nullptr;
     RenderExtractionSystem Meshes;
@@ -91,7 +102,9 @@ private:
     LightImageExtraction LinkedLights;
     LightImageSelection LightImages;
     LightImageCounts ImageCounts;
+    std::uint32_t ClosedCount = 0;
+    RepeatedFailureLog ClosedOpenings;
     // Set by a frame with links, so the first without any closes what it left open.
-    bool LightImagesOpen = false;
+    bool ReportsOpen = false;
     std::array<StoragePartitionSet, kMaxLinkedViews> Partitions;
 };

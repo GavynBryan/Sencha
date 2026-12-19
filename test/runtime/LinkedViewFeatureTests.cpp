@@ -4,9 +4,6 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <graphics/vulkan/DepthState.h>
-#include <graphics/vulkan/VulkanFormat.h>
-#include <math/Angle.h>
-#include <render/CameraProjection.h>
 #include <render/FrameComposition.h>
 #include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
@@ -23,8 +20,6 @@
 
 #include <gtest/gtest.h>
 
-#include <array>
-#include <cmath>
 
 // The zero-link frame through linked-view extraction and both features, without
 // a device: no view is chosen, no record is filled, no target is created, no
@@ -115,48 +110,13 @@ TEST(LinkedViewSurfacePipeline, ClampsDepthOnlyInTheMainView)
         EXPECT_TRUE(desc.DepthTest);
         EXPECT_TRUE(desc.DepthWrite);
         EXPECT_EQ(desc.DepthCompare, kNearestWins);
-        EXPECT_TRUE(desc.DepthBiasEnable);
-        // The vertex shader adds the constant part, as a fraction of what rounds.
-        EXPECT_EQ(desc.DepthBiasConstantAwayFromEye, 0.0f);
-        EXPECT_EQ(desc.DepthBiasSlopeAwayFromEye, -LinkedViewSurfaceDepthBias::PixelSlopeFraction);
+        EXPECT_FALSE(desc.DepthBiasEnable) << "the surface wins no depth it does not have";
         EXPECT_EQ(desc.CullMode, static_cast<VkCullModeFlags>(VK_CULL_MODE_BACK_BIT));
         EXPECT_EQ(desc.FrontFace, VK_FRONT_FACE_COUNTER_CLOCKWISE);
     }
-    EXPECT_GT(LinkedViewSurfaceDepthBias::ArithmeticTermsFraction, 0.0f);
-    EXPECT_GT(LinkedViewSurfaceDepthBias::PixelSlopeFraction, 0.0f);
 }
 
 TEST(LinkedViewSurfacePipeline, AnOrdinaryPipelineIsClipped)
 {
     EXPECT_FALSE(GraphicsPipelineDesc{}.DepthClamp);
-}
-
-// How far in front of the surface's plane a point still has the surface's depth: what the
-// surface hides. docs/renderer/linked-views.md, "The surface".
-TEST(LinkedViewSurfaceDepthBias, HidesWhatStandsThisNearInFrontOfTheSurface)
-{
-    const Mat4 projection = MakeVulkanPerspective(ToRadians(70.0f), 16.0f / 9.0f, 0.1f, 1000.0f);
-    const auto clipZ = [&](double distance) { return projection[2][3] - projection[2][2] * distance; };
-    // ClipDepthTermsSize, for a point on the view axis.
-    const auto termsSize = [&](double distance) {
-        return std::abs(projection[2][3]) + std::abs(projection[2][2] * distance);
-    };
-
-    struct Case
-    {
-        VkFormat Format;
-        double Distance;
-        double Millimetres;
-    };
-    for (const Case& c : { Case{ VK_FORMAT_D32_SFLOAT, 3.0, 0.0115 }, Case{ VK_FORMAT_D32_SFLOAT, 10.0, 0.0385 },
-                           Case{ VK_FORMAT_D32_SFLOAT, 30.0, 0.118 }, Case{ VK_FORMAT_D32_SFLOAT, 100.0, 0.42 },
-                           Case{ VK_FORMAT_D24_UNORM_S8_UINT, 3.0, 0.0544 },
-                           Case{ VK_FORMAT_D24_UNORM_S8_UINT, 100.0, 48.1 } })
-    {
-        const double margin = LinkedViewSurfaceDepthBias::ArithmeticTermsFraction * termsSize(c.Distance)
-                            + LinkedViewSurfaceDepthBias::FixedPointDepthSteps * FixedPointDepthStep(c.Format) * c.Distance;
-        const double surfaceDepth = (clipZ(c.Distance) + margin) / c.Distance;
-        const double hiddenTo = projection[2][3] / (surfaceDepth + projection[2][2]);
-        EXPECT_NEAR((c.Distance - hiddenTo) * 1000.0, c.Millimetres, 0.03 * c.Millimetres) << c.Distance << " m";
-    }
 }

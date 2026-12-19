@@ -82,9 +82,15 @@ namespace
         return blend;
     }
 
+    // MESH_CLIPPED in mesh_material.glsli.
+    ShaderSpecializationConstant ClippedConstant(std::size_t clip)
+    {
+        return { .Id = 3, .Value = static_cast<std::uint32_t>(clip) };
+    }
+
     GraphicsPipelineDesc MakeShadedPipeline(ShaderHandle vertexShader, ShaderHandle fragmentShader,
                                             VkPipelineLayout layout, const FrameContext& frame,
-                                            std::size_t variant, bool blended)
+                                            std::size_t variant, std::size_t clip, bool blended)
     {
         const auto has = [variant](std::uint8_t bit) { return (variant & bit) != 0 ? 1u : 0u; };
         GraphicsPipelineDesc desc = MakeMeshPipelineBase(vertexShader, layout);
@@ -99,6 +105,7 @@ namespace
             ShaderSpecializationConstant{ .Id = 0, .Value = has(kOpaquePipelineUnlitBit) },
             ShaderSpecializationConstant{ .Id = 1, .Value = has(kOpaquePipelineMaskedBit) },
             ShaderSpecializationConstant{ .Id = 2, .Value = blended ? 1u : 0u },
+            ClippedConstant(clip),
         };
         desc.CullMode = has(kOpaquePipelineDoubleSidedBit) != 0 ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
         return desc;
@@ -136,6 +143,7 @@ namespace
         push.AoTextureIndex = item.AoTextureIndex;
         push.AlphaCutoff = material.AlphaCutoff;
         push.Params = material.ShaderParams;
+        push.OpeningCuts = item.OpeningCuts;
         return push;
     }
 } // namespace
@@ -155,7 +163,8 @@ static_assert(offsetof(MeshPushConstants, LightmapTextureIndex) == 68);
 static_assert(offsetof(MeshPushConstants, AoTextureIndex) == 72);
 static_assert(offsetof(MeshPushConstants, AlphaCutoff) == 76);
 static_assert(offsetof(MeshPushConstants, Params) == 80);
-static_assert(sizeof(MeshPushConstants) == 112);
+static_assert(offsetof(MeshPushConstants, OpeningCuts) == 112);
+static_assert(sizeof(MeshPushConstants) == 116);
 
 static_assert(offsetof(MeshInstanceData, World) == 0);
 static_assert(offsetof(MeshInstanceData, LightmapScaleBias) == 64);
@@ -206,8 +215,14 @@ static_assert(offsetof(MeshViewUniforms, LightImageCount)
               == offsetof(MeshViewUniforms, LightCount) + sizeof(std::uint32_t));
 static_assert(offsetof(MeshViewUniforms, LightImages)
               == offsetof(MeshViewUniforms, DebugView) + 4 * sizeof(std::uint32_t));
-static_assert(sizeof(MeshViewUniforms)
+static_assert(offsetof(MeshViewUniforms, OpeningCuts)
               == offsetof(MeshViewUniforms, LightImages) + sizeof(GpuLightImage) * kMaxLightImages);
+static_assert(sizeof(MeshViewUniforms)
+              == offsetof(MeshViewUniforms, OpeningCuts) + sizeof(OpeningCut) * kMaxOpeningCuts);
+static_assert(offsetof(OpeningCut, Origin) == 0);
+static_assert(offsetof(OpeningCut, NormalReach) == 16);
+static_assert(offsetof(OpeningCut, RightReach) == 32);
+static_assert(offsetof(OpeningCut, UpReach) == 48);
 static_assert(offsetof(GpuLightImage, Light) == 0);
 static_assert(offsetof(GpuLightImage, NormalDepth) == 64);
 static_assert(offsetof(GpuLightImage, Across) == 80);
@@ -219,7 +234,7 @@ static_assert(offsetof(GpuSpotShadow, SamplingParams) == 80);
 static_assert(sizeof(GpuPointShadow) == 32);
 static_assert(offsetof(GpuPointShadow, PositionFar) == 0);
 static_assert(offsetof(GpuPointShadow, Params) == 16);
-static_assert(sizeof(MeshViewUniforms) == 6608);
+static_assert(sizeof(MeshViewUniforms) == 7632);
 static_assert(offsetof(GpuLight, PositionRange) == 0);
 static_assert(offsetof(GpuLight, DirectionCone) == 16);
 static_assert(offsetof(GpuLight, ColorIntensity) == 32);
@@ -435,7 +450,7 @@ bool MeshForwardPass::EnsurePipelines(const FrameContext& frame, std::size_t cli
         frame.AttachmentFormats(),
         [&](std::size_t index) {
             return BuildNamed(*Pipelines, Device,
-                              MakeShadedPipeline(vertex, fragment, PipelineLayout, frame, index, false),
+                              MakeShadedPipeline(vertex, fragment, PipelineLayout, frame, index, clip, false),
                               kPipelineNames[index]);
         });
 }
@@ -455,7 +470,7 @@ bool MeshForwardPass::EnsureTransparentPipelines(const FrameContext& frame, std:
         frame.AttachmentFormats(),
         [&](std::size_t index) {
             return BuildNamed(*Pipelines, Device,
-                              MakeShadedPipeline(vertex, fragment, PipelineLayout, frame, index, true),
+                              MakeShadedPipeline(vertex, fragment, PipelineLayout, frame, index, clip, true),
                               kTransparentNames[index]);
         });
 }
@@ -489,7 +504,8 @@ bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std:
             const bool doubleSided = (index & 1u) != 0;
             const bool masked = (index & 2u) != 0;
             desc.FragmentSpecializationConstants = {
-                ShaderSpecializationConstant{ .Id = 1, .Value = masked ? 1u : 0u }
+                ShaderSpecializationConstant{ .Id = 1, .Value = masked ? 1u : 0u },
+                ClippedConstant(clip),
             };
             desc.CullMode = doubleSided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
             return BuildNamed(*Pipelines, Device, desc, kNames[index]);
@@ -537,9 +553,10 @@ bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overd
         desc.DepthFormat = frame.DepthFormat;
         desc.StencilFormat = frame.StencilFormat;
         desc.CullMode = (index & 1u) != 0 ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
-        // Only the mask constant: the debug shader has no lit/unlit variant.
+        // No lit or unlit constant: the debug shader has no such variant.
         desc.FragmentSpecializationConstants = {
-            ShaderSpecializationConstant{ .Id = 1, .Value = (index & 2u) != 0 ? 1u : 0u }
+            ShaderSpecializationConstant{ .Id = 1, .Value = (index & 2u) != 0 ? 1u : 0u },
+            ClippedConstant(clip),
         };
         return BuildNamed(*Pipelines, Device, desc, overdraw ? kOverdrawNames[index] : kDebugNames[index]);
     };
@@ -578,7 +595,8 @@ bool MeshForwardPass::EnsureFamilies(const FrameContext& frame, const DrawContex
     // A straddling half may be transparent, so the warm-up builds both families.
     if (clippedMayDraw && ClippedFamily != OnDemandFamilyState::Failed)
         RecordOnDemandBuild(ClippedFamily, EnsureClippedShaders() && EnsureVariant(frame, 1, 0, true),
-                            "The clipped mesh pipelines did not build; halves of meshes straddling links draw whole");
+                            "The clipped mesh pipelines did not build; halves of meshes straddling links draw whole, "
+                            "and so do the walls links' openings lie on");
 
     if (LightImageVariantOf(ctx.Lights) == 0 || LightImageFamily == OnDemandFamilyState::Failed)
         return true;
@@ -591,7 +609,7 @@ bool MeshForwardPass::EnsureFamilies(const FrameContext& frame, const DrawContex
 }
 
 std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(
-    const CameraRenderData& camera, const RenderLightSet& lights)
+    const CameraRenderData& camera, const RenderLightSet& lights, std::span<const OpeningCut> cuts)
 {
     MeshViewUniforms uniforms{};
     const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
@@ -663,6 +681,9 @@ std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(
         return std::nullopt;
     std::memcpy(allocation.Mapped, &uniforms,
                 offsetof(MeshViewUniforms, LightImages) + sizeof(GpuLightImage) * imageCount);
+    if (!cuts.empty())
+        std::memcpy(static_cast<std::byte*>(allocation.Mapped) + offsetof(MeshViewUniforms, OpeningCuts), cuts.data(),
+                    cuts.size_bytes());
     return allocation.Offset;
 }
 
@@ -760,7 +781,7 @@ BufferHandle ResolveVertexBuffer(const RenderQueueItem& item,
 VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                            const Material& material, const RenderQueueItem& item, bool blended)
 {
-    const std::size_t clip = ClipVariantOf(DrawnClipPlane(item));
+    const std::size_t clip = DrawnClipVariant(item);
     if (ActiveOutlineSlot != 0)
         return OutlineMaskPipelines[clip].Get(DebugPipelineIndex(item.Pipeline));
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
@@ -769,7 +790,7 @@ VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const Mate
                                                              : DebugPipelines[ActiveLightImages][clip])
             .Get(DebugPipelineIndex(item.Pipeline));
 #endif
-    const bool shaderClips = clip == 0 || ClipMethod == MeshClipMethod::ClipDistance;
+    const bool shaderClips = !DrawnClipPlane(item) || ClipMethod == MeshClipMethod::ClipDistance;
     if (material.Shader.IsValid() && shaderClips)
         if (const VkPipeline custom = MaterialShaderPipeline(frame, shaders, material.Shader, item, blended);
             custom != VK_NULL_HANDLE)
@@ -799,10 +820,10 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
         family.Fragment = Shaders->CreateModuleFromSpirv(
             type->FragmentSpirv.data(), static_cast<uint32_t>(type->FragmentSpirv.size()), type->Name.c_str());
 
-    const std::size_t clip = ClipVariantOf(DrawnClipPlane(item));
+    const std::size_t clip = DrawnClipVariant(item);
     const auto build = [&](std::size_t index) {
         return BuildNamed(*Pipelines, Device,
-                          MakeShadedPipeline(ShaderSets[clip].Vertex, family.Fragment, PipelineLayout, frame, index,
+                          MakeShadedPipeline(ShaderSets[clip].Vertex, family.Fragment, PipelineLayout, frame, index, clip,
                                              blended),
                           type->Name.c_str());
     };
@@ -965,7 +986,7 @@ MeshForwardPass::DrawToken MeshForwardPass::DrawOpaque(const FrameContext& frame
     if (!EnsureFamilies(frame, ctx, wantTransparent))
         return giveUp();
 
-    const std::optional<VkDeviceSize> uniformOffset = UploadViewUniforms(camera, lights);
+    const std::optional<VkDeviceSize> uniformOffset = UploadViewUniforms(camera, lights, queue.OpeningCuts());
     if (!uniformOffset.has_value())
         return giveUp();
     const uint32_t streamed = BindInstanceStream(frame, queue);

@@ -3,6 +3,7 @@
 #include <core/logging/Logger.h>
 #include <render/LinkedViewCamera.h>
 #include <render/ProbeVolumeSet.h>
+#include <render/outline/OutlineFrame.h>
 
 #include <algorithm>
 #include <cassert>
@@ -44,10 +45,12 @@ void RenderViewExtraction::EndWithoutLinkedViews(RenderViewRecords& views, Linke
 {
     views.ClearLinked();
     state.BeginFrame();
-    if (LightImagesOpen)
+    if (ReportsOpen)
     {
         FinishLightImages();
-        LightImagesOpen = false;
+        ClosedCount = 0;
+        ReportClosedOpenings();
+        ReportsOpen = false;
     }
 }
 
@@ -73,6 +76,46 @@ void RenderViewExtraction::FinishLightImages()
                   report.Ended->Periods, report.Ended->Failures);
 }
 
+void RenderViewExtraction::CutOpenings(RenderViewRecords& views, const LinkedViewFrame& state, OutlineFrame* outlines)
+{
+    static_assert(kMaxLinkedViews <= kMaxOpeningCuts, "an opening with a view behind it is always cut");
+    for (const LinkedView& linked : state.Views())
+        (void)views[linked.Parent].Queue.CutAtOpening(linked.Near);
+
+    ClosedCount = 0;
+    for (std::size_t record = 0; record < views.Count(); ++record)
+    {
+        RenderViewFrame& view = views[record];
+        ClosedCount += static_cast<std::uint32_t>(std::erase_if(
+            view.FlatApertures, [&](const ApertureFrame& flat) { return !view.Queue.CutAtOpening(flat); }));
+        if (!view.Queue.OpeningCuts().empty())
+            view.Queue.SortOpaque();
+    }
+
+    if (outlines == nullptr)
+        return;
+    for (const LinkedView& linked : state.Views())
+        if (linked.Parent == kMainRenderView)
+            outlines->CutAtOpening(linked.Near);
+    for (const ApertureFrame& flat : views.Main().FlatApertures)
+        outlines->CutAtOpening(flat);
+}
+
+void RenderViewExtraction::ReportClosedOpenings()
+{
+    const bool started = ClosedCount > 0 && ClosedOpenings.Record(ClosedCount);
+    const std::optional<RepeatedFailureLog::Episode> ended = ClosedOpenings.EndPeriod();
+    if (Log == nullptr)
+        return;
+    if (started)
+        Log->Warn("Openings left closed: {} this frame past the {} a view can cut out of its walls; counting until "
+                  "none are",
+                  ClosedCount, kMaxOpeningCuts);
+    if (ended.has_value())
+        Log->Info("Openings are all cut again after {} frames that left {} closed in all", ended->Periods,
+                  ended->Failures);
+}
+
 void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inputs, RenderViewRecords& views,
                                               LinkedViewFrame& state, SkinnedPoseFrameData* poses)
 {
@@ -92,7 +135,7 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
         : std::min(settings.MaxViews, kMaxLinkedViews);
     Selection.Select(inputs.Active, inputs.Waiting, main.Camera, settings, state.HeldLastFrame());
 
-    LightImagesOpen = true;
+    ReportsOpen = true;
     const std::span<const LightImageCandidate> images = GatherLightImages(inputs);
     if (!images.empty())
         LightImages.Select(images, *inputs.Visible, main.Camera, LinkedViewPath{}, inputs.MaxLightImages, main.Lights);
@@ -164,4 +207,6 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
         drawFlat(flat.SeenBy, flat.Frame);
     for (const LinkedViewRequest& dropped : Selection.OverCap())
         drawFlat(dropped.SeenBy, dropped.Near);
+    CutOpenings(views, state, inputs.Outlines);
+    ReportClosedOpenings();
 }

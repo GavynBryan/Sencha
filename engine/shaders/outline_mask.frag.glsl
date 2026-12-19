@@ -16,6 +16,7 @@ layout(location = 0) out vec4 outMask;
 void main()
 {
     DiscardBehindClipPlane();
+    DiscardInsideOpenings();
     if (MATERIAL_ALPHA_MASK && SampleBaseColor().a < pushData.AlphaCutoff)
         discard;
     outMask = vec4(float(frame.OutlineStyleSlot) + gl_FragCoord.z * kOutlineDepthScale, 0.0, 0.0, 1.0);

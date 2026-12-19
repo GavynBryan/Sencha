@@ -6,7 +6,6 @@
 #include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
-#include <graphics/vulkan/VulkanFormat.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <render/EyeRelativeViewProjection.h>
 #include <render/extract/Camera.h>
@@ -18,9 +17,7 @@
 
 static_assert(offsetof(LinkedViewSurfacePushConstants, Eye) == 64);
 static_assert(offsetof(LinkedViewSurfacePushConstants, InverseExtent) == 80);
-static_assert(offsetof(LinkedViewSurfacePushConstants, ArithmeticMargin) == 88);
-static_assert(offsetof(LinkedViewSurfacePushConstants, FixedPointMargin) == 92);
-static_assert(sizeof(LinkedViewSurfacePushConstants) == 96);
+static_assert(sizeof(LinkedViewSurfacePushConstants) == 88);
 static_assert(offsetof(LinkedViewSurfaceInstance, Target) == 12);
 static_assert(offsetof(LinkedViewSurfaceInstance, Right) == 16);
 static_assert(offsetof(LinkedViewSurfaceInstance, Color) == 28);
@@ -45,10 +42,6 @@ GraphicsPipelineDesc LinkedViewSurfacePipelineState(LinkedViewSurfaceNearPlane n
     desc.DepthTest = true;
     desc.DepthWrite = true;
     desc.DepthCompare = kNearestWins;
-    desc.DepthBiasEnable = true;
-    // A float depth format scales this term by the primitive's largest depth, unbounded behind the eye.
-    desc.DepthBiasConstantAwayFromEye = 0.0f;
-    desc.DepthBiasSlopeAwayFromEye = -LinkedViewSurfaceDepthBias::PixelSlopeFraction;
     desc.VertexBindings = { { 0, sizeof(LinkedViewSurfaceInstance), VK_VERTEX_INPUT_RATE_INSTANCE } };
     desc.VertexAttributes = {
         { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(LinkedViewSurfaceInstance, Origin) },
@@ -154,8 +147,6 @@ LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& fram
     push.Eye = eyeView.Eye;
     push.InverseExtent = Vec2d(1.0f / static_cast<float>(frame.TargetExtent.width),
                                1.0f / static_cast<float>(frame.TargetExtent.height));
-    push.ArithmeticMargin = LinkedViewSurfaceDepthBias::ArithmeticTermsFraction;
-    push.FixedPointMargin = LinkedViewSurfaceDepthBias::FixedPointDepthSteps * FixedPointDepthStep(frame.DepthFormat);
 
     const VkBuffer buffer = Buffers->GetBuffer(grant.Buffer);
     const VkDeviceSize offset = grant.Offset;

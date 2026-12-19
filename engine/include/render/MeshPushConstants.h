@@ -31,4 +31,6 @@ struct MeshPushConstants
     // material keeps its early-depth path.
     float AlphaCutoff = 0.0f;
     std::array<Vec4, kMaterialShaderParamCount> Params{};
+    // RenderQueueItem::OpeningCuts, read by the clipped pipeline variants only.
+    std::uint32_t OpeningCuts = 0;
 };
