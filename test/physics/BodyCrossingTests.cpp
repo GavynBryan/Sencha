@@ -169,7 +169,8 @@ TEST(BodyCrossing, WhatReachesThroughPassesWhatStandsBehindTheWall)
 {
     Crates rooms(FacingNamed("WallToWall"));
     const EntityId behind = rooms.Crate(Vec3d(0.0f, 0.0f, 0.75f), Vec3d::Zero());
-    const EntityId first = rooms.Crate(Vec3d(0.0f, 0.0f, -0.4f), Vec3d(0.0f, 0.0f, 2.0f), 0.0f, Vec3d(0.2f, 0.2f, 0.8f));
+    const EntityId first = rooms.Crate(Vec3d(0.0f, 0.0f, -0.4f), Vec3d(0.0f, 0.0f, 2.0f), 0.0f,
+        Vec3d(0.2f, 0.2f, 0.8f));
     rooms.Step(1);
     // Stopped with its nose a metre through the wall, where the other stands.
     for (int tick = 0; tick < 60 && rooms.InFrontOfTheRoomDoor(first) > 0.05f; ++tick)
@@ -214,8 +215,10 @@ TEST(BodyCrossing, OneAtRestHalfwayThroughFallsAsleepThere)
     {
         SCOPED_TRACE(at);
         Crates rooms(FacingNamed("WallToWall"));
-        rooms.AddSolidBox(rooms.InTheRoom(Vec3d(0.0f, -1.25f, -2.0f)), Vec3d(3.0f, 0.25f, 2.0f), rooms.Faces.RoomRotation);
-        rooms.AddSolidBox(rooms.InTheHall(Vec3d(0.0f, -1.25f, -2.0f)), Vec3d(3.0f, 0.25f, 2.0f), rooms.Faces.HallRotation);
+        rooms.AddSolidBox(rooms.InTheRoom(Vec3d(0.0f, -1.25f, -2.0f)), Vec3d(3.0f, 0.25f, 2.0f),
+            rooms.Faces.RoomRotation);
+        rooms.AddSolidBox(rooms.InTheHall(Vec3d(0.0f, -1.25f, -2.0f)), Vec3d(3.0f, 0.25f, 2.0f),
+            rooms.Faces.HallRotation);
         const EntityId crate = rooms.Crate(Vec3d(0.0f, -0.8f, at), Vec3d::Zero(), 1.0f);
         rooms.Step(240);
         EXPECT_FALSE(rooms.Physics.IsBodyActive(rooms.BodyOf(crate)));
@@ -256,7 +259,8 @@ TEST(BodyCrossing, WhatAJointHoldsMeetsTheWall)
     rope.AnchorInB = rooms.InTheRoom(Vec3d(0.0f, 0.0f, -1.5f));
     rope.MaxDistance = 20.0f;
     ASSERT_TRUE(rooms.Physics.AddDistanceConstraint(rope).IsValid());
-    rooms.Physics.SetLinearVelocity(rooms.BodyOf(crate), rooms.Faces.RoomRotation.RotateVector(Vec3d(0.0f, 0.0f, 5.0f)));
+    rooms.Physics.SetLinearVelocity(rooms.BodyOf(crate),
+        rooms.Faces.RoomRotation.RotateVector(Vec3d(0.0f, 0.0f, 5.0f)));
     rooms.Step(60);
     EXPECT_EQ(rooms.Crossed(), 0u);
     EXPECT_GE(rooms.InFrontOfTheRoomDoor(crate), 0.2f - 0.03f);
@@ -288,7 +292,8 @@ TEST(BodyCrossing, OneHopATickStopsInFrontOfASecondOpening)
 {
     Crates rooms(FacingNamed("WallToWall"));
     rooms.AddWindowFacingTheHallDoor(0.3f);
-    const EntityId crate = rooms.Crate(Vec3d(0.0f, 0.0f, -0.4f), Vec3d(0.0f, 0.0f, 45.0f), 0.0f, Vec3d(0.1f, 0.1f, 0.1f));
+    const EntityId crate = rooms.Crate(Vec3d(0.0f, 0.0f, -0.4f), Vec3d(0.0f, 0.0f, 45.0f), 0.0f,
+        Vec3d(0.1f, 0.1f, 0.1f));
     rooms.Step(1);
     EXPECT_EQ(rooms.Crossings(crate), 1u);
     EXPECT_EQ(rooms.Traversal.BodyStats().StoppedAtSecondAperture, 1u);
@@ -300,7 +305,8 @@ TEST(BodyCrossing, OneHopATickStopsInFrontOfASecondOpening)
 TEST(BodyCrossing, ACharacterBehindTheWallDoesNotMeetWhatReachesThroughIt)
 {
     Crates rooms(FacingNamed("WallToWall"));
-    const EntityId beam = rooms.Crate(Vec3d(0.0f, 0.0f, -0.9f), Vec3d(0.0f, 0.0f, 2.0f), 0.0f, Vec3d(0.2f, 0.2f, 0.85f));
+    const EntityId beam = rooms.Crate(Vec3d(0.0f, 0.0f, -0.9f), Vec3d(0.0f, 0.0f, 2.0f), 0.0f,
+        Vec3d(0.2f, 0.2f, 0.85f));
     while (rooms.Crossed() == 0 && rooms.InFrontOfTheRoomDoor(beam) > 0.04f)
         rooms.Step(1);
     ASSERT_EQ(rooms.Crossed(), 0u);
