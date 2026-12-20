@@ -279,8 +279,9 @@ struct Resting
 void WakeWithin(PhysicsWorldImpl& impl, JPH::AABox bounds)
 {
     bounds.ExpandBy(JPH::Vec3::sReplicate(0.1f));
-    impl.System.GetBodyInterface().ActivateBodiesInAABox(bounds, JPH::BroadPhaseLayerFilter{},
-                                                         JPH::ObjectLayerFilter{});
+    impl.Waking.Reset();
+    impl.System.GetBroadPhaseQuery().CollideAABox(bounds, impl.Waking);
+    impl.System.GetBodyInterface().ActivateBodies(impl.Waking.mHits.data(), static_cast<int>(impl.Waking.mHits.size()));
 }
 
 void Wake(PhysicsWorldImpl& impl, const Resting& resting)

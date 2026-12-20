@@ -11,6 +11,7 @@
 #include <Jolt/Core/JobSystemSingleThreaded.h>
 #include <Jolt/Core/TempAllocator.h>
 #include <Jolt/Physics/Body/BodyID.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
@@ -41,6 +42,9 @@
 // 16 MB of scratch for one Update. Ample for room-scale zones; the allocator
 // asserts rather than grows, which would surface here as a clear failure.
 inline constexpr unsigned int kPhysicsTempAllocatorBytes = 16u * 1024u * 1024u;
+
+// Grows when more than these are woken at once.
+inline constexpr std::size_t kWakingAtFirst = 256;
 
 // The version whose state streams are written and read by hand here.
 inline constexpr bool kStreamsAreKnown =
@@ -101,6 +105,7 @@ struct PhysicsWorldImpl
     uint32_t JointsMade = 0;
     uint32_t PosesMade = 0;
     uint64_t StaleRefreshes = 0;
+    JPH::AllHitCollisionCollector<JPH::CollideShapeBodyCollector> Waking; // kept so that setting a body in place allocates nothing
     bool HasStepped = false;
     PhysicsCapacityFailures CapacityFailures;
     bool TrackingStaticChanges = false;
@@ -118,6 +123,7 @@ struct PhysicsWorldImpl
         , Contacts(*this)
         , PairFilters(System)
     {
+        Waking.mHits.reserve(kWakingAtFirst);
     }
 
     // Solved from the next step on, lowest priority first.
