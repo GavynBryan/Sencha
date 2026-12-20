@@ -1,5 +1,6 @@
 #include <math/geometry/3d/AimAngles.h>
 
+#include <math/geometry/3d/Plane.h>
 #include <math/geometry/3d/RigidMapping.h>
 
 #include <algorithm>
@@ -49,6 +50,30 @@ TurnedAim TurnAim(const AimAngles& aim, const Quatf& rotation, const PitchLimits
     const Vec3d heading = keepsDirection ? forward : FacingFromTopOfHead(forward, pointed.RotateVector(Vec3d::Up()));
     const float change = YawChangeTo(heading, aim.Yaw);
     return { { aim.Yaw + change, std::clamp(pitch, limits.Min, limits.Max) }, change };
+}
+
+Quatf AimRotationThrough(const Quatf& rotation, const Vec3d& entryNormal, const Vec3d& up)
+{
+    const float entryAlongUp = entryNormal.Dot(up);
+    const float tiltShare = 1.0f - entryAlongUp * entryAlongUp;
+    const bool entryFacesAlongUp = tiltShare <= kUprightCosineTolerance;
+    if (entryFacesAlongUp || KeepsUp(rotation, up))
+        return rotation;
+
+    const Vec3d carriedUp = rotation.RotateVector(up);
+    const float carriedAlongUp = carriedUp.Dot(up);
+    const Vec3d shortestAxis = carriedUp.Cross(up);
+    const float tilt = std::atan2(shortestAxis.Magnitude(), carriedAlongUp);
+    Vec3d axis = shortestAxis;
+    if (1.0f + carriedAlongUp <= kUprightCosineTolerance)
+    {
+        // Upside down there is no shortest way back, so the tilt comes out about the line out of the exit.
+        axis = ProjectOntoPlane(rotation.RotateVector(entryNormal), up);
+        const bool exitFacesAlongUp = axis.Dot(axis) <= kUprightCosineTolerance;
+        if (exitFacesAlongUp)
+            return rotation;
+    }
+    return (Quatf::FromAxisAngle(axis, tilt * tiltShare) * rotation).Normalized();
 }
 
 AimAngles AimBeforeTurn(const AimAngles& turned, const Quatf& rotation)

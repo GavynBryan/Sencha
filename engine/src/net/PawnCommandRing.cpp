@@ -48,7 +48,7 @@ NetCommandRecord WireRecordOf(const PawnCommandTick& tick)
     NetCommandRecord record;
     record.Tick = tick.Tick;
     record.Serial = tick.ConfirmedSerial;
-    const AimAngles confirmed = AimBeforeTurn({ tick.Yaw, tick.Pitch }, tick.TurnSinceConfirmed);
+    const AimAngles confirmed = AimBeforeTurn({ tick.Yaw, tick.Pitch }, tick.AimTurnSinceConfirmed);
     record.Yaw = confirmed.Yaw;
     record.Pitch = confirmed.Pitch;
     record.ActionCount = tick.ActionCount;

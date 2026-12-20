@@ -37,7 +37,7 @@ falling along a wall with the player following; both behaviours in one level).
 | Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3); none per entity | `world/WorldGravity.h` |
 | Bodies | Jolt has a scalar gravity factor per body and no direction | `RigidBodyBinding::SyncToPhysics` |
 | Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
-| Prediction | `RelocationTurns` keeps each relocation's rotation so commands and replay carry the aim | `docs/plans/networking.md` 7.5 |
+| Prediction | `RelocationTurns` keeps each relocation's two rotations, the link's own for the camera's righting and what turned the aim for commands and replay | `docs/plans/networking.md` 7.5 |
 | Bodies through links | Not built. Portal Stage 7 waits on physics Stage 1f. Nothing feels a body through a link before Stages 10 and 11. No grab mechanism exists. | `04`, `docs/plans/physics-overhaul.md` |
 | Editor | `LinkFaceOf` reads a face at any angle: upright within about 10 degrees of vertical, a floor or ceiling within about 10 of horizontal, a slope otherwise | `document/LinkAuthoring.cpp` |
 
@@ -129,16 +129,20 @@ could disagree.
 | | Frame | Look and wish direction |
 |---|---|---|
 | Carried | `R * F` | unchanged |
-| Preserved | unchanged | re-expressed, so the world aim direction is kept |
+| Preserved | unchanged | turned by `R` less the share of its tilt that the opening entered stands upright |
 
 Either the frame takes the turn or the look does. For an upright link and a traveller
 under world gravity, Preserved is exactly today's yaw turn.
 
-Preserved, when `R` tilts the traveller: every world direction is some yaw and pitch, so
-the aim still points at the same thing, except within 10 degrees of the pole where pitch
-is clamped. Level walking out of a floor lands there, so the view eases that last part
-too. Yaw comes from the carried up vector near the pole. What yaw and pitch cannot
-say, the roll, is presentation (section 5).
+Preserved, when `R` tilts the traveller. Built first as: the world aim direction is kept. Played,
+that was wrong through a wall: someone walking level into a wall came up out of a floor looking at
+the ceiling, and backing in looking a little down spun the view half round. The owner chose "looking
+level" (2026-12-19). So the opening entered decides. With `n` its front and `t = 1 - (n . up)^2`,
+the aim is turned by `R` followed by `t` of the shortest turn from `R up` back to up. Through a wall
+the pitch is kept and the heading turns alike for every aim; into a floor or a ceiling the aim goes
+through `R` whole, as first built; a slope is between. The rule is in `docs/gameplay/relocation.md`,
+"Aim". Pitch is clamped within 10 degrees of the pole, and yaw comes from the carried up vector
+there. What yaw and pitch do not say is presentation (section 5).
 
 "Upright" becomes a question about the traveller: whether `R` keeps this traveller's up.
 Someone walking on a wall may meet an ordinary doorway. `ZoneCrossingRow::Upright` and
@@ -226,8 +230,8 @@ the body is under another gravity.
 - `WishDir` becomes frame-relative. In world space a carried crossing that client and
   authority made on different ticks replays a direction pointing into the floor. Frame
   relative, it needs no correction. Content under world gravity is unaffected.
-- `RelocationTurns` stores each crossing's rotation. It is identity for a carried
-  crossing. Built.
+- `RelocationTurns` stores each crossing's rotation and, beside it, what turned the aim. For a
+  carried crossing the second is identity. Built.
 - A command's aim is framed in the newest serial the authority confirmed, as before, and
   the authority turns it forward to the pawn's serial, at any tilt. Built. An earlier
   revision held that a tilted crossing cannot be undone from yaw and pitch, and sent the
@@ -244,7 +248,8 @@ the body is under another gravity.
 - The commit of a preserved tilted crossing writes the upright facing in the same tick,
   and the history does not blend that turn into the part of the tick before the plane.
 
-The first half moved the protocol version to 15 and the module ABI to 133.
+The first half moved the protocol version to 15 and the module ABI to 133; the aim's own rotation
+moved them to 16 and 144.
 
 ## 5. View righting
 
@@ -260,9 +265,10 @@ a live cvar until tuned).
   end it is allowed only for a traveller who came out there (`RecentLinkExits`), or a
   camera could peek through a one-way wall. The eye's path is one smooth curve that meets
   the plane inside the opening.
-- Shots use `AimOf`, which already has the final direction, so the crosshair is right but
-  for the clamped few degrees. They leave from the settled eye, up to 1.4 m from the drawn
-  one until it arrives.
+- Shots use `AimOf`, which already has the final direction. After a fall into a floor the crosshair
+  is right but for the clamped few degrees. After a walk into a wall the view is a quarter turn off
+  the aim at first, so a shot goes where it settles. Accepted. They leave from the settled
+  eye, up to 1.4 m from the drawn one until it arrives.
 - Look input is not turned by the roll. At 0.3 s this should not be felt; judge it on the
   floor-to-wall map.
 - The residual is keyed by relocation serial. A rolled-back crossing drops it; one the
@@ -419,7 +425,8 @@ on unconfirmed serials, the second push direction, the authority-only refusal, a
 energy a band would add between two preserved floors.
 
 Not taken: that a preserved crossing fires shots up to 100 degrees off the crosshair (a
-world direction always has a yaw and pitch; only roll is lost), and that coming up out of
+world direction always has a yaw and pitch; only roll is lost; the rule of section 3 has since
+accepted it, for 0.3 s, through a wall), and that coming up out of
 a floor always lifts the player 0.88 m (the opening is cut, so the legs stay in it unless
 something stands close to the entry). Gemini withdrew the first and narrowed the second.
 

@@ -41,7 +41,7 @@ struct PackedScalarGroup<RelocationTurnRotations>
     using Component = float;
 };
 
-// Each recent relocation's rotation, old space to new, by serial, oldest first.
+// Each recent relocation's rotations, old space to new, by serial, oldest first.
 struct SENCHA_COMPONENT("sencha.relocation_turns")
        SENCHA_SCHEMA("RelocationTurns")
        SENCHA_REPLICATED
@@ -52,9 +52,15 @@ RelocationTurns
     SENCHA_OWNER_ONLY
     RelocationTurnSerials Serials;
 
+    // The link's own rotations, which the camera's righting reads.
     SENCHA_FIELD("rotations")
     SENCHA_OWNER_ONLY
     RelocationTurnRotations Rotations;
+
+    // What turned the aim, which commands, replay and the orbit camera read.
+    SENCHA_FIELD("aim_rotations")
+    SENCHA_OWNER_ONLY
+    RelocationTurnRotations AimRotations;
 
     // Every serial after this one is accounted for: listed, or a move that turned nothing.
     SENCHA_FIELD("floor")
@@ -72,11 +78,18 @@ class World;
 
 void StartRelocationTurns(World& world, EntityId entity);
 
-void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const Quatf& rotation);
+struct RelocationTurnRecord
+{
+    Quatf Rotation = Quatf::Identity();
+    // What turned an aim: Rotation, or less of its tilt.
+    Quatf AimRotation = Quatf::Identity();
+};
 
-// A serial counts an entity's relocations. The rotation of those in (from, to]: it takes a direction as it
-// stood at serial `from` to where it points at `to`. Nothing when `from` is after `to` or older than the turns kept.
-[[nodiscard]] std::optional<Quatf> TurnBetween(const RelocationTurns& turns, std::uint32_t from, std::uint32_t to);
+void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const RelocationTurnRecord& turn);
+
+// A serial counts an entity's relocations. What turned an aim in those in (from, to]: it takes one as it
+// stood at serial `from` to what it is at `to`. Nothing when `from` is after `to` or older than the turns kept.
+[[nodiscard]] std::optional<Quatf> AimTurnBetween(const RelocationTurns& turns, std::uint32_t from, std::uint32_t to);
 
 // The rotation of the relocation that advanced the entity to `serial`, identity for a link that only
 // moves. Nothing for a serial a placement made, or one older than the turns kept.

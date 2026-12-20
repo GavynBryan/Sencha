@@ -192,13 +192,15 @@ namespace
             << error.Message;
     }
 
-    // A character through that link, its stick held forward from the start or once it is across.
+    // A character through that link, its stick held from the start or once it is across.
     struct TiltedTrip
     {
         Vec3d Upright;
         Vec3d Start;
         LookOrientation Look;
         bool WalksIn = false;
+        // Where the stick is held, seen along the look's heading.
+        Vec3d Held = Vec3d::Forward();
     };
 
     // Falls into the opening and flies out over agents walking the same floor.
@@ -207,10 +209,14 @@ namespace
     // Walks in upright and comes up out of the floor.
     const TiltedTrip kWalkIn{ .Upright = { 40.0f, 0.95f, 40.0f }, .Start = { 38.0f, 0.9f, 40.0f },
                               .Look = { .Yaw = ToRadians(-90.0f) }, .WalksIn = true };
+    // Backs in looking down and a little to a side.
+    const TiltedTrip kBackIn{ .Upright = { 40.0f, 0.95f, 40.0f }, .Start = { 38.0f, 0.9f, 40.0f },
+                              .Look = { .Yaw = ToRadians(94.0f), .Pitch = ToRadians(-35.0f) }, .WalksIn = true,
+                              .Held = Vec3d::Backward() };
 
     struct TravellerTrace
     {
-        std::vector<std::array<std::uint32_t, 7>> Ticks;
+        std::vector<std::array<std::uint32_t, 8>> Ticks;
         std::vector<std::array<std::uint32_t, 3>> Agents;
         std::uint32_t Crossings = 0;
 
@@ -248,12 +254,13 @@ namespace
             if (trip.WalksIn || RelocationSerialOf(reader, traveller) > 0)
                 world.TryGet<MovementIntent>(traveller)->WishDir =
                     Quatf::FromAxisAngle(Vec3d::Up(), reader.TryGet<LookOrientation>(traveller)->Yaw)
-                        .RotateVector(Vec3d::Forward());
+                        .RotateVector(trip.Held);
             harness.Step();
             const auto [x, y, z] = BitsOf(reader.TryGet<LocalTransform>(traveller)->Value.Position);
             const auto [vx, vy, vz] = BitsOf(reader.TryGet<KinematicState>(traveller)->Velocity);
-            trace.Ticks.push_back(
-                { x, y, z, vx, vy, vz, std::bit_cast<std::uint32_t>(reader.TryGet<LookOrientation>(traveller)->Yaw) });
+            const LookOrientation& look = *reader.TryGet<LookOrientation>(traveller);
+            trace.Ticks.push_back({ x, y, z, vx, vy, vz, std::bit_cast<std::uint32_t>(look.Yaw),
+                                    std::bit_cast<std::uint32_t>(look.Pitch) });
             for (const EntityId agent : agents)
                 trace.Agents.push_back(BitsOf(harness.Position(agent)));
         }
@@ -264,7 +271,7 @@ namespace
 
 TEST(NavAgentDeterminism, ATiltedCrossingIsTheSameWhateverTheWorkerCount)
 {
-    for (const TiltedTrip& trip : { kFallIn, kWalkIn })
+    for (const TiltedTrip& trip : { kFallIn, kWalkIn, kBackIn })
     {
         const TravellerTrace reference = RecordATripThroughATiltedLink(trip, 0);
         EXPECT_EQ(reference.Crossings, 1u) << "it must go through the link and not back";

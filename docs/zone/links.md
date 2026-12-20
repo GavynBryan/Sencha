@@ -538,8 +538,8 @@ in with neighbour participation (visible and physics by default). With
 
 ## Character traversal
 
-A character crosses a link at any tilt with its position, velocity and aim
-carried by the mapping, and stands upright on the far side ("Crossing upright"
+A character crosses a link at any tilt with its position and velocity
+carried by the mapping and its aim turned by it, and stands upright on the far side ("Crossing upright"
 below). The crossing is judged after every sweep of the character's capsule,
 against the swept centre's segment, not a trigger.
 
@@ -805,9 +805,13 @@ link's tilt. Walking into a wall whose other end lies in a floor, a character
 comes up out of the floor; falling into a floor whose other end is in a wall, it flies out
 of the wall at the speed it fell. There is one way through the code for every tilt:
 
-- **Velocity and aim** go through the mapping's rotation
-  (`docs/gameplay/relocation.md`, "Upright travellers" and "Aim"). The speed is
+- **Velocity** goes through the mapping's rotation. The speed is
   the same before and after, but for a slow arrival out of a floor (below).
+- **The aim** goes by the opening entered (`docs/gameplay/relocation.md`, "Aim"). Through a wall a
+  character comes out looking as far up or down as it went in, whatever the other end lies in,
+  and its heading turns by the same angle wherever it looked, so a held key keeps
+  pushing one way. Falling into a floor, it comes out looking where the opening points: straight down
+  becomes straight out of the wall. A slope is between the two.
 - **The centre** goes where the mapping takes it. The body turns only about world
   up, by the change in the yaw of its look.
 - **Standing up.** The capsule lay along the mapped up for an instant and stands
@@ -836,9 +840,11 @@ of the wall at the speed it fell. There is one way through the code for every ti
   and the move beside the exit is drawn after the plane
   (`docs/gameplay/relocation.md`, "Presenting"). A first-person view goes on as the
   link carried it, eye and roll, and rights itself over 0.3 s
-  (`docs/gameplay/camera.md`, "Righting"). The crosshair is on the aim throughout but
-  for what the pitch limit took; shots leave from the settled eye, up to 1.4 m from the
-  drawn one until it arrives.
+  (`docs/gameplay/camera.md`, "Righting"). Shots go along the aim
+  from the first tick, from the settled eye: into a floor the crosshair is on it throughout but for
+  what the pitch limit took, and the eye is up to 1.4 m away until it arrives. Into a wall that opens
+  in a floor the view is a quarter turn from the aim at the plane, so a shot in those 0.3 s goes
+  where the view settles, not where it is drawn.
 
 In the air afterwards the usual air control applies. With no key held nothing
 slows the flight. A key held against it brakes it as it brakes any jump: a

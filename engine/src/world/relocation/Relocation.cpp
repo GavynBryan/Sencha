@@ -54,17 +54,17 @@ namespace
     }
 
     std::vector<FrameRelocation> RecordsBeforeMoving(const World& world, std::span<const EntityId> group,
-                                           const Transform3f& mapping, const Transform3f& poseMapping,
-                                           float tickFraction)
+                                           const RelocationFrame& frame)
     {
         std::vector<FrameRelocation> records;
         records.reserve(group.size());
         for (const EntityId member : group)
             records.push_back(FrameRelocation{ .Entity = member,
-                                               .Mapping = mapping,
-                                               .PoseMapping = poseMapping,
+                                               .Mapping = frame.Mapping,
+                                               .PoseMapping = frame.PoseMapping,
+                                               .AimRotation = frame.AimRotation,
                                                .Before = ComposeWorldTransform(world, member),
-                                               .TickFraction = tickFraction });
+                                               .TickFraction = frame.TickFraction });
         return records;
     }
 
@@ -91,15 +91,13 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
     if (const std::string_view refusing = RefusingName(world, rules, group); !refusing.empty())
         return RelocationResult{ .Outcome = RelocationOutcome::Refused, .Component = refusing };
 
-    const float tickFraction = std::clamp(relocation.TickFraction, 0.0f, 1.0f);
-    const Transform3f poseMapping = relocation.PoseMapping.value_or(relocation.Mapping);
-    std::vector<FrameRelocation> records =
-        RecordsBeforeMoving(world, group, relocation.Mapping, poseMapping, tickFraction);
     const RelocationFrame frame{ .Mapping = relocation.Mapping,
-                                 .PoseMapping = poseMapping,
-                                 .RootBefore = records.front().Before,
-                                 .TickFraction = tickFraction,
+                                 .PoseMapping = relocation.PoseMapping.value_or(relocation.Mapping),
+                                 .AimRotation = relocation.AimRotation.value_or(relocation.Mapping.Rotation),
+                                 .RootBefore = ComposeWorldTransform(world, root),
+                                 .TickFraction = std::clamp(relocation.TickFraction, 0.0f, 1.0f),
                                  .Group = group };
+    std::vector<FrameRelocation> records = RecordsBeforeMoving(world, group, frame);
 
     RunComponentRules(world, rules, group, frame, RelocationRuleKind::Maps);
     if (const RelocationRules* registered = world.TryGetResource<RelocationRules>())
@@ -113,7 +111,8 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
         moved.Serial = world.IsRegistered<RelocationSerial>() ? AdvanceSerial(world, moved.Entity) : 0;
         if (RelocationTurns* turns = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(moved.Entity)
                                                                            : nullptr)
-            RecordRelocationTurn(*turns, moved.Serial, moved.Mapping.Rotation);
+            RecordRelocationTurn(*turns, moved.Serial,
+                                 { .Rotation = moved.Mapping.Rotation, .AimRotation = moved.AimRotation });
         record.Record(moved);
     }
     return RelocationResult{ .Serial = records.front().Serial, .Group = std::move(group) };

@@ -25,10 +25,12 @@ inline constexpr float kUprightCosineTolerance = 1.0e-5f;
     return Transform3f{ back.RotateVector(-mapping.Position), back, Vec3d::One() };
 }
 
-[[nodiscard]] inline bool KeepsWorldUp(const Quatf& rotation)
+[[nodiscard]] inline bool KeepsUp(const Quatf& rotation, const Vec3d& up)
 {
-    return 1.0f - rotation.RotateVector(Vec3d::Up()).Dot(Vec3d::Up()) <= kUprightCosineTolerance;
+    return 1.0f - rotation.RotateVector(up).Dot(up) <= kUprightCosineTolerance;
 }
+
+[[nodiscard]] inline bool KeepsWorldUp(const Quatf& rotation) { return KeepsUp(rotation, Vec3d::Up()); }
 
 // Radians about +Y: 0 facing -Z, positive turning towards -X, as FromAxisAngle(Up, yaw) turns.
 [[nodiscard]] inline float YawOfDirection(const Vec3d& direction) { return std::atan2(-direction.X, -direction.Z); }

@@ -19,7 +19,7 @@ namespace
     {
         record.Serial = RelocationSerialOf(world, pawn);
         record.ConfirmedSerial = record.Serial;
-        record.TurnSinceConfirmed = Quatf::Identity();
+        record.AimTurnSinceConfirmed = Quatf::Identity();
         const ComponentTypeId serialType = ResolveComponentTypeId<RelocationSerial>();
         const std::span<std::byte> confirmedBytes = prediction.AuthoritativeBytes(serialType);
         const RelocationTurns* turns =
@@ -29,10 +29,10 @@ namespace
             return;
         RelocationSerial confirmed;
         std::memcpy(&confirmed, confirmedBytes.data(), sizeof(confirmed));
-        if (const std::optional<Quatf> turn = TurnBetween(*turns, confirmed.Value, record.Serial))
+        if (const std::optional<Quatf> turn = AimTurnBetween(*turns, confirmed.Value, record.Serial))
         {
             record.ConfirmedSerial = confirmed.Value;
-            record.TurnSinceConfirmed = *turn;
+            record.AimTurnSinceConfirmed = *turn;
         }
     }
 }

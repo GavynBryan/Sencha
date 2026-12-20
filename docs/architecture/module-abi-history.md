@@ -3238,3 +3238,14 @@ A spring of a driven pose is refused for a damping ratio that is not finite.
 
 A solid body set elsewhere by `SetBodyTransform` or `TeleportBody` wakes what slept on it, as removing it did,
 and what it is set into.
+
+## v144
+
+What turns an aim through a link is no longer always the link's own rotation. New in
+`math/geometry/3d/AimAngles.h`: `AimRotationThrough`. `RigidRelocation` gains an optional
+`AimRotation`, Mapping's rotation unless given; `RelocationFrame` and `FrameRelocation` gain
+`AimRotation`, which a rule or a reader that turns an aim reads in place of `Mapping.Rotation`.
+`RelocationTurns` gains `AimRotations` beside `Rotations` (168 to 296 bytes), `RecordRelocationTurn`
+takes a `RelocationTurnRecord`, and `TurnBetween` is gone for `AimTurnBetween`, which composes the aim's.
+`TurnAt` still answers the link's own. `PawnCommandTick::TurnSinceConfirmed` is `AimTurnSinceConfirmed`.
+`kNetProtocolVersion` is 16 and the replication table hash moves. No save, scene or cooked format changes.

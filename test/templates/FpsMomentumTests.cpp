@@ -1,5 +1,7 @@
 #include "FpsApproachWalk.h"
 
+#include <math/Angle.h>
+
 #include <gtest/gtest.h>
 
 #include <format>
@@ -122,6 +124,25 @@ TEST(FpsMomentum, WalkedIntoTheWallThatOpensInTheFloorItStepsOffOntoTheEdge)
     EXPECT_EQ(outcomes[0].Crossings, 1u) << Where(outcomes[0]);
     EXPECT_NEAR(outcomes[0].End.X, 4.0f, 0.1f) << Where(outcomes[0]);
     EXPECT_NEAR(outcomes[0].End.Y, kStanding, 0.05f) << Where(outcomes[0]);
+}
+
+TEST(FpsMomentum, BackedIntoTheWallThatOpensInTheFloorItStepsOffWhereverItLooks)
+{
+    const Hands back{ .Back = true };
+    std::vector<Approach> approaches;
+    for (const float pitch : { -60.0f, -20.0f, 20.0f })
+        for (const float side : { -15.0f, 0.0f, 15.0f })
+        {
+            Approach approach = CrossAndLand(std::format("looking {}, {} to a side", pitch, side),
+                                             { 0.0f, 0.95f, 5.0f }, back, back);
+            approach.Look = { ToRadians(side), ToRadians(pitch) };
+            approaches.push_back(approach);
+        }
+    for (const Outcome& outcome : WalkApproaches(kWorld, std::move(approaches)))
+    {
+        EXPECT_EQ(outcome.Crossings, 1u) << Where(outcome);
+        EXPECT_NEAR(outcome.End.Y, kStanding, 0.05f) << Where(outcome);
+    }
 }
 
 // Walking straight in leaves it no speed across the opening, so with the key let go it falls back through.
