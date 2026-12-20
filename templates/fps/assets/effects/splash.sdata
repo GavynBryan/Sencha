@@ -5,57 +5,356 @@
   "data": {
     "emitters": [
       {
-        "name": "spray",
-        "max_particles": 24,
+        "name": "foam_ring",
+        "max_particles": 4,
         "bursts": [
-          { "count": 14 }
+          {
+            "count": 2
+          },
+          {
+            "time": 0.08,
+            "count": 1
+          }
         ],
-        "shape": "cone",
-        "angle": 22,
-        "lifetime": [0.4, 0.75],
-        "speed": [3, 6.5],
-        "drag": 1.5,
-        "size": [0.5, 0.9],
-        "gravity": 1,
+        "lifetime": [
+          0.55,
+          0.85
+        ],
+        "speed": [
+          0,
+          0
+        ],
+        "facing": "flat",
+        "size": [
+          0.6,
+          0.9
+        ],
+        "rotation": [
+          0,
+          360
+        ],
+        "spin": [
+          -25,
+          25
+        ],
         "size_over_life": [
-          { "at": 0, "value": 0.4 },
-          { "at": 1, "value": 1.4 }
-        ],
-        "color_over_life": [
-          { "at": 0, "color": [0.75, 0.86, 0.9] }
+          {
+            "at": 0,
+            "value": 0.4
+          },
+          {
+            "at": 1,
+            "value": 2.8
+          }
         ],
         "opacity_over_life": [
-          { "at": 0, "value": 0.45 },
-          { "at": 1, "value": 0 }
+          {
+            "at": 0,
+            "value": 0.65
+          },
+          {
+            "at": 1,
+            "value": 0
+          }
         ],
-        "texture": "asset://textures/engine/soft_dot.png",
-        "additive": 0.2
+        "texture": "asset://textures/engine/splash_ring.png",
+        "flipbook": {
+          "columns": 2,
+          "rows": 2,
+          "start_frame": [
+            0,
+            3
+          ]
+        },
+        "color_over_life": [
+          {
+            "at": 0,
+            "color": [
+              0.82,
+              0.9,
+              0.94
+            ]
+          }
+        ]
+      },
+      {
+        "name": "core",
+        "max_particles": 4,
+        "bursts": [
+          {
+            "count": 3
+          }
+        ],
+        "shape": "cone",
+        "angle": 12,
+        "lifetime": [
+          0.35,
+          0.55
+        ],
+        "speed": [
+          2.8,
+          4.6
+        ],
+        "drag": 3.5,
+        "gravity": 0.8,
+        "facing": "upright",
+        "size": [
+          0.9,
+          1.3
+        ],
+        "size_over_life": [
+          {
+            "at": 0,
+            "value": 0.35
+          },
+          {
+            "at": 0.4,
+            "value": 1.25
+          },
+          {
+            "at": 1,
+            "value": 1.0
+          }
+        ],
+        "opacity_over_life": [
+          {
+            "at": 0,
+            "value": 0.75
+          },
+          {
+            "at": 0.5,
+            "value": 0.5
+          },
+          {
+            "at": 1,
+            "value": 0
+          }
+        ],
+        "texture": "asset://textures/engine/splash_sheet.png",
+        "flipbook": {
+          "columns": 2,
+          "rows": 2,
+          "start_frame": [
+            0,
+            3
+          ]
+        },
+        "color_over_life": [
+          {
+            "at": 0,
+            "color": [
+              0.82,
+              0.9,
+              0.94
+            ]
+          }
+        ]
+      },
+      {
+        "name": "crown",
+        "max_particles": 12,
+        "bursts": [
+          {
+            "count": 10
+          }
+        ],
+        "shape": "cone",
+        "angle": 45,
+        "lifetime": [
+          0.45,
+          0.72
+        ],
+        "speed": [
+          3.2,
+          6
+        ],
+        "drag": 1.4,
+        "gravity": 1,
+        "facing": "velocity",
+        "stretch": 0.025,
+        "max_stretch": 0.3,
+        "size": [
+          0.4,
+          0.7
+        ],
+        "size_over_life": [
+          {
+            "at": 0,
+            "value": 0.4
+          },
+          {
+            "at": 0.4,
+            "value": 1.15
+          },
+          {
+            "at": 1,
+            "value": 0.8
+          }
+        ],
+        "opacity_over_life": [
+          {
+            "at": 0,
+            "value": 0.7
+          },
+          {
+            "at": 1,
+            "value": 0
+          }
+        ],
+        "texture": "asset://textures/engine/splash_sheet.png",
+        "flipbook": {
+          "columns": 2,
+          "rows": 2,
+          "start_frame": [
+            0,
+            3
+          ]
+        },
+        "color_over_life": [
+          {
+            "at": 0,
+            "color": [
+              0.82,
+              0.9,
+              0.94
+            ]
+          }
+        ]
       },
       {
         "name": "droplets",
-        "max_particles": 48,
+        "max_particles": 40,
         "bursts": [
-          { "count": 32 }
+          {
+            "count": 34
+          }
         ],
         "shape": "cone",
-        "angle": 48,
-        "lifetime": [0.6, 1.1],
-        "speed": [3, 8],
-        "size": [0.06, 0.11],
+        "angle": 52,
+        "lifetime": [
+          0.5,
+          1.05
+        ],
+        "speed": [
+          3.5,
+          8.5
+        ],
+        "drag": 0.2,
         "gravity": 1,
         "facing": "velocity",
-        "stretch": 0.02,
-        "max_stretch": 0.15,
-        "color_over_life": [
-          { "at": 0, "color": [0.8, 0.92, 1] }
+        "stretch": 0.045,
+        "max_stretch": 0.45,
+        "size": [
+          0.04,
+          0.09
         ],
         "opacity_over_life": [
-          { "at": 0, "value": 0.9 },
-          { "at": 0.7, "value": 0.7 },
-          { "at": 1, "value": 0 }
+          {
+            "at": 0,
+            "value": 0.9
+          },
+          {
+            "at": 0.7,
+            "value": 0.7
+          },
+          {
+            "at": 1,
+            "value": 0
+          }
         ],
-        "texture": "asset://textures/engine/soft_dot.png",
-        "additive": 0.4
+        "additive": 0.15,
+        "texture": "asset://textures/engine/splash_droplet.png",
+        "flipbook": {
+          "columns": 2,
+          "rows": 2,
+          "start_frame": [
+            0,
+            3
+          ]
+        },
+        "color_over_life": [
+          {
+            "at": 0,
+            "color": [
+              0.82,
+              0.9,
+              0.94
+            ]
+          }
+        ]
+      },
+      {
+        "name": "mist",
+        "max_particles": 12,
+        "bursts": [
+          {
+            "count": 8
+          }
+        ],
+        "shape": "cone",
+        "angle": 30,
+        "lifetime": [
+          0.55,
+          0.95
+        ],
+        "speed": [
+          2,
+          4.6
+        ],
+        "drag": 2.8,
+        "gravity": 0.35,
+        "turbulence": 0.15,
+        "size": [
+          0.6,
+          1
+        ],
+        "rotation": [
+          0,
+          360
+        ],
+        "spin": [
+          -40,
+          40
+        ],
+        "size_over_life": [
+          {
+            "at": 0,
+            "value": 0.5
+          },
+          {
+            "at": 1,
+            "value": 1.4
+          }
+        ],
+        "opacity_over_life": [
+          {
+            "at": 0,
+            "value": 0.28
+          },
+          {
+            "at": 1,
+            "value": 0
+          }
+        ],
+        "texture": "asset://textures/engine/splash_spray.png",
+        "flipbook": {
+          "columns": 2,
+          "rows": 2,
+          "start_frame": [
+            0,
+            3
+          ]
+        },
+        "color_over_life": [
+          {
+            "at": 0,
+            "color": [
+              0.82,
+              0.9,
+              0.94
+            ]
+          }
+        ]
       }
     ]
   }

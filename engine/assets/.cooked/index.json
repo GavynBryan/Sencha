@@ -40,6 +40,82 @@
       ]
     },
     {
+      "source": "textures/engine/splash_droplet.png",
+      "id": "1398091517af7c69",
+      "input_fingerprint": "2969af3bc4036133",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "4077",
+      "mtime": "-4639929988102342376",
+      "meta_size": "31",
+      "meta_mtime": "-4639929988062211041",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/splash_droplet.png",
+          "id": "1398091517af7c69",
+          "file": ".cooked/textures/engine/splash_droplet.png.stex",
+          "type": "Texture",
+          "hash": "7d58e71a5e706851"
+        }
+      ]
+    },
+    {
+      "source": "textures/engine/splash_ring.png",
+      "id": "ed9c2dc882aba198",
+      "input_fingerprint": "0ce8e47ea8abd916",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "318293",
+      "mtime": "-4639929988102059717",
+      "meta_size": "31",
+      "meta_mtime": "-4639929988062020144",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/splash_ring.png",
+          "id": "ed9c2dc882aba198",
+          "file": ".cooked/textures/engine/splash_ring.png.stex",
+          "type": "Texture",
+          "hash": "eb59a6bbc0a19f5e"
+        }
+      ]
+    },
+    {
+      "source": "textures/engine/splash_sheet.png",
+      "id": "954b6a264e2edcd2",
+      "input_fingerprint": "204e01f04ef1b423",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "205322",
+      "mtime": "-4639929988101715889",
+      "meta_size": "31",
+      "meta_mtime": "-4639929988062114098",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/splash_sheet.png",
+          "id": "954b6a264e2edcd2",
+          "file": ".cooked/textures/engine/splash_sheet.png.stex",
+          "type": "Texture",
+          "hash": "2061ad7d1127dd08"
+        }
+      ]
+    },
+    {
+      "source": "textures/engine/splash_spray.png",
+      "id": "6ccb5062dc9b9a8c",
+      "input_fingerprint": "26304b4ce4db94e7",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "36766",
+      "mtime": "-4639929988101554059",
+      "meta_size": "31",
+      "meta_mtime": "-4639929988062067504",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/splash_spray.png",
+          "id": "6ccb5062dc9b9a8c",
+          "file": ".cooked/textures/engine/splash_spray.png.stex",
+          "type": "Texture",
+          "hash": "3301d8490fea4dc2"
+        }
+      ]
+    },
+    {
       "source": "ui/fonts/Inter-Regular.ttf",
       "id": "0bddd1697d473b3b",
       "input_fingerprint": "c694bb143377f2be",

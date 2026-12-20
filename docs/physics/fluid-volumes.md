@@ -137,7 +137,8 @@ with another shader samples it with `LeanOfRipples` (`fluid_ripples.glsli`).
 
 Something that goes through hard enough also throws a splash: the volume's `splash_cue` is presented at that
 point, along the surface's normal, with how hard it was as the port `strength`
-([abilitykit.md](../gameplay/abilitykit.md#presentation)). `templates/fps` scales a burst of droplets by it.
+([abilitykit.md](../gameplay/abilitykit.md#presentation)). `templates/fps` scales a splash by it
+([particles.md](../gameplay/particles.md#splash-textures)).
 With no cue there are rings and no splash.
 
 Each machine makes these from what it draws, so they are the same for a predicted swimmer, a remote one and a

@@ -269,6 +269,14 @@ life dragged as keys, and the effect played as it changes by the real runtime in
 a preview of its own (`docs/editor/particle-workspace.md`). The Data workspace
 shows the same document laid out by its schema.
 
+## Splash textures
+
+The engine has four textures to make splashes of, each a 2 x 2 flipbook of variations with straight alpha, white so
+that the emitter's colour is the water's: `asset://textures/engine/splash_droplet.png` and `splash_sheet.png`, whose top leads
+(for `velocity` and `upright` facing), `splash_spray.png` (for `camera`) and `splash_ring.png` (for `flat`).
+`scripts/gen_splash_textures.py` draws them, the same every run. `templates/fps/assets/effects/splash.sdata`
+uses all four.
+
 ## Examples
 
 `test/fixtures/content/assets/effects/`: `impact_burst.sdata` (a flash, sparks

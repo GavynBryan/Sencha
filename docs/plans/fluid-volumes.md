@@ -528,7 +528,8 @@ in a playtest room, once all stages are built.
 
 ## 13. Left out
 
-- Waves, vertex displacement and anything that makes the surface not flat.
+- Waves, vertex displacement and anything that makes the surface not flat:
+  [moving-water.md](moving-water.md) has them.
 - Planar or screen-space reflections, and environment maps. The renderer has none
   (`docs/renderer/open-work.md`).
 - Pools that are not boxes. Abutting boxes cover L shapes and terraces until hulls
