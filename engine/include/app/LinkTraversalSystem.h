@@ -25,9 +25,9 @@ struct FixedLogicContext;
 struct PhysicsContext;
 struct PreSimulateContext;
 
-// Crosses links for the bodies the physics step moved, and for the characters the bulk pass swept, and answers each crossing's
-// focus, leases, event, forced teardown and diagnostics: docs/zone/links.md,
-// "Character traversal" and "Bodies".
+// Crosses links for the bodies the physics step moved and the characters the bulk pass
+// swept, and answers each crossing's focus, leases, event, forced teardown and diagnostics:
+// docs/zone/links.md, "Character traversal" and "Bodies".
 class LinkTraversalSystem
 {
 public:
