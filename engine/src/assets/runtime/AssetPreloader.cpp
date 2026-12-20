@@ -11,6 +11,18 @@
 #include <format>
 #include <utility>
 
+namespace
+{
+// Of an asset that `path` declares as a `wanted`, which the registry does not have as one.
+std::string WhyUnusable(const std::string& path, const AssetRef& declared, AssetType wanted, const AssetRecord* found)
+{
+    if (found == nullptr)
+        return std::format("'{}' declares '{}', which is in no mounted content root", path, declared.Path);
+    return std::format("'{}' declares '{}' as a {} asset, but it is a {}", path, declared.Path,
+                       AssetTypeToString(wanted), AssetTypeToString(found->Type));
+}
+} // namespace
+
 // -- AssetPreload ---------------------------------------------------------------
 
 void AssetPreload::SetOnComplete(std::function<void()> callback)
@@ -230,10 +242,7 @@ void AssetPreloader::OnAssetStaged(AssetType type,
         const AssetRecord* record = Registry.Find(current);
         if (record == nullptr || record->Type != current.Type)
         {
-            const std::string reason = record == nullptr
-                ? std::format("'{}' declares '{}', which is in no mounted content root", path, declared.Path)
-                : std::format("'{}' declares '{}' as a {} asset, but it is a {}", path, declared.Path,
-                              AssetTypeToString(current.Type), AssetTypeToString(record->Type));
+            const std::string reason = WhyUnusable(path, declared, current.Type, record);
             if (AssetLease standIn = Assets.FailLoad(declared.Path, current.Type, reason); standIn.IsValid())
             {
                 residentDependencies.push_back(std::move(standIn));
@@ -242,6 +251,9 @@ void AssetPreloader::OnAssetStaged(AssetType type,
             FailLoad(type, path, reason);
             return;
         }
+        // Gone without, as Begin goes without a manifest's.
+        if (!Assets.HasStore(record->Type))
+            continue;
         const AssetRef dependency{ current.Type, record->Path, record->Id };
         if (!unique.insert(dependency.Path).second)
             continue;

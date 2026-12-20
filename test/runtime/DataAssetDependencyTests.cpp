@@ -81,6 +81,18 @@ TEST(DataAssetDependencies, AMissingDependencyFailsTheLoad)
     EXPECT_FALSE(chain.Assets.Assets.LoadLease("asset://animation/orphan.rig.sdata", AssetType::Data));
 }
 
+// These assets hold no textures, as a dedicated host's do not.
+TEST(DataAssetDependencies, AValueLoadsWithoutWhatThisProcessCannotHold)
+{
+    DependencyChain chain;
+    ASSERT_FALSE(chain.Assets.Assets.HasStore(AssetType::Texture));
+    chain.Write("dot.stex", "");
+    chain.Write("burst.sdata", R"({ "type": "particle.effect", "version": 1, "data": { "emitters": [ {
+        "bursts": [ { "count": 1 } ], "lifetime": [1, 1], "texture": "asset://animation/dot.stex" } ] } })");
+    chain.Rescan();
+    EXPECT_TRUE(chain.Assets.Assets.LoadLease("asset://animation/burst.sdata", AssetType::Data));
+}
+
 TEST(DataAssetDependencies, AReloadSwapsTheHeldSet)
 {
     DependencyChain chain;
