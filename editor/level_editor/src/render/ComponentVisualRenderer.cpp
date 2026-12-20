@@ -14,6 +14,7 @@
 #include <set>
 #include <vector>
 #include "document/DocumentSerialization.h"
+#include "resources/EditorResources.h"
 
 namespace
 {
@@ -46,7 +47,7 @@ const ComponentVisualRenderer::MeshEdges& ComponentVisualRenderer::EdgesFor(std:
     MeshEdges edges; // empty on any failure — cached so we don't retry each frame
 
 #ifdef SENCHA_ENABLE_COOK
-    const std::vector<std::byte> bytes = ReadFileBytes(std::string(SENCHA_EDITOR_ASSET_DIR) + "/" + key);
+    const std::vector<std::byte> bytes = ReadFileBytes((EditorMeshDirectory() / key).string());
     if (!bytes.empty())
     {
         ImportedGltfScene scene;

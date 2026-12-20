@@ -4,6 +4,7 @@
 #include "shell/ThemeSheet.h"
 #include "ui/EditorThemeFile.h"
 #include "ui/EditorUiStyle.h"
+#include "resources/EditorResources.h"
 
 #include <core/console/ConsoleRegistry.h>
 
@@ -27,7 +28,7 @@ protected:
 
     ConsoleRegistry Console;
     ProblemList Problems;
-    ThemeSheet Sheet{ Console, Problems, SENCHA_EDITOR_THEME_DIR };
+    ThemeSheet Sheet{ Console, Problems, EditorThemeDirectory() };
     Vec4 BuiltInAccent = EditorUi::Accent;
 };
 } // namespace

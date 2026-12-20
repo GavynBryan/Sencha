@@ -2,6 +2,7 @@
 
 #include "project/Project.h"
 #include "project/ProjectFileSteps.h"
+#include "resources/EditorResources.h"
 
 #include <assets/runtime/EngineContentRoot.h>
 #include <assets/cook/ContentImporters.h>
@@ -52,15 +53,12 @@ void MountEngineContent(RuntimeAssets& assets, LoggingProvider& logging, JobSyst
     log.Info("assets: mounted engine content at '{}'", root.string());
 }
 
-void MountEditorContent(std::string_view root,
-                        RuntimeAssets& assets,
-                        LoggingProvider& logging,
-                        JobSystem* jobs)
+void MountEditorContent(RuntimeAssets& assets, LoggingProvider& logging, JobSystem* jobs)
 {
     Logger& log = logging.GetLogger<ProjectDescriptor>();
-    const std::string rootPath(root);
-    MountSourceRoot(rootPath, assets, logging, jobs);
-    log.Info("assets: mounted editor UI content at '{}'", rootPath);
+    const std::string root = EditorUiDirectory().string();
+    MountSourceRoot(root, assets, logging, jobs);
+    log.Info("assets: mounted editor UI content at '{}'", root);
 }
 
 void MountProjectFileChange(const ProjectFileChange& change,

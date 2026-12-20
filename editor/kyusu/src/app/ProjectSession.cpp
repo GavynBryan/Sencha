@@ -6,6 +6,7 @@
 #include "project/ProjectContentMount.h"
 #include "project/ProjectFileSteps.h"
 #include "ui/MaterialThumbnailCache.h"
+#include "resources/EditorResources.h"
 
 #include <app/Engine.h>
 #include <core/logging/LoggingProvider.h>
@@ -152,8 +153,8 @@ void ProjectSession::MountContent()
         Adopted = AdoptAssetIds(roots, [this](const ProjectFile& file) { return IsAsset(file); }, AdoptionFailures);
         MountProjectContent(*Descriptor, assets, Host.Logging(), &Host.Jobs());
     }
-#if defined(SENCHA_ENABLE_UI) && defined(SENCHA_EDITOR_UI_DIR)
-    MountEditorContent(SENCHA_EDITOR_UI_DIR, assets, Host.Logging(), &Host.Jobs());
+#ifdef SENCHA_ENABLE_UI
+    MountEditorContent(assets, Host.Logging(), &Host.Jobs());
 #endif
     WatchSources();
 }
@@ -178,7 +179,7 @@ void ProjectSession::WatchSources()
     if (Descriptor)
         for (const std::string& root : Descriptor->ContentRoots)
             sources->AddRoot(root, extensions);
-#if defined(SENCHA_ENABLE_UI) && defined(SENCHA_EDITOR_UI_DIR)
-    sources->AddRoot(SENCHA_EDITOR_UI_DIR, extensions);
+#ifdef SENCHA_ENABLE_UI
+    sources->AddRoot(EditorUiDirectory().string(), extensions);
 #endif
 }

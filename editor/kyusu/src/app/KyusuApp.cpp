@@ -13,6 +13,7 @@
 #include "input/SdlEventTranslation.h"
 #include "ui/UiScaleChoice.h"
 #include "workspaces/WorkspaceHost.h"
+#include "resources/EditorResources.h"
 
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
@@ -41,10 +42,6 @@
 #include <optional>
 #include <span>
 #include <string>
-
-#ifndef SENCHA_EDITOR_BRAND_DIR
-#define SENCHA_EDITOR_BRAND_DIR "."
-#endif
 
 namespace
 {
@@ -78,7 +75,7 @@ namespace
 // surface, which only borrows our pixels, so both are done with here.
 void ApplyWindowIcon(SdlWindow& window)
 {
-    const std::string path = std::string(SENCHA_EDITOR_BRAND_DIR) + "/kyusu-icon.png";
+    const std::string path = (EditorBrandingDirectory() / "kyusu-icon.png").string();
     const std::optional<Image> icon = LoadImageFromFile(path, /*srgb*/ true);
     if (!icon.has_value() || !icon->IsValid())
         return;
@@ -182,7 +179,7 @@ void KyusuApp::OnStart(GameStartupContext&)
     Workspaces = std::make_unique<WorkspaceHost>(BuildWorkspaceKinds(engine, *window, *Session, Catalog, Prompts, Problems, Notices, Operations),
                                                  Session->Project() != nullptr, mainWindow);
 
-    Theme = std::make_unique<ThemeSheet>(engine.Console().Registry(), Problems, SENCHA_EDITOR_THEME_DIR);
+    Theme = std::make_unique<ThemeSheet>(engine.Console().Registry(), Problems, EditorThemeDirectory());
     // The window's content layer draws before the engine's own authored UI:
     // content, then the shell.
     if (UiService* authored = engine.TryUi())

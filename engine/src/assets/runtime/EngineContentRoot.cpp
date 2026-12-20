@@ -4,32 +4,36 @@
 
 #include <system_error>
 
-std::filesystem::path EngineContentRoot()
+namespace
 {
-    const auto usable = [](const std::filesystem::path& candidate) {
-        std::error_code ec;
-        return !candidate.empty() && std::filesystem::is_directory(candidate, ec) && !ec;
-    };
-
-    if (const char* override = SDL_getenv_unsafe("SENCHA_ENGINE_CONTENT");
-        override != nullptr && override[0] != '\0')
+    bool IsDirectory(const std::filesystem::path& candidate)
     {
-        const std::filesystem::path path(override);
-        if (usable(path))
-            return path;
+        std::error_code ec;
+        return !candidate.empty() && std::filesystem::is_directory(candidate, ec);
     }
+}
+
+std::filesystem::path ShippedDirectory(const char* overrideName, std::string_view name,
+                                       const std::filesystem::path& source)
+{
+    if (const char* given = SDL_getenv_unsafe(overrideName); given != nullptr && IsDirectory(given))
+        return given;
 
     if (const char* base = SDL_GetBasePath(); base != nullptr)
     {
-        const std::filesystem::path installed =
-            std::filesystem::path(base) / ".." / "share" / "sencha" / "content";
-        if (usable(installed))
+        const std::filesystem::path installed = std::filesystem::path(base) / ".." / "share" / "sencha" / name;
+        if (IsDirectory(installed))
             return installed.lexically_normal();
     }
 
+    return IsDirectory(source) ? source : std::filesystem::path{};
+}
+
+std::filesystem::path EngineContentRoot()
+{
 #ifdef SENCHA_ENGINE_CONTENT_DIR
-    if (const std::filesystem::path source(SENCHA_ENGINE_CONTENT_DIR); usable(source))
-        return source;
+    return ShippedDirectory("SENCHA_ENGINE_CONTENT", "content", SENCHA_ENGINE_CONTENT_DIR);
+#else
+    return ShippedDirectory("SENCHA_ENGINE_CONTENT", "content", {});
 #endif
-    return {};
 }

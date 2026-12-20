@@ -3,6 +3,7 @@
 #include "ui/AuthoredThemeStyleSheet.h"
 #include "ui/EditorThemeFile.h"
 #include "ui/EditorUiStyle.h"
+#include "resources/EditorResources.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -23,10 +24,6 @@
 
 namespace
 {
-#ifndef SENCHA_EDITOR_UI_DIR
-#define SENCHA_EDITOR_UI_DIR "."
-#endif
-
 // Restores the palette whatever the test did to it: the entries are globals a
 // theme load overwrites in place, so a test that changed one would change every
 // test after it.
@@ -46,7 +43,7 @@ private:
 [[nodiscard]] std::set<std::string> RolesUsedByDocuments()
 {
     std::set<std::string> roles;
-    for (const auto& entry : std::filesystem::directory_iterator(SENCHA_EDITOR_UI_DIR))
+    for (const auto& entry : std::filesystem::directory_iterator(EditorUiDirectory()))
     {
         if (!entry.is_regular_file() || entry.path().extension() != ".rml")
             continue;
