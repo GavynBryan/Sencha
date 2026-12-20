@@ -211,7 +211,7 @@ namespace
         if (const std::optional<LinkEndCrossing> second = NextApertureAfterExit(
                 links, link.Id, entered.Side, arrival.Mapping.TransformPoint(crossed.Point), arrival.Centre))
         {
-            arrival.Centre = second->Crossing.Point + second->End.Frame->Normal * ApertureTolerance::PlaneSide;
+            arrival.Centre = second->Crossing.Point + second->End.Frame->Normal * ApertureStandOff(*second->End.Frame);
             arrival.StoppedAtSecondAperture = true;
             stoodUp = Vec3d::Zero();
         }
@@ -312,8 +312,7 @@ namespace
     void HoldInFront(World& world, CharacterMoverPool* movers, EntityId entity, const ApertureFrame& frame,
                      const Vec3d& centre)
     {
-        const float ahead = ApertureSignedDistance(frame, centre);
-        PlaceCharacterCentre(world, movers, entity, centre + frame.Normal * (ApertureTolerance::PlaneSide - ahead),
+        PlaceCharacterCentre(world, movers, entity, MovedToApertureStandOff(frame, centre),
                              CharacterPlacement::Continuous);
         if (KinematicState* motion = world.TryGet<KinematicState>(entity))
         {
