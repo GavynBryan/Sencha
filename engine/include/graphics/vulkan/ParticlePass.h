@@ -3,7 +3,6 @@
 #include <graphics/vulkan/PipelineVariantSet.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
-#include <math/Mat.h>
 #include <math/Vec.h>
 #include <render/extract/ParticleExtraction.h>
 
@@ -13,15 +12,14 @@ class GpuFrameScratch;
 struct RenderFrameHealth;
 class VulkanBufferService;
 class VulkanDescriptorCache;
+struct RenderLightSet;
 
 // Mirrored by the push block in particle_billboard.vert.glsl; offsets are
 // asserted against it in the .cpp.
 struct ParticlePushConstants
 {
-    Mat4 EyeRelativeViewProjection;
     Vec4 CameraRight;
     Vec4 CameraUp;
-    Vec4 CameraPosition;
 };
 
 // What one Draw recorded.
@@ -39,7 +37,7 @@ class ParticlePass
 public:
     void Setup(const RendererServices& services);
     [[nodiscard]] ParticleDrawResult Draw(const FrameContext& frame, const CameraRenderData& camera,
-                                          const ParticleRenderFrame& particles);
+                                          const RenderLightSet& lights, const ParticleRenderFrame& particles);
     void Teardown();
 
 private:

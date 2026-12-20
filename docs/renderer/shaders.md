@@ -26,7 +26,10 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `mesh_instance.glsli` | include | per-instance attributes, the instance world matrix and the clip distance a clipped variant writes |
 | `mesh_clip_fragment.glsli` | include | the fragment discard of the discard clip variant; empty otherwise |
 | `mesh_material.glsli` | include | fragment inputs, push constants, bindless sampling |
+| `light_reach.glsli` | include | what of a light or light image reaches a point: the tests every light loop shares, falloff and cone |
 | `lighting.glsli` | include | direct-light terms and shadow visibility composition |
+| `scene_depth.glsli` | include | how far behind a blended fragment the opaque scene lies |
+| `scene_behind.glsli` | include | that along the eye's ray, and the scene's colour, for a material shader |
 | `shadow_sampling.glsli` | include | spot and point shadow filters |
 | `probe_sampling.glsli` | include | probe volume selection and SH evaluation |
 | `tonemap.glsli` | include | exposure and the shoulder curve, included only by `output_present.frag` |
@@ -55,6 +58,12 @@ graph TD
   pos --> eye[eye_relative_position.glsli]
   lv[linked_view_surface.vert.glsl] --> eye
   pq[particle_billboard.vert.glsl] --> eye
+  pq --> frame
+  pq --> reach[light_reach.glsli]
+  light --> reach
+  pf[particle_billboard.frag.glsl] --> frame
+  pf --> sd[scene_depth.glsli]
+  sd --> depth
   pm[particle_mesh.vert.glsl] --> eye
   eye --> depth[clip_depth.glsli]
   shadow --> depth

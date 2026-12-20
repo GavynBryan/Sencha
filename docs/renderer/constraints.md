@@ -28,10 +28,11 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Post effect push constants | 120 bytes | `sizeof(PostEffectPush)`, asserted under the guaranteed 128 | `post_effect.glsli` |
 | Fixed shadow memory | 20 MiB (8 atlas + 12 cubes) | derived | |
 | Particle instance record | 32 bytes | `sizeof(ParticleRenderInstance)`, asserted | `particle_billboard.vert.glsl` inputs |
-| Particle push constants | 112 bytes | `sizeof(ParticlePushConstants)`, asserted | `particle_billboard.vert.glsl` |
+| Particle push constants | 32 bytes | `sizeof(ParticlePushConstants)`, asserted | `particle_billboard.vert.glsl` |
 | Particle texture index | 12 bits (`0xFFF` none) | `kParticleNoTexture`, asserted above the bindless capacity (1024) | `kNoTexture` |
 | Particle emissive | half float | `ParticleRenderInstance::EmissiveShape`, the compiler's bound 1000 | `unpackHalf2x16` |
-| Particle quad axis | two 16-bit octahedral coordinates | `PackOctahedral` | `OctahedralUnit` |
+| Particle quad axis | two 12-bit octahedral coordinates | `PackOctahedral` | `OctahedralUnit` |
+| Particle soft edge | 1 cm steps to 2.5 m, in 8 bits | `kMaxParticleSoftMetres`, asserted to fit | `kSoftStepMetres` |
 | Particle stretch | half float metres, at most half of 100 m | `max_stretch`, compiler | `unpackHalf2x16` |
 | Ribbon joint life (texture v) | 16-bit unorm | `ParticleRenderInstance::EmissiveShape` high half | `particle_billboard.vert.glsl` |
 | Ribbon upload | the stream plus one zeroed record | `ParticlePass::Draw` | binding 1 reads one record on |

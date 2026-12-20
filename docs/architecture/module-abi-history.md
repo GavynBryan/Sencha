@@ -3293,3 +3293,11 @@ field of that name. The view block names the copy in what was padding, so a modu
 `scene_behind.glsli` replaces `scene_depth.glsli`. `sencha.fluid_surface` bends what is seen through it by its second
 parameter block's second value, 0 in a material that does not give it. `GpuScope` gains `SceneCopy`, and `RenderTargetDesc`
 `Transfers`. No save or wire format changes.
+
+## v151
+
+A particle emitter may be `lit` and have `soft` edges: `ParticleEmitterDefinition` gains `Lit` and `Soft`.
+`ParticleRenderInstance::AxisSoft` replaces `Axis`, whose octahedral coordinates are 12 bits each (`PackOctahedral`), and
+`ParticleRenderFrame` gains `SoftParticles`. `ParticlePass` and `ParticleMeshPass` draw with a `RenderLightSet`, in place of
+`ParticleMeshAmbient`. The view block moves to `graphics/vulkan/MeshViewUniforms.h`, unchanged, with `MeshViewUniformsOf` and
+`UploadMeshViewUniforms`; `ScratchTag` gains `ParticleViewUniforms`, so the tags after it move. No save or wire format changes.

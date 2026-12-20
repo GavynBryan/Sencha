@@ -9,6 +9,7 @@ struct RenderFrameHealth;
 #include <render/outline/OutlineFrame.h>
 #include <render/extract/Camera.h>
 #include <render/pass/LightBindings.h>
+#include <graphics/vulkan/MeshViewUniforms.h>
 #include <graphics/vulkan/MeshClip.h>
 #include <render/FluidRippleMap.h>
 #include <render/MaterialCache.h>
@@ -26,68 +27,6 @@ struct RenderFrameHealth;
 #include <optional>
 #include <span>
 #include <string_view>
-
-struct GpuSpotShadow
-{
-    Mat4 ViewProjection;
-    Vec4 AtlasScaleBias;
-    Vec4 SamplingParams;
-};
-
-struct GpuPointShadow
-{
-    Vec4 PositionFar;
-    Vec4 Params;
-};
-
-// One upload per VIEW, not per frame: the pass uploads this at the top of every
-// Draw, and the editor issues several Draws per frame (one per viewport, plus
-// per context zone). Anything genuinely constant across the whole frame is
-// still uploaded once per view here -- there is no frame-scoped block.
-struct MeshViewUniforms
-{
-    Mat4 EyeRelativeViewProjection;
-    Vec4 ViewPositionTime;
-    Vec4 AmbientSky;
-    Vec4 AmbientGround;
-    std::array<float, 4> SceneDepthTerms{}; // DepthTermsOf the view's projection
-    float DiffuseWrap = 0.0f;
-    float MinAmbient = 0.0f;
-    float ShadowDarkness = 1.0f;
-    std::uint32_t BakedDirectEnabled = 1;
-    std::uint32_t LightCount = 0;
-    std::uint32_t LightImageCount = 0;
-    // The copy of the opaque scene a blended surface may sample; UINT32_MAX where there is none.
-    std::uint32_t SceneColorIndex = UINT32_MAX;
-    std::uint32_t LightPad2 = 0;
-    GpuLight Lights[kMaxForwardLights];
-    std::uint32_t SpotShadowCount = 0;
-    std::uint32_t BakedAoEnabled = 1;
-    std::uint32_t ShadowPad1 = 0;
-    std::uint32_t ShadowPad2 = 0;
-    GpuSpotShadow SpotShadows[kMaxSpotShadows];
-    std::uint32_t PointShadowCount = 0;
-    std::uint32_t PointShadowPad0 = 0;
-    std::uint32_t PointShadowPad1 = 0;
-    std::uint32_t PointShadowPad2 = 0;
-    GpuPointShadow PointShadows[kMaxPointShadows];
-    std::uint32_t ProbeVolumeCount = 0;
-    std::uint32_t ProbePad0 = 0;
-    std::uint32_t ProbePad1 = 0;
-    std::uint32_t ProbePad2 = 0;
-    GpuProbeVolume ProbeVolumes[kMaxActiveProbeVolumes];
-    std::uint32_t DebugView = 0;
-    std::uint32_t OutlineStyleSlot = 0;
-    // The scene's depth, while a blended surface may sample it; UINT32_MAX otherwise.
-    std::uint32_t SceneDepthIndex = UINT32_MAX;
-    // Of the FluidRippleMap the next two place; UINT32_MAX while there is none to sample.
-    std::uint32_t FluidRippleIndex = UINT32_MAX;
-    Vec4 FluidRippleU;
-    Vec4 FluidRippleV;
-    // These two last, so a view with none uploads nothing for them.
-    GpuLightImage LightImages[kMaxLightImages];
-    OpeningCut OpeningCuts[kMaxOpeningCuts];
-};
 
 // The transparent family varies over the opaque family's low two axes -- bit 0
 // double-sided, bit 1 unlit -- and never the mask bit, since the alpha modes

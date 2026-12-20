@@ -55,7 +55,17 @@ inline std::uint32_t ShapeBits(ParticleQuadShape shape)
     return static_cast<std::uint32_t>(shape) << 28;
 }
 
-// The quad a particle of `facing` draws, as EmissiveShape's high half, Axis and its shape.
+inline std::uint32_t LitBit(const ParticleEmitterDefinition& emitter)
+{
+    return emitter.Lit ? kParticleLit : 0u;
+}
+
+inline std::uint32_t SoftBits(const ParticleEmitterDefinition& emitter)
+{
+    return static_cast<std::uint32_t>(emitter.Soft * kParticleSoftSteps + 0.5f) << 24;
+}
+
+// The quad a particle of `facing` draws, as EmissiveShape's high half, its axis and its shape.
 struct ParticleQuad
 {
     std::uint32_t High = 0;
@@ -115,7 +125,9 @@ struct QuadLook
     const ParticleEmitterDefinition* Emitter = nullptr;
     float Coverage = 1.0f;
     std::uint32_t Emissive = 0;
-    std::uint32_t Grid = 0;
+    // Appearance, but for the frame and the quad shape.
+    std::uint32_t Appearance = 0;
+    std::uint32_t Soft = 0;
     std::uint32_t PackedUp = 0;
     bool Velocity = false;
     // Its quads turn: facing the camera or lying flat.
@@ -132,7 +144,9 @@ QuadLook QuadLookOf(const ParticleEmitterDefinition& emitter, std::uint32_t text
     return { .Emitter = &emitter,
              .Coverage = 1.0f - emitter.Additive,
              .Emissive = FloatToHalf(emitter.Emissive),
-             .Grid = texture | (emitter.FlipbookColumns - 1) << 12 | (emitter.FlipbookRows - 1) << 16,
+             .Appearance = texture | (emitter.FlipbookColumns - 1) << 12 | (emitter.FlipbookRows - 1) << 16
+                         | LitBit(emitter),
+             .Soft = SoftBits(emitter),
              .PackedUp = PackOctahedral(Vec3d::Up()),
              .Velocity = emitter.Facing == ParticleFacing::Velocity,
              .Turns = emitter.Facing == ParticleFacing::Camera || emitter.Facing == ParticleFacing::Flat,
@@ -173,8 +187,8 @@ inline void WriteQuad(const QuadLook& look, const ParticleColumnsView& columns, 
     }
     const ParticleQuad quad = QuadOf(emitter, look.PackedUp, turn, moving);
     instance.EmissiveShape = look.Emissive | quad.High << 16;
-    instance.Axis = quad.Axis;
-    instance.Appearance = look.Grid | (ParticleFrameOf(emitter, seed) & 0xFFu) << 20 | ShapeBits(quad.Shape);
+    instance.AxisSoft = quad.Axis | look.Soft;
+    instance.Appearance = look.Appearance | (ParticleFrameOf(emitter, seed) & 0xFFu) << 20 | ShapeBits(quad.Shape);
 }
 
 // Calls `visit(particle)` for `count` particles of a block chain, from the
@@ -209,6 +223,7 @@ void ParticleRenderFrame::ClearCounts()
     EmittersCulled = 0;
     ParticlesVisible = 0;
     ParticlesOverBudget = 0;
+    SoftParticles = 0;
     MeshParticlesVisible = 0;
     MeshParticlesOverBudget = 0;
     MeshParticlesUnresolved = 0;
@@ -350,6 +365,7 @@ void ParticleExtractor::PlanQuads(const ParticleRuntime& runtime, const TextureC
                                                                           : WriteKind::Quads;
         AddRanges(runtime, { .Of = &unit, .Kind = kind, .Out = written, .Texture = TextureOf(unit, textures) }, skip);
         written += unit.Count - skip;
+        out.SoftParticles += emitter.Soft > 0.0f ? unit.Count - skip : 0;
     }
     out.Instances.resize(written);
 }
@@ -504,6 +520,8 @@ void ParticleExtractor::WriteRibbon(const ParticleRuntime& runtime, const WriteR
     const ParticleColumnsView columns = runtime.Blocks().Columns();
     const float coverage = 1.0f - emitter.Additive;
     const std::uint32_t emissive = FloatToHalf(emitter.Emissive);
+    const std::uint32_t soft = SoftBits(emitter);
+    const std::uint32_t strip = range.Texture | ShapeBits(ParticleQuadShape::Ribbon) | LitBit(emitter);
 
     // In storage order, which is the order they spawned (docs/renderer/particles.md, "Ribbons").
     std::vector<Joint>& joints = scratch.Joints;
@@ -541,8 +559,8 @@ void ParticleExtractor::WriteRibbon(const ParticleRuntime& runtime, const WriteR
         instance.HalfSize = unit.Scale * ParticleHalfSize(emitter, joint.Seed, joint.Life);
         instance.Color = PackColor(emitter.ColorOverLife.Evaluate(joint.Life) * opacity, opacity * coverage);
         instance.EmissiveShape = emissive | UnitShort(joint.Life) << 16;
-        instance.Axis = PackOctahedral(along);
-        instance.Appearance = range.Texture | ShapeBits(ParticleQuadShape::Ribbon) | (ends ? kParticleRibbonEnds : 0u);
+        instance.AxisSoft = PackOctahedral(along) | soft;
+        instance.Appearance = strip | (ends ? kParticleRibbonEnds : 0u);
     }
 }
 

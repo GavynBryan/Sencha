@@ -394,12 +394,12 @@ passes white; the editor uses it to dim context zones.
 
 ### Frame uniform block
 
-`MeshViewUniforms`, 6608 bytes, uploaded once per **view** into scratch and
+`MeshViewUniforms` (`graphics/vulkan/MeshViewUniforms.h`), 7680 bytes, uploaded once per **view** into scratch and
 addressed through set 0's dynamic offset. Once per view, not once per frame:
 the upload happens at the top of every `Draw`, and the editor issues several
 per frame -- one per viewport, plus one per context zone. A four-viewport
-editor frame spends around 80 KiB of its slice here. Layout is asserted field by field in
-`MeshForwardPass.cpp` and mirrored in `engine/shaders/mesh_view.glsli`.
+editor frame spends around 80 KiB of its slice here. `ParticlePass` uploads its own, for the camera, the lights and the
+scene's depth. Layout is asserted field by field in `MeshViewUniforms.cpp` and mirrored in `engine/shaders/mesh_view.glsli`.
 
 | Offset | Field | Notes |
 |---|---|---|

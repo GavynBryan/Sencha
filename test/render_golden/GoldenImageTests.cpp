@@ -524,6 +524,16 @@ TEST(GoldenImage, ParticleFacingDrawsFlatUprightAndStillQuads)
                  .ExtraArgs = "+set render_host.particles asset://effects/golden_facing.sdata" });
 }
 
+// Still lit quads of three facings whose soft edges meet the floor
+// (docs/renderer/particles.md, "Light", "Soft edges").
+TEST(GoldenImage, LitSoftParticlesTakeTheScenesLight)
+{
+    CheckScene({ .Name = "particle_lit", .Map = "levels/shadow_probe",
+                 .ExtraArgs = "+set render_host.particles asset://effects/golden_lit.sdata "
+                              "+set render_host.particles.point [11,0,1] "
+                              "+set render_host.camera.pose 11,1.2,4,0,-15" });
+}
+
 // A still ribbon and opaque cube chunks lit by the ambient hemisphere
 // (docs/renderer/particles.md, "Coverage").
 TEST(GoldenImage, ParticleRibbonsAndMeshesDrawStill)

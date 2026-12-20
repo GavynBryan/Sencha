@@ -172,6 +172,8 @@ Ranges are `[least, most]`, and each particle picks its own value between them.
 | `flipbook` | 1 x 1 | `billboard` only: `{ "columns", "rows", "start_frame": [least, most] }`, up to 16 x 16, frames read left to right, top to bottom |
 | `additive` | 0 | 0 covers what is behind, 1 only adds light; not for a mesh, which is solid |
 | `emissive` | 1 | multiplies the colour; above 1 glows and feeds bloom. A mesh is lit by the scene's ambient light and adds its colour times what `emissive` is above 1 |
+| `lit` | false | takes the scene's ambient light and its lights, without their shadows, so it is dark in a dark room; `emissive` above 1 then adds a glow. Not for a mesh, which is always lit |
+| `soft` | 0 | fades the particle out where it comes this many metres or less in front of something solid, at most 2.5, so it has no hard edge there; not for a mesh |
 | `sort` | false | draws this emitter's particles farthest first; not for an additive emitter, a ribbon or a mesh |
 | `wind` | 0 | how strongly the wind carries it, through its `drag`: 1 drifts with the wind; needs a drag |
 | `turbulence` | 0 | metres it wanders from its path |
@@ -237,7 +239,7 @@ a loop without a duration of at least 0.05 s or with a burst at or after its
 duration, ranges with the most before the least or out of range,
 a radius on anything but a sphere or an angle on anything but a cone, curve
 keys out of order, a start frame outside the flipbook, a sorted additive
-emitter, a `restitution`, `friction` or `bounces_per_step` on an emitter that
+emitter, a `lit` or `soft` on a mesh, a `restitution`, `friction` or `bounces_per_step` on an emitter that
 does not bounce, `wind` without `drag`, a `stretch` or `max_stretch` on an
 emitter not facing its velocity, a `rotation` or `spin` on one facing its
 velocity or standing upright, a `far_rate` without a `far_distance`, more than

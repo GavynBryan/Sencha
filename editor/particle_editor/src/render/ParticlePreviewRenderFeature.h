@@ -5,6 +5,7 @@
 
 #include <graphics/vulkan/ParticleMeshPass.h>
 #include <graphics/vulkan/ParticlePass.h>
+#include <render/RenderLight.h>
 #include <render/extract/Camera.h>
 #include <render/extract/ParticleExtraction.h>
 #include <render/ui/UiDrawFrame.h>
@@ -17,6 +18,8 @@
 class ParticlePreviewRenderFeature : public IRenderFeature
 {
 public:
+    ParticlePreviewRenderFeature();
+
     [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::Offscreen; }
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
     void OnDraw(const RenderFrame& frame) override;
@@ -37,6 +40,7 @@ private:
     ParticleMeshPass MeshPass;
     EditorWideLinePipeline WideLines;
     CameraRenderData Camera{};
+    RenderLightSet Lights;
     ParticleRenderFrame Frame;
     std::vector<EditorLineSegment> Marks;
     float Backdrop = 0.03f;

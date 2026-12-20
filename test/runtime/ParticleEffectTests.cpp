@@ -200,6 +200,11 @@ TEST(ParticleEffect, RefusesWhatCannotBePlayedNamingTheField)
               "rotation": [0, 90] } ] })", "rotation" },
         { R"({ "emitters": [ { "bursts": [ { "count": 1 } ], "lifetime": [1, 1], "facing": "upright",
               "spin": [-10, 10] } ] })", "spin" },
+        { R"({ "emitters": [ { "bursts": [ { "count": 1 } ], "lifetime": [1, 1], "soft": 2.6 } ] })", "soft" },
+        { R"({ "emitters": [ { "bursts": [ { "count": 1 } ], "lifetime": [1, 1], "render": "mesh",
+              "mesh": "asset://meshes/dev/cube.smesh", "soft": 0.1 } ] })", "soft" },
+        { R"({ "emitters": [ { "bursts": [ { "count": 1 } ], "lifetime": [1, 1], "render": "mesh",
+              "mesh": "asset://meshes/dev/cube.smesh", "lit": true } ] })", "lit" },
         { R"({ "emitters": [ { "bursts": [ { "count": 1 } ], "lifetime": [1, 1] } ], "when_unseen": "sleep" })",
           "$.data.when_unseen" },
         { R"({ "emitters": [ { "bursts": [ { "count": 1 } ], "lifetime": [1, 1] } ], "far_rate": 0.5 })",
@@ -521,7 +526,7 @@ TEST(ParticleEffect, EveryRefusableMemberIsRefusedOffItsInertValueWithAReason)
             refused.insert(field.Key);
         }
     }
-    EXPECT_EQ(refused.size(), 17u) << "a member the table refuses needs a context reaching it";
+    EXPECT_EQ(refused.size(), 19u) << "a member the table refuses needs a context reaching it";
 }
 
 TEST(ParticleEffect, WhatAFieldIsUsedForFollowsTheRecordsOtherSettings)

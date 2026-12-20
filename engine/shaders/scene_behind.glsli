@@ -5,22 +5,16 @@
 // takes. Include mesh_view.glsli and mesh_material.glsli first. A pixel is one of the view's, as
 // gl_FragCoord.xy is.
 
-#include "clip_depth.glsli"
-
-// What stands behind it where the view has no depth to sample, as a linked view has not.
-const float METRES_WITH_NO_SCENE = 1.0e4;
+#include "scene_depth.glsli"
 
 // How far past the fragment the scene shown at `pixel` lies, along the eye's ray: 0 when nearer.
 float MetresToSceneAt(vec2 pixel)
 {
-    if (frame.SceneDepthIndex == 0xFFFFFFFFu)
-        return METRES_WITH_NO_SCENE;
+    float behind = ViewMetresToSceneAt(pixel);
     vec4 terms = frame.SceneDepthTerms;
-    float scene = texelFetch(BindlessTextures[frame.SceneDepthIndex], ivec2(pixel), 0).r;
-    float own = ViewZOfDepth(gl_FragCoord.z, terms);
-    float behind = max(own - ViewZOfDepth(scene, terms), 0.0);
-    // Along the view axis until here; a perspective ray runs aslant it.
+    // A perspective ray runs aslant the view's axis.
     bool perspective = terms.z != 0.0;
+    float own = ViewZOfDepth(gl_FragCoord.z, terms);
     return perspective ? behind * distance(frame.ViewPositionTime.xyz, inWorldPos) / -own : behind;
 }
 

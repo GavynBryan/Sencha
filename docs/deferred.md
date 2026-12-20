@@ -2594,30 +2594,24 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first effect authored to answer a particle's death, such as
   fireworks or burning embers.
 
-## Soft particles
+## Particles lit by the scene's shadows and probes
 
-- **What:** a quad or ribbon fading where it meets the scene's surfaces, by
-  comparing its depth with the scene's. Not built: particles draw with a hard
-  edge where they cross geometry.
-- **Where:** `ParticlePass` and `particle_billboard.frag.glsl`; the scene depth is
-  `VulkanDepthTarget`.
-- **Missing prerequisite:** none. Particles record in `Blended`, which can sample the
-  scene's depth (`IRenderFeature::ReadsOfScene`); no effect authors a distance to fade over.
-- **Trigger:** an effect whose hard edge shows. Then a per-emitter `soft` distance, read in the
-  fragment shader against the sampled depth.
+- **What:** a `lit` quad takes the ambient hemisphere and the view's lights, but no light's shadow, no probe and no
+  baked light, so a splash in a light's shadow is as bright as one out of it.
+- **Where:** `LightAt` in `particle_billboard.vert.glsl`. It needs the lighting set (`LightBindings`), which
+  `ParticlePass` does not bind.
+- **Trigger:** lit particles seen glowing in a shadowed room. Then bind the lighting set and sample one shadow tap and
+  the probes once for each particle, at its middle, not for each pixel.
 
 ## Mesh particles lit by the scene's lights
 
 - **What:** a mesh particle is lit by the ambient hemisphere alone (sky above,
   ground below, the ambient floor). Point and spot lights, shadows, probes and
   baked light do not reach it, and it uses no material or normal map.
-- **Where:** `ParticleMeshPass` and `particle_mesh.frag.glsl`. The forward path's
-  lights are `MeshViewUniforms` and the lighting set, which `MeshForwardPass`
-  uploads and binds inside its own draw, after mesh particles have drawn.
+- **Where:** `ParticleMeshPass` and `particle_mesh.frag.glsl`.
 - **Trigger:** debris or other mesh particles visibly wrong under a level's
-  point lights (dark chunks in a lit room, chunks glowing in a dark one). Then
-  share the forward path's view uniforms and lighting set with the mesh particle
-  pass rather than writing a second lit path: the lit shading is one mechanism.
+  point lights (dark chunks in a lit room, chunks glowing in a dark one). Then upload the view block as `ParticlePass`
+  does (`UploadMeshViewUniforms`) and take the lights through `light_reach.glsli`.
 
 ## Re-keying a duplicated ability element by schema
 

@@ -66,6 +66,8 @@
             3
           ]
         },
+        "lit": true,
+        "soft": 0.12,
         "color_over_life": [
           {
             "at": 0,
@@ -139,6 +141,8 @@
             3
           ]
         },
+        "lit": true,
+        "soft": 0.15,
         "color_over_life": [
           {
             "at": 0,
@@ -210,6 +214,8 @@
             3
           ]
         },
+        "lit": true,
+        "soft": 0.15,
         "color_over_life": [
           {
             "at": 0,
@@ -272,6 +278,8 @@
             3
           ]
         },
+        "lit": true,
+        "soft": 0.05,
         "color_over_life": [
           {
             "at": 0,
@@ -345,6 +353,8 @@
             3
           ]
         },
+        "lit": true,
+        "soft": 0.25,
         "color_over_life": [
           {
             "at": 0,

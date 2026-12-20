@@ -381,7 +381,7 @@ the editor issues several per frame -- one per viewport, plus one per context
 zone -- so "compute it once outside the loop" is the wrong instinct here: there
 is no frame-scoped uniform block to put it in.
 
-1. **`MeshViewUniforms`** (`engine/include/render/pass/MeshForwardPass.h`): add the
+1. **`MeshViewUniforms`** (`engine/include/graphics/vulkan/MeshViewUniforms.h`): add the
    field. Respect std140: `vec3` occupies 16 bytes, and a scalar following an
    array needs the array to have ended on a 16-byte boundary. Add explicit pad
    members rather than relying on the compiler.
@@ -392,11 +392,12 @@ is no frame-scoped uniform block to put it in.
    end, which is the one conscious edit.
 3. **`mesh_view.glsli`**: mirror the field at the same offset, with the same
    padding.
-4. **`MeshForwardPass::UploadViewUniforms`**: write it.
+4. **`MeshViewUniformsOf`** (`engine/src/graphics/vulkan/MeshViewUniforms.cpp`): write it there when it comes from the
+   camera, the lights or the frame, and in `MeshForwardPass::UploadViewUniforms` when it is that pass's own.
 5. **Source**: usually `RenderLightSet`, filled from a cvar in
    `DefaultRenderPipeline::ApplyRendererCVars`.
 6. Check the size against the 8 KiB soft budget in
-   [constraints.md](constraints.md#performance-budgets). The block is 6608 bytes
+   [constraints.md](constraints.md#performance-budgets). The block is 7680 bytes
    today. Nothing enforces it at runtime beyond a warning, because clamping the
    descriptor range would hand the shader less than the block it declares --
    `FrameUniformRangeTests` is what fails when the block crosses the line.

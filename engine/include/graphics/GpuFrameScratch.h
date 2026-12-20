@@ -36,34 +36,55 @@ enum class ScratchTag : std::uint8_t
     ImmediateVertices,
     UiVertices,
     UiIndices,
+    ParticleViewUniforms,
     ParticleInstances,
     ParticleMeshInstances,
     LinkedViewSurfaces,
     Count,
 };
 
-[[nodiscard]] std::string_view ToString(ScratchTag tag);
+struct ScratchTagInfo
+{
+    ScratchTag Tag;
+    std::string_view Name;
+    ScratchPool Pool;
+};
+
+// In ScratchTag's order.
+inline constexpr std::array kScratchTags{
+    ScratchTagInfo{ ScratchTag::SkinningPalettes, "skinning_palettes", ScratchPool::Skinning },
+    ScratchTagInfo{ ScratchTag::ShadowViewUniforms, "shadow_view_uniforms", ScratchPool::Optional },
+    ScratchTagInfo{ ScratchTag::ShadowInstanceTransforms, "shadow_instance_transforms", ScratchPool::Optional },
+    ScratchTagInfo{ ScratchTag::ForwardViewUniforms, "forward_view_uniforms", ScratchPool::MainView },
+    ScratchTagInfo{ ScratchTag::ForwardInstanceData, "forward_instance_data", ScratchPool::World },
+    ScratchTagInfo{ ScratchTag::OutlineViewUniforms, "outline_view_uniforms", ScratchPool::Optional },
+    ScratchTagInfo{ ScratchTag::OutlineInstanceData, "outline_instance_data", ScratchPool::Optional },
+    ScratchTagInfo{ ScratchTag::ImmediateVertices, "immediate_vertices", ScratchPool::Optional },
+    ScratchTagInfo{ ScratchTag::UiVertices, "ui_vertices", ScratchPool::Ui },
+    ScratchTagInfo{ ScratchTag::UiIndices, "ui_indices", ScratchPool::Ui },
+    ScratchTagInfo{ ScratchTag::ParticleViewUniforms, "particle_view_uniforms", ScratchPool::Optional },
+    ScratchTagInfo{ ScratchTag::ParticleInstances, "particle_instances", ScratchPool::Optional },
+    ScratchTagInfo{ ScratchTag::ParticleMeshInstances, "particle_mesh_instances", ScratchPool::Optional },
+    ScratchTagInfo{ ScratchTag::LinkedViewSurfaces, "linked_view_surfaces", ScratchPool::World },
+};
+static_assert(kScratchTags.size() == static_cast<std::size_t>(ScratchTag::Count));
+static_assert([] {
+    for (std::size_t index = 0; index < kScratchTags.size(); ++index)
+        if (kScratchTags[index].Tag != static_cast<ScratchTag>(index))
+            return false;
+    return true;
+}());
+
+[[nodiscard]] constexpr std::string_view ToString(ScratchTag tag)
+{
+    const auto index = static_cast<std::size_t>(tag);
+    return index < kScratchTags.size() ? kScratchTags[index].Name : "unknown";
+}
 
 [[nodiscard]] constexpr ScratchPool PoolOf(ScratchTag tag)
 {
-    switch (tag)
-    {
-    case ScratchTag::SkinningPalettes:    return ScratchPool::Skinning;
-    case ScratchTag::ForwardViewUniforms: return ScratchPool::MainView;
-    case ScratchTag::ForwardInstanceData:
-    case ScratchTag::LinkedViewSurfaces:  return ScratchPool::World;
-    case ScratchTag::UiVertices:
-    case ScratchTag::UiIndices:           return ScratchPool::Ui;
-    case ScratchTag::ShadowViewUniforms:
-    case ScratchTag::ShadowInstanceTransforms:
-    case ScratchTag::OutlineViewUniforms:
-    case ScratchTag::OutlineInstanceData:
-    case ScratchTag::ImmediateVertices:
-    case ScratchTag::ParticleInstances:
-    case ScratchTag::ParticleMeshInstances:
-    case ScratchTag::Count:               return ScratchPool::Optional;
-    }
-    return ScratchPool::Optional;
+    const auto index = static_cast<std::size_t>(tag);
+    return index < kScratchTags.size() ? kScratchTags[index].Pool : ScratchPool::Optional;
 }
 
 // Per-consumer slice accounting. Used and failure counts describe the frame
