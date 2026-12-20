@@ -80,28 +80,6 @@ GpuFrameScratch::~GpuFrameScratch()
     }
 }
 
-std::string_view ToString(ScratchTag tag)
-{
-    switch (tag)
-    {
-        case ScratchTag::SkinningPalettes:         return "skinning_palettes";
-        case ScratchTag::ShadowViewUniforms:       return "shadow_view_uniforms";
-        case ScratchTag::ShadowInstanceTransforms: return "shadow_instance_transforms";
-        case ScratchTag::ForwardViewUniforms:      return "forward_view_uniforms";
-        case ScratchTag::ForwardInstanceData:      return "forward_instance_data";
-        case ScratchTag::OutlineViewUniforms:      return "outline_view_uniforms";
-        case ScratchTag::OutlineInstanceData:      return "outline_instance_data";
-        case ScratchTag::ImmediateVertices:        return "immediate_vertices";
-        case ScratchTag::UiVertices:               return "ui_vertices";
-        case ScratchTag::UiIndices:                return "ui_indices";
-        case ScratchTag::ParticleInstances:        return "particle_instances";
-        case ScratchTag::ParticleMeshInstances:    return "particle_mesh_instances";
-        case ScratchTag::LinkedViewSurfaces:       return "linked_view_surfaces";
-        case ScratchTag::Count:                    break;
-    }
-    return "unknown";
-}
-
 void GpuFrameScratch::BeginFrame()
 {
     if (!Valid) return;

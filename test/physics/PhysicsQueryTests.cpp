@@ -1,4 +1,4 @@
-// Read-only spatial queries (raycast / sweep / overlap) over a PhysicsWorld.
+// Read-only spatial queries (raycast / sweep / overlap / sensors) over a PhysicsWorld.
 // Bodies carry a packed EntityId in user data; queries report that entity.
 
 #include <gtest/gtest.h>
@@ -202,4 +202,25 @@ TEST(PhysicsQueries, AnIgnoredEntityIsNotHit)
                                                    20.0f, PhysicsQueryFilter{ .IgnoreEntities = ignored });
     ASSERT_TRUE(swept.Hit);
     EXPECT_EQ(swept.Entity, floorEntity);
+}
+
+TEST(PhysicsQueries, SensorsAtNamesTheSensorsThatHoldAPointAndNoSolidBody)
+{
+    PhysicsWorld world;
+    AddBoxAtOrigin(world);
+    BodyDesc sensor;
+    sensor.Shape = CollisionShape::MakeBox(Vec3d(2.0f, 2.0f, 2.0f));
+    sensor.IsTrigger = true;
+    sensor.Layer = CollisionLayer::Trigger;
+    for (const std::uint32_t index : { 9u, 8u })
+    {
+        sensor.UserData = PackEntity(EntityId{ index, 1 });
+        (void)world.AddBody(sensor);
+    }
+
+    std::vector<EntityId> held{ kBoxEntity };
+    PhysicsQueries(world).SensorsAt(Vec3d::Zero(), held);
+    EXPECT_EQ(held, (std::vector<EntityId>{ EntityId{ 8, 1 }, EntityId{ 9, 1 } }));
+    PhysicsQueries(world).SensorsAt(Vec3d(0.0f, 3.0f, 0.0f), held);
+    EXPECT_TRUE(held.empty());
 }

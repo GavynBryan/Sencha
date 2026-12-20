@@ -4,6 +4,7 @@
 
 class Engine;
 class Logger;
+class PhysicsWorld;
 struct FrameUpdateContext;
 
 //=============================================================================
@@ -23,6 +24,8 @@ struct PawnCameraSystem
 {
     Engine* Owner = nullptr;
     Logger* Log = nullptr;
+    // What holds the fluid this eye is kept clear of the surface of; none in a game without physics.
+    const PhysicsWorld* Physics = nullptr;
 
     void FrameUpdate(FrameUpdateContext& ctx);
 

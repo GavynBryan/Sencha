@@ -176,6 +176,9 @@ std::string DataAssetLoader::LoadDependencies(const AssetStaging& staged, AssetS
         // verb binding's asset, before any verb says its kind) loads as what is
         // at its path, and the binding's compile checks that kind against the verb.
         const AssetRef dependency = assets.Current(declared);
+        // What a texture is to a dedicated host: in the content, and nothing it can hold.
+        if (assets.Resolve(dependency.Path, dependency.Type) != nullptr && !assets.HasStore(dependency.Type))
+            continue;
         if (std::find(Committing.begin(), Committing.end(), dependency.Path) != Committing.end())
         {
             Log.Error("dependency cycle between '{}' and '{}'",

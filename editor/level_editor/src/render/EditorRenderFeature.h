@@ -23,7 +23,6 @@
 #include "PlacementGhost.h"
 #include "SceneThumbnailCache.h"
 #include "ThumbnailStudio.h"
-#include "SceneSolidRenderer.h"
 #include "SelectionRenderer.h"
 #include "ShadowResidencyReadout.h"
 #include "StaticMeshRenderer.h"
@@ -194,9 +193,25 @@ private:
     // before any viewport renders.
     void SweepBrushBakes();
     void BuildSelectionOutlines();
-    void DrawStageSolid(const FrameContext& frame, const CameraRenderData& camera,
-                        const DocumentStage& stage, const Vec4& tint);
-    void DrawViewportScene(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
+    void BuildContextZones(const BrushEvaluationPolicy& previewPolicy);
+    // One queue of a viewport's scene. Its camera and lights outlive the viewport's recording.
+    struct SceneDraw
+    {
+        MeshForwardPass::DrawContext Meshes;
+        // Set to grey this scene's brushes over the queue, as a context zone's are.
+        const EditorScene* Washed = nullptr;
+    };
+    // What a viewport's scene draws with real materials, in order. Empty without them.
+    [[nodiscard]] std::vector<SceneDraw> SceneDrawsFor(const EditorViewport& viewport,
+                                                       const CameraRenderData& camera);
+    void DrawSceneBackground(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
+    // The scene without real materials, as checkered solids.
+    void DrawCheckerScene(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
+    void DrawSceneOpaque(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera,
+                         std::span<const SceneDraw> draws);
+    // Over every opaque surface of the view, and writing no depth.
+    void DrawSceneBlended(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera,
+                          std::span<const SceneDraw> draws);
     void DrawViewportChrome(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
     void UpdateShadowResidency(const FrameContext& frame);
     // The camera position shadow scores rank against: the active viewport if
@@ -276,7 +291,6 @@ private:
     std::optional<PlacementGhost> Ghost;
     std::optional<DraftPreview> Drafts;
     std::function<ShownDraft()> DraftSource;
-    std::optional<SceneSolidRenderer>      SceneSolid;
     // Wireframe body over the builder's retained draws (instanced lines);
     // declared after the pipelines and the builder it references.
     std::optional<SceneWireframeRenderer>  SceneWire;
@@ -285,6 +299,8 @@ private:
     // by the draw-level tint instead of the procedural-checker fallback. Idle
     // zones cost their placements only (baked meshes live in the shared cache).
     std::unordered_map<uint64_t, std::unique_ptr<SceneRenderQueueBuilder>> ContextBuilders;
+    // Full-bright and neutral, so a context zone reads the same wherever the focus zone's lights reach.
+    RenderLightSet     ContextLights;
     RuntimeAssets*     RuntimeAssetsRef = nullptr;
     LoggingProvider*   LoggingRef = nullptr;
     StaticMeshCache*       MeshCache = nullptr;        // for the unconditional MeshQueue draw

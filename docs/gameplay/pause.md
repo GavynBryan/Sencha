@@ -348,7 +348,7 @@ a developer panel wearing a player's name. Five rows ship:
 | Look Sensitivity | `input.look_sensitivity` | slider 0.25–3 | multiplies whatever the binding was authored with |
 | Display Mode | `window.mode` | drop-down | Windowed / Borderless / Fullscreen |
 | Frame Rate Cap | `r.target_fps` | drop-down | Unlimited / 30 / 60 / 90 / 120 / 144 / 240 |
-| Reduced Flashing | `render.reduced_flashing` | toggle | Off / On; takes the sudden pulse out of lights worn by bodies and slows their fades |
+| Reduced Flashing | `render.reduced_flashing` | toggle | Off / On; takes the sudden pulse out of lights worn by bodies, slows their fades, and stills the sway of the view under a fluid |
 
 **Each shell document has a preview model beside it** -- `pause.preview.json`,
 `options.preview.json` -- the declaration and sample values the host would

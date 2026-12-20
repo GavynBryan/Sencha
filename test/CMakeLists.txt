@@ -119,6 +119,7 @@ if(RUNTIME_TEST_SOURCES)
     # A real loadable game module for the S2 boundary integration test. MODULE so
     # it is dlopen-only; hidden visibility — only SenchaCreateGameModule exported.
     add_library(test_game_module MODULE module/TestGameModule.cpp)
+    target_include_directories(test_game_module PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
     target_link_libraries(test_game_module PRIVATE sencha_engine)
     sencha_warnings(test_game_module)
     set_target_properties(test_game_module PROPERTIES
@@ -242,9 +243,9 @@ if(LEVEL_COOK_TEST_SOURCES AND TARGET level_authoring)
     # loads. Not a check -- a generator: a build with SENCHA_ENABLE_COOK off has
     # no cooker in it, so engine/assets/.cooked is committed and this is how it
     # is regenerated after editing the sources under engine/assets.
-    add_test(NAME CookEngineUiContent
+    add_test(NAME CookEngineContent
         COMMAND level_cook_tests --gtest_filter=CookContentRoot.Generate)
-    set_tests_properties(CookEngineUiContent PROPERTIES
+    set_tests_properties(CookEngineContent PROPERTIES
         ENVIRONMENT "SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/engine/assets")
 endif()
 

@@ -114,7 +114,7 @@ namespace
             return SensedAt(passed->End, ApertureContact::CentrePassed);
 
         SensedAperture met;
-        const float reach = sweep.Shape.Radius + CapsuleHalfSegment(sweep.Shape);
+        const float reach = CapsuleHalfHeight(sweep.Shape);
         ForEachLinkEnd(links.Active(), links.Waiting(), [&](const ResolvedLinkEnd& end) {
             if (!accepted(end))
                 return;

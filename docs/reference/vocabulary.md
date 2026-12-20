@@ -70,7 +70,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `trigger.interact` | instant | gameplay / authority_only | `activator: entity` | — | — | Interacts with every trigger volume the activator stands in. |
 | `vehicle.flip_upright` | instant | gameplay / authority_only | `vehicle: entity` | — | `not_made`<br>`weightless` | Tosses a vehicle that has rolled over, so that it turns in the air and lands on its wheels. |
 | `vfx.attach` | lease | cosmetic / presentation | `effect: data asset (particle.effect)`<br>`target: entity`<br>`socket?: string`<br>`position?: vector3`<br>`rotation?: vector3`<br>`space: choice(world, local) = "world"`<br>`on_release: choice(expire, destroy, continue) = "expire"`<br>`on_target_lost: choice(expire, destroy, continue) = "expire"`<br>`seed: int = 0` | — | — | Plays a particle effect on the target, following it or one of its sockets, while held. |
-| `vfx.emit` | instant | cosmetic / presentation | `effect: data asset (particle.effect)`<br>`point: vector3`<br>`normal?: vector3`<br>`seed: int = 0` | — | — | Plays a particle effect once, where it is told; it ends by itself, so an endless effect is refused. |
+| `vfx.emit` | instant | cosmetic / presentation | `effect: data asset (particle.effect)`<br>`point: vector3`<br>`normal?: vector3`<br>`seed: int = 0`<br>`scale: float = 1 [0.01 .. 1]` | — | — | Plays a particle effect once, where it is told; it ends by itself, so an endless effect is refused. |
 
 ## Queries
 

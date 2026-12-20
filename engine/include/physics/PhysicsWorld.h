@@ -155,16 +155,23 @@ public:
 
     [[nodiscard]] bool IsBodyActive(PhysicsBodyId id) const;
     void WakeBody(PhysicsBodyId id);
+    // Every body in the box or just beside it.
+    void WakeBodiesNear(const Aabb3d& box);
 
     // World space. Each wakes a dynamic body and does nothing to any other.
     void ApplyImpulse(PhysicsBodyId id, const Vec3d& impulse);
     void ApplyImpulseAt(PhysicsBodyId id, const Vec3d& impulse, const Vec3d& worldPoint);
     void ApplyAngularImpulse(PhysicsBodyId id, const Vec3d& angularImpulse);
+    // What the fluid does to the body in the `dt` seconds of the next step: lifts the part of it
+    // that is under, slows it and carries it. Nothing to a body that is asleep or not dynamic.
+    void ApplyBuoyancy(PhysicsBodyId id, const FluidMedium& fluid, float buoyancy, float dt);
 
     // In world space, at the body's current pose.
     [[nodiscard]] BodyMassProperties GetMassProperties(PhysicsBodyId id) const;
     // Around its shape in the body's own space, unturned. Empty for a body not in the world.
     [[nodiscard]] Aabb3d GetLocalBounds(PhysicsBodyId id) const;
+    // Around its shape as it stands in the world. Empty for a body not in the world.
+    [[nodiscard]] Aabb3d GetWorldBounds(PhysicsBodyId id) const;
     // Whether the two shapes are `distance` apart or nearer, whatever lets them pass through
     // each other. False when either is not in the world.
     [[nodiscard]] bool AreWithin(PhysicsBodyId a, PhysicsBodyId b, float distance) const;

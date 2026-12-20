@@ -54,6 +54,22 @@ namespace
                     value[row][column]);
     }
 
+    void AddFaces(CookFingerprint& fingerprint, std::span<const CookFace> faces)
+    {
+        fingerprint.AddU64("face_count", faces.size());
+        for (const CookFace& face : faces)
+        {
+            fingerprint.AddString("material", face.Material.Path)
+                .AddU32("chart", face.Chart)
+                .AddU64("vertex_count", face.Triangles.size());
+            for (const StaticMeshVertex& vertex : face.Triangles)
+                AddVertex(fingerprint, vertex);
+            fingerprint.AddU64("chart_uv_count", face.ChartUv.size());
+            for (const Vec2d& uv : face.ChartUv)
+                AddVec2(fingerprint, "chart_uv", uv);
+        }
+    }
+
     // The brush identity covers resolved materials, post-transform triangles,
     // chart topology, and chart coordinates. Editor-only state never enters it.
     uint64_t HashBrushInputs(std::span<const CookBrushGeometry> brushes, double cellSize)
@@ -63,18 +79,7 @@ namespace
             .AddU64("brush_count", brushes.size());
         for (const CookBrushGeometry& brush : brushes)
         {
-            fingerprint.AddU64("face_count", brush.Faces.size());
-            for (const CookFace& face : brush.Faces)
-            {
-                fingerprint.AddString("material", face.Material.Path)
-                    .AddU32("chart", face.Chart)
-                    .AddU64("vertex_count", face.Triangles.size());
-                for (const StaticMeshVertex& vertex : face.Triangles)
-                    AddVertex(fingerprint, vertex);
-                fingerprint.AddU64("chart_uv_count", face.ChartUv.size());
-                for (const Vec2d& uv : face.ChartUv)
-                    AddVec2(fingerprint, "chart_uv", uv);
-            }
+            AddFaces(fingerprint, brush.Faces);
         }
         return fingerprint.Value();
     }
@@ -93,6 +98,38 @@ namespace
             AddVec3(fingerprint, "direction", light.Direction);
             fingerprint.AddFloat("cone_scale", light.ConeScale)
                 .AddFloat("cone_offset", light.ConeOffset);
+        }
+        return fingerprint.Value();
+    }
+
+    uint64_t HashPlacements(std::span<const LightmapPlacement> placements)
+    {
+        CookFingerprint fingerprint("lightmap_placements", 2);
+        fingerprint.AddU64("placement_count", placements.size());
+        for (const LightmapPlacement& placement : placements)
+        {
+            AddMat4(fingerprint, "to_world", placement.ToWorld);
+            fingerprint.AddBool("casts_into_bake", placement.CastsIntoBake)
+                .AddU64("vertex_count", placement.Geometry.Vertices.size());
+            for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
+                AddVertex(fingerprint, vertex);
+            fingerprint.AddU64("index_count", placement.Geometry.Indices.size());
+            for (std::uint32_t index : placement.Geometry.Indices)
+                fingerprint.AddU32("index", index);
+        }
+        return fingerprint.Value();
+    }
+
+    uint64_t HashFluidSurfaces(std::span<const FluidSurfaceCookInput> surfaces)
+    {
+        CookFingerprint fingerprint("fluid_surfaces", 2);
+        fingerprint.AddU64("surface_count", surfaces.size());
+        for (const auto& [entity, surface] : surfaces)
+        {
+            fingerprint.AddU32("entity", entity).AddFloat("cell", surface.Cell);
+            AddMat4(fingerprint, "to_world", surface.ToWorld.ToMat4());
+            AddVec3(fingerprint, "up", surface.Up);
+            AddFaces(fingerprint, surface.Faces);
         }
         return fingerprint.Value();
     }
@@ -227,7 +264,6 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
 {
     const LightingCookParams& lightmapParams = snapshot.Lighting;
     const std::vector<CookBrushGeometry>& brushes = snapshot.Brushes.Render;
-    const std::vector<LightmapPlacement>& placements = snapshot.Placements;
     const std::vector<BakeDirectLight>& bakeLights = snapshot.BakeLights;
     const bool linkedLightmap = std::ranges::any_of(
         linkedHalos, [](const LinkedBakeHalo* halo) { return !halo->DirectLights.empty(); });
@@ -239,20 +275,7 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     DocumentCookFingerprints fp;
     fp.Brush = HashBrushInputs(brushes, cellSize);
 
-    CookFingerprint placementFingerprint("lightmap_placements", 2);
-    placementFingerprint.AddU64("placement_count", placements.size());
-    for (const LightmapPlacement& placement : placements)
-    {
-        AddMat4(placementFingerprint, "to_world", placement.ToWorld);
-        placementFingerprint.AddBool("casts_into_bake", placement.CastsIntoBake)
-            .AddU64("vertex_count", placement.Geometry.Vertices.size());
-        for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
-            AddVertex(placementFingerprint, vertex);
-        placementFingerprint.AddU64("index_count", placement.Geometry.Indices.size());
-        for (std::uint32_t index : placement.Geometry.Indices)
-            placementFingerprint.AddU32("index", index);
-    }
-    fp.Placements = placementFingerprint.Value();
+    fp.Placements = HashPlacements(snapshot.Placements);
 
     CookFingerprint lightmapSurfaceIdentity("lightmap_surfaces", 1);
     lightmapSurfaceIdentity.AddDependency("brush_cells", fp.Brush)
@@ -322,6 +345,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     // not collide as it is drawn; otherwise brush_cells covers them.
     if (snapshot.Brushes.Collision.has_value())
         documentFingerprint.AddDependency("collision_brushes", HashBrushInputs(*snapshot.Brushes.Collision, cellSize));
+    if (!snapshot.FluidSurfaces.empty())
+        documentFingerprint.AddDependency("fluid_surfaces", HashFluidSurfaces(snapshot.FluidSurfaces));
     if (BakesLightmap(snapshot))
     {
         documentFingerprint.AddFloat("diffuse_wrap", lightmapParams.Shading.DiffuseWrap)

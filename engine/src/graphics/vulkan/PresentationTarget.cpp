@@ -102,41 +102,64 @@ std::optional<RenderTargetView> PresentationTarget::AcquireSceneColor(const Rend
             .Sampler = services.Samplers->GetNearestClamp(),
             .DebugName = "scene_color",
             .Lifetime = RenderTargetLifetime::WithinFrame,
+            .Transfers = VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         });
     }
     SceneTargets.SetExtent(SceneColor, extent);
     return SceneTargets.Acquire(SceneColor);
 }
 
+std::optional<RenderTargetView> PresentationTarget::OccasionalTarget::Acquire(const RendererServices& services,
+                                                                              RenderTargetStore& store,
+                                                                              const RenderTargetDesc& desc)
+{
+    Quiet.NoteUsed();
+    if (Id.IsValid() && Format != desc.ColorFormat)
+    {
+        store.Destroy(Id);
+        Id = {};
+    }
+    if (!Id.IsValid())
+    {
+        store.Setup(services);
+        Id = store.Create(desc);
+    }
+    Format = desc.ColorFormat;
+    store.SetExtent(Id, desc.Extent);
+    return store.Acquire(Id);
+}
+
+void PresentationTarget::OccasionalTarget::NoteUnused(RenderTargetStore& store)
+{
+    if (Id.IsValid() && Quiet.NoteQuiet())
+        store.Evict(Id);
+}
+
+std::optional<RenderTargetView> PresentationTarget::AcquireSceneCopy(const RendererServices& services,
+                                                                     VkExtent2D extent)
+{
+    return SceneCopy.Acquire(services, SceneTargets, RenderTargetDesc{
+        .Extent = extent,
+        .ColorFormat = kSceneColorFormat,
+        .Read = RenderTargetRead::Bindless,
+        .Sampler = services.Samplers->GetLinearClamp(),
+        .DebugName = "scene_copy",
+        .Lifetime = RenderTargetLifetime::WithinFrame,
+        .Transfers = VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+    });
+}
+
 std::optional<RenderTargetView> PresentationTarget::AcquireScreenSource(const RendererServices& services,
                                                                         VkExtent2D extent, VkFormat format)
 {
-    ScreenSourceQuiet.NoteUsed();
-    if (ScreenSource.IsValid() && ScreenSourceFormat != format)
-    {
-        SceneTargets.Destroy(ScreenSource);
-        ScreenSource = {};
-    }
-    if (!ScreenSource.IsValid())
-    {
-        SceneTargets.Setup(services);
-        ScreenSource = SceneTargets.Create(RenderTargetDesc{
-            .ColorFormat = format,
-            .Read = RenderTargetRead::Bindless,
-            .Sampler = services.Samplers->GetLinearClamp(),
-            .DebugName = "screen_source",
-            .Lifetime = RenderTargetLifetime::WithinFrame,
-        });
-        ScreenSourceFormat = format;
-    }
-    SceneTargets.SetExtent(ScreenSource, extent);
-    return SceneTargets.Acquire(ScreenSource);
-}
-
-void PresentationTarget::NoteScreenSourceUnused()
-{
-    if (ScreenSource.IsValid() && ScreenSourceQuiet.NoteQuiet())
-        SceneTargets.Evict(ScreenSource);
+    return ScreenSource.Acquire(services, SceneTargets, RenderTargetDesc{
+        .Extent = extent,
+        .ColorFormat = format,
+        .Read = RenderTargetRead::Bindless,
+        .Sampler = services.Samplers->GetLinearClamp(),
+        .DebugName = "screen_source",
+        .Lifetime = RenderTargetLifetime::WithinFrame,
+    });
 }
 
 PresentationTarget::ImageState* PresentationTarget::Image(std::uint32_t imageIndex)

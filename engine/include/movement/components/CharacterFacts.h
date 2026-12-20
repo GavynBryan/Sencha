@@ -62,13 +62,21 @@ SupportState
     SupportKind Kind = SupportKind::None;
 };
 
-// How deeply the character is inside a volume, in [0, 1]. A fact like
-// SupportState: profiles condition on it rather than a "swimming" mode being
-// switched on somewhere.
-struct SENCHA_COMPONENT("sencha.immersion") Immersion
+// How much of the character's height is under the surface of the fluid it is in,
+// from 0 to 1, where its last step left it. A fact like SupportState, found only by
+// SampleImmersion. Opt-in: a character whose content carries
+// one meets fluid, and no other pays for it. Nothing in it is authored, so its
+// schema has no fields. It is not replicated, since it follows from where the
+// character is and volumes every machine loaded.
+struct SENCHA_COMPONENT("sencha.immersion")
+       SENCHA_SCHEMA("Immersion")
+       SENCHA_SCENE_CHUNK("IMRS")
+Immersion
 {
     EntityId Volume;
     float Fraction = 0.0f;
+
+    bool operator==(const Immersion&) const = default;
 };
 
 // Full world velocity carried between ticks. Not planar: the vertical channel

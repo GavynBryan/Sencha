@@ -50,7 +50,7 @@ holder's death, or the entity's.
   surface's depth, moved toward the camera by 5 cm or 2% of its distance, whichever is more,
   as its fragment depth, and tests it against the scene's: the ring is hidden wherever
   something nearer than that stands, and kept where the floor beside a box's base is only
-  millimetres nearer. The view's projection rows (`OutlineDepthTermsOf`) let it move a depth
+  millimetres nearer. The view's projection rows (`DepthTermsOf`) let it move a depth
   by a distance in a perspective or an orthographic view.
 - **Under display effects.** When the chain runs a display effect, it draws the outlines into
   its plane right after the transform, with the scene's depth attached read only, and the

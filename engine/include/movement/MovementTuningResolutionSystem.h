@@ -1,7 +1,10 @@
 #pragma once
 
 #include <assets/data/DataAssetCache.h>
+#include <ecs/CachedQuery.h>
 #include <ecs/World.h>
+#include <movement/components/CharacterMovement.h>
+#include <movement/components/MovementTuning.h>
 
 class LoggingProvider;
 struct FixedLogicContext;
@@ -31,4 +34,5 @@ private:
 
     DataAssetCache* DataAssets = nullptr;
     LoggingProvider* Logging = nullptr;
+    CachedQuery<Query<Write<ResolvedMovementTuning>, With<CharacterMovement>>> Characters;
 };

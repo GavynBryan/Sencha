@@ -110,6 +110,10 @@ public:
 
     [[nodiscard]] VkImage GetImage(ImageHandle handle) const;
     [[nodiscard]] VkImageView GetView(ImageHandle handle) const;
+    // What a shader samples the image through, and the layout it must be in when one does. Only the
+    // depth of an image that also holds stencil can be sampled, so there it is a view of its own.
+    [[nodiscard]] VkImageView GetSampledView(ImageHandle handle) const;
+    [[nodiscard]] VkImageLayout GetSampledLayout(ImageHandle handle) const;
     [[nodiscard]] VkFormat GetFormat(ImageHandle handle) const;
     [[nodiscard]] VkExtent2D GetExtent(ImageHandle handle) const;
     [[nodiscard]] uint32_t GetMipLevels(ImageHandle handle) const;
@@ -119,6 +123,8 @@ private:
     {
         VkImage Image = VK_NULL_HANDLE;
         VkImageView View = VK_NULL_HANDLE;
+        // Only when View cannot be sampled through.
+        VkImageView DepthOnlyView = VK_NULL_HANDLE;
         VmaAllocation Allocation = VK_NULL_HANDLE;
         VkFormat Format = VK_FORMAT_UNDEFINED;
         VkExtent2D Extent{};
@@ -154,6 +160,7 @@ private:
     // The explicit, generated, or single-level mip count `info` asks for.
     [[nodiscard]] static uint32_t ResolveMipLevels(const ImageCreateInfo& info);
 
-    [[nodiscard]] bool CreateDefaultView(ImageEntry& entry);
+    [[nodiscard]] VkImageView CreateView(const ImageEntry& entry, VkImageAspectFlags aspects);
+    [[nodiscard]] bool CreateViews(ImageEntry& entry, VkImageUsageFlags usage);
     void RecordMipChain(VkCommandBuffer cmd, ImageEntry& entry);
 };

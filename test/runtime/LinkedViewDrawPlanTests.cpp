@@ -292,8 +292,11 @@ TEST(LinkedViewScratch, AMainViewThatFillsTheSliceAdmitsNoView)
 TEST(LinkedViewScratch, TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews)
 {
     constexpr std::uint64_t uniformAlignment = 256;
-    const RenderViewFrame empty;
-    const LinkedViewScratchNeeds needs = ScratchNeedsOf(empty, 0, uniformAlignment);
+    RenderViewFrame blended;
+    blended.Queue.AddTransparent(RenderQueueItem{});
+    LinkedViewScratchNeeds needs = ScratchNeedsOf(blended, 0, uniformAlignment);
+    // The instances are the World pool's matter.
+    needs.Essential[static_cast<std::size_t>(ScratchPool::World)] = 0;
     const std::uint64_t floor = EngineGraphicsConfig{}.ScratchViewFloorBytes;
     EXPECT_EQ(floor / needs.Essential[static_cast<std::size_t>(ScratchPool::MainView)], 4u);
 

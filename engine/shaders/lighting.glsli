@@ -1,3 +1,5 @@
+#include "light_reach.glsli"
+
 struct DirectLightTerms
 {
     vec3 Radiance;
@@ -6,47 +8,28 @@ struct DirectLightTerms
     float Specular;
 };
 
-// The light tests both light loops share, as macros so each loop compiles as if written out:
-// docs/renderer/linked-lights.md, "Cost". A charted receiver takes a baked light from its lightmap.
-#define CONTINUE_UNLESS_LIGHT_LIVE(light, chartedReceiver) \
-    if (((light).Type & LIGHT_BAKED_BIT) != 0u && (chartedReceiver)) \
-        continue; \
-    (light).Type &= LIGHT_TYPE_MASK; \
-    if ((light).Type > 1u) \
-        continue
-
-// Past its range a light contributes exactly zero, so it never pays for the shadow filter's taps.
-#define CONTINUE_UNLESS_LIGHT_IN_RANGE(light, worldPosition) \
-    { \
-        vec3 toLight = (light).PositionRange.xyz - (worldPosition); \
-        float lightRange = max((light).PositionRange.w, 1e-4); \
-        if (dot(toLight, toLight) >= lightRange * lightRange) \
-            continue; \
-    }
-
-// Whether the straight path from a surface to the light passes the far aperture from its
-// front. The CPU twin is LightImageReaches in render/LightGpuTypes.h.
-bool LightImageReaches(GpuLightImage image, vec3 worldPosition)
-{
-    vec3 fromLight = worldPosition - image.Light.PositionRange.xyz;
-    float forward = dot(image.NormalDepth.xyz, fromLight);
-    if (forward < image.NormalDepth.w)
-        return false;
-    vec2 at = vec2(dot(image.Across.xyz, fromLight), dot(image.Up.xyz, fromLight))
-            * (image.NormalDepth.w / forward)
-            + vec2(image.Across.w, image.Up.w);
-    return all(lessThanEqual(abs(at), vec2(1.0)));
-}
-
 float ResolveFilteredShadowVisibility(
     GpuLight light, vec3 worldPosition, vec3 geometricNormal)
 {
     if (pushData.ReceiveShadows == 0u)
         return 1.0;
-    float filteredVisibility = light.Type == 0u
-        ? SamplePointShadow(light.ShadowIndex, worldPosition, geometricNormal)
-        : SampleSpotShadow(light.ShadowIndex, worldPosition, geometricNormal);
-    return mix(1.0, filteredVisibility, clamp(frame.ShadowDarkness, 0.0, 1.0));
+    float visibility = light.Type == 0u
+        ? SamplePointShadowFiltered(light.ShadowIndex, worldPosition, geometricNormal)
+        : SampleSpotShadowFiltered(light.ShadowIndex, worldPosition, geometricNormal);
+    return mix(1.0, visibility, clamp(frame.ShadowDarkness, 0.0, 1.0));
+}
+
+// For a surface that hides a shadow's stepped edge some other way: a fifth of a point light's
+// samples, a ninth of a spot light's.
+float ResolveSingleShadowVisibility(
+    GpuLight light, vec3 worldPosition, vec3 geometricNormal)
+{
+    if (pushData.ReceiveShadows == 0u)
+        return 1.0;
+    float visibility = light.Type == 0u
+        ? SamplePointShadowSingle(light.ShadowIndex, worldPosition, geometricNormal)
+        : SampleSpotShadowSingle(light.ShadowIndex, worldPosition, geometricNormal);
+    return mix(1.0, visibility, clamp(frame.ShadowDarkness, 0.0, 1.0));
 }
 
 DirectLightTerms EvaluateDirectLight(
@@ -61,33 +44,14 @@ DirectLightTerms EvaluateDirectLight(
     DirectLightTerms result;
     vec3 toLight = light.PositionRange.xyz - worldPosition;
     float distanceToLight = length(toLight);
-    float range = light.PositionRange.w;
     vec3 lightDirection = toLight / max(distanceToLight, 1e-4);
 
-    float coneAttenuation = 1.0;
-    if (light.Type == 1u)
-    {
-        float coneCosine = dot(-lightDirection, light.DirectionCone.xyz);
-        coneAttenuation = clamp(
-            coneCosine * light.ConeScale + light.ConeOffset, 0.0, 1.0);
-        coneAttenuation *= coneAttenuation;
-    }
-
-    // (d/r)^4 as two multiplies: pow with a non-constant base lowers to
-    // exp2(4*log2(x)), a transcendental pair per light per fragment.
-    float rangeRatio = distanceToLight / max(range, 1e-4);
-    float ratioSquared = rangeRatio * rangeRatio;
-    float window = clamp(1.0 - ratioSquared * ratioSquared, 0.0, 1.0);
-    result.Attenuation = coneAttenuation
-                       * (window * window)
-                       / (distanceToLight * distanceToLight + 1e-4);
+    result.Attenuation = LightAttenuation(light, lightDirection, distanceToLight);
     result.Radiance = light.ColorIntensity.rgb
                     * (light.ColorIntensity.w * result.Attenuation)
                     * shadowVisibility;
 
-    result.Diffuse = clamp(
-        (dot(normal, lightDirection) + diffuseWrap) / (1.0 + diffuseWrap),
-        0.0, 1.0);
+    result.Diffuse = WrappedDiffuse(dot(normal, lightDirection), diffuseWrap);
 
     vec3 halfVectorSum = lightDirection + viewDirection;
     vec3 halfVector = dot(halfVectorSum, halfVectorSum) > 1e-8

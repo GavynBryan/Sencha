@@ -23,12 +23,7 @@ bool ParticleMeshRenderFeature::HasWork(const RenderViewFrame& view)
 
 ParticleMeshDrawResult ParticleMeshRenderFeature::Draw(const RenderFrame& frame, const RenderViewFrame& view)
 {
-    const RenderLightSet& lights = view.Lights;
-    const ParticleMeshAmbient ambient{
-        .Sky = Vec4(lights.AmbientSky.X, lights.AmbientSky.Y, lights.AmbientSky.Z, 0.0f),
-        .Ground = Vec4(lights.AmbientGround.X, lights.AmbientGround.Y, lights.AmbientGround.Z, lights.MinAmbient),
-    };
-    return Pass.Draw(*frame.Backend, view.Camera, ambient, view.Particles);
+    return Pass.Draw(*frame.Backend, view.Camera, view.Lights, view.Particles);
 }
 
 void ParticleMeshRenderFeature::OnDraw(const RenderFrame& frame)

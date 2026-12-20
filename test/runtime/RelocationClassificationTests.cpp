@@ -82,6 +82,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.camera_bob",
     "sencha.camera_tilt",
     "sencha.physics.collider",
+    "sencha.fluid_volume",
     "sencha.physics.character_controller",
     "sencha.physics.vehicle",
     "sencha.physics.vehicle_controls",

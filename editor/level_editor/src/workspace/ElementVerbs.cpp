@@ -100,6 +100,13 @@ void ElementVerbs::Offer(ActionCatalog& catalog, ActionContext& context)
                 w.Actions.AddComponentsToBrushes(kTriggerVolume);
             },
             .Enabled = brushes(1) });
+    offer({ .Id = "brush.fluid", .Label = "Make Fluid Volume" },
+          { .Invoke = [&w] {
+                static constexpr std::array<std::string_view, 3> kFluidVolume = { "volume", "volume_sensor",
+                                                                                 "fluid_volume" };
+                w.Actions.AddComponentsToBrushes(kFluidVolume);
+            },
+            .Enabled = brushes(1) });
     offer({ .Id = "brush.bake", .Label = "Bake to Static Mesh" },
           { .Invoke = [&w] { w.Actions.Bake(); }, .Enabled = brushes(1) });
     offer({ .Id = "brush.revert", .Label = "Revert to Brush" },
@@ -187,7 +194,7 @@ std::vector<std::string> ElementVerbs::Relevant() const
         if (Selected(MeshElementKind::Object) == 0 && !Workspace.Actions.HasBakedSelection())
             return { DuplicateAction().Id, "edit.duplicate_instance", DeleteAction().Id };
         return { "brush.normals", DuplicateAction().Id, "edit.duplicate_instance", "brush.make_unique", "brush.merge",
-                 "brush.apply_cut", "brush.trigger", "brush.bake", "brush.revert", "brush.export", DeleteAction().Id };
+                 "brush.apply_cut", "brush.trigger", "brush.fluid", "brush.bake", "brush.revert", "brush.export", DeleteAction().Id };
     }
 }
 

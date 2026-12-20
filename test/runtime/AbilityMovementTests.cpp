@@ -28,7 +28,7 @@
 #include <input/InputActionState.h>
 #include <input/InputActionVocabulary.h>
 #include <movement/CharacterTickStep.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/LocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementModeSystems.h>
@@ -47,6 +47,8 @@
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
+
+#include "StillModeStep.h"
 
 #include <gtest/gtest.h>
 
@@ -81,7 +83,8 @@ protected:
         Actions.Rebuild(std::vector<InputActionDefinition>{ { .Name = "Input.PrimaryFire" } });
         Entities.SetResource(InputActionVocabulary{ &Actions, 1 });
         Entities.AddResource<InputActionState>().Configure(1);
-        Flight = Entities.GetResource<LocomotionModeRegistry>().Register<FlightSession>("movement.mode.flight");
+        Flight = Entities.GetResource<LocomotionModeRegistry>().Register<FlightSession>("movement.mode.flight",
+                                                                                        &StillModeStep);
 
         Verbs = std::make_unique<VerbDispatcher>(*FindVerbRegistry(Entities));
         Queries = std::make_unique<AuthoredQueryDispatcher>(*FindAuthoredQueryRegistry(Entities));
@@ -197,7 +200,7 @@ protected:
     CharacterMoverPool Movers{ Physics };
     ModeRequestCollectionSystem Modes;
     LocomotionModeTransitionSystem Transitions;
-    FreeLocomotionSystem Locomotion;
+    LocomotionSystem Locomotion;
     JumpExecutionSystem Jump;
     HeldMotionSystem Sessions;
     MotionCompositionSystem Composition;

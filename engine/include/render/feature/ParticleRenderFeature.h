@@ -12,8 +12,10 @@ class ParticleRenderFeature : public IRenderFeature, public ISceneViewContent
 public:
     explicit ParticleRenderFeature(const RenderViewFrame& view);
 
-    [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::MainColor; }
+    [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::Blended; }
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
+    // The scene's depth, while a soft particle is in view.
+    [[nodiscard]] SceneReads ReadsOfScene() const override;
     void OnDraw(const RenderFrame& frame) override;
     void Teardown() override;
     void RecordView(const RenderFrame& frame, std::size_t record, const RenderViewFrame& view,

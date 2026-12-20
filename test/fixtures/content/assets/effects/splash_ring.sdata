@@ -15,7 +15,7 @@
         "size_over_life": [ { "at": 0, "value": 0.4 }, { "at": 1, "value": 3 } ],
         "color_over_life": [ { "at": 0, "color": [0.75, 0.85, 1] } ],
         "opacity_over_life": [ { "at": 0, "value": 0.6 }, { "at": 1, "value": 0 } ],
-        "texture": "asset://textures/particles/soft_dot.png",
+        "texture": "asset://textures/engine/soft_dot.png",
         "additive": 0.5
       },
       {
@@ -32,7 +32,7 @@
         "size_over_life": [ { "at": 0, "value": 0.5 }, { "at": 1, "value": 1.5 } ],
         "color_over_life": [ { "at": 0, "color": [0.8, 0.9, 1] } ],
         "opacity_over_life": [ { "at": 0, "value": 0.5 }, { "at": 1, "value": 0 } ],
-        "texture": "asset://textures/particles/soft_dot.png",
+        "texture": "asset://textures/engine/soft_dot.png",
         "additive": 0.4
       },
       {
@@ -50,7 +50,7 @@
         "max_stretch": 0.12,
         "color_over_life": [ { "at": 0, "color": [0.75, 0.85, 1] } ],
         "opacity_over_life": [ { "at": 0, "value": 0.8 }, { "at": 1, "value": 0 } ],
-        "texture": "asset://textures/particles/soft_dot.png",
+        "texture": "asset://textures/engine/soft_dot.png",
         "additive": 0.6
       }
     ]

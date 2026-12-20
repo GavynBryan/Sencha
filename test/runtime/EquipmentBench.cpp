@@ -1,4 +1,5 @@
 #include "BenchRecorder.h"
+#include "StillModeStep.h"
 
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/AbilityDefinitionResolve.h>
@@ -202,7 +203,7 @@ namespace
         LocomotionModeRegistry& modes = world.AddResource<LocomotionModeRegistry>(tags);
         const LocomotionModeId free = modes.RegisterFree();
         for (const char* name : { "movement.mode.flight", "movement.mode.swim", "movement.mode.climb" })
-            (void)modes.Register<SupportState>(name);
+            (void)modes.Register<SupportState>(name, &StillModeStep);
         world.AddResource<MovementTags>(RegisterMovementTags(tags));
         for (std::size_t i = 0; i < characters; ++i)
         {

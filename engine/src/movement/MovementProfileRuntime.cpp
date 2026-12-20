@@ -249,6 +249,7 @@ MovementProfileBindResult BindMovementProfile(
 {
     MovementProfileBindResult result;
     BoundMovementProfile bound;
+    bound.Swim = profile.Swim;
 
     bound.Layers.reserve(profile.Layers.size());
     for (const MovementProfileLayer& layer : profile.Layers)
@@ -303,6 +304,7 @@ MovementResolveResult ResolveMovementTuning(const BoundMovementProfile& profile,
 {
     MovementResolveResult result;
     result.Tuning.MaxSpeed = moveSpeed;
+    result.Tuning.Swim = profile.Swim;
     std::vector<MovementLayerTrace>* trace = captureTrace ? &result.Trace : nullptr;
     ResolveLayers(profile.Layers, context, result.Tuning, trace);
 

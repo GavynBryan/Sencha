@@ -42,7 +42,7 @@ field, written on one thread, reset by the mode latch at the top of extraction.
 | Group | Fields | Published by |
 |---|---|---|
 | Identity | `FrameIndex` | the engine, at push time |
-| Forward pass | `VisibleObjects`, `DrawCalls`, `SubmittedTriangles`, `PipelineSwitches`, `MaterialSwitches`, `InstancesDropped` | `MeshRenderFeature::OnDraw` from `MeshForwardPass::DrawStats` |
+| Forward pass | `VisibleObjects`, `DrawCalls`, `SubmittedTriangles`, `PipelineSwitches`, `MaterialSwitches`, `InstancesDropped` | `CountMeshDraws`, from the `MeshForwardPass::DrawStats` each half of the queue returns |
 | Skinning | `SkinnedFirstPose`, `SkinnedRefreshed`, `SkinnedHeld`, `SkinnedAwaitingFirstPose`, `SkinnedBindFallback`, `SkinnedPoseFailures`, `PosedBuffers`, `PosedBufferBytes` | `SkinnedPoseRenderFeature::OnDraw` |
 | Lights | `LightsVisible`, `LightsDroppedAtCap`, `ShadowCastingLights` | `DefaultRenderPipeline::PublishExtractionStats` |
 | Shadow pass | `ShadowViewsRendered`, `PointShadowFacesRendered`, `ShadowCasterDraws`, `ShadowCastersTested`, `ShadowCastersVisible`, `ShadowCastersDropped`, `ShadowInstanceRuns` | `ShadowRenderFeature::OnDraw` |
@@ -130,7 +130,8 @@ which is how the off path pays nothing.
 | Scope | Written by |
 |---|---|
 | `PhaseOffscreen` | `Renderer::DrawFrameScheduled` around the offscreen bucket |
-| `PhaseMainColor` | `Renderer::RecordScenePhase` around the scene bucket |
+| `PhaseMainColor` | `Renderer::RecordScenePhases` around the opaque scene bucket |
+| `PhaseBlended` | `Renderer::RecordScenePhases` around the blended bucket, in whichever scope it records |
 | `PhasePost` | `Renderer::RecordPostPhase` around the post bucket |
 | `PhaseOutput` | `Renderer::RecordSwapchainPhases` around the present draw |
 | `PhaseScreen` | `Renderer::RecordSwapchainPhases` around the screen bucket, only on a frame with screen effects |
@@ -140,6 +141,8 @@ which is how the off path pays nothing.
 | `Particles` | `ParticleRenderFeature::OnDraw`, only on a frame with particles to draw |
 | `ParticleMeshes` | `ParticleMeshRenderFeature::OnDraw`, only on a frame with mesh particles to draw |
 | `LinkedViews` | `LinkedViewRenderFeature::OnDraw`, around every linked view together, only on a frame that draws one |
+| `FluidRipples` | `FluidRippleMapPass::Record`, only on a frame with waves on a fluid in view |
+| `SceneCopy` | `Renderer::CopySceneColor`, only on a frame whose blended surfaces read the scene's colour |
 
 Each scope is also wrapped in a `VK_EXT_debug_utils` label with the same name,
 so a RenderDoc or Nsight capture shows the same tree. Pipelines are given object

@@ -1,7 +1,7 @@
 #include "MovementResponseSim.h"
 
 #include <math/geometry/3d/Plane.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/FreeLocomotion.h>
 #include <movement/MovementIntent.h>
 
 #include <algorithm>
@@ -72,9 +72,9 @@ MovementJumpArc SimulateJumpArc(const BoundMovementProfile& profile,
             ResolveMovementTuning(profile, context, params.MoveSpeed, false);
 
         const SupportState supportState = MakeSupport(support, upAxis);
-        const LocomotionOutput output = StepFreeLocomotion(
-            kinematic, supportState, intent, resolved.Tuning,
-            params.Gravity.Acceleration(), upAxis, params.Dt);
+        const LocomotionOutput output = StepFreeLocomotion(LocomotionStepInput{
+            .Motion = kinematic, .Support = supportState, .Intent = intent, .Tuning = resolved.Tuning,
+            .Fall = params.Gravity, .DeltaSeconds = params.Dt });
 
         Vec3d velocity = output.Velocity;
         if (launching)
@@ -148,9 +148,9 @@ MovementSpeedResponse SimulateSpeedResponse(const BoundMovementProfile& profile,
         const MovementResolveResult resolved =
             ResolveMovementTuning(profile, context, params.MoveSpeed, false);
 
-        const LocomotionOutput output = StepFreeLocomotion(
-            kinematic, supportState, intent, resolved.Tuning,
-            params.Gravity.Acceleration(), upAxis, params.Dt);
+        const LocomotionOutput output = StepFreeLocomotion(LocomotionStepInput{
+            .Motion = kinematic, .Support = supportState, .Intent = intent, .Tuning = resolved.Tuning,
+            .Fall = params.Gravity, .DeltaSeconds = params.Dt });
 
         kinematic.Velocity = output.Velocity;
         position += kinematic.Velocity * params.Dt;
@@ -186,9 +186,9 @@ MovementSpeedResponse SimulateSpeedResponse(const BoundMovementProfile& profile,
         const MovementResolveResult resolved =
             ResolveMovementTuning(profile, context, params.MoveSpeed, false);
 
-        const LocomotionOutput output = StepFreeLocomotion(
-            kinematic, supportState, intent, resolved.Tuning,
-            params.Gravity.Acceleration(), upAxis, params.Dt);
+        const LocomotionOutput output = StepFreeLocomotion(LocomotionStepInput{
+            .Motion = kinematic, .Support = supportState, .Intent = intent, .Tuning = resolved.Tuning,
+            .Fall = params.Gravity, .DeltaSeconds = params.Dt });
 
         kinematic.Velocity = output.Velocity;
         position += kinematic.Velocity * params.Dt;

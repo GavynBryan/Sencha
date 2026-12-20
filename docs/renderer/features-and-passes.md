@@ -50,15 +50,16 @@ Returning `false` is for "this feature cannot record legal commands".
 ```cpp
 enum class RenderPhase : uint8_t
 {
-    Offscreen = 0, MainColor = 1, Post = 2, Output = 3,
-    ApplicationUi = 4, DevelopmentOverlay = 5, Count
+    Offscreen = 0, MainColor = 1, Blended = 2, Post = 3, Output = 4,
+    ApplicationUi = 5, Screen = 6, DevelopmentOverlay = 7, Count
 };
 ```
 
 | Phase | Rendering scope | Used by |
 |---|---|---|
-| `Offscreen` | none is opened. The feature owns its own passes, targets, and image barriers | `ShadowRenderFeature`, `SkinnedPoseRenderFeature`, `UiTextureRenderFeature`, `EditorRenderFeature` |
-| `MainColor` | the scene target plus depth scope is already open | `SkyRenderFeature`, `ParticleMeshRenderFeature`, `MeshRenderFeature`, `ParticleRenderFeature`, `DebugLineRenderFeature` |
+| `Offscreen` | none is opened. The feature owns its own passes, targets, and image barriers | `ShadowRenderFeature`, `SkinnedPoseRenderFeature`, `UiTextureRenderFeature`, `FluidRippleRenderFeature`, `LinkedViewRenderFeature`, `EditorRenderFeature` |
+| `MainColor` | the scene target plus depth scope is already open | `SkyRenderFeature`, `ParticleMeshRenderFeature`, `MeshRenderFeature`, `LinkedViewCompositeFeature` |
+| `Blended` | the scene target is open, over every opaque surface. The depth is tested and not written; when a feature here answers `ReadsOfScene`, the scope is one of its own, `FrameContext::SceneDepthBindless` names the depth and, if its colour was asked for, `SceneColorBindless` a copy of the opaque scene | `BlendedMeshRenderFeature`, `ParticleRenderFeature` |
 | `Post` | none is opened. The feature owns its own passes, reading the scene through `FrameContext` | `PostRenderFeature` |
 | `Output` | the swapchain scope is already open, and this is its first draw | `OutputRenderFeature` |
 | `ApplicationUi` | the same swapchain scope | `UiRenderFeature` |
@@ -131,10 +132,27 @@ the phase.
 ### `MeshRenderFeature` (MainColor)
 
 A thin wrapper that holds the queue, caches, camera, and light set, and drives
-`MeshForwardPass`. The draw itself lives in the pass so the editor can reuse it.
+`MeshForwardPass::DrawOpaque`. The draw itself lives in the pass so the editor can reuse it.
 
-Both features wrap their `OnDraw` body in a `CpuScopeTimer` and, when the mode
+### `BlendedMeshRenderFeature` (Blended)
+
+Draws the same queue's blended items through the mesh feature's pass
+(`MeshForwardPass::DrawBlended`), farthest first. It reads of the opaque scene what the shaders of the
+view's items are registered to (`SceneReads`)
+([material-shaders.md](material-shaders.md)), and never in a debug view.
+
+These features wrap their `OnDraw` body in a `CpuScopeTimer` and, when the mode
 is Gpu or above, in a debug label plus a GPU timestamp scope.
+
+### `FluidRippleRenderFeature` (Offscreen)
+
+Moves the waves on fluids and draws the frame's `FluidRippleMap` of them, which `FluidRippleExtraction` lays out around
+the main camera. Every view's meshes sample it, so the mesh and linked view features declare a dependency on it. With
+still water, or none in view, nothing is drawn, and the map's `TextureIndex` says there is nothing to sample
+([fluid-volumes.md](../physics/fluid-volumes.md#what-it-shows-of-what-moves-in-it)).
+
+The waves' state outlives the frame in two `WithinFrame` images: a step draws every texel of one from the other, so
+neither is ever loaded.
 
 ### `DebugLineRenderFeature` (MainColor)
 
@@ -155,14 +173,13 @@ the channel list and an early return in `OnDraw`. Perception's channel is the
 first producer (`perception.debug.draw`, `docs/plans/perception.md`); the
 golden `debug_lines` scene watches the path end to end.
 
-### `ParticleRenderFeature` (MainColor)
+### `ParticleRenderFeature` (Blended)
 
 Draws the frame's `ParticleRenderFrame`, which `DefaultRenderPipeline::ExtractParticles`
 fills from the World's `ParticleRuntime`, as one instanced stream through
 `ParticlePass`: quads facing the camera, along an axis or across one as their
 emitter's `facing` says, and ribbon segments, each from a joint to the record
-after it. It depends on `runtime_mesh`, so particles test against the scene's
-depth and draw after every blended mesh. See [particles.md](particles.md).
+after it. It depends on `runtime_blended_meshes`, so particles draw after every blended mesh. See [particles.md](particles.md).
 
 ### `ParticleMeshRenderFeature` (MainColor)
 
@@ -170,8 +187,8 @@ Draws the same frame's mesh particles through `ParticleMeshPass`: each run of
 instances sharing a mesh is one indexed instanced draw through
 `MeshDrawSubmitter`, opaque and depth-writing, lit by the frame's ambient
 hemisphere (`RenderLightSet`). It is staged after `runtime_sky`, and
-`runtime_mesh` depends on it, so the forward pass's blended surfaces test against
-mesh particles' depth. It holds its backend pass by value, licensed in
+`runtime_mesh` depends on it; blended surfaces draw in the next phase, so they test
+against mesh particles' depth. It holds its backend pass by value, licensed in
 `cmake/CheckRenderIsolation.cmake`'s driver-backend pairs as the billboard
 feature is; the recording set is unchanged. See [particles.md](particles.md),
 "Mesh particles".
@@ -352,7 +369,7 @@ run left over would need slice space that the short grant just proved is gone.
 
 ### Push constants
 
-`MeshPushConstants`, 112 bytes, visible to the fragment stage only. One
+`MeshPushConstants`, 116 bytes, visible to both stages. One
 `vkCmdPushConstants` per run. `MaterialSwitches` counts these; it equals
 `DrawCalls` until the pass starts skipping redundant material state, and the
 counter exists to show exactly that.
@@ -380,12 +397,12 @@ passes white; the editor uses it to dim context zones.
 
 ### Frame uniform block
 
-`MeshViewUniforms`, 6608 bytes, uploaded once per **view** into scratch and
+`MeshViewUniforms` (`graphics/vulkan/MeshViewUniforms.h`), 7680 bytes, uploaded once per **view** into scratch and
 addressed through set 0's dynamic offset. Once per view, not once per frame:
 the upload happens at the top of every `Draw`, and the editor issues several
 per frame -- one per viewport, plus one per context zone. A four-viewport
-editor frame spends around 80 KiB of its slice here. Layout is asserted field by field in
-`MeshForwardPass.cpp` and mirrored in `engine/shaders/mesh_view.glsli`.
+editor frame spends around 80 KiB of its slice here. `ParticlePass` uploads its own, for the camera, the lights and the
+scene's depth. Layout is asserted field by field in `MeshViewUniforms.cpp` and mirrored in `engine/shaders/mesh_view.glsli`.
 
 | Offset | Field | Notes |
 |---|---|---|

@@ -718,26 +718,28 @@ Therefore:
 
 ### D17. Mode identity is open without strategy objects
 
-Amended 2026-12-19 by `docs/plans/fluid-volumes.md` (Stage 0b, not built yet): a mode also
-registers the step that replay runs, so a mode other than Free can be predicted.
-
 `LocomotionModeRegistry` interns dotted names into runtime ids and records:
 
 - active gameplay tag;
 - ability request tag;
 - session component operations;
+- the mode's step, a plain function;
 - optional profile block name.
 
 Adding a game mode requires:
 
 - a registered name;
 - a session component if the mode owns transient state;
-- one scheduled locomotion system;
+- a step, which `LocomotionSystem` runs live and a client's replay runs again;
 - ability or game logic that requests entry;
 - profile data.
 
 There is no closed engine enum, virtual locomotion strategy hierarchy, or central
 `switch(mode)`.
+
+Revised 2026-12-19 (`docs/plans/fluid-volumes.md`, Stage 0b): each mode once had a
+scheduled locomotion system of its own, which left a replay no way to step any mode but
+Free.
 
 ### D18. Mode, session, and active tag change atomically
 

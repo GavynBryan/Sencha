@@ -42,6 +42,11 @@ enum class ParticleQuadShape : std::uint32_t
 
 // In Appearance: a ribbon joint that ends its strip, so no segment leaves it.
 inline constexpr std::uint32_t kParticleRibbonEnds = 1u << 30;
+// In Appearance: takes the view's light.
+inline constexpr std::uint32_t kParticleLit = 1u << 31;
+// How finely ParticleRenderInstance::AxisSoft holds a soft edge's depth.
+inline constexpr float kParticleSoftSteps = 100.0f;
+static_assert(kMaxParticleSoftMetres * kParticleSoftSteps <= 255.0f);
 
 // One particle as the billboard pass reads it, mirrored by the vertex inputs of
 // particle_billboard.vert.glsl (docs/renderer/particles.md, "The instance record").
@@ -54,12 +59,13 @@ struct ParticleRenderInstance
     // Low 16 bits the emissive half float; the high 16 by quad shape
     // (docs/renderer/particles.md, "The instance record").
     std::uint32_t EmissiveShape = 0;
-    // Axial and across quads' axis, or a ribbon's direction at its joint,
-    // octahedral (math/OctahedralVector.h).
-    std::uint32_t Axis = 0;
+    // Low 24 bits axial and across quads' axis, or a ribbon's direction at its
+    // joint, octahedral (math/OctahedralVector.h); the high 8 its soft edge in
+    // centimetres.
+    std::uint32_t AxisSoft = 0;
     // Low 12 bits the bindless texture or kParticleNoTexture, then flipbook
     // columns less one (4), rows less one (4), the frame (8), the quad shape
-    // (2) and kParticleRibbonEnds.
+    // (2), kParticleRibbonEnds and kParticleLit.
     std::uint32_t Appearance = 0;
 };
 static_assert(sizeof(ParticleRenderInstance) == 32);
@@ -108,6 +114,8 @@ struct ParticleRenderFrame
     // Visible records left out because the frame's instance budget was full,
     // the farthest first.
     std::uint32_t ParticlesOverBudget = 0;
+    // Records kept that fade at the opaque scene, which the pass then samples the depth of.
+    std::uint32_t SoftParticles = 0;
     std::uint32_t MeshParticlesVisible = 0;
     std::uint32_t MeshParticlesOverBudget = 0;
     // Mesh particles in view whose mesh is not resident, so not drawn.
@@ -155,6 +163,7 @@ private:
         std::uint32_t EffectSlot = 0;
         std::uint32_t EffectSerial = 0;
         std::uint32_t Emitter = 0;
+        float Scale = 1.0f;
         const ParticleEmitterFrame* Local = nullptr;
         const Vec3d* Head = nullptr;
         // Records it writes: a particle each, and a ribbon's head.

@@ -1,0 +1,28 @@
+#ifndef SENCHA_MESH_MATERIAL_VALUES_GLSLI
+#define SENCHA_MESH_MATERIAL_VALUES_GLSLI
+
+// What a drawn mesh's material says, for any stage that draws it. The one GLSL mirror of
+// MeshPushConstants (render/MeshPushConstants.h); MeshForwardPass.cpp pins every offset.
+layout(push_constant) uniform MeshPush
+{
+    vec4 BaseColor;
+    vec4 EmissiveFactor;
+    float NormalScale;
+    float RoughnessFactor;
+    float MetallicFactor;
+    float SpecularIntensity;
+    uint BaseColorTextureIndex;
+    uint NormalTextureIndex;
+    uint OrmTextureIndex;
+    uint EmissiveTextureIndex;
+    uint ReceiveShadows;
+    uint LightmapTextureIndex;
+    uint AoTextureIndex;
+    float AlphaCutoff;
+    vec4 Params[2];
+    uint OpeningCutMask; // one bit for each of frame.OpeningCuts the mesh touches
+} pushData;
+
+layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024];
+
+#endif

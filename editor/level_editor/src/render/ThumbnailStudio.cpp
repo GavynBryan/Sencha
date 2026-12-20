@@ -111,7 +111,7 @@ bool ThumbnailStudio::RenderPass(const FrameContext& frame, ViewportId target,
     const SceneDisplayTargets targets{ .Scene = view->Scene, .Display = view->Display };
     RecordSceneThenDisplay(
         frame, targets, kSceneClear.color, Output, OutputTransformParams{},
-        [&](const FrameContext& local) {
+        { .Scene = [&](const FrameContext& local) {
             // Studio look: sky gradient behind, full-bright neutral ambient over
             // the geometry -- readable materials with no dependence on any scene's
             // lights or shadows.
@@ -132,6 +132,8 @@ bool ThumbnailStudio::RenderPass(const FrameContext& frame, ViewportId target,
                                                                   .SkinnedMeshes = SkinnedMeshes });
             }
         },
-        {}, [](const FrameContext&) {});
+          .OverSceneDepth = {},
+          .PostEffects = {},
+          .Display = [](const FrameContext&) {} });
     return true;
 }

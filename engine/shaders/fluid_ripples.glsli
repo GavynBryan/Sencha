@@ -1,0 +1,53 @@
+#ifndef SENCHA_FLUID_RIPPLES_GLSLI
+#define SENCHA_FLUID_RIPPLES_GLSLI
+
+// The waves running over a fluid's surface from what disturbed it, as fluid_ripple_map.frag.glsl
+// drew them. Include mesh_view.glsli first.
+
+#include "mesh_material_values.glsli"
+
+// Metres: a quarter of a surface's cell unless its author changed it, so that waves too short for its
+// corners to follow average away.
+const float RIPPLE_HEIGHT_SPREAD = 0.125;
+
+vec2 PlaceOnRippleMap(vec3 position)
+{
+    vec4 point = vec4(position, 1.0);
+    return vec2(dot(frame.FluidRippleU, point), dot(frame.FluidRippleV, point));
+}
+
+// Gone by the map's edge, so a wave does not end at a line.
+float RippleLeftAt(vec2 place)
+{
+    vec2 fromMiddle = abs(place - 0.5);
+    return 1.0 - smoothstep(0.4, 0.5, max(fromMiddle.x, fromMiddle.y));
+}
+
+vec4 RippleMapAt(vec2 place)
+{
+    return textureLod(BindlessTextures[frame.FluidRippleIndex], place, 0.0);
+}
+
+// How the waves lean the surface at `position`, as a vector along it to add to its unit normal.
+vec3 LeanOfRipples(vec3 position)
+{
+    if (frame.FluidRippleIndex == 0xFFFFFFFFu)
+        return vec3(0.0);
+    vec2 place = PlaceOnRippleMap(position);
+    vec2 lean = RippleLeftAt(place) * RippleMapAt(place).xy;
+    return normalize(frame.FluidRippleU.xyz) * lean.x + normalize(frame.FluidRippleV.xyz) * lean.y;
+}
+
+// Metres the waves lift the surface around `position`.
+float HeightOfRipples(vec3 position)
+{
+    if (frame.FluidRippleIndex == 0xFFFFFFFFu)
+        return 0.0;
+    vec2 place = PlaceOnRippleMap(position);
+    float spread = RIPPLE_HEIGHT_SPREAD * length(frame.FluidRippleU.xyz);
+    float sum = RippleMapAt(place + vec2(spread, spread)).z + RippleMapAt(place + vec2(spread, -spread)).z
+              + RippleMapAt(place + vec2(-spread, spread)).z + RippleMapAt(place + vec2(-spread, -spread)).z;
+    return RippleLeftAt(place) * sum * 0.25;
+}
+
+#endif

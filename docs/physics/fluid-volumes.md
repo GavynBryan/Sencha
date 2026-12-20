@@ -1,0 +1,188 @@
+# Fluid volumes
+
+A `FluidVolume` (`engine/include/physics/components/FluidVolume.h`) marks a sensor whose
+inside is fluid. The entity also carries a `Collider` with `IsTrigger`, which says where
+the fluid is, so a fluid volume is sensed, saved and given responses as any other sensor
+is (`docs/physics/sensor-overlaps.md`). Shots and sight pass through it: a query meets
+sensors only when it asks to.
+
+## The surface
+
+`FluidSurfaceOf` (`physics/FluidQuery.h`) is the level plane through the highest point of
+the volume's collider, with the entity's scale and rotation. It stays level when the
+volume is turned. A volume whose collider is a cooked mesh has no surface and holds no
+fluid.
+
+A brush draws it. **Make Fluid Volume** in Kyusu gives a brush `volume`, `volume_sensor`
+and `fluid_volume`; the cook gives the volume's entity a `StaticMesh` of the brush's level
+top, in the material painted there (`document/FluidSurfaceCook.h`), cut into squares whose corners waves
+move. `surface_cell` is how many metres across they are, 0.5 unless changed and 0 for none. The squares lie on lines
+fixed in the world, so volumes set side by side meet corner to corner, and a surface with the area of
+more than 65536 is cut into wider ones, with a warning. It casts no shadow,
+and the light bakes do not see it. A brush whose "Visible in game" is off holds fluid and
+draws nothing. The cook refuses, by name, a drawn volume whose top is not level, and one
+whose entity already has a `StaticMesh`.
+
+### How it looks
+
+The material painted on the level top draws the surface, and Kyusu's solid viewports draw it
+there too (`render/FluidSurfaceDraws.h`). One that names the shader `sencha.fluid_surface` gets
+a swell and waves that rise and fall, moving ripples, a reflection that grows as it is looked along, the lights' glints, a colour that
+thickens with the fluid behind each pixel and foam where something stands in it. From below it is
+a round window with the fluid mirrored about it. `asset://materials/engine/water.smat` is one,
+ready to paint; copy it to change it. Its material must be blended and double sided.
+
+| Value | Meaning |
+|---|---|
+| `base_color_factor` | The fluid's colour, and as alpha the most of what lies under it that it hides. |
+| `normal_texture`, `normal_scale` | The ripples and how steep they are. |
+| `roughness_factor` | How far the lights' glints spread. |
+| `shader_params[0]` | Metres a ripple pattern covers; its drift in metres per second; the metres of fluid that hide 63% of what they can; the metres of depth over which foam fades. |
+| `shader_params[1]` | Foam's strength; how far the ripples bend what is seen through them, 1 as water does and 0 not at all; metres the swell rises and sinks by at most; metres from crest to crest of its longest wave. |
+
+What lies under the surface is seen bent by its ripples and its waves, the more the deeper it lies, and
+so is the room above from below. The shader reads a copy of the opaque scene for it, which a frame with
+such a surface in view pays for once; `render.refraction` off leaves the copy out and the view through the
+surface straight, as it always is in a linked view and in Kyusu's viewports. A blended surface under the fluid, such as
+glass, shows through it and is not bent.
+
+The swell and the ripples are placed by world position, so the surfaces of volumes set side by side join.
+
+Waves move the surface at most 0.25 m up or down (`kFluidWaveReach`), and only its picture: what floats, swims
+and looks goes by the level plane. They settle to it within half a metre of an eye that is near the plane, so
+that no wave comes between that eye and the fluid it is over, and are free from 3 m. Which side of the surface is
+drawn is the side of the plane the eye is on.
+
+## What fluid is here
+
+`QueryFluidAt` answers for one point: which volume holds it, that volume's surface, and how
+many metres under the surface the point is. `FluidSurfaceNear` finds the surface from outside, within a
+reach straight over or under the point. They are the only ways to ask. Where volumes overlap
+the highest surface counts, so boxes joined into one pool answer as one; between equal
+surfaces it is the volume with the lower entity id.
+
+It asks the physics world for the sensors at the point (`PhysicsQueries::SensorsAt`), so a
+volume in a zone that takes no part in physics holds nothing.
+
+## What it does to a character
+
+A character that carries an `Immersion` is slowed, floats and swims as its movement profile
+says (`docs/gameplay/movement.md`, "Swimming").
+
+`flow` is how fast the fluid moves, in metres per second along the volume's own axes, and
+so it turns with the volume. `FluidFlowOf` gives it in world space. It carries a swimmer.
+
+## What it does to a body
+
+Every dynamic `RigidBody` in a fluid volume is lifted, slowed and carried by it, with nothing
+to add to the body. Its `buoyancy` says how it behaves: above 1 it floats with one part in
+`buoyancy` of it under the surface, at 1 it neither rises nor sinks, and below 1 it sinks. The
+default is 0.8 (`kDefaultBodyBuoyancy`), so a prop nobody thought about settles on the bottom,
+and crates and barrels are authored to float.
+
+The volume says the rest:
+
+| Field | Meaning |
+|---|---|
+| `flow` | The velocity the fluid moves at; drag brings a body to it. |
+| `density_scale` | Multiplies the `buoyancy` of every body in it. 1 is water. |
+| `linear_drag` | Slows a body by the square of its speed against the fluid. About 1 is a box in water. |
+| `angular_drag` | Slows its turning. |
+
+The lift answers the body's own weight, so one whose `gravity_scale` is 0 is not lifted.
+
+Drag grows with the body's lift, `buoyancy` times `density_scale`, and the backend gives a body
+barely under the surface the drag of one wholly under.
+
+The lift acts at the middle of the part that is under, so a tilted slab turns flat.
+
+`FluidBuoyancy` does this, between the bodies' sync and the physics step
+(`PhysicsStepSystem`). It reads who is in which volume from `SensorOverlaps`, which tests
+every moving body against every sensor anyway, so a body feels the fluid from the step after
+the one it enters on. Where volumes overlap, the highest surface alone acts on a body, as it
+does for `QueryFluidAt`.
+
+A floating body that has stopped bobbing goes to sleep and costs next to nothing. Moving the volume,
+changing its fields or removing it wakes the bodies in it. One authored `asleep` under the
+surface stays there until something touches it.
+
+## What it does to a view
+
+While the presented eye is inside a volume, `FluidViewSystem` (`app/FluidViewSystem.h`) holds the
+[submerged effect](../renderer/post-effects.md#the-submerged-effect) with the volume's look:
+
+| Field | Meaning |
+|---|---|
+| `fog_color` | The colour distance fades into, in linear light. |
+| `fog_density` | How fast light is lost: `exp(-fog_density * d)` is left after `d` metres of a colour the fluid has none of. Its own colour is lost at 0.4 of that rate, so it carries furthest. |
+| `ripple` | How far the picture sways, as a fraction of its height. None under `render.reduced_flashing`. |
+
+The eye is the one the frame is drawn from, after shakes and links. Nothing is drawn for a dry one.
+
+Going through the surface is eased, as the eye is never drawn halfway. The fluid thickens over 0.15
+seconds as the eye goes under, and for 0.45 seconds either way the
+[film effect](../renderer/post-effects.md#the-fluid-film-effect) runs off the view in the fluid's colour. An
+eye that moves more than 2 metres in a frame was put where it is, and sees neither.
+
+A view is wholly above the surface or wholly under it. The game's camera policy calls
+`KeepEyeClearOfFluid`, which holds the presented eye off the surface
+([camera.md](../gameplay/camera.md#holding-the-eye-off-a-surface)). A fixed camera is left where the
+level put it.
+
+## What it shows of what moves in it
+
+`FluidDisturbanceSystem` (`app/FluidDisturbanceSystem.h`) watches every character, rigid body and shown
+projectile that meets a surface, where something presents. Going through the surface pushes on it once, and
+moving about in it does every 0.2 seconds; a character does so faintly even at rest, and a body at rest
+not at all. How hard a push is grows with the thing's speed and the root of its mass (`physics/FluidDisturbance.h`).
+A character counts as 75 kg, a body weighs what it does in the simulation, and a projectile what water its size would.
+
+The pushes (`FluidImpulses`, `render/FluidImpulses.h`) start waves, which the GPU moves on a grid of 512 x 512
+texels over a 32 m square around the main camera. Each push presses a dip into the surface with a rim around it. From
+then on every texel is pulled towards the height of its neighbours, 60 times a second, so waves spread, cross, turn back
+at the edge of the water and go round its corners, and something that swims trails them. They are drawn between
+steps, and die away over a few seconds.
+
+| Part | What it does |
+|---|---|
+| `FluidRippleExtraction` (`app/`) | Says where the square lies, which surfaces are on it, what pushed on them, and whether a view sees any. |
+| `FluidRippleClock` (`render/`) | Says which steps a frame owes. None while the water is still, which it is five seconds after the last push. |
+| `FluidRippleMask` (`graphics/vulkan/`) | Draws those surfaces from straight above: where there is water. |
+| `FluidRippleMapPass` (`graphics/vulkan/`) | Draws the steps, and from the last one the `FluidRippleMap`: how far the waves lean a level surface, and lift it. |
+
+`sencha.fluid_surface` samples that map, so the waves show in its shape, its reflection, its glints and its foam, and cost
+the same however many there are. A surface with another shader samples it with `LeanOfRipples` and `HeightOfRipples`
+(`fluid_ripples.glsli`). Every wave runs at one speed, that of a wave a metre long under the world's gravity.
+
+Something that goes through hard enough also throws a splash: the volume's `splash_cue` is presented at that
+point, along the surface's normal, with how hard it was as the port `strength`
+([abilitykit.md](../gameplay/abilitykit.md#presentation)). `templates/fps` scales a splash by it
+([particles.md](../gameplay/particles.md#splash-textures)).
+With no cue there are waves and no splash.
+
+Each machine makes these from what it draws, so they are the same for a predicted swimmer, a remote one and a
+prop, are never replicated or saved, and never change the simulation.
+
+## Limits
+
+- Waves run only within the map's square, 24 m ahead of the main camera and 8 m behind it, in every view, and fade out
+  at its edge. The map holds one level, so where one pool lies straight over another each shows both's waves.
+- Waves that no view has seen for two seconds, or for 120 frames, are forgotten.
+- Nothing but the edge of the water turns a wave back: a post or a crate standing in it does not.
+- A fluid volume does not continue through a world link, and a room seen through one takes the
+  main view's fluid (`docs/deferred.md`, "A linked view of another fluid").
+- The fluid itself ends at a level plane, whatever waves are drawn on it. Moving or turning the entity moves it.
+  Scaling it after its body exists does not resize what holds the fluid, as with any
+  sensor, so a volume that rises is one that moves up.
+- A wave shorter than two squares of the surface is not in its shape, only in its shading. An outlined volume's
+  outline is drawn around the level surface.
+- Waves do not stop at the fluid's edge, so one there rises past the wall it meets, or sinks and shows the wall.
+- A wave seen from so low that it hides another's near side is drawn over it, and the two blend.
+- Two volumes side by side with different `surface_cell` do not meet corner to corner, and waves open slits there.
+- Fog counts every metre under the surface's level, so from inside a tank with a window the dry room
+  beyond is fogged as if it were full.
+- A body that touches a volume is lifted as if the fluid went on past the volume's sides and
+  floor, so a pool is walled in or ends where bodies do not cross its edge.
+- A changed `buoyancy` acts when the body is next awake; `PhysicsWorld::WakeBody` wakes it.
+- A volume that never stops moving keeps every body in and beside it awake.
+- A body whose collider is a triangle mesh has no inside and is not lifted.

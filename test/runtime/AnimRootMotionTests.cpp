@@ -16,7 +16,7 @@
 #include <core/config/EngineConfig.h>
 #include <ecs/StoragePartitionSet.h>
 #include <movement/CharacterTickStep.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/LocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MotionComposition.h>
@@ -59,7 +59,7 @@ namespace
     {
         PhysicsWorld Physics;
         CharacterMoverPool Movers{ Physics };
-        FreeLocomotionSystem Locomotion;
+        LocomotionSystem Locomotion;
         JumpExecutionSystem Jump;
         RootMotionSystem Root;
         MotionCompositionSystem Composition;

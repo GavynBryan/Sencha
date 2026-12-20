@@ -350,7 +350,36 @@ SceneTrace RunTraceScene()
 }
 } // namespace
 
-// The expected hash is one constant for every platform and build configuration: a
+namespace
+{
+// Boxes of three buoyancies dropped tilted into a current.
+std::uint64_t RunFloatingTraceScene()
+{
+    PhysicsWorld world;
+    const FluidMedium fluid{ .Flow = Vec3d(0.7f, 0.0f, -0.3f), .LinearDrag = 0.5f, .AngularDrag = 0.05f };
+    std::vector<PhysicsBodyId> bodies;
+    for (int index = 0; index < 3; ++index)
+    {
+        BodyDesc desc;
+        desc.Shape = CollisionShape::MakeBox(Vec3d(0.5f, 0.3f, 0.4f));
+        desc.Position = Vec3d(0.6f * index, 1.0f + 0.9f * index, 0.1f * index);
+        desc.Rotation = Quatf::FromAxisAngle(Vec3d(1.0f, 0.0f, 1.0f).Normalized(), 0.4f + 0.3f * index);
+        desc.Motion = BodyMotion::Dynamic;
+        bodies.push_back(world.AddBody(desc));
+    }
+    std::uint64_t hash = kFnv1aOffsetBasis;
+    for (int tick = 0; tick < 600; ++tick)
+    {
+        for (std::size_t index = 0; index < bodies.size(); ++index)
+            world.ApplyBuoyancy(bodies[index], fluid, 0.9f + 0.6f * static_cast<float>(index), kFixedDt);
+        world.Step(kFixedDt);
+        HashBodies(hash, world, bodies);
+    }
+    return hash;
+}
+} // namespace
+
+// Each expected hash is one constant for every platform and build configuration: a
 // mismatch anywhere is a determinism break to find, never a value to re-record there.
 TEST(PhysicsWorld, TraceHashIsStable)
 {
@@ -363,4 +392,13 @@ TEST(PhysicsWorld, TraceHashIsStable)
     EXPECT_GT(first.SleeperWokeAtTick, 0) << "the sphere must wake the sleeping box";
     EXPECT_EQ(first.Hash, second.Hash) << "the same scene twice in one process";
     EXPECT_EQ(first.Hash, kExpected) << std::hex << "0x" << first.Hash;
+}
+
+TEST(PhysicsWorld, TheTraceHashOfFloatingBodiesIsStable)
+{
+    constexpr std::uint64_t kExpected = 0x28d45ea783ddc770ull;
+
+    const std::uint64_t first = RunFloatingTraceScene();
+    EXPECT_EQ(first, RunFloatingTraceScene()) << "the same scene twice in one process";
+    EXPECT_EQ(first, kExpected) << std::hex << "0x" << first;
 }

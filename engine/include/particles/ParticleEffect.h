@@ -27,6 +27,7 @@ inline constexpr std::uint32_t kMaxParticleBouncesPerStep = 4;
 inline constexpr float kParticleContactSeparation = 0.002f;
 // A rebound slower than this along the normal, in m/s, comes to rest.
 inline constexpr float kParticleRestSpeed = 0.25f;
+inline constexpr float kMaxParticleSoftMetres = 2.5f;
 
 enum class ParticleSpawnShape : std::uint8_t
 {
@@ -172,6 +173,10 @@ struct ParticleEmitterDefinition
     std::uint32_t StartFrameMax = 0;
     float Additive = 0.0f;
     float Emissive = 1.0f;
+    // Takes the view's ambient light and its lights, without their shadows.
+    bool Lit = false;
+    // Metres in front of the opaque scene within which it fades out; zero for a hard edge.
+    float Soft = 0.0f;
     bool SortParticles = false;
     ParticleRenderMode Render = ParticleRenderMode::Billboard;
     // The static mesh a mesh particle draws, scaled so the sphere about its

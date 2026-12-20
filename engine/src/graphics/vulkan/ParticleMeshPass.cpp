@@ -10,6 +10,7 @@
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <render/EyeRelativeViewProjection.h>
+#include <render/RenderLight.h>
 #include <render/extract/Camera.h>
 #include <shaders/kParticleMeshFragSpv.h>
 #include <shaders/kParticleMeshVertSpv.h>
@@ -115,8 +116,7 @@ bool ParticleMeshPass::EnsurePipeline(const FrameContext& frame)
 }
 
 ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const CameraRenderData& camera,
-                                              const ParticleMeshAmbient& ambient,
-                                              const ParticleRenderFrame& particles)
+                                              const RenderLightSet& lights, const ParticleRenderFrame& particles)
 {
     ParticleMeshDrawResult result;
     const auto wanted = static_cast<std::uint32_t>(particles.MeshInstances.size());
@@ -145,8 +145,9 @@ ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const C
     const ParticleMeshPushConstants push{
         .EyeRelativeViewProjection = eyeView.Matrix,
         .Eye = eyeView.Eye,
-        .AmbientSky = ambient.Sky,
-        .AmbientGround = ambient.Ground,
+        .AmbientSky = Vec4(lights.AmbientSky.X, lights.AmbientSky.Y, lights.AmbientSky.Z, 0.0f),
+        .AmbientGround =
+            Vec4(lights.AmbientGround.X, lights.AmbientGround.Y, lights.AmbientGround.Z, lights.MinAmbient),
     };
     const VkBuffer instances = Buffers->GetBuffer(grant.Grant.Buffer);
     const VkDeviceSize offset = grant.Grant.Offset;

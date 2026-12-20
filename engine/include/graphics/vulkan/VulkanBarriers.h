@@ -16,6 +16,16 @@
 // Features::synchronization2 enabled. VulkanDeviceService enforces this at
 // device creation time, so any code reaching these helpers can rely on it.
 //=============================================================================
+
+// What the scopes that bind a depth image do with it.
+enum class DepthUse : std::uint8_t
+{
+    // Tests against it and may write it.
+    Attachment,
+    // Tests against it, samples it, or both, and writes nothing.
+    ReadOnly,
+};
+
 namespace VulkanBarriers
 {
     struct ImageTransition
@@ -57,12 +67,16 @@ namespace VulkanBarriers
     void TransitionFromColorAttachmentToPresent(VkCommandBuffer commandBuffer,
                                                 VkImage image);
 
-    // The one layout a depth attachment is used in: both aspects once it carries a
+    // The one layout a depth image is in for each use: both aspects once it carries a
     // stencil, since a barrier naming stencil may not use a depth-only layout.
-    [[nodiscard]] VkImageLayout DepthAttachmentLayout(bool hasStencil);
+    [[nodiscard]] VkImageLayout DepthLayoutFor(DepthUse use, bool hasStencil);
 
-    // Orders a scope's use of a depth attachment after the last scope's writes to
-    // it, from `oldLayout` into DepthAttachmentLayout. A load or store op of
-    // DONT_CARE still counts as a write.
-    void OrderDepthAttachment(VkCommandBuffer commandBuffer, VkImage image, bool hasStencil, VkImageLayout oldLayout);
+    // Orders a scope that loads a colour attachment after the one that wrote it.
+    void OrderColorAttachment(VkCommandBuffer commandBuffer, VkImage image);
+
+    // Orders the next scopes' use of a depth image after everything the last ones did with
+    // it, from `oldLayout` into DepthLayoutFor. A load or store op of DONT_CARE still
+    // counts as a write.
+    void OrderDepth(VkCommandBuffer commandBuffer, VkImage image, bool hasStencil, VkImageLayout oldLayout,
+                    DepthUse next);
 }

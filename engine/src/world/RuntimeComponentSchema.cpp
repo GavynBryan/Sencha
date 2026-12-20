@@ -134,6 +134,7 @@ void RegisterEngineRelocation(World& world)
     RegisterPhysicsRelocation(world);
     RegisterMovementRelocation(world);
     RegisterControllerRelocation(world);
+    RegisterCameraRelocation(world);
     RegisterLogicRelocation(world);
     RegisterPerceptionRelocation(world);
     RegisterProjectileRelocation(world);

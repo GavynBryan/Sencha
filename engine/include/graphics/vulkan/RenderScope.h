@@ -1,6 +1,7 @@
 #pragma once
 
 #include <graphics/vulkan/Renderer.h>
+#include <graphics/vulkan/VulkanBarriers.h>
 #include <vulkan/vulkan.h>
 
 //=============================================================================
@@ -52,9 +53,9 @@ struct RenderScopeDesc
     // The stencil half of a combined depth/stencil image, when a pass inside
     // clips through it. Its view is the depth view; what differs is the load
     // and store ops, which is why it is its own attachment rather than a flag.
-    // Binding it puts both aspects into DEPTH_STENCIL_ATTACHMENT_OPTIMAL, the
-    // layout the target session transitions a stencil-bearing image into.
     RenderScopeAttachment Stencil;
+    // The depth image must be in DepthLayoutFor this use when the scope begins.
+    DepthUse DepthUsage = DepthUse::Attachment;
 
     // Reported through Context() so pipelines keyed on attachment format pick
     // the right variant. Not derivable from the views.
@@ -66,6 +67,24 @@ struct RenderScopeDesc
 
     RenderPhase Phase = RenderPhase::Offscreen;
 };
+
+// A depth image whose contents a pass reads and leaves as it found them.
+struct DepthToRead
+{
+    VkImageView View = VK_NULL_HANDLE;
+    VkFormat Format = VK_FORMAT_UNDEFINED;
+    // UNDEFINED for an image with no stencil aspect.
+    VkFormat StencilFormat = VK_FORMAT_UNDEFINED;
+    // What the image is laid out for.
+    DepthUse Usage = DepthUse::Attachment;
+};
+
+// Binds it to test against, loaded and not stored: a store would count as a write that a later
+// reader must be ordered after.
+void AttachDepthToRead(RenderScopeDesc& desc, const DepthToRead& depth);
+
+// The depth `frame` hands its passes.
+[[nodiscard]] DepthToRead DepthToReadOf(const FrameContext& frame);
 
 // The inner context a scope publishes, split out so the derivation can be
 // tested without a device. This is the part that has actually broken: a

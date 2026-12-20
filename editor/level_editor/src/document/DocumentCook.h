@@ -34,7 +34,7 @@ struct DocumentCookResult
     std::string              ProfileId;
     std::string              Error;
     std::vector<std::string> ReusedSteps;
-    std::vector<std::string> GeneratedMeshPaths; // asset:// per cell, in cook order
+    std::vector<std::string> GeneratedMeshPaths; // asset:// per cell and fluid surface, in cook order
     std::filesystem::path    CookedScenePath;
     uint64_t                 ContentHash = 0; // the hash the cooked cache keyed this cook by
     std::size_t              CellCount = 0;

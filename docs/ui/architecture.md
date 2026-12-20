@@ -115,10 +115,11 @@ Implementing `FontEngineInterface` ourselves buys nothing we need.
 
 ```cpp
 enum class RenderPhase : std::uint8_t
-{ Offscreen = 0, MainColor = 1, Post = 2, Output = 3, ApplicationUi = 4, DevelopmentOverlay = 5, Count };
+{ Offscreen = 0, MainColor = 1, Blended = 2, Post = 3, Output = 4, ApplicationUi = 5, Screen = 6,
+  DevelopmentOverlay = 7, Count };
 ```
 
-`Renderer::RecordSwapchainPhases` records the last three inside one
+`Renderer::RecordSwapchainPhases` records Output and the two UI phases inside one
 `vkCmdBeginRendering` scope, in order, and an empty bucket is skipped entirely.
 Capture and the present transition stay after the last one, so a frame capture is
 still the finished frame. UI pipelines disable depth test and write; the depth

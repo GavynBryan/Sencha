@@ -1,0 +1,32 @@
+#ifndef SENCHA_FLUID_SURFACE_GLSLI
+#define SENCHA_FLUID_SURFACE_GLSLI
+
+// What the stages that draw a fluid's surface share: its material's values, which are in
+// docs/physics/fluid-volumes.md, "How it looks", and the directions along it.
+
+#include "mesh_material_values.glsli"
+
+float RippleMetres()   { return max(pushData.Params[0].x, 1e-3); }
+float RippleSpeed()    { return pushData.Params[0].y; }
+float ClearMetres()    { return max(pushData.Params[0].z, 1e-3); }
+float FoamMetres()     { return max(pushData.Params[0].w, 1e-3); }
+float FoamStrength()   { return pushData.Params[1].x; }
+float Bending()        { return pushData.Params[1].y; }
+float SwellHeight()    { return pushData.Params[1].z; }
+float SwellMetres()    { return max(pushData.Params[1].w, 1e-3); }
+
+// Two directions along a surface that faces `up`: world x and z when it is level.
+struct SurfaceAxes
+{
+    vec3 U;
+    vec3 V;
+};
+
+SurfaceAxes AxesOf(vec3 up)
+{
+    vec3 across = vec3(up.y, -up.x, 0.0);
+    vec3 u = dot(across, across) > 1e-4 ? normalize(across) : vec3(1.0, 0.0, 0.0);
+    return SurfaceAxes(u, cross(u, up));
+}
+
+#endif

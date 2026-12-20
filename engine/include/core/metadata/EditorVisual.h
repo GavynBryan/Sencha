@@ -24,7 +24,8 @@ struct EditorVisual
     {
         Mesh, // wireframe of a mesh asset, drawn at the entity transform
         // The colours a volume brush carrying the component is drawn in: what
-        // the volume is for, told apart from volumes that are only air.
+        // the volume is for, told apart from volumes that are only air. Where a
+        // volume carries several, the component registered first has its colours.
         VolumeTint,
     };
 

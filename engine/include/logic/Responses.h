@@ -38,8 +38,8 @@ static_assert(std::is_trivially_copyable_v<Responses>);
 #  include <logic/Responses.sencha.h>
 #endif
 
-// A volume with responses is a trigger volume, and draws orange in the editor,
-// whatever else it is. Other entities with responses draw nothing for it.
+// A volume with responses is a trigger volume, and draws orange in the editor unless
+// it is something else that has a colour. Other entities with responses draw nothing for it.
 template <>
 struct ComponentEditorVisual<Responses>
 {

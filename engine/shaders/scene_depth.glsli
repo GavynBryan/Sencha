@@ -1,0 +1,21 @@
+#ifndef SENCHA_SCENE_DEPTH_GLSLI
+#define SENCHA_SCENE_DEPTH_GLSLI
+
+// The depth of the opaque scene behind a blended fragment. Include mesh_view.glsli first, and declare
+// BindlessTextures. A pixel is one of the view's, as gl_FragCoord.xy is.
+
+#include "clip_depth.glsli"
+
+// What stands behind it where the view has no depth to sample, as a linked view has not.
+const float METRES_WITH_NO_SCENE = 1.0e4;
+
+// How far past the fragment the scene shown at `pixel` lies, along the view's axis: 0 when nearer.
+float ViewMetresToSceneAt(vec2 pixel)
+{
+    if (frame.SceneDepthIndex == 0xFFFFFFFFu)
+        return METRES_WITH_NO_SCENE;
+    float scene = texelFetch(BindlessTextures[frame.SceneDepthIndex], ivec2(pixel), 0).r;
+    return max(ViewZOfDepth(gl_FragCoord.z, frame.SceneDepthTerms) - ViewZOfDepth(scene, frame.SceneDepthTerms), 0.0);
+}
+
+#endif

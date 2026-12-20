@@ -475,6 +475,10 @@ const EmitterFieldRule kEmitterFieldRules[] = {
       [](const InertReader& r) { return r.OneCell("flipbook"); }, "only a billboard shows a flipbook's frames" },
     { "additive", [](const EmitterChoices& c) { return ReadIf(!IsMesh(c), kRefused); },
       [](const InertReader& r) { return r.Number("additive", 0.0f); }, "a mesh particle is opaque" },
+    { "lit", [](const EmitterChoices& c) { return ReadIf(!IsMesh(c), kRefused); },
+      [](const InertReader& r) { return r.Off("lit"); }, "a mesh particle is always lit" },
+    { "soft", [](const EmitterChoices& c) { return ReadIf(!IsMesh(c), kRefused); },
+      [](const InertReader& r) { return r.Number("soft", 0.0f); }, "a mesh particle is opaque" },
     { "sort", [](const EmitterChoices& c) { return ReadIf(IsQuad(c) && c.Additive < 1.0f, kRefused); },
       [](const InertReader& r) { return r.Off("sort"); },
       "only a blended quad is sorted: a wholly additive one looks the same in any order, a ribbon keeps the order "
@@ -639,6 +643,17 @@ bool Motion(const FieldReader& reader, ParticleEmitterDefinition& out)
     return true;
 }
 
+// Metres from a particle's middle to the furthest it is ever drawn, whichever way it faces.
+float ReachOf(const ParticleEmitterDefinition& emitter)
+{
+    const float largestScale = *std::ranges::max_element(emitter.SizeOverLife.Samples);
+    const float halfWidth = emitter.Size.Max * largestScale * 0.5f;
+    if (emitter.Render != ParticleRenderMode::Billboard)
+        return halfWidth;
+    const float halfStretch = emitter.Facing == ParticleFacing::Velocity ? emitter.MaxStretch * 0.5f : 0.0f;
+    return std::hypot(halfWidth, halfWidth + halfStretch);
+}
+
 bool Appearance(const FieldReader& reader, ParticleEmitterDefinition& out)
 {
     Fill(out.SizeOverLife, 1.0f);
@@ -655,17 +670,10 @@ bool Appearance(const FieldReader& reader, ParticleEmitterDefinition& out)
         || !reader.Curve("opacity_over_life", out.OpacityOverLife, ScalarKey(0.0f, 1.0f))
         || !reader.Curve("color_over_life", out.ColorOverLife, color) || !reader.Text("texture", out.Texture)
         || !reader.Number("additive", out.Additive, 0.0f, 1.0f)
-        || !reader.Number("emissive", out.Emissive, 0.0f, kMaxEmissive) || !reader.Flag("sort", out.SortParticles))
+        || !reader.Number("emissive", out.Emissive, 0.0f, kMaxEmissive) || !reader.Flag("lit", out.Lit)
+        || !reader.Number("soft", out.Soft, 0.0f, kMaxParticleSoftMetres) || !reader.Flag("sort", out.SortParticles))
         return false;
-    const float largestScale = *std::max_element(out.SizeOverLife.Samples.begin(), out.SizeOverLife.Samples.end());
-    const float halfWidth = out.Size.Max * largestScale * 0.5f;
-    if (out.Render != ParticleRenderMode::Billboard)
-    {
-        out.MaxReach = halfWidth;
-        return true;
-    }
-    const float halfLength = halfWidth + (out.Facing == ParticleFacing::Velocity ? out.MaxStretch * 0.5f : 0.0f);
-    out.MaxReach = std::sqrt(halfWidth * halfWidth + halfLength * halfLength);
+    out.MaxReach = ReachOf(out);
     return true;
 }
 
@@ -837,6 +845,9 @@ DataFieldSchema EmitterSchema()
     DataFieldSchema loop = Optional(Field("loop", DataFieldKind::Bool, "Loop",
                                           "Repeats the bursts and the emission every duration, until stopped."));
     loop.Default = false;
+    DataFieldSchema lit = Optional(Field("lit", DataFieldKind::Bool, "Lit",
+                                         "Takes the scene's light, so it darkens in a dark room. Off for what glows."));
+    lit.Default = false;
     DataFieldSchema sort = Optional(Field("sort", DataFieldKind::Bool, "Sort particles",
                                           "Draws this emitter's particles farthest first. Costs a sort per frame."));
     sort.Default = false;
@@ -964,6 +975,9 @@ DataFieldSchema EmitterSchema()
         std::move(flipbook),
         Number("additive", "Additive", "0 covers what is behind it, 1 only adds light to it.", 0.0, 0.0, 1.0),
         Number("emissive", "Emissive", "Multiplies its colour, above 1 for a glow.", 1.0, 0.0, kMaxEmissive),
+        std::move(lit),
+        Number("soft", "Soft edge", "Fades it where it comes this close to what is behind it.", 0.0, 0.0,
+               kMaxParticleSoftMetres, "m"),
         std::move(sort),
         std::move(render),
         std::move(mesh),

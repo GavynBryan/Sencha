@@ -20,6 +20,7 @@
 #include <save/SavedGames.h>
 #include <perception/PerceptionRegistration.h>
 #include <physics/PhysicsRegistration.h>
+#include <physics/PhysicsStepSystem.h>
 #include <world/RuntimeWorld.h>
 
 #include <SDL3/SDL.h>
@@ -130,6 +131,8 @@ void FpsGame::OnRegisterSystems(SystemRegisterContext& ctx)
         PawnCameraSystem& camera = ctx.Schedule.Register<PawnCameraSystem>();
         camera.Owner = &GetEngine();
         camera.Log = &GetEngine().Logging().GetLogger<FpsGame>();
+        if (const PhysicsStepSystem* physics = ctx.Schedule.Get<PhysicsStepSystem>())
+            camera.Physics = &physics->GetSimulation();
         SessionPlayerSystem& players = ctx.Schedule.Register<SessionPlayerSystem>();
         players.Owner = &GetEngine();
         players.Log = &log;

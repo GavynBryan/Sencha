@@ -3,6 +3,8 @@
 #include "SeatScene.h"
 
 #include <math/geometry/3d/RigidMapping.h>
+#include <movement/CharacterTickStep.h>
+#include <time/ActorTime.h>
 #include <world/relocation/Relocation.h>
 
 #include <gtest/gtest.h>
@@ -365,6 +367,19 @@ TEST(Seat, NoOneIsHeldByTheSeatedModeAlone)
                                       ModeRequestClass::Explicit));
     scene.Tick(2);
     EXPECT_TRUE(scene.IsOnFoot(character));
+}
+
+// Such a character is stepped by itself, outside the pool's own drive.
+TEST(Seat, AStepInTimeOfItsOwnLeavesWhoSitsInIt)
+{
+    Driven scene;
+    scene.Stick = Vec2d(0.0f, 1.0f);
+    scene.Tick(60);
+    const Vec3d at = scene.Middle(scene.Driver);
+    ASSERT_GT(scene.VelocityOf(scene.Driver).Magnitude(), 1.0f);
+    StepScaledCharacterTick(scene.Entities(), &scene.Step.GetCharacterMovers(), scene.Driver,
+                            MovementIntent{ .WishDir = Vec3d::Right() }, 0, SeatScene::kDt, kActorTimeOne / 2);
+    EXPECT_EQ(scene.Middle(scene.Driver), at);
 }
 
 TEST(Seat, WhoCrouchesSitsUpStraight)

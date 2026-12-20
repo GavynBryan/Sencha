@@ -466,6 +466,26 @@ TEST(AssetPreload, FailedDependencyFailsItsDependentWithoutDeadlock)
     EXPECT_FALSE(h.AnimationClips.Find(clip.Path).IsValid());
 }
 
+// This harness holds no textures, as a dedicated host does not.
+TEST(AssetPreload, AnAssetLoadsWithoutADependencyThisProcessCannotHold)
+{
+    PreloadHarness h;
+    ASSERT_TRUE(h.Registry.Register(AssetRecord{
+        .Type = AssetType::Texture,
+        .SourceKind = AssetSourceKind::File,
+        .Path = "asset://textures/test/bumps.stex",
+        .FilePath = "does/not/exist.stex",
+    }));
+    TempMaterialAsset material(h.Registry, "bumpy",
+                               R"({"version": 2, "normal_texture": "asset://textures/test/bumps.stex"})");
+    const std::vector<std::string> paths{ material.Path };
+    const auto preload = h.Preloader.Begin(paths);
+    h.Settle(*preload);
+    EXPECT_TRUE(preload->IsComplete());
+    EXPECT_EQ(preload->FailureCount(), 0u);
+    EXPECT_TRUE(h.Assets.IsResident(material.Path, AssetType::Material));
+}
+
 TEST(AssetPreload, DependencyOnAnUnregisteredPathFailsTheDependent)
 {
     PreloadHarness h;

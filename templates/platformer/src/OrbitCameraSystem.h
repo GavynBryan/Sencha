@@ -10,8 +10,12 @@
 #include <span>
 
 class Logger;
+class PhysicsWorld;
 class World;
 struct FrameUpdateContext;
+
+// How far down the orbit looks until the player turns it.
+inline constexpr float kOrbitRestPitch = -0.45f;
 
 // Where the orbit is looking from. Written by the look action each frame, read
 // by the steering system for its frame: the two agree because they read one
@@ -19,7 +23,7 @@ struct FrameUpdateContext;
 struct OrbitCameraState
 {
     float Yaw = 0.0f;
-    float Pitch = -0.45f;
+    float Pitch = kOrbitRestPitch;
     float Distance = 6.0f;
     float MinPitch = -1.2f;
     float MaxPitch = 0.2f;
@@ -57,6 +61,8 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
 struct OrbitCameraSystem
 {
     Logger* Log = nullptr;
+    // What holds the fluid the camera stays out of until the body is under; none in a game without physics.
+    const PhysicsWorld* Physics = nullptr;
 
     void FrameUpdate(FrameUpdateContext& ctx);
 

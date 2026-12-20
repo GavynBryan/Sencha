@@ -125,11 +125,12 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `WorldTransform` | mapped |
 | `WorldTransformHistory` | carried ("Presenting" below) |
 | `KinematicState.Velocity`, `MotionBursts` velocities, `MotionImpulse`, `MotionAxisOverride.PlanarVelocity`, `LocomotionOutput` and `MotionRequest` velocity | turned |
-| `MovementIntent.WishDir`, `LocomotionOutput` and `MotionRequest` up axis | turned with the pose |
-| `SupportState`, `Immersion` | reset; found again by the first sweep on the far side |
+| `MovementIntent.WishDir` (its rise is a share, and stays), `LocomotionOutput` and `MotionRequest` up axis | turned with the pose |
+| `SupportState`, `Immersion` | reset; support is found again by the first sweep on the far side, immersion at the head of the next step |
 | `TetherSession` | a point anchor mapped; an entity anchor left alone |
 | `ClingSession` | anchor and normal carried with the pose when the surface is in the group; otherwise a forced `RequestLocomotionMode` to the free mode, so the mode's own exit ends it |
 | `LookOrientation` | the aim turned ("Aim" below), pitch held within the look's own limits |
+| `CameraClearance` | let go; the camera's policy finds what it is near in the frame |
 | `RigidBody` linear and angular velocity | turned |
 | `PhysicsJoint` | where it was placed (`Placed`), mapped when it is known; a joint breaks when a crossing carries one of its ends and not the other, and, when it has a place of its own (an end that is the world, or a pulley), when it or an end crosses (group rule; `docs/physics/rigid-bodies.md`, "Authored joints") |
 | `ProjectileMotion.Velocity` | turned |

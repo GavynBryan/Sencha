@@ -30,8 +30,8 @@ Code: `render/extract/ParticleExtraction.h`, `render/feature/ParticleRenderFeatu
    `RenderPhase::MainColor`, staged after `runtime_sky`; `runtime_mesh` depends
    on it). `ParticleMeshPass` uploads the frame's mesh instances and draws each
    run of one mesh as an indexed instanced draw, opaque, before any mesh surface.
-3. **Recording, quads and ribbons** (`ParticleRenderFeature`, `RenderPhase::MainColor`,
-   staged with a dependency on `runtime_mesh`). `ParticlePass` uploads the
+3. **Recording, quads and ribbons** (`ParticleRenderFeature`, `RenderPhase::Blended`,
+   staged with a dependency on `runtime_blended_meshes`). `ParticlePass` uploads the
    frame's instances to the frame scratch and draws them in one instanced call.
 
 ## Extraction
@@ -147,12 +147,12 @@ quads) take about 0.47 ms serially, which four threads write in about 0.13 ms.
 | 0-15 | `Position`, `HalfSize` | world position, half the quad's width |
 | 16-19 | `Color` | premultiplied linear RGB stored as its square root (eight bits where dark smoke needs them), coverage alpha beside it |
 | 20-23 | `EmissiveShape` | low half the emissive scale as a half float; high half the turn (16 bits of a revolution) or, for an axial quad, the half float metres its stretch adds to its half length |
-| 24-27 | `Axis` | the axis of an axial or across quad, octahedral, two 16-bit coordinates (`math/OctahedralVector.h`) |
-| 28-31 | `Appearance` | 12 bits the bindless texture (`0xFFF` none), 4 bits flipbook columns less one, 4 bits rows less one, 8 bits the frame, 2 bits the quad shape, 1 bit `kParticleRibbonEnds` |
+| 24-27 | `AxisSoft` | low 24 bits the axis of an axial or across quad, octahedral, two 12-bit coordinates (`math/OctahedralVector.h`); high 8 its soft edge in centimetres |
+| 28-31 | `Appearance` | 12 bits the bindless texture (`0xFFF` none), 4 bits flipbook columns less one, 4 bits rows less one, 8 bits the frame, 2 bits the quad shape, 1 bit `kParticleRibbonEnds`, 1 bit `kParticleLit` |
 
 A ribbon joint (shape `Ribbon`) uses the same fields for a joint: `HalfSize` is
 half the strip's width there, the high half of `EmissiveShape` how far through
-its life the particle is (the texture's v, in 1/65535ths), `Axis` the strip's
+its life the particle is (the texture's v, in 1/65535ths), `AxisSoft`'s axis the strip's
 direction there, and `kParticleRibbonEnds` marks the last joint of a strip.
 
 The facing modes fit in the 32 bytes the camera-facing record already had:
@@ -267,7 +267,7 @@ no loader of its own. Debris chunks are the consumer (`settling_debris.sdata`).
   `kParticleStillSpeed`.
 - **Opaque.** A mesh particle writes depth and is drawn in `MainColor` after the
   sky and before every mesh surface (`runtime_mesh` depends on
-  `runtime_particle_meshes`), so the forward pass's blended surfaces test against
+  `runtime_particle_meshes`), so blended surfaces test against
   it: a chunk behind glass is seen through the glass, unlike a quad. Opaque
   needs no sort and fits the existing pass structure without a change to the
   forward pass. The compiler therefore refuses `additive`, `sort` and an opacity
@@ -293,13 +293,13 @@ no loader of its own. Debris chunks are the consumer (`settling_debris.sdata`).
 ## The pass
 
 The vertex shader expands four corners per instance from `gl_VertexIndex` as a
-strip and places them by the record's quad shape (Facing, above), from the
-camera's right, up and position pushed with the eye-relative view-projection (112 bytes of
-push constants; [shaders.md](shaders.md#projecting-from-the-eye)). Binding 1 reads the same instance stream one record on (four of
+strip and places them by the record's quad shape (Facing, above). It reads the view block
+(`MeshViewUniforms`, uploaded by the pass for itself) for the eye-relative view-projection
+([shaders.md](shaders.md#projecting-from-the-eye)), the eye and the lights, and 32 bytes of push constants for
+the camera's right and up. Binding 1 reads the same instance stream one record on (four of
 its fields), so a ribbon joint reaches the joint after it; the upload carries one
 zeroed record past the stream for the last record to read, which nothing draws,
-since every strip's last joint ends it. The pipeline layout is the frame set (declared, not
-read) and the bindless set at index 1. `ImmediatePipeline` was not extended:
+since every strip's last joint ends it. The pipeline layout is the frame set and the bindless set at index 1. `ImmediatePipeline` was not extended:
 it has no descriptor sets, pushes only a view, and charges a fixed
 scratch tag, so a bindless variant would have been a second pipeline shape
 inside it.
@@ -312,12 +312,29 @@ straight alpha and are premultiplied in the fragment shader. Depth is tested
 against the scene and never written. The scene target is linear HDR, so
 `emissive` above 1 reaches bloom.
 
+### Light
+
+A `lit` quad or ribbon takes, at each corner, the ambient hemisphere and every light and light image of the view
+(`light_reach.glsli`, the same falloff the meshes take), and adds its colour times what its `emissive` is above 1,
+as a mesh particle does. A corner's normal leans outward from the quad's middle, up and toward the eye, so one
+quad is shaded round like a puff; a `flat` quad's is up. Light goes well round it, and a light behind it shines through.
+It is per corner because a splash covers a pixel many times over and has few corners. Nothing is looked up for
+an unlit particle.
+
+### Soft edges
+
+A `soft` quad fades out over the last `soft` metres in front of the opaque scene, by the scene's depth at its pixel.
+Only a frame that keeps a soft record has that depth to read (`ParticleRenderFrame::SoftParticles`,
+`IRenderFeature::ReadsOfScene`). A linked view has none, and a debug view writes depth, so in both edges are hard.
+Blended surfaces write no depth, so a particle does not fade where it meets a fluid's surface.
+
 ## Budget and scratch
 
 | Limit | Value | Past it |
 |---|---|---|
 | Drawn particles per frame (quads and ribbon joints, a ribbon's head counting as one), every view together | `render.particles.max_instances`, 65536 (2 MiB); the main view fills first, then each linked view takes what is left and counts what it left out in `particles_dropped_from_linked_views_count` | the farthest emitters' particles are left out first; a boundary emitter keeps its last records in storage order, or its nearest when it sorts; a boundary ribbon keeps its newest joints, head included, as one strip |
 | Instance upload | `ScratchTag::ParticleInstances`, in the frame scratch's `Optional` pool (no floor), one record more than the stream | a partial grant: the instances that do not fit are dropped from the front of the stream, which is the farthest; a ribbon cut there starts at its first kept joint |
+| View block | `ScratchTag::ParticleViewUniforms`, `Optional` pool, 7680 bytes for each view that draws a quad | none of the view's quads and ribbons draw |
 | Drawn mesh particles per frame | `render.particles.max_mesh_instances`, 16384 (512 KiB) | the farthest mesh emitters' particles are left out first, a boundary emitter keeping its last; counted in `ParticleRenderFrame::MeshParticlesOverBudget` |
 | Mesh instance upload | `ScratchTag::ParticleMeshInstances`, `Optional` pool | a partial grant drops from the front of the mesh stream, the farthest |
 | A mesh not resident | — | its particles are not drawn and are counted in `MeshParticlesUnresolved` |
@@ -356,7 +373,7 @@ segment blends over the earlier whatever is nearer.
 | `ParticleMeshesDrawn`, `ParticleMeshDrawCalls`, `ParticleMeshUploadBytes` | `ParticleMeshRenderFeature::OnDraw` |
 | `CpuScope::ParticleExtract` | `DefaultRenderPipeline::ExtractParticles`, quads, ribbons and meshes together |
 | `GpuScope::Particles`, `GpuScope::ParticleMeshes` | the two features' `OnDraw` |
-| `scratch_particle_instances_*`, `scratch_particle_mesh_instances_*` capture columns | the scratch's per-tag counters |
+| `scratch_particle_view_uniforms_*`, `scratch_particle_instances_*`, `scratch_particle_mesh_instances_*` capture columns | the scratch's per-tag counters |
 
 ## Coverage
 
@@ -376,7 +393,9 @@ renders a still effect through `vfx.emit` from the render host
 sparks and untextured half-additive squares. The golden scene
 `particle_emitter` (`GoldenImage.APlacedParticleEmitterDrawsFromItsCookedLevel`)
 draws a placed `ParticleEmitter` from a cooked level, in local space on an
-entity turned a quarter about z.
+entity turned a quarter about z. The golden scene `particle_lit`
+(`GoldenImage.LitSoftParticlesTakeTheScenesLight`) draws still lit quads of three facings with soft edges where they
+meet the floor and walls.
 
 `test/runtime/ParticleRibbonTests.cpp` covers spawn order through expiry and
 block reuse, the strip reaching its emitter, joints and segments through a CPU
@@ -399,8 +418,8 @@ moving emitter and a tumbling chunk move, so extraction tests cover them.
 ## Outstanding limitations
 
 - Quads and ribbons always draw over blended meshes (above).
-- No soft particles: the scene depth is not sampleable in `MainColor`
-  (`docs/deferred.md`, "Soft particles"). Quads and ribbons are unlit.
+- A lit quad takes no shadow and no probe: one in a light's shadow is as bright as out of it
+  (`docs/deferred.md`, "Particles lit by the scene's shadows and probes").
 - Mesh particles are lit by the ambient hemisphere only: no point or spot
   lights, no shadows cast or received, no probes, no materials or normal maps
   (`docs/deferred.md`, "Mesh particles lit by the scene's lights").

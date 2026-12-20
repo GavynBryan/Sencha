@@ -146,7 +146,8 @@ namespace
     // what orders these accesses after the last writes. That needs a first scope
     // naming those writes: TOP_OF_PIPE names no stage, which would leave the
     // dependency empty.
-    ScopeDepth PrepareScopeDepth(VkCommandBuffer cmd, PresentationTarget& target, VkExtent2D extent)
+    ScopeDepth PrepareScopeDepth(VkCommandBuffer cmd, PresentationTarget& target, VkExtent2D extent,
+                                 DepthUse use = DepthUse::Attachment)
     {
         VulkanDepthTarget* depth = target.Depth();
         if (depth == nullptr)
@@ -158,12 +159,12 @@ namespace
             target.DepthLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
         // A rendering scope's attachments have to agree with the layout the image is
-        // actually in, so the whole attachment takes the one DepthAttachmentLayout.
+        // actually in, so the whole attachment takes the one DepthLayoutFor the use.
         const bool hasStencil = depth->HasStencil();
         if (depth->GetImage() != VK_NULL_HANDLE)
         {
-            VulkanBarriers::OrderDepthAttachment(cmd, depth->GetImage(), hasStencil, target.DepthLayout);
-            target.DepthLayout = VulkanBarriers::DepthAttachmentLayout(hasStencil);
+            VulkanBarriers::OrderDepth(cmd, depth->GetImage(), hasStencil, target.DepthLayout, use);
+            target.DepthLayout = VulkanBarriers::DepthLayoutFor(use, hasStencil);
         }
         return { depth->GetView(), depth->GetFormat(), hasStencil && depth->GetView() != VK_NULL_HANDLE };
     }
@@ -541,7 +542,7 @@ RenderFrameResult Renderer::DrawFrameScheduled()
         context.Retirement = Frames.GetRetirement();
         ScenePostState post;
         context.ScenePost = &post;
-        RecordScenePhase(context, presentation);
+        RecordScenePhases(context, presentation);
         RecordPostPhase(context, presentation);
         RecordSwapchainPhases(frame, context, presentation);
     }
@@ -716,9 +717,21 @@ bool Renderer::HasFeatureFor(RenderPhase phase, PresentationId presentation) con
     });
 }
 
-void Renderer::RecordPresentationPhase(const FrameContext& context, RenderPhase phase,
+SceneReads Renderer::BlendedReadsOfScene(PresentationId presentation) const
+{
+    SceneReads reads;
+    for (const BucketEntry& entry : PhaseBuckets[static_cast<size_t>(RenderPhase::Blended)])
+        if (entry.Scope.Presentation == presentation)
+            reads = reads | entry.Feature->ReadsOfScene();
+    return reads;
+}
+
+void Renderer::RecordPresentationPhase(const FrameContext& context, RenderPhase phase, GpuScope timedAs,
                                        PresentationId presentation) const
 {
+    if (!HasFeatureFor(phase, presentation))
+        return;
+    const PhaseTiming timing(Services, context.Cmd, timedAs, presentation == Frames.PrimaryPresentation());
     FrameContext phaseContext = context;
     phaseContext.Phase = phase;
     for (const BucketEntry& entry : PhaseBuckets[static_cast<size_t>(phase)])
@@ -728,12 +741,27 @@ void Renderer::RecordPresentationPhase(const FrameContext& context, RenderPhase 
     }
 }
 
-// The scene in its own target, with depth kept for the phases after it. A
-// presentation with no MainColor feature, as an editor window is, has no target
-// and pays for none. Docs: docs/renderer/frame.md.
-void Renderer::RecordScenePhase(FrameContext& context, const AcquiredPresentation& presentation)
+FrameContext Renderer::WithReadableDepth(const FrameContext& context, const AcquiredPresentation& presentation) const
 {
-    if (!HasFeatureFor(RenderPhase::MainColor, presentation.Id))
+    const ScopeDepth depth =
+        PrepareScopeDepth(context.Cmd, *presentation.Target, presentation.Extent, DepthUse::ReadOnly);
+    FrameContext reading = context;
+    reading.DepthUsage = DepthUse::ReadOnly;
+    reading.DepthView = depth.View;
+    reading.DepthFormat = depth.Format;
+    reading.StencilFormat = depth.HasStencil ? depth.Format : VK_FORMAT_UNDEFINED;
+    if (depth.View != VK_NULL_HANDLE)
+        reading.SceneDepthBindless = presentation.Target->Depth()->AcquireBindless(
+            *Services.Descriptors, Services.Samplers->GetNearestClamp());
+    return reading;
+}
+
+// The scene in its own target, with depth kept for the phases after it. A
+// presentation with no scene feature, as an editor window is, has no target
+// and pays for none. Docs: docs/renderer/frame.md.
+void Renderer::RecordScenePhases(FrameContext& context, const AcquiredPresentation& presentation)
+{
+    if (!HasFeatureFor(RenderPhase::MainColor, presentation.Id) && !HasFeatureFor(RenderPhase::Blended, presentation.Id))
         return;
 
     PresentationTarget& target = *presentation.Target;
@@ -744,39 +772,71 @@ void Renderer::RecordScenePhase(FrameContext& context, const AcquiredPresentatio
         return;
     }
     const ScopeDepth depth = PrepareScopeDepth(context.Cmd, target, presentation.Extent);
+    const SceneReads reads = BlendedReadsOfScene(presentation.Id);
+    if (!reads.Color)
+        target.NoteSceneCopyUnused();
 
     {
         RenderTargetSession session(context.Cmd, *scene);
-        RenderScopeDesc desc;
-        desc.Area.extent = presentation.Extent;
-        desc.Color = { scene->ColorView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, kSceneClear };
-        desc.ColorFormat = kSceneColorFormat;
-        desc.Phase = RenderPhase::MainColor;
-        AttachDepth(desc, depth, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE);
+        {
+            RenderScopeDesc desc;
+            desc.Area.extent = presentation.Extent;
+            desc.Color = { scene->ColorView, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE, kSceneClear };
+            desc.ColorFormat = kSceneColorFormat;
+            AttachDepth(desc, depth, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE);
 
-        RenderScope scope(context, desc);
-        const PhaseTiming timing(Services, context.Cmd, GpuScope::PhaseMainColor,
-                                 presentation.Id == Frames.PrimaryPresentation());
-        RecordPresentationPhase(scope.Context(), RenderPhase::MainColor, presentation.Id);
+            const RenderScope scope(context, desc);
+            RecordPresentationPhase(scope.Context(), RenderPhase::MainColor, GpuScope::PhaseMainColor, presentation.Id);
+            if (!reads.Any())
+                RecordPresentationPhase(scope.Context(), RenderPhase::Blended, GpuScope::PhaseBlended, presentation.Id);
+        }
+        if (reads.Any())
+            RecordBlendedOverScene(context, *scene, reads, presentation);
     }
 
     context.SceneColorBindless = scene->BindlessIndex;
     context.SceneExtent = scene->Extent;
 }
 
+std::uint32_t Renderer::CopySceneColor(const FrameContext& context, const RenderTargetView& scene,
+                                       const AcquiredPresentation& presentation) const
+{
+    const std::optional<RenderTargetView> copy = presentation.Target->AcquireSceneCopy(Services, scene.Extent);
+    if (!copy.has_value())
+        return UINT32_MAX;
+    const PhaseTiming timing(Services, context.Cmd, GpuScope::SceneCopy,
+                             presentation.Id == Frames.PrimaryPresentation());
+    CopyColor(context.Cmd, scene, *copy);
+    return copy->BindlessIndex;
+}
+
+void Renderer::RecordBlendedOverScene(const FrameContext& context, const RenderTargetView& scene, SceneReads reads,
+                                      const AcquiredPresentation& presentation) const
+{
+    VulkanBarriers::OrderColorAttachment(context.Cmd, scene.ColorImage);
+    FrameContext reading = WithReadableDepth(context, presentation);
+    if (reads.Color)
+        reading.SceneColorBindless = CopySceneColor(context, scene, presentation);
+
+    RenderScopeDesc desc;
+    desc.Area.extent = presentation.Extent;
+    desc.Color = { scene.ColorView, VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE, {} };
+    desc.ColorFormat = kSceneColorFormat;
+    AttachDepthToRead(desc, DepthToReadOf(reading));
+
+    const RenderScope scope(reading, desc);
+    RecordPresentationPhase(scope.Context(), RenderPhase::Blended, GpuScope::PhaseBlended, presentation.Id);
+}
+
 void Renderer::RecordPostPhase(const FrameContext& context, const AcquiredPresentation& presentation)
 {
     if (!HasFeatureFor(RenderPhase::Post, presentation.Id))
         return;
-    const PhaseTiming timing(Services, context.Cmd, GpuScope::PhasePost,
-                             presentation.Id == Frames.PrimaryPresentation());
-    // The scene's depth, ordered after its writes, for a feature that tests against it.
-    const ScopeDepth depth = PrepareScopeDepth(context.Cmd, *presentation.Target, presentation.Extent);
-    FrameContext post = context;
-    post.DepthView = depth.View;
-    post.DepthFormat = depth.Format;
-    post.StencilFormat = depth.HasStencil ? depth.Format : VK_FORMAT_UNDEFINED;
-    RecordPresentationPhase(post, RenderPhase::Post, presentation.Id);
+    FrameContext post = WithReadableDepth(context, presentation);
+    // Nothing drew into the depth of a presentation with no scene.
+    if (context.SceneColorBindless == UINT32_MAX)
+        post.SceneDepthBindless = UINT32_MAX;
+    RecordPresentationPhase(post, RenderPhase::Post, GpuScope::PhasePost, presentation.Id);
 }
 
 // Output and the UI phases of one presentation, in one rendering scope. One
@@ -806,7 +866,6 @@ void Renderer::RecordSwapchainPhases(const VulkanFrame& frame, const FrameContex
     VulkanBarriers::TransitionForColorAttachment(frame.CommandBuffer, presentation.Image, image.Layout);
     const ScopeDepth depth = PrepareScopeDepth(frame.CommandBuffer, target, presentation.Extent);
 
-    const bool primary = presentation.Id == Frames.PrimaryPresentation();
     const bool screenWanted = context.ScenePost != nullptr && context.ScenePost->ScreenSourceWanted
         && HasFeatureFor(RenderPhase::Screen, presentation.Id);
     // A source that cannot be made degrades to a frame without screen effects.
@@ -829,14 +888,9 @@ void Renderer::RecordSwapchainPhases(const VulkanFrame& frame, const FrameContex
 
     struct ScopedPhase { RenderPhase Phase; GpuScope Scope; };
     const auto recordInScope = [&](const RenderScopeDesc& scopeDesc, std::span<const ScopedPhase> phases) {
-        RenderScope scope(context, scopeDesc);
+        const RenderScope scope(context, scopeDesc);
         for (const auto& [phase, gpuScope] : phases)
-        {
-            if (PhaseBuckets[static_cast<size_t>(phase)].empty())
-                continue;
-            const PhaseTiming timing(Services, frame.CommandBuffer, gpuScope, primary);
-            RecordPresentationPhase(scope.Context(), phase, presentation.Id);
-        }
+            RecordPresentationPhase(scope.Context(), phase, gpuScope, presentation.Id);
     };
     constexpr ScopedPhase kFramePhases[] = {
         { RenderPhase::Output,             GpuScope::PhaseOutput },
@@ -858,8 +912,7 @@ void Renderer::RecordSwapchainPhases(const VulkanFrame& frame, const FrameContex
             FrameContext screen = context;
             screen.ScreenSourceBindless = screenSource->BindlessIndex;
             screen.TargetView = presentation.View;
-            const PhaseTiming timing(Services, frame.CommandBuffer, GpuScope::PhaseScreen, primary);
-            RecordPresentationPhase(screen, RenderPhase::Screen, presentation.Id);
+            RecordPresentationPhase(screen, RenderPhase::Screen, GpuScope::PhaseScreen, presentation.Id);
         }
         if (HasFeatureFor(RenderPhase::DevelopmentOverlay, presentation.Id))
         {

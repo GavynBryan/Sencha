@@ -1,6 +1,7 @@
 #include <camera/PresentedView.h>
 
 #include <camera/CameraBobState.h>
+#include <camera/CameraClearance.h>
 #include <camera/CameraFovScale.h>
 #include <camera/CameraRightingState.h>
 #include <camera/CameraShake.h>
@@ -41,6 +42,7 @@ std::optional<ResolvedLinkEnd> EndTheEyeIsThrough(const World& world, EntityId r
 PresentedView PresentCameraView(const World& world,
                                 EntityId camera,
                                 const CameraComponent& component,
+                                float aspect,
                                 const Transform3f& placed,
                                 EntityId rig,
                                 const Vec3d& rigAnchor)
@@ -62,6 +64,14 @@ PresentedView PresentCameraView(const World& world,
         .FovYRadians = std::clamp(component.FovYRadians * (fovScale != nullptr ? fovScale->ScaleFor(camera) : 1.0f),
                                   ToRadians(1.0f), ToRadians(179.0f)),
     };
+    const CameraClearance* clearance = world.TryGetIfRegistered<CameraClearance>(camera);
+    const Vec3d moved = view.Pose.Position;
+    if (clearance != nullptr)
+        view.Pose.Position = HoldClear(*clearance,
+                                       NearPlaneReach(component, view.FovYRadians, aspect, view.Pose.Rotation,
+                                                      clearance->Boundary.Normal),
+                                       moved);
+    const bool held = view.Pose.Position != moved;
     const std::optional<ResolvedLinkEnd> entered = EndTheEyeIsThrough(world, rig, rigAnchor, view.Pose.Position);
     if (entered)
     {
@@ -69,7 +79,7 @@ PresentedView PresentCameraView(const World& world,
         view.CarriedThrough = entered->Link->Id;
         view.CarriedOutOf = OtherSide(entered->Side);
     }
-    if (entered || !lean.IsSettled())
+    if (entered || held || !lean.IsSettled())
         view.Offset = MeasuredFrom(placed, view.Pose);
     else if (!offset.IsIdentity())
         view.Offset = CameraViewOffsetTransform(offset);

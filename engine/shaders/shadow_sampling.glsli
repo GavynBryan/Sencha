@@ -8,31 +8,43 @@ layout(set = 2, binding = 3) uniform sampler2D SpotShadowAtlasRaw;
 layout(set = 2, binding = 4) uniform samplerCubeArray PointShadowCubesRaw;
 #endif
 
-float SampleSpotShadow(uint shadowIndex, vec3 worldPosition, vec3 geometricNormal)
-{
-    if (shadowIndex >= frame.SpotShadowCount)
-        return 1.0;
+// Each light type has one function that finds a surface's place in the light's map, and one for each
+// way of reading the map there: Filtered takes several hardware-filtered samples, Single takes one, and
+// Raw the nearest stored depth. `geometricNormal` is a unit vector.
+//
+// The place is found without returning early: a flag returned from branches was 12% of the opaque
+// pass on an Intel iGPU, since the driver then branches on it again.
 
+// Where a surface is in a spot light's tile of the atlas, and its depth there.
+struct SpotShadowPlace
+{
+    bool Covered; // false where the map says nothing, and the surface is lit
+    vec2 AtlasUv;
+    float Depth;
+};
+
+SpotShadowPlace PlaceInSpotShadow(uint shadowIndex, vec3 worldPosition, vec3 geometricNormal)
+{
     GpuSpotShadow shadow = frame.SpotShadows[shadowIndex];
-    // geometricNormal arrives normalized from every caller.
     vec3 receiverPosition = worldPosition
         + geometricNormal * shadow.SamplingParams.x * shadow.SamplingParams.z;
     vec4 clipPosition = shadow.ViewProjection * vec4(receiverPosition, 1.0);
-    if (clipPosition.w <= 0.0)
-        return 1.0;
-
     vec3 projected = clipPosition.xyz / clipPosition.w;
     vec2 logicalUv = projected.xy * 0.5 + 0.5;
-    if (!IsBetweenDepthPlanes(projected.z)
-        || any(lessThan(logicalUv, vec2(0.0)))
-        || any(greaterThan(logicalUv, vec2(1.0))))
-    {
-        return 1.0;
-    }
+    bool covered = clipPosition.w > 0.0 && IsBetweenDepthPlanes(projected.z)
+        && all(greaterThanEqual(logicalUv, vec2(0.0))) && all(lessThanEqual(logicalUv, vec2(1.0)));
+    return SpotShadowPlace(covered, logicalUv * shadow.AtlasScaleBias.xy + shadow.AtlasScaleBias.zw, projected.z);
+}
 
-    vec2 atlasUv = logicalUv * shadow.AtlasScaleBias.xy
-                 + shadow.AtlasScaleBias.zw;
-    float softness = clamp(shadow.SamplingParams.y, 0.5, 4.0);
+float SampleSpotShadowFiltered(uint shadowIndex, vec3 worldPosition, vec3 geometricNormal)
+{
+    if (shadowIndex >= frame.SpotShadowCount)
+        return 1.0;
+    SpotShadowPlace place = PlaceInSpotShadow(shadowIndex, worldPosition, geometricNormal);
+    if (!place.Covered)
+        return 1.0;
+
+    float softness = clamp(frame.SpotShadows[shadowIndex].SamplingParams.y, 0.5, 4.0);
     vec2 atlasTexel = 1.0 / vec2(textureSize(SpotShadowAtlas, 0));
     const float offsets[3] = float[](-1.5, 0.0, 1.5);
     const float weights[3] = float[](1.0, 2.0, 1.0);
@@ -44,59 +56,86 @@ float SampleSpotShadow(uint shadowIndex, vec3 worldPosition, vec3 geometricNorma
         {
             vec2 offset = vec2(offsets[x], offsets[y]) * softness * atlasTexel;
             visibility += weights[x] * weights[y]
-                        * texture(SpotShadowAtlas, vec3(atlasUv + offset, projected.z));
+                        * texture(SpotShadowAtlas, vec3(place.AtlasUv + offset, place.Depth));
         }
     }
     return visibility * (1.0 / 16.0);
 }
 
-float SamplePointShadow(uint shadowIndex, vec3 worldPosition, vec3 geometricNormal)
+float SampleSpotShadowSingle(uint shadowIndex, vec3 worldPosition, vec3 geometricNormal)
 {
-    if (shadowIndex >= frame.PointShadowCount)
+    if (shadowIndex >= frame.SpotShadowCount)
         return 1.0;
+    SpotShadowPlace place = PlaceInSpotShadow(shadowIndex, worldPosition, geometricNormal);
+    return place.Covered ? textureLod(SpotShadowAtlas, vec3(place.AtlasUv, place.Depth), 0.0) : 1.0;
+}
 
+// The way to a surface from a point light, and its depth in the light's cube.
+struct PointShadowPlace
+{
+    bool Covered; // false where the map says nothing, and the surface is lit
+    vec3 Direction;
+    float Depth;
+};
+
+PointShadowPlace PlaceInPointShadow(uint shadowIndex, vec3 worldPosition, vec3 geometricNormal)
+{
     GpuPointShadow shadow = frame.PointShadows[shadowIndex];
     float nearPlane = shadow.Params.x;
     float farPlane = shadow.PositionFar.w;
-    float cubeExtent = float(textureSize(PointShadowCubes, 0).x);
-    float worldTexelSize = (2.0 * farPlane) / cubeExtent;
-    // geometricNormal arrives normalized from every caller.
+    float worldTexelSize = (2.0 * farPlane) / float(textureSize(PointShadowCubes, 0).x);
     vec3 receiverPosition = worldPosition
         + geometricNormal * worldTexelSize * shadow.Params.z;
     vec3 fromLight = receiverPosition - shadow.PositionFar.xyz;
     float majorAxisDistance = max(abs(fromLight.x), max(abs(fromLight.y), abs(fromLight.z)));
-    if (majorAxisDistance <= nearPlane || majorAxisDistance >= farPlane)
+    bool covered = majorAxisDistance > nearPlane && majorAxisDistance < farPlane;
+    return PointShadowPlace(covered, normalize(fromLight), PerspectiveDepth(majorAxisDistance, nearPlane, farPlane));
+}
+
+float SamplePointShadowFiltered(uint shadowIndex, vec3 worldPosition, vec3 geometricNormal)
+{
+    if (shadowIndex >= frame.PointShadowCount)
+        return 1.0;
+    PointShadowPlace place = PlaceInPointShadow(shadowIndex, worldPosition, geometricNormal);
+    if (!place.Covered)
         return 1.0;
 
-    float reference = PerspectiveDepth(majorAxisDistance, nearPlane, farPlane);
-    vec3 direction = normalize(fromLight);
+    vec3 direction = place.Direction;
     vec3 basisAxis = abs(direction.y) < 0.99
         ? vec3(0.0, 1.0, 0.0)
         : vec3(1.0, 0.0, 0.0);
     vec3 tangent = normalize(cross(direction, basisAxis));
     vec3 bitangent = cross(direction, tangent);
-    float filterOffset = clamp(shadow.Params.y, 0.5, 4.0)
+    float filterOffset = clamp(frame.PointShadows[shadowIndex].Params.y, 0.5, 4.0)
                        * 2.0 / float(textureSize(PointShadowCubes, 0).x);
 
     vec4 cubeCoordinate = vec4(direction, float(shadowIndex));
-    float visibility = texture(PointShadowCubes, cubeCoordinate, reference);
+    float visibility = texture(PointShadowCubes, cubeCoordinate, place.Depth);
     visibility += texture(
         PointShadowCubes,
         vec4(normalize(direction + tangent * filterOffset), float(shadowIndex)),
-        reference);
+        place.Depth);
     visibility += texture(
         PointShadowCubes,
         vec4(normalize(direction - tangent * filterOffset), float(shadowIndex)),
-        reference);
+        place.Depth);
     visibility += texture(
         PointShadowCubes,
         vec4(normalize(direction + bitangent * filterOffset), float(shadowIndex)),
-        reference);
+        place.Depth);
     visibility += texture(
         PointShadowCubes,
         vec4(normalize(direction - bitangent * filterOffset), float(shadowIndex)),
-        reference);
+        place.Depth);
     return visibility * 0.2;
+}
+
+float SamplePointShadowSingle(uint shadowIndex, vec3 worldPosition, vec3 geometricNormal)
+{
+    if (shadowIndex >= frame.PointShadowCount)
+        return 1.0;
+    PointShadowPlace place = PlaceInPointShadow(shadowIndex, worldPosition, geometricNormal);
+    return place.Covered ? texture(PointShadowCubes, vec4(place.Direction, float(shadowIndex)), place.Depth) : 1.0;
 }
 
 #ifdef SENCHA_DEBUG_VIEWS
@@ -104,57 +143,28 @@ float SampleSpotShadowRaw(uint shadowIndex, vec3 worldPosition, vec3 geometricNo
 {
     if (shadowIndex >= frame.SpotShadowCount)
         return 1.0;
-
-    GpuSpotShadow shadow = frame.SpotShadows[shadowIndex];
-    vec3 receiverPosition = worldPosition
-        + normalize(geometricNormal) * shadow.SamplingParams.x * shadow.SamplingParams.z;
-    vec4 clipPosition = shadow.ViewProjection * vec4(receiverPosition, 1.0);
-    if (clipPosition.w <= 0.0)
+    SpotShadowPlace place = PlaceInSpotShadow(shadowIndex, worldPosition, geometricNormal);
+    if (!place.Covered)
         return 1.0;
 
-    vec3 projected = clipPosition.xyz / clipPosition.w;
-    vec2 logicalUv = projected.xy * 0.5 + 0.5;
-    if (!IsBetweenDepthPlanes(projected.z)
-        || any(lessThan(logicalUv, vec2(0.0)))
-        || any(greaterThan(logicalUv, vec2(1.0))))
-    {
-        return 1.0;
-    }
-
-    vec2 atlasUv = logicalUv * shadow.AtlasScaleBias.xy
-                 + shadow.AtlasScaleBias.zw;
-    ivec2 atlasSize = textureSize(SpotShadowAtlasRaw, 0);
-    ivec2 tileMin = ivec2(shadow.AtlasScaleBias.zw * vec2(atlasSize));
-    ivec2 tileMax = ivec2(
-        (shadow.AtlasScaleBias.zw + shadow.AtlasScaleBias.xy)
-        * vec2(atlasSize)) - ivec2(1);
-    ivec2 texel = clamp(ivec2(atlasUv * vec2(atlasSize)), tileMin, tileMax);
+    vec4 scaleBias = frame.SpotShadows[shadowIndex].AtlasScaleBias;
+    vec2 atlasSize = vec2(textureSize(SpotShadowAtlasRaw, 0));
+    ivec2 tileMin = ivec2(scaleBias.zw * atlasSize);
+    ivec2 tileMax = ivec2((scaleBias.zw + scaleBias.xy) * atlasSize) - ivec2(1);
+    ivec2 texel = clamp(ivec2(place.AtlasUv * atlasSize), tileMin, tileMax);
     float storedDepth = texelFetch(SpotShadowAtlasRaw, texel, 0).r;
-    return IsAtLeastAsNear(projected.z, storedDepth) ? 1.0 : 0.0;
+    return IsAtLeastAsNear(place.Depth, storedDepth) ? 1.0 : 0.0;
 }
 
 float SamplePointShadowRaw(uint shadowIndex, vec3 worldPosition, vec3 geometricNormal)
 {
     if (shadowIndex >= frame.PointShadowCount)
         return 1.0;
-
-    GpuPointShadow shadow = frame.PointShadows[shadowIndex];
-    float nearPlane = shadow.Params.x;
-    float farPlane = shadow.PositionFar.w;
-    float worldTexelSize = (2.0 * farPlane)
-                         / float(textureSize(PointShadowCubesRaw, 0).x);
-    vec3 receiverPosition = worldPosition
-        + normalize(geometricNormal) * worldTexelSize * shadow.Params.z;
-    vec3 fromLight = receiverPosition - shadow.PositionFar.xyz;
-    float majorAxisDistance = max(
-        abs(fromLight.x), max(abs(fromLight.y), abs(fromLight.z)));
-    if (majorAxisDistance <= nearPlane || majorAxisDistance >= farPlane)
+    PointShadowPlace place = PlaceInPointShadow(shadowIndex, worldPosition, geometricNormal);
+    if (!place.Covered)
         return 1.0;
 
-    float reference = PerspectiveDepth(majorAxisDistance, nearPlane, farPlane);
-    float storedDepth = textureLod(
-        PointShadowCubesRaw,
-        vec4(normalize(fromLight), float(shadowIndex)), 0.0).r;
-    return IsAtLeastAsNear(reference, storedDepth) ? 1.0 : 0.0;
+    float storedDepth = textureLod(PointShadowCubesRaw, vec4(place.Direction, float(shadowIndex)), 0.0).r;
+    return IsAtLeastAsNear(place.Depth, storedDepth) ? 1.0 : 0.0;
 }
 #endif

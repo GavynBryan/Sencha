@@ -6,7 +6,7 @@
 #include <ecs/WorldComponentSchema.h>
 #include <input/InputActionSource.h>
 #include <input/InputActionState.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/LocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/JumpState.h>
 #include <movement/LocomotionMode.h>
@@ -188,7 +188,7 @@ namespace
         CharacterMoverPool Movers{ Physics };
         MovementTuningResolutionSystem Tuning{ DataAssets };
 
-        FreeLocomotionSystem Locomotion;
+        LocomotionSystem Locomotion;
         JumpExecutionSystem Jump;
         MotionCompositionSystem Composition;
 

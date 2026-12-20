@@ -15,6 +15,7 @@ body that moves:
 | `asleep` | a dynamic body that does not move until something touches it |
 | `motion_quality` | `swept` (the default) or `discrete`; see "Motion quality" |
 | `max_speed` | metres per second, shown as Speed limit: the fastest a dynamic body goes, whatever threw it or however far it falls. The whole speed is held, so its direction is kept. 500 by default, which is the backend's own limit; a negative value is zero. Read when the body is made, as the damping is |
+| `buoyancy` | how a dynamic body behaves in fluid: above 1 it floats, below 1 it sinks, 0.8 by default (`docs/physics/fluid-volumes.md`, "What it does to a body") |
 
 Every field has a default, so a level authors only what it changes:
 `"RigidBody": {"motion": "dynamic"}` is a crate that falls. Kyusu offers the

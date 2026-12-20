@@ -69,9 +69,26 @@ struct MovementModeProfile
     std::vector<MovementProfileLayer> Layers;
 };
 
+// How a character swims. Every fraction is an Immersion: how much of its height is under.
+struct SwimTuning
+{
+    // Swims from here down, whatever it stands on.
+    float EnterImmersion = 0.7f;
+    // Swims on until it is this shallow.
+    float LeaveImmersion = 0.55f;
+    // Where it settles at rest while any of it is out. Wholly under it keeps its depth, or sinks
+    // if this is over one.
+    float FloatImmersion = 0.8f;
+    // Metres over the surface of the highest ledge it climbs onto while a jump is held. Reached
+    // under the swim mode's gravity, so a profile gives the mode the gravity of the air.
+    float ClimbOutHeight = 0.3f;
+};
+
 struct CompiledMovementProfile
 {
     std::string Name;
+    // Absent: the character does not swim, and walks on the bottom.
+    std::optional<SwimTuning> Swim;
     std::vector<MovementProfileLayer> Layers;
     std::vector<MovementModeProfile> Modes;
 };

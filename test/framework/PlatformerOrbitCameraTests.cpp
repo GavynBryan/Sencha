@@ -10,6 +10,7 @@
 
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <movement/SteerAlong.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
@@ -105,14 +106,19 @@ TEST(PlatformerOrbitCamera, APawnCrossingWithTheStickHeldKeepsRunningTheWayItRan
     FollowRelocations(orbit, body.Entities, body.Entity);
 
     // The orbit at yaw zero looks along -Z, so up on the stick runs into the room's aperture.
-    const Vec3d before = CameraRelativeWish(orbit.Yaw, Vec2d{ 0.0f, 1.0f });
+    const auto wish = [&] {
+        MovementIntent intent;
+        SteerAlong(intent, SteeringAimOf(orbit), Vec2d{ 0.0f, 1.0f });
+        return intent.WishDir;
+    };
+    const Vec3d before = wish();
     ASSERT_TRUE(Near(before, Vec3d(0.0f, 0.0f, -1.0f)));
     const Vec3d crossedAt(0.0f, 1.0f, -0.2f);
     const Transform3f cameraBefore = OrbitCameraPose(Vec3d(0.0f, 1.0f, 0.3f), { orbit.Yaw, 0.0f }, 6.0f, links);
 
     body.Relocate(door.AToB);
     FollowRelocations(orbit, body.Entities, body.Entity);
-    const Vec3d after = CameraRelativeWish(orbit.Yaw, Vec2d{ 0.0f, 1.0f });
+    const Vec3d after = wish();
     EXPECT_TRUE(Near(after, door.AToB.Rotation.RotateVector(before)));
     EXPECT_TRUE(Near(after, Vec3d(-1.0f, 0.0f, 0.0f))) << "on, away from the hall's aperture";
 

@@ -46,6 +46,7 @@ struct DeferredImageDestroy
     VkDevice      Device     = VK_NULL_HANDLE;
     VmaAllocator  Allocator  = VK_NULL_HANDLE;
     VkImageView   View       = VK_NULL_HANDLE;
+    VkImageView   DepthOnlyView = VK_NULL_HANDLE;
     VkImage       Image      = VK_NULL_HANDLE;
     VmaAllocation Allocation = VK_NULL_HANDLE;
 };

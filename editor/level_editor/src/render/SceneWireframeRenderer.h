@@ -18,7 +18,7 @@ struct EditorOverlayState;
 // The Wireframe brush body strategy over a queue builder's retained draw set:
 // each brush entity's distinct meshes are drawn as instanced line lists over
 // the entity's retained placements, so a frame copies edge topology and
-// matrices and transforms nothing. The wireframe twin of SceneSolidRenderer;
+// matrices and transforms nothing. The wireframe twin of the solid queues;
 // the immediate WireframeRenderer remains only where no builder exists.
 //=============================================================================
 class SceneWireframeRenderer : public IBrushBodyRenderer

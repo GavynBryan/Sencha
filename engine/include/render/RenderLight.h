@@ -81,3 +81,13 @@ struct RenderLightSet
         (void)Add(MakeSpotGpuLight(position, direction, light));
     }
 };
+
+// A debug view's blended meshes write depth, so nothing may read the scene's while one is up.
+[[nodiscard]] inline bool DrawsDebugView([[maybe_unused]] const RenderLightSet& lights)
+{
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    return lights.DebugView != RenderDebugView::None;
+#else
+    return false;
+#endif
+}

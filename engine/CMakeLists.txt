@@ -38,6 +38,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/AudioCaptionComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/AudioSourceComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraBob.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraClearance.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraExclusion.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraSubject.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraTilt.h"
@@ -85,6 +86,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/CharacterMoverLink.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/CharacterMoverSuspended.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/Collider.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/FluidVolume.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/HitRegion.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/PhysicsBodyLink.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/PhysicsJoint.h"
@@ -390,6 +392,96 @@ if(SENCHA_ENABLE_VULKAN)
         OUT_HEADER _sencha_fade_frag_header
     )
     sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_submerged.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _sencha_submerged_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_sencha_submerged_frag_spv}"
+        VAR_NAME kSenchaSubmergedFragSpv
+        OUT_HEADER _sencha_submerged_frag_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_film.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _sencha_fluid_film_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_sencha_fluid_film_frag_spv}"
+        VAR_NAME kSenchaFluidFilmFragSpv
+        OUT_HEADER _sencha_fluid_film_frag_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_mask.vert.glsl"
+        STAGE vert
+        OUTPUT_SPV _fluid_ripple_mask_vert_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_fluid_ripple_mask_vert_spv}"
+        VAR_NAME kFluidRippleMaskVertSpv
+        OUT_HEADER _fluid_ripple_mask_vert_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_mask.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _fluid_ripple_mask_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_fluid_ripple_mask_frag_spv}"
+        VAR_NAME kFluidRippleMaskFragSpv
+        OUT_HEADER _fluid_ripple_mask_frag_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_step.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _fluid_ripple_step_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_fluid_ripple_step_frag_spv}"
+        VAR_NAME kFluidRippleStepFragSpv
+        OUT_HEADER _fluid_ripple_step_frag_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_dip.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _fluid_ripple_dip_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_fluid_ripple_dip_frag_spv}"
+        VAR_NAME kFluidRippleDipFragSpv
+        OUT_HEADER _fluid_ripple_dip_frag_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_map.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _fluid_ripple_map_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_fluid_ripple_map_frag_spv}"
+        VAR_NAME kFluidRippleMapFragSpv
+        OUT_HEADER _fluid_ripple_map_frag_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_surface.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _sencha_fluid_surface_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_sencha_fluid_surface_frag_spv}"
+        VAR_NAME kSenchaFluidSurfaceFragSpv
+        OUT_HEADER _sencha_fluid_surface_frag_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_surface.vert.glsl"
+        STAGE vert
+        OUTPUT_SPV _sencha_fluid_surface_vert_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_sencha_fluid_surface_vert_spv}"
+        VAR_NAME kSenchaFluidSurfaceVertSpv
+        OUT_HEADER _sencha_fluid_surface_vert_header
+    )
+    sencha_compile_shader(
         SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_crt.frag.glsl"
         STAGE frag
         OUTPUT_SPV _sencha_crt_frag_spv
@@ -522,6 +614,7 @@ if(SENCHA_ENABLE_VULKAN)
         "mesh_forward.vert.glsl|vert|kMeshForwardVert"
         "outline_mask.vert.glsl|vert|kOutlineMaskVert"
         "shadow_depth.vert.glsl|vert|kShadowDepthVert"
+        "sencha_fluid_surface.vert.glsl|vert|kSenchaFluidSurfaceVert"
         "mesh_forward.frag.glsl|frag|kMeshForwardFrag"
         "outline_mask.frag.glsl|frag|kOutlineMaskFrag"
         "shadow_depth.frag.glsl|frag|kShadowDepthFrag"
@@ -608,6 +701,15 @@ if(SENCHA_ENABLE_VULKAN)
         "${_fullscreen_vert_header}"
         "${_output_present_frag_header}"
         "${_sencha_fade_frag_header}"
+        "${_sencha_submerged_frag_header}"
+        "${_sencha_fluid_film_frag_header}"
+        "${_fluid_ripple_mask_vert_header}"
+        "${_fluid_ripple_mask_frag_header}"
+        "${_fluid_ripple_step_frag_header}"
+        "${_fluid_ripple_dip_frag_header}"
+        "${_fluid_ripple_map_frag_header}"
+        "${_sencha_fluid_surface_frag_header}"
+        "${_sencha_fluid_surface_vert_header}"
         "${_sencha_crt_frag_header}"
         "${_outline_mask_vert_header}"
         "${_outline_mask_frag_header}"
@@ -729,7 +831,7 @@ target_compile_definitions(sencha_engine PRIVATE
     SENCHA_ENGINE_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 
 # Cooked ahead of time and committed, because a shipping build has no cooker in
-# it: re-cook with `ctest -R CookEngineUiContent` after editing the sources.
+# it: re-cook with `ctest -R CookEngineContent` after editing the sources.
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/"
         DESTINATION share/sencha/content)
 
@@ -1173,7 +1275,14 @@ endif()
 set(_engine_module_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_effect.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_view.glsli"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material.glsli")
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material_values.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_vertex.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_position.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_instance.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/eye_relative_position.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_behind.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_depth.glsli")
 
 # --- Game-module ABI fingerprint ---
 # Compiled into the engine and into every module, so the loader refuses a module built

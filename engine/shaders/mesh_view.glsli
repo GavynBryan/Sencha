@@ -77,13 +77,14 @@ layout(set = 0, binding = 0) uniform MeshView
     vec4 ViewPositionTime;  // w: CameraRenderData::TimeSeconds, what materials animate on
     vec4 AmbientSky;
     vec4 AmbientGround;
+    vec4 SceneDepthTerms; // DepthTermsOf the view's projection
     float DiffuseWrap;
     float MinAmbient;
     float ShadowDarkness;
     uint BakedDirectEnabled; // 1 = add the baked-static-direct vertex term.
     uint LightCount;
     uint LightImageCount;
-    uint LightPad1;
+    uint SceneColorIndex;  // a copy of the opaque scene, while a blended surface may sample it; else 0xFFFFFFFF
     uint LightPad2;
     GpuLight Lights[MAX_LIGHTS];
     uint SpotShadowCount;
@@ -103,8 +104,10 @@ layout(set = 0, binding = 0) uniform MeshView
     GpuProbeVolume ProbeVolumes[MAX_PROBE_VOLUMES];
     uint DebugView;
     uint OutlineStyleSlot; // the outline mask pass's slot; 0 in every other pass
-    uint DebugViewPad1;
-    uint DebugViewPad2;
+    uint SceneDepthIndex;  // the scene's depth, while a blended surface may sample it; else 0xFFFFFFFF
+    uint FluidRippleIndex; // the waves on fluids near the eye; 0xFFFFFFFF while there are none
+    vec4 FluidRippleU;     // a world point's place in it, from 0 to 1, is its product with these
+    vec4 FluidRippleV;
     GpuLightImage LightImages[MAX_LIGHT_IMAGES];
     OpeningCut OpeningCuts[MAX_OPENING_CUTS];
 } frame;

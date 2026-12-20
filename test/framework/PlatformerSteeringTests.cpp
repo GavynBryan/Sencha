@@ -1,33 +1,37 @@
 #include <gtest/gtest.h>
 
 #include "CameraRelativeSteeringSystem.h"
+#include "OrbitCameraSystem.h"
+
+#include <movement/SteerAlong.h>
 
 #include <cmath>
 #include <numbers>
 
 // The platformer's steering rule, on its own: up on the stick runs away from
 // the camera, and the body faces where it runs.
-TEST(PlatformerSteering, UpRunsAwayFromTheCamera)
+TEST(PlatformerSteering, UpRunsAwayFromTheCameraWhicheverWayItIsTurned)
 {
-    const Vec3d wish = CameraRelativeWish(0.0f, Vec2d{ 0.0f, 1.0f });
-    EXPECT_NEAR(wish.X, 0.0f, 1e-5f);
-    EXPECT_NEAR(wish.Z, -1.0f, 1e-5f) << "forward is -Z";
-    EXPECT_NEAR(wish.Y, 0.0f, 1e-5f) << "steering is planar";
+    OrbitCameraState orbit;
+    MovementIntent intent;
+    SteerAlong(intent, SteeringAimOf(orbit), Vec2d{ 0.0f, 1.0f });
+    EXPECT_NEAR(intent.WishDir.Z, -1.0f, 1e-5f) << "forward is -Z";
+
+    orbit.Yaw = std::numbers::pi_v<float> * 0.5f;
+    SteerAlong(intent, SteeringAimOf(orbit), Vec2d{ 0.0f, 1.0f });
+    EXPECT_NEAR(intent.WishDir.X, -1.0f, 1e-5f);
+    EXPECT_NEAR(intent.WishDir.Z, 0.0f, 1e-5f);
 }
 
-TEST(PlatformerSteering, TurningTheCameraTurnsTheWish)
+TEST(PlatformerSteering, ASwimmerSeenFromTheUsualHeightSwimsLevel)
 {
-    const float quarter = std::numbers::pi_v<float> * 0.5f;
-    const Vec3d wish = CameraRelativeWish(quarter, Vec2d{ 0.0f, 1.0f });
-    // A camera turned a quarter turn about up sends "forward" along -X.
-    EXPECT_NEAR(wish.X, -1.0f, 1e-5f);
-    EXPECT_NEAR(wish.Z, 0.0f, 1e-5f);
-}
-
-TEST(PlatformerSteering, ADiagonalIsClampedToUnitLength)
-{
-    const Vec3d wish = CameraRelativeWish(0.0f, Vec2d{ 1.0f, 1.0f });
-    EXPECT_NEAR(wish.Magnitude(), 1.0f, 1e-5f);
+    OrbitCameraState orbit;
+    MovementIntent intent;
+    SteerAlong(intent, SteeringAimOf(orbit), Vec2d{ 0.0f, 1.0f });
+    EXPECT_EQ(intent.WishRise, 0.0f);
+    orbit.Pitch = orbit.MinPitch;
+    SteerAlong(intent, SteeringAimOf(orbit), Vec2d{ 0.0f, 1.0f });
+    EXPECT_LT(intent.WishRise, -0.5f) << "a camera from above sends it down";
 }
 
 TEST(PlatformerSteering, TheBodyFacesWhereItRuns)

@@ -23,17 +23,21 @@ LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t s
 {
     constexpr std::uint64_t vertex = GpuFrameScratch::kVertexAlignment;
     LinkedViewScratchNeeds needs;
-    // The uniform block starts on its own alignment, after streams that end on a vertex alignment.
+    // A uniform block starts on its own alignment, after streams that end on a vertex alignment.
     const std::uint64_t padding = uniformAlignment > vertex ? uniformAlignment - vertex : 0;
-    needs.Essential[PoolIndex(ScratchTag::ForwardViewUniforms)] =
-        AlignUp(sizeof(MeshViewUniforms), uniformAlignment) + padding;
+    // The opaque half, then the blended one: a block and an instance stream each.
+    const std::size_t blended = view.Queue.Transparent().size();
+    const std::uint64_t halves = blended > 0 ? 2 : 1;
+    const std::uint64_t block = AlignUp(sizeof(MeshViewUniforms), uniformAlignment) + padding;
+    needs.Essential[PoolIndex(ScratchTag::ForwardViewUniforms)] = halves * block;
     needs.Essential[PoolIndex(ScratchTag::ForwardInstanceData)] =
-        AlignUp((view.Queue.Opaque().size() + view.Queue.Transparent().size()) * sizeof(MeshInstanceData), vertex);
+        AlignUp(view.Queue.Opaque().size() * sizeof(MeshInstanceData), vertex)
+        + AlignUp(blended * sizeof(MeshInstanceData), vertex);
     needs.Essential[PoolIndex(ScratchTag::LinkedViewSurfaces)] +=
         AlignUp(surfaces * sizeof(LinkedViewSurfaceInstance), vertex);
     const std::size_t particles = view.Particles.Instances.empty() ? 0 : view.Particles.Instances.size() + 1;
     needs.Optional[PoolIndex(ScratchTag::ParticleInstances)] =
-        AlignUp(particles * sizeof(ParticleRenderInstance), vertex)
+        (particles > 0 ? block : 0) + AlignUp(particles * sizeof(ParticleRenderInstance), vertex)
         + AlignUp(view.Particles.MeshInstances.size() * sizeof(ParticleMeshInstance), vertex);
     return needs;
 }

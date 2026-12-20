@@ -61,6 +61,12 @@ CharacterController
     return std::max(0.0f, shape.Height * 0.5f - shape.Radius);
 }
 
+// From its centre to its head or its feet. A capsule is never shorter than it is wide.
+[[nodiscard]] inline float CapsuleHalfHeight(const CharacterController& shape)
+{
+    return CapsuleHalfSegment(shape) + shape.Radius;
+}
+
 template <>
 struct ComponentHoldsPlacement<CharacterController>
 {

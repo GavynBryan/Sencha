@@ -64,6 +64,7 @@ SceneRenderQueueBuilder::SceneRenderQueueBuilder(AssetSystem& assets,
     , SkinnedMeshes(skinnedMeshes)
     , Logging(logging)
     , Log(logging.GetLogger<SceneRenderQueueBuilder>())
+    , FluidSurfaces(bakes)
 {
 }
 
@@ -73,7 +74,8 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
 {
     const EditorScene& scene = document.GetScene();
     const bool changed = Draws.Refresh(scene, Bakes, document.GetDefaultMaterial());
-    if (changed || EmittedVersion != Draws.Version())
+    const bool surfacesChanged = FluidSurfaces.Refresh(scene, document.GetDefaultMaterial());
+    if (changed || surfacesChanged || EmittedVersion != Draws.Version())
     {
         EmitBrushQueue();
         RebuildBrushCasters(document);
@@ -143,6 +145,17 @@ void SceneRenderQueueBuilder::EmitBrushQueue()
                 EmitMeshSections(instance, *mesh, drawMesh.SlotMaterials, Materials, Brushes);
             }
         }
+    }
+    for (const FluidSurfaceDraws::Surface& surface : FluidSurfaces.Surfaces())
+    {
+        const GpuStaticMesh* mesh = Meshes.Get(surface.Baked.Handle);
+        if (mesh == nullptr)
+            continue;
+        MeshDrawInstance instance;
+        instance.Mesh = surface.Baked.Handle;
+        instance.WorldMatrix = surface.World;
+        instance.WorldBounds = surface.WorldBounds;
+        EmitMeshSections(instance, *mesh, surface.Baked.SlotMaterials, Materials, Brushes);
     }
     Brushes.SortOpaque();
 }

@@ -1,5 +1,8 @@
 #include <profiling/RenderInstrumentation.h>
 
+#include <array>
+#include <cstddef>
+
 const char* ToString(RenderProfileMode mode)
 {
     switch (mode)
@@ -12,27 +15,35 @@ const char* ToString(RenderProfileMode mode)
     return "off";
 }
 
+namespace
+{
+// In GpuScope's order.
+constexpr std::array kGpuScopeNames{
+    "Phase/Offscreen",
+    "Phase/MainColor",
+    "Phase/Blended",
+    "Phase/Post",
+    "Phase/Output",
+    "Phase/ApplicationUi",
+    "Phase/DevelopmentOverlay",
+    "Phase/Screen",
+    "Shadow/Views",
+    "Skin/Pose",
+    "Forward/Opaque",
+    "Ui/Textures",
+    "Particles",
+    "ParticleMeshes",
+    "LinkedViews",
+    "FluidRipples",
+    "SceneCopy",
+};
+static_assert(kGpuScopeNames.size() == static_cast<std::size_t>(GpuScope::Count));
+}
+
 const char* ToString(GpuScope scope)
 {
-    switch (scope)
-    {
-    case GpuScope::PhaseOffscreen:  return "Phase/Offscreen";
-    case GpuScope::PhaseMainColor:  return "Phase/MainColor";
-    case GpuScope::PhasePost:       return "Phase/Post";
-    case GpuScope::PhaseOutput:     return "Phase/Output";
-    case GpuScope::PhaseApplicationUi: return "Phase/ApplicationUi";
-    case GpuScope::PhaseDevelopmentOverlay: return "Phase/DevelopmentOverlay";
-    case GpuScope::PhaseScreen: return "Phase/Screen";
-    case GpuScope::ShadowViews: return "Shadow/Views";
-    case GpuScope::SkinPose:    return "Skin/Pose";
-    case GpuScope::ForwardOpaque:   return "Forward/Opaque";
-    case GpuScope::UiTextures:      return "Ui/Textures";
-    case GpuScope::Particles:       return "Particles";
-    case GpuScope::ParticleMeshes:  return "ParticleMeshes";
-    case GpuScope::LinkedViews:     return "LinkedViews";
-    case GpuScope::Count:           break;
-    }
-    return "?";
+    const auto index = static_cast<std::size_t>(scope);
+    return index < kGpuScopeNames.size() ? kGpuScopeNames[index] : "?";
 }
 
 bool ParseRenderProfileMode(std::string_view name, RenderProfileMode& mode)

@@ -1,3 +1,5 @@
+#include "../support/ShadowPawn.h"
+
 #include <gtest/gtest.h>
 
 #include <ecs/StoragePartitionSet.h>
@@ -5,7 +7,7 @@
 #include <ecs/WorldComponentSchema.h>
 #include <movement/CharacterTickStep.h>
 #include <movement/CrouchStep.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/LocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/JumpState.h>
 #include <movement/LocomotionMode.h>
@@ -15,6 +17,7 @@
 #include <movement/components/MovementTuning.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementRegistration.h>
+#include <movement/MovementTuningResolutionSystem.h>
 #include <net/ClientPrediction.h>
 #include <prediction/PawnStateReplay.h>
 #include <physics/CharacterMoverPool.h>
@@ -31,6 +34,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 #include <vector>
 
 //=============================================================================
@@ -120,10 +124,13 @@ namespace
         // shadow whatever the engine's components say they resume from.
         ReplicationLayout Layout;
         PhysicsWorld Physics;
+        // Outlives the world, whose binding cache holds leases into it.
+        DataAssetCache DataAssets;
         World Entities;
         CharacterMoverPool Movers{ Physics };
 
-        FreeLocomotionSystem Locomotion;
+        MovementTuningResolutionSystem Tuning{ DataAssets };
+        LocomotionSystem Locomotion;
         JumpExecutionSystem Jump;
         MotionCompositionSystem Composition;
         EntityId Pawn;
@@ -161,6 +168,7 @@ namespace
         void Tick(const MovementIntent& intent)
         {
             *Entities.TryGet<MovementIntent>(Pawn) = intent;
+            Tuning.Step(Entities);
             StepCrouch(Entities, &Movers, Pawn, intent.Crouch, kDt);
             Locomotion.Step(Entities, kDt);
             Jump.Step(Entities, kDt);
@@ -197,29 +205,9 @@ namespace
         return script;
     }
 
-    // Copies one machine's pawn state into a prediction's shadow, the way a
-    // snapshot carrying that state would: every component the table calls
-    // predicted, so this cannot fall behind the set the runtime uses.
-    void ShadowPawn(ClientPrediction& prediction, const Machine& machine,
-                    EntityId pawn)
+    void ShadowPawn(ClientPrediction& prediction, const Machine& machine, EntityId pawn)
     {
-        const World& world = machine.Entities;
-        for (const ReplicatedComponent& component : machine.Layout.Components())
-        {
-            if (!component.Predicted)
-                continue;
-
-            const ComponentId column = world.GetComponentIdByType(component.Type);
-            if (!world.HasComponent(pawn, column))
-                continue;
-
-            const std::span<std::byte> bytes =
-                prediction.AuthoritativeBytes(component.Type);
-            ASSERT_EQ(bytes.size(), component.Size);
-            std::memcpy(bytes.data(), world.GetComponentRaw(pawn, column),
-                        component.Size);
-            prediction.MarkSeen(component.Type);
-        }
+        ::ShadowPawn(prediction, machine.Layout, machine.Entities, pawn);
     }
 
     // A prediction bound to a machine's table and pointed at its pawn.
@@ -360,6 +348,84 @@ TEST(PawnStateReplay, ACrouchIsTakenUpAgainFromWhereverTheAuthorityHadIt)
             SCOPED_TRACE(answered);
             replaysAs(underASlab, answered);
         }
+}
+
+// Grips on the ground and coasts in the air, so a tick stepped with the other's tuning
+// ends somewhere else.
+TEST(PawnStateReplay, EachTickHasTheTuningOfWhereItStands)
+{
+    constexpr std::uint64_t kFirstTick = 1000;
+    constexpr std::size_t kTicks = PawnCommandRing::kDepth - 4;
+    const std::vector<PawnCommandTick> script = ScriptedRun(kFirstTick, kTicks);
+    const auto author = [](Machine& machine) {
+        auto profile = std::make_shared<CompiledMovementProfile>();
+        MovementProfileLayer ground;
+        ground.Set.Friction = 12.0f;
+        MovementProfileLayer air;
+        air.When.Support = MovementSupportCondition::None;
+        air.Set.Friction = 0.0f;
+        air.Set.Acceleration = 1.0f;
+        profile->Layers = { ground, air };
+        machine.Entities.AddComponent<MovementTuningSource>(
+            machine.Pawn, MovementTuningSource{ MovementProfileHandle{ machine.DataAssets.Register(
+                              "test/ground_and_air", "movement.profile", std::move(profile)) } });
+        machine.Tuning.Step(machine.Entities);
+    };
+
+    Machine live;
+    author(live);
+    std::size_t grounded = 0;
+    for (const PawnCommandTick& record : script)
+    {
+        live.Tick(record.Intent);
+        grounded += std::as_const(live.Entities).TryGet<SupportState>(live.Pawn)->Kind == SupportKind::Stable;
+    }
+    ASSERT_GT(grounded, 0u);
+    ASSERT_LT(grounded, kTicks) << "the run has to cross between the two layers";
+
+    Machine replayed;
+    author(replayed);
+    ClientPrediction prediction = PredictingPawn(replayed);
+    ShadowPawn(prediction, replayed, replayed.Pawn);
+    for (const PawnCommandTick& record : script)
+        prediction.Commands().Push(record);
+
+    EXPECT_EQ(ReplayPawnState(RequestFor(replayed, prediction, kFirstTick - 1)).TicksReplayed, kTicks);
+    EXPECT_EQ(replayed.Position(), live.Position());
+}
+
+TEST(PawnStateReplay, AModeWithAStepIsReplayedUnderItsOwnRules)
+{
+    constexpr std::uint64_t kFirstTick = 1000;
+    constexpr std::size_t kTicks = 20;
+    const std::vector<PawnCommandTick> script = ScriptedRun(kFirstTick, kTicks);
+    const auto driftOnly = [](Machine& machine) {
+        const LocomotionModeId drift = machine.Entities.GetResource<LocomotionModeRegistry>().Register(
+            "movement.mode.drift", [](const World&, EntityId, const LocomotionStepInput& input) {
+                return LocomotionOutput{ .Velocity = input.Intent.WishDir * 2.0f, .GravityScale = 0.0f };
+            });
+        machine.Entities.TryGet<CharacterMovement>(machine.Pawn)->Mode = drift;
+    };
+
+    Machine live;
+    driftOnly(live);
+    const float startHeight = live.Position().Y;
+    for (const PawnCommandTick& record : script)
+        live.Tick(record.Intent);
+
+    Machine replayed;
+    driftOnly(replayed);
+    ClientPrediction prediction = PredictingPawn(replayed);
+    ShadowPawn(prediction, replayed, replayed.Pawn);
+    for (const PawnCommandTick& record : script)
+        prediction.Commands().Push(record);
+
+    const PawnReplayResult result = ReplayPawnState(RequestFor(replayed, prediction, kFirstTick - 1));
+    EXPECT_FALSE(result.Snapped);
+    EXPECT_EQ(result.TicksReplayed, kTicks);
+    EXPECT_EQ(replayed.Position(), live.Position());
+    EXPECT_GT(replayed.Position().X, 0.0f);
+    EXPECT_FLOAT_EQ(replayed.Position().Y, startHeight) << "the free mode would have fallen";
 }
 
 // The control for the test above: if the two paths were agreeing for some

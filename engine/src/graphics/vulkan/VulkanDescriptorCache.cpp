@@ -124,7 +124,7 @@ bool VulkanDescriptorCache::CreatePoolAndLayouts()
         binding.binding = kBindlessImageBinding;
         binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         binding.descriptorCount = kBindlessImageCapacity;
-        binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        binding.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
         VkDescriptorBindingFlags bindingFlag =
             VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
@@ -394,8 +394,8 @@ void VulkanDescriptorCache::WriteBindlessSlot(uint32_t slot, ImageHandle image, 
 {
     VkDescriptorImageInfo imgInfo{};
     imgInfo.sampler = sampler;
-    imgInfo.imageView = Images->GetView(image);
-    imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    imgInfo.imageView = Images->GetSampledView(image);
+    imgInfo.imageLayout = Images->GetSampledLayout(image);
 
     VkWriteDescriptorSet write{};
     write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;

@@ -1,38 +1,9 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 
-#include "mesh_view.glsli"
-#include "mesh_position.glsli"
-
-layout(location = 1) in vec3 inNormal;
-layout(location = 2) in vec2 inUv0;
-layout(location = 7) in vec4 inTangent;
-layout(location = 8) in vec2 inLightmapUv;        // unorm16 atlas UV
-layout(location = 9) in vec4 inLightmapScaleBias; // per-instance rect remap
-
-layout(location = 0) out vec3 outWorldNormal;
-layout(location = 1) out vec2 outUv0;
-layout(location = 2) out vec3 outWorldPos;
-layout(location = 3) out vec3 outWorldTangent;
-layout(location = 4) out float outTangentSign;
-layout(location = 5) out vec2 outLightmapUv;
+#include "mesh_vertex.glsli"
 
 void main()
 {
-    mat4 world = InstanceWorld();
-    vec4 worldPosition = world * vec4(inPosition, 1.0);
-
-    mat3 linear = mat3(world);
-    vec3 worldNormal = MeshWorldNormal(linear, inNormal);
-    vec3 worldTangent = linear * inTangent.xyz;
-    worldTangent = normalize(worldTangent - worldNormal * dot(worldNormal, worldTangent));
-
-    outWorldNormal = worldNormal;
-    outUv0 = inUv0;
-    outWorldPos = worldPosition.xyz;
-    outWorldTangent = worldTangent;
-    outTangentSign = inTangent.w * Handedness(linear);
-    outLightmapUv = inLightmapUv * inLightmapScaleBias.xy + inLightmapScaleBias.zw;
-    WriteClipDistance(worldPosition);
-    gl_Position = MeshClipPosition(worldPosition);
+    WriteMeshVertex(InstanceWorld() * vec4(inPosition, 1.0));
 }

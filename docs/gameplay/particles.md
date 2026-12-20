@@ -16,8 +16,9 @@ shows its effect without any game code. The runtime behind it is described in
 | `point` | vector3 | where, in world space |
 | `normal` | vector3, optional | which way a cone faces; up when unset or zero |
 | `seed` | int, default 0 | the same seed spawns the same particles; 0 picks new ones each time |
+| `scale` | float, default 1 | how large it plays, 0.01 to 1: where its particles start, how fast they leave and how large they are. Gravity, counts and lifetimes stay, and a contact effect takes the scale too |
 
-It is cosmetic (`AuthoredScope::Cosmetic`): a presentation runs it on each
+It only shrinks: author an effect at its largest. It is cosmetic (`AuthoredScope::Cosmetic`): a presentation runs it on each
 machine that presents, and nothing in the simulation can read what it does. It
 only queues a spawn; the effect starts in that frame's presentation update and
 ends by itself once its emitters have finished and its last particle has
@@ -32,7 +33,7 @@ expired. Answers:
 | `QueueFull` | the frame's spawn requests are at `particles.max_spawn_requests` |
 
 There is no other way to start particles from gameplay: no native spawn call
-and no effect parameters, only these two verbs and the placed component.
+and no effect parameters but `scale`, only these two verbs and the placed component.
 
 ## Holding an effect on an entity: `vfx.attach`
 
@@ -171,6 +172,8 @@ Ranges are `[least, most]`, and each particle picks its own value between them.
 | `flipbook` | 1 x 1 | `billboard` only: `{ "columns", "rows", "start_frame": [least, most] }`, up to 16 x 16, frames read left to right, top to bottom |
 | `additive` | 0 | 0 covers what is behind, 1 only adds light; not for a mesh, which is solid |
 | `emissive` | 1 | multiplies the colour; above 1 glows and feeds bloom. A mesh is lit by the scene's ambient light and adds its colour times what `emissive` is above 1 |
+| `lit` | false | takes the scene's ambient light and its lights, without their shadows, so it is dark in a dark room; `emissive` above 1 then adds a glow. Not for a mesh, which is always lit |
+| `soft` | 0 | fades the particle out where it comes this many metres or less in front of something solid, at most 2.5, so it has no hard edge there; not for a mesh |
 | `sort` | false | draws this emitter's particles farthest first; not for an additive emitter, a ribbon or a mesh |
 | `wind` | 0 | how strongly the wind carries it, through its `drag`: 1 drifts with the wind; needs a drag |
 | `turbulence` | 0 | metres it wanders from its path |
@@ -236,7 +239,7 @@ a loop without a duration of at least 0.05 s or with a burst at or after its
 duration, ranges with the most before the least or out of range,
 a radius on anything but a sphere or an angle on anything but a cone, curve
 keys out of order, a start frame outside the flipbook, a sorted additive
-emitter, a `restitution`, `friction` or `bounces_per_step` on an emitter that
+emitter, a `lit` or `soft` on a mesh, a `restitution`, `friction` or `bounces_per_step` on an emitter that
 does not bounce, `wind` without `drag`, a `stretch` or `max_stretch` on an
 emitter not facing its velocity, a `rotation` or `spin` on one facing its
 velocity or standing upright, a `far_rate` without a `far_distance`, more than
@@ -267,6 +270,14 @@ reordered and turned on and off, their fields on the card, their curves over
 life dragged as keys, and the effect played as it changes by the real runtime in
 a preview of its own (`docs/editor/particle-workspace.md`). The Data workspace
 shows the same document laid out by its schema.
+
+## Splash textures
+
+The engine has four textures to make splashes of, each a 2 x 2 flipbook of variations with straight alpha, white so
+that the emitter's colour is the water's: `asset://textures/engine/splash_droplet.png` and `splash_sheet.png`, whose top leads
+(for `velocity` and `upright` facing), `splash_spray.png` (for `camera`) and `splash_ring.png` (for `flat`).
+`scripts/gen_splash_textures.py` draws them, the same every run. `templates/fps/assets/effects/splash.sdata`
+uses all four.
 
 ## Examples
 

@@ -21,17 +21,6 @@ struct BloomPush
     float Texel[2]{};
 };
 static_assert(sizeof(BloomPush) == 32);
-
-ColorBlendAttachmentDesc Additive()
-{
-    ColorBlendAttachmentDesc blend{};
-    blend.BlendEnable = true;
-    blend.SrcColor = VK_BLEND_FACTOR_ONE;
-    blend.DstColor = VK_BLEND_FACTOR_ONE;
-    blend.SrcAlpha = VK_BLEND_FACTOR_ONE;
-    blend.DstAlpha = VK_BLEND_FACTOR_ONE;
-    return blend;
-}
 } // namespace
 
 bool BloomPass::Setup(const RendererServices& services)
@@ -64,7 +53,7 @@ bool BloomPass::EnsurePipelines(VkFormat format)
     return Pipelines.Ensure(format, [&](std::size_t step) {
         const ShaderHandle fragment = step == Bright ? BrightFrag : step == Spread ? BlurFrag : CompositeFrag;
         return Fullscreen.BuildPipeline(fragment, AttachmentFormatKey{ .Color = format },
-                                        step == Over ? Additive() : ColorBlendAttachmentDesc{});
+                                        step == Over ? AdditiveBlend() : ColorBlendAttachmentDesc{});
     });
 }
 

@@ -14,6 +14,7 @@ class GpuFrameScratch;
 struct RenderFrameHealth;
 class VulkanBufferService;
 class VulkanDescriptorCache;
+struct RenderLightSet;
 
 // Mirrored by the push block in particle_mesh.vert.glsl and .frag.glsl.
 struct ParticleMeshPushConstants
@@ -21,14 +22,8 @@ struct ParticleMeshPushConstants
     Mat4 EyeRelativeViewProjection;
     Vec4 Eye;
     Vec4 AmbientSky;
+    // The ambient floor in w.
     Vec4 AmbientGround;
-};
-
-// The forward path's ambient hemisphere: rgb, and the ambient floor in the ground's w.
-struct ParticleMeshAmbient
-{
-    Vec4 Sky;
-    Vec4 Ground;
 };
 
 // What one Draw recorded.
@@ -46,8 +41,7 @@ class ParticleMeshPass
 public:
     void Setup(const RendererServices& services);
     [[nodiscard]] ParticleMeshDrawResult Draw(const FrameContext& frame, const CameraRenderData& camera,
-                                              const ParticleMeshAmbient& ambient,
-                                              const ParticleRenderFrame& particles);
+                                              const RenderLightSet& lights, const ParticleRenderFrame& particles);
     void Teardown();
 
 private:

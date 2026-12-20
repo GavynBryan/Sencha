@@ -3266,3 +3266,117 @@ now bounds only the wall an aperture is set on. No save, scene, wire or cooked f
 `render.light_images.max` allows images, and `MeshForwardPass` then builds its light image pipelines on that
 frame, not when the first image is drawn. A module that fills in a view's lights itself leaves the flag false,
 and its pipelines are built with the first image, as before. Save, scene, cooked and wire formats are unchanged.
+
+## v147
+
+A locomotion mode registers the step it moves by, so a client can predict any mode and an actor's
+own time reaches it. `LocomotionModeEntry` gains `Step`, a `LocomotionStepFn`
+(`movement/LocomotionStep.h`, new); `LocomotionModeRegistry` gains `StepOf` and a `Register` for a
+mode with no session, and `Register<Session>` and `RegisterWithCandidate` take a step last. It
+is required: a mode that wrote `LocomotionOutput` from a system of its own moves that into a step. `FreeLocomotionSystem` is gone for `LocomotionSystem`, which
+runs every registered step, so a game that ordered a system against the first names the second.
+`StepFreeLocomotion` takes a `LocomotionStepInput` and moves to `movement/FreeLocomotion.h`.
+`LocomotionOutput` and `MotionRequest` gain `AllowGroundSnap`, true by default. A replayed or
+dilated step resolves its own tuning (`movement/CharacterTuning.h`, new). Also new:
+`math/geometry/3d/UnitOr.h`. The seated mode's step goes on as its seat goes, and `CharacterMoverPool::Step`
+moves no one whose mover is suspended. No save, scene, cooked or wire format changes.
+
+## v148
+
+A `FluidVolume` component (`physics/components/FluidVolume.h`, schema `fluid_volume`, scene chunk `FLUD`)
+marks a sensor whose inside is fluid, and `physics/FluidQuery.h` answers for it: `FluidSurfaceOf` and
+`QueryFluidAt`. `PhysicsQueries` gains `SensorsAt`, and `CollisionShape.h` gains `CollisionShapeReach`.
+Nothing that existed changes, and no save or wire format does.
+
+## v149
+
+Characters swim. `movement.mode.swim` is a second built-in mode (`LocomotionModeRegistry::SwimMode`), stepped by
+`StepSwimLocomotion` and chosen by `SwimModeFor` (`movement/SwimLocomotion.h`, new). `Immersion` is a declared
+component, schema `Immersion`, scene chunk `IMRS`, that content opts a character into; `ImmersionSystem` and
+`SampleImmersion` (`movement/ImmersionSampling.h`, new) are its only writers. `MovementIntent` gains `WishRise` and
+`movement/SteerAlong.h` is new. `LocomotionStepInput` gains `Movers` and `CarryScale`. `CompiledMovementProfile`, its bound form and
+`ResolvedMovementTuning` gain `Swim`, from an optional `swim` block in a movement profile. `MovementTags` gains
+`InFluid` and `Submerged`, both projected. `FluidVolume` gains `flow`, and `FluidQuery.h` gains `FluidFlowOf`. A
+character with no `Immersion` moves as before. `ecs/CachedQuery.h` is new. No save or wire format changes.
+
+## v150
+
+Rigid bodies float. `RigidBody` gains `buoyancy`, 0.8 by default (`kDefaultBodyBuoyancy`), so a body already in a fluid
+volume now sinks through it more slowly than it fell. `FluidVolume` gains `density_scale`, `linear_drag` and
+`angular_drag`. `PhysicsWorld` gains `ApplyBuoyancy`, which takes the new `FluidMedium` (`physics/PhysicsTypes.h`),
+`WakeBodiesNear` and `GetWorldBounds`; `FluidQuery.h` gains `FluidPrecedes`. `physics/FluidBuoyancy.h` is new, owned by `PhysicsStepSystem`. Scene and save
+JSON read a record without the new fields at their defaults, so neither format changes; both components' schema
+fingerprints change, so cooked scenes holding one are recooked. Nothing new is replicated.
+
+## v151
+
+A view can be under a fluid. `FluidVolume` gains `fog_color`, `fog_density` and `ripple`. `sencha.submerged`
+(`render/post/SubmergedEffect.h`, new) is a scene effect that `FluidViewSystem` (`app/FluidViewSystem.h`, new) holds. `sencha.bloom`
+moves to `kBloomOrder`, so an effect can run before it. Post effects can read the scene's depth: their push block
+grows to 120 bytes, so an effect's shader is recompiled against the new `post_effect.glsli`, which gains
+`SceneViewPosition`; `PostEffectFrame` gains `Projection`. `CameraClearance`
+(`camera/CameraClearance.h`, new) is a runtime-only camera component that a relocation clears, and `camera/FluidClearance.h` writes it; a camera without
+one draws as before. Renderer headers: `DepthUse` and `VulkanBarriers::OrderDepth` replace `OrderDepthAttachment`,
+`RenderScopeDesc` and `FrameContext` gain `DepthUsage`, `FrameContext` gains `SceneDepthBindless`, and
+`OutlineMaskAttachments` takes a `DepthToRead`. `FluidQuery.h` gains `FluidSurfaceNear`, and `clip_depth.glsli`
+gains `ViewZOfDepth` and `DepthOfViewZ`.
+`FluidVolume`'s schema fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.
+
+## v152
+
+`RenderPhase::Blended` comes between `MainColor` and `Post`, so the values after it move. `IRenderFeature` gains
+the virtual `SamplesSceneDepth`. Particles and blended meshes record in it: `MeshForwardPass` draws a queue's halves
+with `DrawOpaque` and `DrawBlended`, and `BlendedMeshRenderFeature` is new. `MaterialShaderDesc` gains
+`SamplesSceneDepth`, and the view block gains the scene depth's index and terms (7632 to 7648 bytes), so a module's
+material shaders recompile; `scene_depth.glsli` and `fluid_light.glsli` are new. The engine registers
+`sencha.fluid_surface` (`render/EngineMaterialShaders.h`, new) and ships `materials/engine/water.smat`.
+`EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 64 KiB. `GpuScope` gains `PhaseBlended`. `RenderTargetDesc`
+gains `DepthSampler` and `RenderTargetView` `DepthBindlessIndex`. No save or wire format changes.
+
+## v153
+
+A fluid answers what moves in it. `FluidVolume` gains `splash_cue`, and `sencha.fluid_surface` shows the rings held in
+the new `FluidRipples` (`render/FluidRipples.h`), which `FluidDisturbanceSystem` (`app/FluidDisturbanceSystem.h`, new)
+adds. `FluidRippleRenderFeature` draws them into a `FluidRippleMap` (both new), whose index and place the view block
+gains (7648 to 7680 bytes), so a module's material shaders recompile. `GpuScope` gains `FluidRipples`. `sencha.fluid_film`
+(`render/post/FluidFilmEffect.h`, new) eases an eye through a surface, and `SubmergedEffectParams` gains `Seconds`.
+A swimmer with `float_immersion` below 1 stays where it stops once wholly under, where it rose before, and the field defaults to
+0.8. `PresentCameraView` takes the view's aspect, `NearPlaneReach` replaces `NearPlaneClearance`, and
+`FluidSurfaceNear` looks only straight over and under. `PhysicsQueries` gains `SensorsAlong`. A body whose `gravity_scale` is 0 is
+no longer lifted. `vfx.emit` gains `scale`, carried by `ParticleSpawnRequest`, `ParticleEffectInstance` and
+`ParticleEmitterView`. A cue's presentation may read the port `strength`; `CuePresenter` (`abilities/CuePresenter.h`, new) runs one.
+`FluidVolume`'s schema fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.
+
+## v154
+
+A blended surface may read the colour of the opaque scene as well as its depth. `SceneReads` (`graphics/SceneReads.h`,
+new) says which: `IRenderFeature::ReadsOfScene` replaces `SamplesSceneDepth`, and `MaterialShaderDesc::Reads` replaces its
+field of that name. The view block names the copy in what was padding, so a module's material shaders recompile, and
+`scene_behind.glsli` replaces `scene_depth.glsli`. `sencha.fluid_surface` bends what is seen through it by its second
+parameter block's second value, 0 in a material that does not give it. `GpuScope` gains `SceneCopy`, and `RenderTargetDesc`
+`Transfers`. No save or wire format changes.
+
+## v155
+
+A particle emitter may be `lit` and have `soft` edges: `ParticleEmitterDefinition` gains `Lit` and `Soft`.
+`ParticleRenderInstance::AxisSoft` replaces `Axis`, whose octahedral coordinates are 12 bits each (`PackOctahedral`), and
+`ParticleRenderFrame` gains `SoftParticles`. `ParticlePass` and `ParticleMeshPass` draw with a `RenderLightSet`, in place of
+`ParticleMeshAmbient`. The view block moves to `graphics/vulkan/MeshViewUniforms.h`, unchanged, with `MeshViewUniformsOf` and
+`UploadMeshViewUniforms`; `ScratchTag` gains `ParticleViewUniforms`, so the tags after it move. No save or wire format changes.
+
+## v156
+
+A material shader may move its mesh. `MaterialShaderDesc` and `MaterialShaderType` gain `VertexSpirv` and
+`VertexClipDistanceSpirv`; `mesh_vertex.glsli` and `mesh_material_values.glsli` are new and ship with what they include, as do
+`scene_behind.glsli` and `scene_depth.glsli`. The mesh push block and the bindless textures are visible to the vertex stage.
+`FluidVolume` gains `surface_cell`, and the cook cuts its surface into cells that wide, which `sencha.fluid_surface` moves by a
+swell, its second parameter block's last two values, and by the height `FluidRippleMap` now holds.
+`RenderTargetDesc` and `RenderTargetView` gain `Readers`, and `AccessAfterWithinFrameRead` replaces `kAccessAfterWithinFrameRead`.
+A `.smesh` may have wider bounds than its vertices. `math/geometry/3d/OrthonormalBasis.h` is new. `FluidVolume`'s schema
+fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.
+
+## v157
+
+The waves on a fluid are simulated. `FluidImpulses` (`render/FluidImpulses.h`, new) replaces `FluidRipples`, and its resource holds
+the latest pushes rather than rings that spread. `FluidRippleMap` is 32 m and 512 texels across; `FluidRippleClock` and
+`FluidRippleExtraction` are new. `DefaultRenderPipeline` gains a member. No save or wire format changes.

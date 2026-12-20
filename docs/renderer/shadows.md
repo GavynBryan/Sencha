@@ -234,7 +234,9 @@ which keeps it current while no consumer wants events.
 
 ## Sampling
 
-`engine/shaders/shadow_sampling.glsli`.
+`engine/shaders/shadow_sampling.glsli`. `PlaceInSpotShadow` and `PlaceInPointShadow` find a surface's place in a
+light's map, or that the map does not cover it; the functions that read the map there differ only in how many
+samples they take. What follows is the filtered pair, which opaque and blended meshes use.
 
 ### Spot
 
@@ -281,7 +283,8 @@ index directly (one cube per slot).
 
 `ResolveFilteredShadowVisibility` returns 1.0 immediately when the material has
 `ReceiveShadows = false`, and otherwise lerps the filtered result toward 1.0 by
-`render.shadow.darkness`. `SampleSpotShadow` / `SamplePointShadow` return 1.0
+`render.shadow.darkness`. `ResolveSingleShadowVisibility` is the same with one hardware-filtered sample, for a
+surface that hides the stepped edge itself: `sencha.fluid_surface` moves the sample with its ripples. Both are 1.0
 when `ShadowIndex >= Count`, which is how a revoked or never-granted light reads
 as unshadowed.
 

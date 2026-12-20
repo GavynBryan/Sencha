@@ -88,12 +88,16 @@ public:
     // Nullopt when the image cannot be created.
     [[nodiscard]] std::optional<RenderTargetView> AcquireSceneColor(const RendererServices& services,
                                                                     VkExtent2D extent);
+    // Holds a copy of the opaque scene on a frame whose blended surfaces read its colour.
+    [[nodiscard]] std::optional<RenderTargetView> AcquireSceneCopy(const RendererServices& services,
+                                                                   VkExtent2D extent);
     // Where Output and the application UI draw on a frame with screen effects, in
     // the presentation's own format so they blend as they do on the swapchain.
     [[nodiscard]] std::optional<RenderTargetView> AcquireScreenSource(const RendererServices& services,
                                                                       VkExtent2D extent, VkFormat format);
     // Call on each frame that does not acquire it; releases it after a quiet interval.
-    void NoteScreenSourceUnused();
+    void NoteSceneCopyUnused() { SceneCopy.NoteUnused(SceneTargets); }
+    void NoteScreenSourceUnused() { ScreenSource.NoteUnused(SceneTargets); }
     bool ReportedNoOutputFeature = false;
 
     // What features recording into this presentation's swapchain scope are
@@ -102,6 +106,21 @@ public:
     RendererServices SwapchainFeatureServices{};
 
 private:
+    // A target only some frames draw into: made on the first that does, remade when what it is
+    // changes, and released once none has for a while.
+    class OccasionalTarget
+    {
+    public:
+        [[nodiscard]] std::optional<RenderTargetView> Acquire(const RendererServices& services,
+                                                              RenderTargetStore& store, const RenderTargetDesc& desc);
+        void NoteUnused(RenderTargetStore& store);
+
+    private:
+        RenderTargetId Id;
+        VkFormat Format = VK_FORMAT_UNDEFINED;
+        QuietInterval Quiet;
+    };
+
     bool CreateImageState();
     void DestroyImageState();
 
@@ -114,9 +133,8 @@ private:
     std::unique_ptr<VulkanDepthTarget> DepthAttachment;
     RenderTargetStore SceneTargets;
     RenderTargetId SceneColor;
-    RenderTargetId ScreenSource;
-    VkFormat ScreenSourceFormat = VK_FORMAT_UNDEFINED;
-    QuietInterval ScreenSourceQuiet;
+    OccasionalTarget SceneCopy;
+    OccasionalTarget ScreenSource;
     std::vector<VkSemaphore> ImageAvailable;
     PresentHistory PresentLog;
     SwapchainImageLedger ImageUses;

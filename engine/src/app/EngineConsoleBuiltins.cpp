@@ -218,6 +218,18 @@ namespace EngineConsoleBuiltins
                              "dropped and counted; 32 bytes each come from the frame scratch's shared space.",
                              0.0, 1048576.0);
 
+        registry.RegisterCVar({
+            .Name = "render.refraction",
+            .Owner = "engine",
+            .Type = CVarType::Bool,
+            .DefaultValue = true,
+            .CurrentValue = true,
+            .Flags = CVarFlags::Archive,
+            .Help = "Whether a surface such as a fluid's bends what is seen through it. A frame with one in view "
+                    "copies its scene once for it.",
+            .Source = { "renderer defaults" },
+        });
+
         const LinkedViewSettings linkedViews;
         const LinkedViewSurfaceLook linkedSurfaces;
         registerRenderDouble("render.linked_views.max", static_cast<double>(linkedViews.MaxViews),
@@ -685,7 +697,8 @@ namespace EngineConsoleBuiltins
                 .DefaultValue = false,
                 .CurrentValue = false,
                 .Flags = CVarFlags::Archive,
-                .Help = "Takes the sudden pulse out of lights worn by bodies and slows their fades.",
+                .Help = "Takes the sudden pulse out of lights worn by bodies, slows their fades, and stills the "
+                        "sway of the view under a fluid.",
                 .Source = { "player settings" },
                 .OnChange = [world](const CVarChangeContext& ctx) {
                     if (AttachedLightState* state = world->TryGetResource<AttachedLightState>())

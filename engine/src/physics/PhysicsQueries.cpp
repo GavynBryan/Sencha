@@ -17,6 +17,7 @@
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Body/BodyLockInterface.h>
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollidePointResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
@@ -259,6 +260,12 @@ ShapeSweepHit CastShape(const PhysicsWorld& world,
     return hit;
 }
 
+void SortUnique(std::vector<EntityId>& entities)
+{
+    std::sort(entities.begin(), entities.end());
+    entities.erase(std::unique(entities.begin(), entities.end()), entities.end());
+}
+
 void CollideShape(const PhysicsWorld& world,
                   const CollisionShape& shape,
                   const Vec3d& position,
@@ -290,8 +297,7 @@ void CollideShape(const PhysicsWorld& world,
             out.push_back(entity);
     }
 
-    std::sort(out.begin(), out.end());
-    out.erase(std::unique(out.begin(), out.end()), out.end());
+    SortUnique(out);
 }
 } // namespace
 
@@ -335,4 +341,43 @@ void PhysicsQueries::OverlapShape(
 {
     CollideShape(*Simulation, shape, position, rotation, out, QueryBodyFilter{ filter }, filter.StaticCollision,
                  filter.IgnoreEntities);
+}
+
+namespace
+{
+// What a query for sensors alone meets.
+struct OnlySensors
+{
+    JPH::SpecifiedBroadPhaseLayerFilter BroadPhase{ PhysicsBroadPhaseLayers::NonMoving };
+    JPH::SpecifiedObjectLayerFilter Objects{ PhysicsObjectLayers::Trigger };
+};
+
+// The entity of each hit, once and in identity order.
+template <typename Hits>
+void EntitiesOf(const PhysicsWorldImpl& impl, const Hits& hits, std::vector<EntityId>& out)
+{
+    out.clear();
+    for (const auto& hit : hits)
+        out.push_back(SourceOfHit(impl, hit.mBodyID, hit.mSubShapeID2).Entity);
+    SortUnique(out);
+}
+} // namespace
+
+void PhysicsQueries::SensorsAt(const Vec3d& point, std::vector<EntityId>& out) const
+{
+    const PhysicsWorldImpl& impl = Simulation->Internal();
+    const OnlySensors sensors;
+    JPH::AllHitCollisionCollector<JPH::CollidePointCollector> collector;
+    impl.System.GetNarrowPhaseQuery().CollidePoint(ToJphR(point), collector, sensors.BroadPhase, sensors.Objects);
+    EntitiesOf(impl, collector.mHits, out);
+}
+
+void PhysicsQueries::SensorsAlong(const Vec3d& from, const Vec3d& to, std::vector<EntityId>& out) const
+{
+    const PhysicsWorldImpl& impl = Simulation->Internal();
+    const OnlySensors sensors;
+    JPH::AllHitCollisionCollector<JPH::CastRayCollector> collector;
+    impl.System.GetNarrowPhaseQuery().CastRay(JPH::RRayCast(ToJphR(from), ToJph(to - from)), JPH::RayCastSettings(),
+                                              collector, sensors.BroadPhase, sensors.Objects);
+    EntitiesOf(impl, collector.mHits, out);
 }

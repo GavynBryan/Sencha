@@ -2,12 +2,15 @@
 
 #include <app/GameContexts.h>
 #include <camera/CameraExclusion.h>
+#include <camera/CameraSubject.h>
+#include <camera/FluidClearance.h>
 #include <components/ActiveCameraService.h>
 #include <components/CameraComponent.h>
 #include <controller/LookOrientation.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
 #include <participant/LocalControl.h>
+#include <physics/PhysicsQueries.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
@@ -58,6 +61,7 @@ void PawnCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
                 else
                     world.AddComponent<CameraExclusion>(Camera, CameraExclusion{ Body });
             }
+            SetCameraSubject(world, Camera, Body);
             if (Log != nullptr)
                 Log->Info("local player attached to its pawn");
         }
@@ -96,4 +100,10 @@ void PawnCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
                            look->MinPitch, look->MaxPitch);
     }
     transform->Value.Rotation = Quatf::FromAxisAngle(Vec3d::Right(), pitch);
+
+    if (Physics != nullptr)
+    {
+        const Vec3d eye = PresentationPoseOf(world, Camera, ctx.Presentation.Alpha).Position;
+        KeepEyeClearOfFluid(world, PhysicsQueries(*Physics), Camera, eye, eye);
+    }
 }

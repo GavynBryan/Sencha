@@ -40,7 +40,7 @@ std::array<Vec3d, 2> JointCorners(const ParticleRenderInstance& joint, const Par
 {
     const Vec3d at = PositionOf(joint);
     const Vec3d toCamera = (cameraPosition - at).Normalized();
-    Vec3d side = UnpackOctahedral(joint.Axis).Cross(toCamera);
+    Vec3d side = UnpackOctahedral(joint.AxisSoft).Cross(toCamera);
     const float seen = side.Magnitude();
     side = seen > 1.0e-4f ? side * (1.0f / seen) : frame.CameraRight;
     return { at - side * joint.HalfSize, at + side * joint.HalfSize };
@@ -119,7 +119,7 @@ TEST(ParticleRibbon, TheStripRunsThroughItsParticlesToTheEmitter)
         ASSERT_TRUE(IsJoint(joint));
         EXPECT_FALSE(EndsStrip(joint)) << k;
         EXPECT_LT(PositionOf(joint).X, PositionOf(frame.Instances[k + 1]).X) << "oldest first, toward the head";
-        const Vec3d along = UnpackOctahedral(joint.Axis);
+        const Vec3d along = UnpackOctahedral(joint.AxisSoft);
         EXPECT_GT(along.X, 0.999f) << "its direction is the strip's there";
         const float life = static_cast<float>(joint.EmissiveShape >> 16) / 65535.0f;
         EXPECT_NEAR(joint.HalfSize, 0.1f * (1.0f - life), 2.0e-3f) << "narrowing over life";

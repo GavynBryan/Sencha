@@ -4,6 +4,7 @@
 #include <graphics/vulkan/RenderTargetSession.h>
 #include <graphics/vulkan/VulkanSamplerCache.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
+#include <render/CameraProjection.h>
 
 #include <algorithm>
 #include <array>
@@ -13,9 +14,6 @@
 
 namespace
 {
-// Frames of nothing active before the planes go, so an effect that pulses does
-// not reallocate them each time.
-
 // Mirrored by the push block in post_effect.glsli.
 struct PostEffectPush
 {
@@ -27,8 +25,10 @@ struct PostEffectPush
     float WallSeconds = 0.0f;
     float Weight = 0.0f;
     std::array<float, kPostEffectParamCount> Params{};
+    std::array<float, 4> DepthTerms{};
+    float RayScale[2]{};
 };
-static_assert(sizeof(PostEffectPush) == 96);
+static_assert(sizeof(PostEffectPush) == 120);
 // The guaranteed minimum push-constant range.
 static_assert(sizeof(PostEffectPush) <= 128);
 }
@@ -141,7 +141,7 @@ struct PostEffectChain::PlaneCursor
     std::uint32_t Input = UINT32_MAX;
     std::size_t Target = 0;
 
-    // `sceneDepth` attaches the scene's depth, read only, for a draw that tests against it.
+    // `sceneDepth` attaches the scene's depth for a draw that tests against it.
     template <typename Draw>
     void DrawInto(const FrameContext& frame, const Draw& draw, bool sceneDepth = false)
     {
@@ -154,19 +154,7 @@ struct PostEffectChain::PlaneCursor
             desc.Color.LoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
             desc.ColorFormat = kSceneColorFormat;
             if (sceneDepth && frame.DepthView != VK_NULL_HANDLE)
-            {
-                desc.Depth.View = frame.DepthView;
-                desc.Depth.LoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-                desc.Depth.StoreOp = VK_ATTACHMENT_STORE_OP_NONE;
-                desc.DepthFormat = frame.DepthFormat;
-                if (frame.StencilFormat != VK_FORMAT_UNDEFINED)
-                {
-                    desc.Stencil.View = frame.DepthView;
-                    desc.Stencil.LoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-                    desc.Stencil.StoreOp = VK_ATTACHMENT_STORE_OP_NONE;
-                    desc.StencilFormat = frame.StencilFormat;
-                }
-            }
+                AttachDepthToRead(desc, DepthToReadOf(frame));
             desc.Phase = frame.Phase;
             const RenderScope scope(frame, desc);
             draw(scope.Context());
@@ -204,6 +192,10 @@ void PostEffectChain::DrawEffect(const FrameContext& scope, const PostEffectFram
     push.WallSeconds = effects.WallSeconds;
     push.Weight = entry.Weight;
     push.Params = entry.Params;
+    push.DepthIndex = scope.SceneDepthBindless;
+    push.DepthTerms = DepthTermsOf(effects.Projection);
+    push.RayScale[0] = 1.0f / effects.Projection[0][0];
+    push.RayScale[1] = 1.0f / effects.Projection[1][1];
     Fullscreen.Draw(scope.Cmd, scope.TargetExtent, pipeline, &push);
 }
 

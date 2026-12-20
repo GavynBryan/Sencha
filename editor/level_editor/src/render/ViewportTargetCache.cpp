@@ -57,6 +57,7 @@ ViewportTargetCache::Entry& ViewportTargetCache::FindOrAdd(ViewportId id)
     // beats against the 1px grid and wireframe lines (moire).
     display.Read = RenderTargetRead::Bindless;
     display.Sampler = Services.Samplers->GetNearestClamp();
+    display.DepthSampler = Services.Samplers->GetNearestClamp();
     display.DebugName = "viewport_color";
 
     RenderTargetDesc scene{};

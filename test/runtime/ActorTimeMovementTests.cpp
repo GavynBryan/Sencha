@@ -121,6 +121,21 @@ TEST(ActorTimeMovement, ADilatedActorRidesAPlatformAtThePlatformsSpeed)
         << "carried at the platform's speed once friction has matched it";
 }
 
+TEST(ActorTimeMovement, ACharacterInAGamesOwnModeMovesInItsOwnTime)
+{
+    Walkers world;
+    const EntityId slowed = world.Walker();
+    world.Entities.TryGet<CharacterMovement>(slowed)->Mode =
+        world.Entities.GetResource<LocomotionModeRegistry>().Register(
+            "movement.mode.drift", [](const World&, EntityId, const LocomotionStepInput& input) {
+                return LocomotionOutput{ .Velocity = input.Intent.WishDir * 2.0f, .GravityScale = 0.0f };
+            });
+    world.Entities.TryGet<SupportState>(slowed)->Kind = SupportKind::None;
+    for (int tick = 0; tick < 10; ++tick)
+        world.Step(slowed, kActorTimeOne / 2);
+    EXPECT_NEAR(world.Position(slowed).X, 2.0f * 10.0f * kDt * 0.5f, 1.0e-5f);
+}
+
 TEST(ActorTimeMovement, TheScheduleStepsADilatedCharacterExactlyOnceATick)
 {
     EngineConfig config;

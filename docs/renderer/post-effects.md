@@ -35,16 +35,22 @@ void main()
 }
 ```
 
-`post_effect.glsli` is the whole interface: the bindless image array and a 96-byte push
-block holding the source image, the texel size, wall seconds that keep advancing while the
-simulation is paused, the weight, and four `vec4` params. `depthIndex` and `maskIndex` read
-`0xFFFFFFFF` until something publishes them. An effect that needs a descriptor of its own,
+`post_effect.glsli` is the whole interface: the bindless image array and a 120-byte push
+block holding the source image, the scene's depth, the texel size, wall seconds that keep
+advancing while the simulation is paused, the weight, four `vec4` params, and what turns a
+depth into a place. `SceneViewPosition(uv)` is where what is drawn at `uv` stands, measured
+from the eye, for an effect that depends on distance. It is for scene and display effects: a
+screen effect runs after the depth is gone, and its `depthIndex` reads `0xFFFFFFFF`.
+`maskIndex` reads that until something publishes it. An effect that needs a descriptor of its own,
 or more than the 128 bytes every device guarantees, is a design conversation rather than a
 bigger block.
 
 The engine ships `sencha.fade`, a display-domain fade to `params[0].rgb`,
-`sencha.crt`, a [screen effect](#the-crt-effect), and
-`sencha.bloom`, the first scene effect: light above `params[0].x` is blurred at quarter
+`sencha.crt`, a [screen effect](#the-crt-effect),
+`sencha.submerged` and `sencha.fluid_film`, the scene effects of [looking from inside a fluid](#the-submerged-effect)
+and of [going through its surface](#the-fluid-film-effect), and
+`sencha.bloom`, a scene effect at `kBloomOrder`, so an effect below that order changes the light
+that blooms and one above it changes the bloomed picture: light above `params[0].x` is blurred at quarter
 resolution with a spread of `params[0].z` (1 is gapless; more leaves gaps thin lines fall into) and added back at `params[0].y` times the
 weight. Bloom is the one effect the engine records itself (`PostEffectKind::Bloom`),
 because it takes several passes; the level editor's selection glow draws through the
@@ -102,6 +108,23 @@ The scanlines are averaged over each pixel in closed form, so a line count the w
 cannot resolve fades to its mean instead of beating into moire; `LineCount` 360 is three
 pixels a line at 1080p. The stripes are laid on the window's own pixels. Nothing in it
 changes over time, so `render.reduced_flashing` has nothing to remove.
+
+## The submerged effect
+
+`sencha.submerged` is the picture seen from inside a fluid, in one pass: what is seen fades into
+the fluid's colour with the distance through the fluid, and sways slowly. `SubmergedEffectParams`
+(`render/post/SubmergedEffect.h`) is its look, with the clock it sways on, so it stops with a pause. The distance stops at the surface, so a view up
+through it shows the world above no hazier than the fluid in between. The fluid's own colour is lost
+more slowly than the others, so it carries furthest. The effect runs before bloom, so a light dimmed by the
+fluid blooms dimmed. `FluidViewSystem` holds it for a view whose eye is in a
+[fluid volume](../physics/fluid-volumes.md#what-it-does-to-a-view).
+
+## The fluid film effect
+
+`sencha.fluid_film` is the last of a fluid running off the view after the eye has gone through its surface: the
+picture bent by trickles and tinted with the fluid's colour, clearing from the top down. `FluidFilmEffectParams`
+(`render/post/FluidFilmEffect.h`) is its look, and its weight how much is left. `FluidViewSystem` holds it for a
+moment at each crossing. `render.reduced_flashing` takes its bend away and leaves the tint.
 
 ## Contributions
 

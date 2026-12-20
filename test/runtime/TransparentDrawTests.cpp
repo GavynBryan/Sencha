@@ -9,6 +9,8 @@
 
 #include <gtest/gtest.h>
 
+#include <render/EngineMaterialShaders.h>
+#include <render/MaterialCache.h>
 #include <render/MeshDrawInstance.h>
 #include <render/pass/MeshForwardPass.h>
 #include <render/RenderQueue.h>
@@ -186,4 +188,35 @@ TEST(MaterialPassDerivation, OpaqueAndMaskShareTheForwardPass)
     // so it shares the pass and differs only in pipeline.
     EXPECT_EQ(ResolveMaterialPass(masked), ShaderPassId::ForwardOpaque);
     EXPECT_NE(SelectOpaquePipeline(masked), SelectOpaquePipeline(opaque));
+}
+
+// The scene is drawn in two scopes instead of one, and copied, only on a frame that reads it.
+TEST(BlendedSceneReads, AreWhatTheShadersOfTheItemsInViewRead)
+{
+    MaterialShaderCatalog shaders;
+    RegisterEngineMaterialShaders(shaders);
+    MaterialCache materials;
+    materials.UseShaders(shaders);
+    Material glass = MakeMaterial(ShaderPassId::ForwardTransparent);
+    Material water = glass;
+    water.Shader = shaders.Find(kFluidSurfaceShaderName);
+
+    RenderQueue queue;
+    RenderLightSet lights;
+    const auto add = [&](const Material& material) {
+        RenderQueueItem item = ItemAt(0.0f, 0.0f, 0.0f);
+        item.Material = materials.Create(material);
+        queue.AddTransparent(item);
+    };
+    EXPECT_FALSE(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights).Any());
+    add(glass);
+    EXPECT_FALSE(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights).Any());
+    add(water);
+    EXPECT_EQ(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights), (SceneReads{ .Depth = true, .Color = true }));
+
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    lights.DebugView = RenderDebugView::WorldNormals;
+    EXPECT_FALSE(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights).Any())
+        << "a debug view writes depth, so it cannot draw over depth that is being read";
+#endif
 }

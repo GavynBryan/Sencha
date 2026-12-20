@@ -20,7 +20,7 @@
 
 #include "authoring/ColliderEditorAdapter.h"
 #include "authoring/ResponsesEditorAdapter.h"
-#include "authoring/StrideCycleEditorAdapter.h"
+#include "authoring/CharacterFactEditorAdapters.h"
 #include "authoring/LinkEditorAdapters.h"
 #include "authoring/WorldDockEditorAdapter.h"
 #include "brush/BrushBounds.h"
@@ -217,6 +217,7 @@ void EditorWorkspace::Build()
     Affordances->Registry().Register(MakeEquipmentStateEditorAdapter());
     Affordances->Registry().Register(MakeResponsesEditorAdapter());
     Affordances->Registry().Register(MakeStrideCycleEditorAdapter());
+    Affordances->Registry().Register(MakeImmersionEditorAdapter());
     Affordances->Registry().Register(MakeColliderEditorAdapter());
     Affordances->Registry().Register(MakeJointEditorAdapter());
     CreationRecipes.Register("world_dock", std::make_unique<WorldDockRecipe>());

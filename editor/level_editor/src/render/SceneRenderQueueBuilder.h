@@ -2,6 +2,7 @@
 
 #include "BrushBakeCache.h"
 #include "BrushDrawSet.h"
+#include "FluidSurfaceDraws.h"
 
 #include <ecs/EntityId.h>
 #include <math/Mat.h>
@@ -174,6 +175,8 @@ private:
     // The retained brush representation; the brush queue and the brush caster
     // set below are emitted from it only when its version moves.
     BrushDrawSet Draws;
+    // Drawn with the brushes: a viewport that shows them solid shows these.
+    FluidSurfaceDraws FluidSurfaces;
     std::uint64_t EmittedVersion = 0;
     ShadowCasterSet BrushCasters;                 // retained; bulk-copied into SceneCasters each frame
 
