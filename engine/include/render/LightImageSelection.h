@@ -6,9 +6,11 @@
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <render/LightGpuTypes.h>
+#include <render/LightImageShadow.h>
 #include <render/LinkedViewSelection.h>
 #include <render/RenderEntityKey.h>
 #include <render/RenderLight.h>
+#include <render/ShadowResidencyTypes.h>
 #include <zone/WorldPartitionIds.h>
 
 #include <cstddef>
@@ -48,6 +50,9 @@ struct LightImageKey
     friend bool operator==(const LightImageKey&, const LightImageKey&) = default;
 };
 
+// What the image's shadow slot is held by: the light, and in the scope the link and the side it comes in by.
+[[nodiscard]] RenderEntityKey ShadowSlotKeyOf(const LightImageKey& image);
+
 struct LightImageCandidate
 {
     LightImageKey Key;
@@ -56,11 +61,15 @@ struct LightImageCandidate
     GpuLightImage Image;
     // Holds every point the image can light.
     Aabb3d Reach;
+    // Set when the light casts live shadows.
+    std::optional<SpotShadowRequest> Shadow;
 };
 
-// `light` carried through `way`; none when its range or cone does not reach the near aperture.
+// `light` carried through `way`; none when its range or cone does not reach the near aperture. With `shadow`, the
+// image asks for a shadow and leaves out light too steep for one.
 [[nodiscard]] std::optional<LightImageCandidate> CarryLightThroughLink(
-    RenderEntityKey key, const GpuLight& light, const LightImageWay& way);
+    RenderEntityKey key, const GpuLight& light, const LightImageWay& way,
+    const std::optional<LightShadowSettings>& shadow = std::nullopt);
 
 // Summed over the frame's views: one image in two views counts twice.
 struct LightImageCounts
@@ -85,8 +94,10 @@ class LightImageSelection
 public:
     // Replaces the view's images with the best `budget`, at most kMaxLightImages, of the
     // candidates that can light something in it. `view` is its path, empty for the main view.
+    // Appends to `shadowRequests` what those images ask, each LightIndex the image's place in `lights`.
     void Select(std::span<const LightImageCandidate> candidates, const StoragePartitionSet& partitions,
-                const CameraRenderData& camera, LinkedViewPath view, std::uint32_t budget, RenderLightSet& lights);
+                const CameraRenderData& camera, LinkedViewPath view, std::uint32_t budget, RenderLightSet& lights,
+                std::vector<SpotShadowRequest>* shadowRequests = nullptr);
 
     // After every view: remembers what each drew, for next frame's rank.
     [[nodiscard]] LightImageReport FinishFrame();

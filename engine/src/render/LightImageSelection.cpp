@@ -1,5 +1,6 @@
 #include <render/LightImageSelection.h>
 
+#include <core/hash/Fnv1a.h>
 #include <ecs/StoragePartitionSet.h>
 #include <math/Angle.h>
 #include <math/geometry/3d/ConeReach.h>
@@ -79,6 +80,14 @@ namespace
                                         ToDegrees(std::acos(std::clamp(image.Light.DirectionCone.W, -1.0f, 1.0f)))));
     return box;
 }
+
+void AskForShadow(const SpotShadowRequest& shadow, std::uint32_t imageIndex, float score,
+                  std::vector<SpotShadowRequest>& requests)
+{
+    SpotShadowRequest& request = requests.emplace_back(shadow);
+    request.LightIndex = imageIndex;
+    request.Score = score;
+}
 } // namespace
 
 bool LightImageKey::operator<(const LightImageKey& other) const
@@ -92,29 +101,46 @@ bool LightImageKey::operator<(const LightImageKey& other) const
     return Type < other.Type;
 }
 
+RenderEntityKey ShadowSlotKeyOf(const LightImageKey& image)
+{
+    std::uint64_t scope = kFnv1aOffsetBasis;
+    HashFnv1aValue(scope, image.Link.Value);
+    HashFnv1aValue(scope, image.Source);
+    HashFnv1aValue(scope, image.Type);
+    return RenderEntityKey{ .Scope = scope, .Entity = image.Light.Entity };
+}
+
 std::optional<LightImageCandidate> CarryLightThroughLink(RenderEntityKey key, const GpuLight& light,
-                                                         const LightImageWay& way)
+                                                         const LightImageWay& way,
+                                                         const std::optional<LightShadowSettings>& shadow)
 {
     if (!LightReachesAperture(light, way.Near))
         return std::nullopt;
-    const std::optional<GpuLightImage> image = MakeGpuLightImage(MapLightThroughWay(light, way), way.Far);
+    std::optional<GpuLightImage> image = MakeGpuLightImage(MapLightThroughWay(light, way), way.Far);
+    if (image && shadow)
+        image = WithoutSteepLight(*image);
     if (!image)
         return std::nullopt;
     const Aabb3d reach = ReachOf(*image, way.Far);
     if (!reach.IsValid())
         return std::nullopt;
-    return LightImageCandidate{
+    LightImageCandidate candidate{
         .Key = { way.Link, way.Source, key, static_cast<GpuLightType>(light.Type & kGpuLightTypeMask) },
         .FarPartition = way.FarPartition,
         .Far = way.Far,
         .Image = *image,
         .Reach = reach,
     };
+    if (shadow)
+        candidate.Shadow = MakeLightImageShadowRequest(
+            ShadowSlotKeyOf(candidate.Key), *image, MakeLightImageRooms(way.Near, way.Far, way.Mapping), *shadow);
+    return candidate;
 }
 
 void LightImageSelection::Select(std::span<const LightImageCandidate> candidates,
                                  const StoragePartitionSet& partitions, const CameraRenderData& camera,
-                                 LinkedViewPath view, std::uint32_t budget, RenderLightSet& lights)
+                                 LinkedViewPath view, std::uint32_t budget, RenderLightSet& lights,
+                                 std::vector<SpotShadowRequest>* shadowRequests)
 {
     lights.LightImageCount = 0;
     Ranking.clear();
@@ -149,6 +175,8 @@ void LightImageSelection::Select(std::span<const LightImageCandidate> candidates
     for (const Ranked& chosen : std::span<const Ranked>(Ranking).first(packed))
     {
         const LightImageCandidate& candidate = candidates[chosen.Candidate];
+        if (shadowRequests != nullptr && candidate.Shadow)
+            AskForShadow(*candidate.Shadow, lights.LightImageCount, chosen.Contribution, *shadowRequests);
         lights.LightImages[lights.LightImageCount++] = candidate.Image;
         HeldThisFrame.push_back(Held{ view, candidate.Key });
     }

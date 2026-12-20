@@ -3380,3 +3380,13 @@ fingerprint changes, so cooked scenes holding one are recooked. No save or wire 
 The waves on a fluid are simulated. `FluidImpulses` (`render/FluidImpulses.h`, new) replaces `FluidRipples`, and its resource holds
 the latest pushes rather than rings that spread. `FluidRippleMap` is 32 m and 512 texels across; `FluidRippleClock` and
 `FluidRippleExtraction` are new. `DefaultRenderPipeline` gains a member. No save or wire format changes.
+
+## v158
+
+A light carried through a link casts its shadow. `render/LightImageShadow.h` and `render/LightImageCasters.h` are new.
+`SpotShadowRequest` and `SpotShadowViewJob` gain `CarriedThrough`, `ShadowFrameStats` gains `LightImages`, `RenderViewFrame` gains
+`LightImageShadowRequests`, and `LightImageCandidate` gains `Shadow`. `ShadowResidency::Update` takes the images' requests last,
+and `LightImageGrants` is new; `ViewShadowRequests` gains `LightImages` and `FinishFrame`. `CarryLightThroughLink`,
+`LightImageExtraction::Gather` and `LightImageSelection::Select` take what shadows need, by default none.
+`ShadowDepthPass`, `DefaultRenderPipeline` and `RenderStats` gain members, the last two counters.
+`MakeVulkanOffCentrePerspective` is new. No save or wire format changes.

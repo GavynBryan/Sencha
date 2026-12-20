@@ -111,6 +111,9 @@ private:
 
     void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
+    // Gives every view's lights the frame's shadow slots and schedules what they render.
+    void AssignShadowSlots();
+    void ReportLightImageShadows(const LightImageShadowReport& report);
 
     // Empties every per-frame collection the features read. Runs before any
     // path that can abandon extraction, so a frame that cannot extract
@@ -122,6 +125,7 @@ private:
     RenderViewRecords Views;
     LinkedViewFrame LinkedViews;
     ViewShadowRequests ShadowRequests;
+    LightImageShadowReport ImageShadows;
     ParticleMeshSource ParticleMeshes;
     OutputTransformParams Output;
     const PostEffectCatalog* PostEffects = nullptr;

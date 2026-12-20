@@ -64,11 +64,13 @@ void RenderViewExtraction::EndFailureReports()
     FailureEpisodesMayBeOpen = false;
 }
 
-std::span<const LightImageCandidate> RenderViewExtraction::GatherLightImages(const LinkedViewExtractInputs& inputs)
+std::span<const LightImageCandidate> RenderViewExtraction::GatherLightImages(const LinkedViewExtractInputs& inputs,
+                                                                             float shadowSoftness)
 {
     if (!LightImagesMayAppear(inputs))
         return {};
-    return LinkedLights.Gather(inputs.Entities, *inputs.Visible, inputs.Active);
+    return LinkedLights.Gather(inputs.Entities, *inputs.Visible, inputs.Active,
+                               inputs.MaxShadowedLightImages != 0 ? std::optional(shadowSoftness) : std::nullopt);
 }
 
 void RenderViewExtraction::FinishLightImages()
@@ -160,6 +162,7 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
 
     RenderViewFrame& main = views.Main();
     main.ClampsSurfaceDepth = true;
+    main.LightImageShadowRequests.clear();
     state.SetTargetExtent(LinkedViewTargetExtent(inputs.Extent, inputs.Scale));
     // Every view chosen gets the next record, so a view's record is its eye's number in the selection.
     static_assert(kMainEye == kMainRenderView);
@@ -171,9 +174,11 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
 
     FailureEpisodesMayBeOpen = true;
     main.Lights.LightImagesMayAppear = LightImagesMayAppear(inputs);
-    const std::span<const LightImageCandidate> images = GatherLightImages(inputs);
+    const std::span<const LightImageCandidate> images =
+        GatherLightImages(inputs, main.Lights.ShadowSoftness);
     if (!images.empty())
-        LightImages.Select(images, *inputs.Visible, main.Camera, LinkedViewPath{}, inputs.MaxLightImages, main.Lights);
+        LightImages.Select(images, *inputs.Visible, main.Camera, LinkedViewPath{}, inputs.MaxLightImages, main.Lights,
+                           &main.LightImageShadowRequests);
 
     ParticleBudgets particlesLeft = ParticleBudgetsLeft(inputs.ParticleBudget, main);
     for (const LinkedViewRequest& request : Selection.Chosen())
@@ -211,7 +216,8 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
         view.Lights.Reset();
         ExtractLights(inputs.Entities, partitions, view, inputs.Probes);
         if (!images.empty())
-            LightImages.Select(images, partitions, view.Camera, request.Path, inputs.MaxLightImages, view.Lights);
+            LightImages.Select(images, partitions, view.Camera, request.Path, inputs.MaxLightImages, view.Lights,
+                               &view.LightImageShadowRequests);
         if (inputs.Particles != nullptr && inputs.ParticleMeshes != nullptr)
         {
             ParticleMeshSource meshes = *inputs.ParticleMeshes;

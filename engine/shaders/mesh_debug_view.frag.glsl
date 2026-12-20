@@ -169,13 +169,24 @@ void main()
         if (!LightImageReaches(image, inWorldPos))
             continue;
 
+        float shadowVisibility = ResolveLightImageShadowVisibility(image, inWorldPos, geometricNormal);
         DirectLightTerms terms = EvaluateDirectLight(
             image.Light, inWorldPos, normal, viewDirection, diffuseWrap,
-            specularExponent, 1.0);
+            specularExponent, shadowVisibility);
         if (terms.Attenuation > 1e-5)
             ++affectingLights;
         diffuseOnly += baseColor.rgb * terms.Diffuse * terms.Radiance;
         specularOnly += specularTint * terms.Specular * terms.Radiance;
+
+        if (pushData.ReceiveShadows != 0u
+            && image.Light.ShadowIndex < frame.SpotShadowCount && terms.Attenuation > 1e-5)
+        {
+            hasShadow = true;
+            filteredShadow = min(filteredShadow, shadowVisibility);
+            float raw = SampleSpotShadowRaw(image.Light.ShadowIndex, inWorldPos,
+                LightImageShadowOffset(image, inWorldPos, geometricNormal));
+            rawShadow = min(rawShadow, mix(1.0, raw, clamp(frame.ShadowDarkness, 0.0, 1.0)));
+        }
     }
 #endif
 

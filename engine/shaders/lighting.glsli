@@ -32,6 +32,25 @@ float ResolveSingleShadowVisibility(
     return mix(1.0, visibility, clamp(frame.ShadowDarkness, 0.0, 1.0));
 }
 
+#ifdef MESH_LIGHT_IMAGES
+// An image's one map looks through its aperture, whatever the type of its light, and where the aperture is close
+// it opens wide: the texel is measured at the surface's own depth, not at the light's range.
+vec3 LightImageShadowOffset(GpuLightImage image, vec3 worldPosition, vec3 geometricNormal)
+{
+    float forward = dot(image.NormalDepth.xyz, worldPosition - image.Light.PositionRange.xyz);
+    return geometricNormal * (forward / max(image.Light.PositionRange.w, 1e-4));
+}
+
+float ResolveLightImageShadowVisibility(GpuLightImage image, vec3 worldPosition, vec3 geometricNormal)
+{
+    if (pushData.ReceiveShadows == 0u)
+        return 1.0;
+    float visibility = SampleSpotShadowFiltered(
+        image.Light.ShadowIndex, worldPosition, LightImageShadowOffset(image, worldPosition, geometricNormal));
+    return mix(1.0, visibility, clamp(frame.ShadowDarkness, 0.0, 1.0));
+}
+#endif
+
 DirectLightTerms EvaluateDirectLight(
     GpuLight light,
     vec3 worldPosition,
