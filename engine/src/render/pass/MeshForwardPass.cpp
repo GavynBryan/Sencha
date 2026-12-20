@@ -526,13 +526,13 @@ bool MeshForwardPass::EnsureFamilies(const FrameContext& frame, const DrawContex
                             "The pipelines for meshes drawn in part did not build; halves of meshes straddling links draw "
                             "whole, and so do the walls links' openings lie on");
 
-    if (LightImageVariantOf(ctx.Lights) == 0 || LightImageFamily == OnDemandFamilyState::Failed)
+    if (!NeedsLightImageFamily(ctx.Lights) || LightImageFamily == OnDemandFamilyState::Failed)
         return true;
     const bool built = EnsureLightImageShaders() && ensureBothHalves(0, 1)
                     && (DrawnInPartFamily != OnDemandFamilyState::Ready || ensureBothHalves(1, 1));
     RecordOnDemandBuild(LightImageFamily, built,
                         "The light image pipelines did not build; light carried through links is not drawn");
-    ActiveLightImages = built ? 1u : 0u;
+    ActiveLightImages = built ? LightImageVariantOf(ctx.Lights) : 0u;
     return true;
 }
 

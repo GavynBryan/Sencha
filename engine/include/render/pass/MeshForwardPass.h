@@ -48,6 +48,12 @@ inline constexpr std::size_t kLightImageVariantCount = 2;
     return lights.LightImageCount > 0 ? 1u : 0u;
 }
 
+// Building the family takes long enough to freeze a frame, so it is built once an image may appear.
+[[nodiscard]] constexpr bool NeedsLightImageFamily(const RenderLightSet& lights)
+{
+    return lights.LightImageCount > 0 || lights.LightImagesMayAppear;
+}
+
 // The debug and overdraw families vary over two of the opaque family's three
 // axes: cull mode and alpha masking. Bit 0 double-sided, bit 1 masked.
 inline constexpr std::size_t kDebugPipelineCount = 4;
@@ -158,7 +164,7 @@ private:
     // Created when a link is first active or an item drawn in part first queued, so a game with
     // neither pays nothing for them. All modules or none.
     [[nodiscard]] bool EnsureDrawnInPartShaders();
-    // Created when a view first draws light images. All modules or none.
+    // Created when NeedsLightImageFamily first asks for them. All modules or none.
     [[nodiscard]] bool EnsureLightImageShaders();
     void DestroyShaders(std::size_t inPart);
     void DestroyLightImageShaders();

@@ -20,6 +20,7 @@
 #include <presentation/PresentationOwner.h>
 #include <render/feature/UiRenderFeature.h>
 #include <ecs/Query.h>
+#include <render/PointLightComponent.h>
 #include <render/StaticMeshComponent.h>
 #include <render/outline/OutlineContributions.h>
 #include <render/MaterialShaderCatalog.h>
@@ -620,6 +621,10 @@ struct LinkFigure
     // The unit cube the straddle and wall figures draw, held until shutdown.
     StaticMeshHandle CubeMesh;
     MaterialSetHandle CubeMaterials;
+    // Point lights shared out between the two ends of the figure's first link.
+    int LightCount = 0;
+    float LightRange = 6.0f;
+    bool EveryLinkCarriesLiveLight = false;
 };
 
 struct LinkFigureSystem
@@ -690,7 +695,7 @@ struct LinkFigureSystem
             record.ZoneB = kSceneLevelZone;
             record.EndpointA.Target = Place(world, zone->Partition, link.A, link.Half, nextAperture++);
             record.EndpointB.Target = Place(world, zone->Partition, link.B, link.Half, nextAperture++);
-            record.CarriesLiveLight = link.CarriesLiveLight;
+            record.CarriesLiveLight = link.CarriesLiveLight || Figure.EveryLinkCarriesLiveLight;
             const EntityId entity = world.CreateEntity(PersistentStoragePartition);
             world.AddComponent<WorldLink>(entity, record);
             Figure.Entities.push_back(entity);
@@ -699,7 +704,32 @@ struct LinkFigureSystem
             PlaceStraddlingBox(world, zone->Partition, *straddle);
         if (const std::optional<WallPlacement> wall = WallOfFigure(Figure.Name))
             PlaceWall(world, zone->Partition, PoseOf(LinksOfFigure(Figure.Name).front().A), *wall);
+        PlaceLights(world, zone->Partition);
         Figure.Placed = true;
+    }
+
+    // Eight abreast, half a metre apart, in rows that start a metre in front of each end.
+    void PlaceLights(World& world, StoragePartitionId partition)
+    {
+        const std::vector<LinkFigureLink> links = LinksOfFigure(Figure.Name);
+        if (links.empty())
+            return;
+        constexpr int kAbreast = 8;
+        constexpr float kSpacing = 0.5f;
+        for (int index = 0; index < Figure.LightCount; ++index)
+        {
+            const LinkFigureEnd& end = index % 2 == 0 ? links.front().A : links.front().B;
+            const int indexAtEnd = index / 2;
+            const float across = (static_cast<float>(indexAtEnd % kAbreast) - 0.5f * (kAbreast - 1)) * kSpacing;
+            const float inFront = 1.0f + static_cast<float>(indexAtEnd / kAbreast) * kSpacing;
+            Transform3f pose;
+            pose.Position = PoseOf(end).TransformPoint(Vec3d{ across, 0.0f, -inFront });
+            const EntityId light = world.CreateEntity(partition);
+            world.AddComponent<LocalTransform>(light, LocalTransform{ pose });
+            world.AddComponent<WorldTransform>(light, WorldTransform{ pose });
+            world.AddComponent<PointLightComponent>(light, PointLightComponent{ .Intensity = 0.5f, .Range = Figure.LightRange });
+            Figure.Entities.push_back(light);
+        }
     }
 
     // Level geometry: a mesh with no history, which nothing carries through a link.
@@ -981,6 +1011,49 @@ public:
                     "Empty places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },
+        });
+
+        engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.link.lights",
+            .Owner = "render_host",
+            .Type = CVarType::Int,
+            .DefaultValue = std::int64_t{ 0 },
+            .CurrentValue = std::int64_t{ 0 },
+            .Flags = CVarFlags::Transient,
+            .Help = "Point lights placed in front of the two ends of render_host.link's first link, half at each, for "
+                    "timing light through links.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) {
+                Links.LightCount = static_cast<int>(std::get<std::int64_t>(ctx.NewValue));
+            },
+        });
+
+        engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.link.live_light",
+            .Owner = "render_host",
+            .Type = CVarType::Bool,
+            .DefaultValue = false,
+            .CurrentValue = false,
+            .Flags = CVarFlags::Transient,
+            .Help = "Every link of render_host.link's figure carries live light.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) {
+                Links.EveryLinkCarriesLiveLight = std::get<bool>(ctx.NewValue);
+            },
+        });
+
+        engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.link.light_range",
+            .Owner = "render_host",
+            .Type = CVarType::Double,
+            .DefaultValue = 6.0,
+            .CurrentValue = 6.0,
+            .Flags = CVarFlags::Transient,
+            .Help = "How far render_host.link.lights reach, metres.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) {
+                Links.LightRange = static_cast<float>(std::get<double>(ctx.NewValue));
+            },
         });
 
         engine.Console().Registry().RegisterCVar({

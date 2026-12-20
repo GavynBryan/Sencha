@@ -3261,6 +3261,14 @@ now bounds only the wall an aperture is set on. No save, scene, wire or cooked f
 
 ## v146
 
+`RenderLightSet` gains a trailing `LightImagesMayAppear`, cleared by `Reset`, so `RenderLightSet` and
+`RenderViewFrame` change size. Extraction sets it on the main view while an active link carries live light and
+`render.light_images.max` allows images, and `MeshForwardPass` then builds its light image pipelines on that
+frame, not when the first image is drawn. A module that fills in a view's lights itself leaves the flag false,
+and its pipelines are built with the first image, as before. Save, scene, cooked and wire formats are unchanged.
+
+## v147
+
 A locomotion mode registers the step it moves by, so a client can predict any mode and an actor's
 own time reaches it. `LocomotionModeEntry` gains `Step`, a `LocomotionStepFn`
 (`movement/LocomotionStep.h`, new); `LocomotionModeRegistry` gains `StepOf` and a `Register` for a
@@ -3273,14 +3281,14 @@ dilated step resolves its own tuning (`movement/CharacterTuning.h`, new). Also n
 `math/geometry/3d/UnitOr.h`. The seated mode's step goes on as its seat goes, and `CharacterMoverPool::Step`
 moves no one whose mover is suspended. No save, scene, cooked or wire format changes.
 
-## v147
+## v148
 
 A `FluidVolume` component (`physics/components/FluidVolume.h`, schema `fluid_volume`, scene chunk `FLUD`)
 marks a sensor whose inside is fluid, and `physics/FluidQuery.h` answers for it: `FluidSurfaceOf` and
 `QueryFluidAt`. `PhysicsQueries` gains `SensorsAt`, and `CollisionShape.h` gains `CollisionShapeReach`.
 Nothing that existed changes, and no save or wire format does.
 
-## v148
+## v149
 
 Characters swim. `movement.mode.swim` is a second built-in mode (`LocomotionModeRegistry::SwimMode`), stepped by
 `StepSwimLocomotion` and chosen by `SwimModeFor` (`movement/SwimLocomotion.h`, new). `Immersion` is a declared
@@ -3291,7 +3299,7 @@ component, schema `Immersion`, scene chunk `IMRS`, that content opts a character
 `InFluid` and `Submerged`, both projected. `FluidVolume` gains `flow`, and `FluidQuery.h` gains `FluidFlowOf`. A
 character with no `Immersion` moves as before. `ecs/CachedQuery.h` is new. No save or wire format changes.
 
-## v149
+## v150
 
 Rigid bodies float. `RigidBody` gains `buoyancy`, 0.8 by default (`kDefaultBodyBuoyancy`), so a body already in a fluid
 volume now sinks through it more slowly than it fell. `FluidVolume` gains `density_scale`, `linear_drag` and
@@ -3300,7 +3308,7 @@ volume now sinks through it more slowly than it fell. `FluidVolume` gains `densi
 JSON read a record without the new fields at their defaults, so neither format changes; both components' schema
 fingerprints change, so cooked scenes holding one are recooked. Nothing new is replicated.
 
-## v150
+## v151
 
 A view can be under a fluid. `FluidVolume` gains `fog_color`, `fog_density` and `ripple`. `sencha.submerged`
 (`render/post/SubmergedEffect.h`, new) is a scene effect that `FluidViewSystem` (`app/FluidViewSystem.h`, new) holds. `sencha.bloom`
@@ -3314,7 +3322,7 @@ one draws as before. Renderer headers: `DepthUse` and `VulkanBarriers::OrderDept
 gains `ViewZOfDepth` and `DepthOfViewZ`.
 `FluidVolume`'s schema fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.
 
-## v151
+## v152
 
 `RenderPhase::Blended` comes between `MainColor` and `Post`, so the values after it move. `IRenderFeature` gains
 the virtual `SamplesSceneDepth`. Particles and blended meshes record in it: `MeshForwardPass` draws a queue's halves
@@ -3325,7 +3333,7 @@ material shaders recompile; `scene_depth.glsli` and `fluid_light.glsli` are new.
 `EngineGraphicsConfig::ScratchViewFloorBytes` defaults to 64 KiB. `GpuScope` gains `PhaseBlended`. `RenderTargetDesc`
 gains `DepthSampler` and `RenderTargetView` `DepthBindlessIndex`. No save or wire format changes.
 
-## v152
+## v153
 
 A fluid answers what moves in it. `FluidVolume` gains `splash_cue`, and `sencha.fluid_surface` shows the rings held in
 the new `FluidRipples` (`render/FluidRipples.h`), which `FluidDisturbanceSystem` (`app/FluidDisturbanceSystem.h`, new)
@@ -3339,7 +3347,7 @@ no longer lifted. `vfx.emit` gains `scale`, carried by `ParticleSpawnRequest`, `
 `ParticleEmitterView`. A cue's presentation may read the port `strength`; `CuePresenter` (`abilities/CuePresenter.h`, new) runs one.
 `FluidVolume`'s schema fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.
 
-## v153
+## v154
 
 A blended surface may read the colour of the opaque scene as well as its depth. `SceneReads` (`graphics/SceneReads.h`,
 new) says which: `IRenderFeature::ReadsOfScene` replaces `SamplesSceneDepth`, and `MaterialShaderDesc::Reads` replaces its
@@ -3348,7 +3356,7 @@ field of that name. The view block names the copy in what was padding, so a modu
 parameter block's second value, 0 in a material that does not give it. `GpuScope` gains `SceneCopy`, and `RenderTargetDesc`
 `Transfers`. No save or wire format changes.
 
-## v154
+## v155
 
 A particle emitter may be `lit` and have `soft` edges: `ParticleEmitterDefinition` gains `Lit` and `Soft`.
 `ParticleRenderInstance::AxisSoft` replaces `Axis`, whose octahedral coordinates are 12 bits each (`PackOctahedral`), and
@@ -3356,7 +3364,7 @@ A particle emitter may be `lit` and have `soft` edges: `ParticleEmitterDefinitio
 `ParticleMeshAmbient`. The view block moves to `graphics/vulkan/MeshViewUniforms.h`, unchanged, with `MeshViewUniformsOf` and
 `UploadMeshViewUniforms`; `ScratchTag` gains `ParticleViewUniforms`, so the tags after it move. No save or wire format changes.
 
-## v155
+## v156
 
 A material shader may move its mesh. `MaterialShaderDesc` and `MaterialShaderType` gain `VertexSpirv` and
 `VertexClipDistanceSpirv`; `mesh_vertex.glsli` and `mesh_material_values.glsli` are new and ship with what they include, as do
@@ -3367,7 +3375,7 @@ swell, its second parameter block's last two values, and by the height `FluidRip
 A `.smesh` may have wider bounds than its vertices. `math/geometry/3d/OrthonormalBasis.h` is new. `FluidVolume`'s schema
 fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.
 
-## v156
+## v157
 
 The waves on a fluid are simulated. `FluidImpulses` (`render/FluidImpulses.h`, new) replaces `FluidRipples`, and its resource holds
 the latest pushes rather than rings that spread. `FluidRippleMap` is 32 m and 512 texels across; `FluidRippleClock` and
