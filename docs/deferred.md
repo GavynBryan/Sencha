@@ -2096,6 +2096,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first third-person game or level with a tilted link, plan
   `docs/plans/spatial-portals/08-orientation-and-gravity.md`, stage 16E.
 
+## An exit hung upside down on a slope
+
+- **What:** the aim through a wall has the link's tilt taken out by the shortest turn. Where the
+  exit leans and is also rolled most of the way upside down about its own front, the shortest turn
+  goes over the traveller's head, so one walking in comes out facing the exit and a held key pushes
+  them back at it. With the exit facing 10 degrees up that begins at a roll of 170; at 45 degrees up, of
+  about 135. Only an exit within a quarter of a degree of turning the world exactly upside down is
+  righted about the line out instead.
+- **Where:** `AimRotationThrough` (`engine/src/math/geometry/3d/AimAngles.cpp`).
+- **Trigger:** the first level with such an exit. Then the roll about the exit's front has to
+  come out before the lean.
+
 ## Righting a drawn body
 
 - **What:** a character someone else watches cross a link that tilts world up stands
@@ -2124,7 +2136,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a client that missed a crossing of a link that tilts world up is corrected
   between two ticks, and its body is drawn at the old place until the next one. Its look
   is turned already, and the first-person templates write that pitch to the camera, so
-  the view jumps in pitch for a frame or two and the lean is measured from there.
+  the view jumps in pitch for a frame or two and the lean is measured from there. A link entered
+  by a wall keeps the pitch, so nothing jumps there.
   `IsDrawnBeforeTiltingCrossing` answers for a recorded crossing only. Two such crossings
   missed in one correction are also read as if the body were past the first.
 - **Where:** `IsDrawnBeforeTiltingCrossing`, `PresentationSampleOf`

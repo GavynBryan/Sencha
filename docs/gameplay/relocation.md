@@ -201,19 +201,21 @@ A character's capsule stands along world up and its gravity is the world's,
 through a mapping of any tilt. So two things happen to it where one happens to a
 body that tumbles with the mapping:
 
-- velocities, impulses and the aim go through `Mapping`. Speed is kept exactly,
-  and the aim points at the same thing seen through the link;
+- velocities and impulses go through `Mapping`. Speed is kept exactly;
+- the aim is turned by `AimRotation`: `Mapping`'s rotation with the share of its tilt
+  taken out that the opening entered stands upright ("Aim" below);
 - poses, the wished heading and up axes go through `PoseMapping`: the turn
   about world up and the move that leave an upright traveller upright where
-  `Mapping` takes its centre.
+  `Mapping` takes its centre. The turn is the one the aim's yaw made, so body, aim and
+  steering agree.
 
 `PoseMappingAbout(mapping, centre, yaw)` (`math/geometry/3d/RigidMapping.h`)
 makes one. A mapping that keeps world up is returned as it is, so an upright link
 gives the same bits with the field as without it. The caller adds to its
 `Position` whatever more it moves the traveller by. Link traversal sets it for
-characters, with the yaw change of the look, or of the body for a character with
-no look. A projectile or a prop has none, and every one of its poses goes through
-`Mapping`.
+characters, with the yaw change of the look. A character with no look is read as one
+looking level along its body (`LookOf`), so a wall turns it as it turns everyone. A
+projectile or a prop has none, and every one of its poses goes through `Mapping`.
 
 A rule reads `RelocationFrame`: `MapPoint` and `MapVector` go through `Mapping`,
 and `MapPose`, `MapPosePoint` and `MapPoseVector` through the pose's mapping,
@@ -228,6 +230,50 @@ An aim is a yaw about world up and a pitch from level. `TurnAim`
 (`math/geometry/3d/AimAngles.h`) is the one place that works out where a rotation
 points it: crossings, commands on the authority, replays, and the platformer
 template's camera all ask it.
+
+### What turns an aim through a link
+
+Not always the link's whole rotation. Walking through a wall, a player is upright and looks
+level; if the other end lies in a floor, the whole rotation would bring them out looking straight
+up, or past straight down when they back in looking a little down, which turns their
+heading round. Falling into a floor, they look where they fall, and the whole rotation is
+right: straight down comes out looking straight out of the wall.
+
+So the opening **entered** decides, by how upright it stands. `AimRotationThrough(rotation,
+entryNormal, up)` (`AimAngles.h`) takes a share `t = 1 - (entryNormal . up)^2` of the rotation's tilt
+out: after `rotation` it turns `t` of the shortest way from where `rotation` took up, back to up.
+
+| Entered | `t` | The aim |
+|---|---|---|
+| a wall | 1 | Comes out looking as far up or down as it went in. Every aim turns its heading by the same angle, and the way back through the inverse is exact. |
+| a floor or a ceiling | 0 | Goes through the whole rotation, the same bits as without the rule. |
+| a slope | between | At 45 degrees, half the tilt is taken out. |
+| any, by a link that keeps up | any | There is no tilt: the whole rotation, the same bits. |
+
+Link traversal is the one caller that decides it, where the crossing is worked out
+(`ArrivalThrough`), by the up the character stands along, and hands it on as
+`RigidRelocation::AimRotation`. A relocation that gives none turns aims by its mapping.
+Only aims, and through them headings, are turned by it. Velocities, points, projectiles,
+particles and a camera's boom go through the mapping.
+
+A link that turns the world upside down (its exit rolled half round in a wall) has no shortest
+way back. Within a quarter of a degree of that, the tilt is taken out about the level line the
+traveller comes out along, so someone walking in still looks out of the exit.
+
+Three things follow, and are meant:
+
+- The drawn view starts where the link carried it and turns to the aim over 0.3 s
+  (`docs/gameplay/camera.md`, "Righting"). A shot in that time goes along the aim, where the view is
+  going, not where it is drawn.
+- The way back is a link entered by its other opening. Someone who comes up out of a floor looking
+  level and falls straight back in without looking down comes out of the wall looking as far
+  up or down as their neck goes, as anyone does who walks over an opening in a floor looking level.
+  They face the way they first went in, so the key they walked in with, still held, walks them in again.
+- Into a wall whose exit both leans and is hung upside down, the shortest way back is over the
+  traveller's own head, so one walking in comes out facing the exit (`docs/deferred.md`, "An exit
+  hung upside down on a slope").
+
+### Yaw and pitch
 
 - A rotation that keeps world up only adds its turn to the yaw, but still clamps an
   aim already outside the look's limits to them.
@@ -248,9 +294,10 @@ template's camera all ask it.
   aim, whole turns of yaw included. Commands are framed with those, so framing
   one never clamps. A turn that a look's own limits clamped cannot be undone
   exactly: a predicted crossing that is refused gives the aim back less what the
-  limit took. Nor does an aim remember the roll a crossing lost, so where one command
-  is carried through several tilted crossings and ends past the limit, its yaw there is
-  its own machine's; the next command sampled after them agrees again.
+  limit took. A crossing entered by a wall takes none. Nor does an aim remember the
+  roll a crossing lost, so where one command is carried through several tilted crossings
+  and ends past the limit, its yaw there is its own machine's; the next command sampled
+  after them agrees again.
 
 ## `RelocationSerial`
 
