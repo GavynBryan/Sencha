@@ -207,6 +207,10 @@ how a parked car notices what comes under it. Saving a car's state takes 0.2 mic
 0.4. One of the runs is `docs/physics/benchmarks/vehicles.json`; `SENCHA_VEHICLE_BENCH_OUT` names the file
 `physics_tests --gtest_filter=VehicleBench.Generate` writes.
 
+Those times are from before the wheels were solid. Counted in user instructions with twenty vehicles, solid
+wheels add 13% to the step of driving cars and 7% to that of tanks, about a microsecond a vehicle, and under 1%
+to parked ones.
+
 ## Inside
 
 `DrivenVehicle` (`engine/src/physics/DrivenVehicle.h`) is the backend's vehicle constraint with the rules
