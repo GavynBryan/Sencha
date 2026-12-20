@@ -477,17 +477,17 @@ frame. Before measuring, check the display's real refresh: read the interval fro
 `raw_dt_ms` and GPU cost from the `Phase_*_gpu_ms` columns of a capture
 (`docs/renderer/instrumentation.md`, "Capture"). `total_frame_ms` is CPU work.
 
-**Estimates to beat or explain.** These are estimates, not measurements, and each stage
-replaces its row with what it measured.
+**Estimates to beat or explain.** What was measured is in
+[evidence/fluid-volumes](evidence/fluid-volumes/README.md). All are inside their limits but the surface.
 
-| Cost | Estimate | Give up and redesign above |
-|---|---|---|
-| Underwater effect, while submerged | 0.6 to 0.9 ms | 1.0 ms |
-| Underwater effect, while dry | 0 | any |
-| Surface with depth fade, no refraction | 0.1 to 0.3 ms | 0.5 ms |
-| Grab at half size | 0.3 to 0.4 ms | 0.6 ms |
-| Grab at full size | 0.5 to 0.7 ms | not the default above 0.6 ms |
-| Whole frame, submerged, looking up through a refracting surface, bloom on | under 6.9 ms | 6.9 ms |
+| Cost | Estimate | Give up and redesign above | Measured |
+|---|---|---|---|
+| Underwater effect, while submerged | 0.6 to 0.9 ms | 1.0 ms | 0.44 ms |
+| Underwater effect, while dry | 0 | any | 0 |
+| Surface with depth fade, no refraction | 0.1 to 0.3 ms | 0.5 ms | 1.47 ms, under four shadowed lights |
+| Grab at half size | 0.3 to 0.4 ms | 0.6 ms | not built |
+| Grab at full size | 0.5 to 0.7 ms | not the default above 0.6 ms | 0.25 ms |
+| Whole frame, submerged, looking up through a refracting surface, bloom on | under 6.9 ms | 6.9 ms | 4.5 ms |
 
 **Render, Stages 4 to 6.** Build a bench level, `fluid_bench`, with one large pool, lit
 by a few point lights, with props above and below the surface. Run it with
