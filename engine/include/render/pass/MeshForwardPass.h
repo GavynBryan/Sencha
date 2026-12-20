@@ -102,7 +102,7 @@ inline constexpr std::size_t kLightImageVariantCount = 2;
     return lights.LightImageCount > 0 ? 1u : 0u;
 }
 
-// Building the family takes long enough to freeze a frame, so it is built before a view first draws an image.
+// Building the family takes long enough to freeze a frame, so it is built once an image may appear.
 [[nodiscard]] constexpr bool NeedsLightImageFamily(const RenderLightSet& lights)
 {
     return lights.LightImageCount > 0 || lights.LightImagesMayAppear;

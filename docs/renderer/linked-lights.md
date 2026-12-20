@@ -140,12 +140,13 @@ debug view counts images with lights.
 
 ## Cost
 
-Release build, RTX 4060 Laptop GPU, 1280x720, medians over 500 to 1,000 frames a run, three runs
-that agreed within 0.01 ms. The render host in
-`levels/golden_linked_views`, its `render_host.link` figure `light_through` for one view and
-`corridor` for facing ends, with point lights of 25 m range shared between the link's two ends
-(`render_host.link.lights`, `render_host.link.light_range 25`, `render_host.link.live_light 1`),
-against the same scene with `render.light_images.max` at 0:
+Measured in a Release build on an RTX 4060 Laptop GPU at 1280x720. Each figure is a median over
+500 to 1,000 frames, and three runs agreed within 0.01 ms. The scene is the render host on
+`levels/golden_linked_views`, with the `render_host.link` figure `light_through` for one view and
+`corridor` for facing ends. `render_host.link.live_light 1` makes the figure's links carry light,
+and `render_host.link.lights` and `render_host.link.light_range 25` share that many point lights
+of 25 m range between the link's two ends. "Without" is the same scene with
+`render.light_images.max` at 0.
 
 | Scene | GPU without | Images add, GPU | Choosing them, CPU |
 |---|---|---|---|
@@ -181,19 +182,20 @@ but inlining its early returns gives the ordinary loop different SPIR-V; the mac
 it byte for byte what it was, apart from the block's declaration of the trailing
 `LightImages`, which no instruction reads.
 
-The variant costs, once the main view draws a mesh while a link that carries live light is
-active and `render.light_images.max` is above 0 (`RenderLightSet::LightImagesMayAppear`),
-whether or not a light is near the link yet:
+The variant is built on the first frame in which the main view draws a mesh, a link that carries
+live light is active and `render.light_images.max` is above 0
+(`RenderLightSet::LightImagesMayAppear`). It does not wait for a light to come near the link. It
+costs:
 
 - *Pipelines.* The eight opaque and four transparent pipelines again, for each clip variant
   the pass has built: 12, or 24 with the clipped family that an active link warms. Under
   `SENCHA_ENABLE_RENDER_PROFILING` a debug view with images builds four more per clip
-  variant. Together they are about 300 ms of driver compilation on that frame when the driver
-  has none of them cached, and about 11 ms when it has (`render_record_ms` of the first frame
-  with and without images, with `__GL_SHADER_DISK_CACHE_PATH` at an empty folder for the first),
-  paid once. For a link that is there when its level loads, that is the first frame drawn, not the
-  frame the first carried light comes into view. A link that arrives later, with a zone or in
-  play, pays it then. A game in which no link carries live light builds none.
+  variant. Building them all adds about 300 ms to that frame when the driver has none of
+  them cached, and about 11 ms when it has: the first frame's `render_record_ms` with images
+  less the same without, uncached by pointing `__GL_SHADER_DISK_CACHE_PATH` at an empty folder.
+  It is paid once. For a link that is there when its level loads, that is the first frame drawn,
+  not the frame the first carried light comes into view. A link that arrives later, with a zone
+  or in play, pays it then. A game in which no link carries live light builds none.
 - *Modules.* Two fragment modules, four under profiling.
 - *Switches.* None added. Every item of one view draws with one variant, and the pass
   already binds a pipeline at the start of each view.

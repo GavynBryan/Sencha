@@ -341,7 +341,7 @@ TEST(LightImageExtraction, ALinkThatDoesNotCarryLiveLightGivesNoViewAnImage)
     EXPECT_EQ(rooms.Views[1].Lights.LightImageCount, 1u);
 }
 
-// The mesh pass builds the light image pipelines by this, ahead of the first image.
+// The mesh pass builds the light image pipelines when this flag is set, ahead of the first image.
 TEST(LightImageExtraction, ImagesMayAppearWhileALinkIsSetToCarryLightWhetherOrNotOneDoes)
 {
     LitRooms rooms;
@@ -364,7 +364,7 @@ TEST(LightImageExtraction, ImagesMayAppearWhileALinkIsSetToCarryLightWhetherOrNo
     EXPECT_FALSE(lights.LightImagesMayAppear) << "the link that carried light has gone";
 }
 
-TEST(LightImagePipelines, AreBuiltBeforeTheFirstImageAndDrawnWithOnlyWhenThereIsOne)
+TEST(LightImagePipelines, AreNeededOnceAnImageMayAppearButUsedOnlyWhenOneIsDrawn)
 {
     LitRooms rooms;
     rooms.Links[0].CarriesLiveLight = false;

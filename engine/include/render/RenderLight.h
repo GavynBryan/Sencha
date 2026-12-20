@@ -40,7 +40,8 @@ struct RenderLightSet
     // Lights carried through links; they take no slot in Lights.
     std::uint32_t LightImageCount = 0;
     GpuLightImage LightImages[kMaxLightImages];
-    // Set in the main view's lights only: a link is set to carry light, so any view may come to draw an image.
+    // Main view only: the mesh pass builds the light image pipelines by it before any view draws an image.
+    // True while an active link carries live light and render.light_images.max is above 0.
     bool LightImagesMayAppear = false;
 
     void Reset()

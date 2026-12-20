@@ -11,7 +11,7 @@
 
 namespace
 {
-[[nodiscard]] bool AnyLightMayBeCarried(const LinkedViewExtractInputs& inputs)
+[[nodiscard]] bool LightImagesMayAppear(const LinkedViewExtractInputs& inputs)
 {
     return inputs.Visible != nullptr && inputs.MaxLightImages != 0 && AnyLinkCarriesLiveLight(inputs.Active);
 }
@@ -66,7 +66,7 @@ void RenderViewExtraction::EndFailureReports()
 
 std::span<const LightImageCandidate> RenderViewExtraction::GatherLightImages(const LinkedViewExtractInputs& inputs)
 {
-    if (!AnyLightMayBeCarried(inputs))
+    if (!LightImagesMayAppear(inputs))
         return {};
     return LinkedLights.Gather(inputs.Entities, *inputs.Visible, inputs.Active);
 }
@@ -170,7 +170,7 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
     Selection.Select(inputs.Active, inputs.Waiting, main.Camera, settings, state.HeldLastFrame());
 
     FailureEpisodesMayBeOpen = true;
-    main.Lights.LightImagesMayAppear = AnyLightMayBeCarried(inputs);
+    main.Lights.LightImagesMayAppear = LightImagesMayAppear(inputs);
     const std::span<const LightImageCandidate> images = GatherLightImages(inputs);
     if (!images.empty())
         LightImages.Select(images, *inputs.Visible, main.Camera, LinkedViewPath{}, inputs.MaxLightImages, main.Lights);
