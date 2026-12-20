@@ -497,7 +497,7 @@ TEST(LinkTraversal, ThroughAnUprightLinkEveryValueIsTheMappingsOwnToTheLastBit)
     }
 }
 
-// The owner's report: backing into a wall whose other end lies in a floor, looking down, the view came out turned round.
+// Backing in looking down once came out turned round (docs/gameplay/relocation.md, "Aim").
 TEST(LinkTraversal, ThroughAWallEveryAimTurnsItsHeadingAlikeAndKeepsItsPitch)
 {
     constexpr float kTurn = 2.0f * std::numbers::pi_v<float>;
