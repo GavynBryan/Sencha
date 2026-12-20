@@ -11,11 +11,26 @@
 #include <Jolt/Core/Factory.h>
 #include <Jolt/RegisterTypes.h>
 
+#include <cstdarg>
+#include <cstdio>
+
+// Jolt's own default stops a debug build at whatever it has to say, such as a note on a slow mesh.
+inline void PrintJoltTrace(const char* format, ...)
+{
+    std::va_list values;
+    va_start(values, format);
+    std::fputs("Jolt: ", stderr);
+    std::vfprintf(stderr, format, values);
+    std::fputc('\n', stderr);
+    va_end(values);
+}
+
 inline void EnsureJoltRegistered()
 {
     static const bool done = []
     {
         JPH::RegisterDefaultAllocator();
+        JPH::Trace = PrintJoltTrace;
         JPH::Factory::sInstance = new JPH::Factory();
         JPH::RegisterTypes();
         return true;
