@@ -1,6 +1,7 @@
 #include <physics/PhysicsWorld.h>
 
 #include "CollisionShapeCacheImpl.h"
+#include "DescriptionFaults.h"
 #include "JoltStartup.h"
 #include "PhysicsWorldImpl.h"
 #include "SensorShapeQuery.h"
@@ -13,7 +14,9 @@
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/CollisionDispatch.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
+#include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
+#include <Jolt/Physics/StateRecorderImpl.h>
 
 #include <math/geometry/3d/Aabb3d.h>
 #include <physics/CollisionShapeCache.h>
@@ -24,8 +27,11 @@
 #include <cmath>
 #include <utility>
 
-PhysicsConstraintId PhysicsWorldImpl::HoldConstraint(std::variant<std::monostate, DrivenPose, Joint> constraint)
+PhysicsConstraintId PhysicsWorldImpl::HoldConstraint(JPH::Constraint& backend, uint32_t priority,
+                                                     HeldConstraint constraint)
 {
+    backend.SetConstraintPriority(priority);
+    System.AddConstraint(&backend);
     uint32_t index = static_cast<uint32_t>(Constraints.size());
     if (FreeConstraintSlots.empty())
     {
@@ -56,6 +62,14 @@ void PhysicsWorldImpl::ReleaseConstraint(uint32_t index)
         Breaker.Forget(*joint->Backend);
         System.RemoveConstraint(joint->Backend);
         WakePair(joint->A, joint->B);
+    }
+    if (const JPH::Ref<DrivenVehicle>* vehicle = std::get_if<JPH::Ref<DrivenVehicle>>(&slot.Held))
+    {
+        System.RemoveStepListener(*vehicle);
+        System.RemoveConstraint(*vehicle);
+        System.GetBodyInterface().SetShape((*vehicle)->GetVehicleBody()->GetID(), (*vehicle)->ChassisShape(), false,
+                                           JPH::EActivation::DontActivate);
+        System.GetBodyInterface().ActivateBody((*vehicle)->GetVehicleBody()->GetID());
     }
     slot.Held = std::monostate{};
     ++slot.Generation;
@@ -145,8 +159,25 @@ const PhysicsCapacityFailures& PhysicsWorld::GetCapacityFailures() const
     return Impl->CapacityFailures;
 }
 
+namespace
+{
+// The backend scales the last step's impulses by how long that step was, and drops them when there was none,
+// with those a vehicle was restored with. It takes that length only as a state of its own.
+void TakeUpImpulsesFromTheStart(JPH::PhysicsSystem& system, float stepSeconds)
+{
+    static_assert(kStreamsAreKnown, "read PhysicsSystem::RestoreState again");
+    JPH::StateRecorderImpl state;
+    state.Write(JPH::EStateRecorderState::Global);
+    state.Write(stepSeconds);
+    state.Write(system.GetGravity());
+    system.RestoreState(state);
+}
+} // namespace
+
 void PhysicsWorld::Step(float dt, int collisionSteps)
 {
+    if (dt > 0.0f && !std::exchange(Impl->HasStepped, true))
+        TakeUpImpulsesFromTheStart(Impl->System, dt / static_cast<float>(collisionSteps));
     DriveConstraints(dt);
     Impl->Contacts.BeginStep(dt / static_cast<float>(collisionSteps));
     Impl->Breaker.BeginStep(Impl->System);
@@ -223,14 +254,71 @@ bool Constrains(const ConstraintSlot& slot, PhysicsBodyId body)
 {
     if (const DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held))
         return driven->Follower == body;
+    if (const JPH::Ref<DrivenVehicle>* vehicle = std::get_if<JPH::Ref<DrivenVehicle>>(&slot.Held))
+        return ChassisOf(**vehicle) == body;
     const Joint* joint = std::get_if<Joint>(&slot.Held);
     return joint != nullptr && (joint->A == body || joint->B == body);
+}
+
+// The chassis of a vehicle may be well clear of what holds its wheels up.
+void AddChassisStandingOn(const PhysicsWorldImpl& impl, PhysicsBodyId body, std::vector<PhysicsBodyId>& standing)
+{
+    for (const ConstraintSlot& slot : impl.Constraints)
+        if (const auto* const vehicle = std::get_if<JPH::Ref<DrivenVehicle>>(&slot.Held))
+            if ((*vehicle)->StandsOn(ToJph(body)))
+                standing.push_back(ChassisOf(**vehicle));
+}
+
+// What may rest on a body, and hang in the air once it has gone.
+struct Resting
+{
+    std::vector<PhysicsBodyId> Named{}; // through a rule of its own or on its wheels, so it may be well clear
+    std::optional<JPH::AABox> Within{};
+};
+
+void WakeWithin(PhysicsWorldImpl& impl, JPH::AABox bounds)
+{
+    bounds.ExpandBy(JPH::Vec3::sReplicate(0.1f));
+    impl.System.GetBodyInterface().ActivateBodiesInAABox(bounds, JPH::BroadPhaseLayerFilter{},
+                                                         JPH::ObjectLayerFilter{});
+}
+
+void Wake(PhysicsWorldImpl& impl, const Resting& resting)
+{
+    for (const PhysicsBodyId body : resting.Named)
+        impl.System.GetBodyInterface().ActivateBody(ToJph(body));
+    if (resting.Within)
+        WakeWithin(impl, *resting.Within);
+}
+
+// None for a sensor, which carries nothing, and a local collision set, which only those that named it meet.
+std::optional<JPH::AABox> SolidBounds(const PhysicsWorldImpl& impl, PhysicsBodyId id)
+{
+    const JPH::BodyLockRead lock(impl.System.GetBodyLockInterface(), ToJph(id));
+    if (!lock.Succeeded() || lock.GetBody().IsSensor()
+        || lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::LocalCollision)
+        return std::nullopt;
+    return lock.GetBody().GetWorldSpaceBounds();
 }
 
 // A negative friction or speed limit is meaningless to the backend.
 float AtLeastZero(float value)
 {
     return std::max(value, 0.0f);
+}
+
+// Null when it has none.
+JPH::ShapeRefC ShapeOf(const BodyDesc& desc, const CollisionShapeCache* cache)
+{
+    const bool isCooked = desc.MeshShape.IsValid() && cache != nullptr;
+    return isCooked ? cache->Internal().Resolve(desc.MeshShape) : BuildShape(desc.Shape);
+}
+
+JPH::ShapeRefC WithCenterOfMass(const BodyDesc& desc, const JPH::ShapeRefC& shape)
+{
+    if (desc.Motion != BodyMotion::Dynamic || desc.CenterOfMassOffset == Vec3d::Zero())
+        return shape;
+    return new JPH::OffsetCenterOfMassShape(shape, ToJph(desc.CenterOfMassOffset));
 }
 
 // Whether the backend drops, for this body, contacts on the edges of faces it already touches. At a flat
@@ -247,16 +335,12 @@ bool DropsSeamContacts(const BodyDesc& desc, const JPH::Shape& shape)
 
 PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
 {
-    JPH::ShapeRefC shape;
-    if (desc.MeshShape.IsValid() && ShapeCache != nullptr)
-        shape = ShapeCache->Internal().Resolve(desc.MeshShape);
-    else
-        shape = BuildShape(desc.Shape);
+    const JPH::ShapeRefC shape = ShapeOf(desc, ShapeCache);
     if (shape == nullptr)
         return PhysicsBodyId{};
 
     JPH::BodyCreationSettings settings(
-        shape,
+        WithCenterOfMass(desc, shape),
         ToJphR(desc.Position),
         ToJph(desc.Rotation),
         ToJph(desc.Motion),
@@ -320,14 +404,12 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     for (uint32_t i = 0; i < Impl->Constraints.size(); ++i)
         if (Constrains(Impl->Constraints[i], id))
             Impl->ReleaseConstraint(i);
-    const std::vector<PhysicsBodyId> stoodOnIt = Impl->PairFilters.Forget(id);
+    Resting resting{ .Named = Impl->PairFilters.Forget(id) };
+    AddChassisStandingOn(*Impl, id, resting.Named);
 
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::BodyID bid = ToJph(id);
 
-    bool wakesNeighbours = false;
-    bool solidStatic = false;
-    JPH::AABox bounds;
     {
         JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), bid);
         if (lock.Succeeded())
@@ -335,30 +417,19 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
             if (lock.GetBody().IsSensor()
                 && lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Trigger)
                 --Impl->SensorCount;
-            bounds = lock.GetBody().GetWorldSpaceBounds();
             // Only the bodies that named a local collision set can rest on it.
-            wakesNeighbours = lock.GetBody().GetObjectLayer() != PhysicsObjectLayers::LocalCollision;
-            solidStatic = lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Static && !lock.GetBody().IsSensor();
+            if (lock.GetBody().GetObjectLayer() != PhysicsObjectLayers::LocalCollision)
+                resting.Within = lock.GetBody().GetWorldSpaceBounds();
+            if (lock.GetBody().GetObjectLayer() == PhysicsObjectLayers::Static && !lock.GetBody().IsSensor())
+                RecordStaticChange(*Impl, lock.GetBody().GetWorldSpaceBounds());
         }
     }
-
-    if (solidStatic)
-        RecordStaticChange(*Impl, bounds);
 
     bodies.RemoveBody(bid);
     bodies.DestroyBody(bid);
     Impl->TriangleSources.erase(id.Value);
     Impl->Contacts.SetReports(id, false);
-    for (const PhysicsBodyId body : stoodOnIt)
-        WakeBody(body);
-
-    if (wakesNeighbours)
-    {
-        bounds.ExpandBy(JPH::Vec3::sReplicate(0.1f));
-        const JPH::BroadPhaseLayerFilter allBroadPhase;
-        const JPH::ObjectLayerFilter allObjects;
-        bodies.ActivateBodiesInAABox(bounds, allBroadPhase, allObjects);
-    }
+    Wake(*Impl, resting);
 }
 
 BodyTransform PhysicsWorld::GetBodyTransform(PhysicsBodyId id) const
@@ -370,8 +441,14 @@ BodyTransform PhysicsWorld::GetBodyTransform(PhysicsBodyId id) const
 
 void PhysicsWorld::SetBodyTransform(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation)
 {
+    Resting resting{ .Within = SolidBounds(*Impl, id) };
+    if (resting.Within)
+        AddChassisStandingOn(*Impl, id, resting.Named);
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     bodies.SetPositionAndRotation(ToJph(id), ToJphR(position), ToJph(rotation), JPH::EActivation::Activate);
+    Wake(*Impl, resting);
+    if (resting.Within)
+        WakeWithin(*Impl, *SolidBounds(*Impl, id));
 }
 
 void PhysicsWorld::TeleportBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation)
@@ -605,15 +682,12 @@ CollisionFilter PhysicsWorld::GetCollisionFilter(PhysicsBodyId id) const
 
 namespace
 {
-// Past every joint, so that what is held has the last word over what it is joined to.
-constexpr uint32_t kFirstPosePriority = 1u << 31;
-
 template <typename Drive>
 bool IsUsable(const Drive& drive, float most)
 {
     const bool springs = drive.Response == PoseDriveResponse::Spring;
     return most >= 0.0f
-        && (!springs || (std::isfinite(drive.FrequencyHz) && drive.FrequencyHz > 0.0f && drive.DampingRatio >= 0.0f));
+        && (!springs || IsUsableSpring(drive.FrequencyHz, drive.DampingRatio));
 }
 } // namespace
 
@@ -646,11 +720,9 @@ PhysicsConstraintId PhysicsWorld::AddDrivenPoseConstraint(const DrivenPoseConstr
         PoseDriver::Realize(driven, desc, lock.GetBody(), bodies);
     }
     const JPH::Ref<JPH::SixDOFConstraint> backend = driven.Backend;
-    backend->SetConstraintPriority(kFirstPosePriority + Impl->PosesMade++);
-    Impl->System.AddConstraint(backend);
     Impl->Breaker.Measure(*backend);
     WakeBody(desc.Follower);
-    return Impl->HoldConstraint(std::move(driven));
+    return Impl->HoldConstraint(*backend, kFirstPosePriority + Impl->PosesMade++, std::move(driven));
 }
 
 void PhysicsWorld::RemoveConstraint(PhysicsConstraintId id)

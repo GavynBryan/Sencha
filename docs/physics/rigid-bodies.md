@@ -8,6 +8,7 @@ body that moves:
 |---|---|
 | `motion` | `static`, `kinematic` (moved by setting its transform, at the velocity that covers the move; pushes what is dynamic and ignores it) or `dynamic` (falls, collides, is pushed) |
 | `mass` | kilograms; zero or less takes the mass from the shape |
+| `center_of_mass_offset` | metres from the collider's centre to where a dynamic body balances; see "Centre of mass" |
 | `gravity_scale` | how much of the world's gravity a dynamic body falls with ("The world's gravity") |
 | `linear_damping`, `angular_damping` | the fraction of velocity and spin lost each second |
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
@@ -99,7 +100,9 @@ acts on the next tick.
   row alone, so a room of settled props writes nothing per step. A body
   created from a component that says `asleep` is created asleep
   (`BodyDesc::StartAsleep`) and at rest, so loading a room of sleeping props
-  wakes none. A touch wakes it, and the next pull clears `asleep`. When a
+  wakes none. A touch wakes it, and the next pull clears `asleep`. A solid body
+  that is removed, or set elsewhere by `SetBodyTransform` or `TeleportBody`, wakes
+  what is against it, both where it was and where it comes to. When a
   zone leaves physics, every leaving body's state is captured before any is
   removed: removing a floor wakes what rests on it, and a crate captured
   after its floor went would be saved awake.
@@ -169,6 +172,20 @@ origin moves the centre of mass with it, so a body's position and its centre
 of mass differ. A static or kinematic body reports zero mass, inverse mass and
 inverse inertia, the inverse values an impulse calculation needs for a body
 that does not move; its centre of mass is still reported.
+
+## Centre of mass
+
+A body balances at its shape's own centre unless it is given an offset from there
+(`BodyDesc::CenterOfMassOffset`, `RigidBody`'s `center_of_mass_offset`), in the body's space. A negative Y lowers
+it, which keeps a car on its wheels in a turn and a tall crate from tipping. Only a dynamic body has one. It is
+read when the body is made, and the authored one takes the entity's scale as the shape does.
+
+Nothing else moves: the body's position, its bounds, what it rests on, where a joint is tied and where a carrier
+holds it are all as without one. Its inertia grows by the parallel axis theorem. `GetLinearVelocity` is the
+centre of mass's, for every body.
+
+The backend keeps the centre of mass, and the position is worked out from it. Where the two differ, a body put
+back on the pose it was saved with may be off in the last bit.
 
 ## Motion quality
 
@@ -471,7 +488,7 @@ the simulation, so no query, contact, sensor, body count or capacity meets it, a
 constraint. It is set on the follower as each step begins and moved as the target does. Locked axes
 are velocity motors: the constraint's own position correction closes only part of an error a step.
 Driven poses are solved after every joint, in the order they were made or `OrderConstraints` gives.
-`OrderConstraints` orders joints among joints and poses among poses, so listing both together cannot move a pose before a joint.
+`OrderConstraints` orders each kind among itself, so listing both together cannot move a pose before a joint.
 
 **A far target.** `PhysicsWorldConfig::MaxDriveClosingSpeed` and `MaxDriveClosingAngularSpeed`
 (50 m/s and 30 rad/s) cap how fast a driven pose closes on its target, past the target's own motion,
@@ -757,7 +774,9 @@ trace hash is the same with it as without.
 
 `PhysicsWorld.TraceHashIsStable` runs a scripted scene for 600 ticks and hashes
 every body's pose and velocities by their exact bits against one constant for every
-platform. `JointTrace.HashIsStable` does the same for a scene with every kind of joint, and
+platform. `JointTrace.HashIsStable` does the same for a scene with every kind of joint and
+`VehicleTrace.HashIsStable` and `TrackedVehicleTrace.HashIsStable` for cars and a tank
+(`docs/physics/vehicles.md`), and
 `JointedDevice` stops a door, a lever, a pendulum, a pulley and a chain half way, by a save and by their
 zone leaving, and finds each on its course again. Measured with `scripts/bench_sensors.sh` (profile preset, GCC 15, Core
 i7-13620H, one pinned CPU), the switch costs nothing measurable here: the summed

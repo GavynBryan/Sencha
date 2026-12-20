@@ -266,6 +266,7 @@ responses captured under the old declaration are abandoned.
 | `joint.set_motor {joint, mode, target = 0, strength?}` | verb, authority only | drives a hinge or a slider |
 | `carry.take {carrier, body, ...}`, `carry.drop {carrier, throw_speed = 0}` | verbs, authority only | `docs/gameplay/carrying.md` |
 | `carry.ended {carrier, body, reason}` | event | this was carried, or was carrying, and was let go without `carry.drop` |
+| `seat.enter {occupant, seat}`, `seat.leave {occupant}` | verbs, authority only | `docs/gameplay/seats.md` |
 | `movement.launch {target, direction, speed = 10, rise = 0}` | verb, authority only | `docs/gameplay/movement.md`, "Launch" |
 
 ## Use

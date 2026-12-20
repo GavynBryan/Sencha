@@ -48,7 +48,7 @@ TEST(Carry, NothingIsAddedToACharacterThatNeverCarries)
     EXPECT_FALSE(scene.Reader().HasComponent<BodyCarry>(character));
     EXPECT_FALSE(scene.Verbs.Carrying(character));
     EXPECT_FALSE(scene.Verbs.Body(character).has_value());
-    EXPECT_TRUE(CarryScene::Refused(scene.Drop(character), CarryRefusal::NotCarrying));
+    EXPECT_TRUE(Refused(scene.Drop(character), CarryRefusal::NotCarrying));
 }
 
 TEST(Carry, WhatIsTakenIsHeldInFrontOfTheAim)
@@ -416,11 +416,11 @@ TEST(Carry, WhatCannotBeCarriedIsRefusedWithTheReason)
     const EntityId lift = scene.Solid(CarryScene::At(Vec3d(-1.5f, 0.5f, 0.0f)), Vec3d(0.2f, 0.5f, 0.2f),
                                       BodyMotion::Kinematic);
     scene.Tick(2);
-    EXPECT_TRUE(CarryScene::Refused(scene.Take(carrier, heavy), CarryRefusal::TooHeavy));
-    EXPECT_TRUE(CarryScene::Refused(scene.Take(carrier, far), CarryRefusal::OutOfReach));
-    EXPECT_TRUE(CarryScene::Refused(scene.Take(carrier, wall), CarryRefusal::NotDynamic));
-    EXPECT_TRUE(CarryScene::Refused(scene.Take(carrier, lift), CarryRefusal::NotDynamic));
-    EXPECT_TRUE(CarryScene::Refused(scene.Take(carrier, scene.Character(Vec3d(0.0f, 0.0f, 2.0f))),
+    EXPECT_TRUE(Refused(scene.Take(carrier, heavy), CarryRefusal::TooHeavy));
+    EXPECT_TRUE(Refused(scene.Take(carrier, far), CarryRefusal::OutOfReach));
+    EXPECT_TRUE(Refused(scene.Take(carrier, wall), CarryRefusal::NotDynamic));
+    EXPECT_TRUE(Refused(scene.Take(carrier, lift), CarryRefusal::NotDynamic));
+    EXPECT_TRUE(Refused(scene.Take(carrier, scene.Character(Vec3d(0.0f, 0.0f, 2.0f))),
                                     CarryRefusal::NotDynamic));
     EXPECT_EQ(scene.Take(carrier, carrier).Status, VerbAdmission::InvalidArguments);
     EXPECT_FALSE(scene.Reader().HasComponent<BodyCarry>(carrier));
@@ -435,8 +435,8 @@ TEST(Carry, OfTwoCarriersAfterOneBodyTheFirstHasIt)
     const EntityId another = scene.Box(Vec3d(1.0f, 0.26f, -1.0f), 5.0f);
     scene.Tick(2);
     EXPECT_TRUE(scene.Take(first, body).Accepted());
-    EXPECT_TRUE(CarryScene::Refused(scene.Take(second, body), CarryRefusal::AlreadyCarried));
-    EXPECT_TRUE(CarryScene::Refused(scene.Take(first, another), CarryRefusal::AlreadyCarrying));
+    EXPECT_TRUE(Refused(scene.Take(second, body), CarryRefusal::AlreadyCarried));
+    EXPECT_TRUE(Refused(scene.Take(first, another), CarryRefusal::AlreadyCarrying));
     scene.Tick();
     EXPECT_EQ(scene.Carry.HeldCount(), 1u);
     EXPECT_TRUE(scene.Drop(first).Accepted());
@@ -453,7 +453,7 @@ TEST(Carry, ACarrierCannotTakeWhatItStandsOn)
     const EntityId carrier = scene.Character(Vec3d(0.0f, 1.05f, 0.0f));
     scene.Tick(30);
     ASSERT_EQ(scene.Reader().TryGet<SupportState>(carrier)->Surface, crate);
-    EXPECT_TRUE(CarryScene::Refused(scene.Take(carrier, crate), CarryRefusal::StoodOn));
+    EXPECT_TRUE(Refused(scene.Take(carrier, crate), CarryRefusal::StoodOn));
 }
 
 TEST(Carry, TheCarrierNeitherFeelsNorStandsOnWhatItCarries)
@@ -803,12 +803,12 @@ TEST(Carry, ACarryNeverMakesAChainOrARing)
     scene.Tick(2);
 
     ASSERT_TRUE(scene.Take(first, second).Accepted()) << "a body may carry too";
-    EXPECT_TRUE(CarryScene::Refused(scene.Take(carrier, first), CarryRefusal::InChain))
+    EXPECT_TRUE(Refused(scene.Take(carrier, first), CarryRefusal::InChain))
         << "a body that carries something is not carried";
-    EXPECT_TRUE(CarryScene::Refused(scene.Take(second, first), CarryRefusal::InChain)) << "nor in a ring";
+    EXPECT_TRUE(Refused(scene.Take(second, first), CarryRefusal::InChain)) << "nor in a ring";
 
     ASSERT_TRUE(scene.Take(carrier, third).Accepted());
-    EXPECT_TRUE(CarryScene::Refused(scene.Take(third, fourth), CarryRefusal::InChain))
+    EXPECT_TRUE(Refused(scene.Take(third, fourth), CarryRefusal::InChain))
         << "what is carried carries nothing";
     EXPECT_EQ(scene.Verbs.Body(carrier), third);
     EXPECT_FALSE(scene.Verbs.Carrying(third));

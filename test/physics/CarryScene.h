@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AuthoredJointScene.h"
+#include "VerbRefused.h"
 
 #include <carry/BodyCarry.h>
 #include <carry/BodyCarrySystem.h>
@@ -71,10 +72,6 @@ public:
 
     VerbAnswer Take(EntityId carrier, EntityId body) { return Verbs.Take(carrier, body).Answer(); }
     VerbAnswer Drop(EntityId carrier, float throwSpeed = 0.0f) { return Verbs.Drop(carrier, throwSpeed).Answer(); }
-    static bool Refused(const VerbAnswer& answer, CarryRefusal reason)
-    {
-        return answer.Status == VerbAdmission::Refused && answer.Detail == static_cast<std::uint16_t>(reason);
-    }
 
     // A character at the origin and a box it has just taken up, at rest where it is held.
     void Carried(float mass, float half = 0.25f)

@@ -797,6 +797,20 @@ both.
 - `SaveVehicleState` and `RestoreVehicleState`, on a backend-free type that holds what
   section 12 lists. Saves are the first consumer; prediction is the second.
 
+**Done** on `claude/physics-vehicles`; how it works is in `docs/physics/vehicles.md`. Where the code
+and this plan differ:
+
+- The saved state holds one number section 12 did not list: how long the last step's impulses took.
+  The wheeled controller scales an impulse by it, so it is the unit those impulses are in.
+- The backend starts a world's first step from no impulses at all, so a restored vehicle lost its own.
+  The facade now gives it the first step's length beforehand, and a new world does as well as any.
+- A wheel's contact does not wait for the contact predicate and reports no event.
+- The backend takes upright from the world's gravity and not from a body's scale. A chassis with a
+  scale below zero lends it its own gravity while the step works that out.
+- A standing vehicle sleeps, and section 12 wants sleep off while one is driven: two worlds agree to the
+  last bit only while it is awake in both. Nothing can ask for that yet, so Stage 8 has to add it.
+- The eight-wheel limit that section 12 asks for is `kMaxVehicleWheels`, and the state is 244 bytes.
+
 ### 7b. Components
 
 | Component | Holds | Why nothing existing does |
@@ -807,16 +821,48 @@ both.
 
 All are opt-in and on vehicles only.
 
+**Done** on `claude/physics-vehicles` (`docs/physics/vehicles.md`, "Authoring one"). Where the code and this
+plan differ:
+
+- `Vehicle` names a data asset, `physics.vehicle`, and holds no wheels itself. Handling is tuned once and
+  shared by many cars, and a list of wheels has no fixed size.
+- A fourth component, `VehicleWheelVisual`, on a child entity says which wheel it draws. Nothing else could
+  say it: an attachment follows a bone, and the wheels have no bodies to follow.
+- `BodyDesc` and `RigidBody` gained a centre-of-mass offset, for every body.
+- For Stage 8: `VehicleState` nests arrays, which the replication layout does not flatten. It is sent as a
+  stream of its own, or the layout learns to.
+
 ### 7c. Getting in and driving
 
-- Entering a seat changes the control subject (`ParticipantControl`). It does not change
-  who owns the vehicle.
+- Sitting is a link from the pawn's body to a seat, as `BodyCarry` links a carrier to what it
+  carries. The body stays the control subject (`ParticipantControl`), so its health, weapons,
+  look, camera and use key go on as they were, and a driver and a passenger are alike but for
+  the wheel. Nobody who sits down comes to own the vehicle.
+- This was first planned the other way round, with the vehicle as the control subject. That
+  took the input off the body, so its use key could not get it out; it made a driver and a
+  passenger two mechanisms; it made every reader of the control subject that means the body
+  wrong; and a load, which makes the body the subject, would have put nobody at the wheel.
+  The control subject is for what is steered while the body is left elsewhere: a turret, a drone.
+- The link is the only record of who sits where. Nothing on the vehicle or the seat names an
+  occupant, so nothing can disagree with it when a body is destroyed or a peer leaves.
 - A seated pawn has a seated locomotion mode: no walking, no capsule against its own
   vehicle, and its position follows the seat. Every occupant uses it.
 - Leaving needs a place that has room for the capsule, and a rule for when there is none.
-- Controls are read from the tick's action values, the ones `PawnCommandTick` already
-  records, by one function the server and the client share.
+- One system gives the vehicle the input of whoever is in its driving seat. It reads the
+  tick's action values, the ones `PawnCommandTick` already records, by one function the server
+  and the client share. With nobody there the handbrake is on.
 - The camera and the handling numbers belong to the game. Tune them with the owner.
+
+**Done** on `claude/physics-vehicles`; how it works is in `docs/gameplay/seats.md`. Where the code and this
+plan differ:
+
+- There is nothing to exclude between an occupant and the vehicle. A character's body is what rays and
+  sensors find, and collides with nothing. Only its mover has to stop, which `CharacterMoverSuspended` does.
+- Only a character that some input steers drives by it. An AI in the driving seat writes `VehicleControls`.
+- The handbrake goes on when a driver stops driving. A vehicle nobody has driven yet keeps the
+  `VehicleControls` its level gave it.
+- With no room anywhere beside or on top of the vehicle, `seat.leave` refuses and they stay in.
+- For Stage 8: `SeatOccupancy` and the seated mode are the server's and not replicated.
 
 ### 7d. Vehicles and portals
 
@@ -833,6 +879,8 @@ Owned by the portal plan; listed here because the playground needs it.
   (`kStraddlingRootReach`, 2.5 m, `docs/deferred.md`, "Meshes reaching past the mover
   reach"), which a vehicle's mesh also outgrows.
 - A car partway through is missing far-side movers until portal Stage 11.
+- Loss Function holds its player back at a zone that is not loaded by placing the pawn (`PawnStreaming`), which
+  takes a seated one out of the car and lets the car go on. What has to be held back is the car, with everyone in it.
 
 ### Deferred
 
@@ -942,21 +990,36 @@ it counts four shared lines; the rules for a lost command and for a snap are sha
 well, and they are the ones that must not differ. Test:
 `PawnStateReplay.ReachesExactlyWhereTheLiveTicksReached` passes untouched.
 
-**8c. Owner and driver are different questions.** `NetDrivenBy` already exists for
-someone driving what they do not own, but several rules ask only `NetOwner`:
+A seated pawn (7c) is why commands and prediction come apart here. Its commands are recorded
+for the body, which is what reads them; what is predicted is the vehicle it drives, or nothing
+for a passenger, and the body goes where its seat does. So:
+
+- Commands are captured from the control subject, not from what is predicted, and changing what
+  is predicted keeps the ones not yet answered.
+- A seated pawn is not snapped. A mode that cannot be replayed is snapped today, and that
+  discards every unanswered command, which for someone seated is their steering and their shots.
+
+**8c. Owner, driver and control subject are different questions.** `NetDrivenBy` already
+exists for someone driving what they do not own. On the server it is worked out from who sits
+in the driving seat, outside `net/`, which knows of no seats. Several rules ask only `NetOwner`:
 
 | Rule | Should ask |
 |---|---|
 | Which peer is sent a component's private fields (`ReplicationChangeStore`, `ReplicationSnapshot`) | Owner or driver |
 | The desync probe's view of the same (`NetDesyncProbe`) | The same rule, shared |
-| Whose aim a command turns (`PeerCommandRuntime`) | Driver |
-| Turns kept for commands that missed a relocation (`RelocationTurns`) | Owner or driver |
+| Whose aim a command turns (`PeerCommandRuntime`) | Control subject: the body, seated or not |
+| Turns kept for commands that missed a relocation (`RelocationTurns`) | Control subject, or driver |
 | Where a peer's streaming focus follows (`NetZoneStreaming`) | Owner: a seated pawn moves with its seat |
 | Who an anchored entity is relevant to | Owner |
 
 Put the answer in one function per question. When the driver changes, the new driver is
 sent the private state whole and the old one stops receiving it. Do not make a driver a
 temporary owner: the two separate on purpose when a driver disconnects.
+
+A client is told only what it drives (`NetDrivenBy`) and takes that for its body too. With the
+vehicle driven and the body in control those are two entities, so the replicated participant
+says which are its body and its control subject. Working it out from `NetOwner` does not do: a
+peer may own more than its body.
 
 **8d. Static changes with more than one reader.** `PhysicsWorld::TakeStaticChanges`
 empties the list, so it can have one reader, and `LocalCollisionSets` turns the tracking
@@ -1007,7 +1070,7 @@ So the body takes the predicted velocity, and the correction moves it without ad
 | Engine speed | `VehicleEngine` |
 | Gear, clutch and shift timers | `VehicleTransmission` |
 | Each wheel's spin and angle, or each track's speed | `Wheel`, `VehicleTrack` |
-| Last step's solver impulses for each wheel, and the pitch and roll part with its axis | `VehicleConstraint::SaveState` |
+| Last step's solver impulses for each wheel, how long they took, and the pitch and roll part with its axis | `VehicleConstraint::SaveState` |
 
 Steering angle is recomputed from the controls. Sleep is off while driven. The memory of
 what the chassis was touching cannot be sent, because it is keyed by body id; that is the

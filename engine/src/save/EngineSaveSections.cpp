@@ -17,6 +17,7 @@
 #include <runtime/spawn/SceneSpawnOverlay.h>
 #include <save/HeldRecordSaves.h>
 #include <save/SavedGames.h>
+#include <seat/Seat.h>
 #include <world/RuntimeWorld.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/held/Held.h>
@@ -54,7 +55,8 @@ namespace
             return;
         std::erase_if(patch.AsObject(), [](const JsonValue::Object::value_type& member) {
             return member.first == TypeSchema<KinematicState>::Name || member.first == TypeSchema<CharacterMovement>::Name
-                || member.first == TypeSchema<CharacterCrouch>::Name;
+                || member.first == TypeSchema<CharacterCrouch>::Name
+                || member.first == TypeSchema<SeatOccupancy>::Name;
         });
     }
 

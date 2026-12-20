@@ -168,6 +168,9 @@ that either end's `RelocationSerial` advanced and lets the body go, so it stays 
 own side. Taking it through with its carrier waits for bodies that straddle an aperture
 (portal Stages 10 and 11).
 
+A seated character (`SeatOccupancy`, `docs/gameplay/seats.md`) has none either. When the
+character or the vehicle is relocated, the character gets up.
+
 ### State that needs no rule
 
 Searched for every component with a position, direction or heading member and

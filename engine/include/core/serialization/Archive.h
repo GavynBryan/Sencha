@@ -6,6 +6,8 @@
 #include <core/metadata/SchemaVisit.h>
 #include <core/metadata/TypeSchema.h>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstddef>
 #include <string>
@@ -21,6 +23,12 @@ void WriteArchiveValue(IWriteArchive& archive, std::string_view key, const T& va
 
 template <typename T>
 void ReadArchiveValue(IReadArchive& archive, std::string_view key, T& value);
+
+template <typename Element, std::size_t Count>
+void WriteArchiveValue(IWriteArchive& archive, std::string_view key, const std::array<Element, Count>& values);
+
+template <typename Element, std::size_t Count>
+void ReadArchiveValue(IReadArchive& archive, std::string_view key, std::array<Element, Count>& values);
 
 //=============================================================================
 // IWriteArchive
@@ -256,4 +264,29 @@ void ReadArchiveValue(IReadArchive& archive, std::string_view key, T& value)
     {
         static_assert(sizeof(T) == 0, "No archive deserialization available for this type.");
     }
+}
+
+template <typename Element, std::size_t Count>
+void WriteArchiveValue(IWriteArchive& archive, std::string_view key, const std::array<Element, Count>& values)
+{
+    archive.BeginArray(key, Count);
+    for (const Element& element : values)
+        WriteArchiveValue(archive, {}, element);
+    archive.End();
+}
+
+// What text leaves out at the end is as a new value has it.
+template <typename Element, std::size_t Count>
+void ReadArchiveValue(IReadArchive& archive, std::string_view key, std::array<Element, Count>& values)
+{
+    values = {};
+    std::size_t written = 0;
+    archive.BeginArray(key, written);
+    if (!archive.IsText()) // which does not say how many there are
+        written = Count;
+    if (written > Count)
+        archive.MarkInvalidField(key);
+    for (std::size_t index = 0; index < std::min(written, Count) && archive.Ok(); ++index)
+        ReadArchiveValue(archive, {}, values[index]);
+    archive.End();
 }

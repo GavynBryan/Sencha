@@ -3205,3 +3205,36 @@ of Optional. `LinkedViewExtractInputs` gains `Outlines`, `RenderStats` `LinkedOp
 schema 17. Gone, with the depth bias of a linked view's surface: `LinkedViewSurfaceDepthBias`, the
 margins in `LinkedViewSurfacePushConstants` (96 to 88 bytes) and `FixedPointDepthStep`. No component,
 save, scene, cooked or wire format changes.
+
+## v143
+
+Vehicles. `PhysicsWorld` gains `AddWheeledVehicle`, `AddTrackedVehicle`, `CanCarryVehicle`,
+`ApplyVehicleControls`, `SaveVehicleState`, `RestoreVehicleState` and `ReadVehicle`, with their types in
+`physics/VehicleTypes.h` and `physics/VehicleFaults.h`. `OrderConstraints` orders vehicles among
+vehicles, which are solved before every joint. Existing bodies and joints behave as before.
+
+A dynamic body may balance elsewhere than at its shape's centre: `BodyDesc::CenterOfMassOffset` and
+`RigidBody::CenterOfMassOffset`, both zero by default. Bodies without one behave as before.
+
+`Vehicle` (`physics/components/Vehicle.h`) makes a vehicle of an entity's body, from a data asset of type
+`physics.vehicle` (`physics/VehicleDefinition.h`), and brings `VehicleControls` and `VehicleState`, which are
+saved. `VehicleWheelVisual` has a child entity drawn as one of the wheels. None of the four is replicated.
+`VehicleBinding` makes and drives them, and `PhysicsStepSystem` owns it (`GetVehicles`) and takes the cache
+its definitions are in (`SetDataAssets`). `VehicleFault` ends with `Chassis` and `Definition`.
+`vehicle.speed`, `vehicle.gear`, `vehicle.engine_speed`, `vehicle.lean` and `vehicle.flip_upright` join the
+engine's vocabulary (`physics/VehicleVerbs.h`). Saves gain the patches of the two saved components, and the scene,
+save and wire formats are otherwise unchanged.
+
+Seats (`docs/gameplay/seats.md`). `Seat`, `SeatOccupancy` (saved) and `CharacterMoverSuspended` are new
+components, the first two with the scene chunks `SEAT` and `SOCC`, `SeatSystem` places and drives for whoever sits, and the locomotion mode `movement.mode.seated`
+(`kSeatedMode`) is built in. `seat.enter`, `seat.leave` and `seat.seated` join the engine's vocabulary. A game
+names the actions a driver uses in the resource `VehicleInputActions`. `RoomToStepOut` and
+`CapsuleStandOff` are public in `movement/CharacterRoom.h`.
+
+A `std::array` member of a component's schema is archived as a list (`core/serialization/Archive.h`).
+A world's first step takes up the impulses of a vehicle restored before it.
+
+A spring of a driven pose is refused for a damping ratio that is not finite.
+
+A solid body set elsewhere by `SetBodyTransform` or `TeleportBody` wakes what slept on it, as removing it did,
+and what it is set into.

@@ -58,7 +58,6 @@ private:
     void ExamineChanged(World& world, const StoragePartitionSet& partitions);
     void Examine(World& world, Record& record);
     void NameEnds(World& world, EntityId joint);
-    void OrderBySaveIdentity(const World& world);
     void Make(const World& world, Record& record);
     void Release(Record& record);
     void Refuse(const World& world, Record& record, JointFault fault);

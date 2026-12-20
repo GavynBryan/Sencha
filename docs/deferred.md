@@ -3170,6 +3170,16 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
+## A vehicle in the viewport
+
+- **What:** Kyusu shows a `Vehicle` as rows alone. Its wheels are not drawn where its definition puts them,
+  nothing can be dragged, and one with no collider, no dynamic body or no definition is only refused in
+  the log once it plays.
+- **Where:** beside the joint's adapter and its warnings, `editor/level_editor/src/authoring/JointEditorAdapter.cpp`
+  and `editor/level_editor/src/document/JointAuthoring.cpp`.
+- **Trigger:** the first car somebody other than its author tunes, or the first hour lost to a wheel in the
+  wrong place.
+
 ## Handles for a joint's points
 
 - **What:** a pulley's second wheel and the two offsets of a distance joint and a pulley are
@@ -3213,6 +3223,16 @@ described in `docs/navigation/runtime.md`, "Agents".
   from its carrier, unless a verb of the game's makes the choice.
 - **Trigger:** the first level or game that needs to tell two reasons apart in data. Add a condition
   that compares a choice port with one of its choices.
+
+## Friction of a brush
+
+- **What:** a brush cannot say its friction. All of a cell's brushes are one static body with the default, 0.2.
+- **Where:** `docs/physics/rigid-bodies.md`, "Surfaces"; `docs/physics/vehicles.md`, `TyreGrip`.
+- **Impact:** a tyre of friction 1.2 grips a brush floor at 0.49 and slides. A floor to drive on needs a box
+  `collider` with a friction of its own over a brush that does not collide, or a vehicle with stickier tyres,
+  which then grips props too well.
+- **Trigger:** the first level of brushes that is driven on. A friction by material, kept for each triangle of the
+  cooked collision, is what would suit.
 
 ## Carrying a body through a portal
 
