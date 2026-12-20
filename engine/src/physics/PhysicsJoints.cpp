@@ -18,8 +18,8 @@
 #include <Jolt/Physics/Constraints/SwingTwistConstraint.h>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
-#include <cfloat>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -30,12 +30,6 @@ constexpr JPH::EConstraintSpace kBodySpace = JPH::EConstraintSpace::LocalToBodyC
 // How hard a motor closes on a position: a load under gravity rests a centimetre off it.
 constexpr float kPositionMotorHz = 5.0f;
 constexpr float kPositionMotorDampingRatio = 1.0f;
-
-// The backend's own word for no limit.
-float Bounded(float limit)
-{
-    return std::clamp(limit, -FLT_MAX, FLT_MAX);
-}
 
 // From the centre of mass, where the backend measures from.
 JPH::RVec3 FromCentre(const JPH::Body& body, const Vec3d& point)
@@ -268,15 +262,12 @@ PhysicsConstraintId AddJoint(PhysicsWorldImpl& impl, const Desc& desc)
                         "dynamic, and a usable description (docs/physics/rigid-bodies.md, \"Joints\")");
         return PhysicsConstraintId{};
     }
-    // Solved in the order made: the backend's own order changes when a joint is removed.
-    joint->SetConstraintPriority(impl.JointsMade++);
-    impl.System.AddConstraint(joint);
     impl.WakePair(desc.A.Body, desc.B.Body);
 
     Joint held{ .A = desc.A.Body, .B = desc.B.Body, .Backend = joint, .Motor = {} };
     if constexpr (requires { desc.Motor; })
         held.Motor = desc.Motor;
-    const PhysicsConstraintId id = impl.HoldConstraint(std::move(held));
+    const PhysicsConstraintId id = impl.HoldConstraint(*joint, kFirstJointPriority + impl.JointsMade++, std::move(held));
     impl.Breaker.Watch(id, *joint, desc.Break, desc.UserData);
     return id;
 }
@@ -322,32 +313,36 @@ bool PhysicsWorld::CanJoin(const JointEnd& a, const JointEnd& b) const
     return LockedEnds(*Impl, a, b).MayBeJoined();
 }
 
+namespace
+{
+JPH::Constraint* BackendOf(const std::monostate&) { return nullptr; }
+JPH::Constraint* BackendOf(const JPH::Ref<DrivenVehicle>& vehicle) { return vehicle; }
+template <typename Constraint>
+JPH::Constraint* BackendOf(const Constraint& constraint) { return constraint.Backend; }
+} // namespace
+
 void PhysicsWorld::OrderConstraints(std::span<const PhysicsConstraintId> constraints)
 {
-    // Joints and driven poses hold places in ranges of their own, so each kind is ordered among itself.
-    std::vector<JPH::TwoBodyConstraint*> joints;
-    std::vector<JPH::TwoBodyConstraint*> poses;
+    // Each kind holds places in a range of its own, so it is ordered among itself.
+    std::array<std::vector<JPH::Constraint*>, std::variant_size_v<HeldConstraint>> kinds;
     std::vector<bool> taken(Impl->Constraints.size(), false);
     for (const PhysicsConstraintId id : constraints)
     {
         if (!IsConstraintValid(id) || taken[id.Index])
             continue;
         taken[id.Index] = true;
-        ConstraintSlot& slot = Impl->Constraints[id.Index];
-        if (const Joint* joint = std::get_if<Joint>(&slot.Held))
-            joints.push_back(joint->Backend);
-        else
-            poses.push_back(std::get<DrivenPose>(slot.Held).Backend);
+        const HeldConstraint& held = Impl->Constraints[id.Index].Held;
+        kinds[held.index()].push_back(std::visit([](const auto& kind) { return BackendOf(kind); }, held));
     }
-    for (std::vector<JPH::TwoBodyConstraint*>* kind : { &joints, &poses })
+    for (const std::vector<JPH::Constraint*>& kind : kinds)
     {
         std::vector<uint32_t> places;
-        places.reserve(kind->size());
-        for (const JPH::TwoBodyConstraint* constraint : *kind)
+        places.reserve(kind.size());
+        for (const JPH::Constraint* constraint : kind)
             places.push_back(constraint->GetConstraintPriority());
         std::ranges::sort(places);
-        for (std::size_t index = 0; index < kind->size(); ++index)
-            (*kind)[index]->SetConstraintPriority(places[index]);
+        for (std::size_t index = 0; index < kind.size(); ++index)
+            kind[index]->SetConstraintPriority(places[index]);
     }
 }
 

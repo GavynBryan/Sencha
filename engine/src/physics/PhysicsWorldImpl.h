@@ -18,6 +18,8 @@
 #include <Jolt/Physics/Constraints/TwoBodyConstraint.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
+#include <algorithm>
+#include <cfloat>
 #include <optional>
 #include <unordered_map>
 #include <variant>
@@ -31,6 +33,7 @@
 #include <physics/PhysicsTypes.h>
 #include "BodyContactListener.h"
 #include "BodyPairFilters.h"
+#include "DrivenVehicle.h"
 #include "JointBreaker.h"
 #include "PhysicsLayers.h"
 #include "PoseDriver.h"
@@ -38,6 +41,10 @@
 // 16 MB of scratch for one Update. Ample for room-scale zones; the allocator
 // asserts rather than grows, which would surface here as a clear failure.
 inline constexpr unsigned int kPhysicsTempAllocatorBytes = 16u * 1024u * 1024u;
+
+// The version whose state streams are written and read by hand here.
+inline constexpr bool kStreamsAreKnown =
+    JPH_VERSION_MAJOR == 5 && JPH_VERSION_MINOR == 5 && JPH_VERSION_PATCH == 0;
 
 // An end that is the world has no body here.
 struct Joint
@@ -52,11 +59,20 @@ struct Joint
 // Before each step of `dt` seconds: a motor driven at a velocity comes up to it, and stops at its joint's limits.
 void StepMotorSpeed(Joint& joint, float dt);
 
+// Nothing while the slot is free.
+using HeldConstraint = std::variant<std::monostate, DrivenPose, Joint, JPH::Ref<DrivenVehicle>>;
+
 struct ConstraintSlot
 {
     uint32_t Generation = 1; // bumped at release; stale handles never resolve
-    std::variant<std::monostate, DrivenPose, Joint> Held; // nothing while the slot is free
+    HeldConstraint Held;
 };
+
+// Solved in the order made, as the backend's own order changes when one is removed, and kind by kind, so
+// that a joint has the last word over the wheels of what it ties and a driven pose over both.
+inline constexpr uint32_t kFirstVehiclePriority = 0;
+inline constexpr uint32_t kFirstJointPriority = 1u << 30;
+inline constexpr uint32_t kFirstPosePriority = 1u << 31;
 
 struct PhysicsWorldImpl
 {
@@ -81,9 +97,11 @@ struct PhysicsWorldImpl
     std::vector<ConstraintSlot> Constraints;
     std::vector<uint32_t> FreeConstraintSlots;
     uint32_t AliveConstraints = 0;
+    uint32_t VehiclesMade = 0;
     uint32_t JointsMade = 0;
     uint32_t PosesMade = 0;
     uint64_t StaleRefreshes = 0;
+    bool HasStepped = false;
     PhysicsCapacityFailures CapacityFailures;
     bool TrackingStaticChanges = false;
     std::vector<Aabb3d> StaticChanges;
@@ -102,7 +120,8 @@ struct PhysicsWorldImpl
     {
     }
 
-    PhysicsConstraintId HoldConstraint(std::variant<std::monostate, DrivenPose, Joint> constraint);
+    // Solved from the next step on, lowest priority first.
+    PhysicsConstraintId HoldConstraint(JPH::Constraint& backend, uint32_t priority, HeldConstraint constraint);
     void ReleaseConstraint(uint32_t index);
     void WakePair(PhysicsBodyId a, PhysicsBodyId b);
 };
@@ -120,6 +139,11 @@ inline Quatf FromJph(JPH::QuatArg q) { return Quatf(q.GetX(), q.GetY(), q.GetZ()
 
 inline JPH::BodyID ToJph(PhysicsBodyId id) { return JPH::BodyID(id.Value); }
 inline PhysicsBodyId FromJph(JPH::BodyID id) { return PhysicsBodyId{ id.GetIndexAndSequenceNumber() }; }
+
+inline PhysicsBodyId ChassisOf(const DrivenVehicle& vehicle) { return FromJph(vehicle.GetVehicleBody()->GetID()); }
+
+// The backend's own word for no limit.
+inline float Bounded(float limit) { return std::clamp(limit, -FLT_MAX, FLT_MAX); }
 
 inline JPH::EMotionType ToJph(BodyMotion motion)
 {

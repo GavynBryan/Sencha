@@ -54,6 +54,11 @@ RigidBody
     SENCHA_LABEL("Speed limit")
     SENCHA_TOOLTIP("Metres per second: the fastest a dynamic body goes, however it is thrown or falls.")
     float MaxSpeed = kDefaultBodyMaxSpeed;
+
+    SENCHA_FIELD("center_of_mass_offset")
+    SENCHA_LABEL("Centre of mass offset")
+    SENCHA_TOOLTIP("Metres from the collider's centre to where a dynamic body balances. Below zero in Y steadies a car or a tall crate.")
+    Vec3d CenterOfMassOffset = Vec3d::Zero();
 };
 
 template <>

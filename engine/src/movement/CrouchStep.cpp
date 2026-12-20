@@ -12,6 +12,7 @@
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsStepSystem.h>
 #include <physics/components/CharacterController.h>
+#include <physics/components/CharacterMoverSuspended.h>
 #include <time/ActorTime.h>
 #include <world/SimulationTimeline.h>
 #include <world/transform/TransformComponents.h>
@@ -93,6 +94,9 @@ void StepCrouch(World& world, CharacterMoverPool* movers, EntityId entity, bool 
         return;
     // A load or a correction brought a crouch, with a place that is right for it.
     Fit(world, movers, entity);
+    // One that sits does so upright, and what it sits in is no ceiling.
+    const bool sits = reader.HasComponent<CharacterMoverSuspended>(entity);
+    wants = wants && !sits;
 
     const CharacterCrouch& crouch = *reader.TryGet<CharacterCrouch>(entity);
     const Vec3d centre = reader.TryGet<LocalTransform>(entity)->Value.Position;
@@ -102,7 +106,7 @@ void StepCrouch(World& world, CharacterMoverPool* movers, EntityId entity, bool 
     const float change = crouch.Seconds > 0.0f ? most * dt / crouch.Seconds : most;
     float next = wants ? std::min(before + change, most) : std::max(before - change, 0.0f);
     const Held held = HeldPointOf(reader, entity);
-    if (next < before && !HasRoomToRise(reader, movers, entity, centre, before - next, held))
+    if (next < before && !sits && !HasRoomToRise(reader, movers, entity, centre, before - next, held))
         next = before;
     if (next == before && crouch.LoweredBefore == before)
         return;

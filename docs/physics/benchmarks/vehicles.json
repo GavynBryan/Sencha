@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "build": "release-codegen",
+  "metrics": [
+    { "name": "vehicles.wheeled.0.driving.step_median", "unit": "ms", "value": 0.000988 },
+    { "name": "vehicles.wheeled.0.driving.step_p95", "unit": "ms", "value": 0.000992 },
+    { "name": "vehicles.wheeled.1.driving.step_median", "unit": "ms", "value": 0.011538 },
+    { "name": "vehicles.wheeled.1.driving.step_p95", "unit": "ms", "value": 0.014071 },
+    { "name": "vehicles.wheeled.20.driving.step_median", "unit": "ms", "value": 0.195769 },
+    { "name": "vehicles.wheeled.20.driving.step_p95", "unit": "ms", "value": 0.218469 },
+    { "name": "vehicles.wheeled.0.parked.step_median", "unit": "ms", "value": 0.00098 },
+    { "name": "vehicles.wheeled.0.parked.step_p95", "unit": "ms", "value": 0.000984 },
+    { "name": "vehicles.wheeled.1.parked.step_median", "unit": "ms", "value": 0.007498 },
+    { "name": "vehicles.wheeled.1.parked.step_p95", "unit": "ms", "value": 0.007577 },
+    { "name": "vehicles.wheeled.20.parked.step_median", "unit": "ms", "value": 0.104084 },
+    { "name": "vehicles.wheeled.20.parked.step_p95", "unit": "ms", "value": 0.108587 },
+    { "name": "vehicles.tracked.0.driving.step_median", "unit": "ms", "value": 0.000983 },
+    { "name": "vehicles.tracked.0.driving.step_p95", "unit": "ms", "value": 0.000988 },
+    { "name": "vehicles.tracked.1.driving.step_median", "unit": "ms", "value": 0.019471 },
+    { "name": "vehicles.tracked.1.driving.step_p95", "unit": "ms", "value": 0.02255 },
+    { "name": "vehicles.tracked.20.driving.step_median", "unit": "ms", "value": 0.36674 },
+    { "name": "vehicles.tracked.20.driving.step_p95", "unit": "ms", "value": 0.381306 },
+    { "name": "vehicles.tracked.0.parked.step_median", "unit": "ms", "value": 0.00098 },
+    { "name": "vehicles.tracked.0.parked.step_p95", "unit": "ms", "value": 0.000984 },
+    { "name": "vehicles.tracked.1.parked.step_median", "unit": "ms", "value": 0.011273 },
+    { "name": "vehicles.tracked.1.parked.step_p95", "unit": "ms", "value": 0.011479 },
+    { "name": "vehicles.tracked.20.parked.step_median", "unit": "ms", "value": 0.183597 },
+    { "name": "vehicles.tracked.20.parked.step_p95", "unit": "ms", "value": 0.188036 },
+    { "name": "vehicles.save", "unit": "ms", "value": 0.00019319 },
+    { "name": "vehicles.restore", "unit": "ms", "value": 0.000389064 }
+  ]
+}

@@ -23,6 +23,7 @@
 #include <physics/PhysicsRegistration.h>
 #include <projectile/ProjectileRegistration.h>
 #include <render/RenderComponentRegistration.h>
+#include <seat/SeatRegistration.h>
 #include <spatial/sight/SightComponentRegistration.h>
 #include <time/TimeComponentRegistration.h>
 #include <world/ComponentRegistrar.h>
@@ -61,6 +62,7 @@ namespace
         ProjectileComponents,
         ContactLineComponents,
         BodyCarryComponents,
+        SeatComponents,
         AttachmentComponents,
         ParticleComponents>;
 
@@ -120,6 +122,7 @@ void RegisterEngineComponents(ComponentRegistrar& registrar)
     RegisterProjectileComponents(registrar);
     RegisterContactLineComponents(registrar);
     RegisterBodyCarryComponents(registrar);
+    RegisterSeatComponents(registrar);
     RegisterAttachmentComponents(registrar);
     RegisterParticleComponents(registrar);
 }

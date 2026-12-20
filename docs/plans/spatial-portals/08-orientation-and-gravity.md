@@ -249,7 +249,7 @@ the body is under another gravity.
   and the history does not blend that turn into the part of the tick before the plane.
 
 The first half moved the protocol version to 15 and the module ABI to 133; the aim's own rotation
-moved them to 16 and 143.
+moved them to 16 and 144.
 
 ## 5. View righting
 

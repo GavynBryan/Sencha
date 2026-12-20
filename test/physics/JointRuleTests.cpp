@@ -61,15 +61,16 @@ TEST_P(EveryJoint, HoldsALoadFromAnyHolderInEitherPlace)
 // Anchors taken from the centre of mass instead would pull both bodies off their poses.
 TEST_P(EveryJoint, MeasuresFromTheBodysOriginNotItsCentreOfMass)
 {
-    for (const bool loadIsA : { false, true })
+    for (const auto& [loadIsA, shapeIsOff] : { std::pair{ false, true }, { true, true }, { false, false }, { true, false } })
     {
-        SCOPED_TRACE(loadIsA);
+        SCOPED_TRACE(testing::Message() << loadIsA << shapeIsOff);
         PhysicsWorld world(Weightless());
-        const auto add = [&world](const Vec3d& position, float turn, const Vec3d& centre, EntityId entity) {
+        const auto add = [&world, shapeIsOff = shapeIsOff](const Vec3d& position, float turn, const Vec3d& centre,
+                                                           EntityId entity) {
             End end;
             end.Pose = { position, Quatf::FromAxisAngle(Vec3d(1.0f, 2.0f, 0.5f).Normalized(), turn) };
             BodyDesc desc = At(Crate({}, entity), end.Pose);
-            desc.Shape.Center = end.Direction(centre);
+            (shapeIsOff ? desc.Shape.Center : desc.CenterOfMassOffset) = end.Direction(centre);
             end.Body = world.AddBody(desc);
             return end;
         };

@@ -1,5 +1,6 @@
 #include <physics/RigidBodyBinding.h>
 
+#include "DrawnBetweenTicks.h"
 #include "EntityPose.h"
 
 #include <cassert>
@@ -43,11 +44,10 @@ BodyTransform InParentFrame(const World& world, EntityId entity, const BodyTrans
                           (frame->Value.Rotation.Conjugate() * pose.Rotation).Normalized() };
 }
 
-// As the camera is, or what the step moves steps against it.
-void DrawBetweenTicks(const World& world, CommandBuffer& commands, EntityId entity, BodyMotion motion)
+void DrawWhatMoves(const World& world, CommandBuffer& commands, EntityId entity, BodyMotion motion)
 {
-    if (motion != BodyMotion::Static && world.IsRegistered<WorldTransformHistory>() && !world.HasComponent<WorldTransformHistory>(entity))
-        commands.AddComponent<WorldTransformHistory>(entity, WorldTransformHistory{});
+    if (motion != BodyMotion::Static)
+        DrawBetweenTicks(world, commands, entity);
 }
 
 void PullDynamicState(const PhysicsWorld& simulation, const World& world, EntityId entity, PhysicsBodyId id,
@@ -176,6 +176,7 @@ void RigidBodyBinding::Reconcile(
             desc.StartAsleep = body->Asleep;
             desc.MotionQuality = body->MotionQuality;
             desc.MaxSpeed = body->MaxSpeed;
+            desc.CenterOfMassOffset = Transform3f({}, Quatf::Identity(), place.Scale).TransformVector(body->CenterOfMassOffset);
         }
 
         const PhysicsBodyId id = Simulation->AddBody(desc);
@@ -196,7 +197,7 @@ void RigidBodyBinding::Reconcile(
         state.Commands.AddComponent<PhysicsBodyLink>(
             entity,
             PhysicsBodyLink{ id });
-        DrawBetweenTicks(world, state.Commands, entity, motion);
+        DrawWhatMoves(world, state.Commands, entity, motion);
     });
 
     const auto leaving = [&](const BodyRecord& record) {

@@ -17,7 +17,7 @@ Counts below were taken on `a6010346f`.
 ## Layering and confinement
 
 `check_engine_layering.sh` holds one rule per boundary, each explained where it is
-checked. Rules J and K guard the physics boundary:
+checked. Rules J, K and L guard the physics boundary:
 
 - `physics/` includes nothing from `net/` or `prediction/`; `net/` includes nothing
   from `prediction/`, and from `physics/` only `physics/components/CharacterController.h`
@@ -25,6 +25,9 @@ checked. Rules J and K guard the physics boundary:
 - A `PhysicsWorld` is used by value (constructed) only in `PhysicsStepSystem` and in
   the editor's animation and particle previews, which each own a small standalone
   world. Tests and benches are not scanned.
+- `RigidBodyBinding` and `PawnStateReplay` name no vehicle, and nothing in the engine outside
+  `physics/` names a vehicle type. The pull request that adds vehicle seats or prediction
+  adds its directory.
 
 ```sh
 bash scripts/check_engine_layering.sh .
@@ -33,7 +36,7 @@ bash scripts/check_engine_layering.sh .
 The include rules match `#include`, indented or spaced (`#  include`), quoted or
 angled, with or without leading directories (`"../net/X.h"`). Each rule was proved by
 adding a violating include in each of those forms, or a construction, and watching
-the script fail. Rules for types that do not exist yet (the vehicle, the predictor) are
+the script fail. Rules for types that do not exist yet (the predictor) are
 added by the pull request that creates them.
 
 ## Complexity
@@ -108,8 +111,7 @@ python3 scripts/report_special_cases.py --all         # everything in the tree
 
 On `a6010346f` with `--all`: 1 `dynamic_cast`, 371 functions with a `bool` parameter,
 79 enums switched on in more than one place, 11 empty overrides. A rule that names a
-type and fails, as the physics plan's vehicle rule will, belongs in
-`check_engine_layering.sh`.
+type and fails, as the one for vehicles does, belongs in `check_engine_layering.sh`.
 
 ## Function catalogue
 
