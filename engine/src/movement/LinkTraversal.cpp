@@ -32,9 +32,10 @@ namespace
     // Where a centre that passed comes out, in full: the decision reports only `Zone` and `Centre`.
     struct LinkArrival
     {
-        // Velocity and aim go through Mapping, the body through PoseMapping, which keeps it standing.
+        // Velocity goes through Mapping, the body through PoseMapping, which keeps it standing.
         Transform3f Mapping{};
         Transform3f PoseMapping{};
+        Quatf AimRotation = Quatf::Identity();
         ZoneId Zone{};
         Vec3d Centre = Vec3d::Zero();
         float RiseOutOfFloor = 0.0f;
@@ -176,11 +177,11 @@ namespace
     }
 
     // Turns about world up by the change in the yaw of the look, and moves by where the capsule stood up.
-    Transform3f PoseMappingFor(const World& world, const CapsuleSweep& sweep, const Transform3f& mapping,
+    Transform3f PoseMappingFor(const World& world, const CapsuleSweep& sweep, const LinkArrival& arrival,
                                const Vec3d& stoodUp)
     {
         Transform3f pose = PoseMappingAbout(
-            mapping, sweep.Centre, TurnedLook(LookOf(world, sweep.Entity), mapping.Rotation).YawChange);
+            arrival.Mapping, sweep.Centre, TurnedLook(LookOf(world, sweep.Entity), arrival.AimRotation).YawChange);
         pose.Position += stoodUp;
         return pose;
     }
@@ -199,6 +200,7 @@ namespace
         const ApertureFrame& entry = *entered.Frame;
         const ApertureFrame& exit = *EndOf(link, OtherSide(entered.Side)).Frame;
         LinkArrival arrival{ .Mapping = MappingFrom(link, entered.Side), .Zone = ExitZone(link, entered.Side) };
+        arrival.AimRotation = AimRotationThrough(arrival.Mapping.Rotation, entry.Normal, sweep.Up);
         const Vec3d carried = arrival.Mapping.TransformPoint(sweep.Centre);
         const float ahead = ApertureSignedDistance(exit, carried);
         const Vec3d landing = carried + exit.Normal * std::max(0.0f, ApertureTolerance::ExitSeparation - ahead);
@@ -215,7 +217,7 @@ namespace
             arrival.StoppedAtSecondAperture = true;
             stoodUp = Vec3d::Zero();
         }
-        arrival.PoseMapping = PoseMappingFor(world, sweep, arrival.Mapping, stoodUp);
+        arrival.PoseMapping = PoseMappingFor(world, sweep, arrival, stoodUp);
         if (ApertureFacesUp(exit, sweep.Up))
             arrival.RiseOutOfFloor = link.MinimumExitRise;
         arrival.Adjusted = arrival.Centre != carried + stoodUp;
@@ -293,6 +295,7 @@ namespace
         const RigidRelocation relocation{
             .Mapping = arrival.Mapping,
             .PoseMapping = arrival.PoseMapping,
+            .AimRotation = arrival.AimRotation,
             .TickFraction = span.Begin + arrival.SweepFraction * (span.End - span.Begin),
         };
         if (RelocateThroughLink(world, entity, relocation, CrossingEndOf(entered), admitted).Outcome

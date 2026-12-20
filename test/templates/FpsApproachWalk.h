@@ -55,6 +55,7 @@ namespace FpsApproachWalk
         std::string Name;
         Vec3d Start = Vec3d::Zero();
         Hands Input{};
+        AimAngles Look{};
         // The walk ticks during which jump is held, if any.
         int JumpFrom = -1;
         int JumpTo = -1;
@@ -95,7 +96,7 @@ namespace FpsApproachWalk
         input.GamepadAxes[static_cast<std::size_t>(GamepadAxis::LeftY)] = -hands.StickY;
     }
 
-    // Places the pawn facing north at each approach's start, lets it settle, then
+    // Places the pawn looking as asked, north unless it says, at each approach's start, lets it settle, then
     // holds the approach's input until it crosses and on out of the exit.
     struct ApproachProbe
     {
@@ -139,7 +140,7 @@ namespace FpsApproachWalk
             CharacterMoverPool& movers = Host->Schedule().Get<PhysicsStepSystem>()->GetCharacterMovers();
             PlaceCharacterCentre(ctx.Entities, &movers, Pawn, Approaches[Current].Start, CharacterPlacement::Snapped);
             if (LookOrientation* look = ctx.Entities.TryGet<LookOrientation>(Pawn))
-                look->Yaw = look->Pitch = 0.0f;
+                ApplyLook(*look, Approaches[Current].Look.Yaw, Approaches[Current].Look.Pitch);
             if (KinematicState* motion = ctx.Entities.TryGet<KinematicState>(Pawn))
                 motion->Velocity = Vec3d::Zero();
             Enter(Stage::Settling);

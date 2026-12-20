@@ -58,6 +58,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -66,6 +67,7 @@
 #include <format>
 #include <fstream>
 #include <initializer_list>
+#include <numbers>
 #include <optional>
 #include <tuple>
 #include <string>
@@ -411,7 +413,7 @@ TEST(LinkTraversal, FacingAndVelocityTurnWithAQuarterAndAHalfTurn)
 }
 
 // Each exit leans or turns over a different way; the way through is the same for all of them.
-TEST(LinkTraversal, AtEveryTiltTheVelocityAndAimGoThroughWholeAndTheBodyStaysUpright)
+TEST(LinkTraversal, AtEveryTiltTheVelocityGoesThroughWholeTheAimKeepsItsPitchAndTheBodyStaysUpright)
 {
     for (const float pitch : { -90.0f, -45.0f, 30.0f, 90.0f })
         for (const float yaw : { 0.0f, 70.0f, 180.0f })
@@ -434,7 +436,8 @@ TEST(LinkTraversal, AtEveryTiltTheVelocityAndAimGoThroughWholeAndTheBodyStaysUpr
                 *fx.Entities().TryGet<LookOrientation>(walker) = LookOrientation{ .Yaw = 2.6f, .Pitch = -0.4f };
                 const Vec3d velocity{ 1, 2, 25 };
                 fx.Entities().TryGet<KinematicState>(walker)->Velocity = velocity;
-                const AimAngles expected = TurnedLook(LookOrientation{ .Yaw = 2.6f, .Pitch = -0.4f }, door.AToB.Rotation).Aim;
+                const Quatf aimRotation = AimRotationThrough(door.AToB.Rotation, door.FrameA.Normal, Vec3d::Up());
+                const AimAngles expected = TurnedLook(LookOrientation{ .Yaw = 2.6f, .Pitch = -0.4f }, aimRotation).Aim;
 
                 const Vec3d behind{ 0.3f, 1.2f, 0.3f };
                 fx.Walk(walker, { behind });
@@ -448,6 +451,7 @@ TEST(LinkTraversal, AtEveryTiltTheVelocityAndAimGoThroughWholeAndTheBodyStaysUpr
                 const LookOrientation& look = *fx.Reader().TryGet<LookOrientation>(walker);
                 EXPECT_EQ(look.Yaw, expected.Yaw) << what;
                 EXPECT_EQ(look.Pitch, expected.Pitch) << what;
+                EXPECT_NEAR(look.Pitch, -0.4f, 1e-5f) << what;
                 const Quatf body = fx.Reader().TryGet<LocalTransform>(walker)->Value.Rotation;
                 EXPECT_TRUE(Near(body.RotateVector(Vec3d::Up()), Vec3d::Up())) << what;
                 EXPECT_TRUE(Near(body.RotateVector(Vec3d::Forward()),
@@ -493,6 +497,112 @@ TEST(LinkTraversal, ThroughAnUprightLinkEveryValueIsTheMappingsOwnToTheLastBit)
     }
 }
 
+// The owner's report: backing into a wall whose other end lies in a floor, looking down, the view came out turned round.
+TEST(LinkTraversal, ThroughAWallEveryAimTurnsItsHeadingAlikeAndKeepsItsPitch)
+{
+    constexpr float kTurn = 2.0f * std::numbers::pi_v<float>;
+    for (const float exitPitch : { 90.0f, -90.0f })
+        for (const float exitYaw : { 0.0f, 70.0f })
+        {
+            TraversalWorld fx;
+            const Quatf turned =
+                At(Vec3d::Zero(), exitYaw).Rotation * Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(exitPitch));
+            fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) } }));
+            fx.Import(kHall, Zone({ { kHallAperture, Transform3f{ Vec3d{ 40, 1, 0 }, turned, Vec3d::One() } } }));
+            fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture) });
+            fx.Update();
+            World& world = fx.Entities();
+
+            std::optional<float> headingChange;
+            for (const float facing : { 0.0f, 180.0f })
+                for (const float side : { -30.0f, -15.0f, 0.0f, 15.0f, 30.0f })
+                    for (float pitch = -60.0f; pitch <= 60.0f; pitch += 10.0f)
+                    {
+                        const std::string what =
+                            std::format("out of pitch {} yaw {}, {} {} to a side, looking {}", exitPitch, exitYaw,
+                                        facing == 0.0f ? "backing in" : "walking in", side, pitch);
+                        const AimAngles aim{ ToRadians(facing + side), ToRadians(pitch) };
+                        const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+                        const Quatf body = Quatf::FromAxisAngle(Vec3d::Up(), aim.Yaw);
+                        const Vec3d wish = Vec3d{ 0, 0, 1 };
+                        world.TryGet<LocalTransform>(walker)->Value.Rotation = body;
+                        *world.TryGet<LookOrientation>(walker) = LookOrientation{ .Yaw = aim.Yaw, .Pitch = aim.Pitch };
+                        world.TryGet<MovementIntent>(walker)->WishDir = wish;
+                        fx.Walk(walker, { Vec3d{ 0, 1, 0.2f } });
+                        ASSERT_EQ(fx.Serial(walker), 1u) << what;
+
+                        const LookOrientation& look = *fx.Reader().TryGet<LookOrientation>(walker);
+                        const float change = look.Yaw - aim.Yaw;
+                        if (!headingChange)
+                            headingChange = change;
+                        EXPECT_NEAR(std::remainder(change - *headingChange, kTurn), 0.0f, 1e-4f) << what;
+                        EXPECT_NEAR(look.Pitch, aim.Pitch, 1e-5f) << what;
+
+                        const Quatf heading = Quatf::FromAxisAngle(Vec3d::Up(), change);
+                        const Quatf stood = fx.Reader().TryGet<LocalTransform>(walker)->Value.Rotation;
+                        EXPECT_TRUE(Near(stood.RotateVector(Vec3d::Forward()),
+                                         (heading * body).RotateVector(Vec3d::Forward()), 1e-4f))
+                            << what << ": the body";
+                        EXPECT_TRUE(Near(fx.Reader().TryGet<MovementIntent>(walker)->WishDir,
+                                         heading.RotateVector(wish), 1e-4f))
+                            << what << ": the wished heading";
+                        world.DestroyEntity(walker);
+                    }
+        }
+}
+
+// The values are the ones these links gave when every aim went through the whole rotation.
+TEST(LinkTraversal, IntoAFloorAndBetweenWallsTheAimGoesThroughWhole)
+{
+    struct Through
+    {
+        const char* Name;
+        Quatf Entry;
+        Quatf Exit;
+        std::array<AimAngles, 3> Out;
+    };
+    const auto facing = [](float elevation, float yaw) {
+        return At(Vec3d::Zero(), yaw).Rotation * Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(elevation));
+    };
+    const Through links[] = {
+        { "floor to wall", facing(90.0f, 0.0f), facing(0.0f, 90.0f),
+          { { { 1.4205395f, -0.3402827f }, { -2.8136816f, 0.4088564f }, { 0.6869128f, 0.9095814f } } } },
+        { "floor to floor", facing(90.0f, 0.0f), facing(90.0f, 50.0f),
+          { { { 0.4726650f, 1.2000003f }, { -3.4105210f, -0.3000002f }, { 4.5558505f, 0.3999999f } } } },
+        { "floor to ceiling", facing(90.0f, 0.0f), facing(-90.0f, 30.0f),
+          { { { -2.2179937f, -1.2f }, { -4.6179938f, 0.3f }, { -0.0179939f, -0.4f } } } },
+        { "wall to wall", facing(0.0f, 0.0f), facing(0.0f, 70.0f),
+          { { { -1.5198622f, -1.2f }, { -3.9198623f, 0.3f }, { 0.6801378f, -0.4f } } } },
+    };
+    const std::array aims{ AimAngles{ 0.4f, -1.2f }, AimAngles{ -2.0f, 0.3f }, AimAngles{ 2.6f, -0.4f } };
+    for (const Through& link : links)
+    {
+        TraversalWorld fx;
+        fx.Import(kRoom, Zone({ { kRoomAperture, Transform3f{ Vec3d{ 0, 1, 0 }, link.Entry, Vec3d::One() } } }));
+        fx.Import(kHall, Zone({ { kHallAperture, Transform3f{ Vec3d{ 40, 1, 0 }, link.Exit, Vec3d::One() } } }));
+        fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture) });
+        fx.Update();
+        const ResolvedLink& door = *fx.Links().Find(kDoor);
+        const Vec3d front = Vec3d{ 0, 1, 0 } + door.FrameA.Normal;
+        const Vec3d behind = Vec3d{ 0, 1, 0 } - door.FrameA.Normal * 0.2f;
+        for (std::size_t index = 0; index < aims.size(); ++index)
+        {
+            const EntityId walker = fx.Character(front);
+            LookOrientation& look = *fx.Entities().TryGet<LookOrientation>(walker);
+            look.Yaw = aims[index].Yaw;
+            look.Pitch = aims[index].Pitch;
+            const AimAngles whole = TurnedLook(look, door.AToB.Rotation).Aim;
+            fx.Walk(walker, { behind });
+            ASSERT_EQ(fx.Serial(walker), 1u) << link.Name;
+            const LookOrientation& out = *fx.Reader().TryGet<LookOrientation>(walker);
+            EXPECT_EQ(out.Yaw, whole.Yaw) << link.Name;
+            EXPECT_EQ(out.Pitch, whole.Pitch) << link.Name;
+            EXPECT_NEAR(out.Yaw, link.Out[index].Yaw, 1e-5f) << link.Name;
+            EXPECT_NEAR(out.Pitch, link.Out[index].Pitch, 1e-5f) << link.Name;
+        }
+    }
+}
+
 TEST(LinkTraversal, ABodyWithNoLookTurnsByTheChangeInItsOwnYaw)
 {
     TraversalWorld fx;
@@ -510,8 +620,9 @@ TEST(LinkTraversal, ABodyWithNoLookTurnsByTheChangeInItsOwnYaw)
     ASSERT_EQ(fx.Serial(walker), 1u);
 
     const Quatf turned = fx.Reader().TryGet<LocalTransform>(walker)->Value.Rotation;
-    const Vec3d forward = fx.Links().Find(kDoor)->AToB.Rotation.RotateVector(facing.RotateVector(Vec3d::Forward()));
-    EXPECT_TRUE(Near(turned.RotateVector(Vec3d::Forward()), Vec3d{ forward.X, 0, forward.Z }.Normalized()));
+    const ResolvedLink& door = *fx.Links().Find(kDoor);
+    const Quatf aimRotation = AimRotationThrough(door.AToB.Rotation, door.FrameA.Normal, Vec3d::Up());
+    EXPECT_TRUE(Near(turned.RotateVector(Vec3d::Forward()), (aimRotation * facing).RotateVector(Vec3d::Forward())));
     EXPECT_TRUE(Near(turned.RotateVector(Vec3d::Up()), Vec3d::Up()));
 }
 
