@@ -14,6 +14,7 @@
 #include <assets/cook/CollisionShapeCook.h>
 #endif
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <filesystem>
@@ -93,6 +94,28 @@ TEST(LocalCollisionSets, AFlushWallsSetIsSolidBesideTheOpeningOpenInItAndFloorsI
     EXPECT_NEAR(floor.Distance, 1.5f, 1e-3f);
     EXPECT_FALSE(Ray(fx, *room, Vec3d(0.0f, 1.0f, 1.0f), Vec3d(0.0f, 0.0f, 1.0f)).Hit)
         << "the hall's wall stands behind its door and is not carried";
+}
+
+// A floor in front of the plane has a corner on it, where what is carried in behind has an unbroken edge.
+TEST(LocalCollisionSets, ACarriedEdgeTakesTheNearFloorsCornersOnlyWhereItCarriesThatFloorOn)
+{
+    const ApertureFrame frame = MakeApertureFrame(Transform3f::Identity(), Vec2d{ 1.0f, 1.0f });
+    const auto at = [&](float right, float ahead, float rise = 0.0f) {
+        return frame.Origin + frame.Right * right + frame.Normal * ahead + frame.Up * (rise - 0.5f);
+    };
+    const Vec3d corner = at(0.3f, 0.0f);
+    const SourcedTriangles floor{ .Corners = { at(-0.8f, 0.0f), corner, at(0.0f, 2.0f),
+                                               corner, at(0.8f, 0.0f), at(0.0f, 2.0f) },
+                                  .Sources = std::vector<TriangleSource>(2) };
+    const auto carriedPieces = [&](float rise) {
+        const SourcedTriangles beyond{ .Corners = { at(-0.8f, 0.0f), at(0.8f, 0.0f), at(0.0f, 2.0f, rise) },
+                                       .Sources = std::vector<TriangleSource>(1) };
+        const SourcedTriangles set =
+            LocalCollisionTriangles(floor, frame, beyond, frame, ApertureMapping(frame, frame).Rotation);
+        return std::ranges::count(set.Sources, true, &TriangleSource::Carried);
+    };
+    EXPECT_EQ(carriedPieces(0.0f), 2) << "the same floor carried on, so the two share every corner";
+    EXPECT_EQ(carriedPieces(2.0f), 1) << "a slope, which a corner on its edge would only give something to catch on";
 }
 
 TEST(LocalCollisionSets, SetsAppearAndGoWithTheLinksTransitions)

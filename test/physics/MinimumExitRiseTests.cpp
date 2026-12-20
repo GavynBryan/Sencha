@@ -32,6 +32,9 @@ namespace
 
     // Far enough apart that the crossings fall differently within a tick.
     constexpr float kAway[] = { 0.5f, 0.7f, 1.0f, 1.33f, 2.0f };
+
+    // A quarter of a second, half a metre at the slowest of these walks.
+    constexpr int kTicksToLeaveTheEdge = 15;
 }
 
 // The default, and the least the link asks of its author: half the height and the allowance.
@@ -44,6 +47,8 @@ TEST(MinimumExitRise, WalkingSlowlyIntoAWallThatOpensInAFloorEndsStandingOnTheRi
                 WallToFloor fx(rise);
                 const EntityId walker = fx.WalkerAtTheWall(away);
                 fx.WalkIn(walker, walk);
+                // It may first find its feet on the opening's edge, so it must also walk on from there.
+                (void)fx.Record(walker, walk, kTicksToLeaveTheEdge);
                 const Vec3d centre = fx.Centre(walker);
                 EXPECT_EQ(fx.Crossings(walker), 1u) << Described(walk, away) << ", rise " << rise;
                 EXPECT_TRUE(fx.Stands(walker)) << Described(walk, away) << ", rise " << rise;

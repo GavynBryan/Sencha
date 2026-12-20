@@ -53,7 +53,7 @@ TEST(EntitylessBody, QueriesFindItAndNameNothing)
     EXPECT_EQ(touched, std::vector<EntityId>{ EntityId{} }) << "something is there, and it is no entity";
 
     SourcedTriangles triangles;
-    world.CollectStaticTriangles(Aabb3d(Vec3d(-1.0f, -1.0f, -1.0f), Vec3d(1.0f, 1.0f, 1.0f)), triangles);
+    world.CollectStaticTriangles(Aabb3d(Vec3d(-1.0f, -1.0f, -1.0f), Vec3d(1.0f, 1.0f, 1.0f)), Vec3d::Zero(), triangles);
     ASSERT_FALSE(triangles.Sources.empty());
     EXPECT_FALSE(triangles.Sources.front().Entity.IsValid());
 }
