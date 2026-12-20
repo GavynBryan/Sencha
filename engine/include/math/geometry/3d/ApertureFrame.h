@@ -1,11 +1,13 @@
 #pragma once
 
+#include <math/PositionSpacing.h>
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <math/geometry/3d/Transform3d.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -106,6 +108,23 @@ enum class ApertureSide : std::uint8_t
 }
 [[nodiscard]] ApertureSide ClassifyApertureSide(const ApertureFrame& frame, const Vec3d& point,
                                                 float planeTolerance = ApertureTolerance::PlaneSide);
+// The most a point computed to stand on the plane may read off it once stored, in metres
+// (docs/zone/links.md, "Far from the world's origin").
+[[nodiscard]] inline float ApertureReadBackError(const ApertureFrame& frame)
+{
+    constexpr float kSpacings = 2.0f;
+    return kSpacings * PositionSpacing(frame.Origin, frame.HalfExtents.X + frame.HalfExtents.Y);
+}
+// How far in front of the plane a point is placed so that it reads back as in front of it.
+[[nodiscard]] inline float ApertureStandOff(const ApertureFrame& frame)
+{
+    return std::max(ApertureTolerance::PlaneSide, ApertureReadBackError(frame));
+}
+// The point moved along the normal to the stand-off, from wherever it is on either side.
+[[nodiscard]] inline Vec3d MovedToApertureStandOff(const ApertureFrame& frame, const Vec3d& point)
+{
+    return point + frame.Normal * (ApertureStandOff(frame) - ApertureSignedDistance(frame, point));
+}
 // The point's right and up coordinates in the aperture's plane.
 [[nodiscard]] inline Vec2d ApertureCoordinates(const ApertureFrame& frame, const Vec3d& point)
 {

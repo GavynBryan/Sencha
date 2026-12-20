@@ -61,7 +61,7 @@ enum class CrossingAction : std::uint8_t
 {
     None,
     GoThrough,
-    // The centre PlaneSide in front of the plane, its velocity into the plane removed.
+    // The centre ApertureStandOff in front of the plane, its velocity into the plane removed.
     HoldInFront,
     // Standing beside the aperture with no velocity, for one that slipped in past the edge unrefused.
     PutOnRimElseLeave,

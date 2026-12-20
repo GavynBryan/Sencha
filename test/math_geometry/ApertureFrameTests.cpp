@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -68,6 +69,49 @@ TEST(ApertureFrame, PlaneSideToleranceSplitsFrontOnAndBack)
         const Vec3d point = frame.Normal * c.Distance;
         EXPECT_EQ(ClassifyApertureSide(frame, point), c.Expected) << "distance " << c.Distance;
     }
+}
+
+TEST(ApertureFrame, TheStandOffIsThePlaneToleranceOutToFiveHundredMetres)
+{
+    for (const float metres : { 0.0f, 1.0f, 40.0f, 200.0f, 400.0f, 500.0f })
+        EXPECT_EQ(ApertureStandOff(Frame(Vec3d(-metres, 0.0f, metres))), ApertureTolerance::PlaneSide) << metres;
+    EXPECT_GT(ApertureStandOff(Frame(Vec3d(520.0f, 0.0f, 0.0f))), ApertureTolerance::PlaneSide);
+}
+
+TEST(ApertureFrame, MovedToTheStandOffKeepsItsPlaceOnThePlaneFromEitherSide)
+{
+    const ApertureFrame frame = Frame(Vec3d(0.0f, 1.0f, 0.0f), Yaw(30.0f));
+    for (const float signedDistance : { -0.5f, -ApertureTolerance::PlaneSide, 0.0f, ApertureTolerance::PlaneSide * 0.5f })
+    {
+        const Vec3d beside = frame.Origin + frame.Right * 0.4f + frame.Up * -0.7f + frame.Normal * signedDistance;
+        const Vec3d moved = MovedToApertureStandOff(frame, beside);
+        EXPECT_NEAR(ApertureSignedDistance(frame, moved), ApertureStandOff(frame), 1.0e-6f) << signedDistance;
+        const Vec2d before = ApertureCoordinates(frame, beside);
+        const Vec2d after = ApertureCoordinates(frame, moved);
+        EXPECT_NEAR(after.X, before.X, 1.0e-6f) << signedDistance;
+        EXPECT_NEAR(after.Y, before.Y, 1.0e-6f) << signedDistance;
+    }
+}
+
+TEST(ApertureFrame, APointPlacedAtTheStandOffReadsAsInFrontWhereverTheApertureStands)
+{
+    std::mt19937 random(11);
+    std::uniform_real_distribution<float> minusOneToOne(-1.0f, 1.0f);
+    for (const float metres : { 10.0f, 1000.0f, 4096.0f, 8192.0f, 65536.0f })
+        for (int trial = 0; trial < 20000; ++trial)
+        {
+            const Vec3d axis =
+                Vec3d(minusOneToOne(random), minusOneToOne(random), minusOneToOne(random) + 1.5f).Normalized();
+            const Vec3d position = Vec3d(minusOneToOne(random), minusOneToOne(random), 1.0f) * metres;
+            const ApertureFrame frame = Frame(position, Quatf::FromAxisAngle(axis, 3.0f * minusOneToOne(random)));
+            const double right = frame.HalfExtents.X * minusOneToOne(random);
+            const double up = frame.HalfExtents.Y * minusOneToOne(random);
+            const Vec3d onThePlane =
+                (frame.Origin.As<double>() + frame.Right.As<double>() * right + frame.Up.As<double>() * up).As<float>();
+            ASSERT_LE(std::abs(ApertureSignedDistance(frame, onThePlane)), ApertureReadBackError(frame)) << metres;
+            ASSERT_GE(ApertureSignedDistance(frame, onThePlane + frame.Normal * ApertureStandOff(frame)), 0.0f)
+                << metres;
+        }
 }
 
 TEST(ApertureFrame, RectangleEdgeToleranceIsExplicit)
