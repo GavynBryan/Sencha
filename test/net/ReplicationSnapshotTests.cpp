@@ -3602,6 +3602,11 @@ namespace
     const RigidRelocation kQuarterTurn{ .Mapping = Transform3f{ Vec3d{ 10.0f, 0.0f, 0.0f },
                                                                 Quatf::FromAxisAngle(Vec3d::Up(), 0.25f),
                                                                 Vec3d::One() } };
+    // Tilts the world, and turns an aim only about up.
+    const RigidRelocation kTiltedTurn{ .Mapping = Transform3f{ Vec3d{ 10.0f, 0.0f, 0.0f },
+                                                               Quatf::FromAxisAngle(Vec3d::Right(), 0.5f),
+                                                               Vec3d::One() },
+                                       .AimRotation = Quatf::FromAxisAngle(Vec3d::Up(), 0.25f) };
 
     EntityId SpawnRelocatablePawn(Pair& pair, std::uint32_t owner)
     {
@@ -3638,7 +3643,7 @@ TEST(ReplicatedRelocation, TheOwnerIsSentItsSerialTurnsAndCrossingAndTheyFollowP
     prediction.SetPredicted(mirror);
 
     ASSERT_EQ(RelocateEntity(pair.Authority, pawn, kQuarterTurn).Outcome, RelocationOutcome::Relocated);
-    ASSERT_EQ(RelocateEntity(pair.Authority, pawn, kQuarterTurn).Outcome, RelocationOutcome::Relocated);
+    ASSERT_EQ(RelocateEntity(pair.Authority, pawn, kTiltedTurn).Outcome, RelocationOutcome::Relocated);
     *pair.Authority.TryGet<LinkCrossing>(pawn) = LinkCrossing{ .Link = LinkId{ 0xe1 },
                                                                .Entered = DockSide::B,
                                                                .Phase = CrossingPhase::Overlapping,
@@ -3649,7 +3654,10 @@ TEST(ReplicatedRelocation, TheOwnerIsSentItsSerialTurnsAndCrossingAndTheyFollowP
     const RelocationTurns turns = ShadowOf<RelocationTurns>(prediction);
     EXPECT_EQ(turns.Count, 2u);
     EXPECT_EQ(turns.Serials.Values[1], 2u);
-    EXPECT_EQ(turns.Rotations.Values[1], kQuarterTurn.Mapping.Rotation);
+    EXPECT_EQ(turns.Rotations.Values[0], kQuarterTurn.Mapping.Rotation);
+    EXPECT_EQ(turns.AimRotations.Values[0], kQuarterTurn.Mapping.Rotation);
+    EXPECT_EQ(turns.Rotations.Values[1], kTiltedTurn.Mapping.Rotation);
+    EXPECT_EQ(turns.AimRotations.Values[1], *kTiltedTurn.AimRotation);
     const LinkCrossing crossing = ShadowOf<LinkCrossing>(prediction);
     EXPECT_EQ(crossing.Link, LinkId{ 0xe1 });
     EXPECT_EQ(crossing.Entered, DockSide::B);

@@ -22,7 +22,7 @@ void StartRelocationTurns(World& world, EntityId entity)
         turns->Floor = RelocationSerialOf(world, entity);
 }
 
-void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const RelocationTurn& turn)
+void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const RelocationTurnRecord& turn)
 {
     if (turns.Count == kRelocationTurnDepth)
     {

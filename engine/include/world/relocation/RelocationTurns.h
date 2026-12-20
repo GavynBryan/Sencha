@@ -52,10 +52,12 @@ RelocationTurns
     SENCHA_OWNER_ONLY
     RelocationTurnSerials Serials;
 
+    // The link's own rotations, which the camera's righting reads.
     SENCHA_FIELD("rotations")
     SENCHA_OWNER_ONLY
     RelocationTurnRotations Rotations;
 
+    // What turned the aim, which commands, replay and the orbit camera read.
     SENCHA_FIELD("aim_rotations")
     SENCHA_OWNER_ONLY
     RelocationTurnRotations AimRotations;
@@ -76,14 +78,14 @@ class World;
 
 void StartRelocationTurns(World& world, EntityId entity);
 
-struct RelocationTurn
+struct RelocationTurnRecord
 {
     Quatf Rotation = Quatf::Identity();
     // What turned an aim: Rotation, or less of its tilt.
     Quatf AimRotation = Quatf::Identity();
 };
 
-void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const RelocationTurn& turn);
+void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const RelocationTurnRecord& turn);
 
 // A serial counts an entity's relocations. What turned an aim in those in (from, to]: it takes one as it
 // stood at serial `from` to what it is at `to`. Nothing when `from` is after `to` or older than the turns kept.

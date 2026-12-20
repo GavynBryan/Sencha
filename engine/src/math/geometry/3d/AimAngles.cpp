@@ -54,19 +54,26 @@ TurnedAim TurnAim(const AimAngles& aim, const Quatf& rotation, const PitchLimits
 
 Quatf AimRotationThrough(const Quatf& rotation, const Vec3d& entryNormal, const Vec3d& up)
 {
-    const float facingAlongUp = entryNormal.Dot(up);
-    const float upright = 1.0f - facingAlongUp * facingAlongUp;
-    const Vec3d carriedUp = rotation.RotateVector(up);
-    const float alongUp = carriedUp.Dot(up);
-    if (upright <= kUprightCosineTolerance || 1.0f - alongUp <= kUprightCosineTolerance)
+    const float entryAlongUp = entryNormal.Dot(up);
+    const float tiltShare = 1.0f - entryAlongUp * entryAlongUp;
+    const bool entryFacesAlongUp = tiltShare <= kUprightCosineTolerance;
+    if (entryFacesAlongUp || KeepsUp(rotation, up))
         return rotation;
 
+    const Vec3d carriedUp = rotation.RotateVector(up);
+    const float carriedAlongUp = carriedUp.Dot(up);
     const Vec3d shortestAxis = carriedUp.Cross(up);
-    // Upside down, every level axis is as short. About the line it comes out along, it still looks out of the exit.
-    const bool upsideDown = 1.0f + alongUp <= kUprightCosineTolerance;
-    const Vec3d axis = upsideDown ? ProjectOntoPlane(rotation.RotateVector(entryNormal), up) : shortestAxis;
-    const float tilt = std::atan2(shortestAxis.Magnitude(), alongUp);
-    return (Quatf::FromAxisAngle(axis, tilt * upright) * rotation).Normalized();
+    const float tilt = std::atan2(shortestAxis.Magnitude(), carriedAlongUp);
+    Vec3d axis = shortestAxis;
+    if (1.0f + carriedAlongUp <= kUprightCosineTolerance)
+    {
+        // Upside down there is no shortest way back, so the tilt comes out about the line out of the exit.
+        axis = ProjectOntoPlane(rotation.RotateVector(entryNormal), up);
+        const bool exitFacesAlongUp = axis.Dot(axis) <= kUprightCosineTolerance;
+        if (exitFacesAlongUp)
+            return rotation;
+    }
+    return (Quatf::FromAxisAngle(axis, tilt * tiltShare) * rotation).Normalized();
 }
 
 AimAngles AimBeforeTurn(const AimAngles& turned, const Quatf& rotation)

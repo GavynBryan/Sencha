@@ -47,11 +47,11 @@ struct PawnCommandTick
     float Pitch = 0.0f;
 
     // Serial is the pawn's relocation serial when the tick was sampled, and the aim and intent are in its space.
-    // The wire frames the aim in ConfirmedSerial, a serial the authority has reached, and TurnSinceConfirmed is
+    // The wire frames the aim in ConfirmedSerial, a serial the authority has reached, and AimTurnSinceConfirmed is
     // what turned an aim from there to Serial (docs/plans/networking.md, section 7.5).
     std::uint32_t Serial = 0;
     std::uint32_t ConfirmedSerial = 0;
-    Quatf TurnSinceConfirmed = Quatf::Identity();
+    Quatf AimTurnSinceConfirmed = Quatf::Identity();
 
     // What the tick's input came to. This is what replay feeds the movement
     // step; the actions below are what the authority derives its own copy from.

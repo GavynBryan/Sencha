@@ -130,7 +130,7 @@ namespace
         LookOrientation sampled = LookOf(world, pawn);
         sampled.Yaw = command.Yaw;
         sampled.Pitch = command.Pitch;
-        const float turn = TurnedLook(sampled, *since * command.TurnSinceConfirmed.Conjugate()).YawChange;
+        const float turn = TurnedLook(sampled, *since * command.AimTurnSinceConfirmed.Conjugate()).YawChange;
         carried.WishDir = Quatf::FromAxisAngle(Vec3d::Up(), turn).RotateVector(carried.WishDir);
         return carried;
     }

@@ -1,6 +1,8 @@
 // A character crossing a link with an authority and a predicting owner, and a
 // mirror drawing it: docs/plans/networking.md, section 7.5.
 
+#include "../support/AimThroughLink.h"
+
 #include <app/LinkTraversalSystem.h>
 #include <controller/LookOrientation.h>
 #include <core/config/EngineConfig.h>
@@ -172,9 +174,9 @@ namespace
 
         World& Entities() { return Runtime.Entities(); }
         const World& Reader() { return Runtime.Entities(); }
-        // More than a walk's speed gives.
+        // Gravity, and a minimum rise out of a floor that is more than a walk's speed gives.
         void LiftArrivalsUnderGravity() { UnderGravity(WorldGravity{}.Strength, kLift); }
-        // The machines otherwise run without any.
+        // The machines otherwise run without gravity.
         void UnderGravity(float strength, float minimumExitRise)
         {
             World& world = Entities();
@@ -609,18 +611,20 @@ namespace
         Quatf Facing;
     };
 
+    Quatf Pitched(float degrees) { return Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(degrees)); }
+
+    TiltedExit AFloor() { return { "a floor", Pitched(90.0f) }; }
+
     std::array<TiltedExit, 3> TiltedExits()
     {
-        const auto pitched = [](float degrees) { return Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(degrees)); };
-        return { TiltedExit{ "a floor", pitched(90.0f) }, TiltedExit{ "a ceiling", pitched(-90.0f) },
-                 TiltedExit{ "a wall that leans", kHallFacing * pitched(35.0f) } };
+        return { AFloor(), TiltedExit{ "a ceiling", Pitched(-90.0f) },
+                 TiltedExit{ "a wall that leans", kHallFacing * Pitched(35.0f) } };
     }
 
     // What the room's door, in a wall, turns an aim by.
     Quatf ThroughTheDoor(Machine& machine)
     {
-        const ResolvedLink& door = *machine.Reader().TryGetResource<ResolvedLinks>()->Find(kDoor);
-        return AimRotationThrough(door.AToB.Rotation, door.FrameA.Normal, Vec3d::Up());
+        return aim_through_link::AimRotationOf(*machine.Reader().TryGetResource<ResolvedLinks>()->Find(kDoor), DockSide::A);
     }
 
     // The pawn walks where its yaw points it, looking any way up or down.
@@ -643,11 +647,12 @@ namespace
 TEST(ReplicatedTraversal, ATiltedCrossingIsAgreedOnWhicheverMachineCrossesFirst)
 {
     for (const AimAngles& aim : kAimsIntoTheDoor)
+    {
+        const Undisturbed walk = UndisturbedWalk(aim);
+        ASSERT_GE(walk.Crossing, 2);
         for (const TiltedExit& exit : TiltedExits())
             for (const float ahead : { 0.0f, 1.0f, -1.0f })
             {
-                const Undisturbed walk = UndisturbedWalk(aim);
-                ASSERT_GE(walk.Crossing, 2);
                 const std::string what = std::format("{}, looking {}, {}, the authority {} ticks ahead", exit.Name,
                                                      aim.Yaw, aim.Pitch, ahead);
                 Session session(kPlayed, exit.Facing);
@@ -670,6 +675,7 @@ TEST(ReplicatedTraversal, ATiltedCrossingIsAgreedOnWhicheverMachineCrossesFirst)
                                   tick < session.HostCrossed ? aim : turned,
                                   std::format("{}: the authority, tick {}", what, tick));
             }
+    }
 }
 
 TEST(ReplicatedTraversal, ASlowArrivalRaisedOutOfAFloorIsAgreedOnWhicheverMachineCrossesFirst)
@@ -733,7 +739,7 @@ TEST(ReplicatedTraversal, ARefusedTiltedCrossingIsTurnedBack)
 TEST(ReplicatedTraversal, OutOfAFloorAndBackInWithinOneRoundTripIsAgreedOn)
 {
     constexpr std::uint64_t kLatency = 20;
-    const TiltedExit floor = TiltedExits().front();
+    const TiltedExit floor = AFloor();
     for (const AimAngles& aim : { AimAngles{}, AimAngles{ 0.05f, -0.9f }, AimAngles{ -0.05f, 0.7f } })
     {
         const Undisturbed walk = UndisturbedWalk(aim);
@@ -1106,7 +1112,7 @@ TEST(CommandsAcrossARelocation, TheWireNamesTheConfirmedFrame)
     sampled.Serial = 4;
     sampled.Yaw = 1.0f;
     sampled.ConfirmedSerial = 3;
-    sampled.TurnSinceConfirmed = Quatf::FromAxisAngle(Vec3d::Up(), 0.25f);
+    sampled.AimTurnSinceConfirmed = Quatf::FromAxisAngle(Vec3d::Up(), 0.25f);
     const NetCommandRecord record = WireRecordOf(sampled);
     EXPECT_EQ(record.Serial, 3u);
     EXPECT_FLOAT_EQ(record.Yaw, 0.75f);
@@ -1145,7 +1151,7 @@ TEST(CommandsAcrossARelocation, AnAimFramedAcrossTiltedCrossingsPointsWhereThePl
                         sampled.Pitch = pitch;
                         sampled.Serial = ownerAt;
                         sampled.ConfirmedSerial = confirmed;
-                        sampled.TurnSinceConfirmed = *AimTurnBetween(all, confirmed, ownerAt);
+                        sampled.AimTurnSinceConfirmed = *AimTurnBetween(all, confirmed, ownerAt);
                         host.Feed(tick, sampled);
 
                         const Quatf between = ownerAt <= hostAt ? *AimTurnBetween(all, ownerAt, hostAt)

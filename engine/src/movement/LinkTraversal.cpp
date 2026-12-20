@@ -177,11 +177,11 @@ namespace
     }
 
     // Turns about world up by the change in the yaw of the look, and moves by where the capsule stood up.
-    Transform3f PoseMappingFor(const World& world, const CapsuleSweep& sweep, const LinkArrival& arrival,
-                               const Vec3d& stoodUp)
+    Transform3f PoseMappingFor(const World& world, const CapsuleSweep& sweep, const Transform3f& mapping,
+                               const Quatf& aimRotation, const Vec3d& stoodUp)
     {
         Transform3f pose = PoseMappingAbout(
-            arrival.Mapping, sweep.Centre, TurnedLook(LookOf(world, sweep.Entity), arrival.AimRotation).YawChange);
+            mapping, sweep.Centre, TurnedLook(LookOf(world, sweep.Entity), aimRotation).YawChange);
         pose.Position += stoodUp;
         return pose;
     }
@@ -217,7 +217,7 @@ namespace
             arrival.StoppedAtSecondAperture = true;
             stoodUp = Vec3d::Zero();
         }
-        arrival.PoseMapping = PoseMappingFor(world, sweep, arrival, stoodUp);
+        arrival.PoseMapping = PoseMappingFor(world, sweep, arrival.Mapping, arrival.AimRotation, stoodUp);
         if (ApertureFacesUp(exit, sweep.Up))
             arrival.RiseOutOfFloor = link.MinimumExitRise;
         arrival.Adjusted = arrival.Centre != carried + stoodUp;
