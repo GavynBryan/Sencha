@@ -12,12 +12,6 @@
 
 namespace
 {
-class SensorLayers final : public JPH::ObjectLayerFilter
-{
-public:
-    bool ShouldCollide(JPH::ObjectLayer layer) const override { return layer == PhysicsObjectLayers::Trigger; }
-};
-
 template<class Collector>
 class SensorCollector final : public Collector
 {
@@ -50,17 +44,18 @@ void ObserveSensorShape(const JPH::PhysicsSystem& system, const JPH::Shape& shap
 {
     observations.RecordQueries(displacement.SqrMagnitude() > 1.0e-10f);
     const JPH::SpecifiedBroadPhaseLayerFilter sensors(PhysicsBroadPhaseLayers::NonMoving);
+    const JPH::SpecifiedObjectLayerFilter triggers(PhysicsObjectLayers::Trigger);
     const auto& query = system.GetNarrowPhaseQuery();
     const MetBodyFilter met({}, activator.Collision);
     SensorCollector<JPH::CollideShapeCollector> overlaps(activator.Entity, observations, true);
     query.CollideShape(&shape, JPH::Vec3::sReplicate(1.0f), end,
-                       JPH::CollideShapeSettings{}, end.GetTranslation(), overlaps, sensors, SensorLayers{}, met);
+                       JPH::CollideShapeSettings{}, end.GetTranslation(), overlaps, sensors, triggers, met);
     if (displacement.SqrMagnitude() > 1.0e-10f)
     {
         SensorCollector<JPH::CastShapeCollector> crossings(activator.Entity, observations, false);
         const auto start = end.PostTranslated(-ToJph(displacement));
         const JPH::RShapeCast cast(&shape, JPH::Vec3::sReplicate(1.0f), start, ToJph(displacement));
-        query.CastShape(cast, JPH::ShapeCastSettings{}, start.GetTranslation(), crossings, sensors, SensorLayers{},
+        query.CastShape(cast, JPH::ShapeCastSettings{}, start.GetTranslation(), crossings, sensors, triggers,
                         met);
     }
 }

@@ -2,12 +2,126 @@
   "version": 10,
   "sources": [
     {
+      "source": "textures/engine/ripples.png",
+      "id": "7b1e4c902fd863a5",
+      "input_fingerprint": "f50ac5da0f37fbcd",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "499279",
+      "mtime": "-4639954544856748424",
+      "meta_size": "125",
+      "meta_mtime": "-4639954512810775393",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/ripples.png",
+          "id": "7b1e4c902fd863a5",
+          "file": ".cooked/textures/engine/ripples.png.stex",
+          "type": "Texture",
+          "hash": "9eb871fc7367afbd"
+        }
+      ]
+    },
+    {
+      "source": "textures/engine/soft_dot.png",
+      "id": "507a0207b4f3eb68",
+      "input_fingerprint": "1de655dcb582075f",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "1558",
+      "mtime": "-4639971262711400939",
+      "meta_size": "31",
+      "meta_mtime": "-4639971262707979798",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/soft_dot.png",
+          "id": "507a0207b4f3eb68",
+          "file": ".cooked/textures/engine/soft_dot.png.stex",
+          "type": "Texture",
+          "hash": "0c1216a3452bbff5"
+        }
+      ]
+    },
+    {
+      "source": "textures/engine/splash_droplet.png",
+      "id": "1398091517af7c69",
+      "input_fingerprint": "2969af3bc4036133",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "4077",
+      "mtime": "-4639929988102342376",
+      "meta_size": "31",
+      "meta_mtime": "-4639929988062211041",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/splash_droplet.png",
+          "id": "1398091517af7c69",
+          "file": ".cooked/textures/engine/splash_droplet.png.stex",
+          "type": "Texture",
+          "hash": "7d58e71a5e706851"
+        }
+      ]
+    },
+    {
+      "source": "textures/engine/splash_ring.png",
+      "id": "ed9c2dc882aba198",
+      "input_fingerprint": "0ce8e47ea8abd916",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "318293",
+      "mtime": "-4639929988102059717",
+      "meta_size": "31",
+      "meta_mtime": "-4639929988062020144",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/splash_ring.png",
+          "id": "ed9c2dc882aba198",
+          "file": ".cooked/textures/engine/splash_ring.png.stex",
+          "type": "Texture",
+          "hash": "eb59a6bbc0a19f5e"
+        }
+      ]
+    },
+    {
+      "source": "textures/engine/splash_sheet.png",
+      "id": "954b6a264e2edcd2",
+      "input_fingerprint": "204e01f04ef1b423",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "205322",
+      "mtime": "-4639929988101715889",
+      "meta_size": "31",
+      "meta_mtime": "-4639929988062114098",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/splash_sheet.png",
+          "id": "954b6a264e2edcd2",
+          "file": ".cooked/textures/engine/splash_sheet.png.stex",
+          "type": "Texture",
+          "hash": "2061ad7d1127dd08"
+        }
+      ]
+    },
+    {
+      "source": "textures/engine/splash_spray.png",
+      "id": "6ccb5062dc9b9a8c",
+      "input_fingerprint": "26304b4ce4db94e7",
+      "cook_identity": "0535ef95e0ff46de",
+      "size": "36766",
+      "mtime": "-4639929988101554059",
+      "meta_size": "31",
+      "meta_mtime": "-4639929988062067504",
+      "artifacts": [
+        {
+          "path": "asset://textures/engine/splash_spray.png",
+          "id": "6ccb5062dc9b9a8c",
+          "file": ".cooked/textures/engine/splash_spray.png.stex",
+          "type": "Texture",
+          "hash": "3301d8490fea4dc2"
+        }
+      ]
+    },
+    {
       "source": "ui/fonts/Inter-Regular.ttf",
       "id": "0bddd1697d473b3b",
       "input_fingerprint": "c694bb143377f2be",
       "cook_identity": "9ef2365382486487",
       "size": "411640",
-      "mtime": "-4642907844170268407",
+      "mtime": "-4639971263265114528",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -26,19 +140,19 @@
       "input_fingerprint": "df92bd00dcd2c9a5",
       "cook_identity": "4765341e77032c66",
       "size": "2241",
-      "mtime": "-4642883477384938667",
+      "mtime": "-4639971263265114528",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "ui/base.rcss",
           "size": "250",
-          "mtime": "-4642883477397283162"
+          "mtime": "-4639971263265869622"
         },
         {
           "source": "ui/pause.rcss",
           "size": "5016",
-          "mtime": "-4642883474090356733"
+          "mtime": "-4639971263265114528"
         }
       ],
       "artifacts": [
@@ -57,19 +171,19 @@
       "input_fingerprint": "8be798cb67413049",
       "cook_identity": "4765341e77032c66",
       "size": "1302",
-      "mtime": "-4642883477384990336",
+      "mtime": "-4639971263265114528",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "ui/base.rcss",
           "size": "250",
-          "mtime": "-4642883477397283162"
+          "mtime": "-4639971263265869622"
         },
         {
           "source": "ui/pause.rcss",
           "size": "5016",
-          "mtime": "-4642883474090356733"
+          "mtime": "-4639971263265114528"
         }
       ],
       "artifacts": [

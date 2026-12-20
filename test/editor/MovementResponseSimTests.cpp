@@ -5,7 +5,7 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/LocomotionSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/MotionComposition.h>
 #include <movement/components/CharacterMovement.h>
@@ -75,7 +75,7 @@ namespace
         LocomotionModeId Free;
         EntityId Entity;
 
-        FreeLocomotionSystem Locomotion;
+        LocomotionSystem Locomotion;
         JumpExecutionSystem Jump;
         MotionCompositionSystem Composition;
 

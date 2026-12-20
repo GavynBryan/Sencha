@@ -9,7 +9,9 @@ struct RenderFrameHealth;
 #include <render/outline/OutlineFrame.h>
 #include <render/extract/Camera.h>
 #include <render/pass/LightBindings.h>
+#include <graphics/vulkan/MeshViewUniforms.h>
 #include <graphics/vulkan/MeshClip.h>
+#include <render/FluidRippleMap.h>
 #include <render/MaterialCache.h>
 #include <render/MeshPushConstants.h>
 #include <render/OpeningCut.h>
@@ -25,62 +27,6 @@ struct RenderFrameHealth;
 #include <optional>
 #include <span>
 #include <string_view>
-
-struct GpuSpotShadow
-{
-    Mat4 ViewProjection;
-    Vec4 AtlasScaleBias;
-    Vec4 SamplingParams;
-};
-
-struct GpuPointShadow
-{
-    Vec4 PositionFar;
-    Vec4 Params;
-};
-
-// One upload per VIEW, not per frame: the pass uploads this at the top of every
-// Draw, and the editor issues several Draws per frame (one per viewport, plus
-// per context zone). Anything genuinely constant across the whole frame is
-// still uploaded once per view here -- there is no frame-scoped block.
-struct MeshViewUniforms
-{
-    Mat4 EyeRelativeViewProjection;
-    Vec4 ViewPositionTime;
-    Vec4 AmbientSky;
-    Vec4 AmbientGround;
-    float DiffuseWrap = 0.0f;
-    float MinAmbient = 0.0f;
-    float ShadowDarkness = 1.0f;
-    std::uint32_t BakedDirectEnabled = 1;
-    std::uint32_t LightCount = 0;
-    std::uint32_t LightImageCount = 0;
-    std::uint32_t LightPad1 = 0;
-    std::uint32_t LightPad2 = 0;
-    GpuLight Lights[kMaxForwardLights];
-    std::uint32_t SpotShadowCount = 0;
-    std::uint32_t BakedAoEnabled = 1;
-    std::uint32_t ShadowPad1 = 0;
-    std::uint32_t ShadowPad2 = 0;
-    GpuSpotShadow SpotShadows[kMaxSpotShadows];
-    std::uint32_t PointShadowCount = 0;
-    std::uint32_t PointShadowPad0 = 0;
-    std::uint32_t PointShadowPad1 = 0;
-    std::uint32_t PointShadowPad2 = 0;
-    GpuPointShadow PointShadows[kMaxPointShadows];
-    std::uint32_t ProbeVolumeCount = 0;
-    std::uint32_t ProbePad0 = 0;
-    std::uint32_t ProbePad1 = 0;
-    std::uint32_t ProbePad2 = 0;
-    GpuProbeVolume ProbeVolumes[kMaxActiveProbeVolumes];
-    std::uint32_t DebugView = 0;
-    std::uint32_t OutlineStyleSlot = 0;
-    std::uint32_t DebugViewPad1 = 0;
-    std::uint32_t DebugViewPad2 = 0;
-    // These two last, so a view with none uploads nothing for them.
-    GpuLightImage LightImages[kMaxLightImages];
-    OpeningCut OpeningCuts[kMaxOpeningCuts];
-};
 
 // The transparent family varies over the opaque family's low two axes -- bit 0
 // double-sided, bit 1 unlit -- and never the mask bit, since the alpha modes
@@ -141,6 +87,8 @@ public:
     // feature. Null (or not Ready) draws skinned items at rest -- the
     // pre-pose behavior, and the fallback when a dispatch was skipped.
     void SetSkinnedPoses(const SkinnedPoseFrameData* poses) { Poses = poses; }
+    // The frame's rings on fluids. Null for a host that shows none.
+    void SetFluidRipples(const FluidRippleMap* ripples) { Ripples = ripples; }
 
     // Everything one Draw call reads, so hosts replaying one queue under
     // several cameras rebuild only this. `SkinnedMeshes` resolves items whose
@@ -160,17 +108,7 @@ public:
         // writing this slot where the surface passes the scene's depth.
         std::uint8_t OutlineStyleSlot = 0;
     };
-    void Draw(const FrameContext& frame, const DrawContext& ctx);
-
-    // A frame's outline queues, lowest priority first, inside the mask's scope that
-    // RecordOutlineMask opens. The runtime feature and an editor view share it.
-    void DrawOutlineMask(const FrameContext& frame, const CameraRenderData& camera, StaticMeshCache& meshes,
-                         MaterialCache& materials, const SkinnedMeshCache* skinnedMeshes, OutlineFrame& outlines);
-    void Teardown();
-
-    // Pass-local totals, maintained unconditionally at run granularity (the
-    // 9.2 cost policy) and copied into RenderStats by the owning feature
-    // when counters are active. Also a consumed test seam.
+    // One Draw's totals, counted by run.
     struct DrawStats
     {
         uint32_t QueueItems = 0;
@@ -180,31 +118,40 @@ public:
         // Push-constant uploads. Equal to DrawCalls until the pass skips
         // redundant material state; the counter exists to show exactly that.
         uint32_t MaterialSwitches = 0;
-        // Set when the pass had queue items and recorded no draws at all:
+        // Set when there were items and no draws at all were recorded:
         // missing pipelines, or a frame-scratch request it could not serve.
         // The instances that went unrendered as a result are counted too, so
         // a frame that dropped its scene cannot read as a cheap frame.
         bool Skipped = false;
         uint32_t InstancesDropped = 0;
     };
-    [[nodiscard]] DrawStats GetLastDrawStats() const { return LastStats; }
+
+    // The queue's two halves. Each binds all it draws with, so whatever records between them
+    // is free to bind its own. The blended half goes over every opaque surface of the view.
+    DrawStats DrawOpaque(const FrameContext& frame, const DrawContext& ctx);
+    DrawStats DrawBlended(const FrameContext& frame, const DrawContext& ctx);
+    // Both, for a host that draws its whole scene in one scope.
+    void Draw(const FrameContext& frame, const DrawContext& ctx);
+
+    // What the blended items' material shaders read of the scene. Nothing while a debug view is
+    // up: those draw no material shader, and write depth.
+    [[nodiscard]] static SceneReads BlendedReadsOfScene(const RenderQueue& queue, const MaterialCache& materials,
+                                                        const RenderLightSet& lights);
+
+    // A frame's outline queues, lowest priority first, inside the mask's scope that
+    // RecordOutlineMask opens. The runtime feature and an editor view share it.
+    void DrawOutlineMask(const FrameContext& frame, const CameraRenderData& camera, StaticMeshCache& meshes,
+                         MaterialCache& materials, const SkinnedMeshCache* skinnedMeshes, OutlineFrame& outlines);
+    void Teardown();
 
 private:
-    // Carries what the transparent half needs from the opaque half: how many
-    // instance-stream entries the scratch grant covered. Invalid when the
-    // opaque half drew nothing -- the transparent half then draws nothing
-    // too, by construction.
-    struct DrawToken
-    {
-        bool Valid = false;
-        uint32_t StreamedInstances = 0;
-    };
-
-    [[nodiscard]] DrawToken DrawOpaque(const FrameContext& frame,
-                                       const DrawContext& ctx);
-    // Records the blended items back-to-front after the opaque half.
-    void DrawTransparent(const FrameContext& frame, const DrawContext& ctx,
-                         const DrawToken& token);
+    // Binds all that one half draws with, `order` over `items`. How many of them the frame
+    // scratch carried: draws past that have no instance data to read, and zero draws nothing.
+    [[nodiscard]] uint32_t BeginHalf(const FrameContext& frame, const DrawContext& ctx,
+                                     std::span<const RenderQueueItem> items, std::span<const uint32_t> order,
+                                     bool blended);
+    // The half's totals, once its draws are recorded.
+    [[nodiscard]] DrawStats FinishHalf();
     // `inPart` is a variant DrawnInPartVariant chooses: 1 for items drawn in part.
     // `images` is a light image variant, LightImageVariantOf.
     [[nodiscard]] bool EnsurePipelines(const FrameContext& frame, std::size_t inPart, std::size_t images);
@@ -223,10 +170,10 @@ private:
     void DestroyLightImageShaders();
     // The families one variant draws with: the outline mask's, the debug view's, or the shaded ones.
     [[nodiscard]] bool EnsureVariant(const FrameContext& frame, std::size_t inPart, std::size_t images,
-                                     bool transparent);
+                                     bool blended);
     void RecordOnDemandBuild(OnDemandFamilyState& family, bool built, std::string_view failure) const;
     // The families the view's items draw with, for each variant they use.
-    [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool wantTransparent);
+    [[nodiscard]] bool EnsureFamilies(const FrameContext& frame, const DrawContext& ctx, bool blended);
     [[nodiscard]] std::optional<Plane> DrawnClipPlane(const RenderQueueItem& item) const
     {
         return ::DrawnClipPlane(DrawnInPartFamily, item.ClipPlane);
@@ -236,23 +183,12 @@ private:
     {
         return DrawnInPartFamily == OnDemandFamilyState::Ready && item.IsDrawnInPart() ? 1u : 0u;
     }
-    [[nodiscard]] std::optional<VkDeviceSize> UploadViewUniforms(
-        const CameraRenderData& camera, const RenderLightSet& lights, std::span<const OpeningCut> cuts);
-    // Uploads and binds the instance stream -- the opaque draw order followed
-    // by the view's transparent order -- returning how many entries it covers.
-    // Zero means the slice had no room at all. A short grant clips from the
-    // tail, so transparent items drop before world geometry does.
-    [[nodiscard]] uint32_t BindInstanceStream(const FrameContext& frame,
-                                             const RenderQueue& queue);
+    [[nodiscard]] std::optional<VkDeviceSize> UploadViewUniforms(const FrameContext& frame, const DrawContext& ctx);
+    // Returns how many instances the slice had room for. A short grant is a prefix of the draw
+    // order: every run left over would need the space it just proved is gone.
+    [[nodiscard]] uint32_t BindInstanceStream(const FrameContext& frame, std::span<const RenderQueueItem> items,
+                                              std::span<const uint32_t> order);
     void BindFrameState(const FrameContext& frame, VkDeviceSize uniformOffset);
-    // Draws are clipped to `streamedInstances`: a run past the stream has no
-    // instance data to read.
-    void DrawRuns(const FrameContext& frame, const DrawContext& ctx,
-                  uint32_t streamedInstances);
-    // One draw per item, in TransparentOrder, never merged: instances inside
-    // one draw have no order against each other, and order is the contract.
-    void RecordTransparentItems(const FrameContext& frame, const DrawContext& ctx,
-                                uint32_t streamedInstances);
     void PublishDropped(uint32_t instances, bool skipped) const;
     void RecordItem(const FrameContext& frame, const DrawContext& ctx, const RenderQueueItem& item, bool blended,
                     uint32_t firstInstance, uint32_t instanceCount);
@@ -261,7 +197,6 @@ private:
     [[nodiscard]] VkPipeline MaterialShaderPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                                     MaterialShaderId id, const RenderQueueItem& item, bool blended);
     void ReleaseMaterialShaderFamilies();
-    void PublishTally();
 
     VulkanBufferService* Buffers = nullptr;
     VulkanDescriptorCache* Descriptors = nullptr;
@@ -272,6 +207,7 @@ private:
     VulkanShaderCache* Shaders = nullptr;
     LightBindings* Bindings = nullptr;
     const SkinnedPoseFrameData* Poses = nullptr;
+    const FluidRippleMap* Ripples = nullptr;
     VkDevice Device = VK_NULL_HANDLE;
 
     // The modules of one clip variant. Each variant owns its handles, though
@@ -339,11 +275,16 @@ private:
     struct MaterialShaderFamily
     {
         ShaderHandle Fragment;
+        // Of a shader with a vertex stage of its own.
+        std::array<ShaderHandle, kClipVariantCount> Vertex;
         ByClip<kOpaquePipelineCount> Opaque;
         ByClip<kTransparentPipelineCount> Transparent;
         bool Failed = false;
     };
     std::vector<MaterialShaderFamily> MaterialShaderFamilies;
+    // The shader's own vertex stage, or the mesh's where it has none.
+    [[nodiscard]] ShaderHandle MaterialVertexStage(MaterialShaderFamily& family, const MaterialShaderType& type,
+                                                   std::size_t inPart);
     std::uint64_t MaterialShaderStamp = 0;
     // Per-view draw order for the transparent list, retained across frames so
     // the per-view sort does not reallocate.
@@ -361,5 +302,6 @@ private:
     RenderDebugView ActiveDebugView = RenderDebugView::None;
 #endif
     MeshDrawSubmitter Submitter;
-    DrawStats LastStats;
+    // The half being recorded.
+    DrawStats Stats;
 };

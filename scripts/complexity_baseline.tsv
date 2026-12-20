@@ -204,8 +204,7 @@
 16	editor/level_editor/src/project/CookProfileEditor.cpp	CookProfileEditor::Set
 16	editor/level_editor/src/render/DraftPreview.cpp	Stage
 25	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::DrawViewportChrome
-22	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::DrawViewportScene
-25	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::OnDraw
+22	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::OnDraw
 16	editor/level_editor/src/render/IrradianceVolumeRenderer.cpp	IrradianceVolumeRenderer::DrawViewport
 22	editor/level_editor/src/render/SceneRenderQueueBuilder.cpp	SceneRenderQueueBuilder::BuildMeshQueue
 19	editor/level_editor/src/render/SceneRenderQueueBuilder.cpp	SceneRenderQueueBuilder::EmitPreviewQueue
@@ -345,7 +344,7 @@
 21	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
 22	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
 26	engine/src/app/Engine.cpp	Engine::Initialize
-86	engine/src/app/Engine.cpp	Engine::Run
+85	engine/src/app/Engine.cpp	Engine::Run
 67	engine/src/app/EngineFramePhases.cpp	Engine::RegisterNetFramePhases
 43	engine/src/app/EngineFramePhases.cpp	Engine::RegisterPresentationFramePhases
 26	engine/src/app/EngineFramePhases.cpp	Engine::RegisterSimulationFramePhases
@@ -384,7 +383,7 @@
 22	engine/src/assets/probes/ProbeVolumeFormat.cpp	ReadProbeVolumeFile
 21	engine/src/assets/skeleton/SkeletonSerializer.cpp	LoadSskelFromBytes
 46	engine/src/assets/static_mesh/MeshLoader.cpp	LoadFromReader
-19	engine/src/assets/static_mesh/MeshSerializer.cpp	WriteToWriter
+18	engine/src/assets/static_mesh/MeshSerializer.cpp	WriteToWriter
 31	engine/src/assets/static_mesh/MeshValidation.cpp	ValidateMeshGeometry
 23	engine/src/assets/ui/UiPackageSerializer.cpp	LoadSuiFromBytes
 17	engine/src/attach/Attachment.cpp	Link
@@ -472,7 +471,6 @@
 23	engine/src/movement/MovementModeSystems.cpp	ModeTagProjectionSystem::StepImpl
 17	engine/src/movement/MovementProfileBindingCache.cpp	MovementProfileBindingCache::Get
 21	engine/src/movement/MovementProfileRuntime.cpp	LayerMatches
-20	engine/src/movement/MovementTuningResolutionSystem.cpp	MovementTuningResolutionSystem::StepImpl
 19	engine/src/navigation/NavAgentConsole.cpp	RegisterNavigationAgentConsole
 37	engine/src/navigation/NavAgentSystem.cpp	NavAgentSystem::State::Follow
 25	engine/src/navigation/NavAgentSystem.cpp	NavAgentSystem::State::Gather
@@ -519,7 +517,6 @@
 21	engine/src/platform/SdlWindowService.cpp	SdlEventWindowId
 27	engine/src/platform/WindowFrameHit.cpp	ClassifyWindowFrameHit
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState
-16	engine/src/profiling/RenderInstrumentation.cpp	ToString
 16	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::FixedLogic
 40	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Fly
 28	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Launch

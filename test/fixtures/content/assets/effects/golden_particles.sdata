@@ -28,7 +28,7 @@
         "lifetime": [1000, 1000],
         "size": [0.15, 0.3],
         "color_over_life": [ { "at": 0, "color": [1, 0.6, 0.2] } ],
-        "texture": "asset://textures/particles/soft_dot.png",
+        "texture": "asset://textures/engine/soft_dot.png",
         "additive": 1,
         "emissive": 3
       },

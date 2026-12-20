@@ -61,7 +61,7 @@ std::array<Vec3d, 4> QuadCorners(const ParticleRenderInstance& instance, const P
         case ParticleQuadShape::Axial:
         {
             const Vec3d toCamera = (cameraPosition - centre).Normalized();
-            const Vec3d axis = UnpackOctahedral(instance.Axis);
+            const Vec3d axis = UnpackOctahedral(instance.AxisSoft);
             const Vec3d across = axis - toCamera * axis.Dot(toCamera);
             const float seen = across.Magnitude();
             const Vec3d along = seen > 1.0e-4f ? across * (1.0f / seen) : frame.CameraUp;
@@ -71,7 +71,7 @@ std::array<Vec3d, 4> QuadCorners(const ParticleRenderInstance& instance, const P
         }
         case ParticleQuadShape::Across:
         {
-            const Vec3d n = UnpackOctahedral(instance.Axis);
+            const Vec3d n = UnpackOctahedral(instance.AxisSoft);
             const float sign = n.Z >= 0.0f ? 1.0f : -1.0f;
             const float a = -1.0f / (sign + n.Z);
             const float b = n.X * n.Y * a;
@@ -136,7 +136,7 @@ TEST(ParticleFacing, EachFacingBuildsItsQuadFromTheRecord)
     const ParticleRenderInstance* velocity = WithHalfSize(frame, 0.2f);
     ASSERT_NE(velocity, nullptr);
     EXPECT_EQ(ShapeOf(*velocity), ParticleQuadShape::Axial);
-    EXPECT_GT(UnpackOctahedral(velocity->Axis).Dot(Vec3d(1.0f, 0.0f, 0.0f)), 0.99999f) << "along its velocity";
+    EXPECT_GT(UnpackOctahedral(velocity->AxisSoft).Dot(Vec3d(1.0f, 0.0f, 0.0f)), 0.99999f) << "along its velocity";
     EXPECT_NEAR(AddedHalfLength(*velocity), 0.15f, 1e-3f) << "4 m/s for 0.1 s is 0.4 m, held to its longest 0.3";
     float lowest = 1e9f;
     float highest = -1e9f;
@@ -150,7 +150,7 @@ TEST(ParticleFacing, EachFacingBuildsItsQuadFromTheRecord)
     const ParticleRenderInstance* upright = WithHalfSize(frame, 0.3f);
     ASSERT_NE(upright, nullptr);
     EXPECT_EQ(ShapeOf(*upright), ParticleQuadShape::Axial);
-    EXPECT_GT(UnpackOctahedral(upright->Axis).Dot(Vec3d::Up()), 0.99999f);
+    EXPECT_GT(UnpackOctahedral(upright->AxisSoft).Dot(Vec3d::Up()), 0.99999f);
     EXPECT_EQ(upright->EmissiveShape >> 16, 0u) << "no stretch";
     for (const Vec3d& corner : QuadCorners(*upright, frame, eye))
         EXPECT_NEAR(std::abs(corner.Y - upright->Position[1]), 0.3f, 1e-4f) << "standing straight up";
@@ -158,7 +158,7 @@ TEST(ParticleFacing, EachFacingBuildsItsQuadFromTheRecord)
     const ParticleRenderInstance* flat = WithHalfSize(frame, 0.4f);
     ASSERT_NE(flat, nullptr);
     EXPECT_EQ(ShapeOf(*flat), ParticleQuadShape::Across);
-    EXPECT_GT(UnpackOctahedral(flat->Axis).Dot(Vec3d::Up()), 0.99999f);
+    EXPECT_GT(UnpackOctahedral(flat->AxisSoft).Dot(Vec3d::Up()), 0.99999f);
     EXPECT_NEAR(static_cast<int>(flat->EmissiveShape >> 16), 16384, 1) << "turned about the up axis it lies across";
     for (const Vec3d& corner : QuadCorners(*flat, frame, eye))
         EXPECT_NEAR(corner.Y, flat->Position[1], 1e-5f) << "lying flat";
@@ -221,7 +221,7 @@ TEST(ParticleFacing, ALocalSpaceParticleStretchesAlongItsVelocityTurnedIntoTheWo
     extractor.Extract(content.Runtime, ParticleTestContent::CameraLooking(Vec3d::Zero(), Vec3d(0.0f, 0.0f, -1.0f)),
                       nullptr, kEverything, frame);
     ASSERT_EQ(frame.Instances.size(), 1u);
-    EXPECT_GT(UnpackOctahedral(frame.Instances[0].Axis).Dot(quarter.RotateVector(Vec3d::Up())), 0.9999f);
+    EXPECT_GT(UnpackOctahedral(frame.Instances[0].AxisSoft).Dot(quarter.RotateVector(Vec3d::Up())), 0.9999f);
 }
 
 TEST(ParticleFacing, EveryCornerOfEveryQuadLiesWithinItsEmittersReach)
@@ -379,7 +379,7 @@ TEST(ParticleFacing, TheFacingDemonstrationsDrawTheirQuads)
         std::uint32_t droplets = 0;
         for (const ParticleRenderInstance& particle : frame.Instances)
         {
-            const bool up = UnpackOctahedral(particle.Axis).Dot(Vec3d::Up()) > 0.9999f;
+            const bool up = UnpackOctahedral(particle.AxisSoft).Dot(Vec3d::Up()) > 0.9999f;
             if (ShapeOf(particle) == ParticleQuadShape::Across && up)
                 ++rings;
             else if (ShapeOf(particle) == ParticleQuadShape::Axial && up && particle.EmissiveShape >> 16 == 0)

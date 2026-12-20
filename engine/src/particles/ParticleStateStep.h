@@ -173,6 +173,7 @@ struct ParticleStateStep
     const ParticleEmitterDefinition& Definition;
     ParticleEmitterState& State;
     std::uint64_t EffectSeed = 0;
+    float Scale = 1.0f;
     std::uint32_t Emitter = 0;
     const ParticleStepMotion& Motion;
     ParticleStepContacts& Contacts;

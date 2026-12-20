@@ -91,7 +91,7 @@ TEST(ShellDocument, TheShippedPauseDocumentOpensAndBindsWhatTheShellDeclares)
     const UiScreenHandle screen = ui.OpenScreen(surface, RootDesc(model));
     ASSERT_TRUE(screen.IsValid())
         << "the engine's own pause document did not open: either the committed "
-           "artifact is stale (re-run ctest -R CookEngineUiContent) or the "
+           "artifact is stale (re-run ctest -R CookEngineContent) or the "
            "document declares something the shell does not";
 
     EXPECT_TRUE(ui.SetArray(screen, UiArrayIdAt(0), model.Labels()));

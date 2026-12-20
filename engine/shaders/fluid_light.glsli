@@ -1,0 +1,13 @@
+#ifndef SENCHA_FLUID_LIGHT_GLSLI
+#define SENCHA_FLUID_LIGHT_GLSLI
+
+// How bright a fluid is looking straight down into it, against straight up.
+const float FLUID_LIGHT_FROM_BELOW = 0.5;
+
+// `upward` is the cosine between the direction looked in and up.
+float FluidLightToward(float upward)
+{
+    return mix(FLUID_LIGHT_FROM_BELOW, 1.0, 0.5 + 0.5 * upward);
+}
+
+#endif

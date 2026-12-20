@@ -1,0 +1,66 @@
+#ifndef SENCHA_LIGHT_REACH_GLSLI
+#define SENCHA_LIGHT_REACH_GLSLI
+
+// What of a light reaches a point, whatever is there to be lit. Include mesh_view.glsli first.
+
+// The light tests every light loop shares, as macros so each loop compiles as if written out:
+// docs/renderer/linked-lights.md, "Cost". A charted receiver takes a baked light from its lightmap.
+#define CONTINUE_UNLESS_LIGHT_LIVE(light, chartedReceiver) \
+    if (((light).Type & LIGHT_BAKED_BIT) != 0u && (chartedReceiver)) \
+        continue; \
+    (light).Type &= LIGHT_TYPE_MASK; \
+    if ((light).Type > 1u) \
+        continue
+
+// Past its range a light contributes exactly zero, so it never pays for the shadow filter's taps.
+#define CONTINUE_UNLESS_LIGHT_IN_RANGE(light, worldPosition) \
+    { \
+        vec3 toLight = (light).PositionRange.xyz - (worldPosition); \
+        float lightRange = max((light).PositionRange.w, 1e-4); \
+        if (dot(toLight, toLight) >= lightRange * lightRange) \
+            continue; \
+    }
+
+// Whether the straight path from a surface to the light passes the far aperture from its
+// front. The CPU twin is LightImageReaches in render/LightGpuTypes.h.
+bool LightImageReaches(GpuLightImage image, vec3 worldPosition)
+{
+    vec3 fromLight = worldPosition - image.Light.PositionRange.xyz;
+    float forward = dot(image.NormalDepth.xyz, fromLight);
+    if (forward < image.NormalDepth.w)
+        return false;
+    vec2 at = vec2(dot(image.Across.xyz, fromLight), dot(image.Up.xyz, fromLight))
+            * (image.NormalDepth.w / forward)
+            + vec2(image.Across.w, image.Up.w);
+    return all(lessThanEqual(abs(at), vec2(1.0)));
+}
+
+// Its brightness there of 1, by distance, range and cone.
+float LightAttenuation(GpuLight light, vec3 lightDirection, float distanceToLight)
+{
+    float coneAttenuation = 1.0;
+    if (light.Type == 1u)
+    {
+        float coneCosine = dot(-lightDirection, light.DirectionCone.xyz);
+        coneAttenuation = clamp(
+            coneCosine * light.ConeScale + light.ConeOffset, 0.0, 1.0);
+        coneAttenuation *= coneAttenuation;
+    }
+
+    // (d/r)^4 as two multiplies: pow with a non-constant base lowers to
+    // exp2(4*log2(x)), a transcendental pair per light per fragment.
+    float rangeRatio = distanceToLight / max(light.PositionRange.w, 1e-4);
+    float ratioSquared = rangeRatio * rangeRatio;
+    float window = clamp(1.0 - ratioSquared * ratioSquared, 0.0, 1.0);
+    return coneAttenuation
+         * (window * window)
+         / (distanceToLight * distanceToLight + 1e-4);
+}
+
+// `wrap` carries the light round past the edge its cosine would stop at.
+float WrappedDiffuse(float cosine, float wrap)
+{
+    return clamp((cosine + wrap) / (1.0 + wrap), 0.0, 1.0);
+}
+
+#endif

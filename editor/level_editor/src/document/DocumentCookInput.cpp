@@ -13,6 +13,7 @@
 #include <core/hash/ContentHash.h>
 #include <core/logging/LoggingProvider.h>
 #include <navigation/NavLinkComponent.h>
+#include <physics/components/FluidVolume.h>
 #include <render/IrradianceVolumeComponent.h>
 #include <render/LightGpuTypes.h>
 #include <render/PointLightComponent.h>
@@ -39,7 +40,8 @@
 #include "DocumentSerialization.h"
 #include "document/BrushComponents.h"
 #include "document/EntityLabel.h"
-#include "document/EntityNameComponent.h"
+#include "document/FluidSurfaceCook.h"
+#include "document/FluidSurfaceGrid.h"
 #include "document/VolumeSensorCook.h"
 
 #include <core/serialization/JsonArchive.h>
@@ -231,16 +233,6 @@ Aabb3d LightmapReceiverBounds(const DocumentCookSnapshot& snapshot)
     return bounds;
 }
 
-JsonValue* FindMutable(JsonValue& value, std::string_view key)
-{
-    if (!value.IsObject())
-        return nullptr;
-    for (auto& [field, child] : value.AsObject())
-        if (field == key)
-            return &child;
-    return nullptr;
-}
-
 // A sensor volume reaches the level as its entity, carrying the collider its
 // box cooks to; every other brush is geometry the cells and collision carry.
 // A hidden one is left out, as a hidden brush is.
@@ -251,15 +243,6 @@ bool PassesThrough(const EditorDocument& document, EntityId entity)
         return true;
     return world.IsRegistered<VolumeSensor>() && world.HasComponent<VolumeSensor>(entity)
         && document.GetScene().IsEntityEffectivelyVisible(entity);
-}
-
-std::string NameForCook(const EditorDocument& document, EntityId entity)
-{
-    const World& world = document.GetRegistry().Components;
-    const EntityNameComponent* name =
-        world.IsRegistered<EntityNameComponent>() ? world.TryGet<EntityNameComponent>(entity) : nullptr;
-    return name != nullptr && !name->Value.View().empty() ? std::string(name->Value.View())
-                                                         : std::format("entity {}", entity.Index);
 }
 
 JsonValue BuildPassthroughScene(const EditorDocument& document,
@@ -296,7 +279,7 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
             sensor = CookVolumeSensor(document.GetScene(), entity, reason);
             if (!sensor)
             {
-                refused.push_back(std::format("sensor volume '{}' cannot cook: {}", NameForCook(document, entity),
+                refused.push_back(std::format("sensor volume '{}' cannot cook: {}", EntityLabel(document, entity),
                                               reason));
                 continue;
             }
@@ -305,7 +288,7 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
         remap[oldIndex] = static_cast<std::uint32_t>(entities.size());
         sceneIndices.emplace(entity.Index, remap[oldIndex]);
         JsonValue entityJson = sourceEntities->AsArray()[oldIndex];
-        if (JsonValue* components = FindMutable(entityJson, "components");
+        if (JsonValue* components = entityJson.Find("components");
             components != nullptr && components->IsObject())
         {
             // Editor-only components are absent from the runtime schema, and
@@ -367,6 +350,54 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
         { "entities", JsonValue(std::move(entities)) },
         { "hierarchy", JsonValue(std::move(hierarchy)) },
     });
+}
+
+CookDiagnostic FluidCellDiagnostic(const std::string& volume, float asked, float cut)
+{
+    return { .Severity = CookDiagnosticSeverity::Warning,
+             .Rule = "fluid.surface.cell",
+             .Message = std::format("fluid volume '{}' asks for a surface_cell of {:.2f} m and is cut into cells of "
+                                    "{:.2f} m: one is from {:.2f} to {:.2f} m across, and a surface has at most {}",
+                                    volume, asked, cut, kMinFluidSurfaceCell, kMaxFluidSurfaceCell,
+                                    kMaxFluidSurfaceCells) };
+}
+
+// A fluid volume that is visible in game draws its surface. One without a brush
+// has nothing to draw; a hidden one is not in the scene. A brush that is no sensor
+// would hold no fluid, so it is refused.
+std::vector<FluidSurfaceCookInput> CollectFluidSurfaces(
+    const EditorDocument& document, const std::unordered_map<EntityIndex, std::uint32_t>& sceneIndices,
+    std::vector<CookDiagnostic>& diagnostics, std::vector<std::string>& refused)
+{
+    const EditorScene& scene = document.GetScene();
+    const World& world = document.GetRegistry().Components;
+    std::vector<FluidSurfaceCookInput> surfaces;
+    for (const EntityId entity : world.GetAliveEntities())
+    {
+        if (!IsFluidBrush(scene, entity))
+            continue;
+        const auto index = sceneIndices.find(entity.Index);
+        if (index == sceneIndices.end())
+        {
+            refused.push_back(std::format("fluid volume '{}' holds no fluid without volume_sensor",
+                                          EntityLabel(document, entity)));
+            continue;
+        }
+        if (!CookSettingsOf(world, entity).VisibleInGame)
+            continue;
+        FluidSurface surface =
+            FluidSurfaceOf(scene, entity, BrushEvaluationPolicy::Cook(), document.GetDefaultMaterial());
+        if (surface.Faces.empty())
+        {
+            refused.push_back(std::format("fluid volume '{}' cannot draw its surface: {}",
+                                          EntityLabel(document, entity), surface.Refusal));
+            continue;
+        }
+        if (const float asked = world.TryGet<FluidVolume>(entity)->SurfaceCell; surface.Cell != asked)
+            diagnostics.push_back(FluidCellDiagnostic(EntityLabel(document, entity), asked, surface.Cell));
+        surfaces.push_back({ index->second, std::move(surface) });
+    }
+    return surfaces;
 }
 } // namespace
 
@@ -548,6 +579,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.ComposedFrom = document.ComposedFrom();
     snapshot.PassthroughScene = BuildPassthroughScene(
         document, logging, assetSystem, sceneIndices, refused);
+    snapshot.FluidSurfaces = CollectFluidSurfaces(document, sceneIndices, snapshot.BrushDiagnostics, refused);
     snapshot.Presentation = document.GetPresentation();
     if (!refused.empty())
     {

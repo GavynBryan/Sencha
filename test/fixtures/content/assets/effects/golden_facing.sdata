@@ -28,7 +28,7 @@
         "size": [0.5, 0.8],
         "facing": "upright",
         "color_over_life": [ { "at": 0, "color": [0.3, 0.9, 0.45] } ],
-        "texture": "asset://textures/particles/soft_dot.png",
+        "texture": "asset://textures/engine/soft_dot.png",
         "additive": 0.5,
         "emissive": 2
       },

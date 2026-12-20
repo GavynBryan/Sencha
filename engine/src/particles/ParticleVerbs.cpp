@@ -18,7 +18,7 @@ bool IsFinite(const Vec3d& value)
 } // namespace
 
 VerbAdmission ParticleOperations::Emit(AuthoredDataRef effect, Vec3d point, std::optional<Vec3d> normal,
-                                       std::int64_t seed)
+                                       std::int64_t seed, float scale)
 {
     ParticleRuntime* runtime = Entities->TryGetResource<ParticleRuntime>();
     const DataAssetCache* effects = Verbs->GetDataAssets();
@@ -33,7 +33,8 @@ VerbAdmission ParticleOperations::Emit(AuthoredDataRef effect, Vec3d point, std:
     const ParticleSpawnRequest request{ .Effect = handle,
                                         .Point = point,
                                         .Normal = normal.value_or(Vec3d::Up()),
-                                        .Seed = static_cast<std::uint64_t>(seed) };
+                                        .Seed = static_cast<std::uint64_t>(seed),
+                                        .Scale = scale };
     return runtime->Enqueue(request) ? VerbAdmission::Accepted : VerbAdmission::QueueFull;
 }
 

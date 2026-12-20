@@ -1,5 +1,6 @@
 #pragma once
 
+#include <math/Mat.h>
 #include <render/post/PostEffectCatalog.h>
 
 #include <array>
@@ -20,6 +21,8 @@ struct PostEffectFrameEntry
 struct PostEffectFrame
 {
     std::vector<PostEffectFrameEntry> Entries;
+    // The view's, which turns the scene's depth back into places.
+    Mat4 Projection = Mat4::Identity();
     // Wall seconds that keep advancing while the simulation is paused.
     float WallSeconds = 0.0f;
 };

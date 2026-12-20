@@ -5,6 +5,8 @@
 // leaves the host to retract it -- the in-tree analog of a shipped game.so,
 // exercised without running the game.
 
+#include "StillModeStep.h"
+
 #include <app/Game.h>
 #include <app/GameModule.h>
 #include <attributes/AttributeRegistry.h>
@@ -85,7 +87,7 @@ namespace
             InstallMovementVocabulary(world);
             LocomotionModeRegistry& modes = world.GetResource<LocomotionModeRegistry>();
             if (modes.Find(kGrappleMode) == nullptr)
-                (void)modes.Register<GrappleHook>(std::string(kGrappleMode));
+                (void)modes.Register<GrappleHook>(std::string(kGrappleMode), &StillModeStep);
             // The authored operation this module offers, declared into the same
             // World's catalog. Metadata only: what it does is bound by the
             // runtime host, never by this hook.

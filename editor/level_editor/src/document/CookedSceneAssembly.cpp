@@ -6,11 +6,14 @@
 #include "CookStepProgress.h"
 #include "DocumentArtifactCatalog.h"
 #include "DocumentCookContext.h"
+#include "DocumentCookSnapshot.h"
 #include "DocumentSerialization.h"
+#include "FluidSurfaceCook.h"
+#include "RenderMeshArtifact.h"
 
 #include <core/assets/AssetPath.h>
 #include <assets/cook/SceneCookOutput.h>
-#include <assets/static_mesh/MeshSerializer.h>
+#include <assets/cook/SourceRoots.h>
 #include <world/scene/SmapFormat.h>
 
 #include <string>
@@ -19,31 +22,26 @@
 #include <utility>
 
 bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
-                               JsonValue passthroughScene,
+                               DocumentCookSnapshot& snapshot,
                                const std::vector<PendingCellMesh>& meshes,
                                JsonValue::Array& cellEntities,
-                               const std::optional<SmapCollision>& collision,
-                               const PresentationSettingsLayer& presentation)
+                               const std::optional<SmapCollision>& collision)
 {
     const DocumentArtifactCatalog& catalog = ctx.Catalog;
     const DocumentCookPaths& paths = ctx.Paths;
     const std::filesystem::path& assetsRoot = ctx.AssetsRoot;
     CookArtifactTransaction& transaction = ctx.Transaction;
     CookStepProgress& progress = ctx.Progress;
-    LoggingProvider& logging = ctx.Logging;
     DocumentCookResult& result = ctx.Result;
 
-    MeshSerializer serializer(logging);
     for (const PendingCellMesh& pending : meshes)
-        if (!serializer.WriteToFile(pending.Physical.generic_string(), pending.Geometry))
-        {
-            result.Error = "CookDocument: could not write mesh '"
-                + pending.Physical.generic_string() + "'";
+        if (!WriteRenderMesh(ctx, pending.Physical, pending.Geometry))
             return false;
-        }
 
-    JsonValue cooked = std::move(passthroughScene);
+    JsonValue cooked = std::move(snapshot.PassthroughScene);
     progress.Begin(DocumentCookStepIds::CookedScene);
+    if (!EmitFluidSurfaces(ctx, snapshot.FluidSurfaces, cooked))
+        return false;
     bool appended = false;
     if (cooked.IsObject())
         for (auto& [key, value] : cooked.AsObject())
@@ -69,9 +67,10 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
     std::filesystem::create_directories(paths.Scene.parent_path(), ec);
 
     // asset:// resolution: Generated cell meshes live under .cooked/; every other
-    // ref (materials, their textures) is an authored asset under the root.
+    // ref (materials, their textures) is an authored asset, the project's or the engine's.
+    const SourceRoots sources(assetsRoot);
     const auto physicalPathFor =
-        [&assetsRoot, &catalog, &transaction](
+        [&assetsRoot, &sources, &catalog, &transaction](
             std::string_view assetPath) -> std::filesystem::path {
             const std::string rel(ContentRelativePath(assetPath));
             if (catalog.IsGenerated(assetPath))
@@ -82,11 +81,12 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
                     return assetsRoot / ".cooked" / rel;
                 return transaction.Stage(assetsRoot / ".cooked" / rel);
             }
-            return assetsRoot / rel;
+            const std::filesystem::path authored = sources.Find(rel);
+            return authored.empty() ? assetsRoot / rel : authored;
         };
 
     std::string cookError;
-    if (!WriteCookedScene(cooked, catalog.SceneRefs(), collision, presentation,
+    if (!WriteCookedScene(cooked, catalog.SceneRefs(), collision, snapshot.Presentation,
             EditorSceneSerializers(), physicalPathFor, transaction.Stage(paths.Scene), &cookError))
     {
         result.Error = "CookDocument: " + cookError;

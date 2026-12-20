@@ -62,7 +62,8 @@ void StagePicture::Draw(const FrameContext& frame, const RenderTargetView& targe
         return;
     }
     const SceneDisplayTargets targets{ .Scene = *scene, .Display = target };
-    RecordSceneThenDisplay(frame, targets, clear, Output, OutputTransformParams{}, drawScene, {}, drawOverlay);
+    RecordSceneThenDisplay(frame, targets, clear, Output, OutputTransformParams{},
+                           { .Scene = drawScene, .OverSceneDepth = {}, .PostEffects = {}, .Display = drawOverlay });
     if (Services.UiTextures != nullptr && Image.has_value())
         PublishTargetImage(*Services.UiTextures, *Image, target);
 }

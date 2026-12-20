@@ -2,6 +2,8 @@
 // mirrored by PostEffectPush in PostEffectChain.cpp. An effect that needs more is a
 // design conversation, not a bigger block. Docs: docs/renderer/post-effects.md.
 
+#include "clip_depth.glsli"
+
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
 
@@ -9,16 +11,28 @@ layout(set = 0, binding = 0) uniform sampler2D uTextures[1024];
 
 layout(push_constant) uniform PostEffectPC {
     uint sceneIndex;
-    uint depthIndex; // 0xFFFFFFFF until a consumer samples scene depth
+    uint depthIndex; // 0xFFFFFFFF in a screen effect, or where the scene has none to read
     uint maskIndex;  // 0xFFFFFFFF until outlines publish a mask
     uint pad;
     vec2 texelSize;
     float wallSeconds; // keeps advancing while the simulation is paused
     float weight;
     vec4 params[4];
+    vec4 depthTerms; // DepthTermsOf the view's projection
+    vec2 rayScale;   // one over its x and y scales
 } post;
 
 vec4 SampleScene(vec2 uv)
 {
     return texture(uTextures[post.sceneIndex], uv);
+}
+
+// Where what is drawn at `uv` stands, from the eye: x right, y up, -z ahead. On the far plane where
+// nothing is drawn or there is no depth to ask.
+vec3 SceneViewPosition(vec2 uv)
+{
+    float depth = post.depthIndex == 0xFFFFFFFFu ? FAR_PLANE_DEPTH : texture(uTextures[post.depthIndex], uv).r;
+    float z = ViewZOfDepth(depth, post.depthTerms);
+    float w = post.depthTerms.z * z + post.depthTerms.w;
+    return vec3((uv * 2.0 - 1.0) * w * post.rayScale, z);
 }

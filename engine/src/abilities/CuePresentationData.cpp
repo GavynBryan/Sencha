@@ -1,5 +1,6 @@
 #include <abilities/CuePresentationData.h>
 
+#include <abilities/CueOccurrence.h>
 #include <authored/VerbBindingData.h>
 
 #include <algorithm>
@@ -39,7 +40,7 @@ bool Binding(const JsonValue& entry, std::string_view kind, std::string key, Ver
         argument.Key = name;
         if (const std::string port = Text(value, "port"); !port.empty())
         {
-            if (std::ranges::find(kCuePresentationPorts, port) == kCuePresentationPorts.end())
+            if (FindCuePort(port) == nullptr)
             {
                 errors.push_back(std::format("{}.{}: '{}' is not a presentation port", out.Key, name, port));
                 return false;

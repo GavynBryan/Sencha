@@ -560,16 +560,6 @@ do the work and delete the entry.
   running it. An actor's own holds die with it, so CTX Charge and every Stage 10
   ability are covered; the first ability that poses another entity is not.
 
-## Dilating a character in a game-defined locomotion mode
-
-- **What:** a dilated character is stepped through `StepScaledCharacterTick`, which
-  implements only the free mode; a character in a mode a game registers keeps the
-  bulk path and runs at simulation speed whatever its scale.
-- **Where:** `engine/src/movement/CharacterTickStep.cpp` (`CharacterTickModeSupported`)
-  and `DilatedCharacterStepSystem`.
-- **Trigger:** the first game mode whose characters are time-scaled, which will also
-  need that mode's kernel shared with replay.
-
 ## Dilated characters meeting characters, and bodies striking them
 
 - **What:** the AbilityKit plan's actor-time interactions include two characters at
@@ -709,6 +699,42 @@ do the work and delete the entry.
   assumptions and one-way drops. Spatial world links are already walked like
   docks (`docs/zone/links.md`, "Reachability"); the planner takes them over
   with the docks.
+
+## A changed buoyancy wakes no sleeping body
+
+- **What:** `FluidBuoyancy` reads `RigidBody::Buoyancy` each tick and the simulation keeps no
+  copy, so a body asleep in fluid stays where it is when the field changes. A changed
+  `GravityScale` does wake its body, because the simulation's own value is there to compare.
+- **Where:** `engine/src/physics/FluidBuoyancy.cpp`, `RigidBodyBinding::SyncToPhysics`.
+- **Impact:** a prop made to float or sink while it sleeps moves only after something wakes it.
+- **Trigger:** a verb or a game that changes `buoyancy` at run time. Then push it through the
+  binding as the gravity scale is, so one comparison wakes the body for either.
+
+## Fluid volumes as navigation areas
+
+- **What:** an agent plans through a fluid volume as through air. A `FluidVolume` marks no
+  area on the navigation mesh.
+- **Where:** `DocumentNavigationCook.cpp`, which passes no area volumes to the cook today.
+- **Impact:** a walker given no way to swim takes the bottom of a pool as its floor.
+- **Trigger:** the first agent that has to avoid fluid, or prefer it.
+
+## Navigation agents under water
+
+- **What:** an agent that swims stays at its float depth. It is steered across the ground and
+  never up or down, so it neither dives to a goal under the surface nor rises from one.
+- **Where:** `NavAgentSystem.cpp` and `NavTraversal.cpp`, which leave `MovementIntent::WishRise`
+  at zero.
+- **Impact:** an agent whose profile swims does not reach a place on the bottom of a pool.
+- **Trigger:** the first agent that has to dive.
+
+## Queries kept per world by hand
+
+- **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
+  world. Movement uses it; other systems write the same lines themselves.
+- **Where:** `HitRegionResolver`, `SightScan`, `HearingScan`, `ObservationMemorySystem`,
+  `DecisionAgentSystem`, `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
+- **Impact:** the same few lines in seven places.
+- **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents
 
@@ -1021,16 +1047,50 @@ described in `docs/navigation/runtime.md`, "Agents".
   `PresentationLifetimeSystem`; they are cosmetic and local, so they do not count
   toward this trigger for the simulation's leases.
 
-## Scene depth in post effects
+## A surface that shows its fluid's flow
 
-- **What:** `post_effect.glsli` declares `depthIndex`, which stays `0xFFFFFFFF`.
-  `PostEffectDesc` has no declared inputs, since every input is in the fixed push block.
-- **Where:** `engine/src/graphics/vulkan/PostEffectChain.cpp`,
-  `engine/include/graphics/vulkan/VulkanDepthTarget.h`.
-- **Impact:** an effect cannot read depth, so no depth of field or fog.
-- **Trigger:** the first effect that samples depth. Give the presentation's depth
-  `SAMPLED` usage, a depth-aspect view registered through the descriptor cache, and a
-  barrier into a read layout around the chain.
+- **What:** a volume's `flow` carries what is in it, and nothing on its surface shows which way.
+- **Where:** `sencha_fluid_surface.frag.glsl` draws a surface from its material and the view, and is
+  told nothing of the `FluidVolume` it belongs to.
+- **Missing prerequisite:** values of one drawn mesh that its material's shader reads.
+- **Trigger:** a level with a current the player has to read. Until then a level can show it with
+  particles or floating props.
+
+## Waves that meet what stands in a fluid
+
+- **What:** the waves on a fluid turn back at the edge of its surface, and run through a post, a crate or a swimmer.
+- **Where:** `FluidRippleMask` (`engine/src/graphics/vulkan/FluidRippleMask.cpp`) marks as water all that the surface's
+  mesh covers.
+- **Missing prerequisite:** a cheap answer to where solid things cut the level plane. A brush standing in a volume could
+  be cut out of its surface at the cook; what moves has to be drawn each time it does.
+- **Trigger:** a level whose water has pillars or moored boats the player watches the waves around.
+
+## Shadows and outlines of a mesh its shader moves
+
+- **What:** a material shader's vertex stage moves a mesh in the forward pass alone. Its shadow, its outline and the
+  debug views draw it where it was authored.
+- **Where:** `MeshForwardPass::MaterialVertexStage` chooses the stage; `ShadowDepthPass` and the outline mask
+  have one vertex shader each.
+- **Trigger:** the first moved mesh that casts a shadow, such as foliage in the wind. The one that moves now, a fluid's
+  surface, casts none, and an outline around the level plane reads as around the pool.
+
+## A linked view of another fluid
+
+- **What:** a room seen through a world link takes the main view's fluid: submerged, the far
+  room is fogged as if the fluid went on through the link, and from a dry room a flooded one
+  is seen clear.
+- **Where:** `FluidViewSystem` (`engine/src/app/FluidViewSystem.cpp`) holds one look for the
+  presented view, and linked views run no post effects.
+- **Trigger:** the first level that joins a dry room to a flooded one by a link. The look then
+  belongs to each linked view, applied where its picture is drawn into the main one.
+
+## Refraction in Kyusu's viewports
+
+- **What:** a fluid's surface bends nothing in a viewport, as with `render.refraction` off. Everything else of it
+  draws as in game.
+- **Where:** `RecordSceneThenDisplay` (`editor/common/src/render/SceneThenDisplay.cpp`) gives blended draws the
+  scene's depth and no copy of its colour; the copy would be one more target of `ViewportTargetCache`.
+- **Trigger:** someone tuning how far a material bends the view, who has to play to see it.
 
 ## Authored post effects
 
@@ -2581,37 +2641,24 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first effect authored to answer a particle's death, such as
   fireworks or burning embers.
 
-## Soft particles
+## Particles lit by the scene's shadows and probes
 
-- **What:** a quad or ribbon fading where it meets the scene's surfaces, by
-  comparing its depth with the scene's. Not built: particles draw with a hard
-  edge where they cross geometry.
-- **Where:** `ParticlePass` and `particle_billboard.frag.glsl`; the scene depth is
-  `VulkanDepthTarget`.
-- **Missing prerequisite:** a scene depth the main colour phase can sample. The
-  depth target is created with attachment usage only, and `MainColor` is one
-  scope in which the forward pass writes depth and the particle feature then
-  tests against it; sampling it there means a copy of the depth after the opaque
-  surfaces, or ending the scope, moving the depth to a read-only layout and
-  reopening it, which is a change to the forward renderer's pass structure. It
-  shares the first step with "Scene depth in post effects" above.
-- **Trigger:** that entry landing (the presentation's depth gaining sampled usage
-  and a read layout), or the forward renderer splitting its opaque and blended
-  halves. Then a per-emitter `soft` distance, read in the fragment shader against
-  the sampled depth.
+- **What:** a `lit` quad takes the ambient hemisphere and the view's lights, but no light's shadow, no probe and no
+  baked light, so a splash in a light's shadow is as bright as one out of it.
+- **Where:** `LightAt` in `particle_billboard.vert.glsl`. It needs the lighting set (`LightBindings`), which
+  `ParticlePass` does not bind.
+- **Trigger:** lit particles seen glowing in a shadowed room. Then bind the lighting set and sample one shadow tap and
+  the probes once for each particle, at its middle, not for each pixel.
 
 ## Mesh particles lit by the scene's lights
 
 - **What:** a mesh particle is lit by the ambient hemisphere alone (sky above,
   ground below, the ambient floor). Point and spot lights, shadows, probes and
   baked light do not reach it, and it uses no material or normal map.
-- **Where:** `ParticleMeshPass` and `particle_mesh.frag.glsl`. The forward path's
-  lights are `MeshViewUniforms` and the lighting set, which `MeshForwardPass`
-  uploads and binds inside its own draw, after mesh particles have drawn.
+- **Where:** `ParticleMeshPass` and `particle_mesh.frag.glsl`.
 - **Trigger:** debris or other mesh particles visibly wrong under a level's
-  point lights (dark chunks in a lit room, chunks glowing in a dark one). Then
-  share the forward path's view uniforms and lighting set with the mesh particle
-  pass rather than writing a second lit path: the lit shading is one mechanism.
+  point lights (dark chunks in a lit room, chunks glowing in a dark one). Then upload the view block as `ParticlePass`
+  does (`UploadMeshViewUniforms`) and take the lights through `light_reach.glsli`.
 
 ## Re-keying a duplicated ability element by schema
 

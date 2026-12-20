@@ -17,6 +17,7 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/console/ConsoleService.h>
 #include <graphics/vulkan/GraphicsServices.h>
+#include <render/EngineMaterialShaders.h>
 #include <ui/UiService.h>
 
 #include <cstdlib>
@@ -74,6 +75,7 @@ ProjectSession::~ProjectSession()
         return;
     UnregisterGameDataAssets(*GameModule.Instance, Assets());
     Host.MaterialShaders() = MaterialShaderCatalog{};
+    RegisterEngineMaterialShaders(Host.MaterialShaders());
     ModuleLoader.Unload(GameModule);
 }
 

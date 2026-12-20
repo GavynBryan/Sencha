@@ -262,7 +262,8 @@ Stager, store and commit are independently optional on purpose. Staging touches
 no cache, so it is wired for every kind; the commit half exists only where this
 process has a cache. That is what lets a dedicated server stage a mesh it can
 never hold, and it is why "this process cannot hold a mesh" is a fact about the
-composition rather than a load failure.
+composition rather than a load failure. An asset that names one loads without it: a dedicated server
+has the particle effect whose texture it cannot hold. One that names what no content root has still fails.
 
 ### `AssetSystem` — the front door
 

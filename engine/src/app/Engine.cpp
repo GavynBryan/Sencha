@@ -14,7 +14,7 @@
 #include <logic/EffectReactionSystem.h>
 #include <logic/ResponsesSystem.h>
 #include <logic/VerbRelaySystem.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/LocomotionSystem.h>
 #include <abilities/AbilityKit.h>
 #include <anim/AnimFactProviders.h>
 #include <physics/PhysicsStepSystem.h>
@@ -38,6 +38,7 @@
 #include <particles/ParticleSystem.h>
 #include <app/PresentationSettingsSystem.h>
 #include <render/post/CrtEffectCVars.h>
+#include <render/EngineMaterialShaders.h>
 #include <render/post/EnginePostEffects.h>
 
 #include <app/EngineVocabularyBindings.h>
@@ -96,6 +97,8 @@
 #include <world/RuntimeWorld.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
+#include <app/FluidDisturbanceSystem.h>
+#include <app/FluidViewSystem.h>
 #include <app/JointBreakSystem.h>
 #include <app/LinkTraversalSystem.h>
 #include <movement/DilatedCharacterStepSystem.h>
@@ -1182,6 +1185,7 @@ int Engine::Run(Game& game)
     PostEffectTypes = PostEffectCatalog{};
     RegisterEnginePostEffects(PostEffectTypes);
     MaterialShaderTypes = MaterialShaderCatalog{};
+    RegisterEngineMaterialShaders(MaterialShaderTypes);
     RuntimeComponentSchemaState = WorldComponentSchema{};
     ReplicationLayoutState = ReplicationLayout{};
 
@@ -1637,11 +1641,12 @@ int Engine::Run(Game& game)
     // and composition read, so a launch lands on the step after the sample that
     // saw the activator, and a jump, root motion or held burst that tick acts on
     // it as on any earlier write.
-    if (EngineSystems.Has<FreeLocomotionSystem>())
-        EngineSystems.After<FreeLocomotionSystem, ResponsesSystem>();
+    if (EngineSystems.Has<LocomotionSystem>())
+        EngineSystems.After<LocomotionSystem, ResponsesSystem>();
     // After the game's systems, which is where physics is registered if at all.
     {
         PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>();
+        PhysicsWorld* simulation = physics != nullptr ? &physics->GetSimulation() : nullptr;
         if (physics != nullptr)
         {
             InstallPhysicsBackendRelocation(RuntimeWorldState->Entities(), physics->GetSimulation(),
@@ -1709,7 +1714,7 @@ int Engine::Run(Game& game)
             *RuntimeWorldState,
             LinkTraversalSystem::Services{
                 .Movers = physics != nullptr ? &physics->GetCharacterMovers() : nullptr,
-                .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,
+                .Physics = simulation,
                 .Bodies = physics != nullptr ? &physics->GetRigidBodies() : nullptr,
                 .AtApertures = physics != nullptr ? &physics->GetBodiesAtApertures() : nullptr,
                 .Responses = EngineSystems.Get<ResponsesSystem>(),
@@ -1729,16 +1734,21 @@ int Engine::Run(Game& game)
             EngineSystems.After<DilatedCharacterStepSystem, LinkTraversalSystem>();
         CandidateEvaluatorState = std::make_unique<CandidateEvaluator>(
             *RuntimeWorldState, ContentState->Assets().CandidateOperations,
-            physics != nullptr ? &physics->GetSimulation() : nullptr, QueryDispatcherState.get());
+            simulation, QueryDispatcherState.get());
         // Here rather than beside the attachments, so particles collide with the
         // physics the game registered, if any.
         if (PresentsAWindow(Configuration))
         {
+            if (simulation != nullptr)
+            {
+                EngineSystems.Register<FluidViewSystem>(*simulation, PostEffectTypes, console.Registry());
+                EngineSystems.Register<FluidDisturbanceSystem>(*simulation, *VerbDispatcherState);
+            }
             const PresentationSettingsSystem* presentation = EngineSystems.Get<PresentationSettingsSystem>();
             (void)RegisterParticleSystem(
                 EngineSystems, RuntimeWorldState->Entities(), ContentState->Assets().DataAssets, console.Registry(),
                 LoggingState,
-                ParticleSources{ .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,
+                ParticleSources{ .Physics = simulation,
                                  .Presentation = presentation != nullptr ? &presentation->Current() : nullptr,
                                  .Jobs = &Jobs(),
                                  .LocalCollision =

@@ -44,13 +44,13 @@ PresentedFrame ResolvePresentedFrame(const World& world,
     const EntityId rig = PresentationRootOf(world, camera);
     const Vec3d rigAnchor =
         rig == camera ? frame.Placed.Position : PresentationPoseOf(world, rig, presentation.Alpha).Position;
-    frame.View = PresentCameraView(world, camera, *component, frame.Placed, rig, rigAnchor);
+    const float aspect = static_cast<float>(extent.Width) / static_cast<float>(extent.Height);
+    frame.View = PresentCameraView(world, camera, *component, aspect, frame.Placed, rig, rigAnchor);
     frame.Projection = component->Projection;
     frame.NearPlane = component->NearPlane;
     frame.FarPlane = component->FarPlane;
     frame.OrthographicHeight = component->OrthographicHeight;
 
-    const float aspect = static_cast<float>(extent.Width) / static_cast<float>(extent.Height);
     if (component->Projection == ProjectionKind::Perspective)
     {
         frame.ProjectionMatrix =

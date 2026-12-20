@@ -16,6 +16,7 @@
 #include <unordered_map>
 #include <vector>
 
+struct CookFace;
 struct MeshGeometry;
 
 //=============================================================================
@@ -101,6 +102,11 @@ public:
 
     void Clear();
 
+    // One mesh of `faces`, kept by the caller until it gives it back with Release.
+    // Without a handle when `faces` is empty or the upload failed.
+    [[nodiscard]] BrushBakedMesh BakeFaces(std::span<const CookFace> faces);
+    void Release(const BrushBakedMesh& baked);
+
     [[nodiscard]] std::size_t BakeCount() const { return Bakes; }     // meshes baked so far
     [[nodiscard]] std::size_t DestroyCount() const { return Destroys; }
     [[nodiscard]] std::size_t RecordCount() const { return Records.size(); }
@@ -115,7 +121,6 @@ private:
                    const AssetRef& levelDefault, std::uint64_t defaultHash);
     BrushBakedMesh BakeOne(const BrushEvaluatedMesh& mesh, const AssetRef& levelDefault,
                            std::uint64_t defaultHash);
-    void ReleaseMesh(const BrushBakedMesh& baked);
 
     Gpu Callbacks;
     std::unordered_map<BrushBakeKey, BrushBakedRecord, KeyHash> Records;

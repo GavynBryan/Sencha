@@ -55,8 +55,8 @@ const FieldGroup kEmitterGroups[] = {
         "out_of_rays", "contact_effect", "contact_chance" } },
     { "life", "Over life", { "size_over_life", "opacity_over_life", "color_over_life" } },
     { "look", "Look",
-      { "render", "mesh", "orient", "texture", "flipbook", "additive", "emissive", "sort", "facing", "stretch",
-        "max_stretch" } },
+      { "render", "mesh", "orient", "texture", "flipbook", "additive", "emissive", "lit", "soft", "sort", "facing",
+        "stretch", "max_stretch" } },
 };
 
 const FieldGroup kEffectGroups[] = {

@@ -8,12 +8,10 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <input/InputActionSource.h>
-#include <math/Quat.h>
-#include <math/Vec.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementTags.h>
+#include <movement/SteerAlong.h>
 
-#include <cmath>
 #include <cstdint>
 
 void ArenaSteeringSystem::FixedLogic(FixedLogicContext& ctx)
@@ -66,9 +64,8 @@ void ArenaSteeringSystem::FixedLogic(FixedLogicContext& ctx)
             // several ticks steers each of them, and one that runs none
             // steers nothing.
             const InputActionView input = sources.TickFor(steered);
-            const Vec2d move = input.Axis2(actionIds->Move);
-            const float strafe = move.X;
-            const float forward = move.Y;
+            const AimAngles aim{ .Yaw = orientations[index].Yaw, .Pitch = orientations[index].Pitch };
+            SteerAlong(intents[index], aim, input.Axis2(actionIds->Move));
 
             // Whichever moment the action set authored. Jump authors "while
             // held": asking every tick the control is down means a press
@@ -76,22 +73,7 @@ void ArenaSteeringSystem::FixedLogic(FixedLogicContext& ctx)
             // holding it hops again on each landing. The gate in the
             // movement step (on the ground, off cooldown) rejects the rest
             // for free.
-            const bool jump = input.Fired(actionIds->Jump);
-
-            // A body steers on the ground plane whatever it is looking at:
-            // yaw frames the wish, pitch does not.
-            const Quatf frame =
-                Quatf::FromAxisAngle(Vec3d::Up(), orientations[index].Yaw);
-            Vec3d wish =
-                frame.RotateVector(Vec3d::Forward()) * forward
-                + frame.RotateVector(Vec3d::Right()) * strafe;
-            wish.Y = 0.0f;
-            const float squared = wish.SqrMagnitude();
-            if (squared > 1.0f)
-                wish = wish * (1.0f / std::sqrt(squared));
-
-            intents[index].WishDir = wish;
-            intents[index].Jump = jump;
+            intents[index].Jump = input.Fired(actionIds->Jump);
         }
     });
 }

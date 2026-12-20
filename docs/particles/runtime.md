@@ -37,7 +37,7 @@ nothing in the next.
 
 Particles hold no entity and no zone. An effect instance holds an emitter frame
 (`ParticleEmitterFrame`: origin, rotation and axis in world space), its seed,
-its kind and policies, and one `ParticleEmitterState` per emitter. Every step
+its scale, its kind and policies, and one `ParticleEmitterState` per emitter. Every step
 reads the frame; what differs between kinds is data on the instance (below),
 not branches through the step.
 

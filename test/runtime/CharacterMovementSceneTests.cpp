@@ -12,6 +12,8 @@
 #include <movement/components/HeldMotion.h>
 #include <world/serialization/SceneSerializationContext.h>
 
+#include "StillModeStep.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -30,7 +32,7 @@ namespace
             , Modes(Entities.AddResource<LocomotionModeRegistry>(Entities.AddResource<GameplayTagRegistry>()))
         {
             Free = Modes.RegisterFree();
-            Climbing = Modes.Register<KinematicState>("movement.mode.climb");
+            Climbing = Modes.Register<KinematicState>("movement.mode.climb", &StillModeStep);
             Entities.RegisterComponent<CharacterMovement>();
             Entities.RegisterComponent<LocomotionModeLease>();
         }

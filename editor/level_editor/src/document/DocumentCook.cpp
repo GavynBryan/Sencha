@@ -249,8 +249,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     // references and carry the prior published artifacts forward.
     ApplyPreservedPublication(plan, catalog, cellEntities);
 
-    if (!WriteCookedSceneArtifacts(ctx, std::move(snapshot.PassthroughScene),
-                                   pendingMeshes, cellEntities, collision, snapshot.Presentation))
+    if (!WriteCookedSceneArtifacts(ctx, snapshot, pendingMeshes, cellEntities, collision))
         return result;
 
     if (!StageDocumentIndex(ctx, sourceRel, geometryHash, runReferencedAssets,

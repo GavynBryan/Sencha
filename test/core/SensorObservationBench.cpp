@@ -11,6 +11,7 @@
 #include <physics/components/CharacterController.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/Collider.h>
+#include <physics/components/FluidVolume.h>
 #include <physics/components/RigidBody.h>
 #include <world/transform/TransformComponents.h>
 
@@ -31,6 +32,9 @@ struct Scenario
     bool Moving = false;
     bool Dense = false;
     std::uint32_t Solids = 0;
+    // Every body is in every sensor, and whether those hold fluid.
+    bool Around = false;
+    bool Fluid = false;
 };
 
 class Fixture
@@ -54,12 +58,14 @@ public:
                 Partitions.Add(StoragePartitionId{ static_cast<std::uint16_t>(room + 1) });
         for (std::uint32_t i = 0; i < Case.Sensors; ++i)
         {
-            auto entity = Spawn(Case.Dense ? Vec3d::Zero() :
+            auto entity = Spawn(Case.Dense || Case.Around ? Vec3d::Zero() :
                 Case.Solids != 0 ? RoomCenter(i) : Site(i), i);
             Entities.AddComponent<Collider>(entity, Collider{
-                .Shape = CollisionShape::MakeBox(Case.Dense ? Vec3d(64, 4, 64) :
+                .Shape = CollisionShape::MakeBox(Case.Around ? Vec3d(128, 4, 128) : Case.Dense ? Vec3d(64, 4, 64) :
                     Case.Solids != 0 ? Vec3d(2, 2, 2) : Vec3d(1, 2, 1)),
                 .IsTrigger = true });
+            if (Case.Fluid)
+                Entities.AddComponent<FluidVolume>(entity, FluidVolume{});
         }
         for (std::uint32_t i = 0; i < Case.Bodies + Case.Characters; ++i)
         {
@@ -230,6 +236,12 @@ TEST(SensorObservationBench, Generate)
         { "dense_moving", 64, 128, 0, BodyMotion::Kinematic, true, true },
         { "characters", 256, 0, 128, BodyMotion::Dynamic, true },
         { "rooms", 32, 256, 16, BodyMotion::Dynamic, true, false, 1024 },
+        { .Name = "around_moving", .Sensors = 1, .Bodies = 600, .Moving = true, .Around = true },
+        { .Name = "fluid_moving", .Sensors = 1, .Bodies = 600, .Moving = true, .Around = true, .Fluid = true },
+        { .Name = "around_moving_few", .Sensors = 1, .Bodies = 100, .Moving = true, .Around = true },
+        { .Name = "fluid_moving_few", .Sensors = 1, .Bodies = 100, .Moving = true, .Around = true, .Fluid = true },
+        { .Name = "around_sleeping", .Sensors = 1, .Bodies = 600, .Around = true },
+        { .Name = "fluid_sleeping", .Sensors = 1, .Bodies = 600, .Around = true, .Fluid = true },
     };
     for (int hz : { 60, 120 })
     for (const auto& scenario : scenarios)

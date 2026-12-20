@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BrushCookInput.h"
+#include "FluidSurfaceCook.h"
 
 #include <assets/cook/CookDiagnostic.h>
 #include <assets/cook/DirectLightBake.h>
@@ -38,6 +39,22 @@ struct LightmapPlacement
     bool CastsIntoBake = true;
 };
 
+struct FluidSurfaceCookInput
+{
+    std::uint32_t SceneEntityIndex = UINT32_MAX;
+    FluidSurface Surface;
+};
+
+// The components of the passthrough entity a SceneEntityIndex names, or null.
+[[nodiscard]] inline JsonValue* SceneEntityComponents(JsonValue& scene, std::uint32_t sceneEntityIndex)
+{
+    JsonValue* entities = scene.Find("entities");
+    if (entities == nullptr || !entities->IsArray() || sceneEntityIndex >= entities->Size())
+        return nullptr;
+    JsonValue* components = entities->AsArray()[sceneEntityIndex].Find("components");
+    return components != nullptr && components->IsObject() ? components : nullptr;
+}
+
 // The captured document state one cook consumes: geometry, lights, probe
 // volumes, halo occluders, resolved lighting parameters, and the passthrough
 // scene. Collection gathers only what the resolved graph needs (a collision
@@ -50,11 +67,12 @@ struct DocumentCookSnapshot
     std::vector<std::string> ComposedFrom;
     LightingCookParams Lighting;
     CookBrushStreams Brushes;
-    // What brush cleanup could not settle (two brushes drawn over each other,
-    // a brush it could not check); warnings, reported with the cook.
+    // What about the brushes did not go as authored (two drawn over each other, a
+    // fluid's surface cut coarser than it asked); warnings, reported with the cook.
     std::vector<CookDiagnostic> BrushDiagnostics;
     CookChartSet Charts;
     std::vector<LightmapPlacement> Placements;
+    std::vector<FluidSurfaceCookInput> FluidSurfaces;
     std::vector<BakeDirectLight> BakeLights;
     std::vector<BakeDirectLight> BounceLights;
     std::vector<ProbeVolumeInput> ProbeVolumes;

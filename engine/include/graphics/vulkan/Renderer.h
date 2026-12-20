@@ -10,6 +10,7 @@
 #include <graphics/vulkan/FrameImageCapture.h>
 #include <graphics/vulkan/PipelineVariantSet.h>
 #include <graphics/vulkan/UiTextureResidency.h>
+#include <graphics/vulkan/VulkanBarriers.h>
 #include <graphics/vulkan/VulkanFrameService.h>
 #include <vulkan/vulkan.h>
 
@@ -37,6 +38,7 @@ class VulkanUploadContextService;
 class SdlWindow;
 struct PresentationDesc;
 struct RenderInstrumentation;
+struct RenderTargetView;
 
 //=============================================================================
 // Renderer
@@ -124,7 +126,7 @@ struct ScenePostState
     std::uint32_t OutlineTilesBindless = UINT32_MAX;
     float OutlineMaxWidthPixels = 0.0f;
     // The view's projection rows the composite reads to keep its outline behind
-    // whatever stands in front of the object (OutlineDepthTermsOf).
+    // whatever stands in front of the object (DepthTermsOf).
     std::array<float, 4> OutlineDepthTerms{};
     // Where the composite can land: the highlighted objects' bounds on screen.
     VkRect2D OutlineScissor{};
@@ -144,6 +146,8 @@ struct FrameContext
     VkFormat TargetFormat = VK_FORMAT_UNDEFINED;
     VkImageView DepthView = VK_NULL_HANDLE;
     VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
+    // What the image behind DepthView is laid out for.
+    DepthUse DepthUsage = DepthUse::Attachment;
     // The stencil aspect of the same attachment, or UNDEFINED when the depth
     // format has none. Every pipeline recording into this scope must declare
     // it: dynamic rendering requires the pipeline's attachment formats to match
@@ -152,9 +156,13 @@ struct FrameContext
     VkFormat StencilFormat = VK_FORMAT_UNDEFINED;
     RenderPhase Phase = RenderPhase::MainColor;
     // The scene this presentation drew this frame, for a pass to sample after
-    // the scene scope closes. UINT32_MAX until then, and on a frame with none.
+    // the scene scope closes, and before that a copy of its opaque half in the
+    // Blended phase of a frame where a feature reads it. UINT32_MAX otherwise.
     std::uint32_t SceneColorBindless = UINT32_MAX;
     VkExtent2D SceneExtent{};
+    // Its depth: in the Post phase, and in the Blended phase of a frame where a feature
+    // reads the scene. UINT32_MAX elsewhere, where it may be written to.
+    std::uint32_t SceneDepthBindless = UINT32_MAX;
     // In the Screen phase only: what Output and the application UI drew, and the
     // presentation's image, which a feature there must write in full.
     std::uint32_t ScreenSourceBindless = UINT32_MAX;
@@ -377,11 +385,24 @@ private:
     void WaitForDeviceIdle();
 
     [[nodiscard]] bool HasFeatureFor(RenderPhase phase, PresentationId presentation) const;
-    void RecordPresentationPhase(const FrameContext& context, RenderPhase phase, PresentationId presentation) const;
+    // What the presentation's Blended features read of the scene this frame, together.
+    [[nodiscard]] SceneReads BlendedReadsOfScene(PresentationId presentation) const;
+    // Records the phase's features for one presentation and times them; nothing without any.
+    void RecordPresentationPhase(const FrameContext& context, RenderPhase phase, GpuScope timedAs,
+                                 PresentationId presentation) const;
+    // `context` with the presentation's depth laid out to be tested against and sampled.
+    [[nodiscard]] FrameContext WithReadableDepth(const FrameContext& context,
+                                                 const AcquiredPresentation& presentation) const;
 
     void RecordOffscreenPhase(const VulkanFrame& frame);
     // Leaves the frame's scene in `context` for the two phases after it.
-    void RecordScenePhase(FrameContext& context, const AcquiredPresentation& presentation);
+    void RecordScenePhases(FrameContext& context, const AcquiredPresentation& presentation);
+    // The blended surfaces in a scope of their own, over the opaque scene they read.
+    void RecordBlendedOverScene(const FrameContext& context, const RenderTargetView& scene, SceneReads reads,
+                                const AcquiredPresentation& presentation) const;
+    // Outside any scope. The copy's bindless index, or UINT32_MAX when it cannot be made.
+    [[nodiscard]] std::uint32_t CopySceneColor(const FrameContext& context, const RenderTargetView& scene,
+                                               const AcquiredPresentation& presentation) const;
     void RecordPostPhase(const FrameContext& context, const AcquiredPresentation& presentation);
     void RecordSwapchainPhases(const VulkanFrame& frame, const FrameContext& context,
                                const AcquiredPresentation& presentation);

@@ -7,6 +7,7 @@
 #include <abilities/AbilityDefinition.h>
 #include <abilities/AbilityRegistry.h>
 #include <abilities/CuePresentationLibrary.h>
+#include <abilities/CuePresenter.h>
 #include <authored/VerbDispatcher.h>
 #include <ecs/World.h>
 
@@ -16,47 +17,19 @@
 
 namespace
 {
-struct Occurrence
-{
-    EntityId Actor;
-    EntityId Target;
-    Vec3d Point = Vec3d::Zero();
-    Vec3d Normal = Vec3d::Zero();
-    std::int64_t Seed = 0;
-    std::int64_t Count = 1;
-};
-
-AuthoredValue PortValue(std::string_view port, const Occurrence& occurrence)
-{
-    const auto vector = [](Vec3d value) {
-        return AuthoredValue::Vector({ .Components = { value.X, value.Y, value.Z, 0.0 }, .Length = 3 });
-    };
-    if (port == "actor")
-        return AuthoredValue::Entity(occurrence.Actor);
-    if (port == "target")
-        return AuthoredValue::Entity(occurrence.Target);
-    if (port == "point")
-        return vector(occurrence.Point);
-    if (port == "normal")
-        return vector(occurrence.Normal);
-    if (port == "seed")
-        return AuthoredValue::Int(occurrence.Seed);
-    return AuthoredValue::Int(occurrence.Count);
-}
-
 class Presenter
 {
 public:
-    Presenter(World& world, VerbDispatcher& verbs, std::uint64_t tick)
+    Presenter(World& world, VerbDispatcher& verbs, const CuePresentationLibrary& library,
+              const AbilityRegistry& abilities, std::uint64_t tick)
         : Entities(world)
         , Verbs(verbs)
-        , Library(world.TryGetResource<CuePresentationLibrary>())
-        , Abilities(world.TryGetResource<AbilityRegistry>())
+        , Library(library)
+        , Abilities(abilities)
+        , Cues(library, verbs, tick)
         , Tick(tick)
     {
     }
-
-    [[nodiscard]] bool Ready() const { return Library != nullptr && Abilities != nullptr; }
 
     void Actor(EntityId actor)
     {
@@ -110,28 +83,6 @@ public:
     }
 
 private:
-    [[nodiscard]] VerbInvocationSource Source(EntityId actor) const
-    {
-        return { .Producer = actor, .Tick = Tick, .Scope = AuthoredScope::Cosmetic };
-    }
-
-    void Fill(const CompiledVerbBinding& binding, const Occurrence& occurrence)
-    {
-        Inputs.clear();
-        for (const VerbCompiledInput& input : binding.Inputs)
-            Inputs.push_back(PortValue(input.Name, occurrence));
-    }
-
-    void Once(GameplayTagId cue, const Occurrence& occurrence)
-    {
-        if (const CuePresentationLibrary::Presentation* presentation = Library->Find(cue))
-            for (const CompiledVerbBinding& binding : presentation->Once)
-            {
-                Fill(binding, occurrence);
-                (void)Verbs.Invoke(binding, Inputs, Source(occurrence.Actor));
-            }
-    }
-
     // A sustained presentation is held by the actor, keyed by the activation, the
     // present entry and the lease, so letting go names exactly what was taken.
     static LeaseOwner OwnerOf(EntityId actor, std::uint64_t activation, std::size_t present, std::size_t binding)
@@ -148,17 +99,17 @@ private:
         return std::min(presentation.Sustain.size(), kAbilityMaxSustainedPresentations);
     }
 
-    void Sustain(EntityId actor, std::uint64_t activation, const AbilityPhase& phase, const Occurrence& occurrence)
+    void Sustain(EntityId actor, std::uint64_t activation, const AbilityPhase& phase, const CueOccurrence& occurrence)
     {
         for (std::size_t present = 0; present < phase.Present.size(); ++present)
         {
-            Once(phase.Present[present], occurrence);
-            if (const CuePresentationLibrary::Presentation* presentation = Library->Find(phase.Present[present]))
+            Cues.Once(phase.Present[present], occurrence);
+            if (const CuePresentationLibrary::Presentation* presentation = Library.Find(phase.Present[present]))
                 for (std::size_t binding = 0; binding < SustainedCount(*presentation); ++binding)
                 {
-                    Fill(presentation->Sustain[binding], occurrence);
-                    (void)Verbs.AcquireLease(presentation->Sustain[binding], Inputs,
-                                             OwnerOf(actor, activation, present, binding), Source(actor));
+                    const CompiledVerbBinding& held = presentation->Sustain[binding];
+                    (void)Verbs.AcquireLease(held, Cues.InputsOf(held, occurrence),
+                                             OwnerOf(actor, activation, present, binding), Cues.Source(actor));
                 }
         }
     }
@@ -166,10 +117,10 @@ private:
     void Unsustain(EntityId actor, std::uint64_t activation, const AbilityPhase& phase)
     {
         for (std::size_t present = 0; present < phase.Present.size(); ++present)
-            if (const CuePresentationLibrary::Presentation* presentation = Library->Find(phase.Present[present]))
+            if (const CuePresentationLibrary::Presentation* presentation = Library.Find(phase.Present[present]))
                 for (std::size_t binding = 0; binding < SustainedCount(*presentation); ++binding)
                     (void)Verbs.ReleaseLease(presentation->Sustain[binding].Verb,
-                                             OwnerOf(actor, activation, present, binding), Source(actor));
+                                             OwnerOf(actor, activation, present, binding), Cues.Source(actor));
     }
 
     // A log's entries since `seen`; a guessed log's are remembered.
@@ -198,7 +149,7 @@ private:
                 state.Guessed[state.NextGuessed++ % kAbilityGuessedCueMemory] = occurrence;
             else if (std::ranges::find(state.Guessed, occurrence) != std::end(state.Guessed))
                 continue;
-            Once(entry.Cue, { .Actor = actor, .Target = entry.Target, .Point = entry.Point, .Normal = entry.Normal,
+            Cues.Once(entry.Cue, { .Actor = actor, .Target = entry.Target, .Point = entry.Point, .Normal = entry.Normal,
                               .Seed = entry.Seq, .Count = 1 });
         }
         // First sight takes the log as it stands, so serials far along compare from there.
@@ -210,7 +161,7 @@ private:
     {
         if (shown.SustainedPhase == kAbilityNotSustained)
             return;
-        if (const AbilityDefinition* gone = Abilities->Get(shown.Ability);
+        if (const AbilityDefinition* gone = Abilities.Get(shown.Ability);
             gone != nullptr && shown.SustainedPhase < gone->Phases.size())
             Unsustain(actor, shown.Activation, gone->Phases[shown.SustainedPhase]);
     }
@@ -226,17 +177,17 @@ private:
             shown.Ability = record.Key.Ability;
             shown.Pulses = first ? record.Pulse : 0;
         }
-        const AbilityDefinition* definition = Abilities->Get(record.Key.Ability);
+        const AbilityDefinition* definition = Abilities.Get(record.Key.Ability);
         const bool known = definition != nullptr && record.Phase < definition->Phases.size();
-        const Occurrence occurrence{ .Actor = actor, .Target = record.LastTarget, .Point = record.LastPoint,
+        const CueOccurrence occurrence{ .Actor = actor, .Target = record.LastTarget, .Point = record.LastPoint,
                                      .Normal = record.LastNormal, .Seed = record.Pulse, .Count = 1 };
         if (record.Pulse > shown.Pulses && known)
         {
-            Occurrence pulsed = occurrence;
+            CueOccurrence pulsed = occurrence;
             pulsed.Count = std::min(record.Pulse - shown.Pulses, kAbilityPulsesPerOccurrence);
             for (const std::uint16_t op : definition->Phases[record.Phase].PulseOps)
                 if (definition->Ops[op].Kind == AbilityOpKind::Cue)
-                    Once(definition->Ops[op].Cue, pulsed);
+                    Cues.Once(definition->Ops[op].Cue, pulsed);
         }
         shown.Pulses = record.Pulse;
 
@@ -255,10 +206,10 @@ private:
 
     World& Entities;
     VerbDispatcher& Verbs;
-    const CuePresentationLibrary* Library;
-    const AbilityRegistry* Abilities;
+    const CuePresentationLibrary& Library;
+    const AbilityRegistry& Abilities;
+    CuePresenter Cues;
     std::uint64_t Tick;
-    std::vector<AuthoredValue> Inputs;
 };
 } // namespace
 
@@ -271,9 +222,11 @@ void AbilityPresentationSystem::Present(World& world, std::uint64_t tick)
 {
     if (Verbs == nullptr || !world.IsRegistered<AbilityPresentationState>())
         return;
-    Presenter presenter(world, *Verbs, tick);
-    if (!presenter.Ready())
+    const CuePresentationLibrary* library = world.TryGetResource<CuePresentationLibrary>();
+    const AbilityRegistry* abilities = world.TryGetResource<AbilityRegistry>();
+    if (library == nullptr || abilities == nullptr)
         return;
+    Presenter presenter(world, *Verbs, *library, *abilities, tick);
     if (LastWorld != &world)
     {
         Actors.reset();

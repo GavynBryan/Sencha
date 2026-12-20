@@ -1,9 +1,12 @@
 #include <movement/LocomotionMode.h>
 
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <movement/FreeLocomotion.h>
 #include <movement/MovementTags.h>
+#include <movement/SwimLocomotion.h>
 
 #include <algorithm>
+#include <cassert>
 #include <string>
 #include <utility>
 
@@ -25,41 +28,45 @@ LocomotionModeRegistry::LocomotionModeRegistry(GameplayTagRegistry& tags)
 
 LocomotionModeId LocomotionModeRegistry::RegisterFree(std::string name)
 {
-    const LocomotionModeId id = RegisterImpl(std::move(name), {}, {}, {}, {});
+    const LocomotionModeId id = Register(
+        std::move(name),
+        [](const World&, EntityId, const LocomotionStepInput& input) { return StepFreeLocomotion(input); });
     if (!Free.IsValid())
         Free = id;
     return id;
 }
 
-LocomotionModeId LocomotionModeRegistry::RegisterImpl(
-    std::string name,
-    std::function<bool(const World&, EntityId)> canEnter,
-    std::function<void(World&, EntityId)> enterSession,
-    std::function<void(World&, EntityId)> exitSession,
-    std::function<void(World&, EntityId)> discardCandidate)
+LocomotionModeId LocomotionModeRegistry::RegisterSwim(std::string name)
 {
-    if (const LocomotionModeEntry* existing = Find(name))
+    const LocomotionModeId id = Register(std::move(name), &StepSwimLocomotion);
+    if (!Swim.IsValid())
+        Swim = id;
+    return id;
+}
+
+LocomotionModeId LocomotionModeRegistry::Register(std::string name, LocomotionStepFn step)
+{
+    return Add(LocomotionModeEntry{ .Name = std::move(name), .Step = step });
+}
+
+LocomotionModeId LocomotionModeRegistry::Add(LocomotionModeEntry entry)
+{
+    assert(entry.Step != nullptr && "A mode without a step never moves its characters");
+    if (const LocomotionModeEntry* existing = Find(entry.Name))
         return existing->Id;
 
-    const auto activeTag = Tags.RegisterTag(name);
-    const auto requestTag = Tags.RegisterTag(RequestTagName(name));
+    const auto activeTag = Tags.RegisterTag(entry.Name);
+    const auto requestTag = Tags.RegisterTag(RequestTagName(entry.Name));
     if (!activeTag.has_value() || !requestTag.has_value())
         return {};
     Tags.SetProjected(*activeTag, kModeTagProjection);
 
-    const LocomotionModeId id{ static_cast<uint32_t>(Modes.size() + 1) };
-    Modes.push_back(LocomotionModeEntry{
-        .Id = id,
-        .Name = std::move(name),
-        .ActiveTag = *activeTag,
-        .RequestTag = *requestTag,
-        .CanEnter = std::move(canEnter),
-        .EnterSession = std::move(enterSession),
-        .ExitSession = std::move(exitSession),
-        .DiscardCandidate = std::move(discardCandidate),
-    });
+    entry.Id = LocomotionModeId{ static_cast<uint32_t>(Modes.size() + 1) };
+    entry.ActiveTag = *activeTag;
+    entry.RequestTag = *requestTag;
+    Modes.push_back(std::move(entry));
     ++RegistryGeneration;
-    return id;
+    return Modes.back().Id;
 }
 
 const LocomotionModeEntry* LocomotionModeRegistry::Find(LocomotionModeId id) const

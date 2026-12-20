@@ -167,6 +167,46 @@ TEST(CharacterMoverPool, UpwardRequestLaunchesMoverUpward)
     EXPECT_GT(peakY, restY + 0.1f);
 }
 
+// Off a ledge lower than the snap distance: pulled down to the floor below, or left at
+// the ledge's height.
+TEST(CharacterMoverPool, ARequestSaysWhetherTheGroundMayPullTheCharacterDown)
+{
+    const auto walkOff = [](bool allowSnap) {
+        PhysicsWorld physics;
+        AddStaticFloor(physics); // top at y = 0.5
+        BodyDesc ledge;
+        ledge.Shape = CollisionShape::MakeBox(Vec3d(1.5f, 0.35f, 1.5f));
+        ledge.Position = Vec3d(-1.5f, 0.35f, 0.0f); // top at y = 0.7, edge at x = 0
+        ledge.Motion = BodyMotion::Static;
+        ledge.Layer = CollisionLayer::Static;
+        (void)physics.AddBody(ledge);
+
+        World ecs;
+        SetUpPhysics(ecs);
+        CharacterMoverPool pool(physics);
+        const EntityId walker = SpawnCharacter(ecs, Vec3d(-1.0f, 1.65f, 0.0f));
+        pool.Reconcile(ecs, ActivePartitions());
+        for (int index = 0; index < 30; ++index)
+        {
+            StepLocomotion(ecs, walker);
+            pool.Drive(ecs, ActivePartitions(), kFixedDt);
+        }
+        EXPECT_EQ(ecs.TryGet<SupportState>(walker)->Kind, SupportKind::Stable);
+
+        MotionRequest& request = *ecs.TryGet<MotionRequest>(walker);
+        request.Velocity = Vec3d(3.0f, 0.0f, 0.0f);
+        request.GravityScale = 0.0f;
+        request.AllowGroundSnap = allowSnap;
+        for (int index = 0; index < 60; ++index)
+            pool.Drive(ecs, ActivePartitions(), kFixedDt);
+        const Vec3d stands = ecs.TryGet<LocalTransform>(walker)->Value.Position;
+        EXPECT_GT(stands.X, 1.0f);
+        return stands.Y;
+    };
+    EXPECT_NEAR(walkOff(true), 1.4f, 0.05f);
+    EXPECT_NEAR(walkOff(false), 1.6f, 0.05f);
+}
+
 TEST(CharacterMoverPool, ReconcileGateHoldsWhenNothingStructuralChanged)
 {
     PhysicsWorld physics;

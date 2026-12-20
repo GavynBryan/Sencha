@@ -1,7 +1,7 @@
 # Fluid Volumes
 
-Status: execution plan, revision 1 (2026-12-19), read at `5ad91f97f`. Approved by the
-owner on 2026-12-19. Nothing is built. Each stage lands as its own branch and pull
+Status: execution plan, revision 3 (2026-12-19), read at `5ad91f97f`. Approved by the
+owner on 2026-12-19. Stage 0 is built. Each stage lands as its own branch and pull
 request.
 
 This plan gives Sencha water a character can wade and swim in, that floats and sinks
@@ -22,10 +22,9 @@ Seven stages:
 5. The surface shader, with depth fade.
 6. Refraction.
 
-Order of work: 0, 1, 2, 3, 4, 5, 6. Stage 3 must wait for the joints branch
-(`docs/plans/physics-overhaul.md`, Stage 6) to merge, because both change
-`PhysicsStepSystem`. Stages 4 to 6 depend only on Stage 1 and may move ahead of 2 and
-3 if the joints branch is late.
+Order of work: 0, 1, 2, 3, 4, 5, 6. Stage 3 meets the joints branch
+(`docs/plans/physics-overhaul.md`, Stage 6) in `PhysicsStepSystem`, so whichever merges
+second reconciles the two.  Stages 4 to 6 depend only on Stage 1.
 
 Words used here: a **stage** is one of the seven above. A **fluid volume** is a box of
 water, oil or anything else a body can be in. Its **surface** is the top face of that
@@ -49,7 +48,7 @@ corrects it (`movement/CharacterTickStep.h`).
 | The field is `buoyancy`, a ratio, not a density. | `RigidBody` already has `mass`. A `density` beside it reads as though it sets the mass, and it does not. Deriving density from mass over volume fails for the default: a body with no authored mass takes the backend's default density, which is water's, so every default prop would hover. |
 | Buoyancy uses Jolt's own `Body::ApplyBuoyancyImpulse` behind the facade. | It computes the submerged volume and the centre of buoyancy for every shape we have and for the hulls Stage 5 of the physics plan adds, so a tilted box rights itself with no authored float points. |
 | The camera's eye is above or below the surface, never across it. | Owner, 2026-12-19. Clipping the underwater effect at the waterline costs almost nothing on the GPU (section 3), but a person floating at a surface does not perceive a split view, and the split needs a meniscus line, two fog states in one frame and a flat surface to hold up. |
-| The band rule is an engine helper. What a camera does with it is template and game code. | `docs/gameplay/camera.md`: camera policy is game code. The helper is pure arithmetic. |
+| The band rule is an engine helper. What a camera does with it is template and game code. | `docs/gameplay/camera.md`: camera policy is game code. The helper decides nothing a template cannot overrule. |
 | Refraction is required. | Owner, 2026-12-19. It is its own stage because it needs a copy of the drawn scene that the renderer does not take today, and it is the part whose cost on the Intel iGPU is least certain. |
 | The surface is flat. Motion comes from normal maps. | A flat surface matches the single plane buoyancy and immersion use, and the material vertex stage is the engine's and fixed (`docs/renderer/material-shaders.md`). |
 
@@ -136,7 +135,7 @@ These restate repository rules where this work is most likely to break them.
   value that feeds either (`physics-overhaul.md`, Stage 1a).
 - **Firewall.** Jolt stays inside `engine/src/physics/`. ctest `physics_isolation`.
 - **Layering.** `camera/` may not include `movement/`, `controller/` or `input/`
-  (`check_engine_layering.sh`). The band helper takes numbers, not components.
+  (`check_engine_layering.sh`). The rule for which side of the band an eye is on takes numbers, not components.
 - **Existing content behaves the same** unless a stage lists the change.
 - **Never write "phase"** for anything but the engine's `FramePhase`.
 - **Module ABI.** A stage that changes a public header takes main's
@@ -147,87 +146,64 @@ These restate repository rules where this work is most likely to break them.
 ## 5. Stage 0: refactors
 
 No fluid code. Each item is a seam the later stages use instead of a special case.
-They may land as one pull request or several.
+Built 2026-12-19; this section says what was built and where that differs from
+revision 1.
 
-**0a. One function resolves a character's tuning.** Extract the per-entity body of
-`MovementTuningResolutionSystem` into a function that takes the World and an entity
-and writes `ResolvedMovementTuning`. The system calls it. `MovementStatePanel.cpp`,
-which builds the same context by hand, calls it. `StepOnce` calls it at the head of
-every step, so a replayed tick resolves from the facts it has now. Remove
-`ResolvedMovementTuning` from the "read rather than advanced" half of
-`CharacterTickResumedComponents`' comment, since it is now advanced.
+**0a. One function resolves a character's tuning.** `ResolveCharacterTuning`
+(`movement/CharacterTuning.h`). The tuning system, the debug panel and `StepOnce` call
+it. The panel had its own copy, which had already drifted: it never saw a held jump.
 
-Behaviour change: a replay that crosses a change of support or tags now uses the right
-tuning for each tick. That is a fix; add a regression test that fails without it.
+Behaviour change: a replay that crosses a change of support, or a tick that asks for a
+jump, now uses that tick's tuning. It used the tuning of the tick the replay started
+from.
 
-**0b. A mode registers its step.** Add an optional step function to
-`LocomotionModeEntry`, with the same inputs `StepFreeLocomotion` takes and the same
-`LocomotionOutput` back. Free registers `StepFreeLocomotion`. `StepOnce` looks the
-character's mode up and calls its step. `CharacterTickModeSupported` becomes "this
-mode has a step". A mode without one behaves as today: unsupported, snapped.
+**0b. A mode registers its step.** `LocomotionStepFn` on `LocomotionModeEntry`.
+Revision 1 kept one scheduled system per mode and asked, as a rule, that it and the
+registered step be the same function. Instead one `LocomotionSystem` runs every mode's
+registered step, live, and `StepOnce` runs the same one in a replay, so the two cannot
+differ. `FreeLocomotionSystem` is gone. The step is required: a mode without one could not
+be predicted, and nothing moved its character while its time was dilated. This also
+resolves "Dilating a character in a game-defined locomotion mode" in `docs/deferred.md`.
 
-The mode's scheduled system and its registered step must be the same kernel. Free
-already works that way (`FreeLocomotionSystem` calls `StepFreeLocomotion`); the rule is
-written into `LocomotionMode.h` so the next mode follows it.
+**0c. A motion request says whether to snap.** `AllowGroundSnap` on `LocomotionOutput`
+and `MotionRequest`. Stair stepping stays always on: a swimmer pushing at a ledge lower
+than a step is helped out of the water by it.
 
-Amend D17 in `movement-architecture.md` to say so. This plan's pull request adds the
-pointer; 0b rewrites the paragraph.
-
-**0c. A motion request says whether to snap.** Add `AllowGroundSnap` and
-`AllowStairStep` to `MotionRequest`, default true, composed from the mode's
-`LocomotionOutput`, and have `CharacterMoverPool` pass them to the mover, which already
-supports both. The pool's own rule for a floor opening still applies: a move snaps when
-the request allows it and no opening is met. This closes the open item in `movement.md`.
-
-**0d. A slot between the sync and the step.** Split `PhysicsStepSystem::Physics` into
-its two halves around `Simulation.Step`, and give the schedule a place between them
-for systems that apply forces to bodies that exist this tick, at this tick's poses.
-Agree the shape with whoever holds the joints branch before writing it: carrying
-(`BodyCarry`) and vehicles want the same slot. If joints has already made one, use it
-and delete this item.
-
-**0e. A volume sensor keeps its profile.** `BuildPassthroughScene` merges into an
-authored `Collider` instead of appending a bare one, so a sensor may name a collision
-profile. Existing trigger volumes author none and cook as before.
-
-**0f. A point overlap.** `PhysicsQueries::OverlapPoint`, over Jolt's `CollidePoint`,
-with the same filter and the same ordering by entity id that `OverlapShape` has. It
-avoids building a throwaway shape per call (`docs/deferred.md` already records that
-cost for `OverlapShape`).
-
-Checks: the existing movement, replay and physics tests pass unchanged; the new
-replay-tuning regression; `physics_isolation`, `engine_layering_directions`, the
-complexity ratchet. Benchmarks: section 12, "Stage 0".
+**Not needed.** Revision 1 had `PhysicsStepSystem` split around the step, to make a place
+for buoyancy. The joints branch shows the place exists: joints are a binding the step
+system owns and calls between the body sync and the step. Buoyancy (Stage 3) is another.
 
 ## 6. Stage 1: fluid volumes
 
-**The channel.** Take bit 5 as `Fluid`. An engine profile, Fluid Volume, is on Fluid
-and meets Prop and Character. It does not meet Shot or Sight, so bullets and
-perception pass through water unless a query asks for Fluid. A query filter
-`kFluidQuery` is on and meets Fluid alone.
-
 **The component.** `FluidVolume` (`engine/include/physics/components/FluidVolume.h`),
-authored, saved with its scene:
+authored, saved with its scene. It marks a sensor as holding fluid. Each field arrives
+with the stage that reads it:
 
-| Field | Meaning |
-|---|---|
-| `density_scale` | Multiplies every body's `buoyancy` in this volume. 1 is water. |
-| `linear_drag`, `angular_drag` | How fast the fluid slows a body's motion and spin. |
-| `flow` | Metres per second the fluid carries what is in it. Zero for still water. |
-| `fog_color`, `fog_density`, `ripple` | The underwater look (Stage 4). |
-| `draws_surface` | Whether the cook draws the top face (below). On by default. |
+| Field | Meaning | Stage |
+|---|---|---|
+| `flow` | Metres per second the fluid carries what is in it. Zero for still water. | 2 |
+| `density_scale` | Multiplies every body's `buoyancy` in this volume. 1 is water. | 3 |
+| `linear_drag`, `angular_drag` | How fast the fluid slows a body's motion and spin. | 3 |
+| `fog_color`, `fog_density`, `ripple` | The underwater look. | 4 |
 
-The surface plane is not a field. It is the top face of the entity's box collider,
-found from the collider and the entity's transform by one function,
-`FluidSurfaceOf`. The cook refuses a fluid volume whose top face is not level with the
-world's up, by name, as it refuses a non-box sensor.
+Whether the surface is drawn is the brush's "Visible in game", which every brush has.
 
-**The query.** `QueryFluidAt(world, point)` answers which fluid volume holds a point,
-its surface plane, and how far under the surface the point is. It uses `OverlapPoint`
-with `kFluidQuery`. Where volumes overlap, as two boxes making an L-shaped pool do, the
-one with the higher surface wins, and entity id breaks a tie. `ImmersionOf(world,
-capsule)` is the same query for a character: the fraction of the capsule's height
-below the surface.
+**The surface** is not a field. `FluidSurfaceOf` finds it from the collider and the
+entity's transform: the level plane through the collider's highest point. It is level
+however the box is turned, so there is no tilted case to refuse at run time. The cook
+refuses a volume whose top face is not level, since the face it draws would not be where
+the fluid ends.
+
+**The query.** `QueryFluidAt(world, queries, point)` answers which fluid volume holds a
+point, its surface plane, and how far under the surface the point is. Where volumes
+overlap, as two boxes making an L-shaped pool do, the one with the higher surface wins,
+and the lower entity id breaks a tie. It asks `PhysicsQueries::SensorsAt`, which tests
+sensors alone: a general point overlap would also test the level's one collision mesh.
+
+**Not needed.** Revision 1 gave fluid its own collision channel and profile. The
+component already says what is fluid, queries already pass through sensors, and a game
+profile that lists what it meets would have had to name the channel or its bodies would
+never touch water. What samples a character moves to Stage 2, with its first caller.
 
 A fluid volume does not continue through a world link. `MovementRelocation.cpp`
 already forgets `Immersion` on a relocation, and the next tick asks again.
@@ -237,35 +213,38 @@ already forgets `Immersion` on a relocation, and the next tick asks again.
 `VolumeRenderer` draws it with no new editor render code. The inspector comes from the
 component's annotations.
 
-**The cook.** For a fluid volume that draws its surface, the top face goes into the
-cell's render stream with the material painted on that face, with cleanup `None`, and
-with no lightmap chart: a lightmapped receiver skips baked lights, and water wants
-their highlights. The sides and bottom are not drawn. The cook warns when the face has
-no material, or one that casts shadows. Kyusu previews the face in its viewports.
-Bump the cook step version this changes.
+**The cook.** A fluid volume that is visible in game gets a mesh of its own: the brush's
+level top, in the material painted on it, as a `StaticMesh` that casts no shadows on the
+volume's own entity. The sides and bottom are not drawn. It is not put in the level's
+cells. The bakes trace every drawn brush face in a cell, whatever its material, so a
+pool's floor would bake dark; and a cell's faces are charted, where a lightmapped
+receiver skips baked lights and water wants their highlights. On its own entity it is in
+neither, with nothing to exclude, and it moves with the volume.
+
+Kyusu shows the volume's tint, not the painted face. The preview comes with the surface
+shader in Stage 5, when there is something to judge by eye.
 
 Left for later: registering fluid volumes as navigation areas
 (`DocumentNavigationCook.cpp` passes no area volumes today). It waits for an agent that
 must avoid or prefer water.
 
-Checks, all headless: the query on one box, a rotated box (refused by the cook, and by
-`FluidSurfaceOf` at run time with a log line), two abutting boxes, a point on the
-surface; a zone attaching and detaching; the cook's profile, single emitted face, and
-refusals.
+Checks, all headless: the query on one box, a scaled and a turned box, two overlapping
+boxes, above and beside a volume, and one that leaves physics; the cook's single emitted
+face, its refusals, and a pool floor that bakes as bright with the surface as without.
 
 ## 7. Stage 2: characters
 
-**Who writes `Immersion`.** One function, `SampleImmersion`, calls `ImmersionOf` and
-writes the component. It is called from two places: a system after
-`CharacterControllerSystem` in the physics step, for every character that carries
-`Immersion`; and replay, once after a correction has put the character at the
-authority's position and then after every replayed move. `Immersion` is not replicated:
+**Who writes `Immersion`.** One function, `SampleImmersion`, at the head of every step:
+from `ImmersionSystem` in `FixedLogic`, for every character simulated here that carries
+`Immersion`, and from `StepScaledCharacterTick` for a replayed or dilated step. A step
+therefore knows the fluid where it starts from, and a replay needs nothing said to it
+after a correction has moved the character. `Immersion` is not replicated:
 it follows from where the character is and from volumes both machines loaded, and an
 entity id would not mean the same volume on both. It stays opt-in: a prefab that never
 meets water does not carry it and pays nothing.
 
 Two tags are projected from it for content, beside `movement.grounded`:
-`movement.in_fluid` and `movement.submerged` (the eye point is under). Breath, damage
+`movement.in_fluid` (any of the character is under) and `movement.submerged` (all of it). Breath, damage
 and ability gating are a game's data on those tags. The engine has no breath timer.
 
 **Wading** needs no code: profile layers conditioned on `immersion_at_least` slow the
@@ -273,11 +252,10 @@ character and shorten its stride.
 
 **The swim mode.** `movement.mode.swim`, registered by the engine with a step
 (Stage 0b) and no session: everything it needs is in `KinematicState`, `Immersion` and
-the tuning. One pure function, `SwimModeFor`, takes the current mode, the immersion, the
-support and the two thresholds and answers the mode to be in: Swim past the enter
-threshold, Free under a lower exit threshold or on stable ground in shallow fluid, and
-otherwise no change. The thresholds are tuning, in a `swim` block of the movement
-profile.
+the tuning. One function, `SwimModeFor`, reads a character's mode, immersion and tuning
+and answers the mode to be in: Swim past the enter threshold, Free under a lower exit
+threshold, and otherwise no change. The thresholds are tuning, in a `swim` block of the movement
+profile. A profile without the block does not swim.
 
 **Crossing the surface during a replay.** The live tick asks `SwimModeFor` in a system
 that files an ordinary mode request, so arbitration with other modes is unchanged.
@@ -294,31 +272,35 @@ layer conditioned on `movement.submerged` would lag there; `movement.md` says so
 
 `StepSwimLocomotion` is a kernel like `StepFreeLocomotion`:
 
-- The wish direction keeps its vertical part. Acceleration, top speed and drag come
+- The wish has a rise: `MovementIntent::WishRise`, the share of it that points up, which
+  the ground modes do not read. Steering therefore never asks which mode a pawn is in. Acceleration, top speed and drag come
   from the resolved tuning, as in Free, through the same `movement::` helpers.
-- Held jump adds upward wish. There is no jump impulse under water.
-- Buoyancy is a spring toward a float depth: the further below it, the stronger the
-  rise. That is what settles a character with its head out, which a constant gravity
-  scale cannot.
-- At the surface, held jump with a ledge in front leaves the water at the profile's
-  exit speed, so a character can climb out of a pool.
+- Held jump adds upward wish. Standing on the bottom, it is an ordinary jump as well.
+- Weight is scaled by how far the body is from its float depth: all of it in the air,
+  none at `float_immersion`, a push up below that, and none again wholly under. A character
+  at the surface settles with its head out and one under it stays where it stops; the owner's
+  first playtest rejected one that always rose.
+- At the surface the wish has no upward part, so a swimmer cannot paddle into the air.
+- A held jump against a ledge in front, with room to stand on it, climbs out. The profile
+  says how high a ledge may be, and gravity says how fast that is.
 - The fluid's `flow` is added as a carry, the way a platform's surface velocity is.
-- `AllowGroundSnap` and `AllowStairStep` are false (Stage 0c).
+- `AllowGroundSnap` is false (Stage 0c).
 
-**Templates.** The first-person steering systems (`fps`, `arena`) pass a wish
-direction along the look direction, pitch included, while the pawn is in the swim
-mode. The platformer's camera-relative steering does the same with its orbit. Each
-template's `player_movement.sdata` gains wading layers and a `swim` block.
+**Templates.** The `fps`, `arena` and `platformer` steering systems share `SteerAlong`,
+which turns a stick and an aim into a wish and its rise. The platformer's aim is its
+orbit's, with the pitch taken from where the camera rests, so that a swimmer seen from the
+usual height swims level. Each template's `player_movement.sdata` gains wading layers, a
+`swim` block and a layer for the mode, and its pawn an `Immersion`.
 
 **Loss Function.** The same change to its steering, layers in its movement profile,
 and a decision in data on which Vector abilities work while submerged.
 
 Checks, headless: wading speeds; entering and leaving the mode with hysteresis, with no
 flicker for a character bobbing at the threshold; settling at the float depth from
-above and below; diving along a pitched look; climbing out at a ledge; flow carry;
-serial and parallel equivalence. Prediction: `PredictionConvergence` cases that replay
-across the surface, wholly inside the swim mode, and through a correction that moves
-the pawn from one side of the surface to the other.
+above and below; diving along a pitched look; climbing out at a ledge; flow carry.
+Prediction (`SwimReplayTests`): replays across the surface, wholly inside the swim mode,
+and through a correction that moves the pawn from one side of the surface to the other,
+each ending exactly where the live ticks did.
 
 ## 8. Stage 3: rigid bodies
 
@@ -327,16 +309,22 @@ sinks. The default is below 1, so a prop nobody thought about settles on the bot
 crates and barrels are authored to float. The default is one named constant beside
 `kDefaultBodyFriction`; the first playtest sets its value.
 
-**The facade.** `PhysicsWorld::ApplyBuoyancy(body, surface, buoyancy, drag, flow, dt)`
-over `Body::ApplyBuoyancyImpulse`. The types are backend-free. It does nothing to a
-static or kinematic body, as the impulse functions do. It takes gravity from what the
-physics world was told, times the body's gravity scale, so there is one gravity.
+**The facade.** `PhysicsWorld::ApplyBuoyancy(body, fluid, buoyancy, dt)` over
+`Body::ApplyBuoyancyImpulse`, where `fluid` is a backend-free `FluidMedium`: the surface,
+the flow, `density_scale` and the drags. It does nothing to a body that is static, kinematic
+or asleep. It takes gravity from what the physics world was told, times the body's gravity
+scale, so there is one gravity. The backend lets drag change a body's speed by no more than
+that speed, which would leave a still body still in a current, so the impulse is worked out
+as seen from the fluid.
 
-**The system.** `FluidBuoyancySystem` runs in the Stage 0d slot. It walks the pairs in
-`SensorOverlaps` whose sensor carries `FluidVolume`, in the order they are published,
-which is sorted by entity id. For each awake dynamic body it calls `ApplyBuoyancy`
-with the volume's surface, `density_scale` times the body's `buoyancy`, and the
-volume's drag and flow. A sleeping body is left asleep.
+**The binding.** `FluidBuoyancy` is owned by `PhysicsStepSystem` and called between the
+body sync and the step, as joints are. For each fluid volume it takes the pairs in
+`SensorOverlaps` with that sensor and calls `ApplyBuoyancy` on their bodies. Where volumes
+overlap, a body takes the highest surface alone, as `QueryFluidAt` does; each volume in
+turn would lift it twice.
+
+A body asleep in fluid is left asleep, so a pool of settled crates costs nothing. A volume
+that moves, goes or has its fields changed wakes what is in and beside it.
 
 Why pairs and not `QueryFluidAt` per body: the sensor system already tests every
 moving body against every sensor each step, and a fluid volume is a sensor. Asking
@@ -355,8 +343,8 @@ Checks, headless: a body that floats, one that hangs, one that sinks; a tilted b
 rights itself; flow carries a floating body; a sleeping body under water stays asleep
 and a touched one wakes; a kinematic body is unaffected; a body joined to another
 (a floating door, once joints are merged) solves in the same step; the trace hash
-(`PhysicsWorld.TraceHashIsStable`) extended with a scene of floating bodies, on Linux
-and Windows.
+(`PhysicsWorld.TraceHashIsStable`) joined by one of floating bodies, on Linux and
+Windows.
 
 ## 9. Stage 4: under the surface
 
@@ -367,7 +355,7 @@ Publish `depthIndex`, and put the two numbers that turn a depth into a distance 
 free 32 bytes of the post push block. Depth is reversed (`docs/renderer/depth.md`):
 take the conversion from `clip_depth.glsli`, never write it out.
 
-**The effect.** `sencha.underwater`, a Scene-domain effect, so it works in linear light
+**The effect.** `sencha.submerged`, a Scene-domain effect, so it works in linear light
 and never touches the UI. One pass: fog toward `fog_color` by distance, a tint, and a
 slow ripple of the sample position. Its order puts it before bloom, so distant lights
 are dimmed before they bloom; that means moving bloom off `INT16_MIN` or ordering
@@ -375,26 +363,25 @@ around it, decided when built. The ripple honours `render.reduced_flashing`.
 
 **Who turns it on.** `FluidViewSystem`, in the frame update after the presented frame
 is published. For each presented view it calls `QueryFluidAt` at the presented eye,
-which is the eye after a world link has carried it, and holds a contribution for that
-view's subject at weight 1 with the volume's look, or lets it go. It depends on
+which is the eye after a world link has carried it, and holds a contribution
+with the volume's look, or lets it go. Crossing the surface is eased both ways: the owner found the
+plain switch too drastic. It depends on
 `physics/` and `render/post/` and on nothing of movement.
 
-**The band helper.** `KeepEyeOutOfBand` in `engine/include/camera/`: given the eye
-height a camera wants, the surface height, the band's half height and which side the
-eye was on last frame, it answers the height to use and the side. The eye changes side
-only once it wants to be past the far edge of the band, which is the hysteresis that
-stops a bobbing swimmer from flickering. The half height is the near plane's half
-height plus a margin: about 9 cm at the default near plane of 0.1 m and 70 degrees.
-A second small function gives that number from a `CameraComponent`.
+**The band helper.** A camera carries a `CameraClearance`: a plane its presented eye stays
+in front of by some distance, applied after shake, bob and tilt, so none of them can carry
+the eye across and no effect needs to know about fluid. `KeepEyeClearOfFluid` in
+`engine/include/camera/` writes it, given where the camera policy places the eye and the
+point it watches. The eye changes side only once both are past the surface by the band's
+half height, which is the hysteresis that stops a bobbing swimmer from flickering. The half
+height is the distance from the eye to the near plane's top edge plus 2 cm, so it holds at any pitch: about
+14 cm at the default near plane of 0.1 m and 70 degrees.
 
 **Templates.**
 
-- First person (`fps`, `arena`): the camera system asks `QueryFluidAt` near the eye and
-  applies the helper to the eye's height. Camera bob is scaled down near the surface so
-  it cannot carry the eye across.
-- Orbit (`platformer`): while the subject's eye point is above the surface, the boom's
-  end is kept above the band; once the subject is submerged the camera may follow it
-  under, through the same helper.
+- First person (`fps`, `arena`): the eye is also the point it watches.
+- Orbit (`platformer`): the point it watches is the boom's pivot, so the camera stays above
+  until the body is under, and may then follow it.
 - Fixed (`horror`): nothing. An authored camera is where the level put it.
 
 **Loss Function** copies the first-person rule into its `PawnCameraSystem` and tunes
@@ -425,7 +412,7 @@ A linked view's projection has a tilted near plane, so a depth there does not co
 to a distance the same way. The view block carries a flag, and a depth-reading shader
 falls back to no fade in such a view.
 
-**The shader.** `sencha.water_surface`, registered by the engine in
+**The shader.** `sencha.fluid_surface`, registered by the engine in
 `MaterialShaderCatalog` the way the engine registers its post effects:
 
 - two normal maps scrolling at different speeds and directions, from
@@ -444,9 +431,12 @@ default water material so a template has water with no art.
 Known limit: particles draw after every blended mesh (`docs/renderer/open-work.md`), so
 bubbles under the surface draw over it when seen from above.
 
+**Kyusu.** The viewports draw a fluid volume's level top in its painted material, beside
+the tint, so the material is tuned where it is placed.
+
 Checks: headless extraction tests that the split happens only when a depth-reading
 blended item is queued and that the linked-view flag is set; a golden image scene,
-`water_surface`, seen from above and from below. Then section 12.
+`fluid_surface_above` and `fluid_surface_below`. Then section 12.
 
 ## 11. Stage 6: refraction
 
@@ -460,7 +450,7 @@ scene colour gains transfer-source usage. The copy is a blit, at a size set by
 confirmed or changed by the measurement in section 12. A view with nothing refracting
 takes no grab. Linked views take none, and their water draws as in Stage 5.
 
-**The shader.** `sencha.water_surface` samples the grab at the pixel's own position,
+**The shader.** `sencha.fluid_surface` samples the grab at the pixel's own position,
 pushed sideways by the surface normal times a strength that shrinks with distance.
 Before using the pushed sample it reads the depth there: if what it found is nearer
 than the water, it is something in front of the surface, and the shader uses the
@@ -487,17 +477,17 @@ frame. Before measuring, check the display's real refresh: read the interval fro
 `raw_dt_ms` and GPU cost from the `Phase_*_gpu_ms` columns of a capture
 (`docs/renderer/instrumentation.md`, "Capture"). `total_frame_ms` is CPU work.
 
-**Estimates to beat or explain.** These are estimates, not measurements, and each stage
-replaces its row with what it measured.
+**Estimates to beat or explain.** What was measured is in
+[evidence/fluid-volumes](evidence/fluid-volumes/README.md). All are inside their limits but the surface.
 
-| Cost | Estimate | Give up and redesign above |
-|---|---|---|
-| Underwater effect, while submerged | 0.6 to 0.9 ms | 1.0 ms |
-| Underwater effect, while dry | 0 | any |
-| Surface with depth fade, no refraction | 0.1 to 0.3 ms | 0.5 ms |
-| Grab at half size | 0.3 to 0.4 ms | 0.6 ms |
-| Grab at full size | 0.5 to 0.7 ms | not the default above 0.6 ms |
-| Whole frame, submerged, looking up through a refracting surface, bloom on | under 6.9 ms | 6.9 ms |
+| Cost | Estimate | Give up and redesign above | Measured |
+|---|---|---|---|
+| Underwater effect, while submerged | 0.6 to 0.9 ms | 1.0 ms | 0.44 ms |
+| Underwater effect, while dry | 0 | any | 0 |
+| Surface with depth fade, no refraction | 0.1 to 0.3 ms | 0.5 ms | 1.47 ms, under four shadowed lights |
+| Grab at half size | 0.3 to 0.4 ms | 0.6 ms | not built |
+| Grab at full size | 0.5 to 0.7 ms | not the default above 0.6 ms | 0.25 ms |
+| Whole frame, submerged, looking up through a refracting surface, bloom on | under 6.9 ms | 6.9 ms | 4.5 ms |
 
 **Render, Stages 4 to 6.** Build a bench level, `fluid_bench`, with one large pool, lit
 by a few point lights, with props above and below the surface. Run it with
@@ -520,13 +510,11 @@ the game's own passes share the budget.
 Give each new piece its own GPU scope (the underwater pass, the blended scope, the
 grab) so a capture can tell them apart.
 
-**Physics, Stage 3.** A bench beside the existing sensor bench
-(`scripts/bench_sensors.sh` is the model): one fluid volume and 0, 100 and 600 dynamic
-boxes dropped into it, stepped for a fixed number of ticks. Report the step's time, the
-buoyancy system's time, and the sensor query counts (`SensorOverlaps::QueryCounts`).
-Three cases matter: all bodies awake and floating; all settled and asleep, which must
-cost almost nothing; and no fluid volume in the level, which must match main. Run every
-bench under a hard timeout.
+**Physics, Stage 3.** Cases in the existing sensor bench (`scripts/bench_sensors.sh`): 100
+and 600 bodies inside one sensor, moving and asleep, once with the sensor holding fluid
+(`fluid_*`) and once without (`around_*`). The difference in `physics_and_sync_median` is
+what buoyancy costs. The asleep pair must match, and so must the cases with no fluid and
+main. Run every bench under a hard timeout.
 
 **Movement, Stages 0 and 2.** Stage 0a adds a tuning resolve to every replayed tick, and
 Stage 2 adds a query. Measure a replay of 8 and of 32 ticks for one pawn before and
@@ -534,25 +522,24 @@ after each, and the scheduled movement systems over a few hundred characters wit
 `Immersion` on none of them and on all of them. Characters without the component must
 cost what they cost on main.
 
-**Stage 0.** No new numbers are expected. Run the existing sensor and collision-channel
-benches before and after the physics step is split, to show the split is free.
-
 **Correctness that benchmarks do not cover.** The swim feel, the float depth, the
 default `buoyancy`, the band's size and the look of the water are tuned with the owner
 in a playtest room, once all stages are built.
 
 ## 13. Left out
 
-- Waves, vertex displacement and anything that makes the surface not flat.
+- Waves, vertex displacement and anything that makes the surface not flat:
+  [moving-water.md](moving-water.md) has them.
 - Planar or screen-space reflections, and environment maps. The renderer has none
   (`docs/renderer/open-work.md`).
 - Pools that are not boxes. Abutting boxes cover L shapes and terraces until hulls
   arrive with the physics plan's Stage 5.
 - Splitting the view at the waterline (section 3).
 - An underwater look for a room seen through a world link.
-- Ripples from bodies, splashes, caustics and flowing surfaces. `flow` carries bodies;
-  it does not move the picture.
-- Underwater sound and splash cues. `sensor.enter` on the volume and `QueryFluidAt` at
+- Caustics and flowing surfaces. `flow` carries bodies; it does not move the picture
+  (`docs/deferred.md`, "A surface that shows its fluid's flow"). Ripples and splashes were left out
+  too, until the first playtest asked for them; `docs/physics/fluid-volumes.md` has them.
+- Underwater sound. A volume's splash cue, `sensor.enter` on the volume and `QueryFluidAt` at
   the listener are the hooks, in a later audio ticket.
 - Breath, drowning and swimming animation. The tags and `MovementAnimFacts` are the
   hooks.
@@ -563,7 +550,8 @@ in a playtest room, once all stages are built.
 ## 14. Risks
 
 - **The joints and vehicles branches** change `PhysicsStepSystem`, `RigidBody` and
-  `PhysicsWorld`. Stage 0d and Stage 3 follow whatever they merged.
+  `PhysicsWorld`. Stage 3 follows whatever they merged. The joints branch also adds a
+  crouch to `StepOnce`, which Stage 0 restructured.
 - **The iGPU budget.** Bloom, the underwater effect, the surface and the grab together
   are the worst frame this engine will have drawn. If path 4 does not fit, refraction
   drops to a smaller grab before anything else is cut.
@@ -571,5 +559,3 @@ in a playtest room, once all stages are built.
   Free by construction, and the prediction tests are the proof. Land it alone.
 - **Sensor capacity.** A flooded room full of debris adds a pair per body to a table of
   4,096. The Stage 3 bench reports how close 600 bodies come.
-- **A sensor on a new channel.** Stage 1 must confirm that the sensor system still sees
-  a volume on Fluid, since its filter was written when every sensor was on World.

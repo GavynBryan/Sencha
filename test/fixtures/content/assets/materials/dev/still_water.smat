@@ -1,0 +1,31 @@
+{
+  "id": "61f5c0a38e4d9b27",
+  "version": 2,
+  "shader": "sencha.fluid_surface",
+  "shader_params": [
+    [
+      3.0,
+      0.0,
+      3.0,
+      0.12
+    ],
+    [
+      0.6,
+      1.0,
+      0.0,
+      0.0
+    ]
+  ],
+  "base_color_factor": [
+    0.05,
+    0.36,
+    0.42,
+    0.94
+  ],
+  "normal_texture": "asset://textures/engine/ripples.png",
+  "normal_scale": 0.35,
+  "roughness_factor": 0.12,
+  "alpha_mode": "blend",
+  "double_sided": true,
+  "cast_shadows": false
+}

@@ -20,7 +20,7 @@
 #include <logic/Responses.h>
 #include <logic/ResponsesSystem.h>
 #include <movement/LocomotionMode.h>
-#include <movement/FreeLocomotionSystem.h>
+#include <movement/LocomotionSystem.h>
 #include <movement/MovementDefs.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementRegistration.h>
@@ -92,7 +92,7 @@ struct LaunchHarness
         RegisterMovementSystems(Schedule, DataAssets);
         Triggers = &RegisterResponsesSystem(Schedule, world, Loop.GetSimulationClock(), *Verbs, Queries.get(), nullptr,
                                             &DataAssets, Console.Registry(), Logging);
-        Schedule.After<FreeLocomotionSystem, ResponsesSystem>();
+        Schedule.After<LocomotionSystem, ResponsesSystem>();
         Schedule.Init();
 
         BodyDesc floor;

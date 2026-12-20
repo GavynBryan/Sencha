@@ -46,7 +46,7 @@ image; movers and receivers the cook did not chart still get the unshadowed imag
 | `CarryLightThroughLink`, `LightImageSelection` | `render/LightImageSelection.h` | one light carried one way; which images each view draws |
 | `GpuLightImage`, `MakeGpuLightImage`, `LightImageReaches` | `render/LightGpuTypes.h` | the record the shader reads, and the CPU twin of its test |
 | `RenderLightSet::LightImages` | `render/RenderLight.h` | a view's images, beside its ordinary lights |
-| `LightImageReaches`, the second light loop | `lighting.glsli`, `mesh_forward.frag.glsl`, `mesh_debug_view.frag.glsl` | the fragment test and shading |
+| `LightImageReaches`, the second light loop | `light_reach.glsli`, `mesh_forward.frag.glsl`, `mesh_debug_view.frag.glsl` | the fragment test and shading |
 | `LightImageVariantOf`, the light image families | `render/pass/MeshForwardPass.h` | which shader variant a view draws with ([Cost](#cost)) |
 
 `RenderViewExtraction` drives it inside `Extract/LinkedViews`, after the main view's
@@ -126,7 +126,7 @@ and nothing is counted or logged.
 
 Images never take one of a view's 64 ordinary lights, nor the reverse
 (`LightImageCap.ImagesNeverTakeAnOrdinaryLightsSlot`). `kMaxLightImages` is what the
-view block holds: the images take 896 of its 7632 bytes, and
+view block holds: the images take 896 of its 7680 bytes, and
 `graphics.scratchViewFloorBytes` is sized so that the main view and three linked views
 keep theirs guaranteed
 ([constraints.md](constraints.md), "Main view-uniform floor").
@@ -177,7 +177,7 @@ with it only when the view's light set has an image (`LightImageVariantOf`). Eve
 that never runs changed how the driver compiled the ordinary loop, and with it the
 rounding of the ordinary lighting: golden images moved by one level in a pixel or two. The
 two loops share their light tests through the macros `CONTINUE_UNLESS_LIGHT_LIVE` and
-`CONTINUE_UNLESS_LIGHT_IN_RANGE` in `lighting.glsli`. A function would do the same work,
+`CONTINUE_UNLESS_LIGHT_IN_RANGE` in `light_reach.glsli`. A function would do the same work,
 but inlining its early returns gives the ordinary loop different SPIR-V; the macros leave
 it byte for byte what it was, apart from the block's declaration of the trailing
 `LightImages`, which no instruction reads.

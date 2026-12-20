@@ -78,6 +78,9 @@ struct CollisionShape
 // The radius of the smallest sphere about the body's origin that holds the shape.
 [[nodiscard]] float CollisionShapeBoundingRadius(const CollisionShape& shape);
 
+// How far the shape goes from the body's origin along a unit direction in the body's frame.
+[[nodiscard]] float CollisionShapeReach(const CollisionShape& shape, const Vec3d& unitDirection);
+
 // The shape as an entity scaled by `scale` holds it: an authored collider is in
 // its entity's frame, so it grows and shrinks with the entity as its mesh does.
 // A box along its own axes takes each axis's scale exactly; a box turned against

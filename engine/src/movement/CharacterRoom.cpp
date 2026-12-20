@@ -152,7 +152,7 @@ std::optional<Vec3d> NearestRoomToStandUp(const PhysicsWorld& physics, EntityId 
     if (CharacterHasRoomAt(physics, entity, shape, centre, around))
         return centre;
     const CollisionShape ball = CollisionShape::MakeSphere(ShrunkRadius(shape));
-    const float halfHeight = CapsuleHalfSegment(shape) + shape.Radius;
+    const float halfHeight = CapsuleHalfHeight(shape);
     const float pastThePlane = CapsuleStandOff(shape, frame.Normal, up) + ApertureTolerance::CapsuleRoom
         - ApertureSignedDistance(frame, centre);
     const float out = ClearWay(physics, entity, shape, ball, centre, frame.Normal,

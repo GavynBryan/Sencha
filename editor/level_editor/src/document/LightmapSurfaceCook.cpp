@@ -18,34 +18,18 @@ namespace
         return static_cast<std::uint16_t>(std::lround(clamped * 65535.0f));
     }
 
-    JsonValue* FindMutable(JsonValue& value, std::string_view key)
-    {
-        if (!value.IsObject())
-            return nullptr;
-        for (auto& [field, child] : value.AsObject())
-            if (field == key)
-                return &child;
-        return nullptr;
-    }
-
     bool SetLightmapScaleBias(JsonValue& scene, std::uint32_t entityIndex,
                               const Vec4& value)
     {
-        JsonValue* entities = FindMutable(scene, "entities");
-        if (entities == nullptr || !entities->IsArray()
-            || entityIndex >= entities->AsArray().size())
-            return false;
-        JsonValue* components = FindMutable(entities->AsArray()[entityIndex], "components");
-        if (components == nullptr || !components->IsObject())
-            return false;
-        JsonValue* mesh = FindMutable(*components, "StaticMesh");
+        JsonValue* components = SceneEntityComponents(scene, entityIndex);
+        JsonValue* mesh = components != nullptr ? components->Find("StaticMesh") : nullptr;
         if (mesh == nullptr || !mesh->IsObject())
             return false;
 
         JsonValue scaleBias(JsonValue::Array{
             JsonValue(value.X), JsonValue(value.Y), JsonValue(value.Z), JsonValue(value.W)
         });
-        if (JsonValue* existing = FindMutable(*mesh, "lightmap_scale_bias"))
+        if (JsonValue* existing = mesh->Find("lightmap_scale_bias"))
             *existing = std::move(scaleBias);
         else
             mesh->AsObject().emplace_back("lightmap_scale_bias", std::move(scaleBias));

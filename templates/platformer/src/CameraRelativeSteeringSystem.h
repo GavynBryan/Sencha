@@ -9,17 +9,19 @@
 #include <optional>
 
 #include <math/Vec.h>
+#include <math/geometry/3d/AimAngles.h>
 
 struct FixedLogicContext;
+struct OrbitCameraState;
 
 // The steering rule of a third-person game: pushing the stick up runs away from
 // the camera, whichever way the body happens to be facing, and the body turns
 // to face where it runs. Both halves are pure so they can be tested on their
 // own; the system applies them to every controlled body each tick.
 
-// The planar wish direction for a stick reading, in the frame of a camera at
-// `cameraYaw`. Unit length or shorter; zero for no input.
-[[nodiscard]] Vec3d CameraRelativeWish(float cameraYaw, Vec2d move);
+// The aim a body is steered along: the orbit's yaw, and its pitch from where it rests, so
+// that a swimmer seen from the usual height swims level.
+[[nodiscard]] AimAngles SteeringAimOf(const OrbitCameraState& orbit);
 
 // The yaw a body should face to run along `wish`, or `current` when there is
 // nothing to face.

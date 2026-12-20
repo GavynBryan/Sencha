@@ -34,23 +34,26 @@ struct RenderTargetAccess
     return barrier;
 }
 
-[[nodiscard]] constexpr VulkanBarriers::ImageTransition WithinFrameReadBarrier(VkImage color)
+// `readers` are the stages that sample it: RenderTargetDesc::Readers.
+[[nodiscard]] constexpr VulkanBarriers::ImageTransition WithinFrameReadBarrier(VkImage color,
+                                                                               VkPipelineStageFlags2 readers)
 {
     VulkanBarriers::ImageTransition barrier{};
     barrier.Image = color;
     barrier.OldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     barrier.NewLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     barrier.SrcStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-    barrier.DstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    barrier.DstStage = readers;
     barrier.SrcAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
     barrier.DstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
     barrier.AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     return barrier;
 }
 
-inline constexpr RenderTargetAccess kAccessAfterWithinFrameRead{ VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                                                                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                                                                 VK_ACCESS_2_SHADER_SAMPLED_READ_BIT };
+[[nodiscard]] constexpr RenderTargetAccess AccessAfterWithinFrameRead(VkPipelineStageFlags2 readers)
+{
+    return { VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, readers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT };
+}
 
 struct RenderTargetView;
 class RenderTargetStore;
@@ -86,5 +89,11 @@ private:
     VkImage Color = VK_NULL_HANDLE;
     RenderTargetStore* Store = nullptr;
     RenderTargetId Id;
+    VkPipelineStageFlags2 Readers = VK_PIPELINE_STAGE_2_NONE;
     bool Ended = false;
 };
+
+// Copies what `source`'s open session has drawn so far into `copy`, a WithinFrame target of the same
+// extent and format, for what is drawn after it to sample. Between two scopes over `source`, whose
+// session stays open. Docs: docs/renderer/resources.md.
+void CopyColor(VkCommandBuffer cmd, const RenderTargetView& source, const RenderTargetView& copy);

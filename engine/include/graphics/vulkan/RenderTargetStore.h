@@ -73,8 +73,14 @@ struct RenderTargetDesc
     RenderTargetRead Read = RenderTargetRead::None;
     // Sampler for the bindless registration; ignored otherwise.
     VkSampler Sampler = VK_NULL_HANDLE;
+    // Set to sample the depth through the bindless set too, while it is laid out read-only.
+    VkSampler DepthSampler = VK_NULL_HANDLE;
     const char* DebugName = nullptr;
     RenderTargetLifetime Lifetime = RenderTargetLifetime::PerFrameInFlight;
+    // VK_IMAGE_USAGE_TRANSFER_SRC_BIT for a target CopyColor copies from, _DST_BIT for one it copies into.
+    VkImageUsageFlags Transfers = 0;
+    // The shader stages that sample it, which is how far the next of them waits for it to be drawn.
+    VkPipelineStageFlags2 Readers = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 
     [[nodiscard]] friend bool operator==(const RenderTargetDesc&,
                                          const RenderTargetDesc&) = default;
@@ -107,8 +113,11 @@ struct RenderTargetView
     VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
     VkExtent2D Extent{};
     RenderTargetLifetime Lifetime = RenderTargetLifetime::PerFrameInFlight;
+    VkPipelineStageFlags2 Readers = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
     // UINT32_MAX unless the descriptor asked for Bindless.
     std::uint32_t BindlessIndex = UINT32_MAX;
+    // UINT32_MAX unless the descriptor gave a DepthSampler.
+    std::uint32_t DepthBindlessIndex = UINT32_MAX;
 };
 
 // -- Policy, split out so it is testable without a device --------------------
@@ -140,8 +149,10 @@ struct RenderTargetView
         || built.Extent.height != wanted.Extent.height
         || built.ColorFormat != wanted.ColorFormat
         || built.DepthFormat != wanted.DepthFormat
+        || built.DepthSampler != wanted.DepthSampler
         || built.Read != wanted.Read
-        || built.Lifetime != wanted.Lifetime;
+        || built.Lifetime != wanted.Lifetime
+        || built.Transfers != wanted.Transfers;
 }
 
 class RenderTargetStore
@@ -188,6 +199,7 @@ private:
         ImageHandle Color;
         ImageHandle Depth;
         BindlessImageIndex Bindless;
+        BindlessImageIndex DepthBindless;
         RenderTargetAccess ColorAccess;
         // The descriptor these images were built for.
         RenderTargetDesc Built;
@@ -206,6 +218,10 @@ private:
     [[nodiscard]] std::uint32_t CurrentSlotIndexOf(const Target& target) const;
     [[nodiscard]] RenderTargetView ViewOf(RenderTargetId id, const Slot& slot);
     void BuildSlot(Slot& slot, const RenderTargetDesc& desc);
+    [[nodiscard]] ImageHandle BuildDepth(const RenderTargetDesc& desc);
+    // The slot's images where the bindless set can read them, each if its descriptor asks.
+    [[nodiscard]] bool RegisterReads(Slot& slot, const RenderTargetDesc& desc);
+    void Unregister(BindlessImageIndex& index);
     void ReleaseSlot(Slot& slot);
 
     RendererServices Services{};

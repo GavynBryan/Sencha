@@ -1,3 +1,5 @@
+#include "mesh_material_values.glsli"
+
 // Variants, not branches: a shader that can discard loses early depth testing.
 layout(constant_id = 0) const bool MATERIAL_UNLIT = false;
 layout(constant_id = 1) const bool MATERIAL_ALPHA_MASK = false;
@@ -10,32 +12,6 @@ layout(location = 2) in vec3 inWorldPos;
 layout(location = 3) in vec3 inWorldTangent;
 layout(location = 4) in float inTangentSign;
 layout(location = 5) in vec2 inLightmapUv;
-
-// The one GLSL mirror of MeshPushConstants (render/pass/MeshForwardPass.h), whose
-// static asserts pin every offset. Fragment-only by contract -- the pass
-// declares its push range for this stage alone, so a vertex shader cannot
-// grow a second copy without widening that range first.
-layout(push_constant) uniform MeshPush
-{
-    vec4 BaseColor;
-    vec4 EmissiveFactor;
-    float NormalScale;
-    float RoughnessFactor;
-    float MetallicFactor;
-    float SpecularIntensity;
-    uint BaseColorTextureIndex;
-    uint NormalTextureIndex;
-    uint OrmTextureIndex;
-    uint EmissiveTextureIndex;
-    uint ReceiveShadows;
-    uint LightmapTextureIndex;
-    uint AoTextureIndex;
-    float AlphaCutoff;
-    vec4 Params[2];
-    uint OpeningCutMask; // one bit for each of frame.OpeningCuts the mesh touches
-} pushData;
-
-layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024];
 
 // The baked static direct diffuse term: one bilinear fetch of the zone's
 // RGB9E5 lightmap atlas. The format decodes per texel before filtering, so

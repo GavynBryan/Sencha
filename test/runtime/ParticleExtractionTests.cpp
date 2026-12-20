@@ -6,6 +6,7 @@
 
 #include <jobs/JobSystem.h>
 #include <math/HalfFloat.h>
+#include <math/OctahedralVector.h>
 #include <render/extract/ParticleExtraction.h>
 #include <render/static_mesh/GpuStaticMesh.h>
 
@@ -13,6 +14,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <format>
 #include <limits>
 #include <memory>
 
@@ -156,6 +158,50 @@ TEST(ParticleExtraction, PacksPremultipliedColourCoverageAndTheTexturesGrid)
 // Every way a record is written, enough of them to be written across workers,
 // and a budget that leaves out part of the farthest emitter: the frame written
 // across any number of workers is the serial frame, byte for byte.
+TEST(ParticleExtraction, LightAndSoftEdgesAreInEveryQuadsAndRibbonsRecord)
+{
+    ParticleTestContent content;
+    const char* const shared = R"("max_particles": 8, "bursts": [ { "count": 2 } ], "lifetime": [5, 5])";
+    const DataAssetHandle lit = content.Add(
+        "asset://fx/lit.sdata", std::format(R"({{ "emitters": [ {{ {0}, "lit": true, "soft": 0.12, "facing": "upright" }},
+            {{ "max_particles": 8, "rate": 100, "duration": 1, "lifetime": [5, 5], "render": "ribbon", "lit": true,
+               "soft": 2.5 }} ] }})", shared));
+    const DataAssetHandle plain = content.Add("asset://fx/plain.sdata", std::format(R"({{ "emitters": [ {{ {0} }} ] }})", shared));
+    ParticleExtractor extractor;
+    ParticleRenderFrame frame;
+
+    (void)content.Emit(plain, Vec3d(0.0f, 0.0f, -10.0f));
+    extractor.Extract(content.Runtime, CameraAtOrigin(), nullptr, 1000, frame);
+    ASSERT_EQ(frame.Instances.size(), 2u);
+    EXPECT_EQ(frame.SoftParticles, 0u) << "nothing has the scene's depth read";
+    EXPECT_EQ(frame.Instances[0].Appearance & kParticleLit, 0u);
+
+    (void)content.Emit(lit, Vec3d(0.0f, 0.0f, -5.0f));
+    content.Advance(0.05);
+    extractor.Extract(content.Runtime, CameraAtOrigin(), nullptr, 1000, frame);
+    std::uint32_t uprights = 0;
+    std::uint32_t joints = 0;
+    for (const ParticleRenderInstance& instance : frame.Instances)
+    {
+        if ((instance.Appearance & kParticleLit) == 0)
+            continue;
+        const auto shape = static_cast<ParticleQuadShape>((instance.Appearance >> 28) & 3u);
+        const std::uint32_t centimetres = instance.AxisSoft >> 24;
+        if (shape == ParticleQuadShape::Ribbon)
+        {
+            EXPECT_EQ(centimetres, 250u);
+            ++joints;
+            continue;
+        }
+        EXPECT_EQ(centimetres, 12u);
+        EXPECT_EQ(UnpackOctahedral(instance.AxisSoft), Vec3d::Up()) << "beside its axis";
+        ++uprights;
+    }
+    EXPECT_EQ(uprights, 2u);
+    EXPECT_GT(joints, 0u);
+    EXPECT_EQ(frame.SoftParticles, uprights + joints);
+}
+
 TEST(ParticleExtraction, RecordsWrittenAcrossWorkersAreTheSerialRecords)
 {
     ParticleTestContent content({ .Particles = 131072, .BlockSize = 32, .Effects = 16, .SpawnRequests = 16 });

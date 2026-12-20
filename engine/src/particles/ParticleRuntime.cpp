@@ -186,6 +186,7 @@ ParticleEffectHandle ParticleRuntime::Start(DataAssetCache& effects, const Parti
     ParticleEffectInstance instance;
     instance.EffectSlot = slot;
     instance.Seed = request.Seed != 0 ? request.Seed : SplitMix64(UnseededState);
+    instance.Scale = request.Scale;
     instance.Kind = request.Kind;
     instance.Space = request.Space;
     instance.OnRelease = request.OnRelease;
@@ -686,6 +687,7 @@ void ParticleRuntime::MoveAhead(double seconds, double elapsed, const ParticleEn
                                            .Definition = Effects[instance.EffectSlot].Effect->Emitters[range.Emitter],
                                            .State = *range.State,
                                            .EffectSeed = instance.Seed,
+                                           .Scale = instance.Scale,
                                            .Emitter = range.Emitter,
                                            .Motion = motion,
                                            .Contacts = none },

@@ -50,6 +50,7 @@ void VulkanDeletionQueueService::FlushBucket(Bucket& bucket)
     for (const auto& e : bucket.Images)
     {
         if (e.View  != VK_NULL_HANDLE) vkDestroyImageView(e.Device, e.View, nullptr);
+        if (e.DepthOnlyView != VK_NULL_HANDLE) vkDestroyImageView(e.Device, e.DepthOnlyView, nullptr);
         if (e.Image != VK_NULL_HANDLE) vmaDestroyImage(e.Allocator, e.Image, e.Allocation);
     }
     bucket.Images.clear();

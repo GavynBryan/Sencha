@@ -6,6 +6,7 @@
 #include <physics/BodiesAtApertures.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/CollisionShapeCache.h>
+#include <physics/FluidBuoyancy.h>
 #include <physics/JointBinding.h>
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
@@ -59,6 +60,7 @@ private:
     RigidBodyBinding Bodies;
     VehicleBinding Vehicles;
     JointBinding Joints;
+    FluidBuoyancy Buoyancy;
     // Before the movers that read it, and removed before the world it builds bodies in.
     LocalCollisionSets CollisionSets;
     BodiesAtApertures AtApertures;

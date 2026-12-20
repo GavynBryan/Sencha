@@ -172,6 +172,10 @@ destroyed writes nothing and a target created mid-frame cannot move the record u
 that is recording. A session brackets the target's depth too unless it is opened
 `ColourOnly`, for a pass that reuses depth an earlier session this frame already holds.
 
+`CopyColor` copies what an open session has drawn so far into another `WithinFrame` target, between two scopes, and
+leaves the session open. It names the copy stage where the steps below name `COLOR_ATTACHMENT_OUTPUT`; the rest of the
+argument is the same.
+
 ### Why one image is correct
 
 Frames overlap on the GPU, so this rests on Vulkan's rules rather than on fences. Each step
@@ -187,17 +191,18 @@ below is an execution or memory dependency the specification defines.
    its own command buffer. So frame N+1's write barrier orders against frame N's commands with
    no semaphore or fence.
 3. **Write to sample, inside a frame.** `WithinFrameReadBarrier` has `COLOR_ATTACHMENT_OUTPUT`
-   with `COLOR_ATTACHMENT_WRITE` as its first scope and `FRAGMENT_SHADER` with
-   `SHADER_SAMPLED_READ` as its second. That makes the write available, makes it visible to
+   with `COLOR_ATTACHMENT_WRITE` as its first scope and the target's `Readers` with
+   `SHADER_SAMPLED_READ` as its second: `RenderTargetDesc::Readers`, the fragment stage unless a
+   vertex stage samples it too. That makes the write available, makes it visible to
    the read, and performs the layout transition between the two scopes.
-4. **Sample to the next write.** `WithinFrameWriteBarrier` has `FRAGMENT_SHADER` as its first
+4. **Sample to the next write.** `WithinFrameWriteBarrier` has the same `Readers` as its first
    scope, the stage the last read ran in. A read needs no availability operation, so an
    execution dependency is enough for it. The barrier's layout transition is itself a write,
    ordered after the first scope and before the second, and `COLOR_ATTACHMENT_OUTPUT` with
    `COLOR_ATTACHMENT_WRITE` covers the next frame's load operation and draws. The old layout is
    `UNDEFINED` because the contents are cleared.
 5. **No gap when nothing sampled.** Step 3's second scope and step 4's first scope both name
-   `FRAGMENT_SHADER`, so they form a dependency chain even if no draw read the image.
+   the `Readers`, so they form a dependency chain even if no draw read the image.
 6. **Frames that do not record.** A presentation that was not acquired records nothing and
    leaves `RenderTargetAccess` as it was, so its next barrier still names the last real access.
 7. **The first use after a resize.** A new image has a fresh `RenderTargetAccess`, whose

@@ -8,23 +8,23 @@
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
-#include <render/EyeRelativeViewProjection.h>
+#include <render/RenderLight.h>
 #include <render/extract/Camera.h>
+#include <graphics/vulkan/MeshViewUniforms.h>
 #include <shaders/kParticleBillboardFragSpv.h>
 #include <shaders/kParticleBillboardVertSpv.h>
 
 #include <cstddef>
 #include <cstring>
+#include <optional>
 
-static_assert(offsetof(ParticlePushConstants, EyeRelativeViewProjection) == 0);
-static_assert(offsetof(ParticlePushConstants, CameraRight) == 64);
-static_assert(offsetof(ParticlePushConstants, CameraUp) == 80);
-static_assert(offsetof(ParticlePushConstants, CameraPosition) == 96);
-static_assert(sizeof(ParticlePushConstants) == 112);
+static_assert(offsetof(ParticlePushConstants, CameraRight) == 0);
+static_assert(offsetof(ParticlePushConstants, CameraUp) == 16);
+static_assert(sizeof(ParticlePushConstants) == 32);
 static_assert(offsetof(ParticleRenderInstance, HalfSize) == 12);
 static_assert(offsetof(ParticleRenderInstance, Color) == 16);
 static_assert(offsetof(ParticleRenderInstance, EmissiveShape) == 20);
-static_assert(offsetof(ParticleRenderInstance, Axis) == 24);
+static_assert(offsetof(ParticleRenderInstance, AxisSoft) == 24);
 static_assert(offsetof(ParticleRenderInstance, Appearance) == 28);
 static_assert(VulkanDescriptorCache::kBindlessImageCapacity < kParticleNoTexture);
 
@@ -55,7 +55,6 @@ void ParticlePass::Setup(const RendererServices& services)
     push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
     push.offset = 0;
     push.size = sizeof(ParticlePushConstants);
-    // Set 0 is never read; it is declared so the bindless array keeps its index.
     const VkDescriptorSetLayout setLayouts[] = { Descriptors->GetFrameSetLayout(), Descriptors->GetBindlessSetLayout() };
     VkPipelineLayoutCreateInfo layoutInfo{};
     layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -70,6 +69,7 @@ void ParticlePass::Setup(const RendererServices& services)
             Log->Error("Particle pipeline layout creation failed; no particles will draw");
         return;
     }
+    Descriptors->RequireFrameUniformRange(sizeof(MeshViewUniforms));
 
     if (services.Swapchain != nullptr)
         (void)EnsurePipeline(SceneScopeFormats(services));
@@ -95,12 +95,12 @@ bool ParticlePass::EnsurePipeline(const FrameContext& frame)
             { 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0 },
             { 1, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(ParticleRenderInstance, Color) },
             { 2, 0, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, EmissiveShape) },
-            { 3, 0, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, Axis) },
+            { 3, 0, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, AxisSoft) },
             { 4, 0, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, Appearance) },
             { 5, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 0 },
             { 6, 1, VK_FORMAT_R8G8B8A8_UNORM, offsetof(ParticleRenderInstance, Color) },
             { 7, 1, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, EmissiveShape) },
-            { 8, 1, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, Axis) },
+            { 8, 1, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, AxisSoft) },
         };
         desc.DepthTest = true;
         desc.DepthWrite = false;
@@ -125,7 +125,7 @@ bool ParticlePass::EnsurePipeline(const FrameContext& frame)
 }
 
 ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const CameraRenderData& camera,
-                                      const ParticleRenderFrame& particles)
+                                      const RenderLightSet& lights, const ParticleRenderFrame& particles)
 {
     ParticleDrawResult result;
     const auto wanted = static_cast<std::uint32_t>(particles.Instances.size());
@@ -135,6 +135,11 @@ ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const CameraRen
         return result;
     };
     if (wanted == 0 || !EnsurePipeline(frame))
+        return report();
+
+    const std::optional<VkDeviceSize> view =
+        UploadMeshViewUniforms(*Scratch, ScratchTag::ParticleViewUniforms, MeshViewUniformsOf(frame, camera, lights));
+    if (!view.has_value())
         return report();
 
     // One record past the stream, read as the last record's next and never
@@ -154,20 +159,18 @@ ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const CameraRen
     const VkRect2D scissor = ScissorOf(frame);
 
     ParticlePushConstants push{};
-    const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
-    push.EyeRelativeViewProjection = eyeView.Matrix;
     push.CameraRight = Vec4(particles.CameraRight.X, particles.CameraRight.Y, particles.CameraRight.Z, 0.0f);
     push.CameraUp = Vec4(particles.CameraUp.X, particles.CameraUp.Y, particles.CameraUp.Z, 0.0f);
-    push.CameraPosition = eyeView.Eye;
 
     const VkBuffer buffer = Buffers->GetBuffer(grant.Grant.Buffer);
     const VkBuffer buffers[] = { buffer, buffer };
     const VkDeviceSize offsets[] = { grant.Grant.Offset, grant.Grant.Offset + sizeof(ParticleRenderInstance) };
-    const VkDescriptorSet bindless = Descriptors->GetBindlessSet();
+    const VkDescriptorSet sets[] = { Descriptors->GetFrameSet(), Descriptors->GetBindlessSet() };
+    const auto viewOffset = static_cast<std::uint32_t>(*view);
     vkCmdBindPipeline(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Pipeline.Get(0));
     vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
-    vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineLayout, 1, 1, &bindless, 0, nullptr);
+    vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineLayout, 0, 2, sets, 1, &viewOffset);
     vkCmdBindVertexBuffers(frame.Cmd, 0, 2, buffers, offsets);
     vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), &push);
     vkCmdDraw(frame.Cmd, 4, drawn, 0, 0);

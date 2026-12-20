@@ -1,5 +1,6 @@
 #pragma once
 
+#include <graphics/SceneReads.h>
 #include <render/ShaderCatalog.h>
 
 #include <cstddef>
@@ -23,12 +24,22 @@ struct MaterialShaderDesc
 {
     std::string_view Name;
     std::span<const std::uint32_t> FragmentSpirv;
+    // What it samples of the scene behind a blended surface, through scene_behind.glsli.
+    SceneReads Reads{};
+    // A vertex stage that moves the mesh, written with mesh_vertex.glsli. Both or neither: the second
+    // is the same source built with MESH_CLIP_DISTANCE, for a mesh drawn only on one side of a plane.
+    std::span<const std::uint32_t> VertexSpirv{};
+    std::span<const std::uint32_t> VertexClipDistanceSpirv{};
 };
 
 struct MaterialShaderType
 {
     std::string Name;
     std::vector<std::uint32_t> FragmentSpirv;
+    SceneReads Reads{};
+    // Empty where the mesh's own vertex stage draws it.
+    std::vector<std::uint32_t> VertexSpirv;
+    std::vector<std::uint32_t> VertexClipDistanceSpirv;
 };
 
 // Docs: docs/renderer/material-shaders.md.

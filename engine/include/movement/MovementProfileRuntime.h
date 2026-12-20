@@ -64,6 +64,7 @@ struct BoundMovementModeProfile
 
 struct BoundMovementProfile
 {
+    std::optional<SwimTuning> Swim;
     std::vector<BoundMovementLayer> Layers;
     std::vector<BoundMovementModeProfile> Modes;
 };

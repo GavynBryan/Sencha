@@ -22,6 +22,8 @@ struct SENCHA_COMPONENT("sencha.locomotion_output") LocomotionOutput
     float GravityScale = 1.0f;
     // Metres per second the composed velocity is held to, the ground's own included.
     float SpeedLimit = kDefaultCharacterSpeedLimit;
+    // Whether the motor may pull the character down onto ground just below it.
+    bool AllowGroundSnap = true;
 };
 
 // Per-channel writes from action producers this tick, in the support-relative
@@ -62,6 +64,7 @@ struct SENCHA_COMPONENT("sencha.motion_request") MotionRequest
     bool PlanarOverridden = false;
     // What Velocity was held to.
     float SpeedLimit = kDefaultCharacterSpeedLimit;
+    bool AllowGroundSnap = true;
 };
 
 static_assert(std::is_trivially_copyable_v<MotionRequest>);

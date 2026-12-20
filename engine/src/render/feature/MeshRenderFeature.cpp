@@ -4,6 +4,19 @@
 #include <profiling/RenderInstrumentation.h>
 #include <profiling/RenderStats.h>
 
+void CountMeshDraws(const RenderInstrumentation* instrumentation, const MeshForwardPass::DrawStats& drawn)
+{
+    if (instrumentation == nullptr || instrumentation->Stats == nullptr)
+        return;
+    RenderStats& out = *instrumentation->Stats;
+    out.VisibleObjects += drawn.QueueItems;
+    out.DrawCalls += drawn.DrawCalls;
+    out.SubmittedTriangles += drawn.Triangles;
+    out.PipelineSwitches += drawn.PipelineSwitches;
+    out.MaterialSwitches += drawn.MaterialSwitches;
+    out.InstancesDropped += drawn.InstancesDropped;
+    out.PassesSkipped += drawn.Skipped ? 1u : 0u;
+}
 
 MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
                                      StaticMeshCache& meshes,
@@ -11,7 +24,8 @@ MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
                                      std::shared_ptr<LightBindings> bindings,
                                      const SkinnedMeshCache* skinnedMeshes,
                                      std::shared_ptr<const SkinnedPoseFrameData> skinnedPoses,
-                                     ProbeVolumeSet* probes)
+                                     ProbeVolumeSet* probes,
+                                     const FluidRippleMap* ripples)
     : View(view)
     , Meshes(&meshes)
     , SkinnedMeshes(skinnedMeshes)
@@ -19,6 +33,7 @@ MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
     , Bindings(std::move(bindings))
     , SkinnedPoses(std::move(skinnedPoses))
     , Probes(probes)
+    , Ripples(ripples)
 {
 }
 
@@ -27,6 +42,7 @@ bool MeshRenderFeature::Setup(const RenderFeatureServices& services)
     Instrumentation = services.Instrumentation;
     Pass.Setup(*services.Backend, *Bindings);
     Pass.SetSkinnedPoses(SkinnedPoses.get());
+    Pass.SetFluidRipples(Ripples);
     // The pass degrades to inert when the lighting bindings are unusable,
     // which is a deliberate policy: the frame still presents. That is not a
     // setup failure.
@@ -46,42 +62,37 @@ void MeshRenderFeature::OnDraw(const RenderFrame& frame)
         CpuScopeTimer timer(
             Instrumentation != nullptr ? Instrumentation->CpuScopes : nullptr,
             CpuScope::ForwardRecord);
-        Draw(frame, View);
+        CountMeshDraws(Instrumentation, Pass.DrawOpaque(*frame.Backend, ContextOf(View)));
     }
     EndGpuScope(frame, GpuScope::ForwardOpaque);
-
-    if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
-    {
-        const MeshForwardPass::DrawStats stats = Pass.GetLastDrawStats();
-        RenderStats& out = *Instrumentation->Stats;
-        out.VisibleObjects = stats.QueueItems;
-        out.DrawCalls = stats.DrawCalls;
-        out.SubmittedTriangles = stats.Triangles;
-        out.PipelineSwitches = stats.PipelineSwitches;
-        out.MaterialSwitches = stats.MaterialSwitches;
-        out.InstancesDropped = stats.InstancesDropped;
-        if (stats.Skipped)
-            ++out.PassesSkipped;
-    }
 }
 
-void MeshRenderFeature::Draw(const RenderFrame& frame, const RenderViewFrame& view)
+MeshForwardPass::DrawContext MeshRenderFeature::ContextOf(const RenderViewFrame& view)
 {
-    Pass.Draw(*frame.Backend, MeshForwardPass::DrawContext{ .Camera = view.Camera,
-                                                            .Lights = view.Lights,
-                                                            .Queue = view.Queue,
-                                                            .Meshes = *Meshes,
-                                                            .Materials = *Materials,
-                                                            .SkinnedMeshes = SkinnedMeshes });
+    return { .Camera = view.Camera,
+             .Lights = view.Lights,
+             .Queue = view.Queue,
+             .Meshes = *Meshes,
+             .Materials = *Materials,
+             .SkinnedMeshes = SkinnedMeshes };
 }
 
 void MeshRenderFeature::RecordView(const RenderFrame& frame, std::size_t, const RenderViewFrame& view,
                                    SceneViewDraws& draws)
 {
-    Draw(frame, view);
-    const MeshForwardPass::DrawStats stats = Pass.GetLastDrawStats();
-    draws.QueueItems += stats.QueueItems;
-    draws.DrawCalls += stats.DrawCalls;
+    const MeshForwardPass::DrawStats drawn = Pass.DrawOpaque(*frame.Backend, ContextOf(view));
+    draws.QueueItems += drawn.QueueItems;
+    draws.DrawCalls += drawn.DrawCalls;
+}
+
+MeshForwardPass::DrawStats MeshRenderFeature::DrawBlended(const RenderFrame& frame, const RenderViewFrame& view)
+{
+    return Pass.DrawBlended(*frame.Backend, ContextOf(view));
+}
+
+SceneReads MeshRenderFeature::BlendedReadsOfScene(const RenderViewFrame& view) const
+{
+    return MeshForwardPass::BlendedReadsOfScene(view.Queue, *Materials, view.Lights);
 }
 
 void MeshRenderFeature::Teardown()

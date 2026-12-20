@@ -4,26 +4,14 @@
 #include <ecs/World.h>
 #include <math/geometry/3d/ClampedToLength.h>
 #include <math/geometry/3d/Plane.h>
+#include <math/geometry/3d/UnitOr.h>
 #include <movement/components/CharacterFacts.h>
-#include <movement/CharacterTickStep.h>
 #include <movement/components/MotionChannels.h>
 #include <time/ActorTime.h>
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 
 #include <algorithm>
-
-namespace
-{
-    constexpr float kMinimumAxisLengthSquared = 1.0e-8f;
-
-    Vec3d SafeUpAxis(const Vec3d& candidate)
-    {
-        if (candidate.SqrMagnitude() <= kMinimumAxisLengthSquared)
-            return Vec3d(0.0f, 1.0f, 0.0f);
-        return candidate.Normalized();
-    }
-}
 
 bool TrySetPlanarMotionOverride(World& world, EntityId entity, Vec3d velocity)
 {
@@ -94,7 +82,8 @@ MotionRequest ComposeMotion(const LocomotionOutput& locomotion,
                             const MotionImpulse& impulses)
 {
     MotionRequest request;
-    request.UpAxis = SafeUpAxis(locomotion.UpAxis);
+    request.UpAxis = UnitOr(locomotion.UpAxis, Vec3d::Up());
+    request.AllowGroundSnap = locomotion.AllowGroundSnap;
     request.GravityScale = std::isfinite(locomotion.GravityScale)
         ? locomotion.GravityScale
         : 1.0f;
@@ -161,8 +150,7 @@ void MotionCompositionSystem::StepImpl(World& world, const StoragePartitionSet* 
         {
             // A dilated character is composed inside its own scaled step, which
             // takes these mailboxes; emptying them here would lose a reaction.
-            if (dilation && world.HasComponent<ActorTimeDilated>(view.Entity(i))
-                && CharacterTickModeSupported(world, view.Entity(i)))
+            if (dilation && world.HasComponent<ActorTimeDilated>(view.Entity(i)))
                 continue;
             const SupportState* support = hasSupport
                 ? std::as_const(world).TryGet<SupportState>(view.Entity(i))

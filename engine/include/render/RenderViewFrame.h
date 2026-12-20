@@ -34,6 +34,8 @@ struct RenderViewFrame
     // Surfaces drawn in this view are clamped to the nearest depth, not clipped by the near plane: a view
     // whose near plane is the camera's. A linked view's near plane is its exit plane.
     bool ClampsSurfaceDepth = false;
+    // Whether surfaces that show the scene behind them bent get a copy of it: a tunable, which persists.
+    bool CopiesSceneColor = true;
 
     // Empties what extraction fills, keeping storage and tunables. The sky is
     // switched off, so a view nothing extracts draws no background through a

@@ -1,5 +1,12 @@
 #include "render/ParticlePreviewRenderFeature.h"
 
+ParticlePreviewRenderFeature::ParticlePreviewRenderFeature()
+{
+    // The preview has no scene light: a fixed hemisphere, sky above and ground below.
+    Lights.AmbientSky = Vec3d(0.62f, 0.66f, 0.75f);
+    Lights.AmbientGround = Vec3d(0.24f, 0.22f, 0.2f);
+}
+
 bool ParticlePreviewRenderFeature::Setup(const RenderFeatureServices& services)
 {
     Picture.Setup(*services.Backend, "particle_preview");
@@ -28,10 +35,7 @@ void ParticlePreviewRenderFeature::OnDraw(const RenderFrame& renderFrame)
         const Rect2d region(0.0f, 0.0f, static_cast<float>(target->Extent.width),
                             static_cast<float>(target->Extent.height));
         WideLines.Submit(rendering, region, Camera, Marks, /*onTop*/ false, "ParticlePreview.marks");
-        // The preview has no scene light: a fixed hemisphere, sky above and ground below.
-        const ParticleMeshAmbient ambient{ .Sky = Vec4(0.62f, 0.66f, 0.75f, 0.0f),
-                                           .Ground = Vec4(0.24f, 0.22f, 0.2f, 0.0f) };
-        (void)MeshPass.Draw(rendering, Camera, ambient, Frame);
-        (void)Pass.Draw(rendering, Camera, Frame);
+        (void)MeshPass.Draw(rendering, Camera, Lights, Frame);
+        (void)Pass.Draw(rendering, Camera, Lights, Frame);
     });
 }

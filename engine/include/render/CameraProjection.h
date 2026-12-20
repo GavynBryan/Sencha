@@ -6,6 +6,7 @@
 #include <math/Vec.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -34,6 +35,13 @@
     result[2][3] = (farPlane * nearPlane) / (farPlane - nearPlane);
     result[3][2] = -1.0f;
     return result;
+}
+
+// What a projection's depth is made from, perspective or orthographic: its clip z row's z and w
+// terms, then its clip w row's. Enough to turn a depth into a distance and back.
+[[nodiscard]] inline std::array<float, 4> DepthTermsOf(const Mat4& projection)
+{
+    return { projection[2][2], projection[2][3], projection[3][2], projection[3][3] };
 }
 
 [[nodiscard]] inline Mat4 MakeVulkanPerspective(float fovYRadians,

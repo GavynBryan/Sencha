@@ -24,7 +24,7 @@ void VulkanDepthTarget::Create(VkExtent2D extent)
     ImageCreateInfo info{};
     info.Format = Format;
     info.Extent = extent;
-    info.Usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    info.Usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     // Both aspects when the format carries a stencil. Vulkan requires the depth
     // and stencil attachments of one rendering scope to be the *same* view, so a
     // separate stencil-only view would be illegal rather than merely wasteful.
@@ -42,6 +42,9 @@ void VulkanDepthTarget::Create(VkExtent2D extent)
 
 void VulkanDepthTarget::Destroy()
 {
+    if (Bindless && Bindless->IsValid())
+        Descriptors->UnregisterSampledImage(*Bindless);
+    Bindless.reset();
     if (Images != nullptr && Handle.IsValid())
     {
         Images->Destroy(Handle);
@@ -71,6 +74,16 @@ VkImageView VulkanDepthTarget::GetView() const
     return Images != nullptr ? Images->GetView(Handle) : VK_NULL_HANDLE;
 }
 
+std::uint32_t VulkanDepthTarget::AcquireBindless(VulkanDescriptorCache& descriptors, VkSampler nearest)
+{
+    if (!Bindless && Handle.IsValid())
+    {
+        Descriptors = &descriptors;
+        Bindless = descriptors.RegisterSampledImage(Handle, nearest);
+    }
+    return Bindless && Bindless->IsValid() ? Bindless->Value : UINT32_MAX;
+}
+
 VkFormat VulkanDepthTarget::ChooseDepthFormat() const
 {
     // 32-bit float depth first, with a stencil aspect if the device offers it.
@@ -93,9 +106,9 @@ VkFormat VulkanDepthTarget::ChooseDepthFormat() const
     {
         VkFormatProperties props{};
         vkGetPhysicalDeviceFormatProperties(PhysicalDevice, format, &props);
-        if ((props.optimalTilingFeatures
-             & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
-            == VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
+        constexpr VkFormatFeatureFlags kNeeded =
+            VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+        if ((props.optimalTilingFeatures & kNeeded) == kNeeded)
         {
             return format;
         }
