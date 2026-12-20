@@ -11,6 +11,13 @@
 #include <string>
 #include <vector>
 
+enum class GameModuleRunWindow : std::uint8_t
+{
+    Configured, // the one the module configured
+    StandIn,    // none opens, and screens are laid out to the configured size
+    None,       // none, so no screen is laid out
+};
+
 struct GameModuleRunSettings
 {
     std::string Module{};
@@ -19,8 +26,7 @@ struct GameModuleRunSettings
     std::uint64_t Frames = 0;
     // None keeps the rate the module configured.
     std::optional<double> TargetFps = 120.0;
-    // Off keeps the window the module configured.
-    bool Headless = true;
+    GameModuleRunWindow Window = GameModuleRunWindow::StandIn;
     // Console lines run before the map loads, and after it.
     std::vector<ConsoleCommandLine> Before{};
     std::vector<ConsoleCommandLine> After{};

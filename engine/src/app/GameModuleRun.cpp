@@ -1,11 +1,33 @@
 #include <app/GameModuleRun.h>
 
+#include <app/EngineSchedule.h>
 #include <app/Game.h>
 #include <app/GameContexts.h>
 
 #include <SDL3/SDL.h>
 
+#ifdef SENCHA_ENABLE_UI
+#include <ui/UiService.h>
+#endif
+
 #include <utility>
+
+namespace
+{
+    struct StandInWindow
+    {
+        Engine* Host = nullptr;
+
+        void FrameUpdate(FrameUpdateContext&)
+        {
+#ifdef SENCHA_ENABLE_UI
+            const EngineWindowConfig& window = Host->Config().Window;
+            if (UiService* ui = Host->TryUi(); ui != nullptr && !ui->GetWindowView().has_value())
+                ui->SetWindowView(0, UiWindowView{ .Extent = { window.Width, window.Height } });
+#endif
+        }
+    };
+}
 
 GameModuleRun::GameModuleRun(const GameModuleRunSettings& settings)
 {
@@ -17,7 +39,7 @@ GameModuleRun::GameModuleRun(const GameModuleRunSettings& settings)
     EngineConfig config;
     GameConfigureContext configure{ .Config = config };
     Module.Instance->OnConfigure(configure);
-    if (settings.Headless)
+    if (settings.Window != GameModuleRunWindow::Configured)
         config.Window.GraphicsApi = WindowGraphicsApi::None;
     config.Runtime.ApplicationShell = false;
     config.Runtime.ContentRoots = { settings.ContentRoot };
@@ -36,6 +58,8 @@ GameModuleRun::GameModuleRun(const GameModuleRunSettings& settings)
         script.Add(line);
     Runtime.emplace(std::move(config));
     Runtime->SetStartupScript(std::move(script));
+    if (settings.Window == GameModuleRunWindow::StandIn)
+        Runtime->Schedule().Register<StandInWindow>().Host = &*Runtime;
 }
 
 GameModuleRun::~GameModuleRun()

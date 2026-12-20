@@ -1347,7 +1347,7 @@ configure_package_config_file(
     "${CMAKE_SOURCE_DIR}/cmake/SenchaConfig.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/SenchaConfig.cmake"
     INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/Sencha"
-    PATH_VARS CMAKE_INSTALL_BINDIR CMAKE_INSTALL_INCLUDEDIR)
+    PATH_VARS CMAKE_INSTALL_BINDIR CMAKE_INSTALL_DATADIR CMAKE_INSTALL_INCLUDEDIR)
 
 write_basic_package_version_file(
     "${CMAKE_CURRENT_BINARY_DIR}/SenchaConfigVersion.cmake"
@@ -1358,11 +1358,18 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/SenchaConfig.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/SenchaConfigVersion.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/SenchaGameModule.cmake"
+    "${CMAKE_SOURCE_DIR}/cmake/SenchaGameTests.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/SenchaComponentCodegen.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/ValidateComponentIndex.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/SenchaShaders.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/EmbedSpirv.cmake"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/Sencha")
+# The checks a game runs over its own source (docs/code-checks.md).
+install(PROGRAMS
+    "${CMAKE_SOURCE_DIR}/scripts/check_complexity.py"
+    "${CMAKE_SOURCE_DIR}/scripts/function_catalogue.py"
+    "${CMAKE_SOURCE_DIR}/scripts/report_special_cases.py"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/sencha/code-checks")
 install(FILES ${_engine_module_shaders}
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/sencha/shaders")
 
