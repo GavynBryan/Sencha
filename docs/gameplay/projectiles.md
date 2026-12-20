@@ -128,8 +128,8 @@ tick flies on from the other aperture, meeting, striking and splashing there.
 One link a tick: past one, the rest of the tick flies on, but stops in front of
 any other aperture it would reach, to cross it on the next tick, as a character
 does, and a tick that ends on the exit's plane ends in front of it
-(`docs/zone/links.md`, "Far from the world's origin"); a refused one leaves the rest of the tick to fly straight, every aperture
-solid to it. Whether it may
+(`docs/zone/links.md`, "Far from the world's origin"); a refused one leaves the
+rest of the tick to fly straight, every aperture solid to it. Whether it may
 cross is `AdmitCrossing` (`docs/zone/links.md`, "Who may cross"), which no
 crossing rule claims a projectile for: any valid link whose `Directions` let it
 in and whose far zone is in the Physics set. It stays stored where it was

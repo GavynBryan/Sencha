@@ -127,16 +127,29 @@ at 4 km, 0.49 mm at 8 km (`PositionSpacing`, `math/PositionSpacing.h`). A point
 computed to stand on an aperture's plane reads up to 1.75 of those off it once
 stored, in front or behind: half a spacing on each axis, so up to 0.87 along the
 normal, once for the point and once for the step that places it.
-`ApertureReadBackError` rounds that up to two.
+`ApertureReadBackError` rounds that up to two, taken at the farthest coordinate
+the rectangle reaches: the sum of the half extents added to the origin's
+coordinate bounds every coordinate on it, whatever its tilt.
 
 What must be *in front* of a plane is therefore put `ApertureStandOff` in front
-of it: the larger of `PlaneSide` and the read-back error. It is `PlaneSide`
-within about 500 m of the origin, 0.5 mm at 4 km and 1 mm at 8 km. That is where a
-refused centre is held, where a rest of a tick stops at a second aperture, and
-where a projectile is put when its tick ends so close past an exit that its
-stored position reads as behind it. Read as behind a plane, the next sweep would
-find no crossing from the front: it would fly on behind the aperture, or strike
-the wall the aperture is set on.
+of it: the larger of `PlaneSide` and the read-back error. For a door-sized
+opening it is `PlaneSide` within about 500 m of the origin, 0.5 mm at 4 km and
+1 mm at 8 km. That is where a refused centre is held, where a rest of a tick
+stops at a second aperture, and where a projectile is put when its tick ends so
+close past an exit that its stored position reads as behind it. Read as behind a
+plane, the next sweep would find no crossing from the front: it would fly on
+behind the aperture, or strike the wall the aperture is set on.
+
+The read-back error is a distance along the normal, so a bolt that reaches a
+second aperture stops short of it by that error over the cosine of the angle it
+arrives at off head on: the stop grows the more obliquely it arrives. That moves
+such a stop by under a millimetre within 500 m too: at 300 m the error is 0.06
+mm, and from about 52 degrees off it exceeds `PlaneSide`. Arriving almost edge
+on, the stop reaches back past the start of the rest of the tick, the rest is
+dropped, and the next tick crosses.
+
+The renderer's `PositionRoundingMetres` (`docs/renderer/linked-views.md`) is
+eight of the same spacings, taken at 200 m from the origin at least.
 
 Everything here holds to 4 km from the origin on every axis, at any tilt and
 with one end far or both, and is tested to 8 km. Against the same run at the
@@ -156,9 +169,9 @@ before it reaches the opening. Slow enough, that can make it cross a tick sooner
 later, and the exit then places it up to 6 cm from where the other tick would
 have, as it does at the origin for a start 5 mm nearer. One that leaves along the
 side of an exit is held back by its edge on some ticks, at the origin too, and
-rounding picks which: it ends within a tick's travel of the same place. The mapping adds two
-positions of the apertures' own size, so its image is off by a few spacings at
-the farther end. Particles cross the same apertures as at the origin, and on
+rounding picks which: it ends within a tick's travel of the same place. The
+mapping adds two positions of the apertures' own size, so its image is off by a
+few spacings at the farther end. Particles cross the same apertures as at the origin, and on
 workers exactly as on one thread.
 
 Past 8 km nothing is tested. The stand-off grows with the spacing, so which side
