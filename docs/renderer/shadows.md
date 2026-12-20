@@ -94,6 +94,7 @@ ApplyHysteresisAndSteals
 ApplyPointHysteresisAndSteals
 ScheduleViews         pick this frame's views under the shared budget
 BuildGrants           publish (light index -> slot) for slots with usable content
+UpdateLightImages     serve lights carried through links out of what is left
 ```
 
 Then `ApplyGrants(lights)` writes `ShadowIndex` onto the granted lights and
@@ -125,6 +126,33 @@ size) frees the old allocation and re-acquires through the downgrade chain, then
 marks the slot never-rendered: the old tile's contents are meaningless in a
 differently placed rect. Freeing first is what guarantees the downgrade chain
 terminates in a fit.
+
+### Lights carried through links
+
+The image of a shadowed light carried through a link ([linked-lights.md](linked-lights.md#shadows))
+is drawn as one view into one tile of the spot atlas, whatever the type of its light. It
+uses the spot pool's slot records, atlas, view budget, failure path and scheduling, but
+every ordinary light comes first: what the two pools do in a frame is what they would have
+done had no image asked.
+
+`Update` keeps to that by working in order. It frees the images' tiles, runs the sequence above for
+the two pools as if there were no images, and then, for the images' requests, strongest first:
+
+1. takes back each image's own tile where it was, if no ordinary light took its record or
+   its place in the atlas (`ShadowAtlasAllocator::Reallocate`), so its map need not be drawn again;
+2. marks stale the maps whose placing or casters changed;
+3. gives the rest the records and tiles still free, with the usual tier downgrade, within
+   `MaxSlots` for both kinds together;
+4. schedules their views with what the pools left of `MaxViewsPerFrame`.
+
+An image whose map has not been drawn, or that got no tile, is drawn unshadowed and counted
+as denied (`ShadowFrameStats::LightImages`). An image that is not asked for in a frame gives up its slot at once;
+an ordinary light that stops asking keeps its slot and its map until something needs the
+room. An image may take such a slot only when its light has not asked for
+`kStealOutscoredFrames` frames, so a light that a glance away hid for a moment finds its map again.
+
+`ScheduledViews` lists the images' views after the ordinary ones, marked by `CarriedThrough`,
+which tells the pass which casters to draw.
 
 ### Update policies
 

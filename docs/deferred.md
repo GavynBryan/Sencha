@@ -2781,6 +2781,18 @@ described in `docs/navigation/runtime.md`, "Agents".
   the editor's composition, waiting on its shadow work, with the selection,
   carried camera and surface pass the runtime uses.
 
+## A caster cut by two links at once
+
+- **What:** a shadow caster holds one clip plane. The half of a mesh straddling one link that also
+  reaches behind the aperture of a second, lit one is cut at the second alone in the shadow of the light
+  the second carries, so for that light the part beyond the first link's plane casts as well.
+- **Where:** `CutWhereItReachesBehind` (`engine/src/render/LightImageCasters.cpp`) and
+  `ShadowCasterItem::ClipPlane`; the instance data holds the plane in the matrix's bottom row, which has no
+  room for a second.
+- **Consumer:** two links close enough for one body to stand in both, the second carrying live light.
+- **Trigger:** such a level, with the wrong shadow seen in it. A second plane needs wider instance data
+  in the clipped pipelines, which linked views would then share.
+
 ## Cheaper light images
 
 - **What:** every fragment a view shades runs the range test for each of the view's

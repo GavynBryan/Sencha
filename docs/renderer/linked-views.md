@@ -232,6 +232,11 @@ denied request. With only the main view the pipeline skips the merge and runs
 the direct update and `ApplyGrants`, which the merged path reproduces exactly
 for one view (`ViewShadowRequests.OneViewIsGrantedExactlyAsTheDirectUpdate`).
 
+The shadows of lights carried through links are merged beside them: each image once, at the
+highest score any view gives it, the best `render.light_images.max_shadowed` of them asked
+for after every other light ([linked-lights.md](linked-lights.md#shadows)). A frame whose
+main view draws such an image takes the merged path even with no linked view.
+
 A shadow view whose recording fails (frame scratch exhausted) is revoked from
 every view's lights: the shadow feature hands `ShadowDepthPass` the linked
 views' light sets beside the main one.
@@ -684,6 +689,20 @@ if the figure's claim were broken.
   An opening identical to linked_head_on means the link's choice never reached the
   extraction or the shader; light on room B's back wall or outside the patch's straight
   edges means the aperture test is not applied.
+- `linked_light_shadows`: linked_light_through with room A's light casting shadows (and so room
+  A's own floor and wall shadowed), a blue post before the opening at x 0.6..1, z 5..5.4 and a
+  blue crate on room B's floor at x 38.8..39.6, z 3.2..4. Inside the lit patch the post's
+  shadow runs away from the opening right of centre, and the crate's away from the crate. A patch
+  with neither is the unshadowed image; one shadow missing means that room's casters are not drawn
+  or are cut away; a dark patch means a wall shadowed its own opening.
+- `linked_light_blocked`: From inside room B, at (45, 3.5, 5) looking down at the floor before the
+  far end, with a wall 7 m by 5 m standing between room A's light and the opening: the floor, block
+  and pillar lit by room B's light alone, with no patch from the link. A bright patch there is the
+  light leaking through the wall.
+- `linked_light_flush`: The flush end on the solid wall, carrying light, seen from its front at
+  (3, 2.6, -1.5), with a light of its own at (3.75, 3.6, 1.6) and a blue post before the opening:
+  room B's floor beyond it is lit but for the post's shadow. A dark floor means the solid wall the
+  end lies on shadowed the opening.
 - `linked_cap_zero`: No view to spare: the opening shows the flat surface, a uniform
   dark colour. Room B in the opening means the cap is not applied.
 - `linked_half_scale`: head_on drawn into a half-size target: the same room B, softer. A
@@ -772,10 +791,10 @@ where the box's side faces drew the far side over the opening's reveal;
 
 The references were drawn before lights shone through links
 ([linked-lights.md](linked-lights.md)). A link carries live light only when set to, and
-only `light_through` sets it, so every other figure draws no light image and is
+only the `light_*` figures set it, so every other figure draws no light image and is
 unchanged. Each room's light stands in front of its end of the link in most figures: set
 on any of them, the far room would gain a patch of light in front of the opening only,
-sharp at the opening's outline and unshadowed.
+sharp at the opening's outline, and unshadowed by room A, whose light casts none.
 
 ## Demo
 

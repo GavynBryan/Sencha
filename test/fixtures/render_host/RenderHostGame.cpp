@@ -493,17 +493,22 @@ constexpr LinkFigureEnd kFlatOnTheWall{ Vec3d{ 3.75f, 2.0f, 4.0f }, 0.0f };
 // Its back to the eyes of the figures in the open.
 constexpr LinkFigureEnd kFacingAway{ Vec3d{ 60.0f, 60.0f, 0.0f }, -90.0f };
 
+std::vector<LinkFigureLink> CarryingLiveLight(std::vector<LinkFigureLink> links)
+{
+    for (LinkFigureLink& link : links)
+        link.CarriesLiveLight = true;
+    return links;
+}
+
 std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
 {
     if (name == "head_on" || name == "lifecycle")
         return { { kInTheOpening, kIntoRoomB } };
     // head_on carrying room A's light through to room B.
-    if (name == "light_through")
-    {
-        std::vector<LinkFigureLink> links = LinksOfFigure("head_on");
-        links.front().CarriesLiveLight = true;
-        return links;
-    }
+    if (name == "light_through" || name == "light_shadows" || name == "light_blocked")
+        return CarryingLiveLight(LinksOfFigure("head_on"));
+    if (name == "light_flush")
+        return CarryingLiveLight(LinksOfFigure("flush"));
     // Turned 40 degrees from head on, so the carried eye turns with it; seen from
     // the camera about 77 degrees off its normal.
     if (name == "oblique")
@@ -581,6 +586,36 @@ std::optional<WallPlacement> WallOfFigure(std::string_view name)
     return std::nullopt;
 }
 
+struct BoxPlacement
+{
+    Vec3d Centre;
+    Vec3d Size;
+};
+
+// What the figures of carried light's shadows add: boxes to cast them, and lights that do.
+struct LightShadowPlacement
+{
+    std::vector<BoxPlacement> Boxes;
+    // Placed with the figure; without one the level's own lights are made to cast shadows.
+    std::optional<Vec3d> Light;
+};
+
+std::optional<LightShadowPlacement> LightShadowsOfFigure(std::string_view name)
+{
+    // A post between room A's light and the opening, and a crate on room B's floor.
+    if (name == "light_shadows")
+        return LightShadowPlacement{ .Boxes = { { Vec3d{ 0.8f, 1.2f, 5.2f }, Vec3d{ 0.4f, 2.4f, 0.4f } },
+                                                { Vec3d{ 39.2f, 0.4f, 3.6f }, Vec3d{ 0.8f, 0.8f, 0.8f } } } };
+    // A wall across everything between room A's light and the opening.
+    if (name == "light_blocked")
+        return LightShadowPlacement{ .Boxes = { { Vec3d{ 0.0f, 2.5f, 5.4f }, Vec3d{ 7.0f, 5.0f, 0.2f } } } };
+    // A light of its own on the side of the solid wall the end lies on, and a post before it.
+    if (name == "light_flush")
+        return LightShadowPlacement{ .Boxes = { { Vec3d{ 4.3f, 1.2f, 3.2f }, Vec3d{ 0.3f, 2.4f, 0.3f } } },
+                                     .Light = Vec3d{ 3.75f, 3.6f, 1.6f } };
+    return std::nullopt;
+}
+
 // The straddle figures' mover: a cube placed into its link's first end so a part of
 // it reaches through, turned so the cut crosses its faces.
 struct StraddlePlacement
@@ -618,7 +653,7 @@ struct LinkFigure
     bool Placed = false;
     std::vector<EntityId> Entities;
     std::uint64_t FramesPlaced = 0;
-    // The unit cube the straddle and wall figures draw, held until shutdown.
+    // The unit cube the figures' boxes draw, held until shutdown.
     StaticMeshHandle CubeMesh;
     MaterialSetHandle CubeMaterials;
     // Point lights shared out between the two ends of the figure's first link.
@@ -704,6 +739,8 @@ struct LinkFigureSystem
             PlaceStraddlingBox(world, zone->Partition, *straddle);
         if (const std::optional<WallPlacement> wall = WallOfFigure(Figure.Name))
             PlaceWall(world, zone->Partition, PoseOf(LinksOfFigure(Figure.Name).front().A), *wall);
+        if (const std::optional<LightShadowPlacement> shadows = LightShadowsOfFigure(Figure.Name))
+            PlaceLightShadows(world, zone->Partition, *shadows);
         PlaceLights(world, zone->Partition);
         Figure.Placed = true;
     }
@@ -732,7 +769,38 @@ struct LinkFigureSystem
         }
     }
 
+    void PlaceLightShadows(World& world, StoragePartitionId partition, const LightShadowPlacement& placement)
+    {
+        for (const BoxPlacement& box : placement.Boxes)
+            PlaceLevelBox(world, partition, Transform3f{ box.Centre, Quatf::Identity(), box.Size });
+        if (!placement.Light.has_value())
+        {
+            Query<Write<PointLightComponent>> lights(world);
+            lights.ForEachChunk([](auto& view) {
+                for (PointLightComponent& light : view.template Write<PointLightComponent>())
+                    light.CastShadows = true;
+            });
+            return;
+        }
+        const Transform3f pose{ *placement.Light, Quatf::Identity(), Vec3d::One() };
+        const EntityId light = world.CreateEntity(partition);
+        world.AddComponent<LocalTransform>(light, LocalTransform{ pose });
+        world.AddComponent<WorldTransform>(light, WorldTransform{ pose });
+        world.AddComponent<PointLightComponent>(
+            light, PointLightComponent{ .Intensity = 30.0f, .Range = 14.0f, .CastShadows = true });
+        Figure.Entities.push_back(light);
+    }
+
     // Level geometry: a mesh with no history, which nothing carries through a link.
+    void PlaceLevelBox(World& world, StoragePartitionId partition, const Transform3f& pose)
+    {
+        const EntityId box = world.CreateEntity(partition);
+        world.AddComponent<LocalTransform>(box, LocalTransform{ pose });
+        world.AddComponent<WorldTransform>(box, WorldTransform{ pose });
+        Figure.Entities.push_back(box);
+        DrawAsCube(world, box);
+    }
+
     void PlaceWall(World& world, StoragePartitionId partition, const Transform3f& end, const WallPlacement& placement)
     {
         constexpr float kThickness = 0.3f;
@@ -740,11 +808,7 @@ struct LinkFigureSystem
         pose.Position =
             end.TransformPoint(Vec3d{ placement.Aside.X, placement.Aside.Y, 0.5f * kThickness - placement.InFront });
         pose.Scale = Vec3d{ placement.Size.X, placement.Size.Y, kThickness };
-        const EntityId wall = world.CreateEntity(partition);
-        world.AddComponent<LocalTransform>(wall, LocalTransform{ pose });
-        world.AddComponent<WorldTransform>(wall, WorldTransform{ pose });
-        Figure.Entities.push_back(wall);
-        DrawAsCube(world, wall);
+        PlaceLevelBox(world, partition, pose);
     }
 
     // A cube on a root with pose history, which is what a mover is.
@@ -771,9 +835,12 @@ struct LinkFigureSystem
                                                                      kFigureBoxMaterial, Figure.Name);
             return;
         }
-        Figure.CubeMesh =
-            assets.StaticMeshes->CreateFromData("render_host/figure_cube", StaticMeshPrimitives::BuildCube(1.0f));
-        Figure.CubeMaterials = assets.MaterialSets.Acquire(std::span(&material, 1));
+        if (!Figure.CubeMesh.IsValid())
+        {
+            Figure.CubeMesh =
+                assets.StaticMeshes->CreateFromData("render_host/figure_cube", StaticMeshPrimitives::BuildCube(1.0f));
+            Figure.CubeMaterials = assets.MaterialSets.Acquire(std::span(&material, 1));
+        }
         world.AddComponent<StaticMeshComponent>(
             entity, StaticMeshComponent{ .Mesh = Figure.CubeMesh, .Materials = Figure.CubeMaterials });
     }
@@ -1007,7 +1074,7 @@ public:
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
                     "one_pixel, full_screen, exit_plane, link_through_link, corridor, particles, far_shadow, lifecycle, flush, "
                     "straddle_head_on, straddle_oblique, clear_of_head_on, own_body_head_on, own_body_exit_in_sight, arch, "
-                    "light_through, flush_far, straddle_flush, free_wall, free_wall_far_out, free_wall_proud, free_wall_sunk). "
+                    "light_through, light_shadows, light_blocked, light_flush, flush_far, straddle_flush, free_wall, free_wall_far_out, free_wall_proud, free_wall_sunk). "
                     "Empty places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },

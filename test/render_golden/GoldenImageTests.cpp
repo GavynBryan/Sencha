@@ -835,6 +835,24 @@ TEST(GoldenImage, ALinkThatCarriesLiveLightLightsItsFarSide)
                  .ExtraArgs = "+set render_host.link light_through" });
 }
 
+TEST(GoldenImage, ALightCarriedThroughALinkCastsTheShadowsOfBothRooms)
+{
+    CheckScene({ .Name = "linked_light_shadows", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link light_shadows" });
+}
+
+TEST(GoldenImage, AWallBeforeALinkKeepsTheLightBehindItOutOfTheFarRoom)
+{
+    CheckScene({ .Name = "linked_light_blocked", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link light_blocked +set render_host.camera.pose 45,3.5,5,61,-26" });
+}
+
+TEST(GoldenImage, AnOpeningOnASolidWallLetsAShadowedLightThrough)
+{
+    CheckScene({ .Name = "linked_light_flush", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link light_flush +set render_host.camera.pose 3,2.6,-1.5,180,-5" });
+}
+
 TEST(GoldenImage, ALinkPastTheViewCapShowsTheFlatSurface)
 {
     CheckScene({ .Name = "linked_cap_zero", .Map = "levels/golden_linked_views",
