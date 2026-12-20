@@ -3068,7 +3068,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a character kept from crossing an opening in a floor is put on the rim
   (`NearestRoomOnRim`). When no side of the rim has room for the capsule, as with an opening that
   fills the whole floor of a shaft and a blocked far side, it is held at the plane
-  instead: the centre stays `PlaneSide` in front of it, the lower half of the capsule in the
+  instead: the centre stays `ApertureStandOff` in front of it, the lower half of the capsule in the
   opening, with nothing under it. It does not cross, sink or jitter, and a jump or a push
   against the wall ends the same way
   (`FloorOpening.WithNoSideOfTheRimToStandOnTheCharacterIsHeldAtThePlane`), but it stands on

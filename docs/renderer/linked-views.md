@@ -426,8 +426,8 @@ the surface from the opening's corners, each rounded to a float. `PositionRoundi
 
 - what it measures: the farthest coordinate of the opening from the world's origin, taken as at least
   200 m so the wall's own corners (up to 200 m from the origin) are covered;
-- how big: eight float spacings (`kMarginInFloatSpacings`) at that coordinate, 0.12 mm at 200 m, 1 mm
-  at 2 km, 2 mm at 4 km;
+- how big: eight float spacings (`kMarginInFloatSpacings`, `StoredNumberSpacing`) at that coordinate,
+  0.12 mm at 200 m, 1 mm at 2 km, 2 mm at 4 km;
 - why: a position is rounded at each of the three steps, and the margin is what they can differ by
   with room to spare
   (`OpeningCut.CutsAllTheWallInsideAnOpeningAndNoneAtTheEdgeOfItsSurface`).
