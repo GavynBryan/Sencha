@@ -3,6 +3,7 @@
 #include <core/logging/LoggingProvider.h>
 #include <core/logging/RepeatedFailureLog.h>
 
+#include <physics/BodiesAtApertures.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/CollisionShapeCache.h>
 #include <physics/JointBinding.h>
@@ -39,6 +40,7 @@ public:
     {
         return Bodies;
     }
+    [[nodiscard]] BodiesAtApertures& GetBodiesAtApertures() { return AtApertures; }
     [[nodiscard]] const JointBinding& GetJoints() const { return Joints; }
     [[nodiscard]] const VehicleBinding& GetVehicles() const { return Vehicles; }
     // Must outlive this.
@@ -59,6 +61,7 @@ private:
     JointBinding Joints;
     // Before the movers that read it, and removed before the world it builds bodies in.
     LocalCollisionSets CollisionSets;
+    BodiesAtApertures AtApertures;
     CharacterMoverPool Characters;
     int CollisionSteps = 1;
     Logger* Log = nullptr;

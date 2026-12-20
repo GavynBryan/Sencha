@@ -1711,12 +1711,15 @@ int Engine::Run(Game& game)
                 .Movers = physics != nullptr ? &physics->GetCharacterMovers() : nullptr,
                 .Physics = physics != nullptr ? &physics->GetSimulation() : nullptr,
                 .Bodies = physics != nullptr ? &physics->GetRigidBodies() : nullptr,
+                .AtApertures = physics != nullptr ? &physics->GetBodiesAtApertures() : nullptr,
                 .Responses = EngineSystems.Get<ResponsesSystem>(),
                 .Streaming = [this] { return WorldStreaming(); },
                 .Console = &console.Registry(),
                 .Log = &LoggingState.GetLogger<LinkTraversalSystem>(),
             });
         EngineSystems.After<LinkTraversalSystem, ResolvedLinksSystem>();
+        if (physics != nullptr)
+            EngineSystems.After<LinkTraversalSystem, PhysicsStepSystem>();
         if (EngineSystems.Has<CharacterControllerSystem>())
             EngineSystems.After<LinkTraversalSystem, CharacterControllerSystem>();
         if (EngineSystems.Has<SensorOverlapSystem>())

@@ -1089,6 +1089,50 @@ outranks a client whose own participation would have let it through.
   losses, rescues and characters put on a floor opening's rim. `LocalCollisionSets::Stats` holds the sets' counters
   (`docs/physics/local-collision.md`, "Limits").
 
+## Bodies
+
+A dynamic body crosses whole, when its centre of mass passes an aperture from in front
+(`CrossSweptBodies`, `app/BodyLinkCrossing.h`). Its velocity and spin turn with the link
+and so does the body: unlike a character, nothing stands it up.
+
+Each step, `PhysicsStepSystem` gives the bodies near the apertures being watched their
+static collision, steps, and records where each centre of mass went
+(`BodiesAtApertures`, `docs/physics/local-collision.md`, "Who meets a set").
+`LinkTraversalSystem` says which apertures those are once a frame, and after the step
+judges each sweep:
+
+- The first aperture the sweep passed from in front, resolved or waiting, is asked whether
+  the link takes the body, by the same admission as a character ("Who may cross").
+- One it takes goes through `RelocateThroughLink`, so the zone it stands in, its recent
+  exit and its drawn history follow the same rules. It comes out at least a stand-off
+  (`ApertureStandOff`) in front of the exit, and stops in front of a second aperture the
+  rest of the step reaches: one hop a tick.
+- One it does not take is moved back until its centre is in front of the plane and loses
+  the velocity that took it there. The level is solid to it at an aperture that refuses it
+  for good, so this is for a doorway with nothing in it, and for a far zone that is not
+  there yet.
+
+Nothing about a body in an opening is saved or sent. One loaded halfway through an
+opening finds it again from where it stands.
+
+A body that came out of an end that lets nothing in keeps that opening until it is clear
+of it.
+
+What does not cross yet:
+
+- A body that a joint, a vehicle, a driven pose (a carried prop) or a parent holds meets the
+  aperture as a wall. One that is picked up while it stands in an opening is put in front.
+- Between the near side and the far side of one opening, moving things do not meet: a
+  crate halfway through passes through what moves on the far side until it has crossed, and
+  may come out overlapping it.
+
+`world.links.traversal` prints how many bodies stand in an opening, crossed, were put in
+front and were held, by reason (`BodyCrossingStats`).
+
+With no link resolved nothing is looked for. Otherwise each step costs one box query of the
+broad phase for each watched aperture, and for each dynamic body it finds the choice a
+character's sweep makes.
+
 ## Queries through a link
 
 `RaycastThroughLinks` and `SweepShapeThroughLinks` (`physics/LinkedPhysicsQueries.h`)

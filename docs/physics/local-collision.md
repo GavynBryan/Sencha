@@ -108,9 +108,25 @@ moving bodies, characters and triggers are met as before.
   A query heading into an end that lets nothing in meets the level's there; a
   character's choice does not ask which way the link runs.
 - **Bodies.** `PhysicsWorld::SetBodyStaticCollision`, kept until changed
-  (`docs/physics/rigid-bodies.md`, "Static collision"). Nothing chooses a set for a body
-  yet (plan Stage 7). What does must choose again after `BuildPending`, since a
-  rebuild removes the old set.
+  (`docs/physics/rigid-bodies.md`, "Static collision"). `BodiesAtApertures`
+  (`physics/BodiesAtApertures.h`), a member of `PhysicsStepSystem`, chooses for every
+  dynamic body near an aperture before each step, with the same `Choose` a character's
+  pool asks. It chooses after `BuildPending`, since a rebuild removes the old set.
+  The box it gives is the body's bounds over the step, grown by half a metre
+  (`BodiesAtApertures::Ahead`), so that a body something strikes in the step finds the
+  opening there. A body stays with the aperture it stands in while that box reaches it
+  from in front. One whose opening goes away, with its link or by closing to it, is moved
+  straight out until all of it is in front of the plane.
+  A body held by a joint, a vehicle, a driven pose or a parent is given the level's, so
+  an aperture is solid to it.
+
+What names a set reaches behind the aperture's plane only through the opening, so the
+part of it there is on the far side of the link and not in the room behind the wall.
+The set's body carries its plane (`BodyDesc::Opening`), and a contact behind it between
+such a body and another that names a different source is refused
+(`BodyContactListener::OnContactValidate`). Two bodies in one opening still meet. A
+character whose centre is behind the plane passes through the body altogether.
+Rays and sweeps in the room behind still strike it there (`docs/deferred.md`).
 
 ## Hits on a set
 
@@ -198,6 +214,10 @@ finds a surface across the aperture's centre between `CollisionCut` and
 link is built as it is, `LocalCollisionStats::EmbeddedApertures` counts it, and a
 warning names the link and side once. The cook's link validation
 (`ValidateAuthoredLinks`) holds no static geometry, so it cannot judge this.
+
+A body larger than the reach asks for what it needs as a character does, in whole metres
+so that one coming nearer does not have the sets built at every step, and the sets are
+built again before that same step.
 
 A floor that ends short of its aperture's plane leaves a gap as wide as it is short: a set
 joins what reaches the plane, and fills in nothing.

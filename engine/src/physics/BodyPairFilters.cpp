@@ -3,6 +3,8 @@
 #include "PhysicsWorldImpl.h"
 #include "StaticCollisionFilter.h"
 
+#include <math/geometry/3d/ApertureFrame.h>
+
 #include <Jolt/Physics/Body/BodyLock.h>
 
 #include <algorithm>
@@ -158,9 +160,21 @@ void BodyPairFilters::NoteChannels(PhysicsBodyId body, CollisionFilter channels,
         FilterFor(body).HasOwnChannels = true;
 }
 
-void BodyPairFilters::AddLocalSet(PhysicsBodyId body)
+void BodyPairFilters::AddLocalSet(PhysicsBodyId body, const std::optional<Plane>& opening)
 {
-    FilterFor(body).IsLocalSet = true;
+    BodyPairFilter& filter = FilterFor(body);
+    filter.IsLocalSet = true;
+    filter.Opening = opening;
+}
+
+bool BodyPairFilters::ReachesThroughItsOpening(PhysicsBodyId body, StaticCollisionSource other,
+                                               const Vec3d& point) const
+{
+    const StaticCollisionSource named = StaticCollisionOf(body);
+    if (!named.UsesLocalSet || named == other)
+        return false;
+    const BodyPairFilter* set = FilterOf(named.LocalSet);
+    return set != nullptr && set->Opening && set->Opening->SignedDistanceTo(point) < -ApertureTolerance::CollisionCut;
 }
 
 std::vector<PhysicsBodyId> BodyPairFilters::Forget(PhysicsBodyId body)

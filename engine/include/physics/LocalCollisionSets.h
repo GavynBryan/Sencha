@@ -55,8 +55,8 @@ struct LocalCollisionChoice
     const ApertureFrame* FloorOpening = nullptr;
 };
 
-// Whether the aperture is closed to whoever is choosing. Asked only of one in a floor.
-using ApertureClosed = std::function<bool(LocalCollisionKey)>;
+// Whether the aperture is closed to whoever is choosing, which then passes over it.
+using ApertureClosed = std::function<bool(LocalCollisionKey, const ApertureFrame&)>;
 
 struct LocalCollisionStats
 {
@@ -150,7 +150,7 @@ public:
     [[nodiscard]] std::size_t BuiltLinks() const;
 
     // The set at the aperture a crossing holds it at, else at the first in link order it reaches
-    // from in front, passing over one in a floor that `closed` names; else the level's
+    // from in front, passing over any that `closed` names; else the level's
     // (docs/physics/local-collision.md).
     [[nodiscard]] LocalCollisionChoice Choose(std::optional<LocalCollisionKey> held,
                                               const LocalCollisionMotion& motion,

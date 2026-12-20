@@ -12,6 +12,7 @@
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/Plane.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsConstraintTypes.h>
 #include <physics/PhysicsContacts.h>
@@ -89,6 +90,10 @@ struct BodyDesc
     // For a MeshShape from CollisionShapeCache::BuildMesh, one per triangle in the
     // order it was built from: a hit on a triangle reports its source, not UserData.
     std::span<const TriangleSource> TriangleSources{};
+    // For a LocalCollision body: the plane its opening lies in, facing out of it. What names the
+    // set reaches behind that plane only through the opening, so it passes through what moves
+    // there unless that names the set too.
+    std::optional<Plane> Opening{};
     // Empty takes DefaultCollisionFilter(Motion).
     std::optional<CollisionFilter> Collision{};
 };
@@ -204,6 +209,9 @@ public:
     // On no channel for a body not in the world.
     [[nodiscard]] CollisionFilter GetCollisionFilter(PhysicsBodyId id) const;
 
+    // The dynamic bodies, asleep or awake, whose bounds meet the world box `box`, appended to `out`.
+    void CollectDynamicBodies(const Aabb3d& box, std::vector<PhysicsBodyId>& out);
+
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
 
     // The triangles of every solid static body's shape that may meet the world
@@ -227,6 +235,8 @@ public:
     // Removing a body removes the constraints it is in.
     void RemoveConstraint(PhysicsConstraintId id);
     [[nodiscard]] bool IsConstraintValid(PhysicsConstraintId id) const;
+    // Whether a joint, a vehicle or a driven pose holds the body.
+    [[nodiscard]] bool IsConstrained(PhysicsBodyId id) const;
 
     // Joints. Making or removing one wakes both bodies, which still collide unless the pair
     // is excluded (docs/physics/rigid-bodies.md, "Joints").

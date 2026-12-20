@@ -386,6 +386,7 @@ bool LocalCollisionSets::MakeSet(Side& side, const SourcedTriangles& triangles)
     desc.Layer = CollisionLayer::LocalCollision;
     desc.UserData = PackEntity(EntityId{});
     desc.TriangleSources = triangles.Sources;
+    desc.Opening = Plane::FromNormalAndPoint(side.Frame.Normal, side.Frame.Origin);
     side.Body = side.Shape.IsValid() ? Physics.AddBody(desc) : PhysicsBodyId{};
     return side.Body.IsValid();
 }
@@ -527,9 +528,7 @@ LocalCollisionChoice LocalCollisionSets::Choose(std::optional<LocalCollisionKey>
                                                 const LocalCollisionMotion& motion,
                                                 const ApertureClosed& closed) const
 {
-    const auto isClosed = [&](const ApertureFrame& frame, LocalCollisionKey at) {
-        return closed && ApertureFacesUp(frame, motion.Up) && closed(at);
-    };
+    const auto isClosed = [&](const ApertureFrame& frame, LocalCollisionKey at) { return closed && closed(at, frame); };
     const auto use = [&](const Entry& entry, const Side& side, LocalCollisionKey at) {
         if (!BoxWithinApertureReach(side.Frame, motion.Probed, entry.Reach))
             return LocalCollisionChoice{ .At = at, .BeyondReach = true };

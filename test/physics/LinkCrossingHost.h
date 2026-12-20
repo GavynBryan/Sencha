@@ -21,6 +21,7 @@
 #include <movement/MovementRegistration.h>
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/LinkCrossing.h>
+#include <physics/BodiesAtApertures.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/CollisionShapeCache.h>
 #include <physics/LocalCollisionSets.h>
@@ -28,10 +29,14 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
+#include <physics/components/Collider.h>
+#include <physics/components/PhysicsBodyLink.h>
+#include <physics/components/RigidBody.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
+#include <world/WorldGravity.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/relocation/RelocationRules.h>
@@ -74,6 +79,7 @@ namespace LinkCrossingTest
             , Runtime(Schema)
             , Physics(physicsConfig)
             , Sets(Physics, Shapes)
+            , AtApertures(Physics, Sets)
             , Movers(Physics, &Sets)
             , Bodies(Physics)
             , Lines(Logging.AddSink<CapturedLog>())
@@ -95,6 +101,7 @@ namespace LinkCrossingTest
             services.Movers = &Movers;
             services.Physics = &Physics;
             services.Bodies = &Bodies;
+            services.AtApertures = &AtApertures;
             services.Console = &Console;
             services.Log = &Logging.GetLogger<LinkTraversalSystem>();
             return services;
@@ -149,6 +156,7 @@ namespace LinkCrossingTest
         {
             Runtime.Entities().GetResource<ResolvedLinks>().Update(Runtime);
             Traversal.ReconcileLocalCollision();
+            Traversal.WatchBodies();
         }
 
         // A frame before its ticks as the engine runs it: both link systems' PreSimulate, in the engine's order.
@@ -247,6 +255,40 @@ namespace LinkCrossingTest
             Traversal.RescueStranded();
         }
 
+        // A dynamic body in the room's zone.
+        EntityId Body(const CollisionShape& shape, const Transform3f& pose, const RigidBody& body, ZoneId zone)
+        {
+            World& world = Runtime.Entities();
+            const EntityId entity = world.CreateEntity(PartitionOf(zone));
+            world.AddComponent<LocalTransform>(entity, LocalTransform{ pose });
+            world.AddComponent<WorldTransform>(entity, WorldTransform{ pose });
+            world.AddComponent<Collider>(entity, Collider{ shape });
+            world.AddComponent<RigidBody>(entity, body);
+            return entity;
+        }
+
+        // One physics step in the order PhysicsStepSystem takes it, then the crossings it made.
+        void StepBodies()
+        {
+            World& world = Runtime.Entities();
+            Physics.SetGravity(GravityOf(world).Acceleration());
+            Bodies.SyncToPhysics(world, Partitions, kDt);
+            (void)Sets.BuildPending();
+            AtApertures.BeforeStep(world, kDt);
+            Physics.Step(kDt);
+            Bodies.SyncFromPhysics(world, Partitions);
+            AtApertures.AfterStep();
+            Traversal.CrossBodies();
+            Traversal.Drain();
+        }
+
+        PhysicsBodyId BodyOf(EntityId entity)
+        {
+            return std::as_const(Runtime.Entities()).TryGet<PhysicsBodyLink>(entity)->Body;
+        }
+
+        Vec3d VelocityOf(EntityId entity) { return Physics.GetLinearVelocity(BodyOf(entity)); }
+
         Vec3d Centre(EntityId character)
         {
             return std::as_const(Runtime.Entities()).TryGet<LocalTransform>(character)->Value.Position;
@@ -257,6 +299,7 @@ namespace LinkCrossingTest
         CollisionShapeCache Shapes;
         PhysicsWorld Physics;
         LocalCollisionSets Sets;
+        BodiesAtApertures AtApertures;
         CharacterMoverPool Movers;
         RigidBodyBinding Bodies;
         LoggingProvider Logging;

@@ -10,6 +10,7 @@ PhysicsStepSystem::PhysicsStepSystem()
     , Vehicles(Simulation)
     , Joints(Simulation)
     , CollisionSets(Simulation, Shapes)
+    , AtApertures(Simulation, CollisionSets)
     , Characters(Simulation, &CollisionSets)
 {
     Simulation.SetShapeCache(&Shapes);
@@ -50,11 +51,13 @@ void PhysicsStepSystem::Physics(PhysicsContext& ctx)
     Joints.SyncToPhysics(ctx.Entities, ctx.Partitions, Bodies.BodySetVersion());
     ReportBeyondReach();
     (void)CollisionSets.BuildPending();
+    AtApertures.BeforeStep(ctx.Entities, dt);
     Simulation.Step(dt, CollisionSteps);
     ReportCapacityFailures();
     Bodies.SyncFromPhysics(ctx.Entities, ctx.Partitions);
     Vehicles.SyncFromPhysics(ctx.Entities, ctx.Partitions);
     Joints.SyncFromPhysics(ctx.Entities);
+    AtApertures.AfterStep();
 }
 
 void PhysicsStepSystem::ReportCapacityFailures()
