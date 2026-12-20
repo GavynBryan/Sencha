@@ -250,11 +250,13 @@ private:
 [[nodiscard]] Aabb3d LocalCollisionReach(const ApertureFrame& frame, float margin = LocalCollisionSets::ReachMargin);
 
 // The triangles of the set at `near`: `nearTriangles` with the prism cut out,
-// joined to `farTriangles` in front of `far`, carried by `farToNear`. Each piece
-// keeps its triangle's source, marked carried when it came from `far`. Pure.
+// joined to `farTriangles` in front of `far`, turned by `farToNear`. Each list is
+// offsets from its own aperture's origin, and so is the set, so its pieces meet as
+// well far from the world's origin as at it. Each piece keeps its triangle's source,
+// marked carried when it came from `far`. Pure.
 [[nodiscard]] SourcedTriangles LocalCollisionTriangles(const SourcedTriangles& nearTriangles, const ApertureFrame& near,
                                                        const SourcedTriangles& farTriangles, const ApertureFrame& far,
-                                                       const Transform3f& farToNear,
+                                                       const Quatf& farToNear,
                                                        float margin = LocalCollisionSets::ReachMargin);
 
 // Whether `triangles` put a surface across the aperture's centre in front of its plane

@@ -12,6 +12,7 @@
 namespace
 {
     constexpr float kArea = 1.0e-4f;
+    constexpr float kFlush = 0.01f;
 
     float Area(const std::vector<Vec3d>& triangles)
     {
@@ -50,12 +51,17 @@ namespace
         return MakeApertureFrame(pose, Vec2d{ 1.0f, 1.0f });
     }
 
+    ApertureCut CutOf(const ApertureFrame& frame)
+    {
+        return { .Opening = frame, .WallOpening = frame, .Flush = kFlush, .OnASide = ApertureStandOff(frame) };
+    }
+
     ApertureFrame SquareFrame() { return MakeApertureFrame(Transform3f::Identity(), Vec2d{ 1.0f, 1.0f }); }
 }
 
 // The aperture is 2 x 2 m. Each triangle is given in its local coordinates; the
 // area kept is the triangle's area outside the removed prism.
-TEST(CutTrianglesBehindAperture, KeepsExactlyWhatLiesOutsideThePrismBehindThePlane)
+TEST(CutTrianglesAtAperture, KeepsExactlyWhatLiesOutsideThePrismAndWhatStandsClearInFront)
 {
     struct Case
     {
@@ -72,9 +78,19 @@ TEST(CutTrianglesBehindAperture, KeepsExactlyWhatLiesOutsideThePrismBehindThePla
         { "a wall behind, wider than the rectangle", { -3.0f, -3.0f, -0.1f }, { 9.0f, -3.0f, -0.1f },
           { -3.0f, 9.0f, -0.1f }, 72.0f - 4.0f },
         { "on the plane, inside the rectangle", { -0.5f, -0.5f, 0.0f }, { 0.5f, -0.5f, 0.0f }, { 0.0f, 0.5f, 0.0f },
-          0.5f },
+          0.0f },
+        { "a wall on the plane, wider than the rectangle", { -3.0f, -3.0f, 0.0f }, { 9.0f, -3.0f, 0.0f },
+          { -3.0f, 9.0f, 0.0f }, 72.0f - 4.0f },
+        { "a leaning wall, never past the flush depth inside", { -2.0f, -2.0f, -0.009f }, { 4.0f, -2.0f, 0.027f },
+          { -2.0f, 4.0f, -0.009f }, (18.0f - 4.0f) * std::hypot(1.0f, 0.006f) },
+        { "a trim just past the flush depth", { -0.5f, -0.5f, 0.011f }, { 0.5f, -0.5f, 0.011f },
+          { 0.0f, 0.5f, 0.011f }, 0.5f },
+        { "a floor through the plane, kept up to it", { 0.0f, 0.0f, -1.0f }, { 0.5f, 0.0f, -1.0f },
+          { 0.0f, 0.0f, 1.0f }, 0.0625f * 2.0f },
+        { "an end face reaching out by less than the flush depth", { 0.0f, -0.5f, 0.005f }, { 0.0f, 0.5f, 0.005f },
+          { 0.0f, 0.0f, -1.0f }, 0.0f },
         { "on a side of the prism, behind the plane", { 1.0f, -0.5f, -0.2f }, { 1.0f, 0.5f, -0.2f },
-          { 1.0f, 0.0f, -1.2f }, 0.5f },
+          { 1.0f, 0.0f, -1.2f }, 0.0f },
         { "behind the plane, beside the rectangle", { 1.5f, -0.5f, -0.5f }, { 2.5f, -0.5f, -0.5f },
           { 2.0f, 0.5f, -0.5f }, 0.5f },
     };
@@ -82,7 +98,7 @@ TEST(CutTrianglesBehindAperture, KeepsExactlyWhatLiesOutsideThePrismBehindThePla
         for (const Case& test : cases)
         {
             const std::vector<Vec3d> triangle{ At(frame, test.A), At(frame, test.B), At(frame, test.C) };
-            const std::vector<Vec3d> kept = CutTrianglesBehindAperture(triangle, frame);
+            const std::vector<Vec3d> kept = CutTrianglesAtAperture(triangle, CutOf(frame));
             ASSERT_EQ(kept.size() % 3, 0u) << test.Name;
             EXPECT_NEAR(Area(kept), test.Kept, kArea) << test.Name << ": nothing lost or doubled";
             for (std::size_t first = 0; first + 2 < kept.size(); first += 3)
@@ -93,7 +109,7 @@ TEST(CutTrianglesBehindAperture, KeepsExactlyWhatLiesOutsideThePrismBehindThePla
         }
 }
 
-TEST(CutTrianglesBehindAperture, ConservesTheAreaOfEveryTriangleOutsideThePrism)
+TEST(CutTrianglesAtAperture, ConservesTheAreaOfEveryTriangleOutsideThePrism)
 {
     const ApertureFrame frame = TurnedFrame();
     // A fan of triangles about the rectangle's corner, each crossing the plane and a side.
@@ -106,12 +122,12 @@ TEST(CutTrianglesBehindAperture, ConservesTheAreaOfEveryTriangleOutsideThePrism)
         triangles.push_back(At(frame, { 1.0f + 1.5f * std::cos(angle), 1.0f + 1.5f * std::sin(angle), -0.75f }));
         triangles.push_back(At(frame, { 1.0f + 1.5f * std::cos(next), 1.0f + 1.5f * std::sin(next), 0.75f }));
     }
-    const std::vector<Vec3d> kept = CutTrianglesBehindAperture(triangles, frame);
+    const std::vector<Vec3d> kept = CutTrianglesAtAperture(triangles, CutOf(frame));
 
     // Each triangle on its own gives the same pieces as in the list.
     float separately = 0.0f;
     for (std::size_t first = 0; first < triangles.size(); first += 3)
-        separately += Area(CutTrianglesBehindAperture(std::span(triangles).subspan(first, 3), frame));
+        separately += Area(CutTrianglesAtAperture(std::span(triangles).subspan(first, 3), CutOf(frame)));
     EXPECT_NEAR(Area(kept), separately, kArea);
     EXPECT_LT(Area(kept), Area(triangles)) << "some of the fan lies in the prism";
     EXPECT_GT(Area(kept), 0.5f * Area(triangles)) << "most of it does not";
@@ -138,6 +154,17 @@ TEST(ClipTriangles, KeepsThePartsOnAPlanesFront)
         const std::vector<Vec3d> kept = ClipTriangles(std::vector<Vec3d>{ test.A, test.B, test.C }, plane);
         EXPECT_NEAR(Area(kept), test.Kept, kArea) << test.Name;
     }
+}
+
+TEST(ClipTrianglesClearOf, DropsWhatComesNoFartherThanTheFlushDepth)
+{
+    const Plane plane = Plane::FromNormalAndPoint(Vec3d::Up(), Vec3d::Zero());
+    const auto standingTo = [](float height) {
+        return std::vector<Vec3d>{ Vec3d(0.0f, -1.0f, 0.0f), Vec3d(1.0f, -1.0f, 0.0f), Vec3d(0.0f, height, 0.0f) };
+    };
+    EXPECT_TRUE(ClipTrianglesClearOf(standingTo(0.009f), plane, kFlush).empty());
+    const std::vector<Vec3d> taller = ClipTrianglesClearOf(standingTo(1.0f), plane, kFlush);
+    EXPECT_NEAR(Area(taller), 0.25f, kArea) << "kept down to the plane, not to the flush depth";
 }
 
 TEST(ClipTriangles, KeepsThePartsInsideABox)

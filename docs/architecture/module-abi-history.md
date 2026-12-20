@@ -3250,6 +3250,15 @@ takes a `RelocationTurnRecord`, and `TurnBetween` is gone for `AimTurnBetween`, 
 `TurnAt` still answers the link's own. `PawnCommandTick::TurnSinceConfirmed` is `AimTurnSinceConfirmed`.
 `kNetProtocolVersion` is 16 and the replication table hash moves. No save, scene or cooked format changes.
 
+## v145
+
+A local collision set's two floors meet at the aperture's plane, where 2 cm was left between them.
+`PhysicsWorld::CollectStaticTriangles` takes the origin its triangles are offsets from.
+`LocalCollisionTriangles` takes each list as offsets from its own aperture's origin and returns the set as
+offsets from the near one's. `CutTrianglesBehindAperture` is gone for `CutTrianglesAtAperture`, which takes
+an `ApertureCut`, and `ClipTrianglesClearOf` is new. `ApertureTolerance::CollisionCut` keeps its value and
+now bounds only the wall an aperture is set on. No save, scene, wire or cooked format changes.
+
 ## v146
 
 `RenderLightSet` gains a trailing `LinksCarryLight`, cleared by `Reset`, so it and `RenderViewFrame`

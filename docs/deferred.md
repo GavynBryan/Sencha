@@ -3097,17 +3097,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the posed-bounds work in that entry, or a report of a limb poking
   through the wall behind a link while its body does not straddle.
 
-## The seam in a set
-
-- **What:** a local collision set leaves 2 cm between the near floor and the far one. A
-  0.4 m box sliding at 3 m/s over it in a test caught the edge, lost more than half its
-  speed and tumbled. With no gap the same box slides through.
-- **Where:** the two cuts of `LocalCollisionTriangles`
-  (`engine/src/physics/LocalCollisionSets.cpp`), each `ApertureTolerance::CollisionCut`
-  in front of its plane so that a wall an aperture is set on is cut out.
-- **Trigger:** portal Stage 7, the first thing that gives a body a set. Keep the cut for
-  faces along the plane and run floors that cross it up to the plane, then slide a box.
-
 ## A character stranded beside an aperture
 
 - **What:** a root is tested only while its origin is in front of the plane. A

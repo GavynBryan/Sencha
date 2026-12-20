@@ -1,5 +1,7 @@
 #include <physics/LocalCollisionSets.h>
 
+#include "SeamCorners.h"
+
 #include <core/logging/Logger.h>
 #include <math/geometry/3d/Plane.h>
 #include <math/geometry/3d/TriangleClip.h>
@@ -11,16 +13,83 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 namespace
 {
-    // The frame moved CollisionCut out in front of its plane.
-    ApertureFrame CutFrame(const ApertureFrame& frame)
+    // The two ends of where a triangle that stands out in front of the plane meets it, in the
+    // aperture's own coordinates; none for one along the plane or short of it.
+    std::optional<std::pair<Vec2d, Vec2d>> WhereItMeetsThePlane(std::span<const Vec3d> triangle,
+                                                                const ApertureFrame& near, float onPlaneWithin)
     {
-        ApertureFrame cut = frame;
-        cut.Origin = frame.Origin + frame.Normal * ApertureTolerance::CollisionCut;
-        return cut;
+        const std::vector<Vec3d> front =
+            ClipConvexPolygon(triangle, Plane::FromNormalAndPoint(near.Normal, near.Origin));
+        std::vector<Vec2d> onPlane;
+        float out = 0.0f;
+        for (const Vec3d& corner : front)
+        {
+            const float distance = ApertureSignedDistance(near, corner);
+            out = std::max(out, distance);
+            if (distance <= onPlaneWithin)
+                onPlane.push_back(ApertureCoordinates(near, corner));
+        }
+        if (out <= ApertureTolerance::CollisionCut || onPlane.size() < 2)
+            return std::nullopt;
+        return std::pair{ onPlane.front(), onPlane.back() };
+    }
+
+    // How far a wall is cut back from a surface that runs into the opening along one of its sides, as a floor
+    // does over its sill. The backend holds a body back from an edge up to 2 cm ahead of it.
+    constexpr float kClearOfWallEdge = 0.03f;
+
+    // Corners are merged as far apart as it takes for what rounding leaves between two kept apart to tilt
+    // the floor between them by less than the 5 degrees at which the backend takes an edge for a corner.
+    constexpr float kMergedPerRounding = 12.0f;
+
+    // Whether a surface that meets the plane from `ends.first` to `ends.second` runs into the rectangle along
+    // the side of it at `side` (1 or -1) on `axis`, to `within` metres.
+    bool RunsInAlong(const std::pair<Vec2d, Vec2d>& ends, const Vec2d& half, int axis, float side, float within)
+    {
+        const auto isBeside = [&](const Vec2d& end) {
+            const float past = side * end[axis] - half[axis];
+            return past <= within && past > -kClearOfWallEdge;
+        };
+        const auto [least, most] = std::minmax(ends.first[1 - axis], ends.second[1 - axis]);
+        const float across = half[1 - axis] - within;
+        return isBeside(ends.first) && isBeside(ends.second) && least < across && most > -across;
+    }
+
+    // The opening to cut in the wall `near` is set on: its rectangle, grown on each side that a surface
+    // in `triangles` runs in along.
+    ApertureFrame WallOpening(std::span<const Vec3d> triangles, const ApertureFrame& near, float within)
+    {
+        Vec2d grownAhead = Vec2d::Zero();
+        Vec2d grownBehind = Vec2d::Zero();
+        for (std::size_t first = 0; first + 2 < triangles.size(); first += 3)
+        {
+            const std::optional<std::pair<Vec2d, Vec2d>> met =
+                WhereItMeetsThePlane(triangles.subspan(first, 3), near, within);
+            for (int axis = 0; met.has_value() && axis < 2; ++axis)
+            {
+                if (RunsInAlong(*met, near.HalfExtents, axis, 1.0f, within))
+                    grownAhead[axis] = kClearOfWallEdge;
+                if (RunsInAlong(*met, near.HalfExtents, axis, -1.0f, within))
+                    grownBehind[axis] = kClearOfWallEdge;
+            }
+        }
+        ApertureFrame opening = near;
+        opening.Origin += near.Right * ((grownAhead.X - grownBehind.X) * 0.5f)
+            + near.Up * ((grownAhead.Y - grownBehind.Y) * 0.5f);
+        opening.HalfExtents = near.HalfExtents + (grownAhead + grownBehind) * 0.5f;
+        return opening;
+    }
+
+    // The same frame in offsets from its own origin, as the triangles of a set are held.
+    ApertureFrame AboutItsOrigin(ApertureFrame frame)
+    {
+        frame.Origin = Vec3d::Zero();
+        return frame;
     }
 
     std::size_t LargestOf(const std::array<SourcedTriangles, 2>& triangles)
@@ -95,21 +164,32 @@ Aabb3d LocalCollisionReach(const ApertureFrame& frame, float margin)
 
 SourcedTriangles LocalCollisionTriangles(const SourcedTriangles& nearTriangles, const ApertureFrame& near,
                                          const SourcedTriangles& farTriangles, const ApertureFrame& far,
-                                         const Transform3f& farToNear, float margin)
+                                         const Quatf& farToNear, float margin)
 {
     SourcedTriangles set;
-    const Aabb3d nearReach = LocalCollisionReach(near, margin);
-    const ApertureFrame nearCut = CutFrame(near);
+    // The level's corners were stored where it stands, so how well they lie on a plane is read there.
+    const float onPlane = std::max(ApertureStandOff(near), ApertureStandOff(far));
+    // What was placed the whole cut in front of an aperture stands there and is no part of its wall.
+    const float flush = std::max(ApertureTolerance::CollisionCut - onPlane, onPlane);
+    const ApertureFrame nearAtZero = AboutItsOrigin(near);
+    const Aabb3d nearReach = LocalCollisionReach(nearAtZero, margin);
+    const ApertureCut cut{ .Opening = nearAtZero,
+                           .WallOpening = WallOpening(nearTriangles.Corners, nearAtZero, onPlane),
+                           .Flush = flush,
+                           .OnASide = onPlane };
     AppendCutRuns(
         nearTriangles,
-        [&](std::span<const Vec3d> run) { return CutTrianglesBehindAperture(ClipTriangles(run, nearReach), nearCut); },
-        false, [](const Vec3d& corner) { return corner; }, set);
-    const Aabb3d farReach = LocalCollisionReach(far, margin);
-    const ApertureFrame farCut = CutFrame(far);
-    const Plane ahead = Plane::FromNormalAndPoint(farCut.Normal, farCut.Origin);
+        [&](std::span<const Vec3d> run) { return CutTrianglesAtAperture(ClipTriangles(run, nearReach), cut); }, false,
+        [](const Vec3d& corner) { return corner; }, set);
+    const ApertureFrame farAtZero = AboutItsOrigin(far);
+    const Aabb3d farReach = LocalCollisionReach(farAtZero, margin);
+    const Plane ahead = Plane::FromNormalAndPoint(farAtZero.Normal, farAtZero.Origin);
     AppendCutRuns(
-        farTriangles, [&](std::span<const Vec3d> run) { return ClipTriangles(ClipTriangles(run, farReach), ahead); },
-        true, [&](const Vec3d& corner) { return farToNear.TransformPoint(corner); }, set);
+        farTriangles,
+        [&](std::span<const Vec3d> run) { return ClipTrianglesClearOf(ClipTriangles(run, farReach), ahead, flush); },
+        true, [&](const Vec3d& corner) { return farToNear.RotateVector(corner); }, set);
+    ShareCornersOnPlane(set, Plane::FromNormalAndPoint(nearAtZero.Normal, nearAtZero.Origin), onPlane,
+                        onPlane * kMergedPerRounding);
     return set;
 }
 
@@ -266,10 +346,10 @@ LocalCollisionSets::SideTriangles LocalCollisionSets::Gather(const Entry& entry,
 {
     SourcedTriangles aroundA;
     SourcedTriangles aroundB;
-    Physics.CollectStaticTriangles(LocalCollisionReach(entry.A.Frame, reach), aroundA);
-    Physics.CollectStaticTriangles(LocalCollisionReach(entry.B.Frame, reach), aroundB);
-    return { LocalCollisionTriangles(aroundA, entry.A.Frame, aroundB, entry.B.Frame, entry.BToA, reach),
-             LocalCollisionTriangles(aroundB, entry.B.Frame, aroundA, entry.A.Frame, entry.AToB, reach) };
+    Physics.CollectStaticTriangles(LocalCollisionReach(entry.A.Frame, reach), entry.A.Frame.Origin, aroundA);
+    Physics.CollectStaticTriangles(LocalCollisionReach(entry.B.Frame, reach), entry.B.Frame.Origin, aroundB);
+    return { LocalCollisionTriangles(aroundA, entry.A.Frame, aroundB, entry.B.Frame, entry.BToA.Rotation, reach),
+             LocalCollisionTriangles(aroundB, entry.B.Frame, aroundA, entry.A.Frame, entry.AToB.Rotation, reach) };
 }
 
 LocalCollisionSets::SideTriangles LocalCollisionSets::SettleReach(Entry& entry)
@@ -300,6 +380,7 @@ bool LocalCollisionSets::MakeSet(Side& side, const SourcedTriangles& triangles)
         return true;
     side.Shape = mesh.Shape;
     BodyDesc desc;
+    desc.Position = side.Frame.Origin;
     desc.MeshShape = side.Shape;
     desc.Motion = BodyMotion::Static;
     desc.Layer = CollisionLayer::LocalCollision;
@@ -325,7 +406,7 @@ void LocalCollisionSets::Build(Entry& entry)
         ++Stats_.OverTriangleCap;
     for (std::size_t index = 0; index < triangles.size() && !failed; ++index)
         if (const DockSide side = index == 0 ? DockSide::A : DockSide::B;
-            ApertureEmbeddedInSurface(triangles[index].Corners, (index == 0 ? entry.A : entry.B).Frame))
+            ApertureEmbeddedInSurface(triangles[index].Corners, AboutItsOrigin((index == 0 ? entry.A : entry.B).Frame)))
         {
             ++Stats_.EmbeddedApertures;
             ReportEmbedded(entry.Id, side);

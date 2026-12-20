@@ -206,10 +206,12 @@ public:
 
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
 
-    // The triangles of every solid static body's shape that may meet `box`, in
-    // world space, each with its body's entity, appended to `out`. Whole
-    // triangles: some reach outside the box. Local collision sets are not read.
-    void CollectStaticTriangles(const Aabb3d& box, SourcedTriangles& out) const;
+    // The triangles of every solid static body's shape that may meet the world
+    // box `box`, as offsets from `origin`, each with its body's entity, appended
+    // to `out`. An origin near the box keeps what storing them far from the
+    // world's origin would round away. Whole triangles: some reach outside the
+    // box. Local collision sets are not read.
+    void CollectStaticTriangles(const Aabb3d& box, const Vec3d& origin, SourcedTriangles& out) const;
     // Limit on the boxes TakeStaticChanges holds between two takes; past it a
     // change is merged into the last box, which only ever makes the log coarser.
     static constexpr std::size_t MaxStaticChangeBoxes = 1024;

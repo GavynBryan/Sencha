@@ -18,9 +18,31 @@ For the aperture at `near` of a link, one static triangle mesh:
   the far plane, carried through the far-to-near mapping, so they stand behind
   `near`'s plane.
 
-Both cuts use a plane `ApertureTolerance::CollisionCut` (1 cm) in front of the
-aperture's own, so a wall face the aperture is set on is cut out of the near
-geometry and left out of the far.
+Both cuts are at the aperture's own plane, so the near floor and the far one meet
+there. The wall face the aperture is set on lies along the plane, within
+`ApertureTolerance::CollisionCut` (1 cm) of it: such a face is cut to the opening on
+the near side and left out of the far.
+
+Something sliding from one floor to the other must not find an edge between them.
+Two things make that so:
+
+- The triangles that end on the plane are given the same corners along it
+  (`ShareCornersOnPlane`, `engine/src/physics/SeamCorners.h`), since the backend
+  takes an edge for the middle of one surface only where two triangles share both
+  its corners. An edge where the surface turns, as a wall's top under a floor, keeps
+  none but its own: a corner along it pushes a character climbing over it aside.
+- Where a surface runs into the opening along one of its sides, as a floor does that
+  is level with the sill, the wall is cut back a further 3 cm on that side. Its edge
+  would otherwise lie right under the floor, and the backend holds a body back from
+  an edge up to 2 cm ahead of it.
+
+A set's triangles are offsets from its aperture's origin, and its body stands there,
+so the cuts are as exact far from the world's origin as at it. What remains there is
+how the level's own bodies were stored (`docs/zone/links.md`, "Far from the world's
+origin"), and the tolerances of the cuts come from that.
+
+`test/physics/LinkFloorSeamTests.cpp` slides a box over the seam of each kind of
+floor, at every tilt and 4 km out, and expects of it what one unbroken floor does.
 
 Every triangle keeps its source (`TriangleSource`): the entity of the static
 body it was read from, and whether it was carried through the mapping. Each
@@ -45,7 +67,7 @@ alike, sensors skipped) and clipped to it.
 
 | Piece | Where |
 |---|---|
-| The cuts: triangles in, triangles out | `ClipTriangles`, `CutTrianglesBehindAperture` (`math/geometry/3d/TriangleClip.h`), on the one convex polygon clipper behind `ClipConvexPolygon` |
+| The cuts: triangles in, triangles out | `ClipTriangles`, `ClipTrianglesClearOf`, `CutTrianglesAtAperture` (`math/geometry/3d/TriangleClip.h`), on the one convex polygon clipper behind `ClipConvexPolygon` |
 | Static triangles inside a box | `PhysicsWorld::CollectStaticTriangles` |
 | A mesh shape from triangles | `CollisionShapeCache::BuildMesh`, the same shape kind and sanitising the cook uses (`BuildTriangleMeshShape`); `Release` frees it |
 | Build, find by link and side, remove | `LocalCollisionSets` (`physics/LocalCollisionSets.h`), owned by `PhysicsStepSystem` beside `RigidBodyBinding` |
@@ -177,10 +199,8 @@ link is built as it is, `LocalCollisionStats::EmbeddedApertures` counts it, and 
 warning names the link and side once. The cook's link validation
 (`ValidateAuthoredLinks`) holds no static geometry, so it cannot judge this.
 
-The two cuts leave a gap of twice `CollisionCut`, 2 cm, between the near floor and the
-far floor carried in behind it. Characters cross it, a ball rolls over it and a crate
-rests across it, but a box sliding over it can catch on the far floor's edge and tumble
-(`docs/deferred.md`, "The seam in a set").
+A floor that ends short of its aperture's plane leaves a gap as wide as it is short: a set
+joins what reaches the plane, and fills in nothing.
 
 `LocalCollisionStats` is printed by the `world.links.traversal` console command,
 with the link traversal counters.
