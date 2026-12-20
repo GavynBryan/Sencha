@@ -172,6 +172,16 @@ struct PointShadowView
     std::uint32_t LightIndex = UINT32_MAX;
 };
 
+[[nodiscard]] inline float LightShadowNearPlane(float range)
+{
+    return std::max(0.05f, range * 0.02f);
+}
+
+[[nodiscard]] inline float ShadowFilterTexels(float lightSoftness, float globalSoftness)
+{
+    return std::clamp(lightSoftness * globalSoftness, kSpotShadowSoftnessMinTexels, kSpotShadowSoftnessMaxTexels);
+}
+
 [[nodiscard]] inline Mat4 MakeSpotShadowProjection(
     float outerAngleDegrees, float nearPlane, float farPlane)
 {
@@ -185,7 +195,7 @@ struct PointShadowView
     float globalSoftness)
 {
     const float outerAngle = ToRadians(std::clamp(light.OuterAngleDegrees, 0.01f, 89.9f));
-    const float nearPlane = std::max(0.05f, light.Range * 0.02f);
+    const float nearPlane = LightShadowNearPlane(light.Range);
     const Transform3f lightTransform(
         worldTransform.Position, worldTransform.Rotation,
         Vec3d(1.0f, 1.0f, 1.0f));
@@ -197,9 +207,7 @@ struct PointShadowView
     shadow.ViewProjection = projection * view;
     const float texelWorldSize = 2.0f * light.Range * std::tan(outerAngle)
         / static_cast<float>(kSpotShadowInnerExtent);
-    const float softness = std::clamp(
-        light.ShadowSoftness * globalSoftness,
-        kSpotShadowSoftnessMinTexels, kSpotShadowSoftnessMaxTexels);
+    const float softness = ShadowFilterTexels(light.ShadowSoftness, globalSoftness);
     shadow.SamplingParams = Vec4(
         texelWorldSize, softness, std::max(light.ShadowBiasScale, 0.0f), 0.0f);
     return shadow;
@@ -210,10 +218,8 @@ struct PointShadowView
     const PointLightComponent& light,
     float globalSoftness)
 {
-    const float nearPlane = std::max(0.05f, light.Range * 0.02f);
-    const float softness = std::clamp(
-        light.ShadowSoftness * globalSoftness,
-        kSpotShadowSoftnessMinTexels, kSpotShadowSoftnessMaxTexels);
+    const float nearPlane = LightShadowNearPlane(light.Range);
+    const float softness = ShadowFilterTexels(light.ShadowSoftness, globalSoftness);
     PointShadowView shadow;
     shadow.PositionFar = Vec4(
         worldPosition.X, worldPosition.Y, worldPosition.Z, light.Range);

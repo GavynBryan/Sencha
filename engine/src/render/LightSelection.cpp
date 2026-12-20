@@ -23,9 +23,7 @@ ForwardLightCandidate MakePointLightCandidate(
         .Light = MakePointGpuLight(position, light),
         .Baked = baked,
         .PacksFirst = light.PacksFirst && !baked,
-        // A baked light's shadowing is the bake's job; it never competes for
-        // a shadow slot in a zone lit specifically to avoid that cost.
-        .WantsPointShadow = light.CastShadows && !baked,
+        .WantsPointShadow = CastsLiveShadows(light),
         .SpotShadow = {},
         .PointShadow = {},
         .ShadowBounds = {},
@@ -55,7 +53,7 @@ ForwardLightCandidate MakeSpotLightCandidate(
         .Light = MakeSpotGpuLight(transform.Position, direction, light),
         .Baked = baked,
         .PacksFirst = false,
-        .WantsSpotShadow = light.CastShadows && !baked,
+        .WantsSpotShadow = CastsLiveShadows(light),
         .WantsPointShadow = false,
         .SpotShadow = {},
         .PointShadow = {},

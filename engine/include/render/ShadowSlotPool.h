@@ -42,6 +42,7 @@ struct ShadowSlotState
     std::uint32_t LastRenderedFrame = 0;
     std::uint32_t InvalidatedFrame = 0;
     std::uint32_t OutscoredFrames = 0;
+    std::uint32_t LastRequestedFrame = 0;
 
     // Per-frame transients, rebuilt each Update.
     std::uint32_t RequestIndex = UINT32_MAX;

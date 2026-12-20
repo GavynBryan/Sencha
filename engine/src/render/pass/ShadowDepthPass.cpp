@@ -71,6 +71,18 @@ namespace
                 light.ShadowIndex = UINT32_MAX;
         }
     }
+
+    // A spot view's tile belongs to a spot light or to a light image, whatever kind of light it carries.
+    void RevokeSpotTile(RenderLightSet& lights, std::uint32_t slot)
+    {
+        RevokeGrant(lights, GpuLightType::Spot, slot);
+        for (std::uint32_t index = 0; index < lights.LightImageCount; ++index)
+        {
+            GpuLight& light = lights.LightImages[index].Light;
+            if (light.ShadowIndex == slot)
+                light.ShadowIndex = UINT32_MAX;
+        }
+    }
 }
 
 void ShadowDepthPass::Setup(const RendererServices& services, LightBindings& bindings)
@@ -128,7 +140,8 @@ void ShadowDepthPass::EnsureClippedFamily(const DrawContext& ctx)
     const bool built = EnsureClippedShaders() && EnsurePipelines(ctx.Lights, 1);
     ClippedFamily = built ? OnDemandFamilyState::Ready : OnDemandFamilyState::Failed;
     if (!built && Log != nullptr)
-        Log->Error("The clipped shadow pipelines did not build; casters straddling links cast whole");
+        Log->Error("The clipped shadow pipelines did not build; casters straddling links cast whole, and lights "
+                   "carried through links cast no shadow");
 }
 
 bool ShadowDepthPass::EnsurePipelines(const RenderLightSet& lights, std::size_t clip)
@@ -398,9 +411,9 @@ void ShadowDepthPass::FailSpotView(const SpotShadowViewJob& view,
 {
     if (ctx.Residency != nullptr)
         ctx.Residency->MarkViewFailed(view.SlotIndex);
-    RevokeGrant(ctx.Lights, GpuLightType::Spot, view.SlotIndex);
+    RevokeSpotTile(ctx.Lights, view.SlotIndex);
     for (RenderLightSet* other : ctx.OtherViews)
-        RevokeGrant(*other, GpuLightType::Spot, view.SlotIndex);
+        RevokeSpotTile(*other, view.SlotIndex);
 }
 
 void ShadowDepthPass::FailPointFace(const PointShadowFaceJob& face,
@@ -413,6 +426,17 @@ void ShadowDepthPass::FailPointFace(const PointShadowFaceJob& face,
         RevokeGrant(*other, GpuLightType::Point, face.SlotIndex);
 }
 
+const ShadowCasterSet* ShadowDepthPass::CastersOf(const SpotShadowViewJob& view, const ShadowCasterSet& all)
+{
+    if (!view.CarriedThrough.has_value())
+        return &all;
+    if (ClippedFamily != OnDemandFamilyState::Ready)
+        return nullptr;
+    LightImageCasterFilter(view.ViewProjection, *view.CarriedThrough).Gather(all, LightImageCasters);
+    LastStats.CastersTested += static_cast<std::uint32_t>(all.Items.size() - LightImageCasters.Items.size());
+    return &LightImageCasters;
+}
+
 void ShadowDepthPass::DrawSpotViews(const FrameContext& frame,
                                     const DrawContext& ctx)
 {
@@ -421,8 +445,10 @@ void ShadowDepthPass::DrawSpotViews(const FrameContext& frame,
     {
         // Spot views cull against their own frustum only: the cone is
         // already what the frustum describes.
-        if (!RecordView(frame, MakeSpotTarget(view), view.ViewProjection,
-                        ctx.Casters, ctx.Meshes, nullptr, false))
+        const ShadowCasterSet* casters = CastersOf(view, ctx.Casters);
+        if (casters == nullptr
+            || !RecordView(frame, MakeSpotTarget(view), view.ViewProjection,
+                           *casters, ctx.Meshes, nullptr, false))
         {
             FailSpotView(view, ctx);
             continue;
