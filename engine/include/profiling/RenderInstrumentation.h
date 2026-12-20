@@ -54,6 +54,8 @@ enum class GpuScope : std::uint8_t
     LinkedViews,
     // The rings on fluids, into their map (FluidRippleRenderFeature).
     FluidRipples,
+    // The opaque scene, copied for blended surfaces to read (Renderer::CopySceneColor).
+    SceneCopy,
     Count
 };
 

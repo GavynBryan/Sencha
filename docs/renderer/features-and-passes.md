@@ -59,7 +59,7 @@ enum class RenderPhase : uint8_t
 |---|---|---|
 | `Offscreen` | none is opened. The feature owns its own passes, targets, and image barriers | `ShadowRenderFeature`, `SkinnedPoseRenderFeature`, `UiTextureRenderFeature`, `FluidRippleRenderFeature`, `LinkedViewRenderFeature`, `EditorRenderFeature` |
 | `MainColor` | the scene target plus depth scope is already open | `SkyRenderFeature`, `ParticleMeshRenderFeature`, `MeshRenderFeature`, `LinkedViewCompositeFeature` |
-| `Blended` | the scene target is open, over every opaque surface. The depth is tested and not written; when a feature here answers `SamplesSceneDepth`, the scope is one of its own and `FrameContext::SceneDepthBindless` names the depth | `BlendedMeshRenderFeature`, `ParticleRenderFeature` |
+| `Blended` | the scene target is open, over every opaque surface. The depth is tested and not written; when a feature here answers `ReadsOfScene`, the scope is one of its own, `FrameContext::SceneDepthBindless` names the depth and, if its colour was asked for, `SceneColorBindless` a copy of the opaque scene | `BlendedMeshRenderFeature`, `ParticleRenderFeature` |
 | `Post` | none is opened. The feature owns its own passes, reading the scene through `FrameContext` | `PostRenderFeature` |
 | `Output` | the swapchain scope is already open, and this is its first draw | `OutputRenderFeature` |
 | `ApplicationUi` | the same swapchain scope | `UiRenderFeature` |
@@ -137,8 +137,8 @@ A thin wrapper that holds the queue, caches, camera, and light set, and drives
 ### `BlendedMeshRenderFeature` (Blended)
 
 Draws the same queue's blended items through the mesh feature's pass
-(`MeshForwardPass::DrawBlended`), farthest first. It samples the scene's depth while an item in
-the view has a shader registered with `SamplesSceneDepth`
+(`MeshForwardPass::DrawBlended`), farthest first. It reads of the opaque scene what the shaders of the
+view's items are registered to (`SceneReads`)
 ([material-shaders.md](material-shaders.md)), and never in a debug view.
 
 These features wrap their `OnDraw` body in a `CpuScopeTimer` and, when the mode

@@ -35,7 +35,13 @@ ready to paint; copy it to change it. Its material must be blended and double si
 | `normal_texture`, `normal_scale` | The ripples and how steep they are. |
 | `roughness_factor` | How far the lights' glints spread. |
 | `shader_params[0]` | Metres a ripple pattern covers; its drift in metres per second; the metres of fluid that hide 63% of what they can; the metres of depth over which foam fades. |
-| `shader_params[1]` | Foam's strength, then three unused. |
+| `shader_params[1]` | Foam's strength; how far the ripples bend what is seen through them, 1 as water does and 0 not at all; then two unused. |
+
+What lies under the surface is seen bent by its ripples, its rings among them, the more the deeper it lies, and
+so is the room above from below. The shader reads a copy of the opaque scene for it, which a frame with
+such a surface in view pays for once; `render.refraction` off leaves the copy out and the view through the
+surface straight, as it always is in a linked view and in Kyusu's viewports. A blended surface under the fluid, such as
+glass, shows through it and is not bent.
 
 The ripples are placed by world position, so the surfaces of volumes set side by side join.
 
@@ -88,7 +94,7 @@ every moving body against every sensor anyway, so a body feels the fluid from th
 the one it enters on. Where volumes overlap, the highest surface alone acts on a body, as it
 does for `QueryFluidAt`.
 
-A floating body that has stopped bobbing goes to sleep and costs nothing. Moving the volume,
+A floating body that has stopped bobbing goes to sleep and costs next to nothing. Moving the volume,
 changing its fields or removing it wakes the bodies in it. One authored `asleep` under the
 surface stays there until something touches it.
 

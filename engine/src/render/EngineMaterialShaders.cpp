@@ -12,6 +12,6 @@ void RegisterEngineMaterialShaders(MaterialShaderCatalog& catalog)
         .Name = kFluidSurfaceShaderName,
         .FragmentSpirv =
             std::span<const std::uint32_t>(kSenchaFluidSurfaceFragSpv, kSenchaFluidSurfaceFragSpvWordCount),
-        .SamplesSceneDepth = true,
+        .Reads = { .Depth = true, .Color = true },
     });
 }

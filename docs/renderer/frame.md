@@ -108,8 +108,8 @@ DrawFrameScheduled                                           [FramePhase 12, aft
       session: scene -> COLOR_ATTACHMENT_OPTIMAL
       vkCmdBeginRendering (color clear, depth clear, depth storeOp STORE)
       for each MainColor feature scoped to this presentation: OnDraw
-      [when a Blended feature samples the scene's depth: vkCmdEndRendering, depth barrier ->
-       read-only, then a scope that loads the colour and reads the depth]
+      [when a Blended feature reads the scene: vkCmdEndRendering, depth barrier -> read-only, the
+       colour copied if one reads that, then a scope that loads the colour and reads the depth]
       for each Blended feature scoped to this presentation: OnDraw
       vkCmdEndRendering
       session end: scene -> SHADER_READ_ONLY_OPTIMAL
@@ -178,8 +178,9 @@ scene's depth, for the same reason.
 Depth stores at the end of the scene scope and loads in the swapchain scope.
 
 Blended surfaces and particles record in `Blended`, after everything that writes depth. The two
-phases share one scope unless a blended shader samples the depth, which costs the second one: no
-depth is copied, and a frame with no such surface in view records what it did before.
+phases share one scope unless a blended shader reads the scene (`IRenderFeature::ReadsOfScene`),
+which costs the second one. The depth is read where it is; the colour is the target being drawn to, so
+it is copied first (`GpuScope::SceneCopy`). A frame with no such surface in view does neither.
 
 ### Screen effects
 
@@ -205,7 +206,8 @@ target through the output pass to the display target the UI samples. Light the
 scene emits draws before the pass; chrome draws after it against the scene's depth,
 in display-referred linear, as its colours were tuned. A viewport's scene is one list of mesh draws,
 recorded opaque and then blended; the blended half gets the scope over readable depth
-(`ViewDraws::OverSceneDepth`) under the same condition as the game's. The editor's flat backdrop is the
+(`ViewDraws::OverSceneDepth`) when a blended item reads the depth. It is given no copy of the
+scene's colour, so a fluid's surface bends nothing there (`docs/deferred.md`). The editor's flat backdrop is the
 exception: its colours are tuned on screen, but it draws first in the scene, as the
 values the output pass turns into those colours (`SceneValueForDisplay`), so a
 translucent surface blends over it as it would over a sky.

@@ -172,6 +172,10 @@ destroyed writes nothing and a target created mid-frame cannot move the record u
 that is recording. A session brackets the target's depth too unless it is opened
 `ColourOnly`, for a pass that reuses depth an earlier session this frame already holds.
 
+`CopyColor` copies what an open session has drawn so far into another `WithinFrame` target, between two scopes, and
+leaves the session open. It names the copy stage where the steps below name `COLOR_ATTACHMENT_OUTPUT`; the rest of the
+argument is the same.
+
 ### Why one image is correct
 
 Frames overlap on the GPU, so this rests on Vulkan's rules rather than on fences. Each step

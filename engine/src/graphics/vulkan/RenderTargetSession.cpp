@@ -95,3 +95,39 @@ void RenderTargetSession::End()
     VulkanBarriers::TransitionImage(Cmd, WithinFrameReadBarrier(Color));
     Store->CommitColorAccess(Id, kAccessAfterWithinFrameRead);
 }
+
+void CopyColor(VkCommandBuffer cmd, const RenderTargetView& source, const RenderTargetView& copy)
+{
+    const std::optional<RenderTargetAccess> last =
+        copy.Store != nullptr ? copy.Store->ColorAccessOf(copy.Id) : std::optional<RenderTargetAccess>{};
+    assert(last.has_value() && "a copy is into a view acquired this frame");
+    if (!last.has_value())
+        return;
+
+    TransitionColor(cmd, source.ColorImage,
+                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    TransitionColor(cmd, copy.ColorImage,
+                    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    last->Stage, VK_PIPELINE_STAGE_2_COPY_BIT,
+                    last->Access, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+
+    VkImageCopy whole{};
+    whole.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    whole.srcSubresource.layerCount = 1;
+    whole.dstSubresource = whole.srcSubresource;
+    whole.extent = { source.Extent.width, source.Extent.height, 1 };
+    vkCmdCopyImage(cmd, source.ColorImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                   copy.ColorImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &whole);
+
+    TransitionColor(cmd, source.ColorImage,
+                    VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    TransitionColor(cmd, copy.ColorImage,
+                    VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    copy.Store->CommitColorAccess(copy.Id, kAccessAfterWithinFrameRead);
+}

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <graphics/SceneReads.h>
 #include <render/ShaderCatalog.h>
 
 #include <cstddef>
@@ -23,15 +24,15 @@ struct MaterialShaderDesc
 {
     std::string_view Name;
     std::span<const std::uint32_t> FragmentSpirv;
-    // It samples the scene's depth behind a blended surface, through scene_depth.glsli.
-    bool SamplesSceneDepth = false;
+    // What it samples of the scene behind a blended surface, through scene_behind.glsli.
+    SceneReads Reads{};
 };
 
 struct MaterialShaderType
 {
     std::string Name;
     std::vector<std::uint32_t> FragmentSpirv;
-    bool SamplesSceneDepth = false;
+    SceneReads Reads{};
 };
 
 // Docs: docs/renderer/material-shaders.md.

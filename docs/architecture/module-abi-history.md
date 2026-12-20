@@ -3284,3 +3284,12 @@ A swimmer with `float_immersion` below 1 stays where it stops once wholly under,
 no longer lifted. `vfx.emit` gains `scale`, carried by `ParticleSpawnRequest`, `ParticleEffectInstance` and
 `ParticleEmitterView`. A cue's presentation may read the port `strength`; `CuePresenter` (`abilities/CuePresenter.h`, new) runs one.
 `FluidVolume`'s schema fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.
+
+## v150
+
+A blended surface may read the colour of the opaque scene as well as its depth. `SceneReads` (`graphics/SceneReads.h`,
+new) says which: `IRenderFeature::ReadsOfScene` replaces `SamplesSceneDepth`, and `MaterialShaderDesc::Reads` replaces its
+field of that name. The view block names the copy in what was padding, so a module's material shaders recompile, and
+`scene_behind.glsli` replaces `scene_depth.glsli`. `sencha.fluid_surface` bends what is seen through it by its second
+parameter block's second value, 0 in a material that does not give it. `GpuScope` gains `SceneCopy`, and `RenderTargetDesc`
+`Transfers`. No save or wire format changes.

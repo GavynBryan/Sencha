@@ -483,6 +483,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
         // empty frame's cleared flag would otherwise latch the sky off.
         main.Lights.SkyEnabled = true;
         ApplyRendererTunables(Console, main.Lights);
+        main.CopiesSceneColor = ReadCVarBool(Console, "render.refraction", true);
         Extraction.ExtractLights(world, ctx.Partitions, main, &ProbeVolumes);
         OutputTransformParams authored;
         ApplyOutputTransformCVars(Console, authored);

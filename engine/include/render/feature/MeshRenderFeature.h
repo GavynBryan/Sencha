@@ -54,7 +54,7 @@ public:
 
     // The view's blended meshes, for BlendedMeshRenderFeature.
     MeshForwardPass::DrawStats DrawBlended(const RenderFrame& frame, const RenderViewFrame& view);
-    [[nodiscard]] bool BlendedSamplesSceneDepth(const RenderViewFrame& view) const;
+    [[nodiscard]] SceneReads BlendedReadsOfScene(const RenderViewFrame& view) const;
 
     // For the outline feature, which draws through the same pass and pipeline
     // layout. Good once this feature is set up.

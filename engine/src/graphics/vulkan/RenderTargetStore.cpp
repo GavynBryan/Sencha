@@ -154,7 +154,7 @@ void RenderTargetStore::BuildSlot(Slot& slot, const RenderTargetDesc& desc)
     // the previous images here is safe while an earlier frame still reads them.
     ReleaseSlot(slot);
 
-    VkImageUsageFlags colorUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    VkImageUsageFlags colorUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | desc.Transfers;
     if (desc.Read != RenderTargetRead::None)
         colorUsage |= VK_IMAGE_USAGE_SAMPLED_BIT;
 

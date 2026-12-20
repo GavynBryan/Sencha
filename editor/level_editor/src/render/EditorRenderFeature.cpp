@@ -692,8 +692,9 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
     const std::vector<SceneDraw> scene = SceneDrawsFor(viewport, camera);
     const bool depthSampled = target.Display.DepthBindlessIndex != UINT32_MAX
         && std::ranges::any_of(scene, [](const SceneDraw& draw) {
-               return MeshForwardPass::BlendedSamplesSceneDepth(draw.Meshes.Queue, draw.Meshes.Materials,
-                                                                draw.Meshes.Lights);
+               return MeshForwardPass::BlendedReadsOfScene(draw.Meshes.Queue, draw.Meshes.Materials,
+                                                           draw.Meshes.Lights)
+                   .Depth;
            });
     const ViewDrawFn drawBlended = [&](const FrameContext& local) { DrawSceneBlended(local, viewport, camera, scene); };
     ViewDraws draws;

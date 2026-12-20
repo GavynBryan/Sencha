@@ -717,12 +717,13 @@ bool Renderer::HasFeatureFor(RenderPhase phase, PresentationId presentation) con
     });
 }
 
-bool Renderer::AnySamplesSceneDepth(PresentationId presentation) const
+SceneReads Renderer::BlendedReadsOfScene(PresentationId presentation) const
 {
-    return std::ranges::any_of(
-        PhaseBuckets[static_cast<size_t>(RenderPhase::Blended)], [presentation](const BucketEntry& entry) {
-            return entry.Scope.Presentation == presentation && entry.Feature->SamplesSceneDepth();
-        });
+    SceneReads reads;
+    for (const BucketEntry& entry : PhaseBuckets[static_cast<size_t>(RenderPhase::Blended)])
+        if (entry.Scope.Presentation == presentation)
+            reads = reads | entry.Feature->ReadsOfScene();
+    return reads;
 }
 
 void Renderer::RecordPresentationPhase(const FrameContext& context, RenderPhase phase, GpuScope timedAs,
@@ -771,7 +772,9 @@ void Renderer::RecordScenePhases(FrameContext& context, const AcquiredPresentati
         return;
     }
     const ScopeDepth depth = PrepareScopeDepth(context.Cmd, target, presentation.Extent);
-    const bool depthSampled = AnySamplesSceneDepth(presentation.Id);
+    const SceneReads reads = BlendedReadsOfScene(presentation.Id);
+    if (!reads.Color)
+        target.NoteSceneCopyUnused();
 
     {
         RenderTargetSession session(context.Cmd, *scene);
@@ -784,22 +787,36 @@ void Renderer::RecordScenePhases(FrameContext& context, const AcquiredPresentati
 
             const RenderScope scope(context, desc);
             RecordPresentationPhase(scope.Context(), RenderPhase::MainColor, GpuScope::PhaseMainColor, presentation.Id);
-            if (!depthSampled)
+            if (!reads.Any())
                 RecordPresentationPhase(scope.Context(), RenderPhase::Blended, GpuScope::PhaseBlended, presentation.Id);
         }
-        if (depthSampled)
-            RecordBlendedOverDepth(context, *scene, presentation);
+        if (reads.Any())
+            RecordBlendedOverScene(context, *scene, reads, presentation);
     }
 
     context.SceneColorBindless = scene->BindlessIndex;
     context.SceneExtent = scene->Extent;
 }
 
-void Renderer::RecordBlendedOverDepth(const FrameContext& context, const RenderTargetView& scene,
+std::uint32_t Renderer::CopySceneColor(const FrameContext& context, const RenderTargetView& scene,
+                                       const AcquiredPresentation& presentation) const
+{
+    const std::optional<RenderTargetView> copy = presentation.Target->AcquireSceneCopy(Services, scene.Extent);
+    if (!copy.has_value())
+        return UINT32_MAX;
+    const PhaseTiming timing(Services, context.Cmd, GpuScope::SceneCopy,
+                             presentation.Id == Frames.PrimaryPresentation());
+    CopyColor(context.Cmd, scene, *copy);
+    return copy->BindlessIndex;
+}
+
+void Renderer::RecordBlendedOverScene(const FrameContext& context, const RenderTargetView& scene, SceneReads reads,
                                       const AcquiredPresentation& presentation) const
 {
     VulkanBarriers::OrderColorAttachment(context.Cmd, scene.ColorImage);
-    const FrameContext reading = WithReadableDepth(context, presentation);
+    FrameContext reading = WithReadableDepth(context, presentation);
+    if (reads.Color)
+        reading.SceneColorBindless = CopySceneColor(context, scene, presentation);
 
     RenderScopeDesc desc;
     desc.Area.extent = presentation.Extent;

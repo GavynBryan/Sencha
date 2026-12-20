@@ -39,7 +39,8 @@ void main()
 | A world position's place in clip space | `frame.EyeRelativeViewProjection * vec4(p - frame.ViewPositionTime.xyz, 1.0)`; the block holds no matrix that takes `p` itself ([shaders.md](shaders.md#projecting-from-the-eye)) |
 | The material's factors and four texture slots | `pushData`, with `SampleBaseColor`, `ResolveEmission` and the other samplers |
 | Two `vec4`s that mean whatever the shader says | `pushData.Params`, from the material's `shader_params` |
-| How far the opaque scene lies behind a blended pixel | `MetresToSceneBehind()` in `scene_depth.glsli`, for a shader registered with `SamplesSceneDepth`. 10 km where the view has no depth to sample, as in a linked view |
+| How far the opaque scene lies behind a blended pixel | `MetresToSceneBehind()` in `scene_behind.glsli`, for a shader registered with `SceneReads::Depth`. 10 km where the view has no depth to sample, as in a linked view |
+| What the opaque scene looks like at another pixel of the view | `SceneColorAt(pixel)` there, for a shader registered with `SceneReads::Color`, and only where `HasSceneColor()`: never in a linked view or an editor one |
 | Lit, masked and blended variants | the `MATERIAL_UNLIT`, `MATERIAL_ALPHA_MASK` and `MATERIAL_BLEND` constants |
 
 Write the colour through `MeshOutput`: it premultiplies when the material blends, so
@@ -48,9 +49,16 @@ shader that does not call it would draw over the opening. The vertex stage is th
 shadow, outline and debug passes draw a material shader's surfaces with their own
 shaders.
 
-`SamplesSceneDepth` on the `MaterialShaderDesc` asks for the scene's depth while a blended
-material that names the shader is in view. It costs that frame a second scope over the scene
-([frame.md](frame.md#scene-post-and-output)).
+`Reads` on the `MaterialShaderDesc` (`graphics/SceneReads.h`) asks for the scene's depth, its colour or both while a
+blended material that names the shader is in view. Either costs that frame a second scope over the scene, and the
+colour a copy of it ([frame.md](frame.md#scene-post-and-output)).
+
+### What is held through the lights
+
+On an Intel GPU a shader runs on 16 pixels at once when its values fit the registers and on 8 when they
+do not, with nothing said. The loop over the lights is where most is held. A shader that finishes what needs
+no light before that loop holds less: ordering `sencha.fluid_surface` so took it from 2.49 to 1.72 ms with the
+same picture. `INTEL_DEBUG=fs` with `MESA_SHADER_CACHE_DISABLE=true` prints the widths a shader compiled at.
 
 ## The engine's own
 

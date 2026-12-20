@@ -4,6 +4,7 @@
 #include <graphics/GpuFrameRetirement.h>
 #include <graphics/GpuImages.h>
 #include <graphics/RenderExtent.h>
+#include <graphics/SceneReads.h>
 #include <profiling/RenderInstrumentation.h>
 
 #include <cstdint>
@@ -37,7 +38,7 @@ enum class RenderPhase : std::uint8_t
     // The scene's opaque surfaces, inside its presentation's scene target and depth.
     MainColor = 1,
     // The scene's blended surfaces, over the finished opaque ones. Nothing here writes
-    // depth, so a feature may sample it: IRenderFeature::SamplesSceneDepth.
+    // depth, so a feature may sample it: IRenderFeature::ReadsOfScene.
     Blended = 2,
     // After the scene and outside any scope: features here open their own,
     // reading the scene through the frame.
@@ -113,9 +114,9 @@ public:
     // register it, rather than leaving an inert feature in a phase bucket.
     [[nodiscard]] virtual bool Setup(const RenderFeatureServices& services) = 0;
 
-    // Whether a Blended feature will sample the scene's depth this frame. Asked before the
-    // scene is recorded: a yes gives the phase a scope of its own over readable depth.
-    [[nodiscard]] virtual bool SamplesSceneDepth() const { return false; }
+    // What a Blended feature will read of the opaque scene this frame. Asked before the scene is
+    // recorded: anything gives the phase a scope of its own, with what was asked for in its frame.
+    [[nodiscard]] virtual SceneReads ReadsOfScene() const { return {}; }
 
     // Per-frame record. For MainColor and Blended features the command stream is
     // already inside a scene scope, and for Output and the UI phases the swapchain

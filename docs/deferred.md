@@ -1053,6 +1053,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level that joins a dry room to a flooded one by a link. The look then
   belongs to each linked view, applied where its picture is drawn into the main one.
 
+## Refraction in Kyusu's viewports
+
+- **What:** a fluid's surface bends nothing in a viewport, as with `render.refraction` off. Everything else of it
+  draws as in game.
+- **Where:** `RecordSceneThenDisplay` (`editor/common/src/render/SceneThenDisplay.cpp`) gives blended draws the
+  scene's depth and no copy of its colour; the copy would be one more target of `ViewportTargetCache`.
+- **Trigger:** someone tuning how far a material bends the view, who has to play to see it.
+
 ## Authored post effects
 
 - **What:** a transient post effect's weight is driven from C++ every frame, on whatever clock
@@ -2594,7 +2602,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `ParticlePass` and `particle_billboard.frag.glsl`; the scene depth is
   `VulkanDepthTarget`.
 - **Missing prerequisite:** none. Particles record in `Blended`, which can sample the
-  scene's depth (`IRenderFeature::SamplesSceneDepth`); no effect authors a distance to fade over.
+  scene's depth (`IRenderFeature::ReadsOfScene`); no effect authors a distance to fade over.
 - **Trigger:** an effect whose hard edge shows. Then a per-emitter `soft` distance, read in the
   fragment shader against the sampled depth.
 

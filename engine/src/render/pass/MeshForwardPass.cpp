@@ -191,7 +191,7 @@ static_assert(offsetof(MeshViewUniforms, DiffuseWrap)
               == offsetof(MeshViewUniforms, SceneDepthTerms) + 4 * sizeof(float));
 static_assert(offsetof(MeshViewUniforms, LightCount)
               == offsetof(MeshViewUniforms, DiffuseWrap) + 4 * sizeof(float));
-// LightCount, LightImageCount and two pads fill one 16-byte slot, so the light array lands
+// LightCount, LightImageCount, SceneColorIndex and a pad fill one 16-byte slot, so the light array lands
 // aligned with no hidden pad.
 static_assert(offsetof(MeshViewUniforms, Lights)
               == offsetof(MeshViewUniforms, LightCount) + 4 * sizeof(std::uint32_t));
@@ -627,6 +627,7 @@ std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(const FrameConte
     uniforms.ViewPositionTime.W = static_cast<float>(ctx.Camera.TimeSeconds);
     uniforms.SceneDepthTerms = DepthTermsOf(ctx.Camera.Projection);
     uniforms.SceneDepthIndex = frame.SceneDepthBindless;
+    uniforms.SceneColorIndex = frame.SceneColorBindless;
     uniforms.AmbientSky = Vec4(lights.AmbientSky.X, lights.AmbientSky.Y, lights.AmbientSky.Z, 0.0f);
     uniforms.AmbientGround = Vec4(lights.AmbientGround.X, lights.AmbientGround.Y, lights.AmbientGround.Z, 0.0f);
     uniforms.DiffuseWrap = lights.DiffuseWrap;
@@ -987,18 +988,21 @@ MeshForwardPass::DrawStats MeshForwardPass::DrawBlended(const FrameContext& fram
     return FinishHalf();
 }
 
-bool MeshForwardPass::BlendedSamplesSceneDepth(const RenderQueue& queue, const MaterialCache& materials,
-                                               const RenderLightSet& lights)
+SceneReads MeshForwardPass::BlendedReadsOfScene(const RenderQueue& queue, const MaterialCache& materials,
+                                                const RenderLightSet& lights)
 {
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     if (lights.DebugView != RenderDebugView::None)
-        return false;
+        return {};
 #endif
-    return std::ranges::any_of(queue.Transparent(), [&](const RenderQueueItem& item) {
+    SceneReads reads;
+    for (const RenderQueueItem& item : queue.Transparent())
+    {
         const Material* material = materials.Get(item.Material);
-        const MaterialShaderType* shader = material != nullptr ? materials.Shaders().Get(material->Shader) : nullptr;
-        return shader != nullptr && shader->SamplesSceneDepth;
-    });
+        if (const MaterialShaderType* shader = material != nullptr ? materials.Shaders().Get(material->Shader) : nullptr)
+            reads = reads | shader->Reads;
+    }
+    return reads;
 }
 
 void MeshForwardPass::Teardown()

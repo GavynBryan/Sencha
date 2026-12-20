@@ -156,11 +156,12 @@ struct FrameContext
     VkFormat StencilFormat = VK_FORMAT_UNDEFINED;
     RenderPhase Phase = RenderPhase::MainColor;
     // The scene this presentation drew this frame, for a pass to sample after
-    // the scene scope closes. UINT32_MAX until then, and on a frame with none.
+    // the scene scope closes, and before that a copy of its opaque half in the
+    // Blended phase of a frame where a feature reads it. UINT32_MAX otherwise.
     std::uint32_t SceneColorBindless = UINT32_MAX;
     VkExtent2D SceneExtent{};
     // Its depth: in the Post phase, and in the Blended phase of a frame where a feature
-    // samples it. UINT32_MAX elsewhere, where it may be written to.
+    // reads the scene. UINT32_MAX elsewhere, where it may be written to.
     std::uint32_t SceneDepthBindless = UINT32_MAX;
     // In the Screen phase only: what Output and the application UI drew, and the
     // presentation's image, which a feature there must write in full.
@@ -384,7 +385,8 @@ private:
     void WaitForDeviceIdle();
 
     [[nodiscard]] bool HasFeatureFor(RenderPhase phase, PresentationId presentation) const;
-    [[nodiscard]] bool AnySamplesSceneDepth(PresentationId presentation) const;
+    // What the presentation's Blended features read of the scene this frame, together.
+    [[nodiscard]] SceneReads BlendedReadsOfScene(PresentationId presentation) const;
     // Records the phase's features for one presentation and times them; nothing without any.
     void RecordPresentationPhase(const FrameContext& context, RenderPhase phase, GpuScope timedAs,
                                  PresentationId presentation) const;
@@ -395,9 +397,12 @@ private:
     void RecordOffscreenPhase(const VulkanFrame& frame);
     // Leaves the frame's scene in `context` for the two phases after it.
     void RecordScenePhases(FrameContext& context, const AcquiredPresentation& presentation);
-    // The blended surfaces in a scope of their own, over depth the opaque ones finished.
-    void RecordBlendedOverDepth(const FrameContext& context, const RenderTargetView& scene,
+    // The blended surfaces in a scope of their own, over the opaque scene they read.
+    void RecordBlendedOverScene(const FrameContext& context, const RenderTargetView& scene, SceneReads reads,
                                 const AcquiredPresentation& presentation) const;
+    // Outside any scope. The copy's bindless index, or UINT32_MAX when it cannot be made.
+    [[nodiscard]] std::uint32_t CopySceneColor(const FrameContext& context, const RenderTargetView& scene,
+                                               const AcquiredPresentation& presentation) const;
     void RecordPostPhase(const FrameContext& context, const AcquiredPresentation& presentation);
     void RecordSwapchainPhases(const VulkanFrame& frame, const FrameContext& context,
                                const AcquiredPresentation& presentation);

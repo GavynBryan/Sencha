@@ -90,9 +90,9 @@ MeshForwardPass::DrawStats MeshRenderFeature::DrawBlended(const RenderFrame& fra
     return Pass.DrawBlended(*frame.Backend, ContextOf(view));
 }
 
-bool MeshRenderFeature::BlendedSamplesSceneDepth(const RenderViewFrame& view) const
+SceneReads MeshRenderFeature::BlendedReadsOfScene(const RenderViewFrame& view) const
 {
-    return MeshForwardPass::BlendedSamplesSceneDepth(view.Queue, *Materials, view.Lights);
+    return MeshForwardPass::BlendedReadsOfScene(view.Queue, *Materials, view.Lights);
 }
 
 void MeshRenderFeature::Teardown()

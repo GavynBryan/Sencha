@@ -57,7 +57,8 @@ struct MeshViewUniforms
     std::uint32_t BakedDirectEnabled = 1;
     std::uint32_t LightCount = 0;
     std::uint32_t LightImageCount = 0;
-    std::uint32_t LightPad1 = 0;
+    // The copy of the opaque scene a blended surface may sample; UINT32_MAX where there is none.
+    std::uint32_t SceneColorIndex = UINT32_MAX;
     std::uint32_t LightPad2 = 0;
     GpuLight Lights[kMaxForwardLights];
     std::uint32_t SpotShadowCount = 0;
@@ -187,10 +188,10 @@ public:
     // Both, for a host that draws its whole scene in one scope.
     void Draw(const FrameContext& frame, const DrawContext& ctx);
 
-    // Whether a blended item's material shader samples the scene's depth. Never while a debug
-    // view is up: those draw no material shader, and write depth.
-    [[nodiscard]] static bool BlendedSamplesSceneDepth(const RenderQueue& queue, const MaterialCache& materials,
-                                                       const RenderLightSet& lights);
+    // What the blended items' material shaders read of the scene. Nothing while a debug view is
+    // up: those draw no material shader, and write depth.
+    [[nodiscard]] static SceneReads BlendedReadsOfScene(const RenderQueue& queue, const MaterialCache& materials,
+                                                        const RenderLightSet& lights);
 
     // A frame's outline queues, lowest priority first, inside the mask's scope that
     // RecordOutlineMask opens. The runtime feature and an editor view share it.

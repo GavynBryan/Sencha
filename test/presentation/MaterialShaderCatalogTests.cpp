@@ -61,5 +61,5 @@ TEST(MaterialShaderCatalog, HoldsTheEnginesOwnShadersBeforeAGameAddsToIt)
     EXPECT_TRUE(catalog.Refusals().empty());
     const MaterialShaderType* surface = catalog.Get(catalog.Find(kFluidSurfaceShaderName));
     ASSERT_NE(surface, nullptr);
-    EXPECT_TRUE(surface->SamplesSceneDepth);
+    EXPECT_TRUE(surface->Reads.Depth);
 }

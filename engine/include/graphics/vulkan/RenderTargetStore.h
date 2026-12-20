@@ -77,6 +77,8 @@ struct RenderTargetDesc
     VkSampler DepthSampler = VK_NULL_HANDLE;
     const char* DebugName = nullptr;
     RenderTargetLifetime Lifetime = RenderTargetLifetime::PerFrameInFlight;
+    // VK_IMAGE_USAGE_TRANSFER_SRC_BIT for a target CopyColor copies from, _DST_BIT for one it copies into.
+    VkImageUsageFlags Transfers = 0;
 
     [[nodiscard]] friend bool operator==(const RenderTargetDesc&,
                                          const RenderTargetDesc&) = default;
@@ -146,7 +148,8 @@ struct RenderTargetView
         || built.DepthFormat != wanted.DepthFormat
         || built.DepthSampler != wanted.DepthSampler
         || built.Read != wanted.Read
-        || built.Lifetime != wanted.Lifetime;
+        || built.Lifetime != wanted.Lifetime
+        || built.Transfers != wanted.Transfers;
 }
 
 class RenderTargetStore

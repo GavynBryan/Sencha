@@ -88,3 +88,8 @@ private:
     RenderTargetId Id;
     bool Ended = false;
 };
+
+// Copies what `source`'s open session has drawn so far into `copy`, a WithinFrame target of the same
+// extent and format, for what is drawn after it to sample. Between two scopes over `source`, whose
+// session stays open. Docs: docs/renderer/resources.md.
+void CopyColor(VkCommandBuffer cmd, const RenderTargetView& source, const RenderTargetView& copy);

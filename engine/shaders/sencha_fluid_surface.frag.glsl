@@ -10,7 +10,7 @@
 #include "probe_sampling.glsli"
 #include "mesh_material.glsli"
 #include "lighting.glsli"
-#include "scene_depth.glsli"
+#include "scene_behind.glsli"
 #include "fluid_light.glsli"
 #include "fluid_ripples.glsli"
 
@@ -37,6 +37,7 @@ float RippleSpeed()    { return pushData.Params[0].y; }
 float ClearMetres()    { return max(pushData.Params[0].z, 1e-3); }
 float FoamMetres()     { return max(pushData.Params[0].w, 1e-3); }
 float FoamStrength()   { return pushData.Params[1].x; }
+float Bending()        { return pushData.Params[1].y; }
 
 vec2 RippleSlope(vec2 uv)
 {
@@ -79,6 +80,30 @@ float ReflectanceFromBelow(float cosine)
 {
     float sineSquared = REFRACTIVE_INDEX * REFRACTIVE_INDEX * (1.0 - cosine * cosine);
     return sineSquared >= 1.0 ? 1.0 : SchlickReflectance(sqrt(1.0 - sineSquared));
+}
+
+// What is seen through the surface at this pixel, against what lies straight behind it.
+struct SeenThrough
+{
+    float Metres; // of fluid, or of air from below, to what is seen
+    vec3 Change;  // of the scene's colour
+};
+
+// A surface leant by a small angle turns the light through it by a fixed part of that angle, so what
+// is seen moves by how far off it is: nothing at a shore, and more the deeper it lies.
+SeenThrough SeeThrough(vec3 lean, vec3 toEye, bool above)
+{
+    SeenThrough straight = SeenThrough(MetresToSceneBehind(), vec3(0.0));
+    if (!HasSceneColor() || Bending() <= 0.0)
+        return straight;
+    float turned = above ? 1.0 - 1.0 / REFRACTIVE_INDEX : REFRACTIVE_INDEX - 1.0;
+    vec3 seen = inWorldPos - (toEye + lean * turned * Bending()) * straight.Metres;
+    vec2 pixel = ScenePixelOf(seen);
+    float metres = MetresToSceneAt(pixel);
+    // Something in front of the surface is drawn there, and is not seen through it.
+    if (metres <= 0.0)
+        return straight;
+    return SeenThrough(metres, SceneColorAt(pixel) - SceneColorAt(gl_FragCoord.xy));
 }
 
 vec3 AmbientToward(vec3 direction)
@@ -138,24 +163,29 @@ void main()
     vec3 toEye = normalize(frame.ViewPositionTime.xyz - inWorldPos);
     bool above = gl_FrontFacing;
 
+    // All that needs no light comes first, so that little is held through the loop over the lights:
+    // docs/renderer/material-shaders.md, "What is held through the lights".
+    SeenThrough behind = SeeThrough(rippled - up * dot(rippled, up), toEye, above);
+    // Seen from below, what is behind the surface is air.
+    float hidden = above ? pushData.BaseColor.a * (1.0 - exp(-behind.Metres / ClearMetres())) : 0.0;
+    float foam = above ? max(FoamAt(MetresToSceneBehind() * dot(toEye, up), slope), FoamOfRipples(rings)) : 0.0;
+
     // Seen from below, a light shines through to the eye where it would glint above to its mirror image.
     vec3 toEyeAbove = above ? toEye : reflect(toEye, up);
-    toEyeAbove += up * max(1e-3 - dot(toEyeAbove, up), 0.0);
-    float cosine = clamp(dot(rippled, normalize(toEyeAbove)), 0.0, 1.0);
-    SurfaceLight light = LightFromAbove(up, rippled, normalize(toEyeAbove));
-    vec3 fluid = pushData.BaseColor.rgb * light.Diffuse;
-
+    toEyeAbove = normalize(toEyeAbove + up * max(1e-3 - dot(toEyeAbove, up), 0.0));
+    float cosine = clamp(dot(rippled, toEyeAbove), 0.0, 1.0);
     float reflected = above ? SchlickReflectance(cosine) : ReflectanceFromBelow(cosine);
+    float coverage = 1.0 - (1.0 - hidden) * (1.0 - reflected);
+
+    SurfaceLight light = LightFromAbove(up, rippled, toEyeAbove);
+    vec3 fluid = pushData.BaseColor.rgb * light.Diffuse;
     vec3 mirrorward = reflect(-toEye, rippled);
     vec3 mirrored = above ? AmbientToward(mirrorward) : fluid * FluidLightToward(dot(mirrorward, up));
 
-    // Seen from below, what is behind the surface is air.
-    float through = above ? MetresToSceneBehind() : 0.0;
-    float hidden = pushData.BaseColor.a * (1.0 - exp(-through / ClearMetres()));
-    float foam = above ? max(FoamAt(through * dot(toEye, up), slope), FoamOfRipples(rings)) : 0.0;
-
-    float coverage = 1.0 - (1.0 - hidden) * (1.0 - reflected);
     vec3 colour = fluid * hidden * (1.0 - reflected) + mirrored * reflected + light.Highlight;
+    // Blending leaves this much of what is straight behind, blended surfaces there included, so what is
+    // seen instead goes on as the difference.
+    colour += behind.Change * (1.0 - coverage);
     colour = mix(colour, light.Diffuse, foam);
     coverage = mix(coverage, 1.0, foam);
     // Already weighed by coverage, so nothing more is.

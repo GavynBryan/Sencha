@@ -13,7 +13,7 @@ public:
 
     [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::Blended; }
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
-    [[nodiscard]] bool SamplesSceneDepth() const override;
+    [[nodiscard]] SceneReads ReadsOfScene() const override;
     void OnDraw(const RenderFrame& frame) override;
     void RecordView(const RenderFrame& frame, std::size_t record, const RenderViewFrame& view,
                     SceneViewDraws& draws) override;

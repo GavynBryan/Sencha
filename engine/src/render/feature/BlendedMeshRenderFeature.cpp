@@ -14,9 +14,11 @@ bool BlendedMeshRenderFeature::Setup(const RenderFeatureServices& services)
     return true;
 }
 
-bool BlendedMeshRenderFeature::SamplesSceneDepth() const
+SceneReads BlendedMeshRenderFeature::ReadsOfScene() const
 {
-    return Meshes.BlendedSamplesSceneDepth(View);
+    SceneReads reads = Meshes.BlendedReadsOfScene(View);
+    reads.Color = reads.Color && View.CopiesSceneColor;
+    return reads;
 }
 
 void BlendedMeshRenderFeature::OnDraw(const RenderFrame& frame)
