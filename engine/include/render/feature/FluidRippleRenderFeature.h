@@ -5,7 +5,7 @@
 
 struct FluidRippleMap;
 
-// Draws the frame's rings on fluids into their map, before the views that sample it.
+// Moves the waves on fluids and draws them into their map, before the views that sample it.
 class FluidRippleRenderFeature final : public IRenderFeature
 {
 public:

@@ -1043,6 +1043,15 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level with a current the player has to read. Until then a level can show it with
   particles or floating props.
 
+## Waves that meet what stands in a fluid
+
+- **What:** the waves on a fluid turn back at the edge of its surface, and run through a post, a crate or a swimmer.
+- **Where:** `FluidRippleMask` (`engine/src/graphics/vulkan/FluidRippleMask.cpp`) marks as water all that the surface's
+  mesh covers.
+- **Missing prerequisite:** a cheap answer to where solid things cut the level plane. A brush standing in a volume could
+  be cut out of its surface at the cook; what moves has to be drawn each time it does.
+- **Trigger:** a level whose water has pillars or moored boats the player watches the waves around.
+
 ## Shadows and outlines of a mesh its shader moves
 
 - **What:** a material shader's vertex stage moves a mesh in the forward pass alone. Its shadow, its outline and the

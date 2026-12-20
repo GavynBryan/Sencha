@@ -18,6 +18,9 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `fullscreen.vert.glsl` | vertex | `kFullscreenVertSpv`, the bufferless triangle of every `FullscreenPass` |
 | `output_present.frag.glsl` | fragment | `kOutputPresentFragSpv`, the present draw |
 | `outline_composite.frag.glsl` | fragment | `kOutlineCompositeFragSpv`, the outline drawn over the presented frame |
+| `fluid_ripple_mask.vert.glsl`, `.frag.glsl` | vertex, fragment | `kFluidRippleMaskVertSpv`, `kFluidRippleMaskFragSpv`, where a `FluidRippleMap` has water |
+| `fluid_ripple_step.frag.glsl`, `fluid_ripple_dip.frag.glsl` | fragment | `kFluidRippleStepFragSpv`, `kFluidRippleDipFragSpv`, one step of the waves on fluids and one push on them |
+| `fluid_ripple_map.frag.glsl` | fragment | `kFluidRippleMapFragSpv`, how those waves lean and lift a surface |
 | `mesh_view.glsli` | include | frame UBO block and its structs |
 | `clip_depth.glsli` | include | the depth convention ([depth.md](depth.md)) |
 | `fullscreen_triangle.glsli` | include | one triangle over the target at the far plane, from no vertex buffer |
@@ -28,7 +31,8 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `mesh_material.glsli` | include | fragment inputs, what is sampled of the material, the mesh's output |
 | `mesh_material_values.glsli` | include | push constants and the bindless textures they name, for either stage |
 | `mesh_vertex.glsli` | include | a mesh's vertex stage but for where the vertex goes, for one that moves it ([material-shaders.md](material-shaders.md#moving-the-mesh)) |
-| `fluid_surface.glsli`, `fluid_ripples.glsli` | include | what a fluid's surface reads of its material, and of the rings on it, in either stage |
+| `fluid_ripple_state.glsli` | include | the waves on fluids as they are kept between steps, and where there is water |
+| `fluid_surface.glsli`, `fluid_ripples.glsli` | include | what a fluid's surface reads of its material, and of the waves on it, in either stage |
 | `light_reach.glsli` | include | what of a light or light image reaches a point: the tests every light loop shares, falloff and cone |
 | `lighting.glsli` | include | direct-light terms and shadow visibility composition |
 | `scene_depth.glsli` | include | how far behind a blended fragment the opaque scene lies |

@@ -1,32 +1,45 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 
-// One ring of a FluidRippleMap (render/FluidRippleMap.h), added to what the others drew: how far it
-// leans a level surface along each of the map's axes, and how many metres it lifts it.
+// A FluidRippleMap (render/FluidRippleMap.h), from the waves on fluids as the frame finds them: how far
+// they lean a level surface along each of the map's axes, and how many metres they lift it.
 
-layout(location = 0) in vec2 vUv;
+#include "fluid_ripple_state.glsli"
+
 layout(location = 0) out vec4 outLeanHeight;
 
-// RipplePush in FluidRippleMapPass.cpp. Metres, and radians a metre.
-layout(push_constant) uniform RipplePC {
-    vec2 centre;
-    float front;
-    float halfWidth;
-    float slope;
-    float waveNumber;
-    float mapMetres;
-} pc;
+float HeightOf(vec2 state)
+{
+    return pc.shown * (state.x - pc.yetToMove * state.y);
+}
+
+// The height goes on past the edge of the water, for a surface that samples across it.
+float HeightAcrossEdge(ivec2 texel)
+{
+    float sum = 0.0;
+    float found = 0.0;
+    for (int i = 0; i < BESIDE.length(); ++i)
+    {
+        if (!IsWater(texel + BESIDE[i]))
+            continue;
+        sum += HeightOf(StateAt(texel + BESIDE[i]));
+        found += 1.0;
+    }
+    return sum / max(found, 1.0);
+}
 
 void main()
 {
-    vec2 outward = vUv * pc.mapMetres - pc.centre;
-    float radius = length(outward);
-    float behind = radius - pc.front;
-    float across = behind / pc.halfWidth;
-    float fades = max(1.0 - across * across, 0.0);
-    // The height is slope / waveNumber * fades^2 * sin, and how it falls off outward is the lean.
-    float angle = behind * pc.waveNumber;
-    float height = pc.slope / pc.waveNumber * fades * fades * sin(angle);
-    float rises = pc.slope * fades * (fades * cos(angle) - 4.0 * across / (pc.halfWidth * pc.waveNumber) * sin(angle));
-    // A wave's own length from the centre, it has no one way to lean.
-    outLeanHeight = vec4(outward * (-rises / max(radius, 1.0 / pc.waveNumber)), height, 0.0);
+    ivec2 texel = ivec2(gl_FragCoord.xy);
+    if (!IsWater(texel))
+    {
+        outLeanHeight = vec4(0.0, 0.0, HeightAcrossEdge(texel), 0.0);
+        return;
+    }
+    vec2 own = StateAt(texel);
+    float beside[4];
+    for (int i = 0; i < BESIDE.length(); ++i)
+        beside[i] = HeightOf(StateBeside(texel + BESIDE[i], own));
+    vec2 lean = vec2(beside[1] - beside[0], beside[3] - beside[2]) / (2.0 * TEXEL_METRES);
+    outLeanHeight = vec4(lean, HeightOf(own), 0.0);
 }

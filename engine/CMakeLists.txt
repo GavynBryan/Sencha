@@ -406,6 +406,46 @@ if(SENCHA_ENABLE_VULKAN)
         OUT_HEADER _sencha_fluid_film_frag_header
     )
     sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_mask.vert.glsl"
+        STAGE vert
+        OUTPUT_SPV _fluid_ripple_mask_vert_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_fluid_ripple_mask_vert_spv}"
+        VAR_NAME kFluidRippleMaskVertSpv
+        OUT_HEADER _fluid_ripple_mask_vert_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_mask.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _fluid_ripple_mask_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_fluid_ripple_mask_frag_spv}"
+        VAR_NAME kFluidRippleMaskFragSpv
+        OUT_HEADER _fluid_ripple_mask_frag_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_step.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _fluid_ripple_step_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_fluid_ripple_step_frag_spv}"
+        VAR_NAME kFluidRippleStepFragSpv
+        OUT_HEADER _fluid_ripple_step_frag_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_dip.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _fluid_ripple_dip_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_fluid_ripple_dip_frag_spv}"
+        VAR_NAME kFluidRippleDipFragSpv
+        OUT_HEADER _fluid_ripple_dip_frag_header
+    )
+    sencha_compile_shader(
         SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_map.frag.glsl"
         STAGE frag
         OUTPUT_SPV _fluid_ripple_map_frag_spv
@@ -657,6 +697,10 @@ if(SENCHA_ENABLE_VULKAN)
         "${_sencha_fade_frag_header}"
         "${_sencha_submerged_frag_header}"
         "${_sencha_fluid_film_frag_header}"
+        "${_fluid_ripple_mask_vert_header}"
+        "${_fluid_ripple_mask_frag_header}"
+        "${_fluid_ripple_step_frag_header}"
+        "${_fluid_ripple_dip_frag_header}"
         "${_fluid_ripple_map_frag_header}"
         "${_sencha_fluid_surface_frag_header}"
         "${_sencha_fluid_surface_vert_header}"

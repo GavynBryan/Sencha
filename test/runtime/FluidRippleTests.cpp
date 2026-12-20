@@ -1,25 +1,44 @@
-// The rings a fluid's surface shows: how one spreads and dies, how many are kept, and the map they are
+// The waves a fluid's surface shows: what starts them, the steps a frame owes them, and the map they are
 // drawn on.
 
 #include <gtest/gtest.h>
 
 #include <math/Angle.h>
+#include <render/FluidImpulses.h>
+#include <render/FluidRippleClock.h>
 #include <render/FluidRippleMap.h>
-#include <render/FluidRipples.h>
 #include <render/extract/Camera.h>
 #include <world/WorldGravity.h>
 
-#include <cmath>
 #include <vector>
 
 namespace
 {
-constexpr float kGravity = WorldGravity{}.Strength;
+constexpr double kStep = FluidRippleClock::kStepSeconds;
 
-FluidRipple Ring(float strength, const Vec3d& centre = Vec3d::Zero(), double startedAt = 0.0)
+FluidImpulse Push(float strength, double at = 0.0)
 {
-    return { .Centre = centre, .Radius = 0.3f, .Strength = strength, .StartedAt = startedAt };
+    return { .Centre = Vec3d::Zero(), .Radius = 0.3f, .Strength = strength, .At = at };
 }
+
+// Seconds halfway between a step and the next.
+double HalfwayPast(int step)
+{
+    return (step + 0.5) * kStep;
+}
+
+// A clock whose waves started at step 10, from an impulse just before it.
+struct Stirred
+{
+    std::vector<FluidImpulse> Impulses{ Push(0.5f, HalfwayPast(9)) };
+    FluidRippleClock Clock;
+
+    Stirred()
+    {
+        EXPECT_EQ(Clock.Advance(HalfwayPast(9), {}).Steps, 0u);
+        EXPECT_TRUE(Clock.Advance(HalfwayPast(10), Impulses).FromStill);
+    }
+};
 
 CameraRenderData EyeAt(const Vec3d& position, const Quatf& rotation)
 {
@@ -28,90 +47,143 @@ CameraRenderData EyeAt(const Vec3d& position, const Quatf& rotation)
     eye.View = Transform3f{ position, rotation, Vec3d::One() }.ToMat4().AffineInverse();
     return eye;
 }
-
-// Where the map has a world point, in metres from its corner.
-Vec2d PlaceOn(const FluidRippleMap& map, const Vec3d& point)
-{
-    const Vec4 at(point.X, point.Y, point.Z, 1.0f);
-    return Vec2d(map.U.Dot(at), map.V.Dot(at)) * FluidRippleMap::kMetres;
-}
 } // namespace
 
-TEST(FluidRipples, ARingSpreadsAndLowersUntilItIsSpent)
+TEST(FluidImpulses, OnlyTheLatestAreKept)
 {
-    const FluidRipple ring = Ring(0.8f);
-    FluidRippleShape last = ShapeAt(ring, 0.0, kGravity);
-    for (double seconds = 0.25; StrengthLeft(ring, seconds) > 0.0f; seconds += 0.25)
-    {
-        const FluidRippleShape now = ShapeAt(ring, seconds, kGravity);
-        EXPECT_GT(now.Front, last.Front);
-        EXPECT_LT(now.Slope, last.Slope);
-        last = now;
-    }
-    EXPECT_EQ(ShapeAt(ring, 10.0, kGravity).Slope, 0.0f);
-    EXPECT_GT(StrengthLeft(ring, 1.0), StrengthLeft(Ring(0.2f), 1.0)) << "a harder one outlasts a weaker";
+    FluidImpulses impulses;
+    impulses.Add(Push(0.5f, 1.0));
+    impulses.Add(Push(0.5f, 1.2));
+    EXPECT_EQ(impulses.All().size(), 2u);
+    impulses.Add(Push(0.5f, 1.1 + FluidImpulses::kKeptSeconds));
+    ASSERT_EQ(impulses.All().size(), 2u);
+    EXPECT_EQ(impulses.All()[0].At, 1.2);
 }
 
-TEST(FluidRipples, OneSpreadsSlowerWhereTheWorldPullsLess)
+TEST(FluidImpulses, PastItsCapacityTheWeakestGoes)
 {
-    const FluidRipple ring = Ring(0.8f);
-    EXPECT_LT(ShapeAt(ring, 1.0, 1.6f).Front, ShapeAt(ring, 1.0, kGravity).Front);
+    FluidImpulses impulses;
+    for (std::size_t index = 0; index < FluidImpulses::kCapacity; ++index)
+        impulses.Add(Push(index == 7 ? 0.1f : 0.5f));
+    impulses.Add(Push(0.05f));
+    EXPECT_EQ(impulses.All()[7].Strength, 0.1f) << "one weaker than all of them is not kept";
+    impulses.Add(Push(0.9f));
+    EXPECT_EQ(impulses.All().size(), FluidImpulses::kCapacity);
+    EXPECT_EQ(impulses.All()[7].Strength, 0.9f);
 }
 
-TEST(FluidRipples, PastItsCapacityTheWeakestGoes)
+TEST(FluidImpulses, AHarderPushMakesADeeperWiderDip)
 {
-    FluidRipples ripples;
-    for (std::size_t index = 0; index < FluidRipples::kCapacity; ++index)
-        ripples.Add(Ring(index == 7 ? 0.1f : 0.5f), 0.0);
-    ripples.Add(Ring(0.05f), 0.0);
-    EXPECT_EQ(ripples.All().size(), FluidRipples::kCapacity);
-    EXPECT_EQ(ripples.All()[7].Strength, 0.1f) << "one weaker than all of them is not kept";
-    ripples.Add(Ring(0.9f), 0.0);
-    EXPECT_EQ(ripples.All().size(), FluidRipples::kCapacity);
-    EXPECT_EQ(ripples.All()[7].Strength, 0.9f);
-    ripples.Add(Ring(0.5f, Vec3d::Zero(), 20.0), 20.0);
-    EXPECT_EQ(ripples.All().size(), 1u) << "the spent ones made room";
+    const FluidDip soft = DipOf(Push(0.2f));
+    const FluidDip hard = DipOf(Push(0.9f));
+    EXPECT_GT(hard.Depth, soft.Depth);
+    EXPECT_GT(hard.Radius, soft.Radius);
 }
 
-TEST(FluidRippleMap, ItHoldsTheRingsThatReachItWhereTheyStand)
+TEST(FluidRippleClock, StillWaterOwesNothingUntilItIsStirred)
 {
-    const std::vector<FluidRipple> ripples{ Ring(0.5f, Vec3d(3.0f, 2.0f, -5.0f)), Ring(0.5f, Vec3d(200.0f, 0.0f, 0.0f)),
-                                            Ring(0.5f, Vec3d::Zero(), -20.0) };
+    FluidRippleClock clock;
+    for (int frame = 0; frame < 100; ++frame)
+        EXPECT_EQ(clock.Advance(HalfwayPast(frame), {}).Shown, 0.0f);
+    const std::vector<FluidImpulse> impulses{ Push(0.5f, HalfwayPast(99)) };
+    const FluidRippleClock::Owed owed = clock.Advance(HalfwayPast(100), impulses);
+    EXPECT_EQ(owed.Steps, 1u);
+    EXPECT_TRUE(owed.FromStill);
+    EXPECT_EQ(owed.Shown, 1.0f);
+    EXPECT_TRUE(FallsWithin(impulses[0], owed.Before, owed.Last));
+}
+
+TEST(FluidRippleClock, TheWavesRunAsFastAtAnyFrameRate)
+{
+    const auto stepsIn = [](int framesPerStep, int steps) {
+        Stirred waves;
+        std::uint32_t ran = 0;
+        for (int frame = 1; frame <= steps * framesPerStep; ++frame)
+            ran += waves.Clock.Advance(HalfwayPast(10) + frame * kStep / framesPerStep, waves.Impulses).Steps;
+        return ran;
+    };
+    EXPECT_EQ(stepsIn(1, 60), 60u);
+    EXPECT_EQ(stepsIn(4, 60), 60u);
+}
+
+TEST(FluidRippleClock, AFrameBetweenStepsShowsTheLastOnePartway)
+{
+    Stirred waves;
+    const FluidRippleClock::Owed owed = waves.Clock.Advance(10.75 * kStep, waves.Impulses);
+    EXPECT_EQ(owed.Steps, 0u);
+    EXPECT_NEAR(owed.Into, 0.75f, 1e-4f);
+}
+
+TEST(FluidRippleClock, ASlowFrameRunsNoMoreThanItsMostAndLosesNoImpulse)
+{
+    Stirred waves;
+    waves.Impulses.push_back(Push(0.5f, HalfwayPast(12)));
+    const FluidRippleClock::Owed owed = waves.Clock.Advance(HalfwayPast(30), waves.Impulses);
+    EXPECT_EQ(owed.Steps, FluidRippleClock::kMostSteps);
+    EXPECT_FALSE(owed.FromStill);
+    EXPECT_TRUE(FallsWithin(waves.Impulses[1], owed.Before, owed.Last));
+    EXPECT_FALSE(FallsWithin(waves.Impulses[0], owed.Before, owed.Last)) << "each is taken up once";
+}
+
+TEST(FluidRippleClock, WavesFadeAfterTheLastImpulseAndAreThenStill)
+{
+    const auto shownAfter = [](double seconds) {
+        Stirred waves;
+        FluidRippleClock::Owed owed;
+        for (double later = 0.0; later <= seconds; later += kStep)
+            owed = waves.Clock.Advance(HalfwayPast(10) + later, waves.Impulses);
+        return owed.Shown;
+    };
+    EXPECT_EQ(shownAfter(FluidRippleClock::kFadesAfter - 0.5), 1.0f);
+    const float fading = shownAfter(FluidRippleClock::kFadesAfter + 0.5);
+    EXPECT_GT(fading, 0.0f);
+    EXPECT_LT(fading, 1.0f);
+    EXPECT_EQ(shownAfter(FluidRippleClock::kStillAfter + 0.1), 0.0f);
+}
+
+TEST(FluidRippleClock, WavesDoNotGoOnAcrossABreakInTime)
+{
+    Stirred later;
+    EXPECT_EQ(later.Clock.Advance(HalfwayPast(400), later.Impulses).Shown, 0.0f);
+    Stirred earlier;
+    EXPECT_EQ(earlier.Clock.Advance(HalfwayPast(5), earlier.Impulses).Shown, 0.0f);
+}
+
+TEST(FluidRippleClock, WaterFirstLookedAtShowsWhatHasJustStirredIt)
+{
+    Stirred away;
+    away.Impulses.push_back(Push(0.5f, HalfwayPast(390)));
+    const FluidRippleClock::Owed owed = away.Clock.Advance(HalfwayPast(400), away.Impulses);
+    EXPECT_EQ(owed.Shown, 1.0f);
+    EXPECT_TRUE(owed.FromStill);
+    EXPECT_TRUE(FallsWithin(away.Impulses[1], owed.Before, owed.Last));
+}
+
+TEST(FluidRippleMap, ItPutsAWorldPointOnTheTexelItsWavesAreDrawnAt)
+{
     FluidRippleMap map;
-    map.LayOut(ripples, EyeAt(Vec3d(0.0f, 1.0f, 0.0f), Quatf::Identity()), Gravity{});
-    ASSERT_EQ(map.Rings.size(), 1u) << "the one out of reach and the one spent are not drawn";
-    const Vec2d place = PlaceOn(map, ripples[0].Centre);
-    EXPECT_NEAR(map.Rings[0].CentreU, place.X, 1e-3f);
-    EXPECT_NEAR(map.Rings[0].CentreV, place.Y, 1e-3f);
+    map.Place = FluidRipplePlaceAround(EyeAt(Vec3d(30.0f, 1.0f, -12.0f), Quatf::Identity()), Gravity{});
+    map.ShowAt(map.Place);
+    const Vec3d point(33.0f, 2.0f, -17.0f);
+    const Vec4 at(point.X, point.Y, point.Z, 1.0f);
+    const Vec2d shown = Vec2d(map.U.Dot(at), map.V.Dot(at)) * static_cast<float>(FluidRippleMap::kTexels);
+    EXPECT_NEAR(shown.X, map.Place.TexelOf(point).X, 1e-2f);
+    EXPECT_NEAR(shown.Y, map.Place.TexelOf(point).Y, 1e-2f);
 }
 
 TEST(FluidRippleMap, ItsMiddleLiesAheadOfTheEyeAndUnderOneThatLooksDown)
 {
-    const float half = 0.5f * FluidRippleMap::kMetres;
-    const float texel = FluidRippleMap::kMetres / static_cast<float>(FluidRippleMap::kTexels);
+    const float half = 0.5f * static_cast<float>(FluidRippleMap::kTexels);
     const Vec3d position(7.0f, 10.0f, 4.0f);
-    FluidRippleMap map;
-    map.LayOut({}, EyeAt(position, Quatf::Identity()), Gravity{});
-    const Vec2d ahead = PlaceOn(map, position + Vec3d::Forward() * FluidRippleMap::kAheadMetres);
-    EXPECT_NEAR(ahead.X, half, texel * 1.01f);
-    EXPECT_NEAR(ahead.Y, half, texel * 1.01f);
+    const auto placeLooking = [&](const Quatf& rotation) {
+        return FluidRipplePlaceAround(EyeAt(position, rotation), Gravity{});
+    };
+    const Vec2d ahead = placeLooking(Quatf::Identity())
+                            .TexelOf(position + Vec3d::Forward() * FluidRippleMap::kAheadMetres);
+    EXPECT_NEAR(ahead.X, half, 1.01f);
+    EXPECT_NEAR(ahead.Y, half, 1.01f);
 
-    map.LayOut({}, EyeAt(position, Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(-90.0f))), Gravity{});
-    const Vec2d under = PlaceOn(map, position);
-    EXPECT_NEAR(under.X, half, texel * 1.01f);
-    EXPECT_NEAR(under.Y, half, texel * 1.01f);
-}
-
-TEST(FluidRippleMap, ItMovesByWholeTexelsSoRingsDoNotShimmer)
-{
-    const float texel = FluidRippleMap::kMetres / static_cast<float>(FluidRippleMap::kTexels);
-    const Vec3d point(1.0f, 0.0f, -2.0f);
-    FluidRippleMap before;
-    before.LayOut({}, EyeAt(Vec3d::Zero(), Quatf::Identity()), Gravity{});
-    FluidRippleMap after;
-    after.LayOut({}, EyeAt(Vec3d(0.33f, 0.0f, -0.71f), Quatf::Identity()), Gravity{});
-    const Vec2d moved = (PlaceOn(after, point) - PlaceOn(before, point)) / texel;
-    EXPECT_NEAR(moved.X, std::round(moved.X), 0.02f);
-    EXPECT_NEAR(moved.Y, std::round(moved.Y), 0.02f);
-    EXPECT_NE(std::round(moved.X), 0.0f);
+    const Vec2d under = placeLooking(Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(-90.0f))).TexelOf(position);
+    EXPECT_NEAR(under.X, half, 1.01f);
+    EXPECT_NEAR(under.Y, half, 1.01f);
 }

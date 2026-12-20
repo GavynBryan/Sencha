@@ -22,7 +22,7 @@
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileRegistration.h>
-#include <render/FluidRipples.h>
+#include <render/FluidImpulses.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
@@ -153,10 +153,10 @@ struct Pools
         CaptureWorldTransformHistory(Entities, Partitions, false);
     }
 
-    [[nodiscard]] std::span<const FluidRipple> Rings() const
+    [[nodiscard]] std::span<const FluidImpulse> Impulses() const
     {
-        const FluidRipples* ripples = Entities.TryGetResource<FluidRipples>();
-        return ripples != nullptr ? ripples->All() : std::span<const FluidRipple>{};
+        const FluidImpulses* impulses = Entities.TryGetResource<FluidImpulses>();
+        return impulses != nullptr ? impulses->All() : std::span<const FluidImpulse>{};
     }
 };
 } // namespace
@@ -166,12 +166,12 @@ TEST(FluidDisturbanceSystem, AProjectileRingsTheSurfaceOnceWhereItGoesIn)
     Pools pools;
     const EntityId bolt = pools.Bolt(Vec3d(2.0f, 1.0f, 0.0f));
     pools.MoveTo(bolt, Vec3d(2.0f, 0.4f, 0.0f));
-    EXPECT_TRUE(pools.Rings().empty());
+    EXPECT_TRUE(pools.Impulses().empty());
     pools.MoveTo(bolt, Vec3d(2.0f, -0.4f, 0.0f));
-    ASSERT_EQ(pools.Rings().size(), 1u);
-    EXPECT_NEAR(pools.Rings()[0].Centre.Y, 0.0f, 1e-4f);
+    ASSERT_EQ(pools.Impulses().size(), 1u);
+    EXPECT_NEAR(pools.Impulses()[0].Centre.Y, 0.0f, 1e-4f);
     pools.MoveTo(bolt, Vec3d(2.0f, -1.2f, 0.0f));
-    EXPECT_EQ(pools.Rings().size(), 1u);
+    EXPECT_EQ(pools.Impulses().size(), 1u);
 }
 
 TEST(FluidDisturbanceSystem, VolumesJoinedIntoOnePoolRingOnce)
@@ -179,7 +179,7 @@ TEST(FluidDisturbanceSystem, VolumesJoinedIntoOnePoolRingOnce)
     Pools pools;
     const EntityId bolt = pools.Bolt(Vec3d(0.0f, 0.4f, 0.0f));
     pools.MoveTo(bolt, Vec3d(0.0f, -0.4f, 0.0f));
-    EXPECT_EQ(pools.Rings().size(), 1u);
+    EXPECT_EQ(pools.Impulses().size(), 1u);
 }
 
 TEST(FluidDisturbanceSystem, NothingRingsBesideThePoolOrWhenItWasPutThere)
@@ -187,13 +187,13 @@ TEST(FluidDisturbanceSystem, NothingRingsBesideThePoolOrWhenItWasPutThere)
     Pools pools;
     const EntityId bolt = pools.Bolt(Vec3d(0.0f, 0.4f, 9.0f));
     pools.MoveTo(bolt, Vec3d(0.0f, -0.4f, 9.0f));
-    EXPECT_TRUE(pools.Rings().empty());
+    EXPECT_TRUE(pools.Impulses().empty());
 
     RequestTransformHistorySnap(pools.Entities, bolt);
     pools.MoveTo(bolt, Vec3d(0.0f, 0.4f, 0.0f));
     RequestTransformHistorySnap(pools.Entities, bolt);
     pools.MoveTo(bolt, Vec3d(0.0f, -0.4f, 0.0f));
-    EXPECT_TRUE(pools.Rings().empty());
+    EXPECT_TRUE(pools.Impulses().empty());
 }
 
 TEST(FluidDisturbanceSystem, ASwimmerKeepsRingingAndAFloatingCrateAtRestDoesNot)
@@ -204,17 +204,17 @@ TEST(FluidDisturbanceSystem, ASwimmerKeepsRingingAndAFloatingCrateAtRestDoesNot)
     pools.Entities.AddComponent(crate, RigidBody{ .Mass = 20.0f });
     for (int tick = 0; tick < 60; ++tick)
         pools.MoveTo(crate, Vec3d(-3.0f, 0.0f, 0.0f));
-    EXPECT_TRUE(pools.Rings().empty());
+    EXPECT_TRUE(pools.Impulses().empty());
 
     const EntityId swimmer = pools.Drawn(Vec3d(3.0f, -0.6f, 0.0f));
     pools.Entities.AddComponent(swimmer, CharacterController{});
     for (int tick = 0; tick < 30; ++tick)
         pools.MoveTo(swimmer, Vec3d(3.0f, -0.6f, 0.0f));
-    ASSERT_FALSE(pools.Rings().empty());
-    const float still = pools.Rings().back().Strength;
+    ASSERT_FALSE(pools.Impulses().empty());
+    const float still = pools.Impulses().back().Strength;
     for (int tick = 1; tick <= 30; ++tick)
         pools.MoveTo(swimmer, Vec3d(3.0f, -0.6f, 0.05f * static_cast<float>(tick)));
-    EXPECT_GT(pools.Rings().back().Strength, still);
+    EXPECT_GT(pools.Impulses().back().Strength, still);
 }
 
 TEST(FluidDisturbanceSystem, WhatGoesInFastThrowsASplashAndWhatIsLoweredInDoesNot)
@@ -223,7 +223,7 @@ TEST(FluidDisturbanceSystem, WhatGoesInFastThrowsASplashAndWhatIsLoweredInDoesNo
     const EntityId fast = pools.Bolt(Vec3d(2.0f, 0.4f, 0.0f));
     pools.MoveTo(fast, Vec3d(2.0f, -0.4f, 0.0f));
     ASSERT_EQ(pools.Thrown.Strengths.size(), 1u);
-    EXPECT_FLOAT_EQ(static_cast<float>(pools.Thrown.Strengths[0]), pools.Rings()[0].Strength);
+    EXPECT_FLOAT_EQ(static_cast<float>(pools.Thrown.Strengths[0]), pools.Impulses()[0].Strength);
 
     const EntityId lowered = pools.Bolt(Vec3d(-2.0f, 0.055f, 0.0f));
     pools.MoveTo(lowered, Vec3d(-2.0f, 0.045f, 0.0f));
@@ -253,7 +253,7 @@ TEST(FluidDisturbanceSystem, ABodyThatAuthorsNoMassWeighsWhatTheSimulationGivesI
         const float simulated =
             pools.Physics.GetMassProperties(pools.Entities.TryGet<PhysicsBodyLink>(crate)->Body).Mass;
         pools.MoveTo(crate, Vec3d(2.0f, 0.4f, 0.0f));
-        return std::pair(pools.Rings()[0].Strength, simulated);
+        return std::pair(pools.Impulses()[0].Strength, simulated);
     };
     const auto [unauthored, simulated] = strengthOf(0.0f);
     EXPECT_FLOAT_EQ(unauthored, strengthOf(simulated).first);

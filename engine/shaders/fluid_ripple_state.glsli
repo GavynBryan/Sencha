@@ -1,0 +1,50 @@
+#ifndef SENCHA_FLUID_RIPPLE_STATE_GLSLI
+#define SENCHA_FLUID_RIPPLE_STATE_GLSLI
+
+// The waves on fluids as FluidRippleMapPass keeps them: for each texel, the metres the surface stands
+// off its level and the metres it moves in a step.
+
+layout(set = 0, binding = 0) uniform sampler2D BindlessTextures[1024];
+
+// StatePush in FluidRippleMapPass.cpp.
+layout(push_constant) uniform StatePC {
+    // Texels from a place on the map to the same place in the state read, and on the mask.
+    ivec2 toState;
+    ivec2 toMask;
+    uint state;
+    uint mask;
+    // How much of the slope between neighbours a step turns into movement.
+    float stiffness;
+    // How much of the last step's movement the frame has yet to see.
+    float yetToMove;
+    float shown;
+} pc;
+
+// FluidRippleMap::kTexels and kTexelMetres.
+const int MAP_TEXELS = 512;
+const float TEXEL_METRES = 0.0625;
+
+const ivec2 BESIDE[4] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+
+bool IsWater(ivec2 texel)
+{
+    return texelFetch(BindlessTextures[pc.mask], texel + pc.toMask, 0).r > 0.5;
+}
+
+// Still where the state read does not reach.
+vec2 StateAt(ivec2 texel)
+{
+    ivec2 at = texel + pc.toState;
+    if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, ivec2(MAP_TEXELS))))
+        return vec2(0.0);
+    return texelFetch(BindlessTextures[pc.state], at, 0).rg;
+}
+
+// Of a neighbour of one whose state is `own`. Nothing runs through the edge of the water, so there it is
+// as if the surface went on level, and waves turn back.
+vec2 StateBeside(ivec2 texel, vec2 own)
+{
+    return IsWater(texel) ? StateAt(texel) : own;
+}
+
+#endif

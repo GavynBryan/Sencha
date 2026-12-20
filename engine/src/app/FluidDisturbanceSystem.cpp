@@ -9,7 +9,7 @@
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/PhysicsBodyLink.h>
-#include <render/FluidRipples.h>
+#include <render/FluidImpulses.h>
 #include <world/WorldGravity.h>
 
 #include <algorithm>
@@ -162,11 +162,12 @@ void FluidDisturbanceSystem::Disturb(World& world, const MovingThing& moving, st
         const std::optional<FluidSample> fluid = FluidAt(world, PhysicsQueries(*Physics), level, made->Point);
         if (!fluid)
             continue;
-        if (!world.HasResource<FluidRipples>())
-            world.AddResource<FluidRipples>();
-        const double now = static_cast<double>(tick + 1) * tickSeconds;
-        world.GetResource<FluidRipples>().Add(
-            { .Centre = made->Point, .Radius = moving.Motion.Radius, .Strength = made->Strength, .StartedAt = now }, now);
+        if (!world.HasResource<FluidImpulses>())
+            world.AddResource<FluidImpulses>();
+        world.GetResource<FluidImpulses>().Add({ .Centre = made->Point,
+                                                 .Radius = moving.Motion.Radius,
+                                                 .Strength = made->Strength,
+                                                 .At = static_cast<double>(tick + 1) * tickSeconds });
         if (made->Crossed && made->Strength >= kSplashes)
             Splash(world, moving, *fluid, *made, tick);
         return;

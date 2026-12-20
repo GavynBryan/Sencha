@@ -19,7 +19,6 @@
 #include <render/feature/DebugLineRenderFeature.h>
 #include <render/feature/LinkedViewCompositeFeature.h>
 #include <render/feature/LinkedViewRenderFeature.h>
-#include <render/FluidRipples.h>
 #include <render/feature/BlendedMeshRenderFeature.h>
 #include <render/feature/FluidRippleRenderFeature.h>
 #include <render/feature/MeshRenderFeature.h>
@@ -31,7 +30,6 @@
 #include <render/feature/ShadowRenderFeature.h>
 #include <render/feature/SkinnedPoseRenderFeature.h>
 #include <render/feature/SkyRenderFeature.h>
-#include <world/WorldGravity.h>
 #endif
 
 #include <algorithm>
@@ -410,12 +408,6 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const Storage
             view.Particles.ParticlesOverBudget + view.Particles.MeshParticlesOverBudget;
 }
 
-void DefaultRenderPipeline::ExtractFluidRipples(const World& world)
-{
-    if (const FluidRipples* ripples = world.TryGetResource<FluidRipples>())
-        Ripples.LayOut(ripples->All(), MainView().Camera, GravityOf(world));
-}
-
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()
 {
     Views.Reset();
@@ -498,7 +490,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
         CpuScopeTimer timer(scopes, CpuScope::LinkedViewExtraction);
         ExtractLinkedViews(world, ctx.Partitions, ctx.Presentation.Alpha, extent);
     }
-    ExtractFluidRipples(world);
+    RippleExtraction.Extract(world, ctx.Partitions, *Meshes, Views, Ripples);
 
     {
         CpuScopeTimer timer(scopes, CpuScope::ShadowGather);

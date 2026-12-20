@@ -1,7 +1,7 @@
 #ifndef SENCHA_FLUID_RIPPLES_GLSLI
 #define SENCHA_FLUID_RIPPLES_GLSLI
 
-// The rings spreading over a fluid's surface from what disturbed it, as fluid_ripple_map.frag.glsl
+// The waves running over a fluid's surface from what disturbed it, as fluid_ripple_map.frag.glsl
 // drew them. Include mesh_view.glsli first.
 
 #include "mesh_material_values.glsli"
@@ -16,7 +16,7 @@ vec2 PlaceOnRippleMap(vec3 position)
     return vec2(dot(frame.FluidRippleU, point), dot(frame.FluidRippleV, point));
 }
 
-// Gone by the map's edge, so a ring does not end at a line.
+// Gone by the map's edge, so a wave does not end at a line.
 float RippleLeftAt(vec2 place)
 {
     vec2 fromMiddle = abs(place - 0.5);
@@ -28,7 +28,7 @@ vec4 RippleMapAt(vec2 place)
     return textureLod(BindlessTextures[frame.FluidRippleIndex], place, 0.0);
 }
 
-// How the rings lean the surface at `position`, as a vector along it to add to its unit normal.
+// How the waves lean the surface at `position`, as a vector along it to add to its unit normal.
 vec3 LeanOfRipples(vec3 position)
 {
     if (frame.FluidRippleIndex == 0xFFFFFFFFu)
@@ -38,7 +38,7 @@ vec3 LeanOfRipples(vec3 position)
     return normalize(frame.FluidRippleU.xyz) * lean.x + normalize(frame.FluidRippleV.xyz) * lean.y;
 }
 
-// Metres the rings lift the surface around `position`.
+// Metres the waves lift the surface around `position`.
 float HeightOfRipples(vec3 position)
 {
     if (frame.FluidRippleIndex == 0xFFFFFFFFu)

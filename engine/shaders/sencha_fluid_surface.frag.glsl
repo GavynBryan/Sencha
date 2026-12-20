@@ -33,7 +33,7 @@ const vec2 SECOND_DRIFT = vec2(-0.47, 0.36);
 // How far down a shadow on it is read, so its ripples break the shadow's edge.
 const float SHADOW_METRES = 0.3;
 
-// The slopes over which a ring breaks into foam.
+// The slopes over which a wave breaks into foam.
 const float BREAKS_FROM = 0.35;
 const float BREAKS_BY = 0.9;
 
@@ -130,7 +130,7 @@ float FoamAt(float metresDown, vec2 slope)
     return clamp(FoamStrength() * (1.0 - smoothstep(0.0, edge, metresDown)), 0.0, 1.0);
 }
 
-// Where a ring stands steep enough to break.
+// Where a wave stands steep enough to break.
 float FoamOfRipples(vec3 lean)
 {
     return clamp(FoamStrength() * smoothstep(BREAKS_FROM, BREAKS_BY, length(lean)), 0.0, 1.0);
@@ -147,8 +147,8 @@ void main()
     SurfaceAxes axes = AxesOf(up);
     vec2 slope = DriftingSlope(axes);
     vec3 drifting = (axes.U * slope.x + axes.V * slope.y) * pushData.NormalScale;
-    vec3 rings = LeanOfRipples(inWorldPos);
-    vec3 rippled = normalize(up + inSwellLean + drifting + rings);
+    vec3 waves = LeanOfRipples(inWorldPos);
+    vec3 rippled = normalize(up + inSwellLean + drifting + waves);
     vec3 toEye = normalize(frame.ViewPositionTime.xyz - inWorldPos);
 
     // All that needs no light comes first, so that little is held through the loop over the lights:
@@ -156,7 +156,7 @@ void main()
     SeenThrough behind = SeeThrough(rippled - up * dot(rippled, up), toEye, above);
     // Seen from below, what is behind the surface is air.
     float hidden = above ? pushData.BaseColor.a * (1.0 - exp(-behind.Metres / ClearMetres())) : 0.0;
-    float foam = above ? max(FoamAt(MetresToSceneBehind() * dot(toEye, up), slope), FoamOfRipples(rings)) : 0.0;
+    float foam = above ? max(FoamAt(MetresToSceneBehind() * dot(toEye, up), slope), FoamOfRipples(waves)) : 0.0;
 
     // Seen from below, a light shines through to the eye where it would glint above to its mirror image.
     vec3 toEyeAbove = above ? toEye : reflect(toEye, up);

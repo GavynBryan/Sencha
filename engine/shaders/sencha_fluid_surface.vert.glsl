@@ -1,8 +1,8 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 
-// Moves the corners of a fluid's level top up and down with its swell and with the rings on it. What
-// floats, swims and looks goes by the level top itself, so the waves stay near it.
+// Moves the corners of a fluid's level top up and down with its swell and with the waves that run over
+// it. What floats, swims and looks goes by the level top itself, so the waves stay near it.
 
 #include "mesh_vertex.glsli"
 #include "fluid_surface.glsli"

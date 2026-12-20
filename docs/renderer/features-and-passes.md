@@ -146,10 +146,13 @@ is Gpu or above, in a debug label plus a GPU timestamp scope.
 
 ### `FluidRippleRenderFeature` (Offscreen)
 
-Draws the frame's `FluidRippleMap`, which `DefaultRenderPipeline::ExtractFluidRipples` lays out around the main
-camera. Every view's meshes sample it, so the mesh and linked view features declare a dependency on it. With no
-rings nothing is drawn, and the map's `TextureIndex` says there is nothing to sample
+Moves the waves on fluids and draws the frame's `FluidRippleMap` of them, which `FluidRippleExtraction` lays out around
+the main camera. Every view's meshes sample it, so the mesh and linked view features declare a dependency on it. With
+still water, or none in view, nothing is drawn, and the map's `TextureIndex` says there is nothing to sample
 ([fluid-volumes.md](../physics/fluid-volumes.md#what-it-shows-of-what-moves-in-it)).
+
+The waves' state outlives the frame in two `WithinFrame` images: a step draws every texel of one from the other, so
+neither is ever loaded.
 
 ### `DebugLineRenderFeature` (MainColor)
 

@@ -105,7 +105,7 @@ layout(set = 0, binding = 0) uniform MeshView
     uint DebugView;
     uint OutlineStyleSlot; // the outline mask pass's slot; 0 in every other pass
     uint SceneDepthIndex;  // the scene's depth, while a blended surface may sample it; else 0xFFFFFFFF
-    uint FluidRippleIndex; // how rings lean fluids near the eye; 0xFFFFFFFF while there are none
+    uint FluidRippleIndex; // the waves on fluids near the eye; 0xFFFFFFFF while there are none
     vec4 FluidRippleU;     // a world point's place in it, from 0 to 1, is its product with these
     vec4 FluidRippleV;
     GpuLightImage LightImages[MAX_LIGHT_IMAGES];

@@ -3312,3 +3312,9 @@ swell, its second parameter block's last two values, and by the height `FluidRip
 `RenderTargetDesc` and `RenderTargetView` gain `Readers`, and `AccessAfterWithinFrameRead` replaces `kAccessAfterWithinFrameRead`.
 A `.smesh` may have wider bounds than its vertices. `math/geometry/3d/OrthonormalBasis.h` is new. `FluidVolume`'s schema
 fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.
+
+## v153
+
+The waves on a fluid are simulated. `FluidImpulses` (`render/FluidImpulses.h`, new) replaces `FluidRipples`, and its resource holds
+the latest pushes rather than rings that spread. `FluidRippleMap` is 32 m and 512 texels across; `FluidRippleClock` and
+`FluidRippleExtraction` are new. `DefaultRenderPipeline` gains a member. No save or wire format changes.

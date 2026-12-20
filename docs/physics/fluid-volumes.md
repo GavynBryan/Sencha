@@ -17,8 +17,8 @@ A brush draws it. **Make Fluid Volume** in Kyusu gives a brush `volume`, `volume
 and `fluid_volume`; the cook gives the volume's entity a `StaticMesh` of the brush's level
 top, in the material painted there (`document/FluidSurfaceCook.h`), cut into squares whose corners waves
 move. `surface_cell` is how many metres across they are, 0.25 unless changed and 0 for none. The squares lie on lines
-fixed in the world, so volumes set side by side meet corner to corner, and a surface that would need more than 65536
-is cut into wider ones, with a warning. It casts no shadow,
+fixed in the world, so volumes set side by side meet corner to corner, and a surface with the area of
+more than 65536 is cut into wider ones, with a warning. It casts no shadow,
 and the light bakes do not see it. A brush whose "Visible in game" is off holds fluid and
 draws nothing. The cook refuses, by name, a drawn volume whose top is not level, and one
 whose entity already has a `StaticMesh`.
@@ -27,7 +27,7 @@ whose entity already has a `StaticMesh`.
 
 The material painted on the level top draws the surface, and Kyusu's solid viewports draw it
 there too (`render/FluidSurfaceDraws.h`). One that names the shader `sencha.fluid_surface` gets
-a swell and rings that rise and fall, moving ripples, a reflection that grows as it is looked along, the lights' glints, a colour that
+a swell and waves that rise and fall, moving ripples, a reflection that grows as it is looked along, the lights' glints, a colour that
 thickens with the fluid behind each pixel and foam where something stands in it. From below it is
 a round window with the fluid mirrored about it. `asset://materials/engine/water.smat` is one,
 ready to paint; copy it to change it. Its material must be blended and double sided.
@@ -40,7 +40,7 @@ ready to paint; copy it to change it. Its material must be blended and double si
 | `shader_params[0]` | Metres a ripple pattern covers; its drift in metres per second; the metres of fluid that hide 63% of what they can; the metres of depth over which foam fades. |
 | `shader_params[1]` | Foam's strength; how far the ripples bend what is seen through them, 1 as water does and 0 not at all; metres the swell rises and sinks by at most; metres from crest to crest of its longest wave. |
 
-What lies under the surface is seen bent by its ripples, its rings among them, the more the deeper it lies, and
+What lies under the surface is seen bent by its ripples and its waves, the more the deeper it lies, and
 so is the room above from below. The shader reads a copy of the opaque scene for it, which a frame with
 such a surface in view pays for once; `render.refraction` off leaves the copy out and the view through the
 surface straight, as it always is in a linked view and in Kyusu's viewports. A blended surface under the fluid, such as
@@ -132,30 +132,43 @@ level put it.
 ## What it shows of what moves in it
 
 `FluidDisturbanceSystem` (`app/FluidDisturbanceSystem.h`) watches every character, rigid body and shown
-projectile that meets a surface, where something presents. Going through the surface makes one ring there, and
-moving about in it makes one every 0.2 seconds; a character makes faint ones even at rest, and a body at rest
-none. How hard a ring is grows with the thing's speed and the root of its mass (`physics/FluidDisturbance.h`).
+projectile that meets a surface, where something presents. Going through the surface pushes on it once, and
+moving about in it does every 0.2 seconds; a character does so faintly even at rest, and a body at rest
+not at all. How hard a push is grows with the thing's speed and the root of its mass (`physics/FluidDisturbance.h`).
 A character counts as 75 kg, a body weighs what it does in the simulation, and a projectile what water its size would.
 
-Rings (`render/FluidRipples.h`) are kept in world space, spread at the speed of waves their length and die
-away. Each frame they are drawn once into one texture, `FluidRippleMap` (`render/FluidRippleMap.h`), which holds
-how far they lean a level surface, and lift it, over a 48 m square around the main camera. `sencha.fluid_surface` samples it,
-so a ring shows in its shape, its reflection, its glints and its foam, and costs the same however many there are. A
-surface with another shader samples it with `LeanOfRipples` and `HeightOfRipples` (`fluid_ripples.glsli`).
+The pushes (`FluidImpulses`, `render/FluidImpulses.h`) start waves, which the GPU moves on a grid of 512 x 512
+texels over a 32 m square around the main camera. Each push presses a dip into the surface with a rim around it. From
+then on every texel is pulled towards the height of its neighbours, 60 times a second, so waves spread, cross, turn back
+at the edge of the water and go round its corners, and something that swims trails them. They are drawn between
+steps, and die away over a few seconds.
+
+| Part | What it does |
+|---|---|
+| `FluidRippleExtraction` (`app/`) | Says where the square lies, which surfaces are on it, what pushed on them, and whether a view sees any. |
+| `FluidRippleClock` (`render/`) | Says which steps a frame owes. None while the water is still, which it is five seconds after the last push. |
+| `FluidRippleMask` (`graphics/vulkan/`) | Draws those surfaces from straight above: where there is water. |
+| `FluidRippleMapPass` (`graphics/vulkan/`) | Draws the steps, and from the last one the `FluidRippleMap`: how far the waves lean a level surface, and lift it. |
+
+`sencha.fluid_surface` samples that map, so the waves show in its shape, its reflection, its glints and its foam, and cost
+the same however many there are. A surface with another shader samples it with `LeanOfRipples` and `HeightOfRipples`
+(`fluid_ripples.glsli`). Every wave runs at one speed, that of a wave a metre long under the world's gravity.
 
 Something that goes through hard enough also throws a splash: the volume's `splash_cue` is presented at that
 point, along the surface's normal, with how hard it was as the port `strength`
 ([abilitykit.md](../gameplay/abilitykit.md#presentation)). `templates/fps` scales a splash by it
 ([particles.md](../gameplay/particles.md#splash-textures)).
-With no cue there are rings and no splash.
+With no cue there are waves and no splash.
 
 Each machine makes these from what it draws, so they are the same for a predicted swimmer, a remote one and a
 prop, are never replicated or saved, and never change the simulation.
 
 ## Limits
 
-- Rings show only within the map's square, 40 m ahead of the main camera and 8 m behind it, in every view. The map
-  holds one level, so where one pool lies straight over another each shows both's rings.
+- Waves run only within the map's square, 24 m ahead of the main camera and 8 m behind it, in every view, and fade out
+  at its edge. The map holds one level, so where one pool lies straight over another each shows both's waves.
+- Waves that no view has seen for two seconds, or for 120 frames, are forgotten.
+- Nothing but the edge of the water turns a wave back: a post or a crate standing in it does not.
 - A fluid volume does not continue through a world link, and a room seen through one takes the
   main view's fluid (`docs/deferred.md`, "A linked view of another fluid").
 - The fluid itself ends at a level plane, whatever waves are drawn on it. Moving or turning the entity moves it.

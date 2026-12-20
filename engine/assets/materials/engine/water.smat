@@ -23,7 +23,7 @@
     0.94
   ],
   "normal_texture": "asset://textures/engine/ripples.png",
-  "normal_scale": 0.35,
+  "normal_scale": 0.16,
   "roughness_factor": 0.12,
   "alpha_mode": "blend",
   "double_sided": true,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <app/FluidRippleExtraction.h>
 #include <app/GameContexts.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/logging/RepeatedFailureLog.h>
@@ -110,7 +111,6 @@ private:
 
     void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
-    void ExtractFluidRipples(const World& world);
 
     // Empties every per-frame collection the features read. Runs before any
     // path that can abandon extraction, so a frame that cannot extract
@@ -128,6 +128,7 @@ private:
     PostEffectFrame PostEffectsThisFrame;
     OutlineFrame Outlines;
     FluidRippleMap Ripples;
+    FluidRippleExtraction RippleExtraction;
     // The frame's skinned instances and their palettes. Extraction fills it,
     // the Offscreen pose feature poses them, the mesh feature draws them; the
     // shared pointer is the channel between the two features.
