@@ -49,7 +49,7 @@ namespace
         pose.Position += Adjustment(links, entered, *exit.Frame, pose.TransformPoint(through.Crossing.Point),
                                     pose.TransformPoint(sweep.To), stats);
         relocation.PoseMapping = pose;
-        const ApertureAt out{ KeyOf(exit), *exit.Frame };
+        const KeyedAperture out{ KeyOf(exit), *exit.Frame };
         if (RelocateThroughLink(world, sweep.Entity, relocation, end, admitted).Outcome != RelocationOutcome::Relocated)
             return CrossingRefusal::RelocationRefused;
         bodies.CameOutOf(sweep.Entity, out);

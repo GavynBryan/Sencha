@@ -302,6 +302,16 @@ TEST(BodyCrossing, OneHopATickStopsInFrontOfASecondOpening)
     EXPECT_NEAR(rooms.VelocityOf(crate).Magnitude(), 45.0f, 0.5f);
 }
 
+TEST(BodyCrossing, BetweenTwoOpeningsItTakesTheOneItGoesInto)
+{
+    Crates rooms(FacingNamed("WallToWall"));
+    rooms.AddWindowFacingTheHallDoor(0.6f);
+    const EntityId crate = rooms.Crate(Vec3d(0.0f, 0.0f, -0.4f), Vec3d(0.0f, 0.0f, 1.0f));
+    rooms.Step(90);
+    EXPECT_EQ(rooms.Crossings(crate), 2u);
+    EXPECT_NEAR(rooms.VelocityOf(crate).Magnitude(), 1.0f, 0.02f);
+}
+
 TEST(BodyCrossing, ACharacterBehindTheWallDoesNotMeetWhatReachesThroughIt)
 {
     Crates rooms(FacingNamed("WallToWall"));

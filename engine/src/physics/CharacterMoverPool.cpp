@@ -296,11 +296,9 @@ LocalCollisionChoice CharacterMoverPool::ChooseStaticCollision(const World& worl
         if (state->Phase == CrossingPhase::Committed)
             leaving = crossing;
     }
-    // Only in a floor: it is held in front of any other. What has just come out of an end that lets
-    // nothing in still stands in its opening.
-    const auto closed = [&](LocalCollisionKey at, const ApertureFrame& frame) {
-        return ApertureFacesUp(frame, request.UpAxis) && ClosedTo != nullptr && at != leaving
-            && ClosedTo(world, entity, at);
+    // What has just come out of an end that lets nothing in still stands in its opening.
+    const auto closed = [&](LocalCollisionKey at) {
+        return ClosedTo != nullptr && at != leaving && ClosedTo(world, entity, at);
     };
     const LocalCollisionChoice choice =
         Sets->Choose(crossing, MotionOf(held.Shape, held.Mover->GetPosition(), request.Velocity * dt, request.UpAxis),

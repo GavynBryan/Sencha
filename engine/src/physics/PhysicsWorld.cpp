@@ -862,7 +862,9 @@ std::vector<Aabb3d> PhysicsWorld::TakeStaticChanges()
 void PhysicsWorld::CollectDynamicBodies(const Aabb3d& box, std::vector<PhysicsBodyId>& out)
 {
     const JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
-    for (const JPH::BodyID id : BodiesInBox(*Impl, JPH::AABox(ToJph(box.Min), ToJph(box.Max)), MovingLayersOnly{}))
+    const JPH::AABox region = ToJph(box);
+    const MovingLayersOnly moving;
+    for (const JPH::BodyID id : BodiesInBox(*Impl, region, moving))
         if (bodies.GetMotionType(id) == JPH::EMotionType::Dynamic)
             out.push_back(FromJph(id));
 }

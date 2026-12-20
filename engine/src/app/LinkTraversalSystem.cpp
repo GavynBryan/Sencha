@@ -182,7 +182,7 @@ void LinkTraversalSystem::WatchBodies()
 {
     if (Host.AtApertures == nullptr)
         return;
-    std::vector<ApertureAt> apertures;
+    std::vector<KeyedAperture> apertures;
     if (const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>())
         ForEachLinkEnd(links->Active(), links->Waiting(), [&](const ResolvedLinkEnd& end) {
             if (end.Participation.Physics)

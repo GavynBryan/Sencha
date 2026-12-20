@@ -528,7 +528,9 @@ LocalCollisionChoice LocalCollisionSets::Choose(std::optional<LocalCollisionKey>
                                                 const LocalCollisionMotion& motion,
                                                 const ApertureClosed& closed) const
 {
-    const auto isClosed = [&](const ApertureFrame& frame, LocalCollisionKey at) { return closed && closed(at, frame); };
+    const auto isClosed = [&](const ApertureFrame& frame, LocalCollisionKey at) {
+        return closed && ApertureFacesUp(frame, motion.Up) && closed(at);
+    };
     const auto use = [&](const Entry& entry, const Side& side, LocalCollisionKey at) {
         if (!BoxWithinApertureReach(side.Frame, motion.Probed, entry.Reach))
             return LocalCollisionChoice{ .At = at, .BeyondReach = true };

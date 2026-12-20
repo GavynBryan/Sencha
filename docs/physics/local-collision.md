@@ -110,12 +110,13 @@ moving bodies, characters and triggers are met as before.
 - **Bodies.** `PhysicsWorld::SetBodyStaticCollision`, kept until changed
   (`docs/physics/rigid-bodies.md`, "Static collision"). `BodiesAtApertures`
   (`physics/BodiesAtApertures.h`), a member of `PhysicsStepSystem`, chooses for every
-  dynamic body near an aperture before each step, with the same `Choose` a character's
-  pool asks. It chooses after `BuildPending`, since a rebuild removes the old set.
+  dynamic body near an aperture before each step: the one it stands in, or else the one it
+  will be furthest into, or nearest to, when the step ends. So a body between two
+  openings, as in a corner, goes through the one it moves into, and is in one at a time.
+  It chooses after `BuildPending`, since a rebuild removes the old set.
   The box it gives is the body's bounds over the step, grown by half a metre
   (`BodiesAtApertures::Ahead`), so that a body something strikes in the step finds the
-  opening there. A body stays with the aperture it stands in while that box reaches it
-  from in front. One whose opening goes away, with its link or by closing to it, is moved
+  opening there. One whose opening goes away, with its link or by closing to it, is moved
   straight out until all of it is in front of the plane.
   A body held by a joint, a vehicle, a driven pose or a parent is given the level's, so
   an aperture is solid to it.
