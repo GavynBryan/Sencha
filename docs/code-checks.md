@@ -14,6 +14,19 @@ is clean: the first two guard decisions, the last two say where to look.
 
 Counts below were taken on `a6010346f`.
 
+**In a game.** The last three read `engine/` and `editor/` unless `--root` and `--trees`
+name another tree, so a game runs the same checks over its own source, from the engine
+checkout's `scripts/` or an SDK's `share/sencha/code-checks/`:
+
+```sh
+python3 scripts/check_complexity.py check --root ~/my-game --trees src tests
+python3 scripts/function_catalogue.py groups --root ~/my-game --trees src
+python3 scripts/report_special_cases.py origin/main --root ~/my-game --trees src
+```
+
+The baseline and the accepted list are the game's own, in its `scripts/`.
+`sencha_game_complexity_test()` makes the first a ctest (`docs/gameplay/game-module.md`).
+
 ## Layering and confinement
 
 `check_engine_layering.sh` holds one rule per boundary, each explained where it is
