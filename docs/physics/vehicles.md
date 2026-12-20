@@ -2,7 +2,8 @@
 
 `PhysicsWorld::AddWheeledVehicle` and `AddTrackedVehicle` turn a dynamic body, the chassis, into a vehicle.
 The wheels are not bodies: each is a cylinder cast down its suspension in every collision step, and the
-spring pushes against what it meets and the tyre grips it. `physics/VehicleTypes.h` has the facade's types.
+spring pushes against what it meets and the tyre grips it. What is beside a wheel meets the chassis
+("What the wheels meet"). `physics/VehicleTypes.h` has the facade's types.
 A level makes one with a component ("Authoring one").
 
 A chassis goes toward its `Vec3d::Forward()` and stands along its `Vec3d::Up()`. A vehicle is named
@@ -151,11 +152,17 @@ So the wheels pass through what a joint ties the chassis to, as a joint's ends p
 That suits a hitch, whose bar and trailer must not lift the car. A car strapped to a trailer it stands on
 wants the joint's `EndsCollide`, or its wheels hang through the bed.
 
-A wheel stands on what is within 80 degrees of level to it, so it climbs a kerb and is not put up by the
-side of what it runs into. Nothing stops a wheel there but the chassis: one whose wheels stand out past its
-shape runs them through a post that its shape misses.
+A wheel stands on what is within 55 degrees of level to the car, so it climbs a kerb and is not put up by
+the side of what it runs into. What the car leans by counts: one that leans 30 degrees still does not stand
+on the wall beside it, and one drives round a loop.
 
-A wheel's touch is not a contact: it makes no `ContactEvent` and the contact predicate is not asked.
+What stops a wheel from going through a wall is its chassis. While a body is a vehicle's chassis, its shape has
+a solid cylinder for each wheel, where the wheel is with its suspension pushed up as far as it goes and 3 cm
+above that. So a wall, a post or another car meets the wheels, rays and characters do too, and
+`GetLocalBounds` takes them in. The ground and a kerb lower than what is left of the travel pass under them.
+They do not steer, they rub as the chassis does, and they change neither its mass nor its balance.
+
+What a wheel stands on is not a contact: it makes no `ContactEvent` and the contact predicate is not asked.
 The wheels push on what they stand on.
 
 ## Gravity

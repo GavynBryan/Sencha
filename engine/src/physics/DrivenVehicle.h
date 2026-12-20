@@ -5,6 +5,7 @@
 #include <physics/VehicleTypes.h>
 #include <Jolt/Jolt.h>
 
+#include <Jolt/Physics/Collision/Shape/Shape.h>
 #include <Jolt/Physics/Vehicle/TrackedVehicleController.h>
 #include <Jolt/Physics/Vehicle/VehicleConstraint.h>
 #include <Jolt/Physics/Vehicle/WheeledVehicleController.h>
@@ -55,6 +56,10 @@ public:
     [[nodiscard]] float ForwardSpeed() const;
     [[nodiscard]] bool StandsOn(JPH::BodyID body) const;
 
+    // The chassis's own, and that with its wheels, which is solid where they reach. They weigh and balance alike.
+    [[nodiscard]] const JPH::Shape* ChassisShape() const { return Bare; }
+    [[nodiscard]] JPH::ShapeRefC ShapeWithWheels() const;
+
     [[nodiscard]] const VehicleDrive& Drive() const { return Drives; }
     [[nodiscard]] const JPH::VehicleEngine& Engine() const;
     [[nodiscard]] const JPH::VehicleTransmission& Gears() const;
@@ -71,6 +76,7 @@ private:
     void WorkPedals();
 
     VehicleDrive Drives;
+    JPH::ShapeRefC Bare;
     VehicleControls Controls{};
     float MaxLean;
     float LentGravityScale = 0.0f;

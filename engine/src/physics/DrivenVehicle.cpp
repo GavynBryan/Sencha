@@ -7,6 +7,8 @@
 #include <Jolt/Physics/Body/BodyLockInterface.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
+#include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
+#include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Vehicle/VehicleCollisionTester.h>
 
@@ -36,8 +38,22 @@ private:
     const JPH::Body& Chassis;
 };
 
-// The cosine of 80 degrees, where the backend's other wheel casts draw the line.
-constexpr float kSteepest = 0.1736f;
+// Of the edge of a wheel, as a share of the lesser of its radius and half its width: the backend's own default.
+constexpr float kRounding = 0.1f;
+
+float RoundingOf(const JPH::WheelSettings& wheel)
+{
+    return kRounding * std::min(0.5f * wheel.mWidth, wheel.mRadius);
+}
+
+// How far a solid wheel stays above the wheel itself at the end of its travel, so that the suspension's stop
+// and not the solid wheel takes a hard landing.
+constexpr float kOverTheStop = 0.03f;
+
+// The cosine of the steepest a wheel stands on, 55 degrees from level to the car. It is measured by the car
+// and not by what falls, so that one drives round a loop. The backend's 80 would have a car that leans 10
+// degrees stand on the wall beside it, and a wheel jump on to the corner of what it knocks away.
+constexpr float kSteepest = 0.5736f;
 
 // The first thing a wheel comes down on. The side of what it runs into is not one: a cast that starts
 // beside that meets it at once, and the wheel would be put up at its mount.
@@ -52,14 +68,18 @@ public:
     void AddHit(const JPH::ShapeCastResult& hit) override
     {
         const float early = hit.GetEarlyOutFraction();
-        const bool standsOnIt = hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero()).Dot(Down) >= kSteepest;
-        if (early >= GetEarlyOutFraction() || !standsOnIt)
+        if (early >= GetEarlyOutFraction())
+            return;
+        const JPH::Vec3 normal = -hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero());
+        if (-normal.Dot(Down) < kSteepest)
             return;
         UpdateEarlyOutFraction(early);
         First = hit;
+        Normal = normal;
     }
 
     std::optional<JPH::ShapeCastResult> First;
+    JPH::Vec3 Normal = JPH::Vec3::sZero();
 
 private:
     JPH::Vec3 Down;
@@ -84,8 +104,7 @@ public:
         const JPH::WheelSettings& settings = *vehicle.GetWheel(wheel)->GetSettings();
         const float longest = settings.mSuspensionMaxLength;
 
-        const float halfWidth = 0.5f * settings.mWidth;
-        JPH::CylinderShape cylinder(halfWidth, settings.mRadius, kRounding * std::min(halfWidth, settings.mRadius));
+        JPH::CylinderShape cylinder(0.5f * settings.mWidth, settings.mRadius, RoundingOf(settings));
         cylinder.SetEmbedded();
         JPH::RMat44 start = vehicle.GetWheelWorldTransform(wheel, JPH::Vec3::sAxisY(), JPH::Vec3::sAxisX());
         start.SetTranslation(origin);
@@ -105,14 +124,10 @@ public:
         body = system.GetBodyLockInterfaceNoLock().TryGetBody(hit.mBodyID2);
         part = hit.mSubShapeID2;
         contact = start.GetTranslation() + hit.mContactPointOn2;
-        normal = -hit.mPenetrationAxis.Normalized();
+        normal = under.Normal;
         length = longest * hit.mFraction;
         return true;
     }
-
-private:
-    // The backend's own default, of the edge of the cylinder.
-    static constexpr float kRounding = 0.1f;
 };
 
 float Held(float value, float least, float most)
@@ -188,6 +203,7 @@ void Work(const TrackDrive& drive, const VehicleControls& controls, const Pedals
 DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings)
     : JPH::VehicleConstraint(chassis, settings)
     , Drives(WheelDrive{ static_cast<JPH::WheeledVehicleController*>(GetController()) })
+    , Bare(chassis.GetShape())
     , MaxLean(settings.mMaxPitchRollAngle)
 {
     PrepareStep();
@@ -197,6 +213,7 @@ DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSet
                              const TrackSteering& steering)
     : JPH::VehicleConstraint(chassis, settings)
     , Drives(TrackDrive{ static_cast<JPH::TrackedVehicleController*>(GetController()), steering })
+    , Bare(chassis.GetShape())
     , MaxLean(settings.mMaxPitchRollAngle)
 {
     PrepareStep();
@@ -296,6 +313,24 @@ bool DrivenVehicle::StandsOn(JPH::BodyID body) const
 {
     return std::ranges::any_of(GetWheels(),
                                [body](const JPH::Wheel* wheel) { return wheel->GetContactBodyID() == body; });
+}
+
+// A wheel has no body, and a cast down its suspension stops it at nothing beside it.
+JPH::ShapeRefC DrivenVehicle::ShapeWithWheels() const
+{
+    const JPH::Quat axleAcross = JPH::Quat::sRotation(JPH::Vec3::sAxisZ(), 0.5f * JPH::JPH_PI);
+    JPH::StaticCompoundShapeSettings parts;
+    parts.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), Bare);
+    for (const JPH::Wheel* wheel : GetWheels())
+    {
+        const JPH::WheelSettings& settings = *wheel->GetSettings();
+        const JPH::Vec3 axle = settings.mPosition
+            + (settings.mSuspensionMinLength - kOverTheStop) * settings.mSuspensionDirection;
+        parts.AddShape(axle, axleAcross,
+                       new JPH::CylinderShape(0.5f * settings.mWidth, settings.mRadius, RoundingOf(settings)));
+    }
+    const JPH::ShapeRefC whole = parts.Create().Get();
+    return new JPH::OffsetCenterOfMassShape(whole, Bare->GetCenterOfMass() - whole->GetCenterOfMass());
 }
 
 SavedVehicleState DrivenVehicle::Save() const

@@ -67,6 +67,8 @@ void PhysicsWorldImpl::ReleaseConstraint(uint32_t index)
     {
         System.RemoveStepListener(*vehicle);
         System.RemoveConstraint(*vehicle);
+        System.GetBodyInterface().SetShape((*vehicle)->GetVehicleBody()->GetID(), (*vehicle)->ChassisShape(), false,
+                                           JPH::EActivation::DontActivate);
         System.GetBodyInterface().ActivateBody((*vehicle)->GetVehicleBody()->GetID());
     }
     slot.Held = std::monostate{};

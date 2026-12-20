@@ -399,11 +399,12 @@ TEST_F(VehicleAtRest, RidesWhatRisesUnderItsWheels)
     EXPECT_NEAR(Place(World, TheCar).Y, kRideHeight + 0.25f, 0.1f);
 }
 
-// A plate too low to meet the chassis, and nothing the wheels stood on as it fell asleep.
+// A plate too low to meet the chassis or its solid wheels, and nothing the wheels stood on as it fell asleep.
 TEST_F(VehicleAtRest, RisesOnToWhatSlidesUnderItsWheels)
 {
     ParkAndSleep();
-    BodyDesc plate = Solid(kOther, BodyMotion::Kinematic, CollisionShape::MakeBox(Vec3d(2.0f, 0.1f, 4.0f)),
+    constexpr float kTop = 0.06f;
+    BodyDesc plate = Solid(kOther, BodyMotion::Kinematic, CollisionShape::MakeBox(Vec3d(2.0f, kTop, 4.0f)),
                            Vec3d(6.0f, 0.0f, 0.0f));
     const PhysicsBodyId body = World.AddBody(plate);
     World.SetLinearVelocity(body, Vec3d(-6.0f, 0.0f, 0.0f));
@@ -411,7 +412,7 @@ TEST_F(VehicleAtRest, RisesOnToWhatSlidesUnderItsWheels)
     World.SetLinearVelocity(body, Vec3d::Zero());
     Drive(kParked, 60);
     EXPECT_EQ(WheelsOn(World, TheCar, body), 4);
-    EXPECT_NEAR(Place(World, TheCar).Y, kRideHeight + 0.1f, 0.02f);
+    EXPECT_NEAR(Place(World, TheCar).Y, kRideHeight + kTop, 0.02f);
 }
 
 TEST_F(VehicleAtRest, WakesForAGravityThatChanges)

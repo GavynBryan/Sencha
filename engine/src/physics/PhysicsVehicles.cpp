@@ -179,6 +179,8 @@ PhysicsConstraintId AddVehicle(PhysicsWorld& world, const Desc& desc)
                         "(docs/physics/vehicles.md)");
         return PhysicsConstraintId{};
     }
+    impl.System.GetBodyInterface().SetShape(ToJph(desc.Chassis), vehicle->ShapeWithWheels(), false,
+                                            JPH::EActivation::DontActivate);
     impl.System.AddStepListener(vehicle);
     world.WakeBody(desc.Chassis);
     return impl.HoldConstraint(*vehicle, kFirstVehiclePriority + impl.VehiclesMade++, vehicle);
