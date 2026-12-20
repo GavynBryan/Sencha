@@ -44,10 +44,16 @@ inline constexpr LinkId kDoor{ 0xe1 };
 inline constexpr PersistentEntityId kRoomAperture{ 0x10 };
 inline constexpr PersistentEntityId kHallAperture{ 0x20 };
 
+enum class DoorCollision : std::uint8_t
+{
+    Ignored,
+    // The flight meets each door's local collision set as the engine's does.
+    Met,
+};
+
 struct BoltThroughLink
 {
-    // Given `meetsLocalCollision`, the flight meets each door's local collision set as the engine's does.
-    BoltThroughLink(const Transform3f& roomDoor, const Transform3f& hallDoor, bool meetsLocalCollision,
+    BoltThroughLink(const Transform3f& roomDoor, const Transform3f& hallDoor, DoorCollision collision,
                     double tickSeconds = kDt)
         : TickSeconds(tickSeconds)
     {
@@ -76,8 +82,8 @@ struct BoltThroughLink
         Logic.Add(Zones.PartitionOf(kHall));
         System = &RegisterProjectileSystem(Schedule, world,
                                            ProjectileSystem::Services{ .Physics = &Physics,
-                                                                       .LocalCollision = meetsLocalCollision ? &Sets
-                                                                                                             : nullptr,
+                                                                       .LocalCollision = collision == DoorCollision::Met ? &Sets
+                                                                                                                 : nullptr,
                                                                        .Prefabs = &Prefabs,
                                                                        .Console = &Console,
                                                                        .Logging = &Logging });

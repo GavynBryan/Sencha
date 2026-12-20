@@ -42,8 +42,8 @@ namespace
 class ProjectileThroughLinkTest : public ::testing::Test, protected BoltThroughLink
 {
 protected:
-    explicit ProjectileThroughLinkTest(bool meetsLocalCollision = false)
-        : BoltThroughLink(At(Vec3d(0.0f, 1.0f, 0.0f)), At(Vec3d(40.0f, 1.0f, 0.0f), 90.0f), meetsLocalCollision)
+    explicit ProjectileThroughLinkTest(DoorCollision collision = DoorCollision::Ignored)
+        : BoltThroughLink(At(Vec3d(0.0f, 1.0f, 0.0f)), At(Vec3d(40.0f, 1.0f, 0.0f), 90.0f), collision)
         , Wall(Box(Vec3d(0.0f, 1.0f, 3.0f), Vec3d(10.0f, 3.0f, 0.5f)))
         , Target(Box(Vec3d(35.0f, 1.0f, 0.0f), Vec3d(0.5f, 3.0f, 3.0f)))
     {
@@ -59,7 +59,7 @@ class ProjectileThroughFlushWallTest : public ProjectileThroughLinkTest
 {
 protected:
     ProjectileThroughFlushWallTest()
-        : ProjectileThroughLinkTest(true)
+        : ProjectileThroughLinkTest(DoorCollision::Met)
         , RoomWall(Box(Vec3d(0.0f, 1.0f, 0.25f), Vec3d(6.0f, 4.0f, 0.25f)))
         , HallWall(Box(Vec3d(40.25f, 1.0f, 0.0f), Vec3d(0.25f, 4.0f, 6.0f)))
     {

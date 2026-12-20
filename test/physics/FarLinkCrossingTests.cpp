@@ -16,19 +16,27 @@
 #include <vector>
 
 using namespace LinkCrossingTest;
+using far_places::Displacement;
+using far_places::DisplacementFrom;
 using far_places::Facing;
-using far_places::Offset;
-using far_places::OffsetFrom;
+using far_places::HallDoorBeside;
 using far_places::PlaceOut;
 
 namespace
 {
     constexpr float kMetresWalked = 4.0f;
+    // The centre this close in front of the plane is half through it.
+    constexpr float kHalfwayAheadMetres = 0.12f;
+    // Where the exit places one that crossed a tick sooner or later than at the origin.
+    constexpr double kPlacementATickApartMetres = 0.07;
+    constexpr double kFlatAllowanceMetres = 0.001;
+    // Of start and mapping, besides one spacing for each step walked.
+    constexpr double kSpacingsBesideEachStep = 16.0;
 
     struct Step
     {
         // From the opening of the room or hall it is in.
-        Offset At;
+        Displacement At;
         std::uint32_t Crossings = 0;
         float Ahead = 0.0f;
     };
@@ -54,20 +62,20 @@ namespace
         LinkTraversalStats Stats;
     };
 
-    Outcome Travel(const Facing& facing, const Journey& journey, const Vec3d& roomAt, const Vec3d& hallAt)
+    Outcome Travel(const Facing& facing, const Journey& journey, const Vec3d& roomDoor, const Vec3d& hallDoor)
     {
-        LinkedRooms rooms(facing, roomAt, hallAt, journey.Directions);
+        LinkedRooms rooms(facing, roomDoor, hallDoor, journey.Directions);
         if (journey.ExitBlocked)
             (void)AddMovingBox(rooms.Physics, Vec3d(1.0f, 1.0f, 1.0f), rooms.InTheHall(Vec3d(0.0f, 0.0f, -1.0f)));
         const EntityId walker = rooms.Character(rooms.InTheRoom(journey.Start), PersistentStoragePartition);
         Outcome outcome;
         for (int tick = 0; tick < journey.Ticks; ++tick)
         {
-            const Vec3d asked = facing.Room.RotateVector(journey.Velocity(tick, outcome.Steps));
+            const Vec3d asked = facing.RoomRotation.RotateVector(journey.Velocity(tick, outcome.Steps));
             const bool inHall = rooms.Crossings(walker) % 2 == 1;
             rooms.Tick(walker, inHall ? rooms.Door().AToB.Rotation.RotateVector(asked) : asked);
             const bool arrived = rooms.Crossings(walker) % 2 == 1;
-            outcome.Steps.push_back({ .At = OffsetFrom(arrived ? rooms.HallDoor : rooms.RoomDoor, rooms.Centre(walker)),
+            outcome.Steps.push_back({ .At = DisplacementFrom(arrived ? rooms.HallDoor : rooms.RoomDoor, rooms.Centre(walker)),
                                       .Crossings = rooms.Crossings(walker),
                                       .Ahead = ApertureSignedDistance(arrived ? rooms.Door().FrameB : rooms.Door().FrameA,
                                                                       rooms.Centre(walker)) });
@@ -117,7 +125,7 @@ namespace
                         .Velocity =
                             [](int, const std::vector<Step>& soFar) {
                                 const bool halfIn =
-                                    std::ranges::any_of(soFar, [](const Step& step) { return step.Ahead < 0.12f; });
+                                    std::ranges::any_of(soFar, [](const Step& step) { return step.Ahead < kHalfwayAheadMetres; });
                                 return Vec3d(0.2f, 0.0f, halfIn ? -3.0f : 3.0f);
                             },
                         .Ticks = 120 });
@@ -136,31 +144,33 @@ namespace
         return all;
     }
 
-    void ExpectTheSameJourney(const Outcome& near, const Outcome& far, float metres, double slack,
+    void ExpectTheSameJourney(const Outcome& atTheOrigin, const Outcome& farOut, float metres, double slack,
                               const std::string& what)
     {
-        EXPECT_EQ(far.Steps.back().Crossings, near.Steps.back().Crossings) << what;
-        EXPECT_EQ(far.Stats.Commits, near.Stats.Commits) << what;
-        EXPECT_EQ(far.Stats.CentresBehind, near.Stats.CentresBehind) << what;
-        EXPECT_EQ(far.Stats.Rescues, near.Stats.Rescues) << what;
-        EXPECT_EQ(far.Stats.PutOnRim, near.Stats.PutOnRim) << what;
-        for (std::size_t why = 0; why < near.Stats.Refusals.size(); ++why)
-            EXPECT_EQ(far.Stats.Refusals[why] > 0, near.Stats.Refusals[why] > 0) << what << ", refusal " << why;
+        EXPECT_EQ(farOut.Steps.back().Crossings, atTheOrigin.Steps.back().Crossings) << what;
+        EXPECT_EQ(farOut.Stats.Commits, atTheOrigin.Stats.Commits) << what;
+        EXPECT_EQ(farOut.Stats.CentresBehind, atTheOrigin.Stats.CentresBehind) << what;
+        EXPECT_EQ(farOut.Stats.Rescues, atTheOrigin.Stats.Rescues) << what;
+        EXPECT_EQ(farOut.Stats.PutOnRim, atTheOrigin.Stats.PutOnRim) << what;
+        for (std::size_t why = 0; why < atTheOrigin.Stats.Refusals.size(); ++why)
+            EXPECT_EQ(farOut.Stats.Refusals[why] > 0, atTheOrigin.Stats.Refusals[why] > 0)
+                << what << ", refusal " << why;
         const double spacing = PositionSpacing(Vec3d(metres, 0.0f, 0.0f));
-        bool crossedATickApart = false;
-        for (std::size_t tick = 0; tick < near.Steps.size(); ++tick)
+        double allowanceOnceCrossedATickApart = 0.0;
+        for (std::size_t tick = 0; tick < atTheOrigin.Steps.size(); ++tick)
         {
-            EXPECT_GE(far.Steps[tick].Ahead, 0.0f) << what << ", behind a plane at tick " << tick;
+            EXPECT_GE(farOut.Steps[tick].Ahead, 0.0f) << what << ", behind a plane at tick " << tick;
             // Each step rounds, so one may cross a tick sooner; its exit then places it centimetres away,
-            // as a start millimetres nearer does at the origin.
-            if (far.Steps[tick].Crossings != near.Steps[tick].Crossings)
+            // as a start millimetres nearer does at the origin, and it stays off for the rest of the journey.
+            if (farOut.Steps[tick].Crossings != atTheOrigin.Steps[tick].Crossings)
             {
-                crossedATickApart = true;
+                allowanceOnceCrossedATickApart = kPlacementATickApartMetres;
                 continue;
             }
             const double steps = static_cast<double>(tick) + 1.0;
-            ASSERT_LT(far.Steps[tick].At.DistanceTo(near.Steps[tick].At),
-                      slack + (crossedATickApart ? 0.07 : 0.0) + 0.001 + (16.0 + steps) * spacing)
+            ASSERT_LT(farOut.Steps[tick].At.DistanceTo(atTheOrigin.Steps[tick].At),
+                      slack + allowanceOnceCrossedATickApart + kFlatAllowanceMetres
+                          + (kSpacingsBesideEachStep + steps) * spacing)
                 << what << ", tick " << tick;
         }
     }
@@ -174,14 +184,16 @@ TEST_P(FarLinkCrossing, EveryJourneyGoesAsItDoesAtTheOrigin)
 {
     for (const Journey& journey : Journeys())
     {
-        const Outcome near = Travel(GetParam(), journey, Vec3d::Zero(), Vec3d::Zero());
+        const Outcome atTheOrigin = Travel(GetParam(), journey, Vec3d::Zero(), HallDoorBeside(Vec3d::Zero()));
         for (const float metres : { 200.0f, 1000.0f, 2000.0f, 4000.0f, 8000.0f })
         {
-            const Vec3d out = PlaceOut(metres, 0);
-            ExpectTheSameJourney(near, Travel(GetParam(), journey, out, -out), metres, journey.Slack,
-                                 std::format("{}, both ends {} m out", journey.Name, metres));
+            const Vec3d roomDoor = PlaceOut(metres, 0);
+            ExpectTheSameJourney(atTheOrigin,
+                                 Travel(GetParam(), journey, roomDoor, HallDoorBeside(-roomDoor)), metres,
+                                 journey.Slack, std::format("{}, both ends {} m out", journey.Name, metres));
         }
-        ExpectTheSameJourney(near, Travel(GetParam(), journey, PlaceOut(4000.0f, 1), Vec3d::Zero()), 4000.0f,
+        ExpectTheSameJourney(atTheOrigin,
+                             Travel(GetParam(), journey, PlaceOut(4000.0f, 1), HallDoorBeside(Vec3d::Zero())), 4000.0f,
                              journey.Slack, journey.Name + ", one end 4 km out");
     }
 }
@@ -190,18 +202,18 @@ TEST_P(FarLinkCrossing, EveryJourneyGoesAsItDoesAtTheOrigin)
 TEST_P(FarLinkCrossing, ASecondOpeningReachedInTheSameTickIsCrossedOnTheNext)
 {
     for (const float metres : { 0.0f, 200.0f, 2000.0f, 4000.0f, 8000.0f })
-        for (int which = 0; which < 6; ++which)
+        for (int variant = 0; variant < far_places::VariantsAt(metres, 6); ++variant)
             for (const float speed : { 42.0f, 45.0f, 49.0f })
             {
-                const Vec3d out = PlaceOut(metres, which);
-                LinkedRooms rooms(GetParam(), out, -out);
+                const Vec3d roomDoor = PlaceOut(metres, variant);
+                LinkedRooms rooms(GetParam(), roomDoor, HallDoorBeside(-roomDoor));
                 rooms.AddWindowFacingTheHallDoor(0.08f);
                 const EntityId faller =
                     rooms.Character(rooms.InTheRoom(Vec3d(0.05f, 0.1f, -1.2137f)), PersistentStoragePartition);
-                const Vec3d in = GetParam().Room.RotateVector(Vec3d(0.02f, 0.0f, speed));
+                const Vec3d in = GetParam().RoomRotation.RotateVector(Vec3d(0.02f, 0.0f, speed));
                 for (int tick = 0; tick < 10 && rooms.Crossings(faller) == 0; ++tick)
                     rooms.Tick(faller, in);
-                const std::string what = std::format("{} m out, place {}, {} m/s", metres, which, speed);
+                const std::string what = std::format("{} m out, place {}, {} m/s", metres, variant, speed);
                 ASSERT_EQ(rooms.Stats().DeferredSecondCrossings, 1u) << what;
                 rooms.Tick(faller, rooms.Door().AToB.Rotation.RotateVector(in));
                 EXPECT_EQ(rooms.Crossings(faller), 2u) << what << ": it went on behind the second opening";
@@ -214,28 +226,28 @@ INSTANTIATE_TEST_SUITE_P(EveryWayUp, FarLinkCrossing, ::testing::ValuesIn(far_pl
 namespace
 {
     constexpr float kStanding = 0.9f;
+    // The standing centre's height above the opening's centre; the floor is level with the opening's lower edge.
+    constexpr float kCentreAboveOpeningCentre = kStanding - LinkedRooms::kOpeningHalfExtent;
 
     // Two doorways at odd angles, each with a floor level with its lower edge.
-    LinkedRooms& WithFloors(LinkedRooms& rooms)
+    void AddFloors(LinkedRooms& rooms)
     {
         for (const Vec3d& door : { rooms.RoomDoor, rooms.HallDoor })
-            rooms.AddSolidBox(door + Vec3d(0.0f, -LinkedRooms::kMouth - 0.25f, 0.0f), Vec3d(8.0f, 0.25f, 8.0f),
-                              Quatf::Identity());
-        return rooms;
+            rooms.AddSolidBox(door + Vec3d(0.0f, -LinkedRooms::kOpeningHalfExtent - 0.25f, 0.0f),
+                              Vec3d(8.0f, 0.25f, 8.0f), Quatf::Identity());
     }
 
-    const Facing kOddDoorways{ "odd doorways", far_places::Turned(30, 0), far_places::Turned(-50, 0) };
+    const Facing kOddDoorways{ "odd doorways", far_places::TurnedDegrees(30, 0), far_places::TurnedDegrees(-50, 0) };
 }
 
 TEST(FarLinkWalk, HundredsOfPassesAtFourKilometresNeitherStickNorSinkNorDrift)
 {
     constexpr std::uint32_t passes = 400;
-    const Vec3d out = PlaceOut(4000.0f, 3);
-    LinkedRooms rooms(kOddDoorways, out, -out);
-    (void)WithFloors(rooms);
-    const float height = kStanding - LinkedRooms::kMouth;
-    const EntityId walker =
-        rooms.Character(rooms.InTheRoom(Vec3d(0.0f, height + 0.02f, -1.0f)), PersistentStoragePartition);
+    const Vec3d roomDoor = PlaceOut(4000.0f, 3);
+    LinkedRooms rooms(kOddDoorways, roomDoor, HallDoorBeside(-roomDoor));
+    AddFloors(rooms);
+    const EntityId walker = rooms.Character(rooms.InTheRoom(Vec3d(0.0f, kCentreAboveOpeningCentre + 0.02f, -1.0f)),
+                                            PersistentStoragePartition);
     const Vec3d down(0.0f, -9.81f * kDt, 0.0f);
     float furthestAcross = 0.0f;
     for (std::uint32_t pass = 0; pass < passes; ++pass)
@@ -250,7 +262,7 @@ TEST(FarLinkWalk, HundredsOfPassesAtFourKilometresNeitherStickNorSinkNorDrift)
         ASSERT_EQ(rooms.Crossings(walker), pass + 1) << "stuck on pass " << pass;
         const ApertureFrame& arrived = inHall ? rooms.Door().FrameA : rooms.Door().FrameB;
         const Vec2d at = ApertureCoordinates(arrived, rooms.Centre(walker));
-        ASSERT_NEAR(at.Y, height, 0.04f) << "off the floor on pass " << pass;
+        ASSERT_NEAR(at.Y, kCentreAboveOpeningCentre, 0.04f) << "off the floor on pass " << pass;
         furthestAcross = std::max(furthestAcross, std::abs(at.X));
     }
     EXPECT_LT(furthestAcross, 0.5f);
@@ -262,13 +274,13 @@ TEST(FarLinkWalk, HundredsOfPassesAtFourKilometresNeitherStickNorSinkNorDrift)
 // What a replay steps and what the physics phase sweeps, and the same journey run again.
 TEST(FarLinkWalk, AReplayAtFourKilometresStandsWhereTheLiveTicksStood)
 {
-    const Vec3d out = PlaceOut(4000.0f, 2);
-    LinkedRooms stepped(kOddDoorways, out, -out);
-    LinkedRooms bulk(kOddDoorways, out, -out);
-    (void)WithFloors(stepped);
-    (void)WithFloors(bulk);
+    const Vec3d roomDoor = PlaceOut(4000.0f, 2);
+    LinkedRooms stepped(kOddDoorways, roomDoor, HallDoorBeside(-roomDoor));
+    LinkedRooms bulk(kOddDoorways, roomDoor, HallDoorBeside(-roomDoor));
+    AddFloors(stepped);
+    AddFloors(bulk);
     stepped.Movers.RecordSweeps(false);
-    const Vec3d start = stepped.InTheRoom(Vec3d(0.2f, kStanding - LinkedRooms::kMouth + 0.02f, -1.0f));
+    const Vec3d start = stepped.InTheRoom(Vec3d(0.2f, kCentreAboveOpeningCentre + 0.02f, -1.0f));
     const EntityId replayed = stepped.Character(start, PersistentStoragePartition);
     const EntityId live = bulk.Character(start, PersistentStoragePartition);
     MovementIntent intent;

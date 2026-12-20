@@ -12,20 +12,19 @@ namespace LinkCrossingTest
 {
     struct LinkedRooms : LinkCrossingHost
     {
-        static constexpr float kMouth = 1.5f;
+        static constexpr float kOpeningHalfExtent = 1.5f;
 
-        // The hall's opening stands 40 m along x from `hallAt`.
-        LinkedRooms(const far_places::Facing& facing, const Vec3d& roomAt, const Vec3d& hallAt,
+        LinkedRooms(const far_places::Facing& facing, const Vec3d& roomDoor, const Vec3d& hallDoor,
                     std::uint32_t directions = DockDirectionBoth)
             : Faces(facing)
-            , RoomDoor(roomAt)
-            , HallDoor(hallAt + Vec3d(40.0f, 0.0f, 0.0f))
+            , RoomDoor(roomDoor)
+            , HallDoor(hallDoor)
         {
-            AddSlabBehind(RoomDoor, Faces.Room);
-            AddSlabBehind(HallDoor, Faces.Hall);
-            const Vec2d mouth{ kMouth, kMouth };
-            Import(kRoom, ApertureFacing(kRoomAperture, RoomDoor, Faces.Room, mouth));
-            Import(kHall, ApertureFacing(kHallAperture, HallDoor, Faces.Hall, mouth));
+            AddSlabBehind(RoomDoor, Faces.RoomRotation);
+            AddSlabBehind(HallDoor, Faces.HallRotation);
+            const Vec2d openingHalfExtents{ kOpeningHalfExtent, kOpeningHalfExtent };
+            Import(kRoom, ApertureFacing(kRoomAperture, RoomDoor, Faces.RoomRotation, openingHalfExtents));
+            Import(kHall, ApertureFacing(kHallAperture, HallDoor, Faces.HallRotation, openingHalfExtents));
             WorldLink link = LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture);
             link.Directions = directions;
             link.MinimumExitRise = 0.0f;
@@ -36,10 +35,12 @@ namespace LinkCrossingTest
         // A second opening `ahead` metres in front of the hall's and facing it, standing free.
         void AddWindowFacingTheHallDoor(float ahead)
         {
-            const Vec2d mouth{ kMouth, kMouth };
+            const Vec2d openingHalfExtents{ kOpeningHalfExtent, kOpeningHalfExtent };
             Import(kAlcove, ApertureFacing(kAlcoveAperture, InTheHall(Vec3d(0.0f, 0.0f, -ahead)),
-                                           Faces.Hall * Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(180.0f)), mouth));
-            Import(kAnnex, ApertureFacing(kAnnexAperture, HallDoor + Vec3d(40.0f, 0.0f, 0.0f), Quatf::Identity(), mouth));
+                                           Faces.HallRotation * Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(180.0f)),
+                                           openingHalfExtents));
+            Import(kAnnex,
+                   ApertureFacing(kAnnexAperture, far_places::HallDoorBeside(HallDoor), Quatf::Identity(), openingHalfExtents));
             Author(LinkBetween(kWindow, kAlcove, kAlcoveAperture, kAnnex, kAnnexAperture));
         }
 
@@ -61,8 +62,8 @@ namespace LinkCrossingTest
         }
 
         // Places and directions in a door's own axes: right, up, and back behind its plane.
-        Vec3d InTheRoom(const Vec3d& local) const { return RoomDoor + Faces.Room.RotateVector(local); }
-        Vec3d InTheHall(const Vec3d& local) const { return HallDoor + Faces.Hall.RotateVector(local); }
+        Vec3d InTheRoom(const Vec3d& local) const { return RoomDoor + Faces.RoomRotation.RotateVector(local); }
+        Vec3d InTheHall(const Vec3d& local) const { return HallDoor + Faces.HallRotation.RotateVector(local); }
 
         const ResolvedLink& Door() { return *Runtime.Entities().GetResource<ResolvedLinks>().Find(kDoor); }
         std::uint32_t Crossings(EntityId character) { return RelocationSerialOf(Runtime.Entities(), character); }
@@ -75,9 +76,8 @@ namespace LinkCrossingTest
     private:
         void Author(const WorldLink& link)
         {
-            EntityBuildPackage links;
-            EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), link));
-            ImportLinks(links);
+            AuthorLink(link);
+            Resolve();
         }
     };
 }
