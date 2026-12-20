@@ -340,6 +340,29 @@ TEST(LightImageExtraction, ALinkThatDoesNotCarryLiveLightGivesNoViewAnImage)
     EXPECT_EQ(rooms.Views[1].Lights.LightImageCount, 1u);
 }
 
+// What the mesh pass builds the image pipelines ahead of the first image by.
+TEST(LightImageExtraction, ALinkThatCarriesLiveLightSaysSoBeforeAnyLightIsCarried)
+{
+    LitRooms rooms;
+    const RenderLightSet& lights = rooms.Extract();
+    EXPECT_TRUE(lights.LinksCarryLight);
+    EXPECT_EQ(lights.LightImageCount, 0u);
+
+    (void)rooms.Extract({ .MaxViews = 0 }, 0);
+    EXPECT_FALSE(lights.LinksCarryLight) << "a budget of none draws no image";
+
+    rooms.Links[0].CarriesLiveLight = false;
+    (void)rooms.Extract();
+    EXPECT_FALSE(lights.LinksCarryLight);
+
+    rooms.Links[0].CarriesLiveLight = true;
+    (void)rooms.Extract();
+    EXPECT_TRUE(lights.LinksCarryLight);
+    rooms.Links.clear();
+    (void)rooms.Extract();
+    EXPECT_FALSE(lights.LinksCarryLight) << "the link that carried light has gone";
+}
+
 TEST(LightImageExtraction, OfTwoLinksOnlyTheOneThatCarriesLiveLightCarriesIt)
 {
     // Each light reaches only the room end before it; the dark link's hall end is at x 40, the lit one's at 44.

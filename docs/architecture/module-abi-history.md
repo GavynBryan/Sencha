@@ -3249,3 +3249,10 @@ What turns an aim through a link is no longer always the link's own rotation. Ne
 takes a `RelocationTurnRecord`, and `TurnBetween` is gone for `AimTurnBetween`, which composes the aim's.
 `TurnAt` still answers the link's own. `PawnCommandTick::TurnSinceConfirmed` is `AimTurnSinceConfirmed`.
 `kNetProtocolVersion` is 16 and the replication table hash moves. No save, scene or cooked format changes.
+
+## v146
+
+`RenderLightSet` gains a trailing `LinksCarryLight`, cleared by `Reset`, so it and `RenderViewFrame`
+grow. `MeshForwardPass` builds its light image pipelines by it, as soon as a link that carries live
+light is active. A pass that draws a view with lights a module filled in itself leaves it false and
+builds them with the first image, as before. Save, scene, cooked and wire formats are unchanged.

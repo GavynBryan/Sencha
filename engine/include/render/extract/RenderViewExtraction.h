@@ -86,8 +86,6 @@ public:
     [[nodiscard]] const StoragePartitionSet& PartitionsOf(std::size_t slot) const { return Partitions[slot]; }
 
 private:
-    // The lights the frame's links carry. Empty, and nothing walked, when no link is set to carry them.
-    [[nodiscard]] std::span<const LightImageCandidate> GatherLightImages(const LinkedViewExtractInputs& inputs);
     void FinishLightImages();
     // Cuts each opening out of the meshes it touches in the view that draws the opening's
     // surface, so no view has a hole without a surface over it. Returns how many flat openings

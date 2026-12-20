@@ -56,13 +56,6 @@ void RenderViewExtraction::EndFailureReports()
     FailureEpisodesMayBeOpen = false;
 }
 
-std::span<const LightImageCandidate> RenderViewExtraction::GatherLightImages(const LinkedViewExtractInputs& inputs)
-{
-    if (inputs.Visible == nullptr || inputs.MaxLightImages == 0 || !AnyLinkCarriesLiveLight(inputs.Active))
-        return {};
-    return LinkedLights.Gather(inputs.Entities, *inputs.Visible, inputs.Active);
-}
-
 void RenderViewExtraction::FinishLightImages()
 {
     const LightImageReport report = LightImages.FinishFrame();
@@ -162,7 +155,11 @@ void RenderViewExtraction::ExtractLinkedViews(const LinkedViewExtractInputs& inp
     Selection.Select(inputs.Active, inputs.Waiting, main.Camera, settings, state.HeldLastFrame());
 
     FailureEpisodesMayBeOpen = true;
-    const std::span<const LightImageCandidate> images = GatherLightImages(inputs);
+    main.Lights.LinksCarryLight =
+        inputs.Visible != nullptr && inputs.MaxLightImages != 0 && AnyLinkCarriesLiveLight(inputs.Active);
+    std::span<const LightImageCandidate> images;
+    if (main.Lights.LinksCarryLight)
+        images = LinkedLights.Gather(inputs.Entities, *inputs.Visible, inputs.Active);
     if (!images.empty())
         LightImages.Select(images, *inputs.Visible, main.Camera, LinkedViewPath{}, inputs.MaxLightImages, main.Lights);
 
