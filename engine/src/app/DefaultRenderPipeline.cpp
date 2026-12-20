@@ -310,8 +310,6 @@ void DefaultRenderPipeline::PublishExtractionStats(RenderStats& stats) const
     stats.ShadowRequestsDenied =
         shadow.Spot.DeniedRequests + shadow.Point.DeniedRequests;
     stats.PointShadowCubesHeld = shadow.Point.HeldRequests;
-    stats.LightImageShadows = ImageShadows.Shadowed;
-    stats.LightImageShadowsDenied = ImageShadows.Unshadowed();
 
     for (std::uint32_t slot = 0; slot < kMaxSpotShadows; ++slot)
     {
@@ -441,12 +439,16 @@ void DefaultRenderPipeline::AssignShadowSlots()
         for (RenderViewFrame& view : Views.Linked())
             ShadowRequests.ApplyGrants(Residency, view);
     }
-    ImageShadows = ShadowRequests.FinishFrame(Residency);
-    ReportLightImageShadows(ImageShadows);
+    ReportLightImageShadows(ShadowRequests.FinishFrame(Residency));
 }
 
 void DefaultRenderPipeline::ReportLightImageShadows(const LightImageShadowReport& report)
 {
+    if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
+    {
+        Instrumentation->Stats->LightImageShadows = report.Shadowed;
+        Instrumentation->Stats->LightImageShadowsDenied = report.Unshadowed();
+    }
     if (Log == nullptr)
         return;
     if (report.Started)

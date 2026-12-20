@@ -87,3 +87,25 @@ TEST(ShadowAtlasAllocator, InsetScaleBiasKeepsGuardOnEveryTier)
     EXPECT_FLOAT_EQ(scaleBias.Z, (1024.0f + 8.0f) / atlas);
     EXPECT_FLOAT_EQ(scaleBias.W, (512.0f + 8.0f) / atlas);
 }
+
+TEST(ShadowAtlasAllocator, AFreedTileIsTakenBackInPlaceUnlessSomethingElseTookItsRoom)
+{
+    ShadowAtlasAllocator atlas;
+    const ShadowAtlasAllocation first = atlas.Allocate(512);
+    const ShadowAtlasAllocation second = atlas.Allocate(512);
+    atlas.Free(second);
+    EXPECT_TRUE(atlas.Reallocate(second));
+    EXPECT_EQ(atlas.AllocatedCount(), 2u);
+    EXPECT_FALSE(atlas.Reallocate(second)) << "it is held";
+    EXPECT_FALSE(atlas.Reallocate(ShadowAtlasAllocation{})) << "no tile at all";
+
+    atlas.Free(second);
+    const ShadowAtlasAllocation inside = atlas.Allocate(256);
+    ASSERT_EQ(inside, (ShadowAtlasAllocation{ 512, 0, 256 }));
+    EXPECT_FALSE(atlas.Reallocate(second)) << "a smaller tile stands in it";
+    atlas.Free(inside);
+    atlas.Free(first);
+    const ShadowAtlasAllocation around = atlas.Allocate(1024);
+    ASSERT_EQ(around, (ShadowAtlasAllocation{ 0, 0, 1024 }));
+    EXPECT_FALSE(atlas.Reallocate(second)) << "a larger tile covers it";
+}

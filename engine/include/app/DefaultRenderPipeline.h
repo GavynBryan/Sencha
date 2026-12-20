@@ -82,6 +82,8 @@ public:
     // a world with no resolved links reads nothing else.
     void ExtractLinkedViews(const World& world, const StoragePartitionSet& visible, double interpolationAlpha,
                             RenderExtent extent);
+    // Gives the lights of every view extracted the frame's shadow slots, and schedules what those render.
+    void AssignShadowSlots();
     [[nodiscard]] std::size_t ViewCount() const { return Views.Count(); }
     [[nodiscard]] bool HoldsLinkedViewStorage() const { return Views.HoldsLinkedStorage(); }
 
@@ -111,8 +113,6 @@ private:
 
     void PublishExtractionStats(RenderStats& stats) const;
     void ExtractParticles(const World& world, CpuScopeTimings* scopes);
-    // Gives every view's lights the frame's shadow slots and schedules what they render.
-    void AssignShadowSlots();
     void ReportLightImageShadows(const LightImageShadowReport& report);
 
     // Empties every per-frame collection the features read. Runs before any
@@ -125,7 +125,6 @@ private:
     RenderViewRecords Views;
     LinkedViewFrame LinkedViews;
     ViewShadowRequests ShadowRequests;
-    LightImageShadowReport ImageShadows;
     ParticleMeshSource ParticleMeshes;
     OutputTransformParams Output;
     const PostEffectCatalog* PostEffects = nullptr;

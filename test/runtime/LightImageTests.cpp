@@ -1,4 +1,5 @@
 #include "../support/CapturedLog.h"
+#include "LightImageTestScene.h"
 #include "LinkedViewTestScene.h"
 
 #include <core/logging/LoggingProvider.h>
@@ -32,46 +33,17 @@
 #include <vector>
 
 using namespace LinkedViewTestScene;
+using namespace LightImageTestScene;
 
 // Lights carried through links: docs/renderer/linked-lights.md.
 namespace
 {
-constexpr StoragePartitionId kRoom{ 3 };
-constexpr StoragePartitionId kHall{ 4 };
-constexpr StoragePartitionId kCellar{ 5 };
-
-// In the room facing +Z, and in the hall facing -Z: light three metres in front of the
-// first has its image three metres behind the second.
-const ApertureFrame kRoomEnd = Aperture(Vec3d{ 0.0f, 1.5f, 0.0f }, 180.0f);
-const ApertureFrame kHallEnd = Aperture(Vec3d{ 40.0f, 1.5f, 0.0f }, 0.0f);
-const Vec3d kInFrontOfRoomEnd{ 0.0f, 1.5f, 3.0f };
-const Vec3d kInFrontOfHallEnd{ 40.0f, 1.5f, -3.0f };
-
-LightImageWay Way(const ApertureFrame& near, const ApertureFrame& far, bool authored = false)
-{
-    return LightImageWay{ .Link = LinkId{ 1 },
-                          .Near = near,
-                          .Far = far,
-                          .Mapping = ApertureMapping(near, far),
-                          .SourcePartition = kRoom,
-                          .FarPartition = kHall,
-                          .Authored = authored };
-}
-
 ResolvedLink LitLink(std::uint64_t id, const ApertureFrame& a, const ApertureFrame& b, StoragePartitionId partitionA,
                      StoragePartitionId partitionB, std::uint32_t directions = DockDirectionBoth)
 {
     ResolvedLink link = Link(id, a, b, partitionA, partitionB, directions);
     link.CarriesLiveLight = true;
     return link;
-}
-
-PointLightComponent PointOf(float range = 10.0f, float intensity = 1.0f)
-{
-    PointLightComponent light{};
-    light.Range = range;
-    light.Intensity = intensity;
-    return light;
 }
 
 Vec3d PositionOf(const GpuLight& light)
@@ -147,7 +119,8 @@ struct LitRooms
     }
 
     const RenderLightSet& Extract(LinkedViewSettings settings = { .MaxViews = 0 },
-                                  std::uint32_t maxImages = kMaxLightImages)
+                                  std::uint32_t maxImages = kMaxLightImages,
+                                  std::uint32_t maxShadowed = kDefaultShadowedLightImages)
     {
         Extraction.ExtractLights(Entities, Visible, Views.Main(), nullptr);
         Extraction.ExtractLinkedViews(
@@ -160,6 +133,7 @@ struct LitRooms
                 .Settings = settings,
                 .Visible = &Visible,
                 .MaxLightImages = maxImages,
+                .MaxShadowedLightImages = maxShadowed,
             },
             Views, State, nullptr);
         return Views.Main().Lights;
@@ -339,6 +313,72 @@ TEST(LightImageExtraction, ALinkThatDoesNotCarryLiveLightGivesNoViewAnImage)
     rooms.Links[0].CarriesLiveLight = true;
     (void)rooms.Extract(LinkedViewSettings{ .MaxViews = 1 });
     EXPECT_EQ(rooms.Views[1].Lights.LightImageCount, 1u);
+}
+
+// docs/renderer/linked-lights.md, "Shadows".
+TEST(LightImageExtraction, EachViewAsksForTheShadowsOfTheImagesItDraws)
+{
+    LitRooms rooms;
+    PointLightComponent casts = PointOf();
+    casts.CastShadows = true;
+    const EntityId light = rooms.Light(kRoom, kInFrontOfRoomEnd, casts);
+    rooms.Light(kRoom, kInFrontOfRoomEnd + Vec3d{ 0.5f, 0.0f, 0.0f });
+    // An eye in the room looking through the link, so two views draw both images.
+    rooms.LookFrom(Vec3d{ 0.0f, 1.5f, 6.0f }, 0.0f);
+    (void)rooms.Extract(LinkedViewSettings{ .MaxViews = 1 });
+    ASSERT_EQ(rooms.Views.Count(), 2u);
+    const RenderViewFrame& hall = rooms.Views[1];
+    ASSERT_EQ(hall.Lights.LightImageCount, 2u);
+    ASSERT_EQ(hall.LightImageShadowRequests.size(), 1u) << "the light that casts none asks for none";
+    const SpotShadowRequest& request = hall.LightImageShadowRequests[0];
+    EXPECT_EQ(request.Key.Entity, light);
+    EXPECT_NEAR(hall.Lights.LightImages[request.LightIndex].Light.PositionRange.X, 40.0f, 1.0e-3f);
+    EXPECT_GT(request.Score, 0.0f);
+    EXPECT_TRUE(request.CarriedThrough.has_value());
+
+    rooms.Links[0].CarriesLiveLight = false;
+    (void)rooms.Extract(LinkedViewSettings{ .MaxViews = 1 });
+    EXPECT_TRUE(rooms.Views.Main().LightImageShadowRequests.empty());
+    EXPECT_TRUE(rooms.Views[1].LightImageShadowRequests.empty());
+}
+
+TEST(LightImageExtraction, AZoneOutOfSightOrALinkGoneAsksForNoShadow)
+{
+    LitRooms rooms;
+    PointLightComponent casts = PointOf();
+    casts.CastShadows = true;
+    rooms.Light(kRoom, kInFrontOfRoomEnd, casts);
+    const auto asked = [&rooms] {
+        (void)rooms.Extract();
+        return rooms.Views.Main().LightImageShadowRequests.size();
+    };
+    EXPECT_EQ(asked(), 1u);
+    for (const StoragePartitionId zone : { kRoom, kHall })
+    {
+        rooms.Visible.Remove(zone);
+        EXPECT_EQ(asked(), 0u);
+        rooms.Visible.Add(zone);
+    }
+    EXPECT_EQ(asked(), 1u);
+    rooms.Links.clear();
+    rooms.Waiting = { WaitingLinkEnd{ .Id = LinkId{ 1 }, .Frame = kRoomEnd } };
+    EXPECT_EQ(asked(), 0u);
+}
+
+TEST(LightImageExtraction, WithNoShadowsAllowedAnImageIsTheOneOfALightThatCastsNone)
+{
+    LitRooms plain;
+    LitRooms casting;
+    PointLightComponent casts = PointOf();
+    casts.CastShadows = true;
+    // Close enough that a shadowed image would lose its steepest light.
+    const Vec3d close = kRoomEnd.Origin + kRoomEnd.Normal * 0.05f;
+    plain.Light(kRoom, close);
+    casting.Light(kRoom, close, casts);
+    ASSERT_EQ(plain.Extract().LightImageCount, 1u);
+    EXPECT_FALSE(SameImages(plain.Views.Main().Lights, casting.Extract()));
+    EXPECT_TRUE(SameImages(plain.Views.Main().Lights, casting.Extract({ .MaxViews = 0 }, kMaxLightImages, 0)));
+    EXPECT_TRUE(casting.Views.Main().LightImageShadowRequests.empty());
 }
 
 // The mesh pass builds the light image pipelines when this flag is set, ahead of the first image.

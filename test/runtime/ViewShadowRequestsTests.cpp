@@ -4,6 +4,8 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <span>
+#include <utility>
 #include <vector>
 
 namespace
@@ -131,4 +133,110 @@ TEST(ViewShadowRequests, ALinkedViewsLightPastTheBudgetIsDeniedAndCounted)
     requests.ApplyGrants(residency, views[1]);
     EXPECT_EQ(views[1].Lights.Lights[0].ShadowIndex, UINT32_MAX);
     EXPECT_EQ(residency.FrameStats().Spot.DeniedRequests, 1u);
+}
+
+namespace
+{
+// A view that drew one light image for each of `requests`, in their order.
+void LightImages(RenderViewFrame& view, std::vector<SpotShadowRequest> requests)
+{
+    view.Lights.Reset();
+    view.Lights.LightImageCount = static_cast<std::uint32_t>(requests.size());
+    for (std::uint32_t image = 0; image < view.Lights.LightImageCount; ++image)
+    {
+        view.Lights.LightImages[image] = {};
+        requests[image].LightIndex = image;
+    }
+    view.LightImageShadowRequests = std::move(requests);
+}
+
+std::vector<std::uint32_t> LightsOf(std::span<const SpotShadowRequest> requests)
+{
+    std::vector<std::uint32_t> lights;
+    for (const SpotShadowRequest& request : requests)
+        lights.push_back(request.Key.Entity.Index);
+    return lights;
+}
+
+const ShadowResidencyBudgets kNoViewLimit{ .MaxViewsPerFrame = 0 };
+} // namespace
+
+TEST(LightImageShadowRequests, AnImageTwoViewsDrawIsAskedForOnceAtItsBestAndShadowsBoth)
+{
+    std::array<RenderViewFrame, 2> views;
+    LightImages(views[0], { Spot(1, 0, 2.0f), Spot(2, 0, 3.0f) });
+    LightImages(views[1], { Spot(3, 0, 1.0f), Spot(1, 0, 9.0f) });
+    const std::span<const RenderViewFrame> linked = std::span<const RenderViewFrame>(views).subspan(1);
+
+    ViewShadowRequests requests;
+    requests.Merge(views[0], linked, 2);
+    EXPECT_EQ(LightsOf(requests.LightImages()), (std::vector<std::uint32_t>{ 1, 2 }));
+    ShadowResidency residency;
+    residency.Update(requests.Spot(), requests.Point(), {}, kNoViewLimit, requests.LightImages());
+    requests.ApplyGrants(residency, views[0]);
+    requests.ApplyGrants(residency, views[1]);
+
+    const auto slotOf = [](const RenderViewFrame& view, std::uint32_t image) {
+        return view.Lights.LightImages[image].Light.ShadowIndex;
+    };
+    EXPECT_NE(slotOf(views[0], 0), UINT32_MAX);
+    EXPECT_EQ(slotOf(views[1], 1), slotOf(views[0], 0));
+    EXPECT_NE(slotOf(views[0], 1), UINT32_MAX);
+    EXPECT_NE(slotOf(views[0], 1), slotOf(views[0], 0));
+    EXPECT_EQ(slotOf(views[1], 0), UINT32_MAX) << "past the cap it is drawn unshadowed";
+    EXPECT_EQ(views[1].Lights.SpotShadowCount, 2u);
+
+    const LightImageShadowReport report = requests.FinishFrame(residency);
+    EXPECT_EQ(report.Wanted, 3u);
+    EXPECT_EQ(report.Shadowed, 2u);
+    EXPECT_EQ(report.Unshadowed(), 1u);
+}
+
+TEST(LightImageShadowRequests, TheCapKeepsTheSameImagesWhateverTheirOrderAndFavoursThoseItKept)
+{
+    RenderViewFrame view;
+    ShadowResidency residency;
+    ViewShadowRequests requests;
+    const auto kept = [&](std::vector<SpotShadowRequest> images) {
+        LightImages(view, std::move(images));
+        requests.Merge(view, {}, 2);
+        const std::vector<std::uint32_t> lights = LightsOf(requests.LightImages());
+        (void)requests.FinishFrame(residency);
+        return lights;
+    };
+    const std::vector<std::uint32_t> lowest{ 1, 2 };
+    EXPECT_EQ(kept({ Spot(3, 0, 1.0f), Spot(2, 0, 1.0f), Spot(1, 0, 1.0f) }), lowest);
+    EXPECT_EQ(kept({ Spot(1, 0, 1.0f), Spot(3, 0, 1.2f), Spot(2, 0, 1.0f) }), lowest) << "a little brighter";
+    EXPECT_EQ(kept({ Spot(1, 0, 1.0f), Spot(3, 0, 1.3f), Spot(2, 0, 1.0f) }), (std::vector<std::uint32_t>{ 3, 1 }));
+}
+
+TEST(LightImageShadowRequests, ImagesWithoutTheirShadowAreReportedOnceAtEachEnd)
+{
+    RenderViewFrame view;
+    ShadowResidency residency;
+    ViewShadowRequests requests;
+    const auto frame = [&](std::uint32_t images) {
+        std::vector<SpotShadowRequest> wanted;
+        for (std::uint32_t light = 1; light <= images; ++light)
+            wanted.push_back(Spot(light, 0, 1.0f));
+        LightImages(view, std::move(wanted));
+        requests.Merge(view, {}, 1);
+        residency.Update(requests.Spot(), requests.Point(), {}, kNoViewLimit, requests.LightImages());
+        return requests.FinishFrame(residency);
+    };
+    EXPECT_FALSE(frame(1).Started);
+    EXPECT_TRUE(frame(3).Started);
+    const LightImageShadowReport second = frame(3);
+    EXPECT_FALSE(second.Started);
+    EXPECT_FALSE(second.Ended.has_value());
+    EXPECT_EQ(second.Unshadowed(), 2u);
+
+    // The frame that ends it merged nothing: no link carries light any more.
+    residency.Update({}, {}, {}, kNoViewLimit);
+    const LightImageShadowReport quiet = requests.FinishFrame(residency);
+    EXPECT_EQ(quiet.Wanted, 0u);
+    ASSERT_TRUE(quiet.Ended.has_value());
+    EXPECT_EQ(quiet.Ended->Periods, 2u);
+    EXPECT_EQ(quiet.Ended->Failures, 4u);
+    EXPECT_FALSE(requests.FinishFrame(residency).Ended.has_value());
 }
