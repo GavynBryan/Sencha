@@ -81,20 +81,24 @@ float ShortOfAnotherAperture(const World& world, const LinkPassage& through, con
         NextApertureAfterExit(*links, through.Id, through.Entered, from, from + direction * length);
     if (!next)
         return length;
-    const ApertureFrame& ahead = *next->End.Frame;
-    const float approach = std::max(-direction.Dot(ahead.Normal), 0.0f);
-    const float shortOfIt = std::max(ApertureTolerance::PlaneSide, ApertureReadBackError(ahead) / approach);
-    return std::max(next->Crossing.Fraction * length - shortOfIt, 0.0f);
+    const ApertureFrame& nextFrame = *next->End.Frame;
+    const float approach = std::max(-direction.Dot(nextFrame.Normal), 0.0f);
+    if (approach == 0.0f)
+        return 0.0f;
+    // The read-back error is a distance along the normal; the path covers it 1 / approach times over.
+    const float readBackAlongPath = ApertureReadBackError(nextFrame) / approach;
+    const float stopShortBy = std::max(ApertureTolerance::PlaneSide, readBackAlongPath);
+    return std::max(next->Crossing.Fraction * length - stopShortBy, 0.0f);
 }
 
-// From a stored position that reads as behind the exit, the next tick would strike the wall it is set on.
-Vec3d NotBehindTheExit(const World& world, const std::optional<LinkPassage>& crossed, const Vec3d& position)
+// A position that reads as behind the exit would send the next tick into the wall the exit is set on.
+Vec3d KeptInFrontOfExit(const World& world, const std::optional<LinkPassage>& crossed, const Vec3d& position)
 {
     const ResolvedLinks* links = crossed ? world.TryGetResource<ResolvedLinks>() : nullptr;
     const ApertureFrame* exit = links != nullptr ? links->FrameOf(crossed->Id, OtherSide(crossed->Entered)) : nullptr;
     if (exit == nullptr || ClassifyApertureSide(*exit, position) != ApertureSide::Back)
         return position;
-    return position + exit->Normal * (ApertureStandOff(*exit) - ApertureSignedDistance(*exit, position));
+    return MovedToApertureStandOff(*exit, position);
 }
 
 bool Struck(const ProjectileMotion& motion, EntityId entity)
@@ -526,7 +530,7 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const V
     motion = world.TryGet<ProjectileMotion>(projectile);
     if (local == nullptr || motion == nullptr)
         return;
-    position = NotBehindTheExit(world, crossed, position);
+    position = KeptInFrontOfExit(world, crossed, position);
     *motion = state;
     local->Value.Position = position;
     if (state.Velocity.SqrMagnitude() > 1.0e-10f)

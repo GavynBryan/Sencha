@@ -312,8 +312,7 @@ namespace
     void HoldInFront(World& world, CharacterMoverPool* movers, EntityId entity, const ApertureFrame& frame,
                      const Vec3d& centre)
     {
-        const float ahead = ApertureSignedDistance(frame, centre);
-        PlaceCharacterCentre(world, movers, entity, centre + frame.Normal * (ApertureStandOff(frame) - ahead),
+        PlaceCharacterCentre(world, movers, entity, MovedToApertureStandOff(frame, centre),
                              CharacterPlacement::Continuous);
         if (KinematicState* motion = world.TryGet<KinematicState>(entity))
         {

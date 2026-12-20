@@ -120,6 +120,11 @@ enum class ApertureSide : std::uint8_t
 {
     return std::max(ApertureTolerance::PlaneSide, ApertureReadBackError(frame));
 }
+// The point moved along the normal to the stand-off, from wherever it is on either side.
+[[nodiscard]] inline Vec3d MovedToApertureStandOff(const ApertureFrame& frame, const Vec3d& point)
+{
+    return point + frame.Normal * (ApertureStandOff(frame) - ApertureSignedDistance(frame, point));
+}
 // The point's right and up coordinates in the aperture's plane.
 [[nodiscard]] inline Vec2d ApertureCoordinates(const ApertureFrame& frame, const Vec3d& point)
 {

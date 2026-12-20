@@ -10,7 +10,7 @@ float PositionRoundingMetres(const ApertureFrame& opening)
     constexpr float kMarginInFloatSpacings = 8.0f;
     return kMarginInFloatSpacings
         * std::max(PositionSpacing(opening.Origin),
-                   PositionSpacing(Vec3d::Zero(), kWallCornersFarthestFromOriginMetres));
+                   StoredNumberSpacing(kWallCornersFarthestFromOriginMetres));
 }
 
 OpeningCut MakeOpeningCut(const ApertureFrame& opening)
