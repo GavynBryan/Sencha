@@ -53,7 +53,8 @@ namespace
             const std::uint32_t serial = ++Entities.TryGet<RelocationSerial>(Entity)->Value;
             Entities.GetResource<FrameRelocations>().Record(FrameRelocation{ .Entity = Entity,
                                                                              .Serial = serial,
-                                                                             .Mapping = mapping });
+                                                                             .Mapping = mapping,
+                                                                             .AimRotation = mapping.Rotation });
         }
 
         World Entities;
