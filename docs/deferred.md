@@ -2748,11 +2748,11 @@ described in `docs/navigation/runtime.md`, "Agents".
   image loop in `engine/shaders/lighting.glsli`, `mesh_forward.frag.glsl`;
   costs in `docs/renderer/linked-lights.md`, "Cost".
 - **Consumer:** levels whose links carry live light (`WorldLink::CarriesLiveLight`).
-  When every link carried it, play cost frame time enough that it became opt-in.
+  When every link carried it, play in a Debug build lost frame time enough that it became
+  opt-in.
 - **Measured:** images add 0.04 to 0.06 ms of GPU time a frame in a Release build, a
-  tenth of what 64 ordinary lights cost there, and at most 0.13 ms of CPU time. The play
-  that lost frame time ran a Debug build, where choosing them takes 3.6 ms with four nested
-  views (`docs/renderer/linked-lights.md`, "Cost").
+  tenth of what 64 ordinary lights cost there, and at most 0.13 ms of CPU time. A Debug
+  build takes 3.6 ms to choose them with four nested views (`docs/renderer/linked-lights.md`, "Cost").
 - **Trigger:** a Release capture of a level in which images add more than 0.5 ms to a
   frame, GPU and CPU together.
 

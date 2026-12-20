@@ -713,9 +713,9 @@ struct LinkFigureSystem
         for (int index = 0; index < Figure.LightCount; ++index)
         {
             const LinkFigureEnd& end = index % 2 == 0 ? links.front().A : links.front().B;
-            const int place = index / 2;
-            const float across = (static_cast<float>(place % kAbreast) - 0.5f * (kAbreast - 1)) * kSpacing;
-            const float inFront = 1.0f + static_cast<float>(place / kAbreast) * kSpacing;
+            const int indexAtEnd = index / 2;
+            const float across = (static_cast<float>(indexAtEnd % kAbreast) - 0.5f * (kAbreast - 1)) * kSpacing;
+            const float inFront = 1.0f + static_cast<float>(indexAtEnd / kAbreast) * kSpacing;
             Transform3f pose;
             pose.Position = PoseOf(end).TransformPoint(Vec3d{ across, 0.0f, -inFront });
             const EntityId light = world.CreateEntity(partition);

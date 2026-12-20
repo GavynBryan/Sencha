@@ -3261,7 +3261,7 @@ now bounds only the wall an aperture is set on. No save, scene, wire or cooked f
 
 ## v146
 
-`RenderLightSet` gains a trailing `LinksCarryLight`, cleared by `Reset`, so it and `RenderViewFrame`
-grow. `MeshForwardPass` builds its light image pipelines by it, as soon as a link that carries live
-light is active. A pass that draws a view with lights a module filled in itself leaves it false and
+`RenderLightSet` gains a trailing `LightImagesMayAppear`, cleared by `Reset`, so it and
+`RenderViewFrame` grow. `MeshForwardPass` builds its light image pipelines by it, as soon as a link
+that carries live light is active and `render.light_images.max` allows images. A pass that draws a view with lights a module filled in itself leaves it false and
 builds them with the first image, as before. Save, scene, cooked and wire formats are unchanged.

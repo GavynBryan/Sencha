@@ -40,8 +40,8 @@ struct RenderLightSet
     // Lights carried through links; they take no slot in Lights.
     std::uint32_t LightImageCount = 0;
     GpuLightImage LightImages[kMaxLightImages];
-    // Whether a view may come to draw an image without warning, so its pipelines are built beforehand.
-    bool LinksCarryLight = false;
+    // Set in the main view's lights only: a link is set to carry light, so any view may come to draw an image.
+    bool LightImagesMayAppear = false;
 
     void Reset()
     {
@@ -50,7 +50,7 @@ struct RenderLightSet
         PointShadowCount = 0;
         ProbeVolumeCount = 0;
         LightImageCount = 0;
-        LinksCarryLight = false;
+        LightImagesMayAppear = false;
     }
 
     bool AddProbeVolume(const GpuProbeVolume& volume)
