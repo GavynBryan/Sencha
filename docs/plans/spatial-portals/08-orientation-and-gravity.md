@@ -337,8 +337,9 @@ Two findings from physics Stage 1f that 16F must handle:
 - Removing a set, each rebuild in `BuildPending` included, leaves the bodies that named it
   meeting no static geometry. Their source is chosen again after `BuildPending` and before
   the step.
-- `LocalCollisionTriangles`' two cuts leave a 2 cm gap between the near and far floors. A
-  0.4 m box sliding at 3 m/s caught on it and tumbled; a ball crossed and a crate rested.
+- `LocalCollisionTriangles`' two cuts left a 2 cm gap between the near and far floors, and a
+  0.4 m box sliding at 3 m/s caught on it and tumbled. Done: the floors now meet at the plane
+  (`docs/physics/local-collision.md`, "What a set holds").
 
 A body held through a link is the third step, not the first. Held by the player on the
 same side: 16F. Held from the other side: the hold target goes through the mapping each

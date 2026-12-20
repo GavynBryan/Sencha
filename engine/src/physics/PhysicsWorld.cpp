@@ -805,7 +805,7 @@ std::vector<Aabb3d> PhysicsWorld::TakeStaticChanges()
     return std::exchange(Impl->StaticChanges, {});
 }
 
-void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, SourcedTriangles& out) const
+void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, const Vec3d& origin, SourcedTriangles& out) const
 {
     const JPH::AABox region(ToJph(box.Min), ToJph(box.Max));
     JPH::AllHitCollisionCollector<JPH::TransformedShapeCollector> shapes;
@@ -818,7 +818,7 @@ void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, SourcedTriangles& o
     {
         const TriangleSource source{ .Entity = UnpackEntity(bodies.GetUserData(shape.mBodyID)) };
         JPH::Shape::GetTrianglesContext context;
-        shape.GetTrianglesStart(context, region, JPH::RVec3::sZero());
+        shape.GetTrianglesStart(context, region, ToJph(origin));
         for (int found = shape.GetTrianglesNext(context, batch, corners); found > 0;
              found = shape.GetTrianglesNext(context, batch, corners))
         {
