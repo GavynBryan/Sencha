@@ -3,10 +3,12 @@
 #include "document/BrushCookInput.h"
 #include "document/EditorScene.h"
 #include "document/FluidSurfaceCook.h"
+#include "document/FluidSurfaceGrid.h"
 
 #include <assets/cook/BrushGeometryCook.h>
 #include <ecs/World.h>
 #include <math/geometry/3d/AabbTransform.h>
+#include <physics/components/FluidVolume.h>
 #include <render/StaticMeshComponent.h>
 #include <world/WorldGravity.h>
 #include <world/registry/Registry.h>
@@ -34,8 +36,14 @@ namespace
             .Content = BrushEvaluatedMeshesSignature(*evaluated),
             .LevelDefault = levelDefault.Path,
             .Up = GravityOf(world).Up,
+            .SurfaceCell = world.TryGet<FluidVolume>(entity)->SurfaceCell,
             .AlreadyDrawsAMesh = world.TryGetIfRegistered<StaticMeshComponent>(entity) != nullptr,
         };
+    }
+
+    bool IsStillOnItsGrid(const FluidSurfaceDraws::Surface& drawn, const Vec3d& position)
+    {
+        return drawn.Cell <= 0.0f || MovesByWholeCells(position - drawn.CutAt, drawn.From.Up, drawn.Cell);
     }
 }
 
@@ -48,6 +56,16 @@ FluidSurfaceDraws::~FluidSurfaceDraws()
 {
     for (const Surface& surface : Drawn)
         Bakes.Release(surface.Baked);
+}
+
+FluidSurfaceDraws::Surface FluidSurfaceDraws::BakeSurface(const FluidSurface& surface)
+{
+    Surface drawn{ .Baked = Bakes.BakeFaces(CutFluidSurface(surface)),
+                   .Cell = surface.Cell,
+                   .CutAt = surface.ToWorld.Position };
+    if (drawn.Baked.Handle.IsValid())
+        drawn.Baked.LocalBounds = BoundsWithWaves(surface);
+    return drawn;
 }
 
 bool FluidSurfaceDraws::Refresh(const EditorScene& scene, const AssetRef& levelDefault)
@@ -63,7 +81,9 @@ bool FluidSurfaceDraws::Refresh(const EditorScene& scene, const AssetRef& levelD
             continue;
 
         Surface surface;
-        const auto kept = std::ranges::find(before, *source, &Surface::From);
+        const auto kept = std::ranges::find_if(before, [&](const Surface& drawn) {
+            return drawn.From == *source && IsStillOnItsGrid(drawn, transform->Position);
+        });
         if (kept != before.end())
         {
             surface = std::move(*kept);
@@ -71,10 +91,8 @@ bool FluidSurfaceDraws::Refresh(const EditorScene& scene, const AssetRef& levelD
         }
         else
         {
-            std::string reason;
+            surface = BakeSurface(FluidSurfaceOf(scene, entity, scene.InteractiveEvaluationPolicy(), levelDefault));
             surface.From = *source;
-            surface.Baked = Bakes.BakeFaces(
-                CookFluidSurfaceFaces(scene, entity, scene.InteractiveEvaluationPolicy(), levelDefault, reason));
             changed = true;
         }
         const Mat4 world = transform->ToMat4();

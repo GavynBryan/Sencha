@@ -351,19 +351,16 @@ the material.
    default that reproduces current behavior.
 2. **`.smat` schema and loader**: add the field so it round-trips. New fields
    need an explicit default or previously cooked assets fail to load.
-3. **`MeshPushConstants`** (`engine/include/render/pass/MeshForwardPass.h`): add the
-   field. Watch std140 alignment; the struct is a full 112 bytes today, so a new
-   field grows it -- there is room, the budget is the 128-byte guaranteed
-   minimum and the block is pushed for the fragment stage only.
+3. **`MeshPushConstants`** (`engine/include/render/MeshPushConstants.h`): add the
+   field. Watch std140 alignment; the struct is 116 bytes today and the budget is
+   the 128-byte guaranteed minimum.
 4. **`static_assert` block** in `engine/src/render/pass/MeshForwardPass.cpp`: add an
    offset assert for the new field and update `sizeof`.
 5. **`MeshForwardPass::DrawRuns`**: copy the field out of the `Material` into
    the push struct.
-6. **`mesh_material.glsli`**: add the field to the push block there, at the
-   same offset. That is the only GLSL mirror -- the vertex shader carried a
-   second copy for years without reading a field of it, and the copy drifted,
-   so it was deleted rather than shared. Both fragment shaders (lit and debug
-   view) include this one block.
+6. **`mesh_material_values.glsli`**: add the field to the push block there, at the
+   same offset. That is the only GLSL mirror; every stage that reads the block
+   includes it.
 7. If the value changes the **pipeline** (a new cull mode, a new blend state)
    rather than shading math, it belongs in `OpaquePipelineId` and
    `SelectOpaquePipeline` instead, and the pipeline array grows.

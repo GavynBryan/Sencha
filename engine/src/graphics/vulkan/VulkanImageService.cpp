@@ -12,6 +12,9 @@
 
 namespace
 {
+    // The stages VulkanDescriptorCache shows the bindless images to.
+    constexpr VkPipelineStageFlags2 kBindlessReaders =
+        VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 
     uint32_t FloorLog2(uint32_t v)
     {
@@ -116,7 +119,7 @@ namespace
         t.OldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         t.NewLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         t.SrcStage = VK_PIPELINE_STAGE_2_COPY_BIT;
-        t.DstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+        t.DstStage = kBindlessReaders;
         t.SrcAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
         t.DstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
         VulkanBarriers::TransitionImage(cmd, t);
@@ -639,7 +642,7 @@ void VulkanImageService::RecordMipChain(VkCommandBuffer cmd, ImageEntry& entry)
         t.OldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         t.NewLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         t.SrcStage = VK_PIPELINE_STAGE_2_BLIT_BIT;
-        t.DstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+        t.DstStage = kBindlessReaders;
         t.SrcAccess = VK_ACCESS_2_TRANSFER_READ_BIT;
         t.DstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
         t.AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -653,7 +656,7 @@ void VulkanImageService::RecordMipChain(VkCommandBuffer cmd, ImageEntry& entry)
         t.OldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         t.NewLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         t.SrcStage = VK_PIPELINE_STAGE_2_BLIT_BIT;
-        t.DstStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+        t.DstStage = kBindlessReaders;
         t.SrcAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
         t.DstAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
         t.AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;

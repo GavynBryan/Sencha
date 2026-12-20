@@ -79,6 +79,8 @@ struct RenderTargetDesc
     RenderTargetLifetime Lifetime = RenderTargetLifetime::PerFrameInFlight;
     // VK_IMAGE_USAGE_TRANSFER_SRC_BIT for a target CopyColor copies from, _DST_BIT for one it copies into.
     VkImageUsageFlags Transfers = 0;
+    // The shader stages that sample it, which is how far the next of them waits for it to be drawn.
+    VkPipelineStageFlags2 Readers = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 
     [[nodiscard]] friend bool operator==(const RenderTargetDesc&,
                                          const RenderTargetDesc&) = default;
@@ -111,6 +113,7 @@ struct RenderTargetView
     VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
     VkExtent2D Extent{};
     RenderTargetLifetime Lifetime = RenderTargetLifetime::PerFrameInFlight;
+    VkPipelineStageFlags2 Readers = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
     // UINT32_MAX unless the descriptor asked for Bindless.
     std::uint32_t BindlessIndex = UINT32_MAX;
     // UINT32_MAX unless the descriptor gave a DepthSampler.

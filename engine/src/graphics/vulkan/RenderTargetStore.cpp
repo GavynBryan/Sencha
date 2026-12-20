@@ -249,6 +249,7 @@ RenderTargetView RenderTargetStore::ViewOf(RenderTargetId id, const Slot& slot)
         .DepthFormat = slot.Built.DepthFormat,
         .Extent = slot.Built.Extent,
         .Lifetime = slot.Built.Lifetime,
+        .Readers = slot.Built.Readers,
         .BindlessIndex = slot.Bindless.IsValid() ? slot.Bindless.Value : UINT32_MAX,
         .DepthBindlessIndex = slot.DepthBindless.IsValid() ? slot.DepthBindless.Value : UINT32_MAX,
     };

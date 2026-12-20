@@ -426,6 +426,16 @@ if(SENCHA_ENABLE_VULKAN)
         OUT_HEADER _sencha_fluid_surface_frag_header
     )
     sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_surface.vert.glsl"
+        STAGE vert
+        OUTPUT_SPV _sencha_fluid_surface_vert_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_sencha_fluid_surface_vert_spv}"
+        VAR_NAME kSenchaFluidSurfaceVertSpv
+        OUT_HEADER _sencha_fluid_surface_vert_header
+    )
+    sencha_compile_shader(
         SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_crt.frag.glsl"
         STAGE frag
         OUTPUT_SPV _sencha_crt_frag_spv
@@ -558,6 +568,7 @@ if(SENCHA_ENABLE_VULKAN)
         "mesh_forward.vert.glsl|vert|kMeshForwardVert"
         "outline_mask.vert.glsl|vert|kOutlineMaskVert"
         "shadow_depth.vert.glsl|vert|kShadowDepthVert"
+        "sencha_fluid_surface.vert.glsl|vert|kSenchaFluidSurfaceVert"
         "mesh_forward.frag.glsl|frag|kMeshForwardFrag"
         "outline_mask.frag.glsl|frag|kOutlineMaskFrag"
         "shadow_depth.frag.glsl|frag|kShadowDepthFrag"
@@ -648,6 +659,7 @@ if(SENCHA_ENABLE_VULKAN)
         "${_sencha_fluid_film_frag_header}"
         "${_fluid_ripple_map_frag_header}"
         "${_sencha_fluid_surface_frag_header}"
+        "${_sencha_fluid_surface_vert_header}"
         "${_sencha_crt_frag_header}"
         "${_outline_mask_vert_header}"
         "${_outline_mask_frag_header}"
@@ -1211,7 +1223,14 @@ endif()
 set(_engine_module_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_effect.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_view.glsli"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material.glsli")
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material_values.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_vertex.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_position.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_instance.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/eye_relative_position.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_behind.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_depth.glsli")
 
 # --- Game-module ABI fingerprint ---
 # Compiled into the engine and into every module, so the loader refuses a module built

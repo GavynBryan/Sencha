@@ -383,7 +383,7 @@
 22	engine/src/assets/probes/ProbeVolumeFormat.cpp	ReadProbeVolumeFile
 21	engine/src/assets/skeleton/SkeletonSerializer.cpp	LoadSskelFromBytes
 46	engine/src/assets/static_mesh/MeshLoader.cpp	LoadFromReader
-19	engine/src/assets/static_mesh/MeshSerializer.cpp	WriteToWriter
+18	engine/src/assets/static_mesh/MeshSerializer.cpp	WriteToWriter
 31	engine/src/assets/static_mesh/MeshValidation.cpp	ValidateMeshGeometry
 23	engine/src/assets/ui/UiPackageSerializer.cpp	LoadSuiFromBytes
 17	engine/src/attach/Attachment.cpp	Link

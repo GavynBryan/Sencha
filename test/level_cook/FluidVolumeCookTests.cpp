@@ -10,10 +10,12 @@
 #include "document/FluidSurfaceCook.h"
 
 #include <assets/static_mesh/MeshLoader.h>
+#include <assets/static_mesh/MeshValidation.h>
 #include <core/json/JsonStringify.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <physics/components/FluidVolume.h>
+#include <render/EngineMaterialShaders.h>
 #include <render/PointLightComponent.h>
 #include <render/StaticMeshComponent.h>
 
@@ -149,14 +151,49 @@ TEST_F(FluidVolumeCookTest, TheTopOfTheBrushIsDrawnByTheVolumesOwnEntity)
 
     // In the entity's own frame, so its scale and turn are not in the mesh twice.
     const MeshGeometry surface = Surface();
-    EXPECT_EQ(surface.Indices.size(), 6u);
-    for (const StaticMeshVertex& vertex : surface.Vertices)
-    {
-        EXPECT_NEAR(std::abs(vertex.Position.X), kHalf.X, 1e-4f);
-        EXPECT_NEAR(vertex.Position.Y, kHalf.Y, 1e-4f);
-        EXPECT_NEAR(std::abs(vertex.Position.Z), kHalf.Z, 1e-4f);
-        EXPECT_NEAR(vertex.Normal.Y, 1.0f, 1e-4f);
-    }
+    const Aabb3d top = ComputeMeshBounds(surface.Vertices);
+    EXPECT_NEAR(top.Max.X, kHalf.X, 1e-4f);
+    EXPECT_NEAR(top.Min.X, -kHalf.X, 1e-4f);
+    EXPECT_NEAR(top.Max.Z, kHalf.Z, 1e-4f);
+    EXPECT_NEAR(top.Min.Z, -kHalf.Z, 1e-4f);
+    EXPECT_NEAR(top.Min.Y, kHalf.Y, 1e-4f);
+    EXPECT_NEAR(top.Max.Y, kHalf.Y, 1e-4f);
+    EXPECT_TRUE(std::ranges::all_of(surface.Vertices, [](const StaticMeshVertex& v) { return v.Normal.Y > 0.999f; }));
+}
+
+// A wave above the brush is drawn when the brush itself is out of view.
+TEST_F(FluidVolumeCookTest, TheSurfacesBoundsHoldItsWaves)
+{
+    Transform3f transform = Transform3f::Identity();
+    transform.Scale = Vec3d(1.0f, 0.5f, 1.0f);
+    (void)Pool(transform);
+    ASSERT_TRUE(Cook().Success);
+    const Aabb3d bounds = Surface().LocalBounds;
+    EXPECT_NEAR(bounds.Max.Y, kHalf.Y + 2.0f * kFluidWaveReach, 1e-4f);
+    EXPECT_NEAR(bounds.Min.Y, kHalf.Y - 2.0f * kFluidWaveReach, 1e-4f);
+    EXPECT_NEAR(bounds.Max.X, kHalf.X, 1e-4f);
+}
+
+TEST_F(FluidVolumeCookTest, TheSurfaceIsCutAsFinelyAsItsVolumeAsks)
+{
+    const EntityId pool = Pool(Transform3f::Identity());
+    const auto triangles = [this](const DocumentCookResult& cooked) {
+        EXPECT_TRUE(cooked.Success) << cooked.Error;
+        return Surface().Indices.size() / 3;
+    };
+    Entities().TryGet<FluidVolume>(pool)->SurfaceCell = 1.0f;
+    DocumentCookResult result = Cook();
+    EXPECT_GE(triangles(result), 2 * 24u) << "four metres by six, in squares of a metre";
+    EXPECT_TRUE(result.Diagnostics.empty());
+
+    Entities().TryGet<FluidVolume>(pool)->SurfaceCell = 0.0f;
+    EXPECT_EQ(triangles(Cook()), 2u);
+
+    Entities().TryGet<FluidVolume>(pool)->SurfaceCell = 0.01f;
+    result = Cook();
+    EXPECT_TRUE(result.Success) << result.Error;
+    ASSERT_EQ(result.Diagnostics.size(), 1u);
+    EXPECT_EQ(result.Diagnostics[0].Rule, "fluid.surface.cell");
 }
 
 // The engine's water is in no project's content.
@@ -201,10 +238,10 @@ TEST_F(FluidVolumeCookTest, AVolumeThatAlreadyDrawsAMeshHasNoPlaceForItsSurface)
     const EntityId pool = Pool(Transform3f::Identity());
     Entities().AddComponent(pool, StaticMeshComponent{});
     Doc.GetScene().RefreshDerivedTransforms();
-    std::string reason;
-    EXPECT_TRUE(CookFluidSurfaceFaces(Doc.GetScene(), pool, BrushEvaluationPolicy::Cook(), Doc.GetDefaultMaterial(), reason)
-                    .empty());
-    EXPECT_NE(reason.find("already has a Static Mesh"), std::string::npos) << reason;
+    const FluidSurface surface =
+        FluidSurfaceOf(Doc.GetScene(), pool, BrushEvaluationPolicy::Cook(), Doc.GetDefaultMaterial());
+    EXPECT_TRUE(surface.Faces.empty());
+    EXPECT_NE(surface.Refusal.find("already has a Static Mesh"), std::string::npos) << surface.Refusal;
 }
 
 TEST_F(FluidVolumeCookTest, AVolumeNotVisibleInGameHoldsFluidAndDrawsNothing)

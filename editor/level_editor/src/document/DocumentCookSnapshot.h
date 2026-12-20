@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BrushCookInput.h"
+#include "FluidSurfaceCook.h"
 
 #include <assets/cook/CookDiagnostic.h>
 #include <assets/cook/DirectLightBake.h>
@@ -38,11 +39,10 @@ struct LightmapPlacement
     bool CastsIntoBake = true;
 };
 
-// The surface one fluid volume draws, in its entity's own frame.
-struct FluidSurface
+struct FluidSurfaceCookInput
 {
     std::uint32_t SceneEntityIndex = UINT32_MAX;
-    std::vector<CookFace> Faces;
+    FluidSurface Surface;
 };
 
 // The components of the passthrough entity a SceneEntityIndex names, or null.
@@ -67,12 +67,12 @@ struct DocumentCookSnapshot
     std::vector<std::string> ComposedFrom;
     LightingCookParams Lighting;
     CookBrushStreams Brushes;
-    // What brush cleanup could not settle (two brushes drawn over each other,
-    // a brush it could not check); warnings, reported with the cook.
+    // What about the brushes did not go as authored (two drawn over each other, a
+    // fluid's surface cut coarser than it asked); warnings, reported with the cook.
     std::vector<CookDiagnostic> BrushDiagnostics;
     CookChartSet Charts;
     std::vector<LightmapPlacement> Placements;
-    std::vector<FluidSurface> FluidSurfaces;
+    std::vector<FluidSurfaceCookInput> FluidSurfaces;
     std::vector<BakeDirectLight> BakeLights;
     std::vector<BakeDirectLight> BounceLights;
     std::vector<ProbeVolumeInput> ProbeVolumes;

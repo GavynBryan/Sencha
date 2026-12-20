@@ -15,7 +15,10 @@ fluid.
 
 A brush draws it. **Make Fluid Volume** in Kyusu gives a brush `volume`, `volume_sensor`
 and `fluid_volume`; the cook gives the volume's entity a `StaticMesh` of the brush's level
-top, in the material painted there (`document/FluidSurfaceCook.h`). It casts no shadow,
+top, in the material painted there (`document/FluidSurfaceCook.h`), cut into squares whose corners waves
+move. `surface_cell` is how many metres across they are, 0.25 unless changed and 0 for none. The squares lie on lines
+fixed in the world, so volumes set side by side meet corner to corner, and a surface that would need more than 65536
+is cut into wider ones, with a warning. It casts no shadow,
 and the light bakes do not see it. A brush whose "Visible in game" is off holds fluid and
 draws nothing. The cook refuses, by name, a drawn volume whose top is not level, and one
 whose entity already has a `StaticMesh`.
@@ -24,7 +27,7 @@ whose entity already has a `StaticMesh`.
 
 The material painted on the level top draws the surface, and Kyusu's solid viewports draw it
 there too (`render/FluidSurfaceDraws.h`). One that names the shader `sencha.fluid_surface` gets
-moving ripples, a reflection that grows as it is looked along, the lights' glints, a colour that
+a swell and rings that rise and fall, moving ripples, a reflection that grows as it is looked along, the lights' glints, a colour that
 thickens with the fluid behind each pixel and foam where something stands in it. From below it is
 a round window with the fluid mirrored about it. `asset://materials/engine/water.smat` is one,
 ready to paint; copy it to change it. Its material must be blended and double sided.
@@ -35,7 +38,7 @@ ready to paint; copy it to change it. Its material must be blended and double si
 | `normal_texture`, `normal_scale` | The ripples and how steep they are. |
 | `roughness_factor` | How far the lights' glints spread. |
 | `shader_params[0]` | Metres a ripple pattern covers; its drift in metres per second; the metres of fluid that hide 63% of what they can; the metres of depth over which foam fades. |
-| `shader_params[1]` | Foam's strength; how far the ripples bend what is seen through them, 1 as water does and 0 not at all; then two unused. |
+| `shader_params[1]` | Foam's strength; how far the ripples bend what is seen through them, 1 as water does and 0 not at all; metres the swell rises and sinks by at most; metres from crest to crest of its longest wave. |
 
 What lies under the surface is seen bent by its ripples, its rings among them, the more the deeper it lies, and
 so is the room above from below. The shader reads a copy of the opaque scene for it, which a frame with
@@ -43,7 +46,12 @@ such a surface in view pays for once; `render.refraction` off leaves the copy ou
 surface straight, as it always is in a linked view and in Kyusu's viewports. A blended surface under the fluid, such as
 glass, shows through it and is not bent.
 
-The ripples are placed by world position, so the surfaces of volumes set side by side join.
+The swell and the ripples are placed by world position, so the surfaces of volumes set side by side join.
+
+Waves move the surface at most 0.25 m up or down (`kFluidWaveReach`), and only its picture: what floats, swims
+and looks goes by the level plane. They settle to it within half a metre of an eye that is near the plane, so
+that no wave comes between that eye and the fluid it is over, and are free from 3 m. Which side of the surface is
+drawn is the side of the plane the eye is on.
 
 ## What fluid is here
 
@@ -131,9 +139,9 @@ A character counts as 75 kg, a body weighs what it does in the simulation, and a
 
 Rings (`render/FluidRipples.h`) are kept in world space, spread at the speed of waves their length and die
 away. Each frame they are drawn once into one texture, `FluidRippleMap` (`render/FluidRippleMap.h`), which holds
-how far they lean a level surface over a 48 m square around the main camera. `sencha.fluid_surface` samples it,
-so a ring shows in its reflection, its glints and its foam, and costs the same however many there are; a surface
-with another shader samples it with `LeanOfRipples` (`fluid_ripples.glsli`).
+how far they lean a level surface, and lift it, over a 48 m square around the main camera. `sencha.fluid_surface` samples it,
+so a ring shows in its shape, its reflection, its glints and its foam, and costs the same however many there are. A
+surface with another shader samples it with `LeanOfRipples` and `HeightOfRipples` (`fluid_ripples.glsli`).
 
 Something that goes through hard enough also throws a splash: the volume's `splash_cue` is presented at that
 point, along the surface's normal, with how hard it was as the port `strength`
@@ -147,12 +155,17 @@ prop, are never replicated or saved, and never change the simulation.
 ## Limits
 
 - Rings show only within the map's square, 40 m ahead of the main camera and 8 m behind it, in every view. The map
-  has no height, so where one pool lies straight over another each shows both's rings.
+  holds one level, so where one pool lies straight over another each shows both's rings.
 - A fluid volume does not continue through a world link, and a room seen through one takes the
   main view's fluid (`docs/deferred.md`, "A linked view of another fluid").
-- Its surface is flat, whatever its rings make it look like, and does not move by itself. Moving or turning the entity moves it.
+- The fluid itself ends at a level plane, whatever waves are drawn on it. Moving or turning the entity moves it.
   Scaling it after its body exists does not resize what holds the fluid, as with any
   sensor, so a volume that rises is one that moves up.
+- A wave shorter than two squares of the surface is not in its shape, only in its shading. An outlined volume's
+  outline is drawn around the level surface.
+- Waves do not stop at the fluid's edge, so one there rises past the wall it meets, or sinks and shows the wall.
+- A wave seen from so low that it hides another's near side is drawn over it, and the two blend.
+- Two volumes side by side with different `surface_cell` do not meet corner to corner, and waves open slits there.
 - Fog counts every metre under the surface's level, so from inside a tank with a window the dry room
   beyond is fogged as if it were full.
 - A body that touches a volume is lifted as if the fluid went on past the volume's sides and

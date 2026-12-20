@@ -13,6 +13,7 @@
 #include <core/hash/ContentHash.h>
 #include <core/logging/LoggingProvider.h>
 #include <navigation/NavLinkComponent.h>
+#include <physics/components/FluidVolume.h>
 #include <render/IrradianceVolumeComponent.h>
 #include <render/LightGpuTypes.h>
 #include <render/PointLightComponent.h>
@@ -40,6 +41,7 @@
 #include "document/BrushComponents.h"
 #include "document/EntityLabel.h"
 #include "document/FluidSurfaceCook.h"
+#include "document/FluidSurfaceGrid.h"
 #include "document/VolumeSensorCook.h"
 
 #include <core/serialization/JsonArchive.h>
@@ -350,16 +352,26 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
     });
 }
 
+CookDiagnostic FluidCellDiagnostic(const std::string& volume, float asked, float cut)
+{
+    return { .Severity = CookDiagnosticSeverity::Warning,
+             .Rule = "fluid.surface.cell",
+             .Message = std::format("fluid volume '{}' asks for a surface_cell of {:.2f} m and is cut into cells of "
+                                    "{:.2f} m: one is from {:.2f} to {:.2f} m across, and a surface has at most {}",
+                                    volume, asked, cut, kMinFluidSurfaceCell, kMaxFluidSurfaceCell,
+                                    kMaxFluidSurfaceCells) };
+}
+
 // A fluid volume that is visible in game draws its surface. One without a brush
 // has nothing to draw; a hidden one is not in the scene. A brush that is no sensor
 // would hold no fluid, so it is refused.
-std::vector<FluidSurface> CollectFluidSurfaces(const EditorDocument& document,
-                                               const std::unordered_map<EntityIndex, std::uint32_t>& sceneIndices,
-                                               std::vector<std::string>& refused)
+std::vector<FluidSurfaceCookInput> CollectFluidSurfaces(
+    const EditorDocument& document, const std::unordered_map<EntityIndex, std::uint32_t>& sceneIndices,
+    std::vector<CookDiagnostic>& diagnostics, std::vector<std::string>& refused)
 {
     const EditorScene& scene = document.GetScene();
     const World& world = document.GetRegistry().Components;
-    std::vector<FluidSurface> surfaces;
+    std::vector<FluidSurfaceCookInput> surfaces;
     for (const EntityId entity : world.GetAliveEntities())
     {
         if (!IsFluidBrush(scene, entity))
@@ -373,14 +385,17 @@ std::vector<FluidSurface> CollectFluidSurfaces(const EditorDocument& document,
         }
         if (!CookSettingsOf(world, entity).VisibleInGame)
             continue;
-        std::string reason;
-        std::vector<CookFace> faces = CookFluidSurfaceFaces(scene, entity, BrushEvaluationPolicy::Cook(),
-                                                            document.GetDefaultMaterial(), reason);
-        if (faces.empty())
+        FluidSurface surface =
+            FluidSurfaceOf(scene, entity, BrushEvaluationPolicy::Cook(), document.GetDefaultMaterial());
+        if (surface.Faces.empty())
+        {
             refused.push_back(std::format("fluid volume '{}' cannot draw its surface: {}",
-                                          EntityLabel(document, entity), reason));
-        else
-            surfaces.push_back(FluidSurface{ index->second, std::move(faces) });
+                                          EntityLabel(document, entity), surface.Refusal));
+            continue;
+        }
+        if (const float asked = world.TryGet<FluidVolume>(entity)->SurfaceCell; surface.Cell != asked)
+            diagnostics.push_back(FluidCellDiagnostic(EntityLabel(document, entity), asked, surface.Cell));
+        surfaces.push_back({ index->second, std::move(surface) });
     }
     return surfaces;
 }
@@ -564,7 +579,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.ComposedFrom = document.ComposedFrom();
     snapshot.PassthroughScene = BuildPassthroughScene(
         document, logging, assetSystem, sceneIndices, refused);
-    snapshot.FluidSurfaces = CollectFluidSurfaces(document, sceneIndices, refused);
+    snapshot.FluidSurfaces = CollectFluidSurfaces(document, sceneIndices, snapshot.BrushDiagnostics, refused);
     snapshot.Presentation = document.GetPresentation();
     if (!refused.empty())
     {

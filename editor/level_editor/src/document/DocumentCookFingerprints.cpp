@@ -120,13 +120,15 @@ namespace
         return fingerprint.Value();
     }
 
-    uint64_t HashFluidSurfaces(std::span<const FluidSurface> surfaces)
+    uint64_t HashFluidSurfaces(std::span<const FluidSurfaceCookInput> surfaces)
     {
-        CookFingerprint fingerprint("fluid_surfaces", 1);
+        CookFingerprint fingerprint("fluid_surfaces", 2);
         fingerprint.AddU64("surface_count", surfaces.size());
-        for (const FluidSurface& surface : surfaces)
+        for (const auto& [entity, surface] : surfaces)
         {
-            fingerprint.AddU32("entity", surface.SceneEntityIndex);
+            fingerprint.AddU32("entity", entity).AddFloat("cell", surface.Cell);
+            AddMat4(fingerprint, "to_world", surface.ToWorld.ToMat4());
+            AddVec3(fingerprint, "up", surface.Up);
             AddFaces(fingerprint, surface.Faces);
         }
         return fingerprint.Value();

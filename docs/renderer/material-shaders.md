@@ -1,7 +1,7 @@
 # Material shaders
 
-A game gives a material its own look by registering a fragment shader, not by
-writing render code. Every material that names the shader draws with it instead of
+A game gives a material its own look by registering a fragment shader, and a vertex shader
+if it moves the mesh, not by writing render code. Every material that names the shader draws with it instead of
 the built-in shading, through the same pipelines, sort and passes.
 
 ## Registering a shader
@@ -9,8 +9,8 @@ the built-in shading, through the same pipelines, sort and passes.
 `Game::OnRegisterMaterialShaders(MaterialShaderCatalog&)` runs at startup, before
 content loads, and Kyusu calls it when it loads a project's module. A
 `MaterialShaderDesc` is a name and SPIR-V. Registration refuses, and the engine
-logs, a duplicate name, words that are not SPIR-V, a shader that reads an input the
-mesh vertex stage does not write, and push constants past the mesh block.
+logs, a duplicate name, words that are not SPIR-V, a shader that reads an input its
+vertex stage does not write, and push constants past the mesh block.
 
 Compile with `sencha_compile_shader`, as for [post effects](post-effects.md):
 
@@ -45,13 +45,38 @@ void main()
 
 Write the colour through `MeshOutput`: it premultiplies when the material blends, so
 emission is not dimmed by coverage, and it cuts a link's opening out of a wall, which a
-shader that does not call it would draw over the opening. The vertex stage is the engine's, and the depth,
-shadow, outline and debug passes draw a material shader's surfaces with their own
-shaders.
+shader that does not call it would draw over the opening. The depth, shadow, outline and debug passes draw a
+material shader's surfaces with their own shaders.
 
 `Reads` on the `MaterialShaderDesc` (`graphics/SceneReads.h`) asks for the scene's depth, its colour or both while a
 blended material that names the shader is in view. Either costs that frame a second scope over the scene, and the
 colour a copy of it ([frame.md](frame.md#scene-post-and-output)).
+
+### Moving the mesh
+
+A shader may bring a vertex stage, which includes `mesh_vertex.glsli` and calls `WriteMeshVertex` with where in the
+world it puts each vertex. That passes on all the fragment stage's inputs; its own start at location 7. It reads the
+view block, `pushData` and textures too (`mesh_material_values.glsli`), and samples with `textureLod`.
+
+```glsl
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "mesh_vertex.glsli"
+#include "mesh_material_values.glsli"
+
+void main()
+{
+    vec4 world = InstanceWorld() * vec4(inPosition, 1.0);
+    world.y += pushData.Params[0].x * sin(world.x + frame.ViewPositionTime.w);
+    WriteMeshVertex(world);
+}
+```
+
+It is compiled twice, as it is for `VertexSpirv` and with `MESH_CLIP_DISTANCE` defined for
+`VertexClipDistanceSpirv`, which draws a mesh that stands half through a link. Registration refuses one without the
+other. A mesh is culled by its own bounds, so what moves it must stay in them: those of a `.smesh` may be wider
+than its vertices (`MeshSerializer`). Its shadow and its outline stay where the mesh is, and only a mesh of enough
+vertices can bend.
 
 ### What is held through the lights
 
@@ -83,6 +108,9 @@ A material resolves the name when it loads. A name nothing registered logs a war
 and draws with the built-in shading, as does a shader whose pipelines fail to build.
 
 ## Not implemented
+
+The shadow and outline of a mesh where its shader moved it
+([deferred.md](../deferred.md), "Shadows and outlines of a mesh its shader moves").
 
 Shader hot reload: rebuild the game and reload the module. Editing a material's
 values reloads live.

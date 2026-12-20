@@ -30,10 +30,10 @@ void TransitionColor(VkCommandBuffer cmd, VkImage image,
 
 // Whatever the color plane held -- UNDEFINED on first use, SHADER_READ from
 // when it was last sampled -- into a color attachment.
-void BeginColor(VkCommandBuffer cmd, VkImage image, VkImageLayout oldLayout)
+void BeginColor(VkCommandBuffer cmd, VkImage image, VkImageLayout oldLayout, VkPipelineStageFlags2 readers)
 {
     TransitionColor(cmd, image, oldLayout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    readers,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
                     // Read too: a pass compositing over the target loads it.
@@ -70,6 +70,7 @@ RenderTargetSession::RenderTargetSession(VkCommandBuffer cmd, const RenderTarget
     , Color(target.ColorImage)
     , Store(target.Store)
     , Id(target.Id)
+    , Readers(target.Readers)
 {
     const std::optional<RenderTargetAccess> last =
         Store != nullptr ? Store->ColorAccessOf(Id) : std::optional<RenderTargetAccess>{};
@@ -82,7 +83,7 @@ RenderTargetSession::RenderTargetSession(VkCommandBuffer cmd, const RenderTarget
     if (target.Lifetime == RenderTargetLifetime::WithinFrame)
         VulkanBarriers::TransitionImage(Cmd, WithinFrameWriteBarrier(Color, *last));
     else
-        BeginColor(Cmd, Color, last->Layout);
+        BeginColor(Cmd, Color, last->Layout, Readers);
     if (planes == RenderTargetPlanes::ColourAndDepth)
         BeginDepth(Cmd, target.DepthImage, target.DepthFormat);
 }
@@ -92,8 +93,8 @@ void RenderTargetSession::End()
     if (Ended)
         return;
     Ended = true;
-    VulkanBarriers::TransitionImage(Cmd, WithinFrameReadBarrier(Color));
-    Store->CommitColorAccess(Id, kAccessAfterWithinFrameRead);
+    VulkanBarriers::TransitionImage(Cmd, WithinFrameReadBarrier(Color, Readers));
+    Store->CommitColorAccess(Id, AccessAfterWithinFrameRead(Readers));
 }
 
 void CopyColor(VkCommandBuffer cmd, const RenderTargetView& source, const RenderTargetView& copy)
@@ -127,7 +128,7 @@ void CopyColor(VkCommandBuffer cmd, const RenderTargetView& source, const Render
                     VK_ACCESS_2_NONE, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
     TransitionColor(cmd, copy.ColorImage,
                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, copy.Readers,
                     VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    copy.Store->CommitColorAccess(copy.Id, kAccessAfterWithinFrameRead);
+    copy.Store->CommitColorAccess(copy.Id, AccessAfterWithinFrameRead(copy.Readers));
 }

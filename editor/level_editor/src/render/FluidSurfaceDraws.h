@@ -14,20 +14,23 @@
 #include <vector>
 
 class EditorScene;
+struct FluidSurface;
 
 // The surface each fluid volume of a document will have in game, resident for the solid
-// viewport: the faces the cook takes (CookFluidSurfaceFaces), baked again only when the
-// volume's shape, paint or turn changes. A volume the cook would refuse draws none.
+// viewport: the triangles the cook makes (CutFluidSurface), baked again only when the volume's
+// shape, paint or turn changes, or it comes off the grid it was cut on. A volume the cook
+// would refuse draws none.
 class FluidSurfaceDraws
 {
 public:
-    // Everything the faces follow from. The volume's position is no part of it.
+    // Everything the triangles follow from but where the volume is.
     struct Source
     {
         BrushPlacementKey Shape;
         std::uint64_t     Content = 0; // the evaluated meshes, with their paint
         std::string       LevelDefault; // the material an unpainted face takes
         Vec3d             Up;
+        float             SurfaceCell = 0.0f;
         bool              AlreadyDrawsAMesh = false;
 
         bool operator==(const Source&) const = default;
@@ -35,8 +38,11 @@ public:
 
     struct Surface
     {
-        Source         From;
-        BrushBakedMesh Baked;
+        Source         From{};
+        BrushBakedMesh Baked{};
+        // Metres across the cells it was cut into, and where the volume was then.
+        float          Cell = 0.0f;
+        Vec3d          CutAt = Vec3d::Zero();
         Mat4           World = Mat4::Identity();
         Aabb3d         WorldBounds = Aabb3d::Empty();
     };
@@ -53,6 +59,9 @@ public:
     [[nodiscard]] std::span<const Surface> Surfaces() const { return Drawn; }
 
 private:
+    // All of it but From.
+    [[nodiscard]] Surface BakeSurface(const FluidSurface& surface);
+
     BrushBakeCache& Bakes;
     std::vector<Surface> Drawn;
 };

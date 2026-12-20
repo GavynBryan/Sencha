@@ -269,11 +269,16 @@ private:
     struct MaterialShaderFamily
     {
         ShaderHandle Fragment;
+        // Of a shader with a vertex stage of its own.
+        std::array<ShaderHandle, kClipVariantCount> Vertex;
         ByClip<kOpaquePipelineCount> Opaque;
         ByClip<kTransparentPipelineCount> Transparent;
         bool Failed = false;
     };
     std::vector<MaterialShaderFamily> MaterialShaderFamilies;
+    // The shader's own vertex stage, or the mesh's where it has none.
+    [[nodiscard]] ShaderHandle MaterialVertexStage(MaterialShaderFamily& family, const MaterialShaderType& type,
+                                                   std::size_t inPart);
     std::uint64_t MaterialShaderStamp = 0;
     // Per-view draw order for the transparent list, retained across frames so
     // the per-view sort does not reallocate.

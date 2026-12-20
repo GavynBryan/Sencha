@@ -39,7 +39,7 @@ protected:
         World& world = Scene().GetRegistry().Components;
         world.AddComponent(brush, BrushVolume{});
         world.AddComponent(brush, VolumeSensor{});
-        world.AddComponent(brush, FluidVolume{});
+        world.AddComponent(brush, FluidVolume{ .SurfaceCell = 1.0f });
         return brush;
     }
 
@@ -63,7 +63,7 @@ TEST_F(FluidSurfaceDrawsTest, AMovedVolumeMovesItsSurfaceAndBakesNothing)
     const EntityId pool = Pool();
     EXPECT_TRUE(Refresh());
     ASSERT_EQ(Draws.Surfaces().size(), 1u);
-    EXPECT_EQ(LastTriangles, 2u) << "only the top is drawn";
+    EXPECT_GE(LastTriangles, 48u) << "only the top is drawn, in squares of a metre";
     EXPECT_EQ(Bakes.BakeCount(), 1u);
     EXPECT_FALSE(Refresh()) << "nothing changed";
 
@@ -73,6 +73,22 @@ TEST_F(FluidSurfaceDrawsTest, AMovedVolumeMovesItsSurfaceAndBakesNothing)
     EXPECT_TRUE(Refresh());
     EXPECT_EQ(Bakes.BakeCount(), 1u);
     EXPECT_NEAR(Draws.Surfaces()[0].World.Data[0][3], 4.0f, 1e-5f);
+}
+
+// The squares lie on lines fixed in the world, so pools side by side meet corner to corner.
+TEST_F(FluidSurfaceDrawsTest, AVolumeMovedByPartOfASquareIsCutAgain)
+{
+    const EntityId pool = Pool();
+    ASSERT_TRUE(Refresh());
+    Transform3f moved = *Scene().TryGetLocalTransform(pool);
+    moved.Position.Y += 0.3f;
+    Place(pool, moved);
+    EXPECT_TRUE(Refresh());
+    EXPECT_EQ(Bakes.BakeCount(), 1u) << "up and down is along no line";
+    moved.Position.Z += 0.3f;
+    Place(pool, moved);
+    EXPECT_TRUE(Refresh());
+    EXPECT_EQ(Bakes.BakeCount(), 2u);
 }
 
 TEST_F(FluidSurfaceDrawsTest, AVolumeTheCookWouldRefuseDrawsNoSurface)

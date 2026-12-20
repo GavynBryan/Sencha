@@ -4,6 +4,8 @@
 #include <render/MaterialShaderCatalog.h>
 #include <shaders/kMeshForwardFragSpv.h>
 #include <shaders/kMeshForwardVertSpv.h>
+#include <shaders/kSenchaFluidSurfaceFragSpv.h>
+#include <shaders/kSenchaFluidSurfaceVertSpv.h>
 
 #include <array>
 #include <cstdint>
@@ -34,7 +36,36 @@ TEST(MaterialShaderCatalog, RefusesAShaderReadingInputsTheVertexStageDoesNotWrit
     EXPECT_FALSE(catalog.Register(Desc("vertex", kMeshForwardVertSpv, kMeshForwardVertSpvWordCount)).IsValid());
     ASSERT_EQ(catalog.Refusals().size(), 1u);
     EXPECT_EQ(catalog.Refusals()[0],
-              "material shader 'vertex' refused: it reads an input the mesh vertex stage does not write");
+              "material shader 'vertex' refused: it reads an input its vertex stage does not write");
+}
+
+TEST(MaterialShaderCatalog, AShaderWithItsOwnVertexStageMayReadWhatThatWrites)
+{
+    const std::span<const std::uint32_t> fragment{ kSenchaFluidSurfaceFragSpv, kSenchaFluidSurfaceFragSpvWordCount };
+    const std::span<const std::uint32_t> vertex{ kSenchaFluidSurfaceVertSpv, kSenchaFluidSurfaceVertSpvWordCount };
+    MaterialShaderCatalog catalog;
+    EXPECT_FALSE(catalog.Register({ .Name = "alone", .FragmentSpirv = fragment }).IsValid());
+    EXPECT_TRUE(catalog.Register({ .Name = "moved",
+                                   .FragmentSpirv = fragment,
+                                   .VertexSpirv = vertex,
+                                   .VertexClipDistanceSpirv = vertex })
+                    .IsValid());
+    ASSERT_EQ(catalog.Refusals().size(), 1u);
+    EXPECT_EQ(catalog.Refusals()[0],
+              "material shader 'alone' refused: it reads an input its vertex stage does not write");
+}
+
+// A mesh drawn in part would otherwise stand still beside its other part.
+TEST(MaterialShaderCatalog, RefusesAVertexStageWithoutItsClippedVariant)
+{
+    MaterialShaderCatalog catalog;
+    const std::span<const std::uint32_t> vertex{ kSenchaFluidSurfaceVertSpv, kSenchaFluidSurfaceVertSpvWordCount };
+    MaterialShaderDesc desc = Desc("whole", kMeshForwardFragSpv, kMeshForwardFragSpvWordCount);
+    desc.VertexSpirv = vertex;
+    EXPECT_FALSE(catalog.Register(desc).IsValid());
+    ASSERT_EQ(catalog.Refusals().size(), 1u);
+    EXPECT_EQ(catalog.Refusals()[0],
+              "material shader 'whole' refused: it has one of its two vertex stages and not the other");
 }
 
 TEST(MaterialShaderCatalog, RefusesWordsThatAreNotSpirv)

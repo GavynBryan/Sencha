@@ -37,6 +37,9 @@
 
 namespace
 {
+    // What reads the push block: mesh_material_values.glsli.
+    constexpr VkShaderStageFlags kPushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
     // The vertex interface every forward mesh pipeline shares. The lit, unlit,
     // debug-view, and overdraw pipelines differ only in shading and blend
     // state, so the binding and attribute layout is described once: adding a
@@ -210,12 +213,8 @@ void MeshForwardPass::Setup(const RendererServices& services, LightBindings& bin
         return;
     }
 
-    // Fragment only. The vertex stage carried a copy of the block for years
-    // without reading a field of it, and the copy drifted -- stale names over
-    // the right offsets. One mirror, one stage: a vertex-stage consumer must
-    // widen this *and* the vkCmdPushConstants flags below together.
     VkPushConstantRange push{};
-    push.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+    push.stageFlags = kPushStages;
     push.offset = 0;
     push.size = sizeof(MeshPushConstants);
 
@@ -669,14 +668,14 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
             type->FragmentSpirv.data(), static_cast<uint32_t>(type->FragmentSpirv.size()), type->Name.c_str());
 
     const std::size_t inPart = DrawnInPartVariant(item);
+    const ShaderHandle vertex = MaterialVertexStage(family, *type, inPart);
     const auto build = [&](std::size_t index) {
         return BuildNamed(*Pipelines, Device,
-                          MakeShadedPipeline(ShaderSets[inPart].Vertex, family.Fragment, PipelineLayout, frame, index, inPart,
-                                             blended),
+                          MakeShadedPipeline(vertex, family.Fragment, PipelineLayout, frame, index, inPart, blended),
                           type->Name.c_str());
     };
     const AttachmentFormatKey formats = frame.AttachmentFormats();
-    const bool built = family.Fragment.IsValid() && ShaderSets[inPart].Vertex.IsValid()
+    const bool built = family.Fragment.IsValid() && vertex.IsValid()
         && (blended ? family.Transparent[inPart].Ensure(formats, build) : family.Opaque[inPart].Ensure(formats, build));
     if (!built)
     {
@@ -690,10 +689,29 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
                    : family.Opaque[inPart].Get(static_cast<std::size_t>(item.Pipeline));
 }
 
+ShaderHandle MeshForwardPass::MaterialVertexStage(MaterialShaderFamily& family, const MaterialShaderType& type,
+                                                  std::size_t inPart)
+{
+    if (type.VertexSpirv.empty())
+        return ShaderSets[inPart].Vertex;
+    ShaderHandle& vertex = family.Vertex[inPart];
+    if (!vertex.IsValid())
+    {
+        const bool clips = inPart == 1 && ClipMethod == MeshClipMethod::ClipDistance;
+        const std::vector<std::uint32_t>& spirv = clips ? type.VertexClipDistanceSpirv : type.VertexSpirv;
+        vertex = Shaders->CreateModuleFromSpirv(spirv.data(), static_cast<uint32_t>(spirv.size()), type.Name.c_str());
+    }
+    return vertex;
+}
+
 void MeshForwardPass::ReleaseMaterialShaderFamilies()
 {
     for (const MaterialShaderFamily& family : MaterialShaderFamilies)
+    {
         Shaders->Destroy(family.Fragment);
+        for (const ShaderHandle vertex : family.Vertex)
+            Shaders->Destroy(vertex);
+    }
     MaterialShaderFamilies.clear();
 }
 
@@ -712,7 +730,7 @@ void MeshForwardPass::RecordItem(const FrameContext& frame, const DrawContext& c
 
     // Layout-scoped, so independent of whatever the submitter decides to rebind.
     const MeshPushConstants push = MakePushConstants(*material, item, ctx.Tint, ctx.Materials.TargetTextures());
-    vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
+    vkCmdPushConstants(frame.Cmd, PipelineLayout, kPushStages, 0, sizeof(push), &push);
     ++Stats.MaterialSwitches;
 
     const StaticMeshSection& section = mesh->Sections[item.SectionIndex];

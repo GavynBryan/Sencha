@@ -29,6 +29,9 @@ namespace
     {
         MeshGeometry canonical = mesh;
         RecomputeMeshBounds(canonical);
+        // A mesh its shader moves comes with bounds wider than its vertices.
+        if (mesh.LocalBounds.IsValid())
+            canonical.LocalBounds.ExpandToInclude(mesh.LocalBounds);
 
         const bool skinned = skinningPtr != nullptr;
         const MeshValidationResult validation = skinned
@@ -49,12 +52,8 @@ namespace
         header.Flags = skinned ? kSmeshFlagSkinned : 0;
         // Self-describing baked-direct hint for tooling; the runtime reads the
         // channel regardless of the flag (neutral zero adds nothing).
-        for (const StaticMeshVertex& vertex : canonical.Vertices)
-            if (vertex.LightmapU != 0 || vertex.LightmapV != 0)
-            {
-                header.Flags |= kSmeshFlagLightmapUv;
-                break;
-            }
+        if (GeometryHasLightmapUvs(canonical))
+            header.Flags |= kSmeshFlagLightmapUv;
         header.VertexCount = static_cast<uint32_t>(canonical.Vertices.size());
         header.IndexCount = static_cast<uint32_t>(canonical.Indices.size());
         header.SectionCount = static_cast<uint32_t>(canonical.Sections.size());

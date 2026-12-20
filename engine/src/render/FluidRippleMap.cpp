@@ -1,5 +1,6 @@
 #include <render/FluidRippleMap.h>
 
+#include <math/geometry/3d/OrthonormalBasis.h>
 #include <render/extract/Camera.h>
 #include <world/WorldGravity.h>
 
@@ -48,9 +49,7 @@ void FluidRippleMap::LayOut(std::span<const FluidRipple> ripples, const CameraRe
     const Vec3d up = gravity.Up;
     const Vec3d forward = ForwardOf(eye);
     const Vec3d middle = eye.Position + (forward - up * forward.Dot(up)) * kAheadMetres;
-    const Vec3d side = std::abs(up.X) < 0.9f ? Vec3d::Right() : Vec3d::Up();
-    const Vec3d alongU = (side - up * side.Dot(up)).Normalized();
-    const Vec3d alongV = alongU.Cross(up);
+    const auto [alongU, alongV] = OrthonormalBasisOf(up);
     const float cornerU = CornerAlong(alongU, middle);
     const float cornerV = CornerAlong(alongV, middle);
     U = PlaceAlong(alongU, cornerU);

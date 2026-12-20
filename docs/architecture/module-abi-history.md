@@ -3301,3 +3301,14 @@ A particle emitter may be `lit` and have `soft` edges: `ParticleEmitterDefinitio
 `ParticleRenderFrame` gains `SoftParticles`. `ParticlePass` and `ParticleMeshPass` draw with a `RenderLightSet`, in place of
 `ParticleMeshAmbient`. The view block moves to `graphics/vulkan/MeshViewUniforms.h`, unchanged, with `MeshViewUniformsOf` and
 `UploadMeshViewUniforms`; `ScratchTag` gains `ParticleViewUniforms`, so the tags after it move. No save or wire format changes.
+
+## v152
+
+A material shader may move its mesh. `MaterialShaderDesc` and `MaterialShaderType` gain `VertexSpirv` and
+`VertexClipDistanceSpirv`; `mesh_vertex.glsli` and `mesh_material_values.glsli` are new and ship with what they include, as do
+`scene_behind.glsli` and `scene_depth.glsli`. The mesh push block and the bindless textures are visible to the vertex stage.
+`FluidVolume` gains `surface_cell`, and the cook cuts its surface into cells that wide, which `sencha.fluid_surface` moves by a
+swell, its second parameter block's last two values, and by the height `FluidRippleMap` now holds.
+`RenderTargetDesc` and `RenderTargetView` gain `Readers`, and `AccessAfterWithinFrameRead` replaces `kAccessAfterWithinFrameRead`.
+A `.smesh` may have wider bounds than its vertices. `math/geometry/3d/OrthonormalBasis.h` is new. `FluidVolume`'s schema
+fingerprint changes, so cooked scenes holding one are recooked. No save or wire format changes.

@@ -13,8 +13,9 @@
 
 namespace
 {
-// How far a surface leans along each axis of the map, either way.
-constexpr VkFormat kLeanFormat = VK_FORMAT_R16G16_SFLOAT;
+// How far a surface leans along each axis of the map, either way, and how far it is lifted. A format
+// of three is not one every device can draw to.
+constexpr VkFormat kMapFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 
 // Mirrored by RipplePC in fluid_ripple_map.frag.glsl.
 struct RipplePush
@@ -61,11 +62,14 @@ bool FluidRippleMapPass::Setup(const RendererServices& services)
                                               "Fluid ripple map fragment");
     Store.Setup(services);
     Image = Store.Create(RenderTargetDesc{ .Extent = { FluidRippleMap::kTexels, FluidRippleMap::kTexels },
-                                           .ColorFormat = kLeanFormat,
+                                           .ColorFormat = kMapFormat,
                                            .Read = RenderTargetRead::Bindless,
                                            .Sampler = services.Samplers->GetLinearClamp(),
                                            .DebugName = "fluid_ripple_map",
-                                           .Lifetime = RenderTargetLifetime::WithinFrame });
+                                           .Lifetime = RenderTargetLifetime::WithinFrame,
+                                           // A surface's vertices go by its height.
+                                           .Readers = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT
+                                               | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT });
     return EnsurePipeline();
 }
 
@@ -82,8 +86,8 @@ void FluidRippleMapPass::Teardown()
 
 bool FluidRippleMapPass::EnsurePipeline()
 {
-    return Pipeline.Ensure(kLeanFormat, [&](std::size_t) {
-        return Fullscreen.BuildPipeline(Fragment, AttachmentFormatKey{ .Color = kLeanFormat }, AdditiveBlend());
+    return Pipeline.Ensure(kMapFormat, [&](std::size_t) {
+        return Fullscreen.BuildPipeline(Fragment, AttachmentFormatKey{ .Color = kMapFormat }, AdditiveBlend());
     });
 }
 
@@ -109,7 +113,7 @@ void FluidRippleMapPass::Record(const RenderFrame& frame, FluidRippleMap& map)
         desc.Area.extent = target->Extent;
         desc.Color.View = target->ColorView;
         desc.Color.LoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        desc.ColorFormat = kLeanFormat;
+        desc.ColorFormat = kMapFormat;
         const RenderScope scope(context, desc);
         for (const MappedFluidRipple& ring : map.Rings)
         {

@@ -366,7 +366,7 @@ run left over would need slice space that the short grant just proved is gone.
 
 ### Push constants
 
-`MeshPushConstants`, 112 bytes, visible to the fragment stage only. One
+`MeshPushConstants`, 116 bytes, visible to both stages. One
 `vkCmdPushConstants` per run. `MaterialSwitches` counts these; it equals
 `DrawCalls` until the pass starts skipping redundant material state, and the
 counter exists to show exactly that.

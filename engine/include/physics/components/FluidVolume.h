@@ -49,6 +49,12 @@ FluidVolume
     SENCHA_TOOLTIP("How far the view from inside sways, as a fraction of its height.")
     float Ripple = 0.004f;
 
+    SENCHA_FIELD("surface_cell")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("Metres across the squares its surface is cut into, whose corners waves move. Smaller "
+                   "shows shorter waves and costs more. At 0 it is not cut, and lies flat.")
+    float SurfaceCell = 0.25f;
+
     SENCHA_FIELD("splash_cue")
     SENCHA_OPTIONAL
     SENCHA_TOOLTIP("A cue presented where something goes through its surface hard enough to throw it up.")

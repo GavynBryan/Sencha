@@ -9,11 +9,15 @@
 
 #include <gtest/gtest.h>
 
+#include <graphics/vulkan/RenderTargetSession.h>
 #include <graphics/vulkan/RenderTargetStore.h>
 #include <graphics/vulkan/VulkanFormat.h>
 
 namespace
 {
+constexpr VkPipelineStageFlags2 kReaders =
+    VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+constexpr RenderTargetAccess kAfterRead = AccessAfterWithinFrameRead(kReaders);
 
 RenderTargetDesc Desc(std::uint32_t w, std::uint32_t h,
                       VkFormat color = VK_FORMAT_R16G16B16A16_SFLOAT,
@@ -63,8 +67,8 @@ TEST(ResolveTargetSlot, ATargetConsumedWithinTheFrameHasOneSlot)
 // and a validation layer that cannot see these reads. So the chain is pinned here.
 TEST(WithinFrameBarriers, AWriteAfterASampleOrdersAfterThatSample)
 {
-    const auto write = WithinFrameWriteBarrier(VK_NULL_HANDLE, kAccessAfterWithinFrameRead);
-    EXPECT_EQ(write.SrcStage, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT);
+    const auto write = WithinFrameWriteBarrier(VK_NULL_HANDLE, kAfterRead);
+    EXPECT_EQ(write.SrcStage, kReaders);
     EXPECT_EQ(write.SrcAccess, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     EXPECT_EQ(write.DstStage, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT);
     EXPECT_EQ(write.DstAccess, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -74,10 +78,10 @@ TEST(WithinFrameBarriers, AWriteAfterASampleOrdersAfterThatSample)
 
 TEST(WithinFrameBarriers, TheReadBarrierMakesTheWriteAvailableToTheSample)
 {
-    const auto read = WithinFrameReadBarrier(VK_NULL_HANDLE);
+    const auto read = WithinFrameReadBarrier(VK_NULL_HANDLE, kReaders);
     EXPECT_EQ(read.SrcStage, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT);
     EXPECT_EQ(read.SrcAccess, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-    EXPECT_EQ(read.DstStage, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT);
+    EXPECT_EQ(read.DstStage, kReaders);
     EXPECT_EQ(read.DstAccess, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     EXPECT_EQ(read.OldLayout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
     EXPECT_EQ(read.NewLayout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -87,10 +91,10 @@ TEST(WithinFrameBarriers, TheChainHasNoGapWhetherOrNotAnythingSampled)
 {
     // Read barrier's second scope meets the next write barrier's first scope, so a frame
     // that transitioned the target and never sampled it still chains to the next write.
-    const auto read = WithinFrameReadBarrier(VK_NULL_HANDLE);
-    const auto next = WithinFrameWriteBarrier(VK_NULL_HANDLE, kAccessAfterWithinFrameRead);
+    const auto read = WithinFrameReadBarrier(VK_NULL_HANDLE, kReaders);
+    const auto next = WithinFrameWriteBarrier(VK_NULL_HANDLE, kAfterRead);
     EXPECT_EQ(read.DstStage & next.SrcStage, read.DstStage);
-    EXPECT_EQ(kAccessAfterWithinFrameRead.Layout, read.NewLayout);
+    EXPECT_EQ(kAfterRead.Layout, read.NewLayout);
     EXPECT_NE(next.SrcStage, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT) << "TOP_OF_PIPE would be an empty dependency";
 }
 
@@ -192,15 +196,15 @@ TEST(RenderTargetStoreAccess, WhatTouchedATargetSurvivesTheStoreGrowing)
 {
     RenderTargetStore store;
     const RenderTargetId first = store.Create(Desc(64, 64));
-    store.CommitColorAccess(first, kAccessAfterWithinFrameRead);
+    store.CommitColorAccess(first, kAfterRead);
     for (int i = 0; i < 64; ++i)
         ASSERT_TRUE(store.Create(Desc(64, 64)).IsValid());
 
     const std::optional<RenderTargetAccess> access = store.ColorAccessOf(first);
     ASSERT_TRUE(access.has_value());
-    EXPECT_EQ(access->Layout, kAccessAfterWithinFrameRead.Layout);
-    EXPECT_EQ(access->Stage, kAccessAfterWithinFrameRead.Stage);
-    EXPECT_EQ(access->Access, kAccessAfterWithinFrameRead.Access);
+    EXPECT_EQ(access->Layout, kAfterRead.Layout);
+    EXPECT_EQ(access->Stage, kAfterRead.Stage);
+    EXPECT_EQ(access->Access, kAfterRead.Access);
     EXPECT_TRUE(store.HoldsReadableColor(first));
 }
 
@@ -212,7 +216,7 @@ TEST(RenderTargetStoreAccess, AnIdOutlivingItsTargetNeitherReadsNorWritesTheNext
     const RenderTargetId next = store.Create(Desc(64, 64));
     ASSERT_EQ(next.Index, gone.Index);
 
-    store.CommitColorAccess(gone, kAccessAfterWithinFrameRead);
+    store.CommitColorAccess(gone, kAfterRead);
 
     EXPECT_FALSE(store.ColorAccessOf(gone).has_value());
     EXPECT_FALSE(store.HoldsReadableColor(gone));
@@ -229,7 +233,7 @@ TEST(RenderTargetStoreAccess, AnIdFromBeforeAReleaseAddressesNothingAfterIt)
     const RenderTargetId after = store.Create(Desc(64, 64));
     ASSERT_EQ(after.Index, before.Index);
 
-    store.CommitColorAccess(before, kAccessAfterWithinFrameRead);
+    store.CommitColorAccess(before, kAfterRead);
 
     EXPECT_FALSE(store.ColorAccessOf(before).has_value());
     ASSERT_TRUE(store.ColorAccessOf(after).has_value());
@@ -245,6 +249,6 @@ TEST(RenderTargetStoreAccess, ATargetIsReadableOnlyOnceASessionLeftItSampled)
                                                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                                                         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT });
     EXPECT_FALSE(store.HoldsReadableColor(target));
-    store.CommitColorAccess(target, kAccessAfterWithinFrameRead);
+    store.CommitColorAccess(target, kAfterRead);
     EXPECT_TRUE(store.HoldsReadableColor(target));
 }

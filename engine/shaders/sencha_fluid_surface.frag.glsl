@@ -12,7 +12,12 @@
 #include "lighting.glsli"
 #include "scene_behind.glsli"
 #include "fluid_light.glsli"
+#include "fluid_surface.glsli"
 #include "fluid_ripples.glsli"
+
+// From sencha_fluid_surface.vert.glsl.
+layout(location = 7) flat in float inEyeAbove;
+layout(location = 8) in vec3 inSwellLean;
 
 layout(location = 0) out vec4 outColor;
 
@@ -32,30 +37,9 @@ const float SHADOW_METRES = 0.3;
 const float BREAKS_FROM = 0.35;
 const float BREAKS_BY = 0.9;
 
-float RippleMetres()   { return max(pushData.Params[0].x, 1e-3); }
-float RippleSpeed()    { return pushData.Params[0].y; }
-float ClearMetres()    { return max(pushData.Params[0].z, 1e-3); }
-float FoamMetres()     { return max(pushData.Params[0].w, 1e-3); }
-float FoamStrength()   { return pushData.Params[1].x; }
-float Bending()        { return pushData.Params[1].y; }
-
 vec2 RippleSlope(vec2 uv)
 {
     return texture(BindlessTextures[pushData.NormalTextureIndex], uv).xy * 2.0 - 1.0;
-}
-
-// Two directions along a surface that faces `up`: world x and z when it is level.
-struct SurfaceAxes
-{
-    vec3 U;
-    vec3 V;
-};
-
-SurfaceAxes AxesOf(vec3 up)
-{
-    vec3 across = vec3(up.y, -up.x, 0.0);
-    vec3 u = dot(across, across) > 1e-4 ? normalize(across) : vec3(1.0, 0.0, 0.0);
-    return SurfaceAxes(u, cross(u, up));
 }
 
 // How the material's ripples lean the surface. Placed by world position, so a pool's faces join.
@@ -154,14 +138,18 @@ float FoamOfRipples(vec3 lean)
 
 void main()
 {
+    // The far side of a wave, which the near side covers.
+    bool above = inEyeAbove > 0.0;
+    if (gl_FrontFacing != above)
+        discard;
+
     vec3 up = normalize(inWorldNormal);
     SurfaceAxes axes = AxesOf(up);
     vec2 slope = DriftingSlope(axes);
     vec3 drifting = (axes.U * slope.x + axes.V * slope.y) * pushData.NormalScale;
     vec3 rings = LeanOfRipples(inWorldPos);
-    vec3 rippled = normalize(up + drifting + rings);
+    vec3 rippled = normalize(up + inSwellLean + drifting + rings);
     vec3 toEye = normalize(frame.ViewPositionTime.xyz - inWorldPos);
-    bool above = gl_FrontFacing;
 
     // All that needs no light comes first, so that little is held through the loop over the lights:
     // docs/renderer/material-shaders.md, "What is held through the lights".

@@ -25,7 +25,10 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `mesh_position.glsli` | include | that position for a mesh vertex, for the forward pass and the outline mask |
 | `mesh_instance.glsli` | include | per-instance attributes, the instance world matrix and the clip distance a clipped variant writes |
 | `mesh_clip_fragment.glsli` | include | the fragment discard of the discard clip variant; empty otherwise |
-| `mesh_material.glsli` | include | fragment inputs, push constants, bindless sampling |
+| `mesh_material.glsli` | include | fragment inputs, what is sampled of the material, the mesh's output |
+| `mesh_material_values.glsli` | include | push constants and the bindless textures they name, for either stage |
+| `mesh_vertex.glsli` | include | a mesh's vertex stage but for where the vertex goes, for one that moves it ([material-shaders.md](material-shaders.md#moving-the-mesh)) |
+| `fluid_surface.glsli`, `fluid_ripples.glsli` | include | what a fluid's surface reads of its material, and of the rings on it, in either stage |
 | `light_reach.glsli` | include | what of a light or light image reaches a point: the tests every light loop shares, falloff and cone |
 | `lighting.glsli` | include | direct-light terms and shadow visibility composition |
 | `scene_depth.glsli` | include | how far behind a blended fragment the opaque scene lies |
@@ -52,8 +55,15 @@ graph TD
   dbg --> shadow
   dbg --> mat
   dbg --> light
-  vert[mesh_forward.vert.glsl] --> frame
-  vert --> pos[mesh_position.glsli]
+  vert[mesh_forward.vert.glsl] --> mv[mesh_vertex.glsli]
+  mv --> frame
+  mv --> pos[mesh_position.glsli]
+  mat --> val[mesh_material_values.glsli]
+  fv[sencha_fluid_surface.vert.glsl] --> mv
+  fv --> fsv[fluid_surface.glsli]
+  fv --> fr[fluid_ripples.glsli]
+  fsv --> val
+  fr --> val
   pos --> inst[mesh_instance.glsli]
   pos --> eye[eye_relative_position.glsli]
   lv[linked_view_surface.vert.glsl] --> eye

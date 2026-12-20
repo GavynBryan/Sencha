@@ -1043,6 +1043,15 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level with a current the player has to read. Until then a level can show it with
   particles or floating props.
 
+## Shadows and outlines of a mesh its shader moves
+
+- **What:** a material shader's vertex stage moves a mesh in the forward pass alone. Its shadow, its outline and the
+  debug views draw it where it was authored.
+- **Where:** `MeshForwardPass::MaterialVertexStage` chooses the stage; `ShadowDepthPass` and the outline mask
+  have one vertex shader each.
+- **Trigger:** the first moved mesh that casts a shadow, such as foliage in the wind. The one that moves now, a fluid's
+  surface, casts none, and an outline around the level plane reads as around the pool.
+
 ## A linked view of another fluid
 
 - **What:** a room seen through a world link takes the main view's fluid: submerged, the far
