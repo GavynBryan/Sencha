@@ -37,7 +37,7 @@ falling along a wall with the player following; both behaviours in one level).
 | Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3); none per entity | `world/WorldGravity.h` |
 | Bodies | Jolt has a scalar gravity factor per body and no direction | `RigidBodyBinding::SyncToPhysics` |
 | Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
-| Prediction | `RelocationTurns` keeps each relocation's rotation so commands and replay carry the aim | `docs/plans/networking.md` 7.5 |
+| Prediction | `RelocationTurns` keeps each relocation's two rotations, the link's own for the camera's righting and what turned the aim for commands and replay | `docs/plans/networking.md` 7.5 |
 | Bodies through links | Not built. Portal Stage 7 waits on physics Stage 1f. Nothing feels a body through a link before Stages 10 and 11. No grab mechanism exists. | `04`, `docs/plans/physics-overhaul.md` |
 | Editor | `LinkFaceOf` reads a face at any angle: upright within about 10 degrees of vertical, a floor or ceiling within about 10 of horizontal, a slope otherwise | `document/LinkAuthoring.cpp` |
 

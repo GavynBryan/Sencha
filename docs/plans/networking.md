@@ -1462,7 +1462,7 @@ the owner and derived from `NetOwner`.
 - **On the wire.** A record names the newest serial the authority had
   confirmed when it was sampled (`ConfirmedSerial`, read from the prediction
   shadow). Its yaw and pitch are carried back into that frame through the owner's
-  predicted aim rotations (`TurnSinceConfirmed`, `WireRecordOf`), without a pitch limit,
+  predicted aim rotations (`AimTurnSinceConfirmed`, `WireRecordOf`), without a pitch limit,
   so the authority's turn forward undoes it at any tilt. The authority has
   always reached a serial it confirmed, so on the authority a command is never
   ahead of the pawn. The plan's "carry back" for a command ahead happens on the
@@ -1474,7 +1474,7 @@ the owner and derived from `NetOwner`.
   sampled, so a replay that agrees with the live ticks reproduces them to the
   bit. Any other command has its wish direction turned by the change in its own aim's
   yaw under the rotation from its serial to the pawn's: the one from its confirmed
-  serial, with `TurnSinceConfirmed` undone first. A replay that crossed differently
+  serial, with `AimTurnSinceConfirmed` undone first. A replay that crossed differently
   turns the owner's aim by the same function.
 - **The limit.** A serial older than the ring's floor cannot be carried. That
   command runs as sampled and is counted:

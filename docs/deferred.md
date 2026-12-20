@@ -2102,10 +2102,13 @@ described in `docs/navigation/runtime.md`, "Agents".
   exit leans and is also rolled most of the way upside down about its own front, the shortest turn
   goes over the traveller's head, so one walking in comes out facing the exit and a held key pushes
   them back at it. With the exit facing 10 degrees up that begins at a roll of 170; at 45 degrees up, of
-  about 135. Only an exit within a quarter of a degree of turning the world exactly upside down is
-  righted about the line out instead.
+  about 135. An entry wall leaning 0.3 degrees or more off level, linked to an exit rolled exactly half
+  round, also brings one walking in out facing the exit. Only a link within 0.26 degrees of turning the
+  world exactly upside down is righted about the line out instead, and that window is two-sided: a
+  small change of angle across its edge turns the aim right round. With an up per traveller (16B) a traveller can meet the
+  edge at run time, whatever the level was authored as.
 - **Where:** `AimRotationThrough` (`engine/src/math/geometry/3d/AimAngles.cpp`).
-- **Trigger:** the first level with such an exit. Then the roll about the exit's front has to
+- **Trigger:** the first level with such an exit, or 16B. Then the roll about the exit's front has to
   come out before the lean.
 
 ## Righting a drawn body

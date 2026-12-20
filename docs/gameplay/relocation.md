@@ -202,8 +202,8 @@ through a mapping of any tilt. So two things happen to it where one happens to a
 body that tumbles with the mapping:
 
 - velocities and impulses go through `Mapping`. Speed is kept exactly;
-- the aim is turned by `AimRotation`: `Mapping`'s rotation with the share of its tilt
-  taken out that the opening entered stands upright ("Aim" below);
+- the aim is turned by `AimRotation`: `Mapping`'s rotation with a share of its tilt
+  taken out, the more the opening entered stands rather than lies ("Aim" below);
 - poses, the wished heading and up axes go through `PoseMapping`: the turn
   about world up and the move that leave an upright traveller upright where
   `Mapping` takes its centre. The turn is the one the aim's yaw made, so body, aim and
@@ -231,6 +231,10 @@ An aim is a yaw about world up and a pitch from level. `TurnAim`
 points it: crossings, commands on the authority, replays, and the platformer
 template's camera all ask it.
 
+Two rotations come of a link. The link's rotation (`Mapping.Rotation`) carries the world from one
+end to the other. The aim's rotation (`AimRotation`) turns an aim: the link's with some of its tilt
+taken out, or the link's itself.
+
 ### What turns an aim through a link
 
 Not always the link's whole rotation. Walking through a wall, a player is upright and looks
@@ -239,16 +243,17 @@ up, or past straight down when they back in looking a little down, which turns t
 heading round. Falling into a floor, they look where they fall, and the whole rotation is
 right: straight down comes out looking straight out of the wall.
 
-So the opening **entered** decides, by how upright it stands. `AimRotationThrough(rotation,
-entryNormal, up)` (`AimAngles.h`) takes a share `t = 1 - (entryNormal . up)^2` of the rotation's tilt
-out: after `rotation` it turns `t` of the shortest way from where `rotation` took up, back to up.
+So the opening **entered** decides, by whether it stands or lies: a wall stands, a floor lies.
+`AimRotationThrough(rotation, entryNormal, up)` (`AimAngles.h`) takes a share `t = 1 - (entryNormal . up)^2`
+of the link's tilt out: after `rotation` it turns `t` of the shortest way from where `rotation` took
+up, back to up.
 
 | Entered | `t` | The aim |
 |---|---|---|
 | a wall | 1 | Comes out looking as far up or down as it went in. Every aim turns its heading by the same angle, and the way back through the inverse is exact. |
-| a floor or a ceiling | 0 | Goes through the whole rotation, the same bits as without the rule. |
+| a floor or a ceiling | 0 | Goes through the link's whole rotation, the same bits as without the rule. |
 | a slope | between | At 45 degrees, half the tilt is taken out. |
-| any, by a link that keeps up | any | There is no tilt: the whole rotation, the same bits. |
+| any opening of a link that keeps world up | any | The link has no tilt to take out: the whole rotation, the same bits. |
 
 Link traversal is the one caller that decides it, where the crossing is worked out
 (`ArrivalThrough`), by the up the character stands along, and hands it on as
@@ -258,7 +263,8 @@ particles and a camera's boom go through the mapping.
 
 A link that turns the world upside down (its exit rolled half round in a wall) has no shortest
 way back. Within a quarter of a degree of that, the tilt is taken out about the level line the
-traveller comes out along, so someone walking in still looks out of the exit.
+traveller comes out along, so someone walking in still looks out of the exit. An exit that faces along
+up has no such line, and the whole rotation is kept.
 
 Three things follow, and are meant:
 
@@ -370,7 +376,7 @@ aim by ("Aim" above). Every serial after its `Floor` is
 accounted for: `NetSetOwner` starts the floor at the entity's current serial
 when ownership adds the ring (`StartRelocationTurns`), so a relocation from
 before it is never mistaken for one that turned nothing. A serial with an entry
-turned the world by that entry's own rotation (`TurnAt`, which the camera's righting reads). A
+turned the world by that entry's own rotation (`TurnAt`, read by the camera's righting, `CameraRightingState`). A
 serial with no entry turned nothing, as a placement does. `AimTurnBetween` composes what turned an
 aim from one serial to a later one, and its conjugate takes an aim back, at any tilt. It answers nothing
 for a serial older than the floor, which an eviction raises, or for one the
@@ -382,11 +388,9 @@ command older than that runs as sampled, and the run is counted where it happens
 The cost is 296 bytes per owned entity, and on the wire the rotations, 256 bytes,
 to the owner on each relocation.
 
-The aim's rotation is kept whole rather than as the share of tilt taken out. The share would be
-32 bytes in place of 128, but a reader would need the up the crossing was judged by, which a
-traveller with its own gravity may no longer have when the command is read, and the front of the
-opening it entered, without which a link that turns the world upside down has no axis to right it
-about. Both rotations are written by one call from one relocation, so they cannot disagree.
+The aim's rotation is kept whole, not as the share of tilt taken out: reading the share would need
+the up the crossing was judged by and the opening it entered, which are gone by the time a command
+is read.
 
 ## `FrameRelocations`
 
