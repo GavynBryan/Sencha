@@ -143,6 +143,16 @@ TEST(FluidQuery, ASurfaceIsFoundFromWithinReachOfItAndNoFurther)
         << "a point beside the fluid is not over it";
 }
 
+TEST(FluidQuery, ASurfaceOutOfReachIsNotFoundFromInsideItsFluid)
+{
+    Pools pools;
+    (void)pools.AddPool(CollisionShape::MakeBox(Vec3d(5.0f, 5.0f, 5.0f)), At(Vec3d(0.0f, -5.0f, 0.0f)));
+    pools.Bind();
+    const PhysicsQueries queries(pools.Physics);
+    EXPECT_FALSE(FluidSurfaceNear(pools.Entities, queries, Vec3d(0.0f, -3.0f, 0.0f), 1.0f).has_value());
+    EXPECT_TRUE(FluidSurfaceNear(pools.Entities, queries, Vec3d(0.0f, -0.9f, 0.0f), 1.0f).has_value());
+}
+
 TEST(FluidQuery, AVolumeThatLeavesPhysicsHoldsNothing)
 {
     Pools pools;

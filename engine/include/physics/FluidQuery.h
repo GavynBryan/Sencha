@@ -32,7 +32,7 @@ struct FluidSample
 [[nodiscard]] std::optional<FluidSample> QueryFluidAt(const World& world, const PhysicsQueries& queries,
                                                       const Vec3d& point);
 
-// The surface of the fluid within `reach` straight over or under `point`, chosen as QueryFluidAt
-// chooses. Fluid beside the point is not found.
+// The surface that lies within `reach` straight over or under `point`, of the fluid QueryFluidAt
+// would choose there. Fluid beside the point is not found.
 [[nodiscard]] std::optional<Plane> FluidSurfaceNear(const World& world, const PhysicsQueries& queries,
                                                     const Vec3d& point, float reach);

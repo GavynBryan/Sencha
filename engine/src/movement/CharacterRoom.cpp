@@ -118,7 +118,7 @@ std::optional<Vec3d> NearestRoomToStandUp(const PhysicsWorld& physics, EntityId 
         return way < most ? std::max(0.0f, way - std::max(0.0f, shape.SkinWidth)) : most;
     };
     const CollisionShape ball = CollisionShape::MakeSphere(ShrunkRadius(shape));
-    const float halfHeight = CapsuleHalfSegment(shape) + shape.Radius;
+    const float halfHeight = CapsuleHalfHeight(shape);
     const float pastThePlane = CapsuleStandOff(shape, frame.Normal, up) + ApertureTolerance::CapsuleRoom
         - ApertureSignedDistance(frame, centre);
     const float out = clearWay(ball, centre, frame.Normal, std::clamp(pastThePlane, 0.0f, halfHeight));

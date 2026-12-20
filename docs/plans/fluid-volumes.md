@@ -535,9 +535,10 @@ in a playtest room, once all stages are built.
   arrive with the physics plan's Stage 5.
 - Splitting the view at the waterline (section 3).
 - An underwater look for a room seen through a world link.
-- Ripples from bodies, splashes, caustics and flowing surfaces. `flow` carries bodies;
-  it does not move the picture.
-- Underwater sound and splash cues. `sensor.enter` on the volume and `QueryFluidAt` at
+- Caustics and flowing surfaces. `flow` carries bodies; it does not move the picture
+  (`docs/deferred.md`, "A surface that shows its fluid's flow"). Ripples and splashes were left out
+  too, until the first playtest asked for them; `docs/physics/fluid-volumes.md` has them.
+- Underwater sound. A volume's splash cue, `sensor.enter` on the volume and `QueryFluidAt` at
   the listener are the hooks, in a later audio ticket.
 - Breath, drowning and swimming animation. The tags and `MovementAnimFacts` are the
   hooks.

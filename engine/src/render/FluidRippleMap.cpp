@@ -1,6 +1,7 @@
 #include <render/FluidRippleMap.h>
 
 #include <render/extract/Camera.h>
+#include <world/WorldGravity.h>
 
 #include <cmath>
 
@@ -40,9 +41,11 @@ void FluidRippleMap::Clear()
     TextureIndex = UINT32_MAX;
 }
 
-void FluidRippleMap::LayOut(std::span<const FluidRipple> ripples, const CameraRenderData& eye, const Vec3d& up)
+void FluidRippleMap::LayOut(std::span<const FluidRipple> ripples, const CameraRenderData& eye,
+                            const Gravity& gravity)
 {
     Clear();
+    const Vec3d up = gravity.Up;
     const Vec3d forward = ForwardOf(eye);
     const Vec3d middle = eye.Position + (forward - up * forward.Dot(up)) * kAheadMetres;
     const Vec3d side = std::abs(up.X) < 0.9f ? Vec3d::Right() : Vec3d::Up();
@@ -57,7 +60,7 @@ void FluidRippleMap::LayOut(std::span<const FluidRipple> ripples, const CameraRe
     {
         const MappedFluidRipple ring{ .CentreU = alongU.Dot(ripple.Centre) - cornerU,
                                       .CentreV = alongV.Dot(ripple.Centre) - cornerV,
-                                      .Shape = ShapeAt(ripple, eye.TimeSeconds) };
+                                      .Shape = ShapeAt(ripple, eye.TimeSeconds, gravity.Strength) };
         if (ring.Shape.Slope > 0.0f && IsOnMap(ring))
             Rings.push_back(ring);
     }

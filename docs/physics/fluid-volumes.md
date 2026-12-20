@@ -121,7 +121,7 @@ level put it.
 projectile that meets a surface, where something presents. Going through the surface makes one ring there, and
 moving about in it makes one every 0.2 seconds; a character makes faint ones even at rest, and a body at rest
 none. How hard a ring is grows with the thing's speed and the root of its mass (`physics/FluidDisturbance.h`).
-A character counts as 75 kg, and a projectile, or a body that authors no mass, weighs what water its size would.
+A character counts as 75 kg, a body weighs what it does in the simulation, and a projectile what water its size would.
 
 Rings (`render/FluidRipples.h`) are kept in world space, spread at the speed of waves their length and die
 away. Each frame they are drawn once into one texture, `FluidRippleMap` (`render/FluidRippleMap.h`), which holds

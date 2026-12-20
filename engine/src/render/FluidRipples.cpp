@@ -7,9 +7,10 @@
 namespace
 {
 constexpr float kTwoPi = 2.0f * std::numbers::pi_v<float>;
-constexpr float kGravity = 9.81f;
-// The slope of the hardest ring as it starts.
+// The slope of the hardest ring as it starts. Where one this steep breaks into foam is
+// BREAKS_FROM and BREAKS_BY in sencha_fluid_surface.frag.glsl.
 constexpr float kSteepest = 1.2f;
+// Metres: a few texels of a FluidRippleMap, which a shorter one would be lost between.
 constexpr float kShortestWave = 0.2f;
 constexpr float kWavesAcross = 1.5f;
 
@@ -44,12 +45,12 @@ void FluidRipples::Add(const FluidRipple& ripple, double seconds)
         *weakest = ripple;
 }
 
-FluidRippleShape ShapeAt(const FluidRipple& ripple, double seconds)
+FluidRippleShape ShapeAt(const FluidRipple& ripple, double seconds, float gravity)
 {
     // Longer the wider what made it, and the harder it went in.
     const float wave = kShortestWave + ripple.Radius + 0.3f * ripple.Strength;
     // Waves on deep water go as fast as they are long.
-    const float speed = std::sqrt(kGravity * wave / kTwoPi);
+    const float speed = std::sqrt(gravity * wave / kTwoPi);
     const float travelled = speed * AgeOf(ripple, seconds);
     // Spread over a longer ring, it is lower.
     const float slope = kSteepest * StrengthLeft(ripple, seconds) * std::sqrt(wave / (wave + travelled));

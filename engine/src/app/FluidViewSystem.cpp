@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string_view>
 #include <utility>
 
 namespace
@@ -25,6 +26,7 @@ constexpr float kThickenSeconds = 0.15f;
 constexpr float kFirstThickness = 0.35f;
 constexpr float kFilmSeconds = 0.45f;
 constexpr float kFilmBend = 0.015f;
+constexpr std::string_view kWriterName = "fluid_view";
 } // namespace
 
 FluidViewSystem::FluidViewSystem(const PhysicsWorld& physics, const PostEffectCatalog& effects,
@@ -40,7 +42,7 @@ void FluidViewSystem::PresentationUpdate(PresentationUpdateContext& ctx)
 {
     World& world = ctx.Entities;
     if (!Writer.IsValid())
-        Writer = RegisterPresentationWriter(world, kSubmergedEffectName);
+        Writer = RegisterPresentationWriter(world, kWriterName);
     // Each is held again below while there is any of it.
     ClearPostEffectsOf(world, Writer);
     if (!ctx.Frame.Valid)
@@ -51,15 +53,17 @@ void FluidViewSystem::PresentationUpdate(PresentationUpdateContext& ctx)
 
     const Transform3f& eye = ctx.Frame.View.Pose;
     const double seconds = ctx.Presentation.SimulationSeconds;
-    const std::optional<FluidSample> fluid = QueryFluidAt(world, PhysicsQueries(*Physics), eye.Position);
-    Follow(eye.Position, fluid.has_value(), seconds);
-    if (fluid)
-        ShowSubmerged(world, eye, *fluid, seconds);
+    const std::optional<FluidSample> at = QueryFluidAt(world, PhysicsQueries(*Physics), eye.Position);
+    const FluidVolume* fluid = at ? std::as_const(world).TryGet<FluidVolume>(at->Volume) : nullptr;
+    Follow(eye.Position, fluid, seconds);
+    if (fluid != nullptr)
+        ShowSubmerged(world, eye, *at, *fluid, seconds);
     ShowFilm(world, seconds);
 }
 
-void FluidViewSystem::Follow(const Vec3d& eye, bool under, double seconds)
+void FluidViewSystem::Follow(const Vec3d& eye, const FluidVolume* fluid, double seconds)
 {
+    const bool under = fluid != nullptr;
     const bool cut = !LastEye || (eye - *LastEye).Magnitude() > kCutMeters;
     if (cut)
         CrossedAt.reset();
@@ -67,6 +71,8 @@ void FluidViewSystem::Follow(const Vec3d& eye, bool under, double seconds)
         CrossedAt = seconds;
     LastEye = eye;
     WasUnder = under;
+    if (under)
+        LastColor = fluid->FogColor;
 }
 
 float FluidViewSystem::SecondsSinceCrossing(double seconds) const
@@ -74,16 +80,15 @@ float FluidViewSystem::SecondsSinceCrossing(double seconds) const
     return CrossedAt ? static_cast<float>(std::max(0.0, seconds - *CrossedAt)) : std::numeric_limits<float>::max();
 }
 
-void FluidViewSystem::ShowSubmerged(World& world, const Transform3f& eye, const FluidSample& fluid, double seconds)
+void FluidViewSystem::ShowSubmerged(World& world, const Transform3f& eye, const FluidSample& at,
+                                    const FluidVolume& fluid, double seconds)
 {
-    const FluidVolume& volume = *std::as_const(world).TryGet<FluidVolume>(fluid.Volume);
-    FilmColor = volume.FogColor;
     const SubmergedEffectParams look{
-        .FogColor = volume.FogColor,
-        .FogDensity = volume.FogDensity,
-        .Up = eye.Rotation.Inverse().RotateVector(fluid.Surface.Normal),
-        .Depth = fluid.Depth,
-        .Ripple = MayBend() ? volume.Ripple : 0.0f,
+        .FogColor = fluid.FogColor,
+        .FogDensity = fluid.FogDensity,
+        .Up = eye.Rotation.Inverse().RotateVector(at.Surface.Normal),
+        .Depth = at.Depth,
+        .Ripple = MayBend() ? fluid.Ripple : 0.0f,
         .Seconds = static_cast<float>(seconds),
     };
     const float thickened = SmoothStep(SecondsSinceCrossing(seconds) / kThickenSeconds);
@@ -95,7 +100,7 @@ void FluidViewSystem::ShowFilm(World& world, double seconds)
     const float cleared = SecondsSinceCrossing(seconds) / kFilmSeconds;
     if (cleared >= 1.0f)
         return;
-    const FluidFilmEffectParams look{ .Color = FilmColor, .Bend = MayBend() ? kFilmBend : 0.0f, .Cleared = cleared };
+    const FluidFilmEffectParams look{ .Color = LastColor, .Bend = MayBend() ? kFilmBend : 0.0f, .Cleared = cleared };
     Hold(world, Film, 1.0f - cleared, look.ToParams());
 }
 

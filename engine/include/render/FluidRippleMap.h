@@ -8,6 +8,7 @@
 #include <vector>
 
 struct CameraRenderData;
+struct Gravity;
 
 // A ring by its place on the map, in metres from the map's corner.
 struct MappedFluidRipple
@@ -27,7 +28,8 @@ struct FluidRippleMap
     static constexpr float kAheadMetres = 16.0f;
     static constexpr std::uint32_t kTexels = 1024;
 
-    // Where a world point lies on it, from 0 to 1 along each axis: its dot product with these, its w 1.
+    // Takes a world point to its place on the map, from 0 to 1 along each of its axes: the place along the
+    // first is U.Dot(Vec4(x, y, z, 1)).
     Vec4 U;
     Vec4 V;
     std::vector<MappedFluidRipple> Rings;
@@ -35,6 +37,6 @@ struct FluidRippleMap
     std::uint32_t TextureIndex = UINT32_MAX;
 
     void Clear();
-    // Around `eye`, flat to `up`, with those of `ripples` that reach it and are not spent.
-    void LayOut(std::span<const FluidRipple> ripples, const CameraRenderData& eye, const Vec3d& up);
+    // Around `eye`, level, with those of `ripples` that reach it and are not spent.
+    void LayOut(std::span<const FluidRipple> ripples, const CameraRenderData& eye, const Gravity& gravity);
 };

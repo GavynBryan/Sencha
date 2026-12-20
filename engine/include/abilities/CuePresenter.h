@@ -1,10 +1,10 @@
 #pragma once
 
+#include <abilities/CueOccurrence.h>
 #include <authored/AuthoredValue.h>
 #include <authored/VerbInvocation.h>
 #include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
-#include <math/Vec.h>
 
 #include <cstdint>
 #include <span>
@@ -14,21 +14,8 @@ class CuePresentationLibrary;
 struct CompiledVerbBinding;
 class VerbDispatcher;
 
-// One time a cue happened, as the bindings presenting it read it: a member for each of
-// kCuePresentationPorts.
-struct CueOccurrence
-{
-    EntityId Actor{};
-    EntityId Target{};
-    Vec3d Point = Vec3d::Zero();
-    Vec3d Normal = Vec3d::Zero();
-    std::int64_t Seed = 0;
-    std::int64_t Count = 1;
-    // How hard, from 0 to 1.
-    float Strength = 1.0f;
-};
-
-// Runs what a World's content presents its cues with, for whatever makes them, during one tick.
+// Runs the verbs that content presents a cue with, for whatever made the cue happen: an ability, a
+// fluid's surface. Made for one tick and dropped.
 class CuePresenter
 {
 public:

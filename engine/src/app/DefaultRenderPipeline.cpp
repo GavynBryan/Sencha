@@ -413,7 +413,7 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const Storage
 void DefaultRenderPipeline::ExtractFluidRipples(const World& world)
 {
     if (const FluidRipples* ripples = world.TryGetResource<FluidRipples>())
-        Ripples.LayOut(ripples->All(), MainView().Camera, GravityOf(world).Up);
+        Ripples.LayOut(ripples->All(), MainView().Camera, GravityOf(world));
 }
 
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()

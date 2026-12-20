@@ -1034,6 +1034,15 @@ described in `docs/navigation/runtime.md`, "Agents".
   `PresentationLifetimeSystem`; they are cosmetic and local, so they do not count
   toward this trigger for the simulation's leases.
 
+## A surface that shows its fluid's flow
+
+- **What:** a volume's `flow` carries what is in it, and nothing on its surface shows which way.
+- **Where:** `sencha_fluid_surface.frag.glsl` draws a surface from its material and the view, and is
+  told nothing of the `FluidVolume` it belongs to.
+- **Missing prerequisite:** values of one drawn mesh that its material's shader reads.
+- **Trigger:** a level with a current the player has to read. Until then a level can show it with
+  particles or floating props.
+
 ## A linked view of another fluid
 
 - **What:** a room seen through a world link takes the main view's fluid: submerged, the far

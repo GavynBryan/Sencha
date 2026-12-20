@@ -39,8 +39,8 @@ namespace
     }
 
     // How much of its weight a body with `under` of it in the fluid falls with: all of it out of the
-    // fluid, none where it floats, and less than none from there down. What lifts it there is the
-    // part still out, so one wholly under stays where it stops.
+    // fluid, none where it floats, and below zero, so that it rises, deeper than that. What lifts it
+    // there is the part still out, so one wholly under stays where it stops. A profile's `floats` is above 0.
     float WeightLeft(float under, float floats)
     {
         const float left = 1.0f - under / floats;

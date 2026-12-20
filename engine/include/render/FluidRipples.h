@@ -17,6 +17,7 @@ struct FluidRipple
     float Radius = 0.0f;
     // From 0 to 1: how steep it starts and how long it lasts.
     float Strength = 0.0f;
+    // In the simulation's seconds, which a camera's TimeSeconds is in too.
     double StartedAt = 0.0;
 };
 
@@ -51,4 +52,5 @@ struct FluidRippleShape
     [[nodiscard]] float Reach() const { return Front + HalfWidth; }
 };
 
-[[nodiscard]] FluidRippleShape ShapeAt(const FluidRipple& ripple, double seconds);
+// Faster the harder the world pulls, at `gravity` metres per second squared.
+[[nodiscard]] FluidRippleShape ShapeAt(const FluidRipple& ripple, double seconds, float gravity);

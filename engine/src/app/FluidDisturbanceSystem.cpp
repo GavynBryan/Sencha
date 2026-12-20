@@ -7,6 +7,8 @@
 #include <ecs/World.h>
 #include <physics/FluidQuery.h>
 #include <physics/PhysicsQueries.h>
+#include <physics/PhysicsWorld.h>
+#include <physics/components/PhysicsBodyLink.h>
 #include <render/FluidRipples.h>
 #include <world/WorldGravity.h>
 
@@ -35,11 +37,18 @@ bool Moved(const WorldTransformHistory& history)
     return history.State == HistoryState::Steady;
 }
 
-// Whether the surface at `point` is this one: where volumes overlap, one surface counts.
-bool IsSurfaceAt(const World& world, const PhysicsQueries& queries, const Plane& surface, const Vec3d& point)
+// Whether two level planes are one: both face up.
+bool AreSameLevel(const Plane& a, const Plane& b)
 {
-    const std::optional<FluidSample> fluid = QueryFluidAt(world, queries, point - surface.Normal * kJustUnder);
-    return fluid && std::abs(fluid->Surface.SignedDistanceTo(point)) < kJustUnder;
+    return a.D == b.D;
+}
+
+// The fluid whose surface `level` is at `point`, if one's is: there may be none there, or a higher one over it.
+std::optional<FluidSample> FluidAt(const World& world, const PhysicsQueries& queries, const Plane& level,
+                                   const Vec3d& point)
+{
+    const std::optional<FluidSample> fluid = QueryFluidAt(world, queries, point - level.Normal * kJustUnder);
+    return fluid && AreSameLevel(fluid->Surface, level) ? fluid : std::nullopt;
 }
 } // namespace
 
@@ -48,22 +57,25 @@ void FluidDisturbanceSystem::PostFixed(PostFixedContext& ctx)
     World& world = ctx.Entities;
     if (!world.IsRegistered<FluidVolume>() || !world.IsRegistered<WorldTransformHistory>())
         return;
-    FindSurfaces(world, ctx.Partitions);
-    if (Surfaces.empty())
+    FindLevels(world, ctx.Partitions);
+    if (Levels.empty())
         return;
     FindMoving(world, ctx.Partitions);
     for (const MovingThing& moving : Moving)
         Disturb(world, moving, ctx.Time.TickIndex, ctx.Time.DeltaSeconds);
 }
 
-void FluidDisturbanceSystem::FindSurfaces(World& world, const StoragePartitionSet& partitions)
+void FluidDisturbanceSystem::FindLevels(World& world, const StoragePartitionSet& partitions)
 {
-    Surfaces.clear();
+    Levels.clear();
     const World& reader = world;
     Volumes.In(world).ForEachChunkIn(partitions, [&](auto& view) {
         for (std::uint32_t index = 0; index < view.Count(); ++index)
-            if (const std::optional<Plane> level = FluidSurfaceOf(reader, view.Entity(index)))
-                Surfaces.push_back({ view.Entity(index), *level });
+        {
+            const std::optional<Plane> level = FluidSurfaceOf(reader, view.Entity(index));
+            if (level && std::ranges::none_of(Levels, [&](const Plane& known) { return AreSameLevel(known, *level); }))
+                Levels.push_back(*level);
+        }
     });
 }
 
@@ -91,28 +103,29 @@ void FluidDisturbanceSystem::FindMovingIn(Moves& query, World& world, const Stor
 void FluidDisturbanceSystem::FindMoving(World& world, const StoragePartitionSet& partitions)
 {
     Moving.clear();
+    const World& reader = world;
     const Vec3d up = GravityOf(world).Up;
     if (world.IsRegistered<CharacterController>())
         FindMovingIn(Characters, world, partitions, [](auto& view, std::uint32_t index, const Transform3f&) {
             const CharacterController& shape = view.template Read<CharacterController>()[index];
-            return std::optional(FluidMover{ .HalfHeight = 0.5f * shape.Height,
+            return std::optional(FluidMover{ .HalfHeight = CapsuleHalfHeight(shape),
                                              .Radius = shape.Radius,
                                              .Mass = kCharacterMass,
                                              .Stir = kCharacterStir });
         });
     if (world.IsRegistered<RigidBody>() && world.IsRegistered<Collider>())
         FindMovingIn(Bodies, world, partitions,
-                     [up](auto& view, std::uint32_t index, const Transform3f& place) -> std::optional<FluidMover> {
+                     [&](auto& view, std::uint32_t index, const Transform3f& place) -> std::optional<FluidMover> {
                          const Collider& collider = view.template Read<Collider>()[index];
                          if (collider.IsTrigger)
                              return std::nullopt;
                          const float reach =
                              CollisionShapeReach(ScaledCollisionShape(collider.Shape, place.Scale),
                                                  place.Rotation.Normalized().Inverse().RotateVector(up));
-                         const float mass = view.template Read<RigidBody>()[index].Mass;
+                         const float authored = view.template Read<RigidBody>()[index].Mass;
                          return FluidMover{ .HalfHeight = reach,
                                             .Radius = reach,
-                                            .Mass = mass > 0.0f ? mass : FluidMassDisplaced(reach) };
+                                            .Mass = MassOf(reader, view.Entity(index), authored, reach) };
                      });
     if (world.IsRegistered<ProjectileFlight>() && world.IsRegistered<Projectile>())
         FindMovingIn(Projectiles, world, partitions,
@@ -124,18 +137,30 @@ void FluidDisturbanceSystem::FindMoving(World& world, const StoragePartitionSet&
                      });
 }
 
+// What the simulation gives a body that authors none, and where it does not simulate it, a guess.
+float FluidDisturbanceSystem::MassOf(const World& world, EntityId body, float authored, float reach) const
+{
+    if (authored > 0.0f)
+        return authored;
+    const PhysicsBodyLink* link = world.TryGetIfRegistered<PhysicsBodyLink>(body);
+    const float simulated = link != nullptr ? Physics->GetMassProperties(link->Body).Mass : 0.0f;
+    return simulated > 0.0f ? simulated : FluidMassDisplaced(reach);
+}
+
 void FluidDisturbanceSystem::Disturb(World& world, const MovingThing& moving, std::uint64_t tick, double tickSeconds)
 {
     const auto ticksBetweenRings =
         std::max<std::uint64_t>(1, static_cast<std::uint64_t>(std::llround(kSecondsBetweenRings / tickSeconds)));
     // Each takes its own turn, so a crowd in one pool does not ring it all at once.
-    const bool ringsNow = (tick + moving.Entity.Index) % ticksBetweenRings == 0;
-    for (const Surface& surface : Surfaces)
+    const bool ringsNow = (tick + EntityIdHash{}(moving.Entity)) % ticksBetweenRings == 0;
+    for (const Plane& level : Levels)
     {
         const std::optional<FluidDisturbance> made =
-            DisturbanceOf(surface.Level, moving.Motion, static_cast<float>(tickSeconds));
-        if (!made || made->Strength < kWeakest || !(made->Crossed || ringsNow)
-            || !IsSurfaceAt(world, PhysicsQueries(*Physics), surface.Level, made->Point))
+            DisturbanceOf(level, moving.Motion, static_cast<float>(tickSeconds));
+        if (!made || made->Strength < kWeakest || !(made->Crossed || ringsNow))
+            continue;
+        const std::optional<FluidSample> fluid = FluidAt(world, PhysicsQueries(*Physics), level, made->Point);
+        if (!fluid)
             continue;
         if (!world.HasResource<FluidRipples>())
             world.AddResource<FluidRipples>();
@@ -143,20 +168,20 @@ void FluidDisturbanceSystem::Disturb(World& world, const MovingThing& moving, st
         world.GetResource<FluidRipples>().Add(
             { .Centre = made->Point, .Radius = moving.Motion.Radius, .Strength = made->Strength, .StartedAt = now }, now);
         if (made->Crossed && made->Strength >= kSplashes)
-            Splash(world, moving, surface, *made, tick);
+            Splash(world, moving, *fluid, *made, tick);
         return;
     }
 }
 
-void FluidDisturbanceSystem::Splash(const World& world, const MovingThing& moving, const Surface& surface,
+void FluidDisturbanceSystem::Splash(const World& world, const MovingThing& moving, const FluidSample& fluid,
                                     const FluidDisturbance& made, std::uint64_t tick)
 {
-    const FluidVolume* fluid = world.TryGet<FluidVolume>(surface.Volume);
+    const FluidVolume* volume = world.TryGet<FluidVolume>(fluid.Volume);
     const CuePresentationLibrary* library = world.TryGetResource<CuePresentationLibrary>();
-    if (fluid == nullptr || library == nullptr)
+    if (volume == nullptr || library == nullptr)
         return;
-    CuePresenter(*library, *Verbs, tick).Once(fluid->SplashCue, { .Actor = moving.Entity,
-                                                                  .Point = made.Point,
-                                                                  .Normal = surface.Level.Normal,
-                                                                  .Strength = made.Strength });
+    CuePresenter(*library, *Verbs, tick).Once(volume->SplashCue, { .Actor = moving.Entity,
+                                                                   .Point = made.Point,
+                                                                   .Normal = fluid.Surface.Normal,
+                                                                   .Strength = made.Strength });
 }

@@ -19,10 +19,15 @@ bool IsAbove(const Plane& surface, const Vec3d& point, bool wasAbove)
     return surface.SignedDistanceTo(point) > (wasAbove ? -kSwitchMeters : kSwitchMeters);
 }
 
+// A held boundary faces the side the eye is kept on.
+bool HeldAbove(const CameraClearance& held, const Plane& surface)
+{
+    return held.Boundary.Normal.Dot(surface.Normal) > 0.0f;
+}
+
 CameraClearance ClearOf(const Plane& surface, const CameraClearance& before, const Vec3d& eye, const Vec3d& subject)
 {
-    const bool wasAbove = before.Held ? before.Boundary.Normal.Dot(surface.Normal) > 0.0f
-                                      : surface.SignedDistanceTo(eye) > 0.0f;
+    const bool wasAbove = before.Held ? HeldAbove(before, surface) : surface.SignedDistanceTo(eye) > 0.0f;
     const bool above = IsAbove(surface, eye, wasAbove) || IsAbove(surface, subject, wasAbove);
     return { .Boundary = above ? surface : Plane(-surface.Normal, -surface.D), .Held = true };
 }

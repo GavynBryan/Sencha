@@ -8,6 +8,7 @@
 #include <physics/components/FluidVolume.h>
 #include <world/WorldGravity.h>
 
+#include <cmath>
 #include <span>
 #include <vector>
 
@@ -66,5 +67,5 @@ std::optional<Plane> FluidSurfaceNear(const World& world, const PhysicsQueries& 
     std::vector<EntityId> sensors;
     queries.SensorsAlong(point - away, point + away, sensors);
     const std::optional<FluidSample> fluid = FirstFluidOf(world, sensors, point);
-    return fluid ? std::optional(fluid->Surface) : std::nullopt;
+    return fluid && std::abs(fluid->Depth) <= reach ? std::optional(fluid->Surface) : std::nullopt;
 }

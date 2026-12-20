@@ -26,7 +26,7 @@ namespace
         const LocalTransform* pose = world.TryGetIfRegistered<LocalTransform>(entity);
         if (shape == nullptr || pose == nullptr)
             return {};
-        const float halfHeight = CapsuleHalfSegment(*shape) + shape->Radius;
+        const float halfHeight = CapsuleHalfHeight(*shape);
         const Vec3d middle = pose->Value.Position;
         const Vec3d feet = middle - GravityOf(world).Up * halfHeight;
 
