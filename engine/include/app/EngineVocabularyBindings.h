@@ -19,6 +19,8 @@ class AudioOperations;
 class CameraFovScaleOperations;
 class CameraShakeOperations;
 class CarryOperations;
+class CharacterMoverPool;
+class SeatOperations;
 class ContactLineSystem;
 class CounterOperations;
 class EffectOperations;
@@ -43,6 +45,8 @@ class ResponseOperations;
 class ResponsesSystem;
 class SavedGameOperations;
 class SavedGames;
+class VehicleBinding;
+class VehicleOperations;
 class World;
 
 //=============================================================================
@@ -78,8 +82,15 @@ public:
     // joint.set_motor and joint.position, answered by `joints`, which must outlive this.
     void BindJoints(const JointBinding& joints, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
+    // The vehicle.* queries, answered by `vehicles`, which must outlive this.
+    void BindVehicles(const VehicleBinding& vehicles, PhysicsWorld& physics, VerbDispatcher& verbs,
+                      AuthoredQueryDispatcher& queries);
+
     // carry.take, carry.drop and the carry.* queries. `physics` must outlive this.
     void BindCarrying(PhysicsWorld& physics, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
+
+    // seat.enter, seat.leave and seat.seated. `movers` must outlive this.
+    void BindSeats(CharacterMoverPool& movers, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
     // projectile.launch, answered by `projectiles`, which must outlive this.
     void BindProjectiles(ProjectileSystem& projectiles, VerbDispatcher& verbs);
@@ -123,7 +134,9 @@ private:
     std::unique_ptr<ProjectileOperations> Projectiles;
     std::unique_ptr<PhysicsQueryOperations> Physics;
     std::unique_ptr<JointOperations> Joints;
+    std::unique_ptr<VehicleOperations> Vehicles;
     std::unique_ptr<CarryOperations> Carrying;
+    std::unique_ptr<SeatOperations> Seats;
     std::unique_ptr<InteractUseOperations> Interaction;
     std::unique_ptr<CounterOperations> Counters;
     std::unique_ptr<InventoryOperations> Items;

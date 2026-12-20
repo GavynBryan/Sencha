@@ -10,6 +10,7 @@
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
+#include <physics/VehicleBinding.h>
 
 #include <cstdint>
 
@@ -40,9 +41,13 @@ public:
         return Bodies;
     }
     [[nodiscard]] const JointBinding& GetJoints() const { return Joints; }
+    [[nodiscard]] const VehicleBinding& GetVehicles() const { return Vehicles; }
+    // Must outlive this.
+    void SetDataAssets(const DataAssetCache* assets) { Vehicles.SetDataAssets(assets); }
     void SetLog(Logger* log)
     {
         Log = log;
+        Vehicles.SetLog(log);
         Joints.SetLog(log);
         CollisionSets.SetLog(log);
     }
@@ -51,6 +56,7 @@ private:
     CollisionShapeCache Shapes;
     PhysicsWorld Simulation;
     RigidBodyBinding Bodies;
+    VehicleBinding Vehicles;
     JointBinding Joints;
     FluidBuoyancy Buoyancy;
     // Before the movers that read it, and removed before the world it builds bodies in.

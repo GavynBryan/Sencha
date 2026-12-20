@@ -118,6 +118,17 @@ TEST(Buoyancy, AFloatingSlabOnItsEdgeTurnsFlat)
     EXPECT_GT(up.Y, 0.99f);
 }
 
+TEST(Buoyancy, ABodyFloatsWithItsHeavySideDown)
+{
+    FloatScene scene;
+    (void)scene.Pool();
+    const EntityId crate = scene.Afloat(2.0f, Vec3d(0.0f, -0.5f, 0.0f));
+    scene.Entities().TryGet<RigidBody>(crate)->CenterOfMassOffset = Vec3d(0.3f, 0.0f, 0.0f);
+    scene.Tick(1200);
+    EXPECT_LT(scene.PoseOf(crate).Rotation.RotateVector(Vec3d::Right()).Y, -0.9f);
+    EXPECT_NEAR(scene.HeightOf(crate), FloatingHeight(2.0f), 0.1f) << "and as much of it under as of any other";
+}
+
 TEST(Buoyancy, ACurrentCarriesABodyThatWasStill)
 {
     FloatScene scene;

@@ -6,7 +6,7 @@ namespace
 {
     void TurnLook(LookOrientation& look, const RelocationFrame& frame)
     {
-        const AimAngles turned = TurnedLook(look, frame.Mapping.Rotation).Aim;
+        const AimAngles turned = TurnedLook(look, frame.AimRotation).Aim;
         ApplyLook(look, turned.Yaw, turned.Pitch);
     }
 }

@@ -22,6 +22,7 @@ struct RigidRelocation
 {
     Transform3f Mapping;                        // old space to new space
     std::optional<Transform3f> PoseMapping{};    // what an upright traveller's body goes through
+    std::optional<Quatf> AimRotation{};          // what turns an aim; Mapping's rotation unless given
     float TickFraction = 0.0f;                  // where in the tick it crossed
 };
 
@@ -129,6 +130,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `TetherSession` | a point anchor mapped; an entity anchor left alone |
 | `ClingSession` | anchor and normal carried with the pose when the surface is in the group; otherwise a forced `RequestLocomotionMode` to the free mode, so the mode's own exit ends it |
 | `LookOrientation` | the aim turned ("Aim" below), pitch held within the look's own limits |
+| `CameraClearance` | let go; the camera's policy finds what it is near in the frame |
 | `RigidBody` linear and angular velocity | turned |
 | `PhysicsJoint` | where it was placed (`Placed`), mapped when it is known; a joint breaks when a crossing carries one of its ends and not the other, and, when it has a place of its own (an end that is the world, or a pulley), when it or an end crosses (group rule; `docs/physics/rigid-bodies.md`, "Authored joints") |
 | `ProjectileMotion.Velocity` | turned |
@@ -168,6 +170,9 @@ that either end's `RelocationSerial` advanced and lets the body go, so it stays 
 own side. Taking it through with its carrier waits for bodies that straddle an aperture
 (portal Stages 10 and 11).
 
+A seated character (`SeatOccupancy`, `docs/gameplay/seats.md`) has none either. When the
+character or the vehicle is relocated, the character gets up.
+
 ### State that needs no rule
 
 Searched for every component with a position, direction or heading member and
@@ -200,19 +205,21 @@ A character's capsule stands along world up and its gravity is the world's,
 through a mapping of any tilt. So two things happen to it where one happens to a
 body that tumbles with the mapping:
 
-- velocities, impulses and the aim go through `Mapping`. Speed is kept exactly,
-  and the aim points at the same thing seen through the link;
+- velocities and impulses go through `Mapping`. Speed is kept exactly;
+- the aim is turned by `AimRotation`: `Mapping`'s rotation with a share of its tilt
+  taken out, the more the opening entered stands rather than lies ("Aim" below);
 - poses, the wished heading and up axes go through `PoseMapping`: the turn
   about world up and the move that leave an upright traveller upright where
-  `Mapping` takes its centre.
+  `Mapping` takes its centre. The turn is the one the aim's yaw made, so body, aim and
+  steering agree.
 
 `PoseMappingAbout(mapping, centre, yaw)` (`math/geometry/3d/RigidMapping.h`)
 makes one. A mapping that keeps world up is returned as it is, so an upright link
 gives the same bits with the field as without it. The caller adds to its
 `Position` whatever more it moves the traveller by. Link traversal sets it for
-characters, with the yaw change of the look, or of the body for a character with
-no look. A projectile or a prop has none, and every one of its poses goes through
-`Mapping`.
+characters, with the yaw change of the look. A character with no look is read as one
+looking level along its body (`LookOf`), so a wall turns it as it turns everyone. A
+projectile or a prop has none, and every one of its poses goes through `Mapping`.
 
 A rule reads `RelocationFrame`: `MapPoint` and `MapVector` go through `Mapping`,
 and `MapPose`, `MapPosePoint` and `MapPoseVector` through the pose's mapping,
@@ -227,6 +234,56 @@ An aim is a yaw about world up and a pitch from level. `TurnAim`
 (`math/geometry/3d/AimAngles.h`) is the one place that works out where a rotation
 points it: crossings, commands on the authority, replays, and the platformer
 template's camera all ask it.
+
+Two rotations come of a link. The link's rotation (`Mapping.Rotation`) carries the world from one
+end to the other. The aim's rotation (`AimRotation`) turns an aim: the link's with some of its tilt
+taken out, or the link's itself.
+
+### What turns an aim through a link
+
+Not always the link's whole rotation. Walking through a wall, a player is upright and looks
+level; if the other end lies in a floor, the whole rotation would bring them out looking straight
+up, or past straight down when they back in looking a little down, which turns their
+heading round. Falling into a floor, they look where they fall, and the whole rotation is
+right: straight down comes out looking straight out of the wall.
+
+So the opening **entered** decides, by whether it stands or lies: a wall stands, a floor lies.
+`AimRotationThrough(rotation, entryNormal, up)` (`AimAngles.h`) takes a share `t = 1 - (entryNormal . up)^2`
+of the link's tilt out: after `rotation` it turns `t` of the shortest way from where `rotation` took
+up, back to up.
+
+| Entered | `t` | The aim |
+|---|---|---|
+| a wall | 1 | Comes out looking as far up or down as it went in. Every aim turns its heading by the same angle, and the way back through the inverse is exact. |
+| a floor or a ceiling | 0 | Goes through the link's whole rotation, the same bits as without the rule. |
+| a slope | between | At 45 degrees, half the tilt is taken out. |
+| any opening of a link that keeps world up | any | The link has no tilt to take out: the whole rotation, the same bits. |
+
+Link traversal is the one caller that decides it, where the crossing is worked out
+(`ArrivalThrough`), by the up the character stands along, and hands it on as
+`RigidRelocation::AimRotation`. A relocation that gives none turns aims by its mapping.
+Only aims, and through them headings, are turned by it. Velocities, points, projectiles,
+particles and a camera's boom go through the mapping.
+
+A link that turns the world upside down (its exit rolled half round in a wall) has no shortest
+way back. Within a quarter of a degree of that, the tilt is taken out about the level line the
+traveller comes out along, so someone walking in still looks out of the exit. An exit that faces along
+up has no such line, and the whole rotation is kept.
+
+Three things follow, and are meant:
+
+- The drawn view starts where the link carried it and turns to the aim over 0.3 s
+  (`docs/gameplay/camera.md`, "Righting"). A shot in that time goes along the aim, where the view is
+  going, not where it is drawn.
+- The way back is a link entered by its other opening. Someone who comes up out of a floor looking
+  level and falls straight back in without looking down comes out of the wall looking as far
+  up or down as their neck goes, as anyone does who walks over an opening in a floor looking level.
+  They face the way they first went in, so the key they walked in with, still held, walks them in again.
+- Into a wall whose exit both leans and is hung upside down, the shortest way back is over the
+  traveller's own head, so one walking in comes out facing the exit (`docs/deferred.md`, "An exit
+  hung upside down on a slope").
+
+### Yaw and pitch
 
 - A rotation that keeps world up only adds its turn to the yaw, but still clamps an
   aim already outside the look's limits to them.
@@ -247,9 +304,10 @@ template's camera all ask it.
   aim, whole turns of yaw included. Commands are framed with those, so framing
   one never clamps. A turn that a look's own limits clamped cannot be undone
   exactly: a predicted crossing that is refused gives the aim back less what the
-  limit took. Nor does an aim remember the roll a crossing lost, so where one command
-  is carried through several tilted crossings and ends past the limit, its yaw there is
-  its own machine's; the next command sampled after them agrees again.
+  limit took. A crossing entered by a wall takes none. Nor does an aim remember the
+  roll a crossing lost, so where one command is carried through several tilted crossings
+  and ends past the limit, its yaw there is its own machine's; the next command sampled
+  after them agrees again.
 
 ## `RelocationSerial`
 
@@ -317,26 +375,31 @@ the first such consumer (`docs/particles/runtime.md`, "Jumps").
 
 A replicated per-entity ring (`world/relocation/RelocationTurns.h`) of the
 rotations of the entity's last `kRelocationTurnDepth` (8) relocations,
-keyed by the serial each one advanced to. Every serial after its `Floor` is
+keyed by the serial each one advanced to. Each has two: the mapping's own, and what it turned an
+aim by ("Aim" above). Every serial after its `Floor` is
 accounted for: `NetSetOwner` starts the floor at the entity's current serial
 when ownership adds the ring (`StartRelocationTurns`), so a relocation from
 before it is never mistaken for one that turned nothing. A serial with an entry
-turned by that entry's rotation (`TurnAt`). A serial with no entry turned nothing, as a
-placement does. `TurnBetween` composes the rotations from one serial to a later
-one, and its conjugate takes a direction back, at any tilt. It answers nothing
+turned the world by that entry's own rotation (`TurnAt`, read by the camera's righting, `CameraRightingState`). A
+serial with no entry turned nothing, as a placement does. `AimTurnBetween` composes what turned an
+aim from one serial to a later one, and its conjugate takes an aim back, at any tilt. It answers nothing
 for a serial older than the floor, which an eviction raises, or for one the
 entity never reached. `NetOwner` owes it (its `DerivedComponents`), and it is
 sent to the owner only. Commands sampled under one serial and run under another
 are carried through it, and so is the owner's aim after a mispredicted crossing
 (`docs/plans/networking.md`, section 7.5). The limit is the ring's depth. A
 command older than that runs as sampled, and the run is counted where it happens.
-The cost is 168 bytes per owned entity, and on the wire the rotations, 128 bytes,
+The cost is 296 bytes per owned entity, and on the wire the rotations, 256 bytes,
 to the owner on each relocation.
+
+The aim's rotation is kept whole, not as the share of tilt taken out: reading the share would need
+the up the crossing was judged by and the opening it entered, which are gone by the time a command
+is read.
 
 ## `FrameRelocations`
 
 A World resource listing the frame's relocations in order: entity, serial after, mapping,
-the pose's own mapping, the world pose before, tick fraction and tick. A consumer that wants
+the pose's own mapping, the aim's rotation, the world pose before, tick fraction and tick. A consumer that wants
 to carry its own history across reads the mapping; one that only needs to reset compares
 serials and never reads it. The two mappings and the pose before say where a view carried
 whole through the link would be and where it settles, which is what the camera's righting

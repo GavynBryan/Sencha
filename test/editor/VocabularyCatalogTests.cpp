@@ -38,7 +38,9 @@
 #include <carry/CarryVerbs.h>
 #include <physics/JointBrokenEvent.h>
 #include <physics/JointVerbs.h>
+#include <physics/VehicleVerbs.h>
 #include <physics/PhysicsAuthoredQueries.h>
+#include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
 
 #include <gtest/gtest.h>
@@ -95,7 +97,7 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     VocabularyCatalog catalog;
     EXPECT_TRUE(catalog.Errors().empty());
     const std::vector<VocabularyCatalog::VerbRow> verbs = catalog.ListVerbs();
-    ASSERT_EQ(verbs.size(), 61u);
+    ASSERT_EQ(verbs.size(), 64u);
     EXPECT_EQ(verbs[0].Name, AuthoredApiDefinition<RuntimeResumeOperation>::Name_Resume);
     EXPECT_EQ(verbs[0].Provider, "engine");
     EXPECT_EQ(verbs[1].Name, AuthoredApiDefinition<ApplicationQuitOperation>::Name_Quit);
@@ -142,35 +144,41 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(verbs[46].Name, AuthoredApiDefinition<JointOperations>::Name_SetMotor);
     EXPECT_EQ(verbs[47].Name, AuthoredApiDefinition<CarryOperations>::Name_Take);
     EXPECT_EQ(verbs[48].Name, AuthoredApiDefinition<CarryOperations>::Name_Drop);
-    EXPECT_EQ(verbs[49].Name, AuthoredApiDefinition<CounterOperations>::Name_Set);
-    EXPECT_EQ(verbs[50].Name, AuthoredApiDefinition<CounterOperations>::Name_Add);
-    EXPECT_EQ(verbs[51].Name, AuthoredApiDefinition<InventoryOperations>::Name_Take);
-    EXPECT_EQ(verbs[52].Name, AuthoredApiDefinition<InventoryOperations>::Name_Give);
-    EXPECT_EQ(verbs[53].Name, AuthoredApiDefinition<InventoryOperations>::Name_Transfer);
-    EXPECT_EQ(verbs[54].Name, AuthoredApiDefinition<InventoryOperations>::Name_Drop);
-    EXPECT_EQ(verbs[55].Name, AuthoredApiDefinition<InventoryOperations>::Name_Use);
-    EXPECT_EQ(verbs[56].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Equip);
-    EXPECT_EQ(verbs[58].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Cycle);
-    EXPECT_EQ(verbs[59].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
-    EXPECT_EQ(verbs[60].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
+    EXPECT_EQ(verbs[49].Name, AuthoredApiDefinition<SeatOperations>::Name_Enter);
+    EXPECT_EQ(verbs[50].Name, AuthoredApiDefinition<SeatOperations>::Name_Leave);
+    EXPECT_EQ(verbs[51].Name, AuthoredApiDefinition<CounterOperations>::Name_Set);
+    EXPECT_EQ(verbs[52].Name, AuthoredApiDefinition<CounterOperations>::Name_Add);
+    EXPECT_EQ(verbs[53].Name, AuthoredApiDefinition<InventoryOperations>::Name_Take);
+    EXPECT_EQ(verbs[54].Name, AuthoredApiDefinition<InventoryOperations>::Name_Give);
+    EXPECT_EQ(verbs[55].Name, AuthoredApiDefinition<InventoryOperations>::Name_Transfer);
+    EXPECT_EQ(verbs[56].Name, AuthoredApiDefinition<InventoryOperations>::Name_Drop);
+    EXPECT_EQ(verbs[57].Name, AuthoredApiDefinition<InventoryOperations>::Name_Use);
+    EXPECT_EQ(verbs[58].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Equip);
+    EXPECT_EQ(verbs[60].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Cycle);
+    EXPECT_EQ(verbs[61].Name, AuthoredApiDefinition<VehicleOperations>::Name_FlipUpright);
+    EXPECT_EQ(verbs[62].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
+    EXPECT_EQ(verbs[63].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
-    ASSERT_EQ(queries.size(), 36u);
+    ASSERT_EQ(queries.size(), 41u);
     EXPECT_EQ(queries[5].Name, AuthoredApiDefinition<JointOperations>::Name_Position);
     EXPECT_EQ(queries[6].Name, AuthoredApiDefinition<CarryOperations>::Name_Carrying);
     EXPECT_EQ(queries[7].Name, AuthoredApiDefinition<CarryOperations>::Name_Body);
-    EXPECT_EQ(queries[8].Name, AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace);
-    EXPECT_EQ(queries[9].Name, AuthoredApiDefinition<PhysicsQueryOperations>::Name_Overlap);
-    EXPECT_EQ(queries[11].Name, AuthoredApiDefinition<NavigationOperations>::Name_Phase);
-    EXPECT_EQ(queries[12].Name, AuthoredApiDefinition<NavigationOperations>::Name_Failure);
-    EXPECT_EQ(queries[13].Name, AuthoredApiDefinition<NavigationOperations>::Name_Remaining);
-    EXPECT_EQ(queries[18].Name, AuthoredApiDefinition<CounterOperations>::Name_Value);
-    EXPECT_EQ(queries[19].Name, AuthoredApiDefinition<InventoryOperations>::Name_Count);
-    EXPECT_EQ(queries[19].ArgumentCount, 4u);
-    EXPECT_EQ(queries[20].Name, AuthoredApiDefinition<InventoryOperations>::Name_Entry);
-    EXPECT_EQ(queries[21].Name, AuthoredApiDefinition<InventoryOperations>::Name_Property);
-    EXPECT_EQ(queries[22].Name, AuthoredApiDefinition<InventoryOperations>::Name_Total);
-    EXPECT_EQ(queries[23].Name, AuthoredApiDefinition<EquipmentOperations>::Name_InSlot);
-    EXPECT_EQ(queries[24].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Sources);
+    EXPECT_EQ(queries[8].Name, AuthoredApiDefinition<SeatOperations>::Name_Seated);
+    EXPECT_EQ(queries[9].Name, AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace);
+    EXPECT_EQ(queries[10].Name, AuthoredApiDefinition<PhysicsQueryOperations>::Name_Overlap);
+    EXPECT_EQ(queries[12].Name, AuthoredApiDefinition<NavigationOperations>::Name_Phase);
+    EXPECT_EQ(queries[13].Name, AuthoredApiDefinition<NavigationOperations>::Name_Failure);
+    EXPECT_EQ(queries[14].Name, AuthoredApiDefinition<NavigationOperations>::Name_Remaining);
+    EXPECT_EQ(queries[19].Name, AuthoredApiDefinition<CounterOperations>::Name_Value);
+    EXPECT_EQ(queries[20].Name, AuthoredApiDefinition<InventoryOperations>::Name_Count);
+    EXPECT_EQ(queries[20].ArgumentCount, 4u);
+    EXPECT_EQ(queries[21].Name, AuthoredApiDefinition<InventoryOperations>::Name_Entry);
+    EXPECT_EQ(queries[22].Name, AuthoredApiDefinition<InventoryOperations>::Name_Property);
+    EXPECT_EQ(queries[23].Name, AuthoredApiDefinition<InventoryOperations>::Name_Total);
+    EXPECT_EQ(queries[24].Name, AuthoredApiDefinition<EquipmentOperations>::Name_InSlot);
+    EXPECT_EQ(queries[25].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Sources);
+    EXPECT_EQ(queries[26].Name, AuthoredApiDefinition<VehicleOperations>::Name_Speed);
+    EXPECT_EQ(queries[29].Name, AuthoredApiDefinition<VehicleOperations>::Name_Lean);
 }
 
 TEST(VocabularyCatalog, TheEnginesPerceptionQueriesAreThereBeforeAnyModuleIs)
@@ -179,7 +187,7 @@ TEST(VocabularyCatalog, TheEnginesPerceptionQueriesAreThereBeforeAnyModuleIs)
     EXPECT_TRUE(catalog.Errors().empty());
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
     // After the physics, navigation, counter, inventory and equipment queries, which the engine's own scope declares first.
-    ASSERT_EQ(queries.size(), 36u);
+    ASSERT_EQ(queries.size(), 41u);
     const std::size_t sees = static_cast<std::size_t>(std::ranges::find(queries, std::string(AuthoredApiDefinition<PerceptionOperations>::Name_Sees), &VocabularyCatalog::QueryRow::Name) - queries.begin());
     ASSERT_LT(sees, queries.size());
     EXPECT_EQ(queries[sees + 0].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Sees);
@@ -208,10 +216,10 @@ TEST(VocabularyCatalog, ALoadedModulesNamesAppearBesideTheEnginesWithoutItsRunti
     EXPECT_TRUE(catalog.Errors().empty());
 
     const std::vector<VocabularyCatalog::VerbRow> verbs = catalog.ListVerbs();
-    ASSERT_EQ(verbs.size(), 62u);
-    EXPECT_EQ(verbs[61].Name, kModuleVerb);
-    EXPECT_EQ(verbs[61].Provider, "spike");
-    EXPECT_EQ(verbs[61].ArgumentCount, 1u);
+    ASSERT_EQ(verbs.size(), 65u);
+    EXPECT_EQ(verbs[64].Name, kModuleVerb);
+    EXPECT_EQ(verbs[64].Provider, "spike");
+    EXPECT_EQ(verbs[64].ArgumentCount, 1u);
 }
 
 TEST(VocabularyCatalog, ARecordIsReportedResolvedOrNotAndNeverLost)
@@ -251,7 +259,7 @@ TEST(VocabularyCatalog, AModulesRefusedDeclarationIsReportedNotHidden)
     ASSERT_FALSE(catalog.Errors().empty());
     EXPECT_NE(catalog.Errors().front().find("spike..broken"), std::string::npos);
     // The whole batch was refused: the good name did not land either.
-    EXPECT_EQ(catalog.ListVerbs().size(), 61u);
+    EXPECT_EQ(catalog.ListVerbs().size(), 64u);
 }
 
 TEST(VocabularyCatalog, TwoCatalogsAreTwoWorlds)

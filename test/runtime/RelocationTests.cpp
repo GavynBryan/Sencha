@@ -1,4 +1,5 @@
 #include <abilities/AbilityKit.h>
+#include <camera/CameraClearance.h>
 #include <controller/LookOrientation.h>
 #include <ecs/WorldComponentSchema.h>
 #include <line/ContactLine.h>
@@ -134,6 +135,7 @@ TEST(Relocation, EveryEngineEntryRelocatesTheStateItOwns)
     immersion.Volume = mover;
     immersion.Fraction = 0.5f;
     world.AddComponent<Immersion>(mover, immersion);
+    world.AddComponent<CameraClearance>(mover, CameraClearance{ .Boundary = Plane(east, 0.0f), .Held = true });
     TetherSession tether;
     tether.Owner = LeaseOwner{ mover, 2 };
     tether.Point = east;
@@ -175,6 +177,7 @@ TEST(Relocation, EveryEngineEntryRelocatesTheStateItOwns)
     EXPECT_TRUE(Near(fx.Read<MotionRequest>(mover).Velocity, turned));
     EXPECT_EQ(fx.Read<SupportState>(mover).Kind, SupportKind::None) << "support is found again on the far side";
     EXPECT_FALSE(fx.Read<Immersion>(mover).Volume.IsValid());
+    EXPECT_FALSE(fx.Read<CameraClearance>(mover).Held);
     EXPECT_TRUE(fx.Read<TetherSession>(mover).Owner.IsSet()) << "a tether is not cut by a relocation";
     EXPECT_TRUE(Near(fx.Read<TetherSession>(mover).Point, kMapping.TransformPoint(east)))
         << "a tether to a point keeps its point where the mapping put it";

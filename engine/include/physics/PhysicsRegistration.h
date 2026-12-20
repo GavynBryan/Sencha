@@ -2,12 +2,15 @@
 
 #include <physics/components/CharacterController.h>
 #include <physics/components/CharacterMoverLink.h>
+#include <physics/components/CharacterMoverSuspended.h>
 #include <physics/components/Collider.h>
 #include <physics/components/FluidVolume.h>
 #include <physics/components/HitRegion.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/PhysicsJoint.h>
 #include <physics/components/RigidBody.h>
+#include <physics/components/Vehicle.h>
+#include <physics/components/VehicleWheelVisual.h>
 #include <world/ComponentSet.h>
 
 class CharacterMoverPool;
@@ -44,10 +47,15 @@ using PhysicsComponents = ComponentSet<
     HitRegion,
     FluidVolume,
     PhysicsJoint,
+    Vehicle,
+    VehicleControls,
+    VehicleState,
+    VehicleWheelVisual,
     // The runtime links the bridges add at reconcile time. Named here so a
     // caller cannot forget them and the reconcile's AddComponent never asserts.
     PhysicsBodyLink,
-    CharacterMoverLink>;
+    CharacterMoverLink,
+    CharacterMoverSuspended>;
 
 void RegisterPhysicsComponents(ComponentRegistrar& registrar);
 void RegisterPhysicsComponents(World& world);

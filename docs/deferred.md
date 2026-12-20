@@ -2156,6 +2156,21 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first third-person game or level with a tilted link, plan
   `docs/plans/spatial-portals/08-orientation-and-gravity.md`, stage 16E.
 
+## An exit hung upside down on a slope
+
+- **What:** the aim through a wall has the link's tilt taken out by the shortest turn. Where the
+  exit leans and is also rolled most of the way upside down about its own front, the shortest turn
+  goes over the traveller's head, so one walking in comes out facing the exit and a held key pushes
+  them back at it. With the exit facing 10 degrees up that begins at a roll of 170; at 45 degrees up, of
+  about 135. An entry wall leaning 0.3 degrees or more off level, linked to an exit rolled exactly half
+  round, also brings one walking in out facing the exit. Only a link within 0.26 degrees of turning the
+  world exactly upside down is righted about the line out instead, and that window is two-sided: a
+  small change of angle across its edge turns the aim right round. With an up per traveller (16B) a traveller can meet the
+  edge at run time, whatever the level was authored as.
+- **Where:** `AimRotationThrough` (`engine/src/math/geometry/3d/AimAngles.cpp`).
+- **Trigger:** the first level with such an exit, or 16B. Then the roll about the exit's front has to
+  come out before the lean.
+
 ## Righting a drawn body
 
 - **What:** a character someone else watches cross a link that tilts world up stands
@@ -2184,7 +2199,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a client that missed a crossing of a link that tilts world up is corrected
   between two ticks, and its body is drawn at the old place until the next one. Its look
   is turned already, and the first-person templates write that pitch to the camera, so
-  the view jumps in pitch for a frame or two and the lean is measured from there.
+  the view jumps in pitch for a frame or two and the lean is measured from there. A link entered
+  by a wall keeps the pitch, so nothing jumps there.
   `IsDrawnBeforeTiltingCrossing` answers for a recorded crossing only. Two such crossings
   missed in one correction are also read as if the body were past the first.
 - **Where:** `IsDrawnBeforeTiltingCrossing`, `PresentationSampleOf`
@@ -2273,7 +2289,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Relocation turns on owned entities that never cross
 
 - **What:** `RelocationTurns` is derived on every `NetOwner` entity, a fixed
-  gun included: 72 bytes each that a thing which never relocates never uses.
+  gun included: 296 bytes each that a thing which never relocates never uses.
   Its default runs are not sent.
 - **Where:** `ComponentTraits<NetOwner>` (`engine/include/net/NetReplicationComponents.h`).
 - **Trigger:** a measured per-snapshot or per-chunk cost from it. Then add it on
@@ -3125,17 +3141,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the posed-bounds work in that entry, or a report of a limb poking
   through the wall behind a link while its body does not straddle.
 
-## The seam in a set
-
-- **What:** a local collision set leaves 2 cm between the near floor and the far one. A
-  0.4 m box sliding at 3 m/s over it in a test caught the edge, lost more than half its
-  speed and tumbled. With no gap the same box slides through.
-- **Where:** the two cuts of `LocalCollisionTriangles`
-  (`engine/src/physics/LocalCollisionSets.cpp`), each `ApertureTolerance::CollisionCut`
-  in front of its plane so that a wall an aperture is set on is cut out.
-- **Trigger:** portal Stage 7, the first thing that gives a body a set. Keep the cut for
-  faces along the plane and run floors that cross it up to the plane, then slide a box.
-
 ## A character stranded beside an aperture
 
 - **What:** a root is tested only while its origin is in front of the plane. A
@@ -3217,6 +3222,16 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
+## A vehicle in the viewport
+
+- **What:** Kyusu shows a `Vehicle` as rows alone. Its wheels are not drawn where its definition puts them,
+  nothing can be dragged, and one with no collider, no dynamic body or no definition is only refused in
+  the log once it plays.
+- **Where:** beside the joint's adapter and its warnings, `editor/level_editor/src/authoring/JointEditorAdapter.cpp`
+  and `editor/level_editor/src/document/JointAuthoring.cpp`.
+- **Trigger:** the first car somebody other than its author tunes, or the first hour lost to a wheel in the
+  wrong place.
+
 ## Handles for a joint's points
 
 - **What:** a pulley's second wheel and the two offsets of a distance joint and a pulley are
@@ -3260,6 +3275,16 @@ described in `docs/navigation/runtime.md`, "Agents".
   from its carrier, unless a verb of the game's makes the choice.
 - **Trigger:** the first level or game that needs to tell two reasons apart in data. Add a condition
   that compares a choice port with one of its choices.
+
+## Friction of a brush
+
+- **What:** a brush cannot say its friction. All of a cell's brushes are one static body with the default, 0.2.
+- **Where:** `docs/physics/rigid-bodies.md`, "Surfaces"; `docs/physics/vehicles.md`, `TyreGrip`.
+- **Impact:** a tyre of friction 1.2 grips a brush floor at 0.49 and slides. A floor to drive on needs a box
+  `collider` with a friction of its own over a brush that does not collide, or a vehicle with stickier tyres,
+  which then grips props too well.
+- **Trigger:** the first level of brushes that is driven on. A friction by material, kept for each triangle of the
+  cooked collision, is what would suit.
 
 ## Carrying a body through a portal
 

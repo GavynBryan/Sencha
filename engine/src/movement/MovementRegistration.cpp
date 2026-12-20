@@ -5,6 +5,7 @@
 #include <abilities/AbilityRegistry.h>
 #include <movement/DilatedCharacterStepSystem.h>
 #include <physics/PhysicsStepSystem.h>
+#include <physics/components/CharacterMoverSuspended.h>
 #include <time/TimeComponentRegistration.h>
 #include <app/EngineSchedule.h>
 #include <attributes/AttributeRegistry.h>
@@ -64,9 +65,9 @@ void InstallMovementVocabulary(World& world)
     InstallAbilityKitVocabulary(world);
     (void)EnsureMovementTags(world);
 
-    // Free is one planar algorithm whose ground and air behavior is a difference in
-    // resolved coefficients, not in archetype; swim moves in every direction. A game
-    // adds its own modes through the same registry.
+    // Free is how a character moves by itself: one planar algorithm whose ground and
+    // air behavior is a difference in resolved coefficients, not in archetype; swim
+    // moves in every direction. A game adds its own modes through the same registry.
     GameplayTagRegistry& tagRegistry = world.GetResource<GameplayTagRegistry>();
     LocomotionModeRegistry& modes = world.HasResource<LocomotionModeRegistry>()
         ? world.GetResource<LocomotionModeRegistry>()
@@ -75,6 +76,13 @@ void InstallMovementVocabulary(World& world)
         (void)modes.RegisterFree();
     if (!modes.SwimMode().IsValid())
         (void)modes.RegisterSwim();
+    // Its seat moves it, so all it asks for is to go on as it goes.
+    (void)modes.Register<CharacterMoverSuspended>(
+        std::string(kSeatedMode), [](const World&, EntityId, const LocomotionStepInput& input) {
+            return LocomotionOutput{ .Velocity = input.Motion.Velocity,
+                                     .UpAxis = input.Fall.Up,
+                                     .AllowGroundSnap = false };
+        });
 }
 
 void RegisterMovementComponents(World& world)

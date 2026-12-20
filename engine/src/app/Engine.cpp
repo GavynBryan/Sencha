@@ -91,6 +91,7 @@
 #include <runtime/spawn/GainedMemberSpawns.h>
 #include <runtime/spawn/NetPrefabSpawner.h>
 #include <runtime/spawn/SceneSpawnService.h>
+#include <seat/SeatRegistration.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -1653,12 +1654,16 @@ int Engine::Run(Game& game)
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
                                             physics->GetCharacterMovers().LocalCollision());
             VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
+            VocabularyBindings->BindVehicles(physics->GetVehicles(), physics->GetSimulation(), *VerbDispatcherState,
+                                             *QueryDispatcherState);
             VocabularyBindings->BindCarrying(physics->GetSimulation(), *VerbDispatcherState, *QueryDispatcherState);
             EngineSystems.Register<BodyCarrySystem>(
                 BodyCarrySystem::Services{ .Physics = &physics->GetSimulation(),
                                            .Movers = &physics->GetCharacterMovers(),
                                            .Responses = EngineSystems.Get<ResponsesSystem>() });
             EngineSystems.After<PhysicsStepSystem, BodyCarrySystem>();
+            VocabularyBindings->BindSeats(physics->GetCharacterMovers(), *VerbDispatcherState, *QueryDispatcherState);
+            RegisterSeatSystem(EngineSystems, *physics);
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
             {
                 VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState);
@@ -1758,7 +1763,10 @@ int Engine::Run(Game& game)
     // exist when these are added.
     ContentState->RegisterSystems(EngineSystems);
     if (PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>())
+    {
         physics->SetLog(&LoggingState.GetLogger<PhysicsStepSystem>());
+        physics->SetDataAssets(&ContentState->Assets().DataAssets);
+    }
     EngineSystems.Init();
     console.AdvancePhase(ConsolePhase::SystemsRegistered);
 

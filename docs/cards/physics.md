@@ -13,6 +13,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 
 - Bodies, `RigidBody` (`engine/include/physics/components/RigidBody.h:8`, `docs/physics/rigid-bodies.md`), and collision shapes, `CollisionShape` (`engine/include/physics/CollisionShape.h:30`).
 - Joints, `PhysicsJoint` (`engine/include/physics/components/PhysicsJoint.h`, `docs/physics/rigid-bodies.md`, "Authored joints").
+- Vehicles, `Vehicle` and the `VehicleControls` that drive it (`engine/include/physics/components/Vehicle.h`, `docs/physics/vehicles.md`), and the definition it names, `VehicleDefinition` (`engine/include/physics/VehicleDefinition.h`).
 - Character moves, driven through `CharacterMoverPool` (`engine/include/physics/CharacterMoverPool.h:23`) by movement's character step (`engine/src/movement/CharacterTickStep.cpp`).
 - Zone collision geometry, `LoadZoneCollision` (`engine/include/physics/ZoneCollisionLoader.h:16`).
 - Module dependencies: app, authored, core, ecs, math, movement, time, world.
@@ -36,7 +37,10 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `BodyPairFilter::CanCollide` (`engine/src/physics/BodyPairFilters.cpp:15`): tells the step which pairs of bodies meet by channel (`docs/physics/collision-channels.md`), which pass through each other and which local collision set a body meets, before it looks for contacts.
 - `AddJoint` (`engine/src/physics/PhysicsJoints.cpp`): the one way every kind of joint is checked, made and held (`docs/physics/rigid-bodies.md`, "Joints").
 - `FaultOf` (`engine/src/physics/JointFaults.cpp`): what makes a joint's description one of no joint, asked by the facade, the binding and Kyusu.
+- `ApplyVehicleControls` (`engine/src/physics/PhysicsVehicles.cpp`): the one way a vehicle is driven; `PedalsFor` (`engine/src/physics/DrivenVehicle.cpp`) decides whether throttle drives or brakes.
+- `WheelCast::Collide` (`engine/src/physics/DrivenVehicle.cpp`): has a wheel meet what its chassis meets, by the step's own rules.
 - `JointBinding::SyncToPhysics` (`engine/src/physics/JointBinding.cpp`): makes a backend joint of each component whose ends are here, after the bodies.
+- `VehicleBinding::SyncToPhysics` (`engine/src/physics/VehicleBinding.cpp`): makes a backend vehicle of each component whose body is here, before the joints.
 - `FluidBuoyancy::Apply` (`engine/src/physics/FluidBuoyancy.cpp`): which fluid acts on which body, and what wakes when a fluid volume changes (`docs/physics/fluid-volumes.md`).
 - `PoseDriver::Aim` (`engine/src/physics/PoseDriver.cpp`): what a driven pose's motors are told each collision step (`docs/physics/rigid-bodies.md`, "Driven poses").
 - `JointBreaker::EndStep` (`engine/src/physics/JointBreaker.cpp`): finds the joints that carried more than their limit in a step.
@@ -61,7 +65,10 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - What a driven pose is made of is in no query, contact, sensor or count: `PoseDrive.WhatItIsMadeOfIsNowhereToBeFound` (`test/physics/PoseDriveTests.cpp`).
 - A carry leaves no constraint behind however it ends: `EachWay/CarryEnds.CleanlyAndCanBeginAgain` (`test/physics/CarryTests.cpp`).
 - The default profiles meet wherever the object layers pair, which lets two bodies without a pair filter skip the channel rule: `static_assert` on `DefaultsMeetWhereLayersPair` (`engine/src/physics/PhysicsLayers.h`) and `CollisionChannelTable.DefaultProfilesMeetWhereverTheOldLayerTablePairs` (`test/physics/CollisionChannelTableTests.cpp`).
-- The body step's trace matches one committed hash on every platform: `PhysicsWorld.TraceHashIsStable` (`test/physics/PhysicsWorldTests.cpp`), and with joints `JointTrace.HashIsStable` (`test/physics/JointTests.cpp`).
+- Wheels pass through what the chassis is excluded from: `VehicleWheels.PassThroughABodyTheChassisIsExcludedFrom` (`test/physics/VehicleWheelTests.cpp`).
+- Two worlds given a vehicle's state, body and controls stay bit for bit together: `VehicleStateOn.TwoWorldsDrivenAlikeFromItStayTogether` (`test/physics/VehicleStateTests.cpp`).
+- A vehicle loaded from a save mid-drive goes on bit for bit as the one saved: `AuthoredVehicleOf.ASaveMidDriveDrivesOnToTheLastBit` (`test/physics/AuthoredVehicleTests.cpp`).
+- The body step's trace matches one committed hash on every platform: `PhysicsWorld.TraceHashIsStable` (`test/physics/PhysicsWorldTests.cpp`), with joints `JointTrace.HashIsStable` (`test/physics/JointTests.cpp`), and with vehicles `VehicleTrace.HashIsStable` (`test/physics/VehicleTests.cpp`) and `TrackedVehicleTrace.HashIsStable` (`test/physics/TrackedVehicleTests.cpp`).
 
 ### Unchecked
 

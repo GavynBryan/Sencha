@@ -1,6 +1,8 @@
 // A character crossing a link with an authority and a predicting owner, and a
 // mirror drawing it: docs/plans/networking.md, section 7.5.
 
+#include "../support/AimThroughLink.h"
+
 #include <app/LinkTraversalSystem.h>
 #include <controller/LookOrientation.h>
 #include <core/config/EngineConfig.h>
@@ -172,13 +174,15 @@ namespace
 
         World& Entities() { return Runtime.Entities(); }
         const World& Reader() { return Runtime.Entities(); }
-        // Under gravity, which the machines otherwise run without, through a link whose minimum rise is
-        // more than a walk's speed gives.
-        void LiftArrivalsUnderGravity()
+        // Gravity, and a minimum rise out of a floor that is more than a walk's speed gives.
+        void LiftArrivalsUnderGravity() { UnderGravity(WorldGravity{}.Strength, kLift); }
+        // The machines otherwise run without gravity.
+        void UnderGravity(float strength, float minimumExitRise)
         {
             World& world = Entities();
-            world.GetResource<WorldGravity>() = WorldGravity{};
-            world.ForEachComponent<WorldLink>([](EntityId, WorldLink& link) { link.MinimumExitRise = kLift; });
+            world.GetResource<WorldGravity>().Strength = strength;
+            world.ForEachComponent<WorldLink>(
+                [&](EntityId, WorldLink& link) { link.MinimumExitRise = minimumExitRise; });
             world.GetResource<ResolvedLinks>().Update(Runtime);
             world.AdvanceFrame();
         }
@@ -189,6 +193,10 @@ namespace
             return { look.Yaw, look.Pitch };
         }
         float Yaw() { return Aim().Yaw; }
+        void LookAlong(const AimAngles& aim)
+        {
+            ApplyLook(*Entities().TryGet<LookOrientation>(Pawn), aim.Yaw, aim.Pitch);
+        }
         std::uint32_t Serial() { return RelocationSerialOf(Reader(), Pawn); }
 
         // The game's consumer, then the shared step: the live tick on either machine.
@@ -343,6 +351,12 @@ namespace
             Host.LiftArrivalsUnderGravity();
         }
 
+        void LookAlong(const AimAngles& aim)
+        {
+            Client.LookAlong(aim);
+            Host.LookAlong(aim);
+        }
+
         void Run(std::uint64_t ticks, std::uint64_t latency, std::uint64_t nudgeTick = ~0ull, float nudge = 0.0f)
         {
             for (std::uint64_t tick = 0; tick < ticks + latency; ++tick)
@@ -382,6 +396,8 @@ namespace
                     Sampled.push_back(Client.Tick(tick, turnBack ? std::numbers::pi_v<float> : 0.0f));
                     if (OwnerCrossed < 0 && serialBefore == 0 && Client.Serial() == 1u)
                         OwnerCrossed = static_cast<int>(tick);
+                    if (OwnerReturned < 0 && serialBefore == 1 && Client.Serial() == 2u)
+                        OwnerReturned = static_cast<int>(tick);
                 }
             }
         }
@@ -397,6 +413,7 @@ namespace
         // Once across.
         float HostHighest = 0.0f;
         int OwnerCrossed = -1;
+        int OwnerReturned = -1;
         float WorstCorrection = 0.0f;
         int SideChanges = 0;
     };
@@ -410,9 +427,10 @@ namespace
         float Nudge = 0.0f;
     };
 
-    Undisturbed UndisturbedWalk()
+    Undisturbed UndisturbedWalk(const AimAngles& aim = {})
     {
         Session session;
+        session.LookAlong(aim);
         session.Run(120, 3);
         Undisturbed walk{ .Crossing = session.HostCrossed };
         if (walk.Crossing >= 2)
@@ -593,17 +611,24 @@ namespace
         Quatf Facing;
     };
 
+    Quatf Pitched(float degrees) { return Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(degrees)); }
+
+    TiltedExit AFloor() { return { "a floor", Pitched(90.0f) }; }
+
     std::array<TiltedExit, 3> TiltedExits()
     {
-        const auto pitched = [](float degrees) { return Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(degrees)); };
-        return { TiltedExit{ "a floor", pitched(90.0f) }, TiltedExit{ "a ceiling", pitched(-90.0f) },
-                 TiltedExit{ "a wall that leans", kHallFacing * pitched(35.0f) } };
+        return { AFloor(), TiltedExit{ "a ceiling", Pitched(-90.0f) },
+                 TiltedExit{ "a wall that leans", kHallFacing * Pitched(35.0f) } };
     }
 
+    // What the room's door, in a wall, turns an aim by.
     Quatf ThroughTheDoor(Machine& machine)
     {
-        return machine.Reader().TryGetResource<ResolvedLinks>()->Find(kDoor)->AToB.Rotation;
+        return aim_through_link::AimRotationOf(*machine.Reader().TryGetResource<ResolvedLinks>()->Find(kDoor), DockSide::A);
     }
+
+    // The pawn walks where its yaw points it, looking any way up or down.
+    constexpr AimAngles kAimsIntoTheDoor[] = { {}, { 0.2f, -0.9f }, { -0.2f, 0.7f } };
 
     // `aim` turned and held within a look's own limits.
     AimAngles LookedThrough(const AimAngles& aim, const Quatf& rotation)
@@ -621,30 +646,36 @@ namespace
 
 TEST(ReplicatedTraversal, ATiltedCrossingIsAgreedOnWhicheverMachineCrossesFirst)
 {
-    const Undisturbed walk = UndisturbedWalk();
-    ASSERT_GE(walk.Crossing, 2);
-    for (const TiltedExit& exit : TiltedExits())
-        for (const float ahead : { 0.0f, 1.0f, -1.0f })
-        {
-            const std::string what = std::format("{}, the authority {} ticks ahead", exit.Name, ahead);
-            Session session(kPlayed, exit.Facing);
-            session.Run(160, 4, walk.NudgeTick, ahead * walk.Nudge);
+    for (const AimAngles& aim : kAimsIntoTheDoor)
+    {
+        const Undisturbed walk = UndisturbedWalk(aim);
+        ASSERT_GE(walk.Crossing, 2);
+        for (const TiltedExit& exit : TiltedExits())
+            for (const float ahead : { 0.0f, 1.0f, -1.0f })
+            {
+                const std::string what = std::format("{}, looking {}, {}, the authority {} ticks ahead", exit.Name,
+                                                     aim.Yaw, aim.Pitch, ahead);
+                Session session(kPlayed, exit.Facing);
+                session.LookAlong(aim);
+                session.Run(160, 4, walk.NudgeTick, ahead * walk.Nudge);
 
-            ASSERT_GE(session.HostCrossed, 0) << what;
-            EXPECT_EQ(session.OwnerCrossed - session.HostCrossed, static_cast<int>(ahead)) << what;
-            EXPECT_LT(session.WorstCorrection, ahead == 0.0f ? 1e-3f : 1.5f * walk.Nudge) << what;
-            EXPECT_EQ(session.Client.Serial(), 1u) << what;
-            EXPECT_EQ(session.Host.Commands.CommandsRunAsSampled(), 0u) << what;
-            EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f) << what;
+                ASSERT_GE(session.HostCrossed, 0) << what;
+                EXPECT_EQ(session.OwnerCrossed - session.HostCrossed, static_cast<int>(ahead)) << what;
+                EXPECT_LT(session.WorstCorrection, ahead == 0.0f ? 1e-3f : 1.5f * walk.Nudge) << what;
+                EXPECT_EQ(session.Client.Serial(), 1u) << what;
+                EXPECT_EQ(session.Host.Commands.CommandsRunAsSampled(), 0u) << what;
+                EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f) << what;
 
-            const AimAngles turned = LookedThrough({}, ThroughTheDoor(session.Host));
-            ExpectSameAim(session.Client.Aim(), turned, what + ": the owner");
-            // Seen by others, the pawn turns on the tick it crosses and no sooner.
-            for (int tick = 0; tick < static_cast<int>(session.HostAims.size()); ++tick)
-                ExpectSameAim(session.HostAims[static_cast<std::size_t>(tick)],
-                              tick < session.HostCrossed ? AimAngles{} : turned,
-                              std::format("{}: the authority, tick {}", what, tick));
-        }
+                const AimAngles turned = LookedThrough(aim, ThroughTheDoor(session.Host));
+                EXPECT_NEAR(turned.Pitch, aim.Pitch, 1e-5f) << what;
+                ExpectSameAim(session.Client.Aim(), turned, what + ": the owner");
+                // Seen by others, the pawn turns on the tick it crosses and no sooner.
+                for (int tick = 0; tick < static_cast<int>(session.HostAims.size()); ++tick)
+                    ExpectSameAim(session.HostAims[static_cast<std::size_t>(tick)],
+                                  tick < session.HostCrossed ? aim : turned,
+                                  std::format("{}: the authority, tick {}", what, tick));
+            }
+    }
 }
 
 TEST(ReplicatedTraversal, ASlowArrivalRaisedOutOfAFloorIsAgreedOnWhicheverMachineCrossesFirst)
@@ -690,17 +721,49 @@ TEST(ReplicatedTraversal, AReplayThroughARaisedArrivalReproducesTheLiveTicks)
 
 TEST(ReplicatedTraversal, ARefusedTiltedCrossingIsTurnedBack)
 {
-    for (const TiltedExit& exit : TiltedExits())
+    for (const AimAngles& aim : kAimsIntoTheDoor)
+        for (const TiltedExit& exit : TiltedExits())
+        {
+            Session session(kSeenOnly, exit.Facing);
+            session.LookAlong(aim);
+            session.Run(200, 3);
+            EXPECT_GE(session.OwnerCrossed, 0) << exit.Name << ": the owner was meant to predict the crossing";
+            EXPECT_EQ(session.Client.Serial(), 0u) << exit.Name;
+            EXPECT_LE(session.SideChanges, 1) << exit.Name;
+            EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f) << exit.Name;
+            ExpectSameAim(session.Client.Aim(), aim, exit.Name);
+        }
+}
+
+// Heavy enough that a walk comes up out of the floor and falls back in before the authority has run the first crossing.
+TEST(ReplicatedTraversal, OutOfAFloorAndBackInWithinOneRoundTripIsAgreedOn)
+{
+    constexpr std::uint64_t kLatency = 20;
+    const TiltedExit floor = AFloor();
+    for (const AimAngles& aim : { AimAngles{}, AimAngles{ 0.05f, -0.9f }, AimAngles{ -0.05f, 0.7f } })
     {
-        Session session(kSeenOnly, exit.Facing);
-        session.Run(200, 3);
-        EXPECT_GE(session.OwnerCrossed, 0) << exit.Name << ": the owner was meant to predict the crossing";
-        EXPECT_EQ(session.Client.Serial(), 0u) << exit.Name;
-        EXPECT_LE(session.SideChanges, 1) << exit.Name;
-        EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f) << exit.Name;
-        // All but the pitch the predicted crossing's limit took.
-        const Quatf through = ThroughTheDoor(session.Client);
-        ExpectSameAim(session.Client.Aim(), LookedThrough(LookedThrough({}, through), through.Conjugate()), exit.Name);
+        const Undisturbed walk = UndisturbedWalk(aim);
+        for (const float ahead : { 0.0f, 1.0f, -1.0f })
+        {
+            const std::string what =
+                std::format("looking {}, {}, the authority {} ticks ahead", aim.Yaw, aim.Pitch, ahead);
+            Session session(kPlayed, floor.Facing);
+            session.LookAlong(aim);
+            // It had heard from the authority before it set off.
+            session.Client.SeedShadowFrom(session.Host);
+            for (Machine* machine : { static_cast<Machine*>(&session.Client), static_cast<Machine*>(&session.Host) })
+                machine->UnderGravity(100.0f, 0.0f);
+            session.Run(140, kLatency, walk.NudgeTick, ahead * walk.Nudge);
+
+            EXPECT_GE(session.Host.Serial(), 2u) << what;
+            EXPECT_EQ(session.Client.Serial(), session.Host.Serial()) << what;
+            EXPECT_LT(session.OwnerReturned - session.OwnerCrossed, static_cast<int>(kLatency)) << what;
+            EXPECT_GT(session.OwnerReturned, session.OwnerCrossed) << what;
+            EXPECT_EQ(session.Host.Commands.CommandsRunAsSampled(), 0u) << what;
+            EXPECT_EQ(session.Client.Prediction.UncarriedRelocations(), 0u) << what;
+            EXPECT_LT((session.Client.Centre() - session.Host.Centre()).Magnitude(), 1e-3f) << what;
+            ExpectSameAim(session.Client.Aim(), session.Host.Aim(), what);
+        }
     }
 }
 
@@ -939,21 +1002,24 @@ TEST(RelocationTurns, KeepsTheLatestTurnsAndSaysWhenACommandIsOlder)
     RelocationTurns turns;
     for (std::uint32_t serial = 1; serial <= kRelocationTurnDepth + 1; ++serial)
         RecordRelocationTurn(turns, serial,
-                             Quatf::FromAxisAngle(Vec3d::Up(), 0.1f * static_cast<float>(serial)));
+                             { .Rotation = Quatf::FromAxisAngle(Vec3d::Right(), 0.1f * static_cast<float>(serial)),
+                               .AimRotation = Quatf::FromAxisAngle(Vec3d::Up(), 0.1f * static_cast<float>(serial)) });
     const std::uint32_t newest = kRelocationTurnDepth + 1;
     EXPECT_EQ(turns.Floor, 1u);
 
     // The oldest serial still accounted for, and the one before it.
-    const std::optional<Quatf> oldest = TurnBetween(turns, 1, newest);
+    const std::optional<Quatf> oldest = AimTurnBetween(turns, 1, newest);
     ASSERT_TRUE(oldest.has_value());
     float expected = 0.0f;
     for (std::uint32_t serial = 2; serial <= newest; ++serial)
         expected += 0.1f * static_cast<float>(serial);
     EXPECT_NEAR(std::remainder(YawAboutWorldUp(*oldest) - expected, 2.0f * std::numbers::pi_v<float>), 0.0f, 1e-5f);
-    EXPECT_FALSE(TurnBetween(turns, 0, newest).has_value());
+    EXPECT_FALSE(AimTurnBetween(turns, 0, newest).has_value());
+    EXPECT_EQ(*TurnAt(turns, 2), Quatf::FromAxisAngle(Vec3d::Right(), 0.2f)) << "the link's own, kept beside it";
+    EXPECT_FALSE(TurnAt(turns, 1).has_value());
 
-    EXPECT_EQ(*TurnBetween(turns, newest, newest), Quatf::Identity());
-    EXPECT_FALSE(TurnBetween(turns, newest, newest - 1).has_value()) << "a serial the entity never reached";
+    EXPECT_EQ(*AimTurnBetween(turns, newest, newest), Quatf::Identity());
+    EXPECT_FALSE(AimTurnBetween(turns, newest, newest - 1).has_value()) << "a serial the entity never reached";
 }
 
 TEST(RelocationTurns, ARelocationRecordsItsTurnUnderTheSerialItAdvancedTo)
@@ -967,6 +1033,17 @@ TEST(RelocationTurns, ARelocationRecordsItsTurnUnderTheSerialItAdvancedTo)
     ASSERT_EQ(turns.Count, 1u);
     EXPECT_EQ(turns.Serials.Values[0], host.Serial());
     EXPECT_EQ(turns.Rotations.Values[0], turn.Mapping.Rotation);
+    EXPECT_EQ(turns.AimRotations.Values[0], turn.Mapping.Rotation) << "unless it is told of another";
+
+    RigidRelocation tilting = turn;
+    tilting.Mapping.Rotation = Quatf::FromAxisAngle(Vec3d::Right(), 1.0f);
+    tilting.AimRotation = turn.Mapping.Rotation;
+    const float yaw = host.Yaw();
+    ASSERT_EQ(RelocateEntity(world, host.Pawn, tilting).Outcome, RelocationOutcome::Relocated);
+    EXPECT_EQ(turns.Rotations.Values[1], tilting.Mapping.Rotation);
+    EXPECT_EQ(turns.AimRotations.Values[1], *tilting.AimRotation);
+    EXPECT_NEAR(host.Yaw(), yaw + 0.5f, 1e-6f) << "the look turns by its own";
+    EXPECT_EQ(host.Reader().TryGetResource<FrameRelocations>()->All().back().AimRotation, *tilting.AimRotation);
 }
 
 TEST(CommandsAcrossARelocation, TheAuthorityCarriesAnAimThroughTheRelocationsItMissed)
@@ -1035,7 +1112,7 @@ TEST(CommandsAcrossARelocation, TheWireNamesTheConfirmedFrame)
     sampled.Serial = 4;
     sampled.Yaw = 1.0f;
     sampled.ConfirmedSerial = 3;
-    sampled.TurnSinceConfirmed = Quatf::FromAxisAngle(Vec3d::Up(), 0.25f);
+    sampled.AimTurnSinceConfirmed = Quatf::FromAxisAngle(Vec3d::Up(), 0.25f);
     const NetCommandRecord record = WireRecordOf(sampled);
     EXPECT_EQ(record.Serial, 3u);
     EXPECT_FLOAT_EQ(record.Yaw, 0.75f);
@@ -1057,7 +1134,7 @@ TEST(CommandsAcrossARelocation, AnAimFramedAcrossTiltedCrossingsPointsWhereThePl
         for (std::uint32_t serial = 1; serial <= most; ++serial)
         {
             const Quatf& turn = turns[serial - 1];
-            RecordRelocationTurn(all, serial, turn);
+            RecordRelocationTurn(all, serial, { .Rotation = turn, .AimRotation = turn });
             if (serial <= hostAt)
                 (void)RelocateEntity(host.Entities(), host.Pawn,
                                      RigidRelocation{ .Mapping = Transform3f{ Vec3d::Zero(), turn, Vec3d::One() } });
@@ -1074,11 +1151,11 @@ TEST(CommandsAcrossARelocation, AnAimFramedAcrossTiltedCrossingsPointsWhereThePl
                         sampled.Pitch = pitch;
                         sampled.Serial = ownerAt;
                         sampled.ConfirmedSerial = confirmed;
-                        sampled.TurnSinceConfirmed = *TurnBetween(all, confirmed, ownerAt);
+                        sampled.AimTurnSinceConfirmed = *AimTurnBetween(all, confirmed, ownerAt);
                         host.Feed(tick, sampled);
 
-                        const Quatf between = ownerAt <= hostAt ? *TurnBetween(all, ownerAt, hostAt)
-                                                                : TurnBetween(all, hostAt, ownerAt)->Conjugate();
+                        const Quatf between = ownerAt <= hostAt ? *AimTurnBetween(all, ownerAt, hostAt)
+                                                                : AimTurnBetween(all, hostAt, ownerAt)->Conjugate();
                         const AimAngles free = TurnAim({ yaw, pitch }, between).Aim;
                         const LookOrientation limits;
                         const AimAngles got = host.Aim();

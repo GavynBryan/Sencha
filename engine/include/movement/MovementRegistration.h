@@ -72,9 +72,9 @@ void RegisterMovementComponents(World& world);
 
 // The registries a module's vocabulary hook declares into, and nothing that
 // simulates: the ability kit's, the movement tags, and the locomotion mode
-// registry with its built-in modes. Idempotent. The runtime installs this
-// before it calls the hook, and every editor World installs it before it
-// replays the hook, so a name declared in one is a name declared in all.
+// registry with its built-in modes. Idempotent. Every editor World installs it
+// before it replays the hook. The runtime does not, as movement is a game's to
+// take up: one whose content names a movement tag calls this first in the hook.
 void InstallMovementVocabulary(World& world);
 
 void RegisterMovementRelocation(World& world);

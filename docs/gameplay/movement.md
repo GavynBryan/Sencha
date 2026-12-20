@@ -105,8 +105,8 @@ A locomotion mode is a **registration, not a type**
 (`engine/include/movement/LocomotionMode.h`). Registering mints two gameplay
 tags — `movement.mode.<name>` (active) and `movement.request.<name>` — and
 optionally binds a session component whose add/remove the registry owns. A game
-module adds a mode without touching any engine system; `Free` and `Swim` are the
-built-ins.
+module adds a mode without touching any engine system. `Free`, `Swim` and `Seated`,
+in which something else places the character (`seats.md`), are built in.
 
 ```cpp
 LocomotionModeRegistry& modes = world.GetResource<LocomotionModeRegistry>();

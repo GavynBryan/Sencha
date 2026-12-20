@@ -63,8 +63,8 @@ to the camera is a line of sight continued through the first aperture it enters
 (`ContinueThroughLinks` with `LinkEntry::Sight`), so just after the body crosses,
 the camera stands on the side it came from and looks through the aperture at
 it; as the body walks on the boom stops reaching back and the camera follows it
-over. When the body's `RelocationSerial` changes, the orbit's yaw takes the
-relocation's turn about world up (`FollowRelocations`), read from the body's
+over. When the body's `RelocationSerial` changes, the orbit's yaw and pitch turn as the
+body's own aim would (`FollowRelocations`), read from the body's
 `RelocationTurns` when it carries them and otherwise from the frame's
 `FrameRelocations`, so a held stick keeps pushing the way it pushed. Steering
 takes the turn at the head of its tick, and the camera draws the boom in the
@@ -242,9 +242,14 @@ at the end.
   carries what is left across, whether it was recorded or told of.
 - **Where it ends up** is wherever the game's camera system places the camera, so nothing
   here knows of an aim or its limits. The difference is taken off the first place drawn
-  past the plane. For a camera that looks along a turned aim the view only rolls about what
-  it looks at, and pitches by what the limit took. A pitch the player makes in that one
+  past the plane. A pitch the player makes in that one
   frame is eased in with it; after that their input moves the view as ever.
+- **What it looks like** depends on how the link turns the aim (`docs/gameplay/relocation.md`,
+  "Aim"). Out of a wall after falling into a floor, the view only rolls about what it looks at, and
+  pitches by what the limit took. Into a wall, out of a floor or a ceiling, it turns exactly a quarter
+  turn about one level axis, the one the link tilted the world about, whichever way the player looked:
+  it goes in level, is drawn looking at the ceiling or the floor as the link carries it, and
+  comes down or up to level. It never spins.
 - **The eye** starts where the link carried it, behind the exit by up to its height over
   the centre, and is drawn through the opening until it is past the plane
   (`docs/renderer/linked-views.md`, "Choosing views"). What the body was moved by to find

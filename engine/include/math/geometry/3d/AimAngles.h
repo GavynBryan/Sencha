@@ -30,5 +30,9 @@ struct TurnedAim
 // (docs/gameplay/relocation.md, "Aim").
 [[nodiscard]] TurnedAim TurnAim(const AimAngles& aim, const Quatf& rotation, const PitchLimits& limits = {});
 
+// What turns an aim going through an opening whose front faces `entryNormal` and that carries the world by
+// `rotation`, by how upright the opening stands (docs/gameplay/relocation.md, "What turns an aim through a link").
+[[nodiscard]] Quatf AimRotationThrough(const Quatf& rotation, const Vec3d& entryNormal, const Vec3d& up);
+
 // The aim TurnAim carries back to `turned` by `rotation`, whole turns of yaw included.
 [[nodiscard]] AimAngles AimBeforeTurn(const AimAngles& turned, const Quatf& rotation);

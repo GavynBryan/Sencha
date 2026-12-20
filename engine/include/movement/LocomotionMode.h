@@ -17,6 +17,9 @@
 
 class GameplayTagRegistry;
 
+// The mode of a character that something else places, such as its seat.
+inline constexpr std::string_view kSeatedMode = "movement.mode.seated";
+
 struct LocomotionModeEntry
 {
     LocomotionModeId Id{};

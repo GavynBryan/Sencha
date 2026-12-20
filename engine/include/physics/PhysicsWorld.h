@@ -16,6 +16,7 @@
 #include <physics/PhysicsConstraintTypes.h>
 #include <physics/PhysicsContacts.h>
 #include <physics/PhysicsTypes.h>
+#include <physics/VehicleTypes.h>
 #include <world/WorldGravity.h>
 
 //=============================================================================
@@ -70,6 +71,8 @@ struct BodyDesc
     BodyMotion Motion = BodyMotion::Static;
     CollisionLayer Layer = CollisionLayer::Moving;
     float Mass = 1.0f;
+    // Of a dynamic body: where it balances, from its shape's own centre, in the body's space.
+    Vec3d CenterOfMassOffset = Vec3d::Zero();
     bool IsTrigger = false;
     uint64_t UserData = 0;
 
@@ -210,10 +213,12 @@ public:
 
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
 
-    // The triangles of every solid static body's shape that may meet `box`, in
-    // world space, each with its body's entity, appended to `out`. Whole
-    // triangles: some reach outside the box. Local collision sets are not read.
-    void CollectStaticTriangles(const Aabb3d& box, SourcedTriangles& out) const;
+    // The triangles of every solid static body's shape that may meet the world
+    // box `box`, as offsets from `origin`, each with its body's entity, appended
+    // to `out`. An origin near the box keeps what storing them far from the
+    // world's origin would round away. Whole triangles: some reach outside the
+    // box. Local collision sets are not read.
+    void CollectStaticTriangles(const Aabb3d& box, const Vec3d& origin, SourcedTriangles& out) const;
     // Limit on the boxes TakeStaticChanges holds between two takes; past it a
     // change is merged into the last box, which only ever makes the log coarser.
     static constexpr std::size_t MaxStaticChangeBoxes = 1024;
@@ -250,11 +255,26 @@ public:
     // for any other constraint.
     [[nodiscard]] float GetJointPosition(PhysicsConstraintId id) const;
     // Solves the constraints listed, among themselves, in the order listed. Each takes a place one of
-    // them held, so those not listed keep theirs. Joints are ordered among joints and driven poses
-    // among driven poses: a pose is always solved after every joint, listed with them or not. Wakes nothing.
+    // them held, so those not listed keep theirs. Each kind is ordered among itself: vehicles are always
+    // solved before every joint and driven poses after, listed with them or not. Wakes nothing.
     void OrderConstraints(std::span<const PhysicsConstraintId> constraints);
     // The joints the last step broke, in the order they are solved. Valid until the next step.
     [[nodiscard]] std::span<const BrokenConstraint> BrokenConstraints() const;
+
+    // Vehicles (docs/physics/vehicles.md). RemoveConstraint takes one off its chassis. Refused, with an
+    // assert, for a chassis that cannot carry one and a description FaultOf finds fault with.
+    [[nodiscard]] PhysicsConstraintId AddWheeledVehicle(const WheeledVehicleDesc& desc);
+    [[nodiscard]] PhysicsConstraintId AddTrackedVehicle(const TrackedVehicleDesc& desc);
+    // A live dynamic body that is no vehicle's chassis yet.
+    [[nodiscard]] bool CanCarryVehicle(PhysicsBodyId chassis) const;
+    // What it is driven with from the next step on, until given others. The only way one is driven.
+    // Different ones wake it; the same ones do nothing, so it can be parked with its handbrake on.
+    void ApplyVehicleControls(PhysicsConstraintId id, const VehicleControls& controls);
+    // With the chassis's pose and velocities and the same controls, all that its next step starts from.
+    [[nodiscard]] SavedVehicleState SaveVehicleState(PhysicsConstraintId id) const;
+    // False, with nothing changed, for a state that this vehicle could not have been in. Wakes it.
+    bool RestoreVehicleState(PhysicsConstraintId id, const SavedVehicleState& state);
+    [[nodiscard]] VehicleReading ReadVehicle(PhysicsConstraintId id) const;
 
     // Refused, with an assert, for a follower that is not a live dynamic body, a spring without a
     // frequency above zero, and a limit below zero. Adding one wakes the follower, and each step

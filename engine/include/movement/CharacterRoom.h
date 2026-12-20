@@ -5,6 +5,7 @@
 #include <physics/PhysicsTypes.h>
 
 #include <optional>
+#include <span>
 
 class PhysicsWorld;
 struct ApertureFrame;
@@ -18,6 +19,18 @@ struct CharacterController;
 // along world up.
 [[nodiscard]] bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
                                       const Vec3d& centre, StaticCollisionSource staticCollision);
+
+// Sorts places to try by how far they are from `centre`.
+void NearestFirst(std::span<Vec3d> candidates, const Vec3d& centre);
+
+// How far the capsule's centre stands off a plane it touches, its axis along `up`.
+[[nodiscard]] float CapsuleStandOff(const CharacterController& shape, const Vec3d& normal, const Vec3d& up);
+
+// Where the capsule stands at `place`, its centre moved along `up` by as much as its feet or head would
+// otherwise be in something. None without room, or where anything but `within` is between there and `from`.
+[[nodiscard]] std::optional<Vec3d> RoomToStepOut(const PhysicsWorld& physics, EntityId entity, EntityId within,
+                                                 const CharacterController& shape, const Vec3d& up, const Vec3d& from,
+                                                 const Vec3d& place, StaticCollisionSource around);
 
 // The nearest pose in front of the aperture's plane where the capsule has room against
 // `around`: straight out from `centre`, or pulled inside the rectangle it fits. Null physics

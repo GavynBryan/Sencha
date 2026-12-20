@@ -33,14 +33,14 @@ bool PeerCommandRuntime::Receive(PeerId peer, std::span<const std::byte> payload
     return true;
 }
 
-Quatf PeerCommandRuntime::TurnSinceCommand(const World& world, EntityId pawn, std::uint32_t commandSerial)
+Quatf PeerCommandRuntime::AimTurnSinceCommand(const World& world, EntityId pawn, std::uint32_t commandSerial)
 {
     const std::uint32_t serial = RelocationSerialOf(world, pawn);
     if (serial == commandSerial)
         return Quatf::Identity();
     const RelocationTurns* turns =
         world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(pawn) : nullptr;
-    const std::optional<Quatf> turn = turns != nullptr ? TurnBetween(*turns, commandSerial, serial) : std::nullopt;
+    const std::optional<Quatf> turn = turns != nullptr ? AimTurnBetween(*turns, commandSerial, serial) : std::nullopt;
     if (!turn)
     {
         ++RunAsSampled;
@@ -121,7 +121,7 @@ void PeerCommandRuntime::Feed(World& world, std::uint64_t tick)
         if (look == nullptr)
             return;
         const TurnedAim aim = TurnAim({ it->second.Yaw, it->second.Pitch },
-                                      TurnSinceCommand(world, entity, it->second.Serial),
+                                      AimTurnSinceCommand(world, entity, it->second.Serial),
                                       { look->MinPitch, look->MaxPitch });
         ApplyLook(*look, aim.Aim.Yaw, aim.Aim.Pitch);
     });

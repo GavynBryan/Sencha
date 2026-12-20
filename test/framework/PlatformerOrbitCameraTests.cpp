@@ -54,7 +54,8 @@ namespace
             const std::uint32_t serial = ++Entities.TryGet<RelocationSerial>(Entity)->Value;
             Entities.GetResource<FrameRelocations>().Record(FrameRelocation{ .Entity = Entity,
                                                                              .Serial = serial,
-                                                                             .Mapping = mapping });
+                                                                             .Mapping = mapping,
+                                                                             .AimRotation = mapping.Rotation });
         }
 
         World Entities;
@@ -171,12 +172,16 @@ TEST(PlatformerOrbitCamera, TheTurnIsReadFromTheBodysRingWhenItCarriesOne)
 {
     Body body;
     OrbitCameraState orbit;
+    const float pitch = orbit.Pitch;
     FollowRelocations(orbit, body.Entities, body.Entity);
     RelocationTurns turns;
-    RecordRelocationTurn(turns, 1, Quatf::FromAxisAngle(Vec3d::Up(), kQuarter));
+    const Quatf forAim = Quatf::FromAxisAngle(Vec3d::Up(), kQuarter);
+    const Quatf whole = Quatf::FromAxisAngle(Vec3d::Right(), kQuarter) * forAim;
+    RecordRelocationTurn(turns, 1, { .Rotation = whole, .AimRotation = forAim });
     body.Entities.AddComponent(body.Entity, turns);
     body.Entities.TryGet<RelocationSerial>(body.Entity)->Value = 1;
     FollowRelocations(orbit, body.Entities, body.Entity);
+    EXPECT_EQ(orbit.Pitch, pitch);
     EXPECT_NEAR(orbit.Yaw, kQuarter, 1e-5f) << "a reconcile's relocation is in the ring, not the frame's record";
 }
 

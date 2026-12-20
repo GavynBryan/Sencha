@@ -7,6 +7,7 @@
 
 PhysicsStepSystem::PhysicsStepSystem()
     : Bodies(Simulation)
+    , Vehicles(Simulation)
     , Joints(Simulation)
     , Buoyancy(Simulation)
     , CollisionSets(Simulation, Shapes)
@@ -46,6 +47,7 @@ void PhysicsStepSystem::Physics(PhysicsContext& ctx)
     // Before the sync, which makes bodies a level authored asleep: a change wakes only those already here.
     Simulation.SetGravity(GravityOf(ctx.Entities).Acceleration());
     Bodies.SyncToPhysics(ctx.Entities, ctx.Partitions, dt);
+    Vehicles.SyncToPhysics(ctx.Entities, ctx.Partitions);
     Joints.SyncToPhysics(ctx.Entities, ctx.Partitions, Bodies.BodySetVersion());
     Buoyancy.Apply(ctx.Entities, ctx.Partitions, dt);
     ReportBeyondReach();
@@ -53,6 +55,7 @@ void PhysicsStepSystem::Physics(PhysicsContext& ctx)
     Simulation.Step(dt, CollisionSteps);
     ReportCapacityFailures();
     Bodies.SyncFromPhysics(ctx.Entities, ctx.Partitions);
+    Vehicles.SyncFromPhysics(ctx.Entities, ctx.Partitions);
     Joints.SyncFromPhysics(ctx.Entities);
 }
 

@@ -18,3 +18,5 @@ inline void RegisterCameraComponents(ComponentRegistrar& registrar)
 {
     registrar.AddAll<CameraComponents>();
 }
+
+void RegisterCameraRelocation(World& world);

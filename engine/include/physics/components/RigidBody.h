@@ -58,6 +58,10 @@ RigidBody
     SENCHA_FIELD("buoyancy")
     SENCHA_TOOLTIP("How a dynamic body behaves in fluid: above 1 it floats, at 1 it neither rises nor sinks, below 1 it sinks.")
     float Buoyancy = kDefaultBodyBuoyancy;
+    SENCHA_FIELD("center_of_mass_offset")
+    SENCHA_LABEL("Centre of mass offset")
+    SENCHA_TOOLTIP("Metres from the collider's centre to where a dynamic body balances. Below zero in Y steadies a car or a tall crate.")
+    Vec3d CenterOfMassOffset = Vec3d::Zero();
 };
 
 template <>

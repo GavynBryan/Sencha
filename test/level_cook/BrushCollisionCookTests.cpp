@@ -139,10 +139,12 @@ public:
         EXPECT_EQ(Bodies.BodyCount(), 1u) << "a zone is one body";
     }
 
-    PhysicsBodyId Throw(const CollisionShape& shape, Vec3d from, Vec3d velocity, Quatf turned = Quatf::Identity())
+    PhysicsBodyId Throw(const CollisionShape& shape, Vec3d from, Vec3d velocity, Quatf turned = Quatf::Identity(),
+                        const Vec3d& centerOfMassOffset = Vec3d::Zero())
     {
         BodyDesc body;
         body.Shape = shape;
+        body.CenterOfMassOffset = centerOfMassOffset;
         body.Motion = BodyMotion::Dynamic;
         body.Layer = CollisionLayer::Moving;
         body.Position = from;
@@ -166,10 +168,11 @@ public:
 };
 
 // Rolls `shape`, lying along Z, along +X at 6 m/s until it has passed `to`; how high its centre got.
-float HighestRolling(LoadedCollision& level, const CollisionShape& shape, Vec3d from, float to)
+float HighestRolling(LoadedCollision& level, const CollisionShape& shape, Vec3d from, float to,
+                     const Vec3d& centerOfMassOffset)
 {
-    const PhysicsBodyId ball =
-        level.Throw(shape, from, { 6, 0, 0 }, Quatf::FromAxisAngle(Vec3d{ 1, 0, 0 }, std::numbers::pi_v<float> / 2));
+    const Quatf lying = Quatf::FromAxisAngle(Vec3d{ 1, 0, 0 }, std::numbers::pi_v<float> / 2);
+    const PhysicsBodyId ball = level.Throw(shape, from, { 6, 0, 0 }, lying, centerOfMassOffset);
     float highest = 0.0f, reached = from.X;
     for (int tick = 0; tick < 180 && reached < to; ++tick)
     {
@@ -217,8 +220,12 @@ TEST_F(BrushCollisionCookTest, ARoundBodyRollsFlatAcrossBrushAndCellSeams)
             constexpr float radius = 0.15f;
             for (const CollisionShape& roller :
                  { CollisionShape::MakeSphere(radius), CollisionShape::MakeCapsule(radius, 0.3f) })
-                EXPECT_LT(HighestRolling(level, roller, { out + 0.5f, radius, 2.2f }, out + 6.5f), radius + 1.5e-3f)
-                    << "it hopped";
+                // Further off its middle than a millimetre, the weight of one this fast lifts it off a slab too.
+                for (const float lopsided : { 0.0f, 1.0e-3f })
+                    EXPECT_LT(HighestRolling(level, roller, { out + 0.5f, radius, 2.2f }, out + 6.5f,
+                                             Vec3d(lopsided, 0.0f, 0.0f)),
+                              radius + 1.5e-3f)
+                        << "it hopped, its weight " << lopsided << " m off its middle";
         }
 }
 
