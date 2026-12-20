@@ -8,7 +8,7 @@
 
 // Metres: a quarter of a surface's cell unless its author changed it, so that waves too short for its
 // corners to follow average away.
-const float RIPPLE_HEIGHT_SPREAD = 0.0625;
+const float RIPPLE_HEIGHT_SPREAD = 0.125;
 
 vec2 PlaceOnRippleMap(vec3 position)
 {

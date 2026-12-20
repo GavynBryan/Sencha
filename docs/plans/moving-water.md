@@ -22,7 +22,7 @@ go along their `velocity`.
 
 ## 3. A surface that rises and falls
 
-- **The grid.** `fluid_volume` gains `surface_cell`, metres, 0.25 by default and 0 for one flat face. The cook cuts the
+- **The grid.** `fluid_volume` gains `surface_cell`, metres, 0.5 by default and 0 for one flat face. The cook cuts the
   face along world-aligned lines, so volumes set side by side meet vertex to vertex. Past 65536 cells it takes larger
   cells and warns.
 - **Height.** The ripple map holds the rings' height beside their lean. A vertex shader of the fluid's own moves the
