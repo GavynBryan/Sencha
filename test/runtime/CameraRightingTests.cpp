@@ -1,6 +1,7 @@
 // A view whose rig crosses a link that tilts world up is drawn where the link carried
 // it and eases upright: docs/gameplay/camera.md, "Righting".
 
+#include "../support/AimThroughLink.h"
 #include "../support/LinkedZonesFixture.h"
 
 #include <camera/CameraRightingState.h>
@@ -34,6 +35,7 @@
 #include <utility>
 #include <vector>
 
+using namespace aim_through_link;
 using namespace linked_zones;
 
 namespace
@@ -482,7 +484,7 @@ namespace
 {
 // What a snapshot and its reconcile leave of a crossing made elsewhere: the pose, the aim, the serial
 // and the turn, no record, and a history that takes the new pose at the next capture.
-void ReconcileThrough(Traveller& traveller, const Transform3f& mapping, const Quatf& aimRotation)
+void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& mapping, const Quatf& aimRotation)
 {
     World& world = traveller.Entities();
     if (!world.HasComponent<RelocationTurns>(traveller.Pawn))
@@ -507,54 +509,85 @@ void ReconcileThrough(Traveller& traveller, const Transform3f& mapping, const Qu
 
 void ReconcileThrough(Traveller& traveller, const Transform3f& mapping)
 {
-    ReconcileThrough(traveller, mapping, mapping.Rotation);
+    ReconcileThroughWithAim(traveller, mapping, mapping.Rotation);
 }
 
-// Backing in and walking in, up to 30 degrees to a side, looking from far down to far up.
-std::vector<AimAngles> AimsIntoAWall()
+// What the drawn view's lean was at one frame after a crossing, and how long after it.
+struct LeanSample
 {
-    std::vector<AimAngles> aims;
-    for (const float heading : { 0.0f, 180.0f })
-        for (const float side : { -30.0f, -15.0f, 0.0f, 15.0f, 30.0f })
-            for (float pitch = -60.0f; pitch <= 60.0f; pitch += 10.0f)
-                aims.push_back({ ToRadians(heading + side), ToRadians(pitch) });
-    return aims;
-}
+    double Elapsed = 0.0;
+    ViewLean Lean;
+};
 
-// The drawn view goes a quarter turn about one level axis and stops there, `startedAt` on the presentation clock.
-void ExpectAQuarterTurnToLevel(Traveller& traveller, double startedAt)
+constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
+constexpr double kRightingSeconds = CameraRightingSettings{}.Seconds;
+constexpr double kWatchedSeconds = kRightingSeconds + 0.05;
+// A lean turned less than this has no axis worth reading.
+constexpr float kTurnWithAnAxis = 0.05f;
+constexpr float kMostSpinAboutUp = 5e-3f;
+constexpr float kMostWanderOfTheAxis = 2e-2f;
+
+// Draws four frames to every tick until a little past the time the view takes to right itself, `startedAt`
+// on the presentation clock.
+std::vector<LeanSample> LeansAfterCrossing(Traveller& traveller, double startedAt)
 {
-    constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
     constexpr int kFramesPerTick = 4;
-    const LookOrientation& look = traveller.Look();
-    const Quatf settled = Quatf::FromPitchYawRoll(look.Pitch, look.Yaw, 0.0f);
-    EXPECT_NEAR(AngleBetween(traveller.Lean().Turn, Quatf::Identity()), kQuarter, 2e-3f);
-
-    float left = kQuarter + 1e-3f;
-    std::optional<Vec3d> about;
-    while (traveller.Ticks * kDt < startedAt + 0.35)
+    std::vector<LeanSample> samples;
+    while (traveller.Ticks * kDt < startedAt + kWatchedSeconds)
     {
         traveller.Tick();
         for (int frame = 0; frame < kFramesPerTick; ++frame)
         {
             const double alpha = (frame + 0.5) / kFramesPerTick;
             (void)traveller.Draw(alpha);
-            const ViewLean lean = traveller.Lean();
-            const double elapsed = (static_cast<double>(traveller.Ticks - 1) + alpha) * kDt - startedAt;
-            EXPECT_EQ(lean.IsSettled(), elapsed >= 0.3) << elapsed << " s after the plane";
-            const float turn = AngleBetween(lean.Turn, Quatf::Identity());
-            EXPECT_LE(turn, left + 1e-4f);
-            left = turn;
-            if (turn < 0.05f)
-                continue;
-            const Vec3d inView = Vec3d(lean.Turn.X, lean.Turn.Y, lean.Turn.Z).Normalized()
-                * (lean.Turn.W < 0.0f ? -1.0f : 1.0f);
-            const Vec3d axis = settled.RotateVector(inView);
-            about = about.value_or(axis);
-            EXPECT_NEAR(axis.Y, 0.0f, 5e-3f) << "the view spins";
-            EXPECT_LT((axis - *about).Magnitude(), 2e-2f);
+            samples.push_back({ (static_cast<double>(traveller.Ticks - 1) + alpha) * kDt - startedAt,
+                                traveller.Lean() });
         }
     }
+    return samples;
+}
+
+// The lean starts a quarter turn from level and only shrinks, and is settled once the righting time is up.
+void ExpectTheLeanFallsFromAQuarterTurnAndSettlesOnTime(const std::vector<LeanSample>& samples)
+{
+    float turnRemaining = kQuarter + 1e-3f;
+    for (const LeanSample& sample : samples)
+    {
+        EXPECT_EQ(sample.Lean.IsSettled(), sample.Elapsed >= kRightingSeconds)
+            << sample.Elapsed << " s after the plane";
+        const float turn = AngleBetween(sample.Lean.Turn, Quatf::Identity());
+        EXPECT_LE(turn, turnRemaining + 1e-4f);
+        turnRemaining = turn;
+    }
+}
+
+// The lean turns about one level axis of the settled view, so the view pitches and never spins.
+void ExpectTheLeanTurnsAboutOneLevelAxis(const std::vector<LeanSample>& samples, const Quatf& settledView)
+{
+    std::optional<Vec3d> about;
+    for (const LeanSample& sample : samples)
+    {
+        const Quatf& turn = sample.Lean.Turn;
+        if (AngleBetween(turn, Quatf::Identity()) < kTurnWithAnAxis)
+            continue;
+        const Vec3d inView = Vec3d(turn.X, turn.Y, turn.Z).Normalized() * (turn.W < 0.0f ? -1.0f : 1.0f);
+        const Vec3d axis = settledView.RotateVector(inView);
+        about = about.value_or(axis);
+        EXPECT_NEAR(axis.Y, 0.0f, kMostSpinAboutUp) << "the view spins";
+        EXPECT_LT((axis - *about).Magnitude(), kMostWanderOfTheAxis);
+    }
+}
+
+// The drawn view goes a quarter turn about one level axis and stops there, `startedAt` on the presentation clock.
+void ExpectAQuarterTurnToLevel(Traveller& traveller, double startedAt)
+{
+    const LookOrientation& look = traveller.Look();
+    const Quatf settledView = Quatf::FromPitchYawRoll(look.Pitch, look.Yaw, 0.0f);
+    EXPECT_NEAR(AngleBetween(traveller.Lean().Turn, Quatf::Identity()), kQuarter, 2e-3f);
+
+    const std::vector<LeanSample> samples = LeansAfterCrossing(traveller, startedAt);
+    ExpectTheLeanFallsFromAQuarterTurnAndSettlesOnTime(samples);
+    ExpectTheLeanTurnsAboutOneLevelAxis(samples, settledView);
     EXPECT_TRUE(traveller.Lean().IsSettled());
 }
 } // namespace
@@ -562,7 +595,7 @@ void ExpectAQuarterTurnToLevel(Traveller& traveller, double startedAt)
 TEST(CameraRighting, ThroughAWallTheViewPitchesAQuarterTurnAndNeverSpins)
 {
     for (const Passage& passage : { WallToFloor(), WallToCeiling() })
-        for (const AimAngles& aim : AimsIntoAWall())
+        for (const AimAngles& aim : AimsAround({ 0.0f, 180.0f }))
         {
             SCOPED_TRACE(::testing::Message() << passage << ", yaw " << ToDegrees(aim.Yaw) << ", pitch "
                                               << ToDegrees(aim.Pitch));
@@ -580,7 +613,7 @@ TEST(CameraRighting, ThroughAWallTheViewPitchesAQuarterTurnAndNeverSpins)
 TEST(CameraRighting, ThroughAWallNotCrossedHereTheViewPitchesAQuarterTurnAndNeverSpins)
 {
     for (const Passage& passage : { WallToFloor(), WallToCeiling() })
-        for (const AimAngles& aim : AimsIntoAWall())
+        for (const AimAngles& aim : AimsAround({ 0.0f, 180.0f }))
         {
             SCOPED_TRACE(::testing::Message() << passage << ", yaw " << ToDegrees(aim.Yaw) << ", pitch "
                                               << ToDegrees(aim.Pitch));
@@ -588,8 +621,7 @@ TEST(CameraRighting, ThroughAWallNotCrossedHereTheViewPitchesAQuarterTurnAndNeve
             traveller.Tick();
             const PresentedView before = traveller.Draw(1.0);
             const ResolvedLink door = traveller.Door();
-            ReconcileThrough(traveller, door.AToB,
-                             AimRotationThrough(door.AToB.Rotation, door.FrameA.Normal, Vec3d::Up()));
+            ReconcileThroughWithAim(traveller, door.AToB, AimRotationOf(door, DockSide::A));
             CaptureWorldTransformHistory(traveller.Entities(), traveller.Partitions, false);
             const PresentedView after = traveller.Draw(1.0);
             ExpectSameView(after.Pose, door.AToB * before.Pose, 2e-3f, 2e-3f);

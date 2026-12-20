@@ -19,6 +19,7 @@ namespace LinkCrossingTest
     inline constexpr float kHalfWidth = 1.0f;
     inline constexpr float kHalfHeight = 1.5f;
     inline constexpr float kDefaultRise = WorldLink{}.MinimumExitRise;
+    inline constexpr float kHallX = 40.0f;
 
     inline const Quatf kOutOfAFloor = Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(90.0f));
     inline const Quatf kOutOfACeiling = Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(-90.0f));
@@ -51,22 +52,25 @@ namespace LinkCrossingTest
         friend bool operator==(const MotionTrace&, const MotionTrace&) = default;
     };
 
-    // Two apertures of one size, the room's at the origin and the hall's at (40, y, 0), and a floor under each.
+    // Two apertures of one size, the room's at the origin and the hall's at (kHallX, y, 0), and a floor under each.
     struct LinkedOpenings : LinkCrossingHost
     {
         LinkedOpenings(const Quatf& room, const Quatf& hall, float hallHeight, float rise)
         {
             (void)AddStaticBox(Physics, Vec3d(12.0f, 0.25f, 12.0f), Vec3d(0.0f, -0.25f, 0.0f));
-            (void)AddStaticBox(Physics, Vec3d(12.0f, 0.25f, 12.0f), Vec3d(40.0f, -0.25f, 0.0f));
+            (void)AddStaticBox(Physics, Vec3d(12.0f, 0.25f, 12.0f), Vec3d(kHallX, -0.25f, 0.0f));
             const Vec2d mouth{ kHalfWidth, kHalfHeight };
             Import(kRoom, ApertureFacing(kRoomAperture, Vec3d::Zero(), room, mouth));
-            Import(kHall, ApertureFacing(kHallAperture, Vec3d{ 40.0f, hallHeight, 0.0f }, hall, mouth));
+            Import(kHall, ApertureFacing(kHallAperture, Vec3d{ kHallX, hallHeight, 0.0f }, hall, mouth));
             WorldLink link = LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture);
             link.MinimumExitRise = rise;
             EntityBuildPackage links;
             EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), link));
             ImportLinks(links);
         }
+
+        // Where a walker stands `away` metres from the hall's wall and `along` it.
+        static Vec3d AtTheWall(float away, float along) { return Vec3d{ kHallX - away, kStanding + 0.02f, along }; }
 
         // Looking along +X, at the hall's wall.
         EntityId Walker(const Vec3d& centre, const Vec3d& velocity = Vec3d::Zero())
@@ -122,17 +126,26 @@ namespace LinkCrossingTest
         explicit WallToFloor(float rise = kDefaultRise)
             : LinkedOpenings(kOutOfAFloor, kOutOfAWall, kHalfHeight, rise)
         {
-            (void)AddStaticBox(Physics, Vec3d(0.1f, 8.0f, 8.0f), Vec3d(40.1f, 4.0f, 0.0f));
+            (void)AddStaticBox(Physics, Vec3d(0.1f, 8.0f, 8.0f), Vec3d(kHallX + 0.1f, 4.0f, 0.0f));
         }
 
-        EntityId WalkerAtTheWall(float away) { return Walker(Vec3d{ 40.0f - away, kStanding + 0.02f, 0.1f }); }
+        EntityId WalkerAtTheWall(float away) { return Walker(AtTheWall(away, 0.1f)); }
 
-        // The stick held from `away` metres until it stands in the room, has gone back, or time is up.
+        // The stick held until the walker stands in the room, has gone back through, or time is up.
         void WalkIn(EntityId walker, const Walk& walk)
         {
-            const auto arrived = [&] { return Crossings(walker) == 2 || (Crossings(walker) == 1 && Stands(walker)); };
-            for (int tick = 0; tick < 400 && !arrived(); ++tick)
+            const auto settled = [&] { return Crossings(walker) == 2 || (Crossings(walker) == 1 && Stands(walker)); };
+            for (int tick = 0; tick < 400 && !settled(); ++tick)
                 Step(walker, walk);
+        }
+    };
+
+    // The hall's opening stands in a wall and the room's lies in its ceiling.
+    struct WallToCeiling : LinkedOpenings
+    {
+        explicit WallToCeiling(float rise = kDefaultRise)
+            : LinkedOpenings(kOutOfACeiling, kOutOfAWall, kHalfHeight, rise)
+        {
         }
     };
 }
