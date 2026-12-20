@@ -13,6 +13,7 @@
 #include <render/StaticMeshComponent.h>
 #include <render/extract/LightImageExtraction.h>
 #include <render/extract/RenderViewExtraction.h>
+#include <render/pass/MeshForwardPass.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/static_mesh/StaticMeshCache.h>
 #include <world/RuntimeWorld.h>
@@ -338,6 +339,47 @@ TEST(LightImageExtraction, ALinkThatDoesNotCarryLiveLightGivesNoViewAnImage)
     rooms.Links[0].CarriesLiveLight = true;
     (void)rooms.Extract(LinkedViewSettings{ .MaxViews = 1 });
     EXPECT_EQ(rooms.Views[1].Lights.LightImageCount, 1u);
+}
+
+// The mesh pass builds the light image pipelines when this flag is set, ahead of the first image.
+TEST(LightImageExtraction, ImagesMayAppearWhileALinkIsSetToCarryLightWhetherOrNotOneDoes)
+{
+    LitRooms rooms;
+    const RenderLightSet& lights = rooms.Extract();
+    EXPECT_TRUE(lights.LightImagesMayAppear);
+    EXPECT_EQ(lights.LightImageCount, 0u);
+
+    (void)rooms.Extract({ .MaxViews = 0 }, 0);
+    EXPECT_FALSE(lights.LightImagesMayAppear) << "render.light_images.max at 0 allows no image";
+
+    rooms.Links[0].CarriesLiveLight = false;
+    (void)rooms.Extract();
+    EXPECT_FALSE(lights.LightImagesMayAppear);
+
+    rooms.Links[0].CarriesLiveLight = true;
+    (void)rooms.Extract();
+    EXPECT_TRUE(lights.LightImagesMayAppear);
+    rooms.Links.clear();
+    (void)rooms.Extract();
+    EXPECT_FALSE(lights.LightImagesMayAppear) << "the link that carried light has gone";
+}
+
+TEST(LightImagePipelines, AreNeededOnceAnImageMayAppearButUsedOnlyWhenOneIsDrawn)
+{
+    LitRooms rooms;
+    rooms.Links[0].CarriesLiveLight = false;
+    EXPECT_FALSE(NeedsLightImageFamily(rooms.Extract()));
+
+    rooms.Links[0].CarriesLiveLight = true;
+    EXPECT_TRUE(NeedsLightImageFamily(rooms.Extract()));
+    EXPECT_EQ(LightImageVariantOf(rooms.Views.Main().Lights), 0u) << "no light is near the link yet";
+
+    rooms.Light(kRoom, kInFrontOfRoomEnd);
+    EXPECT_EQ(LightImageVariantOf(rooms.Extract()), 1u);
+
+    RenderLightSet filledByHand;
+    filledByHand.LightImageCount = 1;
+    EXPECT_TRUE(NeedsLightImageFamily(filledByHand)) << "an image drawn unannounced still gets its pipelines";
 }
 
 TEST(LightImageExtraction, OfTwoLinksOnlyTheOneThatCarriesLiveLightCarriesIt)
