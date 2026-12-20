@@ -26,6 +26,29 @@ scope and the 99th percentiles.
 - **A sleeping body costs a look-up**, 37 ns, which the plan had hoped to be nothing.
 - **Not measured:** a Loss Function water level, the surface by how many rings are on it, and replayed swim ticks.
 
+## Moving water
+
+The four steps of [moving-water.md](../../moving-water.md), measured the same way on 2026-12-20. The surface is
+`levels/golden_fluid` from above, and the pool is the fps template's with crates dropped in it.
+
+| What | Measured | Limit |
+|---|---|---|
+| Simulating and drawing the waves' map, median | 0.087 ms | 0.15 |
+| The same, 99th percentile | 0.13 ms | 0.25 |
+| Surface with refraction, not cut | 1.72 ms | |
+| Cut into cells of 1 m | 1.82 ms | 1.87 |
+| Cells of 0.5 m, the default | 1.93 ms | 1.87 |
+| Cells of 0.25 m, as first planned | 2.24 ms | 1.87 |
+| Three splashes at once, the eye in one, at their peak | 0.25 ms | 0.10 for one |
+| The same without soft edges | 0.17 ms | |
+| The same without soft edges or light | 0.17 ms | |
+
+- **A finer grid costs by its small triangles.** Far off they are a few pixels wide, and pixels along their edges are
+  shaded twice. So the default cell is 0.5 m rather than 0.25 as first planned, and is 0.06 ms over the limit. A wave is a metre
+  or more long, and the light on it is worked out per pixel, so the picture did not change to the eye.
+- **Lighting a splash costs nothing that can be measured**, as it is done at the corners.
+- **The surface's shader still runs on 16 pixels at a time.**
+
 ## Again
 
 The surface is `levels/golden_fluid` in the render host, immediate present, `render.profile.mode capture`, with
