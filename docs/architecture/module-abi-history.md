@@ -3258,3 +3258,11 @@ A local collision set's two floors meet at the aperture's plane, where 2 cm was 
 offsets from the near one's. `CutTrianglesBehindAperture` is gone for `CutTrianglesAtAperture`, which takes
 an `ApertureCut`, and `ClipTrianglesClearOf` is new. `ApertureTolerance::CollisionCut` keeps its value and
 now bounds only the wall an aperture is set on. No save, scene, wire or cooked format changes.
+
+## v146
+
+`RenderLightSet` gains a trailing `LightImagesMayAppear`, cleared by `Reset`, so `RenderLightSet` and
+`RenderViewFrame` change size. Extraction sets it on the main view while an active link carries live light and
+`render.light_images.max` allows images, and `MeshForwardPass` then builds its light image pipelines on that
+frame, not when the first image is drawn. A module that fills in a view's lights itself leaves the flag false,
+and its pipelines are built with the first image, as before. Save, scene, cooked and wire formats are unchanged.

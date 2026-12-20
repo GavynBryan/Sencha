@@ -40,6 +40,9 @@ struct RenderLightSet
     // Lights carried through links; they take no slot in Lights.
     std::uint32_t LightImageCount = 0;
     GpuLightImage LightImages[kMaxLightImages];
+    // Main view only: the mesh pass builds the light image pipelines by it before any view draws an image.
+    // True while an active link carries live light and render.light_images.max is above 0.
+    bool LightImagesMayAppear = false;
 
     void Reset()
     {
@@ -48,6 +51,7 @@ struct RenderLightSet
         PointShadowCount = 0;
         ProbeVolumeCount = 0;
         LightImageCount = 0;
+        LightImagesMayAppear = false;
     }
 
     bool AddProbeVolume(const GpuProbeVolume& volume)
