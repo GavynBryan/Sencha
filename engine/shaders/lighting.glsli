@@ -43,10 +43,23 @@ float ResolveFilteredShadowVisibility(
 {
     if (pushData.ReceiveShadows == 0u)
         return 1.0;
-    float filteredVisibility = light.Type == 0u
-        ? SamplePointShadow(light.ShadowIndex, worldPosition, geometricNormal)
-        : SampleSpotShadow(light.ShadowIndex, worldPosition, geometricNormal);
-    return mix(1.0, filteredVisibility, clamp(frame.ShadowDarkness, 0.0, 1.0));
+    float visibility = light.Type == 0u
+        ? SamplePointShadowFiltered(light.ShadowIndex, worldPosition, geometricNormal)
+        : SampleSpotShadowFiltered(light.ShadowIndex, worldPosition, geometricNormal);
+    return mix(1.0, visibility, clamp(frame.ShadowDarkness, 0.0, 1.0));
+}
+
+// For a surface that hides a shadow's stepped edge some other way: a fifth of a point light's
+// samples, a ninth of a spot light's.
+float ResolveSingleShadowVisibility(
+    GpuLight light, vec3 worldPosition, vec3 geometricNormal)
+{
+    if (pushData.ReceiveShadows == 0u)
+        return 1.0;
+    float visibility = light.Type == 0u
+        ? SamplePointShadowSingle(light.ShadowIndex, worldPosition, geometricNormal)
+        : SampleSpotShadowSingle(light.ShadowIndex, worldPosition, geometricNormal);
+    return mix(1.0, visibility, clamp(frame.ShadowDarkness, 0.0, 1.0));
 }
 
 DirectLightTerms EvaluateDirectLight(

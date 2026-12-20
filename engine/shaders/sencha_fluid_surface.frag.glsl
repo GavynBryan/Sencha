@@ -25,6 +25,9 @@ const float SECOND_LAYER_SCALE = 2.7;
 const vec2 FIRST_DRIFT = vec2(0.83, 0.56);
 const vec2 SECOND_DRIFT = vec2(-0.47, 0.36);
 
+// How far down a shadow on it is read, so its ripples break the shadow's edge.
+const float SHADOW_METRES = 0.3;
+
 // The slopes over which a ring breaks into foam.
 const float BREAKS_FROM = 0.35;
 const float BREAKS_BY = 0.9;
@@ -95,13 +98,14 @@ SurfaceLight LightFromAbove(vec3 up, vec3 rippled, vec3 toEye)
 {
     float exponent = exp2(mix(11.0, 1.0, clamp(pushData.RoughnessFactor, 0.0, 1.0)));
     SurfaceLight result = SurfaceLight(AmbientToward(up), vec3(0.0));
+    vec3 shadowed = inWorldPos + (rippled - up * dot(rippled, up)) * SHADOW_METRES;
     uint count = min(frame.LightCount, MAX_LIGHTS);
     for (uint i = 0u; i < count; ++i)
     {
         GpuLight light = frame.Lights[i];
         CONTINUE_UNLESS_LIGHT_LIVE(light, false);
         CONTINUE_UNLESS_LIGHT_IN_RANGE(light, inWorldPos)
-        float visibility = ResolveFilteredShadowVisibility(light, inWorldPos, up);
+        float visibility = ResolveSingleShadowVisibility(light, shadowed, up);
         DirectLightTerms terms =
             EvaluateDirectLight(light, inWorldPos, rippled, toEye, 0.0, exponent, visibility);
         result.Diffuse += terms.Diffuse * terms.Radiance;
