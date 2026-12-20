@@ -433,7 +433,7 @@ const ShadowCasterSet* ShadowDepthPass::CastersOf(const SpotShadowViewJob& view,
     if (ClippedFamily != OnDemandFamilyState::Ready)
         return nullptr;
     LightImageCasterFilter(view.ViewProjection, *view.CarriedThrough).Gather(all, LightImageCasters);
-    LastStats.CastersTested += static_cast<std::uint32_t>(all.Items.size() - LightImageCasters.Items.size());
+    LastStats.CastersTested += static_cast<std::uint32_t>(all.Items.size());
     return &LightImageCasters;
 }
 

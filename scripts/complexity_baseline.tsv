@@ -342,7 +342,7 @@
 42	engine/src/anim/AnimationClip.cpp	ValidateAnimationClipData
 22	engine/src/anim/AnimationClip.cpp	ValidateAnimationClipEvent
 21	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
-22	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
+20	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
 26	engine/src/app/Engine.cpp	Engine::Initialize
 85	engine/src/app/Engine.cpp	Engine::Run
 67	engine/src/app/EngineFramePhases.cpp	Engine::RegisterNetFramePhases
