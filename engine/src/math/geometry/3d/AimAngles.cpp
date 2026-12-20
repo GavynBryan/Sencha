@@ -1,5 +1,6 @@
 #include <math/geometry/3d/AimAngles.h>
 
+#include <math/geometry/3d/Plane.h>
 #include <math/geometry/3d/RigidMapping.h>
 
 #include <algorithm>
@@ -49,6 +50,23 @@ TurnedAim TurnAim(const AimAngles& aim, const Quatf& rotation, const PitchLimits
     const Vec3d heading = keepsDirection ? forward : FacingFromTopOfHead(forward, pointed.RotateVector(Vec3d::Up()));
     const float change = YawChangeTo(heading, aim.Yaw);
     return { { aim.Yaw + change, std::clamp(pitch, limits.Min, limits.Max) }, change };
+}
+
+Quatf AimRotationThrough(const Quatf& rotation, const Vec3d& entryNormal, const Vec3d& up)
+{
+    const float facingAlongUp = entryNormal.Dot(up);
+    const float upright = 1.0f - facingAlongUp * facingAlongUp;
+    const Vec3d carriedUp = rotation.RotateVector(up);
+    const float alongUp = carriedUp.Dot(up);
+    if (upright <= kUprightCosineTolerance || 1.0f - alongUp <= kUprightCosineTolerance)
+        return rotation;
+
+    const Vec3d shortestAxis = carriedUp.Cross(up);
+    // Upside down, every level axis is as short. About the line it comes out along, it still looks out of the exit.
+    const bool upsideDown = 1.0f + alongUp <= kUprightCosineTolerance;
+    const Vec3d axis = upsideDown ? ProjectOntoPlane(rotation.RotateVector(entryNormal), up) : shortestAxis;
+    const float tilt = std::atan2(shortestAxis.Magnitude(), alongUp);
+    return (Quatf::FromAxisAngle(axis, tilt * upright) * rotation).Normalized();
 }
 
 AimAngles AimBeforeTurn(const AimAngles& turned, const Quatf& rotation)
