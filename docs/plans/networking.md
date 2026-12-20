@@ -1454,18 +1454,20 @@ world space as the owner saw it. A command sampled before the pawn crossed and
 run after it, or the reverse, would steer the wrong way. Each
 `PawnCommandTick` records the serial it was sampled under (`Serial`). The pawn
 keeps `RelocationTurns`, a ring of its last `kRelocationTurnDepth` (8)
-relocations' rotations, keyed by serial. The ring is replicated to
+relocations' rotations, keyed by serial. Each has two: the mapping's own, and what it turned an
+aim by, which for a link entered by a wall or a slope has less tilt (`docs/gameplay/relocation.md`,
+"Aim"). Commands and replays use the second, `AimTurnBetween`. The ring is replicated to
 the owner and derived from `NetOwner`.
 
 - **On the wire.** A record names the newest serial the authority had
   confirmed when it was sampled (`ConfirmedSerial`, read from the prediction
   shadow). Its yaw and pitch are carried back into that frame through the owner's
-  predicted rotations (`TurnSinceConfirmed`, `WireRecordOf`), without a pitch limit,
+  predicted aim rotations (`TurnSinceConfirmed`, `WireRecordOf`), without a pitch limit,
   so the authority's turn forward undoes it at any tilt. The authority has
   always reached a serial it confirmed, so on the authority a command is never
   ahead of the pawn. The plan's "carry back" for a command ahead happens on the
   owner instead, which is the only machine that knows a predicted mapping.
-- **On the authority.** `PeerCommandRuntime::Feed` turns the aim by the rotation from
+- **On the authority.** `PeerCommandRuntime::Feed` turns the aim by the aim rotation from
   the record's serial to the pawn's (`TurnAim`) and writes it within the look's limits. The game
   derives the wish from that aim.
 - **In a replay.** A command whose `Serial` matches the pawn's runs exactly as
@@ -1488,7 +1490,8 @@ the owner and derived from `NetOwner`.
   ring, a serial advanced with no turn recorded, counts as no turn. That is
   right for a placement, which turns nothing.
 
-Protocol 15 moved the ring from yaws to rotations, so a tilted crossing needs nothing
+Protocol 16 gave the ring its second rotation. Protocol 15 moved the ring from yaws to rotations, so
+a tilted crossing needs nothing
 of its own. Protocol 13 added the serial: each record carries a presence bit, and
 32 bits of serial when the serial is nonzero.
 
@@ -1496,8 +1499,8 @@ of its own. Protocol 13 added the serial: each record carries a presence bit, an
 The change store therefore no longer counts an owner-only run as owed when it
 is still at its default on first sight (`ReplicationChangeStore`). The owner
 stages that run from the same defaults. Before this change, only a translated
-component's runs were excused this way. Without it, an owner would be sent 72
-bytes of empty ring with every entity it owns. The encoding does not change.
+component's runs were excused this way. Without it, an owner would be sent an
+empty ring, 296 bytes, with every entity it owns. The encoding does not change.
 This relies on both machines creating a component's owner-only fields at the
 type's defaults (`T{}`). The client stages an arriving component from the
 schema's defaults, which the generator takes from `T{}`, and owner-only fields

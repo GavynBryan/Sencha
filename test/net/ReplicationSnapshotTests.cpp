@@ -3838,9 +3838,9 @@ TEST(ReplicatedRelocation, OwnershipGrantedAfterARelocationKeepsNoTurnFromBefore
     NetSetOwner(pair.Authority, pawn, PeerId{ 5 });
     const RelocationTurns& turns = *pair.Authority.TryGet<RelocationTurns>(pawn);
     EXPECT_EQ(turns.Floor, 2u);
-    EXPECT_FALSE(TurnBetween(turns, 0, 2).has_value())
+    EXPECT_FALSE(AimTurnBetween(turns, 0, 2).has_value())
         << "two quarter turns from before the ring were read as no turn";
-    ASSERT_TRUE(TurnBetween(turns, 2, 2).has_value());
+    ASSERT_TRUE(AimTurnBetween(turns, 2, 2).has_value());
 }
 
 TEST(ReplicatedRelocation, AnUnmappedSnapIsHeldAcrossOnMirrorsAndTurnsNoCommand)

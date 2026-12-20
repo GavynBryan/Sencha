@@ -55,7 +55,7 @@ namespace
     struct TurnEntry
     {
         std::uint32_t Serial = 0;
-        Quatf Rotation = Quatf::Identity();
+        Quatf AimRotation = Quatf::Identity();
     };
 
     bool SameTurn(const Quatf& a, const Quatf& b)
@@ -71,7 +71,7 @@ namespace
         {
             const std::uint32_t serial = turns.Serials.Values[index];
             if (SerialBefore(floor, serial) && !SerialBefore(through, serial))
-                entries.push_back(TurnEntry{ serial, turns.Rotations.Values[index] });
+                entries.push_back(TurnEntry{ serial, turns.AimRotations.Values[index] });
         }
         return entries;
     }
@@ -102,14 +102,14 @@ namespace
         for (std::size_t index = 0; index < std::max(a.size(), b.size()); ++index)
         {
             const bool same = index < a.size() && index < b.size() && a[index].Serial == b[index].Serial
-                && SameTurn(a[index].Rotation, b[index].Rotation);
+                && SameTurn(a[index].AimRotation, b[index].AimRotation);
             if (same)
                 continue;
             agreedThrough = EarlierSerialAt(a, b, index) - 1;
             break;
         }
-        const std::optional<Quatf> toReplayed = TurnBetween(*replayed, agreedThrough, replayedSerial);
-        const std::optional<Quatf> toLive = TurnBetween(*live, agreedThrough, liveSerial);
+        const std::optional<Quatf> toReplayed = AimTurnBetween(*replayed, agreedThrough, replayedSerial);
+        const std::optional<Quatf> toLive = AimTurnBetween(*live, agreedThrough, liveSerial);
         if (!toReplayed || !toLive)
             return std::nullopt;
         return *toReplayed * toLive->Conjugate();
@@ -123,7 +123,7 @@ namespace
         const RelocationTurns* turns =
             world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(pawn) : nullptr;
         const std::optional<Quatf> since =
-            turns != nullptr ? TurnBetween(*turns, command.ConfirmedSerial, serial) : std::nullopt;
+            turns != nullptr ? AimTurnBetween(*turns, command.ConfirmedSerial, serial) : std::nullopt;
         if (!since)
             return std::nullopt;
         MovementIntent carried = command.Intent;

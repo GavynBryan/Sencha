@@ -2213,7 +2213,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Relocation turns on owned entities that never cross
 
 - **What:** `RelocationTurns` is derived on every `NetOwner` entity, a fixed
-  gun included: 72 bytes each that a thing which never relocates never uses.
+  gun included: 296 bytes each that a thing which never relocates never uses.
   Its default runs are not sent.
 - **Where:** `ComponentTraits<NetOwner>` (`engine/include/net/NetReplicationComponents.h`).
 - **Trigger:** a measured per-snapshot or per-chunk cost from it. Then add it on

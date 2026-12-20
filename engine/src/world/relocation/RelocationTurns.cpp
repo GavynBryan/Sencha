@@ -4,6 +4,16 @@
 #include <world/relocation/RelocationSerial.h>
 
 #include <algorithm>
+#include <iterator>
+
+namespace
+{
+    template <typename Ring>
+    void DropOldest(Ring& ring)
+    {
+        std::copy(std::begin(ring.Values) + 1, std::end(ring.Values), std::begin(ring.Values));
+    }
+}
 
 void StartRelocationTurns(World& world, EntityId entity)
 {
@@ -12,23 +22,23 @@ void StartRelocationTurns(World& world, EntityId entity)
         turns->Floor = RelocationSerialOf(world, entity);
 }
 
-void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const Quatf& rotation)
+void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const RelocationTurn& turn)
 {
     if (turns.Count == kRelocationTurnDepth)
     {
         turns.Floor = turns.Serials.Values[0];
-        std::copy(std::begin(turns.Serials.Values) + 1, std::end(turns.Serials.Values),
-                  std::begin(turns.Serials.Values));
-        std::copy(std::begin(turns.Rotations.Values) + 1, std::end(turns.Rotations.Values),
-                  std::begin(turns.Rotations.Values));
+        DropOldest(turns.Serials);
+        DropOldest(turns.Rotations);
+        DropOldest(turns.AimRotations);
         --turns.Count;
     }
     turns.Serials.Values[turns.Count] = serial;
-    turns.Rotations.Values[turns.Count] = rotation;
+    turns.Rotations.Values[turns.Count] = turn.Rotation;
+    turns.AimRotations.Values[turns.Count] = turn.AimRotation;
     ++turns.Count;
 }
 
-std::optional<Quatf> TurnBetween(const RelocationTurns& turns, std::uint32_t from, std::uint32_t to)
+std::optional<Quatf> AimTurnBetween(const RelocationTurns& turns, std::uint32_t from, std::uint32_t to)
 {
     if (SerialBefore(to, from) || SerialBefore(from, turns.Floor))
         return std::nullopt;
@@ -37,7 +47,7 @@ std::optional<Quatf> TurnBetween(const RelocationTurns& turns, std::uint32_t fro
     {
         const std::uint32_t serial = turns.Serials.Values[index];
         if (SerialBefore(from, serial) && !SerialBefore(to, serial))
-            turn = turns.Rotations.Values[index] * turn;
+            turn = turns.AimRotations.Values[index] * turn;
     }
     return turn;
 }

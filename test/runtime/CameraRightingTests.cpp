@@ -498,7 +498,8 @@ void ReconcileThrough(Traveller& traveller, const Transform3f& mapping)
     if (!world.HasComponent<RelocationSerial>(traveller.Pawn))
         world.AddComponent(traveller.Pawn, RelocationSerial{});
     const std::uint32_t serial = ++world.TryGet<RelocationSerial>(traveller.Pawn)->Value;
-    RecordRelocationTurn(*world.TryGet<RelocationTurns>(traveller.Pawn), serial, mapping.Rotation);
+    RecordRelocationTurn(*world.TryGet<RelocationTurns>(traveller.Pawn), serial,
+                         { .Rotation = mapping.Rotation, .AimRotation = mapping.Rotation });
     RequestTransformHistorySnapForSerial(world, traveller.Pawn);
 }
 } // namespace

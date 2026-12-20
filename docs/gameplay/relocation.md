@@ -22,6 +22,7 @@ struct RigidRelocation
 {
     Transform3f Mapping;                        // old space to new space
     std::optional<Transform3f> PoseMapping{};    // what an upright traveller's body goes through
+    std::optional<Quatf> AimRotation{};          // what turns an aim; Mapping's rotation unless given
     float TickFraction = 0.0f;                  // where in the tick it crossed
 };
 
@@ -317,26 +318,33 @@ the first such consumer (`docs/particles/runtime.md`, "Jumps").
 
 A replicated per-entity ring (`world/relocation/RelocationTurns.h`) of the
 rotations of the entity's last `kRelocationTurnDepth` (8) relocations,
-keyed by the serial each one advanced to. Every serial after its `Floor` is
+keyed by the serial each one advanced to. Each has two: the mapping's own, and what it turned an
+aim by ("Aim" above). Every serial after its `Floor` is
 accounted for: `NetSetOwner` starts the floor at the entity's current serial
 when ownership adds the ring (`StartRelocationTurns`), so a relocation from
 before it is never mistaken for one that turned nothing. A serial with an entry
-turned by that entry's rotation (`TurnAt`). A serial with no entry turned nothing, as a
-placement does. `TurnBetween` composes the rotations from one serial to a later
-one, and its conjugate takes a direction back, at any tilt. It answers nothing
+turned the world by that entry's own rotation (`TurnAt`, which the camera's righting reads). A
+serial with no entry turned nothing, as a placement does. `AimTurnBetween` composes what turned an
+aim from one serial to a later one, and its conjugate takes an aim back, at any tilt. It answers nothing
 for a serial older than the floor, which an eviction raises, or for one the
 entity never reached. `NetOwner` owes it (its `DerivedComponents`), and it is
 sent to the owner only. Commands sampled under one serial and run under another
 are carried through it, and so is the owner's aim after a mispredicted crossing
 (`docs/plans/networking.md`, section 7.5). The limit is the ring's depth. A
 command older than that runs as sampled, and the run is counted where it happens.
-The cost is 168 bytes per owned entity, and on the wire the rotations, 128 bytes,
+The cost is 296 bytes per owned entity, and on the wire the rotations, 256 bytes,
 to the owner on each relocation.
+
+The aim's rotation is kept whole rather than as the share of tilt taken out. The share would be
+32 bytes in place of 128, but a reader would need the up the crossing was judged by, which a
+traveller with its own gravity may no longer have when the command is read, and the front of the
+opening it entered, without which a link that turns the world upside down has no axis to right it
+about. Both rotations are written by one call from one relocation, so they cannot disagree.
 
 ## `FrameRelocations`
 
 A World resource listing the frame's relocations in order: entity, serial after, mapping,
-the pose's own mapping, the world pose before, tick fraction and tick. A consumer that wants
+the pose's own mapping, the aim's rotation, the world pose before, tick fraction and tick. A consumer that wants
 to carry its own history across reads the mapping; one that only needs to reset compares
 serials and never reads it. The two mappings and the pose before say where a view carried
 whole through the link would be and where it settles, which is what the camera's righting

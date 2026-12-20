@@ -29,7 +29,7 @@ namespace
             return;
         RelocationSerial confirmed;
         std::memcpy(&confirmed, confirmedBytes.data(), sizeof(confirmed));
-        if (const std::optional<Quatf> turn = TurnBetween(*turns, confirmed.Value, record.Serial))
+        if (const std::optional<Quatf> turn = AimTurnBetween(*turns, confirmed.Value, record.Serial))
         {
             record.ConfirmedSerial = confirmed.Value;
             record.TurnSinceConfirmed = *turn;

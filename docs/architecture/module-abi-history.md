@@ -3205,3 +3205,14 @@ of Optional. `LinkedViewExtractInputs` gains `Outlines`, `RenderStats` `LinkedOp
 schema 17. Gone, with the depth bias of a linked view's surface: `LinkedViewSurfaceDepthBias`, the
 margins in `LinkedViewSurfacePushConstants` (96 to 88 bytes) and `FixedPointDepthStep`. No component,
 save, scene, cooked or wire format changes.
+
+## v143
+
+What turns an aim through a link is no longer always the link's own rotation. New in
+`math/geometry/3d/AimAngles.h`: `AimRotationThrough`. `RigidRelocation` gains an optional
+`AimRotation`, Mapping's rotation unless given; `RelocationFrame` and `FrameRelocation` gain
+`AimRotation`, which a rule or a reader that turns an aim reads in place of `Mapping.Rotation`.
+`RelocationTurns` gains `AimRotations` beside `Rotations` (168 to 296 bytes), `RecordRelocationTurn`
+takes a `RelocationTurn`, and `TurnBetween` is gone for `AimTurnBetween`, which composes the aim's.
+`TurnAt` still answers the link's own. `kNetProtocolVersion` is 16 and the replication table hash
+moves. No save, scene or cooked format changes.

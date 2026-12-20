@@ -40,7 +40,7 @@ Quatf PeerCommandRuntime::TurnSinceCommand(const World& world, EntityId pawn, st
         return Quatf::Identity();
     const RelocationTurns* turns =
         world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(pawn) : nullptr;
-    const std::optional<Quatf> turn = turns != nullptr ? TurnBetween(*turns, commandSerial, serial) : std::nullopt;
+    const std::optional<Quatf> turn = turns != nullptr ? AimTurnBetween(*turns, commandSerial, serial) : std::nullopt;
     if (!turn)
     {
         ++RunAsSampled;

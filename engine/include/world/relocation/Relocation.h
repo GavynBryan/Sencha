@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ecs/EntityId.h>
+#include <math/Quat.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Transform3d.h>
 
@@ -18,8 +19,10 @@ struct RigidRelocation
 {
     // Old space to new space; unit scale.
     Transform3f Mapping = Transform3f::Identity();
-    // Velocity and aim go through Mapping, the body through PoseMapping, which keeps it standing.
+    // Velocity goes through Mapping, the body through PoseMapping, which keeps it standing.
     std::optional<Transform3f> PoseMapping{};
+    // What turns an aim; Mapping's rotation unless given (docs/gameplay/relocation.md, "Aim").
+    std::optional<Quatf> AimRotation{};
     // Where in the fixed tick it crossed, 0 to 1; zero outside a tick.
     float TickFraction = 0.0f;
 };
@@ -71,6 +74,8 @@ struct FrameRelocation
     Transform3f Mapping = Transform3f::Identity();
     // What its pose went through: Mapping, unless it was kept standing.
     Transform3f PoseMapping = Transform3f::Identity();
+    // What turned its aim.
+    Quatf AimRotation = Quatf::Identity();
     // Its world pose before the relocation.
     Transform3f Before = Transform3f::Identity();
     float TickFraction = 0.0f;

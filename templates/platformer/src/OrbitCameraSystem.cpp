@@ -24,20 +24,20 @@
 
 namespace
 {
-    // The rotation of the frame's relocations of `body` after `from`, up to `to`.
+    // What turned an aim in the relocations of `body` after `from`, up to `to`.
     Quatf RecordedTurn(const World& world, EntityId body, std::uint32_t from, std::uint32_t to)
     {
         const RelocationTurns* ring = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(body)
                                                                             : nullptr;
         if (ring != nullptr)
-            if (const std::optional<Quatf> turn = TurnBetween(*ring, from, to))
+            if (const std::optional<Quatf> turn = AimTurnBetween(*ring, from, to))
                 return *turn;
         Quatf turn = Quatf::Identity();
         if (const FrameRelocations* frame = world.TryGetResource<FrameRelocations>())
             for (const FrameRelocation& relocation : frame->All())
                 if (relocation.Entity == body && SerialBefore(from, relocation.Serial)
                     && !SerialBefore(to, relocation.Serial))
-                    turn = relocation.Mapping.Rotation * turn;
+                    turn = relocation.AimRotation * turn;
         return turn;
     }
 }

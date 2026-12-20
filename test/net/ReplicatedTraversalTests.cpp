@@ -939,21 +939,24 @@ TEST(RelocationTurns, KeepsTheLatestTurnsAndSaysWhenACommandIsOlder)
     RelocationTurns turns;
     for (std::uint32_t serial = 1; serial <= kRelocationTurnDepth + 1; ++serial)
         RecordRelocationTurn(turns, serial,
-                             Quatf::FromAxisAngle(Vec3d::Up(), 0.1f * static_cast<float>(serial)));
+                             { .Rotation = Quatf::FromAxisAngle(Vec3d::Right(), 0.1f * static_cast<float>(serial)),
+                               .AimRotation = Quatf::FromAxisAngle(Vec3d::Up(), 0.1f * static_cast<float>(serial)) });
     const std::uint32_t newest = kRelocationTurnDepth + 1;
     EXPECT_EQ(turns.Floor, 1u);
 
     // The oldest serial still accounted for, and the one before it.
-    const std::optional<Quatf> oldest = TurnBetween(turns, 1, newest);
+    const std::optional<Quatf> oldest = AimTurnBetween(turns, 1, newest);
     ASSERT_TRUE(oldest.has_value());
     float expected = 0.0f;
     for (std::uint32_t serial = 2; serial <= newest; ++serial)
         expected += 0.1f * static_cast<float>(serial);
     EXPECT_NEAR(std::remainder(YawAboutWorldUp(*oldest) - expected, 2.0f * std::numbers::pi_v<float>), 0.0f, 1e-5f);
-    EXPECT_FALSE(TurnBetween(turns, 0, newest).has_value());
+    EXPECT_FALSE(AimTurnBetween(turns, 0, newest).has_value());
+    EXPECT_EQ(*TurnAt(turns, 2), Quatf::FromAxisAngle(Vec3d::Right(), 0.2f)) << "the link's own, kept beside it";
+    EXPECT_FALSE(TurnAt(turns, 1).has_value());
 
-    EXPECT_EQ(*TurnBetween(turns, newest, newest), Quatf::Identity());
-    EXPECT_FALSE(TurnBetween(turns, newest, newest - 1).has_value()) << "a serial the entity never reached";
+    EXPECT_EQ(*AimTurnBetween(turns, newest, newest), Quatf::Identity());
+    EXPECT_FALSE(AimTurnBetween(turns, newest, newest - 1).has_value()) << "a serial the entity never reached";
 }
 
 TEST(RelocationTurns, ARelocationRecordsItsTurnUnderTheSerialItAdvancedTo)
@@ -967,6 +970,17 @@ TEST(RelocationTurns, ARelocationRecordsItsTurnUnderTheSerialItAdvancedTo)
     ASSERT_EQ(turns.Count, 1u);
     EXPECT_EQ(turns.Serials.Values[0], host.Serial());
     EXPECT_EQ(turns.Rotations.Values[0], turn.Mapping.Rotation);
+    EXPECT_EQ(turns.AimRotations.Values[0], turn.Mapping.Rotation) << "unless it is told of another";
+
+    RigidRelocation tilting = turn;
+    tilting.Mapping.Rotation = Quatf::FromAxisAngle(Vec3d::Right(), 1.0f);
+    tilting.AimRotation = turn.Mapping.Rotation;
+    const float yaw = host.Yaw();
+    ASSERT_EQ(RelocateEntity(world, host.Pawn, tilting).Outcome, RelocationOutcome::Relocated);
+    EXPECT_EQ(turns.Rotations.Values[1], tilting.Mapping.Rotation);
+    EXPECT_EQ(turns.AimRotations.Values[1], *tilting.AimRotation);
+    EXPECT_NEAR(host.Yaw(), yaw + 0.5f, 1e-6f) << "the look turns by its own";
+    EXPECT_EQ(host.Reader().TryGetResource<FrameRelocations>()->All().back().AimRotation, *tilting.AimRotation);
 }
 
 TEST(CommandsAcrossARelocation, TheAuthorityCarriesAnAimThroughTheRelocationsItMissed)
@@ -1057,7 +1071,7 @@ TEST(CommandsAcrossARelocation, AnAimFramedAcrossTiltedCrossingsPointsWhereThePl
         for (std::uint32_t serial = 1; serial <= most; ++serial)
         {
             const Quatf& turn = turns[serial - 1];
-            RecordRelocationTurn(all, serial, turn);
+            RecordRelocationTurn(all, serial, { .Rotation = turn, .AimRotation = turn });
             if (serial <= hostAt)
                 (void)RelocateEntity(host.Entities(), host.Pawn,
                                      RigidRelocation{ .Mapping = Transform3f{ Vec3d::Zero(), turn, Vec3d::One() } });
@@ -1074,11 +1088,11 @@ TEST(CommandsAcrossARelocation, AnAimFramedAcrossTiltedCrossingsPointsWhereThePl
                         sampled.Pitch = pitch;
                         sampled.Serial = ownerAt;
                         sampled.ConfirmedSerial = confirmed;
-                        sampled.TurnSinceConfirmed = *TurnBetween(all, confirmed, ownerAt);
+                        sampled.TurnSinceConfirmed = *AimTurnBetween(all, confirmed, ownerAt);
                         host.Feed(tick, sampled);
 
-                        const Quatf between = ownerAt <= hostAt ? *TurnBetween(all, ownerAt, hostAt)
-                                                                : TurnBetween(all, hostAt, ownerAt)->Conjugate();
+                        const Quatf between = ownerAt <= hostAt ? *AimTurnBetween(all, ownerAt, hostAt)
+                                                                : AimTurnBetween(all, hostAt, ownerAt)->Conjugate();
                         const AimAngles free = TurnAim({ yaw, pitch }, between).Aim;
                         const LookOrientation limits;
                         const AimAngles got = host.Aim();

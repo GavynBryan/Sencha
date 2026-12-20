@@ -11,10 +11,12 @@
 
 struct RelocationFrame
 {
-    // What points, velocities and aims go through.
+    // What points and velocities go through.
     Transform3f Mapping = Transform3f::Identity();
     // What poses go through: Mapping unless the RigidRelocation gave a PoseMapping.
     Transform3f PoseMapping = Transform3f::Identity();
+    // What turns aims: Mapping's rotation unless the RigidRelocation gave an AimRotation.
+    Quatf AimRotation = Quatf::Identity();
     Transform3f RootBefore = Transform3f::Identity();
     float TickFraction = 0.0f;
     // Root first.
