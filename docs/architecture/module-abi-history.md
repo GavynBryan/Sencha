@@ -3266,3 +3266,12 @@ now bounds only the wall an aperture is set on. No save, scene, wire or cooked f
 `render.light_images.max` allows images, and `MeshForwardPass` then builds its light image pipelines on that
 frame, not when the first image is drawn. A module that fills in a view's lights itself leaves the flag false,
 and its pipelines are built with the first image, as before. Save, scene, cooked and wire formats are unchanged.
+
+## v147
+
+Dynamic bodies cross links. `PhysicsStepSystem` gains a `BodiesAtApertures` and `LinkTraversalSystem::Services`
+a pointer to it, so both change size, and so does `BodyDesc`, whose `Opening` is the plane of a
+local collision set. `PhysicsWorld` gains `CollectDynamicBodies` and `IsConstrained`. `ApertureClosed` is asked of
+every aperture and not only of one in a floor, and is given the aperture's frame: what refuses only floors says so
+itself. Relocating an entity composes its `WorldTransform` from its local pose and no longer maps the one last
+propagated. No save, scene, wire or cooked format changes.
