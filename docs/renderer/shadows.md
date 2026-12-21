@@ -145,11 +145,18 @@ the two pools as if there were no images, and then, for the images' requests, st
    `MaxSlots` for both kinds together;
 4. schedules their views with what the pools left of `MaxViewsPerFrame`.
 
-An image whose map has not been drawn, or that got no tile, is drawn unshadowed and counted
-as denied (`ShadowFrameStats::LightImages`). An image that is not asked for in a frame gives up its slot at once;
-an ordinary light that stops asking keeps its slot and its map until something needs the
-room. An image may take such a slot only when its light has not asked for
-`kStealOutscoredFrames` frames, so a light that a glance away hid for a moment finds its map again.
+An image whose map has not been drawn, or that got no tile, is drawn unshadowed and counted in the frame's
+report (`LightImageShadowReport::Unshadowed`, the counter `light_image_shadows_denied_count`).
+`ShadowFrameStats::LightImages` counts as the pools' do: an image holding a tile not yet drawn is held, and only
+one with none is denied. A grant's `LightIndex` is the request's own, as the pools' are.
+
+A tile granted smaller than asked for, for want of room, is asked for at its full size again every frame, as an
+ordinary light's is, and is drawn again only if it lands somewhere else. The images never take more views than the
+ordinary lights leave, whatever `MinInvalidatedViewsPerFrame` reserves.
+
+An image that is not asked for in a frame gives up its slot at once; an ordinary light that stops asking keeps its
+slot and its map until something needs the room. An image may take such a slot only when its light has not asked for
+`kUnrequestedFramesBeforeImageTakesSlot` frames, so a light that a glance away hid for a moment finds its map again.
 
 `ScheduledViews` lists the images' views after the ordinary ones, marked by `CarriedThrough`,
 which tells the pass which casters to draw.

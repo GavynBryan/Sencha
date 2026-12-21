@@ -3391,10 +3391,15 @@ cooked format changes.
 
 ## v159
 
-A light carried through a link casts its shadow. `render/LightImageShadow.h` and `render/LightImageCasters.h` are new.
-`SpotShadowRequest` and `SpotShadowViewJob` gain `CarriedThrough`, `ShadowFrameStats` gains `LightImages`, `RenderViewFrame` gains
+A light carried through a link casts its shadow. `render/LightImageShadow.h`, `render/LightImageCasters.h` and
+`render/LightPassage.h` are new. `SpotShadowRequest` and `SpotShadowViewJob` gain `CarriedThrough`, a `LightPassage`, `ShadowFrameStats` gains `LightImages`, `RenderViewFrame` gains
 `LightImageShadowRequests`, and `LightImageCandidate` gains `Shadow`. `ShadowResidency::Update` takes the images' requests last,
 and `LightImageGrants` is new; `ViewShadowRequests` gains `LightImages` and `FinishFrame`. `CarryLightThroughLink`,
 `LightImageExtraction::Gather` and `LightImageSelection::Select` take what shadows need, by default none.
 `ShadowDepthPass`, `DefaultRenderPipeline` and `RenderStats` gain members, the last two counters.
-`MakeVulkanOffCentrePerspective` is new. No save or wire format changes.
+`MakeVulkanOffCentrePerspective` is new. `ShadowAtlasAllocator::Reallocate` is new, and
+`LinkedViewExtractInputs::MaxShadowedLightImages` a member. `LightGpuTypes.h` gains `LightShadowNearPlane`,
+`ShadowFilterTexels` and `SpotShadowFilterReach`, and `GpuLightImage` four accessors, without a change of layout;
+`LightSelection.h` gains `CastsLiveShadows`. `ShadowResidency` names its live spot slots `LiveSpotSlotCount`, and
+`ViewShadowRequests::Merge` takes the cap on shadowed images. The shader header
+`lighting.glsli` changed: it gains the shadow of a light image. No save or wire format changes.

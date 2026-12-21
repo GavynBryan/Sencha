@@ -2799,7 +2799,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a shadow caster holds one clip plane. The half of a mesh straddling one link that also
   reaches behind the aperture of a second, lit one is cut at the second alone in the shadow of the light
   the second carries, so for that light the part beyond the first link's plane casts as well.
-- **Where:** `CutWhereItReachesBehind` (`engine/src/render/LightImageCasters.cpp`) and
+- **Where:** `CutDoubleSidedWhereItReachesBehind` (`engine/src/render/LightImageCasters.cpp`) and
   `ShadowCasterItem::ClipPlane`; the instance data holds the plane in the matrix's bottom row, which has no
   room for a second.
 - **Consumer:** two links close enough for one body to stand in both, the second carrying live light.
@@ -3155,6 +3155,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   farther, such as a long pole carried by its end or a vehicle, is drawn whole and
   pokes through the wall behind the far end. It is not counted.
 - **Where:** `CollectRootsNearOpenings` (`engine/src/render/extract/StraddlingMeshes.cpp`).
+- **Shadows:** in the light a link carries, the part beyond the plane casts nothing.
 - **Trigger:** content whose mesh reaches more than 2.5 m from its root's origin
   through an opening. Then grow the reach per root by its group's bounds radius,
   carried on a component the spawn writes, rather than widening the reach for all.

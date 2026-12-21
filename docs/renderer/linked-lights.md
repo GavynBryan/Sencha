@@ -43,9 +43,10 @@ everything on both sides, as the light itself does.
 | `GpuLightImage`, `MakeGpuLightImage`, `LightImageReaches` | `render/LightGpuTypes.h` | the record the shader reads, and the CPU twin of its test |
 | `RenderLightSet::LightImages` | `render/RenderLight.h` | a view's images, beside its ordinary lights |
 | `LightShadowSettingsOf`, `WithoutSteepLight`, `MakeLightImageShadowRequest` | `render/LightImageShadow.h` | which lights want it, the one view an image's shadow is drawn from, and how wide that view may open |
-| `LightImageRooms`, `LightImageCasterFilter` | `render/LightImageCasters.h` | what blocks an image, in which room, cut where |
+| `LightPassage` | `render/LightPassage.h` | the way a carried light takes: the mapping and the planes in front of each opening, in their own rooms |
+| `LightImageCasterFilter` | `render/LightImageCasters.h` | what blocks an image, in which room, cut where |
 | `ViewShadowRequests::LightImages`, `FinishFrame` | `render/ViewShadowRequests.h` | which images ask for a shadow in the frame, and the report of those that go without |
-| `ShadowResidency::UpdateLightImages` | `render/ShadowResidency.h` | their tiles, after every other light's |
+| `ShadowResidency::UpdateLightImages` | `render/ShadowResidency.h`, `src/render/ShadowResidencyLightImages.cpp` | their tiles, after every other light's |
 | `LightImageReaches`, the second light loop | `light_reach.glsli`, `mesh_forward.frag.glsl`, `mesh_debug_view.frag.glsl` | the fragment test and shading |
 | `LightImageVariantOf`, the light image families | `render/pass/MeshForwardPass.h` | which shader variant a view draws with ([Cost](#cost)) |
 
@@ -112,7 +113,7 @@ tile's slot record, and the image loop samples it with the spot lights' own filt
 The view is off centre: it looks along the far aperture's normal, and its window is the
 rectangle as the light sees it, wider by a rim so that the filter and the receiver's offset
 find depths past the rectangle's edge and no bright line runs along it. The rim follows the
-light's softness and bias scale and the steepness of its light (`WidenedForFilter`): about 6%
+light's softness and bias scale and the steepness of its light (`WidenedByFilterRim`): about 6%
 with the defaults, straight on. A spot light's cone is not considered: what it does not light
 is dark already.
 
@@ -125,7 +126,7 @@ may be half a metre across.
 A face turned from the light is in the shadow of the solid it belongs to, but the diffuse
 wrap still lights it a little, and the offset carries its samples past the solid's edge,
 where the map's texels read as slanting stripes. So an image's shadow also fades out over
-the three degrees behind the light's horizon (`LightImageShareOnFace`). An ordinary spot
+the three degrees behind the light's horizon (`LightImageFacingShare`). An ordinary spot
 light has no such fade, and its larger offset lets more light onto such a face.
 
 ### What blocks an image
@@ -180,7 +181,12 @@ view's frustum. `LightImageSelection::Select` ranks a view's candidates by:
 5. `LinkId`, then the side and the light's key.
 
 The last step tells any two candidates apart, so the choice does not depend on the order they
-were found in. A view is told apart from frame to frame by its `LinkedViewPath`. Neither
+were found in.
+
+The frame's few shadow tiles go by another measure, over the images the views draw: the light's
+`LightImportanceScore` times the share of the view the image lights (`Ranked::ShadowScore`), so a strong
+light that lights a sliver of the view gives its tile to a weaker one that lights the screen. An image drawn by
+two views counts at its best, and a tie is told apart by the slot key. Which images are packed is not changed by it. A view is told apart from frame to frame by its `LinkedViewPath`. Neither
 the depth nor the distance of a view changes how its images are drawn.
 
 ## Limits
@@ -188,7 +194,7 @@ the depth nor the distance of a view changes how its images are drawn.
 | Limit | Default | Set by | Past it |
 |---|---|---|---|
 | Light images per view | 8, `kMaxLightImages` | `render.light_images.max`, live, 0 to 8 | the lowest ranked are not drawn; counted in `light_images_dropped_count`, logged once when a run of frames with drops starts and once when it ends |
-| Shadowed light images per frame, over all its views | 2, `kDefaultShadowedLightImages` | `render.light_images.max_shadowed`, live, 0 to 8 | the lights that matter least to the eye draw unshadowed, so what a wall before their aperture should keep dark is lit; counted in `light_image_shadows_denied_count`, logged once at each end of a run of frames with any |
+| Shadowed light images per frame, over all its views | 2, `kDefaultShadowedLightImages` | `render.light_images.max_shadowed`, live, 0 to 8 | the images whose missing shadow would spoil least of the view ("Choosing") draw unshadowed, so what a wall before their aperture should keep dark is lit; counted in `light_image_shadows_denied_count`, logged once at each end of a run of frames with any |
 | Slope of a shadowed image's light | 8 metres aside for each metre from the aperture's plane, about 83 degrees from its normal, `kSteepestShadowedImageSlope` | fixed | steeper light is not carried: the lit patch ends there in a straight edge. An image with none shallower is not drawn |
 | Casters nearest a carried light | a tenth of its distance to the near aperture, at least 2 cm and at most the light's ordinary near plane | fixed | a caster nearer the light than that is not in the map, and casts nothing |
 | Rim around a shadowed image's window | an eighth of the smallest tile to each side | fixed | with a softness or bias scale well above the defaults, or light near the steepest carried, the filter reads past the map at the lit patch's edge, and a shadow there ends in a thin bright line |
