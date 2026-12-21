@@ -439,7 +439,8 @@ void DefaultRenderPipeline::AssignShadowSlots()
         for (RenderViewFrame& view : Views.Linked())
             ShadowRequests.ApplyGrants(Residency, view);
     }
-    ReportLightImageShadows(ShadowRequests.FinishFrame(Residency));
+    const LightImageShadowReport report = ShadowRequests.FinishFrame(Residency);
+    ReportLightImageShadows(report);
 }
 
 void DefaultRenderPipeline::ReportLightImageShadows(const LightImageShadowReport& report)

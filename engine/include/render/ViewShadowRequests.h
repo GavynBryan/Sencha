@@ -17,7 +17,7 @@ struct LightImageShadowReport
     // Distinct images some view drew whose light casts live shadows.
     std::uint32_t Wanted = 0;
     std::uint32_t Shadowed = 0;
-    // The frame opens a run of frames that drew some unshadowed, or is the first after one.
+    // The frame opens a run of frames that drew some unshadowed.
     bool Started = false;
     std::optional<RepeatedFailureLog::Episode> Ended = std::nullopt;
 
@@ -31,8 +31,7 @@ class ViewShadowRequests
 {
 public:
     // Of the light images only the best `maxShadowedImages` are asked for.
-    void Merge(const RenderViewFrame& main, std::span<const RenderViewFrame> linked,
-               std::uint32_t maxShadowedImages = 0);
+    void Merge(const RenderViewFrame& main, std::span<const RenderViewFrame> linked, std::uint32_t maxShadowedImages);
 
     [[nodiscard]] std::span<const SpotShadowRequest> Spot() const { return SpotRequests; }
     [[nodiscard]] std::span<const PointShadowRequest> Point() const { return PointRequests; }
@@ -42,7 +41,8 @@ public:
     // lights, and copies the slot records every view samples.
     void ApplyGrants(const ShadowResidency& residency, RenderViewFrame& view) const;
 
-    // Once a frame, after the update, merged or not.
+    // Once a frame, after the update, merged or not, and after ApplyGrants for every view: it forgets the
+    // requests that ApplyGrants reads.
     [[nodiscard]] LightImageShadowReport FinishFrame(const ShadowResidency& residency);
 
 private:
