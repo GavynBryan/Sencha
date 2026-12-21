@@ -3399,3 +3399,11 @@ and `OrderBeforeNavigation` take the `SystemOrder` and replace the helpers that 
 writes its registration list: `app/GeneratedRegistration.h` (new) declares `RegisterGeneratedComponents` and
 `DeclareGeneratedVocabulary`. `INetPrefabSpawner` gains `RootComponent` and `ProjectileSystem` `AuthoredOf`, which read what a prefab
 is authored with before one is spawned. No save, scene, wire or cooked format changes.
+
+## v160
+
+**Lines and tethers.** `TetherSession` holds an `Active` tether and two `Leashes`, each a `Tether`; `Yields` is gone, and
+`HoldLeash` and `ReleaseLeash` (`movement/HeldMotionStep.h`) are new. `ContactLine` loses `slots` and `slot_spacing` and gains
+`leash_speed`; `ContactLineState` has an `Offset` for `Slot` and `Side`. `line.extend` takes an `offset`, `line.retract` no
+longer takes `keep_newest`, and `line.stuck` and `line.stuck_point` are gone: a game that throws with several hands decides which.
+`ContactLineSegment` names its `Line`, and `RetractContactLine` draws one home. Prefabs carrying a contact line must be recooked.

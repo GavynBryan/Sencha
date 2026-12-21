@@ -26,6 +26,9 @@ along the line, so a barb is a child placed just behind the origin. A child with
 | `radius` | metres around the line that strike a character |
 | `effect`, `kind` | the effect a strike applies, and the tag its `projectile.hit` carries |
 | `ignores` | a tag whose carriers it never strikes |
+| `max_length` | metres the throw goes before it ends |
+| `rehit_seconds` | how long a struck character must stay off the line to be struck again; zero, never |
+| `leash_slack`, `leash_speed` | how far past where it stood the thrower may stray from a line left stuck, and how fast it is drawn back |
 | `anchor_seconds` | how long the tip stays stuck before it comes away by itself |
 | `retract_speed` | how fast the tip comes home; zero ends the line at once |
 | `anchor_cue`, `cut_cue` | cues appended to the thrower's log where it sticks and where it is cut |
@@ -64,14 +67,12 @@ starts it home; nothing else depends on a line being let go.
 
 | Name | Kind | Does |
 |---|---|---|
-| `line.extend {instigator, line, projectile, at?}` | lease, completes | throws a line, at a point or along the aim; complete once it has started home or ended |
+| `line.extend {instigator, line, projectile, at?, keep?, offset?}` | lease, completes | throws a line, at a point or along the aim; complete once it has started home or ended |
 | `line.cut {instigator}` | verb | ends every line the instigator has out |
-| `line.retract {instigator, keep_newest?}` | verb | draws home every line it has left anchored, or all but the newest |
+| `line.retract {instigator}` | verb | draws home every line it has left anchored |
 | `line.anchored {instigator}` | query | whether it is holding a line anchored |
 | `line.anchored_within {instigator, point, distance}` | query | whether it is holding one anchored that close to a point |
 | `line.anchor {instigator}` | query | where the line it is holding is anchored |
-| `line.stuck {instigator}` | query | whether it has let go of a line and left it stuck |
-| `line.stuck_point {instigator, short_of}` | query | a point on the newest such line, that many metres short of where it landed |
 
 A throw is committed: letting go while it flies changes nothing until it stops,
 when it stays if `keep` was given and comes home if not. `line.cut` ends a throw
@@ -79,15 +80,19 @@ in the air along with its line, so no tip goes on without one. Something solid
 across the line cuts it only once it is out, since in flight the tip has just
 come that way.
 
-`max_length` ends the throw at that distance. `keep` on `line.extend` leaves an
-anchored line in place when the lease is let go: nothing holds it now, it stays
-until `anchor_seconds` runs out or `line.retract` draws it home, and `leash_slack`
-holds its instigator within that many metres of where it stood when the line
-anchored, through its tether slot, which any ability's tether takes first. With
-two kept lines the tighter one holds. `rehit_seconds` strikes a character again
-after that long off the line. `slots` is how many lines an instigator can have
-out, spaced `slot_spacing` across its aim; a throw with every slot taken draws
-home its oldest kept line, and is refused if none is kept.
+`keep` on `line.extend` leaves an anchored line in place when the lease is let
+go: nothing holds it now, and it stays until `anchor_seconds` runs out or
+`line.retract` draws it home. Until then `leash_slack` keeps its instigator on a
+leash (`docs/gameplay/movement.md`, "Held motion").
+
+`offset` is where the line runs from, in metres right, up and forward of the aim
+origin: a hand, a belt. How many lines a creature may have out, which hand throws
+and which line makes room are its game's to say. `CollectContactLines` lists every
+line that is out and `RetractContactLine` draws one home.
+
+A line does not go through a link. One whose tip goes through alone comes home,
+and one whose thrower goes through is drawn home on the far side; either way the
+tip ends with it.
 
 A phase can hold `line.extend` for the whole activation with `"scope":
 "activation"`, so a line can stay out while later phases reel in on it.
