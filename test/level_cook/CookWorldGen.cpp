@@ -2,7 +2,7 @@
 #include "document/WorldCook.h"
 #include "document/WorldDocument.h"
 
-#include "ArenaComponents.h"
+#include <app/GeneratedRegistration.h>
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
@@ -25,7 +25,7 @@ TEST(CookWorld, Generate)
 
     RegisterDocumentSerializers();
     ComponentRegistrar registrar(nullptr, &EditorSceneSerializers(), nullptr);
-    RegisterArenaComponents(registrar);
+    RegisterGeneratedComponents(registrar);
 
     LoggingProvider logging;
     logging.AddSink<ConsoleLogSink>();

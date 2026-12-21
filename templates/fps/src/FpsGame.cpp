@@ -8,6 +8,7 @@
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <app/GameModule.h>
+#include <app/GeneratedRegistration.h>
 #include <core/console/ConsoleService.h>
 #include <controller/ControllerRegistration.h>
 #include <controller/LookIntegrationSystem.h>
@@ -17,6 +18,7 @@
 #include <movement/MovementRegistration.h>
 #include <navigation/NavAgentRegistration.h>
 #include <participant/ParticipantLifecycle.h>
+#include <participant_spawn/ParticipantBodySpawns.h>
 #include <save/SavedGames.h>
 #include <perception/PerceptionRegistration.h>
 #include <physics/PhysicsRegistration.h>
@@ -25,14 +27,7 @@
 
 #include <SDL3/SDL.h>
 
-#include <cassert>
 #include <cstdio>
-
-FpsSessionPolicy& FpsGame::Session()
-{
-    assert(SessionState.has_value() && "OnStart composes the session before anything asks");
-    return *SessionState;
-}
 
 void FpsGame::OnConfigure(GameConfigureContext& ctx)
 {
@@ -47,6 +42,11 @@ void FpsGame::OnRegisterVocabulary(World& world)
     InstallInventoryVocabulary(world);
 }
 
+void FpsGame::OnRegisterComponents(ComponentRegistrar& registrar)
+{
+    RegisterGeneratedComponents(registrar);
+}
+
 void FpsGame::OnStart(GameStartupContext&)
 {
     Engine& engine = GetEngine();
@@ -57,8 +57,8 @@ void FpsGame::OnStart(GameStartupContext&)
     // nothing here has to notice any of that happening.
     engine.SetPointerCaptured(true);
 
-    SessionState.emplace(engine, engine.Logging().GetLogger<FpsGame>());
-    SessionState->Open();
+    Session = &engine.Services().Add<FpsSessionPolicy>(engine, engine.Logging().GetLogger<FpsGame>());
+    Session->Open();
     engine.Saves().KeepLevelState();
 
     // What a participant is in this game, and where its body comes from. The
@@ -67,10 +67,11 @@ void FpsGame::OnStart(GameStartupContext&)
     // is assigned. What only this game can answer is which prefab and where it
     // stands.
     Logger& log = engine.Logging().GetLogger<FpsGame>();
-    Bodies.emplace(
+    // After the session, whose settings these callbacks read, so it closes first.
+    Bodies = &engine.Services().Add<ParticipantBodySpawns>(
         engine.World().Entities(), engine.Spawns(), log,
         [this, &log](const World& world, EntityId participant) {
-            return ChoosePawnSpawn(world, participant, Session().GameSettings(), log);
+            return ChoosePawnSpawn(world, participant, Session->GameSettings(), log);
         },
         [&engine](EntityId participant, EntityId body) {
             return engine.AssignParticipantBody(participant, body);
@@ -99,29 +100,21 @@ void FpsGame::OnRegisterSystems(SystemRegisterContext& ctx)
     RegisterPerception(ctx.Schedule, &GetEngine().Console().Registry());
     // After physics, which owns the shape cache the loaded content's collision
     // goes into and the movers the streaming correction writes through.
-    Session().RegisterSystems(ctx);
+    Session->RegisterSystems(ctx);
 
     // Movement stands on the ability kit, which the engine registers for every
     // host before this hook: a pawn's move speed is an attribute the kit
     // resolves each tick.
-    RegisterMovementSystems(ctx.Schedule, Session().Assets().DataAssets,
+    RegisterMovementSystems(ctx.Schedule, Session->Assets().DataAssets,
                             &GetEngine().Logging());
     RegisterControllerSystems(ctx.Schedule);
     RegisterInventorySystems(ctx.Schedule);
     ctx.Schedule.Register<FpsSteeringSystem>();
 
-    // Everything that reads actions runs after they are resolved: the aim
-    // integrates on the frame snapshot, the character steers on the tick record
-    // along the orientation that produced.
-    ctx.Schedule.After<LookIntegrationSystem, InputActionResolveSystem>();
-    ctx.Schedule.After<FpsSteeringSystem, LookIntegrationSystem>();
-    ctx.Schedule.After<FpsSteeringSystem, InputActionResolveSystem>();
-    OrderMovementAfterInput<FpsSteeringSystem>(ctx.Schedule);
-
     // Anything placed with a Nav Agent walks where it is sent (nav.agent.goto);
     // the player's own pawn is steered by input instead.
     RegisterNavigationAgents(ctx.Schedule, GetEngine().World(), &GetEngine().Jobs(),
-                             &Session().Assets().DataAssets, &GetEngine().Console().Registry());
+                             &Session->Assets().DataAssets, &GetEngine().Console().Registry());
 
     // Waits on content with no session, and on the authority with one: either
     // way its first act each frame is to ask where this player's pawn comes
@@ -143,23 +136,8 @@ void FpsGame::OnRegisterSystems(SystemRegisterContext& ctx)
             ctx.Schedule.Register<SpawnSettlementSystem>();
         settlement.Owner = &GetEngine();
         settlement.Log = &log;
-        settlement.Bodies = &*Bodies;
-        ctx.Schedule.After<SessionPlayerSystem, SpawnSettlementSystem>();
+        settlement.Bodies = Bodies;
     }
-}
-
-void FpsGame::OnShutdown(GameShutdownContext&)
-{
-    GetEngine().SetPointerCaptured(false);
-    // The lifecycle's answer goes first, so nothing starts a spawn on a closed
-    // adapter. The closed adapter stays put: the level's final detaches still
-    // reach the system that points at it, and a closed one touches nothing.
-    GetEngine().Participants().ProvideBody = {};
-    if (Bodies.has_value())
-        Bodies->Close();
-    if (SessionState.has_value())
-        SessionState->Close();
-    SessionState.reset();
 }
 
 // This game's data vocabulary, registered into whichever registries are asking:

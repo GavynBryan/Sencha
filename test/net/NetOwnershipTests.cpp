@@ -224,7 +224,8 @@ TEST(NetComposition, TheInputChannelIsOrderedAroundTheGamesOwnSystem)
     // Both edges land, which the schedule now refuses to pretend about: an
     // edge naming a system that is not registered, or one whose ends share no
     // phase, is an assertion rather than a silent no-op.
-    OrderNetInputAround<ActionConsumer>(schedule);
+    SystemOrder order = schedule.OrderOf<ActionConsumer>();
+    OrderInsideNetInput(order);
     schedule.Init();
 
     EXPECT_TRUE(schedule.Has<PeerCommandFeedSystem>());

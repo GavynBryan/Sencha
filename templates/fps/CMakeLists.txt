@@ -15,9 +15,7 @@ cmake_minimum_required(VERSION 3.20)
 #    project.senchaproj names, so the in-tree editor and host load it directly.
 
 set(SENCHA_GAME_MODULE_SOURCES
-    src/FpsComponents.cpp
     src/FpsGame.cpp
-    src/FpsRuntimeComponents.cpp
     src/FpsSessionPolicy.cpp
     src/FpsSettingsData.cpp
     src/FpsSteeringSystem.cpp

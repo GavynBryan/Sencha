@@ -8,9 +8,7 @@ set(SENCHA_GAME_MODULE_SOURCES
     src/CameraRelativeSteeringSystem.cpp
     src/OrbitCameraSystem.cpp
     src/PawnSpawn.cpp
-    src/PlatformerComponents.cpp
     src/PlatformerGame.cpp
-    src/PlatformerRuntimeComponents.cpp
     src/PlatformerSessionPolicy.cpp
     src/PlatformerSettingsData.cpp)
 

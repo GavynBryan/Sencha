@@ -1361,6 +1361,7 @@ install(FILES
     "${CMAKE_SOURCE_DIR}/cmake/SenchaGameModule.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/SenchaGameTests.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/SenchaComponentCodegen.cmake"
+    "${CMAKE_SOURCE_DIR}/cmake/GenerateRegistration.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/ValidateComponentIndex.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/SenchaShaders.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/EmbedSpirv.cmake"

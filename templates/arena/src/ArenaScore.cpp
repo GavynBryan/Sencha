@@ -3,7 +3,6 @@
 
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
-#include <authored/AuthoredApi.h>
 #include <authored/AuthoredEventDispatcher.h>
 #include <authored/VerbDispatcher.h>
 #include <core/logging/Logger.h>
@@ -12,16 +11,6 @@
 #include <world/SimulationAuthority.h>
 
 #include <utility>
-
-void DeclareArenaVocabulary(World& world)
-{
-    AuthoredVocabularyScope vocabulary(world, "arena");
-    vocabulary.Declare<ArenaScoreOperation>();
-    vocabulary.Declare<ArenaScoreboard>();
-    vocabulary.Declare<ArenaScoreChangedEvent>();
-    // The host reads the catalogs' installation errors.
-    (void)vocabulary.Commit();
-}
 
 VerbAdmission ArenaScoreOperation::AwardScore(const VerbInvocation& invocation,
                                               ArenaSide side,

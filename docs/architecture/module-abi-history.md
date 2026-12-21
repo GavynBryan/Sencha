@@ -3391,6 +3391,17 @@ cooked format changes.
 
 ## v159
 
+The engine keeps and ends what a game makes for a run. `Engine::Services()` (`app/GameServices.h`, new) holds the
+game's objects, binds the verbs and queries they answer, and closes them in reverse order after `OnShutdown`; systems with a
+`Close` close before them. Console entries registered since `OnStart` and options rows are taken back too, so a game needs no `OnShutdown` for
+any of it. A system may declare its order in a static `Order(SystemOrder&)`; `OrderBeforeMovement`, `OrderInsideNetInput`
+and `OrderBeforeNavigation` take the `SystemOrder` and replace the helpers that took the schedule. A game module's build
+writes its registration list: `app/GeneratedRegistration.h` (new) declares `RegisterGeneratedComponents` and
+`DeclareGeneratedVocabulary`. `INetPrefabSpawner` gains `RootComponent` and `ProjectileSystem` `AuthoredOf`, which read what a prefab
+is authored with before one is spawned. No save, scene, wire or cooked format changes.
+
+## v160
+
 Vehicles cross links with whoever sits in them. `PhysicsWorld::IsConstrained` is now `IsHeld`, which a vehicle's own
 wheels do not make true, and `GetLocalReach` is new. `BodySweep` gains `CameOut`, `SeatSystem` a pointer to the
 `BodiesAtApertures`, `LinkTraversalSystem::Services` one to the `SeatSystem`. `CarryCharacterThroughLink`

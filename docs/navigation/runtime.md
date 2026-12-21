@@ -268,8 +268,8 @@ the intent the follower lends them.
 ### One tick
 
 `NavAgentSystem` runs in FixedLogic, on the authority only, ordered as a
-movement producer (`OrderMovementAfterInput`) and after the game's decision
-systems (`OrderNavigationAfter<T>`). It reads last tick's transforms and facts
+movement producer (`OrderBeforeMovement`) and after the game's decision
+systems (`OrderBeforeNavigation`, in their own `Order`). It reads last tick's transforms and facts
 and the navigation PostFixed published, in three passes:
 
 1. **Sweep.** Take up new orders; fail orders whose agent is now controlled,
