@@ -126,9 +126,9 @@ void EngineVocabularyBindings::BindContactLines(ContactLineSystem& lines, VerbDi
 }
 
 void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses,
-                                               VerbDispatcher& verbs)
+                                               VerbDispatcher& verbs, const LocalCollisionSets* sets)
 {
-    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, responses);
+    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, responses, sets);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Interaction));
 }
 

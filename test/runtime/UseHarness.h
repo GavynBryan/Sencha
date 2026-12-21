@@ -348,7 +348,7 @@ struct UseHarness
     [[nodiscard]] UseCandidate Candidate(float range = 2.5f)
     {
         const PhysicsQueries queries(Physics());
-        return FindUseCandidate(*Pass, queries, Pawn, AimOf(Entities(), Pawn), range);
+        return FindUseCandidate(*Pass, Entities(), queries, nullptr, Pawn, AimOf(Entities(), Pawn), range);
     }
 
     [[nodiscard]] std::vector<double> Values() const

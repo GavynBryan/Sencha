@@ -110,7 +110,8 @@ public:
     void BindEquipment(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
     // `physics` and `responses` must outlive this.
-    void BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses, VerbDispatcher& verbs);
+    void BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses, VerbDispatcher& verbs,
+                         const LocalCollisionSets* sets = nullptr);
 
 private:
     World& Entities;

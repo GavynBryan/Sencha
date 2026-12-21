@@ -11,12 +11,14 @@
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <movement/SteerAlong.h>
+#include <physics/PhysicsWorld.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
 
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <vector>
 
 using namespace linked_zones;
@@ -35,6 +37,15 @@ namespace
     {
         return { MakeResolvedLink(kDoor, At(Vec3d(0.0f, 1.0f, 0.0f), 180.0f),
                                   At(Vec3d(40.0f, 1.0f, 0.0f), hallYawDegrees)) };
+    }
+
+    // Where the boom ends with nothing but links about.
+    Transform3f EyeOf(const Vec3d& pivot, const AimAngles& aim, float distance, std::span<const ResolvedLink> links)
+    {
+        const PhysicsWorld empty;
+        const SpringArmEnd end =
+            SpringArm{}.Extend(PhysicsQueries(empty), links, nullptr, OrbitBoom(pivot, aim, distance), 0.0f);
+        return Transform3f{ end.Position, end.Rotation, Vec3d::One() };
     }
 
     // A body that relocates through a mapping the way a link crossing records it.
@@ -67,8 +78,8 @@ TEST(PlatformerOrbitCamera, ABoomWhollyInFrontOfAnApertureIsTheOrdinaryOrbit)
 {
     const std::vector<ResolvedLink> links = Door();
     const Vec3d pivot(0.0f, 1.0f, 10.0f);
-    const Transform3f linked = OrbitCameraPose(pivot, { kHalf, 0.0f }, 6.0f, links);
-    const Transform3f plain = OrbitCameraPose(pivot, { kHalf, 0.0f }, 6.0f, {});
+    const Transform3f linked = EyeOf(pivot, { kHalf, 0.0f }, 6.0f, links);
+    const Transform3f plain = EyeOf(pivot, { kHalf, 0.0f }, 6.0f, {});
     EXPECT_TRUE(Near(linked.Position, plain.Position));
     EXPECT_TRUE(Near(linked.Position, Vec3d(0.0f, 1.0f, 4.0f))) << "the camera behind the pivot, short of the plane";
     EXPECT_TRUE(linked.Rotation.NearlyEquals(plain.Rotation, 1e-5f));
@@ -79,20 +90,36 @@ TEST(PlatformerOrbitCamera, ABoomReachingBackThroughAnApertureStandsTheCameraOnI
     const std::vector<ResolvedLink> links = Door();
     // 2 m in front of the room's aperture, whose front is +Z.
     const Vec3d pivot(0.0f, 1.0f, 2.0f);
-    const Transform3f away = OrbitCameraPose(pivot, { 0.0f, 0.0f }, 6.0f, links);
+    const Transform3f away = EyeOf(pivot, { 0.0f, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(away.Position, Vec3d(0.0f, 1.0f, 8.0f))) << "a boom pointing away from the plane never crosses it";
     // Turned about, the boom runs back along -Z: into the room's aperture at 2 m, out of the hall's for 4.
-    const Transform3f facingIn = OrbitCameraPose(pivot, { kHalf, 0.0f }, 6.0f, links);
+    const Transform3f facingIn = EyeOf(pivot, { kHalf, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(facingIn.Position, Vec3d(36.0f, 1.0f, 0.0f)));
     const Vec3d looking = facingIn.Rotation.RotateVector(Vec3d::Forward());
     EXPECT_TRUE(Near(looking, Vec3d(1.0f, 0.0f, 0.0f))) << "looking back through the hall's aperture at the pivot";
+}
+
+TEST(PlatformerOrbitCamera, ABoomStopsShortOfAWallAndNotAtACharacter)
+{
+    PhysicsWorld physics;
+    BodyDesc wall;
+    wall.Shape = CollisionShape::MakeBox(Vec3d(4.0f, 4.0f, 0.25f));
+    wall.Position = Vec3d(0.0f, 1.0f, 3.25f);
+    wall.Motion = BodyMotion::Static;
+    wall.Layer = CollisionLayer::Static;
+    ASSERT_TRUE(physics.AddBody(wall).IsValid());
+    const SpringArmReach boom = OrbitBoom(Vec3d(0.0f, 1.0f, 0.0f), { 0.0f, 0.0f }, 6.0f);
+    const SpringArmEnd eye = SpringArm{}.Extend(PhysicsQueries(physics), {}, nullptr, boom, 0.0f);
+    EXPECT_LT(eye.Position.Z, 2.95f) << "clear of the wall's face at 3";
+    EXPECT_GT(eye.Position.Z, 2.5f);
+    EXPECT_FALSE(boom.Filter.IncludeCharacters);
 }
 
 TEST(PlatformerOrbitCamera, AOneWayLinkStillCarriesTheBoomBothWays)
 {
     std::vector<ResolvedLink> links = Door();
     links[0].Directions = DockDirectionBToA;
-    const Transform3f pose = OrbitCameraPose(Vec3d(0.0f, 1.0f, 2.0f), { kHalf, 0.0f }, 6.0f, links);
+    const Transform3f pose = EyeOf(Vec3d(0.0f, 1.0f, 2.0f), { kHalf, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(pose.Position, Vec3d(36.0f, 1.0f, 0.0f))) << "a camera is not a traveller";
 }
 
@@ -114,7 +141,7 @@ TEST(PlatformerOrbitCamera, APawnCrossingWithTheStickHeldKeepsRunningTheWayItRan
     const Vec3d before = wish();
     ASSERT_TRUE(Near(before, Vec3d(0.0f, 0.0f, -1.0f)));
     const Vec3d crossedAt(0.0f, 1.0f, -0.2f);
-    const Transform3f cameraBefore = OrbitCameraPose(Vec3d(0.0f, 1.0f, 0.3f), { orbit.Yaw, 0.0f }, 6.0f, links);
+    const Transform3f cameraBefore = EyeOf(Vec3d(0.0f, 1.0f, 0.3f), { orbit.Yaw, 0.0f }, 6.0f, links);
 
     body.Relocate(door.AToB);
     FollowRelocations(orbit, body.Entities, body.Entity);
@@ -124,7 +151,7 @@ TEST(PlatformerOrbitCamera, APawnCrossingWithTheStickHeldKeepsRunningTheWayItRan
 
     // Drawn across: the boom reaches back through the hall's aperture to where the camera was.
     const Vec3d pivotAfter = door.AToB.TransformPoint(crossedAt);
-    const Transform3f cameraAfter = OrbitCameraPose(pivotAfter, { orbit.Yaw, 0.0f }, 6.0f, links);
+    const Transform3f cameraAfter = EyeOf(pivotAfter, { orbit.Yaw, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(cameraAfter.Position, cameraBefore.Position + Vec3d(0.0f, 0.0f, -0.5f)))
         << "it moved with the pawn and did not jump to the hall";
     EXPECT_TRUE(Near(cameraAfter.Rotation.RotateVector(Vec3d::Forward()),

@@ -3,12 +3,11 @@
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/AimAngles.h>
-#include <math/geometry/3d/Transform3d.h>
-#include <zone/ResolvedLinks.h>
+#include <spatial/arm/SpringArm.h>
 
 #include <cstdint>
-#include <span>
 
+class LocalCollisionSets;
 class Logger;
 class PhysicsWorld;
 class World;
@@ -45,28 +44,30 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
 // relocation behind while the body is still drawn from before its latest jump.
 [[nodiscard]] AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial);
 
-// The camera's pose for a boom from `pivot`, continued through the first linked
-// aperture it enters: on the far side, looking back through it.
-[[nodiscard]] Transform3f OrbitCameraPose(const Vec3d& pivot, const AimAngles& aim, float distance,
-                                          std::span<const ResolvedLink> links);
+// The boom from `pivot` back to the camera, which looks along it the other way. A line of
+// sight, so it passes either aperture of a link whichever way travellers may go.
+[[nodiscard]] SpringArmReach OrbitBoom(const Vec3d& pivot, const AimAngles& aim, float distance);
 
 //=============================================================================
 // OrbitCameraSystem
 //
 // This game's camera policy: a camera of the game's own making orbits the body
-// this machine drives, turned by the look action, at a fixed boom length. The
+// this machine drives, turned by the look action, at the end of a boom that
+// walls shorten. The
 // body does not aim -- it faces where it runs -- so nothing here reads a
 // LookOrientation; the look action turns the camera and only the camera.
 //=============================================================================
 struct OrbitCameraSystem
 {
     Logger* Log = nullptr;
-    // What holds the fluid the camera stays out of until the body is under; none in a game without physics.
+    // What the boom stops at, and the fluid the camera stays out of until the body is under.
     const PhysicsWorld* Physics = nullptr;
+    const LocalCollisionSets* LocalCollision = nullptr;
 
     void FrameUpdate(FrameUpdateContext& ctx);
 
 private:
     EntityId Body;
     EntityId Camera;
+    SpringArm Boom;
 };

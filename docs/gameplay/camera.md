@@ -53,14 +53,17 @@ content, so it travels with the prefab.
 
 **Orbit** (`templates/platformer/src/OrbitCameraSystem.cpp`). The game makes
 its own camera entity in the persistent partition and places it every frame at
-a fixed boom behind a pivot above the driven body. The look action turns the
+the end of a boom behind a pivot above the driven body. The look action turns the
 orbit and only the orbit; the body does not aim. Its camera's `CameraSubject`
 is the body, so effects for that player reach the boom. Steering reads the orbit's yaw
 back out of one resource, so the two agree.
 
-At a world link (`docs/zone/links.md`, "Cameras"), the boom from the pivot back
-to the camera is a line of sight continued through the first aperture it enters
-(`ContinueThroughLinks` with `LinkEntry::Sight`), so just after the body crosses,
+The boom is a spring arm (`docs/spatial/spring-arm.md`) with a small ball at its
+end. A wall or a crate in the way shortens it at once, and it comes back out
+smoothly. Characters do not stop it.
+
+At a world link (`docs/zone/links.md`, "Cameras"), the boom is a line of sight
+continued through the first aperture it enters, so just after the body crosses,
 the camera stands on the side it came from and looks through the aperture at
 it; as the body walks on the boom stops reaching back and the camera follows it
 over. When the body's `RelocationSerial` changes, the orbit's yaw and pitch turn as the
@@ -69,9 +72,8 @@ body's own aim would (`FollowRelocations`), read from the body's
 `FrameRelocations`, so a held stick keeps pushing the way it pushed. Steering
 takes the turn at the head of its tick, and the camera draws the boom in the
 yaw of the serial the body is drawn after (`DrawnOrbitYaw`), so neither waits
-for the other. The boom has no collision, at a link or anywhere: a boom passing
-beside an aperture's rectangle puts the camera behind the wall around it. The
-continuation presumes a view drawn through the aperture (`docs/zone/links.md`,
+for the other. A boom passing beside an aperture's rectangle stops at the wall
+around it. The continuation presumes a view drawn through the aperture (`docs/zone/links.md`,
 "Cameras"); without one the camera shows the recess wall for up to a boom's
 length after a crossing.
 

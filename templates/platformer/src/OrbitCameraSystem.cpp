@@ -23,9 +23,14 @@
 
 #include <algorithm>
 #include <optional>
+#include <span>
 
 namespace
 {
+    // Keeps the near plane out of the wall the boom stops at.
+    constexpr float kEyeRadius = 0.2f;
+    constexpr float kBoomReturnTime = 0.15f;
+
     // What turned an aim in the relocations of `body` after `from`, up to `to`.
     Quatf RecordedAimTurn(const World& world, EntityId body, std::uint32_t from, std::uint32_t to)
     {
@@ -74,16 +79,17 @@ AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial
     return { orbit.Yaw - orbit.LastTurn.Yaw, orbit.Pitch - orbit.LastTurn.Pitch };
 }
 
-Transform3f OrbitCameraPose(const Vec3d& pivot, const AimAngles& aim, float distance,
-                            std::span<const ResolvedLink> links)
+SpringArmReach OrbitBoom(const Vec3d& pivot, const AimAngles& aim, float distance)
 {
     const Quatf rotation = Quatf::FromAxisAngle(Vec3d::Up(), aim.Yaw) * Quatf::FromAxisAngle(Vec3d::Right(), aim.Pitch);
-    const Vec3d end = pivot + rotation.RotateVector(Vec3d::Backward()) * distance;
-    // The boom is a line of sight, so it passes either aperture whichever way the link lets travellers go.
-    const std::optional<LinkContinuation> through = ContinueThroughLinks(links, pivot, end, LinkEntry::Sight);
-    if (!through)
-        return Transform3f{ end, rotation, Vec3d::One() };
-    return Transform3f{ through->End, through->Mapping.Rotation * rotation, Vec3d::One() };
+    return { .Origin = pivot,
+             .Direction = rotation.RotateVector(Vec3d::Backward()),
+             .Length = distance,
+             .Rotation = rotation,
+             .Shape = CollisionShape::MakeSphere(kEyeRadius),
+             .Filter = { .IncludeCharacters = false },
+             .Entry = LinkEntry::Sight,
+             .ReturnTime = kBoomReturnTime };
 }
 
 void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
@@ -110,6 +116,7 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
     if (subject != Body)
     {
         Body = subject;
+        Boom.Reset();
         if (!Camera.IsValid() && Body.IsValid())
         {
             // The game's own camera, in the persistent partition so it outlives
@@ -126,7 +133,8 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
             Log->Info("orbit camera following the player's body");
     }
 
-    if (!Body.IsValid() || !world.IsAlive(Body) || !Camera.IsValid() || !world.IsAlive(Camera))
+    if (!Body.IsValid() || !world.IsAlive(Body) || !Camera.IsValid() || !world.IsAlive(Camera)
+        || Physics == nullptr)
         return;
     LocalTransform* transform = world.TryGet<LocalTransform>(Camera);
     if (transform == nullptr)
@@ -137,10 +145,12 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
     // that followed the tick pose would step while the body it follows glides.
     const PresentationSample drawn = PresentationSampleOf(world, Body, ctx.Presentation.Alpha);
     const Vec3d pivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit->PivotHeight, 0.0f };
-    const Transform3f pose = OrbitCameraPose(pivot, DrawnOrbitAim(*orbit, drawn.Serial), orbit->Distance,
-                                             ActiveLinksOf(world));
-    transform->Value.Position = pose.Position;
-    transform->Value.Rotation = pose.Rotation;
-    if (Physics != nullptr)
-        KeepEyeClearOfFluid(world, PhysicsQueries(*Physics), Camera, pose.Position, pivot);
+    const PhysicsQueries queries(*Physics);
+    SpringArmReach boom = OrbitBoom(pivot, DrawnOrbitAim(*orbit, drawn.Serial), orbit->Distance);
+    boom.Filter.IgnoreEntities = std::span(&Body, 1);
+    const SpringArmEnd eye =
+        Boom.Extend(queries, ActiveLinksOf(world), LocalCollision, boom, static_cast<float>(ctx.WallDeltaSeconds));
+    transform->Value.Position = eye.Position;
+    transform->Value.Rotation = eye.Rotation;
+    KeepEyeClearOfFluid(world, queries, Camera, eye.Position, pivot);
 }

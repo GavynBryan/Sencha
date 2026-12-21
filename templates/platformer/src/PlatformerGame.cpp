@@ -100,8 +100,11 @@ void PlatformerGame::OnRegisterSystems(SystemRegisterContext& ctx)
         Logger& log = GetEngine().Logging().GetLogger<PlatformerGame>();
         OrbitCameraSystem& camera = ctx.Schedule.Register<OrbitCameraSystem>();
         camera.Log = &GetEngine().Logging().GetLogger<PlatformerGame>();
-        if (const PhysicsStepSystem* physics = ctx.Schedule.Get<PhysicsStepSystem>())
+        if (PhysicsStepSystem* physics = ctx.Schedule.Get<PhysicsStepSystem>())
+        {
             camera.Physics = &physics->GetSimulation();
+            camera.LocalCollision = physics->GetCharacterMovers().LocalCollision();
+        }
         SessionPlayerSystem& players = ctx.Schedule.Register<SessionPlayerSystem>();
         players.Owner = &GetEngine();
         players.Log = &log;
