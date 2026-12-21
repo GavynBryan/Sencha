@@ -797,7 +797,8 @@ The references were drawn before lights shone through links
 only the `light_*` figures set it, so every other figure draws no light image and is
 unchanged. Each room's light stands in front of its end of the link in most figures: set
 on any of them, the far room would gain a patch of light in front of the opening only,
-sharp at the opening's outline, and unshadowed by room A, whose light casts none.
+sharp at the opening's outline, and unshadowed by room A, whose light casts none; room A
+would gain one from room B's light, which does cast shadows.
 
 ## Demo
 
