@@ -233,7 +233,10 @@ void LinkTraversalSystem::Physics(PhysicsContext&)
 void LinkTraversalSystem::CrossBodies()
 {
     if (Host.AtApertures != nullptr)
+    {
         CrossSweptBodies(Entities, *Host.AtApertures, BodyStats_);
+        PublishCrossingPoints(Entities, *Host.AtApertures);
+    }
     if (Host.Seats != nullptr)
         Host.Seats->FollowThroughLinks(Entities);
 }

@@ -28,3 +28,6 @@ struct BodyCrossingStats
 // link's other end, or holds it in front where the link does not take it. After the step, outside
 // any query (docs/zone/links.md, "Bodies").
 void CrossSweptBodies(World& world, BodiesAtApertures& bodies, BodyCrossingStats& stats);
+
+// Tells the world's CrossingPoints the centre of mass of each body the last step swept near an aperture.
+void PublishCrossingPoints(World& world, const BodiesAtApertures& bodies);

@@ -9,6 +9,7 @@
 #include <physics/BodiesAtApertures.h>
 #include <seat/SeatsThroughLinks.h>
 #include <zone/CrossesZones.h>
+#include <zone/CrossingPoints.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/ResolvedLinksSystem.h>
 #include <zone_rules/EngineZoneRules.h>
@@ -229,6 +230,27 @@ TEST(VehicleCrossing, ACarDrivesThroughAsIfTheRoadWentOn)
     const Vec3d speed = open.Simulation().GetLinearVelocity(open.BodyOf(open.Car));
     EXPECT_NEAR((road.Simulation().GetLinearVelocity(road.BodyOf(road.Car))
                  - road.Door().AToB.Rotation.RotateVector(speed)).Magnitude(), 0.0f, 0.05f);
+}
+
+// What a car is drawn by while it is partway through (docs/renderer/straddling-meshes.md, "The table").
+TEST(VehicleCrossing, TheMiddleOfTheCarIsThePointItIsSaidToCrossBy)
+{
+    LinkedRoad road;
+    road.ParkBeforeTheDoor(2.0f);
+    road.Stick = Vec2d(0.0f, 0.5f);
+    int looked = 0;
+    for (int tick = 0; tick < 135; ++tick)
+    {
+        road.Tick();
+        const CrossingPoints* points = road.Reader().TryGetResource<CrossingPoints>();
+        const Vec3d* local = points != nullptr ? points->Find(road.Car) : nullptr;
+        if (local == nullptr)
+            continue;
+        ++looked;
+        ASSERT_NEAR((road.CarPose().TransformPoint(*local) - road.MiddleOfTheCar()).Magnitude(), 0.0f, 1e-3f) << tick;
+    }
+    EXPECT_EQ(road.Crossed(), 1u);
+    EXPECT_GT(looked, 60) << "on both sides of the door";
 }
 
 TEST(VehicleCrossing, EachCrossesWhenTheirOwnSeatDoes)

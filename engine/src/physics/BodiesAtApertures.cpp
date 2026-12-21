@@ -26,6 +26,12 @@ namespace
         return TransformAabb(local, Transform3f{ pose.Position, pose.Rotation, Vec3d::One() }.ToMat4());
     }
 
+    Vec3d LocalCentreOf(const PhysicsWorld& physics, PhysicsBodyId body)
+    {
+        const BodyTransform pose = physics.GetBodyTransform(body);
+        return pose.Rotation.Conjugate().RotateVector(physics.GetMassProperties(body).CenterOfMass - pose.Position);
+    }
+
     // Of the box the body turns with, which is tighter than its bounds in the world.
     ApertureInterval DepthOf(const PhysicsWorld& physics, PhysicsBodyId body, const ApertureFrame& frame)
     {
@@ -213,6 +219,7 @@ void BodiesAtApertures::Settle(World& world, const Candidate& candidate, float d
                                .Body = candidate.Body,
                                .From = motion.Centre,
                                .To = motion.Centre,
+                               .LocalCentre = LocalCentreOf(Physics, candidate.Body),
                                .At = at });
 }
 

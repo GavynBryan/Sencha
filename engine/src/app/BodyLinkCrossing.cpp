@@ -8,10 +8,12 @@
 #include <seat/SeatRelations.h>
 #include <world/relocation/Relocation.h>
 #include <zone/CrossingAdmission.h>
+#include <zone/CrossingPoints.h>
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
 #include <optional>
+#include <vector>
 
 namespace
 {
@@ -103,4 +105,18 @@ void CrossSweptBodies(World& world, BodiesAtApertures& bodies, BodyCrossingStats
         ++stats.Held[static_cast<std::size_t>(refusal)];
         bodies.HoldInFront(world, sweep, *through->End.Frame);
     }
+}
+
+void PublishCrossingPoints(World& world, const BodiesAtApertures& bodies)
+{
+    CrossingPoints* points = world.TryGetResource<CrossingPoints>();
+    if (points == nullptr && bodies.Sweeps().empty())
+        return;
+    if (points == nullptr)
+        points = &world.AddResource<CrossingPoints>();
+    std::vector<CrossingPoint> centres;
+    centres.reserve(bodies.Sweeps().size());
+    for (const BodySweep& sweep : bodies.Sweeps())
+        centres.push_back({ .Root = sweep.Entity, .Local = sweep.LocalCentre });
+    points->Replace(centres);
 }

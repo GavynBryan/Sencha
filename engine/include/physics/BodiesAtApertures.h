@@ -28,6 +28,8 @@ struct BodySweep
     PhysicsBodyId Body{};
     Vec3d From = Vec3d::Zero();
     Vec3d To = Vec3d::Zero();
+    // The centre of mass in the body's own space, unscaled.
+    Vec3d LocalCentre = Vec3d::Zero();
     // The aperture whose opening it stands in.
     std::optional<LocalCollisionKey> At{};
     // The aperture it has since been carried out of.
