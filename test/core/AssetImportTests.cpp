@@ -1,5 +1,6 @@
 #include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 #include <core/hash/ContentHash.h>
 #include <core/logging/LoggingProvider.h>
 
@@ -282,7 +283,7 @@ TEST(ImportOnDemand, ColdCacheRunsImporterAndRegistersArtifacts)
     const AssetRecord* record = registry.FindByPath("asset://meshes/rock.smesh");
     ASSERT_NE(record, nullptr);
     EXPECT_EQ(record->Type, AssetType::StaticMesh);
-    EXPECT_TRUE(record->FilePath.ends_with(".cooked/meshes/rock.smesh"));
+    EXPECT_TRUE(LooseFileOf(*record).generic_string().ends_with(".cooked/meshes/rock.smesh"));
     EXPECT_NE(record->ContentHash, 0u);
 
     // The cooked artifact and index landed on disk.
@@ -728,7 +729,7 @@ TEST(ImportRegister, BindsProducedRecordsIntoRegistry)
     const AssetRecord* record = registry.FindByPath("asset://meshes/rock.smesh");
     ASSERT_NE(record, nullptr);
     EXPECT_EQ(record->Type, AssetType::StaticMesh);
-    EXPECT_TRUE(record->FilePath.ends_with(".cooked/meshes/rock.smesh"));
+    EXPECT_TRUE(LooseFileOf(*record).generic_string().ends_with(".cooked/meshes/rock.smesh"));
     EXPECT_NE(record->ContentHash, 0u);
 }
 

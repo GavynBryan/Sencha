@@ -6,6 +6,7 @@
 // produces. Each test still authors its own contents -- what a scene holds is
 // the thing under test; only the write-register-cleanup plumbing is shared.
 
+#include <core/assets/LooseFile.h>
 #include <core/assets/AssetRegistry.h>
 #include <world/scene/SmapFormat.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
@@ -48,7 +49,7 @@ public:
             .Type = AssetType::Scene,
             .SourceKind = AssetSourceKind::File,
             .Path = Path,
-            .FilePath = File.generic_string(),
+            .Content = LooseFile(File.generic_string()),
             .Id = id,
         }));
     }

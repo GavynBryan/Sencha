@@ -6,7 +6,6 @@
 #include <vector>
 
 class AssetRegistry;
-class AssetSystem;
 struct RuntimeField;
 
 //=============================================================================
@@ -31,4 +30,4 @@ struct AssetFieldCandidate
 // and the per-candidate envelope read are why this is called when a picker
 // opens rather than every frame one is on screen.
 [[nodiscard]] std::vector<AssetFieldCandidate> FindAssetFieldCandidates(
-    const AssetRegistry& catalog, AssetSystem& assets, const RuntimeField& field);
+    const AssetRegistry& catalog, const RuntimeField& field);

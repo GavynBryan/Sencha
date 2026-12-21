@@ -57,7 +57,7 @@ public:
         {
             if (record.Type != AssetType::Data)
                 continue;
-            const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(assets.Assets.DefaultSource(), record);
+            const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(record);
             if (!peek.Abstract && !peek.Subtype.empty())
                 BySubtype[peek.Subtype].push_back(path);
         }

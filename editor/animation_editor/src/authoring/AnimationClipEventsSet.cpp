@@ -7,6 +7,7 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetIdentity.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 
 #include <algorithm>
 #include <format>
@@ -39,7 +40,7 @@ AnimationClipEventsDocument* AnimationClipEventsSet::OpenOrFocus(const std::stri
     }
     // The clip is cooked under its content root; the sidecar sits beside the source in that root.
     std::filesystem::path root;
-    for (std::filesystem::path at(record->FilePath); at.has_parent_path() && at != at.parent_path();
+    for (std::filesystem::path at = LooseFileOf(*record); at.has_parent_path() && at != at.parent_path();
          at = at.parent_path())
         if (at.filename() == kCookedCacheDirName)
         {

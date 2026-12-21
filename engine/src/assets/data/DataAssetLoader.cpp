@@ -1,7 +1,7 @@
 #include <assets/data/DataAssetLoader.h>
 
 #include <assets/runtime/AssetSystem.h>
-#include <core/assets/AssetSource.h>
+#include <core/assets/AssetContent.h>
 #include <core/hash/ContentHash.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
@@ -24,14 +24,13 @@ DataAssetLoader::DataAssetLoader(LoggingProvider& logging,
 {
 }
 
-AssetStaging DataAssetLoader::LoadStaged(const AssetRecord& record, IAssetSource& source,
-                                         const AssetPathsById& current)
+AssetStaging DataAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById& current)
 {
     AssetStaging staging;
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(source, record, bytes))
+    if (!ReadAssetBytes(record, bytes))
     {
         staging.Error = std::format("could not read data asset source for '{}'", record.Path);
         return staging;
@@ -121,7 +120,7 @@ DataSourceRead DataAssetLoader::ReadSource(std::string_view path, AssetSystem& a
     if (record == nullptr)
         return { nullptr, "does not exist" };
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(assets.DefaultSource(), *record, bytes))
+    if (!ReadAssetBytes(*record, bytes))
         return { nullptr, "could not be read" };
     const std::uint64_t hash = HashBytes64(bytes);
     if (held != ParsedSources.end() && held->second.ContentHash == hash)

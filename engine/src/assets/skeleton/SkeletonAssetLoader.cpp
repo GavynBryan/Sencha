@@ -13,14 +13,13 @@ SkeletonAssetLoader::SkeletonAssetLoader(LoggingProvider& logging, SkeletonCache
 {
 }
 
-AssetStaging SkeletonAssetLoader::LoadStaged(const AssetRecord& record, IAssetSource& source,
-                                             const AssetPathsById&)
+AssetStaging SkeletonAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
 {
     AssetStaging staging;
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(source, record, bytes))
+    if (!ReadAssetBytes(record, bytes))
     {
         staging.Error = std::format("could not read skeleton source for '{}'", record.Path);
         return staging;

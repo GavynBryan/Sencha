@@ -4,6 +4,7 @@
 // path. Zero-thread except the shared-residency case, which exercises real
 // task threads reading one resident payload.
 
+#include <core/assets/LooseFile.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/runtime/RegisterAssetKind.h>
 #include <assets/scene/SceneAssetLoader.h>
@@ -191,7 +192,7 @@ TEST(AsyncZoneSceneLoad, MissingSceneFileRecordsABuildFailure)
         .Type = AssetType::Scene,
         .SourceKind = AssetSourceKind::File,
         .Path = "asset://levels/gone.smap",
-        .FilePath = "does/not/exist.smap",
+        .Content = LooseFile("does/not/exist.smap"),
     }));
 
     const ZoneId zone{ 7 };

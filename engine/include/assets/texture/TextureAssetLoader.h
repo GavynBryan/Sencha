@@ -16,11 +16,9 @@ public:
     TextureAssetLoader(LoggingProvider& logging, TextureCache* cache);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,
-                                          IAssetSource& source,
                                           const AssetPathsById& current) override;
 
     [[nodiscard]] AssetStaging LoadStagedAs(const AssetRecord& record,
-                                            IAssetSource& source,
                                             bool srgb);
 
     // Owner-thread commit returning the typed handle (refcount 1, owned by

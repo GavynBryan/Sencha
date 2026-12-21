@@ -3,7 +3,7 @@
 #include <core/assets/AssetCommitResult.h>
 #include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
-#include <core/assets/AssetSource.h>
+#include <core/assets/AssetContent.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/logging/Logger.h>
 
@@ -131,9 +131,8 @@ public:
 
     // The staged-load surface (Decision C), exposed for async drivers: the
     // preloader runs LoaderFor(type)->LoadStaged on a task thread against
-    // DefaultSource() and PathsById(), and commits at the drain point.
+    // PathsById(), and commits at the drain point.
     [[nodiscard]] IAssetStager* LoaderFor(AssetType type);
-    [[nodiscard]] IAssetSource& DefaultSource() { return Source; }
 
     // The registered kinds. Scanning, preload, and hot reload read this
     // instead of carrying their own switch over AssetType.
@@ -169,7 +168,6 @@ private:
 
     Logger& Log;
     AssetRegistry& Registry;
-    FileAssetSource Source;
     AssetKindRegistry KindRegistry;
     std::vector<LoadFailure> Failures;
     std::uint64_t FailuresVersion = 0;

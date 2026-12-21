@@ -130,7 +130,7 @@ its scenario -- and opens it ready to play. The tiers:
 The skeleton is the clips' own; clips of different skeletons cannot share a
 rig. It never overwrites.
 
-The engine's own content root is mounted after the project's, as at runtime,
+The engine's own content root is mounted under the project's, as at runtime,
 so a rig may extend `asset://animation/engine.facts.sdata`.
 
 The fixture project ships `asset://animation/hero.rig.sdata` with a

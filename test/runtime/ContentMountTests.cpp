@@ -1,6 +1,7 @@
 #include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 #include <core/logging/LoggingProvider.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
@@ -193,6 +194,45 @@ TEST(ContentMount, MountEqualsScanThenRegister)
         ASSERT_NE(other, nullptr) << path;
         EXPECT_EQ(other->Type, record.Type) << path;
         EXPECT_EQ(other->Id, record.Id) << path;
-        EXPECT_EQ(other->FilePath, record.FilePath) << path;
+        EXPECT_EQ(LooseFileOf(*other), LooseFileOf(record)) << path;
     }
+}
+
+// The engine's content mounts first and a game's after it, so the game's copy is
+// the one read, whatever else the two hold.
+TEST(ContentMount, ALaterRootReplacesAnEarlierOnes)
+{
+    const ContentRoot engine("under");
+    const ContentRoot game("over");
+    HeadlessStack stack;
+
+    MountContentRoot(engine.Paths(), stack.Assets);
+    MountContentRoot(game.Paths(), stack.Assets);
+
+    AssetRegistry& registry = stack.Assets.Registry;
+    for (const std::string_view path : { kAuthoredPath, kCookedScannedPath, kIndexOnlyPath })
+    {
+        const AssetRecord* read = registry.FindByPath(path);
+        ASSERT_NE(read, nullptr) << path;
+        EXPECT_EQ(read->Mount, registry.MountHolding(game.Paths().Authored)) << path;
+        EXPECT_EQ(registry.HoldersOf(path).size(), 2u) << path;
+    }
+}
+
+// The editor cooks a file into the root it belongs to while a later one replaces it.
+TEST(ContentMount, ACookedFileJoinsTheMountItWasWrittenInto)
+{
+    const ContentRoot engine("cookunder");
+    const ContentRoot game("cookover");
+    HeadlessStack stack;
+    MountContentRoot(engine.Paths(), stack.Assets);
+    MountContentRoot(game.Paths(), stack.Assets);
+
+    const std::filesystem::path cooked = engine.Paths().Cooked / "meshes" / "new.smesh";
+    WriteFile(cooked, "");
+    MountCookedFile(engine.Paths(), stack.Assets, cooked);
+
+    const AssetRecord* record = stack.Assets.Registry.FindByPath("asset://meshes/new.smesh");
+    ASSERT_NE(record, nullptr);
+    EXPECT_EQ(record->Mount, stack.Assets.Registry.MountHolding(engine.Paths().Authored));
 }

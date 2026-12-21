@@ -7,6 +7,7 @@
 // they have to agree, because the same component is destroyed the same way in
 // both cases.
 
+#include <core/assets/LooseFile.h>
 #include <gtest/gtest.h>
 
 #include <assets/audio_clip/AudioClipAssetLoader.h>
@@ -81,7 +82,7 @@ namespace
             record.Type = AssetType::Audio;
             record.SourceKind = AssetSourceKind::File;
             record.Path = std::string(kClipPath);
-            record.FilePath = File.generic_string();
+            record.Content = LooseFile(File.generic_string());
             ASSERT_TRUE(Registry_.Register(record));
             ASSERT_FALSE(Clips.IsResident(kClipPath));
 

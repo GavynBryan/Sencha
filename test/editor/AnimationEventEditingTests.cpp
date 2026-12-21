@@ -12,6 +12,7 @@
 
 #include "AnimationAuthoringSteps.h"
 
+#include <core/assets/LooseFile.h>
 #include <anim/AnimationClipCache.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <authored/VerbRegistry.h>
@@ -95,7 +96,7 @@ namespace
                 .Type = AssetType::AnimationClip,
                 .SourceKind = AssetSourceKind::Procedural,
                 .Path = std::string(kClip),
-                .FilePath = (Root / ".cooked" / "anim" / "hero.glb.anim:Walk.sanim").generic_string() }));
+                .Content = LooseFile((Root / ".cooked" / "anim" / "hero.glb.anim:Walk.sanim").generic_string()) }));
             AnimationClipData clip;
             clip.DurationSeconds = 1.0f;
             (void)Assets->AnimationClips.Register(kClip, std::move(clip), {});
