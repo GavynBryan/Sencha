@@ -57,7 +57,8 @@ neither reviewer confirmed.
 | Piece | Owner | Knows nothing of |
 | --- | --- | --- |
 | Mixing arithmetic: voices, pitch, filters, buses, limiter (`AudioMixer`) | `audio/` | devices, files, entities |
-| The device, and the queues to and from its thread (`AudioDevice`) | `audio/` | entities, sounds |
+| What the main thread and the device's thread share (`ThreadedMixer`) | `audio/` | devices, files, entities |
+| The device (`AudioDevice`) | `audio/` | entities, sounds |
 | Which sounds get a real voice (`VoiceScheduler`) | `audio/` | mixing arithmetic |
 | How a sound plays (`sound.definition`, data) | `audio/` | AI |
 | Temporary mix changes (`mix.state`, data) | `audio/`, on `PresentationContributions` | why they were asked for |
@@ -83,9 +84,10 @@ writes it into that file with the code it governs: the device callback is an IO 
 not a place to put work. Its rules are that it takes no lock, allocates nothing, reads no entity and no file, and
 talks to the main thread only by:
 
-- a bounded queue of commands in, where a stop is never dropped;
-- the latest value of each continuous setting (gain, direction, filter);
-- a queue out saying which clips it has finished reading, so none is freed early.
+- one shared slot per voice, holding the latest of what it should be doing: play, pause or
+  stop, and its settings (gain, direction, filter). There is no queue to overflow, so a
+  stop cannot be lost;
+- a number in that slot saying the voice has finished reading its clip, so none is freed early.
 
 `AudioMixer::Render` is a plain function from state to samples. Tests call it directly.
 
@@ -251,7 +253,6 @@ All *est.* Each gets a test at its boundary, a counter, and an entry in
 | --- | --- | --- |
 | Sounds mixed at once | 64 | the quietest by loudness and priority goes silent, keeps its place in time, and returns if room appears |
 | Sounds tracked | 256 | the lowest priority is refused or replaced |
-| Commands to the mixer | 512 | the lowest-priority new sounds are dropped; stops never are |
 | Music decoded ahead | 2 s, 2 tracks | a short fade to silence, then resumes |
 | Nodes per zone | 8,192 | the cook fails and names the zone |
 | Reach of one listener walk | 150 m or 2,048 nodes | beyond it, only the straight line counts |
@@ -269,10 +270,12 @@ One pull request each. Each is tested without a window or a sound device.
 
 **A real mixer**
 
-2. `AudioMixer`: pitch, pan, filter, click-free fades, limiter. Clips cooked at 48 kHz.
-3. `AudioDevice` and `VoiceScheduler` replace the stream per voice. A server holds no
+2. `AudioMixer`: pitch, pan, filter, click-free fades, limiter. Clips keep the rate they
+   were made at; the mixer converts as it plays.
+3. `ThreadedMixer` and `AudioDevice` replace the stream per voice. A server holds no
    clip cache.
-4. Positioned sound: `sound.definition`, listener, distance.
+4. Positioned sound: `sound.definition`, listener, distance, and `VoiceScheduler`, which
+   needs distance to know what is quiet.
 5. Start, loop and end; sounds that follow an actor's own clock. *The CTX sounds right.*
 6. Bus tree, `mix.state`, speech over music, category sliders.
 7. Underwater.
@@ -333,7 +336,7 @@ Tests that must exist, because each names a way this goes wrong:
 ## Changes to formats and interfaces
 
 - `AudioSource` names a sound definition, not a clip. Its scene form changes.
-- `.sclip` is recooked at 48 kHz; a compressed clip format is added.
+- A compressed clip format is added; `.sclip` keeps its form.
 - Baked acoustics are a new cooked file per zone.
 - Surface tags on materials and colliders change both forms.
 - Module ABI rises where installed headers change.
@@ -371,7 +374,8 @@ Entries go in `docs/deferred.md` when the stage beside them lands.
 
 ## Not yet verified
 
-- Cost of the mixer, the query and the bake on the target machine.
+- Cost of the query and the bake on the target machine. The mixer alone, outside the engine,
+  took 0.46 ms of every 10.67 ms for 64 filtered voices on the development machine.
 - How many nodes a real level gives, and whether 0.4 m cells are right.
 - That a moving brush body answers the ray grid. Stage 15's first test.
 - How much a compressed track weighs for the music this game will have.
