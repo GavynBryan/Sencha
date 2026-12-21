@@ -1092,11 +1092,10 @@ std::vector<AssetFieldCandidate> ComponentPropertySource::AssetChoices(std::stri
 {
     const std::optional<Field> field = Resolve(key);
     EditorDocument& document = WorldDoc.FocusDocument();
-    AssetSystem* assets = document.GetAssetSystem();
     const AssetRegistry* catalog = document.GetAssetCatalog();
-    if (!field.has_value() || assets == nullptr || catalog == nullptr)
+    if (!field.has_value() || document.GetAssetSystem() == nullptr || catalog == nullptr)
         return {};
-    return FindAssetFieldCandidates(*catalog, *assets, *field->Leaf);
+    return FindAssetFieldCandidates(*catalog, *field->Leaf);
 }
 
 std::vector<std::string> ComponentPropertySource::Candidates(std::string_view key) const

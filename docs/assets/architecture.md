@@ -40,20 +40,50 @@ reloader, the front door — read a record instead of branching on a type tag.
 
 ---
 
-## Layer 1: Byte source
+## Layer 1: Asset content
 
-**Files:** `core/assets/AssetSource.h`
+**Files:** `core/assets/AssetContent.h`, `core/assets/LooseFile.h`
 
-| Class | Role |
+| Name | Role |
 |-------|------|
-| `IAssetSource` | Abstract interface: `ReadBytes(path) -> bytes`. |
-| `FileAssetSource` | The only implementation today — opens a file and reads it. |
-| `ReadAssetBytes()` | Helper that resolves a record's physical path before reading. |
+| `IAssetContent` | One asset's bytes, wherever its mount keeps them: `Read(out)`. |
+| `LooseFile(path)` | Content that is a file of its own. |
+| `ReadAssetBytes(record, out)` | What a loader calls. |
+| `LooseFileOf(record)` | The file behind a record, for editors and hot reload. Empty when there is none. |
 
-**Why it exists:** Loaders receive bytes, not file paths. This seam is what a
-future pack-file reader plugs into — swap the `IAssetSource` implementation and
-no loader changes. The loaders don't know or care whether bytes came from loose
-files, a pack file, or memory.
+Each `AssetRecord` carries its own content, so a loader is given a record and
+nothing else, and no loader sees a path into the filesystem. A task thread that
+holds a copy of a record can read it whatever the registry does meanwhile. A
+package adds a second kind of content and changes no loader.
+
+---
+
+## Mounts
+
+**File:** `core/assets/AssetRegistry.h`
+
+A mount is one content root: the engine's, a game's, a mod's. `AssetRegistry`
+holds them in order and is the one place that says which of two assets is read.
+
+- **The later mount is read.** The engine's content mounts first, then
+  `RuntimeConfig::ContentRoots` in order. Kyusu mounts the engine, the project,
+  then its own UI.
+- **A replacement goes by the id of what it replaces**, so a reference by id
+  finds it. The id it states itself is not used.
+- **`AssetRecord::Overrides`** names the replaced asset by id. The replacement
+  then stands at that asset's current path, which is how it survives a rename.
+  When no earlier mount has the id, it stands at its own path.
+- **Two paths in different mounts may not state one id.** The later registered is
+  refused with an error, because ids travel in saves and over the network. Within
+  one mount the second is given another id, with a warning.
+- **An asset is not replaced by one of another kind.**
+- **What is replaced is kept.** `Unregister(path, mount)` reads it again.
+
+A file belongs to the innermost mount whose root holds it (`MountHolding`), so a
+file an editor or a cook adds joins the right mount without being told. A record
+registered outside every root belongs to the first mount, under all the others.
+
+`content.mounts` and `content.which <path>` print this in the console.
 
 ---
 
@@ -297,7 +327,7 @@ an `AssetType` and reads the kind record.
 reference. Callers that hold an asset for the length of a block hold a lease;
 callers that store it in a component store the token and release it explicitly.
 
-`LoaderFor(type)`, `DefaultSource()` and `Kinds()` serve the async path and the
+`LoaderFor(type)` and `Kinds()` serve the async path and the
 content scanner.
 
 ### `RuntimeAssets` — the owner

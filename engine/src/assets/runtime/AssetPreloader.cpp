@@ -198,14 +198,12 @@ void AssetPreloader::SubmitStagedLoad(const AssetRecord& record)
     IAssetStager* stager = Assets.LoaderFor(record.Type);
     assert(stager != nullptr && "AssetPreloader: CanStage admitted a kind with no stager");
 
-    IAssetSource* source = &Assets.DefaultSource();
-
     Tasks.Submit<AssetStaging>(
-        // Work, task thread: pure decode against the byte seam. The record
+        // Work, task thread: pure decode of what the record carries. The record
         // and the id snapshot are captured by value -- neither ever changes.
-        [stager, source, record, current = Registry.PathsById()]() -> AssetStaging
+        [stager, record, current = Registry.PathsById()]() -> AssetStaging
         {
-            return stager->LoadStaged(record, *source, *current);
+            return stager->LoadStaged(record, *current);
         },
         // Commit, owner thread at the drain point.
         [this, type = record.Type, path = record.Path](AssetStaging staging)

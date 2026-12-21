@@ -1,3 +1,4 @@
+#include <core/assets/LooseFile.h>
 #include <assets/material/MaterialAssetLoader.h>
 #include <assets/material/MaterialLoader.h>
 #include <assets/material/MaterialWriter.h>
@@ -307,7 +308,7 @@ namespace
             .Type = AssetType::Material,
             .SourceKind = AssetSourceKind::File,
             .Path = std::string(assetPath),
-            .FilePath = filePath.generic_string(),
+            .Content = LooseFile(filePath.generic_string()),
         };
     }
 } // namespace

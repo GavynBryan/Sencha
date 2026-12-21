@@ -1,0 +1,169 @@
+#include "support/MemoryContent.h"
+
+#include <core/assets/AssetRegistry.h>
+#include <core/logging/LoggingProvider.h>
+
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <string>
+#include <string_view>
+
+// What a later mount does to an earlier one's assets: docs/assets/architecture.md, "Mounts".
+namespace
+{
+    struct MountedRegistry
+    {
+        LoggingProvider Logging;
+        AssetRegistry Registry{ Logging };
+        ContentMountId Engine = Registry.AddMount("/content/engine");
+        ContentMountId Game = Registry.AddMount("/content/game");
+        ContentMountId Mod = Registry.AddMount("/content/mod");
+    };
+
+    AssetRecord Texture(ContentMountId mount, std::string path, std::string_view text, AssetId id = {})
+    {
+        return AssetRecord{
+            .Type = AssetType::Texture,
+            .SourceKind = AssetSourceKind::File,
+            .Path = std::move(path),
+            .Content = MemoryContent(text),
+            .Id = id,
+            .Mount = mount,
+        };
+    }
+
+    std::string TextAt(const AssetRegistry& registry, std::string_view path)
+    {
+        const AssetRecord* record = registry.FindByPath(path);
+        std::vector<std::byte> bytes;
+        if (record == nullptr || !ReadAssetBytes(*record, bytes))
+            return "nothing";
+        return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    }
+
+    constexpr std::string_view kWall = "asset://wall.png";
+}
+
+TEST(AssetMounts, TheLatestMountIsReadWhateverOrderTheyRegisterIn)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game")));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://wall.png", "mod")));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Engine, "asset://wall.png", "engine")));
+
+    EXPECT_EQ(TextAt(m.Registry, kWall), "mod");
+    const std::vector<const AssetRecord*> holders = m.Registry.HoldersOf(kWall);
+    ASSERT_EQ(holders.size(), 3u);
+    EXPECT_EQ(holders[0]->Mount, m.Mod);
+    EXPECT_EQ(holders[1]->Mount, m.Game);
+    EXPECT_EQ(holders[2]->Mount, m.Engine);
+}
+
+TEST(AssetMounts, OneMountHoldsAPathOnce)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "first")));
+    EXPECT_FALSE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "second")));
+    EXPECT_EQ(TextAt(m.Registry, kWall), "first");
+}
+
+// A level that names the base game's wall by id finds the mod's.
+TEST(AssetMounts, AReplacementGoesByTheIdOfWhatItReplaces)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game", AssetId{ 0xaa })));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://wall.png", "mod", AssetId{ 0xbb })));
+
+    const AssetRecord* named = m.Registry.FindById(AssetId{ 0xaa });
+    ASSERT_NE(named, nullptr);
+    EXPECT_EQ(named->Mount, m.Mod);
+    EXPECT_EQ(m.Registry.FindById(AssetId{ 0xbb }), nullptr);
+
+    EXPECT_TRUE(m.Registry.AssignId(kWall, AssetId{ 0xbb }, m.Mod));
+    EXPECT_EQ(m.Registry.FindByPath(kWall)->Id, AssetId{ 0xaa });
+    EXPECT_TRUE(m.Registry.AssignId(kWall, AssetId{ 0xcc }, m.Game));
+    EXPECT_EQ(m.Registry.FindByPath(kWall)->Id, AssetId{ 0xcc });
+}
+
+TEST(AssetMounts, AReplacementMadeByIdFollowsARename)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://stone_wall.png", "game", AssetId{ 0xaa })));
+    AssetRecord replacement = Texture(m.Mod, "asset://wall.png", "mod");
+    replacement.Overrides = AssetId{ 0xaa };
+    ASSERT_TRUE(m.Registry.Register(replacement));
+
+    EXPECT_EQ(TextAt(m.Registry, "asset://stone_wall.png"), "mod");
+    EXPECT_EQ(m.Registry.FindByPath(kWall), nullptr);
+}
+
+TEST(AssetMounts, AReplacementWhoseTargetIsGoneStandsAtItsOwnPath)
+{
+    MountedRegistry m;
+    AssetRecord replacement = Texture(m.Mod, "asset://wall.png", "mod");
+    replacement.Overrides = AssetId{ 0xaa };
+    ASSERT_TRUE(m.Registry.Register(replacement));
+    EXPECT_EQ(TextAt(m.Registry, kWall), "mod");
+}
+
+// Ids travel in saves and over the network: which asset one names must not
+// depend on what else is mounted.
+TEST(AssetMounts, AnIdAnotherMountsAssetHasIsRefused)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game", AssetId{ 0xaa })));
+    EXPECT_FALSE(m.Registry.Register(Texture(m.Mod, "asset://door.png", "mod", AssetId{ 0xaa })));
+    EXPECT_FALSE(m.Registry.Contains("asset://door.png"));
+    EXPECT_EQ(m.Registry.FindById(AssetId{ 0xaa })->Path, kWall);
+}
+
+TEST(AssetMounts, AnAssetIsNotReplacedByOneOfAnotherKind)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game")));
+    AssetRecord material = Texture(m.Mod, "asset://wall.png", "mod");
+    material.Type = AssetType::Material;
+    EXPECT_FALSE(m.Registry.Register(material));
+    EXPECT_EQ(TextAt(m.Registry, kWall), "game");
+    EXPECT_EQ(m.Registry.HoldersOf(kWall).size(), 1u);
+}
+
+TEST(AssetMounts, DroppingAReplacementReadsWhatItReplacedAgain)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game", AssetId{ 0xaa })));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://wall.png", "mod")));
+
+    ASSERT_TRUE(m.Registry.Unregister(kWall, m.Mod));
+    EXPECT_EQ(TextAt(m.Registry, kWall), "game");
+    EXPECT_EQ(TextAt(m.Registry, m.Registry.FindById(AssetId{ 0xaa })->Path), "game");
+
+    ASSERT_TRUE(m.Registry.Unregister(kWall, m.Game));
+    EXPECT_EQ(m.Registry.FindByPath(kWall), nullptr);
+    EXPECT_EQ(m.Registry.FindById(AssetId{ 0xaa }), nullptr);
+}
+
+TEST(AssetMounts, DroppingWhatIsReplacedLeavesWhatIsRead)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game", AssetId{ 0xaa })));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://wall.png", "mod")));
+
+    EXPECT_FALSE(m.Registry.Unregister(kWall, m.Engine));
+    ASSERT_TRUE(m.Registry.Unregister(kWall, m.Game));
+    EXPECT_EQ(TextAt(m.Registry, kWall), "mod");
+    EXPECT_NE(m.Registry.FindById(AssetId{ 0xaa }), nullptr);
+}
+
+TEST(AssetMounts, AFileBelongsToTheInnermostMountThatHoldsIt)
+{
+    MountedRegistry m;
+    const ContentMountId nested = m.Registry.AddMount("/content/game/addons/");
+    EXPECT_EQ(m.Registry.AddMount("/content/game/addons"), nested);
+
+    EXPECT_EQ(m.Registry.MountHolding("/content/game/wall.png"), m.Game);
+    EXPECT_EQ(m.Registry.MountHolding("/content/game/addons/wall.png"), nested);
+    EXPECT_EQ(m.Registry.MountHolding("/content/game2/wall.png"), ContentMountId{});
+    EXPECT_EQ(m.Registry.MountHolding("/content/engine"), m.Engine);
+}

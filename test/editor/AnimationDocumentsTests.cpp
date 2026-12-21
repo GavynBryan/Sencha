@@ -11,6 +11,7 @@
 
 #include "AnimationTestProject.h"
 
+#include <core/assets/LooseFile.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -62,7 +63,7 @@ struct AnimationDocuments : testing::Test
             AssetRecord{ .Type = AssetType::AnimationClip,
                          .SourceKind = AssetSourceKind::Procedural,
                          .Path = path,
-                         .FilePath = (Project.Root / ".cooked" / "meshes" / cooked).generic_string() }));
+                         .Content = LooseFile((Project.Root / ".cooked" / "meshes" / cooked).generic_string()) }));
         AnimationClipData clip;
         clip.DurationSeconds = 1.0f;
         clip.SkeletonPath = kSkeleton;

@@ -18,8 +18,8 @@
 namespace
 {
 // The runtime's resolution of one root: authored scan, sources cooked on demand
-// (hash-gated, so an unchanged source costs a lookup), then the cooked overlay,
-// which wins. The cook is what makes the Solid viewport WYSIWYG.
+// (hash-gated, so an unchanged source costs a lookup), then what the cook left.
+// The cook is what makes the Solid viewport WYSIWYG.
 bool MountSourceRoot(const std::string& root, RuntimeAssets& assets, LoggingProvider& logging, JobSystem* jobs)
 {
     const ContentRootPaths paths = ResolveContentRoot(root);
@@ -80,7 +80,7 @@ void MountProjectFileChange(const ProjectFileChange& change,
     {
         (void)ForgetImportedSource(root, change.File.lexically_relative(change.Root).generic_string(),
                                    assets.Registry);
-        (void)assets.Registry.Unregister(change.AssetPath);
+        (void)assets.Registry.Unregister(change.AssetPath, assets.Registry.MountHolding(change.File));
         return;
     }
     (void)RegisterAssetFile(change.AssetPath, change.File, assets.Registry, assets.Assets.Kinds());

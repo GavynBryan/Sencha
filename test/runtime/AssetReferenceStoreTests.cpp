@@ -1,3 +1,4 @@
+#include <core/assets/LooseFile.h>
 #include <core/assets/AssetRefCodec.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetLease.h>
@@ -31,7 +32,7 @@ namespace
     {
         AssetRecord record;
         record.Path = std::string(path);
-        record.FilePath = "/nonexistent/sencha-reference-store-test/" + std::string(path.substr(8));
+        record.Content = LooseFile("/nonexistent/sencha-reference-store-test/" + std::string(path.substr(8)));
         record.Type = type;
         record.SourceKind = AssetSourceKind::File;
         registry.Register(record);

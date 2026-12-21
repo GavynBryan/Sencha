@@ -7,6 +7,7 @@
 #include <anim/AnimFactSchema.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 #include <core/json/JsonParser.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
@@ -73,7 +74,7 @@ namespace
             const AssetRecord* record = Assets.Registry.FindByPath(path);
             if (record == nullptr)
                 return std::nullopt;
-            std::ifstream in(record->FilePath);
+            std::ifstream in(LooseFileOf(*record));
             return JsonParse(std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()));
         }
 
@@ -81,7 +82,7 @@ namespace
         {
             const AssetRecord* record = Assets.Registry.FindByPath(path);
             std::string error;
-            auto document = DataDocument::Open(record->FilePath, std::string(path), Assets.DataTypes,
+            auto document = DataDocument::Open(LooseFileOf(*record).string(), std::string(path), Assets.DataTypes,
                                                Assets.DataSchemas, &error);
             EXPECT_NE(document, nullptr) << error;
             return document;

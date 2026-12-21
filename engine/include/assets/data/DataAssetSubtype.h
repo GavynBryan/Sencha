@@ -3,7 +3,6 @@
 #include <string>
 #include <string_view>
 
-class IAssetSource;
 struct AssetRecord;
 
 //=============================================================================
@@ -22,8 +21,7 @@ struct AssetRecord;
 
 // The same question against a registered asset, resolving its bytes through
 // the source. Empty when the bytes cannot be read.
-[[nodiscard]] std::string PeekDataAssetSubtype(IAssetSource& source,
-                                               const AssetRecord& record);
+[[nodiscard]] std::string PeekDataAssetSubtype(const AssetRecord& record);
 
 struct DataAssetEnvelopePeek
 {
@@ -31,4 +29,4 @@ struct DataAssetEnvelopePeek
     bool Abstract = false;
 };
 
-[[nodiscard]] DataAssetEnvelopePeek PeekDataAssetEnvelope(IAssetSource& source, const AssetRecord& record);
+[[nodiscard]] DataAssetEnvelopePeek PeekDataAssetEnvelope(const AssetRecord& record);

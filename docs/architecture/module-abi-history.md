@@ -3388,3 +3388,10 @@ a pointer to it, so both change size, and so does `BodyDesc`, whose `Opening` is
 local collision set. `PhysicsWorld` gains `CollectDynamicBodies` and `IsConstrained`. Relocating an entity
 composes its `WorldTransform` from its local pose and no longer maps the one last propagated. No save, scene, wire or
 cooked format changes.
+
+## v159
+
+Content is mounted in order and the later mount is read. `AssetRecord` loses `FilePath` for `Content`, and gains `Mount` and
+`Overrides`. `AssetRegistry` gains mounts. `IAssetStager::LoadStaged` no longer takes a source, and `IAssetSource`,
+`FileAssetSource`, `AssetSystem::DefaultSource` and `core/assets/AssetSource.h` are gone; `core/assets/AssetContent.h` and
+`core/assets/LooseFile.h` are new. `RuntimeConfig::ContentRoots` is read last to first. No save, scene, wire or cooked format changes.

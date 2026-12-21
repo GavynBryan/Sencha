@@ -31,9 +31,8 @@ struct ContentRootPaths
 
 [[nodiscard]] ContentRootPaths ResolveContentRoot(const std::filesystem::path& root);
 
-// Registers every file under the root and its cook cache whose extension a
-// registered kind claims. Cooked artifacts scanned here win over authored ones
-// by being registered second.
+// Mounts the root over those already mounted, and registers every file under it
+// and its cook cache whose extension a registered kind claims.
 void ScanContentRoot(const ContentRootPaths& root, RuntimeAssets& assets);
 
 // Registers the cooked index: artifacts the physical scan cannot key, notably a
