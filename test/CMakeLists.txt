@@ -217,8 +217,7 @@ endif()
 # The level cook is editor-side (it consumes editor brush/level types) but the
 # relevant sources are UI/Vulkan-free, so they come from the authoring library.
 if(LEVEL_COOK_TEST_SOURCES AND TARGET level_authoring)
-    add_executable(level_cook_tests ${LEVEL_COOK_TEST_SOURCES}
-        ${CMAKE_SOURCE_DIR}/templates/arena/src/ArenaComponents.cpp)
+    add_executable(level_cook_tests ${LEVEL_COOK_TEST_SOURCES})
     target_include_directories(level_cook_tests PRIVATE
         ${CMAKE_SOURCE_DIR}/templates/arena/src
         ${CMAKE_SOURCE_DIR}/templates/arena)
@@ -229,6 +228,7 @@ if(LEVEL_COOK_TEST_SOURCES AND TARGET level_authoring)
     # player start identically, so this one list cooks both templates' content
     # -- which the cook fixtures below do.
     sencha_generate_component_metadata(level_cook_tests
+        REGISTRATION
         INCLUDE_ROOT ${CMAKE_SOURCE_DIR}/templates/arena
         HEADERS ${CMAKE_SOURCE_DIR}/templates/arena/src/ArenaScoreboard.h
                 ${CMAKE_SOURCE_DIR}/templates/arena/src/ArenaStart.h
@@ -450,6 +450,7 @@ if(TEMPLATE_TEST_SOURCES AND TARGET level_cook_tests)
         ${CMAKE_SOURCE_DIR}/templates/arena/src
         ${CMAKE_SOURCE_DIR}/templates/arena)
     sencha_generate_component_metadata(template_tests
+        REGISTRATION
         INCLUDE_ROOT ${CMAKE_SOURCE_DIR}/templates/arena
         HEADERS ${CMAKE_SOURCE_DIR}/templates/arena/src/ArenaScoreboard.h
         API_HEADERS ${CMAKE_SOURCE_DIR}/templates/arena/src/ArenaScore.h)

@@ -7,6 +7,7 @@
 
 #include <optional>
 
+class SystemOrder;
 class Engine;
 class Logger;
 class World;
@@ -105,6 +106,10 @@ struct SpawnSettlementSystem
     Engine* Owner = nullptr;
     Logger* Log = nullptr;
     ParticipantBodySpawns* Bodies = nullptr;
+
+    // Before the session presents bodies, so a pawn that lands this frame is
+    // followed this frame.
+    static void Order(SystemOrder& order);
 
     // Where a pawn belongs, learned from the level arriving rather than from
     // having loaded it. The engine loads; this decides that a loaded play zone

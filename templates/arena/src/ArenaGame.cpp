@@ -17,9 +17,11 @@
 #include <logic/VerbRelay.h>
 #include <logic/VerbRelaySystem.h>
 #include <participant/ParticipantLifecycle.h>
+#include <participant_spawn/ParticipantBodySpawns.h>
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <app/GameModule.h>
+#include <app/GeneratedRegistration.h>
 #include <controller/ControllerRegistration.h>
 #include <controller/LookIntegrationSystem.h>
 #include <core/config/EngineConfig.h>
@@ -34,7 +36,6 @@
 
 #include <SDL3/SDL.h>
 
-#include <cassert>
 #include <cstdio>
 #include <span>
 #include <string>
@@ -42,8 +43,7 @@
 
 ArenaSessionPolicy& ArenaGame::Session()
 {
-    assert(SessionState.has_value() && "OnStart composes the session before anything asks");
-    return *SessionState;
+    return *GetEngine().Services().Get<ArenaSessionPolicy>();
 }
 
 void ArenaGame::OnConfigure(GameConfigureContext& ctx)
@@ -52,6 +52,11 @@ void ArenaGame::OnConfigure(GameConfigureContext& ctx)
     // settings' namespace -- so it is the game's to state, not the host's to
     // guess.
     ctx.Config.App.Name = "Sencha Arena Template";
+}
+
+void ArenaGame::OnRegisterComponents(ComponentRegistrar& registrar)
+{
+    RegisterGeneratedComponents(registrar);
 }
 
 void ArenaGame::OnStart(GameStartupContext&)
@@ -64,8 +69,7 @@ void ArenaGame::OnStart(GameStartupContext&)
     // nothing here has to notice any of that happening.
     engine.SetPointerCaptured(true);
 
-    SessionState.emplace(engine, engine.Logging().GetLogger<ArenaGame>());
-    SessionState->Open();
+    engine.Services().Add<ArenaSessionPolicy>(engine, engine.Logging().GetLogger<ArenaGame>()).Open();
 
     // What a participant is in this game, and where its body comes from. The
     // engine runs the lifecycle -- admit, compose, ask for a body, bind it,
@@ -73,7 +77,8 @@ void ArenaGame::OnStart(GameStartupContext&)
     // is assigned. What only this game can answer is which prefab and where it
     // stands.
     Logger& log = engine.Logging().GetLogger<ArenaGame>();
-    Bodies.emplace(
+    // After the session, whose settings these callbacks read, so it closes first.
+    ParticipantBodySpawns& bodies = engine.Services().Add<ParticipantBodySpawns>(
         engine.World().Entities(), engine.Spawns(), log,
         [this, &log](const World& world, EntityId participant) {
             return ChoosePawnSpawn(world, participant, Session().GameSettings(), log);
@@ -85,8 +90,8 @@ void ArenaGame::OnStart(GameStartupContext&)
             PreparePawn(world, participant, root, log);
         });
     engine.Participants().ProvideBody =
-        [this](World&, EntityId participant) {
-            Bodies->StartSpawn(participant);
+        [&bodies](World&, EntityId participant) {
+            bodies.StartSpawn(participant);
             return EntityId{};
         };
 
@@ -121,20 +126,10 @@ void ArenaGame::OnRegisterSystems(SystemRegisterContext& ctx)
                        GetEngine().NetClock());
     ctx.Schedule.Register<ArenaSteeringSystem>();
 
-    // Everything that reads actions runs after they are resolved: the aim
-    // integrates on the frame snapshot, the character steers on the tick record
-    // along the orientation that produced.
-    ctx.Schedule.After<LookIntegrationSystem, InputActionResolveSystem>();
-    ctx.Schedule.After<ArenaSteeringSystem, LookIntegrationSystem>();
-    ctx.Schedule.After<ArenaSteeringSystem, InputActionResolveSystem>();
-    // The two edges the net input channel needs around whichever system turns
-    // actions into intent. Declared by the engine, which owns why they exist.
-    OrderNetInputAround<ArenaSteeringSystem>(ctx.Schedule);
-    OrderMovementAfterInput<ArenaSteeringSystem>(ctx.Schedule);
     RegisterTurretSampleSystems(GetEngine(), ctx.Schedule);
     if (VerbDispatcher* verbs = GetEngine().TryVerbs())
     {
-        RegisterArenaScoreSystem(ctx.Schedule, Score, *verbs, GetEngine().TryAuthoredEvents(),
+        RegisterArenaScoreSystem(ctx.Schedule, *GetEngine().Services().Get<ArenaScoreOperation>(), *verbs, GetEngine().TryAuthoredEvents(),
                                  GetEngine().Logging().GetLogger<ArenaGame>());
     }
 
@@ -158,28 +153,14 @@ void ArenaGame::OnRegisterSystems(SystemRegisterContext& ctx)
             ctx.Schedule.Register<SpawnSettlementSystem>();
         settlement.Owner = &GetEngine();
         settlement.Log = &log;
-        settlement.Bodies = &*Bodies;
-        ctx.Schedule.After<SessionPlayerSystem, SpawnSettlementSystem>();
+        settlement.Bodies = GetEngine().Services().Get<ParticipantBodySpawns>();
     }
 }
 
 void ArenaGame::OnShutdown(GameShutdownContext&)
 {
-    GetEngine().SetPointerCaptured(false);
-    // The authored half first: the token while the dispatcher exists, the
-    // lease while the cache does.
-    ScoreBindings.Reset();
-    ScoreboardQueries.Reset();
+    // The lease goes while the cache it came from exists.
     ShellBindingsAsset.Reset();
-    // The lifecycle's answer goes first, so nothing starts a spawn on a closed
-    // adapter. The closed adapter stays put: the level's final detaches still
-    // reach the system that points at it, and a closed one touches nothing.
-    GetEngine().Participants().ProvideBody = {};
-    if (Bodies.has_value())
-        Bodies->Close();
-    if (SessionState.has_value())
-        SessionState->Close();
-    SessionState.reset();
 }
 
 // The names this game adds to a World's catalog. Registration only: the
@@ -187,7 +168,7 @@ void ArenaGame::OnShutdown(GameShutdownContext&)
 // it for every document, and neither gets an implementation from it.
 void ArenaGame::OnRegisterVocabulary(World& world)
 {
-    DeclareArenaVocabulary(world);
+    (void)DeclareGeneratedVocabulary(world, "arena");
 }
 
 namespace
@@ -220,13 +201,8 @@ void ArenaGame::InstallScore(Engine& engine)
     if (verbs == nullptr)
         return;
     Logger& log = engine.Logging().GetLogger<ArenaGame>();
-    ScoreBindings = BindAuthoredApi(verbs, engine.TryAuthoredQueries(), Score);
-    if (AuthoredQueryDispatcher* queries = engine.TryAuthoredQueries())
-        ScoreboardQueries = BindAuthoredApi<ArenaScoreboard>(*queries, engine.World().Entities());
-    for (const std::string& name : ScoreBindings.Unbound())
-        log.Error("'{}' was declared but could not be bound", name);
-    for (const std::string& name : ScoreboardQueries.Unbound())
-        log.Error("'{}' was declared but could not be bound", name);
+    engine.Services().Add<ArenaScoreOperation>();
+    engine.Services().AddQueriesOf<ArenaScoreboard>();
 
     // The game's bindings beside the engine's, in the set the shell's entries
     // address. Resolved now, against the runtime catalog: every argument here

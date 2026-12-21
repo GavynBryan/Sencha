@@ -3388,3 +3388,13 @@ a pointer to it, so both change size, and so does `BodyDesc`, whose `Opening` is
 local collision set. `PhysicsWorld` gains `CollectDynamicBodies` and `IsConstrained`. Relocating an entity
 composes its `WorldTransform` from its local pose and no longer maps the one last propagated. No save, scene, wire or
 cooked format changes.
+
+## v159
+
+The engine keeps and ends what a game makes for a run. `Engine::Services()` (`app/GameServices.h`, new) holds the
+game's objects, binds the verbs and queries they answer, and closes them in reverse order after `OnShutdown`; systems with a
+`Close` close before them. Console entries registered since `OnStart` and options rows are taken back too, so a game needs no `OnShutdown` for
+any of it. A system may declare its order in a static `Order(SystemOrder&)`; `OrderBeforeMovement`, `OrderInsideNetInput`
+and `OrderBeforeNavigation` take the `SystemOrder` and replace the helpers that took the schedule. A game module's build
+writes its registration list: `app/GeneratedRegistration.h` (new) declares `RegisterGeneratedComponents` and
+`DeclareGeneratedVocabulary`. No save, scene, wire or cooked format changes.

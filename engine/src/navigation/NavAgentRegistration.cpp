@@ -24,7 +24,8 @@ void RegisterNavigationAgents(EngineSchedule& schedule, RuntimeWorld& runtime, J
     assert(kind.has_value() && "the world-link traversal kind is a valid tag name");
     if (kind)
         (void)RegisterNavTraversal(world, *kind, kNavCrossThroughLink);
-    OrderMovementAfterInput<NavAgentSystem>(schedule);
+    SystemOrder order = schedule.OrderOf<NavAgentSystem>();
+    OrderBeforeMovement(order);
     if (console != nullptr)
         RegisterNavigationAgentConsole(*console, runtime.Entities());
 }

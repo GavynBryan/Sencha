@@ -95,12 +95,9 @@ void RegisterMovement(World& world);
 void RegisterMovementSystems(EngineSchedule& schedule, DataAssetCache& dataAssets,
                              LoggingProvider* logging = nullptr);
 
-// Order the movement pipeline after a game's input system (which produces
-// MovementIntent and queues ability activations). Register both first.
-template <typename TInputSystem>
-void OrderMovementAfterInput(EngineSchedule& schedule)
+// For the Order of a game's input system, which produces MovementIntent and
+// queues ability activations: the movement pipeline runs after it.
+inline void OrderBeforeMovement(SystemOrder& order)
 {
-    schedule.After<AbilitySystem, TInputSystem>();
-    schedule.After<LocomotionSystem, TInputSystem>();
-    schedule.After<ModeRequestCollectionSystem, TInputSystem>();
+    order.Before<AbilitySystem, LocomotionSystem, ModeRequestCollectionSystem>();
 }

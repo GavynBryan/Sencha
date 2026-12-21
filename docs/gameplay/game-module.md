@@ -33,7 +33,9 @@ and the arena count as one consumer: the arena is the FPS with a session).
    (`App.Name`): the name titles the window and is the namespace its saved
    settings are filed under, so a game that ships should state one rather than
    inherit the host's fallback. The templates do.
-2. `OnRegisterComponents` -- the module's components, into the engine's schema.
+2. `OnRegisterComponents` -- the module's components, into the engine's schema:
+   `RegisterGeneratedComponents(registrar)` (`app/GeneratedRegistration.h`),
+   which the build writes from the module's `COMPONENT_HEADERS`.
    The schema is sealed after this; storage for every schema component exists
    in every world.
 3. `OnRegisterDataAssetTypes` -- the module's structured data subtypes, into the
@@ -51,19 +53,20 @@ and the arena count as one consumer: the arena is the FPS with a session).
    runtime World's authored vocabulary (`InstallAuthoredVocabulary`: the verb
    catalog, with its own `runtime.resume` and `application.quit`, and the query
    and event catalogs), then calls `OnRegisterVocabulary` once. A game declares
-   its annotated verbs, queries and events there through one
-   `AuthoredVocabularyScope`, beside its tags, attributes and modes; the scope
-   commits to all three catalogs or none, and the engine reads their
+   its annotated verbs, queries and events there with one call,
+   `DeclareGeneratedVocabulary(world, "<game>")`, which the build writes from the
+   same header lists, beside its tags, attributes and modes; it commits to all
+   three catalogs or none, and the engine reads their
    installation errors afterwards and refuses to start on any. Declaration
-   only: the implementations are bound from `OnStart` with `BindAuthoredApi`
-   against `Engine::TryVerbs()` and `Engine::TryAuthoredQueries()`, events are
+   only: the implementations are bound when the game adds them as services (see
+   "What a game keeps for a run"), events are
    published through `Engine::TryAuthoredEvents()`, and an editor calling the
    same hook on a document's World gets the names with nothing behind them.
    A provider's header goes in `API_HEADERS` of `sencha_game_module` so its
    companion is generated. Its declaration names the provider's generated
    adapters, so a tool or test that declares the vocabulary outside the module
-   links the provider's sources too. `RenderVocabularyReference` with each of
-   the game's providers renders its vocabulary for a checked-in reference, as
+   links the provider's sources too. `RenderVocabularyReference` with the
+   game's provider name renders its vocabulary for a checked-in reference, as
    Loss Function's `docs/Vocabulary.md` is. See `docs/gameplay/authored-api.md`.
 4. The engine composes `RuntimeContent` (the asset stack), mounts the content
    roots, publishes the world's asset resources, connects the spawn services and
@@ -87,13 +90,43 @@ and the arena count as one consumer: the arena is the FPS with a session).
    engine's own systems (hot-reload polling) register after the game's, so a
    game's ordering edges already exist.
 8. Frames.
-9. `OnShutdown` -- every lease a game took into `Content().Assets()` is
-   released here, every binding and subscription token it holds
-   (`AuthoredApiBindings`, `VerbBindingToken`, `AuthoredEventSubscription`) is
-   reset here, and every active camera the game chose is cleared here.
+9. `OnShutdown` -- for what a game holds itself. Most games need none: the
+   engine then clears the body provider and the pointer capture, closes the
+   systems and the services, and later takes back every console command, cvar
+   and options row registered since `OnStart`.
 10. The engine unloads the level, disconnects the stack's consumers, withdraws
     the game's data subtypes while the module is still mapped, and drops the
     stack.
+
+## What a game keeps for a run
+
+Two kinds of object, and neither is a member of the `Game`:
+
+- **Systems**, registered in `OnRegisterSystems`. A system says where it runs in
+  its own `.cpp`, so nothing depends on the order they are registered in:
+
+  ```cpp
+  void SteeringSystem::Order(SystemOrder& order)   // static in the header
+  {
+      order.After<InputActionResolveSystem, LookIntegrationSystem>();
+      OrderBeforeMovement(order);
+  }
+  ```
+
+  Naming a system the schedule does not have stops the process at startup and
+  names both; `AfterIfPresent` and `BeforeIfPresent` skip it, for a system some
+  hosts leave out. The names are looked up once every system is registered, so
+  an engine system registered after `OnRegisterSystems`, such as
+  `ProjectileSystem`, can be named. `Schedule.Get<T>()` cannot see those yet.
+- **Services**, everything else: what systems share, and what implements the
+  game's verbs and queries. `Engine::Services().Add<T>(...)`
+  (`app/GameServices.h`) constructs one, binds every verb and query its header
+  annotates, and logs an error for any that did not bind. `Get<T>()` finds it.
+
+Either may have a `void Close()`, where it gives back the leases, screens and
+subscriptions it holds. The engine calls it after `OnShutdown`, while everything
+the game used still exists: systems first, then services, each last added first.
+Closed objects stay in memory until the schedule is gone.
 
 ## What the engine owns and what it will not decide
 
@@ -285,7 +318,7 @@ session projection. An assignment never destroys the entity it was offered: a
 refused one is still the caller's.
 
 A prefab spawns asynchronously, so somebody holds the request in between. That
-is `ParticipantBodySpawns`: a game constructs one in `OnStart` over the engine's
+is `ParticipantBodySpawns`: a game adds one as a service in `OnStart` over the engine's
 world and spawn service and gives it three callbacks -- which prefab and where,
 the engine's `AssignParticipantBody`, and an optional step that runs on the
 landed root before assignment. Its `StartSpawn` is the lifecycle's
@@ -293,8 +326,7 @@ landed root before assignment. Its `StartSpawn` is the lifecycle's
 each frame; a landed spawn is prepared and assigned, a spawn whose
 participant left or found a body some other way is withdrawn. `CancelAllPending`
 is the game's call when the content a request was made for goes away, and
-`Close` runs at the start of `OnShutdown`, before anything the callbacks
-captured.
+add it after whatever its callbacks capture, so that it closes first.
 
 Once assigned, nothing about the body is kept. The spawn is root-owned
 (`SceneSpawnLifetime::OwnedByRoot`): when the root dies -- reaped on

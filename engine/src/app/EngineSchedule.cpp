@@ -2,8 +2,46 @@
 
 #include <algorithm>
 
+void EngineSchedule::AddOrder(std::type_index system, std::type_index dependency)
+{
+    const auto edge = [&] { return std::string(system.name()) + " after " + dependency.name(); };
+
+    // An edge between systems one of which is not registered is a typo, not an
+    // ordering. Fatal rather than ignored because an ordering that quietly
+    // does not exist is the one scheduling fault that never shows up as a
+    // crash: it shows up as a remote player a tick behind, months later, on
+    // someone else's machine.
+    if (!TypeIndex.contains(system))
+        DieOfBadOrdering(edge() + ": the first is not registered in this schedule");
+    if (!TypeIndex.contains(dependency))
+        DieOfBadOrdering(edge() + ": the second is not registered in this schedule");
+
+    bool landed = false;
+    landed |= AddDependency(ZoneResidencyEntries, system, dependency);
+    landed |= AddDependency(PreSimulateEntries, system, dependency);
+    landed |= AddDependency(FixedLogicEntries, system, dependency);
+    landed |= AddDependency(PhysicsEntries, system, dependency);
+    landed |= AddDependency(PostFixedEntries, system, dependency);
+    landed |= AddDependency(FrameUpdateEntries, system, dependency);
+    landed |= AddDependency(PresentationUpdateEntries, system, dependency);
+    landed |= AddDependency(ExtractRenderEntries, system, dependency);
+    landed |= AddDependency(AudioEntries, system, dependency);
+    landed |= AddDependency(EndFrameEntries, system, dependency);
+
+    // Two systems that share no phase have no order to declare. Being told so
+    // is better than believing one was declared: the dependency is recorded per
+    // phase list, so an edge between a PreSimulate system and a FrameUpdate one
+    // silently describes nothing.
+    if (!landed)
+        DieOfBadOrdering(edge() + ": they share no frame phase");
+}
+
 void EngineSchedule::Init()
 {
+    for (const SystemRecord& rec : Records)
+        if (rec.OrderFn)
+            rec.OrderFn(*this);
+
     TopoSort(ZoneResidencyEntries);
     TopoSort(PreSimulateEntries);
     TopoSort(FixedLogicEntries);
@@ -20,6 +58,13 @@ void EngineSchedule::Init()
             rec.InitFn(rec.Ptr);
 
     Initialized = true;
+}
+
+void EngineSchedule::Close()
+{
+    for (auto it = Records.rbegin(); it != Records.rend(); ++it)
+        if (it->CloseFn)
+            it->CloseFn(it->Ptr);
 }
 
 void EngineSchedule::Shutdown()

@@ -198,13 +198,14 @@ parameter.
 ```cpp
 void TorchGame::OnRegisterVocabulary(World& world)
 {
-    AuthoredVocabularyScope vocabulary(world, "torch");
-    vocabulary.Declare<Torch>();           // its queryable members
-    vocabulary.Declare<TorchLitEvent>();
-    vocabulary.Declare<TorchSystem>();     // its verbs and queries
-    (void)vocabulary.Commit();
+    (void)DeclareGeneratedVocabulary(world, "torch");
 }
 ```
+
+The build writes `DeclareGeneratedVocabulary` (`app/GeneratedRegistration.h`)
+from the headers given to `sencha_game_module`: every component with queryable
+members, every event, and every type with verbs or queries. Under it is one
+`AuthoredVocabularyScope`, which a test or a tool can use directly.
 
 The scope commits to the verb, query and event catalogs as one transaction:
 every batch is validated against its catalog before any catalog changes, so a
@@ -219,17 +220,14 @@ editor World (its verbs, and the `perception.*` queries in
 void TorchGame::OnStart(GameStartupContext&)
 {
     Engine& engine = GetEngine();
-    Torches.emplace(engine.World().Entities(), *engine.TryAuthoredEvents());
-    TorchBindings = BindAuthoredApi(engine.TryVerbs(), engine.TryAuthoredQueries(), *Torches);
-    TorchQueries = BindAuthoredApi<Torch>(*engine.TryAuthoredQueries(), engine.World().Entities());
-}
-
-void TorchGame::OnShutdown(GameShutdownContext&)
-{
-    TorchBindings.Reset();
-    TorchQueries.Reset();
+    engine.Services().Add<TorchSystem>(engine.World().Entities(), *engine.TryAuthoredEvents());
+    engine.Services().AddQueriesOf<Torch>();
 }
 ```
+
+`Add` binds the object's verbs and queries with `BindAuthoredApi`, logs any that
+did not bind, and unbinds them when the engine closes the services after
+`OnShutdown` (`docs/gameplay/game-module.md`, "What a game keeps for a run").
 
 A provider whose vocabulary already holds registration scopes declares a
 generated type into them with `DeclareAuthoredApi<T>(verbs, queries)`, which is

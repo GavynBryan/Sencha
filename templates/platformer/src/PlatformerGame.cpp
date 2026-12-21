@@ -8,23 +8,23 @@
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <app/GameModule.h>
+#include <app/GeneratedRegistration.h>
 #include <input/InputActionResolveSystem.h>
 #include <input/InputRegistration.h>
 #include <movement/MovementRegistration.h>
 #include <participant/ParticipantLifecycle.h>
+#include <participant_spawn/ParticipantBodySpawns.h>
 #include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsStepSystem.h>
 #include <world/RuntimeWorld.h>
 
 #include <SDL3/SDL.h>
 
-#include <cassert>
 #include <cstdio>
 
 PlatformerSessionPolicy& PlatformerGame::Session()
 {
-    assert(SessionState.has_value() && "OnStart composes the session before anything asks");
-    return *SessionState;
+    return *GetEngine().Services().Get<PlatformerSessionPolicy>();
 }
 
 void PlatformerGame::OnConfigure(GameConfigureContext& ctx)
@@ -33,6 +33,11 @@ void PlatformerGame::OnConfigure(GameConfigureContext& ctx)
     // settings' namespace -- so it is the game's to state, not the host's to
     // guess.
     ctx.Config.App.Name = "Sencha Platformer Template";
+}
+
+void PlatformerGame::OnRegisterComponents(ComponentRegistrar& registrar)
+{
+    RegisterGeneratedComponents(registrar);
 }
 
 void PlatformerGame::OnStart(GameStartupContext&)
@@ -45,8 +50,7 @@ void PlatformerGame::OnStart(GameStartupContext&)
     // nothing here has to notice any of that happening.
     engine.SetPointerCaptured(true);
 
-    SessionState.emplace(engine, engine.Logging().GetLogger<PlatformerGame>());
-    SessionState->Open();
+    engine.Services().Add<PlatformerSessionPolicy>(engine, engine.Logging().GetLogger<PlatformerGame>()).Open();
 
     // What a participant is in this game, and where its body comes from. The
     // engine runs the lifecycle -- admit, compose, ask for a body, bind it,
@@ -54,7 +58,8 @@ void PlatformerGame::OnStart(GameStartupContext&)
     // is assigned. What only this game can answer is which prefab and where it
     // stands.
     Logger& log = engine.Logging().GetLogger<PlatformerGame>();
-    Bodies.emplace(
+    // After the session, whose settings these callbacks read, so it closes first.
+    ParticipantBodySpawns& bodies = engine.Services().Add<ParticipantBodySpawns>(
         engine.World().Entities(), engine.Spawns(), log,
         [this, &log](const World& world, EntityId participant) {
             return ChoosePawnSpawn(world, participant, Session().GameSettings(), log);
@@ -66,8 +71,8 @@ void PlatformerGame::OnStart(GameStartupContext&)
             PreparePawn(world, participant, root, log);
         });
     engine.Participants().ProvideBody =
-        [this](World&, EntityId participant) {
-            Bodies->StartSpawn(participant);
+        [&bodies](World&, EntityId participant) {
+            bodies.StartSpawn(participant);
             return EntityId{};
         };
 
@@ -92,11 +97,6 @@ void PlatformerGame::OnRegisterSystems(SystemRegisterContext& ctx)
                             &GetEngine().Logging());
     ctx.Schedule.Register<CameraRelativeSteeringSystem>();
 
-    // The character steers on the tick record, after actions resolve, and in
-    // the camera's frame -- which the orbit system wrote last frame.
-    ctx.Schedule.After<CameraRelativeSteeringSystem, InputActionResolveSystem>();
-    OrderMovementAfterInput<CameraRelativeSteeringSystem>(ctx.Schedule);
-
     // Waits on content with no session, and on the authority with one: either
     // way its first act each frame is to ask where this player's pawn comes
     // from.
@@ -116,23 +116,8 @@ void PlatformerGame::OnRegisterSystems(SystemRegisterContext& ctx)
             ctx.Schedule.Register<SpawnSettlementSystem>();
         settlement.Owner = &GetEngine();
         settlement.Log = &log;
-        settlement.Bodies = &*Bodies;
-        ctx.Schedule.After<SessionPlayerSystem, SpawnSettlementSystem>();
+        settlement.Bodies = GetEngine().Services().Get<ParticipantBodySpawns>();
     }
-}
-
-void PlatformerGame::OnShutdown(GameShutdownContext&)
-{
-    GetEngine().SetPointerCaptured(false);
-    // The lifecycle's answer goes first, so nothing starts a spawn on a closed
-    // adapter. The closed adapter stays put: the level's final detaches still
-    // reach the system that points at it, and a closed one touches nothing.
-    GetEngine().Participants().ProvideBody = {};
-    if (Bodies.has_value())
-        Bodies->Close();
-    if (SessionState.has_value())
-        SessionState->Close();
-    SessionState.reset();
 }
 
 // This game's data vocabulary, registered into whichever registries are asking:

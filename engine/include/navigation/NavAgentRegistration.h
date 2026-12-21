@@ -9,10 +9,9 @@
 void RegisterNavigationAgents(EngineSchedule& schedule, RuntimeWorld& runtime, JobSystem* jobs,
                               const DataAssetCache* dataAssets, ConsoleRegistry* console);
 
-// Orders the follower after a game system that issues navigation requests, so a
-// request made in tick N is planned in tick N.
-template <typename TDecisionSystem>
-void OrderNavigationAfter(EngineSchedule& schedule)
+// For the Order of a game system that issues navigation requests: the follower
+// runs after it, so a request made in tick N is planned in tick N.
+inline void OrderBeforeNavigation(SystemOrder& order)
 {
-    schedule.After<NavAgentSystem, TDecisionSystem>();
+    order.Before<NavAgentSystem>();
 }

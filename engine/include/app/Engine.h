@@ -11,6 +11,7 @@
 #include <net/NetMessageRouter.h>
 #include <net/NetSession.h>
 #include <app/EngineSchedule.h>
+#include <app/GameServices.h>
 #include <app/LevelChange.h>
 #include <app/LoadedLevel.h>
 #include <save/SavedGames.h>
@@ -328,6 +329,10 @@ public:
     [[nodiscard]] GraphicsServices* TryGraphics();
     [[nodiscard]] const GraphicsServices* TryGraphics() const;
 #endif
+
+    // What this game keeps for the run beside its systems. Valid from OnStart
+    // onwards; the engine closes it after OnShutdown.
+    [[nodiscard]] GameServices& Services();
 
     [[nodiscard]] EngineSchedule& Schedule() { return EngineSystems; }
     [[nodiscard]] const EngineSchedule& Schedule() const
@@ -649,6 +654,9 @@ private:
     std::unique_ptr<GraphicsServices> GraphicsState;
 #endif
     EngineSchedule EngineSystems;
+    // Destroyed after the systems, which hold references into it.
+    std::optional<GameServices> GameServicesState;
+    std::uint64_t ConsoleBeforeGame = 0;
     WorldComponentSchema RuntimeComponentSchemaState;
     ReplicationLayout ReplicationLayoutState;
     ReplicationRuntime ReplicationState;

@@ -85,8 +85,6 @@ public:
     std::vector<Award> Queue;
 };
 
-void DeclareArenaVocabulary(World& world);
-
 class ArenaScoreSystem
 {
 public:

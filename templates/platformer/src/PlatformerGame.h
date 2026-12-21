@@ -5,10 +5,6 @@
 
 #include "PlatformerSessionPolicy.h"
 
-#include <participant_spawn/ParticipantBodySpawns.h>
-
-#include <optional>
-
 #include <string_view>
 
 // The game module: what this game registers with the engine, what it puts on
@@ -26,17 +22,7 @@ public:
                                     DataSchemaRegistry& schemas) override;
     void OnStart(GameStartupContext& ctx) override;
     void OnRegisterSystems(SystemRegisterContext& ctx) override;
-    void OnShutdown(GameShutdownContext& ctx) override;
 
 private:
-
-    // Constructed on the first OnStart, which is where the engine and its
-    // logger exist; the game object itself is a module-static.
-    std::optional<PlatformerSessionPolicy> SessionState;
     [[nodiscard]] PlatformerSessionPolicy& Session();
-
-    // This game's prefab body requests in flight. Closed in
-    // OnShutdown, ahead of the session whose settings its callbacks read;
-    // kept, closed, until the next OnStart replaces it.
-    std::optional<ParticipantBodySpawns> Bodies;
 };

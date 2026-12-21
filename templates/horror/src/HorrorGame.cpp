@@ -8,20 +8,20 @@
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <app/GameModule.h>
+#include <app/GeneratedRegistration.h>
 #include <input/InputActionResolveSystem.h>
 #include <input/InputRegistration.h>
 #include <movement/MovementRegistration.h>
 #include <participant/ParticipantLifecycle.h>
+#include <participant_spawn/ParticipantBodySpawns.h>
 #include <physics/PhysicsRegistration.h>
 #include <world/RuntimeWorld.h>
 
-#include <cassert>
 #include <cstdio>
 
 HorrorSessionPolicy& HorrorGame::Session()
 {
-    assert(SessionState.has_value() && "OnStart composes the session before anything asks");
-    return *SessionState;
+    return *GetEngine().Services().Get<HorrorSessionPolicy>();
 }
 
 void HorrorGame::OnConfigure(GameConfigureContext& ctx)
@@ -32,11 +32,15 @@ void HorrorGame::OnConfigure(GameConfigureContext& ctx)
     ctx.Config.App.Name = "Sencha Horror Template";
 }
 
+void HorrorGame::OnRegisterComponents(ComponentRegistrar& registrar)
+{
+    RegisterGeneratedComponents(registrar);
+}
+
 void HorrorGame::OnStart(GameStartupContext&)
 {
     Engine& engine = GetEngine();
-    SessionState.emplace(engine, engine.Logging().GetLogger<HorrorGame>());
-    SessionState->Open();
+    engine.Services().Add<HorrorSessionPolicy>(engine, engine.Logging().GetLogger<HorrorGame>()).Open();
 
     // What a participant is in this game, and where its body comes from. The
     // engine runs the lifecycle -- admit, compose, ask for a body, bind it,
@@ -44,7 +48,8 @@ void HorrorGame::OnStart(GameStartupContext&)
     // is assigned. What only this game can answer is which prefab and where it
     // stands.
     Logger& log = engine.Logging().GetLogger<HorrorGame>();
-    Bodies.emplace(
+    // After the session, whose settings these callbacks read, so it closes first.
+    ParticipantBodySpawns& bodies = engine.Services().Add<ParticipantBodySpawns>(
         engine.World().Entities(), engine.Spawns(), log,
         [this, &log](const World& world, EntityId participant) {
             return ChoosePawnSpawn(world, participant, Session().GameSettings(), log);
@@ -56,8 +61,8 @@ void HorrorGame::OnStart(GameStartupContext&)
             PreparePawn(world, participant, root, log);
         });
     engine.Participants().ProvideBody =
-        [this](World&, EntityId participant) {
-            Bodies->StartSpawn(participant);
+        [&bodies](World&, EntityId participant) {
+            bodies.StartSpawn(participant);
             return EntityId{};
         };
 
@@ -82,10 +87,6 @@ void HorrorGame::OnRegisterSystems(SystemRegisterContext& ctx)
                             &GetEngine().Logging());
     ctx.Schedule.Register<TankSteeringSystem>();
 
-    // The character steers on the tick record, after actions resolve.
-    ctx.Schedule.After<TankSteeringSystem, InputActionResolveSystem>();
-    OrderMovementAfterInput<TankSteeringSystem>(ctx.Schedule);
-
     // Waits on content with no session, and on the authority with one: either
     // way its first act each frame is to ask where this player's pawn comes
     // from.
@@ -104,22 +105,8 @@ void HorrorGame::OnRegisterSystems(SystemRegisterContext& ctx)
             ctx.Schedule.Register<SpawnSettlementSystem>();
         settlement.Owner = &GetEngine();
         settlement.Log = &log;
-        settlement.Bodies = &*Bodies;
-        ctx.Schedule.After<SessionPlayerSystem, SpawnSettlementSystem>();
+        settlement.Bodies = GetEngine().Services().Get<ParticipantBodySpawns>();
     }
-}
-
-void HorrorGame::OnShutdown(GameShutdownContext&)
-{
-    // The lifecycle's answer goes first, so nothing starts a spawn on a closed
-    // adapter. The closed adapter stays put: the level's final detaches still
-    // reach the system that points at it, and a closed one touches nothing.
-    GetEngine().Participants().ProvideBody = {};
-    if (Bodies.has_value())
-        Bodies->Close();
-    if (SessionState.has_value())
-        SessionState->Close();
-    SessionState.reset();
 }
 
 // This game's data vocabulary, registered into whichever registries are asking:

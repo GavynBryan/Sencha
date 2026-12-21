@@ -187,7 +187,7 @@ release, one shot per press of a semi-automatic weapon — walks `Edges` in orde
 
 `Tick()` is this tick's record; `Frame()` is the presentation snapshot, which is
 what a camera or a menu wants. Which clock a reader is on also decides how it is
-ordered against the resolve system, because `EngineSchedule::After` is
+ordered against the resolve system, because `SystemOrder` is
 phase-local: it records an edge only in phase lists both systems appear in, and
 an edge between systems sharing no phase orders nothing and asserts.
 
@@ -195,7 +195,10 @@ A `FixedLogic` or `PreSimulate` reader shares a phase with the resolve system,
 so it declares the edge:
 
 ```cpp
-ctx.Schedule.After<FpsSteeringSystem, InputActionResolveSystem>();
+void FpsSteeringSystem::Order(SystemOrder& order)
+{
+    order.After<InputActionResolveSystem, LookIntegrationSystem>();
+}
 ```
 
 A `FrameUpdate` reader must not. `InputActionResolveSystem::PreSimulate` runs in

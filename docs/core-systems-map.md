@@ -249,8 +249,9 @@ phase methods:
 - `EndFrame(EndFrameContext&)`
 
 Registration must happen before `EngineSchedule::Init()`. Per-phase ordering is
-topologically sorted from `schedule.After<T, TDep>()`; dependencies only apply
-inside phases where both systems participate.
+topologically sorted from each system's own `static void Order(SystemOrder&)` and
+from any `schedule.After<T, TDep>()`; dependencies only apply inside phases where
+both systems participate.
 
 The built-in systems registered by `Engine::Initialize()` are:
 

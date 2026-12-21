@@ -23,6 +23,9 @@ include("${CMAKE_CURRENT_LIST_DIR}/SenchaGameTests.cmake")
 # an engine identity, schema name or scene chunk fails this build naming the
 # engine declaration.
 #
+# The two lists are also the module's registration: app/GeneratedRegistration.h
+# registers every component and declares every verb, query and event in them.
+#
 # API_HEADERS lists headers that expose authored verbs, queries or events on
 # types that are not components -- a system's SENCHA_VERB methods, a
 # SENCHA_EVENT struct. Their companions are generated the same way.
@@ -47,7 +50,9 @@ function(sencha_game_module target)
         OUTPUT_NAME "${ARG_OUTPUT_NAME}")
 
     if(ARG_COMPONENT_HEADERS OR ARG_API_HEADERS)
+        target_include_directories(${target} PRIVATE "${ARG_INCLUDE_ROOT}")
         sencha_generate_component_metadata(${target}
+            REGISTRATION
             INCLUDE_ROOT "${ARG_INCLUDE_ROOT}"
             BASE sencha::engine
             HEADERS ${ARG_COMPONENT_HEADERS}
