@@ -73,11 +73,13 @@ namespace
 
     struct ProfileRuntime
     {
-        const DecisionProfile* Profile = nullptr;
+        // A copy, found by content: a profile loaded again can sit at a freed one's address.
+        DecisionProfile Profile;
         std::optional<DataAssetLease<SelectionTableDesc>> TableLease;
         SelectionTableBinding Table;
         bool TableBound = false;
         bool Reported = false;
+        bool WarnedBlind = false;
         GameplayTagId Hostile;
         std::vector<const DecisionInput*> Inputs;
         std::vector<EntityRole> Entities;
@@ -228,7 +230,6 @@ struct DecisionAgents::State
     std::vector<Seen> SeenNow;
     // Oldest first: the order place runs go to agents that found the budget spent.
     std::vector<PlaceWaiter> Waiters;
-    std::vector<const DecisionProfile*> BlindProfiles;
     GameplayTagId Group;
     double Now = 0.0;
     std::uint32_t RunsThisTick = 0;
@@ -246,9 +247,11 @@ struct DecisionAgents::State
         return Records.back();
     }
 
-    [[nodiscard]] const ProfileRuntime* Resolved(const DecisionProfile* profile) const
+    [[nodiscard]] ProfileRuntime* Resolved(const DecisionProfile* profile) const
     {
-        const auto found = std::ranges::find(Profiles, profile, [](const auto& runtime) { return runtime->Profile; });
+        if (profile == nullptr)
+            return nullptr;
+        const auto found = std::ranges::find_if(Profiles, [&](const auto& runtime) { return runtime->Profile == *profile; });
         return found != Profiles.end() ? found->get() : nullptr;
     }
 
@@ -256,18 +259,16 @@ struct DecisionAgents::State
     {
         if (profile == nullptr)
             return nullptr;
-        auto found = std::ranges::find(Profiles, profile, [](const auto& runtime) { return runtime->Profile; });
-        if (found == Profiles.end())
+        ProfileRuntime* runtime = Resolved(profile);
+        if (runtime == nullptr)
         {
-            auto runtime = std::make_unique<ProfileRuntime>();
-            runtime->Profile = profile;
+            runtime = Profiles.emplace_back(std::make_unique<ProfileRuntime>()).get();
+            runtime->Profile = *profile;
             runtime->TableLease.emplace(profile->Table, kSelectionTableTypeName);
             if (const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>())
                 runtime->Hostile = tags->FindTag(profile->Hostile);
-            Profiles.push_back(std::move(runtime));
-            found = Profiles.end() - 1;
         }
-        return Bind(world, **found) ? found->get() : nullptr;
+        return Bind(world, *runtime) ? runtime : nullptr;
     }
 
     bool Bind(const World& world, ProfileRuntime& runtime)
@@ -318,11 +319,11 @@ struct DecisionAgents::State
         for (const SelectionOption& option : table.Options())
         {
             OptionRuntime& out = runtime.Options.emplace_back();
-            out.Plan = runtime.Profile->PlanFor(option.Name);
+            out.Plan = runtime.Profile.PlanFor(option.Name);
             if (out.Plan == nullptr && Use.Log != nullptr)
                 Use.Log->Error("Decision table '{}' option '{}' has no plan in its profile", table.Name(), option.Name);
         }
-        for (const DecisionOptionPlan& plan : runtime.Profile->Options)
+        for (const DecisionOptionPlan& plan : runtime.Profile.Options)
             if (!plan.Position.empty() && PlaceFor(plan.Position) == nullptr)
                 PlaceRuntimes.push_back(PlaceRuntime{ .Path = plan.Position,
                                                       .Lease = DataAssetLease<CandidateEvaluationDesc>(
@@ -330,7 +331,7 @@ struct DecisionAgents::State
                                                       .Binding = {},
                                                       .Bound = false });
         if (Hooks.Bound)
-            Hooks.Bound(*runtime.Profile);
+            Hooks.Bound(runtime.Profile);
     }
 
     PlaceRuntime* PlaceFor(const std::string& path)
@@ -521,7 +522,7 @@ struct DecisionAgents::State
         std::string detail;
         for (const std::string& error : Errors)
             detail += "; " + error;
-        Use.Log->Error("Decision profile for table '{}': {}{}", runtime.Profile->Table, what, detail);
+        Use.Log->Error("Decision profile for table '{}': {}{}", runtime.Profile.Table, what, detail);
     }
 
     const ObservationMemoryEntry* ChooseTarget(const World& world, const ProfileRuntime& runtime,
@@ -724,7 +725,7 @@ struct DecisionAgents::State
         {
             record.Nowhere = record.Places;
             agent.Unavailable |= Bit(index);
-            agent.UnavailableSeconds = runtime.Profile->UnavailableSeconds;
+            agent.UnavailableSeconds = runtime.Profile.UnavailableSeconds;
             agent.UntilDecision = 0.0f;
             record.Note = std::format("{} found nowhere to go", table.Options()[index].Name);
             return false;
@@ -878,19 +879,19 @@ struct DecisionAgents::State
 
     // A profile whose hostile tag its sight sensor does not look for never sees
     // a target: one warning per profile, at an agent's first decision.
-    void WarnIfBlindToHostile(const World& world, EntityId agent, const ProfileRuntime& runtime)
+    void WarnIfBlindToHostile(const World& world, EntityId agent, ProfileRuntime& runtime)
     {
         const SightSensor* sight = world.IsRegistered<SightSensor>() ? world.TryGet<SightSensor>(agent) : nullptr;
         const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
         if (sight == nullptr || tags == nullptr || !sight->LooksFor.IsValid() || !runtime.Hostile.IsValid()
             || tags->IsDescendantOf(runtime.Hostile, sight->LooksFor) || tags->IsDescendantOf(sight->LooksFor, runtime.Hostile)
-            || std::ranges::find(BlindProfiles, runtime.Profile) != BlindProfiles.end())
+            || runtime.WarnedBlind)
             return;
-        BlindProfiles.push_back(runtime.Profile);
+        runtime.WarnedBlind = true;
         if (Use.Log != nullptr)
             Use.Log->Warn("Decision profile for table '{}' is hostile to {}, but the sight sensor of its agent looks only "
                           "for {}, so it never sees a target",
-                          runtime.Profile->Table, tags->GetName(runtime.Hostile), tags->GetName(sight->LooksFor));
+                          runtime.Profile.Table, tags->GetName(runtime.Hostile), tags->GetName(sight->LooksFor));
     }
 
     Seen* FindSeen(EntityId entity)

@@ -349,8 +349,40 @@ TEST_F(AbilityMovement, ATetherPullsTowardItsAnchorAndEndsWhenTheAnchorGoes)
     EXPECT_GT(distance, 1.5f) << "and no further";
     Entities.DestroyEntity(anchor);
     Step();
-    EXPECT_FALSE(static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Owner.IsSet())
+    EXPECT_FALSE(static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Active.Owner.IsSet())
         << "its anchor is gone, so it is";
+}
+
+TEST_F(AbilityMovement, TheTightestLeashHoldsUnlessATetherIsPulling)
+{
+    Steps(10);
+    const EntityId far = Entities.CreateEntity();
+    const EntityId near = Entities.CreateEntity();
+    const Vec3d start = Position(Character);
+    const Vec3d behind = start + Vec3d(-10.0f, 0.0f, 0.0f);
+    const Vec3d ahead = start + Vec3d(10.0f, 0.0f, 0.0f);
+    ASSERT_TRUE(HoldLeash(Entities, Character, { .Owner = { far }, .Point = ahead, .Length = 9.0f, .Speed = 8.0f }));
+    ASSERT_TRUE(HoldLeash(Entities, Character, { .Owner = { near }, .Point = behind, .Length = 6.0f, .Speed = 8.0f }));
+    EXPECT_FALSE(HoldLeash(Entities, Character, { .Owner = { Character }, .Point = ahead, .Length = 1.0f, .Speed = 8.0f }))
+        << "both leashes are taken";
+    Step();
+    EXPECT_LT(Position(Character).X, start.X) << "four metres past one, one metre past the other";
+
+    const LeaseOwner reel{ .Entity = Character, .Key = 1 };
+    const float before = Position(Character).X;
+    ASSERT_EQ(Lease(AuthoredApiDefinition<MovementOperations>::Name_Tether, reel,
+                    { AuthoredValue::Entity(Character), AuthoredValue{},
+                      AuthoredValue::Vector({ .Components = { ahead.X, ahead.Y, ahead.Z, 0.0 }, .Length = 3 }),
+                      AuthoredValue::Float(2.0), AuthoredValue::Float(12.0) }),
+              VerbAdmission::Accepted);
+    Step();
+    EXPECT_GT(Position(Character).X, before) << "what it is doing pulls, not its leashes";
+
+    ReleaseLeash(Entities, Character, { far });
+    Entities.DestroyEntity(near);
+    Step();
+    for (const Tether& leash : static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Leashes)
+        EXPECT_FALSE(leash.Owner.IsSet()) << "let go, or its holder is gone";
 }
 
 TEST_F(AbilityMovement, ATetherRefusedForItsArrivalLeavesTheSlotAsItWas)
@@ -364,7 +396,7 @@ TEST_F(AbilityMovement, ATetherRefusedForItsArrivalLeavesTheSlotAsItWas)
                       AuthoredValue::Vector({ .Components = { 1.0, 0.0, 0.0, 0.0 }, .Length = 3 }) }),
               VerbAdmission::InvalidArguments)
         << "an anchor with no place cannot say where the reel arrives";
-    EXPECT_FALSE(static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Owner.IsSet());
+    EXPECT_FALSE(static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Active.Owner.IsSet());
 }
 
 TEST_F(AbilityMovement, APhaseWaitsForItsTimedBurstToComplete)
@@ -417,13 +449,13 @@ TEST_F(AbilityMovement, AGrappleEndsWhenWhatItGrabbedIsGone)
     Steps(5);
     const AbilityRecord& record = Entities.GetResource<AbilityActivations>().Record(*Entities.TryGet<ActiveAbilities>(Character), 0);
     ASSERT_EQ(record.Phase, 1u) << "the trace struck the post, so it pulls";
-    EXPECT_TRUE(static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Owner.IsSet());
+    EXPECT_TRUE(static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Active.Owner.IsSet());
 
     Entities.DestroyEntity(anchor);
     Step();
     EXPECT_EQ(record.State, AbilityRecordState::Lingering);
     EXPECT_EQ(record.EndReason, AbilityEndReason::TargetLost) << "what it grabbed is gone";
-    EXPECT_FALSE(static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Owner.IsSet());
+    EXPECT_FALSE(static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Active.Owner.IsSet());
 }
 
 TEST_F(AbilityMovement, AModeLeaseHoldsTheModeUntilLetGoOrItsHolderGoes)
@@ -511,7 +543,7 @@ TEST_F(AbilityMovement, AReelStopsTheCharacterAtItsPointAndCompletes)
                       AuthoredValue::Vector({ { anchor.X, anchor.Y, anchor.Z }, 3 }), AuthoredValue::Float(2.0),
                       AuthoredValue::Float(12.0), AuthoredValue::Vector({ { until.X, until.Y, until.Z }, 3 }) }),
               VerbAdmission::Accepted);
-    const auto held = [&] { return static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Owner.IsSet(); };
+    const auto held = [&] { return static_cast<const World&>(Entities).TryGet<TetherSession>(Character)->Active.Owner.IsSet(); };
     int ticks = 0;
     while (held() && ticks < 120)
     {

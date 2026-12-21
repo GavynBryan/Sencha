@@ -8,6 +8,8 @@
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
+#include <iterator>
+#include <optional>
 
 namespace
 {
@@ -55,29 +57,25 @@ void StepBursts(World& world, MotionBursts& bursts, MotionAxisOverride& override
         Force(overrides, sum, up, rises);
 }
 
-void StepTether(World& world, EntityId entity, TetherSession& tether, MotionAxisOverride& overrides, float dt, Vec3d up)
+void EndIfAbandoned(const World& world, Tether& tether)
 {
-    if (!tether.Owner.IsSet())
-        return;
-    if (!world.IsAlive(tether.Owner.Entity) || (tether.Anchor.IsValid() && !world.IsAlive(tether.Anchor)))
-    {
+    if (tether.Owner.IsSet()
+        && (!world.IsAlive(tether.Owner.Entity) || (tether.Anchor.IsValid() && !world.IsAlive(tether.Anchor))))
         tether = {};
-        return;
-    }
-    const World& reader = world;
-    const LocalTransform* self = reader.TryGet<LocalTransform>(entity);
-    if (self == nullptr)
-        return;
-    Vec3d anchor = tether.Point;
-    if (tether.Anchor.IsValid())
-    {
-        const LocalTransform* followed = reader.TryGet<LocalTransform>(tether.Anchor);
-        if (followed == nullptr)
-            return;
-        anchor = followed->Value.Position;
-    }
-    const Vec3d offset = anchor - self->Value.Position;
-    const float distance = offset.Magnitude();
+}
+
+// From the character to where `tether` holds it.
+std::optional<Vec3d> ToAnchor(const World& world, const Vec3d& from, const Tether& tether)
+{
+    if (!tether.Anchor.IsValid())
+        return tether.Point - from;
+    const LocalTransform* followed = world.TryGet<LocalTransform>(tether.Anchor);
+    return followed != nullptr ? std::optional(followed->Value.Position - from) : std::nullopt;
+}
+
+void Pull(Tether& tether, const Vec3d& toAnchor, MotionAxisOverride& overrides, float dt, Vec3d up)
+{
+    const float distance = toAnchor.Magnitude();
     if (tether.Arrives && distance <= tether.Length + kReelArrivedMetres)
     {
         // The last step's pull is still the character's velocity: one forced
@@ -90,13 +88,52 @@ void StepTether(World& world, EntityId entity, TetherSession& tether, MotionAxis
         return;
     // Never past taut in one step, so the character arrives at the rope's length.
     const float speed = std::min(tether.Speed, (distance - tether.Length) / dt);
-    Force(overrides, offset * (speed / distance), up, true);
+    Force(overrides, toAnchor * (speed / distance), up, true);
+}
+
+void StepTethers(const World& world, EntityId entity, TetherSession& session, MotionAxisOverride& overrides, float dt,
+                 Vec3d up)
+{
+    EndIfAbandoned(world, session.Active);
+    for (Tether& leash : session.Leashes)
+        EndIfAbandoned(world, leash);
+    const LocalTransform* self = world.TryGet<LocalTransform>(entity);
+    if (self == nullptr)
+        return;
+    if (session.Active.Owner.IsSet())
+    {
+        if (const std::optional<Vec3d> offset = ToAnchor(world, self->Value.Position, session.Active))
+            Pull(session.Active, *offset, overrides, dt, up);
+        return;
+    }
+    Tether* tightest = nullptr;
+    Vec3d toAnchor;
+    float most = 0.0f;
+    for (Tether& leash : session.Leashes)
+    {
+        const std::optional<Vec3d> offset =
+            leash.Owner.IsSet() ? ToAnchor(world, self->Value.Position, leash) : std::nullopt;
+        const float over = offset ? offset->Magnitude() - leash.Length : 0.0f;
+        if (over <= most)
+            continue;
+        most = over;
+        toAnchor = *offset;
+        tightest = &leash;
+    }
+    if (tightest != nullptr)
+        Pull(*tightest, toAnchor, overrides, dt, up);
+}
+
+const TetherSession* ReadSession(const World& world, EntityId character)
+{
+    return world.IsRegistered<TetherSession>() ? world.TryGet<TetherSession>(character) : nullptr;
 }
 } // namespace
 
 bool HoldsMotion(const MotionBursts& bursts, const TetherSession& tether)
 {
-    return tether.Owner.IsSet()
+    return tether.Active.Owner.IsSet()
+        || std::ranges::any_of(tether.Leashes, [](const Tether& leash) { return leash.Owner.IsSet(); })
         || std::ranges::any_of(bursts.Slots, [](const MotionBurst& burst) { return burst.Owner.IsSet(); });
 }
 
@@ -106,7 +143,31 @@ void StepHeldMotion(World& world, EntityId entity, MotionAxisOverride& overrides
     if (MotionBursts* bursts = world.TryGet<MotionBursts>(entity))
         StepBursts(world, *bursts, overrides, dt, up);
     if (TetherSession* tether = world.TryGet<TetherSession>(entity))
-        StepTether(world, entity, *tether, overrides, dt, up);
+        StepTethers(world, entity, *tether, overrides, dt, up);
+}
+
+bool HoldLeash(World& world, EntityId character, const Tether& leash)
+{
+    if (ReadSession(world, character) == nullptr)
+        return false;
+    TetherSession* session = world.TryGet<TetherSession>(character);
+    auto slot = std::ranges::find(session->Leashes, leash.Owner, &Tether::Owner);
+    if (slot == std::end(session->Leashes))
+        slot = std::ranges::find(session->Leashes, LeaseOwner{}, &Tether::Owner);
+    if (slot == std::end(session->Leashes))
+        return false;
+    *slot = leash;
+    return true;
+}
+
+void ReleaseLeash(World& world, EntityId character, const LeaseOwner& owner)
+{
+    // Read first, so letting go of nothing marks no column changed.
+    const TetherSession* held = ReadSession(world, character);
+    if (held == nullptr || std::ranges::find(held->Leashes, owner, &Tether::Owner) == std::end(held->Leashes))
+        return;
+    TetherSession* session = world.TryGet<TetherSession>(character);
+    *std::ranges::find(session->Leashes, owner, &Tether::Owner) = {};
 }
 
 void HeldMotionSystem::FixedLogic(FixedLogicContext& ctx)
