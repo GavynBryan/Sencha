@@ -57,16 +57,18 @@ scan. Neither implies hostility, importance, memory, or any AI component.
 ## Observation contract
 
 ```
-Observation { Observer, Sense (GameplayTagId), Subject, Position, Tick, Confidence }
+Observation { Observer, Sense (GameplayTagId), Subject, Position, Tick, Confidence, Kind (GameplayTagId) }
 ```
 
 - `Subject` may be invalid for an anonymous stimulus (hearing).
 - `Position` is where the subject was observed, captured at scan time.
   Consumers do not resolve `Subject` to a current transform and call that the
   observed position.
-- `Confidence` is in [0, 1]. Sight reports 1. Hearing will report attenuation.
+- `Confidence` is in [0, 1]. Sight reports 1. Hearing reports how near the sound
+  was: 1 at its source, 0 at the edge of its reach.
 - Sense ids are gameplay tags (`perception.sense.sight`). Observations are
   never serialized, so registration-order tag ids are safe here.
+- `Kind` says what was heard. Sight leaves it empty.
 
 `PerceptionFrame` is a World resource holding the current tick's
 observations. Rows are grouped by observer and sense in ascending `EntityId`
@@ -168,8 +170,8 @@ and reports into the same frame under `perception.sense.hearing`:
 
 What a kind means is the listener's: the game decides which kinds alarm which
 characters. It reads them from the tick's `PerceptionFrame`, where two sounds from
-one source are two observations. `ObservationMemory` keeps one entry per subject and
-no kind, so a later footstep cannot hide a gunshot there. An ally told of the sound
+one source are two observations. `ObservationMemory` does not record kinds, and a later
+sound from the same source overwrites its entry. An ally told of the sound
 through `ObservationSharing` learns where it was and not what it was.
 
 A stimulus staged before a tick's pass is heard that tick, after it the next,

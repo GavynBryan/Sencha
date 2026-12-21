@@ -25,14 +25,9 @@ void HearingScan::Run(World& world, const StoragePartitionSet& partitions, Gamep
     stats.Stimuli = static_cast<std::uint32_t>(Heard.size());
     if (!world.IsRegistered<HearingSensor>())
         return;
-    if (QueriedWorld != &world)
-    {
-        Ears.emplace(world);
-        QueriedWorld = &world;
-    }
 
     Placed.clear();
-    Ears->ForEachChunkIn(partitions, [this](auto& view) {
+    Ears.In(world).ForEachChunkIn(partitions, [this](auto& view) {
         const auto transforms = view.template Read<WorldTransform>();
         const auto ears = view.template Read<HearingSensor>();
         for (std::uint32_t row = 0; row < view.Count(); ++row)
