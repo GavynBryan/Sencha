@@ -3,6 +3,7 @@
 #include <math/Smoothing.h>
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <numeric>
 
@@ -14,34 +15,35 @@ namespace
 PeakLimiter::PeakLimiter(float sampleRate)
     : RecoveryPerFrame(static_cast<float>(ExponentialApproachFactor(1.0 / static_cast<double>(sampleRate), kRecoverySeconds)))
 {
-    Needed.fill(1.0f);
-    Held.fill(1.0f);
+    SafeGains.fill(1.0f);
+    LowestRecentGains.fill(1.0f);
 }
 
-// Each frame needs some gain to stay under the ceiling. Holding the lowest need of
-// the last window, then averaging a window of those, slides down to a peak's gain
-// exactly as the peak leaves the delay, and never sits above it.
-float PeakLimiter::GainFor(const Frame& incoming)
+// The gain to apply now that `incoming` has joined the queue. Every average below that
+// a peak's frame can meet is made only of gains already low enough for that peak, so
+// the mix slides down before it and is never too loud at it (docs/audio/mixer.md).
+float PeakLimiter::GainAfter(const StereoSample& incoming)
 {
     const float peak = std::max(std::abs(incoming.Left), std::abs(incoming.Right));
-    Recovering += (1.0f - Recovering) * RecoveryPerFrame;
+    SafeGain += (1.0f - SafeGain) * RecoveryPerFrame;
     if (peak > kCeiling)
-        Recovering = std::min(Recovering, kCeiling / peak);
-    Needed[Cursor] = Recovering;
-    Held[Cursor] = *std::ranges::min_element(Needed);
-    return std::accumulate(Held.begin(), Held.end(), 0.0f) / static_cast<float>(kWindowFrames);
+        SafeGain = std::min(SafeGain, kCeiling / peak);
+    SafeGains[WriteAt] = SafeGain;
+    LowestRecentGains[WriteAt] = *std::ranges::min_element(SafeGains);
+    return std::accumulate(LowestRecentGains.begin(), LowestRecentGains.end(), 0.0f) / static_cast<float>(kWindowFrames);
 }
 
 void PeakLimiter::Process(std::span<float> stereo)
 {
+    assert(stereo.size() % 2 == 0);
     for (std::size_t at = 0; at + 1 < stereo.size(); at += 2)
     {
-        const Frame incoming{ stereo[at], stereo[at + 1] };
-        const float gain = GainFor(incoming);
-        Delayed[Cursor] = incoming;
-        Cursor = (Cursor + 1) % kWindowFrames;
-        const Frame& leaving = Delayed[Cursor];
-        stereo[at] = leaving.Left * gain;
-        stereo[at + 1] = leaving.Right * gain;
+        const StereoSample incoming{ stereo[at], stereo[at + 1] };
+        const float gain = GainAfter(incoming);
+        Waiting[WriteAt] = incoming;
+        WriteAt = (WriteAt + 1) % kWindowFrames;
+        const StereoSample& oldest = Waiting[WriteAt];
+        stereo[at] = oldest.Left * gain;
+        stereo[at + 1] = oldest.Right * gain;
     }
 }

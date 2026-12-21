@@ -18,17 +18,17 @@ bool ClipReader::IsPlayable(const AudioClip& clip)
     return clip.IsValid() && clip.ChannelCount <= 2 && clip.FrameCount() > 0;
 }
 
-StereoSample ClipReader::Next(double frames)
+StereoSample ClipReader::Take(double clipFrames)
 {
-    const std::int64_t frame = static_cast<std::int64_t>(Cursor);
-    const float fraction = static_cast<float>(Cursor - static_cast<double>(frame));
+    const std::int64_t frame = static_cast<std::int64_t>(Place);
+    const float fraction = static_cast<float>(Place - static_cast<double>(frame));
     StereoSample sample;
     sample.Left = Between(frame, fraction, 0);
     sample.Right = IsMono() ? sample.Left : Between(frame, fraction, 1);
 
-    Cursor += frames;
-    if (Looping && Cursor >= static_cast<double>(FrameCount))
-        Cursor = std::fmod(Cursor, static_cast<double>(FrameCount));
+    Place += clipFrames;
+    if (Looping && Place >= static_cast<double>(FrameCount))
+        Place = std::fmod(Place, static_cast<double>(FrameCount));
     return sample;
 }
 
@@ -43,7 +43,8 @@ float ClipReader::At(std::int64_t frame, std::uint32_t channel) const
     return static_cast<float>(Samples[frame * Channels + channel]) * kFullScale;
 }
 
-// The cubic through the two frames either side, sloped by the ones beyond them.
+// Catmull-Rom: a curve from this frame to the next that also follows the frame before
+// them and the one after, so it has no corners where it meets the next curve.
 float ClipReader::Between(std::int64_t frame, float fraction, std::uint32_t channel) const
 {
     const float from = At(frame, channel);
@@ -52,8 +53,8 @@ float ClipReader::Between(std::int64_t frame, float fraction, std::uint32_t chan
     const float before = At(frame - 1, channel);
     const float to = At(frame + 1, channel);
     const float after = At(frame + 2, channel);
-    const float slope = 0.5f * (to - before);
-    const float bend = before - 2.5f * from + 2.0f * to - 0.5f * after;
-    const float twist = 0.5f * (after - before) + 1.5f * (from - to);
-    return ((twist * fraction + bend) * fraction + slope) * fraction + from;
+    const float linear = 0.5f * (to - before);
+    const float squared = before - 2.5f * from + 2.0f * to - 0.5f * after;
+    const float cubed = 0.5f * (after - before) + 1.5f * (from - to);
+    return ((cubed * fraction + squared) * fraction + linear) * fraction + from;
 }

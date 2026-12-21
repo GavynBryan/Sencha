@@ -27,6 +27,8 @@ every promise below is tested on the samples, with no sound device.
 - Gain, pan and cutoff glide over 10 ms. Pitch changes at once, because a jump in speed is not
   a click. Pitch is held between 0 and 8.
 - A new sound starts at full level. Fading it in would soften the front of every shot.
+- A sound at pitch 0 never moves on, so it never ends. A setting that is not a number falls back
+  to a harmless one.
 - `Render` takes no lock and allocates nothing. How the stream is cut into blocks does not
   change it.
 
@@ -34,7 +36,16 @@ every promise below is tested on the samples, with no sound device.
 
 When the mix would pass 0.98 of full scale, the limiter turns all of it down before the peak
 arrives, and lets it back over about 80 ms. Seeing the peak coming costs 63 frames, 1.3 ms, of
-delay on everything. A mix that stays under the ceiling passes through unchanged.
+delay on everything. A mix with no peak in the last moment passes through unchanged.
+
+It works in three steps, on the last 64 frames:
+
+1. Find a safe gain: low enough for the newest frame, or still climbing back from an earlier one.
+2. Take the lowest safe gain in the window. A peak now holds the gain down for 64 frames.
+3. Average the last 64 of those. The average slides instead of dropping.
+
+A peak comes out 63 frames after it went in. By then all 64 values in the average come from
+step 2 with that peak in view, so none is too high for it.
 
 It is a guard and not a loudness tool. A game that leans on it all the time will hear quiet
 sounds dip under loud ones.

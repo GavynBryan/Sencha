@@ -1,14 +1,10 @@
 #pragma once
 
+#include "StereoSample.h"
+
 #include <audio/AudioClip.h>
 
 #include <cstdint>
-
-struct StereoSample
-{
-    float Left = 0.0f;
-    float Right = 0.0f;
-};
 
 // Reads a clip at any speed, between its frames as well as on them. The clip
 // outlives the reader.
@@ -21,10 +17,11 @@ public:
 
     [[nodiscard]] static bool IsPlayable(const AudioClip& clip);
 
-    // The sound at the cursor, which then moves on by `frames` of the clip.
-    StereoSample Next(double frames);
+    // The sound at the current place, which then moves on by `clipFrames`: 1 is every
+    // frame of the clip, 0.5 reads between them.
+    StereoSample Take(double clipFrames);
 
-    [[nodiscard]] bool IsAtEnd() const { return !Looping && Cursor >= static_cast<double>(FrameCount); }
+    [[nodiscard]] bool IsAtEnd() const { return !Looping && Place >= static_cast<double>(FrameCount); }
     [[nodiscard]] bool IsMono() const { return Channels == 1; }
     [[nodiscard]] std::uint32_t SampleRate() const { return Rate; }
 
@@ -37,5 +34,5 @@ private:
     std::uint32_t Channels = 0;
     std::uint32_t Rate = 0;
     bool Looping = false;
-    double Cursor = 0.0;
+    double Place = 0.0;
 };

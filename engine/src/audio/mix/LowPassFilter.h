@@ -5,7 +5,7 @@
 class LowPassFilter
 {
 public:
-    // What the filter multiplies its input by, for a cutoff at a sample rate.
+    // The cutoff in the form Process takes, worked out once rather than every sample.
     [[nodiscard]] static float CoefficientFor(float cutoffHz, float sampleRate);
 
     // Begins as if `sample` had been coming in all along, so switching the filter

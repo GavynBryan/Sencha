@@ -4,12 +4,13 @@
 #include "LinearRamp.h"
 #include "LowPassFilter.h"
 #include "PeakLimiter.h"
+#include "StereoSample.h"
 
 #include <cstdint>
 #include <span>
 #include <vector>
 
-// At or above this a voice is not filtered at all.
+// At or above this a filter takes nothing away that anyone hears.
 inline constexpr float kUnfilteredHz = 20000.0f;
 
 struct VoiceSettings
@@ -35,13 +36,14 @@ public:
     [[nodiscard]] bool Start(std::uint32_t voice, const AudioClip& clip, bool looping, const VoiceSettings& settings);
     // Gain, pan and filter glide to their new values; pitch changes at once.
     void Set(std::uint32_t voice, const VoiceSettings& settings);
-    // Fades out over a few milliseconds, keeping its place when paused.
+    // Fades out and keeps its place, or fades in from it.
     void SetPaused(std::uint32_t voice, bool paused);
+    // Fades out; the voice goes on sounding until a Render has finished the fade.
     void Stop(std::uint32_t voice);
 
     [[nodiscard]] bool IsSounding(std::uint32_t voice) const;
 
-    // Fills interleaved left and right, whatever the length.
+    // Fills interleaved left and right, any whole number of frames.
     void Render(std::span<float> stereo);
 
 private:
@@ -62,14 +64,14 @@ private:
         LinearRamp GainLeft;
         LinearRamp GainRight;
         LinearRamp FilterCoefficient;
-        // Once a voice is filtered it stays so, opening and closing by its cutoff alone.
+        // Never goes back to false: taking the filter away mid-sound would click.
         bool Filtered = false;
         StereoSample LastRead;
         LowPassFilter FilterLeft;
         LowPassFilter FilterRight;
     };
 
-    static void ApplySettings(Voice& voice, const VoiceSettings& settings, std::uint32_t glideFrames);
+    static void ApplySettings(Voice& voice, const VoiceSettings& requested, std::uint32_t glideFrames);
     static void MixVoice(Voice& voice, std::span<float> stereo);
     static StereoSample ReadFiltered(Voice& voice);
     // Faded all the way out, so there is nothing to mix and no place to lose.

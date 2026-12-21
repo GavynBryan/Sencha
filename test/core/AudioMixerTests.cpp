@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -139,13 +140,13 @@ TEST(AudioMixer, StoppingPausingAndTurningDownNeverClick)
         mix.insert(mix.end(), after.begin(), after.end());
         return LargestStep(Side(mix, 0));
     };
-    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.Stop(0); }), 0.01f);
-    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.SetPaused(0, true); }), 0.01f);
-    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.Set(0, { .Gain = 0.0f, .Pan = -1.0f }); }), 0.01f);
-    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.Set(0, { .Pan = -1.0f, .LowPassHz = 300.0f }); }), 0.01f);
+    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.Stop(0); }), 0.003f);
+    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.SetPaused(0, true); }), 0.003f);
+    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.Set(0, { .Gain = 0.0f, .Pan = -1.0f }); }), 0.003f);
+    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.Set(0, { .Pan = -1.0f, .LowPassHz = 300.0f }); }), 0.003f);
 }
 
-TEST(AudioMixer, AStoppedVoiceIsFreeWithinItsFadeAndAPausedOneResumesWhereItWas)
+TEST(AudioMixer, AStoppedVoiceIsFreeWithinItsFadeAndAPausedOneIsNot)
 {
     AudioMixer mixer(1);
     const AudioClip clip = Tone(440.0f, 2400, 0.5f);
@@ -156,13 +157,56 @@ TEST(AudioMixer, AStoppedVoiceIsFreeWithinItsFadeAndAPausedOneResumesWhereItWas)
     ASSERT_TRUE(mixer.IsSounding(0)) << "a paused sound has not ended";
     mixer.SetPaused(0, false);
     (void)RenderFrames(mixer, 1000);
-    EXPECT_TRUE(mixer.IsSounding(0)) << "it went on from its place";
+    EXPECT_TRUE(mixer.IsSounding(0)) << "no time passed for it while paused";
     EXPECT_FALSE(mixer.Start(0, clip, false, {})) << "the voice is taken";
 
     mixer.Stop(0);
     (void)RenderFrames(mixer, kRate / 100);
     EXPECT_FALSE(mixer.IsSounding(0));
     EXPECT_TRUE(mixer.Start(0, clip, false, {}));
+}
+
+TEST(AudioMixer, APausedSoundGoesOnWhereItLeftOff)
+{
+    // Climbs steadily, so its level says how far in it is.
+    AudioClip climbing{ .Samples = {}, .SampleRate = kRate, .ChannelCount = 1 };
+    for (int frame = 0; frame < 10000; ++frame)
+        climbing.Samples.push_back(static_cast<std::int16_t>(frame));
+    AudioMixer mixer(1);
+    ASSERT_TRUE(mixer.Start(0, climbing, false, { .Pan = -1.0f }));
+    (void)RenderFrames(mixer, 5000);
+    mixer.SetPaused(0, true);
+    (void)RenderFrames(mixer, kRate);
+    mixer.SetPaused(0, false);
+    // 5000 before, 240 fading out, then 1000 more less the limiter's delay.
+    EXPECT_NEAR(RenderFrames(mixer, 1000)[1998] * 32768.0f, 6240.0f - kDelay - 1.0f, 2.0f);
+}
+
+TEST(AudioMixer, SettingsThatAreNotNumbersDoNotSpoilTheMix)
+{
+    constexpr float kNone = std::numeric_limits<float>::quiet_NaN();
+    constexpr float kEndless = std::numeric_limits<float>::infinity();
+    const AudioClip clip = Tone(440.0f, 4800, 0.5f);
+    AudioMixer mixer(2);
+    ASSERT_TRUE(mixer.Start(0, clip, true, { .LowPassHz = 500.0f }));
+    ASSERT_TRUE(mixer.Start(1, clip, true, {}));
+    mixer.Set(0, { .Gain = kNone, .Pan = kNone, .Pitch = kNone, .LowPassHz = kNone });
+    (void)RenderFrames(mixer, 1000);
+    mixer.Set(0, { .Gain = kEndless, .Pan = kEndless, .Pitch = kEndless, .LowPassHz = kEndless });
+    const std::vector<float> mix = RenderFrames(mixer, 4800);
+    EXPECT_TRUE(std::ranges::all_of(mix, [](float sample) { return std::isfinite(sample); }));
+    EXPECT_GT(Loudness(mix), 0.1f) << "the other sound still plays";
+}
+
+TEST(AudioMixer, AVoiceItDoesNotHaveIsRefused)
+{
+    AudioMixer mixer(1);
+    const AudioClip clip = Constant(100, 0.5f);
+    EXPECT_FALSE(mixer.Start(1, clip, false, {}));
+    EXPECT_FALSE(mixer.Start(0, Constant(100, 0.5f, 3), false, {}));
+    mixer.Set(1, {});
+    mixer.Stop(1);
+    EXPECT_FALSE(mixer.IsSounding(1));
 }
 
 TEST(AudioMixer, AVoiceStoppedWhilePausedIsFreed)
@@ -186,8 +230,9 @@ TEST(AudioMixer, ALowPassDullsHighSoundAndKeepsLow)
         return Loudness(Side(RenderFrames(mixer, kRate), 0));
     };
     EXPECT_NEAR(loudnessOf(100.0f, 1000.0f) / loudnessOf(100.0f, kUnfilteredHz), 1.0f, 0.02f);
-    // Three octaves over the cutoff at 12 dB an octave is a sixty-fourth.
-    EXPECT_NEAR(loudnessOf(8000.0f, 1000.0f) / loudnessOf(8000.0f, kUnfilteredHz), 1.0f / 64.0f, 0.005f);
+    // Three octaves over at 12 dB an octave is 1/64; at 48 kHz this filter's curve is a
+    // little steeper up there, tan(pi * 1000 / rate)^2 / tan(pi * 8000 / rate)^2.
+    EXPECT_NEAR(loudnessOf(8000.0f, 1000.0f) / loudnessOf(8000.0f, kUnfilteredHz), 0.0129f, 0.0005f);
 }
 
 TEST(AudioMixer, EveryVoiceAtFullStaysUnderTheCeiling)
@@ -196,8 +241,10 @@ TEST(AudioMixer, EveryVoiceAtFullStaysUnderTheCeiling)
     const AudioClip clip = Tone(220.0f, kRate, 1.0f);
     for (std::uint32_t voice = 0; voice < 64; ++voice)
         ASSERT_TRUE(mixer.Start(voice, clip, true, {}));
-    for (const float sample : RenderFrames(mixer, kRate / 2))
+    const std::vector<float> mix = RenderFrames(mixer, kRate / 2);
+    for (const float sample : mix)
         ASSERT_LE(std::abs(sample), PeakLimiter::kCeiling + 1e-4f);
+    EXPECT_GT(Loudness(mix), 0.3f) << "turned down, not off";
 }
 
 TEST(AudioMixer, HowTheDeviceCutsTheStreamUpChangesNothing)

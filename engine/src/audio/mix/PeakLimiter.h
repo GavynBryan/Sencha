@@ -1,16 +1,19 @@
 #pragma once
 
+#include "StereoSample.h"
+
 #include <array>
 #include <cstddef>
 #include <span>
 
 // Holds a stereo mix at or under a ceiling by turning it down just before a peak
-// arrives, which takes looking ahead: what comes out is kDelayFrames behind what
-// went in. Quieter sound passes through unchanged.
+// arrives, then letting it back up over a moment. To see a peak coming, what comes
+// out is kDelayFrames behind what went in.
 class PeakLimiter
 {
 public:
     static constexpr std::size_t kWindowFrames = 64;
+    // A frame goes in before the oldest comes out, so it waits one less than the window.
     static constexpr std::size_t kDelayFrames = kWindowFrames - 1;
     static constexpr float kCeiling = 0.98f;
 
@@ -20,18 +23,13 @@ public:
     void Process(std::span<float> stereo);
 
 private:
-    struct Frame
-    {
-        float Left = 0.0f;
-        float Right = 0.0f;
-    };
+    [[nodiscard]] float GainAfter(const StereoSample& incoming);
 
-    [[nodiscard]] float GainFor(const Frame& incoming);
-
-    std::array<Frame, kWindowFrames> Delayed{};
-    std::array<float, kWindowFrames> Needed{};
-    std::array<float, kWindowFrames> Held{};
-    std::size_t Cursor = 0;
-    float Recovering = 1.0f;
+    // The last window of frames, and two gains for each, all written at WriteAt.
+    std::array<StereoSample, kWindowFrames> Waiting{};
+    std::array<float, kWindowFrames> SafeGains{};
+    std::array<float, kWindowFrames> LowestRecentGains{};
+    std::size_t WriteAt = 0;
+    float SafeGain = 1.0f;
     float RecoveryPerFrame;
 };

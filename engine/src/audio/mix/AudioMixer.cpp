@@ -1,14 +1,16 @@
 #include "AudioMixer.h"
 
+#include <math/FiniteOr.h>
+
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
 namespace
 {
-    constexpr std::uint32_t kFadeFrames = AudioMixer::kSampleRate / 200; // 5 ms
+    constexpr std::uint32_t kStopAndPauseFrames = AudioMixer::kSampleRate / 200; // 5 ms
     constexpr float kHighestPitch = 8.0f;
-    constexpr std::uint32_t kGlideFrames = AudioMixer::kSampleRate / 100; // 10 ms
+    constexpr std::uint32_t kSettingsGlideFrames = AudioMixer::kSampleRate / 100; // 10 ms
 
     struct SideGains
     {
@@ -28,7 +30,17 @@ namespace
             sides.Right = std::min(1.0f, sides.Right * std::numbers::sqrt2_v<float>);
         }
         const float level = std::max(0.0f, gain);
-        return { sides.Left * level, sides.Right * level };
+        // The cosine of a quarter turn is a hair under zero in floating point.
+        return { std::max(0.0f, sides.Left) * level, std::max(0.0f, sides.Right) * level };
+    }
+
+    // A number that is not one would stay in a filter for good and silence the whole mix.
+    VoiceSettings FiniteSettings(const VoiceSettings& settings)
+    {
+        return { .Gain = FiniteOr(settings.Gain, 0.0f),
+                 .Pan = FiniteOr(settings.Pan, 0.0f),
+                 .Pitch = FiniteOr(settings.Pitch, 1.0f),
+                 .LowPassHz = FiniteOr(settings.LowPassHz, kUnfilteredHz) };
     }
 
     float FilterCoefficientFor(float cutoffHz)
@@ -60,11 +72,12 @@ bool AudioMixer::Start(std::uint32_t voice, const AudioClip& clip, bool looping,
 void AudioMixer::Set(std::uint32_t voice, const VoiceSettings& settings)
 {
     if (IsSounding(voice))
-        ApplySettings(Voices[voice], settings, kGlideFrames);
+        ApplySettings(Voices[voice], settings, kSettingsGlideFrames);
 }
 
-void AudioMixer::ApplySettings(Voice& voice, const VoiceSettings& settings, std::uint32_t glideFrames)
+void AudioMixer::ApplySettings(Voice& voice, const VoiceSettings& requested, std::uint32_t glideFrames)
 {
+    const VoiceSettings settings = FiniteSettings(requested);
     const SideGains sides = SpreadGain(settings.Gain, settings.Pan, voice.Clip.IsMono());
     voice.GainLeft.SetTarget(sides.Left, glideFrames);
     voice.GainRight.SetTarget(sides.Right, glideFrames);
@@ -83,7 +96,7 @@ void AudioMixer::SetPaused(std::uint32_t voice, bool paused)
     if (!IsSounding(voice) || Voices[voice].Phase == VoicePhase::Stopping)
         return;
     Voices[voice].Phase = paused ? VoicePhase::Paused : VoicePhase::Playing;
-    Voices[voice].Fade.SetTarget(paused ? 0.0f : 1.0f, kFadeFrames);
+    Voices[voice].Fade.SetTarget(paused ? 0.0f : 1.0f, kStopAndPauseFrames);
 }
 
 void AudioMixer::Stop(std::uint32_t voice)
@@ -91,7 +104,7 @@ void AudioMixer::Stop(std::uint32_t voice)
     if (!IsSounding(voice))
         return;
     Voices[voice].Phase = VoicePhase::Stopping;
-    Voices[voice].Fade.SetTarget(0.0f, kFadeFrames);
+    Voices[voice].Fade.SetTarget(0.0f, kStopAndPauseFrames);
 }
 
 bool AudioMixer::IsSounding(std::uint32_t voice) const
@@ -113,9 +126,9 @@ void AudioMixer::MixVoice(Voice& voice, std::span<float> stereo)
     for (std::size_t at = 0; at + 1 < stereo.size() && !voice.Clip.IsAtEnd() && !IsFadedOut(voice); at += 2)
     {
         const StereoSample sample = ReadFiltered(voice);
-        const float fade = voice.Fade.Next();
-        stereo[at] += sample.Left * voice.GainLeft.Next() * fade;
-        stereo[at + 1] += sample.Right * voice.GainRight.Next() * fade;
+        const float fade = voice.Fade.Take();
+        stereo[at] += sample.Left * voice.GainLeft.Take() * fade;
+        stereo[at + 1] += sample.Right * voice.GainRight.Take() * fade;
     }
     if (voice.Clip.IsAtEnd() || (voice.Phase == VoicePhase::Stopping && IsFadedOut(voice)))
         voice.Phase = VoicePhase::Free;
@@ -123,10 +136,10 @@ void AudioMixer::MixVoice(Voice& voice, std::span<float> stereo)
 
 StereoSample AudioMixer::ReadFiltered(Voice& voice)
 {
-    voice.LastRead = voice.Clip.Next(voice.Step);
+    voice.LastRead = voice.Clip.Take(voice.Step);
     if (!voice.Filtered)
         return voice.LastRead;
-    const float coefficient = voice.FilterCoefficient.Next();
+    const float coefficient = voice.FilterCoefficient.Take();
     StereoSample filtered;
     filtered.Left = voice.FilterLeft.Process(voice.LastRead.Left, coefficient);
     filtered.Right =

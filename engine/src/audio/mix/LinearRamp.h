@@ -25,8 +25,8 @@ public:
             Current = target;
     }
 
-    // The level for this frame, moving on to the next.
-    float Next()
+    // The level for this frame; the one after is a step nearer the target.
+    float Take()
     {
         const float level = Current;
         if (Remaining > 0)
