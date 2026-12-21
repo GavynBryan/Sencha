@@ -826,8 +826,10 @@ sencha_generate_component_metadata(sencha_engine
 # The application shell's own content -- the default pause document and the
 # face it draws with. Defined only for a build from this source tree; an
 # installed build finds the same content beside its executable, and a
-# SENCHA_ENGINE_CONTENT override beats both. See EngineContentRoot().
-target_compile_definitions(sencha_engine PRIVATE
+# SENCHA_ENGINE_CONTENT override beats both. See EngineContentRoot(), its one
+# reader: given to the whole target, every engine file would compile differently
+# in each source tree.
+set_property(SOURCE src/assets/runtime/EngineContentRoot.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     SENCHA_ENGINE_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 
 # Cooked ahead of time and committed, because a shipping build has no cooker in
@@ -1199,7 +1201,8 @@ endif()
 # Build identity for render captures: a measurement that cannot name the build
 # it came from cannot be compared against another one. Resolved at configure
 # time, so a capture taken after later commits reports the configured SHA;
-# reconfigure (or touch the cache) when that distinction matters.
+# reconfigure (or touch the cache) when that distinction matters. Given only to
+# the file that reports it, or configuring after a commit rebuilds the engine.
 execute_process(
     COMMAND git -C ${CMAKE_SOURCE_DIR} rev-parse --short HEAD
     OUTPUT_VARIABLE SENCHA_BUILD_SHA_VALUE
@@ -1208,7 +1211,7 @@ execute_process(
 if(NOT SENCHA_BUILD_SHA_VALUE)
     set(SENCHA_BUILD_SHA_VALUE "unknown")
 endif()
-target_compile_definitions(sencha_engine PRIVATE
+set_property(SOURCE src/app/Engine.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     SENCHA_BUILD_SHA="${SENCHA_BUILD_SHA_VALUE}"
     SENCHA_BUILD_TYPE="${CMAKE_BUILD_TYPE}")
 
