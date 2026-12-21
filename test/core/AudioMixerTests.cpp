@@ -256,8 +256,58 @@ TEST(AudioMixer, EveryVoiceAtFullStaysUnderTheCeiling)
         ASSERT_TRUE(mixer.Start(voice, clip, true, {}));
     const std::vector<float> mix = RenderFrames(mixer, kRate / 2);
     for (const float sample : mix)
-        ASSERT_LE(std::abs(sample), PeakLimiter::kCeiling + 1e-4f);
+        ASSERT_LE(std::abs(sample), PeakLimiter::kCeiling);
     EXPECT_GT(Loudness(mix), 0.3f) << "turned down, not off";
+}
+
+TEST(PeakLimiter, OnePeakIsTurnedDownAndWhatFollowsRecoversExactly)
+{
+    PeakLimiter limiter(static_cast<float>(kRate));
+    std::vector<float> stereo(2 * kRate, 0.5f);
+    stereo[2000] = 5.0f;
+    stereo[2001] = -5.0f;
+    limiter.Process(stereo);
+    const std::size_t peak = 2000 + kDelay * 2;
+    EXPECT_EQ(stereo[peak - 2 * kDelay - 2], 0.5f) << "untouched until the peak comes into view";
+    EXPECT_NEAR(stereo[peak], PeakLimiter::kCeiling, 1e-3f);
+    EXPECT_NEAR(stereo[peak + 1], -PeakLimiter::kCeiling, 1e-3f);
+    EXPECT_LT(stereo[peak + 2], 0.2f) << "it comes back slowly";
+    EXPECT_EQ(stereo.back(), 0.5f);
+    for (const float sample : stereo)
+        ASSERT_LE(std::abs(sample), PeakLimiter::kCeiling);
+}
+
+TEST(AudioMixer, AnAbsurdGainIsHeldAndStaysFinite)
+{
+    AudioMixer mixer(2);
+    const AudioClip clip = Tone(440.0f, 4800, 1.0f);
+    for (std::uint32_t voice = 0; voice < 2; ++voice)
+        ASSERT_TRUE(mixer.Start(voice, clip, true, { .Gain = std::numeric_limits<float>::max() }));
+    for (const float sample : RenderFrames(mixer, 4800))
+        ASSERT_LE(std::abs(sample), PeakLimiter::kCeiling);
+}
+
+TEST(AudioMixer, EachSideOfAStereoClipIsDulledByItself)
+{
+    const AudioClip high = Tone(8000.0f, kRate, 0.5f);
+    const AudioClip low = Tone(100.0f, kRate, 0.5f);
+    AudioClip both{ .Samples = {}, .SampleRate = kRate, .ChannelCount = 2 };
+    for (std::size_t frame = 0; frame < kRate; ++frame)
+        both.Samples.insert(both.Samples.end(), { high.Samples[frame], low.Samples[frame] });
+    AudioMixer mixer(1);
+    ASSERT_TRUE(mixer.Start(0, both, true, { .LowPassHz = 1000.0f }));
+    const std::vector<float> mix = RenderFrames(mixer, kRate);
+    EXPECT_LT(Loudness(Side(mix, 0)), 0.01f);
+    EXPECT_GT(Loudness(Side(mix, 1)), 0.3f);
+}
+
+TEST(AudioMixer, RenderingNothingChangesNothing)
+{
+    AudioMixer mixer(1);
+    const AudioClip clip = Constant(100, 0.5f);
+    ASSERT_TRUE(mixer.Start(0, clip, false, {}));
+    mixer.Render({});
+    EXPECT_TRUE(mixer.IsSounding(0));
 }
 
 TEST(AudioMixer, HowTheDeviceCutsTheStreamUpChangesNothing)
