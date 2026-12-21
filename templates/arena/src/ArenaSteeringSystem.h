@@ -9,6 +9,7 @@
 #include <optional>
 
 struct FixedLogicContext;
+class SystemOrder;
 
 // Turns this tick's resolved actions into movement intent, for every entity the
 // movement vocabulary marks as controlled -- the player sitting at this
@@ -16,6 +17,7 @@ struct FixedLogicContext;
 // input source and along its own aim.
 struct ArenaSteeringSystem
 {
+    static void Order(SystemOrder& order);
     void FixedLogic(FixedLogicContext& ctx);
 
 private:

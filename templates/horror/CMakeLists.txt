@@ -6,9 +6,7 @@ cmake_minimum_required(VERSION 3.20)
 
 set(SENCHA_GAME_MODULE_SOURCES
     src/FixedCameraSystem.cpp
-    src/HorrorComponents.cpp
     src/HorrorGame.cpp
-    src/HorrorRuntimeComponents.cpp
     src/HorrorSessionPolicy.cpp
     src/HorrorSettingsData.cpp
     src/PawnSpawn.cpp

@@ -1,5 +1,6 @@
 #include "ArenaScore.h"
 
+#include <app/GeneratedRegistration.h>
 #include <authored/AuthoredApi.h>
 #include <authored/WorldVocabulary.h>
 #include <ecs/World.h>
@@ -44,7 +45,7 @@ TEST(ArenaScoreContract, TheGeneratedVerbMeansWhatContentWasAuthoredAgainst)
 {
     World world;
     InstallAuthoredVocabulary(world);
-    DeclareArenaVocabulary(world);
+    ASSERT_TRUE(DeclareGeneratedVocabulary(world, "arena"));
     ASSERT_TRUE(AuthoredInstallationErrors(world).empty());
 
     const VerbRegistry& verbs = *FindVerbRegistry(world);

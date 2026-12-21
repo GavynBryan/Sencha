@@ -1,5 +1,6 @@
 # sencha_generate_component_metadata(<target> [INCLUDE_ROOT <dir>] [BASE <target>]
-#                                    HEADERS <header>...)
+#                                    [REGISTRATION] HEADERS <header>...
+#                                    [API_HEADERS <header>...])
 #
 # Generates a ComponentDefinition companion beside each annotated component
 # header, and an index sidecar the validation stage reads. The validated
@@ -12,6 +13,12 @@
 # alongside this target's own, so a game module is checked against the engine
 # components it cannot otherwise see: sencha::engine, built in-tree or imported
 # from an SDK.
+#
+# REGISTRATION also compiles into the target the two functions
+# app/GeneratedRegistration.h declares: every component and every authored verb,
+# query and event these headers declare, so no list of them is written by hand.
+# The headers must be includable by their path under INCLUDE_ROOT. With no
+# headers both functions are still there, and register nothing.
 #
 # The same function serves the engine build and an out-of-tree game module, so a
 # game declares components exactly the way the engine does. The flags come from
@@ -63,13 +70,13 @@ endfunction()
 # headers carry the data-only discipline check_component_headers.sh enforces,
 # and an API header declares behaviour.
 function(sencha_generate_component_metadata target)
-    cmake_parse_arguments(ARG "" "INCLUDE_ROOT;BASE" "HEADERS;API_HEADERS" ${ARGN})
+    cmake_parse_arguments(ARG "REGISTRATION" "INCLUDE_ROOT;BASE" "HEADERS;API_HEADERS" ${ARGN})
     if(NOT ARG_INCLUDE_ROOT)
         set(ARG_INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
     endif()
     get_filename_component(ARG_INCLUDE_ROOT "${ARG_INCLUDE_ROOT}" ABSOLUTE)
     list(APPEND ARG_HEADERS ${ARG_API_HEADERS})
-    if(NOT ARG_HEADERS)
+    if(NOT ARG_HEADERS AND NOT ARG_REGISTRATION)
         return()
     endif()
 
@@ -103,6 +110,7 @@ $<JOIN:$<LIST:TRANSFORM,$<REMOVE_DUPLICATES:$<TARGET_PROPERTY:${target},INCLUDE_
 
     set(_outputs "")
     set(_indexes "")
+    set(_registrations "")
     foreach(_header IN LISTS ARG_HEADERS)
         get_filename_component(_abs "${_header}" ABSOLUTE)
         # Relative to the include root, so the companion is reachable by the
@@ -114,6 +122,7 @@ $<JOIN:$<LIST:TRANSFORM,$<REMOVE_DUPLICATES:$<TARGET_PROPERTY:${target},INCLUDE_
         set(_companion "${_generated}/${_dir}/${_stem}.sencha.h")
         set(_index "${_generated}/${_dir}/${_stem}.index")
         set(_depfile "${_generated}/${_dir}/${_stem}.sencha.d")
+        set(_registration "${_generated}/${_dir}/${_stem}.registration")
 
         # A placeholder at configure time so the tree is always includable: a
         # fresh checkout compiles, and an editor does not show red before the
@@ -133,9 +142,9 @@ $<JOIN:$<LIST:TRANSFORM,$<REMOVE_DUPLICATES:$<TARGET_PROPERTY:${target},INCLUDE_
             set(_depfile_argument "--depfile=${_depfile}")
         endif()
         add_custom_command(
-            OUTPUT "${_companion}" "${_index}"
+            OUTPUT "${_companion}" "${_index}" "${_registration}"
             COMMAND sencha::component-codegen "${_abs}"
-                    "--output=${_companion}" "--index=${_index}"
+                    "--output=${_companion}" "--index=${_index}" "--registration=${_registration}"
                     "--logical=${_logical}" "--flags=${_flags}"
                     ${_depfile_argument}
             DEPENDS "${_abs}" "${_flags}" sencha::component-codegen
@@ -145,6 +154,7 @@ $<JOIN:$<LIST:TRANSFORM,$<REMOVE_DUPLICATES:$<TARGET_PROPERTY:${target},INCLUDE_
 
         list(APPEND _outputs "${_companion}")
         list(APPEND _indexes "${_index}")
+        list(APPEND _registrations "${_registration}")
     endforeach()
 
     target_sources(${target} PRIVATE ${_outputs})
@@ -152,8 +162,8 @@ $<JOIN:$<LIST:TRANSFORM,$<REMOVE_DUPLICATES:$<TARGET_PROPERTY:${target},INCLUDE_
 
     # A header dropped from the list leaves its companion and sidecar behind,
     # and the validation stage reads every sidecar it finds.
-    file(GLOB_RECURSE _stale "${_generated}/*.sencha.h" "${_generated}/*.index")
-    list(REMOVE_ITEM _stale ${_outputs} ${_indexes})
+    file(GLOB_RECURSE _stale "${_generated}/*.sencha.h" "${_generated}/*.index" "${_generated}/*.registration")
+    list(REMOVE_ITEM _stale ${_outputs} ${_indexes} ${_registrations})
     if(_stale)
         file(REMOVE ${_stale})
     endif()
@@ -167,6 +177,20 @@ $<JOIN:$<LIST:TRANSFORM,$<REMOVE_DUPLICATES:$<TARGET_PROPERTY:${target},INCLUDE_
     set(_manifest "${CMAKE_CURRENT_BINARY_DIR}/${target}.components.inputs")
     string(REPLACE ";" "\n" _manifest_text "${_indexes}")
     file(CONFIGURE OUTPUT "${_manifest}" CONTENT "${_manifest_text}\n")
+
+    if(ARG_REGISTRATION)
+        set(_registration_source "${CMAKE_CURRENT_BINARY_DIR}/${target}.registration.cpp")
+        add_custom_command(
+            OUTPUT "${_registration_source}"
+            COMMAND ${CMAKE_COMMAND} -DREGISTRATION_DIR=${_generated} -DOUTPUT=${_registration_source}
+                    -P "${SENCHA_COMPONENT_CODEGEN_DIR}/GenerateRegistration.cmake"
+            DEPENDS ${_registrations} "${_manifest}"
+                    "${SENCHA_COMPONENT_CODEGEN_DIR}/GenerateRegistration.cmake"
+            COMMENT "Generating the registration list for ${target}"
+            VERBATIM)
+        target_sources(${target} PRIVATE "${_registration_source}")
+    endif()
+
     set(_base_index "")
     set(_base_argument "")
     if(ARG_BASE)

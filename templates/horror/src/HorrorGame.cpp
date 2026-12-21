@@ -8,21 +8,16 @@
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <app/GameModule.h>
+#include <app/GeneratedRegistration.h>
 #include <input/InputActionResolveSystem.h>
 #include <input/InputRegistration.h>
 #include <movement/MovementRegistration.h>
 #include <participant/ParticipantLifecycle.h>
+#include <participant_spawn/ParticipantBodySpawns.h>
 #include <physics/PhysicsRegistration.h>
 #include <world/RuntimeWorld.h>
 
-#include <cassert>
 #include <cstdio>
-
-HorrorSessionPolicy& HorrorGame::Session()
-{
-    assert(SessionState.has_value() && "OnStart composes the session before anything asks");
-    return *SessionState;
-}
 
 void HorrorGame::OnConfigure(GameConfigureContext& ctx)
 {
@@ -32,11 +27,16 @@ void HorrorGame::OnConfigure(GameConfigureContext& ctx)
     ctx.Config.App.Name = "Sencha Horror Template";
 }
 
+void HorrorGame::OnRegisterComponents(ComponentRegistrar& registrar)
+{
+    RegisterGeneratedComponents(registrar);
+}
+
 void HorrorGame::OnStart(GameStartupContext&)
 {
     Engine& engine = GetEngine();
-    SessionState.emplace(engine, engine.Logging().GetLogger<HorrorGame>());
-    SessionState->Open();
+    Session = &engine.Services().Add<HorrorSessionPolicy>(engine, engine.Logging().GetLogger<HorrorGame>());
+    Session->Open();
 
     // What a participant is in this game, and where its body comes from. The
     // engine runs the lifecycle -- admit, compose, ask for a body, bind it,
@@ -44,10 +44,11 @@ void HorrorGame::OnStart(GameStartupContext&)
     // is assigned. What only this game can answer is which prefab and where it
     // stands.
     Logger& log = engine.Logging().GetLogger<HorrorGame>();
-    Bodies.emplace(
+    // After the session, whose settings these callbacks read, so it closes first.
+    Bodies = &engine.Services().Add<ParticipantBodySpawns>(
         engine.World().Entities(), engine.Spawns(), log,
         [this, &log](const World& world, EntityId participant) {
-            return ChoosePawnSpawn(world, participant, Session().GameSettings(), log);
+            return ChoosePawnSpawn(world, participant, Session->GameSettings(), log);
         },
         [&engine](EntityId participant, EntityId body) {
             return engine.AssignParticipantBody(participant, body);
@@ -73,18 +74,14 @@ void HorrorGame::OnRegisterSystems(SystemRegisterContext& ctx)
     RegisterPhysics(ctx.Schedule);
     // After physics, which owns the shape cache the loaded content's collision
     // goes into and the movers the streaming correction writes through.
-    Session().RegisterSystems(ctx);
+    Session->RegisterSystems(ctx);
 
     // Movement stands on the ability kit, which the engine registers for every
     // host before this hook: a pawn's move speed is an attribute the kit
     // resolves each tick.
-    RegisterMovementSystems(ctx.Schedule, Session().Assets().DataAssets,
+    RegisterMovementSystems(ctx.Schedule, Session->Assets().DataAssets,
                             &GetEngine().Logging());
     ctx.Schedule.Register<TankSteeringSystem>();
-
-    // The character steers on the tick record, after actions resolve.
-    ctx.Schedule.After<TankSteeringSystem, InputActionResolveSystem>();
-    OrderMovementAfterInput<TankSteeringSystem>(ctx.Schedule);
 
     // Waits on content with no session, and on the authority with one: either
     // way its first act each frame is to ask where this player's pawn comes
@@ -104,22 +101,8 @@ void HorrorGame::OnRegisterSystems(SystemRegisterContext& ctx)
             ctx.Schedule.Register<SpawnSettlementSystem>();
         settlement.Owner = &GetEngine();
         settlement.Log = &log;
-        settlement.Bodies = &*Bodies;
-        ctx.Schedule.After<SessionPlayerSystem, SpawnSettlementSystem>();
+        settlement.Bodies = Bodies;
     }
-}
-
-void HorrorGame::OnShutdown(GameShutdownContext&)
-{
-    // The lifecycle's answer goes first, so nothing starts a spawn on a closed
-    // adapter. The closed adapter stays put: the level's final detaches still
-    // reach the system that points at it, and a closed one touches nothing.
-    GetEngine().Participants().ProvideBody = {};
-    if (Bodies.has_value())
-        Bodies->Close();
-    if (SessionState.has_value())
-        SessionState->Close();
-    SessionState.reset();
 }
 
 // This game's data vocabulary, registered into whichever registries are asking:

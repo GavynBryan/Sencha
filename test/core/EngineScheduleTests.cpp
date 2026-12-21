@@ -385,3 +385,80 @@ TEST(EngineScheduleTiming, CountsOnlyWhileEnabledAndResets)
     EXPECT_EQ(system.Runs, 3);
     harness.EndView();
 }
+
+// A system's own Order, beside the edges a game declares outside it.
+
+namespace
+{
+    struct SelfOrderedFirst
+    {
+        static void Order(SystemOrder& order)
+        {
+            order.Before<FixedA>();
+            order.BeforeIfPresent<NeverRegistered>();
+            order.AfterIfPresent<NeverRegistered>();
+        }
+        void FixedLogic(FixedLogicContext&) { CallLog.push_back("First::FixedLogic"); }
+        void Close() { CallLog.push_back("First::Close"); }
+    };
+
+    struct SelfOrderedLast
+    {
+        static void Order(SystemOrder& order) { order.After<SelfOrderedFirst, FixedA>(); }
+        void FixedLogic(FixedLogicContext&) { CallLog.push_back("Last::FixedLogic"); }
+        void Close() { CallLog.push_back("Last::Close"); }
+    };
+
+    struct OrderedAfterNothing
+    {
+        static void Order(SystemOrder& order) { order.After<NeverRegistered>(); }
+        void FixedLogic(FixedLogicContext&) {}
+    };
+}
+
+TEST(EngineScheduleOrdering, ASystemsOwnOrderHoldsWhateverTheRegistrationOrder)
+{
+    ScheduleHarness harness;
+    harness.Schedule.Register<SelfOrderedLast>();
+    harness.Schedule.Register<FixedA>();
+    harness.Schedule.Register<SelfOrderedFirst>();
+    harness.Schedule.Init();
+
+    CallLog.clear();
+    const FrameZoneView& view = harness.BuildView();
+    FixedLogicContext ctx{
+        .Config = harness.Config,
+        .Runtime = harness.Runtime,
+        .Time = {},
+        .Entities = *view.Entities,
+        .Partitions = view.Logic,
+    };
+    harness.Schedule.RunFixedLogic(ctx);
+    harness.EndView();
+
+    EXPECT_EQ(CallLog, (std::vector<std::string>{ "First::FixedLogic", "A::FixedLogic", "Last::FixedLogic" }));
+}
+
+TEST(EngineScheduleOrderingDeath, ASystemOrderedAfterAnUnregisteredOneDiesNamingBoth)
+{
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    ScheduleHarness harness;
+    harness.Schedule.Register<OrderedAfterNothing>();
+
+    EXPECT_DEATH(harness.Schedule.Init(), "OrderedAfterNothing.*after.*NeverRegistered.*not registered");
+}
+
+TEST(EngineSchedule, CloseReachesTheLastRegisteredFirstAndLeavesSystemsAlive)
+{
+    ScheduleHarness harness;
+    harness.Schedule.Register<SelfOrderedFirst>();
+    harness.Schedule.Register<FixedA>();
+    harness.Schedule.Register<SelfOrderedLast>();
+    harness.Schedule.Init();
+
+    CallLog.clear();
+    harness.Schedule.Close();
+
+    EXPECT_EQ(CallLog, (std::vector<std::string>{ "Last::Close", "First::Close" }));
+    EXPECT_TRUE(harness.Schedule.Has<SelfOrderedFirst>());
+}

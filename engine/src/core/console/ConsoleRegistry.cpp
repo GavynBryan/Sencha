@@ -182,7 +182,7 @@ bool ConsoleRegistry::RegisterCVar(CVarMetadata metadata, ConsoleResult* result)
     }
 
     const std::string key = metadata.Name;
-    auto [it, inserted] = CVars.emplace(key, CVarRecord{ std::move(metadata) });
+    auto [it, inserted] = CVars.emplace(key, CVarRecord{ std::move(metadata), ++LastRegistration });
     (void)inserted;
     ApplyPendingFor(it->second);
     RebuildTree();
@@ -221,30 +221,29 @@ bool ConsoleRegistry::RegisterCommand(ConsoleCommandMetadata metadata, ConsoleRe
     }
 
     const std::string key = metadata.Name;
-    Commands.emplace(key, CommandRecord{ std::move(metadata) });
+    Commands.emplace(key, CommandRecord{ std::move(metadata), ++LastRegistration });
     RebuildTree();
     if (result)
         result->Info("registered command");
     return true;
 }
 
+template<typename Matches>
+void ConsoleRegistry::UnregisterIf(const Matches& matches)
+{
+    std::erase_if(CVars, [&](const auto& entry) { return matches(entry.second); });
+    std::erase_if(Commands, [&](const auto& entry) { return matches(entry.second); });
+    RebuildTree();
+}
+
 void ConsoleRegistry::UnregisterOwner(std::string_view owner)
 {
-    for (auto it = CVars.begin(); it != CVars.end();)
-    {
-        if (it->second.Metadata.Owner == owner)
-            it = CVars.erase(it);
-        else
-            ++it;
-    }
-    for (auto it = Commands.begin(); it != Commands.end();)
-    {
-        if (it->second.Metadata.Owner == owner)
-            it = Commands.erase(it);
-        else
-            ++it;
-    }
-    RebuildTree();
+    UnregisterIf([owner](const auto& record) { return record.Metadata.Owner == owner; });
+}
+
+void ConsoleRegistry::UnregisterSince(std::uint64_t mark)
+{
+    UnregisterIf([mark](const auto& record) { return record.Registration > mark; });
 }
 
 CVarMetadata* ConsoleRegistry::FindCVar(std::string_view name)

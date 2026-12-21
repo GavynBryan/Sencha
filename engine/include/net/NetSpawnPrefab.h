@@ -1,10 +1,13 @@
 #pragma once
 
 #include <core/assets/AssetId.h>
+#include <core/json/JsonValue.h>
 #include <ecs/ComponentAnnotations.h>
+#include <ecs/ComponentTypeId.h>
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
 
+#include <optional>
 #include <type_traits>
 
 class World;
@@ -61,8 +64,8 @@ static_assert(std::is_trivially_copyable_v<NetSpawnPrefab>,
 // id, holding a scene resident, building a package, and importing it is the
 // whole content stack, and a replication test that had to stand one up to
 // prove a snapshot applies would be testing something else. The applier states
-// what it needs -- can this be built, build it, unbuild it -- and that is all
-// three of these.
+// what it needs: can this be built, build it, unbuild it, and what it is
+// authored with, for a caller that has to know before one is built.
 //=============================================================================
 
 enum class NetPrefabReadiness : std::uint8_t
@@ -97,4 +100,8 @@ public:
     // Everything Instantiate made for this root. The snapshot names the root;
     // the rest of the group is this machine's own and has to go with it.
     virtual void Despawn(World& world, EntityId root) = 0;
+
+    // Owner thread: the serialized `component` the prefab's root is authored
+    // with. None when the prefab is not Ready or its root has no such component.
+    [[nodiscard]] virtual std::optional<JsonValue> RootComponent(AssetId, ComponentTypeId) { return std::nullopt; }
 };

@@ -153,15 +153,10 @@ void RegisterNetSystems(EngineSchedule& schedule, PeerCommandRuntime& commands,
 // rather than restated correctly in every game that registers them and
 // incorrectly in the first one that does not.
 //
-// TActionConsumer is the game's system that turns resolved actions into intent.
-// Called once per such system: a game with a character input system and a
-// vehicle input system calls it twice, and both edges hold for each.
-//
-// Register the net systems and TActionConsumer first -- an edge naming a system
-// the schedule does not have is refused rather than silently dropped.
-template <typename TActionConsumer>
-void OrderNetInputAround(EngineSchedule& schedule)
+// For the Order of each game system that turns resolved actions into intent, in
+// a game that calls RegisterNetSystems.
+inline void OrderInsideNetInput(SystemOrder& order)
 {
-    schedule.After<TActionConsumer, PeerCommandFeedSystem>();
-    schedule.After<PawnCommandCaptureSystem, TActionConsumer>();
+    order.After<PeerCommandFeedSystem>();
+    order.Before<PawnCommandCaptureSystem>();
 }

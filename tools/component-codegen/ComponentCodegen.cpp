@@ -56,6 +56,10 @@ llvm::cl::opt<std::string> gIndex(
     "index", llvm::cl::desc("Index sidecar to write"),
     llvm::cl::value_desc("path"), llvm::cl::cat(gCategory));
 
+llvm::cl::opt<std::string> gRegistration(
+    "registration", llvm::cl::desc("List of what the header gives a module to register"),
+    llvm::cl::value_desc("path"), llvm::cl::cat(gCategory));
+
 llvm::cl::opt<std::string> gLogical(
     "logical", llvm::cl::desc("Logical include path of the parsed header"),
     llvm::cl::value_desc("path"), llvm::cl::cat(gCategory));
@@ -1997,6 +2001,32 @@ bool WriteIndex(const std::string& path,
     return true;
 }
 
+// What GenerateRegistration.cmake turns into a module's registration source: one
+// line for each component, and one for each type that declares a verb, query or event.
+bool WriteRegistration(const std::string& path, const std::string& logical, const Visitor& visitor)
+{
+    std::ofstream out(path);
+    if (!out)
+    {
+        llvm::errs() << "sencha-component-codegen: cannot write " << path << "\n";
+        return false;
+    }
+    const auto line = [&](const char* kind, const std::string& type) {
+        out << kind << '\t' << type << '\t' << logical << '\n';
+    };
+    for (const ComponentFacts& component : visitor.Components)
+    {
+        line("component", component.QualifiedType);
+        if (!component.Queries.empty())
+            line("vocabulary", component.QualifiedType);
+    }
+    for (const ProviderFacts& provider : visitor.Providers)
+        line("vocabulary", provider.Type);
+    for (const EventFacts& event : visitor.Events)
+        line("vocabulary", event.Type);
+    return true;
+}
+
 std::string DepfileEscaped(llvm::StringRef path)
 {
     std::string out;
@@ -2056,6 +2086,7 @@ public:
         Ok = WriteCompanion(gOutput, gLogical, visitor.Components, visitor.Providers,
                             visitor.Events, visitor.Records)
              && WriteIndex(gIndex, gLogical, visitor.Components)
+             && (gRegistration.empty() || WriteRegistration(gRegistration, gLogical, visitor))
              && (gDepfile.empty() || WriteDepfile(gDepfile, gOutput, context.getSourceManager()));
     }
 

@@ -1,4 +1,5 @@
 #include <runtime/spawn/NetPrefabSpawner.h>
+#include <runtime/spawn/SceneSpawnOverlay.h>
 
 #include <assets/runtime/AssetSystem.h>
 #include <assets/scene/SceneCache.h>
@@ -172,6 +173,22 @@ EntityId NetPrefabSpawner::Instantiate(AssetId scene,
         if (world.IsAlive(entity))
             world.DestroyEntity(entity);
     return EntityId{};
+}
+
+std::optional<JsonValue> NetPrefabSpawner::RootComponent(AssetId scene, ComponentTypeId component)
+{
+    if (Prepare(scene) != NetPrefabReadiness::Ready)
+        return std::nullopt;
+    const std::optional<EntityBuildPackage> package = SpawnSourcePackage(*Assets, *Scenes, Serializers, scene);
+    if (!package.has_value())
+        return std::nullopt;
+    for (const PackageEntity& entity : package->Entities())
+        if (!entity.HasParent)
+        {
+            const PackageComponent* found = entity.Find(component);
+            return found != nullptr ? found->SerializedJson : std::nullopt;
+        }
+    return std::nullopt;
 }
 
 void NetPrefabSpawner::Despawn(World& world, EntityId root)

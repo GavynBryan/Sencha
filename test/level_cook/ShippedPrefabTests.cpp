@@ -10,7 +10,7 @@
 #include "document/EditorDocument.h"
 #include "document/DocumentSerialization.h"
 
-#include "ArenaComponents.h"
+#include <app/GeneratedRegistration.h>
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <world/transform/TransformComponents.h>
@@ -46,7 +46,7 @@ namespace
         {
             RegisterDocumentSerializers();
             ComponentRegistrar registrar(nullptr, &EditorSceneSerializers(), nullptr);
-            RegisterArenaComponents(registrar);
+            RegisterGeneratedComponents(registrar);
         }
 
         void SetUp() override
