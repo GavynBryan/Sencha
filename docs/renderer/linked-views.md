@@ -697,7 +697,9 @@ if the figure's claim were broken.
   In the lit patch a wide dark band, the post's shadow, runs from the patch's near edge past the green
   block, and shorter shadows run from the crate, the beam and the block. The band missing means the casters of the
   light's room are not carried; the others, that the lit room's are not drawn; no patch at
-  all means a wall shadowed its own opening.
+  all means a wall shadowed its own opening. The beam's long side is turned from the light and
+  evenly dark: slanting bright stripes on it mean the fade at the light's horizon is gone. The
+  dots down the crate's left edge are its checks, seen nearly edge on.
 - `linked_light_blocked`: The same with, in place of the post and the crate, a wall between the light and
   all of the opening but a strip at its right: a lit band across the block and the floor on its near
   side, and beam, pillar and the rest of the floor dark. The patch of linked_light_shadows there

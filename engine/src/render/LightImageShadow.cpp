@@ -50,12 +50,22 @@ struct SlopeRange
     return true;
 }
 
-[[nodiscard]] SlopeRange WidenedForFilter(const SlopeRange& slopes)
+// Wider by the rim, in texels of the smallest tile, that the filter and the receiver's offset reach past the
+// edge. The offset is measured in texels of the widest axis, and what of it is towards the light's plane moves
+// a surface on a steep ray aside too.
+[[nodiscard]] SlopeRange WidenedForFilter(const SlopeRange& slopes, float widestHalf,
+                                          const LightShadowSettings& settings)
 {
-    constexpr float kRimTexels = static_cast<float>(kSpotShadowFilterReachTexels + 2u);
     constexpr float kSmallestTile = static_cast<float>(kSpotShadowMinTileExtent - 2u * kSpotShadowGuardTexels);
-    constexpr float kWider = kSmallestTile / (kSmallestTile - 2.0f * kRimTexels);
-    const float half = slopes.HalfWidth() * kWider;
+    constexpr float kWidestRim = kSmallestTile / 8.0f;
+    const float filter = SpotShadowFilterReach(settings.FilterTexels);
+    const float steepest = std::max(std::abs(slopes.Low), std::abs(slopes.High));
+    const float offsetTexels = filter * settings.BiasScale;
+    const float offsetPerDepth = offsetTexels * 2.0f * widestHalf / (kSmallestTile - 2.0f * kWidestRim);
+    const float offset = offsetTexels * std::hypot(1.0f, steepest) * widestHalf / slopes.HalfWidth()
+                       / (1.0f - std::min(offsetPerDepth, 0.5f));
+    const float rim = std::min(filter + offset + 1.0f, kWidestRim);
+    const float half = slopes.HalfWidth() * kSmallestTile / (kSmallestTile - 2.0f * rim);
     return SlopeRange{ slopes.Middle() - half, slopes.Middle() + half };
 }
 
@@ -117,8 +127,11 @@ SpotShadowView MakeLightImageShadowView(const GpuLightImage& image, const LightS
 {
     const float depth = image.NormalDepth.W;
     const float range = image.Light.PositionRange.W;
-    const SlopeRange across = WidenedForFilter(SlopesAlong(image.Across, depth));
-    const SlopeRange up = WidenedForFilter(SlopesAlong(image.Up, depth));
+    const SlopeRange openAcross = SlopesAlong(image.Across, depth);
+    const SlopeRange openUp = SlopesAlong(image.Up, depth);
+    const float widestHalf = std::max(openAcross.HalfWidth(), openUp.HalfWidth());
+    const SlopeRange across = WidenedForFilter(openAcross, widestHalf, settings);
+    const SlopeRange up = WidenedForFilter(openUp, widestHalf, settings);
     const float widest = 2.0f * std::max(across.HalfWidth(), up.HalfWidth());
 
     SpotShadowView view;

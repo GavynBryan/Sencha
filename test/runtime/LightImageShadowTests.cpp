@@ -89,8 +89,10 @@ TEST(LightImageShadowView, HoldsTheOpeningAndEveryPointTheImageLights)
             {
                 const Placed at = Project(view, corner);
                 EXPECT_GT(at.ClipW, 0.0f);
-                EXPECT_NEAR(std::abs(at.Ndc.X), 0.925f, 0.01f) << "the opening fills the tile but for the filter's rim";
-                EXPECT_NEAR(std::abs(at.Ndc.Y), 0.925f, 0.01f);
+                EXPECT_GE(std::abs(at.Ndc.X), 0.75f) << "the opening fills the tile but for the filter's rim";
+                EXPECT_GE(std::abs(at.Ndc.Y), 0.75f);
+                EXPECT_LT(std::abs(at.Ndc.X), 0.97f);
+                EXPECT_LT(std::abs(at.Ndc.Y), 0.97f);
             }
             for (int point = 0; point < 100; ++point)
             {
@@ -99,14 +101,45 @@ TEST(LightImageShadowView, HoldsTheOpeningAndEveryPointTheImageLights)
                     continue;
                 ++lit;
                 const Placed at = Project(view, surface);
-                EXPECT_LE(std::abs(at.Ndc.X), 0.935f) << fromOrigin << " " << round;
-                EXPECT_LE(std::abs(at.Ndc.Y), 0.935f);
+                EXPECT_LE(std::abs(at.Ndc.X), 0.98f) << fromOrigin << " " << round;
+                EXPECT_LE(std::abs(at.Ndc.Y), 0.98f);
                 EXPECT_GE(at.Ndc.Z, -1.0e-5f);
                 EXPECT_LE(at.Ndc.Z, 1.0f);
             }
         }
     }
     EXPECT_GT(lit, 500);
+}
+
+// LightImageShadowOffset moves the sample; past the map's edge it would read as lit.
+TEST(LightImageShadowView, TheRimHoldsAllTheFilterReadsOfASurfaceAtTheEdge)
+{
+    constexpr float kSmallestTile = static_cast<float>(kSpotShadowMinTileExtent - 2u * kSpotShadowGuardTexels);
+    std::mt19937 random(7);
+    std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+    for (const auto& [softness, depth] : { std::pair{ 1.0f, 3.3f }, { 4.0f, 3.3f }, { 1.0f, 0.2f }, { 0.5f, 0.2f } })
+    {
+        const LightShadowSettings settings{ .FilterTexels = softness };
+        const Vec3d light = kHallEnd.Origin - kHallEnd.Normal * depth;
+        const GpuLightImage image = ImageAt(kHallEnd, light);
+        const SpotShadowView view = MakeLightImageShadowView(image, settings);
+        const float reach = SpotShadowFilterReach(softness);
+        const float texelAtRange = view.SamplingParams.X * static_cast<float>(kSpotShadowInnerExtent) / kSmallestTile;
+        for (int point = 0; point < 2000; ++point)
+        {
+            const Vec3d edge = kHallEnd.Origin + kHallEnd.Right * 1.0f + kHallEnd.Up * (1.5f * unit(random));
+            const Vec3d surface = light + (edge - light) * (1.05f + std::abs(unit(random)));
+            const Vec3d toLight = (light - surface).Normalized();
+            Vec3d normal = Vec3d{ unit(random), unit(random), unit(random) }.Normalized();
+            normal = normal.Dot(toLight) < 0.0f ? -normal : normal;
+            const float forward = (surface - light).Dot(kHallEnd.Normal);
+            const Placed at = Project(view.ViewProjection,
+                                      surface + normal * (reach * texelAtRange * forward / 10.0f));
+            const float read = 2.0f * reach / kSmallestTile;
+            ASSERT_LE(std::abs(at.Ndc.X) + read, 1.0f) << "softness " << softness << ", depth " << depth;
+            ASSERT_LE(std::abs(at.Ndc.Y) + read, 1.0f) << "softness " << softness << ", depth " << depth;
+        }
+    }
 }
 
 TEST(LightImageShadowView, DrawsTheOpeningTheWayUpTheLightSeesIt)
@@ -144,7 +177,8 @@ TEST(LightImageShadowView, AnImageLosesOnlyTheLightTooSteepForAMap)
     EXPECT_FALSE(litAtSlope(kSteepestShadowedImageSlope + 0.1f));
     const Placed atTheLimit = Project(MakeLightImageShadowView(*narrowed, {}).ViewProjection,
                                       light + (kHallEnd.Normal + kHallEnd.Right * kSteepestShadowedImageSlope) * 0.5f);
-    EXPECT_NEAR(atTheLimit.Ndc.X, 0.925f, 0.01f) << "the map covers what is left";
+    EXPECT_GT(atTheLimit.Ndc.X, 0.75f);
+    EXPECT_LT(atTheLimit.Ndc.X, 0.97f) << "the map covers what is left";
 
     EXPECT_FALSE(WithoutSteepLight(before(0.1f, 3.0f)).has_value()) << "all of it is steeper than the limit";
 }

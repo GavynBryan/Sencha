@@ -110,13 +110,23 @@ tile's slot record, and the image loop samples it with the spot lights' own filt
 (`ResolveLightImageShadowVisibility` in `lighting.glsli`).
 
 The view is off centre: it looks along the far aperture's normal, and its window is the
-rectangle as the light sees it, 8% wider so that the filter and the receiver's offset find
-depths past the rectangle's edge and no bright line runs along it. A spot light's cone is
-not considered: what it does not light is dark already.
+rectangle as the light sees it, wider by a rim so that the filter and the receiver's offset
+find depths past the rectangle's edge and no bright line runs along it. The rim follows the
+light's softness and bias scale and the steepness of its light (`WidenedForFilter`): about 6%
+with the defaults, straight on. A spot light's cone is not considered: what it does not light
+is dark already.
 
-The receiver's offset is measured at the surface's own depth along the view, not at the
-light's range as for an ordinary spot light. Through a near, wide aperture a texel at the
-end of the range may be half a metre across.
+A receiver is offset along its normal by as many texels as the filter reaches to a side,
+2.5 at a softness of one, so that a lit face the light grazes does not read its own depth.
+The texels are measured at the surface's own depth along the view, not at the light's range
+as for an ordinary spot light: through a near, wide aperture a texel at the end of the range
+may be half a metre across.
+
+A face turned from the light is in the shadow of the solid it belongs to, but the diffuse
+wrap still lights it a little, and the offset carries its samples past the solid's edge,
+where the map's texels read as slanting stripes. So an image's shadow also fades out over
+the three degrees behind the light's horizon (`LightImageShareOnFace`). An ordinary spot
+light has no such fade, and its larger offset lets more light onto such a face.
 
 ### What blocks an image
 
@@ -181,6 +191,7 @@ the depth nor the distance of a view changes how its images are drawn.
 | Shadowed light images per frame, over all its views | 2, `kDefaultShadowedLightImages` | `render.light_images.max_shadowed`, live, 0 to 8 | the lights that matter least to the eye draw unshadowed, so what a wall before their aperture should keep dark is lit; counted in `light_image_shadows_denied_count`, logged once at each end of a run of frames with any |
 | Slope of a shadowed image's light | 8 metres aside for each metre from the aperture's plane, about 83 degrees from its normal, `kSteepestShadowedImageSlope` | fixed | steeper light is not carried: the lit patch ends there in a straight edge. An image with none shallower is not drawn |
 | Casters nearest a carried light | a tenth of its distance to the near aperture, at least 2 cm and at most the light's ordinary near plane | fixed | a caster nearer the light than that is not in the map, and casts nothing |
+| Rim around a shadowed image's window | an eighth of the smallest tile to each side | fixed | with a softness or bias scale well above the defaults, or light near the steepest carried, the filter reads past the map at the lit patch's edge, and a shadow there ends in a thin bright line |
 
 The nearer a light stands to its aperture, the wider its view opens and the fewer texels any
 part of it gets; hence the limit on slope. It is met only by a light nearer the aperture's

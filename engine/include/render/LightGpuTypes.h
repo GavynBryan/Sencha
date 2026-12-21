@@ -182,6 +182,12 @@ struct PointShadowView
     return std::clamp(lightSoftness * globalSoftness, kSpotShadowSoftnessMinTexels, kSpotShadowSoftnessMaxTexels);
 }
 
+// How far from its place in the map a surface's filter reads, in texels.
+[[nodiscard]] inline float SpotShadowFilterReach(float filterTexels)
+{
+    return 1.5f * filterTexels + 1.0f;
+}
+
 [[nodiscard]] inline Mat4 MakeSpotShadowProjection(
     float outerAngleDegrees, float nearPlane, float farPlane)
 {
