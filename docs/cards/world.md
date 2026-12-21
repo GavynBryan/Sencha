@@ -47,4 +47,4 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 
 ## 7. Docs that contradict the code
 
-- `docs/audio/runtime.md:79` places `EngineSceneComponents` in `world/ComponentManifest.h`; neither the symbol nor the file exists.
+- None identified in this pass.

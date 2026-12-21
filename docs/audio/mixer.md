@@ -1,8 +1,7 @@
 # The mixer
 
 `AudioMixer` (`engine/src/audio/mix/`) turns sounds into one stereo stream at 48 kHz. It is
-private to the engine: `AudioService` is what the rest of the engine talks to. It does not use
-the mixer yet; the audio plan's next stage puts it on the device.
+private to the engine: `AudioService` is what the rest of the engine talks to.
 
 It knows nothing of devices, files, buses, entities or distance. Whoever drives it decides
 which voice plays what, and works out one gain, pan, pitch and cutoff for each. That is why
@@ -17,6 +16,8 @@ every promise below is tested on the samples, with no sound device.
 | `LowPassFilter` | Dulls a sound: muffled by a wall, or by water. |
 | `PeakLimiter` | Keeps the sum of everything under full scale. |
 | `AudioMixer` | Holds the voices, mixes them, and says when each has ended. |
+| `ThreadedMixer` | Lets the main thread and the device's thread share an `AudioMixer`. |
+| `AudioDevice` (`engine/src/audio/`) | Opens the default output and asks `ThreadedMixer` for sound. |
 
 ## Rules for whoever drives it
 
@@ -62,5 +63,27 @@ other builds running, for a block of 512 frames (10.7 ms of sound):
 | 64 | 0.37 ms | 0.39 ms |
 | 64, filtered | 0.46 ms | 0.48 ms |
 
-The voice count is fixed when the mixer is made. What happens when more sounds want to play is
-the scheduler's decision, not the mixer's.
+## Two threads
+
+The device asks for sound on a thread of the driver's own, whenever it needs some. Mixing there
+means a sound starts within one block of being asked for. Mixing on the main thread would mean
+keeping enough sound ready to cover the slowest frame, and every shot would be that late.
+
+The two threads never wait for each other. Each voice has a `SharedVoice`:
+
+- The main thread writes what the voice should be doing now: play, pause or stop, and its
+  settings. The device reads whatever is there. Only the latest matters, so there is no queue,
+  nothing overflows, and a stop cannot be lost.
+- `Started` goes up by one when the main thread hands over a clip. The device sets `Ended` to
+  the same number when it has read the last of it. Whoever the numbers say has the voice is the
+  only one to touch its clip.
+
+A voice is used again once it has ended and its owner has called `Stop`. The clip is shared, so a
+zone may unload while the last few milliseconds of its sounds fade out. The clip is freed by the
+main thread, in `AudioService::Tick`.
+
+## How many voices
+
+The mixer has twice as many voices as all buses allow together: every bus can be full while as
+many replaced sounds fade out. If more are replaced within one fade, further sounds are not
+played, and the log says when that starts and how many were lost when it ends.

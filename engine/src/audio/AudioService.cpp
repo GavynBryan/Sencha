@@ -1,497 +1,275 @@
 #include <audio/AudioService.h>
-#include "AudioVoice.h"   // AudioVoiceSlot -- private to src/audio/
 
-#include <SDL3/SDL.h>
+#include "AudioDevice.h"
+#include "mix/ThreadedMixer.h"
+
+#include <core/handle/HandlePool.h>
+#include <core/logging/RepeatedFailureLog.h>
 
 #include <algorithm>
-#include <cassert>
-#include <limits>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace
 {
-    constexpr uint32_t kInvalidSlot = std::numeric_limits<uint32_t>::max();
-
-    // All SDL streams are opened to this spec so the device sees uniform data.
-    SDL_AudioSpec DeviceSpec()
+    struct PlayingSound
     {
-        SDL_AudioSpec s{};
-        s.format   = SDL_AUDIO_S16;
-        s.channels = 2;
-        s.freq     = 44100;
-        return s;
-    }
-} // namespace
+        std::uint32_t MixerVoice = 0;
+        std::uint32_t Bus = 0;
+        float Gain = 1.0f;
+        float Pan = 0.0f;
+        bool Paused = false;
+        std::uint64_t StartOrder = 0;
+    };
 
-// ---------------------------------------------------------------------------
-// Construction / destruction
-// ---------------------------------------------------------------------------
+    std::vector<AudioBus> BusesFrom(const EngineAudioConfig& config, Logger& log)
+    {
+        std::vector<AudioBus> buses{ { .Name = "Engine", .MaxVoices = 1 } };
+        for (const EngineAudioBusConfig& bus : config.Buses)
+        {
+            if (bus.Name.empty() || bus.MaxVoices == 0)
+                log.Error("skipping a bus with no name or no voices");
+            else if (std::ranges::find(buses, bus.Name, &AudioBus::Name) != buses.end())
+                log.Error("duplicate bus name '{}', skipping", bus.Name);
+            else
+                buses.push_back({ .Name = bus.Name,
+                                  .MaxVoices = bus.MaxVoices,
+                                  .Volume = bus.Volume,
+                                  .Muted = bus.Muted,
+                                  .StealPolicy = bus.StealPolicy });
+        }
+        return buses;
+    }
+
+    // Every bus full, and as many again fading out after being replaced.
+    std::uint32_t MixerVoicesFor(const std::vector<AudioBus>& buses)
+    {
+        std::uint32_t voices = 0;
+        for (const AudioBus& bus : buses)
+            voices += 2u * bus.MaxVoices;
+        return voices;
+    }
+}
+
+struct AudioService::State
+{
+    State(Logger& log, std::vector<AudioBus> buses)
+        : Log(log)
+        , Buses(std::move(buses))
+        , Mixer(MixerVoicesFor(Buses))
+        , Device(log, Mixer)
+    {
+    }
+
+    [[nodiscard]] std::optional<std::uint32_t> FindBus(std::string_view name) const
+    {
+        const auto found = std::ranges::find(Buses, name, &AudioBus::Name);
+        if (found == Buses.end())
+            return std::nullopt;
+        return static_cast<std::uint32_t>(found - Buses.begin());
+    }
+
+    [[nodiscard]] VoiceSettings SettingsFor(const PlayingSound& sound, float masterVolume) const
+    {
+        const AudioBus& bus = Buses[sound.Bus];
+        return { .Gain = bus.Muted ? 0.0f : sound.Gain * bus.Volume * masterVolume, .Pan = sound.Pan };
+    }
+
+    void RefreshSettings(float masterVolume)
+    {
+        Sounds.ForEach([&](VoiceId, const PlayingSound& sound) {
+            Mixer.Set(sound.MixerVoice, SettingsFor(sound, masterVolume));
+        });
+    }
+
+    void Stop(VoiceId id)
+    {
+        if (const PlayingSound* sound = Sounds.Find(id))
+        {
+            Mixer.Stop(sound->MixerVoice);
+            Sounds.Erase(id);
+        }
+    }
+
+    // False when the bus is full and does not give way.
+    bool MakeRoomOn(std::uint32_t bus)
+    {
+        std::uint32_t playing = 0;
+        VoiceId oldest;
+        std::uint64_t oldestOrder = 0;
+        Sounds.ForEach([&](VoiceId id, const PlayingSound& sound) {
+            if (sound.Bus != bus)
+                return;
+            ++playing;
+            if (!oldest.IsValid() || sound.StartOrder < oldestOrder)
+            {
+                oldest = id;
+                oldestOrder = sound.StartOrder;
+            }
+        });
+        if (playing < Buses[bus].MaxVoices)
+            return true;
+        if (Buses[bus].StealPolicy != VoiceStealPolicy::StealOldest)
+            return false;
+        Stop(oldest);
+        return true;
+    }
+
+    Logger& Log;
+    std::vector<AudioBus> Buses;
+    HandlePool<VoiceTag, PlayingSound> Sounds;
+    std::uint64_t Started = 0;
+    RepeatedFailureLog OutOfVoices;
+    ThreadedMixer Mixer;
+    // Last, so its thread has gone before the mixer it calls.
+    AudioDevice Device;
+};
 
 AudioService::AudioService(LoggingProvider& logging, const EngineAudioConfig& config)
-    : Log(logging.GetLogger<AudioService>())
 {
-    // No device wanted: the service stays constructed and invalid, which is the
-    // same state a failed device open leaves behind and which every consumer
-    // already checks. Nothing is playing, so nothing needs one.
+    Logger& log = logging.GetLogger<AudioService>();
     if (!config.EnablePlayback)
     {
-        Log.Info("playback disabled; no device opened");
+        log.Info("playback disabled; no device opened");
         return;
     }
-
-    if (SDL_WasInit(SDL_INIT_AUDIO) == 0)
-    {
-        if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
-        {
-            Log.Error("SDL audio init failed: {}", SDL_GetError());
-            return;
-        }
-        OwnsAudioSubsystem = true;
-    }
-
-    const SDL_AudioSpec spec = DeviceSpec();
-    DeviceId = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
-    if (DeviceId == 0)
-    {
-        Log.Error("SDL_OpenAudioDevice failed: {}", SDL_GetError());
-        return;
-    }
-
-    // Slot 0 is reserved so that VoiceId::Id == 0 always means invalid.
-    Voices.emplace_back();
-
-    // Built-in Engine bus -- hardcoded, always present.
-    {
-        BusEntry& e       = Buses.emplace_back();
-        e.Bus.Name        = "Engine";
-        e.Bus.MaxVoices   = 1;
-        e.Bus.Volume      = 1.0f;
-        e.Bus.Muted       = false;
-        e.Bus.StealPolicy = VoiceStealPolicy::Reject;
-    }
-
-    for (const EngineAudioBusConfig& bc : config.Buses)
-    {
-        if (bc.Name.empty() || bc.MaxVoices == 0)
-        {
-            Log.Error("skipping invalid bus config (empty name or MaxVoices == 0)");
-            continue;
-        }
-        if (FindBus(bc.Name) != nullptr)
-        {
-            Log.Error("duplicate bus name '{}', skipping", bc.Name);
-            continue;
-        }
-
-        BusEntry& e       = Buses.emplace_back();
-        e.Bus.Name        = bc.Name;
-        e.Bus.MaxVoices   = bc.MaxVoices;
-        e.Bus.Volume      = bc.Volume;
-        e.Bus.Muted       = bc.Muted;
-        e.Bus.StealPolicy = bc.StealPolicy;
-    }
-
-    Valid = true;
-    Log.Info("initialized ({} buses)", Buses.size());
+    Impl = std::make_unique<State>(log, BusesFrom(config, log));
+    if (IsValid())
+        log.Info("initialized ({} buses)", Impl->Buses.size());
 }
 
-AudioService::~AudioService()
+AudioService::~AudioService() = default;
+
+bool AudioService::IsValid() const
 {
-    for (uint32_t i = 1; i < static_cast<uint32_t>(Voices.size()); ++i)
-    {
-        if (Voices[i].State != VoiceState::Idle)
-            RetireVoice(i);
-    }
-
-    if (DeviceId != 0)
-    {
-        SDL_CloseAudioDevice(static_cast<SDL_AudioDeviceID>(DeviceId));
-        DeviceId = 0;
-    }
-
-    if (OwnsAudioSubsystem)
-    {
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        Log.Info("SDL audio subsystem shut down");
-    }
+    return Impl != nullptr && Impl->Device.IsOpen();
 }
 
-// ---------------------------------------------------------------------------
-// Playback
-// ---------------------------------------------------------------------------
-
-VoiceId AudioService::Play(AudioClipKey clipId, const AudioClip& clip, const PlayParams& params)
+VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip> clip, const PlayParams& params)
 {
-    if (!Valid)
+    if (!IsValid())
         return {};
-
-    if (!clip.IsValid())
+    if (clip == nullptr || !ClipReader::IsPlayable(*clip))
     {
-        Log.Error(":Play: invalid AudioClip for asset {}", clipId.Value);
+        Impl->Log.Error(":Play: clip {} is empty or has more than two channels", clipId.Value);
         return {};
     }
-
-    BusEntry* bus = FindBus(params.Bus);
+    const std::optional<std::uint32_t> bus = Impl->FindBus(params.Bus);
     if (!bus)
     {
-        Log.Error(":Play: unknown bus '{}'", params.Bus);
+        Impl->Log.Error(":Play: unknown bus '{}'", params.Bus);
         return {};
     }
-
-    const uint32_t slotIndex = AllocVoice(*bus);
-    if (slotIndex == kInvalidSlot)
+    if (!Impl->MakeRoomOn(*bus))
         return {};
 
-    SDL_AudioSpec srcSpec{};
-    srcSpec.format   = SDL_AUDIO_S16;
-    srcSpec.channels = clip.ChannelCount;
-    srcSpec.freq     = static_cast<int>(clip.SampleRate);
-
-    const SDL_AudioSpec dstSpec = DeviceSpec();
-
-    SDL_AudioStream* stream = SDL_CreateAudioStream(&srcSpec, &dstSpec);
-    if (!stream)
+    PlayingSound sound{ .Bus = *bus, .Gain = params.Gain, .Pan = params.Pan, .StartOrder = Impl->Started++ };
+    const std::optional<std::uint32_t> voice =
+        Impl->Mixer.Start(std::move(clip), params.Looping, Impl->SettingsFor(sound, MasterVolume));
+    if (!voice)
     {
-        Log.Error(":Play: SDL_CreateAudioStream failed: {}", SDL_GetError());
-        RetireVoice(slotIndex);
+        if (Impl->OutOfVoices.Record())
+            Impl->Log.Warn("sounds are being dropped: too many were replaced at once");
         return {};
     }
-
-    if (!SDL_BindAudioStream(static_cast<SDL_AudioDeviceID>(DeviceId), stream))
-    {
-        Log.Error(":Play: SDL_BindAudioStream failed: {}", SDL_GetError());
-        SDL_DestroyAudioStream(stream);
-        RetireVoice(slotIndex);
-        return {};
-    }
-
-    const uint32_t clipByteSize = clip.ByteSize();
-    if (clipByteSize > static_cast<uint32_t>(std::numeric_limits<int>::max()))
-    {
-        Log.Error(":Play: clip {} is too large for SDL audio stream", clipId.Value);
-        SDL_UnbindAudioStream(stream);
-        SDL_DestroyAudioStream(stream);
-        RetireVoice(slotIndex);
-        return {};
-    }
-    const int clipBytes = static_cast<int>(clipByteSize);
-
-    if (!SDL_PutAudioStreamData(stream, clip.Samples.data(), clipBytes))
-    {
-        Log.Error(":Play: SDL_PutAudioStreamData failed: {}", SDL_GetError());
-        SDL_UnbindAudioStream(stream);
-        SDL_DestroyAudioStream(stream);
-        RetireVoice(slotIndex);
-        return {};
-    }
-
-    if (!params.Looping)
-        SDL_FlushAudioStream(stream);
-
-    AudioVoiceSlot& slot = Voices[slotIndex];
-    slot.ClipId        = clipId;
-    slot.BusIndex      = static_cast<uint32_t>(bus - Buses.data());
-    slot.State         = VoiceState::Playing;
-    slot.Looping       = params.Looping;
-    slot.Gain          = params.Gain;
-    slot.Pan           = params.Pan;
-    slot.FrameCursor   = 0;
-    slot.StartTick     = Ticks;
-    slot.Stream        = stream;
-
-    // Looping keeps a copy of the PCM so Tick() can re-queue it; one-shots
-    // were flushed above and drain to retirement.
-    if (params.Looping)
-    {
-        slot.LoopPcm.assign(clip.Samples.begin(), clip.Samples.end());
-        slot.LoopPcmBytes = clipBytes;
-    }
-
-    ApplyVoiceGain(slot, bus->Bus);
-
-    return MakeVoiceId(slotIndex, slot.Generation);
+    sound.MixerVoice = *voice;
+    return Impl->Sounds.Emplace(sound);
 }
 
 void AudioService::Stop(VoiceId id)
 {
-    if (Resolve(id))
-        RetireVoice(VoiceIndex(id));
+    if (IsValid())
+        Impl->Stop(id);
 }
 
 void AudioService::Pause(VoiceId id)
 {
-    AudioVoiceSlot* slot = Resolve(id);
-    if (!slot || slot->State != VoiceState::Playing) return;
-
-    SDL_PauseAudioStreamDevice(slot->Stream);
-    slot->State = VoiceState::Paused;
+    PlayingSound* sound = IsValid() ? Impl->Sounds.Find(id) : nullptr;
+    if (sound == nullptr)
+        return;
+    sound->Paused = true;
+    Impl->Mixer.SetPaused(sound->MixerVoice, true);
 }
 
 void AudioService::Resume(VoiceId id)
 {
-    AudioVoiceSlot* slot = Resolve(id);
-    if (!slot || slot->State != VoiceState::Paused) return;
-
-    SDL_ResumeAudioStreamDevice(slot->Stream);
-    slot->State = VoiceState::Playing;
+    PlayingSound* sound = IsValid() ? Impl->Sounds.Find(id) : nullptr;
+    if (sound == nullptr)
+        return;
+    sound->Paused = false;
+    Impl->Mixer.SetPaused(sound->MixerVoice, false);
 }
-
-// ---------------------------------------------------------------------------
-// Bus controls
-// ---------------------------------------------------------------------------
 
 bool AudioService::SetBusVolume(std::string_view busName, float volume)
 {
-    BusEntry* bus = FindBus(busName);
-    if (!bus) return false;
-
-    bus->Bus.Volume = volume;
-    for (uint32_t i : bus->VoiceIndices)
-        ApplyVoiceGain(Voices[i], bus->Bus);
-
+    const std::optional<std::uint32_t> bus = Impl != nullptr ? Impl->FindBus(busName) : std::nullopt;
+    if (!bus)
+        return false;
+    Impl->Buses[*bus].Volume = volume;
+    Impl->RefreshSettings(MasterVolume);
     return true;
-}
-
-void AudioService::SetMasterVolume(float volume)
-{
-    MasterVolume = volume < 0.0f ? 0.0f : volume;
-    // Every bus, because this multiplies over all of them -- including the ones
-    // with no voice playing right now, which will pick it up when they do.
-    for (BusEntry& bus : Buses)
-    {
-        for (uint32_t i : bus.VoiceIndices)
-            ApplyVoiceGain(Voices[i], bus.Bus);
-    }
 }
 
 bool AudioService::SetBusMuted(std::string_view busName, bool muted)
 {
-    BusEntry* bus = FindBus(busName);
-    if (!bus) return false;
-
-    bus->Bus.Muted = muted;
-    for (uint32_t i : bus->VoiceIndices)
-        ApplyVoiceGain(Voices[i], bus->Bus);
-
+    const std::optional<std::uint32_t> bus = Impl != nullptr ? Impl->FindBus(busName) : std::nullopt;
+    if (!bus)
+        return false;
+    Impl->Buses[*bus].Muted = muted;
+    Impl->RefreshSettings(MasterVolume);
     return true;
 }
 
 float AudioService::GetBusVolume(std::string_view busName) const
 {
-    const BusEntry* bus = FindBus(busName);
-    return bus ? bus->Bus.Volume : 0.0f;
+    const std::optional<std::uint32_t> bus = Impl != nullptr ? Impl->FindBus(busName) : std::nullopt;
+    return bus ? Impl->Buses[*bus].Volume : 0.0f;
 }
 
 bool AudioService::IsBusMuted(std::string_view busName) const
 {
-    const BusEntry* bus = FindBus(busName);
-    return bus ? bus->Bus.Muted : false;
+    const std::optional<std::uint32_t> bus = Impl != nullptr ? Impl->FindBus(busName) : std::nullopt;
+    return bus && Impl->Buses[*bus].Muted;
 }
 
-// ---------------------------------------------------------------------------
-// Per-frame update
-// ---------------------------------------------------------------------------
+void AudioService::SetMasterVolume(float volume)
+{
+    MasterVolume = std::max(0.0f, volume);
+    if (Impl != nullptr)
+        Impl->RefreshSettings(MasterVolume);
+}
 
 void AudioService::Tick()
 {
-    if (!Valid) return;
-
-    ++Ticks;
-
-    for (uint32_t i = 1; i < static_cast<uint32_t>(Voices.size()); ++i)
-    {
-        AudioVoiceSlot& slot = Voices[i];
-        if (slot.State != VoiceState::Playing) continue;
-
-        const int queued = SDL_GetAudioStreamQueued(slot.Stream);
-        if (queued < 0)
-        {
-            Log.Error(":Tick: SDL_GetAudioStreamQueued failed: {}", SDL_GetError());
-            RetireVoice(i);
-            continue;
-        }
-
-        if (slot.Looping)
-        {
-            // SDL streams do not loop natively; a loop is kept playing by
-            // re-queuing the source PCM whenever the buffered amount falls
-            // below one clip's worth. Tick runs each frame and the device
-            // consumes far less than one ambient loop per frame, so this
-            // keeps roughly one-to-two clips buffered. (A clip
-            // shorter than a frame of audio could gap; ambients are not.)
-            if (!slot.LoopPcm.empty() && queued < slot.LoopPcmBytes)
-            {
-                if (!SDL_PutAudioStreamData(slot.Stream, slot.LoopPcm.data(), slot.LoopPcmBytes))
-                {
-                    Log.Error(":Tick: SDL_PutAudioStreamData failed: {}", SDL_GetError());
-                    RetireVoice(i);
-                }
-            }
-            continue;
-        }
-
-        if (queued == 0)
-            RetireVoice(i);
-    }
+    if (!IsValid())
+        return;
+    std::vector<VoiceId> ended;
+    Impl->Sounds.ForEach([&](VoiceId id, const PlayingSound& sound) {
+        if (Impl->Mixer.HasEnded(sound.MixerVoice))
+            ended.push_back(id);
+    });
+    for (const VoiceId id : ended)
+        Impl->Stop(id);
+    Impl->Mixer.ReleaseFinishedClips();
+    if (const auto dropped = Impl->OutOfVoices.EndPeriod())
+        Impl->Log.Warn("{} sounds were dropped over {} frames", dropped->Failures, dropped->Periods);
 }
-
-// ---------------------------------------------------------------------------
-// Voice state queries
-// ---------------------------------------------------------------------------
 
 bool AudioService::IsPlaying(VoiceId id) const
 {
-    const AudioVoiceSlot* slot = Resolve(id);
-    return slot && slot->State == VoiceState::Playing;
+    return GetState(id) == VoiceState::Playing;
 }
 
 bool AudioService::IsPaused(VoiceId id) const
 {
-    const AudioVoiceSlot* slot = Resolve(id);
-    return slot && slot->State == VoiceState::Paused;
+    return GetState(id) == VoiceState::Paused;
 }
 
 VoiceState AudioService::GetState(VoiceId id) const
 {
-    const AudioVoiceSlot* slot = Resolve(id);
-    return slot ? slot->State : VoiceState::Idle;
-}
-
-// ---------------------------------------------------------------------------
-// Private helpers
-// ---------------------------------------------------------------------------
-
-AudioService::BusEntry* AudioService::FindBus(std::string_view name)
-{
-    for (BusEntry& b : Buses)
-    {
-        if (b.Bus.Name == name) return &b;
-    }
-    return nullptr;
-}
-
-const AudioService::BusEntry* AudioService::FindBus(std::string_view name) const
-{
-    for (const BusEntry& b : Buses)
-    {
-        if (b.Bus.Name == name) return &b;
-    }
-    return nullptr;
-}
-
-uint32_t AudioService::AllocVoice(BusEntry& busEntry)
-{
-    const uint32_t capacity = busEntry.Bus.MaxVoices;
-    const uint32_t inUse    = static_cast<uint32_t>(busEntry.VoiceIndices.size());
-
-    if (inUse < capacity)
-    {
-        // Bus has room. Try to reuse a free slot before growing the pool.
-        if (!FreeVoiceSlots.empty())
-        {
-            const uint32_t slot = FreeVoiceSlots.back();
-            FreeVoiceSlots.pop_back();
-            busEntry.VoiceIndices.push_back(slot);
-            return slot;
-        }
-
-        // No free slots -- grow the pool.
-        const uint32_t slot = static_cast<uint32_t>(Voices.size());
-        AudioVoiceSlot& s   = Voices.emplace_back();
-        s.Generation = 1u;
-        busEntry.VoiceIndices.push_back(slot);
-        return slot;
-    }
-
-    // Bus is full.
-    if (busEntry.Bus.StealPolicy == VoiceStealPolicy::StealOldest)
-    {
-        uint32_t oldestSlot = kInvalidSlot;
-        uint32_t oldestTick = std::numeric_limits<uint32_t>::max();
-
-        for (uint32_t idx : busEntry.VoiceIndices)
-        {
-            if (Voices[idx].StartTick < oldestTick)
-            {
-                oldestTick = Voices[idx].StartTick;
-                oldestSlot = idx;
-            }
-        }
-
-        assert(oldestSlot != kInvalidSlot);
-        RetireVoice(oldestSlot, false);
-
-        // RetireVoice removed oldestSlot from VoiceIndices; reclaim it for the new voice.
-        busEntry.VoiceIndices.push_back(oldestSlot);
-        return oldestSlot;
-    }
-
-    return kInvalidSlot;
-}
-
-void AudioService::RetireVoice(uint32_t slotIndex, bool returnToPool)
-{
-    assert(slotIndex > 0 && slotIndex < Voices.size());
-
-    AudioVoiceSlot& slot = Voices[slotIndex];
-
-    if (slot.Stream)
-    {
-        SDL_UnbindAudioStream(slot.Stream);
-        SDL_DestroyAudioStream(slot.Stream);
-        slot.Stream = nullptr;
-    }
-
-    for (BusEntry& bus : Buses)
-    {
-        auto& indices = bus.VoiceIndices;
-        indices.erase(std::remove(indices.begin(), indices.end(), slotIndex), indices.end());
-    }
-
-    // Bump generation so outstanding VoiceIds for this slot become stale.
-    // A 32-bit generation never wraps in practice; only skip the reserved 0.
-    uint32_t gen = slot.Generation + 1u;
-    if (gen == 0u) gen = 1u;
-
-    slot            = AudioVoiceSlot{};
-    slot.Generation = gen;
-    // State defaults to Idle via the default constructor.
-
-    if (returnToPool)
-        FreeVoiceSlots.push_back(slotIndex);
-}
-
-void AudioService::ApplyVoiceGain(const AudioVoiceSlot& slot, const AudioBus& bus) const
-{
-    if (!slot.Stream) return;
-    const float effective =
-        bus.Muted ? 0.0f : (slot.Gain * bus.Volume * MasterVolume);
-    SDL_SetAudioStreamGain(slot.Stream, effective);
-}
-
-AudioVoiceSlot* AudioService::Resolve(VoiceId id)
-{
-    if (!id.IsValid()) return nullptr;
-    if (id.Index == 0 || id.Index >= Voices.size()) return nullptr;
-    AudioVoiceSlot& slot = Voices[id.Index];
-    if (slot.Generation != id.Generation || slot.State == VoiceState::Idle) return nullptr;
-    return &slot;
-}
-
-const AudioVoiceSlot* AudioService::Resolve(VoiceId id) const
-{
-    if (!id.IsValid()) return nullptr;
-    if (id.Index == 0 || id.Index >= Voices.size()) return nullptr;
-    const AudioVoiceSlot& slot = Voices[id.Index];
-    if (slot.Generation != id.Generation || slot.State == VoiceState::Idle) return nullptr;
-    return &slot;
-}
-
-VoiceId AudioService::MakeVoiceId(uint32_t index, uint32_t generation)
-{
-    return VoiceId{ index, generation };
-}
-
-uint32_t AudioService::VoiceIndex(VoiceId id)
-{
-    return id.Index;
+    const PlayingSound* sound = IsValid() ? Impl->Sounds.Find(id) : nullptr;
+    if (sound == nullptr)
+        return VoiceState::Idle;
+    return sound->Paused ? VoiceState::Paused : VoiceState::Playing;
 }

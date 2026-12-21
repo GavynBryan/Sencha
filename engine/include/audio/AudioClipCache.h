@@ -8,6 +8,7 @@
 #include <core/logging/LoggingProvider.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
 //=============================================================================
@@ -25,7 +26,8 @@
 //=============================================================================
 struct AudioClipEntry
 {
-    AudioClip   Clip;
+    // Shared with whatever is still playing it, which may outlast the cache's entry by a fade.
+    std::shared_ptr<const AudioClip> Clip;
     uint32_t    Generation = 0;
     uint32_t    RefCount   = 0;
     std::string PathKey;
@@ -72,6 +74,7 @@ public:
 
     // Returns nullptr if the handle is invalid or has been released.
     [[nodiscard]] const AudioClip* Get(AudioClipHandle handle) const;
+    [[nodiscard]] std::shared_ptr<const AudioClip> Share(AudioClipHandle handle) const;
 
 private:
     friend class AssetCache<AudioClipCache, AudioClipHandle, AudioClipEntry, AssetType::Audio>;

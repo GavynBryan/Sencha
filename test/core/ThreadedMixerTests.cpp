@@ -1,0 +1,134 @@
+// The owner and the device's thread share a mixer: what is asked for is played, what is
+// given back is reusable, and a clip lives until the last sample of it has been read.
+
+#include "../../engine/src/audio/mix/ThreadedMixer.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <thread>
+#include <vector>
+
+namespace
+{
+    std::shared_ptr<const AudioClip> Steady(std::size_t frames)
+    {
+        return std::make_shared<const AudioClip>(AudioClip{
+            .Samples = std::vector<std::int16_t>(frames, 8000), .SampleRate = AudioMixer::kSampleRate, .ChannelCount = 1 });
+    }
+
+    float Render(ThreadedMixer& mixer, std::size_t frames)
+    {
+        std::vector<float> stereo(frames * 2);
+        mixer.Render(stereo);
+        return std::abs(*std::ranges::max_element(stereo, {}, [](float sample) { return std::abs(sample); }));
+    }
+}
+
+TEST(ThreadedMixer, AStartedClipPlaysAndEnds)
+{
+    ThreadedMixer mixer(2);
+    const auto voice = mixer.Start(Steady(1000), false, {});
+    ASSERT_TRUE(voice.has_value());
+    EXPECT_FALSE(mixer.HasEnded(*voice)) << "it has not been heard yet";
+    EXPECT_GT(Render(mixer, 500), 0.1f);
+    EXPECT_FALSE(mixer.HasEnded(*voice));
+    (void)Render(mixer, 1000);
+    EXPECT_TRUE(mixer.HasEnded(*voice));
+}
+
+TEST(ThreadedMixer, AClipIsKeptUntilItsFadeIsOver)
+{
+    ThreadedMixer mixer(1);
+    std::shared_ptr<const AudioClip> clip = Steady(48000);
+    const std::weak_ptr<const AudioClip> watched = clip;
+    const auto voice = mixer.Start(std::move(clip), true, {});
+    ASSERT_TRUE(voice.has_value());
+    (void)Render(mixer, 480);
+
+    mixer.Stop(*voice);
+    (void)Render(mixer, 48);
+    mixer.ReleaseFinishedClips();
+    EXPECT_FALSE(watched.expired()) << "one millisecond into the fade it is still being read";
+    (void)Render(mixer, 480);
+    mixer.ReleaseFinishedClips();
+    EXPECT_TRUE(watched.expired());
+}
+
+TEST(ThreadedMixer, AVoiceIsReusedOnlyOnceEndedAndGivenBack)
+{
+    ThreadedMixer mixer(1);
+    const auto voice = mixer.Start(Steady(100), false, {});
+    ASSERT_TRUE(voice.has_value());
+    (void)Render(mixer, 480);
+    ASSERT_TRUE(mixer.HasEnded(*voice));
+    EXPECT_FALSE(mixer.Start(Steady(100), false, {}).has_value()) << "its owner has not given it back";
+    mixer.Stop(*voice);
+    EXPECT_TRUE(mixer.Start(Steady(100), false, {}).has_value());
+}
+
+TEST(ThreadedMixer, AVoiceStoppedBeforeTheDeviceSawItIsNeverHeard)
+{
+    ThreadedMixer mixer(1);
+    const auto voice = mixer.Start(Steady(1000), false, {});
+    ASSERT_TRUE(voice.has_value());
+    mixer.Stop(*voice);
+    EXPECT_EQ(Render(mixer, 480), 0.0f);
+    EXPECT_TRUE(mixer.HasEnded(*voice));
+}
+
+TEST(ThreadedMixer, SettingsAndPauseReachASoundAlreadyPlaying)
+{
+    ThreadedMixer mixer(1);
+    const auto voice = mixer.Start(Steady(48000), true, {});
+    ASSERT_TRUE(voice.has_value());
+    const float full = Render(mixer, 1000);
+    mixer.Set(*voice, { .Gain = 0.5f });
+    (void)Render(mixer, 1000);
+    EXPECT_NEAR(Render(mixer, 1000), full * 0.5f, 1e-3f);
+    mixer.SetPaused(*voice, true);
+    (void)Render(mixer, 1000);
+    EXPECT_EQ(Render(mixer, 1000), 0.0f);
+    EXPECT_FALSE(mixer.HasEnded(*voice));
+    mixer.SetPaused(*voice, false);
+    EXPECT_GT(Render(mixer, 1000), 0.05f);
+}
+
+TEST(ThreadedMixer, TwoThreadsSharingItLeaveNoVoiceBehind)
+{
+    constexpr std::uint32_t kVoices = 8;
+    ThreadedMixer mixer(kVoices);
+    std::atomic<bool> finished = false;
+    std::thread device([&] {
+        while (!finished.load())
+            (void)Render(mixer, 64);
+    });
+
+    std::vector<std::uint32_t> held;
+    std::uint32_t started = 0;
+    while (started < 2000)
+    {
+        if (const auto voice = mixer.Start(Steady(100 + started % 400), started % 3 == 0, {}))
+        {
+            held.push_back(*voice);
+            ++started;
+        }
+        if (!held.empty() && (started % 2 == 0 || held.size() == kVoices))
+        {
+            mixer.Set(held.front(), { .Gain = 0.3f, .Pan = 0.5f });
+            mixer.Stop(held.front());
+            held.erase(held.begin());
+        }
+        mixer.ReleaseFinishedClips();
+    }
+    for (const std::uint32_t voice : held)
+        mixer.Stop(voice);
+    finished = true;
+    device.join();
+
+    (void)Render(mixer, 480);
+    for (std::uint32_t voice = 0; voice < kVoices; ++voice)
+        EXPECT_TRUE(mixer.Start(Steady(100), false, {}).has_value()) << voice;
+}

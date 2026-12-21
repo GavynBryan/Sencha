@@ -26,6 +26,7 @@
 
 #include <SDL3/SDL_hints.h>
 
+#include <memory>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -266,7 +267,7 @@ TEST(AudioServiceVoices, StealOldestSlotIsNotLeftOnFreeList)
     if (!audio.IsValid())
         GTEST_SKIP() << "no audio backend";
 
-    const AudioClip clip = MakeClip();
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
 
     PlayParams sfx;
     sfx.Bus = "Sfx";
@@ -285,6 +286,50 @@ TEST(AudioServiceVoices, StealOldestSlotIsNotLeftOnFreeList)
     EXPECT_NE(third, second);
     EXPECT_TRUE(audio.IsPlaying(second));
     EXPECT_TRUE(audio.IsPlaying(third));
+}
+
+TEST(AudioServiceVoices, AClipOutlivesItsCacheEntryWhileItPlaysAndNoLonger)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    std::weak_ptr<const AudioClip> watched;
+    {
+        AudioService audio(logging, SfxConfig());
+        if (!audio.IsValid())
+            GTEST_SKIP() << "no audio backend";
+        AudioClipCache cache(logging);
+        const AudioClipHandle clip = cache.Register("asset://audio/boop.wav", MakeClip());
+        watched = cache.Share(clip);
+        const VoiceId voice = audio.Play(AudioClipKey{ 1 }, cache.Share(clip), { .Bus = "Sfx", .Looping = true });
+        ASSERT_TRUE(voice.IsValid());
+
+        cache.Release(clip);
+        EXPECT_EQ(cache.Get(clip), nullptr);
+        EXPECT_FALSE(watched.expired()) << "the device is still reading it";
+        EXPECT_TRUE(audio.IsPlaying(voice));
+    }
+    EXPECT_TRUE(watched.expired());
+}
+
+TEST(AudioServiceVoices, ABusHoldsItsVolumeMuteAndLimit)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    AudioService audio(logging, SfxConfig());
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const PlayParams loop{ .Bus = "Sfx", .Looping = true };
+    for (int sound = 0; sound < 4; ++sound)
+        EXPECT_TRUE(audio.Play(AudioClipKey{ 1 }, clip, loop).IsValid());
+    EXPECT_FALSE(audio.Play(AudioClipKey{ 1 }, clip, loop).IsValid()) << "the bus takes four";
+    EXPECT_FALSE(audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Nowhere" }).IsValid());
+
+    EXPECT_TRUE(audio.SetBusVolume("Sfx", 0.25f));
+    EXPECT_FLOAT_EQ(audio.GetBusVolume("Sfx"), 0.25f);
+    EXPECT_TRUE(audio.SetBusMuted("Sfx", true));
+    EXPECT_TRUE(audio.IsBusMuted("Sfx"));
+    EXPECT_FALSE(audio.SetBusVolume("Nowhere", 1.0f));
 }
 
 TEST(AudioSystemSweep, LoopRestartsAcrossDormancyAndOneShotDoesNot)

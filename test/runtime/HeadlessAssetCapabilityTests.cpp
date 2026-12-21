@@ -81,7 +81,7 @@ namespace
 // The capability contract this whole design rests on: which kinds a process can
 // hold is decided by the constructor and never changes, so a consumer may read
 // a false answer as "not built with this" rather than "something broke".
-TEST(HeadlessAssetCapability, HeadlessCompositionHoldsEveryKindButTheGpuOnes)
+TEST(HeadlessAssetCapability, HeadlessCompositionHoldsNothingToSeeOrHear)
 {
     LoggingProvider logging;
     ComponentSerializerRegistry sceneSerializers;
@@ -91,10 +91,10 @@ TEST(HeadlessAssetCapability, HeadlessCompositionHoldsEveryKindButTheGpuOnes)
     EXPECT_FALSE(assets.Assets.HasStore(AssetType::StaticMesh));
     EXPECT_FALSE(assets.Assets.HasStore(AssetType::Texture));
     EXPECT_FALSE(assets.Assets.HasStore(AssetType::SkinnedMesh));
+    EXPECT_FALSE(assets.Assets.HasStore(AssetType::Audio));
 
     // Everything a server simulates from still loads.
     EXPECT_TRUE(assets.Assets.HasStore(AssetType::Material));
-    EXPECT_TRUE(assets.Assets.HasStore(AssetType::Audio));
     EXPECT_TRUE(assets.Assets.HasStore(AssetType::Skeleton));
     EXPECT_TRUE(assets.Assets.HasStore(AssetType::AnimationClip));
     EXPECT_TRUE(assets.Assets.HasStore(AssetType::Data));
@@ -103,6 +103,7 @@ TEST(HeadlessAssetCapability, HeadlessCompositionHoldsEveryKindButTheGpuOnes)
     EXPECT_EQ(assets.StaticMeshes, nullptr);
     EXPECT_EQ(assets.Textures, nullptr);
     EXPECT_EQ(assets.SkinnedMeshes, nullptr);
+    EXPECT_EQ(assets.AudioClips, nullptr);
 }
 
 // An unsupported kind resolves to an invalid handle rather than an error: the
@@ -117,9 +118,11 @@ TEST(HeadlessAssetCapability, LoadingAnUnsupportedKindYieldsNoHandle)
 
     const TempAsset mesh(assets.Registry, AssetType::StaticMesh, ".smesh", "not read");
     const TempAsset texture(assets.Registry, AssetType::Texture, ".stex", "not read");
+    const TempAsset sound(assets.Registry, AssetType::Audio, ".sclip", "not read");
 
     EXPECT_FALSE(assets.Assets.LoadLease(mesh.Path(), AssetType::StaticMesh).IsValid());
     EXPECT_FALSE(assets.Assets.LoadLease(texture.Path(), AssetType::Texture).IsValid());
+    EXPECT_FALSE(assets.Assets.LoadLease(sound.Path(), AssetType::Audio).IsValid());
 }
 
 // A material references textures it cannot hold and still commits: the loader

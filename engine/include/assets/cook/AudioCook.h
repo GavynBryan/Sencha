@@ -11,7 +11,7 @@
 // content. OGG decode is stb_vorbis (cook-only dependency, the stb
 // precedent); WAV decode shares LoadAudioClipFromWavBytes with the loose-
 // bytes runtime fallback. No resampling: the clip keeps the source's rate
-// and AudioService resamples on playback.
+// and the mixer converts it as it plays.
 //=============================================================================
 
 //=============================================================================

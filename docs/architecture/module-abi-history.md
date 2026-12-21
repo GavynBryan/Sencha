@@ -3425,3 +3425,9 @@ the `BodySurface` of what it was read from, and `CollisionShapeCache::BuildMesh`
 longer takes `keep_newest`, and `line.stuck` and `line.stuck_point` are gone: a game that throws with several hands decides which.
 `ContactLineSegment` gains `Line` and `Offset`, `RetractContactLine` draws one home, and
 `RetractKeptContactLines` loses `keepNewest`. Prefabs carrying a contact line must be recooked.
+
+## v164
+
+Sound is mixed by the engine. `AudioService::Play` takes a `std::shared_ptr<const AudioClip>`, which `AudioClipCache::Share`
+gives; `VoiceState::Stopped` is gone. `RuntimeAssets::AudioClips` is a pointer, null in a process with nothing to present.
+`math/FiniteOr.h` is new. `pan`, which was stored and ignored, is heard. No save, scene, wire or cooked format changes.
