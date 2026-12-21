@@ -10,6 +10,14 @@
 namespace
 {
     constexpr double kRecoverySeconds = 0.08;
+    // Recovery slows as it nears full level and would never arrive; from here it is done.
+    constexpr float kRecovered = 0.9995f;
+
+    // The average gain can round a hair high.
+    float UnderCeiling(float sample)
+    {
+        return std::clamp(sample, -PeakLimiter::kCeiling, PeakLimiter::kCeiling);
+    }
 }
 
 PeakLimiter::PeakLimiter(float sampleRate)
@@ -26,6 +34,8 @@ float PeakLimiter::GainAfter(const StereoSample& incoming)
 {
     const float peak = std::max(std::abs(incoming.Left), std::abs(incoming.Right));
     SafeGain += (1.0f - SafeGain) * RecoveryPerFrame;
+    if (SafeGain > kRecovered)
+        SafeGain = 1.0f;
     if (peak > kCeiling)
         SafeGain = std::min(SafeGain, kCeiling / peak);
     SafeGains[WriteAt] = SafeGain;
@@ -43,7 +53,7 @@ void PeakLimiter::Process(std::span<float> stereo)
         Waiting[WriteAt] = incoming;
         WriteAt = (WriteAt + 1) % kWindowFrames;
         const StereoSample& oldest = Waiting[WriteAt];
-        stereo[at] = oldest.Left * gain;
-        stereo[at + 1] = oldest.Right * gain;
+        stereo[at] = UnderCeiling(oldest.Left * gain);
+        stereo[at + 1] = UnderCeiling(oldest.Right * gain);
     }
 }

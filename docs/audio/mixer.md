@@ -26,7 +26,7 @@ what it does to a sound can be tested on the samples, with no sound device.
 - `Start` refuses a voice that is still sounding, a clip with more than two channels, and an
   empty one.
 - Gain, pan and cutoff glide over 10 ms. Pitch changes at once, because a jump in speed is not
-  a click. Pitch is held between 0 and 8.
+  a click. Pitch is held between 0 and 8, and gain between 0 and 16.
 - A new sound starts at full level. Fading it in would soften the front of every shot.
 - A sound at pitch 0 never moves on, so it never ends. A setting that is not a number falls back
   to a harmless one.
@@ -53,15 +53,17 @@ sounds dip under loud ones.
 
 ## Cost
 
-Work grows with the voices sounding. Measured on the owner's desktop, one thread, `-O2`, with
-other builds running, for a block of 512 frames (10.7 ms of sound):
+Work grows with the voices sounding, and a stereo clip costs nearly twice a mono one. Measured on
+the owner's desktop, one thread, `-O2`, with other builds running, for a block of 512 frames
+(10.7 ms of sound). Every clip looped, was made at 44.1 kHz and played at pitch 1.1, so each
+sample was worked out from its neighbours:
 
-| Voices | Median | 99th percentile |
-| --- | --- | --- |
-| 0 | 0.05 ms | 0.11 ms |
-| 16, filtered | 0.15 ms | 0.16 ms |
-| 64 | 0.37 ms | 0.39 ms |
-| 64, filtered | 0.46 ms | 0.48 ms |
+| Voices | Mono, median | Stereo, median | Stereo, 99th percentile |
+| --- | --- | --- | --- |
+| 0 | 0.06 ms | 0.06 ms | 0.15 ms |
+| 16, filtered | 0.19 ms | 0.28 ms | 0.46 ms |
+| 64 | 0.44 ms | 0.80 ms | 1.18 ms |
+| 64, filtered | 0.56 ms | 0.95 ms | 1.50 ms |
 
 ## Two threads
 

@@ -10,6 +10,7 @@ namespace
 {
     constexpr std::uint32_t kStopAndPauseFrames = AudioMixer::kSampleRate / 200; // 5 ms
     constexpr float kHighestPitch = 8.0f;
+    constexpr float kHighestGain = 16.0f;
     constexpr std::uint32_t kSettingsGlideFrames = AudioMixer::kSampleRate / 100; // 10 ms
 
     struct SideGains
@@ -29,7 +30,7 @@ namespace
             sides.Left = std::min(1.0f, sides.Left * std::numbers::sqrt2_v<float>);
             sides.Right = std::min(1.0f, sides.Right * std::numbers::sqrt2_v<float>);
         }
-        const float level = std::max(0.0f, gain);
+        const float level = std::clamp(gain, 0.0f, kHighestGain);
         // The cosine of a quarter turn is a hair under zero in floating point.
         return { std::max(0.0f, sides.Left) * level, std::max(0.0f, sides.Right) * level };
     }
