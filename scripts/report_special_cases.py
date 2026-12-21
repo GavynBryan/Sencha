@@ -38,8 +38,8 @@ def line_of(text, offset):
     return text.count("\n", 0, offset) + 1
 
 
-def source_files(root):
-    out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", *TREES],
+def source_files(root, trees):
+    out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", *trees],
                          cwd=root, check=True, capture_output=True, text=True).stdout
     return [p for p in out.splitlines() if p.endswith((".h", ".cpp")) and os.path.exists(os.path.join(root, p))]
 
@@ -103,17 +103,18 @@ def main():
     parser.add_argument("base", nargs="?", help="ref to diff against")
     parser.add_argument("--all", action="store_true", help="list every occurrence in the tree")
     parser.add_argument("--root", default=root_default)
+    parser.add_argument("--trees", nargs="+", default=TREES, help="directories under --root to read")
     args = parser.parse_args()
     if not args.all and not args.base:
         parser.error("give a base ref, or --all")
 
-    files = source_files(args.root)
+    files = source_files(args.root, args.trees)
     texts = {}
     for path in files:
         with open(os.path.join(args.root, path), errors="ignore") as f:
             texts[path] = strip_comments_and_literals(f.read())
     base = None if args.all else merge_base(args.root, args.base)
-    touched = None if args.all else changed_lines(args.root, base)
+    touched = None if args.all else changed_lines(args.root, base, args.trees)
 
     def is_new(path, first, last=None):
         if touched is None:

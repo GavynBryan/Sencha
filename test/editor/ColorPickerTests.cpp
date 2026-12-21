@@ -22,10 +22,6 @@
 // through the property's own edit session: a drag previews, letting go is one
 // step, and closing in the middle puts back what was there.
 
-#ifndef SENCHA_EDITOR_UI_DIR
-#define SENCHA_EDITOR_UI_DIR "."
-#endif
-
 namespace
 {
 bool Near(double a, double b, double tolerance = 1e-3)
@@ -67,7 +63,7 @@ public:
     Harness()
         : Assets(Logging, Serializers, RuntimeAssets::ReferenceOnly{})
     {
-        MountEditorContent(SENCHA_EDITOR_UI_DIR, Assets, Logging, nullptr);
+        MountEditorContent(Assets, Logging);
         Ui = std::make_unique<UiService>(Logging, Assets.Assets, Assets.UiPackages, Assets.Fonts, nullptr, nullptr);
         Surface = Ui->CreateSurface("test", RenderExtent{ 1280, 720 });
         Picker = std::make_unique<ColorPicker>(*Ui, Surface);

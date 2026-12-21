@@ -2,7 +2,7 @@
 
 # Sencha SDK package config (engine-roadmap.md: SDK boundary, shipped). An out-of-tree
 # game project does find_package(Sencha) and gets the imported sencha::engine
-# target plus the sencha_game_module() helper, with no engine source present.
+# target plus the sencha_game_module() and game test helpers, with no engine source present.
 
 include(CMakeFindDependencyMacro)
 
@@ -12,6 +12,8 @@ find_dependency(SDL3 CONFIG)
 find_dependency(Vulkan)
 
 include("${CMAKE_CURRENT_LIST_DIR}/SenchaTargets.cmake")
+set_and_check(SENCHA_ENGINE_CONTENT_ROOT "@PACKAGE_CMAKE_INSTALL_DATADIR@/sencha/content")
+set_and_check(SENCHA_CODE_CHECKS_DIR "@PACKAGE_CMAKE_INSTALL_DATADIR@/sencha/code-checks")
 include("${CMAKE_CURRENT_LIST_DIR}/SenchaGameModule.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/SenchaShaders.cmake")
 

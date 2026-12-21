@@ -96,8 +96,7 @@
 22	editor/kyusu/src/app/KyusuApp.cpp	KyusuApp::OnPlatformEvent
 16	editor/kyusu/src/app/KyusuApp.cpp	KyusuApp::RegisterWorkspaceCommands
 26	editor/kyusu/src/app/SynthesizedInput.cpp	SynthesizedInput::Register
-24	editor/kyusu_batch/src/main.cpp	ParseOptions
-22	editor/kyusu_batch/src/main.cpp	main
+21	editor/kyusu_batch/src/main.cpp	main
 17	editor/kyusu_client/src/main.cpp	main
 19	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::BuildUi
 17	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::ProcessFrame

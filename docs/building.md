@@ -189,6 +189,11 @@ cmake -S ~/my-game -B ~/my-game/build -DCMAKE_PREFIX_PATH=/path/to/sencha-sdk
 cmake --build ~/my-game/build
 ```
 
+An installed editor finds its own UI, themes and meshes in `share/sencha/editor/`, and
+the engine's content in `share/sencha/content/`, beside its `bin/`. One built from
+source reads them from that source tree. `SENCHA_EDITOR_RESOURCES` and
+`SENCHA_ENGINE_CONTENT` name another copy of each.
+
 In-tree, `SENCHA_BUILD_TEMPLATES` names the templates built with the engine
 (all five by default), each writing `templates/<name>/build/game.so`. It is a
 cache variable: an existing build tree keeps its list until told otherwise.

@@ -142,9 +142,3 @@ sencha_warnings(level_editor)
 target_include_directories(level_editor PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/generated"
 )
-
-target_compile_definitions(level_editor PRIVATE
-    # Dev-time editor visual assets (e.g. camera.glb). Packaging will replace
-    # this with a resolved install path.
-    SENCHA_EDITOR_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/meshes"
-)

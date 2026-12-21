@@ -20,10 +20,6 @@
 #include <algorithm>
 #include <memory>
 
-#ifndef SENCHA_EDITOR_UI_DIR
-#define SENCHA_EDITOR_UI_DIR "."
-#endif
-
 namespace
 {
 constexpr std::string_view kAbility = R"({
@@ -39,7 +35,7 @@ public:
     Harness()
         : Assets(Logging, Serializers, RuntimeAssets::ReferenceOnly{})
     {
-        MountEditorContent(SENCHA_EDITOR_UI_DIR, Assets, Logging, nullptr);
+        MountEditorContent(Assets, Logging);
         Ui = std::make_unique<UiService>(Logging, Assets.Assets, Assets.UiPackages, Assets.Fonts, nullptr, nullptr);
         Surface = Ui->CreateSurface("test", RenderExtent{ 1280, 720 });
         Strip = std::make_unique<AbilityPhaseStrip>(*Ui);

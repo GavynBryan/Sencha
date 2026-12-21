@@ -1,3 +1,5 @@
+include("${CMAKE_CURRENT_LIST_DIR}/SenchaGameTests.cmake")
+
 # sencha_game_module(<target> [OUTPUT_NAME <name>] SOURCES <src>...
 #                    [INCLUDE_ROOT <dir>] [COMPONENT_HEADERS <header>...]
 #                    [API_HEADERS <header>...])

@@ -3,6 +3,7 @@
 #include "authoring/UiPreviewModel.h"
 #include "authoring/UiPreviewSession.h"
 #include "presenters/RowControls.h"
+#include "resources/EditorResources.h"
 
 #include <app/OptionsPage.h>
 #include <assets/runtime/RuntimeAssets.h>
@@ -62,7 +63,7 @@ public:
         : Assets(Logging, Serializers, RuntimeAssets::ReferenceOnly{})
     {
         Mount(std::string(SENCHA_REPO_ROOT) + "/engine/assets");
-        Mount(SENCHA_EDITOR_UI_DIR);
+        Mount(EditorUiDirectory().string());
         Ui = std::make_unique<UiService>(Logging, Assets.Assets, Assets.UiPackages,
                                          Assets.Fonts, nullptr, nullptr);
     }
@@ -205,5 +206,5 @@ TEST(UiPreviewModel, EveryShippedDocumentOpensAgainstItsSidecarWithNothingMissin
     for (const Shipped& s : shipped)
         check(std::filesystem::path(SENCHA_REPO_ROOT) / (std::string(".") + s.Source), s.Package);
     for (const Shipped& s : editorShipped)
-        check(std::filesystem::path(SENCHA_EDITOR_UI_DIR) / (std::string(".") + s.Source), s.Package);
+        check(EditorUiDirectory() / (std::string(".") + s.Source), s.Package);
 }
