@@ -1,0 +1,221 @@
+// The mixer turns voices into samples with no device, so every promise it makes is
+// checked on the numbers: level, side, speed, seams, fades and the ceiling.
+
+#include "../../engine/src/audio/mix/AudioMixer.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <vector>
+
+namespace
+{
+    constexpr std::uint32_t kRate = AudioMixer::kSampleRate;
+    constexpr std::size_t kDelay = PeakLimiter::kDelayFrames;
+
+    AudioClip Tone(float hertz, std::size_t frames, float level, std::uint32_t rate = kRate)
+    {
+        AudioClip clip{ .Samples = {}, .SampleRate = rate, .ChannelCount = 1 };
+        for (std::size_t frame = 0; frame < frames; ++frame)
+        {
+            const double turn = 2.0 * std::numbers::pi * hertz * static_cast<double>(frame) / rate;
+            clip.Samples.push_back(static_cast<std::int16_t>(std::lround(std::sin(turn) * level * 32767.0)));
+        }
+        return clip;
+    }
+
+    AudioClip Constant(std::size_t frames, float level, std::uint8_t channels = 1)
+    {
+        return { .Samples = std::vector<std::int16_t>(frames * channels, static_cast<std::int16_t>(level * 32768.0f)),
+                 .SampleRate = kRate,
+                 .ChannelCount = channels };
+    }
+
+    std::vector<float> RenderFrames(AudioMixer& mixer, std::size_t frames)
+    {
+        std::vector<float> stereo(frames * 2);
+        mixer.Render(stereo);
+        return stereo;
+    }
+
+    // What a listener gets on one side once the limiter's delay has passed.
+    std::vector<float> Side(const std::vector<float>& stereo, std::size_t side)
+    {
+        std::vector<float> samples;
+        for (std::size_t at = kDelay * 2 + side; at < stereo.size(); at += 2)
+            samples.push_back(stereo[at]);
+        return samples;
+    }
+
+    float Loudness(const std::vector<float>& samples)
+    {
+        double sum = 0.0;
+        for (const float sample : samples)
+            sum += static_cast<double>(sample) * sample;
+        return static_cast<float>(std::sqrt(sum / static_cast<double>(samples.size())));
+    }
+
+    float LargestStep(const std::vector<float>& samples)
+    {
+        float largest = 0.0f;
+        for (std::size_t at = 1; at < samples.size(); ++at)
+            largest = std::max(largest, std::abs(samples[at] - samples[at - 1]));
+        return largest;
+    }
+}
+
+TEST(AudioMixer, NothingPlayingIsSilence)
+{
+    AudioMixer mixer(4);
+    EXPECT_EQ(Loudness(RenderFrames(mixer, 256)), 0.0f);
+}
+
+TEST(AudioMixer, PanMovesASoundAcrossWithoutChangingHowLoudItIs)
+{
+    const AudioClip clip = Tone(440.0f, kRate, 0.5f);
+    for (const float pan : { -1.0f, -0.4f, 0.0f, 0.7f, 1.0f })
+    {
+        AudioMixer mixer(1);
+        ASSERT_TRUE(mixer.Start(0, clip, false, { .Pan = pan }));
+        const std::vector<float> mix = RenderFrames(mixer, 4800);
+        const float left = Loudness(Side(mix, 0));
+        const float right = Loudness(Side(mix, 1));
+        EXPECT_NEAR(std::hypot(left, right), 0.5f / std::numbers::sqrt2_v<float>, 0.005f) << pan;
+        EXPECT_EQ(pan < 0.0f, left > right + 1e-4f) << pan;
+        EXPECT_EQ(pan > 0.0f, right > left + 1e-4f) << pan;
+    }
+}
+
+TEST(AudioMixer, AStereoClipInTheMiddleComesOutAsItIs)
+{
+    AudioMixer mixer(1);
+    const AudioClip clip = Constant(kRate, 0.25f, 2);
+    ASSERT_TRUE(mixer.Start(0, clip, false, {}));
+    const std::vector<float> mix = RenderFrames(mixer, 512);
+    EXPECT_NEAR(Side(mix, 0).back(), 0.25f, 1e-4f);
+    EXPECT_NEAR(Side(mix, 1).back(), 0.25f, 1e-4f);
+}
+
+TEST(AudioMixer, AClipOfAnotherRateLastsAsLongAndPitchShortensIt)
+{
+    const AudioClip second = Tone(440.0f, 44100, 0.5f, 44100);
+    const auto framesUntilDone = [&](float pitch) {
+        AudioMixer mixer(1);
+        EXPECT_TRUE(mixer.Start(0, second, false, { .Pitch = pitch }));
+        std::uint32_t frames = 0;
+        for (; mixer.IsSounding(0) && frames < 3 * kRate; frames += 48)
+            (void)RenderFrames(mixer, 48);
+        return frames;
+    };
+    EXPECT_NEAR(framesUntilDone(1.0f), kRate, 96);
+    EXPECT_NEAR(framesUntilDone(2.0f), kRate / 2, 96);
+}
+
+TEST(AudioMixer, ALoopHasNoSeam)
+{
+    // A whole number of waves, so any step larger than the wave's own is the seam.
+    const AudioClip clip = Tone(480.0f, 1000, 0.5f);
+    for (const float pitch : { 1.0f, 0.77f, 1.31f })
+    {
+        AudioMixer mixer(1);
+        ASSERT_TRUE(mixer.Start(0, clip, true, { .Pan = -1.0f, .Pitch = pitch }));
+        const float steepest = 0.5f * 2.0f * std::numbers::pi_v<float> * 480.0f * pitch / kRate;
+        EXPECT_LT(LargestStep(Side(RenderFrames(mixer, 12000), 0)), steepest * 1.05f) << pitch;
+        EXPECT_TRUE(mixer.IsSounding(0));
+    }
+}
+
+TEST(AudioMixer, StoppingPausingAndTurningDownNeverClick)
+{
+    const AudioClip clip = Constant(kRate, 0.5f);
+    const auto largestStepAcross = [&](auto&& change) {
+        AudioMixer mixer(1);
+        EXPECT_TRUE(mixer.Start(0, clip, true, { .Pan = -1.0f }));
+        std::vector<float> mix = RenderFrames(mixer, 1000);
+        change(mixer);
+        const std::vector<float> after = RenderFrames(mixer, 1000);
+        mix.insert(mix.end(), after.begin(), after.end());
+        return LargestStep(Side(mix, 0));
+    };
+    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.Stop(0); }), 0.01f);
+    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.SetPaused(0, true); }), 0.01f);
+    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.Set(0, { .Gain = 0.0f, .Pan = -1.0f }); }), 0.01f);
+    EXPECT_LT(largestStepAcross([](AudioMixer& mixer) { mixer.Set(0, { .Pan = -1.0f, .LowPassHz = 300.0f }); }), 0.01f);
+}
+
+TEST(AudioMixer, AStoppedVoiceIsFreeWithinItsFadeAndAPausedOneResumesWhereItWas)
+{
+    AudioMixer mixer(1);
+    const AudioClip clip = Tone(440.0f, 2400, 0.5f);
+    ASSERT_TRUE(mixer.Start(0, clip, false, {}));
+    (void)RenderFrames(mixer, 1000);
+    mixer.SetPaused(0, true);
+    (void)RenderFrames(mixer, 10 * kRate);
+    ASSERT_TRUE(mixer.IsSounding(0)) << "a paused sound has not ended";
+    mixer.SetPaused(0, false);
+    (void)RenderFrames(mixer, 1000);
+    EXPECT_TRUE(mixer.IsSounding(0)) << "it went on from its place";
+    EXPECT_FALSE(mixer.Start(0, clip, false, {})) << "the voice is taken";
+
+    mixer.Stop(0);
+    (void)RenderFrames(mixer, kRate / 100);
+    EXPECT_FALSE(mixer.IsSounding(0));
+    EXPECT_TRUE(mixer.Start(0, clip, false, {}));
+}
+
+TEST(AudioMixer, AVoiceStoppedWhilePausedIsFreed)
+{
+    AudioMixer mixer(1);
+    const AudioClip clip = Constant(kRate, 0.5f);
+    ASSERT_TRUE(mixer.Start(0, clip, true, {}));
+    mixer.SetPaused(0, true);
+    (void)RenderFrames(mixer, 1000);
+    mixer.Stop(0);
+    (void)RenderFrames(mixer, 1);
+    EXPECT_FALSE(mixer.IsSounding(0));
+}
+
+TEST(AudioMixer, ALowPassDullsHighSoundAndKeepsLow)
+{
+    const auto loudnessOf = [](float hertz, float cutoff) {
+        AudioMixer mixer(1);
+        const AudioClip clip = Tone(hertz, kRate, 0.5f);
+        EXPECT_TRUE(mixer.Start(0, clip, true, { .LowPassHz = cutoff }));
+        return Loudness(Side(RenderFrames(mixer, kRate), 0));
+    };
+    EXPECT_NEAR(loudnessOf(100.0f, 1000.0f) / loudnessOf(100.0f, kUnfilteredHz), 1.0f, 0.02f);
+    // Three octaves over the cutoff at 12 dB an octave is a sixty-fourth.
+    EXPECT_NEAR(loudnessOf(8000.0f, 1000.0f) / loudnessOf(8000.0f, kUnfilteredHz), 1.0f / 64.0f, 0.005f);
+}
+
+TEST(AudioMixer, EveryVoiceAtFullStaysUnderTheCeiling)
+{
+    AudioMixer mixer(64);
+    const AudioClip clip = Tone(220.0f, kRate, 1.0f);
+    for (std::uint32_t voice = 0; voice < 64; ++voice)
+        ASSERT_TRUE(mixer.Start(voice, clip, true, {}));
+    for (const float sample : RenderFrames(mixer, kRate / 2))
+        ASSERT_LE(std::abs(sample), PeakLimiter::kCeiling + 1e-4f);
+}
+
+TEST(AudioMixer, HowTheDeviceCutsTheStreamUpChangesNothing)
+{
+    const AudioClip tone = Tone(440.0f, 3000, 0.9f, 44100);
+    const auto renderIn = [&](std::size_t block) {
+        AudioMixer mixer(2);
+        EXPECT_TRUE(mixer.Start(0, tone, true, { .Pitch = 1.3f }));
+        EXPECT_TRUE(mixer.Start(1, tone, false, { .Pan = 0.5f }));
+        std::vector<float> mix;
+        for (std::size_t done = 0; done < 9600; done += block)
+        {
+            if (done == 4800)
+                mixer.Set(0, { .Gain = 0.4f, .Pan = -0.8f, .LowPassHz = 700.0f });
+            const std::vector<float> part = RenderFrames(mixer, block);
+            mix.insert(mix.end(), part.begin(), part.end());
+        }
+        return mix;
+    };
+    EXPECT_EQ(renderIn(4800), renderIn(32));
+}
