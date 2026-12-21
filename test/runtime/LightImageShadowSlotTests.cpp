@@ -4,7 +4,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 // How the shadow arbiter serves lights carried through links: after every other light, out of what they leave.
@@ -38,13 +40,16 @@ PointShadowRequest OrdinaryPoint(std::uint32_t light, std::uint64_t stateHash = 
                                .Bounds = Sphere(Vec3d(2000.0f, 0.0f, 0.0f), 20.0f) };
 }
 
+// Its LightIndex is the light's number, as the one a view numbers its requests by would be.
 SpotShadowRequest Carried(std::uint32_t light, ShadowUpdatePolicy policy = ShadowUpdatePolicy::OnChange,
-                          const ApertureFrame& far = kHallEnd)
+                          const ApertureFrame& far = kHallEnd, std::uint32_t tileSize = 512)
 {
     const auto image = CarryLightThroughLink(RenderEntityKey{ .Entity = EntityId{ light, 1 } },
                                              MakePointGpuLight(kInFrontOfRoomEnd, PointOf()), Way(kRoomEnd, far),
-                                             LightShadowSettings{ .Policy = policy });
-    return *image->Shadow;
+                                             LightShadowSettings{ .TileSize = tileSize, .Policy = policy });
+    SpotShadowRequest request = *image->Shadow;
+    request.LightIndex = light;
+    return request;
 }
 
 std::vector<SpotShadowRequest> OrdinaryLights(std::uint32_t count, std::uint32_t tileSize = 512)
@@ -69,7 +74,7 @@ TEST(LightImageShadowSlots, AnImageTakesATileAndKeepsItWithoutDrawingAgain)
     residency.Update({}, {}, {}, kNoViewLimit, images);
     ASSERT_EQ(residency.LightImageGrants().size(), 1u);
     const SpotShadowGrant granted = residency.LightImageGrants()[0];
-    EXPECT_EQ(granted.LightIndex, 0u);
+    EXPECT_EQ(granted.LightIndex, 1u);
     ASSERT_EQ(residency.ScheduledViews().size(), 1u);
     EXPECT_TRUE(residency.ScheduledViews()[0].CarriedThrough.has_value());
     EXPECT_EQ(residency.FrameStats().LightImages.HeldRequests, 1u);
@@ -141,7 +146,7 @@ TEST(LightImageShadowSlots, ImagesGiveWayToOrdinaryLightsTheSameFrame)
     residency.Update(OrdinaryLights(kMaxSpotShadows - 1), {}, {}, kNoViewLimit, images);
     EXPECT_EQ(residency.Grants().size(), kMaxSpotShadows - 1);
     ASSERT_EQ(residency.LightImageGrants().size(), 1u);
-    EXPECT_EQ(residency.LightImageGrants()[0].LightIndex, 0u) << "the stronger image has the one slot left";
+    EXPECT_EQ(residency.LightImageGrants()[0].LightIndex, 101u) << "the stronger image has the one slot left";
     EXPECT_EQ(residency.FrameStats().LightImages.DeniedRequests, 1u);
 
     residency.Update(OrdinaryLights(kMaxSpotShadows), {}, {}, kNoViewLimit, images);
@@ -232,15 +237,15 @@ TEST(LightImageShadowSlots, ATileKeptForALightOutOfSightIsTakenOnlyAfterAWhile)
     ShadowResidency residency;
     residency.Update(OrdinaryLights(kMaxSpotShadows), {}, {}, kNoViewLimit);
     const std::vector images{ Carried(101) };
-    for (std::uint32_t frame = 1; frame < ShadowResidency::kStealOutscoredFrames; ++frame)
+    for (std::uint32_t frame = 1; frame < ShadowResidency::kUnrequestedFramesBeforeImageTakesSlot; ++frame)
     {
         residency.Update({}, {}, {}, kNoViewLimit, images);
         ASSERT_TRUE(residency.LightImageGrants().empty()) << frame;
-        ASSERT_EQ(residency.LiveSlotCount(), kMaxSpotShadows);
+        ASSERT_EQ(residency.LiveSpotSlotCount(), kMaxSpotShadows);
     }
     residency.Update({}, {}, {}, kNoViewLimit, images);
     EXPECT_EQ(residency.LightImageGrants().size(), 1u);
-    EXPECT_EQ(residency.LiveSlotCount(), kMaxSpotShadows - 1) << "one, not all of them";
+    EXPECT_EQ(residency.LiveSpotSlotCount(), kMaxSpotShadows - 1) << "one, not all of them";
 }
 
 TEST(LightImageShadowSlots, AViewThatFailedToRecordIsWithheldAndDrawnAgain)
@@ -253,4 +258,134 @@ TEST(LightImageShadowSlots, AViewThatFailedToRecordIsWithheldAndDrawnAgain)
     residency.Update({}, {}, {}, kNoViewLimit, images);
     EXPECT_EQ(residency.ScheduledViews().size(), 1u);
     EXPECT_EQ(residency.LightImageGrants().size(), 1u);
+}
+
+TEST(LightImageShadowSlots, AnImageIsGrantedNothingWithNoSlotsToSpend)
+{
+    ShadowResidency residency;
+    const std::vector images{ Carried(1) };
+    residency.Update({}, {}, {}, ShadowResidencyBudgets{ .MaxSlots = 0, .MaxViewsPerFrame = 0 }, images);
+    EXPECT_TRUE(residency.LightImageGrants().empty());
+    EXPECT_TRUE(residency.ScheduledViews().empty());
+    EXPECT_EQ(residency.LiveLightImageSlotCount(), 0u);
+    EXPECT_EQ(residency.FrameStats().LightImages.DeniedRequests, 1u);
+}
+
+// shadows.md, "Lights carried through links": the stats count tiles held, as the pools' do; the report of
+// the frame (LightImageShadowReport) counts the images drawn without a shadow.
+TEST(LightImageShadowSlots, AnImageHoldingATileNotYetDrawnCountsAsHeld)
+{
+    ShadowResidency residency;
+    const std::vector images{ Carried(1) };
+    residency.Update(std::vector{ Ordinary(1) }, {}, {}, ShadowResidencyBudgets{ .MaxViewsPerFrame = 1 }, images);
+    EXPECT_TRUE(residency.LightImageGrants().empty()) << "the one view went to the ordinary light";
+    EXPECT_EQ(residency.FrameStats().LightImages.HeldRequests, 1u);
+    EXPECT_EQ(residency.FrameStats().LightImages.DeniedRequests, 0u);
+}
+
+TEST(LightImageShadowSlots, InvalidateAllDrawsAnImagesTileAgainInPlace)
+{
+    ShadowResidency residency;
+    const std::vector images{ Carried(1, ShadowUpdatePolicy::Static) };
+    residency.Update({}, {}, {}, kNoViewLimit, images);
+    ASSERT_EQ(residency.LightImageGrants().size(), 1u);
+    const SpotShadowGrant granted = residency.LightImageGrants()[0];
+    residency.Update({}, {}, {}, kNoViewLimit, images);
+    ASSERT_TRUE(residency.ScheduledViews().empty()) << "a Static light is not drawn again of itself";
+
+    residency.InvalidateAll();
+    residency.Update({}, {}, {}, kNoViewLimit, images);
+    ASSERT_EQ(residency.ScheduledViews().size(), 1u);
+    EXPECT_EQ(residency.ScheduledViews()[0].SlotIndex, granted.SlotIndex);
+    ASSERT_EQ(residency.LightImageGrants().size(), 1u);
+    EXPECT_EQ(residency.LightImageGrants()[0].SlotIndex, granted.SlotIndex);
+}
+
+TEST(LightImageShadowSlots, ResetEmptiesTheImagesSlotsAndGivesBackTheirTiles)
+{
+    ShadowResidency residency;
+    residency.Update({}, {}, {}, kNoViewLimit, std::vector{ Carried(1), Carried(2) });
+    ASSERT_EQ(residency.LiveLightImageSlotCount(), 2u);
+
+    residency.Reset();
+    EXPECT_EQ(residency.LiveLightImageSlotCount(), 0u);
+    EXPECT_TRUE(residency.LightImageGrants().empty());
+    EXPECT_EQ(residency.SlotHighWater(), 0u);
+    EXPECT_EQ(residency.FrameStats().LightImages.HeldRequests, 0u);
+    EXPECT_FALSE(residency.HasOnChangeSlots());
+
+    residency.Update(OrdinaryLights(4, kSpotShadowAtlasExtent / 2), {}, {}, kNoViewLimit);
+    EXPECT_EQ(residency.Grants().size(), 4u) << "the atlas is whole again";
+}
+
+TEST(LightImageShadowSlots, AnImageTheAtlasHasNoRoomForLosesItsTileThoughSlotsRemain)
+{
+    ShadowResidency residency;
+    const std::vector images{ Carried(101) };
+    residency.Update({}, {}, {}, kNoViewLimit, images);
+    ASSERT_EQ(residency.LightImageGrants().size(), 1u);
+
+    residency.Update(OrdinaryLights(4, kSpotShadowAtlasExtent / 2), {}, {}, kNoViewLimit, images);
+    EXPECT_EQ(residency.Grants().size(), 4u);
+    EXPECT_TRUE(residency.LightImageGrants().empty());
+    EXPECT_EQ(residency.LiveLightImageSlotCount(), 0u);
+    EXPECT_LT(residency.LiveSpotSlotCount(), kMaxSpotShadows) << "it was the atlas that was full, not the slots";
+}
+
+// Three of the atlas's quarters are an ordinary light's each, and the fourth is filled by three images of half a
+// quarter and a fourth of a smaller one, so the last image, which asks for a quarter, gets the smallest tile.
+TEST(LightImageShadowSlots, AnImageGrantedASmallerTileDrawsAtItsSizeAndAsksForTheFullOneAgain)
+{
+    constexpr std::uint32_t kQuarter = kSpotShadowAtlasExtent / 2;
+    const auto asking = [](std::uint32_t light, std::uint32_t tileSize) {
+        return Carried(light, ShadowUpdatePolicy::OnChange, kHallEnd, tileSize);
+    };
+    const std::vector crowded{ asking(1, kQuarter / 2), asking(2, kQuarter / 2), asking(3, kQuarter / 2),
+                               asking(4, kSpotShadowMinTileExtent), asking(5, kQuarter) };
+    const auto tileOf = [](const ShadowResidency& residency, std::uint32_t light) {
+        for (const SpotShadowGrant& grant : residency.LightImageGrants())
+            if (grant.LightIndex == light)
+                return residency.SlotInfo(grant.SlotIndex).Allocation;
+        return ShadowAtlasAllocation{};
+    };
+
+    ShadowResidency residency;
+    residency.Update(OrdinaryLights(3, kQuarter), {}, {}, kNoViewLimit, crowded);
+    ASSERT_EQ(residency.LightImageGrants().size(), 5u);
+    const ShadowAtlasAllocation smaller = tileOf(residency, 5);
+    EXPECT_EQ(smaller.Size, kSpotShadowMinTileExtent);
+    const auto drawn = std::ranges::find_if(residency.ScheduledViews(), [&](const SpotShadowViewJob& view) {
+        return view.Allocation == smaller && view.CarriedThrough.has_value();
+    });
+    ASSERT_NE(drawn, residency.ScheduledViews().end()) << "drawn into the tile it got";
+    EXPECT_NEAR(residency.SlotRecord(drawn->SlotIndex).SamplingParams.X,
+                crowded[4].SamplingParams.X * static_cast<float>(kSpotShadowInnerExtent)
+                    / static_cast<float>(smaller.Size - 2u * kSpotShadowGuardTexels),
+                1.0e-6f)
+        << "its receiver's offset is in the texels it got";
+
+    residency.Update(OrdinaryLights(3, kQuarter), {}, {}, kNoViewLimit, crowded);
+    EXPECT_TRUE(residency.ScheduledViews().empty()) << "no room for more, so it stays as it was";
+    EXPECT_EQ(tileOf(residency, 5), smaller);
+
+    residency.Update(OrdinaryLights(3, kQuarter), {}, {}, kNoViewLimit, std::span(crowded).last(1));
+    ASSERT_EQ(residency.LightImageGrants().size(), 1u);
+    EXPECT_EQ(tileOf(residency, 5).Size, kQuarter) << "the others went, and it has the room it asked for";
+    ASSERT_EQ(residency.ScheduledViews().size(), 1u) << "its map is drawn again, where it now is";
+    EXPECT_EQ(residency.ScheduledViews()[0].Allocation, tileOf(residency, 5));
+}
+
+TEST(LightImageShadowSlots, ImagesTakeNoMoreViewsThanTheOrdinaryLightsLeaveWhateverTheReserve)
+{
+    ShadowResidency residency;
+    const std::vector ordinary{ Ordinary(1, ShadowUpdatePolicy::EveryFrame) };
+    const std::vector images{ Carried(1), Carried(2), Carried(3) };
+    residency.Update(ordinary, {}, {}, kNoViewLimit, images);
+    ASSERT_EQ(residency.LightImageGrants().size(), 3u);
+
+    const std::vector events{ MovedAt(kRoomEnd.Origin + kRoomEnd.Normal * 1.5f) };
+    const ShadowResidencyBudgets threeViews{ .MaxViewsPerFrame = 3, .MinInvalidatedViewsPerFrame = 5 };
+    residency.Update(ordinary, {}, events, threeViews, images);
+    EXPECT_EQ(residency.ScheduledViews().size(), 3u) << "the ordinary light's, and two of the three images'";
+    EXPECT_EQ(residency.LightImageGrants().size(), 3u) << "the one waiting serves its cached map";
 }

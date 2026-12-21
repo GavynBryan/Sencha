@@ -7,6 +7,7 @@
 #include <render/ShadowSlotPool.h>
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -18,14 +19,14 @@
 // frame. Deterministic and CPU-only: identical request/event sequences
 // produce identical slot assignment, atlas placement, and view schedules.
 //
-// Two pools with separate slot budgets share one per-frame view budget.
-// Spot slots hold atlas tiles and re-render as a single view. Point slots
-// hold one cube each; every face is an individual view for the clamp, and a
-// slot tracks the faces still pending so a budget-split render continues
-// where it left off. A point light stays ungranted until all six faces have
-// rendered at least once, and thereafter holds its grant through rotations
-// and re-renders: face age is bounded by the schedule, and a slightly stale
-// face beats a flickering shadow.
+// Two pools, spot and point, with separate slot budgets share one per-frame
+// view budget. Spot slots hold atlas tiles and re-render as a single view.
+// Point slots hold one cube each; every face is an individual view for the
+// clamp, and a slot tracks the faces still pending so a budget-split render
+// continues where it left off. A point light stays ungranted until all six
+// faces have rendered at least once, and thereafter holds its grant through
+// rotations and re-renders: face age is bounded by the schedule, and a
+// slightly stale face beats a flickering shadow.
 //
 // Scoring and hysteresis: a slot holder's score gets a fixed multiplier, and
 // a contender must outscore a holder for a fixed run of consecutive frames
@@ -58,6 +59,8 @@ class ShadowResidency
 public:
     static constexpr float kHolderScoreMultiplier = 1.25f;
     static constexpr std::uint32_t kStealOutscoredFrames = 30;
+    // How long an ordinary light must have gone unasked for before a carried light may take its slot.
+    static constexpr std::uint32_t kUnrequestedFramesBeforeImageTakesSlot = 30;
     static constexpr std::uint32_t kAllPointFacesMask =
         (1u << kPointShadowFaceCount) - 1u;
 
@@ -78,7 +81,7 @@ public:
     {
         return FramePointGrants;
     }
-    // LightIndex is the request's position in the update's light image requests.
+    // As Grants, for the update's light image requests.
     [[nodiscard]] std::span<const SpotShadowGrant> LightImageGrants() const { return FrameLightImageGrants; }
     [[nodiscard]] std::span<const SpotShadowViewJob> ScheduledViews() const { return FrameViews; }
     [[nodiscard]] std::span<const PointShadowFaceJob> ScheduledPointFaces() const
@@ -110,8 +113,7 @@ public:
     [[nodiscard]] std::uint32_t SlotHighWater() const;
     [[nodiscard]] std::uint32_t PointSlotHighWater() const;
     [[nodiscard]] bool HasOnChangeSlots() const;
-    // Without those of carried lights.
-    [[nodiscard]] std::uint32_t LiveSlotCount() const;
+    [[nodiscard]] std::uint32_t LiveSpotSlotCount() const;
     [[nodiscard]] std::uint32_t LivePointSlotCount() const;
     [[nodiscard]] std::uint32_t LiveLightImageSlotCount() const;
 
@@ -153,24 +155,31 @@ private:
     void BuildGrants(std::span<const SpotShadowRequest> requests,
                      std::span<const PointShadowRequest> pointRequests);
 
-    // Frees the carried lights' tiles while the pools allocate, as if there were none. Each slot still names its
-    // tile, and KeepLightImageSlots takes it back if it can.
+    // The carried lights' tiles are freed while the pools allocate, as if there were none, and each light takes its
+    // own back after them if it can. Each slot still names its tile in between.
     void SetAsideLightImageTiles();
     void UpdateLightImages(std::span<const SpotShadowRequest> requests,
                            std::span<const ShadowCasterEvent> events,
                            const ShadowResidencyBudgets& budgets);
-    void KeepLightImageSlots(std::span<const SpotShadowRequest> requests, std::uint32_t maxSlots);
-    [[nodiscard]] bool TakeBackLightImageTile(std::uint32_t slot, const SpotShadowRequest& request,
-                                              std::uint32_t maxSlots);
+    void TakeBackLightImageTiles(std::span<const SpotShadowRequest> requests, std::uint32_t maxSlots);
+    [[nodiscard]] bool TryTakeBackLightImageTile(std::uint32_t record, const SpotShadowRequest& request,
+                                                 std::uint32_t maxSlots);
+    void AskAgainForFullLightImageTile(std::uint32_t record, std::uint32_t tileSize);
     void InvalidateLightImages(std::span<const SpotShadowRequest> requests,
                                std::span<const ShadowCasterEvent> events);
     void GrantLightImageSlots(std::span<const SpotShadowRequest> requests, std::uint32_t maxSlots);
-    [[nodiscard]] ShadowAtlasAllocation MakeRoomForLightImage(std::uint32_t tileSize, std::uint32_t maxSlots);
+    [[nodiscard]] ShadowAtlasAllocation AllocateLightImageTile(std::uint32_t tileSize, std::uint32_t maxSlots);
     [[nodiscard]] bool ReleaseLongUnrequestedSlot();
     void ScheduleLightImageViews(std::span<const SpotShadowRequest> requests,
                                  const ShadowResidencyBudgets& budgets);
+
     // A spot record is held by a slot of the spot pool or by a carried light's, never by both.
     [[nodiscard]] bool IsRecordFree(std::uint32_t record) const;
+    [[nodiscard]] std::optional<std::uint32_t> FirstFreeSpotRecord() const;
+    [[nodiscard]] std::uint32_t LiveSpotRecordCount() const;
+    [[nodiscard]] const ShadowSlotState& SlotHoldingRecord(std::uint32_t record) const;
+    [[nodiscard]] ShadowSlotState& SlotHoldingRecord(std::uint32_t record);
+    [[nodiscard]] const ShadowAtlasAllocation& TileHoldingRecord(std::uint32_t record) const;
 
     void AcquireSlot(ShadowSlotState& slot, const SpotShadowRequest& request,
                      std::uint32_t requestIndex,
@@ -193,7 +202,8 @@ private:
     // Carried lights' slots, in the same spot records as Slots.
     ShadowSlotState LightImageSlots[kMaxSpotShadows];
     ShadowAtlasAllocation LightImageTiles[kMaxSpotShadows];
-    std::uint32_t LightImageTileSizesAsked[kMaxSpotShadows] = {};
+    // What each asked for, before any downgrade.
+    std::uint32_t LightImageRequestedTileSizes[kMaxSpotShadows] = {};
     SpotShadowView SpotRendered[kMaxSpotShadows];
     PointShadowView PointRendered[kMaxPointShadows];
     ShadowAtlasAllocator Atlas;

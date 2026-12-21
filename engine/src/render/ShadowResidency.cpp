@@ -1,5 +1,7 @@
 #include <render/ShadowResidency.h>
 
+#include "SpotTileSchedule.h"
+
 #include <core/hash/Fnv1a.h>
 
 #include <algorithm>
@@ -8,19 +10,6 @@ namespace
 {
 // A spot tile renders as one sub-view: bit 0.
 constexpr std::uint32_t kSpotAllSubViewsMask = 0x1u;
-
-// What each pool's schedule hook needs, threaded as the descriptor's self
-// (the hooks are capture-free function pointers). Budget accounting stays
-// with the scheduler; the hooks only emit the job and stamp the slot.
-struct SpotScheduleContext
-{
-    std::span<const SpotShadowRequest> Requests;
-    const ShadowSlotState* SlotsBase = nullptr;
-    const ShadowAtlasAllocation* Allocations = nullptr;
-    SpotShadowView* Rendered = nullptr;
-    std::vector<SpotShadowViewJob>* Views = nullptr;
-    std::uint32_t FrameNumber = 0;
-};
 
 bool SpotEligible(const void* selfErased, const ShadowSlotState& slot)
 {
@@ -59,19 +48,6 @@ void ScheduleSpotSubView(void* selfErased, ShadowSlotState& slot, std::uint32_t)
     slot.Invalid = false;
     slot.ScheduledThisFrame = true;
     slot.LastRenderedFrame = self->FrameNumber;
-}
-
-ShadowSlotPool SpotTilePool(std::span<ShadowSlotState> slots, SpotScheduleContext& context)
-{
-    return ShadowSlotPool{
-        .Slots = slots,
-        .AllSubViewsMask = kSpotAllSubViewsMask,
-        .BurstRespectsReserve = false,
-        .EveryFrameSkipsScheduled = true,
-        .Eligible = &SpotEligible,
-        .ScheduleSubView = &ScheduleSpotSubView,
-        .Self = &context,
-    };
 }
 
 struct PointScheduleContext
@@ -142,6 +118,19 @@ bool IsPointSampledFromCache(const ShadowSlotState& slot)
     return stats;
 }
 } // namespace
+
+ShadowSlotPool SpotTilePool(std::span<ShadowSlotState> slots, SpotScheduleContext& context)
+{
+    return ShadowSlotPool{
+        .Slots = slots,
+        .AllSubViewsMask = kSpotAllSubViewsMask,
+        .BurstRespectsReserve = false,
+        .EveryFrameSkipsScheduled = true,
+        .Eligible = &SpotEligible,
+        .ScheduleSubView = &ScheduleSpotSubView,
+        .Self = &context,
+    };
+}
 
 std::uint64_t HashSpotShadowState(const SpotShadowView& view, std::uint32_t tileSize)
 {
@@ -316,7 +305,7 @@ void ShadowResidency::GrantFreeSlots(std::span<const SpotShadowRequest> requests
          requestIndex < static_cast<std::uint32_t>(requests.size());
          ++requestIndex)
     {
-        if (LiveSlotCount() >= maxSlots)
+        if (LiveSpotSlotCount() >= maxSlots)
             return;
         if (IsRequestGranted(requestIndex))
             continue;
@@ -494,164 +483,24 @@ void ShadowResidency::AcquirePointSlot(ShadowSlotState& slot,
     MarkPointInvalid(slot);
 }
 
-void ShadowResidency::SetAsideLightImageTiles()
-{
-    for (std::uint32_t slot = 0; slot < kMaxSpotShadows; ++slot)
-        if (LightImageSlots[slot].Live)
-            Atlas.Free(LightImageTiles[slot]);
-}
-
-void ShadowResidency::UpdateLightImages(std::span<const SpotShadowRequest> requests,
-                                        std::span<const ShadowCasterEvent> events,
-                                        const ShadowResidencyBudgets& budgets)
-{
-    if (requests.empty() && LiveLightImageSlotCount() == 0)
-        return;
-    const std::uint32_t maxSlots = std::min(budgets.MaxSlots, kMaxSpotShadows);
-    KeepLightImageSlots(requests, maxSlots);
-    InvalidateLightImages(requests, events);
-    GrantLightImageSlots(requests, maxSlots);
-    ScheduleLightImageViews(requests, budgets);
-    for (std::uint32_t slot = 0; slot < kMaxSpotShadows; ++slot)
-        if (LightImageSlots[slot].Live && LightImageSlots[slot].EverRendered)
-            FrameLightImageGrants.push_back(
-                SpotShadowGrant{ .LightIndex = LightImageSlots[slot].RequestIndex, .SlotIndex = slot });
-}
-
-void ShadowResidency::KeepLightImageSlots(std::span<const SpotShadowRequest> requests, std::uint32_t maxSlots)
-{
-    // Requests come strongest first, so the weakest lose their tiles when there is no room for all.
-    ShadowSlotState previous[kMaxSpotShadows];
-    std::ranges::copy(LightImageSlots, previous);
-    std::ranges::fill(LightImageSlots, ShadowSlotState{});
-    for (std::uint32_t requestIndex = 0; requestIndex < static_cast<std::uint32_t>(requests.size()); ++requestIndex)
-    {
-        const SpotShadowRequest& request = requests[requestIndex];
-        const auto held = std::ranges::find_if(
-            previous, [&](const ShadowSlotState& slot) { return slot.Live && slot.Owner == request.Key; });
-        if (held == std::end(previous))
-            continue;
-        const auto slot = static_cast<std::uint32_t>(held - previous);
-        if (!TakeBackLightImageTile(slot, request, maxSlots))
-            continue;
-        ShadowSlotState& kept = LightImageSlots[slot];
-        kept = *held;
-        kept.RequestIndex = requestIndex;
-        kept.Policy = request.Policy;
-        kept.ScheduledThisFrame = false;
-    }
-}
-
-bool ShadowResidency::TakeBackLightImageTile(std::uint32_t slot, const SpotShadowRequest& request,
-                                             std::uint32_t maxSlots)
-{
-    return IsRecordFree(slot) && LiveSlotCount() + LiveLightImageSlotCount() < maxSlots
-        && LightImageTileSizesAsked[slot] == request.TileSize && Atlas.Reallocate(LightImageTiles[slot]);
-}
-
-void ShadowResidency::InvalidateLightImages(std::span<const SpotShadowRequest> requests,
-                                            std::span<const ShadowCasterEvent> events)
-{
-    for (ShadowSlotState& slot : LightImageSlots)
-    {
-        if (!slot.Live || slot.Policy == ShadowUpdatePolicy::EveryFrame)
-            continue;
-        const SpotShadowRequest& request = requests[slot.RequestIndex];
-        // A Static light's image too: its map is of one placing of the link, which is not the light's doing.
-        if (slot.StateHash != request.StateHash)
-            MarkInvalid(slot);
-        if (slot.Policy != ShadowUpdatePolicy::OnChange || slot.Invalid || events.empty()
-            || !request.CarriedThrough.has_value())
-            continue;
-        const LightImageCasterFilter filter(request.ViewProjection, *request.CarriedThrough);
-        if (std::ranges::any_of(events, [&](const ShadowCasterEvent& event) { return filter.MayCast(event.Bounds); }))
-            MarkInvalid(slot);
-    }
-}
-
-void ShadowResidency::GrantLightImageSlots(std::span<const SpotShadowRequest> requests, std::uint32_t maxSlots)
-{
-    for (std::uint32_t requestIndex = 0; requestIndex < static_cast<std::uint32_t>(requests.size()); ++requestIndex)
-    {
-        if (IsShadowRequestGranted(std::span<const ShadowSlotState>(LightImageSlots), requestIndex))
-            continue;
-        const SpotShadowRequest& request = requests[requestIndex];
-        const ShadowAtlasAllocation tile = MakeRoomForLightImage(request.TileSize, maxSlots);
-        if (!tile.IsValid())
-            return; // no room for this one, and none for a weaker
-        std::uint32_t record = 0;
-        while (!IsRecordFree(record))
-            ++record;
-        LightImageTiles[record] = tile;
-        LightImageTileSizesAsked[record] = request.TileSize;
-        SpotRendered[record] = {};
-        ShadowSlotState& slot = LightImageSlots[record];
-        slot = ShadowSlotState{ .Live = true,
-                                .Owner = request.Key,
-                                .Policy = request.Policy,
-                                .StateHash = request.StateHash,
-                                .AcquiredFrame = FrameNumber,
-                                .RequestIndex = requestIndex };
-        MarkInvalid(slot);
-    }
-}
-
-ShadowAtlasAllocation ShadowResidency::MakeRoomForLightImage(std::uint32_t tileSize, std::uint32_t maxSlots)
-{
-    do
-    {
-        if (LiveSlotCount() + LiveLightImageSlotCount() >= maxSlots)
-            continue;
-        const ShadowAtlasAllocation tile = AllocateWithDowngrade(tileSize);
-        if (tile.IsValid())
-            return tile;
-    } while (ReleaseLongUnrequestedSlot());
-    return {};
-}
-
-bool ShadowResidency::ReleaseLongUnrequestedSlot()
-{
-    ShadowSlotState* longest = nullptr;
-    for (ShadowSlotState& slot : Slots)
-    {
-        if (!slot.Live || FrameNumber - slot.LastRequestedFrame < kStealOutscoredFrames)
-            continue;
-        if (longest == nullptr || slot.LastRequestedFrame < longest->LastRequestedFrame)
-            longest = &slot;
-    }
-    if (longest == nullptr)
-        return false;
-    ReleaseSlot(*longest);
-    return true;
-}
-
-void ShadowResidency::ScheduleLightImageViews(std::span<const SpotShadowRequest> requests,
-                                              const ShadowResidencyBudgets& budgets)
-{
-    // Zero lifts the clamp, so it cannot stand for no views left.
-    std::uint32_t views = 0;
-    if (budgets.MaxViewsPerFrame != 0)
-    {
-        const auto taken = static_cast<std::uint32_t>(FrameViews.size() + FramePointFaces.size());
-        if (taken >= budgets.MaxViewsPerFrame)
-            return;
-        views = budgets.MaxViewsPerFrame - taken;
-    }
-    SpotScheduleContext context{
-        .Requests = requests,
-        .SlotsBase = LightImageSlots,
-        .Allocations = LightImageTiles,
-        .Rendered = SpotRendered,
-        .Views = &FrameViews,
-        .FrameNumber = FrameNumber,
-    };
-    ShadowSlotPool pool = SpotTilePool(LightImageSlots, context);
-    ScheduleShadowSubViews(std::span(&pool, 1), views, budgets.MinInvalidatedViewsPerFrame);
-}
-
 bool ShadowResidency::IsRecordFree(std::uint32_t record) const
 {
     return !Slots[record].Live && !LightImageSlots[record].Live;
+}
+
+const ShadowSlotState& ShadowResidency::SlotHoldingRecord(std::uint32_t record) const
+{
+    return LightImageSlots[record].Live ? LightImageSlots[record] : Slots[record];
+}
+
+ShadowSlotState& ShadowResidency::SlotHoldingRecord(std::uint32_t record)
+{
+    return LightImageSlots[record].Live ? LightImageSlots[record] : Slots[record];
+}
+
+const ShadowAtlasAllocation& ShadowResidency::TileHoldingRecord(std::uint32_t record) const
+{
+    return LightImageSlots[record].Live ? LightImageTiles[record] : SpotAllocations[record];
 }
 
 void ShadowResidency::ReleaseSlot(ShadowSlotState& slot)
@@ -730,12 +579,11 @@ SpotShadowSlotInfo ShadowResidency::SlotInfo(std::uint32_t slot) const
 {
     if (slot >= kMaxSpotShadows)
         return {};
-    const bool carried = LightImageSlots[slot].Live;
-    const ShadowSlotState& state = carried ? LightImageSlots[slot] : Slots[slot];
+    const ShadowSlotState& state = SlotHoldingRecord(slot);
     return SpotShadowSlotInfo{
         .Live = state.Live,
         .Owner = state.Owner,
-        .Allocation = carried ? LightImageTiles[slot] : SpotAllocations[slot],
+        .Allocation = TileHoldingRecord(slot),
         .Policy = state.Policy,
         .EverRendered = state.EverRendered,
         .Invalid = state.Invalid,
@@ -783,7 +631,7 @@ bool ShadowResidency::HasOnChangeSlots() const
         || HasOnChangeShadowSlots(std::span<const ShadowSlotState>(LightImageSlots));
 }
 
-std::uint32_t ShadowResidency::LiveSlotCount() const
+std::uint32_t ShadowResidency::LiveSpotSlotCount() const
 {
     return LiveShadowSlotCount(std::span<const ShadowSlotState>(Slots));
 }
@@ -830,7 +678,7 @@ void ShadowResidency::MarkViewFailed(std::uint32_t slot)
 {
     if (slot >= kMaxSpotShadows || IsRecordFree(slot))
         return;
-    ShadowSlotState& state = LightImageSlots[slot].Live ? LightImageSlots[slot] : Slots[slot];
+    ShadowSlotState& state = SlotHoldingRecord(slot);
     state.EverRendered = false;
     MarkInvalid(state);
     const auto isForSlot = [slot](const SpotShadowGrant& grant) { return grant.SlotIndex == slot; };
