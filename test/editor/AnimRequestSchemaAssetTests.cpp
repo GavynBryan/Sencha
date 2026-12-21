@@ -1,3 +1,4 @@
+#include <core/assets/LooseFile.h>
 #include <anim/AnimRequestSchema.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
@@ -16,8 +17,8 @@ TEST(AnimRequestSchemaAsset, HeadlessRuntimeLoadsThroughRegisteredDataAssetPipel
     record.Type = AssetType::Data;
     record.SourceKind = AssetSourceKind::File;
     record.Path = path;
-    record.FilePath = (std::filesystem::path(SENCHA_REPO_ROOT)
-        / "test/fixtures/content/assets/animation/requests.sdata").generic_string();
+    record.Content = LooseFile((std::filesystem::path(SENCHA_REPO_ROOT)
+        / "test/fixtures/content/assets/animation/requests.sdata").generic_string());
     ASSERT_TRUE(assets.Registry.Register(record));
     auto lease = assets.Assets.LoadLease(path, AssetType::Data);
     ASSERT_TRUE(lease);

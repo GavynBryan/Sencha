@@ -3,6 +3,7 @@
 
 #include "CapturedLog.h"
 
+#include <core/assets/LooseFile.h>
 #include <abilities/AbilityRegistry.h>
 #include <abilities/AbilityRequestQueue.h>
 #include <app/GameContexts.h>
@@ -93,7 +94,7 @@ namespace
             EXPECT_TRUE(Assets.Registry.Register(AssetRecord{ .Type = AssetType::Data,
                                                               .SourceKind = AssetSourceKind::File,
                                                               .Path = std::string(kTablePath),
-                                                              .FilePath = TableFile.generic_string() }));
+                                                              .Content = LooseFile(TableFile.generic_string()) }));
 
             Entities.RegisterComponent<DecisionAgent>();
             Entities.RegisterComponent<ObservationMemory>();
@@ -135,7 +136,7 @@ namespace
             EXPECT_TRUE(Assets.Registry.Register(AssetRecord{ .Type = AssetType::Data,
                                                               .SourceKind = AssetSourceKind::File,
                                                               .Path = std::string(kPlacePath),
-                                                              .FilePath = PlaceFile.generic_string() }));
+                                                              .Content = LooseFile(PlaceFile.generic_string()) }));
             Profile.Options[0].Position = std::string(kPlacePath);
             Profile.Options[0].ReplaceOnArrival = true;
             PlaceRuntime.emplace(PlaceSchema);

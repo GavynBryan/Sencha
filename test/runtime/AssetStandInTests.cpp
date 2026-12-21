@@ -1,3 +1,4 @@
+#include <core/assets/LooseFile.h>
 #include <anim/AnimationClipCache.h>
 #include <assets/animation/AnimationClipAssetLoader.h>
 #include <assets/material/MaterialAssetLoader.h>
@@ -79,7 +80,7 @@ struct StandInHarness
         ASSERT_TRUE(Registry.Register(AssetRecord{ .Type = AssetType::Material,
                                                    .SourceKind = AssetSourceKind::File,
                                                    .Path = path,
-                                                   .FilePath = file.generic_string() }));
+                                                   .Content = LooseFile(file.generic_string()) }));
     }
 
     const Material* MaterialOf(const AssetLease& lease) const
@@ -98,7 +99,7 @@ struct StandInHarness
     bool Reload(const std::string& path)
     {
         const AssetRecord* record = Registry.FindByPath(path);
-        return record != nullptr && Assets.Reload(Loader.LoadStaged(*record, Assets.DefaultSource(), AssetPathsById{}));
+        return record != nullptr && Assets.Reload(Loader.LoadStaged(*record, AssetPathsById{}));
     }
 
     // Stages every retry on the task lane and commits it at the drain.
@@ -362,7 +363,7 @@ TEST(AssetRegistryRevision, MovesOnlyWhenARecordIsAddedDroppedOrRebound)
     const AssetRecord record{ .Type = AssetType::Material,
                               .SourceKind = AssetSourceKind::File,
                               .Path = "asset://materials/a.smat",
-                              .FilePath = "a.smat" };
+                              .Content = LooseFile("a.smat") };
 
     std::uint64_t revision = registry.Revision();
     ASSERT_TRUE(registry.Register(record));

@@ -1,3 +1,5 @@
+#include "support/MemoryContent.h"
+#include <core/assets/LooseFile.h>
 #include <assets/audio_clip/AudioClipAssetLoader.h>
 #include <assets/audio_clip/AudioClipFormat.h>
 #include <assets/audio_clip/AudioClipSerializer.h>
@@ -6,7 +8,7 @@
 #include <assets/runtime/AssetSystem.h>
 #include <assets/runtime/RegisterAssetKind.h>
 #include <core/assets/AssetLease.h>
-#include <core/assets/AssetSource.h>
+#include <core/assets/AssetContent.h>
 #include <core/logging/LoggingProvider.h>
 
 #ifdef SENCHA_ENABLE_COOK
@@ -21,7 +23,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <map>
 #include <random>
 #include <string>
 #include <vector>
@@ -64,34 +65,14 @@ namespace
         return out;
     }
 
-    class MemoryAssetSource final : public IAssetSource
-    {
-    public:
-        bool ReadBytes(std::string_view filePath, std::vector<std::byte>& out) override
-        {
-            auto it = Files.find(std::string(filePath));
-            if (it == Files.end())
-                return false;
-            out = it->second;
-            return true;
-        }
-
-        void Add(std::string_view path, std::vector<std::byte> bytes)
-        {
-            Files[std::string(path)] = std::move(bytes);
-        }
-
-    private:
-        std::map<std::string, std::vector<std::byte>> Files;
-    };
-
-    AssetRecord MakeAudioRecord(std::string_view path)
+    AssetRecord MakeAudioRecord(std::string_view path,
+                                std::shared_ptr<const IAssetContent> content = nullptr)
     {
         return AssetRecord{
             .Type = AssetType::Audio,
             .SourceKind = AssetSourceKind::File,
             .Path = std::string(path),
-            .FilePath = std::string(path),
+            .Content = std::move(content),
         };
     }
 } // namespace
@@ -234,10 +215,8 @@ TEST(AudioClipAssetLoaderStaged, SniffsSclipOverExtensionAndCommits)
     std::vector<std::byte> sclipBytes;
     ASSERT_TRUE(WriteSclipToBytes(clip, sclipBytes));
 
-    MemoryAssetSource source;
-    source.Add("asset://audio/cooked.wav", std::move(sclipBytes));
-
-    AssetStaging staging = loader.LoadStaged(MakeAudioRecord("asset://audio/cooked.wav"), source, AssetPathsById{});
+    AssetStaging staging = loader.LoadStaged(
+        MakeAudioRecord("asset://audio/cooked.wav", MemoryContent(std::move(sclipBytes))), AssetPathsById{});
     ASSERT_TRUE(staging.IsValid()) << staging.Error;
 
     AudioClipHandle handle = loader.CommitTyped(std::move(staging));
@@ -258,10 +237,8 @@ TEST(AudioClipAssetLoaderStaged, LooseWavBytesStageThroughTheFallback)
     AudioClipAssetLoader loader(logging, nullptr);
 
     std::vector<int16_t> samples(48, 1234);
-    MemoryAssetSource source;
-    source.Add("asset://audio/loose.wav", MakeWavBytes(44100, 2, samples));
-
-    AssetStaging staging = loader.LoadStaged(MakeAudioRecord("asset://audio/loose.wav"), source, AssetPathsById{});
+    AssetStaging staging = loader.LoadStaged(
+        MakeAudioRecord("asset://audio/loose.wav", MemoryContent(MakeWavBytes(44100, 2, samples))), AssetPathsById{});
     ASSERT_TRUE(staging.IsValid()) << staging.Error;
 
     const auto* clip = std::any_cast<AudioClip>(&staging.Payload);
@@ -278,11 +255,8 @@ TEST(AudioClipAssetLoaderStaged, MalformedBytesFailStagingWithError)
     LoggingProvider logging;
     AudioClipAssetLoader loader(logging, nullptr);
 
-    MemoryAssetSource source;
-    source.Add("asset://audio/garbage.wav", MakeWavBytes(44100, 1, { 1, 2, 3, 4 }));
-
     // Missing source.
-    AssetStaging missing = loader.LoadStaged(MakeAudioRecord("asset://audio/absent.wav"), source, AssetPathsById{});
+    AssetStaging missing = loader.LoadStaged(MakeAudioRecord("asset://audio/absent.wav"), AssetPathsById{});
     EXPECT_FALSE(missing.IsValid());
 
     // Corrupt .sclip: truncated past the magic.
@@ -290,9 +264,9 @@ TEST(AudioClipAssetLoaderStaged, MalformedBytesFailStagingWithError)
     std::vector<std::byte> torn;
     ASSERT_TRUE(WriteSclipToBytes(clip, torn));
     torn.resize(torn.size() - 1);
-    source.Add("asset://audio/torn.sclip", std::move(torn));
 
-    AssetStaging staging = loader.LoadStaged(MakeAudioRecord("asset://audio/torn.sclip"), source, AssetPathsById{});
+    AssetStaging staging = loader.LoadStaged(
+        MakeAudioRecord("asset://audio/torn.sclip", MemoryContent(std::move(torn))), AssetPathsById{});
     EXPECT_FALSE(staging.IsValid());
     EXPECT_NE(staging.Error.find("sclip"), std::string::npos);
 }
@@ -335,7 +309,7 @@ namespace
                 .Type = AssetType::Audio,
                 .SourceKind = AssetSourceKind::File,
                 .Path = Path,
-                .FilePath = File.generic_string(),
+                .Content = LooseFile(File.generic_string()),
             }));
         }
 
@@ -401,7 +375,7 @@ TEST(AssetSystemAudio, WrongTypeAndMissingRecordFailCleanly)
         .Type = AssetType::Material,
         .SourceKind = AssetSourceKind::File,
         .Path = "asset://materials/red.smat",
-        .FilePath = "red.smat",
+        .Content = LooseFile("red.smat"),
     }));
     EXPECT_FALSE(assets.LoadLease("asset://materials/red.smat", AssetType::Audio).IsValid());
 }
@@ -465,12 +439,11 @@ TEST(AudioClipImport, WavCooksToSclipEndToEnd)
     const AssetRecord* record = registry.FindByPath("asset://audio/blip.wav");
     ASSERT_NE(record, nullptr);
     EXPECT_EQ(record->Type, AssetType::Audio);
-    EXPECT_TRUE(record->FilePath.ends_with(".cooked/audio/blip.wav.sclip"));
+    EXPECT_TRUE(LooseFileOf(*record).generic_string().ends_with(".cooked/audio/blip.wav.sclip"));
 
     // The artifact is a well-formed .sclip carrying the source PCM exactly.
-    FileAssetSource files;
     std::vector<std::byte> bytes;
-    ASSERT_TRUE(files.ReadBytes(record->FilePath, bytes));
+    ASSERT_TRUE(ReadAssetBytes(*record, bytes));
     ASSERT_TRUE(LooksLikeSclip(bytes.data(), bytes.size()));
 
     AudioClip cooked;
@@ -510,9 +483,8 @@ TEST(AudioClipImport, OggDecodesThroughStbVorbis)
     ASSERT_NE(record, nullptr);
     EXPECT_EQ(record->Type, AssetType::Audio);
 
-    FileAssetSource files;
     std::vector<std::byte> bytes;
-    ASSERT_TRUE(files.ReadBytes(record->FilePath, bytes));
+    ASSERT_TRUE(ReadAssetBytes(*record, bytes));
 
     AudioClip cooked;
     std::string error;

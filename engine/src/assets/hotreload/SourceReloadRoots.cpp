@@ -6,6 +6,7 @@
 #include <assets/hotreload/AssetSourceWatcher.h>
 #include <assets/runtime/EngineContentRoot.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -67,7 +68,7 @@ void SourceReloadRoots::AddRoot(std::string root, std::vector<std::string> exten
     });
     entry->Watcher.Initialize();
     entry->Reloader.SetHostHeld([this](const AssetRecord& record) {
-        return HeldFilter && HeldFilter(std::filesystem::path(record.FilePath));
+        return HeldFilter && HeldFilter(LooseFileOf(record));
     });
     Roots.push_back(std::move(entry));
 }

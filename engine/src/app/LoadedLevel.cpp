@@ -12,6 +12,7 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetLease.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 #include <core/config/EngineConfig.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/Logger.h>
@@ -146,7 +147,7 @@ std::string LoadedLevel::CookedRoot() const
     const std::span<const ContentRootPaths> roots = Content.Roots();
     if (roots.empty())
         return std::string(".cooked");
-    return roots.front().Cooked.string();
+    return roots.back().Cooked.string();
 }
 
 bool LoadedLevel::IsLoaded() const
@@ -346,7 +347,7 @@ ConsoleResult LoadedLevel::LoadScene(std::string_view mapName)
                      + "'; cook the level first");
         return result;
     }
-    const std::string sceneFilePath = sceneRecord->FilePath;
+    const std::string sceneFilePath = LooseFileOf(*sceneRecord).string();
 
     // Warm the scene's dependency table before the load; a metadata read that
     // fails leaves the slower resolve-on-import fallback, not an error.
@@ -434,7 +435,7 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
     RuntimeAssets& assets = Content.Assets();
     const std::string authoredRoot =
         Content.Roots().empty() ? std::string(".")
-                                : Content.Roots().front().Authored.string();
+                                : Content.Roots().back().Authored.string();
     const EngineRuntimeConfig& runtimeConfig = Host.Config().Runtime;
     const LevelReference level{ .Kind = LevelKind::World, .Name = std::string(worldName) };
 

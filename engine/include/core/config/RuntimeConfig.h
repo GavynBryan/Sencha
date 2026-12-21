@@ -88,8 +88,8 @@ struct EngineRuntimeConfig
     // directory. Each root's `.cooked` sibling is its cook cache; a root names
     // the authored directory and the pair is mounted together.
     //
-    // Ordered: a path registered by an earlier root is not replaced by a later
-    // one, so the first root that claims a virtual path owns it.
+    // Ordered: what a later root holds replaces what an earlier one holds under
+    // the same path. The engine's own content mounts before them all.
     std::vector<std::string> ContentRoots{ "assets" };
 
     // Empty keeps saves in memory for the session: docs/gameplay/saves.md, "The file".

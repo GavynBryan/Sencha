@@ -18,8 +18,7 @@ SceneAssetLoader::SceneAssetLoader(LoggingProvider& logging,
 {
 }
 
-AssetStaging SceneAssetLoader::LoadStaged(const AssetRecord& record, IAssetSource& source,
-                                          const AssetPathsById&)
+AssetStaging SceneAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
 {
     AssetStaging staging;
     staging.Record = record;
@@ -33,7 +32,7 @@ AssetStaging SceneAssetLoader::LoadStaged(const AssetRecord& record, IAssetSourc
     }
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(source, record, bytes))
+    if (!ReadAssetBytes(record, bytes))
     {
         staging.Error = std::format("could not read scene source for '{}'", record.Path);
         return staging;

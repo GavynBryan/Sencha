@@ -179,7 +179,7 @@ The current movement stack already contains useful pieces, but its state model i
 The asset pipeline has a sound lower half:
 
 - `AssetRegistry`, `AssetRef`, `AssetId`, paths, and content hashes provide identity.
-- `IAssetSource` isolates byte acquisition.
+- `IAssetContent` isolates byte acquisition.
 - `IAssetLoader::LoadStaged` performs pure task-thread work.
 - commit happens on the owner thread.
 - concrete loaders decode genuinely different formats;

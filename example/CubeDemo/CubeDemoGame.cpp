@@ -15,6 +15,7 @@
 #include <audio/AudioSourceComponent.h>
 #include <audio/CaptionRuntime.h>
 #include <world/scene/SmapFormat.h>
+#include <core/assets/LooseFile.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/console/ConsoleService.h>
 #include <debug/DebugService.h>
@@ -311,7 +312,7 @@ void CubeDemoGame::OnStart(GameStartupContext&)
         .Type = AssetType::Scene,
         .SourceKind = AssetSourceKind::File,
         .Path = "asset://cube_demo_scene.smap",
-        .FilePath = "cube_demo_scene.smap",
+        .Content = LooseFile("cube_demo_scene.smap"),
     });
 
     std::string preloadError;

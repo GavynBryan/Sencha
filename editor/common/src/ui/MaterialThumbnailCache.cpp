@@ -7,6 +7,7 @@
 #include <assets/runtime/AssetSystem.h>
 #include <assets/texture/TextureCache.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
@@ -93,7 +94,7 @@ void MaterialThumbnailCache::ResolveBaseColor(const std::string& materialPath, E
 {
     const AssetRecord* record = Registry.FindByPath(materialPath);
     MaterialDescription description;
-    if (record == nullptr || record->FilePath.empty() || !LoadMaterialFromFile(record->FilePath, description))
+    if (record == nullptr || !LoadMaterialFromFile(LooseFileOf(*record).string(), description))
         return;
     entry.TexturePath = description.BaseColorTexture.Path;
     const Vec4& color = description.BaseColorFactor;

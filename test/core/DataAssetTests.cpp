@@ -1,3 +1,4 @@
+#include <core/assets/LooseFile.h>
 #include <assets/data/DataAssetCache.h>
 #include <assets/data/DataAssetLease.h>
 #include <assets/data/DataAssetSubtype.h>
@@ -9,7 +10,7 @@
 #include <assets/runtime/RegisterAssetKind.h>
 #include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
-#include <core/assets/AssetSource.h>
+#include <core/assets/AssetContent.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/metadata/DataSchema.h>
 #include <jobs/AsyncTaskQueue.h>
@@ -135,7 +136,7 @@ namespace
                 .Type = AssetType::Data,
                 .SourceKind = AssetSourceKind::File,
                 .Path = "asset://data/test/definition.sdata",
-                .FilePath = File.generic_string(),
+                .Content = LooseFile(File.generic_string()),
             };
         }
 
@@ -169,7 +170,6 @@ TEST(DataAsset, LoadsTypedValueAndReportsDependencies)
     ASSERT_TRUE(schemas.Register(MakeSchema()));
 
     DataAssetLoader loader(logging, &types, &schemas, &cache);
-    FileAssetSource source;
     TempDataFile file;
     file.Write(R"({
         "type": "test.definition",
@@ -181,7 +181,7 @@ TEST(DataAsset, LoadsTypedValueAndReportsDependencies)
         }
     })");
 
-    AssetStaging staged = loader.LoadStaged(file.Record(), source, AssetPathsById{});
+    AssetStaging staged = loader.LoadStaged(file.Record(), AssetPathsById{});
     ASSERT_TRUE(staged.IsValid()) << staged.Error;
     ASSERT_EQ(staged.Dependencies.size(), 1u);
     EXPECT_EQ(staged.Dependencies[0].Type, AssetType::Material);
@@ -197,7 +197,7 @@ TEST(DataAsset, LoadsTypedValueAndReportsDependencies)
         "version": 1,
         "data": { "speed": 8.5, "label": "runner" }
     })");
-    AssetStaging independent = loader.LoadStaged(file.Record(), source, AssetPathsById{});
+    AssetStaging independent = loader.LoadStaged(file.Record(), AssetPathsById{});
     ASSERT_TRUE(independent.IsValid()) << independent.Error;
     EXPECT_TRUE(independent.Dependencies.empty());
 
@@ -233,7 +233,6 @@ TEST(DataAsset, AReferenceByIdCompilesAtItsAssetsCurrentPath)
     ASSERT_TRUE(schemas.Register(MakeSchema()));
 
     DataAssetLoader loader(logging, &types, &schemas, &cache);
-    FileAssetSource source;
     TempDataFile file;
     file.Write(R"({
         "type": "test.definition",
@@ -246,12 +245,12 @@ TEST(DataAsset, AReferenceByIdCompilesAtItsAssetsCurrentPath)
     })");
 
     const AssetPathsById current{ { AssetId{ 0xd1 }, "asset://materials/new.smat" } };
-    const AssetStaging moved = loader.LoadStaged(file.Record(), source, current);
+    const AssetStaging moved = loader.LoadStaged(file.Record(), current);
     ASSERT_TRUE(moved.IsValid()) << moved.Error;
     ASSERT_EQ(moved.Dependencies.size(), 1u);
     EXPECT_EQ(moved.Dependencies[0].Path, "asset://materials/new.smat");
 
-    const AssetStaging unknown = loader.LoadStaged(file.Record(), source, AssetPathsById{});
+    const AssetStaging unknown = loader.LoadStaged(file.Record(), AssetPathsById{});
     ASSERT_TRUE(unknown.IsValid()) << unknown.Error;
     EXPECT_EQ(unknown.Dependencies[0].Path, "asset://materials/old.smat");
 }
@@ -283,7 +282,7 @@ TEST(DataAssetHotReload, AReferenceByIdAloneResolvesToItsAssetsCurrentPath)
     ASSERT_TRUE(registry.Register(AssetRecord{ .Type = AssetType::Material,
                                                .SourceKind = AssetSourceKind::File,
                                                .Path = target,
-                                               .FilePath = "new.smat" }));
+                                               .Content = LooseFile("new.smat") }));
     ASSERT_TRUE(registry.AssignId(target, AssetId{ 0xd1 }));
 
     TempDataFile file;
@@ -379,18 +378,17 @@ TEST(DataAsset, HotReloadPreservesHandleAndIncrementsVersion)
     ASSERT_TRUE(schemas.Register(MakeSchema()));
 
     DataAssetLoader loader(logging, &types, &schemas, &cache);
-    FileAssetSource source;
     TempDataFile file;
     file.Write(R"({"type":"test.definition","version":1,
                    "data":{"speed":4.0,"label":"before"}})");
 
-    ASSERT_TRUE(loader.CommitTyped(loader.LoadStaged(file.Record(), source, AssetPathsById{})).IsValid());
+    ASSERT_TRUE(loader.CommitTyped(loader.LoadStaged(file.Record(), AssetPathsById{})).IsValid());
     const DataAssetHandle handle = cache.Find(file.Record().Path);
     ASSERT_TRUE(handle.IsValid());
 
     file.Write(R"({"type":"test.definition","version":1,
                    "data":{"speed":12.0,"label":"after"}})");
-    AssetStaging reload = loader.LoadStaged(file.Record(), source, AssetPathsById{});
+    AssetStaging reload = loader.LoadStaged(file.Record(), AssetPathsById{});
     ASSERT_TRUE(reload.IsValid()) << reload.Error;
     ASSERT_TRUE(loader.CommitReload(std::move(reload)));
 
@@ -412,17 +410,16 @@ TEST(DataAsset, RejectsUnknownSubtypeAndSchemaViolation)
     ASSERT_TRUE(schemas.Register(MakeSchema()));
 
     DataAssetLoader loader(logging, &types, &schemas, &cache);
-    FileAssetSource source;
     TempDataFile file;
 
     file.Write(R"({"type":"missing.type","version":1,"data":{}})");
-    AssetStaging unknown = loader.LoadStaged(file.Record(), source, AssetPathsById{});
+    AssetStaging unknown = loader.LoadStaged(file.Record(), AssetPathsById{});
     EXPECT_FALSE(unknown.IsValid());
     EXPECT_NE(unknown.Error.find("unknown data asset subtype"), std::string::npos);
 
     file.Write(R"({"type":"test.definition","version":1,
                    "data":{"speed":200.0,"label":"invalid"}})");
-    AssetStaging invalid = loader.LoadStaged(file.Record(), source, AssetPathsById{});
+    AssetStaging invalid = loader.LoadStaged(file.Record(), AssetPathsById{});
     EXPECT_FALSE(invalid.IsValid());
     EXPECT_NE(invalid.Error.find("$.data.speed"), std::string::npos);
 }
@@ -467,7 +464,7 @@ TEST(DataAssetKind, RegisteringTheKindMakesItVisibleThroughTheFrontDoor)
     ASSERT_NE(stager, nullptr);
     EXPECT_FALSE(assets.IsResident(file.Record().Path, AssetType::Data));
 
-    AssetLease lease = std::move(assets.Commit(stager->LoadStaged(file.Record(), assets.DefaultSource(), AssetPathsById{})).Handle);
+    AssetLease lease = std::move(assets.Commit(stager->LoadStaged(file.Record(), AssetPathsById{})).Handle);
     ASSERT_TRUE(lease.IsValid());
     EXPECT_TRUE(assets.IsResident(file.Record().Path, AssetType::Data));
 
@@ -544,12 +541,11 @@ TEST(DataAssetSubtype, ReadsTheDeclaredTypeAndNothingElse)
 // surface asks it about a registered but unloaded asset.
 TEST(DataAssetSubtype, ReadsThroughTheAssetSource)
 {
-    FileAssetSource source;
     TempDataFile file;
     file.Write(R"({"type":"test.definition","version":1,"data":{}})");
-    EXPECT_EQ(PeekDataAssetSubtype(source, file.Record()), "test.definition");
+    EXPECT_EQ(PeekDataAssetSubtype(file.Record()), "test.definition");
 
     AssetRecord missing = file.Record();
-    missing.FilePath = "/nonexistent/sencha/peek.sdata";
-    EXPECT_EQ(PeekDataAssetSubtype(source, missing), "");
+    missing.Content = LooseFile("/nonexistent/sencha/peek.sdata");
+    EXPECT_EQ(PeekDataAssetSubtype(missing), "");
 }

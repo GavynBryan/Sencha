@@ -3402,6 +3402,14 @@ is authored with before one is spawned. No save, scene, wire or cooked format ch
 
 ## v160
 
+Content is mounted in order and the later mount is read. `AssetRecord` loses `FilePath` for `Content`, and gains `Mount`,
+`StatedId` and `Overrides`. `AssetRegistry` gains mounts. `IAssetStager::LoadStaged` no longer takes a source, and `IAssetSource`,
+`FileAssetSource`, `AssetSystem::DefaultSource` and `core/assets/AssetSource.h` are gone; `core/assets/AssetContent.h` and
+`core/assets/LooseFile.h` are new. A later entry of `RuntimeConfig::ContentRoots` replaces what an earlier one
+holds; it was the other way round. No save, scene, wire or cooked format changes.
+
+## v161
+
 Vehicles cross links with whoever sits in them. `PhysicsWorld::IsConstrained` is now `IsHeld`, which a vehicle's own
 wheels do not make true, and `GetLocalReach` is new. `BodySweep` gains `CameOut`, `SeatSystem` a pointer to the
 `BodiesAtApertures`, `LinkTraversalSystem::Services` one to the `SeatSystem`. `CarryCharacterThroughLink`

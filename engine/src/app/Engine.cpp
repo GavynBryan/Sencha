@@ -31,6 +31,7 @@
 #include <core/assets/AssetLease.h>
 #include <ui/UiService.h>
 #endif
+#include <app/ContentCommands.h>
 #include <app/Engine.h>
 #include <attach/Attachment.h>
 #include <render/MeshOverrideSystem.h>
@@ -1381,9 +1382,9 @@ int Engine::Run(Game& game)
     // OnStart sees a mounted, published stack rather than assembling one. The
     // game's data-asset subtypes register first, because the scan classifies
     // .sdata by the subtypes that exist when it runs.
-    // Last, so it is the fallback every root above it may shadow.
+    // First, so every root mounted after it may replace what it holds.
     if (const std::filesystem::path engineContent = EngineContentRoot(); !engineContent.empty())
-        Configuration.Runtime.ContentRoots.push_back(engineContent.string());
+        Configuration.Runtime.ContentRoots.insert(Configuration.Runtime.ContentRoots.begin(), engineContent.string());
 
     ContentState.emplace(*this, LoggingState.GetLogger<Engine>());
     ContentState->Assets().Materials.UseShaders(MaterialShaderTypes);
@@ -1512,6 +1513,7 @@ int Engine::Run(Game& game)
     ConsoleService& console = Console();
     RegisterLevelCommands(console, *this);
     RegisterSavedGameCommands(console, *this);
+    RegisterContentCommands(console, *this);
     RegisterVocabularyCommands(console, *this);
 
     console.AdvancePhase(ConsolePhase::EngineReady);

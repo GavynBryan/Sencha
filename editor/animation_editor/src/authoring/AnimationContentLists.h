@@ -9,13 +9,12 @@
 #include <vector>
 
 class AssetRegistry;
-class IAssetSource;
 
 // The project's assets the animation panels offer, by kind and, for data, by subtype.
 class AnimationContentLists
 {
 public:
-    void Refresh(const AssetRegistry& registry, IAssetSource& source);
+    void Refresh(const AssetRegistry& registry);
     [[nodiscard]] std::span<const std::string> Of(AssetType type) const;
     [[nodiscard]] std::span<const std::string> OfSubtype(std::string_view subtype) const;
 

@@ -1,5 +1,6 @@
 #include <assets/cook/ImportOnDemand.h>
 
+#include <core/assets/LooseFile.h>
 #include <core/io/FileBytes.h>
 
 #include <assets/cook/CookedCache.h>
@@ -554,6 +555,7 @@ bool RegisterImportedAssets(std::span<const CookedArtifact> records,
                             LoggingProvider& logging)
 {
     Logger& log = logging.GetLogger<ImportOnDemandDriver>();
+    const ContentMountId mount = registry.MountHolding(assetsRoot);
     bool ok = true;
     for (const CookedArtifact& artifact : records)
     {
@@ -562,12 +564,14 @@ bool RegisterImportedAssets(std::span<const CookedArtifact> records,
         record.SourceKind = AssetSourceKind::File;
         record.Path = artifact.Path;
         record.Id = artifact.Id;
-        record.FilePath = (assetsRoot / artifact.FileRelPath).generic_string();
+        const std::string file = (assetsRoot / artifact.FileRelPath).generic_string();
+        record.Content = LooseFile(file);
+        record.Mount = mount;
         record.ContentHash = artifact.ContentHash;
         // Preparation resolves hashes up front; a zero here means a file could
         // not be hashed then, so fall back to disk rather than register 0.
-        if (record.ContentHash == 0 && !HashFileContents(record.FilePath, record.ContentHash))
-            log.Warn("ImportOnDemand: could not hash cooked artifact '{}'", record.FilePath);
+        if (record.ContentHash == 0 && !HashFileContents(file, record.ContentHash))
+            log.Warn("ImportOnDemand: could not hash cooked artifact '{}'", file);
         ok = registry.RegisterOrVerify(record) && ok;
     }
     return ok;
@@ -740,8 +744,9 @@ bool ForgetImportedSource(std::string_view rootDirectory, std::string_view sourc
     const CookedSourceEntry* entry = index.Find(sourceRelPath);
     if (entry == nullptr)
         return false;
+    const ContentMountId mount = registry.MountHolding(rootDirectory);
     for (const CookedArtifact& artifact : entry->Artifacts)
-        (void)registry.Unregister(artifact.Path);
+        (void)registry.Unregister(artifact.Path, mount);
     index.Erase(sourceRelPath);
     return index.SaveToFile(indexPath.generic_string());
 }

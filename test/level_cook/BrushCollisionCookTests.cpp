@@ -13,6 +13,7 @@
 #include <core/assets/AssetRef.h>
 #include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
@@ -337,7 +338,7 @@ TEST_F(BrushCollisionCookTest, MaterialTextureCooksAndRegistersUnderSourcePath)
     const AssetRecord* texture = registry.FindByPath("asset://textures/dev/checker.png");
     ASSERT_NE(texture, nullptr);
     EXPECT_EQ(texture->Type, AssetType::Texture);
-    EXPECT_TRUE(fs::exists(texture->FilePath));
+    EXPECT_TRUE(fs::exists(LooseFileOf(*texture)));
 }
 
 // Characterization: a cook that fails at publication leaves the active cooked
