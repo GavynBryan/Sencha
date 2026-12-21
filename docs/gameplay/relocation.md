@@ -127,7 +127,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `KinematicState.Velocity`, `MotionBursts` velocities, `MotionImpulse`, `MotionAxisOverride.PlanarVelocity`, `LocomotionOutput` and `MotionRequest` velocity | turned |
 | `MovementIntent.WishDir` (its rise is a share, and stays), `LocomotionOutput` and `MotionRequest` up axis | turned with the pose |
 | `SupportState`, `Immersion` | reset; support is found again by the first sweep on the far side, immersion at the head of the next step |
-| `TetherSession` | a point anchor mapped; an entity anchor left alone |
+| `TetherSession` | a point anchor mapped; an entity anchor left alone; a leash whose holder does not cross too is dropped |
 | `ClingSession` | anchor and normal carried with the pose when the surface is in the group; otherwise a forced `RequestLocomotionMode` to the free mode, so the mode's own exit ends it |
 | `LookOrientation` | the aim turned ("Aim" below), pitch held within the look's own limits |
 | `CameraClearance` | let go; the camera's policy finds what it is near in the frame |
@@ -171,7 +171,8 @@ own side. Taking it through with its carrier waits for bodies that straddle an a
 (portal Stages 10 and 11).
 
 A seated character (`SeatOccupancy`, `docs/gameplay/seats.md`) has none either. When the
-character or the vehicle is relocated, the character gets up.
+character or the vehicle is relocated, the character gets up, unless the vehicle takes it through a link
+(`docs/gameplay/seats.md`, "Through a link").
 
 ### State that needs no rule
 

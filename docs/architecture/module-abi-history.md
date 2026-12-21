@@ -3410,6 +3410,24 @@ holds; it was the other way round. No save, scene, wire or cooked format changes
 
 ## v161
 
+Vehicles cross links with whoever sits in them. `PhysicsWorld::IsConstrained` is now `IsHeld`, which a vehicle's own
+wheels do not make true, and `GetLocalReach` is new. `BodySweep` gains `CameOut`, `SeatSystem` a pointer to the
+`BodiesAtApertures`, `LinkTraversalSystem::Services` one to the `SeatSystem`. `CarryCharacterThroughLink`
+(`movement/LinkTraversal.h`) and `VehicleSpaceToOccupant` (`seat/SeatsThroughLinks.h`) are new. `TriangleSource` gains
+the `BodySurface` of what it was read from, and `CollisionShapeCache::BuildMesh` takes the sources. `CrossingPoints`
+(`zone/CrossingPoints.h`) and `BodySweep::LocalCentre` are new. No save, scene, wire or cooked format changes.
+
+## v162
+
+**Lines and tethers.** `TetherSession` holds an `Active` tether and two `Leashes`, each a `Tether`; `Yields` is gone, and
+`HoldLeash` and `ReleaseLeash` (`movement/HeldMotionStep.h`) are new. `ContactLine` loses `slots` and `slot_spacing` and gains
+`leash_speed`; `ContactLineState` has an `Offset` for `Slot` and `Side`. `line.extend` takes an `offset`, `line.retract` no
+longer takes `keep_newest`, and `line.stuck` and `line.stuck_point` are gone: a game that throws with several hands decides which.
+`ContactLineSegment` gains `Line` and `Offset`, `RetractContactLine` draws one home, and
+`RetractKeptContactLines` loses `keepNewest`. Prefabs carrying a contact line must be recooked.
+
+## v163
+
 The engine no longer links the Vulkan loader; it opens it when graphics start. `sencha::engine` hands out the Vulkan headers
 and `VK_NO_PROTOTYPES` instead of `Vulkan::Vulkan`, so a module that called a `vk*` function no longer compiles.
 `SENCHA_ENABLE_VULKAN` is gone. `ImmediatePipeline` keeps its interface over the new `ImmediateBytePipeline`;

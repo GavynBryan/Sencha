@@ -34,6 +34,8 @@ struct DecisionOptionPlan
     bool MarksVisited = false;
     // Once begun, nothing else is considered until its ability ends.
     bool Commits = false;
+
+    bool operator==(const DecisionOptionPlan&) const = default;
 };
 
 struct DecisionProfile
@@ -48,6 +50,7 @@ struct DecisionProfile
     std::vector<DecisionOptionPlan> Options{};
 
     [[nodiscard]] const DecisionOptionPlan* PlanFor(std::string_view option) const;
+    bool operator==(const DecisionProfile&) const = default;
 };
 
 // Reads the members MakeDecisionProfileFields declares from data already checked

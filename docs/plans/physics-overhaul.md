@@ -16,7 +16,7 @@ networking stop working around it. It covers eight stages:
 7. Vehicles on one machine.
 8. Driving over a network.
 
-Order of work: the cleanliness checks (section 2), then 2, 6, 7, 4, 8. Stages 2, 6 and 7, with the portal plan's own work, give the
+Order of work: the cleanliness checks (section 2), then 2, 6 (6a to 6d), 7, 6e, 6f, 4, 8. Stages 2, 6 and 7, with the portal plan's own work, give the
 single-player physics playground. Loss Function's multiplayer modes need 4 and 8. Stages 3
 and 5 fit anywhere after 2.
 
@@ -217,7 +217,7 @@ list once, for every consumer. The list in that section is Stage 1's acceptance 
 | Impulses, mass and inertia, motion quality, contact hook, per-pair exclusion, a body sharing a shape without an entity | Stage 1c to 1e |
 | Solved impulse readout | Not available per contact from Jolt 5.5.0. Stage 1d gives an estimate, and a dynamic body's whole solved impulse follows from its change in velocity (`docs/physics/rigid-bodies.md`, "The impulse is an estimate") |
 | A per-body choice of static collision for rigid bodies (portal Stage 7) | Stage 1f |
-| A bilateral transform constraint between two bodies | Stage 1e supplies an ordinary fixed constraint. A constraint across a rotated aperture is not a stock joint and stays with portal Stage 10 |
+| A bilateral transform constraint between two bodies | Stage 1e supplies an ordinary fixed constraint. A constraint across a rotated aperture is not a stock joint: portal Stage 10, now 6f |
 | "Migration between active zones never recreates a body" | Unchanged. Every stage must keep `PhysicsPartitionMigrationTests` passing |
 | "Identical input gives identical ordered traces" | Stage 1a and the ordering rule in section 2 |
 
@@ -756,11 +756,62 @@ on springs and still collides.
 - A character mover now passes through what its own body is excluded from. Before, an exclusion
   meant nothing to it.
 
-### Across a portal
+### 6e. The spring arm
 
-A joint whose two bodies are on opposite sides of an aperture is portal Stages 10 and
-11, not this stage. Until then a chain does not pass through an opening. Say so in the
-tooltip and in validation; do not build a partial version here.
+Approved by the owner on 2026-12-21. Not started. Comes after vehicles cross links (7d) and after a small change that
+lets a character steer onto the rim of an opening in a floor.
+
+Goal: one answer to "this far that way, where does it end?", for everything that holds something at arm's length.
+Today carrying works that out with no regard for walls or links, the platformer's orbit camera passes links and goes
+through walls, and `interact.use` stops at a wall but does not pass a link.
+
+The arm finds a place. It has no weight and moves nothing.
+
+| In | Out |
+|---|---|
+| Origin, direction and length | Where the end is and how it is turned, in the space it lies in |
+| What is swept: a point, a sphere or a body's shape | The length it has now |
+| A collision filter, and what to ignore | What it hit |
+| Which apertures it enters (`LinkEntry`) | The link it passed, with its mapping (`LinkPassage`) |
+| The seconds since the last answer | |
+
+- It shortens at once when something is in the way and lengthens again smoothly. Only the length is smoothed. A place
+  smoothed in space would cut across the world when the arm starts or stops passing a link.
+- It passes one link, as every other query does. More waits for content that needs it.
+- Where there is no room for the end past the exit, it stops before the aperture and does not flicker between the two.
+- It is built on the linked sweep (`physics/LinkedPhysicsQueries.h`). Do not write a second walk through links.
+- Whoever uses it brings the clock: a camera asks each frame from the drawn pose, carrying each tick on the server.
+
+What moves onto it, each with its own tests:
+
+- **The platformer's orbit camera.** It goes where the end is, and no longer through walls. Field of view, orbit limits
+  and righting stay the camera's.
+- **Carrying.** The end is where the driven pose pulls the body to. Mass, force limits, swing and break distance stay as
+  they are, so a crate keeps its weight and still slips from a grip. The body's own shape is swept, and it, its carrier
+  and what its carrier sits in are ignored. In open space nothing may change: the existing carry tests hold unedited.
+- **`interact.use`** needs no arm, only the linked ray, and then reaches a button or a prop through a link.
+  `carry.take` measures its reach the same way.
+
+A camera behind a car is the next user. Build it when a game asks for one.
+
+### 6f. Across a portal
+
+A joint whose two bodies are on opposite sides of an aperture: portal Stage 10, owned here since 2026-12-19. One
+constraint between the two real bodies, computed through the link's mapping, with no stand-in bodies and no split mass.
+Until it is built a chain does not pass through an opening. Say so in the tooltip and in validation.
+
+Carrying is its first user, before ropes and tow bars, since it is one body and easy to try by hand:
+
+- A prop is taken through a link, held on its far side, and put down there.
+- The hold keeps the way from the prop to its carrier through the links between them. The carrier's crossing and the
+  prop's each change it, and in by one end and out by the other cancel, as for one who sits in a vehicle
+  (`WayThroughLinks` in `SeatSystem.cpp`: share it, do not copy it).
+- Break distance is measured through the link, never straight across the world.
+- A carrier who walks through keeps hold, whichever of the two crosses first. Today the carry ends as `parted`.
+- A link that goes while the hold passes it ends the carry, and the prop stays where it is.
+
+Test each at 0, 30, 90 and 180 degrees between the two apertures, with the heaviest prop, and with a wall close behind
+the exit.
 
 ### Done condition
 
@@ -881,6 +932,15 @@ Owned by the portal plan; listed here because the playground needs it.
 - A car partway through is missing far-side movers until portal Stage 11.
 - Loss Function holds its player back at a zone that is not loaded by placing the pawn (`PawnStreaming`), which
   takes a seated one out of the car and lets the car go on. What has to be held back is the car, with everyone in it.
+
+**Done** on `claude/link-vehicle-crossing`; how it works is in `docs/zone/links.md` ("Bodies") and
+`docs/gameplay/seats.md` ("Through a link"). Where the code and this plan differ:
+
+- A vehicle is an ordinary body at an aperture and crosses at its centre of mass. Whoever sits in it crosses when
+  their own seat passes the plane, so nobody is ever left behind an aperture they have not gone through.
+- A link that would refuse anyone in the vehicle is a wall to it. Nobody is put out of their seat by driving.
+- A vehicle that tows something meets the wall until joints reach through a link.
+- Holding a car back at a zone that is not loaded is still to do in Loss Function. No level needs it yet.
 
 ### Deferred
 

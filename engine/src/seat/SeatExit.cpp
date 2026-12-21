@@ -9,7 +9,9 @@
 #include <physics/components/PhysicsBodyLink.h>
 #include <seat/Seat.h>
 #include <seat/SeatRelations.h>
+#include <seat/SeatsThroughLinks.h>
 #include <world/transform/DerivedTransform.h>
+#include <zone/ResolvedLinks.h>
 
 #include <algorithm>
 #include <array>
@@ -20,11 +22,9 @@
 namespace
 {
 // Beside each side of the body, level with `seat`, the nearest first, and then on top of it.
-std::array<Vec3d, 5> PlacesRound(const PhysicsWorld& physics, PhysicsBodyId body, const CharacterController& shape,
+std::array<Vec3d, 5> PlacesRound(const Aabb3d& bounds, const Transform3f& at, const CharacterController& shape,
                                  const Vec3d& seat)
 {
-    const BodyTransform at = physics.GetBodyTransform(body);
-    const Aabb3d bounds = physics.GetLocalBounds(body);
     const Vec3d centre = at.Position + at.Rotation.RotateVector(bounds.Center());
     const Quatf toLocal = at.Rotation.Inverse();
     const auto along = [&](const Vec3d& outward) {
@@ -38,6 +38,14 @@ std::array<Vec3d, 5> PlacesRound(const PhysicsWorld& physics, PhysicsBodyId body
     NearestFirst(std::span(places).first(4), seat);
     return places;
 }
+// A place past an opening is not where it seems from here.
+bool IsPastAnOpening(const World& world, const Vec3d& from, const Vec3d& place)
+{
+    const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
+    return links != nullptr
+        && FirstApertureCrossing(links->Active(), links->Waiting(), from, place, ApertureTolerance::CollisionCut,
+                                 [](const ResolvedLinkEnd& end) { return end.Participation.Physics; });
+}
 } // namespace
 
 std::optional<Vec3d> ExitFrom(const World& world, CharacterMoverPool& movers, EntityId occupant, EntityId seat)
@@ -46,11 +54,19 @@ std::optional<Vec3d> ExitFrom(const World& world, CharacterMoverPool& movers, En
     const Seat* sits = world.TryGetIfRegistered<Seat>(seat);
     if (shape == nullptr || sits == nullptr)
         return std::nullopt;
-    const Transform3f at = ComposeWorldTransform(world, seat);
+    const Transform3f toOccupant = VehicleSpaceToOccupant(world, occupant);
+    const Transform3f at = toOccupant * ComposeWorldTransform(world, seat);
     const EntityId host = HostOf(world, seat);
     std::vector<Vec3d> places{ at.Position + at.Rotation.RotateVector(sits->Exit) };
     if (const PhysicsBodyLink* link = world.TryGetIfRegistered<PhysicsBodyLink>(host))
-        std::ranges::copy(PlacesRound(movers.Physics(), link->Body, *shape, at.Position), std::back_inserter(places));
+    {
+        const BodyTransform body = movers.Physics().GetBodyTransform(link->Body);
+        std::ranges::copy(PlacesRound(movers.Physics().GetLocalBounds(link->Body),
+                                      toOccupant * Transform3f{ body.Position, body.Rotation, Vec3d::One() }, *shape,
+                                      at.Position),
+                          std::back_inserter(places));
+    }
+    std::erase_if(places, [&](const Vec3d& place) { return IsPastAnOpening(world, at.Position, place); });
 
     for (const Vec3d& place : places)
         if (const std::optional<Vec3d> room =

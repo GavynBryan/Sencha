@@ -41,8 +41,8 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `inventory.use` | instant | gameplay / authority_only | `entry: entity`<br>`user?: entity` | — | `not_authority`<br>`missing`<br>`not_accepted`<br>`container_full`<br>`too_deep`<br>`not_permitted`<br>`withheld` | Runs the item's use, with the entry as its source, in the next ability pass. |
 | `joint.set_motor` | instant | gameplay / authority_only | `joint: entity`<br>`mode: choice(off, velocity, position)`<br>`target: float = 0`<br>`strength?: float [0 ..]` | — | `no_motor`<br>`out_of_range` | Sets the motor of a hinge or a slider. It stays as set, through a save too. |
 | `line.cut` | instant | gameplay / authority_only | `instigator: entity` | — | — | Ends every line the instigator has out, where it is, striking nothing more. |
-| `line.extend` | lease, completes | gameplay / authority_only | `instigator: entity`<br>`line: asset (Scene)`<br>`projectile: asset (Scene)`<br>`at?: vector3`<br>`keep?: bool` | — | — | Throws a line with a projectile and keeps it out while held. Letting go draws it home. |
-| `line.retract` | instant | gameplay / authority_only | `instigator: entity`<br>`keep_newest?: bool` | — | — | Draws home every line the instigator has left anchored. |
+| `line.extend` | lease, completes | gameplay / authority_only | `instigator: entity`<br>`line: asset (Scene)`<br>`projectile: asset (Scene)`<br>`at?: vector3`<br>`keep?: bool`<br>`offset?: vector3` | — | — | Throws a line with a projectile and keeps it out while held. Letting go draws it home. |
+| `line.retract` | instant | gameplay / authority_only | `instigator: entity` | — | — | Draws home every line the instigator has left anchored. |
 | `movement.burst` | lease, completes | gameplay / simulation | `target: entity`<br>`direction: vector3`<br>`speed: float = 10 [0 ..]`<br>`seconds: float = 0 [0 ..]`<br>`rises: bool = false` | — | — | Drives the character at a velocity while held, or for a time. |
 | `movement.impulse` | instant | gameplay / authority_only | `target: entity`<br>`direction: vector3`<br>`speed: float = 1 [0 ..]`<br>`rise: float = 0 [0 ..]` | — | — | Adds a velocity to the character's, on top of whatever it was moving at: a shove. |
 | `movement.launch` | instant | gameplay / authority_only | `target: entity`<br>`direction: vector3`<br>`speed: float = 10 [0 ..]`<br>`rise: float = 0 [0 ..]` | — | — | Sets the character moving at a velocity, whatever it was moving at; it keeps that momentum afterwards. |
@@ -91,8 +91,6 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `line.anchor` | `instigator: entity` | `vector3` | Where the line the instigator is holding is anchored; unavailable when none is. |
 | `line.anchored` | `instigator: entity` | `bool` | Whether the instigator is holding a line anchored. |
 | `line.anchored_within` | `instigator: entity`<br>`point: vector3`<br>`distance: float` | `bool` | Whether the instigator is holding a line anchored within a distance of a point. |
-| `line.stuck` | `instigator: entity` | `bool` | Whether the instigator has let go of a line and left it stuck where it landed. |
-| `line.stuck_point` | `instigator: entity`<br>`short_of: float` | `vector3` | A point on the newest line the instigator has left stuck, some metres short of where it landed; unavailable when none is. |
 | `navigation.crossing_anchor` | `agent: entity` | `vector3` | The point the crossing it is making by ability hangs from; unavailable when none. |
 | `navigation.crossing_exit` | `agent: entity` | `vector3` | Where the agent's centre stands at the end of the crossing it is making by ability. |
 | `navigation.crossing_release` | `agent: entity` | `vector3` | Where along its rope the agent lets go to drop onto the exit. |

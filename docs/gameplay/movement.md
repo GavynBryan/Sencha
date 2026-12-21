@@ -510,6 +510,11 @@ steps, as every provider's pull rule asks.
   point's distance from the anchor, and reaching it stops the character dead and
   completes the tether, so letting go there drops the character rather than
   throwing it.
+- **Leash:** the same rope held passively, by `HoldLeash` and `ReleaseLeash`
+  (`movement/HeldMotionStep.h`): a contact line left stuck keeps its thrower on
+  one. A character has two leashes besides its tether. They hold it only while no
+  tether is active, the one it has strayed farthest past first. A relocation drops
+  a leash whose holder stays behind.
 - **Mode:** a locomotion mode requested for the lease's scope; released, the
   character is asked back to free if it is still in the leased mode.
 

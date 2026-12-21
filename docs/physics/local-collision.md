@@ -118,7 +118,8 @@ moving bodies, characters and triggers are met as before.
   (`BodiesAtApertures::Ahead`), so that a body something strikes in the step finds the
   opening there. One whose opening goes away, with its link or by closing to it, is moved
   straight out until all of it is in front of the plane.
-  A body held by a joint, a vehicle, a driven pose or a parent is given the level's, so
+  A vehicle's box takes in its wheels as far down as they hang (`PhysicsWorld::GetLocalReach`).
+  A body held by a joint, a driven pose or a parent is given the level's, so
   an aperture is solid to it.
 
 What names a set reaches behind the aperture's plane only through the opening, so the

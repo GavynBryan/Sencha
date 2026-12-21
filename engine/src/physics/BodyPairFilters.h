@@ -18,8 +18,12 @@
 
 namespace JPH
 {
+class Body;
 class PhysicsSystem;
 }
+
+// Two things that move, of which one stands in an opening.
+[[nodiscard]] bool IsMovingAtAnOpening(const JPH::Body& body1, const JPH::Body& body2);
 
 // Every body's channels are the two ids of its group, whether or not it has a filter.
 [[nodiscard]] inline JPH::CollisionGroup GroupOf(CollisionFilter collision)
@@ -91,6 +95,9 @@ public:
     // something that meets `other` does not stand in.
     [[nodiscard]] bool ReachesThroughItsOpening(PhysicsBodyId body, StaticCollisionSource other,
                                                 const Vec3d& point) const;
+    // Whether two that move, one of them at an opening, are on two sides of its link at `point`: what
+    // reaches behind an opening is on the far side, not in the place it is held in.
+    [[nodiscard]] bool AreApartAt(PhysicsBodyId a, PhysicsBodyId b, const Vec3d& point) const;
 
     // Before the body is destroyed, so that no later body with its id inherits a rule.
     // Returns the bodies that named it as their set, which from now on meet no static geometry.

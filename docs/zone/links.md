@@ -1118,10 +1118,15 @@ opening finds it again from where it stands.
 A body that came out of an end that lets nothing in keeps that opening until it is clear
 of it.
 
+A vehicle is such a body. Its wheels stand on what its chassis would meet, so while it is in the
+opening the ones past the plane stand on the far side's floor. Whoever sits in it goes through by
+themselves, when their own seat passes the plane (`docs/gameplay/seats.md`, "Through a link"). A link
+that refuses one of them refuses the vehicle.
+
 What does not cross yet:
 
-- A body that a joint, a vehicle, a driven pose (a carried prop) or a parent holds meets the
-  aperture as a wall. One that is picked up while it stands in an opening is put in front.
+- A body that a joint, a driven pose (a carried prop) or a parent holds meets the
+  aperture as a wall. So does a car that tows. One that is picked up while it stands in an opening is put in front.
 - Between the near side and the far side of one opening, moving things do not meet: a
   crate halfway through passes through what moves on the far side until it has crossed, and
   may come out overlapping it.

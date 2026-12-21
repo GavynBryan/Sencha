@@ -149,6 +149,8 @@ inline JPH::BodyID ToJph(PhysicsBodyId id) { return JPH::BodyID(id.Value); }
 inline PhysicsBodyId FromJph(JPH::BodyID id) { return PhysicsBodyId{ id.GetIndexAndSequenceNumber() }; }
 
 inline PhysicsBodyId ChassisOf(const DrivenVehicle& vehicle) { return FromJph(vehicle.GetVehicleBody()->GetID()); }
+// The vehicle whose chassis it is, or none.
+[[nodiscard]] const DrivenVehicle* VehicleOn(const PhysicsWorldImpl& impl, PhysicsBodyId body);
 
 // The backend's own word for no limit.
 inline float Bounded(float limit) { return std::clamp(limit, -FLT_MAX, FLT_MAX); }

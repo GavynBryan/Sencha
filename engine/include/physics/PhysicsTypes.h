@@ -58,6 +58,15 @@ struct EnumSchema<BodyMotionQuality>
 inline constexpr float kDefaultBodyFriction = 0.2f;
 inline constexpr float kDefaultBodyRestitution = 0.0f;
 
+// What a contact with a surface goes by.
+struct BodySurface
+{
+    float Friction = kDefaultBodyFriction;
+    float Restitution = kDefaultBodyRestitution;
+
+    friend bool operator==(const BodySurface&, const BodySurface&) = default;
+};
+
 // Swept costs nothing until a body moves fast for its size, and the level is a shell: what crosses its
 // surface within one step is through a wall of any thickness.
 inline constexpr BodyMotionQuality kDefaultBodyMotionQuality = BodyMotionQuality::Swept;

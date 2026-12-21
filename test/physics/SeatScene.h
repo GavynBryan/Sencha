@@ -37,7 +37,7 @@ public:
     static constexpr Vec3d kBeside{ 0.4f, 0.5f, 0.0f };
 
     SeatScene()
-        : Seats(&Step.GetCharacterMovers())
+        : Seats(&Step.GetCharacterMovers(), &Step.GetBodiesAtApertures())
         , Mover(Step)
         , Crouches(&Step)
         , Verbs(Entities(), Step.GetCharacterMovers())

@@ -20,6 +20,7 @@ class PhysicsWorld;
 class ResponsesSystem;
 class RigidBodyBinding;
 class RuntimeWorld;
+class SeatSystem;
 class World;
 struct FixedLogicContext;
 struct PhysicsContext;
@@ -38,6 +39,7 @@ public:
         // Says whose static bodies already stand when a link resolves; null builds sets in the physics phase only.
         const RigidBodyBinding* Bodies = nullptr;
         BodiesAtApertures* AtApertures = nullptr;
+        SeatSystem* Seats = nullptr;
         ResponsesSystem* Responses = nullptr;
         // The level's streaming runtime, which changes with the level; null when none.
         std::function<WorldPartitionRuntime*()> Streaming;
