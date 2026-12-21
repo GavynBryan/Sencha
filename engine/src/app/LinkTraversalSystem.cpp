@@ -14,6 +14,7 @@
 #include <movement/components/LinkCrossing.h>
 #include <app/SessionParticipantProjection.h>
 #include <participant/LocalControl.h>
+#include <physics/BodiesAtApertures.h>
 #include <physics/CollisionShape.h>
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsQueries.h>
@@ -74,6 +75,26 @@ namespace
                                 stats.EmbeddedApertures, stats.BeyondReach));
     }
 
+    void DescribeRefusals(ConsoleResult& result, std::string_view what, std::span<const std::uint64_t> refusals)
+    {
+        for (std::size_t reason = 1; reason < refusals.size(); ++reason)
+            if (refusals[reason] > 0)
+                result.Info(std::format("{}, {}: {}", what, CrossingRefusalName(static_cast<CrossingRefusal>(reason)),
+                                        refusals[reason]));
+    }
+
+    void DescribeBodies(ConsoleResult& result, const BodiesAtApertures* bodies, const BodyCrossingStats& stats)
+    {
+        if (bodies == nullptr)
+            return;
+        const auto standing =
+            std::ranges::count_if(bodies->Sweeps(), [](const BodySweep& sweep) { return sweep.At.has_value(); });
+        result.Info(std::format("bodies: {} in an opening, {} crossed, {} stopped at a second aperture, {} put in front "
+                                "of an opening they could not stay in",
+                                standing, stats.Crossed, stats.StoppedAtSecondAperture, bodies->PutInFront()));
+        DescribeRefusals(result, "bodies held", stats.Held);
+    }
+
     ConsoleResult DescribeTraversal(const World& world, const std::vector<LinkTraversalSystem::Straddler>& straddlers,
                                     const LocalCollisionSets* sets)
     {
@@ -90,11 +111,7 @@ namespace
                                 "replays, {} reconciled focuses left on an ambiguous position",
                                 stats.LeaseAcquisitions, stats.LeaseReleases, stats.LeasesLost, stats.Rescues,
                                 stats.PutOnRim, stats.ReplayedEvents, stats.AmbiguousFocusAfterReplay));
-        for (std::size_t reason = 1; reason < stats.Refusals.size(); ++reason)
-            if (stats.Refusals[reason] > 0)
-                result.Info(std::format("refused, {}: {}",
-                                        CrossingRefusalName(static_cast<CrossingRefusal>(reason)),
-                                        stats.Refusals[reason]));
+        DescribeRefusals(result, "refused", stats.Refusals);
         for (const LinkTraversalSystem::Straddler& straddler : straddlers)
         {
             const LinkCrossing* crossing = world.TryGet<LinkCrossing>(straddler.Entity);
@@ -119,6 +136,8 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
     (void)EnsureLinkCrossings(Entities);
     if (Host.Movers != nullptr)
         Host.Movers->SetApertureClosedTo(&ApertureClosedTo);
+    if (Host.AtApertures != nullptr)
+        Host.AtApertures->SetClosedTo(&ApertureClosedTo);
     if (Host.Console == nullptr)
         return;
     Host.Console->RegisterCVar({
@@ -137,8 +156,10 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
         .Usage = "world.links.traversal",
         .Help = "Prints the local collision and link traversal counters and every character crossing a link.",
         .Callback = [this](ConsoleExecutionContext&, std::span<const std::string>) {
-            return DescribeTraversal(Entities, Straddlers_,
-                                     Host.Movers != nullptr ? Host.Movers->LocalCollision() : nullptr);
+            ConsoleResult result = DescribeTraversal(
+                Entities, Straddlers_, Host.Movers != nullptr ? Host.Movers->LocalCollision() : nullptr);
+            DescribeBodies(result, Host.AtApertures, BodyStats_);
+            return result;
         },
     });
 }
@@ -153,12 +174,26 @@ void LinkTraversalSystem::PreSimulate(PreSimulateContext&)
     PollLeases();
     if (Host.Movers != nullptr)
         Host.Movers->RecordSweeps(linked || !Straddlers_.empty());
+    WatchBodies();
     Draw();
+}
+
+void LinkTraversalSystem::WatchBodies()
+{
+    if (Host.AtApertures == nullptr)
+        return;
+    std::vector<KeyedAperture> apertures;
+    if (const ResolvedLinks* links = Entities.TryGetResource<ResolvedLinks>())
+        ForEachLinkEnd(links->Active(), links->Waiting(), [&](const ResolvedLinkEnd& end) {
+            if (end.Participation.Physics)
+                apertures.push_back({ { end.Id, end.Side }, *end.Frame });
+        });
+    Host.AtApertures->Watch(std::move(apertures));
 }
 
 bool LinkTraversalSystem::Idle() const
 {
-    if (!Straddlers_.empty() || Drawing)
+    if (!Straddlers_.empty() || Drawing || (Host.AtApertures != nullptr && Host.AtApertures->WatchesAny()))
         return false;
     if (Host.Movers == nullptr)
         return true;
@@ -187,9 +222,16 @@ void LinkTraversalSystem::FixedLogic(FixedLogicContext&)
 
 void LinkTraversalSystem::Physics(PhysicsContext&)
 {
+    CrossBodies();
     CrossRecordedSweeps();
     Drain();
     RescueStranded();
+}
+
+void LinkTraversalSystem::CrossBodies()
+{
+    if (Host.AtApertures != nullptr)
+        CrossSweptBodies(Entities, *Host.AtApertures, BodyStats_);
 }
 
 void LinkTraversalSystem::CrossRecordedSweeps()

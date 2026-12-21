@@ -70,24 +70,31 @@ private:
     CollisionFilter Collision;
 };
 
-// And passes through what `self` is excluded from.
+// And passes through what `self` is excluded from, and through what reaches to where it stands
+// through an opening it is not at.
 class MetByBodyFilter final : public MetBodyFilter
 {
 public:
     MetByBodyFilter(StaticCollisionSource source, CollisionFilter collision, const BodyPairFilters& pairs,
-                    PhysicsBodyId self)
+                    PhysicsBodyId self, const Vec3d& centre)
         : MetBodyFilter(source, collision)
         , Pairs(pairs)
         , Self(self)
+        , Source(source)
+        , Centre(centre)
     {
     }
 
     bool ShouldCollideLocked(const JPH::Body& body) const override
     {
-        return MetBodyFilter::ShouldCollideLocked(body) && !Pairs.Excludes(Self, FromJph(body.GetID()));
+        const PhysicsBodyId met = FromJph(body.GetID());
+        return MetBodyFilter::ShouldCollideLocked(body) && !Pairs.Excludes(Self, met)
+            && !Pairs.ReachesThroughItsOpening(met, Source, Centre);
     }
 
 private:
     const BodyPairFilters& Pairs;
     PhysicsBodyId Self;
+    StaticCollisionSource Source;
+    Vec3d Centre;
 };

@@ -63,6 +63,23 @@ BodyContact MakeBodyContact(const PhysicsWorldImpl& world, const JPH::Body& body
     return contact;
 }
 
+// Two things that move, of which one stands in an opening.
+bool IsMovingAtAnOpening(const JPH::Body& body1, const JPH::Body& body2)
+{
+    const JPH::ObjectLayer layer1 = body1.GetObjectLayer();
+    const JPH::ObjectLayer layer2 = body2.GetObjectLayer();
+    return IsMovingLayer(layer1) && IsMovingLayer(layer2)
+        && (layer1 == PhysicsObjectLayers::MovingAtLocalCollision
+            || layer2 == PhysicsObjectLayers::MovingAtLocalCollision);
+}
+
+// The part of a body behind an opening is on the far side of the link, not in the place it is held in.
+bool IsApartThroughAnOpening(const BodyPairFilters& filters, PhysicsBodyId a, PhysicsBodyId b, const Vec3d& point)
+{
+    return filters.ReachesThroughItsOpening(a, filters.StaticCollisionOf(b), point)
+        || filters.ReachesThroughItsOpening(b, filters.StaticCollisionOf(a), point);
+}
+
 // The backend's own test for casting a body along its step (PhysicsSettings::mLinearCastThreshold).
 bool IsSweptThisStep(const JPH::Body& body, float stepSeconds, const JPH::PhysicsSettings& settings)
 {
@@ -192,9 +209,17 @@ JPH::ValidateResult BodyContactListener::OnContactValidate(const JPH::Body& body
                                                            JPH::RVec3Arg baseOffset,
                                                            const JPH::CollideShapeResult& result)
 {
-    if (!Predicate || body1.IsSensor() || body2.IsSensor())
+    if (body1.IsSensor() || body2.IsSensor())
+        return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+    const bool atAnOpening = IsMovingAtAnOpening(body1, body2);
+    if (!Predicate && !atAnOpening)
         return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
     const JPH::RVec3 point = baseOffset + 0.5f * (result.mContactPointOn1 + result.mContactPointOn2);
+    if (atAnOpening
+        && IsApartThroughAnOpening(World.PairFilters, FromJph(body1.GetID()), FromJph(body2.GetID()), FromJphR(point)))
+        return JPH::ValidateResult::RejectContact;
+    if (!Predicate)
+        return JPH::ValidateResult::AcceptContact;
     const BodyContact contact = MakeBodyContact(World, body1, result.mSubShapeID1, body2, result.mSubShapeID2, point,
                                                 result.mPenetrationAxis.Normalized());
     return Predicate(contact) ? JPH::ValidateResult::AcceptContact : JPH::ValidateResult::RejectContact;

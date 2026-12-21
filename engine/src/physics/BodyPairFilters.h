@@ -10,8 +10,10 @@
 #include <Jolt/Physics/Collision/CollisionGroup.h>
 #include <Jolt/Physics/Collision/GroupFilter.h>
 
+#include <math/geometry/3d/Plane.h>
 #include <physics/PhysicsTypes.h>
 
+#include <optional>
 #include <vector>
 
 namespace JPH
@@ -58,6 +60,7 @@ public:
 
     StaticCollisionSource StaticCollision{};
     bool IsLocalSet = false;
+    std::optional<Plane> Opening{}; // of a local collision set: BodyDesc::Opening
     bool HasOwnChannels = false;
 
 private:
@@ -83,7 +86,11 @@ public:
     [[nodiscard]] StaticCollisionSource StaticCollisionOf(PhysicsBodyId body) const;
     void NoteChannels(PhysicsBodyId body, CollisionFilter channels, CollisionFilter kindDefault);
     // `body` is a local collision set, met by the bodies that name it and no other.
-    void AddLocalSet(PhysicsBodyId body);
+    void AddLocalSet(PhysicsBodyId body, const std::optional<Plane>& opening);
+    // Whether `point` is where `body` reaches only through the opening of the set it names, which
+    // something that meets `other` does not stand in.
+    [[nodiscard]] bool ReachesThroughItsOpening(PhysicsBodyId body, StaticCollisionSource other,
+                                                const Vec3d& point) const;
 
     // Before the body is destroyed, so that no later body with its id inherits a rule.
     // Returns the bodies that named it as their set, which from now on meet no static geometry.

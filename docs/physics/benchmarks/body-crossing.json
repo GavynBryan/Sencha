@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "build": "release-codegen",
+  "metrics": [
+    { "name": "bodies_at_links.0.still.step_median", "unit": "ms", "value": 0.000982 },
+    { "name": "bodies_at_links.0.still.at_apertures_median", "unit": "ms", "value": 0.000163 },
+    { "name": "bodies_at_links.0.still.at_apertures_p95", "unit": "ms", "value": 0.0002 },
+    { "name": "bodies_at_links.0.turning.step_median", "unit": "ms", "value": 0.00098 },
+    { "name": "bodies_at_links.0.turning.at_apertures_median", "unit": "ms", "value": 0.000162 },
+    { "name": "bodies_at_links.0.turning.at_apertures_p95", "unit": "ms", "value": 0.000174 },
+    { "name": "bodies_at_links.1.still.step_median", "unit": "ms", "value": 0.001009 },
+    { "name": "bodies_at_links.1.still.at_apertures_median", "unit": "ms", "value": 0.001558 },
+    { "name": "bodies_at_links.1.still.at_apertures_p95", "unit": "ms", "value": 0.00165 },
+    { "name": "bodies_at_links.1.turning.step_median", "unit": "ms", "value": 0.002311 },
+    { "name": "bodies_at_links.1.turning.at_apertures_median", "unit": "ms", "value": 0.001565 },
+    { "name": "bodies_at_links.1.turning.at_apertures_p95", "unit": "ms", "value": 0.001649 },
+    { "name": "bodies_at_links.20.still.step_median", "unit": "ms", "value": 0.001053 },
+    { "name": "bodies_at_links.20.still.at_apertures_median", "unit": "ms", "value": 0.02811 },
+    { "name": "bodies_at_links.20.still.at_apertures_p95", "unit": "ms", "value": 0.032522 },
+    { "name": "bodies_at_links.20.turning.step_median", "unit": "ms", "value": 0.004243 },
+    { "name": "bodies_at_links.20.turning.at_apertures_median", "unit": "ms", "value": 0.028111 },
+    { "name": "bodies_at_links.20.turning.at_apertures_p95", "unit": "ms", "value": 0.030809 }
+  ]
+}
