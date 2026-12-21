@@ -43,21 +43,12 @@ TEST(GameServices, ServicesCloseAndDieLastAddedFirst)
         Store& store = services.Add<Store>();
         Reader& reader = services.Add<Reader>(store);
         services.Add<Plain>();
-        EXPECT_EQ(&reader.Source, services.Get<Store>());
+        EXPECT_EQ(&reader.Source, &store);
 
         services.Close();
         services.Close();
         EXPECT_EQ(Ended, (std::vector<std::string>{ "Reader closed", "Store closed" }));
-        EXPECT_EQ(services.Get<Reader>(), &reader) << "a closed service stays until the systems are gone";
     }
     EXPECT_EQ(Ended, (std::vector<std::string>{ "Reader closed", "Store closed", "Reader destroyed",
                                                 "Store destroyed" }));
-}
-
-TEST(GameServices, AServiceNobodyAddedIsNull)
-{
-    LoggingProvider logging;
-    World world;
-    const GameServices services(world, nullptr, nullptr, logging.GetLogger<GameServices>());
-    EXPECT_EQ(services.Get<Store>(), nullptr);
 }

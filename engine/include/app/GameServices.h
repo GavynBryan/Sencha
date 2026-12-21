@@ -4,7 +4,6 @@
 
 #include <cassert>
 #include <memory>
-#include <typeindex>
 #include <utility>
 #include <vector>
 
@@ -23,7 +22,8 @@ class World;
 //   WeaponModes& modes = engine.Services().Add<WeaponModes>(world, assets);
 //
 // Add constructs the service, binds every verb and query its header annotates,
-// and logs any that did not bind. Nothing has to be undone by hand: after
+// and logs any that did not bind. It owns the service and is not a way to find
+// one: hand the reference to what uses it, or keep a pointer in the Game. Nothing has to be undone by hand: after
 // OnShutdown the engine closes the game's systems and then the services, each
 // last added first. Closing one unbinds it, then calls its Close if it has one.
 // A closed service stays in memory until the schedule is gone, because the
@@ -45,16 +45,11 @@ public:
     template<HasAuthoredFieldQueries T>
     void AddQueriesOf();
 
-    // Null when the game added none.
-    template<typename T>
-    [[nodiscard]] T* Get() const;
-
     void Close();
 
 private:
     struct Record
     {
-        std::type_index Type;
         std::shared_ptr<void> Service;
         AuthoredApiBindings Bindings;
         void (*Close)(void*) = nullptr;
@@ -73,10 +68,9 @@ private:
 template<typename T, typename... Args>
 T& GameServices::Add(Args&&... args)
 {
-    assert(Get<T>() == nullptr && "this service was already added");
     auto service = std::make_shared<T>(std::forward<Args>(args)...);
     T& added = *service;
-    Record record{ .Type = typeid(T), .Service = std::move(service), .Bindings = {} };
+    Record record{ .Service = std::move(service), .Bindings = {} };
     if constexpr (HasAuthoredVerbs<T> || HasAuthoredQueries<T>)
         record.Bindings = BindAuthoredApi(Verbs, Queries, added);
     if constexpr (requires { added.Close(); })
@@ -89,14 +83,5 @@ template<HasAuthoredFieldQueries T>
 void GameServices::AddQueriesOf()
 {
     if (Queries != nullptr)
-        Keep({ .Type = typeid(T), .Service = nullptr, .Bindings = BindAuthoredApi<T>(*Queries, Entities) });
-}
-
-template<typename T>
-T* GameServices::Get() const
-{
-    for (const Record& record : Records)
-        if (record.Type == typeid(T))
-            return static_cast<T*>(record.Service.get());
-    return nullptr;
+        Keep({ .Service = nullptr, .Bindings = BindAuthoredApi<T>(*Queries, Entities) });
 }

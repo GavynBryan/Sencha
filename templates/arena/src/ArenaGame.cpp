@@ -41,11 +41,6 @@
 #include <string>
 #include <vector>
 
-ArenaSessionPolicy& ArenaGame::Session()
-{
-    return *GetEngine().Services().Get<ArenaSessionPolicy>();
-}
-
 void ArenaGame::OnConfigure(GameConfigureContext& ctx)
 {
     // The name is the game's identity to the host -- its window, its saved
@@ -69,7 +64,8 @@ void ArenaGame::OnStart(GameStartupContext&)
     // nothing here has to notice any of that happening.
     engine.SetPointerCaptured(true);
 
-    engine.Services().Add<ArenaSessionPolicy>(engine, engine.Logging().GetLogger<ArenaGame>()).Open();
+    Session = &engine.Services().Add<ArenaSessionPolicy>(engine, engine.Logging().GetLogger<ArenaGame>());
+    Session->Open();
 
     // What a participant is in this game, and where its body comes from. The
     // engine runs the lifecycle -- admit, compose, ask for a body, bind it,
@@ -78,10 +74,10 @@ void ArenaGame::OnStart(GameStartupContext&)
     // stands.
     Logger& log = engine.Logging().GetLogger<ArenaGame>();
     // After the session, whose settings these callbacks read, so it closes first.
-    ParticipantBodySpawns& bodies = engine.Services().Add<ParticipantBodySpawns>(
+    Bodies = &engine.Services().Add<ParticipantBodySpawns>(
         engine.World().Entities(), engine.Spawns(), log,
         [this, &log](const World& world, EntityId participant) {
-            return ChoosePawnSpawn(world, participant, Session().GameSettings(), log);
+            return ChoosePawnSpawn(world, participant, Session->GameSettings(), log);
         },
         [&engine](EntityId participant, EntityId body) {
             return engine.AssignParticipantBody(participant, body);
@@ -90,12 +86,12 @@ void ArenaGame::OnStart(GameStartupContext&)
             PreparePawn(world, participant, root, log);
         });
     engine.Participants().ProvideBody =
-        [&bodies](World&, EntityId participant) {
-            bodies.StartSpawn(participant);
+        [this](World&, EntityId participant) {
+            Bodies->StartSpawn(participant);
             return EntityId{};
         };
 
-    InstallTurretSample(engine, Session());
+    InstallTurretSample(engine, *Session);
     InstallScore(engine);
 
     // A dedicated host has nobody at a keyboard, so it is told how to serve
@@ -113,12 +109,12 @@ void ArenaGame::OnRegisterSystems(SystemRegisterContext& ctx)
     RegisterPhysics(ctx.Schedule);
     // After physics, which owns the shape cache the loaded content's collision
     // goes into and the movers the streaming correction writes through.
-    Session().RegisterSystems(ctx);
+    Session->RegisterSystems(ctx);
 
     // Movement stands on the ability kit, which the engine registers for every
     // host before this hook: a pawn's move speed is an attribute the kit
     // resolves each tick.
-    RegisterMovementSystems(ctx.Schedule, Session().Assets().DataAssets,
+    RegisterMovementSystems(ctx.Schedule, Session->Assets().DataAssets,
                             &GetEngine().Logging());
     RegisterControllerSystems(ctx.Schedule);
     RegisterNetSystems(ctx.Schedule, GetEngine().PeerCommands(),
@@ -129,7 +125,7 @@ void ArenaGame::OnRegisterSystems(SystemRegisterContext& ctx)
     RegisterTurretSampleSystems(GetEngine(), ctx.Schedule);
     if (VerbDispatcher* verbs = GetEngine().TryVerbs())
     {
-        RegisterArenaScoreSystem(ctx.Schedule, *GetEngine().Services().Get<ArenaScoreOperation>(), *verbs, GetEngine().TryAuthoredEvents(),
+        RegisterArenaScoreSystem(ctx.Schedule, *Score, *verbs, GetEngine().TryAuthoredEvents(),
                                  GetEngine().Logging().GetLogger<ArenaGame>());
     }
 
@@ -153,7 +149,7 @@ void ArenaGame::OnRegisterSystems(SystemRegisterContext& ctx)
             ctx.Schedule.Register<SpawnSettlementSystem>();
         settlement.Owner = &GetEngine();
         settlement.Log = &log;
-        settlement.Bodies = GetEngine().Services().Get<ParticipantBodySpawns>();
+        settlement.Bodies = Bodies;
     }
 }
 
@@ -201,19 +197,19 @@ void ArenaGame::InstallScore(Engine& engine)
     if (verbs == nullptr)
         return;
     Logger& log = engine.Logging().GetLogger<ArenaGame>();
-    engine.Services().Add<ArenaScoreOperation>();
+    Score = &engine.Services().Add<ArenaScoreOperation>();
     engine.Services().AddQueriesOf<ArenaScoreboard>();
 
     // The game's bindings beside the engine's, in the set the shell's entries
     // address. Resolved now, against the runtime catalog: every argument here
     // is a constant.
-    AssetLease lease = Session().Assets().Assets.LoadLease(kArenaBindingsPath, AssetType::Data);
+    AssetLease lease = Session->Assets().Assets.LoadLease(kArenaBindingsPath, AssetType::Data);
     if (lease.IsValid())
     {
         ShellBindingsAsset = DataAssetCacheHandle(
-            &Session().Assets().DataAssets, DataAssetHandle::FromToken(lease.OpaqueToken()));
+            &Session->Assets().DataAssets, DataAssetHandle::FromToken(lease.OpaqueToken()));
         std::vector<std::string> errors;
-        engine.ShellBindings().AppendFrom(Session().Assets().DataAssets,
+        engine.ShellBindings().AppendFrom(Session->Assets().DataAssets,
                                           ShellBindingsAsset.GetToken(),
                                           engine.ShellBindingEnvironment(), errors);
         for (const std::string& error : errors)

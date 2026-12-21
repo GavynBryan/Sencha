@@ -177,6 +177,9 @@ private:
         void (*ShutdownFn)(void*) = nullptr;
     };
 
+    template<typename T>
+    static SystemRecord RecordOf(T* system);
+
     template<typename TContext>
     void Run(std::vector<DispatchEntry<TContext>>& entries, TContext& ctx);
 
@@ -291,6 +294,27 @@ private:
     std::chrono::steady_clock::time_point Start;
 };
 
+template<typename T>
+EngineSchedule::SystemRecord EngineSchedule::RecordOf(T* system)
+{
+    SystemRecord rec;
+    rec.TypeId = std::type_index(typeid(T));
+    rec.Ptr = static_cast<void*>(system);
+    rec.DeleteFn = [](void* p) { delete static_cast<T*>(p); };
+    if constexpr (HasSystemOrder<T>)
+        rec.OrderFn = [](EngineSchedule& schedule) {
+            SystemOrder order = schedule.OrderOf<T>();
+            T::Order(order);
+        };
+    if constexpr (HasClose<T>)
+        rec.CloseFn = [](void* p) { static_cast<T*>(p)->Close(); };
+    if constexpr (HasScheduleInit<T>)
+        rec.InitFn = [](void* p) { static_cast<T*>(p)->Init(); };
+    if constexpr (HasScheduleShutdown<T>)
+        rec.ShutdownFn = [](void* p) { static_cast<T*>(p)->Shutdown(); };
+    return rec;
+}
+
 template<typename T, typename... Args>
 T& EngineSchedule::Register(Args&&... args)
 {
@@ -304,22 +328,7 @@ T& EngineSchedule::Register(Args&&... args)
     T* raw = new T(std::forward<Args>(args)...);
     TypeIndex.emplace(std::type_index(typeid(T)), static_cast<void*>(raw));
 
-    SystemRecord rec;
-    rec.TypeId = std::type_index(typeid(T));
-    rec.Ptr = static_cast<void*>(raw);
-    rec.DeleteFn = [](void* p) { delete static_cast<T*>(p); };
-    if constexpr (HasSystemOrder<T>)
-        rec.OrderFn = [](EngineSchedule& schedule) {
-            SystemOrder order = schedule.OrderOf<T>();
-            T::Order(order);
-        };
-    if constexpr (HasClose<T>)
-        rec.CloseFn = [](void* p) { static_cast<T*>(p)->Close(); };
-    if constexpr (HasScheduleInit<T>)
-        rec.InitFn = [](void* p) { static_cast<T*>(p)->Init(); };
-    if constexpr (HasScheduleShutdown<T>)
-        rec.ShutdownFn = [](void* p) { static_cast<T*>(p)->Shutdown(); };
-    Records.push_back(rec);
+    Records.push_back(RecordOf(raw));
 
     if constexpr (HasZoneResidency<T>)
         ZoneResidencyEntries.push_back({ std::type_index(typeid(T)), raw,

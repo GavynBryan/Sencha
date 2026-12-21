@@ -181,6 +181,10 @@ public:
     [[nodiscard]] AssetId PrefabOf(std::string_view path) const;
     // By the id a binding compiled to, else by the path it still names.
     [[nodiscard]] AssetId PrefabOf(const AssetRef& reference) const;
+    // What a prefab's Projectile is authored with, launched yet or not, as its
+    // speed is what an aim leads by. None when the prefab does not load or is no
+    // projectile. Decodes it every time: a caller that asks every tick keeps the answer.
+    [[nodiscard]] std::optional<Projectile> AuthoredOf(AssetId prefab) const;
     // Ends a flight where it is, striking nothing more and reporting no stop.
     void Recall(EntityId projectile, std::uint64_t tick);
     // A scatter seed for `instigator`'s next launch on `tick`: from who, when,

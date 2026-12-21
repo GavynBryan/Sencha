@@ -29,25 +29,29 @@ member destruction is a use-after-free, not a style problem.
 3. Settings and the debug overlay's windows are saved. This comes before the
    game's hook, so a setting the game changes while tearing down is never
    persisted.
-4. `Game::OnShutdown` -- the game gives back its own leases and tokens, and
-   removes any render feature it added that borrows the UI service or the
-   content stack (Kyusu's content layers, for one).
-5. The shell's bindings and operations, then the shell and its surface.
-6. The authored UI render feature is removed from the renderer
+4. `Game::OnShutdown` -- the game removes any render feature it added that
+   borrows the UI service or the content stack (Kyusu's content layers, for one).
+5. The engine takes back what the game made for the run: the body provider and
+   the pointer capture, then every system with a `Close`, then the services in
+   `Engine::Services()`, each last added first. Closing a service unbinds its
+   verbs and queries.
+6. The shell's bindings and operations, then the shell and its surface.
+7. The authored UI render feature is removed from the renderer
    (`Renderer::RemoveFeature` drains the GPU first). The renderer outlives the
    run; the service and texture cache that feature draws from do not. A feature
    still declaring a dependency on it makes the removal fail, and the run aborts
    rather than free what that feature still draws through.
-7. `UiService::Shutdown`, while the asset caches its screens lease from live.
-8. Task lanes stop; the level unloads; the content stack disconnects, the game's
+8. `UiService::Shutdown`, while the asset caches its screens lease from live.
+9. Task lanes stop; the level unloads; the content stack disconnects, the game's
    data-asset subtypes are withdrawn while the module is mapped, and the stack is
-   destroyed; then the UI service and settings store.
-9. The game's serializers and component schema entries are retracted, still
-   inside the module's mapping.
+   destroyed; then the UI service, the settings store and the options rows.
+10. Console entries registered since just before `OnStart` go, then the game's
+    serializers and component schema entries are retracted, still inside the
+    module's mapping.
 
-`Engine::Shutdown` then shuts down systems, the dispatchers, the network
-session, the frame driver and job lanes, the world tier, graphics, platform,
-audio, console and logging, in that order. `Run` may be called again after
+`Engine::Shutdown` then shuts down systems, destroys the game's services, then
+shuts down the dispatchers, the network session, the frame driver and job lanes,
+the world tier, graphics, platform, audio, console and logging, in that order. `Run` may be called again after
 `Shutdown`; every run composes and releases its own run scope.
 
 ## Ways out

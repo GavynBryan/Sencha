@@ -17,7 +17,8 @@
 # REGISTRATION also compiles into the target the two functions
 # app/GeneratedRegistration.h declares: every component and every authored verb,
 # query and event these headers declare, so no list of them is written by hand.
-# The headers must be includable by their path under INCLUDE_ROOT.
+# The headers must be includable by their path under INCLUDE_ROOT. With no
+# headers both functions are still there, and register nothing.
 #
 # The same function serves the engine build and an out-of-tree game module, so a
 # game declares components exactly the way the engine does. The flags come from
@@ -75,7 +76,7 @@ function(sencha_generate_component_metadata target)
     endif()
     get_filename_component(ARG_INCLUDE_ROOT "${ARG_INCLUDE_ROOT}" ABSOLUTE)
     list(APPEND ARG_HEADERS ${ARG_API_HEADERS})
-    if(NOT ARG_HEADERS)
+    if(NOT ARG_HEADERS AND NOT ARG_REGISTRATION)
         return()
     endif()
 

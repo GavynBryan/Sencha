@@ -3397,4 +3397,5 @@ game's objects, binds the verbs and queries they answer, and closes them in reve
 any of it. A system may declare its order in a static `Order(SystemOrder&)`; `OrderBeforeMovement`, `OrderInsideNetInput`
 and `OrderBeforeNavigation` take the `SystemOrder` and replace the helpers that took the schedule. A game module's build
 writes its registration list: `app/GeneratedRegistration.h` (new) declares `RegisterGeneratedComponents` and
-`DeclareGeneratedVocabulary`. No save, scene, wire or cooked format changes.
+`DeclareGeneratedVocabulary`. `INetPrefabSpawner` gains `RootComponent` and `ProjectileSystem` `AuthoredOf`, which read what a prefab
+is authored with before one is spawned. No save, scene, wire or cooked format changes.

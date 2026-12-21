@@ -653,9 +653,9 @@ private:
 #ifdef SENCHA_ENABLE_VULKAN
     std::unique_ptr<GraphicsServices> GraphicsState;
 #endif
-    EngineSchedule EngineSystems;
     // Destroyed after the systems, which hold references into it.
     std::optional<GameServices> GameServicesState;
+    EngineSchedule EngineSystems;
     std::uint64_t ConsoleBeforeGame = 0;
     WorldComponentSchema RuntimeComponentSchemaState;
     ReplicationLayout ReplicationLayoutState;

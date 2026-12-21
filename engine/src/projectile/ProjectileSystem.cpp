@@ -9,6 +9,7 @@
 #include <authored/AuthoredNameResolver.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/LoggingProvider.h>
+#include <core/serialization/JsonArchive.h>
 #include <ecs/World.h>
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
@@ -36,6 +37,7 @@
 #include <world/relocation/Relocation.h>
 #include <world/scene/SceneInstance.h>
 #include <world/scene/SceneInstanceIndex.h>
+#include <world/serialization/ComponentSerializer.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/CrossingAdmission.h>
@@ -171,6 +173,22 @@ AssetId ProjectileSystem::PrefabOf(std::string_view path) const
 AssetId ProjectileSystem::PrefabOf(const AssetRef& reference) const
 {
     return reference.Id.IsValid() ? reference.Id : PrefabOf(reference.Path);
+}
+
+std::optional<Projectile> ProjectileSystem::AuthoredOf(AssetId prefab) const
+{
+    if (Host.Prefabs == nullptr || Host.Logging == nullptr)
+        return std::nullopt;
+    const std::optional<JsonValue> record =
+        Host.Prefabs->RootComponent(prefab, ResolveComponentTypeId<Projectile>());
+    if (!record.has_value())
+        return std::nullopt;
+    SceneSerializationContext context(*Host.Logging);
+    JsonReadArchive archive(*record);
+    Projectile projectile;
+    if (!SceneComponentSerialization::LoadFields(archive, projectile, context, Entities))
+        return std::nullopt;
+    return projectile;
 }
 
 std::uint64_t ProjectileSystem::NextSeed(EntityId instigator, std::uint64_t tick)

@@ -596,7 +596,8 @@ table listing them. Each verb, lease and query also has
 test, a menu binding — reads the declaration instead of keeping a second
 constant. Registries hold only the
 definitions; the adapters live behind the dispatchers' tokens, which is why
-every token is reset in `OnShutdown`, before the module unloads.
+`Engine::Services()` resets every token it holds once the game has shut down,
+before the module unloads.
 
 The test that answers "who does what" is always a search in ordinary C++:
 

@@ -10,8 +10,7 @@
 #include "document/LinkCook.h"
 #include "document/WorldDocument.h"
 
-#include "ArenaComponents.h"
-
+#include <app/GeneratedRegistration.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <math/geometry/3d/Aabb3d.h>
@@ -54,7 +53,7 @@ namespace AuthoredLinkWorldTest
             const std::filesystem::path assets = std::filesystem::path(SENCHA_REPO_ROOT) / "templates/fps/assets";
             RegisterDocumentSerializers();
             ComponentRegistrar registrar(nullptr, &EditorSceneSerializers(), nullptr);
-            RegisterArenaComponents(registrar);
+            RegisterGeneratedComponents(registrar);
             EXPECT_TRUE(World.LoadWorld((assets / (name + ".sworld")).string()));
             EXPECT_TRUE(World.CollectAuthoredTopology(Docks, Links));
             World.VisitOpenZones([&](ZoneId zone, EditorDocument& document, const auto&) {

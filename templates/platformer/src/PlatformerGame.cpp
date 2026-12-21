@@ -22,11 +22,6 @@
 
 #include <cstdio>
 
-PlatformerSessionPolicy& PlatformerGame::Session()
-{
-    return *GetEngine().Services().Get<PlatformerSessionPolicy>();
-}
-
 void PlatformerGame::OnConfigure(GameConfigureContext& ctx)
 {
     // The name is the game's identity to the host -- its window, its saved
@@ -50,7 +45,8 @@ void PlatformerGame::OnStart(GameStartupContext&)
     // nothing here has to notice any of that happening.
     engine.SetPointerCaptured(true);
 
-    engine.Services().Add<PlatformerSessionPolicy>(engine, engine.Logging().GetLogger<PlatformerGame>()).Open();
+    Session = &engine.Services().Add<PlatformerSessionPolicy>(engine, engine.Logging().GetLogger<PlatformerGame>());
+    Session->Open();
 
     // What a participant is in this game, and where its body comes from. The
     // engine runs the lifecycle -- admit, compose, ask for a body, bind it,
@@ -59,10 +55,10 @@ void PlatformerGame::OnStart(GameStartupContext&)
     // stands.
     Logger& log = engine.Logging().GetLogger<PlatformerGame>();
     // After the session, whose settings these callbacks read, so it closes first.
-    ParticipantBodySpawns& bodies = engine.Services().Add<ParticipantBodySpawns>(
+    Bodies = &engine.Services().Add<ParticipantBodySpawns>(
         engine.World().Entities(), engine.Spawns(), log,
         [this, &log](const World& world, EntityId participant) {
-            return ChoosePawnSpawn(world, participant, Session().GameSettings(), log);
+            return ChoosePawnSpawn(world, participant, Session->GameSettings(), log);
         },
         [&engine](EntityId participant, EntityId body) {
             return engine.AssignParticipantBody(participant, body);
@@ -71,8 +67,8 @@ void PlatformerGame::OnStart(GameStartupContext&)
             PreparePawn(world, participant, root, log);
         });
     engine.Participants().ProvideBody =
-        [&bodies](World&, EntityId participant) {
-            bodies.StartSpawn(participant);
+        [this](World&, EntityId participant) {
+            Bodies->StartSpawn(participant);
             return EntityId{};
         };
 
@@ -88,12 +84,12 @@ void PlatformerGame::OnRegisterSystems(SystemRegisterContext& ctx)
     RegisterPhysics(ctx.Schedule);
     // After physics, which owns the shape cache the loaded content's collision
     // goes into and the movers the streaming correction writes through.
-    Session().RegisterSystems(ctx);
+    Session->RegisterSystems(ctx);
 
     // Movement stands on the ability kit, which the engine registers for every
     // host before this hook: a pawn's move speed is an attribute the kit
     // resolves each tick.
-    RegisterMovementSystems(ctx.Schedule, Session().Assets().DataAssets,
+    RegisterMovementSystems(ctx.Schedule, Session->Assets().DataAssets,
                             &GetEngine().Logging());
     ctx.Schedule.Register<CameraRelativeSteeringSystem>();
 
@@ -116,7 +112,7 @@ void PlatformerGame::OnRegisterSystems(SystemRegisterContext& ctx)
             ctx.Schedule.Register<SpawnSettlementSystem>();
         settlement.Owner = &GetEngine();
         settlement.Log = &log;
-        settlement.Bodies = GetEngine().Services().Get<ParticipantBodySpawns>();
+        settlement.Bodies = Bodies;
     }
 }
 

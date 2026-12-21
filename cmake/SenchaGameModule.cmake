@@ -49,13 +49,11 @@ function(sencha_game_module target)
         PREFIX ""
         OUTPUT_NAME "${ARG_OUTPUT_NAME}")
 
-    if(ARG_COMPONENT_HEADERS OR ARG_API_HEADERS)
-        target_include_directories(${target} PRIVATE "${ARG_INCLUDE_ROOT}")
-        sencha_generate_component_metadata(${target}
-            REGISTRATION
-            INCLUDE_ROOT "${ARG_INCLUDE_ROOT}"
-            BASE sencha::engine
-            HEADERS ${ARG_COMPONENT_HEADERS}
-            API_HEADERS ${ARG_API_HEADERS})
-    endif()
+    target_include_directories(${target} PRIVATE "${ARG_INCLUDE_ROOT}")
+    sencha_generate_component_metadata(${target}
+        REGISTRATION
+        INCLUDE_ROOT "${ARG_INCLUDE_ROOT}"
+        BASE sencha::engine
+        HEADERS ${ARG_COMPONENT_HEADERS}
+        API_HEADERS ${ARG_API_HEADERS})
 endfunction()

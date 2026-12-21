@@ -29,11 +29,6 @@
 
 #include <cstdio>
 
-FpsSessionPolicy& FpsGame::Session()
-{
-    return *GetEngine().Services().Get<FpsSessionPolicy>();
-}
-
 void FpsGame::OnConfigure(GameConfigureContext& ctx)
 {
     // The name is the game's identity to the host -- its window, its saved
@@ -62,7 +57,8 @@ void FpsGame::OnStart(GameStartupContext&)
     // nothing here has to notice any of that happening.
     engine.SetPointerCaptured(true);
 
-    engine.Services().Add<FpsSessionPolicy>(engine, engine.Logging().GetLogger<FpsGame>()).Open();
+    Session = &engine.Services().Add<FpsSessionPolicy>(engine, engine.Logging().GetLogger<FpsGame>());
+    Session->Open();
     engine.Saves().KeepLevelState();
 
     // What a participant is in this game, and where its body comes from. The
@@ -72,10 +68,10 @@ void FpsGame::OnStart(GameStartupContext&)
     // stands.
     Logger& log = engine.Logging().GetLogger<FpsGame>();
     // After the session, whose settings these callbacks read, so it closes first.
-    ParticipantBodySpawns& bodies = engine.Services().Add<ParticipantBodySpawns>(
+    Bodies = &engine.Services().Add<ParticipantBodySpawns>(
         engine.World().Entities(), engine.Spawns(), log,
         [this, &log](const World& world, EntityId participant) {
-            return ChoosePawnSpawn(world, participant, Session().GameSettings(), log);
+            return ChoosePawnSpawn(world, participant, Session->GameSettings(), log);
         },
         [&engine](EntityId participant, EntityId body) {
             return engine.AssignParticipantBody(participant, body);
@@ -84,8 +80,8 @@ void FpsGame::OnStart(GameStartupContext&)
             PreparePawn(world, participant, root, log);
         });
     engine.Participants().ProvideBody =
-        [&bodies](World&, EntityId participant) {
-            bodies.StartSpawn(participant);
+        [this](World&, EntityId participant) {
+            Bodies->StartSpawn(participant);
             return EntityId{};
         };
 
@@ -104,12 +100,12 @@ void FpsGame::OnRegisterSystems(SystemRegisterContext& ctx)
     RegisterPerception(ctx.Schedule, &GetEngine().Console().Registry());
     // After physics, which owns the shape cache the loaded content's collision
     // goes into and the movers the streaming correction writes through.
-    Session().RegisterSystems(ctx);
+    Session->RegisterSystems(ctx);
 
     // Movement stands on the ability kit, which the engine registers for every
     // host before this hook: a pawn's move speed is an attribute the kit
     // resolves each tick.
-    RegisterMovementSystems(ctx.Schedule, Session().Assets().DataAssets,
+    RegisterMovementSystems(ctx.Schedule, Session->Assets().DataAssets,
                             &GetEngine().Logging());
     RegisterControllerSystems(ctx.Schedule);
     RegisterInventorySystems(ctx.Schedule);
@@ -118,7 +114,7 @@ void FpsGame::OnRegisterSystems(SystemRegisterContext& ctx)
     // Anything placed with a Nav Agent walks where it is sent (nav.agent.goto);
     // the player's own pawn is steered by input instead.
     RegisterNavigationAgents(ctx.Schedule, GetEngine().World(), &GetEngine().Jobs(),
-                             &Session().Assets().DataAssets, &GetEngine().Console().Registry());
+                             &Session->Assets().DataAssets, &GetEngine().Console().Registry());
 
     // Waits on content with no session, and on the authority with one: either
     // way its first act each frame is to ask where this player's pawn comes
@@ -140,7 +136,7 @@ void FpsGame::OnRegisterSystems(SystemRegisterContext& ctx)
             ctx.Schedule.Register<SpawnSettlementSystem>();
         settlement.Owner = &GetEngine();
         settlement.Log = &log;
-        settlement.Bodies = GetEngine().Services().Get<ParticipantBodySpawns>();
+        settlement.Bodies = Bodies;
     }
 }
 

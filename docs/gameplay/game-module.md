@@ -103,7 +103,8 @@ and the arena count as one consumer: the arena is the FPS with a session).
 Two kinds of object, and neither is a member of the `Game`:
 
 - **Systems**, registered in `OnRegisterSystems`. A system says where it runs in
-  its own `.cpp`, so nothing depends on the order they are registered in:
+  its own `.cpp`, so what runs first does not depend on the order they are
+  registered in (`Init()` runs in that order, and `Close()` in reverse):
 
   ```cpp
   void SteeringSystem::Order(SystemOrder& order)   // static in the header
@@ -117,11 +118,14 @@ Two kinds of object, and neither is a member of the `Game`:
   names both; `AfterIfPresent` and `BeforeIfPresent` skip it, for a system some
   hosts leave out. The names are looked up once every system is registered, so
   an engine system registered after `OnRegisterSystems`, such as
-  `ProjectileSystem`, can be named. `Schedule.Get<T>()` cannot see those yet.
+  `ProjectileSystem`, can be named. `Schedule.Get<T>()` answers null for those
+  until then: keep the schedule and look them up in the system's own `Init()`,
+  which runs once every system is registered.
 - **Services**, everything else: what systems share, and what implements the
   game's verbs and queries. `Engine::Services().Add<T>(...)`
   (`app/GameServices.h`) constructs one, binds every verb and query its header
-  annotates, and logs an error for any that did not bind. `Get<T>()` finds it.
+  annotates, and logs an error for any that did not bind. Hand the reference it returns to what
+  uses it, or keep a pointer in the `Game`; services cannot be looked up by type.
 
 Either may have a `void Close()`, where it gives back the leases, screens and
 subscriptions it holds. The engine calls it after `OnShutdown`, while everything

@@ -7,6 +7,8 @@
 
 #include <string_view>
 
+class ParticipantBodySpawns;
+
 // The game module: what this game registers with the engine, what it puts on
 // the console, and how it answers the two questions the participant lifecycle
 // asks. Everything the run has loaded, and everything it took to load it,
@@ -24,5 +26,7 @@ public:
     void OnRegisterSystems(SystemRegisterContext& ctx) override;
 
 private:
-    [[nodiscard]] PlatformerSessionPolicy& Session();
+    // Services this game made, which the engine owns and closes.
+    PlatformerSessionPolicy* Session = nullptr;
+    ParticipantBodySpawns* Bodies = nullptr;
 };

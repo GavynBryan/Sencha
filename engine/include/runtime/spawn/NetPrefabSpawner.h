@@ -63,6 +63,7 @@ public:
                                        World& world,
                                        StoragePartitionId partition) override;
     void Despawn(World& world, EntityId root) override;
+    [[nodiscard]] std::optional<JsonValue> RootComponent(AssetId scene, ComponentTypeId component) override;
 
     // Diagnostics: how many distinct prefabs this session has resolved, and how
     // many it refused. A client whose refusals climb is running content its
