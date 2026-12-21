@@ -9,6 +9,7 @@
 #include <render/static_mesh/StaticMeshCache.h>
 #include <world/RuntimeWorld.h>
 #include <world/transform/PropagationOrderCache.h>
+#include <zone/CrossingPoints.h>
 #include <zone/DisplacedEntities.h>
 #include <zone/RecentLinkExits.h>
 #include <zone/ResolvedLinks.h>
@@ -39,6 +40,17 @@ namespace
             return gpu != nullptr ? &gpu->LocalBounds : nullptr;
         }
         return nullptr;
+    }
+
+    // Where the root is drawn by the point it crosses an aperture by.
+    Vec3d PresentedCrossingPoint(const CrossingPoints* points, EntityId root, const WorldTransformHistory& history,
+                                 double interpolationAlpha)
+    {
+        const Vec3d* local = points != nullptr ? points->Find(root) : nullptr;
+        if (local == nullptr)
+            return ResolvePresentationPosition(history, interpolationAlpha);
+        const Transform3f pose = ResolvePresentationPose(history, interpolationAlpha);
+        return pose.Position + pose.Rotation.RotateVector(*local);
     }
 } // namespace
 
@@ -74,6 +86,7 @@ void StraddlingMeshTable::CollectRootsNearOpenings(const World& world, const Sto
     Walked.Clear();
 
     const RecentLinkExits* exits = world.TryGetResource<RecentLinkExits>();
+    const CrossingPoints* points = world.TryGetResource<CrossingPoints>();
     for (const ResolvedLink& link : active)
         for (const DockSide side : { DockSide::A, DockSide::B })
         {
@@ -97,7 +110,8 @@ void StraddlingMeshTable::CollectRootsNearOpenings(const World& world, const Sto
     Roots->ForEachChunkIn(Walked, [&](auto& view) {
         const auto histories = view.template Read<WorldTransformHistory>();
         Displaced.ForEachRowDrawn(view, [&](std::uint32_t i) {
-            ConsiderRoot(view.Entity(i), histories[i], exits, interpolationAlpha);
+            const EntityId root = view.Entity(i);
+            ConsiderRoot(root, PresentedCrossingPoint(points, root, histories[i], interpolationAlpha), exits);
         });
     });
 
@@ -105,13 +119,11 @@ void StraddlingMeshTable::CollectRootsNearOpenings(const World& world, const Sto
     for (const EntityId entity : Displaced.Standing)
         if (const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
             history != nullptr && world.TryGetIfRegistered<Parent>(entity) == nullptr)
-            ConsiderRoot(entity, *history, exits, interpolationAlpha);
+            ConsiderRoot(entity, PresentedCrossingPoint(points, entity, *history, interpolationAlpha), exits);
 }
 
-void StraddlingMeshTable::ConsiderRoot(EntityId root, const WorldTransformHistory& history,
-                                       const RecentLinkExits* exits, double interpolationAlpha)
+void StraddlingMeshTable::ConsiderRoot(EntityId root, const Vec3d& at, const RecentLinkExits* exits)
 {
-    const Vec3d at = ResolvePresentationPosition(history, interpolationAlpha);
     const auto firstEnd = static_cast<std::uint32_t>(RootEnds.size());
     const NearEnd* const ends = Ends.data();
     const auto endCount = static_cast<std::uint32_t>(Ends.size());

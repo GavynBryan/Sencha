@@ -7,6 +7,7 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <math/Angle.h>
 #include <render/MaterialCache.h>
 #include <render/MaterialSetCache.h>
 #include <render/PresentedWith.h>
@@ -24,6 +25,7 @@
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 #include <world/transform/TransformPropagation.h>
+#include <zone/CrossingPoints.h>
 #include <zone/DisplacedEntities.h>
 #include <zone/RecentLinkExits.h>
 
@@ -223,6 +225,26 @@ TEST(StraddlingMeshes, AMeshBehindAFreestandingOpeningReachingOutOfItsFrontDoesN
 {
     StraddleScene scene;
     scene.WithCube(scene.Root(Vec3d{ 0.0f, 0.0f, 0.2f }));
+    EXPECT_TRUE(scene.Build().Empty());
+}
+
+// A car comes out with its origin still behind the exit, or goes in on its back with the origin ahead.
+TEST(StraddlingMeshes, ARootStandsOnTheSideOfThePointItCrossesBy)
+{
+    StraddleScene scene;
+    const EntityId out = scene.Root(Vec3d{ 0.0f, 0.0f, 0.1f });
+    scene.WithCube(out);
+    ASSERT_TRUE(scene.Build().Empty()) << "its origin is behind the plane";
+
+    // Turned round, so the point is found in the root's own space.
+    WorldTransformHistory& history = *scene.Entities.TryGet<WorldTransformHistory>(out);
+    history.Previous.Rotation = history.Current.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(180.0f));
+    CrossingPoints& points = scene.Entities.AddResource<CrossingPoints>();
+    points.Replace(std::array{ CrossingPoint{ .Root = out, .Local = Vec3d{ 0.0f, 0.0f, 0.3f } } });
+    ASSERT_EQ(scene.Build().Entries().size(), 1u);
+    EXPECT_EQ(scene.Table.Entries()[0].Entity, out);
+
+    points.Replace(std::array{ CrossingPoint{ .Root = out, .Local = Vec3d{ 0.0f, 0.0f, -0.3f } } });
     EXPECT_TRUE(scene.Build().Empty());
 }
 
