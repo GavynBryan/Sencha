@@ -8,6 +8,7 @@
 #include <authored/VerbBindingCompiler.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <perception/HearingSensor.h>
 #include <perception/ObservationMemory.h>
 #include <perception/ObservationMemorySystem.h>
@@ -94,6 +95,28 @@ TEST(Hearing, AnEarDoesNotHearItselfAndAStimulusIsHeardOnce)
     EXPECT_EQ(harness.HeardCount(other), 0u);
 }
 
+TEST(Hearing, EachSoundKeepsItsKindWhenOneSourceMakesSeveral)
+{
+    HearingHarness harness;
+    (void)EnsurePerceptionSenses(harness.Entities);
+    GameplayTagRegistry& tags = harness.Entities.GetResource<GameplayTagRegistry>();
+    const GameplayTagId rifle = *tags.RegisterTag("sound.gunshot.rifle");
+    const GameplayTagId footstep = *tags.RegisterTag("sound.footstep");
+    const EntityId runner = harness.Entities.CreateEntity();
+    const EntityId ear = harness.Ear(Vec3d(2, 0, 0));
+    for (const GameplayTagId kind : { rifle, footstep, GameplayTagId{} })
+        ASSERT_TRUE(StagePerceptionStimulus(harness.Entities, { .Source = runner, .Radius = 10.0f, .Kind = kind }));
+    harness.Step();
+
+    const SenseScan* scan = harness.Frame().ScanOf(ear, harness.Entities.GetResource<PerceptionSenses>().Hearing);
+    ASSERT_NE(scan, nullptr);
+    const std::span<const Observation> heard = harness.Frame().ObservationsOf(*scan);
+    ASSERT_EQ(heard.size(), 3u);
+    EXPECT_TRUE(tags.IsDescendantOf(heard[0].Kind, tags.FindTag("sound.gunshot")));
+    EXPECT_EQ(heard[1].Kind, footstep);
+    EXPECT_FALSE(heard[2].Kind.IsValid());
+}
+
 TEST(Hearing, AClientStagesNothing)
 {
     HearingHarness harness;
@@ -101,7 +124,7 @@ TEST(Hearing, AClientStagesNothing)
     EXPECT_FALSE(StagePerceptionStimulus(harness.Entities, { .Position = Vec3d::Zero(), .Radius = 10.0f }));
 }
 
-TEST(Hearing, ContentStagesThroughTheVerbAndMemoryKeepsWhoWasHeard)
+TEST(Hearing, ContentStagesAKindThroughTheVerbAndMemoryKeepsWhoWasHeard)
 {
     HearingHarness harness;
     InstallAuthoredVocabulary(harness.Entities);
@@ -109,6 +132,8 @@ TEST(Hearing, ContentStagesThroughTheVerbAndMemoryKeepsWhoWasHeard)
     VerbDispatcher verbs(*FindVerbRegistry(harness.Entities));
     PerceptionOperations perception(harness.Entities);
     AuthoredApiBindings token = BindAuthoredApi(&verbs, nullptr, perception);
+    const GameplayTagId gunshot =
+        *harness.Entities.GetResource<GameplayTagRegistry>().RegisterTag("sound.gunshot");
     const EntityId shooter = harness.Target(Vec3d(0, 0, 8));
     const EntityId ear = harness.Ear(Vec3d::Zero());
     harness.Entities.AddComponent<ObservationMemory>(ear, ObservationMemory{});
@@ -126,10 +151,15 @@ TEST(Hearing, ContentStagesThroughTheVerbAndMemoryKeepsWhoWasHeard)
     radius.Key = "radius";
     radius.Source = VerbArgumentSource::Literal;
     radius.Literal = JsonValue(12.0);
-    binding.Arguments = { source, radius };
+    VerbBindingArgument kind;
+    kind.Key = "kind";
+    kind.Source = VerbArgumentSource::Literal;
+    kind.Literal = JsonValue("sound.gunshot");
+    binding.Arguments = { source, radius, kind };
     CompiledVerbBinding compiled;
     std::vector<std::string> errors;
-    ASSERT_TRUE(CompileVerbBinding(binding, VerbBindingEnvironment{ .Verbs = FindVerbRegistry(harness.Entities) },
+    ASSERT_TRUE(CompileVerbBinding(binding, VerbBindingEnvironment{ .Verbs = FindVerbRegistry(harness.Entities),
+                                                            .Tags = &harness.Entities.GetResource<GameplayTagRegistry>() },
                                    compiled, errors))
         << (errors.empty() ? "" : errors.front());
     const AuthoredValue who = AuthoredValue::Entity(shooter);
@@ -137,6 +167,9 @@ TEST(Hearing, ContentStagesThroughTheVerbAndMemoryKeepsWhoWasHeard)
 
     ObservationMemorySystem memory;
     harness.Step();
+    const Observation* heard = harness.Heard(ear, shooter);
+    ASSERT_NE(heard, nullptr);
+    EXPECT_EQ(heard->Kind, gunshot);
     FixedLogicContext ctx{ .Config = harness.Config, .Runtime = harness.Runtime,
                            .Time = FixedSimTime{ .TickIndex = harness.Tick }, .Entities = harness.Entities,
                            .Partitions = harness.Partitions };

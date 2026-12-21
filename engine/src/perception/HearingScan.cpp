@@ -54,7 +54,7 @@ void HearingScan::Run(World& world, const StoragePartitionSet& partitions, Gamep
             if (!stimulus.Only.IsValid() && distance > reach)
                 continue;
             const float confidence = stimulus.Only.IsValid() || reach <= 0.0f ? 1.0f : 1.0f - distance / reach;
-            frame.Add(stimulus.Source, stimulus.Position, confidence);
+            frame.Add(stimulus.Source, stimulus.Position, confidence, stimulus.Kind);
             ++stats.Heard;
         }
         frame.EndScan(ScanCoverage::Complete);
