@@ -54,8 +54,16 @@ namespace
 
     void CarryTetherPoint(TetherSession& tether, const RelocationFrame& frame)
     {
-        if (tether.Owner.IsSet() && !tether.Anchor.IsValid())
-            tether.Point = frame.MapPoint(tether.Point);
+        if (tether.Active.Owner.IsSet() && !tether.Active.Anchor.IsValid())
+            tether.Active.Point = frame.MapPoint(tether.Active.Point);
+        // A leash whose holder stayed behind would haul the character back there.
+        for (Tether& leash : tether.Leashes)
+        {
+            if (std::ranges::find(frame.Group, leash.Owner.Entity) == frame.Group.end())
+                leash = {};
+            else if (!leash.Anchor.IsValid())
+                leash.Point = frame.MapPoint(leash.Point);
+        }
     }
 
     void CarryOrLeaveCling(void*, World& world, EntityId entity, const RelocationFrame& frame)

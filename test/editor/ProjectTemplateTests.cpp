@@ -23,7 +23,8 @@ namespace
     {
     public:
         TemplateRoot()
-            : Root(std::filesystem::temp_directory_path() / "sencha-project-template-test")
+            : Root(std::filesystem::temp_directory_path()
+                   / (std::string("sencha-project-template-") + testing::UnitTest::GetInstance()->current_test_info()->name()))
         {
             std::filesystem::remove_all(Root);
             Template = Root / "template";

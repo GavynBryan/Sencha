@@ -14,7 +14,7 @@
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <logic/ResponsesSystem.h>
-#include <movement/components/HeldMotion.h>
+#include <movement/HeldMotionStep.h>
 #include <math/geometry/3d/FacingRotation.h>
 #include <net/NetSpawnPrefab.h>
 #include <physics/CollisionShape.h>
@@ -30,7 +30,6 @@
 
 #include <algorithm>
 #include <array>
-#include <bit>
 #include <cmath>
 #include <span>
 #include <string>
@@ -50,12 +49,12 @@ constexpr float kSolidTestInset = 0.25f;
 constexpr std::uint8_t kBlockedTicksToCut = 2;
 constexpr float kShortestLine = 0.05f;
 constexpr float kMostRetractSeconds = 3.0f;
-// How fast a leash draws its instigator back, in metres per second.
-constexpr float kLeashSpeed = 8.0f;
-// Marks a tether as a kept line's own, where an ability's tether must win.
-constexpr std::uint64_t kLeashKey = 0x4C4C454153484C4Eull;
-// Metres down the aim a hand's throw crosses the aim.
-constexpr float kHandsConverge = 14.0f;
+
+// Left where it landed, with nothing holding it.
+bool IsStuck(const ContactLineState& state)
+{
+    return state.Kept && !state.Owner.IsSet() && state.Stage == ContactLineStage::Anchored;
+}
 
 void BeginRetract(ContactLineState& state)
 {
@@ -96,40 +95,13 @@ bool ResolveLine(const World& world, const ContactLine* authored, ContactLineSta
     return names.Resolved();
 }
 
-// A slot no other line of the instigator's holds, else the one its oldest let-go
-// line held, which is drawn home. False when every slot is held.
-bool TakeSlot(World& world, const ContactLine& authored, ContactLineState& state)
-{
-    if (authored.Slots == 0)
-        return true;
-    std::uint32_t taken = 0;
-    ContactLineState* oldest = nullptr;
-    world.ForEachComponent<ContactLineState>([&](EntityId, ContactLineState& other) {
-        if (other.Instigator != state.Instigator || other.Stage == ContactLineStage::Retracting)
-            return;
-        taken |= 1u << other.Slot;
-        if (!other.Owner.IsSet() && (oldest == nullptr || other.Remaining < oldest->Remaining))
-            oldest = &other;
-    });
-    std::uint32_t slot = static_cast<std::uint32_t>(std::countr_one(taken));
-    if (slot >= authored.Slots)
-    {
-        if (oldest == nullptr)
-            return false;
-        slot = oldest->Slot;
-        BeginRetract(*oldest);
-    }
-    state.Slot = static_cast<std::uint8_t>(slot);
-    state.Side = (static_cast<float>(slot) - static_cast<float>(authored.Slots - 1) * 0.5f) * authored.SlotSpacing;
-    return true;
-}
-
 } // namespace
 
 VerbAdmission ContactLineSystem::Extend(const VerbInvocation& invocation, EntityId instigator, const AssetRef& line,
-                                       const AssetRef& projectile, std::optional<Vec3d> at, std::optional<bool> keep)
+                                       const AssetRef& projectile, std::optional<Vec3d> at, std::optional<bool> keep,
+                                        std::optional<Vec3d> offset)
 {
-    return Throw(invocation, instigator, line, projectile, at, keep.value_or(false));
+    return Throw(invocation, instigator, line, projectile, at, keep.value_or(false), offset.value_or(Vec3d::Zero()));
 }
 
 VerbAdmission ContactLineSystem::EndExtend(const VerbInvocation& invocation)
@@ -167,7 +139,8 @@ void ContactLineSystem::LetGo(const LeaseOwner& owner, std::uint64_t tick)
 }
 
 VerbAdmission ContactLineSystem::Throw(const VerbInvocation& invocation, EntityId instigator, const AssetRef& line,
-                                      const AssetRef& projectile, std::optional<Vec3d> at, bool keep)
+                                      const AssetRef& projectile, std::optional<Vec3d> at, bool keep,
+                                      const Vec3d& offset)
 {
     World& world = *Entities;
     if (Host.Prefabs == nullptr || Host.Projectiles == nullptr)
@@ -184,11 +157,11 @@ VerbAdmission ContactLineSystem::Throw(const VerbInvocation& invocation, EntityI
     state.Owner = invocation.Owner;
     state.Instigator = instigator;
     state.Kept = keep;
+    state.Offset = offset;
     const ContactLine* authored = std::as_const(world).TryGet<ContactLine>(root);
     VerbAdmission admission = VerbAdmission::UnresolvedReference;
     if (ResolveLine(world, authored, state))
-        admission = TakeSlot(world, *authored, state) ? LaunchTip(state, *authored, shotId, at, invocation.Tick)
-                                                      : VerbAdmission::Refused;
+        admission = LaunchTip(state, *authored, shotId, at, invocation.Tick);
     if (admission != VerbAdmission::Accepted)
     {
         Host.Prefabs->Despawn(world, root);
@@ -210,8 +183,6 @@ VerbAdmission ContactLineSystem::LaunchTip(ContactLineState& state, const Contac
                              .Direction = aim.Direction, .Tick = tick, .SplashScale = 0.0f };
     if (at)
         launch.Direction = *at - origin;
-    else if (state.Side != 0.0f)
-        launch.Direction = aim.Origin + aim.Direction * kHandsConverge - origin;
     launch.MaxDistance = authored.MaxLength;
     launch.Seed = Host.Projectiles->NextSeed(state.Instigator, tick);
     ProjectileLaunchResult result = ProjectileLaunchResult::Refused;
@@ -240,9 +211,9 @@ VerbAdmission ContactLineSystem::Cut(const VerbInvocation& invocation, EntityId 
     return VerbAdmission::Accepted;
 }
 
-VerbAdmission ContactLineSystem::Retract(EntityId instigator, std::optional<bool> keepNewest)
+VerbAdmission ContactLineSystem::Retract(EntityId instigator)
 {
-    RetractKeptContactLines(*Entities, instigator, keepNewest.value_or(false));
+    RetractKeptContactLines(*Entities, instigator);
     return VerbAdmission::Accepted;
 }
 
@@ -257,11 +228,6 @@ bool ContactLineSystem::AnchoredWithin(EntityId instigator, Vec3d point, float d
     return anchor.has_value() && (*anchor - point).Magnitude() <= distance;
 }
 
-bool ContactLineSystem::Stuck(EntityId instigator) const
-{
-    return StuckPoint(instigator, 0.0f).has_value();
-}
-
 std::optional<Vec3d> ContactLineSystem::AnchorOf(EntityId instigator) const
 {
     const World& world = *Entities;
@@ -273,24 +239,6 @@ std::optional<Vec3d> ContactLineSystem::AnchorOf(EntityId instigator) const
             anchor = state.Tip;
     });
     return anchor;
-}
-
-std::optional<Vec3d> ContactLineSystem::StuckPoint(EntityId instigator, float shortOf) const
-{
-    const World& world = *Entities;
-    if (!world.IsRegistered<ContactLineState>())
-        return std::nullopt;
-    const ContactLineState* newest = nullptr;
-    world.ForEachComponent<ContactLineState>([&](EntityId, const ContactLineState& state) {
-        if (state.Instigator == instigator && state.Kept && !state.Owner.IsSet() && state.Stage == ContactLineStage::Anchored
-            && (newest == nullptr || state.Remaining > newest->Remaining))
-            newest = &state;
-    });
-    if (newest == nullptr)
-        return std::nullopt;
-    const Vec3d back = ContactLineRoot(world, *newest) - newest->Tip;
-    const float length = back.Magnitude();
-    return length > kShortestLine ? newest->Tip + back * (std::min(shortOf, length) / length) : newest->Tip;
 }
 
 void ContactLineSystem::FixedLogic(FixedLogicContext& ctx)
@@ -310,15 +258,17 @@ void ContactLineSystem::FixedLogic(FixedLogicContext& ctx)
     std::sort(lines.begin(), lines.end());
     for (const EntityId line : lines)
         if (world.IsAlive(line))
+        {
             Step(line, ctx.Time);
-    Leash(lines);
+            Leash(line);
+        }
 }
 
 namespace
 {
 bool HoldsLeash(const ContactLineState& state, const ContactLine& authored)
 {
-    return state.Kept && !state.Owner.IsSet() && state.Stage == ContactLineStage::Anchored && authored.LeashSlack > 0.0f;
+    return IsStuck(state) && authored.LeashSlack > 0.0f;
 }
 
 // False once the tip is home, or has taken too long getting there.
@@ -374,57 +324,20 @@ Quatf CapsuleAlong(const Vec3d& direction)
 }
 } // namespace
 
-void ContactLineSystem::Leash(std::span<const EntityId> lines)
+void ContactLineSystem::Leash(EntityId line)
 {
     World& world = *Entities;
-    if (!world.IsRegistered<TetherSession>())
+    const ContactLineState* state = std::as_const(world).TryGet<ContactLineState>(line);
+    const ContactLine* authored = std::as_const(world).TryGet<ContactLine>(line);
+    if (state == nullptr || authored == nullptr)
         return;
-    GatherLeashes(lines);
-    for (const LeashEntry& entry : Leashes)
-    {
-        TetherSession* tether = world.TryGet<TetherSession>(entry.Instigator);
-        if (tether->Owner.IsSet() && tether->Owner.Key != kLeashKey)
-            continue;
-        *tether = {};
-        tether->Owner = LeaseOwner{ entry.Line, kLeashKey };
-        tether->Point = entry.Tip;
-        tether->Length = entry.Allowed;
-        tether->Speed = kLeashSpeed;
-        tether->Yields = true;
-    }
-}
-
-void ContactLineSystem::GatherLeashes(std::span<const EntityId> lines)
-{
-    World& world = *Entities;
-    Leashes.clear();
-    for (const EntityId line : lines)
-    {
-        if (!world.IsAlive(line))
-            continue;
-        const ContactLineState* state = std::as_const(world).TryGet<ContactLineState>(line);
-        const ContactLine* authored = std::as_const(world).TryGet<ContactLine>(line);
-        TetherSession* tether = state != nullptr ? world.TryGet<TetherSession>(state->Instigator) : nullptr;
-        if (authored == nullptr || tether == nullptr)
-            continue;
-        if (!HoldsLeash(*state, *authored))
-        {
-            if (tether->Owner == LeaseOwner{ line, kLeashKey })
-                *tether = {};
-            continue;
-        }
-        const LocalTransform* body = std::as_const(world).TryGet<LocalTransform>(state->Instigator);
-        if (body == nullptr)
-            continue;
-        const float allowed = state->Length + authored->LeashSlack;
-        const LeashEntry candidate{ state->Instigator, line, state->Tip, allowed,
-                                    allowed - (state->Tip - body->Value.Position).Magnitude() };
-        const auto entry = std::ranges::find(Leashes, state->Instigator, &LeashEntry::Instigator);
-        if (entry == Leashes.end())
-            Leashes.push_back(candidate);
-        else if (candidate.Margin < entry->Margin)
-            *entry = candidate;
-    }
+    const LeaseOwner holder{ line };
+    if (HoldsLeash(*state, *authored))
+        (void)HoldLeash(world, state->Instigator, Tether{ .Owner = holder, .Point = state->Tip,
+                                                          .Length = state->Length + authored->LeashSlack,
+                                                          .Speed = authored->LeashSpeed });
+    else
+        ReleaseLeash(world, state->Instigator, holder);
 }
 
 void ContactLineSystem::Step(EntityId line, const FixedSimTime& now)
@@ -455,6 +368,8 @@ void ContactLineSystem::Step(EntityId line, const FixedSimTime& now)
             BeginRetract(state);
         break;
     case ContactLineStage::Retracting:
+        // Drawn home in flight, it takes its tip along: one nobody can see must not go on striking.
+        RecallTip(state, now.TickIndex);
         if (!DrawIn(state, authored, root, dt))
         {
             Remove(line, now.TickIndex);
@@ -595,24 +510,31 @@ void ContactLineSystem::CueAt(const ContactLineState& state, EntityId line, Game
                      AbilityCueEntry{ .Cue = cue, .Tick = tick, .Point = point, .Normal = Vec3d::Zero(), .Target = {} });
 }
 
+void ContactLineSystem::RecallTip(const ContactLineState& state, std::uint64_t tick)
+{
+    if (Host.Projectiles != nullptr)
+        Host.Projectiles->Recall(state.Projectile, tick);
+}
+
 void ContactLineSystem::Remove(EntityId line, std::uint64_t tick)
 {
     World& world = *Entities;
     if (!world.IsAlive(line))
         return;
-    if (const ContactLineState* state = std::as_const(world).TryGet<ContactLineState>(line);
-        state != nullptr && state->Stage == ContactLineStage::Extending && Host.Projectiles != nullptr)
-        Host.Projectiles->Recall(state->Projectile, tick);
+    if (const ContactLineState* state = std::as_const(world).TryGet<ContactLineState>(line))
+        RecallTip(*state, tick);
     Host.Prefabs != nullptr ? Host.Prefabs->Despawn(world, line) : world.DestroyEntity(line);
 }
 
 Vec3d ContactLineRoot(const World& world, const ContactLineState& state)
 {
     const Aim aim = AimOf(world, state.Instigator);
-    const Vec3d right = aim.Direction.Cross(Vec3d::Up());
-    if (state.Side == 0.0f || right.SqrMagnitude() < 1.0e-6f)
+    const Vec3d level = aim.Direction.Cross(Vec3d::Up());
+    if (state.Offset == Vec3d::Zero() || level.SqrMagnitude() < 1.0e-6f)
         return aim.Origin;
-    return aim.Origin + right.Normalized() * state.Side;
+    const Vec3d right = level.Normalized();
+    return aim.Origin + right * state.Offset.X + right.Cross(aim.Direction) * state.Offset.Y
+        + aim.Direction * state.Offset.Z;
 }
 
 void CollectContactLines(const World& world, std::vector<ContactLineSegment>& out)
@@ -625,28 +547,28 @@ void CollectContactLines(const World& world, std::vector<ContactLineSegment>& ou
         {
             const ContactLine* authored = world.TryGet<ContactLine>(line);
             const bool anchored = state.Stage == ContactLineStage::Anchored;
-            out.push_back(ContactLineSegment{ state.Instigator, ContactLineRoot(world, state), state.Tip, state.Kept, anchored,
+            out.push_back(ContactLineSegment{ line, state.Instigator, ContactLineRoot(world, state), state.Tip,
+                                              state.Offset, state.Kept, anchored,
                                               anchored && authored != nullptr ? authored->AnchorSeconds - state.Remaining : 0.0f,
                                               state.Owner.IsSet() });
         }
     });
 }
 
-void RetractKeptContactLines(World& world, EntityId instigator, bool keepNewest)
+void RetractContactLine(World& world, EntityId line)
+{
+    ContactLineState* state =
+        world.IsRegistered<ContactLineState>() ? world.TryGet<ContactLineState>(line) : nullptr;
+    if (state != nullptr && state->Stage != ContactLineStage::Retracting)
+        BeginRetract(*state);
+}
+
+void RetractKeptContactLines(World& world, EntityId instigator)
 {
     if (!world.IsRegistered<ContactLineState>())
         return;
-    const auto stuck = [&](const ContactLineState& state) {
-        return state.Instigator == instigator && state.Kept && !state.Owner.IsSet() && state.Stage == ContactLineStage::Anchored;
-    };
-    float newest = -1.0f;
-    if (keepNewest)
-        std::as_const(world).ForEachComponent<ContactLineState>([&](EntityId, const ContactLineState& state) {
-            if (stuck(state))
-                newest = std::max(newest, state.Remaining);
-        });
     world.ForEachComponent<ContactLineState>([&](EntityId, ContactLineState& state) {
-        if (stuck(state) && !(keepNewest && state.Remaining == newest))
+        if (state.Instigator == instigator && IsStuck(state))
             BeginRetract(state);
     });
 }
@@ -657,7 +579,8 @@ void RetractContactLinesOf(World& world, std::span<const EntityId> entities)
         return;
     const auto among = [&](EntityId entity) { return std::ranges::find(entities, entity) != entities.end(); };
     world.ForEachComponent<ContactLineState>([&](EntityId line, ContactLineState& state) {
-        if (state.Stage != ContactLineStage::Retracting && (among(line) || among(state.Instigator)))
+        const bool thrown = state.Stage == ContactLineStage::Extending && among(state.Projectile);
+        if (state.Stage != ContactLineStage::Retracting && (among(line) || among(state.Instigator) || thrown))
             BeginRetract(state);
     });
 }
