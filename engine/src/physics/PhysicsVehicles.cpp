@@ -130,7 +130,7 @@ JPH::VehicleConstraintSettings SettingsFor(float maxLean)
     return settings;
 }
 
-DrivenVehicle* MakeVehicle(const WheeledVehicleDesc& desc, JPH::Body& chassis)
+DrivenVehicle* MakeVehicle(const WheeledVehicleDesc& desc, JPH::Body& chassis, const BodyPairFilters& filters)
 {
     JPH::VehicleConstraintSettings settings = SettingsFor(desc.MaxLean);
     for (const VehicleWheelDesc& wheel : desc.Wheels)
@@ -140,10 +140,10 @@ DrivenVehicle* MakeVehicle(const WheeledVehicleDesc& desc, JPH::Body& chassis)
     SetEngine(drive->mEngine, desc.Engine);
     SetGears(drive->mTransmission, desc.Gears);
     SetDifferentials(*drive, desc);
-    return new DrivenVehicle(chassis, settings);
+    return new DrivenVehicle(chassis, settings, filters);
 }
 
-DrivenVehicle* MakeVehicle(const TrackedVehicleDesc& desc, JPH::Body& chassis)
+DrivenVehicle* MakeVehicle(const TrackedVehicleDesc& desc, JPH::Body& chassis, const BodyPairFilters& filters)
 {
     JPH::VehicleConstraintSettings settings = SettingsFor(desc.MaxLean);
     auto* const drive = new JPH::TrackedVehicleControllerSettings;
@@ -152,7 +152,7 @@ DrivenVehicle* MakeVehicle(const TrackedVehicleDesc& desc, JPH::Body& chassis)
     SetGears(drive->mTransmission, desc.Gears);
     AddTrack(settings, drive->mTracks[static_cast<int>(JPH::ETrackSide::Left)], desc.Left);
     AddTrack(settings, drive->mTracks[static_cast<int>(JPH::ETrackSide::Right)], desc.Right);
-    return new DrivenVehicle(chassis, settings,
+    return new DrivenVehicle(chassis, settings, filters,
                              TrackSteering{ .InnerTrackSpeed = desc.InnerTrackSpeed, .PivotSpeed = desc.PivotSpeed });
 }
 
@@ -171,7 +171,7 @@ PhysicsConstraintId AddVehicle(PhysicsWorld& world, const Desc& desc)
     if (FaultOf(desc) == VehicleFault::None && world.CanCarryVehicle(desc.Chassis))
     {
         const JPH::BodyLockWrite lock(impl.System.GetBodyLockInterface(), ToJph(desc.Chassis));
-        vehicle = MakeVehicle(desc, lock.GetBody());
+        vehicle = MakeVehicle(desc, lock.GetBody(), impl.PairFilters);
     }
     if (vehicle == nullptr)
     {
@@ -186,6 +186,15 @@ PhysicsConstraintId AddVehicle(PhysicsWorld& world, const Desc& desc)
     return impl.HoldConstraint(*vehicle, kFirstVehiclePriority + impl.VehiclesMade++, vehicle);
 }
 } // namespace
+
+const DrivenVehicle* VehicleOn(const PhysicsWorldImpl& impl, PhysicsBodyId body)
+{
+    for (const ConstraintSlot& slot : impl.Constraints)
+        if (const auto* const vehicle = std::get_if<JPH::Ref<DrivenVehicle>>(&slot.Held);
+            vehicle != nullptr && ChassisOf(**vehicle) == body)
+            return vehicle->GetPtr();
+    return nullptr;
+}
 
 PhysicsConstraintId PhysicsWorld::AddWheeledVehicle(const WheeledVehicleDesc& desc)
 {
@@ -202,10 +211,7 @@ bool PhysicsWorld::CanCarryVehicle(PhysicsBodyId chassis) const
     const JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     if (!bodies.IsAdded(ToJph(chassis)) || bodies.GetMotionType(ToJph(chassis)) != JPH::EMotionType::Dynamic)
         return false;
-    return std::ranges::none_of(Impl->Constraints, [chassis](const ConstraintSlot& slot) {
-        const auto* const vehicle = std::get_if<JPH::Ref<DrivenVehicle>>(&slot.Held);
-        return vehicle != nullptr && ChassisOf(**vehicle) == chassis;
-    });
+    return VehicleOn(*Impl, chassis) == nullptr;
 }
 
 void PhysicsWorld::ApplyVehicleControls(PhysicsConstraintId id, const VehicleControls& controls)

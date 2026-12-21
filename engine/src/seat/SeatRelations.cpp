@@ -24,6 +24,18 @@ EntityId OccupantOf(const World& world, EntityId seat)
     return found;
 }
 
+std::vector<EntityId> OccupantsOn(const World& world, EntityId host)
+{
+    std::vector<EntityId> occupants;
+    if (!world.IsRegistered<SeatOccupancy>() || !world.IsAlive(host))
+        return occupants;
+    world.ForEachComponent<SeatOccupancy>([&](EntityId occupant, const SeatOccupancy&) {
+        if (const EntityId seat = SeatOf(world, occupant); seat.IsValid() && HostOf(world, seat) == host)
+            occupants.push_back(occupant);
+    });
+    return occupants;
+}
+
 EntityId HostOf(const World& world, EntityId seat)
 {
     for (EntityId at = seat; world.IsAlive(at);)

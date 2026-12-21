@@ -171,7 +171,8 @@ removed, the body keeps its motion, and `carry.ended` goes to the responses of b
   A quarter turn lets go only of the 100 kg one, in 0.1 s or less.
 - **A carrier that dies** and stays in the world still carries, because what death is belongs to the
   game. Call `carry.drop` where the game handles it. Removing the entity ends the carry.
-- **Portals.** A body does not go through with its carrier. It drops on the side it is on.
+- **Portals.** A body does not go through with its carrier. It drops on the side it is on. Nor can one be taken or
+  held through a portal. Both are planned: `docs/plans/physics-overhaul.md`, 6e and 6f.
 - **`reason`** can be passed to a command, and no response condition can test it yet
   (`docs/deferred.md`, "Testing a choice in a response's condition").
 

@@ -5,6 +5,7 @@
 #include "JoltStartup.h"
 #include "PhysicsWorldImpl.h"
 #include "SensorShapeQuery.h"
+#include "SurfaceMaterial.h"
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyLock.h>
@@ -100,6 +101,7 @@ PhysicsWorld::PhysicsWorld(const PhysicsWorldConfig& config)
         Impl->ObjectVsObject);
     Impl->System.SetGravity(ToJph(config.Gravity));
     Impl->System.SetContactListener(&Impl->Contacts);
+    CombineBySurface(Impl->System);
     Impl->Poses.MaxClosingSpeed = config.MaxDriveClosingSpeed;
     Impl->Poses.MaxClosingAngularSpeed = config.MaxDriveClosingAngularSpeed;
 }
@@ -441,9 +443,11 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     Wake(*Impl, resting);
 }
 
-bool PhysicsWorld::IsConstrained(PhysicsBodyId id) const
+bool PhysicsWorld::IsHeld(PhysicsBodyId id) const
 {
-    return std::ranges::any_of(Impl->Constraints, [id](const ConstraintSlot& slot) { return Constrains(slot, id); });
+    return std::ranges::any_of(Impl->Constraints, [id](const ConstraintSlot& slot) {
+        return !std::holds_alternative<JPH::Ref<DrivenVehicle>>(slot.Held) && Constrains(slot, id);
+    });
 }
 
 BodyTransform PhysicsWorld::GetBodyTransform(PhysicsBodyId id) const
@@ -615,6 +619,13 @@ Aabb3d PhysicsWorld::GetLocalBounds(PhysicsBodyId id) const
     JPH::AABox bounds = shape.GetLocalBounds();
     bounds.Translate(shape.GetCenterOfMass());
     return FromJph(bounds);
+}
+
+Aabb3d PhysicsWorld::GetLocalReach(PhysicsBodyId id) const
+{
+    const Aabb3d bounds = GetLocalBounds(id);
+    const DrivenVehicle* const vehicle = VehicleOn(*Impl, id);
+    return vehicle != nullptr ? bounds.ExpandedToInclude(FromJph(vehicle->WheelReach())) : bounds;
 }
 
 Aabb3d PhysicsWorld::GetWorldBounds(PhysicsBodyId id) const
@@ -880,7 +891,9 @@ void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, const Vec3d& origin
     const JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     for (const JPH::TransformedShape& shape : shapes.mHits)
     {
-        const TriangleSource source{ .Entity = UnpackEntity(bodies.GetUserData(shape.mBodyID)) };
+        const TriangleSource source{ .Entity = UnpackEntity(bodies.GetUserData(shape.mBodyID)),
+                                     .Surface = { bodies.GetFriction(shape.mBodyID),
+                                                  bodies.GetRestitution(shape.mBodyID) } };
         JPH::Shape::GetTrianglesContext context;
         shape.GetTrianglesStart(context, region, ToJph(origin));
         for (int found = shape.GetTrianglesNext(context, batch, corners); found > 0;

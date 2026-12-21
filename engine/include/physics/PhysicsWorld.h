@@ -47,11 +47,12 @@ struct PhysicsWorldConfig
 };
 
 // Where one triangle of a static mesh came from: the entity whose body it was read
-// from, and whether it stands carried through a mapping away from that body.
+// from, whether it stands carried through a mapping away from that body, and its surface there.
 struct TriangleSource
 {
     EntityId Entity{};
     bool Carried = false;
+    BodySurface Surface{};
 
     friend bool operator==(const TriangleSource&, const TriangleSource&) = default;
 };
@@ -175,6 +176,8 @@ public:
     [[nodiscard]] BodyMassProperties GetMassProperties(PhysicsBodyId id) const;
     // Around its shape in the body's own space, unturned. Empty for a body not in the world.
     [[nodiscard]] Aabb3d GetLocalBounds(PhysicsBodyId id) const;
+    // GetLocalBounds, and for a chassis its wheels as far down as their suspension lets them.
+    [[nodiscard]] Aabb3d GetLocalReach(PhysicsBodyId id) const;
     // Around its shape as it stands in the world. Empty for a body not in the world.
     [[nodiscard]] Aabb3d GetWorldBounds(PhysicsBodyId id) const;
     // Whether the two shapes are `distance` apart or nearer, whatever lets them pass through
@@ -242,8 +245,8 @@ public:
     // Removing a body removes the constraints it is in.
     void RemoveConstraint(PhysicsConstraintId id);
     [[nodiscard]] bool IsConstraintValid(PhysicsConstraintId id) const;
-    // Whether a joint, a vehicle or a driven pose holds the body.
-    [[nodiscard]] bool IsConstrained(PhysicsBodyId id) const;
+    // Whether a joint or a driven pose holds the body. A chassis is not held by its own wheels.
+    [[nodiscard]] bool IsHeld(PhysicsBodyId id) const;
 
     // Joints. Making or removing one wakes both bodies, which still collide unless the pair
     // is excluded (docs/physics/rigid-bodies.md, "Joints").
