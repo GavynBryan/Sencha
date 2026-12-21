@@ -11,6 +11,7 @@ PhysicsStepSystem::PhysicsStepSystem()
     , Joints(Simulation)
     , Buoyancy(Simulation)
     , CollisionSets(Simulation, Shapes)
+    , AtApertures(Simulation, CollisionSets)
     , Characters(Simulation, &CollisionSets)
 {
     Simulation.SetShapeCache(&Shapes);
@@ -52,11 +53,13 @@ void PhysicsStepSystem::Physics(PhysicsContext& ctx)
     Buoyancy.Apply(ctx.Entities, ctx.Partitions, dt);
     ReportBeyondReach();
     (void)CollisionSets.BuildPending();
+    AtApertures.BeforeStep(ctx.Entities, dt);
     Simulation.Step(dt, CollisionSteps);
     ReportCapacityFailures();
     Bodies.SyncFromPhysics(ctx.Entities, ctx.Partitions);
     Vehicles.SyncFromPhysics(ctx.Entities, ctx.Partitions);
     Joints.SyncFromPhysics(ctx.Entities);
+    AtApertures.AfterStep();
 }
 
 void PhysicsStepSystem::ReportCapacityFailures()

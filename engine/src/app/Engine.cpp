@@ -225,6 +225,19 @@ namespace
         return history;
     }
 
+    // Nothing in a game without physics.
+    LinkTraversalSystem::Services TraversalOfPhysics(PhysicsStepSystem* physics)
+    {
+        LinkTraversalSystem::Services services;
+        if (physics == nullptr)
+            return services;
+        services.Movers = &physics->GetCharacterMovers();
+        services.Physics = &physics->GetSimulation();
+        services.Bodies = &physics->GetRigidBodies();
+        services.AtApertures = &physics->GetBodiesAtApertures();
+        return services;
+    }
+
 #ifdef SENCHA_ENABLE_UI
     std::unique_ptr<UiService> CreateUiServiceForPrimaryWindow(LoggingProvider& logging, RuntimeAssets& assets,
                                                                PlatformServices* platform)
@@ -1710,18 +1723,15 @@ int Engine::Run(Game& game)
         }
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
-        EngineSystems.Register<LinkTraversalSystem>(
-            *RuntimeWorldState,
-            LinkTraversalSystem::Services{
-                .Movers = physics != nullptr ? &physics->GetCharacterMovers() : nullptr,
-                .Physics = simulation,
-                .Bodies = physics != nullptr ? &physics->GetRigidBodies() : nullptr,
-                .Responses = EngineSystems.Get<ResponsesSystem>(),
-                .Streaming = [this] { return WorldStreaming(); },
-                .Console = &console.Registry(),
-                .Log = &LoggingState.GetLogger<LinkTraversalSystem>(),
-            });
+        LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics);
+        traversal.Responses = EngineSystems.Get<ResponsesSystem>();
+        traversal.Streaming = [this] { return WorldStreaming(); };
+        traversal.Console = &console.Registry();
+        traversal.Log = &LoggingState.GetLogger<LinkTraversalSystem>();
+        EngineSystems.Register<LinkTraversalSystem>(*RuntimeWorldState, std::move(traversal));
         EngineSystems.After<LinkTraversalSystem, ResolvedLinksSystem>();
+        if (physics != nullptr)
+            EngineSystems.After<LinkTraversalSystem, PhysicsStepSystem>();
         if (EngineSystems.Has<CharacterControllerSystem>())
             EngineSystems.After<LinkTraversalSystem, CharacterControllerSystem>();
         if (EngineSystems.Has<SensorOverlapSystem>())

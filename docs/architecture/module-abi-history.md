@@ -3380,3 +3380,11 @@ fingerprint changes, so cooked scenes holding one are recooked. No save or wire 
 The waves on a fluid are simulated. `FluidImpulses` (`render/FluidImpulses.h`, new) replaces `FluidRipples`, and its resource holds
 the latest pushes rather than rings that spread. `FluidRippleMap` is 32 m and 512 texels across; `FluidRippleClock` and
 `FluidRippleExtraction` are new. `DefaultRenderPipeline` gains a member. No save or wire format changes.
+
+## v158
+
+Dynamic bodies cross links. `PhysicsStepSystem` gains a `BodiesAtApertures` and `LinkTraversalSystem::Services`
+a pointer to it, so both change size, and so does `BodyDesc`, whose `Opening` is the plane of a
+local collision set. `PhysicsWorld` gains `CollectDynamicBodies` and `IsConstrained`. Relocating an entity
+composes its `WorldTransform` from its local pose and no longer maps the one last propagated. No save, scene, wire or
+cooked format changes.

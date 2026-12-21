@@ -386,6 +386,7 @@ bool LocalCollisionSets::MakeSet(Side& side, const SourcedTriangles& triangles)
     desc.Layer = CollisionLayer::LocalCollision;
     desc.UserData = PackEntity(EntityId{});
     desc.TriangleSources = triangles.Sources;
+    desc.Opening = Plane::FromNormalAndPoint(side.Frame.Normal, side.Frame.Origin);
     side.Body = side.Shape.IsValid() ? Physics.AddBody(desc) : PhysicsBodyId{};
     return side.Body.IsValid();
 }
