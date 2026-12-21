@@ -29,14 +29,12 @@ namespace
 
 AudioDevice::AudioDevice(Logger& log, ThreadedMixer& mixer)
 {
-    if (SDL_WasInit(SDL_INIT_AUDIO) == 0)
+    // SDL counts these, so this holds audio open whoever else uses it.
+    StartedSdlAudio = SDL_InitSubSystem(SDL_INIT_AUDIO);
+    if (!StartedSdlAudio)
     {
-        if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
-        {
-            log.Error("SDL audio init failed: {}", SDL_GetError());
-            return;
-        }
-        OwnsSubsystem = true;
+        log.Error("SDL audio init failed: {}", SDL_GetError());
+        return;
     }
     const SDL_AudioSpec spec{ .format = SDL_AUDIO_F32, .channels = 2, .freq = AudioMixer::kSampleRate };
     Stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, FillStream, &mixer);
@@ -47,7 +45,11 @@ AudioDevice::AudioDevice(Logger& log, ThreadedMixer& mixer)
     }
     // SDL opens it paused.
     if (!SDL_ResumeAudioStreamDevice(Stream))
+    {
         log.Error("audio device would not start: {}", SDL_GetError());
+        SDL_DestroyAudioStream(Stream);
+        Stream = nullptr;
+    }
 }
 
 AudioDevice::~AudioDevice()
@@ -55,6 +57,6 @@ AudioDevice::~AudioDevice()
     // Closes the device it was opened with, and waits out a call in progress.
     if (Stream != nullptr)
         SDL_DestroyAudioStream(Stream);
-    if (OwnsSubsystem)
+    if (StartedSdlAudio)
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }

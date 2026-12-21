@@ -5,8 +5,8 @@ class ThreadedMixer;
 struct SDL_AudioStream;
 
 // The machine's default output, asking a mixer for sound on a thread of the driver's
-// own. The mixer outlives it. That thread is a boundary to the device and not a place
-// for engine work (CLAUDE.md, "Concurrency and determinism").
+// own. The mixer outlives it. Nothing on that thread may wait, allocate, log or read a
+// file (CLAUDE.md, "Concurrency and determinism").
 class AudioDevice
 {
 public:
@@ -21,5 +21,5 @@ public:
 
 private:
     SDL_AudioStream* Stream = nullptr;
-    bool OwnsSubsystem = false;
+    bool StartedSdlAudio = false;
 };

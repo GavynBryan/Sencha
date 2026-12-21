@@ -13,7 +13,7 @@ is still to come in [the audio plan](../plans/audio.md).
 | `AudioService::Play` | code | `audio/AudioService.h` |
 
 All three end in `AudioService`. It belongs to `Engine` (`Engine::Audio()`), is used from the main
-thread only, and does nothing when there is no device.
+thread only, and plays nothing when there is no device. The buses are there either way.
 
 ## Buses
 
@@ -34,9 +34,9 @@ includes audio.
 | Source | What happens |
 | --- | --- |
 | Active, looping | Plays while its zone is active. Leaving stops it, and returning starts it afresh. |
-| Active, not looping | Plays once in the component's life. Returning does not play it again. |
+| Active, not looping | Plays once in the component's life. Returning does not play it again. If its bus is full at that moment, it is not heard. |
 | `play_on_active` off | Silent until something turns it on. |
-| Names a bus that is not there | Silent, with an error in the log. |
+| Names a bus that is not there | Silent. The log says so once, and how many were refused when it stops. |
 
 A preloaded neighbour is silent because its zone is not active yet, not because of a check.
 

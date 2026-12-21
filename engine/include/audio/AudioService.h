@@ -39,8 +39,8 @@ public:
     // -- Playback -------------------------------------------------------------
 
     // Starts `clip` on the bus in `params`, and shares it until the sound is over. An
-    // invalid id when there is no device, the bus is full and refuses, or the clip or
-    // bus is no good. `clipId` names the clip in the log.
+    // invalid id when there is no device, the bus is full and refuses, too many of its
+    // sounds are still fading, or the clip or bus is no good. `clipId` is for the log.
     [[nodiscard]] VoiceId Play(AudioClipKey clipId, std::shared_ptr<const AudioClip> clip,
                                const PlayParams& params = {});
 
