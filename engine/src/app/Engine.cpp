@@ -1,8 +1,6 @@
 #ifdef SENCHA_ENABLE_UI
-#if defined(SENCHA_ENABLE_UI) && defined(SENCHA_ENABLE_VULKAN)
 #include <render/feature/UiRenderFeature.h>
 #include <render/feature/UiTextureRenderFeature.h>
-#endif
 #include <app/OptionsPage.h>
 #include <app/EngineVocabulary.h>
 #include <perception/PerceptionSystem.h>
@@ -108,12 +106,10 @@
 #include <zone/ResolvedLinksSystem.h>
 #include <zone_rules/EngineZoneRules.h>
 
-#ifdef SENCHA_ENABLE_VULKAN
 #include <graphics/vulkan/GraphicsServices.h>
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
 #include <graphics/vulkan/GpuTimestampPool.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
-#endif
 #endif
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
@@ -313,9 +309,7 @@ bool Engine::Initialize()
         GainedSpawnState.reset();
         SpawnServiceState.reset();
         RuntimeWorldState.reset();
-#ifdef SENCHA_ENABLE_VULKAN
         GraphicsState.reset();
-#endif
         GamepadCaptureState.reset();
         PlatformState.reset();
         CaptionState.reset();
@@ -388,10 +382,6 @@ bool Engine::Initialize()
         return failInitialize();
     }
 
-#ifndef SENCHA_ENABLE_VULKAN
-    LoggingState.GetLogger<Engine>().Error("Vulkan graphics requested but Sencha was built without Vulkan.");
-    return failInitialize();
-#else
     if (Configuration.Window.GraphicsApi != WindowGraphicsApi::Vulkan)
     {
         LoggingState.GetLogger<Engine>().Error("Unsupported graphics API in EngineConfig.");
@@ -478,7 +468,6 @@ bool Engine::Initialize()
 
     Initialized = true;
     return true;
-#endif
 }
 
 bool Engine::RunScopeReleased() const
@@ -533,7 +522,6 @@ void Engine::Shutdown()
     SavedDebugWindows.reset();
     PendingDebugPanels.clear();
 #endif
-#ifdef SENCHA_ENABLE_VULKAN
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     // Query pools die before the device they were created from. ~Renderer
     // has already waited for device idle by the time GraphicsState resets,
@@ -541,7 +529,7 @@ void Engine::Shutdown()
     if (GpuTimestampsPool != nullptr && GraphicsState != nullptr
         && GraphicsState->Device.GetDevice() != VK_NULL_HANDLE)
     {
-        vkDeviceWaitIdle(GraphicsState->Device.GetDevice());
+        GraphicsState->WaitIdle();
         GpuTimestampsPool->Destroy();
     }
     GpuTimestampsPool.reset();
@@ -550,7 +538,6 @@ void Engine::Shutdown()
     PendingProfileMode = RenderProfileMode::Off;
 #endif
     GraphicsState.reset();
-#endif
     GamepadCaptureState.reset();
     PlatformState.reset();
     CaptionState.reset();
@@ -1015,7 +1002,6 @@ const PlatformServices* Engine::TryPlatform() const
     return PlatformState.get();
 }
 
-#ifdef SENCHA_ENABLE_VULKAN
 GraphicsServices& Engine::Graphics()
 {
     assert(GraphicsState && "Engine::Graphics: valid only when windowed, between Initialize and Shutdown");
@@ -1037,7 +1023,6 @@ const GraphicsServices* Engine::TryGraphics() const
 {
     return GraphicsState.get();
 }
-#endif
 
 JobSystem& Engine::Jobs()
 {
@@ -1792,7 +1777,7 @@ int Engine::Run(Game& game)
     EngineSystems.Init();
     console.AdvancePhase(ConsolePhase::SystemsRegistered);
 
-#if defined(SENCHA_ENABLE_UI) && defined(SENCHA_ENABLE_VULKAN)
+#ifdef SENCHA_ENABLE_UI
     // Over the scene, under the debug overlay, and after whatever the game added
     // to ApplicationUi in OnStart, so authored surfaces draw over a host's own UI;
     // its id lets a later feature order against it.
@@ -1911,7 +1896,7 @@ int Engine::Run(Game& game)
     DisconnectVerbRelays(RuntimeWorldState->Entities());
     VerbDispatcherState->SetDataAssets(nullptr);
 
-#if defined(SENCHA_ENABLE_UI) && defined(SENCHA_ENABLE_VULKAN)
+#ifdef SENCHA_ENABLE_UI
     // The renderer outlives this run; the service and textures this feature
     // draws from do not.
     if (uiFeature != nullptr && !GraphicsState->MainRenderer.RemoveFeature(uiFeature))
@@ -1984,13 +1969,9 @@ void Engine::ApplyPendingRenderProfileMode()
 {
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     ActiveProfileMode = PendingProfileMode;
-    GpuTimestampPool* gpuTimestamps = nullptr;
-#ifdef SENCHA_ENABLE_VULKAN
-    gpuTimestamps = GpuTimestampsPool.get();
-#endif
     InstrumentationBundle = ResolveInstrumentationBundle(
         ActiveProfileMode, &FrameRenderStats, &RenderStatsRing, &FrameCpuScopes,
-        gpuTimestamps, &RenderCaptureStore);
+        GpuTimestampsPool.get(), &RenderCaptureStore);
     if (InstrumentationBundle.Stats != nullptr)
     {
         FrameRenderStats = RenderStats{};
@@ -2002,7 +1983,7 @@ void Engine::ApplyPendingRenderProfileMode()
 
 void Engine::PublishCaptureEnvironment()
 {
-#if defined(SENCHA_ENABLE_RENDER_PROFILING) && defined(SENCHA_ENABLE_VULKAN)
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
     if (GraphicsState == nullptr)
         return;
 
@@ -2067,7 +2048,7 @@ void Engine::RetractGameComponents()
 
 void Engine::CreateDebugOverlay()
 {
-#if defined(SENCHA_ENABLE_DEBUG_UI) && defined(SENCHA_ENABLE_VULKAN)
+#ifdef SENCHA_ENABLE_DEBUG_UI
     // Opt-out for hosts that own their own ImGui frontend (the editors); one
     // process can hold only one ImGui context over a window.
     if (!Configuration.Console.UiEnabled)

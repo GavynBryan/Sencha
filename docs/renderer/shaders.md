@@ -15,7 +15,7 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `shadow_depth.frag.glsl` | fragment | `kShadowDepthFragSpv` (empty body; depth only) |
 | `sky_gradient.vert.glsl` | vertex | `kSkyGradientVertSpv` (full-screen triangle, no vertex buffer) |
 | `sky_gradient.frag.glsl` | fragment | `kSkyGradientFragSpv` |
-| `fullscreen.vert.glsl` | vertex | `kFullscreenVertSpv`, the bufferless triangle of every `FullscreenPass` |
+| `fullscreen.vert.glsl` | vertex | `kFullscreenVertSpv`, the bufferless triangle of every `FullscreenPass`, and of a `BufferlessPass` that brings no vertex shader |
 | `output_present.frag.glsl` | fragment | `kOutputPresentFragSpv`, the present draw |
 | `outline_composite.frag.glsl` | fragment | `kOutlineCompositeFragSpv`, the outline drawn over the presented frame |
 | `fluid_ripple_mask.vert.glsl`, `.frag.glsl` | vertex, fragment | `kFluidRippleMaskVertSpv`, `kFluidRippleMaskFragSpv`, where a `FluidRippleMap` has water |
@@ -84,7 +84,6 @@ graph TD
   comp --> depth
   full[fullscreen_triangle.glsli] --> depth
   fs[fullscreen, sky_gradient .vert.glsl] --> full
-  bd[viewport_backdrop, preview_backdrop .vert.glsl] --> full
   col[colored.vert.glsl, colored_instanced.vert.glsl] --> eye
   ed[editor_wideline, editor_solid, grid .vert.glsl] --> eye
   mask[outline_mask.vert.glsl] --> frame
@@ -178,7 +177,7 @@ engine/shaders/foo.frag.glsl
 
 `cmake/SenchaShaders.cmake` provides `sencha_compile_shader`,
 `sencha_embed_spirv`, and `sencha_embed_text`. Wiring for the engine's
-shaders is in `engine/CMakeLists.txt` under `if(SENCHA_ENABLE_VULKAN)`.
+shaders is in `engine/CMakeLists.txt`.
 `sencha_compile_shader(... VARIANT <name> DEFINES ...)` compiles the same source
 again under extra defines; the mesh forward, outline mask and shadow depth shaders
 are compiled that way into the clip variants of

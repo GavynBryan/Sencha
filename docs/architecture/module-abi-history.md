@@ -3407,3 +3407,10 @@ Content is mounted in order and the later mount is read. `AssetRecord` loses `Fi
 `FileAssetSource`, `AssetSystem::DefaultSource` and `core/assets/AssetSource.h` are gone; `core/assets/AssetContent.h` and
 `core/assets/LooseFile.h` are new. A later entry of `RuntimeConfig::ContentRoots` replaces what an earlier one
 holds; it was the other way round. No save, scene, wire or cooked format changes.
+
+## v161
+
+The engine no longer links the Vulkan loader; it opens it when graphics start. `sencha::engine` hands out the Vulkan headers
+and `VK_NO_PROTOTYPES` instead of `Vulkan::Vulkan`, so a module that called a `vk*` function no longer compiles.
+`SENCHA_ENABLE_VULKAN` is gone. `ImmediatePipeline` keeps its interface over the new `ImmediateBytePipeline`;
+`graphics/vulkan/BufferlessPass.h` is new and `SkyGradientPass` holds one. No save, scene, wire or cooked format changes.

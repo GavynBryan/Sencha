@@ -6,7 +6,7 @@ blocked by the root `CMakeLists.txt`.
 
 ## Prerequisites
 
-- **CMake 3.23+** (for presets; 3.20+ works via the fallback flow below)
+- **CMake 3.23+** (for presets; 3.21+ works via the fallback flow below)
 - **Ninja** (the generator all presets use)
 - A **C++20** compiler (GCC, Clang, or MSVC)
 - **SDL3** — discovered via `find_package(SDL3 REQUIRED CONFIG)`
@@ -37,17 +37,16 @@ suite.
 
 ## Presets
 
-| Preset    | Build type | Vulkan | Cook | Debug UI | Notes |
-|-----------|------------|--------|------|----------|-------|
-| `dev`     | Debug      | on     | on   | on       | Daily development. Builds in `build/`. |
-| `release` | Release    | on     | on   | on       | Optimized. Hot-reload stays off — shipping binaries carry no GLSL compiler. |
-| `tsan`    | Debug      | on     | on   | on       | ThreadSanitizer for the job system. GCC/Clang only. `build-tsan/`. |
-| `ci`      | Debug      | on     | on   | on       | For CI runners with the Vulkan SDK; no GPU needed to build/run the (non-graphical) tests. `build-ci/`. |
+| Preset    | Build type | Cook | Debug UI | Notes |
+|-----------|------------|------|----------|-------|
+| `dev`     | Debug      | on   | on       | Daily development. Builds in `build/`. |
+| `release` | Release    | on   | on       | Optimized. Hot-reload stays off — shipping binaries carry no GLSL compiler. |
+| `tsan`    | Debug      | on   | on       | ThreadSanitizer for the job system. GCC/Clang only. `build-tsan/`. |
+| `ci`      | Debug      | on   | on       | For CI runners with the Vulkan SDK; no GPU needed to build/run the (non-graphical) tests. `build-ci/`. |
 
 The debug UI ships in every build, including `release`: the console is a
 player-facing feature, not a development-only one. A host that does not want it
-sets `EngineConfig.Console.UiEnabled = false` per process; Kyusu keeps it. A
-no-Vulkan build has nowhere to draw it and forces it off automatically.
+sets `EngineConfig.Console.UiEnabled = false` per process; Kyusu keeps it.
 
 Each configure preset has a matching build preset; `dev`, `tsan`, and `ci` also
 have test presets (`ctest --preset <name>`). List them with:
@@ -63,9 +62,8 @@ All `SENCHA_ENABLE_*` options are declared in
 
 | Option                     | Default | Effect |
 |----------------------------|---------|--------|
-| `SENCHA_ENABLE_VULKAN`     | ON      | Vulkan graphics foundation (VMA). |
 | `SENCHA_ENABLE_COOK`       | ON      | Dev-only asset cook layer + importers. Never ships. |
-| `SENCHA_ENABLE_DEBUG_UI`   | ON      | ImGui debug overlay, and ImGui itself. Requires `SENCHA_ENABLE_VULKAN`. See [the debug overlay](debug/overlay.md). |
+| `SENCHA_ENABLE_DEBUG_UI`   | ON      | ImGui debug overlay, and ImGui itself. See [the debug overlay](debug/overlay.md). |
 | `SENCHA_ENABLE_HOT_RELOAD` | OFF     | glslang for live GLSL reload. Never in release. |
 | `SENCHA_ENABLE_TSAN`       | OFF     | ThreadSanitizer (GCC/Clang). |
 | `SENCHA_WARNINGS_AS_ERRORS` | OFF (ON in `dev`) | Compiler warnings fail the build. See [Warnings](#warnings). |
@@ -213,10 +211,20 @@ header directories go on the public interface.
 nothing outside `engine/src/ui/` calls it (`cmake/CheckUiIsolation.cmake`
 enforces that), so it is not re-exported, not on the install interface, and the
 SDK does not ship its headers. PIC comes from `CMAKE_POSITION_INDEPENDENT_CODE`
-at the root, so the static library links into the shared engine cleanly. It sits
-outside the Vulkan block: cooking a package, parsing and laying out a document
+at the root, so the static library links into the shared engine cleanly. Cooking a package, parsing and laying out a document
 and driving presentation models need no device, and the headless UI tests keep
 that honest.
+
+**Vulkan is headers to everyone and a loader to nobody.** The engine opens the
+loader through [volk](https://github.com/zeux/volk) when `VulkanInstanceService` is
+constructed, so a headless host, a cook or a test starts on a machine that has none.
+Without one a windowed host logs why and does not start. volk is STATIC and PRIVATE:
+its functions are the engine's own, and every engine source that calls `vk*` includes
+`<volk.h>`. `VK_NO_PROTOTYPES` is on the public interface, so a `vk*` call in an editor,
+a game module or a public header does not compile; what they need is an engine type, such
+as `BufferlessPass` or `ImmediatePipeline`. The device tests load a copy of volk for
+themselves. `scripts/check_vulkan_linkage.sh` holds the built binaries to this. Building
+still needs the Vulkan SDK, for its headers and `glslc`.
 
 ## Without presets (CMake < 3.23)
 
@@ -228,9 +236,7 @@ ctest --test-dir build --output-on-failure
 
 ## Headless
 
-Two different things share the word, and only one of them works.
-
-**Running headless — works.** `app --headless` builds no window and no graphics
+`app --headless` builds no window and no graphics
 services, and runs the frame loop anyway: async commits drain, zone residency
 resolves, the tick scheduler paces fixed ticks, and the schedule's simulation
 phases run. The render phases are not registered at all. This is the
@@ -290,17 +296,6 @@ windowed client joined to it, after saving and cooking as Play does
 (`docs/editor/level-design.md`, "Play"). `editor.pie.host_port` picks the port. This is the
 topology a shipped session runs, and unlike a listen server it does not make the
 host's rendering compete with the client's.
-
-**Building without Vulkan — does not work.** `SENCHA_ENABLE_VULKAN=OFF`
-fails to compile because the render layer (`engine/src/render/…`,
-`include/render/static_mesh/GpuStaticMesh.h`) includes Vulkan/VMA headers
-unconditionally even though those files sit outside `graphics/vulkan/`. Building
-or testing without a GPU is fine — the test suite is non-graphical — but the
-**Vulkan SDK headers must be present**. Decoupling the render layer is tracked
-under "Future work" in
-[cmake-build-hygiene-plan.md](cmake-build-hygiene-plan.md). Note that the two are
-independent: running headless does not need a no-Vulkan build, it just declines
-to initialize the graphics services a normal build contains.
 
 ## Cleaning a dirty tree
 

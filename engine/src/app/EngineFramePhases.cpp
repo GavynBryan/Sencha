@@ -54,7 +54,6 @@
 #include <chrono>
 #include <thread>
 
-#ifdef SENCHA_ENABLE_VULKAN
 #include <graphics/vulkan/GraphicsServices.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/TimingSampler.h>
@@ -108,7 +107,6 @@ namespace
                                   .RelocationsHighWater = static_cast<std::uint32_t>(relocations->HighWater()) };
     }
 }
-#endif
 
 namespace
 {
@@ -129,11 +127,7 @@ namespace
 // deep into graphics, platform, and schedule state -- stay in one translation
 bool Engine::HasPresentation() const
 {
-#ifdef SENCHA_ENABLE_VULKAN
     return PlatformState != nullptr && GraphicsState != nullptr;
-#else
-    return false;
-#endif
 }
 
 void Engine::SetWorldStreaming(WorldPartitionRuntime* partition,
@@ -965,13 +959,11 @@ void Engine::RegisterSimulationFramePhases()
         engine.Schedule().RunFrameUpdate(update);
 
         RenderExtent presentedExtent{};
-#ifdef SENCHA_ENABLE_VULKAN
         if (engine.HasPresentation())
         {
             const VkExtent2D swapchainExtent = engine.Graphics().Frames.PrimarySwapchain().GetExtent();
             presentedExtent = RenderExtent{ swapchainExtent.width, swapchainExtent.height };
         }
-#endif
         (void)RunPresentationPhase(engine.Schedule(), config, *ctx.Runtime, entities, zones.Visible,
                                    presentedExtent);
 
@@ -1037,7 +1029,6 @@ void Engine::RegisterSimulationFramePhases()
         if (!rf.LifecycleOnly)
             return;
 
-#ifdef SENCHA_ENABLE_VULKAN
         if (GraphicsState != nullptr)
         {
             TimingSampler::PushLifecycleFrame(
@@ -1047,16 +1038,14 @@ void Engine::RegisterSimulationFramePhases()
                 GraphicsState->Frames.PrimarySwapchain().GetRecreateCount(),
                 worldCounts);
         }
-#endif
     });
 }
 
 // The phases that need a window, a swapchain, or a renderer. Compiled out
 // entirely without Vulkan, and never registered when this process has no
 // presentation services.
-void Engine::RegisterPresentationFramePhases([[maybe_unused]] Game& game)
+void Engine::RegisterPresentationFramePhases(Game& game)
 {
-#ifdef SENCHA_ENABLE_VULKAN
     Engine& engine = *this;
     FrameDriver& driver = *FrameDriverInstance;
 
@@ -1271,10 +1260,8 @@ void Engine::RegisterPresentationFramePhases([[maybe_unused]] Game& game)
 
             CpuScopeTimer timer(engine.Instrumentation().CpuScopes, CpuScope::UiExtract);
             ui->ExtractRender();
-#ifdef SENCHA_ENABLE_VULKAN
             if (engine.HasPresentation())
                 engine.Graphics().MainRenderer.GetUiTextures().Queue(ui->TakeTextureChanges());
-#endif
         }
 #endif
     });
@@ -1309,5 +1296,4 @@ void Engine::RegisterPresentationFramePhases([[maybe_unused]] Game& game)
         // After the render phase, so pass-exit publishes are in the frame.
         engine.PushRenderStatsFrame();
     });
-#endif
 }

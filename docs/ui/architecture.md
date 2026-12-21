@@ -79,27 +79,16 @@ RmlUi part of the published surface by accident.
 
 ## 3. Build gating
 
-Two switches, because most of the substrate needs no device.
-
 | Switch | Covers |
 |---|---|
-| `SENCHA_ENABLE_UI` (ON) | `ui/` and `assets/ui/`: packages, documents, layout, models, actions. Depends on RmlUi and FreeType, **not** Vulkan. |
-| `SENCHA_ENABLE_UI AND SENCHA_ENABLE_VULKAN` | `render/ui/`, `UiRenderFeature`, `UiDrawPass`, `engine/shaders/ui.*`. |
+| `SENCHA_ENABLE_UI` (ON) | `ui/`, `assets/ui/`, `render/ui/`, `UiRenderFeature`, `UiDrawPass`, `engine/shaders/ui.*`. Depends on RmlUi and FreeType. |
 
 Without a render interface the runtime binds a recording no-op: documents still
 load, lay out, and answer geometry queries. The UI tests exercise that path --
 constructing the runtime with no graphics services -- which is what keeps the
 split honest rather than aspirational.
 
-One caveat worth knowing before relying on the switches. `SENCHA_ENABLE_UI=OFF`
-is verified: the engine builds and RmlUi is absent from the link. A full
-`SENCHA_ENABLE_VULKAN=OFF` configure, however, **does not build on `main`** and
-has not for some time -- `RuntimeContent.cpp` reaches `vk_mem_alloc.h` through
-`VulkanAllocatorService.h`, and `DefaultRenderPipeline.cpp:228` does not compile
-with the backend filtered out. That breakage predates this work and is unrelated
-to it. So the no-Vulkan configure is not available as a test venue today, and the
-UI tests get their device-free coverage inside the ordinary build instead. The
-source split is real either way, which is what the two filters buy.
+`SENCHA_ENABLE_UI=OFF` is verified: the engine builds and RmlUi is absent from the link.
 
 RmlUi is pinned at **6.3** via `FetchContent`, built STATIC and linked PRIVATE.
 That is the opposite of the `imgui` treatment in the same file, for the reason

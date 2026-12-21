@@ -1,5 +1,7 @@
 #include <graphics/vulkan/FluidRippleMask.h>
 
+#include <volk.h>
+
 #include <assets/static_mesh/StaticMeshVertex.h>
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/RenderScope.h>
