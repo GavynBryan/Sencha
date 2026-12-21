@@ -20,11 +20,10 @@ namespace
         return Aabb3d(box.Min - Vec3d(by, by, by), box.Max + Vec3d(by, by, by));
     }
 
-    Aabb3d BoundsOf(const PhysicsWorld& physics, PhysicsBodyId body)
+    Aabb3d InTheWorld(const PhysicsWorld& physics, PhysicsBodyId body, const Aabb3d& local)
     {
         const BodyTransform pose = physics.GetBodyTransform(body);
-        return TransformAabb(physics.GetLocalBounds(body),
-                             Transform3f{ pose.Position, pose.Rotation, Vec3d::One() }.ToMat4());
+        return TransformAabb(local, Transform3f{ pose.Position, pose.Rotation, Vec3d::One() }.ToMat4());
     }
 
     // Of the box the body turns with, which is tighter than its bounds in the world.
@@ -38,7 +37,8 @@ namespace
 
     bool StandsIn(const PhysicsWorld& physics, PhysicsBodyId body, const ApertureFrame& frame)
     {
-        return BoxStraddlesAperture(frame, BoundsOf(physics, body)) && DepthOf(physics, body, frame).Near < 0.0f;
+        return BoxStraddlesAperture(frame, InTheWorld(physics, body, physics.GetLocalBounds(body)))
+            && DepthOf(physics, body, frame).Near < 0.0f;
     }
 
     // The margin with which BoxWithinApertureReach holds the box, in whole metres so that a body
@@ -94,7 +94,7 @@ void BodiesAtApertures::Gather(const World& world)
     });
     for (Candidate& candidate : Near)
         candidate.Free = world.TryGetIfRegistered<Parent>(candidate.Entity) == nullptr
-            && world.TryGet<LocalTransform>(candidate.Entity) != nullptr && !Physics.IsConstrained(candidate.Body);
+            && world.TryGet<LocalTransform>(candidate.Entity) != nullptr && !Physics.IsHeld(candidate.Body);
 }
 
 Vec3d BodiesAtApertures::TravelOf(const World& world, PhysicsBodyId body, float dt) const
@@ -105,7 +105,7 @@ Vec3d BodiesAtApertures::TravelOf(const World& world, PhysicsBodyId body, float 
 
 LocalCollisionMotion BodiesAtApertures::MotionOf(const World& world, PhysicsBodyId body, float dt) const
 {
-    const Aabb3d bounds = BoundsOf(Physics, body);
+    const Aabb3d bounds = InTheWorld(Physics, body, Physics.GetLocalReach(body));
     const Vec3d centre = Physics.GetMassProperties(body).CenterOfMass;
     const Vec3d travel = TravelOf(world, body, dt);
     const float radius = (bounds.HalfExtent() + (bounds.Center() - centre)).Magnitude();
@@ -248,8 +248,17 @@ void BodiesAtApertures::AfterStep()
         sweep.To = Physics.GetMassProperties(sweep.Body).CenterOfMass;
 }
 
+const KeyedAperture* BodiesAtApertures::OpeningOf(EntityId entity) const
+{
+    const Stand* stand = FindStand(entity);
+    return stand != nullptr ? &stand->Aperture : nullptr;
+}
+
 void BodiesAtApertures::CameOutOf(EntityId entity, const KeyedAperture& exit)
 {
+    const auto sweep = std::ranges::find(Swept, entity, &BodySweep::Entity);
+    if (sweep != Swept.end())
+        sweep->CameOut = exit.Key;
     const auto stand = std::ranges::find(Standing, entity, &Stand::Entity);
     if (stand == Standing.end())
         return;

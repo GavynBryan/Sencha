@@ -3388,3 +3388,12 @@ a pointer to it, so both change size, and so does `BodyDesc`, whose `Opening` is
 local collision set. `PhysicsWorld` gains `CollectDynamicBodies` and `IsConstrained`. Relocating an entity
 composes its `WorldTransform` from its local pose and no longer maps the one last propagated. No save, scene, wire or
 cooked format changes.
+
+## v159
+
+Vehicles cross links with whoever sits in them. `PhysicsWorld::IsConstrained` is now `IsHeld`, which a vehicle's own
+wheels do not make true, and `GetLocalReach` is new. `BodySweep` gains `CameOut`, `SeatSystem` a pointer to the
+`BodiesAtApertures`, `LinkTraversalSystem::Services` one to the `SeatSystem`. `CarryCharacterThroughLink`
+(`movement/LinkTraversal.h`) and `VehicleSpaceToOccupant` (`seat/SeatsThroughLinks.h`) are new. `TriangleSource` gains
+the `BodySurface` of what it was read from, and `CollisionShapeCache::BuildMesh` takes the sources. No save, scene, wire
+or cooked format changes.

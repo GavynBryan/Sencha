@@ -30,6 +30,8 @@ struct BodySweep
     Vec3d To = Vec3d::Zero();
     // The aperture whose opening it stands in.
     std::optional<LocalCollisionKey> At{};
+    // The aperture it has since been carried out of.
+    std::optional<LocalCollisionKey> CameOut{};
 };
 
 // Whether the aperture refuses the entity for a reason every machine works out alike.
@@ -38,7 +40,7 @@ using BodyApertureClosedFn = bool (*)(const World& world, EntityId entity, Local
 // Which static collision each dynamic body near an aperture meets, and where each step took it,
 // for whoever decides what crosses (docs/physics/local-collision.md, "Who meets a set"). Only a
 // body that nothing holds has an opening: one on a joint, driven, carried or under a parent meets
-// the level.
+// the level. A vehicle's chassis is held by nothing.
 class BodiesAtApertures
 {
 public:
@@ -61,6 +63,8 @@ public:
 
     // What the last step did, in entity order. Emptied by the next.
     [[nodiscard]] std::span<const BodySweep> Sweeps() const { return Swept; }
+    // The aperture whose opening the body stands in; none when it stands in none.
+    [[nodiscard]] const KeyedAperture* OpeningOf(EntityId entity) const;
     // The body was carried through a link, out of `exit`, whose opening it stands in even if that
     // lets nothing in.
     void CameOutOf(EntityId entity, const KeyedAperture& exit);

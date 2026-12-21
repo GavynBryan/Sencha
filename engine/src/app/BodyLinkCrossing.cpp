@@ -3,7 +3,9 @@
 #include <ecs/World.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/LinkCrossingLog.h>
+#include <movement/LinkTraversal.h>
 #include <physics/BodiesAtApertures.h>
+#include <seat/SeatRelations.h>
 #include <world/relocation/Relocation.h>
 #include <zone/CrossingAdmission.h>
 #include <zone/ResolvedLinks.h>
@@ -30,6 +32,16 @@ namespace
         return exit.Normal * std::max(0.0f, ApertureStandOff(exit) - ApertureSignedDistance(exit, carried));
     }
 
+    // Everyone goes or no one does. One ahead of the middle goes first, so this is asked before the body is let in.
+    CrossingRefusal RefusalOfOccupants(const World& world, EntityId body, const CrossingEnd& end)
+    {
+        for (const EntityId occupant : OccupantsOn(world, body))
+            if (const CrossingRefusal refusal = AdmitCrossing(world, occupant, end).Refusal;
+                refusal != CrossingRefusal::None)
+                return refusal;
+        return CrossingRefusal::None;
+    }
+
     CrossingRefusal Carry(World& world, BodiesAtApertures& bodies, const ResolvedLinks& links, const BodySweep& sweep,
                           const LinkEndCrossing& through, BodyCrossingStats& stats)
     {
@@ -38,6 +50,9 @@ namespace
         const CrossingAdmission admitted = AdmitCrossing(world, sweep.Entity, end);
         if (admitted.Refusal != CrossingRefusal::None)
             return admitted.Refusal;
+        if (const CrossingRefusal refusal = RefusalOfOccupants(world, sweep.Entity, end);
+            refusal != CrossingRefusal::None)
+            return refusal;
         // It met the level and not the opening, so there is nothing around it on the far side.
         if (sweep.At != KeyOf(entered))
             return CrossingRefusal::NoLocalCollision;
@@ -58,6 +73,15 @@ namespace
         ++stats.Crossed;
         return CrossingRefusal::None;
     }
+}
+
+bool ApertureClosedToBody(const World& world, EntityId body, LocalCollisionKey aperture)
+{
+    const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
+    const ResolvedLink* link = links != nullptr ? links->Find(aperture.Link) : nullptr;
+    return ApertureClosedTo(world, body, aperture)
+        || (link != nullptr
+            && RefusalOfOccupants(world, body, CrossingEndOf(EndOf(*link, aperture.Side))) != CrossingRefusal::None);
 }
 
 void CrossSweptBodies(World& world, BodiesAtApertures& bodies, BodyCrossingStats& stats)

@@ -882,6 +882,15 @@ Owned by the portal plan; listed here because the playground needs it.
 - Loss Function holds its player back at a zone that is not loaded by placing the pawn (`PawnStreaming`), which
   takes a seated one out of the car and lets the car go on. What has to be held back is the car, with everyone in it.
 
+**Done** on `claude/link-vehicle-crossing`; how it works is in `docs/zone/links.md` ("Bodies") and
+`docs/gameplay/seats.md` ("Through a link"). Where the code and this plan differ:
+
+- A vehicle is an ordinary body at an aperture and crosses at its centre of mass. Whoever sits in it crosses when
+  their own seat passes the plane, so nobody is ever left behind an aperture they have not gone through.
+- A link that would refuse anyone in the vehicle is a wall to it. Nobody is put out of their seat by driving.
+- A vehicle that tows something meets the wall until joints reach through a link.
+- Holding a car back at a zone that is not loaded is still to do in Loss Function. No level needs it yet.
+
 ### Deferred
 
 - **Motorcycles.** Jolt 5.5.0's `MotorcycleController::SaveState` leaves out

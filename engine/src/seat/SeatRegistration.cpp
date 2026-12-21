@@ -9,9 +9,10 @@
 #include <physics/SensorOverlapSystem.h>
 #include <seat/SeatSystem.h>
 
-void RegisterSeatSystem(EngineSchedule& schedule, PhysicsStepSystem& physics)
+SeatSystem& RegisterSeatSystem(EngineSchedule& schedule, PhysicsStepSystem& physics)
 {
-    schedule.Register<SeatSystem>(&physics.GetCharacterMovers());
+    SeatSystem& seats =
+        schedule.Register<SeatSystem>(&physics.GetCharacterMovers(), &physics.GetBodiesAtApertures());
     schedule.After<SeatSystem, AbilitySystem>();
     schedule.After<SeatSystem, ResponsesSystem>();
     if (schedule.Has<LocomotionModeTransitionSystem>())
@@ -22,4 +23,5 @@ void RegisterSeatSystem(EngineSchedule& schedule, PhysicsStepSystem& physics)
         schedule.After<SeatSystem, CharacterControllerSystem>();
     if (schedule.Has<SensorOverlapSystem>())
         schedule.After<SensorOverlapSystem, SeatSystem>();
+    return seats;
 }

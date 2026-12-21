@@ -20,6 +20,7 @@
 #include <physics/PhysicsQueries.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
+#include <seat/SeatSystem.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/WorldGravity.h>
@@ -137,7 +138,7 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
     if (Host.Movers != nullptr)
         Host.Movers->SetApertureClosedTo(&ApertureClosedTo);
     if (Host.AtApertures != nullptr)
-        Host.AtApertures->SetClosedTo(&ApertureClosedTo);
+        Host.AtApertures->SetClosedTo(&ApertureClosedToBody);
     if (Host.Console == nullptr)
         return;
     Host.Console->RegisterCVar({
@@ -232,6 +233,8 @@ void LinkTraversalSystem::CrossBodies()
 {
     if (Host.AtApertures != nullptr)
         CrossSweptBodies(Entities, *Host.AtApertures, BodyStats_);
+    if (Host.Seats != nullptr)
+        Host.Seats->FollowThroughLinks(Entities);
 }
 
 void LinkTraversalSystem::CrossRecordedSweeps()

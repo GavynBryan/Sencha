@@ -92,6 +92,7 @@
 #include <runtime/spawn/NetPrefabSpawner.h>
 #include <runtime/spawn/SceneSpawnService.h>
 #include <seat/SeatRegistration.h>
+#include <seat/SeatSystem.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -226,7 +227,7 @@ namespace
     }
 
     // Nothing in a game without physics.
-    LinkTraversalSystem::Services TraversalOfPhysics(PhysicsStepSystem* physics)
+    LinkTraversalSystem::Services TraversalOfPhysics(PhysicsStepSystem* physics, SeatSystem* seats)
     {
         LinkTraversalSystem::Services services;
         if (physics == nullptr)
@@ -235,6 +236,7 @@ namespace
         services.Physics = &physics->GetSimulation();
         services.Bodies = &physics->GetRigidBodies();
         services.AtApertures = &physics->GetBodiesAtApertures();
+        services.Seats = seats;
         return services;
     }
 
@@ -1723,7 +1725,7 @@ int Engine::Run(Game& game)
         }
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
-        LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics);
+        LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>());
         traversal.Responses = EngineSystems.Get<ResponsesSystem>();
         traversal.Streaming = [this] { return WorldStreaming(); };
         traversal.Console = &console.Registry();
@@ -1731,7 +1733,10 @@ int Engine::Run(Game& game)
         EngineSystems.Register<LinkTraversalSystem>(*RuntimeWorldState, std::move(traversal));
         EngineSystems.After<LinkTraversalSystem, ResolvedLinksSystem>();
         if (physics != nullptr)
+        {
             EngineSystems.After<LinkTraversalSystem, PhysicsStepSystem>();
+            EngineSystems.After<SeatSystem, LinkTraversalSystem>();
+        }
         if (EngineSystems.Has<CharacterControllerSystem>())
             EngineSystems.After<LinkTraversalSystem, CharacterControllerSystem>();
         if (EngineSystems.Has<SensorOverlapSystem>())

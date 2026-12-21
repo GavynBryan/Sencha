@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ecs/EntityId.h>
 #include <zone/CrossingRefusal.h>
 
 #include <array>
@@ -8,6 +9,7 @@
 
 class BodiesAtApertures;
 class World;
+struct LocalCollisionKey;
 
 struct BodyCrossingStats
 {
@@ -17,6 +19,10 @@ struct BodyCrossingStats
     // Bodies held in front of a plane, by what kept them there.
     std::array<std::uint64_t, static_cast<std::size_t>(CrossingRefusal::Count)> Held{};
 };
+
+// Whether the aperture refuses the body on every machine alike, or refuses anyone who sits on it now: the answer
+// BodiesAtApertures::SetClosedTo takes.
+[[nodiscard]] bool ApertureClosedToBody(const World& world, EntityId body, LocalCollisionKey aperture);
 
 // Carries each dynamic body whose centre of mass the last step took through an aperture out of the
 // link's other end, or holds it in front where the link does not take it. After the step, outside

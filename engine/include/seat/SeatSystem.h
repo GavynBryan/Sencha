@@ -3,6 +3,8 @@
 #include <ecs/EntityId.h>
 #include <ecs/Query.h>
 #include <math/geometry/3d/Transform3d.h>
+#include <movement/LinkTraversal.h>
+#include <physics/LocalCollisionSets.h>
 #include <physics/components/CharacterMoverSuspended.h>
 #include <seat/Seat.h>
 
@@ -10,6 +12,7 @@
 #include <optional>
 #include <vector>
 
+class BodiesAtApertures;
 class CharacterMoverPool;
 class StoragePartitionSet;
 class World;
@@ -21,14 +24,19 @@ struct PhysicsContext;
 class SeatSystem
 {
 public:
-    explicit SeatSystem(CharacterMoverPool* movers)
+    // Without `apertures` no vehicle goes through a link.
+    explicit SeatSystem(CharacterMoverPool* movers, const BodiesAtApertures* apertures = nullptr)
         : Movers(movers)
+        , AtApertures(apertures)
     {
     }
 
     // After what seats and unseats, and before locomotion modes change.
     void FixedLogic(FixedLogicContext& ctx);
-    // After the step and the characters have moved.
+    // Once the bodies the step moved have crossed their links: takes whoever sits through the ones their seat
+    // passed. LinkTraversalSystem calls it before it answers the tick's crossings.
+    void FollowThroughLinks(World& world);
+    // After the step, the characters have moved and the links are crossed.
     void Physics(PhysicsContext& ctx);
 
 private:
@@ -39,7 +47,9 @@ private:
         EntityId Host{};
         std::uint32_t OccupantSerial = 0;
         std::uint32_t SeatSerial = 0;
-        Transform3f Last = Transform3f::Identity(); // the seat, as it was last tick
+        Transform3f Last = Transform3f::Identity(); // the seat, as it was for them last tick
+        // The aperture between the vehicle's middle and the seat, gone in by from the vehicle.
+        std::optional<LocalCollisionKey> Through{};
         bool IsPlaced = false;
     };
     // What a SeatOccupancy names; no seat where it is not here.
@@ -55,9 +65,19 @@ private:
     [[nodiscard]] std::optional<Sitting> Settle(const World& world, const Claim& claim) const;
     void StandUpTheUnseated(World& world, const StoragePartitionSet& partitions);
     void Drive(World& world);
+    // False when no link leads any more to where they sit.
+    [[nodiscard]] bool Follow(World& world, Sitting& sitting);
+    // The aperture between the middle of the vehicle and `seat`, where the seat is in the vehicle's own space.
+    [[nodiscard]] std::optional<LocalCollisionKey> OpeningBefore(const World& world, const Sitting& sitting,
+                                                                 const Vec3d& seat) const;
+    // The aperture the vehicle came out of this tick.
+    [[nodiscard]] std::optional<LocalCollisionKey> CameOutOf(EntityId host) const;
+    [[nodiscard]] bool TakeThrough(World& world, Sitting& sitting, const LocalCollisionKey& entered, LinkWay way,
+                                   const Vec3d& to);
     void Place(World& world, Sitting& sitting, float dt);
 
     CharacterMoverPool* Movers;
+    const BodiesAtApertures* AtApertures;
     std::vector<Sitting> Sittings; // sorted by occupant
     std::vector<EntityId> Driven;
     std::optional<Query<With<CharacterMoverSuspended>, Without<SeatOccupancy>>> Unseated;

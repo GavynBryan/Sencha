@@ -88,13 +88,37 @@ Only a character that some input steers (`InputActionSourceRef`) drives by it. A
 `VehicleControls` itself, and so may anything that drives a vehicle no one sits in. When whoever drove
 gets out, dies or loses control, the handbrake goes on and everything else off.
 
+## Through a link
+
+A vehicle goes through a link when its centre of mass passes the plane (`docs/zone/links.md`, "Bodies"). Whoever
+sits in it goes through when their own seat does, which in a long one is well before or after. So nobody is ever
+behind the wall an opening is in: what they see, what they shoot at and the zone they are in are those of
+the side they are on.
+
+`SeatSystem::FollowThroughLinks` does it, after the bodies have crossed. It keeps, of each who sits, whether an
+opening lies between the middle of the vehicle and their seat. When that changes, or the vehicle crosses, it works
+out which way they went, and takes them through as a character: the same admission, zone, aim and `link.crossed`.
+The way back out of a one-way link is open to them for as long as the vehicle is partway through it.
+
+`VehicleSpaceToOccupant` (`seat/SeatsThroughLinks.h`) takes a place in the vehicle to where it is for one who sits
+in it. It is the identity but for those past the opening. Use it for anything drawn or measured from the seat
+for them, such as how far the car leans.
+
+They sit upright on both sides, whatever the link turns, and the car comes out turned whole.
+
+An opening that would not take one of them now, for whatever reason, is a wall to the vehicle, so driving puts
+nobody out of their seat.
+
+Getting out partway through, each gets out on their own side. A place past the opening is not tried.
+
 ## How it ends
 
 `seat.leave`, or by itself, and then the character is on foot where it is:
 
 - The seat or the vehicle is removed, or its zone is unloaded.
-- A portal, a teleport or a history snap moves either (`RelocationSerial`). Going
-  through a portal in a vehicle comes with 7d of `docs/plans/physics-overhaul.md`.
+- A teleport or a history snap moves either (`RelocationSerial`). Going through a link in the vehicle does
+  not count.
+- The link they are partway through goes, with them on one side and the middle of the vehicle on the other.
 - Data put two in one seat: the one whose entity id is later gets up.
 
 Removing the component does the same. Where the vehicle is still there, it pushes them out of it. Death is the game's: one that dies and stays in the world sits on until `seat.leave`.

@@ -1,0 +1,91 @@
+// Surfaces of a mesh's own triangles (docs/physics/rigid-bodies.md, "Surfaces").
+
+#include <physics/CollisionShapeCache.h>
+#include <physics/PhysicsWorld.h>
+
+#include <gtest/gtest.h>
+
+#include <vector>
+
+namespace
+{
+// Lanes along Z, four metres wide, side by side from X = 0.
+struct Lanes : ::testing::Test
+{
+    void Lay(const std::vector<BodySurface>& surfaces)
+    {
+        SourcedTriangles floor;
+        for (std::size_t lane = 0; lane < surfaces.size(); ++lane)
+        {
+            const float left = 4.0f * static_cast<float>(lane);
+            const Vec3d a(left, 0.0f, -50.0f), b(left, 0.0f, 50.0f), c(left + 4.0f, 0.0f, 50.0f),
+                d(left + 4.0f, 0.0f, -50.0f);
+            floor.Corners.insert(floor.Corners.end(), { a, b, c, a, c, d });
+            floor.Sources.insert(floor.Sources.end(), 2, TriangleSource{ .Surface = surfaces[lane] });
+        }
+        Physics.SetShapeCache(&Shapes);
+        BodyDesc desc;
+        desc.MeshShape = Shapes.BuildMesh(floor).Shape;
+        desc.Motion = BodyMotion::Static;
+        desc.Layer = CollisionLayer::Static;
+        desc.TriangleSources = floor.Sources;
+        ASSERT_TRUE(desc.MeshShape.IsValid());
+        ASSERT_TRUE(Physics.AddBody(desc).IsValid());
+    }
+    PhysicsBodyId BoxOn(std::size_t lane, float height)
+    {
+        BodyDesc desc;
+        desc.Shape = CollisionShape::MakeBox(Vec3d(0.25f, 0.25f, 0.25f));
+        desc.Position = Vec3d(4.0f * static_cast<float>(lane) + 2.0f, 0.25f + height, 0.0f);
+        desc.Motion = BodyMotion::Dynamic;
+        desc.LinearDamping = 0.0f;
+        desc.Friction = 1.0f;
+        return Physics.AddBody(desc);
+    }
+    void Step(int ticks)
+    {
+        for (int tick = 0; tick < ticks; ++tick)
+            Physics.Step(1.0f / 60.0f);
+    }
+
+    PhysicsWorld Physics;
+    CollisionShapeCache Shapes;
+};
+} // namespace
+
+TEST_F(Lanes, ABoxSlidesByTheTrianglesItIsOn)
+{
+    Lay({ BodySurface{ .Friction = 0.0f }, BodySurface{ .Friction = 1.0f } });
+    const PhysicsBodyId slick = BoxOn(0, 0.0f);
+    const PhysicsBodyId rough = BoxOn(1, 0.0f);
+    Step(5);
+    for (const PhysicsBodyId box : { slick, rough })
+        Physics.SetLinearVelocity(box, Vec3d(0.0f, 0.0f, 4.0f));
+    Step(60);
+    EXPECT_NEAR(Physics.GetLinearVelocity(slick).Z, 4.0f, 0.05f);
+    EXPECT_NEAR(Physics.GetLinearVelocity(rough).Z, 0.0f, 0.05f);
+}
+
+TEST_F(Lanes, ABoxBouncesByTheTrianglesItIsOn)
+{
+    Lay({ BodySurface{}, BodySurface{ .Restitution = 0.8f } });
+    const PhysicsBodyId dead = BoxOn(0, 2.0f);
+    const PhysicsBodyId lively = BoxOn(1, 2.0f);
+    Step(60);
+    EXPECT_LT(Physics.GetBodyTransform(dead).Position.Y, 0.3f);
+    EXPECT_GT(Physics.GetBodyTransform(lively).Position.Y, 0.8f);
+}
+
+TEST_F(Lanes, PastTheMostAMeshHoldsATriangleTakesTheNearest)
+{
+    std::vector<BodySurface> surfaces;
+    for (int lane = 0; lane < 32; ++lane)
+        surfaces.push_back({ .Friction = static_cast<float>(lane) / 31.0f });
+    surfaces.push_back({ .Friction = 0.001f });
+    Lay(surfaces);
+    const PhysicsBodyId slick = BoxOn(32, 0.0f);
+    Step(5);
+    Physics.SetLinearVelocity(slick, Vec3d(0.0f, 0.0f, 4.0f));
+    Step(60);
+    EXPECT_NEAR(Physics.GetLinearVelocity(slick).Z, 4.0f, 0.05f);
+}

@@ -12,6 +12,8 @@
 
 #include <variant>
 
+class BodyPairFilters;
+
 // What turns the wheels.
 struct WheelDrive
 {
@@ -40,10 +42,10 @@ class DrivenVehicle final : public JPH::VehicleConstraint
 public:
     JPH_OVERRIDE_NEW_DELETE
 
-    // The settings' controller is one for wheels.
-    DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings);
+    // The settings' controller is one for wheels. `filters` outlives it.
+    DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings, const BodyPairFilters& filters);
     // And here one for tracks.
-    DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings,
+    DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings, const BodyPairFilters& filters,
                   const TrackSteering& steering);
 
     // False when it is driven so already.
@@ -59,13 +61,15 @@ public:
     // The chassis's own, and that with its wheels, which is solid where they reach. They weigh and balance alike.
     [[nodiscard]] const JPH::Shape* ChassisShape() const { return Bare; }
     [[nodiscard]] JPH::ShapeRefC ShapeWithWheels() const;
+    // Around its wheels at the end of their suspension, however they steer, in the chassis's space.
+    [[nodiscard]] JPH::AABox WheelReach() const;
 
     [[nodiscard]] const VehicleDrive& Drive() const { return Drives; }
     [[nodiscard]] const JPH::VehicleEngine& Engine() const;
     [[nodiscard]] const JPH::VehicleTransmission& Gears() const;
 
 private:
-    void PrepareStep();
+    void PrepareStep(const BodyPairFilters& filters);
 
     // The backend's upright stays as it last was where nothing falls, which no save holds.
     void LimitLean(const JPH::PhysicsSystem& system);

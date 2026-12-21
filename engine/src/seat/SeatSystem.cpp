@@ -5,21 +5,31 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <input/InputActionSource.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <movement/LinkTraversal.h>
 #include <movement/LocomotionMode.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
+#include <physics/BodiesAtApertures.h>
 #include <physics/CharacterMoverPool.h>
+#include <physics/PhysicsWorld.h>
+#include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/VehicleControls.h>
 #include <seat/SeatDriving.h>
 #include <seat/SeatRelations.h>
+#include <seat/SeatsThroughLinks.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/ResolvedLinks.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
+#include <span>
 #include <utility>
 
 namespace
@@ -50,6 +60,45 @@ void SitDown(World& world, EntityId character)
         seated->EnterSession(world, character);
     else
         (void)RequestLocomotionMode(world, character, seated->Id, ModeRequestClass::Forced);
+}
+
+std::optional<LocalCollisionKey> OtherEnd(const std::optional<LocalCollisionKey>& end)
+{
+    return end ? std::optional(LocalCollisionKey{ end->Link, OtherSide(end->Side) }) : std::nullopt;
+}
+
+bool IsNearer(const Vec3d& from, const Vec3d& place, const Vec3d& other)
+{
+    return (place - from).SqrMagnitude() < (other - from).SqrMagnitude();
+}
+
+// The apertures gone in by from one place to another, one after the other. In by one end and straight back by
+// the other is no way at all.
+class WayThroughLinks
+{
+public:
+    void Enter(const std::optional<LocalCollisionKey>& end)
+    {
+        if (!end)
+            return;
+        if (Count > 0 && OtherEnd(Ends[Count - 1]) == end)
+            --Count;
+        else
+            Ends[Count++] = *end;
+    }
+    [[nodiscard]] std::span<const LocalCollisionKey> Entered() const { return std::span(Ends).first(Count); }
+
+private:
+    std::array<LocalCollisionKey, 3> Ends{};
+    std::size_t Count = 0;
+};
+
+void Publish(World& world, std::vector<SeatThroughLink> through)
+{
+    if (SeatsThroughLinks* seats = world.TryGetResource<SeatsThroughLinks>())
+        seats->All = std::move(through);
+    else if (!through.empty())
+        world.AddResource<SeatsThroughLinks>().All = std::move(through);
 }
 } // namespace
 
@@ -109,7 +158,7 @@ std::optional<SeatSystem::Sitting> SeatSystem::Settle(const World& world, const 
                  .Last = ComposeWorldTransform(world, claim.Seat) };
     if (!hasSat || before->Seat != claim.Seat)
         return now;
-    // The vehicle went, or a portal or a teleport took one from the other.
+    // The vehicle went, or a teleport took one from the other. Going through a link in it does not.
     if (before->Host != now.Host || before->OccupantSerial != now.OccupantSerial || before->SeatSerial != now.SeatSerial)
         return std::nullopt;
     return *before;
@@ -158,6 +207,101 @@ void SeatSystem::Drive(World& world)
                 *controls = { .Handbrake = 1.0f };
 }
 
+std::optional<LocalCollisionKey> SeatSystem::OpeningBefore(const World& world, const Sitting& sitting,
+                                                           const Vec3d& seat) const
+{
+    const KeyedAperture* opening = AtApertures != nullptr ? AtApertures->OpeningOf(sitting.Host) : nullptr;
+    const PhysicsBodyLink* body = world.TryGetIfRegistered<PhysicsBodyLink>(sitting.Host);
+    if (opening == nullptr || body == nullptr)
+        return std::nullopt;
+    // One already past it stays so until the seat is back in front, whatever edge of the opening the car turns at.
+    if (sitting.Through == opening->Key)
+        return ApertureSignedDistance(opening->Frame, seat) < 0.0f ? sitting.Through : std::nullopt;
+    const Vec3d middle = Movers->Physics().GetMassProperties(body->Body).CenterOfMass;
+    return CrossApertureFromFront(opening->Frame, middle, seat, ApertureTolerance::CollisionCut)
+        ? std::optional(opening->Key)
+        : std::nullopt;
+}
+
+void SeatSystem::FollowThroughLinks(World& world)
+{
+    if (AtApertures == nullptr)
+        return;
+    std::vector<SeatThroughLink> through;
+    for (Sitting& sitting : Sittings)
+    {
+        if (!std::as_const(world).HasComponent<SeatOccupancy>(sitting.Occupant) || !world.IsAlive(sitting.Seat))
+            continue;
+        const bool wasMoved = sitting.IsPlaced
+            && RelocationSerialOf(std::as_const(world), sitting.Occupant) != sitting.OccupantSerial;
+        if (wasMoved || !Follow(world, sitting))
+            world.RemoveComponent<SeatOccupancy>(sitting.Occupant);
+        else if (sitting.Through)
+            through.push_back({ sitting.Occupant, *sitting.Through });
+    }
+    Publish(world, std::move(through));
+}
+
+bool SeatSystem::Follow(World& world, Sitting& sitting)
+{
+    const World& reader = world;
+    const Transform3f seat = ComposeWorldTransform(reader, sitting.Seat);
+    const std::optional<LocalCollisionKey> now = OpeningBefore(reader, sitting, seat.Position);
+    const std::optional<LocalCollisionKey> hostCameOut = CameOutOf(sitting.Host);
+    if (!sitting.Through && !now && !hostCameOut)
+        return true;
+    const ResolvedLinks* links = reader.TryGetResource<ResolvedLinks>();
+    const ResolvedLink* past = links != nullptr && now ? links->Find(now->Link) : nullptr;
+    if (links == nullptr || (now && past == nullptr))
+        return false;
+    const Transform3f beyond = now ? MappingFrom(*past, now->Side) : Transform3f::Identity();
+    const Transform3f seen = beyond * seat;
+
+    // One who has only just sat down may have come to the seat on its own side of the opening.
+    if (!sitting.IsPlaced && now
+        && IsNearer(ComposeWorldTransform(reader, sitting.Occupant).Position, seen.Position, seat.Position))
+    {
+        sitting.Through = now;
+        sitting.Last = beyond * sitting.Last;
+    }
+
+    const std::optional<LocalCollisionKey> back = OtherEnd(sitting.Through);
+    WayThroughLinks way;
+    way.Enter(back);
+    way.Enter(OtherEnd(hostCameOut));
+    way.Enter(now);
+    for (const LocalCollisionKey& entered : way.Entered())
+        if (!TakeThrough(world, sitting, entered, entered == back ? LinkWay::Back : LinkWay::In, seen.Position))
+            return false;
+    if (hostCameOut)
+        sitting.SeatSerial = RelocationSerialOf(reader, sitting.Host);
+    sitting.Through = now;
+    return true;
+}
+
+std::optional<LocalCollisionKey> SeatSystem::CameOutOf(EntityId host) const
+{
+    const auto sweep = std::ranges::find(AtApertures->Sweeps(), host, &BodySweep::Entity);
+    return sweep != AtApertures->Sweeps().end() ? sweep->CameOut : std::nullopt;
+}
+
+bool SeatSystem::TakeThrough(World& world, Sitting& sitting, const LocalCollisionKey& entered, LinkWay way,
+                             const Vec3d& to)
+{
+    const World& reader = world;
+    const ResolvedLink* link = reader.TryGetResource<ResolvedLinks>()->Find(entered.Link);
+    if (link == nullptr)
+        return false;
+    const ResolvedLinkEnd entry = EndOf(*link, entered.Side);
+    const ApertureFrame& exit = *EndOf(*link, OtherSide(entered.Side)).Frame;
+    if (!CarryCharacterThroughLink(world, sitting.Occupant, entry, way,
+                                   FractionAtLinkedPlanes(*entry.Frame, exit, sitting.Last.Position, to, 0.0f)))
+        return false;
+    sitting.Last = MappingFrom(*link, entered.Side) * sitting.Last;
+    sitting.OccupantSerial = RelocationSerialOf(reader, sitting.Occupant);
+    return true;
+}
+
 void SeatSystem::Physics(PhysicsContext& ctx)
 {
     const float dt = static_cast<float>(ctx.Time.DeltaSeconds);
@@ -171,7 +315,7 @@ void SeatSystem::Place(World& world, Sitting& sitting, float dt)
 {
     const World& reader = world;
     const EntityId occupant = sitting.Occupant;
-    const Transform3f seat = ComposeWorldTransform(reader, sitting.Seat);
+    const Transform3f seat = VehicleSpaceToOccupant(reader, occupant) * ComposeWorldTransform(reader, sitting.Seat);
     PlaceCharacterCentre(world, Movers, occupant, seat.Position,
                          sitting.IsPlaced ? CharacterPlacement::Continuous : CharacterPlacement::Snapped);
     // Sitting down is itself a snap, which the serial counts.

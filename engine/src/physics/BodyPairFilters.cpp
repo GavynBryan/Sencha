@@ -17,6 +17,15 @@ uint32_t IdOf(const BodyPairFilter::Exclusion& held)
 }
 } // namespace
 
+bool IsMovingAtAnOpening(const JPH::Body& body1, const JPH::Body& body2)
+{
+    const JPH::ObjectLayer layer1 = body1.GetObjectLayer();
+    const JPH::ObjectLayer layer2 = body2.GetObjectLayer();
+    return IsMovingLayer(layer1) && IsMovingLayer(layer2)
+        && (layer1 == PhysicsObjectLayers::MovingAtLocalCollision
+            || layer2 == PhysicsObjectLayers::MovingAtLocalCollision);
+}
+
 BodyPairFilter::BodyPairFilter(PhysicsBodyId body)
     : Owner(body)
 {
@@ -165,6 +174,12 @@ void BodyPairFilters::AddLocalSet(PhysicsBodyId body, const std::optional<Plane>
     BodyPairFilter& filter = FilterFor(body);
     filter.IsLocalSet = true;
     filter.Opening = opening;
+}
+
+bool BodyPairFilters::AreApartAt(PhysicsBodyId a, PhysicsBodyId b, const Vec3d& point) const
+{
+    return ReachesThroughItsOpening(a, StaticCollisionOf(b), point)
+        || ReachesThroughItsOpening(b, StaticCollisionOf(a), point);
 }
 
 bool BodyPairFilters::ReachesThroughItsOpening(PhysicsBodyId body, StaticCollisionSource other,
