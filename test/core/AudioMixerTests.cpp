@@ -112,6 +112,19 @@ TEST(AudioMixer, AClipOfAnotherRateLastsAsLongAndPitchShortensIt)
     };
     EXPECT_NEAR(framesUntilDone(1.0f), kRate, 96);
     EXPECT_NEAR(framesUntilDone(2.0f), kRate / 2, 96);
+    EXPECT_NEAR(framesUntilDone(20.0f), kRate / 8, 96) << "eight times is the most";
+}
+
+TEST(AudioMixer, ASoundAtPitchZeroStandsStillUntilStopped)
+{
+    AudioMixer mixer(1);
+    const AudioClip clip = Tone(440.0f, 100, 0.5f);
+    ASSERT_TRUE(mixer.Start(0, clip, false, { .Pitch = 0.0f }));
+    (void)RenderFrames(mixer, kRate);
+    EXPECT_TRUE(mixer.IsSounding(0));
+    mixer.Stop(0);
+    (void)RenderFrames(mixer, 480);
+    EXPECT_FALSE(mixer.IsSounding(0));
 }
 
 TEST(AudioMixer, ALoopHasNoSeam)
