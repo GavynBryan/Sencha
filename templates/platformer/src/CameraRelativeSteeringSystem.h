@@ -12,6 +12,7 @@
 #include <math/geometry/3d/AimAngles.h>
 
 struct FixedLogicContext;
+class SystemOrder;
 struct OrbitCameraState;
 
 // The steering rule of a third-person game: pushing the stick up runs away from
@@ -29,6 +30,7 @@ struct OrbitCameraState;
 
 struct CameraRelativeSteeringSystem
 {
+    static void Order(SystemOrder& order);
     void FixedLogic(FixedLogicContext& ctx);
 
 private:

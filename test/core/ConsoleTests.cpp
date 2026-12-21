@@ -182,3 +182,25 @@ TEST(ConsoleResult, AnErrorIsAFailureUnlessItSaidHowAlready)
     warned.Warning("nothing to do");
     EXPECT_TRUE(warned.Succeeded());
 }
+
+TEST(ConsoleRegistry, UnregisterSinceTakesBackEveryOwnersLaterRegistrations)
+{
+    ConsoleRegistry registry;
+    const auto command = [](std::string name, std::string owner) {
+        return ConsoleCommandMetadata{
+            .Name = std::move(name),
+            .Owner = std::move(owner),
+            .Callback = [](ConsoleExecutionContext&, std::span<const std::string>) { return ConsoleResult{}; },
+        };
+    };
+    ASSERT_TRUE(registry.RegisterCommand(command("kept", "engine")));
+    const std::uint64_t mark = registry.RegistrationMark();
+    ASSERT_TRUE(registry.RegisterCommand(command("game.one", "game.a")));
+    ASSERT_TRUE(registry.RegisterCommand(command("game.two", "engine")));
+
+    registry.UnregisterSince(mark);
+
+    EXPECT_NE(registry.FindCommand("kept"), nullptr);
+    EXPECT_EQ(registry.FindCommand("game.one"), nullptr);
+    EXPECT_EQ(registry.FindCommand("game.two"), nullptr);
+}

@@ -4,6 +4,8 @@
 #include "component_codegen/GoldenAuthoredApi.h"
 #include "component_codegen/GoldenAuthoredApi.sencha.h.expected"
 
+#include <app/GameServices.h>
+#include <core/logging/LoggingProvider.h>
 #include <authored/AuthoredApi.h>
 #include <authored/AuthoredEventDispatcher.h>
 #include <authored/VerbBindingCompiler.h>
@@ -304,6 +306,19 @@ TEST_F(GoldenAuthoredApiTest, DeclaresTheContractTheSignatureStates)
     EXPECT_FALSE(arguments[3].Required);
     ASSERT_EQ(arguments[3].Children.size(), 1u);
     EXPECT_EQ(arguments[3].Children[0].Kind, DataFieldKind::Entity);
+}
+
+TEST_F(GoldenAuthoredApiTest, AServicesVerbsAnswerUntilTheServicesClose)
+{
+    LoggingProvider logging;
+    GameServices services(Entities, &*Verbs, &*Queries, logging.GetLogger<GameServices>());
+    services.Add<GoldenTorchSystem>().Entities = &Entities;
+    services.AddQueriesOf<GoldenTorch>();
+    const VerbId ignite = Verbs->Registry().Find("test.torch.ignite");
+    EXPECT_TRUE(Verbs->HasImplementation(ignite));
+
+    services.Close();
+    EXPECT_FALSE(Verbs->HasImplementation(ignite));
 }
 
 TEST_F(GoldenAuthoredApiTest, AVerbReachesTheMethodWithEveryArgumentDecoded)

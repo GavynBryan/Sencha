@@ -1,5 +1,7 @@
 #include <controller/LookIntegrationSystem.h>
 
+#include <app/EngineSchedule.h>
+#include <input/InputActionResolveSystem.h>
 #include <controller/LookOrientation.h>
 #include <ecs/Query.h>
 #include <input/InputActionState.h>
@@ -47,6 +49,11 @@ bool ReadLookInput(const World& world,
 }
 
 } // namespace
+
+void LookIntegrationSystem::Order(SystemOrder& order)
+{
+    order.AfterIfPresent<InputActionResolveSystem>();
+}
 
 void LookIntegrationSystem::PreSimulate(PreSimulateContext& ctx)
 {

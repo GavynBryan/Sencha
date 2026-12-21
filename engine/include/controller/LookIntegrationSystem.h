@@ -2,6 +2,8 @@
 
 #include <app/GameContexts.h>
 
+class SystemOrder;
+
 //=============================================================================
 // LookIntegrationSystem
 //
@@ -21,12 +23,13 @@
 // and a 60 Hz simulation, a view that only moved on ticks would move 60 times a
 // second.
 //
-// Ordering: after the input mapper on both clocks, and before anything that
-// steers along the result during the tick.
+// It runs after the input mapper on both clocks. What steers along the result
+// orders itself after this.
 //=============================================================================
 class LookIntegrationSystem
 {
 public:
+    static void Order(SystemOrder& order);
     void PreSimulate(PreSimulateContext& ctx);
     void FixedLogic(FixedLogicContext& ctx);
 };

@@ -3,7 +3,10 @@
 #include "OrbitCameraSystem.h"
 #include "PlatformerInputActions.h"
 
+#include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
+#include <input/InputActionResolveSystem.h>
+#include <movement/MovementRegistration.h>
 #include <ecs/Query.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
@@ -30,6 +33,13 @@ float FacingYawFor(const Vec3d& wish, float current)
         return current;
     // Forward is -Z in this engine's frame, so a wish along it is yaw zero.
     return std::atan2(-wish.X, -wish.Z);
+}
+
+void CameraRelativeSteeringSystem::Order(SystemOrder& order)
+{
+    // On the tick record, in the camera's frame, which the orbit system wrote last frame.
+    order.After<InputActionResolveSystem>();
+    OrderBeforeMovement(order);
 }
 
 void CameraRelativeSteeringSystem::FixedLogic(FixedLogicContext& ctx)

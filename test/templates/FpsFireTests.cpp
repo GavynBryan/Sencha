@@ -260,7 +260,8 @@ namespace
     {
         Engine* Host = nullptr;
         bool AbilityDefined = false;
-        bool PrefabResolves = false;
+        // Metres per second, asked before anything has launched one.
+        float BoltSpeed = 0.0f;
         std::size_t ImpactPresentations = 0;
         std::size_t PawnGrants = 0;
         int FramesWithPawn = 0;
@@ -277,7 +278,9 @@ namespace
             const AbilityRegistry& abilities = world.GetResource<AbilityRegistry>();
             AbilityDefined = abilities.Get(abilities.Find("asset://abilities/bolt.sdata")) != nullptr;
             if (const ProjectileSystem* projectiles = Host->Schedule().Get<ProjectileSystem>())
-                PrefabResolves = projectiles->PrefabOf("asset://prefabs/bolt.smap").IsValid();
+                if (const std::optional<Projectile> bolt =
+                        projectiles->AuthoredOf(projectiles->PrefabOf("asset://prefabs/bolt.smap")))
+                    BoltSpeed = bolt->Speed;
             const GameplayTagId impact = world.GetResource<GameplayTagRegistry>().FindTag("cue.bolt.impact");
             const CuePresentationLibrary::Presentation* presented =
                 world.GetResource<CuePresentationLibrary>().Find(impact);
@@ -296,7 +299,7 @@ TEST(FpsTemplateFire, TheBoltAndEverythingItNamesIsDeclaredWithTheContent)
                               [&](const ContentProbe& probe) { seen = probe; });
     ASSERT_GT(seen.FramesWithPawn, 0) << "the pawn never landed";
     EXPECT_TRUE(seen.AbilityDefined) << "the bolt ability did not resolve; its prefab or effect is missing";
-    EXPECT_TRUE(seen.PrefabResolves) << "the bolt prefab is not a projectile this build has";
+    EXPECT_FLOAT_EQ(seen.BoltSpeed, 8.0f) << "the bolt prefab is not a projectile this build has";
     EXPECT_EQ(seen.ImpactPresentations, 1u) << "nothing presents the bolt's impact";
     EXPECT_EQ(seen.PawnGrants, 1u) << "the pawn is not granted the bolt";
 }

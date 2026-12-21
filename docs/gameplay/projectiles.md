@@ -63,6 +63,9 @@ a magnitude, and a splash scale. From native code,
 both refuse rather than queue: at `projectile.capacity` in flight a launch is
 `Full`, and a prefab that is not a projectile is `Unresolved`.
 
+`ProjectileSystem::AuthoredOf(prefab)` answers what a prefab is authored with
+before anything has launched it, so an aim can lead its first shot by its speed.
+
 The prefab is a dependency of the content that names it
 (`docs/gameplay/authored-api.md`, "The value contract"): an ability or cue
 presentation naming a missing scene, or an asset of another kind, is reported when
