@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Lists functions in engine/ and editor/ that may be one mechanism written twice.
+"""Lists functions that may be one mechanism written twice, in engine/ and editor/
+unless --trees names others.
 
 Every function definition is catalogued from universal-ctags output and the
 source text, with no build: its file, normalised signature, return type, body
@@ -205,7 +206,7 @@ def body_of(lines, function):
     return text[brace:] if brace >= 0 else ""
 
 
-def catalogue(root, paths=TREES):
+def catalogue(root, paths):
     tags = run_ctags(root, paths)
     def declared(word):
         return {(t.get("scope"), t["name"]) for t in tags
@@ -378,7 +379,7 @@ def merge_base(root, base):
     return found.stdout.strip()
 
 
-def changed_lines(root, base, paths=TREES):
+def changed_lines(root, base, paths):
     diff = git_diff(root, "-U0", base, "--", *paths)
     touched, path, headers = collections.defaultdict(set), None, 0
     for line in diff.splitlines():
@@ -482,14 +483,15 @@ def main():
     parser.add_argument("mode", choices=("list", "query", "change", "groups"))
     parser.add_argument("argument", nargs="?", help="signature for query, base ref for change")
     parser.add_argument("--root", default=root_default)
+    parser.add_argument("--trees", nargs="+", default=TREES, help="directories under --root to read")
     parser.add_argument("--accepted")
     parser.add_argument("--body-lines", type=int, default=30, help="0 hides bodies")
     parser.add_argument("--show", type=int, default=8, help="partners listed per group")
     args = parser.parse_args()
-    accepted_path = args.accepted or os.path.join(root_default, "scripts",
+    accepted_path = args.accepted or os.path.join(args.root, "scripts",
                                                   "function_catalogue_accepted.tsv")
 
-    functions, sources = catalogue(args.root)
+    functions, sources = catalogue(args.root, args.trees)
     if args.mode == "list":
         for f in functions:
             print(json.dumps({"file": f.path, "line": f.line, "name": f.qualified, "returns": f.returns,
@@ -508,7 +510,7 @@ def main():
     elif args.mode == "change":
         if not args.argument:
             sys.exit("change needs a base ref")
-        changed = changed_functions(functions, changed_lines(args.root, merge_base(args.root, args.argument)))
+        changed = changed_functions(functions, changed_lines(args.root, merge_base(args.root, args.argument), args.trees))
         report_change(grouper, sources, changed, args.body_lines, args.show)
     else:
         report_groups(grouper, args.show)

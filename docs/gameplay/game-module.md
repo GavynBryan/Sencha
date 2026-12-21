@@ -310,6 +310,41 @@ participant layer never learns that a body was a scene spawn
 other way installs its own `ProvideBody`, or calls `AssignParticipantBody`, and
 never constructs the adapter.
 
+## Testing a module
+
+`sencha_game_module()` brings these with it (`cmake/SenchaGameTests.cmake`), in the
+engine's build and against an installed SDK alike:
+
+| Function | Makes |
+|---|---|
+| `sencha_game_unit_tests(<test> MODULE <module> SOURCES ...)` | A GoogleTest program with the module's own code linked in, so a case calls any of it directly. |
+| `sencha_game_probe(<program> MODULE <module> SOURCES ...)` | A program that loads the built module and runs it. |
+| `sencha_game_probe_test(<test> PROBE <program> ARGS ... TIMEOUT ...)` | One run of a probe, given the module's file, the content root and the arguments. |
+| `sencha_game_complexity_test(<test> TREES ...)` | The complexity ratchet over the game's own source (`docs/code-checks.md`). |
+
+Call them from the project's own `CMakeLists.txt`, or a file it `include()`s: every
+program is built with `SENCHA_GAME_CONTENT_ROOT`, that directory's `assets`. Unit tests
+need GoogleTest found first (`find_package(GTest)`), since the SDK does not carry it.
+Probes load cooked levels, so cook before running them (`docs/editor/level-design.md`,
+"Cooking from the command line").
+
+A probe runs the module with `GameModuleRun` (`app/GameModuleRun.h`): the real module
+path, its own `OnConfigure`, one map, a number of frames. Register a system that watches
+the world on `Host()` before `Run`. It opens no window unless
+`GameModuleRunSettings::Window` asks for the configured one; screens are still laid out,
+to the size the module configured, so a probe can read them.
+
+```cpp
+int main(int argc, char** argv)
+{
+    GameModuleRun run({ .Module = argv[1], .ContentRoot = argv[2], .Map = argv[3], .Frames = 600 });
+    if (!run.Loaded())
+        return 1;
+    const DoorProbe& probe = run.Host().Schedule().Register<DoorProbe>();
+    return run.Run() == 0 && probe.DoorOpened ? 0 : 1;
+}
+```
+
 ## The templates
 
 | Template | What it demonstrates |

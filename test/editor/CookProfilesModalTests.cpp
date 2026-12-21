@@ -30,10 +30,6 @@
 
 namespace
 {
-#ifndef SENCHA_EDITOR_UI_DIR
-#define SENCHA_EDITOR_UI_DIR "."
-#endif
-
 class TempProject
 {
 public:
@@ -84,7 +80,7 @@ public:
     Harness()
         : Assets(Logging, Serializers, RuntimeAssets::ReferenceOnly{})
     {
-        MountEditorContent(SENCHA_EDITOR_UI_DIR, Assets, Logging, nullptr);
+        MountEditorContent(Assets, Logging);
         Ui = std::make_unique<UiService>(Logging, Assets.Assets, Assets.UiPackages,
                                          Assets.Fonts, nullptr, nullptr);
         // The host's surface, as Kyusu's is: authored screens arbitrate focus

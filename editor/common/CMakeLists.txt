@@ -55,8 +55,10 @@ target_include_directories(editor_common PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/ge
 
 target_compile_definitions(editor_common PUBLIC
     SENCHA_ENABLE_VULKAN
-    # Dev-time UI asset roots shared by every editor application. Packaging will
-    # replace these with resolved install paths.
-    SENCHA_EDITOR_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../ui"
-    SENCHA_EDITOR_THEME_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../themes"
 )
+# Where an editor that is not installed finds its resources (resources/EditorResources.h).
+get_filename_component(_editor_source ".." ABSOLUTE)
+target_compile_definitions(editor_common PRIVATE SENCHA_EDITOR_SOURCE_DIR="${_editor_source}")
+foreach(_resource ui themes meshes branding)
+    install(DIRECTORY "${_editor_source}/${_resource}" DESTINATION share/sencha/editor)
+endforeach()

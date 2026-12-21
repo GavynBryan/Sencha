@@ -13,17 +13,12 @@ sencha_warnings(kyusu)
 sencha_utf8_code_page(kyusu)
 target_include_directories(kyusu PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
-target_compile_definitions(kyusu PRIVATE
-    # The product's own branding: the window and executable icons.
-    SENCHA_EDITOR_BRAND_DIR="${CMAKE_CURRENT_SOURCE_DIR}/branding"
-)
-
 # The executable's Windows icon. The .rc is generated so the path CMake knows
 # is substituted outright: a resource compiler resolving it relatively differs
 # between windres and rc, and there is nothing to gain by finding out how.
 if(WIN32)
     enable_language(RC)
-    set(SENCHA_KYUSU_ICON "${CMAKE_CURRENT_SOURCE_DIR}/branding/kyusu.ico")
+    set(SENCHA_KYUSU_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../branding/kyusu.ico")
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/kyusu.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/kyusu.rc" @ONLY)
     target_sources(kyusu PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/kyusu.rc")
 endif()

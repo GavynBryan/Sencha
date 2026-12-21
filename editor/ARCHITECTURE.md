@@ -118,7 +118,7 @@ composes; each responsibility has its own owner: the view arrangement
 (`viewport/ViewArrangementSettings`), the world map (`workspace/WorldMapMode`),
 the breadcrumb (`workspace/LevelBreadcrumb`), what the hands hold
 (`workspace/HeldResources`), cooking and playing (`app/CookTransport`), a game
-module's components (`app/ModuleComponents`) and the tools as actions
+module's components (`project/ModuleComponents`) and the tools as actions
 (`tools/ToolActions`). Member order is teardown order; the destructor
 reproduces the load-bearing sequence explicitly.
 

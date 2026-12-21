@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Cyclomatic complexity ratchet over engine/ and editor/, measured by lizard.
+"""Cyclomatic complexity ratchet over a source tree, measured by lizard.
+
+engine/ and editor/ unless --trees names others, as a game module's checks do.
 
 A function over the limit must be listed in the baseline, and a listed one may
 not rise above its recorded count. A listed function that fell, vanished or is
@@ -29,9 +31,9 @@ TREES = ("engine", "editor")
 SKIP = 77
 
 
-def measure(lizard, root):
+def measure(lizard, root, trees):
     out = subprocess.run(
-        [lizard, "-l", "cpp", "--csv", "-t", str(os.cpu_count() or 1), *TREES],
+        [lizard, "-l", "cpp", "--csv", "-t", str(os.cpu_count() or 1), *trees],
         cwd=root, check=True, capture_output=True, text=True).stdout
     over = collections.defaultdict(list)
     for row in csv.reader(io.StringIO(out)):
@@ -95,6 +97,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("mode", choices=("check", "tighten", "regenerate"))
     parser.add_argument("--root", default=root_default)
+    parser.add_argument("--trees", nargs="+", default=TREES, help="directories under --root to measure")
     parser.add_argument("--lizard", default="lizard")
     parser.add_argument("--baseline")
     args = parser.parse_args()
@@ -105,7 +108,7 @@ def main():
         print(f"SKIP  lizard not found ({args.lizard}); pip install lizard to run this check")
         return SKIP
 
-    current = measure(lizard, args.root)
+    current = measure(lizard, args.root, args.trees)
     baseline = read_baseline(baseline_path)
 
     if args.mode == "regenerate":

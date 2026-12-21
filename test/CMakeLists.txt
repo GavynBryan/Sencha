@@ -357,6 +357,15 @@ if(TARGET kyusu_batch)
             -DBATCH=$<TARGET_FILE:kyusu_batch>
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/scene_upgrade_project
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckSceneUpgrade.cmake")
+    if(TARGET fps_game)
+        add_test(NAME kyusu_batch.CooksAProjectWithItsGameModule
+            COMMAND "${CMAKE_COMMAND}"
+                -DBATCH=$<TARGET_FILE:kyusu_batch>
+                -DMODULE=$<TARGET_FILE:fps_game>
+                -DPROJECT=${CMAKE_SOURCE_DIR}/templates/fps
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/cook_project
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckProjectCook.cmake")
+    endif()
 endif()
 
 # The transport, protocol, and channel layers. Their own target because they

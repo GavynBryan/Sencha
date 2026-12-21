@@ -28,9 +28,9 @@
 #include "CookTransport.h"
 #include "LightingReportFeed.h"
 #include "SelectionGlbExport.h"
-#include "ModuleComponents.h"
 #include "EditorCookRuntime.h"
 #include "project/MaterialLibrary.h"
+#include "project/ModuleComponents.h"
 
 #include "render/EditorRenderFeature.h"
 #include "ui/CookProfilesModal.h"

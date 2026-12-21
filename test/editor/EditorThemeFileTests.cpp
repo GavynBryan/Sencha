@@ -1,5 +1,6 @@
 #include "ui/EditorThemeFile.h"
 #include "ui/EditorUiStyle.h"
+#include "resources/EditorResources.h"
 
 #include <gtest/gtest.h>
 
@@ -130,7 +131,7 @@ TEST(EditorThemeFile, BundledThemesLoadWithoutProblems)
     // bundled theme never warns on selection.
     for (const char* name : { "workstation.json", "dark_teal.json", "Shudei.json" })
     {
-        const std::filesystem::path path = std::filesystem::path(SENCHA_EDITOR_THEME_DIR) / name;
+        const std::filesystem::path path = EditorThemeDirectory() / name;
         std::string error;
         EXPECT_TRUE(LoadEditorTheme(path, &error)) << error;
         EXPECT_TRUE(error.empty()) << error;
@@ -158,7 +159,7 @@ TEST(EditorThemeFile, EveryBundledThemesTextReadsOnEverySurfaceTextSitsOn)
     // 4.5:1 is the floor for small text; the editor's text is all small.
     for (const char* name : { "workstation.json", "dark_teal.json", "Shudei.json" })
     {
-        const std::filesystem::path path = std::filesystem::path(SENCHA_EDITOR_THEME_DIR) / name;
+        const std::filesystem::path path = EditorThemeDirectory() / name;
         ASSERT_TRUE(LoadEditorTheme(path, nullptr)) << name;
         const std::pair<const char*, Vec4> surfaces[] = {
             { "window", EditorUi::WindowBg }, { "panel", EditorUi::PanelBg },   { "header", EditorUi::HeaderBg },
