@@ -5,9 +5,7 @@ cmake_minimum_required(VERSION 3.20)
 # the engine being built. See templates/fps/CMakeLists.txt for the long form.
 
 set(SENCHA_GAME_MODULE_SOURCES
-    src/ArenaComponents.cpp
     src/ArenaGame.cpp
-    src/ArenaRuntimeComponents.cpp
     src/ArenaScore.cpp
     src/ArenaSessionPolicy.cpp
     src/ArenaSettingsData.cpp

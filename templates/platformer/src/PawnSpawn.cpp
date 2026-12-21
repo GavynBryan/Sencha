@@ -4,6 +4,7 @@
 #include "PlatformerSettingsData.h"
 
 #include <app/Engine.h>
+#include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
@@ -184,6 +185,11 @@ void SessionPlayerSystem::FollowLocalControl(World& world)
     // that looks through it is PawnCameraSystem's.
     if (Owner->Prediction().Predicts(subject))
         Log->Info("predicting this player's own pawn");
+}
+
+void SpawnSettlementSystem::Order(SystemOrder& order)
+{
+    order.Before<SessionPlayerSystem>();
 }
 
 void SpawnSettlementSystem::ZoneResidency(ZoneResidencyContext& ctx)

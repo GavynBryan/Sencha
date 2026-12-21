@@ -2,7 +2,10 @@
 
 #include "HorrorInputActions.h"
 
+#include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
+#include <input/InputActionResolveSystem.h>
+#include <movement/MovementRegistration.h>
 #include <ecs/Query.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
@@ -27,6 +30,12 @@ TankStep TankSteer(float yaw, Vec2d move, float turnRate, float dt)
     step.Wish = facing.RotateVector(Vec3d::Forward()) * walk;
     step.Wish.Y = 0.0f;
     return step;
+}
+
+void TankSteeringSystem::Order(SystemOrder& order)
+{
+    order.After<InputActionResolveSystem>();
+    OrderBeforeMovement(order);
 }
 
 void TankSteeringSystem::FixedLogic(FixedLogicContext& ctx)

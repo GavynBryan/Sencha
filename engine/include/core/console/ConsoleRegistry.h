@@ -20,6 +20,11 @@ public:
     bool RegisterCommand(ConsoleCommandMetadata metadata, ConsoleResult* result = nullptr);
     void UnregisterOwner(std::string_view owner);
 
+    // Taken before something registers, and given to UnregisterSince to take back
+    // whatever it registered, by any owner.
+    [[nodiscard]] std::uint64_t RegistrationMark() const { return LastRegistration; }
+    void UnregisterSince(std::uint64_t mark);
+
     [[nodiscard]] CVarMetadata* FindCVar(std::string_view name);
     [[nodiscard]] const CVarMetadata* FindCVar(std::string_view name) const;
     [[nodiscard]] const ConsoleCommandMetadata* FindCommand(std::string_view name) const;
@@ -86,12 +91,17 @@ private:
     struct CVarRecord
     {
         CVarMetadata Metadata;
+        std::uint64_t Registration = 0;
     };
 
     struct CommandRecord
     {
         ConsoleCommandMetadata Metadata;
+        std::uint64_t Registration = 0;
     };
+
+    template<typename Matches>
+    void UnregisterIf(const Matches& matches);
 
     void RebuildTree();
     void ApplyPendingFor(CVarRecord& record);
@@ -106,6 +116,7 @@ private:
     std::vector<PendingCVarAssignment> Pending;
     std::vector<std::string> TreeIndex;
     std::uint64_t ArchiveRevisionCounter = 0;
+    std::uint64_t LastRegistration = 0;
 };
 
 class ConsoleOverrideScope

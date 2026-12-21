@@ -505,6 +505,7 @@ void Engine::Shutdown()
     // lanes before destroying the entity world they may have targeted.
     EngineSystems.Shutdown();
     // After the systems that hold them, before the World they read.
+    GameServicesState.reset();
     CandidateEvaluatorState.reset();
     EventDispatcherState.reset();
     QueryDispatcherState.reset();
@@ -649,6 +650,12 @@ const LoadedLevel& Engine::Level() const
     assert(LevelState.has_value()
            && "Engine::Level: valid from just before OnStart to just after OnShutdown");
     return *LevelState;
+}
+
+GameServices& Engine::Services()
+{
+    assert(GameServicesState.has_value() && "Engine::Services: valid from just before OnStart to just after OnShutdown");
+    return *GameServicesState;
 }
 
 SavedGames& Engine::Saves()
@@ -1540,6 +1547,9 @@ int Engine::Run(Game& game)
     GameStartupContext startup{
         .Config = Configuration,
     };
+    ConsoleBeforeGame = console.Registry().RegistrationMark();
+    GameServicesState.emplace(RuntimeWorldState->Entities(), VerbDispatcherState.get(), QueryDispatcherState.get(),
+                              LoggingState.GetLogger<GameServices>());
     game.OnStart(startup);
     console.AdvancePhase(ConsolePhase::GameLoaded);
     // Reported rather than discarded: these are the commands that decide what
@@ -1872,9 +1882,15 @@ int Engine::Run(Game& game)
         .Config = Configuration,
     };
     game.OnShutdown(shutdown);
+    // What a game asked of the engine and need not take back itself. The body
+    // provider first, so nothing starts a spawn on a closed service.
+    Participants().ProvideBody = {};
+    SetPointerCaptured(false);
+    // Systems first: they use the services.
+    EngineSystems.Close();
+    GameServicesState->Close();
 
     // The host's implementations, then the compiled bindings that named them.
-    // The game's own hook ran above, which is where it gave back its tokens.
     ResumeBinding.Reset();
     QuitBinding.Reset();
     VocabularyBindings.reset();
@@ -1943,7 +1959,11 @@ int Engine::Run(Game& game)
     // Saved above, before the game's shutdown hook. Dropped here so a second
     // Run starts from the file rather than from this run's synced revision.
     SettingsStore.reset();
+    OptionsState = OptionsPage{};
 #endif
+
+    // Whatever the game and its systems put on the console can call into the module.
+    Console().Registry().UnregisterSince(ConsoleBeforeGame);
 
     // Symmetric teardown of OnRegisterComponents above: retract the game's
     // serializers while the module is still mapped (the host unloads it after Run

@@ -3391,7 +3391,19 @@ cooked format changes.
 
 ## v159
 
-Content is mounted in order and the later mount is read. `AssetRecord` loses `FilePath` for `Content`, and gains `Mount` and
-`Overrides`. `AssetRegistry` gains mounts. `IAssetStager::LoadStaged` no longer takes a source, and `IAssetSource`,
+The engine keeps and ends what a game makes for a run. `Engine::Services()` (`app/GameServices.h`, new) holds the
+game's objects, binds the verbs and queries they answer, and closes them in reverse order after `OnShutdown`; systems with a
+`Close` close before them. Console entries registered since `OnStart` and options rows are taken back too, so a game needs no `OnShutdown` for
+any of it. A system may declare its order in a static `Order(SystemOrder&)`; `OrderBeforeMovement`, `OrderInsideNetInput`
+and `OrderBeforeNavigation` take the `SystemOrder` and replace the helpers that took the schedule. A game module's build
+writes its registration list: `app/GeneratedRegistration.h` (new) declares `RegisterGeneratedComponents` and
+`DeclareGeneratedVocabulary`. `INetPrefabSpawner` gains `RootComponent` and `ProjectileSystem` `AuthoredOf`, which read what a prefab
+is authored with before one is spawned. No save, scene, wire or cooked format changes.
+
+## v160
+
+Content is mounted in order and the later mount is read. `AssetRecord` loses `FilePath` for `Content`, and gains `Mount`,
+`StatedId` and `Overrides`. `AssetRegistry` gains mounts. `IAssetStager::LoadStaged` no longer takes a source, and `IAssetSource`,
 `FileAssetSource`, `AssetSystem::DefaultSource` and `core/assets/AssetSource.h` are gone; `core/assets/AssetContent.h` and
-`core/assets/LooseFile.h` are new. `RuntimeConfig::ContentRoots` is read last to first. No save, scene, wire or cooked format changes.
+`core/assets/LooseFile.h` are new. A later entry of `RuntimeConfig::ContentRoots` replaces what an earlier one
+holds; it was the other way round. No save, scene, wire or cooked format changes.

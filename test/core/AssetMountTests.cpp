@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // What a later mount does to an earlier one's assets: docs/assets/architecture.md, "Mounts".
 namespace
@@ -60,6 +61,41 @@ TEST(AssetMounts, TheLatestMountIsReadWhateverOrderTheyRegisterIn)
     EXPECT_EQ(holders[2]->Mount, m.Engine);
 }
 
+// The same id as when the mounts register in order, whether or not a file states one.
+TEST(AssetMounts, AnEarlierMountThatRegistersLateStillDecidesTheId)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://wall.png", "mod", AssetId{ 0xcc })));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game", AssetId{ 0xbb })));
+    EXPECT_EQ(m.Registry.FindByPath(kWall)->Id, AssetId{ 0xbb });
+    EXPECT_EQ(m.Registry.FindById(AssetId{ 0xcc }), nullptr);
+
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Engine, "asset://wall.png", "engine")));
+    const AssetId id = AssetIdOfPath(kWall);
+    for (const AssetRecord* record : m.Registry.HoldersOf(kWall))
+        EXPECT_EQ(record->Id, id);
+    ASSERT_NE(m.Registry.FindById(id), nullptr);
+    EXPECT_EQ(TextAt(m.Registry, kWall), "mod");
+}
+
+TEST(AssetMounts, AnEarlierMountThatRegistersLateMayNotTakeAnotherMountsId)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://wall.png", "mod", AssetId{ 0xcc })));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://door.png", "door", AssetId{ 0xdd })));
+
+    EXPECT_FALSE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game", AssetId{ 0xdd })));
+    EXPECT_EQ(m.Registry.FindById(AssetId{ 0xcc })->Path, kWall);
+    EXPECT_EQ(m.Registry.HoldersOf(kWall).size(), 1u);
+}
+
+TEST(AssetMounts, AMountThatWasNeverAddedHoldsNothing)
+{
+    MountedRegistry m;
+    EXPECT_FALSE(m.Registry.Register(Texture(ContentMountId{ 4 }, "asset://wall.png", "nowhere")));
+    EXPECT_FALSE(m.Registry.Contains(kWall));
+}
+
 TEST(AssetMounts, OneMountHoldsAPathOnce)
 {
     MountedRegistry m;
@@ -80,9 +116,9 @@ TEST(AssetMounts, AReplacementGoesByTheIdOfWhatItReplaces)
     EXPECT_EQ(named->Mount, m.Mod);
     EXPECT_EQ(m.Registry.FindById(AssetId{ 0xbb }), nullptr);
 
-    EXPECT_TRUE(m.Registry.AssignId(kWall, AssetId{ 0xbb }, m.Mod));
+    EXPECT_TRUE(m.Registry.AssignIdFromMount(kWall, AssetId{ 0xbb }, m.Mod));
     EXPECT_EQ(m.Registry.FindByPath(kWall)->Id, AssetId{ 0xaa });
-    EXPECT_TRUE(m.Registry.AssignId(kWall, AssetId{ 0xcc }, m.Game));
+    EXPECT_TRUE(m.Registry.AssignIdFromMount(kWall, AssetId{ 0xcc }, m.Game));
     EXPECT_EQ(m.Registry.FindByPath(kWall)->Id, AssetId{ 0xcc });
 }
 
@@ -148,12 +184,64 @@ TEST(AssetMounts, DroppingWhatIsReplacedLeavesWhatIsRead)
 {
     MountedRegistry m;
     ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game", AssetId{ 0xaa })));
-    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://wall.png", "mod")));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://wall.png", "mod", AssetId{ 0xbb })));
 
     EXPECT_FALSE(m.Registry.Unregister(kWall, m.Engine));
     ASSERT_TRUE(m.Registry.Unregister(kWall, m.Game));
     EXPECT_EQ(TextAt(m.Registry, kWall), "mod");
-    EXPECT_NE(m.Registry.FindById(AssetId{ 0xaa }), nullptr);
+}
+
+// An editor moves the file of an asset a later mount replaces; the next start
+// would find the same.
+TEST(AssetMounts, ARenamedAssetTakesItsIdFromWhatReplacedIt)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game", AssetId{ 0xaa })));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://wall.png", "mod", AssetId{ 0xbb })));
+
+    ASSERT_TRUE(m.Registry.Unregister(kWall, m.Game));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://stone.png", "game", AssetId{ 0xaa })));
+
+    EXPECT_EQ(m.Registry.FindById(AssetId{ 0xaa })->Path, "asset://stone.png");
+    EXPECT_EQ(m.Registry.FindById(AssetId{ 0xbb })->Path, kWall);
+}
+
+TEST(AssetMounts, AnIdLearnedAfterRegisteringIsKeptForWhenItDecides)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game", AssetId{ 0xaa })));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://wall.png", "mod")));
+    ASSERT_TRUE(m.Registry.AssignIdFromMount(kWall, AssetId{ 0xbb }, m.Mod));
+
+    EXPECT_EQ(m.Registry.FindByPath(kWall)->Id, AssetId{ 0xaa });
+    ASSERT_TRUE(m.Registry.Unregister(kWall, m.Game));
+    EXPECT_EQ(m.Registry.FindByPath(kWall)->Id, AssetId{ 0xbb });
+}
+
+TEST(AssetMounts, DroppingAMiddleMountsAssetLeavesTheOnesAroundIt)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Engine, "asset://wall.png", "engine")));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game")));
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Mod, "asset://wall.png", "mod")));
+
+    ASSERT_TRUE(m.Registry.Unregister(kWall, m.Game));
+    EXPECT_EQ(TextAt(m.Registry, kWall), "mod");
+    ASSERT_TRUE(m.Registry.Unregister(kWall, m.Mod));
+    EXPECT_EQ(TextAt(m.Registry, kWall), "engine");
+}
+
+// A staging task holds a copy of its record while the registry changes.
+TEST(AssetMounts, ACopiedRecordIsReadableAfterTheRegistryDropsIt)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.Register(Texture(m.Game, "asset://wall.png", "game")));
+    const AssetRecord copy = *m.Registry.FindByPath(kWall);
+    ASSERT_TRUE(m.Registry.Unregister(kWall));
+
+    std::vector<std::byte> bytes;
+    EXPECT_TRUE(ReadAssetBytes(copy, bytes));
+    EXPECT_EQ(bytes.size(), 4u);
 }
 
 TEST(AssetMounts, AFileBelongsToTheInnermostMountThatHoldsIt)
@@ -164,6 +252,6 @@ TEST(AssetMounts, AFileBelongsToTheInnermostMountThatHoldsIt)
 
     EXPECT_EQ(m.Registry.MountHolding("/content/game/wall.png"), m.Game);
     EXPECT_EQ(m.Registry.MountHolding("/content/game/addons/wall.png"), nested);
-    EXPECT_EQ(m.Registry.MountHolding("/content/game2/wall.png"), ContentMountId{});
+    EXPECT_EQ(m.Registry.MountHolding("/content/game2/wall.png"), kNoMount);
     EXPECT_EQ(m.Registry.MountHolding("/content/engine"), m.Engine);
 }

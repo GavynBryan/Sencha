@@ -69,19 +69,24 @@ holds them in order and is the one place that says which of two assets is read.
   `RuntimeConfig::ContentRoots` in order. Kyusu mounts the engine, the project,
   then its own UI.
 - **A replacement goes by the id of what it replaces**, so a reference by id
-  finds it. The id it states itself is not used.
+  finds it. The id it states itself is not used. That holds whichever of the two
+  registers first.
 - **`AssetRecord::Overrides`** names the replaced asset by id. The replacement
-  then stands at that asset's current path, which is how it survives a rename.
-  When no earlier mount has the id, it stands at its own path.
+  then stands at the path that asset has when the replacement registers, so a
+  rename between one start and the next does not lose it. When no earlier mount
+  has the id by then, it stands at its own path. No asset format states one yet.
 - **Two paths in different mounts may not state one id.** The later registered is
   refused with an error, because ids travel in saves and over the network. Within
   one mount the second is given another id, with a warning.
 - **An asset is not replaced by one of another kind.**
-- **What is replaced is kept.** `Unregister(path, mount)` reads it again.
+- **What is replaced is kept.** `Unregister(path, mount)` reads it again. When the
+  asset dropped is the one whose id the path went by, the earliest holder left
+  decides it, so a renamed asset keeps its own id: the state is the one a fresh
+  start would reach.
 
 A file belongs to the innermost mount whose root holds it (`MountHolding`), so a
-file an editor or a cook adds joins the right mount without being told. A record
-registered outside every root belongs to the first mount, under all the others.
+file the scan, an editor or a cook adds joins the right mount. A file outside every
+root is in no mount (`kNoMount`), and every mount is read over it.
 
 `content.mounts` and `content.which <path>` print this in the console.
 

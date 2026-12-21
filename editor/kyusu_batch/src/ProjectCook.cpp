@@ -166,11 +166,9 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
     RegisterLevelConventionsData(assets.DataTypes, assets.DataSchemas);
     if (game.IsValid())
         RegisterGameDataAssets(*game.Instance, assets);
-    // The project's own first, so an asset it shares a path with wins.
-    const bool imported = MountProjectContent(project, assets, logging);
+    const bool imported = MountEngineAndProjectContent(project, assets, logging);
     if (!imported)
         out << "failed: a source asset did not import; the log names it\n";
-    MountEngineContent(assets, logging);
 
     ConsoleRegistry console;
     AsyncTaskQueue tasks(0);

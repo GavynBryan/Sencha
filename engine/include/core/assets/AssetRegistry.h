@@ -21,13 +21,16 @@
 class AssetKindRegistry;
 
 // Where a mount stands among the mounts: the later of two that hold one asset
-// is the one read. The first stands for whatever is registered outside a mount.
+// is the one read.
 struct ContentMountId
 {
     std::uint32_t Value = 0;
 
     auto operator<=>(const ContentMountId&) const = default;
 };
+
+// What is registered outside every mount; every mount is read over it.
+inline constexpr ContentMountId kNoMount{};
 
 struct AssetRecord
 {
@@ -37,17 +40,19 @@ struct AssetRecord
     std::string Path{};
     std::shared_ptr<const IAssetContent> Content{};
 
-    // Stable identity (docs/assets/pipeline.md, Decision A): the id the
-    // asset states, or else the id of its path, bound when it registers.
-    // Ids never participate in equivalence checks.
+    // Stable identity (docs/assets/pipeline.md, Decision A). Registered with the
+    // id the asset states; held with the one it goes by, which an earlier mount
+    // at the same path decides. Ids never participate in equivalence checks.
     AssetId Id{};
+    // The registry's: what Id was registered as.
+    AssetId StatedId{};
 
     uint64_t ContentHash = 0;
     uint32_t Version = 1;
 
-    ContentMountId Mount{};
-    // The asset of an earlier mount this one replaces, when it is known by id
-    // and not only by standing at the same path: it then follows a rename.
+    ContentMountId Mount = kNoMount;
+    // The asset of an earlier mount this one replaces, wherever that asset stands
+    // when this registers. One not registered by then is not replaced.
     AssetId Overrides{};
 };
 
@@ -60,9 +65,9 @@ public:
     // has. What a later mount holds replaces what an earlier one holds under the
     // same path and goes by the same id; docs/assets/architecture.md, "Mounts".
     ContentMountId AddMount(const std::filesystem::path& root);
-    // The mount whose root holds `file`; the first when none does.
+    // The innermost mount whose root holds `file`, or kNoMount.
     [[nodiscard]] ContentMountId MountHolding(const std::filesystem::path& file) const;
-    // Every mount's root, by id. The first has none.
+    // Every mount's root, by id; kNoMount's is empty.
     [[nodiscard]] std::span<const std::filesystem::path> Mounts() const { return MountRoots; }
 
     // False when the record is malformed, its mount already holds its path, an
@@ -70,10 +75,9 @@ public:
     bool Register(const AssetRecord& record);
     bool RegisterOrVerify(const AssetRecord& record);
 
-    // Drops a record, for an editor that deleted or moved its file. What it
-    // replaced is read again; with nothing beneath, its id goes too. The old
-    // path keeps answering by that id (Find, Current) wherever it is registered
-    // next, so what was read before a move keeps resolving.
+    // Drops a record and reads what it replaced again; the holders left go by the
+    // earliest of them. A path no mount holds keeps answering by the id it had
+    // (Find, Current), so what was read before a move keeps resolving.
     bool Unregister(std::string_view path);
     bool Unregister(std::string_view path, ContentMountId mount);
 
@@ -81,9 +85,9 @@ public:
     // already bound to another path is a conflict and is rejected with a
     // warning.
     bool AssignId(std::string_view path, AssetId id);
-    // As above, from what `mount` says of its own asset. An asset that replaces
-    // an earlier mount's goes by that one's id, so its own changes nothing.
-    bool AssignId(std::string_view path, AssetId id, ContentMountId mount);
+    // Notes the id `mount`'s asset states. The path goes by it only when no
+    // earlier mount holds the path.
+    bool AssignIdFromMount(std::string_view path, AssetId id, ContentMountId mount);
 
     // What one mount holds at `path`, whether or not a later one replaces it.
     [[nodiscard]] const AssetRecord* FindInMount(std::string_view path, ContentMountId mount) const;
@@ -123,15 +127,15 @@ private:
                                     const AssetKindRegistry& kinds);
 
     [[nodiscard]] bool IsRegistrable(const AssetRecord& record) const;
-    void FollowOverride(AssetRecord& record) const;
+    void MoveToOverriddenPath(AssetRecord& record) const;
     bool Place(AssetRecord record);
-    bool PlaceOverHeld(AssetRecord& held, AssetRecord record);
-    // Chooses a new asset's id: the one it states, or its path's. One its own
-    // mount already uses leaves it with its path's next free one, and says so;
-    // one another mount uses is refused, since ids travel in saves and over the
-    // network and must not depend on what else is mounted.
+    bool PlaceAmongHolders(AssetRecord& read, AssetRecord record);
+    // The id an asset states, or its path's. False when another mount's asset has
+    // it; when its own mount's has, the path's next free one.
     [[nodiscard]] bool ChooseId(AssetRecord& record);
-    [[nodiscard]] const AssetRecord& EarliestHolder(const AssetRecord& held) const;
+    // Makes `read` and all it replaced go by `id`.
+    bool BindId(AssetRecord& read, AssetId id);
+    [[nodiscard]] const AssetRecord& EarliestHolder(const AssetRecord& read) const;
     void Changed();
 
     Logger& Log;
@@ -150,9 +154,9 @@ private:
 // IsValidAssetPath lives in <core/assets/AssetPath.h> (included above) so
 // low-level data validators can use it without depending on this header.
 
-// Registers the one file at `file` under `assetPath`, as the scan would: by its
-// extension's kind, under the id it states, in the mount that holds it. False when no kind claims it or
-// the registry refuses it.
+// Registers one file as the scan would: by its extension's kind, under the id it
+// states, in the mount that holds it. False when no kind claims it or the
+// registry refuses it.
 bool RegisterAssetFile(std::string_view assetPath,
                        const std::filesystem::path& file,
                        AssetRegistry& registry,

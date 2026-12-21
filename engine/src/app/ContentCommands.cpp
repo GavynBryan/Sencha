@@ -17,7 +17,7 @@ namespace
 {
 std::string MountText(const AssetRegistry& registry, ContentMountId mount)
 {
-    if (mount == ContentMountId{})
+    if (mount == kNoMount)
         return "no mount";
     return std::format("mount {} at {}", mount.Value, registry.Mounts()[mount.Value].generic_string());
 }
@@ -72,7 +72,7 @@ void RegisterContentCommands(ConsoleService& console, Engine& engine)
         .Owner = "engine",
         .Usage = "content.which <asset path>",
         .Help = "Say which mount an asset is read from, and which mounts' it replaces.",
-        .Examples = { "content.which ui/base.rcss" },
+        .Examples = { "content.which animation/engine.facts.sdata" },
         .Flags = ConsoleCommandFlags::Developer,
         .RequiredPhase = ConsolePhase::GameLoaded,
         .Callback = [&engine](ConsoleExecutionContext&, std::span<const std::string> args) {

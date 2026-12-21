@@ -103,7 +103,8 @@ TEST(GameplayPipeline, OrdersInputModeResolveLocomotionJumpAndComposition)
     RegisterAbilityKitSystems(harness.Schedule);
     RegisterMovementSystems(harness.Schedule, harness.DataAssets);
     harness.Schedule.Register<TestInputSystem>(pawn);
-    OrderMovementAfterInput<TestInputSystem>(harness.Schedule);
+    SystemOrder order = harness.Schedule.OrderOf<TestInputSystem>();
+    OrderBeforeMovement(order);
     harness.Schedule.Init();
 
     FixedLogicContext context{

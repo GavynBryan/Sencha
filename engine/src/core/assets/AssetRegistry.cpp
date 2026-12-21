@@ -29,11 +29,12 @@ namespace
         return a.Type == b.Type
             && a.SourceKind == b.SourceKind
             && a.Path == b.Path
+            && LooseFileOf(a) == LooseFileOf(b)
             && a.ContentHash == b.ContentHash
             && a.Version == b.Version;
     }
 
-    std::filesystem::path AsMountRoot(const std::filesystem::path& root)
+    std::filesystem::path AsAbsolute(const std::filesystem::path& root)
     {
         std::error_code ec;
         std::filesystem::path full = std::filesystem::absolute(root, ec).lexically_normal();
@@ -53,7 +54,7 @@ AssetRegistry::AssetRegistry(LoggingProvider& logging)
 
 ContentMountId AssetRegistry::AddMount(const std::filesystem::path& root)
 {
-    const std::filesystem::path wanted = AsMountRoot(root);
+    const std::filesystem::path wanted = AsAbsolute(root);
     const auto known = std::find(MountRoots.begin() + 1, MountRoots.end(), wanted);
     if (known == MountRoots.end())
     {
@@ -65,7 +66,7 @@ ContentMountId AssetRegistry::AddMount(const std::filesystem::path& root)
 
 ContentMountId AssetRegistry::MountHolding(const std::filesystem::path& file) const
 {
-    const std::filesystem::path wanted = AsMountRoot(file);
+    const std::filesystem::path wanted = AsAbsolute(file);
     std::size_t holding = 0;
     for (std::size_t i = 1; i < MountRoots.size(); ++i)
         if (IsWithin(wanted, MountRoots[i])
@@ -84,12 +85,14 @@ bool AssetRegistry::IsRegistrable(const AssetRecord& record) const
         Log.Warn("rejected '{}' with unknown asset type", record.Path);
     else if (record.SourceKind == AssetSourceKind::Unknown)
         Log.Warn("rejected '{}' with unknown asset source kind", record.Path);
+    else if (record.Mount.Value >= MountRoots.size())
+        Log.Warn("rejected '{}' from mount {}, which does not exist", record.Path, record.Mount.Value);
     else
         return true;
     return false;
 }
 
-void AssetRegistry::FollowOverride(AssetRecord& record) const
+void AssetRegistry::MoveToOverriddenPath(AssetRecord& record) const
 {
     const AssetRecord* target = record.Overrides.IsValid() ? FindById(record.Overrides) : nullptr;
     if (target != nullptr && EarliestHolder(*target).Mount < record.Mount)
@@ -102,7 +105,7 @@ bool AssetRegistry::Register(const AssetRecord& record)
         return false;
 
     AssetRecord placed = record;
-    FollowOverride(placed);
+    MoveToOverriddenPath(placed);
     if (const AssetRecord* held = FindInMount(placed.Path, placed.Mount); held != nullptr)
     {
         Log.Warn("{} asset path '{}' rejected",
@@ -118,7 +121,7 @@ bool AssetRegistry::RegisterOrVerify(const AssetRecord& record)
         return false;
 
     AssetRecord placed = record;
-    FollowOverride(placed);
+    MoveToOverriddenPath(placed);
     const AssetRecord* held = FindInMount(placed.Path, placed.Mount);
     if (held == nullptr)
         return Place(std::move(placed));
@@ -127,13 +130,14 @@ bool AssetRegistry::RegisterOrVerify(const AssetRecord& record)
         Log.Warn("conflicting asset path '{}' rejected", placed.Path);
         return false;
     }
-    return !placed.Id.IsValid() || AssignId(placed.Path, placed.Id, placed.Mount);
+    return !placed.Id.IsValid() || AssignIdFromMount(placed.Path, placed.Id, placed.Mount);
 }
 
 bool AssetRegistry::Place(AssetRecord record)
 {
+    record.StatedId = record.Id;
     if (const auto held = RecordsByPath.find(record.Path); held != RecordsByPath.end())
-        return PlaceOverHeld(held->second, std::move(record));
+        return PlaceAmongHolders(held->second, std::move(record));
 
     if (!ChooseId(record))
         return false;
@@ -145,23 +149,28 @@ bool AssetRegistry::Place(AssetRecord record)
     return true;
 }
 
-// `held` is assigned over and never moved in the map, so what is keyed by its id
+// `read` is assigned over and never moved in the map, so what is keyed by its id
 // goes on pointing at it.
-bool AssetRegistry::PlaceOverHeld(AssetRecord& held, AssetRecord record)
+bool AssetRegistry::PlaceAmongHolders(AssetRecord& read, AssetRecord record)
 {
-    if (held.Type != record.Type)
+    if (read.Type != record.Type)
     {
         Log.Error("'{}' is a {} in one mount and a {} in another; the later registered is rejected",
-            record.Path, AssetTypeToString(held.Type), AssetTypeToString(record.Type));
+            record.Path, AssetTypeToString(read.Type), AssetTypeToString(record.Type));
         return false;
     }
 
-    record.Id = held.Id;
+    if (EarliestHolder(read).Mount < record.Mount)
+        record.Id = read.Id;
+    else if (!ChooseId(record))
+        return false;
+    const AssetId id = record.Id;
+
     std::vector<AssetRecord>& beneath = Replaced[record.Path];
-    if (record.Mount > held.Mount)
+    if (record.Mount > read.Mount)
     {
         Log.Debug("'{}' is replaced by a later mount", record.Path);
-        beneath.push_back(std::exchange(held, std::move(record)));
+        beneath.push_back(std::exchange(read, std::move(record)));
     }
     else
     {
@@ -169,7 +178,7 @@ bool AssetRegistry::PlaceOverHeld(AssetRecord& held, AssetRecord record)
         beneath.insert(at, std::move(record));
     }
     Changed();
-    return true;
+    return BindId(read, id);
 }
 
 bool AssetRegistry::Unregister(std::string_view path)
@@ -184,22 +193,24 @@ bool AssetRegistry::Unregister(std::string_view path, ContentMountId mount)
     if (it == RecordsByPath.end())
         return false;
 
+    AssetRecord& read = it->second;
     const auto replaced = Replaced.find(it->first);
     if (replaced == Replaced.end())
     {
-        if (it->second.Mount != mount)
+        if (read.Mount != mount)
             return false;
-        RecordsById.erase(it->second.Id);
-        FormerIds.insert_or_assign(it->first, it->second.Id);
+        RecordsById.erase(read.Id);
+        FormerIds.insert_or_assign(it->first, read.Id);
         RecordsByPath.erase(it);
         Changed();
         return true;
     }
 
     std::vector<AssetRecord>& beneath = replaced->second;
-    if (it->second.Mount == mount)
+    const bool decidedTheId = beneath.front().Mount == mount;
+    if (read.Mount == mount)
     {
-        it->second = std::move(beneath.back());
+        read = std::move(beneath.back());
         beneath.pop_back();
     }
     else if (std::erase_if(beneath, [mount](const AssetRecord& record) { return record.Mount == mount; }) == 0)
@@ -209,10 +220,29 @@ bool AssetRegistry::Unregister(std::string_view path, ContentMountId mount)
     if (beneath.empty())
         Replaced.erase(replaced);
     Changed();
+
+    if (decidedTheId)
+    {
+        AssetRecord earliest = EarliestHolder(read);
+        earliest.Id = earliest.StatedId;
+        if (ChooseId(earliest))
+            (void)BindId(read, earliest.Id);
+    }
     return true;
 }
 
 bool AssetRegistry::AssignId(std::string_view path, AssetId id)
+{
+    const AssetRecord* read = FindByPath(path);
+    if (read == nullptr)
+    {
+        Log.Warn("cannot assign id to unregistered path '{}'", path);
+        return false;
+    }
+    return AssignIdFromMount(path, id, EarliestHolder(*read).Mount);
+}
+
+bool AssetRegistry::AssignIdFromMount(std::string_view path, AssetId id, ContentMountId mount)
 {
     if (!id.IsValid())
     {
@@ -220,48 +250,61 @@ bool AssetRegistry::AssignId(std::string_view path, AssetId id)
         return false;
     }
 
-    auto it = RecordsByPath.find(std::string(path));
+    const auto it = RecordsByPath.find(std::string(path));
     if (it == RecordsByPath.end())
-    {
-        Log.Warn("cannot assign id to unregistered path '{}'", path);
         return false;
-    }
+    AssetRecord& read = it->second;
+    if (EarliestHolder(read).Mount == mount && !BindId(read, id))
+        return false;
 
-    if (it->second.Id == id)
+    if (read.Mount == mount)
+    {
+        read.StatedId = id;
         return true;
-
-    if (auto bound = RecordsById.find(id); bound != RecordsById.end())
-    {
-        Log.Warn("id {} is already bound to '{}'; rejected for '{}'",
-            AssetIdToString(id), bound->second->Path, path);
-        return false;
     }
-
-    RecordsById.erase(it->second.Id);
-    it->second.Id = id;
-    if (const auto replaced = Replaced.find(it->first); replaced != Replaced.end())
-        for (AssetRecord& record : replaced->second)
-            record.Id = id;
-    RecordsById.emplace(id, &it->second);
-    Changed();
+    const auto replaced = Replaced.find(it->first);
+    if (replaced == Replaced.end())
+        return false;
+    const auto holder = std::ranges::find(replaced->second, mount, &AssetRecord::Mount);
+    if (holder == replaced->second.end())
+        return false;
+    holder->StatedId = id;
     return true;
 }
 
-bool AssetRegistry::AssignId(std::string_view path, AssetId id, ContentMountId mount)
+bool AssetRegistry::BindId(AssetRecord& read, AssetId id)
 {
-    const AssetRecord* held = FindByPath(path);
-    if (held != nullptr && EarliestHolder(*held).Mount < mount)
+    if (const auto bound = RecordsById.find(id); bound != RecordsById.end() && bound->second != &read)
+    {
+        Log.Warn("id {} is already bound to '{}'; rejected for '{}'",
+            AssetIdToString(id), bound->second->Path, read.Path);
+        return false;
+    }
+
+    const AssetId before = std::exchange(read.Id, id);
+    if (const auto replaced = Replaced.find(read.Path); replaced != Replaced.end())
+        for (AssetRecord& record : replaced->second)
+            record.Id = id;
+    if (before == id)
         return true;
-    return AssignId(path, id);
+    RecordsById.erase(before);
+    RecordsById.emplace(id, &read);
+    Changed();
+    return true;
 }
 
 bool AssetRegistry::ChooseId(AssetRecord& record)
 {
     const AssetId wanted = record.Id.IsValid() ? record.Id : AssetIdOfPath(record.Path);
     const AssetRecord* holder = FindById(wanted);
+    if (holder != nullptr && holder->Path == record.Path)
+    {
+        record.Id = wanted;
+        return true;
+    }
     if (holder != nullptr && EarliestHolder(*holder).Mount != record.Mount)
     {
-        Log.Error("'{}' goes by id {}, which is '{}' in another mount; it is rejected",
+        Log.Error("'{}' may not go by id {}, which is '{}' in another mount",
             record.Path, AssetIdToString(wanted), holder->Path);
         return false;
     }
@@ -275,10 +318,10 @@ bool AssetRegistry::ChooseId(AssetRecord& record)
     return true;
 }
 
-const AssetRecord& AssetRegistry::EarliestHolder(const AssetRecord& held) const
+const AssetRecord& AssetRegistry::EarliestHolder(const AssetRecord& read) const
 {
-    const auto replaced = Replaced.find(held.Path);
-    return replaced != Replaced.end() ? replaced->second.front() : held;
+    const auto replaced = Replaced.find(read.Path);
+    return replaced != Replaced.end() ? replaced->second.front() : read;
 }
 
 const AssetRecord* AssetRegistry::FindInMount(std::string_view path, ContentMountId mount) const
@@ -418,7 +461,6 @@ bool ScanAssetsDirectory(std::string_view rootDirectory,
         return false;
     }
 
-    const ContentMountId mount = registry.MountHolding(root);
     bool ok = true;
     std::size_t registered = 0;
     for (std::filesystem::recursive_directory_iterator it(root, ec), end; it != end; it.increment(ec))
@@ -449,7 +491,7 @@ bool ScanAssetsDirectory(std::string_view rootDirectory,
             DescribeAssetFile(MakeVirtualAssetPath(root, it->path()), it->path(), kinds);
         if (!record.has_value())
             continue;
-        record->Mount = mount;
+        record->Mount = registry.MountHolding(it->path());
         if (record->ContentHash == 0)
         {
             registry.Log.Warn("could not hash '{}'; registered with no content hash",
@@ -515,7 +557,7 @@ int RegisterCookedAssets(std::string_view assetsRoot, AssetRegistry& registry)
             if (registry.FindInMount(path->AsString(), mount) != nullptr)
             {
                 if (id.IsValid())
-                    (void)registry.AssignId(path->AsString(), id, mount);
+                    (void)registry.AssignIdFromMount(path->AsString(), id, mount);
                 continue;
             }
 

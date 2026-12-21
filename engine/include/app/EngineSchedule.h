@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <queue>
+#include <string>
 #include <typeindex>
 #include <unordered_map>
 #include <utility>
@@ -15,6 +16,11 @@
 
 template<typename T>
 concept HasScheduleInit = requires(T& t) { t.Init(); };
+
+// Gives back what it holds in the engine, while all of it still exists. Called once,
+// after the game's OnShutdown; the system itself lives until the schedule shuts down.
+template<typename T>
+concept HasClose = requires(T& t) { t.Close(); };
 
 template<typename T>
 concept HasScheduleShutdown = requires(T& t) { t.Shutdown(); };
@@ -59,6 +65,12 @@ concept IsScheduledSystem =
     || HasAudio<T>
     || HasEndFrame<T>;
 
+class SystemOrder;
+
+// Declares its own place among the other systems, in its own .cpp. See SystemOrder.
+template<typename T>
+concept HasSystemOrder = requires(SystemOrder& order) { T::Order(order); };
+
 // What one system has cost in one phase since timing was last reset.
 struct ScheduleSystemTiming
 {
@@ -93,13 +105,20 @@ public:
     template<typename T, typename TDep>
     void After();
 
+    // T's place among the others, for an order declared outside T.
+    template<typename T>
+    [[nodiscard]] SystemOrder OrderOf();
+
     template<typename T>
     T* Get() const;
 
     template<typename T>
     bool Has() const;
 
+    // Applies every system's own Order, sorts, then calls each Init.
     void Init();
+    // Closes every system that can be, last registered first.
+    void Close();
     void Shutdown();
 
     void RunZoneResidency(ZoneResidencyContext& ctx);
@@ -122,11 +141,16 @@ public:
     void RecordFrameWork(const char* name, std::uint64_t nanoseconds);
 
 private:
+    friend class SystemOrder;
+
+    // `system` runs after `dependency` in every frame phase they share.
+    void AddOrder(std::type_index system, std::type_index dependency);
+
     // Fatal in every build: a dropped ordering shows up as wrong behaviour far
     // from here, and a cycle would remove whole systems from their phase.
-    [[noreturn]] static void DieOfBadOrdering(const char* message)
+    [[noreturn]] static void DieOfBadOrdering(const std::string& message)
     {
-        std::fprintf(stderr, "EngineSchedule: %s\n", message);
+        std::fprintf(stderr, "EngineSchedule: %s\n", message.c_str());
         std::abort();
     }
 
@@ -147,9 +171,14 @@ private:
         std::type_index TypeId{ typeid(void) };
         void* Ptr = nullptr;
         void (*DeleteFn)(void*) = nullptr;
+        void (*OrderFn)(EngineSchedule&) = nullptr;
         void (*InitFn)(void*) = nullptr;
+        void (*CloseFn)(void*) = nullptr;
         void (*ShutdownFn)(void*) = nullptr;
     };
+
+    template<typename T>
+    static SystemRecord RecordOf(T* system);
 
     template<typename TContext>
     void Run(std::vector<DispatchEntry<TContext>>& entries, TContext& ctx);
@@ -183,6 +212,60 @@ private:
     std::vector<ScheduleSystemTiming> FrameWork;
 };
 
+//=============================================================================
+// SystemOrder
+//
+// A system says where it runs, beside its own code:
+//
+//   void SteeringSystem::Order(SystemOrder& order)   // static in the header
+//   {
+//       order.After<LookIntegrationSystem>();
+//       order.Before<AbilitySystem, LocomotionSystem>();
+//   }
+//
+// EngineSchedule::Init applies it once every system is registered, so nothing
+// depends on the order of registration. Naming a system this schedule does not
+// have stops the process; the IfPresent forms skip it, for a system some hosts
+// leave out.
+//=============================================================================
+class SystemOrder
+{
+public:
+    SystemOrder(EngineSchedule& schedule, std::type_index self)
+        : Schedule(schedule)
+        , Self(self)
+    {
+    }
+
+    template<typename... TOther>
+    void After()
+    {
+        (Schedule.AddOrder(Self, typeid(TOther)), ...);
+    }
+
+    template<typename... TOther>
+    void Before()
+    {
+        (Schedule.AddOrder(typeid(TOther), Self), ...);
+    }
+
+    template<typename... TOther>
+    void AfterIfPresent()
+    {
+        ((Schedule.Has<TOther>() ? After<TOther>() : void()), ...);
+    }
+
+    template<typename... TOther>
+    void BeforeIfPresent()
+    {
+        ((Schedule.Has<TOther>() ? Before<TOther>() : void()), ...);
+    }
+
+private:
+    EngineSchedule& Schedule;
+    std::type_index Self;
+};
+
 // Times one span of host work when the schedule is timing; a clock read per span.
 class ScheduleFrameWorkScope
 {
@@ -211,6 +294,27 @@ private:
     std::chrono::steady_clock::time_point Start;
 };
 
+template<typename T>
+EngineSchedule::SystemRecord EngineSchedule::RecordOf(T* system)
+{
+    SystemRecord rec;
+    rec.TypeId = std::type_index(typeid(T));
+    rec.Ptr = static_cast<void*>(system);
+    rec.DeleteFn = [](void* p) { delete static_cast<T*>(p); };
+    if constexpr (HasSystemOrder<T>)
+        rec.OrderFn = [](EngineSchedule& schedule) {
+            SystemOrder order = schedule.OrderOf<T>();
+            T::Order(order);
+        };
+    if constexpr (HasClose<T>)
+        rec.CloseFn = [](void* p) { static_cast<T*>(p)->Close(); };
+    if constexpr (HasScheduleInit<T>)
+        rec.InitFn = [](void* p) { static_cast<T*>(p)->Init(); };
+    if constexpr (HasScheduleShutdown<T>)
+        rec.ShutdownFn = [](void* p) { static_cast<T*>(p)->Shutdown(); };
+    return rec;
+}
+
 template<typename T, typename... Args>
 T& EngineSchedule::Register(Args&&... args)
 {
@@ -224,15 +328,7 @@ T& EngineSchedule::Register(Args&&... args)
     T* raw = new T(std::forward<Args>(args)...);
     TypeIndex.emplace(std::type_index(typeid(T)), static_cast<void*>(raw));
 
-    SystemRecord rec;
-    rec.TypeId = std::type_index(typeid(T));
-    rec.Ptr = static_cast<void*>(raw);
-    rec.DeleteFn = [](void* p) { delete static_cast<T*>(p); };
-    if constexpr (HasScheduleInit<T>)
-        rec.InitFn = [](void* p) { static_cast<T*>(p)->Init(); };
-    if constexpr (HasScheduleShutdown<T>)
-        rec.ShutdownFn = [](void* p) { static_cast<T*>(p)->Shutdown(); };
-    Records.push_back(rec);
+    Records.push_back(RecordOf(raw));
 
     if constexpr (HasZoneResidency<T>)
         ZoneResidencyEntries.push_back({ std::type_index(typeid(T)), raw,
@@ -271,37 +367,13 @@ T& EngineSchedule::Register(Args&&... args)
 template<typename T, typename TDep>
 void EngineSchedule::After()
 {
-    const std::type_index tid(typeid(T));
-    const std::type_index dep(typeid(TDep));
+    AddOrder(typeid(T), typeid(TDep));
+}
 
-    // An edge between systems one of which is not registered is a typo, not an
-    // ordering. Fatal rather than ignored because an ordering that quietly
-    // does not exist is the one scheduling fault that never shows up as a
-    // crash: it shows up as a remote player a tick behind, months later, on
-    // someone else's machine.
-    if (!TypeIndex.contains(tid))
-        DieOfBadOrdering("After<T, TDep>: T is not registered in this schedule");
-    if (!TypeIndex.contains(dep))
-        DieOfBadOrdering("After<T, TDep>: TDep is not registered in this schedule");
-
-    bool landed = false;
-    landed |= AddDependency(ZoneResidencyEntries, tid, dep);
-    landed |= AddDependency(PreSimulateEntries, tid, dep);
-    landed |= AddDependency(FixedLogicEntries, tid, dep);
-    landed |= AddDependency(PhysicsEntries, tid, dep);
-    landed |= AddDependency(PostFixedEntries, tid, dep);
-    landed |= AddDependency(FrameUpdateEntries, tid, dep);
-    landed |= AddDependency(PresentationUpdateEntries, tid, dep);
-    landed |= AddDependency(ExtractRenderEntries, tid, dep);
-    landed |= AddDependency(AudioEntries, tid, dep);
-    landed |= AddDependency(EndFrameEntries, tid, dep);
-
-    // Two systems that share no phase have no order to declare. Being told so
-    // is better than believing one was declared: the dependency is recorded per
-    // phase list, so an edge between a PreSimulate system and a FrameUpdate one
-    // silently describes nothing.
-    if (!landed)
-        DieOfBadOrdering("After<T, TDep>: T and TDep share no frame phase");
+template<typename T>
+SystemOrder EngineSchedule::OrderOf()
+{
+    return SystemOrder(*this, typeid(T));
 }
 
 template<typename T>

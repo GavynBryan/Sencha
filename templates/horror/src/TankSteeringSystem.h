@@ -11,6 +11,7 @@
 #include <math/Vec.h>
 
 struct FixedLogicContext;
+class SystemOrder;
 
 // Tank controls: the stick's vertical axis walks the body along its own
 // facing, forwards or back, and the horizontal axis turns it in place. The
@@ -30,6 +31,7 @@ struct TankSteeringSystem
     // How fast A/D turn the body.
     float TurnRate = 2.4f;
 
+    static void Order(SystemOrder& order);
     void FixedLogic(FixedLogicContext& ctx);
 
 private:

@@ -2,7 +2,12 @@
 
 #include "ArenaInputActions.h"
 
+#include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
+#include <controller/LookIntegrationSystem.h>
+#include <input/InputActionResolveSystem.h>
+#include <movement/MovementRegistration.h>
+#include <net/PeerCommandRuntime.h>
 #include <controller/LookOrientation.h>
 #include <ecs/Query.h>
 #include <ecs/World.h>
@@ -13,6 +18,14 @@
 #include <movement/SteerAlong.h>
 
 #include <cstdint>
+
+void ArenaSteeringSystem::Order(SystemOrder& order)
+{
+    // On the tick record, along the orientation this frame's aim produced.
+    order.After<InputActionResolveSystem, LookIntegrationSystem>();
+    OrderInsideNetInput(order);
+    OrderBeforeMovement(order);
+}
 
 void ArenaSteeringSystem::FixedLogic(FixedLogicContext& ctx)
 {

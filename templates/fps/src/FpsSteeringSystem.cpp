@@ -2,7 +2,11 @@
 
 #include "FpsInputActions.h"
 
+#include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
+#include <controller/LookIntegrationSystem.h>
+#include <input/InputActionResolveSystem.h>
+#include <movement/MovementRegistration.h>
 #include <controller/LookOrientation.h>
 #include <ecs/Query.h>
 #include <ecs/World.h>
@@ -13,6 +17,13 @@
 #include <movement/SteerAlong.h>
 
 #include <cstdint>
+
+void FpsSteeringSystem::Order(SystemOrder& order)
+{
+    // On the tick record, along the orientation this frame's aim produced.
+    order.After<InputActionResolveSystem, LookIntegrationSystem>();
+    OrderBeforeMovement(order);
+}
 
 void FpsSteeringSystem::FixedLogic(FixedLogicContext& ctx)
 {
