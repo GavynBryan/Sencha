@@ -6,7 +6,7 @@ the mixer yet; the audio plan's next stage puts it on the device.
 
 It knows nothing of devices, files, buses, entities or distance. Whoever drives it decides
 which voice plays what, and works out one gain, pan, pitch and cutoff for each. That is why
-every promise below is tested on the samples, with no sound device.
+what it does to a sound can be tested on the samples, with no sound device.
 
 ## What each piece does
 
