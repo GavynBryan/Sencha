@@ -375,7 +375,7 @@ Entries go in `docs/deferred.md` when the stage beside them lands.
 ## Not yet verified
 
 - Cost of the query and the bake on the target machine. The mixer alone, outside the engine,
-  took 0.46 ms of every 10.67 ms for 64 filtered voices on the development machine.
+  took 0.95 ms of every 10.67 ms for 64 filtered stereo voices on the development machine.
 - How many nodes a real level gives, and whether 0.4 m cells are right.
 - That a moving brush body answers the ray grid. Stage 15's first test.
 - How much a compressed track weighs for the music this game will have.
