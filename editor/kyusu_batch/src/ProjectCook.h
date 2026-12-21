@@ -14,10 +14,12 @@ enum class ProjectCookResult
     CouldNotStart,
 };
 
-// Cooks what is out of date, as Play does, with the components and data types of
-// the project's game module: the scenes a running game can ask for, each after
-// what it names, then `targets` (.sscene or .sworld, relative to the content
-// root), or every other scene and world when there are none. `out` gets one line
+// Cooks what is out of date, as Kyusu's Play does, with the components and data
+// types of the project's game module. First the scenes a running game can load
+// besides its level (prefabs, and scenes content names), each after the scenes it
+// names; then `targets` (.sscene or .sworld, relative to the content root), or
+// every world and every scene no world holds when there are none. Uses the default cook settings,
+// not those set in Kyusu. `out` gets one line
 // per scene and per failure.
 [[nodiscard]] ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::string> targets,
                                             LoggingProvider& logging, std::ostream& out);

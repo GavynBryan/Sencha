@@ -12,7 +12,8 @@ struct RuntimeAssets;
 // same resolution the runtime uses, so a ref an editor resolves is the one the
 // cook stamps and the runtime loads.
 // `jobs` accelerates any texture cooks the mount performs; null cooks serial.
-void MountProjectContent(const ProjectDescriptor& project,
+// False when a source did not import; the log says which.
+bool MountProjectContent(const ProjectDescriptor& project,
                          RuntimeAssets& assets,
                          LoggingProvider& logging,
                          JobSystem* jobs = nullptr);

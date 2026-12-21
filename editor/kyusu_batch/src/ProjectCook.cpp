@@ -17,15 +17,20 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetPath.h>
 #include <core/console/ConsoleRegistry.h>
+#include <core/json/JsonParser.h>
 #include <jobs/AsyncTaskQueue.h>
+#include <zone/WorldPartitionManifest.h>
 
 #include <algorithm>
 #include <filesystem>
+#include <iterator>
+#include <optional>
 #include <ostream>
 #include <vector>
 
 namespace
 {
+    // The built-in profile that runs every step, as Play does.
     constexpr std::string_view kProfile = "full";
     constexpr std::string_view kSceneExtension = ".sscene";
     constexpr std::string_view kWorldExtension = ".sworld";
@@ -56,18 +61,40 @@ namespace
         return lists;
     }
 
+    // As asset paths: a world's cook covers them, and one that links zones cooks no other way.
+    std::vector<std::string> ScenesHeldBy(const std::filesystem::path& world)
+    {
+        const std::optional<JsonValue> json = JsonParseFile(world);
+        const std::optional<WorldPartitionManifest> manifest =
+            json ? ReadWorldPartitionManifest(*json, nullptr) : std::nullopt;
+        if (!manifest)
+            return {}; // the world's own cook says what is wrong with it
+        std::vector<std::string> held{ AssetPathOf(manifest->WorldSceneRef) };
+        for (const ZoneHeader& zone : manifest->Zones)
+            held.push_back(AssetPathOf(zone.SceneRef));
+        return held;
+    }
+
     std::vector<CookList> ListsForEverything(const ProjectDescriptor& project)
     {
-        std::vector<CookList> lists{ { .Scenes = ScenesAGameCanAskFor(project) } };
+        std::vector<CookList> worlds;
+        std::vector<std::string> others;
+        std::vector<std::string> cookedElsewhere = ScenesAGameCanAskFor(project);
+        std::vector<CookList> lists{ { .Scenes = cookedElsewhere } };
         const std::vector<std::filesystem::path> root{ project.AssetsRoot() };
         for (const ProjectFile& file : ScanProjectFiles(root))
         {
-            std::vector<std::string>& scenes = lists.front().Scenes;
-            if (file.Extension == kWorldExtension)
-                lists.push_back({ .World = file.FilePath });
-            else if (file.Extension == kSceneExtension && std::ranges::find(scenes, file.AssetPath) == scenes.end())
-                scenes.push_back(file.AssetPath);
+            if (file.Extension == kSceneExtension)
+                others.push_back(file.AssetPath);
+            if (file.Extension != kWorldExtension)
+                continue;
+            worlds.push_back({ .World = file.FilePath });
+            std::ranges::move(ScenesHeldBy(file.FilePath), std::back_inserter(cookedElsewhere));
         }
+        std::ranges::copy_if(others, std::back_inserter(lists.front().Scenes), [&cookedElsewhere](const std::string& scene) {
+            return std::ranges::find(cookedElsewhere, scene) == cookedElsewhere.end();
+        });
+        std::ranges::move(worlds, std::back_inserter(lists));
         return lists;
     }
 
@@ -96,7 +123,7 @@ namespace
         bool allCooked = true;
         for (const CookList& list : lists)
         {
-            if (!cook.StartList(list, kProfile, {}))
+            if (!cook.StartList(list, kProfile, /*finished*/ {}))
             {
                 out << "failed: " << cook.GetStatus().LastError << '\n';
                 allCooked = false;
@@ -121,24 +148,28 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
     }
 
     // Stays loaded until the process ends: everything below holds its types.
-    LoadedModule module;
+    LoadedModule game;
     if (!project.GameModulePath.empty())
     {
         std::string error;
-        module = GameModuleLoader{}.Load(project.GameModulePath, &error);
-        if (!module.IsValid())
+        game = GameModuleLoader{}.Load(project.GameModulePath, &error);
+        if (!game.IsValid())
         {
             out << "could not load the game module '" << project.GameModulePath << "': " << error << '\n';
             return ProjectCookResult::CouldNotStart;
         }
     }
 
-    const ModuleComponents components(module.Instance);
+    // Lends the module's components to every scene loaded below, while held.
+    const ModuleComponents components(game.Instance);
     RuntimeAssets assets(logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
     RegisterLevelConventionsData(assets.DataTypes, assets.DataSchemas);
-    if (module.IsValid())
-        RegisterGameDataAssets(*module.Instance, assets);
-    MountProjectContent(project, assets, logging);
+    if (game.IsValid())
+        RegisterGameDataAssets(*game.Instance, assets);
+    // The project's own first, so an asset it shares a path with wins.
+    const bool imported = MountProjectContent(project, assets, logging);
+    if (!imported)
+        out << "failed: a source asset did not import; the log names it\n";
     MountEngineContent(assets, logging);
 
     ConsoleRegistry console;
@@ -151,5 +182,6 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
         out << "cook " << file.lexically_proximate(root).generic_string() << std::endl;
     });
     const std::vector<CookList> lists = targets.empty() ? ListsForEverything(project) : ListsForTargets(project, targets);
-    return CookInTurn(cook, tasks, lists, out) ? ProjectCookResult::Cooked : ProjectCookResult::SceneFailed;
+    const bool cooked = CookInTurn(cook, tasks, lists, out);
+    return cooked && imported ? ProjectCookResult::Cooked : ProjectCookResult::SceneFailed;
 }

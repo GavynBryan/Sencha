@@ -1,5 +1,8 @@
-# Programs and tests over a game module built by sencha_game_module(). MODULE
-# names that target everywhere below.
+# Programs and tests over a game module built by sencha_game_module(), which
+# includes this file. MODULE names that target everywhere below. Call them from the
+# project's own CMakeLists.txt, or a file it include()s: the project's directory
+# is where they find its assets. Unit tests need GoogleTest found first
+# (find_package(GTest)); the SDK does not carry it.
 
 # The checks beside this file's repository; an SDK's package config names its own.
 if(NOT SENCHA_CODE_CHECKS_DIR)
@@ -11,6 +14,8 @@ endif()
 function(_sencha_game_test_target target module)
     add_dependencies(${target} ${module})
     target_include_directories(${target} PRIVATE "$<TARGET_PROPERTY:${module},INCLUDE_DIRECTORIES>")
+    target_compile_definitions(${target} PRIVATE "$<TARGET_PROPERTY:${module},COMPILE_DEFINITIONS>")
+    target_compile_options(${target} PRIVATE "$<TARGET_PROPERTY:${module},COMPILE_OPTIONS>")
     target_compile_definitions(${target} PRIVATE SENCHA_GAME_CONTENT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 endfunction()
 
@@ -25,12 +30,17 @@ endfunction()
 # sencha_game_unit_tests(<test> MODULE <module> SOURCES <src>...)
 #
 # One GoogleTest program, built as <test>_tests and run as the ctest <test>. The
-# module's own code is linked in, so a case calls any of it directly.
+# module's own code is linked in (its object files, compiled as the module
+# compiled them), so a case calls any of it directly. sencha::testing, the
+# headless UI fixture, is linked when the engine was built with it.
 function(sencha_game_unit_tests test)
     cmake_parse_arguments(ARG "" "MODULE" "SOURCES" ${ARGN})
     set(program ${test}_tests)
     add_executable(${program} ${ARG_SOURCES} "$<TARGET_OBJECTS:${ARG_MODULE}>")
-    target_link_libraries(${program} PRIVATE sencha::engine sencha::testing GTest::gtest_main)
+    target_link_libraries(${program} PRIVATE sencha::engine GTest::gtest_main)
+    if(TARGET sencha::testing)
+        target_link_libraries(${program} PRIVATE sencha::testing)
+    endif()
     _sencha_game_test_target(${program} ${ARG_MODULE})
     add_test(NAME ${test} COMMAND ${program})
     _sencha_game_test_properties(${test})
@@ -63,7 +73,8 @@ endfunction()
 # sencha_game_complexity_test(<test> TREES <dir>...)
 #
 # No function in those directories may grow past the limit, or past its count in
-# the project's scripts/complexity_baseline.tsv. Skipped without lizard.
+# the project's scripts/complexity_baseline.tsv. The script reports itself
+# skipped when SENCHA_LIZARD_EXECUTABLE, or lizard on PATH, is not found.
 function(sencha_game_complexity_test test)
     cmake_parse_arguments(ARG "" "" "TREES" ${ARGN})
     find_package(Python3 COMPONENTS Interpreter QUIET)

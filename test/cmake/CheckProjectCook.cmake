@@ -1,5 +1,7 @@
 # --cook loads a project's game module and cooks what a running game can ask for,
 # then the scene named and no other level, and finds it all up to date the second time.
+# A scene that fails is named and fails the run, and the rest still cook. With nothing
+# named, every scene and world cooks.
 # -DBATCH=<kyusu_batch> -DMODULE=<game module> -DPROJECT=<its project> -DWORK=<scratch directory>
 file(REMOVE_RECURSE "${WORK}")
 file(COPY "${PROJECT}/assets" DESTINATION "${WORK}" PATTERN ".cooked" EXCLUDE)
@@ -35,6 +37,18 @@ run_cook(0 levels/room_2.sscene)
 file(TIMESTAMP "${cooked}/levels/room_2.smap" second "%s")
 if(NOT first STREQUAL second)
     message(FATAL_ERROR "a scene already up to date was cooked again")
+endif()
+
+file(WRITE "${WORK}/assets/levels/broken.sscene" "{ format_version: 3, entities: [ { id: 'zz' } ] }\n")
+run_cook(1 levels/broken.sscene levels/bumper.sscene)
+if(NOT output MATCHES "failed levels/broken.sscene" OR NOT EXISTS "${cooked}/levels/bumper.smap")
+    message(FATAL_ERROR "a failed scene was not named, or stopped the rest:\n${output}")
+endif()
+file(REMOVE "${WORK}/assets/levels/broken.sscene")
+
+run_cook(0)
+if(NOT EXISTS "${cooked}/worlds/traversal3.sworld.json")
+    message(FATAL_ERROR "cooking everything left out the world:\n${output}")
 endif()
 
 run_cook(2 levels/nowhere.sscene)

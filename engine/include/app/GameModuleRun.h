@@ -24,7 +24,7 @@ struct GameModuleRunSettings
     std::string ContentRoot{};
     std::string Map{};
     std::uint64_t Frames = 0;
-    // None keeps the rate the module configured.
+    // Empty keeps the rate the module configured.
     std::optional<double> TargetFps = 120.0;
     GameModuleRunWindow Window = GameModuleRunWindow::StandIn;
     // Console lines run before the map loads, and after it.

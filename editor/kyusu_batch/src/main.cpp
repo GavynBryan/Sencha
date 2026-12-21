@@ -45,8 +45,8 @@ namespace
         "Runs one editor operation per line of the script (stdin without --script) and "
         "writes one line of JSON per answer to stdout. --reference prints every operation "
         "as markdown instead. --cook cooks what is out of date: the scenes a running game "
-        "can ask for, then those named, such as levels/arena.sscene, or every scene and "
-        "world when none is. --upgrade-scenes rewrites every scene source beneath the "
+        "can ask for, then those named, such as levels/arena.sscene, or every world and "
+        "every scene no world holds when none is. --upgrade-scenes rewrites every scene source beneath the "
         "directory at the current format; --check-scenes lists those that are not and "
         "fails if there is one.\n";
 
@@ -104,6 +104,7 @@ namespace
         return true;
     }
 
+    // One mode at most. A mode opens no level; with none, the level or the world is opened.
     bool AreConsistent(const Options& options)
     {
         const auto modes = std::ranges::count_if(kModeFlags, [&](const ModeFlag& mode) { return options.*mode.On; });
@@ -115,7 +116,7 @@ namespace
         return options.Level.empty() != options.World.empty() && (options.Zone.empty() || !options.World.empty());
     }
 
-    int UpgradeScenes(const Options& options)
+    int RunSceneUpgrade(const Options& options)
     {
         std::filesystem::path root(options.Project);
         if (std::filesystem::is_regular_file(root))
@@ -131,7 +132,8 @@ namespace
         return tally.Refused == 0 && tally.Old == 0 ? 0 : kAnswersHadErrors;
     }
 
-    bool LoadProject(const Options& options, ProjectDescriptor& project)
+    // No --project is no project, and not an error.
+    bool LoadProjectIfNamed(const Options& options, ProjectDescriptor& project)
     {
         std::string error;
         if (options.Project.empty() || ProjectDescriptor::Load(options.Project, project, &error))
@@ -140,10 +142,10 @@ namespace
         return false;
     }
 
-    int Cook(const Options& options, LoggingProvider& logging)
+    int RunCook(const Options& options, LoggingProvider& logging)
     {
         ProjectDescriptor project;
-        if (!LoadProject(options, project))
+        if (!LoadProjectIfNamed(options, project))
             return kCouldNotStart;
         switch (CookProject(project, options.CookTargets, logging, std::cout))
         {
@@ -176,7 +178,7 @@ int main(int argc, char** argv)
     }
 
     if (options.UpgradeScenes || options.CheckScenes)
-        return UpgradeScenes(options);
+        return RunSceneUpgrade(options);
 
     RegisterDocumentSerializers();
     LoggingProvider logging;
@@ -184,7 +186,7 @@ int main(int argc, char** argv)
     logging.AddSink<ConsoleLogSink>(std::cerr, std::cerr);
     logging.SetMinLevel(LogLevel::Warning);
     if (options.Cook)
-        return Cook(options, logging);
+        return RunCook(options, logging);
 
     // Answers must not depend on, or disturb, anyone's view of a world.
     WorldDocument world(logging, WorldDocument::UserState::Ignored);
@@ -204,7 +206,7 @@ int main(int argc, char** argv)
     }
 
     ProjectDescriptor project;
-    if (!LoadProject(options, project))
+    if (!LoadProjectIfNamed(options, project))
         return kCouldNotStart;
     if (!project.ContentRoots.empty())
         world.SetContentRoots({ project.ContentRoots.begin(), project.ContentRoots.end() });

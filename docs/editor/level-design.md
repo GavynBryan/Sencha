@@ -173,7 +173,7 @@ at the next save or cook. Scenes under `levels/` are never held to this.
 `kyusu_batch` cooks what Play does, without the editor: it loads the project's game
 module for its components and data types, then cooks every scene the game can ask for,
 each after what it names, and the levels and worlds named last. With none named, it
-cooks every scene and world in the project.
+cooks every world, and every scene no world holds.
 
 ```sh
 kyusu_batch --project <project.senchaproj> --cook levels/arena.sscene
@@ -185,7 +185,8 @@ yet; the lines beginning `failed` are the ones that matter. What is up to date i
 stop the rest: the reason is printed and the exit code is 1. It is 2 when nothing could
 start, as when the game module is not built or a scene named is not there. The module
 is loaded without an engine, so a data type that calls `GetEngine()` while it registers
-cannot be cooked this way.
+cannot be cooked this way. It cooks with the default cook settings, not the
+`editor.cook.*` values set in Kyusu, so a project that changes those cooks in Kyusu.
 
 ## Selection and context
 

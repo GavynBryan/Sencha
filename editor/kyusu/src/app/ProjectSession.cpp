@@ -151,7 +151,7 @@ void ProjectSession::MountContent()
         // Before the scan, so the registry reads the ids the files now state.
         const std::vector<std::filesystem::path> roots(Descriptor->ContentRoots.begin(), Descriptor->ContentRoots.end());
         Adopted = AdoptAssetIds(roots, [this](const ProjectFile& file) { return IsAsset(file); }, AdoptionFailures);
-        MountProjectContent(*Descriptor, assets, Host.Logging(), &Host.Jobs());
+        (void)MountProjectContent(*Descriptor, assets, Host.Logging(), &Host.Jobs());
     }
 #ifdef SENCHA_ENABLE_UI
     MountEditorContent(assets, Host.Logging(), &Host.Jobs());
@@ -180,6 +180,7 @@ void ProjectSession::WatchSources()
         for (const std::string& root : Descriptor->ContentRoots)
             sources->AddRoot(root, extensions);
 #ifdef SENCHA_ENABLE_UI
-    sources->AddRoot(EditorUiDirectory().string(), extensions);
+    if (const std::filesystem::path ui = EditorUiDirectory(); !ui.empty())
+        sources->AddRoot(ui.string(), extensions);
 #endif
 }

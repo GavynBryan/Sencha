@@ -6,7 +6,9 @@ namespace
 {
     std::filesystem::path EditorResource(const char* name)
     {
-        return ShippedDirectory("SENCHA_EDITOR_RESOURCES", "editor", SENCHA_EDITOR_SOURCE_DIR) / name;
+        const std::filesystem::path shipped =
+            ShippedDirectory("SENCHA_EDITOR_RESOURCES", "editor", SENCHA_EDITOR_SOURCE_DIR);
+        return shipped.empty() ? shipped : shipped / name;
     }
 }
 

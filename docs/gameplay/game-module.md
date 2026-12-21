@@ -322,7 +322,11 @@ engine's build and against an installed SDK alike:
 | `sencha_game_probe_test(<test> PROBE <program> ARGS ... TIMEOUT ...)` | One run of a probe, given the module's file, the content root and the arguments. |
 | `sencha_game_complexity_test(<test> TREES ...)` | The complexity ratchet over the game's own source (`docs/code-checks.md`). |
 
-Every program is built with `SENCHA_GAME_CONTENT_ROOT`, the project's `assets`.
+Call them from the project's own `CMakeLists.txt`, or a file it `include()`s: every
+program is built with `SENCHA_GAME_CONTENT_ROOT`, that directory's `assets`. Unit tests
+need GoogleTest found first (`find_package(GTest)`), since the SDK does not carry it.
+Probes load cooked levels, so cook before running them (`docs/editor/level-design.md`,
+"Cooking from the command line").
 
 A probe runs the module with `GameModuleRun` (`app/GameModuleRun.h`): the real module
 path, its own `OnConfigure`, one map, a number of frames. Register a system that watches
