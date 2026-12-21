@@ -3414,4 +3414,5 @@ holds; it was the other way round. No save, scene, wire or cooked format changes
 `HoldLeash` and `ReleaseLeash` (`movement/HeldMotionStep.h`) are new. `ContactLine` loses `slots` and `slot_spacing` and gains
 `leash_speed`; `ContactLineState` has an `Offset` for `Slot` and `Side`. `line.extend` takes an `offset`, `line.retract` no
 longer takes `keep_newest`, and `line.stuck` and `line.stuck_point` are gone: a game that throws with several hands decides which.
-`ContactLineSegment` names its `Line`, and `RetractContactLine` draws one home. Prefabs carrying a contact line must be recooked.
+`ContactLineSegment` gains `Line` and `Offset`, `RetractContactLine` draws one home, and
+`RetractKeptContactLines` loses `keepNewest`. Prefabs carrying a contact line must be recooked.

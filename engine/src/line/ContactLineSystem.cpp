@@ -547,7 +547,8 @@ void CollectContactLines(const World& world, std::vector<ContactLineSegment>& ou
         {
             const ContactLine* authored = world.TryGet<ContactLine>(line);
             const bool anchored = state.Stage == ContactLineStage::Anchored;
-            out.push_back(ContactLineSegment{ line, state.Instigator, ContactLineRoot(world, state), state.Tip, state.Offset, state.Kept, anchored,
+            out.push_back(ContactLineSegment{ line, state.Instigator, ContactLineRoot(world, state), state.Tip,
+                                              state.Offset, state.Kept, anchored,
                                               anchored && authored != nullptr ? authored->AnchorSeconds - state.Remaining : 0.0f,
                                               state.Owner.IsSet() });
         }

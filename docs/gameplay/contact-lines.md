@@ -83,7 +83,8 @@ come that way.
 `keep` on `line.extend` leaves an anchored line in place when the lease is let
 go: nothing holds it now, and it stays until `anchor_seconds` runs out or
 `line.retract` draws it home. Until then `leash_slack` keeps its instigator on a
-leash (`docs/gameplay/movement.md`, "Held motion").
+leash (`docs/gameplay/movement.md`, "Held motion"). A character has two leashes; a
+third stuck line stays where it is and holds nobody back.
 
 `offset` is where the line runs from, in metres right, up and forward of the aim
 origin: a hand, a belt. How many lines a creature may have out, which hand throws

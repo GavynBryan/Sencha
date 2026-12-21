@@ -123,6 +123,11 @@ void StepTethers(const World& world, EntityId entity, TetherSession& session, Mo
     if (tightest != nullptr)
         Pull(*tightest, toAnchor, overrides, dt, up);
 }
+
+const TetherSession* ReadSession(const World& world, EntityId character)
+{
+    return world.IsRegistered<TetherSession>() ? world.TryGet<TetherSession>(character) : nullptr;
+}
 } // namespace
 
 bool HoldsMotion(const MotionBursts& bursts, const TetherSession& tether)
@@ -143,9 +148,9 @@ void StepHeldMotion(World& world, EntityId entity, MotionAxisOverride& overrides
 
 bool HoldLeash(World& world, EntityId character, const Tether& leash)
 {
-    TetherSession* session = world.IsRegistered<TetherSession>() ? world.TryGet<TetherSession>(character) : nullptr;
-    if (session == nullptr)
+    if (ReadSession(world, character) == nullptr)
         return false;
+    TetherSession* session = world.TryGet<TetherSession>(character);
     auto slot = std::ranges::find(session->Leashes, leash.Owner, &Tether::Owner);
     if (slot == std::end(session->Leashes))
         slot = std::ranges::find(session->Leashes, LeaseOwner{}, &Tether::Owner);
@@ -157,10 +162,12 @@ bool HoldLeash(World& world, EntityId character, const Tether& leash)
 
 void ReleaseLeash(World& world, EntityId character, const LeaseOwner& owner)
 {
-    if (TetherSession* session = world.IsRegistered<TetherSession>() ? world.TryGet<TetherSession>(character) : nullptr)
-        for (Tether& leash : session->Leashes)
-            if (leash.Owner == owner)
-                leash = {};
+    // Read first, so letting go of nothing marks no column changed.
+    const TetherSession* held = ReadSession(world, character);
+    if (held == nullptr || std::ranges::find(held->Leashes, owner, &Tether::Owner) == std::end(held->Leashes))
+        return;
+    TetherSession* session = world.TryGet<TetherSession>(character);
+    *std::ranges::find(session->Leashes, owner, &Tether::Owner) = {};
 }
 
 void HeldMotionSystem::FixedLogic(FixedLogicContext& ctx)
