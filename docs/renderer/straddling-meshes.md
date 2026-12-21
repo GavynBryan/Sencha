@@ -30,9 +30,13 @@ With no active link `Build` clears the table and returns: one resource lookup
    elsewhere has its position in that zone's space), and plus the roots it records
    as standing in one of those partitions while stored in another
    ([`docs/zone/membership.md`](../zone/membership.md#standing-in-another-zone)),
-   each tested once. A root qualifies for an end when its presented origin lies in
-   front of the aperture's plane, no farther than `kStraddlingRootReach` from it, and
-   inside the rectangle grown by that reach (`PointInFrontWithinApertureReach`).
+   each tested once. A root qualifies for an end when the point it crosses by, as
+   presented, lies in front of the aperture's plane, no farther than
+   `kStraddlingRootReach` from it, and inside the rectangle grown by that reach
+   (`PointInFrontWithinApertureReach`). That point is the root's origin, or for a
+   physics body near an opening its centre of mass (`CrossingPoints`, `zone/`): a car
+   crosses with its origin still behind the exit, and its trailing half would
+   vanish until the origin came out.
    Level geometry carries no history and is never walked.
 3. **Groups.** Each near root's descendants come from the transform propagation
    order (`PropagationOrderCache::AppendDescendantsOfRoot`), so children and

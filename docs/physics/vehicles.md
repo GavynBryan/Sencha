@@ -162,6 +162,9 @@ above that. So a wall, a post or another car meets the wheels, rays and characte
 `GetLocalBounds` takes them in. The ground and a kerb lower than what is left of the travel pass under them.
 They do not steer, they rub as the chassis does, and they change neither its mass nor its balance.
 
+At an opening a wheel stands on nothing that moves behind the wall, as the chassis meets nothing there
+(`BodyPairFilters::AreApartAt`).
+
 What a wheel stands on is not a contact: it makes no `ContactEvent` and the contact predicate is not asked.
 The wheels push on what they stand on.
 

@@ -3,6 +3,7 @@
 #include "CollisionShapeCacheImpl.h"
 #include "JoltStartup.h"
 #include "PhysicsWorldImpl.h"
+#include "SurfaceMaterial.h"
 #include "TriangleMeshShape.h"
 
 #include <sstream>
@@ -36,7 +37,19 @@ CollisionShapeHandle CollisionShapeCache::LoadBlob(std::span<const std::byte> bl
 
 CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(std::span<const Vec3d> triangles)
 {
+    return BuildMesh(triangles, {});
+}
+
+CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(const SourcedTriangles& triangles)
+{
+    return BuildMesh(triangles.Corners, triangles.Sources);
+}
+
+CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(std::span<const Vec3d> triangles,
+                                                              std::span<const TriangleSource> sources)
+{
     EnsureJoltRegistered();
+    SurfaceMaterials materials;
     JPH::TriangleList soup;
     soup.reserve(triangles.size() / 3);
     for (std::size_t first = 0; first + 2 < triangles.size(); first += 3)
@@ -46,12 +59,14 @@ CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(std::span<const Ve
             return JPH::Float3(point.X, point.Y, point.Z);
         };
         const auto index = static_cast<JPH::uint32>(first / 3);
-        soup.push_back(JPH::Triangle(corner(0), corner(1), corner(2), 0, index));
+        const JPH::uint32 material = index < sources.size() ? materials.IndexOf(sources[index].Surface) : 0;
+        soup.push_back(JPH::Triangle(corner(0), corner(1), corner(2), material, index));
     }
     // Triangles clipped at run time meet only to within rounding.
     constexpr float kShareWithin = 1e-4f;
     JPH::MeshShapeSettings settings = TriangleMeshSettings(soup, kShareWithin);
     settings.mPerTriangleUserData = true;
+    settings.mMaterials = materials.List();
     if (settings.mIndexedTriangles.empty())
         return MeshBuild{ .Status = MeshBuildStatus::NoTriangles };
     const JPH::Shape::ShapeResult result = settings.Create();

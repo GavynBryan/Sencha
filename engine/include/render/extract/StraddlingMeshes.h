@@ -86,8 +86,8 @@ private:
     // index replaces its walk (docs/deferred.md).
     void CollectRootsNearOpenings(const World& world, const StoragePartitionSet& visible,
                                   std::span<const ResolvedLink> active, double interpolationAlpha);
-    void ConsiderRoot(EntityId root, const WorldTransformHistory& history, const RecentLinkExits* exits,
-                      double interpolationAlpha);
+    // `at` is where the point it crosses by is drawn.
+    void ConsiderRoot(EntityId root, const Vec3d& at, const RecentLinkExits* exits);
     void CollectGroups(const World& world);
     void ClassifyMeshes(const World& world, const StaticMeshCache& meshes, const SkinnedMeshCache* skinnedMeshes,
                         double interpolationAlpha);

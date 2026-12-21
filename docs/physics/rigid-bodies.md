@@ -221,6 +221,10 @@ makes every contact with it frictionless, and one bouncy body bounces off a
 dead floor. A negative friction counts as 0. Restitution has no effect below an impact speed of 1 m/s, which
 keeps resting contacts from jittering.
 
+A mesh built with `CollisionShapeCache::BuildMesh` can have a surface of its own for each triangle
+(`TriangleSource::Surface`), which then counts in place of its body's. A mesh holds at most 32
+different ones; further triangles take the nearest of those by friction.
+
 ## Contact events
 
 A body created with `BodyDesc::ReportsContacts`, or given
@@ -417,8 +421,8 @@ the same `StaticCollisionSource` a character's move and a query name.
 - **Which bodies.** Those of the Moving layer. Static bodies, triggers and bodies no longer
   in the world are ignored. Removing a body ends its choice, and a returning zone does not
   make it again.
-- **Surface.** A set is one body with the default friction and restitution, whatever the
-  level's surfaces it was cut from carry.
+- **Surface.** Each part of a set has the friction and restitution of the body it was cut from, as they
+  were when the set was built.
 
 **Where it is decided.** A body at a set has an object layer of its own, which pairs with
 sets and not with the level's static bodies. Which set it meets is its `BodyPairFilter`'s

@@ -125,6 +125,15 @@ enum class ApertureSide : std::uint8_t
 {
     return point + frame.Normal * (ApertureStandOff(frame) - ApertureSignedDistance(frame, point));
 }
+// How far along its way, 0 to 1, what was at `before` met the plane of `entry` and came out of `exit`'s to reach
+// `after`. `otherwise` where the two are no distance apart.
+[[nodiscard]] inline float FractionAtLinkedPlanes(const ApertureFrame& entry, const ApertureFrame& exit,
+                                                  const Vec3d& before, const Vec3d& after, float otherwise)
+{
+    const float toPlane = ApertureSignedDistance(entry, before);
+    const float past = ApertureSignedDistance(exit, after);
+    return toPlane + past > 0.0f ? std::clamp(toPlane / (toPlane + past), 0.0f, 1.0f) : otherwise;
+}
 // The point's right and up coordinates in the aperture's plane.
 [[nodiscard]] inline Vec2d ApertureCoordinates(const ApertureFrame& frame, const Vec3d& point)
 {
