@@ -3416,3 +3416,10 @@ wheels do not make true, and `GetLocalReach` is new. `BodySweep` gains `CameOut`
 (`movement/LinkTraversal.h`) and `VehicleSpaceToOccupant` (`seat/SeatsThroughLinks.h`) are new. `TriangleSource` gains
 the `BodySurface` of what it was read from, and `CollisionShapeCache::BuildMesh` takes the sources. No save, scene, wire
 or cooked format changes.
+
+## v162
+
+The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
+`FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
+`CrossingAction` gains `CatchOnRim` and `ApertureSight` `CaughtByRim`, and `RoomOnRimSteeredFor`
+(`movement/CharacterRoom.h`) is new. No save, scene or cooked format changes.

@@ -26,7 +26,7 @@ namespace
 
     LinkCrossing Committed(LinkId link, DockSide side)
     {
-        return { .Link = link, .Entered = side, .Phase = CrossingPhase::Committed };
+        return { .Link = link, .Entered = side, .Phase = CrossingPhase::Committed, .FellThrough = true };
     }
 
     ApertureSight Sight(LinkId link, DockSide side, ApertureContact contact)
@@ -41,6 +41,20 @@ namespace
     {
         seen.InFloor = true;
         return seen;
+    }
+
+    ApertureSight CaughtByRim(ApertureSight seen)
+    {
+        seen.InFloor = true;
+        seen.CaughtByRim = true;
+        return seen;
+    }
+
+    // One that went through a link and has not stood since.
+    LinkCrossing Falling(LinkCrossing crossing)
+    {
+        crossing.FellThrough = true;
+        return crossing;
     }
 
     // The resident end of a link whose other zone is not.
@@ -175,7 +189,7 @@ TEST(LinkCrossingDecision, InFrontOfTheApertureItEntered)
 TEST(LinkCrossingDecision, ClearingTheExitItCameOutOf)
 {
     const Case rows[] = {
-        { "clears it", kThroughDoor, Sight(kDoor, B, Apart), None, kClear, CrossingAction::None,
+        { "clears it", kThroughDoor, Sight(kDoor, B, Apart), None, Falling(kClear), CrossingAction::None,
           { { Event::Cleared, kThroughDoor } } },
         { "still reaches it", kThroughDoor, Sight(kDoor, B, Touching), None, kThroughDoor, CrossingAction::None, {} },
         { "back behind it outside the rectangle", kThroughDoor, Sight(kDoor, B, CentreBehind), None, kThroughDoor,
@@ -183,12 +197,12 @@ TEST(LinkCrossingDecision, ClearingTheExitItCameOutOf)
         { "back behind it, whatever the link allows", kThroughDoor, InFloor(Sight(kDoor, B, CentreBehind)), Direction,
           kThroughDoor, CrossingAction::PutOnRimElseHoldInFront,
           { { Event::Held, kThroughDoor, ReverseBeforeClear } } },
-        { "its link goes", kThroughDoor, Sight(kDoor, B, Gone), None, kClear, CrossingAction::None,
+        { "its link goes", kThroughDoor, Sight(kDoor, B, Gone), None, Falling(kClear), CrossingAction::None,
           { { Event::Abandoned, kThroughDoor } } },
         { "straight back through it", kThroughDoor, Sight(kDoor, B, CentrePassed), None, Committed(kDoor, B),
           CrossingAction::GoThrough, { { Event::Cleared, kThroughDoor }, { Event::Committed, Committed(kDoor, B) } } },
         { "straight back, refused", kThroughDoor, Sight(kDoor, B, CentrePassed), Direction,
-          Overlapping(kDoor, B, Direction), CrossingAction::HoldInFront,
+          Falling(Overlapping(kDoor, B, Direction)), CrossingAction::HoldInFront,
           { { Event::Cleared, kThroughDoor },
             { Event::Held, Overlapping(kDoor, B), Direction },
             { Event::OverlapBegan, Overlapping(kDoor, B), Direction } } },
@@ -196,13 +210,30 @@ TEST(LinkCrossingDecision, ClearingTheExitItCameOutOf)
           CrossingAction::GoThrough,
           { { Event::Cleared, kThroughDoor }, { Event::Committed, Committed(kWindow, A) } } },
         { "behind another aperture, refused", kThroughDoor, Sight(kWindow, A, CentreBehind), Direction,
-          Overlapping(kWindow, A, Direction), CrossingAction::HoldInFront,
+          Falling(Overlapping(kWindow, A, Direction)), CrossingAction::HoldInFront,
           { { Event::Cleared, kThroughDoor },
             { Event::CentreBehind, Overlapping(kWindow, A), Direction },
             { Event::Held, Overlapping(kWindow, A), Direction },
             { Event::OverlapBegan, Overlapping(kWindow, A), Direction } } },
         { "through the side it entered", kThroughDoor, Sight(kDoor, A, CentrePassed), None, kThroughDoor,
           CrossingAction::GoThrough, { { Event::Cleared, kThroughDoor }, { Event::Committed, kThroughDoor } } },
+    };
+    for (const Case& row : rows)
+        ExpectDecided(row);
+}
+
+TEST(LinkCrossingDecision, TheRimCatchesOneThatWouldHaveGoneThrough)
+{
+    const LinkCrossing blocked = Overlapping(kDoor, A, Direction);
+    const Case rows[] = {
+        { "caught", Falling(kClear), CaughtByRim(Sight(kDoor, A, CentrePassed)), None, Falling(kAtDoor),
+          CrossingAction::CatchOnRim, { { Event::OverlapBegan, kAtDoor } } },
+        { "caught as it clears the exit over it", kThroughDoor, CaughtByRim(Sight(kWindow, A, CentrePassed)), None,
+          Falling(Overlapping(kWindow, A)), CrossingAction::CatchOnRim,
+          { { Event::Cleared, kThroughDoor }, { Event::OverlapBegan, Overlapping(kWindow, A) } } },
+        { "refused all the same", Falling(kClear), CaughtByRim(Sight(kDoor, A, CentrePassed)), Direction,
+          Falling(blocked), CrossingAction::PutOnRimElseHoldInFront,
+          { { Event::Held, blocked, Direction }, { Event::OverlapBegan, blocked, Direction } } },
     };
     for (const Case& row : rows)
         ExpectDecided(row);

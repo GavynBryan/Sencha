@@ -87,6 +87,72 @@ namespace
         return Vec2d{ std::clamp(at.X, -fitX, fitX), std::clamp(at.Y, -fitY, fitY) };
     }
 
+    // One side of an aperture's edge, in the aperture's plane.
+    struct RimSide
+    {
+        // Unit, away from the opening.
+        Vec2d Out;
+        // The point of the edge nearest the character.
+        Vec2d Edge;
+        // From the character's centre out to the edge.
+        float Distance = 0.0f;
+    };
+
+    // The places a capsule can stand beside an aperture in a floor.
+    class Rim
+    {
+    public:
+        Rim(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape, const ApertureFrame& frame,
+            const Vec3d& up, const Vec3d& centre, StaticCollisionSource around)
+            : Physics(physics)
+            , Entity(entity)
+            , Shape(shape)
+            , Frame(frame)
+            , Up(up)
+            , Around(around)
+            , Lateral(ApertureCoordinates(frame, centre))
+            , Lift(frame.Normal * (CapsuleStandOff(shape, frame.Normal, up) + std::max(0.0f, shape.SkinWidth)))
+            , Over(OnPlane(frame, WithinFit(frame, Lateral, shape.Radius)) + Lift)
+        {
+        }
+
+        [[nodiscard]] std::array<RimSide, 4> Sides() const
+        {
+            const Vec2d half = Frame.HalfExtents;
+            const float alongX = std::clamp(Lateral.X, -half.X, half.X);
+            const float alongY = std::clamp(Lateral.Y, -half.Y, half.Y);
+            return { RimSide{ { 1.0f, 0.0f }, { half.X, alongY }, half.X - Lateral.X },
+                     RimSide{ { -1.0f, 0.0f }, { -half.X, alongY }, half.X + Lateral.X },
+                     RimSide{ { 0.0f, 1.0f }, { alongX, half.Y }, half.Y - Lateral.Y },
+                     RimSide{ { 0.0f, -1.0f }, { alongX, -half.Y }, half.Y + Lateral.Y } };
+        }
+
+        // The capsule's centre standing `out` past the side's edge.
+        [[nodiscard]] Vec3d PlaceBeside(const RimSide& side, float out) const
+        {
+            return OnPlane(Frame, { side.Edge.X + side.Out.X * out, side.Edge.Y + side.Out.Y * out }) + Lift;
+        }
+
+        // Whether the capsule gets there from over the opening without meeting anything, and has floor under it.
+        [[nodiscard]] bool HasRoomAt(const Vec3d& place) const
+        {
+            const Vec3d lowered = place - Up * (Shape.SkinWidth + 2.0f * ApertureTolerance::CapsuleRoom);
+            return CharacterReaches(Physics, Entity, Shape, Over, place, Around)
+                && !CharacterHasRoomAt(Physics, Entity, Shape, lowered, Around);
+        }
+
+    private:
+        const PhysicsWorld& Physics;
+        EntityId Entity;
+        const CharacterController& Shape;
+        const ApertureFrame& Frame;
+        Vec3d Up;
+        StaticCollisionSource Around;
+        Vec2d Lateral;
+        Vec3d Lift;
+        // The centre standing over the opening, inside where it fits.
+        Vec3d Over;
+    };
 }
 
 void NearestFirst(std::span<Vec3d> candidates, const Vec3d& centre)
@@ -175,31 +241,41 @@ std::optional<Vec3d> NearestRoomOnRim(const PhysicsWorld& physics, EntityId enti
                                       const ApertureFrame& frame, const Vec3d& up, const Vec3d& centre,
                                       StaticCollisionSource around)
 {
-    const Vec2d lateral = ApertureCoordinates(frame, centre);
-    const Vec3d lift = frame.Normal * (CapsuleStandOff(shape, frame.Normal, up) + std::max(0.0f, shape.SkinWidth));
-    const Vec3d over = OnPlane(frame, WithinFit(frame, lateral, shape.Radius)) + lift;
-    const auto reachableFromOver = [&](const Vec3d& pose) {
-        return CharacterReaches(physics, entity, shape, over, pose, around);
-    };
-    const auto hasFloorUnder = [&](const Vec3d& pose) {
-        return !CharacterHasRoomAt(physics, entity, shape,
-                                   pose - up * (shape.SkinWidth + 2.0f * ApertureTolerance::CapsuleRoom), around);
-    };
-    const Vec2d half = frame.HalfExtents;
-    const float alongX = std::clamp(lateral.X, -half.X, half.X);
-    const float alongY = std::clamp(lateral.Y, -half.Y, half.Y);
+    const Rim rim(physics, entity, shape, frame, up, centre, around);
     for (const float out : { shape.Radius + ApertureTolerance::ClearHysteresis + ApertureTolerance::CapsuleFit,
                              ApertureTolerance::ExitSeparation })
     {
-        std::array<Vec3d, 4> sides{ OnPlane(frame, { half.X + out, alongY }) + lift,
-                                    OnPlane(frame, { -half.X - out, alongY }) + lift,
-                                    OnPlane(frame, { alongX, half.Y + out }) + lift,
-                                    OnPlane(frame, { alongX, -half.Y - out }) + lift };
-        NearestFirst(sides, centre);
-        const auto found = std::ranges::find_if(
-            sides, [&](const Vec3d& pose) { return reachableFromOver(pose) && hasFloorUnder(pose); });
-        if (found != sides.end())
+        std::array<Vec3d, 4> places{};
+        std::ranges::transform(rim.Sides(), places.begin(),
+                               [&](const RimSide& side) { return rim.PlaceBeside(side, out); });
+        NearestFirst(places, centre);
+        const auto found = std::ranges::find_if(places, [&](const Vec3d& place) { return rim.HasRoomAt(place); });
+        if (found != places.end())
             return *found;
     }
     return std::nullopt;
+}
+
+std::optional<Vec3d> RoomOnRimSteeredFor(const PhysicsWorld& physics, EntityId entity,
+                                         const CharacterController& shape, const ApertureFrame& frame, const Vec3d& up,
+                                         const Vec3d& centre, const Vec3d& wishDir, StaticCollisionSource around)
+{
+    // Of a full stick: a side is steered for within sixty degrees, so a diagonal steers for two.
+    constexpr float steered = 0.5f;
+    const float touching = shape.Radius + std::max(0.0f, shape.SkinWidth) + ApertureTolerance::ClearHysteresis;
+    const Rim rim(physics, entity, shape, frame, up, centre, around);
+    std::optional<Vec3d> found;
+    float most = steered;
+    for (const RimSide& side : rim.Sides())
+    {
+        const float toward = wishDir.Dot(frame.Right * side.Out.X + frame.Up * side.Out.Y);
+        if (toward < most || side.Distance > touching)
+            continue;
+        const Vec3d place = rim.PlaceBeside(side, ApertureTolerance::ExitSeparation);
+        if (!rim.HasRoomAt(place))
+            continue;
+        found = place;
+        most = toward;
+    }
+    return found;
 }

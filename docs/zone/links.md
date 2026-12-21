@@ -947,6 +947,17 @@ character's up (`ApertureFacesUp`). What a floor needs past a wall:
   side has room), and `HoldInFront` at any other aperture; the apply step carries
   it out. This is part of `AdvanceLinkCrossing`, so a
   client predicts it and a replay repeats it.
+- **Steering out of an endless fall.** Where a ceiling lets out over the opening that
+  feeds it, a capsule falls faster each time round, until it crosses the gap in fewer
+  ticks than it needs to steer past the edge; its round foot then slides back off the
+  rim on every pass. So the rim catches a character that has gone through a link and
+  not stood since (`LinkCrossing::FellThrough`), whose centre reaches the plane while
+  it touches a side of the opening it steers for (`RoomOnRimSteeredFor`: within sixty
+  degrees, at half a stick or more). It stands at that edge with no velocity. It keeps
+  falling when it does not steer, or when that side has no room; it is never put on
+  another side. The first way in is never caught, so a jump into a floor opening
+  keeps its speed. The fact is sent to the owner, so a replay catches it on the same
+  tick.
 - **Speed.** A character's `speed_limit` (`docs/gameplay/movement.md`) is what
   the sets' reach is derived from, so a fall at the limit still finds the opening
   (`docs/physics/local-collision.md`, "Limits"). A character whose reach would pass

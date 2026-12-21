@@ -53,3 +53,10 @@ void NearestFirst(std::span<Vec3d> candidates, const Vec3d& centre);
                                                     const CharacterController& shape, const ApertureFrame& frame,
                                                     const Vec3d& up, const Vec3d& centre,
                                                     StaticCollisionSource around);
+
+// The pose at the edge of that aperture, on the side `centre` touches and `wishDir` steers for. None
+// when it steers for no side it touches, or that side has no room.
+[[nodiscard]] std::optional<Vec3d> RoomOnRimSteeredFor(const PhysicsWorld& physics, EntityId entity,
+                                                       const CharacterController& shape, const ApertureFrame& frame,
+                                                       const Vec3d& up, const Vec3d& centre, const Vec3d& wishDir,
+                                                       StaticCollisionSource around);

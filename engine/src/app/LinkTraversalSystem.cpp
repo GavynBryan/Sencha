@@ -11,6 +11,7 @@
 #include <movement/CharacterRoom.h>
 #include <movement/LinkCrossedEvent.h>
 #include <movement/LinkTraversal.h>
+#include <movement/MovementIntent.h>
 #include <movement/components/LinkCrossing.h>
 #include <app/SessionParticipantProjection.h>
 #include <participant/LocalControl.h>
@@ -243,7 +244,11 @@ void LinkTraversalSystem::CrossRecordedSweeps()
         return;
     // After Drive, outside its query: a crossing relocates. Nothing a crossing does records a sweep.
     for (const CharacterSweep& sweep : Host.Movers->RecordedSweeps())
-        AdvanceLinkCrossing(Entities, Host.Movers, sweep.Entity, sweep.From, sweep.To);
+    {
+        const MovementIntent* intent = std::as_const(Entities).TryGet<MovementIntent>(sweep.Entity);
+        AdvanceLinkCrossing(Entities, Host.Movers, sweep.Entity, sweep.From, sweep.To, {},
+                            intent != nullptr ? intent->WishDir : Vec3d::Zero());
+    }
     Host.Movers->ClearRecordedSweeps();
 }
 

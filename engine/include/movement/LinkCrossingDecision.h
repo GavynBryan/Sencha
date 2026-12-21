@@ -51,6 +51,9 @@ struct ApertureSight
     // The aperture lies in a floor, so a character kept from crossing has nothing under it.
     // Known only once the centre reached the plane.
     bool InFloor = false;
+    // A centre that passed, having fallen through a link before, touches a side of the rim it steers
+    // for and that has room.
+    bool CaughtByRim = false;
     // Set for a centre that passed, unless the zone past the end is not resident.
     std::optional<ArrivalPlace> Arrival{};
 };
@@ -66,6 +69,8 @@ enum class CrossingAction : std::uint8_t
     // Standing beside the aperture with no velocity, for one that slipped in past the edge unrefused.
     PutOnRimElseLeave,
     PutOnRimElseHoldInFront,
+    // Standing at the edge it steered for, with no velocity.
+    CatchOnRim,
 };
 
 struct CrossingDecision
@@ -92,6 +97,7 @@ private:
 
 // What follows for `crossing` from `seen`, where `refusal` is why the link would not take
 // the character. Its events name no entity. A relocation that refuses is decided again
-// with CrossingRefusal::RelocationRefused, as any other refusal.
+// with CrossingRefusal::RelocationRefused, as any other refusal. Going through sets
+// FellThrough, and nothing here clears it.
 [[nodiscard]] CrossingDecision DecideLinkCrossing(const LinkCrossing& crossing, const ApertureSight& seen,
                                                   CrossingRefusal refusal);

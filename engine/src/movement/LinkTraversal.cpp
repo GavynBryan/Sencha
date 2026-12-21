@@ -68,6 +68,8 @@ namespace
         Vec3d From;
         Vec3d Centre;
         Vec3d Up;
+        // Where it steers, as MovementIntent::WishDir.
+        Vec3d WishDir = Vec3d::Zero();
     };
 
     bool Touches(const ApertureFrame& frame, const CapsuleSweep& sweep, float margin)
@@ -254,7 +256,23 @@ namespace
     {
         CrossingAdmission Admitted{};
         std::optional<LinkArrival> Arrival{};
+        // Where the rim catches it instead.
+        std::optional<Vec3d> Rim{};
     };
+
+    // Where the rim of an opening in a floor catches one that falls through links and steers for its edge. The
+    // first way in is never caught, so jumping in at a slant keeps its speed.
+    std::optional<Vec3d> RimThatCatches(const CharacterMoverPool* movers, const LinkCrossing& crossing,
+                                        const SensedAperture& sensed, const CapsuleSweep& sweep)
+    {
+        if (movers == nullptr || !crossing.FellThrough || !sensed.Sight.InFloor)
+            return std::nullopt;
+        const ApertureFrame& frame = *sensed.End.Frame;
+        return RoomOnRimSteeredFor(
+            movers->Physics(), sweep.Entity, sweep.Shape, frame, sweep.Up, PassedThrough(frame, sweep).Point,
+            sweep.WishDir,
+            StaticCollisionAt(movers, sensed.End.Id, sensed.End.Side).value_or(StaticCollisionSource{}));
+    }
 
     Passage PassageOf(const World& world, const CharacterMoverPool* movers, const ResolvedLinks& links,
                       EntityId entity, const LinkCrossing& crossing, const SensedAperture& sensed,
@@ -266,6 +284,7 @@ namespace
         passage.Arrival = ArrivalThrough(world, movers, links, sensed.End, sweep);
         if (passage.Arrival && !passage.Arrival->HasRoom)
             return Passage{ .Admitted = { .Refusal = CrossingRefusal::ExitBlocked } };
+        passage.Rim = RimThatCatches(movers, crossing, sensed, sweep);
         return passage;
     }
 
@@ -319,6 +338,14 @@ namespace
         }
     }
 
+    void StandOnRim(World& world, CharacterMoverPool* movers, EntityId entity, const Vec3d& place, LinkCrossings& log)
+    {
+        PlaceCharacterCentre(world, movers, entity, place, CharacterPlacement::Continuous);
+        if (KinematicState* motion = world.TryGet<KinematicState>(entity))
+            motion->Velocity = Vec3d::Zero();
+        log.CountLive(&LinkTraversalStats::PutOnRim);
+    }
+
     // False when no side of the aperture's rim has room.
     bool PutOnRim(World& world, CharacterMoverPool* movers, EntityId entity, const CapsuleSweep& sweep,
                   const ResolvedLinkEnd& end, LinkCrossings& log)
@@ -328,23 +355,27 @@ namespace
         const std::optional<Vec3d> rim = NearestRoomOnRim(
             movers->Physics(), entity, sweep.Shape, *end.Frame, sweep.Up, sweep.Centre,
             StaticCollisionAt(movers, end.Id, end.Side).value_or(StaticCollisionSource{}));
-        if (!rim)
-            return false;
-        PlaceCharacterCentre(world, movers, entity, *rim, CharacterPlacement::Continuous);
-        if (KinematicState* motion = world.TryGet<KinematicState>(entity))
-            motion->Velocity = Vec3d::Zero();
-        log.CountLive(&LinkTraversalStats::PutOnRim);
-        return true;
+        if (rim)
+            StandOnRim(world, movers, entity, *rim, log);
+        return rim.has_value();
+    }
+
+    // Whether it stands, which ends a fall through links.
+    bool Stands(const World& world, EntityId entity)
+    {
+        const SupportState* support = world.TryGetIfRegistered<SupportState>(entity);
+        return support != nullptr && support->Kind == SupportKind::Stable;
     }
 
     void KeepOut(World& world, CharacterMoverPool* movers, EntityId entity, const CapsuleSweep& sweep,
-                 const ResolvedLinkEnd& end, CrossingAction action, LinkCrossings& log)
+                 const ResolvedLinkEnd& end, const Passage& passage, CrossingAction action, LinkCrossings& log)
     {
         switch (action)
         {
         case CrossingAction::None:
         case CrossingAction::GoThrough: break;
         case CrossingAction::HoldInFront: HoldInFront(world, movers, entity, *end.Frame, sweep.Centre); break;
+        case CrossingAction::CatchOnRim: StandOnRim(world, movers, entity, *passage.Rim, log); break;
         case CrossingAction::PutOnRimElseLeave: (void)PutOnRim(world, movers, entity, sweep, end, log); break;
         case CrossingAction::PutOnRimElseHoldInFront:
             if (!PutOnRim(world, movers, entity, sweep, end, log))
@@ -372,7 +403,7 @@ std::optional<StaticCollisionSource> StaticCollisionAt(const CharacterMoverPool*
 }
 
 void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId entity, const Vec3d& from,
-                         const Vec3d& to, SweepSpan span)
+                         const Vec3d& to, SweepSpan span, const Vec3d& wishDir)
 {
     const World& reader = world;
     const ResolvedLinks* links = reader.TryGetResource<ResolvedLinks>();
@@ -381,9 +412,18 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     if (links == nullptr || held == nullptr || shape == nullptr)
         return;
 
-    const LinkCrossing crossing = *held;
-    const CapsuleSweep sweep{
-        .Entity = entity, .Shape = *shape, .From = from, .Centre = to, .Up = GravityOf(world).Up };
+    LinkCrossing crossing = *held;
+    if (crossing.FellThrough && Stands(reader, entity))
+    {
+        crossing.FellThrough = false;
+        *world.TryGet<LinkCrossing>(entity) = crossing;
+    }
+    const CapsuleSweep sweep{ .Entity = entity,
+                              .Shape = *shape,
+                              .From = from,
+                              .Centre = to,
+                              .Up = GravityOf(world).Up,
+                              .WishDir = wishDir };
     const SensedAperture sensed = SenseAperture(*links, crossing, sweep);
     if (crossing.Phase == CrossingPhase::Clear && sensed.Sight.Contact == ApertureContact::Apart)
         return;
@@ -391,6 +431,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     LinkCrossings& log = EnsureLinkCrossings(world);
     const Passage passage = PassageOf(reader, movers, *links, entity, crossing, sensed, sweep);
     ApertureSight seen = sensed.Sight;
+    seen.CaughtByRim = passage.Rim.has_value();
     if (passage.Arrival)
         seen.Arrival = ArrivalPlace{ .Zone = passage.Arrival->Zone, .Centre = passage.Arrival->Centre };
     CrossingDecision decision = DecideLinkCrossing(crossing, seen, passage.Admitted.Refusal);
@@ -403,7 +444,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
         if (LinkCrossing* state = world.TryGet<LinkCrossing>(entity))
             *state = decision.Next;
 
-    KeepOut(world, movers, entity, sweep, sensed.End, decision.Action, log);
+    KeepOut(world, movers, entity, sweep, sensed.End, passage, decision.Action, log);
 
     for (LinkCrossingEvent event : decision.Events())
     {

@@ -21,6 +21,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace LinkCrossingTest;
@@ -654,4 +655,167 @@ TEST(FloorOpening, GroundSnapAndStairsStayOnNearAnUprightDoorway)
         EXPECT_GT(end.X, 0.95f) << "went over the step";
         EXPECT_NEAR(end.Y, kStanding + kStep, 0.03f);
     }
+}
+
+namespace
+{
+    // An opening in a floor under one in the ceiling over it, which feeds it: a fall goes round.
+    struct EndlessFall : LinkCrossingHost
+    {
+        static constexpr float kHalf = 0.9f;
+
+        explicit EndlessFall(float height)
+            : Height(height)
+        {
+            (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(0.0f, -0.25f, 0.0f));
+            (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(0.0f, height + 0.25f, 0.0f));
+            const Vec2d mouth{ kHalf, kHalf };
+            Import(kRoom, ApertureLying(kRoomAperture, Vec3d::Zero(), 90.0f, mouth));
+            Import(kHall, ApertureLying(kHallAperture, Vec3d{ 0.0f, height, 0.0f }, -90.0f, mouth));
+            EntityBuildPackage links;
+            EXPECT_TRUE(links.AddComponent<WorldLink>(
+                links.CreateEntity(), LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture)));
+            ImportLinks(links);
+            Movers.RecordSweeps(true);
+        }
+
+        EntityId Falling(const Vec3d& centre, float speed)
+        {
+            const EntityId faller = Character(centre, PersistentStoragePartition);
+            Runtime.Entities().TryGet<KinematicState>(faller)->Velocity = Vec3d(0.0f, -speed, 0.0f);
+            return faller;
+        }
+
+        // Falls on at the speed it has, up to `most`, as air control steers it: about three metres a second at most.
+        void Fall(EntityId faller, const Vec3d& wishDir, int ticks, float most)
+        {
+            World& world = Runtime.Entities();
+            for (int tick = 0; tick < ticks; ++tick)
+            {
+                world.TryGet<MovementIntent>(faller)->WishDir = wishDir;
+                const Vec3d velocity = std::as_const(world).TryGet<KinematicState>(faller)->Velocity;
+                Tick(faller, Vec3d(wishDir.X * 2.5f, std::max(velocity.Y - kGravity * kDt, -most), wishDir.Z * 2.5f));
+            }
+        }
+
+        std::uint64_t Crossings(EntityId faller) { return RelocationSerialOf(Runtime.Entities(), faller); }
+        std::uint64_t PutOnRim() { return EnsureLinkCrossings(Runtime.Entities()).Stats.PutOnRim; }
+
+        bool StandsOnTheFloor(EntityId faller)
+        {
+            return std::as_const(Runtime.Entities()).TryGet<SupportState>(faller)->Kind == SupportKind::Stable
+                && std::abs(Centre(faller).Y - kStanding) < 0.05f;
+        }
+
+        float Height;
+    };
+
+    const Vec3d kEast{ 1, 0, 0 };
+}
+
+TEST(EndlessFall, SteeringForTheEdgeStandsItThereAtAnySpeed)
+{
+    const float slant = std::sqrt(0.5f);
+    for (const float height : { 2.5f, 4.5f, 5.0f })
+        for (const float speed : { 10.0f, 20.0f, 35.0f, 50.0f })
+            for (const Vec3d& way : { kEast, Vec3d(-1, 0, 0), Vec3d(0, 0, 1), Vec3d(0, 0, -1),
+                                      Vec3d(slant, 0, slant) })
+            {
+                SCOPED_TRACE(std::format("{} m high at {} m/s towards ({}, {})", height, speed, way.X, way.Z));
+                EndlessFall fx(height);
+                const EntityId faller = fx.Falling(Vec3d(0.0f, 1.2f, 0.0f), speed);
+                fx.Fall(faller, Vec3d::Zero(), 30, speed);
+                ASSERT_GT(fx.Crossings(faller), 0u);
+
+                int ticks = 0;
+                while (ticks < 90 && !fx.StandsOnTheFloor(faller))
+                {
+                    fx.Fall(faller, way, 1, speed);
+                    ++ticks;
+                }
+                EXPECT_LT(ticks, 90) << "still falling";
+                EXPECT_GT(fx.Centre(faller).Dot(way), EndlessFall::kHalf) << "on the side it steered for";
+                fx.Fall(faller, Vec3d::Zero(), 30, speed);
+                EXPECT_TRUE(fx.StandsOnTheFloor(faller)) << "and stays there";
+                EXPECT_LE(fx.PutOnRim(), 1u);
+            }
+}
+
+TEST(EndlessFall, WhoDoesNotSteerForTheEdgeFallsOn)
+{
+    for (const float speed : { 10.0f, 50.0f })
+        for (const Vec3d& wishDir : { Vec3d::Zero(), Vec3d(-0.2f, 0, 0), Vec3d(0.4f, 0, 0) * 0.5f })
+        {
+            EndlessFall fx(4.5f);
+            const EntityId faller = fx.Falling(Vec3d(0.55f, 1.2f, 0.0f), speed);
+            const int ticks = 60;
+            fx.Fall(faller, wishDir, ticks, speed);
+            EXPECT_GT(fx.Crossings(faller), 1u) << speed;
+            EXPECT_EQ(fx.PutOnRim(), 0u) << speed << " m/s, steering " << wishDir.X;
+        }
+}
+
+TEST(EndlessFall, TheFirstWayInIsNeverCaught)
+{
+    // Each comes down on the rim as it steers for it.
+    for (const auto& [speed, from] : { std::pair(5.0f, 0.0f), std::pair(30.0f, 0.55f) })
+    {
+        EndlessFall fx(4.5f);
+        const EntityId jumper = fx.Falling(Vec3d(from, 2.5f, 0.0f), speed);
+        for (int tick = 0; tick < 60 && fx.Crossings(jumper) == 0; ++tick)
+            fx.Fall(jumper, kEast, 1, 50.0f);
+        EXPECT_EQ(fx.Crossings(jumper), 1u) << speed;
+        EXPECT_EQ(fx.PutOnRim(), 0u) << speed;
+    }
+}
+
+TEST(EndlessFall, ASideWithAWallLetsItFallOnAndTheOpenSideCatchesIt)
+{
+    EndlessFall fx(4.5f);
+    (void)AddStaticBox(fx.Physics, Vec3d(0.25f, 2.0f, 4.0f), Vec3d(EndlessFall::kHalf + 0.3f, 2.0f, 0.0f));
+    const EntityId faller = fx.Falling(Vec3d(0.0f, 1.2f, 0.0f), 30.0f);
+    fx.Fall(faller, Vec3d::Zero(), 30, 30.0f);
+    fx.Fall(faller, kEast, 90, 30.0f);
+    EXPECT_EQ(fx.PutOnRim(), 0u);
+    EXPECT_FALSE(fx.StandsOnTheFloor(faller));
+
+    fx.Fall(faller, -kEast, 90, 30.0f);
+    EXPECT_EQ(fx.PutOnRim(), 1u);
+    EXPECT_LT(fx.Centre(faller).X, -EndlessFall::kHalf);
+}
+
+TEST(FloorOpening, StandingEndsAFallThroughLinks)
+{
+    FloorWorld fx;
+    const auto fell = [&](EntityId character) {
+        return std::as_const(fx.Runtime.Entities()).TryGet<LinkCrossing>(character)->FellThrough;
+    };
+    const EntityId walker = fx.Standing(0.0f);
+    for (int tick = 0; tick < 60 && fx.Crossings(walker) == 0; ++tick)
+        fx.Walk(walker, Vec3d::Zero());
+    ASSERT_EQ(fx.Crossings(walker), 1u);
+    fx.Walk(walker, Vec3d::Zero(), 20);
+    EXPECT_TRUE(fell(walker)) << "in the air, clear of the ceiling";
+    fx.Walk(walker, Vec3d::Zero(), 120);
+    ASSERT_EQ(fx.Support(walker), SupportKind::Stable);
+    EXPECT_FALSE(fell(walker));
+}
+
+TEST(EndlessFall, TheBulkPassAndTheSharedStepCatchItOnTheSameTickAtTheSamePlace)
+{
+    EndlessFall stepped(4.5f);
+    EndlessFall bulk(4.5f);
+    stepped.Movers.RecordSweeps(false);
+    const EntityId replayed = stepped.Falling(Vec3d(0.0f, 1.2f, 0.0f), 40.0f);
+    const EntityId live = bulk.Falling(Vec3d(0.0f, 1.2f, 0.0f), 40.0f);
+    for (int tick = 0; tick < 240; ++tick)
+    {
+        MovementIntent intent;
+        intent.WishDir = tick < 30 ? Vec3d::Zero() : kEast;
+        *bulk.Runtime.Entities().TryGet<MovementIntent>(live) = intent;
+        StepBothWays(stepped, replayed, bulk, live, intent, static_cast<std::uint64_t>(tick));
+        ASSERT_LT((stepped.Centre(replayed) - bulk.Centre(live)).Magnitude(), 1e-4f) << "tick " << tick;
+        ASSERT_EQ(stepped.PutOnRim(), bulk.PutOnRim()) << "tick " << tick;
+    }
+    EXPECT_EQ(stepped.PutOnRim(), 1u);
 }
