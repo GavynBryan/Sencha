@@ -117,8 +117,10 @@ TEST(LightImageCVar, ADoorAuthoredWithoutLiveLightCarriesNone)
 TEST(LightImageCVar, TwoImagesCastShadowsUnlessTheCVarSaysOtherwise)
 {
     LitDoorFrame frame(3, true, true);
+    // The lights themselves, seen through the link, draw their cubes first: 18 views at 12 a frame.
     const auto shadowsAndDenied = [&frame] {
-        frame.Extract();
+        for (int settling = 0; settling < 3; ++settling)
+            frame.Extract();
         return std::pair(frame.Stats.LightImageShadows, frame.Stats.LightImageShadowsDenied);
     };
     EXPECT_EQ(shadowsAndDenied(), std::pair(2u, 1u));

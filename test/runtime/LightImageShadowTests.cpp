@@ -54,7 +54,7 @@ Aabb3d Box(const Vec3d& centre, const Vec3d& half)
 std::vector<ShadowCasterItem> CastersFrom(const Aabb3d& bounds)
 {
     ShadowCasterSet all;
-    all.Items.push_back(ShadowCasterItem{ .WorldBounds = bounds });
+    all.Items.emplace_back().WorldBounds = bounds;
     const SpotShadowRequest shadow = ShadowOfTheRoomsLight();
     const LightImageCasterFilter filter(shadow.ViewProjection, *shadow.CarriedThrough);
     ShadowCasterSet gathered;
@@ -92,7 +92,7 @@ TEST(LightImageShadowView, HoldsTheOpeningAndEveryPointTheImageLights)
                 EXPECT_NEAR(std::abs(at.Ndc.X), 0.925f, 0.01f) << "the opening fills the tile but for the filter's rim";
                 EXPECT_NEAR(std::abs(at.Ndc.Y), 0.925f, 0.01f);
             }
-            for (int point = 0; point < 50; ++point)
+            for (int point = 0; point < 100; ++point)
             {
                 const Vec3d surface = far.Origin + Vec3d{ unit(random), unit(random), unit(random) } * 10.0f;
                 if (!LightImageReaches(*image, surface) || (surface - light).Magnitude() >= 10.0f)
@@ -249,8 +249,9 @@ TEST(LightImageCasters, AHalfAlreadyCutIsCarriedWithItsCut)
 {
     ShadowCasterSet all;
     const Vec3d at = kRoomEnd.Origin + kRoomEnd.Normal * 1.5f;
-    all.Items.push_back(ShadowCasterItem{ .WorldBounds = Box(at, kCrate),
-                                          .ClipPlane = Plane::FromNormalAndPoint(kRoomEnd.Right, at) });
+    ShadowCasterItem& half = all.Items.emplace_back();
+    half.WorldBounds = Box(at, kCrate);
+    half.ClipPlane = Plane::FromNormalAndPoint(kRoomEnd.Right, at);
     const SpotShadowRequest shadow = ShadowOfTheRoomsLight();
     ShadowCasterSet gathered;
     LightImageCasterFilter(shadow.ViewProjection, *shadow.CarriedThrough).Gather(all, gathered);

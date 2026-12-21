@@ -24,6 +24,7 @@ SpotShadowRequest Ordinary(std::uint32_t light, ShadowUpdatePolicy policy = Shad
                               .TileSize = tileSize,
                               .Policy = policy,
                               .StateHash = stateHash,
+                              .SamplingParams = Vec4(0.01f, 1.5f, 1.0f, 0.0f),
                               .Bounds = Sphere(Vec3d(1000.0f + static_cast<float>(light) * 10.0f, 0.0f, 0.0f), 4.0f) };
 }
 
@@ -33,7 +34,7 @@ PointShadowRequest OrdinaryPoint(std::uint32_t light, std::uint64_t stateHash = 
                                .LightIndex = light,
                                .Score = 10.0f,
                                .StateHash = stateHash,
-                               .View = { .PositionFar = Vec4(2000.0f, 0.0f, 0.0f, 20.0f) },
+                               .View = { .PositionFar = Vec4(2000.0f, 0.0f, 0.0f, 20.0f), .Params = Vec4(0.4f, 1.5f, 1.0f, 0.0f) },
                                .Bounds = Sphere(Vec3d(2000.0f, 0.0f, 0.0f), 20.0f) };
 }
 

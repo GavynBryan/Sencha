@@ -597,7 +597,7 @@ struct LightShadowPlacement
 {
     std::vector<BoxPlacement> Boxes;
     // Placed with the figure; without one the level's own lights are made to cast shadows.
-    std::optional<Vec3d> Light;
+    std::optional<Vec3d> Light = std::nullopt;
 };
 
 std::optional<LightShadowPlacement> LightShadowsOfFigure(std::string_view name)

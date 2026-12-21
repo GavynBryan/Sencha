@@ -62,7 +62,7 @@ struct LightImageCandidate
     // Holds every point the image can light.
     Aabb3d Reach;
     // Set when the light casts live shadows.
-    std::optional<SpotShadowRequest> Shadow;
+    std::optional<SpotShadowRequest> Shadow = std::nullopt;
 };
 
 // `light` carried through `way`; none when its range or cone does not reach the near aperture. With `shadow`, the

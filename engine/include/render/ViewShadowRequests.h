@@ -19,7 +19,7 @@ struct LightImageShadowReport
     std::uint32_t Shadowed = 0;
     // The frame opens a run of frames that drew some unshadowed, or is the first after one.
     bool Started = false;
-    std::optional<RepeatedFailureLog::Episode> Ended;
+    std::optional<RepeatedFailureLog::Episode> Ended = std::nullopt;
 
     [[nodiscard]] std::uint32_t Unshadowed() const { return Wanted - Shadowed; }
 };
