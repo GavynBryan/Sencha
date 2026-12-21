@@ -228,12 +228,14 @@ namespace
     // Nothing in a game without physics.
     LinkTraversalSystem::Services TraversalOfPhysics(PhysicsStepSystem* physics)
     {
+        LinkTraversalSystem::Services services;
         if (physics == nullptr)
-            return {};
-        return { .Movers = &physics->GetCharacterMovers(),
-                 .Physics = &physics->GetSimulation(),
-                 .Bodies = &physics->GetRigidBodies(),
-                 .AtApertures = &physics->GetBodiesAtApertures() };
+            return services;
+        services.Movers = &physics->GetCharacterMovers();
+        services.Physics = &physics->GetSimulation();
+        services.Bodies = &physics->GetRigidBodies();
+        services.AtApertures = &physics->GetBodiesAtApertures();
+        return services;
     }
 
 #ifdef SENCHA_ENABLE_UI

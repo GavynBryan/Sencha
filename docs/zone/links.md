@@ -1131,7 +1131,18 @@ front and were held, by reason (`BodyCrossingStats`).
 
 With no link resolved nothing is looked for. Otherwise each step costs one box query of the
 broad phase for each watched aperture, and for each dynamic body it finds the choice a
-character's sweep makes.
+character's sweep makes. Optimized, with one link and crates in front of its opening:
+
+| Crates | Added to a step, median ms |
+|---|---|
+| none | 0.0002 |
+| 1 | 0.0016 |
+| 20 | 0.028 |
+
+That is under 1.5 microseconds a crate, asleep or not, as a body asleep in an opening is
+still looked at. `docs/physics/benchmarks/body-crossing.json` is one run;
+`SENCHA_BODY_CROSSING_BENCH_OUT` names the file `physics_tests
+--gtest_filter=BodyCrossingBench.Generate` writes.
 
 ## Queries through a link
 
