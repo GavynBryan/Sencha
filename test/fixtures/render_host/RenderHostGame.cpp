@@ -592,27 +592,28 @@ struct BoxPlacement
     Vec3d Size;
 };
 
-// What the figures of carried light's shadows add: boxes to cast them, and lights that do.
+// The figures of carried light's shadows: boxes to cast them, and the only light there is.
 struct LightShadowPlacement
 {
     std::vector<BoxPlacement> Boxes;
-    // Placed with the figure; without one the level's own lights are made to cast shadows.
-    std::optional<Vec3d> Light = std::nullopt;
+    Vec3d Light;
 };
 
 std::optional<LightShadowPlacement> LightShadowsOfFigure(std::string_view name)
 {
-    // A post between room A's light and the opening, and a crate on room B's floor.
+    constexpr Vec3d kBeforeTheOpening{ 0.0f, 4.5f, 7.5f };
+    // A post between the light and the opening, and a crate on room B's floor.
     if (name == "light_shadows")
-        return LightShadowPlacement{ .Boxes = { { Vec3d{ 0.8f, 1.2f, 5.2f }, Vec3d{ 0.4f, 2.4f, 0.4f } },
-                                                { Vec3d{ 39.2f, 0.4f, 3.6f }, Vec3d{ 0.8f, 0.8f, 0.8f } } } };
-    // A wall across everything between room A's light and the opening.
+        return LightShadowPlacement{ { { Vec3d{ 0.75f, 1.8f, 5.2f }, Vec3d{ 0.3f, 3.6f, 0.3f } },
+                                       { Vec3d{ 40.75f, 0.3f, 4.4f }, Vec3d{ 0.6f, 0.6f, 0.6f } } },
+                                     kBeforeTheOpening };
+    // A wall between the light and all of the opening but a strip at its right.
     if (name == "light_blocked")
-        return LightShadowPlacement{ .Boxes = { { Vec3d{ 0.0f, 2.5f, 5.4f }, Vec3d{ 7.0f, 5.0f, 0.2f } } } };
-    // A light of its own on the side of the solid wall the end lies on, and a post before it.
+        return LightShadowPlacement{ { { Vec3d{ -1.6f, 2.5f, 5.4f }, Vec3d{ 3.8f, 5.0f, 0.2f } } }, kBeforeTheOpening };
+    // A light on the side of the solid wall the end lies on, and a post before it.
     if (name == "light_flush")
-        return LightShadowPlacement{ .Boxes = { { Vec3d{ 4.3f, 1.2f, 3.2f }, Vec3d{ 0.3f, 2.4f, 0.3f } } },
-                                     .Light = Vec3d{ 3.75f, 3.6f, 1.6f } };
+        return LightShadowPlacement{ { { Vec3d{ 3.2f, 1.6f, 3.0f }, Vec3d{ 0.2f, 3.2f, 0.2f } } },
+                                     Vec3d{ 3.75f, 3.6f, 1.6f } };
     return std::nullopt;
 }
 
@@ -773,21 +774,17 @@ struct LinkFigureSystem
     {
         for (const BoxPlacement& box : placement.Boxes)
             PlaceLevelBox(world, partition, Transform3f{ box.Centre, Quatf::Identity(), box.Size });
-        if (!placement.Light.has_value())
-        {
-            Query<Write<PointLightComponent>> lights(world);
-            lights.ForEachChunk([](auto& view) {
-                for (PointLightComponent& light : view.template Write<PointLightComponent>())
-                    light.CastShadows = true;
-            });
-            return;
-        }
-        const Transform3f pose{ *placement.Light, Quatf::Identity(), Vec3d::One() };
+        Query<Write<PointLightComponent>> levelLights(world);
+        levelLights.ForEachChunk([](auto& view) {
+            for (PointLightComponent& light : view.template Write<PointLightComponent>())
+                light.Enabled = false;
+        });
+        const Transform3f pose{ placement.Light, Quatf::Identity(), Vec3d::One() };
         const EntityId light = world.CreateEntity(partition);
         world.AddComponent<LocalTransform>(light, LocalTransform{ pose });
         world.AddComponent<WorldTransform>(light, WorldTransform{ pose });
         world.AddComponent<PointLightComponent>(
-            light, PointLightComponent{ .Intensity = 30.0f, .Range = 14.0f, .CastShadows = true });
+            light, PointLightComponent{ .Intensity = 12.0f, .Range = 14.0f, .CastShadows = true });
         Figure.Entities.push_back(light);
     }
 

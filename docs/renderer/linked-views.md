@@ -685,24 +685,27 @@ if the figure's claim were broken.
   ([linked-lights.md](linked-lights.md)). Room A's light at (0, 4.5, 7.5) stands 3.3 m
   in front of the opening, so its image stands 3.3 m behind the far end and lights, through
   that end's rectangle only, a widening patch of room B's floor from z 5.3 back to about
-  z -2, the green block, the beam's top and the foot of the pillar. Room A is head_on's.
+  z -2, the green block, the beam's top and the foot of the pillar. Room B's light, which casts
+  shadows, lights a patch of room A's floor the same way, with the beam's shadow in it left of
+  centre. The rest of room A is head_on's.
   An opening identical to linked_head_on means the link's choice never reached the
   extraction or the shader; light on room B's back wall or outside the patch's straight
   edges means the aperture test is not applied.
-- `linked_light_shadows`: linked_light_through with room A's light casting shadows (and so room
-  A's own floor and wall shadowed), a blue post before the opening at x 0.6..1, z 5..5.4 and a
-  blue crate on room B's floor at x 38.8..39.6, z 3.2..4. Inside the lit patch the post's
-  shadow runs away from the opening right of centre, and the crate's away from the crate. A patch
-  with neither is the unshadowed image; one shadow missing means that room's casters are not drawn
-  or are cut away; a dark patch means a wall shadowed its own opening.
-- `linked_light_blocked`: From inside room B, at (45, 3.5, 5) looking down at the floor before the
-  far end, with a wall 7 m by 5 m standing between room A's light and the opening: the floor, block
-  and pillar lit by room B's light alone, with no patch from the link. A bright patch there is the
-  light leaking through the wall.
-- `linked_light_flush`: The flush end on the solid wall, carrying light, seen from its front at
-  (3, 2.6, -1.5), with a light of its own at (3.75, 3.6, 1.6) and a blue post before the opening:
-  room B's floor beyond it is lit but for the post's shadow. A dark floor means the solid wall the
-  end lies on shadowed the opening.
+- `linked_light_shadows`: The far floor from inside room B, at (45, 3.5, 5), with the level's own
+  lights off and one shadow-casting light at (0, 4.5, 7.5) in room A, carried through head_on's link.
+  A post stands between the light and the opening, and a blue crate on room B's floor at x 40.75, z 4.4.
+  In the lit patch a wide dark band, the post's shadow, runs from the patch's near edge past the green
+  block, and shorter shadows run from the crate, the beam and the block. The band missing means the casters of the
+  light's room are not carried; the others, that the lit room's are not drawn; no patch at
+  all means a wall shadowed its own opening.
+- `linked_light_blocked`: The same with, in place of the post and the crate, a wall between the light and
+  all of the opening but a strip at its right: a lit band across the block and the floor on its near
+  side, and beam, pillar and the rest of the floor dark. The patch of linked_light_shadows there
+  is the light leaking through the wall.
+- `linked_light_flush`: The flush end on the solid wall, carrying light, from (4.9, 3.1, 0.2) in front
+  of it, with one light at (3.75, 3.6, 1.6) and a post before the opening: room B's
+  floor, beam, block and pillar are lit but for the post's shadow, whose edge crosses the block and
+  the floor in front of it. A dark room B means the solid wall the end lies on shadowed the opening.
 - `linked_cap_zero`: No view to spare: the opening shows the flat surface, a uniform
   dark colour. Room B in the opening means the cap is not applied.
 - `linked_half_scale`: head_on drawn into a half-size target: the same room B, softer. A
