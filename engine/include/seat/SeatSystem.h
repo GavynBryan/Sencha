@@ -70,6 +70,9 @@ private:
     // The aperture between the middle of the vehicle and `seat`, where the seat is in the vehicle's own space.
     [[nodiscard]] std::optional<LocalCollisionKey> OpeningBefore(const World& world, const Sitting& sitting,
                                                                  const Vec3d& seat) const;
+    // One who has only just sat down may have come to the seat as it is seen past the opening, `beyond` it.
+    static void StartOnTheirSide(const World& world, Sitting& sitting, const LocalCollisionKey& opening,
+                                 const Transform3f& beyond, const Transform3f& seat);
     // The aperture the vehicle came out of this tick.
     [[nodiscard]] std::optional<LocalCollisionKey> CameOutOf(EntityId host) const;
     [[nodiscard]] bool TakeThrough(World& world, Sitting& sitting, const LocalCollisionKey& entered, LinkWay way,

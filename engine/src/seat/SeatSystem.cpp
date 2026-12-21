@@ -256,14 +256,8 @@ bool SeatSystem::Follow(World& world, Sitting& sitting)
         return false;
     const Transform3f beyond = now ? MappingFrom(*past, now->Side) : Transform3f::Identity();
     const Transform3f seen = beyond * seat;
-
-    // One who has only just sat down may have come to the seat on its own side of the opening.
-    if (!sitting.IsPlaced && now
-        && IsNearer(ComposeWorldTransform(reader, sitting.Occupant).Position, seen.Position, seat.Position))
-    {
-        sitting.Through = now;
-        sitting.Last = beyond * sitting.Last;
-    }
+    if (now)
+        StartOnTheirSide(reader, sitting, *now, beyond, seat);
 
     const std::optional<LocalCollisionKey> back = OtherEnd(sitting.Through);
     WayThroughLinks way;
@@ -277,6 +271,16 @@ bool SeatSystem::Follow(World& world, Sitting& sitting)
         sitting.SeatSerial = RelocationSerialOf(reader, sitting.Host);
     sitting.Through = now;
     return true;
+}
+
+void SeatSystem::StartOnTheirSide(const World& world, Sitting& sitting, const LocalCollisionKey& opening,
+                                  const Transform3f& beyond, const Transform3f& seat)
+{
+    const Vec3d occupant = ComposeWorldTransform(world, sitting.Occupant).Position;
+    if (sitting.IsPlaced || !IsNearer(occupant, (beyond * seat).Position, seat.Position))
+        return;
+    sitting.Through = opening;
+    sitting.Last = beyond * sitting.Last;
 }
 
 std::optional<LocalCollisionKey> SeatSystem::CameOutOf(EntityId host) const
