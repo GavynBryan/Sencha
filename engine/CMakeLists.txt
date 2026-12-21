@@ -1282,7 +1282,8 @@ set(_engine_module_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_instance.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/eye_relative_position.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_behind.glsli"
-    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_depth.glsli")
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_depth.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/clip_depth.glsli")
 
 # --- Game-module ABI fingerprint ---
 # Compiled into the engine and into every module, so the loader refuses a module built
