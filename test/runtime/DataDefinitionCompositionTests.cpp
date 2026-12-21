@@ -165,7 +165,7 @@ TEST(DataDefinitionComposition, AnAbstractDefinitionNeverLoadsAsAValueOrIsListed
 
     const AssetRecord* record = content.Assets.Registry.FindByPath("asset://effects/armor_base.sdata");
     ASSERT_NE(record, nullptr);
-    const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(content.Assets.Assets.DefaultSource(), *record);
+    const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(*record);
     EXPECT_EQ(peek.Subtype, kEffectDefinitionType);
     EXPECT_TRUE(peek.Abstract);
 }

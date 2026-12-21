@@ -38,7 +38,6 @@ public:
                     DataAssetCache* cache);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,
-                                          IAssetSource& source,
                                           const AssetPathsById& current) override;
     // Stages an envelope already in memory, such as an editor's working copy.
     [[nodiscard]] AssetStaging StageRoot(const AssetRecord& record, const JsonValue& root,

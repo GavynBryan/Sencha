@@ -1,7 +1,7 @@
 #include <assets/data/DataAssetSubtype.h>
 
 #include <assets/data/DataDefinitionStaging.h>
-#include <core/assets/AssetSource.h>
+#include <core/assets/AssetContent.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonValue.h>
 
@@ -19,15 +19,15 @@ std::string PeekDataAssetSubtype(std::string_view json)
     return type != nullptr && type->IsString() ? type->AsString() : std::string{};
 }
 
-std::string PeekDataAssetSubtype(IAssetSource& source, const AssetRecord& record)
+std::string PeekDataAssetSubtype(const AssetRecord& record)
 {
-    return PeekDataAssetEnvelope(source, record).Subtype;
+    return PeekDataAssetEnvelope(record).Subtype;
 }
 
-DataAssetEnvelopePeek PeekDataAssetEnvelope(IAssetSource& source, const AssetRecord& record)
+DataAssetEnvelopePeek PeekDataAssetEnvelope(const AssetRecord& record)
 {
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(source, record, bytes))
+    if (!ReadAssetBytes(record, bytes))
         return {};
     const std::optional<JsonValue> root =
         JsonParse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));

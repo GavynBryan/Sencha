@@ -23,14 +23,13 @@ MaterialAssetLoader::MaterialAssetLoader(LoggingProvider& logging,
 {
 }
 
-AssetStaging MaterialAssetLoader::LoadStaged(const AssetRecord& record, IAssetSource& source,
-                                             const AssetPathsById&)
+AssetStaging MaterialAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
 {
     AssetStaging staging;
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(source, record, bytes))
+    if (!ReadAssetBytes(record, bytes))
     {
         staging.Error = std::format("could not read material source for '{}'", record.Path);
         return staging;
@@ -225,7 +224,7 @@ TextureHandle MaterialAssetLoader::LoadTexture(std::string_view path, bool srgb,
     AssetLease lease = assets.TryAcquireLease(record->Path, AssetType::Texture);
     if (!lease.IsValid())
     {
-        AssetStaging staged = TextureLoader.LoadStagedAs(*record, assets.DefaultSource(), srgb);
+        AssetStaging staged = TextureLoader.LoadStagedAs(*record, srgb);
         lease = staged.IsValid() ? std::move(assets.Commit(std::move(staged)).Handle)
                                  : assets.FailLoad(record->Path, AssetType::Texture, std::move(staged.Error));
     }

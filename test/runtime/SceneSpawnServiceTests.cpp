@@ -3,6 +3,7 @@
 // transient (authored persistent identity stripped). Zero-thread, so every
 // stage is deterministic.
 
+#include <core/assets/LooseFile.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/runtime/RegisterAssetKind.h>
 #include <assets/scene/SceneAssetLoader.h>
@@ -188,7 +189,7 @@ TEST(SceneSpawnService, AFailedHeadDoesNotWedgeTheQueue)
         .Type = AssetType::Scene,
         .SourceKind = AssetSourceKind::File,
         .Path = "asset://scenes/gone.smap",
-        .FilePath = "does/not/exist.smap",
+        .Content = LooseFile("does/not/exist.smap"),
     }));
     const SceneSpawnId doomed =
         h.Service.RequestSpawn("asset://scenes/gone.smap", Transform3f::Identity());
@@ -316,7 +317,7 @@ TEST(SceneSpawnService, AWithdrawalSurvivesTheBuildFailing)
         .Type = AssetType::Scene,
         .SourceKind = AssetSourceKind::File,
         .Path = "asset://scenes/gone.smap",
-        .FilePath = "does/not/exist.smap",
+        .Content = LooseFile("does/not/exist.smap"),
     }));
     const SceneSpawnId doomed =
         h.Service.RequestSpawn("asset://scenes/gone.smap", Transform3f::Identity());

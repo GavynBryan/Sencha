@@ -68,7 +68,7 @@ AnimationPreviewWorkspace::AnimationPreviewWorkspace(RuntimeAssets& assets, Docu
 void AnimationPreviewWorkspace::RefreshBrowser()
 {
     Tags.Refresh(Assets, Documents);
-    Content.Refresh(Assets.Registry, Assets.Assets.DefaultSource());
+    Content.Refresh(Assets.Registry);
 }
 
 std::span<const std::string_view> AnimationDocumentSubtypes()

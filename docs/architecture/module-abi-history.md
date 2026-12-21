@@ -3399,3 +3399,11 @@ and `OrderBeforeNavigation` take the `SystemOrder` and replace the helpers that 
 writes its registration list: `app/GeneratedRegistration.h` (new) declares `RegisterGeneratedComponents` and
 `DeclareGeneratedVocabulary`. `INetPrefabSpawner` gains `RootComponent` and `ProjectileSystem` `AuthoredOf`, which read what a prefab
 is authored with before one is spawned. No save, scene, wire or cooked format changes.
+
+## v160
+
+Content is mounted in order and the later mount is read. `AssetRecord` loses `FilePath` for `Content`, and gains `Mount`,
+`StatedId` and `Overrides`. `AssetRegistry` gains mounts. `IAssetStager::LoadStaged` no longer takes a source, and `IAssetSource`,
+`FileAssetSource`, `AssetSystem::DefaultSource` and `core/assets/AssetSource.h` are gone; `core/assets/AssetContent.h` and
+`core/assets/LooseFile.h` are new. A later entry of `RuntimeConfig::ContentRoots` replaces what an earlier one
+holds; it was the other way round. No save, scene, wire or cooked format changes.

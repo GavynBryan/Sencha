@@ -1,0 +1,563 @@
+# Deployment and packaging
+
+Date: 2026-12-21. Status: approved 2026-12-21. P01 built.
+Scope: shipping builds for Linux and Windows, packaged content, mod mounting, the
+headless `sencha` tool and its Kyusu surface. Mobile and web are not built here but
+shape the contracts.
+
+This plan was written jointly by two reviewers. Line numbers cited below were read on
+`d68551a5b`; an implementer re-reads the cited code before relying on it. The section
+"Claims not yet verified" lists what neither reviewer confirmed in source.
+
+## The invariant
+
+The runtime obtains asset bytes and its asset catalog only from an ordered table of
+mounted content sources. A loose cooked directory and a package file are two
+implementations of one source contract, and nothing above the table can tell them
+apart. A later mount overrides an earlier one.
+
+Everything else follows from it:
+
+- Development mounts loose cooked directories. Release mounts packages. Nobody
+  builds a package to test a map change, and Play in Kyusu never packs.
+- A mod is a mount. So is engine content, and so is the game.
+- A shipped game can mount a loose cooked directory, which is how a modder iterates.
+- Cooking is not part of the runtime. A shipped executable contains no cook code.
+
+## Ownership
+
+| Piece | Owner | Layer |
+| --- | --- | --- |
+| One asset's bytes (`IAssetContent`) | `core/assets` | engine core |
+| Ordered mounts, the merged catalog, override rules (`AssetRegistry`) | `core/assets` | engine core |
+| What a mount contains (`ContentManifest`) | `core/assets`; written by the cook pipeline | cooked format |
+| Mounting a loose cooked root (`ContentMount`) | `assets/runtime` | engine |
+| Mounting and reading a package (`PackageReader`) | `assets/package` | engine |
+| Compression (`core/compression`) | `core`, zstd behind a firewall | engine core |
+| Importers, document and level cook, cook destinations (`sencha_cook`) | new library that links the engine | dev only |
+| Writing packages, blob ordering, groups (`PackageWriter`) | `sencha_cook` | dev only |
+| Which module, which mounts, application identity (`LaunchDescriptor`) | host runtime library | runtime |
+| Toolchain, suffixes, cook profile, package layout (`TargetDescriptor`) | data files in the SDK, read by the tool | dev only |
+| Mod identity, dependencies, order (`ModManifest`, `ModLoadOrder`) | `assets/mods` | runtime |
+| cook, build, package, stage, verify (`sencha` executable) | `tools/sencha` over `sencha_cook` | SDK tool |
+| Deploy panel, Run Packaged, Play Mod | Kyusu, by spawning `sencha` | editor |
+
+## Decisions
+
+Each is settled unless the owner reverses it. The ones still awaiting an explicit
+answer are repeated under "Owner decisions still open".
+
+1. **Package unit is the mount.** One package per content root. Never split by asset
+   type: every zone loads a mix of types, so a type split destroys streaming locality.
+2. **One container format, `.spak`.** Self-contained single file; past a soft size cap
+   it spills into `<name>.001.spak`, `<name>.002.spak`. The table of contents lives in
+   the first file. Default cap 2 GiB on desktop, set by the target descriptor.
+3. **Blob layout follows load order.** Boot set first, then zones breadth-first from
+   the start zone, shared blobs beside the first zone that uses them. Volume breaks
+   fall on zone boundaries so store delta patching stays small.
+4. **Blobs are deduplicated** on XXH64 plus raw size plus a full byte comparison. One
+   hash algorithm, the existing `engine/include/core/hash/ContentHash.h`.
+5. **Compression is zstd per blob**, stored raw when it saves under 5%. No per-type
+   allow list.
+6. **Package groups are data.** The one axis that exists today is `shared` versus
+   `client`: a dedicated server has no texture or mesh stores. Groups are declared in
+   the project file. Locale and optional-content groups use the same mechanism when a
+   consumer exists.
+7. **Shipping is one statically linked executable** named for the game. Development
+   and Kyusu keep the shared engine and the loaded game module. The game's sources do
+   not change between the two.
+8. **`.sdata` stays JSON at run time.** Mods compose it at mount; a compiled binary
+   form would need its own patch format.
+9. **Mods carry no native code.** Content and data only.
+10. **Two mods change one data asset through the existing composition mechanism**, by
+    writing `"extends": "super"`. No second patch format.
+11. **Game updates repack.** No patch overlays and no tombstones in the first version.
+12. **Mod version ranges are advisory.** A mod is refused only when something cannot
+    load, and it is disabled alone. The game still boots and says why.
+13. **Compatibility commitment (owner accepted 2026-12-21).** A shipped moddable game
+    keeps reading the cooked format versions it launched with, and pins its Jolt and
+    Recast major versions, because the engine cannot read two versions of their
+    binary blobs in one executable. Before the first moddable game ships, the standing
+    rule holds: remove, do not deprecate.
+14. **Packages are open.** Integrity-hashed, not encrypted.
+15. **Each target builds on its own operating system**, locally or in CI. No
+    Linux-to-Windows cross build in the first version.
+
+## Contracts
+
+### Asset content and mounts
+
+Built by P01; the rules are in `docs/assets/architecture.md`, "Asset content" and
+"Mounts".
+
+This is not the shape first planned, which was an `IContentSource` per mount read by
+an opaque blob key, behind a `ContentMountTable`. A loose root's table from key to
+file would have been read on task threads while the editor adds files to it. Each
+record now carries its own `IAssetContent` instead. That leaves nothing shared to
+guard, takes the source parameter out of every loader, and leaves the mount table
+holding only an order, so the order lives in `AssetRegistry` beside the records it
+decides between.
+
+- Mounting is a function that adds a mount and registers records. A loose root and a
+  package are two such functions, and differ only in the content they give a record.
+- No operating-system path appears in `IAssetContent` or `AssetRecord`. An Android
+  package, an iOS bundle and a browser fetch are each one more kind of content.
+- `Read` is called from task threads. Web needs that: its main thread cannot block.
+
+### Content manifest
+
+A cooked binary format built on `core/serialization`. The same schema loose
+(`.cooked/manifest.sidx`) and inside a package. It is the only thing a mount reads.
+
+- Header: format version, cook target id, build id, manifest hash.
+- Entry: virtual path, asset id, asset type, cooked format version, content hash,
+  blob key, optional `Overrides` id, and for data assets the subtype and the abstract
+  flag.
+- Sorted by virtual path; byte-identical for identical inputs.
+
+The cook's incremental cache index (`CookedCacheIndex`, with mtimes and fingerprints)
+stays a development file in the cook layer. The run time never reads it.
+
+### Package container
+
+- Fixed header (magic, version, cook target id, flags), aligned blob region, trailing
+  table of contents holding the content manifest and the blob table, fixed footer with
+  the table's offset, size and hash.
+- Blob record: volume index, offset, stored size, raw size, codec, XXH64.
+- Alignment: 4096 bytes for raw blobs and for blobs of 64 KiB or more; 16 bytes
+  otherwise. A chunked-zstd codec value is reserved and not implemented.
+- Output is deterministic: zeroed padding, no timestamps, fixed ordering. A volume
+  whose planned blob order and hashes match what is on disk is not rewritten.
+
+### Limits
+
+| Limit | Value | When exceeded | Reported |
+| --- | --- | --- | --- |
+| Raw size of one blob | 256 MiB | writer refuses the asset; reader refuses the blob | named asset, once |
+| Volume size | target descriptor, default 2 GiB | writer opens the next volume at a zone boundary | package report |
+| Mounts in one table | 256 | the mount is refused, earlier mounts stand | named mount |
+| Decompressed bytes | the blob's declared raw size | the read fails | named asset |
+
+Every offset and size in a table of contents is checked against the file length when
+the package opens. Record these in `docs/assets/pipeline.md` when P08 lands.
+
+### Launch descriptor
+
+A JSON file beside the executable, resolved from `SDL_GetBasePath()` and never from
+the working directory. It states the application id, display name, version, build
+id, the game module (development only), the base mounts in order, and whether mods
+are supported. `sencha` generates it from `project.senchaproj`; nobody authors it.
+
+### Target descriptor
+
+A data file per target (`linux-x64`, `linux-x64-server`, `windows-x64`,
+`windows-x64-server`): toolchain, executable and library suffixes, cook profile,
+volume cap, package groups to include, redistributables to stage. A new platform adds
+a descriptor and a content source. It does not add a branch to the tool.
+
+### Mod manifest
+
+`mod.senchamod`: id, version, game id, advisory game version range, `requires`,
+`load_after`, `load_before`, `incompatible_with`, and `BaseOverrides`, the list of
+whole-asset replacements of maps, world manifests, data assets and materials with the
+content hash of the base asset each was built against, keyed by cook target.
+
+- Order is a deterministic topological sort. Ties break by the previously resolved
+  order stored in the mods list, then by mod id.
+- A mod that cannot mount is disabled together with every mod that requires it, in
+  one pass, before the registry is built.
+- Installed mods live in `<UserDataDirectory>/<app-slug>/mods/`. The enabled set and
+  order live in `mods.json` beside it, owned by the host runtime, not by a cvar.
+- `--mod <dir>` mounts one loose cooked directory on top. It is the path Kyusu uses
+  for Play Mod.
+
+### Composition strictness
+
+One setting on the existing composition, selected by where the layer came from:
+
+- **Strict** for the base game, Kyusu, cook and `sencha mod package`. Today's behaviour.
+- **Lenient** for a mod's layer at run time: an unknown field or a removal of a key
+  that is already gone is a warning and is skipped. If the layer still fails to
+  compile, that layer is dropped, the lower mount's asset loads, and the mod is
+  reported. A stale mod never breaks a base asset.
+
+## What survives a game update, and what does not
+
+| Mod content | Survives | Condition |
+| --- | --- | --- |
+| Data overlay with `"extends": "super"` | yes | P13 lenient layers |
+| New assets under `asset://mods/<id>/` | yes | none |
+| Replaced texture, mesh, audio | yes | format range still read (decision 13) |
+| Replaced asset the game renamed | yes | packaged with `Overrides` |
+| Map using game components | yes for added and removed fields | P03 fingerprint change |
+| Map collision and navigation | yes | Jolt and Recast major versions pinned |
+| Whole replaced map or data file | loads, but hides later base fixes | reported through `BaseOverrides` |
+
+A whole-file replacement whose base changed loads with a warning in single-player; a
+server setting may refuse it.
+
+## Tickets
+
+Seventeen pull requests. None stacks on an unmerged one. P01 to P06 and P08 are
+largely independent; P13 is independent of P07 to P12. The first packaged template
+that boots end to end is P12.
+
+Each ticket lists the debt it removes. A ticket that cannot remove what it lists is
+reported as partial.
+
+### P01. Asset content and mounts
+
+**Built.** Every staged asset load reads what its record carries, and one ordered set
+of mounts decides which record that is. `IAssetSource`, `AssetRecord::FilePath` and
+first-registration-wins are gone, and `app` and Kyusu mount in the same order. The
+directory scan stays until P05, and the level-load paths that open files directly stay
+until P03 and P04: `LoadedLevel` finds its world and collision in the last mounted root.
+No format states `Overrides` yet; P05's manifest does.
+
+### P02. Data composition on the task thread
+
+- **Establishes:** no asset read or parse happens during owner-thread commit.
+- **Read first:** `engine/src/assets/data/DataAssetLoader.cpp` (`PendingComposition`,
+  `ComposePending`, `ReadSource`), `engine/include/core/assets/AssetStager.h`.
+- **Work:** pass the catalog snapshot into `LoadStaged`; compose `extends` and
+  `includes` there.
+- **Removes:** `PendingComposition` and commit-time file reads and JSON parsing.
+- **Gate:** existing composition tests, serial and with workers; the `tsan` preset.
+- **Guidance:** P01 did not add the snapshot. `LoadStaged` takes `PathsById()`, which
+  names paths and not records; replace it with a snapshot of the records, which are
+  cheap to copy and carry their own bytes, rather than adding a second one beside it.
+
+### P03. Zone sidecars by asset reference
+
+- **Establishes:** scene metadata, collision, probes and navigation resolve through
+  the catalog.
+- **Read first:** `engine/src/world/scene/SmapFormat.cpp`,
+  `engine/src/physics/ZoneCollisionLoader.cpp`, `engine/src/physics/CollisionShapeCache.cpp`,
+  `engine/src/render/ProbeVolumeSet.cpp`, `engine/src/navigation/ZoneNavigation.cpp`,
+  `engine/src/assets/runtime/AssetPreloader.cpp`.
+- **Work:**
+  - `.smap` stores asset references for its collision, probe and navigation artifacts.
+    Bump `kSmapVersion`.
+  - Give `.scol` a header: wrap the Jolt blob in a `HashedChunkFile` with a format
+    version and the Jolt version that wrote it.
+  - Change `ComponentSchemaFingerprint` to hash only what is serialized (component key,
+    field names, scalar and asset kinds, arity), not `Offset` and `Size`. A mismatch
+    becomes a warning; `LoadFields` already applies defaults for missing fields and
+    ignores extra keys. An unknown component still refuses the scene.
+- **Removes:** `ReadSmapMetadataFile`, the path surgery in `ReadZoneProbeFile` and
+  `ReadZoneNavigationFile`, `SmapCollision::BlobPath`, raw file reads in
+  `ZoneCollisionLoader`.
+- **Gate:** scene preload and sidecar loads over in-memory content; a scene cooked
+  before a field was added loads with the default; a scene with a changed field type
+  fails with the component named.
+- **Guidance:** `ReadSmapMetadataFile` reads only the front of the file
+  (`ReadFilePrefix`), so `IAssetContent` needs a partial read here.
+  This changes a cooked format. Cooked scenes are regenerable, so recook
+  and do not migrate. Recook every template and test fixture in the same pull request;
+  `.cooked/` is ignored by git, so map-hosting tests need their cook fixture.
+
+### P04. World manifests through the mount table
+
+- **Establishes:** a world and its zone scenes load with no file path.
+- **Read first:** `engine/src/app/LoadedLevel.cpp`,
+  `engine/include/zone/WorldPartitionManifest.h`,
+  `editor/level_editor/src/document/WorldCook.cpp`.
+- **Work:** `AssetType::World`; asset references in `WorldPartitionManifest` in place of
+  `.cooked/…` strings; a `"version"` field in `.sworld`.
+- **Removes:** `LoadedLevel::CookedRoot()`, `CookedRefToAssetPath`, the
+  `is_regular_file` probe in `IsCooked`, the rule that only the first root can hold a
+  world.
+- **Gate:** the zone streaming test runs against in-memory content with no disk
+  access.
+- **Guidance:** a mod must be able to add a world. Test a world held by the second
+  mount.
+
+### P05. Content manifest
+
+- **Establishes:** mounting a cooked root reads one file. No directory walk, no
+  hashing, no per-asset peek.
+- **Read first:** `engine/src/core/assets/AssetRegistry.cpp` (`ScanAssetsDirectory`,
+  `RegisterCookedAssets`), `engine/include/assets/cook/CookedCache.h`,
+  `engine/src/assets/runtime/ContentVocabulary.cpp` (`ConcreteDataPaths`),
+  `engine/include/core/assets/AssetKindRegistry.h`.
+- **Work:** the manifest format; the cook writes it; the loose mount reads it.
+  Every asset kind declares the format version range it reads on
+  `AssetKindRegistration`, and the mount checks each entry against it, so a mount can
+  say "this mount has N assets in a format this build does not read" without opening a
+  blob.
+- **Removes:** the ad-hoc `index.json` parser; the startup read of every `.sdata`; the
+  run-time directory scan and per-file hash for cooked roots.
+- **Gate:** a cold mount test that counts directory walks, file hashes and data peeks
+  and asserts zero.
+- **Guidance:** authored-but-uncooked files (`.sdata`, `.smat`, `.sscene`) reach the
+  run time today through the directory scan. The cook must now list them in the
+  manifest as pass-through artifacts. Do this in the pipeline, not by keeping a scan.
+
+### P06. Cook leaves the engine library
+
+- **Establishes:** `sencha_engine` links no cook code in any configuration, and
+  `SENCHA_ENABLE_COOK` is not in its public interface.
+- **Read first:** `engine/CMakeLists.txt` (source filter near line 191, cook block near
+  838, ABI fingerprint near 1286), `cmake/SenchaOptions.cmake`.
+- **Work:** a `sencha_cook` library holding `assets/cook`, `assets/hotreload`,
+  navigation tooling, world topology cook and link validation, with bc7enc, cgltf,
+  MikkTSpace and nanosvg. It links the engine; the engine never links it.
+- **Removes:** cook sources and third-party code from the engine target; the
+  `#ifdef SENCHA_ENABLE_COOK` in `RuntimeContent`; the module ABI changing when cook is
+  toggled.
+- **Gate:** module ABI, layout and isolation tests; a check that `sencha_engine`
+  exports no cook symbol; CI builds the engine with no cook library present.
+- **Guidance:** `sencha_cook` must not start graphics or need a Vulkan driver. A
+  modder and a CI runner cook with no GPU. `app` loses `.sdata` hot reload unless a
+  development host links `sencha_cook`; decide that host shape here and say which way
+  it went.
+
+### P07. Headless document and level cook
+
+`kyusu_batch` cooks a whole project with its game module since #321
+(`editor/kyusu_batch/src/ProjectCook.cpp`). It drives the editor's `CookSession`, so
+what this ticket still owes is the library boundary, not a headless entry point.
+
+- **Establishes:** cook transforms return artifacts; the pipeline owns destinations,
+  names and atomic writes.
+- **Read first:** `docs/plans/document-cook-pipeline-refactor.md`,
+  `editor/level_editor/src/document/DocumentCook.cpp`,
+  `editor/level_editor/src/project/CookSession.cpp`, and the cookers that build
+  `assetsRoot / ".cooked" / rel` themselves (`CookedSceneAssembly.cpp`,
+  `DocumentCollisionCook.cpp`, `DocumentNavigationCook.cpp`, `DocumentProbeBake.cpp`,
+  `DocumentLightmapBake.cpp`).
+- **Work:** move the GUI-free cook into `sencha_cook`; bake settings come from
+  `CookProfile` data; the full importer set is registered once and used by every cook.
+- **Removes:** cook living in `editor/level_editor`; `editor.cook.*` cvars as cook
+  policy; the document cook registering only `PngTextureImporter`; hardcoded output
+  paths in five cookers.
+- **Gate:** document and world cook tests with no SDL, Vulkan or editor linked; Kyusu's
+  `CookSession` calls the library and its tests still pass.
+- **Guidance:** lightmap and probe bakes may need a GPU today. If one does, name it,
+  keep it behind an explicit capability the pipeline asks for, and record what a
+  headless run does without it. Do not hide a device start inside the library.
+
+### P08. Compression and the package container
+
+- **Establishes:** one deterministic, bounds-checked container.
+- **Read first:** `engine/include/core/serialization/` (`BinaryFormat`,
+  `HashedChunkFile`), the Jolt and RmlUi isolation rules in the root `CMakeLists.txt`.
+- **Work:** zstd behind `core/compression` with hidden symbols and an isolation test;
+  `PackageWriter` and `PackageReader` over in-memory byte ranges; the limits table.
+- **Removes:** nothing; fulfils Decision I in `docs/assets/pipeline.md`.
+- **Gate:** identical inputs give identical bytes; unchanged volumes are not rewritten;
+  an `asan` run over corrupt tables of contents, out-of-range offsets and a blob whose
+  decompressed size exceeds its declared size.
+- **Guidance:** the reader takes a random-access byte range, not a file path, so the
+  same reader serves a file, a memory buffer and a later platform store. The writer
+  writes into a destination the caller supplies.
+
+### P09. Package source, layout, groups, engine content
+
+- **Establishes:** the run time and Kyusu mount a package exactly as they mount a
+  loose root.
+- **Read first:** `engine/src/assets/runtime/EngineContentRoot.cpp`,
+  `engine/CMakeLists.txt` install rules, `test/level_cook/CookContentRootGen.cpp`.
+- **Work:** package content; zone-order layout from `.sworld` and scene
+  dependencies; `shared` and `client` groups from project data; a build step that
+  cooks `engine/assets` and `editor/ui` into the build directory for in-tree work and
+  packs `engine.spak` at SDK install.
+- **Removes:** the committed `engine/assets/.cooked` and `editor/ui/.cooked`; the
+  directory hunt and compiled-in source path in `EngineContentRoot`; the
+  `CookEngineContent` test-as-generator.
+- **Gate:** the run-time and zone streaming suites pass from packages with no loose
+  files; a server mounts `shared` only and loads a level.
+- **Guidance:** reads of one package happen from several task threads at once. Use
+  positional reads with no shared cursor; do not add a mutex around a seek.
+
+### P10. Launch descriptor and host library
+
+- **Establishes:** a host resolves its identity and mounts from a descriptor beside
+  the executable.
+- **Read first:** `app/main.cpp`, `app/HostArguments.cpp`,
+  `engine/include/core/config/RuntimeConfig.h`, `editor/level_editor/src/project/PieSession.cpp`.
+- **Work:** the descriptor; a host runtime library holding what `app/main.cpp` does
+  now, entered with a `Game&`; `app` becomes the development host that loads a module
+  and calls it. Kyusu Play passes the project's mounts explicitly.
+- **Removes:** the working-directory `assets` default; module discovery by guessing
+  file names.
+- **Gate:** a host started from an unrelated directory mounts and runs.
+
+### P11. Shipping configuration
+
+- **Establishes:** one static executable per game, with a build id and separate
+  symbols.
+- **Read first:** `CMakePresets.json`, `cmake/SenchaGameModule.cmake`,
+  `cmake/HashModuleAbi.cmake`, the export-table handling in `engine/CMakeLists.txt`.
+- **Work:** a `shipping` preset (no cook, no shader hot reload, no render profiling,
+  no editor); a static engine target; a `sencha_game_executable` helper that builds the
+  same game sources and links them with the host library; executable name, icon and
+  Windows version resource from project data; one build id stamped into the
+  executable, the launch descriptor, the manifests and the log header.
+- **Removes:** the single-link-mode assumption; the ad-hoc `SENCHA_BUILD_SHA`.
+- **Gate:** every template builds as a shipping executable on Linux and Windows and
+  boots from packages. CI builds the preset.
+- **Guidance:** the engine is shared today so a module and its host see one copy of
+  each registry. A static link has one copy by construction, but check every static
+  registration still runs: a static library drops unreferenced objects. The physics
+  firewall still has to hold. This ticket adds a second full engine build; respect the
+  one-build-at-a-time rule.
+
+### P12. The `sencha` tool and target descriptors
+
+The cook subcommand takes over what `kyusu_batch` does for a project; do not leave two.
+
+- **Establishes:** one headless tool owns cook, build, package, stage and verify.
+- **Read first:** `scripts/package_bundle.sh`, `docs/building.md`,
+  `editor/kyusu_batch/src/main.cpp`, `.github/workflows/ci.yml`.
+- **Work:** subcommands `cook`, `build`, `package`, `stage`, `verify`; the four target
+  descriptors; staging of SDL, Freetype and the compiler runtime per descriptor;
+  third-party licence files declared per CMake target and gathered into the output;
+  progress as JSON lines on standard output.
+- **Removes:** `scripts/package_bundle.sh`.
+- **Gate:** a template becomes a client bundle and a server bundle that boot with no
+  source tree present. This is the first end-to-end milestone.
+- **Guidance:** `sencha` is a product name for an executable, which the naming rule
+  allows; its internal types are named for what they do. `build` drives CMake with the
+  descriptor's toolchain; it does not reimplement a build system. Linux shipping
+  builds need an old enough C library; the descriptor names the build image.
+
+### P13. Data layers across mounts
+
+- **Establishes:** stacked mounts compose one data asset through the one composition
+  mechanism, and a stale layer cannot break the asset under it.
+- **Read first:** `docs/assets/composition.md`,
+  `engine/include/core/composition/Composition.h`,
+  `engine/include/core/composition/CompositionChain.h`,
+  `engine/src/assets/data/DataDefinitionStaging.cpp`,
+  `engine/src/core/metadata/DataSchema.cpp`.
+- **Work:** `"extends": "super"` meaning the same asset in the highest mount below this
+  one; the chain keyed by mount and path so a three-deep stack is not reported as a
+  cycle; the strictness setting; merge keys on `AnimSlotMapData` rows and
+  `SelectionTableData` options.
+- **Removes:** whole-replace as the only way to change those two tables.
+- **Gate:** base plus two mods composing one asset with provenance; a mod layer naming
+  a removed field loads with a warning; a mod layer that cannot compile is dropped and
+  the base loads; strict mode still fails all three.
+- **Guidance:** today every composition diagnostic becomes a load error
+  (`DataDefinitionStaging.cpp` near line 119). Strictness is chosen per layer from its
+  mount, not globally.
+
+### P14. Mods
+
+- **Establishes:** mods mount in a deterministic order with named reasons for every
+  refusal.
+- **Read first:** `engine/include/platform/UserPaths.h`,
+  `engine/src/assets/runtime/ContentVocabulary.cpp`.
+- **Work:** `ModManifest`, `ModLoadOrder`, the mods directory and list, `--mod`,
+  cascading disable, the `BaseOverrides` check, vocabulary declared in mount order then
+  path order so a base definition claims its network key before a mod's.
+- **Removes:** `--content-root` ordering as the only way to layer content.
+- **Gate:** table tests for order, cycles, a missing dependency, cascading disable, an
+  id collision, a changed base under a whole replacement, and an overlay that is not
+  flagged.
+
+### P15. Content fingerprint and untrusted input
+
+- **Establishes:** peers and saves detect a different mounted set before anything
+  spawns; a crafted mod blob cannot crash a decoder.
+- **Read first:** `docs/plans/networking.md` (handshake), the saved game header,
+  `engine/src/zone/ZonePackageImporter.cpp`, `engine/src/navigation/NavigationFile.cpp`.
+- **Work:** a fingerprint over the ordered mounts; the handshake reports which mods
+  differ and why one was disabled; a save records its mods, and loading it without
+  them asks first and keeps a backup; bounds and hash checks ahead of the Jolt and
+  Detour decoders.
+- **Gate:** a mismatched handshake is refused with the difference named; an `asan` run
+  over malformed `.scol` and `.snav`.
+
+### P16. Modding in Kyusu
+
+- **Establishes:** a modder authors and plays against an installed game without
+  packing.
+- **Work:** a mod project mounts the installed game's packages read-only beneath it;
+  `sencha mod package`, which warns on a whole replacement where an overlay would do
+  and on a new asset outside the mod's namespace; Play Mod cooks the mod and starts the
+  installed executable with `--mod`.
+- **Gate:** an end-to-end test: change a data asset and a texture, cook, launch with
+  the overlay.
+- **Guidance:** Kyusu loads the game module for component serializers, data compilers,
+  vocabulary and material shaders. A game with custom C++ types needs a mod kit module
+  built from the studio's own module target. A pure-data game needs none. Mod sources
+  never go inside a `.spak`.
+
+### P17. Deploy in Kyusu and the CI gate
+
+- **Establishes:** Kyusu and the tool cannot drift, and a clean machine can run what
+  ships.
+- **Read first:** `editor/common/src/project/ProcessLaunch.cpp`,
+  `editor/level_editor/src/project/PieSession.cpp`, `docs/editor/`.
+- **Work:** a deploy surface that spawns `sencha`, reads its progress, picks targets,
+  and offers Run Packaged; cancel ends the process. CI packages a template on both
+  operating systems, removes the source tree, and boots the client and the server.
+- **Guidance:** the surface holds no deploy logic of its own. Settings are shown on the
+  target they belong to, in designer terms; no pile of actions in a sheet.
+  `PieSession::Stop` and `IsRunning` are POSIX-only today; fix the shared process
+  owner rather than adding a second one.
+
+## Rules for the implementer
+
+- One ticket per session and per pull request. Open it against `main`, never on top of
+  an unmerged branch. `git fetch origin` before choosing a base.
+- Read `CLAUDE.md`, `docs/deferred.md` and the ticket's "Read first" list before
+  editing. Search for an existing mechanism by what it does before writing one.
+- One build at a time, four jobs. Focused headless tests only; never the full suite or
+  a window-opening test unless asked. Confirm new tests are registered with
+  `ctest -N -R <name>`.
+- A ticket that changes a cooked format recooks templates and fixtures in the same
+  change, and never commits `.cooked/index.json` churn. Never delete cooked artifacts
+  by hand.
+- A ticket that touches installed headers or interface definitions bumps the module
+  ABI fingerprint and runs the module ABI and layout tests.
+- When a cited line or claim turns out to be wrong, say so in the pull request and
+  correct this document in the same change.
+- Before merge: the scripts in `docs/code-checks.md` and a cold read by a reviewer
+  with no context.
+
+## Entries to add to `docs/deferred.md`
+
+Each is added by the ticket that creates the gap.
+
+| Deferred | Added by | Trigger |
+| --- | --- | --- |
+| Patch overlays and tombstones | P09 | a distribution channel with no binary delta, or a mod that must delete a non-data base asset |
+| Map overlays (entity-level changes to a base map) | P13 | the first mod that needs to change a base map without replacing it |
+| Module-free schema export for Kyusu | P16 | a moddable game with custom C++ types that will not ship a mod kit |
+| Native-code or scripted mods | P14 | the scripting language reaching `main` |
+| Chunked zstd for streamed blobs | P08 | streamed audio or mip streaming |
+| Locale and optional-content groups | P09 | the first localised or optional content |
+| Cross-compiling Linux to Windows | P12 | a studio with no Windows build machine |
+| `.sdata` compiled at cook time | P05 | cold data parse and compile over 50 ms on a real game |
+| A main loop that yields to a browser | P10 | the web target |
+
+## Owner decisions still open
+
+The plan proceeds on the stated default until the owner says otherwise. P11 and P12 do
+not start before 1, 5 and 7 are answered.
+
+1. Static shipping executable. Default: yes.
+2. A mod kit module for games with custom C++ types. Default: yes, optional.
+3. No native-code mods in the first version. Default: yes.
+4. Updates repack; no patch overlays. Default: yes.
+5. Distribution target. Default: Steam, with Linux built in the Steam Runtime image.
+6. Debug overlay in shipping. Default: the console stays; the overlay stays on.
+7. Dedicated server still compiled against Vulkan headers. Default: acceptable.
+8. Unencrypted packages and per-OS builds. Default: yes.
+
+## Claims not yet verified
+
+Confirm each in source before the ticket that leans on it.
+
+- Kyusu needs the module for exactly four things (P16).
+- Merge keys are unset on `AnimSlotMapData` rows and `SelectionTableData` options, and
+  ability definitions already use stable keys (P13).
+- The version check style of each cooked format other than `.smap` and `.scol` (P05).
+- Vocabulary path order lets a mod take a network key from a later base definition
+  (P14). The sort by path is confirmed; the key assignment is not traced.
+- Which bakes need a GPU (P07).
+- Whether recooking unchanged sources is byte-identical for every importer (P08's
+  determinism covers the container, not the cookers).

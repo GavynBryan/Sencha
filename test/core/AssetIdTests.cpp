@@ -1,3 +1,4 @@
+#include <core/assets/LooseFile.h>
 #include <core/assets/AssetId.h>
 #include <core/assets/AssetRegistry.h>
 #include <assets/runtime/AssetSystem.h>
@@ -50,7 +51,7 @@ namespace
         record.Type = type;
         record.SourceKind = AssetSourceKind::File;
         record.Path = std::move(path);
-        record.FilePath = "ignored.bin";
+        record.Content = LooseFile("ignored.bin");
         return record;
     }
 }

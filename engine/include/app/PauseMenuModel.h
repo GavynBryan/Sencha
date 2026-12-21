@@ -71,7 +71,7 @@ public:
 
     // Which document the root page opens. A game replacing the presentation
     // names its own package here; leaving it alone takes the engine's, which is
-    // mounted as a fallback root and so is shadowed by a game shipping its own
+    // mounted before the game and so is replaced by a game shipping its own
     // ui/pause.rml at the same virtual path.
     void SetRootPage(std::string package) { RootPage_ = std::move(package); }
     [[nodiscard]] const std::string& RootPage() const { return RootPage_; }

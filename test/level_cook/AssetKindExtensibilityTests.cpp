@@ -6,6 +6,7 @@
 
 #include "document/AssetFieldIo.h"
 
+#include <core/assets/LooseFile.h>
 #include <core/assets/AssetRefCodec.h>
 #include <assets/runtime/AssetSystem.h>
 #include <core/assets/AssetCache.h>
@@ -13,7 +14,7 @@
 #include <core/assets/AssetLease.h>
 #include <core/assets/AssetRef.h>
 #include <core/assets/AssetRegistry.h>
-#include <core/assets/AssetSource.h>
+#include <core/assets/AssetContent.h>
 #include <core/assets/AssetStager.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/handle/Handle.h>
@@ -90,7 +91,7 @@ namespace
     class ScriptStager final : public IAssetStager
     {
     public:
-        AssetStaging LoadStaged(const AssetRecord& record, IAssetSource&, const AssetPathsById&) override
+        AssetStaging LoadStaged(const AssetRecord& record, const AssetPathsById&) override
         {
             AssetStaging staged;
             staged.Record = record;
@@ -163,7 +164,7 @@ namespace
                 record.Type = AssetType::Script;
                 record.SourceKind = AssetSourceKind::File;
                 record.Path = std::string(path);
-                record.FilePath = std::string(path);
+                record.Content = LooseFile(std::string(path));
                 ASSERT_TRUE(Registry_.Register(record));
             }
 

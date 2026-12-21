@@ -5,6 +5,7 @@
 #include <anim/AnimRigData.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -51,7 +52,7 @@ bool AnimationRigScenario::Open(const std::string& path)
         return false;
     }
 
-    std::filesystem::path sidecar(record->FilePath);
+    std::filesystem::path sidecar = LooseFileOf(*record);
     sidecar.replace_extension(".sanimscenario");
     AnimationScenario scenario;
     LoadProblems.clear();

@@ -26,7 +26,6 @@ public:
                            SkeletonCache* skeletons);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,
-                                          IAssetSource& source,
                                           const AssetPathsById& current) override;
 
     [[nodiscard]] AssetCommitResult<SkinnedMeshHandle> CommitTyped(AssetStaging&& staged, AssetSystem& assets);

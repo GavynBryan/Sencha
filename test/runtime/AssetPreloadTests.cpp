@@ -1,3 +1,4 @@
+#include <core/assets/LooseFile.h>
 #include <anim/AnimationClipCache.h>
 #include <anim/SkeletonCache.h>
 #include <assets/animation/AnimationClipAssetLoader.h>
@@ -73,7 +74,7 @@ namespace
                 .Type = AssetType::Material,
                 .SourceKind = AssetSourceKind::File,
                 .Path = Path,
-                .FilePath = File.generic_string(),
+                .Content = LooseFile(File.generic_string()),
             }));
         }
 
@@ -111,7 +112,7 @@ namespace
                 .Type = AssetType::Audio,
                 .SourceKind = AssetSourceKind::File,
                 .Path = Path,
-                .FilePath = File.generic_string(),
+                .Content = LooseFile(File.generic_string()),
             }));
         }
 
@@ -148,7 +149,7 @@ namespace
                 .Type = AssetType::Skeleton,
                 .SourceKind = AssetSourceKind::File,
                 .Path = Path,
-                .FilePath = File.generic_string(),
+                .Content = LooseFile(File.generic_string()),
             }));
         }
 
@@ -197,7 +198,7 @@ namespace
                 .Type = AssetType::AnimationClip,
                 .SourceKind = AssetSourceKind::File,
                 .Path = Path,
-                .FilePath = File.generic_string(),
+                .Content = LooseFile(File.generic_string()),
             }));
         }
 
@@ -226,7 +227,7 @@ namespace
                 .Type = AssetType::Data,
                 .SourceKind = AssetSourceKind::File,
                 .Path = Path,
-                .FilePath = File.generic_string(),
+                .Content = LooseFile(File.generic_string()),
             }));
         }
 
@@ -310,7 +311,7 @@ TEST(AssetManifest, ResolvePathsPrefersIdOverStalePath)
     record.Type = AssetType::StaticMesh;
     record.SourceKind = AssetSourceKind::File;
     record.Path = "asset://meshes/renamed.smesh";
-    record.FilePath = "renamed.smesh";
+    record.Content = LooseFile("renamed.smesh");
     ASSERT_TRUE(registry.Register(record));
 
     const AssetId id{ 0x1111222233334444ull };
@@ -446,7 +447,7 @@ TEST(AssetPreload, FailedDependencyFailsItsDependentWithoutDeadlock)
         .Type = AssetType::Skeleton,
         .SourceKind = AssetSourceKind::File,
         .Path = "asset://skeletons/test/missing.sskel",
-        .FilePath = "does/not/exist.sskel",
+        .Content = LooseFile("does/not/exist.sskel"),
     }));
     TempAnimationClipAsset clip(h.Registry, "orphan", "asset://skeletons/test/missing.sskel");
 
@@ -474,7 +475,7 @@ TEST(AssetPreload, AnAssetLoadsWithoutADependencyThisProcessCannotHold)
         .Type = AssetType::Texture,
         .SourceKind = AssetSourceKind::File,
         .Path = "asset://textures/test/bumps.stex",
-        .FilePath = "does/not/exist.stex",
+        .Content = LooseFile("does/not/exist.stex"),
     }));
     TempMaterialAsset material(h.Registry, "bumpy",
                                R"({"version": 2, "normal_texture": "asset://textures/test/bumps.stex"})");

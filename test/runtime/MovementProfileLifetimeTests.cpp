@@ -8,6 +8,7 @@
 // halfway -- asserted as a balance, because an imbalance is either an asset
 // that never frees or a handle pointing at a freed one.
 
+#include <core/assets/LooseFile.h>
 #include <gtest/gtest.h>
 
 #include <assets/data/DataAssetCache.h>
@@ -68,7 +69,7 @@ namespace
             record.Type = AssetType::Data;
             record.SourceKind = AssetSourceKind::File;
             record.Path = std::string(kProfilePath);
-            record.FilePath = File.generic_string();
+            record.Content = LooseFile(File.generic_string());
             ASSERT_TRUE(AssetRegistry_.Register(record));
 
             RegisterMovementProfileData(DataTypes, DataSchemas);
@@ -240,8 +241,8 @@ TEST_F(MovementProfileLifetimeTest, HotReloadKeepsTheHandleTheComponentHolds)
     record.Type = AssetType::Data;
     record.SourceKind = AssetSourceKind::File;
     record.Path = std::string(kProfilePath);
-    record.FilePath = File.generic_string();
-    ASSERT_TRUE(DataLoader.CommitReload(DataLoader.LoadStaged(record, Assets.DefaultSource(), AssetPathsById{})));
+    record.Content = LooseFile(File.generic_string());
+    ASSERT_TRUE(DataLoader.CommitReload(DataLoader.LoadStaged(record, AssetPathsById{})));
 
     EXPECT_EQ(World_.TryGet<MovementTuningSource>(entity)->Profile.Value, held)
         << "a reload minted a new handle and stranded the component on the old one";

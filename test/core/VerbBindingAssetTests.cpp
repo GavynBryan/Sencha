@@ -5,13 +5,14 @@
 // that has no World to resolve anything against. One loaded asset is then
 // instantiated into two catalogs and means the right thing in each.
 
+#include <core/assets/LooseFile.h>
 #include <assets/data/DataAssetCache.h>
 #include <assets/data/DataAssetLoader.h>
 #include <assets/data/DataAssetTypeRegistry.h>
 #include <authored/VerbBindingCompiler.h>
 #include <authored/VerbBindingSet.h>
 #include <authored/VerbBindingData.h>
-#include <core/assets/AssetSource.h>
+#include <core/assets/AssetContent.h>
 #include <core/logging/LoggingProvider.h>
 
 #include <gtest/gtest.h>
@@ -58,7 +59,7 @@ public:
             .Type = AssetType::Data,
             .SourceKind = AssetSourceKind::File,
             .Path = "asset://data/test/bindings.sdata",
-            .FilePath = File.generic_string(),
+            .Content = LooseFile(File.generic_string()),
         };
     }
 
@@ -79,7 +80,7 @@ protected:
     [[nodiscard]] AssetStaging Stage(std::string_view text)
     {
         File.Write(text);
-        return Loader.LoadStaged(File.Record(), Source, AssetPathsById{});
+        return Loader.LoadStaged(File.Record(), AssetPathsById{});
     }
 
     // The compiled value as the cache would hand it out, without committing:
@@ -97,7 +98,6 @@ protected:
     DataSchemaRegistry Schemas;
     DataAssetCache Cache;
     DataAssetLoader Loader;
-    FileAssetSource Source;
     TempBindingFile File;
 };
 }

@@ -29,6 +29,7 @@
 #include <assets/material/MaterialWriter.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
 #include <core/console/ConsoleTypes.h>
@@ -379,7 +380,8 @@ bool MaterialWorkspace::OwnsDocument(const DocumentRef& document) const
 bool MaterialWorkspace::OpenMaterial(const std::string& virtualPath)
 {
     const AssetRecord* record = Assets.Registry.FindByPath(virtualPath);
-    if (record == nullptr || record->FilePath.empty())
+    const std::filesystem::path file = record != nullptr ? LooseFileOf(*record) : std::filesystem::path{};
+    if (file.empty())
     {
         Report(std::format("{} is not an editable material file.", virtualPath));
         return false;
@@ -387,7 +389,7 @@ bool MaterialWorkspace::OpenMaterial(const std::string& virtualPath)
 
     std::string error;
     const bool existed = Tabs.Find(virtualPath) != nullptr;
-    MaterialEditTab* tab = Tabs.OpenOrFocus(virtualPath, record->FilePath, &error);
+    MaterialEditTab* tab = Tabs.OpenOrFocus(virtualPath, file.string(), &error);
     if (tab == nullptr)
     {
         Report(std::format("{} did not open: {}", virtualPath, error));

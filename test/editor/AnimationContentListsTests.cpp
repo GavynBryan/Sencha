@@ -31,7 +31,7 @@ TEST(AnimationContentLists, ListsDataAssetsBySubtypeAndOthersByKind)
                                                               .Path = "asset://walk.sanim" }));
 
     AnimationContentLists lists;
-    lists.Refresh(assets.Registry, assets.Assets.DefaultSource());
+    lists.Refresh(assets.Registry);
     const auto facts = lists.OfSubtype("animation.fact_schema");
     ASSERT_EQ(facts.size(), 2u);
     EXPECT_EQ(facts[0], "asset://a.sdata") << "sorted";

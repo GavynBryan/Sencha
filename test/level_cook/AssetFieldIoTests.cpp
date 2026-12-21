@@ -5,6 +5,7 @@
 
 #include "document/AssetFieldIo.h"
 
+#include <core/assets/LooseFile.h>
 #include <assets/material/MaterialAssetLoader.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/runtime/RegisterAssetKind.h>
@@ -267,7 +268,7 @@ namespace
             record.Type = AssetType::Data;
             record.SourceKind = AssetSourceKind::File;
             record.Path = Virtual;
-            record.FilePath = File.generic_string();
+            record.Content = LooseFile(File.generic_string());
             ASSERT_TRUE(registry.Register(record));
         }
 

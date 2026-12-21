@@ -1,8 +1,10 @@
+#include "support/MemoryContent.h"
+#include <core/assets/LooseFile.h>
 #include <assets/texture/TextureAssetLoader.h>
 #include <assets/texture/TextureFormat.h>
 #include <assets/texture/TextureLoader.h>
 #include <assets/texture/TextureSerializer.h>
-#include <core/assets/AssetSource.h>
+#include <core/assets/AssetContent.h>
 #include <core/logging/LoggingProvider.h>
 #include <jobs/JobSystem.h>
 #include <assets/texture/Image.h>
@@ -25,7 +27,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <map>
 #include <random>
 #include <span>
 #include <string>
@@ -397,34 +398,14 @@ TEST(TextureCook, Bc7BlocksDecodeBackToTheSourceColor)
 
 namespace
 {
-    class MemoryAssetSource final : public IAssetSource
-    {
-    public:
-        bool ReadBytes(std::string_view filePath, std::vector<std::byte>& out) override
-        {
-            auto it = Files.find(std::string(filePath));
-            if (it == Files.end())
-                return false;
-            out = it->second;
-            return true;
-        }
-
-        void Add(std::string_view path, std::vector<std::byte> bytes)
-        {
-            Files[std::string(path)] = std::move(bytes);
-        }
-
-    private:
-        std::map<std::string, std::vector<std::byte>> Files;
-    };
-
-    AssetRecord MakeTextureRecord(std::string_view path)
+    AssetRecord MakeTextureRecord(std::string_view path,
+                                std::shared_ptr<const IAssetContent> content = nullptr)
     {
         return AssetRecord{
             .Type = AssetType::Texture,
             .SourceKind = AssetSourceKind::File,
             .Path = std::string(path),
-            .FilePath = std::string(path),
+            .Content = std::move(content),
         };
     }
 }
@@ -440,11 +421,8 @@ TEST(TextureAssetLoaderStex, SniffsContainerOverExtension)
     std::vector<std::byte> stexBytes;
     ASSERT_TRUE(WriteStexToBytes(fixture, stexBytes));
 
-    MemoryAssetSource source;
-    source.Add("asset://textures/dev/cooked.png", std::move(stexBytes));
-
     AssetStaging staging = loader.LoadStaged(
-        MakeTextureRecord("asset://textures/dev/cooked.png"), source, AssetPathsById{});
+        MakeTextureRecord("asset://textures/dev/cooked.png", MemoryContent(std::move(stexBytes))), AssetPathsById{});
     ASSERT_TRUE(staging.IsValid()) << staging.Error;
 
     const auto* texture = std::any_cast<TextureData>(&staging.Payload);
@@ -466,11 +444,8 @@ TEST(TextureAssetLoaderStex, CorruptStexFailsStagingWithError)
     ASSERT_TRUE(WriteStexToBytes(fixture, bytes));
     bytes.resize(bytes.size() / 2); // truncate past the header
 
-    MemoryAssetSource source;
-    source.Add("asset://textures/dev/torn.stex", std::move(bytes));
-
     AssetStaging staging = loader.LoadStaged(
-        MakeTextureRecord("asset://textures/dev/torn.stex"), source, AssetPathsById{});
+        MakeTextureRecord("asset://textures/dev/torn.stex", MemoryContent(std::move(bytes))), AssetPathsById{});
     EXPECT_FALSE(staging.IsValid());
     EXPECT_NE(staging.Error.find("stex"), std::string::npos);
 }
@@ -538,12 +513,11 @@ TEST(PngTextureImport, EndToEndThroughImportOnDemand)
     const AssetRecord* record = registry.FindByPath("asset://textures/dev/checker.png");
     ASSERT_NE(record, nullptr);
     EXPECT_EQ(record->Type, AssetType::Texture);
-    EXPECT_TRUE(record->FilePath.ends_with(".cooked/textures/dev/checker.png.stex"));
+    EXPECT_TRUE(LooseFileOf(*record).generic_string().ends_with(".cooked/textures/dev/checker.png.stex"));
 
     // The artifact is a well-formed usage-tagged .stex with a full mip chain.
-    FileAssetSource files;
     std::vector<std::byte> bytes;
-    ASSERT_TRUE(files.ReadBytes(record->FilePath, bytes));
+    ASSERT_TRUE(ReadAssetBytes(*record, bytes));
     ASSERT_TRUE(LooksLikeStex(bytes.data(), bytes.size()));
 
     TextureData texture;
@@ -583,9 +557,8 @@ TEST(PngTextureImport, SuffixedSourcesCookToTaggedFormats)
     const AssetRecord* record = registry.FindByPath("asset://textures/dev/wall_n.png");
     ASSERT_NE(record, nullptr);
 
-    FileAssetSource files;
     std::vector<std::byte> bytes;
-    ASSERT_TRUE(files.ReadBytes(record->FilePath, bytes));
+    ASSERT_TRUE(ReadAssetBytes(*record, bytes));
 
     TextureData texture;
     std::string error;
@@ -769,9 +742,8 @@ TEST(SvgTextureImport, VectorArtCooksToAnUncompressedMippedTexture)
     ASSERT_NE(record, nullptr);
     EXPECT_EQ(record->Type, AssetType::Texture);
 
-    FileAssetSource files;
     std::vector<std::byte> bytes;
-    ASSERT_TRUE(files.ReadBytes(record->FilePath, bytes));
+    ASSERT_TRUE(ReadAssetBytes(*record, bytes));
     TextureData texture;
     std::string error;
     ASSERT_TRUE(LoadStexFromBytes(bytes, texture, &error)) << error;

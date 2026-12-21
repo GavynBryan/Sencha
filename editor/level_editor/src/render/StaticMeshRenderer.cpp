@@ -33,10 +33,13 @@ const MeshGeometry* StaticMeshRenderer::GeometryFor(const std::string& assetPath
     MeshGeometry geometry; // empty on any failure, cached so we don't retry each frame
     if (Catalog != nullptr)
         if (const AssetRecord* record = Catalog->FindByPath(assetPath);
-            record != nullptr && !record->FilePath.empty())
+            record != nullptr && record->Content != nullptr)
         {
             std::string error;
-            if (!LoadMeshFromFile(record->FilePath, geometry, &error))
+            std::vector<std::byte> bytes;
+            if (!ReadAssetBytes(*record, bytes))
+                error = "its file could not be read";
+            if (!error.empty() || !LoadMeshFromBytes(bytes, geometry, &error))
                 Log->Error("could not read mesh '{}': {}", assetPath, error);
             PruneInvalidIndices(assetPath, geometry);
         }

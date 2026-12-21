@@ -1,3 +1,4 @@
+#include <core/assets/LooseFile.h>
 #include <assets/runtime/AssetPreloader.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
@@ -53,7 +54,7 @@ namespace
 
             AssetRecord record;
             record.Path = "asset://" + File.filename().generic_string();
-            record.FilePath = File.generic_string();
+            record.Content = LooseFile(File.generic_string());
             record.Type = type;
             record.SourceKind = AssetSourceKind::File;
             registry.Register(record);

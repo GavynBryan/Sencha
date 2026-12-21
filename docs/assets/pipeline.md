@@ -413,7 +413,7 @@ public:
 class SomeAssetLoader final : public IAssetStager
 {
 public:
-    AssetStaging LoadStaged(const AssetRecord& record, IAssetSource& source,
+    AssetStaging LoadStaged(const AssetRecord& record,
                             const AssetPathsById& current) override;
 
     // Owner thread, inside a drain commit. Insert into the cache, perform
@@ -583,7 +583,8 @@ scene edits) is out of scope — that is editor territory.
 
 ### I. Packaging — design the seam now, build nothing
 
-**Proposed-to-defer.**
+**Superseded** by `docs/plans/deployment-packaging.md`; the seam is now
+`IAssetContent` (`docs/assets/architecture.md`, "Asset content"). As first decided:
 
 `AssetRecord.FilePath` already separates virtual path from physical location,
 which is the entire seam a pack-file reader needs. The one act of discipline
