@@ -184,7 +184,7 @@ void main()
             hasShadow = true;
             filteredShadow = min(filteredShadow, shadowVisibility);
             float raw = SampleSpotShadowRaw(image.Light.ShadowIndex, inWorldPos,
-                LightImageShadowOffset(image, inWorldPos, geometricNormal));
+                LightImageNormalInTexels(image, inWorldPos, geometricNormal));
             rawShadow = min(rawShadow, mix(1.0, raw, clamp(frame.ShadowDarkness, 0.0, 1.0)));
         }
     }

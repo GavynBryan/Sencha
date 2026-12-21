@@ -64,9 +64,9 @@ namespace
 // light's range, within the light's own bounds.
 [[nodiscard]] Aabb3d ReachOf(const GpuLightImage& image, const ApertureFrame& aperture)
 {
-    const Vec3d light = PositionOf(image.Light);
-    const float range = image.Light.PositionRange.W;
-    const float spread = std::max(range / image.NormalDepth.W, 1.0f);
+    const Vec3d light = image.Position();
+    const float range = image.Range();
+    const float spread = std::max(range / image.DepthBehindAperture(), 1.0f);
     Aabb3d box = Aabb3d::Empty();
     for (const Vec3d& corner : CornersOf(aperture).Points)
     {
@@ -133,7 +133,7 @@ std::optional<LightImageCandidate> CarryLightThroughLink(RenderEntityKey key, co
     };
     if (shadow)
         candidate.Shadow = MakeLightImageShadowRequest(
-            ShadowSlotKeyOf(candidate.Key), *image, MakeLightImageRooms(way.Near, way.Far, way.Mapping), *shadow);
+            ShadowSlotKeyOf(candidate.Key), *image, MakeLightPassage(way.Near, way.Far, way.Mapping), *shadow);
     return candidate;
 }
 
@@ -176,7 +176,7 @@ void LightImageSelection::Select(std::span<const LightImageCandidate> candidates
     {
         const LightImageCandidate& candidate = candidates[chosen.Candidate];
         if (shadowRequests != nullptr && candidate.Shadow)
-            AskForShadow(*candidate.Shadow, lights.LightImageCount, chosen.Contribution, *shadowRequests);
+            AskForShadow(*candidate.Shadow, lights.LightImageCount, chosen.ShadowScore(), *shadowRequests);
         lights.LightImages[lights.LightImageCount++] = candidate.Image;
         HeldThisFrame.push_back(Held{ view, candidate.Key });
     }

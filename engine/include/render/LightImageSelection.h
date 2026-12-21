@@ -94,7 +94,8 @@ class LightImageSelection
 public:
     // Replaces the view's images with the best `budget`, at most kMaxLightImages, of the
     // candidates that can light something in it. `view` is its path, empty for the main view.
-    // Appends to `shadowRequests` what those images ask, each LightIndex the image's place in `lights`.
+    // Appends to `shadowRequests` what those images ask, each LightIndex the image's place in `lights` and each
+    // Score what its shadow is worth to this view.
     void Select(std::span<const LightImageCandidate> candidates, const StoragePartitionSet& partitions,
                 const CameraRenderData& camera, LinkedViewPath view, std::uint32_t budget, RenderLightSet& lights,
                 std::vector<SpotShadowRequest>* shadowRequests = nullptr);
@@ -110,6 +111,9 @@ private:
         float LitArea = 0.0f;
         float Contribution = 0.0f;
         bool HeldLastFrame = false;
+
+        // How much of the view a missing shadow could spoil: the light's weight times the screen it lights.
+        [[nodiscard]] float ShadowScore() const { return LitArea * Contribution; }
     };
     struct Held
     {

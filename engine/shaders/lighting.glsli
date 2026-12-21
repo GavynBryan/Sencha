@@ -33,19 +33,20 @@ float ResolveSingleShadowVisibility(
 }
 
 #ifdef MESH_LIGHT_IMAGES
-// An image's one map looks through its aperture, whatever the type of its light, and where the aperture is close
-// it opens wide: the offset is as many texels as the filter reaches, measured at the surface's own depth and
-// not at the light's range. The C++ twin of the reach is SpotShadowFilterReach.
-vec3 LightImageShadowOffset(GpuLightImage image, vec3 worldPosition, vec3 geometricNormal)
+// The normal scaled to the receiver's offset in texels, which the sampler multiplies by the texel's size: as many
+// as the filter reaches, measured at the surface's own depth, not at the light's range, since an image's map opens
+// wide where its aperture is close. The C++ twin of the reach is SpotShadowFilterReach.
+vec3 LightImageNormalInTexels(GpuLightImage image, vec3 worldPosition, vec3 geometricNormal)
 {
     float forward = dot(image.NormalDepth.xyz, worldPosition - image.Light.PositionRange.xyz);
     float filterReach = 1.5 * frame.SpotShadows[image.Light.ShadowIndex].SamplingParams.y + 1.0;
     return geometricNormal * (filterReach * forward / max(image.Light.PositionRange.w, 1e-4));
 }
 
-// None past three degrees behind the light's horizon: such a face is in its own solid's shadow, but the offset
-// carries its samples out past the solid's edge, where the map's texels read as bright stripes.
-float LightImageShareOnFace(GpuLightImage image, vec3 worldPosition, vec3 geometricNormal)
+// Zero for a face turned from the light, past three degrees behind its horizon: such a face is in its own solid's
+// shadow, but the offset carries its samples out past the solid's edge, where the map's texels read as bright
+// stripes. One for a face towards it.
+float LightImageFacingShare(GpuLightImage image, vec3 worldPosition, vec3 geometricNormal)
 {
     const float kFadeCosine = 0.05;
     vec3 lightDirection = normalize(image.Light.PositionRange.xyz - worldPosition);
@@ -56,9 +57,9 @@ float ResolveLightImageShadowVisibility(GpuLightImage image, vec3 worldPosition,
 {
     if (pushData.ReceiveShadows == 0u || image.Light.ShadowIndex >= frame.SpotShadowCount)
         return 1.0;
-    float visibility = LightImageShareOnFace(image, worldPosition, geometricNormal)
+    float visibility = LightImageFacingShare(image, worldPosition, geometricNormal)
                      * SampleSpotShadowFiltered(image.Light.ShadowIndex, worldPosition,
-                                                LightImageShadowOffset(image, worldPosition, geometricNormal));
+                                                LightImageNormalInTexels(image, worldPosition, geometricNormal));
     return mix(1.0, visibility, clamp(frame.ShadowDarkness, 0.0, 1.0));
 }
 #endif

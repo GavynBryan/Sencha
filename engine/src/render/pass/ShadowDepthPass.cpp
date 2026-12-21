@@ -8,6 +8,7 @@
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <math/geometry/3d/Frustum.h>
+#include <render/LightImageCasters.h>
 #include <render/ShadowDrawOrder.h>
 #include <shaders/kShadowDepthFragClipDiscardSpv.h>
 #include <shaders/kShadowDepthFragSpv.h>

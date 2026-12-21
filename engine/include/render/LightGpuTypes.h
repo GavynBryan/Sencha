@@ -65,6 +65,14 @@ struct GpuLightImage
     // stands along each.
     Vec4 Across;
     Vec4 Up;
+
+    [[nodiscard]] Vec<3> Position() const
+    {
+        return Vec<3>(Light.PositionRange.X, Light.PositionRange.Y, Light.PositionRange.Z);
+    }
+    [[nodiscard]] float Range() const { return Light.PositionRange.W; }
+    [[nodiscard]] Vec<3> ApertureNormal() const { return Vec<3>(NormalDepth.X, NormalDepth.Y, NormalDepth.Z); }
+    [[nodiscard]] float DepthBehindAperture() const { return NormalDepth.W; }
 };
 
 static_assert(sizeof(GpuLightImage) == 112);

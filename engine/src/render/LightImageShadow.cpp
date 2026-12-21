@@ -5,11 +5,13 @@
 #include <render/LightSelection.h>
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 
 namespace
 {
-// Metres aside for each metre forward, between which light passes the aperture along one of its axes.
+// The slopes, in metres aside for each metre forward, from Low to High, of the light that passes the aperture
+// along one of its axes.
 struct SlopeRange
 {
     float Low = 0.0f;
@@ -28,7 +30,9 @@ struct SlopeRange
 [[nodiscard]] SlopeRange SlopesAlong(const Vec4& axis, float depth)
 {
     const float halfExtent = 1.0f / Xyz(axis).Magnitude();
-    return SlopeRange{ (-axis.W - 1.0f) * halfExtent / depth, (-axis.W + 1.0f) * halfExtent / depth };
+    const float lightPlaceInHalfExtents = axis.W;
+    return SlopeRange{ (-lightPlaceInHalfExtents - 1.0f) * halfExtent / depth,
+                       (-lightPlaceInHalfExtents + 1.0f) * halfExtent / depth };
 }
 
 [[nodiscard]] Vec4 AxisOfSlopes(const Vec3d& unitAxis, const SlopeRange& slopes, float depth)
@@ -53,20 +57,24 @@ struct SlopeRange
 // Wider by the rim, in texels of the smallest tile, that the filter and the receiver's offset reach past the
 // edge. The offset is measured in texels of the widest axis, and what of it is towards the light's plane moves
 // a surface on a steep ray aside too.
-[[nodiscard]] SlopeRange WidenedForFilter(const SlopeRange& slopes, float widestHalf,
-                                          const LightShadowSettings& settings)
+[[nodiscard]] SlopeRange WidenedByFilterRim(const SlopeRange& slopes, float widestHalfSlope,
+                                            const LightShadowSettings& settings)
 {
-    constexpr float kSmallestTile = static_cast<float>(kSpotShadowMinTileExtent - 2u * kSpotShadowGuardTexels);
-    constexpr float kWidestRim = kSmallestTile / 8.0f;
-    const float filter = SpotShadowFilterReach(settings.FilterTexels);
-    const float steepest = std::max(std::abs(slopes.Low), std::abs(slopes.High));
-    const float offsetTexels = filter * settings.BiasScale;
-    const float offsetPerDepth = offsetTexels * 2.0f * widestHalf / (kSmallestTile - 2.0f * kWidestRim);
-    const float offset = offsetTexels * std::hypot(1.0f, steepest) * widestHalf / slopes.HalfWidth()
-                       / (1.0f - std::min(offsetPerDepth, 0.5f));
-    const float rim = std::min(filter + offset + 1.0f, kWidestRim);
-    const float half = slopes.HalfWidth() * kSmallestTile / (kSmallestTile - 2.0f * rim);
-    return SlopeRange{ slopes.Middle() - half, slopes.Middle() + half };
+    constexpr float kWidestRimTexels = kSmallestShadowTileInnerTexels / 8.0f;
+    const float filterReachTexels = SpotShadowFilterReach(settings.FilterTexels);
+    const float steepestSlope = std::max(std::abs(slopes.Low), std::abs(slopes.High));
+    const float offsetTexels = filterReachTexels * settings.BiasScale;
+    const float offsetSlopes =
+        offsetTexels * 2.0f * widestHalfSlope / (kSmallestShadowTileInnerTexels - 2.0f * kWidestRimTexels);
+    // Widening the window to hold the offset widens the texels that measure it: a series, summed with its ratio
+    // held to a half.
+    const float texelGrowthRatio = std::min(offsetSlopes, 0.5f);
+    const float offsetOnThisAxisTexels = offsetTexels * std::hypot(1.0f, steepestSlope) * widestHalfSlope
+                                       / slopes.HalfWidth() / (1.0f - texelGrowthRatio);
+    const float rimTexels = std::min(filterReachTexels + offsetOnThisAxisTexels + 1.0f, kWidestRimTexels);
+    const float halfSlope =
+        slopes.HalfWidth() * kSmallestShadowTileInnerTexels / (kSmallestShadowTileInnerTexels - 2.0f * rimTexels);
+    return SlopeRange{ slopes.Middle() - halfSlope, slopes.Middle() + halfSlope };
 }
 
 // Near enough to take in casters between the light and the near aperture, which stand within `depth` of the light.
@@ -79,8 +87,8 @@ struct SlopeRange
 
 [[nodiscard]] Mat4 ViewAlongNormal(const GpuLightImage& image)
 {
-    const Vec3d light = Xyz(image.Light.PositionRange);
-    const Vec3d rows[3] = { Xyz(image.Across).Normalized(), Xyz(image.Up).Normalized(), -Xyz(image.NormalDepth) };
+    const Vec3d light = image.Position();
+    const Vec3d rows[3] = { Xyz(image.Across).Normalized(), Xyz(image.Up).Normalized(), -image.ApertureNormal() };
     Mat4 view = Mat4::Identity();
     for (int row = 0; row < 3; ++row)
     {
@@ -90,6 +98,19 @@ struct SlopeRange
         view[row][3] = -rows[row].Dot(light);
     }
     return view;
+}
+
+[[maybe_unused]] [[nodiscard]] bool HoldsNoSteepLight(const GpuLightImage& image)
+{
+    constexpr float kRoundingAllowance = 1.001f;
+    for (const Vec4* axis : { &image.Across, &image.Up })
+    {
+        const SlopeRange slopes = SlopesAlong(*axis, image.DepthBehindAperture());
+        if (std::abs(slopes.Low) > kSteepestShadowedImageSlope * kRoundingAllowance
+            || std::abs(slopes.High) > kSteepestShadowedImageSlope * kRoundingAllowance)
+            return false;
+    }
+    return true;
 }
 
 template <typename Light>
@@ -118,20 +139,22 @@ std::optional<LightShadowSettings> LightShadowSettingsOf(const SpotLightComponen
 std::optional<GpuLightImage> WithoutSteepLight(const GpuLightImage& image)
 {
     GpuLightImage kept = image;
-    if (!DropSteepLight(kept.Across, image.NormalDepth.W) || !DropSteepLight(kept.Up, image.NormalDepth.W))
+    const float depth = image.DepthBehindAperture();
+    if (!DropSteepLight(kept.Across, depth) || !DropSteepLight(kept.Up, depth))
         return std::nullopt;
     return kept;
 }
 
 SpotShadowView MakeLightImageShadowView(const GpuLightImage& image, const LightShadowSettings& settings)
 {
-    const float depth = image.NormalDepth.W;
-    const float range = image.Light.PositionRange.W;
+    assert(HoldsNoSteepLight(image));
+    const float depth = image.DepthBehindAperture();
+    const float range = image.Range();
     const SlopeRange openAcross = SlopesAlong(image.Across, depth);
     const SlopeRange openUp = SlopesAlong(image.Up, depth);
     const float widestHalf = std::max(openAcross.HalfWidth(), openUp.HalfWidth());
-    const SlopeRange across = WidenedForFilter(openAcross, widestHalf, settings);
-    const SlopeRange up = WidenedForFilter(openUp, widestHalf, settings);
+    const SlopeRange across = WidenedByFilterRim(openAcross, widestHalf, settings);
+    const SlopeRange up = WidenedByFilterRim(openUp, widestHalf, settings);
     const float widest = 2.0f * std::max(across.HalfWidth(), up.HalfWidth());
 
     SpotShadowView view;
@@ -144,14 +167,11 @@ SpotShadowView MakeLightImageShadowView(const GpuLightImage& image, const LightS
 }
 
 SpotShadowRequest MakeLightImageShadowRequest(RenderEntityKey key, const GpuLightImage& image,
-                                              const LightImageRooms& rooms, const LightShadowSettings& settings)
+                                              const LightPassage& passage, const LightShadowSettings& settings)
 {
     const SpotShadowView view = MakeLightImageShadowView(image, settings);
     std::uint64_t state = HashSpotShadowState(view, settings.TileSize);
-    HashFnv1aValue(state, rooms.Mapping.Position);
-    HashFnv1aValue(state, rooms.Mapping.Rotation);
-    HashFnv1aValue(state, rooms.FrontOfNear);
-    HashFnv1aValue(state, rooms.FrontOfFar);
+    HashLightPassage(state, passage);
     return SpotShadowRequest{
         .Key = key,
         .TileSize = settings.TileSize,
@@ -159,7 +179,7 @@ SpotShadowRequest MakeLightImageShadowRequest(RenderEntityKey key, const GpuLigh
         .StateHash = state,
         .ViewProjection = view.ViewProjection,
         .SamplingParams = view.SamplingParams,
-        .Bounds = Sphere(Xyz(image.Light.PositionRange), image.Light.PositionRange.W),
-        .CarriedThrough = rooms,
+        .Bounds = Sphere(image.Position(), image.Range()),
+        .CarriedThrough = passage,
     };
 }

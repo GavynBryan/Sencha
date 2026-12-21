@@ -12,6 +12,7 @@
 #include <render/PointLightComponent.h>
 #include <render/SpotLightComponent.h>
 #include <render/StaticMeshComponent.h>
+#include <render/ViewShadowRequests.h>
 #include <render/extract/LightImageExtraction.h>
 #include <render/extract/RenderViewExtraction.h>
 #include <render/pass/MeshForwardPass.h>
@@ -29,6 +30,7 @@
 #include <array>
 #include <cstring>
 #include <random>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -751,4 +753,57 @@ TEST(LightImageRank, EqualImagesGoToLastFramesThenToTheLowerLinkWhateverTheirOrd
     EXPECT_EQ(red(held, std::array{ low, high }), 0.25f) << "it held the slot";
     (void)held.Selection.FinishFrame();
     EXPECT_EQ(red(held, std::array{ low, high }), 1.0f) << "a frame without it forgets";
+}
+
+namespace
+{
+// A shadow-casting image whose reach is `reach`, of a light `intensity` bright, carried by link `link`.
+LightImageCandidate ShadowedImage(std::uint32_t entity, std::uint64_t link, float intensity, const Aabb3d& reach)
+{
+    LightImageWay way = Way(kRoomEnd, kHallEnd);
+    way.Link = LinkId{ link };
+    LightImageCandidate candidate = *CarryLightThroughLink(
+        RenderEntityKey{ .Entity = EntityId{ entity, 1 } },
+        MakePointGpuLight(kInFrontOfRoomEnd, PointOf(10.0f, intensity)), way, LightShadowSettings{});
+    candidate.Reach = reach;
+    return candidate;
+}
+
+// The entities of the images that keep their shadow when only one may, out of what the main view's selection asked.
+std::vector<std::uint32_t> ImagesKeptTheirShadow(std::span<const LightImageCandidate> candidates,
+                                                 std::uint32_t maxShadowed)
+{
+    Ranking rank;
+    RenderViewFrame main;
+    rank.Selection.Select(candidates, rank.Partitions, rank.Camera, {}, kMaxLightImages, main.Lights,
+                          &main.LightImageShadowRequests);
+    ViewShadowRequests requests;
+    requests.Merge(main, {}, maxShadowed);
+    std::vector<std::uint32_t> kept;
+    for (const SpotShadowRequest& request : requests.LightImages())
+        kept.push_back(request.Key.Entity.Index);
+    return kept;
+}
+} // namespace
+
+// docs/renderer/linked-lights.md, "Choosing": a shadow is worth the light and the screen it lights.
+TEST(LightImageRank, AShadowGoesToTheImageThatLightsMoreOfTheViewNotTheBrighterLight)
+{
+    const Vec3d ahead{ 40.0f, 1.5f, -2.0f };
+    const Aabb3d fillsTheView(ahead - Vec3d{ 30.0f, 30.0f, 0.5f }, ahead + Vec3d{ 30.0f, 30.0f, 0.5f });
+    const Aabb3d aSliver(ahead - Vec3d{ 0.05f, 0.05f, 0.05f }, ahead + Vec3d{ 0.05f, 0.05f, 0.05f });
+    const std::array filling{ ShadowedImage(1, 1, 1.0f, fillsTheView), ShadowedImage(2, 2, 50.0f, aSliver) };
+    EXPECT_EQ(ImagesKeptTheirShadow(filling, 1), std::vector<std::uint32_t>{ 1 });
+    const std::array reversed{ filling[1], filling[0] };
+    EXPECT_EQ(ImagesKeptTheirShadow(reversed, 1), std::vector<std::uint32_t>{ 1 });
+}
+
+TEST(LightImageRank, ImagesWorthTheSameShadowAreToldApartByTheirKeyWhateverTheirOrder)
+{
+    const Vec3d ahead{ 40.0f, 1.5f, -2.0f };
+    const Aabb3d reach(ahead - Vec3d{ 1.0f, 1.0f, 0.5f }, ahead + Vec3d{ 1.0f, 1.0f, 0.5f });
+    const std::array twins{ ShadowedImage(7, 1, 3.0f, reach), ShadowedImage(4, 1, 3.0f, reach) };
+    const std::array swapped{ twins[1], twins[0] };
+    EXPECT_EQ(ImagesKeptTheirShadow(twins, 1), ImagesKeptTheirShadow(swapped, 1));
+    EXPECT_EQ(ImagesKeptTheirShadow(twins, 1).size(), 1u);
 }

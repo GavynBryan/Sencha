@@ -4,6 +4,7 @@
 #include <render/LightImageCasters.h>
 #include <render/LightImageShadow.h>
 #include <render/LinkedViewCamera.h>
+#include <render/OpeningCut.h>
 #include <render/SpotLightComponent.h>
 
 #include <gtest/gtest.h>
@@ -111,10 +112,9 @@ TEST(LightImageShadowView, HoldsTheOpeningAndEveryPointTheImageLights)
     EXPECT_GT(lit, 500);
 }
 
-// LightImageShadowOffset moves the sample; past the map's edge it would read as lit.
+// LightImageNormalInTexels moves the sample; past the map's edge it would read as lit.
 TEST(LightImageShadowView, TheRimHoldsAllTheFilterReadsOfASurfaceAtTheEdge)
 {
-    constexpr float kSmallestTile = static_cast<float>(kSpotShadowMinTileExtent - 2u * kSpotShadowGuardTexels);
     std::mt19937 random(7);
     std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
     for (const auto& [softness, depth] : { std::pair{ 1.0f, 3.3f }, { 4.0f, 3.3f }, { 1.0f, 0.2f }, { 0.5f, 0.2f } })
@@ -124,7 +124,8 @@ TEST(LightImageShadowView, TheRimHoldsAllTheFilterReadsOfASurfaceAtTheEdge)
         const GpuLightImage image = ImageAt(kHallEnd, light);
         const SpotShadowView view = MakeLightImageShadowView(image, settings);
         const float reach = SpotShadowFilterReach(softness);
-        const float texelAtRange = view.SamplingParams.X * static_cast<float>(kSpotShadowInnerExtent) / kSmallestTile;
+        const float texelAtRange =
+            view.SamplingParams.X * static_cast<float>(kSpotShadowInnerExtent) / kSmallestShadowTileInnerTexels;
         for (int point = 0; point < 2000; ++point)
         {
             const Vec3d edge = kHallEnd.Origin + kHallEnd.Right * 1.0f + kHallEnd.Up * (1.5f * unit(random));
@@ -135,7 +136,7 @@ TEST(LightImageShadowView, TheRimHoldsAllTheFilterReadsOfASurfaceAtTheEdge)
             const float forward = (surface - light).Dot(kHallEnd.Normal);
             const Placed at = Project(view.ViewProjection,
                                       surface + normal * (reach * texelAtRange * forward / 10.0f));
-            const float read = 2.0f * reach / kSmallestTile;
+            const float read = 2.0f * reach / kSmallestShadowTileInnerTexels;
             ASSERT_LE(std::abs(at.Ndc.X) + read, 1.0f) << "softness " << softness << ", depth " << depth;
             ASSERT_LE(std::abs(at.Ndc.Y) + read, 1.0f) << "softness " << softness << ", depth " << depth;
         }
@@ -279,6 +280,33 @@ TEST(LightImageCasters, OneReachingThroughAnOpeningIsCutThere)
     EXPECT_LT(inHall[0].ClipPlane->SignedDistanceTo(kHallEnd.Origin - kHallEnd.Normal * 0.2f), 0.0f);
 }
 
+// The plane the carried half is cut at is the entry opening's, carried through the mapping: it must still stand
+// off the exit opening's plane, behind it, by about the clearance, where the numbers are thousands of metres big.
+TEST(LightImageCasters, TheCutAtTheEntryOpeningHoldsFarFromTheOrigin)
+{
+    for (const float fromOrigin : { 200.0f, 5000.0f })
+    {
+        const ApertureFrame entry = MakeApertureFrame(
+            Pose(Vec3d{ fromOrigin, 3.0f, -0.7f * fromOrigin }, 30.0f, 0.0f), Vec2d{ 1.0f, 1.5f });
+        const ApertureFrame exit = MakeApertureFrame(
+            Pose(Vec3d{ -0.6f * fromOrigin, 5.0f, fromOrigin }, 200.0f, 10.0f), Vec2d{ 1.0f, 1.5f });
+        const LightPassage passage = MakeLightPassage(entry, exit, ApertureMapping(entry, exit));
+        const GpuLightImage image = ImageAt(exit, exit.Origin - exit.Normal * 1.0f);
+        const SpotShadowView view = MakeLightImageShadowView(image, {});
+
+        ShadowCasterSet all;
+        all.Items.emplace_back().WorldBounds = Box(entry.Origin, kCrate);
+        ShadowCasterSet gathered;
+        LightImageCasterFilter(view.ViewProjection, passage).Gather(all, gathered);
+        ASSERT_EQ(gathered.Items.size(), 1u) << fromOrigin;
+        ASSERT_TRUE(gathered.Items[0].ClipPlane.has_value());
+        const float clearance = MakeOpeningCut(exit).NormalAndHalfThickness.W;
+        const float behindExit = gathered.Items[0].ClipPlane->SignedDistanceTo(exit.Origin);
+        EXPECT_LT(behindExit, 0.0f) << fromOrigin;
+        EXPECT_GT(behindExit, -2.0f * clearance) << fromOrigin;
+    }
+}
+
 TEST(LightImageCasters, AHalfAlreadyCutIsCarriedWithItsCut)
 {
     ShadowCasterSet all;
@@ -291,7 +319,7 @@ TEST(LightImageCasters, AHalfAlreadyCutIsCarriedWithItsCut)
     LightImageCasterFilter(shadow.ViewProjection, *shadow.CarriedThrough).Gather(all, gathered);
     ASSERT_EQ(gathered.Items.size(), 1u);
     ASSERT_TRUE(gathered.Items[0].ClipPlane.has_value());
-    const Transform3f& mapping = shadow.CarriedThrough->Mapping;
+    const Transform3f& mapping = shadow.CarriedThrough->LightsRoomToLitRoom;
     EXPECT_NEAR(gathered.Items[0].ClipPlane->SignedDistanceTo(mapping.TransformPoint(at + kRoomEnd.Right * 0.3f)), 0.3f,
                 1.0e-4f);
 }
