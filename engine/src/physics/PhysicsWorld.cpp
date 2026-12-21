@@ -276,12 +276,20 @@ struct Resting
     std::optional<JPH::AABox> Within{};
 };
 
+// Valid until the next box is looked in.
+std::span<const JPH::BodyID> BodiesInBox(PhysicsWorldImpl& impl, const JPH::AABox& box,
+                                         const JPH::ObjectLayerFilter& layers)
+{
+    impl.InBox.Reset();
+    impl.System.GetBroadPhaseQuery().CollideAABox(box, impl.InBox, {}, layers);
+    return { impl.InBox.mHits.data(), impl.InBox.mHits.size() };
+}
+
 void WakeWithin(PhysicsWorldImpl& impl, JPH::AABox bounds)
 {
     bounds.ExpandBy(JPH::Vec3::sReplicate(0.1f));
-    impl.Waking.Reset();
-    impl.System.GetBroadPhaseQuery().CollideAABox(bounds, impl.Waking);
-    impl.System.GetBodyInterface().ActivateBodies(impl.Waking.mHits.data(), static_cast<int>(impl.Waking.mHits.size()));
+    const std::span<const JPH::BodyID> found = BodiesInBox(impl, bounds, JPH::ObjectLayerFilter{});
+    impl.System.GetBodyInterface().ActivateBodies(found.data(), static_cast<int>(found.size()));
 }
 
 void Wake(PhysicsWorldImpl& impl, const Resting& resting)
@@ -379,7 +387,7 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     if (!id.IsInvalid() && desc.IsTrigger && desc.Layer == CollisionLayer::Trigger)
         ++Impl->SensorCount;
     if (!id.IsInvalid() && desc.Layer == CollisionLayer::LocalCollision)
-        Impl->PairFilters.AddLocalSet(FromJph(id));
+        Impl->PairFilters.AddLocalSet(FromJph(id), desc.Opening);
     if (!id.IsInvalid() && desc.Motion != BodyMotion::Static && !desc.IsTrigger)
         Impl->SensorActivators.push_back({ FromJph(id), desc.Position });
     if (!id.IsInvalid() && !desc.TriangleSources.empty())
@@ -431,6 +439,11 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     Impl->TriangleSources.erase(id.Value);
     Impl->Contacts.SetReports(id, false);
     Wake(*Impl, resting);
+}
+
+bool PhysicsWorld::IsConstrained(PhysicsBodyId id) const
+{
+    return std::ranges::any_of(Impl->Constraints, [id](const ConstraintSlot& slot) { return Constrains(slot, id); });
 }
 
 BodyTransform PhysicsWorld::GetBodyTransform(PhysicsBodyId id) const
@@ -821,6 +834,12 @@ public:
     bool ShouldCollide(JPH::ObjectLayer layer) const override { return layer == PhysicsObjectLayers::Static; }
 };
 
+class MovingLayersOnly final : public JPH::ObjectLayerFilter
+{
+public:
+    bool ShouldCollide(JPH::ObjectLayer layer) const override { return IsMovingLayer(layer); }
+};
+
 class SolidBodiesOnly final : public JPH::BodyFilter
 {
 public:
@@ -838,6 +857,16 @@ void PhysicsWorld::TrackStaticChanges(bool track)
 std::vector<Aabb3d> PhysicsWorld::TakeStaticChanges()
 {
     return std::exchange(Impl->StaticChanges, {});
+}
+
+void PhysicsWorld::CollectDynamicBodies(const Aabb3d& box, std::vector<PhysicsBodyId>& out)
+{
+    const JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
+    const JPH::AABox region = ToJph(box);
+    const MovingLayersOnly moving;
+    for (const JPH::BodyID id : BodiesInBox(*Impl, region, moving))
+        if (bodies.GetMotionType(id) == JPH::EMotionType::Dynamic)
+            out.push_back(FromJph(id));
 }
 
 void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, const Vec3d& origin, SourcedTriangles& out) const

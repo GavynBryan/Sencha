@@ -1,6 +1,7 @@
 #include <world/WorldComponentRegistration.h>
 
 #include <world/relocation/RelocationRules.h>
+#include <world/transform/DerivedTransform.h>
 
 namespace
 {
@@ -13,9 +14,13 @@ namespace
             local->Value = frame.MapPose(local->Value);
     }
 
-    void MapWorldPose(WorldTransform& placed, const RelocationFrame& frame)
+    // Composed and not mapped: a body just stepped has moved since its world pose was propagated.
+    // After the rule above, as the root's local pose is in world space.
+    void FollowLocalPose(void*, World& world, EntityId entity, const RelocationFrame& frame)
     {
-        placed.Value = frame.MapPose(placed.Value);
+        WorldTransform& placed = *world.TryGet<WorldTransform>(entity);
+        placed.Value = world.TryGet<LocalTransform>(entity) != nullptr ? ComposeWorldTransform(world, entity)
+                                                                       : frame.MapPose(placed.Value);
     }
 
     // The root leaves the link along it. A descendant keeps its place about the root, which
@@ -41,7 +46,6 @@ namespace
 void RegisterWorldRelocation(World& world)
 {
     SetRelocationRule<LocalTransform>(world, RelocationRuleKind::Maps, &MapRootPose);
-    SetRelocationRule<WorldTransform>(world, RelocationRuleKind::Maps,
-                                      &RelocateValue<WorldTransform, &MapWorldPose>);
+    SetRelocationRule<WorldTransform>(world, RelocationRuleKind::Maps, &FollowLocalPose);
     SetRelocationRule<WorldTransformHistory>(world, RelocationRuleKind::Maps, &CarryHistory);
 }

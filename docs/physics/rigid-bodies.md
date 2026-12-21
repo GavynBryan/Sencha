@@ -406,7 +406,8 @@ the same `StaticCollisionSource` a character's move and a query name.
 
 - **At a set** a body meets that set, and neither the level's static bodies nor any other
   set. A source that names no set, or a body that is not one, meets no static geometry at
-  all. Moving bodies, characters, queries and sensors meet the body as before.
+  all. Moving bodies, characters, queries and sensors meet the body as before, but for the
+  part of it behind the set's `BodyDesc::Opening`.
 - **At once.** A change acts in the next step, whether the body is moving, at rest or
   asleep, because it wakes the body. Asking for what already holds wakes nothing. The
   contact with what it stood on ends and one with what it now stands on begins.

@@ -22,6 +22,19 @@ do the work and delete the entry.
   consumer needs bounded motion-segment observation at the backend movement
   boundary, retaining the same Jolt world and overlap lifecycle.
 
+## Rays that strike the part of a body through an opening
+
+- **What:** a body halfway through an aperture has its far half behind the aperture's plane.
+  Moving bodies and characters in the room behind that wall pass through it. Rays, sweeps and
+  overlaps made there strike it, and those made on the far side do not.
+- **Where:** `PhysicsQueries`, through `MetBodyFilter` in
+  `engine/src/physics/StaticCollisionFilter.h`; the rule for bodies is
+  `BodyPairFilters::ReachesThroughItsOpening`.
+- **Impact:** a shot fired behind a thin wall can hit a crate that is halfway through a portal
+  on its other side.
+- **Trigger:** contacts through an opening, which need the far half to be found on the far
+  side (`docs/plans/spatial-portals/04-crossing-entities-and-rigid-bodies.md`, Stage 11).
+
 ## A character's collision profile at a link's exit
 
 - **What:** `CharacterHasRoomAt` asks whether a character fits at a link's exit with a query

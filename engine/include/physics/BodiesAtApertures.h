@@ -1,0 +1,117 @@
+#pragma once
+
+#include <ecs/EntityId.h>
+#include <math/Vec.h>
+#include <math/geometry/3d/ApertureFrame.h>
+#include <physics/LocalCollisionSets.h>
+#include <physics/PhysicsTypes.h>
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+class PhysicsWorld;
+class World;
+
+struct KeyedAperture
+{
+    LocalCollisionKey Key{};
+    ApertureFrame Frame{};
+};
+
+// Where one step took the centre of mass of a body near an aperture.
+struct BodySweep
+{
+    EntityId Entity{};
+    PhysicsBodyId Body{};
+    Vec3d From = Vec3d::Zero();
+    Vec3d To = Vec3d::Zero();
+    // The aperture whose opening it stands in.
+    std::optional<LocalCollisionKey> At{};
+};
+
+// Whether the aperture refuses the entity for a reason every machine works out alike.
+using BodyApertureClosedFn = bool (*)(const World& world, EntityId entity, LocalCollisionKey aperture);
+
+// Which static collision each dynamic body near an aperture meets, and where each step took it,
+// for whoever decides what crosses (docs/physics/local-collision.md, "Who meets a set"). Only a
+// body that nothing holds has an opening: one on a joint, driven, carried or under a parent meets
+// the level.
+class BodiesAtApertures
+{
+public:
+    // How near the plane a body stands when it is given the opening, so that one struck in the
+    // step finds it open: a 60 Hz tick at 30 m/s.
+    static constexpr float Ahead = 0.5f;
+
+    BodiesAtApertures(PhysicsWorld& physics, LocalCollisionSets& sets);
+
+    // The apertures looked at from the next step on. None costs nothing.
+    void Watch(std::vector<KeyedAperture> apertures) { Watched = std::move(apertures); }
+    [[nodiscard]] bool WatchesAny() const { return !Watched.empty() || !Standing.empty(); }
+    // None set, every aperture is open.
+    void SetClosedTo(BodyApertureClosedFn closed) { ClosedTo = closed; }
+
+    // After LocalCollisionSets::BuildPending. Puts a body whose opening is gone in front of the
+    // plane it stood in.
+    void BeforeStep(World& world, float dt);
+    void AfterStep();
+
+    // What the last step did, in entity order. Emptied by the next.
+    [[nodiscard]] std::span<const BodySweep> Sweeps() const { return Swept; }
+    // The body was carried through a link, out of `exit`, whose opening it stands in even if that
+    // lets nothing in.
+    void CameOutOf(EntityId entity, const KeyedAperture& exit);
+    // Moves the body straight out until its centre is in front of the plane, and takes the part of
+    // its velocity that goes into it.
+    void HoldInFront(World& world, const BodySweep& body, const ApertureFrame& frame);
+
+    [[nodiscard]] std::uint64_t PutInFront() const { return PutInFront_; }
+
+private:
+    // A body in an opening.
+    struct Stand
+    {
+        EntityId Entity{};
+        PhysicsBodyId Body{};
+        KeyedAperture Aperture{};
+        bool CameOut = false;
+    };
+
+    struct Candidate
+    {
+        EntityId Entity{};
+        PhysicsBodyId Body{};
+        // Held by nothing, so it may stand in an opening.
+        bool Free = false;
+    };
+
+    void Gather(const World& world);
+    [[nodiscard]] Vec3d TravelOf(const World& world, PhysicsBodyId body, float dt) const;
+    [[nodiscard]] LocalCollisionMotion MotionOf(const World& world, PhysicsBodyId body, float dt) const;
+    [[nodiscard]] const ApertureFrame* FrameOf(LocalCollisionKey key) const;
+    [[nodiscard]] const Stand* FindStand(EntityId entity) const;
+    [[nodiscard]] bool IsOpenTo(const World& world, EntityId entity, LocalCollisionKey at) const;
+    [[nodiscard]] std::optional<LocalCollisionKey> ApertureFor(const World& world, const Candidate& candidate,
+                                                               const LocalCollisionMotion& motion, float dt) const;
+    [[nodiscard]] LocalCollisionChoice Choose(const World& world, const Candidate& candidate,
+                                              const LocalCollisionMotion& motion, float dt) const;
+    [[nodiscard]] bool StillStands(const Stand& stand, const LocalCollisionMotion& motion,
+                                   const LocalCollisionChoice& choice) const;
+    void AskForReach(const World& world, float dt);
+    void Settle(World& world, const Candidate& candidate, float dt);
+    void Leave(World& world, const Candidate& candidate, ApertureFrame frame);
+    void MoveOut(World& world, const Candidate& candidate, const ApertureFrame& frame, float distance);
+
+    PhysicsWorld& Physics;
+    LocalCollisionSets& Sets;
+    BodyApertureClosedFn ClosedTo = nullptr;
+    std::vector<KeyedAperture> Watched;
+    std::vector<Stand> Standing;
+    std::vector<Candidate> Near; // in entity order
+    std::vector<PhysicsBodyId> Found;
+    std::vector<BodySweep> Swept;
+    std::uint64_t PutInFront_ = 0;
+};

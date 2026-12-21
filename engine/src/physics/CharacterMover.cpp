@@ -153,7 +153,8 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     const JPH::DefaultBroadPhaseLayerFilter broadPhase =
         system.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character);
     const StaticCollisionLayerFilter layers(characterLayers, request.StaticCollision);
-    const MetByBodyFilter bodies(request.StaticCollision, Impl->Collision, Impl->Scene->PairFilters, Impl->Body());
+    const MetByBodyFilter bodies(request.StaticCollision, Impl->Collision, Impl->Scene->PairFilters, Impl->Body(),
+                                 FromJphR(character.GetPosition()));
 
     character.SetUp(ToJph(up));
     if (std::exchange(Impl->Placed, false))

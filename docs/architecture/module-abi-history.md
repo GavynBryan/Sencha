@@ -3383,6 +3383,14 @@ the latest pushes rather than rings that spread. `FluidRippleMap` is 32 m and 51
 
 ## v158
 
+Dynamic bodies cross links. `PhysicsStepSystem` gains a `BodiesAtApertures` and `LinkTraversalSystem::Services`
+a pointer to it, so both change size, and so does `BodyDesc`, whose `Opening` is the plane of a
+local collision set. `PhysicsWorld` gains `CollectDynamicBodies` and `IsConstrained`. Relocating an entity
+composes its `WorldTransform` from its local pose and no longer maps the one last propagated. No save, scene, wire or
+cooked format changes.
+
+## v159
+
 A light carried through a link casts its shadow. `render/LightImageShadow.h` and `render/LightImageCasters.h` are new.
 `SpotShadowRequest` and `SpotShadowViewJob` gain `CarriedThrough`, `ShadowFrameStats` gains `LightImages`, `RenderViewFrame` gains
 `LightImageShadowRequests`, and `LightImageCandidate` gains `Shadow`. `ShadowResidency::Update` takes the images' requests last,

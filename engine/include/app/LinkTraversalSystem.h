@@ -1,5 +1,6 @@
 #pragma once
 
+#include <app/BodyLinkCrossing.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/LinkCrossingLog.h>
@@ -12,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+class BodiesAtApertures;
 class ConsoleRegistry;
 class Logger;
 class PhysicsWorld;
@@ -23,9 +25,9 @@ struct FixedLogicContext;
 struct PhysicsContext;
 struct PreSimulateContext;
 
-// Crosses links for the characters the bulk pass swept, and answers each crossing's
-// focus, leases, event, forced teardown and diagnostics: docs/zone/links.md,
-// "Character traversal".
+// Crosses links for the bodies the physics step moved and the characters the bulk pass
+// swept, and answers each crossing's focus, leases, event, forced teardown and diagnostics:
+// docs/zone/links.md, "Character traversal" and "Bodies".
 class LinkTraversalSystem
 {
 public:
@@ -35,6 +37,7 @@ public:
         const PhysicsWorld* Physics = nullptr;
         // Says whose static bodies already stand when a link resolves; null builds sets in the physics phase only.
         const RigidBodyBinding* Bodies = nullptr;
+        BodiesAtApertures* AtApertures = nullptr;
         ResponsesSystem* Responses = nullptr;
         // The level's streaming runtime, which changes with the level; null when none.
         std::function<WorldPartitionRuntime*()> Streaming;
@@ -45,7 +48,7 @@ public:
     LinkTraversalSystem(RuntimeWorld& runtime, Services services);
 
     // After links resolve: decides which links have local collision sets and
-    // whether this frame's sweeps are recorded.
+    // whether this frame's sweeps are recorded, of characters and of bodies.
     void PreSimulate(PreSimulateContext& ctx);
     // At the head of each tick, before movement: resolves crossings whose link went away.
     void FixedLogic(FixedLogicContext& ctx);
@@ -54,6 +57,10 @@ public:
 
     // The bulk pass's recorded sweeps, judged one character at a time.
     void CrossRecordedSweeps();
+    // Has the physics step look for bodies at the ends of every link, resolved or waiting.
+    void WatchBodies();
+    // The dynamic bodies the last step took through an aperture.
+    void CrossBodies();
     // Crossings recorded since the last drain, acted on; a host that steps
     // characters by hand calls it after its own ticks.
     void Drain();
@@ -89,6 +96,7 @@ public:
     };
 
     [[nodiscard]] const std::vector<Straddler>& Straddlers() const { return Straddlers_; }
+    [[nodiscard]] const BodyCrossingStats& BodyStats() const { return BodyStats_; }
 
 private:
     enum class ApertureReport : std::uint8_t
@@ -140,6 +148,7 @@ private:
     World& Entities;
     Services Host;
     std::vector<Straddler> Straddlers_;
+    BodyCrossingStats BodyStats_;
     // This drain's replayed commits, read by a reconcile later in the same batch.
     std::vector<LinkCrossingEvent> ReplayedArrivals;
     ReportedApertures Reported;
