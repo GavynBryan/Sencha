@@ -18,21 +18,19 @@ TextureAssetLoader::TextureAssetLoader(LoggingProvider& logging, TextureCache* c
 {
 }
 
-AssetStaging TextureAssetLoader::LoadStaged(const AssetRecord& record, IAssetSource& source,
-                                            const AssetPathsById&)
+AssetStaging TextureAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
 {
-    return LoadStagedAs(record, source, /*srgb*/ true);
+    return LoadStagedAs(record, /*srgb*/ true);
 }
 
 AssetStaging TextureAssetLoader::LoadStagedAs(const AssetRecord& record,
-                                              IAssetSource& source,
                                               bool srgb)
 {
     AssetStaging staging;
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(source, record, bytes))
+    if (!ReadAssetBytes(record, bytes))
     {
         staging.Error = std::format("could not read texture source for '{}'", record.Path);
         return staging;

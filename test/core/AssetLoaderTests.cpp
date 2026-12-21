@@ -1,10 +1,12 @@
+#include "support/MemoryContent.h"
+#include <core/assets/LooseFile.h>
 #include <assets/material/MaterialAssetLoader.h>
 #include <assets/static_mesh/StaticMeshAssetLoader.h>
 #include <assets/static_mesh/MeshSerializer.h>
 #include <assets/texture/TextureAssetLoader.h>
 #include <core/assets/AssetInFlightTable.h>
 #include <core/assets/AssetStager.h>
-#include <core/assets/AssetSource.h>
+#include <core/assets/AssetContent.h>
 #include <assets/runtime/AssetSystem.h>
 #include <core/logging/LoggingProvider.h>
 #include <assets/texture/Image.h>
@@ -16,48 +18,19 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <map>
 #include <string>
 #include <vector>
 
 namespace
 {
-    // The zero-thread determinism harness for loader stage halves: bytes come
-    // from memory, no filesystem, no threads.
-    class MemoryAssetSource final : public IAssetSource
-    {
-    public:
-        bool ReadBytes(std::string_view filePath, std::vector<std::byte>& out) override
-        {
-            auto it = Files.find(std::string(filePath));
-            if (it == Files.end())
-                return false;
-            out = it->second;
-            return true;
-        }
-
-        void Add(std::string_view path, std::vector<std::byte> bytes)
-        {
-            Files[std::string(path)] = std::move(bytes);
-        }
-
-        void Add(std::string_view path, std::string_view text)
-        {
-            const auto* data = reinterpret_cast<const std::byte*>(text.data());
-            Files[std::string(path)] = std::vector<std::byte>(data, data + text.size());
-        }
-
-    private:
-        std::map<std::string, std::vector<std::byte>> Files;
-    };
-
-    AssetRecord MakeFileRecord(AssetType type, std::string_view path)
+    AssetRecord MakeFileRecord(AssetType type, std::string_view path,
+                               std::shared_ptr<const IAssetContent> content = nullptr)
     {
         return AssetRecord{
             .Type = type,
             .SourceKind = AssetSourceKind::File,
             .Path = std::string(path),
-            .FilePath = std::string(path),
+            .Content = std::move(content),
         };
     }
 
@@ -80,45 +53,41 @@ namespace
     }
 } // namespace
 
-// -- FileAssetSource ----------------------------------------------------------
+// -- Asset content ------------------------------------------------------------
 
-TEST(AssetSource, FileSourceReadsBytes)
+TEST(AssetContent, ALooseFileReadsWhatItSaysNow)
 {
-    const std::filesystem::path path =
-        std::filesystem::temp_directory_path() / "sencha_asset_source_test.bin";
-    {
+    const std::filesystem::path path = std::filesystem::temp_directory_path() / "sencha_loose_file_test.bin";
+    const auto write = [&](std::string_view text) {
         std::ofstream file(path, std::ios::binary | std::ios::trunc);
-        file << "sencha";
-    }
+        file << text;
+    };
+    AssetRecord record = MakeFileRecord(AssetType::Texture, "asset://loose.png", LooseFile(path));
 
-    FileAssetSource source;
     std::vector<std::byte> bytes;
-    ASSERT_TRUE(source.ReadBytes(path.generic_string(), bytes));
+    write("sencha");
+    ASSERT_TRUE(ReadAssetBytes(record, bytes));
     EXPECT_EQ(bytes.size(), 6u);
-    EXPECT_EQ(static_cast<char>(bytes[0]), 's');
+    write("tea");
+    ASSERT_TRUE(ReadAssetBytes(record, bytes));
+    EXPECT_EQ(bytes.size(), 3u);
+    EXPECT_EQ(LooseFileOf(record), path);
 
     std::error_code ec;
     std::filesystem::remove(path, ec);
+    EXPECT_FALSE(ReadAssetBytes(record, bytes));
 }
 
-TEST(AssetSource, FileSourceFailsOnMissingFile)
+TEST(AssetContent, OnlyALooseFileHasAFile)
 {
-    FileAssetSource source;
-    std::vector<std::byte> bytes;
-    EXPECT_FALSE(source.ReadBytes("does/not/exist.bin", bytes));
-}
-
-TEST(AssetSource, ReadAssetBytesFallsBackToVirtualPath)
-{
-    MemoryAssetSource source;
-    source.Add("asset://textures/dev/only_virtual.png", "x");
-
-    AssetRecord record = MakeFileRecord(AssetType::Texture, "asset://textures/dev/only_virtual.png");
-    record.FilePath.clear();
+    const AssetRecord held = MakeFileRecord(AssetType::Texture, "asset://held.png", MemoryContent("x"));
+    const AssetRecord nothing = MakeFileRecord(AssetType::Texture, "asset://nothing.png");
 
     std::vector<std::byte> bytes;
-    EXPECT_TRUE(ReadAssetBytes(source, record, bytes));
-    EXPECT_EQ(bytes.size(), 1u);
+    EXPECT_TRUE(ReadAssetBytes(held, bytes));
+    EXPECT_TRUE(LooseFileOf(held).empty());
+    EXPECT_FALSE(ReadAssetBytes(nothing, bytes));
+    EXPECT_TRUE(LooseFileOf(nothing).empty());
 }
 
 // -- AssetInFlightTable -------------------------------------------------------
@@ -158,12 +127,11 @@ TEST(StaticMeshAssetLoader, StagesSerializedMeshFromMemory)
     std::vector<std::byte> bytes;
     ASSERT_TRUE(serializer.WriteToBytes(StaticMeshPrimitives::BuildCube(1.0f), bytes));
 
-    MemoryAssetSource source;
-    source.Add("asset://meshes/dev/cube.smesh", std::move(bytes));
-
     StaticMeshAssetLoader loader(logging, nullptr);
     AssetStaging staging = loader.LoadStaged(
-        MakeFileRecord(AssetType::StaticMesh, "asset://meshes/dev/cube.smesh"), source, AssetPathsById{});
+        MakeFileRecord(AssetType::StaticMesh, "asset://meshes/dev/cube.smesh",
+                       MemoryContent(std::move(bytes))),
+        AssetPathsById{});
 
     ASSERT_TRUE(staging.IsValid()) << staging.Error;
     const auto* data = std::any_cast<MeshGeometry>(&staging.Payload);
@@ -179,16 +147,15 @@ TEST(StaticMeshAssetLoader, StagingFailsOnMissingAndMalformedBytes)
 {
     LoggingProvider logging;
     StaticMeshAssetLoader loader(logging, nullptr);
-    MemoryAssetSource source;
-    source.Add("asset://meshes/dev/garbage.smesh", "this is not a mesh");
-
     AssetStaging missing = loader.LoadStaged(
-        MakeFileRecord(AssetType::StaticMesh, "asset://meshes/dev/absent.smesh"), source, AssetPathsById{});
+        MakeFileRecord(AssetType::StaticMesh, "asset://meshes/dev/absent.smesh"), AssetPathsById{});
     EXPECT_FALSE(missing.IsValid());
     EXPECT_FALSE(missing.Error.empty());
 
     AssetStaging malformed = loader.LoadStaged(
-        MakeFileRecord(AssetType::StaticMesh, "asset://meshes/dev/garbage.smesh"), source, AssetPathsById{});
+        MakeFileRecord(AssetType::StaticMesh, "asset://meshes/dev/garbage.smesh",
+                       MemoryContent("this is not a mesh")),
+        AssetPathsById{});
     EXPECT_FALSE(malformed.IsValid());
     EXPECT_FALSE(malformed.Error.empty());
 }
@@ -199,12 +166,10 @@ TEST(TextureAssetLoader, StagesPngFromMemoryWithUsageColorspace)
 {
     LoggingProvider logging;
     TextureAssetLoader loader(logging, nullptr);
-    MemoryAssetSource source;
-    source.Add("asset://textures/dev/checker.png", CheckerPngBytes());
+    const AssetRecord record = MakeFileRecord(AssetType::Texture, "asset://textures/dev/checker.png",
+                                               MemoryContent(CheckerPngBytes()));
 
-    const AssetRecord record = MakeFileRecord(AssetType::Texture, "asset://textures/dev/checker.png");
-
-    AssetStaging srgb = loader.LoadStagedAs(record, source, /*srgb*/ true);
+    AssetStaging srgb = loader.LoadStagedAs(record, /*srgb*/ true);
     ASSERT_TRUE(srgb.IsValid()) << srgb.Error;
     const auto* srgbImage = std::any_cast<Image>(&srgb.Payload);
     ASSERT_NE(srgbImage, nullptr);
@@ -212,12 +177,12 @@ TEST(TextureAssetLoader, StagesPngFromMemoryWithUsageColorspace)
     EXPECT_EQ(srgbImage->Height, 16u);
     EXPECT_EQ(srgbImage->Format, PixelFormat::RGBA8_SRGB);
 
-    AssetStaging linear = loader.LoadStagedAs(record, source, /*srgb*/ false);
+    AssetStaging linear = loader.LoadStagedAs(record, /*srgb*/ false);
     ASSERT_TRUE(linear.IsValid()) << linear.Error;
     EXPECT_EQ(std::any_cast<Image>(&linear.Payload)->Format, PixelFormat::RGBA8);
 
     // The generic driver-facing overload assumes sRGB until .stex usage tags.
-    AssetStaging generic = static_cast<IAssetStager&>(loader).LoadStaged(record, source, AssetPathsById{});
+    AssetStaging generic = static_cast<IAssetStager&>(loader).LoadStaged(record, AssetPathsById{});
     ASSERT_TRUE(generic.IsValid());
     EXPECT_EQ(std::any_cast<Image>(&generic.Payload)->Format, PixelFormat::RGBA8_SRGB);
 
@@ -229,11 +194,10 @@ TEST(TextureAssetLoader, StagingFailsOnUndecodableBytes)
 {
     LoggingProvider logging;
     TextureAssetLoader loader(logging, nullptr);
-    MemoryAssetSource source;
-    source.Add("asset://textures/dev/garbage.png", "not a png");
-
     AssetStaging staging = loader.LoadStaged(
-        MakeFileRecord(AssetType::Texture, "asset://textures/dev/garbage.png"), source, AssetPathsById{});
+        MakeFileRecord(AssetType::Texture, "asset://textures/dev/garbage.png",
+                       MemoryContent("not a png")),
+        AssetPathsById{});
     EXPECT_FALSE(staging.IsValid());
     EXPECT_FALSE(staging.Error.empty());
 }
@@ -248,16 +212,13 @@ TEST(MaterialAssetLoader, StageAndCommitRoundTripHeadless)
     AssetSystem assets(logging, registry);
     MaterialAssetLoader loader(logging, &materials, nullptr);
 
-    MemoryAssetSource source;
-    source.Add("asset://materials/dev/test.smat", R"({
+    AssetStaging staging = loader.LoadStaged(
+        MakeFileRecord(AssetType::Material, "asset://materials/dev/test.smat", MemoryContent(R"({
         "version": 2,
         "base_color_factor": [0.25, 0.5, 0.75, 1.0],
         "base_color_texture": "asset://textures/dev/checker.png",
         "metallic_factor": 0.6
-    })");
-
-    AssetStaging staging = loader.LoadStaged(
-        MakeFileRecord(AssetType::Material, "asset://materials/dev/test.smat"), source, AssetPathsById{});
+    })")), AssetPathsById{});
     ASSERT_TRUE(staging.IsValid()) << staging.Error;
 
     MaterialHandle handle = loader.CommitTyped(std::move(staging), assets);
@@ -279,11 +240,10 @@ TEST(MaterialAssetLoader, StagingReportsParseErrors)
     AssetSystem assets(logging, registry);
     MaterialAssetLoader loader(logging, &materials, nullptr);
 
-    MemoryAssetSource source;
-    source.Add("asset://materials/dev/bad.smat", R"({"version": 2, "typo_key": 1})");
-
     AssetStaging staging = loader.LoadStaged(
-        MakeFileRecord(AssetType::Material, "asset://materials/dev/bad.smat"), source, AssetPathsById{});
+        MakeFileRecord(AssetType::Material, "asset://materials/dev/bad.smat",
+                       MemoryContent(R"({"version": 2, "typo_key": 1})")),
+        AssetPathsById{});
     EXPECT_FALSE(staging.IsValid());
     EXPECT_NE(staging.Error.find("typo_key"), std::string::npos);
 }

@@ -4,6 +4,7 @@
 // value, an unsupplied argument becomes its declared default, and everything
 // else becomes a diagnostic that names the binding and the argument.
 
+#include <core/assets/LooseFile.h>
 #include <authored/VerbBindingCompiler.h>
 #include <assets/data/DataAssetCache.h>
 #include <core/assets/AssetRegistry.h>
@@ -540,15 +541,15 @@ TEST_F(VerbBindingCompileTest, AnAssetReferenceIsCheckedAgainstWhatTheAssetActua
     (void)assets.Register(AssetRecord{ .Type = AssetType::Material,
                                  .SourceKind = AssetSourceKind::File,
                                  .Path = "asset://materials/hit.smat",
-                                 .FilePath = "hit.smat" });
+                                 .Content = LooseFile("hit.smat") });
     (void)assets.Register(AssetRecord{ .Type = AssetType::Texture,
                                  .SourceKind = AssetSourceKind::File,
                                  .Path = "asset://textures/hit.stex",
-                                 .FilePath = "hit.stex" });
+                                 .Content = LooseFile("hit.stex") });
     (void)assets.Register(AssetRecord{ .Type = AssetType::Data,
                                  .SourceKind = AssetSourceKind::File,
                                  .Path = "asset://data/actions.sdata",
-                                 .FilePath = "actions.sdata" });
+                                 .Content = LooseFile("actions.sdata") });
     DataAssetCache dataAssets;
     ASSERT_TRUE(dataAssets
                     .Register("asset://data/actions.sdata", "input.actions",
@@ -610,14 +611,14 @@ TEST_F(VerbBindingCompileTest, ACheckedAssetReferenceCompilesToTheAssetAsItIsNow
     ASSERT_TRUE(assets.Register(AssetRecord{ .Type = AssetType::Material,
                                              .SourceKind = AssetSourceKind::File,
                                              .Path = "asset://materials/old.smat",
-                                             .FilePath = "old.smat" }));
+                                             .Content = LooseFile("old.smat") }));
     const AssetId id = assets.FindByPath("asset://materials/old.smat")->Id;
     ASSERT_TRUE(id.IsValid());
     ASSERT_TRUE(assets.Unregister("asset://materials/old.smat"));
     ASSERT_TRUE(assets.Register(AssetRecord{ .Type = AssetType::Material,
                                              .SourceKind = AssetSourceKind::File,
                                              .Path = "asset://materials/new.smat",
-                                             .FilePath = "new.smat",
+                                             .Content = LooseFile("new.smat"),
                                              .Id = id }));
     VerbBindingEnvironment checked = Environment();
     checked.Assets = &assets;

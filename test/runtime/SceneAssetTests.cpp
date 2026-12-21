@@ -1,3 +1,4 @@
+#include <core/assets/LooseFile.h>
 #include <assets/runtime/AssetPreloader.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/runtime/RegisterAssetKind.h>
@@ -150,7 +151,7 @@ TEST(SceneAsset, MissingFileFailsWithoutResidency)
         .Type = AssetType::Scene,
         .SourceKind = AssetSourceKind::File,
         .Path = "asset://levels/gone.smap",
-        .FilePath = "does/not/exist.smap",
+        .Content = LooseFile("does/not/exist.smap"),
     }));
 
     EXPECT_FALSE(h.Assets.LoadLease("asset://levels/gone.smap", AssetType::Scene).IsValid());

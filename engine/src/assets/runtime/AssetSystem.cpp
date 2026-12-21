@@ -103,7 +103,7 @@ AssetLease AssetSystem::LoadLease(std::string_view path, AssetType type)
         return FailLoad(recordPath, type, std::format("no loader registered for {} '{}'", AssetTypeToString(type),
                                                       recordPath));
 
-    AssetStaging staged = stager->LoadStaged(*record, Source, *Registry.PathsById());
+    AssetStaging staged = stager->LoadStaged(*record, *Registry.PathsById());
     if (!staged.IsValid())
         return FailLoad(recordPath, type, std::move(staged.Error));
 
@@ -165,8 +165,8 @@ void AssetSystem::StageReload(const AssetRecord& record, AsyncTaskQueue& tasks)
     if (stager == nullptr)
         return;
     tasks.Submit<AssetStaging>(
-        [stager, source = &Source, record, current = Registry.PathsById()]() -> AssetStaging {
-            return stager->LoadStaged(record, *source, *current);
+        [stager, record, current = Registry.PathsById()]() -> AssetStaging {
+            return stager->LoadStaged(record, *current);
         },
         [this](AssetStaging staged) {
             const std::string path = staged.Record.Path;

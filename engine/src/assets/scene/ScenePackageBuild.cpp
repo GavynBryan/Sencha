@@ -34,7 +34,7 @@ void ScenePackageBuild::Build(const ComponentSerializerRegistry& serializers,
             ErrorText = "no scene loader is registered";
             return;
         }
-        Staging = Stager->LoadStaged(Record, Assets->DefaultSource(), *Current);
+        Staging = Stager->LoadStaged(Record, *Current);
         if (!Staging.IsValid())
         {
             ErrorText = std::move(Staging.Error);

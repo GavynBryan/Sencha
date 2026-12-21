@@ -3402,6 +3402,14 @@ is authored with before one is spawned. No save, scene, wire or cooked format ch
 
 ## v160
 
+Content is mounted in order and the later mount is read. `AssetRecord` loses `FilePath` for `Content`, and gains `Mount`,
+`StatedId` and `Overrides`. `AssetRegistry` gains mounts. `IAssetStager::LoadStaged` no longer takes a source, and `IAssetSource`,
+`FileAssetSource`, `AssetSystem::DefaultSource` and `core/assets/AssetSource.h` are gone; `core/assets/AssetContent.h` and
+`core/assets/LooseFile.h` are new. A later entry of `RuntimeConfig::ContentRoots` replaces what an earlier one
+holds; it was the other way round. No save, scene, wire or cooked format changes.
+
+## v161
+
 **Lines and tethers.** `TetherSession` holds an `Active` tether and two `Leashes`, each a `Tether`; `Yields` is gone, and
 `HoldLeash` and `ReleaseLeash` (`movement/HeldMotionStep.h`) are new. `ContactLine` loses `slots` and `slot_spacing` and gains
 `leash_speed`; `ContactLineState` has an `Offset` for `Slot` and `Side`. `line.extend` takes an `offset`, `line.retract` no

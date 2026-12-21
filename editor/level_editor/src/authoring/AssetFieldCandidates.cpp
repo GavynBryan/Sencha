@@ -1,14 +1,13 @@
 #include "AssetFieldCandidates.h"
 
 #include <assets/data/DataAssetSubtype.h>
-#include <assets/runtime/AssetSystem.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/metadata/RuntimeSchema.h>
 
 #include <algorithm>
 
 std::vector<AssetFieldCandidate> FindAssetFieldCandidates(
-    const AssetRegistry& catalog, AssetSystem& assets, const RuntimeField& field)
+    const AssetRegistry& catalog, const RuntimeField& field)
 {
     std::vector<AssetFieldCandidate> entries;
     for (const auto& entry : catalog.Records())
@@ -26,7 +25,7 @@ std::vector<AssetFieldCandidate> FindAssetFieldCandidates(
         const AssetRecord* record = catalog.FindByPath(entry.Path);
         if (record == nullptr)
             return true;
-        const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(assets.DefaultSource(), *record);
+        const DataAssetEnvelopePeek peek = PeekDataAssetEnvelope(*record);
         return peek.Subtype != field.DataSubtype || peek.Abstract;
     });
     return entries;

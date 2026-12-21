@@ -18,8 +18,8 @@
 namespace
 {
 // The runtime's resolution of one root: authored scan, sources cooked on demand
-// (hash-gated, so an unchanged source costs a lookup), then the cooked overlay,
-// which wins. The cook is what makes the Solid viewport WYSIWYG.
+// (hash-gated, so an unchanged source costs a lookup), then what the cook left.
+// The cook is what makes the Solid viewport WYSIWYG.
 bool MountSourceRoot(const std::string& root, RuntimeAssets& assets, LoggingProvider& logging, JobSystem* jobs)
 {
     const ContentRootPaths paths = ResolveContentRoot(root);
@@ -47,14 +47,14 @@ bool MountProjectContent(const ProjectDescriptor& project,
     return imported;
 }
 
-void MountEngineContent(RuntimeAssets& assets, LoggingProvider& logging, JobSystem* jobs)
+bool MountEngineAndProjectContent(const ProjectDescriptor& project, RuntimeAssets& assets, LoggingProvider& logging)
 {
-    Logger& log = logging.GetLogger<ProjectDescriptor>();
-    const std::filesystem::path root = EngineContentRoot();
-    if (root.empty())
-        return;
-    (void)MountSourceRoot(root.string(), assets, logging, jobs);
-    log.Info("assets: mounted engine content at '{}'", root.string());
+    if (const std::filesystem::path root = EngineContentRoot(); !root.empty())
+    {
+        (void)MountSourceRoot(root.string(), assets, logging, nullptr);
+        logging.GetLogger<ProjectDescriptor>().Info("assets: mounted engine content at '{}'", root.string());
+    }
+    return MountProjectContent(project, assets, logging);
 }
 
 void MountEditorContent(RuntimeAssets& assets, LoggingProvider& logging, JobSystem* jobs)
@@ -80,7 +80,7 @@ void MountProjectFileChange(const ProjectFileChange& change,
     {
         (void)ForgetImportedSource(root, change.File.lexically_relative(change.Root).generic_string(),
                                    assets.Registry);
-        (void)assets.Registry.Unregister(change.AssetPath);
+        (void)assets.Registry.Unregister(change.AssetPath, assets.Registry.MountHolding(change.File));
         return;
     }
     (void)RegisterAssetFile(change.AssetPath, change.File, assets.Registry, assets.Assets.Kinds());

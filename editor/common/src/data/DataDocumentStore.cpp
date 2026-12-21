@@ -8,12 +8,11 @@
 #include <assets/data/DataDefinitionStaging.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/LooseFile.h>
 #include <core/json/JsonParser.h>
 
 #include <algorithm>
 #include <format>
-#include <fstream>
-#include <sstream>
 #include <system_error>
 
 DataDocumentStore::DataDocumentStore(RuntimeAssets& assets, DocumentSourceSet& sources)
@@ -40,7 +39,7 @@ DataDocument* DataDocumentStore::Open(std::string_view virtualPath, std::string&
         return nullptr;
     }
     std::unique_ptr<DataDocument> document =
-        DataDocument::Open(record->FilePath, record->Path, Assets.DataTypes, Assets.DataSchemas, &error);
+        DataDocument::Open(LooseFileOf(*record).string(), record->Path, Assets.DataTypes, Assets.DataSchemas, &error);
     if (document == nullptr)
         return nullptr;
     document->SetSourceRoots(RootProvider());
@@ -197,7 +196,7 @@ std::string DataDocumentStore::SubtypeOf(std::string_view virtualPath) const
         return open->Subtype();
     const AssetRecord* record = Assets.Registry.FindByPath(virtualPath);
     return record != nullptr && record->Type == AssetType::Data
-        ? PeekDataAssetSubtype(Assets.Assets.DefaultSource(), *record)
+        ? PeekDataAssetSubtype(*record)
         : std::string();
 }
 
@@ -207,7 +206,7 @@ bool DataDocumentStore::IsAbstract(std::string_view virtualPath) const
         return IsAbstractDataDefinition(open->Root());
     const AssetRecord* record = Assets.Registry.FindByPath(virtualPath);
     return record != nullptr && record->Type == AssetType::Data
-        && PeekDataAssetEnvelope(Assets.Assets.DefaultSource(), *record).Abstract;
+        && PeekDataAssetEnvelope(*record).Abstract;
 }
 
 std::optional<JsonValue> DataDocumentStore::CurrentRoot(std::string_view virtualPath) const
@@ -222,13 +221,12 @@ DataSourceRoot DataDocumentStore::ReadRoot(std::string_view virtualPath) const
     const AssetRecord* record = Assets.Registry.FindByPath(virtualPath);
     if (record == nullptr)
         return { std::nullopt, "does not exist" };
-    std::ifstream in(record->FilePath);
-    if (!in)
+    std::vector<std::byte> bytes;
+    if (!ReadAssetBytes(*record, bytes))
         return { std::nullopt, "could not be read" };
-    std::stringstream text;
-    text << in.rdbuf();
     JsonParseError error;
-    std::optional<JsonValue> root = JsonParse(text.str(), &error);
+    std::optional<JsonValue> root =
+        JsonParse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), &error);
     if (!root.has_value())
         return { std::nullopt, std::format("is not valid JSON (at {}: {})", error.Position, error.Message) };
     return { std::move(root), {} };
@@ -451,7 +449,7 @@ void DataDocumentStore::RecomposeDependentsOf(const std::filesystem::path& file)
     std::error_code ec;
     const auto isFile = [&](const std::string& source) {
         const AssetRecord* record = Assets.Registry.FindByPath(source);
-        return record != nullptr && std::filesystem::equivalent(record->FilePath, file, ec);
+        return record != nullptr && std::filesystem::equivalent(LooseFileOf(*record), file, ec);
     };
     for (const Entry& entry : Open_)
         if (std::ranges::any_of(entry.Document->CompositionSources(), isFile))

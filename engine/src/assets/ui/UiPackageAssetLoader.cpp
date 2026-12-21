@@ -13,14 +13,13 @@ UiPackageAssetLoader::UiPackageAssetLoader(LoggingProvider& logging, UiPackageCa
 {
 }
 
-AssetStaging UiPackageAssetLoader::LoadStaged(const AssetRecord& record, IAssetSource& source,
-                                              const AssetPathsById&)
+AssetStaging UiPackageAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
 {
     AssetStaging staging;
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(source, record, bytes))
+    if (!ReadAssetBytes(record, bytes))
     {
         staging.Error = std::format("could not read UI package source for '{}'", record.Path);
         return staging;

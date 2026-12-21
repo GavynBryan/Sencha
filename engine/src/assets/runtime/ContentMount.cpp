@@ -17,6 +17,7 @@ ContentRootPaths ResolveContentRoot(const std::filesystem::path& root)
 
 void ScanContentRoot(const ContentRootPaths& root, RuntimeAssets& assets)
 {
+    (void)assets.Registry.AddMount(root.Authored);
     ScanAssetsDirectory(
         root.Authored.string(), assets.Registry, assets.Assets.Kinds());
     ScanAssetsDirectory(
@@ -41,15 +42,15 @@ void MountCookedFile(const ContentRootPaths& root, RuntimeAssets& assets, const 
     if (ec || relative.empty())
         return; // the cache went away under the cook: nothing to resolve
     const std::string path = AssetPathOf(relative.generic_string());
-    const AssetRecord* record = assets.Registry.FindByPath(path);
+    const AssetRecord* record = assets.Registry.FindInMount(path, assets.Registry.MountHolding(root.Authored));
     if (record == nullptr)
     {
         (void)RegisterAssetFile(path, file, assets.Registry, assets.Assets.Kinds());
         return;
     }
-    if (!assets.Assets.IsResident(path, record->Type))
-        return;
+    if (record != assets.Registry.FindByPath(path) || !assets.Assets.IsResident(path, record->Type))
+        return; // nothing holds what this file says
     if (IAssetStager* stager = assets.Assets.LoaderFor(record->Type); stager != nullptr)
         (void)assets.Assets.Reload(
-            stager->LoadStaged(*record, assets.Assets.DefaultSource(), *assets.Assets.PathsById()));
+            stager->LoadStaged(*record, *assets.Assets.PathsById()));
 }

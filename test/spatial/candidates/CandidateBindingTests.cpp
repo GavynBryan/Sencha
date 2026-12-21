@@ -3,11 +3,12 @@
 
 #include "CandidateHarness.h"
 
+#include <core/assets/LooseFile.h>
 #include <assets/data/DataAssetCache.h>
 #include <assets/data/DataAssetLoader.h>
 #include <assets/data/DataAssetTypeRegistry.h>
 #include <authored/AuthoredQueryDispatcher.h>
-#include <core/assets/AssetSource.h>
+#include <core/assets/AssetContent.h>
 #include <core/logging/LoggingProvider.h>
 #include <spatial/candidates/CandidateEvaluationData.h>
 
@@ -45,8 +46,8 @@ namespace
             const AssetRecord record{ .Type = AssetType::Data,
                                       .SourceKind = AssetSourceKind::File,
                                       .Path = "asset://data/test/evaluation.sdata",
-                                      .FilePath = File.generic_string() };
-            return Loader.LoadStaged(record, Source, AssetPathsById{});
+                                      .Content = LooseFile(File.generic_string()) };
+            return Loader.LoadStaged(record, AssetPathsById{});
         }
 
         [[nodiscard]] CandidateBindEnvironment Environment() { return { &Harness.Tags, nullptr }; }
@@ -57,7 +58,6 @@ namespace
         DataSchemaRegistry Schemas;
         DataAssetCache Cache;
         DataAssetLoader Loader;
-        FileAssetSource Source;
         std::filesystem::path File;
     };
 

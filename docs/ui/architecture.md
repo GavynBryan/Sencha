@@ -758,8 +758,8 @@ by its content path, `<link type="text/rcss" href="/ui/base.rcss"/>`, from
 whichever content root it lives in, as the engine's `pause.rml` and
 `options.rml` do. The cook resolves a stylesheet, an include or any other input
 in the root being cooked first and in the engine's content root after it
-(`EngineContentRoot`), the order the runtime mounts them in, so a game's own
-`ui/base.rcss` shadows the engine's and a document in a game root reaches the
+(`EngineContentRoot`), the order the runtime reads them in, so a game's own
+`ui/base.rcss` replaces the engine's and a document in a game root reaches the
 engine's without a copy. Either way the sheet is recorded as the document's
 input: editing it recooks every document that links it, in every root, at the
 next cook, and a watched root's dependents are recooked when the engine's file

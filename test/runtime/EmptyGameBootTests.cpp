@@ -7,6 +7,7 @@
 #include <app/RuntimeContent.h>
 #include <app/VocabularyCommands.h>
 #include <core/assets/AssetStoreTable.h>
+#include <core/console/ConsoleService.h>
 #include <ecs/World.h>
 #include <equipment/EquipmentComponents.h>
 #include <equipment/EquipmentLayout.h>
@@ -20,6 +21,7 @@
 #include <filesystem>
 #include <format>
 #include <string>
+#include <vector>
 
 //=============================================================================
 // The engine without a game.
@@ -91,12 +93,16 @@ namespace
             // The stack is still up here: this is the span in which a game is
             // allowed to hold references into it, and the last moment it may.
             MountedRootCount = GetEngine().Content().Roots().size();
+            for (const std::string& line : AskAtTheEnd)
+                Answers.push_back(GetEngine().Console().ExecuteLine(line));
         }
 
         std::vector<std::string> Roots;
         int Frames = 0;
         bool SawAssetStores = false;
         std::size_t MountedRootCount = 0;
+        std::vector<std::string> AskAtTheEnd;
+        std::vector<ConsoleResult> Answers;
     };
 
     // A content root with nothing in it: the shape a new project has before
@@ -135,14 +141,43 @@ TEST(EmptyGameBoot, AGameThatDoesNothingStillBootsMountsAndFrames)
     EXPECT_EQ(app.Run(game), 0);
     EXPECT_GE(game.Frames, 8);
     // The configured root, plus the engine's own content. The shell ships a
-    // default pause document and the face it draws with, mounted last so any
-    // configured root shadows it -- which is also why a game that ships nothing
+    // default pause document and the face it draws with, mounted first so any
+    // configured root replaces it -- which is also why a game that ships nothing
     // still has a menu. The engine invents no root beyond that one, and never
     // asks the game for any.
     EXPECT_EQ(game.MountedRootCount, 2u)
         << "the engine mounts what it was configured to mount plus its own content";
     EXPECT_TRUE(game.SawAssetStores)
         << "the asset stores are published before the first frame, not by the game";
+}
+
+TEST(EmptyGameBoot, TheConsoleSaysWhichMountAnAssetIsReadFrom)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+
+    const EmptyRoot root;
+    const std::filesystem::path replacement = std::filesystem::path(root.String()) / "animation" / "engine.facts.sdata";
+    std::filesystem::create_directories(replacement.parent_path());
+    std::filesystem::copy_file(std::filesystem::path(SENCHA_REPO_ROOT) / "engine/assets/animation/engine.facts.sdata", replacement);
+
+    Application app(0, nullptr);
+    EmptyGame game({ root.String() });
+    game.AskAtTheEnd = { "content.mounts", "content.which animation/engine.facts.sdata", "content.which animation/absent.sdata" };
+    ASSERT_EQ(app.Run(game), 0);
+    ASSERT_EQ(game.Answers.size(), 3u);
+
+    const ConsoleResult& mounts = game.Answers[0];
+    EXPECT_TRUE(mounts.Succeeded());
+    ASSERT_EQ(mounts.Output.size(), 4u) << "a heading, what no mount holds, the engine's, and the game's";
+    EXPECT_NE(mounts.Output[3].Text.find(root.String()), std::string::npos) << mounts.Output[3].Text;
+
+    const ConsoleResult& which = game.Answers[1];
+    EXPECT_TRUE(which.Succeeded());
+    ASSERT_EQ(which.Output.size(), 2u);
+    EXPECT_NE(which.Output[0].Text.find(root.String()), std::string::npos) << which.Output[0].Text;
+    EXPECT_EQ(which.Output[1].Text.find(root.String()), std::string::npos) << which.Output[1].Text;
+
+    EXPECT_FALSE(game.Answers[2].Succeeded());
 }
 
 // The stack is the engine's for a bounded span, and the world stops naming it

@@ -10,6 +10,7 @@
 #include "data/JsonObjectEdit.h"
 #include "vocabulary/VocabularyCatalog.h"
 
+#include <core/assets/LooseFile.h>
 #include <abilities/AbilityDefinitionData.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
@@ -216,7 +217,7 @@ TEST(AbilityChecks, AnAssetAnOperationNamesIsCheckedAgainstTheMountedAssets)
     ASSERT_TRUE(assets.Register(AssetRecord{ .Type = AssetType::Material,
                                              .SourceKind = AssetSourceKind::File,
                                              .Path = "asset://sounds/wrong.smat",
-                                             .FilePath = "wrong.smat" }));
+                                             .Content = LooseFile("wrong.smat") }));
     const auto messages = [&](const JsonValue& ability, const AssetRegistry* mounted) {
         AbilityDeclaration compiled;
         std::string all;

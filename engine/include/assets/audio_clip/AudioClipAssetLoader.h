@@ -25,7 +25,6 @@ public:
     AudioClipAssetLoader(LoggingProvider& logging, AudioClipCache* cache);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,
-                                          IAssetSource& source,
                                           const AssetPathsById& current) override;
 
     // Owner-thread commit returning the typed handle (refcount 1, owned by

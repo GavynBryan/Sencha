@@ -11,6 +11,7 @@
 #include <core/assets/AssetLease.h>
 #include <core/assets/AssetRegistry.h>
 #include <assets/runtime/AssetSystem.h>
+#include <core/assets/LooseFile.h>
 #include <core/hash/ContentHash.h>
 #include <core/logging/Logger.h>
 #include <render/StaticMeshComponent.h>
@@ -197,7 +198,8 @@ std::unique_ptr<ICommand> MakeBakeBrushToMeshCommand(EditorScene& scene,
         record.Type = AssetType::StaticMesh;
         record.SourceKind = AssetSourceKind::File;
         record.Path = assetPath;
-        record.FilePath = physical.string();
+        record.Content = LooseFile(physical);
+        record.Mount = catalog.MountHolding(physical);
         record.ContentHash = hash;
         (void)catalog.Register(record);
     }

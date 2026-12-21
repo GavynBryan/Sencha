@@ -18,9 +18,10 @@ bool MountProjectContent(const ProjectDescriptor& project,
                          LoggingProvider& logging,
                          JobSystem* jobs = nullptr);
 
-// Mounted after the project's roots, as at runtime, so project content claiming
-// the same path wins. A no-op when the engine has no content root.
-void MountEngineContent(RuntimeAssets& assets, LoggingProvider& logging, JobSystem* jobs = nullptr);
+// For a tool with no Engine to mount the engine's own content: that first, then the
+// project's over it, the order the runtime reads in. False when one of the project's
+// sources did not import.
+bool MountEngineAndProjectContent(const ProjectDescriptor& project, RuntimeAssets& assets, LoggingProvider& logging);
 
 // Mounts the editor's own authored UI as a content root: its documents,
 // stylesheets and fonts, cooked and registered the same way a project's content

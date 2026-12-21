@@ -3,6 +3,7 @@
 // its withdrawal. Exercised against the real lifecycle and spawn service with
 // a zero-thread task queue, so every stage is deterministic and no engine boots.
 
+#include <core/assets/LooseFile.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/runtime/RegisterAssetKind.h>
 #include <assets/scene/SceneAssetLoader.h>
@@ -270,7 +271,7 @@ TEST(ParticipantBodySpawns, AFailedSpawnIsConsumedWithoutARetryStorm)
         .Type = AssetType::Scene,
         .SourceKind = AssetSourceKind::File,
         .Path = "asset://scenes/gone.smap",
-        .FilePath = "does/not/exist.smap",
+        .Content = LooseFile("does/not/exist.smap"),
     }));
     h.Prefab("asset://scenes/gone.smap");
     const EntityId participant = h.Admit();
