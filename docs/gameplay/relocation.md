@@ -171,7 +171,8 @@ own side. Taking it through with its carrier waits for bodies that straddle an a
 (portal Stages 10 and 11).
 
 A seated character (`SeatOccupancy`, `docs/gameplay/seats.md`) has none either. When the
-character or the vehicle is relocated, the character gets up.
+character or the vehicle is relocated, the character gets up, unless the vehicle takes it through a link
+(`docs/gameplay/seats.md`, "Through a link").
 
 ### State that needs no rule
 

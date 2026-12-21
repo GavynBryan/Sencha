@@ -110,14 +110,15 @@ namespace
         const std::size_t count = std::min(from.Sources.size(), corners.size() / 3);
         for (std::size_t first = 0; first < count;)
         {
+            TriangleSource source = from.Sources[first];
+            source.Carried = carried;
             std::size_t end = first + 1;
             while (end < count && from.Sources[end] == from.Sources[first])
                 ++end;
             const std::vector<Vec3d> kept = cut(corners.subspan(first * 3, (end - first) * 3));
             for (const Vec3d& corner : kept)
                 into.Corners.push_back(place(corner));
-            into.Sources.insert(into.Sources.end(), kept.size() / 3,
-                                TriangleSource{ .Entity = from.Sources[first].Entity, .Carried = carried });
+            into.Sources.insert(into.Sources.end(), kept.size() / 3, source);
             first = end;
         }
     }
@@ -375,7 +376,7 @@ LocalCollisionSets::SideTriangles LocalCollisionSets::SettleReach(Entry& entry)
 
 bool LocalCollisionSets::MakeSet(Side& side, const SourcedTriangles& triangles)
 {
-    const CollisionShapeCache::MeshBuild mesh = Shapes.BuildMesh(triangles.Corners);
+    const CollisionShapeCache::MeshBuild mesh = Shapes.BuildMesh(triangles);
     if (mesh.Status == CollisionShapeCache::MeshBuildStatus::NoTriangles)
         return true;
     side.Shape = mesh.Shape;

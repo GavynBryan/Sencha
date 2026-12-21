@@ -20,6 +20,7 @@
 #include <world/SimulationAuthority.h>
 #include <world/WorldGravity.h>
 #include <world/relocation/Relocation.h>
+#include <world/transform/TransformComponents.h>
 #include <zone/CrossingAdmission.h>
 #include <zone/ResolvedLinks.h>
 
@@ -167,21 +168,12 @@ namespace
                                                  + entry.Normal * -ApertureSignedDistance(entry, sweep.Centre) });
     }
 
-    // The centre is taken as it was before standing up, which is drawn after the plane.
-    float SweepFractionAtEntryPlane(const ApertureFrame& entry, const ApertureFrame& exit, const CapsuleSweep& sweep,
-                                    const Vec3d& centreBeforeStandingUp, float fractionOfTheCrossing)
-    {
-        const float before = ApertureSignedDistance(entry, sweep.From);
-        const float after = ApertureSignedDistance(exit, centreBeforeStandingUp);
-        return before + after > 0.0f ? std::clamp(before / (before + after), 0.0f, 1.0f) : fractionOfTheCrossing;
-    }
-
     // Turns about world up by the change in the yaw of the look, and moves by where the capsule stood up.
-    Transform3f PoseMappingFor(const World& world, const CapsuleSweep& sweep, const Transform3f& mapping,
-                               const Quatf& aimRotation, const Vec3d& stoodUp)
+    Transform3f PoseMappingFor(const World& world, EntityId entity, const Vec3d& centre, const Transform3f& mapping,
+                               const Quatf& aimRotation, const Vec3d& stoodUp = Vec3d::Zero())
     {
-        Transform3f pose = PoseMappingAbout(
-            mapping, sweep.Centre, TurnedLook(LookOf(world, sweep.Entity), aimRotation).YawChange);
+        Transform3f pose =
+            PoseMappingAbout(mapping, centre, TurnedLook(LookOf(world, entity), aimRotation).YawChange);
         pose.Position += stoodUp;
         return pose;
     }
@@ -217,14 +209,16 @@ namespace
             arrival.StoppedAtSecondAperture = true;
             stoodUp = Vec3d::Zero();
         }
-        arrival.PoseMapping = PoseMappingFor(world, sweep, arrival.Mapping, arrival.AimRotation, stoodUp);
+        arrival.PoseMapping =
+            PoseMappingFor(world, sweep.Entity, sweep.Centre, arrival.Mapping, arrival.AimRotation, stoodUp);
         if (ApertureFacesUp(exit, sweep.Up))
             arrival.RiseOutOfFloor = link.MinimumExitRise;
         arrival.Adjusted = arrival.Centre != carried + stoodUp;
         arrival.HasRoom = movers == nullptr
             || (around && CharacterHasRoomAt(movers->Physics(), sweep.Entity, sweep.Shape, arrival.Centre, *around));
+        // The centre as it was before standing up, which is drawn after the plane.
         arrival.SweepFraction =
-            SweepFractionAtEntryPlane(entry, exit, sweep, arrival.Centre - stoodUp, crossed.Fraction);
+            FractionAtLinkedPlanes(entry, exit, sweep.From, arrival.Centre - stoodUp, crossed.Fraction);
         return arrival;
     }
 
@@ -416,4 +410,37 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
         event.Entity = entity;
         RecordLinkCrossing(log, event);
     }
+}
+
+bool CarryCharacterThroughLink(World& world, EntityId character, const ResolvedLinkEnd& entered, LinkWay way,
+                               float tickFraction)
+{
+    const World& reader = world;
+    const LocalTransform* placed = reader.TryGet<LocalTransform>(character);
+    if (entered.Link == nullptr || placed == nullptr)
+        return false;
+    CrossingEnd end = CrossingEndOf(entered);
+    if (way == LinkWay::Back)
+        end.Directions = DockDirectionBoth;
+    const CrossingAdmission admitted = AdmitCrossing(reader, character, end);
+    if (admitted.Refusal != CrossingRefusal::None)
+        return false;
+
+    LinkArrival arrival{ .Mapping = MappingFrom(*entered.Link, entered.Side),
+                         .Zone = ExitZone(*entered.Link, entered.Side),
+                         .SweepFraction = tickFraction };
+    arrival.AimRotation = AimRotationThrough(arrival.Mapping.Rotation, entered.Frame->Normal, GravityOf(reader).Up);
+    arrival.PoseMapping =
+        PoseMappingFor(reader, character, placed->Value.Position, arrival.Mapping, arrival.AimRotation);
+    arrival.Centre = arrival.Mapping.TransformPoint(placed->Value.Position);
+    LinkCrossings& log = EnsureLinkCrossings(world);
+    if (!GoThrough(world, nullptr, character, entered, arrival, admitted, {}, log))
+        return false;
+    RecordLinkCrossing(log, LinkCrossingEvent{ .Kind = LinkCrossingEventKind::Committed,
+                                               .Entity = character,
+                                               .Link = entered.Id,
+                                               .Entered = entered.Side,
+                                               .Destination = arrival.Zone,
+                                               .Centre = arrival.Centre });
+    return true;
 }

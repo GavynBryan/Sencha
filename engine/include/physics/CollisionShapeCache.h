@@ -10,6 +10,9 @@
 
 struct CollisionShapeCacheImpl;
 
+struct SourcedTriangles;
+struct TriangleSource;
+
 //=============================================================================
 // CollisionShapeCache
 //
@@ -55,6 +58,8 @@ public:
     // triangle, coincident corners welded. Each triangle keeps its index in
     // `triangles`, which BodyDesc::TriangleSources is read by.
     [[nodiscard]] MeshBuild BuildMesh(std::span<const Vec3d> triangles);
+    // Each triangle has its source's surface, and not its body's.
+    [[nodiscard]] MeshBuild BuildMesh(const SourcedTriangles& triangles);
 
     // Frees the handle for reuse; a body made from it keeps the shape until removed.
     void Release(CollisionShapeHandle handle);
@@ -70,5 +75,7 @@ public:
     [[nodiscard]] const CollisionShapeCacheImpl& Internal() const { return *Impl; }
 
 private:
+    [[nodiscard]] MeshBuild BuildMesh(std::span<const Vec3d> triangles, std::span<const TriangleSource> sources);
+
     std::unique_ptr<CollisionShapeCacheImpl> Impl;
 };

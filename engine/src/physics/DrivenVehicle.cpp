@@ -1,6 +1,7 @@
 #include "DrivenVehicle.h"
 
 #include "PhysicsWorldImpl.h"
+#include "SurfaceMaterial.h"
 #include "VehicleStateStream.h"
 
 #include <Jolt/Physics/Body/BodyFilter.h>
@@ -60,8 +61,14 @@ constexpr float kSteepest = 0.5736f;
 class FirstUnderWheel final : public JPH::CastShapeCollector
 {
 public:
-    explicit FirstUnderWheel(JPH::Vec3Arg down)
+    // `from` is what the hits' points are measured from.
+    FirstUnderWheel(JPH::Vec3Arg down, JPH::RVec3Arg from, const JPH::Body& chassis,
+                    const JPH::BodyLockInterface& bodies, const BodyPairFilters& filters)
         : Down(down)
+        , From(from)
+        , Chassis(chassis)
+        , Bodies(bodies)
+        , Filters(filters)
     {
     }
 
@@ -71,7 +78,7 @@ public:
         if (early >= GetEarlyOutFraction())
             return;
         const JPH::Vec3 normal = -hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero());
-        if (-normal.Dot(Down) < kSteepest)
+        if (-normal.Dot(Down) < kSteepest || IsPastAnOpening(hit))
             return;
         UpdateEarlyOutFraction(early);
         First = hit;
@@ -82,15 +89,28 @@ public:
     JPH::Vec3 Normal = JPH::Vec3::sZero();
 
 private:
+    [[nodiscard]] bool IsPastAnOpening(const JPH::ShapeCastResult& hit) const
+    {
+        const JPH::Body* body = Bodies.TryGetBody(hit.mBodyID2);
+        return body != nullptr && IsMovingAtAnOpening(Chassis, *body)
+            && Filters.AreApartAt(FromJph(Chassis.GetID()), FromJph(hit.mBodyID2),
+                                  FromJphR(From + hit.mContactPointOn2));
+    }
+
     JPH::Vec3 Down;
+    JPH::RVec3 From;
+    const JPH::Body& Chassis;
+    const JPH::BodyLockInterface& Bodies;
+    const BodyPairFilters& Filters;
 };
 
 // As VehicleCollisionTesterCastCylinder, which stands a wheel on anything however steep.
 class WheelCast final : public JPH::VehicleCollisionTesterCastCylinder
 {
 public:
-    WheelCast()
+    explicit WheelCast(const BodyPairFilters& filters)
         : VehicleCollisionTesterCastCylinder(JPH::cObjectLayerInvalid)
+        , Filters(filters)
     {
     }
 
@@ -113,7 +133,7 @@ public:
         JPH::ShapeCastSettings how;
         how.mUseShrunkenShapeAndConvexRadius = true;
         how.mReturnDeepestPoint = true;
-        FirstUnderWheel under(direction);
+        FirstUnderWheel under(direction, start.GetTranslation(), chassis, system.GetBodyLockInterfaceNoLock(), Filters);
         system.GetNarrowPhaseQueryNoLock().CastShape(cast, how, start.GetTranslation(), under,
                                                      system.GetDefaultBroadPhaseLayerFilter(layer),
                                                      system.GetDefaultLayerFilter(layer), MetByChassis(chassis));
@@ -128,6 +148,9 @@ public:
         length = longest * hit.mFraction;
         return true;
     }
+
+private:
+    const BodyPairFilters& Filters;
 };
 
 float Held(float value, float least, float most)
@@ -200,28 +223,34 @@ void Work(const TrackDrive& drive, const VehicleControls& controls, const Pedals
 }
 } // namespace
 
-DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings)
+DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings,
+                             const BodyPairFilters& filters)
     : JPH::VehicleConstraint(chassis, settings)
     , Drives(WheelDrive{ static_cast<JPH::WheeledVehicleController*>(GetController()) })
     , Bare(chassis.GetShape())
     , MaxLean(settings.mMaxPitchRollAngle)
 {
-    PrepareStep();
+    PrepareStep(filters);
 }
 
 DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings,
-                             const TrackSteering& steering)
+                             const BodyPairFilters& filters, const TrackSteering& steering)
     : JPH::VehicleConstraint(chassis, settings)
     , Drives(TrackDrive{ static_cast<JPH::TrackedVehicleController*>(GetController()), steering })
     , Bare(chassis.GetShape())
     , MaxLean(settings.mMaxPitchRollAngle)
 {
-    PrepareStep();
+    PrepareStep(filters);
 }
 
-void DrivenVehicle::PrepareStep()
+void DrivenVehicle::PrepareStep(const BodyPairFilters& filters)
 {
-    SetVehicleCollisionTester(new WheelCast);
+    SetVehicleCollisionTester(new WheelCast(filters));
+    SetCombineFriction([](JPH::uint, float& along, float& across, const JPH::Body& ground, const JPH::SubShapeID& part) {
+        const float friction = SurfaceAt(ground, part).Friction;
+        along = std::sqrt(along * friction);
+        across = std::sqrt(across * friction);
+    });
     // Anything else staggers the casts by body id, which differs between two worlds.
     SetNumStepsBetweenCollisionTestActive(1);
     SetNumStepsBetweenCollisionTestInactive(1);
@@ -331,6 +360,18 @@ JPH::ShapeRefC DrivenVehicle::ShapeWithWheels() const
     }
     const JPH::ShapeRefC whole = parts.Create().Get();
     return new JPH::OffsetCenterOfMassShape(whole, Bare->GetCenterOfMass() - whole->GetCenterOfMass());
+}
+
+JPH::AABox DrivenVehicle::WheelReach() const
+{
+    JPH::AABox reach;
+    for (const JPH::Wheel* wheel : GetWheels())
+    {
+        const JPH::WheelSettings& settings = *wheel->GetSettings();
+        const JPH::Vec3 lowest = settings.mPosition + settings.mSuspensionMaxLength * settings.mSuspensionDirection;
+        reach.Encapsulate(JPH::AABox(lowest, std::max(settings.mRadius, 0.5f * settings.mWidth)));
+    }
+    return reach;
 }
 
 SavedVehicleState DrivenVehicle::Save() const

@@ -11,7 +11,7 @@
 
 void RegisterSeatSystem(EngineSchedule& schedule, PhysicsStepSystem& physics)
 {
-    schedule.Register<SeatSystem>(&physics.GetCharacterMovers());
+    schedule.Register<SeatSystem>(&physics.GetCharacterMovers(), &physics.GetBodiesAtApertures());
     schedule.After<SeatSystem, AbilitySystem>();
     schedule.After<SeatSystem, ResponsesSystem>();
     if (schedule.Has<LocomotionModeTransitionSystem>())
