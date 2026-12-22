@@ -3568,5 +3568,6 @@ takes these from `camera/CameraRightingState.h`: `ViewLean` as `PoseLean`; `RigC
 `BodyRotationBefore`, `MappingRotation`, `BodyTurn` and `BodyShift`; and `LeanAfterCrossing`, `ShareEasedOff`,
 `EaseLean` and `LeanedPose`. `LeanFollower` and `TimedCrossing` are new there: the crossings of one pose and their
 easing, which `ViewRighting` held itself; `Ease` answers with an `EasedLean`. `ViewRighting` changes size.
-`SerialBefore` moves from `world/relocation/RelocationTurns.h` to `RelocationSerial.h`. Every view is drawn as before.
+`SerialBefore` moves from `world/relocation/RelocationTurns.h` to `RelocationSerial.h`. Every view is drawn as before,
+but where a client is told of two crossings it draws its body past in one frame: the second is carried whole.
 No save, scene, wire or cooked format changes.

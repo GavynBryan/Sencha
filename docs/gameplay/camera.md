@@ -254,6 +254,9 @@ only those it is not drawn past yet.
   happened, so the curve is the same at any frame rate. One a client had not predicted has
   no record: the turn comes from the owner's `RelocationTurns` (`TurnAt`) and the count starts
   when the rig is drawn at its new pose, which `PresentationSampleOf` reports by its serial.
+  Of several crossings in one frame, each starts from the rotation the one before left the rig at.
+  A crossing told of does not say what that was: an upright link turned the rig as it turned the
+  world, and a tilted one makes up the rest of the way to where the rig is found next.
   A link that keeps world up starts nothing; one crossed while a view is still righting
   carries what is left across, whether it was recorded or told of.
 - **Where it ends up** is wherever the game's camera system places the camera, so nothing

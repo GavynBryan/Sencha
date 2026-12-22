@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <optional>
 #include <ostream>
@@ -722,6 +723,56 @@ TEST(CameraRighting, AnUprightCrossingNotMadeHereCarriesWhatIsLeftAcross)
     const PresentedView after = traveller.Draw(1.0);
     ASSERT_FALSE(traveller.Lean().IsSettled());
     ExpectSameView(after.Pose, turn * before.Pose, 2e-3f, 2e-3f);
+}
+
+// A client can be told of several crossings by one snapshot, and first draws its body past them all at once.
+TEST(CameraRighting, BothCrossingsToldOfInOneFrameAreCarried)
+{
+    const Quatf links[] = { Quatf::FromPitchYawRoll(1.2f, 0.4f, 0.0f), Quatf::FromPitchYawRoll(0.0f, 0.0f, -1.5f),
+                            Quatf::FromPitchYawRoll(-0.7f, 2.0f, 2.8f), Quatf::FromAxisAngle(Vec3d::Up(), 1.0f) };
+    for (std::size_t first = 0; first < std::size(links); ++first)
+        for (std::size_t second = 0; second < std::size(links); ++second)
+        {
+            SCOPED_TRACE(::testing::Message() << "link " << first << ", then link " << second);
+            const Transform3f mappings[] = { Transform3f{ Vec3d(3.0f, 0.0f, 1.0f), links[first], Vec3d::One() },
+                                             Transform3f{ Vec3d(-2.0f, 4.0f, 1.0f), links[second], Vec3d::One() } };
+            Traveller traveller(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+            traveller.Tick();
+            const PresentedView before = traveller.Draw(1.0);
+            for (const Transform3f& mapping : mappings)
+                ReconcileThrough(traveller, mapping);
+            CaptureWorldTransformHistory(traveller.Entities(), traveller.Partitions, false);
+            const PresentedView after = traveller.Draw(1.0);
+            ExpectSameView(after.Pose, mappings[1] * (mappings[0] * before.Pose), 2e-3f, 2e-3f);
+        }
+}
+
+// A snapshot can tell of one crossing in the same frame as a tick makes another.
+TEST(CameraRighting, ACrossingToldOfAndOneMadeInTheSameFrameAreCarried)
+{
+    const Transform3f told{ Vec3d(3.0f, 0.0f, 1.0f), Quatf::FromPitchYawRoll(1.2f, 0.4f, 0.0f), Vec3d::One() };
+    const Transform3f made{ Vec3d(-2.0f, 4.0f, 1.0f), Quatf::FromPitchYawRoll(-0.7f, 2.0f, 2.8f), Vec3d::One() };
+    for (const bool toldFirst : { true, false })
+    {
+        SCOPED_TRACE(toldFirst ? "told, then made" : "made, then told");
+        Traveller traveller(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+        traveller.Tick();
+        const PresentedView before = traveller.Draw(1.0);
+        if (toldFirst)
+            ReconcileThrough(traveller, told);
+        // Back by what the tick moves it, so it crosses where it was drawn.
+        traveller.Entities().TryGet<LocalTransform>(traveller.Pawn)->Value.Position -= traveller.Velocity * kDt;
+        traveller.TickThrough(made, 0.0f);
+        if (!toldFirst)
+        {
+            ReconcileThrough(traveller, told);
+            CaptureWorldTransformHistory(traveller.Entities(), traveller.Partitions, false);
+        }
+        const PresentedView after = traveller.Draw(0.0);
+        const Transform3f carried = toldFirst ? made * (told * before.Pose) : told * (made * before.Pose);
+        ASSERT_FALSE(traveller.Lean().IsSettled());
+        ExpectSameView(after.Pose, carried, 2e-3f, 2e-3f);
+    }
 }
 
 // A relocation outside a tick is carried by the next capture, so it is timed as if made at the start of the next tick.

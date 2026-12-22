@@ -33,18 +33,47 @@ TimedCrossing RecordedCrossing(const FrameRelocation& record, double tickSeconds
              .Serial = record.Serial };
 }
 
+std::optional<Quatf> LinkRotationToldOf(const World& world, EntityId rig, std::uint32_t serial)
+{
+    const RelocationTurns* turns = world.TryGetIfRegistered<RelocationTurns>(rig);
+    return turns != nullptr ? TurnAt(*turns, serial) : std::nullopt;
+}
+
+// Where a tilted crossing told of as `serial` left the rig turned: from there the upright links told of
+// next turn it to where the frame's next recorded crossing found it, or to where it is drawn.
+Quatf RigRotationAfterTilted(const World& world, EntityId rig, std::uint32_t serial, std::uint32_t drawnSerial,
+                             const Quatf& drawnRotation)
+{
+    const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
+    Quatf turnedSince = Quatf::Identity();
+    for (std::uint32_t later = serial + 1; !SerialBefore(drawnSerial, later); ++later)
+    {
+        if (const FrameRelocation* record = RecordOf(relocations, rig, later))
+            return turnedSince.Conjugate() * record->Before.Rotation;
+        const std::optional<Quatf> linkRotation = LinkRotationToldOf(world, rig, later);
+        if (!linkRotation)
+            break;
+        if (KeepsWorldUp(*linkRotation))
+            turnedSince = *linkRotation * turnedSince;
+    }
+    return turnedSince.Conjugate() * drawnRotation;
+}
+
 // A crossing told of comes with no time, so it starts at `now`, the first frame the rig is drawn past it. None
 // for a serial that was no crossing.
 std::optional<TimedCrossing> ToldCrossing(const World& world, EntityId rig, std::uint32_t serial,
-                                          const Quatf& rigRotationBefore, const Quatf& rigRotationAfter, double now)
+                                          const Quatf& rigRotationBefore, const Quatf& rigRotationAfterTilted,
+                                          double now)
 {
-    const RelocationTurns* turns = world.TryGetIfRegistered<RelocationTurns>(rig);
-    const std::optional<Quatf> linkRotation = turns != nullptr ? TurnAt(*turns, serial) : std::nullopt;
+    const std::optional<Quatf> linkRotation = LinkRotationToldOf(world, rig, serial);
     if (!linkRotation)
         return std::nullopt;
+    const Quatf rigTurn = KeepsWorldUp(*linkRotation)
+        ? *linkRotation
+        : rigRotationAfterTilted * rigRotationBefore.Conjugate();
     return TimedCrossing{ .Crossing = { .BodyRotationBefore = rigRotationBefore,
                                         .MappingRotation = *linkRotation,
-                                        .BodyTurn = rigRotationAfter * rigRotationBefore.Conjugate() },
+                                        .BodyTurn = rigTurn },
                           .Time = now,
                           .Serial = serial };
 }
@@ -145,6 +174,8 @@ void ViewRighting::QueueCrossings(const World& world, const PlacedView& view, co
         return;
     }
     const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
+    // Each crossing takes the rig up from where the one before left it.
+    Quatf rigRotation = LastPlace.RigRotation;
     while (FollowedSerial != serial)
     {
         const std::uint32_t next = FollowedSerial + 1;
@@ -154,12 +185,14 @@ void ViewRighting::QueueCrossings(const World& world, const PlacedView& view, co
             return;
         const std::optional<TimedCrossing> crossed = record != nullptr
             ? RecordedCrossing(*record, now.TickSeconds)
-            : ToldCrossing(world, Rig, next, LastPlace.RigRotation, place.RigRotation, now.Seconds());
+            : ToldCrossing(world, Rig, next, rigRotation,
+                           RigRotationAfterTilted(world, Rig, next, view.Serial, place.RigRotation), now.Seconds());
         if (!crossed)
         {
             DropAndFollowFrom(serial);
             return;
         }
+        rigRotation = crossed->Crossing.BodyTurn * crossed->Crossing.BodyRotationBefore;
         FollowedSerial = next;
         Follower.QueueCrossing(*crossed, LastPlace.ViewInRig, duration, view.TurnDrawnLastFrame);
     }
