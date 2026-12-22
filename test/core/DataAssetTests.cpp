@@ -181,7 +181,7 @@ TEST(DataAsset, LoadsTypedValueAndReportsDependencies)
         }
     })");
 
-    AssetStaging staged = loader.LoadStaged(file.Record(), AssetPathsById{});
+    AssetStaging staged = loader.LoadStaged(file.Record(), AssetCatalog{});
     ASSERT_TRUE(staged.IsValid()) << staged.Error;
     ASSERT_EQ(staged.Dependencies.size(), 1u);
     EXPECT_EQ(staged.Dependencies[0].Type, AssetType::Material);
@@ -197,7 +197,7 @@ TEST(DataAsset, LoadsTypedValueAndReportsDependencies)
         "version": 1,
         "data": { "speed": 8.5, "label": "runner" }
     })");
-    AssetStaging independent = loader.LoadStaged(file.Record(), AssetPathsById{});
+    AssetStaging independent = loader.LoadStaged(file.Record(), AssetCatalog{});
     ASSERT_TRUE(independent.IsValid()) << independent.Error;
     EXPECT_TRUE(independent.Dependencies.empty());
 
@@ -244,13 +244,15 @@ TEST(DataAsset, AReferenceByIdCompilesAtItsAssetsCurrentPath)
         }
     })");
 
-    const AssetPathsById current{ { AssetId{ 0xd1 }, "asset://materials/new.smat" } };
-    const AssetStaging moved = loader.LoadStaged(file.Record(), current);
+    AssetRegistry registry(logging);
+    ASSERT_TRUE(registry.Register(AssetRecord{ .Type = AssetType::Material, .SourceKind = AssetSourceKind::Procedural,
+                                               .Path = "asset://materials/new.smat", .Id = AssetId{ 0xd1 } }));
+    const AssetStaging moved = loader.LoadStaged(file.Record(), *registry.CatalogSnapshot());
     ASSERT_TRUE(moved.IsValid()) << moved.Error;
     ASSERT_EQ(moved.Dependencies.size(), 1u);
     EXPECT_EQ(moved.Dependencies[0].Path, "asset://materials/new.smat");
 
-    const AssetStaging unknown = loader.LoadStaged(file.Record(), AssetPathsById{});
+    const AssetStaging unknown = loader.LoadStaged(file.Record(), AssetCatalog{});
     ASSERT_TRUE(unknown.IsValid()) << unknown.Error;
     EXPECT_EQ(unknown.Dependencies[0].Path, "asset://materials/old.smat");
 }
@@ -382,13 +384,13 @@ TEST(DataAsset, HotReloadPreservesHandleAndIncrementsVersion)
     file.Write(R"({"type":"test.definition","version":1,
                    "data":{"speed":4.0,"label":"before"}})");
 
-    ASSERT_TRUE(loader.CommitTyped(loader.LoadStaged(file.Record(), AssetPathsById{})).IsValid());
+    ASSERT_TRUE(loader.CommitTyped(loader.LoadStaged(file.Record(), AssetCatalog{})).IsValid());
     const DataAssetHandle handle = cache.Find(file.Record().Path);
     ASSERT_TRUE(handle.IsValid());
 
     file.Write(R"({"type":"test.definition","version":1,
                    "data":{"speed":12.0,"label":"after"}})");
-    AssetStaging reload = loader.LoadStaged(file.Record(), AssetPathsById{});
+    AssetStaging reload = loader.LoadStaged(file.Record(), AssetCatalog{});
     ASSERT_TRUE(reload.IsValid()) << reload.Error;
     ASSERT_TRUE(loader.CommitReload(std::move(reload)));
 
@@ -413,13 +415,13 @@ TEST(DataAsset, RejectsUnknownSubtypeAndSchemaViolation)
     TempDataFile file;
 
     file.Write(R"({"type":"missing.type","version":1,"data":{}})");
-    AssetStaging unknown = loader.LoadStaged(file.Record(), AssetPathsById{});
+    AssetStaging unknown = loader.LoadStaged(file.Record(), AssetCatalog{});
     EXPECT_FALSE(unknown.IsValid());
     EXPECT_NE(unknown.Error.find("unknown data asset subtype"), std::string::npos);
 
     file.Write(R"({"type":"test.definition","version":1,
                    "data":{"speed":200.0,"label":"invalid"}})");
-    AssetStaging invalid = loader.LoadStaged(file.Record(), AssetPathsById{});
+    AssetStaging invalid = loader.LoadStaged(file.Record(), AssetCatalog{});
     EXPECT_FALSE(invalid.IsValid());
     EXPECT_NE(invalid.Error.find("$.data.speed"), std::string::npos);
 }
@@ -464,7 +466,7 @@ TEST(DataAssetKind, RegisteringTheKindMakesItVisibleThroughTheFrontDoor)
     ASSERT_NE(stager, nullptr);
     EXPECT_FALSE(assets.IsResident(file.Record().Path, AssetType::Data));
 
-    AssetLease lease = std::move(assets.Commit(stager->LoadStaged(file.Record(), AssetPathsById{})).Handle);
+    AssetLease lease = std::move(assets.Commit(stager->LoadStaged(file.Record(), AssetCatalog{})).Handle);
     ASSERT_TRUE(lease.IsValid());
     EXPECT_TRUE(assets.IsResident(file.Record().Path, AssetType::Data));
 

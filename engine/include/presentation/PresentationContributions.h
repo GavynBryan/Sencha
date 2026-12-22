@@ -12,8 +12,8 @@
 #include <vector>
 
 // Cosmetic contributions per key, one per owner, for the mechanisms several writers
-// feed at once. `Contribution` carries `PresentationOwner Owner` and an ordered
-// `Order`. The store never reads simulation state and no fixed-tick system reads it.
+// feed at once. `Contribution` carries `PresentationOwner Owner` and, for Resolve, an
+// ordered `Order`. The store never reads simulation state and no fixed-tick system reads it.
 // Docs: docs/renderer/presentation-contributions.md.
 template <typename Key, typename Contribution, typename Hash = std::hash<Key>>
 class PresentationContributions

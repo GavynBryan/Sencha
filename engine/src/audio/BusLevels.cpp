@@ -18,7 +18,8 @@ void ComputeBusLevels(std::span<const AudioBus> buses, float masterGain, std::ve
     for (const AudioBus& bus : buses)
     {
         const BusLevel over = bus.Parent ? levels[*bus.Parent] : BusLevel{ .Gain = SilentUnlessPositive(masterGain) };
-        const float gain = bus.Muted ? 0.0f : SilentUnlessPositive(bus.Volume) * SilentUnlessPositive(bus.PlayerVolume);
-        levels.push_back({ .Gain = over.Gain * gain, .LowPassHz = std::min(over.LowPassHz, bus.LowPassHz) });
+        const float gain = bus.Muted ? 0.0f : SilentUnlessPositive(bus.Volume) * SilentUnlessPositive(bus.PlayerVolume)
+                * SilentUnlessPositive(bus.ChangeGain);
+        levels.push_back({ .Gain = over.Gain * gain, .LowPassHz = std::min({ over.LowPassHz, bus.LowPassHz, bus.ChangeLowPassHz }) });
     }
 }

@@ -18,7 +18,7 @@ SceneAssetLoader::SceneAssetLoader(LoggingProvider& logging,
 {
 }
 
-AssetStaging SceneAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
+AssetStaging SceneAssetLoader::LoadStaged(const AssetRecord& record, const AssetCatalog&)
 {
     AssetStaging staging;
     staging.Record = record;

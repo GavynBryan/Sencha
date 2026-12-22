@@ -136,14 +136,14 @@ bool AssetRegistry::RegisterOrVerify(const AssetRecord& record)
 bool AssetRegistry::Place(AssetRecord record)
 {
     record.StatedId = record.Id;
-    if (const auto held = RecordsByPath.find(record.Path); held != RecordsByPath.end())
+    if (const auto held = Catalog.RecordsByPath.find(record.Path); held != Catalog.RecordsByPath.end())
         return PlaceAmongHolders(held->second, std::move(record));
 
     if (!ChooseId(record))
         return false;
     const std::string path = record.Path;
-    const AssetRecord& placed = RecordsByPath.emplace(path, std::move(record)).first->second;
-    RecordsById.emplace(placed.Id, &placed);
+    const AssetRecord& placed = Catalog.RecordsByPath.emplace(path, std::move(record)).first->second;
+    Catalog.RecordsById.emplace(placed.Id, &placed);
     Changed();
     Log.Debug("registered {} '{}'", AssetTypeToString(placed.Type), path);
     return true;
@@ -166,7 +166,7 @@ bool AssetRegistry::PlaceAmongHolders(AssetRecord& read, AssetRecord record)
         return false;
     const AssetId id = record.Id;
 
-    std::vector<AssetRecord>& beneath = Replaced[record.Path];
+    std::vector<AssetRecord>& beneath = Catalog.Replaced[record.Path];
     if (record.Mount > read.Mount)
     {
         Log.Debug("'{}' is replaced by a later mount", record.Path);
@@ -189,19 +189,19 @@ bool AssetRegistry::Unregister(std::string_view path)
 
 bool AssetRegistry::Unregister(std::string_view path, ContentMountId mount)
 {
-    const auto it = RecordsByPath.find(std::string(path));
-    if (it == RecordsByPath.end())
+    const auto it = Catalog.RecordsByPath.find(std::string(path));
+    if (it == Catalog.RecordsByPath.end())
         return false;
 
     AssetRecord& read = it->second;
-    const auto replaced = Replaced.find(it->first);
-    if (replaced == Replaced.end())
+    const auto replaced = Catalog.Replaced.find(it->first);
+    if (replaced == Catalog.Replaced.end())
     {
         if (read.Mount != mount)
             return false;
-        RecordsById.erase(read.Id);
-        FormerIds.insert_or_assign(it->first, read.Id);
-        RecordsByPath.erase(it);
+        Catalog.RecordsById.erase(read.Id);
+        Catalog.FormerIds.insert_or_assign(it->first, read.Id);
+        Catalog.RecordsByPath.erase(it);
         Changed();
         return true;
     }
@@ -218,7 +218,7 @@ bool AssetRegistry::Unregister(std::string_view path, ContentMountId mount)
         return false;
     }
     if (beneath.empty())
-        Replaced.erase(replaced);
+        Catalog.Replaced.erase(replaced);
     Changed();
 
     if (decidedTheId)
@@ -250,8 +250,8 @@ bool AssetRegistry::AssignIdFromMount(std::string_view path, AssetId id, Content
         return false;
     }
 
-    const auto it = RecordsByPath.find(std::string(path));
-    if (it == RecordsByPath.end())
+    const auto it = Catalog.RecordsByPath.find(std::string(path));
+    if (it == Catalog.RecordsByPath.end())
         return false;
     AssetRecord& read = it->second;
     if (EarliestHolder(read).Mount == mount && !BindId(read, id))
@@ -262,8 +262,8 @@ bool AssetRegistry::AssignIdFromMount(std::string_view path, AssetId id, Content
         read.StatedId = id;
         return true;
     }
-    const auto replaced = Replaced.find(it->first);
-    if (replaced == Replaced.end())
+    const auto replaced = Catalog.Replaced.find(it->first);
+    if (replaced == Catalog.Replaced.end())
         return false;
     const auto holder = std::ranges::find(replaced->second, mount, &AssetRecord::Mount);
     if (holder == replaced->second.end())
@@ -274,7 +274,7 @@ bool AssetRegistry::AssignIdFromMount(std::string_view path, AssetId id, Content
 
 bool AssetRegistry::BindId(AssetRecord& read, AssetId id)
 {
-    if (const auto bound = RecordsById.find(id); bound != RecordsById.end() && bound->second != &read)
+    if (const auto bound = Catalog.RecordsById.find(id); bound != Catalog.RecordsById.end() && bound->second != &read)
     {
         Log.Warn("id {} is already bound to '{}'; rejected for '{}'",
             AssetIdToString(id), bound->second->Path, read.Path);
@@ -282,13 +282,13 @@ bool AssetRegistry::BindId(AssetRecord& read, AssetId id)
     }
 
     const AssetId before = std::exchange(read.Id, id);
-    if (const auto replaced = Replaced.find(read.Path); replaced != Replaced.end())
+    if (const auto replaced = Catalog.Replaced.find(read.Path); replaced != Catalog.Replaced.end())
         for (AssetRecord& record : replaced->second)
             record.Id = id;
     if (before == id)
         return true;
-    RecordsById.erase(before);
-    RecordsById.emplace(id, &read);
+    Catalog.RecordsById.erase(before);
+    Catalog.RecordsById.emplace(id, &read);
     Changed();
     return true;
 }
@@ -310,7 +310,7 @@ bool AssetRegistry::ChooseId(AssetRecord& record)
     }
 
     record.Id = wanted;
-    for (uint64_t salt = 1; RecordsById.contains(record.Id); ++salt)
+    for (uint64_t salt = 1; Catalog.RecordsById.contains(record.Id); ++salt)
         record.Id = AssetIdOfPath(record.Path, salt);
     if (holder != nullptr)
         Log.Warn("'{}' states id {}, which '{}' already holds; it goes by {}", record.Path,
@@ -320,8 +320,8 @@ bool AssetRegistry::ChooseId(AssetRecord& record)
 
 const AssetRecord& AssetRegistry::EarliestHolder(const AssetRecord& read) const
 {
-    const auto replaced = Replaced.find(read.Path);
-    return replaced != Replaced.end() ? replaced->second.front() : read;
+    const auto replaced = Catalog.Replaced.find(read.Path);
+    return replaced != Catalog.Replaced.end() ? replaced->second.front() : read;
 }
 
 const AssetRecord* AssetRegistry::FindInMount(std::string_view path, ContentMountId mount) const
@@ -332,58 +332,26 @@ const AssetRecord* AssetRegistry::FindInMount(std::string_view path, ContentMoun
     return nullptr;
 }
 
-std::vector<const AssetRecord*> AssetRegistry::HoldersOf(std::string_view path) const
-{
-    std::vector<const AssetRecord*> holders;
-    if (const AssetRecord* held = FindByPath(path); held != nullptr)
-        holders.push_back(held);
-    if (const auto replaced = Replaced.find(std::string(path)); replaced != Replaced.end())
-        for (auto record = replaced->second.rbegin(); record != replaced->second.rend(); ++record)
-            holders.push_back(&*record);
-    return holders;
-}
-
 void AssetRegistry::Changed()
 {
-    PathsSnapshot.reset();
+    Snapshot.reset();
     ++Revision_;
 }
 
-const AssetRecord* AssetRegistry::FindByPath(std::string_view path) const
+std::shared_ptr<const AssetCatalog> AssetRegistry::CatalogSnapshot() const
 {
-    auto it = RecordsByPath.find(std::string(path));
-    return it == RecordsByPath.end() ? nullptr : &it->second;
+    if (Snapshot == nullptr)
+        Snapshot = std::make_shared<const AssetCatalog>(Catalog);
+    return Snapshot;
 }
 
-const AssetRecord* AssetRegistry::FindById(AssetId id) const
+void AssetRegistry::NoteContentChanged(std::string_view path)
 {
-    auto it = RecordsById.find(id);
-    return it == RecordsById.end() ? nullptr : it->second;
-}
-
-const AssetRecord* AssetRegistry::Find(const AssetRef& ref) const
-{
-    if (const AssetRecord* byId = ref.Id.IsValid() ? FindById(ref.Id) : nullptr)
-        return byId;
-    if (ref.Path.empty())
-        return nullptr;
-    if (const AssetRecord* byPath = FindByPath(ref.Path))
-        return byPath;
-    const auto former = FormerIds.find(ref.Path);
-    return former != FormerIds.end() ? FindById(former->second) : nullptr;
-}
-
-std::shared_ptr<const AssetPathsById> AssetRegistry::PathsById() const
-{
-    if (PathsSnapshot == nullptr)
-    {
-        auto paths = std::make_shared<AssetPathsById>();
-        paths->reserve(RecordsById.size());
-        for (const auto& [id, record] : RecordsById)
-            paths->emplace(id, record->Path);
-        PathsSnapshot = std::move(paths);
-    }
-    return PathsSnapshot;
+    const auto it = Catalog.RecordsByPath.find(std::string(path));
+    if (it == Catalog.RecordsByPath.end())
+        return;
+    ++it->second.ContentRevision;
+    Snapshot.reset();
 }
 
 AssetRef AssetRegistry::Current(AssetRef ref) const

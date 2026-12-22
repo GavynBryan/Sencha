@@ -60,6 +60,8 @@ public:
     [[nodiscard]] bool IsInReach(VoiceId voice) const;
     // True when it is certain that it could not be heard from the listener, were it to play.
     [[nodiscard]] bool WouldBeOutOfReach(const World& world, DataAssetHandle sound, const SoundStart& start) const;
+    // The mix state of every sound in reach that has one, repeats and all.
+    void AppendMixStates(std::vector<DataAssetHandle>& held) const;
     // The longest it can last, played once at normal speed; 0 when no clip is loaded.
     [[nodiscard]] float LongestSeconds(DataAssetHandle sound) const;
 
@@ -73,6 +75,7 @@ private:
         VoiceId Voice{};
         DataAssetHandle Sound{};
         std::optional<DistanceFalloff> Falloff{};
+        DataAssetHandle HeldMixState{};
         EntityId Target{};
         std::optional<Vec3d> LastPlace{};
         float Gain = 1.0f; // before distance
@@ -90,6 +93,8 @@ private:
     };
 
     [[nodiscard]] const SoundDefinition* DefinitionOf(DataAssetHandle sound) const;
+    // Again each frame, so a change made while the game runs is heard at once.
+    void FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const;
     // Its target's place, and the speed of its time. A target that has gone leaves both as they were.
     void FollowTarget(const World& world, PlayingSound& playing) const;
     [[nodiscard]] SoundPlacement PlacementOf(const PlayingSound& playing) const;

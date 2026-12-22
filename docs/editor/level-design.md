@@ -433,6 +433,7 @@ for any joint.
 | Make an invisible wall or clip brush | select it → turn off Visible in game. It still collides and steers navigation | — |
 | Make a mesh solid | select it → Add Component → Collider: a box around the mesh, drawn green (a sensor's cyan) where its body will be; Shape → Fit to Mesh refits it; a selected box resizes by its handles. Sizes are in the entity's frame and scale with it, as the mesh does | — |
 | Make a collider slippery, grippy or bouncy (not a brush) | select it → the collider's Friction and Bounce rows (`docs/physics/rigid-bodies.md`, "Surfaces") | — |
+| Say what something is made of, for footsteps and impacts | brushes: Material workspace → the material's Surface row, a gameplay tag such as `surface.metal`, then cook the level. A collider: its own Surface row (`docs/physics/rigid-bodies.md`, "What it is made of") | — |
 | Turn a placement | press on the spot, drag away, release | Esc cancels |
 | A choice or action on it | — | Space (hold over it, release on a petal) |
 | A value in the world | drag its handle, scroll over it | — |

@@ -19,6 +19,8 @@
 #include <attributes/AttributeDeclarations.h>
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/CuePresentationData.h>
+#include <audio/MixState.h>
+#include <audio/MusicTrack.h>
 #include <audio/SoundDefinition.h>
 #include <camera/CameraShakeProfile.h>
 #include <effects/EffectDefinitionData.h>
@@ -82,6 +84,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     , StaticMeshReferences(std::move(staticMeshReferences))
     , SkinnedMeshReferences(std::move(skinnedMeshReferences))
     , AudioClips(std::move(audioClips))
+    , CompressedClips(AudioClips != nullptr ? std::make_unique<CompressedClipCache>(logging) : nullptr)
     , Scenes(logging)
     , Fonts(logging)
     , UiPackages(logging)
@@ -89,6 +92,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     , TextureLoader(logging, Textures.get())
     , MaterialLoader(logging, &Materials, Textures.get())
     , AudioClipLoader(logging, AudioClips.get())
+    , CompressedClipLoader(logging, CompressedClips.get())
     , SkeletonLoader(logging, &Skeletons)
     , AnimationClipLoader(logging, &AnimationClips, &Skeletons)
     , SkinnedMeshLoader(logging, SkinnedMeshes.get(), &Skeletons)
@@ -131,6 +135,8 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterItemDefinitionData(DataTypes, DataSchemas);
     RegisterEquipmentLayoutData(DataTypes, DataSchemas);
     (void)RegisterDataType<CameraShakeProfile>(DataTypes, DataSchemas);
+    (void)RegisterDataType<MixState>(DataTypes, DataSchemas);
+    (void)RegisterDataType<MusicTrack>(DataTypes, DataSchemas);
     (void)RegisterDataType<SoundDefinition>(DataTypes, DataSchemas);
     RegisterParticleEffectData(DataTypes, DataSchemas);
     (void)RegisterDataType<PresentationSettingsLayer>(DataTypes, DataSchemas);
@@ -154,6 +160,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterAssetKind(Assets, AssetType::Texture, TextureLoader, Textures.get(), nullptr,
                       [this](std::string_view path) { return PutStandInTexture(*Textures, path); });
     RegisterAssetKind(Assets, AssetType::Audio, AudioClipLoader, AudioClips.get());
+    RegisterAssetKind(Assets, AssetType::CompressedAudio, CompressedClipLoader, CompressedClips.get());
     RegisterAssetKind(Assets, AssetType::Skeleton, SkeletonLoader, &Skeletons);
     RegisterAssetKind(Assets, AssetType::AnimationClip, AnimationClipLoader, &AnimationClips);
     RegisterAssetKind(Assets, AssetType::Scene, SceneLoader, &Scenes);

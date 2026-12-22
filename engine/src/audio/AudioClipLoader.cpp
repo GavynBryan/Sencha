@@ -1,7 +1,11 @@
 #include <audio/AudioClipLoader.h>
 
+#include "VorbisDecoder.h"
+
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_iostream.h>
+
+#include <utility>
 
 std::optional<AudioClip> LoadAudioClipFromWavBytes(std::span<const std::byte> bytes)
 {
@@ -67,4 +71,30 @@ std::optional<AudioClip> LoadAudioClipFromWavBytes(std::span<const std::byte> by
 
     clip.Samples.resize(static_cast<uint32_t>(got) / sizeof(int16_t));
     return clip;
+}
+
+std::optional<AudioClip> LoadAudioClipFromOggBytes(std::span<const std::byte> bytes)
+{
+    std::optional<VorbisDecoder> decoder = VorbisDecoder::Open(bytes);
+    if (!decoder)
+        return std::nullopt;
+    AudioClip clip;
+    clip.SampleRate = decoder->SampleRate();
+    clip.ChannelCount = decoder->ChannelCount();
+    clip.Samples.resize(static_cast<std::size_t>(decoder->FrameCount()) * clip.ChannelCount);
+    clip.Samples.resize(decoder->Read(clip.Samples) * clip.ChannelCount);
+    return clip.IsValid() ? std::optional(std::move(clip)) : std::nullopt;
+}
+
+std::optional<CompressedClip> LoadCompressedClipFromOggBytes(std::span<const std::byte> bytes)
+{
+    const std::optional<VorbisDecoder> decoder = VorbisDecoder::Open(bytes);
+    if (!decoder)
+        return std::nullopt;
+    CompressedClip clip;
+    clip.Vorbis.assign(bytes.begin(), bytes.end());
+    clip.SampleRate = decoder->SampleRate();
+    clip.ChannelCount = decoder->ChannelCount();
+    clip.FrameCount = decoder->FrameCount();
+    return clip.IsValid() ? std::optional(std::move(clip)) : std::nullopt;
 }

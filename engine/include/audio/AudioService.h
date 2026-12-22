@@ -8,9 +8,12 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+class SampleRing;
 
 // A bus the player may turn down, as the options page shows it.
 struct BusSlider
@@ -18,6 +21,14 @@ struct BusSlider
     std::string Bus;
     std::string Label;
     std::string Setting; // what its saved setting is called, no two alike
+};
+
+// Something done to a bus for now, over its own volume and low pass.
+struct BusChange
+{
+    std::string Bus;
+    float Gain = 1.0f;
+    float LowPassHz = kUnfilteredHz;
 };
 
 struct PlayParams
@@ -63,6 +74,10 @@ public:
     [[nodiscard]] VoiceId Play(AudioClipKey clipId, std::shared_ptr<const AudioClip> clip,
                                const PlayParams& params = {});
 
+    // The same for a sound still being decoded, silent while it runs dry and over once all written is
+    // heard. The start, end and looping in `params` are ignored. Engine only: SampleRing is private.
+    [[nodiscard]] VoiceId PlayStream(std::shared_ptr<SampleRing> stream, const PlayParams& params = {});
+
     // The id is spent at once; what is heard fades over a few milliseconds. No-op for an
     // id that is not playing.
     void Stop(VoiceId voice);
@@ -83,6 +98,7 @@ public:
 
     // -- Bus controls ---------------------------------------------------------
 
+    [[nodiscard]] bool HasBus(std::string_view busName) const;
     // Returns false if `busName` does not exist.
     bool SetBusVolume(std::string_view busName, float volume);
     bool SetBusMuted(std::string_view busName, bool muted);
@@ -96,6 +112,10 @@ public:
     [[nodiscard]] float GetPlayerVolume(std::string_view busName) const;
     // The buses the game gives the player a slider for.
     [[nodiscard]] const std::vector<BusSlider>& BusSliders() const;
+
+    // The temporary changes in force, in place of the last ones given. Those for one bus multiply, and
+    // the lowest low pass wins. Heard by the next Tick. MixFader calls this; anything else holds a mix state.
+    void SetBusChanges(std::span<const BusChange> changes);
 
     // Silent while the window has no focus, when the player asks for that. Sounds keep time.
     void SetMuteUnfocused(bool mute);

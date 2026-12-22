@@ -1,6 +1,6 @@
 #include <core/assets/LooseFile.h>
 
-#include <core/assets/AssetRegistry.h>
+#include <core/assets/AssetRecord.h>
 #include <core/io/FileBytes.h>
 
 #include <utility>

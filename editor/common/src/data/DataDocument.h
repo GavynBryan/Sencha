@@ -1,10 +1,10 @@
 #pragma once
 
 #include "commands/CommandStack.h"
-#include "data/DataSourceScope.h"
 #include "documents/FileBaseline.h"
 
 #include <assets/data/DataAssetTypeRegistry.h>
+#include <assets/data/DataSourceScope.h>
 #include <core/json/JsonValue.h>
 #include <core/metadata/DataSchema.h>
 

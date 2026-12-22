@@ -228,7 +228,6 @@
 26	editor/level_editor/src/workspace/PropertyHandles.cpp	PropertyHandles::OnInput
 20	editor/level_editor/src/workspace/PropertyHandles.cpp	PropertyHandles::Publish
 21	editor/level_editor/src/workspace/SelectionSummary.cpp	SelectionOf
-17	editor/material_editor/src/MaterialEditSession.cpp	SameMaterialDescription
 21	editor/particle_editor/src/ParticleWorkspace.cpp	ParticleWorkspace::HandlePlatformEvent
 21	editor/particle_editor/src/authoring/ParticleLifeCurves.cpp	ParticleLifeCurves::Refresh
 25	editor/particle_editor/src/authoring/ParticlePreviewControls.cpp	ParticlePreviewControls::CommitEdit
@@ -244,8 +243,6 @@
 34	editor/ui_preview/src/authoring/UiPreviewModel.cpp	UiPreviewModel::Parse
 16	editor/ui_preview/src/authoring/UiPreviewModel.cpp	ValueFromJson
 23	engine/include/anim/AnimPlayback.h	ForEachAnimMark
-17	engine/include/core/assets/AssetRef.h	AssetTypeFromString
-19	engine/include/core/assets/AssetRef.h	AssetTypeToString
 20	engine/include/core/composition/Composition.h	CompositionDetail::Composer::Merge
 33	engine/include/core/composition/CompositionPatch.h	PatchFrom
 21	engine/include/core/metadata/RuntimeSchema.h	RuntimeSchemaDetail::Collector::Field
@@ -375,8 +372,8 @@
 20	engine/src/assets/cook/UiPackageCook.cpp	UiPackageImporter::Import
 16	engine/src/assets/data/DataDefinitionStaging.cpp	Stager::CheckEnvelope
 26	engine/src/assets/data/DataDefinitionStaging.cpp	Stager::Stage
-36	engine/src/assets/material/MaterialLoader.cpp	ParseMaterialJson
-25	engine/src/assets/material/MaterialWriter.cpp	WriteMaterialJson
+35	engine/src/assets/material/MaterialLoader.cpp	ParseMaterialJson
+18	engine/src/assets/material/MaterialWriter.cpp	WriteMaterialJson
 22	engine/src/assets/probes/ProbeVolumeFormat.cpp	ReadProbeVolumeFile
 21	engine/src/assets/skeleton/SkeletonSerializer.cpp	LoadSskelFromBytes
 46	engine/src/assets/static_mesh/MeshLoader.cpp	LoadFromReader
@@ -504,7 +501,7 @@
 23	engine/src/perception/ObservationMemorySystem.cpp	ObservationMemorySystem::Share
 31	engine/src/perception/SightScan.cpp	SightScan::Run
 17	engine/src/physics/HitRegionResolver.cpp	HitRegionResolver::Resolve
-23	engine/src/physics/PhysicsWorld.cpp	PhysicsWorld::AddBody
+18	engine/src/physics/PhysicsWorld.cpp	PhysicsWorld::AddBody
 17	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::Reconcile
 18	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::SyncToPhysics
 21	engine/src/physics/SensorOverlapSystem.cpp	SensorOverlapSystem::Physics

@@ -422,7 +422,7 @@ TEST(TextureAssetLoaderStex, SniffsContainerOverExtension)
     ASSERT_TRUE(WriteStexToBytes(fixture, stexBytes));
 
     AssetStaging staging = loader.LoadStaged(
-        MakeTextureRecord("asset://textures/dev/cooked.png", MemoryContent(std::move(stexBytes))), AssetPathsById{});
+        MakeTextureRecord("asset://textures/dev/cooked.png", MemoryContent(std::move(stexBytes))), AssetCatalog{});
     ASSERT_TRUE(staging.IsValid()) << staging.Error;
 
     const auto* texture = std::any_cast<TextureData>(&staging.Payload);
@@ -445,7 +445,7 @@ TEST(TextureAssetLoaderStex, CorruptStexFailsStagingWithError)
     bytes.resize(bytes.size() / 2); // truncate past the header
 
     AssetStaging staging = loader.LoadStaged(
-        MakeTextureRecord("asset://textures/dev/torn.stex", MemoryContent(std::move(bytes))), AssetPathsById{});
+        MakeTextureRecord("asset://textures/dev/torn.stex", MemoryContent(std::move(bytes))), AssetCatalog{});
     EXPECT_FALSE(staging.IsValid());
     EXPECT_NE(staging.Error.find("stex"), std::string::npos);
 }

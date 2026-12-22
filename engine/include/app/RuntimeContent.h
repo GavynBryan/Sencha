@@ -12,6 +12,8 @@
 class Engine;
 class EngineSchedule;
 class Logger;
+class MixFader;
+class MusicPlayer;
 class SoundPlayer;
 class SourceReloadRoots;
 class World;
@@ -91,6 +93,9 @@ private:
     std::unique_ptr<SceneSerializationContext> SceneContextState;
     // Null in a process that holds no clips.
     std::unique_ptr<SoundPlayer> Sounds;
+    std::unique_ptr<MixFader> Mix;
+    // Null when Sounds is.
+    std::unique_ptr<MusicPlayer> Music;
 
 #ifdef SENCHA_ENABLE_COOK
     std::unique_ptr<SourceReloadRoots> SourceReloadState;

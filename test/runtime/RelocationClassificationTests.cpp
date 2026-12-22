@@ -70,6 +70,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.presented_with",
     "AudioSource",
     "AudioCaption",
+    "MusicSource",
     "sencha.particle_emitter",
     "World Link",
     "Dock Gate Binding",

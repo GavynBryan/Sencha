@@ -27,7 +27,7 @@ public:
                              SkeletonCache* skeletons);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,
-                                          const AssetPathsById& current) override;
+                                          const AssetCatalog& catalog) override;
 
     [[nodiscard]] AssetCommitResult<AnimationClipHandle> CommitTyped(AssetStaging&& staged, AssetSystem& assets);
 

@@ -8,12 +8,9 @@
 void EditorSolidPipeline::Setup(const RendererServices& services)
 {
     ImmediatePipelineConfig config;
+    config.Name = "Editor solid";
     config.VertexSpirv = kEditorSolidVertSpv;
-    config.VertexWordCount = kEditorSolidVertSpvWordCount;
-    config.VertexName = "Editor solid vertex";
     config.FragmentSpirv = kEditorSolidFragSpv;
-    config.FragmentWordCount = kEditorSolidFragSpvWordCount;
-    config.FragmentName = "Editor solid fragment";
     config.Topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     config.CullMode = VK_CULL_MODE_BACK_BIT; // match play mode; toggled by editor.cull_backfaces
     config.DepthWrite = true; // opaque: occlude correctly and let wireframe sit on top

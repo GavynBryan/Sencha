@@ -144,6 +144,9 @@ opening to loop at the exact sample.
 This needs a compressed audio format beside `.sclip`, and moves stb_vorbis from cook-only
 to the runtime.
 
+As built: the format is the `.ogg` itself. It is decoded 4 s ahead, because music shares one task thread with the
+loading of zones.
+
 ### 7. The level bake finds rooms and openings itself
 
 Kyusu has no authored rooms, so the bake works from geometry:
@@ -258,7 +261,7 @@ All *est.* Each gets a test at its boundary, a counter, and an entry in
 | --- | --- | --- |
 | Sounds mixed at once | 64 | the lowest priority goes silent, then the quietest; it keeps its place in time, and returns if room appears. Built |
 | Sounds tracked | the sum of the buses' limits | a full bus refuses, or replaces the oldest of its least important |
-| Music decoded ahead | 2 s, 2 tracks | a short fade to silence, then resumes |
+| Music decoded ahead | 4 s, 2 tracks. Built | a short fade to silence, then resumes |
 | Nodes per zone | 8,192 | the cook fails and names the zone |
 | Reach of one listener walk | 150 m or 2,048 nodes | beyond it, only the straight line counts |
 | Enemy hearing walks | 16 a tick | the rest use straight-line distance, and the scan reports `Partial` |
@@ -282,17 +285,18 @@ One pull request each. Each is tested without a window or a sound device.
    unheard. Built. Then `sound.definition`, listener and distance. Built.
 5. Start, loop and end; sounds that follow an actor's own clock. Built. *The CTX sounds right* waits for
    its recordings.
-6. In two parts. Bus tree, category sliders, silence when unfocused. Built. Then `mix.state` and speech over music.
-7. Underwater.
+6. Bus tree, category sliders, silence when unfocused, `mix.state` and speech over music. Built in two parts.
+7. Underwater. Built: `submerged_mix` on a fluid volume. Muffled, not yet distorted, which needs the bus effect of stage 16.
 
 **Music**
 
-8. `music.track`, compressed clips, opening into loop, crossfade.
+8. `music.track`, compressed clips, opening into loop, crossfade. Built ([music.md](../audio/music.md)).
 
 **The world makes noise**
 
-9. Surface tags on physics hits ("Surface identity on physics query hits").
-10. Landings and footsteps by surface ("Movement occurrences").
+9. Surface tags on physics hits. Built ([rigid-bodies.md](../physics/rigid-bodies.md), "What it is made of").
+10. Landings and footsteps by surface ("Movement occurrences"), and impact cues that know what was struck
+    ("Impact cues that know what was struck").
 11. Sounds the server starts reach every player once ("Cosmetic events originated on the
     authority reaching other machines").
 

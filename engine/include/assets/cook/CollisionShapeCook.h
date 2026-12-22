@@ -19,9 +19,12 @@
 
 // positions: triangle corners; indices: 3 per triangle into positions. Returns
 // the serialized shape, or empty with `error` set on a degenerate/empty mesh.
+// triangleSurfaces: one index below kMaxSurfacesOfMesh per triangle, or none at all;
+// CollisionShapeCache::LoadBlob is told what they mean.
 [[nodiscard]] std::vector<std::byte> BakeCollisionBlob(
     std::span<const Vec3d> positions,
     std::span<const uint32_t> indices,
+    std::span<const std::uint8_t> triangleSurfaces = {},
     std::string* error = nullptr);
 
 // The convex hull of `points` as outward triangles, each corner a bit copy of

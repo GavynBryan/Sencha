@@ -218,6 +218,47 @@ struct AudioService::State
                  .Count = MixerVoicesFor(std::span(Buses).subspan(bus, 1)) };
     }
 
+    // A voice for a new sound, in place of another when the bus says so. Invalid when there is none.
+    // The caller starts it in the mixer at once, at its own level: gliding up to it would soften every shot.
+    [[nodiscard]] VoiceId TakeVoice(const PlayParams& params)
+    {
+        const std::optional<std::uint32_t> bus = FindBus(params.Bus);
+        if (!bus)
+        {
+            if (UnknownBuses.Record())
+                Log.Error("a sound does not play: there is no bus '{}'", params.Bus);
+            return {};
+        }
+        ForgetEnded();
+        const PlayingSound* replaces = Sounds.Find(params.Replaces);
+        const std::optional<VoiceId> replaced = replaces != nullptr && replaces->Bus == *bus
+            ? params.Replaces
+            : SoundToReplaceOn(*bus, params);
+        if (!replaced)
+            return {};
+
+        const std::optional<std::uint32_t> voice = Mixer.FindFreeVoice(VoicesOf(*bus));
+        if (!voice)
+        {
+            if (OutOfVoices.Record())
+                Log.Warn("sounds are being dropped: bus '{}' stopped and started too many at once", params.Bus);
+            return {};
+        }
+        // Only now: had there been no voice, the old sound would have played on.
+        Stop(*replaced);
+        Stop(params.Replaces);
+        const VoiceId id = Sounds.Emplace(PlayingSound{ .MixerVoice = *voice,
+                                                        .Bus = *bus,
+                                                        .Gain = params.Gain,
+                                                        .Pan = params.Pan,
+                                                        .Pitch = params.Pitch,
+                                                        .Priority = params.Priority,
+                                                        .HasEndClip = params.End != nullptr,
+                                                        .StartOrder = NextStartOrder++ });
+        UpdateMix();
+        return id;
+    }
+
     Logger& Log;
     std::vector<AudioBus> Buses;
     std::vector<BusSlider> Sliders;
@@ -233,6 +274,7 @@ struct AudioService::State
     RepeatedFailureLog OutOfVoices;
     RepeatedFailureLog BadClips;
     RepeatedFailureLog UnknownBuses;
+    RepeatedFailureLog UnknownChangedBuses;
     RepeatedFailureLog Crowding{ kFramesToEndCrowding };
     ThreadedMixer Mixer;
     // Last, so its thread has gone before the mixer it calls.
@@ -268,42 +310,19 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
                             "another sample rate or channel count", clipId.Value);
         return {};
     }
-    const std::optional<std::uint32_t> bus = Impl->FindBus(params.Bus);
-    if (!bus)
-    {
-        if (Impl->UnknownBuses.Record())
-            Impl->Log.Error("cannot play clip {}: there is no bus '{}'", clipId.Value, params.Bus);
-        return {};
-    }
-    Impl->ForgetEnded();
-    const PlayingSound* replaces = Impl->Sounds.Find(params.Replaces);
-    const std::optional<VoiceId> replaced = replaces != nullptr && replaces->Bus == *bus
-        ? params.Replaces
-        : Impl->SoundToReplaceOn(*bus, params);
-    if (!replaced)
-        return {};
+    const VoiceId id = Impl->TakeVoice(params);
+    if (const PlayingSound* sound = Impl->Sounds.Find(id))
+        Impl->Mixer.Start(sound->MixerVoice, std::move(clips), Impl->SettingsFor(*sound));
+    return id;
+}
 
-    const std::optional<std::uint32_t> voice = Impl->Mixer.FindFreeVoice(Impl->VoicesOf(*bus));
-    if (!voice)
-    {
-        if (Impl->OutOfVoices.Record())
-            Impl->Log.Warn("sounds are being dropped: bus '{}' stopped and started too many at once", params.Bus);
+VoiceId AudioService::PlayStream(std::shared_ptr<SampleRing> stream, const PlayParams& params)
+{
+    if (!IsValid())
         return {};
-    }
-    // Only now: had there been no voice, the old sound would have played on.
-    Impl->Stop(*replaced);
-    Impl->Stop(params.Replaces);
-    const VoiceId id = Impl->Sounds.Emplace(PlayingSound{ .MixerVoice = *voice,
-                                                          .Bus = *bus,
-                                                          .Gain = params.Gain,
-                                                          .Pan = params.Pan,
-                                                          .Pitch = params.Pitch,
-                                                          .Priority = params.Priority,
-                                                          .HasEndClip = params.End != nullptr,
-                                                          .StartOrder = Impl->NextStartOrder++ });
-    Impl->UpdateMix();
-    // At its own level from the first sample: gliding up to it would soften every shot.
-    Impl->Mixer.Start(*voice, std::move(clips), Impl->SettingsFor(*Impl->Sounds.Find(id)));
+    const VoiceId id = Impl->TakeVoice(params);
+    if (const PlayingSound* sound = Impl->Sounds.Find(id))
+        Impl->Mixer.Start(sound->MixerVoice, std::move(stream), Impl->SettingsFor(*sound));
     return id;
 }
 
@@ -339,6 +358,11 @@ void AudioService::SetGainPanAndPitch(VoiceId id, float gain, float pan, float p
         sound->Pan = pan;
         sound->Pitch = pitch;
     }
+}
+
+bool AudioService::HasBus(std::string_view busName) const
+{
+    return Impl->FindBus(busName).has_value();
 }
 
 bool AudioService::SetBusVolume(std::string_view busName, float volume)
@@ -383,6 +407,28 @@ bool AudioService::SetPlayerVolume(std::string_view busName, float volume)
     return true;
 }
 
+void AudioService::SetBusChanges(std::span<const BusChange> changes)
+{
+    for (AudioBus& bus : Impl->Buses)
+    {
+        bus.ChangeGain = 1.0f;
+        bus.ChangeLowPassHz = kUnfilteredHz;
+    }
+    for (const BusChange& change : changes)
+    {
+        const std::optional<std::uint32_t> index = Impl->FindBus(change.Bus);
+        if (!index)
+        {
+            if (Impl->UnknownChangedBuses.Record())
+                Impl->Log.Error("a mix state changes bus '{}', which is not there", change.Bus);
+            continue;
+        }
+        AudioBus& bus = Impl->Buses[*index];
+        bus.ChangeGain *= change.Gain;
+        bus.ChangeLowPassHz = std::min(bus.ChangeLowPassHz, change.LowPassHz);
+    }
+}
+
 float AudioService::GetPlayerVolume(std::string_view busName) const
 {
     const std::optional<std::uint32_t> bus = Impl->FindBus(busName);
@@ -421,7 +467,7 @@ void AudioService::Tick()
 {
     Impl->ForgetEnded();
     Impl->UpdateMix();
-    Impl->Mixer.ReleaseFinishedClips();
+    Impl->Mixer.ReleaseFinished();
     const RepeatedFailureLog::Report crowding = Impl->Crowding.EndPeriod(Impl->CrowdedOutCount);
     if (crowding.Started)
         Impl->Log.Info("more than {} sounds at once: the least important are silent", kMostSoundsHeard);
@@ -434,6 +480,8 @@ void AudioService::Tick()
         Impl->Log.Error("{} sounds had no clips to play over {} frames", bad->Failures, bad->Periods);
     if (const auto lost = Impl->UnknownBuses.EndPeriod())
         Impl->Log.Error("{} sounds named a bus that is not there over {} frames", lost->Failures, lost->Periods);
+    if (const auto lost = Impl->UnknownChangedBuses.EndPeriod())
+        Impl->Log.Error("mix states changed buses that are not there {} times over {} frames", lost->Failures, lost->Periods);
 }
 
 bool AudioService::IsPlaying(VoiceId id) const

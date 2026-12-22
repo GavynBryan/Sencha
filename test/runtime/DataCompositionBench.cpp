@@ -1,7 +1,9 @@
 #include "BenchRecorder.h"
 
+#include <assets/runtime/AssetPreloader.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
+#include <jobs/AsyncTaskQueue.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <gtest/gtest.h>
@@ -12,6 +14,44 @@
 #include <fstream>
 #include <string>
 #include <vector>
+
+namespace
+{
+    // Loads `paths` through the preloader and returns the time the owner thread
+    // spent committing them.
+    double MillisecondsCommitting(RuntimeAssets& assets, LoggingProvider& logging, const std::vector<std::string>& paths)
+    {
+        AsyncTaskQueue tasks{ 0 };
+        AssetPreloader preloader(logging, assets.Registry, assets.Assets, tasks);
+        const auto preload = preloader.Begin(paths);
+        (void)tasks.PumpWork();
+        const auto start = Bench::Clock::now();
+        (void)tasks.DrainCompletions();
+        const double spent = Bench::MillisecondsSince(start);
+        EXPECT_TRUE(preload->IsComplete());
+        EXPECT_EQ(preload->HeldHandleCount(), paths.size());
+        return spent;
+    }
+
+    double MillisecondsToSnapshot(int records)
+    {
+        LoggingProvider logging;
+        AssetRegistry registry(logging);
+        for (int i = 0; i < records; ++i)
+            EXPECT_TRUE(registry.Register(AssetRecord{ .Type = AssetType::Material,
+                                                       .SourceKind = AssetSourceKind::Procedural,
+                                                       .Path = std::format("asset://materials/generated/m{}.smat", i) }));
+        std::vector<double> samples;
+        for (int rep = 0; rep < 21; ++rep)
+        {
+            registry.NoteContentChanged("asset://materials/generated/m0.smat");
+            const auto start = Bench::Clock::now();
+            const auto snapshot = registry.CatalogSnapshot();
+            samples.push_back(Bench::MillisecondsSince(start));
+        }
+        return Bench::Median(samples);
+    }
+}
 
 TEST(DataCompositionBench, Generate)
 {
@@ -38,6 +78,10 @@ TEST(DataCompositionBench, Generate)
     Bench::Recorder recorder;
     const int reps = Bench::RepsFromEnvironment("SENCHA_DATA_COMPOSITION_BENCH_REPS", 3);
     std::vector<double> samples;
+    std::vector<double> commitSamples;
+    std::vector<std::string> variants;
+    for (int i = 0; i < kVariants; ++i)
+        variants.push_back(std::format("asset://effects/variant{}.sdata", i));
     for (int rep = 0; rep < reps; ++rep)
     {
         LoggingProvider logging;
@@ -46,14 +90,21 @@ TEST(DataCompositionBench, Generate)
         (void)ScanAssetsDirectory(root.generic_string(), assets.Registry, assets.Assets.Kinds());
         std::vector<AssetLease> leases;
         const auto start = Bench::Clock::now();
-        for (int i = 0; i < kVariants; ++i)
-            leases.push_back(assets.Assets.LoadLease(std::format("asset://effects/variant{}.sdata", i), AssetType::Data));
+        for (const std::string& variant : variants)
+            leases.push_back(assets.Assets.LoadLease(variant, AssetType::Data));
         samples.push_back(Bench::MillisecondsSince(start));
         for (const AssetLease& lease : leases)
             ASSERT_TRUE(lease);
+        leases.clear();
+        commitSamples.push_back(MillisecondsCommitting(assets, logging, variants));
     }
     recorder.Record(std::format("data_composition.load_{}_variants_of_one_base", kVariants), "ms",
                     Bench::Median(samples));
+    recorder.Record(std::format("data_composition.commit_{}_preloaded_variants", kVariants), "ms",
+                    Bench::Median(commitSamples));
+    constexpr int kRecords = 5000;
+    recorder.Record(std::format("asset_catalog.snapshot_of_{}_records", kRecords), "ms",
+                    MillisecondsToSnapshot(kRecords));
     std::filesystem::remove_all(root);
     ASSERT_TRUE(recorder.WriteJson(out));
 }
