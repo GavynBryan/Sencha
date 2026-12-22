@@ -231,17 +231,24 @@ bool SeatSystem::Follow(World& world, Sitting& sitting)
     if (now)
         StartOnTheirSide(reader, sitting, *now, beyond, seat);
 
-    const std::optional<LocalCollisionKey> back = OtherEnd(sitting.Through);
-    LinkPath path;
-    if (!path.Append(back) || !path.Append(OtherEnd(hostCameOut)) || !path.Append(now))
+    if (!TakeToSeat(world, sitting, OtherEnd(hostCameOut), now, seen.Position))
         return false;
-    for (const LocalCollisionKey& entered : path.Hops())
-        if (!TakeThrough(world, sitting, entered, entered == back ? LinkWay::Back : LinkWay::In, seen.Position))
-            return false;
     if (hostCameOut)
         sitting.SeatSerial = RelocationSerialOf(reader, sitting.Host);
     sitting.Through = now;
     return true;
+}
+
+bool SeatSystem::TakeToSeat(World& world, Sitting& sitting, const std::optional<LocalCollisionKey>& hostEntered,
+                            const std::optional<LocalCollisionKey>& opening, const Vec3d& place)
+{
+    const std::optional<LocalCollisionKey> back = OtherEnd(sitting.Through);
+    LinkPath path;
+    if (!path.Append(back) || !path.Append(hostEntered) || !path.Append(opening))
+        return false;
+    return std::ranges::all_of(path.Hops(), [&](const LocalCollisionKey& entered) {
+        return TakeThrough(world, sitting, entered, entered == back ? LinkWay::Back : LinkWay::In, place);
+    });
 }
 
 void SeatSystem::StartOnTheirSide(const World& world, Sitting& sitting, const LocalCollisionKey& opening,
