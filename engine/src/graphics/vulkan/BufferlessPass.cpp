@@ -4,6 +4,7 @@
 
 #include <core/logging/LoggingProvider.h>
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/ScissorOver.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
@@ -20,6 +21,14 @@ constexpr VkShaderStageFlags kPushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADE
 bool BufferlessPass::Setup(const RendererServices& services, const BufferlessPassConfig& config)
 {
     Config = config;
+    if (Config.PushConstantBytes > kGuaranteedPushConstantBytes)
+    {
+        if (services.Logging != nullptr)
+            services.Logging->GetLogger<BufferlessPass>().Error(
+                "{}: a {}-byte push constant block is over the {} bytes every Vulkan device offers; nothing will be drawn",
+                Config.Name, Config.PushConstantBytes, kGuaranteedPushConstantBytes);
+        return false;
+    }
     Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
     Shaders = services.Shaders;
     Pipelines = services.Pipelines;

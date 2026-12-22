@@ -4,6 +4,7 @@
 
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
@@ -20,6 +21,7 @@
 static_assert(offsetof(LinkedViewSurfacePushConstants, Eye) == 64);
 static_assert(offsetof(LinkedViewSurfacePushConstants, InverseExtent) == 80);
 static_assert(sizeof(LinkedViewSurfacePushConstants) == 88);
+static_assert(sizeof(LinkedViewSurfacePushConstants) <= kGuaranteedPushConstantBytes);
 static_assert(offsetof(LinkedViewSurfaceInstance, Target) == 12);
 static_assert(offsetof(LinkedViewSurfaceInstance, Right) == 16);
 static_assert(offsetof(LinkedViewSurfaceInstance, Color) == 28);

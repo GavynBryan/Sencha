@@ -3476,3 +3476,9 @@ at the crossing it is easing and the share left (`EasingFor`, `LeanBeingEased`);
 lean the ease has taken off. Such a system hands back the turn it drew last frame (`PlacedView::TurnDrawnLastFrame`),
 which a second crossing carries. `CameraRightingState` holds one for the active camera with the player's setting, and
 loses `Clear`. No save, scene, wire or cooked format changes.
+
+## v169
+
+Every push constant block fits the 128 bytes Vulkan guarantees. `graphics/vulkan/PushConstantLimit.h` is new and holds
+`kGuaranteedPushConstantBytes`; `BufferlessPass::Setup` and `FullscreenPass::Setup` refuse a block over it.
+`GridPlane` loses `Subdivisions`, which nothing read. No save, scene, wire or cooked format changes.

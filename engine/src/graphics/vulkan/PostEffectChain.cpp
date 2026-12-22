@@ -1,5 +1,6 @@
 #include <graphics/vulkan/PostEffectChain.h>
 
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/RenderTargetSession.h>
 #include <graphics/vulkan/VulkanSamplerCache.h>
@@ -29,8 +30,7 @@ struct PostEffectPush
     float RayScale[2]{};
 };
 static_assert(sizeof(PostEffectPush) == 120);
-// The guaranteed minimum push-constant range.
-static_assert(sizeof(PostEffectPush) <= 128);
+static_assert(sizeof(PostEffectPush) <= kGuaranteedPushConstantBytes);
 }
 
 bool PostEffectChain::Setup(const RendererServices& services, const PostEffectCatalog& catalog)
