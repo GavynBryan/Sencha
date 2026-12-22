@@ -49,9 +49,28 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
 // The boom `aim` points from `pivot`: placed at the pivot, looking along the aim.
 [[nodiscard]] Transform3f OrbitBoom(const Vec3d& pivot, const AimAngles& aim);
 
-// `boom` moved and turned by `lean`, then pitched back within `limits` about the upright boom's
-// level right axis: the roll the lean gives is kept and only the pitch is brought back.
-[[nodiscard]] Transform3f LeanedBoom(const Transform3f& boom, const ViewLean& lean, const PitchLimits& limits);
+// What a lean at a crossing does to the orbit's angles: the boom it carried, pitched within the
+// limits, less the upright aim, the yaw the shorter way round.
+struct BoomLean
+{
+    AimAngles Aim;
+    float Roll = 0.0f;
+};
+
+[[nodiscard]] BoomLean BoomLeanOf(const AimAngles& upright, const Quatf& turnAtCrossing, const PitchLimits& limits);
+
+// The boom from `pivot` at the `upright` aim with `left` of `lean` still on it, pitched within `limits`.
+[[nodiscard]] Transform3f LeanedBoom(const Vec3d& pivot, const AimAngles& upright, const BoomLean& lean, float left,
+                                     const PitchLimits& limits);
+
+// The orbit's righting: the view it follows, and the lean being eased read once as the orbit's angles,
+// so a carried boom near straight up or down keeps one reading of its yaw and roll.
+struct OrbitRighting
+{
+    ViewRighting View;
+    Quatf TurnRead = Quatf::Identity();
+    BoomLean Read;
+};
 
 // The camera `distance` behind `boom`, continued through the first linked aperture that the line
 // of sight from `sightStart` to it enters: on the far side, looking back through it. A leaned
@@ -68,7 +87,7 @@ struct OrbitPlacement
 // Where the orbit holds `camera` behind `body` as it is drawn `now`. After a crossing that tilts
 // world up, `righting` eases the boom from where the link carried it to upright.
 [[nodiscard]] OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbit,
-                                              ViewRighting& righting, EntityId body, EntityId camera,
+                                              OrbitRighting& righting, EntityId body, EntityId camera,
                                               const CameraEffectClock& now);
 
 //=============================================================================
@@ -90,5 +109,5 @@ struct OrbitCameraSystem
 private:
     EntityId Body;
     EntityId Camera;
-    ViewRighting Righting;
+    OrbitRighting Righting;
 };

@@ -276,7 +276,8 @@ a live cvar until tuned).
 - A body others see gets the same easing on its drawn pose. Not built
   (`docs/deferred.md`, "Righting a drawn body").
 - An orbit camera's boom is righted by the same state, leaned before the boom is continued
-  through links and held within the orbit's pitch limits (`docs/gameplay/camera.md`, "On a boom").
+  through links and eased in the orbit's own angles, its pitch within the orbit's limits
+  (`docs/gameplay/camera.md`, "On a boom").
 - Built as: the eye goes in a straight line about the body's centre, not along an arc, so
   that a floor to floor crossing does not swing it half a metre to the side. It passes the
   plane inside the opening for anything that fell in; camera.md gives the bound.

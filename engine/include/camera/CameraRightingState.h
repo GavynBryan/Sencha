@@ -46,8 +46,12 @@ struct RigCrossing
 [[nodiscard]] ViewLean LeanAfterCrossing(const RigCrossing& crossing, const Transform3f& viewInRig,
                                          const ViewLean& before);
 
+// How much of a lean has eased off after `elapsed` of `seconds`: none at the crossing, all of it
+// at the end, on a smoothstep.
+[[nodiscard]] float ShareEasedOff(double elapsed, double seconds);
+
 // What is left of `lean` after `elapsed` of `seconds`: the turn by the shortest way and the
-// offset in a straight line, both on one smoothstep.
+// offset in a straight line, both by ShareEasedOff.
 [[nodiscard]] ViewLean EaseLean(const ViewLean& lean, double elapsed, double seconds);
 
 // `pose` moved and turned by `lean`.
@@ -80,6 +84,14 @@ public:
     // This frame's lean for `camera`; settled for any other camera.
     [[nodiscard]] ViewLean LeanFor(EntityId camera) const;
 
+    // The lean at the crossing that this frame's lean for `camera` is eased from, and the share of it left.
+    struct LeanBeingEased
+    {
+        ViewLean AtCrossing;
+        float Left = 0.0f;
+    };
+    [[nodiscard]] LeanBeingEased EasingFor(EntityId camera) const;
+
 private:
     struct Easing
     {
@@ -111,6 +123,7 @@ private:
     void ForgetEasings(std::uint32_t followedSerial);
 
     ViewLean Presented;
+    float PresentedShareLeft = 0.0f;
     EntityId Camera;
     EntityId Rig;
     // How long the update in progress takes to right a view.

@@ -46,10 +46,9 @@ namespace
     constexpr float kHalfTurn = std::numbers::pi_v<float>;
     // The ease turns a boom at its steepest 1.5 times as fast as a steady turn through the same angle.
     constexpr float kSteepestEase = 1.5f;
-    // A lean of a half turn, and a pitching back that can take the boom as far again the other way.
-    constexpr float kMostTurnedInAnEase = 2.0f * kHalfTurn;
-    // The pitch is read off the view's own plane, so a view looking a little aside turns it a little faster.
-    constexpr float kPitchReadingOvertake = 1.5f;
+    const PitchLimits kOrbitLimits{ OrbitCameraState{}.MinPitch, OrbitCameraState{}.MaxPitch };
+    // A yaw and a roll of up to half a turn each, and a pitch across the orbit's whole range.
+    const float kMostTurnedInAnEase = 2.0f * kHalfTurn + (kOrbitLimits.Max - kOrbitLimits.Min);
     constexpr float kRoundingMargin = 1.0e-3f;
     // Within this share of the righting time the picture still stands visibly off the upright one.
     constexpr float kEarlyInTheEase = 0.5f;
@@ -162,7 +161,7 @@ namespace
             Entities().GetResource<CameraRightingState>().Settings.Seconds = seconds;
         }
         CameraEffectClock Clock(double alpha) const { return { .Tick = Ticks, .Alpha = alpha, .TickSeconds = kDt }; }
-        ViewLean Lean() const { return Righting.LeanFor(Camera); }
+        ViewLean Lean() const { return Righting.View.LeanFor(Camera); }
 
         void Tick()
         {
@@ -216,7 +215,7 @@ namespace
         EntityId Body;
         EntityId Camera;
         OrbitCameraState Orbit;
-        ViewRighting Righting;
+        OrbitRighting Righting;
         Vec3d Velocity;
         std::uint64_t Ticks = 0;
     };
@@ -314,11 +313,10 @@ namespace
 
 }
 
-TEST(PlatformerOrbitRighting, ALeanPastTheOrbitsPitchLimitsIsPitchedBackAndKeepsItsRoll)
+TEST(PlatformerOrbitRighting, ALeanIsReadAsTheOrbitsAnglesWithItsPitchWithinTheLimits)
 {
-    constexpr PitchLimits kLimits{ -1.2f, 0.2f };
-    const Transform3f upright = OrbitBoom(Vec3d(1.0f, 2.0f, 3.0f), { 0.4f, -0.45f });
-    const Vec3d upAhead = Vec3d::Up().Cross(upright.Rotation.RotateVector(Vec3d::Right()));
+    constexpr AimAngles kUpright{ 0.4f, -0.45f };
+    const Vec3d pivot(1.0f, 2.0f, 3.0f);
     struct Case
     {
         const char* Name;
@@ -330,21 +328,24 @@ TEST(PlatformerOrbitRighting, ALeanPastTheOrbitsPitchLimitsIsPitchedBackAndKeeps
         { "settled", Quatf::Identity(), -0.45f, 0.0f },
         { "rolled about where it looks", Quatf::FromAxisAngle(Vec3d::Backward(), 1.2f), -0.45f, 1.2f },
         { "pitched past the top", Quatf::FromAxisAngle(Vec3d::Right(), 1.0f), 0.2f, 0.0f },
-        { "pitched past straight up", Quatf::FromAxisAngle(Vec3d::Right(), 2.1f), 0.2f, 0.0f },
+        { "pitched past straight up", Quatf::FromAxisAngle(Vec3d::Right(), 2.1f), 0.2f, kHalfTurn },
         { "pitched past the bottom", Quatf::FromAxisAngle(Vec3d::Right(), -1.0f), -1.2f, 0.0f },
-        { "pitched past straight down", Quatf::FromAxisAngle(Vec3d::Right(), -1.9f), -1.2f, 0.0f },
+        // Looking back past straight down reads as looking the other way, rolled over.
+        { "pitched past straight down", Quatf::FromAxisAngle(Vec3d::Right(), -1.9f), -(kHalfTurn - 2.35f), kHalfTurn },
         { "rolled and pitched past the top",
           Quatf::FromAxisAngle(Vec3d::Right(), 1.0f) * Quatf::FromAxisAngle(Vec3d::Backward(), 0.6f), 0.2f, 0.6f },
     };
     for (const Case& c : cases)
     {
         SCOPED_TRACE(c.Name);
-        const ViewLean lean{ .Offset = Vec3d(0.0f, -0.5f, 0.25f), .Turn = c.Turn };
-        const Transform3f boom = LeanedBoom(upright, lean, kLimits);
-        EXPECT_EQ(boom.Position, upright.Position + lean.Offset) << "the pivot leans as it was told";
-        EXPECT_NEAR(Pitch(boom), c.Pitch, 1e-4f);
-        EXPECT_NEAR(Roll(boom), c.Roll, 1e-4f);
-        EXPECT_GT(boom.Rotation.RotateVector(Vec3d::Forward()).Dot(upAhead), 0.0f) << "never turned about";
+        const BoomLean lean = BoomLeanOf(kUpright, c.Turn, kOrbitLimits);
+        const Transform3f carried = LeanedBoom(pivot, kUpright, lean, 1.0f, kOrbitLimits);
+        EXPECT_EQ(carried.Position, pivot);
+        EXPECT_NEAR(Pitch(carried), c.Pitch, 1e-4f);
+        EXPECT_NEAR(std::abs(Roll(carried)), c.Roll, 1e-4f);
+        EXPECT_LE(std::abs(lean.Aim.Yaw), kHalfTurn) << "the yaw the shorter way round";
+        const Transform3f upright = LeanedBoom(pivot, kUpright, lean, 0.0f, kOrbitLimits);
+        EXPECT_EQ(upright.Rotation, OrbitBoom(pivot, kUpright).Rotation) << "none left is the upright boom";
     }
 }
 
@@ -456,42 +457,41 @@ TEST(PlatformerOrbitRighting, ACrossingTakenBackDropsIt)
     EXPECT_TRUE(traveller.Lean().IsSettled());
 }
 
-TEST(PlatformerOrbitRighting, AHalfTurnLeanEasingOutNeverJumpsTheBoomsPitch)
+TEST(PlatformerOrbitRighting, ALeanAboutAnyLevelAxisEasesOutWithoutJumpingTheBoomsPitch)
 {
-    constexpr PitchLimits kLimits{ -1.2f, 0.2f };
     constexpr int kSteps = 120;
-    constexpr int kAxesEachSide = 8;
-    // A half turn about a level axis this far from the boom's right axis is as good as a pitch.
-    constexpr float kMostOffTheRightAxis = 0.7f;
-    const float mostPerStep = kMostTurnedInAnEase * kSteepestEase * kPitchReadingOvertake / kSteps + kRoundingMargin;
+    constexpr int kAxes = 32;
+    const float mostPerStep = kMostTurnedInAnEase * kSteepestEase / kSteps + kRoundingMargin;
+    const float mostPitchPerStep = (kOrbitLimits.Max - kOrbitLimits.Min) * kSteepestEase / kSteps + kRoundingMargin;
     int swept = 0;
-    for (float uprightPitch = kLimits.Min; uprightPitch <= kLimits.Max + 1.0e-4f; uprightPitch += 0.1f)
-        for (int axis = -kAxesEachSide; axis <= kAxesEachSide; ++axis)
-            for (const float sameTurn : { 1.0f, -1.0f })
+    for (float uprightPitch = kOrbitLimits.Min; uprightPitch <= kOrbitLimits.Max + 1.0e-4f; uprightPitch += 0.1f)
+        for (int axis = 0; axis < kAxes; ++axis)
+            for (const float turn : { kHalfTurn, -kHalfTurn, kHalfTurn / 2.0f, -kHalfTurn / 2.0f })
             {
-                const float offRight = kMostOffTheRightAxis * static_cast<float>(axis) / kAxesEachSide;
+                const float offRight = 2.0f * kHalfTurn * static_cast<float>(axis) / kAxes;
                 SCOPED_TRACE(::testing::Message() << "upright pitch " << uprightPitch << ", axis " << offRight
-                                                  << " off the right");
-                const Transform3f upright = OrbitBoom(Vec3d(1.0f, 2.0f, 3.0f), { 0.4f, uprightPitch });
-                const Vec3d right = upright.Rotation.RotateVector(Vec3d::Right());
+                                                  << " off the right, turned " << turn);
+                const AimAngles aim{ 0.4f, uprightPitch };
+                const Quatf uprightRotation = OrbitBoom(Vec3d::Zero(), aim).Rotation;
+                const Vec3d right = uprightRotation.RotateVector(Vec3d::Right());
                 const Vec3d level = Quatf::FromAxisAngle(Vec3d::Up(), offRight).RotateVector(right);
-                const Quatf aboutLevel = Quatf::FromAxisAngle(level, kHalfTurn);
-                const Quatf inView = upright.Rotation.Conjugate() * aboutLevel * upright.Rotation;
-                // Either sign of the quaternion is the same half turn, and it is rounding that picks one.
-                const ViewLean halfTurn{ .Turn = inView * sameTurn };
-                Transform3f previous = LeanedBoom(upright, halfTurn, kLimits);
+                const Quatf inView = uprightRotation.Conjugate() * Quatf::FromAxisAngle(level, turn) * uprightRotation;
+                const BoomLean lean = BoomLeanOf(aim, inView, kOrbitLimits);
+                Transform3f previous = LeanedBoom(Vec3d::Zero(), aim, lean, 1.0f, kOrbitLimits);
                 for (int step = 1; step <= kSteps; ++step)
                 {
-                    const Transform3f boom = LeanedBoom(upright, EaseLean(halfTurn, step, kSteps), kLimits);
-                    EXPECT_GE(Pitch(boom), kLimits.Min - 1.0e-4f);
-                    EXPECT_LE(Pitch(boom), kLimits.Max + 1.0e-4f);
+                    const float left = 1.0f - ShareEasedOff(step, kSteps);
+                    const Transform3f boom = LeanedBoom(Vec3d::Zero(), aim, lean, left, kOrbitLimits);
+                    EXPECT_GE(Pitch(boom), kOrbitLimits.Min - 1.0e-4f);
+                    EXPECT_LE(Pitch(boom), kOrbitLimits.Max + 1.0e-4f);
+                    EXPECT_LT(std::abs(Pitch(boom) - Pitch(previous)), mostPitchPerStep) << "step " << step;
                     EXPECT_LT(AngleBetween(previous.Rotation, boom.Rotation), mostPerStep) << "step " << step;
                     previous = boom;
                 }
-                EXPECT_NEAR(Pitch(previous), uprightPitch, 1.0e-4f) << "ends on the upright boom";
+                EXPECT_LT(AngleBetween(previous.Rotation, uprightRotation), 1.0e-5f) << "ends on the upright boom";
                 ++swept;
             }
-    EXPECT_EQ(swept, 15 * (2 * kAxesEachSide + 1) * 2);
+    EXPECT_EQ(swept, 15 * kAxes * 4);
 }
 
 TEST(PlatformerOrbitRighting, OrbitCameraSystemRightsTheBoomOverTheSettingsTime)

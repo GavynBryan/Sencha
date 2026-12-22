@@ -236,7 +236,7 @@ at the end.
 - **Whose view.** A camera that hangs from what crosses is followed by the World resource
   `CameraRightingState`, from where the camera is drawn; its rig is the top of its chain of
   parents. A camera its own system places is followed by a `ViewRighting` that system keeps,
-  from a `ViewOnRig`: the rig and where the view is put on it before any link carries it. The
+  from a `PlacedView`: the rig and where the view is put on it before any link carries it. The
   system applies the lean itself (below, "On a boom").
 - **What starts it.** Each frame it compares the `RelocationSerial` of the camera's rig
   with the last it followed. A crossing recorded in
@@ -302,16 +302,20 @@ first picture past the plane is the one carried through. It is applied before th
 continued through links: once continued, the camera may already be on the near side, and a lean
 taken there would be off the wrong side's pose.
 
-- The boom stays within the orbit's own pitch limits (`LeanedBoom`). A leaned boom past one is
-  turned back to it about the upright boom's level right axis, which keeps the picture's roll.
-  Pitch is read towards where the upright boom looks, so a lean past straight up or down is
-  more pitch rather than a boom turned about, and near the lean's own pitch (its twist about
-  that axis), so the reading follows the lean round past half a turn and does not wrap
-  mid-ease. Where the carried picture is past a limit, the first frame is pitched back to it;
-  the boom goes nowhere the orbit cannot.
-- A half turn about a level axis more than about 40 degrees from the boom's right axis (a
-  floor-to-floor link met side-on) can still step the pitch once mid-ease: a boom looking along its
-  right axis has no pitch to read (`docs/deferred.md`, "A leaned boom looking sideways").
+- The turn is eased in the orbit's own angles, and the boom stays within its pitch limits.
+  When a lean starts being drawn, the boom it carried is read once as pitch, yaw and roll, the
+  pitch held within the limits (`BoomLeanOf`), and kept as the difference from the upright aim,
+  the yaw the shorter way round. Each frame the boom is the upright aim plus the share of that
+  difference still left (`LeanedBoom`, with the share from `ViewRighting::EasingFor`: the same
+  smoothstep and time as the eye's). The pitch then always lies between two pitches within the
+  limits, so it never steps or wraps, and a picture a floor-to-floor link turned over unwinds its
+  roll. Reading once keeps a carried boom near straight up or down from swapping its yaw and roll
+  between frames.
+- Where the carried picture is past a limit, the first frame is pitched back to it; the boom goes
+  nowhere the orbit cannot. A carried boom looking back past straight up or down reads as one
+  looking the other way, rolled over, and swings round the body as it unrolls.
+- A second tilted crossing mid-ease is a new lean at the crossing, read again; one taken back
+  drops it.
 - The line of sight is continued from the upright pivot, as the orbit's own boom is, to wherever
   the lean has put the camera: the pivot the link carried can still be behind the exit's plane.
 - A lean that is settled places the camera exactly as an orbit with no righting does.

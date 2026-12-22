@@ -46,29 +46,6 @@ namespace
         return turn;
     }
 
-    // Rounding never picks the side of an exact half turn: it reads as the one above `reference`.
-    constexpr float kHalfTurnSlack = 1.0e-3f;
-
-    // The pitch of `looking` off level, towards `ahead`: straight behind and level reads as half a turn.
-    float PitchTowards(const Vec3d& looking, const Vec3d& ahead)
-    {
-        return std::atan2(looking.Dot(Vec3d::Up()), looking.Dot(ahead));
-    }
-
-    // How far `turn` pitches a view, as its twist about the view's own right axis, by the way round it eases to none.
-    float PitchTwistOf(const Quatf& turn)
-    {
-        const float sameWayRound = turn.W < 0.0f ? -1.0f : 1.0f;
-        return 2.0f * std::atan2(sameWayRound * turn.X, sameWayRound * turn.W);
-    }
-
-    // `angle` as the one within half a turn of `reference`.
-    float AsAngleNear(float angle, float reference)
-    {
-        const float turn = angle - reference;
-        return reference + std::remainder(turn - kHalfTurnSlack, 2.0f * std::numbers::pi_v<float>) + kHalfTurnSlack;
-    }
-
     // The player's setting, which every righted view follows.
     float RightingSecondsOf(const World& world)
     {
@@ -112,20 +89,21 @@ Transform3f OrbitBoom(const Vec3d& pivot, const AimAngles& aim)
     return Transform3f{ pivot, Quatf::FromPitchYawRoll(aim.Pitch, aim.Yaw, 0.0f), Vec3d::One() };
 }
 
-Transform3f LeanedBoom(const Transform3f& boom, const ViewLean& lean, const PitchLimits& limits)
+BoomLean BoomLeanOf(const AimAngles& upright, const Quatf& turnAtCrossing, const PitchLimits& limits)
 {
-    const Transform3f leaned = LeanedPose(boom, lean);
-    // Right is level because the upright boom has no roll; pitch is read towards where it looks, so a
-    // lean past straight up reads as more pitch.
-    const Vec3d right = boom.Rotation.RotateVector(Vec3d::Right());
-    const Vec3d ahead = Vec3d::Up().Cross(right);
-    const float uprightPitch = PitchTowards(boom.Rotation.RotateVector(Vec3d::Forward()), ahead);
-    const float leanedPitch = PitchTowards(leaned.Rotation.RotateVector(Vec3d::Forward()), ahead);
-    // Read near the lean's own pitch, so the reading follows the lean round past half a turn instead of wrapping.
-    const float pitch = AsAngleNear(leanedPitch, uprightPitch + PitchTwistOf(lean.Turn));
-    const float pastLimit = pitch - std::clamp(pitch, limits.Min, limits.Max);
-    const Quatf pitchedBack = Quatf::FromAxisAngle(right, -pastLimit);
-    return Transform3f{ leaned.Position, (pitchedBack * leaned.Rotation).Normalized(), Vec3d::One() };
+    const Quatf carried = Quatf::FromPitchYawRoll(upright.Pitch, upright.Yaw, 0.0f) * turnAtCrossing;
+    const Vec3d pitchYawRoll = carried.ToPitchYawRoll();
+    const float pitch = std::clamp(pitchYawRoll.X, limits.Min, limits.Max);
+    const float yaw = std::remainder(pitchYawRoll.Y - upright.Yaw, 2.0f * std::numbers::pi_v<float>);
+    return { .Aim = { .Yaw = yaw, .Pitch = pitch - upright.Pitch }, .Roll = pitchYawRoll.Z };
+}
+
+Transform3f LeanedBoom(const Vec3d& pivot, const AimAngles& upright, const BoomLean& lean, float left,
+                       const PitchLimits& limits)
+{
+    const float pitch = std::clamp(upright.Pitch + lean.Aim.Pitch * left, limits.Min, limits.Max);
+    const Quatf rotation = Quatf::FromPitchYawRoll(pitch, upright.Yaw + lean.Aim.Yaw * left, lean.Roll * left);
+    return Transform3f{ pivot, rotation, Vec3d::One() };
 }
 
 Transform3f BoomCameraPose(const Transform3f& boom, float distance, std::span<const ResolvedLink> links,
@@ -139,19 +117,30 @@ Transform3f BoomCameraPose(const Transform3f& boom, float distance, std::span<co
     return Transform3f{ through->End, through->Mapping.Rotation * boom.Rotation, Vec3d::One() };
 }
 
-OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbit, ViewRighting& righting,
+OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbit, OrbitRighting& righting,
                                 EntityId body, EntityId camera, const CameraEffectClock& now)
 {
     // Where the body is drawn this frame, not where it last ticked: a camera
     // that followed the tick pose would step while the body it follows glides.
     const PresentationSample drawn = PresentationSampleOf(world, body, now.Alpha);
     const Vec3d uprightPivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit.PivotHeight, 0.0f };
-    const Transform3f upright = OrbitBoom(uprightPivot, DrawnOrbitAim(orbit, drawn.Serial));
-    righting.Update(world, { .Camera = camera, .Rig = body, .Pose = upright, .Serial = drawn.Serial },
-                    RightingSecondsOf(world), now);
-    const ViewLean lean = righting.LeanFor(camera);
-    const Transform3f boom = lean.IsSettled() ? upright : LeanedBoom(upright, lean, { orbit.MinPitch, orbit.MaxPitch });
-    return { BoomCameraPose(boom, orbit.Distance, ActiveLinksOf(world), uprightPivot), uprightPivot };
+    const AimAngles aim = DrawnOrbitAim(orbit, drawn.Serial);
+    const Transform3f upright = OrbitBoom(uprightPivot, aim);
+    righting.View.Update(world, { .Camera = camera, .Rig = body, .Pose = upright, .Serial = drawn.Serial },
+                         RightingSecondsOf(world), now);
+    const ViewLean lean = righting.View.LeanFor(camera);
+    const std::span<const ResolvedLink> links = ActiveLinksOf(world);
+    if (lean.IsSettled())
+        return { BoomCameraPose(upright, orbit.Distance, links, uprightPivot), uprightPivot };
+    const PitchLimits limits{ orbit.MinPitch, orbit.MaxPitch };
+    const ViewRighting::LeanBeingEased easing = righting.View.EasingFor(camera);
+    if (easing.AtCrossing.Turn != righting.TurnRead)
+    {
+        righting.Read = BoomLeanOf(aim, easing.AtCrossing.Turn, limits);
+        righting.TurnRead = easing.AtCrossing.Turn;
+    }
+    const Transform3f boom = LeanedBoom(uprightPivot + lean.Offset, aim, righting.Read, easing.Left, limits);
+    return { BoomCameraPose(boom, orbit.Distance, links, uprightPivot), uprightPivot };
 }
 
 void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)

@@ -56,11 +56,16 @@ ViewLean LeanAfterCrossing(const RigCrossing& crossing, const Transform3f& viewI
              .Turn = (viewRotationPlaced.Conjugate() * viewRotationCarried).Normalized() };
 }
 
+float ShareEasedOff(double elapsed, double seconds)
+{
+    return elapsed >= seconds ? 1.0f : static_cast<float>(SmoothStep(elapsed / seconds));
+}
+
 ViewLean EaseLean(const ViewLean& lean, double elapsed, double seconds)
 {
     if (elapsed >= seconds)
         return {};
-    const float settled = static_cast<float>(SmoothStep(elapsed / seconds));
+    const float settled = ShareEasedOff(elapsed, seconds);
     return { .Offset = lean.Offset * (1.0f - settled), .Turn = Quatf::Slerp(lean.Turn, Quatf::Identity(), settled) };
 }
 
@@ -82,6 +87,7 @@ void ViewRighting::Clear()
 {
     Easings.clear();
     Presented = {};
+    PresentedShareLeft = 0.0f;
     Camera = {};
     Rig = {};
     Step.Reset();
@@ -128,6 +134,13 @@ void ViewRighting::Follow(const World& world, const PlacedView& view, const Came
 ViewLean ViewRighting::LeanFor(EntityId camera) const
 {
     return camera.IsValid() && camera == Camera ? Presented : ViewLean{};
+}
+
+ViewRighting::LeanBeingEased ViewRighting::EasingFor(EntityId camera) const
+{
+    if (!camera.IsValid() || camera != Camera || PresentedShareLeft == 0.0f)
+        return {};
+    return { .AtCrossing = Easings.front().AtCrossing, .Left = PresentedShareLeft };
 }
 
 bool ViewRighting::Followable(const World& world, EntityId camera) const
@@ -239,12 +252,15 @@ void ViewRighting::RememberPlaceOnRig(const Transform3f& rig, const Transform3f&
 ViewLean ViewRighting::LeanDrawnAt(const World& world, const CameraEffectClock& now)
 {
     Easing& drawn = Easings.front();
-    ViewLean lean = EaseLean(drawn.AtCrossing, now.Seconds() - drawn.StartSeconds, Seconds);
+    const double elapsed = now.Seconds() - drawn.StartSeconds;
+    ViewLean lean = EaseLean(drawn.AtCrossing, elapsed, Seconds);
     if (lean.IsSettled())
     {
         drawn.AtCrossing = {};
+        PresentedShareLeft = 0.0f;
         return {};
     }
+    PresentedShareLeft = 1.0f - ShareEasedOff(elapsed, Seconds);
     // The lean takes back the rig's whole shift from the start, and the rig is still being drawn making it.
     if (const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(Rig))
         lean.Offset += ShiftNotYetDrawn(*history, now.Alpha);
