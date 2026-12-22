@@ -242,7 +242,7 @@ TEST_F(MovementProfileLifetimeTest, HotReloadKeepsTheHandleTheComponentHolds)
     record.SourceKind = AssetSourceKind::File;
     record.Path = std::string(kProfilePath);
     record.Content = LooseFile(File.generic_string());
-    ASSERT_TRUE(DataLoader.CommitReload(DataLoader.LoadStaged(record, AssetPathsById{})));
+    ASSERT_TRUE(DataLoader.CommitReload(DataLoader.LoadStaged(record, AssetCatalog{})));
 
     EXPECT_EQ(World_.TryGet<MovementTuningSource>(entity)->Profile.Value, held)
         << "a reload minted a new handle and stranded the component on the old one";

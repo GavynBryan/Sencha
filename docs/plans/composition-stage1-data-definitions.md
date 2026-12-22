@@ -467,6 +467,7 @@ The alternative is to read version 1's in-`data` `extends` as an envelope
    receives only the id-to-path snapshot, so a worker cannot read another
    definition's source. A caller that holds a reader, such as Kyusu's resident
    sync, composes at once.
+   Since P02 of `docs/plans/deployment-packaging.md` it composes while it stages.
 2. **Dependents reload in path order, not bases first (S1.5).** A dependent
    composes from its sources' files, not from their resident values, so the
    order of reloads cannot change what any of them composes to.

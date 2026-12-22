@@ -99,7 +99,7 @@ struct StandInHarness
     bool Reload(const std::string& path)
     {
         const AssetRecord* record = Registry.FindByPath(path);
-        return record != nullptr && Assets.Reload(Loader.LoadStaged(*record, AssetPathsById{}));
+        return record != nullptr && Assets.Reload(Loader.LoadStaged(*record, AssetCatalog{}));
     }
 
     // Stages every retry on the task lane and commits it at the drain.

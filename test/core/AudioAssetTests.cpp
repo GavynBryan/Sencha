@@ -216,7 +216,7 @@ TEST(AudioClipAssetLoaderStaged, SniffsSclipOverExtensionAndCommits)
     ASSERT_TRUE(WriteSclipToBytes(clip, sclipBytes));
 
     AssetStaging staging = loader.LoadStaged(
-        MakeAudioRecord("asset://audio/cooked.wav", MemoryContent(std::move(sclipBytes))), AssetPathsById{});
+        MakeAudioRecord("asset://audio/cooked.wav", MemoryContent(std::move(sclipBytes))), AssetCatalog{});
     ASSERT_TRUE(staging.IsValid()) << staging.Error;
 
     AudioClipHandle handle = loader.CommitTyped(std::move(staging));
@@ -238,7 +238,7 @@ TEST(AudioClipAssetLoaderStaged, LooseWavBytesStageThroughTheFallback)
 
     std::vector<int16_t> samples(48, 1234);
     AssetStaging staging = loader.LoadStaged(
-        MakeAudioRecord("asset://audio/loose.wav", MemoryContent(MakeWavBytes(44100, 2, samples))), AssetPathsById{});
+        MakeAudioRecord("asset://audio/loose.wav", MemoryContent(MakeWavBytes(44100, 2, samples))), AssetCatalog{});
     ASSERT_TRUE(staging.IsValid()) << staging.Error;
 
     const auto* clip = std::any_cast<AudioClip>(&staging.Payload);
@@ -256,7 +256,7 @@ TEST(AudioClipAssetLoaderStaged, MalformedBytesFailStagingWithError)
     AudioClipAssetLoader loader(logging, nullptr);
 
     // Missing source.
-    AssetStaging missing = loader.LoadStaged(MakeAudioRecord("asset://audio/absent.wav"), AssetPathsById{});
+    AssetStaging missing = loader.LoadStaged(MakeAudioRecord("asset://audio/absent.wav"), AssetCatalog{});
     EXPECT_FALSE(missing.IsValid());
 
     // Corrupt .sclip: truncated past the magic.
@@ -266,7 +266,7 @@ TEST(AudioClipAssetLoaderStaged, MalformedBytesFailStagingWithError)
     torn.resize(torn.size() - 1);
 
     AssetStaging staging = loader.LoadStaged(
-        MakeAudioRecord("asset://audio/torn.sclip", MemoryContent(std::move(torn))), AssetPathsById{});
+        MakeAudioRecord("asset://audio/torn.sclip", MemoryContent(std::move(torn))), AssetCatalog{});
     EXPECT_FALSE(staging.IsValid());
     EXPECT_NE(staging.Error.find("sclip"), std::string::npos);
 }

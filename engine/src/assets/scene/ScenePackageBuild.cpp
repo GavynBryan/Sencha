@@ -15,7 +15,7 @@ ScenePackageBuild::ScenePackageBuild(AssetSystem& assets, SceneCache& scenes,
     , Stager(assets.LoaderFor(AssetType::Scene))
     , Record(record)
     , SceneRef(assets.TryAcquireLease(record.Path, AssetType::Scene))
-    , Current(assets.PathsById())
+    , Catalog(assets.CatalogSnapshot())
 {
     if (SceneRef.IsValid())
         Resident = scenes.GetShared(SceneHandle::FromToken(SceneRef.OpaqueToken()));
@@ -34,7 +34,7 @@ void ScenePackageBuild::Build(const ComponentSerializerRegistry& serializers,
             ErrorText = "no scene loader is registered";
             return;
         }
-        Staging = Stager->LoadStaged(Record, *Current);
+        Staging = Stager->LoadStaged(Record, *Catalog);
         if (!Staging.IsValid())
         {
             ErrorText = std::move(Staging.Error);

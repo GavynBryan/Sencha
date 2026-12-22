@@ -3482,3 +3482,13 @@ loses `Clear`. No save, scene, wire or cooked format changes.
 Every push constant block fits the 128 bytes Vulkan guarantees. `graphics/vulkan/PushConstantLimit.h` is new and holds
 `kGuaranteedPushConstantBytes`; `BufferlessPass::Setup` and `FullscreenPass::Setup` refuse a block over it.
 `GridPlane` loses `Subdivisions`, which nothing read. No save, scene, wire or cooked format changes.
+
+## v170
+
+A stage is handed the whole asset catalog. `IAssetStager::LoadStaged` takes a `const AssetCatalog&` in place of
+`AssetPathsById`, which is gone; `AssetRegistry`, `AssetSystem` and `DataDocumentStore` give one by `CatalogSnapshot()`
+in place of `PathsById()`. `core/assets/AssetRecord.h`, `core/assets/AssetCatalog.h` and `assets/data/DataSourceScope.h` are new.
+`AssetRecord` gains `ContentRevision`, `AssetStaging` gains `Sources` and `Catalog`, and `CompiledDataAsset` loses `Sources`.
+`AssetRegistry::NoteContentChanged`, `AssetSystem::StageAsync` and `AssetSystem::ChangedSinceStaged` are new.
+`DataDefinitionContext::Current` is `Catalog`; `DataAssetLoader` loses `ParsedSourcesHeld` and `ParsedSourceCapacity`.
+No save, scene, wire or cooked format changes.

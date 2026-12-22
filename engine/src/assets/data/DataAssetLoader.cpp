@@ -1,16 +1,14 @@
 #include <assets/data/DataAssetLoader.h>
 
+#include <assets/data/DataSourceScope.h>
 #include <assets/runtime/AssetSystem.h>
 #include <core/assets/AssetContent.h>
-#include <core/hash/ContentHash.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 
 #include <algorithm>
-#include <cmath>
 #include <format>
 #include <optional>
-#include <unordered_map>
 #include <utility>
 
 DataAssetLoader::DataAssetLoader(LoggingProvider& logging,
@@ -24,7 +22,7 @@ DataAssetLoader::DataAssetLoader(LoggingProvider& logging,
 {
 }
 
-AssetStaging DataAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById& current)
+AssetStaging DataAssetLoader::LoadStaged(const AssetRecord& record, const AssetCatalog& catalog)
 {
     AssetStaging staging;
     staging.Record = record;
@@ -45,11 +43,11 @@ AssetStaging DataAssetLoader::LoadStaged(const AssetRecord& record, const AssetP
                                     jsonError.Position, jsonError.Message);
         return staging;
     }
-    return StageRoot(record, *root, current);
+    return StageRoot(record, *root, catalog);
 }
 
 AssetStaging DataAssetLoader::StageRoot(const AssetRecord& record, const JsonValue& root,
-                                        const AssetPathsById& current, const DataSourceReader& read)
+                                        const AssetCatalog& catalog, const DataSourceReader& read)
 {
     AssetStaging staging;
     staging.Record = record;
@@ -63,23 +61,13 @@ AssetStaging DataAssetLoader::StageRoot(const AssetRecord& record, const JsonVal
         staging.Error = std::format("'{}' is abstract; extend or include it", record.Path);
         return staging;
     }
-    const bool composes = root.IsObject() && (root.Find("extends") != nullptr || root.Find("includes") != nullptr);
-    if (composes && !read)
-    {
-        staging.Payload = PendingComposition{ root };
-        return staging;
-    }
-    return StageDefinition(record, root, current, read);
-}
-
-AssetStaging DataAssetLoader::StageDefinition(const AssetRecord& record, const JsonValue& root,
-                                              const AssetPathsById& current, const DataSourceReader& read)
-{
-    AssetStaging staging;
-    staging.Record = record;
+    DataSourceScope files([&catalog](std::string_view path) {
+        return ReadDataSource(catalog.Find(AssetRef{ .Path = std::string(path) }));
+    });
     DataDefinitionStaging staged = StageDataDefinition(
-        root, DataDefinitionContext{ .Types = *Types, .Schemas = Schemas, .Current = current, .Read = read,
-                                     .Asset = record.Path });
+        root, DataDefinitionContext{ .Types = *Types, .Schemas = Schemas, .Catalog = catalog,
+                                     .Read = read ? read : files.Reader(), .Asset = record.Path });
+    staging.Sources = std::move(staged.Sources);
     if (!staged.Ok())
     {
         staging.Error = FormatDataValidationErrors(staged.Errors);
@@ -89,65 +77,9 @@ AssetStaging DataAssetLoader::StageDefinition(const AssetRecord& record, const J
     payload.TypeName = std::move(staged.TypeName);
     payload.Version = staged.Version;
     payload.Value = std::move(staged.Value);
-    payload.Sources = std::move(staged.Sources);
     staging.Dependencies = std::move(staged.Dependencies);
     staging.Payload = std::move(payload);
     return staging;
-}
-
-std::string DataAssetLoader::ComposePending(AssetStaging& staged, AssetSystem& assets)
-{
-    const PendingComposition* pending = std::any_cast<PendingComposition>(&staged.Payload);
-    if (pending == nullptr)
-        return {};
-    ++Compositions;
-    const DataSourceReader read = [&](std::string_view path) { return ReadSource(path, assets); };
-    const JsonValue root = pending->Root;
-    AssetStaging composed = StageDefinition(staged.Record, root, *assets.PathsById(), read);
-    TrimParsedSources();
-    if (!composed.IsValid())
-        return composed.Error;
-    staged = std::move(composed);
-    return {};
-}
-
-DataSourceRead DataAssetLoader::ReadSource(std::string_view path, AssetSystem& assets)
-{
-    const auto held = ParsedSources.find(std::string(path));
-    if (held != ParsedSources.end() && held->second.ReadAtCommit == Compositions)
-        return { &held->second.Root, {} };
-    const AssetRecord* record = assets.Resolve(path, AssetType::Data);
-    if (record == nullptr)
-        return { nullptr, "does not exist" };
-    std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(*record, bytes))
-        return { nullptr, "could not be read" };
-    const std::uint64_t hash = HashBytes64(bytes);
-    if (held != ParsedSources.end() && held->second.ContentHash == hash)
-    {
-        held->second.ReadAtCommit = Compositions;
-        return { &held->second.Root, {} };
-    }
-    JsonParseError error;
-    std::optional<JsonValue> parsed =
-        JsonParse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), &error);
-    if (!parsed.has_value())
-    {
-        if (held != ParsedSources.end())
-            ParsedSources.erase(held);
-        return { nullptr, std::format("is not valid JSON (at {}: {})", error.Position, error.Message) };
-    }
-    ParsedSource& source = ParsedSources[std::string(path)];
-    source = ParsedSource{ hash, Compositions, std::move(*parsed) };
-    return { &source.Root, {} };
-}
-
-void DataAssetLoader::TrimParsedSources()
-{
-    while (ParsedSources.size() > ParsedSourceCapacity)
-        ParsedSources.erase(std::ranges::min_element(ParsedSources, {}, [](const auto& entry) {
-            return entry.second.ReadAtCommit;
-        }));
 }
 
 std::string DataAssetLoader::LoadDependencies(const AssetStaging& staged, AssetSystem& assets,
@@ -198,8 +130,6 @@ std::string DataAssetLoader::LoadDependencies(const AssetStaging& staged, AssetS
 
 AssetCommitResult<DataAssetHandle> DataAssetLoader::CommitTyped(AssetStaging&& staged, AssetSystem& assets)
 {
-    if (std::string failed = ComposePending(staged, assets); !failed.empty())
-        return AssetCommitResult<DataAssetHandle>::Failed(std::move(failed));
     std::vector<AssetLease> dependencies;
     if (staged.IsValid())
         if (std::string failed = LoadDependencies(staged, assets, dependencies); !failed.empty())
@@ -209,8 +139,6 @@ AssetCommitResult<DataAssetHandle> DataAssetLoader::CommitTyped(AssetStaging&& s
 
 AssetReloadOutcome DataAssetLoader::CommitReload(AssetStaging&& staged, AssetSystem& assets)
 {
-    if (std::string failed = ComposePending(staged, assets); !failed.empty())
-        return AssetReloadOutcome::Failed(std::move(failed));
     std::vector<AssetLease> dependencies;
     if (staged.IsValid())
         if (std::string failed = LoadDependencies(staged, assets, dependencies); !failed.empty())
@@ -220,13 +148,6 @@ AssetReloadOutcome DataAssetLoader::CommitReload(AssetStaging&& staged, AssetSys
 
 DataAssetHandle DataAssetLoader::CommitTyped(AssetStaging&& staged)
 {
-    if (std::any_cast<PendingComposition>(&staged.Payload) != nullptr)
-    {
-        Log.Error("'{}' extends or includes another definition and must commit through the "
-                  "asset system",
-                  staged.Record.Path);
-        return {};
-    }
     if (!staged.Dependencies.empty())
     {
         Log.Error("'{}' declares dependencies and must commit through the "
@@ -239,8 +160,6 @@ DataAssetHandle DataAssetLoader::CommitTyped(AssetStaging&& staged)
 
 bool DataAssetLoader::CommitReload(AssetStaging&& staged)
 {
-    if (std::any_cast<PendingComposition>(&staged.Payload) != nullptr)
-        return false;
     if (!staged.Dependencies.empty())
     {
         Log.Error("'{}' declares dependencies and must reload through the "
@@ -276,7 +195,7 @@ DataAssetHandle DataAssetLoader::Commit(AssetStaging&& staged, std::vector<Asset
                                              std::move(compiled->TypeName),
                                              std::move(compiled->Value),
                                              std::move(dependencies),
-                                             std::move(compiled->Sources));
+                                             std::move(staged.Sources));
     if (!handle.IsValid())
         Log.Error("failed to register '{}'", staged.Record.Path);
     return handle;
@@ -295,5 +214,5 @@ bool DataAssetLoader::Reload(AssetStaging&& staged, std::vector<AssetLease> depe
                                 compiled->TypeName,
                                 std::move(compiled->Value),
                                 std::move(dependencies),
-                                std::move(compiled->Sources));
+                                std::move(staged.Sources));
 }

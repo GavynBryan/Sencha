@@ -1,10 +1,11 @@
 #pragma once
 
-#include <core/assets/AssetRefCodec.h>
-#include <core/assets/AssetRegistry.h>
-#include <core/assets/AssetContent.h>
+#include <core/assets/AssetCatalog.h>
+#include <core/assets/AssetRecord.h>
+#include <core/assets/AssetRef.h>
 
 #include <any>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,14 @@ struct AssetStaging
     // hazard this exists to remove.
     std::vector<AssetRef> Dependencies;
 
+    // Other assets this payload was read from, by path, also when staging failed
+    // on one of them: what it `extends` and `includes`, through the whole chain.
+    std::vector<std::string> Sources;
+
+    // What the stage read them by. Null when it ran on the owner thread, where
+    // nothing changes before the commit.
+    std::shared_ptr<const AssetCatalog> Catalog;
+
     // Non-empty means staging failed. Set instead of logging because the
     // stage half may run off the owner thread; the committer/driver logs.
     std::string Error;
@@ -65,9 +74,9 @@ class IAssetStager
 public:
     virtual ~IAssetStager() = default;
 
-    // Task-thread half. The record carries its own bytes; `current`
-    // is where assets named by id are now, a snapshot the owner took when it asked
-    // for the stage. A loader whose content names no other asset ignores it.
+    // Task-thread half. The record carries its own bytes; `catalog` is every
+    // asset there was when the owner asked for the stage. A loader whose content
+    // names no other asset ignores it.
     [[nodiscard]] virtual AssetStaging LoadStaged(const AssetRecord& record,
-                                                  const AssetPathsById& current) = 0;
+                                                  const AssetCatalog& catalog) = 0;
 };

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "data/DataSourceScope.h"
+#include <assets/data/DataSourceScope.h>
 
 #include <cstdint>
 #include <string>

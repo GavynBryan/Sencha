@@ -465,7 +465,7 @@ skips `.cooked/`.
 The staged-load contract is the core asset rule:
 
 ```text
-LoadStaged(record, source)
+LoadStaged(record, catalog)
   file IO + decode into plain CPU data
   no caches, no services, no Vulkan
   may run on an async task thread

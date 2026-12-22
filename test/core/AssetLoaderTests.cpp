@@ -131,7 +131,7 @@ TEST(StaticMeshAssetLoader, StagesSerializedMeshFromMemory)
     AssetStaging staging = loader.LoadStaged(
         MakeFileRecord(AssetType::StaticMesh, "asset://meshes/dev/cube.smesh",
                        MemoryContent(std::move(bytes))),
-        AssetPathsById{});
+        AssetCatalog{});
 
     ASSERT_TRUE(staging.IsValid()) << staging.Error;
     const auto* data = std::any_cast<MeshGeometry>(&staging.Payload);
@@ -148,14 +148,14 @@ TEST(StaticMeshAssetLoader, StagingFailsOnMissingAndMalformedBytes)
     LoggingProvider logging;
     StaticMeshAssetLoader loader(logging, nullptr);
     AssetStaging missing = loader.LoadStaged(
-        MakeFileRecord(AssetType::StaticMesh, "asset://meshes/dev/absent.smesh"), AssetPathsById{});
+        MakeFileRecord(AssetType::StaticMesh, "asset://meshes/dev/absent.smesh"), AssetCatalog{});
     EXPECT_FALSE(missing.IsValid());
     EXPECT_FALSE(missing.Error.empty());
 
     AssetStaging malformed = loader.LoadStaged(
         MakeFileRecord(AssetType::StaticMesh, "asset://meshes/dev/garbage.smesh",
                        MemoryContent("this is not a mesh")),
-        AssetPathsById{});
+        AssetCatalog{});
     EXPECT_FALSE(malformed.IsValid());
     EXPECT_FALSE(malformed.Error.empty());
 }
@@ -182,7 +182,7 @@ TEST(TextureAssetLoader, StagesPngFromMemoryWithUsageColorspace)
     EXPECT_EQ(std::any_cast<Image>(&linear.Payload)->Format, PixelFormat::RGBA8);
 
     // The generic driver-facing overload assumes sRGB until .stex usage tags.
-    AssetStaging generic = static_cast<IAssetStager&>(loader).LoadStaged(record, AssetPathsById{});
+    AssetStaging generic = static_cast<IAssetStager&>(loader).LoadStaged(record, AssetCatalog{});
     ASSERT_TRUE(generic.IsValid());
     EXPECT_EQ(std::any_cast<Image>(&generic.Payload)->Format, PixelFormat::RGBA8_SRGB);
 
@@ -197,7 +197,7 @@ TEST(TextureAssetLoader, StagingFailsOnUndecodableBytes)
     AssetStaging staging = loader.LoadStaged(
         MakeFileRecord(AssetType::Texture, "asset://textures/dev/garbage.png",
                        MemoryContent("not a png")),
-        AssetPathsById{});
+        AssetCatalog{});
     EXPECT_FALSE(staging.IsValid());
     EXPECT_FALSE(staging.Error.empty());
 }
@@ -218,7 +218,7 @@ TEST(MaterialAssetLoader, StageAndCommitRoundTripHeadless)
         "base_color_factor": [0.25, 0.5, 0.75, 1.0],
         "base_color_texture": "asset://textures/dev/checker.png",
         "metallic_factor": 0.6
-    })")), AssetPathsById{});
+    })")), AssetCatalog{});
     ASSERT_TRUE(staging.IsValid()) << staging.Error;
 
     MaterialHandle handle = loader.CommitTyped(std::move(staging), assets);
@@ -243,7 +243,7 @@ TEST(MaterialAssetLoader, StagingReportsParseErrors)
     AssetStaging staging = loader.LoadStaged(
         MakeFileRecord(AssetType::Material, "asset://materials/dev/bad.smat",
                        MemoryContent(R"({"version": 2, "typo_key": 1})")),
-        AssetPathsById{});
+        AssetCatalog{});
     EXPECT_FALSE(staging.IsValid());
     EXPECT_NE(staging.Error.find("typo_key"), std::string::npos);
 }

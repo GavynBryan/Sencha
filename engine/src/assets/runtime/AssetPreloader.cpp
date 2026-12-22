@@ -7,7 +7,6 @@
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
 
-#include <cassert>
 #include <format>
 #include <utility>
 
@@ -195,21 +194,9 @@ void AssetPreloader::RequestLoad(const AssetRecord& record, LoadWaiter waiter)
 
 void AssetPreloader::SubmitStagedLoad(const AssetRecord& record)
 {
-    IAssetStager* stager = Assets.LoaderFor(record.Type);
-    assert(stager != nullptr && "AssetPreloader: CanStage admitted a kind with no stager");
-
-    Tasks.Submit<AssetStaging>(
-        // Work, task thread: pure decode of what the record carries. The record
-        // and the id snapshot are captured by value -- neither ever changes.
-        [stager, record, current = Registry.PathsById()]() -> AssetStaging
-        {
-            return stager->LoadStaged(record, *current);
-        },
-        // Commit, owner thread at the drain point.
-        [this, type = record.Type, path = record.Path](AssetStaging staging)
-        {
-            OnAssetStaged(type, path, std::move(staging));
-        });
+    Assets.StageAsync(record, Tasks, [this, type = record.Type, path = record.Path](AssetStaging staging) {
+        OnAssetStaged(type, path, std::move(staging));
+    });
 }
 
 void AssetPreloader::OnAssetStaged(AssetType type,
@@ -310,6 +297,14 @@ void AssetPreloader::OnDependencyFinished(const std::string& parentPath,
 
     if (pending.PendingDependencies != 0)
         return;
+
+    if (const AssetRecord* changed = Assets.ChangedSinceStaged(pending.Staging))
+    {
+        PendingCommits.erase(it);
+        DependencyEdges.erase(parentPath);
+        SubmitStagedLoad(*changed);
+        return;
+    }
 
     if (pending.DependencyFailed)
     {

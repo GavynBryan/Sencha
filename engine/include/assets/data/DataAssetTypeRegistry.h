@@ -1,7 +1,6 @@
 #pragma once
 
 #include <core/assets/AssetRef.h>
-#include <core/assets/AssetRefCodec.h>
 #include <core/json/JsonValue.h>
 
 #include <cstdint>
@@ -12,6 +11,8 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+class AssetCatalog;
 
 struct DataAssetCompileResult
 {
@@ -68,11 +69,11 @@ struct DataAssetTypeRegistration
 };
 
 // Compiles `data` with every asset reference in it read as the path its asset
-// is now at (`current`), so a compiler only ever sees paths. The one way any
+// is now at (`catalog`), so a compiler only ever sees paths. The one way any
 // host compiles a data asset.
 [[nodiscard]] DataAssetCompileResult CompileDataAsset(const DataAssetTypeRegistration& registration,
                                                       const JsonValue& data,
-                                                      const AssetPathsById& current);
+                                                      const AssetCatalog& catalog);
 
 class DataAssetTypeRegistry
 {
