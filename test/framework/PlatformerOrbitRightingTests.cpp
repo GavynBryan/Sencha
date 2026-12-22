@@ -7,15 +7,21 @@
 #include "../support/LinkedZonesFixture.h"
 #include "OrbitCameraSystem.h"
 
+#include <app/GameContexts.h>
 #include <camera/CameraRightingState.h>
+#include <components/ActiveCameraService.h>
 #include <components/CameraComponent.h>
+#include <core/config/EngineConfig.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <movement/LinkTraversal.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementRegistration.h>
 #include <movement/components/CharacterMovement.h>
+#include <input/InputFrame.h>
+#include <participant/LocalControl.h>
 #include <physics/components/CharacterController.h>
+#include <runtime/RuntimeFrameLoop.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformHistory.h>
@@ -37,11 +43,23 @@ namespace
     constexpr float kDt = 1.0f / 60.0f;
     constexpr int kFramesPerTick = 4;
     constexpr float kRightingSeconds = CameraRightingSettings{}.Seconds;
-    constexpr float kHalf = std::numbers::pi_v<float>;
-    // The two ends are this far apart along x, so which side of the link a camera is on reads from where it is.
-    constexpr float kBetweenTheEnds = 20.0f;
+    constexpr float kHalfTurn = std::numbers::pi_v<float>;
+    // The ease turns a boom at its steepest 1.5 times as fast as a steady turn through the same angle.
+    constexpr float kSteepestEase = 1.5f;
+    // A lean of a half turn, and a pitching back that can take the boom as far again the other way.
+    constexpr float kMostTurnedInAnEase = 2.0f * kHalfTurn;
+    // The pitch is read off the view's own plane, so a view looking a little aside turns it a little faster.
+    constexpr float kPitchReadingOvertake = 1.5f;
+    constexpr float kRoundingMargin = 1.0e-3f;
+    // Within this share of the righting time the picture still stands visibly off the upright one.
+    constexpr float kEarlyInTheEase = 0.5f;
+    constexpr float kVisiblyLeaning = 0.05f;
+    // How near a pitch limit a carried picture has to be for the first frame to be pitched back from it.
+    constexpr float kClearOfPitchLimit = 0.05f;
+    constexpr float kMetresOfCarrying = 0.02f;
+    constexpr float kRadiansOfCarrying = 3.0e-3f;
 
-    Transform3f Aperture(const Vec3d& position, float pitchDegrees, float yawDegrees, float rollDegrees = 0.0f)
+    Transform3f ApertureAt(const Vec3d& position, float pitchDegrees, float yawDegrees, float rollDegrees = 0.0f)
     {
         return Transform3f{ position, Quatf::FromPitchYawRollDegrees({ pitchDegrees, yawDegrees, rollDegrees }),
                             Vec3d::One() };
@@ -59,20 +77,30 @@ namespace
 
     constexpr Vec3d kEntryAt{ 0.0f, 1.0f, 0.0f };
     constexpr Vec3d kExitAt{ 40.0f, 5.0f, 0.0f };
+    // The two ends are apart along x, so which side of the link a camera is on reads from where it is.
+    constexpr float kBetweenTheEnds = (kEntryAt.X + kExitAt.X) / 2.0f;
 
-    Passage FloorToWall() { return { "floor to wall", Aperture(kEntryAt, 90, 0), Aperture(kExitAt, 0, 90), 14.0f }; }
+    Passage FloorToWall()
+    {
+        return { "floor to wall", ApertureAt(kEntryAt, 90, 0), ApertureAt(kExitAt, 0, 90), 14.0f };
+    }
+    Passage FloorToFloor()
+    {
+        return { "floor to floor", ApertureAt(kEntryAt, 90, 0), ApertureAt(kExitAt, 90, 50), 9.0f };
+    }
 
     std::vector<Passage> Tilted()
     {
         return { FloorToWall(),
-                 { "wall to floor", Aperture(kEntryAt, 0, 0), Aperture(kExitAt, 90, 30) },
-                 { "wall to ceiling", Aperture(kEntryAt, 0, 0), Aperture(kExitAt, -90, 0) },
-                 { "slope to wall", Aperture(kEntryAt, 40, 20), Aperture(kExitAt, 0, 90), 6.0f },
-                 { "wall to rolled wall", Aperture(kEntryAt, 0, 0), Aperture(kExitAt, 0, 90, 70) } };
+                 FloorToFloor(),
+                 { "wall to floor", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, 90, 30) },
+                 { "wall to ceiling", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, -90, 0) },
+                 { "slope to wall", ApertureAt(kEntryAt, 40, 20), ApertureAt(kExitAt, 0, 90), 6.0f },
+                 { "wall to rolled wall", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, 0, 90, 70) } };
     }
 
-    const AimAngles kAims[] = { { 0.0f, -0.45f }, { 2.0f, -0.1f }, { -1.1f, -0.9f },
-                                { 3.0f, 0.2f },   { 0.7f, -1.2f }, { -2.2f, -0.45f } };
+    const AimAngles kAims[] = { { 0.0f, -0.45f }, { 2.0f, -0.1f }, { -1.1f, -0.9f }, { 3.0f, 0.2f },
+                                { 0.7f, -1.2f },  { -2.2f, -0.45f }, { -0.6f, 0.1f }, { 1.6f, 0.2f } };
 
     float Pitch(const Transform3f& camera) { return std::asin(camera.Rotation.RotateVector(Vec3d::Forward()).Y); }
 
@@ -220,6 +248,70 @@ namespace
         }
         return frames;
     }
+    // The same body, its orbit camera placed by OrbitCameraSystem as the schedule runs it.
+    struct SystemTraveller : OrbitTraveller
+    {
+        SystemTraveller(const Passage& passage, const AimAngles& aim, float rightingSeconds)
+            : OrbitTraveller(passage, aim)
+        {
+            SetRightingSeconds(rightingSeconds);
+            SetLocalControlSubject(Entities(), Body);
+            Entities().AddResource<OrbitCameraState>(Orbit);
+        }
+
+        // A frame `alpha` into the last tick, the camera's own transform; the frame's record ends with it.
+        Transform3f DrawBySystem(double alpha)
+        {
+            World& world = Entities();
+            FixedSimulationLoop& clock = Runtime.GetSimulationClock();
+            while (clock.GetTickIndex() < Ticks)
+                clock.EndFixedTick();
+            FrameUpdateContext frame{ .Config = Config,
+                                      .Runtime = Runtime,
+                                      .Input = Input,
+                                      .WallDeltaSeconds = kDt,
+                                      .Presentation = { .Alpha = alpha },
+                                      .Entities = world,
+                                      .Partitions = Partitions };
+            System.FrameUpdate(frame);
+            ClearFrameRelocations(world);
+            return world.TryGet<LocalTransform>(world.GetResource<ActiveCameraService>().GetActive())->Value;
+        }
+
+        EngineConfig Config;
+        RuntimeFrameLoop Runtime;
+        InputFrame Input;
+        OrbitCameraSystem System;
+    };
+
+    // What the system draws each frame for `seconds` after a body's crossing, in the body's space.
+    std::vector<DrawnFrame> FramesBySystemAfterCrossing(const Passage& passage, const AimAngles& aim,
+                                                        float rightingSeconds)
+    {
+        SystemTraveller traveller(passage, aim, rightingSeconds);
+        for (int tick = 0; tick < 60 && traveller.Serial() == 0; ++tick)
+        {
+            (void)traveller.DrawBySystem(0.5);
+            traveller.Tick();
+        }
+        EXPECT_EQ(traveller.Serial(), 1u);
+        const double crossedAt = (static_cast<double>(traveller.Ticks - 1) + traveller.CrossedAt()) * kDt;
+        std::vector<DrawnFrame> frames;
+        for (int tick = 0; tick < 60; ++tick)
+        {
+            for (int frame = 0; frame < kFramesPerTick; ++frame)
+            {
+                const double alpha = (frame + 0.5) / kFramesPerTick;
+                const Transform3f camera = traveller.AsTheBodySees(alpha, traveller.DrawBySystem(alpha));
+                const double drawnAt = (static_cast<double>(traveller.Ticks - 1) + alpha) * kDt;
+                if (drawnAt > crossedAt)
+                    frames.push_back({ drawnAt - crossedAt, camera });
+            }
+            traveller.Tick();
+        }
+        return frames;
+    }
+
 }
 
 TEST(PlatformerOrbitRighting, ALeanPastTheOrbitsPitchLimitsIsPitchedBackAndKeepsItsRoll)
@@ -259,7 +351,8 @@ TEST(PlatformerOrbitRighting, ALeanPastTheOrbitsPitchLimitsIsPitchedBackAndKeeps
 TEST(PlatformerOrbitRighting, TheFirstFrameBeyondATiltedLinkIsThePictureCarriedThroughIt)
 {
     int rolled = 0;
-    for (float yaw = -kHalf; yaw < kHalf; yaw += 0.25f)
+    int compared = 0;
+    for (float yaw = -kHalfTurn; yaw < kHalfTurn; yaw += 0.25f)
         for (const float pitch : { -0.45f, -0.9f })
         {
             SCOPED_TRACE(::testing::Message() << "yaw " << yaw << ", pitch " << pitch);
@@ -268,19 +361,23 @@ TEST(PlatformerOrbitRighting, TheFirstFrameBeyondATiltedLinkIsThePictureCarriedT
             const double before = traveller.CrossedAt() - 1.0e-3;
             const double after = traveller.CrossedAt() + 1.0e-3;
             const Transform3f carried = traveller.Door().AToB * traveller.AsTheBodySees(before, traveller.Draw(before));
-            if (Pitch(carried) < traveller.Orbit.MinPitch + 0.05f || Pitch(carried) > traveller.Orbit.MaxPitch - 0.05f)
+            if (Pitch(carried) < traveller.Orbit.MinPitch + kClearOfPitchLimit
+                || Pitch(carried) > traveller.Orbit.MaxPitch - kClearOfPitchLimit)
                 continue;
             const Transform3f first = traveller.AsTheBodySees(after, traveller.Draw(after));
-            EXPECT_LT((first.Position - carried.Position).Magnitude(), 0.02f);
-            EXPECT_LT(AngleBetween(first.Rotation, carried.Rotation), 3.0e-3f);
+            EXPECT_LT((first.Position - carried.Position).Magnitude(), kMetresOfCarrying);
+            EXPECT_LT(AngleBetween(first.Rotation, carried.Rotation), kRadiansOfCarrying);
             rolled += std::abs(Roll(first)) > 0.5f ? 1 : 0;
+            ++compared;
         }
+    EXPECT_GT(compared, 20) << "enough aims were clear of the limits for this to compare anything";
     EXPECT_GT(rolled, 4) << "enough of them rolled to show the roll is kept";
 }
 
 TEST(PlatformerOrbitRighting, TheBoomStaysWithinItsPitchLimitsAndEndsUprightOnTime)
 {
-    const float mostTurned = 2.0f * kHalf * 1.5f / (kRightingSeconds / kDt * kFramesPerTick) + 1.0e-3f;
+    const float framesInRighting = kRightingSeconds / kDt * kFramesPerTick;
+    const float mostTurned = kMostTurnedInAnEase * kSteepestEase / framesInRighting + kRoundingMargin;
     for (const Passage& passage : Tilted())
         for (const AimAngles& aim : kAims)
         {
@@ -310,9 +407,9 @@ TEST(PlatformerOrbitRighting, TheBoomStaysWithinItsPitchLimitsAndEndsUprightOnTi
 
 TEST(PlatformerOrbitRighting, AnUprightLinkPlacesTheCameraAsItDidWithoutRighting)
 {
-    const std::vector<Passage> upright = { { "wall to wall", Aperture(kEntryAt, 0, 0), Aperture(kExitAt, 0, 90) },
-                                           { "floor to ceiling", Aperture(kEntryAt, 90, 0),
-                                             Aperture(kExitAt, -90, 0), 9.0f } };
+    const std::vector<Passage> upright = { { "wall to wall", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, 0, 90) },
+                                           { "floor to ceiling", ApertureAt(kEntryAt, 90, 0),
+                                             ApertureAt(kExitAt, -90, 0), 9.0f } };
     for (const Passage& passage : upright)
         for (const AimAngles& aim : kAims)
         {
@@ -357,4 +454,105 @@ TEST(PlatformerOrbitRighting, ACrossingTakenBackDropsIt)
     traveller.Entities().TryGet<RelocationSerial>(traveller.Body)->Value = 0;
     (void)traveller.Draw(0.6);
     EXPECT_TRUE(traveller.Lean().IsSettled());
+}
+
+TEST(PlatformerOrbitRighting, AHalfTurnLeanEasingOutNeverJumpsTheBoomsPitch)
+{
+    constexpr PitchLimits kLimits{ -1.2f, 0.2f };
+    constexpr int kSteps = 120;
+    constexpr int kAxesEachSide = 8;
+    // A half turn about a level axis this far from the boom's right axis is as good as a pitch.
+    constexpr float kMostOffTheRightAxis = 0.7f;
+    const float mostPerStep = kMostTurnedInAnEase * kSteepestEase * kPitchReadingOvertake / kSteps + kRoundingMargin;
+    int swept = 0;
+    for (float uprightPitch = kLimits.Min; uprightPitch <= kLimits.Max + 1.0e-4f; uprightPitch += 0.1f)
+        for (int axis = -kAxesEachSide; axis <= kAxesEachSide; ++axis)
+            for (const float sameTurn : { 1.0f, -1.0f })
+            {
+                const float offRight = kMostOffTheRightAxis * static_cast<float>(axis) / kAxesEachSide;
+                SCOPED_TRACE(::testing::Message() << "upright pitch " << uprightPitch << ", axis " << offRight
+                                                  << " off the right");
+                const Transform3f upright = OrbitBoom(Vec3d(1.0f, 2.0f, 3.0f), { 0.4f, uprightPitch });
+                const Vec3d right = upright.Rotation.RotateVector(Vec3d::Right());
+                const Vec3d level = Quatf::FromAxisAngle(Vec3d::Up(), offRight).RotateVector(right);
+                const Quatf aboutLevel = Quatf::FromAxisAngle(level, kHalfTurn);
+                const Quatf inView = upright.Rotation.Conjugate() * aboutLevel * upright.Rotation;
+                // Either sign of the quaternion is the same half turn, and it is rounding that picks one.
+                const ViewLean halfTurn{ .Turn = inView * sameTurn };
+                Transform3f previous = LeanedBoom(upright, halfTurn, kLimits);
+                for (int step = 1; step <= kSteps; ++step)
+                {
+                    const Transform3f boom = LeanedBoom(upright, EaseLean(halfTurn, step, kSteps), kLimits);
+                    EXPECT_GE(Pitch(boom), kLimits.Min - 1.0e-4f);
+                    EXPECT_LE(Pitch(boom), kLimits.Max + 1.0e-4f);
+                    EXPECT_LT(AngleBetween(previous.Rotation, boom.Rotation), mostPerStep) << "step " << step;
+                    previous = boom;
+                }
+                EXPECT_NEAR(Pitch(previous), uprightPitch, 1.0e-4f) << "ends on the upright boom";
+                ++swept;
+            }
+    EXPECT_EQ(swept, 15 * (2 * kAxesEachSide + 1) * 2);
+}
+
+TEST(PlatformerOrbitRighting, OrbitCameraSystemRightsTheBoomOverTheSettingsTime)
+{
+    const Passage passage = FloorToWall();
+    for (const AimAngles& aim : { kAims[0], kAims[6] })
+    {
+        const std::vector<DrawnFrame> plain = FramesBySystemAfterCrossing(passage, aim, 0.0f);
+        ASSERT_FALSE(plain.empty());
+        for (const float seconds : { 0.1f, kRightingSeconds, 0.6f })
+        {
+            SCOPED_TRACE(::testing::Message() << passage << ", yaw " << aim.Yaw << ", " << seconds << " s");
+            const std::vector<DrawnFrame> righted = FramesBySystemAfterCrossing(passage, aim, seconds);
+            ASSERT_EQ(righted.size(), plain.size());
+            int leaning = 0;
+            int upright = 0;
+            for (std::size_t i = 0; i < righted.size(); ++i)
+            {
+                const float apart = AngleBetween(righted[i].Camera.Rotation, plain[i].Camera.Rotation);
+                if (righted[i].SinceCrossing < seconds * kEarlyInTheEase)
+                {
+                    EXPECT_GT(apart, kVisiblyLeaning) << righted[i].SinceCrossing << " s on";
+                    ++leaning;
+                }
+                else if (righted[i].SinceCrossing > seconds)
+                {
+                    EXPECT_LT(apart, kRoundingMargin) << righted[i].SinceCrossing << " s on";
+                    EXPECT_LT((righted[i].Camera.Position - plain[i].Camera.Position).Magnitude(), kRoundingMargin);
+                    ++upright;
+                }
+            }
+            EXPECT_GT(leaning, 0);
+            EXPECT_GT(upright, 0);
+        }
+    }
+}
+
+TEST(PlatformerOrbitRighting, TheCameraStaysOutOfTheWallWhileTheCarriedPivotIsStillInIt)
+{
+    // Falling into a floor and coming out of a wall puts the carried pivot a body's height behind the exit's plane.
+    int inTheHall = 0;
+    for (const AimAngles& aim : kAims)
+    {
+        SCOPED_TRACE(::testing::Message() << "yaw " << aim.Yaw << ", pitch " << aim.Pitch);
+        OrbitTraveller traveller(FloorToWall(), aim);
+        traveller.TickUntilCrossed();
+        const ApertureFrame& exit = traveller.Door().FrameB;
+        for (const double since : { 1.0e-3, 0.05, 0.1, 0.2 })
+        {
+            const double alpha = traveller.CrossedAt() + since;
+            const Transform3f camera = traveller.Draw(alpha);
+            const Vec3d bodyDrawn = PresentationSampleOf(traveller.Entities(), traveller.Body, alpha).Pose.Position;
+            const Vec3d carriedPivot = bodyDrawn + Vec3d{ 0.0f, traveller.Orbit.PivotHeight, 0.0f }
+                + traveller.Lean().Offset;
+            ASSERT_LT((carriedPivot - exit.Origin).Dot(exit.Normal), 0.0f) << "the carried pivot is in the wall";
+            if (camera.Position.X > kBetweenTheEnds)
+            {
+                EXPECT_GE((camera.Position - exit.Origin).Dot(exit.Normal), 0.0f) << "not in the wall";
+                ++inTheHall;
+            }
+        }
+    }
+    EXPECT_GT(inTheHall, 0) << "a camera was placed in the hall to check";
 }

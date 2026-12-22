@@ -3355,3 +3355,19 @@ described in `docs/navigation/runtime.md`, "Agents".
   `Engine::ApplyPointerCapture`. One owner needs a capture request per window, with the
   overlay's claim applied to the primary one.
 - **Consumer:** Kyusu's viewport navigation.
+
+## A leaned boom looking sideways
+
+- **What:** the orbit camera reads the pitch of a leaned boom off the plane of its upright boom's ahead and up
+  (`LeanedBoom`), near the lean's own pitch. A half turn about a level axis more than about 40 degrees from the
+  boom's right axis takes the boom through looking along that axis, where there is no pitch to read, and the
+  boom can step between its pitch limits once as it eases (a prototype sweep put roughly one in five such axes
+  over a quarter radian in one frame; a lean about the right axis itself, and a quarter turn, never do).
+- **Where:** `LeanedBoom` (`templates/platformer/src/OrbitCameraSystem.cpp`); the test
+  `AHalfTurnLeanEasingOutNeverJumpsTheBoomsPitch` covers the axes within 40 degrees.
+- **Impact:** a floor-to-floor link crossed with the camera turned about a third of a turn off the link's
+  yaw. A floor-to-wall link is not affected.
+- **Trigger:** the first level with a floor-to-floor link in a third-person game, or any report of the boom
+  snapping at one. The fix is to ease the clamped boom, not clamp the eased one: have `ViewRighting` expose how
+  far through the ease a lean is, so the orbit can clamp the lean at the crossing once and ease from that.
+- **Consumer:** `OrbitCameraSystem`.

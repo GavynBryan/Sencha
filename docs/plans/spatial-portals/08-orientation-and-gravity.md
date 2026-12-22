@@ -255,8 +255,8 @@ moved them to 16 and 144.
 
 Carried: none. The camera hangs from the body, the body from the frame.
 
-Preserved and tilted: built for a first-person camera (`docs/gameplay/camera.md`,
-"Righting"). Presentation only, from commit. The drawn view keeps its carried
+Preserved and tilted: built for a first-person camera and an orbit camera on a boom
+(`docs/gameplay/camera.md`, "Righting" and "On a boom"). Presentation only, from commit. The drawn view keeps its carried
 roll and eye position and eases to the upright pose over an authored time (default 0.3 s;
 a live cvar until tuned).
 

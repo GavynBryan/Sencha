@@ -50,22 +50,19 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
 [[nodiscard]] Transform3f OrbitBoom(const Vec3d& pivot, const AimAngles& aim);
 
 // `boom` moved and turned by `lean`, then pitched back within `limits` about the upright boom's
-// level right axis.
+// level right axis: the roll the lean gives is kept and only the pitch is brought back.
 [[nodiscard]] Transform3f LeanedBoom(const Transform3f& boom, const ViewLean& lean, const PitchLimits& limits);
 
-// The camera `distance` behind the pivot of `boom`, continued through the first linked aperture that
-// the line of sight from `sightFrom` to it enters: on the far side, looking back through it.
+// The camera `distance` behind `boom`, continued through the first linked aperture that the line
+// of sight from `sightStart` to it enters: on the far side, looking back through it. A leaned
+// boom starts from its upright pivot, as the carried one may still be behind the exit's plane.
 [[nodiscard]] Transform3f BoomCameraPose(const Transform3f& boom, float distance, std::span<const ResolvedLink> links,
-                                         const Vec3d& sightFrom);
-
-// The camera's pose for an upright boom from `pivot`.
-[[nodiscard]] Transform3f OrbitCameraPose(const Vec3d& pivot, const AimAngles& aim, float distance,
-                                          std::span<const ResolvedLink> links);
+                                         const Vec3d& sightStart);
 
 struct OrbitPlacement
 {
     Transform3f Camera;
-    Vec3d Pivot;
+    Vec3d UprightPivot;
 };
 
 // Where the orbit holds `camera` behind `body` as it is drawn `now`. After a crossing that tilts

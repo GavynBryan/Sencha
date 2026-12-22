@@ -63,12 +63,13 @@ to the camera is a line of sight continued through the first aperture it enters
 (`ContinueThroughLinks` with `LinkEntry::Sight`), so just after the body crosses,
 the camera stands on the side it came from and looks through the aperture at
 it; as the body walks on the boom stops reaching back and the camera follows it
-over. When the body's `RelocationSerial` changes, the orbit's yaw and pitch turn as the
+over. After a link that tilts world up the boom eases upright rather than turning at once
+(below, "On a boom"). When the body's `RelocationSerial` changes, the orbit's yaw and pitch turn as the
 body's own aim would (`FollowRelocations`), read from the body's
 `RelocationTurns` when it carries them and otherwise from the frame's
 `FrameRelocations`, so a held stick keeps pushing the way it pushed. Steering
 takes the turn at the head of its tick, and the camera draws the boom in the
-yaw of the serial the body is drawn after (`DrawnOrbitYaw`), so neither waits
+yaw of the serial the body is drawn after (`DrawnOrbitAim`), so neither waits
 for the other. The boom has no collision, at a link or anywhere: a boom passing
 beside an aperture's rectangle puts the camera behind the wall around it. The
 continuation presumes a view drawn through the aperture (`docs/zone/links.md`,
@@ -302,10 +303,15 @@ continued through links: once continued, the camera may already be on the near s
 taken there would be off the wrong side's pose.
 
 - The boom stays within the orbit's own pitch limits (`LeanedBoom`). A leaned boom past one is
-  turned back to it about the upright boom's level right axis, which keeps the picture's roll,
-  and pitch is read towards where the upright boom looks, so a lean past straight up or down is
-  more pitch rather than a boom turned about. Where the carried picture is past a limit, the
-  first frame is pitched back to it; the boom goes nowhere the orbit cannot.
+  turned back to it about the upright boom's level right axis, which keeps the picture's roll.
+  Pitch is read towards where the upright boom looks, so a lean past straight up or down is
+  more pitch rather than a boom turned about, and near the lean's own pitch (its twist about
+  that axis), so the reading follows the lean round past half a turn and does not wrap
+  mid-ease. Where the carried picture is past a limit, the first frame is pitched back to it;
+  the boom goes nowhere the orbit cannot.
+- A half turn about a level axis more than about 40 degrees from the boom's right axis (a
+  floor-to-floor link met side-on) can still step the pitch once mid-ease: a boom looking along its
+  right axis has no pitch to read (`docs/deferred.md`, "A leaned boom looking sideways").
 - The line of sight is continued from the upright pivot, as the orbit's own boom is, to wherever
   the lean has put the camera: the pivot the link carried can still be behind the exit's plane.
 - A lean that is settled places the camera exactly as an orbit with no righting does.
