@@ -3675,3 +3675,19 @@ from the headers. `EndRighting` and `CrossingMappingOf`, `world/transform/Presen
 it had room. `ViewRighting::Refused` counts those it had none for and `CameraRightingState::ReportRefusals` logs them.
 `LeanFollower`, `ViewRighting`, `CameraRightingState` and `PropagationOrderCache` change size. `PresentedFrame::Placed` is
 the camera's place without its body's lean. No save, scene, wire or cooked format changes.
+
+## v189
+
+**The player's pawn, steering, cameras and streaming are opt-in engine kits.** `pawn/` is new: `PawnKit`
+(`AddPawnKit`, `RegisterPawnSystems`, `PawnSettlementSystem`), `PawnSettings` (`pawn.settings`), `PlayerStart`
+(the `arrival.start` tag on an `ArrivalPoint`), `PawnOperations` (`pawn.return_to_start`), `PawnStreamingSystem`,
+`MovementInputBinding`, `PawnSteeringSystem`, `OrbitSteeringSystem`, `OrbitCameraSystem`, `FirstPersonCameraSystem`
+and `AuthoredCameraSystem`. `controller/LocalLookFollowSystem.h` and `NameNetSpawnPrefab` are new. The templates' own
+spawn, start, settings, look follow, camera and steering types are gone, and their input action sets with them.
+`RegisterPawnSteering` and `RegisterOrbitSteering` give steering a logger (`UnboundSteeringNotice`), and a kit
+installed by half stops startup (`PawnKitAdded`, `HasPawnVocabulary`); `FirstPersonCameraSystem` requires
+`LocalLookFollowSystem`. `inventory.remove` is a new verb and settles what wore the entry, `equipment.equip` takes a
+`definition`, and `decision.*` and
+`navigation.order_over` are new queries. The `render.crt.*` settings are registered only for a game that asks, and
+level collision is connected when physics is registered, without a game call. Scenes place starts as tagged arrival
+points; the templates' `game.settings` gives way to `pawn.settings`. No save, wire or cooked format changes.

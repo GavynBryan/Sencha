@@ -89,7 +89,15 @@
             ]
           }
         },
-        "player_start": {}
+        "ArrivalPoint": {},
+        "GameplayTags": {
+          "tags": [
+            {
+              "name": "arrival.start",
+              "stacks": 1
+            }
+          ]
+        }
       }
     },
     {

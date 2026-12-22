@@ -14,6 +14,7 @@
 #include <inventory/InventoryVocabulary.h>
 #include <logic/InteractUse.h>
 #include <logic/ResponseVerbs.h>
+#include <logic/decision/DecisionVocabulary.h>
 #include <movement/MovementVerbs.h>
 #include <navigation/NavigationVerbs.h>
 #include <particles/ParticleVerbs.h>
@@ -53,6 +54,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     , Responses(std::make_unique<ResponseOperations>(entities, clock))
     , Perception(std::make_unique<PerceptionOperations>(entities))
     , Claims(std::make_unique<ClaimOperations>(entities))
+    , Decisions(std::make_unique<DecisionQueries>(entities))
 {
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Animation));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Effects));
@@ -106,6 +108,7 @@ void EngineVocabularyBindings::BindPerception(AuthoredQueryDispatcher& queries)
 {
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Perception));
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Claims));
+    Generated.push_back(BindAuthoredApi(nullptr, &queries, *Decisions));
 }
 
 void EngineVocabularyBindings::BindNavigation(AuthoredQueryDispatcher& queries)

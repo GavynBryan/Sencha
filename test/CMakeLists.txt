@@ -224,14 +224,12 @@ if(LEVEL_COOK_TEST_SOURCES AND TARGET level_authoring)
     target_link_libraries(level_cook_tests PRIVATE level_authoring GTest::gtest_main)
     # The arena template's components are compiled here, so their metadata is
     # generated here, as the module generates it for itself. The arena's
-    # vocabulary is the FPS's plus the turret, and the two templates name their
-    # player start identically, so this one list cooks both templates' content
-    # -- which the cook fixtures below do.
+    # vocabulary is the FPS's plus the turret, so this one list cooks both
+    # templates' content -- which the cook fixtures below do.
     sencha_generate_component_metadata(level_cook_tests
         REGISTRATION
         INCLUDE_ROOT ${CMAKE_SOURCE_DIR}/templates/arena
         HEADERS ${CMAKE_SOURCE_DIR}/templates/arena/src/ArenaScoreboard.h
-                ${CMAKE_SOURCE_DIR}/templates/arena/src/ArenaStart.h
                 ${CMAKE_SOURCE_DIR}/templates/arena/samples/turret/TurretMount.h)
     # The shipped prefabs are content under test: a case reads them from the
     # checkout rather than restating them.
@@ -250,29 +248,18 @@ if(LEVEL_COOK_TEST_SOURCES AND TARGET level_authoring)
 endif()
 
 if(FRAMEWORK_TEST_SOURCES)
-    # The template owns the game.settings subtype, and its compiler is pure
-    # data code over engine headers. Compiling that one translation unit here
-    # tests it where it lives rather than duplicating the schema (the
-    # brush_tests and editor_tests discipline: link the GUI-free code directly).
-    # Same discipline for the examples' schedule composition: link the
-    # GUI-free registration TUs directly so a bad After edge fails under ctest
-    # instead of only on a Debug boot.
+    # The templates' GUI-free systems and the examples' schedule composition
+    # are linked directly (the brush_tests and editor_tests discipline), so a
+    # bad After edge fails under ctest instead of only on a Debug boot.
     #
     add_executable(framework_tests
         ${FRAMEWORK_TEST_SOURCES}
-        ${CMAKE_SOURCE_DIR}/templates/fps/src/FpsSettingsData.cpp
-        ${CMAKE_SOURCE_DIR}/templates/fps/src/LocalLookFollow.cpp
-        ${CMAKE_SOURCE_DIR}/templates/fps/src/PawnStreaming.cpp
-        ${CMAKE_SOURCE_DIR}/templates/platformer/src/CameraRelativeSteeringSystem.cpp
-        ${CMAKE_SOURCE_DIR}/templates/platformer/src/OrbitCameraSystem.cpp
         ${CMAKE_SOURCE_DIR}/templates/horror/src/TankSteeringSystem.cpp
         ${CMAKE_SOURCE_DIR}/example/CubeDemo/CubeDemoSystems.cpp
         ${CMAKE_SOURCE_DIR}/example/CubeDemo/CubeDemoScene.cpp
         ${CMAKE_SOURCE_DIR}/example/CubeDemo/FreeCamera.cpp)
     target_include_directories(framework_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/support
-        ${CMAKE_SOURCE_DIR}/templates/fps/src
-        ${CMAKE_SOURCE_DIR}/templates/platformer/src
         ${CMAKE_SOURCE_DIR}/templates/horror/src)
     target_link_libraries(framework_tests PRIVATE sencha_engine GTest::gtest_main)
     # The template's shipped gameplay data lives in the source tree, so the

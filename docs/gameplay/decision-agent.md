@@ -71,6 +71,12 @@ left to end on its own (`docs/gameplay/relocation.md`). A game usually provision
 from its own component with `DerivedComponents`, so it arrives with the entity
 at spawn.
 
+An ability reads the decision through the `decision.*` queries
+(`logic/decision/DecisionVocabulary.h`): `decision.target`, `decision.destination`,
+`decision.sees_target` (sight this tick, not hearing), and `decision.target_within`
+and `decision.target_on_left`, from where its memory last placed the target. Each is
+unavailable on an entity with no `DecisionAgent`.
+
 ## The profile
 
 `DecisionProfile` is a `SENCHA_RECORD` (`docs/gameplay/authored-api.md`, "Data

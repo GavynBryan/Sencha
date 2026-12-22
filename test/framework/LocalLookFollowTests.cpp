@@ -6,7 +6,7 @@
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 
-#include "LocalLookFollow.h"
+#include <controller/LocalLookFollowSystem.h>
 
 //=============================================================================
 // The tag follows the subject. The engine says which entity this machine
