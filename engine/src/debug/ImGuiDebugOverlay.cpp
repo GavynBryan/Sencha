@@ -1,5 +1,7 @@
 #include <debug/ImGuiDebugOverlay.h>
 
+#include <volk.h>
+
 #include <debug/DebugOverlayStyle.h>
 
 #include <graphics/vulkan/VulkanDeviceService.h>

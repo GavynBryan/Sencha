@@ -1,5 +1,7 @@
 #include <graphics/vulkan/RenderScope.h>
 
+#include <volk.h>
+
 namespace
 {
 VkRenderingAttachmentInfo MakeAttachment(const RenderScopeAttachment& attachment,

@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanShaderCache.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/VulkanDeviceService.h>
 
 #ifdef SENCHA_ENABLE_HOT_RELOAD

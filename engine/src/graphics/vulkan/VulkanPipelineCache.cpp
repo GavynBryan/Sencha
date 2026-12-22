@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanPipelineCache.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 

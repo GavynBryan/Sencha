@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanBarriers.h>
 
+#include <volk.h>
+
 namespace VulkanBarriers
 {
     void TransitionImage(VkCommandBuffer commandBuffer, const ImageTransition& transition)
