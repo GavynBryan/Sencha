@@ -126,6 +126,11 @@ void AudioMixer::MixVoice(Voice& voice, std::span<float> stereo)
 {
     for (std::size_t at = 0; at + 1 < stereo.size() && !voice.Clip.IsAtEnd() && !IsFadedOut(voice); at += 2)
     {
+        if (IsSilent(voice))
+        {
+            PassSilently(voice, (stereo.size() - at) / 2);
+            break;
+        }
         const StereoSample sample = ReadFiltered(voice);
         const float fade = voice.Fade.Take();
         stereo[at] += sample.Left * voice.GainLeft.Take() * fade;
@@ -146,6 +151,18 @@ StereoSample AudioMixer::ReadFiltered(Voice& voice)
     filtered.Right =
         voice.Clip.IsMono() ? filtered.Left : voice.FilterRight.Process(voice.LastRead.Right, coefficient);
     return filtered;
+}
+
+void AudioMixer::PassSilently(Voice& voice, std::size_t frames)
+{
+    voice.Fade.Finish();
+    if (voice.Phase == VoicePhase::Playing)
+        voice.Clip.Skip(voice.Step * static_cast<double>(frames));
+}
+
+bool AudioMixer::IsSilent(const Voice& voice)
+{
+    return voice.GainLeft.IsSettledAtZero() && voice.GainRight.IsSettledAtZero();
 }
 
 bool AudioMixer::IsFadedOut(const Voice& voice)

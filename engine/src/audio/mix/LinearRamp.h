@@ -34,7 +34,15 @@ public:
         return level;
     }
 
+    // Arrives at once.
+    void Finish()
+    {
+        Current = Target;
+        Remaining = 0;
+    }
+
     [[nodiscard]] bool IsSettled() const { return Remaining == 0; }
+    [[nodiscard]] bool IsSettledAtZero() const { return IsSettled() && Current == 0.0f; }
 
 private:
     float Current = 0.0f;
