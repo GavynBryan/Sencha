@@ -227,7 +227,7 @@ namespace
     SensedAperture SenseAperture(const ResolvedLinks& links, const LinkCrossing& crossing, const CapsuleSweep& sweep)
     {
         SensedAperture sensed = ApertureJudged(links, crossing, sweep);
-        if (CentreReachedPlane(sensed.Sight.Contact))
+        if (sensed.Sight.Contact >= ApertureContact::Touching)
             sensed.Sight.InFloor = ApertureFacesUp(*sensed.End.Frame, sweep.Up);
         return sensed;
     }
@@ -261,17 +261,21 @@ namespace
     };
 
     // Where the rim of an opening in a floor catches one that falls through links and steers for its edge. The
-    // first way in is never caught, so jumping in at a slant keeps its speed.
+    // first fall into one is never caught, so jumping in at a slant keeps its speed. A foot that met the rim is
+    // knocked back towards the middle within the tick, so where the tick began counts too.
     std::optional<Vec3d> RimThatCatches(const CharacterMoverPool* movers, const LinkCrossing& crossing,
                                         const SensedAperture& sensed, const CapsuleSweep& sweep)
     {
         if (movers == nullptr || !crossing.FellThrough || !sensed.Sight.InFloor)
             return std::nullopt;
         const ApertureFrame& frame = *sensed.End.Frame;
-        return RoomOnRimSteeredFor(
-            movers->Physics(), sweep.Entity, sweep.Shape, frame, sweep.Up, PassedThrough(frame, sweep).Point,
-            sweep.WishDir,
-            StaticCollisionAt(movers, sensed.End.Id, sensed.End.Side).value_or(StaticCollisionSource{}));
+        const StaticCollisionSource around =
+            StaticCollisionAt(movers, sensed.End.Id, sensed.End.Side).value_or(StaticCollisionSource{});
+        for (const Vec3d& at : { sweep.From, PassedThrough(frame, sweep).Point })
+            if (const std::optional<Vec3d> rim = RoomOnRimSteeredFor(
+                    movers->Physics(), sweep.Entity, sweep.Shape, frame, sweep.Up, at, sweep.WishDir, around))
+                return rim;
+        return std::nullopt;
     }
 
     Passage PassageOf(const World& world, const CharacterMoverPool* movers, const ResolvedLinks& links,
@@ -279,6 +283,8 @@ namespace
                       const CapsuleSweep& sweep)
     {
         Passage passage{ .Admitted = AdmitCharacter(world, movers, entity, crossing, sensed) };
+        if (sensed.Sight.Contact == ApertureContact::Touching && !ClearingItsExit(crossing, sensed.Sight))
+            passage.Rim = RimThatCatches(movers, crossing, sensed, sweep);
         if (sensed.Sight.Contact != ApertureContact::CentrePassed || passage.Admitted.Refusal != CrossingRefusal::None)
             return passage;
         passage.Arrival = ArrivalThrough(world, movers, links, sensed.End, sweep);
