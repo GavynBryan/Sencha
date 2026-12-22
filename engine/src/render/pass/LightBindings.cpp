@@ -1,5 +1,7 @@
 #include <render/pass/LightBindings.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanBarriers.h>
 #include <graphics/vulkan/VulkanDeviceService.h>

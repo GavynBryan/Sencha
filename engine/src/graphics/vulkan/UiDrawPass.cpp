@@ -1,6 +1,9 @@
 #include <graphics/vulkan/UiDrawPass.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/UiTextureResidency.h>
 
 #include <assets/texture/TextureCache.h>
@@ -35,7 +38,6 @@ struct UiPushConstants
     float GradientStops[2];
 };
 
-constexpr std::size_t kGuaranteedPushConstantBytes = 128;
 static_assert(sizeof(UiPushConstants) <= kGuaranteedPushConstantBytes,
               "UiPushConstants must fit the push constant range every Vulkan device offers");
 static_assert(offsetof(UiPushConstants, GradientOrigin) % 8 == 0,

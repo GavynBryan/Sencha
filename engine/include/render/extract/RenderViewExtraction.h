@@ -46,6 +46,8 @@ struct LinkedViewExtractInputs
     // The frame's visible partitions, whose lights links carry; without them none is carried.
     const StoragePartitionSet* Visible = nullptr;
     std::uint32_t MaxLightImages = kMaxLightImages;
+    // Zero asks for no shadow, as if no light carried through a link cast one.
+    std::uint32_t MaxShadowedLightImages = kDefaultShadowedLightImages;
     // The main view's outlines, cut at the openings its meshes are cut at.
     OutlineFrame* Outlines = nullptr;
 };
@@ -87,7 +89,8 @@ public:
 
 private:
     // The lights the frame's links carry. Empty, and nothing walked, when no link is set to carry them.
-    [[nodiscard]] std::span<const LightImageCandidate> GatherLightImages(const LinkedViewExtractInputs& inputs);
+    [[nodiscard]] std::span<const LightImageCandidate> GatherLightImages(const LinkedViewExtractInputs& inputs,
+                                                                         float shadowSoftness);
     void FinishLightImages();
     // Cuts each opening out of the meshes it touches in the view that draws the opening's
     // surface, so no view has a hole without a surface over it. Returns how many flat openings

@@ -15,7 +15,7 @@
 using BusName = InlineString<32>;
 
 //=============================================================================
-// AudioSourceComponent (docs/audio/runtime.md, Decision B)
+// AudioSourceComponent (docs/audio/runtime.md)
 //
 // A scene-resident audio emitter: ambient loops and placed one-shots,
 // authored in scene JSON and streamed with the zone. Imperative
@@ -71,10 +71,7 @@ AudioSourceComponent
 // Adding retains the clip and nothing more: deserialization is not
 // activation, and the zone may be dormant. AudioSystem starts playback.
 //
-// OnRemove enforces the slice's one invariant (docs/audio/runtime.md,
-// Decision C): a voice never outlives the clip reference that feeds it. Stop
-// first, then release -- in that order, in this hook, which fires on both
-// entity destruction and zone detach.
+// OnRemove stops the voice, so a removed source or an unloaded zone goes quiet.
 template <>
 struct ComponentTraits<AudioSourceComponent> : SchemaAssetOwnership<AudioSourceComponent>
 {

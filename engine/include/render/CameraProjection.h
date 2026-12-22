@@ -56,6 +56,25 @@
     return result;
 }
 
+// A perspective whose window need not be centred on the way it looks: each side is the slope of the rays along it,
+// metres aside for each metre forward.
+[[nodiscard]] inline Mat4 MakeVulkanOffCentrePerspective(float leftSlope,
+                                                         float rightSlope,
+                                                         float bottomSlope,
+                                                         float topSlope,
+                                                         float nearPlane,
+                                                         float farPlane)
+{
+    const float width = rightSlope - leftSlope;
+    const float height = topSlope - bottomSlope;
+    Mat4 result = MakePerspectiveDepthRows(nearPlane, farPlane);
+    result[0][0] = 2.0f / width;
+    result[0][2] = (rightSlope + leftSlope) / width;
+    result[1][1] = -2.0f / height;
+    result[1][2] = -(topSlope + bottomSlope) / height;
+    return result;
+}
+
 [[nodiscard]] inline Mat4 MakeVulkanOrthographic(float left,
                                                  float right,
                                                  float bottom,

@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanDeletionQueueService.h>
 
+#include <volk.h>
+
 #include <algorithm>
 
 VulkanDeletionQueueService::VulkanDeletionQueueService(

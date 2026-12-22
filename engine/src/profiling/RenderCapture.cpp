@@ -154,6 +154,8 @@ namespace
 			{ "light_image_candidates_count", static_cast<double>(stats.LightImageCandidates) },
 			{ "light_images_packed_count", static_cast<double>(stats.LightImagesPacked) },
 			{ "light_images_dropped_count", static_cast<double>(stats.LightImagesDropped) },
+			{ "light_image_shadows_count", static_cast<double>(stats.LightImageShadows) },
+			{ "light_image_shadows_denied_count", static_cast<double>(stats.LightImageShadowsDenied) },
 		};
 		// Per-consumer slice columns, appended so the fixed set above keeps its
 		// order: a capture that shows the budget exhausted can then say which

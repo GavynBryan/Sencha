@@ -1,9 +1,12 @@
 #include <graphics/vulkan/ParticleMeshPass.h>
 
+#include <volk.h>
+
 #include <assets/static_mesh/StaticMeshVertex.h>
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/RenderFrameHealth.h>
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
@@ -23,6 +26,7 @@ static_assert(offsetof(ParticleMeshPushConstants, Eye) == 64);
 static_assert(offsetof(ParticleMeshPushConstants, AmbientSky) == 80);
 static_assert(offsetof(ParticleMeshPushConstants, AmbientGround) == 96);
 static_assert(sizeof(ParticleMeshPushConstants) == 112);
+static_assert(sizeof(ParticleMeshPushConstants) <= kGuaranteedPushConstantBytes);
 static_assert(offsetof(ParticleMeshInstance, Scale) == 12);
 static_assert(offsetof(ParticleMeshInstance, Rotation) == 16);
 static_assert(offsetof(ParticleMeshInstance, Color) == 24);

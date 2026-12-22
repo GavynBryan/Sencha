@@ -1,5 +1,7 @@
 #include <graphics/vulkan/PresentationTarget.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPhysicalDeviceService.h>
 #include <graphics/vulkan/VulkanQueueService.h>

@@ -1,5 +1,7 @@
 #include <graphics/vulkan/Renderer.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/PresentationFramePlan.h>
 #include <graphics/vulkan/PresentationTarget.h>

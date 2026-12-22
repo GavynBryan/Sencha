@@ -1,5 +1,6 @@
 #pragma once
 
+#include <camera/CameraRightingState.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/AimAngles.h>
@@ -45,10 +46,52 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
 // relocation behind while the body is still drawn from before its latest jump.
 [[nodiscard]] AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial);
 
-// The camera's pose for a boom from `pivot`, continued through the first linked
-// aperture it enters: on the far side, looking back through it.
-[[nodiscard]] Transform3f OrbitCameraPose(const Vec3d& pivot, const AimAngles& aim, float distance,
-                                          std::span<const ResolvedLink> links);
+// The boom `aim` points from `pivot`: placed at the pivot, looking along the aim.
+[[nodiscard]] Transform3f OrbitBoom(const Vec3d& pivot, const AimAngles& aim);
+
+// What a lean at a crossing does to the orbit's angles: the boom it carried, pitched within the
+// limits, less the upright aim, the yaw the shorter way round.
+struct BoomLean
+{
+    AimAngles Aim;
+    float Roll = 0.0f;
+};
+
+[[nodiscard]] BoomLean BoomLeanOf(const AimAngles& upright, const Quatf& turnAtCrossing, const PitchLimits& limits);
+
+// The boom from `pivot` at the `upright` aim with `left` of `lean` still on it, pitched within `limits`.
+[[nodiscard]] Transform3f LeanedBoom(const Vec3d& pivot, const AimAngles& upright, const BoomLean& lean, float left,
+                                     const PitchLimits& limits);
+
+// The orbit's righting: its view, the lean being eased read once in the orbit's angles (so a boom near
+// straight up or down never swaps yaw and roll between frames), and the turn it last drew. A read is
+// keyed by the turn alone, which is safe: a turn that does not depend on the aim is the identity.
+struct OrbitRighting
+{
+    ViewRighting View;
+    Quatf TurnRead = Quatf::Identity();
+    BoomLean Read;
+    // Off the upright boom, which a crossing carries in place of the lean the follower eases.
+    Quatf TurnDrawn = Quatf::Identity();
+};
+
+// The camera `distance` behind `boom`, continued through the first linked aperture that the line
+// of sight from `sightStart` to it enters: on the far side, looking back through it. A leaned
+// boom starts from its upright pivot, as the carried one may still be behind the exit's plane.
+[[nodiscard]] Transform3f BoomCameraPose(const Transform3f& boom, float distance, std::span<const ResolvedLink> links,
+                                         const Vec3d& sightStart);
+
+struct OrbitPlacement
+{
+    Transform3f Camera;
+    Vec3d UprightPivot;
+};
+
+// Where the orbit holds `camera` behind `body` as it is drawn `now`. After a crossing that tilts
+// world up, `righting` eases the boom from where the link carried it to upright.
+[[nodiscard]] OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbit,
+                                              OrbitRighting& righting, EntityId body, EntityId camera,
+                                              const CameraEffectClock& now);
 
 //=============================================================================
 // OrbitCameraSystem
@@ -69,4 +112,5 @@ struct OrbitCameraSystem
 private:
     EntityId Body;
     EntityId Camera;
+    OrbitRighting Righting;
 };

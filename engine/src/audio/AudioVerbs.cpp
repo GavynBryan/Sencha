@@ -6,6 +6,8 @@
 #include <ecs/World.h>
 
 #include <algorithm>
+#include <memory>
+#include <utility>
 
 AudioOperations::~AudioOperations()
 {
@@ -25,7 +27,7 @@ VoiceId AudioOperations::Start(const AssetRef& clip, float gain, std::string_vie
         return {};
     }
     const AudioClipHandle handle = runtime->Clips->Find(clip.Path);
-    const AudioClip* loaded = runtime->Clips->Get(handle);
+    std::shared_ptr<const AudioClip> loaded = runtime->Clips->Share(handle);
     if (loaded == nullptr)
     {
         admission = VerbAdmission::Refused;
@@ -35,7 +37,7 @@ VoiceId AudioOperations::Start(const AssetRef& clip, float gain, std::string_vie
     params.Bus = bus;
     params.Gain = gain;
     params.Looping = looping;
-    const VoiceId voice = runtime->Audio->Play(AudioClipKey{ SlotIndex(handle) }, *loaded, params);
+    const VoiceId voice = runtime->Audio->Play(AudioClipKey{ SlotIndex(handle) }, std::move(loaded), params);
     admission = voice.IsValid() ? VerbAdmission::Accepted : VerbAdmission::Refused;
     return voice;
 }

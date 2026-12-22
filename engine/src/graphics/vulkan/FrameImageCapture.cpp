@@ -1,5 +1,7 @@
 #include <graphics/vulkan/FrameImageCapture.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanBarriers.h>
 #include <graphics/vulkan/VulkanDeviceService.h>

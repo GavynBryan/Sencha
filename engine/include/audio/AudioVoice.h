@@ -7,10 +7,8 @@
 //=============================================================================
 // VoiceId
 //
-// Opaque generational handle returned by AudioService::Play() into the voice
-// slot pool, so a stale handle from a previous voice occupying the same slot
-// is safely rejected. One of the engine's unified Handle<Tag> types (handle
-// convergence) — transient, never persisted.
+// What AudioService::Play() returns. Spent once the sound ends or is stopped,
+// and never reaches a later one. Transient, never persisted.
 //
 // A null VoiceId means "invalid / not playing". Check IsValid() before passing
 // to any AudioService method.
@@ -36,14 +34,11 @@ struct AudioClipKey
 //=============================================================================
 // VoiceState
 //
-// Discriminated playback state. Idle means the voice slot is unoccupied and
-// can be freely reused. Playing, Paused, and Stopped are mutually exclusive
-// active states for an occupied slot.
+// Idle for an id whose sound has ended, been stopped or never started.
 //=============================================================================
 enum class VoiceState : uint8_t
 {
     Idle,
     Playing,
     Paused,
-    Stopped,
 };

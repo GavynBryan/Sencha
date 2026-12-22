@@ -1,7 +1,10 @@
 #include <graphics/vulkan/FluidRippleMask.h>
 
+#include <volk.h>
+
 #include <assets/static_mesh/StaticMeshVertex.h>
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/RenderTargetSession.h>
 #include <graphics/vulkan/VulkanBufferService.h>
@@ -25,6 +28,7 @@ struct MaskPush
     Vec4 PlaceV;
 };
 static_assert(sizeof(MaskPush) == 32);
+static_assert(sizeof(MaskPush) <= kGuaranteedPushConstantBytes);
 
 // The row that takes a mesh position to its place along one axis of the mask, from -1 to 1.
 Vec4 RowAlong(const Vec3d& axis, int corner, const Mat4& world)

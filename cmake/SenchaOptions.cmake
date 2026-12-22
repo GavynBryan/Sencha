@@ -7,23 +7,19 @@
 #
 # The *effects* of an option live where they apply: source selection in
 # engine/CMakeLists.txt, sanitizer flags in the root CMakeLists. This file only
-# declares the switches and enforces cross-option invariants.
+# declares the switches.
 include_guard(GLOBAL)
-
-option(SENCHA_ENABLE_VULKAN
-    "Build Sencha Vulkan graphics foundation"
-    ON)
 
 option(SENCHA_ENABLE_HOT_RELOAD
     "Link glslang into the engine for runtime GLSL compilation and live shader reload. Always OFF in release builds -- shipping binaries must not contain a GLSL compiler."
     OFF)
 
 option(SENCHA_ENABLE_DEBUG_UI
-    "Build the ImGui-based runtime debug overlay (console + timing panels, grave-key toggle). ON by default: game builds ship it so the runtime is tunable in the field; a host opts out per-process via EngineConfig.Console.UiEnabled. Requires SENCHA_ENABLE_VULKAN."
+    "Build the ImGui-based runtime debug overlay (console + timing panels, grave-key toggle). ON by default: game builds ship it so the runtime is tunable in the field; a host opts out per-process via EngineConfig.Console.UiEnabled."
     ON)
 
 option(SENCHA_ENABLE_UI
-    "Build the retained authored UI substrate (RML/RCSS documents, presentation models, semantic actions) over RmlUi. ON by default: games and Sencha applications both host it. Independent of SENCHA_ENABLE_VULKAN -- package cooking, document parsing, layout, models and actions need no device, and the headless tests depend on that. Only the UI *rendering* half (render/ui, UiRenderFeature, UiDrawPass) additionally requires Vulkan."
+    "Build the retained authored UI substrate (RML/RCSS documents, presentation models, semantic actions) over RmlUi. ON by default: games and Sencha applications both host it. Package cooking, document parsing, layout, models and actions need no device, and the headless tests depend on that."
     ON)
 
 option(SENCHA_ENABLE_COOK
@@ -51,13 +47,3 @@ option(SENCHA_WARNINGS_AS_ERRORS
 
 set(SENCHA_GAME_PROJECT_DIR "" CACHE PATH
     "Optional external game project to build against the in-tree engine. The project must provide a CMakeLists.txt that supports being added as a subdirectory.")
-
-# Cross-option invariants.
-# The overlay draws through the Vulkan backend, so a no-Vulkan build simply has
-# nowhere to put it. Forcing it off beats failing the configure: the debug UI is
-# on by default everywhere, and a headless build asking for no graphics should
-# not have to also know to switch off a UI it could never have shown.
-if(SENCHA_ENABLE_DEBUG_UI AND NOT SENCHA_ENABLE_VULKAN)
-    message(STATUS "SENCHA_ENABLE_DEBUG_UI forced OFF: it requires SENCHA_ENABLE_VULKAN=ON")
-    set(SENCHA_ENABLE_DEBUG_UI OFF CACHE BOOL "" FORCE)
-endif()

@@ -78,7 +78,7 @@ void MaterialPreviewRenderFeature::OnDraw(const RenderFrame& renderFrame)
         return;
     // Black base; the backdrop draw paints the glowing grid over it.
     Picture.Draw(frame, *target, { { 0.0f, 0.0f, 0.0f, 1.0f } }, [&](const FrameContext& rendering) {
-        Backdrop.Draw(frame.Cmd, target->Extent, StagePicture::kColorFormat, Services.DepthFormat, BackdropStyle);
+        Backdrop.Draw(rendering, BackdropStyle);
         if (Material.IsValid())
             DrawMaterial(rendering, target->Extent);
     });

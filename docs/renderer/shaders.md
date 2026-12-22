@@ -15,7 +15,7 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `shadow_depth.frag.glsl` | fragment | `kShadowDepthFragSpv` (empty body; depth only) |
 | `sky_gradient.vert.glsl` | vertex | `kSkyGradientVertSpv` (full-screen triangle, no vertex buffer) |
 | `sky_gradient.frag.glsl` | fragment | `kSkyGradientFragSpv` |
-| `fullscreen.vert.glsl` | vertex | `kFullscreenVertSpv`, the bufferless triangle of every `FullscreenPass` |
+| `fullscreen.vert.glsl` | vertex | `kFullscreenVertSpv`, the bufferless triangle of every `FullscreenPass`, and of a `BufferlessPass` that brings no vertex shader |
 | `output_present.frag.glsl` | fragment | `kOutputPresentFragSpv`, the present draw |
 | `outline_composite.frag.glsl` | fragment | `kOutlineCompositeFragSpv`, the outline drawn over the presented frame |
 | `fluid_ripple_mask.vert.glsl`, `.frag.glsl` | vertex, fragment | `kFluidRippleMaskVertSpv`, `kFluidRippleMaskFragSpv`, where a `FluidRippleMap` has water |
@@ -84,7 +84,6 @@ graph TD
   comp --> depth
   full[fullscreen_triangle.glsli] --> depth
   fs[fullscreen, sky_gradient .vert.glsl] --> full
-  bd[viewport_backdrop, preview_backdrop .vert.glsl] --> full
   col[colored.vert.glsl, colored_instanced.vert.glsl] --> eye
   ed[editor_wideline, editor_solid, grid .vert.glsl] --> eye
   mask[outline_mask.vert.glsl] --> frame
@@ -153,10 +152,12 @@ away under it, by a slab that allows for them
 
 **Who uses it.** `mesh_forward` and `outline_mask` (through `mesh_position.glsli`),
 `linked_view_surface`, `particle_billboard`, `particle_mesh`, `colored`, `colored_instanced`,
-`editor_wideline` and `editor_solid`. The editor grid's push constants are full, so
-`GpuGridRenderer` subtracts the eye on the CPU from the grid's centre and origin and the
-shader calls `ClipPositionFromEye`. Shadow depth keeps its own matrices, which no other pass
-shares, and the sky, full-screen and UI passes project no world position.
+`editor_wideline` and `editor_solid`. The editor grid's push constants are full (128 bytes), so
+`GpuGridRenderer` subtracts the eye on the CPU from the grid's origin and from the plane it draws
+on, and the shader builds its square under the eye and calls `ClipPositionFromEye`. Shadow depth
+keeps its own matrices, which no other pass shares, in world positions
+([shadows.md](shadows.md#far-from-the-origin) measures what that costs far out). The sky,
+full-screen and UI passes project no world position.
 
 The cost is one three-component subtraction per vertex, and one matrix product per view or
 draw on the CPU to build `M`.
@@ -178,7 +179,7 @@ engine/shaders/foo.frag.glsl
 
 `cmake/SenchaShaders.cmake` provides `sencha_compile_shader`,
 `sencha_embed_spirv`, and `sencha_embed_text`. Wiring for the engine's
-shaders is in `engine/CMakeLists.txt` under `if(SENCHA_ENABLE_VULKAN)`.
+shaders is in `engine/CMakeLists.txt`.
 `sencha_compile_shader(... VARIANT <name> DEFINES ...)` compiles the same source
 again under extra defines; the mesh forward, outline mask and shadow depth shaders
 are compiled that way into the clip variants of

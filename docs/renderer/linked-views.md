@@ -232,6 +232,11 @@ denied request. With only the main view the pipeline skips the merge and runs
 the direct update and `ApplyGrants`, which the merged path reproduces exactly
 for one view (`ViewShadowRequests.OneViewIsGrantedExactlyAsTheDirectUpdate`).
 
+The shadows of lights carried through links are merged beside them: each image once, at the
+highest score any view gives it, the best `render.light_images.max_shadowed` of them asked
+for after every other light ([linked-lights.md](linked-lights.md#shadows)). A frame whose
+main view draws such an image takes the merged path even with no linked view.
+
 A shadow view whose recording fails (frame scratch exhausted) is revoked from
 every view's lights: the shadow feature hands `ShadowDepthPass` the linked
 views' light sets beside the main one.
@@ -680,10 +685,29 @@ if the figure's claim were broken.
   ([linked-lights.md](linked-lights.md)). Room A's light at (0, 4.5, 7.5) stands 3.3 m
   in front of the opening, so its image stands 3.3 m behind the far end and lights, through
   that end's rectangle only, a widening patch of room B's floor from z 5.3 back to about
-  z -2, the green block, the beam's top and the foot of the pillar. Room A is head_on's.
+  z -2, the green block, the beam's top and the foot of the pillar. Room B's light, which casts
+  shadows, lights a patch of room A's floor the same way, with the beam's shadow in it left of
+  centre. The rest of room A is head_on's.
   An opening identical to linked_head_on means the link's choice never reached the
   extraction or the shader; light on room B's back wall or outside the patch's straight
   edges means the aperture test is not applied.
+- `linked_light_shadows`: The far floor from inside room B, at (45, 3.5, 5), with the level's own
+  lights off and one shadow-casting light at (0, 4.5, 7.5) in room A, carried through head_on's link.
+  A post stands between the light and the opening, and a blue crate on room B's floor at x 40.75, z 4.4.
+  In the lit patch a wide dark band, the post's shadow, runs from the patch's near edge past the green
+  block, and shorter shadows run from the crate, the beam and the block. The band missing means the casters of the
+  light's room are not carried; the others, that the lit room's are not drawn; no patch at
+  all means a wall shadowed its own opening. The beam's long side is turned from the light and
+  evenly dark: slanting bright stripes on it mean the fade at the light's horizon is gone. The
+  dots down the crate's left edge are its checks, seen nearly edge on.
+- `linked_light_blocked`: The same with, in place of the post and the crate, a wall between the light and
+  all of the opening but a strip at its right: a lit band across the block and the floor on its near
+  side, and beam, pillar and the rest of the floor dark. The patch of linked_light_shadows there
+  is the light leaking through the wall.
+- `linked_light_flush`: The flush end on the solid wall, carrying light, from (4.9, 3.1, 0.2) in front
+  of it, with one light at (3.75, 3.6, 1.6) and a post before the opening: room B's
+  floor, beam, block and pillar are lit but for the post's shadow, whose edge crosses the block and
+  the floor in front of it. A dark room B means the solid wall the end lies on shadowed the opening.
 - `linked_cap_zero`: No view to spare: the opening shows the flat surface, a uniform
   dark colour. Room B in the opening means the cap is not applied.
 - `linked_half_scale`: head_on drawn into a half-size target: the same room B, softer. A
@@ -772,10 +796,11 @@ where the box's side faces drew the far side over the opening's reveal;
 
 The references were drawn before lights shone through links
 ([linked-lights.md](linked-lights.md)). A link carries live light only when set to, and
-only `light_through` sets it, so every other figure draws no light image and is
+only the `light_*` figures set it, so every other figure draws no light image and is
 unchanged. Each room's light stands in front of its end of the link in most figures: set
 on any of them, the far room would gain a patch of light in front of the opening only,
-sharp at the opening's outline and unshadowed.
+sharp at the opening's outline, and unshadowed by room A, whose light casts none; room A
+would gain one from room B's light, which does cast shadows.
 
 ## Demo
 

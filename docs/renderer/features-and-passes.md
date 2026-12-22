@@ -492,6 +492,11 @@ Draw(frame, lights, views, pointFaces, casters, meshes, residency)
    "nothing occludes".
 4. Walk the sorted survivors, collapsing equal draws into one instanced call.
 
+The view of a light carried through a link (`SpotShadowViewJob::CarriedThrough`) draws its own
+casters, `CastersOf`: those of its two rooms as they stand in the lit one, some of them cut
+([linked-lights.md](linked-lights.md#what-blocks-an-image)). Without the clipped pipelines it fails
+like a view that could not allocate.
+
 Spot tile viewports are inset by `kSpotShadowGuardTexels` on every side, while
 the scissor covers the whole tile. The clear therefore covers the guard band and
 the geometry cannot write into it.
@@ -550,6 +555,21 @@ only pose source: a scene that plays one clip gives the entity a one-layer rig
 whose behavior sets the clip's speed, start and loop. The `skinned_pose`
 reference is the gate for this path: a rig holding a bend at 0.5s must draw the
 pixels the clip player it replaced drew.
+
+## `BufferlessPass`
+
+`engine/src/graphics/vulkan/BufferlessPass.cpp`. Draws a fixed number of vertices that a
+shader makes from `gl_VertexIndex`, with one push constant block as the whole input: no
+buffers, no descriptor sets. The sky, the editor's grid and both editor backdrops are
+each a `BufferlessPassConfig` and a push block over it. With no vertex shader of its own
+a pass gets the shared triangle that covers its viewport.
+
+It owns its shaders, the format-keyed pipeline and, given a region of the target, the
+viewport and the scissor. The pipeline layout is `VulkanDescriptorCache`'s. A pass that samples a bindless image is a `FullscreenPass`
+instead.
+
+`Setup` refuses a push block over `kGuaranteedPushConstantBytes` (128, the most Vulkan promises
+on every device), logs an error and leaves the pass inert; `FullscreenPass::Setup` does the same.
 
 ## `SkyGradientPass`
 

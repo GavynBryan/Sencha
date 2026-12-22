@@ -56,11 +56,16 @@ ViewLean LeanAfterCrossing(const RigCrossing& crossing, const Transform3f& viewI
              .Turn = (viewRotationPlaced.Conjugate() * viewRotationCarried).Normalized() };
 }
 
+float ShareEasedOff(double elapsed, double seconds)
+{
+    return elapsed >= seconds ? 1.0f : static_cast<float>(SmoothStep(elapsed / seconds));
+}
+
 ViewLean EaseLean(const ViewLean& lean, double elapsed, double seconds)
 {
     if (elapsed >= seconds)
         return {};
-    const float settled = static_cast<float>(SmoothStep(elapsed / seconds));
+    const float settled = ShareEasedOff(elapsed, seconds);
     return { .Offset = lean.Offset * (1.0f - settled), .Turn = Quatf::Slerp(lean.Turn, Quatf::Identity(), settled) };
 }
 
@@ -72,69 +77,94 @@ Transform3f LeanedPose(const Transform3f& pose, const ViewLean& lean)
     return leaned;
 }
 
-void CameraRightingState::ForgetEasings(std::uint32_t followedSerial)
+void ViewRighting::ForgetEasings(std::uint32_t followedSerial)
 {
     Easings.assign(1, Easing{});
     FollowedSerial = followedSerial;
 }
 
-void CameraRightingState::Clear()
+void ViewRighting::Clear()
 {
     Easings.clear();
     Presented = {};
+    PresentedShareLeft = 0.0f;
     Camera = {};
     Rig = {};
     Step.Reset();
 }
 
-void CameraRightingState::Update(const World& world, EntityId camera, const CameraEffectClock& now)
+bool ViewRighting::BeginUpdate(const World& world, EntityId camera, float seconds)
 {
-    if (!Followable(world, camera))
-    {
-        Clear();
+    Seconds = seconds;
+    if (Followable(world, camera))
+        return true;
+    Clear();
+    return false;
+}
+
+void ViewRighting::UpdateHanging(const World& world, EntityId camera, float seconds, const CameraEffectClock& now)
+{
+    if (!BeginUpdate(world, camera, seconds))
         return;
-    }
     const PresentationSample drawn = PresentationSampleOf(world, camera, now.Alpha);
-    RestartUnlessContinued(world, drawn, camera, now);
-    FollowCrossings(world, drawn.Serial, now);
+    Follow(world,
+           { .Camera = camera, .Rig = PresentationRootOf(world, camera), .Pose = drawn.Pose, .Serial = drawn.Serial },
+           now);
+}
+
+void ViewRighting::Update(const World& world, const PlacedView& view, float seconds, const CameraEffectClock& now)
+{
+    if (BeginUpdate(world, view.Camera, seconds))
+        Follow(world, view, now);
+}
+
+void ViewRighting::Follow(const World& world, const PlacedView& view, const CameraEffectClock& now)
+{
+    RestartUnlessContinued(world, view, now);
+    FollowCrossings(world, view, now);
 
     const Transform3f rig = PresentationPoseOf(world, Rig, now.Alpha);
-    const Transform3f viewInRig = MeasuredFrom(rig, drawn.Pose);
-    ShowLatestDrawnEasing(drawn.Serial, viewInRig.Rotation);
-    if (drawn.Serial == FollowedSerial)
+    const Transform3f viewInRig = MeasuredFrom(rig, view.Pose);
+    ShowLatestDrawnEasing(view.Serial, viewInRig.Rotation);
+    if (view.Serial == FollowedSerial)
         RememberPlaceOnRig(rig, viewInRig);
     Presented = LeanDrawnAt(world, now);
 }
 
-ViewLean CameraRightingState::LeanFor(EntityId camera) const
+ViewLean ViewRighting::LeanFor(EntityId camera) const
 {
     return camera.IsValid() && camera == Camera ? Presented : ViewLean{};
 }
 
-bool CameraRightingState::Followable(const World& world, EntityId camera) const
+ViewRighting::LeanBeingEased ViewRighting::EasingFor(EntityId camera) const
+{
+    if (!camera.IsValid() || camera != Camera || PresentedShareLeft == 0.0f)
+        return {};
+    return { .AtCrossing = Easings.front().AtCrossing, .Left = PresentedShareLeft };
+}
+
+bool ViewRighting::Followable(const World& world, EntityId camera) const
 {
     const bool leaning = Easings.size() > 1 || (!Easings.empty() && !Easings.front().AtCrossing.IsSettled());
-    return Settings.Seconds > 0.0f && camera.IsValid() && world.IsAlive(camera)
+    return Seconds > 0.0f && camera.IsValid() && world.IsAlive(camera)
         && (leaning || !ActiveLinksOf(world).empty());
 }
 
-void CameraRightingState::RestartUnlessContinued(const World& world, const PresentationSample& drawn,
-                                                 EntityId camera, const CameraEffectClock& now)
+void ViewRighting::RestartUnlessContinued(const World& world, const PlacedView& view, const CameraEffectClock& now)
 {
-    const bool sameView = Step.Continues(camera) && PresentationRootOf(world, camera) == Rig;
-    const double secondsUndrawn = Step.Advance(camera, now);
+    const bool sameView = Step.Continues(view.Camera) && view.Rig == Rig;
+    const double secondsUndrawn = Step.Advance(view.Camera, now);
     // A view not drawn for longer than it takes to right has nothing to go on from.
-    if (sameView && secondsUndrawn <= Settings.Seconds)
+    if (sameView && secondsUndrawn <= Seconds)
         return;
-    Camera = camera;
-    Rig = PresentationRootOf(world, camera);
+    Camera = view.Camera;
+    Rig = view.Rig;
     ForgetEasings(RelocationSerialOf(world, Rig));
     const Transform3f rig = PresentationPoseOf(world, Rig, now.Alpha);
-    RememberPlaceOnRig(rig, MeasuredFrom(rig, drawn.Pose));
+    RememberPlaceOnRig(rig, MeasuredFrom(rig, view.Pose));
 }
 
-void CameraRightingState::FollowCrossings(const World& world, std::uint32_t drawnSerial,
-                                          const CameraEffectClock& now)
+void ViewRighting::FollowCrossings(const World& world, const PlacedView& view, const CameraEffectClock& now)
 {
     const std::uint32_t serial = RelocationSerialOf(world, Rig);
     if (SerialBefore(serial, FollowedSerial))
@@ -145,7 +175,7 @@ void CameraRightingState::FollowCrossings(const World& world, std::uint32_t draw
     while (FollowedSerial != serial)
     {
         const std::uint32_t crossedSerial = FollowedSerial + 1;
-        if (!CanReadCrossing(world, crossedSerial, drawnSerial))
+        if (!CanReadCrossing(world, crossedSerial, view.Serial))
             return;
         const std::optional<TimedCrossing> crossed = CrossingThatReached(world, crossedSerial, now);
         if (!crossed)
@@ -154,17 +184,17 @@ void CameraRightingState::FollowCrossings(const World& world, std::uint32_t draw
             return;
         }
         FollowedSerial = crossedSerial;
-        QueueCrossing(*crossed, crossedSerial);
+        QueueCrossing(*crossed, crossedSerial, view.TurnDrawnLastFrame);
     }
 }
 
-bool CameraRightingState::CanReadCrossing(const World& world, std::uint32_t serial, std::uint32_t drawnSerial) const
+bool ViewRighting::CanReadCrossing(const World& world, std::uint32_t serial, std::uint32_t drawnSerial) const
 {
     return RecordOf(world.TryGetResource<FrameRelocations>(), Rig, serial) != nullptr
         || !SerialBefore(drawnSerial, serial);
 }
 
-std::optional<CameraRightingState::TimedCrossing> CameraRightingState::CrossingThatReached(
+std::optional<ViewRighting::TimedCrossing> ViewRighting::CrossingThatReached(
     const World& world, std::uint32_t serial, const CameraEffectClock& now) const
 {
     if (const FrameRelocation* record = RecordOf(world.TryGetResource<FrameRelocations>(), Rig, serial))
@@ -180,7 +210,8 @@ std::optional<CameraRightingState::TimedCrossing> CameraRightingState::CrossingT
                           .Seconds = now.Seconds() };
 }
 
-void CameraRightingState::QueueCrossing(const TimedCrossing& crossed, std::uint32_t serial)
+void ViewRighting::QueueCrossing(const TimedCrossing& crossed, std::uint32_t serial,
+                                 const std::optional<Quatf>& turnDrawn)
 {
     const Easing latest = Easings.back();
     if (KeepsWorldUp(crossed.Crossing.LinkRotation))
@@ -193,7 +224,10 @@ void CameraRightingState::QueueCrossing(const TimedCrossing& crossed, std::uint3
         Easings.push_back(carried);
         return;
     }
-    const ViewLean before = EaseLean(latest.AtCrossing, crossed.Seconds - latest.StartSeconds, Settings.Seconds);
+    ViewLean before = EaseLean(latest.AtCrossing, crossed.Seconds - latest.StartSeconds, Seconds);
+    const bool latestIsDrawn = Easings.size() == 1;
+    if (turnDrawn && latestIsDrawn)
+        before.Turn = *turnDrawn;
     Easings.push_back({ .AtCrossing = LeanAfterCrossing(crossed.Crossing, ViewInRigLastFrame, before),
                         .StartSeconds = crossed.Seconds,
                         .Serial = serial });
@@ -201,7 +235,7 @@ void CameraRightingState::QueueCrossing(const TimedCrossing& crossed, std::uint3
 
 // Where the camera is placed on its rig past a crossing is its own business: a pitch limit can
 // have changed it. The lean is off that place, so the first view drawn is the carried one.
-void CameraRightingState::ShowLatestDrawnEasing(std::uint32_t drawnSerial, const Quatf& viewRotationInRig)
+void ViewRighting::ShowLatestDrawnEasing(std::uint32_t drawnSerial, const Quatf& viewRotationInRig)
 {
     const auto firstWaiting = std::find_if(Easings.begin() + 1, Easings.end(), [&](const Easing& easing) {
         return SerialBefore(drawnSerial, easing.Serial);
@@ -213,23 +247,31 @@ void CameraRightingState::ShowLatestDrawnEasing(std::uint32_t drawnSerial, const
     turn = (viewRotationInRig.Conjugate() * ViewInRigLastFrame.Rotation * turn).Normalized();
 }
 
-void CameraRightingState::RememberPlaceOnRig(const Transform3f& rig, const Transform3f& viewInRig)
+void ViewRighting::RememberPlaceOnRig(const Transform3f& rig, const Transform3f& viewInRig)
 {
     ViewInRigLastFrame = viewInRig;
     RigRotationLastFrame = rig.Rotation;
 }
 
-ViewLean CameraRightingState::LeanDrawnAt(const World& world, const CameraEffectClock& now)
+ViewLean ViewRighting::LeanDrawnAt(const World& world, const CameraEffectClock& now)
 {
     Easing& drawn = Easings.front();
-    ViewLean lean = EaseLean(drawn.AtCrossing, now.Seconds() - drawn.StartSeconds, Settings.Seconds);
+    const double elapsed = now.Seconds() - drawn.StartSeconds;
+    ViewLean lean = EaseLean(drawn.AtCrossing, elapsed, Seconds);
     if (lean.IsSettled())
     {
         drawn.AtCrossing = {};
+        PresentedShareLeft = 0.0f;
         return {};
     }
+    PresentedShareLeft = 1.0f - ShareEasedOff(elapsed, Seconds);
     // The lean takes back the rig's whole shift from the start, and the rig is still being drawn making it.
     if (const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(Rig))
         lean.Offset += ShiftNotYetDrawn(*history, now.Alpha);
     return lean;
+}
+
+void CameraRightingState::Update(const World& world, EntityId camera, const CameraEffectClock& now)
+{
+    ActiveHangingCamera.UpdateHanging(world, camera, Settings.Seconds, now);
 }

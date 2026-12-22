@@ -27,7 +27,7 @@ void PerceptionFrame::BeginScan(EntityId observer, GameplayTagId sense)
                                   .First = static_cast<std::uint32_t>(Rows.size()) });
 }
 
-void PerceptionFrame::Add(EntityId subject, const Vec3d& position, float confidence)
+void PerceptionFrame::Add(EntityId subject, const Vec3d& position, float confidence, GameplayTagId kind)
 {
     assert(OpenScan != kNoOpenScan);
     SenseScan& scan = ScanRows[OpenScan];
@@ -36,7 +36,8 @@ void PerceptionFrame::Add(EntityId subject, const Vec3d& position, float confide
                                 .Subject = subject,
                                 .Position = position,
                                 .Tick = CurrentTick,
-                                .Confidence = std::clamp(confidence, 0.0f, 1.0f) });
+                                .Confidence = std::clamp(confidence, 0.0f, 1.0f),
+                                .Kind = kind });
     ++scan.Count;
 }
 

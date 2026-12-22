@@ -14,6 +14,13 @@ public:
         std::uint32_t Periods = 0;
     };
 
+    RepeatedFailureLog() = default;
+    // For a failure that comes and goes: an episode ends only after this many quiet periods.
+    explicit RepeatedFailureLog(std::uint32_t quietPeriodsToEnd)
+        : QuietPeriodsToEnd(quietPeriodsToEnd)
+    {
+    }
+
     // What to log for one period: the failure that opened an episode, or the episode a quiet period closed.
     struct Report
     {
@@ -31,16 +38,17 @@ public:
         return opens;
     }
 
-    // Closes the period. Returns the episode once a whole period passes without a failure.
+    // Closes the period. Returns the episode once enough whole periods pass without a failure.
     [[nodiscard]] std::optional<Episode> EndPeriod()
     {
         if (FailedThisPeriod)
         {
             ++Current.Periods;
             FailedThisPeriod = false;
+            QuietPeriods = 0;
             return std::nullopt;
         }
-        if (!Open)
+        if (!Open || ++QuietPeriods < QuietPeriodsToEnd)
             return std::nullopt;
         const Episode ended = Current;
         Current = {};
@@ -56,6 +64,8 @@ public:
     }
 
 private:
+    std::uint32_t QuietPeriodsToEnd = 1;
+    std::uint32_t QuietPeriods = 0;
     Episode Current;
     bool Open = false;
     bool FailedThisPeriod = false;
