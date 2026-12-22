@@ -1,5 +1,7 @@
 #include <core/config/WindowConfig.h>
 
+#include "ConfigFields.h"
+
 #include <limits>
 
 namespace
@@ -9,23 +11,6 @@ namespace
         if (const JsonValue* value = root.Find(a))
             return value;
         return root.Find(b);
-    }
-
-    bool ReadString(const JsonValue& root,
-                    const char* key,
-                    std::string& out,
-                    std::string& error)
-    {
-        const JsonValue* value = root.Find(key);
-        if (!value)
-            return true;
-        if (!value->IsString())
-        {
-            error = std::string("window config: '") + key + "' must be a string";
-            return false;
-        }
-        out = value->AsString();
-        return true;
     }
 
     bool ReadStringEither(const JsonValue& root,
@@ -149,7 +134,7 @@ std::optional<EngineWindowConfig> DeserializeWindowConfig(
     EngineWindowConfig config;
     std::string sectionError;
 
-    if (!ReadString(root, "title", config.Title, sectionError)
+    if (!ReadConfigString(root, "window", "title", config.Title, sectionError)
         || !ReadU32Either(root, "width", "width", config.Width, sectionError, 1)
         || !ReadU32Either(root, "height", "height", config.Height, sectionError, 1)
         || !ReadBoolEither(root, "resizable", "resizable", config.Resizable, sectionError)
@@ -161,7 +146,7 @@ std::optional<EngineWindowConfig> DeserializeWindowConfig(
     }
 
     std::string mode;
-    if (!ReadString(root, "mode", mode, sectionError))
+    if (!ReadConfigString(root, "window", "mode", mode, sectionError))
     {
         if (error) error->Message = sectionError;
         return std::nullopt;

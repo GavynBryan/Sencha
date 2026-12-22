@@ -126,7 +126,7 @@ capability of a definition: a minigun spin-up, an engine and a beam use it uncha
 ### 5. Buses are data, and mix changes are contributions
 
 Buses form a tree authored as data, each with gain, a low-pass filter and one optional
-effect. `mix.state` names a temporary change to buses with fade times. Whoever wants one
+effect, which comes with ringing in stage 16. `mix.state` names a temporary change to buses with fade times. Whoever wants one
 holds a contribution, and `PresentationContributions` already settles competing holders
 and holders that die. Underwater, pause, slow motion, speech over music, and a hard cut
 to silence are all states, not features.
@@ -282,7 +282,7 @@ One pull request each. Each is tested without a window or a sound device.
    unheard. Built. Then `sound.definition`, listener and distance. Built.
 5. Start, loop and end; sounds that follow an actor's own clock. Built. *The CTX sounds right* waits for
    its recordings.
-6. Bus tree, `mix.state`, speech over music, category sliders.
+6. In two parts. Bus tree, category sliders, silence when unfocused. Built. Then `mix.state` and speech over music.
 7. Underwater.
 
 **Music**
@@ -302,7 +302,7 @@ One pull request each. Each is tested without a window or a sound device.
 13. `AcousticQuery` within and across zones, and "Why can I not hear this?".
 14. The player hears it: muffled through walls, arriving by doorways.
 15. `SoundBlocker`.
-16. Ringing and hallway echo.
+16. Ringing and hallway echo, as the one effect a bus may have.
 17. `acoustic.materials`, `AcousticVolume`, and hearing from the viewport.
 18. Through portals ("Sight and hearing through a link", the hearing half).
 19. Enemies hear through the same query.

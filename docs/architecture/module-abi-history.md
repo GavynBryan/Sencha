@@ -3519,6 +3519,15 @@ lease and turning off an `AudioSource` now let go of the sound where they stoppe
 
 ## v173
 
+**Buses form a tree.** `EngineAudioBusConfig` and `AudioBus` gain `Parent`, `LowPassHz` and `SliderLabel`, and `AudioBus`
+gains `PlayerVolume`; all may be left out of an engine config. `AudioService` gains `SetPlayerVolume`, `GetPlayerVolume`,
+`BusSliders`, `SetMuteUnfocused`, `SetWindowFocused` and `GetLowPassHz`. `kUnfilteredHz` moves to the new
+`audio/LowPass.h`. `OptionsPage::InstallDefaults` takes the game's volume rows,
+which `VolumeRow` makes. `BusSlider` and `EngineConsoleBuiltins::BusVolumeCVar` are new, and so are the settings `audio.mute_unfocused` and
+`audio.bus_volume.*`. No save, scene, wire or cooked format changes.
+
+## v174
+
 A pass that draws through one vertex and fragment shader sets them up in one place.
 `graphics/vulkan/ShaderPairPipeline.h` is new: the shader pair, the cached pipeline layout over one push block,
 and `Build`, which makes a pipeline from a pass's state and attachment formats. `BufferlessPass`, `ParticlePass`,

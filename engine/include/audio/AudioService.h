@@ -8,7 +8,17 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <string_view>
+#include <vector>
+
+// A bus the player may turn down, as the options page shows it.
+struct BusSlider
+{
+    std::string Bus;
+    std::string Label;
+    std::string Setting; // what its saved setting is called, no two alike
+};
 
 struct PlayParams
 {
@@ -80,6 +90,17 @@ public:
     [[nodiscard]] float GetBusVolume(std::string_view busName) const;
     [[nodiscard]] bool  IsBusMuted(std::string_view busName)   const;
 
+    // The player's volume for one bus and those under it, multiplied over the game's. What a
+    // slider's setting writes: change that, and not this, for a choice that is shown and kept.
+    bool SetPlayerVolume(std::string_view busName, float volume);
+    [[nodiscard]] float GetPlayerVolume(std::string_view busName) const;
+    // The buses the game gives the player a slider for.
+    [[nodiscard]] const std::vector<BusSlider>& BusSliders() const;
+
+    // Silent while the window has no focus, when the player asks for that. Sounds keep time.
+    void SetMuteUnfocused(bool mute);
+    void SetWindowFocused(bool focused);
+
     // The player's own volume, multiplied over every bus.
     //
     // Distinct from a bus volume because the two belong to different people: a
@@ -102,6 +123,8 @@ public:
     [[nodiscard]] VoiceState GetState(VoiceId voice)  const;
     // False for one playing silently: too quiet, muted, paused, at pitch 0 or crowded out.
     [[nodiscard]] bool       IsHeard(VoiceId voice)   const;
+    // What the mixer cuts the sound above. 0 for an id that is not playing.
+    [[nodiscard]] float      GetLowPassHz(VoiceId voice) const;
 
 private:
     struct State;
