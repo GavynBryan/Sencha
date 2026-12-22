@@ -142,7 +142,7 @@ SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, Orb
                            .Serial = drawn.Serial,
                            .TurnDrawnLastFrame = righting.TurnDrawn },
                          RightingSecondsOf(world), now);
-    const ViewLean lean = righting.View.LeanFor(camera);
+    const PoseLean lean = righting.View.LeanFor(camera);
     if (lean.IsSettled())
     {
         righting.TurnDrawn = Quatf::Identity();
