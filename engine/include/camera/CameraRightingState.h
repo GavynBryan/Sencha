@@ -53,16 +53,27 @@ struct RigCrossing
 // `pose` moved and turned by `lean`.
 [[nodiscard]] Transform3f LeanedPose(const Transform3f& pose, const ViewLean& lean);
 
-// A World resource, local to this machine and never replicated: a view whose rig crossed
-// a link that tilts world up, easing from where the link carried it to upright
-// (docs/gameplay/camera.md, "Righting").
-class CameraRightingState
+// A camera's view as the system that places it puts it on its rig, before any link carries the view itself.
+struct ViewOnRig
+{
+    EntityId Camera;
+    // What crosses links and carries the view: its crossings are the ones followed.
+    EntityId Rig;
+    Transform3f Pose = Transform3f::Identity();
+    // The rig's RelocationSerial the pose is drawn after.
+    std::uint32_t Serial = 0;
+};
+
+// A view easing from where a link that tilts world up carried it to upright, as its rig
+// crosses: docs/gameplay/camera.md, "Righting". `seconds` is how long that takes; zero rights it
+// at once.
+class ViewRighting
 {
 public:
-    CameraRightingSettings Settings;
-
-    // Follows the RelocationSerial of the camera's rig, as it is drawn.
-    void Update(const World& world, EntityId camera, const CameraEffectClock& now);
+    // A camera that hangs from its rig: the top of its chain of parents, with the view where it is drawn.
+    void Update(const World& world, EntityId camera, float seconds, const CameraEffectClock& now);
+    // A camera whose own system places it, from where that system puts the view on its rig.
+    void Update(const World& world, const ViewOnRig& view, float seconds, const CameraEffectClock& now);
     void Clear();
 
     // This frame's lean for `camera`; settled for any other camera.
@@ -83,17 +94,18 @@ private:
         double Seconds = 0.0;
     };
 
-    [[nodiscard]] bool Followable(const World& world, EntityId camera) const;
-    void RestartUnlessContinued(const World& world, const PresentationSample& drawn, EntityId camera,
+    [[nodiscard]] bool Followable(const World& world, EntityId camera, float seconds) const;
+    void Follow(const World& world, const ViewOnRig& view, float seconds, const CameraEffectClock& now);
+    void RestartUnlessContinued(const World& world, const ViewOnRig& view, float seconds,
                                 const CameraEffectClock& now);
-    void FollowCrossings(const World& world, std::uint32_t drawnSerial, const CameraEffectClock& now);
+    void FollowCrossings(const World& world, std::uint32_t drawnSerial, float seconds, const CameraEffectClock& now);
     [[nodiscard]] bool CanReadCrossing(const World& world, std::uint32_t serial, std::uint32_t drawnSerial) const;
     [[nodiscard]] std::optional<TimedCrossing> CrossingThatReached(const World& world, std::uint32_t serial,
                                                                    const CameraEffectClock& now) const;
-    void QueueCrossing(const TimedCrossing& crossed, std::uint32_t serial);
+    void QueueCrossing(const TimedCrossing& crossed, std::uint32_t serial, float seconds);
     void ShowLatestDrawnEasing(std::uint32_t drawnSerial, const Quatf& viewRotationInRig);
     void RememberPlaceOnRig(const Transform3f& rig, const Transform3f& viewInRig);
-    [[nodiscard]] ViewLean LeanDrawnAt(const World& world, const CameraEffectClock& now);
+    [[nodiscard]] ViewLean LeanDrawnAt(const World& world, float seconds, const CameraEffectClock& now);
     void ForgetEasings(std::uint32_t followedSerial);
 
     ViewLean Presented;
@@ -108,4 +120,18 @@ private:
     // rest wait for the rig to be drawn past their crossing.
     std::vector<Easing> Easings;
     CameraEffectStep Step;
+};
+
+// A World resource, local to this machine and never replicated: the righting of the active
+// camera when it hangs from what crosses, and the player's setting for every view righted.
+class CameraRightingState
+{
+public:
+    CameraRightingSettings Settings;
+
+    void Update(const World& world, EntityId camera, const CameraEffectClock& now);
+    [[nodiscard]] ViewLean LeanFor(EntityId camera) const { return Hanging.LeanFor(camera); }
+
+private:
+    ViewRighting Hanging;
 };
