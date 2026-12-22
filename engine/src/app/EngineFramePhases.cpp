@@ -1134,9 +1134,9 @@ void Engine::RegisterPresentationFramePhases(Game& game)
             else if (event.type == SDL_EVENT_WINDOW_RESTORED)
                 ctx.Runtime->NotifyRestored(windows.GetExtent(windowId));
             else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
-                engine.PrimaryWindowFocused = false;
+                engine.SetPrimaryWindowFocused(false);
             else if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
-                engine.PrimaryWindowFocused = true;
+                engine.SetPrimaryWindowFocused(true);
         }
 
 #ifdef SENCHA_ENABLE_DEBUG_UI

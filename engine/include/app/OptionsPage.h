@@ -69,13 +69,16 @@ struct OptionRow
     std::vector<OptionChoice> Choices;
 };
 
+[[nodiscard]] OptionRow VolumeRow(std::string label, std::string cvar);
+
 [[nodiscard]] bool OptionControlSuits(OptionControl control, CVarType type);
 
 class OptionsPage
 {
 public:
-    // The engine's own table, filtered to the cvars this process registered.
-    void InstallDefaults(const ConsoleRegistry& registry);
+    // The engine's own table, filtered to the cvars this process registered. `volumes` are
+    // the game's own volume sliders, shown under the master's.
+    void InstallDefaults(const ConsoleRegistry& registry, std::vector<OptionRow> volumes = {});
 
     void RegisterRows(std::string_view owner, std::vector<OptionRow> rows);
     void UnregisterOwner(std::string_view owner);

@@ -6,12 +6,11 @@
 #include "PeakLimiter.h"
 #include "StereoSample.h"
 
+#include <audio/LowPass.h>
+
 #include <cstdint>
 #include <span>
 #include <vector>
-
-// At or above this a filter takes nothing away that anyone hears.
-inline constexpr float kUnfilteredHz = 20000.0f;
 
 struct VoiceSettings
 {

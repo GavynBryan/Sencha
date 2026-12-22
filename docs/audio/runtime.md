@@ -26,8 +26,30 @@ two loops can keep replacing each other. Sounds that replace each other faster t
 refused instead ([mixer.md](mixer.md), "How many voices"). `Engine` is built in, plays one sound and
 refuses others.
 
-The master volume is the player's and multiplies every bus. It never writes a bus's own volume,
-which is the game's mix.
+A bus may name a `parent`, one listed before it. A bus's volume, mute and low pass count for every bus under it:
+volumes multiply, a mute silences, and the lowest `lowPassHz` wins, so nothing under a muffled bus is clearer
+than it. `ComputeBusLevels` (`engine/src/audio/BusLevels.h`) works this out. The limit on how many sounds play covers only those played on that bus itself, so `World` below needs just one. A parent
+that is not there is logged at startup, and the bus is under none.
+
+```json
+"audio": { "buses": [
+    { "name": "World", "maxVoices": 1, "sliderLabel": "Effects" },
+    { "name": "Sfx", "maxVoices": 32, "parent": "World", "stealPolicy": "StealOldest" },
+    { "name": "Ambience", "maxVoices": 64, "parent": "World" },
+    { "name": "Music", "maxVoices": 2, "sliderLabel": "Music" }
+] }
+```
+
+## The player's volumes
+
+The player's volumes multiply over the game's mix and never write it. The master is over every bus. A bus with a
+`sliderLabel` gets a slider of its own on the options page, under that label, which covers the buses under it too. Its
+setting is `audio.bus_volume.` and the bus's name in lower case, with `_` between words. Two buses whose names
+come out the same cannot both have one: the second gets no slider, and the log says so.
+Renaming a bus forgets what players had set for it.
+
+`audio.mute_unfocused`, off unless the player turns it on, silences everything while the window is not the one
+in use. Sounds keep time.
 
 ## When too much plays at once
 

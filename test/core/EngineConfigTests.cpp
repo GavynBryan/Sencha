@@ -87,7 +87,8 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
         },
         "audio": {
             "buses": [
-                { "name": "Sfx", "maxVoices": 8, "volume": 0.75 }
+                { "name": "Sfx", "maxVoices": 8, "volume": 0.75 },
+                { "name": "Steps", "parent": "Sfx", "lowPassHz": 900, "sliderLabel": "Footsteps" }
             ]
         }
     })");
@@ -126,8 +127,12 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
     EXPECT_EQ(loaded->Console.CVars[1].Value, "Ada");
     ASSERT_EQ(loaded->Console.ExecScripts.size(), 1u);
     EXPECT_EQ(loaded->Console.ExecScripts[0], "autoexec.cfg");
-    ASSERT_EQ(loaded->Audio.Buses.size(), 1u);
+    ASSERT_EQ(loaded->Audio.Buses.size(), 2u);
     EXPECT_EQ(loaded->Audio.Buses[0].Name, "Sfx");
+    EXPECT_FLOAT_EQ(loaded->Audio.Buses[0].Volume, 0.75f);
+    EXPECT_EQ(loaded->Audio.Buses[1].Parent, "Sfx");
+    EXPECT_FLOAT_EQ(loaded->Audio.Buses[1].LowPassHz, 900.0f);
+    EXPECT_EQ(loaded->Audio.Buses[1].SliderLabel, "Footsteps");
 
     std::filesystem::remove(path);
 }
@@ -164,6 +169,24 @@ TEST(EngineConfig, RejectsInvalidWindowGraphicsApi)
     EXPECT_NE(error.Message.find("graphicsApi"), std::string::npos);
 
     std::filesystem::remove(path);
+}
+
+TEST(EngineConfig, AnAudioBusFieldThatMakesNoSenseIsNamedInTheError)
+{
+    const std::pair<const char*, const char*> cases[] = {
+        { "lowPassHz", "0" }, { "lowPassHz", "\"low\"" }, { "volume", "\"loud\"" },
+        { "muted", "1" },     { "parent", "2" },          { "sliderLabel", "true" },
+    };
+    for (const auto& [key, value] : cases)
+    {
+        const std::string json =
+            std::string(R"({ "audio": { "buses": [ { "name": "Sfx", ")") + key + "\": " + value + " } ] } }";
+        const std::filesystem::path path = WriteTempConfig(json);
+        EngineConfigError error;
+        EXPECT_FALSE(LoadEngineConfig(path.string().c_str(), &error).has_value()) << json;
+        EXPECT_NE(error.Message.find(key), std::string::npos) << error.Message;
+        std::filesystem::remove(path);
+    }
 }
 
 TEST(EngineConfig, ClientDecorationsIsARequestOffByDefault)
