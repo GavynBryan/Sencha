@@ -88,7 +88,7 @@ llvm::cl::opt<std::string> gSource(
 // Stamped into every companion so an SDK whose generator predates its headers
 // fails at compile naming both versions, and reported by --format-version so
 // the build can refuse such a generator at configure time.
-constexpr unsigned kFormatVersion = 4;
+constexpr unsigned kFormatVersion = 5;
 
 // ─── The facts a declaration can state ───────────────────────────────────────
 
@@ -218,13 +218,29 @@ struct ProviderFacts
     unsigned TargetLine = 0;
 };
 
+// A member of an event, a record or a data type. Only a record's and a data
+// type's members take more than a key and a label.
 struct EventFieldFacts
 {
     std::string Member;
     std::string Name;
     std::string Type;
     std::string Label;
+    std::string Tooltip;
+    std::string Units;
+    std::string Widget;
+    std::string Min;
+    std::string Max;
+    std::string Step;
+    std::string AssetKind;   // SENCHA_ASSET's AssetType enumerator
+    std::string DataSubtype; // SENCHA_DATA_ASSET's expression
+    bool GameplayTag = false;
+    bool Optional = false;
+    bool Inline = false;
+    bool HasDefault = false;
     unsigned Line = 0;
+
+    bool References() const { return !AssetKind.empty() || !DataSubtype.empty() || GameplayTag; }
 };
 
 struct EventFacts
@@ -243,6 +259,18 @@ struct RecordFacts
 {
     std::string Type;
     std::vector<EventFieldFacts> Fields;
+    bool DataType = false;
+    unsigned Line = 0;
+};
+
+// A record that is also a structured-data asset type.
+struct DataTypeFacts
+{
+    std::string Type;
+    std::string Name;
+    std::string Version;
+    std::string Label;
+    std::string Description;
     unsigned Line = 0;
 };
 
@@ -324,10 +352,16 @@ public:
         event.Type = facts.QualifiedType;
         event.Line = facts.Line;
 
+        DataTypeFacts dataType;
+        dataType.Type = facts.QualifiedType;
+        dataType.Line = facts.Line;
+
         bool annotated = false;
         bool isEvent = false;
         bool isRecord = false;
+        bool isDataType = false;
         bool eventOnly = false;  // an annotation only an event may carry
+        bool presented = false;  // a label or description, which an event or a data type takes
         for (const auto* attr : record->specific_attrs<clang::AnnotateAttr>())
         {
             const llvm::StringRef text = attr->getAnnotation();
@@ -335,7 +369,9 @@ public:
                 continue;
             annotated = true;
             std::string value;
-            if (Split(text, "sencha.identity=", value))           facts.Identity = value;
+            if (Split(text, "sencha.data_type=", value))          { dataType.Name = value; isDataType = true; }
+            else if (Split(text, "sencha.data_version=", value))  dataType.Version = value;
+            else if (Split(text, "sencha.identity=", value))      facts.Identity = value;
             else if (Split(text, "sencha.schema=", value))        facts.SchemaName = value;
             else if (Split(text, "sencha.scene_chunk=", value))   facts.SceneChunk = value;
             else if (Split(text, "sencha.visual_mesh=", value))   facts.VisualMesh = value;
@@ -349,15 +385,25 @@ public:
             else if (text == "sencha.record")                     isRecord = true;
             else if (Split(text, "sencha.event=", value))         { event.Identity = value; isEvent = true; }
             else if (Split(text, "sencha.event_source=", value))  { event.Source = value; eventOnly = true; }
-            else if (Split(text, "sencha.label=", value))         { event.Label = value; eventOnly = true; }
-            else if (Split(text, "sencha.description=", value))   { event.Description = value; eventOnly = true; }
+            else if (Split(text, "sencha.label=", value))         { event.Label = value; presented = true; }
+            else if (Split(text, "sencha.description=", value))   { event.Description = value; presented = true; }
             else if (Split(text, "sencha.category=", value))      { event.Category = value; eventOnly = true; }
             else Error(record->getLocation(), "unknown component annotation '" + text.str() + "'");
         }
+        eventOnly = eventOnly || (presented && !isDataType);
 
         const bool templated = record->getDescribedClassTemplate() != nullptr
                                || llvm::isa<clang::ClassTemplateSpecializationDecl>(record)
                                || record->isDependentContext();
+
+        if (isDataType)
+        {
+            dataType.Label = event.Label;
+            dataType.Description = event.Description;
+            CollectDataType(record, dataType, isRecord || isEvent || eventOnly || !facts.Identity.empty(),
+                            templated);
+            return true;
+        }
 
         if (isRecord)
         {
@@ -485,6 +531,7 @@ public:
     std::vector<ProviderFacts> Providers;
     std::vector<EventFacts> Events;
     std::vector<RecordFacts> Records;
+    std::vector<DataTypeFacts> DataTypes;
     bool Failed = false;
 
 private:
@@ -517,6 +564,13 @@ private:
             else if (text == "sencha.optional")                 out.Optional = true;
             else if (text == "sencha.runtime")                  out.Runtime = true;
             else if (text == "sencha.unsaved")                  out.Unsaved = true;
+            else if (IsMemberOnlyAnnotation(text))
+            {
+                Error(field->getLocation(),
+                      "member '" + field->getNameAsString() + "' of component '" + facts.Type + "' carries '"
+                          + text.str() + "', which describes a data type's or record's member; a component "
+                          "field is checked by the system that owns it");
+            }
             else Error(field->getLocation(), "unknown field annotation '" + text.str() + "'");
         }
 
@@ -599,6 +653,13 @@ private:
         }
     }
 
+    static bool IsMemberOnlyAnnotation(llvm::StringRef text)
+    {
+        return text.starts_with("sencha.min=") || text.starts_with("sencha.max=") || text.starts_with("sencha.range=")
+            || text.starts_with("sencha.units=") || text.starts_with("sencha.step=") || text == "sencha.gameplay_tag"
+            || text == "sencha.inline";
+    }
+
     // A member refers to one asset in one way; a second binding is a mistake,
     // not an override.
     void BindAsset(const clang::FieldDecl* field, FieldFacts& out, std::string call)
@@ -616,36 +677,161 @@ private:
     {
         if (event.Identity.empty())
             Error(record->getLocation(), "SENCHA_EVENT on '" + event.Type + "' has no name");
-        event.Fields = CollectMembers(record, "event '" + event.Identity + "'");
+        event.Fields = CollectMembers(record, "event '" + event.Identity + "'", /*recordMembers=*/false);
         Events.push_back(std::move(event));
     }
 
-    void CollectRecord(const clang::CXXRecordDecl* record)
+    void CollectRecord(const clang::CXXRecordDecl* record, const char* annotation = "SENCHA_RECORD")
     {
         RecordFacts facts;
         facts.Type = record->getQualifiedNameAsString();
         facts.Line = Line(record->getLocation());
-        facts.Fields = CollectMembers(record, "record '" + record->getNameAsString() + "'");
+        facts.DataType = std::string_view(annotation) == "SENCHA_DATA_TYPE";
+        facts.Fields = CollectMembers(record, "record '" + record->getNameAsString() + "'", /*recordMembers=*/true);
         if (facts.Fields.empty())
-            Error(record->getLocation(), "SENCHA_RECORD '" + record->getNameAsString() + "' has no SENCHA_FIELD");
+        {
+            Error(record->getLocation(),
+                  std::string(annotation) + " '" + record->getNameAsString() + "' has no SENCHA_FIELD");
+        }
         Records.push_back(std::move(facts));
     }
 
-    std::vector<EventFieldFacts> CollectMembers(const clang::CXXRecordDecl* record, const std::string& owner)
+    void CollectDataType(const clang::CXXRecordDecl* record, DataTypeFacts& facts, bool otherwiseDeclared,
+                         bool templated)
+    {
+        const std::string what = "SENCHA_DATA_TYPE(\"" + facts.Name + "\")";
+        if (otherwiseDeclared)
+        {
+            Error(record->getLocation(),
+                  what + ": '" + record->getNameAsString() + "' is also a record, an event or a component; a "
+                  "data type is already a record, and the asset it compiles to is nothing else");
+            return;
+        }
+        if (templated)
+        {
+            Error(record->getLocation(), what + ": '" + record->getNameAsString() + "' is a template");
+            return;
+        }
+        if (facts.Name.empty())
+            Error(record->getLocation(), "SENCHA_DATA_TYPE on '" + record->getNameAsString() + "' has no name");
+        if (facts.Version.empty() || facts.Version.size() > 9
+            || facts.Version.find_first_not_of("0123456789") != std::string::npos || std::stoul(facts.Version) == 0)
+        {
+            Error(record->getLocation(), what + ": the version '" + facts.Version + "' is not a whole number above 0");
+        }
+        CollectRecord(record, "SENCHA_DATA_TYPE");
+        DataTypes.push_back(std::move(facts));
+    }
+
+    // How many of each kind of annotation a member carries, for the checks that
+    // refuse a combination.
+    struct MemberMarks
+    {
+        bool Tagged = false;
+        bool Range = false;
+        int Bounds = 0;
+        int References = 0;
+    };
+
+    // A record's or data type's member annotation; false when it is not one.
+    static bool ReadRecordMemberAnnotation(llvm::StringRef text, EventFieldFacts& out, MemberMarks& marks)
+    {
+        std::string value;
+        if (Split(text, "sencha.tooltip=", value))           out.Tooltip = value;
+        else if (Split(text, "sencha.units=", value))        out.Units = value;
+        else if (Split(text, "sencha.widget=", value))       out.Widget = value;
+        else if (Split(text, "sencha.min=", value))          { out.Min = value; ++marks.Bounds; }
+        else if (Split(text, "sencha.max=", value))          { out.Max = value; ++marks.Bounds; }
+        else if (Split(text, "sencha.step=", value))         out.Step = value;
+        else if (Split(text, "sencha.asset=", value))        { out.AssetKind = value; ++marks.References; }
+        else if (Split(text, "sencha.data_asset=", value))   { out.DataSubtype = value; ++marks.References; }
+        else if (text == "sencha.gameplay_tag")              { out.GameplayTag = true; ++marks.References; }
+        else if (text == "sencha.optional")                  out.Optional = true;
+        else if (text == "sencha.inline")                    { out.Inline = true; marks.Tagged = true; }
+        else if (Split(text, "sencha.range=", value))
+        {
+            marks.Range = true;
+            const size_t comma = value.find(',');
+            out.Min = llvm::StringRef(value).substr(0, comma).trim().str();
+            out.Max = comma == std::string::npos ? std::string{} : llvm::StringRef(value).substr(comma + 1).trim().str();
+        }
+        else
+            return false;
+        return true;
+    }
+
+    void CheckRecordMember(const clang::FieldDecl* field, const EventFieldFacts& out, const MemberMarks& marks,
+                           const std::string& owner)
+    {
+        const std::string member = "member '" + field->getNameAsString() + "' of " + owner;
+        if (out.Inline && !out.Name.empty())
+            Error(field->getLocation(), member + " is both SENCHA_FIELD and SENCHA_INLINE; an inline record has no key");
+        if (out.Inline && (out.Optional || marks.References != 0 || marks.Range || marks.Bounds != 0
+                           || !out.Units.empty() || !out.Step.empty() || !out.Widget.empty() || !out.Tooltip.empty() || !out.Label.empty()))
+        {
+            Error(field->getLocation(),
+                  member + " is SENCHA_INLINE and carries a field's annotations; its own fields carry them");
+        }
+        if (marks.References > 1)
+            Error(field->getLocation(), member + " names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET and "
+                                                 "SENCHA_GAMEPLAY_TAG");
+        if (marks.Range && out.Max.empty())
+            Error(field->getLocation(), member + " has a SENCHA_RANGE without a maximum");
+        if (marks.Range && marks.Bounds != 0)
+            Error(field->getLocation(), member + " has both SENCHA_RANGE and SENCHA_MIN or SENCHA_MAX; a range "
+                                                 "states both ends");
+        if (marks.References != 0 && !IsTextLeaf(field->getType()))
+        {
+            Error(field->getLocation(),
+                  member + " names an asset, a data asset or a gameplay tag but has type "
+                      + TypeName(field->getType()) + "; a reference is held as std::string, or a list or "
+                      "optional of it");
+        }
+    }
+
+    // std::string, or a std::vector or std::optional of one.
+    static bool IsTextLeaf(clang::QualType type)
+    {
+        const clang::QualType canonical = type.getCanonicalType().getUnqualifiedType();
+        if (IsNamed(canonical, "std::basic_string"))
+            return true;
+        const auto* specialization =
+            llvm::dyn_cast_or_null<clang::ClassTemplateSpecializationDecl>(canonical->getAsCXXRecordDecl());
+        if (specialization == nullptr)
+            return false;
+        const std::string name = specialization->getSpecializedTemplate()->getQualifiedNameAsString();
+        const clang::TemplateArgumentList& arguments = specialization->getTemplateArgs();
+        return (name == "std::optional" || name == "std::vector") && arguments.size() >= 1
+            && arguments[0].getKind() == clang::TemplateArgument::Type && IsTextLeaf(arguments[0].getAsType());
+    }
+
+    // An event's members take a key and a label; a record's and a data type's take
+    // what a schema field can say as well.
+    std::vector<EventFieldFacts> CollectMembers(const clang::CXXRecordDecl* record, const std::string& owner,
+                                                bool recordMembers)
     {
         std::vector<EventFieldFacts> members;
         for (const clang::FieldDecl* field : record->fields())
         {
             EventFieldFacts out;
-            bool tagged = false;
+            MemberMarks marks;
+            bool annotated = false;
             for (const auto* attr : field->specific_attrs<clang::AnnotateAttr>())
             {
                 const llvm::StringRef text = attr->getAnnotation();
                 if (!text.starts_with("sencha."))
                     continue;
+                annotated = true;
                 std::string value;
-                if (Split(text, "sencha.field=", value))       { out.Name = value; tagged = true; }
+                if (Split(text, "sencha.field=", value))       { out.Name = value; marks.Tagged = true; }
                 else if (Split(text, "sencha.label=", value))  out.Label = value;
+                else if (recordMembers && ReadRecordMemberAnnotation(text, out, marks))
+                    continue;
+                else if (recordMembers)
+                {
+                    Error(field->getLocation(),
+                          "annotation '" + text.str() + "' does not apply to the members of " + owner);
+                }
                 else
                 {
                     Error(field->getLocation(),
@@ -653,22 +839,25 @@ private:
                               + "; a member takes SENCHA_FIELD and SENCHA_LABEL");
                 }
             }
-            if (!tagged)
+            if (!marks.Tagged)
             {
-                if (!out.Label.empty())
+                if (annotated)
                 {
                     Error(field->getLocation(),
-                          "member '" + field->getNameAsString() + "' has a SENCHA_LABEL but no "
-                          "SENCHA_FIELD, so it is not part of " + owner);
+                          "member '" + field->getNameAsString() + "' is annotated but has no SENCHA_FIELD, so it "
+                          "is not part of " + owner);
                 }
                 continue;
             }
             out.Member = field->getNameAsString();
             out.Type = TypeName(field->getType().getUnqualifiedType());
             out.Line = Line(field->getLocation());
+            out.HasDefault = field->hasInClassInitializer();
+            if (recordMembers)
+                CheckRecordMember(field, out, marks, owner);
             for (const EventFieldFacts& existing : members)
             {
-                if (existing.Name == out.Name)
+                if (!out.Inline && existing.Name == out.Name)
                 {
                     Error(field->getLocation(),
                           "key '" + out.Name + "' is declared twice on " + owner);
@@ -1845,22 +2034,194 @@ std::string MemberEncode(const EventFieldFacts& field, const std::string& value)
     return "AuthoredValueTraits<" + field.Type + ">::Encode(" + value + "." + field.Member + ")";
 }
 
+// A member's bounds, reference kind and other annotations, checked where it
+// is declared rather than deep in a template.
+void EmitRecordMemberAsserts(std::ostream& out, const RecordFacts& record, const EventFieldFacts& field,
+                             const std::string& logical)
+{
+    const std::string where = Where(logical, field.Line);
+    const std::string what = (record.DataType ? "SENCHA_DATA_TYPE '" : "SENCHA_RECORD '") + record.Type
+        + "': member '" + field.Member + "'";
+    if (field.Inline)
+    {
+        EmitBoundAssert(out, "AuthoredDataRecord<" + field.Type + ">", where,
+                        what + " is SENCHA_INLINE but '" + field.Type + "' is not a SENCHA_RECORD");
+        return;
+    }
+    EmitTypeAssert(out, "IsAuthoredResultType", field.Type, field.Type, where, what, "result");
+    if (record.DataType)
+    {
+        EmitBoundAssert(out, "IsAuthoredDataValue<" + field.Type + ">()", where,
+                        what + " has type '" + field.Type + "', which a data type cannot hold");
+    }
+    if (field.References())
+    {
+        EmitBoundAssert(out, "IsAuthoredDataText<" + field.Type + ">()", where,
+                        what + " names an asset, a data asset or a tag, so it is held as std::string");
+    }
+    if (!field.Min.empty() && !field.Max.empty())
+    {
+        EmitBoundAssert(out, "AuthoredRangeFits<" + field.Type + ">(" + field.Min + ", " + field.Max + ")", where,
+                        what + ": its bounds " + field.Min + " and " + field.Max
+                            + " are not an ordered range inside what '" + field.Type + "' holds");
+        return;
+    }
+    for (const std::string* bound : { &field.Min, &field.Max })
+    {
+        if (!bound->empty())
+        {
+            EmitBoundAssert(out, "AuthoredBoundFits<" + field.Type + ">(" + *bound + ")", where,
+                            what + ": its bound " + *bound + " is not a number inside what '" + field.Type
+                                + "' holds");
+        }
+    }
+}
+
+std::string MemberReference(const EventFieldFacts& field)
+{
+    if (!field.AssetKind.empty())
+        return "AssetType::" + field.AssetKind;
+    if (!field.DataSubtype.empty())
+        return "AssetType::Data";
+    return {};
+}
+
+void EmitRecordMemberReference(std::ostream& out, const EventFieldFacts& field)
+{
+    if (!field.References())
+        return;
+    out << "            DataFieldSchema& leaf = AuthoredLeafField(member);\n";
+    if (field.GameplayTag)
+    {
+        out << "            leaf.Kind = DataFieldKind::GameplayTag;\n";
+        return;
+    }
+    if (!field.AssetKind.empty())
+    {
+        out << "            leaf.Kind = DataFieldKind::AssetRef;\n"
+            << "            leaf.Reference.AssetTypeFilter = AssetType::" << field.AssetKind << ";\n";
+        return;
+    }
+    out << "            leaf.Kind = DataFieldKind::DataAssetRef;\n"
+        << "            leaf.Reference.DataSubtype = std::string(" << field.DataSubtype << ");\n";
+}
+
+void EmitRecordMemberSchema(std::ostream& out, const EventFieldFacts& field)
+{
+    if (field.Inline)
+    {
+        out << "        {\n"
+            << "            DataFieldSchema inlined;\n"
+            << "            AuthoredValueTraits<" << field.Type << ">::Describe(inlined);\n"
+            << "            for (DataFieldSchema& member : inlined.Children)\n"
+            << "                field.Children.push_back(std::move(member));\n"
+            << "        }\n";
+        return;
+    }
+    out << "        {\n"
+        << "            DataFieldSchema member;\n"
+        << "            member.Key = " << Literal(field.Name) << ";\n";
+    if (!field.Label.empty())
+        out << "            member.DisplayName = " << Literal(field.Label) << ";\n";
+    if (!field.Tooltip.empty())
+        out << "            member.Summary = " << Literal(field.Tooltip) << ";\n";
+    if (!field.Units.empty())
+        out << "            member.Units = " << Literal(field.Units) << ";\n";
+    out << "            AuthoredValueTraits<" << field.Type << ">::Describe(member);\n";
+    if (field.Optional)
+        out << "            member.Required = false;\n";
+    if (!field.Widget.empty())
+        out << "            AuthoredValueField(member).Editor.Widget = " << Literal(field.Widget) << ";\n";
+    EmitRecordMemberReference(out, field);
+    if (!field.Min.empty())
+        out << "            AuthoredLeafField(member).Numeric.Minimum = static_cast<double>(" << field.Min << ");\n";
+    if (!field.Max.empty())
+        out << "            AuthoredLeafField(member).Numeric.Maximum = static_cast<double>(" << field.Max << ");\n";
+    if (!field.Step.empty())
+        out << "            AuthoredLeafField(member).Numeric.Step = static_cast<double>(" << field.Step << ");\n";
+    if (field.HasDefault)
+        out << "            DescribeAuthoredDefault(member, defaults." << field.Member << ");\n";
+    out << "            field.Children.push_back(std::move(member));\n"
+        << "        }\n";
+}
+
+void EmitRecordEncode(std::ostream& out, const RecordFacts& record)
+{
+    out << "\n    static AuthoredValue Encode(const " << record.Type << "& value)\n    {\n"
+        << "        std::vector<AuthoredValue> members;\n";
+    for (const EventFieldFacts& field : record.Fields)
+    {
+        if (!field.Inline)
+        {
+            out << "        members.push_back(" << MemberEncode(field, "value") << ");\n";
+            continue;
+        }
+        out << "        {\n"
+            << "            const AuthoredValue inlined = " << MemberEncode(field, "value") << ";\n"
+            << "            for (const AuthoredValue& member : inlined.Children())\n"
+            << "                members.push_back(member);\n"
+            << "        }\n";
+    }
+    out << "        return AuthoredValue::Record(std::move(members));\n"
+        << "    }\n";
+}
+
+// A template, so a record that holds what JSON cannot spell (an entity) still
+// compiles: only a data type that holds the record instantiates its reading.
+void EmitRecordRead(std::ostream& out, const RecordFacts& record)
+{
+    out << "\n    template <typename Reading>\n"
+        << "    static bool ReadData(const JsonValue& value, " << record.Type << "& out, Reading& reading)\n"
+        << "    {\n"
+        << "        return ";
+    const char* separator = "";
+    for (const EventFieldFacts& field : record.Fields)
+    {
+        out << separator;
+        separator = "\n            && ";
+        if (field.Inline)
+        {
+            out << "AuthoredValueTraits<" << field.Type << ">::ReadData(value, out." << field.Member << ", reading)";
+            continue;
+        }
+        out << "ReadAuthoredDataMember(value, " << Literal(field.Name) << ", out." << field.Member << ", reading";
+        const std::string reference = MemberReference(field);
+        if (!reference.empty())
+            out << ", " << reference;
+        out << ")";
+    }
+    out << separator << "FinishAuthoredData(out, reading);\n"
+        << "    }\n";
+}
+
 void EmitRecord(std::ostream& out, const RecordFacts& record, const std::string& logical)
 {
     out << "\ntemplate <>\nstruct AuthoredValueTraits<" << record.Type << ">\n{\n";
-    EmitMemberAsserts(out, record.Fields, logical, "SENCHA_RECORD '" + record.Type + "'");
+    for (const EventFieldFacts& field : record.Fields)
+        EmitRecordMemberAsserts(out, record, field, logical);
     out << "\n    static void Describe(DataFieldSchema& field)\n    {\n"
         << "        field.Kind = DataFieldKind::Record;\n"
         << "        field.Children.clear();\n";
-    EmitMemberSchemas(out, record.Fields, "field");
-    out << "    }\n";
-    out << "\n    static AuthoredValue Encode(const " << record.Type << "& value)\n    {\n"
-        << "        std::vector<AuthoredValue> members;\n"
-        << "        members.reserve(" << record.Fields.size() << ");\n";
+    const bool needsDefaults = std::any_of(record.Fields.begin(), record.Fields.end(),
+                                           [](const EventFieldFacts& f) { return f.HasDefault && !f.Inline; });
+    if (needsDefaults)
+        out << "        const " << record.Type << " defaults{};\n";
     for (const EventFieldFacts& field : record.Fields)
-        out << "        members.push_back(" << MemberEncode(field, "value") << ");\n";
-    out << "        return AuthoredValue::Record(std::move(members));\n"
-        << "    }\n};\n";
+        EmitRecordMemberSchema(out, field);
+    out << "    }\n";
+    EmitRecordEncode(out, record);
+    EmitRecordRead(out, record);
+    out << "};\n";
+}
+
+void EmitDataType(std::ostream& out, const DataTypeFacts& dataType)
+{
+    out << "\ntemplate <>\nstruct DataTypeDefinition<" << dataType.Type << ">\n{\n"
+        << "    static constexpr std::string_view TypeName = " << Literal(dataType.Name) << ";\n"
+        << "    static constexpr std::uint32_t Version = " << dataType.Version << ";\n"
+        << "    static constexpr std::string_view DisplayName = " << Literal(dataType.Label) << ";\n"
+        << "    static constexpr std::string_view Description = " << Literal(dataType.Description) << ";\n"
+        << "};\n";
 }
 
 void EmitEvent(std::ostream& out, const EventFacts& event, const std::string& logical)
@@ -1905,7 +2266,8 @@ bool WriteCompanion(const std::string& path,
                     const std::vector<ComponentFacts>& components,
                     const std::vector<ProviderFacts>& providers,
                     const std::vector<EventFacts>& events,
-                    const std::vector<RecordFacts>& records)
+                    const std::vector<RecordFacts>& records,
+                    const std::vector<DataTypeFacts>& dataTypes)
 {
     std::ofstream out(path);
     if (!out)
@@ -1930,6 +2292,10 @@ bool WriteCompanion(const std::string& path,
         << "#include <math/MathSchemas.h>\n";
     if (authored)
         out << "#include <authored/AuthoredApiDefinition.h>\n";
+    if (!records.empty())
+        out << "#include <authored/AuthoredDataRead.h>\n";
+    if (!dataTypes.empty())
+        out << "#include <assets/data/DataType.h>\n";
     out << "\n"
         << "static_assert(kComponentCodegenFormatVersion == " << kFormatVersion << ",\n"
         << "              \"generated component metadata predates the headers reading it: \"\n"
@@ -1972,6 +2338,8 @@ bool WriteCompanion(const std::string& path,
     }
     for (const RecordFacts& record : records)
         EmitRecord(out, record, logical);
+    for (const DataTypeFacts& dataType : dataTypes)
+        EmitDataType(out, dataType);
     for (const ProviderFacts& provider : providers)
         EmitProvider(out, provider, logical);
     for (const EventFacts& event : events)
@@ -2002,7 +2370,8 @@ bool WriteIndex(const std::string& path,
 }
 
 // What GenerateRegistration.cmake turns into a module's registration source: one
-// line for each component, and one for each type that declares a verb, query or event.
+// line for each component, one for each type that declares a verb, query or event,
+// and one for each data type.
 bool WriteRegistration(const std::string& path, const std::string& logical, const Visitor& visitor)
 {
     std::ofstream out(path);
@@ -2024,6 +2393,8 @@ bool WriteRegistration(const std::string& path, const std::string& logical, cons
         line("vocabulary", provider.Type);
     for (const EventFacts& event : visitor.Events)
         line("vocabulary", event.Type);
+    for (const DataTypeFacts& dataType : visitor.DataTypes)
+        line("data", dataType.Type);
     return true;
 }
 
@@ -2084,7 +2455,7 @@ public:
         }
         // Declaration order, so output is deterministic.
         Ok = WriteCompanion(gOutput, gLogical, visitor.Components, visitor.Providers,
-                            visitor.Events, visitor.Records)
+                            visitor.Events, visitor.Records, visitor.DataTypes)
              && WriteIndex(gIndex, gLogical, visitor.Components)
              && (gRegistration.empty() || WriteRegistration(gRegistration, gLogical, visitor))
              && (gDepfile.empty() || WriteDepfile(gDepfile, gOutput, context.getSourceManager()));

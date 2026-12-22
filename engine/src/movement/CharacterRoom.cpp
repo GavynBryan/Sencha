@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <span>
 #include <vector>
 
@@ -87,71 +88,68 @@ namespace
         return Vec2d{ std::clamp(at.X, -fitX, fitX), std::clamp(at.Y, -fitY, fitY) };
     }
 
-    // One side of an aperture's edge, in the aperture's plane.
     struct RimSide
     {
-        // Unit, away from the opening.
-        Vec2d Out;
-        // The point of the edge nearest the character.
-        Vec2d Edge;
-        // From the character's centre out to the edge.
-        float Distance = 0.0f;
+        Vec3d Outward; // unit, from the opening over the floor beside it
+        Vec2d NearestEdgePoint;
+        float DistanceToEdge = 0.0f;
     };
 
-    // The places a capsule can stand beside an aperture in a floor.
-    class Rim
+    // Finds where a capsule at `centre` can be stood beside an aperture in a floor.
+    class FloorRimProbe
     {
     public:
-        Rim(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape, const ApertureFrame& frame,
-            const Vec3d& up, const Vec3d& centre, StaticCollisionSource around)
+        FloorRimProbe(const PhysicsWorld& physics, EntityId entity, const CharacterController& shape,
+                      const ApertureFrame& frame, const Vec3d& up, const Vec3d& centre, StaticCollisionSource around)
             : Physics(physics)
             , Entity(entity)
             , Shape(shape)
             , Frame(frame)
             , Up(up)
             , Around(around)
-            , Lateral(ApertureCoordinates(frame, centre))
-            , Lift(frame.Normal * (CapsuleStandOff(shape, frame.Normal, up) + std::max(0.0f, shape.SkinWidth)))
-            , Over(OnPlane(frame, WithinFit(frame, Lateral, shape.Radius)) + Lift)
+            , LocalCentre(ApertureCoordinates(frame, centre))
+            , StandOff(frame.Normal * (CapsuleStandOff(shape, frame.Normal, up) + std::max(0.0f, shape.SkinWidth)))
+            , StartOverOpening(OnPlane(frame, WithinFit(frame, LocalCentre, shape.Radius)) + StandOff)
         {
         }
 
         [[nodiscard]] std::array<RimSide, 4> Sides() const
         {
             const Vec2d half = Frame.HalfExtents;
-            const float alongX = std::clamp(Lateral.X, -half.X, half.X);
-            const float alongY = std::clamp(Lateral.Y, -half.Y, half.Y);
-            return { RimSide{ { 1.0f, 0.0f }, { half.X, alongY }, half.X - Lateral.X },
-                     RimSide{ { -1.0f, 0.0f }, { -half.X, alongY }, half.X + Lateral.X },
-                     RimSide{ { 0.0f, 1.0f }, { alongX, half.Y }, half.Y - Lateral.Y },
-                     RimSide{ { 0.0f, -1.0f }, { alongX, -half.Y }, half.Y + Lateral.Y } };
+            const float alongX = std::clamp(LocalCentre.X, -half.X, half.X);
+            const float alongY = std::clamp(LocalCentre.Y, -half.Y, half.Y);
+            return { SideAt(Frame.Right, { half.X, alongY }), SideAt(-Frame.Right, { -half.X, alongY }),
+                     SideAt(Frame.Up, { alongX, half.Y }), SideAt(-Frame.Up, { alongX, -half.Y }) };
         }
 
-        // The capsule's centre standing `out` past the side's edge.
-        [[nodiscard]] Vec3d PlaceBeside(const RimSide& side, float out) const
+        [[nodiscard]] Vec3d PlaceBeside(const RimSide& side, float distancePastEdge) const
         {
-            return OnPlane(Frame, { side.Edge.X + side.Out.X * out, side.Edge.Y + side.Out.Y * out }) + Lift;
+            return OnPlane(Frame, side.NearestEdgePoint) + side.Outward * distancePastEdge + StandOff;
         }
 
         // Whether the capsule gets there from over the opening without meeting anything, and has floor under it.
-        [[nodiscard]] bool HasRoomAt(const Vec3d& place) const
+        [[nodiscard]] bool CanStandAt(const Vec3d& place) const
         {
             const Vec3d lowered = place - Up * (Shape.SkinWidth + 2.0f * ApertureTolerance::CapsuleRoom);
-            return CharacterReaches(Physics, Entity, Shape, Over, place, Around)
-                && !CharacterHasRoomAt(Physics, Entity, Shape, lowered, Around);
+            const bool hasFloorUnder = !CharacterHasRoomAt(Physics, Entity, Shape, lowered, Around);
+            return hasFloorUnder && CharacterReaches(Physics, Entity, Shape, StartOverOpening, place, Around);
         }
 
     private:
+        [[nodiscard]] RimSide SideAt(const Vec3d& outward, const Vec2d& edge) const
+        {
+            return { outward, edge, std::hypot(edge.X - LocalCentre.X, edge.Y - LocalCentre.Y) };
+        }
+
         const PhysicsWorld& Physics;
         EntityId Entity;
         const CharacterController& Shape;
         const ApertureFrame& Frame;
         Vec3d Up;
         StaticCollisionSource Around;
-        Vec2d Lateral;
-        Vec3d Lift;
-        // The centre standing over the opening, inside where it fits.
-        Vec3d Over;
+        Vec2d LocalCentre;
+        Vec3d StandOff;
+        Vec3d StartOverOpening;
     };
 }
 
@@ -241,15 +239,15 @@ std::optional<Vec3d> NearestRoomOnRim(const PhysicsWorld& physics, EntityId enti
                                       const ApertureFrame& frame, const Vec3d& up, const Vec3d& centre,
                                       StaticCollisionSource around)
 {
-    const Rim rim(physics, entity, shape, frame, up, centre, around);
-    for (const float out : { shape.Radius + ApertureTolerance::ClearHysteresis + ApertureTolerance::CapsuleFit,
-                             ApertureTolerance::ExitSeparation })
+    const FloorRimProbe rim(physics, entity, shape, frame, up, centre, around);
+    const float clearOfOpening = shape.Radius + ApertureTolerance::ClearHysteresis + ApertureTolerance::CapsuleFit;
+    for (const float distancePastEdge : { clearOfOpening, ApertureTolerance::ExitSeparation })
     {
         std::array<Vec3d, 4> places{};
         std::ranges::transform(rim.Sides(), places.begin(),
-                               [&](const RimSide& side) { return rim.PlaceBeside(side, out); });
+                               [&](const RimSide& side) { return rim.PlaceBeside(side, distancePastEdge); });
         NearestFirst(places, centre);
-        const auto found = std::ranges::find_if(places, [&](const Vec3d& place) { return rim.HasRoomAt(place); });
+        const auto found = std::ranges::find_if(places, [&](const Vec3d& place) { return rim.CanStandAt(place); });
         if (found != places.end())
             return *found;
     }
@@ -260,22 +258,23 @@ std::optional<Vec3d> RoomOnRimSteeredFor(const PhysicsWorld& physics, EntityId e
                                          const CharacterController& shape, const ApertureFrame& frame, const Vec3d& up,
                                          const Vec3d& centre, const Vec3d& wishDir, StaticCollisionSource around)
 {
-    // Of a full stick: a side is steered for within sixty degrees, so a diagonal steers for two.
-    constexpr float steered = 0.5f;
-    const float touching = shape.Radius + std::max(0.0f, shape.SkinWidth) + ApertureTolerance::ClearHysteresis;
-    const Rim rim(physics, entity, shape, frame, up, centre, around);
-    std::optional<Vec3d> found;
-    float most = steered;
-    for (const RimSide& side : rim.Sides())
+    // The cosine of sixty degrees at a full stick, so a diagonal steers for two sides.
+    constexpr float leastSteering = 0.5f;
+    const float touchingDistance = shape.Radius + std::max(0.0f, shape.SkinWidth) + ApertureTolerance::ClearHysteresis;
+    const FloorRimProbe rim(physics, entity, shape, frame, up, centre, around);
+    const auto steeringTo = [&](const RimSide& side) { return wishDir.Dot(side.Outward); };
+    std::array<RimSide, 4> sides = rim.Sides();
+    std::ranges::stable_sort(sides, std::greater{}, steeringTo);
+    for (const RimSide& side : sides)
     {
-        const float toward = wishDir.Dot(frame.Right * side.Out.X + frame.Up * side.Out.Y);
-        if (toward < most || side.Distance > touching)
+        if (steeringTo(side) < leastSteering)
+            break;
+        if (side.DistanceToEdge > touchingDistance)
             continue;
+        // At the lip it touched: standing it clear of the opening would show as a jump.
         const Vec3d place = rim.PlaceBeside(side, ApertureTolerance::ExitSeparation);
-        if (!rim.HasRoomAt(place))
-            continue;
-        found = place;
-        most = toward;
+        if (rim.CanStandAt(place))
+            return place;
     }
-    return found;
+    return std::nullopt;
 }

@@ -287,8 +287,10 @@ void CubeDemoGame::OnStart(GameStartupContext&)
 
     World& world = engine.World().Entities();
     world.SetResource(runtimeAssets.Assets.Stores());
-    world.SetResource(AudioSourceRuntime{
-        runtimeAssets.AudioClips.get(), &engine.Audio(), &engine.Captions() });
+    if (runtimeAssets.AudioClips != nullptr)
+        Sounds = std::make_unique<SoundPlayer>(
+            logging, engine.Audio(), *runtimeAssets.AudioClips, runtimeAssets.DataAssets);
+    world.SetResource(AudioSourceRuntime{ .Sounds = Sounds.get(), .Captions = &engine.Captions() });
 
     SceneContext = std::make_unique<SceneSerializationContext>(
         logging,
@@ -471,6 +473,7 @@ void CubeDemoGame::OnShutdown(GameShutdownContext&)
         .SetActive(EntityId{});
     runtime.Entities().SetResource(AssetStoreTable{});
     runtime.Entities().SetResource(AudioSourceRuntime{});
+    Sounds.reset();
 
     Demo = DemoScene{};
     FreeCam = FreeCamera{};

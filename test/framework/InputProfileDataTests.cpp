@@ -21,28 +21,29 @@
 
 namespace
 {
-// Every compiled profile also carries the application shell's context -- the
-// engine's own `ui.*` actions and their default bindings, merged in so a game
+// Every compiled profile also carries the application shell's two contexts --
+// the engine's own `ui.*` actions and their default bindings, merged in so a game
 // does not have to declare backing out of gameplay for itself. These cases are
-// about what an author wrote, so they look past it.
+// about what an author wrote, so they look past them.
+constexpr std::size_t kShellContexts = 2;
 
 [[nodiscard]] std::size_t AuthoredContextCount(const BoundInputProfile& profile)
 {
-    return profile.Contexts.empty() ? 0u : profile.Contexts.size() - 1u;
+    return profile.Contexts.size() < kShellContexts ? 0u : profile.Contexts.size() - kShellContexts;
 }
 
-// Authored contexts keep their relative claim order; the shell sits above them
-// all, so index 0 of the authored set is index 1 of the compiled one.
+// Authored contexts keep their relative claim order; the shell's sit above them
+// all, so index 0 of the authored set is index 2 of the compiled one.
 [[nodiscard]] const InputContextDefinition& AuthoredContext(const BoundInputProfile& profile,
                                                            std::size_t index)
 {
-    return profile.Contexts[index + 1u];
+    return profile.Contexts[index + kShellContexts];
 }
 
 [[nodiscard]] std::size_t AuthoredBindingCount(const BoundInputProfile& profile)
 {
     std::size_t total = 0;
-    for (std::size_t i = 1; i < profile.Contexts.size(); ++i)
+    for (std::size_t i = kShellContexts; i < profile.Contexts.size(); ++i)
         total += profile.Contexts[i].BindingCount;
     return total;
 }
@@ -829,22 +830,26 @@ TEST_F(InputBindFixture, DiagnosticsAreNotConsumedByWhoeverReadsThemFirst)
 // The application shell's vocabulary, merged into every profile
 // ---------------------------------------------------------------------------
 
-TEST_F(InputBindFixture, EveryProfileCarriesTheShellContextAtTheTopOfClaimOrder)
+TEST_F(InputBindFixture, EveryProfileCarriesTheShellContextsAtTheTopOfClaimOrder)
 {
     const InputProfileHandle handle = Publish(kActionSet, kProfile);
     InputBindingCache bindings(Cache);
 
     const BoundInputProfile* bound = bindings.Get(handle);
     ASSERT_NE(bound, nullptr) << DescribeBindErrors(bindings.Status(handle));
-    ASSERT_FALSE(bound->Contexts.empty());
+    ASSERT_GE(bound->Contexts.size(), 2u);
 
     // First in the vector, because a resolve pass claims as it walks: a
-    // gameplay binding on Escape must never take it from the shell.
-    EXPECT_TRUE(bound->Contexts[0].IsShell);
+    // gameplay binding on Escape must never take it from the shell. Back's
+    // context is always live; the menu's only while the shell owns input.
+    EXPECT_EQ(bound->Contexts[0].Shell, InputShellContext::Always);
     EXPECT_EQ(bound->Contexts[0].Name, kShellContextName);
-    EXPECT_EQ(bound->Contexts[0].Priority, kShellContextPriority);
-    for (std::size_t i = 1; i < bound->Contexts.size(); ++i)
-        EXPECT_FALSE(bound->Contexts[i].IsShell) << bound->Contexts[i].Name;
+    EXPECT_EQ(bound->Contexts[0].Priority, kShellBackPriority);
+    EXPECT_EQ(bound->Contexts[1].Shell, InputShellContext::WhileSuspended);
+    EXPECT_EQ(bound->Contexts[1].Name, kShellMenuContextName);
+    EXPECT_EQ(bound->Contexts[1].Priority, kShellMenuPriority);
+    for (std::size_t i = 2; i < bound->Contexts.size(); ++i)
+        EXPECT_EQ(bound->Contexts[i].Shell, InputShellContext::None) << bound->Contexts[i].Name;
 }
 
 TEST_F(InputBindFixture, ShellActionsTakeTheSameDenseIdsInEveryProfile)
@@ -894,7 +899,7 @@ TEST_F(InputBindFixture, AProfileThatRebindsBackKeepsTheEnginesIdAndLosesTheDefa
     // suspended, so a Back left in `gameplay` would go silent the moment the
     // player paused -- with no way to resume.
     const InputContextDefinition& shell = bound->Contexts[0];
-    ASSERT_TRUE(shell.IsShell);
+    ASSERT_EQ(shell.Shell, InputShellContext::Always);
 
     bool escapeBound = false;
     bool pBound = false;
@@ -911,8 +916,8 @@ TEST_F(InputBindFixture, AProfileThatRebindsBackKeepsTheEnginesIdAndLosesTheDefa
     EXPECT_TRUE(pBound) << "the authored rebinding did not reach the shell context";
     EXPECT_FALSE(escapeBound) << "the default key still works after a rebind";
 
-    // The action it did not rebind keeps its default.
-    EXPECT_GT(shell.BindingCount, 1u);
+    // The actions it did not rebind keep their defaults.
+    EXPECT_EQ(bound->Contexts[1].BindingCount, ShellDefaultBindings().size() - 2);
 }
 
 TEST_F(InputDataFixture, AReservedNameThatIsNotAShellActionFailsTheActionSet)
@@ -956,10 +961,11 @@ TEST(ShellOnlyProfile, AGameWithNoInputContentStillResolvesTheShell)
     BoundInputProfile profile;
     BuildShellOnlyProfile(actions, profile);
 
-    ASSERT_EQ(profile.Contexts.size(), 1u);
-    EXPECT_TRUE(profile.Contexts[0].IsShell);
+    ASSERT_EQ(profile.Contexts.size(), 2u);
+    EXPECT_EQ(profile.Contexts[0].Shell, InputShellContext::Always);
+    EXPECT_EQ(profile.Contexts[1].Shell, InputShellContext::WhileSuspended);
     EXPECT_EQ(profile.ActionCount(), ShellActionDefinitions().size());
     EXPECT_EQ(InputActionRegistry::IndexOf(actions.Find("ui.back")),
               static_cast<std::size_t>(ShellAction::Back));
-    EXPECT_EQ(profile.Contexts[0].BindingCount, ShellDefaultBindings().size());
+    EXPECT_EQ(profile.Contexts[0].BindingCount + profile.Contexts[1].BindingCount, ShellDefaultBindings().size());
 }

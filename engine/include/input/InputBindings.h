@@ -125,6 +125,19 @@ struct InputBinding
 // active context that binds a control gets it, and lower contexts see that
 // control as absent. Priorities are unique within a profile so the order never
 // depends on authoring accident.
+// Whether a context is one the engine builds for its shell, and when it resolves.
+enum class InputShellContext : std::uint8_t
+{
+    // An authored context: live while leased, silent while the shell has input
+    // suspended.
+    None,
+    // The shell's Back: live whatever happens, so a pause can always be undone.
+    Always,
+    // The shell's Accept and directions: live only while the shell has input
+    // suspended, so the controls a game binds for play stay the game's.
+    WhileSuspended,
+};
+
 struct InputContextDefinition
 {
     std::string Name;
@@ -132,15 +145,12 @@ struct InputContextDefinition
     std::uint32_t FirstBinding = 0;
     std::uint32_t BindingCount = 0;
 
-    // Whether this context keeps resolving while the application shell has
-    // suspended input. True only for the engine's own shell context, and set
-    // only where that context is built -- there is no authored key for it.
-    //
-    // Deliberately not authorable: an authored opt-out is an easy way for a
-    // gameplay context to keep firing behind a menu, and the one case it would
-    // serve is the case the engine already knows about. A second genuine
-    // consumer (a spectator or debug scheme) earns the seam then, not now.
-    bool IsShell = false;
+    // Set only where the engine builds its shell contexts -- there is no
+    // authored key for it. Deliberately not authorable: an authored opt-out is
+    // an easy way for a gameplay context to keep firing behind a menu, and the
+    // one case it would serve is the case the engine already knows about. A
+    // second genuine consumer (a spectator or debug scheme) earns the seam then.
+    InputShellContext Shell = InputShellContext::None;
 };
 
 struct BoundInputProfile

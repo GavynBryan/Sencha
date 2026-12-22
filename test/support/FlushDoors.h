@@ -19,6 +19,7 @@
 namespace linked_zones
 {
     inline constexpr LinkId kFlushDoor{ 0xe1 };
+    inline constexpr float kHallDoorX = 40.0f;
     inline const EntityId kRoomWall{ 51, 1 };
     inline const EntityId kHallWall{ 52, 1 };
     inline const Vec3d kIntoTheRoomDoor(0.0f, 0.0f, 1.0f);
@@ -27,12 +28,12 @@ namespace linked_zones
     struct FlushDoors
     {
         explicit FlushDoors(std::uint32_t directions = DockDirectionBoth)
-            : Links{ MakeResolvedLink(kFlushDoor, At(Vec3d::Zero()), At(Vec3d(40.0f, 0.0f, 0.0f), 90.0f),
+            : Links{ MakeResolvedLink(kFlushDoor, At(Vec3d::Zero()), At(Vec3d(kHallDoorX, 0.0f, 0.0f), 90.0f),
                                       Vec2d{ 1.0f, 2.0f }, directions) }
         {
             Physics.SetShapeCache(&Shapes);
             Box(kRoomWall, Vec3d(0.0f, 0.0f, 0.25f), Vec3d(6.0f, 4.0f, 0.25f));
-            Box(kHallWall, Vec3d(40.25f, 0.0f, 0.0f), Vec3d(0.25f, 4.0f, 6.0f));
+            Box(kHallWall, Vec3d(kHallDoorX + 0.25f, 0.0f, 0.0f), Vec3d(0.25f, 4.0f, 6.0f));
         }
 
         PhysicsBodyId Box(EntityId entity, const Vec3d& centre, const Vec3d& half)

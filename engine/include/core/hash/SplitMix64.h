@@ -13,3 +13,9 @@
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
     return z ^ (z >> 31);
 }
+
+// Advances `state` and returns a value from 0 up to but not including 1.
+[[nodiscard]] constexpr float SplitMix64Unit(std::uint64_t& state) noexcept
+{
+    return static_cast<float>(SplitMix64(state) >> 40) * (1.0f / 16777216.0f);
+}

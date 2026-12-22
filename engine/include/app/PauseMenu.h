@@ -6,6 +6,7 @@
 #include <authored/VerbBindingSet.h>
 #include <authored/VerbDispatcher.h>
 #include <ecs/EntityId.h>
+#include <input/InputActionState.h>
 #include <ui/UiScreenDesc.h>
 #include <ui/UiScreenHandle.h>
 #include <ui/UiSurface.h>
@@ -123,6 +124,12 @@ public:
     // What the last drained activation resolved to, for a headless test and for
     // a diagnostic surface. Absent when the entry ran a native handler.
     [[nodiscard]] VerbAdmission LastAuthoredAdmission() const { return LastAdmission; }
+
+    // Moves focus on the top page, or activates what has focus, for each of the
+    // shell's Accept and direction actions fired this frame. Those resolve only
+    // while the shell owns input, so outside a menu the keys stay the game's.
+    // Once a frame, before Update.
+    void Navigate(const InputActionView& actions);
 
     // Once a frame, before the UI service's own update, so that what a page
     // asked for this frame shows in it.

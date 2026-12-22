@@ -76,6 +76,10 @@ public:
     // Ending an invalid or already-ended caption is a no-op, mirroring
     // AudioService::Stop — double-end must stay safe under zone churn.
     void EndCaption(CaptionId id);
+
+    // For one voice that no longer needs its caption. Merged captions are shared, so it ends
+    // only when no other voice still holds it.
+    void ReleaseCaption(CaptionId id, VoiceId voice);
     [[nodiscard]] bool IsActive(CaptionId id) const;
 
     // -- Per-frame update -------------------------------------------------------
@@ -116,12 +120,23 @@ private:
         bool MergeDuplicates = true;
     };
 
+    struct Holder
+    {
+        VoiceId Voice;
+        CaptionSource Source;
+    };
+
     struct Slot
     {
         bool InUse = false;
         uint32_t Generation = 1;
         ActiveCaption Data;
+        std::vector<Holder> Holders; // every voice it is shown for, latest last; none when timed
     };
+
+    static void Hold(Slot& slot, VoiceId voice, const CaptionSource& source);
+    // Shows it for the latest voice left, or retires it.
+    void ShowForLatestHolder(uint32_t index);
 
     Logger& Log;
     CaptionSettings ActiveSettings;

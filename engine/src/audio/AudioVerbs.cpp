@@ -1,60 +1,53 @@
 #include <audio/AudioVerbs.h>
 
-#include <audio/AudioClipCache.h>
-#include <audio/AudioService.h>
 #include <audio/AudioSourceRuntime.h>
+#include <core/assets/AssetRef.h>
 #include <ecs/World.h>
 
 #include <algorithm>
-#include <memory>
 #include <utility>
 
 AudioOperations::~AudioOperations()
 {
-    if (const AudioSourceRuntime* runtime = Entities->TryGetResource<AudioSourceRuntime>();
-        runtime != nullptr && runtime->Audio != nullptr)
+    if (SoundPlayer* sounds = Sounds())
         for (const auto& [owner, voice] : Loops)
-            runtime->Audio->Stop(voice);
+            sounds->Stop(voice);
 }
 
-VoiceId AudioOperations::Start(const AssetRef& clip, float gain, std::string_view bus, bool looping,
-                               VerbAdmission& admission)
+SoundPlayer* AudioOperations::Sounds() const
 {
     const AudioSourceRuntime* runtime = Entities->TryGetResource<AudioSourceRuntime>();
-    if (runtime == nullptr || runtime->Audio == nullptr || runtime->Clips == nullptr)
+    return runtime != nullptr ? runtime->Sounds : nullptr;
+}
+
+VoiceId AudioOperations::Start(AuthoredDataRef sound, const SoundStart& start, VerbAdmission& admission)
+{
+    SoundPlayer* sounds = Sounds();
+    if (sounds == nullptr)
     {
         admission = VerbAdmission::Unavailable;
         return {};
     }
-    const AudioClipHandle handle = runtime->Clips->Find(clip.Path);
-    std::shared_ptr<const AudioClip> loaded = runtime->Clips->Share(handle);
-    if (loaded == nullptr)
-    {
-        admission = VerbAdmission::Refused;
-        return {};
-    }
-    PlayParams params;
-    params.Bus = bus;
-    params.Gain = gain;
-    params.Looping = looping;
-    const VoiceId voice = runtime->Audio->Play(AudioClipKey{ SlotIndex(handle) }, std::move(loaded), params);
+    const VoiceId voice = sounds->Play(*Entities, sound.Reference->Path, start);
     admission = voice.IsValid() ? VerbAdmission::Accepted : VerbAdmission::Refused;
     return voice;
 }
 
-VerbAdmission AudioOperations::Play(const AssetRef& clip, float gain, std::string_view bus)
+VerbAdmission AudioOperations::Play(AuthoredDataRef sound, std::optional<EntityId> target, std::optional<Vec3d> point,
+                                    float gain)
 {
     VerbAdmission admission = VerbAdmission::Accepted;
-    (void)Start(clip, gain, bus, false, admission);
+    (void)Start(sound, { .Gain = gain, .Target = target.value_or(EntityId{}), .Point = point }, admission);
     return admission;
 }
 
-VerbAdmission AudioOperations::Loop(const VerbInvocation& invocation, const AssetRef& clip, float gain,
-                                    std::string_view bus)
+VerbAdmission AudioOperations::Loop(const VerbInvocation& invocation, AuthoredDataRef sound,
+                                    std::optional<EntityId> target, std::optional<Vec3d> point, float gain)
 {
     Sweep();
     VerbAdmission admission = VerbAdmission::Accepted;
-    const VoiceId voice = Start(clip, gain, bus, true, admission);
+    const VoiceId voice = Start(
+        sound, { .Gain = gain, .Looping = true, .Target = target.value_or(EntityId{}), .Point = point }, admission);
     if (admission == VerbAdmission::Accepted)
         Loops.emplace_back(invocation.Owner, voice);
     return admission;
@@ -63,12 +56,12 @@ VerbAdmission AudioOperations::Loop(const VerbInvocation& invocation, const Asse
 VerbAdmission AudioOperations::EndLoop(const VerbInvocation& invocation)
 {
     Sweep();
-    const AudioSourceRuntime* runtime = Entities->TryGetResource<AudioSourceRuntime>();
+    SoundPlayer* sounds = Sounds();
     std::erase_if(Loops, [&](const std::pair<LeaseOwner, VoiceId>& loop) {
         if (loop.first != invocation.Owner)
             return false;
-        if (runtime != nullptr && runtime->Audio != nullptr)
-            runtime->Audio->Stop(loop.second);
+        if (sounds != nullptr)
+            sounds->Stop(loop.second);
         return true;
     });
     return VerbAdmission::Accepted;
@@ -76,12 +69,12 @@ VerbAdmission AudioOperations::EndLoop(const VerbInvocation& invocation)
 
 void AudioOperations::Sweep()
 {
-    const AudioSourceRuntime* runtime = Entities->TryGetResource<AudioSourceRuntime>();
+    SoundPlayer* sounds = Sounds();
     std::erase_if(Loops, [&](const std::pair<LeaseOwner, VoiceId>& loop) {
         if (Entities->IsAlive(loop.first.Entity))
             return false;
-        if (runtime != nullptr && runtime->Audio != nullptr)
-            runtime->Audio->Stop(loop.second);
+        if (sounds != nullptr)
+            sounds->Stop(loop.second);
         return true;
     });
 }

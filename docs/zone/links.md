@@ -954,7 +954,8 @@ character's up (`ApertureFacesUp`). What a floor needs past a wall:
   an opening in a floor and not stood since (`LinkCrossing::FellThrough`), whose
   foot reaches the plane while it touches a side of the opening it steers for
   (`RoomOnRimSteeredFor`: within sixty degrees, at half a stick or more). It stands
-  at that edge with no velocity, which ends the fall. It keeps falling when it does
+  at that edge with no velocity. Being stood on a rim, this way or because the link
+  refused it, ends the fall. It keeps falling when it does
   not steer, or when that side has no room; it is never put on another side. The
   first fall into an opening is never caught, so a jump into one keeps its speed,
   and so does one that rises out of a floor and sinks back in. The fact is sent to

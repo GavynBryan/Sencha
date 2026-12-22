@@ -26,7 +26,6 @@
 #include <cmath>
 #include <numbers>
 #include <optional>
-#include <span>
 
 namespace
 {
@@ -113,11 +112,12 @@ Transform3f LeanedBoom(const Vec3d& pivot, const AimAngles& upright, const BoomL
 
 SpringArmReach BoomReach(const Transform3f& boom, float distance, const Vec3d& sightStart)
 {
-    const Vec3d back = boom.Rotation.RotateVector(Vec3d::Backward());
-    const Vec3d along = boom.Position + back * distance - sightStart;
-    const float length = along.Magnitude();
+    const Vec3d backward = boom.Rotation.RotateVector(Vec3d::Backward());
+    const Vec3d eye = boom.Position + backward * distance;
+    const Vec3d toEye = eye - sightStart;
+    const float length = toEye.Magnitude();
     return { .Origin = sightStart,
-             .Direction = length > 0.0f ? along / length : back,
+             .Direction = length > 0.0f ? toEye / length : backward,
              .Length = length,
              .Rotation = boom.Rotation,
              .Shape = CollisionShape::MakeSphere(kEyeRadius),
@@ -162,6 +162,8 @@ SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, Orb
 
 void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
 {
+    if (Physics == nullptr)
+        return;
     World& world = ctx.Entities;
     OrbitCameraState* orbit = world.TryGetResource<OrbitCameraState>();
     if (orbit == nullptr)
@@ -184,7 +186,7 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
     if (subject != Body)
     {
         Body = subject;
-        Boom.Reset();
+        Arm.Reset();
         if (!Camera.IsValid() && Body.IsValid())
         {
             // The game's own camera, in the persistent partition so it outlives
@@ -201,8 +203,7 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
             Log->Info("orbit camera following the player's body");
     }
 
-    if (!Body.IsValid() || !world.IsAlive(Body) || !Camera.IsValid() || !world.IsAlive(Camera)
-        || Physics == nullptr)
+    if (!Body.IsValid() || !world.IsAlive(Body) || !Camera.IsValid() || !world.IsAlive(Camera))
         return;
     LocalTransform* transform = world.TryGet<LocalTransform>(Camera);
     if (transform == nullptr)
@@ -211,12 +212,11 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
     FollowRelocations(*orbit, world, Body);
     const CameraEffectClock now = CameraEffectClock::At(ctx.Runtime.GetSimulationClock(), ctx.Presentation.Alpha);
     // The engine's presentation runs a righting for this camera too; with no parent it never leans there.
-    SpringArmReach boom = OrbitReach(world, *orbit, Righting, Body, Camera, now);
-    boom.Filter.IgnoreEntities = std::span(&Body, 1);
+    const SpringArmReach reach = OrbitReach(world, *orbit, Righting, Body, Camera, now);
     const PhysicsQueries queries(*Physics);
     const SpringArmEnd eye =
-        Boom.Extend(queries, ActiveLinksOf(world), LocalCollision, boom, static_cast<float>(ctx.WallDeltaSeconds));
+        Arm.Extend(queries, ActiveLinksOf(world), LocalCollision, reach, static_cast<float>(ctx.WallDeltaSeconds));
     transform->Value.Position = eye.Position;
     transform->Value.Rotation = eye.Rotation;
-    KeepEyeClearOfFluid(world, queries, Camera, eye.Position, boom.Origin);
+    KeepEyeClearOfFluid(world, queries, Camera, eye.Position, reach.Origin);
 }

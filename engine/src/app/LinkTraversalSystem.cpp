@@ -252,7 +252,7 @@ void LinkTraversalSystem::CrossRecordedSweeps()
     // After Drive, outside its query: a crossing relocates. Nothing a crossing does records a sweep.
     for (const CharacterSweep& sweep : Host.Movers->RecordedSweeps())
     {
-        const MovementIntent* intent = std::as_const(Entities).TryGet<MovementIntent>(sweep.Entity);
+        const MovementIntent* intent = std::as_const(Entities).TryGetIfRegistered<MovementIntent>(sweep.Entity);
         AdvanceLinkCrossing(Entities, Host.Movers, sweep.Entity, sweep.From, sweep.To, {},
                             intent != nullptr ? intent->WishDir : Vec3d::Zero());
     }
