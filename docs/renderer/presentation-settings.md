@@ -33,7 +33,7 @@ off with `"enabled": false`; neither repeats the other values.
 0 blowing toward +Z and 90 toward +X, horizontal only. An emitter's own `wind` setting says how
 strongly it is carried (`docs/particles/runtime.md`, "Wind and turbulence"). It is cosmetic:
 nothing in the simulation reads it. One schema,
-`PresentationSettingsSchema()`, validates every layer, and Kyusu builds its rows from it: an
+`DataTypeSchema<PresentationSettingsLayer>()` (the layer is a `SENCHA_DATA_TYPE`), validates every layer, and Kyusu builds its rows from it: an
 inherited row shows the value in force and the layer that sets it, and emptying a row (or
 choosing Inherit) gives the field back to the layer below.
 

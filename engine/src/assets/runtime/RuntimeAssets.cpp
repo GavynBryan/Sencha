@@ -127,9 +127,9 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterCuePresentationData(DataTypes, DataSchemas);
     RegisterItemDefinitionData(DataTypes, DataSchemas);
     RegisterEquipmentLayoutData(DataTypes, DataSchemas);
-    RegisterCameraShakeData(DataTypes, DataSchemas);
+    (void)RegisterDataType<CameraShakeProfile>(DataTypes, DataSchemas);
     RegisterParticleEffectData(DataTypes, DataSchemas);
-    RegisterPresentationSettingsData(DataTypes, DataSchemas);
+    (void)RegisterDataType<PresentationSettingsLayer>(DataTypes, DataSchemas);
     RegisterCandidateEvaluationData(DataTypes, DataSchemas, CandidateOperations);
     RegisterSelectionTableData(DataTypes, DataSchemas);
     RegisterEffectReactionProfileData(DataTypes, DataSchemas);

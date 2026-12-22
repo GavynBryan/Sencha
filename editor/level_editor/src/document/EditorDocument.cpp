@@ -483,7 +483,7 @@ bool EditorDocument::LoadFromSceneText(std::string_view text, std::string* error
 
     Presentation = {};
     if (const Json5Value* presentation = parsed->Settings.Find("presentation"))
-        if (std::string invalid; !ReadPresentationSettingsLayer(Json5ToJson(*presentation), Presentation, invalid))
+        if (std::string invalid; !ReadDataType(Json5ToJson(*presentation), Presentation, invalid, nullptr, "$"))
             return fail("settings.presentation: " + invalid);
 
     std::string invalid;

@@ -400,7 +400,6 @@
 19	engine/src/authored/VerbBindingData.cpp	ParseVerbBindingArgument
 38	engine/src/authored/VerbDispatcher.cpp	VerbDispatcher::Dispatch
 16	engine/src/authored/VerbRegistry.cpp	VerbCatalogTraits::Validate
-21	engine/src/camera/CameraShakeProfile.cpp	CompileCameraShakeProfile
 17	engine/src/core/assets/AssetKindRegistry.cpp	AssetKindRegistry::Register
 22	engine/src/core/assets/AssetRegistry.cpp	RegisterCookedAssets
 23	engine/src/core/composition/Composition.cpp	CompositionLogicalPath
