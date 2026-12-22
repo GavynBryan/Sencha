@@ -3555,7 +3555,7 @@ losing `VertexWordCount`, `VertexName`, `FragmentWordCount` and `FragmentName`. 
 `AttachmentFormatKey`, and `ImmediateBytePipeline` holds the names of its two pipelines. No save, scene, wire or
 cooked format changes.
 
-## v177
+## v178
 
 The lean of a view after a tilted crossing is the lean of any drawn pose. `world/transform/PoseLean.h` is new and
 takes these from `camera/CameraRightingState.h`: `ViewLean` as `PoseLean`; `RigCrossing` as `BodyCrossing`, with
