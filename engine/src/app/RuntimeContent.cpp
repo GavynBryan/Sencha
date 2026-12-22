@@ -157,7 +157,7 @@ void RuntimeContent::Publish(World& world)
     world.SetResource(assets.Assets.Stores());
     if (assets.AudioClips != nullptr)
         Sounds = std::make_unique<SoundPlayer>(Host.Logging(), Host.Audio(), *assets.AudioClips, assets.DataAssets);
-    Mix = std::make_unique<MixFader>(Host.Audio(), assets.DataAssets);
+    Mix = std::make_unique<MixFader>(Host.Logging(), Host.Audio(), assets.DataAssets);
     world.SetResource(AudioSourceRuntime{ .Sounds = Sounds.get(), .Captions = &Host.Captions(), .Mix = Mix.get() });
     world.SetResource(AnimRigBindings{ &assets.DataAssets, &assets.AnimationClips, &assets.Skeletons });
 

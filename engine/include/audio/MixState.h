@@ -37,7 +37,12 @@ MixState
     SENCHA_UNITS("s") SENCHA_MIN(0) SENCHA_OPTIONAL
     float FadeInSeconds = 0.25f;
 
-    SENCHA_FIELD("fade_out") SENCHA_LABEL("Fade out") SENCHA_TOOLTIP("Once nothing holds it. Zero is at once.")
+    SENCHA_FIELD("linger") SENCHA_LABEL("Linger")
+    SENCHA_TOOLTIP("Stays this long once nothing holds it, then fades out. Covers the pauses in a conversation.")
+    SENCHA_UNITS("s") SENCHA_MIN(0) SENCHA_OPTIONAL
+    float LingerSeconds = 0.0f;
+
+    SENCHA_FIELD("fade_out") SENCHA_LABEL("Fade out") SENCHA_TOOLTIP("Zero is at once.")
     SENCHA_UNITS("s") SENCHA_MIN(0) SENCHA_OPTIONAL
     float FadeOutSeconds = 1.0f;
 

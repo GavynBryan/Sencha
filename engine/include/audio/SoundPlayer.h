@@ -75,7 +75,7 @@ private:
         VoiceId Voice{};
         DataAssetHandle Sound{};
         std::optional<DistanceFalloff> Falloff{};
-        DataAssetHandle MixState{};
+        DataAssetHandle HeldMixState{};
         EntityId Target{};
         std::optional<Vec3d> LastPlace{};
         float Gain = 1.0f; // before distance

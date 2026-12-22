@@ -165,8 +165,8 @@ bool SoundPlayer::IsInReach(VoiceId voice) const
 void SoundPlayer::AppendMixStates(std::vector<DataAssetHandle>& held) const
 {
     for (const PlayingSound& playing : Playing)
-        if (playing.InReach && playing.MixState.IsValid() && IsPlaying(playing.Voice))
-            held.push_back(playing.MixState);
+        if (playing.InReach && playing.HeldMixState.IsValid() && IsPlaying(playing.Voice))
+            held.push_back(playing.HeldMixState);
 }
 
 float SoundPlayer::LongestSeconds(DataAssetHandle sound) const
@@ -213,7 +213,7 @@ void SoundPlayer::FollowDefinition(const SoundDefinition& definition, PlayingSou
 {
     playing.Falloff = definition.Falloff;
     playing.OnActorTime = definition.OnActorTime;
-    playing.MixState = definition.MixState.empty() ? DataAssetHandle{} : Definitions.Find(definition.MixState);
+    playing.HeldMixState = definition.HeldMixState.empty() ? DataAssetHandle{} : Definitions.Find(definition.HeldMixState);
 }
 
 void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const

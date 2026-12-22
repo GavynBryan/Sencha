@@ -31,7 +31,7 @@ struct SoundTestContent
     explicit SoundTestContent(const EngineAudioConfig& config = Bus("Sfx", 8))
         : Audio(Logging, WithDummyDevice(config))
         , Sounds(Logging, Audio, Clips, Definitions)
-        , Mix(Audio, Definitions)
+        , Mix(Logging, Audio, Definitions)
     {
     }
 

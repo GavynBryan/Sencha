@@ -92,7 +92,7 @@ SoundDefinition
     SENCHA_FIELD("mix_state") SENCHA_LABEL("Mix state")
     SENCHA_TOOLTIP("In force while it plays within reach. For speech, one that makes music and effects quieter.")
     SENCHA_DATA_ASSET(kMixStateType) SENCHA_OPTIONAL
-    std::string MixState{};
+    std::string HeldMixState{};
 
     // Refuses no variations, too many, or none that could be picked.
     static std::string Finish(SoundDefinition& sound);

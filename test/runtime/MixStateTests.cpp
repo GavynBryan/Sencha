@@ -2,10 +2,13 @@
 
 #include "SoundTestContent.h"
 
+#include <app/GameContexts.h>
 #include <audio/AudioSystem.h>
 #include <audio/AudioVerbs.h>
 #include <audio/MixStateHolds.h>
 #include <ecs/StoragePartitionSet.h>
+#include <render/PresentationLifetimeSystem.h>
+#include <runtime/RuntimeFrameLoop.h>
 
 #include <gtest/gtest.h>
 
@@ -32,8 +35,18 @@ struct MixWorld : SoundTestContent
         Publish(Entities);
     }
 
-    void Frame(double seconds) { System.Update(&Audio, Entities, StoragePartitionSet{}, 0.0, seconds); }
+    void Frame(double seconds)
+    {
+        const StoragePartitionSet partitions;
+        FrameUpdateContext ctx{ .Config = Config, .Runtime = Runtime, .Input = Input, .WallDeltaSeconds = seconds,
+                                .Presentation = {}, .Entities = Entities, .Partitions = partitions };
+        PresentationLifetimeSystem{}.FrameUpdate(ctx);
+        System.Update(&Audio, Entities, partitions, 0.0, seconds);
+    }
 
+    EngineConfig Config;
+    RuntimeFrameLoop Runtime;
+    InputFrame Input;
     World Entities;
     AudioSystem System;
 };
@@ -54,6 +67,33 @@ TEST(MixFader, FadesInOverItsTimeAndOutOverItsOwn)
     EXPECT_FLOAT_EQ(gainAfter({}, 1.0), 0.75f);
     EXPECT_FLOAT_EQ(gainAfter({}, 1.0), 1.0f);
     EXPECT_TRUE(content.Mix.Changes().empty()) << "and is then out of the way";
+}
+
+TEST(MixFader, ItLingersInFullAndThenFadesWithoutLosingTime)
+{
+    SoundTestContent content{ SoundTestContent::NoDevice() };
+    const std::array held{ content.AddMixState(
+        "speech", R"({ "changes": [ { "bus": "Music", "gain": 0 } ], "fade_in": 0, "linger": 1, "fade_out": 2 })") };
+    const auto gainAfter = [&](std::span<const DataAssetHandle> states, double seconds) {
+        content.Mix.Update(states, seconds);
+        return content.Mix.Changes()[0].Gain;
+    };
+    EXPECT_FLOAT_EQ(gainAfter(held, 0.1), 0.0f);
+    EXPECT_FLOAT_EQ(gainAfter({}, 0.75), 0.0f);
+    EXPECT_FLOAT_EQ(gainAfter(held, 0.1), 0.0f);
+    EXPECT_FLOAT_EQ(gainAfter({}, 0.75), 0.0f) << "each hold starts it again";
+    EXPECT_FLOAT_EQ(gainAfter({}, 0.75), 0.25f) << "half a second past the end of it";
+    EXPECT_FLOAT_EQ(gainAfter({}, 0.5), 0.5f);
+}
+
+TEST(MixFader, TheLowPassMovesByRatio)
+{
+    SoundTestContent content{ SoundTestContent::NoDevice() };
+    const std::array held{ content.AddMixState(
+        "water", R"({ "changes": [ { "bus": "Music", "low_pass": 800 } ], "fade_in": 1 })") };
+    content.Mix.Update(held, 0.5);
+    ASSERT_EQ(content.Mix.Changes().size(), 1u);
+    EXPECT_NEAR(content.Mix.Changes()[0].LowPassHz, 4000.0f, 1.0f) << "as far below 20000 as it is above 800";
 }
 
 TEST(MixFader, WithNoFadeItIsAtOnce)
@@ -96,10 +136,14 @@ TEST(AudioServiceMix, ChangesToOneBusMultiplyAndTheLowestLowPassWinsInEitherOrde
         GTEST_SKIP() << "no audio backend";
     const VoiceId music = scene.Audio.Play(AudioClipKey{ 1 }, std::make_shared<const AudioClip>(scene.MakeClip()),
                                            { .Bus = "Music", .Looping = true });
-    const BusChange muffled{ .Bus = "Music", .LowPassHz = 800.0f };
-    const BusChange silent{ .Bus = "Music", .Gain = 0.0f, .LowPassHz = 2000.0f };
+    const BusChange muffled{ .Bus = "Music", .Gain = 0.02f, .LowPassHz = 800.0f };
+    // Either alone is still heard; a thousandth is where silence begins.
+    const BusChange faint{ .Bus = "Music", .Gain = 0.02f, .LowPassHz = 2000.0f };
+    scene.Audio.SetBusChanges(std::array{ faint });
+    scene.Audio.Tick();
+    ASSERT_TRUE(scene.Audio.IsHeard(music));
     const BusChange lost{ .Bus = "Nowhere", .Gain = 0.0f };
-    for (const std::array<BusChange, 3>& changes : { std::array{ muffled, silent, lost }, std::array{ lost, silent, muffled } })
+    for (const std::array<BusChange, 3>& changes : { std::array{ muffled, faint, lost }, std::array{ lost, faint, muffled } })
     {
         scene.Audio.SetBusChanges(changes);
         scene.Audio.Tick();
@@ -155,7 +199,6 @@ TEST(AudioVerbs, AMixLastsAsLongAsTheLeaseAndNoLongerThanItsHolder)
     VerbInvocation second;
     second.Owner.Entity = scene.Entities.CreateEntity();
     const auto inForce = [&] {
-        SweepMixStateHolders(scene.Entities);
         scene.Frame(0.1);
         return !scene.Mix.Changes().empty();
     };
@@ -168,4 +211,35 @@ TEST(AudioVerbs, AMixLastsAsLongAsTheLeaseAndNoLongerThanItsHolder)
     EXPECT_TRUE(inForce()) << "the other still holds it";
     scene.Entities.DestroyEntity(second.Owner.Entity);
     EXPECT_FALSE(inForce());
+}
+
+TEST(MixStates, WhatHeldThemAndWhatFadedThemLeaveNothingBehind)
+{
+    MixWorld scene;
+    if (!scene.Sounds.CanPlay())
+        GTEST_SKIP() << "no audio backend";
+    const DataAssetHandle muffled = scene.AddMixState(
+        "muffled", R"({ "changes": [ { "bus": "Music", "low_pass": 800 } ], "fade_in": 0, "fade_out": 0 })");
+    const AssetRef state{ .Type = AssetType::Data, .Path = "asset://mix/muffled.sdata" };
+    {
+        AudioOperations audio(scene.Entities);
+        VerbInvocation held;
+        held.Owner.Entity = scene.Entities.CreateEntity();
+        ASSERT_EQ(audio.HoldMix(held, { &state }), VerbAdmission::Accepted);
+        scene.Frame(0.1);
+        ASSERT_FALSE(scene.Mix.Changes().empty());
+    }
+    scene.Frame(0.1);
+    EXPECT_TRUE(scene.Mix.Changes().empty()) << "the lease provider has gone";
+
+    const VoiceId music = scene.Audio.Play(AudioClipKey{ 1 }, std::make_shared<const AudioClip>(scene.MakeClip()),
+                                           { .Bus = "Music", .Looping = true });
+    {
+        MixFader other(scene.Logging, scene.Audio, scene.Definitions);
+        other.Update(std::array{ muffled }, 0.1);
+        scene.Audio.Tick();
+        ASSERT_NEAR(scene.Audio.GetLowPassHz(music), 800.0f, 0.1f);
+    }
+    scene.Audio.Tick();
+    EXPECT_FLOAT_EQ(scene.Audio.GetLowPassHz(music), kUnfilteredHz);
 }
