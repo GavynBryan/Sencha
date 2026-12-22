@@ -129,7 +129,7 @@ DataSchema MakeSchema()
 {
     DataFieldSchema cue = MakeDataField(DataFieldKind::Record, "cue", "Cue");
     cue.Children.push_back(MakeDataField(DataFieldKind::StableKey, "key", "Key"));
-    cue.Children.push_back(MakeDataField(DataFieldKind::GameplayTag, "cue", "Cue", "The cue an ability makes."));
+    cue.Children.push_back(MakeDataField(DataFieldKind::GameplayTag, "cue", "Cue", "The cue this presents."));
     DataFieldSchema once = Field(DataFieldKind::Array, "once", "Once", "Cosmetic verbs run for each occurrence.");
     once.Children.push_back(Field(DataFieldKind::Record, "verb", "Verb"));
     DataFieldSchema surfaceRow = Field(DataFieldKind::Record, "row", "Surface");
@@ -152,7 +152,7 @@ DataSchema MakeSchema()
     DataSchema schema;
     schema.TypeName = std::string(kCuePresentationType);
     schema.DisplayName = "Cue presentation";
-    schema.Description = "How each cue an ability makes is presented: sounds, reactions, and whatever a game registers.";
+    schema.Description = "How each cue is presented: sounds, reactions, and whatever a game registers.";
     schema.AllowUnknownFields = true;
     schema.Root.Kind = DataFieldKind::Record;
     schema.Root.Children = { std::move(cues) };

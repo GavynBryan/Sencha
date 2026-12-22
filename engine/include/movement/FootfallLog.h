@@ -18,15 +18,15 @@ struct Footfall
 {
     EntityId Entity{};
     FootfallCause Cause = FootfallCause::Step;
-    // Metres per second: across the ground for a step, into it for a landing.
+    // Metres per second in the character's own time: across the ground for a step, into it for a landing.
     float Speed = 0.0f;
     Vec3d Point = Vec3d::Zero();
     Vec3d Normal = Vec3d::Up();
     GameplayTagId SurfaceKind{};
 };
 
-// The footfalls of the last tick simulated, as a World resource. FootfallSystem alone writes it, once
-// a tick after every character has moved, so fixed logic reads the tick before.
+// The footfalls of one tick, as a World resource. FootfallSystem alone writes it, once every character has
+// moved. Fixed logic runs before that, and so reads the previous tick's.
 struct FootfallLog
 {
     std::vector<Footfall> Rows;

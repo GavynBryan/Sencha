@@ -20,7 +20,7 @@ class World;
 class CuePresenter
 {
 public:
-    // `physics` tells what an occurrence that does not say its surface happened on.
+    // `physics` finds the surface of an occurrence that has no SurfaceKind; without it, there is none.
     CuePresenter(const World& world, const CuePresentationLibrary& library, VerbDispatcher& verbs, std::uint64_t tick,
                  const PhysicsWorld* physics = nullptr)
         : Entities(world)

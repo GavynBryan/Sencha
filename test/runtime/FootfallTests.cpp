@@ -22,14 +22,20 @@ namespace
 constexpr float kDt = 1.0f / 60.0f;
 const Vec3d kGround{ 1.0f, 2.0f, 3.0f };
 
-SupportState OnGround(GameplayTagId kind = {})
+SupportState OnGround(GameplayTagId kind = {}, float arrivalSpeed = 0.0f)
 {
     SupportState support;
     support.Kind = SupportKind::Stable;
     support.ContactPoint = kGround;
     support.Normal = Vec3d::Up();
     support.SurfaceKind = kind;
+    support.ArrivalSpeed = arrivalSpeed;
     return support;
+}
+
+SupportState ArrivedAt(float speed)
+{
+    return OnGround({}, speed);
 }
 
 StrideCycle Striding(float from, float to)
@@ -50,17 +56,14 @@ struct Walker
         Entities.RegisterComponent<FootfallState>();
         Entities.RegisterComponent<Footfalls>();
         Entities.RegisterComponent<SupportState>();
-        Entities.RegisterComponent<MotionRequest>();
         Character = Entities.CreateEntity();
         Entities.AddComponent(Character, authored);
         Entities.AddComponent(Character, SupportState{});
-        Entities.AddComponent(Character, MotionRequest{});
     }
 
-    const std::vector<Footfall>& Tick(const SupportState& support, Vec3d velocity, StrideCycle stride = {})
+    const std::vector<Footfall>& Tick(const SupportState& support, StrideCycle stride = {})
     {
         *Entities.TryGet<SupportState>(Character) = support;
-        Entities.TryGet<MotionRequest>(Character)->Velocity = velocity;
         *Entities.TryGet<StrideCycle>(Character) = stride;
         System.Step(Entities, kDt);
         return Entities.GetResource<FootfallLog>().Rows;
@@ -69,7 +72,7 @@ struct Walker
     void Fall(int ticks)
     {
         for (int i = 0; i < ticks; ++i)
-            EXPECT_TRUE(Tick({}, Vec3d(0.0f, -5.0f, 0.0f)).empty());
+            EXPECT_TRUE(Tick({}).empty());
     }
 };
 } // namespace
@@ -87,14 +90,14 @@ TEST(Footfall, AStepSaysWhoWhereHowFastAndOnWhat)
 {
     Walker walker;
     const GameplayTagId metal{ 7 };
-    const std::vector<Footfall>& steps = walker.Tick(OnGround(metal), {}, Striding(0.45f, 0.55f));
+    const std::vector<Footfall>& steps = walker.Tick(OnGround(metal), Striding(0.45f, 0.55f));
     ASSERT_EQ(steps.size(), 1u);
     EXPECT_EQ(steps[0].Entity, walker.Character);
     EXPECT_EQ(steps[0].Cause, FootfallCause::Step);
     EXPECT_FLOAT_EQ(steps[0].Speed, 3.0f);
     EXPECT_EQ(steps[0].Point, kGround);
     EXPECT_EQ(steps[0].SurfaceKind, metal);
-    EXPECT_TRUE(walker.Tick(OnGround(metal), {}, Striding(0.55f, 0.65f)).empty()) << "a step outlived its tick";
+    EXPECT_TRUE(walker.Tick(OnGround(metal), Striding(0.55f, 0.65f)).empty()) << "a step outlived its tick";
 }
 
 TEST(Footfall, OnlyStableGroundIsSteppedOn)
@@ -102,47 +105,36 @@ TEST(Footfall, OnlyStableGroundIsSteppedOn)
     Walker walker;
     SupportState steep = OnGround();
     steep.Kind = SupportKind::Steep;
-    EXPECT_TRUE(walker.Tick(steep, {}, Striding(0.45f, 0.55f)).empty());
-    EXPECT_TRUE(walker.Tick({}, {}, Striding(0.45f, 0.55f)).empty());
+    EXPECT_TRUE(walker.Tick(steep, Striding(0.45f, 0.55f)).empty());
+    EXPECT_TRUE(walker.Tick({}, Striding(0.45f, 0.55f)).empty());
 }
 
 TEST(Footfall, ALandingIsNotedOnceWithTheSpeedIntoTheGround)
 {
     Walker walker;
     walker.Fall(20);
-    const Vec3d coming(4.0f, -9.0f, 0.0f);
-    const std::vector<Footfall>& landed = walker.Tick(OnGround(), coming, Striding(0.45f, 0.55f));
+    const std::vector<Footfall>& landed = walker.Tick(ArrivedAt(9.0f), Striding(0.45f, 0.55f));
     ASSERT_EQ(landed.size(), 1u) << "a step on the tick of a landing is the landing alone";
     EXPECT_EQ(landed[0].Cause, FootfallCause::Landing);
     EXPECT_FLOAT_EQ(landed[0].Speed, 9.0f);
-    EXPECT_TRUE(walker.Tick(OnGround(), coming).empty());
-}
-
-TEST(Footfall, ALiftFallingAsFastIsNotLandedOn)
-{
-    Walker walker;
-    walker.Fall(20);
-    SupportState lift = OnGround();
-    lift.SurfaceVelocity = Vec3d(0.0f, -8.0f, 0.0f);
-    EXPECT_TRUE(walker.Tick(lift, Vec3d(0.0f, -9.0f, 0.0f)).empty());
+    EXPECT_TRUE(walker.Tick(ArrivedAt(9.0f)).empty()) << "it is still there";
 }
 
 TEST(Footfall, ComingDownGentlyIsNoLanding)
 {
     Walker walker(Footfalls{ .LeastLandSpeed = 2.0f });
     walker.Fall(20);
-    EXPECT_TRUE(walker.Tick(OnGround(), Vec3d(0.0f, -1.9f, 0.0f)).empty());
+    EXPECT_TRUE(walker.Tick(ArrivedAt(1.9f)).empty());
     walker.Fall(20);
-    EXPECT_EQ(walker.Tick(OnGround(), Vec3d(0.0f, -2.0f, 0.0f)).size(), 1u);
+    EXPECT_EQ(walker.Tick(ArrivedAt(2.0f)).size(), 1u);
 }
 
 TEST(Footfall, NeitherAppearingOnTheGroundNorABumpIsALanding)
 {
     Walker walker;
-    const Vec3d downhill(8.0f, -5.0f, 0.0f);
-    EXPECT_TRUE(walker.Tick(OnGround(), downhill).empty()) << "it appeared on the ground";
+    EXPECT_TRUE(walker.Tick(ArrivedAt(5.0f)).empty()) << "it appeared on the ground";
     walker.Fall(2);
-    EXPECT_TRUE(walker.Tick(OnGround(), downhill).empty()) << "it ran over a bump";
+    EXPECT_TRUE(walker.Tick(ArrivedAt(5.0f)).empty()) << "it ran over a bump";
 }
 
 TEST(Footfall, AddingTheComponentBringsWhatCountsItsSteps)
@@ -216,11 +208,11 @@ TEST(FootfallCueSystem, PresentsAStepWithTheRowOfWhatItIsOn)
     const VerbBindingToken bound = verbs.Bind(verbs.Registry().Find("test.say"), heard);
     FootfallCueSystem cues(verbs);
     cues.Present(world, 0);
-    (void)walker.Tick(OnGround(metal), {}, Striding(0.45f, 0.55f));
+    (void)walker.Tick(OnGround(metal), Striding(0.45f, 0.55f));
     cues.Present(world, 1);
-    (void)walker.Tick(OnGround(), {}, Striding(0.95f, 0.05f));
+    (void)walker.Tick(OnGround(), Striding(0.95f, 0.05f));
     cues.Present(world, 2);
-    (void)walker.Tick(OnGround(), {}, Striding(0.05f, 0.15f));
+    (void)walker.Tick(OnGround(), Striding(0.05f, 0.15f));
     cues.Present(world, 3);
     EXPECT_EQ(heard.Sounds, (std::vector<std::string>{ "clang", "tap" }));
 }

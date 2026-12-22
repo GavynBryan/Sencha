@@ -54,7 +54,8 @@ body. Both are gameplay tags a project declares, such as `Surface.Metal` and `Su
 }
 ```
 
-The first row that answers to the surface runs, and no other. A row answers to its own tag and to the tags under it, so
+In each entry the first row that answers to the surface runs, and no other. If several assets present the cue, each chooses its
+own row. A row answers to its own tag and to the tags under it, so
 `Surface.Metal` also answers for `Surface.Metal.Grate`: put the grate's own row above it. A row with no `surface` answers for
 everything else, and comes last. Without one, a surface no row names is silent. Whatever is in the cue's own `once` runs as
 well, on every surface.
@@ -76,18 +77,19 @@ Add `Footfalls` to a character and name its cues. Any may be left out.
 | `hard_land_cue` | Presented in place of `land_cue` when it lands hard. | every landing is `land_cue` |
 | `hard_land_speed` | Metres per second into the ground from which a landing is hard. | 8 |
 
-A fall of one metre lands at about 4.4 metres per second, two at 6.3 and four at 8.9.
+Less than a tenth of a second off the ground is never a landing, whatever the speed, so running over a bump is not. In ordinary
+gravity a fall of one metre lands at about 4.4 metres per second, two at 6.3 and four at 8.9.
 
 Steps are counted by distance, so the movement profile must have a `stride_length`
 ([movement.md](../gameplay/movement.md#footfalls)). With none there are landings and no steps.
 
 ## Impacts
 
-A projectile's `impact_cue` and an ability's `cue` at a hit need nothing more: the machine presenting one looks for the surface
-where it happened. A surface that has gone by then, and a character's body, which is made of nothing in particular, are
+A projectile's `impact_cue` and an ability's `cue` at a hit need only their
+`by_surface` rows: the machine presenting one looks for the surface where it happened. A surface that has gone by then, and a character's body, which is made of nothing in particular, are
 answered by the row with no `surface`.
 
 ## What is not there yet
 
-A player hears their own steps, and those of every character their machine simulates. On a client that is not other players
-or the server's enemies ([deferred.md](../deferred.md), "Strides of characters a machine does not simulate").
+A player hears their own steps, and those of every character their machine simulates. A client does not hear other players,
+or enemies the server runs ([deferred.md](../deferred.md), "Strides of characters a machine does not simulate").

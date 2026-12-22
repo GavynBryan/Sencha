@@ -52,7 +52,7 @@ GameplayTagId CuePresenter::SurfaceAt(const CueOccurrence& occurrence) const
         return occurrence.SurfaceKind;
     const Vec3d normal = occurrence.Normal.Normalized();
     return PhysicsQueries(*Physics)
-        .Raycast(occurrence.Point + normal * kSurfaceReach, normal * -1.0f, 2.0f * kSurfaceReach)
+        .Raycast(occurrence.Point + normal * kSurfaceReach, normal * -1.0f, 2.0f * kSurfaceReach, PhysicsQueryFilter{})
         .SurfaceKind;
 }
 

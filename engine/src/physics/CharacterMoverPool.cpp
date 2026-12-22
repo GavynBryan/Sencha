@@ -8,7 +8,7 @@
 
 #include <ecs/CommandBuffer.h>
 #include <ecs/Query.h>
-#include <time/ActorTime.h>
+#include <time/ActorTimeSystem.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <physics/CharacterMover.h>
@@ -311,6 +311,17 @@ LocalCollisionChoice CharacterMoverPool::ChooseStaticCollision(const World& worl
     return choice;
 }
 
+namespace
+{
+// `request` is in the character's own time and its ground moves in the world's.
+float ClosingSpeed(const World& world, EntityId entity, const MotionRequest& request, const SupportState& support)
+{
+    const double scale = ActorScaleNow(world, entity);
+    const Vec3d ground = scale > 0.0 ? support.SurfaceVelocity / static_cast<float>(scale) : Vec3d::Zero();
+    return (ground - request.Velocity).Dot(support.Normal);
+}
+} // namespace
+
 CharacterSweep CharacterMoverPool::Sweep(
     const World& world,
     EntityId entity,
@@ -341,12 +352,17 @@ CharacterSweep CharacterMoverPool::Sweep(
     // The achieved velocity is what locomotion reads next tick, so a character
     // that hit a wall does not keep the velocity it asked for.
     kinematics.Velocity = result.Velocity;
+    const bool stood = support.Kind == SupportKind::Stable;
     support.Kind = ToSupportKind(result.Support.Kind);
     support.Surface = result.Support.Surface;
     support.SurfaceKind = result.Support.SurfaceKind;
     support.ContactPoint = result.Support.ContactPoint;
     support.Normal = result.Support.Normal;
     support.SurfaceVelocity = result.Support.Velocity;
+    if (support.Kind != SupportKind::Stable)
+        support.ArrivalSpeed = 0.0f;
+    else if (!stood)
+        support.ArrivalSpeed = ClosingSpeed(world, entity, request, support);
 
     transform.Value.Position = result.Position;
     // The mover's shape is upright and turns with nothing, so a turn is the

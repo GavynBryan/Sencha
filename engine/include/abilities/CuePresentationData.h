@@ -19,9 +19,9 @@ struct CueSurfaceRow
     std::vector<VerbBindingDesc> Once;
 };
 
-// One cue's presentation: cosmetic verbs run once per occurrence, the first row that
-// answers to the surface it happened on, and cosmetic leases held for as long as a
-// phase presents it. Bindings are named, not yet resolved; a World compiles them
+// One cue's presentation. Each occurrence runs Once, and the first BySurface row that
+// answers to its surface; the leases of Sustain are held for as long as a phase
+// presents it. Bindings are named, not yet resolved; a World compiles them
 // (CuePresentationLibrary).
 struct CuePresentationEntry
 {

@@ -20,7 +20,7 @@ struct CueOccurrence
     std::int64_t Count = 1;
     // How hard, from 0 to 1.
     float Strength = 1.0f;
-    // What the surface at Point is made of; none leaves the presenter to find out.
+    // What the surface at Point is made of. With none, a presenter that has physics looks for it.
     GameplayTagId SurfaceKind{};
 };
 

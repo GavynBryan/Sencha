@@ -5,6 +5,7 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <movement/CharacterTickStep.h>
+#include <movement/FootfallSystem.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementRegistration.h>
@@ -16,9 +17,13 @@
 #include <time/ActorTimeLeases.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
+#include <world/WorldGravity.h>
 #include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
+
+#include <cmath>
+#include <vector>
 
 namespace
 {
@@ -125,4 +130,30 @@ TEST(ActorTimeInteraction, FastActorDoesNotTunnelThroughThinWall)
     hastened.Run(120, kActorScaleHardMaximumQ16);
     EXPECT_LT(hastened.X(), 2.0f - 0.25f) << "stopped on the near side of a two-centimetre wall";
     EXPECT_GT(hastened.X(), 1.0f) << "having walked up to it";
+}
+
+TEST(ActorTimeInteraction, ACharacterLandsOnceAtTheSpeedItFellInItsOwnTime)
+{
+    for (const std::int64_t scale : { kActorTimeOne, 2 * kActorTimeOne, kActorTimeOne * 3 / 2, kActorTimeOne / 2 })
+        // A shift of the start moves which substep of a tick meets the ground.
+        for (const float height : { 6.0f, 6.05f, 6.1f, 6.15f })
+        {
+            Arena arena;
+            arena.Entities.AddComponent(arena.Character, Footfalls{});
+            ASSERT_TRUE(arena.Movers.RestorePosition(arena.Entities, arena.Character, Vec3d(0.0f, height, 0.0f)));
+            FootfallSystem footfalls;
+            std::vector<Footfall> landed;
+            for (int tick = 0; tick < 300; ++tick)
+            {
+                arena.Run(1, scale, false);
+                footfalls.Step(arena.Entities, kDt);
+                const std::vector<Footfall>& rows = arena.Entities.GetResource<FootfallLog>().Rows;
+                landed.insert(landed.end(), rows.begin(), rows.end());
+            }
+            ASSERT_EQ(landed.size(), 1u) << "scale " << scale << ", from " << height;
+            EXPECT_EQ(landed[0].Cause, FootfallCause::Landing);
+            const float fell = height - arena.Entities.TryGet<LocalTransform>(arena.Character)->Value.Position.Y;
+            const auto gravity = static_cast<float>(GravityOf(arena.Entities).Acceleration().Magnitude());
+            EXPECT_NEAR(landed[0].Speed, std::sqrt(2.0f * gravity * fell), 0.5f) << "scale " << scale << ", from " << height;
+        }
 }

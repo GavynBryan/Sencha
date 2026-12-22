@@ -145,6 +145,13 @@ TEST_F(CueBySurface, ASurfaceNotSaidIsFoundWhereTheCueHappened)
     EXPECT_EQ(Play(at(0.0f, 1.0f), &physics), Sounds{ "metal" });
     EXPECT_EQ(Play(at(10.0f, 1.03f), &physics), Sounds{ "wood" }) << "a point the wire rounded";
     EXPECT_EQ(Play(at(10.0f, 0.97f), &physics), Sounds{ "wood" }) << "a point the wire rounded";
+    BodyDesc water;
+    water.Shape = CollisionShape::MakeBox(Vec3d(3.0f, 3.0f, 3.0f));
+    water.Motion = BodyMotion::Static;
+    water.Layer = CollisionLayer::Trigger;
+    water.IsTrigger = true;
+    (void)physics.AddBody(water);
+    EXPECT_EQ(Play(at(0.0f, 1.0f), &physics), Sounds{ "metal" }) << "a trigger around it is not what was struck";
     EXPECT_EQ(Play(at(20.0f, 1.0f), &physics), Sounds{ "other" }) << "it is made of nothing in particular";
     EXPECT_EQ(Play(at(0.0f, 2.0f), &physics), Sounds{ "other" }) << "what was struck has gone";
     EXPECT_EQ(Play(at(0.0f, 1.0f, Vec3d::Zero()), &physics), Sounds{ "other" }) << "it happened on no surface";

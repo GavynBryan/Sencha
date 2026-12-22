@@ -61,6 +61,12 @@ SupportState
     SENCHA_OWNER_ONLY
     Vec3d SurfaceVelocity = Vec3d::Zero();
 
+    // How fast the character came to this ground, in metres per second along its normal and in the
+    // character's own time. Kept while it stays on stable ground, and zero off it.
+    SENCHA_FIELD("arrival_speed")
+    SENCHA_LOCAL_ONLY
+    float ArrivalSpeed = 0.0f;
+
     // What locomotion and the jump gate actually read.
     SENCHA_FIELD("kind")
     SENCHA_OWNER_ONLY

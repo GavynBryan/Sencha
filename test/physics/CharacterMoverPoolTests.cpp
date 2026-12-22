@@ -127,7 +127,7 @@ TEST(CharacterMoverPool, CreatesLinkAndDrivesMoverOntoFloor)
     EXPECT_NEAR(rest->Value.Position.Y, 1.4f, 0.05f);
 }
 
-TEST(CharacterMoverPool, SupportSaysWhatTheGroundIsMadeOf)
+TEST(CharacterMoverPool, SupportSaysWhatTheGroundIsMadeOfAndHowFastItWasMet)
 {
     PhysicsWorld physics;
     BodyDesc floor;
@@ -154,7 +154,34 @@ TEST(CharacterMoverPool, SupportSaysWhatTheGroundIsMadeOf)
         support = step(Vec3d(0.0f, -4.0f, 0.0f));
     ASSERT_EQ(support.Kind, SupportKind::Stable);
     EXPECT_EQ(support.SurfaceKind, GameplayTagId{ 9 });
-    EXPECT_FALSE(step(Vec3d(0.0f, 20.0f, 0.0f)).SurfaceKind.IsValid()) << "it has left the ground";
+    EXPECT_NEAR(support.ArrivalSpeed, 4.0f, 1e-3f);
+    EXPECT_NEAR(step(Vec3d(0.0f, -1.0f, 0.0f)).ArrivalSpeed, 4.0f, 1e-3f) << "it is still on the ground it came to";
+    support = step(Vec3d(0.0f, 20.0f, 0.0f));
+    EXPECT_FALSE(support.SurfaceKind.IsValid()) << "it has left the ground";
+    EXPECT_FLOAT_EQ(support.ArrivalSpeed, 0.0f);
+}
+
+TEST(CharacterMoverPool, GroundMovingAwayIsMetMoreSlowly)
+{
+    PhysicsWorld physics;
+    BodyDesc lift;
+    lift.Shape = CollisionShape::MakeBox(Vec3d(5.0f, 0.5f, 5.0f));
+    lift.Motion = BodyMotion::Kinematic;
+    const PhysicsBodyId body = physics.AddBody(lift);
+    physics.SetLinearVelocity(body, Vec3d(0.0f, -3.0f, 0.0f));
+
+    World ecs;
+    SetUpPhysics(ecs);
+    CharacterMoverPool pool(physics);
+    const EntityId player = SpawnCharacter(ecs, Vec3d(0.0f, 3.0f, 0.0f));
+    for (int tick = 0; tick < 60 && ecs.TryGet<SupportState>(player)->Kind != SupportKind::Stable; ++tick)
+    {
+        pool.Reconcile(ecs, ActivePartitions());
+        ecs.TryGet<MotionRequest>(player)->Velocity = Vec3d(0.0f, -5.0f, 0.0f);
+        pool.Drive(ecs, ActivePartitions(), kFixedDt);
+    }
+    ASSERT_EQ(ecs.TryGet<SupportState>(player)->Kind, SupportKind::Stable);
+    EXPECT_NEAR(ecs.TryGet<SupportState>(player)->ArrivalSpeed, 2.0f, 1e-3f);
 }
 
 TEST(CharacterMoverPool, UpwardRequestLaunchesMoverUpward)

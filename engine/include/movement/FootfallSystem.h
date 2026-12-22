@@ -5,7 +5,6 @@
 #include <movement/FootfallLog.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/Footfalls.h>
-#include <movement/components/MotionChannels.h>
 
 #include <optional>
 
@@ -13,20 +12,19 @@ class StoragePartitionSet;
 class World;
 struct PostFixedContext;
 
-// Whether a foot came down in the tick `stride` last counted: one does at the start of the stride and one
-// half way.
+// Whether the tick `stride` last counted passed the start of the stride or its half way, where feet come down.
 [[nodiscard]] bool Stepped(const StrideCycle& stride);
 
-// Seconds off the ground before coming back to it can be a landing: running over a bump leaves it for less.
-inline constexpr float kLeastSecondsFalling = 0.1f;
+// Seconds without stable ground before coming back to it can be a landing. Running over a bump takes less.
+inline constexpr float kLeastSecondsOffGround = 0.1f;
 
-// What the tick that ended with `support` was, for a character that asked to move at `velocity` and had been
-// off the ground for `secondsOffGround`: a landing, a step or neither. Both at once is the landing alone.
+// The landing or the step a character made in the tick, if either, with its Entity left unset. `support` is
+// as the tick ended and `secondsOffGround` as it began. A landing on the tick of a step is the landing alone.
 [[nodiscard]] std::optional<Footfall> FootfallOf(const Footfalls& authored, float secondsOffGround,
-                                                 const SupportState& support, const Vec3d& velocity,
-                                                 const StrideCycle& stride);
+                                                 const SupportState& support, const StrideCycle& stride);
 
-// Fills the World's FootfallLog. A correction replays ticks before it runs, so none is noted twice.
+// Fills the World's FootfallLog. The ticks a client replays after a correction do not run this system, so
+// none is noted twice.
 class FootfallSystem
 {
 public:
@@ -36,8 +34,7 @@ public:
     void Step(World& world, float tickSeconds);
 
 private:
-    using FootfallQuery = Query<Read<Footfalls>, Write<FootfallState>, Read<StrideCycle>, Read<SupportState>,
-                                Read<MotionRequest>>;
+    using FootfallQuery = Query<Read<Footfalls>, Write<FootfallState>, Read<StrideCycle>, Read<SupportState>>;
 
     void StepImpl(World& world, const StoragePartitionSet* partitions, float tickSeconds);
 

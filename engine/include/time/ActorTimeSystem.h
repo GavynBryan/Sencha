@@ -46,3 +46,6 @@ void AdvanceActorTime(World& world, std::uint64_t tick, const ActorScaleLimits& 
 // The scale `actor`'s time ran at on `tick`, from the leases in force then, so a
 // replayed tick reads what the live one did; one for an entity with no clock.
 [[nodiscard]] std::int64_t ActorScaleOnTick(const World& world, EntityId actor, std::uint64_t tick);
+
+// The scale `actor`'s time runs at this tick, as its clock was last advanced; one for an entity with no clock.
+[[nodiscard]] double ActorScaleNow(const World& world, EntityId actor);

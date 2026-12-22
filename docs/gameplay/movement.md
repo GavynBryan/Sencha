@@ -71,7 +71,7 @@ Components (all POD, `engine/include/movement/MovementComponents.h`):
 
 | Component | Written by | Read by | Notes |
 |-----------|-----------|---------|-------|
-| `SupportState` | `CharacterMoverPool::Drive` | locomotion, tuning resolution, gameplay | `Stable` / `Steep` / `None`, contact normal, surface entity, what it is made of, surface velocity. Support is only what is under the capsule's rounded bottom: a wall beside it or a ceiling above it is `None`. |
+| `SupportState` | `CharacterMoverPool::Drive` | locomotion, tuning resolution, gameplay | `Stable` / `Steep` / `None`, contact normal, surface entity, what it is made of, surface velocity, and how fast the character came to it (`ArrivalSpeed`). Support is only what is under the capsule's rounded bottom: a wall beside it or a ceiling above it is `None`. |
 | `Immersion` | `SampleImmersion` only | tuning resolution, the swim mode, its two tags | How much of the capsule's height is under the surface of the fluid it is in, and which volume that is. A fact, not a "swimming mode". Opt-in: a character that meets fluid carries one because its content says so (`"Immersion": {}` in a prefab), and no other pays for it. Never replicated: it follows from where the character is and from volumes every machine loaded. |
 | `KinematicState` | `CharacterMoverPool::Drive` | locomotion | Full achieved world velocity, vertical channel included. A character that hit a wall does not keep the velocity it asked for. |
 | `MovementIntent` | the game's steering system, or AI | locomotion | World-space planar wish direction, magnitude = input strength, the share of it that points up or down (`WishRise`, the look's pitch, which only a mode that climbs and dives reads), plus `Jump` and `Crouch` (held, not edge-triggered). Jump is the one discrete action carried here, because a client must be able to replay it from a tick's input alone; actions that wait on the authority are ability activations. The engine has no producer: turning actions into intent is game code (`templates/*/src/*SteeringSystem.cpp`), ordered by calling `OrderBeforeMovement` in its `Order`. `SteerAlong` (`movement/SteerAlong.h`) is the part they share: a stick pushed along an aim. |
@@ -315,15 +315,20 @@ cadence fall with speed.
 
 `FootfallSystem` fills the World's `FootfallLog` (`movement/FootfallLog.h`) with each time a foot met the ground in the tick:
 who, a step or a landing, how fast, where, and what the ground is made of. A game reads it to decide what a landing means,
-such as damage or a noise enemies hear. It is cleared and filled once a tick, so fixed logic reads the tick before.
+such as damage or a noise enemies hear. It is cleared and filled at the end of each tick, so fixed logic, which runs before that, reads the previous tick's.
 
 - A step is the stride passing its start or its half way while on stable ground.
 - A landing is coming to stable ground at `least_land_speed` or more, after at least a tenth of a second off it, which a bump
-  run over is not. The speed is what the character asked for less the ground's own, along the ground's normal, so a lift
-  falling as fast is not landed on. A step on the same tick is not noted.
+  run over is not. Its speed is `SupportState`'s `ArrivalSpeed`: how fast the character and the ground closed along the
+  ground's normal, as the sweep that met the ground was asked to move. A lift falling as fast as the character is met at no
+  speed, so it is not landed on. A step on the same tick is not noted.
 
-It runs after a client has replayed the ticks a correction asked for, so a replay notes nothing twice. A replay that moves a
-landing to a later tick does not repeat it, as the character has not been off the ground for long enough. `FootfallCueSystem`
+Both speeds are in the character's own time, so a slowed character lands as hard as it would have and steps as hard, less
+often.
+
+The ticks a client replays after a correction do not run the system, so a replay notes nothing twice. A landing the replay
+finds first is noted on the next live tick. One the replay moves less than a tenth of a second later is not noted again; one
+moved further is. `FootfallCueSystem`
 (`app/`) presents the log's rows where a window presents
 ([footsteps-and-impacts.md](../audio/footsteps-and-impacts.md)).
 

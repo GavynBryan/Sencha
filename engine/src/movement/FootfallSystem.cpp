@@ -10,16 +10,15 @@ bool Stepped(const StrideCycle& stride)
 }
 
 std::optional<Footfall> FootfallOf(const Footfalls& authored, float secondsOffGround,
-                                   const SupportState& support, const Vec3d& velocity, const StrideCycle& stride)
+                                   const SupportState& support, const StrideCycle& stride)
 {
     if (support.Kind != SupportKind::Stable)
         return std::nullopt;
     Footfall footfall{ .Point = support.ContactPoint, .Normal = support.Normal, .SurfaceKind = support.SurfaceKind };
-    const float intoGround = (support.SurfaceVelocity - velocity).Dot(support.Normal);
-    if (secondsOffGround >= kLeastSecondsFalling && intoGround >= authored.LeastLandSpeed)
+    if (secondsOffGround >= kLeastSecondsOffGround && support.ArrivalSpeed >= authored.LeastLandSpeed)
     {
         footfall.Cause = FootfallCause::Landing;
-        footfall.Speed = intoGround;
+        footfall.Speed = support.ArrivalSpeed;
         return footfall;
     }
     if (!Stepped(stride))
@@ -40,8 +39,8 @@ void FootfallSystem::Step(World& world, float tickSeconds)
 
 void FootfallSystem::StepImpl(World& world, const StoragePartitionSet* partitions, float tickSeconds)
 {
-    if (!world.IsRegistered<Footfalls>() || !world.IsRegistered<StrideCycle>() || !world.IsRegistered<SupportState>()
-        || !world.IsRegistered<MotionRequest>())
+    if (!world.IsRegistered<Footfalls>() || !world.IsRegistered<StrideCycle>()
+        || !world.IsRegistered<SupportState>())
         return;
     if (!world.HasResource<FootfallLog>())
         world.AddResource<FootfallLog>();
@@ -53,13 +52,11 @@ void FootfallSystem::StepImpl(World& world, const StoragePartitionSet* partition
         auto states = view.template Write<FootfallState>();
         const auto strides = view.template Read<StrideCycle>();
         const auto supports = view.template Read<SupportState>();
-        const auto requests = view.template Read<MotionRequest>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
             const float offGround = states[i].SecondsOffGround;
             states[i].SecondsOffGround = supports[i].Kind == SupportKind::Stable ? 0.0f : offGround + tickSeconds;
-            if (std::optional<Footfall> footfall =
-                    FootfallOf(authored[i], offGround, supports[i], requests[i].Velocity, strides[i]))
+            if (std::optional<Footfall> footfall = FootfallOf(authored[i], offGround, supports[i], strides[i]))
             {
                 footfall->Entity = view.Entity(i);
                 rows.push_back(*footfall);
