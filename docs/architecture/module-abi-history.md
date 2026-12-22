@@ -3639,6 +3639,29 @@ The cooked `.smap` is version 5 and `.sprobe` 2, and `.scol` has a header: recoo
 
 ## v186
 
+**What the authority's content presents reaches every machine.** `VerbInvocationSource` gains `RelayToPeers`, and
+`VerbDispatcher` gains `SetCosmeticLog`. `CosmeticVerbLog` (`authored/CosmeticVerbLog.h`), `NetCosmeticVerb` and
+`NetCosmeticRelay` (`net/`) are new; `Engine` gains `Cosmetics`, `NetStatusSources` gains `Cosmetics`, `NetTrafficKind` gains
+`Cosmetic`, and `NetPayloadKind` gains `CosmeticVerb`, so the net protocol is 18. `EffectReactionSystem::Services` gains
+`Verbs`, through which it shakes a view. A channel sends a frame's reliable datagrams before its unreliable
+ones and gains `ReliableWindowUsed`. `TicksToCover` (`time/SimClock.h`) and `AuthoredElementOf` are new. No save,
+scene or cooked format changes.
+
+## v187
+
+**The options menu is laid out in sections.** `OptionsPage` (`app/OptionsPage.h`) becomes `OptionsModel`
+(`app/OptionsModel.h`): `RegisterRows` takes the section and, optionally, the cvar to follow, a row is named by its cvar
+instead of a position, a slider's value is its number of steps from 0, `Present` returns sections and rows, and
+`Rows`, `Describe` and `InstallDefaults` are gone. The rows the engine offers come from
+`data/options.sdata`, of the new data type `options.catalog` (`core/console/OptionsCatalog.h`). `Engine::OpenOptions`,
+`DescribeOptionsScreen` and `MakeOptionsPage` (`app/OptionsScreen.h`), `PauseMenuModel::Describe` and `UiRow::Group` are
+new. `PauseMenu::Page` gains `IsStale`, `OnAction` replaces `Activate`, and `Push` does not keep a page
+whose screen does not open. An options document reads `sections`,
+`active_section` and `row.key`, and raises `options_set(row.key, value)` in place of `options_activate`. No save, scene,
+wire or cooked format changes.
+
+## v188
+
 **A drawn body turns upright after a tilted link.** `WorldTransformHistory` gains `Stance` (the new `DrawnStance`) and
 `Lean`, a `PoseLean`, and grows by 28 bytes; it is neither saved nor sent. What a pose is drawn at moves from
 `world/transform/TransformHistory.h` to the new `world/transform/PresentationPose.h`: `PresentationPoseOf`,

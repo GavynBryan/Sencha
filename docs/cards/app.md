@@ -51,4 +51,4 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 
 ## 7. Docs that contradict the code
 
-- `docs/gameplay/pause.md:306` says `UiPreviewModelTests` checks the shell sidecar; no such test exists in the tree.
+None known.

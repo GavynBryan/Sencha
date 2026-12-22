@@ -35,12 +35,12 @@ A state with no changes, or two for one bus, is refused.
 | Way | For |
 | --- | --- |
 | `mix_state` in a sound definition | speech: in force while the sound plays within reach |
-| `audio.mix` lease | content: an ability's phase, a response |
+| `audio.mix` lease | content: an ability's phase |
 | `submerged_mix` on a `FluidVolume` | under water: in force while the listener is in it ([fluid-volumes.md](../physics/fluid-volumes.md)) |
 | `HoldDataAsset<MixState>` (`presentation/DataAssetHolds.h`) | code, with a `PresentationOwner` |
 
 Code that holds a state keeps it loaded, and releases what it holds. The others do both by themselves. An `audio.mix`
-lease is refused where nothing can be heard, and like every cosmetic verb is heard only on the machine that runs it.
+lease is refused where nothing can be heard, and changes the mix only on the machine that holds it.
 
 A state held by several at once is in force once: two people talking lower the music no further than one. It
 fades out when the last lets go, and one taken up again half way out comes back from there.

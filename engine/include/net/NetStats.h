@@ -39,6 +39,8 @@ enum class NetTrafficKind : std::uint8_t
     // Desync probes. Their own bucket because they are dev-only and the first
     // question about a diagnostic is always what it costs.
     Desync,
+    // Sounds, shakes and effects the authority's content started.
+    Cosmetic,
     // What a game sends for itself. Its own bucket rather than sharing the
     // catch-all, because "which traffic grew" is the first question anyone
     // asks, and a game's messages counted beside handshake and keepalives make
@@ -48,7 +50,7 @@ enum class NetTrafficKind : std::uint8_t
     Other,
 };
 
-inline constexpr std::size_t kNetTrafficKinds = 7;
+inline constexpr std::size_t kNetTrafficKinds = static_cast<std::size_t>(NetTrafficKind::Other) + 1;
 
 [[nodiscard]] std::string_view NetTrafficKindToString(NetTrafficKind kind);
 

@@ -996,17 +996,29 @@ described in `docs/navigation/runtime.md`, "Agents".
   decides whether a headless authority poses characters, and adds a socket to
   `HitRegion` resolved through a simulation-side joint readback.
 
-## Effect reactions on a remote client
+## A cosmetic verb an ability invokes, on machines that do not run it
 
-- **What:** `EffectReactionSystem` runs on the authority. The shake it starts
-  is presented only by the authority's own views, so a struck remote player's
-  screen does not shake, and its push reaches a predicting client only as a
-  correction, which may snap.
-- **Where:** `logic/EffectReactionSystem.h`; cues reach clients through
-  `AbilityCueLog`; prediction corrections in `docs/gameplay/responses.md`.
-- **Trigger:** the first networked session where a remote player is struck.
-  It sends the shake as a cue to the struck player's machine and measures
-  whether a shove snaps there, carrying it in the predicted motion if it does.
+- **What:** an ability's `invoke` of `audio.play` or another cosmetic verb is
+  presented by the authority and by the client predicting that ability, and by
+  no other machine. An ability's cues reach every machine, and are the way for
+  it to present.
+- **Where:** `AbilityPass::Operate` (`abilities/AbilityPass.cpp`), which leaves
+  `VerbInvocationSource::RelayToPeers` unset, since a relayed verb would be
+  presented twice by the predicting client.
+- **Trigger:** content that cannot use a cue for this. It either refuses such an
+  `invoke` when the ability is declared, or relays it to every machine but the
+  predicting one.
+
+## The push of an effect reaction on a predicting client
+
+- **What:** `EffectReactionSystem` runs on the authority, so its push reaches a
+  client that predicts its own pawn only as a correction, which may snap. Its
+  shake is sent (`NetCosmeticRelay`).
+- **Where:** `logic/EffectReactionSystem.h`; prediction corrections in
+  `docs/gameplay/responses.md`.
+- **Trigger:** the first networked session where a remote player is shoved. It
+  measures whether the shove snaps, and carries it in the predicted motion if it
+  does.
 
 ## An event for each effect application
 
@@ -2331,26 +2343,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   a same-zone link after a recook. Then give a single-zone cook its world's
   inputs, as `WorldDocument::WorldLinkNavLinksOf` already does for navigation.
 
-## Cosmetic events originated on the authority reaching other machines
-
-- **What:** a cosmetic operation run by an authority-only system runs on the
-  authority alone. Responses run only on the simulation authority
-  (`ResponsesSystem`, `docs/gameplay/responses.md`, "Authority and the
-  network") and `EffectReactionSystem` runs there too, so a sound, a camera
-  shake or a particle effect they start is presented only by the authority's
-  own views. Ability cues reach every machine through `AbilityCueLog`; these do
-  not. "Effect reactions on a remote client" above is one instance.
-- **Where:** `engine/src/logic/ResponsesSystem.cpp`,
-  `engine/src/logic/EffectReactionSystem.cpp`; the cosmetic verbs in
-  `audio/AudioVerbs.h`, `camera/CameraShakeVerbs.h`, `particles/ParticleVerbs.h`.
-- **Consumer:** audio, camera shake and particles answering a response or an
-  effect landing, in a networked session.
-- **Trigger:** the first networked session where a response's or reaction's
-  sound, shake or effect must be seen or heard by a remote player. It needs a
-  replicated record of the cosmetic occurrence (a cue-like log on the source
-  entity or a per-tick broadcast), presented once per machine under the same
-  first-sight rule as ability cues.
-
 ## What a character is made of, and what a wheel rolls on
 
 - **What:** a character's body has no surface, so an impact on one is presented by the row for any surface, the same for flesh
@@ -3299,13 +3291,23 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## An options page taller than the window
 
-- **What:** the options page grows with its rows and does not scroll. The engine offers six, and a game adds one
-  for every bus with a `sliderLabel`.
-- **Where:** `#panel` and `#entries` in `engine/assets/ui/pause.rcss`, shared by the pause menu.
-- **Impact:** by estimate, about five sliders more than the engine's own would run off a 720-pixel-high window. Not seen or measured.
-- **Trigger:** a game whose options page has twelve rows or more, or one supported at a window that short.
+- **What:** the options page grows with the rows of the tab being shown and does not scroll. The engine's fullest tab
+  offers two, and a game adds one to it for every bus with a `sliderLabel`.
+- **Where:** `#panel` and `#settings` in `engine/assets/ui/pause.rcss`.
+- **Impact:** by estimate, a tab of about ten rows would run off a 720-pixel-high window. Not seen or measured.
+- **Trigger:** a game with a section of ten rows or more, or one supported at a window shorter than that.
 - **Why not now:** the row chosen by keyboard or controller must be scrolled into view, which has to be seen in a window.
 - **Consumer:** Loss Function's options page.
+
+## Back from a section to the list it was picked from
+
+- **What:** an options document that lists its sections and opens each in the list's place leaves the options menu on
+  Back, not to its list. A pause-menu entry per section goes back one step at a time today
+  (`docs/gameplay/options.md`).
+- **Where:** `PauseMenu::Back`, which pops a page whatever its document is showing.
+- **Trigger:** the first game to ship such a document. It has to be able to say Back is its own, since a document with
+  tabs wants Back to leave.
+- **Consumer:** that game's options menu.
 
 ## Undo writes back an asset handle that has been unloaded
 

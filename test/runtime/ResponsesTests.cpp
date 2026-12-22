@@ -9,6 +9,7 @@
 #include <assets/data/DataAssetCache.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/AuthoredQueryDispatcher.h>
+#include <authored/CosmeticVerbLog.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
 #include <core/config/EngineConfig.h>
@@ -359,6 +360,12 @@ protected:
                 verb.Arguments = RecordArguments();
                 (void)scope.Declare(std::move(verb));
             }
+            VerbDefinition sound;
+            sound.Name = "test.sound";
+            sound.Arguments = RecordArguments();
+            sound.Scope = AuthoredScope::Cosmetic;
+            sound.Prediction = AuthoredPrediction::Presentation;
+            (void)scope.Declare(std::move(sound));
             DeclareResponseVocabulary(scope, events);
             DeclareLinkCrossedEvent(events);
             DeclareJointBrokenEvent(events);
@@ -1893,4 +1900,29 @@ TEST_F(ResponsesResultFixture, AResultIsRefusedWhenItCannotBeRead)
     EXPECT_TRUE(says(unknown, "no earlier command names a result 'taken'"));
     EXPECT_TRUE(says(mismatched, "result 'taken' is a different kind"));
     EXPECT_TRUE(says(twice, "result 'taken' is already named"));
+}
+
+TEST_F(ResponsesFixture, ASoundAResponsePlaysIsLoggedForTheOtherMachines)
+{
+    constexpr std::string_view soundThenRecord = R"({"commands": [
+        {"verb": "test.sound", "arguments": {"target": {"port": "self"}}, "on_failure": "stop"},
+        {"verb": "test.record", "arguments": {"target": {"port": "self"}}}]})";
+    const EntityId bell = PlaceSensor("sensor.enter", soundThenRecord);
+    const EntityId visitor = WorldState.CreateEntity();
+
+    // Nothing here presents a sound, so alone it is refused and stops the sequence.
+    Step({ { bell, visitor } });
+    EXPECT_TRUE(Calls.empty());
+
+    CosmeticVerbLog log;
+    Dispatcher->SetCosmeticLog(&log);
+    Step({});
+    Step({ { bell, visitor } });
+    ASSERT_EQ(log.Records().size(), 1u);
+    EXPECT_EQ(log.Records()[0].Verb, Verbs->Find("test.sound"));
+    EXPECT_EQ(log.Records()[0].Tick, TickIndex);
+    EntityId target;
+    EXPECT_TRUE(log.Records()[0].Arguments.TryGetEntity(0, target));
+    EXPECT_EQ(target, bell);
+    EXPECT_EQ(Calls.size(), 1u);
 }

@@ -65,6 +65,10 @@ body
     pointer-events: auto;
 }
 
+/* Room for a row of tabs, and for a label beside its control. Solid, because it
+ * covers the menu it was opened from. */
+#panel.wide { width: 520dp; background-color: #141a22; }
+
 #title
 {
     font-size: 22dp;
@@ -116,6 +120,43 @@ body, .entry, .control
     border: 1dp #4d8fc4;
 }
 
+#tabs
+{
+    display: flex;
+    flex-direction: row;
+    margin-bottom: 14dp;
+    border-bottom: 1dp #2e3b49;
+}
+
+/* Left and right move along the tabs, down into the settings. */
+.tab
+{
+    flex: 1;
+    padding: 9dp 4dp;
+    font-size: 15dp;
+    text-align: center;
+    color: #8294a6;
+    border-bottom: 2dp #00000000;
+    pointer-events: auto;
+    tab-index: auto;
+    nav-left: horizontal;
+    nav-right: horizontal;
+    nav-down: vertical;
+}
+
+.tab:hover { color: #ffffff; }
+
+.tab.active
+{
+    color: #e8eef5;
+    border-bottom: 2dp #4d8fc4;
+}
+
+.tab:focus { color: #ffffff; background-color: #2b3b4c; }
+
+/* As tall as its fullest section is likely to be, so the panel stays put between tabs. */
+#settings { min-height: 200dp; }
+
 /* The options page shares this sheet, because it is the same panel with rows
  * that carry a value as well as a label. A second stylesheet would be a second
  * place for the two to drift apart. */
@@ -124,6 +165,8 @@ body, .entry, .control
     display: flex;
     flex-direction: row;
     justify-content: space-between;
+    /* Its control takes the focus, so a row is one stop and not two. */
+    tab-index: none;
 }
 
 .setting .label { display: inline; }

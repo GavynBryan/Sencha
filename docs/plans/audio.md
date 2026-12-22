@@ -297,8 +297,8 @@ One pull request each. Each is tested without a window or a sound device.
 9. Surface tags on physics hits. Built ([rigid-bodies.md](../physics/rigid-bodies.md), "What it is made of").
 10. Landings and footsteps by surface, and impact cues that know what was struck. Built
     ([footsteps-and-impacts.md](../audio/footsteps-and-impacts.md)).
-11. Sounds the server starts reach every player once ("Cosmetic events originated on the
-    authority reaching other machines").
+11. Sounds the server starts reach every player once. Built ([responses.md](../gameplay/responses.md),
+    "Authority and the network").
 
 **Sound knows the level**
 

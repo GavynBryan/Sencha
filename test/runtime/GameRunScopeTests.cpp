@@ -19,6 +19,7 @@
 namespace
 {
     using CloseOrder = std::vector<std::string>;
+    constexpr const char* kSetting = "test.run_scope_setting";
 
     struct Shared
     {
@@ -56,10 +57,13 @@ namespace
                   .Owner = "test",
                   .Callback = [](ConsoleExecutionContext&, std::span<const std::string>) { return ConsoleResult{}; } });
 #ifdef SENCHA_ENABLE_UI
-            RowsAtStart = engine.Options().Rows().size();
-            OptionRow row;
-            row.CVar = "test.run_scope";
-            engine.Options().RegisterRows("test", { row });
+            ConsoleRegistry& console = engine.Console().Registry();
+            (void)console.RegisterCVar({ .Name = kSetting, .Owner = "test", .Type = CVarType::Bool,
+                                         .DefaultValue = false, .CurrentValue = false });
+            for (const UiRow& row : engine.Options().Present(console).Rows)
+                RowLeftOver = RowLeftOver || row.Key == kSetting;
+            engine.Options().RegisterRows("test", "game", { { .Label = "Kept", .CVar = kSetting } });
+            RowOffered = engine.Options().OffersAny(console);
 #endif
         }
 
@@ -71,7 +75,8 @@ namespace
         CloseOrder Closed;
         Shared* Common = nullptr;
         bool Registered = false;
-        std::size_t RowsAtStart = 0;
+        bool RowOffered = false;
+        bool RowLeftOver = false;
     };
 }
 
@@ -93,7 +98,8 @@ TEST(GameRunScope, WhatAGameMakesForARunEndsWithItAndTheNextRunStartsClean)
         TidyGame game;
         ASSERT_EQ(engine.Run(game), 0);
         EXPECT_TRUE(game.Registered) << "the last run's command was still registered";
-        EXPECT_EQ(game.RowsAtStart, 0u) << "the last run's options row was still there";
+        EXPECT_TRUE(game.RowOffered);
+        EXPECT_FALSE(game.RowLeftOver) << "the last run's options row was still there";
         EXPECT_EQ(game.Closed, (CloseOrder{ "system", "dependent", "shared" }));
         EXPECT_EQ(engine.Console().Registry().FindCommand("test.run_scope"), nullptr);
         engine.Shutdown();
