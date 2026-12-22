@@ -3581,6 +3581,17 @@ The cooked `.smap` is version 4: recook levels. No save or wire format changes.
 
 ## v180
 
+The lean of a view after a tilted crossing is the lean of any drawn pose. `world/transform/PoseLean.h` is new and
+takes these from `camera/CameraRightingState.h`: `ViewLean` as `PoseLean`; `RigCrossing` as `BodyCrossing`, with
+`BodyRotationBefore`, `MappingRotation`, `BodyTurn` and `BodyShift`; and `LeanAfterCrossing`, `ShareEasedOff`,
+`EaseLean` and `LeanedPose`. `LeanFollower` and `TimedCrossing` are new there: the crossings of one pose and their
+easing, which `ViewRighting` held itself; `Ease` answers with an `EasedLean`. `ViewRighting` changes size.
+`SerialBefore` moves from `world/relocation/RelocationTurns.h` to `RelocationSerial.h`. Every view is drawn as before,
+but where a client is told of two crossings it draws its body past in one frame: the second is carried whole.
+No save, scene, wire or cooked format changes.
+
+## v181
+
 The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
 `FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
 `CrossingAction` gains `CatchOnRim` and `ApertureSight` `CanCatchOnRim`, and `RoomOnRimSteeredFor`
@@ -3590,3 +3601,11 @@ The rim of a floor opening catches who falls through links and steers for its ed
 new `BusChange`; `AudioBus` gains `ChangeGain` and `ChangeLowPassHz`; `AudioSourceRuntime` gains `Mix`; `SoundPlayer` gains
 `AppendMixStates`. `AudioOperations` provides the new lease `audio.mix`. `SoundDefinition`, `AudioBus`, `AudioSourceRuntime`,
 `AudioSystem`, `SoundPlayer`, `AudioOperations` and `RuntimeContent` change size. No save, scene, wire or cooked format changes.
+The lean of a view after a tilted crossing is the lean of any drawn pose. `world/transform/PoseLean.h` is new and
+takes these from `camera/CameraRightingState.h`: `ViewLean` as `PoseLean`; `RigCrossing` as `BodyCrossing`, with
+`BodyRotationBefore`, `MappingRotation`, `BodyTurn` and `BodyShift`; and `LeanAfterCrossing`, `ShareEasedOff`,
+`EaseLean` and `LeanedPose`. `LeanFollower` and `TimedCrossing` are new there: the crossings of one pose and their
+easing, which `ViewRighting` held itself; `Ease` answers with an `EasedLean`. `ViewRighting` changes size.
+`SerialBefore` moves from `world/relocation/RelocationTurns.h` to `RelocationSerial.h`. Every view is drawn as before,
+but where a client is told of two crossings it draws its body past in one frame: the second is carried whole.
+No save, scene, wire or cooked format changes.

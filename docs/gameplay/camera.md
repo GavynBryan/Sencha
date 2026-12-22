@@ -233,6 +233,16 @@ left of it at a time is a pure function, `EaseLean`, of the difference at the cr
 a straight line, both on one smoothstep, whole at the plane and zero, with no speed left,
 at the end.
 
+Those functions and the queue of crossings (`LeanFollower`) are in `world/transform/PoseLean.h`.
+They work on any pose drawn on a body, from plain values: the crossing, its time, its serial and
+where the pose was on the body. A frame queues the crossings made since the last one
+(`QueueCrossing`) and then asks once for the lean to draw (`Ease`), by the time and the serial the
+body is drawn after. A crossing waits until the body is drawn past it, and the lean is eased from
+the last one passed. `ViewRighting` is what a camera adds: which camera and rig to follow, when to
+start over, where the view was last placed on the rig, and what each crossing was. The queue has no
+limit of its own: a frame adds only the crossings the rig made since the last one drawn, and leaves
+only those it is not drawn past yet.
+
 - **Whose view.** A camera that hangs from what crosses is followed by the World resource
   `CameraRightingState`, from where the camera is drawn; its rig is the top of its chain of
   parents. A camera its own system places is followed by a `ViewRighting` that system keeps,
@@ -244,6 +254,9 @@ at the end.
   happened, so the curve is the same at any frame rate. One a client had not predicted has
   no record: the turn comes from the owner's `RelocationTurns` (`TurnAt`) and the count starts
   when the rig is drawn at its new pose, which `PresentationSampleOf` reports by its serial.
+  Of several crossings in one frame, each starts from the rotation the one before left the rig at.
+  A crossing told of does not say what that was: an upright link turned the rig as it turned the
+  world, and a tilted one makes up the rest of the way to where the rig is found next.
   A link that keeps world up starts nothing; one crossed while a view is still righting
   carries what is left across, whether it was recorded or told of.
 - **Where it ends up** is wherever the game's camera system places the camera, so nothing

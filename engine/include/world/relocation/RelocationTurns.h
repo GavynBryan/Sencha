@@ -95,11 +95,6 @@ void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const Re
 // moves. Nothing for a serial a placement made, or one older than the turns kept.
 [[nodiscard]] std::optional<Quatf> TurnAt(const RelocationTurns& turns, std::uint32_t serial);
 
-[[nodiscard]] constexpr bool SerialBefore(std::uint32_t a, std::uint32_t b)
-{
-    return static_cast<std::int32_t>(a - b) < 0;
-}
-
 #if !defined(SENCHA_CODEGEN)
 #  include <world/relocation/RelocationTurns.sencha.h>
 #endif
