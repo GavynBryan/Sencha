@@ -5,6 +5,7 @@
 #include "AnimRigFixture.h"
 
 #include <anim/AnimEventSystem.h>
+#include <authored/CosmeticVerbLog.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/VerbRegistry.h>
 #include <world/SimulationAuthority.h>
@@ -390,6 +391,28 @@ TEST(AnimEvents, ScopeDecidesWhereAnEventIsProduced)
             const std::size_t expected = (presents ? 1u : 0u) + (authority ? 1u : 0u);
             EXPECT_EQ(h.Footsteps.Calls.size(), expected) << "authority " << authority << " presents " << presents;
         }
+}
+
+// Every machine that poses produces the cosmetic event itself, so only the gameplay one is sent to the others.
+TEST(AnimEvents, WhatAGameplayEventPresentsIsLoggedForTheOtherMachines)
+{
+    EventHarness h;
+    h.BindFootstep();
+    CosmeticVerbLog log;
+    h.Dispatcher.SetCosmeticLog(&log);
+    h.Fx.Entities.SetResource(SimulationAuthority{ true });
+    h.Fx.Clip("asset://anim/walk.sanim", 1.0f,
+              { Event(1, 0.1f, "anim.footstep", GrassInputs(), AuthoredScope::Cosmetic),
+                Event(2, 0.2f, "anim.footstep", { Tag("surface", "Surface.Grass"), Const("volume", JsonValue(0.75)) },
+                      AuthoredScope::Gameplay) });
+    (void)h.Prop(LoadRig(h.Fx));
+    h.Step(30);
+
+    ASSERT_EQ(h.Footsteps.Calls.size(), 2u);
+    ASSERT_EQ(log.Records().size(), 1u);
+    double volume = 0.0;
+    ASSERT_TRUE(log.Records().front().Arguments.TryGetFloat(1, volume));
+    EXPECT_DOUBLE_EQ(volume, 0.75);
 }
 
 // Under its threshold a cosmetic event is suppressed and says so; an event

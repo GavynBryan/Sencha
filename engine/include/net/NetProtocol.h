@@ -35,7 +35,7 @@
 // Bumped on any wire change. There are no cross-version sessions: the handshake
 // refuses a mismatch with a reason rather than trying to negotiate, which is
 // the only honest posture while the format is still moving.
-inline constexpr std::uint16_t kNetProtocolVersion = 17;
+inline constexpr std::uint16_t kNetProtocolVersion = 18;
 
 // Every message begins with this so a decoder can dispatch before it trusts
 // anything else. Values are explicit because they are wire format: reordering
@@ -86,8 +86,10 @@ enum class NetPayloadKind : std::uint8_t
     // holds, as a hash per entity. Unreliable, because a lost one is answered
     // by the next.
     DesyncHash = 6,
-    // 7 .. 63 are unallocated and the engine's. Cues, and whatever the protocol
-    // grows next, take numbers from here.
+    // Authority to client: cosmetic verbs its content ran, for this machine to run too. See NetCosmeticVerb.h.
+    CosmeticVerb = 7,
+    // 8 .. 63 are unallocated and the engine's: whatever the protocol grows
+    // next takes numbers from here.
 };
 
 // The range a game may define its own payload kinds in.

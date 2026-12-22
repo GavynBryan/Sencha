@@ -10,8 +10,12 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <attributes/AttributeRegistry.h>
 #include <attributes/AttributeSet.h>
+#include <authored/AuthoredApi.h>
+#include <authored/CosmeticVerbLog.h>
+#include <authored/VerbDispatcher.h>
 #include <camera/CameraShake.h>
 #include <camera/CameraShakeProfile.h>
+#include <camera/CameraShakeVerbs.h>
 #include <core/config/EngineConfig.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
@@ -257,6 +261,10 @@ struct StrikeHarness
     WorldComponentSchema Schema = MakeSchema();
     RuntimeWorld Runtime{ Schema };
     EngineSchedule Schedule;
+    VerbRegistry Verbs;
+    VerbDispatcher Dispatcher{ Verbs };
+    CameraShakeOperations Shakes{ Runtime.Entities(), Loop.GetSimulationClock(), Dispatcher };
+    AuthoredApiBindings ShakeTokens;
     AttributeId Health;
     EffectId Claw;
     EffectId Mend;
@@ -269,7 +277,13 @@ struct StrikeHarness
         RegisterPhysics(Schedule);
         RegisterAbilityKitSystems(Schedule);
         RegisterMovementSystems(Schedule, DataAssets);
-        Schedule.Register<EffectReactionSystem>(EffectReactionSystem::Services{ .DataAssets = &DataAssets });
+        VerbRegistrationScope scope(Verbs, "test");
+        DeclareAuthoredApi<CameraShakeOperations>(&scope, nullptr);
+        EXPECT_TRUE(scope.Commit());
+        Dispatcher.SetDataAssets(&DataAssets);
+        ShakeTokens = BindAuthoredApi(&Dispatcher, nullptr, Shakes);
+        Schedule.Register<EffectReactionSystem>(
+            EffectReactionSystem::Services{ .DataAssets = &DataAssets, .Verbs = &Dispatcher });
         Schedule.After<EffectReactionSystem, EffectLifetimeSystem>();
         Schedule.Init();
 
@@ -391,6 +405,24 @@ TEST(EffectReactions, AStruckCharacterIsShovedAlongTheStrikeAndItsViewShakesOnce
     harness.Strike(walker, harness.Mend);
     harness.Step(60);
     EXPECT_NEAR(harness.Position(walker).Z, after.Z, 0.02f) << "a gain of the same size moves nothing";
+}
+
+TEST(EffectReactions, TheShakeOfAStrikeIsLoggedForTheMachineOfWhoeverWasStruck)
+{
+    StrikeHarness harness;
+    CosmeticVerbLog log;
+    harness.Dispatcher.SetCosmeticLog(&log);
+    const EntityId walker = harness.Character();
+    harness.Step(5);
+    harness.Strike(walker, harness.Claw);
+    harness.Step();
+
+    ASSERT_EQ(log.Records().size(), 1u);
+    const CosmeticVerbRecord& shake = log.Records().front();
+    EXPECT_EQ(shake.Verb, harness.Verbs.Find("camera.shake"));
+    EntityId subject;
+    EXPECT_TRUE(shake.Arguments.TryGetEntity(2, subject));
+    EXPECT_EQ(subject, walker) << "only the view the struck character owns shakes";
 }
 
 TEST(EffectReactions, AKindRegisteredAfterTheProfileBoundIsStillAnswered)

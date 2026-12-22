@@ -3636,3 +3636,13 @@ dependencies, `ZoneSceneRecipe` holds references, and `CancelLoad` drops a load 
 `ComponentSchemaFingerprint` no longer moves with a field's offset or size.
 The cooked `.smap` is version 5 and `.sprobe` 2, and `.scol` has a header: recook levels. `HashedChunkFileFormat::Version` is
 `NewestVersion`. No save or wire format changes.
+
+## v186
+
+**What the authority's content presents reaches every machine.** `VerbInvocationSource` gains `RelayToPeers`, and
+`VerbDispatcher` gains `SetCosmeticLog`. `CosmeticVerbLog` (`authored/CosmeticVerbLog.h`), `NetCosmeticVerb` and
+`NetCosmeticRelay` (`net/`) are new; `Engine` gains `Cosmetics`, `NetStatusSources` gains `Cosmetics`, `NetTrafficKind` gains
+`Cosmetic`, and `NetPayloadKind` gains `CosmeticVerb`, so the net protocol is 18. `EffectReactionSystem::Services` gains
+`Verbs`, through which it shakes a view. A channel sends a frame's reliable datagrams before its unreliable
+ones and gains `ReliableWindowUsed`. `TicksToCover` (`time/SimClock.h`) and `AuthoredElementOf` are new. No save,
+scene or cooked format changes.

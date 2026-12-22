@@ -229,6 +229,50 @@ admits nor remembers anything; it sees what responses changed through
 replication. `responses.enable`, `responses.disable` and `trigger.interact` are
 authority-only and refuse on a client.
 
+**A sound, shake or effect a response starts is presented once on every machine.**
+When a response runs an instant cosmetic verb (`audio.play`, `camera.shake`,
+`vfx.emit`), the hosting machine presents it and sends the verb with its final
+arguments to every connected player, whose machine runs the same verb. Nothing
+is authored for this. A host that presents nothing, such as a dedicated server,
+still sends it, and the command succeeds. It is sent before the host's own
+answer is known, so one the host turns down, as when it is already playing too
+many sounds, is still presented by the others.
+
+A view's shake when an effect strikes it (`docs/gameplay/reactions.md`) and an
+animation's gameplay event travel the same way. What an ability presents does
+not: it uses cues, which have `AbilityCueLog`, and a cosmetic verb it runs with
+`invoke` is presented only by the machines that run the ability. A verb run by a
+`VerbRelay`, a menu or the console is presented only on that machine.
+
+- An entity the level placed is named by its placed identity, so a sound on a
+  crate the response also destroys still finds it. A spawned entity is waited
+  for until replication names it, for at most half a second. When more is
+  started in a frame than one datagram holds, what goes in a later frame can
+  arrive after its entity is gone, and is skipped.
+- A player whose machine lacks the entity, as in a zone it has not loaded or a
+  spawned one whose first snapshot has not arrived, skips that verb.
+- A sound with a point and no entity is played on every machine, and its
+  definition decides how it fades with each listener's distance.
+- A player who joins later hears nothing from before, except what was still
+  waiting to be sent. A held lease
+  (`audio.loop`, `audio.music`) is not sent; a response cannot hold one.
+- What cannot be sent is presented by the host alone: a record or a list, text
+  past 256 bytes, an unregistered tag, more than 16 arguments, a verb name past 64 bytes, or a verb
+  that fills more than one datagram.
+
+| Limit | Value | Past it |
+|---|---|---|
+| Verbs logged in a frame, and verbs waiting for room (`CosmeticVerbLog::kCapacity`) | 128 each | the newest is presented by the host alone |
+| Sent to one player a frame | one datagram, about 1,100 bytes | the rest go in later frames, oldest first, for half a second |
+| A player's reliable window | half of its 32 datagrams | that player misses what is started until some are acknowledged; the other half is for zones, cvars and a game's messages |
+| Late arrival | 1 second after it was sent | not presented |
+
+`net_status` counts the losses under "cosmetics": the first three on the host,
+the last on the client. The host logs when losses start and when they have
+stopped. The mechanism is `NetCosmeticRelay` (`net/NetCosmeticRelay.h`). Game
+code that runs a cosmetic verb only on the authority sets
+`VerbInvocationSource::RelayToPeers` to have it presented everywhere.
+
 ### What persists
 
 Bindings are scene data. Runtime state -- disabled and consumed bits -- rides

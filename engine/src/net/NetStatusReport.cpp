@@ -1,5 +1,6 @@
 #include <net/NetStatusReport.h>
 
+#include <net/NetCosmeticRelay.h>
 #include <net/NetZoneScope.h>
 
 #include <ecs/World.h>
@@ -318,6 +319,32 @@ namespace
                     interpolation.Interpolated(), interpolation.Held(),
                     interpolation.Resolved(), interpolation.HeldAcrossRelocation());
     }
+
+    void AppendCosmeticsSent(std::string& out, const NetCosmeticRelay::SentTotals& sent)
+    {
+        Section(out, "cosmetics");
+        out += Line("%" PRIu64 " sent; lost: %" PRIu64 " over the limit, %" PRIu64 " waited too long, %" PRIu64
+                    " unsendable, %" PRIu64 " to a peer with no room",
+                    sent.Verbs, sent.OverLimit, sent.Expired, sent.Unsendable, sent.MissedByPeers);
+    }
+
+    void AppendCosmeticsReceived(std::string& out, const NetCosmeticRelay::ReceivedTotals& received)
+    {
+        Section(out, "cosmetics");
+        out += Line("%" PRIu64 " run; not run: %" PRIu64 " late, %" PRIu64 " naming what is not here, %" PRIu64
+                    " refused here",
+                    received.Run, received.Late, received.Unknown, received.Rejected);
+    }
+
+    void AppendCosmetics(std::string& out, const NetCosmeticRelay* relay, NetSessionRole role)
+    {
+        if (relay == nullptr)
+            return;
+        if (role == NetSessionRole::Host)
+            AppendCosmeticsSent(out, relay->Sent());
+        else
+            AppendCosmeticsReceived(out, relay->Received());
+    }
 }
 
 std::string NetFormatStatus(const NetStatusSources& sources)
@@ -355,6 +382,7 @@ std::string NetFormatStatus(const NetStatusSources& sources)
 
     if (sources.Traffic != nullptr)
         AppendTraffic(out, *sources.Traffic);
+    AppendCosmetics(out, sources.Cosmetics, session->Role());
 
     if (session->Role() == NetSessionRole::Host)
     {

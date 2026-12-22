@@ -83,7 +83,9 @@ application, so a game can test its own profiles without a World.
 
 ## Limits
 
-- Reactions run on the authority. A remote client's own shake, and how a
-  pushed predicted pawn is corrected, are in `docs/deferred.md`.
+- Reactions run on the authority. The shake is run as the `camera.shake` verb, so
+  it reaches the struck player's machine (`docs/gameplay/responses.md`,
+  "Authority and the network"). How a pushed predicted pawn is corrected is in
+  `docs/deferred.md`.
 - A profile names attributes and tags; names its World does not know are
   logged once, and a reaction naming an unknown attribute never matches.

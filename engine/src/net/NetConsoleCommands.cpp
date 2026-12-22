@@ -622,6 +622,7 @@ void RegisterNetConsoleCommands(ConsoleRegistry& registry, Engine& engine)
             sources.Prediction = &engine.Prediction();
             sources.Interpolation = &engine.Interpolation();
             sources.Clock = &engine.NetClock();
+            sources.Cosmetics = &engine.Cosmetics();
 
             ConsoleResult result;
             result.Info(NetFormatStatus(sources));

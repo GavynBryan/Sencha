@@ -552,3 +552,27 @@ TEST(NetChannel, AnUnreliableFragmentThatContradictsItselfIsMalformed)
     EXPECT_TRUE(link.B.Receive(packets[0].Bytes, error).empty());
     EXPECT_EQ(error, NetDecodeError::Malformed) << "a count of zero names no message";
 }
+
+TEST(NetChannel, AFramesReliableMessagesArriveBeforeItsUnreliableOnes)
+{
+    Link link;
+    ASSERT_TRUE(link.A.Send(NetChannelKind::UnreliableSequenced, Bytes("snapshot")));
+    ASSERT_TRUE(link.A.Send(NetChannelKind::ReliableOrdered, Bytes("sound")));
+    EXPECT_EQ(link.Pump(link.A, link.B), (std::vector<std::string>{ "sound", "snapshot" }));
+}
+
+TEST(NetChannel, OneStragglerTakesTheWindowEvenWhenEverythingAfterItIsAcknowledged)
+{
+    Link link;
+    ASSERT_TRUE(link.A.Send(NetChannelKind::ReliableOrdered, Bytes("lost")));
+    (void)link.Pump(link.A, link.B, { 0 });
+    for (int i = 1; i < 10; ++i)
+    {
+        ASSERT_TRUE(link.A.Send(NetChannelKind::ReliableOrdered, Bytes("later")));
+        (void)link.Pump(link.A, link.B);
+        ASSERT_TRUE(link.B.Send(NetChannelKind::UnreliableSequenced, Bytes("ack")));
+        (void)link.Pump(link.B, link.A);
+    }
+    EXPECT_EQ(link.A.OutstandingReliable(), 1u);
+    EXPECT_EQ(link.A.ReliableWindowUsed(), 10u);
+}
