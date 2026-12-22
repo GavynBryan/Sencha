@@ -185,6 +185,25 @@ struct Corridor
                                                          .Materials = MaterialSets.Acquire(slots) });
     }
 
+    void WithABodyTurningUpright()
+    {
+        GpuStaticMesh mesh;
+        mesh.LocalBounds = Aabb3d(Vec3d{ -0.3f, -0.9f, -0.3f }, Vec3d{ 0.3f, 0.9f, 0.3f });
+        mesh.Sections.push_back({ .IndexOffset = 0, .IndexCount = 3, .MaterialSlot = 0 });
+        const std::array<MaterialHandle, 1> slots{ Materials.Create(Material{}) };
+        WorldTransformHistory history;
+        history.Previous.Position = Vec3d{ 0.3f, 1.4f, 1.5f };
+        history.Current.Position = Vec3d{ 0.4f, 1.4f, 1.3f };
+        history.State = HistoryState::Steady;
+        history.Stance = DrawnStance::Righting;
+        history.Lean = { .Offset = Vec3d{ 0.0f, -0.2f, 0.1f }, .Turn = Quatf::FromPitchYawRoll(0.4f, 0.2f, 0.9f) };
+        const EntityId body = Entities.CreateEntity(kRoom);
+        Entities.AddComponent(body, WorldTransform{ history.Current });
+        Entities.AddComponent(body, history);
+        Entities.AddComponent(body, StaticMeshComponent{ .Mesh = Meshes.Adopt("body", mesh),
+                                                         .Materials = MaterialSets.Acquire(slots) });
+    }
+
     std::size_t Extract(LinkedViewSettings settings, JobSystem* jobs = nullptr,
                         RenderExtent extent = RenderExtent{ 1280, 720 })
     {
@@ -410,6 +429,29 @@ TEST(LinkedViewExtraction, NestedViewsExtractTheSameOnWorkersAsInSeries)
         EXPECT_EQ(serial.State.Views()[record - 1].Scissor, parallel.State.Views()[record - 1].Scissor);
         EXPECT_EQ(serial.State.Views()[record - 1].Path, parallel.State.Views()[record - 1].Path);
     }
+}
+
+TEST(LinkedViewExtraction, ABodyTurningUprightIsExtractedTheSameOnWorkersAsInSeries)
+{
+    Corridor serial;
+    Corridor parallel;
+    const LinkedViewSettings settings{ .MaxViews = 4, .MaxDepth = 4 };
+    for (Corridor* corridor : { &serial, &parallel })
+        corridor->WithABodyTurningUpright();
+    JobSystem inSeries(0);
+    JobSystem workers(3);
+    const std::size_t views = serial.Extract(settings, &inSeries);
+    ASSERT_EQ(parallel.Extract(settings, &workers), views);
+    std::size_t drawn = 0;
+    for (std::size_t record = 1; record < views; ++record)
+    {
+        const auto& a = serial.Views[record].Queue.Opaque();
+        const auto& b = parallel.Views[record].Queue.Opaque();
+        ASSERT_EQ(a.size(), b.size()) << record;
+        for (std::size_t item = 0; item < a.size(); ++item, ++drawn)
+            EXPECT_EQ(std::memcmp(&a[item].WorldMatrix, &b[item].WorldMatrix, sizeof(Mat4)), 0) << record;
+    }
+    EXPECT_GT(drawn, 0u);
 }
 
 // The wall is cut at exactly the openings whose surface the view draws: never a hole without a

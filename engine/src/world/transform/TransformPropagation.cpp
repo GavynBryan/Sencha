@@ -4,7 +4,10 @@
 #include <ecs/Query.h>
 #include <world/transform/PropagationOrderCache.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <span>
+#include <vector>
 
 namespace
 {
@@ -67,6 +70,24 @@ void SweepUnparented(
     moved.ForEachChunkIn(partitions, write, lastSweepFrame - 1);
 }
 
+Transform3f TickParentPose(const PropagationEntry& entry)
+{
+    return entry.ParentWorldPtr != nullptr ? entry.ParentWorldPtr->Value : Transform3f::Identity();
+}
+
+template <Transform3f (*Resolve)(const WorldTransformHistory&, double)>
+Transform3f DrawnParentPose(const PropagationEntry& entry, double presentationAlpha)
+{
+    const Transform3f pose = entry.ParentHistoryPtr != nullptr ? Resolve(*entry.ParentHistoryPtr, presentationAlpha)
+                                                               : TickParentPose(entry);
+    return entry.ParentOffsetPtr != nullptr ? pose * entry.ParentOffsetPtr->Value : pose;
+}
+
+bool StandsInPresentedView(const PropagationEntry& entry)
+{
+    return entry.ParentOffsetPtr != nullptr && entry.ParentOffsetPtr->Value != Transform3f::Identity();
+}
+
 // The sweep's working state. Lives here rather than in the header: callers
 // only ever run one propagation and throw it away, which is what the free
 // functions below do.
@@ -82,6 +103,11 @@ public:
         const StoragePartitionSet& partitions,
         TransformPropagationDomain domain,
         bool forceFullInvalidation,
+        double presentationAlpha);
+
+    void PropagateUprightBelow(
+        const StoragePartitionSet& partitions,
+        std::span<const EntityId> leaning,
         double presentationAlpha);
 
 private:
@@ -388,21 +414,16 @@ void TransformPropagationSystem::SweepOrder(
         const bool localDirty =
             entry.ChunkPtr->ColumnLastWrittenFrame(entry.LocalCol) >= lastSweep;
         // A blend, and a presented view, change every frame even when nothing moved.
-        const bool interpolated = presentation && entry.ParentHistoryPtr != nullptr;
-        const bool offset = presentation && entry.ParentOffsetPtr != nullptr;
+        const bool redrawn = presentation && (entry.ParentHistoryPtr != nullptr || entry.ParentOffsetPtr != nullptr);
 
-        if (!fullSweep && !resumed && !parentDirty && !localDirty && !interpolated && !offset)
+        if (!fullSweep && !resumed && !parentDirty && !localDirty && !redrawn)
             continue;
 
         dirty[index] = 1;
 
-        Transform3f parentPose = Transform3f::Identity();
-        if (interpolated)
-            parentPose = ResolvePresentationPose(*entry.ParentHistoryPtr, presentationAlpha);
-        else if (entry.ParentWorldPtr != nullptr)
-            parentPose = entry.ParentWorldPtr->Value;
-        if (offset)
-            parentPose = parentPose * entry.ParentOffsetPtr->Value;
+        const Transform3f parentPose = presentation
+            ? DrawnParentPose<ResolvePresentationPose>(entry, presentationAlpha)
+            : TickParentPose(entry);
         entry.WorldPtr->Value = parentPose * entry.LocalPtr->Value;
 
         entry.ChunkPtr->BumpColumnVersion(entry.WorldCol, frame);
@@ -501,6 +522,37 @@ void TransformPropagationSystem::Propagate(
     sweep.Swept = true;
 }
 
+void TransformPropagationSystem::PropagateUprightBelow(
+    const StoragePartitionSet& partitions,
+    std::span<const EntityId> leaning,
+    double presentationAlpha)
+{
+    PropagationOrderCache* cache = Target.TryGetResource<PropagationOrderCache>();
+    if (cache == nullptr)
+        return;
+    if (!cache->AddressesMatch(Target.StructuralVersion()))
+        ResolveAddresses(*cache);
+
+    std::vector<EntityId> roots;
+    for (const EntityId body : leaning)
+        if (const EntityId root = PresentationRootOf(Target, body); std::ranges::find(roots, root) == roots.end())
+            roots.push_back(root);
+    std::vector<uint32_t> below;
+    for (const EntityId root : roots)
+        cache->AppendDescendantsOfRoot(root, below);
+
+    for (const uint32_t index : below)
+    {
+        const PropagationEntry& entry = cache->GetOrder()[index];
+        if (entry.LocalPtr == nullptr || entry.WorldPtr == nullptr || entry.ChunkPtr == nullptr
+            || !partitions.Contains(entry.ChunkPtr->Partition) || StandsInPresentedView(entry))
+            continue;
+        entry.WorldPtr->Value =
+            DrawnParentPose<ResolveSettledPresentationPose>(entry, presentationAlpha) * entry.LocalPtr->Value;
+        entry.ChunkPtr->BumpColumnVersion(entry.WorldCol, Target.CurrentFrame());
+    }
+}
+
 } // namespace
 
 void PropagateTransforms(
@@ -512,6 +564,16 @@ void PropagateTransforms(
 {
     TransformPropagationSystem propagation(world);
     propagation.Propagate(partitions, domain, forceFullInvalidation, presentationAlpha);
+}
+
+void PropagateUprightBelow(
+    World& world,
+    const StoragePartitionSet& partitions,
+    std::span<const EntityId> leaning,
+    double presentationAlpha)
+{
+    TransformPropagationSystem propagation(world);
+    propagation.PropagateUprightBelow(partitions, leaning, presentationAlpha);
 }
 
 void PropagateTransforms(World& world)

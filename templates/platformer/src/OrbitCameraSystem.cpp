@@ -122,7 +122,7 @@ OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbi
 {
     // Where the body is drawn this frame, not where it last ticked: a camera
     // that followed the tick pose would step while the body it follows glides.
-    const PresentationSample drawn = PresentationSampleOf(world, body, now.Alpha);
+    const PresentationSample drawn = SettledPresentationSampleOf(world, body, now.Alpha);
     const Vec3d uprightPivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit.PivotHeight, 0.0f };
     const AimAngles aim = DrawnOrbitAim(orbit, drawn.Serial);
     const Transform3f upright = OrbitBoom(uprightPivot, aim);

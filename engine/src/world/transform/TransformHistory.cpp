@@ -57,6 +57,7 @@ void Roll(WorldTransformHistory& history, const Transform3f& pose, bool snapAll)
 {
     if (snapAll || IsSnapping(history.State))
     {
+        EndRighting(history);
         history.Previous = pose;
         history.Current = pose;
         history.State = HistoryState::Steady;
@@ -114,11 +115,18 @@ void SettleWorldTransformHistory(World& world, const StoragePartitionSet& partit
     {
         for (WorldTransformHistory& history : view.template Write<WorldTransformHistory>())
         {
+            EndRighting(history);
             history.Previous = history.Current;
             if (history.State == HistoryState::Crossing)
                 history.State = HistoryState::Steady;
         }
     });
+}
+
+void EndRighting(WorldTransformHistory& history)
+{
+    history.Stance = DrawnStance::Upright;
+    history.Lean = {};
 }
 
 void CarryWorldTransformHistory(WorldTransformHistory& history, const PoseCarry& carry, float tickFraction)
@@ -229,7 +237,10 @@ Transform3f InheritedPresentationOffset(const World& world, EntityId child, Enti
     return offset != nullptr ? offset->Value : Transform3f::Identity();
 }
 
-PresentationSample PresentationSampleAt(const World& world, EntityId entity, double alpha, int depth)
+using HistoryResolver = Transform3f (*)(const WorldTransformHistory&, double);
+
+PresentationSample PresentationSampleAt(const World& world, EntityId entity, double alpha, HistoryResolver resolve,
+                                        int depth)
 {
     if (!entity.IsValid() || !world.IsAlive(entity))
         return {};
@@ -238,7 +249,7 @@ PresentationSample PresentationSampleAt(const World& world, EntityId entity, dou
         if (const WorldTransformHistory* history = world.TryGet<WorldTransformHistory>(entity))
         {
             const std::uint32_t serial = RelocationSerialOf(world, entity);
-            return { ResolvePresentationPose(*history, alpha),
+            return { resolve(*history, alpha),
                      DrawnBeforeLatestJump(*history, BlendFraction(alpha)) ? serial - 1u : serial };
         }
     }
@@ -253,7 +264,7 @@ PresentationSample PresentationSampleAt(const World& world, EntityId entity, dou
         {
             return { local->Value, RelocationSerialOf(world, entity) };
         }
-        const PresentationSample above = PresentationSampleAt(world, parent->Entity, alpha, depth + 1);
+        const PresentationSample above = PresentationSampleAt(world, parent->Entity, alpha, resolve, depth + 1);
         return { above.Pose * InheritedPresentationOffset(world, entity, parent->Entity) * local->Value,
                  above.Serial };
     }
@@ -282,12 +293,17 @@ EntityId PresentationRootOf(const World& world, EntityId entity)
 
 Transform3f PresentationPoseOf(const World& world, EntityId entity, double alpha)
 {
-    return PresentationSampleAt(world, entity, alpha, 0).Pose;
+    return PresentationSampleOf(world, entity, alpha).Pose;
 }
 
 PresentationSample PresentationSampleOf(const World& world, EntityId entity, double alpha)
 {
-    return PresentationSampleAt(world, entity, alpha, 0);
+    return PresentationSampleAt(world, entity, alpha, &ResolvePresentationPose, 0);
+}
+
+PresentationSample SettledPresentationSampleOf(const World& world, EntityId entity, double alpha)
+{
+    return PresentationSampleAt(world, entity, alpha, &ResolveSettledPresentationPose, 0);
 }
 
 bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double alpha)
@@ -297,19 +313,9 @@ bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double al
         && !KeepsWorldUp(history->CrossingRotation);
 }
 
-Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)
+namespace
 {
-    const float t = BlendFraction(alpha);
-    Transform3f drawn = Transform3f::Interpolate(history.Previous, history.Current, t);
-    drawn.Position = ResolvePresentationPosition(history, alpha);
-    if (history.State == HistoryState::Carrying)
-        drawn.Rotation = history.CrossingTurn * drawn.Rotation;
-    else if (DrawnBeforeCrossing(history, t))
-        drawn.Rotation = history.CrossingTurn.Conjugate() * drawn.Rotation;
-    return drawn;
-}
-
-Vec3d ResolvePresentationPosition(const WorldTransformHistory& history, double alpha)
+Vec3d ResolveSettledPresentationPosition(const WorldTransformHistory& history, double alpha)
 {
     const float t = BlendFraction(alpha);
     // Only a frame drawn between an out-of-tick relocation and the next capture sees Carrying.
@@ -325,6 +331,43 @@ Vec3d ResolvePresentationPosition(const WorldTransformHistory& history, double a
     if (t < history.CrossedAt)
         return InverseRigidMapping(CrossingOf(history)).TransformPoint(along);
     return along + history.CrossingShift * DrawnSinceCrossing(history, t);
+}
+
+// The lean takes back the crossing's whole shift from the start, and the settled pose is still making it.
+PoseLean LeanDrawn(const WorldTransformHistory& history, double alpha)
+{
+    PoseLean lean = history.Lean;
+    if (!lean.IsSettled())
+        lean.Offset += ShiftNotYetDrawn(history, alpha);
+    return lean;
+}
+} // namespace
+
+Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)
+{
+    const Transform3f settled = ResolveSettledPresentationPose(history, alpha);
+    if (history.Stance == DrawnStance::Upright)
+        return settled;
+    const PoseLean lean = LeanDrawn(history, alpha);
+    return lean.IsSettled() ? settled : LeanedPose(settled, lean);
+}
+
+Transform3f ResolveSettledPresentationPose(const WorldTransformHistory& history, double alpha)
+{
+    const float t = BlendFraction(alpha);
+    Transform3f drawn = Transform3f::Interpolate(history.Previous, history.Current, t);
+    drawn.Position = ResolveSettledPresentationPosition(history, alpha);
+    if (history.State == HistoryState::Carrying)
+        drawn.Rotation = history.CrossingTurn * drawn.Rotation;
+    else if (DrawnBeforeCrossing(history, t))
+        drawn.Rotation = history.CrossingTurn.Conjugate() * drawn.Rotation;
+    return drawn;
+}
+
+Vec3d ResolvePresentationPosition(const WorldTransformHistory& history, double alpha)
+{
+    const Vec3d settled = ResolveSettledPresentationPosition(history, alpha);
+    return history.Stance == DrawnStance::Upright ? settled : settled + LeanDrawn(history, alpha).Offset;
 }
 
 Vec3d ShiftNotYetDrawn(const WorldTransformHistory& history, double alpha)

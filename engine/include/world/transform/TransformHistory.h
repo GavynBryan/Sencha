@@ -5,6 +5,7 @@
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <world/relocation/RelocationSerial.h>
+#include <world/transform/PoseLean.h>
 
 #include <cstdint>
 #include <optional>
@@ -47,17 +48,27 @@ enum class HistoryState : std::uint8_t
     Crossing,
 };
 
+enum class DrawnStance : std::uint8_t
+{
+    Upright,
+    // PresentationLeans follows it, and writes Lean each frame.
+    Righting,
+};
+
 struct SENCHA_COMPONENT("sencha.world_transform_history") WorldTransformHistory
 {
     Transform3f Previous;
     Transform3f Current;
     HistoryState State = HistoryState::Snapping;
+    DrawnStance Stance = DrawnStance::Upright;
     // The crossing's PoseCarry: Mapping as the first two, then Turn and Shift.
     Quatf CrossingRotation = Quatf::Identity();
     Vec3d CrossingTranslation = Vec3d::Zero();
     Quatf CrossingTurn = Quatf::Identity();
     Vec3d CrossingShift = Vec3d::Zero();
     float CrossedAt = 0.0f;
+    // Read only while Righting (docs/gameplay/relocation.md, "Righting a body").
+    PoseLean Lean = {};
 };
 
 template <>
@@ -116,13 +127,19 @@ void CarryWorldTransformHistory(WorldTransformHistory& history, const PoseCarry&
 // on without streaking from wherever its prefab was built.
 void PlaceSpawnedRoot(World& world, EntityId root, const Vec3d& position, std::optional<Quatf> rotation);
 
-// The pose to render. This, `PresentationSampleOf`, `ShiftNotYetDrawn` and
-// `IsDrawnBeforeTiltingCrossing` answer from the same side of a crossing.
+// Draws `history` upright from here on.
+void EndRighting(WorldTransformHistory& history);
+
+// The pose to render, leaning while the entity rights itself. This, `PresentationSampleOf`,
+// `ShiftNotYetDrawn` and `IsDrawnBeforeTiltingCrossing` answer from the same side of a crossing.
 [[nodiscard]] Transform3f ResolvePresentationPose(const WorldTransformHistory& history,
                                                   double alpha);
 
 // ResolvePresentationPose's position alone, without blending the rotation.
 [[nodiscard]] Vec3d ResolvePresentationPosition(const WorldTransformHistory& history, double alpha);
+
+// The pose to render without the lean: the one the entity settles to.
+[[nodiscard]] Transform3f ResolveSettledPresentationPose(const WorldTransformHistory& history, double alpha);
 
 // What of a crossing's PoseCarry::Shift the drawn position has still to make:
 // zero before the crossing and once the tick it fell in is drawn whole.
@@ -149,6 +166,10 @@ struct PresentationSample
 };
 
 [[nodiscard]] PresentationSample PresentationSampleOf(const World& world, EntityId entity, double alpha);
+
+// PresentationSampleOf with no entity of the chain leaning: where a camera that rights its own view
+// (camera/CameraRightingState.h) is placed, so the view does not lean twice.
+[[nodiscard]] PresentationSample SettledPresentationSampleOf(const World& world, EntityId entity, double alpha);
 
 // Whether `entity` is still drawn on the near side of a crossing that tilts it, though the look
 // it aims with has been turned by that crossing already.

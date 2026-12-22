@@ -186,7 +186,10 @@ physics (`FrameZoneView::Simulated`), and a zone that stops running either rests
 histories on the last one (`SettleWorldTransformHistory`). A relocation through a rigid mapping
 (`RelocateEntity`) is carried instead: the blend stays continuous in the new
 space and the entity is drawn on the side it came from until the alpha at which
-it crossed (`docs/gameplay/relocation.md`, "Presenting").
+it crossed (`docs/gameplay/relocation.md`, "Presenting"). A body a tilted link
+stood up is drawn as the link carried it and turns upright from there ("Righting a
+body" in the same document); what places a camera reads the pose without that lean,
+`SettledPresentationSampleOf`.
 
 **Pose discontinuities.** One signal says an entity moved discontinuously:
 its `RelocationSerial` (`world/relocation/RelocationSerial.h`,

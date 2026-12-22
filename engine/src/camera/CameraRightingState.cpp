@@ -11,28 +11,6 @@
 
 namespace
 {
-const FrameRelocation* RecordOf(const FrameRelocations* relocations, EntityId entity, std::uint32_t serial)
-{
-    if (relocations == nullptr)
-        return nullptr;
-    for (const FrameRelocation& relocation : relocations->All())
-        if (relocation.Entity == entity && relocation.Serial == serial)
-            return &relocation;
-    return nullptr;
-}
-
-TimedCrossing RecordedCrossing(const FrameRelocation& record, double tickSeconds)
-{
-    const Vec3d& position = record.Before.Position;
-    return { .Crossing = { .BodyRotationBefore = record.Before.Rotation,
-                           .MappingRotation = record.Mapping.Rotation,
-                           .BodyTurn = record.PoseMapping.Rotation,
-                           .BodyShift = record.PoseMapping.TransformPoint(position)
-                               - record.Mapping.TransformPoint(position) },
-             .Time = (static_cast<double>(record.Tick) + record.TickFraction) * tickSeconds,
-             .Serial = record.Serial };
-}
-
 std::optional<Quatf> LinkRotationToldOf(const World& world, EntityId rig, std::uint32_t serial)
 {
     const RelocationTurns* turns = world.TryGetIfRegistered<RelocationTurns>(rig);
@@ -48,7 +26,7 @@ Quatf RigRotationAfterTilted(const World& world, EntityId rig, std::uint32_t ser
     Quatf turnedSince = Quatf::Identity();
     for (std::uint32_t later = serial + 1; !SerialBefore(drawnSerial, later); ++later)
     {
-        if (const FrameRelocation* record = RecordOf(relocations, rig, later))
+        if (const FrameRelocation* record = relocations != nullptr ? relocations->Find(rig, later) : nullptr)
             return turnedSince.Conjugate() * record->Before.Rotation;
         const std::optional<Quatf> linkRotation = LinkRotationToldOf(world, rig, later);
         if (!linkRotation)
@@ -95,9 +73,10 @@ void ViewRighting::UpdateHanging(const World& world, EntityId camera, float dura
         Clear();
         return;
     }
-    const PresentationSample drawn = PresentationSampleOf(world, camera, now.Alpha);
+    // The body a view hangs from may lean itself; the view has its own lean.
+    const PresentationSample placed = SettledPresentationSampleOf(world, camera, now.Alpha);
     Follow(world,
-           { .Camera = camera, .Rig = PresentationRootOf(world, camera), .Pose = drawn.Pose, .Serial = drawn.Serial },
+           { .Camera = camera, .Rig = PresentationRootOf(world, camera), .Pose = placed.Pose, .Serial = placed.Serial },
            duration, now);
 }
 
@@ -111,7 +90,7 @@ void ViewRighting::Update(const World& world, const PlacedView& view, float dura
 
 void ViewRighting::Follow(const World& world, const PlacedView& view, float duration, const CameraEffectClock& now)
 {
-    const Transform3f rig = PresentationPoseOf(world, view.Rig, now.Alpha);
+    const Transform3f rig = SettledPresentationSampleOf(world, view.Rig, now.Alpha).Pose;
     const PlaceOnRig place{ .ViewInRig = MeasuredFrom(rig, view.Pose), .RigRotation = rig.Rotation };
 
     const bool sameView = Step.Continues(view.Camera) && view.Rig == Rig;
@@ -179,12 +158,12 @@ void ViewRighting::QueueCrossings(const World& world, const PlacedView& view, co
     while (FollowedSerial != serial)
     {
         const std::uint32_t next = FollowedSerial + 1;
-        const FrameRelocation* record = RecordOf(relocations, Rig, next);
+        const FrameRelocation* record = relocations != nullptr ? relocations->Find(Rig, next) : nullptr;
         const bool drawnPast = !SerialBefore(view.Serial, next);
         if (record == nullptr && !drawnPast)
             return;
         const std::optional<TimedCrossing> crossed = record != nullptr
-            ? RecordedCrossing(*record, now.TickSeconds)
+            ? TimedCrossingOf(*record, now.TickSeconds)
             : ToldCrossing(world, Rig, next, rigRotation,
                            RigRotationAfterTilted(world, Rig, next, view.Serial, place.RigRotation), now.Seconds());
         if (!crossed)
@@ -194,7 +173,8 @@ void ViewRighting::QueueCrossings(const World& world, const PlacedView& view, co
         }
         rigRotation = crossed->Crossing.BodyTurn * crossed->Crossing.BodyRotationBefore;
         FollowedSerial = next;
-        Follower.QueueCrossing(*crossed, LastPlace.ViewInRig, duration, view.TurnDrawnLastFrame);
+        // Past the most it holds, the view stands as it is placed.
+        (void)Follower.QueueCrossing(*crossed, LastPlace.ViewInRig, duration, view.Serial, view.TurnDrawnLastFrame);
     }
 }
 

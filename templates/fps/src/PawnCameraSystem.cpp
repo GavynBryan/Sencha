@@ -103,7 +103,7 @@ void PawnCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
 
     if (Physics != nullptr)
     {
-        const Vec3d eye = PresentationPoseOf(world, Camera, ctx.Presentation.Alpha).Position;
+        const Vec3d eye = SettledPresentationSampleOf(world, Camera, ctx.Presentation.Alpha).Pose.Position;
         KeepEyeClearOfFluid(world, PhysicsQueries(*Physics), Camera, eye, eye);
     }
 }

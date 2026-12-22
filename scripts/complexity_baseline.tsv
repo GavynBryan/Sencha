@@ -547,7 +547,7 @@
 26	engine/src/world/serialization/SceneSerializer.cpp	LoadSceneJson
 18	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::RebuildTopology
 17	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::ResolveAddresses
-20	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::SweepOrder
+17	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::SweepOrder
 20	engine/src/zone/DockCrossing.cpp	FirstCrossing
 17	engine/src/zone/ResolvedLinks.cpp	ResolvedLinks::NeedsRebuild
 38	engine/src/zone/ResolvedLinks.cpp	ResolvedLinks::Rebuild

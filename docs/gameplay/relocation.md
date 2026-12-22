@@ -403,8 +403,8 @@ A World resource listing the frame's relocations in order: entity, serial after,
 the pose's own mapping, the aim's rotation, the world pose before, tick fraction and tick. A consumer that wants
 to carry its own history across reads the mapping; one that only needs to reset compares
 serials and never reads it. The two mappings and the pose before say where a view carried
-whole through the link would be and where it settles, which is what the camera's righting
-reads (`docs/gameplay/camera.md`, "Righting").
+whole through the link would be and where it settles, which `TimedCrossingOf` gives the
+righting of a view and of a body (`docs/gameplay/camera.md`, "Righting"; "Righting a body" below).
 
 The tick is the number of ticks the clock has run once the capture that takes the
 relocated pose is made, so a relocation is at `(tick + tick fraction)` times the tick
@@ -474,6 +474,79 @@ same side in `TransformHistory.cpp`. `PresentationPoseOf`, mesh and shadow-caste
 extraction and presentation-domain transform propagation all go through them, so
 cameras, attachments, children and extraction agree. A child is drawn through
 its parent's resolved pose.
+
+### Righting a body
+
+An upright traveller comes out of a link that tilts world up turned over at the plane:
+`Mapping` would have it lying on its side and `PoseMapping` stands it up. It is drawn first
+exactly as the link carried it, then turns upright over `camera.righting.seconds`, on the curve
+every righted view uses (`docs/gameplay/camera.md`, "Righting"). Only the drawing leans. The
+simulation, collision, traces, saves and the wire hold the upright body throughout, and are the
+same bits with the setting at zero.
+
+**What starts it.** `PresentationLeans` (`world/transform/PresentationLeans.h`), a World resource
+of this machine alone, reads the frame's `FrameRelocations` once, at the top of
+`FramePhase::Update`, before anything reads a drawn pose. A record whose `PoseMapping` turns
+otherwise than its `Mapping`, through a link that tilts world up, starts one for each member of
+the group that carries `WorldTransformHistory`. A crate or a bolt goes through whole, so it has
+nothing to come upright from, though its own two mappings differ by the hair that clears the
+exit's plane. An upright link starts nothing, and one crossed mid-ease carries what is left. The
+resource is added with the first body that needs it: a game without tilted links has none.
+
+**Where it is kept.** The frame's lean is a `PoseLean` on `WorldTransformHistory`, read while its
+`Stance` is `Righting`, which is one branch a resolve for every other body. `ResolvePresentationPose`
+and `ResolvePresentationPosition` apply it, so everything that draws from a history leans together.
+The lean takes back all the body was moved by to stand up, and a crossing's shift is itself drawn
+over the rest of its tick, so the resolve adds what `ShiftNotYetDrawn` still owes, once. A body
+drawn before its crossing has no lean from it.
+
+**Which pose a reader takes.** `PresentationPoseOf` and `PresentationSampleOf` give the pose drawn.
+`SettledPresentationSampleOf` gives the one it settles to.
+
+| Reader | Pose | Why |
+|---|---|---|
+| Static and skinned mesh extraction, shadow casters, meshes standing in another zone (`ExtractedPoseOf`) | drawn | the picture; a skinned palette is in the body's own space, so it follows |
+| `StraddlingMeshTable`: both halves, and the point a root crosses by | drawn | the cut must run through the mesh as it is drawn |
+| Presentation propagation: children, attachments, what is held in a view | drawn | composed onto the body where it is seen |
+| `PresentedSocketPose`, particle anchoring | drawn | an effect stays on the hand it is on |
+| A contact line's root and tip | drawn | the root turns with the body it is held by |
+| `SoundPlayer` | drawn | a sound comes from where its thing is seen |
+| `ViewRighting`, both the camera and its rig | settled | it adds the view's own lean, and would lean twice |
+| `PresentedFrame::Placed` and the rig the eye is measured from | settled | the view is that place with the view's lean on it |
+| `PresentedFrame`'s offset for what is held in the view | drawn | it is composed onto the camera as propagation draws it |
+| The platformer's orbit pivot, `KeepEyeClearOfFluid` in the first-person templates | settled | each places a view that rights itself |
+| Camera shake falloff, camera tilt | settled | a body turning over is not a movement of the view |
+| Fluid disturbance | neither | reads the captured poses in the tick |
+| `IsDrawnBeforeTiltingCrossing`, `ShiftNotYetDrawn` | neither | ask which side of the plane, which a lean does not change |
+| A light on the body entity itself | neither | light extraction reads `WorldTransform`, one tick at a time; one on a child leans |
+
+**What a tick may read.** Presentation propagation writes `WorldTransform` on children, and systems
+that run before a tick's own propagation read what it left. So once a frame is extracted,
+`TakeLeansOffDescendants` gives whatever hangs below a leaning body the transform it would have had
+under an upright one. It costs the descendants of the bodies leaning. What stands in a presented
+view (`InheritsPresentationOffset`) stays where that was drawn, as it did before.
+
+**What ends it.** The time running out, on the upright pose exactly. A snap, a placement, a
+frame-wide discontinuity and a zone that stops running end it on the component itself
+(`EndRighting`), and a history lost and added again starts upright, so an entity never inherits a
+lean. A jump after the last crossing followed, the entity's death and a setting of zero end it at
+the next frame.
+
+**Limits.** 64 bodies at once (`PresentationLeans::kMostBodies`) and 4 crossings of one
+(`LeanFollower::kMostCrossings`: the one eased and those waiting to be drawn past). Sixty-four is
+more than fall through links in one 0.3 s in the target games; a body with parts that keep their own
+history takes one for each. Past either the body stands upright at once, as with the setting at
+zero. It is counted (`Refused`) and logged once when a run of such frames starts and once when it
+ends. Nothing else is affected: what already leans goes on. A crossing the body is already drawn
+past takes no room, since only the last passed is eased from, so a frame that made any number of
+them, a camera's included, keeps the last.
+
+**What it looks like.** A capsule turns about its centre and is tallest standing, so in the air no
+part of it goes below its settled feet. One moved up to stand, out of a wall's exit close to a floor,
+rises as it turns, and dips into that floor by up to about 13 cm mid-way
+(`docs/zone/links.md`, "Crossing upright", for how far it is moved). A child with a history of its own
+eases to its place in a straight line while its body turns, so it cuts inside the arc: a pack 0.3 m
+from the centre is drawn up to 9 cm nearer at half way through a quarter turn.
 
 ## The frame-wide discontinuity bus
 

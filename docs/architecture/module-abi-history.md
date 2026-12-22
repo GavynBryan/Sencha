@@ -3589,3 +3589,14 @@ easing, which `ViewRighting` held itself; `Ease` answers with an `EasedLean`. `V
 `SerialBefore` moves from `world/relocation/RelocationTurns.h` to `RelocationSerial.h`. Every view is drawn as before,
 but where a client is told of two crossings it draws its body past in one frame: the second is carried whole.
 No save, scene, wire or cooked format changes.
+
+## v181
+
+**A drawn body turns upright after a tilted link.** `WorldTransformHistory` gains `Stance` (the new `DrawnStance`) and
+`Lean`, a `PoseLean`, and grows by 28 bytes; it is neither saved nor sent. `ResolvePresentationPose`, `ResolvePresentationPosition`,
+`PresentationPoseOf` and `PresentationSampleOf` give the leaning pose. A camera placed on a body reads
+`SettledPresentationSampleOf` instead, or its view leans twice. `ResolveSettledPresentationPose`, `EndRighting`,
+`world/transform/PresentationLeans.h` and `PropagateUprightBelow` are new, and so are `FrameRelocations::Find` and
+`TimedCrossingOf`. `LeanFollower` holds at most `kMostCrossings`; `QueueCrossing` takes the serial the body is drawn after
+and answers whether it had room. `LeanFollower` and `ViewRighting` change size. `PresentedFrame::Placed` is the camera's place
+without its body's lean. No save, scene, wire or cooked format changes.

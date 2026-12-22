@@ -32,8 +32,10 @@ void CameraTiltState::Update(const World& world, EntityId camera, const CameraEf
         return;
     }
     const EntityId subject = CameraViewSubject(world, camera);
-    const PresentationSample drawn = PresentationSampleOf(world, subject, now.Alpha);
-    const Vec3d right = PresentationPoseOf(world, camera, now.Alpha).Rotation.RotateVector(Vec3d::Right());
+    // Settled: a body turning upright does not roll the view that rights itself.
+    const PresentationSample drawn = SettledPresentationSampleOf(world, subject, now.Alpha);
+    const Vec3d right =
+        SettledPresentationSampleOf(world, camera, now.Alpha).Pose.Rotation.RotateVector(Vec3d::Right());
     if (!continues)
     {
         Roll = 0.0f;

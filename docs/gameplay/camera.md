@@ -239,9 +239,10 @@ where the pose was on the body. A frame queues the crossings made since the last
 (`QueueCrossing`) and then asks once for the lean to draw (`Ease`), by the time and the serial the
 body is drawn after. A crossing waits until the body is drawn past it, and the lean is eased from
 the last one passed. `ViewRighting` is what a camera adds: which camera and rig to follow, when to
-start over, where the view was last placed on the rig, and what each crossing was. The queue has no
-limit of its own: a frame adds only the crossings the rig made since the last one drawn, and leaves
-only those it is not drawn past yet.
+start over, where the view was last placed on the rig, and what each crossing was. A queue holds 4
+crossings (`LeanFollower::kMostCrossings`), the one eased and those waiting. One the rig is drawn past
+takes the place of all before it, so any number made in one frame fits, and at most one tick's is ever
+waiting. A view that did run out of room would stand where it is placed.
 
 - **Whose view.** A camera that hangs from what crosses is followed by the World resource
   `CameraRightingState`, from where the camera is drawn; its rig is the top of its chain of
@@ -306,8 +307,15 @@ camera that leaves the hold out has its pitch pop for a frame or two around the 
 and nothing worse: the lean is taken off wherever the camera is placed once the body is
 drawn past.
 
-The body of a character someone else sees is not righted (`docs/deferred.md`, "Righting a drawn
-body").
+The body rights itself too, for the same time (`docs/gameplay/relocation.md`, "Righting a body"). A
+view is placed from where its body settles (`SettledPresentationSampleOf`), not from where the leaning
+body is drawn, so it leans once, by its own lean. The eye comes upright in a straight line and the
+drawn head on an arc, so half way through a quarter turn the eye is about 0.2 m inside the head. A
+first-person camera leaves out its own body, so only its shadow and what is seen of it through a link
+could show that.
+
+The body of a character another machine moves is not righted here (`docs/deferred.md`, "Righting a
+mirrored body").
 
 #### On a boom
 
@@ -382,8 +390,9 @@ it, unless it carries `InheritsPresentationOffset`
 camera's offset into its `PresentationOffset`, and presentation propagation
 composes a child that inherits it from the moved view rather than from the
 camera: a held weapon or a pair of arms stays where the picture is, through a
-recoil, a footfall or a lean, and anything mounted on it follows. Simulation
-propagation never applies the offset. `PresentationPoseOf` composes the same
+recoil, a footfall or a lean, and anything mounted on it follows. The offset
+is measured from the camera as it is drawn, leaning with its body. Simulation
+propagation never applies it. `PresentationPoseOf` composes the same
 offset, the one written when the last frame was published. A camera that stops
 being presented carries an identity offset. Because aiming reads the unshaken camera, a reticle at
 the centre of the screen misreports the aim during a shake; one that follows it

@@ -591,6 +591,17 @@ ContactLineSystem& RegisterContactLineSystem(EngineSchedule& schedule, World& wo
     return schedule.Register<ContactLineSystem>(world, services);
 }
 
+namespace
+{
+// `fromBody` is where something is held on `body` upright, in world space.
+Vec3d TurnedWithTheLean(const World& world, EntityId body, const Quatf& drawnRotation, const Vec3d& fromBody,
+                        double presentationAlpha)
+{
+    const Quatf settled = SettledPresentationSampleOf(world, body, presentationAlpha).Pose.Rotation;
+    return drawnRotation == settled ? fromBody : (drawnRotation * settled.Conjugate()).RotateVector(fromBody);
+}
+} // namespace
+
 void PlaceContactLines(World& world, double presentationAlpha)
 {
     if (!world.IsRegistered<ContactLineSpan>())
@@ -604,9 +615,11 @@ void PlaceContactLines(World& world, double presentationAlpha)
             return;
         const Transform3f tip = PresentationPoseOf(reader, parent->Entity, presentationAlpha);
         const WorldTransform* simulated = reader.TryGet<WorldTransform>(state->Instigator);
-        Vec3d root = PresentationPoseOf(reader, state->Instigator, presentationAlpha).Position;
-        if (simulated != nullptr)
-            root += ContactLineRoot(reader, *state) - simulated->Value.Position;
+        const Transform3f instigator = PresentationPoseOf(reader, state->Instigator, presentationAlpha);
+        const Vec3d fromInstigator =
+            simulated != nullptr ? ContactLineRoot(reader, *state) - simulated->Value.Position : Vec3d::Zero();
+        const Vec3d root = instigator.Position
+            + TurnedWithTheLean(reader, state->Instigator, instigator.Rotation, fromInstigator, presentationAlpha);
         const Vec3d back = tip.Rotation.Inverse().RotateVector(root - tip.Position);
         const float length = back.Magnitude();
         if (length < kShortestLine || span.MeshLength <= 0.0f)

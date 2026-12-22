@@ -7,6 +7,7 @@
 #include <anim/AnimRequestJournal.h>
 #include <attach/AttachedLight.h>
 #include <attach/Attachment.h>
+#include <camera/CameraRightingState.h>
 #include <line/ContactLineSystem.h>
 #include <app/Engine.h>
 #include <app/Game.h>
@@ -30,6 +31,7 @@
 #include <zone/WorldPartitionRuntime.h>
 #include <zone/ZoneHunting.h>
 #include <zone/ZoneMembership.h>
+#include <world/transform/PresentationLeans.h>
 #include <world/transform/TransformHistory.h>
 #include <core/console/ConsoleService.h>
 #include <core/console/ConsoleTranscript.h>
@@ -952,10 +954,15 @@ void Engine::RegisterSimulationFramePhases()
         SetFrameRelocationsTicksRun(entities, ctx.CurrentTick.TickIndex + 1);
     });
 
-    driver.Register(FramePhase::Update, [&engine, &config](PhaseContext& ctx) {
+    driver.Register(FramePhase::Update, [&engine, &config, &leansLog = engine.Logging().GetLogger<PresentationLeans>()](
+                                            PhaseContext& ctx) {
         const RuntimeFrameSnapshot& rf = ctx.Runtime->GetCurrentFrame();
         const FrameZoneView& zones = *ctx.Zones;
         ::World& entities = *zones.Entities;
+
+        // Before anything reads where a body is drawn.
+        const CameraRightingSettings& righting = std::as_const(entities).GetResource<CameraRightingState>().Settings;
+        AdvancePresentationLeans(entities, rf.Presentation, righting.Seconds, leansLog);
 
         FrameUpdateContext update{
             .Config = config,
@@ -1252,6 +1259,7 @@ void Engine::RegisterPresentationFramePhases(Game& game)
             .PixelsPerDp = window != nullptr ? window->GetDisplayScale() : 1.0f,
         };
         engine.Schedule().RunExtractRender(extract);
+        TakeLeansOffDescendants(entities, zones.Visible, extract.Presentation.Alpha);
 
 #ifdef SENCHA_ENABLE_UI
         // Records each surface into an immutable frame. No GPU work; the render

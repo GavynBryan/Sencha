@@ -55,31 +55,42 @@ Transform3f LeanedPose(const Transform3f& pose, const PoseLean& lean)
 void LeanFollower::Drop()
 {
     EasedFrom = {};
-    Waiting.clear();
+    WaitingCount = 0;
 }
 
 bool LeanFollower::IsLeaning() const
 {
-    return !Waiting.empty() || !EasedFrom.AtCrossing.IsSettled();
+    return WaitingCount > 0 || !EasedFrom.AtCrossing.IsSettled();
 }
 
-void LeanFollower::QueueCrossing(const TimedCrossing& crossed, const Transform3f& poseOnBody, double duration,
-                                 const std::optional<Quatf>& turnDrawn)
+bool LeanFollower::QueueCrossing(const TimedCrossing& crossed, const Transform3f& poseOnBody, double duration,
+                                 std::uint32_t drawnSerial, const std::optional<Quatf>& turnDrawn)
 {
-    const Easing& latest = Waiting.empty() ? EasedFrom : Waiting.back();
+    const Easing& latest = WaitingCount == 0 ? EasedFrom : InWaiting().back();
     assert((!IsLeaning() || SerialBefore(latest.Serial, crossed.Serial)) && "crossings are queued in serial order");
     if (KeepsWorldUp(crossed.Crossing.MappingRotation))
-    {
-        if (!latest.AtCrossing.IsSettled())
-            Waiting.push_back(CarriedUpright(latest, crossed));
-        return;
-    }
+        return latest.AtCrossing.IsSettled() || Wait(CarriedUpright(latest, crossed), drawnSerial);
     PoseLean before = EaseLean(latest.AtCrossing, crossed.Time - latest.StartTime, duration);
-    if (turnDrawn && Waiting.empty())
+    if (turnDrawn && WaitingCount == 0)
         before.Turn = *turnDrawn;
-    Waiting.push_back({ .AtCrossing = LeanAfterCrossing(crossed.Crossing, poseOnBody, before),
-                        .StartTime = crossed.Time,
-                        .Serial = crossed.Serial });
+    return Wait({ .AtCrossing = LeanAfterCrossing(crossed.Crossing, poseOnBody, before),
+                  .StartTime = crossed.Time,
+                  .Serial = crossed.Serial },
+                drawnSerial);
+}
+
+bool LeanFollower::Wait(const Easing& easing, std::uint32_t drawnSerial)
+{
+    // A body drawn past this crossing is past every one before it, and only the last passed is eased from.
+    if (!SerialBefore(drawnSerial, easing.Serial))
+        WaitingCount = 0;
+    else if (WaitingCount + (EasedFrom.AtCrossing.IsSettled() ? 0 : 1) == kMostCrossings)
+    {
+        Drop();
+        return false;
+    }
+    Waiting[WaitingCount++] = easing;
+    return true;
 }
 
 LeanFollower::Easing LeanFollower::CarriedUpright(const Easing& easing, const TimedCrossing& crossed)
@@ -105,13 +116,14 @@ EasedLean LeanFollower::Ease(double now, double duration, std::uint32_t drawnSer
 
 void LeanFollower::EaseFromTheLastCrossingPassed(std::uint32_t drawnSerial, const Quatf& placedTurn)
 {
-    const auto firstNotPassed = std::find_if(Waiting.begin(), Waiting.end(), [&](const Easing& easing) {
+    const auto waitingEnd = Waiting.begin() + static_cast<std::ptrdiff_t>(WaitingCount);
+    const auto firstNotPassed = std::find_if(Waiting.begin(), waitingEnd, [&](const Easing& easing) {
         return SerialBefore(drawnSerial, easing.Serial);
     });
     if (firstNotPassed == Waiting.begin())
         return;
     EasedFrom = *(firstNotPassed - 1);
-    Waiting.erase(Waiting.begin(), firstNotPassed);
+    WaitingCount = static_cast<std::size_t>(std::move(firstNotPassed, waitingEnd, Waiting.begin()) - Waiting.begin());
     Quatf& turn = EasedFrom.AtCrossing.Turn;
     turn = (placedTurn * turn).Normalized();
 }
