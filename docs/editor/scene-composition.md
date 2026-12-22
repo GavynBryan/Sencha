@@ -35,8 +35,8 @@ the list of entities rather than an entity.
 ## Format versions
 
 `format_version` is the scene source format (`SceneSourceDocument::Version`,
-3). The cooked `.smap` has its own version (`kSmapVersion`, 3 since a scene's
-collision is one mesh); the two move independently. Composition leaves the
+3). The cooked `.smap` has its own version (`kSmapVersion`, 4 since a
+scene's collision says what it is made of); the two move independently. Composition leaves the
 cooked format alone: a derived prefab cooks to an ordinary flat map.
 
 - **Only 3 reads.** `ParseSceneSource` refuses 1 and 2 with

@@ -45,6 +45,10 @@ struct MaterialDescription
     bool ReceiveShadows = true;
     bool CastShadows = true;
 
+    // A gameplay tag for what it is made of, for sounds and effects to go by. A level's cook gives it to
+    // what collides; nothing that draws reads it.
+    std::string Surface;
+
     std::string Shader;
     std::array<Vec4, kMaterialShaderParamCount> ShaderParams{};
 };

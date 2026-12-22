@@ -2411,23 +2411,18 @@ described in `docs/navigation/runtime.md`, "Agents".
   entity or a per-tick broadcast), presented once per machine under the same
   first-sight rule as ability cues.
 
-## Surface identity on physics query hits
+## Impact cues that know what was struck
 
-- **What:** `RaycastHit` and `ShapeSweepHit` (`physics/PhysicsQueries.h`) carry
-  the entity, point, normal and distance, and nothing about what was struck. A
-  consumer that should answer differently on metal, wood or water has no
-  surface to key on.
-- **Where:** `engine/include/physics/PhysicsQueries.h`, the Jolt query path
-  behind `PhysicsWorld`, and the collider and material data a surface would be
-  authored on.
-- **Consumer:** footstep audio and surface-dependent impact effects (a
-  projectile's impact cue choosing its particles).
-- **Trigger:** the first content that must choose a sound or effect by surface.
-  Add an authored surface tag on the collider (or per brush material), carried
-  through the backend's sub-shape lookup onto the hit, and through cue ports to
-  presentation. `BodyContact` (`physics/PhysicsContacts.h`) takes the same field
-  for each of its bodies: `MakeBodyContact` (`BodyContactListener.cpp`) already has
-  both sub-shapes.
+- **What:** a projectile's `impact_cue` is one cue whatever it strikes. The hit knows what was struck is made of
+  (`docs/physics/rigid-bodies.md`, "What it is made of"), but `AbilityCueEntry` carries no surface, so a cue's
+  presentation cannot play one sound on metal and another on wood. A character's body has no
+  surface at all, and what a character or a wheel stands on is told as an entity with no kind
+  (`CharacterSupportResult`, `CharacterMover.h`).
+- **Where:** `AbilityCueEntry` (`engine/include/abilities/AbilityCueLog.h`), which is replicated, so a field on it is a
+  wire change; `ProjectileSystem::Strike`, which appends the cue; the cue ports a presentation reads.
+- **Consumer:** impact sounds and particles by surface, stage 10 of `docs/plans/audio.md`.
+- **Trigger:** that stage. It decides how a landing's surface reaches a cue ("Movement occurrences"), and an impact's
+  should travel the same way.
 
 ## Authored contact reporting
 

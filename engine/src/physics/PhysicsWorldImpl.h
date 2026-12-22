@@ -112,6 +112,8 @@ struct PhysicsWorldImpl
     std::vector<Aabb3d> StaticChanges;
     // BodyDesc::TriangleSources of each body given them, by body id, until it is removed.
     std::unordered_map<uint32_t, std::vector<TriangleSource>> TriangleSources;
+    // BodyDesc::SurfaceKind of each body given one, by body id, until it is removed.
+    std::unordered_map<uint32_t, GameplayTagId> SurfaceKinds;
     BodyContactListener Contacts;
     BodyPairFilters PairFilters;
     JointBreaker Breaker;

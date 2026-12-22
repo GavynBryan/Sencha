@@ -3572,6 +3572,15 @@ An `.ogg` cooks to itself in place of a `.sclip`, so each is cooked again. No sa
 
 ## v179
 
+**Hits say what was struck is made of.** `Collider` gains `SurfaceKind` (`surface`), which may be left out, so scenes already
+written read unchanged. `BodySurface` gains `Kind` and `BodyDesc` gains `SurfaceKind`; `RaycastHit` and `ShapeSweepHit` gain
+`SurfaceKind`, and `BodyContact` gains `FirstSurfaceKind` and `SecondSurfaceKind`. `ProjectileHit::SurfaceKind` is the seventh
+`projectile.hit` payload field, and `PhysicsTraceAnswer::SurfaceKind` the sixth of `physics.trace`. `CollisionShapeCache::LoadBlob`
+takes the kinds a mesh's triangles index and `LoadZoneCollision` takes a `Logger&`. `MaterialDescription` gains `Surface`.
+The cooked `.smap` is version 4: recook levels. No save or wire format changes.
+
+## v180
+
 The lean of a view after a tilted crossing is the lean of any drawn pose. `world/transform/PoseLean.h` is new and
 takes these from `camera/CameraRightingState.h`: `ViewLean` as `PoseLean`; `RigCrossing` as `BodyCrossing`, with
 `BodyRotationBefore`, `MappingRotation`, `BodyTurn` and `BodyShift`; and `LeanAfterCrossing`, `ShareEasedOff`,
