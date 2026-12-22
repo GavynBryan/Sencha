@@ -95,9 +95,13 @@ mechanisms separable.
 ### Data
 
 A zone cooks a `.sprobe` file (`engine/include/assets/probes/ProbeVolumeFormat.h`,
-magic `SPRB`, version 1) beside its scene: for `<dir>/<stem>.smap` the
-cook writes `<dir>/<stem>/probes.sprobe`. A missing file means the zone
-authored no volumes, which is not an error.
+magic `SPRB`, version 2) and its scene names it by asset reference
+(`docs/assets/pipeline.md`, "The cooked scene"). A scene that names none authored
+no volumes, which is not an error; one whose file is missing or damaged is, and its zone
+is lit by the hemispheric fallback.
+
+The file is a hashed chunk file (`core/serialization/HashedChunkFile.h`), so a damaged
+one is refused before any volume is read.
 
 Each volume record carries a `GridTransform3d` lattice, a priority, a stable
 cook-order index, and three fp16 channel planes (R, G, B) of

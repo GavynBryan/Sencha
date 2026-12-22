@@ -3624,6 +3624,21 @@ the replication hash, so builds before and after this refuse each other. No save
 
 ## v185
 
+**A zone's collision, probes and navigation are assets its scene names.** `SmapContents::Collision` is now `Sidecars`, a
+`SmapSidecars` of references, and `SmapCollision::BlobPath` is `Shape`. Gone: `ReadSmapFile`, `ReadSmapMetadataFile`,
+`ReadZoneProbeFile`, `ReadZoneNavigationFile` and `BuiltinAssetKinds`. `physics/ZoneCollisionLoader.h` is
+`ZoneCollision.h`: `AttachZoneCollision` takes the shape's bytes and answers with a `CollisionShapeLease` to hold.
+`EncodeProbeVolumeFile` and `DecodeProbeVolumeFile` replace the reader and writer. New: `physics/CollisionFile.h`,
+`app/StagedSidecars.h`, `world/serialization/StoredComponentSchema.h` and `RegisterScanOnlyAssetKind`.
+`AsyncZoneLoader::BeginLoadScene` takes the `AssetPreloader` in place of a preload, `BeginSceneDependencies` takes the
+dependencies, `ZoneSceneRecipe` holds references, and `CancelLoad` drops a load that is running. `BeginLoad` takes no preload, and
+`AssetPreload::IsCancelled` is gone.
+`ComponentSchemaFingerprint` no longer moves with a field's offset or size.
+The cooked `.smap` is version 5 and `.sprobe` 2, and `.scol` has a header: recook levels. `HashedChunkFileFormat::Version` is
+`NewestVersion`. No save or wire format changes.
+
+## v186
+
 **The player's pawn, steering, cameras and streaming are opt-in engine kits.** `pawn/` is new: `PawnKit`
 (`AddPawnKit`, `RegisterPawnSystems`, `PawnSettlementSystem`), `PawnSettings` (`pawn.settings`), `PlayerStart`
 (the `arrival.start` tag on an `ArrivalPoint`), `PawnOperations` (`pawn.return_to_start`), `PawnStreamingSystem`,

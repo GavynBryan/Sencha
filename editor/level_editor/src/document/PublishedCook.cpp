@@ -4,9 +4,13 @@
 #include "EditorDocument.h"
 
 #include <core/assets/AssetPath.h>
+#include <core/io/FileBytes.h>
 #include <core/json/JsonParser.h>
 #include <world/scene/SmapFormat.h>
 #include <zone/WorldPartitionManifest.h>
+
+#include <cstddef>
+#include <vector>
 
 std::string StandaloneCookName(const EditorDocument& document)
 {
@@ -51,16 +55,26 @@ std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot
 
 void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene)
 {
+    const auto mountIfCooked = [&](const std::string& assetPath)
+    {
+        const std::filesystem::path file = root.Cooked / ContentRelativePath(assetPath);
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(file, ec))
+            MountCookedFile(root, assets, file);
+    };
+
+    std::vector<std::byte> bytes;
     SmapContents named;
-    if (ReadSmapMetadataFile(scene, named))
+    if (ReadFileBytes(scene, bytes) && ReadSmapMetadata(bytes, named))
     {
         for (const SmapDependency& dependency : named.Dependencies)
-        {
-            const std::filesystem::path file = root.Cooked / ContentRelativePath(dependency.Path);
-            std::error_code ec;
-            if (std::filesystem::is_regular_file(file, ec))
-                MountCookedFile(root, assets, file);
-        }
+            mountIfCooked(dependency.Path);
+        if (named.Sidecars.Collision)
+            mountIfCooked(named.Sidecars.Collision->Shape.Path);
+        if (named.Sidecars.Probes)
+            mountIfCooked(named.Sidecars.Probes->Path);
+        if (named.Sidecars.Navigation)
+            mountIfCooked(named.Sidecars.Navigation->Path);
     }
     MountCookedFile(root, assets, scene);
 }

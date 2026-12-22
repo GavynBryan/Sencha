@@ -94,7 +94,7 @@ int main(int argc, char** argv)
     const bool cooked = WriteCookedScene(
         *sceneJson,
         /*extraRefs*/ {},
-        /*collisionCells*/ {},
+        /*sidecars*/ {},
         /*presentation*/ {},
         serializers,
         [&outRoot](std::string_view assetPath) { return PhysicalPathFor(outRoot, assetPath); },

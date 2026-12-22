@@ -7,6 +7,8 @@
 
 #include "document/DocumentSerialization.h"
 
+#include "../support/ReadBytes.h"
+
 #include <world/scene/SmapFormat.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
@@ -22,7 +24,7 @@
 {
     SmapContents contents;
     SmapError error;
-    EXPECT_TRUE(ReadSmapFile(path, EditorSceneSerializers(), contents, &error))
+    EXPECT_TRUE(ReadSmap(ReadBytes(path), EditorSceneSerializers(), contents, &error))
         << error.Message;
     return contents;
 }

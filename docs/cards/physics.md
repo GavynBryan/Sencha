@@ -15,7 +15,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - Joints, `PhysicsJoint` (`engine/include/physics/components/PhysicsJoint.h`, `docs/physics/rigid-bodies.md`, "Authored joints").
 - Vehicles, `Vehicle` and the `VehicleControls` that drive it (`engine/include/physics/components/Vehicle.h`, `docs/physics/vehicles.md`), and the definition it names, `VehicleDefinition` (`engine/include/physics/VehicleDefinition.h`).
 - Character moves, driven through `CharacterMoverPool` (`engine/include/physics/CharacterMoverPool.h:23`) by movement's character step (`engine/src/movement/CharacterTickStep.cpp`).
-- Zone collision geometry, `LoadZoneCollision` (`engine/include/physics/ZoneCollisionLoader.h:16`).
+- Zone collision geometry, `AttachZoneCollision` (`engine/include/physics/ZoneCollision.h`).
 - Module dependencies: app, authored, core, ecs, math, movement, time, world.
 
 ## 3. Outputs

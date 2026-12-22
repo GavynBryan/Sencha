@@ -3,6 +3,7 @@
 #include <assets/runtime/AssetPreloader.h>
 #include <ecs/EntityId.h>
 #include <core/console/ConsoleTypes.h>
+#include <physics/ZoneCollision.h>
 #include <world/LevelReference.h>
 #include <world/scene/SmapFormat.h>
 #include <zone/AsyncZoneLoader.h>
@@ -10,6 +11,7 @@
 #include <zone/ZoneId.h>
 #include <zone/ZoneStateScope.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -21,17 +23,15 @@ class Engine;
 class Logger;
 class RuntimeContent;
 class RuntimeWorld;
-struct ProbeVolumeFile;
-struct StagedSceneContent;
+struct StagedSidecars;
 struct RuntimeZoneRecord;
 
 //=============================================================================
 // LoadedLevel
 //
 // What this process has loaded: one cooked scene in the play zone, or one
-// partitioned world and the runtime that streams its zones. The loaders over
-// the content stack belong to it, because they are only meaningful while
-// something is loaded, and they go when it unloads.
+// partitioned world and the runtime that streams its zones, with the loaders
+// over the content stack that bring them in.
 //
 // It loads and publishes content, and stops there. It does not activate a
 // camera, admit a participant, ask for a body, choose a streaming focus after
@@ -82,13 +82,14 @@ public:
     [[nodiscard]] ConsoleResult DescribeZones() const;
 
     // Detaches every zone this loaded, destroys the entities a world scene
-    // imported, and drops the loaders. Idempotent; safe with nothing loaded.
+    // imported, and drops the partition. Idempotent; safe with nothing loaded.
     void Unload(UnloadedState state = UnloadedState::Captured);
 
     // Where a level's collision goes. The engine calls this once the game's
-    // systems are registered, when they include physics; without physics the
-    // cells a level carried are dropped at unload. The connection lasts across
-    // unloads.
+    // systems are registered, when they include physics, and before the first
+    // frame: a zone that attaches earlier has no collision, and a world scene's
+    // waits for this. Without physics the cells a level carried are dropped at
+    // unload. The connection lasts across unloads.
     void ConnectCollision(CollisionShapeCache& shapes);
 
     [[nodiscard]] bool IsLoaded() const;
@@ -121,15 +122,14 @@ public:
 private:
     // The source FocusSourceFollowing names for `subject`, when the world's partition holds it.
     [[nodiscard]] std::optional<FocusSourceId> HeldSourceFollowing(EntityId subject) const;
+    // How a zone's cooked scene is loaded, with the sidecars it names.
+    [[nodiscard]] ZoneSceneRecipe RecipeForScene(std::string assetPath);
     void AttachSceneContent(RuntimeWorld& runtime,
                             RuntimeZoneRecord& zone,
                             const SmapContents& contents,
-                            StagedSceneContent& staged);
-    [[nodiscard]] static AsyncZoneLoader::SceneStageFn MakeContentStage(
-        std::string sceneFilePath, std::shared_ptr<StagedSceneContent> staged);
-    // The cooked directory a scene's collision resolves against: the first mounted
-    // root's. Levels come from one root today; when they can come from several,
-    // the scene has to say which one it was loaded from.
+                            StagedSidecars& staged);
+    void PlaceWorldSceneCollision();
+    // The cooked directory world manifests are read from: the last mounted root's.
     [[nodiscard]] std::string CookedRoot() const;
     [[nodiscard]] std::string WorldManifestPath(std::string_view worldName) const;
 
@@ -137,10 +137,10 @@ private:
     RuntimeContent& Content;
     Logger& Log;
 
-    // Declaration order is the destruction contract: the loaders go before the
-    // partition that drives them.
-    std::optional<AssetPreloader> Preloader;
-    std::optional<AsyncZoneLoader> ZoneLoader;
+    // Declaration order is the destruction contract: the partition goes before
+    // the loaders it drives.
+    AssetPreloader Preloader;
+    AsyncZoneLoader ZoneLoader;
     std::optional<WorldPartitionRuntime> Partition;
 
     // True once a scene load has been accepted, so a second one is refused
@@ -152,8 +152,13 @@ private:
     // unload owns only what it loaded.
     std::vector<EntityId> WorldSceneEntities;
     ZoneStateScope WorldSceneScope;
-    // Collision a level carried before physics existed, loaded once there is
-    // somewhere to put it.
-    std::optional<SmapCollision> PendingCollision;
+    struct UnplacedCollision
+    {
+        SmapCollision Placement;
+        std::vector<std::byte> Shape;
+    };
+    // A world scene's collision, until there is a cache to put it in.
+    std::optional<UnplacedCollision> PendingCollision;
+    ZoneCollision WorldSceneCollision;
     CollisionShapeCache* PhysicsShapes = nullptr;
 };

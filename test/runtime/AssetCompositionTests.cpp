@@ -47,8 +47,9 @@ namespace
 // is invisible to the scanner, the preloader and the hot reloader alike.
 TEST_F(AssetComposition, EveryBuiltinKindReachesTheFrontDoor)
 {
-    for (const AssetType type : BuiltinAssetKinds())
+    for (const AssetKindRegistration& builtin : BuiltinAssetKindRegistry().Entries())
     {
+        const AssetType type = builtin.Type;
         const AssetKindRegistration* kind = Assets->Assets.Kinds().Find(type);
         ASSERT_NE(kind, nullptr) << "built-in kind " << static_cast<int>(type)
                                  << " is not registered";
@@ -56,8 +57,10 @@ TEST_F(AssetComposition, EveryBuiltinKindReachesTheFrontDoor)
         EXPECT_FALSE(kind->RuntimeExtensions.empty());
 
         // Staging touches no cache, so it is wired for every kind -- including
-        // the ones this process has no cache to commit into.
-        EXPECT_NE(kind->Stager, nullptr) << kind->Name << " cannot be staged";
+        // the ones this process has no cache to commit into. A zone's sidecars
+        // are read by the zone that names them (StageSidecars) and never commit.
+        const bool sidecar = type == AssetType::Collision || type == AssetType::ProbeVolume || type == AssetType::Navigation;
+        EXPECT_EQ(kind->Stager == nullptr, sidecar) << kind->Name;
     }
 }
 

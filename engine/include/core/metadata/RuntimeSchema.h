@@ -31,9 +31,6 @@
 // only describes the data. (docs/plans/sencha-level-editor/02-...md §5.3.)
 //=============================================================================
 
-// Appended to, never reordered: the value is hashed into a component's schema
-// fingerprint, so renumbering these tells every cooked scene in existence that
-// the build that reads it is not the build that wrote it.
 enum class FieldScalar : std::uint8_t
 {
     Bool,
@@ -60,8 +57,7 @@ struct RuntimeField
     AssetArity   Arity = AssetArity::Single;
     // Which subtype an AssetType::Data leaf accepts; empty means any. Filter
     // metadata for an authoring surface, like Label and Tooltip: it narrows
-    // what a picker offers and never changes the bytes at Offset, so it stays
-    // out of ComponentSchemaFingerprint.
+    // what a picker offers and never changes the bytes at Offset.
     std::string_view DataSubtype{};
     // Contiguous same-typed scalars edited as one N-wide row (Vec/Quat); 1 is a
     // plain scalar. The leaf spans [Offset, Offset + Count*Size).
@@ -69,24 +65,17 @@ struct RuntimeField
     // A leaf the editor shows but does not let the user edit (an identity id).
     bool         ReadOnly = false;
     // A float leaf holding radians that an authoring surface shows in degrees.
-    // Display metadata, like Label: the bytes at Offset stay radians, so it
-    // stays out of ComponentSchemaFingerprint.
+    // Display metadata, like Label: the bytes at Offset stay radians.
     bool         DisplayDegrees = false;
     // A packed quaternion an authoring surface shows as pitch, yaw and roll in
     // degrees (Quat::ToPitchYawRoll). Display metadata, like DisplayDegrees:
-    // the bytes stay the quaternion, so it stays out of ComponentSchemaFingerprint.
+    // the bytes stay the quaternion.
     bool         DisplayAngles = false;
     // True for an InlineString member: Size bytes at Offset holding a
     // null-terminated, tail-zeroed buffer, so an authoring surface can read and
     // write it as text. Scalar stays Unsupported, the same way an asset handle's
     // does -- the bytes are not one of the numeric kinds, and a consumer that
     // only understands those must keep ignoring it.
-    //
-    // Out of ComponentSchemaFingerprint deliberately. Nothing about the bytes
-    // changes, and Size already states the capacity, so a cooked scene written
-    // before this existed describes exactly the same shape. Putting it in the
-    // fingerprint would refuse every scene already cooked with a name or a
-    // caption in it, to record something the fingerprint already covers.
     bool         InlineText = false;
     // Non-empty for an enum member with an EnumSchema: the named choices for
     // this leaf, so an editor draws a selector instead of a number field.
@@ -94,7 +83,6 @@ struct RuntimeField
     // unchanged, so a consumer without enum awareness still works.
     std::span<const EnumOption> Enum{};
     // Non-null for a named id: the bytes are its id, and the vocabulary names it.
-    // Display and wire metadata, out of ComponentSchemaFingerprint like Enum.
     const NamedIdVocabulary* Names = nullptr;
     // The field may be absent, which an authoring surface offers as no choice.
     bool Optional = false;
