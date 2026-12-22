@@ -30,7 +30,12 @@ void MyGame::OnRegisterSystems(SystemRegisterContext& ctx)
 `LocalLookFollowSystem` (`controller/LocalLookFollowSystem.h`) is separate on
 purpose: it moves `LocalLookControl` to the body this machine drives, which a
 first-person game wants and a third-person game, whose body does not aim, does
-not.
+not. `FirstPersonCameraSystem` requires it.
+
+A kit installed by half does not start. Adding the kit without
+`RegisterPawnSystems`, or without `InstallPawnVocabulary`, is a startup error
+that names the missing call. So is `FirstPersonCameraSystem` without
+`LocalLookFollowSystem`.
 
 ## Content
 
@@ -76,7 +81,9 @@ Each is its own opt-in; a game registers the ones its body wants.
 | `PawnStreamingSystem` | the world streams around the body; a room that is not ready holds it back | fps, Loss Function |
 
 Steering reads the actions the game names in `MovementInputBinding` (move, jump,
-crouch). A game with rules of its own over steered intent, such as Loss
+crouch). Register it with `RegisterPawnSteering` or `RegisterOrbitSteering`, which
+give it a logger: a controlled body with no binding set is then warned about
+once rather than left standing still. A game with rules of its own over steered intent, such as Loss
 Function's slower crouched walk, writes a system whose `Order` calls
 `OrderSteeringRule`: it then runs after the engine's steering and before
 movement. `RegisterFirstPersonCamera` and `RegisterOrbitCamera` register a camera

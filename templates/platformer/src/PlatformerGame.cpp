@@ -66,7 +66,7 @@ void PlatformerGame::OnRegisterSystems(SystemRegisterContext& ctx)
     // resolves each tick.
     RegisterMovementSystems(ctx.Schedule, Session->Assets().DataAssets,
                             &GetEngine().Logging());
-    ctx.Schedule.Register<OrbitSteeringSystem>();
+    RegisterOrbitSteering(ctx.Schedule, GetEngine().Logging().GetLogger<PlatformerGame>());
 
     // The body lands and is looked at.
     RegisterPawnSystems(ctx.Schedule, *Pawns);

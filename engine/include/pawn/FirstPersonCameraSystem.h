@@ -21,6 +21,8 @@ struct LookOrientation;
 //
 // Follows the local control subject. When it changes, the new body's camera
 // child becomes the active camera; when there is none, nothing is active.
+// Needs LocalLookFollowSystem registered beside it: the schedule stops at
+// startup without it.
 //=============================================================================
 struct FirstPersonCameraSystem
 {

@@ -50,6 +50,7 @@
 #include <inventory/ItemDefinition.h>
 #include <inventory/InventorySystem.h>
 #include <inventory/InventoryVocabulary.h>
+#include <pawn/PawnKit.h>
 #include <logic/CounterVocabulary.h>
 #include <save/SavedGameVocabulary.h>
 
@@ -179,6 +180,16 @@ namespace
                                          kit, install));
     }
 
+    void RequirePawnKit(const World& world, const EngineSchedule& schedule, std::vector<std::string>& errors)
+    {
+        if (!world.HasResource<PawnKitAdded>())
+            return;
+        RequireWholeKit(true, schedule.Has<PawnSettlementSystem>(), "the pawn kit", "", "RegisterPawnSystems", errors);
+        if (!HasPawnVocabulary(world))
+            errors.push_back("the pawn kit is added without its vocabulary: call InstallPawnVocabulary from "
+                             "OnRegisterVocabulary");
+    }
+
     std::vector<std::string> KitInstallationErrors(const World& world, const EngineSchedule& schedule)
     {
         std::vector<std::string> errors;
@@ -192,6 +203,7 @@ namespace
         if (world.HasResource<EquipmentLayoutRegistry>() && !HoldsEquipmentMoveAdmission(world))
             errors.push_back("equipment cannot take part in moving an entry: another layer's ItemMoveAdmission "
                              "holds the one place for it");
+        RequirePawnKit(world, schedule, errors);
         return errors;
     }
 }

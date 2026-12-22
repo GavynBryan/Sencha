@@ -10,7 +10,10 @@
 
 #include <math/Vec.h>
 #include <math/geometry/3d/AimAngles.h>
+#include <pawn/PawnSteeringSystem.h>
 
+class EngineSchedule;
+class Logger;
 struct FixedLogicContext;
 class SystemOrder;
 struct OrbitCameraState;
@@ -31,9 +34,14 @@ struct OrbitCameraState;
 
 struct OrbitSteeringSystem
 {
+    UnboundSteeringNotice Unbound;
+
     static void Order(SystemOrder& order);
     void FixedLogic(FixedLogicContext& ctx);
 
 private:
     std::optional<Query<Write<MovementIntent>, Write<LocalTransform>, Read<GameplayTagContainer>>> Steer;
 };
+
+// Registers the steering, with the logger it warns through.
+OrbitSteeringSystem& RegisterOrbitSteering(EngineSchedule& schedule, Logger& log);

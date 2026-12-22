@@ -97,7 +97,7 @@ void ArenaGame::OnRegisterSystems(SystemRegisterContext& ctx)
     RegisterNetSystems(ctx.Schedule, GetEngine().PeerCommands(),
                        GetEngine().Prediction(), GetEngine().Interpolation(),
                        GetEngine().NetClock());
-    ctx.Schedule.Register<PawnSteeringSystem>();
+    RegisterPawnSteering(ctx.Schedule, GetEngine().Logging().GetLogger<ArenaGame>());
 
     RegisterTurretSampleSystems(GetEngine(), ctx.Schedule);
     if (VerbDispatcher* verbs = GetEngine().TryVerbs())

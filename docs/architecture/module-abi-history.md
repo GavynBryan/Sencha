@@ -3578,7 +3578,10 @@ An `.ogg` cooks to itself in place of a `.sclip`, so each is cooked again. No sa
 `MovementInputBinding`, `PawnSteeringSystem`, `OrbitSteeringSystem`, `OrbitCameraSystem`, `FirstPersonCameraSystem`
 and `AuthoredCameraSystem`. `controller/LocalLookFollowSystem.h` and `NameNetSpawnPrefab` are new. The templates' own
 spawn, start, settings, look follow, camera and steering types are gone, and their input action sets with them.
-`inventory.remove` is a new verb, `equipment.equip` takes a `definition`, and `decision.*` and
+`RegisterPawnSteering` and `RegisterOrbitSteering` give steering a logger (`UnboundSteeringNotice`), and a kit
+installed by half stops startup (`PawnKitAdded`, `HasPawnVocabulary`); `FirstPersonCameraSystem` requires
+`LocalLookFollowSystem`. `inventory.remove` is a new verb and settles what wore the entry, `equipment.equip` takes a
+`definition`, and `decision.*` and
 `navigation.order_over` are new queries. The `render.crt.*` settings are registered only for a game that asks, and
 level collision is connected when physics is registered, without a game call. Scenes place starts as tagged arrival
 points; the templates' `game.settings` gives way to `pawn.settings`. No save, wire or cooked format changes.

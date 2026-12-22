@@ -3,7 +3,9 @@
 #include <abilities/AbilityKit.h>
 #include <app/EngineSchedule.h>
 #include <controller/ControllerRegistration.h>
+#include <controller/LookOrientation.h>
 #include <core/config/EngineConfig.h>
+#include <core/logging/LogHistory.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <input/InputFrame.h>
@@ -18,10 +20,16 @@
 #include <movement/MovementIntent.h>
 #include <movement/MovementRegistration.h>
 #include <movement/MovementTags.h>
+#include <pawn/FirstPersonCameraSystem.h>
+#include <pawn/OrbitCameraSystem.h>
+#include <pawn/OrbitSteeringSystem.h>
 #include <pawn/PawnSteeringSystem.h>
 #include <physics/components/CharacterController.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <world/transform/TransformComponents.h>
 
+#include <cstdint>
+#include <string>
 #include <string_view>
 #include <typeinfo>
 #include <vector>
@@ -220,4 +228,79 @@ TEST(GameplayPipeline, ASteeringRuleRunsAfterSteeringAndBeforeMovement)
     ASSERT_GE(locomotion, 0);
     EXPECT_LT(steering, rule);
     EXPECT_LT(rule, locomotion);
+}
+
+namespace
+{
+// A controlled body to steer, and a log to hear the steering through.
+struct UnboundSteeringRun
+{
+    UnboundSteeringRun()
+    {
+        World& world = Harness.WorldState;
+        if (!world.IsRegistered<LookOrientation>())
+            world.RegisterComponent<LookOrientation>();
+        if (!world.IsRegistered<LocalTransform>())
+            world.RegisterComponent<LocalTransform>();
+        Pawn = SpawnControlledPawn(Harness.WorldState);
+        Harness.WorldState.AddComponent<LookOrientation>(Pawn, {});
+        Harness.WorldState.AddComponent<LocalTransform>(Pawn, LocalTransform{});
+        Harness.WorldState.SetResource(OrbitCameraState{});
+        RegisterInputSystems(Harness.Schedule, Harness.DataAssets, Logging);
+        RegisterControllerSystems(Harness.Schedule);
+        RegisterAbilityKitSystems(Harness.Schedule);
+        RegisterMovementSystems(Harness.Schedule, Harness.DataAssets);
+    }
+
+    [[nodiscard]] int WarningsAfterTicks(int ticks)
+    {
+        Harness.Schedule.Init();
+        for (int tick = 1; tick <= ticks; ++tick)
+        {
+            FixedLogicContext context{
+                .Config = Harness.Config,
+                .Runtime = Harness.Runtime,
+                .Time = FixedSimTime{ .DeltaSeconds = 0.10, .TickIndex = static_cast<std::uint64_t>(tick) },
+                .Entities = Harness.WorldState,
+                .Partitions = Harness.ActivePartitions,
+            };
+            Harness.Schedule.RunFixedLogic(context);
+        }
+        int warnings = 0;
+        for (const LogHistory::Entry& entry : History.Since(0))
+            warnings += entry.Level == LogLevel::Warning
+                && entry.Message.find("MovementInputBinding") != std::string::npos;
+        return warnings;
+    }
+
+    GameplayScheduleHarness Harness;
+    LoggingProvider Logging;
+    LogHistory& History = Logging.AddSink<LogHistory>();
+    EntityId Pawn;
+};
+} // namespace
+
+TEST(GameplayPipeline, FirstPersonSteeringWithNoBindingWarnsOnce)
+{
+    UnboundSteeringRun run;
+    RegisterPawnSteering(run.Harness.Schedule, run.Logging.GetLogger<PawnSteeringSystem>());
+
+    EXPECT_EQ(run.WarningsAfterTicks(3), 1);
+}
+
+TEST(GameplayPipeline, OrbitSteeringWithNoBindingWarnsOnce)
+{
+    UnboundSteeringRun run;
+    RegisterOrbitSteering(run.Harness.Schedule, run.Logging.GetLogger<OrbitSteeringSystem>());
+
+    EXPECT_EQ(run.WarningsAfterTicks(3), 1);
+}
+
+TEST(GameplayPipelineDeath, AFirstPersonCameraWithoutTheLookFollowStopsAtStartup)
+{
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EngineSchedule schedule;
+    schedule.Register<FirstPersonCameraSystem>();
+
+    EXPECT_DEATH(schedule.Init(), "LocalLookFollowSystem.*not registered");
 }

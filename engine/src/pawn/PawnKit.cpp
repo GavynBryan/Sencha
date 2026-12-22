@@ -154,9 +154,16 @@ void InstallPawnVocabulary(World& world)
     (void)world.GetResource<GameplayTagRegistry>().RegisterTag(kPlayerStartTag);
 }
 
+bool HasPawnVocabulary(const World& world)
+{
+    const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+    return tags != nullptr && tags->FindTag(kPlayerStartTag).IsValid();
+}
+
 PawnKit& AddPawnKit(Engine& engine)
 {
     World& world = engine.World().Entities();
+    world.SetResource(PawnKitAdded{});
     PawnKit& kit = engine.Services().Add<PawnKit>(engine, engine.Logging().GetLogger<PawnKit>());
     engine.Services().Add<PawnOperations>(world);
     engine.Participants().ProvideBody = [&kit](World&, EntityId participant) {

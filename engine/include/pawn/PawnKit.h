@@ -71,6 +71,13 @@ private:
 
 // Registers the arrival.start tag before any level loads, so a start's tag is kept.
 void InstallPawnVocabulary(World& world);
+[[nodiscard]] bool HasPawnVocabulary(const World& world);
+
+// What AddPawnKit leaves on the World, so the engine's startup check can see a
+// kit that was added and not registered.
+struct PawnKitAdded
+{
+};
 
 // Adds the kit to the engine's services and makes it the provider of bodies.
 PawnKit& AddPawnKit(Engine& engine);

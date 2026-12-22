@@ -83,7 +83,7 @@ void FpsGame::OnRegisterSystems(SystemRegisterContext& ctx)
                             &GetEngine().Logging());
     RegisterControllerSystems(ctx.Schedule);
     RegisterInventorySystems(ctx.Schedule);
-    ctx.Schedule.Register<PawnSteeringSystem>();
+    RegisterPawnSteering(ctx.Schedule, GetEngine().Logging().GetLogger<FpsGame>());
 
     // Anything placed with a Nav Agent walks where it is sent (nav.agent.goto);
     // the player's own pawn is steered by input instead.

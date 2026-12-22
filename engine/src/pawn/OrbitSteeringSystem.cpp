@@ -48,15 +48,15 @@ void OrbitSteeringSystem::Order(SystemOrder& order)
 void OrbitSteeringSystem::FixedLogic(FixedLogicContext& ctx)
 {
     World& world = ctx.Entities;
-    if (!world.IsRegistered<MovementIntent>()
-        || !world.IsRegistered<GameplayTagContainer>())
+    if (!world.IsRegistered<MovementIntent>() || !world.IsRegistered<GameplayTagContainer>()
+        || !world.IsRegistered<LocalTransform>())
     {
         return;
     }
     const MovementTags* tags = world.TryGetResource<MovementTags>();
     const MovementInputBinding* binding = world.TryGetResource<MovementInputBinding>();
     OrbitCameraState* orbit = world.TryGetResource<OrbitCameraState>();
-    if (tags == nullptr || binding == nullptr || orbit == nullptr)
+    if (tags == nullptr || orbit == nullptr)
         return;
 
     // A body that crossed a link last tick has its orbit turned before this tick's
@@ -77,6 +77,11 @@ void OrbitSteeringSystem::FixedLogic(FixedLogicContext& ctx)
         {
             if (!entityTags[index].HasExact(tags->Controlled))
                 continue;
+            if (binding == nullptr)
+            {
+                Unbound.Say("OrbitSteeringSystem");
+                return;
+            }
             const EntityId steered = view.Entity(index);
             SteerFromActions(intents[index], aim, sources.TickFor(steered), *binding, IsSwimming(world, steered));
 
@@ -90,4 +95,11 @@ void OrbitSteeringSystem::FixedLogic(FixedLogicContext& ctx)
                 Quatf::FromAxisAngle(Vec3d::Up(), FacingYawFor(intents[index].WishDir, current));
         }
     });
+}
+
+OrbitSteeringSystem& RegisterOrbitSteering(EngineSchedule& schedule, Logger& log)
+{
+    OrbitSteeringSystem& steering = schedule.Register<OrbitSteeringSystem>();
+    steering.Unbound.Log = &log;
+    return steering;
 }

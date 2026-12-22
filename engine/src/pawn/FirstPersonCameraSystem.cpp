@@ -89,9 +89,12 @@ Quatf DrawnLean(const World& world, EntityId body, double alpha)
 }
 } // namespace
 
+// The look follow is required: without it the body never takes this
+// machine's look, and the camera would hang still with no word why.
 void FirstPersonCameraSystem::Order(SystemOrder& order)
 {
-    order.AfterIfPresent<PawnSettlementSystem, LocalLookFollowSystem>();
+    order.After<LocalLookFollowSystem>();
+    order.AfterIfPresent<PawnSettlementSystem>();
 }
 
 void FirstPersonCameraSystem::FrameUpdate(FrameUpdateContext& ctx)

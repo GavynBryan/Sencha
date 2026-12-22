@@ -6,6 +6,7 @@
 #include <ecs/World.h>
 #include <input/InputActionResolveSystem.h>
 #include <input/InputActionSource.h>
+#include <core/logging/Logger.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementRegistration.h>
 #include <movement/MovementTags.h>
@@ -38,6 +39,14 @@ bool IsSwimming(const World& world, EntityId entity)
         && movement->Mode == modes->SwimMode();
 }
 
+void UnboundSteeringNotice::Say(std::string_view system)
+{
+    if (Said || Log == nullptr)
+        return;
+    Said = true;
+    Log->Warn("{}: a body is under control and nothing steers it: the game set no MovementInputBinding", system);
+}
+
 void OrderSteeringRule(SystemOrder& order)
 {
     order.AfterIfPresent<PawnSteeringSystem, OrbitSteeringSystem>();
@@ -60,8 +69,8 @@ void PawnSteeringSystem::FixedLogic(FixedLogicContext& ctx)
     World& world = ctx.Entities;
     const MovementTags* tags = world.TryGetResource<MovementTags>();
     const MovementInputBinding* binding = world.TryGetResource<MovementInputBinding>();
-    if (tags == nullptr || binding == nullptr || !world.IsRegistered<MovementIntent>()
-        || !world.IsRegistered<GameplayTagContainer>())
+    if (tags == nullptr || !world.IsRegistered<MovementIntent>() || !world.IsRegistered<GameplayTagContainer>()
+        || !world.IsRegistered<LookOrientation>())
         return;
 
     // Each body steers from its own source: this machine's devices for the
@@ -78,6 +87,11 @@ void PawnSteeringSystem::FixedLogic(FixedLogicContext& ctx)
         {
             if (!entityTags[index].HasExact(tags->Controlled))
                 continue;
+            if (binding == nullptr)
+            {
+                Unbound.Say("PawnSteeringSystem");
+                return;
+            }
             const EntityId steered = view.Entity(index);
             // This tick's actions, not the frame's: a frame that runs several
             // ticks steers each of them, and one that runs none steers nothing.
@@ -85,4 +99,11 @@ void PawnSteeringSystem::FixedLogic(FixedLogicContext& ctx)
             SteerFromActions(intents[index], aim, sources.TickFor(steered), *binding, IsSwimming(world, steered));
         }
     });
+}
+
+PawnSteeringSystem& RegisterPawnSteering(EngineSchedule& schedule, Logger& log)
+{
+    PawnSteeringSystem& steering = schedule.Register<PawnSteeringSystem>();
+    steering.Unbound.Log = &log;
+    return steering;
 }
