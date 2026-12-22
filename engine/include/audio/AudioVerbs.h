@@ -49,7 +49,7 @@ public:
     SENCHA_LEASE("audio.loop")
     SENCHA_LABEL("Loop sound")
     SENCHA_CATEGORY("Audio")
-    SENCHA_DESCRIPTION("Plays a sound on a loop while held.")
+    SENCHA_DESCRIPTION("Plays a sound on a loop while held, then its end clip.")
     SENCHA_COSMETIC
     VerbAdmission Loop(const VerbInvocation& invocation,
                        SENCHA_ARG("sound") SENCHA_LABEL("Sound") SENCHA_DESCRIPTION("The sound to play.")
@@ -68,7 +68,7 @@ public:
 private:
     [[nodiscard]] SoundPlayer* Sounds() const;
     VoiceId Start(AuthoredDataRef sound, const SoundStart& start, VerbAdmission& admission);
-    // Stops every loop whose holder's entity is gone, as the pull rule asks.
+    // Lets go of every loop whose holder's entity is gone, as the pull rule asks.
     void Sweep();
 
     World* Entities;

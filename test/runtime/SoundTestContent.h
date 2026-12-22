@@ -80,6 +80,17 @@ struct SoundTestContent
                    std::format(R"({{ "variations": [ {{ "clip": "{}" }} ]{} }})", clip, more));
     }
 
+    // Half a second of start, a tenth that loops, and an end.
+    DataAssetHandle AddRifle(std::string_view more = "", float endSeconds = 2.0f)
+    {
+        (void)Clips.Register("asset://audio/rifle_start.wav", MakeClip(11025));
+        (void)Clips.Register("asset://audio/rifle_loop.wav", MakeClip(2205));
+        (void)Clips.Register("asset://audio/rifle_end.wav", MakeClip(static_cast<std::uint32_t>(endSeconds * 22050.0f)));
+        return Add("asset://sounds/rifle.sdata", std::format(R"({{ "variations": [ {{
+            "start": "asset://audio/rifle_start.wav", "clip": "asset://audio/rifle_loop.wav",
+            "end": "asset://audio/rifle_end.wav" }} ]{} }})", more));
+    }
+
     // Before anything that plays a sound is added to the world.
     void Publish(World& world, CaptionRuntime* captions = nullptr)
     {

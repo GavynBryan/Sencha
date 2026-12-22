@@ -112,8 +112,9 @@ Falloff reuses `ResponseCurve`.
 
 As built ([sound-definitions.md](../audio/sound-definitions.md)): gain and pitch vary by how far
 they may stray, not between two ends. The caption stays on the placement, because one sound can
-matter in one place and be decoration in another. Whether it loops stays with whoever plays it. The clock,
-and the start, loop and end clips, are stage 5.
+matter in one place and be decoration in another. Whether it loops stays with whoever plays it. Start and end
+clips belong to a variation, so each loop has the tail recorded with it. The clock is a yes or no:
+normal speed, or the target's own.
 
 ### 4. The rifle is a loop, not ten shots a second
 
@@ -125,7 +126,7 @@ capability of a definition: a minigun spin-up, an engine and a beam use it uncha
 ### 5. Buses are data, and mix changes are contributions
 
 Buses form a tree authored as data, each with gain, a low-pass filter and one optional
-effect. `mix.state` names a temporary change to buses with fade times. Whoever wants one
+effect, which comes with ringing in stage 16. `mix.state` names a temporary change to buses with fade times. Whoever wants one
 holds a contribution, and `PresentationContributions` already settles competing holders
 and holders that die. Underwater, pause, slow motion, speech over music, and a hard cut
 to silence are all states, not features.
@@ -279,8 +280,9 @@ One pull request each. Each is tested without a window or a sound device.
    clip cache. Built.
 4. Positioned sound, in two parts. `VoiceScheduler`: past 64 sounds, the least important play
    unheard. Built. Then `sound.definition`, listener and distance. Built.
-5. Start, loop and end; sounds that follow an actor's own clock. *The CTX sounds right.*
-6. Bus tree, `mix.state`, speech over music, category sliders.
+5. Start, loop and end; sounds that follow an actor's own clock. Built. *The CTX sounds right* waits for
+   its recordings.
+6. In two parts. Bus tree, category sliders, silence when unfocused. Built. Then `mix.state` and speech over music.
 7. Underwater.
 
 **Music**
@@ -300,7 +302,7 @@ One pull request each. Each is tested without a window or a sound device.
 13. `AcousticQuery` within and across zones, and "Why can I not hear this?".
 14. The player hears it: muffled through walls, arriving by doorways.
 15. `SoundBlocker`.
-16. Ringing and hallway echo.
+16. Ringing and hallway echo, as the one effect a bus may have.
 17. `acoustic.materials`, `AcousticVolume`, and hearing from the viewport.
 18. Through portals ("Sight and hearing through a link", the hearing half).
 19. Enemies hear through the same query.

@@ -564,6 +564,7 @@ private:
     // alone and steps the same frame the windowed host does, minus the phases
     // that would have had nothing to draw into.
     void RegisterFramePhases(Game& game);
+    void SetPrimaryWindowFocused(bool focused);
     // Reconciles the capture request with focus and overlay state.
     void ApplyPointerCapture();
     // Tells PauseState about the overlay and the session, then applies it. Call

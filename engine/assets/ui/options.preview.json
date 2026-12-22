@@ -12,6 +12,10 @@
       "items": [
         { "label": "Master Volume", "value": "0.8", "editable": true, "control": "range",
           "number": 0.8, "min": 0.0, "max": 1.0, "step": 0.05 },
+        { "label": "Music", "value": "1", "editable": true, "control": "range",
+          "number": 1.0, "min": 0.0, "max": 1.0, "step": 0.05 },
+        { "label": "Mute When Unfocused", "value": "Off", "editable": true, "control": "toggle",
+          "choices": ["Off", "On"] },
         { "label": "Look Sensitivity", "value": "1", "editable": true, "control": "range",
           "number": 1.0, "min": 0.25, "max": 3.0, "step": 0.05 },
         { "label": "Display Mode", "value": "Windowed", "editable": true, "control": "choice",
