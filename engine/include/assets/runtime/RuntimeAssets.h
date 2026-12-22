@@ -138,7 +138,7 @@ public:
     [[nodiscard]] AssetStaging StageDataRoot(const AssetRecord& record, const JsonValue& root,
                                              const DataSourceReader& read = {})
     {
-        return DataLoader.StageRoot(record, root, *Registry.PathsById(), read);
+        return DataLoader.StageRoot(record, root, *Registry.CatalogSnapshot(), read);
     }
 
     // The windowed composition: every kind this engine knows is loadable.

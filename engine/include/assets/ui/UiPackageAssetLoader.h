@@ -26,7 +26,7 @@ public:
     UiPackageAssetLoader(LoggingProvider& logging, UiPackageCache* cache);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,
-                                          const AssetPathsById& current) override;
+                                          const AssetCatalog& catalog) override;
 
     [[nodiscard]] UiPackageHandle CommitTyped(AssetStaging&& staged);
 

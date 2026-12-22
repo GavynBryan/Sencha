@@ -404,7 +404,7 @@ public:
     // services, no Vulkan, no logging beyond the thread-safe provider.
     // Returns staging data by value (type-erased payload, same pattern as
     // AsyncTaskQueue::Submit<TPayload>).
-    AssetStaging LoadStaged(const AssetRecord& record);
+    AssetStaging LoadStaged(const AssetRecord& record, const AssetCatalog& catalog);
 
 };
 
@@ -414,7 +414,7 @@ class SomeAssetLoader final : public IAssetStager
 {
 public:
     AssetStaging LoadStaged(const AssetRecord& record,
-                            const AssetPathsById& current) override;
+                            const AssetCatalog& catalog) override;
 
     // Owner thread, inside a drain commit. Insert into the cache, perform
     // the GPU upload, return the handle. Must respect chunking (below).
@@ -422,11 +422,12 @@ public:
 };
 ```
 
-**One staging door.** `LoadStaged` always receives `current`, where assets named
-by id are now: a snapshot (`AssetRegistry::PathsById`) the owner thread takes
-when it asks for the stage, so a reference by id compiles at its asset's present
-path however the stage is scheduled -- a load, a preload, a hot reload, a
-stand-in retry. A loader whose content names no other asset ignores it.
+**One staging door.** `LoadStaged` always receives `catalog`, every asset there
+is: a snapshot (`AssetRegistry::CatalogSnapshot`) the owner thread takes when it
+asks for the stage. A reference by id compiles at its asset's present path, and a
+definition finds the ones it composes from, however the stage is scheduled -- a
+load, a preload, a hot reload, a stand-in retry. A loader whose content names no
+other asset ignores it.
 
 **A commit says why it refused.** A commit that resolves other assets through
 the front door returns `AssetCommitResult<Handle>`; when one of them did not

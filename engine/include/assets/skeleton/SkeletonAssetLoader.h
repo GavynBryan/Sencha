@@ -21,7 +21,7 @@ public:
     SkeletonAssetLoader(LoggingProvider& logging, SkeletonCache* cache);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,
-                                          const AssetPathsById& current) override;
+                                          const AssetCatalog& catalog) override;
 
     [[nodiscard]] SkeletonHandle CommitTyped(AssetStaging&& staged);
 

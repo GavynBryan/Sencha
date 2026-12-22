@@ -20,7 +20,7 @@ namespace
     class NullStager final : public IAssetStager
     {
     public:
-        AssetStaging LoadStaged(const AssetRecord&, const AssetPathsById&) override { return {}; }
+        AssetStaging LoadStaged(const AssetRecord&, const AssetCatalog&) override { return {}; }
     };
 
     class NullStore : public IAssetListStore

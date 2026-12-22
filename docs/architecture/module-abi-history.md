@@ -3533,3 +3533,13 @@ which `VolumeRow` makes. `BusSlider` and `EngineConsoleBuiltins::BusVolumeCVar` 
 new `BusChange`; `AudioBus` gains `ChangeGain` and `ChangeLowPassHz`; `AudioSourceRuntime` gains `Mix`; `SoundPlayer` gains
 `AppendMixStates`. `AudioOperations` provides the new lease `audio.mix`. `SoundDefinition`, `AudioBus`, `AudioSourceRuntime`,
 `AudioSystem`, `SoundPlayer`, `AudioOperations` and `RuntimeContent` change size. No save, scene, wire or cooked format changes.
+
+## v175
+
+**A stage is handed the whole asset catalog.** `IAssetStager::LoadStaged` takes a `const AssetCatalog&` in place of
+`AssetPathsById`, which is gone; `AssetRegistry`, `AssetSystem` and `DataDocumentStore` give one by `CatalogSnapshot()`
+in place of `PathsById()`. `core/assets/AssetRecord.h`, `core/assets/AssetCatalog.h` and `assets/data/DataSourceScope.h` are new.
+`AssetRecord` gains `ContentRevision`, `AssetStaging` gains `Sources` and `Catalog`, and `CompiledDataAsset` loses `Sources`.
+`AssetRegistry::NoteContentChanged`, `AssetSystem::StageAsync` and `AssetSystem::RecordToRestage` are new.
+`DataDefinitionContext::Current` is `Catalog`; `DataAssetLoader` loses `ParsedSourcesHeld` and `ParsedSourceCapacity`.
+No save, scene, wire or cooked format changes.

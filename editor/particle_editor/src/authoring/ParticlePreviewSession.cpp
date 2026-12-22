@@ -100,7 +100,7 @@ bool ParticlePreviewSession::Stage()
                 (void)SetParticleEmitterEnabled(*data, index, false);
     DataSourceScope sources(Sources);
     AssetStaging staging = Loader.StageRoot(AssetRecord{ .Type = AssetType::Data, .Path = Path }, staged,
-                                            *Assets.Registry.PathsById(), sources.Reader());
+                                            *Assets.Registry.CatalogSnapshot(), sources.Reader());
     if (!staging.IsValid())
     {
         StageError = staging.Error;
