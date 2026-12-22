@@ -712,6 +712,53 @@ TEST(LinkContact, EventsBeginPersistAndEndOnce)
     }
 }
 
+// Through the floor on a lift, its contact with the lift is one through the link and then one in the hall.
+TEST(LinkContact, AContactGoesOnWhereABodyCrosses)
+{
+    constexpr float kSpeed = 0.5f;
+    LinkedBoxes rooms(FloorOverCeiling(90.0f));
+    const Vec3d half(1.0f, 1.0f, 0.1f);
+    const PhysicsBodyId lift = rooms.AddPlatform(Vec3d(0.0f, 0.0f, -0.1f - half.Z), half);
+    const EntityId crate =
+        rooms.Add({ .At = Vec3d(0.0f, 0.0f, -0.15f), .Velocity = Vec3d(0.0f, 0.0f, kSpeed), .GravityScale = 1.0f });
+    rooms.Physics.SetReportsContacts(lift, true);
+    for (int tick = 0; tick < 60; ++tick)
+    {
+        const Vec3d next = rooms.Physics.GetBodyTransform(lift).Position + Vec3d::Down() * (kSpeed * kDt);
+        rooms.Physics.MoveKinematicBody(lift, next, rooms.Faces.HallRotation, kDt);
+        rooms.Step();
+    }
+    EXPECT_EQ(rooms.Crossings(crate), 1u);
+    EXPECT_EQ(rooms.MostContacts, 1u);
+    EXPECT_EQ(rooms.Physics.LinkContactCount(), 0u);
+    EXPECT_EQ(ContactScene::Count(rooms.Events, ContactTransition::Began), 1);
+    EXPECT_EQ(ContactScene::Count(rooms.Events, ContactTransition::Ended), 0);
+}
+
+// One comes out of the hall's door at another that stands in the opening of a second link across from it.
+TEST(LinkContact, TwoInOpeningsOfTwoLinksMeetInFrontOfBoth)
+{
+    LinkedBoxes rooms(WallsTurned(90.0f));
+    rooms.AddWindowFacingTheHallDoor(1.2f);
+    const Vec3d half(0.2f, 0.2f, 0.4f);
+    const EntityId first = rooms.Add({ .At = Vec3d(0.0f, 0.0f, -0.1f), .Half = half });
+    const EntityId second = rooms.Add({ .Side = In::Hall,
+                                        .At = Vec3d(0.0f, 0.0f, -0.95f),
+                                        .Velocity = Vec3d(0.0f, 0.0f, 1.0f),
+                                        .Half = half });
+    for (int tick = 0; tick < 20 && rooms.MostContacts == 0; ++tick)
+        rooms.Step();
+    ASSERT_EQ(rooms.MostContacts, 1u);
+    ASSERT_NE(rooms.AtApertures.OpeningOf(first), nullptr);
+    ASSERT_NE(rooms.AtApertures.OpeningOf(second), nullptr);
+    EXPECT_EQ(rooms.AtApertures.OpeningOf(first)->Key.Link, kDoor);
+    EXPECT_EQ(rooms.AtApertures.OpeningOf(second)->Key.Link, kWindow);
+    rooms.Step(3);
+    EXPECT_EQ(rooms.MostContacts, 1u);
+    EXPECT_NEAR(rooms.VelocityInTheHall(first).Magnitude(), 0.5f, 1e-3f);
+    EXPECT_NEAR(Vec3d::Distance(rooms.VelocityInTheHall(first), rooms.VelocityInTheHall(second)), 0.0f, 1e-3f);
+}
+
 TEST(LinkContact, OneThatGoesWakesWhatStoodOnIt)
 {
     for (const bool removesLower : { false, true })
