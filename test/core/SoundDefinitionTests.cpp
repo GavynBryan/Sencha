@@ -29,6 +29,17 @@ SoundDefinition Weighted(std::initializer_list<float> weights)
 }
 } // namespace
 
+TEST(SoundDefinition, ItsStartAndEndLoadWithItsClip)
+{
+    SoundDefinition sound;
+    std::string error;
+    std::vector<AssetRef> clips;
+    ASSERT_TRUE(ReadDataType(*JsonParse(R"({ "variations": [ { "start": "asset://audio/a.wav",
+        "clip": "asset://audio/b.wav", "end": "asset://audio/c.wav" } ] })"), sound, error, &clips))
+        << error;
+    EXPECT_EQ(clips.size(), 3u);
+}
+
 TEST(SoundDefinition, AClipAloneIsASound)
 {
     SoundDefinition sound;
@@ -41,6 +52,19 @@ TEST(SoundDefinition, AClipAloneIsASound)
     EXPECT_FALSE(sound.Falloff.has_value()) << "heard the same everywhere";
     ASSERT_EQ(clips.size(), 1u) << "loading the sound loads its clip";
     EXPECT_EQ(clips.front().Type, AssetType::Audio);
+}
+
+TEST(SoundDefinition, ItsMixStateLoadsWithIt)
+{
+    SoundDefinition sound;
+    std::string error;
+    std::vector<AssetRef> needed;
+    ASSERT_TRUE(ReadDataType(*JsonParse(R"({ "variations": [ { "clip": "asset://audio/a.wav" } ],
+        "mix_state": "asset://mix/speech.sdata" })"), sound, error, &needed))
+        << error;
+    const auto state = std::ranges::find(needed, "asset://mix/speech.sdata", &AssetRef::Path);
+    ASSERT_NE(state, needed.end());
+    EXPECT_EQ(state->Type, AssetType::Data);
 }
 
 TEST(SoundDefinition, OneThatCouldNeverPlayIsRefused)

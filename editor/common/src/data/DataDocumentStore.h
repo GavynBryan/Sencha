@@ -61,8 +61,8 @@ public:
     [[nodiscard]] const DataSchema* SchemaOf(const DataDocument& document) const;
     [[nodiscard]] const DataSchema* SchemaOf(std::string_view subtype) const;
     [[nodiscard]] const DataAssetTypeRegistry& Types() const;
-    // Where assets named by id now are, for compiling a document's references.
-    [[nodiscard]] std::shared_ptr<const AssetPathsById> PathsById() const;
+    // Every asset there is now, for compiling a document's references.
+    [[nodiscard]] std::shared_ptr<const AssetCatalog> CatalogSnapshot() const;
     // A reference as the catalog knows its asset now (AssetRegistry::Current).
     [[nodiscard]] AssetRef Current(AssetRef ref) const;
     [[nodiscard]] bool IsRegistered(std::string_view virtualPath) const;

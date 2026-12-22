@@ -35,6 +35,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -365,16 +366,16 @@ TEST(AudioServiceVoices, PastTheLimitTheLeastImportantPlaysUnheardUntilThereIsRo
     EXPECT_FALSE(audio.IsHeard(quiet));
     EXPECT_TRUE(audio.IsPlaying(quiet)) << "it goes on in silence";
 
-    audio.SetGainAndPan(loud.front(), 0.0f, 0.0f);
+    audio.SetGainPanAndPitch(loud.front(), 0.0f, 0.0f, 1.0f);
     audio.Tick();
     EXPECT_TRUE(audio.IsHeard(quiet)) << "one moved out of earshot";
 
-    audio.SetGainAndPan(loud.back(), std::numeric_limits<float>::infinity(), 0.0f);
+    audio.SetGainPanAndPitch(loud.back(), std::numeric_limits<float>::infinity(), 0.0f, 1.0f);
     audio.Tick();
     EXPECT_FALSE(audio.IsHeard(loud.back())) << "the mixer plays such a gain as silence, so it takes no place";
 }
 
-TEST(AudioServiceVoices, APausedOrMutedSoundTakesNoPlaceAmongTheHeard)
+TEST(AudioServiceVoices, OneThatIsPausedMutedOrStandsStillTakesNoPlaceAmongTheHeard)
 {
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
     LoggingProvider logging;
@@ -388,8 +389,62 @@ TEST(AudioServiceVoices, APausedOrMutedSoundTakesNoPlaceAmongTheHeard)
     EXPECT_FALSE(audio.IsHeard(sound));
     audio.Resume(sound);
     EXPECT_TRUE(audio.IsHeard(sound));
+    audio.SetGainPanAndPitch(sound, 1.0f, 0.0f, 0.0f);
+    audio.Tick();
+    EXPECT_FALSE(audio.IsHeard(sound));
+    audio.SetGainPanAndPitch(sound, 1.0f, 0.0f, 1.0f);
+    audio.Tick();
+    EXPECT_TRUE(audio.IsHeard(sound));
     audio.SetBusMuted("Sfx", true);
     EXPECT_FALSE(audio.IsHeard(sound));
+}
+
+TEST(AudioServiceVoices, ABusIsUnderEverythingAboveIt)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    EngineAudioConfig config;
+    config.Buses.push_back({ .Name = "World", .MaxVoices = 4, .LowPassHz = 900.0f });
+    config.Buses.push_back({ .Name = "Steps", .MaxVoices = 4, .Parent = "World" });
+    config.Buses.push_back({ .Name = "Music", .MaxVoices = 4, .Parent = "Nowhere" });
+    AudioService audio(logging, config);
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const VoiceId step = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Steps", .Looping = true });
+    const VoiceId music = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Music", .Looping = true });
+    ASSERT_TRUE(audio.IsHeard(step));
+    EXPECT_FLOAT_EQ(audio.GetLowPassHz(step), 900.0f);
+    EXPECT_FLOAT_EQ(audio.GetLowPassHz(music), kUnfilteredHz);
+
+    audio.SetBusMuted("World", true);
+    EXPECT_FALSE(audio.IsHeard(step));
+    EXPECT_TRUE(audio.IsHeard(music)) << "one under a bus that is not there is under none";
+    audio.SetBusMuted("World", false);
+    EXPECT_TRUE(audio.IsHeard(step));
+
+    EXPECT_TRUE(audio.SetPlayerVolume("World", 0.0f));
+    EXPECT_FALSE(audio.IsHeard(step));
+    EXPECT_FLOAT_EQ(audio.GetBusVolume("World"), 1.0f) << "the game's own mix is as it was";
+    EXPECT_FALSE(audio.SetPlayerVolume("Nowhere", 0.5f));
+}
+
+TEST(AudioServiceVoices, UnfocusedItIsSilentOnlyWhenThePlayerAsked)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    AudioService audio(logging, SfxConfig());
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const VoiceId sound = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Looping = true });
+    audio.SetWindowFocused(false);
+    EXPECT_TRUE(audio.IsHeard(sound));
+    audio.SetMuteUnfocused(true);
+    EXPECT_FALSE(audio.IsHeard(sound));
+    EXPECT_TRUE(audio.IsPlaying(sound)) << "it keeps time";
+    audio.SetWindowFocused(true);
+    EXPECT_TRUE(audio.IsHeard(sound));
 }
 
 TEST(AudioServiceVoices, AFullBusGivesUpItsLeastImportantSound)
@@ -489,6 +544,33 @@ TEST(AudioSystemSweep, LoopRestartsAcrossDormancyAndOneShotDoesNot)
     const AudioSourceComponent* shot = world.TryGet<AudioSourceComponent>(oneShot);
     EXPECT_TRUE(shot->Started);
     EXPECT_FALSE(content.Audio.IsPlaying(shot->Voice));
+}
+
+TEST(AudioSystemSweep, ALoopTurnedOffPlaysItsEnd)
+{
+    SoundTestContent content;
+    if (!content.Audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    World world;
+    SetupAudioWorld(world, content);
+    const EntityId fan = world.CreateEntity();
+    world.AddComponent(fan, AudioSourceComponent{ .Sound = content.AddRifle("", 0.5f), .Looping = true });
+
+    AudioSystem system;
+    system.Update(&content.Audio, world, ActivePartitions());
+    const VoiceId voice = world.TryGet<AudioSourceComponent>(fan)->Voice;
+    ASSERT_TRUE(content.Audio.IsPlaying(voice));
+    world.TryGet<AudioSourceComponent>(fan)->PlayOnActive = false;
+    system.Update(&content.Audio, world, ActivePartitions());
+    EXPECT_TRUE(content.Audio.IsPlaying(voice)) << "its end is still to come";
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (content.Audio.IsPlaying(voice) && std::chrono::steady_clock::now() < deadline)
+    {
+        system.Update(&content.Audio, world, ActivePartitions());
+        std::this_thread::yield();
+    }
+    EXPECT_FALSE(content.Audio.IsPlaying(voice));
 }
 
 TEST(AudioSystemSweep, NoServiceAndPlayOnActiveOffAreSilent)

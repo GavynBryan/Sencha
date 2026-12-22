@@ -25,12 +25,15 @@ definition, never a recording, so a sound can be changed everywhere at once.
 | Member | Meaning | Left out |
 | --- | --- | --- |
 | `variations` | From 1 to 16 clips with weights. One is picked each time, and never the same one twice running while another could be. | required |
+| `start`, `end` | In a variation, beside `clip`: recordings heard once before it and once after, below. | nothing |
 | `bus` | The mixer bus it plays on. | `Sfx` |
 | `gain`, `gain_drop` | How loud, and how much quieter it may randomly be: 0.2 is up to a fifth. | 1, 0 |
 | `pitch`, `pitch_spread` | How high, and how many semitones it may randomly be off either way. | 1, 0 |
+| `actor_time` | Whether it runs on the time of whatever it comes from, below. | false |
 | `falloff` | How it fades with distance, below. | heard the same everywhere |
 | `priority` | Higher is kept when too much plays at once. | 0 |
 | `most_at_once` | How many of this sound may play. One more replaces the oldest, one out of reach before one in reach. | the bus decides |
+| `mix_state` | A [mix state](mix-states.md) in force while it plays within reach. For speech, one that lowers the music. | none |
 | `shortest_gap` | Asked for again within this many seconds, it does not play. | 0 |
 
 A definition is refused when it has no variations, too many, or none with a weight above zero, or
@@ -40,6 +43,43 @@ when its falloff's `inner` is not below its `outer`.
 sound is refused instead, and so is one out of reach when all of the others are in reach. The old sound
 ends only once the new one has started. Leave it out of a loop placed many times in a level: the
 first few would hold every place, however far away they are.
+
+## Start, loop and end
+
+A rifle fired ten times a second is one sound and not ten: a start, a burst that goes round while the
+trigger is held, and a tail. So are an engine, a minigun and a beam.
+
+```json
+{ "variations": [ {
+    "start": "asset://audio/rifle_start.wav",
+    "clip": "asset://audio/rifle_loop.wav",
+    "end": "asset://audio/rifle_tail.wav" } ] }
+```
+
+Hold it with an `audio.loop` lease for as long as the ability fires. The start runs into the loop with no gap.
+When the lease ends, the tail begins in the next block mixed, a few milliseconds later, wherever the
+loop had got to. A holder that dies without ending its lease is noticed when the next `audio.loop` starts or ends.
+
+The tail goes on following the target, and is treated from then on like any sound played once. It holds
+its place on the bus, so a full `Reject` bus refuses the next burst until the tail is over. Give a rifle
+`most_at_once` 1 and firing again replaces the last tail instead. Played once instead of looped, the three play one after another.
+
+The three clips of a variation must share a sample rate and all be mono or all stereo, or the sound is refused and the
+log says why. Export them from one project and they will be. The tail can cut in anywhere in the
+loop, so it fades in over 5 ms while the loop fades out: start it on something softer than a sharp crack.
+
+With no `end`, a loop fades out over 5 ms.
+
+In code, `LetGo` ends a sound this way and `Stop` ends it with no end clip. A looping `AudioSource` is stopped when
+its zone unloads. A tail already playing by then is heard to its end.
+
+## Actor time
+
+An actor can be slowed or hastened ([abilitykit.md](../gameplay/abilitykit.md)). A sound with `actor_time` goes with
+the time of the entity it targets: at half speed it takes twice as long and is an octave lower, and while that
+time stands still it waits, silent. Leave it off for
+anything that is not the actor's own doing, such as a voice on the radio. A target with no
+`ActorTime`, such as a weapon that is a child of the actor, plays at normal speed. When the target is destroyed, the sound keeps the speed it had.
 
 ## Distance and direction
 
@@ -75,5 +115,5 @@ sound is in reach, and one the player has turned down keeps its caption.
 
 When no view is drawn, as with the window minimised, the last listener stands.
 
-A definition changed while the game runs is used by the next sound to play. Its falloff
-also changes for those already playing.
+A definition changed while the game runs is used by the next sound to play. Its falloff, `mix_state` and
+`actor_time` also change for those already playing.

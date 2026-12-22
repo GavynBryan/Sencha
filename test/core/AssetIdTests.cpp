@@ -216,19 +216,65 @@ TEST(AssetRegistryIds, AReferenceFindsItsAssetByIdBeforePath)
 
 // The snapshot a stage reads is the registry as it was asked for, and asking
 // again after a change gives the change.
-TEST(AssetRegistryIds, TheIdSnapshotIsTakenAfterEachChange)
+TEST(AssetCatalogSnapshot, IsTakenAgainOnlyAfterAChange)
 {
     LoggingProvider logging;
     AssetRegistry registry(logging);
     ASSERT_TRUE(registry.Register(MakeRecord("asset://a.smesh")));
-    const std::shared_ptr<const AssetPathsById> first = registry.PathsById();
-    EXPECT_EQ(registry.PathsById(), first) << "unchanged, the same snapshot";
-    EXPECT_EQ(first->at(AssetIdOfPath("asset://a.smesh")), "asset://a.smesh");
+    const std::shared_ptr<const AssetCatalog> first = registry.CatalogSnapshot();
+    EXPECT_EQ(registry.CatalogSnapshot(), first) << "unchanged, the same snapshot";
+    EXPECT_EQ(first->FindById(AssetIdOfPath("asset://a.smesh")), first->FindByPath("asset://a.smesh"))
+        << "its ids name its own records, not the registry's";
 
     ASSERT_TRUE(registry.AssignId("asset://a.smesh", AssetId{ 0x42 }));
-    const std::shared_ptr<const AssetPathsById> second = registry.PathsById();
+    const std::shared_ptr<const AssetCatalog> second = registry.CatalogSnapshot();
     EXPECT_NE(second, first);
-    EXPECT_EQ(second->at(AssetId{ 0x42 }), "asset://a.smesh");
-    EXPECT_FALSE(second->contains(AssetIdOfPath("asset://a.smesh")));
-    EXPECT_EQ(first->size(), 1u) << "a snapshot already taken never changes";
+    ASSERT_NE(second->FindById(AssetId{ 0x42 }), nullptr);
+    EXPECT_EQ(second->FindById(AssetId{ 0x42 })->Path, "asset://a.smesh");
+    EXPECT_EQ(second->FindById(AssetIdOfPath("asset://a.smesh")), nullptr);
+    EXPECT_EQ(first->FindById(AssetId{ 0x42 }), nullptr) << "a snapshot already taken never changes";
+}
+
+TEST(AssetCatalogSnapshot, AnswersAsTheRegistryDidWhenItWasTaken)
+{
+    LoggingProvider logging;
+    AssetRegistry registry(logging);
+    const ContentMountId game = registry.AddMount("game");
+    const ContentMountId mod = registry.AddMount("mod");
+    AssetRecord held = MakeRecord("asset://a.smesh");
+    held.Mount = game;
+    ASSERT_TRUE(registry.Register(held));
+    held.Mount = mod;
+    ASSERT_TRUE(registry.Register(held));
+    ASSERT_TRUE(registry.Register(MakeRecord("asset://moved/from.smesh")));
+    const AssetId id = registry.FindByPath("asset://moved/from.smesh")->Id;
+    ASSERT_TRUE(registry.Unregister("asset://moved/from.smesh"));
+    AssetRecord moved = MakeRecord("asset://moved/to.smesh");
+    moved.Id = id;
+    ASSERT_TRUE(registry.Register(moved));
+
+    const std::shared_ptr<const AssetCatalog> snapshot = registry.CatalogSnapshot();
+    ASSERT_TRUE(registry.Unregister("asset://a.smesh"));
+    ASSERT_TRUE(registry.Unregister("asset://moved/to.smesh"));
+
+    ASSERT_EQ(snapshot->HoldersOf("asset://a.smesh").size(), 2u);
+    EXPECT_EQ(snapshot->HoldersOf("asset://a.smesh")[0]->Mount, mod);
+    EXPECT_EQ(snapshot->HoldersOf("asset://a.smesh")[1]->Mount, game);
+    ASSERT_NE(snapshot->Find(AssetRef{ .Path = "asset://moved/from.smesh" }), nullptr) << "by where it was, too";
+    EXPECT_EQ(snapshot->Find(AssetRef{ .Path = "asset://moved/from.smesh" })->Path, "asset://moved/to.smesh");
+}
+
+TEST(AssetCatalogSnapshot, TellsContentReadBeforeAnEditFromContentReadAfter)
+{
+    LoggingProvider logging;
+    AssetRegistry registry(logging);
+    ASSERT_TRUE(registry.Register(MakeRecord("asset://a.smesh")));
+    const std::shared_ptr<const AssetCatalog> before = registry.CatalogSnapshot();
+    const std::uint64_t revision = registry.Revision();
+
+    registry.NoteContentChanged("asset://a.smesh");
+    registry.NoteContentChanged("asset://nowhere.smesh");
+    const std::shared_ptr<const AssetCatalog> after = registry.CatalogSnapshot();
+    EXPECT_NE(before->FindByPath("asset://a.smesh")->ContentRevision, after->FindByPath("asset://a.smesh")->ContentRevision);
+    EXPECT_EQ(registry.Revision(), revision) << "no record was added, dropped or rebound";
 }

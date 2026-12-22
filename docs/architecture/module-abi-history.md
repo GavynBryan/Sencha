@@ -3508,3 +3508,55 @@ take `sound`, `target` and `point` in place of `clip` and `bus`. `AudioSourceRun
 `CaptionRuntime` gains `ReleaseCaption`. `CameraShakeFalloff` is now `DistanceFalloff` (`math/DistanceFalloff.h`), unchanged in saved files.
 `SplitMix64Unit` and a `std::hash` for `Handle` are new. Every cooked scene holding an `AudioSource` must be cooked again; no
 save or wire format changes.
+
+## v172
+
+**A sound has a start and an end.** A `SoundVariation` gains `start` and `end` clips, and `SoundDefinition` gains
+`actor_time`; all three may be left out, so sounds already written read as before. `PlayParams` gains `Start` and `End`.
+`AudioService` and `SoundPlayer` gain `LetGo`, which plays the end clip, or fades out without one. Ending an `audio.loop`
+lease and turning off an `AudioSource` now let go of the sound where they stopped it. `AudioService::SetGainAndPan` is
+`SetGainPanAndPitch`. No save, scene, wire or cooked format changes.
+
+## v173
+
+**Buses form a tree.** `EngineAudioBusConfig` and `AudioBus` gain `Parent`, `LowPassHz` and `SliderLabel`, and `AudioBus`
+gains `PlayerVolume`; all may be left out of an engine config. `AudioService` gains `SetPlayerVolume`, `GetPlayerVolume`,
+`BusSliders`, `SetMuteUnfocused`, `SetWindowFocused` and `GetLowPassHz`. `kUnfilteredHz` moves to the new
+`audio/LowPass.h`. `OptionsPage::InstallDefaults` takes the game's volume rows,
+which `VolumeRow` makes. `BusSlider` and `EngineConsoleBuiltins::BusVolumeCVar` are new, and so are the settings `audio.mute_unfocused` and
+`audio.bus_volume.*`. No save, scene, wire or cooked format changes.
+
+## v174
+
+**A mix can change for a while.** New data type `mix.state` and new `audio/MixState.h`, `MixStateHolds.h` and `MixFader.h`.
+`SoundDefinition` gains `HeldMixState` (`mix_state`), which may be left out. `AudioService` gains `SetBusChanges`, taking the
+new `BusChange`; `AudioBus` gains `ChangeGain` and `ChangeLowPassHz`; `AudioSourceRuntime` gains `Mix`; `SoundPlayer` gains
+`AppendMixStates`. `AudioOperations` provides the new lease `audio.mix`. `SoundDefinition`, `AudioBus`, `AudioSourceRuntime`,
+`AudioSystem`, `SoundPlayer`, `AudioOperations` and `RuntimeContent` change size. No save, scene, wire or cooked format changes.
+
+## v175
+
+**A stage is handed the whole asset catalog.** `IAssetStager::LoadStaged` takes a `const AssetCatalog&` in place of
+`AssetPathsById`, which is gone; `AssetRegistry`, `AssetSystem` and `DataDocumentStore` give one by `CatalogSnapshot()`
+in place of `PathsById()`. `core/assets/AssetRecord.h`, `core/assets/AssetCatalog.h` and `assets/data/DataSourceScope.h` are new.
+`AssetRecord` gains `ContentRevision`, `AssetStaging` gains `Sources` and `Catalog`, and `CompiledDataAsset` loses `Sources`.
+`AssetRegistry::NoteContentChanged`, `AssetSystem::StageAsync` and `AssetSystem::RecordToRestage` are new.
+`DataDefinitionContext::Current` is `Catalog`; `DataAssetLoader` loses `ParsedSourcesHeld` and `ParsedSourceCapacity`.
+No save, scene, wire or cooked format changes.
+
+## v176
+
+A pass that draws through one vertex and fragment shader sets them up in one place.
+`graphics/vulkan/ShaderPairPipeline.h` is new: the shader pair, the cached pipeline layout over one push block,
+and `Build`, which makes a pipeline from a pass's state and attachment formats. `BufferlessPass`, `ParticlePass`,
+`ParticleMeshPass`, `LinkedViewSurfacePass`, `UiDrawPass` and `ImmediateBytePipeline` hold one in place of their own
+shader, layout and service members. `ImmediatePipelineConfig` names its shaders with one `Name` and takes them as spans,
+losing `VertexWordCount`, `VertexName`, `FragmentWordCount` and `FragmentName`. `UiDrawPass` keys its pipelines by
+`AttachmentFormatKey`, and `ImmediateBytePipeline` holds the names of its two pipelines. No save, scene, wire or
+cooked format changes.
+
+## v177
+
+**A fluid volume changes the mix from inside.** `FluidVolume` gains `SubmergedMix` (`submerged_mix`), a `mix.state`, and
+owns its reference to it as other components do. The field may be left out, so scenes already written read unchanged.
+No save, wire or cooked format changes.

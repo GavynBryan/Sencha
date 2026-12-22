@@ -1,14 +1,23 @@
 #include <audio/AudioVerbs.h>
 
 #include <audio/AudioSourceRuntime.h>
+#include <audio/MixFader.h>
+#include <audio/MixStateHolds.h>
 #include <core/assets/AssetRef.h>
 #include <ecs/World.h>
 
 #include <algorithm>
 #include <utility>
 
+AudioOperations::AudioOperations(World& world)
+    : Entities(&world)
+    , WriterId(RegisterPresentationWriter(world, AuthoredApiDefinition<AudioOperations>::Name_HoldMix))
+{
+}
+
 AudioOperations::~AudioOperations()
 {
+    ReleaseMixStatesOf(*Entities, WriterId);
     if (SoundPlayer* sounds = Sounds())
         for (const auto& [owner, voice] : Loops)
             sounds->Stop(voice);
@@ -61,9 +70,27 @@ VerbAdmission AudioOperations::EndLoop(const VerbInvocation& invocation)
         if (loop.first != invocation.Owner)
             return false;
         if (sounds != nullptr)
-            sounds->Stop(loop.second);
+            sounds->LetGo(loop.second);
         return true;
     });
+    return VerbAdmission::Accepted;
+}
+
+VerbAdmission AudioOperations::HoldMix(const VerbInvocation& invocation, AuthoredDataRef state)
+{
+    const AudioSourceRuntime* runtime = Entities->TryGetResource<AudioSourceRuntime>();
+    if (runtime == nullptr || runtime->Mix == nullptr || runtime->Sounds == nullptr || !runtime->Sounds->CanPlay())
+        return VerbAdmission::Unavailable;
+    const DataAssetHandle found = runtime->Mix->Find(state.Reference->Path);
+    if (!found.IsValid())
+        return VerbAdmission::Refused;
+    HoldMixState(*Entities, found, { .Writer = WriterId, .Holder = invocation.Owner });
+    return VerbAdmission::Accepted;
+}
+
+VerbAdmission AudioOperations::EndMix(const VerbInvocation& invocation)
+{
+    ReleaseMixStatesHeldBy(*Entities, { .Writer = WriterId, .Holder = invocation.Owner });
     return VerbAdmission::Accepted;
 }
 
@@ -74,7 +101,7 @@ void AudioOperations::Sweep()
         if (Entities->IsAlive(loop.first.Entity))
             return false;
         if (sounds != nullptr)
-            sounds->Stop(loop.second);
+            sounds->LetGo(loop.second);
         return true;
     });
 }

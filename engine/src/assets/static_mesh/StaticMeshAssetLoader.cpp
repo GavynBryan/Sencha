@@ -15,7 +15,7 @@ StaticMeshAssetLoader::StaticMeshAssetLoader(LoggingProvider& logging, StaticMes
 {
 }
 
-AssetStaging StaticMeshAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
+AssetStaging StaticMeshAssetLoader::LoadStaged(const AssetRecord& record, const AssetCatalog&)
 {
     AssetStaging staging;
     staging.Record = record;

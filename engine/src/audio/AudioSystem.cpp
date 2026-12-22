@@ -4,6 +4,8 @@
 #include <audio/AudioService.h>
 #include <audio/AudioSourceComponent.h>
 #include <audio/AudioSourceRuntime.h>
+#include <audio/MixFader.h>
+#include <audio/MixStateHolds.h>
 #include <audio/SoundPlayer.h>
 #include <camera/PresentedFrame.h>
 #include <ecs/Query.h>
@@ -15,7 +17,7 @@
 
 namespace
 {
-// Starts or stops what the source asks for. True when it is left playing.
+// Starts or lets go of what the source asks for. True when it is left playing.
 bool SyncSourceVoice(SoundPlayer& sounds, const World& world, EntityId entity, AudioSourceComponent& source)
 {
     const bool live = sounds.IsPlaying(source.Voice);
@@ -23,7 +25,7 @@ bool SyncSourceVoice(SoundPlayer& sounds, const World& world, EntityId entity, A
     {
         if (live)
         {
-            sounds.Stop(source.Voice);
+            sounds.LetGo(source.Voice);
             source.Voice = {};
         }
         return false;
@@ -67,6 +69,8 @@ void AudioSystem::Update(
         sounds->Update(world, frame != nullptr && frame->Valid ? &frame->View.Pose : nullptr, presentationAlpha,
                        wallSeconds);
     }
+    if (runtime != nullptr && runtime->Mix != nullptr)
+        FadeMix(*runtime->Mix, sounds, world, wallSeconds);
     audio->Tick();
     if (sounds == nullptr)
         return;
@@ -88,6 +92,15 @@ void AudioSystem::Update(
             if (SyncSourceVoice(*sounds, world, view.Entity(i), sources[i]))
                 playing.push_back(sources[i].Voice);
     });
+}
+
+void AudioSystem::FadeMix(MixFader& mix, const SoundPlayer* sounds, const World& world, double wallSeconds)
+{
+    HeldMixStates.clear();
+    AppendHeldMixStates(world, HeldMixStates);
+    if (sounds != nullptr)
+        sounds->AppendMixStates(HeldMixStates);
+    mix.Update(HeldMixStates, wallSeconds);
 }
 
 void AudioSystem::SilenceDormant(SoundPlayer& sounds, const StoragePartitionSet& partitions)

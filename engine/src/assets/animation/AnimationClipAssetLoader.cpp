@@ -18,7 +18,7 @@ AnimationClipAssetLoader::AnimationClipAssetLoader(LoggingProvider& logging,
 {
 }
 
-AssetStaging AnimationClipAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
+AssetStaging AnimationClipAssetLoader::LoadStaged(const AssetRecord& record, const AssetCatalog&)
 {
     AssetStaging staging;
     staging.Record = record;

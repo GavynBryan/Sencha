@@ -10,8 +10,13 @@
 #include <assets/cook/AssetImporter.h>
 #include <assets/cook/CookedCache.h>
 #include <assets/cook/ImportOnDemand.h>
+#include <assets/hotreload/AssetHotReloader.h>
 #include <assets/hotreload/AssetSourceWatcher.h>
+#include <assets/runtime/RuntimeAssets.h>
+#include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
+#include <jobs/AsyncTaskQueue.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <chrono>
 #include <cstddef>
@@ -166,6 +171,29 @@ TEST(ReimportOneSource, RecooksAndReportsArtifacts)
     std::ifstream in2(cooked, std::ios::binary);
     const std::string body2((std::istreambuf_iterator<char>(in2)), {});
     EXPECT_EQ(body2, "world.cooked");
+}
+
+TEST(AssetHotReloader, ARecookedArtifactIsKnownToHaveChanged)
+{
+    TempRoot root;
+    root.Write("tex/x.fake", "hello");
+    LoggingProvider logging;
+    FakeImporter importer;
+    AssetImporterRegistry importers;
+    ASSERT_TRUE(importers.Register(importer));
+    std::vector<std::string> artifacts;
+    ASSERT_TRUE(ReimportOneSource(root.Str(), "tex/x.fake", importers, logging, artifacts));
+
+    ComponentSerializerRegistry serializers;
+    RuntimeAssets assets(logging, serializers);
+    ASSERT_EQ(RegisterCookedAssets(root.Str(), assets.Registry), 1);
+    const std::uint64_t before = assets.Registry.FindByPath("asset://tex/x.fake")->ContentRevision;
+
+    root.Write("tex/x.fake", "world");
+    AsyncTaskQueue tasks(0);
+    AssetHotReloader(logging, assets.Assets, assets.Registry, importers, tasks, root.Str()).ReloadSource("tex/x.fake");
+    EXPECT_NE(assets.Registry.FindByPath("asset://tex/x.fake")->ContentRevision, before)
+        << "a stage that read the old artifact would commit it";
 }
 
 TEST(ReimportOneSource, FailsCleanlyForUnknownExtension)

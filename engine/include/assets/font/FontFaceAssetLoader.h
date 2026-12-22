@@ -23,7 +23,7 @@ public:
     FontFaceAssetLoader(LoggingProvider& logging, FontFaceCache* cache);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,
-                                          const AssetPathsById& current) override;
+                                          const AssetCatalog& catalog) override;
 
     [[nodiscard]] FontFaceHandle CommitTyped(AssetStaging&& staged);
 

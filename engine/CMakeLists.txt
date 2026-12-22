@@ -770,6 +770,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/app/ShellVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/attach/AttachmentVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/AudioVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/audio/MixState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/SoundDefinition.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraEffectTiming.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraFovScaleVerbs.h"

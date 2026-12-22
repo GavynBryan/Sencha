@@ -1,5 +1,7 @@
 #include <core/config/AudioConfig.h>
 
+#include "ConfigFields.h"
+
 #include <utility>
 
 // ---------------------------------------------------------------------------
@@ -14,7 +16,10 @@
 //         "maxVoices":   4,
 //         "volume":      1.0,
 //         "muted":       false,
-//         "stealPolicy": "StealOldest"   // or "Reject" (default)
+//         "stealPolicy": "StealOldest",  // or "Reject" (default)
+//         "parent":      "World",        // a bus listed before it
+//         "lowPassHz":   20000,
+//         "sliderLabel": "Effects"     // gives the player a slider with this label
 //       }
 //     ]
 //   }
@@ -22,6 +27,23 @@
 // The built-in "Engine" bus must not appear here; AudioService adds it
 // unconditionally.
 // ---------------------------------------------------------------------------
+
+namespace
+{
+    bool ReadBusFields(const JsonValue& entry, EngineAudioBusConfig& bus, std::string& error)
+    {
+        if (!ReadConfigNumber(entry, "audio", "volume", bus.Volume, error)
+            || !ReadConfigNumber(entry, "audio", "lowPassHz", bus.LowPassHz, error)
+            || !ReadConfigBool(entry, "audio", "muted", bus.Muted, error)
+            || !ReadConfigString(entry, "audio", "parent", bus.Parent, error)
+            || !ReadConfigString(entry, "audio", "sliderLabel", bus.SliderLabel, error))
+            return false;
+        if (bus.LowPassHz > 0.0f)
+            return true;
+        error = "audio config: 'lowPassHz' must be above zero";
+        return false;
+    }
+}
 
 std::optional<EngineAudioConfig> DeserializeAudioConfig(
     const JsonValue& root,
@@ -80,26 +102,10 @@ std::optional<EngineAudioConfig> DeserializeAudioConfig(
             bus.MaxVoices = static_cast<uint8_t>(v);
         }
 
-        const JsonValue* volume = entry.Find("volume");
-        if (volume)
+        if (std::string wrong; !ReadBusFields(entry, bus, wrong))
         {
-            if (!volume->IsNumber())
-            {
-                if (error) error->Message = "audio config: 'volume' must be a number";
-                return std::nullopt;
-            }
-            bus.Volume = static_cast<float>(volume->AsNumber());
-        }
-
-        const JsonValue* muted = entry.Find("muted");
-        if (muted)
-        {
-            if (!muted->IsBool())
-            {
-                if (error) error->Message = "audio config: 'muted' must be a boolean";
-                return std::nullopt;
-            }
-            bus.Muted = muted->AsBool();
+            if (error) error->Message = std::move(wrong);
+            return std::nullopt;
         }
 
         const JsonValue* stealPolicy = entry.Find("stealPolicy");

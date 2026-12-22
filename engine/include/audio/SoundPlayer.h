@@ -49,6 +49,8 @@ public:
     // not when it was asked for too soon or there is no room.
     [[nodiscard]] VoiceId Play(const World& world, DataAssetHandle sound, const SoundStart& start = {});
     [[nodiscard]] VoiceId Play(const World& world, std::string_view path, const SoundStart& start = {});
+    // Lets go of a loop: its end clip plays out where it belongs, or it fades when it has none.
+    void LetGo(VoiceId voice);
     void Stop(VoiceId voice);
 
     [[nodiscard]] bool CanPlay() const;
@@ -58,7 +60,9 @@ public:
     [[nodiscard]] bool IsInReach(VoiceId voice) const;
     // True when it is certain that it could not be heard from the listener, were it to play.
     [[nodiscard]] bool WouldBeOutOfReach(const World& world, DataAssetHandle sound, const SoundStart& start) const;
-    // The longest it can last, played once; 0 when no clip is loaded.
+    // The mix state of every sound in reach that has one, repeats and all.
+    void AppendMixStates(std::vector<DataAssetHandle>& held) const;
+    // The longest it can last, played once at normal speed; 0 when no clip is loaded.
     [[nodiscard]] float LongestSeconds(DataAssetHandle sound) const;
 
     // Once a frame, once the frame's view is known. With no listener the last one stands, as
@@ -71,9 +75,13 @@ private:
         VoiceId Voice{};
         DataAssetHandle Sound{};
         std::optional<DistanceFalloff> Falloff{};
+        DataAssetHandle HeldMixState{};
         EntityId Target{};
         std::optional<Vec3d> LastPlace{};
         float Gain = 1.0f; // before distance
+        float Pitch = 1.0f; // before the actor's time
+        bool OnActorTime = false;
+        float ActorSpeed = 1.0f;
         bool Looping = false;
         bool InReach = true;
     };
@@ -85,6 +93,9 @@ private:
     };
 
     [[nodiscard]] const SoundDefinition* DefinitionOf(DataAssetHandle sound) const;
+    // Again each frame, so a change made while the game runs is heard at once.
+    void FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const;
+    // Its target's place, and the speed of its time. A target that has gone leaves both as they were.
     void FollowTarget(const World& world, PlayingSound& playing) const;
     [[nodiscard]] SoundPlacement PlacementOf(const PlayingSound& playing) const;
     // Invalid when there is room. Nothing when all there are matter as much: loops, or
