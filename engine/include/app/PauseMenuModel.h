@@ -2,6 +2,7 @@
 
 #include <authored/VerbId.h>
 #include <core/identity/StrongId.h>
+#include <ui/UiScreenDesc.h>
 
 #include <cstdint>
 #include <functional>
@@ -75,6 +76,10 @@ public:
     // ui/pause.rml at the same virtual path.
     void SetRootPage(std::string package) { RootPage_ = std::move(package); }
     [[nodiscard]] const std::string& RootPage() const { return RootPage_; }
+
+    // The root page as a screen: what its document is given and may ask for. The document repeats
+    // over `entries` and reports the position pressed, so no edit to the menu is one to it.
+    [[nodiscard]] UiScreenDesc Describe() const;
 
     // The options page, and the entry that reaches it.
     //

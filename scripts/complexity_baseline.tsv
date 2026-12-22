@@ -239,7 +239,6 @@
 17	editor/ui_preview/src/authoring/BindingMisses.cpp	CollectBindingMisses
 31	editor/ui_preview/src/authoring/PreviewModelProperties.cpp	PreviewModelProperties::Act
 30	editor/ui_preview/src/authoring/PreviewModelProperties.cpp	PreviewModelProperties::Apply
-27	editor/ui_preview/src/authoring/UiPreviewModel.cpp	RowFromJson
 34	editor/ui_preview/src/authoring/UiPreviewModel.cpp	UiPreviewModel::Parse
 16	editor/ui_preview/src/authoring/UiPreviewModel.cpp	ValueFromJson
 23	engine/include/anim/AnimPlayback.h	ForEachAnimMark
@@ -338,7 +337,7 @@
 21	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
 19	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
 25	engine/src/app/Engine.cpp	Engine::Initialize
-83	engine/src/app/Engine.cpp	Engine::Run
+81	engine/src/app/Engine.cpp	Engine::Run
 65	engine/src/app/EngineFramePhases.cpp	Engine::RegisterNetFramePhases
 41	engine/src/app/EngineFramePhases.cpp	Engine::RegisterPresentationFramePhases
 24	engine/src/app/EngineFramePhases.cpp	Engine::RegisterSimulationFramePhases
@@ -546,7 +545,7 @@
 26	engine/src/world/serialization/SceneSerializer.cpp	LoadSceneJson
 18	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::RebuildTopology
 17	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::ResolveAddresses
-20	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::SweepOrder
+17	engine/src/world/transform/TransformPropagation.cpp	TransformPropagationSystem::SweepOrder
 20	engine/src/zone/DockCrossing.cpp	FirstCrossing
 17	engine/src/zone/ResolvedLinks.cpp	ResolvedLinks::NeedsRebuild
 38	engine/src/zone/ResolvedLinks.cpp	ResolvedLinks::Rebuild

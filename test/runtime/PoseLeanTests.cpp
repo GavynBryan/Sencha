@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 
 namespace
 {
@@ -50,6 +51,12 @@ Transform3f DrawnFromBody(const Quatf& bodyRotation, const Transform3f& poseOnBo
     const Transform3f placed{ bodyRotation.RotateVector(poseOnBody.Position), bodyRotation * poseOnBody.Rotation,
                               Vec3d::One() };
     return LeanedPose(placed, lean);
+}
+
+// Of a crossing the body is not drawn past yet.
+bool Queue(LeanFollower& follower, const TimedCrossing& crossed, const std::optional<Quatf>& turnDrawn = std::nullopt)
+{
+    return follower.QueueCrossing(crossed, kEyeOnBody, kDuration, crossed.Serial - 1, turnDrawn);
 }
 
 // Of a pose placed where it was on the body in the frame before.
@@ -129,7 +136,7 @@ TEST(LeanFollower, ACrossingWaitsUntilTheBodyIsDrawnPastIt)
 {
     LeanFollower follower;
     EXPECT_FALSE(follower.IsLeaning());
-    follower.QueueCrossing(At(kTilt, 1.0, 7), kEyeOnBody, kDuration);
+    EXPECT_TRUE(Queue(follower, At(kTilt, 1.0, 7)));
     EXPECT_TRUE(follower.IsLeaning());
 
     const EasedLean waiting = EaseAt(follower, 1.0, 6);
@@ -158,8 +165,8 @@ TEST(LeanFollower, ACrossingWaitsUntilTheBodyIsDrawnPastIt)
 TEST(LeanFollower, CrossingsAreDrawnInOrderAcrossAWrappedSerial)
 {
     LeanFollower follower;
-    follower.QueueCrossing(At(kTilt, 1.0, 0xffffffffu), kEyeOnBody, kDuration);
-    follower.QueueCrossing(At(kOtherTilt, 1.1, 0), kEyeOnBody, kDuration);
+    EXPECT_TRUE(Queue(follower, At(kTilt, 1.0, 0xffffffffu)));
+    EXPECT_TRUE(Queue(follower, At(kOtherTilt, 1.1, 0)));
     const PoseLean first = LeanAfterCrossing(StandingThrough(kTilt), kEyeOnBody, {});
     const PoseLean second =
         LeanAfterCrossing(StandingThrough(kOtherTilt), kEyeOnBody, EaseLean(first, 0.1, kDuration));
@@ -168,6 +175,27 @@ TEST(LeanFollower, CrossingsAreDrawnInOrderAcrossAWrappedSerial)
     ExpectSameLean(EaseAt(follower, 1.1, 0).Lean, second);
 }
 
+TEST(LeanFollower, AFifthCrossingNotDrawnPastDropsThemAll)
+{
+    // With one of the four being eased, and with all of them waiting.
+    for (const std::uint32_t drawnPast : { 0u, 1u })
+    {
+        SCOPED_TRACE(drawnPast);
+        LeanFollower follower;
+        EXPECT_TRUE(Queue(follower, At(kTilt, 1.0, 1)));
+        (void)EaseAt(follower, 1.0, drawnPast);
+        for (std::uint32_t serial = 2; serial <= LeanFollower::kMostCrossings; ++serial)
+            EXPECT_TRUE(Queue(follower, At(kTilt, 1.0, serial))) << serial;
+        EXPECT_TRUE(follower.IsLeaning());
+
+        EXPECT_FALSE(Queue(follower, At(kTilt, 1.0, LeanFollower::kMostCrossings + 1)));
+        EXPECT_FALSE(follower.IsLeaning());
+        EXPECT_TRUE(EaseAt(follower, 1.0, LeanFollower::kMostCrossings + 1).Lean.IsSettled());
+        EXPECT_TRUE(Queue(follower, At(kTilt, 1.0, LeanFollower::kMostCrossings + 2))) << "and it can lean again";
+    }
+}
+
+// More than kMostCrossings of them: what a body is drawn past takes no room.
 TEST(LeanFollower, SeveralCrossingsPassedInOneFrameDrawOnlyTheLast)
 {
     constexpr std::uint32_t kCrossings = 6;
@@ -176,7 +204,7 @@ TEST(LeanFollower, SeveralCrossingsPassedInOneFrameDrawOnlyTheLast)
     PoseLean expected;
     for (std::uint32_t serial = 1; serial <= kCrossings; ++serial)
     {
-        follower.QueueCrossing(At(kTilt, serial * kBetween, serial), kEyeOnBody, kDuration);
+        EXPECT_TRUE(follower.QueueCrossing(At(kTilt, serial * kBetween, serial), kEyeOnBody, kDuration, kCrossings));
         expected = LeanAfterCrossing(StandingThrough(kTilt), kEyeOnBody, EaseLean(expected, kBetween, kDuration));
     }
     ExpectSameLean(EaseAt(follower, kCrossings * kBetween, kCrossings).Lean, expected);
@@ -185,11 +213,11 @@ TEST(LeanFollower, SeveralCrossingsPassedInOneFrameDrawOnlyTheLast)
 TEST(LeanFollower, AMappingThatKeepsWorldUpStartsNothingAndCarriesWhatIsLeft)
 {
     LeanFollower follower;
-    follower.QueueCrossing(At(kTurnAboutUp, 1.0, 1), kEyeOnBody, kDuration);
+    EXPECT_TRUE(Queue(follower, At(kTurnAboutUp, 1.0, 1)));
     EXPECT_FALSE(follower.IsLeaning());
 
-    follower.QueueCrossing(At(kTilt, 1.0, 2), kEyeOnBody, kDuration);
-    follower.QueueCrossing(At(kTurnAboutUp, 1.1, 3), kEyeOnBody, kDuration);
+    EXPECT_TRUE(Queue(follower, At(kTilt, 1.0, 2)));
+    EXPECT_TRUE(Queue(follower, At(kTurnAboutUp, 1.1, 3)));
     const PoseLean before = EaseAt(follower, 1.1, 2).Lean;
     const PoseLean after = EaseAt(follower, 1.1, 3).Lean;
     ExpectSameLean(after, { .Offset = kTurnAboutUp.RotateVector(before.Offset), .Turn = before.Turn });
@@ -202,10 +230,10 @@ TEST(LeanFollower, ATurnTheCallerDrewIsCarriedOnlyFromTheLeanBeingDrawn)
     {
         SCOPED_TRACE(firstIsDrawn);
         LeanFollower follower;
-        follower.QueueCrossing(At(kTilt, 1.0, 1), kEyeOnBody, kDuration);
+        EXPECT_TRUE(Queue(follower, At(kTilt, 1.0, 1)));
         if (firstIsDrawn)
             (void)EaseAt(follower, 1.0, 1);
-        follower.QueueCrossing(At(kOtherTilt, 1.1, 2), kEyeOnBody, kDuration, drewItself);
+        EXPECT_TRUE(Queue(follower, At(kOtherTilt, 1.1, 2), drewItself));
 
         PoseLean carried = EaseLean(LeanAfterCrossing(StandingThrough(kTilt), kEyeOnBody, {}), 0.1, kDuration);
         if (firstIsDrawn)
@@ -220,7 +248,7 @@ TEST(LeanFollower, APosePlacedElsewhereOnTheBodyIsFirstDrawnAsItWasCarried)
     const Transform3f placedAfter = EyeOnBody(kPitchPastTheCrossing);
     const BodyCrossing crossing = StandingThrough(kTilt);
     LeanFollower follower;
-    follower.QueueCrossing({ .Crossing = crossing, .Time = 1.0, .Serial = 1 }, kEyeOnBody, kDuration);
+    EXPECT_TRUE(Queue(follower, { .Crossing = crossing, .Time = 1.0, .Serial = 1 }));
     const EasedLean first =
         follower.Ease(1.0, kDuration, 1, placedAfter.Rotation.Conjugate() * kEyeOnBody.Rotation);
 
@@ -232,9 +260,9 @@ TEST(LeanFollower, APosePlacedElsewhereOnTheBodyIsFirstDrawnAsItWasCarried)
 TEST(LeanFollower, DroppingForgetsTheLeanAndWhatWaits)
 {
     LeanFollower follower;
-    follower.QueueCrossing(At(kTilt, 1.0, 1), kEyeOnBody, kDuration);
+    EXPECT_TRUE(Queue(follower, At(kTilt, 1.0, 1)));
     ASSERT_FALSE(EaseAt(follower, 1.1, 1).Lean.IsSettled());
-    follower.QueueCrossing(At(kTilt, 1.1, 2), kEyeOnBody, kDuration);
+    EXPECT_TRUE(Queue(follower, At(kTilt, 1.1, 2)));
 
     follower.Drop();
     EXPECT_FALSE(follower.IsLeaning());

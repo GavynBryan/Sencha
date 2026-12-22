@@ -5,6 +5,8 @@
 #include <world/transform/PropagationOrderCache.h>
 #include <world/transform/TransformComponents.h>
 
+#include <span>
+
 // Computes world transforms for the phase's active storage partitions.
 //
 // Two passes, because the two populations have different constraints. Entities
@@ -36,6 +38,16 @@ void PropagateTransforms(
     TransformPropagationDomain domain,
     bool forceFullInvalidation = false,
     double presentationAlpha = 1.0);
+
+// After a Presentation sweep: gives what is parented under `leaning` bodies the WorldTransform that sweep
+// would have given it had they been drawn upright. What stands in a presented view stays where that was
+// drawn, and one that already has that transform is not written. Proportional to the descendants of those
+// bodies' roots.
+void PropagateUprightBelow(
+    World& world,
+    const StoragePartitionSet& partitions,
+    std::span<const EntityId> leaning,
+    double presentationAlpha);
 
 // Test/tool convenience for an isolated World where every live partition is
 // intentionally active. Runtime frame code must pass the explicit phase-domain

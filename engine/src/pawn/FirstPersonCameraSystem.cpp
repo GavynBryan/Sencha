@@ -21,7 +21,7 @@
 #include <seat/SeatsThroughLinks.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
-#include <world/transform/TransformHistory.h>
+#include <world/transform/PresentationPose.h>
 
 #include <algorithm>
 #include <cmath>
@@ -59,7 +59,7 @@ void ExcludeBody(World& world, EntityId camera, EntityId body)
 bool IsDrawnBeforeItsCrossing(const World& world, EntityId entity, double alpha)
 {
     return entity.IsValid()
-        && PresentationSampleOf(world, entity, alpha).Serial != RelocationSerialOf(world, PresentationRootOf(world, entity));
+        && PlacedSampleOf(world, entity, alpha).Serial != RelocationSerialOf(world, PresentationRootOf(world, entity));
 }
 
 // The look turned through a link on its tick, but the picture has not gone over
@@ -80,7 +80,7 @@ Quatf DrawnLean(const World& world, EntityId body, double alpha)
     if (!seat.IsValid())
         return Quatf::Identity();
     const Quatf drawn =
-        VehicleSpaceToOccupant(world, body).Rotation * PresentationPoseOf(world, seat, alpha).Rotation;
+        VehicleSpaceToOccupant(world, body).Rotation * PlacedPoseOf(world, seat, alpha).Rotation;
     const Vec3d up = drawn.RotateVector(Vec3d::Up());
     const Vec3d axis = Vec3d::Up().Cross(up);
     const float across = axis.Magnitude();
@@ -118,7 +118,7 @@ void FirstPersonCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
     Place(world, DrawnPitch(world, *look, ctx), alpha);
     if (Physics != nullptr)
     {
-        const Vec3d eye = PresentationPoseOf(world, Camera, alpha).Position;
+        const Vec3d eye = PlacedPoseOf(world, Camera, alpha).Position;
         KeepEyeClearOfFluid(world, PhysicsQueries(*Physics), Camera, eye, eye);
     }
 }
@@ -160,7 +160,7 @@ float FirstPersonCameraSystem::DrawnPitch(const World& world, const LookOrientat
 void FirstPersonCameraSystem::Place(World& world, float pitch, double alpha) const
 {
     LocalTransform& transform = *world.TryGet<LocalTransform>(Camera);
-    const Quatf facing = PresentationPoseOf(world, Body, alpha).Rotation;
+    const Quatf facing = PlacedPoseOf(world, Body, alpha).Rotation;
     const Quatf lean = facing.Inverse() * DrawnLean(world, Body, alpha) * facing;
     transform.Value.Rotation = lean * Quatf::FromAxisAngle(Vec3d::Right(), pitch);
     if (const CharacterCrouch* crouch = std::as_const(world).TryGetIfRegistered<CharacterCrouch>(Body))

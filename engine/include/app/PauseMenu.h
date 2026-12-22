@@ -7,6 +7,7 @@
 #include <authored/VerbDispatcher.h>
 #include <ecs/EntityId.h>
 #include <input/InputActionState.h>
+#include <ui/UiAction.h>
 #include <ui/UiScreenDesc.h>
 #include <ui/UiScreenHandle.h>
 #include <ui/UiSurface.h>
@@ -60,35 +61,23 @@ public:
     [[nodiscard]] bool IsOpen() const { return !Pages.empty(); }
     [[nodiscard]] std::size_t Depth() const { return Pages.size(); }
 
-    // A page on top of the current one: an options screen, a confirmation.
-    //
-    // Carries its own content and its own answer to being activated, so the
-    // shell owns the stack and the drain while the page owns what it means. A
-    // settings page's knowledge of settings stays inside it; the menu never
-    // acquires any.
-    //
-    // Its model name must differ from every page already open -- a document
-    // context holds one model per name, so two pages sharing one refuse to
-    // open. Its first declared action is its activation, reported with the row
-    // index the document repeated over.
+    // A page on top of the current one: an options screen, a confirmation. It owns what it shows
+    // and what its actions mean. No two open pages may share a model name.
     struct Page
     {
         UiScreenDesc Desc;
-        // Called when the page opens, and again after anything it presents may
-        // have changed.
+        // Fills the screen in: as it opens, when the page over it goes, after each of its
+        // actions, and in any frame IsStale answers true.
         std::function<void(UiScreenHandle)> Publish;
-        // Called with the row the document reported and the value the row's
-        // control now shows, when the action carried one. The value travels
-        // with the action rather than being read back from the model: the
-        // document engine gives no order between writing the model and raising
-        // the action, so a reread could see the value before the change.
-        std::function<void(std::size_t, const UiValue&)> Activate;
-        // Called once as the page goes, whether it was popped, closed with the
-        // rest of the stack, or torn down with the shell. A page that changed
-        // something durable commits it here rather than on every keystroke.
+        // May be null, for a page nothing but its own actions changes.
+        std::function<bool()> IsStale;
+        std::function<void(const UiAction&)> OnAction;
+        // Called once as the page goes, however it goes. A page that changed something
+        // durable commits it here rather than on every keystroke.
         std::function<void()> Closed;
     };
 
+    // Over an open page, one whose screen does not open is not kept, nor its Closed called.
     void Push(Page page);
 
     // Drops the top page. Resuming when the last one goes is Back's job, not
@@ -100,9 +89,9 @@ public:
     // inside would destroy the model it was dispatched from.
     void RequestResume() { ResumeRequested = true; }
 
-    // Marks the entries as changed, so the next update republishes them. A game
-    // that renames or reorders an entry while the menu is open calls this.
-    void MarkModelChanged() { ModelDirty = true; }
+    // Has the next update fill the top page in again. A game that changes an entry or an
+    // option while its page is open calls this.
+    void MarkModelChanged() { PublishDue = true; }
 
     // Where an entry's authored binding is resolved and what invokes it.
     //
@@ -144,20 +133,17 @@ public:
 private:
     struct OpenPage
     {
+        Page Content;
         UiScreenHandle Screen;
-        std::string ModelName;
-        // Kept so a page can be reopened -- after a theme change, a surface
-        // rebuild -- without the caller having to describe it again.
-        UiScreenDesc Desc;
-        std::function<void(UiScreenHandle)> Publish;
-        std::function<void(std::size_t, const UiValue&)> Activate;
-        std::function<void()> Closed;
     };
 
-    [[nodiscard]] UiScreenDesc DescribeRoot() const;
-    void OpenTop();
+    [[nodiscard]] Page MakeRootPage();
+    void PublishRoot(UiScreenHandle screen);
+    void OnRootAction(const UiAction& action);
+
     void CloseTop();
-    void PublishTop();
+    void RunActionsOnTop();
+    void PublishTopIfDue();
     void Dispatch(PauseCommandId command);
 
     UiService& Ui;
@@ -192,7 +178,5 @@ private:
     // asked has finished -- popping the page a handler is running inside would
     // destroy the model it was dispatched from.
     bool ResumeRequested = false;
-    // Republished when the model changes shape rather than every frame, so a
-    // menu that is merely open costs a comparison.
-    bool ModelDirty = true;
+    bool PublishDue = false;
 };

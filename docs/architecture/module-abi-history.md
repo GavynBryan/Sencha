@@ -3649,6 +3649,35 @@ scene or cooked format changes.
 
 ## v187
 
+**The options menu is laid out in sections.** `OptionsPage` (`app/OptionsPage.h`) becomes `OptionsModel`
+(`app/OptionsModel.h`): `RegisterRows` takes the section and, optionally, the cvar to follow, a row is named by its cvar
+instead of a position, a slider's value is its number of steps from 0, `Present` returns sections and rows, and
+`Rows`, `Describe` and `InstallDefaults` are gone. The rows the engine offers come from
+`data/options.sdata`, of the new data type `options.catalog` (`core/console/OptionsCatalog.h`). `Engine::OpenOptions`,
+`DescribeOptionsScreen` and `MakeOptionsPage` (`app/OptionsScreen.h`), `PauseMenuModel::Describe` and `UiRow::Group` are
+new. `PauseMenu::Page` gains `IsStale`, `OnAction` replaces `Activate`, and `Push` does not keep a page
+whose screen does not open. An options document reads `sections`,
+`active_section` and `row.key`, and raises `options_set(row.key, value)` in place of `options_activate`. No save, scene,
+wire or cooked format changes.
+
+## v188
+
+**A drawn body turns upright after a tilted link.** `WorldTransformHistory` gains `Stance` (the new `DrawnStance`) and
+`Lean`, a `PoseLean`, and grows by 28 bytes; it is neither saved nor sent. What a pose is drawn at moves from
+`world/transform/TransformHistory.h` to the new `world/transform/PresentationPose.h`: `PresentationPoseOf`,
+`PresentationSampleOf`, `PresentationSample`, `PresentationRootOf`, `IsDrawnBeforeTiltingCrossing`,
+`ResolvePresentationPose` and `ResolvePresentationPosition`. They give the leaning pose. What aims, places a view or
+measures from a body asks `PlacedPoseOf` or `PlacedSampleOf` there instead, or a camera's view leans twice.
+`ResolvePlacedPose`, `PoseResolver`, `IsDrawnLeaning` and `LeanOffPlacedPose` are new there, and `ShiftNotYetDrawn` is gone
+from the headers. `EndRighting` and `CrossingMappingOf`, `world/transform/PresentationLeans.h`, `PropagateUprightBelow`,
+`RunExtractionPhase` (`app/PresentationPhase.h`), `FrameRelocations::Find` and `TimedCrossingOf` are new.
+`LeanFollower` holds at most `kMostCrossings`; `QueueCrossing` takes the serial the body is drawn after and answers whether
+it had room. `ViewRighting::Refused` counts those it had none for and `CameraRightingState::ReportRefusals` logs them.
+`LeanFollower`, `ViewRighting`, `CameraRightingState` and `PropagationOrderCache` change size. `PresentedFrame::Placed` is
+the camera's place without its body's lean. No save, scene, wire or cooked format changes.
+
+## v189
+
 **The player's pawn, steering, cameras and streaming are opt-in engine kits.** `pawn/` is new: `PawnKit`
 (`AddPawnKit`, `RegisterPawnSystems`, `PawnSettlementSystem`), `PawnSettings` (`pawn.settings`), `PlayerStart`
 (the `arrival.start` tag on an `ArrivalPoint`), `PawnOperations` (`pawn.return_to_start`), `PawnStreamingSystem`,

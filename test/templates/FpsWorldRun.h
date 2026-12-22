@@ -24,7 +24,7 @@
 #if defined(TEST_FPS_MODULE_PATH)
 template <typename Probe>
 void RunFpsWorld(std::string world, double framesPerSecond, const std::function<void(Probe&)>& prepare,
-                 const std::function<void(const Probe&)>& read)
+                 const std::function<void(const Probe&)>& read, int jobWorkers = -1)
 {
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
     GameModuleLoader loader;
@@ -42,6 +42,7 @@ void RunFpsWorld(std::string world, double framesPerSecond, const std::function<
     config.Runtime.ApplicationShell = false;
     config.Runtime.ContentRoots = { SENCHA_REPO_ROOT "/templates/fps/assets" };
     config.Runtime.TargetFps = framesPerSecond;
+    config.Runtime.JobWorkerCount = jobWorkers;
     // What a probe decides after one tick reaches the next, whatever the machine's load.
     config.Runtime.MaxFixedTicksPerFrame = 1;
     config.Console.UiEnabled = false;

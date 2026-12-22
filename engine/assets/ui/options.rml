@@ -4,36 +4,40 @@
     <link type="text/rcss" href="/ui/base.rcss"/>
     <link type="text/rcss" href="pause.rcss"/>
 </head>
+<!-- Tabs. The same lists make a page per section, or one page with headings: see
+     docs/gameplay/options.md. active_section is empty until a tab is pressed, which here
+     means the first. -->
 <body data-model="options">
     <div id="scrim">
-        <div id="panel">
+        <div id="panel" class="wide">
             <div id="title">{{title}}</div>
 
-            <!-- A row per setting the host actually has. The document knows
-                 nothing about what any of them mean: it offers the control the
-                 row asks for, and reports which row changed and to what. The
-                 value travels with the action (ev.value) rather than being read
-                 back from the model, because the engine gives no order between
-                 the two listeners a change event reaches. The slider binds
-                 row.number and the drop-down row.value: data-if hides a
-                 control, it does not unbind it, and two bound controls writing
-                 one variable would fight over it. A toggle is drawn as the
-                 drop-down over its two labels. -->
-            <div id="entries">
-                <div class="entry setting" data-for="row : rows">
+            <div id="tabs">
+                <div class="tab" data-for="section : sections"
+                     data-class-active="section.key == (active_section == '' ? sections[0].key : active_section)"
+                     data-event-click="active_section = section.key">{{section.label}}</div>
+            </div>
+
+            <!-- Every setting stays in the list and tabs only hide it. A slider handed another
+                 setting's bounds would report the clamped value as that setting's. -->
+            <div id="settings">
+                <div class="entry setting" data-for="row : rows"
+                     data-if="row.group == (active_section == '' ? sections[0].key : active_section)">
                     <span class="label">{{row.label}}</span>
-                    <input type="range" class="control slider" tab-index="auto"
-                           data-if="row.editable && row.control == 'range'"
+                    <!-- The value goes with the action, because the model may not have it yet.
+                         Each control has its own member: a hidden one is still bound. -->
+                    <input type="range" class="control slider"
+                           data-if="row.control == 'range'"
                            data-attr-min="row.min" data-attr-max="row.max" data-attr-step="row.step"
                            data-value="row.number"
-                           data-event-change="options_activate(it_index, ev.value)"/>
-                    <select class="control choice" tab-index="auto"
-                            data-if="row.editable && (row.control == 'choice' || row.control == 'toggle')"
+                           data-event-change="options_set(row.key, ev.value)"/>
+                    <select class="control choice"
+                            data-if="row.control == 'choice' || row.control == 'toggle'"
                             data-value="row.value"
-                            data-event-change="options_activate(it_index, ev.value)">
+                            data-event-change="options_set(row.key, ev.value)">
                         <option data-for="c : row.choices" data-attr-value="c">{{c}}</option>
                     </select>
-                    <span class="value" data-if="!row.editable || row.control == 'text'">{{row.value}}</span>
+                    <span class="value" data-if="!row.editable">{{row.value}}</span>
                 </div>
             </div>
 

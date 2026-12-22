@@ -3,6 +3,7 @@
 #include <world/SimulationAuthority.h>
 #include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 
 #include <gtest/gtest.h>

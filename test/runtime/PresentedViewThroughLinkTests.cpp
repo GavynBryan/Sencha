@@ -15,7 +15,7 @@
 #include <render/LinkedViewSelection.h>
 #include <render/extract/Camera.h>
 #include <world/transform/TransformComponents.h>
-#include <world/transform/TransformHistory.h>
+#include <world/transform/PresentationPose.h>
 
 #include <gtest/gtest.h>
 

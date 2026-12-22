@@ -4,7 +4,7 @@
 #include <app/DefaultRenderPipeline.h>
 #include <render/MaterialShaderCatalog.h>
 #include <render/post/PostEffectCatalog.h>
-#include <app/OptionsPage.h>
+#include <app/OptionsModel.h>
 #include <app/PauseState.h>
 #include <input/PointerCaptureSettle.h>
 #include <app/SessionParticipantProjection.h>
@@ -23,6 +23,7 @@
 #include <authored/VerbDispatcher.h>
 #include <spatial/candidates/CandidateEvaluator.h>
 #ifdef SENCHA_ENABLE_UI
+#include <assets/data/DataAssetLease.h>
 #include <ui/UiSurface.h>
 #endif
 #include <core/console/ConsoleLineFeed.h>
@@ -59,6 +60,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class AsyncTaskQueue;
@@ -518,9 +520,13 @@ public:
 
     void PublishWindowView();
 
-    // The settings the shell's options page offers. A game adds, relabels or
-    // removes a row by editing this before the page is opened.
-    [[nodiscard]] OptionsPage& Options() { return OptionsState; }
+    // The settings the shell's options page offers: those of kOptionsCatalogAsset, and rows a
+    // game registers here.
+    [[nodiscard]] OptionsModel& Options() { return OptionsState; }
+
+    // Opens the options page over the pause menu, at a section when one is named. What a menu
+    // entry for one section calls. Does nothing while the options page is open.
+    void OpenOptions(std::string_view section = {});
 
     // This process's saved settings. Null before Run reaches its console phase.
     //
@@ -596,6 +602,14 @@ private:
     // was recorded on. Called once graphics exist, before any frame runs.
     void PublishCaptureEnvironment();
 
+#ifdef SENCHA_ENABLE_UI
+    // The pause menu, its options page and what its entries do, on a surface of the window.
+    void ComposeApplicationShell();
+    void InstallStockEntryBehaviour();
+    // Copies the catalog asset as it is now into OptionsState, so an edited one shows.
+    void RefreshOptionsCatalog();
+#endif
+
     void RegisterEngineConsoleBuiltins(ConsoleService& console, DebugService& debug);
     // Adds the default debug overlay to the main renderer. Called by Run after
     // the game's startup hooks so the overlay's MainColor draw follows every
@@ -648,7 +662,8 @@ private:
     std::unique_ptr<UiService> UiState;
     std::unique_ptr<CVarArchive> SettingsStore;
     std::unique_ptr<PauseMenu> PauseMenuState;
-    OptionsPage OptionsState;
+    OptionsModel OptionsState;
+    DataAssetLease<OptionsCatalog> OptionsCatalogLease{ kOptionsCatalogAsset, kOptionsCatalogType };
     UiSurfaceId ShellSurface;
 #endif
     std::unique_ptr<GraphicsServices> GraphicsState;
