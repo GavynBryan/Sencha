@@ -302,7 +302,7 @@ One pull request each. Each is tested without a window or a sound device.
 13. `AcousticQuery` within and across zones, and "Why can I not hear this?".
 14. The player hears it: muffled through walls, arriving by doorways.
 15. `SoundBlocker`.
-16. Ringing and hallway echo.
+16. Ringing and hallway echo, as the one effect a bus may have.
 17. `acoustic.materials`, `AcousticVolume`, and hearing from the viewport.
 18. Through portals ("Sight and hearing through a link", the hearing half).
 19. Enemies hear through the same query.
