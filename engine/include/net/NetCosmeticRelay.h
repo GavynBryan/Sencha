@@ -66,7 +66,7 @@ public:
     [[nodiscard]] CosmeticVerbLog& Log() { return Pending; }
 
     // Authority, once a frame before the snapshot: at most one reliable datagram for each peer. What does
-    // not fit waits, for kNetCosmeticWaitSeconds. A peer that joins later hears nothing from before it did.
+    // not fit waits, for kNetCosmeticWaitSeconds. A peer that joins later gets only what was still waiting.
     PublishStats Publish(NetSession& session, const VerbRegistry& verbs, const NetVerbNames& names,
                          NetSimulationTick now);
 
@@ -90,10 +90,11 @@ private:
         std::vector<std::byte> Bytes;
     };
 
+    void DropExpired(NetSimulationTick now);
     // Moves each logged verb that can be named into Encoded, while the identities of what died this tick are known.
-    void Encode(const VerbRegistry& verbs, const NetVerbNames& names, NetSimulationTick now);
+    void Encode(const VerbRegistry& verbs, const NetVerbNames& names);
     // Moves the oldest encoded verbs into the batch, as many as fit. Answers how many.
-    std::uint32_t Pack(NetSimulationTick now, NetWriter& batch);
+    std::uint32_t Pack(NetWriter& batch);
 
     CosmeticVerbLog Pending;
     std::vector<EncodedVerb> Encoded;

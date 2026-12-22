@@ -24,18 +24,20 @@ bool HasRoom(const NetSession& session, PeerId peer)
 }
 } // namespace
 
-void NetCosmeticRelay::Encode(const VerbRegistry& verbs, const NetVerbNames& names, NetSimulationTick now)
+void NetCosmeticRelay::DropExpired(NetSimulationTick now)
 {
-    std::array<std::byte, kLargestVerbBytes> scratch;
-    std::erase_if(Pending.Records(), [&](CosmeticVerbRecord& record) {
-        // A producer that names no tick means this one.
+    // A producer that names no tick means this one.
+    for (CosmeticVerbRecord& record : Pending.Records())
         if (record.Tick == 0)
             record.Tick = now.Index;
-        if (HasWaitedTooLong(record.Tick, now))
-        {
-            ++SentSums.Expired;
-            return true;
-        }
+    const auto expired = [&](const auto& verb) { return HasWaitedTooLong(verb.Tick, now); };
+    SentSums.Expired += std::erase_if(Pending.Records(), expired) + std::erase_if(Encoded, expired);
+}
+
+void NetCosmeticRelay::Encode(const VerbRegistry& verbs, const NetVerbNames& names)
+{
+    std::array<std::byte, kLargestVerbBytes> scratch;
+    std::erase_if(Pending.Records(), [&](const CosmeticVerbRecord& record) {
         if (Encoded.size() >= CosmeticVerbLog::kCapacity)
         {
             ++SentSums.OverLimit;
@@ -56,10 +58,8 @@ void NetCosmeticRelay::Encode(const VerbRegistry& verbs, const NetVerbNames& nam
     });
 }
 
-std::uint32_t NetCosmeticRelay::Pack(NetSimulationTick now, NetWriter& batch)
+std::uint32_t NetCosmeticRelay::Pack(NetWriter& batch)
 {
-    SentSums.Expired += std::erase_if(
-        Encoded, [&](const EncodedVerb& verb) { return HasWaitedTooLong(verb.Tick, now); });
     std::uint32_t packed = 0;
     while (packed < Encoded.size()
            && batch.Size() + kLengthBytes + Encoded[packed].Bytes.size() <= kNetMaxFragmentPayloadBytes)
@@ -81,7 +81,8 @@ NetCosmeticRelay::PublishStats NetCosmeticRelay::Publish(NetSession& session, co
         return stats;
     }
     SentSums.OverLimit += overLimit;
-    Encode(verbs, names, now);
+    DropExpired(now);
+    Encode(verbs, names);
     if (Encoded.empty())
         return stats;
 
@@ -89,7 +90,7 @@ NetCosmeticRelay::PublishStats NetCosmeticRelay::Publish(NetSession& session, co
     NetWriter batch(buffer);
     batch.WriteU8(static_cast<std::uint8_t>(NetPayloadKind::CosmeticVerb));
     batch.WriteU64(now.Index);
-    const std::uint32_t packed = Pack(now, batch);
+    const std::uint32_t packed = Pack(batch);
     if (packed == 0)
         return stats;
 

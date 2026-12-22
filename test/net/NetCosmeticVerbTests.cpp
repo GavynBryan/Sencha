@@ -454,6 +454,46 @@ TEST(NetCosmeticRelay, APeerThatStopsAnsweringKeepsHalfItsReliableRoomForTheRest
     EXPECT_TRUE(joined.HostSession.Send(peer, NetChannelKind::ReliableOrdered, zone));
 }
 
+TEST(NetCosmeticRelay, OneLostDatagramCountsWhatWasSentAfterItAgainstTheShare)
+{
+    JoinedMachines joined;
+    joined.Exchange(10);
+    const PeerId peer = joined.HostSession.ConnectedPeers().front();
+    // Time stands still, so what was lost is not sent again.
+    (void)joined.Host.Run("lost", {}, 1);
+    (void)joined.Publish(1);
+    joined.HostSession.Flush(joined.Now);
+    (void)joined.ClientTransport.Receive();
+    const std::array ack{ std::byte{ 1 } };
+    for (std::uint64_t tick = 2; tick <= kNetReliableWindow; ++tick)
+    {
+        (void)joined.Host.Run("x", {}, tick);
+        (void)joined.Publish(tick);
+        joined.HostSession.Flush(joined.Now);
+        (void)joined.ClientSession.Pump(joined.Now);
+        ASSERT_TRUE(joined.ClientSession.Send(PeerId{}, NetChannelKind::UnreliableSequenced, ack));
+        joined.ClientSession.Flush(joined.Now);
+        (void)joined.HostSession.Pump(joined.Now);
+    }
+    const NetChannelSet& channels = joined.HostSession.FindPeer(peer)->Channels;
+    EXPECT_EQ(channels.OutstandingReliable(), 1u);
+    EXPECT_EQ(channels.ReliableWindowUsed(), kNetCosmeticReliableShare);
+    EXPECT_EQ(joined.HostRelay.Sent().MissedByPeers, kNetReliableWindow - kNetCosmeticReliableShare);
+}
+
+TEST(NetCosmeticRelay, WhatWaitedTooLongLeavesItsRoomToWhatIsNew)
+{
+    JoinedMachines joined;
+    for (std::size_t i = 0; i < CosmeticVerbLog::kCapacity; ++i)
+        (void)joined.Host.Run(std::string(200, '.'), {}, 1);
+    (void)joined.Publish(1);
+    ASSERT_GT(joined.HostRelay.WaitingForRoom(), CosmeticVerbLog::kCapacity / 2);
+    for (std::size_t i = 0; i < CosmeticVerbLog::kCapacity; ++i)
+        (void)joined.Host.Run("new", {}, 1000);
+    (void)joined.Publish(1000);
+    EXPECT_EQ(joined.HostRelay.Sent().OverLimit, 0u);
+}
+
 TEST(NetCosmeticRelay, AProducerThatNamesNoTickMeansTheCurrentOne)
 {
     JoinedMachines joined;
