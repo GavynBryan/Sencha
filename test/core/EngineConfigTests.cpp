@@ -171,6 +171,24 @@ TEST(EngineConfig, RejectsInvalidWindowGraphicsApi)
     std::filesystem::remove(path);
 }
 
+TEST(EngineConfig, AnAudioBusFieldThatMakesNoSenseIsNamedInTheError)
+{
+    const std::pair<const char*, const char*> cases[] = {
+        { "lowPassHz", "0" }, { "lowPassHz", "\"low\"" }, { "volume", "\"loud\"" },
+        { "muted", "1" },     { "parent", "2" },          { "sliderLabel", "true" },
+    };
+    for (const auto& [key, value] : cases)
+    {
+        const std::string json =
+            std::string(R"({ "audio": { "buses": [ { "name": "Sfx", ")") + key + "\": " + value + " } ] } }";
+        const std::filesystem::path path = WriteTempConfig(json);
+        EngineConfigError error;
+        EXPECT_FALSE(LoadEngineConfig(path.string().c_str(), &error).has_value()) << json;
+        EXPECT_NE(error.Message.find(key), std::string::npos) << error.Message;
+        std::filesystem::remove(path);
+    }
+}
+
 TEST(EngineConfig, ClientDecorationsIsARequestOffByDefault)
 {
     EXPECT_FALSE(EngineConfig{}.Window.ClientDecorations);

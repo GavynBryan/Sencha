@@ -46,6 +46,7 @@ The player's volumes multiply over the game's mix and never write it. The master
 `sliderLabel` gets a slider of its own on the options page, under that label, which covers the buses under it too. Its
 setting is `audio.bus_volume.` and the bus's name in lower case, with `_` between words. Two buses whose names
 come out the same cannot both have one: the second gets no slider, and the log says so.
+Renaming a bus forgets what players had set for it.
 
 `audio.mute_unfocused`, off unless the player turns it on, silences everything while the window is not the one
 in use. Sounds keep time.

@@ -3374,9 +3374,10 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## An options page taller than the window
 
-- **What:** the options page grows with its rows and does not scroll. The engine offers seven, and a game adds one
+- **What:** the options page grows with its rows and does not scroll. The engine offers six, and a game adds one
   for every bus with a `sliderLabel`.
 - **Where:** `#panel` and `#entries` in `engine/assets/ui/pause.rcss`, shared by the pause menu.
 - **Impact:** by estimate, about five sliders more than the engine's own would run off a 720-pixel-high window. Not seen or measured.
 - **Trigger:** a game whose options page has twelve rows or more, or one supported at a window that short.
+- **Why not now:** the row chosen by keyboard or controller must be scrolled into view, which has to be seen in a window.
 - **Consumer:** Loss Function's options page.

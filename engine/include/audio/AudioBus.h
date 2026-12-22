@@ -1,5 +1,7 @@
 #pragma once
 
+#include <audio/LowPass.h>
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -37,7 +39,7 @@ struct AudioBus
     bool             Muted       = false;
     VoiceStealPolicy StealPolicy = VoiceStealPolicy::Reject;
     std::optional<std::uint32_t> Parent{}; // always before it, so the tree has no rings
-    float            LowPassHz   = 20000.0f;
+    float            LowPassHz   = kUnfilteredHz;
     float            PlayerVolume = 1.0f;  // the player's, over the game's own Volume
     std::string      SliderLabel{};
 };

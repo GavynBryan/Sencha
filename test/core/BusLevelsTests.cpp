@@ -45,6 +45,18 @@ TEST(BusLevels, AMutedBusSilencesThoseUnderIt)
     EXPECT_FLOAT_EQ(levels[2].Gain, 1.0f);
 }
 
+TEST(BusLevels, TwoVolumesBelowZeroAreSilenceAndNotAGain)
+{
+    std::vector<AudioBus> buses = Tree();
+    buses[0].Volume = -1.0f;
+    buses[1].Volume = -1.0f;
+    buses[2].Volume = -1.0f;
+    buses[2].PlayerVolume = -1.0f;
+    const std::vector<BusLevel> levels = LevelsOf(buses);
+    EXPECT_EQ(levels[1].Gain, 0.0f);
+    EXPECT_EQ(levels[2].Gain, 0.0f);
+}
+
 TEST(BusLevels, AVolumeThatIsNotANumberIsSilence)
 {
     std::vector<AudioBus> buses = Tree();

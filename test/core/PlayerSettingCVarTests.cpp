@@ -10,6 +10,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <memory>
 #include <string>
 
 // The settings a player changes. What matters is that each reaches the thing
@@ -87,6 +88,25 @@ TEST(PlayerSettingCVars, BusesWithAwkwardNamesEachHaveASettingOrNone)
         EXPECT_NE(registry.FindCVar(EngineConsoleBuiltins::BusVolumeCVar(slider)), nullptr) << slider.Bus;
 }
 
+TEST(PlayerSettingCVars, MuteWhenUnfocusedReachesTheMix)
+{
+    LoggingProvider logging;
+    AudioService audio(logging, SilentConfig());
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    ConsoleRegistry registry;
+    EngineConsoleBuiltins::RegisterPlayerSettingCVars(registry, &audio, nullptr, nullptr);
+    const auto clip = std::make_shared<const AudioClip>(
+        AudioClip{ .Samples = std::vector<int16_t>(480, 8000), .SampleRate = 48000, .ChannelCount = 1 });
+    const VoiceId sound = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Music", .Looping = true });
+    audio.SetWindowFocused(false);
+    ASSERT_TRUE(audio.IsHeard(sound));
+
+    ASSERT_TRUE(registry.SetCVar("audio.mute_unfocused", CVarValue{ true }, { "test" },
+                                 ConsolePhase::EngineReady).Succeeded());
+    EXPECT_FALSE(audio.IsHeard(sound));
+}
+
 TEST(PlayerSettingCVars, VolumeIsRefusedOutsideItsRange)
 {
     LoggingProvider logging;
@@ -153,7 +173,7 @@ TEST(PlayerSettingCVars, EverySettingIsArchivedSoItSurvivesTheRun)
     ConsoleRegistry registry;
     EngineConsoleBuiltins::RegisterPlayerSettingCVars(registry, &audio, nullptr, &world);
 
-    for (const char* name : { "audio.volume", "input.look_sensitivity" })
+    for (const char* name : { "audio.volume", "audio.bus_volume.music", "audio.mute_unfocused", "input.look_sensitivity" })
     {
         const CVarMetadata* meta = registry.FindCVar(name);
         ASSERT_NE(meta, nullptr) << name;

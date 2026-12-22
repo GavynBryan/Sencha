@@ -459,3 +459,9 @@ bool AudioService::IsHeard(VoiceId id) const
     const PlayingSound* sound = Impl->Sounds.Find(id);
     return sound != nullptr && sound->Heard;
 }
+
+float AudioService::GetLowPassHz(VoiceId id) const
+{
+    const PlayingSound* sound = Impl->Sounds.Find(id);
+    return sound != nullptr ? Impl->SettingsFor(*sound).LowPassHz : 0.0f;
+}

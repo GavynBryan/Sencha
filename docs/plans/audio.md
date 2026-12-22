@@ -126,7 +126,7 @@ capability of a definition: a minigun spin-up, an engine and a beam use it uncha
 ### 5. Buses are data, and mix changes are contributions
 
 Buses form a tree authored as data, each with gain, a low-pass filter and one optional
-effect. `mix.state` names a temporary change to buses with fade times. Whoever wants one
+effect, which comes with ringing in stage 16. `mix.state` names a temporary change to buses with fade times. Whoever wants one
 holds a contribution, and `PresentationContributions` already settles competing holders
 and holders that die. Underwater, pause, slow motion, speech over music, and a hard cut
 to silence are all states, not features.

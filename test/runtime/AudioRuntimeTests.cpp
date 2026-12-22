@@ -404,7 +404,7 @@ TEST(AudioServiceVoices, ABusIsUnderEverythingAboveIt)
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
     LoggingProvider logging;
     EngineAudioConfig config;
-    config.Buses.push_back({ .Name = "World", .MaxVoices = 4 });
+    config.Buses.push_back({ .Name = "World", .MaxVoices = 4, .LowPassHz = 900.0f });
     config.Buses.push_back({ .Name = "Steps", .MaxVoices = 4, .Parent = "World" });
     config.Buses.push_back({ .Name = "Music", .MaxVoices = 4, .Parent = "Nowhere" });
     AudioService audio(logging, config);
@@ -414,6 +414,8 @@ TEST(AudioServiceVoices, ABusIsUnderEverythingAboveIt)
     const VoiceId step = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Steps", .Looping = true });
     const VoiceId music = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Music", .Looping = true });
     ASSERT_TRUE(audio.IsHeard(step));
+    EXPECT_FLOAT_EQ(audio.GetLowPassHz(step), 900.0f);
+    EXPECT_FLOAT_EQ(audio.GetLowPassHz(music), kUnfilteredHz);
 
     audio.SetBusMuted("World", true);
     EXPECT_FALSE(audio.IsHeard(step));
