@@ -153,8 +153,8 @@ TEST(Hearing, ContentStagesAKindThroughTheVerbAndMemoryKeepsWhoWasHeard)
     radius.Literal = JsonValue(12.0);
     VerbBindingArgument kind;
     kind.Key = "kind";
-    kind.Source = VerbArgumentSource::Literal;
-    kind.Literal = JsonValue("sound.gunshot");
+    kind.Source = VerbArgumentSource::Tag;
+    kind.Text = "sound.gunshot";
     binding.Arguments = { source, radius, kind };
     CompiledVerbBinding compiled;
     std::vector<std::string> errors;
