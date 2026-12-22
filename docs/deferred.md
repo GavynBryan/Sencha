@@ -2192,9 +2192,12 @@ described in `docs/navigation/runtime.md`, "Agents".
   (`world/transform/PoseLean.h`) gives the curve from plain values, but a drawn pose is read
   from `WorldTransformHistory` alone, which holds one tick: the difference at the crossing
   would have to be kept per entity for the time it takes, and read by meshes, shadows,
-  attachments, skinned palettes and the straddling halves alike. A mirror has no record of the crossing and only the owner is
-  sent its turn. A follower's queue of crossings has no limit, which one camera can afford; a
-  table of followers needs one, with what happens past it, counted and reported.
+  attachments, skinned palettes and the straddling halves alike. A mirror has no record of
+  the crossing and only the owner is sent its turn.
+- **Limits:** 64 followers of 4 crossings each, the one being eased and those waiting. A body
+  past either limit stands at once, as every body does today, and is counted and logged. A
+  follower's queue has no limit yet, which one camera can afford. The bound on crossings has to
+  live inside `LeanFollower`, which alone knows what waits.
 - **Where:** `ResolvePresentationPose` (`engine/src/world/transform/TransformHistory.cpp`).
 - **Trigger:** networked play, or a character the player can watch, through a tilted link.
 

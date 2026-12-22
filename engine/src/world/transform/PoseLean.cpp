@@ -2,9 +2,18 @@
 
 #include <math/Smoothing.h>
 #include <math/geometry/3d/RigidMapping.h>
-#include <world/relocation/RelocationTurns.h>
+#include <world/relocation/RelocationSerial.h>
 
 #include <algorithm>
+#include <cassert>
+
+namespace
+{
+bool HasEasedOff(double elapsed, double duration)
+{
+    return duration <= 0.0 || elapsed >= duration;
+}
+} // namespace
 
 PoseLean LeanAfterCrossing(const BodyCrossing& crossing, const Transform3f& poseOnBody, const PoseLean& before)
 {
@@ -22,17 +31,17 @@ PoseLean LeanAfterCrossing(const BodyCrossing& crossing, const Transform3f& pose
              .Turn = (rotationPlaced.Conjugate() * rotationCarried).Normalized() };
 }
 
-float ShareEasedOff(double elapsed, double seconds)
+float ShareEasedOff(double elapsed, double duration)
 {
-    return elapsed >= seconds ? 1.0f : static_cast<float>(SmoothStep(elapsed / seconds));
+    return HasEasedOff(elapsed, duration) ? 1.0f : static_cast<float>(SmoothStep(elapsed / duration));
 }
 
-PoseLean EaseLean(const PoseLean& lean, double elapsed, double seconds)
+PoseLean EaseLean(const PoseLean& lean, double elapsed, double duration)
 {
-    if (elapsed >= seconds)
+    if (HasEasedOff(elapsed, duration))
         return {};
-    const float settled = ShareEasedOff(elapsed, seconds);
-    return { .Offset = lean.Offset * (1.0f - settled), .Turn = Quatf::Slerp(lean.Turn, Quatf::Identity(), settled) };
+    const float easedOff = ShareEasedOff(elapsed, duration);
+    return { .Offset = lean.Offset * (1.0f - easedOff), .Turn = Quatf::Slerp(lean.Turn, Quatf::Identity(), easedOff) };
 }
 
 Transform3f LeanedPose(const Transform3f& pose, const PoseLean& lean)
@@ -43,64 +52,66 @@ Transform3f LeanedPose(const Transform3f& pose, const PoseLean& lean)
     return leaned;
 }
 
-void LeanFollower::Settle()
+void LeanFollower::Drop()
 {
-    Drawn = {};
-    DrawnShareLeft = 0.0f;
+    EasedFrom = {};
     Waiting.clear();
 }
 
 bool LeanFollower::IsLeaning() const
 {
-    return !Waiting.empty() || !Drawn.AtCrossing.IsSettled();
+    return !Waiting.empty() || !EasedFrom.AtCrossing.IsSettled();
 }
 
 void LeanFollower::QueueCrossing(const TimedCrossing& crossed, const Transform3f& poseOnBody, double duration,
                                  const std::optional<Quatf>& turnDrawn)
 {
-    const bool latestIsDrawn = Waiting.empty();
-    const Easing latest = latestIsDrawn ? Drawn : Waiting.back();
+    const Easing& latest = Waiting.empty() ? EasedFrom : Waiting.back();
+    assert((!IsLeaning() || SerialBefore(latest.Serial, crossed.Serial)) && "crossings are queued in serial order");
     if (KeepsWorldUp(crossed.Crossing.MappingRotation))
     {
-        if (latest.AtCrossing.IsSettled())
-            return;
-        Easing carried = latest;
-        carried.AtCrossing.Offset = crossed.Crossing.MappingRotation.RotateVector(latest.AtCrossing.Offset);
-        carried.Serial = crossed.Serial;
-        Waiting.push_back(carried);
+        if (!latest.AtCrossing.IsSettled())
+            Waiting.push_back(CarriedUpright(latest, crossed));
         return;
     }
-    PoseLean before = EaseLean(latest.AtCrossing, crossed.Seconds - latest.StartSeconds, duration);
-    if (turnDrawn && latestIsDrawn)
+    PoseLean before = EaseLean(latest.AtCrossing, crossed.Time - latest.StartTime, duration);
+    if (turnDrawn && Waiting.empty())
         before.Turn = *turnDrawn;
     Waiting.push_back({ .AtCrossing = LeanAfterCrossing(crossed.Crossing, poseOnBody, before),
-                        .StartSeconds = crossed.Seconds,
+                        .StartTime = crossed.Time,
                         .Serial = crossed.Serial });
 }
 
-void LeanFollower::DrawCrossingsUpTo(std::uint32_t drawnSerial, const Quatf& placedTurn)
+LeanFollower::Easing LeanFollower::CarriedUpright(const Easing& easing, const TimedCrossing& crossed)
 {
-    const auto firstWaiting = std::find_if(Waiting.begin(), Waiting.end(), [&](const Easing& easing) {
-        return SerialBefore(drawnSerial, easing.Serial);
-    });
-    if (firstWaiting == Waiting.begin())
-        return;
-    Drawn = *(firstWaiting - 1);
-    Waiting.erase(Waiting.begin(), firstWaiting);
-    Quatf& turn = Drawn.AtCrossing.Turn;
-    turn = (placedTurn * turn).Normalized();
+    Easing carried = easing;
+    carried.AtCrossing.Offset = crossed.Crossing.MappingRotation.RotateVector(easing.AtCrossing.Offset);
+    carried.Serial = crossed.Serial;
+    return carried;
 }
 
-PoseLean LeanFollower::EaseTo(double seconds, double duration)
+EasedLean LeanFollower::Ease(double now, double duration, std::uint32_t drawnSerial, const Quatf& placedTurn)
 {
-    const double elapsed = seconds - Drawn.StartSeconds;
-    const PoseLean lean = EaseLean(Drawn.AtCrossing, elapsed, duration);
+    EaseFromTheLastCrossingPassed(drawnSerial, placedTurn);
+    const double elapsed = now - EasedFrom.StartTime;
+    const PoseLean lean = EaseLean(EasedFrom.AtCrossing, elapsed, duration);
     if (lean.IsSettled())
     {
-        Drawn.AtCrossing = {};
-        DrawnShareLeft = 0.0f;
+        EasedFrom.AtCrossing = {};
         return {};
     }
-    DrawnShareLeft = 1.0f - ShareEasedOff(elapsed, duration);
-    return lean;
+    return { .Lean = lean, .AtCrossing = EasedFrom.AtCrossing, .Left = 1.0f - ShareEasedOff(elapsed, duration) };
+}
+
+void LeanFollower::EaseFromTheLastCrossingPassed(std::uint32_t drawnSerial, const Quatf& placedTurn)
+{
+    const auto firstNotPassed = std::find_if(Waiting.begin(), Waiting.end(), [&](const Easing& easing) {
+        return SerialBefore(drawnSerial, easing.Serial);
+    });
+    if (firstNotPassed == Waiting.begin())
+        return;
+    EasedFrom = *(firstNotPassed - 1);
+    Waiting.erase(Waiting.begin(), firstNotPassed);
+    Quatf& turn = EasedFrom.AtCrossing.Turn;
+    turn = (placedTurn * turn).Normalized();
 }

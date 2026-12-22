@@ -3567,5 +3567,6 @@ The lean of a view after a tilted crossing is the lean of any drawn pose. `world
 takes these from `camera/CameraRightingState.h`: `ViewLean` as `PoseLean`; `RigCrossing` as `BodyCrossing`, with
 `BodyRotationBefore`, `MappingRotation`, `BodyTurn` and `BodyShift`; and `LeanAfterCrossing`, `ShareEasedOff`,
 `EaseLean` and `LeanedPose`. `LeanFollower` and `TimedCrossing` are new there: the crossings of one pose and their
-easing, which `ViewRighting` held itself. `ViewRighting` changes size. Every view is drawn as before. No save, scene,
-wire or cooked format changes.
+easing, which `ViewRighting` held itself; `Ease` answers with an `EasedLean`. `ViewRighting` changes size.
+`SerialBefore` moves from `world/relocation/RelocationTurns.h` to `RelocationSerial.h`. Every view is drawn as before.
+No save, scene, wire or cooked format changes.

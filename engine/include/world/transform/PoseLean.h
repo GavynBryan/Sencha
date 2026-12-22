@@ -35,13 +35,13 @@ struct BodyCrossing
 [[nodiscard]] PoseLean LeanAfterCrossing(const BodyCrossing& crossing, const Transform3f& poseOnBody,
                                          const PoseLean& before);
 
-// How much of a lean has eased off after `elapsed` of `seconds`: none at the crossing, all of it
-// at the end, on a smoothstep.
-[[nodiscard]] float ShareEasedOff(double elapsed, double seconds);
+// How much of a lean has eased off after `elapsed` of the `duration` it takes: none at the crossing,
+// all of it at the end, on a smoothstep.
+[[nodiscard]] float ShareEasedOff(double elapsed, double duration);
 
-// What is left of `lean` after `elapsed` of `seconds`: the turn by the shortest way and the
+// What is left of `lean` after `elapsed` of `duration`: the turn by the shortest way and the
 // offset in a straight line, both by ShareEasedOff.
-[[nodiscard]] PoseLean EaseLean(const PoseLean& lean, double elapsed, double seconds);
+[[nodiscard]] PoseLean EaseLean(const PoseLean& lean, double elapsed, double duration);
 
 // `pose` moved and turned by `lean`.
 [[nodiscard]] Transform3f LeanedPose(const Transform3f& pose, const PoseLean& lean);
@@ -49,9 +49,18 @@ struct BodyCrossing
 struct TimedCrossing
 {
     BodyCrossing Crossing;
-    double Seconds = 0.0;
+    // When it happened, in seconds on the clock the lean is eased by.
+    double Time = 0.0;
     // The body's RelocationSerial from which it is drawn past the crossing.
     std::uint32_t Serial = 0;
+};
+
+struct EasedLean
+{
+    PoseLean Lean;
+    // What it is eased from, and the share of that left.
+    PoseLean AtCrossing;
+    float Left = 0.0f;
 };
 
 // The lean of one drawn pose, eased upright from each crossing of its body in turn. A crossing waits
@@ -59,35 +68,34 @@ struct TimedCrossing
 class LeanFollower
 {
 public:
-    // Drops the lean and every crossing waiting.
-    void Settle();
-    // Whether a lean is being drawn or a crossing waits.
+    // Forgets the lean and every crossing waiting.
+    void Drop();
     [[nodiscard]] bool IsLeaning() const;
 
-    // `poseOnBody` is where the pose was last drawn on the body before the crossing. A caller that draws
-    // the lean its own way gives the turn it last drew, which is carried instead of the one eased here.
+    // In serial order. `poseOnBody` is where the pose was last drawn on the body before the crossing. A
+    // caller that draws the lean its own way gives the turn it last drew, carried in place of the one eased
+    // here; it is ignored when a crossing already waits or the mapping keeps world up.
     void QueueCrossing(const TimedCrossing& crossed, const Transform3f& poseOnBody, double duration,
                        const std::optional<Quatf>& turnDrawn = std::nullopt);
-    // Starts drawing the last crossing the body is drawn past at `drawnSerial`. `placedTurn` is what turned
-    // the pose's place on the body since it was queued; the first pose drawn is still the one carried through.
-    void DrawCrossingsUpTo(std::uint32_t drawnSerial, const Quatf& placedTurn);
-    [[nodiscard]] PoseLean EaseTo(double seconds, double duration);
 
-    // The lean at the crossing that the last EaseTo eased from, and the share of it left.
-    [[nodiscard]] const PoseLean& LeanAtCrossing() const { return Drawn.AtCrossing; }
-    [[nodiscard]] float ShareLeft() const { return DrawnShareLeft; }
+    // The lean of the pose drawn at `now` on a body drawn after `drawnSerial`: once a frame, after the frame's
+    // crossings are queued. `placedTurn` is what turned the pose's place on the body since the frame before; the
+    // first pose drawn past a crossing is still the one carried through.
+    [[nodiscard]] EasedLean Ease(double now, double duration, std::uint32_t drawnSerial, const Quatf& placedTurn);
 
 private:
     struct Easing
     {
         PoseLean AtCrossing;
-        double StartSeconds = 0.0;
+        double StartTime = 0.0;
         std::uint32_t Serial = 0;
     };
 
+    [[nodiscard]] static Easing CarriedUpright(const Easing& easing, const TimedCrossing& crossed);
+    void EaseFromTheLastCrossingPassed(std::uint32_t drawnSerial, const Quatf& placedTurn);
+
     // Settled when there is none.
-    Easing Drawn;
-    float DrawnShareLeft = 0.0f;
+    Easing EasedFrom;
     // In crossing order.
     std::vector<Easing> Waiting;
 };

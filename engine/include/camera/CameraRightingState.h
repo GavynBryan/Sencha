@@ -33,15 +33,15 @@ struct PlacedView
 };
 
 // A view easing from where a link that tilts world up carried it to upright, as its rig
-// crosses: docs/gameplay/camera.md, "Righting". `seconds` is how long that takes; zero rights it
+// crosses: docs/gameplay/camera.md, "Righting". `duration` is the seconds that takes; zero rights it
 // at once.
 class ViewRighting
 {
 public:
     // A camera that hangs from its rig: the top of its chain of parents, with the view where it is drawn.
-    void UpdateHanging(const World& world, EntityId camera, float seconds, const CameraEffectClock& now);
+    void UpdateHanging(const World& world, EntityId camera, float duration, const CameraEffectClock& now);
     // A camera whose own system places it, from where that system puts the view.
-    void Update(const World& world, const PlacedView& view, float seconds, const CameraEffectClock& now);
+    void Update(const World& world, const PlacedView& view, float duration, const CameraEffectClock& now);
     void Clear();
 
     // This frame's lean for `camera`; settled for any other camera.
@@ -56,30 +56,28 @@ public:
     [[nodiscard]] LeanBeingEased EasingFor(EntityId camera) const;
 
 private:
-    [[nodiscard]] bool Followable(const World& world, EntityId camera) const;
-    // Whether `camera` is followed this update; if it is not, nothing of it is kept.
-    [[nodiscard]] bool BeginUpdate(const World& world, EntityId camera, float seconds);
-    void Follow(const World& world, const PlacedView& view, const CameraEffectClock& now);
-    void RestartUnlessContinued(const World& world, const PlacedView& view, const CameraEffectClock& now);
-    void FollowCrossings(const World& world, const PlacedView& view, const CameraEffectClock& now);
-    [[nodiscard]] bool CanReadCrossing(const World& world, std::uint32_t serial, std::uint32_t drawnSerial) const;
-    [[nodiscard]] std::optional<TimedCrossing> CrossingThatReached(const World& world, std::uint32_t serial,
-                                                                   const CameraEffectClock& now) const;
-    void RememberPlaceOnRig(const Transform3f& rig, const Transform3f& viewInRig);
-    [[nodiscard]] PoseLean LeanDrawnAt(const World& world, const CameraEffectClock& now);
-    void SettleAt(std::uint32_t serial);
+    struct PlaceOnRig
+    {
+        Transform3f ViewInRig = Transform3f::Identity();
+        Quatf RigRotation = Quatf::Identity();
+    };
 
-    LeanFollower Lean;
-    PoseLean Presented;
+    [[nodiscard]] bool Followable(const World& world, EntityId camera, float duration) const;
+    void Follow(const World& world, const PlacedView& view, float duration, const CameraEffectClock& now);
+    void StartOver(const World& world, const PlacedView& view, const PlaceOnRig& place);
+    void QueueCrossings(const World& world, const PlacedView& view, const PlaceOnRig& place, float duration,
+                        const CameraEffectClock& now);
+    void DropAndFollowFrom(std::uint32_t serial);
+    void RememberPlaceOncePastCrossings(const PlaceOnRig& place, std::uint32_t drawnSerial);
+
+    LeanFollower Follower;
+    EasedLean Presented;
     EntityId Camera;
     EntityId Rig;
-    // How long the update in progress takes to right a view.
-    float Seconds = 0.0f;
     // The rig's serial up to which its crossings are followed.
     std::uint32_t FollowedSerial = 0;
-    // Held while the rig is drawn before a followed crossing, so they stay what they were drawn as.
-    Transform3f ViewInRigLastFrame = Transform3f::Identity();
-    Quatf RigRotationLastFrame = Quatf::Identity();
+    // Held while the rig is drawn before a followed crossing, so it stays what was drawn.
+    PlaceOnRig LastPlace;
     CameraEffectStep Step;
 };
 
