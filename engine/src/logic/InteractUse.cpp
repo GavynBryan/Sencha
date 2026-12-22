@@ -6,15 +6,17 @@
 #include <array>
 #include <string>
 
-UseCandidate FindUseCandidate(ResponsesSystem& responses, const PhysicsQueries& physics, EntityId activator,
-                              const Aim& ray, float range)
+UseCandidate FindUseCandidate(ResponsesSystem& responses, const World& world, const PhysicsQueries& physics,
+                              const LocalCollisionSets* sets, EntityId activator, const Aim& ray, float range)
 {
     UseCandidate candidate;
     if (!(range > 0.0f))
         return candidate;
     const std::array<EntityId, 1> ignored{ activator };
     const PhysicsQueryFilter filter{ .IncludeTriggers = false, .IgnoreEntities = ignored };
-    const RaycastHit hit = physics.Raycast(ray.Origin, ray.Direction, range, filter);
+    const LinkedRaycastHit traced =
+        RaycastThroughLinks(physics, ActiveLinksOf(world), sets, ray.Origin, ray.Direction, range, filter);
+    const RaycastHit& hit = traced.Hit;
     if (!hit.Hit || !hit.Entity.IsValid())
         return candidate;
     const ResponseAvailability availability = responses.Availability(hit.Entity, InteractUse{ activator });
@@ -24,6 +26,7 @@ UseCandidate FindUseCandidate(ResponsesSystem& responses, const PhysicsQueries& 
     candidate.Point = hit.Point;
     candidate.Distance = hit.Distance;
     candidate.Availability = availability;
+    candidate.Through = traced.Through;
     return candidate;
 }
 
@@ -43,10 +46,11 @@ void DeclareInteractUseVocabulary(VerbRegistrationScope& verbs, AuthoredEventReg
 }
 
 InteractUseOperations::InteractUseOperations(const World& world, const PhysicsWorld& physics,
-                                             ResponsesSystem& responses)
+                                             ResponsesSystem& responses, const LocalCollisionSets* sets)
     : Entities(&world)
     , Physics(physics)
     , Responses(&responses)
+    , Sets(sets)
 {
 }
 
@@ -63,7 +67,7 @@ VerbAdmission InteractUseOperations::Use(EntityId activator, float range, std::o
         return VerbAdmission::InvalidArguments;
     ray.Direction = ray.Direction / length;
 
-    const UseCandidate candidate = FindUseCandidate(*Responses, Physics, activator, ray, range);
+    const UseCandidate candidate = FindUseCandidate(*Responses, *Entities, Physics, Sets, activator, ray, range);
     if (!candidate.Target.IsValid() || candidate.Availability.Readiness != ResponseReadiness::Available)
         return VerbAdmission::Refused;
     const std::uint64_t refusedBefore = Responses->Stats().Refused;

@@ -259,7 +259,7 @@ responses captured under the old declaration are abandoned.
 | `responses.enable {entity, binding = ""}` | verb, authority only | lets a binding -- or all of them -- respond again |
 | `responses.disable {entity, binding = ""}` | verb, authority only | stops it until enabled |
 | `trigger.interact {activator}` | verb, authority only | delivers `sensor.interact` at every volume the activator stands in, at the next pass |
-| `interact.use {activator, range, origin?, direction?}` | verb, authority only | delivers `interact.use` at the one entity the ray strikes first, when it answers ("Use") |
+| `interact.use {activator, range, origin?, direction?}` | verb, authority only | delivers `interact.use` at the one entity the ray strikes first, through one world link, when it answers ("Use") |
 | `sensor.enter`, `sensor.stay`, `sensor.exit`, `sensor.interact {activator}` | events | a sensor volume's occurrences |
 | `interact.use {activator}` | event | the entity was used: it was what the activator's ray struck |
 | `joint.broken {a, b}` | event | this joint broke (`docs/physics/rigid-bodies.md`, "Authored joints") |

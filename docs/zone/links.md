@@ -947,6 +947,19 @@ character's up (`ApertureFacesUp`). What a floor needs past a wall:
   side has room), and `HoldInFront` at any other aperture; the apply step carries
   it out. This is part of `AdvanceLinkCrossing`, so a
   client predicts it and a replay repeats it.
+- **Steering out of an endless fall.** Where a ceiling lets out over the opening
+  that feeds it, a capsule falls faster each time round, until it crosses the gap in
+  fewer ticks than it needs to steer past the edge; its round foot then slides back
+  off the rim on every pass. So the rim catches a character that has fallen through
+  an opening in a floor and not stood since (`LinkCrossing::FellThrough`), whose
+  foot reaches the plane while it touches a side of the opening it steers for
+  (`RoomOnRimSteeredFor`: within sixty degrees, at half a stick or more). It stands
+  at that edge with no velocity. Being stood on a rim, this way or because the link
+  refused it, ends the fall. It keeps falling when it does
+  not steer, or when that side has no room; it is never put on another side. The
+  first fall into an opening is never caught, so a jump into one keeps its speed,
+  and so does one that rises out of a floor and sinks back in. The fact is sent to
+  the owner, so a replay catches it on the same tick.
 - **Speed.** A character's `speed_limit` (`docs/gameplay/movement.md`) is what
   the sets' reach is derived from, so a fall at the limit still finds the opening
   (`docs/physics/local-collision.md`, "Limits"). A character whose reach would pass
@@ -1226,7 +1239,7 @@ it is reported in the near space without `Through`.
 It is opt-in per call site. Every caller takes the sets from
 `CharacterMoverPool::LocalCollision`, the one route characters use:
 `ProjectileSystem::Services::LocalCollision` and `PhysicsQueryOperations`, both
-given them by the engine. `physics.trace` uses it and answers `link`, the
+given them by the engine, and so are `InteractUseOperations` and the platformer's camera. `physics.trace` uses it and answers `link`, the
 `WorldLink` entity it came through. `physics.clear_path` does not: it asks
 whether a line reaches its end, which a line through a link never does, so a
 line into an aperture meets whatever stands behind it and is not clear. A projectile's
@@ -1238,9 +1251,9 @@ traversal, and an overlap is where it is.
 ## Cameras
 
 The platformer's orbit camera runs its boom from the pivot back to the camera
-through `ContinueThroughLinks` with `LinkEntry::Sight`, and turns its yaw by
-the body's relocations (`docs/gameplay/camera.md`). The boom meets no
-collision, so a wall the aperture is set flat on does not stop it. The boom
+on a spring arm (`docs/spatial/spring-arm.md`) with `LinkEntry::Sight`, and turns its yaw by
+the body's relocations (`docs/gameplay/camera.md`). Given the local collision sets, a
+wall the aperture is set flat on does not stop it, and the wall around the opening does. The boom
 continuation presumes linked views (plan Stage 4): until a view is drawn through an
 aperture, a camera continued through one shows the near side's recess wall,
 and the body is out of sight until it is a boom's length past the exit. Camera tilt treats a change

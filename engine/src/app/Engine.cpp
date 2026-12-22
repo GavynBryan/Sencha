@@ -1698,7 +1698,8 @@ int Engine::Run(Game& game)
             RegisterSeatSystem(EngineSystems, *physics);
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
             {
-                VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState);
+                VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState,
+                                                    physics->GetCharacterMovers().LocalCollision());
                 EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *responses);
                 EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
             }

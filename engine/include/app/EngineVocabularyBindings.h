@@ -109,8 +109,9 @@ public:
     void BindInventory(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
     void BindEquipment(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
-    // `physics` and `responses` must outlive this.
-    void BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses, VerbDispatcher& verbs);
+    // `physics`, `responses` and `sets` must outlive this.
+    void BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses, VerbDispatcher& verbs,
+                         const LocalCollisionSets* sets = nullptr);
 
 private:
     World& Entities;
