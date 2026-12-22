@@ -2,6 +2,7 @@
 // (docs/gameplay/relocation.md, "Aim").
 
 #include "../support/AimThroughLink.h"
+#include "../support/AngleBetween.h"
 
 #include <gtest/gtest.h>
 #include <math/Angle.h>
@@ -53,12 +54,6 @@ struct Passage
     Quatf AimRotation;
     std::string Label;
 };
-
-float AngleBetween(const Quatf& a, const Quatf& b)
-{
-    const Quatf between = a.Conjugate() * b;
-    return 2.0f * std::atan2(Vec3d(between.X, between.Y, between.Z).Magnitude(), std::abs(between.W));
-}
 
 Vec3d DirectionOf(const AimAngles& aim)
 {

@@ -194,7 +194,6 @@ void PhysicsWorld::Step(float dt, int collisionSteps)
 
 namespace
 {
-// The motors start the step with nothing of what they did at the place left behind.
 void SnapToTarget(PhysicsWorld& world, JPH::BodyInterface& bodies, DrivenPose& driven)
 {
     const BodyTransform& frame = driven.Target.WorldFrame;
@@ -206,7 +205,6 @@ void SnapToTarget(PhysicsWorld& world, JPH::BodyInterface& bodies, DrivenPose& d
     const Vec3d centreToFrame = frame.Position - FromJphR(bodies.GetCenterOfMassPosition(follower));
     const Vec3d velocity = driven.Target.LinearVelocity - driven.Target.AngularVelocity.Cross(centreToFrame);
     bodies.SetLinearAndAngularVelocity(follower, ToJph(velocity), ToJph(driven.Target.AngularVelocity));
-    driven.Backend->ResetWarmStart();
 }
 } // namespace
 
@@ -382,21 +380,26 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::BodyID id = bodies.CreateAndAddBody(settings, activation);
     if (id.IsInvalid())
+    {
         ++Impl->CapacityFailures.BodiesRefused;
+        return PhysicsBodyId{};
+    }
     Impl->PairFilters.NoteChannels(FromJph(id), collision, kindDefault);
-    if (!id.IsInvalid() && desc.ReportsContacts)
+    if (desc.ReportsContacts)
         Impl->Contacts.SetReports(FromJph(id), true);
-    if (!id.IsInvalid() && desc.IsTrigger && desc.Layer == CollisionLayer::Trigger)
+    if (desc.IsTrigger && desc.Layer == CollisionLayer::Trigger)
         ++Impl->SensorCount;
-    if (!id.IsInvalid() && desc.Layer == CollisionLayer::LocalCollision)
+    if (desc.Layer == CollisionLayer::LocalCollision)
         Impl->PairFilters.AddLocalSet(FromJph(id), desc.Opening);
-    if (!id.IsInvalid() && desc.Motion != BodyMotion::Static && !desc.IsTrigger)
+    if (desc.Motion != BodyMotion::Static && !desc.IsTrigger)
         Impl->SensorActivators.push_back({ FromJph(id), desc.Position });
-    if (!id.IsInvalid() && !desc.TriangleSources.empty())
+    if (!desc.TriangleSources.empty())
         Impl->TriangleSources.emplace(id.GetIndexAndSequenceNumber(),
                                       std::vector<TriangleSource>(desc.TriangleSources.begin(),
                                                                   desc.TriangleSources.end()));
-    if (!id.IsInvalid() && desc.Layer == CollisionLayer::Static && !desc.IsTrigger)
+    if (desc.SurfaceKind.IsValid())
+        Impl->SurfaceKinds.emplace(id.GetIndexAndSequenceNumber(), desc.SurfaceKind);
+    if (desc.Layer == CollisionLayer::Static && !desc.IsTrigger)
     {
         const JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), id);
         if (lock.Succeeded())
@@ -439,6 +442,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     bodies.RemoveBody(bid);
     bodies.DestroyBody(bid);
     Impl->TriangleSources.erase(id.Value);
+    Impl->SurfaceKinds.erase(id.Value);
     Impl->Contacts.SetReports(id, false);
     Wake(*Impl, resting);
 }
@@ -446,7 +450,9 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
 bool PhysicsWorld::IsHeld(PhysicsBodyId id) const
 {
     return std::ranges::any_of(Impl->Constraints, [id](const ConstraintSlot& slot) {
-        return !std::holds_alternative<JPH::Ref<DrivenVehicle>>(slot.Held) && Constrains(slot, id);
+        const DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held);
+        const bool followsThroughLinks = driven != nullptr && driven->TargetFollowsThroughLinks;
+        return !followsThroughLinks && !std::holds_alternative<JPH::Ref<DrivenVehicle>>(slot.Held) && Constrains(slot, id);
     });
 }
 
@@ -472,13 +478,20 @@ void PhysicsWorld::SetBodyTransform(PhysicsBodyId id, const Vec3d& position, con
 void PhysicsWorld::TeleportBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation)
 {
     SetBodyTransform(id, position, rotation);
-    JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
-    if (bodies.GetMotionType(ToJph(id)) == JPH::EMotionType::Kinematic)
-        bodies.SetLinearAndAngularVelocity(ToJph(id), JPH::Vec3::sZero(), JPH::Vec3::sZero());
     const auto activator = std::find_if(Impl->SensorActivators.begin(), Impl->SensorActivators.end(),
         [id](const auto& candidate) { return candidate.Body == id; });
     if (activator != Impl->SensorActivators.end())
         activator->PreviousPosition = position;
+    JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
+    if (bodies.GetMotionType(ToJph(id)) == JPH::EMotionType::Kinematic)
+    {
+        bodies.SetLinearAndAngularVelocity(ToJph(id), JPH::Vec3::sZero(), JPH::Vec3::sZero());
+        return;
+    }
+    // The motors push along the world's axes, which a link may have turned the body against.
+    for (ConstraintSlot& slot : Impl->Constraints)
+        if (DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held); driven != nullptr && driven->Follower == id)
+            driven->Backend->ResetWarmStart();
 }
 
 void PhysicsWorld::MoveKinematicBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation, float dt)
@@ -773,7 +786,8 @@ PhysicsConstraintId PhysicsWorld::AddDrivenPoseConstraint(const DrivenPoseConstr
                        .AngularResponse = desc.AngularDrive.Response,
                        .MaxForce = desc.LinearDrive.MaxForce,
                        .MaxTorque = desc.AngularDrive.MaxTorque,
-                       .UserData = desc.UserData };
+                       .UserData = desc.UserData,
+                       .TargetFollowsThroughLinks = desc.TargetFollowsThroughLinks };
     {
         JPH::BodyLockWrite lock(Impl->System.GetBodyLockInterface(), ToJph(desc.Follower));
         PoseDriver::Realize(driven, desc, lock.GetBody(), bodies);
@@ -888,20 +902,24 @@ void PhysicsWorld::CollectStaticTriangles(const Aabb3d& box, const Vec3d& origin
                                                                 SolidBodiesOnly{});
     constexpr int batch = JPH::Shape::cGetTrianglesMinTrianglesRequested;
     JPH::Float3 corners[batch * 3];
+    const JPH::PhysicsMaterial* materials[batch];
     const JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     for (const JPH::TransformedShape& shape : shapes.mHits)
     {
-        const TriangleSource source{ .Entity = UnpackEntity(bodies.GetUserData(shape.mBodyID)),
-                                     .Surface = { bodies.GetFriction(shape.mBodyID),
-                                                  bodies.GetRestitution(shape.mBodyID) } };
+        const EntityId entity = UnpackEntity(bodies.GetUserData(shape.mBodyID));
+        const auto kind = Impl->SurfaceKinds.find(shape.mBodyID.GetIndexAndSequenceNumber());
+        const BodySurface ofBody{ .Friction = bodies.GetFriction(shape.mBodyID),
+                                  .Restitution = bodies.GetRestitution(shape.mBodyID),
+                                  .Kind = kind != Impl->SurfaceKinds.end() ? kind->second : GameplayTagId{} };
         JPH::Shape::GetTrianglesContext context;
         shape.GetTrianglesStart(context, region, ToJph(origin));
-        for (int found = shape.GetTrianglesNext(context, batch, corners); found > 0;
-             found = shape.GetTrianglesNext(context, batch, corners))
+        for (int found = shape.GetTrianglesNext(context, batch, corners, materials); found > 0;
+             found = shape.GetTrianglesNext(context, batch, corners, materials))
         {
             for (int corner = 0; corner < found * 3; ++corner)
                 out.Corners.emplace_back(corners[corner].x, corners[corner].y, corners[corner].z);
-            out.Sources.insert(out.Sources.end(), static_cast<std::size_t>(found), source);
+            for (int triangle = 0; triangle < found; ++triangle)
+                out.Sources.push_back({ .Entity = entity, .Surface = SurfaceOf(materials[triangle], ofBody) });
         }
     }
 }

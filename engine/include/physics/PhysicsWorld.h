@@ -86,6 +86,8 @@ struct BodyDesc
     float MaxSpeed = kDefaultBodyMaxSpeed;
     float Friction = kDefaultBodyFriction;
     float Restitution = kDefaultBodyRestitution;
+    // What it is made of. A triangle of a mesh that names its own has that instead.
+    GameplayTagId SurfaceKind{};
     // Every solid pair this body is in appears in PhysicsWorld::ContactEvents.
     bool ReportsContacts = false;
     // For a MeshShape from CollisionShapeCache::BuildMesh, one per triangle in the
@@ -144,7 +146,8 @@ public:
     // Continuous pose change: sensor observation sweeps from the previous sample.
     void SetBodyTransform(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation);
     // Discontinuous relocation: a dynamic body keeps its velocity, a kinematic one
-    // stops, and the sensor sweep origin resets.
+    // stops, the sensor sweep origin resets, and a driven pose that it follows
+    // starts its next step with none of the push it had where the body was.
     void TeleportBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation);
     // A kinematic body reaches the pose at the end of the next step of `dt`
     // seconds, at the velocity that covers it. Any other body is set there.
@@ -245,7 +248,8 @@ public:
     // Removing a body removes the constraints it is in.
     void RemoveConstraint(PhysicsConstraintId id);
     [[nodiscard]] bool IsConstraintValid(PhysicsConstraintId id) const;
-    // Whether a joint or a driven pose holds the body. A chassis is not held by its own wheels.
+    // Whether a joint or a driven pose holds the body where it is in the world. A chassis is not held by its own
+    // wheels, nor a follower by a driven pose whose target follows it through links.
     [[nodiscard]] bool IsHeld(PhysicsBodyId id) const;
 
     // Joints. Making or removing one wakes both bodies, which still collide unless the pair

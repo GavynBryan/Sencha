@@ -36,6 +36,7 @@ struct DrivenPose
     float LinearReachPerSpeed = 0.0f; // of a spring response; see ReachPerSpeed
     float AngularReachPerSpeed = 0.0f;
     uint64_t UserData = 0;
+    bool TargetFollowsThroughLinks = false;
 
     std::unique_ptr<JPH::Body, AnchorFree> Anchor{};
     JPH::Ref<JPH::SixDOFConstraint> Backend{};

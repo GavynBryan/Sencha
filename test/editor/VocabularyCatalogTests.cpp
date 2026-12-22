@@ -334,7 +334,7 @@ TEST(VocabularyCatalog, AModulesQueriesAndEventsAreListedBesideItsVerbs)
     EXPECT_EQ(events[3].Name, kSensorInteractEvent);
     EXPECT_EQ(events[0].PayloadCount, 1u);
     EXPECT_EQ(events[4].Name, kProjectileHitEvent);
-    EXPECT_EQ(events[4].PayloadCount, 6u);
+    EXPECT_EQ(events[4].PayloadCount, 7u);
     EXPECT_EQ(events[5].Name, kInteractUseEvent);
     EXPECT_EQ(events[5].PayloadCount, 1u);
     EXPECT_EQ(events[6].Name, kLinkCrossedEvent);

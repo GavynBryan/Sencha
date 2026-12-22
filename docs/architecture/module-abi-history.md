@@ -3572,6 +3572,58 @@ An `.ogg` cooks to itself in place of a `.sclip`, so each is cooked again. No sa
 
 ## v179
 
+**Hits say what was struck is made of.** `Collider` gains `SurfaceKind` (`surface`), which may be left out, so scenes already
+written read unchanged. `BodySurface` gains `Kind` and `BodyDesc` gains `SurfaceKind`; `RaycastHit` and `ShapeSweepHit` gain
+`SurfaceKind`, and `BodyContact` gains `FirstSurfaceKind` and `SecondSurfaceKind`. `ProjectileHit::SurfaceKind` is the seventh
+`projectile.hit` payload field, and `PhysicsTraceAnswer::SurfaceKind` the sixth of `physics.trace`. `CollisionShapeCache::LoadBlob`
+takes the kinds a mesh's triangles index and `LoadZoneCollision` takes a `Logger&`. `MaterialDescription` gains `Surface`.
+The cooked `.smap` is version 4: recook levels. No save or wire format changes.
+
+## v180
+
+The lean of a view after a tilted crossing is the lean of any drawn pose. `world/transform/PoseLean.h` is new and
+takes these from `camera/CameraRightingState.h`: `ViewLean` as `PoseLean`; `RigCrossing` as `BodyCrossing`, with
+`BodyRotationBefore`, `MappingRotation`, `BodyTurn` and `BodyShift`; and `LeanAfterCrossing`, `ShareEasedOff`,
+`EaseLean` and `LeanedPose`. `LeanFollower` and `TimedCrossing` are new there: the crossings of one pose and their
+easing, which `ViewRighting` held itself; `Ease` answers with an `EasedLean`. `ViewRighting` changes size.
+`SerialBefore` moves from `world/relocation/RelocationTurns.h` to `RelocationSerial.h`. Every view is drawn as before,
+but where a client is told of two crossings it draws its body past in one frame: the second is carried whole.
+No save, scene, wire or cooked format changes.
+
+## v181
+
+The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
+`FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
+`CrossingAction` gains `CatchOnRim` and `ApertureSight` `CanCatchOnRim`, and `RoomOnRimSteeredFor`
+(`movement/CharacterRoom.h`) is new. No save, scene or cooked format changes.
+
+## v182
+
+`SpringArm` (`spatial/arm/SpringArm.h`) is new. `interact.use` reaches through one world link: `FindUseCandidate` takes
+the world and the local collision sets, `UseCandidate` gains `Through`, and `InteractUseOperations` and
+`EngineVocabularyBindings::BindInteraction` take the sets. No save, scene, wire or cooked format changes.
+
+## v183
+
+A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `TargetFollowsThroughLinks`, which
+`PhysicsWorld::IsHeld` does not count, and `TeleportBody` starts a followed driven pose afresh.
+`BodyCarrySystem::FollowThroughLinks` is new, and `LinkTraversalSystem::Services` gains `Carry`. `CarryReachOf`
+(`carry/CarryReach.h`), `LinkPath` and `OtherEnd` (`physics/LinkPath.h`) and `NearestPointInBounds`
+(`math/geometry/3d/AabbDistance.h`) are new, and `OtherSide` moves to `zone/WorldPartitionIds.h`. `CarryOperations` and
+`EngineVocabularyBindings::BindCarrying` take the `BodyCarrySystem`. No save, scene, wire or cooked format changes.
+
+## v184
+
+**Steps, landings and what a cue happened on.** `SupportState` and `CharacterSupportResult` gain `SurfaceKind`, and
+`SupportState` gains `ArrivalSpeed`. `ActorScaleNow` is new in `time/ActorTimeSystem.h`. New components
+`Footfalls` and `FootfallState` (`movement/components/Footfalls.h`) are in `MovementComponents`, with `FootfallSystem` and the
+World resource `FootfallLog`. `CueOccurrence` gains `SurfaceKind`, `CuePresentationEntry` and
+`CuePresentationLibrary::Presentation` gain `BySurface`, and `CuePresenter` takes the World and, if there is one, the
+`PhysicsWorld`. `AbilityPresentationSystem` gains `SetPhysics`. What `SupportState` sends is unchanged, but its size is part of
+the replication hash, so builds before and after this refuse each other. No save or cooked format changes.
+
+## v185
+
 **The player's pawn, steering, cameras and streaming are opt-in engine kits.** `pawn/` is new: `PawnKit`
 (`AddPawnKit`, `RegisterPawnSystems`, `PawnSettlementSystem`), `PawnSettings` (`pawn.settings`), `PlayerStart`
 (the `arrival.start` tag on an `ArrivalPoint`), `PawnOperations` (`pawn.return_to_start`), `PawnStreamingSystem`,

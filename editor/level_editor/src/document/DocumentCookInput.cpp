@@ -434,18 +434,38 @@ const DocumentCookSnapshot& DocumentCookInput::Snapshot() const { return Input->
 
 namespace
 {
+    std::optional<MaterialDescription> ReadBrushMaterial(const std::filesystem::path& assetsRoot,
+                                                         const AssetRef& material)
+    {
+        MaterialDescription description;
+        if (material.Path.empty()
+            || !LoadMaterialFromFile((assetsRoot / ContentRelativePath(material.Path)).generic_string(), description))
+            return std::nullopt;
+        return description;
+    }
+
+    SurfaceByMaterialPath SurfacesOf(std::span<const CookBrushGeometry> brushes, const std::filesystem::path& assetsRoot)
+    {
+        SurfaceByMaterialPath surfaces;
+        for (const CookBrushGeometry& brush : brushes)
+            for (const CookFace& face : brush.Faces)
+                if (const auto [at, added] = surfaces.try_emplace(face.Material.Path); added)
+                    if (const auto material = ReadBrushMaterial(assetsRoot, face.Material))
+                        at->second = material->Surface;
+        std::erase_if(surfaces, [](const auto& entry) { return entry.second.empty(); });
+        return surfaces;
+    }
+
     // Whether a material is fully opaque, read from its .smat under the content
     // root once per material. One that cannot be read is not opaque: it hides
     // nothing, so the worst a missing material does is leave faces in.
     std::function<FaceSight(const AssetRef&)> MaterialSight(const std::filesystem::path& assetsRoot)
     {
         return [assetsRoot](const AssetRef& material) {
-            MaterialDescription description;
-            if (material.Path.empty()
-                || !LoadMaterialFromFile((assetsRoot / ContentRelativePath(material.Path)).generic_string(),
-                                         description))
+            const std::optional<MaterialDescription> description = ReadBrushMaterial(assetsRoot, material);
+            if (!description)
                 return FaceSight{};
-            return FaceSight{ description.AlphaMode == MaterialAlphaMode::Opaque, description.DoubleSided };
+            return FaceSight{ description->AlphaMode == MaterialAlphaMode::Opaque, description->DoubleSided };
         };
     }
 
@@ -619,6 +639,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         BakesLightmap(snapshot) ? &snapshot.Charts : nullptr,
         snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
         BrushEvaluationPolicy::Cook(), &brushFailures, &cleanup, &cleanupNotes);
+    snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), assetsRoot);
     for (const CookBrushNote& note : cleanupNotes)
         snapshot.BrushDiagnostics.push_back(BrushNoteDiagnostic(document, note));
     if (!brushFailures.empty())

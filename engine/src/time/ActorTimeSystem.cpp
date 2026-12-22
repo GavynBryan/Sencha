@@ -170,3 +170,9 @@ std::int64_t ActorScaleOnTick(const World& world, EntityId actor, std::uint64_t 
     const ActorScaleLimits* limits = world.TryGetResource<ActorScaleLimits>();
     return ActorScaleAt(*leases, tick, limits != nullptr ? *limits : ActorScaleLimits{});
 }
+
+double ActorScaleNow(const World& world, EntityId actor)
+{
+    const ActorTime* time = world.TryGetIfRegistered<ActorTime>(actor);
+    return time != nullptr ? ActorScaleValue(time->ScaleQ16) : 1.0;
+}

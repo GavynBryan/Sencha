@@ -12,8 +12,10 @@
 #include <logic/EffectReactionSystem.h>
 #include <logic/ResponsesSystem.h>
 #include <logic/VerbRelaySystem.h>
+#include <movement/FootfallSystem.h>
 #include <movement/LocomotionSystem.h>
 #include <abilities/AbilityKit.h>
+#include <abilities/AbilityPresentationSystem.h>
 #include <anim/AnimFactProviders.h>
 #include <physics/PhysicsStepSystem.h>
 #include <line/ContactLineSystem.h>
@@ -39,6 +41,7 @@
 #include <render/EngineMaterialShaders.h>
 #include <render/post/EnginePostEffects.h>
 
+#include <app/EngineBuildIdentity.h>
 #include <app/EngineVocabularyBindings.h>
 #include <core/text/Slug.h>
 #include <save/EngineSaveSections.h>
@@ -98,6 +101,7 @@
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
 #include <app/FluidDisturbanceSystem.h>
+#include <app/FootfallCueSystem.h>
 #include <app/FluidViewSystem.h>
 #include <app/JointBreakSystem.h>
 #include <app/LinkTraversalSystem.h>
@@ -166,6 +170,22 @@ namespace
     bool ReadsBackAction(const EngineConfig& config)
     {
         return config.Runtime.ApplicationShell || PresentsAWindow(config);
+    }
+
+    // Where the game registered movement.
+    void RegisterFootfallCues(EngineSchedule& systems, VerbDispatcher& verbs)
+    {
+        if (!systems.Has<FootfallSystem>())
+            return;
+        systems.Register<FootfallCueSystem>(verbs);
+        systems.After<FootfallCueSystem, FootfallSystem>();
+    }
+
+    // Where this host presents abilities.
+    void LetAbilityCuesFindSurfaces(EngineSchedule& systems, const PhysicsWorld& physics)
+    {
+        if (AbilityPresentationSystem* presenter = systems.Get<AbilityPresentationSystem>())
+            presenter->SetPhysics(&physics);
     }
 
     void RequireWholeKit(bool vocabulary, bool systems, std::string_view kit, std::string_view install,
@@ -245,7 +265,8 @@ namespace
     }
 
     // Nothing in a game without physics.
-    LinkTraversalSystem::Services TraversalOfPhysics(PhysicsStepSystem* physics, SeatSystem* seats)
+    LinkTraversalSystem::Services TraversalOfPhysics(PhysicsStepSystem* physics, SeatSystem* seats,
+                                                     BodyCarrySystem* carry)
     {
         LinkTraversalSystem::Services services;
         if (physics == nullptr)
@@ -255,6 +276,7 @@ namespace
         services.Bodies = &physics->GetRigidBodies();
         services.AtApertures = &physics->GetBodiesAtApertures();
         services.Seats = seats;
+        services.Carry = carry;
         return services;
     }
 
@@ -1694,20 +1716,23 @@ int Engine::Run(Game& game)
                                             physics->GetCharacterMovers());
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
                                             physics->GetCharacterMovers().LocalCollision());
+            LetAbilityCuesFindSurfaces(EngineSystems, physics->GetSimulation());
             VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
             VocabularyBindings->BindVehicles(physics->GetVehicles(), physics->GetSimulation(), *VerbDispatcherState,
                                              *QueryDispatcherState);
-            VocabularyBindings->BindCarrying(physics->GetSimulation(), *VerbDispatcherState, *QueryDispatcherState);
-            EngineSystems.Register<BodyCarrySystem>(
+            const BodyCarrySystem& carries = EngineSystems.Register<BodyCarrySystem>(
                 BodyCarrySystem::Services{ .Physics = &physics->GetSimulation(),
                                            .Movers = &physics->GetCharacterMovers(),
                                            .Responses = EngineSystems.Get<ResponsesSystem>() });
             EngineSystems.After<PhysicsStepSystem, BodyCarrySystem>();
+            VocabularyBindings->BindCarrying(physics->GetSimulation(), carries, *VerbDispatcherState,
+                                             *QueryDispatcherState);
             VocabularyBindings->BindSeats(physics->GetCharacterMovers(), *VerbDispatcherState, *QueryDispatcherState);
             RegisterSeatSystem(EngineSystems, *physics);
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
             {
-                VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState);
+                VocabularyBindings->BindInteraction(physics->GetSimulation(), *responses, *VerbDispatcherState,
+                                                    physics->GetCharacterMovers().LocalCollision());
                 EngineSystems.Register<JointBreakSystem>(physics->GetJoints(), *responses);
                 EngineSystems.After<JointBreakSystem, PhysicsStepSystem>();
             }
@@ -1751,7 +1776,8 @@ int Engine::Run(Game& game)
         }
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
-        LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>());
+        LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>(),
+                                                                       EngineSystems.Get<BodyCarrySystem>());
         traversal.Responses = EngineSystems.Get<ResponsesSystem>();
         traversal.Streaming = [this] { return WorldStreaming(); };
         traversal.Console = &console.Registry();
@@ -1782,6 +1808,7 @@ int Engine::Run(Game& game)
                 EngineSystems.Register<FluidViewSystem>(*simulation, PostEffectTypes, console.Registry());
                 EngineSystems.Register<FluidDisturbanceSystem>(*simulation, *VerbDispatcherState);
             }
+            RegisterFootfallCues(EngineSystems, *VerbDispatcherState);
             const PresentationSettingsSystem* presentation = EngineSystems.Get<PresentationSettingsSystem>();
             (void)RegisterParticleSystem(
                 EngineSystems, RuntimeWorldState->Entities(), ContentState->Assets().DataAssets, console.Registry(),

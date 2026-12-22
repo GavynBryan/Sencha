@@ -2,6 +2,7 @@
 
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/EntityId.h>
+#include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 
 #include <cstdint>
@@ -41,6 +42,10 @@ SupportState
     SENCHA_LOCAL_ONLY
     EntityId Surface;
 
+    SENCHA_FIELD("surface_kind")
+    SENCHA_LOCAL_ONLY
+    GameplayTagId SurfaceKind{};
+
     SENCHA_FIELD("contact_point")
     SENCHA_LOCAL_ONLY
     Vec3d ContactPoint = Vec3d::Zero();
@@ -55,6 +60,13 @@ SupportState
     SENCHA_FIELD("surface_velocity")
     SENCHA_OWNER_ONLY
     Vec3d SurfaceVelocity = Vec3d::Zero();
+
+    // How fast the character came to this ground, in metres per second along its normal and in the
+    // character's own time. Kept while it stays on stable ground, and zero off it or once a correction
+    // puts it back on ground it was already on.
+    SENCHA_FIELD("arrival_speed")
+    SENCHA_LOCAL_ONLY
+    float ArrivalSpeed = 0.0f;
 
     // What locomotion and the jump gate actually read.
     SENCHA_FIELD("kind")

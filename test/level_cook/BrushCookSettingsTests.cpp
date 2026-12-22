@@ -275,6 +275,26 @@ TEST_F(BrushCookSettingsTest, ABoxCollidesAsTwelveOutwardTrianglesInTheBrushesOw
     EXPECT_NEAR(SignedVolume6(box) / 6.0, 4.0 * 2.0 * 2.0, 1e-3);
 }
 
+TEST_F(BrushCookSettingsTest, ABoxOrHullIsMadeOfWhatMostOfItsBrushIs)
+{
+    constexpr const char* kMetal = "asset://materials/metal.smat";
+    for (const BrushCollision shape : { BrushCollision::Box, BrushCollision::Hull })
+    {
+        BrushMesh slab = BrushOps::MakeBox({ 2, 0.1f, 2 });
+        for (BrushFace& face : slab.Faces)
+            if (std::abs(face.Normal.Y) > 0.5f)
+                face.Material.Material = AssetRef{ AssetType::Material, kMetal };
+        const EntityId brush = Scene.CreateBrushFromMesh(Transform3f::Identity(), std::move(slab));
+        Set(brush, Collision(shape));
+        const CookBrushStreams streams = Cook();
+        ASSERT_TRUE(streams.Collision.has_value());
+        ASSERT_EQ(streams.Collision->size(), 1u);
+        for (const CookFace& face : streams.Collision->front().Faces)
+            EXPECT_EQ(face.Material.Path, kMetal) << "its four thin sides are not";
+        Scene.DestroyEntity(brush);
+    }
+}
+
 TEST_F(BrushCookSettingsTest, AHullRampsOverAStaircaseOfPieces)
 {
     ArrayModifier steps;

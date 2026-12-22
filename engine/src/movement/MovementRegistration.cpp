@@ -30,6 +30,7 @@
 #include <movement/MovementModeSystems.h>
 #include <movement/MovementTags.h>
 #include <movement/MovementTuningResolutionSystem.h>
+#include <movement/FootfallSystem.h>
 #include <movement/StrideCycleSystem.h>
 #include <movement/SwimLocomotion.h>
 #include <movement/MovementTuningSourceSerializer.h>
@@ -134,6 +135,8 @@ void RegisterMovementSystems(EngineSchedule& schedule, DataAssetCache& dataAsset
     schedule.Register<DilatedCharacterStepSystem>(schedule.Get<PhysicsStepSystem>());
     // After the motor, so a stride counts the ground the tick actually covered.
     schedule.Register<StrideCycleSystem>();
+    schedule.Register<FootfallSystem>();
+    schedule.After<FootfallSystem, StrideCycleSystem>();
 
     // Where each character stands in fluid comes first; its tags and the swim mode follow from it.
     schedule.After<ImmersionTagProjectionSystem, ImmersionSystem>();

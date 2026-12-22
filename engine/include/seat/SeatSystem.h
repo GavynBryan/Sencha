@@ -75,6 +75,9 @@ private:
                                  const Transform3f& beyond, const Transform3f& seat);
     // The aperture the vehicle came out of this tick.
     [[nodiscard]] std::optional<LocalCollisionKey> CameOutOf(EntityId host) const;
+    // Takes the occupant through every link between it and its seat, which its host may have moved through one more.
+    [[nodiscard]] bool TakeToSeat(World& world, Sitting& sitting, const std::optional<LocalCollisionKey>& hostEntered,
+                                  const std::optional<LocalCollisionKey>& opening, const Vec3d& place);
     [[nodiscard]] bool TakeThrough(World& world, Sitting& sitting, const LocalCollisionKey& entered, LinkWay way,
                                    const Vec3d& to);
     void Place(World& world, Sitting& sitting, float dt);

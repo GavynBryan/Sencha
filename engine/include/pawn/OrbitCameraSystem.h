@@ -5,12 +5,12 @@
 #include <math/Vec.h>
 #include <math/geometry/3d/AimAngles.h>
 #include <math/geometry/3d/Transform3d.h>
-#include <zone/ResolvedLinks.h>
+#include <spatial/arm/SpringArm.h>
 
 #include <cstdint>
-#include <span>
 
 class EngineSchedule;
+class LocalCollisionSets;
 class Logger;
 class PhysicsWorld;
 class SystemOrder;
@@ -77,38 +77,32 @@ struct OrbitRighting
     Quatf TurnDrawn = Quatf::Identity();
 };
 
-// The camera `distance` behind `boom`, continued through the first linked aperture that the line
-// of sight from `sightStart` to it enters: on the far side, looking back through it. A leaned
-// boom starts from its upright pivot, as the carried one may still be behind the exit's plane.
-[[nodiscard]] Transform3f BoomCameraPose(const Transform3f& boom, float distance, std::span<const ResolvedLink> links,
-                                         const Vec3d& sightStart);
+// What `boom` asks of the arm that holds the camera `distance` behind it, reached from `sightStart`. A leaned boom is
+// reached from its upright pivot, as the carried one may still be behind the exit's plane. A line of sight, so it
+// passes either aperture of a link whichever way travellers may go.
+[[nodiscard]] SpringArmReach BoomReach(const Transform3f& boom, float distance, const Vec3d& sightStart);
 
-struct OrbitPlacement
-{
-    Transform3f Camera;
-    Vec3d UprightPivot;
-};
-
-// Where the orbit holds `camera` behind `body` as it is drawn `now`. After a crossing that tilts
-// world up, `righting` eases the boom from where the link carried it to upright.
-[[nodiscard]] OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbit,
-                                              OrbitRighting& righting, EntityId body, EntityId camera,
-                                              const CameraEffectClock& now);
+// How the orbit reaches back to `camera` from the upright pivot over `body` as it is drawn `now`. After a crossing that
+// tilts world up, `righting` eases the boom from where the link carried it to upright.
+[[nodiscard]] SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, OrbitRighting& righting,
+                                        EntityId body, EntityId camera, const CameraEffectClock& now);
 
 //=============================================================================
 // OrbitCameraSystem
 //
 // A third-person camera: a camera of the kit's own making orbits the body this
-// machine drives, turned by the look action (LookInputBinding), at a fixed boom
-// length. The body does not aim -- it faces where it runs -- so nothing here
-// reads a LookOrientation; the look action turns the camera and only the camera.
-// OrbitSteeringSystem steers in its frame.
+// machine drives, turned by the look action (LookInputBinding), at the end of a
+// boom that walls shorten. The body does not aim -- it faces where it runs -- so
+// nothing here reads a LookOrientation; the look action turns the camera and only
+// the camera. OrbitSteeringSystem steers in its frame.
 //=============================================================================
 struct OrbitCameraSystem
 {
     Logger* Log = nullptr;
-    // What holds the fluid the camera stays out of until the body is under; none in a game without physics.
+    // What the boom stops at, and the fluid the camera stays out of until the body is under. Null, there is
+    // no camera.
     const PhysicsWorld* Physics = nullptr;
+    const LocalCollisionSets* LocalCollision = nullptr;
 
     static void Order(SystemOrder& order);
     void FrameUpdate(FrameUpdateContext& ctx);
@@ -120,6 +114,7 @@ private:
     EntityId Body;
     EntityId Camera;
     OrbitRighting Righting;
+    SpringArm Arm;
 };
 
 // Registers the camera, given the physics world when the game has one.

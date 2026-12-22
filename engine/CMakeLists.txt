@@ -61,6 +61,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/MovementIntent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/components/CharacterCrouch.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/components/CharacterFacts.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/movement/components/Footfalls.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/components/CharacterMovement.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/components/MotionChannels.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/components/HeldMotion.h"
@@ -813,11 +814,16 @@ sencha_generate_component_metadata(sencha_engine
 )
 
 # The application shell's own content -- the default pause document and the
-# face it draws with. Defined only for a build from this source tree; an
-# installed build finds the same content beside its executable, and a
-# SENCHA_ENGINE_CONTENT override beats both. See EngineContentRoot().
-target_compile_definitions(sencha_engine PRIVATE
-    SENCHA_ENGINE_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+# face it draws with -- as this source tree has it. An installed build finds the
+# same content beside its executable, and a SENCHA_ENGINE_CONTENT override beats
+# both. In a header with one reader: a definition on the target would give every
+# engine file a different command in each source tree.
+file(CONFIGURE
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/assets/runtime/EngineContentDir.h"
+    CONTENT "#pragma once
+#define SENCHA_ENGINE_CONTENT_DIR \"@CMAKE_CURRENT_SOURCE_DIR@/assets\"
+"
+    @ONLY)
 
 # Cooked ahead of time and committed, because a shipping build has no cooker in
 # it: re-cook with `ctest -R CookEngineContent` after editing the sources.
@@ -1201,7 +1207,8 @@ endif()
 # Build identity for render captures: a measurement that cannot name the build
 # it came from cannot be compared against another one. Resolved at configure
 # time, so a capture taken after later commits reports the configured SHA;
-# reconfigure (or touch the cache) when that distinction matters.
+# reconfigure (or touch the cache) when that distinction matters. In a header
+# with one reader, or configuring after a commit would rebuild the engine.
 execute_process(
     COMMAND git -C ${CMAKE_SOURCE_DIR} rev-parse --short HEAD
     OUTPUT_VARIABLE SENCHA_BUILD_SHA_VALUE
@@ -1210,9 +1217,13 @@ execute_process(
 if(NOT SENCHA_BUILD_SHA_VALUE)
     set(SENCHA_BUILD_SHA_VALUE "unknown")
 endif()
-target_compile_definitions(sencha_engine PRIVATE
-    SENCHA_BUILD_SHA="${SENCHA_BUILD_SHA_VALUE}"
-    SENCHA_BUILD_TYPE="${CMAKE_BUILD_TYPE}")
+file(CONFIGURE
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/app/EngineBuildIdentity.h"
+    CONTENT "#pragma once
+#define SENCHA_BUILD_SHA \"@SENCHA_BUILD_SHA_VALUE@\"
+#define SENCHA_BUILD_TYPE \"@CMAKE_BUILD_TYPE@\"
+"
+    @ONLY)
 
 # ImGui exports itself through IMGUI_API, and Recast stays private to the engine.
 set(_exported_thirdparty)

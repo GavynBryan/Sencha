@@ -96,6 +96,33 @@ namespace linked_zones
         return link;
     }
 
+    inline void FinishResidency(RuntimeWorld& runtime)
+    {
+        runtime.FlushLifecycleRequests();
+        (void)runtime.BeginResidencyProcessing();
+        runtime.FinalizeResidencyProcessing();
+    }
+
+    inline void ImportPlayedZone(RuntimeWorld& runtime, const WorldComponentSchema& schema, ZoneId zone,
+                                 const EntityBuildPackage& package)
+    {
+        ZoneImportError error;
+        ASSERT_TRUE(ImportZonePackage(runtime, schema, zone, package, kPlayed, &error)) << error.Message;
+        FinishResidency(runtime);
+    }
+
+    inline void AuthorLinks(RuntimeWorld& runtime, const WorldComponentSchema& schema,
+                            std::initializer_list<WorldLink> links)
+    {
+        EntityBuildPackage package;
+        for (const WorldLink& link : links)
+            EXPECT_TRUE(package.AddComponent<WorldLink>(package.CreateEntity(), link));
+        ZoneImportError error;
+        ASSERT_TRUE(ImportPackageIntoPartition(runtime.Entities(), schema, package, PersistentStoragePartition,
+                                               ZoneStateScope{}, &error))
+            << error.Message;
+    }
+
     // A runtime world with zones imported and links authored in its persistent
     // partition; Resolve brings the World's ResolvedLinks up to date.
     struct LinkedZones
@@ -114,9 +141,7 @@ namespace linked_zones
 
         void Import(ZoneId zone, const EntityBuildPackage& package)
         {
-            ZoneImportError error;
-            ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, kPlayed, &error)) << error.Message;
-            FinishResidency();
+            ImportPlayedZone(Runtime, Schema, zone, package);
         }
 
         // Takes effect for links at the next Resolve.
@@ -126,23 +151,9 @@ namespace linked_zones
             FinishResidency();
         }
 
-        void FinishResidency()
-        {
-            Runtime.FlushLifecycleRequests();
-            (void)Runtime.BeginResidencyProcessing();
-            Runtime.FinalizeResidencyProcessing();
-        }
+        void FinishResidency() { linked_zones::FinishResidency(Runtime); }
 
-        void Author(std::initializer_list<WorldLink> links)
-        {
-            EntityBuildPackage package;
-            for (const WorldLink& link : links)
-                EXPECT_TRUE(package.AddComponent<WorldLink>(package.CreateEntity(), link));
-            ZoneImportError error;
-            ASSERT_TRUE(ImportPackageIntoPartition(Entities(), Schema, package, PersistentStoragePartition,
-                                                   ZoneStateScope{}, &error))
-                << error.Message;
-        }
+        void Author(std::initializer_list<WorldLink> links) { AuthorLinks(Runtime, Schema, links); }
 
         void Resolve()
         {

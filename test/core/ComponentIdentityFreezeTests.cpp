@@ -215,9 +215,9 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move sent
-// CharacterCrouch, so that a client replays its own.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x34F8DDDCF0DDB2E2ULL;
+// it is a deliberate act with a reason, never a side effect: the last move made
+// SupportState larger with facts that are not sent, as a component's size is hashed.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0x0EF8E9AD22AB90FCULL;
 
 struct EngineVocabulary
 {

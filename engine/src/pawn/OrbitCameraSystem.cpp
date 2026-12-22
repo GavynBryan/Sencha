@@ -32,6 +32,10 @@
 
 namespace
 {
+    // Keeps the near plane out of the wall the boom stops at.
+    constexpr float kEyeRadius = 0.2f;
+    constexpr float kBoomReturnTime = 0.15f;
+
     // What turned an aim in the relocations of `body` after `from`, up to `to`.
     Quatf RecordedAimTurn(const World& world, EntityId body, std::uint32_t from, std::uint32_t to)
     {
@@ -109,19 +113,24 @@ Transform3f LeanedBoom(const Vec3d& pivot, const AimAngles& upright, const BoomL
     return Transform3f{ pivot, rotation, Vec3d::One() };
 }
 
-Transform3f BoomCameraPose(const Transform3f& boom, float distance, std::span<const ResolvedLink> links,
-                           const Vec3d& sightStart)
+SpringArmReach BoomReach(const Transform3f& boom, float distance, const Vec3d& sightStart)
 {
-    const Vec3d end = boom.Position + boom.Rotation.RotateVector(Vec3d::Backward()) * distance;
-    // The boom is a line of sight, so it passes either aperture whichever way the link lets travellers go.
-    const std::optional<LinkContinuation> through = ContinueThroughLinks(links, sightStart, end, LinkEntry::Sight);
-    if (!through)
-        return Transform3f{ end, boom.Rotation, Vec3d::One() };
-    return Transform3f{ through->End, through->Mapping.Rotation * boom.Rotation, Vec3d::One() };
+    const Vec3d backward = boom.Rotation.RotateVector(Vec3d::Backward());
+    const Vec3d eye = boom.Position + backward * distance;
+    const Vec3d toEye = eye - sightStart;
+    const float length = toEye.Magnitude();
+    return { .Origin = sightStart,
+             .Direction = length > 0.0f ? toEye / length : backward,
+             .Length = length,
+             .Rotation = boom.Rotation,
+             .Shape = CollisionShape::MakeSphere(kEyeRadius),
+             .Filter = { .IncludeCharacters = false },
+             .Entry = LinkEntry::Sight,
+             .ReturnTime = kBoomReturnTime };
 }
 
-OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbit, OrbitRighting& righting,
-                                EntityId body, EntityId camera, const CameraEffectClock& now)
+SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, OrbitRighting& righting, EntityId body,
+                          EntityId camera, const CameraEffectClock& now)
 {
     // Where the body is drawn this frame, not where it last ticked: a camera
     // that followed the tick pose would step while the body it follows glides.
@@ -136,12 +145,11 @@ OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbi
                            .Serial = drawn.Serial,
                            .TurnDrawnLastFrame = righting.TurnDrawn },
                          RightingSecondsOf(world), now);
-    const ViewLean lean = righting.View.LeanFor(camera);
-    const std::span<const ResolvedLink> links = ActiveLinksOf(world);
+    const PoseLean lean = righting.View.LeanFor(camera);
     if (lean.IsSettled())
     {
         righting.TurnDrawn = Quatf::Identity();
-        return { BoomCameraPose(upright, orbit.Distance, links, uprightPivot), uprightPivot };
+        return BoomReach(upright, orbit.Distance, uprightPivot);
     }
     const PitchLimits limits{ orbit.MinPitch, orbit.MaxPitch };
     const ViewRighting::LeanBeingEased easing = righting.View.EasingFor(camera);
@@ -152,7 +160,7 @@ OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbi
     }
     const Transform3f boom = LeanedBoom(uprightPivot + lean.Offset, aim, righting.Read, easing.Left, limits);
     righting.TurnDrawn = upright.Rotation.Conjugate() * boom.Rotation;
-    return { BoomCameraPose(boom, orbit.Distance, links, uprightPivot), uprightPivot };
+    return BoomReach(boom, orbit.Distance, uprightPivot);
 }
 
 void OrbitCameraSystem::Order(SystemOrder& order)
@@ -162,6 +170,8 @@ void OrbitCameraSystem::Order(SystemOrder& order)
 
 void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
 {
+    if (Physics == nullptr)
+        return;
     World& world = ctx.Entities;
     OrbitCameraState* orbit = world.TryGetResource<OrbitCameraState>();
     if (orbit == nullptr)
@@ -181,11 +191,13 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
     FollowRelocations(*orbit, world, Body);
     const CameraEffectClock now = CameraEffectClock::At(ctx.Runtime.GetSimulationClock(), ctx.Presentation.Alpha);
     // The engine's presentation runs a righting for this camera too; with no parent it never leans there.
-    const OrbitPlacement placed = PlaceOrbitCamera(world, *orbit, Righting, Body, Camera, now);
-    transform->Value.Position = placed.Camera.Position;
-    transform->Value.Rotation = placed.Camera.Rotation;
-    if (Physics != nullptr)
-        KeepEyeClearOfFluid(world, PhysicsQueries(*Physics), Camera, placed.Camera.Position, placed.UprightPivot);
+    const SpringArmReach reach = OrbitReach(world, *orbit, Righting, Body, Camera, now);
+    const PhysicsQueries queries(*Physics);
+    const SpringArmEnd eye =
+        Arm.Extend(queries, ActiveLinksOf(world), LocalCollision, reach, static_cast<float>(ctx.WallDeltaSeconds));
+    transform->Value.Position = eye.Position;
+    transform->Value.Rotation = eye.Rotation;
+    KeepEyeClearOfFluid(world, queries, Camera, eye.Position, reach.Origin);
 }
 
 // The look action on the presentation clock: the orbit turns at the rate
@@ -204,6 +216,7 @@ void OrbitCameraSystem::TurnOrbit(const World& world, OrbitCameraState& orbit)
 void OrbitCameraSystem::Follow(World& world, EntityId subject)
 {
     Body = subject;
+    Arm.Reset();
     if (!Camera.IsValid() && Body.IsValid())
     {
         // The kit's own camera, in the persistent partition so it outlives
@@ -224,7 +237,10 @@ OrbitCameraSystem& RegisterOrbitCamera(EngineSchedule& schedule, Logger& log)
 {
     OrbitCameraSystem& camera = schedule.Register<OrbitCameraSystem>();
     camera.Log = &log;
-    if (const PhysicsStepSystem* physics = schedule.Get<PhysicsStepSystem>())
+    if (PhysicsStepSystem* physics = schedule.Get<PhysicsStepSystem>())
+    {
         camera.Physics = &physics->GetSimulation();
+        camera.LocalCollision = physics->GetCharacterMovers().LocalCollision();
+    }
     return camera;
 }

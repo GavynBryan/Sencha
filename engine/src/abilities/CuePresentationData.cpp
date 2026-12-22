@@ -83,6 +83,41 @@ bool Bindings(const JsonValue& cue, std::string_view list, std::string_view kind
     return ok;
 }
 
+bool SurfaceRows(const JsonValue& cue, const std::string& key, std::vector<CueSurfaceRow>& out,
+                 std::vector<AssetRef>& dependencies, std::vector<std::string>& errors)
+{
+    const JsonValue* rows = cue.Find("by_surface");
+    if (rows == nullptr)
+        return true;
+    if (!rows->IsArray())
+    {
+        errors.push_back(std::format("{}.by_surface: a list", key));
+        return false;
+    }
+    bool ok = true;
+    for (std::size_t i = 0; i < rows->AsArray().size(); ++i)
+    {
+        const JsonValue& row = rows->AsArray()[i];
+        const std::string rowKey = std::format("{}.by_surface[{}]", key, i);
+        const JsonValue* surface = row.IsObject() ? row.Find("surface") : nullptr;
+        if (!row.IsObject() || (surface != nullptr && !surface->IsString()))
+        {
+            errors.push_back(std::format("{}: an object whose surface is a tag", rowKey));
+            ok = false;
+            continue;
+        }
+        if (!out.empty() && out.back().Surface.empty())
+        {
+            errors.push_back(std::format("{}: never reached, as the row before it names no surface", rowKey));
+            return false;
+        }
+        CueSurfaceRow& read = out.emplace_back();
+        read.Surface = Text(row, "surface");
+        ok = Bindings(row, "once", "verb", rowKey, read.Once, dependencies, errors) && ok;
+    }
+    return ok;
+}
+
 DataFieldSchema Field(DataFieldKind kind, std::string key, std::string label, std::string summary = {})
 {
     DataFieldSchema field = MakeDataField(kind, std::move(key), std::move(label), std::move(summary));
@@ -94,12 +129,21 @@ DataSchema MakeSchema()
 {
     DataFieldSchema cue = MakeDataField(DataFieldKind::Record, "cue", "Cue");
     cue.Children.push_back(MakeDataField(DataFieldKind::StableKey, "key", "Key"));
-    cue.Children.push_back(MakeDataField(DataFieldKind::GameplayTag, "cue", "Cue", "The cue an ability makes."));
+    cue.Children.push_back(MakeDataField(DataFieldKind::GameplayTag, "cue", "Cue", "The cue this presents."));
     DataFieldSchema once = Field(DataFieldKind::Array, "once", "Once", "Cosmetic verbs run for each occurrence.");
     once.Children.push_back(Field(DataFieldKind::Record, "verb", "Verb"));
+    DataFieldSchema surfaceRow = Field(DataFieldKind::Record, "row", "Surface");
+    surfaceRow.Children.push_back(Field(DataFieldKind::GameplayTag, "surface", "Surface",
+                                        "What was struck or stepped on. Empty is any other surface, and comes last."));
+    surfaceRow.Children.push_back(once);
+    DataFieldSchema bySurface = Field(DataFieldKind::Array, "by_surface", "By surface",
+                                      "The first row that answers to the surface runs, besides Once.");
+    bySurface.Editor.TitleKey = "surface";
+    bySurface.Children.push_back(std::move(surfaceRow));
     DataFieldSchema sustain = Field(DataFieldKind::Array, "sustain", "Sustained", "Cosmetic leases held while a phase presents it.");
     sustain.Children.push_back(Field(DataFieldKind::Record, "lease", "Lease"));
     cue.Children.push_back(std::move(once));
+    cue.Children.push_back(std::move(bySurface));
     cue.Children.push_back(std::move(sustain));
     DataFieldSchema cues = MakeDataField(DataFieldKind::Array, "cues", "Cues");
     cues.Editor.TitleKey = "cue";
@@ -108,7 +152,7 @@ DataSchema MakeSchema()
     DataSchema schema;
     schema.TypeName = std::string(kCuePresentationType);
     schema.DisplayName = "Cue presentation";
-    schema.Description = "How each cue an ability makes is presented: sounds, reactions, and whatever a game registers.";
+    schema.Description = "How each cue is presented: sounds, reactions, and whatever a game registers.";
     schema.AllowUnknownFields = true;
     schema.Root.Kind = DataFieldKind::Record;
     schema.Root.Children = { std::move(cues) };
@@ -147,6 +191,7 @@ bool CompileCuePresentation(const JsonValue& data, CuePresentationDeclaration& o
             continue;
         }
         (void)Bindings(cue, "once", "verb", entry.Key, entry.Once, dependencies, errors);
+        (void)SurfaceRows(cue, entry.Key, entry.BySurface, dependencies, errors);
         (void)Bindings(cue, "sustain", "lease", entry.Key, entry.Sustain, dependencies, errors);
         out.Entries.push_back(std::move(entry));
     }
