@@ -659,7 +659,8 @@ TEST(FloorOpening, GroundSnapAndStairsStayOnNearAnUprightDoorway)
 
 namespace
 {
-    // An opening in a floor under one in the ceiling over it, which feeds it: a fall goes round.
+    // An opening in a floor under one in the ceiling over it, which feeds it: a fall goes round, straight down
+    // and unturned as in Loss Function's playground, so a stick held one way steers one way throughout.
     struct EndlessFall : LinkCrossingHost
     {
         static constexpr float kHalf = 0.9f;
@@ -671,12 +672,20 @@ namespace
             (void)AddStaticBox(Physics, Vec3d(8.0f, 0.25f, 8.0f), Vec3d(0.0f, height + 0.25f, 0.0f));
             const Vec2d mouth{ kHalf, kHalf };
             Import(kRoom, ApertureLying(kRoomAperture, Vec3d::Zero(), 90.0f, mouth));
-            Import(kHall, ApertureLying(kHallAperture, Vec3d{ 0.0f, height, 0.0f }, -90.0f, mouth));
+            const Quatf facingDown = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(180.0f))
+                * Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(-90.0f));
+            Import(kHall, ApertureFacing(kHallAperture, Vec3d{ 0.0f, height, 0.0f }, facingDown, mouth));
             EntityBuildPackage links;
             EXPECT_TRUE(links.AddComponent<WorldLink>(
                 links.CreateEntity(), LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture)));
             ImportLinks(links);
             Movers.RecordSweeps(true);
+            const ResolvedLink* door = Runtime.Entities().GetResource<ResolvedLinks>().Find(kDoor);
+            EXPECT_TRUE(door != nullptr);
+            if (door == nullptr)
+                return;
+            for (const Vec3d& axis : { Vec3d::Right(), Vec3d::Forward() })
+                EXPECT_LT((door->AToB.Rotation.RotateVector(axis) - axis).Magnitude(), 1e-4f) << "unturned";
         }
 
         EntityId Falling(const Vec3d& centre, float speed)

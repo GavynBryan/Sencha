@@ -28,23 +28,18 @@ namespace
     {
         ArmScene() { Build(); }
 
+        // With a thin wall across the hall whose near face is `metres` out from its door, there before the
+        // sets are built, which copy it.
+        explicit ArmScene(float metres)
+        {
+            (void)Box(kPost, Vec3d(40.0f - metres - 0.05f, 0.0f, 0.0f), Vec3d(0.05f, 2.0f, 2.0f));
+            Build();
+        }
+
         SpringArmEnd Extend(const SpringArmReach& reach, float seconds = kFrame)
         {
             return Arm.Extend(PhysicsQueries(Physics), Links, &Sets, reach, seconds);
         }
-
-        // A thin wall across the hall whose near face is `metres` out from its door.
-        PhysicsBodyId WallPastTheExit(float metres)
-        {
-            return Box(kPost, Place(metres), Vec3d(0.05f, 2.0f, 2.0f));
-        }
-
-        void MoveWallPastTheExit(PhysicsBodyId wall, float metres)
-        {
-            Physics.SetBodyTransform(wall, Place(metres), Quatf::Identity());
-        }
-
-        static Vec3d Place(float metres) { return Vec3d(40.0f - metres - 0.05f, 0.0f, 0.0f); }
 
         SpringArm Arm;
     };
@@ -172,13 +167,14 @@ TEST(SpringArm, ComingBackOutItGoesThroughTheLinkWithoutAJump)
 
 TEST(SpringArm, WithAWallCloseBehindTheExitItStaysInFrontOfTheAperture)
 {
-    ArmScene scene;
-    const PhysicsBodyId wall = scene.WallPastTheExit(kBall);
     const SpringArmReach reach = Ball(Vec3d(0.0f, 0.0f, -2.0f), kIntoTheRoomDoor, 5.0f);
+    SpringArm arm;
     for (const float room : { -0.1f, -0.005f, 0.0f, 0.005f, -0.002f, 0.008f, 0.001f })
     {
-        scene.MoveWallPastTheExit(wall, kBall + room);
+        ArmScene scene(kBall + room);
+        scene.Arm = arm;
         const SpringArmEnd end = scene.Extend(reach);
+        arm = scene.Arm;
         EXPECT_FALSE(end.Through.has_value()) << room;
         EXPECT_LE(end.Position.Z, 0.0f) << room;
         EXPECT_GT(end.Position.Z, -0.12f) << room;
@@ -187,17 +183,21 @@ TEST(SpringArm, WithAWallCloseBehindTheExitItStaysInFrontOfTheAperture)
 
 TEST(SpringArm, OnceThroughItDoesNotGoBackForAsLittleAsKeptItOut)
 {
-    ArmScene scene;
-    const PhysicsBodyId wall = scene.WallPastTheExit(kBall + 0.05f);
     const SpringArmReach reach = Ball(Vec3d(0.0f, 0.0f, -2.0f), kIntoTheRoomDoor, 5.0f);
-    ASSERT_TRUE(scene.Extend(reach).Through.has_value());
+    SpringArm arm;
+    {
+        ArmScene scene(kBall + 0.05f);
+        ASSERT_TRUE(arm.Extend(PhysicsQueries(scene.Physics), scene.Links, &scene.Sets, reach, kFrame).Through);
+    }
     for (const float room : { 0.005f, 0.008f, 0.003f })
     {
-        scene.MoveWallPastTheExit(wall, kBall + room);
-        EXPECT_TRUE(scene.Extend(reach).Through.has_value()) << room;
+        ArmScene scene(kBall + room);
+        EXPECT_TRUE(arm.Extend(PhysicsQueries(scene.Physics), scene.Links, &scene.Sets, reach, kFrame).Through)
+            << room;
     }
-    scene.MoveWallPastTheExit(wall, kBall - 0.05f);
-    EXPECT_FALSE(scene.Extend(reach).Through.has_value()) << "no room at all";
+    ArmScene scene(kBall - 0.05f);
+    EXPECT_FALSE(arm.Extend(PhysicsQueries(scene.Physics), scene.Links, &scene.Sets, reach, kFrame).Through)
+        << "no room at all";
 }
 
 TEST(SpringArm, ALineOfSightPassesAnEndThatLetsNoTravellerIn)

@@ -213,8 +213,9 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
 
 // The wire contract: two builds refuse each other unless these agree. Moving
 // it is a deliberate act with a reason, never a side effect: the last move sent
-// CharacterCrouch, so that a client replays its own.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x34F8DDDCF0DDB2E2ULL;
+// LinkCrossing::FellThrough, so that a client's replay is caught on a rim as the
+// authority's is.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0xB5C08FBB3FACD720ULL;
 
 struct EngineVocabulary
 {
