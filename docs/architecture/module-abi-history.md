@@ -3511,6 +3511,14 @@ save or wire format changes.
 
 ## v172
 
+**A sound has a start and an end.** A `SoundVariation` gains `start` and `end` clips, and `SoundDefinition` gains
+`actor_time`; all three may be left out, so sounds already written read as before. `PlayParams` gains `Start` and `End`.
+`AudioService` and `SoundPlayer` gain `LetGo`, which plays the end clip, or fades out without one. Ending an `audio.loop`
+lease and turning off an `AudioSource` now let go of the sound where they stopped it. `AudioService::SetGainAndPan` is
+`SetGainPanAndPitch`. No save, scene, wire or cooked format changes.
+
+## v173
+
 A pass that draws through one vertex and fragment shader sets them up in one place.
 `graphics/vulkan/ShaderPairPipeline.h` is new: the shader pair, the cached pipeline layout over one push block,
 and `Build`, which makes a pipeline from a pass's state and attachment formats. `BufferlessPass`, `ParticlePass`,

@@ -34,7 +34,7 @@ which is the game's mix.
 At most 64 sounds are heard at once (`AudioService::kMostSoundsHeard`), besides those fading out. Past that, the least important go
 silent: lowest priority first, then quietest. A silent sound keeps its place in time, and is heard
 again from where it would have been at the first `Tick` with room. A sound below a thousandth of full
-level, muted or paused takes none of the 64, whatever its priority.
+level, muted, paused or at pitch 0 takes none of the 64, whatever its priority.
 
 A sound already being heard counts as a quarter louder than it is, so two of nearly the same
 loudness do not swap every frame. The log says when sounds start being crowded out and, once none
@@ -52,7 +52,7 @@ includes audio.
 | --- | --- |
 | Active, looping | Plays while its zone is active. Leaving stops it, and returning starts it afresh. |
 | Active, not looping | Plays once in the component's life. Returning does not play it again. If it is refused at that moment, it is never heard: its bus is full, or its sound is limited (`shortest_gap`, `most_at_once`). |
-| `play_on_active` off | Silent until something turns it on. |
+| `play_on_active` off | Silent until something turns it on. Turned off again, it plays its end clip, or fades out without one. |
 | Its sound names a bus that is not there | Silent. The log says so once, and how many were refused when it stops. |
 | Its sound has a falloff | Comes from where the entity is, and follows it. |
 

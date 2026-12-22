@@ -26,7 +26,7 @@ namespace
     {
         const std::optional<std::uint32_t> voice = mixer.FindFreeVoice(among);
         if (voice)
-            mixer.Start(*voice, std::move(clip), looping, {});
+            mixer.Start(*voice, { .Body = std::move(clip), .Looping = looping }, {});
         return voice;
     }
 
@@ -128,6 +128,40 @@ TEST(ThreadedMixer, SettingsAndPauseReachASoundAlreadyPlaying)
     EXPECT_GT(Render(mixer, 1000), 0.05f);
 }
 
+TEST(ThreadedMixer, ALoopLetGoPlaysItsEndAndTheNextSoundOnThatVoiceDoesNot)
+{
+    ThreadedMixer mixer(1);
+    const std::shared_ptr<const AudioClip> end = Steady(1000);
+    mixer.Start(0, { .Body = Steady(100), .End = end, .Looping = true }, {});
+    (void)Render(mixer, 480);
+    mixer.LetGo(0);
+    (void)Render(mixer, 480);
+    mixer.ReleaseFinishedClips();
+    EXPECT_FALSE(mixer.HasEnded(0));
+    EXPECT_GT(end.use_count(), 1) << "it is still being read";
+    (void)Render(mixer, 480);
+    EXPECT_FALSE(mixer.HasEnded(0)) << "asked for in every block, it still began once";
+    (void)Render(mixer, 480);
+    EXPECT_TRUE(mixer.HasEnded(0));
+    mixer.Stop(0);
+    mixer.ReleaseFinishedClips();
+    EXPECT_EQ(end.use_count(), 1);
+
+    mixer.Start(0, { .Body = Steady(100), .Looping = true }, {});
+    (void)Render(mixer, 4800);
+    EXPECT_FALSE(mixer.HasEnded(0)) << "it was not let go";
+}
+
+TEST(ThreadedMixer, ALoopLetGoBeforeTheDeviceSawItPlaysItsEnd)
+{
+    ThreadedMixer mixer(1);
+    mixer.Start(0, { .Body = Steady(100), .End = Steady(1000), .Looping = true }, {});
+    mixer.LetGo(0);
+    EXPECT_GT(Render(mixer, 960), 0.1f);
+    (void)Render(mixer, 41);
+    EXPECT_TRUE(mixer.HasEnded(0));
+}
+
 TEST(ThreadedMixer, TwoThreadsSharingItLeaveNoVoiceBehind)
 {
     constexpr std::uint32_t kVoices = 8;
@@ -142,8 +176,11 @@ TEST(ThreadedMixer, TwoThreadsSharingItLeaveNoVoiceBehind)
     std::uint32_t started = 0;
     while (started < 2000)
     {
-        if (const auto voice = StartOn(mixer, { 0, kVoices }, Steady(100 + started % 400), started % 3 == 0))
+        if (const auto voice = mixer.FindFreeVoice({ 0, kVoices }))
         {
+            mixer.Start(*voice, { .Body = Steady(100 + started % 400), .End = Steady(50), .Looping = started % 3 == 0 }, {});
+            if (started % 5 == 0)
+                mixer.LetGo(*voice);
             held.push_back(*voice);
             ++started;
         }

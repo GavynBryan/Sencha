@@ -34,6 +34,17 @@ namespace
                  .ChannelCount = channels };
     }
 
+    SoundClips Once(const AudioClip& clip) { return { .Body = &clip }; }
+    SoundClips Looped(const AudioClip& clip) { return { .Body = &clip, .Looping = true }; }
+
+    AudioClip Part(const AudioClip& whole, std::size_t from, std::size_t to)
+    {
+        AudioClip part = whole;
+        part.Samples.assign(whole.Samples.begin() + static_cast<std::ptrdiff_t>(from),
+                            whole.Samples.begin() + static_cast<std::ptrdiff_t>(to));
+        return part;
+    }
+
     std::vector<float> RenderFrames(AudioMixer& mixer, std::size_t frames)
     {
         std::vector<float> stereo(frames * 2);
@@ -79,7 +90,7 @@ TEST(AudioMixer, PanMovesASoundAcrossWithoutChangingHowLoudItIs)
     for (const float pan : { -1.0f, -0.4f, 0.0f, 0.7f, 1.0f })
     {
         AudioMixer mixer(1);
-        ASSERT_TRUE(mixer.Start(0, clip, false, { .Pan = pan }));
+        ASSERT_TRUE(mixer.Start(0, Once(clip), { .Pan = pan }));
         const std::vector<float> mix = RenderFrames(mixer, 4800);
         const float left = Loudness(Side(mix, 0));
         const float right = Loudness(Side(mix, 1));
@@ -93,7 +104,7 @@ TEST(AudioMixer, AStereoClipInTheMiddleComesOutAsItIs)
 {
     AudioMixer mixer(1);
     const AudioClip clip = Constant(kRate, 0.25f, 2);
-    ASSERT_TRUE(mixer.Start(0, clip, false, {}));
+    ASSERT_TRUE(mixer.Start(0, Once(clip), {}));
     const std::vector<float> mix = RenderFrames(mixer, 512);
     EXPECT_NEAR(Side(mix, 0).back(), 0.25f, 1e-4f);
     EXPECT_NEAR(Side(mix, 1).back(), 0.25f, 1e-4f);
@@ -104,7 +115,7 @@ TEST(AudioMixer, AClipOfAnotherRateLastsAsLongAndPitchShortensIt)
     const AudioClip second = Tone(440.0f, 44100, 0.5f, 44100);
     const auto framesUntilDone = [&](float pitch) {
         AudioMixer mixer(1);
-        EXPECT_TRUE(mixer.Start(0, second, false, { .Pitch = pitch }));
+        EXPECT_TRUE(mixer.Start(0, Once(second), { .Pitch = pitch }));
         std::uint32_t frames = 0;
         for (; mixer.IsSounding(0) && frames < 3 * kRate; frames += 48)
             (void)RenderFrames(mixer, 48);
@@ -119,7 +130,7 @@ TEST(AudioMixer, ASoundAtPitchZeroStandsStillUntilStopped)
 {
     AudioMixer mixer(1);
     const AudioClip clip = Tone(440.0f, 100, 0.5f);
-    ASSERT_TRUE(mixer.Start(0, clip, false, { .Pitch = 0.0f }));
+    ASSERT_TRUE(mixer.Start(0, Once(clip), { .Pitch = 0.0f }));
     (void)RenderFrames(mixer, kRate);
     EXPECT_TRUE(mixer.IsSounding(0));
     mixer.Stop(0);
@@ -134,7 +145,7 @@ TEST(AudioMixer, ALoopHasNoSeam)
     for (const float pitch : { 1.0f, 0.77f, 1.31f })
     {
         AudioMixer mixer(1);
-        ASSERT_TRUE(mixer.Start(0, clip, true, { .Pan = -1.0f, .Pitch = pitch }));
+        ASSERT_TRUE(mixer.Start(0, Looped(clip), { .Pan = -1.0f, .Pitch = pitch }));
         const float steepest = 0.5f * 2.0f * std::numbers::pi_v<float> * 480.0f * pitch / kRate;
         EXPECT_LT(LargestStep(Side(RenderFrames(mixer, 12000), 0)), steepest * 1.05f) << pitch;
         EXPECT_TRUE(mixer.IsSounding(0));
@@ -146,7 +157,7 @@ TEST(AudioMixer, StoppingPausingAndTurningDownNeverClick)
     const AudioClip clip = Constant(kRate, 0.5f);
     const auto largestStepAcross = [&](auto&& change) {
         AudioMixer mixer(1);
-        EXPECT_TRUE(mixer.Start(0, clip, true, { .Pan = -1.0f }));
+        EXPECT_TRUE(mixer.Start(0, Looped(clip), { .Pan = -1.0f }));
         std::vector<float> mix = RenderFrames(mixer, 1000);
         change(mixer);
         const std::vector<float> after = RenderFrames(mixer, 1000);
@@ -163,7 +174,7 @@ TEST(AudioMixer, AStoppedVoiceIsFreeWithinItsFadeAndAPausedOneIsNot)
 {
     AudioMixer mixer(1);
     const AudioClip clip = Tone(440.0f, 2400, 0.5f);
-    ASSERT_TRUE(mixer.Start(0, clip, false, {}));
+    ASSERT_TRUE(mixer.Start(0, Once(clip), {}));
     (void)RenderFrames(mixer, 1000);
     mixer.SetPaused(0, true);
     (void)RenderFrames(mixer, 10 * kRate);
@@ -171,12 +182,12 @@ TEST(AudioMixer, AStoppedVoiceIsFreeWithinItsFadeAndAPausedOneIsNot)
     mixer.SetPaused(0, false);
     (void)RenderFrames(mixer, 1000);
     EXPECT_TRUE(mixer.IsSounding(0)) << "no time passed for it while paused";
-    EXPECT_FALSE(mixer.Start(0, clip, false, {})) << "the voice is taken";
+    EXPECT_FALSE(mixer.Start(0, Once(clip), {})) << "the voice is taken";
 
     mixer.Stop(0);
     (void)RenderFrames(mixer, kRate / 100);
     EXPECT_FALSE(mixer.IsSounding(0));
-    EXPECT_TRUE(mixer.Start(0, clip, false, {}));
+    EXPECT_TRUE(mixer.Start(0, Once(clip), {}));
 }
 
 TEST(AudioMixer, APausedSoundGoesOnWhereItLeftOff)
@@ -186,7 +197,7 @@ TEST(AudioMixer, APausedSoundGoesOnWhereItLeftOff)
     for (int frame = 0; frame < 10000; ++frame)
         climbing.Samples.push_back(static_cast<std::int16_t>(frame));
     AudioMixer mixer(1);
-    ASSERT_TRUE(mixer.Start(0, climbing, false, { .Pan = -1.0f }));
+    ASSERT_TRUE(mixer.Start(0, Once(climbing), { .Pan = -1.0f }));
     (void)RenderFrames(mixer, 5000);
     mixer.SetPaused(0, true);
     (void)RenderFrames(mixer, kRate);
@@ -201,8 +212,8 @@ TEST(AudioMixer, SettingsThatAreNotNumbersDoNotSpoilTheMix)
     constexpr float kEndless = std::numeric_limits<float>::infinity();
     const AudioClip clip = Tone(440.0f, 4800, 0.5f);
     AudioMixer mixer(2);
-    ASSERT_TRUE(mixer.Start(0, clip, true, { .LowPassHz = 500.0f }));
-    ASSERT_TRUE(mixer.Start(1, clip, true, {}));
+    ASSERT_TRUE(mixer.Start(0, Looped(clip), { .LowPassHz = 500.0f }));
+    ASSERT_TRUE(mixer.Start(1, Looped(clip), {}));
     mixer.Set(0, { .Gain = kNone, .Pan = kNone, .Pitch = kNone, .LowPassHz = kNone });
     (void)RenderFrames(mixer, 1000);
     mixer.Set(0, { .Gain = kEndless, .Pan = kEndless, .Pitch = kEndless, .LowPassHz = kEndless });
@@ -213,10 +224,11 @@ TEST(AudioMixer, SettingsThatAreNotNumbersDoNotSpoilTheMix)
 
 TEST(AudioMixer, AVoiceItDoesNotHaveIsRefused)
 {
+    const AudioClip threeChannels = Constant(100, 0.5f, 3);
     AudioMixer mixer(1);
     const AudioClip clip = Constant(100, 0.5f);
-    EXPECT_FALSE(mixer.Start(1, clip, false, {}));
-    EXPECT_FALSE(mixer.Start(0, Constant(100, 0.5f, 3), false, {}));
+    EXPECT_FALSE(mixer.Start(1, Once(clip), {}));
+    EXPECT_FALSE(mixer.Start(0, Once(threeChannels), {}));
     mixer.Set(1, {});
     mixer.Stop(1);
     EXPECT_FALSE(mixer.IsSounding(1));
@@ -226,7 +238,7 @@ TEST(AudioMixer, AVoiceStoppedWhilePausedIsFreed)
 {
     AudioMixer mixer(1);
     const AudioClip clip = Constant(kRate, 0.5f);
-    ASSERT_TRUE(mixer.Start(0, clip, true, {}));
+    ASSERT_TRUE(mixer.Start(0, Looped(clip), {}));
     mixer.SetPaused(0, true);
     (void)RenderFrames(mixer, 1000);
     mixer.Stop(0);
@@ -239,7 +251,7 @@ TEST(AudioMixer, ALowPassDullsHighSoundAndKeepsLow)
     const auto loudnessOf = [](float hertz, float cutoff) {
         AudioMixer mixer(1);
         const AudioClip clip = Tone(hertz, kRate, 0.5f);
-        EXPECT_TRUE(mixer.Start(0, clip, true, { .LowPassHz = cutoff }));
+        EXPECT_TRUE(mixer.Start(0, Looped(clip), { .LowPassHz = cutoff }));
         return Loudness(Side(RenderFrames(mixer, kRate), 0));
     };
     EXPECT_NEAR(loudnessOf(100.0f, 1000.0f) / loudnessOf(100.0f, kUnfilteredHz), 1.0f, 0.02f);
@@ -253,7 +265,7 @@ TEST(AudioMixer, EveryVoiceAtFullStaysUnderTheCeiling)
     AudioMixer mixer(64);
     const AudioClip clip = Tone(220.0f, kRate, 1.0f);
     for (std::uint32_t voice = 0; voice < 64; ++voice)
-        ASSERT_TRUE(mixer.Start(voice, clip, true, {}));
+        ASSERT_TRUE(mixer.Start(voice, Looped(clip), {}));
     const std::vector<float> mix = RenderFrames(mixer, kRate / 2);
     for (const float sample : mix)
         ASSERT_LE(std::abs(sample), PeakLimiter::kCeiling);
@@ -282,7 +294,7 @@ TEST(AudioMixer, AnAbsurdGainIsHeldAndStaysFinite)
     AudioMixer mixer(2);
     const AudioClip clip = Tone(440.0f, 4800, 1.0f);
     for (std::uint32_t voice = 0; voice < 2; ++voice)
-        ASSERT_TRUE(mixer.Start(voice, clip, true, { .Gain = std::numeric_limits<float>::max() }));
+        ASSERT_TRUE(mixer.Start(voice, Looped(clip), { .Gain = std::numeric_limits<float>::max() }));
     for (const float sample : RenderFrames(mixer, 4800))
         ASSERT_LE(std::abs(sample), PeakLimiter::kCeiling);
 }
@@ -295,7 +307,7 @@ TEST(AudioMixer, EachSideOfAStereoClipIsDulledByItself)
     for (std::size_t frame = 0; frame < kRate; ++frame)
         both.Samples.insert(both.Samples.end(), { high.Samples[frame], low.Samples[frame] });
     AudioMixer mixer(1);
-    ASSERT_TRUE(mixer.Start(0, both, true, { .LowPassHz = 1000.0f }));
+    ASSERT_TRUE(mixer.Start(0, Looped(both), { .LowPassHz = 1000.0f }));
     const std::vector<float> mix = RenderFrames(mixer, kRate);
     EXPECT_LT(Loudness(Side(mix, 0)), 0.01f);
     EXPECT_GT(Loudness(Side(mix, 1)), 0.3f);
@@ -305,7 +317,7 @@ TEST(AudioMixer, RenderingNothingChangesNothing)
 {
     AudioMixer mixer(1);
     const AudioClip clip = Constant(100, 0.5f);
-    ASSERT_TRUE(mixer.Start(0, clip, false, {}));
+    ASSERT_TRUE(mixer.Start(0, Once(clip), {}));
     mixer.Render({});
     EXPECT_TRUE(mixer.IsSounding(0));
 }
@@ -315,8 +327,8 @@ TEST(AudioMixer, HowTheDeviceCutsTheStreamUpChangesNothing)
     const AudioClip tone = Tone(440.0f, 3000, 0.9f, 44100);
     const auto renderIn = [&](std::size_t block) {
         AudioMixer mixer(2);
-        EXPECT_TRUE(mixer.Start(0, tone, true, { .Pitch = 1.3f }));
-        EXPECT_TRUE(mixer.Start(1, tone, false, { .Pan = 0.5f }));
+        EXPECT_TRUE(mixer.Start(0, Looped(tone), { .Pitch = 1.3f }));
+        EXPECT_TRUE(mixer.Start(1, Once(tone), { .Pan = 0.5f }));
         std::vector<float> mix;
         for (std::size_t done = 0; done < 9600; done += block)
         {
@@ -339,7 +351,7 @@ TEST(AudioMixer, ASilentVoiceComesBackWhereItWouldHaveBeen)
     // The silent stretch is longer than the clip, so a loop wraps while nobody hears it.
     const auto lastSample = [&](float gainAtStart, float gainInTheMiddle) {
         AudioMixer mixer(1);
-        EXPECT_TRUE(mixer.Start(0, climbing, true, { .Gain = gainAtStart, .Pan = -1.0f, .Pitch = 1.1f }));
+        EXPECT_TRUE(mixer.Start(0, Looped(climbing), { .Gain = gainAtStart, .Pan = -1.0f, .Pitch = 1.1f }));
         (void)RenderFrames(mixer, 2000);
         mixer.Set(0, { .Gain = gainInTheMiddle, .Pan = -1.0f, .Pitch = 1.1f });
         const std::vector<float> middle = RenderFrames(mixer, 8000);
@@ -361,7 +373,7 @@ TEST(AudioMixer, AVoicePausedWhileSilentKeepsItsPlace)
 
     const auto lastSample = [&](std::size_t framesPaused) {
         AudioMixer mixer(1);
-        EXPECT_TRUE(mixer.Start(0, climbing, false, { .Gain = 0.0f, .Pan = -1.0f }));
+        EXPECT_TRUE(mixer.Start(0, Once(climbing), { .Gain = 0.0f, .Pan = -1.0f }));
         (void)RenderFrames(mixer, 2000);
         mixer.SetPaused(0, true);
         (void)RenderFrames(mixer, framesPaused);
@@ -378,7 +390,7 @@ TEST(AudioMixer, ASilentVoiceStillEndsStopsAndPausesOnTime)
     AudioMixer mixer(3);
     const AudioClip clip = Constant(1000, 0.5f);
     for (std::uint32_t voice = 0; voice < 3; ++voice)
-        ASSERT_TRUE(mixer.Start(voice, clip, false, { .Gain = 0.0f }));
+        ASSERT_TRUE(mixer.Start(voice, Once(clip), { .Gain = 0.0f }));
     mixer.Stop(1);
     mixer.SetPaused(2, true);
     (void)RenderFrames(mixer, 999);
@@ -387,4 +399,141 @@ TEST(AudioMixer, ASilentVoiceStillEndsStopsAndPausesOnTime)
     (void)RenderFrames(mixer, 1);
     EXPECT_FALSE(mixer.IsSounding(0)) << "it ends when it would have ended aloud";
     EXPECT_TRUE(mixer.IsSounding(2)) << "a paused sound waits";
+}
+
+TEST(AudioMixer, ARecordingCutInThreePlaysAsTheWhole)
+{
+    const AudioClip whole = Tone(440.0f, 6000, 0.5f, 44100);
+    const AudioClip start = Part(whole, 0, 1000);
+    const AudioClip body = Part(whole, 1000, 3500);
+    const AudioClip end = Part(whole, 3500, 6000);
+    const auto render = [](const SoundClips& clips) {
+        AudioMixer mixer(1);
+        EXPECT_TRUE(mixer.Start(0, clips, { .Pitch = 1.1f }));
+        return RenderFrames(mixer, 8000);
+    };
+    EXPECT_EQ(render({ .Start = &start, .Body = &body, .End = &end }), render(Once(whole)));
+}
+
+TEST(AudioMixer, AStartRunsIntoItsLoopAndIsNotHeardAgain)
+{
+    const AudioClip whole = Tone(480.0f, 4800, 0.5f);
+    const AudioClip start = Part(whole, 0, 1050);
+    const AudioClip body = Part(whole, 1050, 1150); // one whole turn, from the middle of one
+    AudioMixer mixer(2);
+    ASSERT_TRUE(mixer.Start(0, { .Start = &start, .Body = &body, .Looping = true }, { .Pitch = 0.9f }));
+    const std::vector<float> looped = RenderFrames(mixer, 4800);
+    AudioMixer reference(1);
+    ASSERT_TRUE(reference.Start(0, Once(whole), { .Pitch = 0.9f }));
+    const std::vector<float> expected = RenderFrames(reference, 4800);
+    for (std::size_t at = 0; at < looped.size(); ++at)
+        ASSERT_NEAR(looped[at], expected[at], 1e-3f) << "sample " << at;
+}
+
+TEST(AudioMixer, ALoopLetGoGoesToItsEndInTheNextBlockAndIsOverWithIt)
+{
+    const AudioClip body = Constant(100, 0.1f);
+    const AudioClip end = Constant(2000, 0.5f);
+    AudioMixer mixer(1);
+    ASSERT_TRUE(mixer.Start(0, { .Body = &body, .End = &end, .Looping = true }, { .Pan = -1.0f }));
+    (void)RenderFrames(mixer, 4800);
+    mixer.LetGo(0);
+    const std::vector<float> after = Side(RenderFrames(mixer, 1000), 0);
+    EXPECT_NEAR(after[0], 0.1f, 5e-3f);
+    EXPECT_GT(after[24], 0.12f) << "half a millisecond in, the end is already there";
+    EXPECT_NEAR(after[241], 0.5f, 1e-3f) << "and after five it is all there is";
+    EXPECT_LT(LargestStep(after), 0.003f) << "with no click between them";
+    mixer.LetGo(0);
+    (void)RenderFrames(mixer, 999);
+    EXPECT_TRUE(mixer.IsSounding(0)) << "letting go twice does not start it again";
+    (void)RenderFrames(mixer, 2);
+    EXPECT_FALSE(mixer.IsSounding(0));
+}
+
+TEST(AudioMixer, LetGoWithNoEndItFadesOut)
+{
+    const AudioClip clip = Constant(4800, 0.5f);
+    AudioMixer mixer(1);
+    ASSERT_TRUE(mixer.Start(0, Looped(clip), {}));
+    (void)RenderFrames(mixer, 480);
+    mixer.LetGo(0);
+    (void)RenderFrames(mixer, 100);
+    EXPECT_TRUE(mixer.IsSounding(0));
+    (void)RenderFrames(mixer, 200);
+    EXPECT_FALSE(mixer.IsSounding(0));
+}
+
+TEST(AudioMixer, OneAlreadyInItsEndIsNotSentBackToTheStartOfIt)
+{
+    const AudioClip body = Constant(500, 0.1f);
+    const AudioClip end = Constant(1000, 0.5f);
+    AudioMixer mixer(1);
+    ASSERT_TRUE(mixer.Start(0, { .Body = &body, .End = &end }, {}));
+    (void)RenderFrames(mixer, 1000);
+    mixer.LetGo(0);
+    (void)RenderFrames(mixer, 501);
+    EXPECT_FALSE(mixer.IsSounding(0));
+}
+
+TEST(AudioMixer, AnEndWaitsWhilePausedAndPassesInTimeWhileSilent)
+{
+    const AudioClip body = Constant(100, 0.1f);
+    const AudioClip end = Constant(1000, 0.5f);
+    const SoundClips clips{ .Body = &body, .End = &end, .Looping = true };
+    AudioMixer mixer(2);
+    ASSERT_TRUE(mixer.Start(0, clips, {}));
+    ASSERT_TRUE(mixer.Start(1, clips, { .Gain = 0.0f }));
+    (void)RenderFrames(mixer, 480);
+    mixer.SetPaused(0, true);
+    mixer.LetGo(0);
+    mixer.LetGo(1);
+    (void)RenderFrames(mixer, 999);
+    EXPECT_TRUE(mixer.IsSounding(1));
+    (void)RenderFrames(mixer, 2000);
+    EXPECT_FALSE(mixer.IsSounding(1));
+    EXPECT_TRUE(mixer.IsSounding(0));
+    mixer.SetPaused(0, false);
+    EXPECT_GT(Loudness(Side(RenderFrames(mixer, 700), 0)), 0.2f);
+    (void)RenderFrames(mixer, 1000);
+    EXPECT_FALSE(mixer.IsSounding(0));
+}
+
+TEST(AudioMixer, AnEndShorterThanItsFadeDoesNotClick)
+{
+    const AudioClip body = Constant(4800, 0.5f);
+    const AudioClip end = Constant(20, 0.1f);
+    AudioMixer mixer(1);
+    ASSERT_TRUE(mixer.Start(0, { .Body = &body, .End = &end, .Looping = true }, { .Pan = -1.0f }));
+    (void)RenderFrames(mixer, 480);
+    mixer.LetGo(0);
+    EXPECT_LT(LargestStep(Side(RenderFrames(mixer, 960), 0)), 0.02f);
+    EXPECT_FALSE(mixer.IsSounding(0));
+}
+
+TEST(AudioMixer, ASoundStoppedInTimeIsSilentAndGoesOnFromThere)
+{
+    const AudioClip clip = Constant(4800, 0.5f);
+    AudioMixer mixer(1);
+    ASSERT_TRUE(mixer.Start(0, Once(clip), {}));
+    (void)RenderFrames(mixer, 480);
+    mixer.Set(0, { .Pitch = 0.0f });
+    (void)RenderFrames(mixer, 9600);
+    EXPECT_EQ(Loudness(Side(RenderFrames(mixer, 480), 0)), 0.0f);
+    mixer.Set(0, {});
+    EXPECT_GT(Loudness(Side(RenderFrames(mixer, 1000), 0)), 0.2f);
+    (void)RenderFrames(mixer, 4000);
+    EXPECT_FALSE(mixer.IsSounding(0));
+}
+
+TEST(AudioMixer, ClipsThatCannotRunIntoEachOtherAreRefused)
+{
+    const AudioClip mono = Constant(100, 0.5f);
+    const AudioClip stereo = Constant(100, 0.5f, 2);
+    const AudioClip slower = Tone(440.0f, 100, 0.5f, 22050);
+    const AudioClip empty;
+    AudioMixer mixer(1);
+    EXPECT_FALSE(mixer.Start(0, { .Start = &stereo, .Body = &mono }, {}));
+    EXPECT_FALSE(mixer.Start(0, { .Body = &mono, .End = &slower }, {}));
+    EXPECT_FALSE(mixer.Start(0, { .Start = &empty, .Body = &mono }, {}));
+    EXPECT_FALSE(mixer.Start(0, { .End = &mono }, {}));
 }
