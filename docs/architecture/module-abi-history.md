@@ -3532,4 +3532,4 @@ which `VolumeRow` makes. `BusSlider` and `EngineConsoleBuiltins::BusVolumeCVar` 
 `SoundDefinition` gains `HeldMixState` (`mix_state`), which may be left out. `AudioService` gains `SetBusChanges`, taking the
 new `BusChange`; `AudioBus` gains `ChangeGain` and `ChangeLowPassHz`; `AudioSourceRuntime` gains `Mix`; `SoundPlayer` gains
 `AppendMixStates`. `AudioOperations` provides the new lease `audio.mix`. `SoundDefinition`, `AudioBus`, `AudioSourceRuntime`,
-`AudioSystem` and `SoundPlayer` change size. No save, scene, wire or cooked format changes.
+`AudioSystem`, `SoundPlayer`, `AudioOperations` and `RuntimeContent` change size. No save, scene, wire or cooked format changes.

@@ -38,13 +38,16 @@ A state with no changes, or two for one bus, is refused.
 | `audio.mix` lease | content: an ability's phase, a response |
 | `HoldMixState` (`audio/MixStateHolds.h`) | code, with a `PresentationOwner` |
 
+Code that holds a state keeps it loaded, and releases what it holds. The other two do both by themselves. An `audio.mix`
+lease is refused where nothing can be heard, and like every cosmetic verb is heard only on the machine that runs it.
+
 A state held by several at once is in force once: two people talking lower the music no further than one. It
 fades out when the last lets go, and one taken up again half way out comes back from there.
 Give speech a `linger` longer than the pauses between lines, and the music stays down for a whole conversation.
 
 Different states in force together multiply, and the lowest low pass wins. The order they came in does not matter.
 
-A hold ends with its holder, so one that dies or is unloaded leaves nothing behind
+A hold ends when its holder entity dies or is unloaded, so nothing is left behind
 ([presentation-contributions.md](../renderer/presentation-contributions.md)). Fades run on wall time, so
 they go on while the game is paused.
 
@@ -57,6 +60,6 @@ the music and the world. A sound the player has turned down to nothing still hol
 `AudioService::SetBusChanges`. `AudioSystem` gathers what is held: from `MixStateHolds` on the World, and
 from the sounds playing. The game's own bus volumes and the player's are never written.
 
-A change that names a bus the game does not have does nothing, and the log names the bus when that starts. So does
-holding something that is not a mix state. A sound whose mix state cannot be loaded does not load either, as with its clips. A state edited
+A change that names a bus the game does not have does nothing. The log names the first when that starts, and says
+how often it happened once it stops. The same goes for something held that is not a mix state. A sound whose mix state cannot be loaded does not load either, as with its clips. A state edited
 while the game runs changes at once.

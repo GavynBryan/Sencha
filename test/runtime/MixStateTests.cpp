@@ -29,8 +29,8 @@ EngineAudioConfig MusicAndSpeech()
 
 struct MixWorld : SoundTestContent
 {
-    MixWorld()
-        : SoundTestContent(MusicAndSpeech())
+    explicit MixWorld(const EngineAudioConfig& config = MusicAndSpeech())
+        : SoundTestContent(config)
     {
         Publish(Entities);
     }
@@ -242,4 +242,18 @@ TEST(MixStates, WhatHeldThemAndWhatFadedThemLeaveNothingBehind)
     }
     scene.Audio.Tick();
     EXPECT_FLOAT_EQ(scene.Audio.GetLowPassHz(music), kUnfilteredHz);
+}
+
+TEST(AudioVerbs, AMixIsRefusedWhereNothingCanBeHeard)
+{
+    MixWorld scene{ SoundTestContent::NoDevice() };
+    (void)scene.AddMixState("half", kHalfMusic);
+    const AssetRef state{ .Type = AssetType::Data, .Path = "asset://mix/half.sdata" };
+    AudioOperations audio(scene.Entities);
+    VerbInvocation held;
+    held.Owner.Entity = scene.Entities.CreateEntity();
+    EXPECT_EQ(audio.HoldMix(held, { &state }), VerbAdmission::Unavailable);
+    std::vector<DataAssetHandle> states;
+    AppendHeldMixStates(scene.Entities, states);
+    EXPECT_TRUE(states.empty()) << "a server would never sweep it";
 }

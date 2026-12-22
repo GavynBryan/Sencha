@@ -20,6 +20,7 @@ struct MixStateHolds
     PresentationContributions<DataAssetHandle, MixStateHold> ByState;
 };
 
+// Does not keep the state loaded: whoever calls this does. With no holder entity, it lasts until released.
 void HoldMixState(World& world, DataAssetHandle state, const PresentationOwner& owner);
 void ReleaseMixStatesHeldBy(World& world, const PresentationOwner& owner);
 void ReleaseMixStatesOf(World& world, PresentationWriterId writer);

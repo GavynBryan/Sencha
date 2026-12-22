@@ -79,7 +79,7 @@ VerbAdmission AudioOperations::EndLoop(const VerbInvocation& invocation)
 VerbAdmission AudioOperations::HoldMix(const VerbInvocation& invocation, AuthoredDataRef state)
 {
     const AudioSourceRuntime* runtime = Entities->TryGetResource<AudioSourceRuntime>();
-    if (runtime == nullptr || runtime->Mix == nullptr)
+    if (runtime == nullptr || runtime->Mix == nullptr || runtime->Sounds == nullptr || !runtime->Sounds->CanPlay())
         return VerbAdmission::Unavailable;
     const DataAssetHandle found = runtime->Mix->Find(state.Reference->Path);
     if (!found.IsValid())

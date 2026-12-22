@@ -71,7 +71,8 @@ void MixFader::Update(std::span<const DataAssetHandle> held, double wallSeconds)
     for (const DataAssetHandle state : held)
         if (std::ranges::find(Fades, state, &Fade::State) == Fades.end())
             StartFade(state);
-    (void)NotMixStates.EndPeriod();
+    if (const auto wrong = NotMixStates.EndPeriod())
+        Log.Error("what is not a mix state was held as one {} times over {} frames", wrong->Failures, wrong->Periods);
 
     for (Fade& fade : Fades)
     {
