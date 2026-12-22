@@ -209,6 +209,20 @@ TEST(DecisionAgents, AnInputTheGameSuppliesChangesItsMind)
     EXPECT_NE(world.Agents->Describe(agent).find("disqualified by consideration 0"), std::string::npos);
 }
 
+TEST(DecisionAgents, AProfileLoadedAgainAtTheSameAddressIsDecidedByAfresh)
+{
+    AgentWorld world;
+    const EntityId agent = world.Agent();
+    world.Step(60);
+    ASSERT_EQ(world.Entities.TryGet<DecisionAgent>(agent)->Running, world.Act) << world.Agents->Describe(agent);
+
+    world.Profile.Options = { DecisionOptionPlan{ .Option = "act", .Ability = std::string(kIdle) },
+                              DecisionOptionPlan{ .Option = "idle", .Ability = std::string(kAct) } };
+    const EntityId another = world.Agent();
+    world.Step(60);
+    EXPECT_EQ(world.Entities.TryGet<DecisionAgent>(another)->Running, world.Idle) << world.Agents->Describe(another);
+}
+
 TEST(DecisionAgents, DecidesOnlyAsOftenAsItsProfileSays)
 {
     AgentWorld world;

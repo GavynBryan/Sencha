@@ -3,8 +3,6 @@
 // across it, and drawn home when let go.
 
 #include "GeneratedVerbCall.h"
-#include <movement/components/HeldMotion.h>
-#include <set>
 
 #include <gtest/gtest.h>
 
@@ -25,6 +23,7 @@
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <line/ContactLineSystem.h>
+#include <movement/components/HeldMotion.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
@@ -38,7 +37,9 @@
 #include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
 
+#include <algorithm>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace
@@ -94,7 +95,6 @@ protected:
         const float maxLength = MaxLength;
         const float leash = LeashSlack;
         const float rehit = RehitSeconds;
-        const std::uint32_t slots = Slots;
         const AssetId linePrefab{ kLinePrefab.Value + ++Shapes * 2 };
         const AssetId shotPrefab{ kShotPrefab.Value + Shapes * 2 };
         Prefabs.Register(linePrefab, [=, this](World& world, StoragePartitionId partition) {
@@ -106,8 +106,6 @@ protected:
             authored.MaxLength = maxLength;
             authored.LeashSlack = leash;
             authored.RehitSeconds = rehit;
-            authored.Slots = slots;
-            authored.SlotSpacing = 0.5f;
             if (!ignores.empty())
                 authored.Ignores = Tags->FindTag(ignores);
             const EntityId root = world.CreateEntity(partition);
@@ -136,12 +134,14 @@ protected:
 
     VerbAdmission Lease(LeaseStep step, const Vec3d& at = Vec3d::Zero())
     {
-        AuthoredArguments arguments(5);
+        AuthoredArguments arguments(6);
         arguments.Set(0, AuthoredValue::Entity(Shooter));
         arguments.Set(1, AuthoredValue::Asset(AssetRef{ AssetType::Scene, "asset://line.smap", LinePrefab }));
         arguments.Set(2, AuthoredValue::Asset(AssetRef{ AssetType::Scene, "asset://shot.smap", ShotPrefab }));
         arguments.Set(3, AuthoredValue::Vector({ { at.X, at.Y, at.Z }, 3 }));
         arguments.Set(4, AuthoredValue::Bool(Keep));
+        if (Offset)
+            arguments.Set(5, AuthoredValue::Vector({ { Offset->X, Offset->Y, Offset->Z }, 3 }));
         VerbInvocation invocation;
         invocation.Owner = Holder;
         invocation.Step = step;
@@ -207,6 +207,25 @@ protected:
         return found;
     }
 
+    [[nodiscard]] const ContactLineState& Line()
+    {
+        return *std::as_const(WorldState).TryGet<ContactLineState>(LineEntity());
+    }
+
+    [[nodiscard]] std::size_t Leashes()
+    {
+        const TetherSession* ropes = std::as_const(WorldState).TryGet<TetherSession>(Shooter);
+        return static_cast<std::size_t>(
+            std::ranges::count_if(ropes->Leashes, [](const Tether& leash) { return leash.Owner.IsSet(); }));
+    }
+
+    void SendFarAway(EntityId entity)
+    {
+        const Transform3f away{ Vec3d(500.0f, 0.0f, 0.0f), Quatf::Identity(), Vec3d::One() };
+        ASSERT_EQ(RelocateEntity(WorldState, entity, RigidRelocation{ .Mapping = away }).Outcome,
+                  RelocationOutcome::Relocated);
+    }
+
     std::size_t CutCues()
     {
         std::size_t count = 0;
@@ -242,7 +261,7 @@ protected:
     float MaxLength = 0.0f;
     float LeashSlack = 0.0f;
     float RehitSeconds = 0.0f;
-    std::uint32_t Slots = 0;
+    std::optional<Vec3d> Offset;
     bool Keep = false;
 };
 } // namespace
@@ -473,13 +492,12 @@ TEST_F(ContactLines, AKeptLineLeashesItsInstigator)
     Tick(20);
     LetGo();
     Tick(2);
-    const TetherSession* leash = WorldState.TryGet<TetherSession>(Shooter);
-    ASSERT_TRUE(leash->Owner.IsSet());
-    EXPECT_NEAR(leash->Length, 12.0f, 0.3f) << "where it stood when the line anchored, plus the slack";
-    EXPECT_TRUE(leash->Yields) << "a reel the character starts takes the slot from its leash";
+    ASSERT_EQ(Leashes(), 1u);
+    EXPECT_NEAR(WorldState.TryGet<TetherSession>(Shooter)->Leashes[0].Length, 12.0f, 0.3f)
+        << "where it stood when the line anchored, plus the slack";
     RetractKeptContactLines(WorldState, Shooter);
     Tick(1);
-    EXPECT_FALSE(WorldState.TryGet<TetherSession>(Shooter)->Owner.IsSet()) << "a line drawn home holds nobody";
+    EXPECT_EQ(Leashes(), 0u) << "a line drawn home holds nobody";
 }
 
 TEST_F(ContactLines, ARelocatedInstigatorIsNotLeashedBackTowardTheTipItLeft)
@@ -495,36 +513,56 @@ TEST_F(ContactLines, ARelocatedInstigatorIsNotLeashedBackTowardTheTipItLeft)
     Tick(20);
     LetGo();
     Tick(2);
-    ASSERT_TRUE(WorldState.TryGet<TetherSession>(Shooter)->Owner.IsSet());
+    ASSERT_EQ(Leashes(), 1u);
 
-    const Transform3f away{ Vec3d(500.0f, 0.0f, 0.0f), Quatf::Identity(), Vec3d::One() };
-    ASSERT_EQ(RelocateEntity(WorldState, Shooter, RigidRelocation{ .Mapping = away }).Outcome,
-              RelocationOutcome::Relocated);
+    SendFarAway(Shooter);
+    EXPECT_EQ(Leashes(), 0u) << "it would haul it back before the line next steps";
     Tick(1);
-
-    EXPECT_FALSE(WorldState.TryGet<TetherSession>(Shooter)->Owner.IsSet())
-        << "a leash re-taken here would haul it back toward a tip in the space it left";
+    EXPECT_EQ(Leashes(), 0u) << "a leash re-taken here would haul it back toward a tip in the space it left";
 }
 
-TEST_F(ContactLines, ALineLeftStuckCanBeFoundAndMeasuredBack)
+// A harpoon that goes through a link alone leaves its thrower behind.
+TEST_F(ContactLines, AThrowWhoseTipIsRelocatedAloneComesHomeWithoutStretchingToIt)
 {
-    Holder = LeaseOwner{ .Entity = Shooter, .Key = 7 };
-    Keep = true;
     Shape();
-    Wall(Vec3d(10.5f, 0.0f, 0.0f), Vec3d(0.5f, 3.0f, 3.0f));
+    RegisterEngineRelocation(WorldState);
     Throw(Vec3d(10.0f, 0.0f, 0.0f));
-    Tick(20);
-    EXPECT_FALSE(Lines->StuckPoint(Shooter, 0.0f).has_value()) << "something is still holding it";
-    LetGo();
+    Tick(5);
+    const EntityId tip = Line().Projectile;
+    ASSERT_EQ(Line().Stage, ContactLineStage::Extending);
+
+    SendFarAway(tip);
     Tick(1);
-    const std::optional<Vec3d> tip = Lines->StuckPoint(Shooter, 0.0f);
-    const std::optional<Vec3d> shortOf = Lines->StuckPoint(Shooter, 2.0f);
-    ASSERT_TRUE(tip.has_value());
-    ASSERT_TRUE(shortOf.has_value());
-    EXPECT_NEAR((*tip - *shortOf).Magnitude(), 2.0f, 0.01f);
-    EXPECT_LT(shortOf->X, tip->X) << "back toward the one who threw it";
-    RetractKeptContactLines(WorldState, Shooter);
-    EXPECT_FALSE(Lines->StuckPoint(Shooter, 0.0f).has_value());
+
+    EXPECT_EQ(Line().Stage, ContactLineStage::Retracting);
+    EXPECT_LT(Line().Tip.Magnitude(), 10.0f);
+    EXPECT_FALSE(WorldState.HasComponent<ProjectileMotion>(tip)) << "the tip ends with the throw";
+}
+
+TEST_F(ContactLines, AThrowerRelocatedMidThrowTakesItsTipBack)
+{
+    Shape();
+    RegisterEngineRelocation(WorldState);
+    Throw(Vec3d(10.0f, 0.0f, 0.0f));
+    Tick(5);
+    const EntityId tip = Line().Projectile;
+
+    SendFarAway(Shooter);
+    Tick(1);
+
+    EXPECT_FALSE(WorldState.HasComponent<ProjectileMotion>(tip)) << "no tip goes on without its line";
+}
+
+TEST_F(ContactLines, ALineDrawnHomeInFlightTakesItsTipBack)
+{
+    Shape();
+    Throw(Vec3d(10.0f, 0.0f, 0.0f));
+    Tick(5);
+    const EntityId tip = Line().Projectile;
+    RetractContactLine(WorldState, LineEntity());
+    Tick(1);
+    EXPECT_FALSE(WorldState.HasComponent<ProjectileMotion>(tip));
+    EXPECT_EQ(Line().Stage, ContactLineStage::Retracting);
 }
 
 TEST_F(ContactLines, ACharacterOffTheLineLongEnoughIsStruckAgain)
@@ -545,29 +583,18 @@ TEST_F(ContactLines, ACharacterOffTheLineLongEnoughIsStruckAgain)
     EXPECT_FLOAT_EQ(HealthOf(target), 100.0f - 2.0f * kLineDamage);
 }
 
-TEST_F(ContactLines, TwoSlotsThrowTwoAndAThirdTakesTheOldestKeptLine)
+TEST_F(ContactLines, AnOffsetLineRunsFromBesideTheAimAndIsFoundThere)
 {
-    Slots = 2;
-    Keep = true;
+    Holder = LeaseOwner{ .Entity = Shooter, .Key = 7 };
+    Offset = Vec3d(0.25f, 0.0f, 0.0f);
     Shape();
-    Wall(Vec3d(10.5f, 0.0f, 0.0f), Vec3d(0.5f, 8.0f, 8.0f));
-    Holder = LeaseOwner{ .Entity = Shooter, .Key = 1 };
-    Throw(Vec3d(10.0f, 0.0f, 0.0f));
+    Wall(Vec3d(0.0f, 0.0f, -10.5f), Vec3d(3.0f, 3.0f, 0.5f));
+    Throw(Vec3d(0.0f, 0.0f, -10.0f));
     Tick(20);
-    LetGo();
-    Tick(20);
-    Holder = LeaseOwner{ .Entity = Shooter, .Key = 2 };
-    Throw(Vec3d(10.0f, 0.0f, 3.0f));
-    Tick(20);
-    LetGo();
-    std::set<int> slots;
-    std::as_const(WorldState).ForEachComponent<ContactLineState>(
-        [&](EntityId, const ContactLineState& line) { slots.insert(line.Slot); });
-    EXPECT_EQ(slots.size(), 2u) << "a hand each";
-    Holder = LeaseOwner{ .Entity = Shooter, .Key = 3 };
-    Throw(Vec3d(10.0f, 0.0f, -3.0f));
-    std::size_t home = 0;
-    std::as_const(WorldState).ForEachComponent<ContactLineState>(
-        [&](EntityId, const ContactLineState& line) { home += line.Stage == ContactLineStage::Retracting ? 1u : 0u; });
-    EXPECT_EQ(home, 1u) << "the oldest comes home to make room";
+    std::vector<ContactLineSegment> lines;
+    CollectContactLines(WorldState, lines);
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0].Line, LineEntity());
+    EXPECT_NEAR(lines[0].From.X, 0.25f, 1.0e-3f) << "to the right of an aim along -Z";
+    EXPECT_NEAR(lines[0].To.X, 0.0f, 0.05f) << "thrown at the point it was given";
 }

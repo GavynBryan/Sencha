@@ -137,9 +137,9 @@ TEST(Relocation, EveryEngineEntryRelocatesTheStateItOwns)
     world.AddComponent<Immersion>(mover, immersion);
     world.AddComponent<CameraClearance>(mover, CameraClearance{ .Boundary = Plane(east, 0.0f), .Held = true });
     TetherSession tether;
-    tether.Owner = LeaseOwner{ mover, 2 };
-    tether.Point = east;
-    tether.Length = 3.0f;
+    tether.Active.Owner = LeaseOwner{ mover, 2 };
+    tether.Active.Point = east;
+    tether.Active.Length = 3.0f;
     world.AddComponent<TetherSession>(mover, tether);
     RigidBody body;
     body.LinearVelocity = east;
@@ -178,8 +178,8 @@ TEST(Relocation, EveryEngineEntryRelocatesTheStateItOwns)
     EXPECT_EQ(fx.Read<SupportState>(mover).Kind, SupportKind::None) << "support is found again on the far side";
     EXPECT_FALSE(fx.Read<Immersion>(mover).Volume.IsValid());
     EXPECT_FALSE(fx.Read<CameraClearance>(mover).Held);
-    EXPECT_TRUE(fx.Read<TetherSession>(mover).Owner.IsSet()) << "a tether is not cut by a relocation";
-    EXPECT_TRUE(Near(fx.Read<TetherSession>(mover).Point, kMapping.TransformPoint(east)))
+    EXPECT_TRUE(fx.Read<TetherSession>(mover).Active.Owner.IsSet()) << "a tether is not cut by a relocation";
+    EXPECT_TRUE(Near(fx.Read<TetherSession>(mover).Active.Point, kMapping.TransformPoint(east)))
         << "a tether to a point keeps its point where the mapping put it";
     EXPECT_TRUE(Near(fx.Read<RigidBody>(mover).LinearVelocity, turned));
     EXPECT_TRUE(Near(fx.Read<RigidBody>(mover).AngularVelocity, turned));
@@ -280,20 +280,20 @@ TEST(Relocation, ATetherToAnEntityKeepsNamingItWhetherOrNotItMovedToo)
     const EntityId hauler = fx.Spawn(Vec3d::Zero());
     const EntityId hauled = fx.SpawnChild(hauler, Vec3d(1.0f, 0.0f, 0.0f));
     TetherSession tether;
-    tether.Owner = LeaseOwner{ hook, 1 };
-    tether.Point = Vec3d(9.0f, 9.0f, 9.0f);
-    tether.Length = 2.0f;
-    tether.Anchor = hauler;
+    tether.Active.Owner = LeaseOwner{ hook, 1 };
+    tether.Active.Point = Vec3d(9.0f, 9.0f, 9.0f);
+    tether.Active.Length = 2.0f;
+    tether.Active.Anchor = hauler;
     world.AddComponent<TetherSession>(hauled, tether);
-    tether.Anchor = hook;
+    tether.Active.Anchor = hook;
     world.AddComponent<TetherSession>(hauler, tether);
 
     ASSERT_EQ(fx.Relocate(hauler).Outcome, RelocationOutcome::Relocated);
 
-    EXPECT_EQ(fx.Read<TetherSession>(hauled).Anchor, hauler) << "an anchor carried along stays valid";
-    EXPECT_EQ(fx.Read<TetherSession>(hauler).Anchor, hook) << "an anchor left behind is the caller's question";
-    EXPECT_TRUE(fx.Read<TetherSession>(hauler).Owner.IsSet());
-    EXPECT_TRUE(Near(fx.Read<TetherSession>(hauled).Point, Vec3d(9.0f, 9.0f, 9.0f)))
+    EXPECT_EQ(fx.Read<TetherSession>(hauled).Active.Anchor, hauler) << "an anchor carried along stays valid";
+    EXPECT_EQ(fx.Read<TetherSession>(hauler).Active.Anchor, hook) << "an anchor left behind is the caller's question";
+    EXPECT_TRUE(fx.Read<TetherSession>(hauler).Active.Owner.IsSet());
+    EXPECT_TRUE(Near(fx.Read<TetherSession>(hauled).Active.Point, Vec3d(9.0f, 9.0f, 9.0f)))
         << "the point of a tether to an entity means nothing and is left alone";
 }
 
