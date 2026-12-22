@@ -7,6 +7,7 @@
 #include <shaders/kGridVertSpv.h>
 #include <shaders/kGridFragSpv.h>
 
+#include <cstddef>
 #include <span>
 
 namespace
@@ -23,6 +24,10 @@ struct GridPushConstants
     float PlaneFromEye;
     Vec4 Style;
 };
+static_assert(offsetof(GridPushConstants, Spacing) == 76);
+static_assert(offsetof(GridPushConstants, Reach) == 92);
+static_assert(offsetof(GridPushConstants, PlaneFromEye) == 108);
+static_assert(offsetof(GridPushConstants, Style) == 112);
 static_assert(sizeof(GridPushConstants) == 128);
 static_assert(sizeof(GridPushConstants) <= kGuaranteedPushConstantBytes);
 }
@@ -56,7 +61,7 @@ void GpuGridRenderer::DrawViewport(const FrameContext& frame,
 {
     const GridPlane grid = viewport.GetGrid(gridSettings);
     const bool perspective = viewport.Camera.ActiveMode == EditorCamera::Mode::Perspective;
-    // Perspective draws on the grid plane; ortho draws a parallel plane through the view's centre.
+    // Perspective draws on the grid plane; ortho on a parallel plane through the view's centre, the square under the eye.
     const Vec3d drawnPlanePoint = perspective ? grid.Origin : viewport.Camera.OrthoCenter;
     const Vec3d gridNormal = grid.AxisU.Cross(grid.AxisV).Normalized();
 
