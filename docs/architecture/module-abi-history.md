@@ -3425,3 +3425,17 @@ the `BodySurface` of what it was read from, and `CollisionShapeCache::BuildMesh`
 longer takes `keep_newest`, and `line.stuck` and `line.stuck_point` are gone: a game that throws with several hands decides which.
 `ContactLineSegment` gains `Line` and `Offset`, `RetractContactLine` draws one home, and
 `RetractKeptContactLines` loses `keepNewest`. Prefabs carrying a contact line must be recooked.
+
+## v163
+
+**Data types are annotated structs.** `SENCHA_DATA_TYPE(name, version)` on a struct gives it a schema, a compile step and a
+line in the generated registration; `RegisterGeneratedDataTypes` (`app/GeneratedRegistration.h`) is new and a game calls it
+from `OnRegisterDataAssetTypes`. `Game::OnUnregisterDataAssetTypes` is gone: the host takes back out whatever the
+register hook added. `SENCHA_STEP` is new, and `SENCHA_MIN`, `SENCHA_MAX`, `SENCHA_RANGE`, `SENCHA_UNITS`, `SENCHA_ASSET`,
+`SENCHA_DATA_ASSET`, `SENCHA_GAMEPLAY_TAG`, `SENCHA_OPTIONAL` and `SENCHA_INLINE` describe a data type's or record's members;
+the component codegen format is 5. `CameraShakeProfile`, `CameraEnvelope`, `PresentationSettingsLayer` and
+`DecisionProfile` are such types: `CompileCameraShakeProfile`, `ReadPresentationSettingsLayer`, `PresentationSettingsSchema`,
+`ReadDecisionProfile` and `MakeDecisionProfileFields` are gone for `ReadDataType`/`DataTypeSchema`
+(`assets/data/DataType.h`), and a decision plan's claim is a `DecisionClaim`. **Shell input.** `InputContextDefinition::IsShell` is
+`Shell`, an `InputShellContext`: the shell's Back is always live, its directions and Accept only while it has suspended
+play, and `PauseMenu::Navigate` drives the open menu with them. No save, scene, wire or cooked format changes.
