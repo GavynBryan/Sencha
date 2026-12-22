@@ -1,27 +1,20 @@
 #pragma once
 
+#include <assets/data/DataAssetHandle.h>
 #include <audio/AudioVoice.h>
-#include <audio/AudioClipHandle.h>
-#include <core/text/InlineString.h>
+#include <audio/SoundDefinition.h>
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/ComponentTraits.h>
 #include <ecs/ComponentTypeId.h>
 #include <ecs/EntityId.h>
 #include <world/ComponentAssetOwnership.h>
 
-// Bus names are short, config-defined, and live inside an ECS component, so
-// they are a fixed-capacity inline string (the archetype storage relocates
-// components with memcpy — see InlineString).
-using BusName = InlineString<32>;
-
 //=============================================================================
 // AudioSourceComponent (docs/audio/runtime.md)
 //
 // A scene-resident audio emitter: ambient loops and placed one-shots,
-// authored in scene JSON and streamed with the zone. Imperative
-// fire-and-forget SFX still calls AudioService::Play directly; streamed
-// music is a separate later slice. This is the emitter, not a player —
-// the imperative control surface is AudioService.
+// authored in scene JSON and streamed with the zone. This is the emitter;
+// SoundPlayer plays what it names.
 //
 // The authored fields are the schema; the runtime fields (Voice, Started)
 // default-initialize on load and are driven by AudioSystem.
@@ -32,18 +25,16 @@ struct SENCHA_COMPONENT("AudioSource")
 AudioSourceComponent
 {
     // -- Authored (serialized) -----------------------------------------------
-    SENCHA_FIELD("clip")
-    SENCHA_ASSET(Audio)
-    AudioClipHandle Clip;
-
-    SENCHA_FIELD("bus")
-    BusName Bus = "Sfx";
+    SENCHA_FIELD("sound")
+    SENCHA_DATA_ASSET(kSoundDefinitionType)
+    SENCHA_LABEL("Sound")
+    SENCHA_TOOLTIP("The sound it plays. One with a falloff comes from where this entity is.")
+    DataAssetHandle Sound{};
 
     SENCHA_FIELD("gain")
+    SENCHA_LABEL("Gain")
+    SENCHA_TOOLTIP("Multiplies the sound's own gain, for this one placement.")
     float Gain = 1.0f;          // [0, 1]
-
-    SENCHA_FIELD("pan")
-    float Pan = 0.0f;           // [-1 left, +1 right], static (no listener yet)
 
     SENCHA_FIELD("looping")
     bool Looping = false;
@@ -60,15 +51,11 @@ AudioSourceComponent
     bool Started = false;
 };
 
-// Archetype storage relocates components with memcpy, so the component must
-// stay trivially copyable (enforced by World::RegisterComponent) — this is
-// why Bus is an InlineString, not std::string.
-
 #if !defined(SENCHA_CODEGEN)
 #  include <audio/AudioSourceComponent.sencha.h>
 #endif
 
-// Adding retains the clip and nothing more: deserialization is not
+// Adding retains the sound and nothing more: deserialization is not
 // activation, and the zone may be dormant. AudioSystem starts playback.
 //
 // OnRemove stops the voice, so a removed source or an unloaded zone goes quiet.

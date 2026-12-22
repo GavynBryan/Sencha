@@ -12,6 +12,7 @@
 class Engine;
 class EngineSchedule;
 class Logger;
+class SoundPlayer;
 class SourceReloadRoots;
 class World;
 
@@ -88,6 +89,8 @@ private:
     // whatever holds a reference into the asset stack goes before the stack.
     std::optional<RuntimeAssets> Assets_;
     std::unique_ptr<SceneSerializationContext> SceneContextState;
+    // Null in a process that holds no clips.
+    std::unique_ptr<SoundPlayer> Sounds;
 
 #ifdef SENCHA_ENABLE_COOK
     std::unique_ptr<SourceReloadRoots> SourceReloadState;

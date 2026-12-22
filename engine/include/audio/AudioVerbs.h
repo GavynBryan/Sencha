@@ -1,13 +1,16 @@
 #pragma once
 
 #include <audio/AudioVoice.h>
+#include <audio/SoundDefinition.h>
+#include <audio/SoundPlayer.h>
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/VerbInvocation.h>
-#include <core/assets/AssetRef.h>
+#include <ecs/EntityId.h>
 #include <ecs/LeaseOwner.h>
+#include <math/Vec.h>
 
-#include <string_view>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -32,12 +35,16 @@ public:
     SENCHA_CATEGORY("Audio")
     SENCHA_DESCRIPTION("Plays a sound once.")
     SENCHA_COSMETIC
-    VerbAdmission Play(SENCHA_ARG("clip") SENCHA_LABEL("Clip") SENCHA_DESCRIPTION("The sound to play.") SENCHA_ASSET(Audio)
-                           const AssetRef& clip,
-                       SENCHA_ARG("gain") SENCHA_LABEL("Gain") SENCHA_DESCRIPTION("Zero is silent, one is as recorded.")
-                           SENCHA_RANGE(0, 1) float gain = 1.0f,
-                       SENCHA_ARG("bus") SENCHA_LABEL("Bus") SENCHA_DESCRIPTION("The mixer bus it plays on.")
-                           std::string_view bus = "Sfx");
+    VerbAdmission Play(SENCHA_ARG("sound") SENCHA_LABEL("Sound") SENCHA_DESCRIPTION("The sound to play.")
+                           SENCHA_DATA_ASSET(kSoundDefinitionType) AuthoredDataRef sound,
+                       SENCHA_ARG("target") SENCHA_LABEL("Target")
+                           SENCHA_DESCRIPTION("The entity it comes from, and follows.")
+                               std::optional<EntityId> target = std::nullopt,
+                       SENCHA_ARG("point") SENCHA_LABEL("Point")
+                           SENCHA_DESCRIPTION("Where it comes from, in world space, when it follows nothing.")
+                               std::optional<Vec3d> point = std::nullopt,
+                       SENCHA_ARG("gain") SENCHA_LABEL("Gain") SENCHA_DESCRIPTION("Multiplies the sound's own gain.")
+                           SENCHA_RANGE(0, 1) float gain = 1.0f);
 
     SENCHA_LEASE("audio.loop")
     SENCHA_LABEL("Loop sound")
@@ -45,17 +52,22 @@ public:
     SENCHA_DESCRIPTION("Plays a sound on a loop while held.")
     SENCHA_COSMETIC
     VerbAdmission Loop(const VerbInvocation& invocation,
-                       SENCHA_ARG("clip") SENCHA_LABEL("Clip") SENCHA_DESCRIPTION("The sound to play.") SENCHA_ASSET(Audio)
-                           const AssetRef& clip,
-                       SENCHA_ARG("gain") SENCHA_LABEL("Gain") SENCHA_DESCRIPTION("Zero is silent, one is as recorded.")
-                           SENCHA_RANGE(0, 1) float gain = 1.0f,
-                       SENCHA_ARG("bus") SENCHA_LABEL("Bus") SENCHA_DESCRIPTION("The mixer bus it plays on.")
-                           std::string_view bus = "Sfx");
+                       SENCHA_ARG("sound") SENCHA_LABEL("Sound") SENCHA_DESCRIPTION("The sound to play.")
+                           SENCHA_DATA_ASSET(kSoundDefinitionType) AuthoredDataRef sound,
+                       SENCHA_ARG("target") SENCHA_LABEL("Target")
+                           SENCHA_DESCRIPTION("The entity it comes from, and follows.")
+                               std::optional<EntityId> target = std::nullopt,
+                       SENCHA_ARG("point") SENCHA_LABEL("Point")
+                           SENCHA_DESCRIPTION("Where it comes from, in world space, when it follows nothing.")
+                               std::optional<Vec3d> point = std::nullopt,
+                       SENCHA_ARG("gain") SENCHA_LABEL("Gain") SENCHA_DESCRIPTION("Multiplies the sound's own gain.")
+                           SENCHA_RANGE(0, 1) float gain = 1.0f);
     SENCHA_LEASE_RELEASE("audio.loop")
     VerbAdmission EndLoop(const VerbInvocation& invocation);
 
 private:
-    VoiceId Start(const AssetRef& clip, float gain, std::string_view bus, bool looping, VerbAdmission& admission);
+    [[nodiscard]] SoundPlayer* Sounds() const;
+    VoiceId Start(AuthoredDataRef sound, const SoundStart& start, VerbAdmission& admission);
     // Stops every loop whose holder's entity is gone, as the pull rule asks.
     void Sweep();
 

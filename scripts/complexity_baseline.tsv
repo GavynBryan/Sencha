@@ -386,7 +386,6 @@
 17	engine/src/attach/Attachment.cpp	Link
 27	engine/src/attach/Attachment.cpp	PlaceAttachments
 17	engine/src/attach/Attachment.cpp	UpdateMeshAttachment
-24	engine/src/audio/AudioSystem.cpp	AudioSystem::Update
 16	engine/src/authored/AuthoredSchema.cpp	AuthoredContractsMatch
 19	engine/src/authored/AuthoredSchema.cpp	DefaultMatchesKind
 31	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField

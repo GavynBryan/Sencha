@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <optional>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -138,10 +139,14 @@ struct AudioService::State
     }
 
     // The sound a new one on this bus replaces, an invalid id when there is room, or
-    // nullopt when the bus is full and refuses. Only the oldest of the least important
-    // is replaced, and never by something less important still.
-    [[nodiscard]] std::optional<VoiceId> SoundToReplaceOn(std::uint32_t bus, std::uint8_t priority)
+    // nullopt when the bus is full and refuses. The oldest of the least important is
+    // replaced, a silent one first: never by something less important still, nor one that can
+    // be heard by one that cannot.
+    [[nodiscard]] std::optional<VoiceId> SoundToReplaceOn(std::uint32_t bus, const PlayParams& starting)
     {
+        const auto worth = [](const PlayingSound& sound) {
+            return std::tuple(sound.Priority, sound.Gain > 0.0f, sound.StartOrder);
+        };
         std::uint32_t playing = 0;
         const PlayingSound* least = nullptr;
         VoiceId leastId;
@@ -149,8 +154,7 @@ struct AudioService::State
             if (sound.Bus != bus)
                 return;
             ++playing;
-            if (least == nullptr
-                || std::pair(sound.Priority, sound.StartOrder) < std::pair(least->Priority, least->StartOrder))
+            if (least == nullptr || worth(sound) < worth(*least))
             {
                 least = &sound;
                 leastId = id;
@@ -158,7 +162,9 @@ struct AudioService::State
         });
         if (playing < Buses[bus].MaxVoices)
             return VoiceId{};
-        if (Buses[bus].StealPolicy != VoiceStealPolicy::StealOldest || least->Priority > priority)
+        if (Buses[bus].StealPolicy != VoiceStealPolicy::StealOldest || least->Priority > starting.Priority)
+            return std::nullopt;
+        if (least->Gain > 0.0f && starting.Gain <= 0.0f)
             return std::nullopt;
         return leastId;
     }
@@ -222,7 +228,10 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
         return {};
     }
     Impl->ForgetEnded();
-    const std::optional<VoiceId> replaced = Impl->SoundToReplaceOn(*bus, params.Priority);
+    const PlayingSound* replaces = Impl->Sounds.Find(params.Replaces);
+    const std::optional<VoiceId> replaced = replaces != nullptr && replaces->Bus == *bus
+        ? params.Replaces
+        : Impl->SoundToReplaceOn(*bus, params);
     if (!replaced)
         return {};
 
@@ -235,6 +244,7 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
     }
     // Only now: had there been no voice, the old sound would have played on.
     Impl->Stop(*replaced);
+    Impl->Stop(params.Replaces);
     const VoiceId id = Impl->Sounds.Emplace(PlayingSound{ .MixerVoice = *voice,
                                                           .Bus = *bus,
                                                           .Gain = params.Gain,

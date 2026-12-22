@@ -2,6 +2,7 @@
 
 #include <authored/AuthoredAnnotations.h>
 #include <camera/CameraEffectTiming.h>
+#include <math/DistanceFalloff.h>
 #include <math/Vec.h>
 
 #include <optional>
@@ -23,20 +24,6 @@ struct SENCHA_RECORD CameraShakeChannels
     Vec3d Translation = Vec3d::Zero();
 
     friend bool operator==(const CameraShakeChannels&, const CameraShakeChannels&) = default;
-};
-
-// Distance from the shake's point at which it starts to weaken, and where it is gone.
-struct SENCHA_RECORD CameraShakeFalloff
-{
-    SENCHA_FIELD("inner") SENCHA_LABEL("Inner") SENCHA_TOOLTIP("Full strength within this.")
-    SENCHA_UNITS("m") SENCHA_MIN(0)
-    float Inner = 0.0f;
-
-    SENCHA_FIELD("outer") SENCHA_LABEL("Outer") SENCHA_TOOLTIP("Gone beyond this.")
-    SENCHA_UNITS("m") SENCHA_MIN(0)
-    float Outer = 0.0f;
-
-    friend bool operator==(const CameraShakeFalloff&, const CameraShakeFalloff&) = default;
 };
 
 // Noise oscillating at Frequency plus a kick held in one direction, both scaled
@@ -62,9 +49,9 @@ CameraShakeProfile
     CameraEnvelope Envelope;
 
     SENCHA_FIELD("falloff") SENCHA_LABEL("Falloff") SENCHA_TOOLTIP("How it weakens away from the point it is given.")
-    std::optional<CameraShakeFalloff> Falloff;
+    std::optional<DistanceFalloff> Falloff;
 
-    // Refuses noise with no frequency to carry it, and a falloff that is not a range.
+    // Refuses noise with no frequency to carry it.
     static std::string Finish(CameraShakeProfile& profile);
 
     friend bool operator==(const CameraShakeProfile&, const CameraShakeProfile&) = default;
