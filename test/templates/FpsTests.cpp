@@ -7,6 +7,8 @@
 #include <camera/CameraExclusion.h>
 #include <components/ActiveCameraService.h>
 #include <components/CameraComponent.h>
+#include <core/console/ConsoleRegistry.h>
+#include <core/console/ConsoleService.h>
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
@@ -59,11 +61,18 @@ namespace
         bool CameraIsBodysChild = false;
         bool CameraExcludesBody = false;
         bool Subject = false;
+        bool LevelCollides = false;
+        bool CrtSettings = true;
 
         void FrameUpdate(FrameUpdateContext& ctx)
         {
             AnimationRegistered = Host->Schedule().Has<AnimContentSystem>();
             const World& world = ctx.Entities;
+            CrtSettings = Host->Console().Registry().FindCVar("render.crt.curvature") != nullptr;
+            if (world.IsRegistered<Collider>())
+                world.ForEachComponent<Collider>([&](EntityId, const Collider& collider) {
+                    LevelCollides = LevelCollides || collider.Mesh.IsValid();
+                });
             const AnimFactProviders* facts = world.TryGetResource<AnimFactProviders>();
             MovementFactsBound = facts != nullptr && facts->IndexOf("Speed") >= 0 && facts->IndexOf("Grounded") >= 0
                 && facts->IndexOf("VerticalSpeed") >= 0;
@@ -125,6 +134,8 @@ TEST(FpsTemplate, OnePlayerOneBodyLookedThroughFromInside)
     EXPECT_TRUE(seen.BodyTakesLocalLook) << "the driven body takes this machine's look input";
     EXPECT_TRUE(seen.CameraIsBodysChild) << "the view is the pawn prefab's camera child";
     EXPECT_TRUE(seen.CameraExcludesBody) << "looking out from inside the body excludes it";
+    EXPECT_TRUE(seen.LevelCollides) << "the engine connects the level's collision; the game makes no call";
+    EXPECT_FALSE(seen.CrtSettings) << "the CRT settings exist only in a game that asks for them";
 }
 
 // A bumper authored in Kyusu and cooked like any level: an invisible trigger

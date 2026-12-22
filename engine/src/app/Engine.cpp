@@ -36,7 +36,6 @@
 #include <render/PresentationLifetimeSystem.h>
 #include <particles/ParticleSystem.h>
 #include <app/PresentationSettingsSystem.h>
-#include <render/post/CrtEffectCVars.h>
 #include <render/EngineMaterialShaders.h>
 #include <render/post/EnginePostEffects.h>
 
@@ -1395,8 +1394,6 @@ int Engine::Run(Game& game)
         AudioState.get(),
         PlatformState != nullptr ? PlatformState->Windows.GetPrimaryWindow() : nullptr,
         RuntimeWorldState != nullptr ? &RuntimeWorldState->Entities() : nullptr);
-    if (RuntimeWorldState != nullptr)
-        RegisterCrtEffectCVars(Console().Registry(), RuntimeWorldState->Entities(), PostEffectTypes);
 
 #ifdef SENCHA_ENABLE_UI
     // After the content stack, because a screen leases out of it, and before
