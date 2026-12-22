@@ -16,30 +16,28 @@ namespace
 {
 struct PlacedBounds
 {
-    BodyTransform At{};
-    Aabb3d Bounds{};
+    BodyTransform Pose{};
+    Aabb3d Local{};
 
-    Vec3d NearestTo(const Vec3d& from) const
+    float DistanceTo(const Vec3d& point) const
     {
-        const Vec3d local = At.Rotation.Inverse().RotateVector(from - At.Position);
-        return At.Position + At.Rotation.RotateVector(NearestPointInBounds(local, Bounds));
+        return DistanceToBounds(Pose.Rotation.Inverse().RotateVector(point - Pose.Position), Local);
     }
+    Vec3d Middle() const { return Pose.Position + Pose.Rotation.RotateVector(Local.Center()); }
+    float Radius() const { return Local.HalfExtent().Magnitude(); }
 };
 
-CarryReach ReachInBy(const ResolvedLink& link, DockSide side, const Vec3d& origin, const PlacedBounds& body)
+CarryReach ReachThrough(const ResolvedLink& link, DockSide side, const Vec3d& origin, const PlacedBounds& body)
 {
-    const Vec3d past = MappingFrom(link, side).TransformPoint(origin);
-    return { .Distance = (body.NearestTo(past) - past).Magnitude(),
-             .Through = LocalCollisionKey{ link.Id, side },
-             .Back = MappingFrom(link, OtherSide(side)) };
+    return { .Distance = body.DistanceTo(MappingFrom(link, side).TransformPoint(origin)),
+             .EntryAperture = LocalCollisionKey{ link.Id, side },
+             .BodyToCarrier = MappingFrom(link, OtherSide(side)).Rotation };
 }
 
-bool LinePassesFromFront(const ResolvedLink& link, DockSide side, const Vec3d& origin, const PlacedBounds& body)
+bool LinePassesOpening(const ResolvedLink& link, DockSide side, const Vec3d& origin, const PlacedBounds& body)
 {
-    const Vec3d nearest = body.NearestTo(MappingFrom(link, side).TransformPoint(origin));
-    return CrossApertureFromFront(*EndOf(link, side).Frame, origin,
-                                  MappingFrom(link, OtherSide(side)).TransformPoint(nearest))
-        .has_value();
+    const Vec3d middleAsSeen = MappingFrom(link, OtherSide(side)).TransformPoint(body.Middle());
+    return CrossApertureFromFront(*EndOf(link, side).Frame, origin, middleAsSeen, body.Radius()).has_value();
 }
 } // namespace
 
@@ -48,8 +46,8 @@ CarryReach CarryReachOf(const World& world, const PhysicsWorld& physics, const L
 {
     const Aim aim = AimOf(world, carrier);
     const PhysicsBodyId id = world.TryGet<PhysicsBodyLink>(body)->Body;
-    const PlacedBounds placed{ physics.GetBodyTransform(id), physics.GetLocalBounds(id) };
-    const CarryReach straight{ .Distance = (placed.NearestTo(aim.Origin) - aim.Origin).Magnitude() };
+    const PlacedBounds bounds{ physics.GetBodyTransform(id), physics.GetLocalBounds(id) };
+    const CarryReach straight{ .Distance = bounds.DistanceTo(aim.Origin) };
     const std::span<const ResolvedLink> links = ActiveLinksOf(world);
     if (links.empty())
         return straight;
@@ -61,20 +59,21 @@ CarryReach CarryReachOf(const World& world, const PhysicsWorld& physics, const L
         {
             if (!Enters(LinkEntry::Travel, link, side))
                 continue;
-            const CarryReach reach = ReachInBy(link, side, aim.Origin, placed);
+            const CarryReach reach = ReachThrough(link, side, aim.Origin, bounds);
             farthest = std::max(farthest, reach.Distance);
-            if (reach.Distance < shortest.Distance && LinePassesFromFront(link, side, aim.Origin, placed))
+            if (reach.Distance < shortest.Distance && LinePassesOpening(link, side, aim.Origin, bounds))
                 shortest = reach;
         }
 
+    // Distances are to the nearest side; the aim may meet the body as much as its diagonal further.
+    const float rayLength = farthest + 2.0f * bounds.Radius();
     const std::array<EntityId, 1> ignored{ carrier };
-    const LinkedRaycastHit seen =
-        RaycastThroughLinks(PhysicsQueries(physics), links, sets, aim.Origin, aim.Direction,
-                            farthest + 2.0f * placed.Bounds.HalfExtent().Magnitude(), { .IgnoreEntities = ignored });
-    if (!seen.Hit.Hit || seen.Hit.Entity != body)
+    const LinkedRaycastHit aimed = RaycastThroughLinks(PhysicsQueries(physics), links, sets, aim.Origin, aim.Direction,
+                                                       rayLength, { .IgnoreEntities = ignored });
+    if (!aimed.Hit.Hit || aimed.Hit.Entity != body)
         return shortest;
-    if (!seen.Through)
+    if (!aimed.Through)
         return straight;
-    return ReachInBy(*world.GetResource<ResolvedLinks>().Find(seen.Through->Id), seen.Through->Entered, aim.Origin,
-                     placed);
+    const ResolvedLink& link = *world.GetResource<ResolvedLinks>().Find(aimed.Through->Id);
+    return ReachThrough(link, aimed.Through->Entered, aim.Origin, bounds);
 }

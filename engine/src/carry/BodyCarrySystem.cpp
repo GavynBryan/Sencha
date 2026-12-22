@@ -12,6 +12,7 @@
 #include <movement/components/MotionChannels.h>
 #include <physics/BodiesAtApertures.h>
 #include <physics/CharacterMoverPool.h>
+#include <physics/LinkPath.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
@@ -26,6 +27,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 #include <span>
 #include <utility>
 
@@ -76,104 +78,90 @@ Vec3d MiddleOf(const BodyTransform& at, const Aabb3d& bounds)
     return at.Position + at.Rotation.RotateVector(bounds.Center());
 }
 
-// How the carrier's space and its body's are joined: through the aperture its way goes in by, or not at all.
-struct Between
+// How the carrier's space and its body's relate. The defaults are for one held with no link between.
+struct HoldLink
 {
     Transform3f ToBody = Transform3f::Identity();
     Transform3f ToCarrier = Transform3f::Identity();
-    const ApertureFrame* Entry = nullptr;
-    bool Gone = false; // the link is no longer active
+    const ApertureFrame* Opening = nullptr; // on the carrier's side
 };
 
-Between BetweenOf(const World& world, const WayThroughLinks& way)
+const ResolvedLink* FindActiveLink(const World& world, LinkId id)
 {
-    if (way.Entered().empty())
-        return {};
-    const LocalCollisionKey& entered = way.Entered().front();
     const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
-    const ResolvedLink* link = links != nullptr ? links->Find(entered.Link) : nullptr;
-    if (link == nullptr)
-        return { .Gone = true };
-    return { .ToBody = MappingFrom(*link, entered.Side),
-             .ToCarrier = MappingFrom(*link, OtherSide(entered.Side)),
-             .Entry = EndOf(*link, entered.Side).Frame };
+    return links != nullptr ? links->Find(id) : nullptr;
 }
 
-BodyTransform Mapped(const Transform3f& mapping, const BodyTransform& pose)
+// None when the link it is held through is no longer active.
+std::optional<HoldLink> HoldLinkOf(const World& world, const std::optional<LocalCollisionKey>& throughLink)
+{
+    if (!throughLink)
+        return HoldLink{};
+    const ResolvedLink* link = FindActiveLink(world, throughLink->Link);
+    if (link == nullptr)
+        return std::nullopt;
+    return HoldLink{ .ToBody = MappingFrom(*link, throughLink->Side),
+                     .ToCarrier = MappingFrom(*link, OtherSide(throughLink->Side)),
+                     .Opening = EndOf(*link, throughLink->Side).Frame };
+}
+
+BodyTransform TransformPose(const Transform3f& mapping, const BodyTransform& pose)
 {
     return { mapping.TransformPoint(pose.Position), (mapping.Rotation * pose.Rotation).Normalized() };
 }
 
-// Whether the line from where it is held from to the body's middle still passes the aperture its way goes in by, near
-// enough for some of the body to: one dragged round a corner past the far side is not held.
-bool KeepsItsWay(const Between& between, const Vec3d& origin, const Vec3d& middle, float radius)
+// Whether the line from the aim to the body still passes the opening it is held through. One dragged past the
+// opening's edge is not held any more.
+bool LinePassesOpening(const HoldLink& link, const Vec3d& origin, const Vec3d& middle, float radius)
 {
-    return between.Entry == nullptr || CrossApertureFromFront(*between.Entry, origin, middle, radius).has_value();
+    return link.Opening == nullptr || CrossApertureFromFront(*link.Opening, origin, middle, radius).has_value();
 }
 
-// The aperture the body went in by in the last step.
-std::optional<LocalCollisionKey> EnteredBy(std::span<const BodySweep> bodies, EntityId entity)
+std::optional<LocalCollisionKey> ApertureBodyEntered(std::span<const BodySweep> bodies, EntityId body)
 {
-    const auto sweep = std::ranges::find(bodies, entity, &BodySweep::Entity);
+    const auto sweep = std::ranges::find(bodies, body, &BodySweep::Entity);
     return sweep != bodies.end() ? OtherEnd(sweep->CameOut) : std::nullopt;
 }
 
-void AddEnteredBy(std::span<const LinkCrossingEvent> crossings, std::span<const BodySweep> bodies, EntityId entity,
-                  std::vector<LocalCollisionKey>& entered)
+// In the order it entered them. A carrier is a character or a body.
+std::vector<LocalCollisionKey> AperturesCarrierEntered(std::span<const LinkCrossingEvent> crossings,
+                                                       std::span<const BodySweep> bodies, EntityId carrier)
 {
-    entered.clear();
+    std::vector<LocalCollisionKey> entered;
     for (const LinkCrossingEvent& crossing : crossings)
-        if (crossing.Entity == entity && crossing.Kind == LinkCrossingEventKind::Committed
+        if (crossing.Entity == carrier && crossing.Kind == LinkCrossingEventKind::Committed
             && crossing.Origin == LinkCrossingOrigin::Live)
             entered.push_back({ crossing.Link, crossing.Entered });
-    if (const std::optional<LocalCollisionKey> body = EnteredBy(bodies, entity))
-        entered.push_back(*body);
+    if (const std::optional<LocalCollisionKey> asBody = ApertureBodyEntered(bodies, carrier))
+        entered.push_back(*asBody);
+    return entered;
 }
 
-// The way from where the carrier is now to where the body is now; none when that passes more than one link.
-std::optional<WayThroughLinks> WayAfter(std::span<const LocalCollisionKey> carrierWent, const WayThroughLinks& before,
-                                        const std::optional<LocalCollisionKey>& bodyWent)
+LinkPath PathAfterCrossings(std::span<const LocalCollisionKey> carrierEntered,
+                            const std::optional<LocalCollisionKey>& throughLink,
+                            const std::optional<LocalCollisionKey>& bodyEntered)
 {
-    WayThroughLinks way;
-    bool fits = true;
-    for (auto went = carrierWent.rbegin(); went != carrierWent.rend(); ++went)
-        fits = fits && way.Enter(OtherEnd(*went));
-    for (const LocalCollisionKey& entered : before.Entered())
-        fits = fits && way.Enter(entered);
-    fits = fits && way.Enter(bodyWent) && way.Entered().size() <= 1;
-    return fits ? std::optional(way) : std::nullopt;
+    LinkPath path;
+    // Back to where the carrier was, on to where the body was, and after the body.
+    for (const LocalCollisionKey& entered : std::views::reverse(carrierEntered))
+        path.Append(OtherEnd(entered));
+    path.Append(throughLink);
+    path.Append(bodyEntered);
+    return path;
 }
 
-// Where the carrier is taken by going in by each of `went` in turn; none when a link it went through is gone.
-std::optional<Transform3f> MappingAlong(const World& world, std::span<const LocalCollisionKey> went)
+// None when one of the links is gone.
+std::optional<Transform3f> MappingAlong(const World& world, std::span<const LocalCollisionKey> entered)
 {
-    const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
     Transform3f mapping = Transform3f::Identity();
-    for (const LocalCollisionKey& entered : went)
+    for (const LocalCollisionKey& aperture : entered)
     {
-        const ResolvedLink* link = links != nullptr ? links->Find(entered.Link) : nullptr;
+        const ResolvedLink* link = FindActiveLink(world, aperture.Link);
         if (link == nullptr)
             return std::nullopt;
-        mapping = MappingFrom(*link, entered.Side) * mapping;
+        mapping = MappingFrom(*link, aperture.Side) * mapping;
     }
     return mapping;
-}
-
-// Takes all that a hold keeps in its carrier's space into the space past `mapping`. The heading turns as an aim does,
-// so the body is asked for the place it was.
-template <typename Hold>
-void CarryInto(Hold& hold, const Transform3f& mapping)
-{
-    const auto turned = [&](const Vec3d& vector) { return mapping.Rotation.RotateVector(vector); };
-    hold.Target = Mapped(mapping, hold.Target);
-    hold.Asked = mapping.TransformPoint(hold.Asked);
-    hold.Origin.Place = mapping.TransformPoint(hold.Origin.Place);
-    hold.Origin.Catching = turned(hold.Origin.Catching);
-    hold.CarrierPlace = mapping.TransformPoint(hold.CarrierPlace);
-    hold.CarrierAsked = turned(hold.CarrierAsked);
-    hold.Velocity = turned(hold.Velocity);
-    const AimAngles heading = TurnAim({ hold.Swing.Heading.Yaw, hold.Swing.Heading.Pitch }, mapping.Rotation).Aim;
-    hold.Swing.Heading = { heading.Yaw, heading.Pitch };
 }
 
 bool IsFinite(const Quatf& turn)
@@ -332,8 +320,8 @@ std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold
 {
     if (!world.IsAlive(hold.Carrier) || !world.IsAlive(hold.Body))
         return CarryEnd::Gone;
-    const Between between = BetweenOf(world, hold.Way);
-    if (between.Gone || RelocationSerialOf(world, hold.Carrier) != hold.CarrierSerial
+    const std::optional<HoldLink> held = HoldLinkOf(world, hold.ThroughLink);
+    if (!held || RelocationSerialOf(world, hold.Carrier) != hold.CarrierSerial
         || RelocationSerialOf(world, hold.Body) != hold.BodySerial)
         return CarryEnd::Parted;
     const PhysicsBodyLink* link = world.TryGet<PhysicsBodyLink>(hold.Body);
@@ -342,12 +330,12 @@ std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold
         return CarryEnd::Gone;
 
     const Vec3d middle =
-        between.ToCarrier.TransformPoint(MiddleOf(Simulation->GetBodyTransform(hold.BodyPhysics), hold.Bounds));
+        held->ToCarrier.TransformPoint(MiddleOf(Simulation->GetBodyTransform(hold.BodyPhysics), hold.Bounds));
     const float off = (middle - hold.Asked).Magnitude();
     const bool coming = off < hold.Off - kComing * dt;
     hold.Off = off;
     if (off <= hold.Seen.BreakDistance
-        && KeepsItsWay(between, AimOf(world, hold.Carrier).Origin, middle, hold.Bounds.HalfExtent().Magnitude()))
+        && LinePassesOpening(*held, AimOf(world, hold.Carrier).Origin, middle, hold.Bounds.HalfExtent().Magnitude()))
     {
         hold.Strained = 0.0f;
         hold.Arrived = true;
@@ -390,7 +378,7 @@ void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarr
         .Mass = Simulation->GetMassProperties(link->Body).Mass,
     };
     const Aim aim = AimOf(world, carrier);
-    (void)hold.Way.Enter(ReachOf(world, carrier, body).Through);
+    hold.ThroughLink = ReachOf(world, carrier, body).EntryAperture;
     hold.Swing.Heading = CarryHeadingOf(world, carrier, aim);
     hold.Target = CarryTarget(carry, aim.Origin, hold.Swing.Heading, hold.Bounds);
     hold.Asked = hold.Target.Position;
@@ -420,7 +408,8 @@ void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
         hold.Mass * std::abs(Simulation->GetGravityScale(hold.BodyPhysics)) * GravityOf(world).Strength;
     const float lift = std::max(hold.Seen.MaxForce - weight, 0.0f);
     const CarryHeading asked = CarryHeadingOf(world, hold.Carrier, aim);
-    hold.Swing.Follow(asked, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, arm), SwingLimitsOf(lift, hold.Mass, arm), dt);
+    hold.Swing.Follow(asked, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, arm), SwingLimitsOf(lift, hold.Mass, arm),
+                      dt);
 
     const Vec3d velocity = CarrierVelocity(world, hold.Carrier, hold.CarrierAsked, hold.CarrierPlace, dt);
     const Vec3d origin = aim.Origin + velocity * dt;
@@ -429,31 +418,31 @@ void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
                        SwingLimitsOf(lift, hold.Mass, 1.0f).Acceleration, dt);
     const BodyTransform target = CarryTarget(hold.Seen, hold.Origin.Place, hold.Swing.Heading, hold.Bounds);
     hold.Asked = CarryTarget(hold.Seen, origin, asked, hold.Bounds).Position;
-    const Vec3d toGoAt = (target.Position - hold.Target.Position) / dt;
-    const Transform3f toBody = BetweenOf(world, hold.Way).ToBody;
-    const auto turned = [&](const Vec3d& vector) { return toBody.Rotation.RotateVector(vector); };
-    TakeAlong(hold.BodyPhysics, turned(hold.Velocity), turned(toGoAt));
+    const Vec3d targetVelocity = (target.Position - hold.Target.Position) / dt;
+    const Transform3f toBody = HoldLinkOf(world, hold.ThroughLink).value_or(HoldLink{}).ToBody;
+    const auto inBodySpace = [&](const Vec3d& vector) { return toBody.Rotation.RotateVector(vector); };
+    TakeAlong(hold.BodyPhysics, inBodySpace(hold.Velocity), inBodySpace(targetVelocity));
     Simulation->SetDrivenPoseTarget(hold.Constraint,
-                                    { .WorldFrame = Mapped(toBody, hold.Target),
-                                      .LinearVelocity = turned(toGoAt),
-                                      .AngularVelocity = turned(Vec3d::Up() * hold.Swing.Rate.Yaw) });
+                                    { .WorldFrame = TransformPose(toBody, hold.Target),
+                                      .LinearVelocity = inBodySpace(targetVelocity),
+                                      .AngularVelocity = inBodySpace(Vec3d::Up() * hold.Swing.Rate.Yaw) });
     hold.Target = target;
     hold.CarrierAsked = AskedOf(world, hold.Carrier);
     hold.CarrierPlace = PlaceOf(world, hold.Carrier);
-    hold.Velocity = toGoAt;
+    hold.Velocity = targetVelocity;
 }
 
-void BodyCarrySystem::TakeAlong(PhysicsBodyId body, const Vec3d& before, const Vec3d& toGoAt)
+void BodyCarrySystem::TakeAlong(PhysicsBodyId body, const Vec3d& lastTargetVelocity, const Vec3d& targetVelocity)
 {
-    const Vec3d change = toGoAt - before;
+    const Vec3d change = targetVelocity - lastTargetVelocity;
     const float size = change.Dot(change);
     if (!(size > 0.0f))
         return;
-    const Vec3d goes = Simulation->GetLinearVelocity(body);
+    const Vec3d velocity = Simulation->GetLinearVelocity(body);
     // One that a wall holds still has nothing to lose when its carrier stops.
-    const float share = std::clamp((toGoAt - goes).Dot(change) / size, 0.0f, 1.0f);
+    const float share = std::clamp((targetVelocity - velocity).Dot(change) / size, 0.0f, 1.0f);
     if (share > 0.0f)
-        Simulation->SetLinearVelocity(body, goes + change * share);
+        Simulation->SetLinearVelocity(body, velocity + change * share);
 }
 
 void BodyCarrySystem::FollowThroughLinks(const World& world, std::span<const BodySweep> bodies)
@@ -464,26 +453,49 @@ void BodyCarrySystem::FollowThroughLinks(const World& world, std::span<const Bod
                bodies);
 }
 
-// A crossing that is not followed leaves its serial behind, and WhyEnded parts the two.
+// A hold it leaves unchanged is parted by WhyEnded, which sees that one of the two was relocated.
 void BodyCarrySystem::Follow(const World& world, Hold& hold, std::span<const LinkCrossingEvent> crossings,
                              std::span<const BodySweep> bodies)
 {
-    AddEnteredBy(crossings, bodies, hold.Carrier, CarrierWentIn);
-    const std::optional<LocalCollisionKey> bodyWent = EnteredBy(bodies, hold.Body);
-    if (CarrierWentIn.empty() && !bodyWent)
+    const std::vector<LocalCollisionKey> carrierEntered = AperturesCarrierEntered(crossings, bodies, hold.Carrier);
+    const std::optional<LocalCollisionKey> bodyEntered = ApertureBodyEntered(bodies, hold.Body);
+    if (carrierEntered.empty() && !bodyEntered)
         return;
-    const std::optional<WayThroughLinks> way = WayAfter(CarrierWentIn, hold.Way, bodyWent);
-    const std::optional<Transform3f> carried = MappingAlong(world, CarrierWentIn);
-    if (!way || !carried)
+
+    // Any other count means a teleport came too, or that the crossing was made before the hold began.
+    const std::uint32_t carrierSerial = RelocationSerialOf(world, hold.Carrier);
+    const std::uint32_t bodySerial = RelocationSerialOf(world, hold.Body);
+    if (carrierSerial != hold.CarrierSerial + carrierEntered.size()
+        || bodySerial != hold.BodySerial + (bodyEntered ? 1u : 0u))
         return;
-    CarryInto(hold, *carried);
-    hold.Way = *way;
-    const auto followed = [&](std::uint32_t& serial, EntityId entity, std::size_t crossed) {
-        if (RelocationSerialOf(world, entity) == serial + crossed)
-            serial = RelocationSerialOf(world, entity);
-    };
-    followed(hold.CarrierSerial, hold.Carrier, CarrierWentIn.size());
-    followed(hold.BodySerial, hold.Body, bodyWent ? 1u : 0u);
+
+    if (carrierEntered.size() + 2 > LinkPath::MaxHops)
+        return;
+    const LinkPath path = PathAfterCrossings(carrierEntered, hold.ThroughLink, bodyEntered);
+    const std::optional<Transform3f> carrierMapping = MappingAlong(world, carrierEntered);
+    if (path.Hops().size() > 1 || !carrierMapping)
+        return;
+
+    if (!carrierEntered.empty())
+        hold.TransformCarrierSpace(*carrierMapping);
+    hold.ThroughLink = path.Hops().empty() ? std::nullopt : std::optional(path.Hops().front());
+    hold.CarrierSerial = carrierSerial;
+    hold.BodySerial = bodySerial;
+}
+
+void BodyCarrySystem::Hold::TransformCarrierSpace(const Transform3f& mapping)
+{
+    const auto turned = [&](const Vec3d& vector) { return mapping.Rotation.RotateVector(vector); };
+    Target = TransformPose(mapping, Target);
+    Asked = mapping.TransformPoint(Asked);
+    Origin.Place = mapping.TransformPoint(Origin.Place);
+    Origin.Catching = turned(Origin.Catching);
+    CarrierPlace = mapping.TransformPoint(CarrierPlace);
+    CarrierAsked = turned(CarrierAsked);
+    Velocity = turned(Velocity);
+    // As the carrier's aim is turned, so the body is asked for the place it was.
+    const AimAngles heading = TurnAim({ Swing.Heading.Yaw, Swing.Heading.Pitch }, mapping.Rotation).Aim;
+    Swing.Heading = { heading.Yaw, heading.Pitch };
 }
 
 void BodyCarrySystem::End(World& world, const Hold& hold, CarryEnd reason)
@@ -557,13 +569,14 @@ CarryReach BodyCarrySystem::ReachOf(const World& world, EntityId carrier, Entity
     return CarryReachOf(world, *Simulation, Movers != nullptr ? Movers->LocalCollision() : nullptr, carrier, body);
 }
 
-Vec3d BodyCarrySystem::AimAsBodySees(const World& world, EntityId carrier, EntityId body) const
+Vec3d BodyCarrySystem::AimInBodySpace(const World& world, EntityId carrier, EntityId body) const
 {
-    const auto held = std::ranges::find(Holds, carrier, &Hold::Carrier);
-    const Quatf toBody = held != Holds.end() && held->Body == body
-        ? BetweenOf(world, held->Way).ToBody.Rotation
-        : ReachOf(world, carrier, body).Back.Rotation.Inverse();
-    return toBody.RotateVector(AimOf(world, carrier).Direction);
+    const Vec3d aimed = AimOf(world, carrier).Direction;
+    const auto hold = std::ranges::find(Holds, carrier, &Hold::Carrier);
+    if (hold != Holds.end() && hold->Body == body)
+        return HoldLinkOf(world, hold->ThroughLink).value_or(HoldLink{}).ToBody.Rotation.RotateVector(aimed);
+    // Taken up this tick, it is held from the next physics step on.
+    return ReachOf(world, carrier, body).BodyToCarrier.Inverse().RotateVector(aimed);
 }
 
 PhysicsConstraintId BodyCarrySystem::ConstraintOf(EntityId carrier) const

@@ -12,8 +12,6 @@
 #include <zone/CrossesZones.h>
 #include <zone/CrossingPoints.h>
 #include <zone/ResolvedLinks.h>
-#include <zone/ResolvedLinksSystem.h>
-#include <zone_rules/EngineZoneRules.h>
 
 #include <gtest/gtest.h>
 

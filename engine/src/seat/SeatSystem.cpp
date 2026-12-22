@@ -13,8 +13,8 @@
 #include <movement/components/CharacterMovement.h>
 #include <physics/BodiesAtApertures.h>
 #include <physics/CharacterMoverPool.h>
+#include <physics/LinkPath.h>
 #include <physics/PhysicsWorld.h>
-#include <physics/WayThroughLinks.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/VehicleControls.h>
 #include <seat/SeatDriving.h>
@@ -232,11 +232,11 @@ bool SeatSystem::Follow(World& world, Sitting& sitting)
         StartOnTheirSide(reader, sitting, *now, beyond, seat);
 
     const std::optional<LocalCollisionKey> back = OtherEnd(sitting.Through);
-    WayThroughLinks way;
-    way.Enter(back);
-    way.Enter(OtherEnd(hostCameOut));
-    way.Enter(now);
-    for (const LocalCollisionKey& entered : way.Entered())
+    LinkPath path;
+    path.Append(back);
+    path.Append(OtherEnd(hostCameOut));
+    path.Append(now);
+    for (const LocalCollisionKey& entered : path.Hops())
         if (!TakeThrough(world, sitting, entered, entered == back ? LinkWay::Back : LinkWay::In, seen.Position))
             return false;
     if (hostCameOut)

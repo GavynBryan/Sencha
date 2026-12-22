@@ -36,19 +36,29 @@ float FlatDistance(const Vec3d& a, const Vec3d& b)
     return Vec3d(a.X - b.X, 0.0f, a.Z - b.Z).Magnitude();
 }
 
+struct DoorwayOptions
+{
+    Vec3d Exit = kExit;
+    std::uint32_t Directions = DockDirectionBoth;
+    bool WallBeyondExit = false;
+};
+
 // A doorway ahead of the carrier that leads out of a wall far off, turned `degrees` about up from it.
 struct CarryThroughLink : LinkedScene<CarryScene>
 {
-    explicit CarryThroughLink(float degrees, bool wallBeyondExit = false, const Vec3d& exit = kExit)
+    explicit CarryThroughLink(float degrees, const DoorwayOptions& options = {})
         : ExitFacing(Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(degrees)))
     {
         const Quatf entryFacing = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(180.0f));
-        (void)Doorway(kDoor, { kRoom, kRoomAperture, kEntry, entryFacing }, { kHall, kHallAperture, exit, ExitFacing },
-                      kHalfOpening);
-        FloorAt(exit);
-        if (wallBeyondExit)
-            (void)Solid(At(exit + ExitFacing.RotateVector(Vec3d::Forward()) * (kWallBeyond + 0.05f), ExitFacing),
-                        Vec3d(8.0f, 8.0f, 0.05f), std::nullopt);
+        (void)Doorway(kDoor, { kRoom, kRoomAperture, kEntry, entryFacing },
+                      { kHall, kHallAperture, options.Exit, ExitFacing }, kHalfOpening, options.Directions);
+        FloorAt(options.Exit);
+        if (options.WallBeyondExit)
+        {
+            const Vec3d outward = ExitFacing.RotateVector(Vec3d::Forward());
+            (void)Solid(At(options.Exit + outward * (kWallBeyond + 0.05f), ExitFacing), Vec3d(8.0f, 8.0f, 0.05f),
+                        std::nullopt);
+        }
         Step.GetCharacterMovers().RecordSweeps(true);
     }
 
@@ -98,13 +108,14 @@ struct CarryThroughLink : LinkedScene<CarryScene>
 
     Vec3d Middle(EntityId body) { return PoseOf(body).Position; }
     float Speed(EntityId body) { return Simulation().GetLinearVelocity(BodyOf(body)).Magnitude(); }
-    // How far the body is from where it is held, the straight way or through the doorway either way.
-    float OffAnyWay()
+    // How far the body is from where it is held, for a carrier in front of the doorway and a body past it.
+    float OffThroughDoor()
     {
-        const Vec3d held = HeldAt(Carrier, Body);
-        const Vec3d at = Middle(Body);
-        return std::min({ (at - held).Magnitude(), (at - Door().AToB.TransformPoint(held)).Magnitude(),
-                          (at - Door().BToA.TransformPoint(held)).Magnitude() });
+        return (Middle(Body) - Door().AToB.TransformPoint(HeldAt(Carrier, Body))).Magnitude();
+    }
+    void ExpectTurned(const Quatf& rotation, const char* why)
+    {
+        EXPECT_NEAR(std::abs(PoseOf(Body).Rotation.Dot(rotation)), 1.0f, 1e-3f) << why;
     }
     // Where `before` is now, the straight way or through the doorway either way.
     Vec3d Followed(const Vec3d& before, const Vec3d& now)
@@ -148,7 +159,7 @@ protected:
 struct CarryBesideItsExit : CarryThroughLink
 {
     CarryBesideItsExit()
-        : CarryThroughLink(90.0f, false, Vec3d(2.5f, kHalfOpening, -4.2f))
+        : CarryThroughLink(90.0f, { .Exit = Vec3d(2.5f, kHalfOpening, -4.2f) })
     {
         Carrier = Walker(Vec3d(0.0f, 0.0f, kEntry.Z + 0.8f), 0.0f);
         Body = Crate(Vec3d(0.0f, kHalf + 0.01f, kEntry.Z - 1.2f), true);
@@ -188,8 +199,9 @@ TEST_P(CarryThroughLinkTurned, WhatIsTakenThroughItIsHeldPastItAndPutDownThere)
     CarryThroughLink scene(GetParam());
     scene.Holding(0.8f, true);
     EXPECT_EQ(scene.Relocated(scene.Body), 0u) << "it never went through";
-    EXPECT_LT(scene.OffAnyWay(), 0.05f);
+    EXPECT_LT(scene.OffThroughDoor(), 0.05f);
     EXPECT_GT(ApertureSignedDistance(scene.Door().FrameB, scene.Middle(scene.Body)), kHalf) << "wholly past it";
+    scene.ExpectTurned(scene.Door().AToB.Rotation, "as it was when it was taken");
     const Vec3d heldAt = scene.Middle(scene.Body);
     ASSERT_TRUE(scene.Drop(scene.Carrier).Accepted());
     scene.Tick(90);
@@ -204,7 +216,7 @@ TEST_P(CarryThroughLinkTurned, HowFarItIsHeldIsMeasuredThroughTheDoorway)
     ASSERT_GT((scene.Middle(scene.Body) - scene.Feet(scene.Carrier)).Magnitude(), 50.0f);
     scene.Tick(3 * kDelayTicks);
     EXPECT_TRUE(scene.IsHeld(scene.Carrier));
-    EXPECT_LT(scene.OffAnyWay(), 0.05f);
+    EXPECT_LT(scene.OffThroughDoor(), 0.05f);
 }
 
 TEST_P(CarryThroughLinkTurned, WhatOneWalksThroughWithGoesFirstAndIsKept)
@@ -224,6 +236,7 @@ TEST_P(CarryThroughLinkTurned, WhatOneWalksThroughWithGoesFirstAndIsKept)
     scene.TickSmoothly(60);
     EXPECT_LT((scene.Middle(scene.Body) - scene.HeldAt(scene.Carrier, scene.Body)).Magnitude(), 0.05f)
         << "held the straight way again";
+    scene.ExpectTurned(scene.Door().AToB.Rotation, "turned as the doorway turned its carrier");
     EXPECT_GT((scene.Middle(scene.Body) - kEntry).Magnitude(), 50.0f) << "both on the far side";
 }
 
@@ -251,7 +264,7 @@ TEST_P(CarryThroughLinkTurned, OneWhoBacksThroughFirstKeepsWhatFollows)
 
 TEST_P(CarryThroughLinkTurned, AWallBeyondTheExitStopsItAndItComesBack)
 {
-    CarryThroughLink scene(GetParam(), true);
+    CarryThroughLink scene(GetParam(), { .WallBeyondExit = true });
     scene.Holding(2.5f, false);
     scene.Walk(scene.Carrier, Vec3d(0.0f, 0.0f, -kWalk));
     for (int tick = 0; tick < 400 && scene.Feet(scene.Carrier).Z > kEntry.Z + 0.6f; ++tick)
@@ -272,7 +285,6 @@ TEST_P(CarryThroughLinkTurned, AWallBeyondTheExitStopsItAndItComesBack)
     EXPECT_LT((scene.Middle(scene.Body) - scene.HeldAt(scene.Carrier, scene.Body)).Magnitude(), 0.05f);
 }
 
-// Held through the doorway from beside it, and turned so the line to it passes the wall beside the opening.
 TEST_P(CarryThroughLinkTurned, TurningSoTheLineMissesTheOpeningLetsGoAfterTheDelay)
 {
     CarryThroughLink scene(GetParam());
@@ -327,6 +339,16 @@ TEST_P(CarryThroughLinkTurned, ASecondLinkInTheWayPartsThemAndLeavesItThere)
     EXPECT_LT((scene.Middle(scene.Body) - out).Magnitude(), going * 2.0f * kDt + 0.02f);
 }
 
+TEST_P(CarryThroughLinkTurned, WhatIsPastTheWallBesideTheDoorwayIsOutOfReach)
+{
+    CarryThroughLink scene(GetParam());
+    const float beside = 2.0f * kHalfOpening;
+    const EntityId carrier = scene.Walker(Vec3d(beside, 0.0f, kEntry.Z + 0.8f), 0.0f);
+    const EntityId crate = scene.Crate(Vec3d(beside, kHalf + 0.01f, kEntry.Z - 0.6f), true);
+    scene.Tick(2);
+    EXPECT_TRUE(Refused(scene.Take(carrier, crate), CarryRefusal::OutOfReach));
+}
+
 TEST_P(CarryThroughLinkTurned, ALinkThatGoesPartsThemAndLeavesItWhereItIs)
 {
     CarryThroughLink scene(GetParam());
@@ -372,4 +394,13 @@ TEST(CarryThroughLink, AThrowGoesTheWayItIsHeldByWhereverItsCarrierHasTurned)
     const Vec3d thrown = scene.Simulation().GetLinearVelocity(body) - before;
     const Vec3d aimed = scene.Door().AToB.Rotation.RotateVector(AimOf(scene.Reader(), scene.Carrier).Direction);
     EXPECT_LT((thrown - aimed * kThrow).Magnitude(), 1e-3f);
+}
+
+TEST(CarryThroughLink, WhatIsPastAnEndThatLetsNobodyInIsOutOfReach)
+{
+    CarryThroughLink scene(0.0f, { .Directions = DockDirectionBToA });
+    const EntityId carrier = scene.Walker(Vec3d(0.0f, 0.0f, kEntry.Z + 0.8f), 0.0f);
+    const EntityId crate = scene.Crate(Vec3d(0.0f, kHalf + 0.01f, kEntry.Z - 0.6f), true);
+    scene.Tick(2);
+    EXPECT_TRUE(Refused(scene.Take(carrier, crate), CarryRefusal::OutOfReach));
 }

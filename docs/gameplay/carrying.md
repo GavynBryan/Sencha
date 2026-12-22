@@ -183,7 +183,7 @@ removed, the body keeps its motion, and `carry.ended` goes to the responses of b
 ## Through a link
 
 A carry keeps the way from its carrier to its body: straight, or through the one aperture between them,
-as gone in by from the carrier's side. All else it keeps, where it holds from, the swing and the target,
+as entered from the carrier's side (`ThroughLink`). All else it keeps, where it holds from, the swing and the target,
 is in the carrier's space. The driven pose's target is that target taken through the way's link into the
 body's space, with its speed and spin turned the same way, so the body goes where the aim asks on either
 side of a doorway and the carrier feels nothing. The driven pose does not hold the body to its side of an

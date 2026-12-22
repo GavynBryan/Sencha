@@ -808,14 +808,14 @@ Carrying is its first user, before ropes and tow bars, since it is one body and 
 
 **Carrying is done**; how it works is in `docs/gameplay/carrying.md`, "Through a link". It needed no constraint
 across the link: its driven pose is one-way and its target is set before every step, so the carry gives the target in
-the space the prop is in, through the one link the hold keeps between them (`WayThroughLinks`, shared with seats), and a
+the space the prop is in, through the one link the hold keeps between them (`LinkPath`, shared with seats), and a
 driven pose made so (`TargetFollowsThroughLinks`) no longer holds its follower to its side of an opening. What it was
 asked for, kept for the joints that come next:
 
 - A prop is taken through a link, held on its far side, and put down there.
 - The hold keeps the way from the prop to its carrier through the links between them. The carrier's crossing and the
   prop's each change it, and in by one end and out by the other cancel, as for one who sits in a vehicle
-  (`WayThroughLinks` in `SeatSystem.cpp`: share it, do not copy it).
+  (`LinkPath`, `physics/LinkPath.h`: share it, do not copy it).
 - Break distance is measured through the link, never straight across the world.
 - A carrier who walks through keeps hold, whichever of the two crosses first. Today the carry ends as `parted`.
 - A link that goes while the hold passes it ends the carry, and the prop stays where it is.

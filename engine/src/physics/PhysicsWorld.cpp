@@ -194,7 +194,6 @@ void PhysicsWorld::Step(float dt, int collisionSteps)
 
 namespace
 {
-// The motors start the step with nothing of what they did at the place left behind.
 void SnapToTarget(PhysicsWorld& world, JPH::BodyInterface& bodies, DrivenPose& driven)
 {
     const BodyTransform& frame = driven.Target.WorldFrame;
@@ -446,8 +445,8 @@ bool PhysicsWorld::IsHeld(PhysicsBodyId id) const
 {
     return std::ranges::any_of(Impl->Constraints, [id](const ConstraintSlot& slot) {
         const DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held);
-        const bool goesAlong = driven != nullptr && driven->TargetFollowsThroughLinks;
-        return !goesAlong && !std::holds_alternative<JPH::Ref<DrivenVehicle>>(slot.Held) && Constrains(slot, id);
+        const bool followsThroughLinks = driven != nullptr && driven->TargetFollowsThroughLinks;
+        return !followsThroughLinks && !std::holds_alternative<JPH::Ref<DrivenVehicle>>(slot.Held) && Constrains(slot, id);
     });
 }
 

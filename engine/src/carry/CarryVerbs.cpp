@@ -3,7 +3,6 @@
 #include <carry/BodyCarry.h>
 #include <carry/BodyCarrySystem.h>
 #include <carry/CarryHold.h>
-#include <carry/CarryReach.h>
 #include <ecs/World.h>
 #include <movement/components/CharacterFacts.h>
 #include <physics/PhysicsWorld.h>
@@ -40,15 +39,15 @@ VerbRefusal<CarryRefusal> CarryOperations::Take(EntityId carrier, EntityId body,
         return VerbAdmission::InvalidArguments;
     if (const CarryRefusal refused = WhyNot(carrier, body, heaviestMass); refused != CarryRefusal::None)
         return refused;
-    const CarryReach way = Carries->ReachOf(world, carrier, body);
-    if (way.Distance > reach)
+    const CarryReach reached = Carries->ReachOf(world, carrier, body);
+    if (reached.Distance > reach)
         return CarryRefusal::OutOfReach;
 
     const Quatf heading = Quatf::FromAxisAngle(Vec3d::Up(), CarrierYaw(world, carrier));
     const PhysicsBodyId id = std::as_const(world).TryGet<PhysicsBodyLink>(body)->Body;
-    const Quatf seen = way.Back.Rotation * Physics->GetBodyTransform(id).Rotation;
+    const Quatf rotationAsSeen = reached.BodyToCarrier * Physics->GetBodyTransform(id).Rotation;
     BodyCarry carry{
-        .Turn = (heading.Inverse() * seen).Normalized(),
+        .Turn = (heading.Inverse() * rotationAsSeen).Normalized(),
         .Distance = distance,
         .Frequency = frequency,
         .Damping = damping,
@@ -73,7 +72,7 @@ VerbRefusal<CarryRefusal> CarryOperations::Drop(EntityId carrier, float throwSpe
     const PhysicsBodyLink* link = std::as_const(world).TryGetIfRegistered<PhysicsBodyLink>(body);
     if (link != nullptr && throwSpeed > 0.0f)
         Physics->SetLinearVelocity(link->Body, Physics->GetLinearVelocity(link->Body)
-                                                   + Carries->AimAsBodySees(world, carrier, body) * throwSpeed);
+                                                   + Carries->AimInBodySpace(world, carrier, body) * throwSpeed);
     world.TryGet<BodyCarry>(carrier)->Body = {};
     return CarryRefusal::None;
 }
