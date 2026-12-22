@@ -42,4 +42,7 @@ struct AudioBus
     float            LowPassHz   = kUnfilteredHz;
     float            PlayerVolume = 1.0f;  // the player's, over the game's own Volume
     std::string      SliderLabel{};
+    // What the mix states in force come to.
+    float            ChangeGain  = 1.0f;
+    float            ChangeLowPassHz = kUnfilteredHz;
 };

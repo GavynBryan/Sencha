@@ -233,6 +233,7 @@ struct AudioService::State
     RepeatedFailureLog OutOfVoices;
     RepeatedFailureLog BadClips;
     RepeatedFailureLog UnknownBuses;
+    RepeatedFailureLog UnknownChangedBuses;
     RepeatedFailureLog Crowding{ kFramesToEndCrowding };
     ThreadedMixer Mixer;
     // Last, so its thread has gone before the mixer it calls.
@@ -383,6 +384,28 @@ bool AudioService::SetPlayerVolume(std::string_view busName, float volume)
     return true;
 }
 
+void AudioService::SetBusChanges(std::span<const BusChange> changes)
+{
+    for (AudioBus& bus : Impl->Buses)
+    {
+        bus.ChangeGain = 1.0f;
+        bus.ChangeLowPassHz = kUnfilteredHz;
+    }
+    for (const BusChange& change : changes)
+    {
+        const std::optional<std::uint32_t> index = Impl->FindBus(change.Bus);
+        if (!index)
+        {
+            if (Impl->UnknownChangedBuses.Record())
+                Impl->Log.Error("a mix state changes bus '{}', which is not there", change.Bus);
+            continue;
+        }
+        AudioBus& bus = Impl->Buses[*index];
+        bus.ChangeGain *= change.Gain;
+        bus.ChangeLowPassHz = std::min(bus.ChangeLowPassHz, change.LowPassHz);
+    }
+}
+
 float AudioService::GetPlayerVolume(std::string_view busName) const
 {
     const std::optional<std::uint32_t> bus = Impl->FindBus(busName);
@@ -434,6 +457,8 @@ void AudioService::Tick()
         Impl->Log.Error("{} sounds had no clips to play over {} frames", bad->Failures, bad->Periods);
     if (const auto lost = Impl->UnknownBuses.EndPeriod())
         Impl->Log.Error("{} sounds named a bus that is not there over {} frames", lost->Failures, lost->Periods);
+    if (const auto lost = Impl->UnknownChangedBuses.EndPeriod())
+        Impl->Log.Error("mix states changed buses that are not there {} times over {} frames", lost->Failures, lost->Periods);
 }
 
 bool AudioService::IsPlaying(VoiceId id) const
