@@ -7,26 +7,21 @@ cmake_minimum_required(VERSION 3.21)
 set(SENCHA_GAME_MODULE_SOURCES
     src/ArenaGame.cpp
     src/ArenaScore.cpp
-    src/ArenaSessionPolicy.cpp
-    src/ArenaSettingsData.cpp
-    src/ArenaSteeringSystem.cpp
-    src/LocalLookFollow.cpp
-    src/PawnCameraSystem.cpp
-    src/PawnSpawn.cpp)
+    src/ArenaSessionPolicy.cpp)
 
 # The game's components, declared by annotation like the engine's. Their
 # metadata is generated into the build tree, and each header includes its
-# companion by its path from this directory: src/ArenaStart.h includes
-# <src/ArenaStart.sencha.h>.
+# companion by its path from this directory: src/ArenaScoreboard.h includes
+# <src/ArenaScoreboard.sencha.h>.
 set(SENCHA_GAME_COMPONENT_HEADERS
-    src/ArenaScoreboard.h
-    src/ArenaStart.h)
+    src/ArenaScoreboard.h)
 
 # Headers that expose authored verbs, queries or events on types that are not
 # components. Generated the same way; listed apart because a component header
 # holds data only and these declare behaviour.
 set(SENCHA_GAME_API_HEADERS
-    src/ArenaScore.h)
+    src/ArenaScore.h
+    src/ArenaSettings.h)
 
 # The one sample. Remove this line and the directory to drop it.
 include(samples/turret/TurretSample.cmake)

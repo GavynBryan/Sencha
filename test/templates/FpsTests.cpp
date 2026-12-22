@@ -9,11 +9,13 @@
 #include <components/CameraComponent.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
+#include <controller/LocalLookFollowSystem.h>
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/CounterVocabulary.h>
+#include <movement/LocomotionSystem.h>
 #include <logic/Responses.h>
 #include <logic/ResponsesSystem.h>
 #include <movement/components/CharacterFacts.h>
@@ -21,6 +23,10 @@
 #include <net/NetReplicationComponents.h>
 #include <participant/LocalControl.h>
 #include <participant/ParticipantControl.h>
+#include <pawn/FirstPersonCameraSystem.h>
+#include <pawn/PawnKit.h>
+#include <pawn/PawnSteeringSystem.h>
+#include <pawn/PawnStreamingSystem.h>
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -29,6 +35,8 @@
 
 #include <filesystem>
 #include <optional>
+#include <string_view>
+#include <typeinfo>
 #include <vector>
 
 //=============================================================================
@@ -136,6 +144,73 @@ TEST(FpsTemplate, OnePlayerOneBodyLookedThroughFromInside)
     EXPECT_TRUE(seen.CameraExcludesBody) << "looking out from inside the body excludes it";
     EXPECT_TRUE(seen.LevelCollides) << "the engine connects the level's collision; the game makes no call";
     EXPECT_FALSE(seen.CrtSettings) << "the CRT settings exist only in a game that asks for them";
+}
+
+// The kits the template composes, in the order a frame runs them: measured off
+// the schedule's own timing, which lists each phase's systems as they ran.
+namespace
+{
+    struct OrderProbe
+    {
+        Engine* Host = nullptr;
+        int Frames = 0;
+        std::vector<ScheduleSystemTiming> Ran;
+
+        void FrameUpdate(FrameUpdateContext&)
+        {
+            ++Frames;
+            if (Frames == 60)
+                Host->Schedule().SetTimingEnabled(true);
+            if (Frames == 200)
+            {
+                Ran = Host->Schedule().CollectTimings();
+                Host->Schedule().SetTimingEnabled(false);
+            }
+        }
+
+        template <typename T>
+        [[nodiscard]] int PlaceOf(std::string_view phase) const
+        {
+            int place = 0;
+            for (const ScheduleSystemTiming& timing : Ran)
+            {
+                if (timing.Phase == nullptr || phase != timing.Phase)
+                    continue;
+                if (std::string_view(timing.System) == typeid(T).name())
+                    return place;
+                ++place;
+            }
+            return -1;
+        }
+    };
+}
+
+TEST(FpsTemplate, AFrameRunsTheKitsInOrder)
+{
+    TemplateModuleRun<OrderProbe> run(
+        TEST_FPS_MODULE_PATH, SENCHA_REPO_ROOT "/templates/fps/assets",
+        "levels/room_2", 240);
+    ASSERT_TRUE(run.Loaded());
+    ASSERT_EQ(run.Exit(), 0);
+    const OrderProbe& seen = run.Seen();
+
+    const int streaming = seen.PlaceOf<PawnStreamingSystem>("FixedLogic");
+    const int steering = seen.PlaceOf<PawnSteeringSystem>("FixedLogic");
+    const int locomotion = seen.PlaceOf<LocomotionSystem>("FixedLogic");
+    ASSERT_GE(streaming, 0);
+    ASSERT_GE(steering, 0);
+    ASSERT_GE(locomotion, 0);
+    EXPECT_LT(streaming, locomotion) << "a held-back pawn is placed before it moves";
+    EXPECT_LT(steering, locomotion) << "movement runs on this tick's steering";
+
+    const int settlement = seen.PlaceOf<PawnSettlementSystem>("FrameUpdate");
+    const int follow = seen.PlaceOf<LocalLookFollowSystem>("FrameUpdate");
+    const int camera = seen.PlaceOf<FirstPersonCameraSystem>("FrameUpdate");
+    ASSERT_GE(settlement, 0);
+    ASSERT_GE(follow, 0);
+    ASSERT_GE(camera, 0);
+    EXPECT_LT(settlement, follow) << "a body that landed takes look input in the frame it lands";
+    EXPECT_LT(follow, camera) << "the camera presents the body that takes the look";
 }
 
 // A bumper authored in Kyusu and cooked like any level: an invisible trigger

@@ -1,11 +1,11 @@
 #include "samples/turret/TurretControl.h"
 
-#include "src/ArenaSettingsData.h"
-#include "src/PawnSpawn.h"
+#include "src/ArenaSettings.h"
 #include "samples/turret/TurretMount.h"
 
 #include <app/Engine.h>
 #include <app/GameContexts.h>
+#include <app/LoadedLevel.h>
 #include <controller/LookOrientation.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/Query.h>
@@ -17,8 +17,10 @@
 #include <net/NetParticipantIdentity.h>
 #include <participant/LocalControl.h>
 #include <participant/ParticipantControl.h>
+#include <pawn/PlayerStart.h>
 #include <runtime/spawn/SceneSpawnService.h>
 #include <world/RuntimeWorld.h>
+#include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
@@ -63,8 +65,12 @@ EntityId PlaceTurret(
     const Vec3d& at,
     StoragePartitionId partition)
 {
-    const EntityId turret =
-        CreateTransformEntity(world, at, partition, kTurretProportions);
+    Transform3f transform;
+    transform.Position = at;
+    transform.Scale = kTurretProportions;
+    const EntityId turret = world.CreateEntity(partition);
+    world.AddComponent<LocalTransform>(turret, LocalTransform{ transform });
+    SeedDerivedWorldTransform(world, turret);
     world.AddComponent<TurretMount>(turret, TurretMount{});
     world.AddComponent<NetReplicated>(turret);
     world.AddComponent<LookOrientation>(turret, LookOrientation{});
@@ -267,8 +273,8 @@ std::optional<Vec3d> LocalPlayerPosition(const World& world)
 // with nobody at it still puts the gun where people will arrive.
 Vec3d TurretPlacementNear(const World& world)
 {
-    Vec3d at = LocalPlayerPosition(world).value_or(
-        FindPlayerStart(world, std::nullopt).value_or(kDefaultPlayerStart));
+    const std::optional<ArrivalPointPlace> start = FindPlayerStarts(world).First;
+    Vec3d at = LocalPlayerPosition(world).value_or(start ? start->Place.Position : kDefaultPlayerStart);
     at.X += kTurretPlacementReach;
     return at;
 }
@@ -290,9 +296,9 @@ TurretPlacementOutcome PlaceTurretForRequest(
     Engine& engine, World& world, const CompiledArenaSettings* settings,
     Logger& log)
 {
-    const PlayContentPartition* content =
-        world.TryGetResource<PlayContentPartition>();
-    if (content == nullptr)
+    // Somewhere to put it: the play zone, once it has arrived.
+    const RuntimeZoneRecord* play = engine.World().FindZone(engine.Level().PlayZone());
+    if (play == nullptr || play->State != RuntimeZoneLoadState::Resident)
         return {};
 
     if (settings != nullptr && !settings->TurretScenePath.empty())
@@ -300,16 +306,14 @@ TurretPlacementOutcome PlaceTurretForRequest(
         Transform3f root = Transform3f::Identity();
         root.Position = TurretPlacementNear(world);
         const SceneSpawnId id = engine.Spawns().RequestSpawn(
-            settings->TurretScenePath, root,
-            content->Value.value_or(PersistentStoragePartition));
+            settings->TurretScenePath, root, play->Partition);
         PendingTurretsOf(world).Turrets.push_back({ id, EntityId{} });
         log.Info("placing a turret");
         return { EntityId{}, true };
     }
 
     const EntityId turret =
-        PlaceTurret(world, TurretPlacementNear(world),
-                    content->Value.value_or(PersistentStoragePartition));
+        PlaceTurret(world, TurretPlacementNear(world), play->Partition);
     log.Info("placed a turret");
     return { turret, false };
 }

@@ -161,13 +161,17 @@ keeps the schema-generated form.
 
 ## Reading actions
 
+The engine's own steering (`PawnSteeringSystem`, `OrbitSteeringSystem`) reads the
+actions a game names in `MovementInputBinding`, as look reads `LookInputBinding`.
+A game system of its own reads actions like this:
+
 ```cpp
 // Resolved once at startup: names to dense ids.
-struct FpsInputActions { InputActionId Move, Look, Jump; };
+struct GameActions { InputActionId Move, Jump; };
 
-void FpsSteeringSystem::FixedLogic(FixedLogicContext& ctx)
+void GameSteeringSystem::FixedLogic(FixedLogicContext& ctx)
 {
-    const auto* ids = ctx.Entities.TryGetResource<FpsInputActions>();
+    const auto* ids = ctx.Entities.TryGetResource<GameActions>();
     const auto* actions = ctx.Entities.TryGetResource<InputActionState>();
     if (ids == nullptr || actions == nullptr)
         return;
@@ -195,7 +199,7 @@ A `FixedLogic` or `PreSimulate` reader shares a phase with the resolve system,
 so it declares the edge:
 
 ```cpp
-void FpsSteeringSystem::Order(SystemOrder& order)
+void GameSteeringSystem::Order(SystemOrder& order)
 {
     order.After<InputActionResolveSystem, LookIntegrationSystem>();
 }
@@ -386,7 +390,7 @@ turns them.
 Who carries `LocalLookControl` is the game's rule, not the engine's. The engine
 publishes which entity this machine drives (`LocalControlSubjectOf`) and adds
 nothing to it; a first-person game moves the tag to follow that subject
-(`templates/fps/src/LocalLookFollow.cpp`), a third-person game never adds it
+by registering `LocalLookFollowSystem` (`controller/LocalLookFollowSystem.h`), a third-person game never adds it
 because its body does not aim.
 
 This deliberately does not live in the input layer. Input measures a device and

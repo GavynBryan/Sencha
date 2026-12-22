@@ -2,9 +2,6 @@
 
 #include "ArenaScore.h"
 #include "ArenaScoreboard.h"
-#include "ArenaSteeringSystem.h"
-#include "PawnCameraSystem.h"
-#include "PawnSpawn.h"
 #include "samples/turret/TurretSample.h"
 
 #include <abilities/AbilityKit.h>
@@ -17,12 +14,15 @@
 #include <logic/VerbRelay.h>
 #include <logic/VerbRelaySystem.h>
 #include <participant/ParticipantLifecycle.h>
-#include <participant_spawn/ParticipantBodySpawns.h>
+#include <pawn/FirstPersonCameraSystem.h>
+#include <pawn/PawnKit.h>
+#include <pawn/PawnSteeringSystem.h>
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <app/GameModule.h>
 #include <app/GeneratedRegistration.h>
 #include <controller/ControllerRegistration.h>
+#include <controller/LocalLookFollowSystem.h>
 #include <controller/LookIntegrationSystem.h>
 #include <core/config/EngineConfig.h>
 #include <input/InputActionResolveSystem.h>
@@ -67,29 +67,9 @@ void ArenaGame::OnStart(GameStartupContext&)
     Session = &engine.Services().Add<ArenaSessionPolicy>(engine, engine.Logging().GetLogger<ArenaGame>());
     Session->Open();
 
-    // What a participant is in this game, and where its body comes from. The
-    // engine runs the lifecycle -- admit, compose, ask for a body, bind it,
-    // reap on departure -- and holds a prefab request until its body lands and
-    // is assigned. What only this game can answer is which prefab and where it
-    // stands.
-    Logger& log = engine.Logging().GetLogger<ArenaGame>();
-    // After the session, whose settings these callbacks read, so it closes first.
-    Bodies = &engine.Services().Add<ParticipantBodySpawns>(
-        engine.World().Entities(), engine.Spawns(), log,
-        [this, &log](const World& world, EntityId participant) {
-            return ChoosePawnSpawn(world, participant, Session->GameSettings(), log);
-        },
-        [&engine](EntityId participant, EntityId body) {
-            return engine.AssignParticipantBody(participant, body);
-        },
-        [&log](World& world, EntityId participant, EntityId root) {
-            PreparePawn(world, participant, root, log);
-        });
-    engine.Participants().ProvideBody =
-        [this](World&, EntityId participant) {
-            Bodies->StartSpawn(participant);
-            return EntityId{};
-        };
+    // Where a player's body comes from: the pawn kit spawns data/pawn.sdata's
+    // prefab at the level's start once the level has arrived.
+    Pawns = &AddPawnKit(engine);
 
     InstallTurretSample(engine, *Session);
     InstallScore(engine);
@@ -117,7 +97,7 @@ void ArenaGame::OnRegisterSystems(SystemRegisterContext& ctx)
     RegisterNetSystems(ctx.Schedule, GetEngine().PeerCommands(),
                        GetEngine().Prediction(), GetEngine().Interpolation(),
                        GetEngine().NetClock());
-    ctx.Schedule.Register<ArenaSteeringSystem>();
+    ctx.Schedule.Register<PawnSteeringSystem>();
 
     RegisterTurretSampleSystems(GetEngine(), ctx.Schedule);
     if (VerbDispatcher* verbs = GetEngine().TryVerbs())
@@ -126,28 +106,10 @@ void ArenaGame::OnRegisterSystems(SystemRegisterContext& ctx)
                                  GetEngine().Logging().GetLogger<ArenaGame>());
     }
 
-    // Waits on content with no session, and on the authority with one: either
-    // way its first act each frame is to ask where this player's pawn comes
-    // from.
-    {
-        Logger& log = GetEngine().Logging().GetLogger<ArenaGame>();
-        PawnCameraSystem& camera = ctx.Schedule.Register<PawnCameraSystem>();
-        camera.Owner = &GetEngine();
-        camera.Log = &GetEngine().Logging().GetLogger<ArenaGame>();
-        if (const PhysicsStepSystem* physics = ctx.Schedule.Get<PhysicsStepSystem>())
-            camera.Physics = &physics->GetSimulation();
-        SessionPlayerSystem& players = ctx.Schedule.Register<SessionPlayerSystem>();
-        players.Owner = &GetEngine();
-        players.Log = &log;
-
-        // Settles pending scene spawns before the session presents bodies, so
-        // a pawn that lands this frame is followed this frame.
-        SpawnSettlementSystem& settlement =
-            ctx.Schedule.Register<SpawnSettlementSystem>();
-        settlement.Owner = &GetEngine();
-        settlement.Log = &log;
-        settlement.Bodies = Bodies;
-    }
+    // The body lands, takes this machine's look, and is looked through.
+    RegisterPawnSystems(ctx.Schedule, *Pawns);
+    ctx.Schedule.Register<LocalLookFollowSystem>();
+    RegisterFirstPersonCamera(ctx.Schedule, GetEngine().Logging().GetLogger<ArenaGame>());
 }
 
 void ArenaGame::OnShutdown(GameShutdownContext&)
@@ -161,6 +123,7 @@ void ArenaGame::OnShutdown(GameShutdownContext&)
 // it for every document, and neither gets an implementation from it.
 void ArenaGame::OnRegisterVocabulary(World& world)
 {
+    InstallPawnVocabulary(world);
     (void)DeclareGeneratedVocabulary(world, "arena");
 }
 

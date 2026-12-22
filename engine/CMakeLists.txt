@@ -791,6 +791,8 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/math/DistanceFalloff.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/movement/MovementVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/navigation/NavigationVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/pawn/PawnSettings.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/pawn/PawnVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/particles/ParticleVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/perception/PerceptionVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/JointVerbs.h"

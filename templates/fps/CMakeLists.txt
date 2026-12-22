@@ -16,19 +16,7 @@ cmake_minimum_required(VERSION 3.21)
 
 set(SENCHA_GAME_MODULE_SOURCES
     src/FpsGame.cpp
-    src/FpsSessionPolicy.cpp
-    src/FpsSettingsData.cpp
-    src/FpsSteeringSystem.cpp
-    src/LocalLookFollow.cpp
-    src/PawnCameraSystem.cpp
-    src/PawnSpawn.cpp
-    src/PawnStreaming.cpp)
-
-# The game's components, declared by annotation like the engine's. Their
-# metadata is generated into the build tree, and each header includes its
-# companion by its own name: src/FpsStart.h includes <FpsStart.sencha.h>.
-set(SENCHA_GAME_COMPONENT_HEADERS
-    src/FpsStart.h)
+    src/FpsSessionPolicy.cpp)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     project(SenchaFpsTemplate LANGUAGES CXX)
@@ -44,13 +32,11 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     # OUTPUT_NAME defaults to "game", so the host discovers it beside itself.
     sencha_game_module(game
         SOURCES ${SENCHA_GAME_MODULE_SOURCES}
-        INCLUDE_ROOT src
-        COMPONENT_HEADERS ${SENCHA_GAME_COMPONENT_HEADERS})
+        INCLUDE_ROOT src)
 else()
     include("${CMAKE_SOURCE_DIR}/templates/InTreeTemplate.cmake")
     sencha_game_module(fps_game
         SOURCES ${SENCHA_GAME_MODULE_SOURCES}
-        INCLUDE_ROOT src
-        COMPONENT_HEADERS ${SENCHA_GAME_COMPONENT_HEADERS})
+        INCLUDE_ROOT src)
     sencha_in_tree_template(fps_game)
 endif()

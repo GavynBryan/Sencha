@@ -1,16 +1,12 @@
 #include "FpsGame.h"
 
-#include "FpsSteeringSystem.h"
-#include "PawnCameraSystem.h"
-#include "PawnSpawn.h"
-
 #include <abilities/AbilityKit.h>
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <app/GameModule.h>
-#include <app/GeneratedRegistration.h>
 #include <core/console/ConsoleService.h>
 #include <controller/ControllerRegistration.h>
+#include <controller/LocalLookFollowSystem.h>
 #include <controller/LookIntegrationSystem.h>
 #include <input/InputActionResolveSystem.h>
 #include <input/InputRegistration.h>
@@ -18,7 +14,10 @@
 #include <movement/MovementRegistration.h>
 #include <navigation/NavAgentRegistration.h>
 #include <participant/ParticipantLifecycle.h>
-#include <participant_spawn/ParticipantBodySpawns.h>
+#include <pawn/FirstPersonCameraSystem.h>
+#include <pawn/PawnKit.h>
+#include <pawn/PawnStreamingSystem.h>
+#include <pawn/PawnSteeringSystem.h>
 #include <save/SavedGames.h>
 #include <perception/PerceptionRegistration.h>
 #include <physics/PhysicsRegistration.h>
@@ -40,11 +39,7 @@ void FpsGame::OnConfigure(GameConfigureContext& ctx)
 void FpsGame::OnRegisterVocabulary(World& world)
 {
     InstallInventoryVocabulary(world);
-}
-
-void FpsGame::OnRegisterComponents(ComponentRegistrar& registrar)
-{
-    RegisterGeneratedComponents(registrar);
+    InstallPawnVocabulary(world);
 }
 
 void FpsGame::OnStart(GameStartupContext&)
@@ -61,29 +56,9 @@ void FpsGame::OnStart(GameStartupContext&)
     Session->Open();
     engine.Saves().KeepLevelState();
 
-    // What a participant is in this game, and where its body comes from. The
-    // engine runs the lifecycle -- admit, compose, ask for a body, bind it,
-    // reap on departure -- and holds a prefab request until its body lands and
-    // is assigned. What only this game can answer is which prefab and where it
-    // stands.
-    Logger& log = engine.Logging().GetLogger<FpsGame>();
-    // After the session, whose settings these callbacks read, so it closes first.
-    Bodies = &engine.Services().Add<ParticipantBodySpawns>(
-        engine.World().Entities(), engine.Spawns(), log,
-        [this, &log](const World& world, EntityId participant) {
-            return ChoosePawnSpawn(world, participant, Session->GameSettings(), log);
-        },
-        [&engine](EntityId participant, EntityId body) {
-            return engine.AssignParticipantBody(participant, body);
-        },
-        [&log](World& world, EntityId participant, EntityId root) {
-            PreparePawn(world, participant, root, log);
-        });
-    engine.Participants().ProvideBody =
-        [this](World&, EntityId participant) {
-            Bodies->StartSpawn(participant);
-            return EntityId{};
-        };
+    // Where a player's body comes from: the pawn kit spawns data/pawn.sdata's
+    // prefab at the level's start once the level has arrived.
+    Pawns = &AddPawnKit(engine);
 
     // A dedicated host has nobody at a keyboard, so it is told how to serve
     // rather than how to play.
@@ -99,7 +74,7 @@ void FpsGame::OnRegisterSystems(SystemRegisterContext& ctx)
     // Sight answers occlusion through the physics world, so it follows it.
     RegisterPerception(ctx.Schedule, &GetEngine().Console().Registry());
     // After physics, which owns the movers the streaming correction writes through.
-    Session->RegisterSystems(ctx);
+    ctx.Schedule.Register<PawnStreamingSystem>().Owner = &GetEngine();
 
     // Movement stands on the ability kit, which the engine registers for every
     // host before this hook: a pawn's move speed is an attribute the kit
@@ -108,43 +83,17 @@ void FpsGame::OnRegisterSystems(SystemRegisterContext& ctx)
                             &GetEngine().Logging());
     RegisterControllerSystems(ctx.Schedule);
     RegisterInventorySystems(ctx.Schedule);
-    ctx.Schedule.Register<FpsSteeringSystem>();
+    ctx.Schedule.Register<PawnSteeringSystem>();
 
     // Anything placed with a Nav Agent walks where it is sent (nav.agent.goto);
     // the player's own pawn is steered by input instead.
     RegisterNavigationAgents(ctx.Schedule, GetEngine().World(), &GetEngine().Jobs(),
                              &Session->Assets().DataAssets, &GetEngine().Console().Registry());
 
-    // Waits on content with no session, and on the authority with one: either
-    // way its first act each frame is to ask where this player's pawn comes
-    // from.
-    {
-        Logger& log = GetEngine().Logging().GetLogger<FpsGame>();
-        PawnCameraSystem& camera = ctx.Schedule.Register<PawnCameraSystem>();
-        camera.Owner = &GetEngine();
-        camera.Log = &GetEngine().Logging().GetLogger<FpsGame>();
-        if (const PhysicsStepSystem* physics = ctx.Schedule.Get<PhysicsStepSystem>())
-            camera.Physics = &physics->GetSimulation();
-        SessionPlayerSystem& players = ctx.Schedule.Register<SessionPlayerSystem>();
-        players.Owner = &GetEngine();
-        players.Log = &log;
-
-        // Settles pending scene spawns before the session presents bodies, so
-        // a pawn that lands this frame is followed this frame.
-        SpawnSettlementSystem& settlement =
-            ctx.Schedule.Register<SpawnSettlementSystem>();
-        settlement.Owner = &GetEngine();
-        settlement.Log = &log;
-        settlement.Bodies = Bodies;
-    }
-}
-
-// This game's data vocabulary, registered into whichever registries are asking:
-// the engine's content stack at startup, and the data editor's.
-void FpsGame::OnRegisterDataAssetTypes(DataAssetTypeRegistry& types,
-                                            DataSchemaRegistry& schemas)
-{
-    RegisterFpsDataTypes(types, schemas);
+    // The body lands, takes this machine's look, and is looked through.
+    RegisterPawnSystems(ctx.Schedule, *Pawns);
+    ctx.Schedule.Register<LocalLookFollowSystem>();
+    RegisterFirstPersonCamera(ctx.Schedule, GetEngine().Logging().GetLogger<FpsGame>());
 }
 
 extern "C" SENCHA_GAME_EXPORT Game* SenchaCreateGameModule()

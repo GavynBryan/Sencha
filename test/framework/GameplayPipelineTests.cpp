@@ -2,10 +2,14 @@
 
 #include <abilities/AbilityKit.h>
 #include <app/EngineSchedule.h>
+#include <controller/ControllerRegistration.h>
 #include <core/config/EngineConfig.h>
+#include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <input/InputFrame.h>
+#include <input/InputRegistration.h>
 #include <movement/LocomotionMode.h>
+#include <movement/LocomotionSystem.h>
 #include <movement/MovementDefs.h>
 #include <assets/data/DataAssetCache.h>
 #include <movement/components/CharacterMovement.h>
@@ -14,8 +18,13 @@
 #include <movement/MovementIntent.h>
 #include <movement/MovementRegistration.h>
 #include <movement/MovementTags.h>
+#include <pawn/PawnSteeringSystem.h>
 #include <physics/components/CharacterController.h>
 #include <runtime/RuntimeFrameLoop.h>
+
+#include <string_view>
+#include <typeinfo>
+#include <vector>
 
 namespace
 {
@@ -153,4 +162,62 @@ TEST(GameplayPipeline, OrdersInputModeResolveLocomotionJumpAndComposition)
     // Composition consumed the contribution channels, so the jump cannot
     // replay on the next tick.
     EXPECT_FALSE(contributions->HasUp);
+}
+
+namespace
+{
+// A game's rule over steered intent, as a stance that slows the walk is.
+struct TestSteeringRule
+{
+    static void Order(SystemOrder& order) { OrderSteeringRule(order); }
+    void FixedLogic(FixedLogicContext&) {}
+};
+
+int PlaceIn(const std::vector<ScheduleSystemTiming>& ran, const std::type_info& type)
+{
+    int place = 0;
+    for (const ScheduleSystemTiming& timing : ran)
+    {
+        if (std::string_view(timing.Phase) != "FixedLogic")
+            continue;
+        if (std::string_view(timing.System) == type.name())
+            return place;
+        ++place;
+    }
+    return -1;
+}
+} // namespace
+
+TEST(GameplayPipeline, ASteeringRuleRunsAfterSteeringAndBeforeMovement)
+{
+    GameplayScheduleHarness harness;
+    LoggingProvider logging;
+    RegisterInputSystems(harness.Schedule, harness.DataAssets, logging);
+    RegisterControllerSystems(harness.Schedule);
+    RegisterAbilityKitSystems(harness.Schedule);
+    RegisterMovementSystems(harness.Schedule, harness.DataAssets);
+    // Registered before the steering it follows: the order is declared, not registered.
+    harness.Schedule.Register<TestSteeringRule>();
+    harness.Schedule.Register<PawnSteeringSystem>();
+    harness.Schedule.Init();
+    harness.Schedule.SetTimingEnabled(true);
+
+    FixedLogicContext context{
+        .Config = harness.Config,
+        .Runtime = harness.Runtime,
+        .Time = FixedSimTime{ .DeltaSeconds = 0.10, .TickIndex = 1 },
+        .Entities = harness.WorldState,
+        .Partitions = harness.ActivePartitions,
+    };
+    harness.Schedule.RunFixedLogic(context);
+
+    const std::vector<ScheduleSystemTiming> ran = harness.Schedule.CollectTimings();
+    const int steering = PlaceIn(ran, typeid(PawnSteeringSystem));
+    const int rule = PlaceIn(ran, typeid(TestSteeringRule));
+    const int locomotion = PlaceIn(ran, typeid(LocomotionSystem));
+    ASSERT_GE(steering, 0);
+    ASSERT_GE(rule, 0);
+    ASSERT_GE(locomotion, 0);
+    EXPECT_LT(steering, rule);
+    EXPECT_LT(rule, locomotion);
 }

@@ -5,8 +5,8 @@
 #include <gtest/gtest.h>
 
 #include "../support/LinkedZonesFixture.h"
-#include "CameraRelativeSteeringSystem.h"
-#include "OrbitCameraSystem.h"
+#include <pawn/OrbitCameraSystem.h>
+#include <pawn/OrbitSteeringSystem.h>
 
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>

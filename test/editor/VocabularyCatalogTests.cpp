@@ -19,6 +19,7 @@
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
 #include <particles/ParticleVerbs.h>
+#include <pawn/PawnVerbs.h>
 #include <app/Game.h>
 #include <authored/WorldVocabulary.h>
 #include <ecs/World.h>
@@ -27,6 +28,7 @@
 #include <equipment/EquipmentVocabulary.h>
 #include <inventory/InventoryVocabulary.h>
 #include <logic/CounterVocabulary.h>
+#include <logic/decision/DecisionVocabulary.h>
 #include <logic/InteractUse.h>
 #include <logic/ResponseVerbs.h>
 #include <projectile/ProjectileHit.h>
@@ -97,7 +99,7 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     VocabularyCatalog catalog;
     EXPECT_TRUE(catalog.Errors().empty());
     const std::vector<VocabularyCatalog::VerbRow> verbs = catalog.ListVerbs();
-    ASSERT_EQ(verbs.size(), 64u);
+    ASSERT_EQ(verbs.size(), 66u);
     EXPECT_EQ(verbs[0].Name, AuthoredApiDefinition<RuntimeResumeOperation>::Name_Resume);
     EXPECT_EQ(verbs[0].Provider, "engine");
     EXPECT_EQ(verbs[1].Name, AuthoredApiDefinition<ApplicationQuitOperation>::Name_Quit);
@@ -152,14 +154,16 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(verbs[54].Name, AuthoredApiDefinition<InventoryOperations>::Name_Give);
     EXPECT_EQ(verbs[55].Name, AuthoredApiDefinition<InventoryOperations>::Name_Transfer);
     EXPECT_EQ(verbs[56].Name, AuthoredApiDefinition<InventoryOperations>::Name_Drop);
-    EXPECT_EQ(verbs[57].Name, AuthoredApiDefinition<InventoryOperations>::Name_Use);
-    EXPECT_EQ(verbs[58].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Equip);
-    EXPECT_EQ(verbs[60].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Cycle);
-    EXPECT_EQ(verbs[61].Name, AuthoredApiDefinition<VehicleOperations>::Name_FlipUpright);
-    EXPECT_EQ(verbs[62].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
-    EXPECT_EQ(verbs[63].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
+    EXPECT_EQ(verbs[57].Name, AuthoredApiDefinition<InventoryOperations>::Name_Remove);
+    EXPECT_EQ(verbs[58].Name, AuthoredApiDefinition<InventoryOperations>::Name_Use);
+    EXPECT_EQ(verbs[59].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Equip);
+    EXPECT_EQ(verbs[61].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Cycle);
+    EXPECT_EQ(verbs[62].Name, AuthoredApiDefinition<VehicleOperations>::Name_FlipUpright);
+    EXPECT_EQ(verbs[63].Name, AuthoredApiDefinition<PawnOperations>::Name_ReturnToStart);
+    EXPECT_EQ(verbs[64].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
+    EXPECT_EQ(verbs[65].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
-    ASSERT_EQ(queries.size(), 39u);
+    ASSERT_EQ(queries.size(), 45u);
     EXPECT_EQ(queries[3].Name, AuthoredApiDefinition<JointOperations>::Name_Position);
     EXPECT_EQ(queries[4].Name, AuthoredApiDefinition<CarryOperations>::Name_Carrying);
     EXPECT_EQ(queries[5].Name, AuthoredApiDefinition<CarryOperations>::Name_Body);
@@ -167,18 +171,21 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(queries[7].Name, AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace);
     EXPECT_EQ(queries[8].Name, AuthoredApiDefinition<PhysicsQueryOperations>::Name_Overlap);
     EXPECT_EQ(queries[10].Name, AuthoredApiDefinition<NavigationOperations>::Name_Phase);
-    EXPECT_EQ(queries[11].Name, AuthoredApiDefinition<NavigationOperations>::Name_Failure);
-    EXPECT_EQ(queries[12].Name, AuthoredApiDefinition<NavigationOperations>::Name_Remaining);
-    EXPECT_EQ(queries[17].Name, AuthoredApiDefinition<CounterOperations>::Name_Value);
-    EXPECT_EQ(queries[18].Name, AuthoredApiDefinition<InventoryOperations>::Name_Count);
-    EXPECT_EQ(queries[18].ArgumentCount, 4u);
-    EXPECT_EQ(queries[19].Name, AuthoredApiDefinition<InventoryOperations>::Name_Entry);
-    EXPECT_EQ(queries[20].Name, AuthoredApiDefinition<InventoryOperations>::Name_Property);
-    EXPECT_EQ(queries[21].Name, AuthoredApiDefinition<InventoryOperations>::Name_Total);
-    EXPECT_EQ(queries[22].Name, AuthoredApiDefinition<EquipmentOperations>::Name_InSlot);
-    EXPECT_EQ(queries[23].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Sources);
-    EXPECT_EQ(queries[24].Name, AuthoredApiDefinition<VehicleOperations>::Name_Speed);
-    EXPECT_EQ(queries[27].Name, AuthoredApiDefinition<VehicleOperations>::Name_Lean);
+    EXPECT_EQ(queries[11].Name, AuthoredApiDefinition<NavigationOperations>::Name_OrderOver);
+    EXPECT_EQ(queries[12].Name, AuthoredApiDefinition<NavigationOperations>::Name_Failure);
+    EXPECT_EQ(queries[13].Name, AuthoredApiDefinition<NavigationOperations>::Name_Remaining);
+    EXPECT_EQ(queries[18].Name, AuthoredApiDefinition<CounterOperations>::Name_Value);
+    EXPECT_EQ(queries[19].Name, AuthoredApiDefinition<InventoryOperations>::Name_Count);
+    EXPECT_EQ(queries[19].ArgumentCount, 4u);
+    EXPECT_EQ(queries[20].Name, AuthoredApiDefinition<InventoryOperations>::Name_Entry);
+    EXPECT_EQ(queries[21].Name, AuthoredApiDefinition<InventoryOperations>::Name_Property);
+    EXPECT_EQ(queries[22].Name, AuthoredApiDefinition<InventoryOperations>::Name_Total);
+    EXPECT_EQ(queries[23].Name, AuthoredApiDefinition<EquipmentOperations>::Name_InSlot);
+    EXPECT_EQ(queries[24].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Sources);
+    EXPECT_EQ(queries[25].Name, AuthoredApiDefinition<VehicleOperations>::Name_Speed);
+    EXPECT_EQ(queries[28].Name, AuthoredApiDefinition<VehicleOperations>::Name_Lean);
+    EXPECT_EQ(queries[29].Name, AuthoredApiDefinition<DecisionQueries>::Name_Destination);
+    EXPECT_EQ(queries[33].Name, AuthoredApiDefinition<DecisionQueries>::Name_TargetOnLeft);
 }
 
 TEST(VocabularyCatalog, TheEnginesPerceptionQueriesAreThereBeforeAnyModuleIs)
@@ -187,7 +194,7 @@ TEST(VocabularyCatalog, TheEnginesPerceptionQueriesAreThereBeforeAnyModuleIs)
     EXPECT_TRUE(catalog.Errors().empty());
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
     // After the physics, navigation, counter, inventory and equipment queries, which the engine's own scope declares first.
-    ASSERT_EQ(queries.size(), 39u);
+    ASSERT_EQ(queries.size(), 45u);
     const std::size_t sees = static_cast<std::size_t>(std::ranges::find(queries, std::string(AuthoredApiDefinition<PerceptionOperations>::Name_Sees), &VocabularyCatalog::QueryRow::Name) - queries.begin());
     ASSERT_LT(sees, queries.size());
     EXPECT_EQ(queries[sees + 0].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Sees);
@@ -216,10 +223,10 @@ TEST(VocabularyCatalog, ALoadedModulesNamesAppearBesideTheEnginesWithoutItsRunti
     EXPECT_TRUE(catalog.Errors().empty());
 
     const std::vector<VocabularyCatalog::VerbRow> verbs = catalog.ListVerbs();
-    ASSERT_EQ(verbs.size(), 65u);
-    EXPECT_EQ(verbs[64].Name, kModuleVerb);
-    EXPECT_EQ(verbs[64].Provider, "spike");
-    EXPECT_EQ(verbs[64].ArgumentCount, 1u);
+    ASSERT_EQ(verbs.size(), 67u);
+    EXPECT_EQ(verbs[66].Name, kModuleVerb);
+    EXPECT_EQ(verbs[66].Provider, "spike");
+    EXPECT_EQ(verbs[66].ArgumentCount, 1u);
 }
 
 TEST(VocabularyCatalog, ARecordIsReportedResolvedOrNotAndNeverLost)
@@ -259,7 +266,7 @@ TEST(VocabularyCatalog, AModulesRefusedDeclarationIsReportedNotHidden)
     ASSERT_FALSE(catalog.Errors().empty());
     EXPECT_NE(catalog.Errors().front().find("spike..broken"), std::string::npos);
     // The whole batch was refused: the good name did not land either.
-    EXPECT_EQ(catalog.ListVerbs().size(), 64u);
+    EXPECT_EQ(catalog.ListVerbs().size(), 66u);
 }
 
 TEST(VocabularyCatalog, TwoCatalogsAreTwoWorlds)

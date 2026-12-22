@@ -1,12 +1,9 @@
 #include "HorrorSessionPolicy.h"
 
-#include "HorrorSettingsData.h"
-#include "PawnSpawn.h"
 #include "HorrorInputActions.h"
 
 #include <app/Engine.h>
 #include <components/ActiveCameraService.h>
-#include <core/assets/AssetLease.h>
 #include <core/config/EngineConfig.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
@@ -33,16 +30,7 @@ namespace
 constexpr std::string_view kAuthoredRoot = "assets";
 constexpr std::string_view kInputProfilePath =
     "asset://data/input_default.sdata";
-constexpr std::string_view kGameSettingsPath = "asset://data/game.sdata";
-
-
 } // namespace
-
-void RegisterHorrorDataTypes(DataAssetTypeRegistry& types,
-                               DataSchemaRegistry& schemas)
-{
-    RegisterHorrorSettingsData(types, schemas);
-}
 
 HorrorSessionPolicy::HorrorSessionPolicy(Engine& engine, Logger& log)
     : Host(engine)
@@ -89,52 +77,12 @@ void HorrorSessionPolicy::Close()
     // owners still exist. The game object is a module-static whose destructor
     // runs at dlclose, long after the world that owns the context set.
     Input.Reset();
-    GameSettingsAsset.Reset();
 }
 
 
 RuntimeAssets& HorrorSessionPolicy::Assets()
 {
     return Host.Content().Assets();
-}
-
-// Loads one structured data asset synchronously and returns an owned lease.
-// Returns an invalid handle on any failure, which every caller treats as
-// "run without the authored data" rather than as a fatal error.
-DataAssetCacheHandle HorrorSessionPolicy::AcquireDataAsset(std::string_view path)
-{
-    AssetLease lease = Assets().Assets.LoadLease(path, AssetType::Data);
-    if (!lease.IsValid())
-    {
-        Log.Warn("'{}' did not load; running without it", path);
-        return {};
-    }
-
-    // The owned handle takes its own reference; the load's goes with the lease
-    // at the end of this scope.
-    return DataAssetCacheHandle(&Assets().DataAssets,
-                                DataAssetHandle::FromToken(lease.OpaqueToken()));
-}
-
-// Loads the pawn's movement profile synchronously the first time a pawn
-// spawns. The asset is game-lifetime, so the owned lease lives on the game;
-// the tuning system's binding cache adds its own reference on first resolve.
-// Turns the authored avatar paths into mesh and material-set handles, once.
-// Every failure path leaves the result invalid, which spawns a bodyless pawn
-// rather than refusing to spawn: a missing body is a content problem, not a
-// reason to have no player.
-const CompiledHorrorSettings* HorrorSessionPolicy::GameSettings()
-{
-    if (!GameSettingsAsset.IsValid())
-        GameSettingsAsset = AcquireDataAsset(kGameSettingsPath);
-    if (!GameSettingsAsset.IsValid())
-        return nullptr;
-    const CompiledHorrorSettings* settings =
-        Assets().DataAssets.TryGet<CompiledHorrorSettings>(
-            GameSettingsAsset.GetToken(), "game.settings");
-    if (settings == nullptr)
-        Log.Warn("'{}' is not a game.settings", kGameSettingsPath);
-    return settings;
 }
 
 // Binds the game's controls. The action set loads first: a profile names its

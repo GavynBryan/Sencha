@@ -1,6 +1,5 @@
 #pragma once
 
-#include <assets/data/DataAssetHandle.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/console/ConsoleTypes.h>
 #include <input/InputProfileSetup.h>
@@ -13,13 +12,6 @@
 
 class Engine;
 class Logger;
-struct CompiledPlatformerSettings;
-
-// The game's data vocabulary. One list, registered into whichever registries
-// are asking: the session's own at startup, and the data editor's through the
-// game module's OnRegisterDataAssetTypes hook.
-void RegisterPlatformerDataTypes(DataAssetTypeRegistry& types,
-                               DataSchemaRegistry& schemas);
 
 //=============================================================================
 // PlatformerSessionPolicy
@@ -53,24 +45,16 @@ public:
     // drop while the caches that issued them still exist.
     void Close();
 
-    // The authored data this game reads, loaded on first ask and held for the
-    // run. Read at every use, never cached by the caller: a hot reload swaps
-    // the compiled value under the token and the next ask sees it.
-    [[nodiscard]] const CompiledPlatformerSettings* GameSettings();
-
     // The engine's asset stack, for the startup wiring that reads this game's
     // authored data out of it.
     [[nodiscard]] RuntimeAssets& Assets();
 
 private:
-    [[nodiscard]] DataAssetCacheHandle AcquireDataAsset(std::string_view path);
     void SetupInputMapping();
 
     Engine& Host;
     Logger& Log;
 
-    // Held for the run, released in Close before the caches are destroyed.
-    DataAssetCacheHandle GameSettingsAsset;
     // The bound controls: profile, action set, and the gameplay context this
     // game is always in. A menu would take its own lease and drop this one.
     InputProfileLease Input;
