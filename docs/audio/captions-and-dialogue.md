@@ -362,7 +362,8 @@ A small engine system in the same audio lane, ordered after `AudioSystem`:
      while its sound is in reach (`SoundPlayer::IsInReach`), whatever the
      player's volume. Sources sharing a merged caption each hold it, so it lasts
      while any of them is in reach. With no audio device there is no listener,
-     and every source counts as in reach.
+     and every source counts as in reach. A source turned off keeps its caption
+     until its end clip is over.
    - Source `Started`, voice never became valid, `!CaptionAttempted` → the
      Decision C degrade path, once.
 2. `CaptionRuntime::Tick(audio, dt)`: age captions, retire voice-bound

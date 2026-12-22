@@ -112,8 +112,9 @@ Falloff reuses `ResponseCurve`.
 
 As built ([sound-definitions.md](../audio/sound-definitions.md)): gain and pitch vary by how far
 they may stray, not between two ends. The caption stays on the placement, because one sound can
-matter in one place and be decoration in another. Whether it loops stays with whoever plays it. The clock,
-and the start, loop and end clips, are stage 5.
+matter in one place and be decoration in another. Whether it loops stays with whoever plays it. Start and end
+clips belong to a variation, so each loop has the tail recorded with it. The clock is a yes or no:
+normal speed, or the target's own.
 
 ### 4. The rifle is a loop, not ten shots a second
 
@@ -279,7 +280,8 @@ One pull request each. Each is tested without a window or a sound device.
    clip cache. Built.
 4. Positioned sound, in two parts. `VoiceScheduler`: past 64 sounds, the least important play
    unheard. Built. Then `sound.definition`, listener and distance. Built.
-5. Start, loop and end; sounds that follow an actor's own clock. *The CTX sounds right.*
+5. Start, loop and end; sounds that follow an actor's own clock. Built. *The CTX sounds right* waits for
+   its recordings.
 6. Bus tree, `mix.state`, speech over music, category sliders.
 7. Underwater.
 
