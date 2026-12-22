@@ -207,7 +207,7 @@ struct UseHarness
         Carry = &Schedule.Register<BodyCarrySystem>(BodyCarrySystem::Services{ .Physics = &Physics(), .Responses = Pass });
         Schedule.After<PhysicsStepSystem, BodyCarrySystem>();
         Schedule.Init();
-        Bindings->BindCarrying(Physics(), *Verbs, *Queries);
+        Bindings->BindCarrying(Physics(), *Carry, *Verbs, *Queries);
         Bindings->BindPhysics(Physics(), *Queries);
         Bindings->BindInteraction(Physics(), *Pass, *Verbs);
 

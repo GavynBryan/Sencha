@@ -21,6 +21,8 @@ enum class DockSide : uint8_t
     B,
 };
 
+[[nodiscard]] constexpr DockSide OtherSide(DockSide side) { return side == DockSide::A ? DockSide::B : DockSide::A; }
+
 // Text forms follow the AssetId precedent exactly: 16-digit lowercase hex, no
 // prefix, because JSON numbers are doubles and cannot hold 64 bits. FromString is
 // strict: exactly 16 hex digits and nonzero, anything else is nullopt so malformed

@@ -18,6 +18,7 @@ class AuthoredEventDispatcher;
 class AudioOperations;
 class CameraFovScaleOperations;
 class CameraShakeOperations;
+class BodyCarrySystem;
 class CarryOperations;
 class CharacterMoverPool;
 class SeatOperations;
@@ -86,8 +87,9 @@ public:
     void BindVehicles(const VehicleBinding& vehicles, PhysicsWorld& physics, VerbDispatcher& verbs,
                       AuthoredQueryDispatcher& queries);
 
-    // carry.take, carry.drop and the carry.* queries. `physics` must outlive this.
-    void BindCarrying(PhysicsWorld& physics, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
+    // carry.take, carry.drop and the carry.* queries. `physics` and `carries` must outlive this.
+    void BindCarrying(PhysicsWorld& physics, const BodyCarrySystem& carries, VerbDispatcher& verbs,
+                      AuthoredQueryDispatcher& queries);
 
     // seat.enter, seat.leave and seat.seated. `movers` must outlive this.
     void BindSeats(CharacterMoverPool& movers, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);

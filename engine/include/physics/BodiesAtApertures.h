@@ -41,8 +41,9 @@ using BodyApertureClosedFn = bool (*)(const World& world, EntityId entity, Local
 
 // Which static collision each dynamic body near an aperture meets, and where each step took it,
 // for whoever decides what crosses (docs/physics/local-collision.md, "Who meets a set"). Only a
-// body that nothing holds has an opening: one on a joint, driven, carried or under a parent meets
-// the level. A vehicle's chassis is held by nothing.
+// body that nothing holds where it is has an opening: one on a joint, driven to a place in the world
+// or under a parent meets the level. A vehicle's chassis is held by nothing, and a carried body only
+// by a target that follows it through links.
 class BodiesAtApertures
 {
 public:

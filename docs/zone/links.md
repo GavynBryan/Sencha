@@ -1136,10 +1136,17 @@ opening the ones past the plane stand on the far side's floor. Whoever sits in i
 themselves, when their own seat passes the plane (`docs/gameplay/seats.md`, "Through a link"). A link
 that refuses one of them refuses the vehicle.
 
+A carried prop crosses too. Its driven pose is made with `TargetFollowsThroughLinks`, so
+`PhysicsWorld::IsHeld` does not count it, and the carry gives its target in the space the prop is in
+(`docs/gameplay/carrying.md`, "Through a link"). Moving a body by `TeleportBody`, as a crossing does,
+starts that driven pose's next step with none of the push it had at the old place, which a turned link
+would turn against it.
+
 What does not cross yet:
 
-- A body that a joint, a driven pose (a carried prop) or a parent holds meets the
-  aperture as a wall. So does a car that tows. One that is picked up while it stands in an opening is put in front.
+- A body that a joint, a driven pose to a place in the world or a parent holds meets the
+  aperture as a wall. So does a car that tows. One that is picked up while it stands in an opening is put in
+  front.
 - Between the near side and the far side of one opening, moving things do not meet: a
   crate halfway through passes through what moves on the far side until it has crossed, and
   may come out overlapping it.
