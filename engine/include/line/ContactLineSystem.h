@@ -70,7 +70,11 @@ public:
                              std::optional<Vec3d> at = std::nullopt,
                          SENCHA_ARG("keep") SENCHA_LABEL("Keep")
                              SENCHA_DESCRIPTION("Left where it stuck when let go, rather than drawn home.")
-                                 std::optional<bool> keep = std::nullopt);
+                                 std::optional<bool> keep = std::nullopt,
+                         SENCHA_ARG("offset") SENCHA_LABEL("Offset")
+                             SENCHA_DESCRIPTION("Where it runs from: metres right, up and forward of the aim origin, "
+                                                "such as a hand. The aim origin when absent.")
+                                 std::optional<Vec3d> offset = std::nullopt);
     SENCHA_LEASE_RELEASE("line.extend")
     VerbAdmission EndExtend(const VerbInvocation& invocation);
     SENCHA_LEASE_HOLDS("line.extend")
@@ -86,10 +90,7 @@ public:
     SENCHA_LABEL("Retract lines")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Draws home every line the instigator has left anchored.")
-    VerbAdmission Retract(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator,
-                          SENCHA_ARG("keep_newest") SENCHA_LABEL("Keep newest")
-                              SENCHA_DESCRIPTION("Leaves the newest of them where it is.")
-                                  std::optional<bool> keepNewest = std::nullopt);
+    VerbAdmission Retract(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator);
 
     SENCHA_QUERY("line.anchored")
     SENCHA_LABEL("Line anchored")
@@ -116,31 +117,12 @@ public:
     std::optional<Vec3d> AnchorOf(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator")
                                       EntityId instigator) const;
 
-    SENCHA_QUERY("line.stuck")
-    SENCHA_LABEL("Line stuck")
-    SENCHA_CATEGORY("Lines")
-    SENCHA_DESCRIPTION("Whether the instigator has let go of a line and left it stuck where it landed.")
-    bool Stuck(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator) const;
-
-    // The point `shortOf` metres back along the newest line `instigator` has let
-    // go of and left stuck, if it has one.
-    [[nodiscard]]
-    SENCHA_QUERY("line.stuck_point")
-    SENCHA_LABEL("Line stuck point")
-    SENCHA_CATEGORY("Lines")
-    SENCHA_DESCRIPTION("A point on the newest line the instigator has left stuck, some metres short of where it "
-                       "landed; unavailable when none is.")
-    std::optional<Vec3d> StuckPoint(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator,
-                                                  SENCHA_ARG("short_of") SENCHA_LABEL("Short of")
-                                                      SENCHA_DESCRIPTION("In metres, back along the line.")
-                                                          float shortOf) const;
-
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
     void LetGo(const LeaseOwner& owner, std::uint64_t tick);
     VerbAdmission Throw(const VerbInvocation& invocation, EntityId instigator, const AssetRef& line,
-                        const AssetRef& projectile, std::optional<Vec3d> at, bool keep);
+                        const AssetRef& projectile, std::optional<Vec3d> at, bool keep, const Vec3d& offset);
     VerbAdmission LaunchTip(ContactLineState& state, const ContactLine& authored, AssetId shot,
                             const std::optional<Vec3d>& at, std::uint64_t tick);
     void Step(EntityId line, const FixedSimTime& now);
@@ -154,41 +136,35 @@ private:
     void Strike(EntityId line, const ContactLineState& state, GameplayTagId kind, EntityId target, const Vec3d& point,
                 const Vec3d& away, const FixedSimTime& now);
     void CueAt(const ContactLineState& state, EntityId line, GameplayTagId cue, const Vec3d& point, std::uint64_t tick);
+    void RecallTip(const ContactLineState& state, std::uint64_t tick);
     // Ends the line, and its throw if that is still in the air: a tip nobody can
     // see must not go on striking.
     void Remove(EntityId line, std::uint64_t tick);
-    // Holds each instigator within the tightest of its kept lines.
-    void Leash(std::span<const EntityId> lines);
-    void GatherLeashes(std::span<const EntityId> lines);
+    // Keeps the instigator on a leash while the line is stuck and let go.
+    void Leash(EntityId line);
 
     World* Entities;
     Services Host;
     std::optional<Query<Read<ContactLineState>>> Lines;
     std::vector<EntityId> Scratch;
     std::vector<EntityId> Overlaps;
-    struct LeashEntry
-    {
-        EntityId Instigator;
-        EntityId Line;
-        Vec3d Tip = Vec3d::Zero();
-        float Allowed = 0.0f;
-        float Margin = 0.0f;
-    };
-    std::vector<LeashEntry> Leashes;
 };
 
 ContactLineSystem& RegisterContactLineSystem(EngineSchedule& schedule, World& world,
                                              const ContactLineSystem::Services& services);
 
-// Where a line runs from: its instigator's aim origin, moved to its slot.
+// Where a line runs from: its instigator's aim origin, moved by its offset.
 [[nodiscard]] Vec3d ContactLineRoot(const World& world, const ContactLineState& state);
 
 // A line that is out, root to tip.
 struct ContactLineSegment
 {
+    EntityId Line;
     EntityId Instigator;
     Vec3d From = Vec3d::Zero();
     Vec3d To = Vec3d::Zero();
+    // From its instigator's aim origin, as it was thrown.
+    Vec3d Offset = Vec3d::Zero();
     bool Kept = false;
     // Stopped in level geometry, and how long ago.
     bool Anchored = false;
@@ -200,10 +176,14 @@ struct ContactLineSegment
 // Every line not on its way home.
 void CollectContactLines(const World& world, std::vector<ContactLineSegment>& out);
 
-// Draws home `instigator`'s kept lines, all of them or all but the newest.
-void RetractKeptContactLines(World& world, EntityId instigator, bool keepNewest = false);
+// Draws `line` home, whatever it is doing. A throw still in the air ends with it.
+void RetractContactLine(World& world, EntityId line);
 
-// Draws home every line that is one of `entities` or is out from one of them.
+// Draws home every line `instigator` has let go of and left stuck.
+void RetractKeptContactLines(World& world, EntityId instigator);
+
+// Draws home every line that is one of `entities`, is out from one of them or is
+// being thrown by one of them.
 void RetractContactLinesOf(World& world, std::span<const EntityId> entities);
 
 // Stretches every line's span from its tip to where its instigator is drawn.

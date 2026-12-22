@@ -2,10 +2,10 @@
 
 #include <ecs/ComponentTypeId.h>
 #include <ecs/World.h>
+#include <math/FiniteOr.h>
 #include <world/identity/PendingReferences.h>
 
 #include <algorithm>
-#include <cmath>
 
 namespace
 {
@@ -20,11 +20,6 @@ namespace
         *current = order;
         ForgetPendingReferences(world, agent, ResolveComponentTypeId<NavAgentRequest>());
         return order.Id;
-    }
-
-    float FiniteOr(float value, float fallback)
-    {
-        return std::isfinite(value) ? value : fallback;
     }
 }
 

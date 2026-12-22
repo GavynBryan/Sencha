@@ -35,7 +35,7 @@ bool HeldBy(const MotionBursts& bursts, const LeaseOwner& owner)
 
 bool HeldBy(const TetherSession& tether, const LeaseOwner& owner)
 {
-    return tether.Owner == owner;
+    return tether.Active.Owner == owner;
 }
 } // namespace
 
@@ -109,22 +109,22 @@ VerbAdmission MovementOperations::Tether(const VerbInvocation& invocation, Entit
         reach = (*until - (followed ? followedPose->Value.Position : fixedPoint)).Magnitude();
     }
     TetherSession* tether = Entities->IsRegistered<TetherSession>() ? Entities->TryGet<TetherSession>(target) : nullptr;
-    if (tether == nullptr || (tether->Owner.IsSet() && tether->Owner != invocation.Owner && !tether->Yields))
+    if (tether == nullptr || (tether->Active.Owner.IsSet() && tether->Active.Owner != invocation.Owner))
         return VerbAdmission::Refused;
-    *tether = TetherSession{ .Owner = invocation.Owner,
-                             .Anchor = followed ? *anchor : EntityId{},
-                             .Point = fixedPoint,
-                             .Length = reach,
-                             .Speed = speed,
-                             .Arrives = until.has_value() };
+    tether->Active = { .Owner = invocation.Owner,
+                       .Anchor = followed ? *anchor : EntityId{},
+                       .Point = fixedPoint,
+                       .Length = reach,
+                       .Speed = speed,
+                       .Arrives = until.has_value() };
     return VerbAdmission::Accepted;
 }
 
 VerbAdmission MovementOperations::EndTether(const VerbInvocation& invocation)
 {
     ForEachHeld<TetherSession>(*Entities, [&](EntityId, TetherSession& tether) {
-        if (tether.Owner == invocation.Owner)
-            tether = {};
+        if (tether.Active.Owner == invocation.Owner)
+            tether.Active = {};
     });
     return VerbAdmission::Accepted;
 }
