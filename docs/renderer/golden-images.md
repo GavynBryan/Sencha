@@ -81,10 +81,13 @@ exactly once, whatever the references were recorded from.
 drawn at `render_host.origin` and again kilometres from there, with `render_host.camera.pose`
 measured from the same origin. The two pictures cannot be equal: far out, every position rounds
 to a different float. Each is therefore also drawn with `render.shadow.darkness 0`, and what the
-shadows darken, the unshadowed picture less the shadowed one, is compared between the twins.
-Out to 10 km that may move a channel by more than 8 levels in at most 0.05% of the pixels: a
-shadow edge a texel off moves every pixel along the edge, and acne moves the whole lit floor.
-The run prints the plain, unshadowed and darkening comparisons at 2, 10 and 50 km. Why the
+shadows darken, the unshadowed picture less the shadowed one, is compared between the twins. It
+is compared only where the unshadowed twins agree within 8 levels: where a mesh's or a light's
+edge moves a pixel, the darkening moves with it, and that is not a shadow moving
+(`ShadowTwinMeasure` holds both cases). Out to 10 km the darkening may move a channel by more
+than 8 levels in at most 0.05% of the pixels: a shadow edge a texel off moves every pixel along
+the edge, and acne moves the whole lit floor. The run prints the shadowed, unshadowed and
+darkening comparisons at 2, 10 and 50 km. Why the
 twins exist: [shadows.md](shadows.md#far-from-the-origin).
 
 ## Capturing a frame by hand
