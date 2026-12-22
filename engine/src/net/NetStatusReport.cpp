@@ -323,9 +323,9 @@ namespace
     void AppendCosmeticsSent(std::string& out, const NetCosmeticRelay::SentTotals& sent)
     {
         Section(out, "cosmetics");
-        out += Line("%" PRIu64 " sent; lost: %" PRIu64 " over the log's limit, %" PRIu64 " waited too long, %" PRIu64
+        out += Line("%" PRIu64 " sent; lost: %" PRIu64 " over the limit, %" PRIu64 " waited too long, %" PRIu64
                     " unsendable, %" PRIu64 " to a peer with no room",
-                    sent.Verbs, sent.Refused, sent.Expired, sent.Unsendable, sent.Withheld);
+                    sent.Verbs, sent.OverLimit, sent.Expired, sent.Unsendable, sent.MissedByPeers);
     }
 
     void AppendCosmeticsReceived(std::string& out, const NetCosmeticRelay::ReceivedTotals& received)
@@ -333,7 +333,7 @@ namespace
         Section(out, "cosmetics");
         out += Line("%" PRIu64 " run; not run: %" PRIu64 " late, %" PRIu64 " naming what is not here, %" PRIu64
                     " refused here",
-                    received.Run, received.Late, received.Unknown, received.Refused);
+                    received.Run, received.Late, received.Unknown, received.Rejected);
     }
 
     void AppendCosmetics(std::string& out, const NetCosmeticRelay* relay, NetSessionRole role)

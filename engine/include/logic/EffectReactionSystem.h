@@ -54,4 +54,5 @@ private:
     const World* BoundWorld = nullptr;
     std::vector<BoundProfile> Profiles;
     CompiledVerbBinding ShakeVerb;
+    bool ShakeFailureLogged = false;
 };

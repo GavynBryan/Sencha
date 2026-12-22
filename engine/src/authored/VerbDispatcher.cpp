@@ -228,8 +228,7 @@ bool VerbDispatcher::LeaseHolds(VerbId lease, const LeaseOwner& owner)
 
 bool VerbDispatcher::HoldsDeclaredSubtype(const DataFieldSchema& field, const AuthoredValue& input) const
 {
-    const DataFieldSchema& expected =
-        field.Kind == DataFieldKind::Optional && field.Children.size() == 1 ? field.Children.front() : field;
+    const DataFieldSchema& expected = AuthoredElementOf(field);
     const AssetRef* reference = nullptr;
     if (expected.Kind != DataFieldKind::DataAssetRef || expected.Reference.DataSubtype.empty()
         || !input.TryGetDataAsset(reference))
@@ -311,26 +310,26 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
         && !IsSimulationAuthority(*Authority))
         return reject(VerbAdmission::NotAuthority);
 
-    const bool shared = Shared != nullptr && source.AuthorityAlone && step == LeaseStep::None
+    const bool relayed = CosmeticLog != nullptr && source.RelayToPeers && step == LeaseStep::None
         && definition.Scope == AuthoredScope::Cosmetic;
     Implementation* entry = Find(binding.Verb);
     // An implementation bound against an older contract is not offered a newer
     // binding: the catalog moved, the content recompiled, and the code that
     // reads the arguments has not said it did.
     const bool implemented = entry != nullptr && entry->Revision == binding.Revision;
-    if (!implemented && !shared)
+    if (!implemented && !relayed)
         return reject(VerbAdmission::Unavailable);
 
     if (const VerbAnswer resolved = ResolveArguments(binding, inputs); !resolved.Accepted())
         return reject(resolved);
-    if (shared)
-        Shared->Record(Authority, binding.Verb, Scratch, source.Tick);
+    if (relayed)
+        CosmeticLog->Record(Authority, binding.Verb, Scratch, source.Tick);
 
     invocation.Arguments = &Scratch;
     invocation.Result = definition.Result.has_value() ? result : nullptr;
     VerbAnswer answer = implemented ? Call(*entry, invocation) : VerbAnswer(VerbAdmission::Unavailable);
-    // Logged for the machines that can present it, it was taken on, though this one presents nothing.
-    if (shared && answer.Status == VerbAdmission::Unavailable)
+    // The other machines have it already, so a host that cannot present it itself did not fail.
+    if (relayed && answer.Status == VerbAdmission::Unavailable)
     {
         answer = VerbAdmission::Accepted;
         invocation.Result = nullptr;

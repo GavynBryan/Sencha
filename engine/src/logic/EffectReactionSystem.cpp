@@ -84,7 +84,7 @@ namespace
         (void)RequestAnimation(world, target, flinch, tick);
     }
 
-    // The binding of camera.shake whose inputs are its profile, scale, subject and seed.
+    // A camera.shake that takes its profile, scale, subject and seed as inputs. Invalid, and logged, on failure.
     CompiledVerbBinding CompileShake(const VerbRegistry& verbs, const Logger* log)
     {
         VerbBindingDesc shake;
@@ -115,13 +115,14 @@ void EffectReactionSystem::Shake(EntityId target, const EffectReactionRule& rule
     if (Use.Verbs == nullptr || rule.ShakeProfile.empty() || !(scale > 0.0f))
         return;
     if (!IsVerbBindingCurrent(ShakeVerb, Use.Verbs->Registry()))
-        ShakeVerb = CompileShake(Use.Verbs->Registry(), Use.Log);
+        ShakeVerb = CompileShake(Use.Verbs->Registry(), std::exchange(ShakeFailureLogged, true) ? nullptr : Use.Log);
+    ShakeFailureLogged = !ShakeVerb.IsValid();
     const std::array inputs{ AuthoredValue::DataAsset({ .Type = AssetType::Data, .Path = rule.ShakeProfile }),
                              AuthoredValue::Float(scale), AuthoredValue::Entity(target),
                              AuthoredValue::Int(static_cast<std::int64_t>(time.TickIndex ^ target.Index)) };
     (void)Use.Verbs->Invoke(ShakeVerb, inputs,
                             { .Producer = target, .Tick = time.TickIndex, .Scope = AuthoredScope::Cosmetic,
-                              .AuthorityAlone = true });
+                              .RelayToPeers = true });
 }
 
 void EffectReactionSystem::React(World& world, const FixedLogicContext& ctx)

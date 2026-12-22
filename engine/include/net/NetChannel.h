@@ -157,6 +157,9 @@ public:
     void SetResendSeconds(double seconds) { ResendSeconds = seconds; }
 
     [[nodiscard]] std::size_t OutstandingReliable() const { return Outstanding.size(); }
+    // How much of kNetReliableWindow is taken: the sequences from the oldest unacknowledged datagram to the newest
+    // sent, whether or not those between were acknowledged.
+    [[nodiscard]] std::size_t ReliableWindowUsed() const;
     [[nodiscard]] std::uint64_t Resends() const { return ResendCount; }
     [[nodiscard]] std::uint64_t StaleDropped() const { return StaleCount; }
     [[nodiscard]] std::uint64_t DuplicatesIgnored() const { return DuplicateCount; }

@@ -1,62 +1,70 @@
 #include <net/NetCosmeticRelay.h>
 
 #include <core/logging/Logger.h>
+#include <time/SimClock.h>
 
 #include <array>
-#include <cmath>
 #include <vector>
 
 namespace
 {
 constexpr std::size_t kLengthBytes = 2;
+constexpr std::size_t kBatchHeaderBytes = kNetPayloadKindBytes + 8;
+constexpr std::size_t kLargestVerbBytes = kNetMaxFragmentPayloadBytes - kBatchHeaderBytes - kLengthBytes;
 
-std::uint64_t TicksIn(double seconds, double tickSeconds)
+bool HasWaitedTooLong(std::uint64_t since, NetSimulationTick now)
 {
-    return tickSeconds > 0.0 ? static_cast<std::uint64_t>(std::ceil(seconds / tickSeconds)) : 0;
+    return now.Index > since + TicksToCover(kNetCosmeticWaitSeconds, now.SecondsPerTick);
 }
 
 bool HasRoom(const NetSession& session, PeerId peer)
 {
     const NetPeer* found = session.FindPeer(peer);
-    return found != nullptr && found->Channels.OutstandingReliable() < kNetCosmeticReliableShare;
+    return found != nullptr && found->Channels.ReliableWindowUsed() < kNetCosmeticReliableShare;
 }
 } // namespace
 
-std::uint32_t NetCosmeticRelay::Pack(const VerbRegistry& verbs, const NetVerbNames& names, NetSimulationTick now,
-                                     NetWriter& batch)
+void NetCosmeticRelay::Encode(const VerbRegistry& verbs, const NetVerbNames& names, NetSimulationTick now)
 {
-    std::array<std::byte, kNetMaxFragmentPayloadBytes> scratch;
-    const std::size_t most = scratch.size() - batch.Size() - kLengthBytes;
-    const std::uint64_t waitTicks = TicksIn(kNetCosmeticWaitSeconds, now.Seconds);
-    std::uint32_t packed = 0;
-    bool full = false;
-    std::erase_if(Pending.Records(), [&](const CosmeticVerbRecord& record) {
-        if (now.Index > record.Tick + waitTicks)
+    std::array<std::byte, kLargestVerbBytes> scratch;
+    std::erase_if(Pending.Records(), [&](CosmeticVerbRecord& record) {
+        // A producer that names no tick means this one.
+        if (record.Tick == 0)
+            record.Tick = now.Index;
+        if (HasWaitedTooLong(record.Tick, now))
         {
             ++SentSums.Expired;
             return true;
         }
-        if (full)
-            return false;
-        const VerbDefinition* definition = verbs.Get(record.Verb);
-        NetWriter one(std::span<std::byte>(scratch).first(most));
-        const NetVerbEncode wrote = definition != nullptr
-            ? NetEncodeCosmeticVerb(definition->Name, record.Arguments, names, one)
-            : NetVerbEncode::Unsendable;
-        if (wrote == NetVerbEncode::Unnamed)
-            return false;
-        if (wrote == NetVerbEncode::Unsendable)
+        if (Encoded.size() >= CosmeticVerbLog::kCapacity)
         {
-            ++SentSums.Unsendable;
+            ++SentSums.OverLimit;
             return true;
         }
-        full = batch.Size() + kLengthBytes + one.Size() > scratch.size();
-        if (full)
+        const VerbDefinition* definition = verbs.Get(record.Verb);
+        NetWriter writer(scratch);
+        const NetVerbEncode result = definition != nullptr
+            ? NetEncodeCosmeticVerb(definition->Name, record.Arguments, names, writer)
+            : NetVerbEncode::Unsendable;
+        if (result == NetVerbEncode::Unnamed)
             return false;
-        batch.WriteBytes(one.Written(), most);
-        ++packed;
+        if (result == NetVerbEncode::Unsendable)
+            ++SentSums.Unsendable;
+        else
+            Encoded.push_back({ record.Tick, { writer.Written().begin(), writer.Written().end() } });
         return true;
     });
+}
+
+std::uint32_t NetCosmeticRelay::Pack(NetSimulationTick now, NetWriter& batch)
+{
+    SentSums.Expired += std::erase_if(
+        Encoded, [&](const EncodedVerb& verb) { return HasWaitedTooLong(verb.Tick, now); });
+    std::uint32_t packed = 0;
+    while (packed < Encoded.size()
+           && batch.Size() + kLengthBytes + Encoded[packed].Bytes.size() <= kNetMaxFragmentPayloadBytes)
+        batch.WriteBytes(Encoded[packed++].Bytes, kLargestVerbBytes);
+    Encoded.erase(Encoded.begin(), Encoded.begin() + packed);
     return packed;
 }
 
@@ -64,22 +72,24 @@ NetCosmeticRelay::PublishStats NetCosmeticRelay::Publish(NetSession& session, co
                                                          const NetVerbNames& names, NetSimulationTick now)
 {
     PublishStats stats;
-    const std::uint64_t refused = Pending.TakeRefused();
+    const std::uint64_t overLimit = Pending.TakeRefused();
     const std::vector<PeerId> peers = session.ConnectedPeers();
     if (peers.empty())
     {
         Pending.Clear();
+        Encoded.clear();
         return stats;
     }
-    SentSums.Refused += refused;
-    if (Pending.Records().empty())
+    SentSums.OverLimit += overLimit;
+    Encode(verbs, names, now);
+    if (Encoded.empty())
         return stats;
 
     std::array<std::byte, kNetMaxFragmentPayloadBytes> buffer;
     NetWriter batch(buffer);
     batch.WriteU8(static_cast<std::uint8_t>(NetPayloadKind::CosmeticVerb));
     batch.WriteU64(now.Index);
-    const std::uint32_t packed = Pack(verbs, names, now, batch);
+    const std::uint32_t packed = Pack(now, batch);
     if (packed == 0)
         return stats;
 
@@ -88,7 +98,7 @@ NetCosmeticRelay::PublishStats NetCosmeticRelay::Publish(NetSession& session, co
     {
         if (!HasRoom(session, peer) || !session.Send(peer, NetChannelKind::ReliableOrdered, batch.Written()))
         {
-            SentSums.Withheld += packed;
+            SentSums.MissedByPeers += packed;
             continue;
         }
         stats.BytesQueued += batch.Size();
@@ -103,7 +113,7 @@ bool NetCosmeticRelay::Receive(std::span<const std::byte> payload, VerbDispatche
     NetCosmeticVerbBatch batch;
     if (!NetDecodeCosmeticVerbBatch(payload, batch))
         return false;
-    const bool late = now.Index > batch.Tick + TicksIn(kNetCosmeticLateSeconds, now.Seconds);
+    const bool late = now.Index > batch.Tick + TicksToCover(kNetCosmeticLateSeconds, now.SecondsPerTick);
     for (const std::vector<std::byte>& bytes : batch.Verbs)
     {
         NetCosmeticVerb verb;
@@ -111,13 +121,18 @@ bool NetCosmeticRelay::Receive(std::span<const std::byte> payload, VerbDispatche
         if (decoded == NetVerbDecode::Malformed)
             return false;
         if (late)
+        {
             ++ReceivedSums.Late;
-        else if (decoded == NetVerbDecode::Unknown)
-            ++ReceivedSums.Unknown;
-        else if (NetRunCosmeticVerb(verb, verbs) == VerbAdmission::Accepted)
+            continue;
+        }
+        const VerbAdmission answer = decoded == NetVerbDecode::Unknown ? VerbAdmission::UnresolvedReference
+                                                                       : NetRunCosmeticVerb(verb, verbs);
+        if (answer == VerbAdmission::Accepted)
             ++ReceivedSums.Run;
+        else if (answer == VerbAdmission::UnresolvedReference)
+            ++ReceivedSums.Unknown;
         else
-            ++ReceivedSums.Refused;
+            ++ReceivedSums.Rejected;
     }
     return true;
 }
@@ -131,6 +146,6 @@ void NetCosmeticRelay::ReportLosses(Logger& log)
         log.Warn("net: a sound, shake or effect this machine's content started did not reach every player; "
                  "net_status counts why");
     if (report.Ended)
-        log.Info("net: sounds, shakes and effects reach every player again after {} were lost over {} frame(s)",
+        log.Info("net: sounds, shakes and effects reach every player again after {} loss(es) over {} frame(s)",
                  report.Ended->Failures, report.Ended->Periods);
 }

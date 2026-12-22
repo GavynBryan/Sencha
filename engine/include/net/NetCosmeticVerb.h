@@ -28,9 +28,9 @@ struct NetCosmeticVerb
     AuthoredArguments Arguments;
 };
 
-// How a machine's entities and tags are named on the wire. An encoder reads IdOf and a decoder EntityOf; each
-// answers with an invalid id for what the other side cannot know. An entity held by its persistent identity
-// travels as that and is resolved when the verb runs.
+// How a machine's entities and tags are named on the wire. IdOf is invalid for an entity with no wire identity yet,
+// and EntityOf for an identity this machine holds no entity for. An entity held by its persistent identity travels
+// as that and is resolved when the verb runs.
 struct NetVerbNames
 {
     const GameplayTagRegistry* Tags = nullptr;

@@ -103,7 +103,7 @@ struct Machine
         binding.Constants.Resize(2);
         binding.Constants.Set(0, AuthoredValue::String(std::move(sound)));
         binding.Constants.Set(1, std::move(target));
-        return Dispatcher.Invoke(binding, {}, { .Tick = tick, .AuthorityAlone = authorityAlone });
+        return Dispatcher.Invoke(binding, {}, { .Tick = tick, .RelayToPeers = authorityAlone });
     }
 
     World WorldState;
@@ -266,6 +266,10 @@ TEST(NetCosmeticVerbWire, WhatCannotTravelIsNotWritten)
     EXPECT_EQ(status, NetVerbEncode::Ok);
     (void)Encoded({ .Verb = "a", .Arguments = AuthoredArguments(kNetMaxVerbArguments + 1) }, names, status);
     EXPECT_EQ(status, NetVerbEncode::Unsendable);
+    (void)Encoded({ .Verb = std::string(kNetMaxVerbNameBytes, 'a'), .Arguments = {} }, names, status);
+    EXPECT_EQ(status, NetVerbEncode::Ok);
+    (void)Encoded({ .Verb = std::string(kNetMaxVerbNameBytes + 1, 'a'), .Arguments = {} }, names, status);
+    EXPECT_EQ(status, NetVerbEncode::Unsendable);
 }
 
 TEST(NetCosmeticRelay, ASoundTheAuthorityStartsIsHeardOnceOnEveryMachine)
@@ -385,7 +389,7 @@ TEST(NetCosmeticRelay, ACrowdOfSoundsLeavesOneDatagramAFrameAndKeepsItsOrder)
     for (int i = 0; i < 12; ++i)
         (void)joined.Host.Run(std::to_string(i) + padding);
     std::size_t messages = 0;
-    for (std::uint64_t tick = 1; !joined.HostRelay.Log().Records().empty() && tick < 20; ++tick)
+    for (std::uint64_t tick = 1; (tick == 1 || joined.HostRelay.WaitingForRoom() > 0) && tick < 20; ++tick)
     {
         const NetCosmeticRelay::PublishStats sent = joined.Publish(tick);
         EXPECT_LE(sent.BytesQueued, kNetMaxFragmentPayloadBytes);
@@ -406,13 +410,32 @@ TEST(NetCosmeticRelay, TheLogTakesItsLimitAndCountsTheRest)
     for (std::size_t i = 0; i < CosmeticVerbLog::kCapacity; ++i)
         (void)joined.Host.Run("x");
     (void)joined.Publish(1);
-    EXPECT_EQ(joined.HostRelay.Sent().Refused, 0u);
+    EXPECT_EQ(joined.HostRelay.Sent().OverLimit, 0u);
 
-    while (joined.HostRelay.Log().Records().size() < CosmeticVerbLog::kCapacity)
+    JoinedMachines crowded;
+    for (std::size_t i = 0; i < CosmeticVerbLog::kCapacity + 1; ++i)
+        (void)crowded.Host.Run("x");
+    (void)crowded.Publish(1);
+    EXPECT_EQ(crowded.HostRelay.Sent().OverLimit, 1u);
+}
+
+TEST(NetCosmeticRelay, WhatWaitsForRoomTakesItsLimitAndCountsTheRest)
+{
+    JoinedMachines joined;
+    for (std::size_t i = 0; i < CosmeticVerbLog::kCapacity; ++i)
         (void)joined.Host.Run("x");
-    (void)joined.Host.Run("x");
     (void)joined.Publish(1);
-    EXPECT_EQ(joined.HostRelay.Sent().Refused, 1u);
+    const std::size_t room = CosmeticVerbLog::kCapacity - joined.HostRelay.WaitingForRoom();
+    ASSERT_GT(room, 0u);
+    ASSERT_LT(room, CosmeticVerbLog::kCapacity);
+    for (std::size_t i = 0; i < room; ++i)
+        (void)joined.Host.Run("x");
+    (void)joined.Publish(1);
+    EXPECT_EQ(joined.HostRelay.Sent().OverLimit, 0u);
+    for (std::size_t i = 0; i < room + 1; ++i)
+        (void)joined.Host.Run("x");
+    (void)joined.Publish(1);
+    EXPECT_EQ(joined.HostRelay.Sent().OverLimit, 1u);
 }
 
 TEST(NetCosmeticRelay, APeerThatStopsAnsweringKeepsHalfItsReliableRoomForTheRest)
@@ -425,10 +448,50 @@ TEST(NetCosmeticRelay, APeerThatStopsAnsweringKeepsHalfItsReliableRoomForTheRest
         (void)joined.Host.Run("x", {}, tick);
         (void)joined.Publish(tick);
     }
-    EXPECT_EQ(joined.HostSession.FindPeer(peer)->Channels.OutstandingReliable(), kNetCosmeticReliableShare);
-    EXPECT_EQ(joined.HostRelay.Sent().Withheld, kNetReliableWindow - kNetCosmeticReliableShare);
+    EXPECT_EQ(joined.HostSession.FindPeer(peer)->Channels.ReliableWindowUsed(), kNetCosmeticReliableShare);
+    EXPECT_EQ(joined.HostRelay.Sent().MissedByPeers, kNetReliableWindow - kNetCosmeticReliableShare);
     const std::array zone{ std::byte{ 1 } };
     EXPECT_TRUE(joined.HostSession.Send(peer, NetChannelKind::ReliableOrdered, zone));
+}
+
+TEST(NetCosmeticRelay, AProducerThatNamesNoTickMeansTheCurrentOne)
+{
+    JoinedMachines joined;
+    (void)joined.Host.Run("bell", {}, 0);
+    EXPECT_EQ(joined.Publish(5000).Messages, 1u);
+    EXPECT_EQ(joined.HostRelay.Sent().Expired, 0u);
+}
+
+TEST(NetCosmeticRelay, ASpawnedEntityThatDiesWhileItsSoundWaitsForRoomIsStillNamed)
+{
+    JoinedMachines joined;
+    const EntityId mirrored = joined.Client.WorldState.CreateEntity();
+    bool known = true;
+    joined.HostNames.IdOf = [&](EntityId) { return known ? NetEntityId{ 5 } : NetEntityId{}; };
+    joined.ClientNames.EntityOf = [&](NetEntityId) { return mirrored; };
+    for (int i = 0; i < 8; ++i)
+        (void)joined.Host.Run(std::string(200, '.'));
+    (void)joined.Host.Run("death", AuthoredValue::Entity(joined.Host.WorldState.CreateEntity()));
+    (void)joined.Publish(1);
+    ASSERT_GT(joined.HostRelay.WaitingForRoom(), 0u);
+    known = false;
+    (void)joined.Publish(2);
+    joined.Exchange(2);
+    joined.RunReceived();
+    ASSERT_EQ(joined.Client.Heard.size(), 9u);
+    EXPECT_EQ(joined.Client.Heard.back().Target, mirrored);
+}
+
+TEST(NetCosmeticRelay, APlacedEntityThisMachineLacksIsCountedAsUnknown)
+{
+    JoinedMachines joined;
+    (void)joined.Host.Run("crack", AuthoredValue::Entity(joined.Host.Placed(77)));
+    (void)joined.Publish(1);
+    joined.Exchange(2);
+    joined.RunReceived();
+    EXPECT_TRUE(joined.Client.Heard.empty());
+    EXPECT_EQ(joined.ClientRelay.Received().Unknown, 1u);
+    EXPECT_EQ(joined.ClientRelay.Received().Rejected, 0u);
 }
 
 TEST(NetCosmeticRelay, WithNobodyJoinedNothingIsKept)
@@ -464,4 +527,22 @@ TEST(NetCosmeticRelay, AnAuthorityCannotRunAnythingButAnInstantCosmeticVerb)
     verb.Arguments.Resize(1);
     EXPECT_EQ(NetRunCosmeticVerb(verb, client.Dispatcher), VerbAdmission::InvalidArguments);
     EXPECT_TRUE(client.Heard.empty());
+}
+
+TEST(NetCosmeticVerbWire, ABatchThatEndsMidwayIsMalformed)
+{
+    std::array<std::byte, 64> bytes{};
+    NetWriter writer(bytes);
+    writer.WriteU8(static_cast<std::uint8_t>(NetPayloadKind::CosmeticVerb));
+    writer.WriteU64(9);
+    const std::array verb{ std::byte{ 1 }, std::byte{ 2 } };
+    writer.WriteBytes(verb, verb.size());
+    const std::span<const std::byte> whole = writer.Written();
+    constexpr std::size_t kHeader = 9;
+    NetCosmeticVerbBatch batch;
+    for (std::size_t length = 0; length < whole.size(); ++length)
+        EXPECT_EQ(NetDecodeCosmeticVerbBatch(whole.first(length), batch), length == kHeader) << length;
+    ASSERT_TRUE(NetDecodeCosmeticVerbBatch(whole, batch));
+    EXPECT_EQ(batch.Tick, 9u);
+    EXPECT_EQ(batch.Verbs.size(), 1u);
 }

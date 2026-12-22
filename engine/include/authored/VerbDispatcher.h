@@ -142,9 +142,9 @@ public:
     void SetTrace(VerbTraceRing* trace) { Trace_ = trace; }
     [[nodiscard]] VerbTraceRing* Trace() const { return Trace_; }
 
-    // Where an instant cosmetic verb from an AuthorityAlone producer is logged for the other machines, whether or
+    // Where an instant cosmetic verb whose source says RelayToPeers is logged for the other machines, whether or
     // not this one can present it. Borrowed; null logs nothing, and is right wherever no other machine listens.
-    void SetCosmeticLog(CosmeticVerbLog* log) { Shared = log; }
+    void SetCosmeticLog(CosmeticVerbLog* log) { CosmeticLog = log; }
 
     // Where a provider's defects are reported, once per verb. Borrowed; null reports nothing.
     void SetLog(const Logger* log) { Log = log; }
@@ -175,7 +175,8 @@ private:
                                                 const LeaseOwner& owner,
                                                 LeaseStep step,
                                                 AuthoredValue* result);
-    // Fills Scratch from the binding's constants and the producer's inputs. Accepted once every slot holds.
+    // Fills Scratch from the binding's constants and the producer's inputs. Accepted when every
+    // argument is resolved and of its declared kind.
     [[nodiscard]] VerbAnswer ResolveArguments(const CompiledVerbBinding& binding, std::span<const AuthoredValue> inputs);
     [[nodiscard]] bool HoldsDeclaredSubtype(const DataFieldSchema& expected, const AuthoredValue& input) const;
     VerbAnswer Call(Implementation& entry, const VerbInvocation& invocation);
@@ -203,7 +204,7 @@ private:
     AuthoredArguments Scratch;
 
     VerbTraceRing* Trace_ = nullptr;
-    CosmeticVerbLog* Shared = nullptr;
+    CosmeticVerbLog* CosmeticLog = nullptr;
     const Logger* Log = nullptr;
     // Indexed like Implementations: whether a verb's defective result was reported.
     std::vector<bool> ResultDefectReported;

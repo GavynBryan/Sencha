@@ -3624,9 +3624,10 @@ the replication hash, so builds before and after this refuse each other. No save
 
 ## v186
 
-**What the authority's content presents reaches every machine.** `VerbInvocationSource` gains `AuthorityAlone`, and
+**What the authority's content presents reaches every machine.** `VerbInvocationSource` gains `RelayToPeers`, and
 `VerbDispatcher` gains `SetCosmeticLog`. `CosmeticVerbLog` (`authored/CosmeticVerbLog.h`), `NetCosmeticVerb` and
 `NetCosmeticRelay` (`net/`) are new; `Engine` gains `Cosmetics`, `NetStatusSources` gains `Cosmetics`, `NetTrafficKind` gains
 `Cosmetic`, and `NetPayloadKind` gains `CosmeticVerb`, so the net protocol is 18. `EffectReactionSystem::Services` gains
-`Verbs`, through which it shakes a view. A channel sends a frame's reliable datagrams before its unreliable ones. No save,
+`Verbs`, through which it shakes a view. A channel sends a frame's reliable datagrams before its unreliable
+ones and gains `ReliableWindowUsed`. `TicksToCover` (`time/SimClock.h`) and `AuthoredElementOf` are new. No save,
 scene or cooked format changes.

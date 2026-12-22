@@ -150,19 +150,19 @@ namespace
             return;
         const NetCosmeticRelay::PublishStats sent =
             engine.Cosmetics().Publish(session, verbs->Registry(), VerbNamesOf(engine),
-                                       { .Index = clock.GetTickIndex(), .Seconds = clock.GetFixedDt() });
+                                       { .Index = clock.GetTickIndex(), .SecondsPerTick = clock.GetFixedDt() });
         if (sent.Messages > 0)
             engine.NetTraffic().RecordOut(NetTrafficKind::Cosmetic, sent.BytesQueued, sent.Messages);
         engine.Cosmetics().ReportLosses(log);
     }
 
-    void RunCosmetics(Engine& engine, std::span<const std::byte> payload, double tickSeconds, Logger& log)
+    void ReceiveCosmetics(Engine& engine, std::span<const std::byte> payload, double tickSeconds, Logger& log)
     {
         VerbDispatcher* verbs = engine.TryVerbs();
         if (verbs != nullptr
             && !engine.Cosmetics().Receive(payload, *verbs, VerbNamesOf(engine),
-                                           { .Index = engine.Replication().AppliedSnapshot(), .Seconds = tickSeconds }))
-            log.Warn("net: refused cosmetic verbs from the authority");
+                                           { .Index = engine.Replication().AppliedSnapshot(), .SecondsPerTick = tickSeconds }))
+            log.Warn("net: the authority sent cosmetic verbs this build cannot read");
     }
 
     // A session-owned cvar arriving. Engine business rather than the game's, because the flag that says the
@@ -175,14 +175,14 @@ namespace
     }
 
     // False for every other kind, which the caller still has to answer.
-    bool TookCVarOrCosmetics(Engine& engine, NetSessionRole role, std::span<const std::byte> payload,
+    bool AppliedCVarOrCosmetics(Engine& engine, NetSessionRole role, std::span<const std::byte> payload,
                              double tickSeconds, Logger& log)
     {
         const auto kind = static_cast<NetPayloadKind>(payload[0]);
         if (kind == NetPayloadKind::CVar)
             ApplyCVar(engine.Console().Registry(), payload, log);
         else if (kind == NetPayloadKind::CosmeticVerb && role == NetSessionRole::Client)
-            RunCosmetics(engine, payload, tickSeconds, log);
+            ReceiveCosmetics(engine, payload, tickSeconds, log);
         else
             return false;
         return true;
@@ -498,7 +498,7 @@ void Engine::RegisterNetFramePhases()
             if (delivery.Payload.empty())
                 continue;
 
-            if (TookCVarOrCosmetics(engine, session->Role(), delivery.Payload,
+            if (AppliedCVarOrCosmetics(engine, session->Role(), delivery.Payload,
                                     ctx.Runtime->GetSimulationClock().GetFixedDt(), log))
                 continue;
 

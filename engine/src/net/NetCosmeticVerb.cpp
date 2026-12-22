@@ -74,7 +74,7 @@ NetVerbEncode WriteEntity(NetWriter& writer, const NetVerbNames& names, EntityId
     return id.IsValid() ? NetVerbEncode::Ok : NetVerbEncode::Unnamed;
 }
 
-NetVerbEncode WriteReference(NetWriter& writer, const NetVerbNames& names, const AuthoredValue& value)
+NetVerbEncode WriteReferenceOrRefuse(NetWriter& writer, const NetVerbNames& names, const AuthoredValue& value)
 {
     const AssetRef* asset = nullptr;
     GameplayTagId tag;
@@ -129,7 +129,7 @@ NetVerbEncode WriteValue(NetWriter& writer, const NetVerbNames& names, const Aut
     else if (value.TryGetVector(vector))
         WriteVector(writer, vector);
     else
-        return WriteReference(writer, names, value);
+        return WriteReferenceOrRefuse(writer, names, value);
     return NetVerbEncode::Ok;
 }
 
@@ -254,7 +254,7 @@ NetVerbDecode ReadValue(NetReader& reader, const NetVerbNames& names, AuthoredVa
     return NetVerbDecode::Malformed;
 }
 
-// A placed entity is checked for what it becomes: the dispatcher resolves it before the verb sees it.
+// A persistent identity is checked as the entity the dispatcher turns it into.
 bool FitsDeclaredField(const AuthoredValue& value, const DataFieldSchema& field)
 {
     return AuthoredValueSatisfiesField(
@@ -283,7 +283,7 @@ NetVerbDecode NetDecodeCosmeticVerb(std::span<const std::byte> bytes, const NetV
         || count > kNetMaxVerbArguments)
         return NetVerbDecode::Malformed;
     out.Arguments.Resize(count);
-    NetVerbDecode whole = NetVerbDecode::Ok;
+    NetVerbDecode overall = NetVerbDecode::Ok;
     for (std::size_t slot = 0; slot < count; ++slot)
     {
         AuthoredValue value;
@@ -291,10 +291,10 @@ NetVerbDecode NetDecodeCosmeticVerb(std::span<const std::byte> bytes, const NetV
         if (read == NetVerbDecode::Malformed)
             return read;
         if (read == NetVerbDecode::Unknown)
-            whole = read;
+            overall = read;
         out.Arguments.Set(slot, std::move(value));
     }
-    return reader.AtEnd() ? whole : NetVerbDecode::Malformed;
+    return reader.AtEnd() ? overall : NetVerbDecode::Malformed;
 }
 
 bool NetDecodeCosmeticVerbBatch(std::span<const std::byte> payload, NetCosmeticVerbBatch& out)

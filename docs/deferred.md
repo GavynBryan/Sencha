@@ -996,6 +996,19 @@ described in `docs/navigation/runtime.md`, "Agents".
   decides whether a headless authority poses characters, and adds a socket to
   `HitRegion` resolved through a simulation-side joint readback.
 
+## A cosmetic verb an ability invokes, on machines that do not run it
+
+- **What:** an ability's `invoke` of `audio.play` or another cosmetic verb is
+  presented by the authority and by the client predicting that ability, and by
+  no other machine. An ability's cues reach every machine, and are the way for
+  it to present.
+- **Where:** `AbilityPass::Operate` (`abilities/AbilityPass.cpp`), which leaves
+  `VerbInvocationSource::RelayToPeers` unset, since a relayed verb would be
+  presented twice by the predicting client.
+- **Trigger:** content that cannot use a cue for this. It either refuses such an
+  `invoke` when the ability is declared, or relays it to every machine but the
+  predicting one.
+
 ## The push of an effect reaction on a predicting client
 
 - **What:** `EffectReactionSystem` runs on the authority, so its push reaches a

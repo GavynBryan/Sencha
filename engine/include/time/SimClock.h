@@ -2,7 +2,19 @@
 
 #include <time/FrameClock.h>
 
+#include <cmath>
 #include <cstdint>
+
+// The fewest whole ticks that last at least this long. Authored seconds are floats: 0.3 s of 0.1 s ticks is three,
+// not the four its rounding error would give.
+[[nodiscard]] inline std::uint64_t TicksToCover(double seconds, double tickSeconds)
+{
+    if (!(seconds > 0.0) || !(tickSeconds > 0.0))
+        return 0;
+    const double ticks = seconds / tickSeconds;
+    const double nearest = std::round(ticks);
+    return static_cast<std::uint64_t>(std::abs(ticks - nearest) < 1.0e-3 ? nearest : std::ceil(ticks));
+}
 
 //=============================================================================
 // FixedSimulationLoop

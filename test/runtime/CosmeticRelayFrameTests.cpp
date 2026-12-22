@@ -7,9 +7,12 @@
 #include <authored/VerbDispatcher.h>
 #include <authored/VerbRegistry.h>
 #include <authored/WorldVocabulary.h>
+#include <ecs/World.h>
 #include <net/NetCosmeticRelay.h>
+#include <net/NetReplicationComponents.h>
 #include <net/NetSession.h>
 #include <net/UdpTransport.h>
+#include <world/transform/TransformComponents.h>
 
 #include <SDL3/SDL.h>
 
@@ -55,7 +58,7 @@ public:
     struct OtherMachine
     {
         RelayGame* Owner = nullptr;
-        void FixedLogic(FixedLogicContext& ctx) { Owner->OnTick(ctx.Time.TickIndex); }
+        void FixedLogic(FixedLogicContext& ctx) { Owner->OnTick(ctx.Entities, ctx.Time.TickIndex); }
         void FrameUpdate(FrameUpdateContext&) { Owner->OnFrame(); }
     };
 
@@ -71,6 +74,10 @@ public:
         flash.Name = "test.flash";
         flash.Scope = AuthoredScope::Cosmetic;
         flash.Prediction = AuthoredPrediction::Presentation;
+        DataFieldSchema target = MakeDataField(DataFieldKind::Optional, "target", "Target");
+        target.Required = false;
+        target.Children.push_back(MakeDataField(DataFieldKind::Entity, "target", "Target"));
+        flash.Arguments.Children.push_back(std::move(target));
         VerbRegistrationScope scope(*FindVerbRegistry(world), "test");
         (void)scope.Declare(std::move(flash));
         EXPECT_TRUE(scope.Commit());
@@ -97,7 +104,7 @@ public:
     }
 
     virtual void Join() = 0;
-    virtual void OnTick(std::uint64_t) {}
+    virtual void OnTick(World&, std::uint64_t) {}
     virtual void OnJoined() {}
 
     void OnFrame()
@@ -132,25 +139,46 @@ public:
 
     void Join() override
     {
+        GetEngine().Replication().SetPublishInterval(1);
         ASSERT_TRUE(Session->Host(0, SharedIdentity()));
         ASSERT_TRUE(Other.Connect(Session->LocalAddress(), SharedIdentity()));
     }
 
-    // As content the authority runs alone does, once, after the other machine has joined.
-    void OnTick(std::uint64_t tick) override
+    // As content the authority runs alone does: a flash of nothing in particular, then one of a spawned entity in
+    // the tick that ends it.
+    void OnTick(World& world, std::uint64_t tick) override
     {
-        if (JoinedFrames == 0 || Ran)
+        if (JoinedFrames == 0 || Flashed == 2)
             return;
-        Ran = true;
+        if (Flashed == 0)
+        {
+            Flash({}, tick);
+            Spawned = world.CreateEntity();
+            world.AddComponent<LocalTransform>(Spawned, LocalTransform{});
+            world.AddComponent<NetReplicated>(Spawned, NetReplicated{});
+        }
+        else if (GetEngine().Replication().AuthorityEntities().TryFind(Spawned).IsValid())
+        {
+            Flash(AuthoredValue::Entity(Spawned), tick);
+            world.DestroyEntity(Spawned);
+        }
+    }
+
+    void Flash(AuthoredValue target, std::uint64_t tick)
+    {
+        ++Flashed;
         VerbDispatcher& verbs = *GetEngine().TryVerbs();
         CompiledVerbBinding binding;
         binding.Catalog = verbs.Registry().Catalog();
         binding.Verb = verbs.Registry().Find("test.flash");
         binding.Revision = verbs.Registry().Revision(binding.Verb);
-        EXPECT_TRUE(verbs.Invoke(binding, {}, { .Tick = tick, .AuthorityAlone = true }).Accepted());
+        binding.Constants.Resize(1);
+        binding.Constants.Set(0, std::move(target));
+        EXPECT_TRUE(verbs.Invoke(binding, {}, { .Tick = tick, .RelayToPeers = true }).Accepted());
     }
 
-    bool Ran = false;
+    EntityId Spawned;
+    int Flashed = 0;
 };
 
 class JoiningGame final : public RelayGame
@@ -179,9 +207,9 @@ TEST(CosmeticRelayFrame, AHostSendsWhatItsContentStartedAndAClientRunsItOnce)
         HostingGame game(client);
         Application app(0, nullptr);
         ASSERT_EQ(app.Run(game), 0);
-        ASSERT_TRUE(game.Ran) << "the other machine never joined";
-        EXPECT_EQ(game.Counter.Flashes, 1);
-        ASSERT_EQ(game.Arrived.size(), 1u);
+        ASSERT_EQ(game.Flashed, 2) << "the other machine never joined, or the entity was never published";
+        EXPECT_EQ(game.Counter.Flashes, 2);
+        ASSERT_EQ(game.Arrived.size(), 2u) << "the flash of what died that tick goes before the snapshot forgets it";
         payload = game.Arrived.front();
     }
 

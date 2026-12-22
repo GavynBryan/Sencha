@@ -101,27 +101,9 @@ bool NetChannelSet::Send(NetChannelKind kind, std::span<const std::byte> message
             ? 1
             : (message.size() + kNetMaxFragmentPayloadBytes - 1) / kNetMaxFragmentPayloadBytes;
 
-    // The window bounds datagrams in flight, so a fragmented message counts for
-    // all of its fragments rather than slipping through as one.
-    if (Outstanding.size() + fragmentCount > kNetReliableWindow)
+    // Each fragment is a datagram, so a fragmented message counts for all of them.
+    if (ReliableWindowUsed() + fragmentCount > kNetReliableWindow)
         return false;
-
-    // And it bounds the sequence SPAN, not just the count. Retiring an old
-    // datagram frees a slot, but sending a new one advances the sequence the
-    // peer reports as newest; do that often enough and the oldest datagram
-    // still outstanding falls further behind that newest than the ack history
-    // is deep, at which point nothing can ever retire it. It then resends for
-    // the life of the session while the receiver discards every copy. Bounding
-    // the count alone does not prevent this: a steady stream of new messages
-    // walks the window right off the back of the one straggler.
-    if (!Outstanding.empty())
-    {
-        const std::uint16_t oldest = Outstanding.front().Sequence;
-        const std::uint16_t newest =
-            static_cast<std::uint16_t>(NextReliableSequence + fragmentCount - 1);
-        if (static_cast<std::uint16_t>(newest - oldest) >= kNetAckHistoryBits)
-            return false;
-    }
 
     const std::uint16_t messageId = NextMessageId++;
     for (std::size_t index = 0; index < fragmentCount; ++index)
@@ -147,6 +129,14 @@ bool NetChannelSet::Send(NetChannelKind kind, std::span<const std::byte> message
         });
     }
     return true;
+}
+
+std::size_t NetChannelSet::ReliableWindowUsed() const
+{
+    // The span of sequences and not the count of datagrams: one straggler behind newer, acknowledged ones would
+    // otherwise fall further back than the ack history is deep, and resend for the life of the session.
+    return Outstanding.empty() ? 0
+                               : static_cast<std::uint16_t>(NextReliableSequence - Outstanding.front().Sequence);
 }
 
 std::vector<NetChannelSet::Packet> NetChannelSet::Drain(double nowSeconds)
