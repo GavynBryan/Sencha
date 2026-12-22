@@ -178,8 +178,8 @@ struct Traveller
         Tick([&](const Vec3d&, const Vec3d&) { RelocateThrough(mapping, tickFraction, shift); });
     }
 
-    // As a first-person camera system does, holding the pitch while the body is drawn before a tilting crossing.
-    void PitchCamera(double alpha)
+    // As a first-person camera system does: the look's pitch, held while the body is drawn before a tilting crossing.
+    void PitchCameraUnlessDrawnBeforeTiltingCrossing(double alpha)
     {
         World& world = Entities();
         if (!IsDrawnBeforeTiltingCrossing(world, Pawn, alpha))
@@ -191,7 +191,7 @@ struct Traveller
     PresentedView Draw(double alpha)
     {
         World& world = Entities();
-        PitchCamera(alpha);
+        PitchCameraUnlessDrawnBeforeTiltingCrossing(alpha);
         Righting().Update(world, Camera, Clock(alpha));
         const PresentedFrame frame = ResolvePresentedFrame(world, Camera, RenderExtent{ 1280, 720 },
                                                            PresentationTime{ .Alpha = alpha, .FrameIndex = 1 });
@@ -492,24 +492,27 @@ namespace
 // A camera hung from nothing, which its own system puts where the traveller's hanging camera is drawn.
 struct PlacedAlongside
 {
-    explicit PlacedAlongside(Traveller& traveller)
-        : Of(traveller)
+    explicit PlacedAlongside(::Traveller& traveller)
+        : Traveller(traveller)
     {
         Camera = traveller.Entities().CreateEntity();
         traveller.Entities().AddComponent(Camera, LocalTransform{});
     }
 
-    // Before the traveller's frame is drawn, which ends the frame's record of crossings.
-    ViewLean Follow(double alpha, EntityId rig)
+    // Follows the view, then draws the traveller's frame, which ends the frame's record of crossings.
+    ViewLean Frame(double alpha, EntityId rig)
     {
-        Of.PitchCamera(alpha);
-        const PresentationSample hanging = PresentationSampleOf(Of.Entities(), Of.Camera, alpha);
-        Righting.Update(Of.Entities(), { .Camera = Camera, .Rig = rig, .Pose = hanging.Pose, .Serial = hanging.Serial },
-                        CameraRightingSettings{}.Seconds, Of.Clock(alpha));
-        return Righting.LeanFor(Camera);
+        Traveller.PitchCameraUnlessDrawnBeforeTiltingCrossing(alpha);
+        const PresentationSample hanging = PresentationSampleOf(Traveller.Entities(), Traveller.Camera, alpha);
+        Righting.Update(Traveller.Entities(),
+                        { .Camera = Camera, .Rig = rig, .Pose = hanging.Pose, .Serial = hanging.Serial },
+                        CameraRightingSettings{}.Seconds, Traveller.Clock(alpha));
+        const ViewLean lean = Righting.LeanFor(Camera);
+        (void)Traveller.Draw(alpha);
+        return lean;
     }
 
-    Traveller& Of;
+    ::Traveller& Traveller;
     EntityId Camera;
     ViewRighting Righting;
 };
@@ -529,8 +532,7 @@ TEST(CameraRighting, AViewItsOwnSystemPlacesOnTheRigLeansAsOneHangingFromIt)
                 traveller.Tick();
                 for (const double alpha : { 0.15, 0.4, 0.65, 0.9 })
                 {
-                    const ViewLean lean = placed.Follow(alpha, traveller.Pawn);
-                    (void)traveller.Draw(alpha);
+                    const ViewLean lean = placed.Frame(alpha, traveller.Pawn);
                     EXPECT_EQ(lean.Turn, traveller.Lean().Turn);
                     EXPECT_EQ(lean.Offset, traveller.Lean().Offset);
                     framesLeaning += lean.IsSettled() ? 0 : 1;
@@ -547,13 +549,13 @@ TEST(CameraRighting, AViewPlacedOnAnotherRigDropsIt)
     PlacedAlongside placed(traveller);
     for (int tick = 0; tick < 60 && traveller.Serial() == 0; ++tick)
     {
-        (void)placed.Follow(0.5, traveller.Pawn);
+        (void)placed.Frame(0.5, traveller.Pawn);
         traveller.Tick();
     }
     ASSERT_EQ(traveller.Serial(), 1u);
     traveller.Tick();
-    ASSERT_FALSE(placed.Follow(0.5, traveller.Pawn).IsSettled());
-    EXPECT_TRUE(placed.Follow(0.6, placed.Camera).IsSettled());
+    ASSERT_FALSE(placed.Frame(0.5, traveller.Pawn).IsSettled());
+    EXPECT_TRUE(placed.Frame(0.6, placed.Camera).IsSettled());
 }
 
 namespace

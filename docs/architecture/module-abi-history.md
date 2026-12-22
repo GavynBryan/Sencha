@@ -3470,6 +3470,6 @@ and `LightImageGrants` is new; `ViewShadowRequests` gains `LightImages` and `Fin
 ## v168
 
 An orbit camera is righted after a link that tilts world up. `camera/CameraRightingState.h` gains `ViewRighting`, which
-follows one view's rig, either a camera hanging from it or a `ViewOnRig` its own system places, and takes the righting
-time from its caller. `CameraRightingState` holds one for the active camera with the player's setting, and loses
-`Clear`. No save, scene, wire or cooked format changes.
+follows one view's rig, either a camera hanging from it (`UpdateHanging`) or a `PlacedView` its own system places
+(`Update`), and takes the righting time from its caller. `CameraRightingState` holds one for the active camera with the
+player's setting, and loses `Clear`. No save, scene, wire or cooked format changes.
