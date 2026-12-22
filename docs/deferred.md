@@ -2119,21 +2119,39 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level with such an exit, or 16B. Then the roll about the exit's front has to
   come out before the lean.
 
-## Righting a drawn body
+## A view under a part that joined its body late
 
-- **What:** a character someone else watches cross a link that tilts world up stands
-  upright at the plane at once, as does the view of a spectator following it. `LeanFollower`
-  (`world/transform/PoseLean.h`) gives the curve from plain values, but a drawn pose is read
-  from `WorldTransformHistory` alone, which holds one tick: the difference at the crossing
-  would have to be kept per entity for the time it takes, and read by meshes, shadows,
-  attachments, skinned palettes and the straddling halves alike. A mirror has no record of
-  the crossing and only the owner is sent its turn.
-- **Limits:** 64 followers of 4 crossings each, the one being eased and those waiting. A body
-  past either limit stands at once, as every body does today, and is counted and logged. A
-  follower's queue has no limit yet, which one camera can afford. The bound on crossings has to
-  live inside `LeanFollower`, which alone knows what waits.
-- **Where:** `ResolvePresentationPose` (`engine/src/world/transform/TransformHistory.cpp`).
-- **Trigger:** networked play, or a character the player can watch, through a tilted link.
+- **What:** a camera under a part with a transform history of its own, attached to a body that had
+  already crossed links, carries a `RelocationSerial` behind its root's. `ViewRighting` compares the
+  two, so the body's next crossings wait and the view does not right itself on time; past
+  `LeanFollower::kMostCrossings` it stands at once, counted and logged. Older than the righting of
+  bodies. Found by reading; no shipped camera hangs that way.
+- **Where:** `ViewRighting::QueueCrossings` (`engine/src/camera/CameraRightingState.cpp`) and
+  `RelocationSerialOf` (`engine/include/world/relocation/RelocationSerial.h`).
+- **Trigger:** a camera put on a turret, vehicle seat or carried prop that can cross a tilted link.
+- **Consumer:** Loss Function's vehicles.
+
+## Righting a mirrored body
+
+- **What:** a character another machine moves crosses a link that tilts world up and stands
+  upright at the plane at once, as does the view of a spectator following it. A body this machine
+  moves is drawn turning upright (`docs/gameplay/relocation.md`, "Righting a body"), from the
+  crossing's record in `FrameRelocations`. A mirror has no record, and only the owner is sent its
+  turn (`RelocationTurns`). The approved design gives `RelocationSerial` a replicated turn, which
+  starts the lean when the new serial is drawn; a serial that jumped by more than one gives none.
+  It raises the net protocol version.
+- **Where:** `PresentationLeans::Advance` (`engine/src/world/transform/PresentationLeans.cpp`);
+  `RelocationSerial` (`engine/include/world/relocation/RelocationSerial.h`).
+- **Trigger:** stage 3 of the righting work, or networked play through a tilted link.
+
+## A light on a body turning upright
+
+- **What:** a light on a body entity itself is extracted from its `WorldTransform`, so it stays
+  where the body settles while the mesh around it turns. It also steps at the tick rate, as it
+  always has. A light on a child leans with the body.
+- **Where:** `LightWalk` (`engine/include/render/extract/LightWalk.h`), which `ExtractedPoseOf`
+  would serve.
+- **Trigger:** a character prefab with a light on its root, or a moving light seen to step.
 
 ## An eye righted through an opening at a crawl
 
@@ -2156,9 +2174,9 @@ described in `docs/navigation/runtime.md`, "Agents".
   `IsDrawnBeforeTiltingCrossing` answers for a recorded crossing only. Two such crossings
   missed in one correction are also read as if the body were past the first.
 - **Where:** `IsDrawnBeforeTiltingCrossing`, `PresentationSampleOf`
-  (`engine/src/world/transform/TransformHistory.cpp`); `TurnAt` has the rotation it would
+  (`engine/src/world/transform/PresentationPose.cpp`); `TurnAt` has the rotation it would
   need.
-- **Trigger:** networked play through a tilted link, with "Righting a drawn body".
+- **Trigger:** networked play through a tilted link, with "Righting a mirrored body".
 
 ## Links judged against the default character
 

@@ -553,7 +553,7 @@ std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
         return { { kInTheOpening, { Vec3d{ 40.0f, 4.5f, 6.0f }, 0.0f, -35.0f } } };
     if (name == "flush")
         return { { kFlatOnTheWall, kIntoRoomB } };
-    if (name == "straddle_head_on" || name == "clear_of_head_on" || name == "own_body_head_on")
+    if (name == "straddle_head_on" || name == "straddle_leaning" || name == "clear_of_head_on" || name == "own_body_head_on")
         return LinksOfFigure("head_on");
     // The far end stands free in room A right of the opening, facing the camera.
     if (name == "own_body_exit_in_sight")
@@ -674,7 +674,7 @@ struct StraddlePlacement
 
 std::optional<StraddlePlacement> StraddleOfFigure(std::string_view name)
 {
-    if (name == "straddle_head_on")
+    if (name == "straddle_head_on" || name == "straddle_leaning")
         return StraddlePlacement{ Vec3d{ 0.3f, 1.6f, 4.5f }, 30.0f };
     if (name == "own_body_head_on" || name == "own_body_exit_in_sight")
         return StraddlePlacement{ Vec3d{ 0.3f, 1.6f, 4.5f }, 30.0f, true };
@@ -727,9 +727,20 @@ struct LinkFigureSystem
         {
             if (Figure.Name == "lifecycle")
                 StepLifecycle(++Figure.FramesPlaced);
+            if (Figure.Name == "straddle_leaning")
+                HoldLean(EnginePtr->World().Entities(), Figure.Entities.back());
             return;
         }
         PlaceFigure();
+    }
+
+    // Keeps `body` part way through turning upright after a tilted link.
+    void HoldLean(World& world, EntityId body)
+    {
+        WorldTransformHistory& history = *world.TryGet<WorldTransformHistory>(body);
+        history.Stance = DrawnStance::Righting;
+        history.Lean = { .Offset = Vec3d{ 0.0f, -0.2f, 0.0f },
+                         .Turn = Quatf::FromAxisAngle(Vec3d::Forward(), 40.0f * kDegrees) };
     }
 
     // Changes a live view's scale and cap, then takes its link away and puts it
@@ -1140,7 +1151,7 @@ public:
             .Flags = CVarFlags::Transient,
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
                     "one_pixel, full_screen, exit_plane, link_through_link, corridor, particles, far_shadow, lifecycle, flush, "
-                    "straddle_head_on, straddle_oblique, clear_of_head_on, own_body_head_on, own_body_exit_in_sight, arch, "
+                    "straddle_head_on, straddle_leaning, straddle_oblique, clear_of_head_on, own_body_head_on, own_body_exit_in_sight, arch, "
                     "light_through, light_shadows, light_blocked, light_flush, flush_far, straddle_flush, free_wall, free_wall_far_out, free_wall_proud, free_wall_sunk, "
                     "shadow_spot, shadow_point, shadow_light_image). "
                     "Empty places none.",

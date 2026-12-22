@@ -166,6 +166,15 @@ public:
     // domain. Retained rather than local so a per-frame sweep allocates nothing.
     StoragePartitionSet& EnteringScratch() { return Entering; }
 
+    // The roots PropagateUprightBelow walks from and the order indices below them, retained for the same reason.
+    struct UprightWorkspace
+    {
+        std::vector<EntityId> Roots;
+        std::vector<uint32_t> Below;
+    };
+
+    UprightWorkspace& UprightScratch() { return Upright; }
+
     // Retained rebuild workspace: the parented entities, each one's parent slot,
     // and their children in compressed adjacency form. Held on the cache purely
     // so that a rebuild after the first allocates nothing.
@@ -201,6 +210,7 @@ private:
     std::vector<uint8_t> Scratch;
     StoragePartitionSet Entering;
     RebuildWorkspace Rebuild;
+    UprightWorkspace Upright;
     std::size_t LastParentCount = 0;
     uint32_t LastTopologyFrame = 0;
     uint64_t LastStructuralVersion = 0;

@@ -5,7 +5,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 ## 1. Frame phases
 
 - Every phase: `Engine::RegisterFramePhases` (`engine/src/app/EngineFramePhases.cpp:105`) registers all engine work into the `FrameDriver`, and `EngineSchedule` lanes are run from those registrations.
-- `ExtractRender`: `RunExtractRender` (`engine/src/app/EngineFramePhases.cpp:1151`) runs `DefaultRenderPipeline` (`engine/src/app/Engine.cpp:174`).
+- `ExtractRender`: `RunExtractRender` (`engine/src/app/PresentationPhase.cpp:37`) runs `DefaultRenderPipeline` (`engine/src/app/Engine.cpp:174`).
 - `ScheduleTicks`: `RunPreSimulate` (`engine/src/app/EngineFramePhases.cpp:768`) runs `PauseInputSystem` in a host with a window or the application shell, after `Engine::ApplyPauseRequests` (`engine/src/app/Engine.cpp`) has told `PauseState` about the overlay and the session.
 
 ## 2. Inputs

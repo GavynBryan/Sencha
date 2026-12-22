@@ -1,6 +1,7 @@
 #pragma once
 
 #include <camera/CameraEffectTiming.h>
+#include <core/logging/RepeatedFailureLog.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <world/transform/PoseLean.h>
@@ -8,8 +9,8 @@
 #include <cstdint>
 #include <optional>
 
+class Logger;
 class World;
-struct PresentationSample;
 
 struct CameraRightingSettings
 {
@@ -55,6 +56,9 @@ public:
     };
     [[nodiscard]] LeanBeingEased EasingFor(EntityId camera) const;
 
+    // Crossings the view stood upright at for want of room (LeanFollower::kMostCrossings), since the start.
+    [[nodiscard]] std::uint64_t Refused() const { return RefusedInAll; }
+
 private:
     struct PlaceOnRig
     {
@@ -79,6 +83,7 @@ private:
     // Held while the rig is drawn before a followed crossing, so it stays what was drawn.
     PlaceOnRig LastPlace;
     CameraEffectStep Step;
+    std::uint64_t RefusedInAll = 0;
 };
 
 // A World resource, local to this machine and never replicated: the righting of the active
@@ -91,6 +96,11 @@ public:
     void Update(const World& world, EntityId camera, const CameraEffectClock& now);
     [[nodiscard]] PoseLean LeanFor(EntityId camera) const { return ActiveHangingCamera.LeanFor(camera); }
 
+    // Once a frame; logs each end of a run of frames with crossings past the limit.
+    void ReportRefusals(Logger& log);
+
 private:
     ViewRighting ActiveHangingCamera;
+    std::uint64_t RefusedWhenReported = 0;
+    RepeatedFailureLog Overload;
 };

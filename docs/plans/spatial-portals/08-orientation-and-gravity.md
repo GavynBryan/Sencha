@@ -273,8 +273,8 @@ a live cvar until tuned).
   floor-to-wall map.
 - The residual is keyed by relocation serial. A rolled-back crossing drops it; one the
   authority made and the client missed starts it.
-- A body others see gets the same easing on its drawn pose. Not built
-  (`docs/deferred.md`, "Righting a drawn body").
+- A drawn body gets the same easing (`docs/gameplay/relocation.md`, "Righting a body"). A mirror of
+  one another machine moves does not yet (`docs/deferred.md`, "Righting a mirrored body").
 - An orbit camera's boom is righted by the same state, leaned before the boom is continued
   through links and eased in the orbit's own angles, its pitch within the orbit's limits
   (`docs/gameplay/camera.md`, "On a boom").

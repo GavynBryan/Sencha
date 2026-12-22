@@ -1,12 +1,13 @@
 #include <camera/PresentedFrame.h>
 
 #include <camera/CameraEffects.h>
+#include <camera/CameraViewOffset.h>
 #include <components/ActiveCameraService.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <time/FrameClock.h>
 #include <world/transform/PresentationOffset.h>
-#include <world/transform/TransformHistory.h>
+#include <world/transform/PresentationPose.h>
 
 namespace
 {
@@ -40,12 +41,15 @@ PresentedFrame ResolvePresentedFrame(const World& world,
     if (component == nullptr)
         return frame;
 
-    frame.Placed = PresentationPoseOf(world, camera, presentation.Alpha);
+    frame.Placed = PlacedPoseOf(world, camera, presentation.Alpha);
     const EntityId rig = PresentationRootOf(world, camera);
     const Vec3d rigAnchor =
-        rig == camera ? frame.Placed.Position : PresentationPoseOf(world, rig, presentation.Alpha).Position;
+        rig == camera ? frame.Placed.Position : PlacedPoseOf(world, rig, presentation.Alpha).Position;
     const float aspect = static_cast<float>(extent.Width) / static_cast<float>(extent.Height);
     frame.View = PresentCameraView(world, camera, *component, aspect, frame.Placed, rig, rigAnchor);
+    // What hangs in the view is composed onto the camera as it is drawn, which leans with its body.
+    if (IsDrawnLeaning(world, camera))
+        frame.View.Offset = MeasuredFrom(PresentationPoseOf(world, camera, presentation.Alpha), frame.View.Pose);
     frame.Projection = component->Projection;
     frame.NearPlane = component->NearPlane;
     frame.FarPlane = component->FarPlane;

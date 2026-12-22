@@ -2,9 +2,11 @@
 
 #include <math/geometry/3d/Transform3d.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <vector>
+#include <span>
 
 // How a drawn pose stands off the upright pose it settles to.
 struct PoseLean
@@ -68,15 +70,19 @@ struct EasedLean
 class LeanFollower
 {
 public:
+    // The one eased and those waiting. Only crossings the body is not drawn past yet wait.
+    static constexpr std::size_t kMostCrossings = 4;
+
     // Forgets the lean and every crossing waiting.
     void Drop();
     [[nodiscard]] bool IsLeaning() const;
 
-    // In serial order. `poseOnBody` is where the pose was last drawn on the body before the crossing. A
-    // caller that draws the lean its own way gives the turn it last drew, carried in place of the one eased
-    // here; it is ignored when a crossing already waits or the mapping keeps world up.
-    void QueueCrossing(const TimedCrossing& crossed, const Transform3f& poseOnBody, double duration,
-                       const std::optional<Quatf>& turnDrawn = std::nullopt);
+    // In serial order. `poseOnBody` is where the pose was last drawn on the body before the crossing, and
+    // `drawnSerial` what the body is drawn after this frame. A caller that draws the lean its own way gives
+    // the turn it last drew, carried in place of the one eased here; it is ignored when a crossing already
+    // waits or the mapping keeps world up. False, with everything dropped, past kMostCrossings.
+    [[nodiscard]] bool QueueCrossing(const TimedCrossing& crossed, const Transform3f& poseOnBody, double duration,
+                                     std::uint32_t drawnSerial, const std::optional<Quatf>& turnDrawn = std::nullopt);
 
     // The lean of the pose drawn at `now` on a body drawn after `drawnSerial`: once a frame, after the frame's
     // crossings are queued. `placedTurn` is what turned the pose's place on the body since the frame before; the
@@ -92,10 +98,13 @@ private:
     };
 
     [[nodiscard]] static Easing CarriedUpright(const Easing& easing, const TimedCrossing& crossed);
+    [[nodiscard]] std::span<const Easing> InWaiting() const { return std::span(Waiting).first(WaitingCount); }
+    [[nodiscard]] bool Wait(const Easing& easing, std::uint32_t drawnSerial);
     void EaseFromTheLastCrossingPassed(std::uint32_t drawnSerial, const Quatf& placedTurn);
 
     // Settled when there is none.
     Easing EasedFrom;
     // In crossing order.
-    std::vector<Easing> Waiting;
+    std::array<Easing, kMostCrossings> Waiting;
+    std::size_t WaitingCount = 0;
 };
