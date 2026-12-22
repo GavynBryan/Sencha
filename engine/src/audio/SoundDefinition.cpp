@@ -33,7 +33,17 @@ std::size_t PickVariation(const SoundDefinition& sound, float unit, std::optiona
     }
     return picked;
 }
+
+float PitchOffBy(const SoundDefinition& sound, float semitones)
+{
+    return sound.Pitch * std::exp2(semitones / 12.0f);
+}
 } // namespace
+
+float LowestPitch(const SoundDefinition& sound)
+{
+    return PitchOffBy(sound, -sound.PitchSpreadSemitones);
+}
 
 std::string SoundDefinition::Finish(SoundDefinition& sound)
 {
@@ -53,5 +63,5 @@ SoundTake DrawSoundTake(const SoundDefinition& sound, std::uint64_t& seed, std::
     const float semitones = (SplitMix64Unit(seed) * 2.0f - 1.0f) * sound.PitchSpreadSemitones;
     return { .Variation = variation,
              .Gain = sound.Gain * (1.0f - drop),
-             .Pitch = sound.Pitch * std::exp2(semitones / 12.0f) };
+             .Pitch = PitchOffBy(sound, semitones) };
 }

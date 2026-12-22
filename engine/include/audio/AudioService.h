@@ -18,6 +18,7 @@ struct PlayParams
     float            Pitch   = 1.0f;   // 2 is an octave up and twice as fast
     std::uint8_t     Priority = 0;     // higher is kept when there is not room for all
     bool             Looping = false;
+    VoiceId          Replaces{};       // stops once this has a voice, and not if it gets none
 };
 
 // Plays clips on named buses. Each bus has a volume, a mute and a limit on how many

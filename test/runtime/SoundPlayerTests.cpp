@@ -90,13 +90,26 @@ TEST_F(SoundPlaying, WalkingAwayPutsItOutOfReachAndComingBackBringsItBack)
     EXPECT_TRUE(Sounds.IsPlaying(voice)) << "it goes on unheard";
 }
 
-TEST_F(SoundPlaying, WithNoListenerOneThatFadesIsSilent)
+TEST_F(SoundPlaying, WithNoViewThisFrameTheLastListenerStands)
 {
     const VoiceId voice =
         Sounds.Play(Entities, Scene.AddTone("drip", kNearby), { .Looping = true, .Point = Vec3d::Zero() });
     ASSERT_TRUE(Sounds.IsInReach(voice));
     Sounds.Update(Entities, nullptr, 0.0, 0.0);
-    EXPECT_FALSE(Sounds.IsInReach(voice));
+    EXPECT_TRUE(Sounds.IsInReach(voice)) << "a minimised window is not a silent one";
+}
+
+TEST(SoundPlayer, BeforeTheFirstViewOneThatFadesIsSilent)
+{
+    SoundWorld scene;
+    if (!scene.Sounds.CanPlay())
+        GTEST_SKIP() << "no audio backend";
+    const VoiceId voice =
+        scene.Sounds.Play(scene.Entities, scene.AddTone("drip", kNearby), { .Looping = true, .Point = Vec3d::Zero() });
+    ASSERT_TRUE(voice.IsValid());
+    EXPECT_FALSE(scene.Sounds.IsInReach(voice));
+    scene.Frame();
+    EXPECT_TRUE(scene.Sounds.IsInReach(voice));
 }
 
 TEST_F(SoundPlaying, ItFollowsItsTargetAndStaysWhereTheTargetDied)
@@ -140,6 +153,55 @@ TEST_F(SoundPlaying, OneMoreThanItAllowsReplacesTheOldest)
     EXPECT_TRUE(Sounds.IsPlaying(voices[2]));
 }
 
+TEST_F(SoundPlaying, OneThatCannotStartEndsNothing)
+{
+    const DataAssetHandle shot = Scene.AddTone("shot", R"(, "most_at_once": 1)");
+    const VoiceId first = Sounds.Play(Entities, shot);
+    ASSERT_TRUE(Scene.Definitions.ReloadInPlace("asset://sounds/shot.sdata", kSoundDefinitionType,
+                                                SoundTestContent::Compile(R"({ "variations":
+        [ { "clip": "asset://audio/shot.wav" } ], "most_at_once": 1, "bus": "Nowhere" })")));
+    EXPECT_FALSE(Sounds.Play(Entities, shot).IsValid());
+    EXPECT_TRUE(Sounds.IsPlaying(first));
+}
+
+TEST_F(SoundPlaying, OneThatHasEndedTakesNoPlace)
+{
+    const DataAssetHandle shot = Scene.AddTone("shot", R"(, "most_at_once": 2)");
+    const VoiceId first = Sounds.Play(Entities, shot);
+    Scene.Audio.Stop(Sounds.Play(Entities, shot));
+    EXPECT_TRUE(Sounds.Play(Entities, shot).IsValid());
+    EXPECT_TRUE(Sounds.IsPlaying(first));
+}
+
+TEST_F(SoundPlaying, OneOutOfReachGivesWayFirstAndNeverTakesTheirPlace)
+{
+    const DataAssetHandle shot =
+        Scene.AddTone("shot", R"(, "most_at_once": 2, "falloff": { "inner": 1, "outer": 10 })");
+    const SoundStart near{ .Point = Vec3d(2.0f, 0.0f, 0.0f) };
+    const SoundStart far{ .Point = Vec3d(500.0f, 0.0f, 0.0f) };
+    const VoiceId oldest = Sounds.Play(Entities, shot, near);
+    const VoiceId distant = Sounds.Play(Entities, shot, far);
+    const VoiceId latest = Sounds.Play(Entities, shot, near);
+    EXPECT_TRUE(Sounds.IsPlaying(oldest));
+    EXPECT_FALSE(Sounds.IsPlaying(distant));
+    EXPECT_TRUE(Sounds.IsPlaying(latest));
+    EXPECT_FALSE(Sounds.Play(Entities, shot, far).IsValid());
+}
+
+TEST(SoundPlayer, StopsWhatItPlaysWhenItGoes)
+{
+    SoundWorld scene;
+    if (!scene.Sounds.CanPlay())
+        GTEST_SKIP() << "no audio backend";
+    VoiceId voice;
+    {
+        SoundPlayer passing(scene.Logging, scene.Audio, scene.Clips, scene.Definitions);
+        voice = passing.Play(scene.Entities, scene.AddTone("hum"), { .Looping = true });
+        ASSERT_TRUE(scene.Audio.IsPlaying(voice));
+    }
+    EXPECT_FALSE(scene.Audio.IsPlaying(voice));
+}
+
 TEST_F(SoundPlaying, ALoopIsNeverReplacedByItsOwnSound)
 {
     const DataAssetHandle hum = Scene.AddTone("hum", R"(, "most_at_once": 1)");
@@ -163,13 +225,13 @@ TEST_F(SoundPlaying, AFalloffChangedWhileItPlaysIsHeard)
     EXPECT_TRUE(Sounds.IsInReach(voice));
 }
 
-TEST_F(SoundPlaying, LongestSecondsIsTheLongestVariationAtItsPitch)
+TEST_F(SoundPlaying, LongestSecondsIsTheLongestVariationAtItsLowestPitch)
 {
     (void)Scene.Clips.Register("asset://audio/short.wav", SoundTestContent::MakeClip(11025));
     (void)Scene.Clips.Register("asset://audio/long.wav", SoundTestContent::MakeClip(44100));
     const DataAssetHandle sound = Scene.Add("asset://sounds/both.sdata", R"({ "variations": [
-        { "clip": "asset://audio/short.wav" }, { "clip": "asset://audio/long.wav" } ], "pitch": 2 })");
-    EXPECT_FLOAT_EQ(Sounds.LongestSeconds(sound), 1.0f);
+        { "clip": "asset://audio/short.wav" }, { "clip": "asset://audio/long.wav" } ], "pitch": 2, "pitch_spread": 12 })");
+    EXPECT_FLOAT_EQ(Sounds.LongestSeconds(sound), 2.0f) << "as recorded, when its pitch falls an octave";
     EXPECT_FLOAT_EQ(Sounds.LongestSeconds(DataAssetHandle{}), 0.0f);
 }
 

@@ -222,7 +222,7 @@ TEST(CaptionSystemScene, OrphanCaptionComponentIsInert)
     EXPECT_TRUE(world.TryGet<AudioCaptionComponent>(entity)->WarnedOrphan);
 }
 
-TEST(CaptionSystemScene, ASoundTooFarAwayIsCaptionedOnceItIsInReach)
+TEST(CaptionSystemScene, ASoundIsCaptionedWhileItIsInReach)
 {
     SoundTestContent content;
     AudioService& audio = content.Audio;
@@ -258,6 +258,46 @@ TEST(CaptionSystemScene, ASoundTooFarAwayIsCaptionedOnceItIsInReach)
     audio.SetMasterVolume(0.0f);
     listenFrom(5.0f);
     EXPECT_EQ(captions.ActiveCount(), 1u) << "turned right down, it is still captioned";
+    listenFrom(100.0f);
+    EXPECT_EQ(captions.ActiveCount(), 0u) << "walked away from";
+    listenFrom(5.0f);
+    EXPECT_EQ(captions.ActiveCount(), 1u) << "and back";
+}
+
+TEST(CaptionSystemDegrade, ARefusedSoundTooFarAwayIsNotSubtitled)
+{
+    SoundTestContent content(SoundTestContent::Bus("Sfx", 1));
+    if (!content.Audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    CaptionRuntime captions(content.Logging, GateChannels());
+
+    World world;
+    SetupWorld(world, content, captions);
+    world.RegisterComponent<WorldTransform>();
+    ASSERT_TRUE(content.Sounds.Play(world, content.AddTone("occupant"), { .Looping = true }).IsValid());
+    const DataAssetHandle line = content.AddTone("line", R"(, "falloff": { "inner": 1, "outer": 10 })");
+    for (const float metres : { 5.0f, 100.0f })
+    {
+        Transform3f pose = Transform3f::Identity();
+        pose.Position = Vec3d(metres, 0.0f, 0.0f);
+        const EntityId speaker = world.CreateEntity();
+        world.AddComponent(speaker, WorldTransform{ .Value = pose });
+        world.AddComponent(speaker, AudioSourceComponent{ .Sound = line });
+        world.AddComponent(speaker, AudioCaptionComponent{ .Kind = CaptionKind::Subtitle,
+                                                           .Channel = "World",
+                                                           .Text = metres < 10.0f ? "line.near" : "line.far" });
+    }
+
+    PresentedFrame frame;
+    frame.Valid = true;
+    world.SetResource(frame);
+    AudioSystem audioSystem;
+    CaptionSystem captionSystem;
+    audioSystem.Update(&content.Audio, world, ActivePartitions());
+    captionSystem.Update(&captions, &content.Audio, world, ActivePartitions(), 0.016f);
+    const auto visible = captions.Visible("World");
+    ASSERT_EQ(visible.size(), 1u);
+    EXPECT_EQ(visible[0].Payload.Text.View(), "line.near");
 }
 
 // -- Decision C on the scene path -------------------------------------------------

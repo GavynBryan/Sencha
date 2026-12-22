@@ -65,7 +65,7 @@ SoundDefinition
     std::uint8_t Priority = 0;
 
     SENCHA_FIELD("most_at_once") SENCHA_LABEL("Most at once")
-    SENCHA_TOOLTIP("One more replaces the oldest of them. Zero leaves it to the bus.")
+    SENCHA_TOOLTIP("One more replaces the oldest of them, one out of reach first. Zero leaves it to the bus.")
     SENCHA_RANGE(0, 64) SENCHA_OPTIONAL
     std::uint32_t MostAtOnce = 0;
 
@@ -84,6 +84,8 @@ struct SoundTake
     float Gain = 1.0f;
     float Pitch = 1.0f;
 };
+
+[[nodiscard]] float LowestPitch(const SoundDefinition& sound);
 
 // Advances `seed`. Does not pick `previous` again while another could be picked.
 [[nodiscard]] SoundTake DrawSoundTake(const SoundDefinition& sound, std::uint64_t& seed,

@@ -30,14 +30,15 @@ definition, never a recording, so a sound can be changed everywhere at once.
 | `pitch`, `pitch_spread` | How high, and how many semitones it may randomly be off either way. | 1, 0 |
 | `falloff` | How it fades with distance, below. | heard the same everywhere |
 | `priority` | Higher is kept when too much plays at once. | 0 |
-| `most_at_once` | How many of this sound may play. One more replaces the oldest of them. | the bus decides |
+| `most_at_once` | How many of this sound may play. One more replaces the oldest, one out of reach before one in reach. | the bus decides |
 | `shortest_gap` | Asked for again within this many seconds, it does not play. | 0 |
 
 A definition is refused when it has no variations, too many, or none with a weight above zero, or
 when its falloff's `inner` is not below its `outer`.
 
 `most_at_once` never ends a loop: something is holding it. When only loops are playing, the new
-sound is refused instead.
+sound is refused instead, and so is one out of reach when all of the others are in reach. The old sound
+ends only once the new one has started.
 
 ## Distance and direction
 
@@ -66,9 +67,12 @@ Give it a target to follow, or a point to stay at. When a target is destroyed, t
 where the target last was. A sound that fades with distance and has neither is refused, and the log
 says so.
 
-A sound out of reach is still playing. It costs next to nothing, and is heard from where it would have
-been when the listener comes near. `IsInReach` answers for one sound; captions use it, so a sound too
-far away has no caption, and one the player has turned down still does.
+A sound out of reach is still playing. It costs next to nothing to mix, and is heard from where it would
+have been when the listener comes near. It does hold one of its bus's places, so give a bus of placed
+loops room for all of them. `IsInReach` answers for one sound; captions use it, so a caption lasts while its
+sound is in reach, and one the player has turned down keeps its caption.
+
+When no view is drawn, as with the window minimised, the last listener stands.
 
 A definition changed while the game runs is used by the next sound to play. Its falloff
 also changes for those already playing.

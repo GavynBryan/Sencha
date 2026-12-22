@@ -358,9 +358,9 @@ A small engine system in the same audio lane, ordered after `AudioSystem`:
    - Source's `Voice` valid and differs from `CaptionedVoice` → begin a
      voice-bound caption (covers first start *and* loop restart after zone
      re-entry, matching voice semantics: loops re-caption, one-shots don't
-     replay because the voice never restarts). A sound out of reach
-     (`SoundPlayer::IsInReach`) waits until it is in reach; one the player has
-     turned down does not.
+     replay because the voice never restarts). A caption lasts
+     while its sound is in reach (`SoundPlayer::IsInReach`), whatever the
+     player's volume.
    - Source `Started`, voice never became valid, `!CaptionAttempted` → the
      Decision C degrade path, once.
 2. `CaptionRuntime::Tick(audio, dt)`: age captions, retire voice-bound

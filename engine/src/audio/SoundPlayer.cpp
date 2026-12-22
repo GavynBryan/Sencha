@@ -34,6 +34,12 @@ SoundPlayer::SoundPlayer(LoggingProvider& logging, AudioService& service, const 
 {
 }
 
+SoundPlayer::~SoundPlayer()
+{
+    for (const PlayingSound& playing : Playing)
+        Service.Stop(playing.Voice);
+}
+
 DataAssetHandle SoundPlayer::Find(std::string_view path) const
 {
     return Definitions.Find(path);
@@ -58,11 +64,11 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
     PlayingSound playing{ .Sound = sound,
                           .Falloff = definition->Falloff,
                           .Target = start.Target,
-                          .Point = start.Point,
+                          .LastPlace = start.Point,
                           .Looping = start.Looping };
     FollowTarget(world, playing);
-    if (playing.Falloff && !playing.Point)
-        return Refuse(sound, "it fades with distance and was given no place");
+    if (playing.Falloff && !playing.LastPlace)
+        return Refuse(sound, "it fades with distance and has no point, nor a target with a transform");
 
     const SoundTake take = DrawSoundTake(
         *definition, Seed, last != LastPlayed.end() ? std::optional(last->second.Variation) : std::nullopt);
@@ -70,19 +76,21 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
     std::shared_ptr<const AudioClip> samples = Clips.Share(clip);
     if (samples == nullptr)
         return Refuse(sound, "its clip is not loaded");
-    if (!MakeRoomFor(sound, definition->MostAtOnce))
-        return {};
 
     playing.Gain = take.Gain * start.Gain;
-    const Level level = LevelOf(playing);
-    playing.InReach = level.InReach;
+    const SoundPlacement placement = PlacementOf(playing);
+    playing.InReach = placement.Gain > 0.0f;
+    const std::optional<VoiceId> replaced = VoiceToReplace(playing, definition->MostAtOnce);
+    if (!replaced)
+        return {};
     playing.Voice = Service.Play(AudioClipKey{ SlotIndex(clip) }, std::move(samples),
                                  { .Bus = definition->Bus,
-                                   .Gain = level.Gain,
-                                   .Pan = level.Pan,
+                                   .Gain = playing.Gain * placement.Gain,
+                                   .Pan = placement.Pan,
                                    .Pitch = take.Pitch,
                                    .Priority = definition->Priority,
-                                   .Looping = start.Looping });
+                                   .Looping = start.Looping,
+                                   .Replaces = *replaced });
     if (!playing.Voice.IsValid())
         return {};
     if (last == LastPlayed.end())
@@ -123,15 +131,16 @@ float SoundPlayer::LongestSeconds(DataAssetHandle sound) const
     for (const SoundVariation& variation : definition->Variations)
         if (const AudioClip* clip = Clips.Get(Clips.Find(variation.Clip)); clip != nullptr && clip->IsValid())
             longest = std::max(longest, static_cast<float>(clip->FrameCount()) / static_cast<float>(clip->SampleRate));
-    return longest / definition->Pitch;
+    return longest / LowestPitch(*definition);
 }
 
 void SoundPlayer::Update(const World& world, const Transform3f* listener, double presentationAlpha,
-                         double wallSeconds)
+                         double wallDeltaSeconds)
 {
-    Listener = listener != nullptr ? std::optional(*listener) : std::nullopt;
+    if (listener != nullptr)
+        Listener = *listener;
     PresentationAlpha = presentationAlpha;
-    Now += wallSeconds;
+    Now += wallDeltaSeconds;
     std::erase_if(Playing, [&](const PlayingSound& playing) { return !IsPlaying(playing.Voice); });
     for (PlayingSound& playing : Playing)
     {
@@ -139,9 +148,9 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
         if (const SoundDefinition* definition = DefinitionOf(playing.Sound))
             playing.Falloff = definition->Falloff;
         FollowTarget(world, playing);
-        const Level level = LevelOf(playing);
-        playing.InReach = level.InReach;
-        Service.SetGainAndPan(playing.Voice, level.Gain, level.Pan);
+        const SoundPlacement placement = PlacementOf(playing);
+        playing.InReach = placement.Gain > 0.0f;
+        Service.SetGainAndPan(playing.Voice, playing.Gain * placement.Gain, placement.Pan);
     }
     if (const auto ended = Unplayable.EndPeriod())
         Log.Error("{} sounds could not be played over {} frames", ended->Failures, ended->Periods);
@@ -150,29 +159,46 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
 void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const
 {
     if (HasPlace(world, playing.Target))
-        playing.Point = PresentationPoseOf(world, playing.Target, PresentationAlpha).Position;
+        playing.LastPlace = PresentationPoseOf(world, playing.Target, PresentationAlpha).Position;
 }
 
-SoundPlayer::Level SoundPlayer::LevelOf(const PlayingSound& playing) const
+SoundPlacement SoundPlayer::PlacementOf(const PlayingSound& playing) const
 {
     if (!playing.Falloff)
-        return { .Gain = playing.Gain };
-    if (!Listener || !playing.Point)
-        return { .InReach = false };
-    const SoundPlacement placement = PlaceSound(*Listener, *playing.Point, *playing.Falloff);
-    return { .Gain = playing.Gain * placement.Gain, .Pan = placement.Pan, .InReach = placement.Gain > 0.0f };
+        return { .Gain = 1.0f };
+    if (!Listener || !playing.LastPlace)
+        return {};
+    return PlaceSound(*Listener, *playing.LastPlace, *playing.Falloff);
 }
 
-bool SoundPlayer::MakeRoomFor(DataAssetHandle sound, std::uint32_t mostAtOnce)
+bool SoundPlayer::WouldBeOutOfReach(const World& world, DataAssetHandle sound, const SoundStart& start) const
 {
-    if (mostAtOnce == 0 || std::ranges::count(Playing, sound, &PlayingSound::Sound) < mostAtOnce)
-        return true;
-    const auto oldest = std::ranges::find_if(
-        Playing, [&](const PlayingSound& playing) { return playing.Sound == sound && !playing.Looping; });
-    if (oldest == Playing.end())
+    const SoundDefinition* definition = DefinitionOf(sound);
+    if (definition == nullptr || !Listener)
         return false;
-    Stop(oldest->Voice);
-    return true;
+    PlayingSound playing{ .Falloff = definition->Falloff, .Target = start.Target, .LastPlace = start.Point };
+    FollowTarget(world, playing);
+    return playing.LastPlace && PlacementOf(playing).Gain <= 0.0f;
+}
+
+std::optional<VoiceId> SoundPlayer::VoiceToReplace(const PlayingSound& starting, std::uint32_t mostAtOnce) const
+{
+    std::uint32_t count = 0;
+    const PlayingSound* replaced = nullptr;
+    for (const PlayingSound& playing : Playing)
+    {
+        if (playing.Sound != starting.Sound || !IsPlaying(playing.Voice))
+            continue;
+        ++count;
+        const bool mattersLess = replaced == nullptr || (replaced->InReach && !playing.InReach);
+        if (!playing.Looping && mattersLess)
+            replaced = &playing;
+    }
+    if (mostAtOnce == 0 || count < mostAtOnce)
+        return VoiceId{};
+    if (replaced == nullptr || (replaced->InReach && !starting.InReach))
+        return std::nullopt;
+    return replaced->Voice;
 }
 
 void SoundPlayer::ForgetUnloaded()

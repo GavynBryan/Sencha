@@ -16,7 +16,7 @@
 namespace
 {
 // Starts or stops what the source asks for. True when it is left playing.
-bool KeepPlaying(SoundPlayer& sounds, const World& world, EntityId entity, AudioSourceComponent& source)
+bool SyncSourceVoice(SoundPlayer& sounds, const World& world, EntityId entity, AudioSourceComponent& source)
 {
     const bool live = sounds.IsPlaying(source.Voice);
     if (!source.PlayOnActive)
@@ -85,7 +85,7 @@ void AudioSystem::Update(
             PlayingByPartition[view.Partition().Value];
         auto sources = view.template Write<AudioSourceComponent>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
-            if (KeepPlaying(*sounds, world, view.Entity(i), sources[i]))
+            if (SyncSourceVoice(*sounds, world, view.Entity(i), sources[i]))
                 playing.push_back(sources[i].Voice);
     });
 }

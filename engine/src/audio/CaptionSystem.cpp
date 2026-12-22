@@ -31,8 +31,8 @@ float LongestSeconds(const SoundPlayer* sounds, DataAssetHandle sound)
     return sounds != nullptr ? sounds->LongestSeconds(sound) : 0.0f;
 }
 
-void CaptionPlayback(CaptionRuntime& captions, const SoundPlayer* sounds, bool noAudio, EntityId entity,
-                     const AudioSourceComponent& source, AudioCaptionComponent& caption)
+void CaptionPlayback(CaptionRuntime& captions, const SoundPlayer* sounds, bool noAudio, const World& world,
+                     EntityId entity, const AudioSourceComponent& source, AudioCaptionComponent& caption)
 {
     const auto begin = [&] {
         caption.Caption = captions.BeginVoiceCaption(source.Voice, MakePayload(caption), CaptionSource{ entity },
@@ -41,16 +41,27 @@ void CaptionPlayback(CaptionRuntime& captions, const SoundPlayer* sounds, bool n
     };
     if (source.Voice.IsValid())
     {
-        // Captioned when it could be heard, whatever the volume is set to.
-        const bool inReach = sounds == nullptr || sounds->IsInReach(source.Voice);
-        if (source.Voice == caption.CaptionedVoice || !inReach)
+        // Captioned while it could be heard, whatever the volume is set to.
+        if (sounds != nullptr && !sounds->IsInReach(source.Voice))
+        {
+            if (source.Voice == caption.CaptionedVoice && sounds->IsPlaying(source.Voice))
+            {
+                captions.EndCaption(caption.Caption);
+                caption.CaptionedVoice = {};
+            }
+            return;
+        }
+        if (source.Voice == caption.CaptionedVoice)
             return;
         begin();
         caption.CaptionedVoice = source.Voice;
         return;
     }
     const bool playbackFailed = source.Started || (noAudio && source.PlayOnActive);
-    if (playbackFailed && !caption.CaptionAttempted)
+    if (!playbackFailed || caption.CaptionAttempted)
+        return;
+    caption.CaptionAttempted = true;
+    if (sounds == nullptr || !sounds->WouldBeOutOfReach(world, source.Sound, { .Target = entity }))
         begin();
 }
 } // namespace
@@ -117,7 +128,7 @@ void CaptionSystem::Update(
                     continue;
                 }
 
-                CaptionPlayback(*captions, sounds, noAudio, entity, *source, caption);
+                CaptionPlayback(*captions, sounds, noAudio, world, entity, *source, caption);
             }
         });
     }

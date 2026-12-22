@@ -222,7 +222,10 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
         return {};
     }
     Impl->ForgetEnded();
-    const std::optional<VoiceId> replaced = Impl->SoundToReplaceOn(*bus, params.Priority);
+    const PlayingSound* replaces = Impl->Sounds.Find(params.Replaces);
+    const std::optional<VoiceId> replaced = replaces != nullptr && replaces->Bus == *bus
+        ? params.Replaces
+        : Impl->SoundToReplaceOn(*bus, params.Priority);
     if (!replaced)
         return {};
 
@@ -235,6 +238,7 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
     }
     // Only now: had there been no voice, the old sound would have played on.
     Impl->Stop(*replaced);
+    Impl->Stop(params.Replaces);
     const VoiceId id = Impl->Sounds.Emplace(PlayingSound{ .MixerVoice = *voice,
                                                           .Bus = *bus,
                                                           .Gain = params.Gain,

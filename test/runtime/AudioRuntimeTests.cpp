@@ -415,6 +415,23 @@ TEST(AudioServiceVoices, AFullBusGivesUpItsLeastImportantSound)
     EXPECT_FALSE(play(1).IsValid()) << "nothing here matters less";
 }
 
+TEST(AudioServiceVoices, TheOneItReplacesEndsOnlyWhenItStarts)
+{
+    SoundTestContent content(SoundTestContent::Bus("Sfx", 1));
+    AudioService& audio = content.Audio;
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const VoiceId first = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx" });
+    ASSERT_TRUE(first.IsValid());
+
+    EXPECT_FALSE(audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Nowhere", .Replaces = first }).IsValid());
+    EXPECT_TRUE(audio.IsPlaying(first));
+    EXPECT_TRUE(audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Replaces = first }).IsValid())
+        << "the bus is full and refuses, but this one makes its own room";
+    EXPECT_FALSE(audio.IsPlaying(first));
+}
+
 TEST(AudioSystemSweep, LoopRestartsAcrossDormancyAndOneShotDoesNot)
 {
     SoundTestContent content;
