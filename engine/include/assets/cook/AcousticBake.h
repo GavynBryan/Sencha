@@ -26,7 +26,7 @@ struct AcousticBakeInput
     const TriangleBvh& Geometry;
     std::uint32_t OwnTriangleCount = 0;
     // One for each of the zone's own triangles, or empty when all are material 0.
-    std::span<const std::uint16_t> Materials;
+    std::span<const std::uint8_t> Materials;
     // Nothing is baked for one with no inside.
     Aabb3d Zone;
 };

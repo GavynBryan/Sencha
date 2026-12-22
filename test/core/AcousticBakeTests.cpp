@@ -1,4 +1,4 @@
-#include "../support/BoxTriangles.h"
+#include "../support/WalledRooms.h"
 
 #include <assets/cook/AcousticBake.h>
 #include <jobs/JobSystem.h>
@@ -16,81 +16,13 @@
 #include <utility>
 #include <vector>
 
+using namespace WalledRooms;
+
 namespace
 {
     constexpr float kCell = 0.4f;
-    constexpr float kWall = 0.2f;
-
-    // Closed boxes, as brushes are, and the space they stand in.
-    struct Level
-    {
-        std::vector<Triangle3d> Triangles;
-
-        void AddSolid(const Vec3d& min, const Vec3d& max) { AppendBox(Triangles, min, max, true); }
-
-        void TurnAboutUp(float degrees)
-        {
-            const Quatf turn = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(degrees));
-            for (Triangle3d& triangle : Triangles)
-                triangle = { turn.RotateVector(triangle.V0), turn.RotateVector(triangle.V1),
-                             turn.RotateVector(triangle.V2) };
-        }
-
-        [[nodiscard]] Aabb3d Bounds() const
-        {
-            Aabb3d bounds = Aabb3d::Empty();
-            for (const Triangle3d& triangle : Triangles)
-                bounds.ExpandToInclude(BoundsOf(triangle));
-            return bounds;
-        }
-    };
-
-    // A hole through a wall that stands across x, by where it is along z and y.
-    struct Hole
-    {
-        float ZMin, ZMax, YMin, YMax;
-    };
-
-    constexpr Hole kDoor{ 2.5f, 3.5f, 0.0f, 2.1f };
-    constexpr Hole kWindow{ 4.5f, 5.3f, 1.0f, 1.8f };
-    constexpr float kRoom = 6.0f;
-    constexpr float kHeight = 3.0f;
-
-    // The wall from x to x + thickness, its holes in order along z and none over another.
-    void AddWallWithHoles(Level& level, float x, float thickness, std::span<const Hole> holes)
-    {
-        float z = 0.0f;
-        for (const Hole& hole : holes)
-        {
-            level.AddSolid({ x, 0.0f, z }, { x + thickness, kHeight, hole.ZMin });
-            if (hole.YMin > 0.0f)
-                level.AddSolid({ x, 0.0f, hole.ZMin }, { x + thickness, hole.YMin, hole.ZMax });
-            level.AddSolid({ x, hole.YMax, hole.ZMin }, { x + thickness, kHeight, hole.ZMax });
-            z = hole.ZMax;
-        }
-        level.AddSolid({ x, 0.0f, z }, { x + thickness, kHeight, kRoom });
-    }
-
-    // Floor, ceiling and four outer walls around the air from the origin to `size`.
-    void AddShell(Level& level, const Vec3d& size)
-    {
-        const float x = size.X, y = size.Y, z = size.Z;
-        level.AddSolid({ -kWall, -kWall, -kWall }, { x + kWall, 0.0f, z + kWall });
-        level.AddSolid({ -kWall, y, -kWall }, { x + kWall, y + kWall, z + kWall });
-        level.AddSolid({ -kWall, 0.0f, -kWall }, { 0.0f, y, z + kWall });
-        level.AddSolid({ x, 0.0f, -kWall }, { x + kWall, y, z + kWall });
-        level.AddSolid({ 0.0f, 0.0f, -kWall }, { x, y, 0.0f });
-        level.AddSolid({ 0.0f, 0.0f, z }, { x, y, z + kWall });
-    }
-
-    // Two rooms six metres square, the wall between them starting at x = 6.
-    Level TwoRooms(std::span<const Hole> holes, float thickness = kWall)
-    {
-        Level level;
-        AddShell(level, { kRoom * 2.0f + thickness, kHeight, kRoom });
-        AddWallWithHoles(level, kRoom, thickness, holes);
-        return level;
-    }
+    constexpr GameplayTagId kStone{ 1 };
+    constexpr GameplayTagId kWood{ 2 };
 
     AcousticBakeResult Bake(const Level& level, const Aabb3d& zone, const AcousticBakeParams& params = {},
                             JobSystem* jobs = nullptr)
@@ -126,10 +58,11 @@ namespace
         EXPECT_TRUE(std::ranges::equal(std::as_bytes(a.Surfaces.Triangles()), std::as_bytes(b.Surfaces.Triangles())));
     }
 
-    std::vector<SolidSpan> SolidsBetween(const AcousticZone& zone, const Vec3d& from, const Vec3d& to)
+    std::vector<SolidSpan> SolidsBetween(const AcousticZone& zone, const Vec3d& from, const Vec3d& to,
+                                         std::span<const GameplayTagId> surfaceTags = {})
     {
         std::vector<SolidCrossing> crossings;
-        AppendSolidCrossings(zone, from, to, crossings);
+        AppendSolidCrossings(zone, surfaceTags, from, to, crossings);
         return PairSolidCrossings(crossings);
     }
 
@@ -482,7 +415,8 @@ TEST(AcousticBake, ALineLosesWhatItsWallsStop)
     const std::vector<SolidSpan> none = SolidsBetween(zone, { 3.0f, 1.0f, 3.0f }, { 9.0f, 1.0f, 3.0f });
     EXPECT_TRUE(none.empty());
 
-    const std::array losses = { SolidLoss{ .DecibelsPerSolid = 10.0f, .DecibelsPerMetre = 20.0f } };
+    const std::array losses = { SolidLoss{ .Surface = GameplayTagId{ 4 }, .DecibelsPerSolid = 40.0f, .DecibelsPerMetre = 0.0f },
+                                SolidLoss{ .Surface = {}, .DecibelsPerSolid = 10.0f, .DecibelsPerMetre = 20.0f } };
     EXPECT_NEAR(SolidLossDecibels(one, losses), 14.0f, 0.01f);
     EXPECT_NEAR(SolidLossDecibels(two, losses), 28.0f, 0.01f);
     EXPECT_FLOAT_EQ(SolidLossDecibels(none, losses), 0.0f);
@@ -495,7 +429,7 @@ TEST(AcousticBake, NeighbourZonesWallsPartNodesAndAreNotCountedAsItsOwn)
     AddShell(level, { kRoom * 2.0f + kWall, kHeight, kRoom });
     const auto own = static_cast<std::uint32_t>(level.Triangles.size());
     AddWallWithHoles(level, kRoom, kWall, {});
-    const std::vector<std::uint16_t> materials(own, 3);
+    const std::vector<std::uint8_t> materials(own, 1);
     TriangleBvh geometry;
     geometry.Build(level.Triangles);
     const AcousticBakeResult result = BakeAcousticZone(
@@ -503,27 +437,32 @@ TEST(AcousticBake, NeighbourZonesWallsPartNodesAndAreNotCountedAsItsOwn)
 
     EXPECT_NE(FindAcousticNode(result.Zone, { 3.0f, 1.0f, 1.0f }), FindAcousticNode(result.Zone, { 9.0f, 1.0f, 1.0f }));
     EXPECT_TRUE(SolidsBetween(result.Zone, { 3.0f, 1.0f, 1.0f }, { 9.0f, 1.0f, 1.0f }).empty());
-    const std::vector<SolidSpan> outer = SolidsBetween(result.Zone, { -3.0f, 1.0f, 1.0f }, { 3.0f, 1.0f, 1.0f });
+    const std::array surfaceTags = { GameplayTagId{}, GameplayTagId{ 9 } };
+    const std::vector<SolidSpan> outer = SolidsBetween(result.Zone, { -3.0f, 1.0f, 1.0f }, { 3.0f, 1.0f, 1.0f }, surfaceTags);
     ASSERT_EQ(outer.size(), 1u);
-    EXPECT_EQ(outer[0].Material, 3u);
+    EXPECT_EQ(outer[0].Surface, surfaceTags[1]);
 }
 
 TEST(SolidSpans, OverlappingAndTouchingSolidsCountOnce)
 {
-    std::vector<SolidCrossing> overlapping = { { 1.0f, 0, true }, { 2.0f, 1, true }, { 3.0f, 0, false }, { 4.0f, 1, false } };
+    std::vector<SolidCrossing> overlapping = { { 1.0f, kStone, true }, { 2.0f, kWood, true }, { 3.0f, kStone, false }, { 4.0f, kWood, false } };
     const std::vector<SolidSpan> joined = PairSolidCrossings(overlapping);
     ASSERT_EQ(joined.size(), 1u);
     EXPECT_FLOAT_EQ(joined[0].Leave - joined[0].Enter, 3.0f);
 
-    std::vector<SolidCrossing> touching = { { 1.0f, 0, true }, { 2.0f, 0, false }, { 2.0f, 0, true }, { 3.0f, 0, false } };
+    std::vector<SolidCrossing> touching = { { 1.0f, kStone, true }, { 2.0f, kStone, false }, { 2.0f, kStone, true }, { 3.0f, kStone, false } };
     EXPECT_EQ(PairSolidCrossings(touching).size(), 1u);
-    std::vector<SolidCrossing> lined = { { 1.0f, 0, true }, { 2.0f, 0, false }, { 2.0f, 5, true }, { 3.0f, 5, false } };
-    EXPECT_EQ(PairSolidCrossings(lined).size(), 2u);
+    std::vector<SolidCrossing> lined = { { 1.0f, kStone, true }, { 2.0f, kStone, false }, { 2.0f, kWood, true }, { 3.0f, kWood, false } };
+    const std::vector<SolidSpan> two = PairSolidCrossings(lined);
+    ASSERT_EQ(two.size(), 2u);
+
+    const std::array losses = { SolidLoss{ .Surface = kWood, .DecibelsPerSolid = 3.0f, .DecibelsPerMetre = 1.0f } };
+    EXPECT_FLOAT_EQ(SolidLossDecibels(two, losses), SolidLoss{}.DecibelsPerSolid + SolidLoss{}.DecibelsPerMetre + 4.0f);
 }
 
 TEST(SolidSpans, SurfaceWithNoFarSideIsASolidOfNoThickness)
 {
-    std::vector<SolidCrossing> sheetThenWall = { { 1.0f, 0, true }, { 5.0f, 2, true }, { 6.0f, 2, false } };
+    std::vector<SolidCrossing> sheetThenWall = { { 1.0f, kStone, true }, { 5.0f, kWood, true }, { 6.0f, kWood, false } };
     const std::vector<SolidSpan> spans = PairSolidCrossings(sheetThenWall);
     ASSERT_EQ(spans.size(), 2u);
     EXPECT_FLOAT_EQ(spans[0].Leave - spans[0].Enter, 0.0f);

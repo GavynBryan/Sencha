@@ -38,7 +38,8 @@ struct AcousticZone
     // own count toward what a line crosses, so two zones never count one wall twice.
     TriangleBvh Surfaces;
     std::uint32_t OwnSurfaceCount = 0;
-    std::vector<std::uint16_t> SurfaceMaterials;  // one for each of its own
+    // For each of its own, its place in the list of surface names kept beside the zone.
+    std::vector<std::uint8_t> SurfaceMaterials;
 };
 
 // The node whose air `position` is in, or kNoAcousticNode inside something solid or outside the zone.
