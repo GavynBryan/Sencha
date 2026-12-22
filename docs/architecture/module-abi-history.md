@@ -3646,3 +3646,10 @@ The cooked `.smap` is version 5 and `.sprobe` 2, and `.scol` has a header: recoo
 `Verbs`, through which it shakes a view. A channel sends a frame's reliable datagrams before its unreliable
 ones and gains `ReliableWindowUsed`. `TicksToCover` (`time/SimClock.h`) and `AuthoredElementOf` are new. No save,
 scene or cooked format changes.
+
+## v187
+
+**Moving bodies touch through a link.** `KeyedAperture` gains `Exit`, an `ApertureExit`, which `LinkTraversalSystem`
+fills in. `BodyInOpening` (`physics/BodyInOpening.h`) is new, and `PhysicsWorld` gains `SetBodiesInOpenings`, which
+`BodiesAtApertures::BeforeStep` calls, and `LinkContactCount`. `ContactEvent::EstimatedImpulse` of a contact through a
+link is the impulse the solver applied. No save, scene, wire or cooked format changes.

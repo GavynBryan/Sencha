@@ -188,10 +188,12 @@ void PhysicsWorld::Step(float dt, int collisionSteps)
     if (dt > 0.0f && !std::exchange(Impl->HasStepped, true))
         TakeUpImpulsesFromTheStart(Impl->System, dt / static_cast<float>(collisionSteps));
     DriveConstraints(dt);
+    Impl->LinkContacts.BeforeStep(dt, collisionSteps);
     Impl->Contacts.BeginStep(dt / static_cast<float>(collisionSteps));
     Impl->Breaker.BeginStep(Impl->System);
     if (Impl->System.Update(dt, collisionSteps, &Impl->Temp, &Impl->Jobs) != JPH::EPhysicsUpdateError::None)
         ++Impl->CapacityFailures.OverflowedSteps;
+    Impl->LinkContacts.AfterStep();
     Impl->Contacts.EndStep();
     Impl->Breaker.EndStep(Impl->System);
     Impl->Poses.EndStep(Impl->System, Impl->Breaker);
@@ -416,6 +418,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     for (uint32_t i = 0; i < Impl->Constraints.size(); ++i)
         if (Constrains(Impl->Constraints[i], id))
             Impl->ReleaseConstraint(i);
+    Impl->LinkContacts.Forget(id);
     Resting resting{ .Named = Impl->PairFilters.Forget(id) };
     AddChassisStandingOn(*Impl, id, resting.Named);
 
@@ -742,6 +745,16 @@ void PhysicsWorld::SetBodyStaticCollision(PhysicsBodyId id, StaticCollisionSourc
 StaticCollisionSource PhysicsWorld::GetBodyStaticCollision(PhysicsBodyId id) const
 {
     return Impl->PairFilters.StaticCollisionOf(id);
+}
+
+void PhysicsWorld::SetBodiesInOpenings(std::span<const BodyInOpening> bodies)
+{
+    Impl->LinkContacts.SetBodiesInOpenings(bodies);
+}
+
+uint32_t PhysicsWorld::LinkContactCount() const
+{
+    return static_cast<uint32_t>(Impl->LinkContacts.Count());
 }
 
 CollisionFilter PhysicsWorld::GetCollisionFilter(PhysicsBodyId id) const

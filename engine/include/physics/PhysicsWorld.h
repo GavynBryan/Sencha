@@ -24,6 +24,7 @@
 // PhysicsWorld
 //=============================================================================
 
+struct BodyInOpening;
 struct PhysicsWorldImpl;
 class CollisionShapeCache;
 class SensorOverlaps;
@@ -218,6 +219,12 @@ public:
     // geometry until given another (docs/physics/rigid-bodies.md, "Static collision").
     void SetBodyStaticCollision(PhysicsBodyId id, StaticCollisionSource source);
     [[nodiscard]] StaticCollisionSource GetBodyStaticCollision(PhysicsBodyId id) const;
+
+    // The bodies that may reach through a link in the next step, which alone uses them. What sticks out of the
+    // far end meets what moves there (docs/physics/rigid-bodies.md, "Contacts through a link").
+    void SetBodiesInOpenings(std::span<const BodyInOpening> bodies);
+    // The patches of contact through links in the last step, those of sleeping bodies included.
+    [[nodiscard]] uint32_t LinkContactCount() const;
 
     // On no channel for a body not in the world.
     [[nodiscard]] CollisionFilter GetCollisionFilter(PhysicsBodyId id) const;

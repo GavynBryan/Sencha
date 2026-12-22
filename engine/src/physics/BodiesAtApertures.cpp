@@ -65,10 +65,16 @@ BodiesAtApertures::BodiesAtApertures(PhysicsWorld& physics, LocalCollisionSets& 
 {
 }
 
-const ApertureFrame* BodiesAtApertures::FrameOf(LocalCollisionKey key) const
+const KeyedAperture* BodiesAtApertures::FindWatched(LocalCollisionKey key) const
 {
     const auto found = std::ranges::find(Watched, key, &KeyedAperture::Key);
-    return found != Watched.end() ? &found->Frame : nullptr;
+    return found != Watched.end() ? &*found : nullptr;
+}
+
+const ApertureFrame* BodiesAtApertures::FrameOf(LocalCollisionKey key) const
+{
+    const KeyedAperture* watched = FindWatched(key);
+    return watched != nullptr ? &watched->Frame : nullptr;
 }
 
 const BodiesAtApertures::Stand* BodiesAtApertures::FindStand(EntityId entity) const
@@ -186,6 +192,16 @@ void BodiesAtApertures::BeforeStep(World& world, float dt)
     AskForReach(world, dt);
     for (const Candidate& candidate : Near)
         Settle(world, candidate, dt);
+    TellWhoReachesThrough();
+}
+
+void BodiesAtApertures::TellWhoReachesThrough()
+{
+    InOpenings.clear();
+    for (const BodySweep& sweep : Swept)
+        if (const KeyedAperture* at = sweep.At ? FindWatched(*sweep.At) : nullptr; at != nullptr && at->Exit)
+            InOpenings.push_back({ .Body = sweep.Body, .At = at->Key, .Entry = at->Frame, .Exit = *at->Exit });
+    Physics.SetBodiesInOpenings(InOpenings);
 }
 
 bool BodiesAtApertures::StillStands(const Stand& stand, const LocalCollisionMotion& motion,

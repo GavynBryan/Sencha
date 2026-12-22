@@ -3,6 +3,7 @@
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/ApertureFrame.h>
+#include <physics/BodyInOpening.h>
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsTypes.h>
 
@@ -19,6 +20,8 @@ struct KeyedAperture
 {
     LocalCollisionKey Key{};
     ApertureFrame Frame{};
+    // None while the link waits on its far zone, or where nobody asks.
+    std::optional<ApertureExit> Exit{};
 };
 
 // Where one step took the centre of mass of a body near an aperture.
@@ -98,6 +101,7 @@ private:
     void Gather(const World& world);
     [[nodiscard]] Vec3d TravelOf(const World& world, PhysicsBodyId body, float dt) const;
     [[nodiscard]] LocalCollisionMotion MotionOf(const World& world, PhysicsBodyId body, float dt) const;
+    [[nodiscard]] const KeyedAperture* FindWatched(LocalCollisionKey key) const;
     [[nodiscard]] const ApertureFrame* FrameOf(LocalCollisionKey key) const;
     [[nodiscard]] const Stand* FindStand(EntityId entity) const;
     [[nodiscard]] bool IsOpenTo(const World& world, EntityId entity, LocalCollisionKey at) const;
@@ -108,6 +112,7 @@ private:
     [[nodiscard]] bool StillStands(const Stand& stand, const LocalCollisionMotion& motion,
                                    const LocalCollisionChoice& choice) const;
     void AskForReach(const World& world, float dt);
+    void TellWhoReachesThrough();
     void Settle(World& world, const Candidate& candidate, float dt);
     void Leave(World& world, const Candidate& candidate, ApertureFrame frame);
     void MoveOut(World& world, const Candidate& candidate, const ApertureFrame& frame, float distance);
@@ -120,5 +125,6 @@ private:
     std::vector<Candidate> Near; // in entity order
     std::vector<PhysicsBodyId> Found;
     std::vector<BodySweep> Swept;
+    std::vector<BodyInOpening> InOpenings; // kept so that telling the world allocates nothing
     std::uint64_t PutInFront_ = 0;
 };
