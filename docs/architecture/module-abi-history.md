@@ -3511,12 +3511,27 @@ save or wire format changes.
 
 ## v172
 
+**A sound has a start and an end.** A `SoundVariation` gains `start` and `end` clips, and `SoundDefinition` gains
+`actor_time`; all three may be left out, so sounds already written read as before. `PlayParams` gains `Start` and `End`.
+`AudioService` and `SoundPlayer` gain `LetGo`, which plays the end clip, or fades out without one. Ending an `audio.loop`
+lease and turning off an `AudioSource` now let go of the sound where they stopped it. `AudioService::SetGainAndPan` is
+`SetGainPanAndPitch`. No save, scene, wire or cooked format changes.
+
+## v174
+
+**Buses form a tree.** `EngineAudioBusConfig` and `AudioBus` gain `Parent`, `LowPassHz` and `SliderLabel`, and `AudioBus`
+gains `PlayerVolume`; all may be left out of an engine config. `AudioService` gains `SetPlayerVolume`, `GetPlayerVolume`,
+`BusSliders`, `SetMuteUnfocused`, `SetWindowFocused` and `GetLowPassHz`. `kUnfilteredHz` moves to the new
+`audio/LowPass.h`. `OptionsPage::InstallDefaults` takes the game's volume rows,
+which `VolumeRow` makes. `BusSlider` and `EngineConsoleBuiltins::BusVolumeCVar` are new, and so are the settings `audio.mute_unfocused` and
+`audio.bus_volume.*`. No save, scene, wire or cooked format changes.
+
 The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
 `FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
 `CrossingAction` gains `CatchOnRim` and `ApertureSight` `CanCatchOnRim`, and `RoomOnRimSteeredFor`
 (`movement/CharacterRoom.h`) is new. No save, scene or cooked format changes.
 
-## v173
+## v175
 
 `SpringArm` (`spatial/arm/SpringArm.h`) is new. `interact.use` reaches through one world link: `FindUseCandidate` takes
 the world and the local collision sets, `UseCandidate` gains `Through`, and `InteractUseOperations` and

@@ -10,6 +10,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <memory>
 #include <string>
 
 // The settings a player changes. What matters is that each reaches the thing
@@ -30,6 +31,7 @@ EngineAudioConfig SilentConfig()
     EngineAudioBusConfig music;
     music.Name = "Music";
     music.Volume = 0.4f;
+    music.SliderLabel = "Music Volume";
     config.Buses.push_back(std::move(music));
     return config;
 }
@@ -53,6 +55,56 @@ TEST(PlayerSettingCVars, VolumeReachesTheMixWithoutOverwritingIt)
     EXPECT_FLOAT_EQ(audio.GetMasterVolume(), 0.25f);
     EXPECT_FLOAT_EQ(audio.GetBusVolume("Music"), 0.4f)
         << "the player's volume overwrote the game's own mix";
+}
+
+TEST(PlayerSettingCVars, ABusTheGameOffersHasAVolumeOfItsOwn)
+{
+    LoggingProvider logging;
+    AudioService audio(logging, SilentConfig());
+    ConsoleRegistry registry;
+    EngineConsoleBuiltins::RegisterPlayerSettingCVars(registry, &audio, nullptr, nullptr);
+
+    ASSERT_TRUE(registry.SetCVar("audio.bus_volume.music", CVarValue{ 0.5 }, { "test" },
+                                 ConsolePhase::EngineReady).Succeeded());
+    EXPECT_FLOAT_EQ(audio.GetPlayerVolume("Music"), 0.5f);
+    EXPECT_FLOAT_EQ(audio.GetBusVolume("Music"), 0.4f);
+    EXPECT_EQ(registry.FindCVar("audio.bus_volume.engine"), nullptr) << "only those the game names";
+}
+
+TEST(PlayerSettingCVars, BusesWithAwkwardNamesEachHaveASettingOrNone)
+{
+    LoggingProvider logging;
+    EngineAudioConfig config = SilentConfig();
+    config.Buses.push_back({ .Name = "Voice Over-2", .SliderLabel = "Voices" });
+    config.Buses.push_back({ .Name = "MUSIC", .SliderLabel = "Louder Music" });
+    config.Buses.push_back({ .Name = "!!", .SliderLabel = "Nothing" });
+    AudioService audio(logging, config);
+    ConsoleRegistry registry;
+    EngineConsoleBuiltins::RegisterPlayerSettingCVars(registry, &audio, nullptr, nullptr);
+
+    ASSERT_EQ(audio.BusSliders().size(), 2u) << "one too like another, or with no letters, gets none";
+    EXPECT_NE(registry.FindCVar("audio.bus_volume.voice_over_2"), nullptr);
+    for (const BusSlider& slider : audio.BusSliders())
+        EXPECT_NE(registry.FindCVar(EngineConsoleBuiltins::BusVolumeCVar(slider)), nullptr) << slider.Bus;
+}
+
+TEST(PlayerSettingCVars, MuteWhenUnfocusedReachesTheMix)
+{
+    LoggingProvider logging;
+    AudioService audio(logging, SilentConfig());
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    ConsoleRegistry registry;
+    EngineConsoleBuiltins::RegisterPlayerSettingCVars(registry, &audio, nullptr, nullptr);
+    const auto clip = std::make_shared<const AudioClip>(
+        AudioClip{ .Samples = std::vector<int16_t>(480, 8000), .SampleRate = 48000, .ChannelCount = 1 });
+    const VoiceId sound = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Music", .Looping = true });
+    audio.SetWindowFocused(false);
+    ASSERT_TRUE(audio.IsHeard(sound));
+
+    ASSERT_TRUE(registry.SetCVar("audio.mute_unfocused", CVarValue{ true }, { "test" },
+                                 ConsolePhase::EngineReady).Succeeded());
+    EXPECT_FALSE(audio.IsHeard(sound));
 }
 
 TEST(PlayerSettingCVars, VolumeIsRefusedOutsideItsRange)
@@ -121,7 +173,7 @@ TEST(PlayerSettingCVars, EverySettingIsArchivedSoItSurvivesTheRun)
     ConsoleRegistry registry;
     EngineConsoleBuiltins::RegisterPlayerSettingCVars(registry, &audio, nullptr, &world);
 
-    for (const char* name : { "audio.volume", "input.look_sensitivity" })
+    for (const char* name : { "audio.volume", "audio.bus_volume.music", "audio.mute_unfocused", "input.look_sensitivity" })
     {
         const CVarMetadata* meta = registry.FindCVar(name);
         ASSERT_NE(meta, nullptr) << name;
