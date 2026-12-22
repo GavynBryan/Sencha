@@ -753,7 +753,7 @@ TEST(EndlessFall, SteeringForTheEdgeStandsItThereAtAnySpeed)
 TEST(EndlessFall, WhoDoesNotSteerForTheEdgeFallsOn)
 {
     for (const float speed : { 10.0f, 50.0f })
-        for (const Vec3d& wishDir : { Vec3d::Zero(), Vec3d(-0.2f, 0, 0), Vec3d(0.45f, 0, 0) })
+        for (const Vec3d& wishDir : { Vec3d::Zero(), Vec3d(-0.2f, 0, 0), Vec3d(0.2f, 0, 0) })
         {
             EndlessFall fx(4.5f);
             const EntityId faller = fx.Falling(Vec3d(0.55f, 1.2f, 0.0f), speed);
@@ -765,9 +765,9 @@ TEST(EndlessFall, WhoDoesNotSteerForTheEdgeFallsOn)
 }
 
 // At the east edge, on the pass after it first fell through.
-TEST(EndlessFall, SteeringAwayFromOrAlongTheEdgeItTouchesDoesNotCatchIt)
+TEST(EndlessFall, SteeringAwayFromAlongOrTooWeaklyForTheEdgeItTouchesDoesNotCatchIt)
 {
-    for (const Vec3d& wishDir : { -kEast, Vec3d(0, 0, 1) })
+    for (const Vec3d& wishDir : { -kEast, Vec3d(0, 0, 1), kEast * 0.45f })
     {
         EndlessFall fx(4.5f);
         const EntityId faller = fx.Falling(Vec3d(0.65f, 1.2f, 0.0f), 50.0f);
@@ -781,15 +781,36 @@ TEST(EndlessFall, SteeringAwayFromOrAlongTheEdgeItTouchesDoesNotCatchIt)
 
 TEST(FloorOpening, OnePutOnTheRimBecauseTheLinkRefusedItIsNotCaughtAgain)
 {
-    FloorWorld fx({ 1.0f, 1.0f }, DockDirectionBToA);
-    const EntityId faller = fx.Character(Vec3d(0.6f, 2.0f, 0.0f), PersistentStoragePartition);
+    FloorWorld fx;
+    ZoneParticipation asleep = kPlayed;
+    asleep.Logic = false;
+    fx.SetParticipation(kHall, asleep);
+    const EntityId faller = fx.Character(Vec3d(0.6f, 2.0f, 0.0f), fx.PartitionOf(kRoom));
     World& world = fx.Runtime.Entities();
+    world.AddComponent<CrossesZones>(faller);
     world.TryGet<LinkCrossing>(faller)->FellThrough = true;
     world.TryGet<MovementIntent>(faller)->WishDir = kEast;
     fx.Walk(faller, Vec3d::Zero(), 90);
     EXPECT_EQ(fx.Stats().PutOnRim, 1u);
     EXPECT_FALSE(std::as_const(world).TryGet<LinkCrossing>(faller)->FellThrough);
     fx.ExpectStandingInTheRoom(faller, "refused");
+}
+
+TEST(FloorOpening, AnEndThatLetsNobodyInCatchesNobody)
+{
+    for (const float speed : { 5.0f, 20.0f, 50.0f })
+    {
+        FloorWorld fx({ 1.0f, 1.0f }, DockDirectionBToA);
+        const EntityId faller = fx.Character(Vec3d(0.6f, 2.0f, 0.0f), PersistentStoragePartition);
+        World& world = fx.Runtime.Entities();
+        world.TryGet<KinematicState>(faller)->Velocity = Vec3d(0.0f, -speed, 0.0f);
+        world.TryGet<LinkCrossing>(faller)->FellThrough = true;
+        world.TryGet<MovementIntent>(faller)->WishDir = kEast;
+        fx.Walk(faller, Vec3d::Zero(), 90);
+        EXPECT_EQ(fx.Stats().PutOnRim, 0u) << speed;
+        EXPECT_NEAR(fx.Centre(faller).X, 0.6f, 0.05f) << speed;
+        fx.ExpectStandingInTheRoom(faller, "closed");
+    }
 }
 
 TEST(EndlessFall, TheFirstWayInIsNeverCaught)
