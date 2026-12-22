@@ -319,6 +319,8 @@ What the struct says:
   component's values are checked by the system that owns it.
 - **`SENCHA_INLINE`**, in place of `SENCHA_FIELD`, puts a record member's fields
   at this level: a struct can share a record without the file gaining a level.
+  If two keys meet at one level that way, the schema is refused, and the type
+  with it.
 - **`Finish`** runs after the read, on a record or the type itself, for the rules
   that span fields.
 

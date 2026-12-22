@@ -3493,6 +3493,6 @@ register hook added. `SENCHA_STEP` is new, and `SENCHA_MIN`, `SENCHA_MAX`, `SENC
 the component codegen format is 5. `CameraShakeProfile`, `CameraEnvelope`, `PresentationSettingsLayer` and
 `DecisionProfile` are such types: `CompileCameraShakeProfile`, `ReadPresentationSettingsLayer`, `PresentationSettingsSchema`,
 `ReadDecisionProfile` and `MakeDecisionProfileFields` are gone for `ReadDataType`/`DataTypeSchema`
-(`assets/data/DataType.h`), and a decision plan's claim is a `DecisionClaim`. **Shell input.** `InputContextDefinition::IsShell` is
+(`assets/data/DataType.h`), and a decision plan's claim is a `DecisionClaim`. `DataSchemaRegistry::Register` refuses a schema whose record repeats a key. **Shell input.** `InputContextDefinition::IsShell` is
 `Shell`, an `InputShellContext`: the shell's Back is always live, its directions and Accept only while it has suspended
 play, and `PauseMenu::Navigate` drives the open menu with them. No save, scene, wire or cooked format changes.

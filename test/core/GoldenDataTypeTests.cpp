@@ -226,7 +226,4 @@ TEST(GeneratedDataType, RegistersBothHalvesAndTakesThemBackOut)
     EXPECT_EQ(static_cast<const GoldenWeather*>(result.Value.get())->Name, "Drizzle");
 
     EXPECT_FALSE(RegisterDataType<GoldenWeather>(types, schemas)) << "a second registration was accepted";
-    UnregisterDataType<GoldenWeather>(types, schemas);
-    EXPECT_EQ(types.Find("test.codegen.golden_weather"), nullptr);
-    EXPECT_EQ(schemas.Find("test.codegen.golden_weather"), nullptr);
 }

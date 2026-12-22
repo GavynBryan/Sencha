@@ -90,10 +90,3 @@ bool RegisterDataType(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas)
     (void)types.Unregister(name);
     return false;
 }
-
-template<IsDataType T>
-void UnregisterDataType(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas)
-{
-    if (types.Unregister(DataTypeDefinition<T>::TypeName))
-        (void)schemas.Unregister(DataTypeDefinition<T>::TypeName);
-}
