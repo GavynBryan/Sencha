@@ -15,6 +15,7 @@
 #include <logic/EffectReactionProfile.h>
 #include <logic/selection/SelectionTableData.h>
 #include <spatial/candidates/CandidateEvaluationData.h>
+#include <core/console/OptionsCatalog.h>
 #include <core/logging/LoggingProvider.h>
 #include <attributes/AttributeDeclarations.h>
 #include <abilities/AbilityDefinitionData.h>
@@ -139,6 +140,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     (void)RegisterDataType<MusicTrack>(DataTypes, DataSchemas);
     (void)RegisterDataType<SoundDefinition>(DataTypes, DataSchemas);
     RegisterParticleEffectData(DataTypes, DataSchemas);
+    (void)RegisterDataType<OptionsCatalog>(DataTypes, DataSchemas);
     (void)RegisterDataType<PresentationSettingsLayer>(DataTypes, DataSchemas);
     RegisterCandidateEvaluationData(DataTypes, DataSchemas, CandidateOperations);
     RegisterSelectionTableData(DataTypes, DataSchemas);

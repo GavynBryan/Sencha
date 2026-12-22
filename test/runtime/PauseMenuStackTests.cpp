@@ -1,15 +1,14 @@
+#include "ShippedUiContent.h"
+
 #include <gtest/gtest.h>
 
 #include <app/BackRouter.h>
+#include <app/OptionsScreen.h>
 #include <app/PauseMenu.h>
 #include <app/PauseState.h>
-#include <assets/runtime/RuntimeAssets.h>
-#include <core/assets/AssetRegistry.h>
-#include <core/logging/LoggingProvider.h>
 #include <input/InputActionRegistry.h>
 #include <input/ShellInputActions.h>
 #include <ui/UiService.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <initializer_list>
 #include <memory>
@@ -25,72 +24,43 @@ class ShellHost
 {
 public:
     ShellHost()
-        : Assets(Logging, Serializers, RuntimeAssets::ReferenceOnly{})
     {
-        const std::string root = std::string(SENCHA_REPO_ROOT) + "/engine/assets";
-        ScanAssetsDirectory(root, Assets.Registry, Assets.Assets.Kinds());
-        ScanAssetsDirectory(root + "/.cooked", Assets.Registry, Assets.Assets.Kinds());
-        RegisterCookedAssets(root, Assets.Registry);
-        Ui = std::make_unique<UiService>(Logging, Assets.Assets, Assets.UiPackages,
-                                         Assets.Fonts, nullptr, nullptr);
-        Surface = Ui->CreateSurface("shell", RenderExtent{ 1280, 720 });
-        Menu = std::make_unique<PauseMenu>(*Ui, Surface, Pause, Router);
+        const UiSurfaceId surface = Content.Service().CreateSurface("shell", RenderExtent{ 1280, 720 });
+        Menu = std::make_unique<PauseMenu>(Content.Service(), surface, Pause, Router);
         Menu->Model().InstallDefaults("Exit to Desktop");
-    }
-    ~ShellHost()
-    {
-        Menu.reset();
-        if (Ui != nullptr)
-            Ui->Shutdown();
     }
 
     void Frame()
     {
         Menu->Update();
-        Ui->Update();
+        Content.Service().Update();
     }
 
-    // One frame in which each of `fired` fired, as the shell's actions resolve
-    // while it owns input.
-    void Press(std::initializer_list<ShellAction> fired)
+    // Each of `fired` fires, as the shell's actions resolve while it owns input.
+    void Queue(std::initializer_list<ShellAction> fired)
     {
         std::vector<InputActionValue> values(static_cast<std::size_t>(ShellAction::Count));
         for (const ShellAction action : fired)
             values[static_cast<std::size_t>(action)].Flags = InputActionFlags::Fired;
         Menu->Navigate(InputActionView{ values });
+    }
+
+    void Press(std::initializer_list<ShellAction> fired)
+    {
+        Queue(fired);
         Frame();
     }
 
-    // A page shaped like the options one, without its settings.
-    PauseMenu::Page MakePage(std::string modelName, std::vector<std::string>* activated = nullptr)
+    // A page over the options document, with nothing in it and nothing it does.
+    PauseMenu::Page MakePage()
     {
         PauseMenu::Page page;
-        page.Desc.PackagePath = "asset://ui/options.rml";
-        page.Desc.ModelName = std::move(modelName);
-        page.Desc.Modal = true;
-        page.Desc.Properties = {
-            UiModelProperty{ "title", UiValue(std::string("Options")) },
-            UiModelProperty{ "hint", UiValue(std::string{}) },
-        };
-        page.Desc.RowLists = { "rows" };
-        page.Desc.Actions = { "options_activate" };
-        page.Publish = [this](UiScreenHandle screen) {
-            std::vector<UiRow> rows;
-            rows.push_back(UiRow{ "Master Volume", "1", "", false });
-            (void)Ui->SetRows(screen, UiRowsIdAt(0), rows);
-        };
-        if (activated != nullptr)
-            page.Activate = [activated](std::size_t row, const UiValue&) {
-                activated->push_back("row" + std::to_string(row));
-            };
+        page.Desc = DescribeOptionsScreen("asset://ui/options.rml");
         return page;
     }
 
-    LoggingProvider Logging;
-    ComponentSerializerRegistry Serializers;
-    RuntimeAssets Assets;
-    std::unique_ptr<UiService> Ui;
-    UiSurfaceId Surface;
+    // Before the menu, which closes its screens as it goes.
+    ShippedUiContent Content;
     PauseState Pause;
     BackRouter Router;
     std::unique_ptr<PauseMenu> Menu;
@@ -143,7 +113,7 @@ TEST(PauseMenuStack, BackOnAPushedPagePopsToTheRootWithoutResuming)
     ShellHost host;
     host.Menu->Open();
     host.Frame();
-    host.Menu->Push(host.MakePage("options"));
+    host.Menu->Push(host.MakePage());
     ASSERT_EQ(host.Menu->Depth(), 2u);
 
     EXPECT_TRUE(host.Menu->Back());
@@ -157,7 +127,7 @@ TEST(PauseMenuStack, AClosedShellTakesEveryPageWithIt)
     ShellHost host;
     host.Menu->Open();
     host.Frame();
-    host.Menu->Push(host.MakePage("options"));
+    host.Menu->Push(host.MakePage());
     ASSERT_EQ(host.Menu->Depth(), 2u);
 
     host.Menu->Close();
@@ -166,18 +136,64 @@ TEST(PauseMenuStack, AClosedShellTakesEveryPageWithIt)
     EXPECT_FALSE(host.Pause.IsPaused());
 }
 
-TEST(PauseMenuStack, APageOwnsWhatItsRowsMean)
+TEST(PauseMenuStack, APageIsFilledInAsItOpensAndAgainOnlyWhenItSaysSo)
 {
-    // The menu drains and routes; the page decides. A settings page's knowledge
-    // of settings never reaches the menu.
     ShellHost host;
-    std::vector<std::string> activated;
+    int published = 0;
+    bool stale = false;
+    host.Menu->Open();
+    PauseMenu::Page page = host.MakePage();
+    page.Publish = [&](UiScreenHandle) { ++published; };
+    page.IsStale = [&] { return stale; };
+    host.Menu->Push(std::move(page));
+    EXPECT_EQ(published, 1);
+
+    host.Frame();
+    host.Frame();
+    EXPECT_EQ(published, 1) << "an open page nothing changed was filled in again";
+
+    stale = true;
+    host.Frame();
+    EXPECT_EQ(published, 2);
+}
+
+TEST(PauseMenuStack, APageIsFilledInAgainWhenTheOneOverItGoes)
+{
+    ShellHost host;
+    int published = 0;
+    host.Menu->Open();
+    PauseMenu::Page under = host.MakePage();
+    under.Publish = [&](UiScreenHandle) { ++published; };
+    host.Menu->Push(std::move(under));
+    PauseMenu::Page over = host.MakePage();
+    over.Desc.ModelName = "over";
+    host.Menu->Push(std::move(over));
+    host.Frame();
+    ASSERT_EQ(published, 1);
+
+    host.Menu->Back();
+    EXPECT_EQ(published, 2);
+}
+
+TEST(PauseMenuStack, WhatWasPressedAfterThePageChangedIsDropped)
+{
+    ShellHost host;
+    int exits = 0;
+    (void)host.Menu->Model().SetHandler(kPauseResume, [&host](PauseMenuContext& ctx) { ctx.Menu.Push(host.MakePage()); });
+    (void)host.Menu->Model().SetHandler(kPauseExit, [&exits](PauseMenuContext&) { ++exits; });
     host.Menu->Open();
     host.Frame();
-    host.Menu->Push(host.MakePage("options", &activated));
-    host.Frame();
+    host.Press({ ShellAction::Down });
 
-    EXPECT_TRUE(activated.empty());
+    // Resume, then Exit, both before the menu next runs.
+    host.Queue({ ShellAction::Accept });
+    host.Queue({ ShellAction::Down });
+    host.Queue({ ShellAction::Accept });
+    host.Frame();
+    EXPECT_EQ(host.Menu->Depth(), 2u);
+    host.Menu->Back();
+    host.Frame();
+    EXPECT_EQ(exits, 0);
 }
 
 TEST(PauseMenuStack, APageCommitsOnceAsItCloses)
@@ -189,7 +205,7 @@ TEST(PauseMenuStack, APageCommitsOnceAsItCloses)
     host.Menu->Open();
     host.Frame();
 
-    PauseMenu::Page page = host.MakePage("options");
+    PauseMenu::Page page = host.MakePage();
     page.Closed = [&commits] { ++commits; };
     host.Menu->Push(std::move(page));
 
@@ -213,7 +229,7 @@ TEST(PauseMenuStack, ClosingTheShellCommitsThePageUnderneathIt)
     host.Menu->Open();
     host.Frame();
 
-    PauseMenu::Page page = host.MakePage("options");
+    PauseMenu::Page page = host.MakePage();
     page.Closed = [&commits] { ++commits; };
     host.Menu->Push(std::move(page));
     host.Frame();
@@ -222,27 +238,21 @@ TEST(PauseMenuStack, ClosingTheShellCommitsThePageUnderneathIt)
     EXPECT_EQ(commits, 1);
 }
 
-TEST(PauseMenuStack, TwoPagesCannotShareAModelName)
+TEST(PauseMenuStack, APageThatDoesNotOpenIsNotKept)
 {
-    // A document context holds one model per name. Worth pinning, because the
-    // failure is a page that silently does not open.
+    // Kept, it would take Back and the player's input with nothing on the screen.
     ShellHost host;
     host.Menu->Open();
-    host.Frame();
-    host.Menu->Push(host.MakePage("options"));
-    host.Frame();
+    host.Menu->Push(host.MakePage());
     ASSERT_EQ(host.Menu->Depth(), 2u);
 
-    host.Menu->Push(host.MakePage("options"));
-    host.Frame();
-    // The stack still records it; what failed is the screen behind it.
-    EXPECT_EQ(host.Menu->Depth(), 3u);
-
-    // Backing out twice returns to the root either way, so a refused page
-    // cannot strand the player.
-    host.Menu->Back();
-    host.Menu->Back();
-    EXPECT_EQ(host.Menu->Depth(), 1u);
+    host.Menu->Push(host.MakePage());
+    EXPECT_EQ(host.Menu->Depth(), 2u) << "a document context holds one model of a name";
+    PauseMenu::Page missing = host.MakePage();
+    missing.Desc.PackagePath = "asset://ui/no_such_page.rml";
+    missing.Desc.ModelName = "missing";
+    host.Menu->Push(std::move(missing));
+    EXPECT_EQ(host.Menu->Depth(), 2u);
 }
 
 TEST(PauseMenuStack, TheShellsDirectionsMoveFocusAndAcceptActivatesIt)

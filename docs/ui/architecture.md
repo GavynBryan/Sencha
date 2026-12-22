@@ -595,6 +595,10 @@ the whole array and not once per element; a document that offers a control
 anyway still only writes the copy, and the host is still what decides whether a
 value read back becomes a change.
 
+`UiRow::Key` is the host's name for a row, for an action to say which one it means, and
+`UiRow::Group` the key of the row in another list it belongs under. A document shows one group of a
+list with `data-if="row.group == ..."`; the host publishes them all.
+
 A row also names the control a document should offer for it. `UiRow::Control`
 is a name: the runtime's own pages use `text` (the default), `range`,
 `choice` and `toggle` (`UiRowControls`), with `Min`/`Max`/`Step` for a range and
@@ -605,12 +609,13 @@ still says whether a control is offered at all; `Control` says which. The value
 stays text either way -- a slider bound to `row.value` writes its number back as
 text, which is the same rule met from the other side. Two things about the
 document engine shape how a host consumes these, and the shell's options page
-is the worked example (`docs/gameplay/pause.md`): a change event reaches the
+is the worked example (`docs/gameplay/options.md`): a change event reaches the
 `data-value` controller and a `data-event-change` controller in no defined
 order, so an action should carry the value (`ev.value`) rather than have the
 host reread the model; and a `<select>` whose value matches no option selects
 its first and reports that as a change, so a host presenting a value it has no
-label for appends it to the choices.
+label for appends it to the choices. A range is applied bounds first, from a value of 0, so one
+whose `Min` is above 0 reports its `Min` as a change as it is filled in: count from 0 instead.
 
 **A host publishes exactly the rows it means, and a list may shrink.** The
 document engine updates a shrinking list's departing elements in the same pass

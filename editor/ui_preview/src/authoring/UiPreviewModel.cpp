@@ -76,6 +76,10 @@ namespace
         out.emplace_back("value", JsonValue(row.Value));
         if (!row.Detail.empty())
             out.emplace_back("detail", JsonValue(row.Detail));
+        if (!row.Key.empty())
+            out.emplace_back("key", JsonValue(row.Key));
+        if (!row.Group.empty())
+            out.emplace_back("group", JsonValue(row.Group));
         out.emplace_back("editable", JsonValue(row.Editable));
         if (row.Control != RowControls::Text)
             out.emplace_back("control", JsonValue(row.Control));
@@ -86,7 +90,7 @@ namespace
             out.emplace_back("max", JsonValue(row.Max));
             out.emplace_back("step", JsonValue(row.Step));
         }
-        if (row.Control == RowControls::Choice)
+        if (!row.Choices.empty())
         {
             JsonValue::Array choices;
             for (const std::string& c : row.Choices)
@@ -94,38 +98,6 @@ namespace
             out.emplace_back("choices", JsonValue(std::move(choices)));
         }
         return JsonValue(std::move(out));
-    }
-
-    std::optional<UiRow> RowFromJson(const JsonValue& json, std::string* error)
-    {
-        if (!json.IsObject())
-        {
-            if (error) *error = "a row must be an object";
-            return std::nullopt;
-        }
-        UiRow row;
-        if (const JsonValue* v = json.Find("label"); v && v->IsString()) row.Label = v->AsString();
-        if (const JsonValue* v = json.Find("value"); v && v->IsString()) row.Value = v->AsString();
-        if (const JsonValue* v = json.Find("detail"); v && v->IsString()) row.Detail = v->AsString();
-        if (const JsonValue* v = json.Find("editable"); v && v->IsBool()) row.Editable = v->AsBool();
-        if (const JsonValue* v = json.Find("control"); v && v->IsString())
-        {
-            if (v->AsString().empty())
-            {
-                if (error) *error = "a row's control needs a name";
-                return std::nullopt;
-            }
-            row.Control = v->AsString();
-        }
-        if (const JsonValue* v = json.Find("number"); v && v->IsNumber()) row.Number = v->AsNumber();
-        if (const JsonValue* v = json.Find("min"); v && v->IsNumber()) row.Min = v->AsNumber();
-        if (const JsonValue* v = json.Find("max"); v && v->IsNumber()) row.Max = v->AsNumber();
-        if (const JsonValue* v = json.Find("step"); v && v->IsNumber()) row.Step = v->AsNumber();
-        if (const JsonValue* v = json.Find("choices"); v && v->IsArray())
-            for (const JsonValue& c : v->AsArray())
-                if (c.IsString())
-                    row.Choices.push_back(c.AsString());
-        return row;
     }
 
     std::vector<std::string> StringList(const JsonValue* json)
@@ -137,6 +109,41 @@ namespace
             if (item.IsString())
                 out.push_back(item.AsString());
         return out;
+    }
+
+    void ReadString(const JsonValue& json, std::string_view name, std::string& into)
+    {
+        if (const JsonValue* v = json.Find(name); v && v->IsString())
+            into = v->AsString();
+    }
+
+    std::optional<UiRow> RowFromJson(const JsonValue& json, std::string* error)
+    {
+        if (!json.IsObject())
+        {
+            if (error) *error = "a row must be an object";
+            return std::nullopt;
+        }
+        UiRow row;
+        ReadString(json, "label", row.Label);
+        ReadString(json, "value", row.Value);
+        ReadString(json, "detail", row.Detail);
+        ReadString(json, "key", row.Key);
+        ReadString(json, "group", row.Group);
+        if (const JsonValue* v = json.Find("editable"); v && v->IsBool())
+            row.Editable = v->AsBool();
+        ReadString(json, "control", row.Control);
+        if (row.Control.empty())
+        {
+            if (error) *error = "a row's control needs a name";
+            return std::nullopt;
+        }
+        row.Number = json.NumberOr("number", row.Number);
+        row.Min = json.NumberOr("min", row.Min);
+        row.Max = json.NumberOr("max", row.Max);
+        row.Step = json.NumberOr("step", row.Step);
+        row.Choices = StringList(json.Find("choices"));
+        return row;
     }
 }
 

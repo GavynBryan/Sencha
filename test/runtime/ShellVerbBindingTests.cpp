@@ -1,3 +1,6 @@
+#include "ShippedUiContent.h"
+#include "UiPackageDirectory.h"
+
 #include <authored/AuthoredApi.h>
 #include <gtest/gtest.h>
 
@@ -8,27 +11,18 @@
 #include <app/ShellVerbs.h>
 #include <assets/data/DataAssetCache.h>
 #include <assets/runtime/RuntimeAssets.h>
-#include <assets/ui/UiPackage.h>
-#include <assets/ui/UiPackageSerializer.h>
 #include <authored/VerbBindingData.h>
 #include <authored/VerbBindingSet.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
 #include <core/assets/AssetLease.h>
-#include <core/assets/AssetRegistry.h>
-#include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <sencha/testing/UiPointerEvents.h>
 #include <ui/UiService.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <SDL3/SDL.h>
 
-#include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <memory>
-#include <random>
 #include <string>
 #include <vector>
 
@@ -42,13 +36,6 @@
 
 namespace
 {
-std::vector<std::byte> BytesOf(std::string_view text)
-{
-    std::vector<std::byte> out(text.size());
-    std::memcpy(out.data(), text.data(), text.size());
-    return out;
-}
-
 // A root page shaped like the shipped one -- same model, same action, same
 // repeated rows -- with a layout this test owns, so a click lands on a known
 // row without asserting anything about how the product's chrome is styled.
@@ -76,27 +63,6 @@ body { display: block; width: 100%; height: 100%; pointer-events: none; }
          tab-index: auto; }
 )";
 
-[[nodiscard]] UiPackage MakePackage()
-{
-    UiPackage package;
-    package.RootDocumentName = "shell.rml";
-
-    UiPackageBlob root;
-    root.VirtualName = "shell.rml";
-    root.SourcePath = "ui/shell.rml";
-    root.Kind = UiBlobKind::Document;
-    root.Bytes = BytesOf(kMarkup);
-    package.Blobs.push_back(std::move(root));
-
-    UiPackageBlob sheet;
-    sheet.VirtualName = "shell.rcss";
-    sheet.SourcePath = "ui/shell.rcss";
-    sheet.Kind = UiBlobKind::StyleSheet;
-    sheet.Bytes = BytesOf(kStyle);
-    package.Blobs.push_back(std::move(sheet));
-    return package;
-}
-
 void ClickRow(UiService& ui, std::size_t row)
 {
     UiClickAt(ui, 150.0f, kRowTop + kRowHeight * static_cast<float>(row) + kRowHeight * 0.5f);
@@ -121,28 +87,12 @@ class ShellVerbHost
 {
 public:
     ShellVerbHost()
-        : Assets(Logging, Serializers, RuntimeAssets::ReferenceOnly{})
     {
-        std::random_device rd;
-        Root = std::filesystem::temp_directory_path()
-            / ("sencha_shell_verb_test_" + std::to_string(rd()));
-        std::filesystem::create_directories(Root / "ui");
-
-        std::vector<std::byte> bytes;
-        EXPECT_TRUE(WriteSuiToBytes(MakePackage(), bytes));
-        std::ofstream file(Root / "ui" / "shell.sui", std::ios::binary | std::ios::trunc);
-        file.write(reinterpret_cast<const char*>(bytes.data()),
-                   static_cast<std::streamsize>(bytes.size()));
-        file.close();
-
-        // The test's own document root, and the engine's real content beside it
-        // so the shipped binding asset is the one under test.
-        ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
-        const std::string engineRoot = std::string(SENCHA_REPO_ROOT) + "/engine/assets";
-        ScanAssetsDirectory(engineRoot, Assets.Registry, Assets.Assets.Kinds());
-
-        Ui = std::make_unique<UiService>(Logging, Assets.Assets, Assets.UiPackages, Assets.Fonts,
-                                         nullptr, nullptr);
+        Packages.Write("shell", kMarkup, kStyle);
+        // The test's own document, and the engine's real content beside it so the shipped
+        // binding asset is the one under test.
+        Content = std::make_unique<ShippedUiContent>(std::vector{ Packages.PathString() });
+        Ui = &Content->Service();
         Surface = Ui->CreateSurface("shell", RenderExtent{ 800, 600 });
 
         InstallAuthoredVocabulary(Entities);
@@ -158,10 +108,6 @@ public:
     {
         Menu.reset();
         Controller.reset();
-        if (Ui != nullptr)
-            Ui->Shutdown();
-        std::error_code ec;
-        std::filesystem::remove_all(Root, ec);
     }
 
     ShellVerbHost(const ShellVerbHost&) = delete;
@@ -171,12 +117,13 @@ public:
     // which is exactly what Engine::Run's composition does.
     [[nodiscard]] bool InstallAuthoredBehaviour()
     {
-        const AssetLease lease = Assets.Assets.LoadLease(kShellBindingsAsset, AssetType::Data);
+        RuntimeAssets& assets = Content->Assets();
+        const AssetLease lease = assets.Assets.LoadLease(kShellBindingsAsset, AssetType::Data);
         if (!lease.IsValid())
             return false;
-        BindingLease = DataAssetCacheHandle(&Assets.DataAssets,
+        BindingLease = DataAssetCacheHandle(&assets.DataAssets,
                                             DataAssetHandle::FromToken(lease.OpaqueToken()));
-        const auto* library = Assets.DataAssets.TryGet<VerbBindingLibrary>(
+        const auto* library = assets.DataAssets.TryGet<VerbBindingLibrary>(
             BindingLease.GetToken(), std::string(kVerbBindingsTypeName));
         if (library == nullptr)
             return false;
@@ -201,11 +148,9 @@ public:
         Ui->Update();
     }
 
-    LoggingProvider Logging;
-    ComponentSerializerRegistry Serializers;
-    std::filesystem::path Root;
-    RuntimeAssets Assets;
-    std::unique_ptr<UiService> Ui;
+    UiPackageDirectory Packages;
+    std::unique_ptr<ShippedUiContent> Content;
+    UiService* Ui = nullptr;
     UiSurfaceId Surface;
     PauseState Pause;
     BackRouter Router;
