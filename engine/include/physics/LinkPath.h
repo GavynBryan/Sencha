@@ -3,7 +3,6 @@
 #include <physics/LocalCollisionSets.h>
 
 #include <array>
-#include <cassert>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -24,17 +23,20 @@ class LinkPath
 public:
     static constexpr std::size_t MaxHops = 4;
 
-    void Append(const std::optional<LocalCollisionKey>& entered)
+    // False, with nothing added, when it is full.
+    [[nodiscard]] bool Append(const std::optional<LocalCollisionKey>& entered)
     {
         if (!entered)
-            return;
+            return true;
         if (Count > 0 && Entered[Count - 1] == OtherEnd(*entered))
         {
             --Count;
-            return;
+            return true;
         }
-        assert(Count < MaxHops);
+        if (Count == MaxHops)
+            return false;
         Entered[Count++] = *entered;
+        return true;
     }
     [[nodiscard]] std::span<const LocalCollisionKey> Hops() const { return std::span(Entered).first(Count); }
 

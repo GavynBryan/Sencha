@@ -137,16 +137,18 @@ std::vector<LocalCollisionKey> AperturesCarrierEntered(std::span<const LinkCross
     return entered;
 }
 
-LinkPath PathAfterCrossings(std::span<const LocalCollisionKey> carrierEntered,
-                            const std::optional<LocalCollisionKey>& throughLink,
-                            const std::optional<LocalCollisionKey>& bodyEntered)
+// None when it passes too many links to follow.
+std::optional<LinkPath> PathAfterCrossings(std::span<const LocalCollisionKey> carrierEntered,
+                                           const std::optional<LocalCollisionKey>& throughLink,
+                                           const std::optional<LocalCollisionKey>& bodyEntered)
 {
     LinkPath path;
     // Back to where the carrier was, on to where the body was, and after the body.
     for (const LocalCollisionKey& entered : std::views::reverse(carrierEntered))
-        path.Append(OtherEnd(entered));
-    path.Append(throughLink);
-    path.Append(bodyEntered);
+        if (!path.Append(OtherEnd(entered)))
+            return std::nullopt;
+    if (!path.Append(throughLink) || !path.Append(bodyEntered))
+        return std::nullopt;
     return path;
 }
 
@@ -469,16 +471,14 @@ void BodyCarrySystem::Follow(const World& world, Hold& hold, std::span<const Lin
         || bodySerial != hold.BodySerial + (bodyEntered ? 1u : 0u))
         return;
 
-    if (carrierEntered.size() + 2 > LinkPath::MaxHops)
-        return;
-    const LinkPath path = PathAfterCrossings(carrierEntered, hold.ThroughLink, bodyEntered);
+    const std::optional<LinkPath> path = PathAfterCrossings(carrierEntered, hold.ThroughLink, bodyEntered);
     const std::optional<Transform3f> carrierMapping = MappingAlong(world, carrierEntered);
-    if (path.Hops().size() > 1 || !carrierMapping)
+    if (!path || path->Hops().size() > 1 || !carrierMapping)
         return;
 
     if (!carrierEntered.empty())
         hold.TransformCarrierSpace(*carrierMapping);
-    hold.ThroughLink = path.Hops().empty() ? std::nullopt : std::optional(path.Hops().front());
+    hold.ThroughLink = path->Hops().empty() ? std::nullopt : std::optional(path->Hops().front());
     hold.CarrierSerial = carrierSerial;
     hold.BodySerial = bodySerial;
 }

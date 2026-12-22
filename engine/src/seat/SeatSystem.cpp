@@ -233,9 +233,8 @@ bool SeatSystem::Follow(World& world, Sitting& sitting)
 
     const std::optional<LocalCollisionKey> back = OtherEnd(sitting.Through);
     LinkPath path;
-    path.Append(back);
-    path.Append(OtherEnd(hostCameOut));
-    path.Append(now);
+    if (!path.Append(back) || !path.Append(OtherEnd(hostCameOut)) || !path.Append(now))
+        return false;
     for (const LocalCollisionKey& entered : path.Hops())
         if (!TakeThrough(world, sitting, entered, entered == back ? LinkWay::Back : LinkWay::In, seen.Position))
             return false;

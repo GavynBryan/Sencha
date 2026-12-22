@@ -401,6 +401,7 @@ TEST(CarryThroughLink, WhatIsPastAnEndThatLetsNobodyInIsOutOfReach)
     CarryThroughLink scene(0.0f, { .Directions = DockDirectionBToA });
     const EntityId carrier = scene.Walker(Vec3d(0.0f, 0.0f, kEntry.Z + 0.8f), 0.0f);
     const EntityId crate = scene.Crate(Vec3d(0.0f, kHalf + 0.01f, kEntry.Z - 0.6f), true);
+    scene.Look(carrier, 0.0f, -0.73f); // at the crate
     scene.Tick(2);
     EXPECT_TRUE(Refused(scene.Take(carrier, crate), CarryRefusal::OutOfReach));
 }

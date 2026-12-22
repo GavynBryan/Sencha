@@ -46,8 +46,8 @@ nobody carrying, it finds no component and does nothing.
 - `too_heavy`: it weighs more than `heaviest_mass`.
 - `out_of_reach`: its nearest side is further than `reach` from the carrier's aim, the straight way
   or through one active link a traveller may enter: the way the aim meets the body. Where the aim does
-  not meet it, whichever is shorter; through a link, the line from the aim to that side then has to pass
-  the opening from in front, and walls between are not looked at. `interact.use` does look, so a game
+  not meet it, whichever is shorter; through a link, the line from the aim to the body's middle then has
+  to pass the opening from in front, grown by its bounding radius, and walls between are not looked at. `interact.use` does look, so a game
   that takes through it cannot reach through a wall.
 
 `carry.drop` refuses `not_carrying`.
