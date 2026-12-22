@@ -153,10 +153,10 @@ void EngineVocabularyBindings::BindVehicles(const VehicleBinding& vehicles, Phys
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Vehicles));
 }
 
-void EngineVocabularyBindings::BindCarrying(PhysicsWorld& physics, VerbDispatcher& verbs,
-                                            AuthoredQueryDispatcher& queries)
+void EngineVocabularyBindings::BindCarrying(PhysicsWorld& physics, const BodyCarrySystem& carries,
+                                            VerbDispatcher& verbs, AuthoredQueryDispatcher& queries)
 {
-    Carrying = std::make_unique<CarryOperations>(Entities, physics);
+    Carrying = std::make_unique<CarryOperations>(Entities, physics, carries);
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Carrying));
 }
 

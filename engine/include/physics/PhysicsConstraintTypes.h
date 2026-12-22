@@ -69,6 +69,10 @@ struct DrivenPoseConstraintDesc
     AngularPoseDriveSettings AngularDrive;
 
     uint64_t UserData = 0;
+
+    // Whoever sets the target gives it in the follower's space when the follower goes through a link, so nothing
+    // holds the follower to this side of one.
+    bool TargetFollowsThroughLinks = false;
 };
 
 // Per-step target input. WorldFrame is the target frame at the beginning of the

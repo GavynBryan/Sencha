@@ -235,7 +235,8 @@ namespace
     }
 
     // Nothing in a game without physics.
-    LinkTraversalSystem::Services TraversalOfPhysics(PhysicsStepSystem* physics, SeatSystem* seats)
+    LinkTraversalSystem::Services TraversalOfPhysics(PhysicsStepSystem* physics, SeatSystem* seats,
+                                                     BodyCarrySystem* carry)
     {
         LinkTraversalSystem::Services services;
         if (physics == nullptr)
@@ -245,6 +246,7 @@ namespace
         services.Bodies = &physics->GetRigidBodies();
         services.AtApertures = &physics->GetBodiesAtApertures();
         services.Seats = seats;
+        services.Carry = carry;
         return services;
     }
 
@@ -1688,12 +1690,13 @@ int Engine::Run(Game& game)
             VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
             VocabularyBindings->BindVehicles(physics->GetVehicles(), physics->GetSimulation(), *VerbDispatcherState,
                                              *QueryDispatcherState);
-            VocabularyBindings->BindCarrying(physics->GetSimulation(), *VerbDispatcherState, *QueryDispatcherState);
-            EngineSystems.Register<BodyCarrySystem>(
+            const BodyCarrySystem& carries = EngineSystems.Register<BodyCarrySystem>(
                 BodyCarrySystem::Services{ .Physics = &physics->GetSimulation(),
                                            .Movers = &physics->GetCharacterMovers(),
                                            .Responses = EngineSystems.Get<ResponsesSystem>() });
             EngineSystems.After<PhysicsStepSystem, BodyCarrySystem>();
+            VocabularyBindings->BindCarrying(physics->GetSimulation(), carries, *VerbDispatcherState,
+                                             *QueryDispatcherState);
             VocabularyBindings->BindSeats(physics->GetCharacterMovers(), *VerbDispatcherState, *QueryDispatcherState);
             RegisterSeatSystem(EngineSystems, *physics);
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())
@@ -1743,7 +1746,8 @@ int Engine::Run(Game& game)
         }
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
-        LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>());
+        LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>(),
+                                                                       EngineSystems.Get<BodyCarrySystem>());
         traversal.Responses = EngineSystems.Get<ResponsesSystem>();
         traversal.Streaming = [this] { return WorldStreaming(); };
         traversal.Console = &console.Registry();

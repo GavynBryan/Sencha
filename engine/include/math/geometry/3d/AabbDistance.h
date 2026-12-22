@@ -4,11 +4,15 @@
 
 #include <algorithm>
 
+// The point itself inside the box.
+[[nodiscard]] inline Vec3d NearestPointInBounds(const Vec3d& point, const Aabb3d& bounds)
+{
+    return Vec3d(std::clamp(point.X, bounds.Min.X, bounds.Max.X), std::clamp(point.Y, bounds.Min.Y, bounds.Max.Y),
+                 std::clamp(point.Z, bounds.Min.Z, bounds.Max.Z));
+}
+
 // Zero inside the box.
 [[nodiscard]] inline float DistanceToBounds(const Vec3d& point, const Aabb3d& bounds)
 {
-    const Vec3d outside(std::max({ bounds.Min.X - point.X, 0.0f, point.X - bounds.Max.X }),
-                        std::max({ bounds.Min.Y - point.Y, 0.0f, point.Y - bounds.Max.Y }),
-                        std::max({ bounds.Min.Z - point.Z, 0.0f, point.Z - bounds.Max.Z }));
-    return outside.Magnitude();
+    return (NearestPointInBounds(point, bounds) - point).Magnitude();
 }

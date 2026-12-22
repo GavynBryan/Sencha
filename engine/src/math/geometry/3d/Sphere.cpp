@@ -1,6 +1,7 @@
 #include <math/geometry/3d/Sphere.h>
 
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/AabbDistance.h>
 
 #include <algorithm>
 #include <cmath>
@@ -26,11 +27,7 @@ bool Sphere::Intersects(const Sphere& other) const
 
 bool Sphere::Intersects(const Aabb3d& box) const
 {
-	const Vec3d closest(
-		std::clamp(Center.X, box.Min.X, box.Max.X),
-		std::clamp(Center.Y, box.Min.Y, box.Max.Y),
-		std::clamp(Center.Z, box.Min.Z, box.Max.Z));
-	return Vec3d::SqrDistance(Center, closest) <= Radius * Radius;
+	return Vec3d::SqrDistance(Center, NearestPointInBounds(Center, box)) <= Radius * Radius;
 }
 
 void Sphere::ExpandToInclude(const Vec3d& point)

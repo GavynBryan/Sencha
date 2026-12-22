@@ -120,7 +120,8 @@ moving bodies, characters and triggers are met as before.
   straight out until all of it is in front of the plane.
   A vehicle's box takes in its wheels as far down as they hang (`PhysicsWorld::GetLocalReach`).
   A body held by a joint, a driven pose or a parent is given the level's, so
-  an aperture is solid to it.
+  an aperture is solid to it. A driven pose whose target follows its body through links
+  (`DrivenPoseConstraintDesc::TargetFollowsThroughLinks`, as a carry's does) does not count.
 
 What names a set reaches behind the aperture's plane only through the opening, so the
 part of it there is on the far side of the link and not in the room behind the wall.

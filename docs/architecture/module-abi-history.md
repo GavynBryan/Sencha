@@ -3605,6 +3605,15 @@ the world and the local collision sets, `UseCandidate` gains `Through`, and `Int
 
 ## v183
 
+A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `TargetFollowsThroughLinks`, which
+`PhysicsWorld::IsHeld` does not count, and `TeleportBody` starts a followed driven pose afresh.
+`BodyCarrySystem::FollowThroughLinks` is new, and `LinkTraversalSystem::Services` gains `Carry`. `CarryReachOf`
+(`carry/CarryReach.h`), `LinkPath` and `OtherEnd` (`physics/LinkPath.h`) and `NearestPointInBounds`
+(`math/geometry/3d/AabbDistance.h`) are new, and `OtherSide` moves to `zone/WorldPartitionIds.h`. `CarryOperations` and
+`EngineVocabularyBindings::BindCarrying` take the `BodyCarrySystem`. No save, scene, wire or cooked format changes.
+
+## v184
+
 **A zone's collision, probes and navigation are assets its scene names.** `SmapContents::Collision` is now `Sidecars`, a
 `SmapSidecars` of references, and `SmapCollision::BlobPath` is `Shape`. Gone: `ReadSmapFile`, `ReadSmapMetadataFile`,
 `ReadZoneProbeFile`, `ReadZoneNavigationFile` and `BuiltinAssetKinds`. `physics/ZoneCollisionLoader.h` is
@@ -3615,4 +3624,5 @@ the world and the local collision sets, `UseCandidate` gains `Through`, and `Int
 dependencies, `ZoneSceneRecipe` holds references, and `CancelLoad` drops a load that is running. `BeginLoad` takes no preload, and
 `AssetPreload::IsCancelled` is gone.
 `ComponentSchemaFingerprint` no longer moves with a field's offset or size.
-The cooked `.smap` is version 5 and `.sprobe` 2, and `.scol` has a header: recook levels. No save or wire format changes.
+The cooked `.smap` is version 5 and `.sprobe` 2, and `.scol` has a header: recook levels. `HashedChunkFileFormat::Version` is
+`NewestVersion`. No save or wire format changes.
