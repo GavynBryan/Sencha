@@ -50,7 +50,7 @@ enum class NetTrafficKind : std::uint8_t
     Other,
 };
 
-inline constexpr std::size_t kNetTrafficKinds = 7;
+inline constexpr std::size_t kNetTrafficKinds = static_cast<std::size_t>(NetTrafficKind::Other) + 1;
 
 [[nodiscard]] std::string_view NetTrafficKindToString(NetTrafficKind kind);
 

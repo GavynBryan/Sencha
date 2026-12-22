@@ -66,6 +66,9 @@ public:
     {
         ctx.Config.Window.GraphicsApi = WindowGraphicsApi::None;
         ctx.Config.Debug.ConsoleLogging = false;
+        // Slow enough that the frames spent joined hold many ticks.
+        ctx.Config.Runtime.TargetFps = 500.0;
+        ctx.Config.Runtime.FixedTickRate = 120.0;
     }
 
     void OnRegisterVocabulary(World& world) override
