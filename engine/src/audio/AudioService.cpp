@@ -1,6 +1,7 @@
 #include <audio/AudioService.h>
 
 #include "AudioDevice.h"
+#include "VoiceScheduler.h"
 #include "mix/ThreadedMixer.h"
 
 #include <core/handle/HandlePool.h>
@@ -20,7 +21,10 @@ namespace
         std::uint32_t Bus = 0;
         float Gain = 1.0f;
         float Pan = 0.0f;
+        float Pitch = 1.0f;
+        std::uint8_t Priority = 0;
         bool Paused = false;
+        bool Heard = false;
         std::uint64_t StartOrder = 0;
     };
 
@@ -72,17 +76,34 @@ struct AudioService::State
         return static_cast<std::uint32_t>(found - Buses.begin());
     }
 
-    [[nodiscard]] VoiceSettings SettingsFor(const PlayingSound& sound, float masterVolume) const
+    // How loud it would be if it is heard.
+    [[nodiscard]] float LoudnessOf(const PlayingSound& sound) const
     {
         const AudioBus& bus = Buses[sound.Bus];
-        return { .Gain = bus.Muted ? 0.0f : sound.Gain * bus.Volume * masterVolume, .Pan = sound.Pan };
+        return bus.Muted || sound.Paused ? 0.0f : sound.Gain * bus.Volume * MasterVolume;
     }
 
-    void RefreshSettings(float masterVolume)
+    [[nodiscard]] VoiceSettings SettingsFor(const PlayingSound& sound) const
     {
+        return { .Gain = sound.Heard ? LoudnessOf(sound) : 0.0f, .Pan = sound.Pan, .Pitch = sound.Pitch };
+    }
+
+    void ChooseHeard()
+    {
+        Bids.clear();
         Sounds.ForEach([&](VoiceId, const PlayingSound& sound) {
-            Mixer.Set(sound.MixerVoice, SettingsFor(sound, masterVolume));
+            Bids.push_back({ .Priority = sound.Priority, .Loudness = LoudnessOf(sound), .Heard = sound.Heard });
         });
+        CrowdedOut = Scheduler.Choose(Bids);
+        auto bid = Bids.cbegin();
+        Sounds.ForEach([&](VoiceId, PlayingSound& sound) { sound.Heard = (bid++)->Heard; });
+    }
+
+    // After anything that changes how loud a sound is, or how many there are.
+    void UpdateMix()
+    {
+        ChooseHeard();
+        Sounds.ForEach([&](VoiceId, const PlayingSound& sound) { Mixer.Set(sound.MixerVoice, SettingsFor(sound)); });
     }
 
     void Stop(VoiceId id)
@@ -112,31 +133,34 @@ struct AudioService::State
         if (sound == nullptr)
             return;
         sound->Paused = paused;
+        UpdateMix();
         Mixer.SetPaused(sound->MixerVoice, paused);
     }
 
     // The sound a new one on this bus replaces, an invalid id when there is room, or
-    // nullopt when the bus is full and refuses.
-    [[nodiscard]] std::optional<VoiceId> SoundToReplaceOn(std::uint32_t bus)
+    // nullopt when the bus is full and refuses. Only the oldest of the least important
+    // is replaced, and never by something less important still.
+    [[nodiscard]] std::optional<VoiceId> SoundToReplaceOn(std::uint32_t bus, std::uint8_t priority)
     {
         std::uint32_t playing = 0;
-        VoiceId oldest;
-        std::uint64_t oldestOrder = 0;
+        VoiceId replaced;
+        std::pair<std::uint8_t, std::uint64_t> first;
         Sounds.ForEach([&](VoiceId id, const PlayingSound& sound) {
             if (sound.Bus != bus)
                 return;
             ++playing;
-            if (!oldest.IsValid() || sound.StartOrder < oldestOrder)
+            const std::pair goes{ sound.Priority, sound.StartOrder };
+            if (!replaced.IsValid() || goes < first)
             {
-                oldest = id;
-                oldestOrder = sound.StartOrder;
+                replaced = id;
+                first = goes;
             }
         });
         if (playing < Buses[bus].MaxVoices)
             return VoiceId{};
-        if (Buses[bus].StealPolicy != VoiceStealPolicy::StealOldest)
+        if (Buses[bus].StealPolicy != VoiceStealPolicy::StealOldest || first.first > priority)
             return std::nullopt;
-        return oldest;
+        return replaced;
     }
 
     // Each bus has voices of its own, so a burst on one never silences another.
@@ -150,9 +174,14 @@ struct AudioService::State
     std::vector<AudioBus> Buses;
     HandlePool<VoiceTag, PlayingSound> Sounds;
     std::uint64_t NextStartOrder = 0;
+    float MasterVolume = 1.0f;
+    VoiceScheduler Scheduler{ kMostSoundsHeard };
+    std::vector<VoiceBid> Bids;
+    std::uint32_t CrowdedOut = 0;
     RepeatedFailureLog OutOfVoices;
     RepeatedFailureLog BadClips;
     RepeatedFailureLog UnknownBuses;
+    RepeatedFailureLog Crowding;
     ThreadedMixer Mixer;
     // Last, so its thread has gone before the mixer it calls.
     std::optional<AudioDevice> Device;
@@ -193,13 +222,11 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
         return {};
     }
     Impl->ForgetEnded();
-    const std::optional<VoiceId> replaced = Impl->SoundToReplaceOn(*bus);
+    const std::optional<VoiceId> replaced = Impl->SoundToReplaceOn(*bus, params.Priority);
     if (!replaced)
         return {};
 
-    PlayingSound sound{ .Bus = *bus, .Gain = params.Gain, .Pan = params.Pan, .StartOrder = Impl->NextStartOrder++ };
-    const std::optional<std::uint32_t> voice = Impl->Mixer.Start(
-        Impl->VoicesOf(*bus), std::move(clip), params.Looping, Impl->SettingsFor(sound, MasterVolume));
+    const std::optional<std::uint32_t> voice = Impl->Mixer.FindFreeVoice(Impl->VoicesOf(*bus));
     if (!voice)
     {
         if (Impl->OutOfVoices.Record())
@@ -208,8 +235,17 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
     }
     // Only now: had there been no voice, the old sound would have played on.
     Impl->Stop(*replaced);
-    sound.MixerVoice = *voice;
-    return Impl->Sounds.Emplace(sound);
+    const VoiceId id = Impl->Sounds.Emplace(PlayingSound{ .MixerVoice = *voice,
+                                                          .Bus = *bus,
+                                                          .Gain = params.Gain,
+                                                          .Pan = params.Pan,
+                                                          .Pitch = params.Pitch,
+                                                          .Priority = params.Priority,
+                                                          .StartOrder = Impl->NextStartOrder++ });
+    Impl->ChooseHeard();
+    // At its own level from the first sample: gliding up to it would soften every shot.
+    Impl->Mixer.Start(*voice, std::move(clip), params.Looping, Impl->SettingsFor(*Impl->Sounds.Find(id)));
+    return id;
 }
 
 void AudioService::Stop(VoiceId id)
@@ -227,13 +263,22 @@ void AudioService::Resume(VoiceId id)
     Impl->SetPaused(id, false);
 }
 
+void AudioService::SetGainAndPan(VoiceId id, float gain, float pan)
+{
+    if (PlayingSound* sound = Impl->Sounds.Find(id))
+    {
+        sound->Gain = gain;
+        sound->Pan = pan;
+    }
+}
+
 bool AudioService::SetBusVolume(std::string_view busName, float volume)
 {
     const std::optional<std::uint32_t> bus = Impl->FindBus(busName);
     if (!bus)
         return false;
     Impl->Buses[*bus].Volume = volume;
-    Impl->RefreshSettings(MasterVolume);
+    Impl->UpdateMix();
     return true;
 }
 
@@ -243,7 +288,7 @@ bool AudioService::SetBusMuted(std::string_view busName, bool muted)
     if (!bus)
         return false;
     Impl->Buses[*bus].Muted = muted;
-    Impl->RefreshSettings(MasterVolume);
+    Impl->UpdateMix();
     return true;
 }
 
@@ -261,14 +306,25 @@ bool AudioService::IsBusMuted(std::string_view busName) const
 
 void AudioService::SetMasterVolume(float volume)
 {
-    MasterVolume = std::max(0.0f, volume);
-    Impl->RefreshSettings(MasterVolume);
+    Impl->MasterVolume = std::max(0.0f, volume);
+    Impl->UpdateMix();
+}
+
+float AudioService::GetMasterVolume() const
+{
+    return Impl->MasterVolume;
 }
 
 void AudioService::Tick()
 {
     Impl->ForgetEnded();
+    Impl->UpdateMix();
     Impl->Mixer.ReleaseFinishedClips();
+    const RepeatedFailureLog::Report crowding = Impl->Crowding.EndPeriod(Impl->CrowdedOut);
+    if (crowding.Started)
+        Impl->Log.Info("more than {} sounds at once: the least important are silent", kMostSoundsHeard);
+    if (crowding.Ended)
+        Impl->Log.Info("every sound is heard again, after {} frames", crowding.Ended->Periods);
     if (const auto dropped = Impl->OutOfVoices.EndPeriod())
         Impl->Log.Warn("{} sounds were dropped over {} frames", dropped->Failures, dropped->Periods);
     if (const auto bad = Impl->BadClips.EndPeriod())
@@ -293,4 +349,10 @@ VoiceState AudioService::GetState(VoiceId id) const
     if (sound == nullptr)
         return VoiceState::Idle;
     return sound->Paused ? VoiceState::Paused : VoiceState::Playing;
+}
+
+bool AudioService::IsHeard(VoiceId id) const
+{
+    const PlayingSound* sound = Impl->Sounds.Find(id);
+    return sound != nullptr && sound->Heard;
 }

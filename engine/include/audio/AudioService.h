@@ -15,6 +15,8 @@ struct PlayParams
     std::string_view Bus     = "Engine";
     float            Gain    = 1.0f;   // [0, 1]
     float            Pan     = 0.0f;   // [-1 left, 0 center, +1 right]
+    float            Pitch   = 1.0f;   // 2 is an octave up and twice as fast
+    std::uint8_t     Priority = 0;     // higher is kept when there is not room for all
     bool             Looping = false;
 };
 
@@ -25,6 +27,9 @@ struct PlayParams
 class AudioService
 {
 public:
+    // Past this many, the least important go silent until there is room, keeping time.
+    static constexpr std::uint32_t kMostSoundsHeard = 64;
+
     AudioService(LoggingProvider& logging, const EngineAudioConfig& config);
     ~AudioService();
 
@@ -54,6 +59,9 @@ public:
     // Resume a paused voice. No-op if the voice is not currently Paused.
     void Resume(VoiceId voice);
 
+    // For a sound that moves, or whose listener does. No-op for an id that is not playing.
+    void SetGainAndPan(VoiceId voice, float gain, float pan);
+
     // -- Bus controls ---------------------------------------------------------
 
     // Returns false if `busName` does not exist.
@@ -71,11 +79,11 @@ public:
     // wrote bus volumes would overwrite that mix and have nothing to restore it
     // from.
     void SetMasterVolume(float volume);
-    [[nodiscard]] float GetMasterVolume() const { return MasterVolume; }
+    [[nodiscard]] float GetMasterVolume() const;
 
     // -- Per-frame update -----------------------------------------------------
 
-    // Once a frame: forgets sounds that have ended.
+    // Once a frame: forgets sounds that have ended, and chooses which of the rest are heard.
     void Tick();
 
     // -- Voice state queries --------------------------------------------------
@@ -83,10 +91,11 @@ public:
     [[nodiscard]] bool       IsPlaying(VoiceId voice) const;
     [[nodiscard]] bool       IsPaused(VoiceId voice)  const;
     [[nodiscard]] VoiceState GetState(VoiceId voice)  const;
+    // False for one playing silently: too quiet, muted, or crowded out.
+    [[nodiscard]] bool       IsHeard(VoiceId voice)   const;
 
 private:
     struct State;
 
     std::unique_ptr<State> Impl;
-    float MasterVolume = 1.0f;
 };
