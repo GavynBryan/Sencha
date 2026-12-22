@@ -11,6 +11,8 @@
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <movement/SteerAlong.h>
+#include <physics/CharacterMover.h>
+#include <physics/PhysicsWorld.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
@@ -30,10 +32,14 @@ namespace
 
     bool Near(const Vec3d& a, const Vec3d& b, float tolerance = 1e-3f) { return (a - b).Magnitude() < tolerance; }
 
+    // Where the boom ends with nothing but links about.
     Transform3f CameraOnUprightBoom(const Vec3d& pivot, const AimAngles& aim, float distance,
                                     std::span<const ResolvedLink> links)
     {
-        return BoomCameraPose(OrbitBoom(pivot, aim), distance, links, pivot);
+        const PhysicsWorld empty;
+        const SpringArmEnd end = SpringArm{}.Extend(PhysicsQueries(empty), links, nullptr,
+                                                    BoomReach(OrbitBoom(pivot, aim), distance, pivot), 0.0f);
+        return Transform3f{ end.Position, end.Rotation, Vec3d::One() };
     }
 
     // A link whose room end faces +Z at the origin and whose hall end faces -X at
@@ -79,6 +85,26 @@ TEST(PlatformerOrbitCamera, ABoomWhollyInFrontOfAnApertureIsTheOrdinaryOrbit)
     EXPECT_TRUE(Near(linked.Position, plain.Position));
     EXPECT_TRUE(Near(linked.Position, Vec3d(0.0f, 1.0f, 4.0f))) << "the camera behind the pivot, short of the plane";
     EXPECT_TRUE(linked.Rotation.NearlyEquals(plain.Rotation, 1e-5f));
+}
+
+TEST(PlatformerOrbitCamera, ABoomStopsShortOfAWallAndNotAtACharacter)
+{
+    PhysicsWorld physics;
+    BodyDesc wall;
+    wall.Shape = CollisionShape::MakeBox(Vec3d(4.0f, 4.0f, 0.25f));
+    wall.Position = Vec3d(0.0f, 1.0f, 3.25f);
+    wall.Motion = BodyMotion::Static;
+    wall.Layer = CollisionLayer::Static;
+    ASSERT_TRUE(physics.AddBody(wall).IsValid());
+    const Vec3d pivot(0.0f, 1.0f, 0.0f);
+    const CharacterMover bystander(physics, CharacterMoverConfig{}, Vec3d(0.0f, 1.0f, 1.5f));
+    const auto eyeOf = [&](const SpringArmReach& reach) {
+        return SpringArm{}.Extend(PhysicsQueries(physics), {}, nullptr, reach, 0.0f).Position;
+    };
+    SpringArmReach reach = BoomReach(OrbitBoom(pivot, { 0.0f, 0.0f }), 6.0f, pivot);
+    EXPECT_NEAR(eyeOf(reach).Z, 2.8f, 1e-2f) << "the ball's radius off the wall's face at 3";
+    reach.Filter.IncludeCharacters = true;
+    EXPECT_LT(eyeOf(reach).Z, 1.5f) << "the bystander is there to be met";
 }
 
 TEST(PlatformerOrbitCamera, ABoomReachingBackThroughAnApertureStandsTheCameraOnItsFarSide)

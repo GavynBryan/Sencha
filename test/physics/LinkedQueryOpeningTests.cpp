@@ -1,7 +1,7 @@
 // Where a linked query meets the opening of an aperture set flat on a wall: wherever its
 // shape could touch the opening, whether or not its centre passes the plane in that query.
 
-#include "../support/LinkedZonesFixture.h"
+#include "../support/FlushDoors.h"
 
 #include <physics/CollisionShapeCache.h>
 #include <physics/LinkedPhysicsQueries.h>
@@ -18,62 +18,29 @@
 #include <vector>
 
 using linked_zones::At;
+using linked_zones::kFlushDoor;
+using linked_zones::kHallWall;
+using linked_zones::kIntoTheRoomDoor;
+using linked_zones::kOutOfTheHallDoor;
+using linked_zones::kRoomWall;
 
 namespace
 {
-    constexpr LinkId kDoor{ 0xe1 };
     constexpr float kBall = 0.05f;
     // A bolt at 8 m/s in one tick of 60 Hz.
     constexpr float kTick = 8.0f / 60.0f;
 
-    const EntityId kRoomWall{ 51, 1 };
-    const EntityId kHallWall{ 52, 1 };
     const EntityId kHallStep{ 53, 1 };
 
-    const Vec3d kIntoTheRoomDoor(0.0f, 0.0f, 1.0f);
-    const Vec3d kOutOfTheHallDoor(-1.0f, 0.0f, 0.0f);
-
-    // The room's door faces -Z at the origin, spanning x -1..1 and y -2..2; the hall's
-    // faces -X at x = 40. Each is set flat on a wall half a metre thick.
-    struct FlushDoors
+    struct FlushDoors : linked_zones::FlushDoors
     {
-        explicit FlushDoors(std::uint32_t directions = DockDirectionBoth)
-            : Links{ linked_zones::MakeResolvedLink(kDoor, At(Vec3d::Zero()), At(Vec3d(40.0f, 0.0f, 0.0f), 90.0f),
-                                                    Vec2d{ 1.0f, 2.0f }, directions) }
-        {
-            Physics.SetShapeCache(&Shapes);
-            Box(kRoomWall, Vec3d(0.0f, 0.0f, 0.25f), Vec3d(6.0f, 4.0f, 0.25f));
-            Box(kHallWall, Vec3d(40.25f, 0.0f, 0.0f), Vec3d(0.25f, 4.0f, 6.0f));
-        }
-
-        void Box(EntityId entity, const Vec3d& centre, const Vec3d& half)
-        {
-            BodyDesc box;
-            box.Shape = CollisionShape::MakeBox(half);
-            box.Position = centre;
-            box.Motion = BodyMotion::Static;
-            box.Layer = CollisionLayer::Static;
-            box.UserData = PackEntity(entity);
-            ASSERT_TRUE(Physics.AddBody(box).IsValid());
-        }
-
-        void Build()
-        {
-            Sets.Reconcile(Links);
-            (void)Sets.BuildPending();
-            ASSERT_TRUE(Sets.Find({ kDoor, DockSide::A }));
-        }
+        using linked_zones::FlushDoors::FlushDoors;
 
         LinkedSweepHit Sweep(const Vec3d& from, const Vec3d& direction, float length = kTick) const
         {
             return SweepShapeThroughLinks(PhysicsQueries(Physics), Links, &Sets, CollisionShape::MakeSphere(kBall), from,
                                           Quatf::Identity(), direction, length, PhysicsQueryFilter{});
         }
-
-        PhysicsWorld Physics;
-        CollisionShapeCache Shapes;
-        LocalCollisionSets Sets{ Physics, Shapes };
-        std::vector<ResolvedLink> Links;
     };
 }
 
@@ -153,7 +120,7 @@ TEST(LinkedQueryOpening, GeometryTouchedThroughTheOpeningBeforeTheCentreCrossesI
         EXPECT_EQ(swept.Hit.Entity, kHallStep);
         EXPECT_NEAR(swept.Hit.Point.X, 39.97f, 1e-2f) << "where the step stands";
         ASSERT_TRUE(swept.Through.has_value());
-        EXPECT_EQ(swept.Through->Id, kDoor);
+        EXPECT_EQ(swept.Through->Id, kFlushDoor);
         EXPECT_EQ(swept.Through->Entered, DockSide::A);
         EXPECT_NEAR(swept.Through->Exit.X, 40.0f, 1e-3f);
         EXPECT_NEAR(swept.Through->ExitDirection.X, -1.0f, 1e-3f);

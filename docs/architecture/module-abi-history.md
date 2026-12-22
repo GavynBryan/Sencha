@@ -3596,3 +3596,9 @@ The rim of a floor opening catches who falls through links and steers for its ed
 `FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
 `CrossingAction` gains `CatchOnRim` and `ApertureSight` `CanCatchOnRim`, and `RoomOnRimSteeredFor`
 (`movement/CharacterRoom.h`) is new. No save, scene or cooked format changes.
+
+## v182
+
+`SpringArm` (`spatial/arm/SpringArm.h`) is new. `interact.use` reaches through one world link: `FindUseCandidate` takes
+the world and the local collision sets, `UseCandidate` gains `Through`, and `InteractUseOperations` and
+`EngineVocabularyBindings::BindInteraction` take the sets. No save, scene, wire or cooked format changes.

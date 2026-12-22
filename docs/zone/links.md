@@ -1239,7 +1239,7 @@ it is reported in the near space without `Through`.
 It is opt-in per call site. Every caller takes the sets from
 `CharacterMoverPool::LocalCollision`, the one route characters use:
 `ProjectileSystem::Services::LocalCollision` and `PhysicsQueryOperations`, both
-given them by the engine. `physics.trace` uses it and answers `link`, the
+given them by the engine, and so are `InteractUseOperations` and the platformer's camera. `physics.trace` uses it and answers `link`, the
 `WorldLink` entity it came through. `physics.clear_path` does not: it asks
 whether a line reaches its end, which a line through a link never does, so a
 line into an aperture meets whatever stands behind it and is not clear. A projectile's
@@ -1251,9 +1251,9 @@ traversal, and an overlap is where it is.
 ## Cameras
 
 The platformer's orbit camera runs its boom from the pivot back to the camera
-through `ContinueThroughLinks` with `LinkEntry::Sight`, and turns its yaw by
-the body's relocations (`docs/gameplay/camera.md`). The boom meets no
-collision, so a wall the aperture is set flat on does not stop it. The boom
+on a spring arm (`docs/spatial/spring-arm.md`) with `LinkEntry::Sight`, and turns its yaw by
+the body's relocations (`docs/gameplay/camera.md`). Given the local collision sets, a
+wall the aperture is set flat on does not stop it, and the wall around the opening does. The boom
 continuation presumes linked views (plan Stage 4): until a view is drawn through an
 aperture, a camera continued through one shows the near side's recess wall,
 and the body is out of sight until it is a boom's length past the exit. Camera tilt treats a change
