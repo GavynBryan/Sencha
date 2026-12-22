@@ -65,8 +65,8 @@ neither reviewer confirmed.
 | Tracks (`music.track`, data) and decoding ahead | `audio/` | the game's reasons |
 | Openings, rooms and losses for a zone (baked) | cook, beside the navigation and probe bakes | audio playback |
 | Position to position: distance, loss, direction (`AcousticQuery`) | `spatial/acoustic/` | audio, perception |
-| What was heard, and its kind | `perception/` | alertness |
-| Alertness, and which kinds matter | the game | |
+| What was heard, and its kind | `perception/` | how anyone reacts |
+| How a character reacts to a kind | the game | |
 
 `AcousticQuery` sits below both audio and perception, so a dedicated server uses it
 without holding a sound.
@@ -211,11 +211,10 @@ is open: a dock four fifths blocked stops a character and not a sound.
 Gameplay tags are the right name for a kind of sound, because they nest: an enemy that
 reacts to `sound.gunshot` reacts to `sound.gunshot.rifle`.
 
-`PerceptionStimulus` and `Observation` gain `Kind`. The tag carries no alert number. A
-guard and a deaf brute react differently to one gunshot, and a friendly shot differs from
-a hostile one, so the number belongs to the listener. The game keeps the table (gunshot
-raises to at least 5, footsteps to at least 2) and the decay. `docs/plans/perception.md`
-already puts alertness outside perception.
+`PerceptionStimulus` and `Observation` gain `Kind`. The tag says only what the sound was.
+How a character reacts is the game's to decide, because a guard and a deaf brute differ over
+one gunshot, and a friendly shot differs from a hostile one. No reaction is part of this plan,
+in the engine or in a game.
 
 The game reads kinds from the tick's `PerceptionFrame`. `ObservationMemory` keeps one
 entry per subject, so a later footstep would overwrite a gunshot there.
@@ -265,8 +264,7 @@ One pull request each. Each is tested without a window or a sound device.
 
 **Enemies know what they heard**
 
-1. `Kind` on stimulus and observation. Built. Loss Function then adds its alert table in
-   its own repository.
+1. `Kind` on stimulus and observation. Built.
 
 **A real mixer**
 
