@@ -623,10 +623,11 @@ by resetting the component.
 - With no crossing in progress, every resident end in a Physics zone is a
   candidate: the earliest passed centre wins, then a centre behind a plane, then
   the lowest link id the capsule touches, side A first. A crossing in progress is
-  judged at its own aperture, a committed one at the exit (one link per character),
-  except that a centre that reaches the plane of another aperture first ends it and is
-  judged there, in the same sweep: one that still touches a doorway as it walks through
-  the next one goes through. So does passing back through an exit still clearing.
+  judged at its own aperture, a committed one at the exit (one link per character).
+  While its centre has not reached that plane, a centre that reaches the plane of another
+  aperture ends it and is judged there, in the same sweep: one that still touches a
+  doorway as it walks through the next one goes through. Passing back through an exit
+  still clearing ends the committed crossing and is judged as a new one too.
 
 A relocation from anywhere else ends a crossing (`LinkCrossing`'s relocation
 rule).

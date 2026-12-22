@@ -408,11 +408,14 @@ TEST(VehicleCrossing, ACarTeleportedInTheTickItGoesThroughLeavesThemBehind)
     road.Tick(crosses - 1);
     ASSERT_EQ(road.Crossed(), 0u);
     const Transform3f far(Vec3d(50.0f, 0.0f, 40.0f), Quatf::Identity(), Vec3d::One());
+    const Vec3d before = road.Middle(road.Driver);
     road.AfterBodies = [&] { (void)RelocateEntity(road.Entities(), road.Car, RigidRelocation{ .Mapping = far }); };
     road.Tick();
     road.AfterBodies = {};
+    ASSERT_EQ(road.Crossed(), 1u);
     road.Tick();
     EXPECT_TRUE(road.IsOnFoot(road.Driver));
+    EXPECT_LT((road.Middle(road.Driver) - before).Magnitude(), 1.0f) << "where it sat";
 }
 
 // The wheels hang into the opening before anything solid does, over what only stands behind the wall.

@@ -132,8 +132,8 @@ namespace
         return met;
     }
 
-    // A crossing under way is judged at its own aperture, unless the centre reaches the plane of
-    // another first, or the capsule touches another in the tick it is clear of its own.
+    // A crossing under way is judged at its own aperture. Until the centre reaches that plane, another whose
+    // plane it reaches comes first, and so does one the capsule touches in the tick it is clear of its own.
     SensedAperture ApertureJudged(const ResolvedLinks& links, const LinkCrossing& crossing, const CapsuleSweep& sweep)
     {
         if (crossing.Phase == CrossingPhase::Clear)
