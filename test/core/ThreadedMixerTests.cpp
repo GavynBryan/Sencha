@@ -61,10 +61,10 @@ TEST(ThreadedMixer, AClipIsKeptUntilItsFadeIsOver)
 
     mixer.Stop(*voice);
     (void)Render(mixer, 48);
-    mixer.ReleaseFinishedClips();
+    mixer.ReleaseFinished();
     EXPECT_FALSE(watched.expired()) << "one millisecond into the fade it is still being read";
     (void)Render(mixer, 480);
-    mixer.ReleaseFinishedClips();
+    mixer.ReleaseFinished();
     EXPECT_TRUE(watched.expired());
 }
 
@@ -136,7 +136,7 @@ TEST(ThreadedMixer, ALoopLetGoPlaysItsEndAndTheNextSoundOnThatVoiceDoesNot)
     (void)Render(mixer, 480);
     mixer.LetGo(0);
     (void)Render(mixer, 480);
-    mixer.ReleaseFinishedClips();
+    mixer.ReleaseFinished();
     EXPECT_FALSE(mixer.HasEnded(0));
     EXPECT_GT(end.use_count(), 1) << "it is still being read";
     (void)Render(mixer, 480);
@@ -144,7 +144,7 @@ TEST(ThreadedMixer, ALoopLetGoPlaysItsEndAndTheNextSoundOnThatVoiceDoesNot)
     (void)Render(mixer, 480);
     EXPECT_TRUE(mixer.HasEnded(0));
     mixer.Stop(0);
-    mixer.ReleaseFinishedClips();
+    mixer.ReleaseFinished();
     EXPECT_EQ(end.use_count(), 1);
 
     mixer.Start(0, { .Body = Steady(100), .Looping = true }, {});
@@ -190,7 +190,7 @@ TEST(ThreadedMixer, TwoThreadsSharingItLeaveNoVoiceBehind)
             mixer.Stop(held.front());
             held.erase(held.begin());
         }
-        mixer.ReleaseFinishedClips();
+        mixer.ReleaseFinished();
     }
     for (const std::uint32_t voice : held)
         mixer.Stop(voice);

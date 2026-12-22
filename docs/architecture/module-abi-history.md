@@ -3563,6 +3563,15 @@ No save, wire or cooked format changes.
 
 ## v178
 
+**Music.** New data type `music.track`, component `MusicSource` and lease `audio.music`, in the new `audio/MusicTrack.h`,
+`MusicSourceComponent.h` and `MusicPlayer.h`. `AssetType::CompressedAudio` is new, with `audio/CompressedClip.h`,
+`CompressedClipCache.h` and `assets/audio_clip/CompressedClipAssetLoader.h`. `AudioService` gains `PlayStream`,
+`AudioClipCache` and `CompressedClipCache` are both a `ClipCache` (`audio/ClipCache.h`), `AudioSourceRuntime` gains `Music` and `RuntimeAssets` gains `CompressedClips`. `audio/MixStateHolds.h` is gone:
+`presentation/DataAssetHolds.h` does the same for any kind of data asset, `HoldDataAsset<MixState>` in place of `HoldMixState`.
+An `.ogg` cooks to itself in place of a `.sclip`, so each is cooked again. No save, scene or wire format changes.
+
+## v179
+
 The lean of a view after a tilted crossing is the lean of any drawn pose. `world/transform/PoseLean.h` is new and
 takes these from `camera/CameraRightingState.h`: `ViewLean` as `PoseLean`; `RigCrossing` as `BodyCrossing`, with
 `BodyRotationBefore`, `MappingRotation`, `BodyTurn` and `BodyShift`; and `LeanAfterCrossing`, `ShareEasedOff`,

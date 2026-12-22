@@ -1,5 +1,6 @@
 #pragma once
 
+#include "FrameCurve.h"
 #include "SoundClips.h"
 #include "StereoSample.h"
 
@@ -32,18 +33,10 @@ private:
         std::int64_t Count = 0;
     };
 
-    struct Neighbours
-    {
-        float Before = 0.0f;
-        float From = 0.0f;
-        float To = 0.0f;
-        float After = 0.0f;
-    };
-
     [[nodiscard]] static Frames FramesOf(const AudioClip* clip);
     [[nodiscard]] std::int64_t EndStarts() const { return Start.Count + Body.Count; }
     [[nodiscard]] float Read(const Frames& clip, std::int64_t frame, std::uint32_t channel) const;
-    [[nodiscard]] Neighbours NeighboursOf(std::int64_t frame, std::uint32_t channel) const;
+    [[nodiscard]] NeighbourFrames NeighboursOf(std::int64_t frame, std::uint32_t channel) const;
     [[nodiscard]] float At(std::int64_t frame, std::uint32_t channel) const;
     [[nodiscard]] float Between(std::int64_t frame, float fraction, std::uint32_t channel) const;
 

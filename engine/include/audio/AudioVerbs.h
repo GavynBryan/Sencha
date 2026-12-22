@@ -2,6 +2,7 @@
 
 #include <audio/AudioVoice.h>
 #include <audio/MixState.h>
+#include <audio/MusicTrack.h>
 #include <audio/SoundDefinition.h>
 #include <audio/SoundPlayer.h>
 #include <authored/AuthoredAnnotations.h>
@@ -17,6 +18,7 @@
 #include <vector>
 
 class World;
+struct AudioSourceRuntime;
 
 // The audio operations' provider, over the World's AudioSourceRuntime. All are
 // cosmetic: a presentation runs them, and nothing in the simulation reads them.
@@ -75,8 +77,24 @@ public:
     SENCHA_LEASE_RELEASE("audio.mix")
     VerbAdmission EndMix(const VerbInvocation& invocation);
 
+    SENCHA_LEASE("audio.music")
+    SENCHA_LABEL("Play music")
+    SENCHA_CATEGORY("Audio")
+    SENCHA_DESCRIPTION("Wants a track while held. The most important that is wanted plays.")
+    SENCHA_COSMETIC
+    VerbAdmission HoldMusic(const VerbInvocation& invocation,
+                            SENCHA_ARG("track") SENCHA_LABEL("Track") SENCHA_DESCRIPTION("The track to play.")
+                                SENCHA_DATA_ASSET(kMusicTrackType) AuthoredDataRef track,
+                            SENCHA_ARG("priority") SENCHA_LABEL("Priority")
+                                SENCHA_DESCRIPTION("The highest wins. A place's own music is 0 unless it says otherwise.")
+                                    int priority = 1);
+    SENCHA_LEASE_RELEASE("audio.music")
+    VerbAdmission EndMusic(const VerbInvocation& invocation);
+
 private:
     [[nodiscard]] SoundPlayer* Sounds() const;
+    // Null where nothing can be heard.
+    [[nodiscard]] const AudioSourceRuntime* Heard() const;
     VoiceId Start(AuthoredDataRef sound, const SoundStart& start, VerbAdmission& admission);
     // Lets go of every loop whose holder's entity is gone, as the pull rule asks.
     void Sweep();

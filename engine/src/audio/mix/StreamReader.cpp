@@ -1,0 +1,75 @@
+#include "StreamReader.h"
+
+#include "FrameCurve.h"
+#include "SampleRing.h"
+
+#include <algorithm>
+
+namespace
+{
+    constexpr double kFramesReadAhead = 2.0; // by the curve between two frames
+}
+
+StreamReader::StreamReader(SampleRing& ring)
+    : Ring(&ring)
+{
+}
+
+bool StreamReader::IsMono() const
+{
+    return Ring->ChannelCount() == 1;
+}
+
+std::uint32_t StreamReader::SampleRate() const
+{
+    return Ring->SampleRate();
+}
+
+void StreamReader::BeginBlock(std::size_t frames, double step)
+{
+    Finished = Ring->IsFinished();
+    Ready = Ring->FramesReadable();
+    const double ahead = static_cast<double>(Ready) - Position;
+    // Always leaves enough for the fade that a later block may have to begin with.
+    const double needed = static_cast<double>(frames + kFadeFrames) * step + kFramesReadAhead;
+    const double enoughToGoOn = needed + Ring->SampleRate() / 4.0;
+    if (Finished || ahead >= enoughToGoOn)
+        StarveFade.SetTarget(1.0f, kFadeFrames);
+    else if (ahead < needed)
+        StarveFade.SetTarget(0.0f, kFadeFrames);
+}
+
+void StreamReader::EndBlock()
+{
+    // The curve looks one frame back.
+    Ring->GiveBackBefore(static_cast<std::int64_t>(Position) - 1);
+}
+
+StereoSample StreamReader::Take(double step)
+{
+    if (StarveFade.IsSettledAtZero())
+        return {};
+    const StereoSample sample =
+        SampleAt(Position, IsMono(), [this](auto frame, float fraction, auto channel) { return Between(frame, fraction, channel); });
+    const float supply = StarveFade.Take();
+    Skip(step);
+    return { .Left = sample.Left * supply, .Right = sample.Right * supply };
+}
+
+void StreamReader::Skip(double step)
+{
+    Position = std::min(Position + step, static_cast<double>(Ready));
+}
+
+float StreamReader::At(std::int64_t frame, std::uint32_t channel) const
+{
+    return frame >= 0 && frame < Ready ? Ring->At(frame, channel) : 0.0f;
+}
+
+float StreamReader::Between(std::int64_t frame, float fraction, std::uint32_t channel) const
+{
+    if (fraction == 0.0f)
+        return At(frame, channel);
+    return CurveAt({ At(frame - 1, channel), At(frame, channel), At(frame + 1, channel), At(frame + 2, channel) },
+                   fraction);
+}

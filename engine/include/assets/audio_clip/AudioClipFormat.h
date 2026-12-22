@@ -7,13 +7,8 @@
 //
 // The cooked runtime format for resident audio clips: a fixed header
 // followed by interleaved Sint16 PCM, little-endian. Decode happens at cook
-// (WAV/OGG → PCM); the runtime parse is a validated copy, which is what
-// makes the audio stage half pure and task-thread-safe.
-//
-// This container carries *clips* — fully resident, decode-once SFX.
-// Streamed music is a different contract entirely and gets its own format
-// when the audio plan exists (Decision F); do not grow this header toward
-// streaming.
+// (WAV → PCM); the runtime parse is a validated copy. An OGG is not one of
+// these: it stays compressed (docs/audio/music.md).
 //=============================================================================
 
 inline constexpr char kSclipMagic[4] = { 'S', 'C', 'L', 'P' };

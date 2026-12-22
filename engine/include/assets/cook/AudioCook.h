@@ -6,21 +6,18 @@
 // Audio cook (docs/assets/pipeline.md, Decisions B, F). Dev-only — compiled
 // under SENCHA_ENABLE_COOK, never shipped.
 //
-// WAV and OGG sources decode to Sint16 interleaved PCM at cook and emit a
-// .sclip container; the runtime never decodes source formats for cooked
-// content. OGG decode is stb_vorbis (cook-only dependency, the stb
-// precedent); WAV decode shares LoadAudioClipFromWavBytes with the loose-
-// bytes runtime fallback. No resampling: the clip keeps the source's rate
-// and the mixer converts it as it plays.
+// A WAV cooks to samples, in a .sclip container. An OGG stays as it is, about a
+// tenth of the size, and cooks to two assets: "asset://.../theme.ogg", which is
+// decoded when it loads, and "asset://.../theme.ogg#compressed", which music
+// decodes as it plays (docs/audio/music.md). No resampling: the mixer converts a
+// recording as it plays.
 //=============================================================================
 
 //=============================================================================
-// AudioClipImporter — .wav/.ogg → cooked .sclip.
+// AudioClipImporter
 //
-// The artifact keeps the source's virtual path ("asset://.../boop.wav"
-// serves cooked .sclip bytes): authored references never churn when the
-// cooked format evolves. The physical artifact lives at
-// ".cooked/<source-path>.sclip".
+// The first asset keeps the source's virtual path, so authored references never
+// churn when the cooked format evolves.
 //=============================================================================
 class AudioClipImporter final : public IAssetImporter
 {

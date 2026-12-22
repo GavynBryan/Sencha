@@ -244,8 +244,6 @@
 34	editor/ui_preview/src/authoring/UiPreviewModel.cpp	UiPreviewModel::Parse
 16	editor/ui_preview/src/authoring/UiPreviewModel.cpp	ValueFromJson
 23	engine/include/anim/AnimPlayback.h	ForEachAnimMark
-17	engine/include/core/assets/AssetRef.h	AssetTypeFromString
-19	engine/include/core/assets/AssetRef.h	AssetTypeToString
 20	engine/include/core/composition/Composition.h	CompositionDetail::Composer::Merge
 33	engine/include/core/composition/CompositionPatch.h	PatchFrom
 21	engine/include/core/metadata/RuntimeSchema.h	RuntimeSchemaDetail::Collector::Field

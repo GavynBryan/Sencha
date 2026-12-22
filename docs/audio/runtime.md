@@ -13,7 +13,7 @@ distance, is in [sound-definitions.md](sound-definitions.md).
 | `audio.play` verb, `audio.loop` lease | content: an ability, a response, a cue | `audio/AudioVerbs.h` |
 | `SoundPlayer::Play` | code | `audio/SoundPlayer.h` |
 
-All three name a sound definition, and end in `AudioService`. It belongs to `Engine` (`Engine::Audio()`), is used from the main
+All three name a sound definition, and end in `AudioService`. Music is a track instead, which something wants ([music.md](music.md)). It belongs to `Engine` (`Engine::Audio()`), is used from the main
 thread only, and plays nothing when there is no device. The buses are there either way.
 
 ## Buses
@@ -90,9 +90,9 @@ end; a stereo clip in the middle plays as it is.
 
 ## Clips
 
-A clip is uncompressed samples (`AudioClip`), cooked from WAV or OGG into `.sclip`, and held by
-`AudioClipCache`. A loaded sound definition holds its clips. Clips of any sample rate play correctly. A sound shares its clip, so a clip the
+A clip is uncompressed samples (`AudioClip`), held by `AudioClipCache`. A WAV is cooked to samples (`.sclip`). An OGG
+stays compressed on disk and is decoded when it loads. A loaded sound definition holds its clips. Clips of any sample rate play correctly. A sound shares its clip, so a clip the
 cache has let go of lives until the sound using it has faded.
 
 A process with nothing to present holds no clips and opens no device: a dedicated server has no
-`AudioClipCache` and no `SoundPlayer`, `AssetSystem::HasStore` says so, and scenes naming sounds load without them.
+`AudioClipCache`, no `CompressedClipCache`, no `SoundPlayer` and no `MusicPlayer`, `AssetSystem::HasStore` says so, and scenes naming sounds load without them.
