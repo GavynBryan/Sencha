@@ -101,11 +101,12 @@ public:
     SENCHA_LABEL("Remove item")
     SENCHA_CATEGORY("Inventory")
     SENCHA_REFUSES("not_authority,missing,withheld")
-    SENCHA_DESCRIPTION("Takes units of an entry out of the World; an entry left with none goes.")
+    SENCHA_DESCRIPTION("Takes units of an entry out of the World; an entry left with none goes, and what wore it "
+                       "lets it go as it does a spent one.")
     VerbRefusal<InventoryRefusal> Remove(
         const VerbInvocation& invocation,
         SENCHA_TARGET("entry", ItemEntry) SENCHA_LABEL("Entry") SENCHA_DESCRIPTION("What is removed.") EntityId entry,
-        SENCHA_ARG("count") SENCHA_LABEL("Count") SENCHA_DESCRIPTION("How many units; zero removes all of it.")
+        SENCHA_ARG("count") SENCHA_LABEL("Count") SENCHA_DESCRIPTION("How many units; zero, or more than the entry holds, removes all of it.")
             std::uint32_t count = 0,
         SENCHA_ARG("force") SENCHA_LABEL("Force")
             SENCHA_DESCRIPTION("What the World decides: no layer above can refuse it.")

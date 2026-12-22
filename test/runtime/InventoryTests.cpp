@@ -975,14 +975,22 @@ TEST_F(InventoryVocabularyTest, ARemoveTakesUnitsOutOfTheWorldAndAnEmptiedEntryG
               VerbAdmission::Accepted);
     EXPECT_EQ(CountIn(Hero, arrows), 7);
 
-    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Remove, { { "entry", entry } }), VerbAdmission::Accepted)
-        << "no count removes all of it";
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Remove, { { "entry", entry } }, { Count(99) }),
+              VerbAdmission::Accepted)
+        << "more than is held removes all of it";
     EXPECT_EQ(CountIn(Hero, arrows), 0);
     RunInventoryPass(Entities());
     EXPECT_FALSE(Entities().IsAlive(entry)) << "the emptied entry goes at the inventory pass";
     EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Remove, { { "entry", entry } }),
               VerbAdmission::UnresolvedReference)
         << "an entry that is gone is not there to name";
+
+    ASSERT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Give, { { "into", Hero } }, { Definition("asset://items/arrow.sdata"), Count(4) }),
+              VerbAdmission::Accepted);
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Remove, { { "entry", Held(Hero)[0] } }),
+              VerbAdmission::Accepted)
+        << "no count removes all of it";
+    EXPECT_EQ(CountIn(Hero, arrows), 0);
 }
 
 TEST_F(InventoryVocabularyTest, AGiveRefusesAnItemNobodyDeclaredAndCannotAuthorACountBelowOne)

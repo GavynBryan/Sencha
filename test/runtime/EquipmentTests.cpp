@@ -793,6 +793,26 @@ TEST_F(EquipmentTest, MovingAWornEntryUnequipsItUnlessItsWearerIsLocked)
     EXPECT_EQ(EffectsOn(), 0u);
 }
 
+// Removing what is worn goes through the same gate as moving it, and the
+// wearer lets go in the remove itself; more than is held takes all of it.
+TEST_F(EquipmentTest, RemovingAWornEntryUnequipsItUnlessItsWearerIsLocked)
+{
+    const EntityId ring = Give(RingItem);
+    ASSERT_EQ(Gear().Equip(Hero, ring).Refusal, EquipmentRefusal::None);
+    Inventory inventory(Entities(), FixedSimTime{});
+
+    Entities().TryGet<GameplayTagContainer>(Hero)->Grant(Attacking);
+    EXPECT_EQ(inventory.Remove(ring, 0).Refusal, InventoryRefusal::Withheld);
+    EXPECT_EQ(State().Count, 1u);
+    EXPECT_EQ(Entities().TryGet<ItemEntry>(ring)->Count, 1u);
+    Entities().TryGet<GameplayTagContainer>(Hero)->Revoke(Attacking);
+
+    ASSERT_EQ(inventory.Remove(ring, 5).Refusal, InventoryRefusal::None);
+    EXPECT_EQ(Entities().TryGet<ItemEntry>(ring)->Count, 0u) << "more than is held takes all of it";
+    EXPECT_EQ(State().Count, 0u) << "unequipped in the remove itself";
+    EXPECT_EQ(EffectsOn(), 0u);
+}
+
 TEST_F(EquipmentTest, ASpentSourceReleasesOrHoldsAsItsSlotSays)
 {
     const EntityId ring = Give(RingItem);

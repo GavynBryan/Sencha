@@ -329,8 +329,10 @@ InventoryResult Inventory::Remove(EntityId entry, std::uint32_t count, ItemChang
         return Refused(InventoryRefusal::Missing);
     if (change == ItemChangeClass::Requested && !AdmitsMove(world, entry))
         return Refused(InventoryRefusal::Withheld);
+    const EntityId formerHolder = ItemHolder(world, entry);
     const std::uint32_t units = count == 0 ? held->Count : std::min(count, held->Count);
     SetItemCount(world, entry, held->Count - units);
+    TellMoved(world, entry, formerHolder);
     return { .Refusal = InventoryRefusal::None, .Entry = entry };
 }
 
