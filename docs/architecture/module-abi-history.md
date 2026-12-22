@@ -3511,6 +3511,14 @@ save or wire format changes.
 
 ## v172
 
+**A sound has a start and an end.** A `SoundVariation` gains `start` and `end` clips, and `SoundDefinition` gains
+`actor_time`; all three may be left out, so sounds already written read as before. `PlayParams` gains `Start` and `End`.
+`AudioService` and `SoundPlayer` gain `LetGo`, which plays the end clip, or fades out without one. Ending an `audio.loop`
+lease and turning off an `AudioSource` now let go of the sound where they stopped it. `AudioService::SetGainAndPan` is
+`SetGainPanAndPitch`. No save, scene, wire or cooked format changes.
+
+## v173
+
 **A stage is handed the whole asset catalog.** `IAssetStager::LoadStaged` takes a `const AssetCatalog&` in place of
 `AssetPathsById`, which is gone; `AssetRegistry`, `AssetSystem` and `DataDocumentStore` give one by `CatalogSnapshot()`
 in place of `PathsById()`. `core/assets/AssetRecord.h`, `core/assets/AssetCatalog.h` and `assets/data/DataSourceScope.h` are new.

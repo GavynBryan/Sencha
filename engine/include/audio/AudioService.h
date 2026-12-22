@@ -19,6 +19,9 @@ struct PlayParams
     std::uint8_t     Priority = 0;     // higher is kept when there is not room for all
     bool             Looping = false;
     VoiceId          Replaces{};       // stops once this has a voice, and not if it gets none
+    // Heard before and after the clip, as one recording. Of its sample rate and channels.
+    std::shared_ptr<const AudioClip> Start{};
+    std::shared_ptr<const AudioClip> End{};
 };
 
 // Plays clips on named buses. Each bus has a volume, a mute and a limit on how many
@@ -44,9 +47,9 @@ public:
 
     // -- Playback -------------------------------------------------------------
 
-    // Starts `clip` on the bus in `params`, and shares it until the sound is over. An
+    // Starts `clip` on the bus in `params`, and shares its clips until the sound is over. An
     // invalid id when there is no device, the bus is full and refuses, too many of its
-    // sounds are still fading, or the clip or bus is no good. `clipId` is for the log.
+    // sounds are still fading, or a clip or the bus is no good. `clipId` is for the log.
     [[nodiscard]] VoiceId Play(AudioClipKey clipId, std::shared_ptr<const AudioClip> clip,
                                const PlayParams& params = {});
 
@@ -54,15 +57,19 @@ public:
     // id that is not playing.
     void Stop(VoiceId voice);
 
+    // Lets go of a sound: its end clip starts in the next block mixed and the id lasts as
+    // long as that does. With no end clip this is Stop. No-op for an id that is not playing.
+    void LetGo(VoiceId voice);
+
     // Pause the voice. No-op if the voice is not currently Playing.
     void Pause(VoiceId voice);
 
     // Resume a paused voice. No-op if the voice is not currently Paused.
     void Resume(VoiceId voice);
 
-    // For a sound that moves, or whose listener does. Heard by the next Tick. No-op for an
-    // id that is not playing.
-    void SetGainAndPan(VoiceId voice, float gain, float pan);
+    // For a sound that moves, or whose listener does, or whose time runs at another speed.
+    // Heard by the next Tick. No-op for an id that is not playing.
+    void SetGainPanAndPitch(VoiceId voice, float gain, float pan, float pitch);
 
     // -- Bus controls ---------------------------------------------------------
 
@@ -93,7 +100,7 @@ public:
     [[nodiscard]] bool       IsPlaying(VoiceId voice) const;
     [[nodiscard]] bool       IsPaused(VoiceId voice)  const;
     [[nodiscard]] VoiceState GetState(VoiceId voice)  const;
-    // False for one playing silently: too quiet, muted, paused or crowded out.
+    // False for one playing silently: too quiet, muted, paused, at pitch 0 or crowded out.
     [[nodiscard]] bool       IsHeard(VoiceId voice)   const;
 
 private:

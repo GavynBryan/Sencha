@@ -57,7 +57,7 @@ void CaptionPlayback(CaptionRuntime& captions, const SoundPlayer* sounds, bool n
         caption.CaptionedVoice = source.Voice;
         return;
     }
-    const bool playbackFailed = source.Started || (noAudio && source.PlayOnActive);
+    const bool playbackFailed = source.PlayOnActive && (source.Started || noAudio);
     if (!playbackFailed || caption.CaptionAttempted)
         return;
     caption.CaptionAttempted = true;

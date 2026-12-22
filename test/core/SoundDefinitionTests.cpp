@@ -29,6 +29,17 @@ SoundDefinition Weighted(std::initializer_list<float> weights)
 }
 } // namespace
 
+TEST(SoundDefinition, ItsStartAndEndLoadWithItsClip)
+{
+    SoundDefinition sound;
+    std::string error;
+    std::vector<AssetRef> clips;
+    ASSERT_TRUE(ReadDataType(*JsonParse(R"({ "variations": [ { "start": "asset://audio/a.wav",
+        "clip": "asset://audio/b.wav", "end": "asset://audio/c.wav" } ] })"), sound, error, &clips))
+        << error;
+    EXPECT_EQ(clips.size(), 3u);
+}
+
 TEST(SoundDefinition, AClipAloneIsASound)
 {
     SoundDefinition sound;
