@@ -6,6 +6,7 @@
 
 #include <core/handle/HandlePool.h>
 #include <core/logging/RepeatedFailureLog.h>
+#include <math/FiniteOr.h>
 
 #include <algorithm>
 #include <optional>
@@ -76,34 +77,30 @@ struct AudioService::State
         return static_cast<std::uint32_t>(found - Buses.begin());
     }
 
-    // How loud it would be if it is heard.
-    [[nodiscard]] float LoudnessOf(const PlayingSound& sound) const
+    [[nodiscard]] float GainIfHeard(const PlayingSound& sound) const
     {
         const AudioBus& bus = Buses[sound.Bus];
-        return bus.Muted || sound.Paused ? 0.0f : sound.Gain * bus.Volume * MasterVolume;
+        return bus.Muted || sound.Paused ? 0.0f : FiniteOr(sound.Gain * bus.Volume * MasterVolume, 0.0f);
     }
 
     [[nodiscard]] VoiceSettings SettingsFor(const PlayingSound& sound) const
     {
-        return { .Gain = sound.Heard ? LoudnessOf(sound) : 0.0f, .Pan = sound.Pan, .Pitch = sound.Pitch };
+        return { .Gain = sound.Heard ? GainIfHeard(sound) : 0.0f, .Pan = sound.Pan, .Pitch = sound.Pitch };
     }
 
-    void ChooseHeard()
+    // Chooses which sounds are heard, and tells the mixer.
+    void UpdateMix()
     {
         Bids.clear();
         Sounds.ForEach([&](VoiceId, const PlayingSound& sound) {
-            Bids.push_back({ .Priority = sound.Priority, .Loudness = LoudnessOf(sound), .Heard = sound.Heard });
+            Bids.push_back({ .Priority = sound.Priority, .Loudness = GainIfHeard(sound), .Heard = sound.Heard });
         });
-        CrowdedOut = Scheduler.Choose(Bids);
+        CrowdedOutCount = Scheduler.Choose(Bids);
         auto bid = Bids.cbegin();
-        Sounds.ForEach([&](VoiceId, PlayingSound& sound) { sound.Heard = (bid++)->Heard; });
-    }
-
-    // After anything that changes how loud a sound is, or how many there are.
-    void UpdateMix()
-    {
-        ChooseHeard();
-        Sounds.ForEach([&](VoiceId, const PlayingSound& sound) { Mixer.Set(sound.MixerVoice, SettingsFor(sound)); });
+        Sounds.ForEach([&](VoiceId, PlayingSound& sound) {
+            sound.Heard = (bid++)->Heard;
+            Mixer.Set(sound.MixerVoice, SettingsFor(sound));
+        });
     }
 
     void Stop(VoiceId id)
@@ -143,24 +140,24 @@ struct AudioService::State
     [[nodiscard]] std::optional<VoiceId> SoundToReplaceOn(std::uint32_t bus, std::uint8_t priority)
     {
         std::uint32_t playing = 0;
-        VoiceId replaced;
-        std::pair<std::uint8_t, std::uint64_t> first;
+        const PlayingSound* least = nullptr;
+        VoiceId leastId;
         Sounds.ForEach([&](VoiceId id, const PlayingSound& sound) {
             if (sound.Bus != bus)
                 return;
             ++playing;
-            const std::pair goes{ sound.Priority, sound.StartOrder };
-            if (!replaced.IsValid() || goes < first)
+            if (least == nullptr
+                || std::pair(sound.Priority, sound.StartOrder) < std::pair(least->Priority, least->StartOrder))
             {
-                replaced = id;
-                first = goes;
+                least = &sound;
+                leastId = id;
             }
         });
         if (playing < Buses[bus].MaxVoices)
             return VoiceId{};
-        if (Buses[bus].StealPolicy != VoiceStealPolicy::StealOldest || first.first > priority)
+        if (Buses[bus].StealPolicy != VoiceStealPolicy::StealOldest || least->Priority > priority)
             return std::nullopt;
-        return replaced;
+        return leastId;
     }
 
     // Each bus has voices of its own, so a burst on one never silences another.
@@ -177,7 +174,7 @@ struct AudioService::State
     float MasterVolume = 1.0f;
     VoiceScheduler Scheduler{ kMostSoundsHeard };
     std::vector<VoiceBid> Bids;
-    std::uint32_t CrowdedOut = 0;
+    std::uint32_t CrowdedOutCount = 0;
     RepeatedFailureLog OutOfVoices;
     RepeatedFailureLog BadClips;
     RepeatedFailureLog UnknownBuses;
@@ -242,7 +239,7 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
                                                           .Pitch = params.Pitch,
                                                           .Priority = params.Priority,
                                                           .StartOrder = Impl->NextStartOrder++ });
-    Impl->ChooseHeard();
+    Impl->UpdateMix();
     // At its own level from the first sample: gliding up to it would soften every shot.
     Impl->Mixer.Start(*voice, std::move(clip), params.Looping, Impl->SettingsFor(*Impl->Sounds.Find(id)));
     return id;
@@ -320,7 +317,7 @@ void AudioService::Tick()
     Impl->ForgetEnded();
     Impl->UpdateMix();
     Impl->Mixer.ReleaseFinishedClips();
-    const RepeatedFailureLog::Report crowding = Impl->Crowding.EndPeriod(Impl->CrowdedOut);
+    const RepeatedFailureLog::Report crowding = Impl->Crowding.EndPeriod(Impl->CrowdedOutCount);
     if (crowding.Started)
         Impl->Log.Info("more than {} sounds at once: the least important are silent", kMostSoundsHeard);
     if (crowding.Ended)

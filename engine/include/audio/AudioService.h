@@ -59,7 +59,7 @@ public:
     // Resume a paused voice. No-op if the voice is not currently Paused.
     void Resume(VoiceId voice);
 
-    // For a sound that moves, or whose listener does. Heard from the next Tick. No-op for an
+    // For a sound that moves, or whose listener does. Heard by the next Tick. No-op for an
     // id that is not playing.
     void SetGainAndPan(VoiceId voice, float gain, float pan);
 
@@ -92,7 +92,7 @@ public:
     [[nodiscard]] bool       IsPlaying(VoiceId voice) const;
     [[nodiscard]] bool       IsPaused(VoiceId voice)  const;
     [[nodiscard]] VoiceState GetState(VoiceId voice)  const;
-    // False for one playing silently: too quiet, muted, or crowded out.
+    // False for one playing silently: too quiet, muted, paused or crowded out.
     [[nodiscard]] bool       IsHeard(VoiceId voice)   const;
 
 private:

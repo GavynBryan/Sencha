@@ -67,6 +67,8 @@ sample was worked out from its neighbours:
 | 64 | 0.44 ms | 0.80 ms | 1.18 ms |
 | 64, filtered | 0.56 ms | 0.95 ms | 1.50 ms |
 
+256 sounds playing with none heard took 0.07 ms, and with 64 heard (mono, unfiltered) 0.52 ms.
+
 ## Two threads
 
 The device asks for sound on a thread of the driver's own, whenever it needs some. Mixing there

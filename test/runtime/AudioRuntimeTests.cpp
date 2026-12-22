@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -394,6 +395,10 @@ TEST(AudioServiceVoices, PastTheLimitTheLeastImportantPlaysUnheardUntilThereIsRo
     audio.SetGainAndPan(loud.front(), 0.0f, 0.0f);
     audio.Tick();
     EXPECT_TRUE(audio.IsHeard(quiet)) << "one moved out of earshot";
+
+    audio.SetGainAndPan(loud.back(), std::numeric_limits<float>::infinity(), 0.0f);
+    audio.Tick();
+    EXPECT_FALSE(audio.IsHeard(loud.back())) << "the mixer plays such a gain as silence, so it takes no place";
 }
 
 TEST(AudioServiceVoices, APausedOrMutedSoundTakesNoPlaceAmongTheHeard)

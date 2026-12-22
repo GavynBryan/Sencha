@@ -30,9 +30,9 @@ which is the game's mix.
 
 ## When too much plays at once
 
-At most 64 sounds are mixed (`AudioService::kMostSoundsHeard`). Past that, the least important go
+At most 64 sounds are heard at once (`AudioService::kMostSoundsHeard`), besides those fading out. Past that, the least important go
 silent: lowest priority first, then quietest. A silent sound keeps its place in time, and is heard
-again from where it would have been as soon as there is room. A sound below a thousandth of full
+again from where it would have been at the first `Tick` with room. A sound below a thousandth of full
 level, muted or paused takes none of the 64, whatever its priority.
 
 A sound already being heard counts as a quarter louder than it is, so two of nearly the same
@@ -40,8 +40,7 @@ loudness do not swap every frame. The log says when sounds start being crowded o
 stop. `IsHeard` answers for one sound.
 
 How many may play at all is the sum of the buses' limits. Silent ones are
-nearly free: 256 of them added about 0.01 ms to each 10.7 ms of sound on the owner's desktop. A bus
-can allow far more than will be heard.
+nearly free ([mixer.md](mixer.md), "Cost"), so a bus can allow far more than will be heard.
 
 ## Sources in a scene
 
