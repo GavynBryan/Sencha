@@ -727,13 +727,22 @@ do the work and delete the entry.
 - **Impact:** an agent whose profile swims does not reach a place on the bottom of a pool.
 - **Trigger:** the first agent that has to dive.
 
+## Kinds of sound read from content
+
+- **What:** content can say what kind a sound is (`perception.stimulus`) but cannot ask
+  what kind was heard; a game reads `Observation::Kind` in C++. The debug overlay does not
+  show it either.
+- **Where:** `perception/PerceptionVocabulary.h` and `PerceptionPanel.cpp`.
+- **Impact:** a reaction to a kind of sound takes code.
+- **Trigger:** the first authored reaction to a kind of sound.
+
 ## Queries kept per world by hand
 
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
-- **Where:** `HitRegionResolver`, `SightScan`, `HearingScan`, `ObservationMemorySystem`,
+- **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`,
   `DecisionAgentSystem`, `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
-- **Impact:** the same few lines in seven places.
+- **Impact:** the same few lines in six places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents

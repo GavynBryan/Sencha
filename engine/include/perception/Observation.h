@@ -20,6 +20,8 @@ struct Observation
     std::uint64_t Tick = 0;
     // In [0, 1].
     float Confidence = 1.0f;
+    // The stimulus's Kind; invalid for sight, and for a sound of no stated kind.
+    GameplayTagId Kind{};
 };
 
 // Whether a missing observation means anything. Only a Complete scan proves
