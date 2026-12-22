@@ -1,60 +1,78 @@
 #include <audio/AudioSystem.h>
 
 #include <app/GameContexts.h>
-#include <audio/AudioClipCache.h>
 #include <audio/AudioService.h>
 #include <audio/AudioSourceComponent.h>
 #include <audio/AudioSourceRuntime.h>
-#include <core/identity/Id.h>
+#include <audio/SoundPlayer.h>
+#include <camera/PresentedFrame.h>
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 
-#include <memory>
 #include <unordered_set>
 #include <utility>
 
+namespace
+{
+// Starts or stops what the source asks for. True when it is left playing.
+bool KeepPlaying(SoundPlayer& sounds, const World& world, EntityId entity, AudioSourceComponent& source)
+{
+    const bool live = sounds.IsPlaying(source.Voice);
+    if (!source.PlayOnActive)
+    {
+        if (live)
+        {
+            sounds.Stop(source.Voice);
+            source.Voice = {};
+        }
+        return false;
+    }
+    if (live)
+        return true;
+    if (!source.Looping && source.Started)
+        return false;
+
+    source.Voice = {};
+    if (!source.Sound.IsValid())
+        return false;
+    source.Voice = sounds.Play(
+        world, source.Sound, { .Gain = source.Gain, .Looping = source.Looping, .Target = entity });
+    source.Started = true;
+    return source.Voice.IsValid();
+}
+} // namespace
+
 void AudioSystem::Audio(AudioContext& ctx)
 {
-    Update(AudioBackend, ctx.Entities, ctx.Partitions);
+    Update(AudioBackend, ctx.Entities, ctx.Partitions, ctx.Presentation.Alpha, ctx.WallDeltaSeconds);
 }
 
 void AudioSystem::Update(
     AudioService* audio,
     World& world,
-    const StoragePartitionSet& partitions)
+    const StoragePartitionSet& partitions,
+    double presentationAlpha,
+    double wallSeconds)
 {
     if (audio == nullptr || !audio->IsValid())
         return;
 
-    audio->Tick();
-
-    std::unordered_set<std::uint16_t> active;
-    active.reserve(partitions.Size());
-    for (StoragePartitionId partition : partitions.Members())
-        active.insert(partition.Value);
-
-    for (auto it = PlayingByPartition.begin();
-         it != PlayingByPartition.end();)
+    const AudioSourceRuntime* runtime = world.TryGetResource<AudioSourceRuntime>();
+    SoundPlayer* sounds = runtime != nullptr ? runtime->Sounds : nullptr;
+    if (sounds != nullptr)
     {
-        if (active.contains(it->first))
-        {
-            ++it;
-            continue;
-        }
-
-        for (VoiceId voice : it->second)
-            audio->Stop(voice);
-        it = PlayingByPartition.erase(it);
+        // What is heard agrees with what is drawn, through a link included.
+        const PresentedFrame* frame = TryPresentedFrame(world);
+        sounds->Update(world, frame != nullptr && frame->Valid ? &frame->View.Pose : nullptr, presentationAlpha,
+                       wallSeconds);
     }
-
-    if (!world.IsRegistered<AudioSourceComponent>())
+    audio->Tick();
+    if (sounds == nullptr)
         return;
 
-    AudioSourceRuntime* runtime =
-        world.TryGetResource<AudioSourceRuntime>();
-    AudioClipCache* clips = runtime != nullptr ? runtime->Clips : nullptr;
-    if (clips == nullptr)
+    SilenceDormant(*sounds, partitions);
+    if (!world.IsRegistered<AudioSourceComponent>())
         return;
 
     for (StoragePartitionId partition : partitions.Members())
@@ -66,59 +84,25 @@ void AudioSystem::Update(
         std::vector<VoiceId>& playing =
             PlayingByPartition[view.Partition().Value];
         auto sources = view.template Write<AudioSourceComponent>();
-
         for (std::uint32_t i = 0; i < view.Count(); ++i)
-        {
-            AudioSourceComponent& source = sources[i];
-            const bool live =
-                audio->IsPlaying(source.Voice)
-                || audio->IsPaused(source.Voice);
+            if (KeepPlaying(*sounds, world, view.Entity(i), sources[i]))
+                playing.push_back(sources[i].Voice);
+    });
+}
 
-            if (!source.PlayOnActive)
-            {
-                if (live)
-                {
-                    audio->Stop(source.Voice);
-                    source.Voice = {};
-                }
-                continue;
-            }
+void AudioSystem::SilenceDormant(SoundPlayer& sounds, const StoragePartitionSet& partitions)
+{
+    std::unordered_set<std::uint16_t> active;
+    active.reserve(partitions.Size());
+    for (StoragePartitionId partition : partitions.Members())
+        active.insert(partition.Value);
 
-            if (source.Looping)
-            {
-                if (!live)
-                    source.Voice = {};
-            }
-            else if (source.Started)
-            {
-                if (source.Voice.IsValid() && live)
-                    playing.push_back(source.Voice);
-                continue;
-            }
-
-            if (source.Voice.IsValid() && live)
-            {
-                playing.push_back(source.Voice);
-                continue;
-            }
-
-            std::shared_ptr<const AudioClip> clip = clips->Share(source.Clip);
-            if (clip == nullptr)
-                continue;
-
-            PlayParams params;
-            params.Bus = source.Bus.View();
-            params.Gain = source.Gain;
-            params.Pan = source.Pan;
-            params.Looping = source.Looping;
-
-            source.Voice = audio->Play(
-                AudioClipKey{ SlotIndex(source.Clip) },
-                std::move(clip),
-                params);
-            source.Started = true;
-            if (source.Voice.IsValid())
-                playing.push_back(source.Voice);
-        }
+    std::erase_if(PlayingByPartition, [&](const auto& entry)
+    {
+        if (active.contains(entry.first))
+            return false;
+        for (VoiceId voice : entry.second)
+            sounds.Stop(voice);
+        return true;
     });
 }

@@ -2,7 +2,8 @@
 
 How a scene, content or code makes a sound, and who owns what. The arithmetic is in
 [mixer.md](mixer.md), captions in [captions-and-dialogue.md](captions-and-dialogue.md), and what
-is still to come in [the audio plan](../plans/audio.md).
+is still to come in [the audio plan](../plans/audio.md). What a sound is, and how it fades with
+distance, is in [sound-definitions.md](sound-definitions.md).
 
 ## Three ways to play one
 
@@ -10,9 +11,9 @@ is still to come in [the audio plan](../plans/audio.md).
 | --- | --- | --- |
 | `AudioSource` component | something in a room that hums, drips or plays once | `audio/AudioSourceComponent.h` |
 | `audio.play` verb, `audio.loop` lease | content: an ability, a response, a cue | `audio/AudioVerbs.h` |
-| `AudioService::Play` | code | `audio/AudioService.h` |
+| `SoundPlayer::Play` | code | `audio/SoundPlayer.h` |
 
-All three end in `AudioService`. It belongs to `Engine` (`Engine::Audio()`), is used from the main
+All three name a sound definition, and end in `AudioService`. It belongs to `Engine` (`Engine::Audio()`), is used from the main
 thread only, and plays nothing when there is no device. The buses are there either way.
 
 ## Buses
@@ -52,19 +53,19 @@ includes audio.
 | Active, looping | Plays while its zone is active. Leaving stops it, and returning starts it afresh. |
 | Active, not looping | Plays once in the component's life. Returning does not play it again. If its bus is full at that moment, it is not heard. |
 | `play_on_active` off | Silent until something turns it on. |
-| Names a bus that is not there | Silent. The log says so once, and how many were refused when it stops. |
+| Its sound names a bus that is not there | Silent. The log says so once, and how many were refused when it stops. |
+| Its sound has a falloff | Comes from where the entity is, and follows it. |
 
 A preloaded neighbour is silent because its zone is not active yet, not because of a check.
 
-`pan` places a source left or right by hand. A mono clip in the middle plays at 0.71 of its level on
-each side, so it is as loud there as at either end; a stereo clip in the middle plays as it is.
-Nothing works out a direction or a distance yet.
+A mono clip in the middle plays at 0.71 of its level on each side, so it is as loud there as at either
+end; a stereo clip in the middle plays as it is.
 
 ## Clips
 
 A clip is uncompressed samples (`AudioClip`), cooked from WAV or OGG into `.sclip`, and held by
-`AudioClipCache`. Clips of any sample rate play correctly. A sound shares its clip, so a clip the
+`AudioClipCache`. A loaded sound definition holds its clips. Clips of any sample rate play correctly. A sound shares its clip, so a clip the
 cache has let go of lives until the sound using it has faded.
 
 A process with nothing to present holds no clips and opens no device: a dedicated server has no
-`AudioClipCache`, `AssetSystem::HasStore` says so, and scenes naming clips load without them.
+`AudioClipCache` and no `SoundPlayer`, `AssetSystem::HasStore` says so, and scenes naming sounds load without them.

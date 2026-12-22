@@ -1,13 +1,13 @@
+#include "SoundTestContent.h"
+
 #include <gtest/gtest.h>
 
 #include <audio/AudioCaptionComponent.h>
-#include <audio/AudioClipCache.h>
-#include <audio/AudioService.h>
 #include <audio/AudioSourceComponent.h>
-#include <audio/AudioSourceRuntime.h>
 #include <audio/AudioSystem.h>
 #include <audio/CaptionRuntime.h>
 #include <audio/CaptionSystem.h>
+#include <camera/PresentedFrame.h>
 #include <core/config/CaptionConfig.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
@@ -17,8 +17,7 @@
 #include <world/registry/Registry.h>
 #include <world/serialization/SceneFieldCodec.h>
 #include <world/serialization/SceneSerializer.h>
-
-#include <SDL3/SDL_hints.h>
+#include <world/transform/TransformComponents.h>
 
 #include <memory>
 #include <string_view>
@@ -30,26 +29,6 @@
 
 namespace
 {
-    AudioClip MakeClip(uint32_t frames = 22050)
-    {
-        AudioClip clip;
-        clip.SampleRate = 22050;
-        clip.ChannelCount = 1;
-        clip.Samples.assign(frames, 1000);
-        return clip;
-    }
-
-    EngineAudioConfig SfxConfig(uint8_t maxVoices = 4)
-    {
-        EngineAudioConfig config;
-        EngineAudioBusConfig sfx;
-        sfx.Name = "Sfx";
-        sfx.MaxVoices = maxVoices;
-        sfx.StealPolicy = VoiceStealPolicy::Reject;
-        config.Buses.push_back(sfx);
-        return config;
-    }
-
     EngineCaptionConfig GateChannels()
     {
         EngineCaptionConfig config;
@@ -75,10 +54,9 @@ namespace
         return partitions;
     }
 
-    void SetupWorld(World& world, AudioClipCache* cache,
-                    AudioService* audio, CaptionRuntime* captions)
+    void SetupWorld(World& world, SoundTestContent& content, CaptionRuntime& captions)
     {
-        world.AddResource<AudioSourceRuntime>(cache, audio, captions);
+        content.Publish(world, &captions);
         world.RegisterComponent<AudioSourceComponent>();
         world.RegisterComponent<AudioCaptionComponent>();
     }
@@ -97,23 +75,21 @@ namespace
 
 TEST(CaptionSystemScene, ActiveZoneStartsSourceAndCaptionTogether)
 {
-    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-    LoggingProvider logging;
-    AudioService audio(logging, SfxConfig());
+    SoundTestContent content;
+    AudioService& audio = content.Audio;
     if (!audio.IsValid())
         GTEST_SKIP() << "no audio backend";
 
-    CaptionRuntime captions(logging, GateChannels());
+    CaptionRuntime captions(content.Logging, GateChannels());
     captions.SetSettings(Everything());
-    AudioClipCache cache(logging);
-    AudioClipHandle clip = cache.Register("asset://audio/hum.wav", MakeClip());
+    const DataAssetHandle sound = content.AddTone("hum");
 
     World world;
-    SetupWorld(world, &cache, &audio, &captions);
+    SetupWorld(world, content, captions);
 
     EntityId entity = world.CreateEntity();
     world.AddComponent(entity, AudioSourceComponent{
-        .Clip = clip, .Bus = "Sfx", .Looping = true });
+        .Sound = sound, .Looping = true });
     world.AddComponent(entity, WorldCC("cc.hum"));
 
     AudioSystem audioSystem;
@@ -142,28 +118,26 @@ TEST(CaptionSystemScene, ActiveZoneStartsSourceAndCaptionTogether)
 
 TEST(CaptionSystemScene, DormancyRetiresCaptionAndLoopReentryRecaptions)
 {
-    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-    LoggingProvider logging;
-    AudioService audio(logging, SfxConfig());
+    SoundTestContent content;
+    AudioService& audio = content.Audio;
     if (!audio.IsValid())
         GTEST_SKIP() << "no audio backend";
 
-    CaptionRuntime captions(logging, GateChannels());
+    CaptionRuntime captions(content.Logging, GateChannels());
     captions.SetSettings(Everything());
-    AudioClipCache cache(logging);
-    AudioClipHandle clip = cache.Register("asset://audio/amb.wav", MakeClip());
+    const DataAssetHandle sound = content.AddTone("amb");
 
     World world;
-    SetupWorld(world, &cache, &audio, &captions);
+    SetupWorld(world, content, captions);
 
     EntityId loop = world.CreateEntity();
     world.AddComponent(loop, AudioSourceComponent{
-        .Clip = clip, .Bus = "Sfx", .Looping = true });
+        .Sound = sound, .Looping = true });
     world.AddComponent(loop, WorldCC("cc.loop"));
 
     EntityId oneShot = world.CreateEntity();
     world.AddComponent(oneShot, AudioSourceComponent{
-        .Clip = clip, .Bus = "Sfx", .Looping = false });
+        .Sound = sound, .Looping = false });
     world.AddComponent(oneShot, WorldCC("cc.oneshot"));
 
     AudioSystem audioSystem;
@@ -196,23 +170,21 @@ TEST(CaptionSystemScene, DormancyRetiresCaptionAndLoopReentryRecaptions)
 
 TEST(CaptionSystemScene, ComponentRemovalEndsCaption)
 {
-    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-    LoggingProvider logging;
-    AudioService audio(logging, SfxConfig());
+    SoundTestContent content;
+    AudioService& audio = content.Audio;
     if (!audio.IsValid())
         GTEST_SKIP() << "no audio backend";
 
-    CaptionRuntime captions(logging, GateChannels());
+    CaptionRuntime captions(content.Logging, GateChannels());
     captions.SetSettings(Everything());
-    AudioClipCache cache(logging);
-    AudioClipHandle clip = cache.Register("asset://audio/door.wav", MakeClip());
+    const DataAssetHandle sound = content.AddTone("door");
 
     World world;
-    SetupWorld(world, &cache, &audio, &captions);
+    SetupWorld(world, content, captions);
 
     EntityId entity = world.CreateEntity();
     world.AddComponent(entity, AudioSourceComponent{
-        .Clip = clip, .Bus = "Sfx", .Looping = true });
+        .Sound = sound, .Looping = true });
     world.AddComponent(entity, WorldCC("cc.door"));
 
     AudioSystem audioSystem;
@@ -232,11 +204,11 @@ TEST(CaptionSystemScene, ComponentRemovalEndsCaption)
 
 TEST(CaptionSystemScene, OrphanCaptionComponentIsInert)
 {
-    LoggingProvider logging;
-    CaptionRuntime captions(logging, GateChannels());
+    SoundTestContent content(SoundTestContent::NoDevice());
+    CaptionRuntime captions(content.Logging, GateChannels());
 
     World world;
-    SetupWorld(world, nullptr, nullptr, &captions);
+    SetupWorld(world, content, captions);
 
     EntityId entity = world.CreateEntity();
     world.AddComponent(entity, WorldCC("cc.orphan"));
@@ -250,23 +222,59 @@ TEST(CaptionSystemScene, OrphanCaptionComponentIsInert)
     EXPECT_TRUE(world.TryGet<AudioCaptionComponent>(entity)->WarnedOrphan);
 }
 
+TEST(CaptionSystemScene, ASoundTooFarAwayIsCaptionedOnceItIsInReach)
+{
+    SoundTestContent content;
+    AudioService& audio = content.Audio;
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+
+    CaptionRuntime captions(content.Logging, GateChannels());
+    captions.SetSettings(Everything());
+    const DataAssetHandle sound = content.AddTone("drip", R"(, "falloff": { "inner": 1, "outer": 10 })");
+
+    World world;
+    SetupWorld(world, content, captions);
+    world.RegisterComponent<WorldTransform>();
+    EntityId entity = world.CreateEntity();
+    world.AddComponent(entity, WorldTransform{ .Value = Transform3f::Identity() });
+    world.AddComponent(entity, AudioSourceComponent{ .Sound = sound, .Looping = true });
+    world.AddComponent(entity, WorldCC("cc.drip"));
+
+    AudioSystem audioSystem;
+    CaptionSystem captionSystem;
+    const StoragePartitionSet active = ActivePartitions();
+    const auto listenFrom = [&](float metres) {
+        PresentedFrame frame;
+        frame.Valid = true;
+        frame.View.Pose.Position = Vec3d(metres, 0.0f, 0.0f);
+        world.SetResource(frame);
+        audioSystem.Update(&audio, world, active);
+        captionSystem.Update(&captions, &audio, world, active, 0.016f);
+    };
+
+    listenFrom(100.0f);
+    EXPECT_EQ(captions.ActiveCount(), 0u);
+    audio.SetMasterVolume(0.0f);
+    listenFrom(5.0f);
+    EXPECT_EQ(captions.ActiveCount(), 1u) << "turned right down, it is still captioned";
+}
+
 // -- Decision C on the scene path -------------------------------------------------
 
 TEST(CaptionSystemDegrade, RejectedSceneSubtitleDegradesToTimedAndCCDrops)
 {
-    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-    LoggingProvider logging;
-    AudioService audio(logging, SfxConfig(1));
+    SoundTestContent content(SoundTestContent::Bus("Sfx", 1));
+    AudioService& audio = content.Audio;
     if (!audio.IsValid())
         GTEST_SKIP() << "no audio backend";
 
-    CaptionRuntime captions(logging, GateChannels());
+    CaptionRuntime captions(content.Logging, GateChannels());
     captions.SetSettings(Everything());
-    AudioClipCache cache(logging);
-    AudioClipHandle clip = cache.Register("asset://audio/line.wav", MakeClip());
+    const DataAssetHandle sound = content.AddTone("line");
 
     // Saturate the single Reject voice before the scene sources try.
-    const auto occupantClip = std::make_shared<const AudioClip>(MakeClip());
+    const auto occupantClip = std::make_shared<const AudioClip>(SoundTestContent::MakeClip());
     PlayParams params;
     params.Bus = "Sfx";
     params.Looping = true;
@@ -274,11 +282,11 @@ TEST(CaptionSystemDegrade, RejectedSceneSubtitleDegradesToTimedAndCCDrops)
     ASSERT_TRUE(occupant.IsValid());
 
     World world;
-    SetupWorld(world, &cache, &audio, &captions);
+    SetupWorld(world, content, captions);
 
     EntityId speech = world.CreateEntity();
     world.AddComponent(speech, AudioSourceComponent{
-        .Clip = clip, .Bus = "Sfx", .Looping = false });
+        .Sound = sound, .Looping = false });
     world.AddComponent(speech, AudioCaptionComponent{
         .Kind = CaptionKind::Subtitle,
         .Channel = "World",
@@ -288,7 +296,7 @@ TEST(CaptionSystemDegrade, RejectedSceneSubtitleDegradesToTimedAndCCDrops)
 
     EntityId slam = world.CreateEntity();
     world.AddComponent(slam, AudioSourceComponent{
-        .Clip = clip, .Bus = "Sfx", .Looping = false });
+        .Sound = sound, .Looping = false });
     world.AddComponent(slam, WorldCC("cc.rejected"));
 
     AudioSystem audioSystem;
@@ -312,17 +320,16 @@ TEST(CaptionSystemDegrade, RejectedSceneSubtitleDegradesToTimedAndCCDrops)
 
 TEST(CaptionSystemDegrade, NoAudioServiceStillSubtitlesActiveSources)
 {
-    LoggingProvider logging;
-    CaptionRuntime captions(logging, GateChannels());
-    AudioClipCache cache(logging);
-    AudioClipHandle clip = cache.Register("asset://audio/voice.wav", MakeClip());
+    SoundTestContent content(SoundTestContent::NoDevice());
+    CaptionRuntime captions(content.Logging, GateChannels());
+    const DataAssetHandle sound = content.AddTone("voice");
 
     World world;
-    SetupWorld(world, &cache, nullptr, &captions);
+    SetupWorld(world, content, captions);
 
     EntityId entity = world.CreateEntity();
     world.AddComponent(entity, AudioSourceComponent{
-        .Clip = clip, .Bus = "Sfx", .Looping = false });
+        .Sound = sound, .Looping = false });
     world.AddComponent(entity, AudioCaptionComponent{
         .Kind = CaptionKind::Subtitle,
         .Channel = "World",
@@ -421,23 +428,21 @@ TEST(CaptionSceneCodec, UnknownEnumStringFailsLoad)
 // ones; visible ordering is deterministic.
 TEST(CaptionGate, ThreeContextsRouteFilterAndOrderDeterministically)
 {
-    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-    LoggingProvider logging;
-    AudioService audio(logging, SfxConfig());
+    SoundTestContent content;
+    AudioService& audio = content.Audio;
     if (!audio.IsValid())
         GTEST_SKIP() << "no audio backend";
 
-    CaptionRuntime captions(logging, GateChannels());
+    CaptionRuntime captions(content.Logging, GateChannels());
     captions.SetSettings(Everything());
-    AudioClipCache cache(logging);
-    AudioClipHandle clip = cache.Register("asset://audio/world.wav", MakeClip());
+    const DataAssetHandle sound = content.AddTone("world");
 
     // World SFX: scene-authored closed caption in the active audio partition.
     World world;
-    SetupWorld(world, &cache, &audio, &captions);
+    SetupWorld(world, content, captions);
     EntityId door = world.CreateEntity();
     world.AddComponent(door, AudioSourceComponent{
-        .Clip = clip, .Bus = "Sfx", .Looping = true });
+        .Sound = sound, .Looping = true });
     world.AddComponent(door, WorldCC("cc.door.slam"));
 
     AudioSystem audioSystem;
@@ -448,7 +453,7 @@ TEST(CaptionGate, ThreeContextsRouteFilterAndOrderDeterministically)
 
     // Radio subtitle: imperative voice-bound caption on a game-defined
     // channel — channels-as-config end to end.
-    const auto radioClip = std::make_shared<const AudioClip>(MakeClip());
+    const auto radioClip = std::make_shared<const AudioClip>(SoundTestContent::MakeClip());
     PlayParams params;
     params.Bus = "Sfx";
     params.Looping = true;

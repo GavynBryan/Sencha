@@ -10,7 +10,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: presentation.
 
 - Emitters, `AudioSourceComponent` (`engine/include/audio/AudioSourceComponent.h:29`), and captions, `AudioCaptionComponent` (`engine/include/audio/AudioCaptionComponent.h:24`), in active zones.
 - Audio and caption settings from engine config; playback is turned off when no window is presented (`engine/src/app/Engine.cpp:187`).
-- Module dependencies: app, authored, core, ecs, world.
+- Sound definitions, `sound.definition` (`engine/include/audio/SoundDefinition.h`), and the view being drawn, `PresentedFrame`.
+- Module dependencies: app, assets, authored, camera, core, ecs, math, world.
 
 ## 3. Outputs
 
@@ -20,13 +21,15 @@ Snapshot `97ed48e4` (2026-10-30). Layer: presentation.
 ## 4. Central decisions
 
 - `AudioSystem::Update` (`engine/src/audio/AudioSystem.cpp:20`): starts, restarts and stops voices as sources enter, leave and return to active zones.
+- `SoundPlayer::Play` (`engine/src/audio/SoundPlayer.cpp`): picks a variation and applies the definition's limits. `SoundPlayer::Update` places every playing sound for the listener.
 - `CaptionSystem::Update` (`engine/src/audio/CaptionSystem.cpp:66`): starts, degrades and retires captions alongside their sources.
 - `CaptionRuntime::BeginInternal` (`engine/src/audio/CaptionRuntime.cpp:152`): admits, merges or trims a caption by priority and recency.
 
 ## 5. Invariants
 
 - A loop restarts across dormancy and a one-shot does not: `AudioSystemSweep.LoopRestartsAcrossDormancyAndOneShotDoesNot` (`test/runtime/AudioRuntimeTests.cpp`).
-- Removal stops the voice before releasing the sole clip reference: `AudioSourceLifetime.RemoveStopsVoiceBeforeReleasingSoleClipReference` (`test/runtime/AudioRuntimeTests.cpp`).
+- Removal stops the voice and releases the sound: `AudioSourceLifetime.RemoveStopsTheVoiceAndLetsGoOfTheSound` (`test/runtime/AudioRuntimeTests.cpp`).
+- A sound too far away is not captioned until it is in reach: `CaptionSystemScene.ASoundTooFarAwayIsCaptionedOnceItIsInReach` (`test/runtime/CaptionSystemTests.cpp`).
 - Disabled playback opens no device: `AudioService.PlaybackDisabledOpensNoDevice` (`test/runtime/AudioRuntimeTests.cpp`).
 - Priority-then-recency trim is deterministic: `CaptionPolicy.PriorityThenRecencyTrimIsDeterministic` (`test/runtime/CaptionRuntimeTests.cpp`).
 - A rejected scene subtitle degrades to timed and closed captions drop: `CaptionSystemDegrade.RejectedSceneSubtitleDegradesToTimedAndCCDrops` (`test/runtime/CaptionSystemTests.cpp`).

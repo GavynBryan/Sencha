@@ -1,0 +1,107 @@
+#pragma once
+
+#include <assets/data/DataAssetHandle.h>
+#include <audio/AudioVoice.h>
+#include <core/logging/RepeatedFailureLog.h>
+#include <ecs/EntityId.h>
+#include <math/DistanceFalloff.h>
+#include <math/geometry/3d/Transform3d.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+class AudioClipCache;
+class AudioService;
+class DataAssetCache;
+class Logger;
+class LoggingProvider;
+class World;
+struct SoundDefinition;
+
+struct SoundStart
+{
+    float Gain = 1.0f; // multiplies the definition's
+    bool Looping = false;
+    EntityId Target{};          // it follows this,
+    std::optional<Vec3d> Point{}; // or stays here
+};
+
+// Plays sounds as their definitions say, and keeps each one where it belongs as it and the
+// listener move. Main thread only. Docs: docs/audio/sound-definitions.md.
+class SoundPlayer
+{
+public:
+    // Everything given outlives it.
+    SoundPlayer(LoggingProvider& logging, AudioService& service, const AudioClipCache& clips,
+                const DataAssetCache& definitions);
+
+    [[nodiscard]] DataAssetHandle Find(std::string_view path) const;
+
+    // An invalid id when it does not play: it was asked for too soon, there is no room, or
+    // it fades with distance and has no place to be.
+    [[nodiscard]] VoiceId Play(const World& world, DataAssetHandle sound, const SoundStart& start = {});
+    void Stop(VoiceId voice);
+
+    [[nodiscard]] bool CanPlay() const;
+    // Paused counts.
+    [[nodiscard]] bool IsPlaying(VoiceId voice) const;
+    // False when it is too far away to hear at any volume.
+    [[nodiscard]] bool IsInReach(VoiceId voice) const;
+    // The longest it can last at its own pitch, played once; 0 when no clip is loaded.
+    [[nodiscard]] float LongestSeconds(DataAssetHandle sound) const;
+
+    // Once a frame, once the frame's view is known. With no listener, a sound that fades
+    // with distance is silent.
+    void Update(const World& world, const Transform3f* listener, double presentationAlpha, double wallSeconds);
+
+private:
+    struct PlayingSound
+    {
+        VoiceId Voice{};
+        DataAssetHandle Sound{};
+        std::optional<DistanceFalloff> Falloff{};
+        EntityId Target{};
+        std::optional<Vec3d> Point{}; // the last place it was
+        float Gain = 1.0f;
+        bool Looping = false;
+        bool InReach = true;
+    };
+
+    struct SoundHistory
+    {
+        double StartedAt = 0.0;
+        std::size_t Variation = 0;
+    };
+
+    struct Level
+    {
+        float Gain = 0.0f;
+        float Pan = 0.0f;
+        bool InReach = true;
+    };
+
+    [[nodiscard]] const SoundDefinition* DefinitionOf(DataAssetHandle sound) const;
+    void FollowTarget(const World& world, PlayingSound& playing) const;
+    [[nodiscard]] Level LevelOf(const PlayingSound& playing) const;
+    // Stops the oldest that is not a loop. False when there are only loops.
+    bool MakeRoomFor(DataAssetHandle sound, std::uint32_t mostAtOnce);
+    void ForgetUnloaded();
+    VoiceId Refuse(DataAssetHandle sound, std::string_view reason);
+
+    Logger& Log;
+    AudioService& Service;
+    const AudioClipCache& Clips;
+    const DataAssetCache& Definitions;
+
+    std::vector<PlayingSound> Playing; // oldest first
+    std::unordered_map<DataAssetHandle, SoundHistory> LastPlayed;
+    std::optional<Transform3f> Listener;
+    double PresentationAlpha = 0.0;
+    double Now = 0.0;
+    std::uint64_t Seed = 0;
+    RepeatedFailureLog Unplayable;
+};

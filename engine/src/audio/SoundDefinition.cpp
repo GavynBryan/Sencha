@@ -1,0 +1,57 @@
+#include <audio/SoundDefinition.h>
+
+#include <core/hash/SplitMix64.h>
+
+#include <cmath>
+#include <format>
+
+static_assert(DataTypeDefinition<SoundDefinition>::TypeName == kSoundDefinitionType);
+
+namespace
+{
+float TotalWeight(const SoundDefinition& sound, std::optional<std::size_t> without)
+{
+    float total = 0.0f;
+    for (std::size_t index = 0; index < sound.Variations.size(); ++index)
+        if (index != without)
+            total += sound.Variations[index].Weight;
+    return total;
+}
+
+std::size_t PickVariation(const SoundDefinition& sound, float unit, std::optional<std::size_t> without)
+{
+    float left = unit * TotalWeight(sound, without);
+    std::size_t picked = 0;
+    for (std::size_t index = 0; index < sound.Variations.size(); ++index)
+    {
+        if (index == without || sound.Variations[index].Weight <= 0.0f)
+            continue;
+        picked = index;
+        left -= sound.Variations[index].Weight;
+        if (left < 0.0f)
+            break;
+    }
+    return picked;
+}
+} // namespace
+
+std::string SoundDefinition::Finish(SoundDefinition& sound)
+{
+    if (sound.Variations.empty() || sound.Variations.size() > kMaxSoundVariations)
+        return std::format("a sound has from 1 to {} variations", kMaxSoundVariations);
+    if (TotalWeight(sound, std::nullopt) <= 0.0f)
+        return "no variation has a weight above zero, so none could be picked";
+    return {};
+}
+
+SoundTake DrawSoundTake(const SoundDefinition& sound, std::uint64_t& seed, std::optional<std::size_t> previous)
+{
+    if (previous && TotalWeight(sound, previous) <= 0.0f)
+        previous.reset();
+    const std::size_t variation = PickVariation(sound, SplitMix64Unit(seed), previous);
+    const float drop = SplitMix64Unit(seed) * sound.GainDrop;
+    const float semitones = (SplitMix64Unit(seed) * 2.0f - 1.0f) * sound.PitchSpreadSemitones;
+    return { .Variation = variation,
+             .Gain = sound.Gain * (1.0f - drop),
+             .Pitch = sound.Pitch * std::exp2(semitones / 12.0f) };
+}
