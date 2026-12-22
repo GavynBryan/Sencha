@@ -43,7 +43,7 @@ public:
 
     void Update(const DataDocument& document, DataDocumentSet& documents) override
     {
-        Preview.Update(document, documents.Store().Types(), *documents.Store().PathsById());
+        Preview.Update(document, documents.Store().Types(), *documents.Store().CatalogSnapshot());
         if (const DataSchema* schema = documents.Store().SchemaOf(document))
         {
             Labels = MovementCoefficientLabels(*schema);

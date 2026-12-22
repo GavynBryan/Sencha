@@ -3536,6 +3536,27 @@ new `BusChange`; `AudioBus` gains `ChangeGain` and `ChangeLowPassHz`; `AudioSour
 
 ## v175
 
-**A fluid volume changes the mix from inside.** `FluidVolume` gains `SubmergedMix` (`submerged_mix`), a `mix.state`, and owns its reference to it
-as other components do. The field may be left out, so scenes already written read unchanged. No save, wire or
+**A stage is handed the whole asset catalog.** `IAssetStager::LoadStaged` takes a `const AssetCatalog&` in place of
+`AssetPathsById`, which is gone; `AssetRegistry`, `AssetSystem` and `DataDocumentStore` give one by `CatalogSnapshot()`
+in place of `PathsById()`. `core/assets/AssetRecord.h`, `core/assets/AssetCatalog.h` and `assets/data/DataSourceScope.h` are new.
+`AssetRecord` gains `ContentRevision`, `AssetStaging` gains `Sources` and `Catalog`, and `CompiledDataAsset` loses `Sources`.
+`AssetRegistry::NoteContentChanged`, `AssetSystem::StageAsync` and `AssetSystem::RecordToRestage` are new.
+`DataDefinitionContext::Current` is `Catalog`; `DataAssetLoader` loses `ParsedSourcesHeld` and `ParsedSourceCapacity`.
+No save, scene, wire or cooked format changes.
+
+## v176
+
+A pass that draws through one vertex and fragment shader sets them up in one place.
+`graphics/vulkan/ShaderPairPipeline.h` is new: the shader pair, the cached pipeline layout over one push block,
+and `Build`, which makes a pipeline from a pass's state and attachment formats. `BufferlessPass`, `ParticlePass`,
+`ParticleMeshPass`, `LinkedViewSurfacePass`, `UiDrawPass` and `ImmediateBytePipeline` hold one in place of their own
+shader, layout and service members. `ImmediatePipelineConfig` names its shaders with one `Name` and takes them as spans,
+losing `VertexWordCount`, `VertexName`, `FragmentWordCount` and `FragmentName`. `UiDrawPass` keys its pipelines by
+`AttachmentFormatKey`, and `ImmediateBytePipeline` holds the names of its two pipelines. No save, scene, wire or
 cooked format changes.
+
+## v177
+
+**A fluid volume changes the mix from inside.** `FluidVolume` gains `SubmergedMix` (`submerged_mix`), a `mix.state`, and
+owns its reference to it as other components do. The field may be left out, so scenes already written read unchanged.
+No save, wire or cooked format changes.

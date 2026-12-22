@@ -16,7 +16,7 @@ public:
     TextureAssetLoader(LoggingProvider& logging, TextureCache* cache);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,
-                                          const AssetPathsById& current) override;
+                                          const AssetCatalog& catalog) override;
 
     [[nodiscard]] AssetStaging LoadStagedAs(const AssetRecord& record,
                                             bool srgb);

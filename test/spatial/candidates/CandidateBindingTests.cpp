@@ -47,7 +47,7 @@ namespace
                                       .SourceKind = AssetSourceKind::File,
                                       .Path = "asset://data/test/evaluation.sdata",
                                       .Content = LooseFile(File.generic_string()) };
-            return Loader.LoadStaged(record, AssetPathsById{});
+            return Loader.LoadStaged(record, AssetCatalog{});
         }
 
         [[nodiscard]] CandidateBindEnvironment Environment() { return { &Harness.Tags, nullptr }; }

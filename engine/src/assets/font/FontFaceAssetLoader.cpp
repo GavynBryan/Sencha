@@ -13,7 +13,7 @@ FontFaceAssetLoader::FontFaceAssetLoader(LoggingProvider& logging, FontFaceCache
 {
 }
 
-AssetStaging FontFaceAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
+AssetStaging FontFaceAssetLoader::LoadStaged(const AssetRecord& record, const AssetCatalog&)
 {
     AssetStaging staging;
     staging.Record = record;

@@ -1,4 +1,4 @@
-#include "data/DataSourceScope.h"
+#include <assets/data/DataSourceScope.h>
 
 #include <gtest/gtest.h>
 

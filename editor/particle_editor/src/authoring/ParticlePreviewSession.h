@@ -1,10 +1,10 @@
 #pragma once
 
-#include "data/DataSourceScope.h"
 #include "preview/FixedTickPreview.h"
 
 #include <assets/data/DataAssetCache.h>
 #include <assets/data/DataAssetLoader.h>
+#include <assets/data/DataSourceScope.h>
 #include <core/json/JsonValue.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <particles/ParticleRuntime.h>

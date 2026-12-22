@@ -91,7 +91,7 @@ namespace
     class ScriptStager final : public IAssetStager
     {
     public:
-        AssetStaging LoadStaged(const AssetRecord& record, const AssetPathsById&) override
+        AssetStaging LoadStaged(const AssetRecord& record, const AssetCatalog&) override
         {
             AssetStaging staged;
             staged.Record = record;

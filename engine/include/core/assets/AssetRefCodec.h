@@ -5,9 +5,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
+class AssetCatalog;
 class JsonValue;
 struct IReadArchive;
 struct IWriteArchive;
@@ -29,11 +29,7 @@ void WriteAssetRef(IWriteArchive& archive, std::string_view key, const AssetRef&
 // assets. An object that is a reference is not searched further.
 [[nodiscard]] std::vector<AssetRef> CollectAssetRefs(const JsonValue& root);
 
-// Where assets named by id now are: a snapshot an owner hands to work that may
-// run on any thread (AssetRegistry::PathsById).
-using AssetPathsById = std::unordered_map<AssetId, std::string>;
-
 // `root` with every reference made the path its asset is now at -- the hint,
-// when the id is not in `current` -- for readers that know assets by path.
-[[nodiscard]] JsonValue ResolveAssetRefs(const JsonValue& root, const AssetPathsById& current);
+// when the id is not in `catalog` -- for readers that know assets by path.
+[[nodiscard]] JsonValue ResolveAssetRefs(const JsonValue& root, const AssetCatalog& catalog);
 [[nodiscard]] JsonValue AssetRefToJson(const AssetRef& ref);
