@@ -1,6 +1,7 @@
 #include "support/MemoryContent.h"
 #include <core/assets/LooseFile.h>
 #include <assets/audio_clip/AudioClipAssetLoader.h>
+#include <assets/audio_clip/CompressedClipAssetLoader.h>
 #include <assets/audio_clip/AudioClipFormat.h>
 #include <assets/audio_clip/AudioClipSerializer.h>
 #include <audio/AudioClipCache.h>
@@ -14,6 +15,11 @@
 #ifdef SENCHA_ENABLE_COOK
 #include <assets/cook/AudioCook.h>
 #include <assets/cook/ImportOnDemand.h>
+#include <assets/data/DataAssetCache.h>
+#include <assets/data/DataAssetLoader.h>
+#include <assets/data/DataType.h>
+#include <audio/MusicTrack.h>
+#include <core/assets/AssetKindRegistry.h>
 #include "AudioOggFixture.h"
 #endif
 
@@ -486,9 +492,12 @@ TEST(AudioClipImport, OggDecodesThroughStbVorbis)
     std::vector<std::byte> bytes;
     ASSERT_TRUE(ReadAssetBytes(*record, bytes));
 
-    AudioClip cooked;
-    std::string error;
-    ASSERT_TRUE(LoadSclipFromBytes(bytes, cooked, &error)) << error;
+    EXPECT_EQ(bytes.size(), sizeof(kSineOggFixture)) << "it is kept as small as it came";
+
+    AudioClipAssetLoader loader(logging, nullptr);
+    const AssetStaging staged = loader.LoadStaged(*record, AssetCatalog{});
+    ASSERT_TRUE(staged.IsValid()) << staged.Error;
+    const AudioClip cooked = std::any_cast<AudioClip>(staged.Payload);
     EXPECT_EQ(cooked.SampleRate, 22050u);
     EXPECT_EQ(cooked.ChannelCount, 1u);
     EXPECT_EQ(cooked.FrameCount(), 1024u);
@@ -499,6 +508,90 @@ TEST(AudioClipImport, OggDecodesThroughStbVorbis)
         peak = std::max<int16_t>(peak, static_cast<int16_t>(std::abs(int(s))));
     EXPECT_GT(peak, 8000);
     EXPECT_LE(peak, 16000);
+}
+
+TEST(AudioClipImport, AnOggIsAlsoThereAsItCameForWhatDecodesItAsItPlays)
+{
+    TempAudioRoot root;
+    root.WriteFile("audio/theme.ogg", std::as_bytes(std::span(kSineOggFixture)));
+    LoggingProvider logging;
+    AssetRegistry registry(logging);
+    AudioClipImporter importer;
+    AssetImporterRegistry importers;
+    ASSERT_TRUE(importers.Register(importer));
+    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry, logging));
+
+    CompressedClipCache cache(logging);
+    CompressedClipAssetLoader loader(logging, &cache);
+    AssetSystem assets(logging, registry);
+    RegisterAssetKind(assets, AssetType::CompressedAudio, loader, &cache);
+    const AssetLease lease = assets.LoadLease("asset://audio/theme.ogg#compressed", AssetType::CompressedAudio);
+    ASSERT_TRUE(lease.IsValid());
+    const auto clip = cache.Share(cache.Find("asset://audio/theme.ogg#compressed"));
+    ASSERT_NE(clip, nullptr);
+    EXPECT_EQ(clip->Vorbis.size(), sizeof(kSineOggFixture));
+    EXPECT_EQ(clip->SampleRate, 22050u);
+    EXPECT_EQ(clip->ChannelCount, 1u);
+    EXPECT_EQ(clip->FrameCount, 1024u);
+}
+
+// A scan of the cooked folder knows a file only by its extension.
+TEST(AudioClipImport, BothFilesAnOggCooksToSayWhichKindTheyAre)
+{
+    TempAudioRoot root;
+    root.WriteFile("audio/theme.ogg", std::as_bytes(std::span(kSineOggFixture)));
+    LoggingProvider logging;
+    AssetRegistry registry(logging);
+    AudioClipImporter importer;
+    AssetImporterRegistry importers;
+    ASSERT_TRUE(importers.Register(importer));
+    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry, logging));
+    for (const std::string_view path : { "asset://audio/theme.ogg", "asset://audio/theme.ogg#compressed" })
+    {
+        const AssetRecord* record = registry.FindByPath(path);
+        ASSERT_NE(record, nullptr) << path;
+        EXPECT_EQ(BuiltinAssetKindRegistry().FindTypeByExtension(LooseFileOf(*record).extension().generic_string()),
+                  record->Type)
+            << path;
+    }
+}
+
+TEST(AudioClipImport, ALoadedTrackKeepsItsRecordingsLoadedAndLetsThemGoWithIt)
+{
+    constexpr std::string_view kTrack = "asset://audio/theme.sdata";
+    constexpr std::string_view kRecording = "asset://audio/theme.ogg#compressed";
+    constexpr std::string_view kJson = R"({ "type": "music.track", "version": 1,
+        "data": { "loop": "asset://audio/theme.ogg#compressed" } })";
+    TempAudioRoot root;
+    root.WriteFile("audio/theme.ogg", std::as_bytes(std::span(kSineOggFixture)));
+    root.WriteFile("audio/theme.sdata", std::as_bytes(std::span(kJson)));
+    LoggingProvider logging;
+    AssetRegistry registry(logging);
+    AudioClipImporter importer;
+    AssetImporterRegistry importers;
+    ASSERT_TRUE(importers.Register(importer));
+    ASSERT_TRUE(ImportAssetsOnDemand(root.Root.generic_string(), importers, registry, logging));
+    ASSERT_TRUE(registry.Register(AssetRecord{ .Type = AssetType::Data,
+                                               .SourceKind = AssetSourceKind::File,
+                                               .Path = std::string(kTrack),
+                                               .Content = LooseFile((root.Root / "audio/theme.sdata").generic_string()) }));
+
+    CompressedClipCache clips(logging);
+    CompressedClipAssetLoader clipLoader(logging, &clips);
+    DataAssetTypeRegistry types;
+    DataSchemaRegistry schemas;
+    ASSERT_TRUE(RegisterDataType<MusicTrack>(types, schemas));
+    DataAssetCache tracks; // after the clips, which its tracks hold
+    DataAssetLoader trackLoader(logging, &types, &schemas, &tracks);
+    AssetSystem assets(logging, registry);
+    RegisterAssetKind(assets, AssetType::CompressedAudio, clipLoader, &clips);
+    RegisterAssetKind(assets, AssetType::Data, trackLoader, &tracks);
+
+    AssetLease lease = assets.LoadLease(kTrack, AssetType::Data);
+    ASSERT_TRUE(lease.IsValid());
+    EXPECT_TRUE(clips.IsResident(kRecording));
+    lease.Reset();
+    EXPECT_FALSE(clips.IsResident(kRecording));
 }
 
 TEST(AudioClipImport, GarbageSourceFailsWithoutArtifacts)

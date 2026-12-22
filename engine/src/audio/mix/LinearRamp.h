@@ -2,6 +2,9 @@
 
 #include <cstdint>
 
+// 5 ms at the mixer's rate: short enough to seem at once, long enough not to click.
+inline constexpr std::uint32_t kFadeFrames = 240;
+
 // A level that reaches each new target in a straight line over a set number of
 // frames, so a change is never heard as a click.
 class LinearRamp

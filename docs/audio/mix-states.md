@@ -37,7 +37,7 @@ A state with no changes, or two for one bus, is refused.
 | `mix_state` in a sound definition | speech: in force while the sound plays within reach |
 | `audio.mix` lease | content: an ability's phase, a response |
 | `submerged_mix` on a `FluidVolume` | under water: in force while the listener is in it ([fluid-volumes.md](../physics/fluid-volumes.md)) |
-| `HoldMixState` (`audio/MixStateHolds.h`) | code, with a `PresentationOwner` |
+| `HoldDataAsset<MixState>` (`presentation/DataAssetHolds.h`) | code, with a `PresentationOwner` |
 
 Code that holds a state keeps it loaded, and releases what it holds. The others do both by themselves. An `audio.mix`
 lease is refused where nothing can be heard, and like every cosmetic verb is heard only on the machine that runs it.
@@ -58,7 +58,7 @@ the music and the world. A sound the player has turned down to nothing still hol
 ## Who does what
 
 `MixFader` (`audio/MixFader.h`) keeps how far in each state is and hands the buses the result once a frame, as
-`AudioService::SetBusChanges`. `AudioSystem` gathers what is held: from `MixStateHolds` on the World, and
+`AudioService::SetBusChanges`. `AudioSystem` gathers what is held: from `DataAssetHolds<MixState>` on the World, and
 from the sounds playing. The game's own bus volumes and the player's are never written.
 
 A change that names a bus the game does not have does nothing. The log names the first when that starts, and says

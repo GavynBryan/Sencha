@@ -1,5 +1,7 @@
 #include <audio/MixFader.h>
 
+#include "ShareOfFade.h"
+
 #include <assets/data/DataAssetCache.h>
 #include <core/logging/LoggingProvider.h>
 
@@ -8,11 +10,6 @@
 
 namespace
 {
-float ShareOfFade(double seconds, float fadeSeconds)
-{
-    return fadeSeconds > 0.0f ? static_cast<float>(seconds) / fadeSeconds : 1.0f;
-}
-
 BusChange ChangeAt(const MixChange& change, float weight)
 {
     // Pitch is heard in ratios, so the cutoff moves by ratio. In hertz, most of the fade would be inaudible.

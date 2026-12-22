@@ -610,7 +610,7 @@ The invariant is: a voice never outlives the clip reference that feeds it.
 
 Dormant zones are silent because they are absent from the audio span. Distance and
 direction come from the sound's definition (`docs/audio/sound-definitions.md`).
-There is no streamed music yet.
+Music is decoded as it plays (`docs/audio/music.md`).
 
 ## Platform And Input
 

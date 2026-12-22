@@ -11,8 +11,7 @@ class LoggingProvider;
 //
 // Staged-load contract for audio clips (docs/assets/pipeline.md, Decisions
 // C and F). Stage: bytes -> AudioClip — a validated copy for cooked .sclip,
-// an SDL decode for loose WAV bytes (dev convenience, the loose-PNG
-// precedent). Commit: register with AudioClipCache. Payload type:
+// a decode for OGG and for loose WAV bytes. Commit: register with AudioClipCache. Payload type:
 // AudioClip.
 //
 // The whole round trip is CPU-side — the first loader with no GPU half,

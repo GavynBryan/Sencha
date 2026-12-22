@@ -47,6 +47,8 @@ AssetStaging AudioClipAssetLoader::LoadStaged(const AssetRecord& record, const A
 
     std::optional<AudioClip> clip = LoadAudioClipFromWavBytes(bytes);
     if (!clip)
+        clip = LoadAudioClipFromOggBytes(bytes);
+    if (!clip)
     {
         staging.Error = std::format("failed to decode audio data for '{}'", record.Path);
         return staging;
