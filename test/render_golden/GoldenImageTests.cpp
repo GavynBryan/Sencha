@@ -35,6 +35,7 @@
 #include <array>
 #include <cstdint>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -42,6 +43,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <optional>
 
 namespace
@@ -1003,4 +1005,132 @@ TEST(GoldenImage, ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt)
                  .ExtraArgs = "+set render_host.link arch +set render_host.camera.pose 0.3,1.6,0.68,0,27 "
                               "+set render.linked_views.max 0 +set render.linked_views.fallback_r 1 "
                               "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
+}
+
+// Shadows far from the origin: docs/renderer/shadows.md, "Far from the origin". A figure is drawn high over
+// golden_linked_views and again kilometres from there, and the two pictures are compared with each other, not
+// with a stored reference.
+namespace
+{
+struct ShadowTwin
+{
+    const char* Figure;
+    // render_host.camera.pose, measured from the figure's origin.
+    const char* CameraPose;
+};
+
+// Clear of the level's rooms, and `distance` metres from there along a line off every axis.
+[[nodiscard]] std::string TwinOrigin(double distance)
+{
+    std::array<char, 64> text{};
+    std::snprintf(text.data(), text.size(), "%.2f,120,%.2f", distance * 0.6 + 0.37, -distance * 0.8 - 0.61);
+    return text.data();
+}
+
+// The maps are still drawn and sampled, but darken nothing.
+constexpr std::string_view kWithoutShadows = " +set render.shadow.darkness 0";
+
+[[nodiscard]] std::optional<Image> RenderTwin(const ShadowTwin& twin, double distance, std::string_view settings)
+{
+    const std::string args = std::string("+set render_host.link ") + twin.Figure
+        + " +set render_host.origin " + TwinOrigin(distance) + " +set render_host.camera.pose " + twin.CameraPose
+        + std::string(settings);
+    const GoldenScene scene{ .Name = twin.Figure, .Map = "levels/golden_linked_views", .ExtraArgs = args.c_str() };
+    const std::filesystem::path capture =
+        std::filesystem::temp_directory_path() / (std::string("sencha_twin_") + twin.Figure + ".png");
+    if (!RenderScene(scene, capture))
+        return std::nullopt;
+    return LoadImageFromFile(capture.string());
+}
+
+// How much the shadows darken each channel: the unshadowed picture less the shadowed one. Comparing it between
+// twins leaves out what the rest of the frame does far from the origin.
+[[nodiscard]] Image ShadowOf(const Image& unshadowed, const Image& shadowed)
+{
+    Image darkening = shadowed;
+    for (std::size_t byte = 0; byte < darkening.Pixels.size(); ++byte)
+        darkening.Pixels[byte] = byte % 4 == 3 ? 255
+            : static_cast<std::uint8_t>(std::max(0, unshadowed.Pixels[byte] - shadowed.Pixels[byte]));
+    return darkening;
+}
+
+struct TwinPictures
+{
+    Image Shadowed;
+    Image Unshadowed;
+};
+
+[[nodiscard]] std::optional<TwinPictures> RenderTwins(const ShadowTwin& twin, double distance)
+{
+    std::optional<Image> shadowed = RenderTwin(twin, distance, "");
+    std::optional<Image> unshadowed = RenderTwin(twin, distance, kWithoutShadows);
+    if (!shadowed.has_value() || !unshadowed.has_value() || shadowed->Width != unshadowed->Width
+        || shadowed->Height != unshadowed->Height)
+        return std::nullopt;
+    return TwinPictures{ std::move(*shadowed), std::move(*unshadowed) };
+}
+
+[[nodiscard]] std::size_t ChannelsMovedPastEightLevels(const Comparison& comparison)
+{
+    return comparison.LevelHistogram[4] + comparison.LevelHistogram[5];
+}
+
+void PrintTwinComparison(const char* name, const Comparison& comparison)
+{
+    std::printf("    %-10s %8zu pixels differ, by at most %3d levels; %6zu channels by more than 8\n", name,
+                comparison.DifferingPixels, comparison.LargestLevelDifference,
+                ChannelsMovedPastEightLevels(comparison));
+}
+
+// Out to 10 km the shadows may move a channel by more than 8 levels in no more than this share of the pixels.
+// A shadow edge a texel off moves every pixel along it, and acne moves the lit floor.
+constexpr double kTwinShareMovedPastEightLevels = 0.0005;
+constexpr double kTwinCheckedOutTo = 10000.0;
+
+void CheckShadowTwins(const ShadowTwin& twin)
+{
+    if (!DisplayAvailable())
+        GTEST_SKIP() << "no display; the twins need a GPU to render against";
+    ASSERT_TRUE(GenerateFixtures());
+    ASSERT_TRUE(ImportContent());
+    ASSERT_TRUE(CookScene({ .Name = twin.Figure, .Map = "levels/golden_linked_views" }));
+
+    const std::optional<TwinPictures> atOrigin = RenderTwins(twin, 0.0);
+    ASSERT_TRUE(atOrigin.has_value()) << "the twin at the origin produced no capture";
+    const Image shadowAtOrigin = ShadowOf(atOrigin->Unshadowed, atOrigin->Shadowed);
+    std::printf("%s against its twin at the origin:\n", twin.Figure);
+    for (const double distance : { 2000.0, 10000.0, 50000.0 })
+    {
+        const std::optional<TwinPictures> far = RenderTwins(twin, distance);
+        ASSERT_TRUE(far.has_value()) << "the twin " << distance << " m out produced no capture";
+        const Comparison shadowed = Compare(atOrigin->Shadowed, far->Shadowed);
+        const Comparison unshadowed = Compare(atOrigin->Unshadowed, far->Unshadowed);
+        const Comparison shadow = Compare(shadowAtOrigin, ShadowOf(far->Unshadowed, far->Shadowed));
+        ASSERT_TRUE(shadowed.SameSize && unshadowed.SameSize);
+        std::printf("  %.0f m\n", distance);
+        PrintTwinComparison("shadowed", shadowed);
+        PrintTwinComparison("unshadowed", unshadowed);
+        PrintTwinComparison("shadow", shadow);
+        if (distance > kTwinCheckedOutTo)
+            continue;
+        EXPECT_LE(static_cast<double>(ChannelsMovedPastEightLevels(shadow)),
+                  kTwinShareMovedPastEightLevels * static_cast<double>(shadow.TotalPixels))
+            << twin.Figure << " " << distance << " m from its twin: the shadows moved";
+    }
+}
+} // namespace
+
+TEST(ShadowTwin, ASpotLightsShadowsHoldKilometresFromTheOrigin)
+{
+    CheckShadowTwins({ .Figure = "shadow_spot", .CameraPose = "3.5,3,4.5,28,-24" });
+}
+
+TEST(ShadowTwin, APointLightsShadowsHoldKilometresFromTheOrigin)
+{
+    CheckShadowTwins({ .Figure = "shadow_point", .CameraPose = "3.5,3,4.5,28,-24" });
+}
+
+TEST(ShadowTwin, ALightCarriedThroughALinkCastsItsShadowsKilometresFromTheOrigin)
+{
+    CheckShadowTwins({ .Figure = "shadow_light_image", .CameraPose = "45,3.5,5,61,-26" });
 }

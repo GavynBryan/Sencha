@@ -323,6 +323,52 @@ surface that hides the stepped edge itself: `sencha.fluid_surface` moves the sam
 when `ShadowIndex >= Count`, which is how a revoked or never-granted light reads
 as unshadowed.
 
+## Far from the origin
+
+The shadow passes work in world positions. `shadow_depth.vert.glsl` multiplies a light's
+view-projection by an instance's world matrix, and `PlaceInSpotShadow` multiplies it by the
+fragment's world position. Nothing is subtracted first, as the main view does
+([shaders.md](shaders.md#projecting-from-the-eye)), so the sums carry terms as large as the
+coordinates. A point light's receivers are placed by `receiver - light`, which two nearby floats
+subtract exactly.
+
+How far that moves a surface in its light's map is measured by
+`ShadowPlacementFarFromOrigin` (`test/runtime/ShadowPlacementFarFromOriginTests.cpp`). A floor of
+metre tiles and a turned post are lit by the default spot light (10 m range, 35 degrees, a 512
+tile), the default point light, and a point light carried 2 m behind a link's far end. The whole
+figure is moved off every axis. Each floor point and each caster vertex is projected in 32 bits as
+the passes project it, then compared, in 64 bits, against the same light's map built at the
+origin. The worst of each, receiver and caster added together along the ray:
+
+| Light | Distance | Along the ray | Share of the normal offset | Across |
+|---|---|---|---|---|
+| Spot | 2 km | 0.19 mm | 0.7% | 0.01 texel |
+| | 10 km | 1.4 mm | 4.8% | 0.08 texel |
+| | 50 km | 6.6 mm | 23% | 0.46 texel |
+| Point | 2 km | 0.09 mm | 0.2% | 0.01 texel |
+| | 10 km | 0.75 mm | 1.9% | 0.04 texel |
+| | 50 km | 2.9 mm | 7.3% | 0.17 texel |
+| Carried through a link | 2 km | 0.28 mm | 0.9% | 0.01 texel |
+| | 10 km | 2.2 mm | 6.6% | 0.11 texel |
+| | 50 km | 9.6 mm | 30% | 0.29 texel |
+
+The normal offset (28 mm for the spot, 39 mm for the point, 33 mm for the carried light) is what
+keeps a surface from shadowing itself, so an error well inside it cannot cause acne. To 10 km
+the error is about one step of the 16-bit map, 1.9 mm at 5 m from the spot, and a shadow's edge
+moves by a tenth of a texel at most. At 50 km an edge can be half a texel from where it would be
+at the origin, and can shimmer by that much as its light moves. The test holds these figures to
+a tenth of the offset and a fifth of a texel out to 10 km, and to 35% and 0.6 texel at 50 km.
+
+Making the product light-relative would not remove all of it. The fragment's world position is
+itself a 32-bit float: floats are about 1 mm apart at 10 km and 4 mm apart at 50 km, and the
+forward pass would have to carry positions measured from the eye to do better.
+
+The `ShadowTwin` golden tests check the same on the GPU, with three figures of the render host
+(`shadow_spot`, `shadow_point`, `shadow_light_image`). Each is drawn 120 m over
+`levels/golden_linked_views`, clear of its rooms, and again 2, 10 and 50 km from there, and
+each far picture is compared with its twin, not with a stored reference
+([golden-images.md](golden-images.md#the-shadow-twins)).
+
 ## Known artifact: the spot wedge
 
 Spot shadows can show a wedge-shaped umbra near the cone rim. This was
