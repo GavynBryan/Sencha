@@ -241,3 +241,13 @@ TEST_F(ResidentFacts, RestoringFromFileDropsTheWorkingVersion)
     EXPECT_EQ(ResidentSlot(kGame), "Crouched");
     EXPECT_EQ(Sync.StateOf(*Game), nullptr);
 }
+
+TEST_F(ResidentFacts, RestoringFromAFileThatNoLongerComposesSaysWhy)
+{
+    AssetLease game = Load(kGame);
+    Write("game.facts.sdata", "asset://animation/missing.facts.sdata", "Crouched");
+    Sync.RestoreFromFile(*Game);
+    EXPECT_EQ(ResidentSlot(kGame), "Crouched");
+    ASSERT_EQ(Assets.Assets.LoadFailures().size(), 1u);
+    EXPECT_EQ(Assets.Assets.LoadFailures()[0].Path, kGame);
+}

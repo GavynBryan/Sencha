@@ -138,8 +138,7 @@ public:
     [[nodiscard]] bool Reload(AssetStaging&& staged);
 
     // The staged-load surface (Decision C), exposed for async drivers: the
-    // preloader runs LoaderFor(type)->LoadStaged on a task thread against
-    // CatalogSnapshot(), and commits at the drain point.
+    // preloader stages through StageAsync and commits at the drain point.
     [[nodiscard]] IAssetStager* LoaderFor(AssetType type);
 
     // The registered kinds. Scanning, preload, and hot reload read this

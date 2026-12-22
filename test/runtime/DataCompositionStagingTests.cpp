@@ -245,6 +245,38 @@ TEST_P(DataCompositionStaging, ABaseRegisteredWhileItsChildLoadsIsFound)
     EXPECT_EQ(staging.Modifiers(ChildPath(0))["MoveSpeed"], 1.0f);
 }
 
+TEST_P(DataCompositionStaging, ABaseReplacedWhileItsChildLoadsReachesTheChild)
+{
+    Staging staging(GetParam());
+    const auto base = staging.Add(kBase, BaseWithSpeed(1));
+    staging.Add(kFire, std::string(kFireText));
+    staging.Add(ChildPath(0), ChildWithArmor(14));
+
+    const auto preload = staging.Preloader.Begin(std::vector<std::string>{ ChildPath(0) });
+    staging.WaitUntilRead(*base);
+    ASSERT_TRUE(staging.Assets.Registry.Unregister(kBase));
+    staging.Add(kBase, BaseWithSpeed(7));
+    staging.Finish(*preload);
+
+    EXPECT_EQ(staging.Modifiers(ChildPath(0))["MoveSpeed"], 7.0f);
+}
+
+TEST_P(DataCompositionStaging, AFailureInASourceNamesTheAssetThatDidNotLoad)
+{
+    Staging staging(GetParam());
+    staging.Add(kBase, "{ not json");
+    staging.Add(kFire, std::string(kFireText));
+    staging.Add(ChildPath(0), ChildWithArmor(14));
+
+    const auto preload = staging.Preloader.Begin(std::vector<std::string>{ ChildPath(0) });
+    staging.Finish(*preload);
+
+    const auto failures = staging.Assets.Assets.LoadFailures();
+    ASSERT_EQ(failures.size(), 1u);
+    EXPECT_NE(failures[0].Reason.find(ChildPath(0)), std::string::npos) << failures[0].Reason;
+    EXPECT_NE(failures[0].Reason.find(kBase), std::string::npos) << failures[0].Reason;
+}
+
 TEST(DataCompositionInFlight, ABaseEditedWhileItsChildAwaitsADependencyReachesTheChild)
 {
     Staging staging(0);

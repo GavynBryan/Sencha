@@ -31,6 +31,8 @@
 #include <render/static_mesh/StaticMeshCache.h>
 
 #include <memory>
+#include <string>
+#include <vector>
 
 class ComponentSerializerRegistry;
 class LoggingProvider;
@@ -100,6 +102,10 @@ struct RuntimeAssets
     DataAssetTypeRegistry DataTypes;
     DataSchemaRegistry DataSchemas;
     DataAssetCache DataAssets;
+    // What the game module's hook added to the two registries above, which
+    // UnregisterGameDataAssets takes back out.
+    std::vector<std::string> GameDataTypes;
+    std::vector<std::string> GameDataSchemas;
 
     // Authored UI. Both are plain CPU data and neither holds a reference into
     // another cache -- a package's fonts and textures are leased by the open

@@ -21,8 +21,6 @@ struct SystemRegisterContext;
 // game module's OnRegisterDataAssetTypes hook.
 void RegisterArenaDataTypes(DataAssetTypeRegistry& types,
                                DataSchemaRegistry& schemas);
-void UnregisterArenaDataTypes(DataAssetTypeRegistry& types,
-                                 DataSchemaRegistry& schemas);
 
 //=============================================================================
 // ArenaSessionPolicy

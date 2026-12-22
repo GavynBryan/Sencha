@@ -265,7 +265,7 @@ struct ParsedContainer
     JsonValue value;
     std::string invalid;
     if (!DecodeValue(reader, container.Strings, value, 0) || !reader.AtEnd()
-        || !ReadPresentationSettingsLayer(value, contents.Presentation, invalid))
+        || !ReadDataType(value, contents.Presentation, invalid, nullptr, "$"))
     {
         SetError(error, "Malformed .smap presentation section." + (invalid.empty() ? "" : " " + invalid));
         return false;

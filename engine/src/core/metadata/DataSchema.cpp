@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <iterator>
 
 namespace
 {
@@ -455,9 +456,28 @@ std::string FormatDataValidationErrors(std::span<const DataValidationError> erro
     return result;
 }
 
+namespace
+{
+// Two members of one record under one key, as two inlined records sharing a
+// key would give: a document could not say which it meant.
+bool KeysRepeat(const DataFieldSchema& field)
+{
+    if (field.Kind == DataFieldKind::Record)
+    {
+        for (auto member = field.Children.begin(); member != field.Children.end(); ++member)
+        {
+            if (std::any_of(std::next(member), field.Children.end(),
+                            [&](const DataFieldSchema& other) { return other.Key == member->Key; }))
+                return true;
+        }
+    }
+    return std::ranges::any_of(field.Children, KeysRepeat);
+}
+} // namespace
+
 bool DataSchemaRegistry::Register(DataSchema schema)
 {
-    if (schema.TypeName.empty() || Find(schema.TypeName) != nullptr)
+    if (schema.TypeName.empty() || Find(schema.TypeName) != nullptr || KeysRepeat(schema.Root))
         return false;
 
     Schemas.push_back(std::move(schema));

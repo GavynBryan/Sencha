@@ -113,12 +113,6 @@ void HorrorGame::OnRegisterDataAssetTypes(DataAssetTypeRegistry& types,
     RegisterHorrorDataTypes(types, schemas);
 }
 
-void HorrorGame::OnUnregisterDataAssetTypes(DataAssetTypeRegistry& types,
-                                              DataSchemaRegistry& schemas)
-{
-    UnregisterHorrorDataTypes(types, schemas);
-}
-
 extern "C" SENCHA_GAME_EXPORT Game* SenchaCreateGameModule()
 {
     static HorrorGame instance;

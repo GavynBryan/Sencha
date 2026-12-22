@@ -595,22 +595,22 @@ copies data into SDL streams and returns a generational `VoiceId`.
 
 `AudioSourceComponent` is a scene-authored emitter:
 
-- serialized fields: clip, bus, gain, pan, looping, play-on-active
+- serialized fields: sound (a `sound.definition` data asset), gain, looping, play-on-active
 - runtime fields: voice, started
-- component trait `OnAdd` retains the clip
-- component trait `OnRemove` stops the voice, then releases the clip
+- component trait `OnAdd` retains the sound, which holds its clips
+- component trait `OnRemove` stops the voice, then releases the sound
 
 The invariant is: a voice never outlives the clip reference that feeds it.
 
 `AudioSystem` runs during `FramePhase::Update` over `FrameZoneView::Audio`:
 
-1. tick `AudioService` to retire drained voices
+1. `SoundPlayer::Update` sets each sound's loudness and side from the drawn view, then `AudioService` ticks
 2. sweep voices for partitions no longer in the audio domain
 3. visit active `AudioSourceComponent`s and apply start rules
 
-Dormant zones are silent because they are absent from the audio span. There is
-no spatialization yet beyond authored pan, and streamed music is not part of
-this slice.
+Dormant zones are silent because they are absent from the audio span. Distance and
+direction come from the sound's definition (`docs/audio/sound-definitions.md`).
+There is no streamed music yet.
 
 ## Platform And Input
 
@@ -733,7 +733,8 @@ graphics/vulkan
 
 audio
   -> core config/logging/services, SDL
-  -> world/ecs only for AudioSourceComponent and AudioSystem
+  -> world/ecs, transforms and the presented view only for AudioSourceComponent,
+     AudioSystem and SoundPlayer
 
 platform/input
   -> SDL, core services/config

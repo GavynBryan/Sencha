@@ -332,7 +332,7 @@ bool ReadOptionalPresentation(const JsonValue& object, PresentationSettingsLayer
     if (value == nullptr)
         return true;
     std::string invalid;
-    if (ReadPresentationSettingsLayer(*value, out, invalid))
+    if (ReadDataType(*value, out, invalid, nullptr, "$"))
         return true;
     SetError(error, std::format("{}presentation: {}", path, invalid));
     return false;

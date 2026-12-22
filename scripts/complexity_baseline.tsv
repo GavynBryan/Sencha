@@ -386,7 +386,6 @@
 17	engine/src/attach/Attachment.cpp	Link
 27	engine/src/attach/Attachment.cpp	PlaceAttachments
 17	engine/src/attach/Attachment.cpp	UpdateMeshAttachment
-24	engine/src/audio/AudioSystem.cpp	AudioSystem::Update
 16	engine/src/authored/AuthoredSchema.cpp	AuthoredContractsMatch
 19	engine/src/authored/AuthoredSchema.cpp	DefaultMatchesKind
 31	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField
@@ -398,7 +397,6 @@
 19	engine/src/authored/VerbBindingData.cpp	ParseVerbBindingArgument
 38	engine/src/authored/VerbDispatcher.cpp	VerbDispatcher::Dispatch
 16	engine/src/authored/VerbRegistry.cpp	VerbCatalogTraits::Validate
-21	engine/src/camera/CameraShakeProfile.cpp	CompileCameraShakeProfile
 17	engine/src/core/assets/AssetKindRegistry.cpp	AssetKindRegistry::Register
 22	engine/src/core/assets/AssetRegistry.cpp	RegisterCookedAssets
 23	engine/src/core/composition/Composition.cpp	CompositionLogicalPath

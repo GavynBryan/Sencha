@@ -63,10 +63,8 @@ void DataResidentSync::RestoreFromFile(const DataDocument& document)
     if (!IsResident(document))
         return;
     const AssetRecord* record = Assets.Registry.FindByPath(document.VirtualPath());
-    AssetStaging staged = Assets.Assets.LoaderFor(AssetType::Data)
-                              ->LoadStaged(*record, *Assets.Assets.CatalogSnapshot());
-    if (staged.IsValid())
-        (void)Assets.Assets.Reload(std::move(staged));
+    (void)Assets.Assets.Reload(
+        Assets.Assets.LoaderFor(AssetType::Data)->LoadStaged(*record, *Assets.Assets.CatalogSnapshot()));
 }
 
 const DataResidentState* DataResidentSync::StateOf(const DataDocument& document) const

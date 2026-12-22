@@ -1,0 +1,10 @@
+{
+    "id": "e2947bd05c81f36a",
+    "type": "sound.definition",
+    "version": 1,
+    "data": {
+        "variations": [ { "clip": "asset://audio/ambient.wav" } ],
+        "gain": 0.4,
+        "falloff": { "inner": 1, "outer": 15 }
+    }
+}

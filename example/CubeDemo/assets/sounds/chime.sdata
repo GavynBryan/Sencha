@@ -1,0 +1,10 @@
+{
+    "id": "6c1d0e5b7a3f4928",
+    "type": "sound.definition",
+    "version": 1,
+    "data": {
+        "variations": [ { "clip": "asset://audio/ambient.wav" } ],
+        "gain": 0.8,
+        "pitch_spread": 1
+    }
+}

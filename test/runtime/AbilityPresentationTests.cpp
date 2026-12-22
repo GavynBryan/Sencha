@@ -358,7 +358,7 @@ TEST_F(AbilityPresentation, ACueMayPresentAnimationOnTheActor)
 TEST_F(AbilityPresentation, AudioWithNoDeviceIsUnavailable)
 {
     Present(R"({ "cues": [ { "key": "k_bang", "cue": "cue.shot",
-        "once": [ { "verb": "audio.play", "arguments": { "clip": { "asset": "asset://audio/bang.ogg" } } } ] } ] })",
+        "once": [ { "verb": "audio.play", "arguments": { "sound": { "data": "asset://sounds/bang.sdata" } } } ] } ] })",
             "asset://cues/audio.sdata");
     Grant(kShot);
     Step({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });

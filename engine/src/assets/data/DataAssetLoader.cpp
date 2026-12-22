@@ -43,7 +43,11 @@ AssetStaging DataAssetLoader::LoadStaged(const AssetRecord& record, const AssetC
                                     jsonError.Position, jsonError.Message);
         return staging;
     }
-    return StageRoot(record, *root, catalog);
+    AssetStaging staged = StageRoot(record, *root, catalog);
+    // An error that may lie in another file says whose load it ended.
+    if (!staged.Error.empty() && !staged.Sources.empty())
+        staged.Error = std::format("'{}': {}", record.Path, staged.Error);
+    return staged;
 }
 
 AssetStaging DataAssetLoader::StageRoot(const AssetRecord& record, const JsonValue& root,

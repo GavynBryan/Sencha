@@ -1,0 +1,79 @@
+# Sound definitions
+
+A `sound.definition` data asset says how a sound plays: which recordings, how they vary, how far
+it carries, and what gives way when there is too much of it. Scenes and content name a
+definition, never a recording, so a sound can be changed everywhere at once.
+
+```json
+{
+  "type": "sound.definition",
+  "version": 1,
+  "data": {
+    "variations": [
+      { "clip": "asset://audio/step_1.wav" },
+      { "clip": "asset://audio/step_2.wav" },
+      { "clip": "asset://audio/step_squeak.wav", "weight": 0.2 }
+    ],
+    "gain": 0.6, "gain_drop": 0.2,
+    "pitch_spread": 1.5,
+    "falloff": { "inner": 2, "outer": 25 },
+    "shortest_gap": 0.05
+  }
+}
+```
+
+| Member | Meaning | Left out |
+| --- | --- | --- |
+| `variations` | From 1 to 16 clips with weights. One is picked each time, and never the same one twice running while another could be. | required |
+| `bus` | The mixer bus it plays on. | `Sfx` |
+| `gain`, `gain_drop` | How loud, and how much quieter it may randomly be: 0.2 is up to a fifth. | 1, 0 |
+| `pitch`, `pitch_spread` | How high, and how many semitones it may randomly be off either way. | 1, 0 |
+| `falloff` | How it fades with distance, below. | heard the same everywhere |
+| `priority` | Higher is kept when too much plays at once. | 0 |
+| `most_at_once` | How many of this sound may play. One more replaces the oldest, one out of reach before one in reach. | the bus decides |
+| `shortest_gap` | Asked for again within this many seconds, it does not play. | 0 |
+
+A definition is refused when it has no variations, too many, or none with a weight above zero, or
+when its falloff's `inner` is not below its `outer`.
+
+`most_at_once` never ends a loop: something is holding it. When only loops are playing, the new
+sound is refused instead, and so is one out of reach when all of the others are in reach. The old sound
+ends only once the new one has started. Leave it out of a loop placed many times in a level: the
+first few would hold every place, however far away they are.
+
+## Distance and direction
+
+With a `falloff` a sound comes from a place: full loudness within `inner` metres, silent beyond
+`outer`. Between them the loudness is the square of the straight line from one to the other, so half way
+is a quarter of the level. Hearing works in ratios, and a straight line stays loud for most of the way
+and then drops. `DistanceFalloff` (`math/DistanceFalloff.h`) is the same record camera shakes use.
+
+The listener is the view being drawn (`PresentedFrame`), so what is heard agrees with what is seen.
+A sound to one side is louder in that ear, but never wholly gone from the other. Within a metre it
+moves to the middle, so walking through one does not flip it from side to side. Ahead, behind, above and below
+are all the middle.
+
+Without a `falloff` a sound has no place: music, menus and the player's own voice. A clip meant to
+come from somewhere should be mono.
+
+Walls, doorways and echo do not count yet; see [the audio plan](../plans/audio.md).
+
+## Playing one
+
+`SoundPlayer` (`audio/SoundPlayer.h`) plays definitions. `AudioSource`, `audio.play` and `audio.loop`
+all go through it, and code finds it as `AudioSourceRuntime::Sounds` on the World. It belongs to
+whatever owns the loaded assets (`RuntimeContent`).
+
+Give it a target to follow, or a point to stay at. When a target is destroyed, the sound finishes
+where the target last was. A sound that fades with distance and has neither is refused, and the log
+says so.
+
+A sound out of reach is still playing. It costs next to nothing to mix, and is heard from where it would
+have been when the listener comes near. It does hold one of its bus's places, so give a bus of placed
+loops room for all of them. `IsInReach` answers for one sound; captions use it, so a caption lasts while its
+sound is in reach, and one the player has turned down keeps its caption.
+
+When no view is drawn, as with the window minimised, the last listener stands.
+
+A definition changed while the game runs is used by the next sound to play. Its falloff
+also changes for those already playing.

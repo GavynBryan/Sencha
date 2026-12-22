@@ -20,8 +20,6 @@ public:
     void OnRegisterComponents(ComponentRegistrar& registrar) override;
     void OnRegisterDataAssetTypes(DataAssetTypeRegistry& types,
                                   DataSchemaRegistry& schemas) override;
-    void OnUnregisterDataAssetTypes(DataAssetTypeRegistry& types,
-                                    DataSchemaRegistry& schemas) override;
     void OnStart(GameStartupContext& ctx) override;
     void OnRegisterSystems(SystemRegisterContext& ctx) override;
 
