@@ -3554,3 +3554,9 @@ shader, layout and service members. `ImmediatePipelineConfig` names its shaders 
 losing `VertexWordCount`, `VertexName`, `FragmentWordCount` and `FragmentName`. `UiDrawPass` keys its pipelines by
 `AttachmentFormatKey`, and `ImmediateBytePipeline` holds the names of its two pipelines. No save, scene, wire or
 cooked format changes.
+
+## v177
+
+**A fluid volume changes the mix from inside.** `FluidVolume` gains `SubmergedMix` (`submerged_mix`), a `mix.state`, and
+owns its reference to it as other components do. The field may be left out, so scenes already written read unchanged.
+No save, wire or cooked format changes.
