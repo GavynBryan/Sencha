@@ -34,7 +34,7 @@ which is the game's mix.
 At most 64 sounds are heard at once (`AudioService::kMostSoundsHeard`), besides those fading out. Past that, the least important go
 silent: lowest priority first, then quietest. A silent sound keeps its place in time, and is heard
 again from where it would have been at the first `Tick` with room. A sound below a thousandth of full
-level, muted or paused takes none of the 64, whatever its priority.
+level, muted, paused or at pitch 0 takes none of the 64, whatever its priority.
 
 A sound already being heard counts as a quarter louder than it is, so two of nearly the same
 loudness do not swap every frame. The log says when sounds start being crowded out and, once none

@@ -100,7 +100,7 @@ public:
     [[nodiscard]] bool       IsPlaying(VoiceId voice) const;
     [[nodiscard]] bool       IsPaused(VoiceId voice)  const;
     [[nodiscard]] VoiceState GetState(VoiceId voice)  const;
-    // False for one playing silently: too quiet, muted, paused or crowded out.
+    // False for one playing silently: too quiet, muted, paused, at pitch 0 or crowded out.
     [[nodiscard]] bool       IsHeard(VoiceId voice)   const;
 
 private:

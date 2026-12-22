@@ -35,6 +35,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -374,7 +375,7 @@ TEST(AudioServiceVoices, PastTheLimitTheLeastImportantPlaysUnheardUntilThereIsRo
     EXPECT_FALSE(audio.IsHeard(loud.back())) << "the mixer plays such a gain as silence, so it takes no place";
 }
 
-TEST(AudioServiceVoices, APausedOrMutedSoundTakesNoPlaceAmongTheHeard)
+TEST(AudioServiceVoices, OneThatIsPausedMutedOrStandsStillTakesNoPlaceAmongTheHeard)
 {
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
     LoggingProvider logging;
@@ -387,6 +388,12 @@ TEST(AudioServiceVoices, APausedOrMutedSoundTakesNoPlaceAmongTheHeard)
     audio.Pause(sound);
     EXPECT_FALSE(audio.IsHeard(sound));
     audio.Resume(sound);
+    EXPECT_TRUE(audio.IsHeard(sound));
+    audio.SetGainPanAndPitch(sound, 1.0f, 0.0f, 0.0f);
+    audio.Tick();
+    EXPECT_FALSE(audio.IsHeard(sound));
+    audio.SetGainPanAndPitch(sound, 1.0f, 0.0f, 1.0f);
+    audio.Tick();
     EXPECT_TRUE(audio.IsHeard(sound));
     audio.SetBusMuted("Sfx", true);
     EXPECT_FALSE(audio.IsHeard(sound));
@@ -511,7 +518,10 @@ TEST(AudioSystemSweep, ALoopTurnedOffPlaysItsEnd)
 
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (content.Audio.IsPlaying(voice) && std::chrono::steady_clock::now() < deadline)
+    {
         system.Update(&content.Audio, world, ActivePartitions());
+        std::this_thread::yield();
+    }
     EXPECT_FALSE(content.Audio.IsPlaying(voice));
 }
 

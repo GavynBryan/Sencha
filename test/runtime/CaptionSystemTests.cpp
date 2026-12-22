@@ -243,7 +243,9 @@ TEST(CaptionSystemScene, ASoundIsCaptionedWhileItIsInReach)
     const EntityId turnedOff = world.CreateEntity();
     world.AddComponent(turnedOff, WorldTransform{ .Value = Transform3f::Identity() });
     world.AddComponent(turnedOff, AudioSourceComponent{ .Sound = sound, .Looping = true });
-    world.AddComponent(turnedOff, WorldCC("cc.fan"));
+    AudioCaptionComponent spoken = WorldCC("sub.radio");
+    spoken.Kind = CaptionKind::Subtitle; // the kind that is shown even when its sound is not played
+    world.AddComponent(turnedOff, spoken);
 
     AudioSystem audioSystem;
     CaptionSystem captionSystem;
