@@ -3503,7 +3503,8 @@ play, and `PauseMenu::Navigate` drives the open menu with them. No save, scene, 
 (`audio/SoundPlayer.h`) plays it. `AudioSourceComponent` names one in `sound`; `clip`, `bus` and `pan` are gone, and its scene
 key `clip` with them, so a level that places a sound must name a definition and be cooked again. `audio.play` and `audio.loop`
 take `sound`, `target` and `point` in place of `clip` and `bus`. `AudioSourceRuntime` holds the `SoundPlayer` and the captions.
-`PlayParams` gains `Replaces`, a full `StealOldest` bus gives up a silent sound first, and `CaptionRuntime` gains
-`ReleaseCaption`. `CameraShakeFalloff` is now `DistanceFalloff` (`math/DistanceFalloff.h`), unchanged in saved files.
+`BusName` is gone, and `AudioSystem::Update` takes the frame's blend and wall time. `PlayParams` gains `Replaces`. A full
+`StealOldest` bus gives up a silent sound first, and refuses one that starts at gain 0 when all of its sounds can be heard.
+`CaptionRuntime` gains `ReleaseCaption`. `CameraShakeFalloff` is now `DistanceFalloff` (`math/DistanceFalloff.h`), unchanged in saved files.
 `SplitMix64Unit` and a `std::hash` for `Handle` are new. Every cooked scene holding an `AudioSource` must be cooked again; no
 save or wire format changes.
