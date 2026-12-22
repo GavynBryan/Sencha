@@ -3,7 +3,7 @@
 #include <core/logging/ILogSink.h>
 
 #include <gtest/gtest.h>
-#include <vulkan/vulkan.h>
+#include <volk.h>
 
 #include <atomic>
 #include <cstdlib>
@@ -11,6 +11,8 @@
 
 [[nodiscard]] inline bool VulkanDeviceAvailable()
 {
+    if (volkInitialize() != VK_SUCCESS)
+        return false;
     VkApplicationInfo application{};
     application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     application.apiVersion = VK_API_VERSION_1_3;
@@ -20,6 +22,7 @@
     VkInstance instance = VK_NULL_HANDLE;
     if (vkCreateInstance(&create, nullptr, &instance) != VK_SUCCESS)
         return false;
+    volkLoadInstance(instance);
     uint32_t devices = 0;
     const VkResult result = vkEnumeratePhysicalDevices(instance, &devices, nullptr);
     vkDestroyInstance(instance, nullptr);

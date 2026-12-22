@@ -3433,6 +3433,13 @@ What is heard has a kind. `PerceptionStimulus` and `Observation` gain `Kind`, a 
 
 ## v164
 
+The engine no longer links the Vulkan loader; it opens it when graphics start. `sencha::engine` hands out the Vulkan headers
+and `VK_NO_PROTOTYPES` instead of `Vulkan::Vulkan`, so a module that called a `vk*` function no longer compiles.
+`SENCHA_ENABLE_VULKAN` is gone. `ImmediatePipeline` keeps its interface over the new `ImmediateBytePipeline`;
+`graphics/vulkan/BufferlessPass.h` and `graphics/vulkan/ScissorOver.h` are new and `SkyGradientPass` holds one. No save, scene, wire or cooked format changes.
+
+## v165
+
 Sound is mixed by the engine. `AudioService::Play` takes a `std::shared_ptr<const AudioClip>`, which `AudioClipCache::Share`
 gives; `VoiceState::Stopped` is gone. `RuntimeAssets::AudioClips` is a pointer, null in a process with nothing to present.
 `math/FiniteOr.h` is new. `pan`, which was stored and ignored, is heard, and a mono clip in the

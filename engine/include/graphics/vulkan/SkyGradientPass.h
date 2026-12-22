@@ -1,8 +1,6 @@
 #pragma once
 
-#include <graphics/vulkan/PipelineVariantSet.h>
-#include <graphics/vulkan/Renderer.h>
-#include <graphics/vulkan/VulkanShaderCache.h>
+#include <graphics/vulkan/BufferlessPass.h>
 #include <math/Mat.h>
 #include <math/Vec.h>
 
@@ -58,23 +56,8 @@ public:
               const Mat4& inverseViewProjection,
               const SkyGradientParams& sky);
 
-    void Teardown();
+    void Teardown() { Pass.Teardown(); }
 
 private:
-    // Compiles the pipeline for whatever `frame` renders into. Separate from
-    // Draw so Setup can pay the compile at load rather than on the first
-    // visible frame.
-    [[nodiscard]] bool EnsurePipeline(const FrameContext& frame);
-
-    VulkanPipelineCache* Pipelines = nullptr;
-    VulkanShaderCache* Shaders = nullptr;
-    Logger* Log = nullptr;
-    VkDevice Device = VK_NULL_HANDLE;
-
-    ShaderHandle VertexShader;
-    ShaderHandle FragmentShader;
-    // No descriptor sets: the whole input fits in push constants, so the pass
-    // depends on neither the frame uniform nor the lighting bindings.
-    VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
-    PipelineVariantSet<1, AttachmentFormatKey> Pipeline;
+    BufferlessPass Pass;
 };

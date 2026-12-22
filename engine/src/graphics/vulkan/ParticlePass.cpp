@@ -1,5 +1,7 @@
 #include <graphics/vulkan/ParticlePass.h>
 
+#include <volk.h>
+
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/RenderFrameHealth.h>
 #include <graphics/vulkan/DepthState.h>

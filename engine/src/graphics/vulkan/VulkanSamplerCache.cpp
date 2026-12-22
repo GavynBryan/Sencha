@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanSamplerCache.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/VulkanDeviceService.h>
 
 #include <algorithm>

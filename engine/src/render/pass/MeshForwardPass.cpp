@@ -1,5 +1,7 @@
 #include <render/pass/MeshForwardPass.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/RenderTargetSession.h>

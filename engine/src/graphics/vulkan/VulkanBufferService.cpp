@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanBufferService.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/VulkanAllocatorService.h>
 #include <graphics/vulkan/VulkanDeletionQueueService.h>
 #include <graphics/vulkan/VulkanDeviceService.h>

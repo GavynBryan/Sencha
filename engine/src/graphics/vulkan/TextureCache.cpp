@@ -1,5 +1,7 @@
 #include <assets/texture/TextureCache.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanImageService.h>
 #include <graphics/vulkan/VulkanSamplerCache.h>

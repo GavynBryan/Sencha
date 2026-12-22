@@ -1,5 +1,7 @@
 #include <graphics/vulkan/LinkedViewSurfacePass.h>
 
+#include <volk.h>
+
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanBufferService.h>

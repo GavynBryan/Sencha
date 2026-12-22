@@ -1,4 +1,7 @@
 #include <graphics/vulkan/VulkanInstanceService.h>
+
+#include <volk.h>
+
 #include <algorithm>
 #include <cstring>
 
@@ -43,6 +46,12 @@ VulkanInstanceService::VulkanInstanceService(LoggingProvider& logging,
                                              const VulkanBootstrapPolicy& policy)
     : Log(logging.GetLogger<VulkanInstanceService>())
 {
+    if (volkInitialize() != VK_SUCCESS)
+    {
+        Log.Error("No Vulkan loader on this machine; install the graphics driver's Vulkan support");
+        return;
+    }
+
     if (policy.EnableValidation && !CheckValidationLayerSupport())
     {
         Log.Warn("Validation layers requested but not available. Continuing without them.");
@@ -122,6 +131,7 @@ VulkanInstanceService::VulkanInstanceService(LoggingProvider& logging,
         return;
     }
 
+    volkLoadInstance(Instance);
     Log.Info("Vulkan instance created successfully");
 
     if (ValidationEnabled)
