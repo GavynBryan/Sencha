@@ -14,7 +14,6 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
 #include <core/logging/LoggingProvider.h>
-#include <core/text/Slug.h>
 #include <debug/DebugService.h>
 #include <debug/DebugUiScale.h>
 #include <runtime/FrameDriver.h>
@@ -558,25 +557,25 @@ namespace EngineConsoleBuiltins
         };
     }
 
-    std::string BusVolumeCVar(std::string_view bus)
+    std::string BusVolumeCVar(const BusSlider& slider)
     {
-        return "audio.bus_volume." + SlugOf(bus);
+        return "audio.bus_volume." + slider.Setting;
     }
 
-    static void RegisterBusVolume(ConsoleRegistry& registry, AudioService& audio, const BusVolumeSetting& setting)
+    static void RegisterBusVolume(ConsoleRegistry& registry, AudioService& audio, const BusSlider& slider)
     {
         registry.RegisterCVar({
-            .Name = BusVolumeCVar(setting.Bus),
+            .Name = BusVolumeCVar(slider),
             .Owner = "engine",
             .Type = CVarType::Double,
             .DefaultValue = 1.0,
-            .CurrentValue = static_cast<double>(audio.GetPlayerVolume(setting.Bus)),
+            .CurrentValue = static_cast<double>(audio.GetPlayerVolume(slider.Bus)),
             .Flags = CVarFlags::Archive,
-            .Help = "The player's volume for '" + setting.Label + "', over the game's own mix.",
+            .Help = "The player's volume for '" + slider.Label + "', over the game's own mix.",
             .Source = { "player settings" },
             .Min = 0.0,
             .Max = 1.0,
-            .OnChange = [&audio, bus = setting.Bus](const CVarChangeContext& ctx) {
+            .OnChange = [&audio, bus = slider.Bus](const CVarChangeContext& ctx) {
                 (void)audio.SetPlayerVolume(bus, static_cast<float>(std::get<double>(ctx.NewValue)));
             },
         });
@@ -605,8 +604,8 @@ namespace EngineConsoleBuiltins
                     audio->SetMasterVolume(static_cast<float>(std::get<double>(ctx.NewValue)));
                 },
             });
-            for (const BusVolumeSetting& setting : audio->VolumeSettings())
-                RegisterBusVolume(registry, *audio, setting);
+            for (const BusSlider& slider : audio->BusSliders())
+                RegisterBusVolume(registry, *audio, slider);
             registry.RegisterCVar({
                 .Name = "audio.mute_unfocused",
                 .Owner = "engine",

@@ -90,13 +90,13 @@ TEST(OptionsPageTest, TheGamesOwnVolumesComeUnderTheMasters)
 {
     LoggingProvider logging;
     EngineAudioConfig config = DummyAudio();
-    config.Buses.push_back({ .Name = "Music", .VolumeSetting = "Music Volume" });
+    config.Buses.push_back({ .Name = "Music", .SliderLabel = "Music Volume" });
     AudioService audio(logging, config);
     ConsoleRegistry registry;
     EngineConsoleBuiltins::RegisterPlayerSettingCVars(registry, &audio, nullptr, nullptr);
 
     OptionsPage page;
-    page.InstallDefaults(registry, { VolumeRow("Music Volume", EngineConsoleBuiltins::BusVolumeCVar("Music")) });
+    page.InstallDefaults(registry, { VolumeRow("Music Volume", "audio.bus_volume.music") });
     EXPECT_EQ(LabelsOf(page, registry),
               (std::vector<std::string>{ "Master Volume", "Music Volume", "Mute When Unfocused" }));
     EXPECT_TRUE(page.Apply(registry, 1, UiValue(0.5)));

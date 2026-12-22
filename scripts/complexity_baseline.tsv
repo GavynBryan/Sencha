@@ -400,7 +400,7 @@
 17	engine/src/core/assets/AssetKindRegistry.cpp	AssetKindRegistry::Register
 22	engine/src/core/assets/AssetRegistry.cpp	RegisterCookedAssets
 23	engine/src/core/composition/Composition.cpp	CompositionLogicalPath
-30	engine/src/core/config/AudioConfig.cpp	DeserializeAudioConfig
+27	engine/src/core/config/AudioConfig.cpp	DeserializeAudioConfig
 25	engine/src/core/config/CaptionConfig.cpp	DeserializeCaptionConfig
 17	engine/src/core/config/EngineConfig.cpp	LoadEngineConfig
 18	engine/src/core/config/GraphicsConfig.cpp	DeserializeGraphicsConfig

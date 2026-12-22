@@ -149,8 +149,8 @@ namespace
     std::vector<OptionRow> VolumeRowsOf(const AudioService& audio)
     {
         std::vector<OptionRow> rows;
-        for (const BusVolumeSetting& setting : audio.VolumeSettings())
-            rows.push_back(VolumeRow(setting.Label, EngineConsoleBuiltins::BusVolumeCVar(setting.Bus)));
+        for (const BusSlider& slider : audio.BusSliders())
+            rows.push_back(VolumeRow(slider.Label, EngineConsoleBuiltins::BusVolumeCVar(slider)));
         return rows;
     }
 #endif

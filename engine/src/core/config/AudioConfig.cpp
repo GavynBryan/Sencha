@@ -19,7 +19,7 @@
 //         "stealPolicy": "StealOldest",  // or "Reject" (default)
 //         "parent":      "World",        // a bus listed before it
 //         "lowPassHz":   20000,
-//         "volumeSetting": "Effects"     // gives the player a slider with this label
+//         "sliderLabel": "Effects"     // gives the player a slider with this label
 //       }
 //     ]
 //   }
@@ -34,8 +34,9 @@ namespace
     {
         if (!ReadConfigNumber(entry, "audio", "volume", bus.Volume, error)
             || !ReadConfigNumber(entry, "audio", "lowPassHz", bus.LowPassHz, error)
+            || !ReadConfigBool(entry, "audio", "muted", bus.Muted, error)
             || !ReadConfigString(entry, "audio", "parent", bus.Parent, error)
-            || !ReadConfigString(entry, "audio", "volumeSetting", bus.VolumeSetting, error))
+            || !ReadConfigString(entry, "audio", "sliderLabel", bus.SliderLabel, error))
             return false;
         if (bus.LowPassHz > 0.0f)
             return true;
@@ -105,17 +106,6 @@ std::optional<EngineAudioConfig> DeserializeAudioConfig(
         {
             if (error) error->Message = std::move(wrong);
             return std::nullopt;
-        }
-
-        const JsonValue* muted = entry.Find("muted");
-        if (muted)
-        {
-            if (!muted->IsBool())
-            {
-                if (error) error->Message = "audio config: 'muted' must be a boolean";
-                return std::nullopt;
-            }
-            bus.Muted = muted->AsBool();
         }
 
         const JsonValue* stealPolicy = entry.Find("stealPolicy");

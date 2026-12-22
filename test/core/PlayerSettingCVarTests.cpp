@@ -30,7 +30,7 @@ EngineAudioConfig SilentConfig()
     EngineAudioBusConfig music;
     music.Name = "Music";
     music.Volume = 0.4f;
-    music.VolumeSetting = "Music Volume";
+    music.SliderLabel = "Music Volume";
     config.Buses.push_back(std::move(music));
     return config;
 }
@@ -68,6 +68,23 @@ TEST(PlayerSettingCVars, ABusTheGameOffersHasAVolumeOfItsOwn)
     EXPECT_FLOAT_EQ(audio.GetPlayerVolume("Music"), 0.5f);
     EXPECT_FLOAT_EQ(audio.GetBusVolume("Music"), 0.4f);
     EXPECT_EQ(registry.FindCVar("audio.bus_volume.engine"), nullptr) << "only those the game names";
+}
+
+TEST(PlayerSettingCVars, BusesWithAwkwardNamesEachHaveASettingOrNone)
+{
+    LoggingProvider logging;
+    EngineAudioConfig config = SilentConfig();
+    config.Buses.push_back({ .Name = "Voice Over-2", .SliderLabel = "Voices" });
+    config.Buses.push_back({ .Name = "MUSIC", .SliderLabel = "Louder Music" });
+    config.Buses.push_back({ .Name = "!!", .SliderLabel = "Nothing" });
+    AudioService audio(logging, config);
+    ConsoleRegistry registry;
+    EngineConsoleBuiltins::RegisterPlayerSettingCVars(registry, &audio, nullptr, nullptr);
+
+    ASSERT_EQ(audio.BusSliders().size(), 2u) << "one too like another, or with no letters, gets none";
+    EXPECT_NE(registry.FindCVar("audio.bus_volume.voice_over_2"), nullptr);
+    for (const BusSlider& slider : audio.BusSliders())
+        EXPECT_NE(registry.FindCVar(EngineConsoleBuiltins::BusVolumeCVar(slider)), nullptr) << slider.Bus;
 }
 
 TEST(PlayerSettingCVars, VolumeIsRefusedOutsideItsRange)

@@ -18,6 +18,7 @@ class DebugService;
 class DefaultRenderPipeline;
 class LoggingProvider;
 class AudioService;
+struct BusSlider;
 class FrameDriver;
 class RuntimeFrameLoop;
 class SdlWindow;
@@ -52,6 +53,9 @@ namespace EngineConsoleBuiltins
                                  double& frameDelayMs,
                                  std::uint64_t& frameDelayPeriod);
 
+    // The setting a bus's slider writes.
+    [[nodiscard]] std::string BusVolumeCVar(const BusSlider& slider);
+
     // The settings a player changes, as opposed to the knobs a developer does.
     //
     // Each is registered only where the thing behind it exists: a headless host
@@ -61,7 +65,6 @@ namespace EngineConsoleBuiltins
     // being offered and refusing.
     //
     // `world` may be null before one exists; the look setting is then skipped.
-    [[nodiscard]] std::string BusVolumeCVar(std::string_view bus);
     void RegisterPlayerSettingCVars(ConsoleRegistry& registry,
                                     AudioService* audio,
                                     SdlWindow* window,

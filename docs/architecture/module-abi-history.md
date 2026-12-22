@@ -3519,8 +3519,8 @@ lease and turning off an `AudioSource` now let go of the sound where they stoppe
 
 ## v173
 
-**Buses form a tree.** `EngineAudioBusConfig` and `AudioBus` gain `Parent`, `LowPassHz` and `VolumeSetting`, and `AudioBus`
+**Buses form a tree.** `EngineAudioBusConfig` and `AudioBus` gain `Parent`, `LowPassHz` and `SliderLabel`, and `AudioBus`
 gains `PlayerVolume`; all may be left out of an engine config. `AudioService` gains `SetPlayerVolume`, `GetPlayerVolume`,
-`VolumeSettings`, `SetMuteUnfocused` and `SetWindowFocused`. `OptionsPage::InstallDefaults` takes the game's volume rows,
-which `VolumeRow` makes. `EngineConsoleBuiltins::BusVolumeCVar` is new, and so are the settings `audio.mute_unfocused` and
+`BusSliders`, `SetMuteUnfocused` and `SetWindowFocused`. `OptionsPage::InstallDefaults` takes the game's volume rows,
+which `VolumeRow` makes. `BusSlider` and `EngineConsoleBuiltins::BusVolumeCVar` are new, and so are the settings `audio.mute_unfocused` and
 `audio.bus_volume.*`. No save, scene, wire or cooked format changes.

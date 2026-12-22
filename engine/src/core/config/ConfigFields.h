@@ -24,6 +24,21 @@ inline bool ReadConfigString(const JsonValue& section, std::string_view sectionN
     return true;
 }
 
+inline bool ReadConfigBool(const JsonValue& section, std::string_view sectionName, const char* key, bool& out,
+                           std::string& error)
+{
+    const JsonValue* value = section.Find(key);
+    if (value == nullptr)
+        return true;
+    if (!value->IsBool())
+    {
+        error = std::format("{} config: '{}' must be a boolean", sectionName, key);
+        return false;
+    }
+    out = value->AsBool();
+    return true;
+}
+
 inline bool ReadConfigNumber(const JsonValue& section, std::string_view sectionName, const char* key, float& out,
                              std::string& error)
 {

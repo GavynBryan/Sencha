@@ -39,5 +39,5 @@ struct AudioBus
     std::optional<std::uint32_t> Parent{}; // always before it, so the tree has no rings
     float            LowPassHz   = 20000.0f;
     float            PlayerVolume = 1.0f;  // the player's, over the game's own Volume
-    std::string      VolumeSetting{};
+    std::string      SliderLabel{};
 };

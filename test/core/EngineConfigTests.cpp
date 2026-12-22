@@ -88,7 +88,7 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
         "audio": {
             "buses": [
                 { "name": "Sfx", "maxVoices": 8, "volume": 0.75 },
-                { "name": "Steps", "parent": "Sfx", "lowPassHz": 900, "volumeSetting": "Footsteps" }
+                { "name": "Steps", "parent": "Sfx", "lowPassHz": 900, "sliderLabel": "Footsteps" }
             ]
         }
     })");
@@ -132,7 +132,7 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
     EXPECT_FLOAT_EQ(loaded->Audio.Buses[0].Volume, 0.75f);
     EXPECT_EQ(loaded->Audio.Buses[1].Parent, "Sfx");
     EXPECT_FLOAT_EQ(loaded->Audio.Buses[1].LowPassHz, 900.0f);
-    EXPECT_EQ(loaded->Audio.Buses[1].VolumeSetting, "Footsteps");
+    EXPECT_EQ(loaded->Audio.Buses[1].SliderLabel, "Footsteps");
 
     std::filesystem::remove(path);
 }

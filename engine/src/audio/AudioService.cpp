@@ -7,6 +7,7 @@
 
 #include <core/handle/HandlePool.h>
 #include <core/logging/RepeatedFailureLog.h>
+#include <core/text/Slug.h>
 #include <math/FiniteOr.h>
 
 #include <algorithm>
@@ -56,7 +57,7 @@ namespace
             {
                 const std::optional<std::uint32_t> parent = IndexOf(buses, bus.Parent);
                 if (!parent && !bus.Parent.empty())
-                    log.Error("bus '{}' is under no other: '{}' is not a bus listed before it", bus.Name, bus.Parent);
+                    log.Error("bus '{}' is under none: its parent '{}' is not listed before it", bus.Name, bus.Parent);
                 buses.push_back({ .Name = bus.Name,
                                   .MaxVoices = bus.MaxVoices,
                                   .Volume = bus.Volume,
@@ -64,10 +65,34 @@ namespace
                                   .StealPolicy = bus.StealPolicy,
                                   .Parent = parent,
                                   .LowPassHz = bus.LowPassHz,
-                                  .VolumeSetting = bus.VolumeSetting });
+                                  .SliderLabel = bus.SliderLabel });
             }
         }
         return buses;
+    }
+
+    // The bus's name in lower case, with '_' for whatever a setting's name may not have.
+    std::string SettingNameOf(std::string_view bus)
+    {
+        std::string name = SlugOf(bus);
+        std::ranges::replace(name, '-', '_');
+        return name;
+    }
+
+    std::vector<BusSlider> SlidersFor(std::span<const AudioBus> buses, Logger& log)
+    {
+        std::vector<BusSlider> sliders;
+        for (const AudioBus& bus : buses)
+        {
+            if (bus.SliderLabel.empty())
+                continue;
+            std::string setting = SettingNameOf(bus.Name);
+            if (setting.empty() || std::ranges::find(sliders, setting, &BusSlider::Setting) != sliders.end())
+                log.Error("bus '{}' gets no slider: its name has no letter or digit, or is too like another's", bus.Name);
+            else
+                sliders.push_back({ .Bus = bus.Name, .Label = bus.SliderLabel, .Setting = std::move(setting) });
+        }
+        return sliders;
     }
 
     // Every bus full, and as many again fading out after being replaced.
@@ -85,6 +110,7 @@ struct AudioService::State
     State(Logger& log, std::vector<AudioBus> buses, bool enablePlayback)
         : Log(log)
         , Buses(std::move(buses))
+        , Sliders(SlidersFor(Buses, log))
         , Mixer(MixerVoicesFor(Buses))
     {
         if (enablePlayback)
@@ -194,6 +220,7 @@ struct AudioService::State
 
     Logger& Log;
     std::vector<AudioBus> Buses;
+    std::vector<BusSlider> Sliders;
     HandlePool<VoiceTag, PlayingSound> Sounds;
     std::uint64_t NextStartOrder = 0;
     float MasterVolume = 1.0f;
@@ -362,13 +389,9 @@ float AudioService::GetPlayerVolume(std::string_view busName) const
     return bus ? Impl->Buses[*bus].PlayerVolume : 0.0f;
 }
 
-std::vector<BusVolumeSetting> AudioService::VolumeSettings() const
+const std::vector<BusSlider>& AudioService::BusSliders() const
 {
-    std::vector<BusVolumeSetting> settings;
-    for (const AudioBus& bus : Impl->Buses)
-        if (!bus.VolumeSetting.empty())
-            settings.push_back({ .Bus = bus.Name, .Label = bus.VolumeSetting });
-    return settings;
+    return Impl->Sliders;
 }
 
 void AudioService::SetMuteUnfocused(bool mute)

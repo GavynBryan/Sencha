@@ -124,9 +124,8 @@ void OptionsPage::InstallDefaults(const ConsoleRegistry& registry, std::vector<O
     // The frame cap is a list of caps rather than a slider whose leftmost
     // position means "fastest": the value 0 is what the cvar calls no cap, and
     // a label is what a player calls it.
-    std::vector<OptionRow> candidates = std::move(volumes);
-    candidates.insert(candidates.begin(), VolumeRow("Master Volume", "audio.volume"));
-    const OptionRow others[] = {
+    std::vector<OptionRow> candidates = {
+        VolumeRow("Master Volume", "audio.volume"),
         OptionRow{ .Label = "Mute When Unfocused", .CVar = "audio.mute_unfocused",
                    .Control = OptionControl::Toggle, .Step = 0.0, .Min = 0.0, .Max = 0.0,
                    .Choices = {} },
@@ -147,7 +146,8 @@ void OptionsPage::InstallDefaults(const ConsoleRegistry& registry, std::vector<O
                    .Choices = {} },
     };
 
-    candidates.insert(candidates.end(), std::begin(others), std::end(others));
+    candidates.insert(candidates.begin() + 1, std::make_move_iterator(volumes.begin()),
+                      std::make_move_iterator(volumes.end()));
 
     std::vector<OptionRow> offered;
     for (const OptionRow& row : candidates)
