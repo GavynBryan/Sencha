@@ -2185,6 +2185,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level with such an exit, or 16B. Then the roll about the exit's front has to
   come out before the lean.
 
+## A view under a part that joined its body late
+
+- **What:** a camera under a part with a transform history of its own, attached to a body that had
+  already crossed links, carries a `RelocationSerial` behind its root's. `ViewRighting` compares the
+  two, so the body's next crossings wait and the view does not right itself on time; past
+  `LeanFollower::kMostCrossings` it stands at once, counted and logged. Older than the righting of
+  bodies. Found by reading; no shipped camera hangs that way.
+- **Where:** `ViewRighting::QueueCrossings` (`engine/src/camera/CameraRightingState.cpp`) and
+  `RelocationSerialOf` (`engine/include/world/relocation/RelocationSerial.h`).
+- **Trigger:** a camera put on a turret, vehicle seat or carried prop that can cross a tilted link.
+- **Consumer:** Loss Function's vehicles.
+
 ## Righting a mirrored body
 
 - **What:** a character another machine moves crosses a link that tilts world up and stands
