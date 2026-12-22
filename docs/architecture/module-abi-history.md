@@ -3611,16 +3611,3 @@ A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `Targe
 (`carry/CarryReach.h`), `LinkPath` and `OtherEnd` (`physics/LinkPath.h`) and `NearestPointInBounds`
 (`math/geometry/3d/AabbDistance.h`) are new, and `OtherSide` moves to `zone/WorldPartitionIds.h`. `CarryOperations` and
 `EngineVocabularyBindings::BindCarrying` take the `BodyCarrySystem`. No save, scene, wire or cooked format changes.
-**A mix can change for a while.** New data type `mix.state` and new `audio/MixState.h`, `MixStateHolds.h` and `MixFader.h`.
-`SoundDefinition` gains `HeldMixState` (`mix_state`), which may be left out. `AudioService` gains `SetBusChanges`, taking the
-new `BusChange`; `AudioBus` gains `ChangeGain` and `ChangeLowPassHz`; `AudioSourceRuntime` gains `Mix`; `SoundPlayer` gains
-`AppendMixStates`. `AudioOperations` provides the new lease `audio.mix`. `SoundDefinition`, `AudioBus`, `AudioSourceRuntime`,
-`AudioSystem`, `SoundPlayer`, `AudioOperations` and `RuntimeContent` change size. No save, scene, wire or cooked format changes.
-The lean of a view after a tilted crossing is the lean of any drawn pose. `world/transform/PoseLean.h` is new and
-takes these from `camera/CameraRightingState.h`: `ViewLean` as `PoseLean`; `RigCrossing` as `BodyCrossing`, with
-`BodyRotationBefore`, `MappingRotation`, `BodyTurn` and `BodyShift`; and `LeanAfterCrossing`, `ShareEasedOff`,
-`EaseLean` and `LeanedPose`. `LeanFollower` and `TimedCrossing` are new there: the crossings of one pose and their
-easing, which `ViewRighting` held itself; `Ease` answers with an `EasedLean`. `ViewRighting` changes size.
-`SerialBefore` moves from `world/relocation/RelocationTurns.h` to `RelocationSerial.h`. Every view is drawn as before,
-but where a client is told of two crossings it draws its body past in one frame: the second is carried whole.
-No save, scene, wire or cooked format changes.
