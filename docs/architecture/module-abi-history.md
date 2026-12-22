@@ -3517,7 +3517,7 @@ save or wire format changes.
 lease and turning off an `AudioSource` now let go of the sound where they stopped it. `AudioService::SetGainAndPan` is
 `SetGainPanAndPitch`. No save, scene, wire or cooked format changes.
 
-## v174
+## v173
 
 **Buses form a tree.** `EngineAudioBusConfig` and `AudioBus` gain `Parent`, `LowPassHz` and `SliderLabel`, and `AudioBus`
 gains `PlayerVolume`; all may be left out of an engine config. `AudioService` gains `SetPlayerVolume`, `GetPlayerVolume`,
@@ -3525,6 +3525,8 @@ gains `PlayerVolume`; all may be left out of an engine config. `AudioService` ga
 `audio/LowPass.h`. `OptionsPage::InstallDefaults` takes the game's volume rows,
 which `VolumeRow` makes. `BusSlider` and `EngineConsoleBuiltins::BusVolumeCVar` are new, and so are the settings `audio.mute_unfocused` and
 `audio.bus_volume.*`. No save, scene, wire or cooked format changes.
+
+## v174
 
 The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
 `FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
