@@ -6,16 +6,20 @@
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <physics/PhysicsConstraintTypes.h>
+#include <physics/WayThroughLinks.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 class CharacterMoverPool;
 class PhysicsWorld;
 class ResponsesSystem;
 class World;
+struct BodySweep;
+struct LinkCrossingEvent;
 struct PhysicsContext;
 struct ZoneResidencyContext;
 
@@ -43,6 +47,9 @@ public:
 
     void ZoneResidency(ZoneResidencyContext& ctx);
     void Physics(PhysicsContext& ctx);
+    // Once the step's bodies and characters have gone through their links, before LinkTraversalSystem answers the
+    // tick's crossings: keeps each hold's way to its body through the link between them.
+    void FollowThroughLinks(const World& world, std::span<const BodySweep> bodies);
 
     // None for a carrier whose body is not held: it carries nothing, or the body is not here yet.
     [[nodiscard]] PhysicsConstraintId ConstraintOf(EntityId carrier) const;
@@ -69,6 +76,9 @@ private:
         Vec3d Velocity = Vec3d::Zero();     // what the body was last to go at
         float Mass = 0.0f;
         Vec3d Asked = Vec3d::Zero(); // where the aim would have it, which Target comes round to
+        // The aperture between the carrier and the body, gone in by from the carrier's side. Everything else is in
+        // the carrier's space.
+        WayThroughLinks Way{};
         float Off = 0.0f;            // metres from Asked as the last step ended
         float Strained = 0.0f;       // seconds past the break distance
         bool Arrived = false;        // has been within it since it was taken
@@ -95,8 +105,8 @@ private:
     void Begin(const World& world, EntityId carrier, const BodyCarry& carry, EntityId body, float dt);
     void Drive(const World& world, Hold& hold, float dt);
     // Gives the body the change in what it is to go at, as far as that is toward it, so that the spring
-    // only brings back what has come off.
-    void TakeAlong(const Hold& hold, const Vec3d& toGoAt);
+    // only brings back what has come off. Both in the body's space.
+    void TakeAlong(PhysicsBodyId body, const Vec3d& before, const Vec3d& toGoAt);
     // Whether the component still asks for this hold; when it does not, nothing is told.
     [[nodiscard]] static bool StillAsked(const World& world, const Hold& hold);
     [[nodiscard]] std::optional<CarryEnd> WhyEnded(const World& world, Hold& hold, float dt) const;
@@ -105,6 +115,8 @@ private:
     void Tell(World& world, EntityId carrier, EntityId body, CarryEnd reason);
     void Release(const Hold& hold);
     void PassThrough(const World& world, Hold& hold);
+    void Follow(const World& world, Hold& hold, std::span<const LinkCrossingEvent> crossings,
+                std::span<const BodySweep> bodies);
     void MeetAgainWhenApart(const World& world);
     [[nodiscard]] PhysicsBodyId PhysicsOf(const World& world, EntityId carrier) const;
 
@@ -118,4 +130,5 @@ private:
     std::vector<Claim> Claims;
     std::vector<Claim> Kept;
     std::vector<Claim> Refused;
+    std::vector<LocalCollisionKey> CarrierWentIn;
 };

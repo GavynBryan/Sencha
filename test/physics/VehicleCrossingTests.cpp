@@ -2,6 +2,7 @@
 // docs/gameplay/seats.md, "Through a link").
 
 #include "LinkCrossingHost.h"
+#include "LinkedScene.h"
 #include "SeatScene.h"
 
 #include <app/LinkTraversalSystem.h>
@@ -36,74 +37,15 @@ constexpr Vec3d kAhead(-0.4f, 0.5f, -1.2f);
 constexpr Vec3d kBehind(0.4f, 0.5f, 1.2f);
 
 // A doorway in a wall ahead of the car that leads out of another wall, which faces elsewhere.
-struct LinkedRoad : SeatScene
+struct LinkedRoad : LinkedScene<SeatScene>
 {
     explicit LinkedRoad(const Quatf& exitFacing = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(90.0f)),
                         const Vec3d& exit = kExit, std::uint32_t directions = DockDirectionBoth)
-        : LinkResolution(Runtime, nullptr, nullptr)
     {
-        LinkTraversalSystem::Services services;
-        services.Movers = &Step.GetCharacterMovers();
-        services.Physics = &Simulation();
-        services.Bodies = &Step.GetRigidBodies();
-        services.AtApertures = &Step.GetBodiesAtApertures();
-        services.Seats = &Seats;
-        Traversal = std::make_unique<LinkTraversalSystem>(Runtime, std::move(services));
-        RegisterEngineZoneRules(Entities());
-
         const Quatf entryFacing = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(180.0f));
-        Import(kRoom, ApertureFacing(kRoomAperture, kEntry, entryFacing, { kHalfOpening, kHalfOpening }));
-        Import(kHall, ApertureFacing(kHallAperture, exit, exitFacing, { kHalfOpening, kHalfOpening }));
+        Link = Doorway(kDoor, { kRoom, kRoomAperture, kEntry, entryFacing }, { kHall, kHallAperture, exit, exitFacing },
+                       kHalfOpening, directions);
         EXPECT_EQ(Runtime.FindZone(kRoom)->Partition, kHere);
-        WallBehind(kEntry, entryFacing);
-        WallBehind(exit, exitFacing);
-        Link = LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture);
-        Link.Directions = directions;
-        EntityBuildPackage links;
-        EXPECT_TRUE(links.AddComponent<WorldLink>(links.CreateEntity(), Link));
-        ZoneImportError error;
-        EXPECT_TRUE(ImportPackageIntoPartition(Entities(), Schema, links, PersistentStoragePartition, ZoneStateScope{},
-                                               &error))
-            << error.Message;
-        Resolve();
-    }
-
-    void Import(ZoneId zone, const EntityBuildPackage& package)
-    {
-        ZoneImportError error;
-        ASSERT_TRUE(ImportZonePackage(Runtime, Schema, zone, package, kPlayed, &error)) << error.Message;
-        Runtime.FlushLifecycleRequests();
-        (void)Runtime.BeginResidencyProcessing();
-        Runtime.FinalizeResidencyProcessing();
-        Active.Add(Runtime.FindZone(zone)->Partition);
-    }
-    void WallBehind(const Vec3d& door, const Quatf& facing)
-    {
-        constexpr float halfThickness = 0.25f;
-        (void)Solid(At(door + facing.RotateVector(Vec3d::Backward()) * halfThickness, facing),
-                    Vec3d(8.0f, 8.0f, halfThickness), std::nullopt);
-    }
-    void Resolve()
-    {
-        Entities().GetResource<ResolvedLinks>().Update(Runtime);
-        Traversal->ReconcileLocalCollision();
-        Traversal->WatchBodies();
-    }
-    void SetParticipation(ZoneId zone, ZoneParticipation participation)
-    {
-        ASSERT_TRUE(Runtime.RequestParticipation(zone, participation));
-        Runtime.FlushLifecycleRequests();
-        (void)Runtime.BeginResidencyProcessing();
-        Runtime.FinalizeResidencyProcessing();
-        Resolve();
-    }
-    void CloseTheLink()
-    {
-        std::vector<EntityId> links;
-        Entities().ForEachComponent<WorldLink>([&](EntityId entity, const WorldLink&) { links.push_back(entity); });
-        for (const EntityId link : links)
-            Entities().DestroyEntity(link);
-        Resolve();
     }
 
     // A car at rest facing the doorway, with someone ahead of its middle at the wheel and someone behind it.
@@ -123,9 +65,6 @@ struct LinkedRoad : SeatScene
         Board(Passenger, Beside);
     }
 
-    const ResolvedLink& Door() { return *Reader().GetResource<ResolvedLinks>().Find(kDoor); }
-    std::uint64_t Crossed() const { return Traversal->BodyStats().Crossed; }
-    std::uint32_t Relocated(EntityId entity) { return RelocationSerialOf(Reader(), entity); }
     Vec3d MiddleOfTheCar() { return Simulation().GetMassProperties(BodyOf(Car)).CenterOfMass; }
 
     bool HasBackedAway() { return MiddleOfTheCar().X < 0.5f * kExit.X && MiddleOfTheCar().Z > kEntry.Z + 5.0f; }
@@ -177,8 +116,6 @@ struct LinkedRoad : SeatScene
         return done();
     }
 
-    ResolvedLinksSystem LinkResolution;
-    std::unique_ptr<LinkTraversalSystem> Traversal;
     WorldLink Link{};
     std::function<void()> AfterBodies; // once the step is done, before anything goes through a link
     EntityId Driver;

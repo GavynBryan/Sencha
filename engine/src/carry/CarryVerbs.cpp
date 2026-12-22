@@ -2,9 +2,9 @@
 
 #include <carry/BodyCarry.h>
 #include <carry/CarryHold.h>
+#include <carry/CarryReach.h>
 #include <controller/Aim.h>
 #include <ecs/World.h>
-#include <math/geometry/3d/AabbDistance.h>
 #include <movement/components/CharacterFacts.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/PhysicsBodyLink.h>
@@ -30,10 +30,9 @@ CarryRefusal CarryOperations::WhyNot(EntityId carrier, EntityId body, float heav
         return CarryRefusal::StoodOn;
     if (Physics->GetMassProperties(link->Body).Mass > heaviestMass)
         return CarryRefusal::TooHeavy;
-    const BodyTransform at = Physics->GetBodyTransform(link->Body);
-    const Vec3d from = at.Rotation.Inverse().RotateVector(AimOf(world, carrier).Origin - at.Position);
-    return DistanceToBounds(from, Physics->GetLocalBounds(link->Body)) > reach ? CarryRefusal::OutOfReach
-                                                                              : CarryRefusal::None;
+    return CarryReachOf(world, *Physics, AimOf(world, carrier).Origin, link->Body).Distance > reach
+        ? CarryRefusal::OutOfReach
+        : CarryRefusal::None;
 }
 
 VerbRefusal<CarryRefusal> CarryOperations::Take(EntityId carrier, EntityId body, float distance, float frequency,
@@ -48,8 +47,10 @@ VerbRefusal<CarryRefusal> CarryOperations::Take(EntityId carrier, EntityId body,
 
     const Quatf heading = Quatf::FromAxisAngle(Vec3d::Up(), CarrierYaw(world, carrier));
     const PhysicsBodyId id = std::as_const(world).TryGet<PhysicsBodyLink>(body)->Body;
+    const Quatf seen = CarryReachOf(world, *Physics, AimOf(world, carrier).Origin, id).Back.Rotation
+        * Physics->GetBodyTransform(id).Rotation;
     BodyCarry carry{
-        .Turn = (heading.Inverse() * Physics->GetBodyTransform(id).Rotation).Normalized(),
+        .Turn = (heading.Inverse() * seen).Normalized(),
         .Distance = distance,
         .Frequency = frequency,
         .Damping = damping,
@@ -73,8 +74,12 @@ VerbRefusal<CarryRefusal> CarryOperations::Drop(EntityId carrier, float throwSpe
         return CarryRefusal::NotCarrying;
     const PhysicsBodyLink* link = std::as_const(world).TryGetIfRegistered<PhysicsBodyLink>(body);
     if (link != nullptr && throwSpeed > 0.0f)
+    {
+        const Aim aim = AimOf(world, carrier);
+        const Quatf toBody = CarryReachOf(world, *Physics, aim.Origin, link->Body).Back.Rotation.Inverse();
         Physics->SetLinearVelocity(link->Body, Physics->GetLinearVelocity(link->Body)
-                                                   + AimOf(world, carrier).Direction * throwSpeed);
+                                                   + toBody.RotateVector(aim.Direction) * throwSpeed);
+    }
     world.TryGet<BodyCarry>(carrier)->Body = {};
     return CarryRefusal::None;
 }

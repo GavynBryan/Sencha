@@ -14,6 +14,7 @@
 #include <movement/MovementIntent.h>
 #include <movement/components/LinkCrossing.h>
 #include <app/SessionParticipantProjection.h>
+#include <carry/BodyCarrySystem.h>
 #include <participant/LocalControl.h>
 #include <physics/BodiesAtApertures.h>
 #include <physics/CollisionShape.h>
@@ -226,6 +227,9 @@ void LinkTraversalSystem::Physics(PhysicsContext&)
 {
     CrossBodies();
     CrossRecordedSweeps();
+    if (Host.Carry != nullptr)
+        Host.Carry->FollowThroughLinks(Entities, Host.AtApertures != nullptr ? Host.AtApertures->Sweeps()
+                                                                            : std::span<const BodySweep>{});
     Drain();
     RescueStranded();
 }

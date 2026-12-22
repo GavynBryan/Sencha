@@ -14,6 +14,7 @@
 #include <vector>
 
 class BodiesAtApertures;
+class BodyCarrySystem;
 class ConsoleRegistry;
 class Logger;
 class PhysicsWorld;
@@ -40,6 +41,7 @@ public:
         const RigidBodyBinding* Bodies = nullptr;
         BodiesAtApertures* AtApertures = nullptr;
         SeatSystem* Seats = nullptr;
+        BodyCarrySystem* Carry = nullptr;
         ResponsesSystem* Responses = nullptr;
         // The level's streaming runtime, which changes with the level; null when none.
         std::function<WorldPartitionRuntime*()> Streaming;
@@ -54,7 +56,8 @@ public:
     void PreSimulate(PreSimulateContext& ctx);
     // At the head of each tick, before movement: resolves crossings whose link went away.
     void FixedLogic(FixedLogicContext& ctx);
-    // After the bulk character sweep, before sensors observe it.
+    // After the bulk character sweep, before sensors observe it. A carry follows what crossed before the crossings
+    // are answered.
     void Physics(PhysicsContext& ctx);
 
     // The bulk pass's recorded sweeps, judged one character at a time.

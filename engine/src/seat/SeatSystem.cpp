@@ -14,6 +14,7 @@
 #include <physics/BodiesAtApertures.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsWorld.h>
+#include <physics/WayThroughLinks.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/VehicleControls.h>
 #include <seat/SeatDriving.h>
@@ -25,11 +26,8 @@
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
-#include <cstddef>
 #include <numbers>
-#include <span>
 #include <utility>
 
 namespace
@@ -62,36 +60,10 @@ void SitDown(World& world, EntityId character)
         (void)RequestLocomotionMode(world, character, seated->Id, ModeRequestClass::Forced);
 }
 
-std::optional<LocalCollisionKey> OtherEnd(const std::optional<LocalCollisionKey>& end)
-{
-    return end ? std::optional(LocalCollisionKey{ end->Link, OtherSide(end->Side) }) : std::nullopt;
-}
-
 bool IsNearer(const Vec3d& from, const Vec3d& place, const Vec3d& other)
 {
     return (place - from).SqrMagnitude() < (other - from).SqrMagnitude();
 }
-
-// The apertures gone in by from one place to another, one after the other. In by one end and straight back by
-// the other is no way at all.
-class WayThroughLinks
-{
-public:
-    void Enter(const std::optional<LocalCollisionKey>& end)
-    {
-        if (!end)
-            return;
-        if (Count > 0 && OtherEnd(Ends[Count - 1]) == end)
-            --Count;
-        else
-            Ends[Count++] = *end;
-    }
-    [[nodiscard]] std::span<const LocalCollisionKey> Entered() const { return std::span(Ends).first(Count); }
-
-private:
-    std::array<LocalCollisionKey, 3> Ends{};
-    std::size_t Count = 0;
-};
 
 void Publish(World& world, std::vector<SeatThroughLink> through)
 {

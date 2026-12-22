@@ -3302,15 +3302,17 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level of brushes that is driven on. A friction by material, kept for each triangle of the
   cooked collision, is what would suit.
 
-## Carrying a body through a portal
+## A carrier on its own clock through a link
 
-- **What:** a carried body drops when its carrier goes through a portal.
-- **Where:** `BodyCarrySystem::WhyEnded` in `engine/src/carry/BodyCarrySystem.cpp`;
-  `docs/gameplay/carrying.md`, "How it ends".
-- **Impact:** a player cannot bring a crate through. No rigid body crosses an aperture yet, so a
-  thrown one does not either.
-- **Trigger:** bodies that straddle an aperture (portal Stages 10 and 11). The hold then has to be
-  worked out through the link, from the side the body is on.
+- **What:** a carrier with `ActorTimeDilated` is moved by `DilatedCharacterStepSystem` in the fixed logic,
+  before `BodyCarrySystem` runs, so a link it crosses there is seen as a relocation and parts the carry.
+  The carry hears of crossings only from `LinkTraversalSystem::Physics`, after the step.
+- **Where:** `BodyCarrySystem::FollowThroughLinks` and `WhyEnded` in `engine/src/carry/BodyCarrySystem.cpp`;
+  `docs/gameplay/carrying.md`, "Through a link".
+- **Impact:** a slowed or hastened carrier drops what it carries at a portal. Every other carrier keeps it.
+- **Trigger:** a game that carries with a carrier on its own clock near links. The carry then has to follow the
+  crossings recorded before its own tick too, once each.
+- **Consumer:** time dilation abilities in a level with portals.
 
 ## The seam between two zones
 

@@ -3429,3 +3429,12 @@ The rim of a floor opening catches who falls through links and steers for its ed
 `SpringArm` (`spatial/arm/SpringArm.h`) is new. `interact.use` reaches through one world link: `FindUseCandidate` takes
 the world and the local collision sets, `UseCandidate` gains `Through`, and `InteractUseOperations` and
 `EngineVocabularyBindings::BindInteraction` take the sets. No save, scene, wire or cooked format changes.
+
+## v164
+
+A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `TargetFollowsThroughLinks`, which
+`PhysicsWorld::IsHeld` does not count, and `TeleportBody` starts a followed driven pose afresh.
+`BodyCarrySystem::FollowThroughLinks` is new, and `LinkTraversalSystem::Services` gains `Carry`. `CarryReachOf`
+(`carry/CarryReach.h`), `WayThroughLinks` and `OtherEnd` (`physics/WayThroughLinks.h`) and `NearestPointInBounds`
+(`math/geometry/3d/AabbDistance.h`) are new, and `OtherSide` moves to `zone/WorldPartitionIds.h`. No save, scene,
+wire or cooked format changes.

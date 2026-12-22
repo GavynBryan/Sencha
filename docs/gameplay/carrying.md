@@ -44,9 +44,10 @@ nobody carrying, it finds no component and does nothing.
   and no ring.
 - `stood_on`: the carrier stands on it.
 - `too_heavy`: it weighs more than `heaviest_mass`.
-- `out_of_reach`: its nearest side is further than `reach` from the carrier's aim, in a straight
-  line. Walls between are not looked at. `interact.use` does look, so a game that takes through it
-  cannot reach through a wall.
+- `out_of_reach`: its nearest side is further than `reach` from the carrier's aim, the straight way
+  or through one active link a traveller may enter, whichever is shorter. Through a link, the line
+  from the aim to that side has to pass the opening from in front. Walls between are not looked at.
+  `interact.use` does look, so a game that takes through it cannot reach through a wall.
 
 `carry.drop` refuses `not_carrying`.
 
@@ -150,14 +151,17 @@ removed, the body keeps its motion, and `carry.ended` goes to the responses of b
 | What happens | `reason` |
 |---|---|
 | the body is further than `break_distance` from where the aim asks for it, for half a second (`BodyCarrySystem::BreakDelay`) | `too_far` |
-| either is moved by a portal, `RelocateEntity` or a history snap (its `RelocationSerial` advances) | `parted` |
+| either is moved other than through a link the carry follows: by `RelocateEntity`, a history snap, or into a second link between them (its `RelocationSerial` advances) | `parted` |
+| the link between them goes | `parted`; the body stays where it is |
 | either one's zone leaves the physics or is unloaded | `parted`; only what stays is told, and the zone's kept state holds no carry |
 | either is removed | `gone`, told to the one that is left |
 | the body is no longer dynamic, loses its collider or is made again | `gone` |
 | data asks for what cannot stand (see "Data that cannot be carried") | `gone` |
 
 - **Too far** is measured from where the carrier looks, not from the held point still on its way
-  there, so turning away from a heavy body faster than it can come round lets go of it. One just
+  there, so turning away from a heavy body faster than it can come round lets go of it. It is measured
+  through the link between them when there is one, and a body held round the edge of that link's opening
+  counts as too far ("Through a link"). One just
   taken may start further off than that, and has until it stops coming nearer. With the defaults,
   standing:
 
@@ -171,10 +175,47 @@ removed, the body keeps its motion, and `carry.ended` goes to the responses of b
   A quarter turn lets go only of the 100 kg one, in 0.1 s or less.
 - **A carrier that dies** and stays in the world still carries, because what death is belongs to the
   game. Call `carry.drop` where the game handles it. Removing the entity ends the carry.
-- **Portals.** A body does not go through with its carrier. It drops on the side it is on. Nor can one be taken or
-  held through a portal. Both are planned: `docs/plans/physics-overhaul.md`, 6e and 6f.
+- **Links** are crossed, and a carry ends at one only as "Through a link" says.
 - **`reason`** can be passed to a command, and no response condition can test it yet
   (`docs/deferred.md`, "Testing a choice in a response's condition").
+
+## Through a link
+
+A carry keeps the way from its carrier to its body: straight, or through the one aperture between them,
+as gone in by from the carrier's side. All else it keeps, where it holds from, the swing and the target,
+is in the carrier's space. The driven pose's target is that target taken through the way's link into the
+body's space, with its speed and spin turned the same way, so the body goes where the aim asks on either
+side of a doorway and the carrier feels nothing. The driven pose does not hold the body to its side of an
+opening (`docs/physics/rigid-bodies.md`, "Driven poses"), so the body crosses as any body does
+(`docs/zone/links.md`, "Bodies").
+
+- **Taking.** `carry.take` measures reach through one link, and the carry starts its way from the same
+  answer (`CarryReachOf`, `carry/CarryReach.h`), so a carry loaded from a save finds its way again.
+  `interact.use` reaches through one link, so a prop seen through a portal is taken with the key above,
+  held past the portal, and put down there. Its `turn` is taken as the carrier sees it.
+- **Crossing.** When the body goes in by an aperture the way gains it. When the carrier does, the way
+  starts back out of the other end, and what the carry keeps is taken into the carrier's new space:
+  places by the link's mapping, speeds by its turn, and the swing's heading as an aim is turned. In by one
+  end and out by the other cancel, so whichever of the two goes first, once both are through the way is
+  straight again, and the body neither jumps nor is pushed. `LinkTraversalSystem` tells the carry once the
+  step's bodies and characters have crossed, before it answers the crossings
+  (`BodyCarrySystem::FollowThroughLinks`). A crossing the carry follows is not a relocation that parts it.
+- **One link.** A crossing that would leave two links between them ends the carry as `parted`, and the
+  body stays where it is.
+- **Break distance** is measured through the way: from where the aim asks for the body to its middle,
+  taken back into the carrier's space. Never straight across the world.
+- **Round the edge.** The line from the aim to the body's middle, taken back, has to pass the way's
+  opening from in front, the opening grown by the body's bounding radius. While it does not, the body
+  counts as past its break distance, so one turned or walked round the edge of the opening is let go after
+  `BreakDelay` as `too_far`, not dragged along the wall past the far end.
+- **A link that goes** while the way passes it ends the carry as `parted`, and the body stays where it is.
+- **A throw** from `carry.drop` goes along the aim as the body sees it, through the way `carry.take`
+  measures.
+- **Not yet.** A carrier on its own clock (`ActorTimeDilated`) moves through a link before the carry hears
+  of it, which parts the carry (`docs/deferred.md`, "A carrier on its own clock through a link").
+
+`CarryThroughLink*` in `test/physics/CarryThroughLinkTests.cpp` checks each of these with links turned 0,
+30, 90 and 180 degrees, the heaviest crate the carry tests take up, and a wall close beyond the exit.
 
 ## Data that cannot be carried
 
@@ -197,7 +238,8 @@ again as soon as it is there, with the turn and tuning it had. Until then the ca
 nothing that a query would name. Two things are not
 saved. How far a swing had come: a body saved behind its carrier goes straight to where the carrier
 looks. And that two are still passing through each other after a drop: a game saved in that moment
-loads with them overlapping, and they are pushed apart.
+loads with them overlapping, and they are pushed apart. Nor is the way through a link, which is found again as `carry.take`
+measures reach: the shorter way.
 
 ## Multiplayer
 

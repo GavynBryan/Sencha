@@ -792,6 +792,9 @@ What moves onto it, each with its own tests:
   force limits, swing and break distance stay as they are: the existing carry tests hold unedited.
 - **`interact.use`** needs no arm, only the linked ray, and then reaches a button or a prop through a link.
   `carry.take` measures its reach the same way with 6f; until then it refuses a prop past a link as out of reach.
+  With 6f carrying took neither the arm nor the ray: the way comes from where the body is, the shorter of the
+  straight way and one through a link (`CarryReachOf`), and from what crosses after that. An arm is a place a ray
+  reaches, and a carried body is where the spring got it, which may be round what the ray would stop at.
 
 A camera behind a car is the next user. Build it when a game asks for one.
 
@@ -801,7 +804,13 @@ A joint whose two bodies are on opposite sides of an aperture: portal Stage 10, 
 constraint between the two real bodies, computed through the link's mapping, with no stand-in bodies and no split mass.
 Until it is built a chain does not pass through an opening. Say so in the tooltip and in validation.
 
-Carrying is its first user, before ropes and tow bars, since it is one body and easy to try by hand:
+Carrying is its first user, before ropes and tow bars, since it is one body and easy to try by hand.
+
+**Carrying is done**; how it works is in `docs/gameplay/carrying.md`, "Through a link". It needed no constraint
+across the link: its driven pose is one-way and its target is set before every step, so the carry gives the target in
+the space the prop is in, through the one link the hold keeps between them (`WayThroughLinks`, shared with seats), and a
+driven pose made so (`TargetFollowsThroughLinks`) no longer holds its follower to its side of an opening. What it was
+asked for, kept for the joints that come next:
 
 - A prop is taken through a link, held on its far side, and put down there.
 - The hold keeps the way from the prop to its carrier through the links between them. The carrier's crossing and the
