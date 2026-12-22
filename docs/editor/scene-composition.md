@@ -35,8 +35,8 @@ the list of entities rather than an entity.
 ## Format versions
 
 `format_version` is the scene source format (`SceneSourceDocument::Version`,
-3). The cooked `.smap` has its own version (`kSmapVersion`, 4 since a
-scene's collision says what it is made of); the two move independently. Composition leaves the
+3). The cooked `.smap` has its own version (`kSmapVersion`,
+`docs/assets/pipeline.md`, "The cooked scene"); the two move independently. Composition leaves the
 cooked format alone: a derived prefab cooks to an ordinary flat map.
 
 - **Only 3 reads.** `ParseSceneSource` refuses 1 and 2 with
@@ -210,9 +210,9 @@ inherited value came from with revert and restore, are not built yet
   `NetSpawnPrefab` are unchanged.
 - A document's cache key holds the schema fingerprint of every component its
   cooked scene carries, the composed members' and the generated cells' among
-  them: the check a runtime makes before it reads the `.smap`. A schema change
-  recooks the documents that hold the component instead of leaving a scene the
-  runtime refuses with "recook the level".
+  them, and the version of every file format it publishes. Either change
+  recooks the documents it touches instead of leaving a scene the runtime
+  warns about or refuses with "recook the level".
 - A cook given an asset stack (`CookDocument(..., RuntimeAssets*)`) mounts the
   scene it wrote into that stack (`MountCookedFile`): a new `.smap` is
   registered, and a resident one takes the new contents in place. So one cook

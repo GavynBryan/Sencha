@@ -24,7 +24,7 @@ class TempSmapScene
 {
 public:
     // `serializers` is the set the file is WRITTEN with, which is what lets a
-    // skew test cook against a different schema than it loads with.
+    // test cook against a different schema than it loads with.
     TempSmapScene(AssetRegistry& registry,
                   const ComponentSerializerRegistry& serializers,
                   const SmapContents& contents,

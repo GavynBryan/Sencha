@@ -4,6 +4,8 @@
 
 #include <chrono>
 #include <memory>
+#include <optional>
+#include <semaphore>
 #include <thread>
 #include <vector>
 
@@ -302,6 +304,31 @@ TEST(AsyncTaskQueueThreaded, ManyTasksAllCommit)
         EXPECT_TRUE(queue.IsComplete(handle));
     }
     EXPECT_EQ(sum, TaskCount * (TaskCount - 1) / 2);
+}
+
+TEST(AsyncTaskQueueThreaded, ATaskCancelledBeforeItStartsReleasesItsCapturesOnTheOwner)
+{
+    AsyncTaskQueue queue(1);
+    std::binary_semaphore workerBusy{ 0 };
+    std::binary_semaphore letWorkerGo{ 0 };
+    queue.Submit<int>(
+        [&] {
+            workerBusy.release();
+            letWorkerGo.acquire();
+            return 0;
+        },
+        [](int) {});
+    workerBusy.acquire();
+
+    std::optional<std::thread::id> releasedOn;
+    std::shared_ptr<void> resource(nullptr, [&](void*) { releasedOn = std::this_thread::get_id(); });
+    const AsyncTaskHandle queued = queue.Submit<int>([held = std::move(resource)] { return 0; }, [](int) {});
+    const AsyncTaskHandle after = queue.Submit<int>([] { return 0; }, [](int) {});
+    EXPECT_TRUE(queue.Cancel(queued));
+    letWorkerGo.release();
+    ASSERT_TRUE(DrainUntilComplete(queue, after)) << "the worker has gone past the cancelled task";
+
+    EXPECT_EQ(releasedOn, std::this_thread::get_id());
 }
 
 TEST(AsyncTaskQueueThreaded, DestructorWithPendingAndUndrainedTasksDoesNotHang)

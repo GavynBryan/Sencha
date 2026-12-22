@@ -5,8 +5,12 @@
 #include "CookStepCache.h"
 
 #include <assets/cook/CookedCache.h>
+#include <core/assets/AssetId.h>
+#include <core/assets/AssetRef.h>
 
+#include <algorithm>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -15,9 +19,8 @@
 
 // Owns every artifact known during one document cook and the invariant that a
 // scene-referenced output, its public record, and its staged-vs-authored
-// classification agree. Replaces the loose artifact vector, generated-path set,
-// material-ref list, and the artifacts.back() idiom. It records membership only;
-// it writes no files and decides no output policy.
+// classification agree. It records membership only; it writes no files and
+// decides no output policy.
 class DocumentArtifactCatalog
 {
 public:
@@ -28,13 +31,6 @@ public:
         Generated_.insert(assetPath);
         Artifacts_.push_back(CookedArtifact{
             std::move(assetPath), std::move(relPath), AssetType::StaticMesh });
-    }
-
-    // A cooked collision blob: staged, not scene-referenced.
-    void AddCollision(std::string assetPath, std::string relPath)
-    {
-        Artifacts_.push_back(CookedArtifact{
-            std::move(assetPath), std::move(relPath), AssetType::Collision });
     }
 
     // A distinct authored material the assembled scene references.
@@ -55,22 +51,23 @@ public:
         return Artifacts_.back();
     }
 
-    // A generated probe volume: staged, located by path convention (not a scene
-    // ref). Returns the recorded artifact.
-    [[nodiscard]] CookedArtifact AddProbeVolume(std::string assetPath, std::string relPath)
+    // A file the zone loads beside its scene: its collision, probes or
+    // navigation. Staged, and named by the scene through SidecarRef rather than
+    // its dependencies. Returns the recorded artifact.
+    [[nodiscard]] CookedArtifact AddSidecar(AssetType kind, std::string assetPath, std::string relPath)
     {
-        Artifacts_.push_back(CookedArtifact{
-            std::move(assetPath), std::move(relPath), AssetType::ProbeVolume });
+        Artifacts_.push_back(CookedArtifact{ std::move(assetPath), std::move(relPath), kind });
         return Artifacts_.back();
     }
 
-    // A zone's cooked navigation: staged, located by path convention like probe
-    // volumes. Returns the recorded artifact.
-    [[nodiscard]] CookedArtifact AddNavigation(std::string assetPath, std::string relPath)
+    // How the scene names its sidecar of `kind`; nothing when this cook
+    // publishes none, neither baked nor preserved.
+    [[nodiscard]] std::optional<AssetRef> SidecarRef(AssetType kind) const
     {
-        Artifacts_.push_back(CookedArtifact{
-            std::move(assetPath), std::move(relPath), AssetType::Navigation });
-        return Artifacts_.back();
+        const auto found = std::ranges::find(Artifacts_, kind, &CookedArtifact::Type);
+        if (found == Artifacts_.end())
+            return std::nullopt;
+        return AssetRef{ .Type = kind, .Path = found->Path, .Id = AssetIdOfPath(found->Path) };
     }
 
     // A generated texture the scene references, preserved from a prior cook (a
@@ -104,8 +101,8 @@ public:
 
     // Restore a cached step's artifacts through the transaction, returning the
     // primary (last) restored artifact. `sceneReferenced` re-enters them into the
-    // generated set and scene refs (direct/AO); false leaves them path-located
-    // only (probes).
+    // generated set and scene refs (direct/AO); false leaves them sidecars
+    // (probes).
     [[nodiscard]] bool RestoreStep(const CookStepReceipt& receipt,
                                    const std::filesystem::path& assetsRoot,
                                    CookArtifactTransaction& transaction,

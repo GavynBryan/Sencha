@@ -171,6 +171,12 @@ the async path the preloader stages textures first (wave 1) so material commits
 hit warm caches (wave 2). This dependency drives the two-wave design in the
 preloader.
 
+A zone's collision, probes and navigation are kinds with a name and an extension
+and no loader: `RegisterScanOnlyAssetKind` registers them so the content scan finds
+them. Each belongs to one zone and is never shared, so there is nothing to cache.
+`StageSidecars` reads them beside the scene that names them (`docs/assets/pipeline.md`,
+"The cooked scene").
+
 A loader whose commit resolves references to other assets takes the front door
 as a parameter (`CommitTyped(staged, assets)`); one with nothing to resolve does
 not. That difference is the whole of the loader-to-front-door coupling, and
@@ -354,7 +360,7 @@ content scanner.
 **File:** `assets/runtime/RuntimeAssets.h`
 
 The engine's asset composition: the registry, every cache, the loader for each,
-and the front door they all register with. Its constructor wires the nine
+and the front door they all register with. Its constructor wires the
 built-in kinds with `RegisterAssetKind` (`assets/runtime/RegisterAssetKind.h`),
 which is also what a test uses to stand up a single kind and what a game module
 follows to add one of its own.

@@ -13,6 +13,7 @@
 #include <assets/static_mesh/MeshGeometry.h>
 #include <assets/static_mesh/MeshLoader.h>
 #include <core/hash/Fnv1a.h>
+#include <core/io/FileBytes.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
@@ -319,9 +320,11 @@ void SceneRenderQueueBuilder::SetLightmapPreview(const LightmapPreviewSource& so
 
     // The cook writes a binary .smap; read it as the game does, then into an
     // editor registry through the scene serializers.
+    std::vector<std::byte> bytes;
     SmapContents contents;
-    SmapError readError;
-    if (!ReadSmapFile(source.CookedScenePath, EditorSceneSerializers(), contents, &readError))
+    SmapError readError{ "the file cannot be read" };
+    if (!ReadFileBytes(source.CookedScenePath, bytes)
+        || !ReadSmap(bytes, EditorSceneSerializers(), contents, &readError))
     {
         Log.Error("compiled view: cannot read '{}': {}",
                   source.CookedScenePath.generic_string(), readError.Message);

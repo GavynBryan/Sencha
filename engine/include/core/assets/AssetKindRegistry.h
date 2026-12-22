@@ -14,10 +14,8 @@
 // AssetKindRegistration
 //
 // Everything the orchestration layers need to know about one outer asset kind.
-// Before this existed the same knowledge was spelled out as a switch over
-// AssetType in the front door, the preloader (three times), the hot reloader,
-// and the project scanner; adding a kind meant editing all of them. A kind now
-// registers once and every driver reads the record.
+// The front door, the preloader, the hot reloader and the project scanner all
+// read this record, so a kind registers once.
 //
 // Commit and Reload are registered operations, not virtuals on IAssetStager:
 // the registration site already names the concrete loader, so its CommitTyped
@@ -100,9 +98,6 @@ private:
 // files registers the identity alone. An unknown type yields an unregisterable
 // record.
 [[nodiscard]] AssetKindRegistration MakeBuiltinAssetKind(AssetType type);
-
-// The built-in kinds, in registration order.
-[[nodiscard]] std::span<const AssetType> BuiltinAssetKinds();
 
 // Every built-in kind registered identity-only. For scans that run without an
 // AssetSystem (cook tools, tests). A host that can reach its AssetSystem uses

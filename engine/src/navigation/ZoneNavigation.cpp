@@ -13,8 +13,6 @@
 #include <atomic>
 #include <cmath>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <tuple>
 
 namespace
@@ -283,29 +281,6 @@ void ZoneNavigation::SetLinkState(std::uint32_t index, bool enabled, float costS
 std::span<const std::string> ZoneNavigation::Diagnostics() const
 {
     return Impl->Diagnostics;
-}
-
-bool ReadZoneNavigationFile(const std::string& cookedScenePath, NavigationFile& file,
-                            std::string* error)
-{
-    constexpr std::string_view cookedSuffix = ".smap";
-    if (!cookedScenePath.ends_with(cookedSuffix))
-        return false;
-    const std::string path = cookedScenePath.substr(0, cookedScenePath.size() - cookedSuffix.size())
-                           + "/navigation.snav";
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream.is_open())
-        return false;
-    const std::vector<char> chars((std::istreambuf_iterator<char>(stream)),
-                                  std::istreambuf_iterator<char>());
-    std::string decodeError;
-    if (!DecodeNavigationFile(std::as_bytes(std::span(chars)), file, &decodeError))
-    {
-        if (error != nullptr)
-            *error = path + ": " + decodeError;
-        return false;
-    }
-    return true;
 }
 
 ZoneNavigation* FindZoneNavigation(RuntimeWorld& runtime, ZoneId zone)

@@ -7,7 +7,6 @@
 #include <core/logging/Logger.h>
 
 #include <cstdint>
-#include <filesystem>
 #include <functional>
 #include <memory>
 #include <span>
@@ -20,6 +19,7 @@
 class AssetSystem;
 class AsyncTaskQueue;
 class LoggingProvider;
+struct SmapDependency;
 
 //=============================================================================
 // AssetPreload
@@ -48,7 +48,6 @@ public:
     AssetPreload& operator=(const AssetPreload&) = delete;
 
     [[nodiscard]] bool IsComplete() const { return Pending == 0; }
-    [[nodiscard]] bool IsCancelled() const { return Cancelled; }
     [[nodiscard]] uint32_t PendingCount() const { return Pending; }
     [[nodiscard]] uint32_t FailureCount() const { return Failures; }
     [[nodiscard]] uint32_t HeldHandleCount() const
@@ -125,13 +124,9 @@ public:
     // consumer's sync fallback covers them. Never returns null.
     [[nodiscard]] std::shared_ptr<AssetPreload> Begin(std::span<const std::string> paths);
 
-    // Warms a cooked scene's own dependency table: reads the .smap's
-    // metadata (no entity decode, no schema gate) and begins a preload over
-    // its id-first resolved paths. Null when the metadata cannot be read —
-    // resolve-on-attach remains the advisory fallback, and the caller owns
-    // whether that is worth a log line (`error` says what happened).
+    // Begin over what a cooked scene says it needs, each found by id first.
     [[nodiscard]] std::shared_ptr<AssetPreload> BeginSceneDependencies(
-        const std::filesystem::path& smapPath, std::string* error = nullptr);
+        std::span<const SmapDependency> dependencies);
 
 private:
     // Who is waiting on one in-flight load: a preload directly, or a parent

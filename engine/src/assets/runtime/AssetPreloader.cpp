@@ -104,18 +104,9 @@ bool AssetPreloader::CanStage(const AssetRecord& record) const
         && record.SourceKind == AssetSourceKind::File;
 }
 
-std::shared_ptr<AssetPreload> AssetPreloader::BeginSceneDependencies(
-    const std::filesystem::path& smapPath, std::string* error)
+std::shared_ptr<AssetPreload> AssetPreloader::BeginSceneDependencies(std::span<const SmapDependency> dependencies)
 {
-    SmapContents metadata;
-    SmapError metadataError;
-    if (!ReadSmapMetadataFile(smapPath, metadata, &metadataError))
-    {
-        if (error != nullptr)
-            *error = std::move(metadataError.Message);
-        return nullptr;
-    }
-    return Begin(ResolveSmapDependencyPaths(metadata.Dependencies, Registry));
+    return Begin(ResolveSmapDependencyPaths(dependencies, Registry));
 }
 
 std::shared_ptr<AssetPreload> AssetPreloader::Begin(std::span<const std::string> paths)

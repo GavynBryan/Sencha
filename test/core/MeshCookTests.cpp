@@ -17,6 +17,7 @@
 #include <assets/cook/BlendCook.h>
 #include <assets/cook/MeshCook.h>
 #include <assets/skeleton/SkeletonSerializer.h>
+#include <core/io/FileBytes.h>
 #include <core/json/JsonParser.h>
 #include <assets/static_mesh/MeshLoader.h>
 #include <core/logging/LoggingProvider.h>
@@ -605,19 +606,6 @@ namespace
         return std::getenv("SENCHA_BLENDER") != nullptr || std::system(kProbe) == 0;
     }
 
-    [[nodiscard]] bool ReadBytes(const std::filesystem::path& path, std::vector<std::byte>& outBytes)
-    {
-        std::ifstream file(path, std::ios::binary);
-        if (!file.is_open())
-            return false;
-        file.seekg(0, std::ios::end);
-        const auto size = file.tellg();
-        file.seekg(0, std::ios::beg);
-        outBytes.resize(static_cast<std::size_t>(size));
-        file.read(reinterpret_cast<char*>(outBytes.data()), size);
-        return file.good();
-    }
-
     // Runs a Python script file in headless Blender. `argument` reaches the
     // script as the entry after "--" in sys.argv.
     [[nodiscard]] bool RunBlenderScript(const std::filesystem::path& script, std::string_view python,
@@ -651,7 +639,7 @@ namespace
             + "\nimport bpy\nbpy.ops.wm.save_as_mainfile(filepath=r'" + blendPath.generic_string() + "')\n";
         std::filesystem::path script = blendPath;
         script.replace_extension(".py");
-        return RunBlenderScript(script, python) && ReadBytes(blendPath, outBytes);
+        return RunBlenderScript(script, python) && ReadFileBytes(blendPath, outBytes);
     }
 
     // Scoped temp directory for a .blend fixture.
@@ -1004,7 +992,7 @@ TEST(MeshCook, RiggedBlendCooksToWhatBlenderEvaluates)
     ScopedTestDir dir;
     ASSERT_TRUE(RunBlenderScript(dir.Path / "author.py", kCharacterScript, dir.Path));
     std::vector<std::byte> blendBytes;
-    ASSERT_TRUE(ReadBytes(dir.Path / "character.blend", blendBytes));
+    ASSERT_TRUE(ReadFileBytes(dir.Path / "character.blend", blendBytes));
     const std::optional<JsonValue> oracle = JsonParseFile(dir.Path / "oracle.json");
     ASSERT_TRUE(oracle.has_value());
     const JsonValue& rest = JsonAt(*oracle, "rest");

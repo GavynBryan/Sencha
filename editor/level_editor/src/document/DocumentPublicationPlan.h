@@ -2,6 +2,7 @@
 
 #include "DocumentCookRequest.h"
 
+#include <assets/cook/CookDiagnostic.h>
 #include <assets/cook/CookedCache.h>
 #include <core/json/JsonValue.h>
 
@@ -26,6 +27,21 @@ enum class FamilyPublication
     Preserved,
 };
 
+// What a step that may be skipped, or find nothing to make, did this cook.
+enum class CookStepOutcome
+{
+    Skipped,
+    MadeNothing,
+    Made,
+};
+
+[[nodiscard]] constexpr CookStepOutcome OutcomeOf(bool ran, bool made = true)
+{
+    if (!ran)
+        return CookStepOutcome::Skipped;
+    return made ? CookStepOutcome::Made : CookStepOutcome::MadeNothing;
+}
+
 // The per-family publication decision for one document cook, resolved before
 // scene assembly so scene assembly, index staging, and receipt construction all
 // consume one value. Preserved families carry the prior published artifact by its
@@ -39,9 +55,9 @@ struct DocumentPublicationPlan
     FamilyPublication IrradianceProbes = FamilyPublication::Absent;
     FamilyPublication Navigation = FamilyPublication::Absent;
 
-    // Prior baked artifacts to remove because the profile withdraws the family.
-    // Independent of the publication state above: withdrawal deletes a stale
-    // output whether or not this cook publishes anything for that family.
+    // Prior baked artifacts to remove, because the profile withdraws the family
+    // or its step ran and made nothing.
+    bool WithdrawCollision = false;
     bool WithdrawDirect = false;
     bool WithdrawAo = false;
     bool WithdrawProbe = false;
@@ -58,10 +74,15 @@ struct DocumentPublicationPlan
         return DirectLightmap == FamilyPublication::Preserved;
     }
 
-    // Fails with a precise diagnostic if any artifact the plan promises to
+    // Fails with a precise diagnostic if a lightmap the plan promises to
     // preserve is missing on disk, before the cook stages anything.
-    [[nodiscard]] bool ValidatePreserved(const std::filesystem::path& assetsRoot,
-                                         std::string* error) const;
+    [[nodiscard]] bool ValidatePreservedLighting(const std::filesystem::path& assetsRoot,
+                                                 std::string* error) const;
+
+    // Withdraws preserved probes and navigation that are missing or that this
+    // build cannot read, so the scene does not name them, and says so. Such
+    // collision is baked again before the plan is made (NeedsCollisionBake).
+    void WithdrawUnreadable(const std::filesystem::path& assetsRoot, std::vector<CookDiagnostic>& diagnostics);
 };
 
 // Resolves the plan from what this cook actually bakes and the active published
@@ -70,8 +91,8 @@ struct DocumentPublicationPlan
 // produced or preserved direct atlas.
 [[nodiscard]] DocumentPublicationPlan ResolveDocumentPublicationPlan(
     const DocumentCookRequest& request,
-    bool directProduced, bool aoProduced, bool probesProduced, bool collisionProduced,
-    bool navigationProduced, const CookedSourceEntry* priorEntry);
+    bool directProduced, bool aoProduced, bool probesProduced, CookStepOutcome collision,
+    CookStepOutcome navigation, const CookedSourceEntry* priorEntry);
 
 // Applies the plan's preserved outputs into the assembling cook: re-emits the
 // ZoneLightmap entity referencing the preserved atlas (and AO plane) and records

@@ -1,22 +1,21 @@
 #include <assets/probes/ProbeVolumeFormat.h>
 
-#include <core/serialization/BinaryFormat.h>
+#include <core/serialization/HashedChunkFile.h>
+#include <core/serialization/Serialize.h>
 #include <math/HalfFloat.h>
+#include <math/MathSchemas.h>
 
 #include <gtest/gtest.h>
 
 #include <cmath>
 #include <cstdint>
-#include <sstream>
+#include <limits>
+#include <span>
+#include <string>
 #include <vector>
 
 namespace
 {
-    std::stringstream MakeBinaryStream()
-    {
-        return std::stringstream(std::ios::in | std::ios::out | std::ios::binary);
-    }
-
     ProbeVolumeRecord MakeVolume(std::uint32_t stableIndex, std::uint32_t dims)
     {
         ProbeVolumeRecord volume;
@@ -40,6 +39,24 @@ namespace
         volume.ValidityBits = PackValidityBits(flags);
         return volume;
     }
+
+    void WriteTable(HashedChunkFileWriter& chunks, const GridTransform3d& grid)
+    {
+        BinaryWriter& writer = chunks.Writer();
+        chunks.Chunk(kProbeChunkVolumeTable, 1, [&] {
+            return Serialize(writer, std::uint32_t{ 1 }) && Serialize(writer, grid.Origin)
+                && Serialize(writer, grid.CellSize) && Serialize(writer, grid.DimsX) && Serialize(writer, grid.DimsY)
+                && Serialize(writer, grid.DimsZ) && Serialize(writer, std::int32_t{ 0 })
+                && Serialize(writer, std::uint32_t{ 0 });
+        });
+    }
+
+    void WriteSh(HashedChunkFileWriter& chunks, const std::vector<std::uint16_t>& halves)
+    {
+        chunks.Chunk(kProbeChunkShL1, 1, [&] {
+            return Serialize(chunks.Writer(), std::uint32_t{ 0 }) && SerializeTrivialArray(chunks.Writer(), halves);
+        });
+    }
 }
 
 TEST(ProbeVolumeFormat, RoundTripsVolumesShAndValidity)
@@ -48,14 +65,9 @@ TEST(ProbeVolumeFormat, RoundTripsVolumesShAndValidity)
     file.Volumes.push_back(MakeVolume(0, 2));
     file.Volumes.push_back(MakeVolume(1, 3));
 
-    auto stream = MakeBinaryStream();
-    BinaryWriter writer(stream);
-    ASSERT_TRUE(WriteProbeVolumeFile(writer, file));
-
-    stream.seekg(0);
-    BinaryReader reader(stream);
     ProbeVolumeFile loaded;
-    ASSERT_TRUE(ReadProbeVolumeFile(reader, loaded));
+    std::string error;
+    ASSERT_TRUE(DecodeProbeVolumeFile(EncodeProbeVolumeFile(file), loaded, &error)) << error;
 
     ASSERT_EQ(loaded.Volumes.size(), 2u);
     for (std::size_t i = 0; i < 2; ++i)
@@ -79,91 +91,102 @@ TEST(ProbeVolumeFormat, ValidityChunkIsOptional)
     file.Volumes.push_back(MakeVolume(0, 2));
     file.Volumes[0].ValidityBits.clear();
 
-    auto stream = MakeBinaryStream();
-    BinaryWriter writer(stream);
-    ASSERT_TRUE(WriteProbeVolumeFile(writer, file));
-
-    stream.seekg(0);
-    BinaryReader reader(stream);
     ProbeVolumeFile loaded;
-    ASSERT_TRUE(ReadProbeVolumeFile(reader, loaded));
+    std::string error;
+    ASSERT_TRUE(DecodeProbeVolumeFile(EncodeProbeVolumeFile(file), loaded, &error)) << error;
     ASSERT_EQ(loaded.Volumes.size(), 1u);
     EXPECT_TRUE(loaded.Volumes[0].ValidityBits.empty());
     EXPECT_FALSE(loaded.Volumes[0].ShHalf.empty());
 }
 
+TEST(ProbeVolumeFormat, HoldsSixtyFiveThousandVolumesAndWritesNoMore)
+{
+    ProbeVolumeFile file;
+    file.Volumes.assign(1u << 16, MakeVolume(0, 1));
+    ProbeVolumeFile loaded;
+    ASSERT_TRUE(DecodeProbeVolumeFile(EncodeProbeVolumeFile(file), loaded, nullptr));
+    EXPECT_EQ(loaded.Volumes.size(), file.Volumes.size());
+
+    file.Volumes.push_back(MakeVolume(0, 1));
+    EXPECT_TRUE(EncodeProbeVolumeFile(file).empty());
+}
+
 TEST(ProbeVolumeFormat, UnknownChunksSkipForwardCompatibly)
+{
+    const ProbeVolumeRecord volume = MakeVolume(0, 2);
+    HashedChunkFileWriter chunks(kProbeFileMagic, kProbeFormatVersion);
+    WriteTable(chunks, volume.Grid);
+    chunks.Chunk(MakeFourCC('W', 'H', 'A', 'T'), 9,
+                 [&] { return Serialize(chunks.Writer(), std::uint64_t{ 0xDEADBEEFCAFEBABEull }); });
+    WriteSh(chunks, volume.ShHalf);
+
+    ProbeVolumeFile loaded;
+    std::string error;
+    ASSERT_TRUE(DecodeProbeVolumeFile(chunks.Finish(kProbeChunkHash), loaded, &error)) << error;
+    ASSERT_EQ(loaded.Volumes.size(), 1u);
+    EXPECT_EQ(loaded.Volumes[0].ShHalf, volume.ShHalf);
+}
+
+TEST(ProbeVolumeFormat, RefusesAnotherFormatVersionSayingToRecook)
+{
+    HashedChunkFileWriter chunks(kProbeFileMagic, kProbeFormatVersion - 1);
+    ProbeVolumeFile loaded;
+    std::string error;
+    EXPECT_FALSE(DecodeProbeVolumeFile(chunks.Finish(kProbeChunkHash), loaded, &error));
+    EXPECT_NE(error.find("recook"), std::string::npos) << error;
+}
+
+// Dimensions whose product wraps to a small 32-bit count must not pass for that count.
+TEST(ProbeVolumeFormat, RefusesGridsNothingCanSample)
+{
+    const auto refuses = [](GridTransform3d grid) {
+        HashedChunkFileWriter chunks(kProbeFileMagic, kProbeFormatVersion);
+        WriteTable(chunks, grid);
+        WriteSh(chunks, {});
+        ProbeVolumeFile loaded;
+        return !DecodeProbeVolumeFile(chunks.Finish(kProbeChunkHash), loaded, nullptr);
+    };
+    EXPECT_TRUE(refuses({ .Origin = {}, .DimsX = 1u << 16, .DimsY = 1u << 16, .DimsZ = 1 }));
+    EXPECT_TRUE(refuses({ .Origin = {}, .DimsX = 1u << 31, .DimsY = 1u << 31, .DimsZ = 4 }));
+    EXPECT_TRUE(refuses({ .Origin = {}, .DimsX = 0, .DimsY = 2, .DimsZ = 2 }));
+    EXPECT_TRUE(refuses({ .Origin = {}, .CellSize = 0.0f }));
+    EXPECT_TRUE(refuses({ .Origin = {}, .CellSize = std::numeric_limits<float>::quiet_NaN() }));
+}
+
+TEST(ProbeVolumeFormat, RefusesAMissingShortOrRepeatedPayload)
+{
+    const ProbeVolumeRecord volume = MakeVolume(0, 2);
+    const auto decodes = [&](const std::vector<std::vector<std::uint16_t>>& payloads) {
+        HashedChunkFileWriter chunks(kProbeFileMagic, kProbeFormatVersion);
+        WriteTable(chunks, volume.Grid);
+        for (const std::vector<std::uint16_t>& halves : payloads)
+            WriteSh(chunks, halves);
+        ProbeVolumeFile loaded;
+        return DecodeProbeVolumeFile(chunks.Finish(kProbeChunkHash), loaded, nullptr);
+    };
+    std::vector<std::uint16_t> cut = volume.ShHalf;
+    cut.pop_back();
+    EXPECT_TRUE(decodes({ volume.ShHalf }));
+    EXPECT_FALSE(decodes({}));
+    EXPECT_FALSE(decodes({ cut }));
+    EXPECT_FALSE(decodes({ volume.ShHalf, volume.ShHalf }));
+}
+
+TEST(ProbeVolumeFormat, RefusesEveryTruncationAndFlippedByte)
 {
     ProbeVolumeFile file;
     file.Volumes.push_back(MakeVolume(0, 2));
-
-    // Header + volume table, then a chunk id no reader knows, then the SH
-    // payload. A forward-compatible reader skips the stranger and still loads
-    // everything else.
-    auto stream = MakeBinaryStream();
-    BinaryWriter writer(stream);
-    ASSERT_TRUE(WriteBinaryHeader(writer, kProbeFileMagic, kProbeFormatVersion));
-    // Volume table chunk.
-    {
-        ChunkWriter chunk;
-        ASSERT_TRUE(chunk.Begin(writer, kProbeChunkVolumeTable, 1));
-        ASSERT_TRUE(writer.Write(std::uint32_t{ 1 }));
-        const ProbeVolumeRecord& v = file.Volumes[0];
-        ASSERT_TRUE(writer.Write(v.Grid.Origin.X));
-        ASSERT_TRUE(writer.Write(v.Grid.Origin.Y));
-        ASSERT_TRUE(writer.Write(v.Grid.Origin.Z));
-        ASSERT_TRUE(writer.Write(v.Grid.CellSize));
-        ASSERT_TRUE(writer.Write(v.Grid.DimsX));
-        ASSERT_TRUE(writer.Write(v.Grid.DimsY));
-        ASSERT_TRUE(writer.Write(v.Grid.DimsZ));
-        ASSERT_TRUE(writer.Write(v.Priority));
-        ASSERT_TRUE(writer.Write(v.StableIndex));
-        ASSERT_TRUE(chunk.End(writer));
-    }
-    // A chunk from the future.
-    {
-        ChunkWriter chunk;
-        ASSERT_TRUE(chunk.Begin(writer, MakeFourCC('W', 'H', 'A', 'T'), 9));
-        ASSERT_TRUE(writer.Write(std::uint64_t{ 0xDEADBEEFCAFEBABEull }));
-        ASSERT_TRUE(chunk.End(writer));
-    }
-    // The SH payload.
-    {
-        ChunkWriter chunk;
-        ASSERT_TRUE(chunk.Begin(writer, kProbeChunkShL1, 1));
-        ASSERT_TRUE(writer.Write(std::uint32_t{ 0 }));
-        ASSERT_TRUE(writer.WriteBytes(
-            reinterpret_cast<const char*>(file.Volumes[0].ShHalf.data()),
-            static_cast<std::streamsize>(file.Volumes[0].ShHalf.size()
-                                         * sizeof(std::uint16_t))));
-        ASSERT_TRUE(chunk.End(writer));
-    }
-
-    stream.seekg(0);
-    BinaryReader reader(stream);
+    const std::vector<std::byte> whole = EncodeProbeVolumeFile(file);
+    ASSERT_FALSE(whole.empty());
     ProbeVolumeFile loaded;
-    ASSERT_TRUE(ReadProbeVolumeFile(reader, loaded));
-    ASSERT_EQ(loaded.Volumes.size(), 1u);
-    EXPECT_EQ(loaded.Volumes[0].ShHalf, file.Volumes[0].ShHalf);
-}
-
-TEST(ProbeVolumeFormat, RejectsWrongMagicAndVersion)
-{
-    auto stream = MakeBinaryStream();
-    BinaryWriter writer(stream);
-    ASSERT_TRUE(WriteBinaryHeader(writer, MakeFourCC('N', 'O', 'P', 'E'),
-                                  kProbeFormatVersion));
-    stream.seekg(0);
-    BinaryReader reader(stream);
-    ProbeVolumeFile loaded;
-    EXPECT_FALSE(ReadProbeVolumeFile(reader, loaded));
-
-    auto versioned = MakeBinaryStream();
-    BinaryWriter writer2(versioned);
-    ASSERT_TRUE(WriteBinaryHeader(writer2, kProbeFileMagic, kProbeFormatVersion + 1));
-    versioned.seekg(0);
-    BinaryReader reader2(versioned);
-    EXPECT_FALSE(ReadProbeVolumeFile(reader2, loaded));
+    for (std::size_t size = 0; size < whole.size(); ++size)
+        EXPECT_FALSE(DecodeProbeVolumeFile(std::span(whole).first(size), loaded, nullptr)) << size;
+    for (std::size_t at = 0; at < whole.size(); ++at)
+    {
+        std::vector<std::byte> flipped = whole;
+        flipped[at] ^= std::byte{ 0x40 };
+        EXPECT_FALSE(DecodeProbeVolumeFile(flipped, loaded, nullptr)) << at;
+    }
 }
 
 TEST(ProbeVolumeFormat, HalfConversionRoundTripsExactValuesAndRounds)
