@@ -188,8 +188,8 @@ histories on the last one (`SettleWorldTransformHistory`). A relocation through 
 space and the entity is drawn on the side it came from until the alpha at which
 it crossed (`docs/gameplay/relocation.md`, "Presenting"). A body a tilted link
 stood up is drawn as the link carried it and turns upright from there ("Righting a
-body" in the same document); what places a camera reads the pose without that lean,
-`SettledPresentationSampleOf`.
+body" in the same document); what aims, places a camera or measures from the
+body reads the pose without that lean, `PlacedPoseOf` (`world/transform/PresentationPose.h`).
 
 **Pose discontinuities.** One signal says an entity moved discontinuously:
 its `RelocationSerial` (`world/relocation/RelocationSerial.h`,

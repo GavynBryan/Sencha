@@ -4,11 +4,18 @@
 #include "../support/CapturedLog.h"
 #include "../support/TiltedLinkTraveller.h"
 
+#include <app/EngineSchedule.h>
+#include <app/GameContexts.h>
+#include <app/PresentationPhase.h>
+#include <core/config/EngineConfig.h>
+#include <runtime/RuntimeFrameLoop.h>
 #include <world/transform/PresentationOffset.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformPropagation.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstring>
 #include <functional>
 #include <vector>
@@ -26,9 +33,9 @@ Transform3f Drawn(Traveller& traveller, double alpha)
     return PresentationPoseOf(traveller.Entities(), traveller.Pawn, alpha);
 }
 
-Transform3f Settled(Traveller& traveller, double alpha)
+Transform3f Placed(Traveller& traveller, double alpha)
 {
-    return SettledPresentationSampleOf(traveller.Entities(), traveller.Pawn, alpha).Pose;
+    return PlacedPoseOf(traveller.Entities(), traveller.Pawn, alpha);
 }
 
 const WorldTransformHistory& HistoryOf(Traveller& traveller)
@@ -38,13 +45,13 @@ const WorldTransformHistory& HistoryOf(Traveller& traveller)
 
 float TurnedOff(Traveller& traveller, double alpha)
 {
-    return AngleBetween(Drawn(traveller, alpha).Rotation, Settled(traveller, alpha).Rotation);
+    return AngleBetween(Drawn(traveller, alpha).Rotation, Placed(traveller, alpha).Rotation);
 }
 
-std::size_t Following(Traveller& traveller)
+std::size_t FollowerCount(Traveller& traveller)
 {
     const PresentationLeans* leans = std::as_const(traveller.Entities()).TryGetResource<PresentationLeans>();
-    return leans != nullptr ? leans->Following() : 0;
+    return leans != nullptr ? leans->FollowerCount() : 0;
 }
 
 // One that has crossed floor to wall and been drawn leaning.
@@ -57,7 +64,7 @@ struct LeaningTraveller : Traveller
         Tick();
         (void)Draw(0.5);
         EXPECT_GT(TurnedOff(*this, 0.5), 0.5f);
-        EXPECT_EQ(Following(*this), 1u);
+        EXPECT_EQ(FollowerCount(*this), 1u);
     }
 };
 
@@ -77,6 +84,48 @@ bool SameBits(const T& a, const T& b)
 {
     return std::memcmp(&a, &b, sizeof(T)) == 0;
 }
+// Extracts frames as the engine does, and keeps where extraction found each of `Watched`.
+class ExtractedFrames
+{
+public:
+    explicit ExtractedFrames(std::vector<EntityId> watched)
+        : Seen(Schedule.Register<Witness>())
+    {
+        Seen.Watched = std::move(watched);
+        Schedule.Init();
+    }
+
+    void Extract(World& world, const StoragePartitionSet& partitions, double alpha)
+    {
+        RenderExtractContext extract{ .Config = Config,
+                                      .Runtime = Runtime,
+                                      .Presentation = { .DeltaSeconds = kDt, .Alpha = alpha },
+                                      .Entities = world,
+                                      .Partitions = partitions };
+        RunExtractionPhase(Schedule, extract);
+    }
+
+    [[nodiscard]] const Transform3f& FoundAt(std::size_t watched) const { return Seen.Found[watched]; }
+
+private:
+    struct Witness
+    {
+        std::vector<EntityId> Watched;
+        std::vector<Transform3f> Found;
+
+        void ExtractRender(RenderExtractContext& ctx)
+        {
+            Found.clear();
+            for (const EntityId entity : Watched)
+                Found.push_back(PlacedAt(ctx.Entities, entity));
+        }
+    };
+
+    EngineConfig Config;
+    RuntimeFrameLoop Runtime;
+    EngineSchedule Schedule;
+    Witness& Seen;
+};
 } // namespace
 
 TEST(BodyRighting, TheFirstPosePastATiltedLinkIsTheOneTheLinkCarried)
@@ -92,11 +141,11 @@ TEST(BodyRighting, TheFirstPosePastATiltedLinkIsTheOneTheLinkCarried)
 
             (void)traveller.Draw(before);
             const Transform3f last = Drawn(traveller, before);
-            EXPECT_TRUE(SameBits(last, Settled(traveller, before))) << "not drawn past it yet, so not leaning";
+            EXPECT_TRUE(SameBits(last, Placed(traveller, before))) << "not drawn past it yet, so not leaning";
             (void)traveller.Draw(after);
             const Transform3f first = Drawn(traveller, after);
             ExpectSameView(traveller.Door().AToB * last, first, 2.0e-3f, 2.0e-3f);
-            EXPECT_TRUE(KeepsWorldUp(Settled(traveller, after).Rotation));
+            EXPECT_TRUE(KeepsWorldUp(Placed(traveller, after).Rotation));
         }
 }
 
@@ -122,11 +171,11 @@ TEST(BodyRighting, ItTurnsUprightWithoutTurningBackAndEndsOnTheUprightPoseExactl
                 EXPECT_LE(turn, left + 1.0e-3f) << since;
                 left = turn;
                 ended = since >= kRightingSeconds;
-                EXPECT_EQ(SameBits(Drawn(traveller, alpha), Settled(traveller, alpha)), ended) << since;
+                EXPECT_EQ(SameBits(Drawn(traveller, alpha), Placed(traveller, alpha)), ended) << since;
             }
         EXPECT_TRUE(ended);
         EXPECT_EQ(HistoryOf(traveller).Stance, DrawnStance::Upright);
-        EXPECT_EQ(Following(traveller), 0u);
+        EXPECT_EQ(FollowerCount(traveller), 0u);
     }
 }
 
@@ -198,10 +247,9 @@ TEST(BodyRighting, WhatIsHeldInTheViewStaysInIt)
     const PresentedView view = traveller.Draw(0.5);
     world.AddComponent(traveller.Camera, PresentationOffset{ view.Offset });
     world.AdvanceFrame();
-    PropagateTransforms(world, traveller.Partitions, TransformPropagationDomain::Presentation, false, 0.5);
-    ExpectSameView(PlacedAt(world, held), view.Pose * local, 1.0e-4f, 1.0e-3f);
-
-    TakeLeansOffDescendants(world, traveller.Partitions, 0.5);
+    ExtractedFrames frames({ held });
+    frames.Extract(world, traveller.Partitions, 0.5);
+    ExpectSameView(frames.FoundAt(0), view.Pose * local, 1.0e-4f, 1.0e-3f);
     ExpectSameView(PlacedAt(world, held), view.Pose * local, 1.0e-4f, 1.0e-3f);
 }
 
@@ -223,6 +271,9 @@ TEST(BodyRighting, NothingATickReadsDiffersFromABodyDrawnUpright)
         const EntityId strap = HangOn(world, pack, At(Vec3d(0.0f, 0.1f, 0.1f)));
         parts[side++] = { traveller->Pawn, traveller->Camera, hand, tip, pack, strap };
     }
+    constexpr std::size_t kTip = 3;
+    ExtractedFrames leaningFrames(parts[0]);
+    ExtractedFrames uprightFrames(parts[1]);
 
     int framesLeaning = 0;
     for (int tick = 0; tick < 24; ++tick)
@@ -242,19 +293,16 @@ TEST(BodyRighting, NothingATickReadsDiffersFromABodyDrawnUpright)
                 traveller->RightsBodies = traveller == &leaning;
                 traveller->RightBody(alpha);
                 world.AdvanceFrame();
-                PropagateTransforms(world, traveller->Partitions, TransformPropagationDomain::Presentation, false,
-                                    alpha);
+                (traveller == &leaning ? leaningFrames : uprightFrames).Extract(world, traveller->Partitions, alpha);
                 ClearFrameRelocations(world);
             }
             const bool isLeaning = !HistoryOf(leaning).Lean.IsSettled();
             framesLeaning += isLeaning ? 1 : 0;
             if (isLeaning)
             {
-                EXPECT_FALSE(SameBits(PlacedAt(leaning.Entities(), parts[0][3]),
-                                      PlacedAt(upright.Entities(), parts[1][3])))
+                EXPECT_FALSE(SameBits(leaningFrames.FoundAt(kTip), uprightFrames.FoundAt(kTip)))
                     << "drawn with the body";
             }
-            TakeLeansOffDescendants(leaning.Entities(), leaning.Partitions, alpha);
             for (std::size_t part = 0; part < parts[0].size(); ++part)
             {
                 const World& a = leaning.Entities();
@@ -288,7 +336,7 @@ TEST(BodyRighting, APartWithAHistoryOfItsOwnIsAlsoFirstDrawnAsItWasCarried)
     const Transform3f mapping = traveller.Door().AToB;
     traveller.TickThrough(mapping, 0.5f);
     traveller.RightBody(0.5);
-    EXPECT_EQ(Following(traveller), 2u);
+    EXPECT_EQ(FollowerCount(traveller), 2u);
     ExpectSameView(PresentationPoseOf(world, pack, 0.5), mapping * before, 1.0e-3f, 1.0e-3f);
 }
 
@@ -322,9 +370,9 @@ TEST(BodyRighting, WhatEndsABodysRightingLeavesItUpright)
         LeaningTraveller traveller;
         ending.End(traveller);
         traveller.RightBody(0.5);
-        EXPECT_EQ(Following(traveller), 0u);
+        EXPECT_EQ(FollowerCount(traveller), 0u);
         EXPECT_EQ(HistoryOf(traveller).Stance, DrawnStance::Upright);
-        EXPECT_TRUE(SameBits(Drawn(traveller, 0.5), Settled(traveller, 0.5)));
+        EXPECT_TRUE(SameBits(Drawn(traveller, 0.5), Placed(traveller, 0.5)));
     }
 }
 
@@ -335,8 +383,8 @@ TEST(BodyRighting, ATeleportAfterTheCrossingInOneFrameStartsNoLean)
     RequestTransformHistorySnap(traveller.Entities(), traveller.Pawn);
     traveller.Tick();
     traveller.RightBody(0.5);
-    EXPECT_EQ(Following(traveller), 0u);
-    EXPECT_TRUE(SameBits(Drawn(traveller, 0.5), Settled(traveller, 0.5)));
+    EXPECT_EQ(FollowerCount(traveller), 0u);
+    EXPECT_TRUE(SameBits(Drawn(traveller, 0.5), Placed(traveller, 0.5)));
 }
 
 TEST(BodyRighting, AnotherEntityInADeadBodysPlaceStandsUpright)
@@ -352,7 +400,7 @@ TEST(BodyRighting, AnotherEntityInADeadBodysPlaceStandsUpright)
     ASSERT_EQ(born.Index, dead.Index);
     world.AddComponent(born, WorldTransformHistory{});
     traveller.RightBody(0.6);
-    EXPECT_EQ(Following(traveller), 0u);
+    EXPECT_EQ(FollowerCount(traveller), 0u);
     EXPECT_EQ(std::as_const(world).TryGet<WorldTransformHistory>(born)->Stance, DrawnStance::Upright);
 }
 
@@ -363,7 +411,7 @@ TEST(BodyRighting, AStructuralChangeCarriesTheLeanAlong)
     traveller.Entities().AddComponent(traveller.Pawn, PresentationOffset{});
     traveller.RightBody(0.5);
     EXPECT_TRUE(SameBits(Drawn(traveller, 0.5), before));
-    EXPECT_EQ(Following(traveller), 1u);
+    EXPECT_EQ(FollowerCount(traveller), 1u);
 }
 
 TEST(BodyRighting, NothingIsFollowedWithoutABodyStoodUp)
@@ -418,11 +466,11 @@ TEST(BodyRighting, PastTheMostBodiesOneStandsUprightCountedAndLoggedOnceAtEachEn
     ClearFrameRelocations(world);
 
     const PresentationLeans& followed = std::as_const(world).GetResource<PresentationLeans>();
-    EXPECT_EQ(followed.Following(), PresentationLeans::kMostBodies);
+    EXPECT_EQ(followed.FollowerCount(), PresentationLeans::kMostBodies);
     EXPECT_EQ(followed.Refused(), 1u);
     EXPECT_TRUE(leans(bodies[PresentationLeans::kMostBodies - 1])) << "the last there is room for";
     EXPECT_FALSE(leans(last));
-    EXPECT_TRUE(SameBits(PresentationPoseOf(world, last, 0.5), SettledPresentationSampleOf(world, last, 0.5).Pose));
+    EXPECT_TRUE(SameBits(PresentationPoseOf(world, last, 0.5), PlacedPoseOf(world, last, 0.5)));
     EXPECT_EQ(logged.Warnings().size(), 1u);
 
     traveller.RightBody(0.6);
@@ -435,5 +483,7 @@ TEST(BodyRighting, PastTheMostBodiesOneStandsUprightCountedAndLoggedOnceAtEachEn
     traveller.Tick();
     traveller.RightBody(0.5);
     EXPECT_TRUE(leans(last)) << "room again once another is gone";
+    EXPECT_TRUE(std::ranges::equal(followed.DrawnLeaning(), std::span(bodies).subspan(1)))
+        << "in the order they were followed";
     EXPECT_EQ(followed.Refused(), 1u);
 }

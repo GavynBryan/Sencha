@@ -244,7 +244,11 @@ the last one passed. `ViewRighting` is what a camera adds: which camera and rig 
 start over, where the view was last placed on the rig, and what each crossing was. A queue holds 4
 crossings (`LeanFollower::kMostCrossings`), the one eased and those waiting. One the rig is drawn past
 takes the place of all before it, so any number made in one frame fits, and at most one tick's is ever
-waiting. A view that did run out of room would stand where it is placed.
+waiting. The exception is a camera under a part with a transform history of its own that joined the
+body after it had crossed links: the part's serial is behind, so the crossings wait. A view that runs
+out of room stands where it is placed. It is counted (`ViewRighting::Refused`), and for the presented
+camera logged once when a run of such frames starts and once when it ends
+(`CameraRightingState::ReportRefusals`).
 
 - **Whose view.** A camera that hangs from what crosses is followed by the World resource
   `CameraRightingState`, from where the camera is drawn; its rig is the top of its chain of
@@ -302,7 +306,7 @@ A world with no link costs one resource lookup a frame for each view followed. O
 cost is a few pose reads and component lookups for the active camera, and for an orbit's boom.
 
 A camera system that writes its own pitch from a `LookOrientation` should hold it while
-`IsDrawnBeforeTiltingCrossing` (`world/transform/TransformHistory.h`) is true: the crossing
+`IsDrawnBeforeTiltingCrossing` (`world/transform/PresentationPose.h`) is true: the crossing
 turns the look on the tick, and the body is drawn on the near side until the moment in that
 tick it crossed. The first-person templates do, at the cost of a lookup a frame. A game
 camera that leaves the hold out has its pitch pop for a frame or two around the crossing,
@@ -310,11 +314,10 @@ and nothing worse: the lean is taken off wherever the camera is placed once the 
 drawn past.
 
 The body rights itself too, for the same time (`docs/gameplay/relocation.md`, "Righting a body"). A
-view is placed from where its body settles (`SettledPresentationSampleOf`), not from where the leaning
-body is drawn, so it leans once, by its own lean. The eye comes upright in a straight line and the
-drawn head on an arc, so half way through a quarter turn the eye is about 0.2 m inside the head. A
-first-person camera leaves out its own body, so only its shadow and what is seen of it through a link
-could show that.
+view is put on its body where that is placed (`PlacedPoseOf`), not where it is drawn leaning, so it
+leans once, by its own lean. The eye comes upright in a straight line and the drawn head on an arc,
+so half way through a quarter turn the eye is about 0.2 m inside the head. A first-person camera
+leaves out its own body, so only its shadow and what is seen of it through a link could show that.
 
 The body of a character another machine moves is not righted here (`docs/deferred.md`, "Righting a
 mirrored body").
@@ -435,7 +438,7 @@ The snapshot is a copy, and publishing it writes nothing the simulation's side
 of the frame reads. `WorldTransform` is still written by presentation
 propagation during extraction, as before, so audio and gameplay see exactly what
 they saw before it existed. Where an entity is drawn comes from
-`PresentationPoseOf` (`world/transform/TransformHistory.h`), which composes it
+`PresentationPoseOf` (`world/transform/PresentationPose.h`), which composes it
 from the same inputs propagation will and is right at any point after the ticks.
 Joint attachments are the exception: they are placed during extraction, so an
 overlay that follows one reads its pose from the frame before. An overlay that

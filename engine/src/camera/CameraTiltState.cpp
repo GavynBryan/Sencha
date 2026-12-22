@@ -4,7 +4,7 @@
 #include <ecs/World.h>
 #include <math/Angle.h>
 #include <math/Smoothing.h>
-#include <world/transform/TransformHistory.h>
+#include <world/transform/PresentationPose.h>
 
 #include <algorithm>
 #include <cmath>
@@ -32,25 +32,24 @@ void CameraTiltState::Update(const World& world, EntityId camera, const CameraEf
         return;
     }
     const EntityId subject = CameraViewSubject(world, camera);
-    // Settled: a body turning upright does not roll the view that rights itself.
-    const PresentationSample drawn = SettledPresentationSampleOf(world, subject, now.Alpha);
-    const Vec3d right =
-        SettledPresentationSampleOf(world, camera, now.Alpha).Pose.Rotation.RotateVector(Vec3d::Right());
+    // A body turning upright does not roll the view that rights itself.
+    const PresentationSample placed = PlacedSampleOf(world, subject, now.Alpha);
+    const Vec3d right = PlacedPoseOf(world, camera, now.Alpha).Rotation.RotateVector(Vec3d::Right());
     if (!continues)
     {
         Roll = 0.0f;
-        LastSubjectPosition = drawn.Pose.Position;
-        LastSubjectSerial = drawn.Serial;
+        LastSubjectPosition = placed.Pose.Position;
+        LastSubjectSerial = placed.Serial;
         return;
     }
     if (seconds > 0.0)
     {
-        const bool jumped = drawn.Serial != LastSubjectSerial;
-        const Vec3d velocity = (drawn.Pose.Position - LastSubjectPosition) / static_cast<float>(seconds);
+        const bool jumped = placed.Serial != LastSubjectSerial;
+        const Vec3d velocity = (placed.Pose.Position - LastSubjectPosition) / static_cast<float>(seconds);
         const float sideways = jumped ? 0.0f : velocity.Dot(right);
         Roll = ApproachExponentially(Roll, CameraTiltRoll(*tilt, sideways), seconds, tilt->Response);
-        LastSubjectPosition = drawn.Pose.Position;
-        LastSubjectSerial = drawn.Serial;
+        LastSubjectPosition = placed.Pose.Position;
+        LastSubjectSerial = placed.Serial;
     }
     if (Settings.Scale > 0.0f)
         Presented.Rotation.Z = Roll * Settings.Scale;

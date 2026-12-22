@@ -1,6 +1,7 @@
 // A view whose rig crosses a link that tilts world up is drawn where the link carried
 // it and eases upright: docs/gameplay/camera.md, "Righting".
 
+#include "../support/CapturedLog.h"
 #include "../support/TiltedLinkTraveller.h"
 
 #include <camera/CameraRightingState.h>
@@ -21,6 +22,7 @@
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
 #include <world/transform/PresentationOffset.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/RecentLinkExits.h>
 
@@ -541,6 +543,76 @@ TEST(CameraRighting, BothCrossingsToldOfInOneFrameAreCarried)
         }
 }
 
+// As many as the turns an owner is sent go back, and twice what a view holds: those it is drawn past take no room.
+TEST(CameraRighting, EveryCrossingASnapshotCanTellOfIsCarriedInOneFrame)
+{
+    Traveller traveller(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+    CapturedLog& logged = traveller.Logging.AddSink<CapturedLog>();
+    traveller.Tick();
+    Transform3f carried = traveller.Draw(1.0).Pose;
+    for (std::size_t told = 0; told < kRelocationTurnDepth; ++told)
+    {
+        const float turned = 0.3f * static_cast<float>(told);
+        const Transform3f mapping{ Vec3d(3.0f, 1.0f, -2.0f), Quatf::FromPitchYawRoll(1.2f, turned, 0.5f - turned),
+                                   Vec3d::One() };
+        ReconcileThrough(traveller, mapping);
+        carried = mapping * carried;
+    }
+    CaptureWorldTransformHistory(traveller.Entities(), traveller.Partitions, false);
+    const PresentedView after = traveller.Draw(1.0);
+    ASSERT_FALSE(traveller.Lean().IsSettled());
+    ExpectSameView(after.Pose, carried, 5e-3f, 5e-3f);
+    traveller.Righting().ReportRefusals(traveller.Logging.GetLogger<CameraRightingState>());
+    EXPECT_TRUE(logged.Warnings().empty());
+}
+
+// A camera on a part whose own serial is behind its root's, as one that joined the body after it had crossed
+// links, is not drawn past the root's crossings, so they wait.
+TEST(CameraRighting, PastTheMostCrossingsWaitingTheViewStandsUprightCountedAndLoggedOnceAtEachEnd)
+{
+    Traveller traveller(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+    CapturedLog& logged = traveller.Logging.AddSink<CapturedLog>();
+    World& world = traveller.Entities();
+    world.TryGet<RelocationSerial>(traveller.Pawn)->Value = 2 * LeanFollower::kMostCrossings;
+    const EntityId head = world.CreateEntity();
+    world.AddComponent(head, LocalTransform{});
+    world.AddComponent(head, WorldTransform{});
+    world.AddComponent(head, Parent{ traveller.Pawn });
+    world.AddComponent(head, WorldTransformHistory{});
+    world.TryGet<Parent>(traveller.Camera)->Entity = head;
+    ViewRighting view;
+    const auto cross = [&] {
+        const Transform3f mapping{ Vec3d(3.0f, 0.0f, 1.0f), Quatf::FromPitchYawRoll(1.2f, 0.4f, 0.0f), Vec3d::One() };
+        traveller.TickThrough(mapping, 0.5f);
+    };
+    const auto draw = [&] {
+        view.UpdateHanging(world, traveller.Camera, traveller.Righting().Settings.Seconds, traveller.Clock(0.9));
+        (void)traveller.Draw(0.9);
+        traveller.Righting().ReportRefusals(traveller.Logging.GetLogger<CameraRightingState>());
+    };
+    traveller.Tick();
+    draw();
+    for (std::size_t crossing = 0; crossing < LeanFollower::kMostCrossings; ++crossing)
+    {
+        cross();
+        draw();
+    }
+    EXPECT_EQ(view.Refused(), 0u) << "as many as there is room for";
+    EXPECT_TRUE(logged.Warnings().empty());
+
+    cross();
+    draw();
+    EXPECT_EQ(view.Refused(), 1u);
+    EXPECT_TRUE(view.LeanFor(traveller.Camera).IsSettled());
+    EXPECT_EQ(logged.Warnings().size(), 1u);
+    traveller.Tick();
+    draw();
+    EXPECT_EQ(logged.Warnings().size(), 2u) << "within the limit again";
+    traveller.Tick();
+    draw();
+    EXPECT_EQ(logged.Warnings().size(), 2u);
+}
+
 // A snapshot can tell of one crossing in the same frame as a tick makes another.
 TEST(CameraRighting, ACrossingToldOfAndOneMadeInTheSameFrameAreCarried)
 {
@@ -705,8 +777,8 @@ TEST(CameraRighting, NeitherTheAimNorTheCameraTheSimulationReadsMoves)
         const Aim b = AimOf(plain.Entities(), plain.Pawn);
         EXPECT_EQ(a.Origin, b.Origin);
         EXPECT_EQ(a.Direction, b.Direction);
-        EXPECT_EQ(SettledPresentationSampleOf(righted.Entities(), righted.Camera, 0.7).Pose,
-                  SettledPresentationSampleOf(plain.Entities(), plain.Camera, 0.7).Pose);
+        EXPECT_EQ(PlacedPoseOf(righted.Entities(), righted.Camera, 0.7),
+                  PlacedPoseOf(plain.Entities(), plain.Camera, 0.7));
     }
     EXPECT_GT(leaned, 10);
 }

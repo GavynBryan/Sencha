@@ -4,6 +4,7 @@
 #include <render/extract/ExtractedPose.h>
 #include <render/extract/StraddlingMeshes.h>
 
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 
 #include <core/hash/Fnv1a.h>

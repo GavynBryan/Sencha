@@ -23,6 +23,7 @@
 #include <world/RuntimeWorld.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 #include <world/transform/TransformPropagation.h>
 #include <zone/CrossingPoints.h>
@@ -265,7 +266,7 @@ TEST(StraddlingMeshes, ABodyTurningUprightIsDrawnInOnePoseByEveryReader)
         for (const EntityId entity : { root, box, skinned })
         {
             const Transform3f pose = PresentationPoseOf(scene.Entities, entity, 1.0);
-            EXPECT_NE(pose, SettledPresentationSampleOf(scene.Entities, entity, 1.0).Pose);
+            EXPECT_NE(pose, PlacedPoseOf(scene.Entities, entity, 1.0));
             EXPECT_EQ(isDrawn(near.Opaque(), pose), 1);
             EXPECT_EQ(isDrawn(far.Opaque(), scene.Links[0].AToB * pose), straddles ? 1 : 0);
             if (entity != skinned)

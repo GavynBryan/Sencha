@@ -12,7 +12,7 @@
 #include <participant/LocalControl.h>
 #include <physics/PhysicsQueries.h>
 #include <world/transform/TransformComponents.h>
-#include <world/transform/TransformHistory.h>
+#include <world/transform/PresentationPose.h>
 
 #include <algorithm>
 
@@ -103,7 +103,7 @@ void PawnCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
 
     if (Physics != nullptr)
     {
-        const Vec3d eye = SettledPresentationSampleOf(world, Camera, ctx.Presentation.Alpha).Pose.Position;
+        const Vec3d eye = PlacedPoseOf(world, Camera, ctx.Presentation.Alpha).Position;
         KeepEyeClearOfFluid(world, PhysicsQueries(*Physics), Camera, eye, eye);
     }
 }

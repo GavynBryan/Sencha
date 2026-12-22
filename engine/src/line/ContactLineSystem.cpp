@@ -26,6 +26,7 @@
 #include <projectile/ProjectileVerbs.h>
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 
 #include <algorithm>
@@ -593,12 +594,14 @@ ContactLineSystem& RegisterContactLineSystem(EngineSchedule& schedule, World& wo
 
 namespace
 {
-// `fromBody` is where something is held on `body` upright, in world space.
-Vec3d TurnedWithTheLean(const World& world, EntityId body, const Quatf& drawnRotation, const Vec3d& fromBody,
-                        double presentationAlpha)
+// The turn that takes `body` as it is placed to `body` as it is drawn, in world space.
+Quatf TurnFromPlacedToDrawn(const World& world, EntityId body, double presentationAlpha)
 {
-    const Quatf settled = SettledPresentationSampleOf(world, body, presentationAlpha).Pose.Rotation;
-    return drawnRotation == settled ? fromBody : (drawnRotation * settled.Conjugate()).RotateVector(fromBody);
+    if (!IsDrawnLeaning(world, body))
+        return Quatf::Identity();
+    const Quatf placed = PlacedPoseOf(world, body, presentationAlpha).Rotation;
+    const Quatf drawn = PresentationPoseOf(world, body, presentationAlpha).Rotation;
+    return drawn * placed.Conjugate();
 }
 } // namespace
 
@@ -615,11 +618,11 @@ void PlaceContactLines(World& world, double presentationAlpha)
             return;
         const Transform3f tip = PresentationPoseOf(reader, parent->Entity, presentationAlpha);
         const WorldTransform* simulated = reader.TryGet<WorldTransform>(state->Instigator);
-        const Transform3f instigator = PresentationPoseOf(reader, state->Instigator, presentationAlpha);
-        const Vec3d fromInstigator =
+        const Transform3f drawnInstigator = PresentationPoseOf(reader, state->Instigator, presentationAlpha);
+        const Vec3d rootOnPlacedInstigator =
             simulated != nullptr ? ContactLineRoot(reader, *state) - simulated->Value.Position : Vec3d::Zero();
-        const Vec3d root = instigator.Position
-            + TurnedWithTheLean(reader, state->Instigator, instigator.Rotation, fromInstigator, presentationAlpha);
+        const Vec3d root = drawnInstigator.Position
+            + TurnFromPlacedToDrawn(reader, state->Instigator, presentationAlpha).RotateVector(rootOnPlacedInstigator);
         const Vec3d back = tip.Rotation.Inverse().RotateVector(root - tip.Position);
         const float length = back.Magnitude();
         if (length < kShortestLine || span.MeshLength <= 0.0f)

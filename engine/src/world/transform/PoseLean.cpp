@@ -84,6 +84,7 @@ bool LeanFollower::Wait(const Easing& easing, std::uint32_t drawnSerial)
     // A body drawn past this crossing is past every one before it, and only the last passed is eased from.
     if (!SerialBefore(drawnSerial, easing.Serial))
         WaitingCount = 0;
+    // The limit counts the one eased from as well as those waiting, so a leaning pose has one place fewer.
     else if (WaitingCount + (EasedFrom.AtCrossing.IsSettled() ? 0 : 1) == kMostCrossings)
     {
         Drop();

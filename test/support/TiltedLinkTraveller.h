@@ -24,6 +24,7 @@
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/PresentationLeans.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 
 #include <gtest/gtest.h>

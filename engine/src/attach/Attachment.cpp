@@ -14,6 +14,7 @@
 #include <render/StaticMeshComponent.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHierarchy.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 
 #include <algorithm>

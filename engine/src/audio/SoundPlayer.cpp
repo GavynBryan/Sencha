@@ -11,7 +11,7 @@
 #include <ecs/World.h>
 #include <time/ActorTime.h>
 #include <world/transform/TransformComponents.h>
-#include <world/transform/TransformHistory.h>
+#include <world/transform/PresentationPose.h>
 
 #include <algorithm>
 #include <memory>

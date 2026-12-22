@@ -4,7 +4,7 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <world/relocation/Relocation.h>
-#include <world/transform/TransformHistory.h>
+#include <world/transform/PresentationPose.h>
 
 #include <algorithm>
 

@@ -41,7 +41,8 @@ void PropagateTransforms(
 
 // After a Presentation sweep: gives what is parented under `leaning` bodies the WorldTransform that sweep
 // would have given it had they been drawn upright. What stands in a presented view stays where that was
-// drawn. Proportional to the descendants of those bodies' roots.
+// drawn, and one that already has that transform is not written. Proportional to the descendants of those
+// bodies' roots.
 void PropagateUprightBelow(
     World& world,
     const StoragePartitionSet& partitions,

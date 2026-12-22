@@ -3615,10 +3615,15 @@ A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `Targe
 ## v184
 
 **A drawn body turns upright after a tilted link.** `WorldTransformHistory` gains `Stance` (the new `DrawnStance`) and
-`Lean`, a `PoseLean`, and grows by 28 bytes; it is neither saved nor sent. `ResolvePresentationPose`, `ResolvePresentationPosition`,
-`PresentationPoseOf` and `PresentationSampleOf` give the leaning pose. A camera placed on a body reads
-`SettledPresentationSampleOf` instead, or its view leans twice. `ResolveSettledPresentationPose`, `EndRighting`,
-`world/transform/PresentationLeans.h` and `PropagateUprightBelow` are new, and so are `FrameRelocations::Find` and
-`TimedCrossingOf`. `LeanFollower` holds at most `kMostCrossings`; `QueueCrossing` takes the serial the body is drawn after
-and answers whether it had room. `LeanFollower` and `ViewRighting` change size. `PresentedFrame::Placed` is the camera's place
-without its body's lean. No save, scene, wire or cooked format changes.
+`Lean`, a `PoseLean`, and grows by 28 bytes; it is neither saved nor sent. What a pose is drawn at moves from
+`world/transform/TransformHistory.h` to the new `world/transform/PresentationPose.h`: `PresentationPoseOf`,
+`PresentationSampleOf`, `PresentationSample`, `PresentationRootOf`, `IsDrawnBeforeTiltingCrossing`,
+`ResolvePresentationPose` and `ResolvePresentationPosition`. They give the leaning pose. What aims, places a view or
+measures from a body asks `PlacedPoseOf` or `PlacedSampleOf` there instead, or a camera's view leans twice.
+`ResolvePlacedPose`, `PoseResolver`, `IsDrawnLeaning` and `LeanOffPlacedPose` are new there, and `ShiftNotYetDrawn` is gone
+from the headers. `EndRighting` and `CrossingMappingOf`, `world/transform/PresentationLeans.h`, `PropagateUprightBelow`,
+`RunExtractionPhase` (`app/PresentationPhase.h`), `FrameRelocations::Find` and `TimedCrossingOf` are new.
+`LeanFollower` holds at most `kMostCrossings`; `QueueCrossing` takes the serial the body is drawn after and answers whether
+it had room. `ViewRighting::Refused` counts those it had none for and `CameraRightingState::ReportRefusals` logs them.
+`LeanFollower`, `ViewRighting`, `CameraRightingState` and `PropagationOrderCache` change size. `PresentedFrame::Placed` is
+the camera's place without its body's lean. No save, scene, wire or cooked format changes.

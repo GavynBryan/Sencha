@@ -7,13 +7,13 @@
 #include <camera/CameraTiltState.h>
 #include <ecs/World.h>
 #include <time/SimClock.h>
-#include <world/transform/TransformHistory.h>
+#include <world/transform/PresentationPose.h>
 
 void PresentCameraEffects(World& world, EntityId camera, const FixedSimulationLoop& clock, double presentationAlpha)
 {
     const CameraEffectClock now = CameraEffectClock::At(clock, presentationAlpha);
     if (CameraShakeState* shake = world.TryGetResource<CameraShakeState>())
-        shake->Update(world, camera, SettledPresentationSampleOf(world, camera, presentationAlpha).Pose.Position, now);
+        shake->Update(world, camera, PlacedPoseOf(world, camera, presentationAlpha).Position, now);
     if (CameraFovScaleState* fov = world.TryGetResource<CameraFovScaleState>())
         fov->Update(world, camera, now);
     if (CameraBobState* bob = world.TryGetResource<CameraBobState>())

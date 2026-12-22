@@ -8,6 +8,7 @@
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <render/static_mesh/StaticMeshCache.h>
 #include <world/RuntimeWorld.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/PropagationOrderCache.h>
 #include <zone/CrossingPoints.h>
 #include <zone/DisplacedEntities.h>

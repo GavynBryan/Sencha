@@ -362,7 +362,7 @@ The serial moves when the jump is made, which is not always the frame the drawn
 pose jumps. A relocation is drawn across at once, but a crossing is drawn on the
 side it came from until the alpha it crossed at, and a snap is drawn at the old
 blend until the capture that closes its tick. `PresentationSampleOf`
-(`world/transform/TransformHistory.h`) returns the drawn pose with the serial of
+(`world/transform/PresentationPose.h`) returns the drawn pose with the serial of
 the entity whose pose decides it (its own history, or the nearest one up its
 parent chain), one behind while that history is drawn from before its latest
 jump that advanced the serial. A snap that a mirror or a reconcile made after
@@ -469,8 +469,8 @@ nothing. A second relocation before the capture composes with the first and
 crosses at the later of the two fractions; one blend cannot show two crossings.
 
 `ResolvePresentationPose` decides which side of a relocation an entity is drawn on.
-`PresentationSampleOf`, `ShiftNotYetDrawn` and `IsDrawnBeforeTiltingCrossing` answer from the
-same side in `TransformHistory.cpp`. `PresentationPoseOf`, mesh and shadow-caster
+Every other question about a drawn pose (`world/transform/PresentationPose.h`) is answered in the
+same file, so from the same side. `PresentationPoseOf`, mesh and shadow-caster
 extraction and presentation-domain transform propagation all go through them, so
 cameras, attachments, children and extraction agree. A child is drawn through
 its parent's resolved pose.
@@ -486,7 +486,8 @@ same bits with the setting at zero.
 
 **What starts it.** `PresentationLeans` (`world/transform/PresentationLeans.h`), a World resource
 of this machine alone, reads the frame's `FrameRelocations` once, at the top of
-`FramePhase::Update`, before anything reads a drawn pose. A record whose `PoseMapping` turns
+`FramePhase::Update`, before anything reads a drawn pose. A process that presents nothing, as a
+headless server, does not run it. A record whose `PoseMapping` turns
 otherwise than its `Mapping`, through a link that tilts world up, starts one for each member of
 the group that carries `WorldTransformHistory`. A crate or a bolt goes through whole, so it has
 nothing to come upright from, though its own two mappings differ by the hair that clears the
@@ -497,11 +498,14 @@ resource is added with the first body that needs it: a game without tilted links
 `Stance` is `Righting`, which is one branch a resolve for every other body. `ResolvePresentationPose`
 and `ResolvePresentationPosition` apply it, so everything that draws from a history leans together.
 The lean takes back all the body was moved by to stand up, and a crossing's shift is itself drawn
-over the rest of its tick, so the resolve adds what `ShiftNotYetDrawn` still owes, once. A body
-drawn before its crossing has no lean from it.
+over the rest of its tick, so `LeanOffPlacedPose` adds what of it is still to be drawn, once, for a
+body and for a view. A body drawn before its crossing has no lean from it.
 
-**Which pose a reader takes.** `PresentationPoseOf` and `PresentationSampleOf` give the pose drawn.
-`SettledPresentationSampleOf` gives the one it settles to.
+**Which pose to ask for.** `world/transform/PresentationPose.h` gives two. What is drawn on the body
+or attached to it takes `PresentationPoseOf`, the pose drawn. What aims, places a view or measures
+from the body takes `PlacedPoseOf`: where the body is placed, without the lean, which it comes
+upright to. `PresentationSampleOf` and `PlacedSampleOf` give the same with the serial. The two are the
+same bits unless `IsDrawnLeaning`, so a wrong choice shows only after a tilted link.
 
 | Reader | Pose | Why |
 |---|---|---|
@@ -511,19 +515,20 @@ drawn before its crossing has no lean from it.
 | `PresentedSocketPose`, particle anchoring | drawn | an effect stays on the hand it is on |
 | A contact line's root and tip | drawn | the root turns with the body it is held by |
 | `SoundPlayer` | drawn | a sound comes from where its thing is seen |
-| `ViewRighting`, both the camera and its rig | settled | it adds the view's own lean, and would lean twice |
-| `PresentedFrame::Placed` and the rig the eye is measured from | settled | the view is that place with the view's lean on it |
+| `ViewRighting`, both the camera and its rig | placed | it adds the view's own lean, and would lean twice |
+| `PresentedFrame::Placed` and the rig the eye is measured from | placed | the view is that place with the view's lean on it |
 | `PresentedFrame`'s offset for what is held in the view | drawn | it is composed onto the camera as propagation draws it |
-| The platformer's orbit pivot, `KeepEyeClearOfFluid` in the first-person templates | settled | each places a view that rights itself |
-| Camera shake falloff, camera tilt | settled | a body turning over is not a movement of the view |
+| The platformer's orbit pivot, `KeepEyeClearOfFluid` in the first-person templates | placed | each places a view that rights itself |
+| Camera shake falloff, camera tilt | placed | a body turning over is not a movement of the view |
 | Fluid disturbance | neither | reads the captured poses in the tick |
-| `IsDrawnBeforeTiltingCrossing`, `ShiftNotYetDrawn` | neither | ask which side of the plane, which a lean does not change |
+| `IsDrawnBeforeTiltingCrossing` | neither | asks which side of the plane, which a lean does not change |
 | A light on the body entity itself | neither | light extraction reads `WorldTransform`, one tick at a time; one on a child leans |
 
 **What a tick may read.** Presentation propagation writes `WorldTransform` on children, and systems
-that run before a tick's own propagation read what it left. So once a frame is extracted,
-`TakeLeansOffDescendants` gives whatever hangs below a leaning body the transform it would have had
-under an upright one. It costs the descendants of the bodies leaning. What stands in a presented
+that run before a tick's own propagation read what it left. So `RunExtractionPhase`
+(`app/PresentationPhase.h`) propagates, extracts, and then has `TakeLeansOffDescendants` give whatever
+hangs below a leaning body the transform it would have had under an upright one. It visits the
+descendants of the roots of the bodies leaning and writes those the lean moved. What stands in a presented
 view (`InheritsPresentationOffset`) stays where that was drawn, as it did before.
 
 **What ends it.** The time running out, on the upright pose exactly. A snap, a placement, a
@@ -533,9 +538,10 @@ lean. A jump after the last crossing followed, the entity's death and a setting 
 the next frame.
 
 **Limits.** 64 bodies at once (`PresentationLeans::kMostBodies`) and 4 crossings of one
-(`LeanFollower::kMostCrossings`: the one eased and those waiting to be drawn past). Sixty-four is
-more than fall through links in one 0.3 s in the target games; a body with parts that keep their own
-history takes one for each. Past either the body stands upright at once, as with the setting at
+(`LeanFollower::kMostCrossings`: the one eased and those waiting to be drawn past). Sixty-four is a
+chosen number, not a measured one: it fixes the storage, about 17 KB, and the work of a frame, and
+running out costs a body no more than its turn. A body with parts that keep their own history takes
+one for each. Past either the body stands upright at once, as with the setting at
 zero. It is counted (`Refused`) and logged once when a run of such frames starts and once when it
 ends. Nothing else is affected: what already leans goes on. A crossing the body is already drawn
 past takes no room, since only the last passed is eased from, so a frame that made any number of

@@ -1,13 +1,17 @@
 #include <camera/CameraRightingState.h>
 
 #include <camera/CameraViewOffset.h>
+#include <core/logging/Logger.h>
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/ResolvedLinks.h>
+
+#include <utility>
 
 namespace
 {
@@ -73,8 +77,7 @@ void ViewRighting::UpdateHanging(const World& world, EntityId camera, float dura
         Clear();
         return;
     }
-    // The body a view hangs from may lean itself; the view has its own lean.
-    const PresentationSample placed = SettledPresentationSampleOf(world, camera, now.Alpha);
+    const PresentationSample placed = PlacedSampleOf(world, camera, now.Alpha);
     Follow(world,
            { .Camera = camera, .Rig = PresentationRootOf(world, camera), .Pose = placed.Pose, .Serial = placed.Serial },
            duration, now);
@@ -90,7 +93,7 @@ void ViewRighting::Update(const World& world, const PlacedView& view, float dura
 
 void ViewRighting::Follow(const World& world, const PlacedView& view, float duration, const CameraEffectClock& now)
 {
-    const Transform3f rig = SettledPresentationSampleOf(world, view.Rig, now.Alpha).Pose;
+    const Transform3f rig = PlacedPoseOf(world, view.Rig, now.Alpha);
     const PlaceOnRig place{ .ViewInRig = MeasuredFrom(rig, view.Pose), .RigRotation = rig.Rotation };
 
     const bool sameView = Step.Continues(view.Camera) && view.Rig == Rig;
@@ -105,10 +108,8 @@ void ViewRighting::Follow(const World& world, const PlacedView& view, float dura
     Presented = Follower.Ease(now.Seconds(), duration, view.Serial, placedTurn);
     RememberPlaceOncePastCrossings(place, view.Serial);
 
-    // The lean takes back the rig's whole shift from the start, and the rig is still being drawn making it.
-    const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(Rig);
-    if (history != nullptr && !Presented.Lean.IsSettled())
-        Presented.Lean.Offset += ShiftNotYetDrawn(*history, now.Alpha);
+    if (const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(Rig))
+        Presented.Lean = LeanOffPlacedPose(Presented.Lean, *history, now.Alpha);
 }
 
 PoseLean ViewRighting::LeanFor(EntityId camera) const
@@ -173,8 +174,8 @@ void ViewRighting::QueueCrossings(const World& world, const PlacedView& view, co
         }
         rigRotation = crossed->Crossing.BodyTurn * crossed->Crossing.BodyRotationBefore;
         FollowedSerial = next;
-        // Past the most it holds, the view stands as it is placed.
-        (void)Follower.QueueCrossing(*crossed, LastPlace.ViewInRig, duration, view.Serial, view.TurnDrawnLastFrame);
+        if (!Follower.QueueCrossing(*crossed, LastPlace.ViewInRig, duration, view.Serial, view.TurnDrawnLastFrame))
+            ++RefusedInAll;
     }
 }
 
@@ -187,4 +188,19 @@ void ViewRighting::RememberPlaceOncePastCrossings(const PlaceOnRig& place, std::
 void CameraRightingState::Update(const World& world, EntityId camera, const CameraEffectClock& now)
 {
     ActiveHangingCamera.UpdateHanging(world, camera, Settings.Seconds, now);
+}
+
+void CameraRightingState::ReportRefusals(Logger& log)
+{
+    const std::uint64_t refused = ActiveHangingCamera.Refused();
+    const RepeatedFailureLog::Report overload =
+        Overload.EndPeriod(refused - std::exchange(RefusedWhenReported, refused));
+    if (overload.Started)
+        log.Warn("The view's body went through more than {} tilted links before being drawn past the first; the view "
+                 "comes upright at once",
+                 LeanFollower::kMostCrossings);
+    if (overload.Ended)
+        log.Warn("The view follows its body through tilted links again after {} frames over the limit, {} crossings "
+                 "drawn upright at once",
+                 overload.Ended->Periods, overload.Ended->Failures);
 }

@@ -1,3 +1,4 @@
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 #include <world/transform/TransformPropagation.h>
 
@@ -6,7 +7,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <span>
+#include <type_traits>
 #include <vector>
 
 namespace
@@ -75,12 +78,18 @@ Transform3f TickParentPose(const PropagationEntry& entry)
     return entry.ParentWorldPtr != nullptr ? entry.ParentWorldPtr->Value : Transform3f::Identity();
 }
 
-template <Transform3f (*Resolve)(const WorldTransformHistory&, double)>
-Transform3f DrawnParentPose(const PropagationEntry& entry, double presentationAlpha)
+Transform3f DrawnParentPose(const PropagationEntry& entry, double presentationAlpha, PoseResolver resolve)
 {
-    const Transform3f pose = entry.ParentHistoryPtr != nullptr ? Resolve(*entry.ParentHistoryPtr, presentationAlpha)
+    const Transform3f pose = entry.ParentHistoryPtr != nullptr ? resolve(*entry.ParentHistoryPtr, presentationAlpha)
                                                                : TickParentPose(entry);
     return entry.ParentOffsetPtr != nullptr ? pose * entry.ParentOffsetPtr->Value : pose;
+}
+
+// Of the bits, which a tick reads: zeros of either sign are equal but not the same.
+bool HoldsSameBits(const Transform3f& a, const Transform3f& b)
+{
+    static_assert(std::is_trivially_copyable_v<Transform3f> && sizeof(Transform3f) == 10 * sizeof(float));
+    return std::memcmp(&a, &b, sizeof(Transform3f)) == 0;
 }
 
 bool StandsInPresentedView(const PropagationEntry& entry)
@@ -422,7 +431,7 @@ void TransformPropagationSystem::SweepOrder(
         dirty[index] = 1;
 
         const Transform3f parentPose = presentation
-            ? DrawnParentPose<ResolvePresentationPose>(entry, presentationAlpha)
+            ? DrawnParentPose(entry, presentationAlpha, &ResolvePresentationPose)
             : TickParentPose(entry);
         entry.WorldPtr->Value = parentPose * entry.LocalPtr->Value;
 
@@ -533,11 +542,12 @@ void TransformPropagationSystem::PropagateUprightBelow(
     if (!cache->AddressesMatch(Target.StructuralVersion()))
         ResolveAddresses(*cache);
 
-    std::vector<EntityId> roots;
+    auto& [roots, below] = cache->UprightScratch();
+    roots.clear();
+    below.clear();
     for (const EntityId body : leaning)
         if (const EntityId root = PresentationRootOf(Target, body); std::ranges::find(roots, root) == roots.end())
             roots.push_back(root);
-    std::vector<uint32_t> below;
     for (const EntityId root : roots)
         cache->AppendDescendantsOfRoot(root, below);
 
@@ -547,8 +557,11 @@ void TransformPropagationSystem::PropagateUprightBelow(
         if (entry.LocalPtr == nullptr || entry.WorldPtr == nullptr || entry.ChunkPtr == nullptr
             || !partitions.Contains(entry.ChunkPtr->Partition) || StandsInPresentedView(entry))
             continue;
-        entry.WorldPtr->Value =
-            DrawnParentPose<ResolveSettledPresentationPose>(entry, presentationAlpha) * entry.LocalPtr->Value;
+        const Transform3f upright =
+            DrawnParentPose(entry, presentationAlpha, &ResolvePlacedPose) * entry.LocalPtr->Value;
+        if (HoldsSameBits(entry.WorldPtr->Value, upright))
+            continue;
+        entry.WorldPtr->Value = upright;
         entry.ChunkPtr->BumpColumnVersion(entry.WorldCol, Target.CurrentFrame());
     }
 }

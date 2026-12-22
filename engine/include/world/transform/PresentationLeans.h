@@ -27,7 +27,7 @@ public:
     PresentationLeans()
     {
         Bodies.reserve(kMostBodies);
-        Leaning_.reserve(kMostBodies);
+        BodiesDrawnLeaning.reserve(kMostBodies);
     }
 
     // Once a frame, after its ticks and before anything reads a drawn pose. `duration` is the seconds
@@ -37,11 +37,11 @@ public:
     // Once a frame; logs each end of a run of frames with bodies past a limit.
     void ReportRefusals(Logger& log);
 
-    // Those the last Advance drew leaning.
-    [[nodiscard]] std::span<const EntityId> Leaning() const { return Leaning_; }
-    [[nodiscard]] std::size_t Following() const { return Bodies.size(); }
+    // The bodies the last Advance gave a lean. One followed but not drawn past its crossing yet has none.
+    [[nodiscard]] std::span<const EntityId> DrawnLeaning() const { return BodiesDrawnLeaning; }
+    [[nodiscard]] std::size_t FollowerCount() const { return Bodies.size(); }
     // Bodies that stood at once for want of room, since the start.
-    [[nodiscard]] std::uint64_t Refused() const { return Refused_; }
+    [[nodiscard]] std::uint64_t Refused() const { return RefusedInAll; }
 
 private:
     struct RightedBody
@@ -54,21 +54,22 @@ private:
 
     void FollowThrough(World& world, const FrameRelocation& relocation, const PresentationTime& now, double duration);
     [[nodiscard]] RightedBody* BodyFor(World& world, const FrameRelocation& relocation);
-    void Refuse();
+    void DropThoseNotRighting(const World& world);
+    // Ends the body's righting once nothing is left of it.
+    void WriteLean(World& world, RightedBody& body, const PresentationTime& now, double duration);
 
-    // Writes the frame's lean; false once `body` stands upright.
-    [[nodiscard]] bool Ease(World& world, RightedBody& body, const PresentationTime& now, double duration);
-
+    // In the order they were first followed.
     std::vector<RightedBody> Bodies;
-    std::vector<EntityId> Leaning_;
-    std::uint64_t Refused_ = 0;
-    std::uint64_t RefusedSinceReport = 0;
+    std::vector<EntityId> BodiesDrawnLeaning;
+    std::uint64_t RefusedInAll = 0;
+    std::uint64_t RefusedWhenReported = 0;
     RepeatedFailureLog Overload;
 };
 
 // Advances the World's leans, adding the resource with the first body that needs one.
 void AdvancePresentationLeans(World& world, const PresentationTime& now, double duration, Logger& log);
 
-// After the frame is extracted: gives what is parented under a leaning body the WorldTransform it would
-// have had with the body upright, so no tick reads the lean. `visible` is what presentation propagated.
+// RunExtractionPhase (app/PresentationPhase.h) calls this once a frame is extracted: gives what is parented
+// under a leaning body the WorldTransform it would have had with the body upright, so no tick reads the lean.
+// `visible` is what presentation propagated.
 void TakeLeansOffDescendants(World& world, const StoragePartitionSet& visible, double alpha);

@@ -2228,7 +2228,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   `IsDrawnBeforeTiltingCrossing` answers for a recorded crossing only. Two such crossings
   missed in one correction are also read as if the body were past the first.
 - **Where:** `IsDrawnBeforeTiltingCrossing`, `PresentationSampleOf`
-  (`engine/src/world/transform/TransformHistory.cpp`); `TurnAt` has the rotation it would
+  (`engine/src/world/transform/PresentationPose.cpp`); `TurnAt` has the rotation it would
   need.
 - **Trigger:** networked play through a tilted link, with "Righting a mirrored body".
 
