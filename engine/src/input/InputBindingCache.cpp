@@ -15,38 +15,6 @@ bool HasTables(InputBindState state)
     return state == InputBindState::Current || state == InputBindState::Stale;
 }
 
-// Puts the shell's context at the front of the claim order, holding the
-// author's bindings for shell actions plus the engine's defaults for the ones
-// they left alone.
-//
-// First because its priority is above the reserved line no authored context may
-// cross, so backing out of gameplay can never be shadowed by a gameplay binding
-// on the same key.
-void EmitShellContext(BoundInputProfile& out,
-                      const std::vector<InputBinding>& authored,
-                      const std::array<bool, static_cast<std::size_t>(ShellAction::Count)>& rebound)
-{
-    std::vector<InputBinding> bindings = authored;
-    for (const InputBinding& fallback : ShellDefaultBindings())
-    {
-        if (fallback.ActionIndex < rebound.size() && rebound[fallback.ActionIndex])
-            continue;
-        bindings.push_back(fallback);
-    }
-
-    InputContextDefinition shell;
-    shell.Name = std::string(kShellContextName);
-    shell.Priority = kShellContextPriority;
-    shell.IsShell = true;
-    shell.FirstBinding = static_cast<std::uint32_t>(out.Bindings.size());
-    shell.BindingCount = static_cast<std::uint32_t>(bindings.size());
-    out.Bindings.insert(out.Bindings.end(), bindings.begin(), bindings.end());
-
-    // The resolve pass walks contexts in order and claims as it goes, so the
-    // shell has to be first in the vector, not merely highest-numbered.
-    out.Contexts.insert(out.Contexts.begin(), std::move(shell));
-}
-
 // Compiles one profile against its action set into the tables a resolve pass
 // walks. Writes into `actions` and `out` rather than the live entry, so a
 // caller can throw the result away and keep what it had.
@@ -125,7 +93,7 @@ bool BuildTables(InputActionRegistry& actions,
     // Which shell actions an author bound, so the engine's default bindings for
     // those actions can be dropped. Replace rather than augment: a player who
     // rebinds Back to another key must not find Escape still working.
-    std::array<bool, static_cast<std::size_t>(ShellAction::Count)> rebound{};
+    ShellRebound rebound{};
 
     for (const AuthoredInputContext* context : ordered)
     {
@@ -178,7 +146,7 @@ bool BuildTables(InputActionRegistry& actions,
         out.Contexts.push_back(std::move(compiled));
     }
 
-    EmitShellContext(out, shellBindings, rebound);
+    InsertShellContexts(out, shellBindings, rebound);
     return true;
 }
 }

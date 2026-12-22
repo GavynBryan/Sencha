@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The generator's own contract: what it emits for the golden component and the
-# golden authored API, that it
+# golden authored API and the golden data type, that it
 # emits the same bytes twice, that a malformed declaration is refused without
 # leaving output behind -- an empty companion would read as a component that no
 # longer exists -- and that the format it reports is the one the headers read.
@@ -80,6 +80,17 @@ if ! diff -u "${FIXTURES}/GoldenAuthoredApi.sencha.h.expected" "${WORK}/golden_a
     status=1
 fi
 
+if ! run GoldenDataType.h golden_data; then
+    echo "FAIL: the golden data type did not generate:"
+    sed 's/^/    /' "${WORK}/golden_data.log"
+    exit 1
+fi
+
+if ! diff -u "${FIXTURES}/GoldenDataType.sencha.h.expected" "${WORK}/golden_data.h"; then
+    echo "FAIL: generated data type differs from the golden expectation"
+    status=1
+fi
+
 run GoldenComponent.h golden_again
 if ! diff -q "${WORK}/golden.h" "${WORK}/golden_again.h" >/dev/null \
    || ! diff -q "${WORK}/golden.index" "${WORK}/golden_again.index" >/dev/null; then
@@ -120,6 +131,13 @@ expect_rejected BadCosmeticPrediction.h cosmetic_prediction "a cosmetic verb is 
 expect_rejected BadReleaseArguments.h release_arguments "takes only the invocation"
 expect_rejected BadCompletesOnVerb.h completes_on_verb "only a lease is held long enough to complete"
 expect_rejected BadEmptyRecord.h empty_record "has no SENCHA_FIELD"
+expect_rejected BadInlineWithField.h inline_with_field "is both SENCHA_FIELD and SENCHA_INLINE"
+expect_rejected BadReferenceNotText.h reference_not_text "a reference is held as std::string"
+expect_rejected BadDataTypeVersion.h data_type_version "is not a whole number above 0"
+expect_rejected BadDataTypeRecord.h data_type_record "a data type is already a record"
+expect_rejected BadTwoReferences.h two_references "names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET and SENCHA_GAMEPLAY_TAG"
+expect_rejected BadUnkeyedBound.h unkeyed_bound "is annotated but has no SENCHA_FIELD"
+expect_rejected BadComponentBound.h component_bound "describes a data type's or record's member"
 
 # Generated, then refused by the compiler: a target and an event source that
 # name a type which exists but is not a component.

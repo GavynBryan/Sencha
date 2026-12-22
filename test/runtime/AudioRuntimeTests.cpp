@@ -1,13 +1,16 @@
 #include <core/assets/AssetRefCodec.h>
+#include "SoundTestContent.h"
+
 #include <gtest/gtest.h>
 
 #include <audio/AudioCaptionComponent.h>
 #include <audio/AudioClipCache.h>
 #include <audio/AudioService.h>
 #include <audio/AudioSourceComponent.h>
-#include <audio/AudioSourceRuntime.h>
 #include <audio/AudioSystem.h>
 #include <assets/audio_clip/AudioClipAssetLoader.h>
+#include <assets/data/DataAssetLoader.h>
+#include <assets/data/DataAssetTypeRegistry.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/runtime/RegisterAssetKind.h>
 #include <core/assets/AssetRegistry.h>
@@ -99,15 +102,9 @@ StoragePartitionSet ActivePartitions()
     return partitions;
 }
 
-void SetupAudioWorld(
-    World& world,
-    AudioClipCache& cache,
-    AudioService* audio)
+void SetupAudioWorld(World& world, SoundTestContent& content)
 {
-    AssetStoreTable stores;
-    stores.Add(AssetType::Audio, AssetArity::Single, cache);
-    world.AddResource<AssetStoreTable>(std::move(stores));
-    world.AddResource<AudioSourceRuntime>(&cache, audio);
+    content.Publish(world);
     world.RegisterComponent<AudioSourceComponent>();
 }
 } // namespace
@@ -168,35 +165,31 @@ TEST(AudioClipCodec, LoadResolvesPathString)
     EXPECT_EQ(loaded, registered);
 }
 
-TEST(AudioClipCodec, ComponentRoundTripsThroughSceneJson)
+TEST(AudioSourceCodec, ComponentRoundTripsThroughSceneJson)
 {
     ComponentSerializerRegistry serializers;
     RegisterComponent<AudioSourceComponent>(serializers);
 
     LoggingProvider logging;
     AssetRegistry registry(logging);
-    AudioClipCache cache(logging);
-    AudioClipAssetLoader loader(logging, &cache);
+    DataAssetTypeRegistry types;
+    DataSchemaRegistry schemas;
+    DataAssetCache definitions;
+    DataAssetLoader loader(logging, &types, &schemas, &definitions);
     AssetSystem assets(logging, registry);
-    RegisterAssetKind(assets, AssetType::Audio, loader, &cache);
-    const AudioClipHandle clip = RegisterResidentClip(
-        registry,
-        cache,
-        "asset://audio/ambient.wav");
+    RegisterAssetKind(assets, AssetType::Data, loader, &definitions);
+    constexpr std::string_view kPath = "asset://sounds/hum.sdata";
+    (void)registry.Register(AssetRecord{
+        .Type = AssetType::Data, .SourceKind = AssetSourceKind::Procedural, .Path = std::string(kPath) });
+    const DataAssetHandle sound = definitions.Register(
+        kPath, std::string(kSoundDefinitionType),
+        SoundTestContent::Compile(R"({ "variations": [ { "clip": "asset://audio/hum.wav" } ] })"));
 
     Registry source;
     source.Components.RegisterComponent<AudioSourceComponent>();
-    const EntityId entity = source.Components.CreateEntity();
     source.Components.AddComponent(
-        entity,
-        AudioSourceComponent{
-            .Clip = clip,
-            .Bus = "Sfx",
-            .Gain = 0.5f,
-            .Pan = -0.25f,
-            .Looping = true,
-            .PlayOnActive = false,
-        });
+        source.Components.CreateEntity(),
+        AudioSourceComponent{ .Sound = sound, .Gain = 0.5f, .Looping = true, .PlayOnActive = false });
 
     SceneSerializationContext saveContext(logging, &assets);
     const JsonValue json = SaveSceneJson(source, serializers, saveContext);
@@ -207,14 +200,10 @@ TEST(AudioClipCodec, ComponentRoundTripsThroughSceneJson)
     ASSERT_TRUE(LoadSceneJson(json, destination, serializers, loadContext));
 
     int count = 0;
-    destination.Components.ForEachComponent<AudioSourceComponent>(
-        [&](EntityId, AudioSourceComponent& component)
-    {
+    destination.Components.ForEachComponent<AudioSourceComponent>([&](EntityId, const AudioSourceComponent& component) {
         ++count;
-        EXPECT_EQ(component.Clip, clip);
-        EXPECT_EQ(component.Bus.View(), "Sfx");
+        EXPECT_EQ(component.Sound, sound);
         EXPECT_FLOAT_EQ(component.Gain, 0.5f);
-        EXPECT_FLOAT_EQ(component.Pan, -0.25f);
         EXPECT_TRUE(component.Looping);
         EXPECT_FALSE(component.PlayOnActive);
         EXPECT_FALSE(component.Voice.IsValid());
@@ -223,44 +212,28 @@ TEST(AudioClipCodec, ComponentRoundTripsThroughSceneJson)
     EXPECT_EQ(count, 1);
 }
 
-TEST(AudioSourceLifetime, RemoveStopsVoiceBeforeReleasingSoleClipReference)
+TEST(AudioSourceLifetime, RemoveStopsTheVoiceAndLetsGoOfTheSound)
 {
-    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-    LoggingProvider logging;
-    AudioService audio(logging, SfxConfig());
-    if (!audio.IsValid())
+    SoundTestContent content;
+    if (!content.Audio.IsValid())
         GTEST_SKIP() << "no audio backend";
-
-    AudioClipCache cache(logging);
-    const AudioClipHandle clip = cache.Register(
-        "asset://audio/boop.wav",
-        MakeClip());
+    const DataAssetHandle sound = content.AddTone("boop");
 
     World world;
-    SetupAudioWorld(world, cache, &audio);
+    SetupAudioWorld(world, content);
     const EntityId entity = world.CreateEntity();
-    world.AddComponent(
-        entity,
-        AudioSourceComponent{
-            .Clip = clip,
-            .Bus = "Sfx",
-            .Looping = true,
-        });
-    cache.Release(clip);
-    ASSERT_NE(cache.Get(clip), nullptr);
+    world.AddComponent(entity, AudioSourceComponent{ .Sound = sound, .Looping = true });
+    content.Definitions.Release(sound);
+    ASSERT_NE(content.Definitions.GetRaw(sound), nullptr);
 
     AudioSystem system;
-    const StoragePartitionSet active = ActivePartitions();
-    system.Update(&audio, world, active);
-
-    const VoiceId voice =
-        world.TryGet<AudioSourceComponent>(entity)->Voice;
-    ASSERT_TRUE(voice.IsValid());
-    ASSERT_TRUE(audio.IsPlaying(voice));
+    system.Update(&content.Audio, world, ActivePartitions());
+    const VoiceId voice = world.TryGet<AudioSourceComponent>(entity)->Voice;
+    ASSERT_TRUE(content.Audio.IsPlaying(voice));
 
     world.RemoveComponent<AudioSourceComponent>(entity);
-    EXPECT_FALSE(audio.IsPlaying(voice));
-    EXPECT_FALSE(cache.Find("asset://audio/boop.wav").IsValid());
+    EXPECT_FALSE(content.Audio.IsPlaying(voice));
+    EXPECT_FALSE(content.Definitions.Find("asset://sounds/boop.sdata").IsValid());
 }
 
 TEST(AudioServiceVoices, StealOldestSlotIsNotLeftOnFreeList)
@@ -442,96 +415,97 @@ TEST(AudioServiceVoices, AFullBusGivesUpItsLeastImportantSound)
     EXPECT_FALSE(play(1).IsValid()) << "nothing here matters less";
 }
 
-TEST(AudioSystemSweep, LoopRestartsAcrossDormancyAndOneShotDoesNot)
+TEST(AudioServiceVoices, AFullBusGivesUpASilentSoundFirstAndNoneForASilentOne)
 {
-    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-    LoggingProvider logging;
-    AudioService audio(logging, SfxConfig());
+    EngineAudioConfig config = SoundTestContent::Bus("Sfx", 2);
+    config.Buses.front().StealPolicy = VoiceStealPolicy::StealOldest;
+    SoundTestContent content(config);
+    AudioService& audio = content.Audio;
     if (!audio.IsValid())
         GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const auto play = [&](float gain) { return audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Gain = gain }); };
+    const VoiceId near = play(1.0f);
+    const VoiceId distant = play(0.0f);
+    const VoiceId latest = play(1.0f);
+    EXPECT_TRUE(audio.IsPlaying(near)) << "older, and heard";
+    EXPECT_FALSE(audio.IsPlaying(distant));
+    EXPECT_FALSE(play(0.0f).IsValid());
+    EXPECT_TRUE(audio.IsPlaying(near));
+    EXPECT_TRUE(audio.IsPlaying(latest));
+}
 
-    AudioClipCache cache(logging);
-    const AudioClipHandle clip = cache.Register(
-        "asset://audio/ambient.wav",
-        MakeClip());
+TEST(AudioServiceVoices, TheOneItReplacesEndsOnlyWhenItStarts)
+{
+    SoundTestContent content(SoundTestContent::Bus("Sfx", 1));
+    AudioService& audio = content.Audio;
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const VoiceId first = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx" });
+    ASSERT_TRUE(first.IsValid());
+
+    EXPECT_FALSE(audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Nowhere", .Replaces = first }).IsValid());
+    EXPECT_TRUE(audio.IsPlaying(first));
+    EXPECT_TRUE(audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Replaces = first }).IsValid())
+        << "the bus is full and refuses, but this one makes its own room";
+    EXPECT_FALSE(audio.IsPlaying(first));
+}
+
+TEST(AudioSystemSweep, LoopRestartsAcrossDormancyAndOneShotDoesNot)
+{
+    SoundTestContent content;
+    if (!content.Audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const DataAssetHandle sound = content.AddTone("ambient");
 
     World world;
-    SetupAudioWorld(world, cache, &audio);
-
+    SetupAudioWorld(world, content);
     const EntityId loop = world.CreateEntity();
-    world.AddComponent(
-        loop,
-        AudioSourceComponent{
-            .Clip = clip,
-            .Bus = "Sfx",
-            .Looping = true,
-        });
+    world.AddComponent(loop, AudioSourceComponent{ .Sound = sound, .Looping = true });
     const EntityId oneShot = world.CreateEntity();
-    world.AddComponent(
-        oneShot,
-        AudioSourceComponent{
-            .Clip = clip,
-            .Bus = "Sfx",
-            .Looping = false,
-        });
+    world.AddComponent(oneShot, AudioSourceComponent{ .Sound = sound, .Looping = false });
 
     AudioSystem system;
     const StoragePartitionSet active = ActivePartitions();
     const StoragePartitionSet dormant;
 
-    system.Update(&audio, world, active);
-    const VoiceId firstLoopVoice =
-        world.TryGet<AudioSourceComponent>(loop)->Voice;
-    const VoiceId firstShotVoice =
-        world.TryGet<AudioSourceComponent>(oneShot)->Voice;
-    ASSERT_TRUE(firstLoopVoice.IsValid());
-    ASSERT_TRUE(firstShotVoice.IsValid());
-    EXPECT_TRUE(audio.IsPlaying(firstLoopVoice));
-    EXPECT_TRUE(
-        world.TryGet<AudioSourceComponent>(oneShot)->Started);
+    system.Update(&content.Audio, world, active);
+    const VoiceId firstLoopVoice = world.TryGet<AudioSourceComponent>(loop)->Voice;
+    const VoiceId firstShotVoice = world.TryGet<AudioSourceComponent>(oneShot)->Voice;
+    EXPECT_TRUE(content.Audio.IsPlaying(firstLoopVoice));
+    EXPECT_TRUE(content.Audio.IsPlaying(firstShotVoice));
+    EXPECT_TRUE(world.TryGet<AudioSourceComponent>(oneShot)->Started);
 
-    system.Update(&audio, world, dormant);
-    EXPECT_FALSE(audio.IsPlaying(firstLoopVoice));
-    EXPECT_FALSE(audio.IsPlaying(firstShotVoice));
+    system.Update(&content.Audio, world, dormant);
+    EXPECT_FALSE(content.Audio.IsPlaying(firstLoopVoice));
+    EXPECT_FALSE(content.Audio.IsPlaying(firstShotVoice));
 
-    system.Update(&audio, world, active);
-    const VoiceId secondLoopVoice =
-        world.TryGet<AudioSourceComponent>(loop)->Voice;
-    EXPECT_TRUE(secondLoopVoice.IsValid());
+    system.Update(&content.Audio, world, active);
+    const VoiceId secondLoopVoice = world.TryGet<AudioSourceComponent>(loop)->Voice;
     EXPECT_NE(secondLoopVoice, firstLoopVoice);
-    EXPECT_TRUE(audio.IsPlaying(secondLoopVoice));
+    EXPECT_TRUE(content.Audio.IsPlaying(secondLoopVoice));
 
-    const AudioSourceComponent* shot =
-        world.TryGet<AudioSourceComponent>(oneShot);
+    const AudioSourceComponent* shot = world.TryGet<AudioSourceComponent>(oneShot);
     EXPECT_TRUE(shot->Started);
-    EXPECT_FALSE(audio.IsPlaying(shot->Voice));
+    EXPECT_FALSE(content.Audio.IsPlaying(shot->Voice));
 }
 
-TEST(AudioSystemSweep, NullServiceAndPlayOnActiveFalseAreNoOps)
+TEST(AudioSystemSweep, NoServiceAndPlayOnActiveOffAreSilent)
 {
-    LoggingProvider logging;
-    AudioClipCache cache(logging);
-    const AudioClipHandle clip = cache.Register(
-        "asset://audio/ambient.wav",
-        MakeClip());
+    SoundTestContent content;
+    const DataAssetHandle sound = content.AddTone("ambient");
 
     World world;
-    SetupAudioWorld(world, cache, nullptr);
+    SetupAudioWorld(world, content);
     const EntityId entity = world.CreateEntity();
-    world.AddComponent(
-        entity,
-        AudioSourceComponent{
-            .Clip = clip,
-            .Bus = "Sfx",
-            .Looping = true,
-            .PlayOnActive = false,
-        });
+    world.AddComponent(entity, AudioSourceComponent{ .Sound = sound, .Looping = true, .PlayOnActive = false });
 
     AudioSystem system;
-    const StoragePartitionSet active = ActivePartitions();
-    system.Update(nullptr, world, active);
-    EXPECT_FALSE(
-        world.TryGet<AudioSourceComponent>(entity)->Voice.IsValid());
+    system.Update(nullptr, world, ActivePartitions());
+    EXPECT_FALSE(world.TryGet<AudioSourceComponent>(entity)->Voice.IsValid());
+    system.Update(&content.Audio, world, ActivePartitions());
+    EXPECT_FALSE(world.TryGet<AudioSourceComponent>(entity)->Voice.IsValid());
 }
 
 // A process nobody is listening to holds no playback device: a dedicated host

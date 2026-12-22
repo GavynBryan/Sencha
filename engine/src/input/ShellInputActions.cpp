@@ -5,6 +5,8 @@
 #include <SDL3/SDL_scancode.h>
 
 #include <array>
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -114,6 +116,46 @@ std::span<const InputBinding> ShellDefaultBindings()
     return Defaults();
 }
 
+namespace
+{
+    InputContextDefinition ShellContext(BoundInputProfile& out, std::string_view name, std::int32_t priority,
+                                        InputShellContext shell, const std::vector<InputBinding>& bindings)
+    {
+        InputContextDefinition context;
+        context.Name = std::string(name);
+        context.Priority = priority;
+        context.Shell = shell;
+        context.FirstBinding = static_cast<std::uint32_t>(out.Bindings.size());
+        context.BindingCount = static_cast<std::uint32_t>(bindings.size());
+        out.Bindings.insert(out.Bindings.end(), bindings.begin(), bindings.end());
+        return context;
+    }
+}
+
+void InsertShellContexts(BoundInputProfile& out, std::span<const InputBinding> authored, const ShellRebound& rebound)
+{
+    std::vector<InputBinding> back;
+    std::vector<InputBinding> menu;
+    const auto place = [&](const InputBinding& binding) {
+        (binding.ActionIndex == static_cast<std::uint32_t>(ShellAction::Back) ? back : menu).push_back(binding);
+    };
+    for (const InputBinding& binding : authored)
+        place(binding);
+    for (const InputBinding& fallback : ShellDefaultBindings())
+    {
+        if (fallback.ActionIndex >= rebound.size() || !rebound[fallback.ActionIndex])
+            place(fallback);
+    }
+
+    // The resolve pass walks contexts in order and claims as it goes, so the
+    // shell's have to be first in the vector, not merely highest-numbered.
+    InputContextDefinition backContext =
+        ShellContext(out, kShellContextName, kShellBackPriority, InputShellContext::Always, back);
+    InputContextDefinition menuContext =
+        ShellContext(out, kShellMenuContextName, kShellMenuPriority, InputShellContext::WhileSuspended, menu);
+    out.Contexts.insert(out.Contexts.begin(), { std::move(backContext), std::move(menuContext) });
+}
+
 void BuildShellOnlyProfile(InputActionRegistry& actions, BoundInputProfile& out)
 {
     out = BoundInputProfile{};
@@ -131,13 +173,5 @@ void BuildShellOnlyProfile(InputActionRegistry& actions, BoundInputProfile& out)
         out.ActionTypes[index] = definition.Type;
         out.ActionFireModes[index] = definition.Fire;
     }
-
-    InputContextDefinition shell;
-    shell.Name = std::string(kShellContextName);
-    shell.Priority = kShellContextPriority;
-    shell.IsShell = true;
-    shell.FirstBinding = 0;
-    shell.BindingCount = static_cast<std::uint32_t>(ShellDefaultBindings().size());
-    out.Bindings.assign(ShellDefaultBindings().begin(), ShellDefaultBindings().end());
-    out.Contexts.push_back(std::move(shell));
+    InsertShellContexts(out, {}, ShellRebound{});
 }

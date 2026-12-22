@@ -8,6 +8,7 @@
 #include <vector>
 
 class AudioService;
+class SoundPlayer;
 class StoragePartitionSet;
 class World;
 struct AudioContext;
@@ -27,9 +28,13 @@ public:
     void Update(
         AudioService* audio,
         World& world,
-        const StoragePartitionSet& partitions);
+        const StoragePartitionSet& partitions,
+        double presentationAlpha = 0.0,
+        double wallSeconds = 0.0);
 
 private:
+    void SilenceDormant(SoundPlayer& sounds, const StoragePartitionSet& partitions);
+
     AudioService* AudioBackend = nullptr;
     std::unordered_map<std::uint16_t, std::vector<VoiceId>>
         PlayingByPartition;

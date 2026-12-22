@@ -47,7 +47,7 @@ namespace
             return;
         case ApertureContact::Touching:
             entered.Refusal = crossing.Refusal;
-            if (seen.CaughtByRim)
+            if (seen.CanCatchOnRim)
                 decision.Action = CrossingAction::CatchOnRim;
             break;
         case ApertureContact::CentreBehind:
@@ -60,7 +60,7 @@ namespace
                 entered.Refusal = refusal;
                 break;
             }
-            if (seen.CaughtByRim)
+            if (seen.CanCatchOnRim)
             {
                 decision.Action = CrossingAction::CatchOnRim;
                 break;
@@ -128,8 +128,7 @@ CrossingDecision DecideLinkCrossing(const LinkCrossing& crossing, const Aperture
         decision.Record(EventOf(LinkCrossingEventKind::Cleared, crossing));
         DecideEntering(CrossingEnded, seen, refusal, decision);
     }
-    // Being stood on the rim ends the fall at once. It lands a tick or more later and would be caught again until then.
-    decision.Next.FellThrough = decision.Action != CrossingAction::CatchOnRim
-        && (crossing.FellThrough || (decision.Action == CrossingAction::GoThrough && seen.InFloor));
+    const bool goesThroughFloor = decision.Action == CrossingAction::GoThrough && seen.InFloor;
+    decision.Next.FellThrough = crossing.FellThrough || goesThroughFloor;
     return decision;
 }

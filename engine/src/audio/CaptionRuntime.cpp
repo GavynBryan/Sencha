@@ -195,10 +195,9 @@ CaptionId CaptionRuntime::BeginInternal(VoiceId voice,
                 && existing.Payload.Text == payload.Text
                 && existing.Payload.Speaker == payload.Speaker)
             {
-                existing.Voice = voice;
+                Hold(slot, voice, source);
                 existing.DurationSeconds = resolvedDurationSeconds;
                 existing.AgeSeconds = 0.0f;
-                existing.Source = source;
                 // A refresh is a renewal: bump the sequence so recency
                 // ordering and trimming treat it as the newest line.
                 existing.Sequence = ++NextSequence;
@@ -223,20 +222,55 @@ CaptionId CaptionRuntime::BeginInternal(VoiceId voice,
     slot.InUse = true;
     slot.Data = ActiveCaption{
         .Id = MakeCaptionId(index, slot.Generation),
-        .Voice = voice,
         .Payload = payload,
-        .Source = source,
         .Sequence = ++NextSequence,
         .AgeSeconds = 0.0f,
         .DurationSeconds = resolvedDurationSeconds,
     };
+    Hold(slot, voice, source);
     return slot.Data.Id;
+}
+
+void CaptionRuntime::Hold(Slot& slot, VoiceId voice, const CaptionSource& source)
+{
+    if (voice.IsValid())
+        slot.Holders.push_back({ .Voice = voice, .Source = source });
+    else
+        slot.Holders.clear();
+    slot.Data.Voice = voice;
+    slot.Data.Source = source;
+}
+
+void CaptionRuntime::ShowForLatestHolder(uint32_t index)
+{
+    Slot& slot = Slots[index];
+    if (slot.Holders.empty())
+    {
+        Retire(index);
+        return;
+    }
+    slot.Data.Voice = slot.Holders.back().Voice;
+    slot.Data.Source = slot.Holders.back().Source;
+    SnapshotsDirty = true;
 }
 
 void CaptionRuntime::EndCaption(CaptionId id)
 {
     if (Resolve(id) != nullptr)
         Retire(CaptionIndex(id));
+}
+
+void CaptionRuntime::ReleaseCaption(CaptionId id, VoiceId voice)
+{
+    if (Resolve(id) == nullptr)
+        return;
+    const uint32_t index = CaptionIndex(id);
+    const auto released =
+        std::erase_if(Slots[index].Holders, [&](const Holder& holder) { return holder.Voice == voice; });
+    // Another line has since made it a timed one, which is not this voice's to end.
+    if (voice.IsValid() && released == 0)
+        return;
+    ShowForLatestHolder(index);
 }
 
 bool CaptionRuntime::IsActive(CaptionId id) const
@@ -268,9 +302,10 @@ void CaptionRuntime::Tick(const AudioService* audio, float dtSeconds)
             // Stale ids (stolen, retired, swept voices) resolve to a
             // non-live state — the dormancy sweep needs no caption-aware
             // code, captions of stopped voices simply fall out here.
-            const VoiceState state = audio->GetState(caption.Voice);
-            if (state != VoiceState::Playing && state != VoiceState::Paused)
-                Retire(index);
+            std::erase_if(slot.Holders, [&](const Holder& holder) {
+                return audio->GetState(holder.Voice) == VoiceState::Idle;
+            });
+            ShowForLatestHolder(index);
         }
     }
 
@@ -412,6 +447,7 @@ void CaptionRuntime::Retire(uint32_t slotIndex)
     slot.InUse = false;
     slot.Generation += 1;
     slot.Data = {};
+    slot.Holders.clear();
     FreeSlots.push_back(slotIndex);
     SnapshotsDirty = true;
 }

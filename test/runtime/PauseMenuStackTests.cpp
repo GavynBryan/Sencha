@@ -6,9 +6,12 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
+#include <input/InputActionRegistry.h>
+#include <input/ShellInputActions.h>
 #include <ui/UiService.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <vector>
@@ -45,6 +48,17 @@ public:
     {
         Menu->Update();
         Ui->Update();
+    }
+
+    // One frame in which each of `fired` fired, as the shell's actions resolve
+    // while it owns input.
+    void Press(std::initializer_list<ShellAction> fired)
+    {
+        std::vector<InputActionValue> values(static_cast<std::size_t>(ShellAction::Count));
+        for (const ShellAction action : fired)
+            values[static_cast<std::size_t>(action)].Flags = InputActionFlags::Fired;
+        Menu->Navigate(InputActionView{ values });
+        Frame();
     }
 
     // A page shaped like the options one, without its settings.
@@ -229,4 +243,26 @@ TEST(PauseMenuStack, TwoPagesCannotShareAModelName)
     host.Menu->Back();
     host.Menu->Back();
     EXPECT_EQ(host.Menu->Depth(), 1u);
+}
+
+TEST(PauseMenuStack, TheShellsDirectionsMoveFocusAndAcceptActivatesIt)
+{
+    ShellHost host;
+    std::vector<std::string> ran;
+    (void)host.Menu->Model().SetHandler(kPauseResume, [&ran](PauseMenuContext&) { ran.push_back("resume"); });
+    (void)host.Menu->Model().SetHandler(kPauseExit, [&ran](PauseMenuContext&) { ran.push_back("exit"); });
+    host.Menu->Open();
+    host.Frame();
+
+    host.Press({ ShellAction::Accept });
+    EXPECT_TRUE(ran.empty()) << "Accept activated an entry nothing had focused";
+
+    // Down from nothing finds Resume, Down again Exit, and Up comes back to Resume.
+    host.Press({ ShellAction::Down });
+    host.Press({ ShellAction::Down });
+    host.Press({ ShellAction::Up });
+    host.Press({ ShellAction::Accept });
+    host.Press({ ShellAction::Down });
+    host.Press({ ShellAction::Accept });
+    EXPECT_EQ(ran, (std::vector<std::string>{ "resume", "exit" }));
 }

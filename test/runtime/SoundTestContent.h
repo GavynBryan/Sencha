@@ -1,0 +1,104 @@
+#pragma once
+
+#include <assets/data/DataAssetCache.h>
+#include <assets/data/DataType.h>
+#include <audio/AudioClipCache.h>
+#include <audio/AudioService.h>
+#include <audio/AudioSourceRuntime.h>
+#include <audio/SoundDefinition.h>
+#include <audio/SoundPlayer.h>
+#include <core/assets/AssetStoreTable.h>
+#include <core/json/JsonParser.h>
+#include <core/logging/LoggingProvider.h>
+#include <ecs/World.h>
+
+#include <gtest/gtest.h>
+
+#include <SDL3/SDL_hints.h>
+
+#include <cstdint>
+#include <format>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+
+// Sounds compiled from their authored `data` and resident in real caches, with a player for them.
+struct SoundTestContent
+{
+    explicit SoundTestContent(const EngineAudioConfig& config = Bus("Sfx", 8))
+        : Audio(Logging, WithDummyDevice(config))
+        , Sounds(Logging, Audio, Clips, Definitions)
+    {
+    }
+
+    static EngineAudioConfig Bus(std::string name, std::uint8_t mostVoices)
+    {
+        EngineAudioConfig config;
+        config.Buses.push_back(
+            { .Name = std::move(name), .MaxVoices = mostVoices, .StealPolicy = VoiceStealPolicy::Reject });
+        return config;
+    }
+
+    static EngineAudioConfig NoDevice()
+    {
+        EngineAudioConfig config = Bus("Sfx", 8);
+        config.EnablePlayback = false;
+        return config;
+    }
+
+    static AudioClip MakeClip(std::uint32_t frames = 22050)
+    {
+        AudioClip clip;
+        clip.SampleRate = 22050;
+        clip.ChannelCount = 1;
+        clip.Samples.assign(frames, 1000);
+        return clip;
+    }
+
+    static std::shared_ptr<const void> Compile(std::string_view json)
+    {
+        const std::optional<JsonValue> data = JsonParse(json);
+        EXPECT_TRUE(data.has_value()) << json;
+        DataAssetCompileResult compiled = CompileDataType<SoundDefinition>(data.value_or(JsonValue{}));
+        EXPECT_NE(compiled.Value, nullptr) << compiled.Error;
+        return compiled.Value;
+    }
+
+    DataAssetHandle Add(std::string_view path, std::string_view json)
+    {
+        return Definitions.Register(path, std::string(kSoundDefinitionType), Compile(json));
+    }
+
+    // One second of tone, with whatever else the definition should say.
+    DataAssetHandle AddTone(std::string_view name, std::string_view more = "")
+    {
+        const std::string clip = std::format("asset://audio/{}.wav", name);
+        (void)Clips.Register(clip, MakeClip());
+        return Add(std::format("asset://sounds/{}.sdata", name),
+                   std::format(R"({{ "variations": [ {{ "clip": "{}" }} ]{} }})", clip, more));
+    }
+
+    // Before anything that plays a sound is added to the world.
+    void Publish(World& world, CaptionRuntime* captions = nullptr)
+    {
+        AssetStoreTable stores;
+        stores.Add(AssetType::Data, AssetArity::Single, Definitions);
+        world.AddResource<AssetStoreTable>(std::move(stores));
+        world.AddResource<AudioSourceRuntime>(AudioSourceRuntime{ .Sounds = &Sounds, .Captions = captions });
+    }
+
+    LoggingProvider Logging;
+    AudioClipCache Clips{ Logging };
+    DataAssetCache Definitions;
+    AudioService Audio;
+    SoundPlayer Sounds;
+
+private:
+    static const EngineAudioConfig& WithDummyDevice(const EngineAudioConfig& config)
+    {
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+        return config;
+    }
+};

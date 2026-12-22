@@ -315,9 +315,7 @@ namespace
         (void)tags.RegisterTag(kSquad);
         (void)tags.RegisterTag("test.claim.act");
         world.Entities.AddResource<ClaimBoard>();
-        world.Profile.Options[0].Claim = "test.claim.act";
-        world.Profile.Options[0].ClaimCount = 0;
-        world.Profile.Options[0].ClaimShare = share;
+        world.Profile.Options[0].Claim = { .Tag = "test.claim.act", .Count = 0, .Share = share };
     }
 
     void JoinSquad(AgentWorld& world, EntityId entity)

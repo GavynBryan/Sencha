@@ -43,14 +43,13 @@ namespace
         return seen;
     }
 
-    ApertureSight CaughtByRim(ApertureSight seen)
+    ApertureSight CanCatchOnRim(ApertureSight seen)
     {
         seen.InFloor = true;
-        seen.CaughtByRim = true;
+        seen.CanCatchOnRim = true;
         return seen;
     }
 
-    // One that fell through an opening in a floor and has not stood since.
     LinkCrossing Falling(LinkCrossing crossing)
     {
         crossing.FellThrough = true;
@@ -222,7 +221,7 @@ TEST(LinkCrossingDecision, ClearingTheExitItCameOutOf)
         ExpectDecided(row);
 }
 
-TEST(LinkCrossingDecision, AFallThroughAFloorIsKeptUntilItStands)
+TEST(LinkCrossingDecision, AFallThroughAFloorIsRememberedWhateverIsMetNext)
 {
     const LinkCrossing fell = Falling(kThroughDoor);
     const Case rows[] = {
@@ -247,14 +246,15 @@ TEST(LinkCrossingDecision, TheRimCatchesOneThatWouldHaveGoneThrough)
 {
     const LinkCrossing blocked = Overlapping(kDoor, A, Direction);
     const Case rows[] = {
-        { "caught by the foot", Falling(kClear), CaughtByRim(Sight(kDoor, A, Touching)), None, kAtDoor,
+        { "caught by the foot", Falling(kClear), CanCatchOnRim(Sight(kDoor, A, Touching)), None, Falling(kAtDoor),
           CrossingAction::CatchOnRim, { { Event::OverlapBegan, kAtDoor } } },
-        { "caught", Falling(kClear), CaughtByRim(Sight(kDoor, A, CentrePassed)), None, kAtDoor,
+        { "caught", Falling(kClear), CanCatchOnRim(Sight(kDoor, A, CentrePassed)), None, Falling(kAtDoor),
           CrossingAction::CatchOnRim, { { Event::OverlapBegan, kAtDoor } } },
         { "caught as it clears the exit over it", Falling(kThroughDoor),
-          CaughtByRim(Sight(kWindow, A, CentrePassed)), None, Overlapping(kWindow, A), CrossingAction::CatchOnRim,
+          CanCatchOnRim(Sight(kWindow, A, CentrePassed)), None, Falling(Overlapping(kWindow, A)),
+          CrossingAction::CatchOnRim,
           { { Event::Cleared, kThroughDoor }, { Event::OverlapBegan, Overlapping(kWindow, A) } } },
-        { "refused all the same", Falling(kClear), CaughtByRim(Sight(kDoor, A, CentrePassed)), Direction,
+        { "refused all the same", Falling(kClear), CanCatchOnRim(Sight(kDoor, A, CentrePassed)), Direction,
           Falling(blocked), CrossingAction::PutOnRimElseHoldInFront,
           { { Event::Held, blocked, Direction }, { Event::OverlapBegan, blocked, Direction } } },
     };

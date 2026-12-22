@@ -23,7 +23,7 @@ PresentationSettingsLayer Parse(const char* text)
     EXPECT_TRUE(json.has_value());
     PresentationSettingsLayer layer;
     std::string error;
-    EXPECT_TRUE(ReadPresentationSettingsLayer(*json, layer, error)) << error;
+    EXPECT_TRUE(ReadDataType(*json, layer, error, nullptr, "$")) << error;
     return layer;
 }
 
@@ -33,7 +33,7 @@ std::string Refusal(const char* text)
     EXPECT_TRUE(json.has_value());
     PresentationSettingsLayer layer;
     std::string error;
-    EXPECT_FALSE(ReadPresentationSettingsLayer(*json, layer, error));
+    EXPECT_FALSE(ReadDataType(*json, layer, error, nullptr, "$"));
     return error;
 }
 
@@ -78,7 +78,7 @@ TEST(PresentationSettings, ALayerWritesOnlyWhatItSetsAndReadsItBack)
 
     PresentationSettingsLayer back;
     std::string error;
-    ASSERT_TRUE(ReadPresentationSettingsLayer(WritePresentationSettingsLayer(layer), back, error)) << error;
+    ASSERT_TRUE(ReadDataType(WritePresentationSettingsLayer(layer), back, error, nullptr, "$")) << error;
     EXPECT_EQ(back, layer);
 
     const JsonValue empty = WritePresentationSettingsLayer({});
@@ -113,7 +113,7 @@ TEST(PresentationSettings, TheWindIsLayeredLikeAnyOtherFieldAndBlowsTowardItsHea
     const PresentationSettingsLayer game = Parse(R"({ "wind": { "speed": 4, "heading": 90 } })");
     PresentationSettingsLayer back;
     std::string error;
-    ASSERT_TRUE(ReadPresentationSettingsLayer(WritePresentationSettingsLayer(game), back, error)) << error;
+    ASSERT_TRUE(ReadDataType(WritePresentationSettingsLayer(game), back, error, nullptr, "$")) << error;
     EXPECT_EQ(back, game);
     EXPECT_NE(Refusal(R"({ "wind": { "speed": -1 } })").find("speed"), std::string::npos);
     EXPECT_NE(Refusal(R"({ "wind": { "heading": 400 } })").find("heading"), std::string::npos);
