@@ -59,7 +59,8 @@ public:
     // Resume a paused voice. No-op if the voice is not currently Paused.
     void Resume(VoiceId voice);
 
-    // For a sound that moves, or whose listener does. No-op for an id that is not playing.
+    // For a sound that moves, or whose listener does. Heard from the next Tick. No-op for an
+    // id that is not playing.
     void SetGainAndPan(VoiceId voice, float gain, float pan);
 
     // -- Bus controls ---------------------------------------------------------

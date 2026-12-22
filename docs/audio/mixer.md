@@ -30,6 +30,8 @@ what it does to a sound can be tested on the samples, with no sound device.
 - A new sound starts at full level. Fading it in would soften the front of every shot.
 - A sound at pitch 0 never moves on, so it never ends. A setting that is not a number falls back
   to a harmless one.
+- A voice at gain 0 is not read. It moves on through its clip, so it ends when it should and comes
+  back where it would have been. That is how `AudioService` silences what there is no room for.
 - `Render` takes no lock and allocates nothing. How the stream is cut into blocks does not
   change it.
 
