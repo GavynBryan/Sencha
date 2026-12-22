@@ -10,6 +10,7 @@
 #include <equipment/EquipmentComponents.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <inventory/InventoryComponents.h>
+#include <inventory/ItemDefinitionData.h>
 
 #include <optional>
 #include <string_view>
@@ -34,14 +35,19 @@ public:
     SENCHA_VERB("equipment.equip")
     SENCHA_LABEL("Equip")
     SENCHA_CATEGORY("Equipment")
-    SENCHA_DESCRIPTION("Wears an entry in the slots its item occupies.")
+    SENCHA_DESCRIPTION("Wears an entry in the slots its item occupies: the entry named, else the wearer's first of "
+                       "the item named.")
     VerbRefusal<EquipmentRefusal> Equip(
         const VerbInvocation& invocation,
         SENCHA_TARGET("wearer", EquipmentState) SENCHA_LABEL("Wearer") SENCHA_DESCRIPTION("Whose equipment.")
             EntityId wearer,
-        SENCHA_TARGET("entry", ItemEntry) SENCHA_LABEL("Entry") SENCHA_DESCRIPTION("What is worn.") EntityId entry,
+        SENCHA_TARGET("entry", ItemEntry) SENCHA_LABEL("Entry") SENCHA_DESCRIPTION("What is worn.")
+            std::optional<EntityId> entry = std::nullopt,
         SENCHA_ARG("slot") SENCHA_LABEL("Slot") SENCHA_DESCRIPTION("Where the first slot it occupies goes.")
-            std::optional<std::string_view> slot = std::nullopt);
+            std::optional<std::string_view> slot = std::nullopt,
+        SENCHA_ARG("definition") SENCHA_LABEL("Item") SENCHA_DATA_ASSET(kItemDefinitionType)
+            SENCHA_DESCRIPTION("With no entry, the item whose first entry the wearer holds is worn.")
+                std::optional<AuthoredDataRef> definition = std::nullopt);
 
     SENCHA_VERB("equipment.unequip")
     SENCHA_LABEL("Unequip")

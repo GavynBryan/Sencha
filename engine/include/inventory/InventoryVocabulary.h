@@ -22,6 +22,9 @@ class World;
 
 void DeclareInventoryVocabulary(VerbRegistrationScope& verbs, AuthoredQueryRegistrationScope& queries);
 
+// The item an authored data reference names; invalid when it names none.
+[[nodiscard]] ItemId ItemNamedBy(const World& world, const AuthoredDataRef& definition);
+
 [[nodiscard]] constexpr ItemChangeClass ItemChangeOf(bool forced)
 {
     return forced ? ItemChangeClass::Forced : ItemChangeClass::Requested;
@@ -93,6 +96,20 @@ public:
         SENCHA_ARG("keep") SENCHA_LABEL("Keep")
             SENCHA_DESCRIPTION("The pickup stays with its zone, across its unload and in saves, until it is taken.")
                 bool keep = true);
+
+    SENCHA_VERB("inventory.remove")
+    SENCHA_LABEL("Remove item")
+    SENCHA_CATEGORY("Inventory")
+    SENCHA_REFUSES("not_authority,missing,withheld")
+    SENCHA_DESCRIPTION("Takes units of an entry out of the World; an entry left with none goes.")
+    VerbRefusal<InventoryRefusal> Remove(
+        const VerbInvocation& invocation,
+        SENCHA_TARGET("entry", ItemEntry) SENCHA_LABEL("Entry") SENCHA_DESCRIPTION("What is removed.") EntityId entry,
+        SENCHA_ARG("count") SENCHA_LABEL("Count") SENCHA_DESCRIPTION("How many units; zero removes all of it.")
+            std::uint32_t count = 0,
+        SENCHA_ARG("force") SENCHA_LABEL("Force")
+            SENCHA_DESCRIPTION("What the World decides: no layer above can refuse it.")
+                bool force = false);
 
     SENCHA_VERB("inventory.use")
     SENCHA_LABEL("Use item")

@@ -935,6 +935,33 @@ namespace
             return DescribeVerbAnswer(Verbs->Registry(), Last.first, Last.second);
         }
 
+        VerbAdmission EquipItem(EntityId wearer, std::string path)
+        {
+            VerbBindingDesc desc;
+            desc.Key = "equipment.equip.item";
+            desc.KeyId = MakeVerbBindingKey(desc.Key);
+            desc.VerbName = std::string(AuthoredApiDefinition<EquipmentOperations>::Name_Equip);
+            desc.Inputs.push_back("wearer");
+            VerbBindingArgument input;
+            input.Key = "wearer";
+            input.Source = VerbArgumentSource::Input;
+            input.Text = "wearer";
+            desc.Arguments.push_back(std::move(input));
+            VerbBindingArgument definition;
+            definition.Key = "definition";
+            definition.Source = VerbArgumentSource::DataAsset;
+            definition.Text = std::move(path);
+            desc.Arguments.push_back(std::move(definition));
+            CompiledVerbBinding binding;
+            std::vector<std::string> errors;
+            EXPECT_TRUE(CompileVerbBinding(desc, MakeVerbBindingEnvironment(Entities()), binding, errors))
+                << (errors.empty() ? "" : errors.front());
+            const std::array<AuthoredValue, 1> inputs{ AuthoredValue::Entity(wearer) };
+            const VerbInvocationResult result = Verbs->Invoke(binding, inputs);
+            Last = { binding.Verb, VerbAnswer(result.Status, result.Detail) };
+            return result.Status;
+        }
+
         VerbAdmission InvokeForced(std::string_view verb, EntityId wearer, std::string_view slot)
         {
             VerbBindingDesc desc;
@@ -1039,6 +1066,22 @@ TEST_F(EquipmentVocabularyTest, TheVerbsChangeWhatTheQueriesSee)
     EXPECT_EQ(Invoke(AuthoredApiDefinition<EquipmentOperations>::Name_Unequip, { { "wearer", Hero } }, { { "slot", "ring.right" } }), VerbAdmission::Refused)
         << "nothing is there to take off";
     EXPECT_EQ(LastAnswer(), "refused: missing");
+}
+
+TEST_F(EquipmentVocabularyTest, AnItemIsWornByItsDefinitionWhenNoEntryIsNamed)
+{
+    EXPECT_EQ(EquipItem(Hero, "asset://items/ring.sdata"), VerbAdmission::Refused) << "nothing of it is held";
+    EXPECT_EQ(LastAnswer(), "refused: missing");
+
+    const EntityId ring = Give(RingItem);
+    EXPECT_EQ(EquipItem(Hero, "asset://items/ring.sdata"), VerbAdmission::Accepted);
+    AuthoredValue worn;
+    ASSERT_EQ(Ask(AuthoredApiDefinition<EquipmentOperations>::Name_Sources, { AuthoredValue::Entity(Hero), AuthoredValue::Tag(Ring) }, worn),
+              AuthoredQueryStatus::Value);
+    ASSERT_EQ(worn.Children().size(), 1u);
+    EntityId entry;
+    ASSERT_TRUE(worn.Children()[0].TryGetEntity(entry));
+    EXPECT_EQ(entry, ring);
 }
 
 TEST_F(EquipmentVocabularyTest, ATakenItemIsWornByTheEntryTheTakeAnswered)

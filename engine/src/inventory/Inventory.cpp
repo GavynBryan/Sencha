@@ -319,6 +319,21 @@ InventoryResult Inventory::Use(EntityId user, EntityId entry)
     return { .Refusal = InventoryRefusal::None, .Entry = entry };
 }
 
+InventoryResult Inventory::Remove(EntityId entry, std::uint32_t count, ItemChangeClass change)
+{
+    World& world = *Entities;
+    if (!IsSimulationAuthority(world))
+        return Refused(InventoryRefusal::NotAuthority);
+    const ItemEntry* held = EntryOf(world, entry);
+    if (held == nullptr || held->Count == 0 || !Contained(world, entry))
+        return Refused(InventoryRefusal::Missing);
+    if (change == ItemChangeClass::Requested && !AdmitsMove(world, entry))
+        return Refused(InventoryRefusal::Withheld);
+    const std::uint32_t units = count == 0 ? held->Count : std::min(count, held->Count);
+    SetItemCount(world, entry, held->Count - units);
+    return { .Refusal = InventoryRefusal::None, .Entry = entry };
+}
+
 bool InstallItemMoveAdmission(World& world, const ItemMoveAdmission& admission)
 {
     if (const ItemMoveAdmission* installed = world.TryGetResource<ItemMoveAdmission>())

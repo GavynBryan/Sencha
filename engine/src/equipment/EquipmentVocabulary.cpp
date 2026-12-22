@@ -28,6 +28,12 @@ namespace
         const std::size_t holding = FindEquipmentRecordHolding(records, index);
         return holding != kNoEquipmentRecord ? ResolvePersistableRef(world, records[holding].Source) : EntityId{};
     }
+
+    EntityId FirstHeldOf(const World& world, EntityId wearer, const std::optional<AuthoredDataRef>& definition)
+    {
+        const ItemId item = definition.has_value() ? ItemNamedBy(world, *definition) : ItemId{};
+        return item.IsValid() ? FindItemEntry(world, wearer, ItemFilter{ .Definition = item }) : EntityId{};
+    }
 }
 
 void DeclareEquipmentVocabulary(VerbRegistrationScope& verbs, AuthoredQueryRegistrationScope& queries)
@@ -36,9 +42,14 @@ void DeclareEquipmentVocabulary(VerbRegistrationScope& verbs, AuthoredQueryRegis
 }
 
 VerbRefusal<EquipmentRefusal> EquipmentOperations::Equip(const VerbInvocation& invocation, EntityId wearer,
-                                                         EntityId entry, std::optional<std::string_view> slot)
+                                                         std::optional<EntityId> entry,
+                                                         std::optional<std::string_view> slot,
+                                                         std::optional<AuthoredDataRef> definition)
 {
-    return Equipment(*Entities, Clock->TimeOfTick(invocation.Tick)).Equip(wearer, entry, slot.value_or("")).Refusal;
+    const EntityId worn = entry.has_value() ? *entry : FirstHeldOf(*Entities, wearer, definition);
+    if (!worn.IsValid())
+        return EquipmentRefusal::Missing;
+    return Equipment(*Entities, Clock->TimeOfTick(invocation.Tick)).Equip(wearer, worn, slot.value_or("")).Refusal;
 }
 
 VerbRefusal<EquipmentRefusal> EquipmentOperations::Unequip(const VerbInvocation& invocation, EntityId wearer,

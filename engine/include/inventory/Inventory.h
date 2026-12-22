@@ -135,6 +135,9 @@ public:
     InventoryResult Drop(EntityId entry, const Transform3f& at, StoragePartitionId partition,
                          ItemChangeClass change = ItemChangeClass::Requested);
     InventoryResult Use(EntityId user, EntityId entry);
+    // Takes `count` units of an entry out of the World, every unit when zero; an
+    // entry left with none goes at the next inventory pass.
+    InventoryResult Remove(EntityId entry, std::uint32_t count, ItemChangeClass change = ItemChangeClass::Requested);
 
 private:
     World* Entities;
