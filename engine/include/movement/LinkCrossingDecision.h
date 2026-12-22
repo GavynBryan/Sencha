@@ -98,6 +98,6 @@ private:
 // What follows for `crossing` from `seen`, where `refusal` is why the link would not take
 // the character. Its events name no entity. A relocation that refuses is decided again
 // with CrossingRefusal::RelocationRefused, as any other refusal. Going through an aperture
-// in a floor sets FellThrough, and nothing here clears it.
+// in a floor sets FellThrough, and CatchOnRim clears it.
 [[nodiscard]] CrossingDecision DecideLinkCrossing(const LinkCrossing& crossing, const ApertureSight& seen,
                                                   CrossingRefusal refusal);

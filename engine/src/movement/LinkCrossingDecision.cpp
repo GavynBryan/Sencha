@@ -128,7 +128,8 @@ CrossingDecision DecideLinkCrossing(const LinkCrossing& crossing, const Aperture
         decision.Record(EventOf(LinkCrossingEventKind::Cleared, crossing));
         DecideEntering(CrossingEnded, seen, refusal, decision);
     }
-    decision.Next.FellThrough =
-        crossing.FellThrough || (decision.Action == CrossingAction::GoThrough && seen.InFloor);
+    // Being stood on the rim ends the fall at once. It lands a tick or more later and would be caught again until then.
+    decision.Next.FellThrough = decision.Action != CrossingAction::CatchOnRim
+        && (crossing.FellThrough || (decision.Action == CrossingAction::GoThrough && seen.InFloor));
     return decision;
 }
