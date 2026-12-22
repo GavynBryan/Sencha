@@ -3621,3 +3621,12 @@ World resource `FootfallLog`. `CueOccurrence` gains `SurfaceKind`, `CuePresentat
 `CuePresentationLibrary::Presentation` gain `BySurface`, and `CuePresenter` takes the World and, if there is one, the
 `PhysicsWorld`. `AbilityPresentationSystem` gains `SetPhysics`. What `SupportState` sends is unchanged, but its size is part of
 the replication hash, so builds before and after this refuse each other. No save or cooked format changes.
+
+## v186
+
+**What the authority's content presents reaches every machine.** `VerbInvocationSource` gains `AuthorityAlone`, and
+`VerbDispatcher` gains `SetCosmeticLog`. `CosmeticVerbLog` (`authored/CosmeticVerbLog.h`), `NetCosmeticVerb` and
+`NetCosmeticRelay` (`net/`) are new; `Engine` gains `Cosmetics`, `NetStatusSources` gains `Cosmetics`, `NetTrafficKind` gains
+`Cosmetic`, and `NetPayloadKind` gains `CosmeticVerb`, so the net protocol is 18. `EffectReactionSystem::Services` gains
+`Verbs`, through which it shakes a view. A channel sends a frame's reliable datagrams before its unreliable ones. No save,
+scene or cooked format changes.

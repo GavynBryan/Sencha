@@ -229,6 +229,40 @@ admits nor remembers anything; it sees what responses changed through
 replication. `responses.enable`, `responses.disable` and `trigger.interact` are
 authority-only and refuse on a client.
 
+**A sound, shake or effect a response starts is presented once on every machine.**
+When a response runs an instant cosmetic verb (`audio.play`, `camera.shake`,
+`vfx.emit`), the hosting machine presents it and sends the verb with its final
+arguments to every connected player, whose machine runs the same verb. Nothing
+is authored for this. A host that presents nothing, such as a dedicated server,
+still sends it, and counts the command as accepted. A view's shake when an
+effect strikes it (`docs/gameplay/reactions.md`) and an animation's gameplay
+event travel the same way. An ability's cues do not: they have
+`AbilityCueLog`. A `VerbRelay`, a menu and the console present on the machine
+that used them and nowhere else.
+
+- An entity the level placed is named by its placed identity, so a sound on a
+  crate the response also destroys still finds it. A spawned entity is waited
+  for until its first snapshot has gone out, for at most half a second.
+- A player whose machine lacks the entity, as in a zone it has not loaded, skips
+  that verb. A sound that names no entity is played by everyone, as loud as its
+  distance allows.
+- A player who joins later hears nothing from before. A held lease
+  (`audio.loop`, `audio.music`) is not sent; a response cannot hold one.
+- An argument that is a record or a list, or text past 256 bytes, cannot be
+  sent, and the verb is presented by the host alone.
+
+| Limit | Value | Past it |
+|---|---|---|
+| Verbs waiting to go (`CosmeticVerbLog::kCapacity`) | 128 | the newest is presented by the host alone |
+| Sent to one player a frame | one datagram, about 1,100 bytes | the rest go in later frames, in order, for half a second |
+| A player's unacknowledged reliable datagrams | 16 of 32 | that player misses these verbs, so zones and cvars keep their room |
+| Late arrival | 1 second | not presented |
+
+Each is counted in `net_status` under "cosmetics", and the start and end of a
+run of losses is logged. The mechanism is `NetCosmeticRelay`
+(`net/NetCosmeticRelay.h`); a producer of its own that runs on the authority
+alone sets `VerbInvocationSource::AuthorityAlone`.
+
 ### What persists
 
 Bindings are scene data. Runtime state -- disabled and consumed bits -- rides

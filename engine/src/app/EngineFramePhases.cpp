@@ -34,6 +34,7 @@
 #include <core/console/ConsoleService.h>
 #include <core/console/ConsoleTranscript.h>
 #include <core/logging/RepeatedFailureLog.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <net/NetCVarSync.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/components/CharacterMoverLink.h>
@@ -130,6 +131,61 @@ namespace
         if (const InputActionState* actions = world.TryGetResource<InputActionState>())
             menu.Navigate(actions->Frame());
         menu.Update();
+    }
+
+    NetVerbNames VerbNamesOf(Engine& engine)
+    {
+        const ReplicationRuntime& replication = engine.Replication();
+        return NetVerbNames{
+            .Tags = engine.World().Entities().TryGetResource<GameplayTagRegistry>(),
+            .IdOf = [&replication](EntityId entity) { return replication.AuthorityEntities().TryFind(entity); },
+            .EntityOf = [&replication](NetEntityId id) { return replication.ClientEntities().TryResolve(id); },
+        };
+    }
+
+    void PublishCosmetics(Engine& engine, NetSession& session, const FixedSimulationLoop& clock, Logger& log)
+    {
+        const VerbDispatcher* verbs = engine.TryVerbs();
+        if (verbs == nullptr)
+            return;
+        const NetCosmeticRelay::PublishStats sent =
+            engine.Cosmetics().Publish(session, verbs->Registry(), VerbNamesOf(engine),
+                                       { .Index = clock.GetTickIndex(), .Seconds = clock.GetFixedDt() });
+        if (sent.Messages > 0)
+            engine.NetTraffic().RecordOut(NetTrafficKind::Cosmetic, sent.BytesQueued, sent.Messages);
+        engine.Cosmetics().ReportLosses(log);
+    }
+
+    void RunCosmetics(Engine& engine, std::span<const std::byte> payload, double tickSeconds, Logger& log)
+    {
+        VerbDispatcher* verbs = engine.TryVerbs();
+        if (verbs != nullptr
+            && !engine.Cosmetics().Receive(payload, *verbs, VerbNamesOf(engine),
+                                           { .Index = engine.Replication().AppliedSnapshot(), .Seconds = tickSeconds }))
+            log.Warn("net: refused cosmetic verbs from the authority");
+    }
+
+    // A session-owned cvar arriving. Engine business rather than the game's, because the flag that says the
+    // session owns it is the console's own.
+    void ApplyCVar(ConsoleRegistry& console, std::span<const std::byte> payload, Logger& log)
+    {
+        NetCVarUpdate update;
+        if (!NetDecodeCVarUpdate(payload, update) || !NetApplyCVarUpdate(console, update))
+            log.Warn("net: refused a cvar update from the authority");
+    }
+
+    // False for every other kind, which the caller still has to answer.
+    bool TookCVarOrCosmetics(Engine& engine, NetSessionRole role, std::span<const std::byte> payload,
+                             double tickSeconds, Logger& log)
+    {
+        const auto kind = static_cast<NetPayloadKind>(payload[0]);
+        if (kind == NetPayloadKind::CVar)
+            ApplyCVar(engine.Console().Registry(), payload, log);
+        else if (kind == NetPayloadKind::CosmeticVerb && role == NetSessionRole::Client)
+            RunCosmetics(engine, payload, tickSeconds, log);
+        else
+            return false;
+        return true;
     }
 }
 
@@ -442,20 +498,9 @@ void Engine::RegisterNetFramePhases()
             if (delivery.Payload.empty())
                 continue;
 
-            // A session-owned cvar arriving. Engine business rather than the
-            // game's, because the flag that says the session owns it is the
-            // console's own.
-            if (static_cast<NetPayloadKind>(delivery.Payload[0])
-                == NetPayloadKind::CVar)
-            {
-                NetCVarUpdate update;
-                if (!NetDecodeCVarUpdate(delivery.Payload, update)
-                    || !NetApplyCVarUpdate(engine.Console().Registry(), update))
-                {
-                    log.Warn("net: refused a cvar update from the authority");
-                }
+            if (TookCVarOrCosmetics(engine, session->Role(), delivery.Payload,
+                                    ctx.Runtime->GetSimulationClock().GetFixedDt(), log))
                 continue;
-            }
 
             // The authority deciding which rooms this machine holds open. Only
             // recorded here; loading them is streaming's business and confirming
@@ -697,6 +742,8 @@ void Engine::RegisterNetFramePhases()
                     totals.AbsentLeftOut, totals.MovedRefused);
                 accountsLogged = totals;
             }
+            // Before the snapshot, which forgets the identities of what died since the last one.
+            PublishCosmetics(engine, *session, ctx.Runtime->GetSimulationClock(), log);
             // Stamped with the simulation tick, not the frame counter: it is
             // the label a client compares its own prediction of that moment
             // against, and frames and ticks are not the same count.

@@ -1,0 +1,335 @@
+#include <net/NetCosmeticVerb.h>
+
+#include <authored/VerbBinding.h>
+#include <authored/VerbDispatcher.h>
+#include <authored/VerbRegistry.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
+#include <net/NetChannel.h>
+
+#include <bit>
+#include <utility>
+
+namespace
+{
+// The first byte of each argument, so the numbers are wire format.
+enum class WireValue : std::uint8_t
+{
+    None = 0,
+    Bool = 1,
+    Int = 2,
+    Float = 3,
+    String = 4,
+    Enum = 5,
+    Vector = 6,
+    Asset = 7,
+    DataAsset = 8,
+    Tag = 9,
+    Entity = 10,
+    PersistentEntity = 11,
+};
+
+void WriteKind(NetWriter& writer, WireValue kind)
+{
+    writer.WriteU8(static_cast<std::uint8_t>(kind));
+}
+
+void WriteNumber(NetWriter& writer, double value)
+{
+    writer.WriteU64(std::bit_cast<std::uint64_t>(value));
+}
+
+void WriteText(NetWriter& writer, WireValue kind, std::string_view text)
+{
+    WriteKind(writer, kind);
+    writer.WriteString(text, kNetMaxVerbTextBytes);
+}
+
+void WriteAsset(NetWriter& writer, WireValue kind, const AssetRef& asset)
+{
+    WriteText(writer, kind, asset.Path);
+    writer.WriteU16(static_cast<std::uint16_t>(asset.Type));
+}
+
+void WriteVector(NetWriter& writer, const AuthoredVectorValue& vector)
+{
+    WriteKind(writer, WireValue::Vector);
+    writer.WriteU8(vector.Length);
+    for (std::size_t i = 0; i < vector.Length; ++i)
+        WriteNumber(writer, vector.Components[i]);
+}
+
+NetVerbEncode WriteTag(NetWriter& writer, const NetVerbNames& names, GameplayTagId tag)
+{
+    const std::uint32_t key = names.Tags != nullptr ? names.Tags->WireKey(tag) : 0;
+    WriteKind(writer, WireValue::Tag);
+    writer.WriteU32(key);
+    return key != 0 ? NetVerbEncode::Ok : NetVerbEncode::Unsendable;
+}
+
+NetVerbEncode WriteEntity(NetWriter& writer, const NetVerbNames& names, EntityId entity)
+{
+    const NetEntityId id = names.IdOf ? names.IdOf(entity) : NetEntityId{};
+    WriteKind(writer, WireValue::Entity);
+    writer.WriteU64(id.Value);
+    return id.IsValid() ? NetVerbEncode::Ok : NetVerbEncode::Unnamed;
+}
+
+NetVerbEncode WriteReference(NetWriter& writer, const NetVerbNames& names, const AuthoredValue& value)
+{
+    const AssetRef* asset = nullptr;
+    GameplayTagId tag;
+    EntityId entity;
+    PersistentEntityId placed;
+    if (value.TryGetAsset(asset))
+        WriteAsset(writer, WireValue::Asset, *asset);
+    else if (value.TryGetDataAsset(asset))
+        WriteAsset(writer, WireValue::DataAsset, *asset);
+    else if (value.TryGetTag(tag))
+        return WriteTag(writer, names, tag);
+    else if (value.TryGetEntity(entity))
+        return WriteEntity(writer, names, entity);
+    else if (value.TryGetPersistentEntity(placed))
+    {
+        WriteKind(writer, WireValue::PersistentEntity);
+        writer.WriteU64(placed.Value);
+    }
+    else
+        return NetVerbEncode::Unsendable;
+    return NetVerbEncode::Ok;
+}
+
+NetVerbEncode WriteValue(NetWriter& writer, const NetVerbNames& names, const AuthoredValue& value)
+{
+    bool flag = false;
+    std::int64_t whole = 0;
+    double number = 0.0;
+    std::string_view text;
+    AuthoredVectorValue vector;
+    if (value.IsNone())
+        WriteKind(writer, WireValue::None);
+    else if (value.TryGetBool(flag))
+    {
+        WriteKind(writer, WireValue::Bool);
+        writer.WriteU8(flag ? 1 : 0);
+    }
+    else if (value.TryGetInt(whole))
+    {
+        WriteKind(writer, WireValue::Int);
+        writer.WriteU64(static_cast<std::uint64_t>(whole));
+    }
+    else if (value.TryGetFloat(number))
+    {
+        WriteKind(writer, WireValue::Float);
+        WriteNumber(writer, number);
+    }
+    else if (value.TryGetString(text))
+        WriteText(writer, WireValue::String, text);
+    else if (value.TryGetEnum(text))
+        WriteText(writer, WireValue::Enum, text);
+    else if (value.TryGetVector(vector))
+        WriteVector(writer, vector);
+    else
+        return WriteReference(writer, names, value);
+    return NetVerbEncode::Ok;
+}
+
+bool ReadNumber(NetReader& reader, double& out)
+{
+    std::uint64_t bits = 0;
+    if (!reader.ReadU64(bits))
+        return false;
+    out = std::bit_cast<double>(bits);
+    return true;
+}
+
+NetVerbDecode ReadText(NetReader& reader, WireValue kind, AuthoredValue& out)
+{
+    std::string text;
+    if (!reader.ReadString(text, kNetMaxVerbTextBytes))
+        return NetVerbDecode::Malformed;
+    out = kind == WireValue::Enum ? AuthoredValue::Enum(std::move(text)) : AuthoredValue::String(std::move(text));
+    return NetVerbDecode::Ok;
+}
+
+NetVerbDecode ReadAsset(NetReader& reader, WireValue kind, AuthoredValue& out)
+{
+    AssetRef asset;
+    std::uint16_t type = 0;
+    if (!reader.ReadString(asset.Path, kNetMaxVerbTextBytes) || !reader.ReadU16(type)
+        || type >= static_cast<std::uint16_t>(AssetType::Count))
+        return NetVerbDecode::Malformed;
+    asset.Type = static_cast<AssetType>(type);
+    out = kind == WireValue::DataAsset ? AuthoredValue::DataAsset(std::move(asset)) : AuthoredValue::Asset(std::move(asset));
+    return NetVerbDecode::Ok;
+}
+
+NetVerbDecode ReadVector(NetReader& reader, AuthoredValue& out)
+{
+    AuthoredVectorValue vector;
+    if (!reader.ReadU8(vector.Length) || vector.Length > vector.Components.size())
+        return NetVerbDecode::Malformed;
+    for (std::size_t i = 0; i < vector.Length; ++i)
+        if (!ReadNumber(reader, vector.Components[i]))
+            return NetVerbDecode::Malformed;
+    out = AuthoredValue::Vector(vector);
+    return NetVerbDecode::Ok;
+}
+
+NetVerbDecode ReadTag(NetReader& reader, const NetVerbNames& names, AuthoredValue& out)
+{
+    std::uint32_t key = 0;
+    if (!reader.ReadU32(key))
+        return NetVerbDecode::Malformed;
+    const GameplayTagId tag = names.Tags != nullptr ? names.Tags->FindByWireKey(key) : GameplayTagId{};
+    out = AuthoredValue::Tag(tag);
+    return tag.IsValid() ? NetVerbDecode::Ok : NetVerbDecode::Unknown;
+}
+
+NetVerbDecode ReadEntity(NetReader& reader, const NetVerbNames& names, AuthoredValue& out)
+{
+    NetEntityId id;
+    if (!reader.ReadU64(id.Value))
+        return NetVerbDecode::Malformed;
+    const EntityId entity = names.EntityOf ? names.EntityOf(id) : EntityId{};
+    out = AuthoredValue::Entity(entity);
+    return entity.IsValid() ? NetVerbDecode::Ok : NetVerbDecode::Unknown;
+}
+
+NetVerbDecode ReadPersistentEntity(NetReader& reader, AuthoredValue& out)
+{
+    PersistentEntityId placed;
+    if (!reader.ReadU64(placed.Value) || !IsAuthoredPersistentEntityId(placed))
+        return NetVerbDecode::Malformed;
+    out = AuthoredValue::PersistentEntity(placed);
+    return NetVerbDecode::Ok;
+}
+
+NetVerbDecode ReadScalar(NetReader& reader, WireValue kind, AuthoredValue& out)
+{
+    std::uint8_t flag = 0;
+    std::uint64_t whole = 0;
+    double number = 0.0;
+    if (kind == WireValue::Bool)
+    {
+        if (!reader.ReadU8(flag) || flag > 1)
+            return NetVerbDecode::Malformed;
+        out = AuthoredValue::Bool(flag != 0);
+    }
+    else if (kind == WireValue::Int)
+    {
+        if (!reader.ReadU64(whole))
+            return NetVerbDecode::Malformed;
+        out = AuthoredValue::Int(static_cast<std::int64_t>(whole));
+    }
+    else
+    {
+        if (!ReadNumber(reader, number))
+            return NetVerbDecode::Malformed;
+        out = AuthoredValue::Float(number);
+    }
+    return NetVerbDecode::Ok;
+}
+
+NetVerbDecode ReadValue(NetReader& reader, const NetVerbNames& names, AuthoredValue& out)
+{
+    std::uint8_t raw = 0;
+    if (!reader.ReadU8(raw))
+        return NetVerbDecode::Malformed;
+    const auto kind = static_cast<WireValue>(raw);
+    switch (kind)
+    {
+    case WireValue::None: out = AuthoredValue{}; return NetVerbDecode::Ok;
+    case WireValue::Bool:
+    case WireValue::Int:
+    case WireValue::Float: return ReadScalar(reader, kind, out);
+    case WireValue::String:
+    case WireValue::Enum: return ReadText(reader, kind, out);
+    case WireValue::Vector: return ReadVector(reader, out);
+    case WireValue::Asset:
+    case WireValue::DataAsset: return ReadAsset(reader, kind, out);
+    case WireValue::Tag: return ReadTag(reader, names, out);
+    case WireValue::Entity: return ReadEntity(reader, names, out);
+    case WireValue::PersistentEntity: return ReadPersistentEntity(reader, out);
+    }
+    return NetVerbDecode::Malformed;
+}
+
+// A placed entity is checked for what it becomes: the dispatcher resolves it before the verb sees it.
+bool FitsDeclaredField(const AuthoredValue& value, const DataFieldSchema& field)
+{
+    return AuthoredValueSatisfiesField(
+        value.Kind() == AuthoredValueKind::PersistentEntity ? AuthoredValue::Entity(EntityId{}) : value, field);
+}
+} // namespace
+
+NetVerbEncode NetEncodeCosmeticVerb(std::string_view verb, const AuthoredArguments& arguments,
+                                    const NetVerbNames& names, NetWriter& out)
+{
+    if (verb.empty() || arguments.Size() > kNetMaxVerbArguments)
+        return NetVerbEncode::Unsendable;
+    out.WriteString(verb, kNetMaxVerbNameBytes);
+    out.WriteU8(static_cast<std::uint8_t>(arguments.Size()));
+    for (const AuthoredValue& value : arguments.Values())
+        if (const NetVerbEncode wrote = WriteValue(out, names, value); wrote != NetVerbEncode::Ok)
+            return wrote;
+    return out.Overflowed() ? NetVerbEncode::Unsendable : NetVerbEncode::Ok;
+}
+
+NetVerbDecode NetDecodeCosmeticVerb(std::span<const std::byte> bytes, const NetVerbNames& names, NetCosmeticVerb& out)
+{
+    NetReader reader(bytes);
+    std::uint8_t count = 0;
+    if (!reader.ReadString(out.Verb, kNetMaxVerbNameBytes) || out.Verb.empty() || !reader.ReadU8(count)
+        || count > kNetMaxVerbArguments)
+        return NetVerbDecode::Malformed;
+    out.Arguments.Resize(count);
+    NetVerbDecode whole = NetVerbDecode::Ok;
+    for (std::size_t slot = 0; slot < count; ++slot)
+    {
+        AuthoredValue value;
+        const NetVerbDecode read = ReadValue(reader, names, value);
+        if (read == NetVerbDecode::Malformed)
+            return read;
+        if (read == NetVerbDecode::Unknown)
+            whole = read;
+        out.Arguments.Set(slot, std::move(value));
+    }
+    return reader.AtEnd() ? whole : NetVerbDecode::Malformed;
+}
+
+bool NetDecodeCosmeticVerbBatch(std::span<const std::byte> payload, NetCosmeticVerbBatch& out)
+{
+    NetReader reader(payload);
+    std::uint8_t kind = 0;
+    if (!reader.ReadU8(kind) || static_cast<NetPayloadKind>(kind) != NetPayloadKind::CosmeticVerb
+        || !reader.ReadU64(out.Tick))
+        return false;
+    out.Verbs.clear();
+    while (!reader.AtEnd())
+        if (!reader.ReadBytes(out.Verbs.emplace_back(), kNetMaxFragmentPayloadBytes))
+            return false;
+    return true;
+}
+
+VerbAdmission NetRunCosmeticVerb(const NetCosmeticVerb& verb, VerbDispatcher& dispatcher)
+{
+    const VerbRegistry& verbs = dispatcher.Registry();
+    const VerbId id = verbs.Find(verb.Verb);
+    const VerbDefinition* definition = verbs.IsLive(id) ? verbs.Get(id) : nullptr;
+    if (definition == nullptr)
+        return VerbAdmission::UnresolvedBinding;
+    if (definition->Scope != AuthoredScope::Cosmetic)
+        return VerbAdmission::ScopeMismatch;
+    const std::vector<DataFieldSchema>& fields = definition->Arguments.Children;
+    if (fields.size() != verb.Arguments.Size())
+        return VerbAdmission::InvalidArguments;
+    for (std::size_t slot = 0; slot < fields.size(); ++slot)
+        if (!FitsDeclaredField(verb.Arguments.At(slot), fields[slot]))
+            return VerbAdmission::InvalidArguments;
+    CompiledVerbBinding binding;
+    binding.Catalog = verbs.Catalog();
+    binding.Verb = id;
+    binding.Revision = verbs.Revision(id);
+    binding.Constants = verb.Arguments;
+    return dispatcher.Invoke(binding, {}, { .Scope = AuthoredScope::Cosmetic }).Status;
+}

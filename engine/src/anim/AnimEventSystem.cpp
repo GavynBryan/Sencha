@@ -397,6 +397,7 @@ void Drain(World& world, std::span<const AnimPendingEvent> pending, VerbDispatch
             source.Parent = record.Cause;
             source.Tick = record.Tick;
             source.Scope = event.Scope;
+            source.AuthorityAlone = event.Scope == AuthoredScope::Gameplay;
             admission = AnswerOf(dispatcher->Invoke(*binding, event.Inputs, source));
         }
         Record(log, record.Tick, record.Layer, layer, event, AnimEventOutcome::Fired, admission, record.Kind,

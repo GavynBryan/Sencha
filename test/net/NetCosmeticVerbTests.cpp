@@ -1,0 +1,467 @@
+#include <gtest/gtest.h>
+
+#include <authored/CosmeticVerbLog.h>
+#include <authored/VerbBinding.h>
+#include <authored/VerbDispatcher.h>
+#include <authored/VerbRegistry.h>
+#include <ecs/World.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
+#include <net/LoopbackTransport.h>
+#include <net/NetChannel.h>
+#include <net/NetCosmeticRelay.h>
+#include <net/NetCosmeticVerb.h>
+#include <net/NetSession.h>
+#include <world/identity/PersistentEntityIndex.h>
+#include <world/identity/PersistentIdComponent.h>
+
+#include <array>
+#include <cstddef>
+#include <string>
+#include <vector>
+
+// A cosmetic verb the authority's own content ran, on its way to every other machine: how it is written, what is
+// refused, that each machine runs it once, and what gives way when there is too much of it.
+
+namespace
+{
+constexpr double kTickSeconds = 1.0 / 60.0;
+
+DataFieldSchema Optional(DataFieldSchema inner)
+{
+    DataFieldSchema field = MakeDataField(DataFieldKind::Optional, inner.Key, inner.Key);
+    field.Required = false;
+    field.Children.push_back(std::move(inner));
+    return field;
+}
+
+VerbDefinition Verb(std::string name, AuthoredScope scope, VerbKind kind = VerbKind::Instant)
+{
+    VerbDefinition verb;
+    verb.Name = std::move(name);
+    verb.Scope = scope;
+    verb.Kind = kind;
+    verb.Prediction = scope == AuthoredScope::Cosmetic ? AuthoredPrediction::Presentation
+                                                       : AuthoredPrediction::AuthorityOnly;
+    verb.Arguments.Children.push_back(MakeDataField(DataFieldKind::String, "sound", "Sound"));
+    verb.Arguments.Children.push_back(Optional(MakeDataField(DataFieldKind::Entity, "target", "Target")));
+    return verb;
+}
+
+struct HeardSound
+{
+    std::string Sound;
+    EntityId Target;
+};
+
+// One machine: its world, its vocabulary, and what it was asked to present.
+struct Machine
+{
+    Machine()
+    {
+        WorldState.RegisterComponent<PersistentIdComponent>();
+        Index = &WorldState.AddResource<PersistentEntityIndex>();
+        VerbRegistrationScope scope(Verbs, "test");
+        (void)scope.Declare(Verb("test.sound", AuthoredScope::Cosmetic));
+        (void)scope.Declare(Verb("test.loop", AuthoredScope::Cosmetic, VerbKind::Lease));
+        (void)scope.Declare(Verb("test.damage", AuthoredScope::Gameplay));
+        EXPECT_TRUE(scope.Commit());
+        Dispatcher.SetEntityIndex(Index);
+        Dispatcher.SetAuthority(&WorldState);
+    }
+
+    void Present()
+    {
+        for (const char* name : { "test.sound", "test.loop", "test.damage" })
+            Tokens.push_back(Dispatcher.Bind(Verbs.Find(name), *this));
+    }
+
+    VerbAdmission Invoke(const VerbInvocation& invocation)
+    {
+        std::string_view sound;
+        HeardSound heard;
+        (void)invocation.Arguments->TryGetString(0, sound);
+        (void)invocation.Arguments->TryGetEntity(1, heard.Target);
+        heard.Sound = sound;
+        Heard.push_back(heard);
+        return VerbAdmission::Accepted;
+    }
+
+    EntityId Placed(std::uint64_t id)
+    {
+        const EntityId entity = WorldState.CreateEntity();
+        WorldState.AddComponent<PersistentIdComponent>(entity, { PersistentEntityId{ id } });
+        return entity;
+    }
+
+    VerbInvocationResult Run(std::string sound, AuthoredValue target = {}, std::uint64_t tick = 1,
+                             std::string_view verb = "test.sound", bool authorityAlone = true)
+    {
+        CompiledVerbBinding binding;
+        binding.Catalog = Verbs.Catalog();
+        binding.Verb = Verbs.Find(verb);
+        binding.Revision = Verbs.Revision(binding.Verb);
+        binding.Constants.Resize(2);
+        binding.Constants.Set(0, AuthoredValue::String(std::move(sound)));
+        binding.Constants.Set(1, std::move(target));
+        return Dispatcher.Invoke(binding, {}, { .Tick = tick, .AuthorityAlone = authorityAlone });
+    }
+
+    World WorldState;
+    PersistentEntityIndex* Index = nullptr;
+    VerbRegistry Verbs;
+    VerbDispatcher Dispatcher{ Verbs };
+    std::vector<VerbBindingToken> Tokens;
+    std::vector<HeardSound> Heard;
+};
+
+NetIdentity SharedIdentity()
+{
+    return NetIdentity{ .ModuleFingerprint = 1, .WorldIdentity = 2, .FixedTickRateMilliHz = 60000 };
+}
+
+// A host and a client machine joined by real sessions over an in-process network.
+struct JoinedMachines
+{
+    JoinedMachines()
+    {
+        Host.Present();
+        Client.Present();
+        Host.Dispatcher.SetCosmeticLog(&HostRelay.Log());
+        EXPECT_TRUE(HostSession.Host(0, SharedIdentity()));
+        EXPECT_TRUE(ClientSession.Connect(HostSession.LocalAddress(), SharedIdentity()));
+        Exchange(6);
+        EXPECT_TRUE(ClientSession.IsConnected());
+    }
+
+    void Exchange(int frames = 1, bool clientAnswers = true)
+    {
+        for (int i = 0; i < frames; ++i)
+        {
+            Now += kTickSeconds;
+            (void)HostSession.Pump(Now);
+            HostSession.Flush(Now);
+            if (!clientAnswers)
+                continue;
+            for (const NetSession::Delivery& delivery : ClientSession.Pump(Now))
+                Received.push_back(delivery.Payload);
+            ClientSession.Flush(Now);
+        }
+    }
+
+    NetCosmeticRelay::PublishStats Publish(std::uint64_t tick)
+    {
+        return HostRelay.Publish(HostSession, Host.Verbs, HostNames, { tick, kTickSeconds });
+    }
+
+    void RunReceived(std::uint64_t appliedTick = 0)
+    {
+        for (const std::vector<std::byte>& payload : Received)
+            EXPECT_TRUE(ClientRelay.Receive(payload, Client.Dispatcher, ClientNames, { appliedTick, kTickSeconds }));
+        Received.clear();
+    }
+
+    Machine Host;
+    Machine Client;
+    NetCosmeticRelay HostRelay;
+    NetCosmeticRelay ClientRelay;
+    NetVerbNames HostNames;
+    NetVerbNames ClientNames;
+    LoopbackNetwork Network;
+    LoopbackTransport HostTransport{ Network };
+    LoopbackTransport ClientTransport{ Network };
+    NetSession HostSession{ HostTransport };
+    NetSession ClientSession{ ClientTransport };
+    double Now = 0.0;
+    std::vector<std::vector<std::byte>> Received;
+};
+
+std::vector<std::byte> Encoded(const NetCosmeticVerb& verb, const NetVerbNames& names, NetVerbEncode& status)
+{
+    std::vector<std::byte> bytes(8192);
+    NetWriter writer(bytes);
+    status = NetEncodeCosmeticVerb(verb.Verb, verb.Arguments, names, writer);
+    bytes.resize(writer.Size());
+    return bytes;
+}
+} // namespace
+
+TEST(NetCosmeticVerbWire, EveryKindOfValueThatTravelsArrivesAsItLeft)
+{
+    GameplayTagRegistry tags;
+    const GameplayTagId red = *tags.RegisterTag("Test.Red");
+    const EntityId here{ 7, 3 };
+    const EntityId there{ 90, 1 };
+    const NetVerbNames names{ .Tags = &tags,
+                              .IdOf = [&](EntityId entity) { return entity == here ? NetEntityId{ 55 } : NetEntityId{}; },
+                              .EntityOf = [&](NetEntityId id) { return id.Value == 55 ? there : EntityId{}; } };
+    const AssetRef clip{ .Type = AssetType::Audio, .Path = "asset://a.wav" };
+    const AssetRef data{ .Type = AssetType::Data, .Path = "asset://a.sdata" };
+    const std::vector<AuthoredValue> sent{ AuthoredValue{},
+                                           AuthoredValue::Bool(true),
+                                           AuthoredValue::Int(-5),
+                                           AuthoredValue::Float(0.1),
+                                           AuthoredValue::String("hello"),
+                                           AuthoredValue::Enum("expire"),
+                                           AuthoredValue::Vector({ { 1.5, -2.0, 3.25 }, 3 }),
+                                           AuthoredValue::Asset(clip),
+                                           AuthoredValue::DataAsset(data),
+                                           AuthoredValue::Tag(red),
+                                           AuthoredValue::Entity(here),
+                                           AuthoredValue::PersistentEntity(PersistentEntityId{ 42 }) };
+    NetCosmeticVerb verb{ .Verb = "audio.play", .Arguments = AuthoredArguments(sent.size()) };
+    for (std::size_t i = 0; i < sent.size(); ++i)
+        verb.Arguments.Set(i, sent[i]);
+
+    NetVerbEncode status = NetVerbEncode::Unsendable;
+    const std::vector<std::byte> bytes = Encoded(verb, names, status);
+    ASSERT_EQ(status, NetVerbEncode::Ok);
+    NetCosmeticVerb back;
+    ASSERT_EQ(NetDecodeCosmeticVerb(bytes, names, back), NetVerbDecode::Ok);
+
+    EXPECT_EQ(back.Verb, "audio.play");
+    ASSERT_EQ(back.Arguments.Size(), sent.size());
+    for (std::size_t i = 0; i < sent.size(); ++i)
+        EXPECT_EQ(back.Arguments.At(i).Kind(), sent[i].Kind()) << i;
+    double number = 0.0;
+    std::int64_t whole = 0;
+    AuthoredVectorValue vector;
+    const AssetRef* reference = nullptr;
+    GameplayTagId tag;
+    EntityId entity;
+    PersistentEntityId placed;
+    EXPECT_TRUE(back.Arguments.TryGetInt(2, whole) && whole == -5);
+    EXPECT_TRUE(back.Arguments.TryGetFloat(3, number) && number == 0.1);
+    EXPECT_TRUE(back.Arguments.TryGetVector(6, vector) && vector.Components[2] == 3.25);
+    EXPECT_TRUE(back.Arguments.TryGetDataAsset(8, reference) && reference->Path == data.Path);
+    EXPECT_TRUE(back.Arguments.TryGetTag(9, tag) && tag == red);
+    EXPECT_TRUE(back.Arguments.TryGetEntity(10, entity) && entity == there);
+    EXPECT_TRUE(back.Arguments.TryGetPersistentEntity(11, placed) && placed.Value == 42);
+
+    for (std::size_t length = 0; length < bytes.size(); ++length)
+        EXPECT_EQ(NetDecodeCosmeticVerb(std::span(bytes).first(length), names, back), NetVerbDecode::Malformed) << length;
+    std::vector<std::byte> trailing = bytes;
+    trailing.push_back(std::byte{ 0 });
+    EXPECT_EQ(NetDecodeCosmeticVerb(trailing, names, back), NetVerbDecode::Malformed);
+}
+
+TEST(NetCosmeticVerbWire, WhatCannotTravelIsNotWritten)
+{
+    const NetVerbNames names;
+    const auto statusOf = [&](AuthoredValue value) {
+        NetCosmeticVerb verb{ .Verb = "audio.play", .Arguments = AuthoredArguments(1) };
+        verb.Arguments.Set(0, std::move(value));
+        NetVerbEncode status = NetVerbEncode::Ok;
+        (void)Encoded(verb, names, status);
+        return status;
+    };
+    EXPECT_EQ(statusOf(AuthoredValue::Record({})), NetVerbEncode::Unsendable);
+    EXPECT_EQ(statusOf(AuthoredValue::Array({})), NetVerbEncode::Unsendable);
+    EXPECT_EQ(statusOf(AuthoredValue::Tag(GameplayTagId{ 1 })), NetVerbEncode::Unsendable);
+    EXPECT_EQ(statusOf(AuthoredValue::Entity(EntityId{ 1, 1 })), NetVerbEncode::Unnamed);
+    EXPECT_EQ(statusOf(AuthoredValue::String(std::string(kNetMaxVerbTextBytes, 'a'))), NetVerbEncode::Ok);
+    EXPECT_EQ(statusOf(AuthoredValue::String(std::string(kNetMaxVerbTextBytes + 1, 'a'))), NetVerbEncode::Unsendable);
+
+    NetVerbEncode status = NetVerbEncode::Ok;
+    (void)Encoded({ .Verb = "a", .Arguments = AuthoredArguments(kNetMaxVerbArguments) }, names, status);
+    EXPECT_EQ(status, NetVerbEncode::Ok);
+    (void)Encoded({ .Verb = "a", .Arguments = AuthoredArguments(kNetMaxVerbArguments + 1) }, names, status);
+    EXPECT_EQ(status, NetVerbEncode::Unsendable);
+}
+
+TEST(NetCosmeticRelay, ASoundTheAuthorityStartsIsHeardOnceOnEveryMachine)
+{
+    JoinedMachines joined;
+    EXPECT_TRUE(joined.Host.Run("bell").Accepted());
+    EXPECT_EQ(joined.Publish(1).Messages, 1u);
+    EXPECT_EQ(joined.Publish(2).Messages, 0u);
+    joined.Exchange(60);
+    joined.RunReceived();
+
+    ASSERT_EQ(joined.Host.Heard.size(), 1u);
+    ASSERT_EQ(joined.Client.Heard.size(), 1u);
+    EXPECT_EQ(joined.Client.Heard[0].Sound, "bell");
+    EXPECT_FALSE(joined.Client.Heard[0].Target.IsValid());
+}
+
+TEST(NetCosmeticRelay, AMachineThatPresentsNothingStillPassesTheSoundOn)
+{
+    JoinedMachines joined;
+    joined.Host.Tokens.clear();
+    EXPECT_TRUE(joined.Host.Run("bell").Accepted());
+    (void)joined.Publish(1);
+    joined.Exchange(2);
+    joined.RunReceived();
+    EXPECT_TRUE(joined.Host.Heard.empty());
+    EXPECT_EQ(joined.Client.Heard.size(), 1u);
+
+    joined.Host.Dispatcher.SetCosmeticLog(nullptr);
+    EXPECT_EQ(joined.Host.Run("bell").Status, VerbAdmission::Unavailable);
+}
+
+TEST(NetCosmeticRelay, OnlyCosmeticVerbsOfProducersTheAuthorityRunsAloneAreSent)
+{
+    JoinedMachines joined;
+    EXPECT_TRUE(joined.Host.Run("hurt", {}, 1, "test.damage").Accepted());
+    EXPECT_TRUE(joined.Host.Run("click", {}, 1, "test.sound", false).Accepted());
+    EXPECT_TRUE(joined.HostRelay.Log().Records().empty());
+}
+
+TEST(NetCosmeticRelay, APlacedEntityIsNamedEvenAfterTheAuthorityDestroysIt)
+{
+    JoinedMachines joined;
+    (void)joined.Client.WorldState.CreateEntity();
+    const EntityId clientCrate = joined.Client.Placed(77);
+    const EntityId hostCrate = joined.Host.Placed(77);
+    ASSERT_NE(hostCrate, clientCrate);
+
+    EXPECT_TRUE(joined.Host.Run("crack", AuthoredValue::Entity(hostCrate)).Accepted());
+    joined.Host.WorldState.DestroyEntity(hostCrate);
+    (void)joined.Publish(1);
+    joined.Exchange(2);
+    joined.RunReceived();
+
+    ASSERT_EQ(joined.Client.Heard.size(), 1u);
+    EXPECT_EQ(joined.Client.Heard[0].Target, clientCrate);
+}
+
+TEST(NetCosmeticRelay, ASpawnedEntityIsWaitedForUntilItIsPublishedAndNoLonger)
+{
+    JoinedMachines joined;
+    const EntityId spawned = joined.Host.WorldState.CreateEntity();
+    const EntityId mirrored = joined.Client.WorldState.CreateEntity();
+    NetEntityId id;
+    joined.HostNames.IdOf = [&](EntityId) { return id; };
+    joined.ClientNames.EntityOf = [&](NetEntityId named) { return named.Value == 5 ? mirrored : EntityId{}; };
+
+    (void)joined.Host.Run("roar", AuthoredValue::Entity(spawned), 10);
+    EXPECT_EQ(joined.Publish(10).Messages, 0u);
+    id = NetEntityId{ 5 };
+    EXPECT_EQ(joined.Publish(13).Messages, 1u);
+    joined.Exchange(2);
+    joined.RunReceived();
+    ASSERT_EQ(joined.Client.Heard.size(), 1u);
+    EXPECT_EQ(joined.Client.Heard[0].Target, mirrored);
+
+    id = {};
+    (void)joined.Host.Run("roar", AuthoredValue::Entity(spawned), 20);
+    EXPECT_EQ(joined.Publish(50).Messages, 0u);
+    EXPECT_EQ(joined.HostRelay.Sent().Expired, 0u);
+    EXPECT_EQ(joined.Publish(51).Messages, 0u);
+    EXPECT_EQ(joined.HostRelay.Sent().Expired, 1u);
+    EXPECT_TRUE(joined.HostRelay.Log().Records().empty());
+}
+
+TEST(NetCosmeticRelay, ASoundOnAnEntityThisMachineLacksIsSkippedAndTheRestRun)
+{
+    JoinedMachines joined;
+    joined.HostNames.IdOf = [](EntityId) { return NetEntityId{ 9 }; };
+    (void)joined.Host.Run("far", AuthoredValue::Entity(joined.Host.WorldState.CreateEntity()));
+    (void)joined.Host.Run("near");
+    (void)joined.Publish(1);
+    joined.Exchange(2);
+    joined.RunReceived();
+    ASSERT_EQ(joined.Client.Heard.size(), 1u);
+    EXPECT_EQ(joined.Client.Heard[0].Sound, "near");
+    EXPECT_EQ(joined.ClientRelay.Received().Unknown, 1u);
+}
+
+TEST(NetCosmeticRelay, ASoundThatArrivesASecondLateIsNotPlayed)
+{
+    JoinedMachines joined;
+    (void)joined.Host.Run("bang", {}, 100);
+    (void)joined.Publish(100);
+    (void)joined.Host.Run("bang", {}, 101);
+    (void)joined.Publish(101);
+    joined.Exchange(2);
+    joined.RunReceived(161);
+    EXPECT_EQ(joined.Client.Heard.size(), 1u);
+    EXPECT_EQ(joined.ClientRelay.Received().Late, 1u);
+}
+
+TEST(NetCosmeticRelay, ACrowdOfSoundsLeavesOneDatagramAFrameAndKeepsItsOrder)
+{
+    JoinedMachines joined;
+    const std::string padding(200, '.');
+    for (int i = 0; i < 12; ++i)
+        (void)joined.Host.Run(std::to_string(i) + padding);
+    std::size_t messages = 0;
+    for (std::uint64_t tick = 1; !joined.HostRelay.Log().Records().empty() && tick < 20; ++tick)
+    {
+        const NetCosmeticRelay::PublishStats sent = joined.Publish(tick);
+        EXPECT_LE(sent.BytesQueued, kNetMaxFragmentPayloadBytes);
+        messages += sent.Messages;
+        joined.Exchange(2);
+    }
+    EXPECT_GT(messages, 1u);
+    joined.RunReceived();
+    ASSERT_EQ(joined.Client.Heard.size(), 12u);
+    for (int i = 0; i < 12; ++i)
+        EXPECT_EQ(joined.Client.Heard[i].Sound, std::to_string(i) + padding);
+    EXPECT_EQ(joined.HostRelay.Sent().Lost(), 0u);
+}
+
+TEST(NetCosmeticRelay, TheLogTakesItsLimitAndCountsTheRest)
+{
+    JoinedMachines joined;
+    for (std::size_t i = 0; i < CosmeticVerbLog::kCapacity; ++i)
+        (void)joined.Host.Run("x");
+    (void)joined.Publish(1);
+    EXPECT_EQ(joined.HostRelay.Sent().Refused, 0u);
+
+    while (joined.HostRelay.Log().Records().size() < CosmeticVerbLog::kCapacity)
+        (void)joined.Host.Run("x");
+    (void)joined.Host.Run("x");
+    (void)joined.Publish(1);
+    EXPECT_EQ(joined.HostRelay.Sent().Refused, 1u);
+}
+
+TEST(NetCosmeticRelay, APeerThatStopsAnsweringKeepsHalfItsReliableRoomForTheRest)
+{
+    JoinedMachines joined;
+    joined.Exchange(10);
+    const PeerId peer = joined.HostSession.ConnectedPeers().front();
+    for (std::uint64_t tick = 1; tick <= kNetReliableWindow; ++tick)
+    {
+        (void)joined.Host.Run("x", {}, tick);
+        (void)joined.Publish(tick);
+    }
+    EXPECT_EQ(joined.HostSession.FindPeer(peer)->Channels.OutstandingReliable(), kNetCosmeticReliableShare);
+    EXPECT_EQ(joined.HostRelay.Sent().Withheld, kNetReliableWindow - kNetCosmeticReliableShare);
+    const std::array zone{ std::byte{ 1 } };
+    EXPECT_TRUE(joined.HostSession.Send(peer, NetChannelKind::ReliableOrdered, zone));
+}
+
+TEST(NetCosmeticRelay, WithNobodyJoinedNothingIsKept)
+{
+    Machine host;
+    NetCosmeticRelay relay;
+    LoopbackNetwork network;
+    LoopbackTransport transport{ network };
+    NetSession session{ transport };
+    ASSERT_TRUE(session.Host(0, SharedIdentity()));
+    host.Dispatcher.SetCosmeticLog(&relay.Log());
+    (void)host.Run("bell");
+    ASSERT_EQ(relay.Log().Records().size(), 1u);
+    (void)relay.Publish(session, host.Verbs, {}, { 1, kTickSeconds });
+    EXPECT_TRUE(relay.Log().Records().empty());
+    EXPECT_EQ(relay.Sent().Lost(), 0u);
+}
+
+TEST(NetCosmeticRelay, AnAuthorityCannotRunAnythingButAnInstantCosmeticVerb)
+{
+    Machine client;
+    client.Present();
+    NetCosmeticVerb verb{ .Verb = "test.damage", .Arguments = AuthoredArguments(2) };
+    verb.Arguments.Set(0, AuthoredValue::String("x"));
+    EXPECT_EQ(NetRunCosmeticVerb(verb, client.Dispatcher), VerbAdmission::ScopeMismatch);
+    verb.Verb = "test.loop";
+    EXPECT_EQ(NetRunCosmeticVerb(verb, client.Dispatcher), VerbAdmission::KindMismatch);
+    verb.Verb = "test.nothing";
+    EXPECT_EQ(NetRunCosmeticVerb(verb, client.Dispatcher), VerbAdmission::UnresolvedBinding);
+    verb.Verb = "test.sound";
+    verb.Arguments.Set(0, AuthoredValue::Int(3));
+    EXPECT_EQ(NetRunCosmeticVerb(verb, client.Dispatcher), VerbAdmission::InvalidArguments);
+    verb.Arguments.Resize(1);
+    EXPECT_EQ(NetRunCosmeticVerb(verb, client.Dispatcher), VerbAdmission::InvalidArguments);
+    EXPECT_TRUE(client.Heard.empty());
+}

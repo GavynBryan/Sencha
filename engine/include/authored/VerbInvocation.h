@@ -181,4 +181,6 @@ struct VerbInvocationSource
     EntityId Instigator{};
     std::uint64_t Tick = 0;
     AuthoredScope Scope = AuthoredScope::Gameplay;
+    // No other machine runs this producer, so a cosmetic verb it runs is logged for them (SetCosmeticLog).
+    bool AuthorityAlone = false;
 };

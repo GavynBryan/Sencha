@@ -5,8 +5,8 @@
 #include <app/GameContexts.h>
 #include <assets/data/DataAssetCache.h>
 #include <attributes/AttributeRegistry.h>
-#include <camera/CameraShake.h>
-#include <camera/CameraShakeProfile.h>
+#include <authored/VerbBindingCompiler.h>
+#include <authored/VerbDispatcher.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
 #include <effects/EffectApplicationLog.h>
@@ -21,6 +21,7 @@
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
+#include <array>
 #include <utility>
 
 EffectReactionSystem::EffectReactionSystem(Services services)
@@ -83,24 +84,44 @@ namespace
         (void)RequestAnimation(world, target, flinch, tick);
     }
 
-    void Shake(World& world, const DataAssetCache& assets, EntityId target, const EffectReactionRule& rule,
-               float scale, const FixedSimTime& time)
+    // The binding of camera.shake whose inputs are its profile, scale, subject and seed.
+    CompiledVerbBinding CompileShake(const VerbRegistry& verbs, const Logger* log)
     {
-        CameraShakeState* shakes = world.TryGetResource<CameraShakeState>();
-        if (shakes == nullptr || !(scale > 0.0f))
-            return;
-        const CameraShakeProfile* profile =
-            assets.TryGet<CameraShakeProfile>(assets.Find(rule.ShakeProfile), kCameraShakeType);
-        if (profile == nullptr)
-            return;
-        const std::uint64_t tick = time.TickIndex;
-        shakes->Start(CameraShakeInstance{ .Timing = CameraEffectTiming::Once(profile->Envelope, tick, target),
-                                           .Profile = *profile,
-                                           .Scale = scale,
-                                           .Seed = tick ^ target.Index,
-                                           .Point = std::nullopt },
-                      { .Tick = tick + 1, .Alpha = 0.0, .TickSeconds = time.DeltaSeconds });
+        VerbBindingDesc shake;
+        shake.Key = "effect_reaction.shake";
+        shake.KeyId = MakeVerbBindingKey(shake.Key);
+        shake.VerbName = "camera.shake";
+        for (const char* argument : { "profile", "scale", "subject", "seed" })
+        {
+            shake.Inputs.emplace_back(argument);
+            shake.Arguments.push_back(
+                { .Key = argument, .Source = VerbArgumentSource::Input, .Literal = {}, .Text = argument });
+        }
+        CompiledVerbBinding compiled;
+        std::vector<std::string> errors;
+        if (!CompileVerbBinding(shake, { .Verbs = &verbs }, compiled, errors))
+        {
+            for (const std::string& error : errors)
+                if (log != nullptr)
+                    log->Error("Effect reactions: {}", error);
+            return {};
+        }
+        return compiled;
     }
+}
+
+void EffectReactionSystem::Shake(EntityId target, const EffectReactionRule& rule, float scale, const FixedSimTime& time)
+{
+    if (Use.Verbs == nullptr || rule.ShakeProfile.empty() || !(scale > 0.0f))
+        return;
+    if (!IsVerbBindingCurrent(ShakeVerb, Use.Verbs->Registry()))
+        ShakeVerb = CompileShake(Use.Verbs->Registry(), Use.Log);
+    const std::array inputs{ AuthoredValue::DataAsset({ .Type = AssetType::Data, .Path = rule.ShakeProfile }),
+                             AuthoredValue::Float(scale), AuthoredValue::Entity(target),
+                             AuthoredValue::Int(static_cast<std::int64_t>(time.TickIndex ^ target.Index)) };
+    (void)Use.Verbs->Invoke(ShakeVerb, inputs,
+                            { .Producer = target, .Tick = time.TickIndex, .Scope = AuthoredScope::Cosmetic,
+                              .AuthorityAlone = true });
 }
 
 void EffectReactionSystem::React(World& world, const FixedLogicContext& ctx)
@@ -128,7 +149,7 @@ void EffectReactionSystem::React(World& world, const FixedLogicContext& ctx)
         if (outcome->Impulse.Magnitude() > 0.0f)
             (void)AddMotionImpulse(world, application.Target, outcome->Impulse);
         Flinch(world, application.Target, *outcome, ctx.Time.TickIndex);
-        Shake(world, *Use.DataAssets, application.Target, (*rules)[outcome->Rule], outcome->ShakeScale, ctx.Time);
+        Shake(application.Target, (*rules)[outcome->Rule], outcome->ShakeScale, ctx.Time);
     }
 }
 

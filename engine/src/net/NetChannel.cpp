@@ -152,7 +152,6 @@ bool NetChannelSet::Send(NetChannelKind kind, std::span<const std::byte> message
 std::vector<NetChannelSet::Packet> NetChannelSet::Drain(double nowSeconds)
 {
     std::vector<Packet> out;
-    out.swap(PendingUnreliable);
 
     for (Outbound& outbound : Outstanding)
     {
@@ -182,6 +181,10 @@ std::vector<NetChannelSet::Packet> NetChannelSet::Drain(double nowSeconds)
         outbound.LastSentSeconds = nowSeconds;
     }
 
+    // After the reliable ones, so what a frame says about an entity arrives before the snapshot that ends it.
+    out.insert(out.end(), std::make_move_iterator(PendingUnreliable.begin()),
+               std::make_move_iterator(PendingUnreliable.end()));
+    PendingUnreliable.clear();
     return out;
 }
 

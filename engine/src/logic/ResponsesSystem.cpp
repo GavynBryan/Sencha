@@ -451,7 +451,8 @@ void ResponsesSystem::RunQueue(FixedLogicContext& ctx)
             .Ports = RunPorts,
             .Source = VerbInvocationSource{ .Producer = activation.Recipient,
                                             .Instigator = activation.Instigator,
-                                            .Tick = now },
+                                            .Tick = now,
+                                            .AuthorityAlone = true },
         };
         const SequenceOutcome outcome = Runner.Run(*sequence, run);
         spent += std::max<std::size_t>(1, sequence->Commands.size());
