@@ -3519,6 +3519,15 @@ lease and turning off an `AudioSource` now let go of the sound where they stoppe
 
 ## v173
 
+**Buses form a tree.** `EngineAudioBusConfig` and `AudioBus` gain `Parent`, `LowPassHz` and `SliderLabel`, and `AudioBus`
+gains `PlayerVolume`; all may be left out of an engine config. `AudioService` gains `SetPlayerVolume`, `GetPlayerVolume`,
+`BusSliders`, `SetMuteUnfocused`, `SetWindowFocused` and `GetLowPassHz`. `kUnfilteredHz` moves to the new
+`audio/LowPass.h`. `OptionsPage::InstallDefaults` takes the game's volume rows,
+which `VolumeRow` makes. `BusSlider` and `EngineConsoleBuiltins::BusVolumeCVar` are new, and so are the settings `audio.mute_unfocused` and
+`audio.bus_volume.*`. No save, scene, wire or cooked format changes.
+
+## v174
+
 **A stage is handed the whole asset catalog.** `IAssetStager::LoadStaged` takes a `const AssetCatalog&` in place of
 `AssetPathsById`, which is gone; `AssetRegistry`, `AssetSystem` and `DataDocumentStore` give one by `CatalogSnapshot()`
 in place of `PathsById()`. `core/assets/AssetRecord.h`, `core/assets/AssetCatalog.h` and `assets/data/DataSourceScope.h` are new.

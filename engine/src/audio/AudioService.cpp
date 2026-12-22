@@ -1,11 +1,13 @@
 #include <audio/AudioService.h>
 
 #include "AudioDevice.h"
+#include "BusLevels.h"
 #include "VoiceScheduler.h"
 #include "mix/ThreadedMixer.h"
 
 #include <core/handle/HandlePool.h>
 #include <core/logging/RepeatedFailureLog.h>
+#include <core/text/Slug.h>
 #include <math/FiniteOr.h>
 
 #include <algorithm>
@@ -34,6 +36,14 @@ namespace
         std::uint64_t StartOrder = 0;
     };
 
+    std::optional<std::uint32_t> IndexOf(std::span<const AudioBus> buses, std::string_view name)
+    {
+        const auto found = std::ranges::find(buses, name, &AudioBus::Name);
+        if (found == buses.end())
+            return std::nullopt;
+        return static_cast<std::uint32_t>(found - buses.begin());
+    }
+
     std::vector<AudioBus> BusesFrom(const EngineAudioConfig& config, Logger& log)
     {
         std::vector<AudioBus> buses{ { .Name = "Engine", .MaxVoices = 1 } };
@@ -41,16 +51,48 @@ namespace
         {
             if (bus.Name.empty() || bus.MaxVoices == 0)
                 log.Error("skipping a bus with no name or no voices");
-            else if (std::ranges::find(buses, bus.Name, &AudioBus::Name) != buses.end())
+            else if (IndexOf(buses, bus.Name))
                 log.Error("duplicate bus name '{}', skipping", bus.Name);
             else
+            {
+                const std::optional<std::uint32_t> parent = IndexOf(buses, bus.Parent);
+                if (!parent && !bus.Parent.empty())
+                    log.Error("bus '{}' is under none: its parent '{}' is not listed before it", bus.Name, bus.Parent);
                 buses.push_back({ .Name = bus.Name,
                                   .MaxVoices = bus.MaxVoices,
                                   .Volume = bus.Volume,
                                   .Muted = bus.Muted,
-                                  .StealPolicy = bus.StealPolicy });
+                                  .StealPolicy = bus.StealPolicy,
+                                  .Parent = parent,
+                                  .LowPassHz = bus.LowPassHz,
+                                  .SliderLabel = bus.SliderLabel });
+            }
         }
         return buses;
+    }
+
+    // The bus's name in lower case, with '_' for whatever a setting's name may not have.
+    std::string SettingNameOf(std::string_view bus)
+    {
+        std::string name = SlugOf(bus);
+        std::ranges::replace(name, '-', '_');
+        return name;
+    }
+
+    std::vector<BusSlider> SlidersFor(std::span<const AudioBus> buses, Logger& log)
+    {
+        std::vector<BusSlider> sliders;
+        for (const AudioBus& bus : buses)
+        {
+            if (bus.SliderLabel.empty())
+                continue;
+            std::string setting = SettingNameOf(bus.Name);
+            if (setting.empty() || std::ranges::find(sliders, setting, &BusSlider::Setting) != sliders.end())
+                log.Error("bus '{}' gets no slider: its name has no letter or digit, or is too like another's", bus.Name);
+            else
+                sliders.push_back({ .Bus = bus.Name, .Label = bus.SliderLabel, .Setting = std::move(setting) });
+        }
+        return sliders;
     }
 
     // Every bus full, and as many again fading out after being replaced.
@@ -68,35 +110,33 @@ struct AudioService::State
     State(Logger& log, std::vector<AudioBus> buses, bool enablePlayback)
         : Log(log)
         , Buses(std::move(buses))
+        , Sliders(SlidersFor(Buses, log))
         , Mixer(MixerVoicesFor(Buses))
     {
         if (enablePlayback)
             Device.emplace(log, Mixer);
     }
 
-    [[nodiscard]] std::optional<std::uint32_t> FindBus(std::string_view name) const
-    {
-        const auto found = std::ranges::find(Buses, name, &AudioBus::Name);
-        if (found == Buses.end())
-            return std::nullopt;
-        return static_cast<std::uint32_t>(found - Buses.begin());
-    }
+    [[nodiscard]] std::optional<std::uint32_t> FindBus(std::string_view name) const { return IndexOf(Buses, name); }
 
     [[nodiscard]] float GainIfHeard(const PlayingSound& sound) const
     {
-        const AudioBus& bus = Buses[sound.Bus];
         // At pitch 0 the mixer keeps it silent, so it must not take the place of one that is heard.
-        return bus.Muted || sound.Paused || !(sound.Pitch > 0.0f) ? 0.0f : FiniteOr(sound.Gain * bus.Volume * MasterVolume, 0.0f);
+        return sound.Paused || !(sound.Pitch > 0.0f) ? 0.0f : FiniteOr(sound.Gain * Levels[sound.Bus].Gain, 0.0f);
     }
 
     [[nodiscard]] VoiceSettings SettingsFor(const PlayingSound& sound) const
     {
-        return { .Gain = sound.Heard ? GainIfHeard(sound) : 0.0f, .Pan = sound.Pan, .Pitch = sound.Pitch };
+        return { .Gain = sound.Heard ? GainIfHeard(sound) : 0.0f,
+                 .Pan = sound.Pan,
+                 .Pitch = sound.Pitch,
+                 .LowPassHz = Levels[sound.Bus].LowPassHz };
     }
 
     // Chooses which sounds are heard, and tells the mixer.
     void UpdateMix()
     {
+        ComputeBusLevels(Buses, MuteUnfocused && !WindowFocused ? 0.0f : MasterVolume, Levels);
         Bids.clear();
         Sounds.ForEach([&](VoiceId, const PlayingSound& sound) {
             Bids.push_back({ .Priority = sound.Priority, .Loudness = GainIfHeard(sound), .Heard = sound.Heard });
@@ -180,9 +220,13 @@ struct AudioService::State
 
     Logger& Log;
     std::vector<AudioBus> Buses;
+    std::vector<BusSlider> Sliders;
     HandlePool<VoiceTag, PlayingSound> Sounds;
     std::uint64_t NextStartOrder = 0;
     float MasterVolume = 1.0f;
+    bool MuteUnfocused = false;
+    bool WindowFocused = true;
+    std::vector<BusLevel> Levels; // one per bus
     VoiceScheduler Scheduler{ kMostSoundsHeard };
     std::vector<VoiceBid> Bids;
     std::uint32_t CrowdedOutCount = 0;
@@ -329,6 +373,39 @@ bool AudioService::IsBusMuted(std::string_view busName) const
     return bus && Impl->Buses[*bus].Muted;
 }
 
+bool AudioService::SetPlayerVolume(std::string_view busName, float volume)
+{
+    const std::optional<std::uint32_t> bus = Impl->FindBus(busName);
+    if (!bus)
+        return false;
+    Impl->Buses[*bus].PlayerVolume = volume;
+    Impl->UpdateMix();
+    return true;
+}
+
+float AudioService::GetPlayerVolume(std::string_view busName) const
+{
+    const std::optional<std::uint32_t> bus = Impl->FindBus(busName);
+    return bus ? Impl->Buses[*bus].PlayerVolume : 0.0f;
+}
+
+const std::vector<BusSlider>& AudioService::BusSliders() const
+{
+    return Impl->Sliders;
+}
+
+void AudioService::SetMuteUnfocused(bool mute)
+{
+    Impl->MuteUnfocused = mute;
+    Impl->UpdateMix();
+}
+
+void AudioService::SetWindowFocused(bool focused)
+{
+    Impl->WindowFocused = focused;
+    Impl->UpdateMix();
+}
+
 void AudioService::SetMasterVolume(float volume)
 {
     Impl->MasterVolume = std::max(0.0f, volume);
@@ -381,4 +458,10 @@ bool AudioService::IsHeard(VoiceId id) const
 {
     const PlayingSound* sound = Impl->Sounds.Find(id);
     return sound != nullptr && sound->Heard;
+}
+
+float AudioService::GetLowPassHz(VoiceId id) const
+{
+    const PlayingSound* sound = Impl->Sounds.Find(id);
+    return sound != nullptr ? Impl->SettingsFor(*sound).LowPassHz : 0.0f;
 }

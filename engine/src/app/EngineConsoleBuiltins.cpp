@@ -557,6 +557,30 @@ namespace EngineConsoleBuiltins
         };
     }
 
+    std::string BusVolumeCVar(const BusSlider& slider)
+    {
+        return "audio.bus_volume." + slider.Setting;
+    }
+
+    static void RegisterBusVolume(ConsoleRegistry& registry, AudioService& audio, const BusSlider& slider)
+    {
+        registry.RegisterCVar({
+            .Name = BusVolumeCVar(slider),
+            .Owner = "engine",
+            .Type = CVarType::Double,
+            .DefaultValue = 1.0,
+            .CurrentValue = static_cast<double>(audio.GetPlayerVolume(slider.Bus)),
+            .Flags = CVarFlags::Archive,
+            .Help = "The player's volume for '" + slider.Label + "', over the game's own mix.",
+            .Source = { "player settings" },
+            .Min = 0.0,
+            .Max = 1.0,
+            .OnChange = [&audio, bus = slider.Bus](const CVarChangeContext& ctx) {
+                (void)audio.SetPlayerVolume(bus, static_cast<float>(std::get<double>(ctx.NewValue)));
+            },
+        });
+    }
+
     void RegisterPlayerSettingCVars(ConsoleRegistry& registry,
                                     AudioService* audio,
                                     SdlWindow* window,
@@ -578,6 +602,21 @@ namespace EngineConsoleBuiltins
                 .Max = 1.0,
                 .OnChange = [audio](const CVarChangeContext& ctx) {
                     audio->SetMasterVolume(static_cast<float>(std::get<double>(ctx.NewValue)));
+                },
+            });
+            for (const BusSlider& slider : audio->BusSliders())
+                RegisterBusVolume(registry, *audio, slider);
+            registry.RegisterCVar({
+                .Name = "audio.mute_unfocused",
+                .Owner = "engine",
+                .Type = CVarType::Bool,
+                .DefaultValue = false,
+                .CurrentValue = false,
+                .Flags = CVarFlags::Archive,
+                .Help = "Silence everything while the game's window is not the one in use.",
+                .Source = { "player settings" },
+                .OnChange = [audio](const CVarChangeContext& ctx) {
+                    audio->SetMuteUnfocused(std::get<bool>(ctx.NewValue));
                 },
             });
         }
