@@ -10,6 +10,7 @@
 #include <movement/components/CharacterCrouch.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
+#include <movement/components/Footfalls.h>
 #include <movement/components/LinkCrossing.h>
 #include <movement/components/MotionChannels.h>
 #include <movement/components/MovementSessions.h>
@@ -57,6 +58,8 @@ using MovementComponents = ComponentSet<
     TetherSession,
     LocomotionModeLease,
     StrideCycle,
+    Footfalls,
+    FootfallState,
     ClingSession,
     FlightSession,
     LinkCrossing>;

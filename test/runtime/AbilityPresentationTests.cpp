@@ -26,6 +26,7 @@
 #include <input/InputActionVocabulary.h>
 #include <math/MathSchemas.h>
 #include <particles/ParticleRuntime.h>
+#include <physics/PhysicsWorld.h>
 #include <render/MaterialCache.h>
 #include <render/MaterialSetCache.h>
 #include <render/PresentedWith.h>
@@ -251,6 +252,34 @@ TEST_F(AbilityPresentation, ADiscreteCueIsLoggedAndPresentedOnce)
     EXPECT_FLOAT_EQ(Showings.Calls.front().second, 4.0f) << "at the aim's origin";
     Steps(5);
     EXPECT_EQ(Showings.Calls.size(), 1u) << "once";
+}
+
+TEST_F(AbilityPresentation, AnImpactIsPresentedByWhatItStruck)
+{
+    GameplayTagRegistry& tags = Entities.GetResource<GameplayTagRegistry>();
+    const GameplayTagId impact = *tags.RegisterTag("cue.impact");
+    PhysicsWorld physics;
+    BodyDesc plate;
+    plate.Shape = CollisionShape::MakeBox(Vec3d(1.0f, 1.0f, 1.0f));
+    plate.Motion = BodyMotion::Static;
+    plate.Layer = CollisionLayer::Static;
+    plate.SurfaceKind = *tags.RegisterTag("Surface.Metal");
+    (void)physics.AddBody(plate);
+    Presenter->SetPhysics(&physics);
+    EXPECT_TRUE(Present(R"({ "cues": [ { "key": "k_impact", "cue": "cue.impact", "by_surface": [
+        { "surface": "Surface.Metal", "once": [ { "verb": "test.show", "arguments": { "count": 7 } } ] },
+        { "once": [ { "verb": "test.show", "arguments": { "count": 8 } } ] } ] } ] })",
+                        "asset://cues/impact.sdata")
+                    .empty());
+    Step();
+    for (const float height : { 1.0f, 30.0f })
+        AppendSourcedCue(Entities, Actor, 1, Actor,
+                         AbilityCueEntry{ .Cue = impact, .Tick = Now, .Point = Vec3d(0.0f, height, 0.0f),
+                                          .Normal = Vec3d::Up(), .Target = {} });
+    Step();
+    ASSERT_EQ(Showings.Calls.size(), 2u);
+    EXPECT_EQ(Showings.Calls[0].first, 7) << "on the plate";
+    EXPECT_EQ(Showings.Calls[1].first, 8) << "on nothing";
 }
 
 TEST_F(AbilityPresentation, PulsesSinceTheLastLookAreOneOccurrenceWithTheirCount)

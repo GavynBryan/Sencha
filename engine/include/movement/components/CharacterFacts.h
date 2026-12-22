@@ -2,6 +2,7 @@
 
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/EntityId.h>
+#include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 
 #include <cstdint>
@@ -40,6 +41,10 @@ SupportState
     SENCHA_FIELD("surface")
     SENCHA_LOCAL_ONLY
     EntityId Surface;
+
+    SENCHA_FIELD("surface_kind")
+    SENCHA_LOCAL_ONLY
+    GameplayTagId SurfaceKind{};
 
     SENCHA_FIELD("contact_point")
     SENCHA_LOCAL_ONLY

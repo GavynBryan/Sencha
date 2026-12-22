@@ -343,6 +343,7 @@ CharacterSweep CharacterMoverPool::Sweep(
     kinematics.Velocity = result.Velocity;
     support.Kind = ToSupportKind(result.Support.Kind);
     support.Surface = result.Support.Surface;
+    support.SurfaceKind = result.Support.SurfaceKind;
     support.ContactPoint = result.Support.ContactPoint;
     support.Normal = result.Support.Normal;
     support.SurfaceVelocity = result.Support.Velocity;

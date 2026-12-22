@@ -21,9 +21,17 @@ struct VerbBindingEnvironment;
 class CuePresentationLibrary
 {
 public:
+    struct SurfaceRow
+    {
+        GameplayTagId Surface{}; // none answers to every surface
+        std::vector<CompiledVerbBinding> Once;
+    };
+
     struct Presentation
     {
         std::vector<CompiledVerbBinding> Once;
+        // One list for each entry that has one; one row of each runs.
+        std::vector<std::vector<SurfaceRow>> BySurface;
         std::vector<CompiledVerbBinding> Sustain;
     };
 

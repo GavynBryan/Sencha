@@ -12,14 +12,23 @@
 
 inline constexpr std::string_view kCuePresentationType = "cue.presentation";
 
-// One cue's presentation: cosmetic verbs run once per occurrence, and cosmetic
-// leases held for as long as a phase presents it. Bindings are named, not yet
-// resolved; a World compiles them (CuePresentationLibrary).
+// What runs on one kind of surface; on any, when it names none.
+struct CueSurfaceRow
+{
+    std::string Surface;
+    std::vector<VerbBindingDesc> Once;
+};
+
+// One cue's presentation: cosmetic verbs run once per occurrence, the first row that
+// answers to the surface it happened on, and cosmetic leases held for as long as a
+// phase presents it. Bindings are named, not yet resolved; a World compiles them
+// (CuePresentationLibrary).
 struct CuePresentationEntry
 {
     std::string Key;
     std::string Cue;
     std::vector<VerbBindingDesc> Once;
+    std::vector<CueSurfaceRow> BySurface;
     std::vector<VerbBindingDesc> Sustain;
 };
 

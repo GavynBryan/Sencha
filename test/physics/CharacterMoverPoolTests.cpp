@@ -127,6 +127,36 @@ TEST(CharacterMoverPool, CreatesLinkAndDrivesMoverOntoFloor)
     EXPECT_NEAR(rest->Value.Position.Y, 1.4f, 0.05f);
 }
 
+TEST(CharacterMoverPool, SupportSaysWhatTheGroundIsMadeOf)
+{
+    PhysicsWorld physics;
+    BodyDesc floor;
+    floor.Shape = CollisionShape::MakeBox(Vec3d(50.0f, 0.5f, 50.0f));
+    floor.Motion = BodyMotion::Static;
+    floor.Layer = CollisionLayer::Static;
+    floor.SurfaceKind = GameplayTagId{ 9 };
+    (void)physics.AddBody(floor);
+
+    World ecs;
+    SetUpPhysics(ecs);
+    CharacterMoverPool pool(physics);
+    const EntityId player = SpawnCharacter(ecs, Vec3d(0.0f, 3.0f, 0.0f));
+    const auto step = [&](Vec3d velocity)
+    {
+        pool.Reconcile(ecs, ActivePartitions());
+        ecs.TryGet<MotionRequest>(player)->Velocity = velocity;
+        pool.Drive(ecs, ActivePartitions(), kFixedDt);
+        return *ecs.TryGet<SupportState>(player);
+    };
+    EXPECT_FALSE(step(Vec3d::Zero()).SurfaceKind.IsValid()) << "it is in the air";
+    SupportState support;
+    for (int tick = 0; tick < 60 && support.Kind != SupportKind::Stable; ++tick)
+        support = step(Vec3d(0.0f, -4.0f, 0.0f));
+    ASSERT_EQ(support.Kind, SupportKind::Stable);
+    EXPECT_EQ(support.SurfaceKind, GameplayTagId{ 9 });
+    EXPECT_FALSE(step(Vec3d(0.0f, 20.0f, 0.0f)).SurfaceKind.IsValid()) << "it has left the ground";
+}
+
 TEST(CharacterMoverPool, UpwardRequestLaunchesMoverUpward)
 {
     PhysicsWorld physics;

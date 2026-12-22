@@ -195,6 +195,7 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         const TriangleSource ground =
             SourceOfHit(*Impl->Scene, character.GetGroundBodyID(), character.GetGroundSubShapeID());
         result.Support.Surface = ground.Entity;
+        result.Support.SurfaceKind = ground.Surface.Kind;
         result.Support.OnCarriedGeometry = ground.Carried;
         result.Support.ContactPoint = FromJphR(character.GetGroundPosition());
         result.Support.Normal = FromJph(character.GetGroundNormal());

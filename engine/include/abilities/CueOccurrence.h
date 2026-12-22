@@ -2,6 +2,7 @@
 
 #include <authored/AuthoredValue.h>
 #include <ecs/EntityId.h>
+#include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 
 #include <cstdint>
@@ -19,6 +20,8 @@ struct CueOccurrence
     std::int64_t Count = 1;
     // How hard, from 0 to 1.
     float Strength = 1.0f;
+    // What the surface at Point is made of; none leaves the presenter to find out.
+    GameplayTagId SurfaceKind{};
 };
 
 // What a binding may read of an occurrence, as it names it with {"port": ...}.

@@ -548,6 +548,12 @@ whatever an ability does. `CuePresenter` runs a cue's presentation, for abilitie
 has one, such as a [fluid's splash](../physics/fluid-volumes.md#what-it-shows-of-what-moves-in-it). Several assets may present the same cue;
 their entries run in path order.
 
+`by_surface` is a list of rows, each a `surface` tag and its own `once`; the first that answers to what the cue happened on
+runs, besides the entry's `once` ([footsteps-and-impacts.md](../audio/footsteps-and-impacts.md)). An occurrence may say its
+surface, as a footfall does. For one that does not, the presenting machine casts a ray 0.2 m long through the
+occurrence's point along its normal, and only for a cue that has rows. So the surface is never sent, and one that has moved
+away is answered by the row for any surface.
+
 Three channels carry what happened, all in replicated state:
 
 - **Discrete cues** — a `cue` op outside a pulse appends to the actor's
