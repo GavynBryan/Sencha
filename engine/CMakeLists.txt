@@ -785,6 +785,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/ClaimVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/CounterVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionProfile.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/InteractUse.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/ResponseVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/math/DistanceFalloff.h"

@@ -65,6 +65,13 @@ public:
     SENCHA_DESCRIPTION("Where the agent's latest order stands.")
     std::optional<NavAgentPhase> Phase(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
+    SENCHA_QUERY("navigation.order_over")
+    SENCHA_LABEL("Order over")
+    SENCHA_CATEGORY("Navigation")
+    SENCHA_DESCRIPTION("Whether the agent has no order under way: it arrived, failed, was cancelled or was never "
+                       "given one.")
+    std::optional<bool> OrderOver(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
+
     SENCHA_QUERY("navigation.failure")
     SENCHA_LABEL("Navigation failure")
     SENCHA_CATEGORY("Navigation")

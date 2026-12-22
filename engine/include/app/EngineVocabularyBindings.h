@@ -23,6 +23,7 @@ class CharacterMoverPool;
 class SeatOperations;
 class ContactLineSystem;
 class CounterOperations;
+class DecisionQueries;
 class EffectOperations;
 class EquipmentOperations;
 class FixedSimulationLoop;
@@ -67,8 +68,9 @@ public:
     EngineVocabularyBindings(const EngineVocabularyBindings&) = delete;
     EngineVocabularyBindings& operator=(const EngineVocabularyBindings&) = delete;
 
-    // The perception.* queries, answered from this World's PerceptionFrame, and
-    // the claims.* queries, from its ClaimBoard.
+    // The perception.* queries, answered from this World's PerceptionFrame, the
+    // claims.* queries, from its ClaimBoard, and the decision.* queries, from its
+    // agents' decisions and what they see and remember.
     void BindPerception(AuthoredQueryDispatcher& queries);
 
     // The navigation.* queries, answered from this World's agents' progress.
@@ -131,6 +133,7 @@ private:
     std::unique_ptr<ResponseOperations> Responses;
     std::unique_ptr<PerceptionOperations> Perception;
     std::unique_ptr<ClaimOperations> Claims;
+    std::unique_ptr<DecisionQueries> Decisions;
     std::unique_ptr<ProjectileOperations> Projectiles;
     std::unique_ptr<PhysicsQueryOperations> Physics;
     std::unique_ptr<JointOperations> Joints;
