@@ -15,6 +15,7 @@
 #include <logic/EffectReactionProfile.h>
 #include <logic/selection/SelectionTableData.h>
 #include <spatial/candidates/CandidateEvaluationData.h>
+#include <core/console/OptionsCatalog.h>
 #include <core/logging/LoggingProvider.h>
 #include <attributes/AttributeDeclarations.h>
 #include <abilities/AbilityDefinitionData.h>
@@ -32,6 +33,7 @@
 #include <input/InputProfileData.h>
 #include <movement/MovementProfileData.h>
 #include <navigation/NavigationPolicyData.h>
+#include <pawn/PawnSettings.h>
 #include <particles/ParticleEffect.h>
 #include <render/PresentationSettings.h>
 
@@ -139,7 +141,9 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     (void)RegisterDataType<MusicTrack>(DataTypes, DataSchemas);
     (void)RegisterDataType<SoundDefinition>(DataTypes, DataSchemas);
     RegisterParticleEffectData(DataTypes, DataSchemas);
+    (void)RegisterDataType<OptionsCatalog>(DataTypes, DataSchemas);
     (void)RegisterDataType<PresentationSettingsLayer>(DataTypes, DataSchemas);
+    (void)RegisterDataType<PawnSettings>(DataTypes, DataSchemas);
     RegisterCandidateEvaluationData(DataTypes, DataSchemas, CandidateOperations);
     RegisterSelectionTableData(DataTypes, DataSchemas);
     RegisterEffectReactionProfileData(DataTypes, DataSchemas);

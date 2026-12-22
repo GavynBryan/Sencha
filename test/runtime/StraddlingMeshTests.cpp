@@ -23,6 +23,7 @@
 #include <world/RuntimeWorld.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 #include <world/transform/TransformPropagation.h>
 #include <zone/CrossingPoints.h>
@@ -36,6 +37,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -186,6 +188,24 @@ struct StraddleScene
     }
 };
 
+// Drawn half way over on its side and a little below where it stands, as after a tilted link.
+void LeanBody(World& world, EntityId body)
+{
+    WorldTransformHistory& history = *world.TryGet<WorldTransformHistory>(body);
+    history.Stance = DrawnStance::Righting;
+    history.Lean = { .Offset = Vec3d(0.02f, -0.05f, -0.03f), .Turn = Quatf::FromPitchYawRoll(0.2f, 0.1f, 0.7f) };
+}
+
+bool IsDrawnAt(const Mat4& matrix, const Transform3f& pose)
+{
+    const Mat4 expected = pose.ToMat4();
+    for (int row = 0; row < 3; ++row)
+        for (int column = 0; column < 4; ++column)
+            if (std::abs(matrix[row][column] - expected[row][column]) > 1.0e-5f)
+                return false;
+    return true;
+}
+
 float XOf(const RenderQueueItem& item)
 {
     return item.WorldMatrix[0][3];
@@ -212,6 +232,49 @@ TEST(StraddlingMeshes, AMeshReachingThroughTheOpeningItStandsInFrontOfStraddlesI
     EXPECT_TRUE(KeepsFrontOf(entry.FarPlane, scene.Links[0].FrameB));
     EXPECT_NEAR(entry.CarriedPose.Position.X, kHallEnd.X, 1.0e-4f);
     EXPECT_EQ(entry.Carried, EntityImage::CarriedOutOf(scene.Links[0].Id, DockSide::B));
+}
+
+TEST(StraddlingMeshes, ABodyTurningUprightIsDrawnInOnePoseByEveryReader)
+{
+    for (const float inFront : { 4.0f, 0.2f })
+    {
+        SCOPED_TRACE(inFront);
+        StraddleScene scene;
+        const EntityId root = scene.Root(Vec3d{ 0.0f, 0.0f, -inFront });
+        scene.WithCube(root);
+        const EntityId box = scene.Child(root, Vec3d{ 0.0f, 0.4f, 0.0f });
+        scene.WithCube(box);
+        const EntityId skinned = scene.Child(root, Vec3d{ 0.3f, 0.0f, 0.0f });
+        scene.WithBody(skinned);
+        LeanBody(scene.Entities, root);
+        scene.Entities.AdvanceFrame();
+        PropagateTransforms(scene.Entities, StraddleScene::Holding({ kRoom }), TransformPropagationDomain::Presentation,
+                            false, 1.0);
+
+        const bool straddles = inFront < 1.0f;
+        const StraddlingMeshTable& table = scene.Build();
+        EXPECT_EQ(table.Entries().size(), straddles ? 3u : 0u);
+        SkinnedPoseFrameData poses;
+        const RenderQueue near = scene.Drawn({ kRoom }, scene.RoomEye, &poses);
+        const RenderQueue far = scene.Drawn({ kHall }, scene.HallEye);
+        const ShadowCasterSet cast = scene.CastBy({ kRoom });
+        const auto isDrawn = [](const auto& items, const Transform3f& pose) {
+            return std::ranges::count_if(items, [&](const auto& item) { return IsDrawnAt(item.WorldMatrix, pose); });
+        };
+        ASSERT_EQ(near.Opaque().size(), 3u);
+        EXPECT_EQ(poses.Instances.size(), 1u);
+        for (const EntityId entity : { root, box, skinned })
+        {
+            const Transform3f pose = PresentationPoseOf(scene.Entities, entity, 1.0);
+            EXPECT_NE(pose, PlacedPoseOf(scene.Entities, entity, 1.0));
+            EXPECT_EQ(isDrawn(near.Opaque(), pose), 1);
+            EXPECT_EQ(isDrawn(far.Opaque(), scene.Links[0].AToB * pose), straddles ? 1 : 0);
+            if (entity != skinned)
+            {
+                EXPECT_EQ(isDrawn(cast.Items, pose), 1);
+            }
+        }
+    }
 }
 
 TEST(StraddlingMeshes, AMeshReachingPastThePlaneBesideTheOpeningDoesNotStraddleIt)

@@ -57,7 +57,7 @@ do the work and delete the entry.
 - **What:** three meetings are not solved. A body that reaches through a link and meets itself.
   Two bodies that stick out of the far ends of two different links and meet there. A vehicle's
   wheels on a body that sticks out of an opening.
-- **Where:** the pairs are in `LinkContactFinder::PairWhatReachesThrough` and `AddPair`
+- **Where:** the pairs are in `LinkContactFinder::CollectPairs` and `AddPair`
   (`engine/src/physics/LinkContactFinder.cpp`). Wheels are cast by the backend's own tester in
   `engine/src/physics/DrivenVehicle.cpp`.
 - **Impact:** a long beam passes through its own end where a link lets out close to where it goes
@@ -2138,21 +2138,39 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level with such an exit, or 16B. Then the roll about the exit's front has to
   come out before the lean.
 
-## Righting a drawn body
+## A view under a part that joined its body late
 
-- **What:** a character someone else watches cross a link that tilts world up stands
-  upright at the plane at once, as does the view of a spectator following it. `LeanFollower`
-  (`world/transform/PoseLean.h`) gives the curve from plain values, but a drawn pose is read
-  from `WorldTransformHistory` alone, which holds one tick: the difference at the crossing
-  would have to be kept per entity for the time it takes, and read by meshes, shadows,
-  attachments, skinned palettes and the straddling halves alike. A mirror has no record of
-  the crossing and only the owner is sent its turn.
-- **Limits:** 64 followers of 4 crossings each, the one being eased and those waiting. A body
-  past either limit stands at once, as every body does today, and is counted and logged. A
-  follower's queue has no limit yet, which one camera can afford. The bound on crossings has to
-  live inside `LeanFollower`, which alone knows what waits.
-- **Where:** `ResolvePresentationPose` (`engine/src/world/transform/TransformHistory.cpp`).
-- **Trigger:** networked play, or a character the player can watch, through a tilted link.
+- **What:** a camera under a part with a transform history of its own, attached to a body that had
+  already crossed links, carries a `RelocationSerial` behind its root's. `ViewRighting` compares the
+  two, so the body's next crossings wait and the view does not right itself on time; past
+  `LeanFollower::kMostCrossings` it stands at once, counted and logged. Older than the righting of
+  bodies. Found by reading; no shipped camera hangs that way.
+- **Where:** `ViewRighting::QueueCrossings` (`engine/src/camera/CameraRightingState.cpp`) and
+  `RelocationSerialOf` (`engine/include/world/relocation/RelocationSerial.h`).
+- **Trigger:** a camera put on a turret, vehicle seat or carried prop that can cross a tilted link.
+- **Consumer:** Loss Function's vehicles.
+
+## Righting a mirrored body
+
+- **What:** a character another machine moves crosses a link that tilts world up and stands
+  upright at the plane at once, as does the view of a spectator following it. A body this machine
+  moves is drawn turning upright (`docs/gameplay/relocation.md`, "Righting a body"), from the
+  crossing's record in `FrameRelocations`. A mirror has no record, and only the owner is sent its
+  turn (`RelocationTurns`). The approved design gives `RelocationSerial` a replicated turn, which
+  starts the lean when the new serial is drawn; a serial that jumped by more than one gives none.
+  It raises the net protocol version.
+- **Where:** `PresentationLeans::Advance` (`engine/src/world/transform/PresentationLeans.cpp`);
+  `RelocationSerial` (`engine/include/world/relocation/RelocationSerial.h`).
+- **Trigger:** stage 3 of the righting work, or networked play through a tilted link.
+
+## A light on a body turning upright
+
+- **What:** a light on a body entity itself is extracted from its `WorldTransform`, so it stays
+  where the body settles while the mesh around it turns. It also steps at the tick rate, as it
+  always has. A light on a child leans with the body.
+- **Where:** `LightWalk` (`engine/include/render/extract/LightWalk.h`), which `ExtractedPoseOf`
+  would serve.
+- **Trigger:** a character prefab with a light on its root, or a moving light seen to step.
 
 ## An eye righted through an opening at a crawl
 
@@ -2175,9 +2193,9 @@ described in `docs/navigation/runtime.md`, "Agents".
   `IsDrawnBeforeTiltingCrossing` answers for a recorded crossing only. Two such crossings
   missed in one correction are also read as if the body were past the first.
 - **Where:** `IsDrawnBeforeTiltingCrossing`, `PresentationSampleOf`
-  (`engine/src/world/transform/TransformHistory.cpp`); `TurnAt` has the rotation it would
+  (`engine/src/world/transform/PresentationPose.cpp`); `TurnAt` has the rotation it would
   need.
-- **Trigger:** networked play through a tilted link, with "Righting a drawn body".
+- **Trigger:** networked play through a tilted link, with "Righting a mirrored body".
 
 ## Links judged against the default character
 
@@ -3292,13 +3310,23 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## An options page taller than the window
 
-- **What:** the options page grows with its rows and does not scroll. The engine offers six, and a game adds one
-  for every bus with a `sliderLabel`.
-- **Where:** `#panel` and `#entries` in `engine/assets/ui/pause.rcss`, shared by the pause menu.
-- **Impact:** by estimate, about five sliders more than the engine's own would run off a 720-pixel-high window. Not seen or measured.
-- **Trigger:** a game whose options page has twelve rows or more, or one supported at a window that short.
+- **What:** the options page grows with the rows of the tab being shown and does not scroll. The engine's fullest tab
+  offers two, and a game adds one to it for every bus with a `sliderLabel`.
+- **Where:** `#panel` and `#settings` in `engine/assets/ui/pause.rcss`.
+- **Impact:** by estimate, a tab of about ten rows would run off a 720-pixel-high window. Not seen or measured.
+- **Trigger:** a game with a section of ten rows or more, or one supported at a window shorter than that.
 - **Why not now:** the row chosen by keyboard or controller must be scrolled into view, which has to be seen in a window.
 - **Consumer:** Loss Function's options page.
+
+## Back from a section to the list it was picked from
+
+- **What:** an options document that lists its sections and opens each in the list's place leaves the options menu on
+  Back, not to its list. A pause-menu entry per section goes back one step at a time today
+  (`docs/gameplay/options.md`).
+- **Where:** `PauseMenu::Back`, which pops a page whatever its document is showing.
+- **Trigger:** the first game to ship such a document. It has to be able to say Back is its own, since a document with
+  tabs wants Back to leave.
+- **Consumer:** that game's options menu.
 
 ## Undo writes back an asset handle that has been unloaded
 

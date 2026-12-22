@@ -1,7 +1,6 @@
 #ifdef SENCHA_ENABLE_UI
 #include <render/feature/UiRenderFeature.h>
 #include <render/feature/UiTextureRenderFeature.h>
-#include <app/OptionsPage.h>
 #include <app/EngineVocabulary.h>
 #include <perception/PerceptionSystem.h>
 #include <app/PauseMenu.h>
@@ -38,7 +37,6 @@
 #include <render/PresentationLifetimeSystem.h>
 #include <particles/ParticleSystem.h>
 #include <app/PresentationSettingsSystem.h>
-#include <render/post/CrtEffectCVars.h>
 #include <render/EngineMaterialShaders.h>
 #include <render/post/EnginePostEffects.h>
 
@@ -54,6 +52,7 @@
 #include <inventory/ItemDefinition.h>
 #include <inventory/InventorySystem.h>
 #include <inventory/InventoryVocabulary.h>
+#include <pawn/PawnKit.h>
 #include <logic/CounterVocabulary.h>
 #include <save/SavedGameVocabulary.h>
 
@@ -149,16 +148,6 @@
 
 namespace
 {
-#ifdef SENCHA_ENABLE_UI
-    std::vector<OptionRow> VolumeRowsOf(const AudioService& audio)
-    {
-        std::vector<OptionRow> rows;
-        for (const BusSlider& slider : audio.BusSliders())
-            rows.push_back(VolumeRow(slider.Label, EngineConsoleBuiltins::BusVolumeCVar(slider)));
-        return rows;
-    }
-#endif
-
     // A window presents what this process simulates: poses, attachments and
     // presentation systems exist only then.
     bool PresentsAWindow(const EngineConfig& config)
@@ -200,6 +189,16 @@ namespace
                                          kit, install));
     }
 
+    void RequirePawnKit(const World& world, const EngineSchedule& schedule, std::vector<std::string>& errors)
+    {
+        if (!world.HasResource<PawnKitAdded>())
+            return;
+        RequireWholeKit(true, schedule.Has<PawnSettlementSystem>(), "the pawn kit", "", "RegisterPawnSystems", errors);
+        if (!HasPawnVocabulary(world))
+            errors.push_back("the pawn kit is added without its vocabulary: call InstallPawnVocabulary from "
+                             "OnRegisterVocabulary");
+    }
+
     std::vector<std::string> KitInstallationErrors(const World& world, const EngineSchedule& schedule)
     {
         std::vector<std::string> errors;
@@ -213,6 +212,7 @@ namespace
         if (world.HasResource<EquipmentLayoutRegistry>() && !HoldsEquipmentMoveAdmission(world))
             errors.push_back("equipment cannot take part in moving an entry: another layer's ItemMoveAdmission "
                              "holds the one place for it");
+        RequirePawnKit(world, schedule, errors);
         return errors;
     }
 }
@@ -1437,8 +1437,6 @@ int Engine::Run(Game& game)
         AudioState.get(),
         PlatformState != nullptr ? PlatformState->Windows.GetPrimaryWindow() : nullptr,
         RuntimeWorldState != nullptr ? &RuntimeWorldState->Entities() : nullptr);
-    if (RuntimeWorldState != nullptr)
-        RegisterCrtEffectCVars(Console().Registry(), RuntimeWorldState->Entities(), PostEffectTypes);
 
 #ifdef SENCHA_ENABLE_UI
     // After the content stack, because a screen leases out of it, and before
@@ -1446,97 +1444,12 @@ int Engine::Run(Game& game)
     UiState = CreateUiServiceForPrimaryWindow(LoggingState, ContentState->Assets(), PlatformState.get());
     PublishWindowView();
 
-    // The application shell, composed here rather than by the game.
-    //
-    // A new Sencha game gets a working menu by being a Sencha game: it writes
-    // no pause code, declares no action and registers no context. What it does
-    // instead is edit the model -- rename an entry, add one, replace the
-    // document -- which is a different thing from assembling the machinery.
-    //
-    // One surface for the window, because modality is arbitrated within a
-    // surface: pages on a surface of their own would take focus from nothing
-    // while the HUD they meant to block kept taking clicks.
-    // Only where the host said it is an application. An editor or a tool has a
-    // window and, with the engine's content mounted, a ready UI layer -- and
-    // neither of those is a declaration that a player sits in front of it.
+    // Only where the host said it is an application. An editor or a tool has a window and a
+    // ready UI layer, and neither declares that a player sits in front of it.
     if (Configuration.Runtime.ApplicationShell && UiState != nullptr && UiState->IsReady()
         && PlatformState != nullptr)
     {
-        ShellSurface = UiState->CreateWindowSurface("shell", kUiStackOrderShell);
-        // Its keys arrive as the shell's actions (PauseMenu::Navigate), so they
-        // follow the player's bindings; raw keys as well would act twice.
-        UiState->SetSurfaceInputPolicy(ShellSurface, UiSurfaceInputPolicy::Pointer);
-
-        PauseMenuState = std::make_unique<PauseMenu>(
-            *UiState, ShellSurface, PauseStateInstance, BackRouterInstance);
-
-        PauseMenuModel& menu = PauseMenuState->Model();
-        // How you leave is a platform fact, so the host names it; the command
-        // it runs is neutral. A host that cannot terminate passes nothing here
-        // and the entry is simply absent rather than present and inert.
-        menu.InstallDefaults("Exit to Desktop");
-        // The engine's own options page: the settings this host can actually
-        // apply, which is whichever of them registered a cvar above.
-        OptionsState.InstallDefaults(Console().Registry(), VolumeRowsOf(*AudioState));
-        menu.SetOptionsPage("asset://ui/options.rml");
-        (void)menu.SetOfferedWhile(kPauseOptions, [this] { return !OptionsState.Rows().empty(); });
-
-        (void)menu.SetHandler(kPauseOptions, [this](PauseMenuContext& ctx) {
-            // The page carries its own content and its own answer to a row
-            // being activated, so the menu never learns what a setting is.
-            PauseMenu::Page page;
-            page.Desc = OptionsState.Describe(ctx.Menu.Model().OptionsPage());
-            page.Publish = [this](UiScreenHandle screen) {
-                if (UiState != nullptr)
-                    (void)UiState->SetRows(screen, UiRowsIdAt(0),
-                                           OptionsState.Present(Console().Registry()));
-            };
-            page.Activate = [this](std::size_t row, const UiValue& value) {
-                (void)OptionsState.Apply(Console().Registry(), row, value);
-            };
-            // Closing the page is the commit boundary. A setting nudged a dozen
-            // times on the way to the one the player wanted is one write, not
-            // a dozen -- which is why the store is saved here rather than from
-            // a frame phase.
-            page.Closed = [this] {
-                if (SettingsStore != nullptr)
-                    (void)SettingsStore->Save(Console().Registry());
-            };
-            ctx.Menu.Push(std::move(page));
-        });
-        // The stock entries' behaviour, from binding data.
-        //
-        // What Resume and Quit do is one authored record each, in the engine's
-        // own shell.bindings asset, resolved against this World's catalog like
-        // any other content. There is no switch here relating a command id to
-        // an operation: the model holds the key, the binding names the verb,
-        // and this composition knows neither.
-        //
-        // The operations are bound now because this is where their owners exist
-        // -- the menu was constructed a few lines up, and the exit path is this
-        // engine.
-        ResumeOperation = std::make_unique<RuntimeResumeOperation>(*PauseMenuState);
-        QuitOperation = std::make_unique<ApplicationQuitOperation>(*this);
-        ResumeBinding = BindAuthoredApi(VerbDispatcherState.get(), nullptr, *ResumeOperation);
-        QuitBinding = BindAuthoredApi(VerbDispatcherState.get(), nullptr, *QuitOperation);
-
-        PauseMenuState->SetVerbBindings(VerbDispatcherState.get(), &ShellBindingSet);
-        if (InstantiateShellBindings())
-        {
-            (void)menu.SetBinding(kPauseResume, MakeVerbBindingKey(kShellResumeBinding));
-            (void)menu.SetBinding(kPauseExit, MakeVerbBindingKey(kShellQuitBinding));
-        }
-        else
-        {
-            // No engine content to load them from, which is the same condition
-            // that leaves the menu without a document to present. Native
-            // handlers keep the shell working for a host assembled that way,
-            // and the model still allows exactly one behaviour per entry.
-            (void)menu.SetHandler(kPauseResume,
-                                  [](PauseMenuContext& ctx) { ctx.Menu.RequestResume(); });
-            (void)menu.SetHandler(kPauseExit,
-                                  [this](PauseMenuContext&) { RequestExit(ExitSource::Menu); });
-        }
+        ComposeApplicationShell();
     }
 #endif
 
@@ -1707,6 +1620,7 @@ int Engine::Run(Game& game)
         PhysicsWorld* simulation = physics != nullptr ? &physics->GetSimulation() : nullptr;
         if (physics != nullptr)
         {
+            LevelState->ConnectCollision(physics->GetShapeCache());
             InstallPhysicsBackendRelocation(RuntimeWorldState->Entities(), physics->GetSimulation(),
                                             physics->GetCharacterMovers());
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
@@ -1949,6 +1863,9 @@ int Engine::Run(Game& game)
     // Before the content stack: these leases reference a cache inside it, and
     // the World that holds the relay store outlives that stack.
     ShellBindingLease.Reset();
+#ifdef SENCHA_ENABLE_UI
+    OptionsCatalogLease.Reset();
+#endif
     DisconnectVerbRelays(RuntimeWorldState->Entities());
     VerbDispatcherState->SetDataAssets(nullptr);
 
@@ -2000,7 +1917,7 @@ int Engine::Run(Game& game)
     // Saved above, before the game's shutdown hook. Dropped here so a second
     // Run starts from the file rather than from this run's synced revision.
     SettingsStore.reset();
-    OptionsState = OptionsPage{};
+    OptionsState = OptionsModel{};
 #endif
 
     // Whatever the game and its systems put on the console can call into the module.

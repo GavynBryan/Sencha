@@ -6,20 +6,14 @@
 #include <ui/UiAction.h>
 #include <ui/UiService.h>
 
-#include <algorithm>
 #include <cstdint>
 #include <utility>
 
 namespace
 {
-    // Positional, and declared beside the description that declares them.
-    constexpr UiModelPropertyId kTitle = UiModelPropertyId{ 1 };
-    constexpr UiModelArrayId kEntries = UiModelArrayId{ 1 };
-    constexpr UiActionId kActivate = UiActionId{ 1 };
-
-    // The model name the engine's own document declares. A page pushed over it
-    // must not reuse this: one data model per name per context.
-    constexpr const char* kRootModel = "pause";
+    // Where each stands in the lists PauseMenuModel::Describe declares.
+    const UiModelPropertyId kTitle = UiPropertyIdAt(0);
+    const UiModelArrayId kEntries = UiArrayIdAt(0);
 }
 
 PauseMenu::PauseMenu(UiService& ui, UiSurfaceId surface, PauseState& pause, BackRouter& router)
@@ -46,30 +40,28 @@ PauseMenu::~PauseMenu()
         CloseTop();
 }
 
-UiScreenDesc PauseMenu::DescribeRoot() const
+PauseMenu::Page PauseMenu::MakeRootPage()
 {
-    UiScreenDesc desc;
-    desc.PackagePath = Model_.RootPage();
-    desc.ModelName = kRootModel;
-    desc.Modal = true;
-    desc.Properties = { UiModelProperty{ "title", UiValue(Model_.Title()) } };
-    desc.Arrays = { "entries" };
-    // The document repeats over the entries and reports which row was
-    // activated. It names no command, so adding, renaming or reordering one is
-    // a change to the model and never an edit to the markup.
-    desc.Actions = { "pause_activate" };
-    return desc;
+    Page root;
+    root.Desc = Model_.Describe();
+    root.Publish = [this](UiScreenHandle screen) { PublishRoot(screen); };
+    root.IsStale = [this] { return Model_.OfferedCommands() != PublishedCommands; };
+    root.OnAction = [this](const UiAction& action) { OnRootAction(action); };
+    return root;
 }
 
-void PauseMenu::OpenTop()
+void PauseMenu::PublishRoot(UiScreenHandle screen)
 {
-    if (Pages.empty())
-        return;
-    OpenPage& page = Pages.back();
-    if (page.Screen.IsValid())
-        return;
+    (void)Ui.SetValue(screen, kTitle, UiValue(Model_.Title()));
+    (void)Ui.SetArray(screen, kEntries, Model_.Labels());
+    PublishedCommands = Model_.OfferedCommands();
+}
 
-    page.Screen = Ui.OpenScreen(Surface, page.Desc);
+void PauseMenu::OnRootAction(const UiAction& action)
+{
+    const auto row = static_cast<std::size_t>(action.Arg(0).AsInt());
+    if (row < PublishedCommands.size())
+        Dispatch(PublishedCommands[row]);
 }
 
 void PauseMenu::CloseTop()
@@ -80,7 +72,7 @@ void PauseMenu::CloseTop()
     // Before the screen goes, so a page committing something durable is still
     // looking at the state it presented. Moved out first: a handler that
     // reaches back into the stack must not find the entry it is running from.
-    if (std::function<void()> closed = std::move(Pages.back().Closed); closed)
+    if (std::function<void()> closed = std::move(Pages.back().Content.Closed); closed)
         closed();
 
     if (Pages.back().Screen.IsValid())
@@ -99,20 +91,13 @@ void PauseMenu::Open()
 
     Pause.Request(PauseSource::Shell, PauseWhileOpen);
 
-    OpenPage root;
-    root.ModelName = kRootModel;
-    root.Desc = DescribeRoot();
-    Pages.push_back(std::move(root));
-    ModelDirty = true;
-
     // Above game UI now that something is open: an inventory left behind the
     // menu must not take the player's Resume press and close itself instead.
     Shell = Router.AddConsumer("pause_pages", BackPriority::Shell, [this] {
         return IsOpen() && Back();
     });
 
-    OpenTop();
-    PublishTop();
+    Push(MakeRootPage());
 }
 
 void PauseMenu::Close()
@@ -131,19 +116,17 @@ void PauseMenu::SetPauseWhileOpen(PauseRequest request)
 
 void PauseMenu::Push(Page page)
 {
-    OpenPage open;
-    open.ModelName = page.Desc.ModelName;
-    open.Desc = std::move(page.Desc);
-    open.Publish = std::move(page.Publish);
-    open.Activate = std::move(page.Activate);
-    open.Closed = std::move(page.Closed);
-    Pages.push_back(std::move(open));
-    OpenTop();
+    const UiScreenHandle screen = Ui.OpenScreen(Surface, page.Desc);
+    // Over an open page it would take the player's input and show nothing. The root is kept,
+    // because a menu with nothing to show still has to resume.
+    if (!screen.IsValid() && IsOpen())
+        return;
+    Pages.push_back({ std::move(page), screen });
 
     // Its first content, now rather than next frame: a page that opened empty
     // and filled in a frame later is a page that flickers.
-    if (Pages.back().Screen.IsValid() && Pages.back().Publish)
-        Pages.back().Publish(Pages.back().Screen);
+    PublishDue = true;
+    PublishTopIfDue();
 }
 
 void PauseMenu::Pop()
@@ -151,10 +134,8 @@ void PauseMenu::Pop()
     if (Pages.size() <= 1)
         return;
     CloseTop();
-    // Back on what is underneath again, which for the root means republishing
-    // whatever the model now says.
-    ModelDirty = true;
-    PublishTop();
+    PublishDue = true;
+    PublishTopIfDue();
 }
 
 bool PauseMenu::Back()
@@ -173,27 +154,17 @@ bool PauseMenu::Back()
     return true;
 }
 
-void PauseMenu::PublishTop()
+void PauseMenu::PublishTopIfDue()
 {
-    if (Pages.empty() || Pages.back().ModelName != kRootModel)
+    if (Pages.empty())
         return;
-    const UiScreenHandle screen = Pages.back().Screen;
-    if (!screen.IsValid())
+    const OpenPage& top = Pages.back();
+    if (!top.Screen.IsValid() || !top.Content.Publish)
         return;
-
-    std::vector<PauseCommandId> offered = Model_.OfferedCommands();
-    if (!ModelDirty && offered == PublishedCommands)
+    if (!PublishDue && !(top.Content.IsStale && top.Content.IsStale()))
         return;
-    (void)Ui.SetValue(screen, kTitle, UiValue(Model_.Title()));
-    (void)Ui.SetArray(screen, kEntries, Model_.Labels());
-
-    // Captured with the labels, because they are two halves of one published
-    // state: the document repeats over these rows and reports positions in
-    // them, and a position only means a command while it is the ordering the
-    // player is looking at.
-    PublishedCommands = std::move(offered);
-
-    ModelDirty = false;
+    PublishDue = false;
+    top.Content.Publish(top.Screen);
 }
 
 void PauseMenu::Dispatch(PauseCommandId command)
@@ -244,47 +215,34 @@ void PauseMenu::Navigate(const InputActionView& actions)
     }
 }
 
+void PauseMenu::RunActionsOnTop()
+{
+    if (Pages.empty() || !Pages.back().Screen.IsValid())
+        return;
+    const UiScreenHandle screen = Pages.back().Screen;
+    // A copy, because an action may push or pop a page and move the one it came from.
+    const std::function<void(const UiAction&)> onAction = Pages.back().Content.OnAction;
+    if (!onAction)
+        return;
+    for (const UiAction& action : Ui.DrainActions(screen))
+    {
+        onAction(action);
+        // What was pressed after the page changed was pressed on a page no longer on top.
+        if (Pages.empty() || Pages.back().Screen != screen)
+            return;
+        PublishDue = true;
+    }
+}
+
 void PauseMenu::Update()
 {
-    if (!Pages.empty() && Pages.back().Screen.IsValid())
-    {
-        for (const UiAction& action : Ui.DrainActions(Pages.back().Screen))
-        {
-            // A page's first declared action is its activation; the row it
-            // reports is the index into whatever that page published.
-            if (action.Id != kActivate)
-                continue;
-            const auto index = action.Arguments.empty()
-                ? std::size_t{ 0 }
-                : static_cast<std::size_t>(std::max<std::int64_t>(0, action.Arguments[0].AsInt()));
+    RunActionsOnTop();
 
-            if (Pages.back().ModelName == kRootModel)
-            {
-                Dispatch(index < PublishedCommands.size() ? PublishedCommands[index]
-                                                          : PauseCommandId{});
-            }
-            else if (Pages.back().Activate)
-            {
-                const UiValue value =
-                    action.Arguments.size() > 1 ? action.Arguments[1] : UiValue{};
-                Pages.back().Activate(index, value);
-                // Acting on a setting changes what the page shows.
-                if (Pages.back().Screen.IsValid() && Pages.back().Publish)
-                    Pages.back().Publish(Pages.back().Screen);
-            }
-            // Dispatching may have popped the page this was drained from.
-            if (Pages.empty())
-                break;
-        }
-    }
-
-    // After the dispatch that asked for it, because popping the page a handler
-    // is running inside would destroy the model it was dispatched from.
     if (ResumeRequested)
     {
         ResumeRequested = false;
         Close();
     }
 
-    PublishTop();
+    PublishTopIfDue();
 }

@@ -416,6 +416,28 @@ TEST(ParticleAnchoring, ATeleportedAnchorDrawsNoTrailThroughTheTransformHistoryC
     EXPECT_EQ(world.Spawned(), 4u);
 }
 
+TEST(ParticleAnchoring, AnEffectOnABodyTurningUprightIsPlacedWhereTheBodyIsDrawn)
+{
+    AnchoredWorld world;
+    const EntityId body = world.Spawn(world.Attach(ZoneId{ 1 }), Vec3d(3.0f, 1.0f, 0.0f));
+    WorldTransformHistory history;
+    history.Previous.Position = history.Current.Position = Vec3d(3.0f, 1.0f, 0.0f);
+    history.State = HistoryState::Steady;
+    history.Stance = DrawnStance::Righting;
+    history.Lean = { .Offset = Vec3d(0.0f, -0.4f, 0.0f), .Turn = Quatf::FromAxisAngle(Vec3d::Right(), 0.8f) };
+    world.Entities().AddComponent(body, history);
+    const EntityId hand = world.Spawn(world.Entities().GetEntityPartition(body), Vec3d(0.3f, 0.5f, 0.0f));
+    world.Entities().AddComponent(hand, Parent{ body });
+
+    const ParticleEffectHandle effect = world.HoldOn(hand, body, world.Content.Add("asset://fx/s.sdata", kSteady));
+    world.Frame(0.1);
+    const Transform3f drawn = LeanedPose(history.Current, history.Lean);
+    const ParticleEffectInstance* placed = world.Runtime().Find(effect);
+    ASSERT_NE(placed, nullptr);
+    EXPECT_LT((placed->Frame.Origin - drawn.TransformPoint(Vec3d(0.3f, 0.5f, 0.0f))).Magnitude(), 1e-5f);
+    EXPECT_LT((placed->Frame.Axis - drawn.Rotation.RotateVector(Vec3d::Up())).Magnitude(), 1e-5f);
+}
+
 // A crossing through a mapping is a jump of the anchor in the frame its drawn
 // pose crosses: nothing spawns along the jump and a world-space ribbon breaks.
 TEST(ParticleAnchoring, AnAnchorRelocatedThroughAMappingDrawsNoTrailAcrossTheCrossing)

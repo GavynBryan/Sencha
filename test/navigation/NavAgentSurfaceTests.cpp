@@ -74,6 +74,18 @@ namespace
             std::string_view choice;
             return answer.TryGetEnum(choice) ? std::string(choice) : "not an enum";
         }
+
+        std::string AskOrderOver(EntityId agent)
+        {
+            AuthoredValue answer;
+            const AuthoredValue argument = AuthoredValue::Entity(agent);
+            if (Queries->Evaluate(Queries->Registry().Resolve(AuthoredApiDefinition<NavigationOperations>::Name_OrderOver),
+                                  std::span(&argument, 1), answer)
+                != AuthoredQueryStatus::Value)
+                return "unavailable";
+            bool over = false;
+            return answer.TryGetBool(over) ? (over ? "over" : "under way") : "not a bool";
+        }
     };
 
     AuthoredValue PointArgument(float x, float y, float z)
@@ -106,24 +118,29 @@ TEST(NavAgentSurface, AuthoredContentOrdersAnAgentAndReadsWhatBecameOfIt)
     const EntityId agent = harness.SpawnAgent(Vec3d(2.0f, 0.0f, 5.0f));
 
     EXPECT_EQ(authored.AskEnum(AuthoredApiDefinition<NavigationOperations>::Name_Phase, agent), "idle");
+    EXPECT_EQ(authored.AskOrderOver(agent), "over") << "never given one";
     EXPECT_EQ(authored.Invoke(AuthoredApiDefinition<NavigationOperations>::Name_MoveTo, { "target", "point" },
                               { AuthoredValue::Entity(agent), PointArgument(12.0f, 0.0f, 5.0f) }),
               VerbAdmission::Accepted);
     harness.Step();
     EXPECT_EQ(authored.AskEnum(AuthoredApiDefinition<NavigationOperations>::Name_Phase, agent), "moving");
+    EXPECT_EQ(authored.AskOrderOver(agent), "under way");
     ASSERT_TRUE(harness.StepUntil([&] { return harness.HasEnded(agent); }, 60 * 20));
     EXPECT_EQ(authored.AskEnum(AuthoredApiDefinition<NavigationOperations>::Name_Phase, agent), "arrived");
+    EXPECT_EQ(authored.AskOrderOver(agent), "over");
     EXPECT_EQ(authored.AskEnum(AuthoredApiDefinition<NavigationOperations>::Name_Failure, agent), "none");
 
     EXPECT_EQ(authored.Invoke(AuthoredApiDefinition<NavigationOperations>::Name_Stop, { "target" }, { AuthoredValue::Entity(agent) }),
               VerbAdmission::Accepted);
     harness.Step();
     EXPECT_EQ(authored.AskEnum(AuthoredApiDefinition<NavigationOperations>::Name_Phase, agent), "cancelled");
+    EXPECT_EQ(authored.AskOrderOver(agent), "over");
 
     const EntityId bystander = harness.SpawnMarker(Vec3d(5.0f, 0.0f, 5.0f));
     EXPECT_EQ(authored.Invoke(AuthoredApiDefinition<NavigationOperations>::Name_Stop, { "target" }, { AuthoredValue::Entity(bystander) }),
               VerbAdmission::Refused);
     EXPECT_EQ(authored.AskEnum(AuthoredApiDefinition<NavigationOperations>::Name_Phase, bystander), "unavailable");
+    EXPECT_EQ(authored.AskOrderOver(bystander), "unavailable");
 }
 
 TEST(NavAgentSurface, TheConsoleOrdersAndListsAgents)

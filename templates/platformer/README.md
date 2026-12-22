@@ -7,12 +7,13 @@ camera and only the camera.
 ```
 src/PlatformerGame.*                composition root: physics, movement, input
 src/PlatformerSessionPolicy.*       which features this game's world carries; its input
-src/CameraRelativeSteeringSystem.*  stick -> wish in the camera's frame; the body faces it
-src/OrbitCameraSystem.*             the game's own camera, orbiting the driven body
-src/PawnSpawn.*                     which prefab a body is and where it stands; the play zone
-src/PlatformerStart.h               the level's player start (a tag)
 assets/                             one room; the cook writes assets/.cooked/
 ```
+
+The body comes from the engine's pawn kit (`docs/gameplay/pawn-kit.md`):
+`assets/data/pawn.sdata` names the prefab, the level's Player Start where it stands.
+`OrbitSteeringSystem` steers it in the frame of `OrbitCameraSystem`, the engine's
+third-person camera.
 
 What it deliberately lacks: authored abilities. The ability kit itself is
 registered, because movement resolves a pawn's speed through the kit's

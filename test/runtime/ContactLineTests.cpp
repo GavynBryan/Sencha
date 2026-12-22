@@ -13,6 +13,7 @@
 #include <app/GameContexts.h>
 #include <attributes/AttributeRegistry.h>
 #include <attributes/AttributeSet.h>
+#include <controller/AimOrigin.h>
 #include <core/assets/AssetRef.h>
 #include <core/config/EngineConfig.h>
 #include <core/console/ConsoleRegistry.h>
@@ -36,6 +37,7 @@
 #include <world/SimulationAuthority.h>
 #include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
 
 #include <algorithm>
 #include <optional>
@@ -597,4 +599,45 @@ TEST_F(ContactLines, AnOffsetLineRunsFromBesideTheAimAndIsFoundThere)
     EXPECT_EQ(lines[0].Line, LineEntity());
     EXPECT_NEAR(lines[0].From.X, 0.25f, 1.0e-3f) << "to the right of an aim along -Z";
     EXPECT_NEAR(lines[0].To.X, 0.0f, 0.05f) << "thrown at the point it was given";
+}
+
+TEST_F(ContactLines, ALineHeldByABodyTurningUprightRunsFromWhereThatBodyIsDrawnHoldingIt)
+{
+    WorldState.TryGet<LocalTransform>(Shooter)->Value.Position = Vec3d(1.0f, 2.0f, 3.0f);
+    const Transform3f stands = WorldState.TryGet<LocalTransform>(Shooter)->Value;
+    WorldState.TryGet<WorldTransform>(Shooter)->Value = stands;
+    WorldState.AddComponent(Shooter, WorldTransformHistory{ .Previous = stands,
+                                                            .Current = stands,
+                                                            .State = HistoryState::Steady });
+    WorldState.AddComponent(Shooter, AimOrigin{ .Offset = Vec3d(0.2f, 0.6f, -0.1f) });
+    const Transform3f tip{ Vec3d(1.0f, 2.0f, -7.0f), Quatf::Identity(), Vec3d::One() };
+    const EntityId line = WorldState.CreateEntity();
+    WorldState.AddComponent(line, LocalTransform{ tip });
+    WorldState.AddComponent(line, WorldTransform{ tip });
+    ContactLineState state;
+    state.Instigator = Shooter;
+    WorldState.AddComponent(line, state);
+    const EntityId span = WorldState.CreateEntity();
+    WorldState.AddComponent(span, LocalTransform{});
+    WorldState.AddComponent(span, Parent{ line });
+    WorldState.AddComponent(span, ContactLineSpan{ .MeshLength = 1.0f });
+
+    const PoseLean lean{ .Offset = Vec3d(0.1f, -0.3f, 0.2f), .Turn = Quatf::FromPitchYawRoll(0.4f, 0.2f, 1.1f) };
+    for (const bool leans : { false, true })
+    {
+        SCOPED_TRACE(leans);
+        if (leans)
+        {
+            WorldTransformHistory& history = *WorldState.TryGet<WorldTransformHistory>(Shooter);
+            history.Stance = DrawnStance::Righting;
+            history.Lean = lean;
+        }
+        PlaceContactLines(WorldState, 0.5);
+        const Transform3f drawn = leans ? LeanedPose(stands, lean) : stands;
+        const Vec3d root = drawn.TransformPoint(Vec3d(0.2f, 0.6f, -0.1f));
+        const Transform3f& stretched = std::as_const(WorldState).TryGet<LocalTransform>(span)->Value;
+        const Vec3d far = tip.Position + stretched.Position * 2.0f;
+        EXPECT_LT((far - root).Magnitude(), 1.0e-4f);
+        EXPECT_NEAR(stretched.Scale.Z, (root - tip.Position).Magnitude(), 1.0e-4f);
+    }
 }

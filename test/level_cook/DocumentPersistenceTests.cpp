@@ -214,7 +214,7 @@ namespace
     {
         for (std::string_view key : { "name", "brush", "baked_brush", "volume" })
             EXPECT_TRUE(IsEditorOnlyComponent(key)) << key;
-        for (std::string_view key : { "Transform", "Nav Link", "player_start", "unknown" })
+        for (std::string_view key : { "Transform", "Nav Link", "ArrivalPoint", "unknown" })
             EXPECT_FALSE(IsEditorOnlyComponent(key)) << key;
     }
 

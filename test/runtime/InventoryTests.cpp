@@ -612,6 +612,9 @@ TEST_F(InventoryTest, ALayerAboveMayWithholdARequestedMoveButNotAForcedOne)
               InventoryRefusal::Withheld);
     EXPECT_EQ(inventory.Transfer(cursed, chest, 0, ItemChangeClass::Forced).Refusal, InventoryRefusal::None);
     EXPECT_EQ(Held(chest), std::vector{ cursed });
+    EXPECT_EQ(inventory.Remove(cursed, 0).Refusal, InventoryRefusal::Withheld);
+    EXPECT_EQ(inventory.Remove(cursed, 2, ItemChangeClass::Forced).Refusal, InventoryRefusal::None);
+    EXPECT_EQ(Entities().TryGet<ItemEntry>(cursed)->Count, 5u);
 }
 
 TEST_F(InventoryTest, AStackOfEntriesWithStateOfTheirOwnIsRefused)
@@ -960,6 +963,34 @@ TEST_F(InventoryVocabularyTest, TheVerbsChangeWhatTheCountSays)
     EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Give, { { "into", wardrobe } }, { Definition("asset://items/arrow.sdata"), Count(1) }),
               VerbAdmission::Refused);
     EXPECT_EQ(LastAnswer(), "refused: not_accepted") << "the reason by name, not number";
+}
+
+TEST_F(InventoryVocabularyTest, ARemoveTakesUnitsOutOfTheWorldAndAnEmptiedEntryGoes)
+{
+    const AuthoredValue arrows = Item("asset://items/arrow.sdata");
+    ASSERT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Give, { { "into", Hero } }, { Definition("asset://items/arrow.sdata"), Count(10) }),
+              VerbAdmission::Accepted);
+    const EntityId entry = Held(Hero)[0];
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Remove, { { "entry", entry } }, { Count(3) }),
+              VerbAdmission::Accepted);
+    EXPECT_EQ(CountIn(Hero, arrows), 7);
+
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Remove, { { "entry", entry } }, { Count(99) }),
+              VerbAdmission::Accepted)
+        << "more than is held removes all of it";
+    EXPECT_EQ(CountIn(Hero, arrows), 0);
+    RunInventoryPass(Entities());
+    EXPECT_FALSE(Entities().IsAlive(entry)) << "the emptied entry goes at the inventory pass";
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Remove, { { "entry", entry } }),
+              VerbAdmission::UnresolvedReference)
+        << "an entry that is gone is not there to name";
+
+    ASSERT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Give, { { "into", Hero } }, { Definition("asset://items/arrow.sdata"), Count(4) }),
+              VerbAdmission::Accepted);
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Remove, { { "entry", Held(Hero)[0] } }),
+              VerbAdmission::Accepted)
+        << "no count removes all of it";
+    EXPECT_EQ(CountIn(Hero, arrows), 0);
 }
 
 TEST_F(InventoryVocabularyTest, AGiveRefusesAnItemNobodyDeclaredAndCannotAuthorACountBelowOne)

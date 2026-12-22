@@ -1,0 +1,59 @@
+{
+    "type": "options.catalog",
+    "version": 1,
+    "data": {
+        "sections": [
+            {
+                "key": "audio",
+                "label": "Audio",
+                "rows": [
+                    { "label": "Master Volume", "cvar": "audio.volume", "control": "range" },
+                    { "label": "Mute When Unfocused", "cvar": "audio.mute_unfocused", "control": "toggle" }
+                ]
+            },
+            {
+                "key": "display",
+                "label": "Display",
+                "rows": [
+                    {
+                        "label": "Display Mode", "cvar": "window.mode", "control": "choice",
+                        "choices": [
+                            { "label": "Windowed", "value": "windowed" },
+                            { "label": "Borderless", "value": "borderless" },
+                            { "label": "Fullscreen", "value": "fullscreen" }
+                        ]
+                    },
+                    {
+                        "label": "Frame Rate Cap", "cvar": "r.target_fps", "control": "choice",
+                        "choices": [
+                            { "label": "Unlimited", "value": "0" },
+                            { "label": "30", "value": "30" },
+                            { "label": "60", "value": "60" },
+                            { "label": "90", "value": "90" },
+                            { "label": "120", "value": "120" },
+                            { "label": "144", "value": "144" },
+                            { "label": "240", "value": "240" }
+                        ]
+                    }
+                ]
+            },
+            {
+                "key": "controls",
+                "label": "Controls",
+                "rows": [
+                    {
+                        "label": "Look Sensitivity", "cvar": "input.look_sensitivity", "control": "range",
+                        "min": 0.25, "max": 3.0
+                    }
+                ]
+            },
+            {
+                "key": "accessibility",
+                "label": "Accessibility",
+                "rows": [
+                    { "label": "Reduced Flashing", "cvar": "render.reduced_flashing", "control": "toggle" }
+                ]
+            }
+        ]
+    }
+}

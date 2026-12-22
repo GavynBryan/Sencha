@@ -5,10 +5,11 @@
 #include <gtest/gtest.h>
 
 #include "../support/LinkedZonesFixture.h"
-#include "OrbitCameraSystem.h"
+#include <pawn/OrbitCameraSystem.h>
 
 #include <app/GameContexts.h>
 #include <camera/CameraRightingState.h>
+#include <core/logging/LoggingProvider.h>
 #include <components/ActiveCameraService.h>
 #include <components/CameraComponent.h>
 #include <core/config/EngineConfig.h>
@@ -25,6 +26,8 @@
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
+#include <world/transform/PresentationLeans.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 
 #include <cmath>
@@ -179,10 +182,20 @@ namespace
             SetFrameRelocationsTicksRun(world, ++Ticks);
         }
 
+        // As the top of the engine's Update phase does: the body leans while its camera rights itself.
+        void RightBody(double alpha)
+        {
+            World& world = Entities();
+            AdvancePresentationLeans(
+                world, { .DeltaSeconds = kDt, .Alpha = alpha, .SimulationSeconds = Clock(alpha).Seconds() },
+                world.GetResource<CameraRightingState>().Settings.Seconds, Logging.GetLogger<PresentationLeans>());
+        }
+
         // A frame `alpha` into the last tick, as the orbit system places it; the frame's record ends with it.
         Transform3f Draw(double alpha)
         {
             World& world = Entities();
+            RightBody(alpha);
             FollowRelocations(Orbit, world, Body);
             const SpringArmEnd end = Arm.Extend(PhysicsQueries(EmptyPhysics), ActiveLinksOf(world), nullptr,
                                                 OrbitReach(world, Orbit, Righting, Body, Camera, Clock(alpha)), kDt);
@@ -226,6 +239,7 @@ namespace
             ASSERT_EQ(Serial(), 1u);
         }
 
+        LoggingProvider Logging;
         LinkedZones Zones;
         StoragePartitionSet Partitions;
         EntityId Body;
@@ -281,6 +295,7 @@ namespace
         Transform3f DrawBySystem(double alpha)
         {
             World& world = Entities();
+            RightBody(alpha);
             FixedSimulationLoop& clock = Runtime.GetSimulationClock();
             while (clock.GetTickIndex() < Ticks)
                 clock.EndFixedTick();

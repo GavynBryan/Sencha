@@ -38,24 +38,28 @@ are a game's decisions, made in the game's systems.
 There is no rig, no mode, no follow system: those were one game's camera
 written into engine vocabulary, and they are gone.
 
-## Camera policy is game code
+## Camera policy is the game's choice
 
-Three templates, three policies, none of them shared:
+The engine ships three cameras in the pawn kit (`docs/gameplay/pawn-kit.md`). A game
+registers the one it wants, or none and writes its own:
 
-**First person** (`templates/fps/src/PawnCameraSystem.cpp`). The pawn prefab
+**First person** (`FirstPersonCameraSystem`, `pawn/FirstPersonCameraSystem.h`). The pawn prefab
 places a camera as a child of the body. When the local control subject changes,
 the system finds that child, makes it active, and gives it
 `CameraExclusion{body}` and `CameraSubject{body}`. Each frame it writes the child's local pitch from the
 body's `LookOrientation` plus whatever look input has accumulated since the
 last tick; yaw and position come through the transform hierarchy from the body,
-which `AimFacing` already turns. The camera is part of the body's authored
+which `AimFacing` already turns. A crouching body's eye is drawn at its
+`CharacterCrouch` height, and a body in a seat leans with what it sits in. While
+the body is still drawn before a crossing that tilts it, or, seated, before any
+crossing of it or its seat, the camera keeps the pose it went in with. The camera is part of the body's authored
 content, so it travels with the prefab.
 
-**Orbit** (`templates/platformer/src/OrbitCameraSystem.cpp`). The game makes
+**Orbit** (`OrbitCameraSystem`, `pawn/OrbitCameraSystem.h`). The game makes
 its own camera entity in the persistent partition and places it every frame at
-a fixed boom behind a pivot above the driven body. The look action turns the
+a fixed boom behind a pivot above the driven body. The look action (`LookInputBinding`) turns the
 orbit and only the orbit; the body does not aim. Its camera's `CameraSubject`
-is the body, so effects for that player reach the boom. Steering reads the orbit's yaw
+is the body, so effects for that player reach the boom. `OrbitSteeringSystem` reads the orbit's yaw
 back out of one resource, so the two agree.
 
 The boom is a spring arm (`docs/spatial/spring-arm.md`) with a small ball at its
@@ -78,12 +82,11 @@ around it. The continuation presumes a view drawn through the aperture (`docs/zo
 "Cameras"); without one the camera shows the recess wall for up to a boom's
 length after a crossing.
 
-**Fixed** (`templates/horror/src/FixedCameraSystem.cpp`). The level authors the
+**Authored** (`AuthoredCameraSystem`, `pawn/AuthoredCameraSystem.h`). The level authors the
 camera. When the play zone attaches, `FirstAuthoredCamera` on that partition
 becomes active; when it detaches, nothing is. Nothing follows anybody. Cutting
 between several authored cameras as the player crosses a threshold is the
-obvious next step and deliberately absent: it wants a trigger mechanism the
-engine does not have.
+obvious next step and deliberately absent.
 
 ## Writing one
 
@@ -241,9 +244,14 @@ where the pose was on the body. A frame queues the crossings made since the last
 (`QueueCrossing`) and then asks once for the lean to draw (`Ease`), by the time and the serial the
 body is drawn after. A crossing waits until the body is drawn past it, and the lean is eased from
 the last one passed. `ViewRighting` is what a camera adds: which camera and rig to follow, when to
-start over, where the view was last placed on the rig, and what each crossing was. The queue has no
-limit of its own: a frame adds only the crossings the rig made since the last one drawn, and leaves
-only those it is not drawn past yet.
+start over, where the view was last placed on the rig, and what each crossing was. A queue holds 4
+crossings (`LeanFollower::kMostCrossings`), the one eased and those waiting. One the rig is drawn past
+takes the place of all before it, so any number made in one frame fits, and at most one tick's is ever
+waiting. The exception is a camera under a part with a transform history of its own that joined the
+body after it had crossed links: the part's serial is behind, so the crossings wait. A view that runs
+out of room stands where it is placed. It is counted (`ViewRighting::Refused`), and for the presented
+camera logged once when a run of such frames starts and once when it ends
+(`CameraRightingState::ReportRefusals`).
 
 - **Whose view.** A camera that hangs from what crosses is followed by the World resource
   `CameraRightingState`, from where the camera is drawn; its rig is the top of its chain of
@@ -301,19 +309,25 @@ A world with no link costs one resource lookup a frame for each view followed. O
 cost is a few pose reads and component lookups for the active camera, and for an orbit's boom.
 
 A camera system that writes its own pitch from a `LookOrientation` should hold it while
-`IsDrawnBeforeTiltingCrossing` (`world/transform/TransformHistory.h`) is true: the crossing
+`IsDrawnBeforeTiltingCrossing` (`world/transform/PresentationPose.h`) is true: the crossing
 turns the look on the tick, and the body is drawn on the near side until the moment in that
 tick it crossed. The first-person templates do, at the cost of a lookup a frame. A game
 camera that leaves the hold out has its pitch pop for a frame or two around the crossing,
 and nothing worse: the lean is taken off wherever the camera is placed once the body is
 drawn past.
 
-The body of a character someone else sees is not righted (`docs/deferred.md`, "Righting a drawn
-body").
+The body rights itself too, for the same time (`docs/gameplay/relocation.md`, "Righting a body"). A
+view is put on its body where that is placed (`PlacedPoseOf`), not where it is drawn leaning, so it
+leans once, by its own lean. The eye comes upright in a straight line and the drawn head on an arc,
+so half way through a quarter turn the eye is about 0.2 m inside the head. A first-person camera
+leaves out its own body, so only its shadow and what is seen of it through a link could show that.
+
+The body of a character another machine moves is not righted here (`docs/deferred.md`, "Righting a
+mirrored body").
 
 #### On a boom
 
-The platformer's orbit camera (`OrbitCameraSystem`) keeps a `ViewRighting` for its boom. The
+The orbit camera (`OrbitCameraSystem`) keeps a `ViewRighting` for its boom. The
 view it puts on the body is the boom before links: placed at the pivot, turned to the drawn
 aim. The lean then moves the pivot to where the link carried it and turns the boom, so the
 first picture past the plane is the one carried through. It is applied before the boom is
@@ -385,8 +399,9 @@ it, unless it carries `InheritsPresentationOffset`
 camera's offset into its `PresentationOffset`, and presentation propagation
 composes a child that inherits it from the moved view rather than from the
 camera: a held weapon or a pair of arms stays where the picture is, through a
-recoil, a footfall or a lean, and anything mounted on it follows. Simulation
-propagation never applies the offset. `PresentationPoseOf` composes the same
+recoil, a footfall or a lean, and anything mounted on it follows. The offset
+is measured from the camera as it is drawn, leaning with its body. Simulation
+propagation never applies it. `PresentationPoseOf` composes the same
 offset, the one written when the last frame was published. A camera that stops
 being presented carries an identity offset. Because aiming reads the unshaken camera, a reticle at
 the centre of the screen misreports the aim during a shake; one that follows it
@@ -426,7 +441,7 @@ The snapshot is a copy, and publishing it writes nothing the simulation's side
 of the frame reads. `WorldTransform` is still written by presentation
 propagation during extraction, as before, so audio and gameplay see exactly what
 they saw before it existed. Where an entity is drawn comes from
-`PresentationPoseOf` (`world/transform/TransformHistory.h`), which composes it
+`PresentationPoseOf` (`world/transform/PresentationPose.h`), which composes it
 from the same inputs propagation will and is right at any point after the ticks.
 Joint attachments are the exception: they are placed during extraction, so an
 overlay that follows one reads its pose from the frame before. An overlay that

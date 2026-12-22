@@ -1,18 +1,16 @@
 #include <gtest/gtest.h>
 
+#include "ShippedUiContent.h"
 #include "authoring/UiPreviewModel.h"
 #include "authoring/UiPreviewSession.h"
 #include "presenters/RowControls.h"
 #include "resources/EditorResources.h"
 
-#include <app/OptionsPage.h>
-#include <assets/runtime/RuntimeAssets.h>
-#include <core/assets/AssetRegistry.h>
+#include <app/OptionsScreen.h>
+#include <app/PauseMenuModel.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
-#include <core/logging/LoggingProvider.h>
 #include <ui/UiService.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <filesystem>
 #include <random>
@@ -47,6 +45,8 @@ UiPreviewModel Sample()
     UiRow choice{ "Mode", "Windowed", "", true };
     choice.Control = RowControls::Choice;
     choice.Choices = { "Windowed", "Fullscreen" };
+    choice.Key = "window.mode";
+    choice.Group = "display";
     UiRow text{ "Name", "crate", "asset", false };
     m.Rows = { { "rows", { range, choice, text } } };
     m.Actions = { "activate", "close" };
@@ -54,35 +54,6 @@ UiPreviewModel Sample()
 }
 
 std::string Canonical(const UiPreviewModel& m) { return JsonStringify(m.ToJson(), true); }
-
-// The shipped content, from the tree, cooked as committed.
-class ShippedContent
-{
-public:
-    ShippedContent()
-        : Assets(Logging, Serializers, RuntimeAssets::ReferenceOnly{})
-    {
-        Mount(std::string(SENCHA_REPO_ROOT) + "/engine/assets");
-        Mount(EditorUiDirectory().string());
-        Ui = std::make_unique<UiService>(Logging, Assets.Assets, Assets.UiPackages,
-                                         Assets.Fonts, nullptr, nullptr);
-    }
-    ~ShippedContent() { Ui->Shutdown(); }
-    UiService& Service() { return *Ui; }
-
-private:
-    void Mount(const std::string& root)
-    {
-        ScanAssetsDirectory(root, Assets.Registry, Assets.Assets.Kinds());
-        ScanAssetsDirectory(root + "/.cooked", Assets.Registry, Assets.Assets.Kinds());
-        RegisterCookedAssets(root, Assets.Registry);
-    }
-
-    LoggingProvider Logging;
-    ComponentSerializerRegistry Serializers;
-    RuntimeAssets Assets;
-    std::unique_ptr<UiService> Ui;
-};
 } // namespace
 
 TEST(UiPreviewModel, RoundTripsThroughJsonWithEveryValueKind)
@@ -145,31 +116,37 @@ TEST(UiPreviewModel, ARowsControlIsWhateverNameItsDocumentUses)
     EXPECT_EQ(model->Rows.front().Items.front().Control, "dial") << "a game's own control is passed through as named";
 }
 
-TEST(UiPreviewModel, TheOptionsSidecarDeclaresWhatTheOptionsPageDeclares)
+TEST(UiPreviewModel, TheShellsSidecarsDeclareWhatTheShellDeclares)
 {
-    // The drift guard, against the one host descriptor that is public.
-    std::string error;
-    const std::optional<UiPreviewModel> sidecar = UiPreviewModel::Load(
-        std::filesystem::path(SENCHA_REPO_ROOT) / "engine/assets/ui/options.preview.json", &error);
-    ASSERT_TRUE(sidecar.has_value()) << error;
+    const auto expectSame = [](const char* sidecarPath, const UiScreenDesc& host) {
+        SCOPED_TRACE(sidecarPath);
+        std::string error;
+        const std::optional<UiPreviewModel> sidecar =
+            UiPreviewModel::Load(std::filesystem::path(SENCHA_REPO_ROOT) / sidecarPath, &error);
+        ASSERT_TRUE(sidecar.has_value()) << error;
 
-    const UiScreenDesc host = OptionsPage{}.Describe("asset://ui/options.rml");
-    const UiScreenDesc previewed = sidecar->Describe("asset://ui/options.rml");
-    EXPECT_EQ(previewed.ModelName, host.ModelName);
-    EXPECT_EQ(previewed.Modal, host.Modal);
-    EXPECT_EQ(previewed.RowLists, host.RowLists);
-    EXPECT_EQ(previewed.Arrays, host.Arrays);
-    EXPECT_EQ(previewed.Actions, host.Actions);
-    ASSERT_EQ(previewed.Properties.size(), host.Properties.size());
-    for (std::size_t i = 0; i < host.Properties.size(); ++i)
-        EXPECT_EQ(previewed.Properties[i].Path, host.Properties[i].Path);
+        const UiScreenDesc previewed = sidecar->Describe(host.PackagePath);
+        EXPECT_EQ(previewed.ModelName, host.ModelName);
+        EXPECT_EQ(previewed.Modal, host.Modal);
+        EXPECT_EQ(previewed.RowLists, host.RowLists);
+        EXPECT_EQ(previewed.Arrays, host.Arrays);
+        EXPECT_EQ(previewed.Actions, host.Actions);
+        ASSERT_EQ(previewed.Properties.size(), host.Properties.size());
+        for (std::size_t i = 0; i < host.Properties.size(); ++i)
+        {
+            EXPECT_EQ(previewed.Properties[i].Path, host.Properties[i].Path);
+            EXPECT_EQ(previewed.Properties[i].Editable, host.Properties[i].Editable);
+        }
+    };
+    expectSame("engine/assets/ui/options.preview.json", DescribeOptionsScreen("asset://ui/options.rml"));
+    expectSame("engine/assets/ui/pause.preview.json", PauseMenuModel{}.Describe());
 }
 
 TEST(UiPreviewModel, EveryShippedDocumentOpensAgainstItsSidecarWithNothingMissing)
 {
     // Every shipped document with a sidecar, zero misses: the previewer shows each one
     // the way its host would, and the sidecar is a complete declaration.
-    ShippedContent content;
+    ShippedUiContent content({ EditorUiDirectory().string() });
     ASSERT_TRUE(content.Service().IsReady());
 
     struct Shipped { const char* Source; const char* Package; };

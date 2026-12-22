@@ -2,10 +2,16 @@
 
 #include <abilities/AbilityKit.h>
 #include <app/EngineSchedule.h>
+#include <controller/ControllerRegistration.h>
+#include <controller/LookOrientation.h>
 #include <core/config/EngineConfig.h>
+#include <core/logging/LogHistory.h>
+#include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <input/InputFrame.h>
+#include <input/InputRegistration.h>
 #include <movement/LocomotionMode.h>
+#include <movement/LocomotionSystem.h>
 #include <movement/MovementDefs.h>
 #include <assets/data/DataAssetCache.h>
 #include <movement/components/CharacterMovement.h>
@@ -14,8 +20,19 @@
 #include <movement/MovementIntent.h>
 #include <movement/MovementRegistration.h>
 #include <movement/MovementTags.h>
+#include <pawn/FirstPersonCameraSystem.h>
+#include <pawn/OrbitCameraSystem.h>
+#include <pawn/OrbitSteeringSystem.h>
+#include <pawn/PawnSteeringSystem.h>
 #include <physics/components/CharacterController.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <world/transform/TransformComponents.h>
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <typeinfo>
+#include <vector>
 
 namespace
 {
@@ -153,4 +170,137 @@ TEST(GameplayPipeline, OrdersInputModeResolveLocomotionJumpAndComposition)
     // Composition consumed the contribution channels, so the jump cannot
     // replay on the next tick.
     EXPECT_FALSE(contributions->HasUp);
+}
+
+namespace
+{
+// A game's rule over steered intent, as a stance that slows the walk is.
+struct TestSteeringRule
+{
+    static void Order(SystemOrder& order) { OrderSteeringRule(order); }
+    void FixedLogic(FixedLogicContext&) {}
+};
+
+int PlaceIn(const std::vector<ScheduleSystemTiming>& ran, const std::type_info& type)
+{
+    int place = 0;
+    for (const ScheduleSystemTiming& timing : ran)
+    {
+        if (std::string_view(timing.Phase) != "FixedLogic")
+            continue;
+        if (std::string_view(timing.System) == type.name())
+            return place;
+        ++place;
+    }
+    return -1;
+}
+} // namespace
+
+TEST(GameplayPipeline, ASteeringRuleRunsAfterSteeringAndBeforeMovement)
+{
+    GameplayScheduleHarness harness;
+    LoggingProvider logging;
+    RegisterInputSystems(harness.Schedule, harness.DataAssets, logging);
+    RegisterControllerSystems(harness.Schedule);
+    RegisterAbilityKitSystems(harness.Schedule);
+    RegisterMovementSystems(harness.Schedule, harness.DataAssets);
+    // Registered before the steering it follows: the order is declared, not registered.
+    harness.Schedule.Register<TestSteeringRule>();
+    harness.Schedule.Register<PawnSteeringSystem>();
+    harness.Schedule.Init();
+    harness.Schedule.SetTimingEnabled(true);
+
+    FixedLogicContext context{
+        .Config = harness.Config,
+        .Runtime = harness.Runtime,
+        .Time = FixedSimTime{ .DeltaSeconds = 0.10, .TickIndex = 1 },
+        .Entities = harness.WorldState,
+        .Partitions = harness.ActivePartitions,
+    };
+    harness.Schedule.RunFixedLogic(context);
+
+    const std::vector<ScheduleSystemTiming> ran = harness.Schedule.CollectTimings();
+    const int steering = PlaceIn(ran, typeid(PawnSteeringSystem));
+    const int rule = PlaceIn(ran, typeid(TestSteeringRule));
+    const int locomotion = PlaceIn(ran, typeid(LocomotionSystem));
+    ASSERT_GE(steering, 0);
+    ASSERT_GE(rule, 0);
+    ASSERT_GE(locomotion, 0);
+    EXPECT_LT(steering, rule);
+    EXPECT_LT(rule, locomotion);
+}
+
+namespace
+{
+// A controlled body to steer, and a log to hear the steering through.
+struct UnboundSteeringRun
+{
+    UnboundSteeringRun()
+    {
+        World& world = Harness.WorldState;
+        if (!world.IsRegistered<LookOrientation>())
+            world.RegisterComponent<LookOrientation>();
+        if (!world.IsRegistered<LocalTransform>())
+            world.RegisterComponent<LocalTransform>();
+        Pawn = SpawnControlledPawn(Harness.WorldState);
+        Harness.WorldState.AddComponent<LookOrientation>(Pawn, {});
+        Harness.WorldState.AddComponent<LocalTransform>(Pawn, LocalTransform{});
+        Harness.WorldState.SetResource(OrbitCameraState{});
+        RegisterInputSystems(Harness.Schedule, Harness.DataAssets, Logging);
+        RegisterControllerSystems(Harness.Schedule);
+        RegisterAbilityKitSystems(Harness.Schedule);
+        RegisterMovementSystems(Harness.Schedule, Harness.DataAssets);
+    }
+
+    [[nodiscard]] int WarningsAfterTicks(int ticks)
+    {
+        Harness.Schedule.Init();
+        for (int tick = 1; tick <= ticks; ++tick)
+        {
+            FixedLogicContext context{
+                .Config = Harness.Config,
+                .Runtime = Harness.Runtime,
+                .Time = FixedSimTime{ .DeltaSeconds = 0.10, .TickIndex = static_cast<std::uint64_t>(tick) },
+                .Entities = Harness.WorldState,
+                .Partitions = Harness.ActivePartitions,
+            };
+            Harness.Schedule.RunFixedLogic(context);
+        }
+        int warnings = 0;
+        for (const LogHistory::Entry& entry : History.Since(0))
+            warnings += entry.Level == LogLevel::Warning
+                && entry.Message.find("MovementInputBinding") != std::string::npos;
+        return warnings;
+    }
+
+    GameplayScheduleHarness Harness;
+    LoggingProvider Logging;
+    LogHistory& History = Logging.AddSink<LogHistory>();
+    EntityId Pawn;
+};
+} // namespace
+
+TEST(GameplayPipeline, FirstPersonSteeringWithNoBindingWarnsOnce)
+{
+    UnboundSteeringRun run;
+    RegisterPawnSteering(run.Harness.Schedule, run.Logging.GetLogger<PawnSteeringSystem>());
+
+    EXPECT_EQ(run.WarningsAfterTicks(3), 1);
+}
+
+TEST(GameplayPipeline, OrbitSteeringWithNoBindingWarnsOnce)
+{
+    UnboundSteeringRun run;
+    RegisterOrbitSteering(run.Harness.Schedule, run.Logging.GetLogger<OrbitSteeringSystem>());
+
+    EXPECT_EQ(run.WarningsAfterTicks(3), 1);
+}
+
+TEST(GameplayPipelineDeath, AFirstPersonCameraWithoutTheLookFollowStopsAtStartup)
+{
+    GTEST_FLAG_SET(death_test_style, "threadsafe");
+    EngineSchedule schedule;
+    schedule.Register<FirstPersonCameraSystem>();
+
+    EXPECT_DEATH(schedule.Init(), "LocalLookFollowSystem.*not registered");
 }

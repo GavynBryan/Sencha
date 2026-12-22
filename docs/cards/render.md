@@ -5,7 +5,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: presentation.
 ## 1. Frame phases
 
 - `Update` (FrameUpdate lane): `RunFrameUpdate` (`engine/src/app/EngineFramePhases.cpp:845`) runs `MeshOverrideSystem` (`engine/src/app/Engine.cpp:181`) when a window is presented.
-- `ExtractRender`: `RunExtractRender` (`engine/src/app/EngineFramePhases.cpp:1151`) reaches `DefaultRenderPipeline::ExtractRender` (`engine/src/app/DefaultRenderPipeline.cpp:211`), which runs the extractors in `engine/include/render/extract/`.
+- `ExtractRender`: `RunExtractRender` (`engine/src/app/PresentationPhase.cpp:37`) reaches `DefaultRenderPipeline::ExtractRender` (`engine/src/app/DefaultRenderPipeline.cpp:211`), which runs the extractors in `engine/include/render/extract/`.
 - `Render`: render features and passes record through `DrawFrameScheduled` (`engine/src/app/EngineFramePhases.cpp:1178`), owned by graphics.
 
 ## 2. Inputs

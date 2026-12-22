@@ -114,7 +114,7 @@ entries whose behavior, lifetime, or authority semantics are unspecified.
 | [PersistentEntityIndex](../../engine/include/world/identity/PersistentEntityIndex.h), [identity types](../../engine/include/core/identity/Id.h) | Authored persistent identity resolves to generational `EntityId`. Runtime and current Kyusu document construction install the index; do not infer editor absence from older comments in its header. |
 | [UiPackage](../../engine/include/assets/ui/UiPackage.h), [UiPreviewModel](../../editor/shoji/src/authoring/UiPreviewModel.h) | The package contains presentation resources; `.preview.json` contains sample model declarations/values. Neither is a runtime behavior asset. |
 | [AnimationClip](../../engine/include/anim/AnimationClip.h), [playback](../../engine/src/anim/AnimationClipPlaybackSystem.cpp), [PhysicsWorld](../../engine/include/physics/PhysicsWorld.h) | Animation advances on fixed logic but has no marker representation. Physics has trigger-body flags, but its inspected public interface has no ready overlap-event stream. A small relay is the bounded second producer. |
-| [ConsoleTypes](../../engine/include/core/console/ConsoleTypes.h), [OptionsPage](../../engine/src/app/OptionsPage.cpp), [player setting registration](../../engine/src/app/EngineConsoleBuiltins.cpp) | CVars have types, ranges, choices, validation and read/write policy. Options adds curated presentation metadata; display-mode choices currently live in a validator closure rather than `EnumValues`. |
+| [ConsoleTypes](../../engine/include/core/console/ConsoleTypes.h), [OptionsModel](../../engine/src/app/OptionsModel.cpp), [player setting registration](../../engine/src/app/EngineConsoleBuiltins.cpp) | CVars have types, ranges, choices, validation and read/write policy. Options adds curated presentation metadata; display-mode choices currently live in a validator closure rather than `EnumValues`. |
 | [AbilityKit registration](../../engine/src/abilities/AbilityKit.cpp) | Current registries, activation requests, and schedule ordering expose gameplay requirements. They are prototype architecture and impose no compatibility requirement on this plan. |
 
 Architecture context is in [authored UI](../ui/architecture.md),
@@ -690,7 +690,7 @@ engine subtype implementations there for convenience.
 | Modules/editors | Runtime hook ordering/failure, metadata-only World, no GetEngine dependency, multiple documents, documents created before module install, module-owned callable destruction before unload |
 | Performance | Repeated dispatch uses IDs/indexed mappings, no JSON/schema/name work; bounded queue work; no successful no-argument invocation allocation after setup; typed dynamic payload costs recorded |
 
-Use existing `UiModelTests`, `UiHotReloadTests`, `OptionsPageTests`,
+Use existing `UiModelTests`, `UiHotReloadTests`, `OptionsModelTests`,
 `ModuleVocabularyTests`, `GameModuleLoaderTests`, `DataAssetTests`,
 `InputActionResolveTests`, and `EngineScheduleTests` as relevant precedents and
 regression suites. Add focused new files by owning mechanism, not one large
