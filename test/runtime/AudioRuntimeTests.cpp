@@ -491,6 +491,30 @@ TEST(AudioSystemSweep, LoopRestartsAcrossDormancyAndOneShotDoesNot)
     EXPECT_FALSE(content.Audio.IsPlaying(shot->Voice));
 }
 
+TEST(AudioSystemSweep, ALoopTurnedOffPlaysItsEnd)
+{
+    SoundTestContent content;
+    if (!content.Audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    World world;
+    SetupAudioWorld(world, content);
+    const EntityId fan = world.CreateEntity();
+    world.AddComponent(fan, AudioSourceComponent{ .Sound = content.AddRifle("", 0.5f), .Looping = true });
+
+    AudioSystem system;
+    system.Update(&content.Audio, world, ActivePartitions());
+    const VoiceId voice = world.TryGet<AudioSourceComponent>(fan)->Voice;
+    ASSERT_TRUE(content.Audio.IsPlaying(voice));
+    world.TryGet<AudioSourceComponent>(fan)->PlayOnActive = false;
+    system.Update(&content.Audio, world, ActivePartitions());
+    EXPECT_TRUE(content.Audio.IsPlaying(voice)) << "its end is still to come";
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (content.Audio.IsPlaying(voice) && std::chrono::steady_clock::now() < deadline)
+        system.Update(&content.Audio, world, ActivePartitions());
+    EXPECT_FALSE(content.Audio.IsPlaying(voice));
+}
+
 TEST(AudioSystemSweep, NoServiceAndPlayOnActiveOffAreSilent)
 {
     SoundTestContent content;

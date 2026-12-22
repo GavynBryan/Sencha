@@ -29,7 +29,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: presentation.
 
 - A loop restarts across dormancy and a one-shot does not: `AudioSystemSweep.LoopRestartsAcrossDormancyAndOneShotDoesNot` (`test/runtime/AudioRuntimeTests.cpp`).
 - Removal stops the voice and releases the sound: `AudioSourceLifetime.RemoveStopsTheVoiceAndLetsGoOfTheSound` (`test/runtime/AudioRuntimeTests.cpp`).
-- A loop let go plays its end clip: `AudioVerbs.LettingGoOfALoopLeavesItsEndPlaying` (`test/runtime/SoundPlayerTests.cpp`).
+- A loop let go plays its end clip: `AudioVerbs.LettingGoOfALoopPlaysItsEndAndThenMakesRoom` (`test/runtime/SoundPlayerTests.cpp`).
 - A sound is captioned while it is in reach: `CaptionSystemScene.ASoundIsCaptionedWhileItIsInReach` (`test/runtime/CaptionSystemTests.cpp`).
 - Disabled playback opens no device: `AudioService.PlaybackDisabledOpensNoDevice` (`test/runtime/AudioRuntimeTests.cpp`).
 - Priority-then-recency trim is deterministic: `CaptionPolicy.PriorityThenRecencyTrimIsDeterministic` (`test/runtime/CaptionRuntimeTests.cpp`).

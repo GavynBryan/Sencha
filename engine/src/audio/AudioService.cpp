@@ -85,7 +85,8 @@ struct AudioService::State
     [[nodiscard]] float GainIfHeard(const PlayingSound& sound) const
     {
         const AudioBus& bus = Buses[sound.Bus];
-        return bus.Muted || sound.Paused ? 0.0f : FiniteOr(sound.Gain * bus.Volume * MasterVolume, 0.0f);
+        // At pitch 0 the mixer keeps it silent, so it must not take the place of one that is heard.
+        return bus.Muted || sound.Paused || !(sound.Pitch > 0.0f) ? 0.0f : FiniteOr(sound.Gain * bus.Volume * MasterVolume, 0.0f);
     }
 
     [[nodiscard]] VoiceSettings SettingsFor(const PlayingSound& sound) const

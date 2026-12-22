@@ -240,6 +240,10 @@ TEST(CaptionSystemScene, ASoundIsCaptionedWhileItIsInReach)
     world.AddComponent(entity, WorldTransform{ .Value = Transform3f::Identity() });
     world.AddComponent(entity, AudioSourceComponent{ .Sound = sound, .Looping = true });
     world.AddComponent(entity, WorldCC("cc.drip"));
+    const EntityId turnedOff = world.CreateEntity();
+    world.AddComponent(turnedOff, WorldTransform{ .Value = Transform3f::Identity() });
+    world.AddComponent(turnedOff, AudioSourceComponent{ .Sound = sound, .Looping = true });
+    world.AddComponent(turnedOff, WorldCC("cc.fan"));
 
     AudioSystem audioSystem;
     CaptionSystem captionSystem;
@@ -256,8 +260,9 @@ TEST(CaptionSystemScene, ASoundIsCaptionedWhileItIsInReach)
     listenFrom(100.0f);
     EXPECT_EQ(captions.ActiveCount(), 0u);
     audio.SetMasterVolume(0.0f);
+    world.TryGet<AudioSourceComponent>(turnedOff)->PlayOnActive = false;
     listenFrom(5.0f);
-    EXPECT_EQ(captions.ActiveCount(), 1u) << "turned right down, it is still captioned";
+    EXPECT_EQ(captions.ActiveCount(), 1u) << "turned right down it is still captioned, and one turned off is not";
     listenFrom(100.0f);
     EXPECT_EQ(captions.ActiveCount(), 0u) << "walked away from";
     listenFrom(5.0f);

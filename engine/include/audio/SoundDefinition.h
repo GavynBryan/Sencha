@@ -21,12 +21,12 @@ struct SENCHA_RECORD SoundVariation
 
     SENCHA_FIELD("start") SENCHA_LABEL("Start") SENCHA_TOOLTIP("Heard once first, and runs into the clip.")
     SENCHA_ASSET(Audio) SENCHA_OPTIONAL
-    std::string Start;
+    std::string Start{};
 
     SENCHA_FIELD("end") SENCHA_LABEL("End")
     SENCHA_TOOLTIP("Heard once after the clip, or as soon as a loop is let go. Without one, a loop fades out.")
     SENCHA_ASSET(Audio) SENCHA_OPTIONAL
-    std::string End;
+    std::string End{};
 
     SENCHA_FIELD("weight") SENCHA_LABEL("Weight")
     SENCHA_TOOLTIP("How often it is picked, next to the others. Two is twice as often as one.")
