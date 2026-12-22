@@ -2,6 +2,7 @@
 // it and eases upright: docs/gameplay/camera.md, "Righting".
 
 #include "../support/AimThroughLink.h"
+#include "../support/AngleBetween.h"
 #include "../support/LinkedZonesFixture.h"
 
 #include <camera/CameraRightingState.h>
@@ -29,6 +30,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <optional>
 #include <ostream>
@@ -135,7 +137,7 @@ struct Traveller
     std::uint32_t Serial() { return RelocationSerialOf(std::as_const(Entities()), Pawn); }
     const LookOrientation& Look() { return *std::as_const(Entities()).TryGet<LookOrientation>(Pawn); }
     CameraEffectClock Clock(double alpha) const { return { .Tick = Ticks, .Alpha = alpha, .TickSeconds = kDt }; }
-    ViewLean Lean() { return Righting().LeanFor(Camera); }
+    PoseLean Lean() { return Righting().LeanFor(Camera); }
 
     // Moves the body along by a tick; `cross` judges and commits its crossing.
     template <typename Cross>
@@ -234,12 +236,6 @@ struct Traveller
     std::uint64_t Ticks = 0;
 };
 
-float AngleBetween(const Quatf& a, const Quatf& b)
-{
-    const Quatf between = a.Conjugate() * b;
-    return 2.0f * std::atan2(Vec3d(between.X, between.Y, between.Z).Magnitude(), std::abs(between.W));
-}
-
 void ExpectSameView(const Transform3f& a, const Transform3f& b, float metres, float radians)
 {
     EXPECT_LT((a.Position - b.Position).Magnitude(), metres);
@@ -323,40 +319,6 @@ TEST(CameraRighting, AnUprightLinkDrawsTheSameBitsWithOrWithoutIt)
         }
 }
 
-TEST(CameraRighting, WhatIsLeftFallsWithoutOvershootAndEndsExactly)
-{
-    const ViewLean lean{ .Offset = Vec3d(0.5f, -0.7f, 0.2f),
-                         .Turn = Quatf::FromPitchYawRoll(0.2f, -0.4f, 2.9f) };
-    const Vec3d along = lean.Offset.Normalized();
-    const float whole = AngleBetween(lean.Turn, Quatf::Identity());
-    const ViewLean start = EaseLean(lean, 0.0, 0.3);
-    EXPECT_EQ(start.Offset, lean.Offset);
-    EXPECT_LT(AngleBetween(start.Turn, lean.Turn), 1e-3f);
-
-    float offsetLeft = lean.Offset.Magnitude();
-    float turnLeft = whole;
-    constexpr int kSteps = 100;
-    for (int step = 1; step < kSteps; ++step)
-    {
-        const ViewLean left = EaseLean(lean, 0.3 * step / kSteps, 0.3);
-        const float offset = left.Offset.Dot(along);
-        const float turn = AngleBetween(left.Turn, Quatf::Identity());
-        EXPECT_LT(offset, offsetLeft);
-        EXPECT_GT(offset, 0.0f);
-        EXPECT_NEAR(left.Offset.Magnitude(), offset, 1e-5f) << "in a straight line";
-        EXPECT_LT(turn, turnLeft + 1e-4f);
-        EXPECT_NEAR(turn / whole, offset / lean.Offset.Magnitude(), 2e-3f) << "on the same curve";
-        offsetLeft = offset;
-        turnLeft = turn;
-    }
-    // No speed at the end: the last hundredth covers almost nothing.
-    EXPECT_LT(offsetLeft, 5e-4f);
-    const ViewLean end = EaseLean(lean, 0.3, 0.3);
-    EXPECT_EQ(end.Offset, Vec3d::Zero());
-    EXPECT_EQ(end.Turn, Quatf::Identity());
-    EXPECT_EQ(EaseLean(lean, 0.0, 0.0).Turn, Quatf::Identity());
-}
-
 TEST(CameraRighting, TheCurveIsTheSameAtAnyFrameRate)
 {
     // It crosses in the seventh tick, so a slower frame first draws the crossing ticks after its own.
@@ -374,11 +336,11 @@ TEST(CameraRighting, TheCurveIsTheSameAtAnyFrameRate)
     };
     for (const std::uint64_t tick : { 12u, 18u, 24u })
     {
-        const ViewLean each = leanAt(1, 0.4, tick);
+        const PoseLean each = leanAt(1, 0.4, tick);
         ASSERT_FALSE(each.IsSettled());
         for (const int ticksPerFrame : { 2, 3, 6 })
         {
-            const ViewLean slow = leanAt(ticksPerFrame, 0.4, tick);
+            const PoseLean slow = leanAt(ticksPerFrame, 0.4, tick);
             EXPECT_LT(AngleBetween(slow.Turn, each.Turn), 2e-4f) << ticksPerFrame << " ticks a frame";
             EXPECT_LT((slow.Offset - each.Offset).Magnitude(), 1e-4f) << ticksPerFrame << " ticks a frame";
         }
@@ -403,7 +365,7 @@ TEST(CameraRighting, LookingAboutWhileItRightsMovesTheViewAsEver)
 
     traveller.Tick();
     (void)traveller.Draw(0.5);
-    const ViewLean before = traveller.Lean();
+    const PoseLean before = traveller.Lean();
     lookUp(0.2f);
     (void)traveller.Draw(0.5);
     EXPECT_LT(AngleBetween(traveller.Lean().Turn, before.Turn), 2e-4f) << "the lean is off the new aim";
@@ -415,7 +377,7 @@ TEST(CameraRighting, StoppedTimeHoldsIt)
     traveller.TickUntilCrossed();
     traveller.Tick();
     (void)traveller.Draw(0.5);
-    const ViewLean held = traveller.Lean();
+    const PoseLean held = traveller.Lean();
     ASSERT_FALSE(held.IsSettled());
     for (int frame = 0; frame < 100; ++frame)
         (void)traveller.Draw(0.5);
@@ -500,14 +462,14 @@ struct PlacedAlongside
     }
 
     // Follows the view, then draws the traveller's frame, which ends the frame's record of crossings.
-    ViewLean Frame(double alpha, EntityId rig)
+    PoseLean Frame(double alpha, EntityId rig)
     {
         Traveller.PitchCameraUnlessDrawnBeforeTiltingCrossing(alpha);
         const PresentationSample hanging = PresentationSampleOf(Traveller.Entities(), Traveller.Camera, alpha);
         Righting.Update(Traveller.Entities(),
                         { .Camera = Camera, .Rig = rig, .Pose = hanging.Pose, .Serial = hanging.Serial },
                         CameraRightingSettings{}.Seconds, Traveller.Clock(alpha));
-        const ViewLean lean = Righting.LeanFor(Camera);
+        const PoseLean lean = Righting.LeanFor(Camera);
         (void)Traveller.Draw(alpha);
         return lean;
     }
@@ -532,7 +494,7 @@ TEST(CameraRighting, AViewItsOwnSystemPlacesOnTheRigLeansAsOneHangingFromIt)
                 traveller.Tick();
                 for (const double alpha : { 0.15, 0.4, 0.65, 0.9 })
                 {
-                    const ViewLean lean = placed.Frame(alpha, traveller.Pawn);
+                    const PoseLean lean = placed.Frame(alpha, traveller.Pawn);
                     EXPECT_EQ(lean.Turn, traveller.Lean().Turn);
                     EXPECT_EQ(lean.Offset, traveller.Lean().Offset);
                     framesLeaning += lean.IsSettled() ? 0 : 1;
@@ -594,7 +556,7 @@ void ReconcileThrough(Traveller& traveller, const Transform3f& mapping)
 struct LeanSample
 {
     double Elapsed = 0.0;
-    ViewLean Lean;
+    PoseLean Lean;
 };
 
 constexpr float kQuarter = std::numbers::pi_v<float> / 2.0f;
@@ -761,6 +723,56 @@ TEST(CameraRighting, AnUprightCrossingNotMadeHereCarriesWhatIsLeftAcross)
     const PresentedView after = traveller.Draw(1.0);
     ASSERT_FALSE(traveller.Lean().IsSettled());
     ExpectSameView(after.Pose, turn * before.Pose, 2e-3f, 2e-3f);
+}
+
+// A client can be told of several crossings by one snapshot, and first draws its body past them all at once.
+TEST(CameraRighting, BothCrossingsToldOfInOneFrameAreCarried)
+{
+    const Quatf links[] = { Quatf::FromPitchYawRoll(1.2f, 0.4f, 0.0f), Quatf::FromPitchYawRoll(0.0f, 0.0f, -1.5f),
+                            Quatf::FromPitchYawRoll(-0.7f, 2.0f, 2.8f), Quatf::FromAxisAngle(Vec3d::Up(), 1.0f) };
+    for (std::size_t first = 0; first < std::size(links); ++first)
+        for (std::size_t second = 0; second < std::size(links); ++second)
+        {
+            SCOPED_TRACE(::testing::Message() << "link " << first << ", then link " << second);
+            const Transform3f mappings[] = { Transform3f{ Vec3d(3.0f, 0.0f, 1.0f), links[first], Vec3d::One() },
+                                             Transform3f{ Vec3d(-2.0f, 4.0f, 1.0f), links[second], Vec3d::One() } };
+            Traveller traveller(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+            traveller.Tick();
+            const PresentedView before = traveller.Draw(1.0);
+            for (const Transform3f& mapping : mappings)
+                ReconcileThrough(traveller, mapping);
+            CaptureWorldTransformHistory(traveller.Entities(), traveller.Partitions, false);
+            const PresentedView after = traveller.Draw(1.0);
+            ExpectSameView(after.Pose, mappings[1] * (mappings[0] * before.Pose), 2e-3f, 2e-3f);
+        }
+}
+
+// A snapshot can tell of one crossing in the same frame as a tick makes another.
+TEST(CameraRighting, ACrossingToldOfAndOneMadeInTheSameFrameAreCarried)
+{
+    const Transform3f told{ Vec3d(3.0f, 0.0f, 1.0f), Quatf::FromPitchYawRoll(1.2f, 0.4f, 0.0f), Vec3d::One() };
+    const Transform3f made{ Vec3d(-2.0f, 4.0f, 1.0f), Quatf::FromPitchYawRoll(-0.7f, 2.0f, 2.8f), Vec3d::One() };
+    for (const bool toldFirst : { true, false })
+    {
+        SCOPED_TRACE(toldFirst ? "told, then made" : "made, then told");
+        Traveller traveller(FloorToWall(), { 0.4f, -0.5f }, 900.0f);
+        traveller.Tick();
+        const PresentedView before = traveller.Draw(1.0);
+        if (toldFirst)
+            ReconcileThrough(traveller, told);
+        // Back by what the tick moves it, so it crosses where it was drawn.
+        traveller.Entities().TryGet<LocalTransform>(traveller.Pawn)->Value.Position -= traveller.Velocity * kDt;
+        traveller.TickThrough(made, 0.0f);
+        if (!toldFirst)
+        {
+            ReconcileThrough(traveller, told);
+            CaptureWorldTransformHistory(traveller.Entities(), traveller.Partitions, false);
+        }
+        const PresentedView after = traveller.Draw(0.0);
+        const Transform3f carried = toldFirst ? made * (told * before.Pose) : told * (made * before.Pose);
+        ASSERT_FALSE(traveller.Lean().IsSettled());
+        ExpectSameView(after.Pose, carried, 2e-3f, 2e-3f);
+    }
 }
 
 // A relocation outside a tick is carried by the next capture, so it is timed as if made at the start of the next tick.

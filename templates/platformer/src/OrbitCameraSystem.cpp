@@ -133,7 +133,7 @@ OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbi
                            .Serial = drawn.Serial,
                            .TurnDrawnLastFrame = righting.TurnDrawn },
                          RightingSecondsOf(world), now);
-    const ViewLean lean = righting.View.LeanFor(camera);
+    const PoseLean lean = righting.View.LeanFor(camera);
     const std::span<const ResolvedLink> links = ActiveLinksOf(world);
     if (lean.IsSettled())
     {
