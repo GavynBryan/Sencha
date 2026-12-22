@@ -9,7 +9,6 @@
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
 
-
 bool ShaderPairPipeline::Setup(const RendererServices& services, const ShaderPairPipelineConfig& config, Logger* log)
 {
     Teardown();
