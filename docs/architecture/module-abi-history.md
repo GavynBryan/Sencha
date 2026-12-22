@@ -3485,12 +3485,38 @@ Every push constant block fits the 128 bytes Vulkan guarantees. `graphics/vulkan
 
 ## v170
 
-The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
-`FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
-`CrossingAction` gains `CatchOnRim` and `ApertureSight` `CaughtByRim`, and `RoomOnRimSteeredFor`
-(`movement/CharacterRoom.h`) is new. No save, scene or cooked format changes.
+**Data types are annotated structs.** `SENCHA_DATA_TYPE(name, version)` on a struct gives it a schema, a compile step and a
+line in the generated registration; `RegisterGeneratedDataTypes` (`app/GeneratedRegistration.h`) is new and a game calls it
+from `OnRegisterDataAssetTypes`. `Game::OnUnregisterDataAssetTypes` is gone: the host takes back out whatever the
+register hook added. `SENCHA_STEP` is new, and `SENCHA_MIN`, `SENCHA_MAX`, `SENCHA_RANGE`, `SENCHA_UNITS`, `SENCHA_ASSET`,
+`SENCHA_DATA_ASSET`, `SENCHA_GAMEPLAY_TAG`, `SENCHA_OPTIONAL` and `SENCHA_INLINE` describe a data type's or record's members;
+the component codegen format is 5. `CameraShakeProfile`, `CameraEnvelope`, `PresentationSettingsLayer` and
+`DecisionProfile` are such types: `CompileCameraShakeProfile`, `ReadPresentationSettingsLayer`, `PresentationSettingsSchema`,
+`ReadDecisionProfile` and `MakeDecisionProfileFields` are gone for `ReadDataType`/`DataTypeSchema`
+(`assets/data/DataType.h`), and a decision plan's claim is a `DecisionClaim`. `DataSchemaRegistry::Register` refuses a schema whose record repeats a key. **Shell input.** `InputContextDefinition::IsShell` is
+`Shell`, an `InputShellContext`: the shell's Back is always live, its directions and Accept only while it has suspended
+play, and `PauseMenu::Navigate` drives the open menu with them. No save, scene, wire or cooked format changes.
 
 ## v171
+
+**Sounds have definitions.** `sound.definition` (`audio/SoundDefinition.h`) is a new data type, and `SoundPlayer`
+(`audio/SoundPlayer.h`) plays it. `AudioSourceComponent` names one in `sound`; `clip`, `bus` and `pan` are gone, and its scene
+key `clip` with them, so a level that places a sound must name a definition and be cooked again. `audio.play` and `audio.loop`
+take `sound`, `target` and `point` in place of `clip` and `bus`. `AudioSourceRuntime` holds the `SoundPlayer` and the captions.
+`BusName` is gone, and `AudioSystem::Update` takes the frame's blend and wall time. `PlayParams` gains `Replaces`. A full
+`StealOldest` bus gives up a silent sound first, and refuses one that starts at gain 0 when all of its sounds can be heard.
+`CaptionRuntime` gains `ReleaseCaption`. `CameraShakeFalloff` is now `DistanceFalloff` (`math/DistanceFalloff.h`), unchanged in saved files.
+`SplitMix64Unit` and a `std::hash` for `Handle` are new. Every cooked scene holding an `AudioSource` must be cooked again; no
+save or wire format changes.
+
+## v172
+
+The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
+`FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
+`CrossingAction` gains `CatchOnRim` and `ApertureSight` `CanCatchOnRim`, and `RoomOnRimSteeredFor`
+(`movement/CharacterRoom.h`) is new. No save, scene or cooked format changes.
+
+## v173
 
 `SpringArm` (`spatial/arm/SpringArm.h`) is new. `interact.use` reaches through one world link: `FindUseCandidate` takes
 the world and the local collision sets, `UseCandidate` gains `Through`, and `InteractUseOperations` and

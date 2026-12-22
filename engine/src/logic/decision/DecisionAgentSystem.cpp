@@ -561,9 +561,9 @@ struct DecisionAgents::State
 
     GameplayTagId ClaimTagOf(const World& world, OptionRuntime& option) const
     {
-        if (!option.ClaimTag.IsValid() && option.Plan != nullptr && !option.Plan->Claim.empty())
+        if (!option.ClaimTag.IsValid() && option.Plan != nullptr && !option.Plan->Claim.Tag.empty())
             if (const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>())
-                option.ClaimTag = tags->FindTag(option.Plan->Claim);
+                option.ClaimTag = tags->FindTag(option.Plan->Claim.Tag);
         return option.ClaimTag;
     }
 
@@ -585,7 +585,7 @@ struct DecisionAgents::State
 
     std::uint32_t ClaimCapacityFor(const World& world, const DecisionOptionPlan& plan)
     {
-        return ClaimCapacity(plan.ClaimCount, plan.ClaimShare, GroupSize(world));
+        return ClaimCapacity(plan.Claim.Count, plan.Claim.Share, GroupSize(world));
     }
 
     void ReleaseClaim(World& world, EntityId self, DecisionAgent& agent)

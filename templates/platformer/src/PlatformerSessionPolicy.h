@@ -21,8 +21,6 @@ struct SystemRegisterContext;
 // game module's OnRegisterDataAssetTypes hook.
 void RegisterPlatformerDataTypes(DataAssetTypeRegistry& types,
                                DataSchemaRegistry& schemas);
-void UnregisterPlatformerDataTypes(DataAssetTypeRegistry& types,
-                                 DataSchemaRegistry& schemas);
 
 //=============================================================================
 // PlatformerSessionPolicy

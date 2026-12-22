@@ -123,9 +123,9 @@ struct CaptionSettings
 struct ActiveCaption
 {
     CaptionId Id;
-    VoiceId Voice;            // invalid for timed captions
+    VoiceId Voice{};            // invalid for timed captions
     CaptionPayload Payload;
-    CaptionSource Source;
+    CaptionSource Source{};
     uint64_t Sequence = 0;
     float AgeSeconds = 0.0f;
     float DurationSeconds = 0.0f;  // resolved; 0 = voice-bound, no cap

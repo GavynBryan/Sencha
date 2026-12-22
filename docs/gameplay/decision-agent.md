@@ -73,9 +73,12 @@ at spawn.
 
 ## The profile
 
-`DecisionProfile` is plain data that a game embeds in its own profile asset.
-`ReadDecisionProfile` reads it, and `MakeDecisionProfileFields` gives the
-schema, letting the game add members to each option's record.
+`DecisionProfile` is a `SENCHA_RECORD` (`docs/gameplay/authored-api.md`, "Data
+types") that a game puts in its own data type with `SENCHA_INLINE`, so its keys
+sit at the top of the game's file. The options are the game's to declare: a game
+record inlines `DecisionOptionPlan` beside its own members, and the game's
+`Finish` hands each plan to `DecisionProfile::AddOption`, which refuses a second
+plan for the same option.
 
 ```json
 {

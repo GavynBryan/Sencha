@@ -222,13 +222,15 @@ still answers the key that opens its menu.
 `ui.` is reserved: an action set may redeclare one of these and only these, with
 a matching type and scope, which is how a game rebinds one. Any other `ui.` name
 fails the asset. A redeclaration keeps the engine's id, replaces the default
-binding rather than adding to it, and is compiled into the engine's own `ui`
-context whichever authored context declared it -- because authored contexts stop
+binding rather than adding to it, and is compiled into the engine's own contexts
+whichever authored context declared it -- because authored contexts stop
 resolving while the application shell has input suspended, and a Back that went
 silent under a pause could never lift it.
 
-The `ui` context sits above any authored priority, and an authored context at or
-above that band is refused. See [pause.md](pause.md).
+The shell's contexts sit above any authored priority, and an authored context at
+or above that band is refused. Back is always live; Accept and the directions are
+live only while the shell has input suspended, so in play a game binds the d-pad,
+South and the arrows like any other control. See [pause.md](pause.md).
 
 ## Contexts
 

@@ -31,7 +31,7 @@ enum class ParticleDraw : std::uint32_t
 [[nodiscard]] inline float ParticleUnit(std::uint32_t seed, ParticleDraw draw)
 {
     std::uint64_t state = (static_cast<std::uint64_t>(seed) << 32) | static_cast<std::uint32_t>(draw);
-    return static_cast<float>(SplitMix64(state) >> 40) * (1.0f / 16777216.0f);
+    return SplitMix64Unit(state);
 }
 
 // The seed of an effect's emitter's `serial`th particle.

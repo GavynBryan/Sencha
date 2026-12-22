@@ -7,8 +7,9 @@
 #include <core/serialization/FourCC.h>
 #include <math/MathSchemas.h>
 #include <authored/AuthoredApiDefinition.h>
+#include <authored/AuthoredDataRead.h>
 
-static_assert(kComponentCodegenFormatVersion == 4,
+static_assert(kComponentCodegenFormatVersion == 5,
               "generated component metadata predates the headers reading it: "
               "rebuild with a matching sencha-component-codegen");
 
@@ -79,10 +80,12 @@ struct AuthoredValueTraits<GoldenFlame>
     {
         field.Kind = DataFieldKind::Record;
         field.Children.clear();
+        const GoldenFlame defaults{};
         {
             DataFieldSchema member;
             member.Key = "height";
             AuthoredValueTraits<float>::Describe(member);
+            DescribeAuthoredDefault(member, defaults.Height);
             field.Children.push_back(std::move(member));
         }
         {
@@ -90,6 +93,7 @@ struct AuthoredValueTraits<GoldenFlame>
             member.Key = "lamp";
             member.DisplayName = "Lamp";
             AuthoredValueTraits<GoldenLamp>::Describe(member);
+            DescribeAuthoredDefault(member, defaults.Lamp);
             field.Children.push_back(std::move(member));
         }
     }
@@ -97,10 +101,17 @@ struct AuthoredValueTraits<GoldenFlame>
     static AuthoredValue Encode(const GoldenFlame& value)
     {
         std::vector<AuthoredValue> members;
-        members.reserve(2);
         members.push_back(AuthoredValueTraits<float>::Encode(value.Height));
         members.push_back(AuthoredValueTraits<GoldenLamp>::Encode(value.Lamp));
         return AuthoredValue::Record(std::move(members));
+    }
+
+    template <typename Reading>
+    static bool ReadData(const JsonValue& value, GoldenFlame& out, Reading& reading)
+    {
+        return ReadAuthoredDataMember(value, "height", out.Height, reading)
+            && ReadAuthoredDataMember(value, "lamp", out.Lamp, reading)
+            && FinishAuthoredData(out, reading);
     }
 };
 

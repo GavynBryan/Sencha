@@ -11,5 +11,5 @@ void ComponentTraits<AudioCaptionComponent>::OnRemove(
     if (runtime == nullptr || runtime->Captions == nullptr)
         return;
 
-    runtime->Captions->EndCaption(component.Caption);
+    runtime->Captions->ReleaseCaption(component.Caption, component.CaptionedVoice);
 }

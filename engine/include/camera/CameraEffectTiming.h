@@ -1,5 +1,6 @@
 #pragma once
 
+#include <authored/AuthoredAnnotations.h>
 #include <ecs/EntityId.h>
 #include <ecs/LeaseOwner.h>
 
@@ -12,10 +13,18 @@ class World;
 // Seconds to rise to full strength, stay there, and fall back, each on a
 // smoothstep ramp. A held effect stays at full strength until let go, then
 // releases; Hold applies only to one that is not held.
-struct CameraEnvelope
+struct SENCHA_RECORD CameraEnvelope
 {
+    SENCHA_FIELD("attack") SENCHA_LABEL("Attack") SENCHA_TOOLTIP("Rising to full strength.")
+    SENCHA_UNITS("s") SENCHA_MIN(0) SENCHA_OPTIONAL
     float Attack = 0.0f;
+
+    SENCHA_FIELD("hold") SENCHA_LABEL("Hold") SENCHA_TOOLTIP("At full strength, when not held by a lease.")
+    SENCHA_UNITS("s") SENCHA_MIN(0) SENCHA_OPTIONAL
     float Hold = 0.0f;
+
+    SENCHA_FIELD("release") SENCHA_LABEL("Release") SENCHA_TOOLTIP("Falling back to nothing.")
+    SENCHA_UNITS("s") SENCHA_MIN(0) SENCHA_OPTIONAL
     float Release = 0.0f;
 
     friend bool operator==(const CameraEnvelope&, const CameraEnvelope&) = default;
@@ -85,3 +94,7 @@ struct CameraEffectTiming
 
 // Whether an effect for `subject` belongs in the view `camera` presents.
 [[nodiscard]] bool CameraViewIsOwnedBy(const World& world, EntityId camera, EntityId subject);
+
+#if !defined(SENCHA_CODEGEN)
+#  include <camera/CameraEffectTiming.sencha.h>
+#endif

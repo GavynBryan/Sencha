@@ -41,7 +41,12 @@ and the arena count as one consumer: the arena is the FPS with a session).
 3. `OnRegisterDataAssetTypes` -- the module's structured data subtypes, into the
    content stack's registries *before* the scan classifies `.sdata`. Called by
    the runtime and by the data editor through the same
-   `RegisterGameDataAssets`.
+   `RegisterGameDataAssets`. A subtype is a `SENCHA_DATA_TYPE` struct in
+   `API_HEADERS`, and one call registers them all:
+   `RegisterGeneratedDataTypes(types, schemas)` (`app/GeneratedRegistration.h`;
+   see "Data types" in `docs/gameplay/authored-api.md`). There is no
+   unregister hook: `UnregisterGameDataAssets` takes back out whatever this
+   hook added, when the content stack closes.
    Before the content stack exists, the engine installs the vocabulary
    registries a game declares into (`InstallAbilityKitVocabulary`: tags,
    attributes, effects, abilities -- registries only; movement, inventory and

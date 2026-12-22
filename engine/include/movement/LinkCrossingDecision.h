@@ -51,9 +51,8 @@ struct ApertureSight
     // The aperture lies in a floor, so a character kept from crossing has nothing under it.
     // Known only once the capsule reached the plane.
     bool InFloor = false;
-    // Its foot reached the plane or its centre passed, having fallen through a floor before, and it touches
-    // a side of the rim it steers for and that has room.
-    bool CaughtByRim = false;
+    // It fell through a floor before, and touches a side of this one's rim that it steers for and that has room.
+    bool CanCatchOnRim = false;
     // Set for a centre that passed, unless the zone past the end is not resident.
     std::optional<ArrivalPlace> Arrival{};
 };
@@ -97,7 +96,7 @@ private:
 
 // What follows for `crossing` from `seen`, where `refusal` is why the link would not take
 // the character. Its events name no entity. A relocation that refuses is decided again
-// with CrossingRefusal::RelocationRefused, as any other refusal. Going through an aperture
-// in a floor sets FellThrough, and CatchOnRim clears it.
+// with CrossingRefusal::RelocationRefused, as any other refusal. FellThrough is set by going
+// through an aperture in a floor; whoever applies the action clears it for one stood on a rim.
 [[nodiscard]] CrossingDecision DecideLinkCrossing(const LinkCrossing& crossing, const ApertureSight& seen,
                                                   CrossingRefusal refusal);

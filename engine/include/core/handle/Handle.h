@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 
 //=============================================================================
 // Handle<Tag>
@@ -59,6 +61,15 @@ inline constexpr bool IsHandleType = false;
 
 template <typename Tag>
 inline constexpr bool IsHandleType<Handle<Tag>> = true;
+
+template <typename Tag>
+struct std::hash<Handle<Tag>>
+{
+    [[nodiscard]] std::size_t operator()(Handle<Tag> handle) const noexcept
+    {
+        return std::hash<uint64_t>{}(handle.ToToken());
+    }
+};
 
 // The slot index of a valid handle, for code that indexes a parallel array by
 // slot (e.g. per-instance draw data). Free function rather than a method so it

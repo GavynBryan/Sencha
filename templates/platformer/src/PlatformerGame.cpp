@@ -127,12 +127,6 @@ void PlatformerGame::OnRegisterDataAssetTypes(DataAssetTypeRegistry& types,
     RegisterPlatformerDataTypes(types, schemas);
 }
 
-void PlatformerGame::OnUnregisterDataAssetTypes(DataAssetTypeRegistry& types,
-                                              DataSchemaRegistry& schemas)
-{
-    UnregisterPlatformerDataTypes(types, schemas);
-}
-
 extern "C" SENCHA_GAME_EXPORT Game* SenchaCreateGameModule()
 {
     static PlatformerGame instance;

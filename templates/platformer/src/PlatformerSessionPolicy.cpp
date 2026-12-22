@@ -46,12 +46,6 @@ void RegisterPlatformerDataTypes(DataAssetTypeRegistry& types,
     RegisterPlatformerSettingsData(types, schemas);
 }
 
-void UnregisterPlatformerDataTypes(DataAssetTypeRegistry& types,
-                                 DataSchemaRegistry& schemas)
-{
-    UnregisterPlatformerSettingsData(types, schemas);
-}
-
 PlatformerSessionPolicy::PlatformerSessionPolicy(Engine& engine, Logger& log)
     : Host(engine)
     , Log(log)

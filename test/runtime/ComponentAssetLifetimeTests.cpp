@@ -11,6 +11,8 @@
 #include <gtest/gtest.h>
 
 #include <assets/audio_clip/AudioClipAssetLoader.h>
+#include <assets/data/DataAssetLoader.h>
+#include <assets/data/DataType.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/runtime/RegisterAssetKind.h>
 #include <audio/AudioClipCache.h>
@@ -34,6 +36,7 @@
 namespace
 {
     constexpr std::string_view kClipPath = "asset://audio/test/tone.wav";
+    constexpr std::string_view kSoundPath = "asset://sounds/test/tone.sdata";
 
     // A four-sample mono PCM wave. Written rather than fixtured because the
     // asset under test only has to be loadable and releasable; nothing here
@@ -77,6 +80,9 @@ namespace
                 / ("sencha_component_asset_lifetime_"
                    + std::to_string(reinterpret_cast<std::uintptr_t>(this)) + ".wav");
             WriteTinyWav(File);
+            SoundFile = std::filesystem::path(File).replace_extension(".sdata");
+            std::ofstream(SoundFile, std::ios::trunc) << R"({ "type": "sound.definition", "version": 1,
+                "data": { "variations": [ { "clip": "asset://audio/test/tone.wav" } ] } })";
 
             AssetRecord record;
             record.Type = AssetType::Audio;
@@ -84,9 +90,15 @@ namespace
             record.Path = std::string(kClipPath);
             record.Content = LooseFile(File.generic_string());
             ASSERT_TRUE(Registry_.Register(record));
+            ASSERT_TRUE(Registry_.Register(AssetRecord{ .Type = AssetType::Data,
+                                                        .SourceKind = AssetSourceKind::File,
+                                                        .Path = std::string(kSoundPath),
+                                                        .Content = LooseFile(SoundFile.generic_string()) }));
+            ASSERT_TRUE(RegisterDataType<SoundDefinition>(DataTypes, DataSchemas));
             ASSERT_FALSE(Clips.IsResident(kClipPath));
 
             RegisterAssetKind(Assets, AssetType::Audio, ClipLoader, &Clips);
+            RegisterAssetKind(Assets, AssetType::Data, SoundLoader, &Sounds);
             InitializeSceneRegistry(Scene, Assets.Stores());
             RegisterEngineSceneSerializers(Serializers);
         }
@@ -95,13 +107,19 @@ namespace
         {
             std::error_code ec;
             std::filesystem::remove(File, ec);
+            std::filesystem::remove(SoundFile, ec);
         }
 
         std::filesystem::path File;
+        std::filesystem::path SoundFile;
         LoggingProvider Logging;
         AssetRegistry Registry_{ Logging };
         AudioClipCache Clips{ Logging };
         AudioClipAssetLoader ClipLoader{ Logging, &Clips };
+        DataAssetTypeRegistry DataTypes;
+        DataSchemaRegistry DataSchemas;
+        DataAssetCache Sounds; // after Clips, which its sounds hold
+        DataAssetLoader SoundLoader{ Logging, &DataTypes, &DataSchemas, &Sounds };
         AssetSystem Assets{ Logging, Registry_ };
         Registry Scene;
         ComponentSerializerRegistry Serializers;
@@ -114,20 +132,20 @@ TEST_F(ComponentAssetLifetimeTest, AComponentAddedInCodeHoldsOneReference)
 {
     const EntityId entity = Scene.Components.CreateEntity();
 
-    AssetLease held = Assets.LoadLease(kClipPath, AssetType::Audio);
+    AssetLease held = Assets.LoadLease(kSoundPath, AssetType::Data);
     ASSERT_TRUE(held.IsValid());
 
     AudioSourceComponent source{};
-    source.Clip = AudioClipHandle::FromToken(held.OpaqueToken());
+    source.Sound = DataAssetHandle::FromToken(held.OpaqueToken());
     Scene.Components.AddComponent(entity, source); // OnAdd retains
 
     held.Reset(); // the caller lets go of its own
     EXPECT_TRUE(Clips.IsResident(kClipPath))
-        << "the component still names the clip";
+        << "the component still names the sound, which names the clip";
 
     Scene.Components.DestroyEntity(entity); // OnRemove releases
     EXPECT_FALSE(Clips.IsResident(kClipPath))
-        << "nothing names the clip any more";
+        << "nothing names the sound any more";
 }
 
 // The same entity, arriving from content instead.
@@ -138,7 +156,7 @@ TEST_F(ComponentAssetLifetimeTest, ASceneLoadedComponentHoldsOneReference)
         "entities": [
             {
                 "components": {
-                    "AudioSource": { "clip": "asset://audio/test/tone.wav" }
+                    "AudioSource": { "sound": "asset://sounds/test/tone.sdata" }
                 }
             }
         ]
@@ -156,5 +174,5 @@ TEST_F(ComponentAssetLifetimeTest, ASceneLoadedComponentHoldsOneReference)
 
     Scene.Components.DestroyEntity(loaded);
     EXPECT_FALSE(Clips.IsResident(kClipPath))
-        << "a clip named only by a destroyed entity is still held";
+        << "a sound named only by a destroyed entity is still held";
 }

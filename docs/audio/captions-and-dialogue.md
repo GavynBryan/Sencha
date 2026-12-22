@@ -56,13 +56,13 @@ The engine currently has:
   gain/pan/looping, per-frame `Tick()`. Note `Play` can fail and return an
   invalid `VoiceId` (Reject bus full, unknown bus, invalid clip).
 - `AudioClipCache`: resident cooked clips loaded through `AssetSystem`.
-- `AudioSourceComponent`: scene-authored emitter (`clip`, `bus`, `gain`,
-  `pan`, `looping`, `play_on_active`; runtime `Voice`, `Started`), trivially
+- `AudioSourceComponent`: scene-authored emitter (`sound`, `gain`,
+  `looping`, `play_on_active`; runtime `Voice`, `Started`), trivially
   copyable, with traits that retain on add and stop-then-release on remove.
 - `AudioSystem`: runs in the audio lane (`FramePhase::Update`), ticks the
   service, sweeps voices for dormant registries, starts active scene sources.
-- `AudioSourceRuntime`: the World resource carrying `{AudioClipCache*,
-  AudioService*}` that component hooks reach through.
+- `AudioSourceRuntime`: the World resource carrying the `SoundPlayer` and
+  `CaptionRuntime` that component hooks reach through.
 - Zone audio participation: dormant preloaded zones are silent by
   construction — absent from `FrameRegistryView::Audio`.
 
@@ -358,7 +358,11 @@ A small engine system in the same audio lane, ordered after `AudioSystem`:
    - Source's `Voice` valid and differs from `CaptionedVoice` → begin a
      voice-bound caption (covers first start *and* loop restart after zone
      re-entry, matching voice semantics: loops re-caption, one-shots don't
-     replay because the voice never restarts).
+     replay because the voice never restarts). A caption lasts
+     while its sound is in reach (`SoundPlayer::IsInReach`), whatever the
+     player's volume. Sources sharing a merged caption each hold it, so it lasts
+     while any of them is in reach. With no audio device there is no listener,
+     and every source counts as in reach.
    - Source `Started`, voice never became valid, `!CaptionAttempted` → the
      Decision C degrade path, once.
 2. `CaptionRuntime::Tick(audio, dt)`: age captions, retire voice-bound

@@ -21,8 +21,6 @@ struct SystemRegisterContext;
 // game module's OnRegisterDataAssetTypes hook.
 void RegisterHorrorDataTypes(DataAssetTypeRegistry& types,
                                DataSchemaRegistry& schemas);
-void UnregisterHorrorDataTypes(DataAssetTypeRegistry& types,
-                                 DataSchemaRegistry& schemas);
 
 //=============================================================================
 // HorrorSessionPolicy

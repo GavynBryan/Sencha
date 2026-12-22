@@ -48,12 +48,12 @@ public:
     virtual void OnRegisterComponents(ComponentRegistrar&) {}
 
     // Structured data subtypes the module defines, plus their authoring
-    // schemas. Registration only, like the serializer hooks: an editor calls
-    // these standalone so it can author the module's data without starting
-    // the game. The teardown must run while the module is still mapped —
-    // the compiler is a std::function whose target lives in the module.
+    // schemas: `RegisterGeneratedDataTypes(types, schemas)` for its
+    // SENCHA_DATA_TYPE structs. Registration only, like the serializer hooks:
+    // an editor calls this standalone so it can author the module's data
+    // without starting the game. Teardown is the host's, as for components: it
+    // retracts exactly what this added, while the module is still mapped.
     virtual void OnRegisterDataAssetTypes(DataAssetTypeRegistry&, DataSchemaRegistry&) {}
-    virtual void OnUnregisterDataAssetTypes(DataAssetTypeRegistry&, DataSchemaRegistry&) {}
 
     virtual void OnStart(GameStartupContext&) {}
     virtual void OnRegisterSystems(SystemRegisterContext&) {}

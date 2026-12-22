@@ -4,6 +4,8 @@
 #include <input/InputActionRegistry.h>
 #include <input/InputBindings.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string_view>
@@ -31,15 +33,19 @@
 
 inline constexpr std::string_view kShellActionPrefix = "ui.";
 
-// The context these resolve in. Its bindings survive the input suspension the
-// shell applies while it owns input -- otherwise pausing would silence the very
-// action that resumes.
+// The contexts these resolve in. Back's survives the input suspension the shell
+// applies while it owns input -- otherwise pausing would silence the very action
+// that resumes. Accept's and the directions' resolve only during it: they drive
+// the open menu, and outside one the keys they share with play are the game's.
 inline constexpr std::string_view kShellContextName = "ui";
+inline constexpr std::string_view kShellMenuContextName = "ui.menu";
 
 // Above any authored priority, so the shell's controls are never shadowed by a
 // gameplay binding on the same key. An authored context at or above this is
 // refused: the reserved band is the engine's.
 inline constexpr std::int32_t kShellContextPriority = 1'000'000;
+inline constexpr std::int32_t kShellBackPriority = kShellContextPriority + 1;
+inline constexpr std::int32_t kShellMenuPriority = kShellContextPriority;
 
 // Positional, and the order is the identity: the engine registers these first
 // so their dense ids are the same in every profile and a host can hold them as
@@ -68,6 +74,14 @@ enum class ShellAction : std::uint8_t
 // Dropped per action the moment an authored context binds that action, because
 // a player who rebinds Back must not find the old key still working.
 [[nodiscard]] std::span<const InputBinding> ShellDefaultBindings();
+
+// Which shell actions an author bound, by ShellAction.
+using ShellRebound = std::array<bool, static_cast<std::size_t>(ShellAction::Count)>;
+
+// Puts the shell's two contexts first in `out`, Back's then the menu's, holding
+// `authored` -- an author's bindings of shell actions -- and the defaults of every
+// action not `rebound`.
+void InsertShellContexts(BoundInputProfile& out, std::span<const InputBinding> authored, const ShellRebound& rebound);
 
 // The tables for a process with no authored profile at all -- a game shipping
 // no input content, which templates/blank is. The shell's actions still resolve
