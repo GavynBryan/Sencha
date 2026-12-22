@@ -62,7 +62,6 @@ list(REMOVE_ITEM LEVEL_SHELL_SOURCES ${LEVEL_AUTHORING_SOURCES})
 set(LEVEL_SHADERS
     "grid.vert.glsl|vert|kGridVertSpv"
     "grid.frag.glsl|frag|kGridFragSpv"
-    "viewport_backdrop.vert.glsl|vert|kViewportBackdropVertSpv"
     "viewport_backdrop.frag.glsl|frag|kViewportBackdropFragSpv"
     "editor_solid.vert.glsl|vert|kEditorSolidVertSpv"
     "editor_solid.frag.glsl|frag|kEditorSolidFragSpv"

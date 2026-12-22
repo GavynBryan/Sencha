@@ -1,6 +1,9 @@
 #include <graphics/vulkan/SkinnedPosePass.h>
 
+#include <volk.h>
+
 #include <graphics/FrameScratchRing.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPhysicalDeviceService.h>
@@ -19,6 +22,7 @@ struct SkinPosePush
 {
     std::uint32_t VertexCount = 0;
 };
+static_assert(sizeof(SkinPosePush) <= kGuaranteedPushConstantBytes);
 } // namespace
 
 void SkinnedPosePass::Setup(const RendererServices& services, std::uint32_t maxDispatches)

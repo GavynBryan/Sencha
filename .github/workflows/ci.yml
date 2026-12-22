@@ -207,12 +207,6 @@ jobs:
                             "$env:VULKAN_SDK\Bin\glslc.exe") {
             if (-not (Test-Path -LiteralPath $path)) { throw "Vulkan SDK is missing $path" }
           }
-          # The engine DLL imports the loader, so every test process needs it at
-          # load time even though none of them touch a GPU.
-          $loader = @("$env:VULKAN_SDK\Bin\vulkan-1.dll", "$env:SystemRoot\System32\vulkan-1.dll") |
-            Where-Object { Test-Path -LiteralPath $_ }
-          if ($loader) { "Vulkan loader: $loader" } else { "::warning::no vulkan-1.dll found" }
-          "$env:VULKAN_SDK\Bin" >> $env:GITHUB_PATH
 
       - name: Install SDL3 and FreeType
         shell: pwsh
@@ -257,7 +251,6 @@ jobs:
           cmake -B build -G "Visual Studio 17 2022" -A x64 `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
             -DSENCHA_COMPONENT_CODEGEN_EXECUTABLE=C:/sencha-codegen/bin/sencha-component-codegen.exe `
-            -DSENCHA_ENABLE_VULKAN=ON `
             -DSENCHA_ENABLE_COOK=ON `
             -DSENCHA_ENABLE_DEBUG_UI=OFF `
             -DSENCHA_ENABLE_HOT_RELOAD=OFF 2>&1 | Tee-Object -Append build-windows.log

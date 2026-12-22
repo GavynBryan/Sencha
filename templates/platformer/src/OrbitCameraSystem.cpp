@@ -13,6 +13,7 @@
 #include <math/Quat.h>
 #include <participant/LocalControl.h>
 #include <physics/PhysicsQueries.h>
+#include <runtime/RuntimeFrameLoop.h>
 #include <world/RuntimeWorld.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
@@ -22,6 +23,8 @@
 #include <world/transform/TransformHistory.h>
 
 #include <algorithm>
+#include <cmath>
+#include <numbers>
 #include <optional>
 #include <span>
 
@@ -46,6 +49,13 @@ namespace
                     && !SerialBefore(to, relocation.Serial))
                     turn = relocation.AimRotation * turn;
         return turn;
+    }
+
+    // The player's setting, which every righted view follows.
+    float RightingSecondsOf(const World& world)
+    {
+        const CameraRightingState* righting = world.TryGetResource<CameraRightingState>();
+        return righting != nullptr ? righting->Settings.Seconds : 0.0f;
     }
 }
 
@@ -79,17 +89,75 @@ AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial
     return { orbit.Yaw - orbit.LastTurn.Yaw, orbit.Pitch - orbit.LastTurn.Pitch };
 }
 
-SpringArmReach OrbitBoom(const Vec3d& pivot, const AimAngles& aim, float distance)
+Transform3f OrbitBoom(const Vec3d& pivot, const AimAngles& aim)
 {
-    const Quatf rotation = Quatf::FromAxisAngle(Vec3d::Up(), aim.Yaw) * Quatf::FromAxisAngle(Vec3d::Right(), aim.Pitch);
-    return { .Origin = pivot,
-             .Direction = rotation.RotateVector(Vec3d::Backward()),
-             .Length = distance,
-             .Rotation = rotation,
+    return Transform3f{ pivot, Quatf::FromPitchYawRoll(aim.Pitch, aim.Yaw, 0.0f), Vec3d::One() };
+}
+
+BoomLean BoomLeanOf(const AimAngles& upright, const Quatf& turnAtCrossing, const PitchLimits& limits)
+{
+    const Quatf carried = Quatf::FromPitchYawRoll(upright.Pitch, upright.Yaw, 0.0f) * turnAtCrossing;
+    const Vec3d pitchYawRoll = carried.ToPitchYawRoll();
+    const float pitch = std::clamp(pitchYawRoll.X, limits.Min, limits.Max);
+    const float yaw = std::remainder(pitchYawRoll.Y - upright.Yaw, 2.0f * std::numbers::pi_v<float>);
+    return { .Aim = { .Yaw = yaw, .Pitch = pitch - upright.Pitch }, .Roll = pitchYawRoll.Z };
+}
+
+Transform3f LeanedBoom(const Vec3d& pivot, const AimAngles& upright, const BoomLean& lean, float left,
+                       const PitchLimits& limits)
+{
+    const float pitch = std::clamp(upright.Pitch + lean.Aim.Pitch * left, limits.Min, limits.Max);
+    const Quatf rotation = Quatf::FromPitchYawRoll(pitch, upright.Yaw + lean.Aim.Yaw * left, lean.Roll * left);
+    return Transform3f{ pivot, rotation, Vec3d::One() };
+}
+
+SpringArmReach BoomReach(const Transform3f& boom, float distance, const Vec3d& sightStart)
+{
+    const Vec3d back = boom.Rotation.RotateVector(Vec3d::Backward());
+    const Vec3d along = boom.Position + back * distance - sightStart;
+    const float length = along.Magnitude();
+    return { .Origin = sightStart,
+             .Direction = length > 0.0f ? along / length : back,
+             .Length = length,
+             .Rotation = boom.Rotation,
              .Shape = CollisionShape::MakeSphere(kEyeRadius),
              .Filter = { .IncludeCharacters = false },
              .Entry = LinkEntry::Sight,
              .ReturnTime = kBoomReturnTime };
+}
+
+SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, OrbitRighting& righting, EntityId body,
+                          EntityId camera, const CameraEffectClock& now)
+{
+    // Where the body is drawn this frame, not where it last ticked: a camera
+    // that followed the tick pose would step while the body it follows glides.
+    const PresentationSample drawn = PresentationSampleOf(world, body, now.Alpha);
+    const Vec3d uprightPivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit.PivotHeight, 0.0f };
+    const AimAngles aim = DrawnOrbitAim(orbit, drawn.Serial);
+    const Transform3f upright = OrbitBoom(uprightPivot, aim);
+    righting.View.Update(world,
+                         { .Camera = camera,
+                           .Rig = body,
+                           .Pose = upright,
+                           .Serial = drawn.Serial,
+                           .TurnDrawnLastFrame = righting.TurnDrawn },
+                         RightingSecondsOf(world), now);
+    const ViewLean lean = righting.View.LeanFor(camera);
+    if (lean.IsSettled())
+    {
+        righting.TurnDrawn = Quatf::Identity();
+        return BoomReach(upright, orbit.Distance, uprightPivot);
+    }
+    const PitchLimits limits{ orbit.MinPitch, orbit.MaxPitch };
+    const ViewRighting::LeanBeingEased easing = righting.View.EasingFor(camera);
+    if (easing.AtCrossing.Turn != righting.TurnRead)
+    {
+        righting.Read = BoomLeanOf(aim, easing.AtCrossing.Turn, limits);
+        righting.TurnRead = easing.AtCrossing.Turn;
+    }
+    const Transform3f boom = LeanedBoom(uprightPivot + lean.Offset, aim, righting.Read, easing.Left, limits);
+    righting.TurnDrawn = upright.Rotation.Conjugate() * boom.Rotation;
+    return BoomReach(boom, orbit.Distance, uprightPivot);
 }
 
 void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
@@ -141,16 +209,14 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
         return;
 
     FollowRelocations(*orbit, world, Body);
-    // Where the body is drawn this frame, not where it last ticked: a camera
-    // that followed the tick pose would step while the body it follows glides.
-    const PresentationSample drawn = PresentationSampleOf(world, Body, ctx.Presentation.Alpha);
-    const Vec3d pivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit->PivotHeight, 0.0f };
-    const PhysicsQueries queries(*Physics);
-    SpringArmReach boom = OrbitBoom(pivot, DrawnOrbitAim(*orbit, drawn.Serial), orbit->Distance);
+    const CameraEffectClock now = CameraEffectClock::At(ctx.Runtime.GetSimulationClock(), ctx.Presentation.Alpha);
+    // The engine's presentation runs a righting for this camera too; with no parent it never leans there.
+    SpringArmReach boom = OrbitReach(world, *orbit, Righting, Body, Camera, now);
     boom.Filter.IgnoreEntities = std::span(&Body, 1);
+    const PhysicsQueries queries(*Physics);
     const SpringArmEnd eye =
         Boom.Extend(queries, ActiveLinksOf(world), LocalCollision, boom, static_cast<float>(ctx.WallDeltaSeconds));
     transform->Value.Position = eye.Position;
     transform->Value.Rotation = eye.Rotation;
-    KeepEyeClearOfFluid(world, queries, Camera, eye.Position, pivot);
+    KeepEyeClearOfFluid(world, queries, Camera, eye.Position, boom.Origin);
 }

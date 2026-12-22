@@ -1,5 +1,4 @@
-# Feature flags (SENCHA_ENABLE_VULKAN/DEBUG_UI/COOK/HOT_RELOAD) and their
-# cross-option invariants are declared centrally in cmake/SenchaOptions.cmake,
+# Feature flags (SENCHA_ENABLE_*) are declared in cmake/SenchaOptions.cmake,
 # included from the root CMakeLists before this subdirectory is added.
 
 set(SENCHA_ENGINE_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -130,16 +129,6 @@ set(SENCHA_SHADER_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders" CACHE INTERN
 include("${CMAKE_SOURCE_DIR}/cmake/SenchaComponentCodegen.cmake")
 include("${CMAKE_SOURCE_DIR}/cmake/SenchaExportTable.cmake")
 
-if(NOT SENCHA_ENABLE_VULKAN)
-    foreach(_pattern
-        "[/\\\\]src[/\\\\]graphics[/\\\\]vulkan[/\\\\]"
-        "[/\\\\]include[/\\\\]graphics[/\\\\]vulkan[/\\\\]"
-    )
-        list(FILTER SENCHA_ENGINE_SOURCES EXCLUDE REGEX "${_pattern}")
-        list(FILTER SENCHA_ENGINE_HEADERS EXCLUDE REGEX "${_pattern}")
-    endforeach()
-endif()
-
 # The overlay and its panels, which are the engine's only use of ImGui. What
 # stays in debug/ (DebugService, DebugLines, ConsoleFeed, DebugUiScale) is in every
 # build.
@@ -168,18 +157,8 @@ if(NOT SENCHA_ENABLE_UI)
         "[/\\\\]include[/\\\\]assets[/\\\\]ui[/\\\\]"
         "[/\\\\]src[/\\\\]assets[/\\\\]font[/\\\\]"
         "[/\\\\]include[/\\\\]assets[/\\\\]font[/\\\\]"
-        # UiDrawFrame is CPU data the device-free recorder produces, so it
-        # belongs to this gate rather than the rendering one below.
         "[/\\\\]src[/\\\\]render[/\\\\]ui[/\\\\]"
         "[/\\\\]include[/\\\\]render[/\\\\]ui[/\\\\]"
-    )
-        list(FILTER SENCHA_ENGINE_SOURCES EXCLUDE REGEX "${_pattern}")
-        list(FILTER SENCHA_ENGINE_HEADERS EXCLUDE REGEX "${_pattern}")
-    endforeach()
-endif()
-
-if(NOT (SENCHA_ENABLE_UI AND SENCHA_ENABLE_VULKAN))
-    foreach(_pattern
         "[/\\\\]render[/\\\\]feature[/\\\\]UiRenderFeature\\."
         "[/\\\\]graphics[/\\\\]vulkan[/\\\\]UiDrawPass\\."
     )
@@ -228,506 +207,504 @@ endif()
 
 set(SENCHA_ENGINE_GENERATED_HEADERS)
 
-if(SENCHA_ENABLE_VULKAN)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_forward.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _mesh_forward_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_mesh_forward_vert_spv}"
+    VAR_NAME kMeshForwardVertSpv
+    OUT_HEADER _mesh_forward_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_forward.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _mesh_forward_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_mesh_forward_frag_spv}"
+    VAR_NAME kMeshForwardFragSpv
+    OUT_HEADER _mesh_forward_frag_header
+)
+if(SENCHA_ENABLE_RENDER_PROFILING)
     sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_forward.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _mesh_forward_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_mesh_forward_vert_spv}"
-        VAR_NAME kMeshForwardVertSpv
-        OUT_HEADER _mesh_forward_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_forward.frag.glsl"
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_debug_view.frag.glsl"
         STAGE frag
-        OUTPUT_SPV _mesh_forward_frag_spv
+        OUTPUT_SPV _mesh_debug_view_frag_spv
     )
     sencha_embed_spirv(
-        SOURCE_SPV "${_mesh_forward_frag_spv}"
-        VAR_NAME kMeshForwardFragSpv
-        OUT_HEADER _mesh_forward_frag_header
+        SOURCE_SPV "${_mesh_debug_view_frag_spv}"
+        VAR_NAME kMeshDebugViewFragSpv
+        OUT_HEADER _mesh_debug_view_frag_header
     )
-    if(SENCHA_ENABLE_RENDER_PROFILING)
+endif()
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow_depth.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _shadow_depth_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_shadow_depth_vert_spv}"
+    VAR_NAME kShadowDepthVertSpv
+    OUT_HEADER _shadow_depth_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow_depth.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _shadow_depth_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_shadow_depth_frag_spv}"
+    VAR_NAME kShadowDepthFragSpv
+    OUT_HEADER _shadow_depth_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sky_gradient.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _sky_gradient_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_sky_gradient_vert_spv}"
+    VAR_NAME kSkyGradientVertSpv
+    OUT_HEADER _sky_gradient_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sky_gradient.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _sky_gradient_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_sky_gradient_frag_spv}"
+    VAR_NAME kSkyGradientFragSpv
+    OUT_HEADER _sky_gradient_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_billboard.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _particle_billboard_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_particle_billboard_vert_spv}"
+    VAR_NAME kParticleBillboardVertSpv
+    OUT_HEADER _particle_billboard_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_billboard.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _particle_billboard_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_particle_billboard_frag_spv}"
+    VAR_NAME kParticleBillboardFragSpv
+    OUT_HEADER _particle_billboard_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/linked_view_surface.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _linked_view_surface_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_linked_view_surface_vert_spv}"
+    VAR_NAME kLinkedViewSurfaceVertSpv
+    OUT_HEADER _linked_view_surface_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/linked_view_surface.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _linked_view_surface_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_linked_view_surface_frag_spv}"
+    VAR_NAME kLinkedViewSurfaceFragSpv
+    OUT_HEADER _linked_view_surface_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_mesh.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _particle_mesh_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_particle_mesh_vert_spv}"
+    VAR_NAME kParticleMeshVertSpv
+    OUT_HEADER _particle_mesh_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_mesh.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _particle_mesh_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_particle_mesh_frag_spv}"
+    VAR_NAME kParticleMeshFragSpv
+    OUT_HEADER _particle_mesh_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fullscreen.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _fullscreen_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_fullscreen_vert_spv}"
+    VAR_NAME kFullscreenVertSpv
+    OUT_HEADER _fullscreen_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/output_present.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _output_present_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_output_present_frag_spv}"
+    VAR_NAME kOutputPresentFragSpv
+    OUT_HEADER _output_present_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fade.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _sencha_fade_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_sencha_fade_frag_spv}"
+    VAR_NAME kSenchaFadeFragSpv
+    OUT_HEADER _sencha_fade_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_submerged.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _sencha_submerged_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_sencha_submerged_frag_spv}"
+    VAR_NAME kSenchaSubmergedFragSpv
+    OUT_HEADER _sencha_submerged_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_film.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _sencha_fluid_film_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_sencha_fluid_film_frag_spv}"
+    VAR_NAME kSenchaFluidFilmFragSpv
+    OUT_HEADER _sencha_fluid_film_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_mask.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _fluid_ripple_mask_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_fluid_ripple_mask_vert_spv}"
+    VAR_NAME kFluidRippleMaskVertSpv
+    OUT_HEADER _fluid_ripple_mask_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_mask.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _fluid_ripple_mask_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_fluid_ripple_mask_frag_spv}"
+    VAR_NAME kFluidRippleMaskFragSpv
+    OUT_HEADER _fluid_ripple_mask_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_step.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _fluid_ripple_step_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_fluid_ripple_step_frag_spv}"
+    VAR_NAME kFluidRippleStepFragSpv
+    OUT_HEADER _fluid_ripple_step_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_dip.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _fluid_ripple_dip_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_fluid_ripple_dip_frag_spv}"
+    VAR_NAME kFluidRippleDipFragSpv
+    OUT_HEADER _fluid_ripple_dip_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_map.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _fluid_ripple_map_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_fluid_ripple_map_frag_spv}"
+    VAR_NAME kFluidRippleMapFragSpv
+    OUT_HEADER _fluid_ripple_map_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_surface.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _sencha_fluid_surface_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_sencha_fluid_surface_frag_spv}"
+    VAR_NAME kSenchaFluidSurfaceFragSpv
+    OUT_HEADER _sencha_fluid_surface_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_surface.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _sencha_fluid_surface_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_sencha_fluid_surface_vert_spv}"
+    VAR_NAME kSenchaFluidSurfaceVertSpv
+    OUT_HEADER _sencha_fluid_surface_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_crt.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _sencha_crt_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_sencha_crt_frag_spv}"
+    VAR_NAME kSenchaCrtFragSpv
+    OUT_HEADER _sencha_crt_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/outline_mask.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _outline_mask_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_outline_mask_vert_spv}"
+    VAR_NAME kOutlineMaskVertSpv
+    OUT_HEADER _outline_mask_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/outline_mask.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _outline_mask_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_outline_mask_frag_spv}"
+    VAR_NAME kOutlineMaskFragSpv
+    OUT_HEADER _outline_mask_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/outline_tiles.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _outline_tiles_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_outline_tiles_frag_spv}"
+    VAR_NAME kOutlineTilesFragSpv
+    OUT_HEADER _outline_tiles_frag_header
+)
+set(_bloom_frag_headers)
+foreach(_entry "bloom_brightpass|kBloomBrightpassFragSpv" "bloom_blur|kBloomBlurFragSpv"
+               "bloom_composite|kBloomCompositeFragSpv")
+    string(REPLACE "|" ";" _entry "${_entry}")
+    list(GET _entry 0 _file)
+    list(GET _entry 1 _var)
+    sencha_compile_shader(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_file}.frag.glsl" STAGE frag
+                          OUTPUT_SPV _spv)
+    sencha_embed_spirv(SOURCE_SPV "${_spv}" VAR_NAME ${_var} OUT_HEADER _header)
+    list(APPEND _bloom_frag_headers "${_header}")
+endforeach()
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/outline_composite.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _outline_composite_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_outline_composite_frag_spv}"
+    VAR_NAME kOutlineCompositeFragSpv
+    OUT_HEADER _outline_composite_frag_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/skin_pose.comp.glsl"
+    STAGE comp
+    OUTPUT_SPV _skin_pose_comp_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_skin_pose_comp_spv}"
+    VAR_NAME kSkinPoseCompSpv
+    OUT_HEADER _skin_pose_comp_header
+)
+# Authored UI. Compiled with the rest because the rendering half only exists
+# when Vulkan does, and this whole block is already inside that condition.
+if(SENCHA_ENABLE_UI)
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.vert.glsl"
+        STAGE vert
+        OUTPUT_SPV _ui_vert_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_ui_vert_spv}"
+        VAR_NAME kUiVertSpv
+        OUT_HEADER _ui_vert_header
+    )
+    sencha_compile_shader(
+        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.frag.glsl"
+        STAGE frag
+        OUTPUT_SPV _ui_frag_spv
+    )
+    sencha_embed_spirv(
+        SOURCE_SPV "${_ui_frag_spv}"
+        VAR_NAME kUiFragSpv
+        OUT_HEADER _ui_frag_header
+    )
+endif()
+
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/colored.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _colored_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_colored_vert_spv}"
+    VAR_NAME kColoredVertSpv
+    OUT_HEADER _colored_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/colored_instanced.vert.glsl"
+    STAGE vert
+    OUTPUT_SPV _colored_instanced_vert_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_colored_instanced_vert_spv}"
+    VAR_NAME kColoredInstancedVertSpv
+    OUT_HEADER _colored_instanced_vert_header
+)
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/colored.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _colored_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_colored_frag_spv}"
+    VAR_NAME kColoredFragSpv
+    OUT_HEADER _colored_frag_header
+)
+
+# The variants a clipped draw selects: docs/renderer/straddling-meshes.md, "Clip method".
+# A vertex stage has both; a fragment stage only discards, as clip distances need no fragment work.
+set(_clip_variant_shaders
+    "mesh_forward.vert.glsl|vert|kMeshForwardVert"
+    "outline_mask.vert.glsl|vert|kOutlineMaskVert"
+    "shadow_depth.vert.glsl|vert|kShadowDepthVert"
+    "sencha_fluid_surface.vert.glsl|vert|kSenchaFluidSurfaceVert"
+    "mesh_forward.frag.glsl|frag|kMeshForwardFrag"
+    "outline_mask.frag.glsl|frag|kOutlineMaskFrag"
+    "shadow_depth.frag.glsl|frag|kShadowDepthFrag"
+)
+if(SENCHA_ENABLE_RENDER_PROFILING)
+    list(APPEND _clip_variant_shaders "mesh_debug_view.frag.glsl|frag|kMeshDebugViewFrag")
+endif()
+foreach(_clip_entry IN LISTS _clip_variant_shaders)
+    string(REPLACE "|" ";" _clip_parts "${_clip_entry}")
+    list(GET _clip_parts 0 _clip_source)
+    list(GET _clip_parts 1 _clip_stage)
+    list(GET _clip_parts 2 _clip_var)
+    set(_clip_methods "ClipDiscard|MESH_CLIP_DISCARD")
+    if(_clip_stage STREQUAL "vert")
+        list(APPEND _clip_methods "ClipDistance|MESH_CLIP_DISTANCE")
+    endif()
+    foreach(_clip_method_entry IN LISTS _clip_methods)
+        string(REPLACE "|" ";" _clip_method_parts "${_clip_method_entry}")
+        list(GET _clip_method_parts 0 _clip_method)
+        list(GET _clip_method_parts 1 _clip_define)
         sencha_compile_shader(
-            SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_debug_view.frag.glsl"
-            STAGE frag
-            OUTPUT_SPV _mesh_debug_view_frag_spv
+            SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_clip_source}"
+            STAGE ${_clip_stage}
+            VARIANT ${_clip_method}
+            DEFINES ${_clip_define}
+            OUTPUT_SPV _clip_spv
         )
         sencha_embed_spirv(
-            SOURCE_SPV "${_mesh_debug_view_frag_spv}"
-            VAR_NAME kMeshDebugViewFragSpv
-            OUT_HEADER _mesh_debug_view_frag_header
+            SOURCE_SPV "${_clip_spv}"
+            VAR_NAME ${_clip_var}${_clip_method}Spv
+            OUT_HEADER _clip_header
         )
-    endif()
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow_depth.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _shadow_depth_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_shadow_depth_vert_spv}"
-        VAR_NAME kShadowDepthVertSpv
-        OUT_HEADER _shadow_depth_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow_depth.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _shadow_depth_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_shadow_depth_frag_spv}"
-        VAR_NAME kShadowDepthFragSpv
-        OUT_HEADER _shadow_depth_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sky_gradient.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _sky_gradient_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_sky_gradient_vert_spv}"
-        VAR_NAME kSkyGradientVertSpv
-        OUT_HEADER _sky_gradient_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sky_gradient.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _sky_gradient_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_sky_gradient_frag_spv}"
-        VAR_NAME kSkyGradientFragSpv
-        OUT_HEADER _sky_gradient_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_billboard.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _particle_billboard_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_particle_billboard_vert_spv}"
-        VAR_NAME kParticleBillboardVertSpv
-        OUT_HEADER _particle_billboard_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_billboard.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _particle_billboard_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_particle_billboard_frag_spv}"
-        VAR_NAME kParticleBillboardFragSpv
-        OUT_HEADER _particle_billboard_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/linked_view_surface.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _linked_view_surface_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_linked_view_surface_vert_spv}"
-        VAR_NAME kLinkedViewSurfaceVertSpv
-        OUT_HEADER _linked_view_surface_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/linked_view_surface.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _linked_view_surface_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_linked_view_surface_frag_spv}"
-        VAR_NAME kLinkedViewSurfaceFragSpv
-        OUT_HEADER _linked_view_surface_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_mesh.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _particle_mesh_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_particle_mesh_vert_spv}"
-        VAR_NAME kParticleMeshVertSpv
-        OUT_HEADER _particle_mesh_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_mesh.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _particle_mesh_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_particle_mesh_frag_spv}"
-        VAR_NAME kParticleMeshFragSpv
-        OUT_HEADER _particle_mesh_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fullscreen.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _fullscreen_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_fullscreen_vert_spv}"
-        VAR_NAME kFullscreenVertSpv
-        OUT_HEADER _fullscreen_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/output_present.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _output_present_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_output_present_frag_spv}"
-        VAR_NAME kOutputPresentFragSpv
-        OUT_HEADER _output_present_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fade.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _sencha_fade_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_sencha_fade_frag_spv}"
-        VAR_NAME kSenchaFadeFragSpv
-        OUT_HEADER _sencha_fade_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_submerged.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _sencha_submerged_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_sencha_submerged_frag_spv}"
-        VAR_NAME kSenchaSubmergedFragSpv
-        OUT_HEADER _sencha_submerged_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_film.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _sencha_fluid_film_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_sencha_fluid_film_frag_spv}"
-        VAR_NAME kSenchaFluidFilmFragSpv
-        OUT_HEADER _sencha_fluid_film_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_mask.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _fluid_ripple_mask_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_fluid_ripple_mask_vert_spv}"
-        VAR_NAME kFluidRippleMaskVertSpv
-        OUT_HEADER _fluid_ripple_mask_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_mask.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _fluid_ripple_mask_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_fluid_ripple_mask_frag_spv}"
-        VAR_NAME kFluidRippleMaskFragSpv
-        OUT_HEADER _fluid_ripple_mask_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_step.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _fluid_ripple_step_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_fluid_ripple_step_frag_spv}"
-        VAR_NAME kFluidRippleStepFragSpv
-        OUT_HEADER _fluid_ripple_step_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_dip.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _fluid_ripple_dip_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_fluid_ripple_dip_frag_spv}"
-        VAR_NAME kFluidRippleDipFragSpv
-        OUT_HEADER _fluid_ripple_dip_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/fluid_ripple_map.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _fluid_ripple_map_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_fluid_ripple_map_frag_spv}"
-        VAR_NAME kFluidRippleMapFragSpv
-        OUT_HEADER _fluid_ripple_map_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_surface.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _sencha_fluid_surface_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_sencha_fluid_surface_frag_spv}"
-        VAR_NAME kSenchaFluidSurfaceFragSpv
-        OUT_HEADER _sencha_fluid_surface_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_surface.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _sencha_fluid_surface_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_sencha_fluid_surface_vert_spv}"
-        VAR_NAME kSenchaFluidSurfaceVertSpv
-        OUT_HEADER _sencha_fluid_surface_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_crt.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _sencha_crt_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_sencha_crt_frag_spv}"
-        VAR_NAME kSenchaCrtFragSpv
-        OUT_HEADER _sencha_crt_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/outline_mask.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _outline_mask_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_outline_mask_vert_spv}"
-        VAR_NAME kOutlineMaskVertSpv
-        OUT_HEADER _outline_mask_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/outline_mask.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _outline_mask_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_outline_mask_frag_spv}"
-        VAR_NAME kOutlineMaskFragSpv
-        OUT_HEADER _outline_mask_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/outline_tiles.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _outline_tiles_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_outline_tiles_frag_spv}"
-        VAR_NAME kOutlineTilesFragSpv
-        OUT_HEADER _outline_tiles_frag_header
-    )
-    set(_bloom_frag_headers)
-    foreach(_entry "bloom_brightpass|kBloomBrightpassFragSpv" "bloom_blur|kBloomBlurFragSpv"
-                   "bloom_composite|kBloomCompositeFragSpv")
-        string(REPLACE "|" ";" _entry "${_entry}")
-        list(GET _entry 0 _file)
-        list(GET _entry 1 _var)
-        sencha_compile_shader(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_file}.frag.glsl" STAGE frag
-                              OUTPUT_SPV _spv)
-        sencha_embed_spirv(SOURCE_SPV "${_spv}" VAR_NAME ${_var} OUT_HEADER _header)
-        list(APPEND _bloom_frag_headers "${_header}")
+        list(APPEND SENCHA_ENGINE_GENERATED_HEADERS "${_clip_header}")
     endforeach()
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/outline_composite.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _outline_composite_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_outline_composite_frag_spv}"
-        VAR_NAME kOutlineCompositeFragSpv
-        OUT_HEADER _outline_composite_frag_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/skin_pose.comp.glsl"
-        STAGE comp
-        OUTPUT_SPV _skin_pose_comp_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_skin_pose_comp_spv}"
-        VAR_NAME kSkinPoseCompSpv
-        OUT_HEADER _skin_pose_comp_header
-    )
-    # Authored UI. Compiled with the rest because the rendering half only exists
-    # when Vulkan does, and this whole block is already inside that condition.
-    if(SENCHA_ENABLE_UI)
-        sencha_compile_shader(
-            SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.vert.glsl"
-            STAGE vert
-            OUTPUT_SPV _ui_vert_spv
-        )
-        sencha_embed_spirv(
-            SOURCE_SPV "${_ui_vert_spv}"
-            VAR_NAME kUiVertSpv
-            OUT_HEADER _ui_vert_header
-        )
-        sencha_compile_shader(
-            SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.frag.glsl"
-            STAGE frag
-            OUTPUT_SPV _ui_frag_spv
-        )
-        sencha_embed_spirv(
-            SOURCE_SPV "${_ui_frag_spv}"
-            VAR_NAME kUiFragSpv
-            OUT_HEADER _ui_frag_header
-        )
-    endif()
+endforeach()
 
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/colored.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _colored_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_colored_vert_spv}"
-        VAR_NAME kColoredVertSpv
-        OUT_HEADER _colored_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/colored_instanced.vert.glsl"
-        STAGE vert
-        OUTPUT_SPV _colored_instanced_vert_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_colored_instanced_vert_spv}"
-        VAR_NAME kColoredInstancedVertSpv
-        OUT_HEADER _colored_instanced_vert_header
-    )
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/colored.frag.glsl"
-        STAGE frag
-        OUTPUT_SPV _colored_frag_spv
-    )
-    sencha_embed_spirv(
-        SOURCE_SPV "${_colored_frag_spv}"
-        VAR_NAME kColoredFragSpv
-        OUT_HEADER _colored_frag_header
-    )
-
-    # The variants a clipped draw selects: docs/renderer/straddling-meshes.md, "Clip method".
-    # A vertex stage has both; a fragment stage only discards, as clip distances need no fragment work.
-    set(_clip_variant_shaders
-        "mesh_forward.vert.glsl|vert|kMeshForwardVert"
-        "outline_mask.vert.glsl|vert|kOutlineMaskVert"
-        "shadow_depth.vert.glsl|vert|kShadowDepthVert"
-        "sencha_fluid_surface.vert.glsl|vert|kSenchaFluidSurfaceVert"
-        "mesh_forward.frag.glsl|frag|kMeshForwardFrag"
-        "outline_mask.frag.glsl|frag|kOutlineMaskFrag"
-        "shadow_depth.frag.glsl|frag|kShadowDepthFrag"
-    )
-    if(SENCHA_ENABLE_RENDER_PROFILING)
-        list(APPEND _clip_variant_shaders "mesh_debug_view.frag.glsl|frag|kMeshDebugViewFrag")
-    endif()
-    foreach(_clip_entry IN LISTS _clip_variant_shaders)
-        string(REPLACE "|" ";" _clip_parts "${_clip_entry}")
-        list(GET _clip_parts 0 _clip_source)
-        list(GET _clip_parts 1 _clip_stage)
-        list(GET _clip_parts 2 _clip_var)
-        set(_clip_methods "ClipDiscard|MESH_CLIP_DISCARD")
-        if(_clip_stage STREQUAL "vert")
-            list(APPEND _clip_methods "ClipDistance|MESH_CLIP_DISTANCE")
+# The variants a view that draws light images selects: docs/renderer/linked-lights.md, "Cost".
+set(_light_image_shaders "mesh_forward.frag.glsl|kMeshForwardFrag")
+if(SENCHA_ENABLE_RENDER_PROFILING)
+    list(APPEND _light_image_shaders "mesh_debug_view.frag.glsl|kMeshDebugViewFrag")
+endif()
+foreach(_image_entry IN LISTS _light_image_shaders)
+    string(REPLACE "|" ";" _image_parts "${_image_entry}")
+    list(GET _image_parts 0 _image_source)
+    list(GET _image_parts 1 _image_var)
+    foreach(_image_variant IN ITEMS LightImages LightImagesClipDiscard)
+        set(_image_defines MESH_LIGHT_IMAGES)
+        if(_image_variant STREQUAL "LightImagesClipDiscard")
+            list(APPEND _image_defines MESH_CLIP_DISCARD)
         endif()
-        foreach(_clip_method_entry IN LISTS _clip_methods)
-            string(REPLACE "|" ";" _clip_method_parts "${_clip_method_entry}")
-            list(GET _clip_method_parts 0 _clip_method)
-            list(GET _clip_method_parts 1 _clip_define)
-            sencha_compile_shader(
-                SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_clip_source}"
-                STAGE ${_clip_stage}
-                VARIANT ${_clip_method}
-                DEFINES ${_clip_define}
-                OUTPUT_SPV _clip_spv
-            )
-            sencha_embed_spirv(
-                SOURCE_SPV "${_clip_spv}"
-                VAR_NAME ${_clip_var}${_clip_method}Spv
-                OUT_HEADER _clip_header
-            )
-            list(APPEND SENCHA_ENGINE_GENERATED_HEADERS "${_clip_header}")
-        endforeach()
+        sencha_compile_shader(
+            SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_image_source}"
+            STAGE frag
+            VARIANT ${_image_variant}
+            DEFINES ${_image_defines}
+            OUTPUT_SPV _image_spv
+        )
+        sencha_embed_spirv(
+            SOURCE_SPV "${_image_spv}"
+            VAR_NAME ${_image_var}${_image_variant}Spv
+            OUT_HEADER _image_header
+        )
+        list(APPEND SENCHA_ENGINE_GENERATED_HEADERS "${_image_header}")
     endforeach()
+endforeach()
 
-    # The variants a view that draws light images selects: docs/renderer/linked-lights.md, "Cost".
-    set(_light_image_shaders "mesh_forward.frag.glsl|kMeshForwardFrag")
-    if(SENCHA_ENABLE_RENDER_PROFILING)
-        list(APPEND _light_image_shaders "mesh_debug_view.frag.glsl|kMeshDebugViewFrag")
-    endif()
-    foreach(_image_entry IN LISTS _light_image_shaders)
-        string(REPLACE "|" ";" _image_parts "${_image_entry}")
-        list(GET _image_parts 0 _image_source)
-        list(GET _image_parts 1 _image_var)
-        foreach(_image_variant IN ITEMS LightImages LightImagesClipDiscard)
-            set(_image_defines MESH_LIGHT_IMAGES)
-            if(_image_variant STREQUAL "LightImagesClipDiscard")
-                list(APPEND _image_defines MESH_CLIP_DISCARD)
-            endif()
-            sencha_compile_shader(
-                SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${_image_source}"
-                STAGE frag
-                VARIANT ${_image_variant}
-                DEFINES ${_image_defines}
-                OUTPUT_SPV _image_spv
-            )
-            sencha_embed_spirv(
-                SOURCE_SPV "${_image_spv}"
-                VAR_NAME ${_image_var}${_image_variant}Spv
-                OUT_HEADER _image_header
-            )
-            list(APPEND SENCHA_ENGINE_GENERATED_HEADERS "${_image_header}")
-        endforeach()
-    endforeach()
-
+list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
+    "${_colored_vert_header}"
+    "${_colored_instanced_vert_header}"
+    "${_colored_frag_header}"
+    "${_mesh_forward_vert_header}"
+    "${_mesh_forward_frag_header}"
+    "${_shadow_depth_vert_header}"
+    "${_shadow_depth_frag_header}"
+    "${_sky_gradient_vert_header}"
+    "${_sky_gradient_frag_header}"
+    "${_particle_billboard_vert_header}"
+    "${_particle_billboard_frag_header}"
+    "${_particle_mesh_vert_header}"
+    "${_particle_mesh_frag_header}"
+    "${_linked_view_surface_vert_header}"
+    "${_linked_view_surface_frag_header}"
+    "${_skin_pose_comp_header}"
+    "${_fullscreen_vert_header}"
+    "${_output_present_frag_header}"
+    "${_sencha_fade_frag_header}"
+    "${_sencha_submerged_frag_header}"
+    "${_sencha_fluid_film_frag_header}"
+    "${_fluid_ripple_mask_vert_header}"
+    "${_fluid_ripple_mask_frag_header}"
+    "${_fluid_ripple_step_frag_header}"
+    "${_fluid_ripple_dip_frag_header}"
+    "${_fluid_ripple_map_frag_header}"
+    "${_sencha_fluid_surface_frag_header}"
+    "${_sencha_fluid_surface_vert_header}"
+    "${_sencha_crt_frag_header}"
+    "${_outline_mask_vert_header}"
+    "${_outline_mask_frag_header}"
+    "${_outline_composite_frag_header}"
+    "${_outline_tiles_frag_header}"
+    ${_bloom_frag_headers}
+)
+if(SENCHA_ENABLE_RENDER_PROFILING)
     list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
-        "${_colored_vert_header}"
-        "${_colored_instanced_vert_header}"
-        "${_colored_frag_header}"
-        "${_mesh_forward_vert_header}"
-        "${_mesh_forward_frag_header}"
-        "${_shadow_depth_vert_header}"
-        "${_shadow_depth_frag_header}"
-        "${_sky_gradient_vert_header}"
-        "${_sky_gradient_frag_header}"
-        "${_particle_billboard_vert_header}"
-        "${_particle_billboard_frag_header}"
-        "${_particle_mesh_vert_header}"
-        "${_particle_mesh_frag_header}"
-        "${_linked_view_surface_vert_header}"
-        "${_linked_view_surface_frag_header}"
-        "${_skin_pose_comp_header}"
-        "${_fullscreen_vert_header}"
-        "${_output_present_frag_header}"
-        "${_sencha_fade_frag_header}"
-        "${_sencha_submerged_frag_header}"
-        "${_sencha_fluid_film_frag_header}"
-        "${_fluid_ripple_mask_vert_header}"
-        "${_fluid_ripple_mask_frag_header}"
-        "${_fluid_ripple_step_frag_header}"
-        "${_fluid_ripple_dip_frag_header}"
-        "${_fluid_ripple_map_frag_header}"
-        "${_sencha_fluid_surface_frag_header}"
-        "${_sencha_fluid_surface_vert_header}"
-        "${_sencha_crt_frag_header}"
-        "${_outline_mask_vert_header}"
-        "${_outline_mask_frag_header}"
-        "${_outline_composite_frag_header}"
-        "${_outline_tiles_frag_header}"
-        ${_bloom_frag_headers}
+        "${_mesh_debug_view_frag_header}"
     )
-    if(SENCHA_ENABLE_RENDER_PROFILING)
-        list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
-            "${_mesh_debug_view_frag_header}"
-        )
-    endif()
-    if(SENCHA_ENABLE_UI)
-        list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
-            "${_ui_vert_header}"
-            "${_ui_frag_header}"
-        )
-    endif()
+endif()
+if(SENCHA_ENABLE_UI)
+    list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
+        "${_ui_vert_header}"
+        "${_ui_frag_header}"
+    )
 endif()
 
 # --- Engine SDK version (engine-roadmap.md: SDK boundary, shipped) ---
@@ -1034,7 +1011,7 @@ if(SENCHA_ENABLE_UI)
         # frame, asset and input architecture.
         set(RMLUI_FONT_ENGINE "freetype" CACHE STRING "" FORCE)
         # RmlUi defaults this ON and would build itself as a second shared object.
-        # A normal variable, not a forced cache entry: CMP0077 (NEW at our 3.20
+        # A normal variable, not a forced cache entry: CMP0077 (NEW at our 3.21
         # minimum) lets it win over RmlUi's own option() without editing the cache
         # every other project in this build also reads.
         set(_sencha_saved_build_shared "${BUILD_SHARED_LIBS}")
@@ -1079,52 +1056,64 @@ if(SENCHA_ENABLE_UI)
 endif()
 
 
-if(SENCHA_ENABLE_VULKAN)
-    target_compile_definitions(sencha_engine PUBLIC SENCHA_ENABLE_VULKAN)
+# Headers only: volk opens the loader when graphics start, so a process that
+# starts none runs on a machine without one (docs/building.md, Third-party
+# linkage). VK_NO_PROTOTYPES makes a vk* call outside the engine fail to compile.
+find_package(Vulkan REQUIRED)
+target_link_libraries(sencha_engine PUBLIC Vulkan::Headers)
+target_compile_definitions(sencha_engine PUBLIC VK_NO_PROTOTYPES)
 
-    find_package(Vulkan REQUIRED)
-    target_link_libraries(sencha_engine PUBLIC Vulkan::Vulkan)
+FetchContent_Declare(
+    volk
+    GIT_REPOSITORY https://github.com/zeux/volk.git
+    GIT_TAG vulkan-sdk-1.4.341.0
+)
+FetchContent_MakeAvailable(volk)
+# Hidden, or a program with a volk of its own would have the engine load that one.
+set_target_properties(volk PROPERTIES
+    C_VISIBILITY_PRESET hidden
+    INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${volk_SOURCE_DIR}")
+target_link_libraries(sencha_engine PRIVATE volk::volk)
 
-    set(VMA_BUILD_DOCUMENTATION OFF CACHE BOOL "" FORCE)
-    set(VMA_BUILD_SAMPLES       OFF CACHE BOOL "" FORCE)
+set(VMA_BUILD_DOCUMENTATION OFF CACHE BOOL "" FORCE)
+set(VMA_BUILD_SAMPLES       OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    VulkanMemoryAllocator
+    GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
+    GIT_TAG v3.2.1
+)
+FetchContent_MakeAvailable(VulkanMemoryAllocator)
+target_link_libraries(sencha_engine PRIVATE GPUOpen::VulkanMemoryAllocator)
+target_include_directories(sencha_engine SYSTEM PUBLIC
+    "$<BUILD_INTERFACE:${vulkanmemoryallocator_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+
+if(SENCHA_ENABLE_HOT_RELOAD)
+    target_compile_definitions(sencha_engine PUBLIC SENCHA_ENABLE_HOT_RELOAD)
+
+    set(ENABLE_HLSL             OFF CACHE BOOL "" FORCE)
+    set(ENABLE_CTEST            OFF CACHE BOOL "" FORCE)
+    set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "" FORCE)
+    set(BUILD_EXTERNAL          OFF CACHE BOOL "" FORCE)
+    set(BUILD_TESTING           OFF CACHE BOOL "" FORCE)
+    set(SKIP_GLSLANG_INSTALL    ON  CACHE BOOL "" FORCE)
+    set(ENABLE_OPT              OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(
-        VulkanMemoryAllocator
-        GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator.git
-        GIT_TAG v3.2.1
+        glslang
+        GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git
+        GIT_TAG        14.3.0
     )
-    FetchContent_MakeAvailable(VulkanMemoryAllocator)
-    target_link_libraries(sencha_engine PRIVATE GPUOpen::VulkanMemoryAllocator)
-    target_include_directories(sencha_engine SYSTEM PUBLIC
-        "$<BUILD_INTERFACE:${vulkanmemoryallocator_SOURCE_DIR}/include>"
-        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
-
-    if(SENCHA_ENABLE_HOT_RELOAD)
-        target_compile_definitions(sencha_engine PUBLIC SENCHA_ENABLE_HOT_RELOAD)
-
-        set(ENABLE_HLSL             OFF CACHE BOOL "" FORCE)
-        set(ENABLE_CTEST            OFF CACHE BOOL "" FORCE)
-        set(ENABLE_GLSLANG_BINARIES OFF CACHE BOOL "" FORCE)
-        set(BUILD_EXTERNAL          OFF CACHE BOOL "" FORCE)
-        set(BUILD_TESTING           OFF CACHE BOOL "" FORCE)
-        set(SKIP_GLSLANG_INSTALL    ON  CACHE BOOL "" FORCE)
-        set(ENABLE_OPT              OFF CACHE BOOL "" FORCE)
-        FetchContent_Declare(
-            glslang
-            GIT_REPOSITORY https://github.com/KhronosGroup/glslang.git
-            GIT_TAG        14.3.0
-        )
-        FetchContent_MakeAvailable(glslang)
-        # PRIVATE: glslang is compiled into the engine .so and only leaks through
-        # public headers behind SENCHA_ENABLE_HOT_RELOAD, which a game module
-        # never defines. Keeping it off the export interface lets install(EXPORT)
-        # succeed without exporting the glslang FetchContent targets.
-        target_link_libraries(sencha_engine
-            PRIVATE
-                glslang::glslang
-                glslang::SPIRV
-                glslang-default-resource-limits
-        )
-    endif()
+    FetchContent_MakeAvailable(glslang)
+    # PRIVATE: glslang is compiled into the engine .so and only leaks through
+    # public headers behind SENCHA_ENABLE_HOT_RELOAD, which a game module
+    # never defines. Keeping it off the export interface lets install(EXPORT)
+    # succeed without exporting the glslang FetchContent targets.
+    target_link_libraries(sencha_engine
+        PRIVATE
+            glslang::glslang
+            glslang::SPIRV
+            glslang-default-resource-limits
+    )
 endif()
 
 if(SENCHA_ENABLE_DEBUG_UI)
@@ -1156,7 +1145,8 @@ if(SENCHA_ENABLE_DEBUG_UI)
             "${IMGUI_DIR}"
             "${IMGUI_DIR}/backends"
     )
-    target_link_libraries(sencha_imgui_support PUBLIC Vulkan::Vulkan)
+    target_link_libraries(sencha_imgui_support PUBLIC Vulkan::Headers PRIVATE volk::volk)
+    target_compile_definitions(sencha_imgui_support PRIVATE IMGUI_IMPL_VULKAN_USE_VOLK)
     target_compile_features(sencha_imgui_support PUBLIC cxx_std_20)
 
     # An OBJECT library, so ImGui's symbols reach the engine's export table for a
@@ -1260,10 +1250,7 @@ install(FILES "${_engine_component_index}"
     RENAME SenchaComponents.index)
 
 # Vendored headers re-exposed by public engine headers.
-set(_engine_vendored_headers)
-if(SENCHA_ENABLE_VULKAN)
-    list(APPEND _engine_vendored_headers "${vulkanmemoryallocator_SOURCE_DIR}/include/vk_mem_alloc.h")
-endif()
+set(_engine_vendored_headers "${vulkanmemoryallocator_SOURCE_DIR}/include/vk_mem_alloc.h")
 if(SENCHA_ENABLE_DEBUG_UI)
     list(APPEND _engine_vendored_headers "${IMGUI_DIR}/imgui.h" "${IMGUI_DIR}/imconfig.h")
 endif()
@@ -1338,7 +1325,7 @@ if(SENCHA_ENABLE_COOK)
 endif()
 
 # The exported target set: an out-of-tree project sees sencha::engine with the
-# install-tree include dir and SDL3/Vulkan as found dependencies.
+# install-tree include dir and SDL3 and the Vulkan headers as found dependencies.
 install(EXPORT SenchaTargets
     FILE SenchaTargets.cmake
     NAMESPACE sencha::

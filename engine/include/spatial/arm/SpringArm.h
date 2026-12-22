@@ -50,7 +50,8 @@ public:
     // the exit does not have it change sides back and forth.
     static constexpr float RoomPastExit = 0.01f;
 
-    // `seconds` since the last answer. Shortens at once and lengthens over ReturnTime.
+    // `seconds` since the last answer. Shortens at once, and what shortened it comes back over ReturnTime; a longer
+    // or shorter reach asked for is taken at once.
     SpringArmEnd Extend(const PhysicsQueries& queries, std::span<const ResolvedLink> links,
                         const LocalCollisionSets* sets, const SpringArmReach& reach, float seconds);
 
@@ -67,5 +68,6 @@ private:
     };
 
     std::optional<float> Length;
+    float Lost = 0.0f; // what kept the last end from its whole length, in metres
     std::optional<Side> Past; // the aperture the last end was through
 };

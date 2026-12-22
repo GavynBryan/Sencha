@@ -1,8 +1,3 @@
-if(NOT SENCHA_ENABLE_VULKAN)
-    message(STATUS "Skipping editor applications: require SENCHA_ENABLE_VULKAN=ON")
-    return()
-endif()
-
 # Kyusu and its workspaces. editor_common is what every workspace shares (the
 # shell, actions, properties, input, commands, selection, tools, project
 # descriptor); each workspace library links it and adds its own domain code.

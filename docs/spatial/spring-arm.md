@@ -28,8 +28,9 @@ passes one link, as every query does.
 
 ## Its length
 
-It shortens at once, or its end would be in a wall for a frame. It comes back out over
-`ReturnTime`, the same whatever the frame rate. Only the length is smoothed. A place
+It shortens at once, or its end would be in a wall for a frame. What it lost comes back over
+`ReturnTime`, the same whatever the frame rate. A longer or shorter `Length` asked for is taken at
+once, so a game that zooms does its own easing. Only the length is smoothed. A place
 smoothed in space would cut across the world as the arm starts or stops passing a link.
 
 Whoever asks brings the clock. A camera asks each frame from where its subject is drawn.

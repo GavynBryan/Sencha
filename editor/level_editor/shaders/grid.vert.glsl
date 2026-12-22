@@ -2,36 +2,25 @@
 #extension GL_GOOGLE_include_directive : require
 
 #include "eye_relative_position.glsli"
-
-layout(push_constant) uniform GridPC {
-    mat4 eyeRelativeViewProj;
-    vec3 centerFromEye;
-    float halfExtent;
-    vec3 axisU;
-    float spacing;
-    vec3 axisV;
-    float subdivSpacing;
-    vec3 gridForward;
-    float fadeEnd;
-    vec3 originFromEye;  // unused here; matches the fragment push-constant layout
-    float pad0;
-    vec4 style;          // unused here; matches the fragment push-constant layout
-} pc;
+#include "grid_push.glsli"
 
 layout(location = 0) out vec3 fragFromEye;
+layout(location = 1) out float fragAlongHeading;
 
 void main()
 {
-    // Two triangles covering a large quad on the grid plane.
+    // Two triangles covering a large square on the grid plane, centred under the eye.
     // Corners: (-1,-1),(1,-1),(1,1),(-1,-1),(1,1),(-1,1)
     int vi = gl_VertexIndex;
     float s = (vi == 1 || vi == 2 || vi == 4) ?  1.0 : -1.0;
     float t = (vi == 2 || vi == 4 || vi == 5) ?  1.0 : -1.0;
 
-    vec3 fromEye = pc.centerFromEye
-        + pc.axisU * (s * pc.halfExtent)
-        + pc.axisV * (t * pc.halfExtent);
+    vec3 footFromEye = GridNormal() * pc.planeFromEye;
+    vec3 fromEye = footFromEye
+        + pc.axisU * (s * pc.reach)
+        + pc.axisV * (t * pc.reach);
 
     fragFromEye = fromEye;
+    fragAlongHeading = dot(fromEye - footFromEye, HeadingAlongGrid());
     gl_Position = ClipPositionFromEye(pc.eyeRelativeViewProj, fromEye);
 }

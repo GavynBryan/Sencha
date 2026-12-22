@@ -1,8 +1,10 @@
 #pragma once
 
+#include <camera/CameraRightingState.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/AimAngles.h>
+#include <math/geometry/3d/Transform3d.h>
 #include <spatial/arm/SpringArm.h>
 
 #include <cstdint>
@@ -44,23 +46,58 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
 // relocation behind while the body is still drawn from before its latest jump.
 [[nodiscard]] AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial);
 
-// The boom from `pivot` back to the camera, which looks along it the other way. A line of
-// sight, so it passes either aperture of a link whichever way travellers may go.
-[[nodiscard]] SpringArmReach OrbitBoom(const Vec3d& pivot, const AimAngles& aim, float distance);
+// The boom `aim` points from `pivot`: placed at the pivot, looking along the aim.
+[[nodiscard]] Transform3f OrbitBoom(const Vec3d& pivot, const AimAngles& aim);
+
+// What a lean at a crossing does to the orbit's angles: the boom it carried, pitched within the
+// limits, less the upright aim, the yaw the shorter way round.
+struct BoomLean
+{
+    AimAngles Aim;
+    float Roll = 0.0f;
+};
+
+[[nodiscard]] BoomLean BoomLeanOf(const AimAngles& upright, const Quatf& turnAtCrossing, const PitchLimits& limits);
+
+// The boom from `pivot` at the `upright` aim with `left` of `lean` still on it, pitched within `limits`.
+[[nodiscard]] Transform3f LeanedBoom(const Vec3d& pivot, const AimAngles& upright, const BoomLean& lean, float left,
+                                     const PitchLimits& limits);
+
+// The orbit's righting: its view, the lean being eased read once in the orbit's angles (so a boom near
+// straight up or down never swaps yaw and roll between frames), and the turn it last drew. A read is
+// keyed by the turn alone, which is safe: a turn that does not depend on the aim is the identity.
+struct OrbitRighting
+{
+    ViewRighting View;
+    Quatf TurnRead = Quatf::Identity();
+    BoomLean Read;
+    // Off the upright boom, which a crossing carries in place of the lean the follower eases.
+    Quatf TurnDrawn = Quatf::Identity();
+};
+
+// What `boom` asks of the arm that holds the camera `distance` behind it, reached from `sightStart`. A leaned boom is
+// reached from its upright pivot, as the carried one may still be behind the exit's plane. A line of sight, so it
+// passes either aperture of a link whichever way travellers may go.
+[[nodiscard]] SpringArmReach BoomReach(const Transform3f& boom, float distance, const Vec3d& sightStart);
+
+// How the orbit reaches back to `camera` from the upright pivot over `body` as it is drawn `now`. After a crossing that
+// tilts world up, `righting` eases the boom from where the link carried it to upright.
+[[nodiscard]] SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, OrbitRighting& righting,
+                                        EntityId body, EntityId camera, const CameraEffectClock& now);
 
 //=============================================================================
 // OrbitCameraSystem
 //
 // This game's camera policy: a camera of the game's own making orbits the body
 // this machine drives, turned by the look action, at the end of a boom that
-// walls shorten. The
-// body does not aim -- it faces where it runs -- so nothing here reads a
+// walls shorten. The body does not aim -- it faces where it runs -- so nothing here reads a
 // LookOrientation; the look action turns the camera and only the camera.
 //=============================================================================
 struct OrbitCameraSystem
 {
     Logger* Log = nullptr;
-    // What the boom stops at, and the fluid the camera stays out of until the body is under.
+    // What the boom stops at, and the fluid the camera stays out of until the body is under. Without it nothing
+    // is placed.
     const PhysicsWorld* Physics = nullptr;
     const LocalCollisionSets* LocalCollision = nullptr;
 
@@ -69,5 +106,6 @@ struct OrbitCameraSystem
 private:
     EntityId Body;
     EntityId Camera;
+    OrbitRighting Righting;
     SpringArm Boom;
 };

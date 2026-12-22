@@ -332,7 +332,7 @@ Why composition wins here:
   the meaning lives.
 - **Engine surface.** One component + one system (Decision E) instead of
   asset type + cache + loader + cook path + component + system + service.
-  The runtime.md slice landed with "one component, one system, one service
+  Scene audio itself landed with "one component, one system, one service
   registration" — this keeps that budget.
 - **Dormancy is nearly free** (see Decision F).
 
@@ -367,8 +367,8 @@ A small engine system in the same audio lane, ordered after `AudioSystem`:
    recompute per-channel visible lists (sorted by priority then recency,
    trimmed to `MaxVisibleLines`).
 
-State-reactive matching is the Decision E precedent from runtime.md (gameplay
-flips `PlayOnActive`, the system reacts next frame): no events, no coupling —
+State-reactive matching is how `AudioSource` works too (gameplay flips
+`PlayOnActive`, the system reacts next frame): no events, no coupling —
 `AudioSystem` does not learn about captions, and `CaptionSystem` never starts
 or stops voices. Same-frame ordering (source starts → caption begins) comes
 from lane order, not communication.

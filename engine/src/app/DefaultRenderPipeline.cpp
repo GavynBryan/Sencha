@@ -12,7 +12,6 @@
 #include <profiling/RenderStats.h>
 #include <world/transform/TransformComponents.h>
 
-#ifdef SENCHA_ENABLE_VULKAN
 #include <graphics/vulkan/GraphicsServices.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
@@ -30,7 +29,6 @@
 #include <render/feature/ShadowRenderFeature.h>
 #include <render/feature/SkinnedPoseRenderFeature.h>
 #include <render/feature/SkyRenderFeature.h>
-#endif
 
 #include <algorithm>
 #include <array>
@@ -61,11 +59,23 @@ namespace
                                 read("render.particles.max_mesh_instances", kDefaultParticleMeshInstanceBudget) };
     }
 
-    [[nodiscard]] std::uint32_t ReadMaxLightImages(const ConsoleRegistry* console)
+    [[nodiscard]] std::uint32_t ReadLightImageCount(const ConsoleRegistry* console, const char* name,
+                                                    std::uint32_t fallback)
     {
         constexpr double kMost = kMaxLightImages;
-        const double value = ReadCVarDouble(console, "render.light_images.max", kMost);
-        return static_cast<std::uint32_t>(std::isnan(value) ? kMost : std::round(std::clamp(value, 0.0, kMost)));
+        const double value = ReadCVarDouble(console, name, static_cast<double>(fallback));
+        return std::isnan(value) ? fallback
+                                 : static_cast<std::uint32_t>(std::round(std::clamp(value, 0.0, kMost)));
+    }
+
+    [[nodiscard]] std::uint32_t ReadMaxLightImages(const ConsoleRegistry* console)
+    {
+        return ReadLightImageCount(console, "render.light_images.max", kMaxLightImages);
+    }
+
+    [[nodiscard]] std::uint32_t ReadMaxShadowedLightImages(const ConsoleRegistry* console)
+    {
+        return ReadLightImageCount(console, "render.light_images.max_shadowed", kDefaultShadowedLightImages);
     }
 
     [[nodiscard]] LinkedViewSurfaceLook ReadLinkedViewLook(const ConsoleRegistry* console)
@@ -118,7 +128,6 @@ void DefaultRenderPipeline::SetAssetStores(StaticMeshCache& meshes,
 
 bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
 {
-#ifdef SENCHA_ENABLE_VULKAN
     if (Meshes == nullptr || Materials == nullptr)
         return false;
 
@@ -274,10 +283,6 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     // after the shadow feature's Setup has created the set.
     ProbeVolumes.Setup(GpuImages{&graphics.Images}, bindings, Logging);
     return true;
-#else
-    (void)graphics;
-    return false;
-#endif
 }
 
 void DefaultRenderPipeline::PublishExtractionStats(RenderStats& stats) const
@@ -391,6 +396,7 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const Storage
                 .Straddling = &Straddling,
                 .Visible = &visible,
                 .MaxLightImages = ReadMaxLightImages(Console),
+                .MaxShadowedLightImages = ReadMaxShadowedLightImages(Console),
                 .Outlines = &Outlines,
             },
             Views, LinkedViews, SkinnedPoses.get());
@@ -406,6 +412,46 @@ void DefaultRenderPipeline::ExtractLinkedViews(const World& world, const Storage
     for (const RenderViewFrame& view : Views.Linked())
         Instrumentation->Stats->ParticlesDroppedFromLinkedViews +=
             view.Particles.ParticlesOverBudget + view.Particles.MeshParticlesOverBudget;
+}
+
+void DefaultRenderPipeline::AssignShadowSlots()
+{
+    RenderViewFrame& main = MainView();
+    const ShadowResidencyBudgets budgets = EngineConsoleBuiltins::ReadShadowResidencyBudgets(Console);
+    if (Views.Linked().empty() && main.LightImageShadowRequests.empty())
+    {
+        Residency.Update(main.SpotShadowRequests, main.PointShadowRequests, CasterEvents, budgets);
+        Residency.ApplyGrants(main.Lights);
+    }
+    else
+    {
+        ShadowRequests.Merge(main, Views.Linked(), ReadMaxShadowedLightImages(Console));
+        Residency.Update(ShadowRequests.Spot(), ShadowRequests.Point(), CasterEvents, budgets,
+                         ShadowRequests.LightImages());
+        ShadowRequests.ApplyGrants(Residency, main);
+        for (RenderViewFrame& view : Views.Linked())
+            ShadowRequests.ApplyGrants(Residency, view);
+    }
+    const LightImageShadowReport report = ShadowRequests.FinishFrame(Residency);
+    ReportLightImageShadows(report);
+}
+
+void DefaultRenderPipeline::ReportLightImageShadows(const LightImageShadowReport& report)
+{
+    if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
+    {
+        Instrumentation->Stats->LightImageShadows = report.Shadowed;
+        Instrumentation->Stats->LightImageShadowsDenied = report.Unshadowed();
+    }
+    if (Log == nullptr)
+        return;
+    if (report.Started)
+        Log->Warn("Lights carried through links drawn without their shadow: {} of {} this frame, past "
+                  "render.light_images.max_shadowed or for want of a shadow tile; counting until none are",
+                  report.Unshadowed(), report.Wanted);
+    if (report.Ended.has_value())
+        Log->Info("Lights carried through links all have their shadows again after {} frames without {} in all",
+                  report.Ended->Periods, report.Ended->Failures);
 }
 
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()
@@ -429,15 +475,10 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
     if (Meshes == nullptr || Materials == nullptr || MaterialSets == nullptr)
         return;
 
-#ifdef SENCHA_ENABLE_VULKAN
     if (Swapchain == nullptr)
         return;
     const VkExtent2D swapchainExtent = Swapchain->GetExtent();
     const RenderExtent extent{ swapchainExtent.width, swapchainExtent.height };
-#else
-    (void)ctx;
-    return;
-#endif
 
     World& world = ctx.Entities;
     const ActiveCameraService* activeCamera =
@@ -512,20 +553,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
 
     {
         CpuScopeTimer timer(scopes, CpuScope::ShadowResidency);
-        const ShadowResidencyBudgets budgets = EngineConsoleBuiltins::ReadShadowResidencyBudgets(Console);
-        if (Views.Linked().empty())
-        {
-            Residency.Update(main.SpotShadowRequests, main.PointShadowRequests, CasterEvents, budgets);
-            Residency.ApplyGrants(main.Lights);
-        }
-        else
-        {
-            ShadowRequests.Merge(main, Views.Linked());
-            Residency.Update(ShadowRequests.Spot(), ShadowRequests.Point(), CasterEvents, budgets);
-            ShadowRequests.ApplyGrants(Residency, main);
-            for (RenderViewFrame& view : Views.Linked())
-                ShadowRequests.ApplyGrants(Residency, view);
-        }
+        AssignShadowSlots();
     }
 
     if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)

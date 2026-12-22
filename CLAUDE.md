@@ -111,6 +111,8 @@ A file holds one tight mechanism: one primary type with its private helpers, a s
 
 There are two lanes. `JobSystem` does intra-frame fork-join; the caller participates, jobs never spawn and wait on the same pool, and `worker_count == 0` is the serial reference path. `AsyncTaskQueue` does cross-frame work whose results commit at `FramePhase::DrainAsyncTasks`. No raw threads, no `std::async`, no third pool.
 
+One thread is not ours: the audio device calls `ThreadedMixer::Render` on the driver's own. It is a boundary to a device and not a lane, so nothing else runs there. Code it reaches takes no lock, allocates nothing, reads no file, entity or cache, and shares state with the main thread only through `ThreadedMixer`.
+
 Parallel isolation comes from disjoint registries or data partitions. A mutex is not the first answer to contention; look for a registry split, partition, or phase boundary first. Owner-thread resources stay on the owner thread: async work may prepare plain CPU data, but publication, cache mutation, and GPU work commit on the owner. Don't parallelize a query without measuring; the profile gate is about 1 ms.
 
 The serial path is the reference, and a serial versus parallel divergence is a defect. Watch unordered iteration, time- or address-seeded randomness, floating-point reduction order, task completion order, and registration order. A determinism claim needs evidence from both paths.

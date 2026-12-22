@@ -1,66 +1,35 @@
 #pragma once
 
 #include <audio/AudioBus.h>
-#include <core/config/AudioConfig.h>
-#include <audio/AudioVoice.h>
 #include <audio/AudioClip.h>
-#include <core/identity/Id.h>
+#include <audio/AudioVoice.h>
+#include <core/config/AudioConfig.h>
 #include <core/logging/LoggingProvider.h>
 
 #include <cstdint>
-#include <string>
+#include <memory>
 #include <string_view>
-#include <vector>
 
-// Private implementation struct defined in src/audio/AudioVoice.h.
-// Never exposed through the public API; callers hold VoiceIds only.
-struct AudioVoiceSlot;
-
-//=============================================================================
-// PlayParams
-//
-// Optional per-play overrides. Default-constructed plays the clip on the
-// Engine bus at full gain, centered, non-looping.
-//=============================================================================
 struct PlayParams
 {
     std::string_view Bus     = "Engine";
     float            Gain    = 1.0f;   // [0, 1]
     float            Pan     = 0.0f;   // [-1 left, 0 center, +1 right]
+    float            Pitch   = 1.0f;   // 2 is an octave up and twice as fast
+    std::uint8_t     Priority = 0;     // higher is kept when there is not room for all
     bool             Looping = false;
 };
 
-//=============================================================================
-// AudioService
-//
-// Main entry point for audio playback and audio system lifecycle.
-//
-// Responsibilities:
-//   - Initialize and shut down the SDL audio backend
-//   - Build the bus table from EngineAudioConfig (plus the built-in Engine bus)
-//   - Allocate voices from buses using the bus's VoiceStealPolicy
-//   - Handle Play / Stop / Pause / Resume
-//   - Expose per-bus Volume and Mute controls
-//   - Tick active voices each frame (retire completed non-looping voices)
-//
-// Ownership:
-//   - AudioService owns all voice slots and their SDL_AudioStreams.
-//   - AudioService does not own AudioClips. Play() receives a const reference
-//     and copies the PCM it needs into the backend stream; looping voices also
-//     keep a private PCM copy so they can refill the stream.
-//   - Callers receive VoiceIds and must not hold raw slot pointers.
-//
-// Voice allocation policy (per bus, set in EngineAudioBusConfig):
-//   Reject      -- returns an invalid VoiceId when the bus is full.
-//   StealOldest -- silently recycles the voice that started playing earliest.
-//
-// Built-in buses:
-//   "Engine" -- MaxVoices: 1, Reject policy. Reserved for engine-level
-//   sounds. Always present; do not include it in EngineAudioConfig.
-//=============================================================================
+// Plays clips on named buses. Each bus has a volume, a mute and a limit on how many
+// sounds it plays at once, with its own answer to one too many. Main thread only; the
+// mixing runs on the device's thread. "Engine" is built in: one sound, further ones
+// refused. Docs: docs/audio/runtime.md.
 class AudioService
 {
 public:
+    // Past this many, the least important go silent until there is room, keeping time.
+    static constexpr std::uint32_t kMostSoundsHeard = 64;
+
     AudioService(LoggingProvider& logging, const EngineAudioConfig& config);
     ~AudioService();
 
@@ -69,21 +38,19 @@ public:
     AudioService(AudioService&&) = delete;
     AudioService& operator=(AudioService&&) = delete;
 
-    [[nodiscard]] bool IsValid() const { return Valid; }
+    // Whether anything can be heard.
+    [[nodiscard]] bool IsValid() const;
 
     // -- Playback -------------------------------------------------------------
 
-    // Begin playback of `clip` (identified by `clipId` for diagnostics) on the
-    // bus named in `params.Bus`. Returns a valid VoiceId on success or an
-    // invalid VoiceId if the bus is full and its policy is Reject, the clip is
-    // invalid, or the bus name is not found.
-    //
-    // `clip` must remain valid for the duration of this call.
-    [[nodiscard]] VoiceId Play(AudioClipKey clipId, const AudioClip& clip,
+    // Starts `clip` on the bus in `params`, and shares it until the sound is over. An
+    // invalid id when there is no device, the bus is full and refuses, too many of its
+    // sounds are still fading, or the clip or bus is no good. `clipId` is for the log.
+    [[nodiscard]] VoiceId Play(AudioClipKey clipId, std::shared_ptr<const AudioClip> clip,
                                const PlayParams& params = {});
 
-    // Stop the voice immediately and return its slot to the pool. Calling
-    // Stop on an invalid or already-stopped VoiceId is a no-op.
+    // The id is spent at once; what is heard fades over a few milliseconds. No-op for an
+    // id that is not playing.
     void Stop(VoiceId voice);
 
     // Pause the voice. No-op if the voice is not currently Playing.
@@ -91,6 +58,10 @@ public:
 
     // Resume a paused voice. No-op if the voice is not currently Paused.
     void Resume(VoiceId voice);
+
+    // For a sound that moves, or whose listener does. Heard by the next Tick. No-op for an
+    // id that is not playing.
+    void SetGainAndPan(VoiceId voice, float gain, float pan);
 
     // -- Bus controls ---------------------------------------------------------
 
@@ -109,12 +80,11 @@ public:
     // wrote bus volumes would overwrite that mix and have nothing to restore it
     // from.
     void SetMasterVolume(float volume);
-    [[nodiscard]] float GetMasterVolume() const { return MasterVolume; }
+    [[nodiscard]] float GetMasterVolume() const;
 
     // -- Per-frame update -----------------------------------------------------
 
-    // Retire non-looping voices whose SDL streams have fully drained. Should
-    // be called once per frame from the audio system or main loop.
+    // Once a frame: forgets sounds that have ended, and chooses which of the rest are heard.
     void Tick();
 
     // -- Voice state queries --------------------------------------------------
@@ -122,35 +92,11 @@ public:
     [[nodiscard]] bool       IsPlaying(VoiceId voice) const;
     [[nodiscard]] bool       IsPaused(VoiceId voice)  const;
     [[nodiscard]] VoiceState GetState(VoiceId voice)  const;
+    // False for one playing silently: too quiet, muted, paused or crowded out.
+    [[nodiscard]] bool       IsHeard(VoiceId voice)   const;
 
 private:
-    struct BusEntry
-    {
-        AudioBus              Bus;
-        std::vector<uint32_t> VoiceIndices; // slot indices into Voices
-    };
+    struct State;
 
-    Logger&   Log;
-    float     MasterVolume       = 1.0f;
-    uint32_t  DeviceId           = 0; // SDL_AudioDeviceID (uint32_t)
-    bool      Valid              = false;
-    bool      OwnsAudioSubsystem = false;
-    uint32_t  Ticks              = 0; // monotonic counter for StealOldest
-
-    std::vector<BusEntry>      Buses;
-    std::vector<AudioVoiceSlot> Voices;
-    std::vector<uint32_t>      FreeVoiceSlots;
-
-    [[nodiscard]] BusEntry*       FindBus(std::string_view name);
-    [[nodiscard]] const BusEntry* FindBus(std::string_view name) const;
-
-    [[nodiscard]] uint32_t AllocVoice(BusEntry& busEntry);
-    void RetireVoice(uint32_t slotIndex, bool returnToPool = true);
-    void ApplyVoiceGain(const AudioVoiceSlot& slot, const AudioBus& bus) const;
-
-    [[nodiscard]] AudioVoiceSlot*       Resolve(VoiceId voice);
-    [[nodiscard]] const AudioVoiceSlot* Resolve(VoiceId voice) const;
-
-    [[nodiscard]] static VoiceId  MakeVoiceId(uint32_t index, uint32_t generation);
-    [[nodiscard]] static uint32_t VoiceIndex(VoiceId voice);
+    std::unique_ptr<State> Impl;
 };

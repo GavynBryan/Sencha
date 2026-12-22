@@ -75,6 +75,44 @@ pixel against the display transform worked out on the CPU, within one level. An 
 reference can only say the picture has not moved; this says the transform is applied
 exactly once, whatever the references were recorded from.
 
+## The shadow twins
+
+`ShadowTwin` compares pictures with each other, not with references. A render host figure is
+drawn at `render_host.origin` and again kilometres from there, with `render_host.camera.pose`
+measured from the same origin. The two pictures cannot be equal: far out, every position rounds
+to a different float. Each is therefore also drawn with `render.shadow.darkness 0`, and what the
+shadows darken, the unshadowed picture less the shadowed one, is compared between the twins. It
+is compared only where the unshadowed twins agree within 8 levels: where a mesh's or a light's
+edge moves a pixel, the darkening moves with it, and that is not a shadow moving.
+
+The comparison proves nothing if there is nothing to compare, so the twin at the origin must
+darken at least 0.1% of its pixels, and each far twin must leave at least 90% of its pixels
+under still light. `ShadowTwinMeasure` holds all four cases on pictures made in the test.
+
+What is counted is channels whose darkening moved by more than 8 levels, per pixel of the frame
+(1280x720). A shadow edge a texel off moves every pixel along the edge, and acne moves the whole
+lit floor. The mutation is every shadow lookup shifted 5 micrometres for each metre from the
+origin: 6 mm at 2 km, a third to a half of a texel where these figures' shadows fall, and 3 cm at
+10 km.
+
+| Figure | | 2 km | 10 km | 50 km |
+|---|---|---|---|---|
+| `shadow_spot` | measured | 0 | 0.0005% | 0.008% |
+| | allowed | 0.01% | 0.01% | 0.05% |
+| | mutated | 0.012% | 0.20% | 0.69% |
+| `shadow_point` | measured | 0.0009% | 0.025% | 0.062% |
+| | allowed | 0.05% | 0.05% | 0.15% |
+| | mutated | 0.078% | 0.33% | 0.68% |
+| `shadow_light_image` | measured | 0 | 0.35% | 0.071% |
+| | allowed | 0.7% | 0.7% | 0.7% |
+| | mutated | 0.36% | 2.2% | 5.9% |
+
+The carried light's strip meets the floor at a grazing angle, where a small shift moves the stairs
+of a long shadow edge, so it is allowed more and its twin misses the mutation at 2 km. A 5 µm/m
+shift gives it 2.2% at 10 km and 5.9% at 50 km. The run prints the shadowed, unshadowed and
+darkening comparisons at each distance. Why the twins exist:
+[shadows.md](shadows.md#far-from-the-origin).
+
 ## Capturing a frame by hand
 
 The same mechanism, driven from the console:

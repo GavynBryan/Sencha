@@ -381,7 +381,7 @@ aim by ("Aim" above). Every serial after its `Floor` is
 accounted for: `NetSetOwner` starts the floor at the entity's current serial
 when ownership adds the ring (`StartRelocationTurns`), so a relocation from
 before it is never mistaken for one that turned nothing. A serial with an entry
-turned the world by that entry's own rotation (`TurnAt`, read by the camera's righting, `CameraRightingState`). A
+turned the world by that entry's own rotation (`TurnAt`, read by the camera's righting, `ViewRighting`). A
 serial with no entry turned nothing, as a placement does. `AimTurnBetween` composes what turned an
 aim from one serial to a later one, and its conjugate takes an aim back, at any tilt. It answers nothing
 for a serial older than the floor, which an eviction raises, or for one the

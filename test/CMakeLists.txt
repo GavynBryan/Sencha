@@ -385,12 +385,12 @@ endif()
 file(GLOB_RECURSE RENDER_GOLDEN_TEST_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/render_golden/*.cpp
 )
-if(RENDER_GOLDEN_TEST_SOURCES AND SENCHA_ENABLE_VULKAN)
+if(RENDER_GOLDEN_TEST_SOURCES)
     # The host it renders in: a game module that places a camera and nothing
     # else. A fixture, not an example, so it lives beside the tests that use it.
     add_subdirectory(fixtures/render_host)
     add_executable(render_golden_tests ${RENDER_GOLDEN_TEST_SOURCES})
-    target_link_libraries(render_golden_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(render_golden_tests PRIVATE sencha_engine volk::volk GTest::gtest_main)
     target_include_directories(render_golden_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
     target_compile_definitions(render_golden_tests PRIVATE
         # The bundled host, not the bare target: `app` discovers its game module
@@ -408,24 +408,22 @@ endif()
 
 # A shader that takes the depth convention from several includes has to compile: building
 # this is the check, there is nothing to run.
-if(SENCHA_ENABLE_VULKAN)
-    sencha_compile_shader(
-        SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/shaders/depth_includes.vert.glsl"
-        STAGE vert
-        INCLUDE_DIRS "${SENCHA_SHADER_INCLUDE_DIR}"
-        OUTPUT_SPV _depth_includes_spv
-    )
-    add_custom_target(shader_include_check ALL DEPENDS "${_depth_includes_spv}")
-endif()
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/shaders/depth_includes.vert.glsl"
+    STAGE vert
+    INCLUDE_DIRS "${SENCHA_SHADER_INCLUDE_DIR}"
+    OUTPUT_SPV _depth_includes_spv
+)
+add_custom_target(shader_include_check ALL DEPENDS "${_depth_includes_spv}")
 
 # Several windows through one renderer, against a real device. Like the golden
 # images it needs a display, and skips where there is none.
 file(GLOB_RECURSE PRESENTATION_TEST_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/presentation/*.cpp
 )
-if(PRESENTATION_TEST_SOURCES AND SENCHA_ENABLE_VULKAN)
+if(PRESENTATION_TEST_SOURCES)
     add_executable(presentation_tests ${PRESENTATION_TEST_SOURCES})
-    target_link_libraries(presentation_tests PRIVATE sencha_engine GTest::gtest_main)
+    target_link_libraries(presentation_tests PRIVATE sencha_engine volk::volk GTest::gtest_main)
     target_include_directories(presentation_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support
                                ${CMAKE_BINARY_DIR}/engine/generated)
     list(APPEND SENCHA_TEST_TARGETS presentation_tests)
@@ -806,6 +804,13 @@ if(NOT WIN32)
         NAME render_portability
         COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_render_portability.sh ${CMAKE_SOURCE_DIR}
     )
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_test(
+            NAME vulkan_linkage
+            COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_vulkan_linkage.sh
+                    $<TARGET_FILE:sencha_engine> $<TARGET_FILE:app> $<TARGET_FILE:kyusu>
+        )
+    endif()
     # lizard is a pip package, not a build dependency. Without it the ratchet
     # reports SKIPPED, never passed; CI installs a pinned copy.
     find_package(Python3 COMPONENTS Interpreter QUIET)

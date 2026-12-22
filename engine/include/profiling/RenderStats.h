@@ -151,6 +151,9 @@ struct RenderStats
     std::uint32_t LightImageCandidates = 0;
     std::uint32_t LightImagesPacked = 0;
     std::uint32_t LightImagesDropped = 0;
+    // Once each however many views draw it: those drawn with a shadow, and those that wanted one and got none.
+    std::uint32_t LightImageShadows = 0;
+    std::uint32_t LightImageShadowsDenied = 0;
 
     // Baked lighting residency: probe volumes holding GPU 3D textures.
     // Zone streaming drives this up and down; a stale nonzero count after

@@ -74,9 +74,10 @@ void main()
         if (!LightImageReaches(image, inWorldPos))
             continue;
 
+        float shadowVisibility = ResolveLightImageShadowVisibility(image, inWorldPos, geometricNormal);
         DirectLightTerms terms = EvaluateDirectLight(
             image.Light, inWorldPos, normal, viewDirection, diffuseWrap,
-            specularExponent, 1.0);
+            specularExponent, shadowVisibility);
         lit += baseColor.rgb * terms.Diffuse * terms.Radiance;
         lit += specularTint * terms.Specular * terms.Radiance;
     }

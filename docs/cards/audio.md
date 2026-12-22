@@ -42,5 +42,4 @@ Snapshot `97ed48e4` (2026-10-30). Layer: presentation.
 
 ## 7. Docs that contradict the code
 
-- `docs/audio/runtime.md:76` says saving goes through `GetPathForAudioClip`; no such symbol exists in the tree.
-- `docs/audio/runtime.md:79` names `EngineSceneComponents`; no such symbol exists in the tree.
+- None identified in this pass.

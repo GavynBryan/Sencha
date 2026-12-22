@@ -299,8 +299,7 @@ need the frame UBO, and follow the include order in
 against the scene takes its position from `eye_relative_position.glsli`
 ([shaders.md](shaders.md#projecting-from-the-eye)).
 
-**2. Wire the build** in `engine/CMakeLists.txt`, inside the
-`if(SENCHA_ENABLE_VULKAN)` block:
+**2. Wire the build** in `engine/CMakeLists.txt`, beside the other shaders:
 
 ```cmake
 sencha_compile_shader(

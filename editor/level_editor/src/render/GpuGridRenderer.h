@@ -1,12 +1,9 @@
 #pragma once
 
-#include <graphics/vulkan/VulkanShaderCache.h>
-#include <vulkan/vulkan.h>
+#include <graphics/vulkan/BufferlessPass.h>
 
 struct EditorViewport;
-struct RendererServices;
 struct GridSettings;
-class VulkanPipelineCache;
 
 // Live look knobs, driven by editor.grid.* cvars (read once per frame by the render
 // feature). Defaults match the prior hardcoded constants.
@@ -24,25 +21,13 @@ class GpuGridRenderer
 {
 public:
     void Setup(const RendererServices& services);
-    void DrawViewport(VkCommandBuffer cmd,
+    void DrawViewport(const FrameContext& frame,
                       const EditorViewport& viewport,
                       const CameraRenderData& camera,
                       const GridSettings& gridSettings,
-                      const GridStyle& style,
-                      VkExtent2D targetExtent,
-                      VkFormat colorFormat,
-                      VkFormat depthFormat);
-    void Teardown();
+                      const GridStyle& style);
+    void Teardown() { Pass.Teardown(); }
 
 private:
-    VkDevice          Device          = VK_NULL_HANDLE;
-    VkPipelineLayout  PipelineLayout  = VK_NULL_HANDLE;
-    VkPipeline        Pipeline        = VK_NULL_HANDLE;
-    VkFormat          CachedColor     = VK_FORMAT_UNDEFINED;
-    VkFormat          CachedDepth     = VK_FORMAT_UNDEFINED;
-
-    ShaderHandle       VertexShader;
-    ShaderHandle       FragmentShader;
-    VulkanShaderCache* Shaders    = nullptr;
-    VulkanPipelineCache* Pipelines = nullptr;
+    BufferlessPass Pass;
 };

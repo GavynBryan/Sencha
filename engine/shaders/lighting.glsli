@@ -32,6 +32,38 @@ float ResolveSingleShadowVisibility(
     return mix(1.0, visibility, clamp(frame.ShadowDarkness, 0.0, 1.0));
 }
 
+#ifdef MESH_LIGHT_IMAGES
+// The normal scaled to the receiver's offset in texels, which the sampler multiplies by the texel's size: as many
+// as the filter reaches, measured at the surface's own depth, not at the light's range, since an image's map opens
+// wide where its aperture is close. The C++ twin of the reach is SpotShadowFilterReach.
+vec3 LightImageNormalInTexels(GpuLightImage image, vec3 worldPosition, vec3 geometricNormal)
+{
+    float forward = dot(image.NormalDepth.xyz, worldPosition - image.Light.PositionRange.xyz);
+    float filterReach = 1.5 * frame.SpotShadows[image.Light.ShadowIndex].SamplingParams.y + 1.0;
+    return geometricNormal * (filterReach * forward / max(image.Light.PositionRange.w, 1e-4));
+}
+
+// Zero for a face turned from the light, past three degrees behind its horizon: such a face is in its own solid's
+// shadow, but the offset carries its samples out past the solid's edge, where the map's texels read as bright
+// stripes. One for a face towards it.
+float LightImageFacingShare(GpuLightImage image, vec3 worldPosition, vec3 geometricNormal)
+{
+    const float kFadeCosine = 0.05;
+    vec3 lightDirection = normalize(image.Light.PositionRange.xyz - worldPosition);
+    return smoothstep(-kFadeCosine, 0.0, dot(geometricNormal, lightDirection));
+}
+
+float ResolveLightImageShadowVisibility(GpuLightImage image, vec3 worldPosition, vec3 geometricNormal)
+{
+    if (pushData.ReceiveShadows == 0u || image.Light.ShadowIndex >= frame.SpotShadowCount)
+        return 1.0;
+    float visibility = LightImageFacingShare(image, worldPosition, geometricNormal)
+                     * SampleSpotShadowFiltered(image.Light.ShadowIndex, worldPosition,
+                                                LightImageNormalInTexels(image, worldPosition, geometricNormal));
+    return mix(1.0, visibility, clamp(frame.ShadowDarkness, 0.0, 1.0));
+}
+#endif
+
 DirectLightTerms EvaluateDirectLight(
     GpuLight light,
     vec3 worldPosition,
