@@ -121,7 +121,7 @@ void ViewRighting::Update(const World& world, const PlacedView& view, float seco
 void ViewRighting::Follow(const World& world, const PlacedView& view, const CameraEffectClock& now)
 {
     RestartUnlessContinued(world, view, now);
-    FollowCrossings(world, view.Serial, now);
+    FollowCrossings(world, view, now);
 
     const Transform3f rig = PresentationPoseOf(world, Rig, now.Alpha);
     const Transform3f viewInRig = MeasuredFrom(rig, view.Pose);
@@ -164,7 +164,7 @@ void ViewRighting::RestartUnlessContinued(const World& world, const PlacedView& 
     RememberPlaceOnRig(rig, MeasuredFrom(rig, view.Pose));
 }
 
-void ViewRighting::FollowCrossings(const World& world, std::uint32_t drawnSerial, const CameraEffectClock& now)
+void ViewRighting::FollowCrossings(const World& world, const PlacedView& view, const CameraEffectClock& now)
 {
     const std::uint32_t serial = RelocationSerialOf(world, Rig);
     if (SerialBefore(serial, FollowedSerial))
@@ -175,7 +175,7 @@ void ViewRighting::FollowCrossings(const World& world, std::uint32_t drawnSerial
     while (FollowedSerial != serial)
     {
         const std::uint32_t crossedSerial = FollowedSerial + 1;
-        if (!CanReadCrossing(world, crossedSerial, drawnSerial))
+        if (!CanReadCrossing(world, crossedSerial, view.Serial))
             return;
         const std::optional<TimedCrossing> crossed = CrossingThatReached(world, crossedSerial, now);
         if (!crossed)
@@ -184,7 +184,7 @@ void ViewRighting::FollowCrossings(const World& world, std::uint32_t drawnSerial
             return;
         }
         FollowedSerial = crossedSerial;
-        QueueCrossing(*crossed, crossedSerial);
+        QueueCrossing(*crossed, crossedSerial, view.TurnDrawnLastFrame);
     }
 }
 
@@ -210,7 +210,8 @@ std::optional<ViewRighting::TimedCrossing> ViewRighting::CrossingThatReached(
                           .Seconds = now.Seconds() };
 }
 
-void ViewRighting::QueueCrossing(const TimedCrossing& crossed, std::uint32_t serial)
+void ViewRighting::QueueCrossing(const TimedCrossing& crossed, std::uint32_t serial,
+                                 const std::optional<Quatf>& turnDrawn)
 {
     const Easing latest = Easings.back();
     if (KeepsWorldUp(crossed.Crossing.LinkRotation))
@@ -223,7 +224,10 @@ void ViewRighting::QueueCrossing(const TimedCrossing& crossed, std::uint32_t ser
         Easings.push_back(carried);
         return;
     }
-    const ViewLean before = EaseLean(latest.AtCrossing, crossed.Seconds - latest.StartSeconds, Seconds);
+    ViewLean before = EaseLean(latest.AtCrossing, crossed.Seconds - latest.StartSeconds, Seconds);
+    const bool latestIsDrawn = Easings.size() == 1;
+    if (turnDrawn && latestIsDrawn)
+        before.Turn = *turnDrawn;
     Easings.push_back({ .AtCrossing = LeanAfterCrossing(crossed.Crossing, ViewInRigLastFrame, before),
                         .StartSeconds = crossed.Seconds,
                         .Serial = serial });

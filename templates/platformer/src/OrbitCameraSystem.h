@@ -63,13 +63,16 @@ struct BoomLean
 [[nodiscard]] Transform3f LeanedBoom(const Vec3d& pivot, const AimAngles& upright, const BoomLean& lean, float left,
                                      const PitchLimits& limits);
 
-// The orbit's righting: the view it follows, and the lean being eased read once as the orbit's angles,
-// so a carried boom near straight up or down keeps one reading of its yaw and roll.
+// The orbit's righting: its view, the lean being eased read once in the orbit's angles (so a boom near
+// straight up or down never swaps yaw and roll between frames), and the turn it last drew. A read is
+// keyed by the turn alone, which is safe: a turn that does not depend on the aim is the identity.
 struct OrbitRighting
 {
     ViewRighting View;
     Quatf TurnRead = Quatf::Identity();
     BoomLean Read;
+    // Off the upright boom, which a crossing carries in place of the lean the follower eases.
+    Quatf TurnDrawn = Quatf::Identity();
 };
 
 // The camera `distance` behind `boom`, continued through the first linked aperture that the line

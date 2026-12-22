@@ -3473,5 +3473,6 @@ An orbit camera is righted after a link that tilts world up. `camera/CameraRight
 follows one view's rig, either a camera hanging from it (`UpdateHanging`) or a `PlacedView` its own system places
 (`Update`), and takes the righting time from its caller. It tells a system that eases a lean its own way which lean
 at the crossing it is easing and the share left (`EasingFor`, `LeanBeingEased`); `ShareEasedOff` is the share of a
-lean the ease has taken off. `CameraRightingState` holds one for the active camera with the player's setting, and
+lean the ease has taken off. Such a system hands back the turn it drew last frame (`PlacedView::TurnDrawnLastFrame`),
+which a second crossing carries. `CameraRightingState` holds one for the active camera with the player's setting, and
 loses `Clear`. No save, scene, wire or cooked format changes.

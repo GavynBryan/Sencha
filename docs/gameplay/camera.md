@@ -263,7 +263,10 @@ at the end.
 - **What drops it.** A serial that went back (a prediction taken back), a jump that is no
   crossing (a teleport), another camera, a rig that is another entity, and more time than
   the righting takes without the view being drawn.
-- **A second tilted crossing** starts over from what is drawn.
+- **A second tilted crossing** starts over from what is drawn. A system that draws the lean its
+  own way hands its follower the turn it drew last frame off its placed view
+  (`PlacedView::TurnDrawnLastFrame`), and that turn is carried rather than the lean as
+  `EaseLean` would draw it.
 
 `camera.righting.seconds` (0.3, from 0 to 2, a player setting, held by `CameraRightingState`)
 is how long it takes for every view righted. Zero turns the view at the plane, for someone who
@@ -314,14 +317,16 @@ taken there would be off the wrong side's pose.
 - Where the carried picture is past a limit, the first frame is pitched back to it; the boom goes
   nowhere the orbit cannot. A carried boom looking back past straight up or down reads as one
   looking the other way, rolled over, and swings round the body as it unrolls.
-- A second tilted crossing mid-ease is a new lean at the crossing, read again; one taken back
-  drops it.
+- A second tilted crossing mid-ease carries the boom drawn last frame, as its turn off the upright
+  boom (`OrbitRighting::TurnDrawn`), so the picture goes on from there; the new lean is then read
+  as above. One taken back drops it.
 - The line of sight is continued from the upright pivot, as the orbit's own boom is, to wherever
   the lean has put the camera: the pivot the link carried can still be behind the exit's plane.
 - A lean that is settled places the camera exactly as an orbit with no righting does.
 
-Neither the orbit's aim nor its steering reads the lean: input turns the orbit as ever, and the
-lean is off wherever the aim puts the boom.
+The lean is a fixed set of differences in pitch, yaw and roll, read once, off whatever the aim
+becomes during the ease. Neither the orbit's aim nor its steering reads it: input turns the orbit as
+ever, the pitch is held within the limits again each frame, and nothing reads the lean again.
 
 ### Holding the eye off a surface
 

@@ -126,12 +126,20 @@ OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbi
     const Vec3d uprightPivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit.PivotHeight, 0.0f };
     const AimAngles aim = DrawnOrbitAim(orbit, drawn.Serial);
     const Transform3f upright = OrbitBoom(uprightPivot, aim);
-    righting.View.Update(world, { .Camera = camera, .Rig = body, .Pose = upright, .Serial = drawn.Serial },
+    righting.View.Update(world,
+                         { .Camera = camera,
+                           .Rig = body,
+                           .Pose = upright,
+                           .Serial = drawn.Serial,
+                           .TurnDrawnLastFrame = righting.TurnDrawn },
                          RightingSecondsOf(world), now);
     const ViewLean lean = righting.View.LeanFor(camera);
     const std::span<const ResolvedLink> links = ActiveLinksOf(world);
     if (lean.IsSettled())
+    {
+        righting.TurnDrawn = Quatf::Identity();
         return { BoomCameraPose(upright, orbit.Distance, links, uprightPivot), uprightPivot };
+    }
     const PitchLimits limits{ orbit.MinPitch, orbit.MaxPitch };
     const ViewRighting::LeanBeingEased easing = righting.View.EasingFor(camera);
     if (easing.AtCrossing.Turn != righting.TurnRead)
@@ -140,6 +148,7 @@ OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbi
         righting.TurnRead = easing.AtCrossing.Turn;
     }
     const Transform3f boom = LeanedBoom(uprightPivot + lean.Offset, aim, righting.Read, easing.Left, limits);
+    righting.TurnDrawn = upright.Rotation.Conjugate() * boom.Rotation;
     return { BoomCameraPose(boom, orbit.Distance, links, uprightPivot), uprightPivot };
 }
 

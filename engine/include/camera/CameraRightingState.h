@@ -67,6 +67,9 @@ struct PlacedView
     Transform3f Pose = Transform3f::Identity();
     // The rig's RelocationSerial the pose is drawn after.
     std::uint32_t Serial = 0;
+    // For a system that draws the lean its own way: the turn off its placed view it drew last frame,
+    // which a crossing then carries instead of the lean as EaseLean would draw it.
+    std::optional<Quatf> TurnDrawnLastFrame = std::nullopt;
 };
 
 // A view easing from where a link that tilts world up carried it to upright, as its rig
@@ -112,11 +115,11 @@ private:
     [[nodiscard]] bool BeginUpdate(const World& world, EntityId camera, float seconds);
     void Follow(const World& world, const PlacedView& view, const CameraEffectClock& now);
     void RestartUnlessContinued(const World& world, const PlacedView& view, const CameraEffectClock& now);
-    void FollowCrossings(const World& world, std::uint32_t drawnSerial, const CameraEffectClock& now);
+    void FollowCrossings(const World& world, const PlacedView& view, const CameraEffectClock& now);
     [[nodiscard]] bool CanReadCrossing(const World& world, std::uint32_t serial, std::uint32_t drawnSerial) const;
     [[nodiscard]] std::optional<TimedCrossing> CrossingThatReached(const World& world, std::uint32_t serial,
                                                                    const CameraEffectClock& now) const;
-    void QueueCrossing(const TimedCrossing& crossed, std::uint32_t serial);
+    void QueueCrossing(const TimedCrossing& crossed, std::uint32_t serial, const std::optional<Quatf>& turnDrawn);
     void ShowLatestDrawnEasing(std::uint32_t drawnSerial, const Quatf& viewRotationInRig);
     void RememberPlaceOnRig(const Transform3f& rig, const Transform3f& viewInRig);
     [[nodiscard]] ViewLean LeanDrawnAt(const World& world, const CameraEffectClock& now);

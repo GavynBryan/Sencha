@@ -47,8 +47,6 @@ namespace
     // The ease turns a boom at its steepest 1.5 times as fast as a steady turn through the same angle.
     constexpr float kSteepestEase = 1.5f;
     const PitchLimits kOrbitLimits{ OrbitCameraState{}.MinPitch, OrbitCameraState{}.MaxPitch };
-    // A yaw and a roll of up to half a turn each, and a pitch across the orbit's whole range.
-    const float kMostTurnedInAnEase = 2.0f * kHalfTurn + (kOrbitLimits.Max - kOrbitLimits.Min);
     constexpr float kRoundingMargin = 1.0e-3f;
     // Within this share of the righting time the picture still stands visibly off the upright one.
     constexpr float kEarlyInTheEase = 0.5f;
@@ -88,11 +86,13 @@ namespace
         return { "floor to floor", ApertureAt(kEntryAt, 90, 0), ApertureAt(kExitAt, 90, 50), 9.0f };
     }
 
+    Passage WallToFloor() { return { "wall to floor", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, 90, 30) }; }
+
     std::vector<Passage> Tilted()
     {
         return { FloorToWall(),
                  FloorToFloor(),
-                 { "wall to floor", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, 90, 30) },
+                 WallToFloor(),
                  { "wall to ceiling", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, -90, 0) },
                  { "slope to wall", ApertureAt(kEntryAt, 40, 20), ApertureAt(kExitAt, 0, 90), 6.0f },
                  { "wall to rolled wall", ApertureAt(kEntryAt, 0, 0), ApertureAt(kExitAt, 0, 90, 70) } };
@@ -173,7 +173,7 @@ namespace
             const std::uint32_t before = Serial();
             AdvanceLinkCrossing(world, nullptr, Body, from, local.Value.Position);
             if (Serial() != before)
-                Velocity = Door().AToB.Rotation.RotateVector(Velocity);
+                Velocity = (Serial() % 2 == 1 ? Door().AToB : Door().BToA).Rotation.RotateVector(Velocity);
             CaptureWorldTransformHistory(world, Partitions, false);
             SetFrameRelocationsTicksRun(world, ++Ticks);
         }
@@ -191,11 +191,25 @@ namespace
         // `camera` in the space of the side the body is drawn on, whichever side its boom put it.
         Transform3f AsTheBodySees(double alpha, const Transform3f& camera)
         {
-            const bool bodyIsPast = PresentationSampleOf(Entities(), Body, alpha).Serial != 0;
+            const bool bodyIsPast = PresentationSampleOf(Entities(), Body, alpha).Serial % 2 == 1;
             const bool cameraIsPast = camera.Position.X > kBetweenTheEnds;
             if (bodyIsPast == cameraIsPast)
                 return camera;
             return bodyIsPast ? Door().AToB * camera : Door().BToA * camera;
+        }
+
+        // `camera` in the space of the link's far side, whichever side its boom put it.
+        Transform3f AsTheFarSideSees(const Transform3f& camera)
+        {
+            return camera.Position.X > kBetweenTheEnds ? camera : Door().AToB * camera;
+        }
+
+        // How far a boom with `left` of the read lean still on it can turn in one frame.
+        float MostTurnedInAFrame() const
+        {
+            const BoomLean& read = Righting.Read;
+            const float wholeLean = std::abs(read.Aim.Yaw) + std::abs(read.Aim.Pitch) + std::abs(read.Roll);
+            return wholeLean * kSteepestEase / (kRightingSeconds / kDt * kFramesPerTick) + kRoundingMargin;
         }
 
         float CrossedAt() { return std::as_const(Entities()).TryGet<WorldTransformHistory>(Body)->CrossedAt; }
@@ -377,14 +391,13 @@ TEST(PlatformerOrbitRighting, TheFirstFrameBeyondATiltedLinkIsThePictureCarriedT
 
 TEST(PlatformerOrbitRighting, TheBoomStaysWithinItsPitchLimitsAndEndsUprightOnTime)
 {
-    const float framesInRighting = kRightingSeconds / kDt * kFramesPerTick;
-    const float mostTurned = kMostTurnedInAnEase * kSteepestEase / framesInRighting + kRoundingMargin;
     for (const Passage& passage : Tilted())
         for (const AimAngles& aim : kAims)
         {
             SCOPED_TRACE(::testing::Message() << passage << ", yaw " << aim.Yaw << ", pitch " << aim.Pitch);
             OrbitTraveller traveller(passage, aim);
             const std::vector<DrawnFrame> frames = FramesAfterCrossing(traveller);
+            const float mostTurned = traveller.MostTurnedInAFrame();
             ASSERT_FALSE(frames.empty());
             EXPECT_TRUE(frames.front().Leaning);
             for (std::size_t i = 0; i < frames.size(); ++i)
@@ -461,7 +474,6 @@ TEST(PlatformerOrbitRighting, ALeanAboutAnyLevelAxisEasesOutWithoutJumpingTheBoo
 {
     constexpr int kSteps = 120;
     constexpr int kAxes = 32;
-    const float mostPerStep = kMostTurnedInAnEase * kSteepestEase / kSteps + kRoundingMargin;
     const float mostPitchPerStep = (kOrbitLimits.Max - kOrbitLimits.Min) * kSteepestEase / kSteps + kRoundingMargin;
     int swept = 0;
     for (float uprightPitch = kOrbitLimits.Min; uprightPitch <= kOrbitLimits.Max + 1.0e-4f; uprightPitch += 0.1f)
@@ -477,6 +489,8 @@ TEST(PlatformerOrbitRighting, ALeanAboutAnyLevelAxisEasesOutWithoutJumpingTheBoo
                 const Vec3d level = Quatf::FromAxisAngle(Vec3d::Up(), offRight).RotateVector(right);
                 const Quatf inView = uprightRotation.Conjugate() * Quatf::FromAxisAngle(level, turn) * uprightRotation;
                 const BoomLean lean = BoomLeanOf(aim, inView, kOrbitLimits);
+                const float wholeLean = std::abs(lean.Aim.Yaw) + std::abs(lean.Aim.Pitch) + std::abs(lean.Roll);
+                const float mostPerStep = wholeLean * kSteepestEase / kSteps + kRoundingMargin;
                 Transform3f previous = LeanedBoom(Vec3d::Zero(), aim, lean, 1.0f, kOrbitLimits);
                 for (int step = 1; step <= kSteps; ++step)
                 {
@@ -555,4 +569,103 @@ TEST(PlatformerOrbitRighting, TheCameraStaysOutOfTheWallWhileTheCarriedPivotIsSt
         }
     }
     EXPECT_GT(inTheHall, 0) << "a camera was placed in the hall to check";
+}
+
+TEST(PlatformerOrbitRighting, TheOrbitsBoomIsTurnedAsItAlwaysWas)
+{
+    for (const AimAngles& aim : kAims)
+    {
+        const Quatf before =
+            Quatf::FromAxisAngle(Vec3d::Up(), aim.Yaw) * Quatf::FromAxisAngle(Vec3d::Right(), aim.Pitch);
+        EXPECT_EQ(OrbitBoom(Vec3d::Zero(), aim).Rotation, before) << "yaw " << aim.Yaw << ", pitch " << aim.Pitch;
+    }
+}
+
+namespace
+{
+    // Every frame from a body's crossing until it has stepped back through the link `secondsOut` later, and
+    // a little after, as the link's far side sees it; the frame each crossing is first drawn at.
+    struct OutAndBack
+    {
+        std::vector<Transform3f> Frames;
+        // How far each frame's boom could turn by its own ease.
+        std::vector<float> MostTurned;
+        std::size_t FirstBack = 0;
+    };
+
+    OutAndBack StepOutAndBack(OrbitTraveller& traveller, double secondsOut)
+    {
+        traveller.TickUntilCrossed();
+        OutAndBack seen;
+        const std::uint64_t turnBackAt = traveller.Ticks + static_cast<std::uint64_t>(secondsOut / kDt);
+        for (int tick = 0; tick < 40; ++tick)
+        {
+            for (int frame = 0; frame < kFramesPerTick; ++frame)
+            {
+                const double alpha = (frame + 0.5) / kFramesPerTick;
+                seen.Frames.push_back(traveller.AsTheFarSideSees(traveller.Draw(alpha)));
+                seen.MostTurned.push_back(traveller.MostTurnedInAFrame());
+                const bool drawnBack = PresentationSampleOf(traveller.Entities(), traveller.Body, alpha).Serial == 2;
+                if (drawnBack && seen.FirstBack == 0)
+                    seen.FirstBack = seen.Frames.size() - 1;
+            }
+            if (traveller.Ticks == turnBackAt)
+                traveller.Velocity = -traveller.Velocity;
+            traveller.Tick();
+        }
+        return seen;
+    }
+}
+
+TEST(PlatformerOrbitRighting, ASecondTiltedCrossingMidEaseGoesOnFromThePictureDrawn)
+{
+    int compared = 0;
+    for (const AimAngles& aim : kAims)
+    {
+        SCOPED_TRACE(::testing::Message() << "yaw " << aim.Yaw << ", pitch " << aim.Pitch);
+        OrbitTraveller traveller(WallToFloor(), aim);
+        const OutAndBack seen = StepOutAndBack(traveller, 0.1);
+        ASSERT_EQ(traveller.Serial(), 2u);
+        ASSERT_GT(seen.FirstBack, 0u);
+        const Transform3f& last = seen.Frames[seen.FirstBack - 1];
+        const Transform3f& first = seen.Frames[seen.FirstBack];
+        // A picture carried back past the orbit's pitch limits is pitched back to them, as at the first plane.
+        const float carriedPitch = Pitch(traveller.Door().BToA * last);
+        if (carriedPitch < kOrbitLimits.Min + kClearOfPitchLimit
+            || carriedPitch > kOrbitLimits.Max - kClearOfPitchLimit)
+            continue;
+        const float mostTurned = std::max(seen.MostTurned[seen.FirstBack - 1], seen.MostTurned[seen.FirstBack]);
+        EXPECT_LT(AngleBetween(last.Rotation, first.Rotation), mostTurned) << "no jump at the second plane";
+        ++compared;
+    }
+    EXPECT_GT(compared, 3);
+}
+
+TEST(PlatformerOrbitRighting, SteeringMidEaseKeepsTheLeanReadOnceOffTheNewAim)
+{
+    OrbitTraveller traveller(WallToFloor(), { 0.7f, -0.45f });
+    traveller.TickUntilCrossed();
+    traveller.Tick();
+    (void)traveller.Draw(0.5);
+    ASSERT_FALSE(traveller.Lean().IsSettled());
+    const BoomLean read = traveller.Righting.Read;
+    const Quatf turnRead = traveller.Righting.TurnRead;
+    ASSERT_GT(std::abs(read.Aim.Yaw) + std::abs(read.Roll), 0.1f) << "a lean with a yaw or roll to keep";
+    for (int frame = 1; frame < 12; ++frame)
+    {
+        traveller.Orbit.Yaw += 0.03f;
+        traveller.Orbit.Pitch = std::min(traveller.Orbit.Pitch + 0.05f, traveller.Orbit.MaxPitch);
+        const double alpha = 0.5 + 0.04 * frame;
+        const Transform3f boom = traveller.AsTheBodySees(alpha, traveller.Draw(alpha));
+        const float left = traveller.Righting.View.EasingFor(traveller.Camera).Left;
+        ASSERT_GT(left, 0.0f);
+        EXPECT_EQ(traveller.Righting.TurnRead, turnRead) << "read once";
+        const Vec3d pitchYawRoll = boom.Rotation.ToPitchYawRoll();
+        const float yawOff = std::remainder(pitchYawRoll.Y - traveller.Orbit.Yaw, 2.0f * kHalfTurn);
+        EXPECT_NEAR(std::remainder(yawOff - read.Aim.Yaw * left, 2.0f * kHalfTurn), 0.0f, 1e-3f);
+        EXPECT_NEAR(std::remainder(pitchYawRoll.Z - read.Roll * left, 2.0f * kHalfTurn), 0.0f, 1e-3f);
+        const float pitch = std::clamp(traveller.Orbit.Pitch + read.Aim.Pitch * left, traveller.Orbit.MinPitch,
+                                       traveller.Orbit.MaxPitch);
+        EXPECT_NEAR(pitchYawRoll.X, pitch, 1e-3f) << "the pitch held within the limits off the new aim";
+    }
 }
