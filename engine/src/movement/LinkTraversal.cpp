@@ -132,8 +132,8 @@ namespace
         return met;
     }
 
-    // A crossing under way is judged at its own aperture, unless it only clears its exit
-    // and the centre reaches the plane of another, or the capsule touches another in the tick it is clear.
+    // A crossing under way is judged at its own aperture, unless the centre reaches the plane of
+    // another first, or the capsule touches another in the tick it is clear of its own.
     SensedAperture ApertureJudged(const ResolvedLinks& links, const LinkCrossing& crossing, const CapsuleSweep& sweep)
     {
         if (crossing.Phase == CrossingPhase::Clear)
@@ -143,7 +143,7 @@ namespace
         if (!end)
             return SensedAt({ .Id = crossing.Link, .Side = side }, ApertureContact::Gone);
         SensedAperture own = SensedAt(*end, ContactWith(*end->Frame, sweep, crossing.Phase));
-        if (crossing.Phase != CrossingPhase::Committed || CentreReachedPlane(own.Sight.Contact))
+        if (CentreReachedPlane(own.Sight.Contact))
             return own;
         SensedAperture other = FirstApertureMet(links, crossing, sweep);
         const bool touchesOtherOnceClear =
@@ -241,7 +241,9 @@ namespace
         if (sensed.Sight.Contact < ApertureContact::Touching || ClearingItsExit(crossing, sensed.Sight))
             return {};
         // A machine that is not the authority keeps the answer the authority sent it.
-        if (crossing.Refusal != CrossingRefusal::None && !IsSimulationAuthority(world))
+        const bool wasRefusedHere =
+            crossing.Refusal != CrossingRefusal::None && CrossingIsAt(crossing, sensed.End.Id, sensed.End.Side);
+        if (wasRefusedHere && !IsSimulationAuthority(world))
             return refused(crossing.Refusal);
         const CrossingAdmission admitted = AdmitCrossing(world, entity, CrossingEndOf(sensed.End));
         if (admitted.Refusal != CrossingRefusal::None)
@@ -412,10 +414,9 @@ namespace
 bool ApertureClosedTo(const World& world, EntityId character, LocalCollisionKey aperture)
 {
     const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
-    const ResolvedLink* link = links != nullptr ? links->Find(aperture.Link) : nullptr;
-    return link != nullptr
-        && CrossingRefusalEverywhere(world, character, CrossingEndOf(EndOf(*link, aperture.Side)))
-        != CrossingRefusal::None;
+    const std::optional<ResolvedLinkEnd> end =
+        links != nullptr ? links->FindEnd(aperture.Link, aperture.Side) : std::nullopt;
+    return end && CrossingRefusalEverywhere(world, character, CrossingEndOf(*end)) != CrossingRefusal::None;
 }
 
 std::optional<StaticCollisionSource> StaticCollisionAt(const CharacterMoverPool* movers, LinkId link, DockSide side)

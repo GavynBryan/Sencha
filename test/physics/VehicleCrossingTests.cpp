@@ -356,6 +356,65 @@ TEST(VehicleCrossing, OneTeleportedInTheTickTheyCrossIsOnFootThere)
     EXPECT_TRUE(road.Verbs.Seated(road.Passenger));
 }
 
+namespace
+{
+// Ticks from the start of a drive until the middle of the car has gone through.
+int TicksToCross()
+{
+    LinkedRoad road;
+    road.ParkBeforeTheDoor();
+    EXPECT_TRUE(road.Leave(road.Passenger).Accepted());
+    road.Stick = Vec2d(0.0f, 0.4f);
+    int ticks = 0;
+    for (; ticks < 600 && road.Crossed() == 0; ++ticks)
+        road.Tick();
+    return ticks;
+}
+} // namespace
+
+TEST(VehicleCrossing, OneWhoSitsDownBehindInTheTickTheCarGoesThroughIsOnTheNearSide)
+{
+    const int crosses = TicksToCross();
+    ASSERT_LT(crosses, 600);
+    for (const int early : { 0, 1, 2 })
+    {
+        SCOPED_TRACE(early);
+        LinkedRoad road;
+        road.ParkBeforeTheDoor();
+        ASSERT_TRUE(road.Leave(road.Passenger).Accepted());
+        road.Stick = Vec2d(0.0f, 0.4f);
+        road.Tick(crosses - 1 - early);
+        ASSERT_EQ(road.Crossed(), 0u);
+        const float facing = road.YawOf(road.Passenger);
+        ASSERT_TRUE(road.Enter(road.Passenger, road.Beside).Accepted());
+        road.Tick(1 + early);
+        ASSERT_EQ(road.Crossed(), 1u);
+        road.ExpectBothSeated();
+        EXPECT_LT((road.Middle(road.Passenger) - kEntry).Magnitude(), 5.0f) << "still before the door";
+        EXPECT_EQ(road.Reader().GetEntityPartition(road.Passenger), LinkedRoad::kHere);
+        EXPECT_NEAR(std::remainder(road.YawOf(road.Passenger) - facing, 2.0f * std::numbers::pi_v<float>), 0.0f, 0.2f);
+        road.TickUntil([] { return false; }, 60);
+    }
+}
+
+TEST(VehicleCrossing, ACarTeleportedInTheTickItGoesThroughLeavesThemBehind)
+{
+    const int crosses = TicksToCross();
+    ASSERT_LT(crosses, 600);
+    LinkedRoad road;
+    road.ParkBeforeTheDoor();
+    ASSERT_TRUE(road.Leave(road.Passenger).Accepted());
+    road.Stick = Vec2d(0.0f, 0.4f);
+    road.Tick(crosses - 1);
+    ASSERT_EQ(road.Crossed(), 0u);
+    const Transform3f far(Vec3d(50.0f, 0.0f, 40.0f), Quatf::Identity(), Vec3d::One());
+    road.AfterBodies = [&] { (void)RelocateEntity(road.Entities(), road.Car, RigidRelocation{ .Mapping = far }); };
+    road.Tick();
+    road.AfterBodies = {};
+    road.Tick();
+    EXPECT_TRUE(road.IsOnFoot(road.Driver));
+}
+
 // The wheels hang into the opening before anything solid does, over what only stands behind the wall.
 TEST(VehicleCrossing, NoWheelStandsOnWhatMovesBehindTheWall)
 {
