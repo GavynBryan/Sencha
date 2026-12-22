@@ -3482,3 +3482,13 @@ loses `Clear`. No save, scene, wire or cooked format changes.
 Every push constant block fits the 128 bytes Vulkan guarantees. `graphics/vulkan/PushConstantLimit.h` is new and holds
 `kGuaranteedPushConstantBytes`; `BufferlessPass::Setup` and `FullscreenPass::Setup` refuse a block over it.
 `GridPlane` loses `Subdivisions`, which nothing read. No save, scene, wire or cooked format changes.
+
+## v170
+
+A pass that draws through one vertex and fragment shader sets them up in one place.
+`graphics/vulkan/ShaderPairPipeline.h` is new: the shader pair, the cached pipeline layout over one push block,
+and `Build`, which makes a pipeline from a pass's state and attachment formats. `BufferlessPass`, `ParticlePass`,
+`ParticleMeshPass`, `LinkedViewSurfacePass`, `UiDrawPass` and `ImmediateBytePipeline` hold one in place of their own
+shader, layout and service members. `ImmediatePipelineConfig` names its shaders with one `Name` and takes them as spans,
+losing `VertexWordCount`, `VertexName`, `FragmentWordCount` and `FragmentName`. No save, scene, wire or cooked format
+changes.

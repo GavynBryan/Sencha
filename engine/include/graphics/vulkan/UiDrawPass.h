@@ -5,6 +5,7 @@
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/RenderTargetStore.h>
+#include <graphics/vulkan/ShaderPairPipeline.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <render/ui/UiDrawFrame.h>
 
@@ -73,13 +74,10 @@ private:
     const RendererServices* Services = nullptr;
     TextureCache* Textures = nullptr;
 
-    VkDevice Device = VK_NULL_HANDLE;
-    VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
+    ShaderPairPipeline ShaderPair;
     VkPipeline Pipelines[static_cast<std::size_t>(Variant::Count)]{};
     VkFormat PipelineColorFormat = VK_FORMAT_UNDEFINED;
     // Reported once rather than per frame: a device with no stencil aspect
     // draws every frame, and the log would become the failure.
     bool WarnedNoStencil = false;
-    ShaderHandle VertexShader{};
-    ShaderHandle FragmentShader{};
 };

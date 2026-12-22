@@ -4,8 +4,8 @@
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/vulkan/PipelineVariantSet.h>
 #include <graphics/vulkan/Renderer.h>
+#include <graphics/vulkan/ShaderPairPipeline.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
-#include <graphics/vulkan/VulkanShaderCache.h>
 #include <math/geometry/2d/Rect2d.h>
 #include <render/extract/Camera.h>
 
@@ -21,12 +21,10 @@
 // pipeline cache and the depth-off "on top" variant are shared below.
 struct ImmediatePipelineConfig
 {
-    const std::uint32_t* VertexSpirv = nullptr;
-    std::size_t          VertexWordCount = 0;
-    const char*          VertexName = "";
-    const std::uint32_t* FragmentSpirv = nullptr;
-    std::size_t          FragmentWordCount = 0;
-    const char*          FragmentName = "";
+    // Names the shaders, the pipelines and the errors.
+    const char*          Name = "";
+    std::span<const std::uint32_t> VertexSpirv;
+    std::span<const std::uint32_t> FragmentSpirv;
     std::vector<VertexInputAttributeDesc> Attributes;
     VkPrimitiveTopology  Topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     VkCullModeFlags      CullMode = VK_CULL_MODE_NONE;
@@ -79,14 +77,10 @@ private:
     ImmediatePipelineConfig Config;
     std::uint32_t VertexStride = 0;
     VulkanBufferService* Buffers = nullptr;
-    VulkanShaderCache* Shaders = nullptr;
-    VulkanPipelineCache* Pipelines = nullptr;
     GpuFrameScratch* Scratch = nullptr;
     Logger* Log = nullptr;
     bool LoggedOverflow = false;
-    ShaderHandle VertexShader;
-    ShaderHandle FragmentShader;
-    VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
+    ShaderPairPipeline ShaderPair;
     // Two sets, so a host that never draws on top never compiles for it.
     PipelineVariantSet<1, AttachmentFormatKey> DepthTested;
     PipelineVariantSet<1, AttachmentFormatKey> OnTop;

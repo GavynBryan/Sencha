@@ -6,9 +6,7 @@
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/VulkanBufferService.h>
-#include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
-#include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <render/EyeRelativeViewProjection.h>
 #include <render/extract/Camera.h>
@@ -62,68 +60,37 @@ GraphicsPipelineDesc LinkedViewSurfacePipelineState(LinkedViewSurfaceNearPlane n
 
 void LinkedViewSurfacePass::Setup(const RendererServices& services)
 {
-    Pipelines = services.Pipelines;
-    Shaders = services.Shaders;
     Descriptors = services.Descriptors;
     Buffers = services.Buffers;
     Scratch = services.Scratch;
-    Log = services.Logging != nullptr ? &services.Logging->GetLogger<LinkedViewSurfacePass>() : nullptr;
-    Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
-    if (Device == VK_NULL_HANDLE || Shaders == nullptr || Descriptors == nullptr || Buffers == nullptr
-        || Scratch == nullptr)
+    Logger* log = services.Logging != nullptr ? &services.Logging->GetLogger<LinkedViewSurfacePass>() : nullptr;
+    if (Buffers == nullptr || Scratch == nullptr)
     {
-        if (Log != nullptr)
-            Log->Error("Linked view surface pass setup skipped: a backend service is missing; apertures draw nothing");
+        if (log != nullptr)
+            log->Error("Linked view surface pass setup skipped: a backend service is missing; apertures draw nothing");
         return;
     }
 
-    VertexShader = Shaders->CreateModuleFromSpirv(kLinkedViewSurfaceVertSpv, kLinkedViewSurfaceVertSpvWordCount,
-                                                  "Linked view surface vertex");
-    FragmentShader = Shaders->CreateModuleFromSpirv(kLinkedViewSurfaceFragSpv, kLinkedViewSurfaceFragSpvWordCount,
-                                                    "Linked view surface fragment");
-
-    VkPushConstantRange push{};
-    push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    push.offset = 0;
-    push.size = sizeof(LinkedViewSurfacePushConstants);
-    // Set 0 is never read; it is declared so the bindless array keeps its index.
-    const VkDescriptorSetLayout setLayouts[] = { Descriptors->GetFrameSetLayout(), Descriptors->GetBindlessSetLayout() };
-    VkPipelineLayoutCreateInfo layoutInfo{};
-    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layoutInfo.setLayoutCount = 2;
-    layoutInfo.pSetLayouts = setLayouts;
-    layoutInfo.pushConstantRangeCount = 1;
-    layoutInfo.pPushConstantRanges = &push;
-    if (vkCreatePipelineLayout(Device, &layoutInfo, nullptr, &PipelineLayout) != VK_SUCCESS)
-    {
-        PipelineLayout = VK_NULL_HANDLE;
-        if (Log != nullptr)
-            Log->Error("Linked view surface pipeline layout creation failed; apertures draw nothing");
-    }
+    const ShaderPairPipelineConfig shaderPair{
+        .Name = "LinkedViews/Surface",
+        .VertexSpirv = kLinkedViewSurfaceVertSpv,
+        .FragmentSpirv = kLinkedViewSurfaceFragSpv,
+        .PushConstantBytes = sizeof(LinkedViewSurfacePushConstants),
+    };
+    (void)ShaderPair.Setup(services, shaderPair, log);
 }
 
 bool LinkedViewSurfacePass::EnsurePipeline(const FrameContext& frame)
 {
-    if (PipelineLayout == VK_NULL_HANDLE || frame.TargetFormat == VK_FORMAT_UNDEFINED
+    if (!ShaderPair.IsReady() || frame.TargetFormat == VK_FORMAT_UNDEFINED
         || frame.DepthFormat == VK_FORMAT_UNDEFINED)
         return false;
 
     return Variants.Ensure(frame.AttachmentFormats(), [&](std::size_t variant) {
-        GraphicsPipelineDesc desc = LinkedViewSurfacePipelineState(
-            variant == kClampVariant ? LinkedViewSurfaceNearPlane::Clamp : LinkedViewSurfaceNearPlane::Clip);
-        desc.VertexShader = VertexShader;
-        desc.FragmentShader = FragmentShader;
-        desc.Layout = PipelineLayout;
-        desc.ColorFormats = { frame.TargetFormat };
-        desc.DepthFormat = frame.DepthFormat;
-        desc.StencilFormat = frame.StencilFormat;
-
-        const VkPipeline pipeline = Pipelines->GetGraphicsPipeline(desc);
-        const char* name = variant == kClampVariant ? "LinkedViews/Surface" : "LinkedViews/SurfaceClipped";
-        if (pipeline != VK_NULL_HANDLE)
-            VulkanDebugLabels::NameObject(Device, VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<std::uint64_t>(pipeline),
-                                          name);
-        return pipeline;
+        const bool clamp = variant == kClampVariant;
+        return ShaderPair.Build(
+            LinkedViewSurfacePipelineState(clamp ? LinkedViewSurfaceNearPlane::Clamp : LinkedViewSurfaceNearPlane::Clip),
+            frame.AttachmentFormats(), clamp ? "LinkedViews/Surface" : "LinkedViews/SurfaceClipped");
     });
 }
 
@@ -159,10 +126,10 @@ LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& fram
                       Variants.Get(nearPlane == LinkedViewSurfaceNearPlane::Clamp ? kClampVariant : kClipVariant));
     vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
-    vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineLayout, 1, 1, &bindless, 0, nullptr);
+    vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ShaderPair.GetLayout(), 1, 1, &bindless, 0,
+                            nullptr);
     vkCmdBindVertexBuffers(frame.Cmd, 0, 1, &buffer, &offset);
-    vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                       sizeof(push), &push);
+    ShaderPair.Push(frame.Cmd, std::as_bytes(std::span(&push, 1)));
     vkCmdDraw(frame.Cmd, kRectangleVertices, static_cast<std::uint32_t>(surfaces.size()), 0, 0);
     result.Drawn = static_cast<std::uint32_t>(surfaces.size());
     result.DrawCalls = 1;
@@ -171,16 +138,6 @@ LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& fram
 
 void LinkedViewSurfacePass::Teardown()
 {
-    if (Shaders != nullptr)
-    {
-        Shaders->Destroy(VertexShader);
-        Shaders->Destroy(FragmentShader);
-    }
-    VertexShader = {};
-    FragmentShader = {};
     Variants.Reset();
-    if (PipelineLayout != VK_NULL_HANDLE && Device != VK_NULL_HANDLE)
-        vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
-    PipelineLayout = VK_NULL_HANDLE;
-    Device = VK_NULL_HANDLE;
+    ShaderPair.Teardown();
 }

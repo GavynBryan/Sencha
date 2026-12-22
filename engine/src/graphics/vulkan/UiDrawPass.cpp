@@ -12,7 +12,6 @@
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanBufferService.h>
-#include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanImageService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
@@ -24,6 +23,8 @@
 #include <cstddef>
 #include <cstring>
 #include <optional>
+#include <span>
+#include <utility>
 
 namespace
 {
@@ -251,62 +252,29 @@ bool UiDrawPass::Setup(const RendererServices& services, TextureCache* textures)
 {
     Services = &services;
     Textures = textures;
-    Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
-    if (Device == VK_NULL_HANDLE || services.Shaders == nullptr
-        || services.Descriptors == nullptr || services.Pipelines == nullptr
-        || services.UiTextures == nullptr)
+    if (services.Device == nullptr || services.Shaders == nullptr || services.Descriptors == nullptr
+        || services.Pipelines == nullptr || services.UiTextures == nullptr)
     {
         return false;
     }
 
     Logger* log = services.Logging != nullptr ? &services.Logging->GetLogger<UiDrawPass>() : nullptr;
-
-    VertexShader = services.Shaders->CreateModuleFromSpirv(
-        kUiVertSpv, kUiVertSpvWordCount, "ui.vert");
-    FragmentShader = services.Shaders->CreateModuleFromSpirv(
-        kUiFragSpv, kUiFragSpvWordCount, "ui.frag");
-    if (!VertexShader.IsValid() || !FragmentShader.IsValid())
-    {
-        if (log != nullptr)
-            log->Error("shader modules failed; authored UI will not draw");
-        return false;
-    }
-
-    VkPushConstantRange push{};
-    // Both stages read the same block: the vertex stage needs the matrix, the
-    // fragment stage the texture index and flags.
-    push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    push.offset = 0;
-    push.size = sizeof(UiPushConstants);
-
-    // Set 0 is the frame set this pass never reads, present only so the
-    // bindless array keeps the set index its shader declares.
-    const VkDescriptorSetLayout setLayouts[] = {
-        services.Descriptors->GetFrameSetLayout(),
-        services.Descriptors->GetBindlessSetLayout(),
+    // Both stages read the push block: the vertex stage the matrix, the fragment
+    // stage the texture index and flags.
+    const ShaderPairPipelineConfig shaderPair{
+        .Name = "UI",
+        .VertexSpirv = kUiVertSpv,
+        .FragmentSpirv = kUiFragSpv,
+        .PushConstantBytes = sizeof(UiPushConstants),
     };
-    VkPipelineLayoutCreateInfo layoutInfo{};
-    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layoutInfo.setLayoutCount = 2;
-    layoutInfo.pSetLayouts = setLayouts;
-    layoutInfo.pushConstantRangeCount = 1;
-    layoutInfo.pPushConstantRanges = &push;
-    if (vkCreatePipelineLayout(Device, &layoutInfo, nullptr, &PipelineLayout) != VK_SUCCESS)
-    {
-        PipelineLayout = VK_NULL_HANDLE;
-        if (log != nullptr)
-            log->Error("pipeline layout creation failed; the pass is inert");
-        return false;
-    }
-
-    return true;
+    return ShaderPair.Setup(services, shaderPair, log);
 }
 
 void UiDrawPass::Teardown()
 {
-    if (Device != VK_NULL_HANDLE && PipelineLayout != VK_NULL_HANDLE)
-        vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
-    PipelineLayout = VK_NULL_HANDLE;
+    ShaderPair.Teardown();
+    std::ranges::fill(Pipelines, VK_NULL_HANDLE);
+    PipelineColorFormat = VK_FORMAT_UNDEFINED;
 
     Services = nullptr;
     Textures = nullptr;
@@ -328,9 +296,6 @@ VkPipeline UiDrawPass::EnsurePipeline(const FrameContext& frame, Variant variant
         return cached;
 
     GraphicsPipelineDesc desc{};
-    desc.VertexShader = VertexShader;
-    desc.FragmentShader = FragmentShader;
-    desc.Layout = PipelineLayout;
 
     VertexInputBindingDesc binding{};
     binding.Binding = 0;
@@ -407,11 +372,7 @@ VkPipeline UiDrawPass::EnsurePipeline(const FrameContext& frame, Variant variant
         return VK_NULL_HANDLE;
     }
 
-    desc.ColorFormats.push_back(frame.TargetFormat);
-    desc.DepthFormat = frame.DepthFormat;
-    desc.StencilFormat = frame.StencilFormat;
-
-    cached = Services->Pipelines->GetGraphicsPipeline(desc);
+    cached = ShaderPair.Build(std::move(desc), frame.AttachmentFormats());
     return cached;
 }
 
@@ -442,7 +403,7 @@ void UiDrawPass::ClearStencil(const FrameContext& frame, const UiDrawFrame& ui, 
 
 void UiDrawPass::Draw(const FrameContext& frame, const UiDrawFrame& ui)
 {
-    if (PipelineLayout == VK_NULL_HANDLE || Services == nullptr)
+    if (!ShaderPair.IsReady() || Services == nullptr)
         return;
 
     // Reset before the uploads, so a frame that draws nothing still reports the
@@ -476,7 +437,7 @@ void UiDrawPass::Draw(const FrameContext& frame, const UiDrawFrame& ui)
     MakeSurfaceProjection(ui.Surface, projection);
 
     const VkDescriptorSet bindlessSet = Services->Descriptors->GetBindlessSet();
-    vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineLayout,
+    vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ShaderPair.GetLayout(),
                             1, 1, &bindlessSet, 0, nullptr);
 
     const VkViewport viewport = ViewportOver(frame.TargetExtent);
@@ -576,9 +537,7 @@ void UiDrawPass::Draw(const FrameContext& frame, const UiDrawFrame& ui)
 
         ComposeMvp(projection, command.Transform, command.Translation, push->Mvp);
 
-        vkCmdPushConstants(frame.Cmd, PipelineLayout,
-                           VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-                           0, sizeof(*push), &*push);
+        ShaderPair.Push(frame.Cmd, std::as_bytes(std::span(&*push, 1)));
 
         const VkRect2D scissor = ClampScissor(command.Clip, ui.Surface, frame.TargetExtent);
         if (scissor.extent.width == 0 || scissor.extent.height == 0)

@@ -7,9 +7,7 @@
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/VulkanBufferService.h>
-#include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
-#include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <render/RenderLight.h>
 #include <render/extract/Camera.h>
@@ -20,6 +18,7 @@
 #include <cstddef>
 #include <cstring>
 #include <optional>
+#include <span>
 
 static_assert(offsetof(ParticlePushConstants, CameraRight) == 0);
 static_assert(offsetof(ParticlePushConstants, CameraUp) == 16);
@@ -32,47 +31,64 @@ static_assert(offsetof(ParticleRenderInstance, AxisSoft) == 24);
 static_assert(offsetof(ParticleRenderInstance, Appearance) == 28);
 static_assert(VulkanDescriptorCache::kBindlessImageCapacity < kParticleNoTexture);
 
+namespace
+{
+GraphicsPipelineDesc BillboardPipelineState()
+{
+    GraphicsPipelineDesc state{};
+    state.Topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
+    state.CullMode = VK_CULL_MODE_NONE;
+    // Binding 1 reads the same stream one record on: a ribbon joint's next joint.
+    state.VertexBindings = { { 0, sizeof(ParticleRenderInstance), VK_VERTEX_INPUT_RATE_INSTANCE },
+                             { 1, sizeof(ParticleRenderInstance), VK_VERTEX_INPUT_RATE_INSTANCE } };
+    state.VertexAttributes = {
+        { 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0 },
+        { 1, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(ParticleRenderInstance, Color) },
+        { 2, 0, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, EmissiveShape) },
+        { 3, 0, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, AxisSoft) },
+        { 4, 0, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, Appearance) },
+        { 5, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 0 },
+        { 6, 1, VK_FORMAT_R8G8B8A8_UNORM, offsetof(ParticleRenderInstance, Color) },
+        { 7, 1, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, EmissiveShape) },
+        { 8, 1, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, AxisSoft) },
+    };
+    state.DepthTest = true;
+    state.DepthWrite = false;
+    state.DepthCompare = kNearestWins;
+    ColorBlendAttachmentDesc blend{};
+    blend.BlendEnable = true;
+    blend.SrcColor = VK_BLEND_FACTOR_ONE;
+    blend.DstColor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    blend.SrcAlpha = VK_BLEND_FACTOR_ONE;
+    blend.DstAlpha = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    state.ColorBlend = { blend };
+    return state;
+}
+}
+
 void ParticlePass::Setup(const RendererServices& services)
 {
-    Pipelines = services.Pipelines;
-    Shaders = services.Shaders;
     Descriptors = services.Descriptors;
     Buffers = services.Buffers;
     Scratch = services.Scratch;
     Health = services.Health;
-    Log = services.Logging != nullptr ? &services.Logging->GetLogger<ParticlePass>() : nullptr;
-    Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
-    if (Device == VK_NULL_HANDLE || Shaders == nullptr || Descriptors == nullptr || Buffers == nullptr
-        || Scratch == nullptr)
+    Logger* log = services.Logging != nullptr ? &services.Logging->GetLogger<ParticlePass>() : nullptr;
+    if (Buffers == nullptr || Scratch == nullptr)
     {
-        if (Log != nullptr)
-            Log->Error("Particle pass setup skipped: a backend service is missing; no particles will draw");
+        if (log != nullptr)
+            log->Error("Particle pass setup skipped: a backend service is missing; no particles will draw");
         return;
     }
 
-    VertexShader = Shaders->CreateModuleFromSpirv(kParticleBillboardVertSpv, kParticleBillboardVertSpvWordCount,
-                                                  "Particle billboard vertex");
-    FragmentShader = Shaders->CreateModuleFromSpirv(kParticleBillboardFragSpv, kParticleBillboardFragSpvWordCount,
-                                                    "Particle billboard fragment");
-
-    VkPushConstantRange push{};
-    push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-    push.offset = 0;
-    push.size = sizeof(ParticlePushConstants);
-    const VkDescriptorSetLayout setLayouts[] = { Descriptors->GetFrameSetLayout(), Descriptors->GetBindlessSetLayout() };
-    VkPipelineLayoutCreateInfo layoutInfo{};
-    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layoutInfo.setLayoutCount = 2;
-    layoutInfo.pSetLayouts = setLayouts;
-    layoutInfo.pushConstantRangeCount = 1;
-    layoutInfo.pPushConstantRanges = &push;
-    if (vkCreatePipelineLayout(Device, &layoutInfo, nullptr, &PipelineLayout) != VK_SUCCESS)
-    {
-        PipelineLayout = VK_NULL_HANDLE;
-        if (Log != nullptr)
-            Log->Error("Particle pipeline layout creation failed; no particles will draw");
+    const ShaderPairPipelineConfig shaderPair{
+        .Name = "Particles/Billboard",
+        .VertexSpirv = kParticleBillboardVertSpv,
+        .FragmentSpirv = kParticleBillboardFragSpv,
+        .PushConstantBytes = sizeof(ParticlePushConstants),
+        .PushStages = VK_SHADER_STAGE_VERTEX_BIT,
+    };
+    if (!ShaderPair.Setup(services, shaderPair, log))
         return;
-    }
     Descriptors->RequireFrameUniformRange(sizeof(MeshViewUniforms));
 
     if (services.Swapchain != nullptr)
@@ -81,50 +97,12 @@ void ParticlePass::Setup(const RendererServices& services)
 
 bool ParticlePass::EnsurePipeline(const FrameContext& frame)
 {
-    if (PipelineLayout == VK_NULL_HANDLE || frame.TargetFormat == VK_FORMAT_UNDEFINED
+    if (!ShaderPair.IsReady() || frame.TargetFormat == VK_FORMAT_UNDEFINED
         || frame.DepthFormat == VK_FORMAT_UNDEFINED)
         return false;
 
     return Pipeline.Ensure(frame.AttachmentFormats(), [&](std::size_t) {
-        GraphicsPipelineDesc desc{};
-        desc.VertexShader = VertexShader;
-        desc.FragmentShader = FragmentShader;
-        desc.Layout = PipelineLayout;
-        desc.Topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
-        desc.CullMode = VK_CULL_MODE_NONE;
-        // Binding 1 reads the same stream one record on: a ribbon joint's next joint.
-        desc.VertexBindings = { { 0, sizeof(ParticleRenderInstance), VK_VERTEX_INPUT_RATE_INSTANCE },
-                                { 1, sizeof(ParticleRenderInstance), VK_VERTEX_INPUT_RATE_INSTANCE } };
-        desc.VertexAttributes = {
-            { 0, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 0 },
-            { 1, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(ParticleRenderInstance, Color) },
-            { 2, 0, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, EmissiveShape) },
-            { 3, 0, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, AxisSoft) },
-            { 4, 0, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, Appearance) },
-            { 5, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 0 },
-            { 6, 1, VK_FORMAT_R8G8B8A8_UNORM, offsetof(ParticleRenderInstance, Color) },
-            { 7, 1, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, EmissiveShape) },
-            { 8, 1, VK_FORMAT_R32_UINT, offsetof(ParticleRenderInstance, AxisSoft) },
-        };
-        desc.DepthTest = true;
-        desc.DepthWrite = false;
-        desc.DepthCompare = kNearestWins;
-        ColorBlendAttachmentDesc blend{};
-        blend.BlendEnable = true;
-        blend.SrcColor = VK_BLEND_FACTOR_ONE;
-        blend.DstColor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-        blend.SrcAlpha = VK_BLEND_FACTOR_ONE;
-        blend.DstAlpha = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-        desc.ColorBlend = { blend };
-        desc.ColorFormats = { frame.TargetFormat };
-        desc.DepthFormat = frame.DepthFormat;
-        desc.StencilFormat = frame.StencilFormat;
-
-        const VkPipeline pipeline = Pipelines->GetGraphicsPipeline(desc);
-        if (pipeline != VK_NULL_HANDLE)
-            VulkanDebugLabels::NameObject(Device, VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<std::uint64_t>(pipeline),
-                                          "Particles/Billboard");
-        return pipeline;
+        return ShaderPair.Build(BillboardPipelineState(), frame.AttachmentFormats());
     });
 }
 
@@ -174,9 +152,10 @@ ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const CameraRen
     vkCmdBindPipeline(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Pipeline.Get(0));
     vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
-    vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineLayout, 0, 2, sets, 1, &viewOffset);
+    vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ShaderPair.GetLayout(), 0, 2, sets, 1,
+                            &viewOffset);
     vkCmdBindVertexBuffers(frame.Cmd, 0, 2, buffers, offsets);
-    vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), &push);
+    ShaderPair.Push(frame.Cmd, std::as_bytes(std::span(&push, 1)));
     vkCmdDraw(frame.Cmd, 4, drawn, 0, 0);
     result.Drawn = drawn;
     result.DrawCalls = 1;
@@ -185,16 +164,6 @@ ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const CameraRen
 
 void ParticlePass::Teardown()
 {
-    if (Shaders != nullptr)
-    {
-        Shaders->Destroy(VertexShader);
-        Shaders->Destroy(FragmentShader);
-    }
-    VertexShader = {};
-    FragmentShader = {};
     Pipeline.Reset();
-    if (PipelineLayout != VK_NULL_HANDLE && Device != VK_NULL_HANDLE)
-        vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
-    PipelineLayout = VK_NULL_HANDLE;
-    Device = VK_NULL_HANDLE;
+    ShaderPair.Teardown();
 }
