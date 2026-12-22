@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <span>
 
+#include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 #include <physics/CollisionShape.h>
 
@@ -37,8 +38,9 @@ public:
     CollisionShapeCache& operator=(const CollisionShapeCache&) = delete;
 
     // Restore a shape from a pre-baked blob (the cooked path). Returns an invalid
-    // handle if the blob is malformed.
-    [[nodiscard]] CollisionShapeHandle LoadBlob(std::span<const std::byte> blob);
+    // handle if the blob is malformed. `surfaceKinds` is what the surface indices it was baked with mean.
+    [[nodiscard]] CollisionShapeHandle LoadBlob(std::span<const std::byte> blob,
+                                                std::span<const GameplayTagId> surfaceKinds = {});
 
     enum class MeshBuildStatus : std::uint8_t
     {

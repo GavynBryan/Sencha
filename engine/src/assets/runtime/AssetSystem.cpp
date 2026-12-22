@@ -4,9 +4,20 @@
 #include <jobs/AsyncTaskQueue.h>
 
 #include <algorithm>
+#include <cassert>
 #include <format>
 #include <utility>
 #include <vector>
+
+namespace
+{
+    bool ReadsTheSame(const AssetRecord* before, const AssetRecord* now)
+    {
+        if (before == nullptr || now == nullptr)
+            return before == now;
+        return before->Content == now->Content && before->ContentRevision == now->ContentRevision;
+    }
+}
 
 AssetSystem::AssetSystem(LoggingProvider& logging, AssetRegistry& registry)
     : Log(logging.GetLogger<AssetSystem>())
@@ -68,7 +79,7 @@ AssetLease AssetSystem::LoadLease(std::string_view path, AssetType type)
         return {};
     }
 
-    // By where it was, too: a document read before a move names it there.
+    // Finds a moved asset by its old path too: a document read before the move names that.
     const AssetRecord* record = Registry.Find(AssetRef{ .Path = std::string(path) });
     if (record == nullptr)
     {
@@ -103,7 +114,7 @@ AssetLease AssetSystem::LoadLease(std::string_view path, AssetType type)
         return FailLoad(recordPath, type, std::format("no loader registered for {} '{}'", AssetTypeToString(type),
                                                       recordPath));
 
-    AssetStaging staged = stager->LoadStaged(*record, *Registry.PathsById());
+    AssetStaging staged = stager->LoadStaged(*record, *Registry.CatalogSnapshot());
     if (!staged.IsValid())
         return FailLoad(recordPath, type, std::move(staged.Error));
 
@@ -161,19 +172,45 @@ void AssetSystem::RetryStandIn(const LoadFailure& failure, AsyncTaskQueue& tasks
 
 void AssetSystem::StageReload(const AssetRecord& record, AsyncTaskQueue& tasks)
 {
-    IAssetStager* stager = LoaderFor(record.Type);
-    if (stager == nullptr)
+    if (LoaderFor(record.Type) == nullptr)
         return;
+    StageAsync(record, tasks, [this](AssetStaging staged) {
+        const std::string path = staged.Record.Path;
+        const AssetType type = staged.Record.Type;
+        if (Reload(std::move(staged)))
+            Log.Info("reloaded {} '{}'", AssetTypeToString(type), path);
+    });
+}
+
+void AssetSystem::StageAsync(const AssetRecord& record, AsyncTaskQueue& tasks,
+                             std::function<void(AssetStaging)> commit)
+{
+    IAssetStager* stager = LoaderFor(record.Type);
+    assert(stager != nullptr && "AssetSystem::StageAsync: the kind has no loader");
     tasks.Submit<AssetStaging>(
-        [stager, record, current = Registry.PathsById()]() -> AssetStaging {
-            return stager->LoadStaged(record, *current);
+        [stager, record, catalog = Registry.CatalogSnapshot()]() -> AssetStaging {
+            AssetStaging staged = stager->LoadStaged(record, *catalog);
+            staged.Catalog = catalog;
+            return staged;
         },
-        [this](AssetStaging staged) {
-            const std::string path = staged.Record.Path;
-            const AssetType type = staged.Record.Type;
-            if (Reload(std::move(staged)))
-                Log.Info("reloaded {} '{}'", AssetTypeToString(type), path);
+        [this, &tasks, commit = std::move(commit)](AssetStaging staged) {
+            if (const AssetRecord* changed = RecordToRestage(staged))
+                StageAsync(*changed, tasks, commit);
+            else
+                commit(std::move(staged));
         });
+}
+
+const AssetRecord* AssetSystem::RecordToRestage(const AssetStaging& staged) const
+{
+    const AssetRecord* record = Registry.FindByPath(staged.Record.Path);
+    if (staged.Catalog == nullptr || record == nullptr)
+        return nullptr;
+    const auto changed = [&](const std::string& path) {
+        const AssetRef asset{ .Path = path };
+        return !ReadsTheSame(staged.Catalog->Find(asset), Registry.Find(asset));
+    };
+    return changed(record->Path) || std::ranges::any_of(staged.Sources, changed) ? record : nullptr;
 }
 
 void AssetSystem::RecordFailure(std::string_view path, AssetType type, std::string reason)
@@ -288,7 +325,7 @@ const AssetRecord* AssetSystem::Resolve(std::string_view path, AssetType expecte
 {
     if (path.empty())
         return nullptr;
-    // By where it was, too: a document read before a move names it there.
+    // Finds a moved asset by its old path too: a document read before the move names that.
     const AssetRecord* record = Registry.Find(AssetRef{ .Path = std::string(path) });
     return record != nullptr && record->Type == expectedType ? record : nullptr;
 }

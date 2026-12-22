@@ -33,6 +33,7 @@ definition, never a recording, so a sound can be changed everywhere at once.
 | `falloff` | How it fades with distance, below. | heard the same everywhere |
 | `priority` | Higher is kept when too much plays at once. | 0 |
 | `most_at_once` | How many of this sound may play. One more replaces the oldest, one out of reach before one in reach. | the bus decides |
+| `mix_state` | A [mix state](mix-states.md) in force while it plays within reach. For speech, one that lowers the music. | none |
 | `shortest_gap` | Asked for again within this many seconds, it does not play. | 0 |
 
 A definition is refused when it has no variations, too many, or none with a weight above zero, or
@@ -114,5 +115,5 @@ sound is in reach, and one the player has turned down keeps its caption.
 
 When no view is drawn, as with the window minimised, the last listener stands.
 
-A definition changed while the game runs is used by the next sound to play. Its falloff and
+A definition changed while the game runs is used by the next sound to play. Its falloff, `mix_state` and
 `actor_time` also change for those already playing.

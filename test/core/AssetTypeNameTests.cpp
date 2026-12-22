@@ -21,6 +21,7 @@ namespace
         AssetType::Scene,
         AssetType::Geometry,
         AssetType::Audio,
+        AssetType::CompressedAudio,
         AssetType::Script,
         AssetType::Skeleton,
         AssetType::AnimationClip,

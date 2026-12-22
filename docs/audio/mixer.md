@@ -13,6 +13,8 @@ what it does to a sound can be tested on the samples, with no sound device.
 | --- | --- |
 | `SoundClips` | The clips one sound is made of: a start, a body and an end, of which only the body has to be there. |
 | `ClipReader` | Reads them at any speed as if they were one recording, with no seam where one ends and the next begins, or where a loop comes round. Clips of any sample rate play at their own pitch. |
+| `SampleRing` | Carries samples from whoever decodes them to the device's thread. |
+| `StreamReader` | Reads a `SampleRing` at any speed. When it runs dry it fades out, waits, and fades back in ([music.md](music.md)). |
 | `LinearRamp` | Slides a level to its new value, so no change clicks. |
 | `LowPassFilter` | Dulls a sound: muffled by a wall, or by water. |
 | `PeakLimiter` | Keeps the sum of everything under full scale. |
@@ -74,6 +76,9 @@ side by side after, 64 voices cost no more at the median):
 
 256 sounds playing with none heard took 0.07 ms, and with 64 heard (mono, unfiltered) 0.52 ms.
 
+Telling clips and streams apart, once a frame of each voice, costs about 4% on mono voices and nothing measurable on stereo
+ones: 64 mono voices went from 0.33 ms to 0.34 ms at the median, side by side.
+
 ## Two threads
 
 The device asks for sound on a thread of the driver's own, whenever it needs some. Mixing there
@@ -88,6 +93,9 @@ The two threads never wait for each other. Each voice has a `SharedVoice`:
 - `StartCount` goes up by one when the main thread hands over a sound. The device sets `LastEnded`
   to the same number when it has read the last of it. Whoever the numbers say has the voice is the
   only one to touch its clips.
+
+A sound still being decoded is a `SampleRing` in place of clips. The main thread goes on writing it while the device reads:
+`Written` says how far there are samples, and `GivenBack` how far there is room again.
 
 A voice is used again once it has ended and its owner has called `Stop`. The clip is shared, so a
 zone may unload while the last few milliseconds of its sounds fade out. Only the main thread

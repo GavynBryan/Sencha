@@ -1,5 +1,7 @@
 #include <core/assets/AssetRefCodec.h>
 
+#include <core/assets/AssetCatalog.h>
+
 #include <core/assets/AssetPath.h>
 #include <core/json/JsonValue.h>
 #include <core/serialization/Archive.h>
@@ -135,19 +137,19 @@ std::vector<AssetRef> CollectAssetRefs(const JsonValue& root)
     return refs;
 }
 
-JsonValue ResolveAssetRefs(const JsonValue& root, const AssetPathsById& current)
+JsonValue ResolveAssetRefs(const JsonValue& root, const AssetCatalog& catalog)
 {
     if (root.IsObject())
     {
         if (std::optional<AssetRef> ref = IdForm(root))
         {
-            const auto found = ref->Id.IsValid() ? current.find(ref->Id) : current.end();
-            return JsonValue(found != current.end() ? found->second : ref->Path);
+            const AssetRecord* found = ref->Id.IsValid() ? catalog.FindById(ref->Id) : nullptr;
+            return JsonValue(found != nullptr ? found->Path : ref->Path);
         }
         JsonValue::Object members;
         members.reserve(root.Size());
         for (const auto& [key, member] : root.AsObject())
-            members.emplace_back(key, ResolveAssetRefs(member, current));
+            members.emplace_back(key, ResolveAssetRefs(member, catalog));
         return JsonValue(std::move(members));
     }
     if (root.IsArray())
@@ -155,7 +157,7 @@ JsonValue ResolveAssetRefs(const JsonValue& root, const AssetPathsById& current)
         JsonValue::Array elements;
         elements.reserve(root.Size());
         for (const JsonValue& element : root.AsArray())
-            elements.push_back(ResolveAssetRefs(element, current));
+            elements.push_back(ResolveAssetRefs(element, catalog));
         return JsonValue(std::move(elements));
     }
     return root;

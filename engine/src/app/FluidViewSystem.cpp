@@ -1,12 +1,14 @@
 #include <app/FluidViewSystem.h>
 
 #include <app/GameContexts.h>
+#include <audio/MixState.h>
 #include <camera/PresentedFrame.h>
 #include <core/console/CVarRead.h>
 #include <ecs/World.h>
 #include <math/Smoothing.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/components/FluidVolume.h>
+#include <presentation/DataAssetHolds.h>
 #include <render/post/FluidFilmEffect.h>
 #include <render/post/PostEffectContributions.h>
 #include <render/post/SubmergedEffect.h>
@@ -47,6 +49,7 @@ void FluidViewSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     ClearPostEffectsOf(world, Writer);
     if (!ctx.Frame.Valid)
     {
+        // The mix state stays held: with no view, the listener stays where it was.
         LastEye.reset();
         return;
     }
@@ -56,8 +59,13 @@ void FluidViewSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     const std::optional<FluidSample> at = QueryFluidAt(world, PhysicsQueries(*Physics), eye.Position);
     const FluidVolume* fluid = at ? std::as_const(world).TryGet<FluidVolume>(at->Volume) : nullptr;
     Follow(eye.Position, fluid, seconds);
+    ReleaseDataAssetsOf<MixState>(world, Writer);
     if (fluid != nullptr)
+    {
         ShowSubmerged(world, eye, *at, *fluid, seconds);
+        if (fluid->SubmergedMix.IsValid())
+            HoldDataAsset<MixState>(world, fluid->SubmergedMix, { .Writer = Writer, .Holder = { .Entity = at->Volume } });
+    }
     ShowFilm(world, seconds);
 }
 

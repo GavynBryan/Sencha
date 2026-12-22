@@ -4,12 +4,17 @@
 #include <audio/AudioService.h>
 #include <audio/AudioSourceComponent.h>
 #include <audio/AudioSourceRuntime.h>
+#include <audio/MixFader.h>
+#include <audio/MixState.h>
+#include <audio/MusicSourceComponent.h>
 #include <audio/SoundPlayer.h>
 #include <camera/PresentedFrame.h>
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <presentation/DataAssetHolds.h>
 
+#include <algorithm>
 #include <unordered_set>
 #include <utility>
 
@@ -41,6 +46,12 @@ bool SyncSourceVoice(SoundPlayer& sounds, const World& world, EntityId entity, A
     source.Started = true;
     return source.Voice.IsValid();
 }
+
+AudioSourceRuntime RuntimeOf(const World& world)
+{
+    const AudioSourceRuntime* runtime = world.TryGetResource<AudioSourceRuntime>();
+    return runtime != nullptr ? *runtime : AudioSourceRuntime{};
+}
 } // namespace
 
 void AudioSystem::Audio(AudioContext& ctx)
@@ -58,20 +69,33 @@ void AudioSystem::Update(
     if (audio == nullptr || !audio->IsValid())
         return;
 
-    const AudioSourceRuntime* runtime = world.TryGetResource<AudioSourceRuntime>();
-    SoundPlayer* sounds = runtime != nullptr ? runtime->Sounds : nullptr;
-    if (sounds != nullptr)
+    const AudioSourceRuntime runtime = RuntimeOf(world);
+    // Before Tick, which is what sends the levels they set to the mixer.
+    UpdatePlayers(runtime, world, partitions, presentationAlpha, wallSeconds);
+    audio->Tick();
+    if (runtime.Sounds != nullptr)
+        SyncSources(*runtime.Sounds, world, partitions);
+}
+
+void AudioSystem::UpdatePlayers(const AudioSourceRuntime& runtime, World& world, const StoragePartitionSet& partitions,
+                                double presentationAlpha, double wallSeconds)
+{
+    if (runtime.Sounds != nullptr)
     {
         // What is heard agrees with what is drawn, through a link included.
         const PresentedFrame* frame = TryPresentedFrame(world);
-        sounds->Update(world, frame != nullptr && frame->Valid ? &frame->View.Pose : nullptr, presentationAlpha,
-                       wallSeconds);
+        runtime.Sounds->Update(world, frame != nullptr && frame->Valid ? &frame->View.Pose : nullptr, presentationAlpha,
+                               wallSeconds);
     }
-    audio->Tick();
-    if (sounds == nullptr)
-        return;
+    if (runtime.Mix != nullptr)
+        FadeMix(*runtime.Mix, runtime.Sounds, world, wallSeconds);
+    if (runtime.Music != nullptr)
+        PlayMusic(*runtime.Music, world, partitions, wallSeconds);
+}
 
-    SilenceDormant(*sounds, partitions);
+void AudioSystem::SyncSources(SoundPlayer& sounds, World& world, const StoragePartitionSet& partitions)
+{
+    SilenceDormant(sounds, partitions);
     if (!world.IsRegistered<AudioSourceComponent>())
         return;
 
@@ -85,9 +109,37 @@ void AudioSystem::Update(
             PlayingByPartition[view.Partition().Value];
         auto sources = view.template Write<AudioSourceComponent>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
-            if (SyncSourceVoice(*sounds, world, view.Entity(i), sources[i]))
+            if (SyncSourceVoice(sounds, world, view.Entity(i), sources[i]))
                 playing.push_back(sources[i].Voice);
     });
+}
+
+void AudioSystem::FadeMix(MixFader& mix, const SoundPlayer* sounds, const World& world, double wallSeconds)
+{
+    HeldMixStates.clear();
+    ForEachDataAssetHeld<MixState>(world, [&](DataAssetHandle state, const std::vector<DataAssetHold>&) {
+        HeldMixStates.push_back(state);
+    });
+    if (sounds != nullptr)
+        sounds->AppendMixStates(HeldMixStates);
+    mix.Update(HeldMixStates, wallSeconds);
+}
+
+void AudioSystem::PlayMusic(MusicPlayer& music, World& world, const StoragePartitionSet& partitions, double wallSeconds)
+{
+    WantedMusic.clear();
+    ForEachDataAssetHeld<MusicTrack>(world, [&](DataAssetHandle track, const std::vector<DataAssetHold>& holds) {
+        WantedMusic.push_back({ .Track = track, .Priority = std::ranges::max(holds, {}, &DataAssetHold::Order).Order });
+    });
+    if (world.IsRegistered<MusicSourceComponent>())
+    {
+        Query<Read<MusicSourceComponent>> query(world);
+        query.ForEachChunkIn(partitions, [&](auto& view) {
+            for (const MusicSourceComponent& source : view.template Read<MusicSourceComponent>())
+                WantedMusic.push_back({ .Track = source.Track, .Priority = source.Priority });
+        });
+    }
+    music.Update(WantedMusic, wallSeconds);
 }
 
 void AudioSystem::SilenceDormant(SoundPlayer& sounds, const StoragePartitionSet& partitions)

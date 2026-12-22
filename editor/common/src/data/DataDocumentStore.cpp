@@ -1,15 +1,14 @@
 #include "data/DataDocumentStore.h"
 
 #include "data/DataAssetFiles.h"
-#include "data/DataSourceScope.h"
 #include "documents/DocumentSourceSet.h"
 
 #include <assets/data/DataAssetSubtype.h>
 #include <assets/data/DataDefinitionStaging.h>
+#include <assets/data/DataSourceScope.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/assets/LooseFile.h>
-#include <core/json/JsonParser.h>
 
 #include <algorithm>
 #include <format>
@@ -175,9 +174,9 @@ const DataAssetTypeRegistry& DataDocumentStore::Types() const
     return Assets.DataTypes;
 }
 
-std::shared_ptr<const AssetPathsById> DataDocumentStore::PathsById() const
+std::shared_ptr<const AssetCatalog> DataDocumentStore::CatalogSnapshot() const
 {
-    return Assets.Registry.PathsById();
+    return Assets.Registry.CatalogSnapshot();
 }
 
 AssetRef DataDocumentStore::Current(AssetRef ref) const
@@ -218,18 +217,7 @@ DataSourceRoot DataDocumentStore::ReadRoot(std::string_view virtualPath) const
 {
     if (const DataDocument* open = Find(virtualPath))
         return { open->Root(), {} };
-    const AssetRecord* record = Assets.Registry.FindByPath(virtualPath);
-    if (record == nullptr)
-        return { std::nullopt, "does not exist" };
-    std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(*record, bytes))
-        return { std::nullopt, "could not be read" };
-    JsonParseError error;
-    std::optional<JsonValue> root =
-        JsonParse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), &error);
-    if (!root.has_value())
-        return { std::nullopt, std::format("is not valid JSON (at {}: {})", error.Position, error.Message) };
-    return { std::move(root), {} };
+    return ReadDataSource(Assets.Registry.FindByPath(virtualPath));
 }
 
 DataRootProvider DataDocumentStore::RootProvider() const
@@ -244,10 +232,10 @@ std::optional<DataDefinitionStaging> DataDocumentStore::StageCurrent(std::string
     if (!root.has_value())
         return std::nullopt;
     DataSourceScope sources(RootProvider());
-    const AssetPathsById current;
+    const AssetCatalog noAssets;
     return StageDataDefinition(*root, DataDefinitionContext{ .Types = Assets.DataTypes,
                                                              .Schemas = &Assets.DataSchemas,
-                                                             .Current = current,
+                                                             .Catalog = noAssets,
                                                              .Read = sources.Reader(),
                                                              .Asset = virtualPath,
                                                              .Provenance = provenance });

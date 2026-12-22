@@ -1,6 +1,6 @@
 # Deployment and packaging
 
-Date: 2026-12-21. Status: approved 2026-12-21. P01 and P18 built.
+Date: 2026-12-21. Status: approved 2026-12-21. P01, P02 and P18 built.
 Scope: shipping builds for Linux and Windows, packaged content, mod mounting, the
 headless `sencha` tool and its Kyusu surface. Mobile and web are not built here but
 shape the contracts. "Deployment" here ends at a finished folder on disk: uploading or
@@ -237,16 +237,20 @@ header moved into the engine, and the compiler now refuses one written outside i
 
 ### P02. Data composition on the task thread
 
-- **Establishes:** no asset read or parse happens during owner-thread commit.
-- **Read first:** `engine/src/assets/data/DataAssetLoader.cpp` (`PendingComposition`,
-  `ComposePending`, `ReadSource`), `engine/include/core/assets/AssetStager.h`.
-- **Work:** pass the catalog snapshot into `LoadStaged`; compose `extends` and
-  `includes` there.
-- **Removes:** `PendingComposition` and commit-time file reads and JSON parsing.
-- **Gate:** existing composition tests, serial and with workers; the `tsan` preset.
-- **Guidance:** P01 did not add the snapshot. `LoadStaged` takes `PathsById()`, which
-  names paths and not records; replace it with a snapshot of the records, which are
-  cheap to copy and carry their own bytes, rather than adding a second one beside it.
+**Built.** A stage is handed a snapshot of the whole catalog
+(`AssetRegistry::CatalogSnapshot`) and composes `extends` and `includes` from it on
+the task thread; the snapshot of paths by id is gone, not kept beside it. What a
+composed definition depends on is now declared by its stage too, so a preload loads it
+before the definition commits, where the commit used to load it itself. A source that
+changes while a definition loads stages it again (`docs/assets/architecture.md`, "When
+what was read changes before the commit").
+
+This ticket first claimed that no asset read happens during any commit. That holds for
+loads. A reload whose file newly names an asset that is not loaded still loads it as it
+commits, for every kind, as before; `docs/deferred.md` records it.
+
+The snapshot answers what each mount holds at a path (`AssetCatalog::HoldersOf`), which
+is what P13's `"extends": "super"` needs.
 
 ### P03. Zone sidecars by asset reference
 
@@ -528,7 +532,7 @@ The cook subcommand takes over what `kyusu_batch` does for a project; do not lea
   an unmerged branch. `git fetch origin` before choosing a base.
 - Read `CLAUDE.md`, `docs/deferred.md` and the ticket's "Read first" list before
   editing. Search for an existing mechanism by what it does before writing one.
-- One build at a time, four jobs. Focused headless tests only; never the full suite or
+- One build at a time, eight jobs, through the shared build script. Focused headless tests only; never the full suite or
   a window-opening test unless asked. Confirm new tests are registered with
   `ctest -N -R <name>`.
 - A ticket that changes a cooked format recooks templates and fixtures in the same

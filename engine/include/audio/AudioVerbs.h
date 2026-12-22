@@ -1,6 +1,8 @@
 #pragma once
 
 #include <audio/AudioVoice.h>
+#include <audio/MixState.h>
+#include <audio/MusicTrack.h>
 #include <audio/SoundDefinition.h>
 #include <audio/SoundPlayer.h>
 #include <authored/AuthoredAnnotations.h>
@@ -9,22 +11,21 @@
 #include <ecs/EntityId.h>
 #include <ecs/LeaseOwner.h>
 #include <math/Vec.h>
+#include <presentation/PresentationOwner.h>
 
 #include <optional>
 #include <utility>
 #include <vector>
 
 class World;
+struct AudioSourceRuntime;
 
-// The audio operations' provider, over the World's AudioSourceRuntime. Both are
+// The audio operations' provider, over the World's AudioSourceRuntime. All are
 // cosmetic: a presentation runs them, and nothing in the simulation reads them.
 class AudioOperations
 {
 public:
-    explicit AudioOperations(World& world)
-        : Entities(&world)
-    {
-    }
+    explicit AudioOperations(World& world);
     ~AudioOperations();
 
     AudioOperations(const AudioOperations&) = delete;
@@ -65,13 +66,41 @@ public:
     SENCHA_LEASE_RELEASE("audio.loop")
     VerbAdmission EndLoop(const VerbInvocation& invocation);
 
+    SENCHA_LEASE("audio.mix")
+    SENCHA_LABEL("Change mix")
+    SENCHA_CATEGORY("Audio")
+    SENCHA_DESCRIPTION("Puts a mix state in force while held, then fades it out.")
+    SENCHA_COSMETIC
+    VerbAdmission HoldMix(const VerbInvocation& invocation,
+                          SENCHA_ARG("state") SENCHA_LABEL("State") SENCHA_DESCRIPTION("The change to make.")
+                              SENCHA_DATA_ASSET(kMixStateType) AuthoredDataRef state);
+    SENCHA_LEASE_RELEASE("audio.mix")
+    VerbAdmission EndMix(const VerbInvocation& invocation);
+
+    SENCHA_LEASE("audio.music")
+    SENCHA_LABEL("Play music")
+    SENCHA_CATEGORY("Audio")
+    SENCHA_DESCRIPTION("Wants a track while held. The most important that is wanted plays.")
+    SENCHA_COSMETIC
+    VerbAdmission HoldMusic(const VerbInvocation& invocation,
+                            SENCHA_ARG("track") SENCHA_LABEL("Track") SENCHA_DESCRIPTION("The track to play.")
+                                SENCHA_DATA_ASSET(kMusicTrackType) AuthoredDataRef track,
+                            SENCHA_ARG("priority") SENCHA_LABEL("Priority")
+                                SENCHA_DESCRIPTION("The highest wins. A place's own music is 0 unless it says otherwise.")
+                                    int priority = 1);
+    SENCHA_LEASE_RELEASE("audio.music")
+    VerbAdmission EndMusic(const VerbInvocation& invocation);
+
 private:
     [[nodiscard]] SoundPlayer* Sounds() const;
+    // Null where nothing can be heard.
+    [[nodiscard]] const AudioSourceRuntime* Heard() const;
     VoiceId Start(AuthoredDataRef sound, const SoundStart& start, VerbAdmission& admission);
     // Lets go of every loop whose holder's entity is gone, as the pull rule asks.
     void Sweep();
 
     World* Entities;
+    PresentationWriterId WriterId;
     std::vector<std::pair<LeaseOwner, VoiceId>> Loops;
 };
 

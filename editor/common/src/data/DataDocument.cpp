@@ -333,10 +333,10 @@ void DataDocument::Validate(const DataAssetTypeRegistry& types,
 {
     // Checking a document asks what shape its references have, not where their
     // assets now are.
-    const AssetPathsById current;
+    const AssetCatalog noAssets;
     DataSourceScope sources(Roots);
     DataDefinitionStaging staged = StageDataDefinition(
-        WorkingRoot, DataDefinitionContext{ .Types = types, .Schemas = &schemas, .Current = current,
+        WorkingRoot, DataDefinitionContext{ .Types = types, .Schemas = &schemas, .Catalog = noAssets,
                                             .Read = sources.Reader(), .Asset = AssetPath, .Provenance = true });
     Errors = std::move(staged.Errors);
     Composed = std::move(staged.Data);

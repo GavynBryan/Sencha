@@ -23,7 +23,7 @@ MaterialAssetLoader::MaterialAssetLoader(LoggingProvider& logging,
 {
 }
 
-AssetStaging MaterialAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
+AssetStaging MaterialAssetLoader::LoadStaged(const AssetRecord& record, const AssetCatalog&)
 {
     AssetStaging staging;
     staging.Record = record;

@@ -10,6 +10,8 @@
 #endif
 #include <assets/runtime/ContentVocabulary.h>
 #include <audio/AudioSourceRuntime.h>
+#include <audio/MixFader.h>
+#include <audio/MusicPlayer.h>
 #include <audio/SoundPlayer.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/config/EngineConfig.h>
@@ -155,8 +157,14 @@ void RuntimeContent::Publish(World& world)
 
     world.SetResource(assets.Assets.Stores());
     if (assets.AudioClips != nullptr)
+    {
         Sounds = std::make_unique<SoundPlayer>(Host.Logging(), Host.Audio(), *assets.AudioClips, assets.DataAssets);
-    world.SetResource(AudioSourceRuntime{ .Sounds = Sounds.get(), .Captions = &Host.Captions() });
+        Music = std::make_unique<MusicPlayer>(Host.Logging(), Host.Audio(), Host.Tasks(), *assets.CompressedClips,
+                                              assets.DataAssets);
+    }
+    Mix = std::make_unique<MixFader>(Host.Logging(), Host.Audio(), assets.DataAssets);
+    world.SetResource(AudioSourceRuntime{ .Sounds = Sounds.get(), .Captions = &Host.Captions(),
+                                          .Mix = Mix.get(), .Music = Music.get() });
     world.SetResource(AnimRigBindings{ &assets.DataAssets, &assets.AnimationClips, &assets.Skeletons });
 
     // The names and definitions content declares, before anything binds against them.
@@ -236,6 +244,8 @@ void RuntimeContent::Disconnect(World& world)
 
     world.SetResource(AssetStoreTable{});
     world.SetResource(AudioSourceRuntime{});
+    Mix.reset();
+    Music.reset();
     Sounds.reset();
     world.SetResource(AnimRigBindings{});
 

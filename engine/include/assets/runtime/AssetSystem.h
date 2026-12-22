@@ -8,6 +8,7 @@
 #include <core/logging/Logger.h>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -92,9 +93,17 @@ public:
     // entry at the drain, through Reload.
     void StageReload(const AssetRecord& record, AsyncTaskQueue& tasks);
 
-    // Where assets named by id are now. Owner thread; the snapshot itself may
-    // travel to a stage on any thread.
-    [[nodiscard]] std::shared_ptr<const AssetPathsById> PathsById() const { return Registry.PathsById(); }
+    // Stages `record` on a task thread and hands the result to `commit` at the
+    // drain, staged again first if what it was read from changed meanwhile.
+    // Owner thread; the kind has a loader.
+    void StageAsync(const AssetRecord& record, AsyncTaskQueue& tasks, std::function<void(AssetStaging)> commit);
+    // The record to stage again when it, or a source of it, no longer reads as it
+    // did for `staged`. Null when `staged` may commit: nothing changed, or the asset
+    // is no longer registered and there is nothing newer to read.
+    [[nodiscard]] const AssetRecord* RecordToRestage(const AssetStaging& staged) const;
+
+    // Every asset there is now, for a stage on any thread. Owner thread.
+    [[nodiscard]] std::shared_ptr<const AssetCatalog> CatalogSnapshot() const { return Registry.CatalogSnapshot(); }
 
     // `ref` as the registry knows its asset now (AssetRegistry::Current): what a
     // declared dependency is loaded as.
@@ -130,8 +139,7 @@ public:
     [[nodiscard]] bool Reload(AssetStaging&& staged);
 
     // The staged-load surface (Decision C), exposed for async drivers: the
-    // preloader runs LoaderFor(type)->LoadStaged on a task thread against
-    // PathsById(), and commits at the drain point.
+    // preloader stages through StageAsync and commits at the drain point.
     [[nodiscard]] IAssetStager* LoaderFor(AssetType type);
 
     // The registered kinds. Scanning, preload, and hot reload read this
