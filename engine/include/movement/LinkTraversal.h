@@ -34,9 +34,10 @@ struct SweepSpan
 
 // Judges one sweep of a character's capsule centre against the resolved links: senses what it
 // shows, decides (DecideLinkCrossing), then applies the decision and records what happened.
-// Owner thread, outside any query: a commit relocates and may move partitions.
+// `wishDir` is the MovementIntent the sweep was made under. Owner thread, outside any query:
+// a commit relocates and may move partitions.
 void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId entity, const Vec3d& from,
-                         const Vec3d& to, SweepSpan span = {});
+                         const Vec3d& to, SweepSpan span = {}, const Vec3d& wishDir = Vec3d::Zero());
 
 enum class LinkWay : std::uint8_t
 {

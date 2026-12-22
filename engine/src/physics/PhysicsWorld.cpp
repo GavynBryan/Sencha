@@ -194,7 +194,6 @@ void PhysicsWorld::Step(float dt, int collisionSteps)
 
 namespace
 {
-// The motors start the step with nothing of what they did at the place left behind.
 void SnapToTarget(PhysicsWorld& world, JPH::BodyInterface& bodies, DrivenPose& driven)
 {
     const BodyTransform& frame = driven.Target.WorldFrame;
@@ -206,7 +205,6 @@ void SnapToTarget(PhysicsWorld& world, JPH::BodyInterface& bodies, DrivenPose& d
     const Vec3d centreToFrame = frame.Position - FromJphR(bodies.GetCenterOfMassPosition(follower));
     const Vec3d velocity = driven.Target.LinearVelocity - driven.Target.AngularVelocity.Cross(centreToFrame);
     bodies.SetLinearAndAngularVelocity(follower, ToJph(velocity), ToJph(driven.Target.AngularVelocity));
-    driven.Backend->ResetWarmStart();
 }
 } // namespace
 
@@ -452,7 +450,9 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
 bool PhysicsWorld::IsHeld(PhysicsBodyId id) const
 {
     return std::ranges::any_of(Impl->Constraints, [id](const ConstraintSlot& slot) {
-        return !std::holds_alternative<JPH::Ref<DrivenVehicle>>(slot.Held) && Constrains(slot, id);
+        const DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held);
+        const bool followsThroughLinks = driven != nullptr && driven->TargetFollowsThroughLinks;
+        return !followsThroughLinks && !std::holds_alternative<JPH::Ref<DrivenVehicle>>(slot.Held) && Constrains(slot, id);
     });
 }
 
@@ -478,13 +478,20 @@ void PhysicsWorld::SetBodyTransform(PhysicsBodyId id, const Vec3d& position, con
 void PhysicsWorld::TeleportBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation)
 {
     SetBodyTransform(id, position, rotation);
-    JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
-    if (bodies.GetMotionType(ToJph(id)) == JPH::EMotionType::Kinematic)
-        bodies.SetLinearAndAngularVelocity(ToJph(id), JPH::Vec3::sZero(), JPH::Vec3::sZero());
     const auto activator = std::find_if(Impl->SensorActivators.begin(), Impl->SensorActivators.end(),
         [id](const auto& candidate) { return candidate.Body == id; });
     if (activator != Impl->SensorActivators.end())
         activator->PreviousPosition = position;
+    JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
+    if (bodies.GetMotionType(ToJph(id)) == JPH::EMotionType::Kinematic)
+    {
+        bodies.SetLinearAndAngularVelocity(ToJph(id), JPH::Vec3::sZero(), JPH::Vec3::sZero());
+        return;
+    }
+    // The motors push along the world's axes, which a link may have turned the body against.
+    for (ConstraintSlot& slot : Impl->Constraints)
+        if (DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held); driven != nullptr && driven->Follower == id)
+            driven->Backend->ResetWarmStart();
 }
 
 void PhysicsWorld::MoveKinematicBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation, float dt)
@@ -779,7 +786,8 @@ PhysicsConstraintId PhysicsWorld::AddDrivenPoseConstraint(const DrivenPoseConstr
                        .AngularResponse = desc.AngularDrive.Response,
                        .MaxForce = desc.LinearDrive.MaxForce,
                        .MaxTorque = desc.AngularDrive.MaxTorque,
-                       .UserData = desc.UserData };
+                       .UserData = desc.UserData,
+                       .TargetFollowsThroughLinks = desc.TargetFollowsThroughLinks };
     {
         JPH::BodyLockWrite lock(Impl->System.GetBodyLockInterface(), ToJph(desc.Follower));
         PoseDriver::Realize(driven, desc, lock.GetBody(), bodies);

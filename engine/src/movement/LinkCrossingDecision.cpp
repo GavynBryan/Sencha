@@ -17,6 +17,18 @@ namespace
         return seen.InFloor ? CrossingAction::PutOnRimElseHoldInFront : CrossingAction::HoldInFront;
     }
 
+    void GoThrough(LinkCrossing entered, const ApertureSight& seen, CrossingDecision& decision)
+    {
+        assert(seen.Arrival && "an end still waiting for its other zone always refuses");
+        entered.Phase = CrossingPhase::Committed;
+        LinkCrossingEvent committed = EventOf(LinkCrossingEventKind::Committed, entered);
+        committed.Destination = seen.Arrival->Zone;
+        committed.Centre = seen.Arrival->Centre;
+        decision.Record(committed);
+        decision.Action = CrossingAction::GoThrough;
+        decision.Next = entered;
+    }
+
     // No crossing is under way, or its character is still in front of the aperture it entered.
     void DecideEntering(const LinkCrossing& crossing, const ApertureSight& seen, CrossingRefusal refusal,
                         CrossingDecision& decision)
@@ -35,26 +47,26 @@ namespace
             return;
         case ApertureContact::Touching:
             entered.Refusal = crossing.Refusal;
+            if (seen.CanCatchOnRim)
+                decision.Action = CrossingAction::CatchOnRim;
             break;
         case ApertureContact::CentreBehind:
             entered.Refusal = refusal;
             decision.Record(EventOf(LinkCrossingEventKind::CentreBehind, entered, refusal));
             break;
         case ApertureContact::CentrePassed:
-            if (refusal == CrossingRefusal::None)
+            if (refusal != CrossingRefusal::None)
             {
-                assert(seen.Arrival && "an end still waiting for its other zone always refuses");
-                entered.Phase = CrossingPhase::Committed;
-                LinkCrossingEvent committed = EventOf(LinkCrossingEventKind::Committed, entered);
-                committed.Destination = seen.Arrival->Zone;
-                committed.Centre = seen.Arrival->Centre;
-                decision.Record(committed);
-                decision.Action = CrossingAction::GoThrough;
-                decision.Next = entered;
-                return;
+                entered.Refusal = refusal;
+                break;
             }
-            entered.Refusal = refusal;
-            break;
+            if (seen.CanCatchOnRim)
+            {
+                decision.Action = CrossingAction::CatchOnRim;
+                break;
+            }
+            GoThrough(entered, seen, decision);
+            return;
         }
         decision.Next = entered;
         if (CentreReachedPlane(seen.Contact) && refusal != CrossingRefusal::None)
@@ -116,5 +128,7 @@ CrossingDecision DecideLinkCrossing(const LinkCrossing& crossing, const Aperture
         decision.Record(EventOf(LinkCrossingEventKind::Cleared, crossing));
         DecideEntering(CrossingEnded, seen, refusal, decision);
     }
+    const bool goesThroughFloor = decision.Action == CrossingAction::GoThrough && seen.InFloor;
+    decision.Next.FellThrough = crossing.FellThrough || goesThroughFloor;
     return decision;
 }

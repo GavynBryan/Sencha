@@ -758,8 +758,8 @@ on springs and still collides.
 
 ### 6e. The spring arm
 
-Approved by the owner on 2026-12-21. Not started. Comes after vehicles cross links (7d) and after a small change that
-lets a character steer onto the rim of an opening in a floor.
+Approved by the owner on 2026-12-21. The arm, the orbit camera and `interact.use` are written; how they work is in
+`docs/spatial/spring-arm.md`. Carrying comes to it with 6f.
 
 Goal: one answer to "this far that way, where does it end?", for everything that holds something at arm's length.
 Today carrying works that out with no regard for walls or links, the platformer's orbit camera passes links and goes
@@ -770,10 +770,12 @@ The arm finds a place. It has no weight and moves nothing.
 | In | Out |
 |---|---|
 | Origin, direction and length | Where the end is and how it is turned, in the space it lies in |
-| What is swept: a point, a sphere or a body's shape | The length it has now |
-| A collision filter, and what to ignore | What it hit |
-| Which apertures it enters (`LinkEntry`) | The link it passed, with its mapping (`LinkPassage`) |
+| What is swept: a sphere or a body's shape | The length it has now |
+| A collision filter, and what to ignore | The link it passed, with its mapping (`LinkPassage`) |
+| Which apertures it enters (`LinkEntry`) | |
 | The seconds since the last answer | |
+
+It does not say what stopped it, and holds no bare point: nothing asks for either yet.
 
 - It shortens at once when something is in the way and lengthens again smoothly. Only the length is smoothed. A place
   smoothed in space would cut across the world when the arm starts or stops passing a link.
@@ -786,11 +788,15 @@ What moves onto it, each with its own tests:
 
 - **The platformer's orbit camera.** It goes where the end is, and no longer through walls. Field of view, orbit limits
   and righting stay the camera's.
-- **Carrying.** The end is where the driven pose pulls the body to. Mass, force limits, swing and break distance stay as
-  they are, so a crate keeps its weight and still slips from a grip. The body's own shape is swept, and it, its carrier
-  and what its carrier sits in are ignored. In open space nothing may change: the existing carry tests hold unedited.
+- **Carrying**, for the way through a link and nothing else, so with 6f. Its arm stops at nothing. A carrier pushes
+  what a crate leans on and loses its grip on one held back by a wall because the crate is pulled into what is in its
+  way; an arm that stopped short there would take away both. Contacts and the force limits go on doing that work. Mass,
+  force limits, swing and break distance stay as they are: the existing carry tests hold unedited.
 - **`interact.use`** needs no arm, only the linked ray, and then reaches a button or a prop through a link.
-  `carry.take` measures its reach the same way.
+  `carry.take` measures its reach the same way with 6f; until then it refuses a prop past a link as out of reach.
+  With 6f carrying took neither the arm nor the ray: the way comes from where the body is, the shorter of the
+  straight way and one through a link (`CarryReachOf`), and from what crosses after that. An arm is a place a ray
+  reaches, and a carried body is where the spring got it, which may be round what the ray would stop at.
 
 A camera behind a car is the next user. Build it when a game asks for one.
 
@@ -800,12 +806,18 @@ A joint whose two bodies are on opposite sides of an aperture: portal Stage 10, 
 constraint between the two real bodies, computed through the link's mapping, with no stand-in bodies and no split mass.
 Until it is built a chain does not pass through an opening. Say so in the tooltip and in validation.
 
-Carrying is its first user, before ropes and tow bars, since it is one body and easy to try by hand:
+Carrying is its first user, before ropes and tow bars, since it is one body and easy to try by hand.
+
+**Carrying is done**; how it works is in `docs/gameplay/carrying.md`, "Through a link". It needed no constraint
+across the link: its driven pose is one-way and its target is set before every step, so the carry gives the target in
+the space the prop is in, through the one link the hold keeps between them (`LinkPath`, shared with seats), and a
+driven pose made so (`TargetFollowsThroughLinks`) no longer holds its follower to its side of an opening. What it was
+asked for, kept for the joints that come next:
 
 - A prop is taken through a link, held on its far side, and put down there.
 - The hold keeps the way from the prop to its carrier through the links between them. The carrier's crossing and the
   prop's each change it, and in by one end and out by the other cancel, as for one who sits in a vehicle
-  (`WayThroughLinks` in `SeatSystem.cpp`: share it, do not copy it).
+  (`LinkPath`, `physics/LinkPath.h`: share it, do not copy it).
 - Break distance is measured through the link, never straight across the world.
 - A carrier who walks through keeps hold, whichever of the two crosses first. Today the carry ends as `parted`.
 - A link that goes while the hold passes it ends the carry, and the prop stays where it is.

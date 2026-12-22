@@ -33,7 +33,7 @@ public:
     CarryScene()
         : Carry({ .Physics = &Simulation(), .Movers = &Step.GetCharacterMovers() })
         , Mover(Step)
-        , Verbs(Entities(), Simulation())
+        , Verbs(Entities(), Simulation(), Carry)
     {
         InstallPhysicsBackendRelocation(Entities(), Simulation(), Step.GetCharacterMovers());
         Floor = Solid(At(Vec3d(0.0f, -0.5f, 0.0f)), Vec3d(40.0f, 0.5f, 40.0f), std::nullopt);

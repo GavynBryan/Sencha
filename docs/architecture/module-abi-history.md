@@ -3590,7 +3590,29 @@ easing, which `ViewRighting` held itself; `Ease` answers with an `EasedLean`. `V
 but where a client is told of two crossings it draws its body past in one frame: the second is carried whole.
 No save, scene, wire or cooked format changes.
 
-## v185
+## v181
+
+The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
+`FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
+`CrossingAction` gains `CatchOnRim` and `ApertureSight` `CanCatchOnRim`, and `RoomOnRimSteeredFor`
+(`movement/CharacterRoom.h`) is new. No save, scene or cooked format changes.
+
+## v182
+
+`SpringArm` (`spatial/arm/SpringArm.h`) is new. `interact.use` reaches through one world link: `FindUseCandidate` takes
+the world and the local collision sets, `UseCandidate` gains `Through`, and `InteractUseOperations` and
+`EngineVocabularyBindings::BindInteraction` take the sets. No save, scene, wire or cooked format changes.
+
+## v183
+
+A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `TargetFollowsThroughLinks`, which
+`PhysicsWorld::IsHeld` does not count, and `TeleportBody` starts a followed driven pose afresh.
+`BodyCarrySystem::FollowThroughLinks` is new, and `LinkTraversalSystem::Services` gains `Carry`. `CarryReachOf`
+(`carry/CarryReach.h`), `LinkPath` and `OtherEnd` (`physics/LinkPath.h`) and `NearestPointInBounds`
+(`math/geometry/3d/AabbDistance.h`) are new, and `OtherSide` moves to `zone/WorldPartitionIds.h`. `CarryOperations` and
+`EngineVocabularyBindings::BindCarrying` take the `BodyCarrySystem`. No save, scene, wire or cooked format changes.
+
+## v184
 
 **Steps, landings and what a cue happened on.** `SupportState` and `CharacterSupportResult` gain `SurfaceKind`, and
 `SupportState` gains `ArrivalSpeed`. `ActorScaleNow` is new in `time/ActorTimeSystem.h`. New components

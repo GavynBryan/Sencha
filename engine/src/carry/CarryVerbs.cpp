@@ -1,10 +1,9 @@
 #include <carry/CarryVerbs.h>
 
 #include <carry/BodyCarry.h>
+#include <carry/BodyCarrySystem.h>
 #include <carry/CarryHold.h>
-#include <controller/Aim.h>
 #include <ecs/World.h>
-#include <math/geometry/3d/AabbDistance.h>
 #include <movement/components/CharacterFacts.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/PhysicsBodyLink.h>
@@ -12,7 +11,7 @@
 
 #include <utility>
 
-CarryRefusal CarryOperations::WhyNot(EntityId carrier, EntityId body, float heaviestMass, float reach) const
+CarryRefusal CarryOperations::WhyNot(EntityId carrier, EntityId body, float heaviestMass) const
 {
     const World& world = *Entities;
     const PhysicsBodyLink* link = world.TryGetIfRegistered<PhysicsBodyLink>(body);
@@ -28,12 +27,7 @@ CarryRefusal CarryOperations::WhyNot(EntityId carrier, EntityId body, float heav
     const SupportState* support = world.TryGetIfRegistered<SupportState>(carrier);
     if (support != nullptr && support->Kind != SupportKind::None && support->Surface == body)
         return CarryRefusal::StoodOn;
-    if (Physics->GetMassProperties(link->Body).Mass > heaviestMass)
-        return CarryRefusal::TooHeavy;
-    const BodyTransform at = Physics->GetBodyTransform(link->Body);
-    const Vec3d from = at.Rotation.Inverse().RotateVector(AimOf(world, carrier).Origin - at.Position);
-    return DistanceToBounds(from, Physics->GetLocalBounds(link->Body)) > reach ? CarryRefusal::OutOfReach
-                                                                              : CarryRefusal::None;
+    return Physics->GetMassProperties(link->Body).Mass > heaviestMass ? CarryRefusal::TooHeavy : CarryRefusal::None;
 }
 
 VerbRefusal<CarryRefusal> CarryOperations::Take(EntityId carrier, EntityId body, float distance, float frequency,
@@ -43,13 +37,17 @@ VerbRefusal<CarryRefusal> CarryOperations::Take(EntityId carrier, EntityId body,
     World& world = *Entities;
     if (carrier == body || !world.IsAlive(carrier) || !world.IsAlive(body) || !world.IsRegistered<BodyCarry>())
         return VerbAdmission::InvalidArguments;
-    if (const CarryRefusal refused = WhyNot(carrier, body, heaviestMass, reach); refused != CarryRefusal::None)
+    if (const CarryRefusal refused = WhyNot(carrier, body, heaviestMass); refused != CarryRefusal::None)
         return refused;
+    const CarryReach reached = Carries->ReachOf(world, carrier, body);
+    if (reached.Distance > reach)
+        return CarryRefusal::OutOfReach;
 
     const Quatf heading = Quatf::FromAxisAngle(Vec3d::Up(), CarrierYaw(world, carrier));
     const PhysicsBodyId id = std::as_const(world).TryGet<PhysicsBodyLink>(body)->Body;
+    const Quatf rotationAsSeen = reached.BodyToCarrier * Physics->GetBodyTransform(id).Rotation;
     BodyCarry carry{
-        .Turn = (heading.Inverse() * Physics->GetBodyTransform(id).Rotation).Normalized(),
+        .Turn = (heading.Inverse() * rotationAsSeen).Normalized(),
         .Distance = distance,
         .Frequency = frequency,
         .Damping = damping,
@@ -74,7 +72,7 @@ VerbRefusal<CarryRefusal> CarryOperations::Drop(EntityId carrier, float throwSpe
     const PhysicsBodyLink* link = std::as_const(world).TryGetIfRegistered<PhysicsBodyLink>(body);
     if (link != nullptr && throwSpeed > 0.0f)
         Physics->SetLinearVelocity(link->Body, Physics->GetLinearVelocity(link->Body)
-                                                   + AimOf(world, carrier).Direction * throwSpeed);
+                                                   + Carries->AimInBodySpace(world, carrier, body) * throwSpeed);
     world.TryGet<BodyCarry>(carrier)->Body = {};
     return CarryRefusal::None;
 }

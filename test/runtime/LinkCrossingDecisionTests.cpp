@@ -43,6 +43,19 @@ namespace
         return seen;
     }
 
+    ApertureSight CanCatchOnRim(ApertureSight seen)
+    {
+        seen.InFloor = true;
+        seen.CanCatchOnRim = true;
+        return seen;
+    }
+
+    LinkCrossing Falling(LinkCrossing crossing)
+    {
+        crossing.FellThrough = true;
+        return crossing;
+    }
+
     // The resident end of a link whose other zone is not.
     ApertureSight Waiting(ApertureSight seen)
     {
@@ -203,6 +216,47 @@ TEST(LinkCrossingDecision, ClearingTheExitItCameOutOf)
             { Event::OverlapBegan, Overlapping(kWindow, A), Direction } } },
         { "through the side it entered", kThroughDoor, Sight(kDoor, A, CentrePassed), None, kThroughDoor,
           CrossingAction::GoThrough, { { Event::Cleared, kThroughDoor }, { Event::Committed, kThroughDoor } } },
+    };
+    for (const Case& row : rows)
+        ExpectDecided(row);
+}
+
+TEST(LinkCrossingDecision, AFallThroughAFloorIsRememberedWhateverIsMetNext)
+{
+    const LinkCrossing fell = Falling(kThroughDoor);
+    const Case rows[] = {
+        { "through a floor", kClear, InFloor(Sight(kDoor, A, CentrePassed)), None, fell, CrossingAction::GoThrough,
+          { { Event::Committed, kThroughDoor } } },
+        { "clears the exit", fell, Sight(kDoor, B, Apart), None, Falling(kClear), CrossingAction::None,
+          { { Event::Cleared, kThroughDoor } } },
+        { "through a wall", fell, Sight(kWindow, A, CentrePassed), None, Falling(Committed(kWindow, A)),
+          CrossingAction::GoThrough,
+          { { Event::Cleared, kThroughDoor }, { Event::Committed, Committed(kWindow, A) } } },
+        { "refused", fell, Sight(kWindow, A, CentrePassed), Direction, Falling(Overlapping(kWindow, A, Direction)),
+          CrossingAction::HoldInFront,
+          { { Event::Cleared, kThroughDoor },
+            { Event::Held, Overlapping(kWindow, A), Direction },
+            { Event::OverlapBegan, Overlapping(kWindow, A), Direction } } },
+    };
+    for (const Case& row : rows)
+        ExpectDecided(row);
+}
+
+TEST(LinkCrossingDecision, TheRimCatchesOneThatWouldHaveGoneThrough)
+{
+    const LinkCrossing blocked = Overlapping(kDoor, A, Direction);
+    const Case rows[] = {
+        { "caught by the foot", Falling(kClear), CanCatchOnRim(Sight(kDoor, A, Touching)), None, Falling(kAtDoor),
+          CrossingAction::CatchOnRim, { { Event::OverlapBegan, kAtDoor } } },
+        { "caught", Falling(kClear), CanCatchOnRim(Sight(kDoor, A, CentrePassed)), None, Falling(kAtDoor),
+          CrossingAction::CatchOnRim, { { Event::OverlapBegan, kAtDoor } } },
+        { "caught as it clears the exit over it", Falling(kThroughDoor),
+          CanCatchOnRim(Sight(kWindow, A, CentrePassed)), None, Falling(Overlapping(kWindow, A)),
+          CrossingAction::CatchOnRim,
+          { { Event::Cleared, kThroughDoor }, { Event::OverlapBegan, Overlapping(kWindow, A) } } },
+        { "refused all the same", Falling(kClear), CanCatchOnRim(Sight(kDoor, A, CentrePassed)), Direction,
+          Falling(blocked), CrossingAction::PutOnRimElseHoldInFront,
+          { { Event::Held, blocked, Direction }, { Event::OverlapBegan, blocked, Direction } } },
     };
     for (const Case& row : rows)
         ExpectDecided(row);

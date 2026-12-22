@@ -2,6 +2,7 @@
 
 #include <core/hash/ContentHash.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/AabbDistance.h>
 #include <math/geometry/3d/ConeReach.h>
 
 #include <algorithm>
@@ -59,10 +60,7 @@ namespace
 
     bool SphereTouchesBox(const Vec3d& centre, float radius, const Aabb3d& box)
     {
-        const Vec3d nearest(std::clamp(centre.X, box.Min.X, box.Max.X),
-                            std::clamp(centre.Y, box.Min.Y, box.Max.Y),
-                            std::clamp(centre.Z, box.Min.Z, box.Max.Z));
-        return (nearest - centre).SqrMagnitude() < radius * radius;
+        return (NearestPointInBounds(centre, box) - centre).SqrMagnitude() < radius * radius;
     }
 
     // The cone factor is positive where the cosine to the axis exceeds this.
