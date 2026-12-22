@@ -38,17 +38,20 @@ void LinkContact::Update(const LinkContactPatch& patch, JPH::RMat44Arg firstToSe
     Friction = patch.Friction;
     Restitution = patch.Restitution;
     const float near = System.GetPhysicsSettings().mContactPointPreserveLambdaMaxDistSq;
-    const JPH::StaticArray<Point, 4> last = Points;
+    JPH::StaticArray<Point, 4> last = Points;
     Points.clear();
     for (const LinkContactPatch::Point& at : patch.Points)
     {
-        const auto* const same = std::find_if(last.begin(), last.end(), [&](const Point& point) {
-            return point.At.OnFirst.IsClose(at.OnFirst, near);
+        auto* const same = std::find_if(last.begin(), last.end(), [&](const Point& point) {
+            return point.At.OnFirst.IsClose(at.OnFirst, near) && point.At.OnSecond.IsClose(at.OnSecond, near);
         });
         Point point;
         point.At = at;
         if (same != last.end())
+        {
             TakeLastImpulses(point, *same, lastTangents);
+            last.erase(same); // no other point takes them too
+        }
         Points.push_back(point);
     }
     PrepareRows(stepSeconds);
@@ -88,8 +91,8 @@ JPH::Vec3 LinkContact::InFirstSpace(JPH::Vec3Arg direction) const
     return FirstToSecond.Multiply3x3Transposed(direction);
 }
 
-// Both are pushed at one place, half way between the two along the normal, so that no turn is made or lost.
-// Two that are yet to meet may be apart across it as well: each is pushed at its own point, where they will.
+// Both are pushed at one place, half way between the two along the normal, as the backend has it. Friction at two
+// places would turn them out of nothing.
 LinkContact::Placement LinkContact::Measure(const LinkContactPatch::Point& at) const
 {
     const JPH::Vec3 onFirst = FirstToSecond.Multiply3x3(mBody1->GetRotation() * at.OnFirst);
@@ -110,8 +113,9 @@ void LinkContact::Row::Prepare(const LinkContact& contact, const Arms& arms, JPH
     SecondTurn = arms.Second.Cross(SecondDirection);
     FirstSpin = SpinFrom(first, FirstTurn);
     SecondSpin = SpinFrom(second, SecondTurn);
-    EffectiveMass =
-        1.0f / (InverseMass(first) + FirstSpin.Dot(FirstTurn) + InverseMass(second) + SecondSpin.Dot(SecondTurn));
+    const float inverse =
+        InverseMass(first) + FirstSpin.Dot(FirstTurn) + InverseMass(second) + SecondSpin.Dot(SecondTurn);
+    EffectiveMass = inverse > 0.0f ? 1.0f / inverse : 0.0f;
 }
 
 float LinkContact::Row::PartingSpeed(const LinkContact& contact) const
@@ -156,11 +160,8 @@ void LinkContact::Row::MoveApart(const LinkContact& contact, float distance) con
 
 float LinkContact::PartingSpeedFromGravity(float stepSeconds) const
 {
-    const auto gained = [&](const JPH::Body& body) {
-        return body.IsDynamic() ? System.GetGravity() * (body.GetMotionProperties()->GetGravityFactor() * stepSeconds)
-                                : JPH::Vec3::sZero();
-    };
-    return Normal.Dot(gained(*mBody2)) - InFirstSpace(Normal).Dot(gained(*mBody1));
+    return Normal.Dot(VelocityFromGravity(System, *mBody2, stepSeconds))
+        - InFirstSpace(Normal).Dot(VelocityFromGravity(System, *mBody1, stepSeconds));
 }
 
 void LinkContact::PrepareRows(float stepSeconds)
@@ -176,11 +177,14 @@ void LinkContact::PrepareRows(float stepSeconds)
         for (int i = 0; i < 2; ++i)
             point.FrictionRows[i].Prepare(*this, placed.At, Tangents[i]);
         point.Overlapped = placed.Gap <= 0.0f;
-        const float closing = std::max(-(point.NormalRow.PartingSpeed(*this) + fromGravity), lastClosing);
+        const float closing = -(point.NormalRow.PartingSpeed(*this) + fromGravity);
         if (placed.Gap > kApart)
+        {
             LetCloseGap(point, placed.Gap / stepSeconds, closing);
-        else
-            point.LeastPartingSpeed = BounceSpeed(closing, fromGravity) - std::max(placed.Gap, 0.0f) / stepSeconds;
+            continue;
+        }
+        const float met = closing > 0.0f ? std::max(closing, lastClosing) : closing;
+        point.LeastPartingSpeed = BounceSpeed(met, fromGravity) - std::max(placed.Gap, 0.0f) / stepSeconds;
     }
     Middle = mBody2->GetCenterOfMassPosition() + middle;
 }
@@ -197,8 +201,9 @@ void LinkContact::LetCloseGap(Point& point, float closesGap, float closing)
 // What gravity adds in the step it pulls at a contact that was there as the step began, and is not bounced back.
 float LinkContact::BounceSpeed(float closing, float fromGravity) const
 {
-    return closing > System.GetPhysicsSettings().mMinVelocityForRestitution ? Restitution * (closing + fromGravity)
-                                                                            : 0.0f;
+    if (closing <= System.GetPhysicsSettings().mMinVelocityForRestitution)
+        return 0.0f;
+    return Restitution * std::max(closing + fromGravity, 0.0f);
 }
 
 void LinkContact::ResetWarmStart()

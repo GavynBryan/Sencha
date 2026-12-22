@@ -489,7 +489,8 @@ first. So momentum is kept as it is between two bodies in one space.
 - A point starts with the impulse of the last step's point within 1 cm of it on the first body.
 - It is solved after every joint and driven pose (`kFirstLinkContactPriority`), and before the backend's own contacts.
 
-**Finding them.** `LinkContactFinder` runs at the head of `PhysicsWorld::Step`, on the bodies
+**Finding them.** `LinkContactFinder` runs at the head of `PhysicsWorld::Step` and keeps the contacts from step to step;
+`DetectLinkContacts` (`LinkContactDetection.h`) says where two bodies touch. It works on the bodies
 `BodiesAtApertures::BeforeStep` gave to `SetBodiesInOpenings`. Those hold for one step.
 
 1. A body whose bounds over the step come within 2 cm of its opening's plane has those bounds carried through the

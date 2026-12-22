@@ -191,6 +191,13 @@ inline float InverseMass(const JPH::Body& body)
     return body.IsDynamic() ? body.GetMotionProperties()->GetInverseMass() : 0.0f;
 }
 
+// What gravity adds in a step of `dt`; nothing for a body it does not move.
+inline JPH::Vec3 VelocityFromGravity(const JPH::PhysicsSystem& system, const JPH::Body& body, float dt)
+{
+    return body.IsDynamic() ? system.GetGravity() * (body.GetMotionProperties()->GetGravityFactor() * dt)
+                            : JPH::Vec3::sZero();
+}
+
 // The rotation and scale part; the translation is dropped.
 inline Mat3d FromJph3x3(JPH::Mat44Arg m)
 {

@@ -17,12 +17,12 @@
 struct PhysicsWorldImpl;
 
 // The parts of two bodies that meet, and where. The normal is unit length, from the first to the second.
-struct MeetingParts
+struct ContactParts
 {
     const JPH::Body& Body1;
-    const JPH::SubShapeID& Part1;
+    JPH::SubShapeID Part1;
     const JPH::Body& Body2;
-    const JPH::SubShapeID& Part2;
+    JPH::SubShapeID Part2;
     JPH::RVec3 Point;
     JPH::Vec3 Normal;
 };
@@ -48,9 +48,9 @@ public:
     void EndStep();
     [[nodiscard]] std::span<const ContactEvent> Events() const { return Published; }
     // Whether the caller's predicate lets them meet there.
-    [[nodiscard]] bool Allows(const MeetingParts& parts) const;
+    [[nodiscard]] bool Allows(const ContactParts& parts) const;
     // Between BeginStep and EndStep: a contact of this step, for a pair that reports.
-    void See(const MeetingParts& parts, const ContactStrength& strength);
+    void Record(const ContactParts& parts, const ContactStrength& strength);
 
     JPH::ValidateResult OnContactValidate(const JPH::Body& body1, const JPH::Body& body2, JPH::RVec3Arg baseOffset,
                                           const JPH::CollideShapeResult& result) override;

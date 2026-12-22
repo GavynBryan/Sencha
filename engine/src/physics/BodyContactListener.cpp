@@ -41,7 +41,7 @@ bool EventPrecedes(const ContactEvent& a, const ContactEvent& b)
         < std::pair(right.FirstBody.Value, right.SecondBody.Value);
 }
 
-BodyContact MakeBodyContact(const PhysicsWorldImpl& world, const MeetingParts& parts)
+BodyContact MakeBodyContact(const PhysicsWorldImpl& world, const ContactParts& parts)
 {
     const TriangleSource first = SourceOfHit(world, parts.Body1, parts.Part1);
     const TriangleSource second = SourceOfHit(world, parts.Body2, parts.Part2);
@@ -207,7 +207,7 @@ JPH::ValidateResult BodyContactListener::OnContactValidate(const JPH::Body& body
     return allowed ? JPH::ValidateResult::AcceptContact : JPH::ValidateResult::RejectContact;
 }
 
-bool BodyContactListener::Allows(const MeetingParts& parts) const
+bool BodyContactListener::Allows(const ContactParts& parts) const
 {
     return !Predicate || Predicate(MakeBodyContact(World, parts));
 }
@@ -231,11 +231,12 @@ void BodyContactListener::Gather(const JPH::Body& body1, const JPH::Body& body2,
 {
     if (settings.mIsSensor || !ReportsEither(body1, body2))
         return;
-    See({ body1, manifold.mSubShapeID1, body2, manifold.mSubShapeID2, CentreOf(manifold), manifold.mWorldSpaceNormal },
-        EstimateContact(body1, body2, manifold, settings, World.System.GetPhysicsSettings(), StepSeconds));
+    const ContactParts parts{ body1, manifold.mSubShapeID1, body2, manifold.mSubShapeID2, CentreOf(manifold),
+                              manifold.mWorldSpaceNormal };
+    Record(parts, EstimateContact(body1, body2, manifold, settings, World.System.GetPhysicsSettings(), StepSeconds));
 }
 
-void BodyContactListener::See(const MeetingParts& parts, const ContactStrength& strength)
+void BodyContactListener::Record(const ContactParts& parts, const ContactStrength& strength)
 {
     const std::uint32_t id1 = FromJph(parts.Body1.GetID()).Value;
     const std::uint32_t id2 = FromJph(parts.Body2.GetID()).Value;

@@ -857,7 +857,7 @@ impulses on a step late, which puts energy into a stack.
   bounces as an ordinary contact does. Depth is taken out by the position solve, less the backend's own slop, from where
   the bodies are then.
 - Impulses are matched to the last step's by the point's place on the first body.
-- `LinkContactFinder` makes them before each step from what `BodiesAtApertures` already swept: every body whose swept
+- `LinkContactFinder` makes them before each step (`DetectLinkContacts` finds the points) from what `BodiesAtApertures` already swept: every body whose swept
   bounds reach behind its opening, also one that is still in front of it. It looks both ways: what the body will meet, and
   what will meet the body.
 - The backend's `CollideShape` with faces, `ManifoldBetweenTwoFaces` and `PruneContactPoints` find the points. One point is

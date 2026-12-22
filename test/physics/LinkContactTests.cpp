@@ -367,9 +367,9 @@ struct Ride
     std::uint64_t Crossed = 0;
 };
 
-// Three crates, the top one of `topMass`, on a lift that goes down at half a metre a second for four seconds:
-// through the floor, or in the hall alone.
-Ride RideDown(float degrees, float topMass, bool throughTheFloor)
+// A stack of crates, the top one of `topMass`, on a lift that goes down at half a metre a second until all are
+// through the floor, or as far in the hall alone.
+Ride RideDown(float degrees, std::size_t crates, float topMass, bool throughTheFloor)
 {
     constexpr float kSpeed = 0.5f;
     constexpr float kHalf = 0.25f;
@@ -379,7 +379,7 @@ Ride RideDown(float degrees, float topMass, bool throughTheFloor)
     const PhysicsBodyId lift = rooms.AddPlatform(Vec3d(0.0f, 0.0f, -liftTop - platformHalf.Z), platformHalf);
     const auto liftAt = [&] { return rooms.Physics.GetBodyTransform(lift).Position; };
     const auto standsAt = [&](std::size_t crate) { return kHalf * static_cast<float>(2 * crate + 1); };
-    std::array<EntityId, 3> stack{};
+    std::vector<EntityId> stack(crates);
     for (std::size_t i = 0; i < stack.size(); ++i)
     {
         Box crate{ .Mass = i + 1 == stack.size() ? topMass : 10.0f, .GravityScale = 1.0f };
@@ -390,9 +390,10 @@ Ride RideDown(float degrees, float topMass, bool throughTheFloor)
     }
     const Quatf upright =
         throughTheFloor ? rooms.Door().AToB.Rotation * rooms.Faces.RoomRotation : rooms.Faces.HallRotation;
-    std::array<std::optional<Vec3d>, 3> last{};
+    std::vector<std::optional<Vec3d>> last(crates);
     Ride ride;
-    for (int tick = 0; tick < 240; ++tick)
+    const int ticks = 80 * static_cast<int>(crates);
+    for (int tick = 0; tick < ticks; ++tick)
     {
         rooms.Physics.MoveKinematicBody(lift, liftAt() + Vec3d::Down() * (kSpeed * kDt), rooms.Faces.HallRotation, kDt);
         rooms.Step();
@@ -414,22 +415,24 @@ Ride RideDown(float degrees, float topMass, bool throughTheFloor)
 TEST(LinkContact, AStackGoesDownThroughAFloorOnALift)
 {
     for (const float degrees : kTurns)
-    {
-        SCOPED_TRACE(degrees);
-        const Ride ride = RideDown(degrees, 10.0f, true);
-        EXPECT_EQ(ride.Crossed, 3u);
-        EXPECT_LT(ride.Jump, 0.01f);
-        EXPECT_LT(ride.Tilt, 3.0f);
-        EXPECT_LT(ride.Sank, 0.01f);
-        std::cout << "[ measured ] jump " << ride.Jump << " m, tilt " << ride.Tilt << " degrees\n";
-    }
+        for (const std::size_t crates : { 3u, 5u })
+        {
+            SCOPED_TRACE(std::to_string(degrees) + " degrees, " + std::to_string(crates) + " crates");
+            const Ride ride = RideDown(degrees, crates, 10.0f, true);
+            EXPECT_EQ(ride.Crossed, crates);
+            EXPECT_LT(ride.Jump, 0.01f);
+            EXPECT_LT(ride.Tilt, 3.0f) << "leaning or turned";
+            EXPECT_LT(ride.Sank, 0.01f);
+            std::cout << "[ measured ] " << crates << " crates: jump " << ride.Jump << " m, tilt " << ride.Tilt
+                      << " degrees\n";
+        }
 }
 
 // Each crossing leaves its contacts with nothing to start from. The step after it makes up for that.
 TEST(LinkContact, AHeavyLoadSinksLittleMoreWhereAStackCrosses)
 {
-    const Ride through = RideDown(0.0f, 40.0f, true);
-    const Ride inOneRoom = RideDown(0.0f, 40.0f, false);
+    const Ride through = RideDown(0.0f, 3, 40.0f, true);
+    const Ride inOneRoom = RideDown(0.0f, 3, 40.0f, false);
     EXPECT_EQ(through.Crossed, 3u);
     EXPECT_EQ(inOneRoom.Crossed, 0u);
     EXPECT_LT(through.Sank, 1.5f * inOneRoom.Sank);
@@ -490,6 +493,38 @@ TEST(LinkContact, WhatIsThrownFastDoesNotPassThrough)
         }
     EXPECT_LT(worst, 0.05f);
     std::cout << "[ measured ] overlap " << worst << " m\n";
+}
+
+// A ledge on either side stops what is thrown just before it touches. What it would have bounced by is over then, however long after
+// the two do touch.
+TEST(LinkContact, WhatIsStoppedShortDoesNotBounceLater)
+{
+    constexpr float kReach = 0.9f; // out of the hall's door
+    constexpr float kShort = 0.006f;
+    LinkedBoxes rooms(WallsTurned(90.0f));
+    const EntityId standing = rooms.Add({ .At = Vec3d(0.0f, 0.0f, kReach - 1.0f),
+                                          .Half = Vec3d(0.25f, 0.25f, 1.0f),
+                                          .Mass = 1000.0f,
+                                          .Bounce = 1.0f });
+    for (const float side : { -0.45f, 0.45f })
+        rooms.AddSolidBox(rooms.InTheHall(Vec3d(side, 0.0f, 0.1f - kReach - kShort)), Vec3d(0.15f, 0.25f, 0.1f),
+                          rooms.Faces.HallRotation);
+    const EntityId thrown = rooms.Add({ .Side = In::Hall,
+                                        .At = Vec3d(0.0f, 0.0f, -(kReach + kShort + 0.015f + 0.25f)),
+                                        .Velocity = Vec3d(0.0f, 0.0f, 8.0f),
+                                        .Half = Vec3d(0.6f, 0.25f, 0.25f) });
+    rooms.Step(3);
+    ASSERT_LT(rooms.VelocityOf(thrown).Magnitude(), 0.5f) << "stopped by the ledge";
+    const PhysicsBodyId body = rooms.BodyOf(standing);
+    rooms.Physics.SetLinearVelocity(body, rooms.Faces.RoomRotation.RotateVector(Vec3d(0.0f, 0.0f, 0.3f)));
+    float fastest = 0.0f;
+    for (int tick = 0; tick < 30; ++tick)
+    {
+        rooms.Step();
+        fastest = std::max(fastest, rooms.VelocityOf(thrown).Magnitude());
+    }
+    EXPECT_GT(fastest, 0.1f) << "pushed once the two touch";
+    EXPECT_LT(fastest, 0.7f);
 }
 
 TEST(LinkContact, WhatPassesFiveCentimetresClearIsNotTurned)
@@ -648,6 +683,26 @@ TEST(LinkContact, TheWallBesideAnOpeningIsBetweenThem)
 }
 
 // It covers an edge of the opening, and the other stands past that edge at the far end.
+// Each is wide enough to be at the opening, and the wall is between where they would meet.
+TEST(LinkContact, WhatIsThrownAtTheWallBesideAnOpeningIsNotFeltBehindIt)
+{
+    for (const float degrees : kTurns)
+        for (const float away : { 0.05f, 0.15f, 0.25f })
+        {
+            SCOPED_TRACE(Name(WallsTurned(degrees), away));
+            LinkedBoxes rooms(WallsTurned(degrees));
+            const Vec3d wide(0.4f, 0.25f, 0.25f);
+            const float beside = LinkedRooms::kOpeningHalfExtent + 0.35f;
+            const EntityId still = rooms.Add({ .At = Vec3d(beside, 0.0f, -0.35f), .Half = wide });
+            (void)rooms.Add({ .Side = In::Hall,
+                              .At = Vec3d(-beside, 0.0f, -0.25f - away),
+                              .Velocity = Vec3d(0.0f, 0.0f, kFast),
+                              .Half = wide });
+            rooms.Step(3);
+            EXPECT_LT(rooms.VelocityOf(still).Magnitude(), 1e-3f);
+        }
+}
+
 TEST(LinkContact, AWideCrateOverTheEdgeDoesNotReachWhatIsBesideTheOpening)
 {
     for (const float degrees : kTurns)

@@ -1,9 +1,9 @@
 #pragma once
 
-// Internal Jolt-side header: before each step, what sticks out of a link's far end and what moves there
+// Internal Jolt-side header: keeps the contacts between what sticks out of a link's far end and what moves there
 // (docs/physics/rigid-bodies.md, "Contacts through a link").
 
-#include "LinkContact.h"
+#include "LinkContactDetection.h"
 
 #include <physics/BodyInOpening.h>
 
@@ -40,17 +40,6 @@ private:
         const BodyInOpening* SecondOpening = nullptr; // where the second stands in one
     };
 
-    // A pair, as it moves in one step, where the second body is.
-    struct Meeting;
-    class PatchCollector;
-
-    struct FoundPatch
-    {
-        LinkContactPatch Shape;
-        JPH::SubShapeID FirstPart;
-        JPH::SubShapeID SecondPart;
-    };
-
     struct Contact
     {
         BodyInOpening Through{}; // the first body, and the way it goes
@@ -58,31 +47,30 @@ private:
         JPH::SubShapeID FirstPart;
         JPH::SubShapeID SecondPart;
         JPH::Ref<LinkContact> Backend;
-        bool Found = false;   // for this step
-        bool Stepped = false; // solved in it, so neither slept
+        bool IsCurrent = false; // still there in this step
+        bool Stepped = false;   // solved in it, so neither slept
     };
 
     [[nodiscard]] const BodyInOpening* OpeningOf(PhysicsBodyId body) const;
     [[nodiscard]] float FarthestTravel(float dt) const;
-    void PairWhatReachesThrough(const BodyInOpening& through, float dt, std::optional<float>& farthest);
+    void CollectPairs(const BodyInOpening& through, float dt, std::optional<float>& farthest);
     void AddPair(const BodyInOpening& through, PhysicsBodyId second);
     [[nodiscard]] bool MayMeet(const JPH::Body& first, const JPH::Body& second) const;
-    void Meet(const Pair& pair, float dt);
-    void FindPatches(const Meeting& meeting);
-    void CastForPatch(const Meeting& meeting);
-    void Hold(const Meeting& meeting, const FoundPatch& patch);
+    void UpdateContactsOf(const Pair& pair, float dt);
+    void UpdateOrAddContact(const LinkedPair& pair, const FoundLinkContact& found, float dt);
     void KeepAsleep(const Pair& pair);
     void Release(const Contact& contact);
     void ReleaseLost();
     void OrderContacts();
-    void SolveCrossedHarder();
+    void GiveCrossedBodiesMorePasses();
     void Report(const Contact& contact) const;
 
     PhysicsWorldImpl& World;
     std::vector<BodyInOpening> InOpenings;
     std::vector<BodyInOpening> LastInOpenings;
-    std::vector<Pair> Pairs;
-    std::vector<FoundPatch> Patches;
     std::vector<Contact> Contacts;
-    std::vector<PhysicsBodyId> SolvedHarder;
+    std::vector<PhysicsBodyId> GivenMorePasses;
+    // Kept between steps to spare an allocation each.
+    std::vector<Pair> Pairs;
+    std::vector<FoundLinkContact> Found;
 };
