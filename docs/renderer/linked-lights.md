@@ -256,6 +256,13 @@ cost grows with the pixels shaded. The 64 ordinary lights cost ten times what th
 A Debug build shades at the same speed and chooses about 40 times slower: with the same 64
 lights, 0.7 ms for one view through the link, 3.6 ms for four nested views and 4.9 ms for six.
 
+A shadowed image, measured the same way with the figure `light_shadows`, its camera pose from
+`linked_light_shadows`, and `render.light_images.max_shadowed` at 2 against 0, adds 0.008 ms of GPU
+and 0.001 ms of CPU a frame (0.097 against 0.089 ms GPU; `Extract/ShadowResidency` and
+`Extract/LinkedViews` together 0.010 against 0.009 ms). Nothing in that scene moves, so the map
+is drawn once and these are the cost of sampling it. Drawing it again is one spot shadow view
+over the casters inside it, paid on the frames its light or casters change, and is not timed here.
+
 What follows is the work behind those times.
 
 **A frame with no link that carries live light** pays a test of one flag per active link
