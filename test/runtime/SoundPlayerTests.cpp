@@ -2,11 +2,15 @@
 
 #include "SoundTestContent.h"
 
+#include <audio/AudioVerbs.h>
+#include <time/ActorTime.h>
 #include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
 
 #include <array>
+#include <chrono>
+#include <thread>
 #include <vector>
 
 namespace
@@ -15,7 +19,8 @@ constexpr std::string_view kNearby = R"(, "falloff": { "inner": 1, "outer": 10 }
 
 struct SoundWorld : SoundTestContent
 {
-    SoundWorld()
+    explicit SoundWorld(const EngineAudioConfig& config = Bus("Sfx", 8))
+        : SoundTestContent(config)
     {
         Entities.RegisterComponent<WorldTransform>();
     }
@@ -39,6 +44,27 @@ struct SoundWorld : SoundTestContent
         const Transform3f pose = At(listener);
         Sounds.Update(Entities, &pose, 0.0, seconds);
         Audio.Tick();
+    }
+
+    // A loop of a tenth of a second whose end lasts two.
+    DataAssetHandle AddRifle(std::string_view more = "")
+    {
+        (void)Clips.Register("asset://audio/rifle_loop.wav", MakeClip(2205));
+        (void)Clips.Register("asset://audio/rifle_end.wav", MakeClip(44100));
+        return Add("asset://sounds/rifle.sdata", std::format(R"({{ "variations": [ {{
+            "clip": "asset://audio/rifle_loop.wav", "end": "asset://audio/rifle_end.wav" }} ]{} }})", more));
+    }
+
+    // False when it is still playing after ten seconds.
+    bool WaitUntilOver(VoiceId voice)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (Sounds.IsPlaying(voice) && std::chrono::steady_clock::now() < deadline)
+        {
+            Frame();
+            std::this_thread::yield();
+        }
+        return !Sounds.IsPlaying(voice);
     }
 
     World Entities;
@@ -233,6 +259,87 @@ TEST_F(SoundPlaying, LongestSecondsIsTheLongestVariationAtItsLowestPitch)
         { "clip": "asset://audio/short.wav" }, { "clip": "asset://audio/long.wav" } ], "pitch": 2, "pitch_spread": 12 })");
     EXPECT_FLOAT_EQ(Sounds.LongestSeconds(sound), 2.0f) << "as recorded, when its pitch falls an octave";
     EXPECT_FLOAT_EQ(Sounds.LongestSeconds(DataAssetHandle{}), 0.0f);
+}
+
+TEST_F(SoundPlaying, LongestSecondsCountsItsStartAndEnd)
+{
+    EXPECT_FLOAT_EQ(Sounds.LongestSeconds(Scene.AddRifle()), 2.1f);
+}
+
+TEST_F(SoundPlaying, ALoopLetGoPlaysItsEndAndIsThenAsReplaceableAsAnyOther)
+{
+    const DataAssetHandle rifle = Scene.AddRifle(R"(, "most_at_once": 1)");
+    const VoiceId burst = Sounds.Play(Entities, rifle, { .Looping = true });
+    ASSERT_TRUE(burst.IsValid());
+    Sounds.LetGo(burst);
+    Scene.Frame();
+    EXPECT_TRUE(Sounds.IsPlaying(burst)) << "its end is still to come";
+    EXPECT_TRUE(Sounds.Play(Entities, rifle, { .Looping = true }).IsValid());
+    EXPECT_FALSE(Sounds.IsPlaying(burst)) << "firing again cuts the old end short";
+}
+
+TEST_F(SoundPlaying, ALoopWithNoEndMakesRoomAsSoonAsItIsLetGo)
+{
+    const VoiceId hum = Sounds.Play(Entities, Scene.AddTone("hum"), { .Looping = true });
+    ASSERT_TRUE(Sounds.IsPlaying(hum));
+    Sounds.LetGo(hum);
+    EXPECT_FALSE(Sounds.IsPlaying(hum));
+}
+
+TEST_F(SoundPlaying, OneWhoseClipsDoNotMatchOrAreMissingIsRefused)
+{
+    AudioClip faster = SoundTestContent::MakeClip();
+    faster.SampleRate = 48000;
+    (void)Scene.Clips.Register("asset://audio/faster.wav", std::move(faster));
+    (void)Scene.AddTone("tone");
+    EXPECT_FALSE(Sounds.Play(Entities, Scene.Add("asset://sounds/mixed.sdata", R"({ "variations": [ {
+        "clip": "asset://audio/tone.wav", "end": "asset://audio/faster.wav" } ] })")).IsValid());
+    EXPECT_FALSE(Sounds.Play(Entities, Scene.Add("asset://sounds/half.sdata", R"({ "variations": [ {
+        "clip": "asset://audio/tone.wav", "start": "asset://audio/missing.wav" } ] })")).IsValid());
+}
+
+TEST_F(SoundPlaying, OnlyOneOnActorTimeSlowsWithItsTarget)
+{
+    Entities.RegisterComponent<ActorTime>();
+    const EntityId stopped = Scene.Stand(Vec3d::Zero());
+    Entities.AddComponent(stopped, ActorTime{ .ScaleQ16 = 0 });
+    (void)Scene.Clips.Register("asset://audio/blip.wav", SoundTestContent::MakeClip(200));
+    constexpr std::string_view kBlip = R"({{ "variations": [ {{ "clip": "asset://audio/blip.wav" }} ], "actor_time": {} }})";
+    const VoiceId theirs = Sounds.Play(
+        Entities, Scene.Add("asset://sounds/theirs.sdata", std::format(kBlip, true)), { .Target = stopped });
+    const VoiceId worlds = Sounds.Play(
+        Entities, Scene.Add("asset://sounds/worlds.sdata", std::format(kBlip, false)), { .Target = stopped });
+    EXPECT_TRUE(Scene.WaitUntilOver(worlds));
+    EXPECT_TRUE(Sounds.IsPlaying(theirs)) << "its time stands still";
+    Entities.DestroyEntity(stopped);
+    EXPECT_TRUE(Scene.WaitUntilOver(theirs)) << "gone, it no longer holds the sound still";
+}
+
+TEST(AudioVerbs, LettingGoOfALoopLeavesItsEndPlaying)
+{
+    const auto roomAfterLettingGo = [](bool holderDies) {
+        SoundWorld scene{ SoundTestContent::Bus("Sfx", 1) };
+        if (!scene.Sounds.CanPlay())
+            return true;
+        scene.Publish(scene.Entities);
+        (void)scene.AddRifle();
+        (void)scene.AddTone("other");
+        const AssetRef rifle{ .Type = AssetType::Data, .Path = "asset://sounds/rifle.sdata" };
+        const AssetRef other{ .Type = AssetType::Data, .Path = "asset://sounds/other.sdata" };
+        AudioOperations audio(scene.Entities);
+        const EntityId holder = scene.Entities.CreateEntity();
+        VerbInvocation held;
+        held.Owner.Entity = holder;
+        EXPECT_EQ(audio.Loop(held, { &rifle }), VerbAdmission::Accepted);
+        if (holderDies)
+            scene.Entities.DestroyEntity(holder);
+        EXPECT_EQ(audio.EndLoop(held), VerbAdmission::Accepted);
+        return audio.Play({ &other }) == VerbAdmission::Accepted;
+    };
+    if (!SoundWorld().Sounds.CanPlay())
+        GTEST_SKIP() << "no audio backend";
+    EXPECT_FALSE(roomAfterLettingGo(false)) << "the end holds the bus's one place";
+    EXPECT_FALSE(roomAfterLettingGo(true)) << "a gun whose holder died trails off too";
 }
 
 TEST(SoundPlayer, WithNoDeviceNothingPlaysAndLengthsAreStillKnown)

@@ -28,6 +28,7 @@ namespace
         float Pan = 0.0f;
         float Pitch = 1.0f;
         std::uint8_t Priority = 0;
+        bool HasEndClip = false;
         bool Paused = false;
         bool Heard = false;
         std::uint64_t StartOrder = 0;
@@ -214,10 +215,12 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
 {
     if (!IsValid())
         return {};
-    if (clip == nullptr || !ClipReader::IsPlayable(*clip))
+    SharedSoundClips clips{ .Start = params.Start, .Body = std::move(clip), .End = params.End, .Looping = params.Looping };
+    if (!clips.View().IsPlayable())
     {
         if (Impl->BadClips.Record())
-            Impl->Log.Error("cannot play clip {}: it is empty or has more than two channels", clipId.Value);
+            Impl->Log.Error("cannot play clip {}: it is empty, has more than two channels, or has a start or end of "
+                            "another sample rate or channel count", clipId.Value);
         return {};
     }
     const std::optional<std::uint32_t> bus = Impl->FindBus(params.Bus);
@@ -251,16 +254,26 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
                                                           .Pan = params.Pan,
                                                           .Pitch = params.Pitch,
                                                           .Priority = params.Priority,
+                                                          .HasEndClip = params.End != nullptr,
                                                           .StartOrder = Impl->NextStartOrder++ });
     Impl->UpdateMix();
     // At its own level from the first sample: gliding up to it would soften every shot.
-    Impl->Mixer.Start(*voice, std::move(clip), params.Looping, Impl->SettingsFor(*Impl->Sounds.Find(id)));
+    Impl->Mixer.Start(*voice, std::move(clips), Impl->SettingsFor(*Impl->Sounds.Find(id)));
     return id;
 }
 
 void AudioService::Stop(VoiceId id)
 {
     Impl->Stop(id);
+}
+
+void AudioService::LetGo(VoiceId id)
+{
+    const PlayingSound* sound = Impl->Sounds.Find(id);
+    if (sound != nullptr && sound->HasEndClip)
+        Impl->Mixer.LetGo(sound->MixerVoice);
+    else
+        Impl->Stop(id);
 }
 
 void AudioService::Pause(VoiceId id)
@@ -273,12 +286,13 @@ void AudioService::Resume(VoiceId id)
     Impl->SetPaused(id, false);
 }
 
-void AudioService::SetGainAndPan(VoiceId id, float gain, float pan)
+void AudioService::SetGainPanAndPitch(VoiceId id, float gain, float pan, float pitch)
 {
     if (PlayingSound* sound = Impl->Sounds.Find(id))
     {
         sound->Gain = gain;
         sound->Pan = pan;
+        sound->Pitch = pitch;
     }
 }
 
@@ -339,7 +353,7 @@ void AudioService::Tick()
     if (const auto dropped = Impl->OutOfVoices.EndPeriod())
         Impl->Log.Warn("{} sounds were dropped over {} frames", dropped->Failures, dropped->Periods);
     if (const auto bad = Impl->BadClips.EndPeriod())
-        Impl->Log.Error("{} sounds had no clip to play over {} frames", bad->Failures, bad->Periods);
+        Impl->Log.Error("{} sounds had no clips to play over {} frames", bad->Failures, bad->Periods);
     if (const auto lost = Impl->UnknownBuses.EndPeriod())
         Impl->Log.Error("{} sounds named a bus that is not there over {} frames", lost->Failures, lost->Periods);
 }

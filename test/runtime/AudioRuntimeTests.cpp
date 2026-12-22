@@ -365,11 +365,11 @@ TEST(AudioServiceVoices, PastTheLimitTheLeastImportantPlaysUnheardUntilThereIsRo
     EXPECT_FALSE(audio.IsHeard(quiet));
     EXPECT_TRUE(audio.IsPlaying(quiet)) << "it goes on in silence";
 
-    audio.SetGainAndPan(loud.front(), 0.0f, 0.0f);
+    audio.SetGainPanAndPitch(loud.front(), 0.0f, 0.0f, 1.0f);
     audio.Tick();
     EXPECT_TRUE(audio.IsHeard(quiet)) << "one moved out of earshot";
 
-    audio.SetGainAndPan(loud.back(), std::numeric_limits<float>::infinity(), 0.0f);
+    audio.SetGainPanAndPitch(loud.back(), std::numeric_limits<float>::infinity(), 0.0f, 1.0f);
     audio.Tick();
     EXPECT_FALSE(audio.IsHeard(loud.back())) << "the mixer plays such a gain as silence, so it takes no place";
 }

@@ -15,7 +15,7 @@
 
 namespace
 {
-// Starts or stops what the source asks for. True when it is left playing.
+// Starts or lets go of what the source asks for. True when it is left playing.
 bool SyncSourceVoice(SoundPlayer& sounds, const World& world, EntityId entity, AudioSourceComponent& source)
 {
     const bool live = sounds.IsPlaying(source.Voice);
@@ -23,7 +23,7 @@ bool SyncSourceVoice(SoundPlayer& sounds, const World& world, EntityId entity, A
     {
         if (live)
         {
-            sounds.Stop(source.Voice);
+            sounds.LetGo(source.Voice);
             source.Voice = {};
         }
         return false;

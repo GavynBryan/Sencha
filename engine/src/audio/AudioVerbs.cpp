@@ -61,7 +61,7 @@ VerbAdmission AudioOperations::EndLoop(const VerbInvocation& invocation)
         if (loop.first != invocation.Owner)
             return false;
         if (sounds != nullptr)
-            sounds->Stop(loop.second);
+            sounds->LetGo(loop.second);
         return true;
     });
     return VerbAdmission::Accepted;
@@ -74,7 +74,7 @@ void AudioOperations::Sweep()
         if (Entities->IsAlive(loop.first.Entity))
             return false;
         if (sounds != nullptr)
-            sounds->Stop(loop.second);
+            sounds->LetGo(loop.second);
         return true;
     });
 }
