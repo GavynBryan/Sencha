@@ -86,17 +86,23 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_QUERY(name)` | component member | Readable as `<component identity>.<name>`. |
 | `SENCHA_EVENT(id)` | struct | A typed announcement; its `SENCHA_FIELD` members are the payload. |
 | `SENCHA_EVENT_SOURCE(C)` | event | The component a source entity is expected to carry. |
-| `SENCHA_RECORD` | struct | A result answered whole: its `SENCHA_FIELD` members are the record's. |
+| `SENCHA_RECORD` | struct | A result answered whole, or a record inside a data type: its `SENCHA_FIELD` members are the record's. |
+| `SENCHA_DATA_TYPE(name, version)` | struct | A structured-data asset type (see "Data types"). |
+| `SENCHA_OPTIONAL` | data member | May be left out of the file; it then keeps its initialiser. |
+| `SENCHA_INLINE` | data member | Instead of `SENCHA_FIELD`: a record whose fields sit at this level. |
+| `SENCHA_GAMEPLAY_TAG` | data member | A `std::string` naming a gameplay tag. |
+| `SENCHA_STEP(x)` | data member | How far one nudge moves a number in an editor. |
 | `SENCHA_ARG(key)` | parameter | An argument, by its persisted key. |
 | `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. |
-| `SENCHA_RANGE(min, max)` | parameter | The numeric range the argument accepts. |
-| `SENCHA_MIN(x)`, `SENCHA_MAX(x)` | parameter | One end of that range, or both; not beside `SENCHA_RANGE`. |
-| `SENCHA_UNITS(text)` | parameter | `DataFieldSchema::Units`. |
-| `SENCHA_WIDGET(name)` | parameter | The editor widget its row uses (`DataFieldSchema::Editor.Widget`), such as `direction`. |
-| `SENCHA_ASSET(Kind)` | `AssetRef` parameter | The `AssetType` the argument names (`Reference.AssetTypeFilter`). |
-| `SENCHA_DATA_ASSET(subtype)` | `AuthoredDataRef` parameter | A structured-data asset of that subtype, written as the literal or the constant naming it. |
+| `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts. |
+| `SENCHA_MIN(x)`, `SENCHA_MAX(x)` | parameter, data member | One end of that range, or both; not beside `SENCHA_RANGE`. |
+| `SENCHA_UNITS(text)` | parameter, data member | `DataFieldSchema::Units`. |
+| `SENCHA_WIDGET(name)` | parameter, data member | The editor widget its row uses (`DataFieldSchema::Editor.Widget`), such as `direction`. |
+| `SENCHA_ASSET(Kind)` | `AssetRef` parameter, `std::string` data member | The `AssetType` the value names (`Reference.AssetTypeFilter`). |
+| `SENCHA_DATA_ASSET(subtype)` | `AuthoredDataRef` parameter, `std::string` data member | A structured-data asset of that subtype, written as the literal or the constant naming it. |
 | `SENCHA_LABEL`, `SENCHA_DESCRIPTION`, `SENCHA_CATEGORY` | any | Presentation only. On a parameter, the description is its `Summary`. |
 
+A data member is a member of a `SENCHA_RECORD` or `SENCHA_DATA_TYPE` struct.
 Every parameter except a leading `const VerbInvocation&` needs `SENCHA_ARG` or
 `SENCHA_TARGET`. The annotations expand to nothing outside the generator.
 
@@ -242,6 +248,84 @@ takes the object away. `Unbound()` lists anything declared that could not be
 bound. A component's member queries are bound against a World; their readers
 use the World's const access and answer `Unavailable` when the entity has no
 such component.
+
+## Data types
+
+A structured-data asset type (`.sdata`) is a struct marked `SENCHA_DATA_TYPE`.
+The generator gives it the schema the data editor shows, a compile step that
+checks a document against that schema and reads it into the struct, and a line
+in the generated registration. There is no hand-written reader.
+
+```cpp
+#include <authored/AuthoredAnnotations.h>
+
+struct SENCHA_RECORD WaveGroup
+{
+    SENCHA_FIELD("enemy") SENCHA_LABEL("Enemy") SENCHA_DATA_ASSET("prefab.spawn")
+    std::string Enemy;
+    SENCHA_FIELD("count") SENCHA_LABEL("Count") SENCHA_RANGE(1, 64)
+    std::uint32_t Count = 1;
+};
+
+struct SENCHA_DATA_TYPE("game.wave", 1) SENCHA_LABEL("Wave") Wave
+{
+    SENCHA_FIELD("music") SENCHA_LABEL("Music") SENCHA_ASSET(Audio) SENCHA_OPTIONAL
+    std::string Music;
+    SENCHA_FIELD("delay") SENCHA_LABEL("Delay") SENCHA_UNITS("s") SENCHA_MIN(0) SENCHA_OPTIONAL
+    float DelaySeconds = 2.0f;
+    SENCHA_FIELD("ends_on") SENCHA_LABEL("Ends on") SENCHA_GAMEPLAY_TAG SENCHA_OPTIONAL
+    std::string EndsOn;
+    SENCHA_FIELD("groups") SENCHA_LABEL("Groups")
+    std::vector<WaveGroup> Groups;
+
+    // Optional: what the schema cannot say. A non-empty answer fails the asset.
+    static std::string Finish(Wave& wave);
+};
+
+#if !defined(SENCHA_CODEGEN)
+#  include <src/Wave.sencha.h>
+#endif
+```
+
+```json
+{ "type": "game.wave", "version": 1,
+  "data": { "groups": [ { "enemy": "asset://data/crawler.sdata", "count": 6 } ] } }
+```
+
+The header goes in `API_HEADERS`, and the game registers its types from
+`OnRegisterDataAssetTypes` with `RegisterGeneratedDataTypes(types, schemas)`
+(`app/GeneratedRegistration.h`). The host takes back out whatever that hook
+added, so there is no unregister hook. The engine registers its own types the
+same way, by hand, in `RuntimeAssets` (`RegisterDataType<T>`,
+`assets/data/DataType.h`).
+
+What the struct says:
+
+- **Keys** are what `SENCHA_FIELD` names; they are the stored format, so they
+  do not follow a rename of the member.
+- **Defaults** are the member initialisers. A member is required unless it is
+  `SENCHA_OPTIONAL` or a `std::optional`; an absent optional member keeps its
+  initialiser.
+- **Member types:** `bool`, integers up to 32 bits, `float`, `double`,
+  `std::string`, enums, `Vec<N>`, `SENCHA_RECORD` structs, and `std::vector` or
+  `std::optional` of any of them.
+- **References** are `std::string` members (or lists or optionals of them):
+  `SENCHA_ASSET(Kind)` names an asset of that kind, `SENCHA_DATA_ASSET(subtype)` a
+  data asset of that subtype, and both become dependencies of the asset, loaded
+  with it. `SENCHA_GAMEPLAY_TAG` names a tag.
+- **Numbers** take `SENCHA_MIN`, `SENCHA_MAX` or `SENCHA_RANGE`, checked when the
+  asset compiles, and `SENCHA_STEP` and `SENCHA_UNITS` for the editor. These
+  describe stored data only; on a component field they are refused, because a
+  component's values are checked by the system that owns it.
+- **`SENCHA_INLINE`**, in place of `SENCHA_FIELD`, puts a record member's fields
+  at this level: a struct can share a record without the file gaining a level.
+- **`Finish`** runs after the read, on a record or the type itself, for the rules
+  that span fields.
+
+The version is the stored format's: raise it, with a migration, only when a file
+written at the old one would read differently. `ReadDataType<T>` and
+`DataTypeSchema<T>()` read and describe the same type outside the asset
+pipeline, for a document embedded in another format.
 
 ## Catalogs
 

@@ -24,11 +24,13 @@ include("${CMAKE_CURRENT_LIST_DIR}/SenchaGameTests.cmake")
 # engine declaration.
 #
 # The two lists are also the module's registration: app/GeneratedRegistration.h
-# registers every component and declares every verb, query and event in them.
+# registers every component and data type, and declares every verb, query and
+# event, in them.
 #
 # API_HEADERS lists headers that expose authored verbs, queries or events on
 # types that are not components -- a system's SENCHA_VERB methods, a
-# SENCHA_EVENT struct. Their companions are generated the same way.
+# SENCHA_EVENT struct -- and headers of SENCHA_DATA_TYPE structs. Their
+# companions are generated the same way.
 function(sencha_game_module target)
     cmake_parse_arguments(ARG "" "OUTPUT_NAME;INCLUDE_ROOT" "SOURCES;COMPONENT_HEADERS;API_HEADERS" ${ARGN})
     if(NOT ARG_SOURCES)
