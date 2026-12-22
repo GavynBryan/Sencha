@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -195,17 +196,15 @@ TEST(SpringArm, ComingBackOutItGoesThroughTheLinkWithoutAJump)
 
 TEST(SpringArm, WithAWallCloseBehindTheExitItStaysInFrontOfTheAperture)
 {
-    const SpringArmReach reach = Ball(Vec3d(0.0f, 0.0f, -2.0f), kIntoTheRoomDoor, 5.0f);
+    SpringArmReach reach = Ball(Vec3d(0.0f, 0.0f, -2.0f), kIntoTheRoomDoor, 5.0f);
+    reach.ReturnTime = 0.0f;
     SpringArm arm;
     for (const float room : { -0.1f, -0.005f, 0.0f, 0.005f, -0.002f, 0.008f, 0.001f })
     {
         ArmScene scene(WallPastExit{ kBall + room });
-        scene.Arm = arm;
-        const SpringArmEnd end = scene.Extend(reach);
-        arm = scene.Arm;
+        const SpringArmEnd end = arm.Extend(PhysicsQueries(scene.Physics), scene.Links, &scene.Sets, reach, kFrame);
         EXPECT_FALSE(end.Through.has_value()) << room;
-        EXPECT_LE(end.Position.Z, 0.0f) << room;
-        EXPECT_GT(end.Position.Z, -0.12f) << room;
+        EXPECT_NEAR(end.Position.Z, std::min(room, 0.0f), 2e-3f) << room;
     }
 }
 
