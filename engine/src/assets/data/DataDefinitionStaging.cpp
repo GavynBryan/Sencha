@@ -1,5 +1,6 @@
 #include <assets/data/DataDefinitionStaging.h>
 
+#include <core/assets/AssetRefCodec.h>
 #include <core/composition/CompositionChain.h>
 #include <core/composition/JsonComposition.h>
 
@@ -28,9 +29,9 @@ namespace
         return envelopePath.starts_with("$.data") ? "$" + std::string(envelopePath.substr(6)) : std::string();
     }
 
-    std::optional<std::string> ReferencedPath(const JsonValue& value, const AssetPathsById& current)
+    std::optional<std::string> ReferencedPath(const JsonValue& value, const AssetCatalog& catalog)
     {
-        const JsonValue resolved = ResolveAssetRefs(value, current);
+        const JsonValue resolved = ResolveAssetRefs(value, catalog);
         if (!resolved.IsString() || !resolved.AsString().starts_with("asset://"))
             return std::nullopt;
         return resolved.AsString();
@@ -89,6 +90,7 @@ namespace
                     composedIncludes.push_back(std::move(*composed));
             if (!staging.Ok())
             {
+                // Every one it tried, so that mending any of them stages this again.
                 staging.Sources = Attempted;
                 return staging;
             }
@@ -174,7 +176,7 @@ namespace
         {
             if (const JsonValue* extends = root.Find("extends"))
             {
-                if (std::optional<std::string> path = ReferencedPath(*extends, Context.Current))
+                if (std::optional<std::string> path = ReferencedPath(*extends, Context.Catalog))
                     bases.push_back({ std::move(*path), "$.extends" });
                 else
                     AddError(staging.Errors, "$.extends", "expected an asset reference");
@@ -189,7 +191,7 @@ namespace
                 for (std::size_t i = 0; i < list->Size(); ++i)
                 {
                     const std::string field = std::format("$.includes[{}]", i);
-                    if (std::optional<std::string> path = ReferencedPath(list->AsArray()[i], Context.Current))
+                    if (std::optional<std::string> path = ReferencedPath(list->AsArray()[i], Context.Catalog))
                         includes.push_back({ std::move(*path), field, true });
                     else
                         AddError(staging.Errors, field, "expected an asset reference");
@@ -300,7 +302,7 @@ DataDefinitionStaging StageDataDefinition(const JsonValue& root, const DataDefin
     const DataAssetTypeRegistration* registration = context.Types.Find(staging.TypeName);
     if (found.empty() && !staging.Abstract)
     {
-        DataAssetCompileResult compiled = CompileDataAsset(*registration, staging.Data, context.Current);
+        DataAssetCompileResult compiled = CompileDataAsset(*registration, staging.Data, context.Catalog);
         if (compiled.IsValid())
         {
             staging.Value = std::move(compiled.Value);

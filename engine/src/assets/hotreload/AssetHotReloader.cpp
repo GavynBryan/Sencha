@@ -96,6 +96,7 @@ void AssetHotReloader::ReloadSource(std::string_view sourceRelPath)
                       sourceRelPath);
             return;
         }
+        Registry.NoteContentChanged(record->Path);
         if (Assets.IsResident(record->Path, record->Type))
             StageReload(*record);
         ReloadComposedFrom(record->Path);
@@ -111,6 +112,7 @@ void AssetHotReloader::ReloadSource(std::string_view sourceRelPath)
         const AssetRecord* record = Registry.FindByPath(path);
         if (record == nullptr)
             continue;
+        Registry.NoteContentChanged(path);
         // Only resident assets need a live swap; for the rest the freshly
         // re-cooked bytes simply apply the next time they're loaded.
         if (!Assets.IsResident(path, record->Type))

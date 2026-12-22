@@ -1,6 +1,6 @@
 #include <core/assets/AssetContent.h>
 
-#include <core/assets/AssetRegistry.h>
+#include <core/assets/AssetRecord.h>
 
 bool ReadAssetBytes(const AssetRecord& record, std::vector<std::byte>& out)
 {

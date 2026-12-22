@@ -2,7 +2,7 @@
 
 #include <assets/data/DataAssetTypeRegistry.h>
 #include <core/assets/AssetRef.h>
-#include <core/assets/AssetRefCodec.h>
+#include <core/assets/AssetCatalog.h>
 #include <core/composition/Composition.h>
 #include <core/json/JsonValue.h>
 #include <core/metadata/DataSchema.h>
@@ -27,7 +27,7 @@ struct DataDefinitionContext
 {
     const DataAssetTypeRegistry& Types;
     const DataSchemaRegistry* Schemas = nullptr;
-    const AssetPathsById& Current;
+    const AssetCatalog& Catalog;
     DataSourceReader Read = {};
     std::string_view Asset = {};
     bool Provenance = false;

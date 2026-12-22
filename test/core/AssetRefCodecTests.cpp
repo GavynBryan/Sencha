@@ -1,6 +1,8 @@
 #include <core/assets/AssetRefCodec.h>
+#include <core/assets/AssetRegistry.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonValue.h>
+#include <core/logging/LoggingProvider.h>
 #include <core/serialization/JsonArchive.h>
 
 #include <gtest/gtest.h>
@@ -126,8 +128,11 @@ TEST(AssetRefCodec, ResolvingMakesEveryIdReferenceItsAssetsCurrentPath)
     const JsonValue data = Parse(R"({"id": "00000000000abcde", "moved": {"id": "00000000000000aa", "path": "asset://t/old.png"},
                                       "unknown": {"id": "00000000000000bb", "path": "asset://t/hint.png"},
                                       "bare": "asset://t/bare.png", "shape": {"path": "asset://not/a/ref"}})");
-    const AssetPathsById current{ { AssetId{ 0xaa }, "asset://t/new.png" } };
-    const JsonValue resolved = ResolveAssetRefs(data, current);
+    LoggingProvider logging;
+    AssetRegistry registry(logging);
+    ASSERT_TRUE(registry.Register(AssetRecord{ .Type = AssetType::Texture, .SourceKind = AssetSourceKind::Procedural,
+                                               .Path = "asset://t/new.png", .Id = AssetId{ 0xaa } }));
+    const JsonValue resolved = ResolveAssetRefs(data, *registry.CatalogSnapshot());
     EXPECT_EQ(resolved.Find("moved")->AsString(), "asset://t/new.png");
     EXPECT_EQ(resolved.Find("unknown")->AsString(), "asset://t/hint.png");
     EXPECT_EQ(resolved.Find("bare")->AsString(), "asset://t/bare.png");
