@@ -87,7 +87,8 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
         },
         "audio": {
             "buses": [
-                { "name": "Sfx", "maxVoices": 8, "volume": 0.75 }
+                { "name": "Sfx", "maxVoices": 8, "volume": 0.75 },
+                { "name": "Steps", "parent": "Sfx", "lowPassHz": 900, "volumeSetting": "Footsteps" }
             ]
         }
     })");
@@ -126,8 +127,12 @@ TEST(EngineConfig, LoadsAppWindowRuntimeGraphicsDebugAndAudio)
     EXPECT_EQ(loaded->Console.CVars[1].Value, "Ada");
     ASSERT_EQ(loaded->Console.ExecScripts.size(), 1u);
     EXPECT_EQ(loaded->Console.ExecScripts[0], "autoexec.cfg");
-    ASSERT_EQ(loaded->Audio.Buses.size(), 1u);
+    ASSERT_EQ(loaded->Audio.Buses.size(), 2u);
     EXPECT_EQ(loaded->Audio.Buses[0].Name, "Sfx");
+    EXPECT_FLOAT_EQ(loaded->Audio.Buses[0].Volume, 0.75f);
+    EXPECT_EQ(loaded->Audio.Buses[1].Parent, "Sfx");
+    EXPECT_FLOAT_EQ(loaded->Audio.Buses[1].LowPassHz, 900.0f);
+    EXPECT_EQ(loaded->Audio.Buses[1].VolumeSetting, "Footsteps");
 
     std::filesystem::remove(path);
 }

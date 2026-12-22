@@ -399,6 +399,52 @@ TEST(AudioServiceVoices, OneThatIsPausedMutedOrStandsStillTakesNoPlaceAmongTheHe
     EXPECT_FALSE(audio.IsHeard(sound));
 }
 
+TEST(AudioServiceVoices, ABusIsUnderEverythingAboveIt)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    EngineAudioConfig config;
+    config.Buses.push_back({ .Name = "World", .MaxVoices = 4 });
+    config.Buses.push_back({ .Name = "Steps", .MaxVoices = 4, .Parent = "World" });
+    config.Buses.push_back({ .Name = "Music", .MaxVoices = 4, .Parent = "Nowhere" });
+    AudioService audio(logging, config);
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const VoiceId step = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Steps", .Looping = true });
+    const VoiceId music = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Music", .Looping = true });
+    ASSERT_TRUE(audio.IsHeard(step));
+
+    audio.SetBusMuted("World", true);
+    EXPECT_FALSE(audio.IsHeard(step));
+    EXPECT_TRUE(audio.IsHeard(music)) << "one under a bus that is not there is under none";
+    audio.SetBusMuted("World", false);
+    EXPECT_TRUE(audio.IsHeard(step));
+
+    EXPECT_TRUE(audio.SetPlayerVolume("World", 0.0f));
+    EXPECT_FALSE(audio.IsHeard(step));
+    EXPECT_FLOAT_EQ(audio.GetBusVolume("World"), 1.0f) << "the game's own mix is as it was";
+    EXPECT_FALSE(audio.SetPlayerVolume("Nowhere", 0.5f));
+}
+
+TEST(AudioServiceVoices, UnfocusedItIsSilentOnlyWhenThePlayerAsked)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    AudioService audio(logging, SfxConfig());
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const VoiceId sound = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Looping = true });
+    audio.SetWindowFocused(false);
+    EXPECT_TRUE(audio.IsHeard(sound));
+    audio.SetMuteUnfocused(true);
+    EXPECT_FALSE(audio.IsHeard(sound));
+    EXPECT_TRUE(audio.IsPlaying(sound)) << "it keeps time";
+    audio.SetWindowFocused(true);
+    EXPECT_TRUE(audio.IsHeard(sound));
+}
+
 TEST(AudioServiceVoices, AFullBusGivesUpItsLeastImportantSound)
 {
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");

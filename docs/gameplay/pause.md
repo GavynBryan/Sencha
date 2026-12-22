@@ -348,11 +348,13 @@ menu is open.
 
 The page is a **curated table**, not a listing of every archived cvar — the ones
 carrying `Archive` are mostly engine tuning, and a page over all of them would be
-a developer panel wearing a player's name. Five rows ship:
+a developer panel wearing a player's name. These rows ship:
 
 | Row | Cvar | Control | |
 |---|---|---|---|
 | Master Volume | `audio.volume` | slider 0–1 | multiplies over the game's own bus mix without overwriting it |
+| *the game's own* | `audio.bus_volume.*` | slider 0–1 | one per bus with a `volumeSetting` ([audio](../audio/runtime.md)) |
+| Mute When Unfocused | `audio.mute_unfocused` | toggle | Off / On; silent while another window is in use |
 | Look Sensitivity | `input.look_sensitivity` | slider 0.25–3 | multiplies whatever the binding was authored with |
 | Display Mode | `window.mode` | drop-down | Windowed / Borderless / Fullscreen |
 | Frame Rate Cap | `r.target_fps` | drop-down | Unlimited / 30 / 60 / 90 / 120 / 144 / 240 |

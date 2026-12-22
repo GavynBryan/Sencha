@@ -95,6 +95,12 @@ namespace
     }
 }
 
+OptionRow VolumeRow(std::string label, std::string cvar)
+{
+    return { .Label = std::move(label), .CVar = std::move(cvar), .Control = OptionControl::Range,
+             .Step = 0.05, .Min = 0.0, .Max = 1.0, .Choices = {} };
+}
+
 bool OptionControlSuits(OptionControl control, CVarType type)
 {
     switch (control)
@@ -109,18 +115,20 @@ bool OptionControlSuits(OptionControl control, CVarType type)
     return false;
 }
 
-void OptionsPage::InstallDefaults(const ConsoleRegistry& registry)
+void OptionsPage::InstallDefaults(const ConsoleRegistry& registry, std::vector<OptionRow> volumes)
 {
-    // Five settings, and they are the five a player looks for. Deliberately not
+    // The settings a player looks for. Deliberately not
     // every archived cvar: the rest are developer tuning, and a page that
     // listed them would be a different thing wearing this one's name.
     //
     // The frame cap is a list of caps rather than a slider whose leftmost
     // position means "fastest": the value 0 is what the cvar calls no cap, and
     // a label is what a player calls it.
-    const OptionRow candidates[] = {
-        OptionRow{ .Label = "Master Volume",    .CVar = "audio.volume",
-                   .Control = OptionControl::Range, .Step = 0.05, .Min = 0.0, .Max = 1.0,
+    std::vector<OptionRow> candidates = std::move(volumes);
+    candidates.insert(candidates.begin(), VolumeRow("Master Volume", "audio.volume"));
+    const OptionRow others[] = {
+        OptionRow{ .Label = "Mute When Unfocused", .CVar = "audio.mute_unfocused",
+                   .Control = OptionControl::Toggle, .Step = 0.0, .Min = 0.0, .Max = 0.0,
                    .Choices = {} },
         OptionRow{ .Label = "Look Sensitivity", .CVar = "input.look_sensitivity",
                    .Control = OptionControl::Range, .Step = 0.05, .Min = 0.25, .Max = 3.0,
@@ -138,6 +146,8 @@ void OptionsPage::InstallDefaults(const ConsoleRegistry& registry)
                    .Control = OptionControl::Toggle, .Step = 0.0, .Min = 0.0, .Max = 0.0,
                    .Choices = {} },
     };
+
+    candidates.insert(candidates.end(), std::begin(others), std::end(others));
 
     std::vector<OptionRow> offered;
     for (const OptionRow& row : candidates)

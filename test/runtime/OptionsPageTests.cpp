@@ -82,7 +82,25 @@ TEST(OptionsPageTest, OnlyTheSettingsThisHostRegisteredGetRows)
     // Volume and sensitivity registered; no window, so no display mode, and no
     // frame cap because nothing registered r.target_fps here.
     EXPECT_EQ(LabelsOf(page, registry),
-              (std::vector<std::string>{ "Master Volume", "Look Sensitivity", "Reduced Flashing" }));
+              (std::vector<std::string>{ "Master Volume", "Mute When Unfocused", "Look Sensitivity",
+                                        "Reduced Flashing" }));
+}
+
+TEST(OptionsPageTest, TheGamesOwnVolumesComeUnderTheMasters)
+{
+    LoggingProvider logging;
+    EngineAudioConfig config = DummyAudio();
+    config.Buses.push_back({ .Name = "Music", .VolumeSetting = "Music Volume" });
+    AudioService audio(logging, config);
+    ConsoleRegistry registry;
+    EngineConsoleBuiltins::RegisterPlayerSettingCVars(registry, &audio, nullptr, nullptr);
+
+    OptionsPage page;
+    page.InstallDefaults(registry, { VolumeRow("Music Volume", EngineConsoleBuiltins::BusVolumeCVar("Music")) });
+    EXPECT_EQ(LabelsOf(page, registry),
+              (std::vector<std::string>{ "Master Volume", "Music Volume", "Mute When Unfocused" }));
+    EXPECT_TRUE(page.Apply(registry, 1, UiValue(0.5)));
+    EXPECT_FLOAT_EQ(audio.GetPlayerVolume("Music"), 0.5f);
 }
 
 TEST(OptionsPageTest, ThePageIsCuratedRatherThanEveryArchivedCVar)
@@ -114,7 +132,7 @@ TEST(OptionsPageTest, ApplyingARangeWritesTheValueSnappedAndClamped)
 
     OptionsPage page;
     page.InstallDefaults(registry);
-    ASSERT_EQ(page.Rows().size(), 1u);
+    ASSERT_EQ(page.Rows().size(), 2u);
 
     // The slider reports a float; the row snaps it to its step.
     EXPECT_TRUE(page.Apply(registry, 0, UiValue(0.37)));
@@ -291,7 +309,7 @@ TEST(OptionsPageTest, PublishingThePageIsAFixedPoint)
     OptionsPage page;
     page.InstallDefaults(registry);
     const std::vector<UiRow> rows = page.Present(registry);
-    ASSERT_EQ(rows.size(), 1u);
+    ASSERT_EQ(rows.size(), 2u);
     EXPECT_DOUBLE_EQ(rows.front().Number, 1.0);
     EXPECT_EQ(rows.front().Value, "1");
 
@@ -350,7 +368,7 @@ TEST(OptionsPageTest, WhatThePageShowsIsWhatTheCVarSays)
     ASSERT_TRUE(registry.SetCVar("audio.volume", CVarValue{ 0.5 }, { "console" },
                                  ConsolePhase::EngineReady).Succeeded());
     const std::vector<UiRow> rows = page.Present(registry);
-    ASSERT_EQ(rows.size(), 1u);
+    ASSERT_EQ(rows.size(), 2u);
     EXPECT_EQ(rows.front().Control, UiRowControls::Range);
     EXPECT_DOUBLE_EQ(rows.front().Number, 0.5);
     EXPECT_EQ(rows.front().Value, "0.5");

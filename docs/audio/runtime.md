@@ -26,8 +26,28 @@ two loops can keep replacing each other. Sounds that replace each other faster t
 refused instead ([mixer.md](mixer.md), "How many voices"). `Engine` is built in, plays one sound and
 refuses others.
 
-The master volume is the player's and multiplies every bus. It never writes a bus's own volume,
-which is the game's mix.
+A bus may name a `parent`, one listed before it. Whatever is done to a bus is done to everything under it:
+volumes multiply, a mute silences, and the lowest `lowPassHz` wins, so nothing under a muffled bus is clearer
+than it. `ComputeBusLevels` (`engine/src/audio/BusLevels.h`) works this out. The limit on how many sounds play stays each bus's own. A parent
+that is not there is logged at startup, and the bus is under none.
+
+```json
+"audio": { "buses": [
+    { "name": "World", "maxVoices": 1, "volumeSetting": "Effects" },
+    { "name": "Sfx", "maxVoices": 32, "parent": "World", "stealPolicy": "StealOldest" },
+    { "name": "Ambience", "maxVoices": 64, "parent": "World" },
+    { "name": "Music", "maxVoices": 2, "volumeSetting": "Music" }
+] }
+```
+
+## The player's volumes
+
+The player's volumes multiply over the game's mix and never write it. The master is over every bus. A bus with a
+`volumeSetting` gets a slider of its own on the options page, under that label, which covers the buses under it too. Its
+setting is `audio.bus_volume.` and the bus's name in lower case.
+
+`audio.mute_unfocused`, off unless the player turns it on, silences everything while the window is not the one
+in use. Sounds keep time.
 
 ## When too much plays at once
 

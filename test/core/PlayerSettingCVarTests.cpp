@@ -30,6 +30,7 @@ EngineAudioConfig SilentConfig()
     EngineAudioBusConfig music;
     music.Name = "Music";
     music.Volume = 0.4f;
+    music.VolumeSetting = "Music Volume";
     config.Buses.push_back(std::move(music));
     return config;
 }
@@ -53,6 +54,20 @@ TEST(PlayerSettingCVars, VolumeReachesTheMixWithoutOverwritingIt)
     EXPECT_FLOAT_EQ(audio.GetMasterVolume(), 0.25f);
     EXPECT_FLOAT_EQ(audio.GetBusVolume("Music"), 0.4f)
         << "the player's volume overwrote the game's own mix";
+}
+
+TEST(PlayerSettingCVars, ABusTheGameOffersHasAVolumeOfItsOwn)
+{
+    LoggingProvider logging;
+    AudioService audio(logging, SilentConfig());
+    ConsoleRegistry registry;
+    EngineConsoleBuiltins::RegisterPlayerSettingCVars(registry, &audio, nullptr, nullptr);
+
+    ASSERT_TRUE(registry.SetCVar("audio.bus_volume.music", CVarValue{ 0.5 }, { "test" },
+                                 ConsolePhase::EngineReady).Succeeded());
+    EXPECT_FLOAT_EQ(audio.GetPlayerVolume("Music"), 0.5f);
+    EXPECT_FLOAT_EQ(audio.GetBusVolume("Music"), 0.4f);
+    EXPECT_EQ(registry.FindCVar("audio.bus_volume.engine"), nullptr) << "only those the game names";
 }
 
 TEST(PlayerSettingCVars, VolumeIsRefusedOutsideItsRange)

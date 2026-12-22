@@ -282,7 +282,7 @@ One pull request each. Each is tested without a window or a sound device.
    unheard. Built. Then `sound.definition`, listener and distance. Built.
 5. Start, loop and end; sounds that follow an actor's own clock. Built. *The CTX sounds right* waits for
    its recordings.
-6. Bus tree, `mix.state`, speech over music, category sliders.
+6. In two parts. Bus tree, category sliders, silence when unfocused. Built. Then `mix.state` and speech over music.
 7. Underwater.
 
 **Music**

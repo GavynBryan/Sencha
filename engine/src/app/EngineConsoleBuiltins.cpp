@@ -14,6 +14,7 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
 #include <core/logging/LoggingProvider.h>
+#include <core/text/Slug.h>
 #include <debug/DebugService.h>
 #include <debug/DebugUiScale.h>
 #include <runtime/FrameDriver.h>
@@ -557,6 +558,30 @@ namespace EngineConsoleBuiltins
         };
     }
 
+    std::string BusVolumeCVar(std::string_view bus)
+    {
+        return "audio.bus_volume." + SlugOf(bus);
+    }
+
+    static void RegisterBusVolume(ConsoleRegistry& registry, AudioService& audio, const BusVolumeSetting& setting)
+    {
+        registry.RegisterCVar({
+            .Name = BusVolumeCVar(setting.Bus),
+            .Owner = "engine",
+            .Type = CVarType::Double,
+            .DefaultValue = 1.0,
+            .CurrentValue = static_cast<double>(audio.GetPlayerVolume(setting.Bus)),
+            .Flags = CVarFlags::Archive,
+            .Help = "The player's volume for '" + setting.Label + "', over the game's own mix.",
+            .Source = { "player settings" },
+            .Min = 0.0,
+            .Max = 1.0,
+            .OnChange = [&audio, bus = setting.Bus](const CVarChangeContext& ctx) {
+                (void)audio.SetPlayerVolume(bus, static_cast<float>(std::get<double>(ctx.NewValue)));
+            },
+        });
+    }
+
     void RegisterPlayerSettingCVars(ConsoleRegistry& registry,
                                     AudioService* audio,
                                     SdlWindow* window,
@@ -578,6 +603,21 @@ namespace EngineConsoleBuiltins
                 .Max = 1.0,
                 .OnChange = [audio](const CVarChangeContext& ctx) {
                     audio->SetMasterVolume(static_cast<float>(std::get<double>(ctx.NewValue)));
+                },
+            });
+            for (const BusVolumeSetting& setting : audio->VolumeSettings())
+                RegisterBusVolume(registry, *audio, setting);
+            registry.RegisterCVar({
+                .Name = "audio.mute_unfocused",
+                .Owner = "engine",
+                .Type = CVarType::Bool,
+                .DefaultValue = false,
+                .CurrentValue = false,
+                .Flags = CVarFlags::Archive,
+                .Help = "Silence everything while the game's window is not the one in use.",
+                .Source = { "player settings" },
+                .OnChange = [audio](const CVarChangeContext& ctx) {
+                    audio->SetMuteUnfocused(std::get<bool>(ctx.NewValue));
                 },
             });
         }

@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 
 class ConsoleRegistry;
 class ConsoleService;
@@ -60,6 +61,7 @@ namespace EngineConsoleBuiltins
     // being offered and refusing.
     //
     // `world` may be null before one exists; the look setting is then skipped.
+    [[nodiscard]] std::string BusVolumeCVar(std::string_view bus);
     void RegisterPlayerSettingCVars(ConsoleRegistry& registry,
                                     AudioService* audio,
                                     SdlWindow* window,

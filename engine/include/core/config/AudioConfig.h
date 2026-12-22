@@ -21,6 +21,9 @@ struct EngineAudioBusConfig
     float            Volume      = 1.0f;
     bool             Muted       = false;
     VoiceStealPolicy StealPolicy = VoiceStealPolicy::Reject;
+    std::string      Parent{};             // an earlier bus, whose volume, mute and low pass this one is under
+    float            LowPassHz   = 20000.0f;
+    std::string      VolumeSetting{};      // the label of the player's slider for it; none when empty
 };
 
 //=============================================================================

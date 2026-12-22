@@ -8,7 +8,15 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <string_view>
+#include <vector>
+
+struct BusVolumeSetting
+{
+    std::string Bus;
+    std::string Label;
+};
 
 struct PlayParams
 {
@@ -79,6 +87,16 @@ public:
 
     [[nodiscard]] float GetBusVolume(std::string_view busName) const;
     [[nodiscard]] bool  IsBusMuted(std::string_view busName)   const;
+
+    // The player's volume for one bus and those under it, multiplied over the game's.
+    bool SetPlayerVolume(std::string_view busName, float volume);
+    [[nodiscard]] float GetPlayerVolume(std::string_view busName) const;
+    // The buses the game gives the player a slider for.
+    [[nodiscard]] std::vector<BusVolumeSetting> VolumeSettings() const;
+
+    // Silent while the window has no focus, when the player asks for that. Sounds keep time.
+    void SetMuteUnfocused(bool mute);
+    void SetWindowFocused(bool focused);
 
     // The player's own volume, multiplied over every bus.
     //
