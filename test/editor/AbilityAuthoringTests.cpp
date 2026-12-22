@@ -209,7 +209,7 @@ TEST(AbilityChecks, AnAssetAnOperationNamesIsCheckedAgainstTheMountedAssets)
     const JsonValue data = *JsonParse(R"({
         "phases": [ { "key": "p_a",
             "enter": [ { "key": "o_sound", "op": "invoke", "verb": "audio.play",
-                         "arguments": { "clip": { "asset": "asset://sounds/missing.sclip" } } } ],
+                         "arguments": { "sound": { "data": "asset://sounds/missing.sdata" } } } ],
             "then": [ { "key": "t_end", "to": "end" } ] } ] })");
     const VocabularyCatalog names;
     LoggingProvider logging;
@@ -227,12 +227,12 @@ TEST(AbilityChecks, AnAssetAnOperationNamesIsCheckedAgainstTheMountedAssets)
         return all;
     };
 
-    EXPECT_TRUE((messages(data, &assets).find("no asset at 'asset://sounds/missing.sclip'") != std::string::npos));
+    EXPECT_TRUE((messages(data, &assets).find("no asset at 'asset://sounds/missing.sdata'") != std::string::npos));
     EXPECT_FALSE((messages(data, nullptr).find("no asset at") != std::string::npos)) << "nothing mounted, nothing to check against";
 
     JsonValue wrong = data;
     (void)SetAbilityElementMember(wrong, "o_sound", "arguments",
-                                  *JsonParse(R"({ "clip": { "asset": "asset://sounds/wrong.smat" } })"));
-    EXPECT_TRUE((messages(wrong, &assets).find("is a Material asset; the verb wants Audio") != std::string::npos))
+                                  *JsonParse(R"({ "sound": { "data": "asset://sounds/wrong.smat" } })"));
+    EXPECT_TRUE((messages(wrong, &assets).find("is a Material asset; the verb wants Data") != std::string::npos))
         << messages(wrong, &assets);
 }

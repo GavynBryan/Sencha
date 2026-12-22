@@ -9,6 +9,7 @@
 #include <components/ActiveCameraService.h>
 #include <assets/runtime/AssetPreloader.h>
 #include <assets/runtime/RuntimeAssets.h>
+#include <audio/SoundPlayer.h>
 #include <world/serialization/SceneSerializationContext.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/AsyncZoneLoader.h>
@@ -41,6 +42,7 @@ private:
     bool ZoneActive = false;
     std::optional<RuntimeAssets> Assets;
     std::optional<AssetPreloader> Preloader;
+    std::unique_ptr<SoundPlayer> Sounds;
     std::unique_ptr<SceneSerializationContext> SceneContext;
     std::optional<AsyncZoneLoader> ZoneLoader;
     FreeCamera FreeCam;

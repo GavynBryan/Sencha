@@ -1,12 +1,12 @@
 #include <audio/CaptionSystem.h>
 
 #include <app/GameContexts.h>
-#include <audio/AudioClipCache.h>
 #include <audio/AudioCaptionComponent.h>
 #include <audio/AudioService.h>
 #include <audio/AudioSourceComponent.h>
 #include <audio/AudioSourceRuntime.h>
 #include <audio/CaptionRuntime.h>
+#include <audio/SoundPlayer.h>
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
@@ -26,24 +26,43 @@ CaptionPayload MakePayload(const AudioCaptionComponent& caption)
     };
 }
 
-float ClipDurationSeconds(
-    const AudioClipCache* clips,
-    AudioClipHandle handle)
+float LongestSeconds(const SoundPlayer* sounds, DataAssetHandle sound)
 {
-    if (clips == nullptr)
-        return 0.0f;
+    return sounds != nullptr ? sounds->LongestSeconds(sound) : 0.0f;
+}
 
-    const AudioClip* clip = clips->Get(handle);
-    if (clip == nullptr || clip->SampleRate == 0
-        || clip->ChannelCount == 0)
+void CaptionPlayback(CaptionRuntime& captions, const SoundPlayer* sounds, bool noAudio, const World& world,
+                     EntityId entity, const AudioSourceComponent& source, AudioCaptionComponent& caption)
+{
+    const auto begin = [&] {
+        caption.Caption = captions.BeginVoiceCaption(source.Voice, MakePayload(caption), CaptionSource{ entity },
+                                                     LongestSeconds(sounds, source.Sound));
+        caption.CaptionAttempted = true;
+    };
+    if (source.Voice.IsValid())
     {
-        return 0.0f;
+        // Captioned while it could be heard, whatever the volume is set to.
+        if (sounds != nullptr && !sounds->IsInReach(source.Voice))
+        {
+            if (source.Voice == caption.CaptionedVoice && sounds->IsPlaying(source.Voice))
+            {
+                captions.ReleaseCaption(caption.Caption, source.Voice);
+                caption.CaptionedVoice = {};
+            }
+            return;
+        }
+        if (source.Voice == caption.CaptionedVoice)
+            return;
+        begin();
+        caption.CaptionedVoice = source.Voice;
+        return;
     }
-
-    const std::size_t frames =
-        clip->Samples.size() / clip->ChannelCount;
-    return static_cast<float>(frames)
-        / static_cast<float>(clip->SampleRate);
+    const bool playbackFailed = source.Started || (noAudio && source.PlayOnActive);
+    if (!playbackFailed || caption.CaptionAttempted)
+        return;
+    caption.CaptionAttempted = true;
+    if (sounds == nullptr || !sounds->WouldBeOutOfReach(world, source.Sound, { .Target = entity }))
+        begin();
 }
 } // namespace
 
@@ -75,10 +94,10 @@ void CaptionSystem::Update(
 
     if (world.IsRegistered<AudioCaptionComponent>())
     {
-        AudioSourceRuntime* runtime =
+        const AudioSourceRuntime* runtime =
             world.TryGetResource<AudioSourceRuntime>();
-        const AudioClipCache* clips =
-            runtime != nullptr ? runtime->Clips : nullptr;
+        const SoundPlayer* sounds =
+            runtime != nullptr ? runtime->Sounds : nullptr;
         const bool hasSources =
             world.IsRegistered<AudioSourceComponent>();
         const bool noAudio = audio == nullptr;
@@ -109,32 +128,7 @@ void CaptionSystem::Update(
                     continue;
                 }
 
-                if (source->Voice.IsValid()
-                    && source->Voice != caption.CaptionedVoice)
-                {
-                    caption.Caption = captions->BeginVoiceCaption(
-                        source->Voice,
-                        MakePayload(caption),
-                        CaptionSource{ entity },
-                        ClipDurationSeconds(clips, source->Clip));
-                    caption.CaptionedVoice = source->Voice;
-                    caption.CaptionAttempted = true;
-                    continue;
-                }
-
-                const bool playbackFailed = source->Started
-                    || (noAudio && source->PlayOnActive);
-                if (!source->Voice.IsValid()
-                    && playbackFailed
-                    && !caption.CaptionAttempted)
-                {
-                    caption.CaptionAttempted = true;
-                    caption.Caption = captions->BeginVoiceCaption(
-                        {},
-                        MakePayload(caption),
-                        CaptionSource{ entity },
-                        ClipDurationSeconds(clips, source->Clip));
-                }
+                CaptionPlayback(*captions, sounds, noAudio, world, entity, *source, caption);
             }
         });
     }

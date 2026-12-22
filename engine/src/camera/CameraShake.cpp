@@ -3,7 +3,6 @@
 #include <ecs/World.h>
 #include <math/GradientNoise.h>
 #include <presentation/HeldEffects.h>
-#include <math/ResponseCurve.h>
 
 #include <algorithm>
 #include <cmath>
@@ -37,11 +36,7 @@ float FalloffAt(const CameraShakeInstance& shake, Vec3d cameraPosition)
 {
     if (!shake.Point || !shake.Profile.Falloff)
         return 1.0f;
-    const ResponseCurve curve{ .Shape = ResponseCurveShape::Linear,
-                               .Direction = ResponseCurveDirection::Falling,
-                               .Low = shake.Profile.Falloff->Inner,
-                               .High = shake.Profile.Falloff->Outer };
-    return EvaluateResponseCurve(curve, (cameraPosition - *shake.Point).Magnitude());
+    return shake.Profile.Falloff->StrengthAt((cameraPosition - *shake.Point).Magnitude());
 }
 } // namespace
 

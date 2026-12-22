@@ -307,7 +307,7 @@ TEST(CameraShake, AShakeFromAPointWeakensWithDistance)
 {
     Views views;
     CameraShakeProfile profile = Noisy();
-    profile.Falloff = CameraShakeFalloff{ .Inner = 2.0f, .Outer = 10.0f };
+    profile.Falloff = DistanceFalloff{ .Inner = 2.0f, .Outer = 10.0f };
     CameraShakeInstance shake = OnceAt(100, {}, profile);
     shake.Point = Vec3d(0.0f, 0.0f, 0.0f);
     views.Shake().Start(shake, At(101));

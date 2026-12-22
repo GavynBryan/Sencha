@@ -3496,3 +3496,15 @@ the component codegen format is 5. `CameraShakeProfile`, `CameraEnvelope`, `Pres
 (`assets/data/DataType.h`), and a decision plan's claim is a `DecisionClaim`. `DataSchemaRegistry::Register` refuses a schema whose record repeats a key. **Shell input.** `InputContextDefinition::IsShell` is
 `Shell`, an `InputShellContext`: the shell's Back is always live, its directions and Accept only while it has suspended
 play, and `PauseMenu::Navigate` drives the open menu with them. No save, scene, wire or cooked format changes.
+
+## v171
+
+**Sounds have definitions.** `sound.definition` (`audio/SoundDefinition.h`) is a new data type, and `SoundPlayer`
+(`audio/SoundPlayer.h`) plays it. `AudioSourceComponent` names one in `sound`; `clip`, `bus` and `pan` are gone, and its scene
+key `clip` with them, so a level that places a sound must name a definition and be cooked again. `audio.play` and `audio.loop`
+take `sound`, `target` and `point` in place of `clip` and `bus`. `AudioSourceRuntime` holds the `SoundPlayer` and the captions.
+`BusName` is gone, and `AudioSystem::Update` takes the frame's blend and wall time. `PlayParams` gains `Replaces`. A full
+`StealOldest` bus gives up a silent sound first, and refuses one that starts at gain 0 when all of its sounds can be heard.
+`CaptionRuntime` gains `ReleaseCaption`. `CameraShakeFalloff` is now `DistanceFalloff` (`math/DistanceFalloff.h`), unchanged in saved files.
+`SplitMix64Unit` and a `std::hash` for `Handle` are new. Every cooked scene holding an `AudioSource` must be cooked again; no
+save or wire format changes.

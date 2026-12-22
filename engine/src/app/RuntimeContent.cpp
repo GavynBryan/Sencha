@@ -10,6 +10,7 @@
 #endif
 #include <assets/runtime/ContentVocabulary.h>
 #include <audio/AudioSourceRuntime.h>
+#include <audio/SoundPlayer.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/config/EngineConfig.h>
 #include <core/logging/Logger.h>
@@ -153,8 +154,9 @@ void RuntimeContent::Publish(World& world)
     RuntimeAssets& assets = *Assets_;
 
     world.SetResource(assets.Assets.Stores());
-    world.SetResource(AudioSourceRuntime{
-        assets.AudioClips.get(), &Host.Audio(), &Host.Captions() });
+    if (assets.AudioClips != nullptr)
+        Sounds = std::make_unique<SoundPlayer>(Host.Logging(), Host.Audio(), *assets.AudioClips, assets.DataAssets);
+    world.SetResource(AudioSourceRuntime{ .Sounds = Sounds.get(), .Captions = &Host.Captions() });
     world.SetResource(AnimRigBindings{ &assets.DataAssets, &assets.AnimationClips, &assets.Skeletons });
 
     // The names and definitions content declares, before anything binds against them.
@@ -234,6 +236,7 @@ void RuntimeContent::Disconnect(World& world)
 
     world.SetResource(AssetStoreTable{});
     world.SetResource(AudioSourceRuntime{});
+    Sounds.reset();
     world.SetResource(AnimRigBindings{});
 
 #ifdef SENCHA_ENABLE_COOK
