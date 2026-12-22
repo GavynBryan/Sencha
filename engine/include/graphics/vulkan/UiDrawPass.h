@@ -1,7 +1,6 @@
 #pragma once
 
 #include <graphics/RenderFeature.h>
-#include <graphics/ShaderHandle.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/RenderTargetStore.h>
@@ -76,7 +75,7 @@ private:
 
     ShaderPairPipeline ShaderPair;
     VkPipeline Pipelines[static_cast<std::size_t>(Variant::Count)]{};
-    VkFormat PipelineColorFormat = VK_FORMAT_UNDEFINED;
+    AttachmentFormatKey PipelineFormats;
     // Reported once rather than per frame: a device with no stencil aspect
     // draws every frame, and the log would become the failure.
     bool WarnedNoStencil = false;

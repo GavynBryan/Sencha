@@ -14,7 +14,6 @@
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanImageService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
-#include <graphics/vulkan/VulkanShaderCache.h>
 
 #include <shaders/kUiFragSpv.h>
 #include <shaders/kUiVertSpv.h>
@@ -23,7 +22,6 @@
 #include <cstddef>
 #include <cstring>
 #include <optional>
-#include <span>
 #include <utility>
 
 namespace
@@ -252,11 +250,8 @@ bool UiDrawPass::Setup(const RendererServices& services, TextureCache* textures)
 {
     Services = &services;
     Textures = textures;
-    if (services.Device == nullptr || services.Shaders == nullptr || services.Descriptors == nullptr
-        || services.Pipelines == nullptr || services.UiTextures == nullptr)
-    {
+    if (services.Descriptors == nullptr || services.UiTextures == nullptr)
         return false;
-    }
 
     Logger* log = services.Logging != nullptr ? &services.Logging->GetLogger<UiDrawPass>() : nullptr;
     // Both stages read the push block: the vertex stage the matrix, the fragment
@@ -274,7 +269,7 @@ void UiDrawPass::Teardown()
 {
     ShaderPair.Teardown();
     std::ranges::fill(Pipelines, VK_NULL_HANDLE);
-    PipelineColorFormat = VK_FORMAT_UNDEFINED;
+    PipelineFormats = {};
 
     Services = nullptr;
     Textures = nullptr;
@@ -284,11 +279,11 @@ VkPipeline UiDrawPass::EnsurePipeline(const FrameContext& frame, Variant variant
 {
     // One format change invalidates every variant: they all record into the
     // same scope, so none of them outlives it.
-    if (PipelineColorFormat != frame.TargetFormat)
+    const AttachmentFormatKey formats = frame.AttachmentFormats();
+    if (PipelineFormats != formats)
     {
-        for (VkPipeline& pipeline : Pipelines)
-            pipeline = VK_NULL_HANDLE;
-        PipelineColorFormat = frame.TargetFormat;
+        std::ranges::fill(Pipelines, VK_NULL_HANDLE);
+        PipelineFormats = formats;
     }
 
     VkPipeline& cached = Pipelines[static_cast<std::size_t>(variant)];
@@ -343,18 +338,22 @@ VkPipeline UiDrawPass::EnsurePipeline(const FrameContext& frame, Variant variant
            | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT);
     desc.ColorBlend.push_back(blend);
 
+    const char* name = "UI";
     switch (variant)
     {
     case Variant::Colour:
+        name = "UI/Colour";
         desc.StencilTest = false;
         break;
     case Variant::ColourMasked:
+        name = "UI/ColourMasked";
         // Draw only where the mask says. The reference is dynamic because it
         // counts nesting depth.
         desc.StencilTest = true;
         desc.Stencil.CompareOp = VK_COMPARE_OP_EQUAL;
         break;
     case Variant::MaskReplace:
+        name = "UI/MaskReplace";
         // Stamp the reference wherever the geometry covers: Set writes 1 over a
         // buffer cleared to 0, SetInverse writes 0 over one cleared to 1.
         desc.StencilTest = true;
@@ -362,6 +361,7 @@ VkPipeline UiDrawPass::EnsurePipeline(const FrameContext& frame, Variant variant
         desc.Stencil.PassOp = VK_STENCIL_OP_REPLACE;
         break;
     case Variant::MaskIncrement:
+        name = "UI/MaskIncrement";
         // Intersect: covered pixels go up by one, so only those covered by both
         // the previous mask and this geometry reach the new reference.
         desc.StencilTest = true;
@@ -372,7 +372,7 @@ VkPipeline UiDrawPass::EnsurePipeline(const FrameContext& frame, Variant variant
         return VK_NULL_HANDLE;
     }
 
-    cached = ShaderPair.Build(std::move(desc), frame.AttachmentFormats());
+    cached = ShaderPair.Build(std::move(desc), formats, name);
     return cached;
 }
 
@@ -537,7 +537,7 @@ void UiDrawPass::Draw(const FrameContext& frame, const UiDrawFrame& ui)
 
         ComposeMvp(projection, command.Transform, command.Translation, push->Mvp);
 
-        ShaderPair.Push(frame.Cmd, std::as_bytes(std::span(&*push, 1)));
+        ShaderPair.Push(frame.Cmd, *push);
 
         const VkRect2D scissor = ClampScissor(command.Clip, ui.Surface, frame.TargetExtent);
         if (scissor.extent.width == 0 || scissor.extent.height == 0)

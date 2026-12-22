@@ -18,7 +18,6 @@
 #include <cstddef>
 #include <cstring>
 #include <optional>
-#include <span>
 
 static_assert(offsetof(ParticlePushConstants, CameraRight) == 0);
 static_assert(offsetof(ParticlePushConstants, CameraUp) == 16);
@@ -76,7 +75,8 @@ void ParticlePass::Setup(const RendererServices& services)
     if (Buffers == nullptr || Scratch == nullptr)
     {
         if (log != nullptr)
-            log->Error("Particle pass setup skipped: a backend service is missing; no particles will draw");
+            log->Error("Particle pass setup skipped: no {} service; no particles will draw",
+                       Buffers == nullptr ? "buffer" : "frame scratch");
         return;
     }
 
@@ -97,13 +97,8 @@ void ParticlePass::Setup(const RendererServices& services)
 
 bool ParticlePass::EnsurePipeline(const FrameContext& frame)
 {
-    if (!ShaderPair.IsReady() || frame.TargetFormat == VK_FORMAT_UNDEFINED
-        || frame.DepthFormat == VK_FORMAT_UNDEFINED)
-        return false;
-
-    return Pipeline.Ensure(frame.AttachmentFormats(), [&](std::size_t) {
-        return ShaderPair.Build(BillboardPipelineState(), frame.AttachmentFormats());
-    });
+    return ShaderPair.EnsureVariants(Pipeline, frame.AttachmentFormats(),
+                                     [](std::size_t) { return BillboardPipelineState(); });
 }
 
 ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const CameraRenderData& camera,
@@ -155,7 +150,7 @@ ParticleDrawResult ParticlePass::Draw(const FrameContext& frame, const CameraRen
     vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ShaderPair.GetLayout(), 0, 2, sets, 1,
                             &viewOffset);
     vkCmdBindVertexBuffers(frame.Cmd, 0, 2, buffers, offsets);
-    ShaderPair.Push(frame.Cmd, std::as_bytes(std::span(&push, 1)));
+    ShaderPair.Push(frame.Cmd, push);
     vkCmdDraw(frame.Cmd, 4, drawn, 0, 0);
     result.Drawn = drawn;
     result.DrawCalls = 1;

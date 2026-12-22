@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -81,6 +82,8 @@ private:
     Logger* Log = nullptr;
     bool LoggedOverflow = false;
     ShaderPairPipeline ShaderPair;
+    std::string DepthTestedName;
+    std::string OnTopName;
     // Two sets, so a host that never draws on top never compiles for it.
     PipelineVariantSet<1, AttachmentFormatKey> DepthTested;
     PipelineVariantSet<1, AttachmentFormatKey> OnTop;

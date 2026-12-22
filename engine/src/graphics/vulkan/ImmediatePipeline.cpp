@@ -35,6 +35,8 @@ void ImmediateBytePipeline::Setup(const RendererServices& services, ImmediatePip
 {
     assert(config.InstanceExpansion == 0 || config.InstanceStride == 0);
     Config = std::move(config);
+    DepthTestedName = std::string(Config.Name) + "/DepthTested";
+    OnTopName = std::string(Config.Name) + "/OnTop";
     VertexStride = vertexStride;
     Scratch = services.Scratch;
     Buffers = services.Buffers;
@@ -83,8 +85,7 @@ void ImmediateBytePipeline::Record(const FrameContext& frame, const Rect2d& regi
                                    std::span<const std::byte> vertices, std::span<const std::byte> instances,
                                    std::uint32_t drawVertices, std::uint32_t drawInstances, bool onTop)
 {
-    if (!ShaderPair.IsReady() || Scratch == nullptr || Buffers == nullptr
-        || frame.DepthFormat == VK_FORMAT_UNDEFINED)
+    if (!ShaderPair.IsReady() || Scratch == nullptr || Buffers == nullptr)
         return;
 
     const VkPipeline pipeline = EnsurePipeline(frame, onTop);
@@ -129,7 +130,7 @@ void ImmediateBytePipeline::Record(const FrameContext& frame, const Rect2d& regi
     vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
     vkCmdBindVertexBuffers(frame.Cmd, 0, streamCount, buffers.data(), offsets.data());
-    ShaderPair.Push(frame.Cmd, std::as_bytes(std::span(&push, 1)));
+    ShaderPair.Push(frame.Cmd, push);
     vkCmdDraw(frame.Cmd, drawVertices, drawInstances, 0, 0);
 }
 
@@ -150,7 +151,8 @@ std::size_t ImmediateBytePipeline::MaxScratchVerticesPerSubmit() const
 VkPipeline ImmediateBytePipeline::EnsurePipeline(const FrameContext& frame, bool onTop)
 {
     PipelineVariantSet<1, AttachmentFormatKey>& slot = onTop ? OnTop : DepthTested;
-    const bool ready = slot.Ensure(frame.AttachmentFormats(), [&](std::size_t) {
+    const char* const name = (onTop ? OnTopName : DepthTestedName).c_str();
+    const bool ready = ShaderPair.EnsureVariants(slot, frame.AttachmentFormats(), [&](std::size_t) {
         GraphicsPipelineDesc desc{};
         desc.Topology = Config.Topology;
         desc.VertexBindings = { { 0, VertexStride,
@@ -171,7 +173,7 @@ VkPipeline ImmediateBytePipeline::EnsurePipeline(const FrameContext& frame, bool
         if (Config.EncodeForTarget)
             desc.FragmentSpecializationConstants = { ShaderSpecializationConstant{
                 .Id = 0, .Value = FormatNeedsShaderEncode(frame.TargetFormat) ? 1u : 0u } };
-        return ShaderPair.Build(std::move(desc), frame.AttachmentFormats());
-    });
+        return desc;
+    }, std::span(&name, 1));
     return ready ? slot.Get(0) : VK_NULL_HANDLE;
 }

@@ -568,6 +568,8 @@ data: a `ShaderPairPipelineConfig` (shaders, push size and stages, name) and a
 depth, blend, stencil. `Build` fills in the shaders, the layout and the formats, and names the
 pipeline. The pass keeps the pipelines it builds, in a `PipelineVariantSet` keyed by
 `AttachmentFormatKey`, since it alone knows how many variants it has and when each is built.
+`EnsureVariants` is the guarded fill of one such set. `Teardown` destroys the two modules; the
+layout belongs to the descriptor cache and is never destroyed by a pass.
 
 `BufferlessPass`, `ParticlePass`, `ParticleMeshPass`, `LinkedViewSurfacePass`, `UiDrawPass`
 and `ImmediateBytePipeline` are built on it. `FullscreenPass` is not: it shares one vertex
@@ -575,8 +577,11 @@ shader among many fragment shaders and puts the bindless set at 0. `MeshForwardP
 `ShadowDepthPass` build families of shaders and layouts of their own.
 
 `Setup` refuses a push block over `kGuaranteedPushConstantBytes` (128, the most Vulkan promises
-on every device), or an empty one. On any failure it logs one error, naming the pass, to the
-logger its pass hands it, and leaves the pass inert: `Build` returns no pipeline.
+on every device), or an empty one. On any failure it logs one error, naming the pass and the
+cause (a missing service, the push block, a shader module, the layout), to the logger its pass
+hands it, and destroys whatever it had made: the pair holds nothing and `Build` returns no
+pipeline. Setting up a pair again tears it down first. `Push` refuses a block of another size
+than the one declared, logging the first.
 `FullscreenPass::Setup` refuses a large block the same way.
 
 ## `BufferlessPass`

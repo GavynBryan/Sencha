@@ -67,7 +67,8 @@ void LinkedViewSurfacePass::Setup(const RendererServices& services)
     if (Buffers == nullptr || Scratch == nullptr)
     {
         if (log != nullptr)
-            log->Error("Linked view surface pass setup skipped: a backend service is missing; apertures draw nothing");
+            log->Error("Linked view surface pass setup skipped: no {} service; apertures draw nothing",
+                       Buffers == nullptr ? "buffer" : "frame scratch");
         return;
     }
 
@@ -82,16 +83,14 @@ void LinkedViewSurfacePass::Setup(const RendererServices& services)
 
 bool LinkedViewSurfacePass::EnsurePipeline(const FrameContext& frame)
 {
-    if (!ShaderPair.IsReady() || frame.TargetFormat == VK_FORMAT_UNDEFINED
-        || frame.DepthFormat == VK_FORMAT_UNDEFINED)
-        return false;
-
-    return Variants.Ensure(frame.AttachmentFormats(), [&](std::size_t variant) {
-        const bool clamp = variant == kClampVariant;
-        return ShaderPair.Build(
-            LinkedViewSurfacePipelineState(clamp ? LinkedViewSurfaceNearPlane::Clamp : LinkedViewSurfaceNearPlane::Clip),
-            frame.AttachmentFormats(), clamp ? "LinkedViews/Surface" : "LinkedViews/SurfaceClipped");
-    });
+    static constexpr const char* kVariantNames[] = { "LinkedViews/Surface", "LinkedViews/SurfaceClipped" };
+    return ShaderPair.EnsureVariants(
+        Variants, frame.AttachmentFormats(),
+        [](std::size_t variant) {
+            return LinkedViewSurfacePipelineState(variant == kClampVariant ? LinkedViewSurfaceNearPlane::Clamp
+                                                                           : LinkedViewSurfaceNearPlane::Clip);
+        },
+        kVariantNames);
 }
 
 LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& frame, const CameraRenderData& camera,
@@ -129,7 +128,7 @@ LinkedViewSurfaceDrawResult LinkedViewSurfacePass::Draw(const FrameContext& fram
     vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ShaderPair.GetLayout(), 1, 1, &bindless, 0,
                             nullptr);
     vkCmdBindVertexBuffers(frame.Cmd, 0, 1, &buffer, &offset);
-    ShaderPair.Push(frame.Cmd, std::as_bytes(std::span(&push, 1)));
+    ShaderPair.Push(frame.Cmd, push);
     vkCmdDraw(frame.Cmd, kRectangleVertices, static_cast<std::uint32_t>(surfaces.size()), 0, 0);
     result.Drawn = static_cast<std::uint32_t>(surfaces.size());
     result.DrawCalls = 1;

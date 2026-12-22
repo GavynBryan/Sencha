@@ -7,12 +7,23 @@
 #include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
+#include <graphics/vulkan/VulkanShaderCache.h>
 
-#include <cassert>
 
 bool ShaderPairPipeline::Setup(const RendererServices& services, const ShaderPairPipelineConfig& config, Logger* log)
 {
+    Teardown();
     Name = config.Name;
+    Log = log;
+
+    const auto refuse = [&](const char* reason) {
+        if (log != nullptr)
+            log->Error("{}: {}; nothing will be drawn", Name, reason);
+        Teardown();
+        return false;
+    };
+    if (config.PushConstantBytes == 0)
+        return refuse("no push constant block declared");
     if (config.PushConstantBytes > kGuaranteedPushConstantBytes)
     {
         if (log != nullptr)
@@ -20,23 +31,31 @@ bool ShaderPairPipeline::Setup(const RendererServices& services, const ShaderPai
                        Name, config.PushConstantBytes, kGuaranteedPushConstantBytes);
         return false;
     }
-    Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
+    if (services.Device == nullptr)
+        return refuse("no device service");
+    if (services.Shaders == nullptr)
+        return refuse("no shader cache service");
+    if (services.Pipelines == nullptr)
+        return refuse("no pipeline cache service");
+    if (services.Descriptors == nullptr)
+        return refuse("no descriptor cache service");
+
+    Device = services.Device->GetDevice();
     Shaders = services.Shaders;
     Pipelines = services.Pipelines;
     PushConstantBytes = config.PushConstantBytes;
     PushStages = config.PushStages;
-    if (Shaders != nullptr && Pipelines != nullptr && services.Descriptors != nullptr && PushConstantBytes > 0)
-    {
-        VertexShader = Shaders->CreateModuleFromSpirv(config.VertexSpirv.data(),
-                                                      static_cast<std::uint32_t>(config.VertexSpirv.size()), Name);
-        FragmentShader = Shaders->CreateModuleFromSpirv(config.FragmentSpirv.data(),
-                                                        static_cast<std::uint32_t>(config.FragmentSpirv.size()), Name);
-        if (VertexShader.IsValid() && FragmentShader.IsValid())
-            Layout = services.Descriptors->GetPipelineLayout({ { PushStages, 0, PushConstantBytes } });
-    }
-    if (Layout == VK_NULL_HANDLE && log != nullptr)
-        log->Error("{}: setup failed; nothing will be drawn", Name);
-    return Layout != VK_NULL_HANDLE;
+    VertexShader = Shaders->CreateModuleFromSpirv(config.VertexSpirv.data(),
+                                                  static_cast<std::uint32_t>(config.VertexSpirv.size()), Name);
+    FragmentShader = Shaders->CreateModuleFromSpirv(config.FragmentSpirv.data(),
+                                                    static_cast<std::uint32_t>(config.FragmentSpirv.size()), Name);
+    if (!VertexShader.IsValid() || !FragmentShader.IsValid())
+        return refuse("a shader module could not be created");
+
+    Layout = services.Descriptors->GetPipelineLayout({ { PushStages, 0, PushConstantBytes } });
+    if (Layout == VK_NULL_HANDLE)
+        return refuse("the pipeline layout could not be created");
+    return true;
 }
 
 void ShaderPairPipeline::Teardown()
@@ -46,7 +65,15 @@ void ShaderPairPipeline::Teardown()
         Shaders->Destroy(VertexShader);
         Shaders->Destroy(FragmentShader);
     }
-    *this = ShaderPairPipeline{};
+    Device = VK_NULL_HANDLE;
+    Shaders = nullptr;
+    Pipelines = nullptr;
+    VertexShader = {};
+    FragmentShader = {};
+    Layout = VK_NULL_HANDLE;
+    PushConstantBytes = 0;
+    PushStages = 0;
+    LoggedPushMismatch = false;
 }
 
 VkPipeline ShaderPairPipeline::Build(GraphicsPipelineDesc state, const AttachmentFormatKey& formats,
@@ -68,8 +95,17 @@ VkPipeline ShaderPairPipeline::Build(GraphicsPipelineDesc state, const Attachmen
     return pipeline;
 }
 
-void ShaderPairPipeline::Push(VkCommandBuffer cmd, std::span<const std::byte> block) const
+void ShaderPairPipeline::PushBytes(VkCommandBuffer cmd, std::span<const std::byte> block)
 {
-    assert(block.size() == PushConstantBytes);
+    if (block.size() != PushConstantBytes)
+    {
+        if (Log != nullptr && !LoggedPushMismatch)
+            Log->Error("{}: a {}-byte block was pushed to a {}-byte push constant range; it was not pushed", Name,
+                       block.size(), PushConstantBytes);
+        LoggedPushMismatch = true;
+        return;
+    }
+    if (!IsReady())
+        return;
     vkCmdPushConstants(cmd, Layout, PushStages, 0, PushConstantBytes, block.data());
 }

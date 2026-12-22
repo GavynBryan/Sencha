@@ -65,7 +65,7 @@ void BufferlessPass::Draw(const FrameContext& frame, const VkViewport& viewport,
     vkCmdBindPipeline(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Pipeline.Get(0));
     vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
-    ShaderPair.Push(frame.Cmd, push);
+    ShaderPair.PushBytes(frame.Cmd, push);
     vkCmdDraw(frame.Cmd, Config.VertexCount, 1, 0, 0);
 }
 

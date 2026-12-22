@@ -3490,5 +3490,6 @@ A pass that draws through one vertex and fragment shader sets them up in one pla
 and `Build`, which makes a pipeline from a pass's state and attachment formats. `BufferlessPass`, `ParticlePass`,
 `ParticleMeshPass`, `LinkedViewSurfacePass`, `UiDrawPass` and `ImmediateBytePipeline` hold one in place of their own
 shader, layout and service members. `ImmediatePipelineConfig` names its shaders with one `Name` and takes them as spans,
-losing `VertexWordCount`, `VertexName`, `FragmentWordCount` and `FragmentName`. No save, scene, wire or cooked format
-changes.
+losing `VertexWordCount`, `VertexName`, `FragmentWordCount` and `FragmentName`. `UiDrawPass` keys its pipelines by
+`AttachmentFormatKey`, and `ImmediateBytePipeline` holds the names of its two pipelines. No save, scene, wire or
+cooked format changes.

@@ -19,7 +19,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
-#include <span>
 
 static_assert(offsetof(ParticleMeshPushConstants, Eye) == 64);
 static_assert(offsetof(ParticleMeshPushConstants, AmbientSky) == 80);
@@ -67,7 +66,8 @@ void ParticleMeshPass::Setup(const RendererServices& services)
     if (Buffers == nullptr || Scratch == nullptr)
     {
         if (log != nullptr)
-            log->Error("Particle mesh pass setup skipped: a backend service is missing; no mesh particles will draw");
+            log->Error("Particle mesh pass setup skipped: no {} service; no mesh particles will draw",
+                       Buffers == nullptr ? "buffer" : "frame scratch");
         return;
     }
 
@@ -83,13 +83,8 @@ void ParticleMeshPass::Setup(const RendererServices& services)
 
 bool ParticleMeshPass::EnsurePipeline(const FrameContext& frame)
 {
-    if (!ShaderPair.IsReady() || frame.TargetFormat == VK_FORMAT_UNDEFINED
-        || frame.DepthFormat == VK_FORMAT_UNDEFINED)
-        return false;
-
-    return Pipeline.Ensure(frame.AttachmentFormats(), [&](std::size_t) {
-        return ShaderPair.Build(MeshParticlePipelineState(), frame.AttachmentFormats());
-    });
+    return ShaderPair.EnsureVariants(Pipeline, frame.AttachmentFormats(),
+                                     [](std::size_t) { return MeshParticlePipelineState(); });
 }
 
 ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const CameraRenderData& camera,
@@ -133,7 +128,7 @@ ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const C
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
     vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ShaderPair.GetLayout(), 1, 1, &bindless, 0,
                             nullptr);
-    ShaderPair.Push(frame.Cmd, std::as_bytes(std::span(&push, 1)));
+    ShaderPair.Push(frame.Cmd, push);
     // Binding 1 is the instance stream; the submitter binds each mesh at binding 0.
     vkCmdBindVertexBuffers(frame.Cmd, 1, 1, &instances, &offset);
     Submitter.Invalidate();
