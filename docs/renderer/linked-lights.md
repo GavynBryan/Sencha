@@ -26,14 +26,10 @@ aperture at the distance its light has travelled. The mapping is rigid and unit 
 so range, cone and falloff cover the whole path. An image is render-domain data in a
 view's light set. It is not an entity and no system can query it.
 
-**An image casts no shadow.** Nothing on either side blocks it: a body in front of the
-opening, or a wall between the light and the near aperture, lets its light through.
-What the cook bakes through an authored link is blocked on both sides. Until images
-take shadows, keep a live light from standing behind a wall that faces an aperture
-within its range, or give it `Direct` contribution and an authored link. That removes
-the leak only for receivers with a lightmap, which take the baked light and skip the
-image; movers and receivers the cook did not chart still get the unshadowed image
-([Baked lights](#baked-lights)).
+An image of a light that casts shadows casts them too ([Shadows](#shadows)): a crate in
+front of the opening and one past it both stand in its light, and a wall between the light
+and the near aperture keeps it in. An image of a light that casts none passes through
+everything on both sides, as the light itself does.
 
 ## Where it lives
 
@@ -46,6 +42,11 @@ image; movers and receivers the cook did not chart still get the unshadowed imag
 | `CarryLightThroughLink`, `LightImageSelection` | `render/LightImageSelection.h` | one light carried one way; which images each view draws |
 | `GpuLightImage`, `MakeGpuLightImage`, `LightImageReaches` | `render/LightGpuTypes.h` | the record the shader reads, and the CPU twin of its test |
 | `RenderLightSet::LightImages` | `render/RenderLight.h` | a view's images, beside its ordinary lights |
+| `LightShadowSettingsOf`, `WithoutSteepLight`, `MakeLightImageShadowRequest` | `render/LightImageShadow.h` | which lights want it, the one view an image's shadow is drawn from, and how wide that view may open |
+| `LightPassage` | `render/LightPassage.h` | the way a carried light takes: the mapping and the planes in front of each opening, in their own rooms |
+| `LightImageCasterFilter` | `render/LightImageCasters.h` | what blocks an image, in which room, cut where |
+| `ViewShadowRequests::LightImages`, `FinishFrame` | `render/ViewShadowRequests.h` | which images ask for a shadow in the frame, and the report of those that go without |
+| `ShadowResidency::UpdateLightImages` | `render/ShadowResidency.h`, `src/render/ShadowResidencyLightImages.cpp` | their tiles, after every other light's |
 | `LightImageReaches`, the second light loop | `light_reach.glsli`, `mesh_forward.frag.glsl`, `mesh_debug_view.frag.glsl` | the fragment test and shading |
 | `LightImageVariantOf`, the light image families | `render/pass/MeshForwardPass.h` | which shader variant a view draws with ([Cost](#cost)) |
 
@@ -100,6 +101,74 @@ play was never cooked, so its images are never flagged and light every receiver.
 link is follows from its entity's persistent id (`HasAuthoredPersistentId`); the
 `LinkId` does not say. Removing an authored link leaves its baked light behind.
 
+## Shadows
+
+All the light an image gives passes through the far aperture, so one perspective view from
+where the light is carried to, through that rectangle, holds everything the image can
+light. Every image has that one view, whether its light is a point or a spot light, and the
+view takes one tile of the spot shadow atlas. `GpuLightImage::Light.ShadowIndex` names the
+tile's slot record, and the image loop samples it with the spot lights' own filter
+(`ResolveLightImageShadowVisibility` in `lighting.glsli`).
+
+The view is off centre: it looks along the far aperture's normal, and its window is the
+rectangle as the light sees it, wider by a rim so that the filter and the receiver's offset
+find depths past the rectangle's edge and no bright line runs along it. The rim follows the
+light's softness and bias scale and the steepness of its light (`WidenedByFilterRim`): about 6%
+with the defaults, straight on. A spot light's cone is not considered: what it does not light
+is dark already.
+
+A receiver is offset along its normal by as many texels as the filter reaches to a side,
+2.5 at a softness of one, so that a lit face the light grazes does not read its own depth.
+The texels are measured at the surface's own depth along the view, not at the light's range
+as for an ordinary spot light: through a near, wide aperture a texel at the end of the range
+may be half a metre across.
+
+A face turned from the light is in the shadow of the solid it belongs to, but the diffuse
+wrap still lights it a little, and the offset carries its samples past the solid's edge,
+where the map's texels read as slanting stripes. So an image's shadow also fades out over
+the three degrees behind the light's horizon (`LightImageFacingShare`). An ordinary spot
+light has no such fade, and its larger offset lets more light onto such a face.
+
+### What blocks an image
+
+Casters are taken from the frame's one caster set and drawn in the lit room's coordinates
+(`LightImageCasterFilter`):
+
+- those in the light's room that stand in front of the near aperture, carried through the
+  mapping;
+- those in the lit room that stand in front of the far aperture.
+
+A caster that reaches behind its room's aperture is cut at the aperture's plane by the
+shadow pass's clipped pipelines, the ones that cut the halves of a mesh straddling a link,
+and is drawn double sided, since light comes in through the cut.
+
+The plane stands in front of the aperture by the half thickness of the slab a wall is cut
+at (`MakeOpeningCut`: one millimetre and what positions round to there). A wall an
+aperture lies on therefore never shadows its own opening, whether the opening is cut out
+of the level or the wall is solid behind it, and a wall within a millimetre of the plane
+counts as on it. If the clipped pipelines do not build, images draw without shadows: drawn
+uncut, such a wall would black out its opening.
+
+An item holds one clip plane. The half of a mesh straddling one link that also reaches
+behind the aperture of another is cut at the second only, for that light's shadow
+([deferred.md](../deferred.md), "A caster cut by two links at once").
+
+### When it is drawn again
+
+An image's slot follows the light's `shadow_update`. `OnChange` draws again when the light
+or either end of the link moves or changes size, and when a caster moves in either room:
+the bounds of what moved are tested against the view carried back into the light's room
+and against the view itself. `Static` ignores casters but not the link, since its map is of
+one placing of it. An image no view draws any more gives up its slot that frame: its light
+out of reach, the link gone, waiting or no longer carrying light, or either zone out of
+sight.
+
+The slot's key is the light's entity with a scope hashed from the link, the side and the
+kind of light (`ShadowSlotKeyOf`), so one light carried by two links, or both ways through
+one, holds a tile for each.
+
+Who gets a tile when there are too few is in [shadows.md](shadows.md#lights-carried-through-links).
+
 ## Choosing
 
 A candidate is an image whose far zone the view draws and whose lit space meets the
@@ -112,7 +181,12 @@ view's frustum. `LightImageSelection::Select` ranks a view's candidates by:
 5. `LinkId`, then the side and the light's key.
 
 The last step tells any two candidates apart, so the choice does not depend on the order they
-were found in. A view is told apart from frame to frame by its `LinkedViewPath`. Neither
+were found in.
+
+The frame's few shadow tiles go by another measure, over the images the views draw: the light's
+`LightImportanceScore` times the share of the view the image lights (`Ranked::ShadowScore`), so a strong
+light that lights a sliver of the view gives its tile to a weaker one that lights the screen. An image drawn by
+two views counts at its best, and a tie is told apart by the slot key. Which images are packed is not changed by it. A view is told apart from frame to frame by its `LinkedViewPath`. Neither
 the depth nor the distance of a view changes how its images are drawn.
 
 ## Limits
@@ -120,6 +194,22 @@ the depth nor the distance of a view changes how its images are drawn.
 | Limit | Default | Set by | Past it |
 |---|---|---|---|
 | Light images per view | 8, `kMaxLightImages` | `render.light_images.max`, live, 0 to 8 | the lowest ranked are not drawn; counted in `light_images_dropped_count`, logged once when a run of frames with drops starts and once when it ends |
+| Shadowed light images per frame, over all its views | 2, `kDefaultShadowedLightImages` | `render.light_images.max_shadowed`, live, 0 to 8 | the images whose missing shadow would spoil least of the view ("Choosing") draw unshadowed, so what a wall before their aperture should keep dark is lit; counted in `light_image_shadows_denied_count`, logged once at each end of a run of frames with any |
+| Slope of a shadowed image's light | 8 metres aside for each metre from the aperture's plane, about 83 degrees from its normal, `kSteepestShadowedImageSlope` | fixed | steeper light is not carried: the lit patch ends there in a straight edge. An image with none shallower is not drawn |
+| Casters nearest a carried light | a tenth of its distance to the near aperture, at least 2 cm and at most the light's ordinary near plane | fixed | a caster nearer the light than that is not in the map, and casts nothing |
+| Rim around a shadowed image's window | an eighth of the smallest tile to each side | fixed | with a softness or bias scale well above the defaults, or light near the steepest carried, the filter reads past the map at the lit patch's edge, and a shadow there ends in a thin bright line |
+
+The nearer a light stands to its aperture, the wider its view opens and the fewer texels any
+part of it gets; hence the limit on slope. It is met only by a light nearer the aperture's
+plane than an eighth of its distance along the plane to the aperture's farthest edge: 19 cm
+from the middle of an opening 3 m wide. What such an image loses is the light that would
+leave within 7 degrees of the wall. It loses it whether or not it holds a tile that frame, so
+the patch does not change size as tiles come and go. With `render.light_images.max_shadowed` at 0 no image
+asks for a shadow and none is narrowed.
+
+Two images keep their places against a third until it matters a quarter more than one of
+them (`ShadowResidency::kHolderScoreMultiplier`), so the shadows of lights that matter
+alike do not flicker. Images that tie are told apart by their slot keys.
 
 At 0, as when no active link carries live light, the gather and the selection do not run,
 and nothing is counted or logged.
@@ -135,8 +225,13 @@ keep theirs guaranteed
 
 `light_image_candidates_count`, `light_images_packed_count` and
 `light_images_dropped_count`, summed over the frame's views, so a light two views see
-through a link counts twice. CPU time is in `Extract/LinkedViews`. The `light_complexity`
-debug view counts images with lights.
+through a link counts twice. `light_image_shadows_count` and
+`light_image_shadows_denied_count` count an image once however many views draw it: those
+drawn with a shadow, and those whose light casts one that were drawn without. Their tiles
+are in `shadow_tile_bytes` and the atlas tile counts, and their views in the shadow pass's.
+
+CPU time is in `Extract/LinkedViews`. The `light_complexity` debug view counts images with
+lights, and the shadow views show their maps.
 
 ## Cost
 
@@ -221,6 +316,11 @@ pass:
   images whose lit space it is nowhere near, because an image is not yet culled per object
   ([deferred.md](../deferred.md), "Cheaper light images").
 - *Upload.* 112 bytes per drawn image in the view's block.
+- *Shadows.* Only for a light that casts them, at most `render.light_images.max_shadowed` a
+  frame: one depth view when the map is drawn again, over the casters of both rooms inside
+  it, after two bounds tests for each caster of the frame. Each fragment in an image's light
+  takes the nine samples a spot light's filter takes. While an image holds a tile by
+  `OnChange` the frame compares its casters with the last frame's, as for any such light.
 
 The selection keeps a view's work bounded by the cap however many links carry light. The
 gather is not bounded: it grows with the lights near the opted-in links.

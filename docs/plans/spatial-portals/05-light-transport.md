@@ -4,8 +4,8 @@ Status: execution specification, revision 3 (2026-12-16). Owns Stages 12 and 13.
 Independent of the rigid-body stages. Stage 12 is on `main`
 (`docs/renderer/baked-lighting.md`, "Light through links"); section 3 is kept as its
 specification. Stage 13's first slice, unshadowed light images (4.1 to 4.3), is built
-(`docs/renderer/linked-lights.md`). Shadowed images (4.4) and their tests are next.
-Until then an image passes through blockers on both sides of its link.
+(`docs/renderer/linked-lights.md`), and so are shadowed images (4.4), drawn from one view
+each in place of the cube this plan first gave a point light.
 
 Light from one side of a static link reaches the other side through the aperture and
 nowhere else. This extends the existing bake kernels, light extraction and shadow
@@ -162,7 +162,7 @@ therefore small and stated:
 | Limit | Default | Past it |
 |---|---|---|
 | Transmitted light images per view | 8 | lowest ranked dropped, counted |
-| Shadowed transmitted images per view | 2 | the rest draw unshadowed, counted |
+| Shadowed transmitted images per frame, over all its views | 2 | the rest draw unshadowed, counted |
 
 Images never consume ordinary forward-light slots. Record both limits in
 `docs/renderer/constraints.md`, with the view block's new asserted size.
@@ -185,14 +185,19 @@ zero-image cost before and after.
 
 ### 4.4 Shadows
 
-Unshadowed images land first. v1.0 needs shadowed ones.
+Unshadowed images landed first. Shadowed ones are built (`docs/renderer/linked-lights.md`, "Shadows").
 
 A transmitted shadow view is drawn from the virtual light in destination coordinates.
 Its casters are destination casters between receiver and aperture, plus source casters
 carried through the mapping, plus straddling entities' clipped halves from `04`.
 
-- A spot image requests one view. A point image follows the cube model and may request
-  all six faces at first; face culling is a measured follow-up.
+- Every image requests one view, whether its light is a point or a spot light: an off-centre
+  perspective from the virtual light through the destination aperture's rectangle, in one tile
+  of the spot atlas. This revision first had a point image follow the cube model and request
+  up to six faces. It need not. All light an image gives passes through that rectangle, so the
+  one view holds everything it can light, for a sixth of the views, out of eight slots rather
+  than four, with the whole tile spent on what is lit. It costs a limit on how near the aperture
+  a light may stand before its steepest light is left out.
 - The request goes through `ShadowResidency` with the existing atlas, budgets and
   denial counters. No private atlas.
 - The slot key is the light's `RenderEntityKey` with `Scope` set from the `LinkId` and
@@ -202,6 +207,8 @@ carried through the mapping, plus straddling entities' clipped halves from `04`.
 
 The one-view-per-frame minimum for invalidated shadows is shared with ordinary lights.
 Transmitted requests must not starve them: ordinary requests rank first under pressure.
+The arbiter serves ordinary requests as if there were no transmitted ones and gives those
+what is left, so they cannot (`docs/renderer/shadows.md`, "Lights carried through links").
 
 ### 4.5 Tests
 

@@ -3451,3 +3451,18 @@ middle is 3 dB quieter on each side than it was. No save, scene, wire or cooked 
 sounds the least important play unheard, and a full `StealOldest` bus gives up the oldest of its least important sounds.
 `RepeatedFailureLog` can wait for several quiet periods before it calls an episode over.
 No save, scene, wire or cooked format changes.
+
+## v167
+
+A light carried through a link casts its shadow. `render/LightImageShadow.h`, `render/LightImageCasters.h` and
+`render/LightPassage.h` are new. `SpotShadowRequest` and `SpotShadowViewJob` gain `CarriedThrough`, a `LightPassage`, `ShadowFrameStats` gains `LightImages`, `RenderViewFrame` gains
+`LightImageShadowRequests`, and `LightImageCandidate` gains `Shadow`. `ShadowResidency::Update` takes the images' requests last,
+and `LightImageGrants` is new; `ViewShadowRequests` gains `LightImages` and `FinishFrame`. `CarryLightThroughLink`,
+`LightImageExtraction::Gather` and `LightImageSelection::Select` take what shadows need, by default none.
+`ShadowDepthPass`, `DefaultRenderPipeline` and `RenderStats` gain members, the last two counters.
+`MakeVulkanOffCentrePerspective` is new. `ShadowAtlasAllocator::Reallocate` is new, and
+`LinkedViewExtractInputs::MaxShadowedLightImages` a member. `LightGpuTypes.h` gains `LightShadowNearPlane`,
+`ShadowFilterTexels` and `SpotShadowFilterReach`, and `GpuLightImage` four accessors, without a change of layout;
+`LightSelection.h` gains `CastsLiveShadows`. `ShadowResidency` names its live spot slots `LiveSpotSlotCount`, and
+`ViewShadowRequests::Merge` takes the cap on shadowed images. The shader header
+`lighting.glsli` changed: it gains the shadow of a light image. No save or wire format changes.
