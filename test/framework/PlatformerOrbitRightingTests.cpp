@@ -184,8 +184,8 @@ namespace
         {
             World& world = Entities();
             FollowRelocations(Orbit, world, Body);
-            const SpringArmEnd end = Boom.Extend(PhysicsQueries(Nothing), ActiveLinksOf(world), nullptr,
-                                                 OrbitReach(world, Orbit, Righting, Body, Camera, Clock(alpha)), kDt);
+            const SpringArmEnd end = Arm.Extend(PhysicsQueries(EmptyPhysics), ActiveLinksOf(world), nullptr,
+                                                OrbitReach(world, Orbit, Righting, Body, Camera, Clock(alpha)), kDt);
             ClearFrameRelocations(world);
             return Transform3f{ end.Position, end.Rotation, Vec3d::One() };
         }
@@ -232,8 +232,8 @@ namespace
         EntityId Camera;
         OrbitCameraState Orbit;
         OrbitRighting Righting;
-        SpringArm Boom;
-        PhysicsWorld Nothing; // for the boom to stop at
+        SpringArm Arm;
+        PhysicsWorld EmptyPhysics;
         Vec3d Velocity;
         std::uint64_t Ticks = 0;
     };
@@ -274,7 +274,7 @@ namespace
             SetRightingSeconds(rightingSeconds);
             SetLocalControlSubject(Entities(), Body);
             Entities().AddResource<OrbitCameraState>(Orbit);
-            System.Physics = &Nothing;
+            System.Physics = &EmptyPhysics;
         }
 
         // A frame `alpha` into the last tick, the camera's own transform; the frame's record ends with it.

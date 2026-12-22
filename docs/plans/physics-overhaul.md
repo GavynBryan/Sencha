@@ -770,10 +770,12 @@ The arm finds a place. It has no weight and moves nothing.
 | In | Out |
 |---|---|
 | Origin, direction and length | Where the end is and how it is turned, in the space it lies in |
-| What is swept: a point, a sphere or a body's shape | The length it has now |
-| A collision filter, and what to ignore | What it hit |
-| Which apertures it enters (`LinkEntry`) | The link it passed, with its mapping (`LinkPassage`) |
+| What is swept: a sphere or a body's shape | The length it has now |
+| A collision filter, and what to ignore | The link it passed, with its mapping (`LinkPassage`) |
+| Which apertures it enters (`LinkEntry`) | |
 | The seconds since the last answer | |
+
+It does not say what stopped it, and holds no bare point: nothing asks for either yet.
 
 - It shortens at once when something is in the way and lengthens again smoothly. Only the length is smoothed. A place
   smoothed in space would cut across the world when the arm starts or stops passing a link.

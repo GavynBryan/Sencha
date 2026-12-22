@@ -96,8 +96,8 @@ struct OrbitRighting
 struct OrbitCameraSystem
 {
     Logger* Log = nullptr;
-    // What the boom stops at, and the fluid the camera stays out of until the body is under. Without it nothing
-    // is placed.
+    // What the boom stops at, and the fluid the camera stays out of until the body is under. Null, there is
+    // no camera.
     const PhysicsWorld* Physics = nullptr;
     const LocalCollisionSets* LocalCollision = nullptr;
 
@@ -107,5 +107,5 @@ private:
     EntityId Body;
     EntityId Camera;
     OrbitRighting Righting;
-    SpringArm Boom;
+    SpringArm Arm;
 };

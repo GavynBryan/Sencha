@@ -11,6 +11,7 @@
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <movement/SteerAlong.h>
+#include <physics/CharacterMover.h>
 #include <physics/PhysicsWorld.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
@@ -96,11 +97,14 @@ TEST(PlatformerOrbitCamera, ABoomStopsShortOfAWallAndNotAtACharacter)
     wall.Layer = CollisionLayer::Static;
     ASSERT_TRUE(physics.AddBody(wall).IsValid());
     const Vec3d pivot(0.0f, 1.0f, 0.0f);
-    const SpringArmReach boom = BoomReach(OrbitBoom(pivot, { 0.0f, 0.0f }), 6.0f, pivot);
-    const SpringArmEnd eye = SpringArm{}.Extend(PhysicsQueries(physics), {}, nullptr, boom, 0.0f);
-    EXPECT_LT(eye.Position.Z, 2.95f) << "clear of the wall's face at 3";
-    EXPECT_GT(eye.Position.Z, 2.5f);
-    EXPECT_FALSE(boom.Filter.IncludeCharacters);
+    const CharacterMover bystander(physics, CharacterMoverConfig{}, Vec3d(0.0f, 1.0f, 1.5f));
+    const auto eyeOf = [&](const SpringArmReach& reach) {
+        return SpringArm{}.Extend(PhysicsQueries(physics), {}, nullptr, reach, 0.0f).Position;
+    };
+    SpringArmReach reach = BoomReach(OrbitBoom(pivot, { 0.0f, 0.0f }), 6.0f, pivot);
+    EXPECT_NEAR(eyeOf(reach).Z, 2.8f, 1e-2f) << "the ball's radius off the wall's face at 3";
+    reach.Filter.IncludeCharacters = true;
+    EXPECT_LT(eyeOf(reach).Z, 1.5f) << "the bystander is there to be met";
 }
 
 TEST(PlatformerOrbitCamera, ABoomReachingBackThroughAnApertureStandsTheCameraOnItsFarSide)
