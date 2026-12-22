@@ -1,3 +1,5 @@
+#include "../support/ReadBytes.h"
+
 #include <gtest/gtest.h>
 
 #include "document/DocumentCook.h"
@@ -21,7 +23,6 @@
 #include <core/json/JsonStringify.h>
 #include <math/HalfFloat.h>
 #include <core/logging/LoggingProvider.h>
-#include <core/serialization/BinaryReader.h>
 #include <render/IrradianceVolumeComponent.h>
 #include <render/PointLightComponent.h>
 #include <world/scene/SmapFormat.h>
@@ -459,11 +460,8 @@ double ProbeC0Sum(const std::filesystem::path& cookedScenePath)
     probePath.resize(probePath.size() - cookedSuffix.size());
     probePath += "/probes.sprobe";
 
-    std::ifstream stream(probePath, std::ios::binary);
-    EXPECT_TRUE(stream.is_open()) << probePath;
-    BinaryReader reader(stream);
     ProbeVolumeFile file;
-    EXPECT_TRUE(ReadProbeVolumeFile(reader, file));
+    EXPECT_TRUE(DecodeProbeVolumeFile(ReadBytes(probePath), file, nullptr)) << probePath;
     EXPECT_FALSE(file.Volumes.empty());
 
     double sum = 0.0;
@@ -1093,15 +1091,6 @@ std::filesystem::path BesideScene(const std::filesystem::path& cookedScenePath, 
     std::string path = cookedScenePath.generic_string();
     path.resize(path.size() - std::string_view(".smap").size());
     return std::filesystem::path(path) / file;
-}
-
-std::vector<std::byte> ReadBytes(const std::filesystem::path& path)
-{
-    std::ifstream file(path, std::ios::binary);
-    const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    std::vector<std::byte> bytes(text.size());
-    std::memcpy(bytes.data(), text.data(), text.size());
-    return bytes;
 }
 
 // Sum of the decoded red channel over the zone's lightmap atlas.

@@ -20,7 +20,7 @@ struct DocumentCookPaths
 {
     std::string           Stem; // directory-qualified publication stem (no extension)
     std::filesystem::path CookedDir;
-    std::filesystem::path Scene; // the .smap, which carries dependencies and collision
+    std::filesystem::path Scene; // the .smap
     std::filesystem::path Receipt;
     std::filesystem::path Index;
 };

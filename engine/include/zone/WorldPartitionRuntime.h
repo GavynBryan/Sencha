@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -24,8 +23,9 @@ class RuntimeWorld;
 struct ZoneSceneRecipe
 {
     std::string AssetPath; // asset://... of the cooked .smap
-    AssetSystem* Assets = nullptr;
-    SceneCache* Scenes = nullptr;
+    AssetSystem& Assets;
+    SceneCache& Scenes;
+    AssetPreloader& Preloader;
     AsyncZoneLoader::SceneStageFn StageExtra;
     AsyncZoneLoader::SceneFinalizeFn Finalize;
 };
@@ -38,7 +38,6 @@ struct ZoneLoadRecipe
     std::optional<ZoneSceneRecipe> Scene;
     AsyncZoneLoader::BuildFn      Build;
     AsyncZoneLoader::FinalizeFn   Finalize;
-    std::shared_ptr<AssetPreload> Preload;
     ZoneStateScope                StateScope;
 };
 

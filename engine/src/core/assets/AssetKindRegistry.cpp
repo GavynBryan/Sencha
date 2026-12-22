@@ -81,36 +81,8 @@ std::span<const AssetKindRegistration> AssetKindRegistry::Entries() const
 
 AssetKindRegistration MakeBuiltinAssetKind(AssetType type)
 {
-    const auto make = [type](std::string_view name,
-                             std::initializer_list<std::string_view> extensions)
-    {
-        AssetKindRegistration registration;
-        registration.Type = type;
-        registration.Name = name;
-        for (std::string_view extension : extensions)
-            registration.RuntimeExtensions.emplace_back(extension);
-        return registration;
-    };
-
-    // Source formats (.png, .gltf, ...) are deliberately absent: they reach the
-    // registry through import-on-demand, registered under their virtual path
-    // against the cooked artifact (docs/assets/pipeline.md, Decision B).
-    switch (type)
-    {
-    case AssetType::StaticMesh:    return make("StaticMesh", {".smesh"});
-    case AssetType::SkinnedMesh:   return make("SkinnedMesh", {".skmesh"});
-    case AssetType::Material:      return make("Material", {".smat"});
-    case AssetType::Texture:       return make("Texture", {".stex"});
-    case AssetType::Scene:         return make("Scene", {".smap"});
-    case AssetType::Audio:         return make("Audio", {".sclip", ".soggclip"});
-    case AssetType::CompressedAudio: return make("CompressedAudio", {".sogg"});
-    case AssetType::Skeleton:      return make("Skeleton", {".sskel"});
-    case AssetType::AnimationClip: return make("AnimationClip", {".sanim"});
-    case AssetType::Data:          return make("Data", {".sdata"});
-    case AssetType::UiPackage:     return make("UiPackage", {".sui"});
-    case AssetType::Font:          return make("Font", {".sfont"});
-    default:                       return {};
-    }
+    const AssetKindRegistration* kind = BuiltinAssetKindRegistry().Find(type);
+    return kind != nullptr ? *kind : AssetKindRegistration{};
 }
 
 const AssetKindRegistry& BuiltinAssetKindRegistry()
@@ -118,30 +90,36 @@ const AssetKindRegistry& BuiltinAssetKindRegistry()
     static const AssetKindRegistry kinds = []
     {
         AssetKindRegistry built;
-        for (AssetType type : BuiltinAssetKinds())
-            (void)built.Register(MakeBuiltinAssetKind(type));
+        const auto add = [&built](AssetType type, std::string name, std::vector<std::string> extensions)
+        {
+            AssetKindRegistration kind;
+            kind.Type = type;
+            kind.Name = std::move(name);
+            kind.RuntimeExtensions = std::move(extensions);
+            (void)built.Register(std::move(kind));
+        };
+        // Source formats (.png, .gltf, ...) are deliberately absent: they reach the
+        // registry through import-on-demand, registered under their virtual path
+        // against the cooked artifact (docs/assets/pipeline.md, Decision B).
+        add(AssetType::StaticMesh, "StaticMesh", { ".smesh" });
+        add(AssetType::SkinnedMesh, "SkinnedMesh", { ".skmesh" });
+        add(AssetType::Material, "Material", { ".smat" });
+        add(AssetType::Texture, "Texture", { ".stex" });
+        add(AssetType::Scene, "Scene", { ".smap" });
+        add(AssetType::Audio, "Audio", { ".sclip", ".soggclip" });
+        add(AssetType::CompressedAudio, "CompressedAudio", { ".sogg" });
+        add(AssetType::Skeleton, "Skeleton", { ".sskel" });
+        add(AssetType::AnimationClip, "AnimationClip", { ".sanim" });
+        add(AssetType::Data, "Data", { ".sdata" });
+        // Fonts before packages: a package's staging declares the faces it needs
+        // as dependencies, and registration order is what the preloader walks.
+        add(AssetType::Font, "Font", { ".sfont" });
+        add(AssetType::UiPackage, "UiPackage", { ".sui" });
+        // Zone sidecars: read by the zone that names them, never held resident as assets.
+        add(AssetType::Collision, "Collision", { ".scol" });
+        add(AssetType::ProbeVolume, "ProbeVolume", { ".sprobe" });
+        add(AssetType::Navigation, "Navigation", { ".snav" });
         return built;
     }();
     return kinds;
-}
-
-std::span<const AssetType> BuiltinAssetKinds()
-{
-    static constexpr AssetType kKinds[] = {
-        AssetType::StaticMesh,
-        AssetType::SkinnedMesh,
-        AssetType::Material,
-        AssetType::Texture,
-        AssetType::Scene,
-        AssetType::Audio,
-        AssetType::CompressedAudio,
-        AssetType::Skeleton,
-        AssetType::AnimationClip,
-        AssetType::Data,
-        // Fonts before packages: a package's staging declares the faces it needs
-        // as dependencies, and registration order is what the preloader walks.
-        AssetType::Font,
-        AssetType::UiPackage,
-    };
-    return kKinds;
 }

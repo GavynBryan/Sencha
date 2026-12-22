@@ -22,6 +22,8 @@
 #include <world/serialization/SceneSerializer.h>
 #include <world/transform/TransformComponents.h>
 
+#include "../support/ReadBytes.h"
+
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -96,7 +98,7 @@ TEST_F(CompiledViewLookupTest, ACookedSceneLoadsIntoAnEditorRegistry)
 
     SmapContents contents;
     SmapError readError;
-    ASSERT_TRUE(ReadSmapFile(cooked.CookedScenePath, EditorSceneSerializers(), contents, &readError))
+    ASSERT_TRUE(ReadSmap(ReadBytes(cooked.CookedScenePath), EditorSceneSerializers(), contents, &readError))
         << readError.Message;
     Registry registry;
     InitializeSceneRegistry(registry, assets.Assets.Stores());

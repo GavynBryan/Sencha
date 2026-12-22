@@ -150,7 +150,7 @@ AssetId CookedDependencyId(const AssetRef& ref,
 bool WriteCookedScene(
     const JsonValue& cookedScene,
     std::span<const std::string> extraRefs,
-    const std::optional<SmapCollision>& collision,
+    const SmapSidecars& sidecars,
     const PresentationSettingsLayer& presentation,
     const ComponentSerializerRegistry& serializers,
     const std::function<std::filesystem::path(std::string_view)>& physicalPathFor,
@@ -203,7 +203,7 @@ bool WriteCookedScene(
     if (!CompileSceneEntities(cookedScene, serializers, contents, error))
         return false;
 
-    contents.Collision = collision;
+    contents.Sidecars = sidecars;
     contents.Presentation = presentation;
 
     std::vector<std::byte> bytes;

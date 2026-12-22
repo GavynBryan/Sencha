@@ -18,10 +18,10 @@ struct TriangleSource;
 // CollisionShapeCache
 //
 // Owns the collision mesh shapes (Jolt mesh shapes) behind a PIMPL, keyed by an
-// engine-typed CollisionShapeHandle: cooked ones the collision-shape asset loader
-// fills it with, and ones built at run time. PhysicsWorld::AddBody resolves a
+// engine-typed CollisionShapeHandle: ones restored from a zone's cooked collision
+// (physics/ZoneCollision.h), and ones built at run time. PhysicsWorld::AddBody resolves a
 // body's handle through it when creating a static body. Backend-free in this
-// header, so Collider and the loader registration stay Jolt-free.
+// header, so Collider stays Jolt-free.
 //
 // One cache shared across zones (collision shapes are content): held alongside
 // the shared PhysicsWorld by PhysicsStepSystem.
@@ -37,8 +37,8 @@ public:
     CollisionShapeCache(const CollisionShapeCache&) = delete;
     CollisionShapeCache& operator=(const CollisionShapeCache&) = delete;
 
-    // Restore a shape from a pre-baked blob (the cooked path). Returns an invalid
-    // handle if the blob is malformed. `surfaceKinds` is what the surface indices it was baked with mean.
+    // Restore a shape from the bytes a .scol holds (physics/CollisionFile.h), or return an invalid
+    // handle. `surfaceKinds` is what the surface indices it was baked with mean.
     [[nodiscard]] CollisionShapeHandle LoadBlob(std::span<const std::byte> blob,
                                                 std::span<const GameplayTagId> surfaceKinds = {});
 

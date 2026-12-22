@@ -84,6 +84,7 @@ struct AsyncDrainBudget
 //   - AsyncTaskQueue(0) is deterministic test mode; PumpWork is illegal when
 //     worker threads exist.
 //   - destruction joins workers and drops unstarted or undrained work.
+//   - what a cancelled task captured is released on the owner thread.
 //=============================================================================
 class AsyncTaskQueue
 {

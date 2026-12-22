@@ -42,10 +42,10 @@ and they would have to be re-baked into every rebuilt tile.
    world-anchored grid, checks that the zone's `NavLink` anchors reach walkable
    space, and returns the `NavigationFile` with `CookDiagnostic` records naming
    the link or settings at fault. The document cook's `navigation` step encodes
-   it to `<scene stem>/navigation.snav`; any error fails the cook. Identical
-   input gives identical bytes.
-4. **Load.** `LoadedLevel` reads and decodes the file on the task thread beside the
-   scene parse and calls `AttachZoneNavigation` while the zone is still hidden.
+   it to `<scene stem>/navigation.snav`, which the cooked scene names by asset
+   reference; any error fails the cook. Identical input gives identical bytes.
+4. **Load.** `StageSidecars` reads and decodes the file the scene names, on the task
+   thread that parsed the scene, and `LoadedLevel` calls `AttachZoneNavigation` while the zone is still hidden.
    That builds a `ZoneNavigation` -- a Detour mesh per profile, the link table, and
    link state -- and registers it as a zone resource, so it dies with the zone.
    Names bind to gameplay tags there; an unregistered traversal, area, or profile

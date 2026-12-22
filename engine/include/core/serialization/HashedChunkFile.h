@@ -44,7 +44,7 @@ struct HashedChunkFileFormat
 {
     std::uint32_t Magic = 0;
     std::uint32_t OldestVersion = 0;
-    std::uint32_t Version = 0;
+    std::uint32_t NewestVersion = 0;
     std::uint32_t HashChunk = 0;
     // "navigation file": names the file in every error.
     std::string_view Subject;
@@ -60,9 +60,8 @@ enum class HashedChunkFileRead : std::uint8_t
     Newer,
 };
 
-// Calls `read` for each chunk before the hash; it reads what it knows of the
-// payload, and whatever it leaves is skipped. Fails on a wrong magic or version,
-// truncation, a hash that disagrees, or anything after the hash.
+// Once the whole file agrees with its hash, calls `read` for each chunk with a reader over
+// that chunk's payload alone; what `read` leaves unread is skipped.
 [[nodiscard]] HashedChunkFileRead ReadHashedChunkFile(std::span<const std::byte> bytes, const HashedChunkFileFormat& format,
                                        const std::function<bool(const ChunkHeader&, BinaryReader&)>& read,
                                        std::string* error);

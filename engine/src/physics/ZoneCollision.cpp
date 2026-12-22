@@ -1,18 +1,18 @@
-#include <physics/ZoneCollisionLoader.h>
+#include <physics/ZoneCollision.h>
 
-#include <core/io/FileBytes.h>
 #include <core/logging/Logger.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-
-#include <cstddef>
-#include <vector>
 
 #include <ecs/ArchetypeSignature.h>
 #include <ecs/World.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <physics/CollisionShapeCache.h>
 #include <physics/components/Collider.h>
+#include <world/scene/SmapFormat.h>
 #include <world/transform/TransformComponents.h>
+
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -31,33 +31,31 @@ std::vector<GameplayTagId> TagsOf(const std::vector<std::string>& surfaces, cons
 }
 } // namespace
 
-bool LoadZoneCollision(
-    World& world,
-    CollisionShapeCache& cache,
-    const std::optional<SmapCollision>& collision,
-    const std::string& cookedRoot,
-    Logger& log,
-    StoragePartitionId partition)
+CollisionShapeLease::~CollisionShapeLease()
 {
-    std::vector<std::byte> bytes;
-    if (!collision.has_value() || !ReadFileBytes(cookedRoot + "/" + collision->BlobPath, bytes) || bytes.empty())
-        return false;
-    const CollisionShapeHandle shape = cache.LoadBlob(bytes, TagsOf(collision->Surfaces, world, log));
-    if (!shape.IsValid())
+    if (Cache != nullptr)
+        Cache->Release(Shape);
+}
+
+ZoneCollision AttachZoneCollision(World& world, CollisionShapeCache& cache, const SmapCollision& placed,
+                                  std::span<const std::byte> shape, Logger& log, StoragePartitionId partition)
+{
+    const CollisionShapeHandle restored = cache.LoadBlob(shape, TagsOf(placed.Surfaces, world, log));
+    if (!restored.IsValid())
     {
-        log.Error("Zone collision '{}' cannot be used: cook the level again", collision->BlobPath);
-        return false;
+        log.Error("Zone collision '{}' cannot be used: cook the level again", placed.Shape.Path);
+        return {};
     }
 
     ArchetypeSignature colliderSignature;
     colliderSignature.set(world.GetComponentId<LocalTransform>());
     colliderSignature.set(world.GetComponentId<Collider>());
     Transform3f transform;
-    transform.Position = collision->Origin;
+    transform.Position = placed.Origin;
     const EntityId entity = world.CreateEntityWithSignature(partition, colliderSignature);
     *world.TryGet<LocalTransform>(entity) = LocalTransform{ transform };
     Collider collider;
-    collider.Mesh = shape;
+    collider.Mesh = restored;
     *world.TryGet<Collider>(entity) = collider;
-    return true;
+    return ZoneCollision{ entity, CollisionShapeLease(cache, restored) };
 }
