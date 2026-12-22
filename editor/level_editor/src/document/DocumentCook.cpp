@@ -125,10 +125,13 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     progress.Complete();
     if (progress.Cancelled(result))
         return result;
-    // A cook that skips collision carries the active publication's forward;
-    // without one this build reads, there is none, and it is produced anyway.
-    SmapContents prior;
-    const bool runCollision = runCollisionTarget || !ReadSmapMetadataFile(paths.Scene, prior);
+    CookedCacheIndex priorIndex;
+    (void)CookedCacheIndex::LoadFromFile(paths.Index.generic_string(), priorIndex);
+    const CookedSourceEntry* published = priorIndex.Find(sourceRel);
+    // A cook that skips collision carries the published one forward, and bakes it anyway without one.
+    SmapSidecars sidecars;
+    const bool runCollision =
+        runCollisionTarget || !ReadPublishedCollision(paths.Scene, assetsRoot, published, sidecars.Collision);
 
     // Pack the atlas and write final atlas UVs into the cell vertices BEFORE
     // the per-cell mesh bake: the weld compares whole vertices, so identical
@@ -153,7 +156,6 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
 
     JsonValue::Array cellEntities;
     DocumentArtifactCatalog catalog;
-    std::optional<SmapCollision> collision = std::move(prior.Collision);
     std::optional<CookedArtifact> directLightmapArtifact;
     std::optional<CookedArtifact> ambientOcclusionArtifact;
     std::optional<CookedArtifact> probeArtifact;
@@ -176,7 +178,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     // Collision and navigation read the same triangles, so the two products
     // agree on what is solid.
     const StaticCollisionGeometry solid = CollectStaticCollisionGeometry(snapshot.Brushes.CollisionBrushes(), snapshot.Surfaces);
-    if (runCollision && !CookDocumentCollision(ctx, solid, collision))
+    if (runCollision && !CookDocumentCollision(ctx, solid, sidecars.Collision))
         return result;
     if (runNavigation && !CookDocumentNavigation(ctx, snapshot, solid, navigationArtifact))
         return result;
@@ -202,28 +204,21 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     // Resolve the publication plan: what this cook produces, and what a Preserve
     // disposition carries forward from the active published entry so a preserved
     // output stays referenced instead of orphaned on disk.
-    CookedCacheIndex priorIndex;
-    (void)CookedCacheIndex::LoadFromFile(paths.Index.generic_string(), priorIndex);
     DocumentPublicationPlan plan = ResolveDocumentPublicationPlan(
         request, /*directProduced*/ bakesLightmap,
         /*aoProduced*/ bakesLightmap && lightmapParams.Ao.Enabled,
         /*probesProduced*/ !probeVolumes.empty(), runCollision,
         /*navigationProduced*/ navigationArtifact.has_value(),
-        priorIndex.Find(sourceRel));
-    // A navigation step that ran and produced nothing (no settings, no
-    // geometry) supersedes the prior file rather than preserving a stale one.
+        published);
     if (runNavigation && !navigationArtifact.has_value())
-    {
-        plan.Navigation = FamilyPublication::Absent;
-        plan.PreservedNavigation.reset();
-        plan.WithdrawNavigation = true;
-    }
+        plan.WithdrawPriorNavigation();
     std::string preserveError;
     if (!plan.ValidatePreserved(assetsRoot, &preserveError))
     {
         result.Error = "CookDocument: " + preserveError;
         return result;
     }
+    plan.WithdrawUnreadable(assetsRoot, result.Diagnostics);
 
     // Bake static direct lighting into the zone's lightmap atlas. The lights
     // were collected up front (folded into the cook hash).
@@ -236,8 +231,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     }
 
     // Bake authored irradiance-probe volumes into the zone's .sprobe. Bounce
-    // comes from Direct and Indirect lights against the same occlusion BVH;
-    // the runtime locates the file by the cooked-scene path convention.
+    // comes from Direct and Indirect lights against the same occlusion BVH.
     if (!probeVolumes.empty())
     {
         if (!BakeDocumentProbes(ctx, snapshot, occlusionBvh, linkedDomains, reuse,
@@ -248,8 +242,10 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     // Families the profile keeps but this cook does not rebake: re-emit their
     // references and carry the prior published artifacts forward.
     ApplyPreservedPublication(plan, catalog, cellEntities);
+    sidecars.Probes = catalog.SidecarRef(AssetType::ProbeVolume);
+    sidecars.Navigation = catalog.SidecarRef(AssetType::Navigation);
 
-    if (!WriteCookedSceneArtifacts(ctx, snapshot, pendingMeshes, cellEntities, collision))
+    if (!WriteCookedSceneArtifacts(ctx, snapshot, pendingMeshes, cellEntities, sidecars))
         return result;
 
     if (!StageDocumentIndex(ctx, sourceRel, geometryHash, runReferencedAssets,

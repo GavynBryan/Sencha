@@ -3,6 +3,12 @@
 #include "DocumentCookSnapshot.h"
 
 #include <assets/cook/ProbeBake.h>
+#include <assets/probes/ProbeVolumeFormat.h>
+#include <assets/static_mesh/StaticMeshFormat.h>
+#include <assets/texture/TextureFormat.h>
+#include <navigation/NavigationFile.h>
+#include <physics/CollisionFile.h>
+#include <world/scene/SmapFormat.h>
 
 #include <cstdint>
 #include <span>
@@ -26,17 +32,32 @@ struct DocumentCookFingerprints
     std::uint64_t Document = 0; // the cooked-cache key
 };
 
+// The version of each file format a cook publishes, this build's unless told
+// otherwise. A build with another version refuses the file.
+struct CookedFormatVersions
+{
+    std::uint32_t Scene = kSmapVersion;
+    std::uint32_t Mesh = kSmeshFormatVersion;
+    std::uint32_t Texture = kStexVersion;
+    std::uint32_t Collision = kCollisionFormatVersion;
+    std::uint32_t CollisionBackend = CollisionBackendVersion();
+    std::uint32_t Probes = kProbeFormatVersion;
+    std::uint32_t Navigation = kNavigationFormatVersion;
+};
+
 // `reachableHalo` is the neighbor-zone occluder set within probe-ray reach, and
 // `linkedHalos` the linked halos the bake follows, both resolved by the caller
 // (the bake consumes the same sets). The document
 // key folds the schema fingerprint `serializers` gives every component the cooked
-// scene will hold, the check a runtime makes before it reads that scene.
+// scene will hold, and `formats`, so a level restales with whatever would make a
+// runtime refuse it.
 [[nodiscard]] DocumentCookFingerprints ComputeDocumentCookFingerprints(
     const DocumentCookSnapshot& snapshot,
     const ComponentSerializerRegistry& serializers,
     double cellSize,
     std::span<const ProbeHaloZone* const> reachableHalo,
-    std::span<const LinkedBakeHalo* const> linkedHalos = {});
+    std::span<const LinkedBakeHalo* const> linkedHalos = {},
+    const CookedFormatVersions& formats = {});
 
 // The named fingerprint for a cook step, so a receipt can pair a graph
 // dependency edge with the input hash that gates its reuse. Steps without a

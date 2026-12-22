@@ -2,6 +2,7 @@
 
 #include "DocumentCookRequest.h"
 
+#include <assets/cook/CookDiagnostic.h>
 #include <assets/cook/CookedCache.h>
 #include <core/json/JsonValue.h>
 
@@ -62,6 +63,14 @@ struct DocumentPublicationPlan
     // preserve is missing on disk, before the cook stages anything.
     [[nodiscard]] bool ValidatePreserved(const std::filesystem::path& assetsRoot,
                                          std::string* error) const;
+
+    // Withdraws preserved probes and navigation this build cannot read, so the
+    // scene does not name them, and says so. Collision that cannot be read is
+    // baked again before the plan is made (ReadPublishedCollision).
+    void WithdrawUnreadable(const std::filesystem::path& assetsRoot, std::vector<CookDiagnostic>& diagnostics);
+
+    // A navigation step that ran and built nothing supersedes the prior file.
+    void WithdrawPriorNavigation();
 };
 
 // Resolves the plan from what this cook actually bakes and the active published

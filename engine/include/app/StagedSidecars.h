@@ -1,0 +1,26 @@
+#pragma once
+
+#include <assets/probes/ProbeVolumeFormat.h>
+#include <navigation/NavigationFile.h>
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <vector>
+
+class AssetCatalog;
+struct SmapSidecars;
+
+// What a scene's sidecars hold, read and decoded and not yet part of any world.
+struct StagedSidecars
+{
+    // For CollisionShapeCache::LoadBlob.
+    std::optional<std::vector<std::byte>> CollisionShape;
+    std::optional<ProbeVolumeFile> Probes;
+    std::optional<NavigationFile> Navigation;
+    // One line for each sidecar the scene names that could not be used, with the reason.
+    std::vector<std::string> Faults;
+};
+
+// Reads every sidecar `named` holds. Any thread.
+[[nodiscard]] StagedSidecars StageSidecars(const SmapSidecars& named, const AssetCatalog& catalog);

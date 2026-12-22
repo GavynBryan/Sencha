@@ -37,8 +37,8 @@ enum class AssetType : uint16_t
     // referencing it share. See docs/ui/architecture.md.
     UiPackage = 14,
     Font = 15,
-    // A zone's cooked navigation (.snav), located by the cooked-scene path
-    // convention like probe volumes.
+    // A zone's cooked navigation (.snav), named by its scene like its collision
+    // and probe volumes.
     Navigation = 16,
     // A recording decoded as it plays, where Audio is samples (docs/audio/music.md).
     CompressedAudio = 17,

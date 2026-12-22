@@ -8,6 +8,7 @@
 #include <zone/ZoneParticipation.h>
 #include <zone/ZoneStateScope.h>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <span>
@@ -15,6 +16,7 @@
 #include <vector>
 
 class AssetPreload;
+class AssetPreloader;
 class AssetSystem;
 class SceneCache;
 class ComponentSerializerRegistry;
@@ -76,19 +78,20 @@ public:
         std::shared_ptr<AssetPreload> assets,
         ZoneStateScope stateScope = {});
 
-    // Extra task-thread work beside a scene parse (probe file IO), handed the
-    // parsed contents. Same restrictions as BuildFn.
+    // Extra task-thread work beside a scene parse (reading the zone's
+    // sidecars), handed the parsed contents. Same restrictions as BuildFn.
     using SceneStageFn = std::function<void(const SmapContents&)>;
-    // Owner-thread finalize with the scene's contents in hand (collision
-    // cells, dependency table); otherwise FinalizeFn's contract.
+    // Owner-thread finalize with the scene's contents in hand; otherwise
+    // FinalizeFn's contract.
     using SceneFinalizeFn =
         std::function<bool(RuntimeWorld&, RuntimeZoneRecord&, const SmapContents&)>;
 
     // The cooked-scene load: resolves `sceneAssetPath` through the asset
     // front door, stages and parses the .smap on the task thread -- or skips
     // both when the scene is already resident in the scene cache -- builds
-    // the package there, commits residency at the drain, imports, and
-    // publishes. The scene reference is scaffolding, released once
+    // the package there, commits residency at the drain, warms the scene's
+    // dependencies through `preloader`, imports, and publishes. `preloader`
+    // must outlive the load. The scene reference is scaffolding, released once
     // publication settles either way; a pinned scene is its own consumer's
     // lease. Returns an invalid handle (with the failure recorded) when the
     // path does not resolve to a scene.
@@ -97,16 +100,17 @@ public:
         std::string_view sceneAssetPath,
         AssetSystem& assets,
         SceneCache& scenes,
+        AssetPreloader& preloader,
         SceneStageFn stageExtra,
         SceneFinalizeFn finalize,
         ZoneParticipation participation,
-        std::shared_ptr<AssetPreload> preload = nullptr,
         ZoneStateScope stateScope = {});
 
     [[nodiscard]] bool IsLoading(ZoneId zone) const;
 
-    // Best effort, like AsyncTaskQueue::Cancel: fails only while the build is
-    // actively executing on the task thread.
+    // Drops a load wherever it has got to, so the zone may be loaded again at
+    // once; work already on a task thread finishes and is discarded. False when
+    // the zone is not loading.
     bool CancelLoad(ZoneId zone);
 
     // Requests final detach at the next commit drain. Destruction itself occurs
@@ -127,13 +131,19 @@ public:
     void ClearFailures() { Failures_.clear(); }
 
 private:
+    // Tells a load from a later one of the same zone.
+    using LoadSerial = std::uint64_t;
+
     struct InFlightLoad
     {
         ZoneId Zone;
+        LoadSerial Serial = 0;
         AsyncTaskHandle Handle;
         std::shared_ptr<AssetPreload> Assets;
     };
 
+    // Null once the load was cancelled.
+    [[nodiscard]] InFlightLoad* FindInFlight(LoadSerial serial);
     void RemoveInFlight(ZoneId zone);
     // Imports now, or parks the import on the preload's completion. `keepAlive`
     // rides along so a caller-held reference (the scene lease) survives a
@@ -165,5 +175,6 @@ private:
     RuntimeFrameLoop& Runtime;
     Logger& Log;
     std::vector<InFlightLoad> InFlight;
+    LoadSerial NextSerial = 1;
     std::vector<ZoneLoadFailure> Failures_;
 };

@@ -49,11 +49,7 @@ struct FrozenSerializer
     std::string_view JsonKey;
     std::uint64_t    TypeId;
     std::uint32_t    ChunkId;
-    // The structural shape of the component as cooked content records it: every
-    // runtime field's name, kind, offset, size, count and asset binding. A
-    // cooked scene carries the fingerprint of the build that wrote it and is
-    // refused wholesale by a build whose fingerprint differs, so this moving
-    // means every scene already cooked has to be cooked again.
+    // How a cooked scene stores the component's fields. The cook makes scenes again when it moves.
     std::uint64_t    SchemaFingerprint;
 };
 
@@ -296,8 +292,7 @@ TEST(ComponentIdentityFreeze, EveryFrozenSerializerKeepsItsKeyAndChunk)
             << "binary chunk id moved for " << frozen.JsonKey;
         EXPECT_EQ(ComponentSchemaFingerprint(*serializer), frozen.SchemaFingerprint)
             << "the cooked schema shape moved for " << frozen.JsonKey
-            << ": every scene already cooked with this component will be refused "
-               "until it is cooked again";
+            << ": every scene that holds this component will be cooked again";
     }
 }
 

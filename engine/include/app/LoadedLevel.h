@@ -3,6 +3,7 @@
 #include <assets/runtime/AssetPreloader.h>
 #include <ecs/EntityId.h>
 #include <core/console/ConsoleTypes.h>
+#include <physics/ZoneCollision.h>
 #include <world/LevelReference.h>
 #include <world/scene/SmapFormat.h>
 #include <zone/AsyncZoneLoader.h>
@@ -10,6 +11,7 @@
 #include <zone/ZoneId.h>
 #include <zone/ZoneStateScope.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -21,8 +23,7 @@ class Engine;
 class Logger;
 class RuntimeContent;
 class RuntimeWorld;
-struct ProbeVolumeFile;
-struct StagedSceneContent;
+struct StagedSidecars;
 struct RuntimeZoneRecord;
 
 //=============================================================================
@@ -87,7 +88,7 @@ public:
 
     // Where a level's collision goes. Called once the schedule is known,
     // because physics is a game's choice: a game without it never calls this
-    // and the cells a level carried are dropped at unload. The connection
+    // and the collision a level carried is dropped at unload. The connection
     // lasts across unloads.
     void ConnectCollision(CollisionShapeCache& shapes);
 
@@ -121,15 +122,14 @@ public:
 private:
     // The source FocusSourceFollowing names for `subject`, when the world's partition holds it.
     [[nodiscard]] std::optional<FocusSourceId> HeldSourceFollowing(EntityId subject) const;
+    // How a zone's cooked scene is loaded, with the sidecars it names.
+    [[nodiscard]] ZoneSceneRecipe RecipeForScene(std::string assetPath);
     void AttachSceneContent(RuntimeWorld& runtime,
                             RuntimeZoneRecord& zone,
                             const SmapContents& contents,
-                            StagedSceneContent& staged);
-    [[nodiscard]] static AsyncZoneLoader::SceneStageFn MakeContentStage(
-        std::string sceneFilePath, std::shared_ptr<StagedSceneContent> staged);
-    // The cooked directory a scene's collision resolves against: the first mounted
-    // root's. Levels come from one root today; when they can come from several,
-    // the scene has to say which one it was loaded from.
+                            StagedSidecars& staged);
+    void PlaceWorldSceneCollision();
+    // The cooked directory world manifests are read from: the last mounted root's.
     [[nodiscard]] std::string CookedRoot() const;
     [[nodiscard]] std::string WorldManifestPath(std::string_view worldName) const;
 
@@ -152,8 +152,13 @@ private:
     // unload owns only what it loaded.
     std::vector<EntityId> WorldSceneEntities;
     ZoneStateScope WorldSceneScope;
-    // Collision a level carried before physics existed, loaded once there is
-    // somewhere to put it.
-    std::optional<SmapCollision> PendingCollision;
+    struct UnplacedCollision
+    {
+        SmapCollision Placement;
+        std::vector<std::byte> Shape;
+    };
+    // A world scene's collision, until there is a cache to put it in.
+    std::optional<UnplacedCollision> PendingCollision;
+    ZoneCollision WorldSceneCollision;
     CollisionShapeCache* PhysicsShapes = nullptr;
 };

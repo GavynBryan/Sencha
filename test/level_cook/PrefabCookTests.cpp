@@ -21,6 +21,8 @@
 #include <world/scene/SmapFormat.h>
 #include <world/serialization/ComponentSerializer.h>
 
+#include "../support/ReadBytes.h"
+
 #include <gtest/gtest.h>
 
 #include <cstdint>
@@ -313,7 +315,7 @@ namespace
     bool ReadsUnderTodaysSchema(const fs::path& smap)
     {
         SmapContents contents;
-        return ReadSmapFile(smap, EditorSceneSerializers(), contents);
+        return ReadSmap(ReadBytes(smap), EditorSceneSerializers(), contents);
     }
 
     std::optional<double> ResidentIntensity(RuntimeAssets& assets, std::string_view path)

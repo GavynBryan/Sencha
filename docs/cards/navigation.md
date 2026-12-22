@@ -10,7 +10,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 
 ## 2. Inputs
 
-- Cooked navigation per zone, `NavigationFile` (`engine/include/navigation/NavigationFile.h:72`), read by `ReadZoneNavigationFile` (`engine/include/navigation/ZoneNavigation.h:89`).
+- Cooked navigation per zone, `NavigationFile` (`engine/include/navigation/NavigationFile.h:72`), read by `StageSidecars` (`engine/include/app/StagedSidecars.h`).
 - Agent orders, `NavAgentRequest` (`engine/include/navigation/NavAgent.h:61`), and authored policies, `NavigationPolicyData` (`engine/include/navigation/NavigationPolicyData.h:32`).
 - Module dependencies: app, assets, authored, core, debug, ecs, gameplay_tags, jobs, math, movement, participant, physics, time, world, zone.
 

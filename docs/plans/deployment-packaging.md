@@ -1,6 +1,6 @@
 # Deployment and packaging
 
-Date: 2026-12-21. Status: approved 2026-12-21. P01, P02 and P18 built.
+Date: 2026-12-21. Status: approved 2026-12-21. P01, P02, P03 and P18 built.
 Scope: shipping builds for Linux and Windows, packaged content, mod mounting, the
 headless `sencha` tool and its Kyusu surface. Mobile and web are not built here but
 shape the contracts. "Deployment" here ends at a finished folder on disk: uploading or
@@ -203,7 +203,8 @@ One setting on the existing composition, selected by where the layer came from:
 | Replaced texture, mesh, audio | yes | format range still read (decision 13) |
 | Replaced asset the game renamed | yes | packaged with `Overrides` |
 | Map using game components | yes for added and removed fields | P03 fingerprint change |
-| Map collision and navigation | yes | Jolt and Recast major versions pinned |
+| Map collision | yes | the same Jolt version: `.scol` is Jolt's own form (P03) |
+| Map navigation | yes | Recast major version pinned |
 | Whole replaced map or data file | loads, but hides later base fixes | reported through `BaseOverrides` |
 
 A whole-file replacement whose base changed loads with a warning in single-player; a
@@ -224,8 +225,8 @@ reported as partial.
 **Built.** Every staged asset load reads what its record carries, and one ordered set
 of mounts decides which record that is. `IAssetSource`, `AssetRecord::FilePath` and
 first-registration-wins are gone, and `app` and Kyusu mount in the same order. The
-directory scan stays until P05, and the level-load paths that open files directly stay
-until P03 and P04: `LoadedLevel` finds its world and collision in the last mounted root.
+directory scan stays until P05, and `LoadedLevel` finds its world manifest in the last
+mounted root until P04.
 No format states `Overrides` yet; P05's manifest does.
 
 ### P18. The Vulkan loader is opened when graphics start
@@ -254,32 +255,24 @@ is what P13's `"extends": "super"` needs.
 
 ### P03. Zone sidecars by asset reference
 
-- **Establishes:** scene metadata, collision, probes and navigation resolve through
-  the catalog.
-- **Read first:** `engine/src/world/scene/SmapFormat.cpp`,
-  `engine/src/physics/ZoneCollisionLoader.cpp`, `engine/src/physics/CollisionShapeCache.cpp`,
-  `engine/src/render/ProbeVolumeSet.cpp`, `engine/src/navigation/ZoneNavigation.cpp`,
-  `engine/src/assets/runtime/AssetPreloader.cpp`.
-- **Work:**
-  - `.smap` stores asset references for its collision, probe and navigation artifacts.
-    Bump `kSmapVersion`.
-  - Give `.scol` a header: wrap the Jolt blob in a `HashedChunkFile` with a format
-    version and the Jolt version that wrote it.
-  - Change `ComponentSchemaFingerprint` to hash only what is serialized (component key,
-    field names, scalar and asset kinds, arity), not `Offset` and `Size`. A mismatch
-    becomes a warning; `LoadFields` already applies defaults for missing fields and
-    ignores extra keys. An unknown component still refuses the scene.
-- **Removes:** `ReadSmapMetadataFile`, the path surgery in `ReadZoneProbeFile` and
-  `ReadZoneNavigationFile`, `SmapCollision::BlobPath`, raw file reads in
-  `ZoneCollisionLoader`.
-- **Gate:** scene preload and sidecar loads over in-memory content; a scene cooked
-  before a field was added loads with the default; a scene with a changed field type
-  fails with the component named.
-- **Guidance:** `ReadSmapMetadataFile` reads only the front of the file
-  (`ReadFilePrefix`), so `IAssetContent` needs a partial read here.
-  This changes a cooked format. Cooked scenes are regenerable, so recook
-  and do not migrate. Recook every template and test fixture in the same pull request;
-  `.cooked/` is ignored by git, so map-hosting tests need their cook fixture.
+**Built.** A cooked scene names its collision, probes and navigation by asset reference,
+and they load through the catalog on the task thread, so the owner thread reads no file
+while a zone attaches. `.smap` is version 5, `.scol` has a header with its own version and
+Jolt's, and `.sprobe` gained the same hash. A scene cooked before a field was added or
+removed loads with a warning; another field type or an unknown component refuses it
+(`docs/assets/pipeline.md`, "The cooked scene" and "When a component changes after its
+scene was cooked").
+
+What this ticket said that did not hold:
+
+- `IAssetContent` gains no partial read. The dependencies are at the front of a `.smap`,
+  but one hash covers the whole file and was always checked, so the metadata read already
+  took all of it. A scene is now read once per load where it was read twice.
+- The cook did not see `kSmapVersion` change: no format version was in a document's key,
+  so it called old scenes current. Every published format's version is in it now.
+- A zone's collision shape was never released when the zone went. It is now.
+
+`LoadedLevel` finds its world manifest by path until P04.
 
 ### P04. World manifests through the mount table
 
@@ -309,7 +302,8 @@ is what P13's `"extends": "super"` needs.
   Every asset kind declares the format version range it reads on
   `AssetKindRegistration`, and the mount checks each entry against it, so a mount can
   say "this mount has N assets in a format this build does not read" without opening a
-  blob.
+  blob. A `.scol` is read only by the Jolt version that wrote it as well (P03), so its
+  entry states that too.
 - **Removes:** the ad-hoc `index.json` parser; the startup read of every `.sdata`; the
   run-time directory scan and per-file hash for cooked roots.
 - **Gate:** a cold mount test that counts directory walks, file hashes and data peeks

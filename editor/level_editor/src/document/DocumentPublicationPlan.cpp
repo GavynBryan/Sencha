@@ -4,8 +4,15 @@
 #include "CookGraph.h"
 #include "DocumentArtifactCatalog.h"
 
+#include <assets/probes/ProbeVolumeFormat.h>
+#include <core/io/FileBytes.h>
+#include <navigation/NavigationFile.h>
+
+#include <cstddef>
+#include <span>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace
 {
@@ -18,6 +25,27 @@ namespace
         if (request.Disposition(family) == CookOutputDisposition::Withdraw)
             return FamilyPublication::Absent;
         return prior != nullptr ? FamilyPublication::Preserved : FamilyPublication::Absent;
+    }
+
+    template<typename TFile>
+    using DecodeFile = bool (*)(std::span<const std::byte>, TFile&, std::string*);
+
+    // Nothing when `artifact` decodes, else the warning that it is dropped.
+    template<typename TFile>
+    std::optional<CookDiagnostic> DescribeUnreadable(const std::filesystem::path& assetsRoot,
+                                                     const CookedArtifact& artifact, DecodeFile<TFile> decode)
+    {
+        std::vector<std::byte> bytes;
+        TFile file;
+        std::string reason = "it cannot be read";
+        if (ReadFileBytes(assetsRoot / artifact.FileRelPath, bytes) && decode(bytes, file, &reason))
+            return std::nullopt;
+        return CookDiagnostic{
+            .Severity = CookDiagnosticSeverity::Warning,
+            .Source = CookDiagnosticSource::Document,
+            .Rule = "publication.preserved_unreadable",
+            .Message = "'" + artifact.FileRelPath + "' from an earlier cook was dropped: " + reason,
+        };
     }
 }
 
@@ -39,6 +67,34 @@ bool DocumentPublicationPlan::ValidatePreserved(
         || !check(PreservedNavigation) || !check(PreservedCollision))
         return false;
     return true;
+}
+
+void DocumentPublicationPlan::WithdrawUnreadable(const std::filesystem::path& assetsRoot,
+                                                 std::vector<CookDiagnostic>& diagnostics)
+{
+    if (PreservedProbe)
+        if (std::optional<CookDiagnostic> dropped =
+                DescribeUnreadable<ProbeVolumeFile>(assetsRoot, *PreservedProbe, DecodeProbeVolumeFile))
+        {
+            diagnostics.push_back(std::move(*dropped));
+            IrradianceProbes = FamilyPublication::Absent;
+            PreservedProbe.reset();
+            WithdrawProbe = true;
+        }
+    if (PreservedNavigation)
+        if (std::optional<CookDiagnostic> dropped =
+                DescribeUnreadable<NavigationFile>(assetsRoot, *PreservedNavigation, DecodeNavigationFile))
+        {
+            diagnostics.push_back(std::move(*dropped));
+            WithdrawPriorNavigation();
+        }
+}
+
+void DocumentPublicationPlan::WithdrawPriorNavigation()
+{
+    Navigation = FamilyPublication::Absent;
+    PreservedNavigation.reset();
+    WithdrawNavigation = true;
 }
 
 DocumentPublicationPlan ResolveDocumentPublicationPlan(

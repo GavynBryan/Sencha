@@ -1,169 +1,133 @@
 #include <assets/probes/ProbeVolumeFormat.h>
 
-#include <core/serialization/BinaryFormat.h>
+#include <core/serialization/HashedChunkFile.h>
+#include <core/serialization/Serialize.h>
+#include <math/MathSchemas.h>
 
+#include <algorithm>
 #include <cmath>
-#include <cstring>
+#include <limits>
 
 namespace
 {
-    struct VolumeTableEntry
-    {
-        float Origin[3] = {};
-        float CellSize = 1.0f;
-        std::uint32_t Dims[3] = {};
-        std::int32_t Priority = 0;
-        std::uint32_t StableIndex = 0;
-    };
+    constexpr std::uint32_t kMaxVolumes = 1u << 16;
+    constexpr std::uint32_t kHalvesPerPoint = kProbeShChannels * kProbeShCoefficients;
+    // The array of halves is counted in 32 bits.
+    constexpr std::uint64_t kMaxPoints = std::numeric_limits<std::uint32_t>::max() / kHalvesPerPoint;
 
-    bool WriteVolumeTable(BinaryWriter& writer, const ProbeVolumeFile& file)
+    bool IsSampleable(const GridTransform3d& grid)
     {
-        ChunkWriter chunk;
-        if (!chunk.Begin(writer, kProbeChunkVolumeTable, 1))
-            return false;
-        if (!writer.Write(static_cast<std::uint32_t>(file.Volumes.size())))
-            return false;
-        for (const ProbeVolumeRecord& volume : file.Volumes)
+        const std::uint64_t layer = std::uint64_t{ grid.DimsX } * grid.DimsY;
+        return layer > 0 && grid.DimsZ > 0 && layer <= kMaxPoints && layer * grid.DimsZ <= kMaxPoints
+            && std::isfinite(grid.CellSize) && grid.CellSize > 0.0f && std::isfinite(grid.Origin.X)
+            && std::isfinite(grid.Origin.Y) && std::isfinite(grid.Origin.Z);
+    }
+
+    std::size_t HalvesFor(const ProbeVolumeRecord& volume)
+    {
+        return std::size_t{ volume.Grid.PointCount() } * kHalvesPerPoint;
+    }
+
+    std::size_t ValidityBytesFor(const ProbeVolumeRecord& volume)
+    {
+        return (std::size_t{ volume.Grid.PointCount() } + 7u) / 8u;
+    }
+
+    bool IsComplete(const ProbeVolumeRecord& volume)
+    {
+        return IsSampleable(volume.Grid) && volume.ShHalf.size() == HalvesFor(volume)
+            && (volume.ValidityBits.empty() || volume.ValidityBits.size() == ValidityBytesFor(volume));
+    }
+
+    bool HoldsEveryProbe(const ProbeVolumeFile& file)
+    {
+        return !file.Volumes.empty() && std::ranges::all_of(file.Volumes, IsComplete);
+    }
+
+    bool SerializeVolumeEntry(BinaryWriter& writer, const ProbeVolumeRecord& volume)
+    {
+        return Serialize(writer, volume.Grid.Origin) && Serialize(writer, volume.Grid.CellSize)
+            && Serialize(writer, volume.Grid.DimsX) && Serialize(writer, volume.Grid.DimsY)
+            && Serialize(writer, volume.Grid.DimsZ) && Serialize(writer, volume.Priority)
+            && Serialize(writer, volume.StableIndex);
+    }
+
+    bool DeserializeVolumeEntry(BinaryReader& reader, ProbeVolumeRecord& volume)
+    {
+        return Deserialize(reader, volume.Grid.Origin) && Deserialize(reader, volume.Grid.CellSize)
+            && Deserialize(reader, volume.Grid.DimsX) && Deserialize(reader, volume.Grid.DimsY)
+            && Deserialize(reader, volume.Grid.DimsZ) && Deserialize(reader, volume.Priority)
+            && Deserialize(reader, volume.StableIndex) && IsSampleable(volume.Grid);
+    }
+
+    // A volume's payload, once: `values` is still empty until its chunk is read.
+    template <typename T>
+    bool ReadVolumePayload(BinaryReader& reader, ProbeVolumeFile& file, std::vector<T> ProbeVolumeRecord::* values)
+    {
+        std::uint32_t volume = 0;
+        return Deserialize(reader, volume) && volume < file.Volumes.size() && (file.Volumes[volume].*values).empty()
+            && DeserializeTrivialArray(reader, file.Volumes[volume].*values,
+                                       static_cast<std::uint32_t>(HalvesFor(file.Volumes[volume])));
+    }
+
+    bool ReadProbeChunk(BinaryReader& reader, std::uint32_t id, ProbeVolumeFile& file)
+    {
+        switch (id)
         {
-            VolumeTableEntry entry;
-            entry.Origin[0] = volume.Grid.Origin.X;
-            entry.Origin[1] = volume.Grid.Origin.Y;
-            entry.Origin[2] = volume.Grid.Origin.Z;
-            entry.CellSize = volume.Grid.CellSize;
-            entry.Dims[0] = volume.Grid.DimsX;
-            entry.Dims[1] = volume.Grid.DimsY;
-            entry.Dims[2] = volume.Grid.DimsZ;
-            entry.Priority = volume.Priority;
-            entry.StableIndex = volume.StableIndex;
-            if (!writer.Write(entry))
-                return false;
+        case kProbeChunkVolumeTable:
+            return file.Volumes.empty()
+                && DeserializeArray(reader, file.Volumes, DeserializeVolumeEntry, kMaxVolumes);
+        case kProbeChunkShL1:
+            return ReadVolumePayload(reader, file, &ProbeVolumeRecord::ShHalf);
+        case kProbeChunkValidity:
+            return ReadVolumePayload(reader, file, &ProbeVolumeRecord::ValidityBits);
+        default:
+            return true;
         }
-        return chunk.End(writer);
-    }
-
-    bool WriteShChunk(BinaryWriter& writer, std::uint32_t volumeIndex,
-                      const ProbeVolumeRecord& volume)
-    {
-        ChunkWriter chunk;
-        if (!chunk.Begin(writer, kProbeChunkShL1, 1))
-            return false;
-        if (!writer.Write(volumeIndex))
-            return false;
-        if (!volume.ShHalf.empty()
-            && !writer.WriteBytes(
-                reinterpret_cast<const char*>(volume.ShHalf.data()),
-                static_cast<std::streamsize>(volume.ShHalf.size() * sizeof(std::uint16_t))))
-            return false;
-        return chunk.End(writer);
-    }
-
-    bool WriteValidityChunk(BinaryWriter& writer, std::uint32_t volumeIndex,
-                            const ProbeVolumeRecord& volume)
-    {
-        ChunkWriter chunk;
-        if (!chunk.Begin(writer, kProbeChunkValidity, 1))
-            return false;
-        if (!writer.Write(volumeIndex))
-            return false;
-        if (!volume.ValidityBits.empty()
-            && !writer.WriteBytes(
-                reinterpret_cast<const char*>(volume.ValidityBits.data()),
-                static_cast<std::streamsize>(volume.ValidityBits.size())))
-            return false;
-        return chunk.End(writer);
     }
 }
 
-bool WriteProbeVolumeFile(BinaryWriter& writer, const ProbeVolumeFile& file)
+std::vector<std::byte> EncodeProbeVolumeFile(const ProbeVolumeFile& file)
 {
-    if (!WriteBinaryHeader(writer, kProbeFileMagic, kProbeFormatVersion))
-        return false;
-    if (!WriteVolumeTable(writer, file))
-        return false;
+    if (!HoldsEveryProbe(file))
+        return {};
+    HashedChunkFileWriter chunks(kProbeFileMagic, kProbeFormatVersion);
+    BinaryWriter& writer = chunks.Writer();
+    chunks.Chunk(kProbeChunkVolumeTable, 1,
+                 [&] { return SerializeArray(writer, file.Volumes, SerializeVolumeEntry); });
     for (std::uint32_t i = 0; i < file.Volumes.size(); ++i)
     {
-        if (!WriteShChunk(writer, i, file.Volumes[i]))
-            return false;
-        if (!file.Volumes[i].ValidityBits.empty()
-            && !WriteValidityChunk(writer, i, file.Volumes[i]))
-            return false;
+        const ProbeVolumeRecord& volume = file.Volumes[i];
+        chunks.Chunk(kProbeChunkShL1, 1,
+                     [&] { return Serialize(writer, i) && SerializeTrivialArray(writer, volume.ShHalf); });
+        if (!volume.ValidityBits.empty())
+            chunks.Chunk(kProbeChunkValidity, 1,
+                         [&] { return Serialize(writer, i) && SerializeTrivialArray(writer, volume.ValidityBits); });
     }
-    return true;
+    return chunks.Finish(kProbeChunkHash);
 }
 
-bool ReadProbeVolumeFile(BinaryReader& reader, ProbeVolumeFile& file)
+bool DecodeProbeVolumeFile(std::span<const std::byte> bytes, ProbeVolumeFile& file, std::string* error)
 {
-    file.Volumes.clear();
-
-    BinaryHeader header;
-    if (!ReadBinaryHeader(reader, header)
-        || !ValidateBinaryHeader(header, kProbeFileMagic, kProbeFormatVersion))
+    file = ProbeVolumeFile{};
+    const HashedChunkFileFormat format{ .Magic = kProbeFileMagic,
+                                        .OldestVersion = kProbeFormatVersion,
+                                        .Version = kProbeFormatVersion,
+                                        .HashChunk = kProbeChunkHash,
+                                        .Subject = "probe volume file",
+                                        .VersionAdvice = "is not this build's (recook the zone)" };
+    const auto read = [&](const ChunkHeader& chunk, BinaryReader& reader) {
+        return ReadProbeChunk(reader, chunk.Id, file);
+    };
+    if (ReadHashedChunkFile(bytes, format, read, error) != HashedChunkFileRead::Read)
         return false;
-
-    bool sawVolumeTable = false;
-    while (reader.GetStream().peek() != std::istream::traits_type::eof())
+    if (!HoldsEveryProbe(file))
     {
-        ChunkReader chunk;
-        if (!chunk.ReadHeader(reader))
-            return false;
-
-        if (chunk.GetHeader().Id == kProbeChunkVolumeTable)
-        {
-            std::uint32_t count = 0;
-            if (!reader.Read(count))
-                return false;
-            file.Volumes.resize(count);
-            for (ProbeVolumeRecord& volume : file.Volumes)
-            {
-                VolumeTableEntry entry;
-                if (!reader.Read(entry))
-                    return false;
-                volume.Grid.Origin = Vec3d(entry.Origin[0], entry.Origin[1], entry.Origin[2]);
-                volume.Grid.CellSize = entry.CellSize;
-                volume.Grid.DimsX = entry.Dims[0];
-                volume.Grid.DimsY = entry.Dims[1];
-                volume.Grid.DimsZ = entry.Dims[2];
-                volume.Priority = entry.Priority;
-                volume.StableIndex = entry.StableIndex;
-            }
-            sawVolumeTable = true;
-        }
-        else if (chunk.GetHeader().Id == kProbeChunkShL1 && sawVolumeTable)
-        {
-            std::uint32_t volumeIndex = 0;
-            if (!reader.Read(volumeIndex) || volumeIndex >= file.Volumes.size())
-                return false;
-            ProbeVolumeRecord& volume = file.Volumes[volumeIndex];
-            const std::size_t halves = static_cast<std::size_t>(volume.Grid.PointCount())
-                                     * kProbeShChannels * kProbeShCoefficients;
-            volume.ShHalf.resize(halves);
-            if (halves > 0
-                && !reader.ReadBytes(
-                    reinterpret_cast<char*>(volume.ShHalf.data()),
-                    static_cast<std::streamsize>(halves * sizeof(std::uint16_t))))
-                return false;
-        }
-        else if (chunk.GetHeader().Id == kProbeChunkValidity && sawVolumeTable)
-        {
-            std::uint32_t volumeIndex = 0;
-            if (!reader.Read(volumeIndex) || volumeIndex >= file.Volumes.size())
-                return false;
-            ProbeVolumeRecord& volume = file.Volumes[volumeIndex];
-            const std::size_t bytes = (volume.Grid.PointCount() + 7u) / 8u;
-            volume.ValidityBits.resize(bytes);
-            if (bytes > 0
-                && !reader.ReadBytes(
-                    reinterpret_cast<char*>(volume.ValidityBits.data()),
-                    static_cast<std::streamsize>(bytes)))
-                return false;
-        }
-
-        // Unknown ids, and any trailing payload a newer writer appended to a
-        // known chunk, skip forward-compatibly.
-        if (!chunk.Skip(reader))
-            return false;
+        if (error != nullptr)
+            *error = "probe volume file does not hold every probe its volumes name";
+        return false;
     }
-    return sawVolumeTable;
+    return true;
 }
 
 std::vector<std::uint8_t> PackValidityBits(std::span<const std::uint8_t> flags)

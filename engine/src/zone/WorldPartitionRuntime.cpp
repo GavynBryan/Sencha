@@ -667,21 +667,19 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
         if (header == nullptr)
             continue;
         ZoneLoadRecipe recipe = Recipe_(*header);
-        if (recipe.Scene.has_value() && recipe.Scene->Assets != nullptr
-            && recipe.Scene->Scenes != nullptr)
+        if (recipe.Scene.has_value())
         {
             loader.BeginLoadScene(record->Zone, recipe.Scene->AssetPath,
-                                  *recipe.Scene->Assets, *recipe.Scene->Scenes,
+                                  recipe.Scene->Assets, recipe.Scene->Scenes, recipe.Scene->Preloader,
                                   std::move(recipe.Scene->StageExtra),
                                   std::move(recipe.Scene->Finalize),
-                                  ZoneParticipation{}, std::move(recipe.Preload),
-                                  recipe.StateScope);
+                                  ZoneParticipation{}, recipe.StateScope);
         }
         else
         {
             loader.BeginLoad(record->Zone, std::move(recipe.Build),
                              std::move(recipe.Finalize), ZoneParticipation{},
-                             std::move(recipe.Preload), recipe.StateScope);
+                             nullptr, recipe.StateScope);
         }
         Issued_.push_back(record->Zone);
     }

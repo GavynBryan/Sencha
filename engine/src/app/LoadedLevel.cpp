@@ -8,18 +8,16 @@
 #include <app/GameContexts.h>
 #include <app/RuntimeContent.h>
 #include <app/SessionParticipantProjection.h>
+#include <app/StagedSidecars.h>
 #include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetLease.h>
 #include <core/assets/AssetRegistry.h>
-#include <core/assets/LooseFile.h>
 #include <core/config/EngineConfig.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/Logger.h>
-#include <navigation/NavigationFile.h>
 #include <navigation/ZoneNavigation.h>
 #include <ecs/World.h>
-#include <physics/ZoneCollisionLoader.h>
 #include <render/ProbeVolumeSet.h>
 #include <render/ZonePresentation.h>
 #include <runtime/spawn/SceneSpawnOverlay.h>
@@ -248,78 +246,70 @@ ZoneId LoadedLevel::PlayZone() const
 void LoadedLevel::ConnectCollision(CollisionShapeCache& shapes)
 {
     PhysicsShapes = &shapes;
-    if (!PendingCollision.has_value())
-        return;
+    PlaceWorldSceneCollision();
+}
 
-    LoadZoneCollision(
-        Host.World().Entities(),
-        *PhysicsShapes,
-        PendingCollision,
-        CookedRoot(),
-        Log,
-        PersistentStoragePartition);
+void LoadedLevel::PlaceWorldSceneCollision()
+{
+    if (PhysicsShapes == nullptr || !PendingCollision.has_value())
+        return;
+    WorldSceneCollision = AttachZoneCollision(Host.World().Entities(), *PhysicsShapes, PendingCollision->Placement,
+                                              PendingCollision->Shape, Log, PersistentStoragePartition);
     PendingCollision.reset();
 }
 
-// A streamed scene's cooked siblings, read on the task thread beside the scene
-// parse and attached on the owner thread while the zone is still hidden.
-struct StagedSceneContent
+ZoneSceneRecipe LoadedLevel::RecipeForScene(std::string assetPath)
 {
-    ProbeVolumeFile Probes;
-    std::optional<NavigationFile> Navigation;
-    std::string NavigationError;
-};
+    RuntimeAssets& assets = Content.Assets();
+    auto staged = std::make_shared<StagedSidecars>();
+    return ZoneSceneRecipe{
+        .AssetPath = std::move(assetPath),
+        .Assets = assets.Assets,
+        .Scenes = assets.Scenes,
+        .Preloader = *Preloader,
+        .StageExtra =
+            [staged, catalog = assets.Assets.CatalogSnapshot(),
+             lightsWithProbes = Host.GetRenderPipeline() != nullptr](const SmapContents& contents) {
+                SmapSidecars named = contents.Sidecars;
+                if (!lightsWithProbes)
+                    named.Probes.reset();
+                *staged = StageSidecars(named, *catalog);
+            },
+        .Finalize =
+            [this, staged](RuntimeWorld& runtime, RuntimeZoneRecord& zone, const SmapContents& contents) {
+                AttachSceneContent(runtime, zone, contents, *staged);
+                return true;
+            },
+    };
+}
 
-// A streamed scene's cooked content, attached while the zone is still hidden:
-// collision from the blob the .smap names, probes and navigation from the
-// sibling cooked files. The one body both a scene load and every world-zone
-// recipe share.
+// Attached while the zone is still hidden. A zone whose sidecar could not be used loads without it.
 void LoadedLevel::AttachSceneContent(RuntimeWorld& runtime,
                                      RuntimeZoneRecord& zone,
                                      const SmapContents& contents,
-                                     StagedSceneContent& staged)
+                                     StagedSidecars& staged)
 {
-    if (PhysicsShapes != nullptr)
+    for (const std::string& fault : staged.Faults)
+        Log.Error("level: zone {:016x}: {}", zone.Id.Value, fault);
+    if (PhysicsShapes != nullptr && staged.CollisionShape.has_value())
     {
-        LoadZoneCollision(
-            runtime.Entities(),
-            *PhysicsShapes,
-            contents.Collision,
-            CookedRoot(),
-            Log,
-            zone.Partition);
+        ZoneCollision collision = AttachZoneCollision(runtime.Entities(), *PhysicsShapes, *contents.Sidecars.Collision,
+                                                      *staged.CollisionShape, Log, zone.Partition);
+        zone.Resources.Add<CollisionShapeLease>(std::move(collision.Shape));
     }
-    if (DefaultRenderPipeline* pipeline = Host.GetRenderPipeline())
-        AttachZoneProbes(pipeline->GetProbeVolumes(), zone, staged.Probes);
+    if (DefaultRenderPipeline* pipeline = Host.GetRenderPipeline(); pipeline != nullptr && staged.Probes.has_value())
+        AttachZoneProbes(pipeline->GetProbeVolumes(), zone, *staged.Probes);
     AttachZonePresentation(zone, contents.Presentation);
-    if (!staged.NavigationError.empty())
-        Log.Warn("level: navigation not loaded: {}", staged.NavigationError);
     if (staged.Navigation.has_value())
     {
         const ZoneNavigation* navigation =
             AttachZoneNavigation(runtime, zone, std::move(*staged.Navigation));
-        staged.Navigation.reset();
         if (navigation == nullptr)
             Log.Warn("level: zone {:016x} navigation has no loadable profile", zone.Id.Value);
         else
             for (const std::string& diagnostic : navigation->Diagnostics())
                 Log.Warn("level: zone {:016x}: {}", zone.Id.Value, diagnostic);
     }
-}
-
-// The task-thread half beside the scene parse: file IO for the scene's cooked
-// siblings against the cooked-scene path convention.
-AsyncZoneLoader::SceneStageFn LoadedLevel::MakeContentStage(
-    std::string sceneFilePath, std::shared_ptr<StagedSceneContent> staged)
-{
-    return [staged = std::move(staged),
-            sceneFilePath = std::move(sceneFilePath)](const SmapContents&)
-    {
-        (void)ReadZoneProbeFile(sceneFilePath, staged->Probes);
-        NavigationFile navigation;
-        if (ReadZoneNavigationFile(sceneFilePath, navigation, &staged->NavigationError))
-            staged->Navigation = std::move(navigation);
-    };
 }
 
 ConsoleResult LoadedLevel::LoadScene(std::string_view mapName)
@@ -341,51 +331,29 @@ ConsoleResult LoadedLevel::LoadScene(std::string_view mapName)
 
     const std::string sceneAssetPath =
         AssetPathOf(std::string(mapName) + ".smap");
-    const AssetRecord* sceneRecord =
-        assets.Assets.Resolve(sceneAssetPath, AssetType::Scene);
-    if (sceneRecord == nullptr)
+    if (assets.Assets.Resolve(sceneAssetPath, AssetType::Scene) == nullptr)
     {
         result.Error("no cooked map at '" + sceneAssetPath
                      + "'; cook the level first");
         return result;
     }
-    const std::string sceneFilePath = LooseFileOf(*sceneRecord).string();
-
-    // Warm the scene's dependency table before the load; a metadata read that
-    // fails leaves the slower resolve-on-import fallback, not an error.
-    std::string preloadError;
-    std::shared_ptr<AssetPreload> preload =
-        Preloader->BeginSceneDependencies(sceneFilePath, &preloadError);
-    if (preload == nullptr)
-    {
-        Log.Warn("level: no preload for '{}' ({}); resolve-on-import",
-                 std::string(mapName),
-                 preloadError);
-    }
 
     const LevelReference level{ .Kind = LevelKind::Scene, .Name = std::string(mapName) };
-    auto staged = std::make_shared<StagedSceneContent>();
+    ZoneSceneRecipe recipe = RecipeForScene(sceneAssetPath);
     const AsyncTaskHandle load = ZoneLoader->BeginLoadScene(
         kSceneLevelZone,
-        sceneAssetPath,
-        assets.Assets,
-        assets.Scenes,
-        MakeContentStage(sceneFilePath, staged),
-        [this, staged](
-            RuntimeWorld& runtime,
-            RuntimeZoneRecord& zone,
-            const SmapContents& contents)
-        {
-            AttachSceneContent(runtime, zone, contents, *staged);
-            return true;
-        },
+        recipe.AssetPath,
+        recipe.Assets,
+        recipe.Scenes,
+        recipe.Preloader,
+        std::move(recipe.StageExtra),
+        std::move(recipe.Finalize),
         ZoneParticipation{
             .Visible = true,
             .Physics = true,
             .Logic = true,
             .Audio = true,
         },
-        std::move(preload),
         StateScopeOf(Host.World(), level, kSceneLevelZone));
     if (!load.IsValid())
     {
@@ -435,40 +403,14 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
     }
 
     RuntimeAssets& assets = Content.Assets();
-    const std::string authoredRoot =
-        Content.Roots().empty() ? std::string(".")
-                                : Content.Roots().back().Authored.string();
     const EngineRuntimeConfig& runtimeConfig = Host.Config().Runtime;
     const LevelReference level{ .Kind = LevelKind::World, .Name = std::string(worldName) };
 
     Partition.emplace(
-        [this, assets = &assets, authoredRoot, level](const ZoneHeader& header)
+        [this, level](const ZoneHeader& header)
         {
-            const std::string scenePath = authoredRoot + "/" + header.CookedSceneRef;
-            auto staged = std::make_shared<StagedSceneContent>();
-
             ZoneLoadRecipe recipe;
-            // Warm the zone's assets (meshes, materials, the lightmap atlas)
-            // before attach, from the .smap's own dependency table. A failed
-            // metadata read = resolve-on-attach fallback.
-            if (Preloader.has_value())
-                recipe.Preload = Preloader->BeginSceneDependencies(scenePath);
-
-            ZoneSceneRecipe scene;
-            scene.AssetPath = CookedRefToAssetPath(header.CookedSceneRef);
-            scene.Assets = &assets->Assets;
-            scene.Scenes = &assets->Scenes;
-            scene.StageExtra = MakeContentStage(scenePath, staged);
-            scene.Finalize =
-                [this, staged](
-                    RuntimeWorld& runtime,
-                    RuntimeZoneRecord& zone,
-                    const SmapContents& contents)
-                {
-                    AttachSceneContent(runtime, zone, contents, *staged);
-                    return true;
-                };
-            recipe.Scene = std::move(scene);
+            recipe.Scene.emplace(RecipeForScene(CookedRefToAssetPath(header.CookedSceneRef)));
             recipe.StateScope = StateScopeOf(Host.World(), level, header.Id);
             return recipe;
         },
@@ -540,19 +482,15 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
             return result;
         }
 
-        if (PhysicsShapes != nullptr)
+        if (contents->Sidecars.Collision.has_value())
         {
-            LoadZoneCollision(
-                Host.World().Entities(),
-                *PhysicsShapes,
-                contents->Collision,
-                CookedRoot(),
-                Log,
-                PersistentStoragePartition);
-        }
-        else
-        {
-            PendingCollision = contents->Collision;
+            StagedSidecars staged = StageSidecars(SmapSidecars{ .Collision = contents->Sidecars.Collision },
+                                                  *assets.Assets.CatalogSnapshot());
+            for (const std::string& fault : staged.Faults)
+                Log.Error("level: world scene: {}", fault);
+            if (staged.CollisionShape.has_value())
+                PendingCollision = UnplacedCollision{ *contents->Sidecars.Collision, std::move(*staged.CollisionShape) };
+            PlaceWorldSceneCollision();
         }
     }
 
@@ -650,13 +588,11 @@ void LoadedLevel::Unload(UnloadedState state)
 
     if (ZoneLoader)
     {
-        if (ZoneLoader->IsLoading(kSceneLevelZone))
-            (void)ZoneLoader->CancelLoad(kSceneLevelZone);
+        (void)ZoneLoader->CancelLoad(kSceneLevelZone);
         if (Partition && Partition->HasManifest())
         {
             for (const ZoneHeader& zone : Partition->Manifest().Zones)
-                if (ZoneLoader->IsLoading(zone.Id))
-                    (void)ZoneLoader->CancelLoad(zone.Id);
+                (void)ZoneLoader->CancelLoad(zone.Id);
         }
     }
 
@@ -704,6 +640,9 @@ void LoadedLevel::Unload(UnloadedState state)
             runtime.Entities().DestroyEntity(entity);
     }
     WorldSceneEntities.clear();
+    if (runtime.Entities().IsAlive(WorldSceneCollision.Collider))
+        runtime.Entities().DestroyEntity(WorldSceneCollision.Collider);
+    WorldSceneCollision = {};
     WorldSceneScope = {};
     runtime.SetPersistentStateScope({});
     if (SensorOverlaps* overlaps = runtime.Entities().TryGetResource<SensorOverlaps>())

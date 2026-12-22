@@ -11,7 +11,7 @@
 //=============================================================================
 // Collision-shape cook (dev-only, SENCHA_ENABLE_COOK). Pure: no logging, no
 // threads, no disk. Bakes a triangle soup into a pre-baked Jolt collision-shape
-// blob, the on-disk form the runtime restores directly (no load-time BVH build).
+// blob, the form a .scol carries and the runtime restores directly (no load-time BVH build).
 //
 // Backend-free signature (positions + indices), so DocumentCook stays Jolt-free
 // while feeding the same brush triangles it bakes into the render mesh.

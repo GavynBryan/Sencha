@@ -317,16 +317,6 @@ void CubeDemoGame::OnStart(GameStartupContext&)
         .Content = LooseFile("cube_demo_scene.smap"),
     });
 
-    std::string preloadError;
-    std::shared_ptr<AssetPreload> preload =
-        Preloader->BeginSceneDependencies("cube_demo_scene.smap", &preloadError);
-    if (preload == nullptr)
-    {
-        logging.GetLogger<CubeDemoGame>().Warn(
-            "CubeDemo: no preload ({}); resolve-on-import",
-            preloadError);
-    }
-
     CaptionRuntime* captions = &engine.Captions();
     CaptionSettings captionSettings;
     captionSettings.ClosedCaptionsEnabled = true;
@@ -337,6 +327,7 @@ void CubeDemoGame::OnStart(GameStartupContext&)
         "asset://cube_demo_scene.smap",
         runtimeAssets.Assets,
         runtimeAssets.Scenes,
+        *Preloader,
         AsyncZoneLoader::SceneStageFn{},
         [this, &logging](
             RuntimeWorld& runtime,
@@ -359,8 +350,7 @@ void CubeDemoGame::OnStart(GameStartupContext&)
             .Visible = true,
             .Logic = true,
             .Audio = true,
-        },
-        std::move(preload));
+        });
 
     DefaultRenderPipeline* pipeline =
         engine.GetRenderPipeline();

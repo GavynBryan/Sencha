@@ -12,6 +12,7 @@
 #include <world/serialization/ComponentSerializer.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
+#include "../support/CapturedLog.h"
 #include "SmapSceneFixture.h"
 
 #include <gtest/gtest.h>
@@ -25,7 +26,7 @@
 
 //-----------------------------------------------------------------------------
 // Test components. SceneAssetSkew reuses SceneAssetValue's stable name with a
-// different field set -- the schema skew a resident load must refuse.
+// different field set, as a build before or after this one might.
 //-----------------------------------------------------------------------------
 
 struct SceneAssetValue
@@ -130,9 +131,10 @@ TEST(SceneAsset, LoadsThroughTheFrontDoorAndDedupsResidency)
     EXPECT_FALSE(h.Scenes.Find(scene.Path).IsValid());
 }
 
-TEST(SceneAsset, SchemaSkewRefusesTheLoad)
+TEST(SceneAsset, AFieldTheBuildHasDroppedIsLoggedWhenTheSceneLoads)
 {
     SceneAssetHarness h;
+    const CapturedLog& log = h.Logging.AddSink<CapturedLog>();
 
     // Cooked by a build whose scene_asset_value carried an extra field.
     ComponentSerializerRegistry skewed;
@@ -140,8 +142,11 @@ TEST(SceneAsset, SchemaSkewRefusesTheLoad)
               ComponentSerializerRegistry::RegisterResult::Added);
     TempSmapScene scene(h.Registry, skewed, MakeSceneContents(), "skewed");
 
-    EXPECT_FALSE(h.Assets.LoadLease(scene.Path, AssetType::Scene).IsValid());
-    EXPECT_FALSE(h.Scenes.Find(scene.Path).IsValid());
+    const AssetLease loaded = h.Assets.LoadLease(scene.Path, AssetType::Scene);
+    EXPECT_TRUE(loaded.IsValid());
+    ASSERT_EQ(log.Warnings().size(), 1u);
+    EXPECT_NE(log.Warnings()[0].find(scene.Path), std::string::npos) << log.Warnings()[0];
+    EXPECT_NE(log.Warnings()[0].find("'scene_asset_value.extra'"), std::string::npos) << log.Warnings()[0];
 }
 
 TEST(SceneAsset, MissingFileFailsWithoutResidency)

@@ -374,7 +374,6 @@
 26	engine/src/assets/data/DataDefinitionStaging.cpp	Stager::Stage
 35	engine/src/assets/material/MaterialLoader.cpp	ParseMaterialJson
 18	engine/src/assets/material/MaterialWriter.cpp	WriteMaterialJson
-22	engine/src/assets/probes/ProbeVolumeFormat.cpp	ReadProbeVolumeFile
 21	engine/src/assets/skeleton/SkeletonSerializer.cpp	LoadSskelFromBytes
 46	engine/src/assets/static_mesh/MeshLoader.cpp	LoadFromReader
 18	engine/src/assets/static_mesh/MeshSerializer.cpp	WriteToWriter
@@ -539,8 +538,8 @@
 16	engine/src/ui/UiVerbBindings.cpp	UiVerbBindings::Compile
 17	engine/src/ui/rml/RmlSystemBridge.cpp	SystemCursorFor
 26	engine/src/world/held/HeldRecords.cpp	ParkHeldRecords
-28	engine/src/world/scene/SmapFormat.cpp	ParseContainer
-22	engine/src/world/scene/SmapFormat.cpp	ReadSmap
+26	engine/src/world/scene/SmapFormat.cpp	ParseContainer
+21	engine/src/world/scene/SmapFormat.cpp	ReadSmap
 23	engine/src/world/scene/SmapFormat.cpp	WriteSmap
 23	engine/src/world/scene/SmapWire.h	SmapWire::DecodeValue
 31	engine/src/world/serialization/EntityPatch.cpp	CaptureEntityPatch
@@ -554,7 +553,7 @@
 28	engine/src/zone/WorldLinkValidation.cpp	ValidateAuthoredLinks
 90	engine/src/zone/WorldPartitionManifest.cpp	ReadWorldPartitionManifest
 25	engine/src/zone/WorldPartitionManifest.cpp	WriteWorldPartitionManifest
-89	engine/src/zone/WorldPartitionRuntime.cpp	WorldPartitionRuntime::Update
+87	engine/src/zone/WorldPartitionRuntime.cpp	WorldPartitionRuntime::Update
 106	engine/src/zone/WorldPartitionValidation.cpp	ValidateWorldPartitionManifest
 33	engine/src/zone/WorldTopologyCook.cpp	CookWorldTopology
 21	engine/src/zone/ZoneDemand.cpp	AccumulateSourceDemand

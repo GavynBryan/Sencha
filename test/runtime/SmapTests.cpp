@@ -15,14 +15,9 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
-
-//-----------------------------------------------------------------------------
-// Test components. SmapSkewValue deliberately reuses SmapTestValue's stable
-// name with a different field set: same ComponentTypeId, different schema
-// fingerprint -- the exact skew the format must refuse.
-//-----------------------------------------------------------------------------
 
 struct SmapTestValue
 {
@@ -45,13 +40,31 @@ struct TypeSchema<SmapTestValue>
     }
 };
 
-struct SmapSkewValue
+// smap_test_value as later builds might have it: without "scale", with one field more, and with "value" in
+// another form.
+struct SmapShrunkValue
 {
     int Value = 0;
 };
 
 template <>
-struct TypeSchema<SmapSkewValue>
+struct TypeSchema<SmapShrunkValue>
+{
+    static constexpr std::string_view Name = "smap_test_value";
+    static constexpr std::uint32_t SceneChunkId = MakeFourCC('S', 'M', 'T', 'V');
+
+    static auto Fields() { return std::tuple{ MakeField("value", &SmapShrunkValue::Value) }; }
+};
+
+struct SmapGrownValue
+{
+    int Value = 0;
+    float Scale = 1.0f;
+    int Lives = 0;
+};
+
+template <>
+struct TypeSchema<SmapGrownValue>
 {
     static constexpr std::string_view Name = "smap_test_value";
     static constexpr std::uint32_t SceneChunkId = MakeFourCC('S', 'M', 'T', 'V');
@@ -59,7 +72,30 @@ struct TypeSchema<SmapSkewValue>
     static auto Fields()
     {
         return std::tuple{
-            MakeField("value", &SmapSkewValue::Value),
+            MakeField("value", &SmapGrownValue::Value),
+            MakeField("scale", &SmapGrownValue::Scale),
+            MakeField("lives", &SmapGrownValue::Lives).Default(3),
+        };
+    }
+};
+
+struct SmapRetypedValue
+{
+    float Value = 0.0f;
+    float Scale = 1.0f;
+};
+
+template <>
+struct TypeSchema<SmapRetypedValue>
+{
+    static constexpr std::string_view Name = "smap_test_value";
+    static constexpr std::uint32_t SceneChunkId = MakeFourCC('S', 'M', 'T', 'V');
+
+    static auto Fields()
+    {
+        return std::tuple{
+            MakeField("value", &SmapRetypedValue::Value),
+            MakeField("scale", &SmapRetypedValue::Scale),
         };
     }
 };
@@ -87,11 +123,12 @@ struct ComponentPersistenceOf<SmapTestBadge>
 namespace
 {
 
+template <typename TValue = SmapTestValue>
 ComponentSerializerRegistry MakeSerializers()
 {
     ComponentSerializerRegistry serializers;
     EXPECT_EQ(serializers.Register(
-                  std::make_unique<ComponentSerializer<SmapTestValue>>()),
+                  std::make_unique<ComponentSerializer<TValue>>()),
               ComponentSerializerRegistry::RegisterResult::Added);
     EXPECT_EQ(serializers.Register(
                   std::make_unique<ComponentSerializer<PersistentIdComponent>>()),
@@ -119,7 +156,12 @@ SmapContents MakeContents()
     SmapContents contents;
     contents.Dependencies.push_back(
         SmapDependency{ AssetId{ 77 }, "asset://meshes/crate.smesh" });
-    contents.Collision = SmapCollision{ ".cooked/levels/zone.scol", Vec3d(1.0f, 2.0f, 3.0f), { "", "surface.metal" } };
+    contents.Sidecars = SmapSidecars{
+        .Collision = SmapCollision{ AssetRef{ AssetType::Collision, "asset://levels/zone/collision.scol", AssetId{ 81 } },
+                                    Vec3d(1.0f, 2.0f, 3.0f), { "", "surface.metal" } },
+        .Probes = AssetRef{ AssetType::ProbeVolume, "asset://levels/zone/probes.sprobe", AssetId{ 82 } },
+        .Navigation = AssetRef{ AssetType::Navigation, "asset://levels/zone/navigation.snav", AssetId{ 83 } },
+    };
 
     SmapEntityRecord root;
     root.Persistent = PersistentEntityId{ 0xaa };
@@ -146,6 +188,39 @@ std::vector<std::byte> WriteOrDie(const SmapContents& contents,
     return bytes;
 }
 
+bool SameReference(const AssetRef& a, const AssetRef& b)
+{
+    return a.Type == b.Type && a.Path == b.Path && a.Id == b.Id;
+}
+
+// The first component of `T` an import of `contents` makes; nothing when it is refused.
+template <typename T>
+std::optional<T> ImportFirst(const SmapContents& contents, const ComponentSerializerRegistry& serializers,
+                             std::string* error = nullptr)
+{
+    WorldComponentSchema schema;
+    schema.Add<Parent>();
+    schema.Add<T>();
+    schema.Add<PersistentIdComponent>();
+    schema.Seal();
+    RuntimeWorld runtime(schema);
+    LoggingProvider logging;
+    SceneSerializationContext context(logging);
+    EntityBuildPackage package;
+    ZoneImportError importError;
+    if (!BuildEntityPackageFromSmap(contents, serializers, package, nullptr)
+        || !ImportZonePackage(runtime, schema, ZoneId{ 12 }, package, serializers, context,
+                              ZoneParticipation{ .Logic = true }, &importError))
+    {
+        if (error != nullptr)
+            *error = importError.Message;
+        return std::nullopt;
+    }
+    for (const EntityId entity : runtime.Entities().GetAliveEntities())
+        if (const T* value = runtime.Entities().TryGet<T>(entity))
+            return *value;
+    return std::nullopt;
+}
 } // namespace
 
 TEST(SmapFormat, RoundTripPreservesEverySection)
@@ -162,12 +237,23 @@ TEST(SmapFormat, RoundTripPreservesEverySection)
     EXPECT_EQ(read.Dependencies[0].Id, (AssetId{ 77 }));
     EXPECT_EQ(read.Dependencies[0].Path, "asset://meshes/crate.smesh");
 
-    ASSERT_TRUE(read.Collision.has_value());
-    EXPECT_EQ(read.Collision->BlobPath, ".cooked/levels/zone.scol");
-    EXPECT_EQ(read.Collision->Origin.X, 1.0f);
-    EXPECT_EQ(read.Collision->Origin.Y, 2.0f);
-    EXPECT_EQ(read.Collision->Origin.Z, 3.0f);
-    EXPECT_EQ(read.Collision->Surfaces, (std::vector<std::string>{ "", "surface.metal" }));
+    ASSERT_TRUE(read.Sidecars.Collision.has_value());
+    const SmapCollision& collision = *read.Sidecars.Collision;
+    EXPECT_TRUE(SameReference(collision.Shape, written.Sidecars.Collision->Shape));
+    EXPECT_EQ(collision.Origin.X, 1.0f);
+    EXPECT_EQ(collision.Origin.Y, 2.0f);
+    EXPECT_EQ(collision.Origin.Z, 3.0f);
+    EXPECT_EQ(collision.Surfaces, (std::vector<std::string>{ "", "surface.metal" }));
+    ASSERT_TRUE(read.Sidecars.Probes.has_value());
+    EXPECT_TRUE(SameReference(*read.Sidecars.Probes, *written.Sidecars.Probes));
+    ASSERT_TRUE(read.Sidecars.Navigation.has_value());
+    EXPECT_TRUE(SameReference(*read.Sidecars.Navigation, *written.Sidecars.Navigation));
+
+    // The cook asks what a scene names without knowing its components.
+    SmapContents metadata;
+    ASSERT_TRUE(ReadSmapMetadata(bytes, metadata, &error)) << error.Message;
+    EXPECT_EQ(metadata.Dependencies.size(), 1u);
+    EXPECT_TRUE(metadata.Sidecars.Navigation.has_value());
 
     ASSERT_EQ(read.Entities.size(), 2u);
     EXPECT_EQ(read.Entities[0].Persistent, (PersistentEntityId{ 0xaa }));
@@ -202,26 +288,77 @@ TEST(SmapFormat, WriteIsByteDeterministicAndCanonicalThroughDecode)
     EXPECT_EQ(first, third);
 }
 
-TEST(SmapFormat, SchemaFingerprintMismatchRefusesNamingTheComponent)
+TEST(SmapFormat, AFieldAddedSinceTheCookTakesItsDefaultAndWarns)
 {
-    const ComponentSerializerRegistry writers = MakeSerializers();
-    const std::vector<std::byte> bytes = WriteOrDie(MakeContents(), writers);
-
-    // A build whose smap_test_value serializer lost a field: same identity,
-    // different shape.
-    ComponentSerializerRegistry readers;
-    ASSERT_EQ(readers.Register(std::make_unique<ComponentSerializer<SmapSkewValue>>()),
-              ComponentSerializerRegistry::RegisterResult::Added);
-    ASSERT_EQ(readers.Register(
-                  std::make_unique<ComponentSerializer<PersistentIdComponent>>()),
-              ComponentSerializerRegistry::RegisterResult::Added);
+    const std::vector<std::byte> bytes = WriteOrDie(MakeContents(), MakeSerializers());
+    const ComponentSerializerRegistry later = MakeSerializers<SmapGrownValue>();
 
     SmapContents read;
     SmapError error;
-    EXPECT_FALSE(ReadSmap(bytes, readers, read, &error));
-    EXPECT_NE(error.Message.find("smap_test_value"), std::string::npos)
-        << error.Message;
+    ASSERT_TRUE(ReadSmap(bytes, later, read, &error)) << error.Message;
+    ASSERT_EQ(read.SchemaWarnings.size(), 1u) << "once for the component, not once for each entity";
+    EXPECT_NE(read.SchemaWarnings[0].find("'smap_test_value.lives'"), std::string::npos) << read.SchemaWarnings[0];
+
+    std::string importError;
+    const std::optional<SmapGrownValue> value = ImportFirst<SmapGrownValue>(read, later, &importError);
+    ASSERT_TRUE(value.has_value()) << importError;
+    EXPECT_EQ(value->Lives, 3);
+    EXPECT_EQ(value->Value, 11);
+    EXPECT_EQ(value->Scale, 0.5f);
+}
+
+TEST(SmapFormat, AFieldAddedWithoutADefaultFailsTheImport)
+{
+    const ComponentSerializerRegistry earlier = MakeSerializers<SmapShrunkValue>();
+    SmapContents contents = MakeContents();
+    for (SmapEntityRecord& record : contents.Entities)
+        record.Components[0].second = JsonValue(JsonValue::Object{ { "value", JsonValue(1.0) } });
+    const std::vector<std::byte> bytes = WriteOrDie(contents, earlier);
+
+    const ComponentSerializerRegistry current = MakeSerializers();
+    SmapContents read;
+    ASSERT_TRUE(ReadSmap(bytes, current, read, nullptr));
+    std::string error;
+    EXPECT_FALSE(ImportFirst<SmapTestValue>(read, current, &error).has_value());
+    EXPECT_FALSE(error.empty());
+}
+
+TEST(SmapFormat, AFieldRemovedSinceTheCookIsIgnoredAndWarns)
+{
+    const std::vector<std::byte> bytes = WriteOrDie(MakeContents(), MakeSerializers());
+    const ComponentSerializerRegistry later = MakeSerializers<SmapShrunkValue>();
+
+    SmapContents read;
+    SmapError error;
+    ASSERT_TRUE(ReadSmap(bytes, later, read, &error)) << error.Message;
+    ASSERT_EQ(read.SchemaWarnings.size(), 1u);
+    EXPECT_NE(read.SchemaWarnings[0].find("'smap_test_value.scale'"), std::string::npos) << read.SchemaWarnings[0];
+
+    const std::optional<SmapShrunkValue> value = ImportFirst<SmapShrunkValue>(read, later);
+    ASSERT_TRUE(value.has_value());
+    EXPECT_EQ(value->Value, 11);
+}
+
+TEST(SmapFormat, AFieldStoredAnotherWayRefusesNamingIt)
+{
+    const std::vector<std::byte> bytes = WriteOrDie(MakeContents(), MakeSerializers());
+
+    SmapContents read;
+    SmapError error;
+    EXPECT_FALSE(ReadSmap(bytes, MakeSerializers<SmapRetypedValue>(), read, &error));
+    EXPECT_NE(error.Message.find("'smap_test_value.value'"), std::string::npos) << error.Message;
     EXPECT_NE(error.Message.find("recook"), std::string::npos) << error.Message;
+}
+
+TEST(SmapFormat, ASidecarReferenceOfAnotherKindIsNotWritten)
+{
+    const ComponentSerializerRegistry serializers = MakeSerializers();
+    SmapContents contents = MakeContents();
+    contents.Sidecars.Navigation = contents.Sidecars.Probes;
+    std::vector<std::byte> bytes;
+    SmapError error;
+    EXPECT_FALSE(WriteSmap(contents, serializers, bytes, &error));
+    EXPECT_NE(error.Message.find("navigation"), std::string::npos) << error.Message;
 }
 
 TEST(SmapFormat, UnknownComponentRefusedAtWriteAndAtRead)
@@ -247,6 +384,7 @@ TEST(SmapFormat, UnknownComponentRefusedAtWriteAndAtRead)
     SmapContents read;
     SmapError readError;
     EXPECT_FALSE(ReadSmap(valid, empty, read, &readError));
+    EXPECT_NE(readError.Message.find("'smap_test_value'"), std::string::npos) << readError.Message;
     EXPECT_NE(readError.Message.find("does not register"), std::string::npos)
         << readError.Message;
 }

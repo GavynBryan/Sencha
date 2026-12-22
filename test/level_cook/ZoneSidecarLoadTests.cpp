@@ -1,0 +1,316 @@
+#include "document/DocumentCook.h"
+#include "document/DocumentSerialization.h"
+#include "document/EditorDocument.h"
+#include "document/WorldCook.h"
+#include "document/WorldDocument.h"
+
+#include <app/Application.h>
+#include <app/Engine.h>
+#include <app/EngineSchedule.h>
+#include <app/GameContexts.h>
+#include <app/LoadedLevel.h>
+#include <core/assets/AssetRef.h>
+#include <core/logging/LoggingProvider.h>
+#include <ecs/Query.h>
+#include <ecs/World.h>
+#include <jobs/AsyncTaskQueue.h>
+#include <navigation/ZoneNavigation.h>
+#include <physics/PhysicsRegistration.h>
+#include <physics/PhysicsStepSystem.h>
+#include <physics/components/Collider.h>
+#include <world/RuntimeWorld.h>
+
+#include <SDL3/SDL.h>
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <optional>
+#include <semaphore>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace
+{
+namespace fs = std::filesystem;
+
+constexpr std::string_view kNavigationSettings = R"({
+    "type": "navigation.settings", "version": 1,
+    "data": {
+        "profiles": [ { "tag": "navigation.profile.humanoid", "radius": 0.3,
+                        "height": 1.8, "max_slope_degrees": 45, "max_climb": 0.35,
+                        "cell_size": 0.2, "cell_height": 0.1, "tile_cells": 40 } ],
+        "areas": [] } })";
+
+// Keeps the cooked files out of reach except while the owner thread waits in RunQueuedWork, so a read on the
+// owner thread fails. Holds the one task thread between turns.
+class CookedFilesForTaskThreadOnly
+{
+public:
+    CookedFilesForTaskThreadOnly(AsyncTaskQueue& tasks, fs::path cooked)
+        : Tasks(tasks)
+        , Cooked(std::move(cooked))
+        , Hidden(Cooked.string() + ".hidden")
+    {
+        HoldTaskThread();
+        fs::rename(Cooked, Hidden);
+    }
+
+    ~CookedFilesForTaskThreadOnly()
+    {
+        fs::rename(Hidden, Cooked);
+        Continue.release();
+    }
+
+    void RunQueuedWork()
+    {
+        fs::rename(Hidden, Cooked);
+        Continue.release();
+        HoldTaskThread();
+        fs::rename(Cooked, Hidden);
+    }
+
+private:
+    // The queue is first in, first out: once this task holds the thread, everything queued before it has run.
+    void HoldTaskThread()
+    {
+        (void)Tasks.Submit<int>(
+            [this] {
+                Held.release();
+                Continue.acquire();
+                return 0;
+            },
+            [](int) {});
+        Held.acquire();
+    }
+
+    AsyncTaskQueue& Tasks;
+    fs::path Cooked;
+    fs::path Hidden;
+    std::binary_semaphore Held{ 0 };
+    std::binary_semaphore Continue{ 0 };
+};
+
+// What a level's collision has put in the world and the shape cache.
+struct CollisionCount
+{
+    std::size_t Colliders = 0;
+    std::size_t Shapes = 0;
+
+    bool operator==(const CollisionCount&) const = default;
+};
+
+// A headless game whose frames run a test's script until it returns Done.
+class ScriptedGame final : public Game
+{
+public:
+    enum class Step
+    {
+        Again,
+        Done,
+    };
+    using Script = std::function<Step(ScriptedGame&)>;
+    using Game::GetEngine;
+
+    ScriptedGame(fs::path root, Script script)
+        : Root(std::move(root))
+        , Frame(std::move(script))
+    {
+    }
+
+    void OnConfigure(GameConfigureContext& ctx) override
+    {
+        ctx.Config.Window.GraphicsApi = WindowGraphicsApi::None;
+        ctx.Config.Debug.ConsoleLogging = false;
+        ctx.Config.Runtime.TargetFps = 1000.0;
+        ctx.Config.Runtime.ContentRoots = { Root.generic_string() };
+    }
+
+    void OnRegisterComponents(ComponentRegistrar& registrar) override { RegisterPhysicsComponents(registrar); }
+
+    void OnRegisterSystems(SystemRegisterContext& ctx) override
+    {
+        RegisterPhysics(ctx.Schedule);
+        Physics = ctx.Schedule.Get<PhysicsStepSystem>();
+        ctx.Schedule.Register<FrameHook>().Host = this;
+    }
+
+    LoadedLevel& Level() { return GetEngine().Level(); }
+    void ConnectCollision() { Level().ConnectCollision(Physics->GetShapeCache()); }
+
+    CollisionCount CountCollision()
+    {
+        CollisionCount count{ .Colliders = 0, .Shapes = Physics->GetShapeCache().Count() };
+        Query<Read<Collider>> colliders(GetEngine().World().Entities());
+        colliders.ForEachChunk([&](auto& chunk) { count.Colliders += chunk.Count(); });
+        return count;
+    }
+
+    const fs::path Root;
+
+private:
+    struct FrameHook
+    {
+        ScriptedGame* Host = nullptr;
+        void FrameUpdate(FrameUpdateContext&) { Host->RunFrame(); }
+    };
+
+    void RunFrame()
+    {
+        constexpr int kFrameLimit = 2000;
+        const bool stuck = ++Frames > kFrameLimit;
+        EXPECT_FALSE(stuck) << "the script never finished";
+        if (stuck || Frame(*this) == Step::Done)
+        {
+            Frame = nullptr;
+            GetEngine().RequestExit();
+        }
+    }
+
+    Script Frame;
+    PhysicsStepSystem* Physics = nullptr;
+    int Frames = 0;
+};
+
+class ZoneSidecarLoadTest : public ::testing::Test
+{
+protected:
+    static void SetUpTestSuite() { RegisterDocumentSerializers(); }
+
+    void SetUp() override
+    {
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+        Root = fs::temp_directory_path()
+            / ("sencha_sidecar_load_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        fs::remove_all(Root);
+        WriteText("materials/dev/gray.smat", "{}");
+        WriteText("data/navigation.sdata", kNavigationSettings);
+    }
+
+    void TearDown() override
+    {
+        std::error_code ec;
+        fs::remove_all(Root, ec);
+    }
+
+    void WriteText(const fs::path& relative, std::string_view text)
+    {
+        fs::create_directories((Root / relative).parent_path());
+        std::ofstream(Root / relative, std::ios::trunc) << text;
+    }
+
+    void CookFloor()
+    {
+        LoggingProvider logging;
+        EditorDocument doc(logging);
+        doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
+        doc.GetScene().CreateBrush(Vec3d{ 5, -0.5f, 5 }, Vec3d{ 5, 0.5f, 5 });
+        const fs::path level = Root / "levels/nav.json";
+        fs::create_directories(level.parent_path());
+        ASSERT_TRUE(doc.SaveAs(level.generic_string()));
+        const DocumentCookResult cooked = CookDocument(level, Root, 16.0);
+        ASSERT_TRUE(cooked.Success) << cooked.Error;
+    }
+
+    void CookWorldWithAWorldSceneFloor()
+    {
+        LoggingProvider logging;
+        WorldDocument world(logging);
+        world.NewWorld("TestWorld");
+        world.WorldSceneDocument().GetScene().CreateBrush(Vec3d{ 64, 0, 0 });
+        ASSERT_TRUE(world.SaveWorldAs((Root / "test.sworld").string()));
+        const WorldCookResult cooked = CookWorld(world, Root, 16.0, logging, nullptr);
+        ASSERT_TRUE(cooked.Success) << cooked.Error;
+    }
+
+    void Run(ScriptedGame::Script script)
+    {
+        ScriptedGame game(Root, std::move(script));
+        Application app(0, nullptr);
+        EXPECT_EQ(app.Run(game), 0);
+    }
+
+    fs::path Root;
+};
+} // namespace
+
+TEST_F(ZoneSidecarLoadTest, AttachingAZoneReadsNoFileOnTheOwnerThread)
+{
+    ASSERT_NO_FATAL_FAILURE(CookFloor());
+
+    std::optional<CookedFilesForTaskThreadOnly> cookedFiles;
+    int turns = 0;
+    Run([&](ScriptedGame& game) {
+        LoadedLevel& level = game.Level();
+        if (!cookedFiles.has_value())
+        {
+            game.ConnectCollision();
+            cookedFiles.emplace(game.GetEngine().Tasks(), Root / ".cooked");
+            EXPECT_TRUE(level.LoadScene("levels/nav").Succeeded());
+        }
+        if (level.Residency() == LevelResidency::Loading && ++turns < 200)
+        {
+            cookedFiles->RunQueuedWork();
+            return ScriptedGame::Step::Again;
+        }
+        cookedFiles.reset();
+        EXPECT_EQ(level.Residency(), LevelResidency::Resident);
+        EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
+        EXPECT_NE(FindZoneNavigation(game.GetEngine().World(), level.PlayZone()), nullptr);
+        return ScriptedGame::Step::Done;
+    });
+}
+
+TEST_F(ZoneSidecarLoadTest, UnloadingASceneLetsGoOfItsCollision)
+{
+    ASSERT_NO_FATAL_FAILURE(CookFloor());
+
+    int loads = 0;
+    Run([&](ScriptedGame& game) {
+        LoadedLevel& level = game.Level();
+        if (!level.IsLoaded())
+        {
+            game.ConnectCollision();
+            EXPECT_TRUE(level.LoadScene("levels/nav").Succeeded());
+        }
+        if (level.Residency() == LevelResidency::Loading)
+            return ScriptedGame::Step::Again;
+        EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
+        level.Unload();
+        EXPECT_EQ(game.CountCollision(), CollisionCount{});
+        return ++loads == 2 ? ScriptedGame::Step::Done : ScriptedGame::Step::Again;
+    });
+}
+
+TEST_F(ZoneSidecarLoadTest, UnloadingAWorldLetsGoOfItsWorldScenesCollision)
+{
+    ASSERT_NO_FATAL_FAILURE(CookWorldWithAWorldSceneFloor());
+
+    Run([&](ScriptedGame& game) {
+        game.ConnectCollision();
+        EXPECT_TRUE(game.Level().LoadWorld("test", std::nullopt).Succeeded());
+        EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 })) << "its world scene's, at once";
+        game.Level().Unload();
+        EXPECT_EQ(game.CountCollision(), CollisionCount{});
+        return ScriptedGame::Step::Done;
+    });
+}
+
+TEST_F(ZoneSidecarLoadTest, AWorldScenesCollisionWaitsForPhysics)
+{
+    ASSERT_NO_FATAL_FAILURE(CookWorldWithAWorldSceneFloor());
+
+    Run([&](ScriptedGame& game) {
+        EXPECT_TRUE(game.Level().LoadWorld("test", std::nullopt).Succeeded());
+        EXPECT_EQ(game.CountCollision(), CollisionCount{});
+        game.ConnectCollision();
+        EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
+        game.Level().Unload();
+        EXPECT_EQ(game.CountCollision(), CollisionCount{});
+        return ScriptedGame::Step::Done;
+    });
+}

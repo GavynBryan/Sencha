@@ -3,9 +3,9 @@
 #include "SmapWire.h"
 
 #include <core/assets/AssetManifest.h>
-#include <core/io/FileBytes.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/serialization/StoredComponentSchema.h>
 
 #include <bit>
 #include <cassert>
@@ -69,8 +69,9 @@ struct ParsedContainer
     std::uint64_t ContentHash = 0;
     std::vector<std::string> Strings;
     ByteReader Dependencies{ {} };
+    ByteReader Schemas{ {} };
     ByteReader Entities{ {} };
-    ByteReader Collision{ {} };
+    ByteReader Sidecars{ {} };
     std::optional<ByteReader> Presentation;
 };
 
@@ -140,22 +141,28 @@ struct ParsedContainer
         return std::nullopt;
     };
 
-    auto tableReader = section(kSmapSectionStrings);
-    auto depsReader = section(kSmapSectionDependencies);
-    auto entityReader = section(kSmapSectionEntities);
-    auto collisionReader = section(kSmapSectionCollision);
-    if (!tableReader || !depsReader || !entityReader || !collisionReader)
+    ByteReader table{ {} };
+    const std::pair<std::uint32_t, ByteReader*> required[] = {
+        { kSmapSectionStrings, &table },
+        { kSmapSectionDependencies, &out.Dependencies },
+        { kSmapSectionSchemas, &out.Schemas },
+        { kSmapSectionEntities, &out.Entities },
+        { kSmapSectionSidecars, &out.Sidecars },
+    };
+    for (const auto& [id, reader] : required)
     {
-        SetError(error, ".smap is missing a required section.");
-        return false;
+        const std::optional<ByteReader> found = section(id);
+        if (!found)
+        {
+            SetError(error, ".smap is missing a required section.");
+            return false;
+        }
+        *reader = *found;
     }
-    out.Dependencies = *depsReader;
-    out.Entities = *entityReader;
-    out.Collision = *collisionReader;
     out.Presentation = section(kSmapSectionPresentation);
 
     std::uint64_t count = 0;
-    if (!tableReader->Varint(count) || !tableReader->CanHold(count, 1))
+    if (!table.Varint(count) || !table.CanHold(count, 1))
     {
         SetError(error, "Malformed .smap string table.");
         return false;
@@ -165,15 +172,15 @@ struct ParsedContainer
     {
         std::uint64_t length = 0;
         std::string text;
-        if (!tableReader->Varint(length)
-            || !tableReader->Text(static_cast<std::size_t>(length), text))
+        if (!table.Varint(length)
+            || !table.Text(static_cast<std::size_t>(length), text))
         {
             SetError(error, "Malformed .smap string table.");
             return false;
         }
         out.Strings.push_back(std::move(text));
     }
-    if (!tableReader->AtEnd())
+    if (!table.AtEnd())
     {
         SetError(error, ".smap string table has trailing bytes.");
         return false;
@@ -216,44 +223,160 @@ struct ParsedContainer
     return true;
 }
 
-[[nodiscard]] bool ParseCollision(ParsedContainer& container,
-                                  SmapContents& contents,
-                                  SmapError* error)
+[[nodiscard]] bool ReadInterned(ByteReader& reader, const std::vector<std::string>& strings, std::string& out)
 {
-    ByteReader& reader = container.Collision;
-    if (reader.AtEnd())
-        return true;
-    std::uint64_t pathIndex = 0;
-    SmapCollision collision;
-    if (!reader.Varint(pathIndex) || pathIndex >= container.Strings.size()
-        || !reader.F32(collision.Origin.X) || !reader.F32(collision.Origin.Y)
-        || !reader.F32(collision.Origin.Z))
+    std::uint64_t index = 0;
+    if (!reader.Varint(index) || index >= strings.size())
+        return false;
+    out = strings[static_cast<std::size_t>(index)];
+    return true;
+}
+
+[[nodiscard]] bool ReadStoredField(ByteReader& reader, const std::vector<std::string>& strings, StoredField& field)
+{
+    std::uint8_t kind = 0;
+    std::uint8_t arity = 0;
+    std::string asset;
+    if (!ReadInterned(reader, strings, field.Name) || !reader.U8(kind)
+        || kind > static_cast<std::uint8_t>(StoredFieldKind::Opaque) || !ReadInterned(reader, strings, asset)
+        || !reader.U8(arity) || arity > static_cast<std::uint8_t>(AssetArity::List) || !reader.U8(field.Count))
+        return false;
+    field.Kind = static_cast<StoredFieldKind>(kind);
+    field.Arity = static_cast<AssetArity>(arity);
+    return AssetTypeFromString(asset, field.Asset) || field.Kind != StoredFieldKind::Asset;
+}
+
+[[nodiscard]] bool ReadStoredSchema(ByteReader& reader, const std::vector<std::string>& strings,
+                                    StoredComponentSchema& schema)
+{
+    std::uint64_t type = 0;
+    std::uint64_t fieldCount = 0;
+    if (!reader.U64(type) || !ReadInterned(reader, strings, schema.Key) || !reader.Varint(fieldCount)
+        || !reader.CanHold(fieldCount, 5))
+        return false;
+    schema.Type = ComponentTypeId{ type };
+    schema.Fields.resize(static_cast<std::size_t>(fieldCount));
+    for (StoredField& field : schema.Fields)
+        if (!ReadStoredField(reader, strings, field))
+            return false;
+    return true;
+}
+
+// Whether values stored as `stored` can be read by `serializer`. A field only one side has is not a
+// refusal: the value read keeps its default, or is ignored.
+[[nodiscard]] bool AcceptStoredSchema(const StoredComponentSchema& stored, const IComponentSerializer& serializer,
+                                      std::vector<std::string>& warnings, SmapError* error)
+{
+    for (const StoredFieldChange& change : CompareStoredFields(stored, DescribeStoredComponent(serializer)))
     {
-        SetError(error, "Malformed .smap collision section.");
+        const std::string field = "'" + stored.Key + "." + change.Field + "'";
+        switch (change.Difference)
+        {
+        case StoredFieldDifference::Changed:
+            SetError(error, "Component field " + field + " is stored another way in this build than when the scene was "
+                            "cooked; recook the level.");
+            return false;
+        case StoredFieldDifference::Added:
+            warnings.push_back("cooked before " + field + " existed, so it keeps its default; recook the level");
+            break;
+        case StoredFieldDifference::Removed:
+            warnings.push_back("cooked with " + field + ", which this build does not have; recook the level");
+            break;
+        }
+    }
+    return true;
+}
+
+// The serializer for each component the entity records name by index.
+[[nodiscard]] bool BindSchemas(ParsedContainer& container, const ComponentSerializerRegistry& serializers,
+                               std::vector<const IComponentSerializer*>& bound, std::vector<std::string>& warnings,
+                               SmapError* error)
+{
+    ByteReader& reader = container.Schemas;
+    std::uint64_t count = 0;
+    // type id + key + field count
+    if (!reader.Varint(count) || !reader.CanHold(count, 10))
+    {
+        SetError(error, "Malformed .smap component schemas.");
         return false;
     }
-    collision.BlobPath = container.Strings[static_cast<std::size_t>(pathIndex)];
-    std::uint64_t surfaceCount = 0;
-    bool ok = reader.Varint(surfaceCount) && surfaceCount <= container.Strings.size();
-    for (std::uint64_t i = 0; ok && i < surfaceCount; ++i)
+    for (std::uint64_t i = 0; i < count; ++i)
     {
-        std::uint64_t name = 0;
-        ok = reader.Varint(name) && name < container.Strings.size();
-        if (ok)
-            collision.Surfaces.push_back(container.Strings[static_cast<std::size_t>(name)]);
+        StoredComponentSchema stored;
+        if (!ReadStoredSchema(reader, container.Strings, stored))
+        {
+            SetError(error, "Malformed .smap component schemas.");
+            return false;
+        }
+        const IComponentSerializer* serializer = serializers.FindByType(stored.Type);
+        if (serializer == nullptr)
+        {
+            SetError(error, "The scene holds component '" + stored.Key + "' (" + HexId(stored.Type.Value)
+                                + "), which this build does not register.");
+            return false;
+        }
+        if (!AcceptStoredSchema(stored, *serializer, warnings, error))
+            return false;
+        bound.push_back(serializer);
     }
-    if (!ok)
-    {
-        SetError(error, "Malformed .smap collision surfaces.");
-        return false;
-    }
-    contents.Collision = std::move(collision);
     if (!reader.AtEnd())
     {
-        SetError(error, ".smap collision section has trailing bytes.");
+        SetError(error, ".smap component schemas have trailing bytes.");
         return false;
     }
     return true;
+}
+
+[[nodiscard]] bool ReadSidecarRef(ByteReader& reader, const std::vector<std::string>& strings, AssetType type,
+                                  AssetRef& ref)
+{
+    std::uint64_t id = 0;
+    if (!reader.U64(id) || !ReadInterned(reader, strings, ref.Path))
+        return false;
+    ref.Id = AssetId{ id };
+    ref.Type = type;
+    return ref.IsValid();
+}
+
+[[nodiscard]] bool ReadCollision(ByteReader& reader, const std::vector<std::string>& strings, SmapCollision& collision)
+{
+    std::uint64_t surfaceCount = 0;
+    if (!ReadSidecarRef(reader, strings, AssetType::Collision, collision.Shape) || !reader.F32(collision.Origin.X)
+        || !reader.F32(collision.Origin.Y) || !reader.F32(collision.Origin.Z) || !reader.Varint(surfaceCount)
+        || !reader.CanHold(surfaceCount, 1))
+        return false;
+    collision.Surfaces.resize(static_cast<std::size_t>(surfaceCount));
+    for (std::string& surface : collision.Surfaces)
+        if (!ReadInterned(reader, strings, surface))
+            return false;
+    return true;
+}
+
+// One sidecar: whether the scene has it, then `read` for what it is.
+template <typename T, typename ReadValue>
+[[nodiscard]] bool ReadNamedSidecar(ByteReader& reader, std::optional<T>& out, ReadValue&& read)
+{
+    std::uint8_t named = 0;
+    if (!reader.U8(named) || named > 1)
+        return false;
+    return named == 0 || read(out.emplace());
+}
+
+[[nodiscard]] bool ParseSidecars(ParsedContainer& container, SmapSidecars& sidecars, SmapError* error)
+{
+    ByteReader& reader = container.Sidecars;
+    const std::vector<std::string>& strings = container.Strings;
+    const bool read =
+        ReadNamedSidecar(reader, sidecars.Collision,
+                         [&](SmapCollision& collision) { return ReadCollision(reader, strings, collision); })
+        && ReadNamedSidecar(reader, sidecars.Probes,
+                            [&](AssetRef& ref) { return ReadSidecarRef(reader, strings, AssetType::ProbeVolume, ref); })
+        && ReadNamedSidecar(reader, sidecars.Navigation,
+                            [&](AssetRef& ref) { return ReadSidecarRef(reader, strings, AssetType::Navigation, ref); })
+        && reader.AtEnd();
+    if (!read)
+        SetError(error, "Malformed .smap sidecar section.");
+    return read;
 }
 
 [[nodiscard]] bool ParsePresentation(ParsedContainer& container,
@@ -287,69 +410,99 @@ struct ParsedContainer
     return true;
 }
 
-[[nodiscard]] bool ReadSmapBytes(const std::filesystem::path& path,
-                                 std::vector<std::byte>& out,
-                                 SmapError* error)
-{
-    if (!ReadFileBytes(path, out))
-    {
-        SetError(error, "Could not read '" + path.generic_string() + "'.");
-        return false;
-    }
-    return true;
-}
-
 } // namespace
 
 std::uint64_t ComponentSchemaFingerprint(const IComponentSerializer& serializer)
 {
+    const StoredComponentSchema schema = DescribeStoredComponent(serializer);
     Fnv1a hash;
-    hash.Text(serializer.JsonKey());
-    for (const RuntimeField& field : serializer.RuntimeFields())
+    hash.Text(schema.Key);
+    for (const StoredField& field : schema.Fields)
     {
         hash.Text(field.Name);
-        hash.Byte(static_cast<std::uint8_t>(field.Scalar));
-        hash.U64(field.Offset);
-        hash.U64(field.Size);
-        hash.Byte(field.Count);
-        hash.Byte(static_cast<std::uint8_t>(static_cast<std::uint16_t>(field.Asset)));
-        hash.Byte(static_cast<std::uint8_t>(static_cast<std::uint16_t>(field.Asset) >> 8));
+        hash.Byte(static_cast<std::uint8_t>(field.Kind));
+        hash.Text(AssetTypeToString(field.Asset));
         hash.Byte(static_cast<std::uint8_t>(field.Arity));
+        hash.Byte(field.Count);
     }
     return hash.Value();
 }
 
 namespace
 {
-    // The fingerprint hashes every field of the schema; per-record recompute
-    // would pay that per component per entity. One entry per distinct
-    // serializer covers a whole read or write.
-    class FingerprintCache
+    // The components the entity records have named so far, in the order they were first met.
+    class SchemaTableBuilder
     {
     public:
-        std::uint64_t Of(const IComponentSerializer& serializer)
+        std::uint64_t IndexOf(const IComponentSerializer& serializer)
         {
-            const auto found = Known.find(&serializer);
-            if (found != Known.end())
-                return found->second;
-            const std::uint64_t fingerprint = ComponentSchemaFingerprint(serializer);
-            Known.emplace(&serializer, fingerprint);
-            return fingerprint;
+            const auto [it, added] = Indices.try_emplace(&serializer, Schemas.size());
+            if (added)
+                Schemas.push_back(DescribeStoredComponent(serializer));
+            return it->second;
+        }
+
+        void Encode(StringTableBuilder& strings, ByteBuilder& out) const
+        {
+            out.Varint(Schemas.size());
+            for (const StoredComponentSchema& schema : Schemas)
+            {
+                out.U64(schema.Type.Value);
+                out.Varint(strings.Intern(schema.Key));
+                out.Varint(schema.Fields.size());
+                for (const StoredField& field : schema.Fields)
+                {
+                    out.Varint(strings.Intern(field.Name));
+                    out.U8(static_cast<std::uint8_t>(field.Kind));
+                    out.Varint(strings.Intern(std::string(AssetTypeToString(field.Asset))));
+                    out.U8(static_cast<std::uint8_t>(field.Arity));
+                    out.U8(field.Count);
+                }
+            }
         }
 
     private:
-        std::unordered_map<const IComponentSerializer*, std::uint64_t> Known;
+        std::unordered_map<const IComponentSerializer*, std::uint64_t> Indices;
+        std::vector<StoredComponentSchema> Schemas;
     };
 
-    void EncodeCollision(const SmapCollision& collision, StringTableBuilder& strings, ByteBuilder& out)
+    void EncodeSidecarRef(const AssetRef& ref, StringTableBuilder& strings, ByteBuilder& out)
     {
-        out.Varint(strings.Intern(collision.BlobPath));
-        out.F32(collision.Origin.X);
-        out.F32(collision.Origin.Y);
-        out.F32(collision.Origin.Z);
-        out.Varint(collision.Surfaces.size());
-        for (const std::string& surface : collision.Surfaces)
-            out.Varint(strings.Intern(surface));
+        out.U64(ref.Id.Value);
+        out.Varint(strings.Intern(ref.Path));
+    }
+
+    void EncodeSidecars(const SmapSidecars& sidecars, StringTableBuilder& strings, ByteBuilder& out)
+    {
+        out.U8(sidecars.Collision.has_value());
+        if (sidecars.Collision.has_value())
+        {
+            EncodeSidecarRef(sidecars.Collision->Shape, strings, out);
+            out.F32(sidecars.Collision->Origin.X);
+            out.F32(sidecars.Collision->Origin.Y);
+            out.F32(sidecars.Collision->Origin.Z);
+            out.Varint(sidecars.Collision->Surfaces.size());
+            for (const std::string& surface : sidecars.Collision->Surfaces)
+                out.Varint(strings.Intern(surface));
+        }
+        for (const std::optional<AssetRef>* ref : { &sidecars.Probes, &sidecars.Navigation })
+        {
+            out.U8(ref->has_value());
+            if (ref->has_value())
+                EncodeSidecarRef(**ref, strings, out);
+        }
+    }
+
+    // A reference of the wrong kind or to nothing would only be found when the scene is loaded.
+    [[nodiscard]] bool SidecarsNameTheirKind(const SmapSidecars& sidecars, SmapError* error)
+    {
+        const auto names = [](const AssetRef& ref, AssetType type) { return ref.Type == type && ref.IsValid(); };
+        if ((!sidecars.Collision || names(sidecars.Collision->Shape, AssetType::Collision))
+            && (!sidecars.Probes || names(*sidecars.Probes, AssetType::ProbeVolume))
+            && (!sidecars.Navigation || names(*sidecars.Navigation, AssetType::Navigation)))
+            return true;
+        SetError(error, "A scene's collision, probe or navigation reference names no asset of that kind.");
+        return false;
     }
 }
 
@@ -423,6 +576,9 @@ bool WriteSmap(const SmapContents& contents,
         }
     }
 
+    if (!SidecarsNameTheirKind(contents.Sidecars, error))
+        return false;
+
     // Encode the value-bearing sections against a shared table. The table is
     // populated by this traversal, so STRS is serialized last but stored
     // first.
@@ -438,7 +594,7 @@ bool WriteSmap(const SmapContents& contents,
 
     ByteBuilder entities;
     entities.Varint(entityCount);
-    FingerprintCache fingerprints;
+    SchemaTableBuilder schemaTable;
     for (const SmapEntityRecord& record : contents.Entities)
     {
         entities.U64(record.Persistent.Value);
@@ -446,15 +602,16 @@ bool WriteSmap(const SmapContents& contents,
         entities.Varint(record.Components.size());
         for (const auto& [type, payload] : record.Components)
         {
-            entities.U64(type.Value);
-            entities.U64(fingerprints.Of(*serializers.FindByType(type)));
+            entities.Varint(schemaTable.IndexOf(*serializers.FindByType(type)));
             EncodeValue(payload, strings, entities);
         }
     }
 
-    ByteBuilder collision;
-    if (contents.Collision.has_value())
-        EncodeCollision(*contents.Collision, strings, collision);
+    ByteBuilder schemas;
+    schemaTable.Encode(strings, schemas);
+
+    ByteBuilder sidecars;
+    EncodeSidecars(contents.Sidecars, strings, sidecars);
 
     ByteBuilder presentation;
     if (!contents.Presentation.IsEmpty())
@@ -476,8 +633,9 @@ bool WriteSmap(const SmapContents& contents,
     std::vector<std::pair<std::uint32_t, const ByteBuilder*>> sections = {
         { kSmapSectionStrings, &table },
         { kSmapSectionDependencies, &deps },
+        { kSmapSectionSchemas, &schemas },
         { kSmapSectionEntities, &entities },
-        { kSmapSectionCollision, &collision },
+        { kSmapSectionSidecars, &sidecars },
     };
     if (!contents.Presentation.IsEmpty())
         sections.emplace_back(kSmapSectionPresentation, &presentation);
@@ -521,7 +679,9 @@ bool ReadSmap(std::span<const std::byte> bytes,
 
     SmapContents contents;
     contents.ContentHash = container.ContentHash;
-    if (!ParseDependencies(container, contents, error))
+    std::vector<const IComponentSerializer*> components;
+    if (!ParseDependencies(container, contents, error)
+        || !BindSchemas(container, serializers, components, contents.SchemaWarnings, error))
         return false;
 
     ByteReader& entityReader = container.Entities;
@@ -533,7 +693,6 @@ bool ReadSmap(std::span<const std::byte> bytes,
         return false;
     }
     contents.Entities.reserve(static_cast<std::size_t>(entityCount));
-    FingerprintCache fingerprints;
     for (std::uint64_t i = 0; i < entityCount; ++i)
     {
         SmapEntityRecord record;
@@ -541,8 +700,8 @@ bool ReadSmap(std::span<const std::byte> bytes,
         std::uint64_t componentCount = 0;
         if (!entityReader.U64(persistent) || !entityReader.U32(record.Parent)
             || !entityReader.Varint(componentCount)
-            // type id + fingerprint + at least one payload byte
-            || !entityReader.CanHold(componentCount, 17))
+            // component index + at least one payload byte
+            || !entityReader.CanHold(componentCount, 2))
         {
             SetError(error, "Malformed .smap entity record.");
             return false;
@@ -558,44 +717,23 @@ bool ReadSmap(std::span<const std::byte> bytes,
         record.Components.reserve(static_cast<std::size_t>(componentCount));
         for (std::uint64_t c = 0; c < componentCount; ++c)
         {
-            std::uint64_t typeValue = 0;
-            std::uint64_t fingerprint = 0;
-            if (!entityReader.U64(typeValue) || !entityReader.U64(fingerprint))
+            std::uint64_t component = 0;
+            if (!entityReader.Varint(component) || component >= components.size())
             {
                 SetError(error, "Malformed .smap component record.");
                 return false;
             }
-
-            const ComponentTypeId type{ typeValue };
-            const IComponentSerializer* serializer = serializers.FindByType(type);
-            if (serializer == nullptr)
-            {
-                SetError(error, ".smap carries component id " + HexId(typeValue)
-                                    + ", which this build does not register; "
-                                      "the cook and this runtime disagree on "
-                                      "the component set.");
-                return false;
-            }
-            const std::uint64_t expected = fingerprints.Of(*serializer);
-            if (fingerprint != expected)
-            {
-                SetError(error, "Component '" + std::string(serializer->JsonKey())
-                                    + "' was cooked with schema fingerprint "
-                                    + HexId(fingerprint)
-                                    + " but this build expects "
-                                    + HexId(expected) + "; recook the level.");
-                return false;
-            }
+            const IComponentSerializer& serializer = *components[static_cast<std::size_t>(component)];
 
             JsonValue payload;
             if (!DecodeValue(entityReader, container.Strings, payload, 0))
             {
                 SetError(error, "Malformed payload for component '"
-                                    + std::string(serializer->JsonKey())
+                                    + std::string(serializer.JsonKey())
                                     + "' in .smap.");
                 return false;
             }
-            record.Components.emplace_back(type, std::move(payload));
+            record.Components.emplace_back(serializer.TypeId(), std::move(payload));
         }
         contents.Entities.push_back(std::move(record));
     }
@@ -605,7 +743,7 @@ bool ReadSmap(std::span<const std::byte> bytes,
         return false;
     }
 
-    if (!ParseCollision(container, contents, error)
+    if (!ParseSidecars(container, contents.Sidecars, error)
         || !ParsePresentation(container, contents, error))
         return false;
 
@@ -626,45 +764,12 @@ bool ReadSmapMetadata(std::span<const std::byte> bytes,
     SmapContents contents;
     contents.ContentHash = container.ContentHash;
     if (!ParseDependencies(container, contents, error)
-        || !ParseCollision(container, contents, error))
+        || !ParseSidecars(container, contents.Sidecars, error))
         return false;
 
     out = std::move(contents);
     if (error != nullptr)
         error->Message.clear();
-    return true;
-}
-
-bool ReadSmapFile(const std::filesystem::path& path,
-                  const ComponentSerializerRegistry& serializers,
-                  SmapContents& out,
-                  SmapError* error)
-{
-    std::vector<std::byte> bytes;
-    if (!ReadSmapBytes(path, bytes, error))
-        return false;
-    if (!ReadSmap(bytes, serializers, out, error))
-    {
-        if (error != nullptr)
-            error->Message = "'" + path.generic_string() + "': " + error->Message;
-        return false;
-    }
-    return true;
-}
-
-bool ReadSmapMetadataFile(const std::filesystem::path& path,
-                          SmapContents& out,
-                          SmapError* error)
-{
-    std::vector<std::byte> bytes;
-    if (!ReadSmapBytes(path, bytes, error))
-        return false;
-    if (!ReadSmapMetadata(bytes, out, error))
-    {
-        if (error != nullptr)
-            error->Message = "'" + path.generic_string() + "': " + error->Message;
-        return false;
-    }
     return true;
 }
 

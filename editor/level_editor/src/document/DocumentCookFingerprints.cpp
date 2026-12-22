@@ -233,6 +233,20 @@ namespace
             addLink("world_link", link);
         return fingerprint.Value();
     }
+
+    std::uint64_t HashFormatVersions(const CookedFormatVersions& formats)
+    {
+        CookFingerprint fingerprint("format_versions", 1);
+        fingerprint.AddU32("smap", formats.Scene)
+            .AddU32("smesh", formats.Mesh)
+            .AddU32("stex", formats.Texture)
+            .AddU32("scol", formats.Collision)
+            .AddU32("scol_backend", formats.CollisionBackend)
+            .AddU32("sprobe", formats.Probes)
+            .AddU32("snav", formats.Navigation);
+        return fingerprint.Value();
+    }
+
     std::uint64_t HashComponentSchemas(const DocumentCookSnapshot& snapshot,
                                        const ComponentSerializerRegistry& serializers)
     {
@@ -260,7 +274,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     const ComponentSerializerRegistry& serializers,
     double cellSize,
     std::span<const ProbeHaloZone* const> reachableHalo,
-    std::span<const LinkedBakeHalo* const> linkedHalos)
+    std::span<const LinkedBakeHalo* const> linkedHalos,
+    const CookedFormatVersions& formats)
 {
     const LightingCookParams& lightmapParams = snapshot.Lighting;
     const std::vector<CookBrushGeometry>& brushes = snapshot.Brushes.Render;
@@ -294,7 +309,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     fp.Occlusion = occlusionIdentity.Value();
 
     CookFingerprint directIdentity("direct_lightmap", 1);
-    directIdentity.AddDependency("lightmap_surfaces", fp.LightmapSurfaces)
+    directIdentity.AddU32("stex", formats.Texture)
+        .AddDependency("lightmap_surfaces", fp.LightmapSurfaces)
         .AddDependency("occlusion_geometry", fp.Occlusion)
         .AddDependency("direct_lights", HashDirectLights(bakeLights))
         .AddFloat("diffuse_wrap", lightmapParams.Shading.DiffuseWrap)
@@ -308,7 +324,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     // changing an AO parameter must not restale direct. normal_offset folds in
     // because it lifts both the AO ray origin and the sample map's buried probe.
     CookFingerprint aoIdentity("ambient_occlusion", 2);
-    aoIdentity.AddDependency("lightmap_surfaces", fp.LightmapSurfaces)
+    aoIdentity.AddU32("stex", formats.Texture)
+        .AddDependency("lightmap_surfaces", fp.LightmapSurfaces)
         .AddDependency("occlusion_geometry", fp.Occlusion)
         .AddFloat("max_distance", lightmapParams.Ao.MaxDistance)
         .AddU32("ray_count", lightmapParams.Ao.RayCount)
@@ -316,7 +333,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     fp.Ao = aoIdentity.Value();
 
     CookFingerprint probeIdentity("irradiance_probes", 1);
-    probeIdentity.AddDependency("occlusion_geometry", fp.Occlusion)
+    probeIdentity.AddU32("sprobe", formats.Probes)
+        .AddDependency("occlusion_geometry", fp.Occlusion)
         .AddDependency("bounce_lights", HashDirectLights(bounceLights))
         .AddDependency("probe_volumes", HashProbeVolumes(probeVolumes))
         .AddFloat("bounce_albedo", lightmapParams.Probe.BounceAlbedo)
@@ -333,7 +351,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     fp.Probe = probeIdentity.Value();
 
     CookFingerprint documentFingerprint("document_cook", 14);
-    documentFingerprint.AddDependency("component_schemas", HashComponentSchemas(snapshot, serializers))
+    documentFingerprint.AddDependency("format_versions", HashFormatVersions(formats))
+        .AddDependency("component_schemas", HashComponentSchemas(snapshot, serializers))
         .AddDependency("brush_cells", fp.Brush)
         .AddDependency("placements", fp.Placements)
         .AddDependency("direct_lights", HashDirectLights(bakeLights))

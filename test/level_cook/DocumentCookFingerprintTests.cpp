@@ -58,6 +58,38 @@ TEST(DocumentCookFingerprints, WhatAMaterialIsMadeOfMovesTheDocumentAlone)
     EXPECT_EQ(base.LightmapSurfaces, after.LightmapSurfaces);
 }
 
+TEST(DocumentCookFingerprints, AFormatsVersionMovesTheDocumentAndOnlyTheStepsThatWriteIt)
+{
+    const DocumentCookSnapshot snapshot = MakeLitSnapshot();
+    const DocumentCookFingerprints base = Compute(snapshot);
+    struct Case
+    {
+        const char* Format;
+        std::uint32_t CookedFormatVersions::*Version;
+        bool Lightmaps;
+        bool Probes;
+    };
+    for (const Case& format : { Case{ "scene", &CookedFormatVersions::Scene, false, false },
+                                Case{ "mesh", &CookedFormatVersions::Mesh, false, false },
+                                Case{ "texture", &CookedFormatVersions::Texture, true, false },
+                                Case{ "collision", &CookedFormatVersions::Collision, false, false },
+                                Case{ "physics library", &CookedFormatVersions::CollisionBackend, false, false },
+                                Case{ "probes", &CookedFormatVersions::Probes, false, true },
+                                Case{ "navigation", &CookedFormatVersions::Navigation, false, false } })
+    {
+        SCOPED_TRACE(format.Format);
+        CookedFormatVersions formats;
+        ++(formats.*format.Version);
+        const DocumentCookFingerprints after =
+            ComputeDocumentCookFingerprints(snapshot, EditorSceneSerializers(), 16.0, {}, {}, formats);
+        EXPECT_NE(after.Document, base.Document);
+        EXPECT_EQ(after.Direct != base.Direct, format.Lightmaps);
+        EXPECT_EQ(after.Ao != base.Ao, format.Lightmaps);
+        EXPECT_EQ(after.Probe != base.Probe, format.Probes);
+        EXPECT_EQ(after.Occlusion, base.Occlusion);
+    }
+}
+
 TEST(DocumentCookFingerprints, AoParamsMoveAoNotDirect)
 {
     const DocumentCookFingerprints base = Compute(MakeLitSnapshot());

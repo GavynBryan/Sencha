@@ -3,8 +3,10 @@
 #include <assets/cook/StaticCollisionGeometry.h>
 #include <world/scene/SmapFormat.h>
 
+#include <filesystem>
 #include <optional>
 
+struct CookedSourceEntry;
 struct DocumentCookContext;
 
 // The collision step: bakes everything the document collides as into one blob,
@@ -15,3 +17,11 @@ struct DocumentCookContext;
 [[nodiscard]] bool CookDocumentCollision(const DocumentCookContext& ctx,
                                          const StaticCollisionGeometry& geometry,
                                          std::optional<SmapCollision>& collision);
+
+// The collision `cookedScene` was published with, for a cook that does not bake
+// its own. False when there is nothing published that this build reads, so the
+// collision has to be baked again.
+[[nodiscard]] bool ReadPublishedCollision(const std::filesystem::path& cookedScene,
+                                          const std::filesystem::path& assetsRoot,
+                                          const CookedSourceEntry* published,
+                                          std::optional<SmapCollision>& collision);

@@ -5,8 +5,6 @@
 #include <world/RuntimeWorld.h>
 
 #include <algorithm>
-#include <fstream>
-#include <string_view>
 
 void ProbeVolumeSet::Setup(GpuImages images,
                            std::shared_ptr<LightBindings> bindings,
@@ -197,28 +195,6 @@ std::size_t ProbeVolumeSet::ResidentVolumeCount() const
     for (const PartitionRecord& record : Partitions)
         count += record.Volumes.size();
     return count;
-}
-
-bool ReadZoneProbeFile(const std::string& cookedScenePath, ProbeVolumeFile& out)
-{
-    out.Volumes.clear();
-    constexpr std::string_view cookedSuffix = ".smap";
-    if (!cookedScenePath.ends_with(cookedSuffix))
-        return false;
-    std::string probePath =
-        cookedScenePath.substr(0, cookedScenePath.size() - cookedSuffix.size());
-    probePath += "/probes.sprobe";
-
-    std::ifstream stream(probePath, std::ios::binary);
-    if (!stream.is_open())
-        return false;
-    BinaryReader reader(stream);
-    if (!ReadProbeVolumeFile(reader, out))
-    {
-        out.Volumes.clear();
-        return false;
-    }
-    return !out.Volumes.empty();
 }
 
 void AttachZoneProbes(ProbeVolumeSet& set, RuntimeZoneRecord& zone,

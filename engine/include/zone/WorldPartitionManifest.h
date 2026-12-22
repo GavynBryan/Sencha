@@ -121,8 +121,7 @@ struct ZoneHeader
     bool        BoundsOverridden = false;
 
     // Cooked-manifest-only fields; zero/empty in authored manifests. The world cook
-    // fills them; the runtime loading policy consumes them. The cooked scene is a
-    // .smap, which carries the zone's collision cells itself.
+    // fills them; the runtime loading policy consumes them.
     std::string CookedSceneRef{};
     uint64_t    CookedContentHash = 0;
     std::vector<DockEndpoint> Docks{};

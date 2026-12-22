@@ -101,9 +101,6 @@ private:
 // record.
 [[nodiscard]] AssetKindRegistration MakeBuiltinAssetKind(AssetType type);
 
-// The built-in kinds, in registration order.
-[[nodiscard]] std::span<const AssetType> BuiltinAssetKinds();
-
 // Every built-in kind registered identity-only. For scans that run without an
 // AssetSystem (cook tools, tests). A host that can reach its AssetSystem uses
 // Kinds() instead, so kinds a game module registered are visible too.

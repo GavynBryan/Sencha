@@ -76,6 +76,7 @@ AsyncTaskHandle AsyncZoneLoader::BeginLoad(
     assert(!IsLoading(zone)
            && "AsyncZoneLoader::BeginLoad: zone load is already in flight");
 
+    const LoadSerial serial = NextSerial++;
     AsyncTaskHandle handle = Tasks.Submit<std::unique_ptr<EntityBuildPackage>>(
         // Work, on a task thread: package-local identity and owned CPU payloads
         // need no synchronization with the live entity world.
@@ -85,13 +86,15 @@ AsyncTaskHandle AsyncZoneLoader::BeginLoad(
             return package;
         },
         // Commit, on the owner thread at the drain point.
-        [this, stateScope, zone, participation, finalize = std::move(finalize), assets](
+        [this, serial, stateScope, zone, participation, finalize = std::move(finalize), assets](
             std::unique_ptr<EntityBuildPackage> package) mutable {
+            if (FindInFlight(serial) == nullptr)
+                return;
             CommitOrDefer(stateScope, zone, std::move(package), std::move(finalize),
                           participation, std::move(assets));
         });
 
-    InFlight.push_back(InFlightLoad{ zone, handle, std::move(assets) });
+    InFlight.push_back(InFlightLoad{ zone, serial, handle, std::move(assets) });
     return handle;
 }
 
@@ -100,10 +103,10 @@ AsyncTaskHandle AsyncZoneLoader::BeginLoadScene(
     std::string_view sceneAssetPath,
     AssetSystem& assets,
     SceneCache& scenes,
+    AssetPreloader& preloader,
     SceneStageFn stageExtra,
     SceneFinalizeFn finalize,
     ZoneParticipation participation,
-    std::shared_ptr<AssetPreload> preload,
     ZoneStateScope stateScope)
 {
     assert(zone.IsValid() && "AsyncZoneLoader::BeginLoadScene: zone id must be valid");
@@ -118,14 +121,13 @@ AsyncTaskHandle AsyncZoneLoader::BeginLoadScene(
         RecordFailure(zone, ZoneLoadStage::Build,
                       "scene '" + std::string(sceneAssetPath)
                           + "' did not resolve to a cooked scene asset");
-        if (preload)
-            preload->ReleaseAll();
         return {};
     }
 
     // Shared rather than unique because the task closures must stay copyable;
     // each phase of the build still runs on exactly the thread its name says.
     auto build = std::make_shared<ScenePackageBuild>(assets, scenes, *record);
+    const LoadSerial serial = NextSerial++;
     AsyncTaskHandle handle = Tasks.Submit<int>(
         // Work, on a task thread: file IO, parse, and package build against
         // immutable inputs. `Serializers` sees only const reads; module
@@ -138,14 +140,15 @@ AsyncTaskHandle AsyncZoneLoader::BeginLoadScene(
         },
         // Commit, on the owner thread at the drain point: residency first,
         // then the ordinary import path.
-        [this, stateScope, zone, participation, build, finalize = std::move(finalize),
-         preload](int) mutable {
+        [this, serial, stateScope, zone, participation, build, &preloader,
+         finalize = std::move(finalize)](int) mutable {
+            InFlightLoad* load = FindInFlight(serial);
+            if (load == nullptr)
+                return;
             if (!build->Settle())
             {
                 RemoveInFlight(zone);
                 RecordFailure(zone, ZoneLoadStage::Build, build->Error());
-                if (preload)
-                    preload->ReleaseAll();
                 return;
             }
 
@@ -165,12 +168,12 @@ AsyncTaskHandle AsyncZoneLoader::BeginLoadScene(
                     return finalize(world, zoneRecord, *contents);
                 };
 
+            load->Assets = preloader.BeginSceneDependencies(contents->Dependencies);
             CommitOrDefer(stateScope, zone, std::move(package), std::move(wrapped),
-                          participation, std::move(preload),
-                          std::move(sceneLease));
+                          participation, load->Assets, std::move(sceneLease));
         });
 
-    InFlight.push_back(InFlightLoad{ zone, handle, std::move(preload) });
+    InFlight.push_back(InFlightLoad{ zone, serial, handle, nullptr });
     return handle;
 }
 
@@ -306,9 +309,11 @@ bool AsyncZoneLoader::CancelLoad(ZoneId zone)
     if (it == InFlight.end())
         return false;
 
-    if (!Tasks.Cancel(it->Handle))
-        return false; // build is mid-flight; retry once it finishes
-
+    // Refused for a build that is running or has committed; the first finds its
+    // load gone, and the second waits on nothing but the preload.
+    (void)Tasks.Cancel(it->Handle);
+    if (it->Assets)
+        it->Assets->Cancel();
     InFlight.erase(it);
     return true;
 }
@@ -350,6 +355,12 @@ bool AsyncZoneLoader::ClearFailure(ZoneId zone)
         Failures_,
         [zone](const ZoneLoadFailure& failure) { return failure.Zone == zone; });
     return erased > 0;
+}
+
+AsyncZoneLoader::InFlightLoad* AsyncZoneLoader::FindInFlight(LoadSerial serial)
+{
+    const auto found = std::ranges::find(InFlight, serial, &InFlightLoad::Serial);
+    return found != InFlight.end() ? &*found : nullptr;
 }
 
 void AsyncZoneLoader::RemoveInFlight(ZoneId zone)

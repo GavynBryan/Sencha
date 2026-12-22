@@ -1,6 +1,6 @@
 // End-to-end: an authored brush becomes walkable collision with zero collision
 // authoring. Cook a brush level -> one .scol blob the .smap names ->
-// LoadZoneCollision spawns a static collider -> RigidBodyBinding makes its body
+// AttachZoneCollision spawns a static collider -> RigidBodyBinding makes its body
 // -> a downward ray hits the cooked brush. Headless: no
 // AssetSystem, no graphics.
 
@@ -14,6 +14,7 @@
 #include <assets/cook/BrushClustering.h>
 #include <assets/cook/BrushGeometryCook.h>
 #include <assets/cook/StaticCollisionGeometry.h>
+#include <core/assets/AssetPath.h>
 #include <core/assets/AssetRef.h>
 #include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
@@ -27,10 +28,13 @@
 #include <physics/PhysicsRegistration.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/PhysicsWorld.h>
-#include <physics/ZoneCollisionLoader.h>
+#include <physics/CollisionFile.h>
+#include <physics/ZoneCollision.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
 #include <world/transform/TransformComponents.h>
+
+#include "../support/ReadBytes.h"
 
 #include <gtest/gtest.h>
 
@@ -136,7 +140,7 @@ protected:
     {
         SmapContents metadata;
         SmapError error;
-        EXPECT_TRUE(ReadSmapMetadataFile(Root / ".cooked/levels" / (std::string(stem) + ".smap"), metadata, &error))
+        EXPECT_TRUE(ReadSmapMetadata(ReadBytes(Root / ".cooked/levels" / (std::string(stem) + ".smap")), metadata, &error))
             << error.Message;
         return metadata;
     }
@@ -158,8 +162,14 @@ public:
         auto& tags = Entities.AddResource<GameplayTagRegistry>();
         Metal = *tags.RegisterTag("surface.metal");
         Wood = *tags.RegisterTag("surface.wood");
-        EXPECT_TRUE(LoadZoneCollision(Entities, Shapes, metadata.Collision, (root / ".cooked").generic_string(),
-                                      Logging.GetLogger<LoadedCollision>()));
+        const SmapCollision& placed = *metadata.Sidecars.Collision;
+        std::vector<std::byte> shape;
+        std::string error;
+        EXPECT_TRUE(DecodeCollisionFile(ReadBytes(root / ".cooked" / ContentRelativePath(placed.Shape.Path)), shape, &error))
+            << error;
+        Placed = AttachZoneCollision(Entities, Shapes, placed, shape, Logging.GetLogger<LoadedCollision>(),
+                                     StoragePartitionId::Default());
+        EXPECT_TRUE(Placed.Collider.IsValid());
         StoragePartitionSet partitions;
         partitions.Add(StoragePartitionId::Default());
         Bodies.SyncToPhysics(Entities, partitions, kDt);
@@ -199,6 +209,7 @@ public:
     GameplayTagId Wood;
     PhysicsWorld Simulation;
     CollisionShapeCache Shapes;
+    ZoneCollision Placed;
     World Entities;
     RigidBodyBinding Bodies{ Simulation };
 };
@@ -250,7 +261,7 @@ TEST_F(BrushCollisionCookTest, WhatIsStruckIsMadeOfWhatItsMaterialSays)
 TEST_F(BrushCollisionCookTest, ALevelThatNamesNoSurfaceCarriesNone)
 {
     CookLevel("plain", 16.0, [](EditorScene& scene) { PlaceBox(scene, 0.0f, "gray"); });
-    EXPECT_TRUE(Metadata("plain").Collision->Surfaces.empty());
+    EXPECT_TRUE(Metadata("plain").Sidecars.Collision->Surfaces.empty());
 }
 
 TEST_F(BrushCollisionCookTest, ALevelOfTooManySurfacesSaysWhichItLeavesOut)
@@ -264,7 +275,7 @@ TEST_F(BrushCollisionCookTest, ALevelOfTooManySurfacesSaysWhichItLeavesOut)
         }
     });
     EXPECT_EQ(std::ranges::count(Diagnostics, "collision.surfaces.too_many", &CookDiagnostic::Rule), 1);
-    EXPECT_EQ(Metadata("many").Collision->Surfaces.size(), kMaxSurfacesOfMesh);
+    EXPECT_EQ(Metadata("many").Sidecars.Collision->Surfaces.size(), kMaxSurfacesOfMesh);
 }
 
 TEST(StaticCollisionSurfaces, PastTheMostAMeshCanNameTheRestAreLeftOutAndListed)
@@ -300,8 +311,10 @@ TEST_F(BrushCollisionCookTest, BrushBecomesWalkableCollision)
 {
     CookLevel("test", 16.0, [](EditorScene& scene) { scene.CreateBrush(Vec3d{ 0, 0, 0 }); });
     const SmapContents metadata = Metadata("test");
-    ASSERT_TRUE(metadata.Collision.has_value());
-    EXPECT_GT(fs::file_size(Root / ".cooked" / metadata.Collision->BlobPath), 0u);
+    ASSERT_TRUE(metadata.Sidecars.Collision.has_value());
+    const AssetRef& shape = metadata.Sidecars.Collision->Shape;
+    EXPECT_EQ(shape.Path, "asset://levels/test/collision.scol");
+    EXPECT_EQ(shape.Id, AssetIdOfPath(shape.Path));
 
     LoadedCollision level(metadata, Root);
     const PhysicsQueries queries(level.Simulation);
@@ -524,7 +537,7 @@ TEST_F(BrushCollisionCookTest, ALevelOfOnlyHiddenBrushesCooksCollisionAndNoMesh)
         clip.VisibleInGame = false;
         scene.GetRegistry().Components.AddComponent(scene.CreateBrush(Vec3d{ 0, 0, 0 }), clip);
     }));
-    EXPECT_TRUE(Metadata("clip").Collision.has_value());
+    EXPECT_TRUE(Metadata("clip").Sidecars.Collision.has_value());
     std::size_t meshes = 0;
     for (const fs::directory_entry& entry : fs::recursive_directory_iterator(Root / ".cooked"))
         meshes += entry.path().extension() == ".smesh" ? 1 : 0;

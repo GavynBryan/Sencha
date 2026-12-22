@@ -31,7 +31,10 @@ component, Static removes it, and the component's own section shows the rest.
 A zone's cooked collision is one triangle mesh, of what collides rather than what
 is drawn: a brush may collide as its box, its hull, or not at all, or collide
 unseen (`docs/editor/level-design.md`, "Cleanup and collision"). It is one static
-body (`LoadZoneCollision`). A body crosses the flush seam of two brushes as it
+body (`AttachZoneCollision`), and its shape goes when its zone does. The `.scol` it is
+cooked to is read only by the version of Jolt that wrote it, so moving to another
+means recooking levels, which the cook sees for itself (`docs/assets/pipeline.md`, "The
+cooked scene"). A body crosses the flush seam of two brushes as it
 does one slab.
 
 That works because a body resting on one triangle also finds the hidden edge of
