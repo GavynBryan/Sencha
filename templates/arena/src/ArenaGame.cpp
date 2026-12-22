@@ -293,12 +293,6 @@ void ArenaGame::OnRegisterDataAssetTypes(DataAssetTypeRegistry& types,
     RegisterArenaDataTypes(types, schemas);
 }
 
-void ArenaGame::OnUnregisterDataAssetTypes(DataAssetTypeRegistry& types,
-                                              DataSchemaRegistry& schemas)
-{
-    UnregisterArenaDataTypes(types, schemas);
-}
-
 extern "C" SENCHA_GAME_EXPORT Game* SenchaCreateGameModule()
 {
     static ArenaGame instance;

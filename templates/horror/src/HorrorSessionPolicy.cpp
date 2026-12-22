@@ -46,12 +46,6 @@ void RegisterHorrorDataTypes(DataAssetTypeRegistry& types,
     RegisterHorrorSettingsData(types, schemas);
 }
 
-void UnregisterHorrorDataTypes(DataAssetTypeRegistry& types,
-                                 DataSchemaRegistry& schemas)
-{
-    UnregisterHorrorSettingsData(types, schemas);
-}
-
 HorrorSessionPolicy::HorrorSessionPolicy(Engine& engine, Logger& log)
     : Host(engine)
     , Log(log)

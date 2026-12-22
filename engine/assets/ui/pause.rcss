@@ -83,6 +83,24 @@ body
     pointer-events: auto;
 }
 
+/* Up and down move to the entry or control above or below: the shell's
+ * direction actions arrive as arrow keys. Vertical, not auto, so a closed
+ * drop-down lets them pass, and left and right stay the focused control's own,
+ * so a slider moves. The body carries it too, so the first press with nothing
+ * focused finds the first entry. */
+body, .entry, .control
+{
+    nav-up: vertical;
+    nav-down: vertical;
+}
+
+/* Focusable, so a controller can reach them. tab-index is a style property:
+ * written as an attribute in the markup it did nothing. */
+.entry, .control
+{
+    tab-index: auto;
+}
+
 .entry:hover
 {
     color: #ffffff;

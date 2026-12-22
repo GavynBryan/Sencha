@@ -14,6 +14,17 @@ namespace
 constexpr std::string_view kGroup = "presentation";
 constexpr std::array<std::string_view, 3> kToggle = { "Inherit", "On", "Off" };
 
+const DataSchema& Schema()
+{
+    static const DataSchema schema = DataTypeSchema<PresentationSettingsLayer>();
+    return schema;
+}
+
+bool IsToggle(const DataFieldSchema& field)
+{
+    return UnwrapDataField(&field)->Kind == DataFieldKind::Bool;
+}
+
 const JsonValue* FieldOf(const JsonValue& layer, std::string_view record, std::string_view field)
 {
     const JsonValue* members = layer.Find(record);
@@ -51,7 +62,7 @@ PropertyNode Row(const DataFieldSchema& field, std::string key, const JsonValue*
                  const std::string& from)
 {
     const std::string inherited = std::format("{} (inherited: {} from {})", field.Summary, Text(resolved), from);
-    if (field.Kind == DataFieldKind::Bool)
+    if (IsToggle(field))
     {
         const std::size_t current = authored == nullptr ? 0 : authored->AsBool() ? 1 : 2;
         return ChoiceProperty(std::move(key), field.DisplayName, kToggle, current,
@@ -76,7 +87,7 @@ std::optional<RowKey> ParseKey(std::string_view key)
     if (dot == std::string_view::npos)
         return std::nullopt;
     const RowKey row{ rest.substr(0, dot), rest.substr(dot + 1) };
-    const DataFieldSchema* record = FindChild(PresentationSettingsSchema().Root, row.Record);
+    const DataFieldSchema* record = FindChild(Schema().Root, row.Record);
     if (record == nullptr || FindChild(*record, row.Field) == nullptr)
         return std::nullopt;
     return row;
@@ -94,7 +105,7 @@ PropertyNode PresentationProperties(const PresentationSettingsLayer& layer,
     const JsonValue authored = WritePresentationSettingsLayer(layer);
     const JsonValue resolved = WritePresentationSettingsLayer(AsPresentationLayer(ResolvePresentationSettings(below)));
 
-    const DataFieldSchema& root = PresentationSettingsSchema().Root;
+    const DataFieldSchema& root = Schema().Root;
     PropertyNode group = GroupProperty(std::string(kGroup), root.DisplayName);
     for (const DataFieldSchema& record : root.Children)
     {
@@ -121,10 +132,10 @@ std::optional<PresentationSettingsLayer> EditPresentationLayer(const Presentatio
     const std::optional<RowKey> row = ParseKey(key);
     if (!row.has_value())
         return std::nullopt;
-    const DataFieldSchema& field = *FindChild(*FindChild(PresentationSettingsSchema().Root, row->Record), row->Field);
+    const DataFieldSchema& field = *FindChild(*FindChild(Schema().Root, row->Record), row->Field);
 
     std::optional<JsonValue> written;
-    if (field.Kind == DataFieldKind::Bool)
+    if (IsToggle(field))
     {
         const std::optional<std::size_t> choice = ParseChoice(value, kToggle);
         if (!choice.has_value())
@@ -154,7 +165,7 @@ std::optional<PresentationSettingsLayer> EditPresentationLayer(const Presentatio
 
     PresentationSettingsLayer edited;
     std::string error;
-    if (!ReadPresentationSettingsLayer(json, edited, error))
+    if (!ReadDataType(json, edited, error, nullptr, "$"))
         return std::nullopt;
     return edited;
 }
