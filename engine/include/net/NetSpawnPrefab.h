@@ -50,6 +50,12 @@ NetSpawnPrefab
 static_assert(std::is_trivially_copyable_v<NetSpawnPrefab>,
               "NetSpawnPrefab must be trivially copyable to live in ECS chunks");
 
+// Names `scene` as the prefab `root` is, unless it already names one.
+void NameNetSpawnPrefab(World& world, EntityId root, AssetId scene);
+// Names the prefab a spawned group came from, read off its SceneInstance.
+// False when the group has none: a body built in code has no asset to name.
+bool NameNetSpawnPrefabOf(World& world, EntityId root);
+
 #if !defined(SENCHA_CODEGEN)
 #  include <net/NetSpawnPrefab.sencha.h>
 #endif

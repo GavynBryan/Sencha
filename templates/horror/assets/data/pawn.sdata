@@ -1,0 +1,8 @@
+{
+  "id": "306725b3909a7e2f",
+  "type": "pawn.settings",
+  "version": 1,
+  "data": {
+    "player_pawn": "asset://prefabs/horror_pawn.smap"
+  }
+}

@@ -10,13 +10,15 @@ project.senchaproj      what the editor opens (name, module, content roots)
 CMakeLists.txt          find_package(Sencha) + sencha_game_module(game ...)
 src/FpsGame.*           the game module: composition root and console commands
 src/FpsSessionPolicy.*  which gameplay features this game's world carries; its input
-src/FpsSteeringSystem.* actions -> movement intent, in the body's yaw frame
-src/PawnCameraSystem.*  the body's camera child: pitch, exclusion, activation
-src/PawnStreaming.*     the world streams around the driven body
-src/PawnSpawn.*         which prefab a body is and where it stands; the play zone
-src/FpsStart.h          the level's player start (a tag)
 assets/                 authored content; the cook writes assets/.cooked/
 ```
+
+The engine's pawn kit does the rest (`docs/gameplay/pawn-kit.md`):
+`assets/data/pawn.sdata` names the pawn prefab, the body stands on the level's
+Player Start (`assets/prefabs/player_start.sscene`, an `ArrivalPoint` tagged
+`arrival.start`), `PawnSteeringSystem` steers it along its aim,
+`FirstPersonCameraSystem` looks through its camera child, and
+`PawnStreamingSystem` streams the world around it.
 
 What this template deliberately lacks: animation clips and networking. It pays
 for neither; the arena template is this game with a session as its point.

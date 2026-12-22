@@ -262,8 +262,10 @@ TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
     // Fixed, so that raising a format's version does not move what this pins.
     const CookedFormatVersions formats{ .Scene = 1, .Mesh = 1, .Texture = 1, .Collision = 1, .CollisionBackend = 1,
                                         .Probes = 1, .Navigation = 1 };
+    // Its own registry, so that what other tests register does not move these either.
+    const ComponentSerializerRegistry serializers;
     const DocumentCookFingerprints fingerprints =
-        ComputeDocumentCookFingerprints(snapshot, EditorSceneSerializers(), 16.0, {}, {}, formats);
+        ComputeDocumentCookFingerprints(snapshot, serializers, 16.0, {}, {}, formats);
     EXPECT_EQ(fingerprints.Occlusion, 0xdef68ad3df5a16cfull);
     EXPECT_EQ(fingerprints.Direct, 0x659b5a536cf363f1ull);
     EXPECT_EQ(fingerprints.Ao, 0x6eda3616e040e142ull);

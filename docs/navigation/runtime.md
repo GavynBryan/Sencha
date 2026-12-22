@@ -233,7 +233,8 @@ its other fields describe. `ReadNavigation(world, agent, id)` answers for one
 order: `Superseded` once another replaced it, so an old order's outcome is never
 read as a new one's. Content does the same through the `navigation.move_to`,
 `navigation.approach` and `navigation.stop` verbs and the `navigation.phase`,
-`navigation.failure` and `navigation.remaining` queries.
+`navigation.failure`, `navigation.remaining` and `navigation.order_over` queries;
+the last is true while no order is under way: arrived, failed, cancelled or never given.
 
 `Phase` is `Planning`, `Moving`, `Traversing` or `Holding` (following an entity
 it has reached) while the order is live, and `Arrived`, `Failed` or `Cancelled`

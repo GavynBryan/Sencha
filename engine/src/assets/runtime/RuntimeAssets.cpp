@@ -33,6 +33,7 @@
 #include <input/InputProfileData.h>
 #include <movement/MovementProfileData.h>
 #include <navigation/NavigationPolicyData.h>
+#include <pawn/PawnSettings.h>
 #include <particles/ParticleEffect.h>
 #include <render/PresentationSettings.h>
 
@@ -142,6 +143,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterParticleEffectData(DataTypes, DataSchemas);
     (void)RegisterDataType<OptionsCatalog>(DataTypes, DataSchemas);
     (void)RegisterDataType<PresentationSettingsLayer>(DataTypes, DataSchemas);
+    (void)RegisterDataType<PawnSettings>(DataTypes, DataSchemas);
     RegisterCandidateEvaluationData(DataTypes, DataSchemas, CandidateOperations);
     RegisterSelectionTableData(DataTypes, DataSchemas);
     RegisterEffectReactionProfileData(DataTypes, DataSchemas);

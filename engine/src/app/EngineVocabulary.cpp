@@ -24,9 +24,12 @@
 #include <logic/ResponseVerbs.h>
 #include <movement/MovementRegistration.h>
 #include <movement/MovementVerbs.h>
+#include <logic/decision/DecisionVocabulary.h>
 #include <navigation/NavigationVerbs.h>
 #include <particles/ParticleVerbs.h>
 #include <line/ContactLineSystem.h>
+#include <pawn/PawnKit.h>
+#include <pawn/PawnVerbs.h>
 #include <perception/PerceptionVocabulary.h>
 #include <physics/JointBrokenEvent.h>
 #include <physics/JointVerbs.h>
@@ -81,6 +84,8 @@ bool InstallEngineVocabulary(World& world)
     DeclareInventoryVocabulary(scope, queryScope);
     DeclareEquipmentVocabulary(scope, queryScope);
     DeclareAuthoredApi<VehicleOperations>(&scope, &queryScope);
+    DeclareAuthoredApi<DecisionQueries>(nullptr, &queryScope);
+    DeclareAuthoredApi<PawnOperations>(&scope, nullptr);
 
     const bool engineDeclared = CommitTogether(scope, queryScope, eventScope);
     const bool perceptionDeclared = InstallPerceptionVocabulary(world);
@@ -92,4 +97,5 @@ void InstallEveryKitVocabulary(World& world)
 {
     InstallMovementVocabulary(world);
     InstallEquipmentVocabulary(world);
+    InstallPawnVocabulary(world);
 }

@@ -5,24 +5,21 @@ look, planar steering, and a session. `host [port]` opens one, `connect
 <address>` joins one, and every peer's pawn is spawned by the authority from the
 same prefab and predicted on its own machine.
 
-It is a copy of `fps/`, not a layer over it. The two share their steering,
-camera, and spawn code by duplication, on purpose: a game copied from either
-one should not find half of itself living in the other.
+It is a copy of `fps/`, not a layer over it: both compose the engine's pawn
+kit, steering and first-person camera, and nothing of one lives in the other.
 
 ```
 project.senchaproj        what the editor opens
 CMakeLists.txt            find_package(Sencha) + sencha_game_module(game ...)
 src/ArenaGame.*           composition root: physics, movement, input, controller, net
 src/ArenaSessionPolicy.*  which gameplay features this game's world carries; its input
-src/ArenaSteeringSystem.* actions -> movement intent, in the body's yaw frame
-src/PawnCameraSystem.*    the body's camera child: pitch, exclusion, activation
-src/PawnSpawn.*           which prefab a body is and where it stands; NetSpawnPrefab
-src/ArenaStart.h          the level's player start (a tag)
 samples/turret/           networked possession: a turret a player can take
 assets/                   authored content; the cook writes assets/.cooked/
 ```
 
-The pawn carries `NetSpawnPrefab` so a later host knows how peers instantiate a
+Both take a body from the engine's pawn kit (`docs/gameplay/pawn-kit.md`):
+`assets/data/pawn.sdata` names the prefab and the level's Player Start says
+where it stands. The pawn carries `NetSpawnPrefab` so a later host knows how peers instantiate a
 body that already exists; whether it is *replicated* is the engine's decision,
 made when a session exists. Hosting after playing alone stamps the player who
 was already here.

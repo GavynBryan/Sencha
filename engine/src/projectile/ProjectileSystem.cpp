@@ -319,8 +319,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     // travels, as for any replicated group.
     if (!world.HasComponent<NetReplicated>(root))
         world.AddComponent<NetReplicated>(root, NetReplicated{});
-    if (!world.HasComponent<NetSpawnPrefab>(root))
-        world.AddComponent<NetSpawnPrefab>(root, NetSpawnPrefab{ .Scene = launch.Prefab });
+    NameNetSpawnPrefab(world, root, launch.Prefab);
 
     ++LaunchCount;
     outcome = ProjectileLaunchResult::Launched;
@@ -404,8 +403,7 @@ bool ProjectileSystem::Adopt(EntityId projectile, std::uint64_t tick)
     flight->LaunchTick = tick;
     if (!world.HasComponent<NetReplicated>(projectile))
         world.AddComponent<NetReplicated>(projectile, NetReplicated{});
-    if (!world.HasComponent<NetSpawnPrefab>(projectile))
-        world.AddComponent<NetSpawnPrefab>(projectile, NetSpawnPrefab{ .Scene = prefab });
+    NameNetSpawnPrefab(world, projectile, prefab);
     return true;
 }
 

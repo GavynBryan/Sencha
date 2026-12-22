@@ -1,11 +1,9 @@
 #include "ArenaSessionPolicy.h"
 
-#include "ArenaSettingsData.h"
-#include "PawnSpawn.h"
-#include "ArenaInputActions.h"
+#include "ArenaSettings.h"
 
 #include <app/Engine.h>
-#include <app/GameContexts.h>
+#include <app/GeneratedRegistration.h>
 #include <components/ActiveCameraService.h>
 #include <controller/ControllerRegistration.h>
 #include <controller/LookOrientation.h>
@@ -16,8 +14,8 @@
 #include <ecs/World.h>
 #include <input/InputRegistration.h>
 #include <movement/MovementRegistration.h>
+#include <pawn/MovementInputBinding.h>
 #include <physics/PhysicsRegistration.h>
-#include <physics/PhysicsStepSystem.h>
 #include <world/RuntimeWorld.h>
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
@@ -45,7 +43,7 @@ constexpr std::string_view kGameSettingsPath = "asset://data/game.sdata";
 void RegisterArenaDataTypes(DataAssetTypeRegistry& types,
                                DataSchemaRegistry& schemas)
 {
-    RegisterArenaSettingsData(types, schemas);
+    RegisterGeneratedDataTypes(types, schemas);
 }
 
 ArenaSessionPolicy::ArenaSessionPolicy(Engine& engine, Logger& log)
@@ -94,15 +92,6 @@ void ArenaSessionPolicy::Close()
     // runs at dlclose, long after the world that owns the context set.
     Input.Reset();
     GameSettingsAsset.Reset();
-}
-
-void ArenaSessionPolicy::RegisterSystems(SystemRegisterContext& ctx)
-{
-    // Where a level's collision goes. Physics is this game's choice, so the
-    // engine cannot know the cache exists until the schedule is composed.
-    if (PhysicsStepSystem* step = ctx.Schedule.Get<PhysicsStepSystem>())
-        Host.Level().ConnectCollision(step->GetShapeCache());
-
 }
 
 
@@ -162,15 +151,6 @@ void ArenaSessionPolicy::SetupInputMapping()
         return;
     }
 
-    ArenaInputActions& actions = world.HasResource<ArenaInputActions>()
-        ? world.GetResource<ArenaInputActions>()
-        : world.AddResource<ArenaInputActions>();
-    actions.Move = Input.Require("move", Log);
-    actions.Look = Input.Require("look", Log);
-    actions.Jump = Input.Require("jump", Log);
-
-    LookInputBinding& look = world.HasResource<LookInputBinding>()
-        ? world.GetResource<LookInputBinding>()
-        : world.AddResource<LookInputBinding>();
-    look.Look = actions.Look;
+    world.SetResource(MovementInputBinding{ .Move = Input.Require("move", Log), .Jump = Input.Require("jump", Log) });
+    world.SetResource(LookInputBinding{ .Look = Input.Require("look", Log) });
 }

@@ -26,9 +26,16 @@ namespace
         ItemFilter filter{ .Tag = tag.value_or(GameplayTagId{}), .Within = within };
         if (!definition.has_value())
             return filter;
-        filter.Definition = ItemId{ NamedIdField<ItemId>::Vocabulary().Find(world, definition->Reference->Path) };
+        filter.Definition = ItemNamedBy(world, *definition);
         return filter.Definition.IsValid() ? std::optional<ItemFilter>(filter) : std::nullopt;
     }
+}
+
+ItemId ItemNamedBy(const World& world, const AuthoredDataRef& definition)
+{
+    if (definition.Reference == nullptr)
+        return ItemId{};
+    return ItemId{ NamedIdField<ItemId>::Vocabulary().Find(world, definition.Reference->Path) };
 }
 
 void DeclareInventoryVocabulary(VerbRegistrationScope& verbs, AuthoredQueryRegistrationScope& queries)
@@ -75,6 +82,12 @@ VerbRefusal<InventoryRefusal> InventoryOperations::Drop(const VerbInvocation& in
     if (dropped.Refusal == InventoryRefusal::None && keep)
         (void)KeepWithZone(*Entities, dropped.Entry);
     return dropped.Refusal;
+}
+
+VerbRefusal<InventoryRefusal> InventoryOperations::Remove(const VerbInvocation& invocation, EntityId entry,
+                                                          std::uint32_t count, bool force)
+{
+    return Inventory(*Entities, Clock->TimeOfTick(invocation.Tick)).Remove(entry, count, ItemChangeOf(force)).Refusal;
 }
 
 VerbRefusal<InventoryRefusal> InventoryOperations::Use(const VerbInvocation& invocation, EntityId entry,

@@ -7,7 +7,7 @@
 
 #include <string_view>
 
-class ParticipantBodySpawns;
+class PawnKit;
 
 // The game module: what this game registers with the engine, what it puts on
 // the console, and how it answers the two questions the participant lifecycle
@@ -17,14 +17,12 @@ class PlatformerGame final : public Game
 {
 public:
     void OnConfigure(GameConfigureContext& ctx) override;
-    void OnRegisterComponents(ComponentRegistrar& registrar) override;
-    void OnRegisterDataAssetTypes(DataAssetTypeRegistry& types,
-                                  DataSchemaRegistry& schemas) override;
+    void OnRegisterVocabulary(World& world) override;
     void OnStart(GameStartupContext& ctx) override;
     void OnRegisterSystems(SystemRegisterContext& ctx) override;
 
 private:
     // Services this game made, which the engine owns and closes.
     PlatformerSessionPolicy* Session = nullptr;
-    ParticipantBodySpawns* Bodies = nullptr;
+    PawnKit* Pawns = nullptr;
 };

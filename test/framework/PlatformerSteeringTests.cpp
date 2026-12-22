@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
-#include "CameraRelativeSteeringSystem.h"
-#include "OrbitCameraSystem.h"
+#include <pawn/OrbitCameraSystem.h>
+#include <pawn/OrbitSteeringSystem.h>
 
 #include <movement/SteerAlong.h>
 

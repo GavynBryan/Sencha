@@ -9,11 +9,12 @@ lets a fixed camera cut between angles without the stick flipping.
 src/HorrorGame.*            composition root: physics, movement, input
 src/HorrorSessionPolicy.*   which features this game's world carries; its input
 src/TankSteeringSystem.*    stick -> walk along facing, turn in place
-src/FixedCameraSystem.*     the room's authored camera becomes the view when the room arrives
-src/PawnSpawn.*             which prefab a body is and where it stands; the play zone
-src/HorrorStart.h           the level's player start (a tag)
 assets/                     one room with one authored camera
 ```
+
+The body comes from the engine's pawn kit (`docs/gameplay/pawn-kit.md`):
+`assets/data/pawn.sdata` names the prefab, the level's Player Start where it stands.
+The engine's `AuthoredCameraSystem` makes the room's camera the view.
 
 What it deliberately lacks: camera cuts between rooms, triggers, inventory,
 interaction. Several authored cameras and switching between them as the player

@@ -14,6 +14,7 @@
 #include <inventory/InventoryKit.h>
 #include <inventory/InventorySystem.h>
 #include <inventory/ItemDefinition.h>
+#include <pawn/PawnKit.h>
 
 #include <SDL3/SDL.h>
 
@@ -76,6 +77,15 @@ namespace
         }
     };
 
+    void ConfigureHeadless(GameConfigureContext& ctx, const std::string& root)
+    {
+        ctx.Config.Window.GraphicsApi = WindowGraphicsApi::None;
+        ctx.Config.Debug.ConsoleLogging = false;
+        ctx.Config.Runtime.TargetFps = 1000.0;
+        ctx.Config.Runtime.FixedTickRate = 120.0;
+        ctx.Config.Runtime.ContentRoots = { root };
+    }
+
     class KitGame final : public Game
     {
     public:
@@ -85,14 +95,7 @@ namespace
         {
         }
 
-        void OnConfigure(GameConfigureContext& ctx) override
-        {
-            ctx.Config.Window.GraphicsApi = WindowGraphicsApi::None;
-            ctx.Config.Debug.ConsoleLogging = false;
-            ctx.Config.Runtime.TargetFps = 1000.0;
-            ctx.Config.Runtime.FixedTickRate = 120.0;
-            ctx.Config.Runtime.ContentRoots = { Root };
-        }
+        void OnConfigure(GameConfigureContext& ctx) override { ConfigureHeadless(ctx, Root); }
 
         void OnRegisterVocabulary(World& world) override
         {
@@ -137,6 +140,44 @@ namespace
         Kits Installs;
     };
 
+    enum class PawnInstall
+    {
+        Whole,
+        WithoutSystems,
+        WithoutVocabulary,
+    };
+
+    class PawnKitGame final : public Game
+    {
+    public:
+        PawnKitGame(std::string root, PawnInstall install)
+            : Root(std::move(root))
+            , Install(install)
+        {
+        }
+
+        void OnConfigure(GameConfigureContext& ctx) override { ConfigureHeadless(ctx, Root); }
+
+        void OnRegisterVocabulary(World& world) override
+        {
+            if (Install != PawnInstall::WithoutVocabulary)
+                InstallPawnVocabulary(world);
+        }
+
+        void OnStart(GameStartupContext&) override { Pawns = &AddPawnKit(GetEngine()); }
+
+        void OnRegisterSystems(SystemRegisterContext& ctx) override
+        {
+            if (Install != PawnInstall::WithoutSystems)
+                RegisterPawnSystems(ctx.Schedule, *Pawns);
+        }
+
+    private:
+        std::string Root;
+        PawnInstall Install;
+        PawnKit* Pawns = nullptr;
+    };
+
     class KitRoot
     {
     public:
@@ -159,10 +200,11 @@ namespace
         std::filesystem::path Path;
     };
 
-    struct KitRun
+    template <typename TGame, typename TInstall>
+    struct GameRun
     {
-        explicit KitRun(Kits kits)
-            : Game(Root.String(), kits)
+        explicit GameRun(TInstall install)
+            : Game(Root.String(), install)
         {
             SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
             GameConfigureContext configure{ .Config = Config };
@@ -173,15 +215,18 @@ namespace
             Exit = Host->Run(Game);
         }
 
-        ~KitRun() { Host->Shutdown(); }
+        ~GameRun() { Host->Shutdown(); }
 
         KitRoot Root;
-        KitGame Game;
+        TGame Game;
         EngineConfig Config;
         std::optional<Engine> Host;
         KitProbe* Probe = nullptr;
         int Exit = -1;
     };
+
+    using KitRun = GameRun<KitGame, Kits>;
+    using PawnKitRun = GameRun<PawnKitGame, PawnInstall>;
 }
 
 TEST(KitInstallation, InstallingEquipmentInstallsInventoryAndTheEngineBindsBoth)
@@ -253,4 +298,28 @@ TEST(KitInstallation, InstallingEquipmentVocabularyInstallsInventoryVocabulary)
 
     EXPECT_TRUE(world.HasResource<ItemRegistry>());
     EXPECT_TRUE(world.HasResource<EquipmentLayoutRegistry>());
+}
+
+TEST(KitInstallation, AWholePawnKitStarts)
+{
+    PawnKitRun run(PawnInstall::Whole);
+
+    EXPECT_EQ(run.Exit, 0);
+    EXPECT_TRUE(run.Host->Schedule().Has<PawnSettlementSystem>());
+}
+
+TEST(KitInstallation, APawnKitWithoutItsSystemsRefusesToStart)
+{
+    PawnKitRun run(PawnInstall::WithoutSystems);
+
+    EXPECT_EQ(run.Exit, 1);
+    EXPECT_EQ(run.Probe->Frames, 0);
+}
+
+TEST(KitInstallation, APawnKitWithoutTheStartTagRefusesToStart)
+{
+    PawnKitRun run(PawnInstall::WithoutVocabulary);
+
+    EXPECT_EQ(run.Exit, 1);
+    EXPECT_EQ(run.Probe->Frames, 0);
 }

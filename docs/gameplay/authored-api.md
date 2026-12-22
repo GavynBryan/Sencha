@@ -540,6 +540,7 @@ Every declared verb and query can be run from the developer console:
 
 ```
 verb  <name> [key=value ...]     verb inventory.give into=@me definition=items/key.sdata count=2
+                                 verb equipment.equip wearer=@me definition=items/key.sdata
 query <name> [key=value ...]     query counter.value name=quest.keys
 ```
 
