@@ -233,12 +233,12 @@ namespace
         return sensed;
     }
 
-    // Whether the link takes a centre that reached its plane.
+    // Whether the link would take a character that touches it.
     CrossingAdmission AdmitCharacter(const World& world, const CharacterMoverPool* movers, EntityId entity,
                                      const LinkCrossing& crossing, const SensedAperture& sensed)
     {
         const auto refused = [](CrossingRefusal why) { return CrossingAdmission{ .Refusal = why }; };
-        if (!CentreReachedPlane(sensed.Sight.Contact) || ClearingItsExit(crossing, sensed.Sight))
+        if (sensed.Sight.Contact < ApertureContact::Touching || ClearingItsExit(crossing, sensed.Sight))
             return {};
         // A machine that is not the authority keeps the answer the authority sent it.
         if (crossing.Refusal != CrossingRefusal::None && !IsSimulationAuthority(world))
@@ -251,7 +251,7 @@ namespace
         return admitted;
     }
 
-    // What the link says of a centre that reached its plane and, for one that passed and the link takes,
+    // What the link says of a character that touches it and, for a centre that passed and the link takes,
     // where it comes out. The capsule needs room there, or the crossing is refused.
     struct Passage
     {
@@ -380,6 +380,13 @@ namespace
         return support != nullptr && support->Kind == SupportKind::Stable;
     }
 
+    void StoreCrossing(World& world, EntityId entity, const LinkCrossing& next)
+    {
+        const LinkCrossing* stored = std::as_const(world).TryGet<LinkCrossing>(entity);
+        if (stored != nullptr && *stored != next)
+            *world.TryGet<LinkCrossing>(entity) = next;
+    }
+
     // Whether it was stood on the rim.
     bool KeepOut(World& world, CharacterMoverPool* movers, EntityId entity, const CapsuleSweep& sweep,
                  const ResolvedLinkEnd& end, const std::optional<Vec3d>& catchPlace, CrossingAction action,
@@ -429,14 +436,9 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     if (links == nullptr || held == nullptr || shape == nullptr)
         return;
 
-    const LinkCrossing before = *held;
-    LinkCrossing crossing = before;
-    if (crossing.FellThrough && HasStableSupport(reader, entity))
+    LinkCrossing crossing = *held;
+    if (HasStableSupport(reader, entity))
         crossing.FellThrough = false;
-    const auto store = [&](const LinkCrossing& next) {
-        if (LinkCrossing* state = world.TryGet<LinkCrossing>(entity))
-            *state = next;
-    };
     const CapsuleSweep sweep{ .Entity = entity,
                               .Shape = *shape,
                               .From = from,
@@ -446,8 +448,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     const SensedAperture sensed = SenseAperture(*links, crossing, sweep);
     if (crossing.Phase == CrossingPhase::Clear && sensed.Sight.Contact == ApertureContact::Apart)
     {
-        if (crossing != before)
-            store(crossing);
+        StoreCrossing(world, entity, crossing);
         return;
     }
 
@@ -466,9 +467,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
     if (KeepOut(world, movers, entity, sweep, sensed.End, passage.CatchPlace, decision.Action, log))
         decision.Next.FellThrough = false;
 
-    // Relocating reset the crossing component, so going through writes even when `Next` equals what was read.
-    if (decision.Next != before || decision.Action == CrossingAction::GoThrough)
-        store(decision.Next);
+    StoreCrossing(world, entity, decision.Next);
 
     for (LinkCrossingEvent event : decision.Events())
     {

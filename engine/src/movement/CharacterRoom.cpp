@@ -260,6 +260,11 @@ std::optional<Vec3d> RoomOnRimSteeredFor(const PhysicsWorld& physics, EntityId e
 {
     // The cosine of sixty degrees at a full stick, so a diagonal steers for two sides.
     constexpr float leastSteering = 0.5f;
+    const Vec2d local = ApertureCoordinates(frame, centre);
+    const bool overOpening = std::abs(local.X) <= frame.HalfExtents.X + ApertureTolerance::ExitSeparation
+        && std::abs(local.Y) <= frame.HalfExtents.Y + ApertureTolerance::ExitSeparation;
+    if (!overOpening)
+        return std::nullopt;
     const float touchingDistance = shape.Radius + std::max(0.0f, shape.SkinWidth) + ApertureTolerance::ClearHysteresis;
     const FloorRimProbe rim(physics, entity, shape, frame, up, centre, around);
     const auto steeringTo = [&](const RimSide& side) { return wishDir.Dot(side.Outward); };
