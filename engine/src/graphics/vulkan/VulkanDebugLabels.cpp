@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanDebugLabels.h>
 
+#include <volk.h>
+
 namespace
 {
     PFN_vkCmdBeginDebugUtilsLabelEXT BeginFn = nullptr;

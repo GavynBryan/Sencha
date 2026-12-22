@@ -1,5 +1,7 @@
 #include <render/pass/ShadowDepthPass.h>
 
+#include <volk.h>
+
 #include <core/logging/Logger.h>
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/RenderScope.h>

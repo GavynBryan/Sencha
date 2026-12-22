@@ -3428,6 +3428,18 @@ longer takes `keep_newest`, and `line.stuck` and `line.stuck_point` are gone: a 
 
 ## v163
 
+What is heard has a kind. `PerceptionStimulus` and `Observation` gain `Kind`, a gameplay tag; `PerceptionFrame::Add` takes one;
+`perception.stimulus` takes an optional `kind`. No save, scene, wire or cooked format changes.
+
+## v164
+
+The engine no longer links the Vulkan loader; it opens it when graphics start. `sencha::engine` hands out the Vulkan headers
+and `VK_NO_PROTOTYPES` instead of `Vulkan::Vulkan`, so a module that called a `vk*` function no longer compiles.
+`SENCHA_ENABLE_VULKAN` is gone. `ImmediatePipeline` keeps its interface over the new `ImmediateBytePipeline`;
+`graphics/vulkan/BufferlessPass.h` and `graphics/vulkan/ScissorOver.h` are new and `SkyGradientPass` holds one. No save, scene, wire or cooked format changes.
+
+## v165
+
 A light carried through a link casts its shadow. `render/LightImageShadow.h`, `render/LightImageCasters.h` and
 `render/LightPassage.h` are new. `SpotShadowRequest` and `SpotShadowViewJob` gain `CarriedThrough`, a `LightPassage`, `ShadowFrameStats` gains `LightImages`, `RenderViewFrame` gains
 `LightImageShadowRequests`, and `LightImageCandidate` gains `Shadow`. `ShadowResidency::Update` takes the images' requests last,

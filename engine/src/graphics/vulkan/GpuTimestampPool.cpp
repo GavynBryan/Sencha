@@ -1,5 +1,7 @@
 #include <graphics/vulkan/GpuTimestampPool.h>
 
+#include <volk.h>
+
 namespace
 {
 	// Two timestamps per scope: begin at even, end at odd.

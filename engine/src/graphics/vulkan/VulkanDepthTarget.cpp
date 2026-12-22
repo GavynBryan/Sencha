@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanDepthTarget.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/VulkanImageService.h>
 #include <graphics/vulkan/VulkanPhysicalDeviceService.h>
 

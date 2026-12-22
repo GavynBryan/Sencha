@@ -1,5 +1,3 @@
-#ifdef SENCHA_ENABLE_VULKAN
-
 #include <graphics/vulkan/VulkanImageUploadValidation.h>
 
 #include <gtest/gtest.h>
@@ -229,5 +227,3 @@ TEST(VulkanImageUploadValidation, PreservesTheExistingRegionRejections)
     cube.ArrayLayers = 6;
     EXPECT_FALSE(ValidateImageMipUpload(cube, 64, ok).Ok);
 }
-
-#endif // SENCHA_ENABLE_VULKAN

@@ -1,5 +1,7 @@
 #include <graphics/vulkan/GraphicsServices.h>
 
+#include <volk.h>
+
 #include <graphics/FramesInFlight.h>
 #include <platform/SdlWindow.h>
 #include <platform/SdlWindowService.h>

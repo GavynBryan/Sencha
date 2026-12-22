@@ -65,7 +65,10 @@ public:
             SENCHA_MIN(0) float radius,
         SENCHA_ARG("only") SENCHA_LABEL("Only")
             SENCHA_DESCRIPTION("The one observer it reaches, wherever that observer is.")
-                std::optional<EntityId> only = std::nullopt);
+                std::optional<EntityId> only = std::nullopt,
+        SENCHA_ARG("kind") SENCHA_LABEL("Kind")
+            SENCHA_DESCRIPTION("What is heard, as a gameplay tag, for an observer to react to one kind and not another.")
+                std::optional<GameplayTagId> kind = std::nullopt);
 
     SENCHA_QUERY("perception.sees")
     SENCHA_LABEL("Sees")

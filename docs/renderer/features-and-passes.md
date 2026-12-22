@@ -556,6 +556,18 @@ whose behavior sets the clip's speed, start and loop. The `skinned_pose`
 reference is the gate for this path: a rig holding a bend at 0.5s must draw the
 pixels the clip player it replaced drew.
 
+## `BufferlessPass`
+
+`engine/src/graphics/vulkan/BufferlessPass.cpp`. Draws a fixed number of vertices that a
+shader makes from `gl_VertexIndex`, with one push constant block as the whole input: no
+buffers, no descriptor sets. The sky, the editor's grid and both editor backdrops are
+each a `BufferlessPassConfig` and a push block over it. With no vertex shader of its own
+a pass gets the shared triangle that covers its viewport.
+
+It owns its shaders, the format-keyed pipeline and, given a region of the target, the
+viewport and the scissor. The pipeline layout is `VulkanDescriptorCache`'s. A pass that samples a bindless image is a `FullscreenPass`
+instead.
+
 ## `SkyGradientPass`
 
 `engine/src/graphics/vulkan/SkyGradientPass.cpp`. Fills the view with a vertical

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ecs/EntityId.h>
+#include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 
 #include <vector>
@@ -17,6 +18,8 @@ struct PerceptionStimulus
     Vec3d Position = Vec3d::Zero();
     float Radius = 0.0f;
     EntityId Only{};
+    // What was heard, such as a gunshot; invalid when the maker does not say.
+    GameplayTagId Kind{};
 };
 
 // Stimuli staged for the next hearing scan, as a World resource. Staged

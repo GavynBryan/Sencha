@@ -12,7 +12,6 @@
 #include <profiling/RenderStats.h>
 #include <world/transform/TransformComponents.h>
 
-#ifdef SENCHA_ENABLE_VULKAN
 #include <graphics/vulkan/GraphicsServices.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
@@ -30,7 +29,6 @@
 #include <render/feature/ShadowRenderFeature.h>
 #include <render/feature/SkinnedPoseRenderFeature.h>
 #include <render/feature/SkyRenderFeature.h>
-#endif
 
 #include <algorithm>
 #include <array>
@@ -130,7 +128,6 @@ void DefaultRenderPipeline::SetAssetStores(StaticMeshCache& meshes,
 
 bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
 {
-#ifdef SENCHA_ENABLE_VULKAN
     if (Meshes == nullptr || Materials == nullptr)
         return false;
 
@@ -286,10 +283,6 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     // after the shadow feature's Setup has created the set.
     ProbeVolumes.Setup(GpuImages{&graphics.Images}, bindings, Logging);
     return true;
-#else
-    (void)graphics;
-    return false;
-#endif
 }
 
 void DefaultRenderPipeline::PublishExtractionStats(RenderStats& stats) const
@@ -482,15 +475,10 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
     if (Meshes == nullptr || Materials == nullptr || MaterialSets == nullptr)
         return;
 
-#ifdef SENCHA_ENABLE_VULKAN
     if (Swapchain == nullptr)
         return;
     const VkExtent2D swapchainExtent = Swapchain->GetExtent();
     const RenderExtent extent{ swapchainExtent.width, swapchainExtent.height };
-#else
-    (void)ctx;
-    return;
-#endif
 
     World& world = ctx.Entities;
     const ActiveCameraService* activeCamera =

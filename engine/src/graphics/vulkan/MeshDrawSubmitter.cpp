@@ -1,5 +1,7 @@
 #include <graphics/vulkan/MeshDrawSubmitter.h>
 
+#include <volk.h>
+
 void MeshDrawSubmitter::Submit(VkCommandBuffer cmd, const MeshDrawCommand& draw)
 {
     const MeshBindingDelta delta = Binds.Take(draw);

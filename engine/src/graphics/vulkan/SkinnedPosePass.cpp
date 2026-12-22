@@ -1,5 +1,7 @@
 #include <graphics/vulkan/SkinnedPosePass.h>
 
+#include <volk.h>
+
 #include <graphics/FrameScratchRing.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDeviceService.h>

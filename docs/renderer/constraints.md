@@ -46,7 +46,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Linked view depth | 8 | `kMaxLinkedViewDepth`, asserted no more than `kMaxLinkedViews` | `render.linked_views.max_depth` is clamped to it |
 | Linked-view surface record | 64 bytes | `sizeof(LinkedViewSurfaceInstance)`, asserted | `linked_view_surface.vert.glsl` inputs |
 | Linked-view surface push constants | 88 bytes | `sizeof(LinkedViewSurfacePushConstants)`, asserted | `linked_view_surface.*.glsl` |
-| Immediate-mode push constants (debug lines, editor overlays) | 88 bytes | `ImmediatePipeline::PushConstants` | `colored*.vert.glsl`, `editor_wideline.vert.glsl`, `editor_solid.vert.glsl` |
+| Immediate-mode push constants (debug lines, editor overlays) | 88 bytes | `ViewPushConstants` in `ImmediatePipeline.cpp` | `colored*.vert.glsl`, `editor_wideline.vert.glsl`, `editor_solid.vert.glsl` |
 | Linked-view target side | 16 to 4096 pixels | `LinkedViewTargetSize` | |
 | Opening cut record | 64 bytes | `sizeof(OpeningCut)`, asserted | `mesh_view.glsli` `OpeningCut` |
 | Depth of an opening's cut | 1 mm either side of its plane, and eight float spacings at its farthest coordinate, taken as at least 200 m (0.12 mm; 2 mm at 4 km): a face along the plane that lies nearer it inside the opening is not drawn | `MakeOpeningCut` | `mesh_material.glsli` `LiesInOpening` |
@@ -132,8 +132,8 @@ link discard their fragments behind the plane instead of being clipped
 latency and never pace a frame; without them the timing sample reports no
 latency estimate and no late present wait (`frame.md`, Pacing).
 
-A no-Vulkan or headless build is not supported. The render layer includes Vulkan
-headers unconditionally.
+There is one build, and it always contains the renderer. A headless process never
+creates it and needs no Vulkan loader ([building.md](../building.md#headless)).
 
 ## Invariants
 
