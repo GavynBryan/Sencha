@@ -954,11 +954,11 @@ character's up (`ApertureFacesUp`). What a floor needs past a wall:
   an opening in a floor and not stood since (`LinkCrossing::FellThrough`), whose
   foot reaches the plane while it touches a side of the opening it steers for
   (`RoomOnRimSteeredFor`: within sixty degrees, at half a stick or more). It stands
-  at that edge with no velocity. It keeps falling when it does not steer, or when
-  that side has no room; it is never put on another side. The first fall into an
-  opening is never caught, so a jump into one keeps its speed, and so does one that
-  rises out of a floor and sinks back in. The fact is sent to the owner, so a replay
-  catches it on the same tick.
+  at that edge with no velocity, which ends the fall. It keeps falling when it does
+  not steer, or when that side has no room; it is never put on another side. The
+  first fall into an opening is never caught, so a jump into one keeps its speed,
+  and so does one that rises out of a floor and sinks back in. The fact is sent to
+  the owner, so a replay catches it on the same tick.
 - **Speed.** A character's `speed_limit` (`docs/gameplay/movement.md`) is what
   the sets' reach is derived from, so a fall at the limit still finds the opening
   (`docs/physics/local-collision.md`, "Limits"). A character whose reach would pass

@@ -247,12 +247,12 @@ TEST(LinkCrossingDecision, TheRimCatchesOneThatWouldHaveGoneThrough)
 {
     const LinkCrossing blocked = Overlapping(kDoor, A, Direction);
     const Case rows[] = {
-        { "caught by the foot", Falling(kClear), CaughtByRim(Sight(kDoor, A, Touching)), None, Falling(kAtDoor),
+        { "caught by the foot", Falling(kClear), CaughtByRim(Sight(kDoor, A, Touching)), None, kAtDoor,
           CrossingAction::CatchOnRim, { { Event::OverlapBegan, kAtDoor } } },
-        { "caught", Falling(kClear), CaughtByRim(Sight(kDoor, A, CentrePassed)), None, Falling(kAtDoor),
+        { "caught", Falling(kClear), CaughtByRim(Sight(kDoor, A, CentrePassed)), None, kAtDoor,
           CrossingAction::CatchOnRim, { { Event::OverlapBegan, kAtDoor } } },
         { "caught as it clears the exit over it", Falling(kThroughDoor),
-          CaughtByRim(Sight(kWindow, A, CentrePassed)), None, Falling(Overlapping(kWindow, A)), CrossingAction::CatchOnRim,
+          CaughtByRim(Sight(kWindow, A, CentrePassed)), None, Overlapping(kWindow, A), CrossingAction::CatchOnRim,
           { { Event::Cleared, kThroughDoor }, { Event::OverlapBegan, Overlapping(kWindow, A) } } },
         { "refused all the same", Falling(kClear), CaughtByRim(Sight(kDoor, A, CentrePassed)), Direction,
           Falling(blocked), CrossingAction::PutOnRimElseHoldInFront,
