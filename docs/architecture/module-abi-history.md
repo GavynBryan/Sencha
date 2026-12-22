@@ -3554,3 +3554,12 @@ shader, layout and service members. `ImmediatePipelineConfig` names its shaders 
 losing `VertexWordCount`, `VertexName`, `FragmentWordCount` and `FragmentName`. `UiDrawPass` keys its pipelines by
 `AttachmentFormatKey`, and `ImmediateBytePipeline` holds the names of its two pipelines. No save, scene, wire or
 cooked format changes.
+
+## v177
+
+The lean of a view after a tilted crossing is the lean of any drawn pose. `world/transform/PoseLean.h` is new and
+takes these from `camera/CameraRightingState.h`: `ViewLean` as `PoseLean`; `RigCrossing` as `BodyCrossing`, with
+`BodyRotationBefore`, `MappingRotation`, `BodyTurn` and `BodyShift`; and `LeanAfterCrossing`, `ShareEasedOff`,
+`EaseLean` and `LeanedPose`. `LeanFollower` and `TimedCrossing` are new there: the crossings of one pose and their
+easing, which `ViewRighting` held itself. `ViewRighting` changes size. Every view is drawn as before. No save, scene,
+wire or cooked format changes.

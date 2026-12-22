@@ -233,6 +233,14 @@ left of it at a time is a pure function, `EaseLean`, of the difference at the cr
 a straight line, both on one smoothstep, whole at the plane and zero, with no speed left,
 at the end.
 
+Those functions and the queue of crossings (`LeanFollower`) are in `world/transform/PoseLean.h`.
+They work on any pose drawn on a body, from plain values: the crossing, its time, its serial and
+where the pose was on the body. A crossing waits in the queue until the body is drawn past it, and
+each frame drops all it is past but the last. `ViewRighting` is what a camera adds: which camera
+and rig to follow, when to start over, where the view was last placed on the rig, and what each
+crossing was. The queue has no limit of its own: a frame adds only the crossings the
+rig made since the last one drawn, and leaves only those it is not drawn past yet.
+
 - **Whose view.** A camera that hangs from what crosses is followed by the World resource
   `CameraRightingState`, from where the camera is drawn; its rig is the top of its chain of
   parents. A camera its own system places is followed by a `ViewRighting` that system keeps,
