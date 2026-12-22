@@ -149,6 +149,9 @@ struct UiRow
     // the host never has to trust a position in a list that may have changed.
     std::string Key = {};
 
+    // The Key of the row in another list this one belongs to, or empty: a setting's section.
+    std::string Group = {};
+
     // How far the row is nested under the rows before it: a tree's depth, a
     // field inside a section. The document indents by it; nothing else does.
     int Depth = 0;

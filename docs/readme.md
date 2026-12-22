@@ -162,6 +162,8 @@ behavior.
   action vocabulary, Back routing with pause as the fallback, what a pause does
   to input, the pointer and the simulation clock, and how a game changes the
   menu without writing any of it.
+- `docs/gameplay/options.md` is the options menu: the catalog of settings and their
+  sections, and how a document lays them out as tabs, pages or headings.
 
 ## Requirements
 

@@ -3273,13 +3273,23 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## An options page taller than the window
 
-- **What:** the options page grows with its rows and does not scroll. The engine offers six, and a game adds one
-  for every bus with a `sliderLabel`.
-- **Where:** `#panel` and `#entries` in `engine/assets/ui/pause.rcss`, shared by the pause menu.
-- **Impact:** by estimate, about five sliders more than the engine's own would run off a 720-pixel-high window. Not seen or measured.
-- **Trigger:** a game whose options page has twelve rows or more, or one supported at a window that short.
+- **What:** the options page grows with the rows of the tab being shown and does not scroll. The engine's fullest tab
+  offers two, and a game adds one to it for every bus with a `sliderLabel`.
+- **Where:** `#panel` and `#settings` in `engine/assets/ui/pause.rcss`.
+- **Impact:** by estimate, a tab of about ten rows would run off a 720-pixel-high window. Not seen or measured.
+- **Trigger:** a game with a section of ten rows or more, or one supported at a window shorter than that.
 - **Why not now:** the row chosen by keyboard or controller must be scrolled into view, which has to be seen in a window.
 - **Consumer:** Loss Function's options page.
+
+## Back from a section to the list it was picked from
+
+- **What:** an options document that lists its sections and opens each in the list's place leaves the options menu on
+  Back, not to its list. A pause-menu entry per section goes back one step at a time today
+  (`docs/gameplay/options.md`).
+- **Where:** `PauseMenu::Back`, which pops a page whatever its document is showing.
+- **Trigger:** the first game to ship such a document. It has to be able to say Back is its own, since a document with
+  tabs wants Back to leave.
+- **Consumer:** that game's options menu.
 
 ## Undo writes back an asset handle that has been unloaded
 

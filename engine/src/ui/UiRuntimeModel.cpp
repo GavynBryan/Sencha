@@ -170,6 +170,7 @@ void UiRuntime::DeclareModelTypes(Rml::DataModelConstructor& constructor, Surfac
         (void)row.RegisterMember("step", &UiRow::Step);
         (void)row.RegisterMember("choices", &UiRow::Choices);
         (void)row.RegisterMember("key", &UiRow::Key);
+        (void)row.RegisterMember("group", &UiRow::Group);
         (void)row.RegisterMember("depth", &UiRow::Depth);
         (void)row.RegisterMember("icon", &UiRow::Icon);
         (void)row.RegisterMember("selected", &UiRow::Selected);
