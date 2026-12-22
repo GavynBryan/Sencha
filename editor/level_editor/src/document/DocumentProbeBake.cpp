@@ -21,7 +21,7 @@
 
 bool BakeDocumentProbes(const DocumentCookContext& ctx,
                         const DocumentCookSnapshot& snapshot,
-                        const BakeBvh& occlusionBvh,
+                        const TriangleBvh& occlusionBvh,
                         std::span<const LinkedBakeDomain> linkedDomains,
                         const DocumentCookReuse& reuse,
                         std::optional<CookedArtifact>& probeArtifact)

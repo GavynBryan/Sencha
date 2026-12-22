@@ -171,7 +171,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     std::vector<LinkCookZone> linkZones;
     for (std::size_t zoneIndex = 0; zoneIndex < documents.size(); ++zoneIndex)
         linkZones.push_back({ .Document = documents[zoneIndex].get(), .Occluders = [&halos, zoneIndex] {
-                                 return std::span<const BakeTriangle>(halos[zoneIndex].Triangles);
+                                 return std::span<const Triangle3d>(halos[zoneIndex].Triangles);
                              } });
     std::optional<CookedLinks> links = CookAuthoredLinks(
         data->Manifest, world.WorldSceneDocument(), dockInputs, linkInputs, linkZones,

@@ -91,7 +91,7 @@ namespace
     // the expensive rasterization runs once even when both channels are fresh.
     std::vector<LightmapSurfaceSamples> ResolveChartSampleMaps(
         const DocumentCookSnapshot& snapshot, const std::vector<BrushCell>& cells,
-        const LightmapAtlasLayout& atlasLayout, const BakeBvh& occluders)
+        const LightmapAtlasLayout& atlasLayout, const TriangleBvh& occluders)
     {
         const std::vector<std::vector<LightmapRasterTriangle>> chartTriangles =
             GatherChartTriangles(snapshot, cells, atlasLayout);
@@ -121,7 +121,7 @@ namespace
     bool BakeFreshDirect(const DocumentCookContext& ctx,
                          const std::vector<LightmapSurfaceSamples>& sampleMaps,
                          const LightmapAtlasLayout& atlasLayout,
-                         const DocumentCookSnapshot& snapshot, const BakeBvh& occluders,
+                         const DocumentCookSnapshot& snapshot, const TriangleBvh& occluders,
                          std::span<const LinkedBakeDomain> linkedDomains,
                          std::optional<CookedArtifact>& directArtifact)
     {
@@ -166,7 +166,7 @@ namespace
     bool BakeFreshAo(const DocumentCookContext& ctx,
                      const std::vector<LightmapSurfaceSamples>& sampleMaps,
                      const LightmapAtlasLayout& atlasLayout,
-                     const DocumentCookSnapshot& snapshot, const BakeBvh& occluders,
+                     const DocumentCookSnapshot& snapshot, const TriangleBvh& occluders,
                      std::optional<CookedArtifact>& aoArtifact)
     {
         DocumentCookResult& result = ctx.Result;
@@ -219,7 +219,7 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
                           const DocumentCookSnapshot& snapshot,
                           const std::vector<BrushCell>& cells,
                           const LightmapAtlasLayout& atlasLayout,
-                          const BakeBvh& occlusionBvh,
+                          const TriangleBvh& occlusionBvh,
                           std::span<const LinkedBakeDomain> linkedDomains,
                           const DocumentCookReuse& reuse,
                           JsonValue::Array& cellEntities,

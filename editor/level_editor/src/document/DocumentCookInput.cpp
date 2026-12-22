@@ -728,7 +728,7 @@ ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
     for (const CookBrushGeometry& brush : brushes)
         for (const CookFace& face : brush.Faces)
             for (std::size_t i = 0; i + 2 < face.Triangles.size(); i += 3)
-                zone.Triangles.push_back(BakeTriangle{
+                zone.Triangles.push_back(Triangle3d{
                     face.Triangles[i].Position,
                     face.Triangles[i + 1].Position,
                     face.Triangles[i + 2].Position });
@@ -736,13 +736,13 @@ ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
         if (placement.CastsIntoBake)
             GatherWorldTriangles(placement.Geometry, placement.ToWorld, zone.Triangles);
 
-    for (const BakeTriangle& triangle : zone.Triangles)
+    for (const Triangle3d& triangle : zone.Triangles)
     {
         zone.Bounds.ExpandToInclude(triangle.V0);
         zone.Bounds.ExpandToInclude(triangle.V1);
         zone.Bounds.ExpandToInclude(triangle.V2);
     }
-    zone.ContentHash = HashBytes64(std::as_bytes(std::span<const BakeTriangle>{
+    zone.ContentHash = HashBytes64(std::as_bytes(std::span<const Triangle3d>{
         zone.Triangles.data(), zone.Triangles.size() }));
     return zone;
 }

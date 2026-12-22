@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
 #include <math/Mat.h>
 
@@ -27,7 +27,7 @@ namespace
     // A quad (two triangles) centered at `center`, in the XZ plane (normal +Y),
     // spanning +/- half on X and Z. A blocker between a sample and a light
     // above it.
-    void AddQuadXZ(std::vector<BakeTriangle>& tris, const Vec3d& center, float half)
+    void AddQuadXZ(std::vector<Triangle3d>& tris, const Vec3d& center, float half)
     {
         const Vec3d a(center.X - half, center.Y, center.Z - half);
         const Vec3d b(center.X + half, center.Y, center.Z - half);
@@ -79,7 +79,7 @@ TEST(DirectLightBake, UnoccludedSampleMatchesAnalyticModel)
     light.Intensity = 10.0f;
     light.Range = 5.0f;
 
-    BakeBvh empty;   // no occluders
+    TriangleBvh empty;   // no occluders
     const std::array<BakeDirectLight, 1> lights{ light };
     const Vec3d radiance = EvaluateBakedDirectRadiance(
         Vec3d(0.0f, 0.0f, 0.0f), Vec3d(0.0f, 1.0f, 0.0f), lights, empty,
@@ -106,9 +106,9 @@ TEST(DirectLightBake, OccludedSampleReceivesNothing)
     light.Range = 5.0f;
 
     // A blocking quad halfway between the sample and the light.
-    std::vector<BakeTriangle> tris;
+    std::vector<Triangle3d> tris;
     AddQuadXZ(tris, Vec3d(0.0f, 1.0f, 0.0f), 1.0f);
-    BakeBvh bvh;
+    TriangleBvh bvh;
     bvh.Build(std::move(tris));
 
     const std::array<BakeDirectLight, 1> lights{ light };
@@ -125,7 +125,7 @@ TEST(DirectLightBake, BeyondRangeReceivesNothing)
     light.Intensity = 10.0f;
     light.Range = 3.0f;
 
-    BakeBvh empty;
+    TriangleBvh empty;
     const std::array<BakeDirectLight, 1> lights{ light };
     const Vec3d radiance = EvaluateBakedDirectRadiance(
         Vec3d(0.0f, 0.0f, 0.0f), Vec3d(0.0f, 1.0f, 0.0f), lights, empty,
@@ -141,9 +141,9 @@ TEST(DirectLightBake, IsDeterministic)
     light.Range = 6.0f;
     const std::array<BakeDirectLight, 1> lights{ light };
 
-    std::vector<BakeTriangle> tris;
+    std::vector<Triangle3d> tris;
     AddQuadXZ(tris, Vec3d(2.0f, 0.75f, 0.0f), 0.5f);
-    BakeBvh bvh;
+    TriangleBvh bvh;
     bvh.Build(std::move(tris));
 
     for (int i = 0; i < 16; ++i)
@@ -157,11 +157,11 @@ TEST(DirectLightBake, IsDeterministic)
     }
 }
 
-TEST(BakeBvh, SegmentOcclusionDetectsAndMissesBlocker)
+TEST(TriangleBvh, SegmentOcclusionDetectsAndMissesBlocker)
 {
-    std::vector<BakeTriangle> tris;
+    std::vector<Triangle3d> tris;
     AddQuadXZ(tris, Vec3d(0.0f, 1.0f, 0.0f), 1.0f);
-    BakeBvh bvh;
+    TriangleBvh bvh;
     bvh.Build(std::move(tris));
 
     // Straight through the quad.
@@ -170,7 +170,7 @@ TEST(BakeBvh, SegmentOcclusionDetectsAndMissesBlocker)
     EXPECT_FALSE(bvh.SegmentOccluded(Vec3d(3.0f, 0.0f, 0.0f), Vec3d(3.0f, 2.0f, 0.0f)));
 }
 
-TEST(BakeBvh, SharedQuadEdgeOccludesForEitherDiagonal)
+TEST(TriangleBvh, SharedQuadEdgeOccludesForEitherDiagonal)
 {
     // The segment lands on the internal edge of each triangulation. Shadow
     // occlusion is two-sided and belongs to the quad surface, not its chosen
@@ -180,10 +180,10 @@ TEST(BakeBvh, SharedQuadEdgeOccludesForEitherDiagonal)
     const Vec3d c{ 5.0f, 1.999999761581421f, 6.0f };
     const Vec3d d{ -3.0f, 1.999999761581421f, 6.0f };
 
-    BakeBvh ac;
-    ac.Build({ BakeTriangle{ a, b, c }, BakeTriangle{ a, c, d } });
-    BakeBvh bd;
-    bd.Build({ BakeTriangle{ b, c, d }, BakeTriangle{ b, d, a } });
+    TriangleBvh ac;
+    ac.Build({ Triangle3d{ a, b, c }, Triangle3d{ a, c, d } });
+    TriangleBvh bd;
+    bd.Build({ Triangle3d{ b, c, d }, Triangle3d{ b, d, a } });
 
     for (const float along : { 0.125f, 0.375f, 0.625f, 0.875f })
     {
@@ -195,15 +195,15 @@ TEST(BakeBvh, SharedQuadEdgeOccludesForEitherDiagonal)
     }
 }
 
-TEST(BakeBvh, FirstHitBackfaceDistinguishesBuriedFromShadowed)
+TEST(TriangleBvh, FirstHitBackfaceDistinguishesBuriedFromShadowed)
 {
     // AddQuadXZ winds facing -Y (its front side is below). A sample below it
     // looking up sees the FRONT face (a valid sample under a ceiling); a
     // sample above it looking down sees the BACK face (buried behind the
     // surface); a sample above it looking up hits nothing (open sky).
-    std::vector<BakeTriangle> tris;
+    std::vector<Triangle3d> tris;
     AddQuadXZ(tris, Vec3d(0.0f, 1.0f, 0.0f), 1.0f);
-    BakeBvh bvh;
+    TriangleBvh bvh;
     bvh.Build(std::move(tris));
 
     EXPECT_FALSE(bvh.FirstHitIsBackface(
@@ -214,33 +214,33 @@ TEST(BakeBvh, FirstHitBackfaceDistinguishesBuriedFromShadowed)
         Vec3d(0.0f, 2.0f, 0.0f), Vec3d(0.0f, -1.0f, 0.0f), 100.0));
 }
 
-TEST(BakeBvh, CoincidentFlushFacesNeverReportBackfaceFirst)
+TEST(TriangleBvh, CoincidentFlushFacesNeverReportBackfaceFirst)
 {
     // Two brushes kissing produce coincident triangles with opposite
     // windings at the shared interface. A ray crossing that interface from
     // open space hits both at the same t; the front face must win the tie in
     // EITHER build order, or whole lightmap regions classify as buried by
     // traversal-order luck (seen as black holes in the Benchmark bake).
-    std::vector<BakeTriangle> frontFirst;
+    std::vector<Triangle3d> frontFirst;
     AddQuadXZ(frontFirst, Vec3d(0.0f, 1.0f, 0.0f), 1.0f);  // front faces -Y
     {
         // The same quad flipped: front faces +Y.
-        std::vector<BakeTriangle> flipped;
+        std::vector<Triangle3d> flipped;
         AddQuadXZ(flipped, Vec3d(0.0f, 1.0f, 0.0f), 1.0f);
-        for (BakeTriangle& tri : flipped)
+        for (Triangle3d& tri : flipped)
             std::swap(tri.V1, tri.V2);
         frontFirst.insert(frontFirst.end(), flipped.begin(), flipped.end());
     }
-    std::vector<BakeTriangle> backFirst(frontFirst.rbegin(), frontFirst.rend());
+    std::vector<Triangle3d> backFirst(frontFirst.rbegin(), frontFirst.rend());
 
-    BakeBvh a;
+    TriangleBvh a;
     a.Build(std::move(frontFirst));
-    BakeBvh b;
+    TriangleBvh b;
     b.Build(std::move(backFirst));
 
     // From below looking up and from above looking down, one member of the
     // pair always faces the ray: never buried, whichever order built the BVH.
-    for (const BakeBvh* bvh : { &a, &b })
+    for (const TriangleBvh* bvh : { &a, &b })
     {
         EXPECT_FALSE(bvh->FirstHitIsBackface(
             Vec3d(0.2f, 0.0f, 0.1f), Vec3d(0.0f, 1.0f, 0.0f), 100.0));

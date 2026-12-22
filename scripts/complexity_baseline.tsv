@@ -349,7 +349,6 @@
 18	engine/src/app/VocabularyCommands.cpp	RunVerbCommand
 61	engine/src/assets/animation/AnimationClipSerializer.cpp	LoadSanimFromBytes
 20	engine/src/assets/animation/AnimationClipSerializer.cpp	WriteSanimToBytes
-22	engine/src/assets/cook/BakeBvh.cpp	BakeBvh::FirstHit
 29	engine/src/assets/cook/CookedCache.cpp	CookedCacheIndex::FromJson
 16	engine/src/assets/cook/FontImportSettings.cpp	ParseFontImportSettings
 30	engine/src/assets/cook/ImportOnDemand.cpp	PrepareAssetsOnDemand
@@ -365,7 +364,7 @@
 27	engine/src/assets/cook/MeshImportSettings.cpp	ParseEvent
 22	engine/src/assets/cook/MeshImportSettings.cpp	ParseMeshImportSettings
 17	engine/src/assets/cook/NavigationCook.cpp	ValidateLink
-25	engine/src/assets/cook/ProbeBake.cpp	BakeProbeVolume
+22	engine/src/assets/cook/ProbeBake.cpp	BakeProbeVolume
 38	engine/src/assets/cook/SceneCookOutput.cpp	CompileSceneEntities
 19	engine/src/assets/cook/SceneCookOutput.cpp	WriteCookedScene
 21	engine/src/assets/cook/TextureImportSettings.cpp	ParseTextureImportSettings

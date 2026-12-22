@@ -28,7 +28,7 @@
 #include "LightmapSurfaceCook.h"
 #include "PublishedCook.h"
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/BrushClustering.h>
 #include <assets/cook/CookedCache.h>
 #include <assets/cook/DirectLightBake.h>
@@ -182,7 +182,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     // One occlusion BVH over every cell's world triangles serves both bakes:
     // a light in one cell shadows onto its neighbors, and probe rays see the
     // whole document plus any neighbor-zone halo within reach.
-    BakeBvh occlusionBvh;
+    TriangleBvh occlusionBvh;
     std::vector<LinkedBakeDomain> linkedDomains;
     result.LinkedHaloCount = bakeExtent.LinkedHalos.size();
     const bool needsOcclusion = (bakesLightmap && !reuse.ReuseLighting)
