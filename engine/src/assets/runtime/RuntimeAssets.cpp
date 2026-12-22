@@ -45,13 +45,13 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
                     std::make_unique<TextureCache>(logging, images, descriptors, samplers),
                     std::make_unique<StaticMeshCache>(logging, GpuBuffers{ &buffers }),
                     std::make_unique<SkinnedMeshCache>(logging, GpuBuffers{ &buffers }),
-                    nullptr, nullptr)
+                    nullptr, nullptr, std::make_unique<AudioClipCache>(logging))
 {
 }
 
 RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
                              const ComponentSerializerRegistry& sceneSerializers)
-    : RuntimeAssets(logging, sceneSerializers, nullptr, nullptr, nullptr, nullptr, nullptr)
+    : RuntimeAssets(logging, sceneSerializers, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)
 {
 }
 
@@ -60,7 +60,8 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
                              ReferenceOnly)
     : RuntimeAssets(logging, sceneSerializers, nullptr, nullptr, nullptr,
                     std::make_unique<StaticMeshReferenceStore>(),
-                    std::make_unique<SkinnedMeshReferenceStore>())
+                    std::make_unique<SkinnedMeshReferenceStore>(),
+                    std::make_unique<AudioClipCache>(logging))
 {
 }
 
@@ -70,7 +71,8 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
                              std::unique_ptr<StaticMeshCache> staticMeshes,
                              std::unique_ptr<SkinnedMeshCache> skinnedMeshes,
                              std::unique_ptr<StaticMeshReferenceStore> staticMeshReferences,
-                             std::unique_ptr<SkinnedMeshReferenceStore> skinnedMeshReferences)
+                             std::unique_ptr<SkinnedMeshReferenceStore> skinnedMeshReferences,
+                             std::unique_ptr<AudioClipCache> audioClips)
     : Registry(logging)
     , Textures(std::move(textures))
     , MaterialSets(&Materials)
@@ -78,14 +80,14 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     , SkinnedMeshes(std::move(skinnedMeshes))
     , StaticMeshReferences(std::move(staticMeshReferences))
     , SkinnedMeshReferences(std::move(skinnedMeshReferences))
-    , AudioClips(logging)
+    , AudioClips(std::move(audioClips))
     , Scenes(logging)
     , Fonts(logging)
     , UiPackages(logging)
     , StaticMeshLoader(logging, StaticMeshes.get())
     , TextureLoader(logging, Textures.get())
     , MaterialLoader(logging, &Materials, Textures.get())
-    , AudioClipLoader(logging, &AudioClips)
+    , AudioClipLoader(logging, AudioClips.get())
     , SkeletonLoader(logging, &Skeletons)
     , AnimationClipLoader(logging, &AnimationClips, &Skeletons)
     , SkinnedMeshLoader(logging, SkinnedMeshes.get(), &Skeletons)
@@ -149,7 +151,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
                       [this](std::string_view path) { return PutStandInMaterial(Materials, Textures.get(), path); });
     RegisterAssetKind(Assets, AssetType::Texture, TextureLoader, Textures.get(), nullptr,
                       [this](std::string_view path) { return PutStandInTexture(*Textures, path); });
-    RegisterAssetKind(Assets, AssetType::Audio, AudioClipLoader, &AudioClips);
+    RegisterAssetKind(Assets, AssetType::Audio, AudioClipLoader, AudioClips.get());
     RegisterAssetKind(Assets, AssetType::Skeleton, SkeletonLoader, &Skeletons);
     RegisterAssetKind(Assets, AssetType::AnimationClip, AnimationClipLoader, &AnimationClips);
     RegisterAssetKind(Assets, AssetType::Scene, SceneLoader, &Scenes);

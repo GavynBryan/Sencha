@@ -1,14 +1,11 @@
 #include <graphics/vulkan/SkyGradientPass.h>
 
 #include <graphics/vulkan/DepthState.h>
-#include <graphics/vulkan/VulkanDebugLabels.h>
-#include <graphics/vulkan/VulkanDeviceService.h>
-#include <graphics/vulkan/VulkanPipelineCache.h>
-#include <graphics/vulkan/VulkanSwapchainService.h>
 #include <shaders/kSkyGradientFragSpv.h>
 #include <shaders/kSkyGradientVertSpv.h>
 
 #include <cstddef>
+#include <span>
 
 static_assert(offsetof(SkyPushConstants, InverseViewProjection) == 0);
 static_assert(offsetof(SkyPushConstants, Top) == 64);
@@ -19,93 +16,21 @@ static_assert(sizeof(SkyPushConstants) == 96);
 
 void SkyGradientPass::Setup(const RendererServices& services)
 {
-    Pipelines = services.Pipelines;
-    Shaders = services.Shaders;
-    Log = services.Logging != nullptr
-        ? &services.Logging->GetLogger<SkyGradientPass>() : nullptr;
-    Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
-    if (Device == VK_NULL_HANDLE || Shaders == nullptr)
-    {
-        if (Log != nullptr)
-            Log->Error("Sky gradient setup skipped: no device or shader cache");
-        return;
-    }
-
-    VertexShader = Shaders->CreateModuleFromSpirv(
-        kSkyGradientVertSpv, kSkyGradientVertSpvWordCount, "Sky gradient vertex");
-    FragmentShader = Shaders->CreateModuleFromSpirv(
-        kSkyGradientFragSpv, kSkyGradientFragSpvWordCount, "Sky gradient fragment");
-
-    VkPushConstantRange push{};
-    push.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-    push.offset = 0;
-    push.size = sizeof(SkyPushConstants);
-
-    VkPipelineLayoutCreateInfo layoutInfo{};
-    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layoutInfo.pushConstantRangeCount = 1;
-    layoutInfo.pPushConstantRanges = &push;
-    if (vkCreatePipelineLayout(Device, &layoutInfo, nullptr, &PipelineLayout) != VK_SUCCESS)
-    {
-        PipelineLayout = VK_NULL_HANDLE;
-        // The background stays the host's flat clear -- degraded, not illegal --
-        // but silently, which is what this says out loud.
-        if (Log != nullptr)
-            Log->Error("Sky gradient pipeline layout creation failed; "
-                       "the background falls back to the clear color");
-    }
-
-    // Compile against the scene scope's formats at load. A host rendering into
-    // some other target rebuilds once through the variant set.
-    if (PipelineLayout != VK_NULL_HANDLE && services.Swapchain != nullptr)
-        (void)EnsurePipeline(SceneScopeFormats(services));
-}
-
-bool SkyGradientPass::EnsurePipeline(const FrameContext& frame)
-{
-    if (PipelineLayout == VK_NULL_HANDLE || frame.TargetFormat == VK_FORMAT_UNDEFINED)
-        return false;
-
-    return Pipeline.Ensure(
-        frame.AttachmentFormats(),
-        [&](std::size_t) {
-            GraphicsPipelineDesc desc{};
-            desc.VertexShader = VertexShader;
-            desc.FragmentShader = FragmentShader;
-            desc.Layout = PipelineLayout;
-            desc.CullMode = VK_CULL_MODE_NONE;
-            // Depth state off entirely rather than "test against far": the pass
-            // runs before anything writes depth, and leaving it off means a
-            // host with no depth attachment needs no second variant.
-            desc.DepthTest = false;
-            desc.DepthWrite = false;
-            desc.ColorBlend = { ColorBlendAttachmentDesc{} };
-            desc.ColorFormats = { frame.TargetFormat };
-            desc.DepthFormat = frame.DepthFormat;
-            desc.StencilFormat = frame.StencilFormat;
-
-            const VkPipeline pipeline = Pipelines->GetGraphicsPipeline(desc);
-            if (pipeline != VK_NULL_HANDLE)
-            {
-                VulkanDebugLabels::NameObject(Device, VK_OBJECT_TYPE_PIPELINE,
-                                              reinterpret_cast<std::uint64_t>(pipeline),
-                                              "Sky/Gradient");
-            }
-            return pipeline;
-        });
+    // Depth testing stays off: the pass runs before anything writes depth, and
+    // a host with no depth attachment then needs no second variant.
+    BufferlessPassConfig config;
+    config.Name = "Sky/Gradient";
+    config.VertexSpirv = { kSkyGradientVertSpv, kSkyGradientVertSpvWordCount };
+    config.FragmentSpirv = { kSkyGradientFragSpv, kSkyGradientFragSpvWordCount };
+    config.PushConstantBytes = sizeof(SkyPushConstants);
+    if (Pass.Setup(services, config) && services.Swapchain != nullptr)
+        (void)Pass.EnsurePipeline(SceneScopeFormats(services).AttachmentFormats());
 }
 
 void SkyGradientPass::Draw(const FrameContext& frame,
                            const Mat4& inverseViewProjection,
                            const SkyGradientParams& sky)
 {
-    if (!EnsurePipeline(frame))
-        return;
-
-    const VkViewport viewport = ViewportOver(frame.TargetExtent);
-
-    const VkRect2D scissor = ScissorOf(frame);
-
     SkyPushConstants push{};
     // Row-major here, column-major in GLSL, same as every other matrix the
     // renderer uploads.
@@ -113,26 +38,5 @@ void SkyGradientPass::Draw(const FrameContext& frame,
     push.Top = Vec4(sky.Top.X, sky.Top.Y, sky.Top.Z, 1.0f);
     push.Bottom = Vec4(sky.Bottom.X, sky.Bottom.Y, sky.Bottom.Z, 1.0f);
 
-    vkCmdBindPipeline(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Pipeline.Get(0));
-    vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
-    vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
-    vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                       sizeof(push), &push);
-    vkCmdDraw(frame.Cmd, 3, 1, 0, 0);
-}
-
-void SkyGradientPass::Teardown()
-{
-    if (Shaders != nullptr)
-    {
-        Shaders->Destroy(VertexShader);
-        Shaders->Destroy(FragmentShader);
-    }
-    VertexShader = {};
-    FragmentShader = {};
-    Pipeline.Reset();
-    if (PipelineLayout != VK_NULL_HANDLE && Device != VK_NULL_HANDLE)
-        vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
-    PipelineLayout = VK_NULL_HANDLE;
-    Device = VK_NULL_HANDLE;
+    Pass.Draw(frame, ViewportOver(frame.TargetExtent), ScissorOf(frame), std::as_bytes(std::span{ &push, 1 }));
 }

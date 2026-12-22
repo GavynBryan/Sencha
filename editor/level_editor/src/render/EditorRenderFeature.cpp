@@ -810,7 +810,7 @@ void EditorRenderFeature::DrawSceneBackground(const FrameContext& local, EditorV
                  SkyGradientParams{ .Top = viewLights.AmbientSky, .Bottom = viewLights.AmbientGround });
         return;
     }
-    Backdrop.DrawViewport(local.Cmd, viewport, local.TargetExtent, local.TargetFormat, local.DepthFormat, ViewOutput);
+    Backdrop.DrawViewport(local, viewport, ViewOutput);
 }
 
 void EditorRenderFeature::DrawCheckerScene(const FrameContext& local, EditorViewport& viewport,
@@ -860,7 +860,7 @@ void EditorRenderFeature::DrawViewportChrome(const FrameContext& local, EditorVi
     EditorDocument& focusDocument = World.FocusDocument();
     const EditorScene& scene = focusDocument.GetScene();
 
-    Grid.DrawViewport(local.Cmd, viewport, camera, GridCfg, GridStyleCache, local.TargetExtent, local.TargetFormat, local.DepthFormat);
+    Grid.DrawViewport(local, viewport, camera, GridCfg, GridStyleCache);
 
     World.VisitOpenZones(
         [&](ZoneId zone, EditorDocument& document, const ZoneViewState& view)

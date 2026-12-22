@@ -57,7 +57,8 @@ class VulkanSamplerCache;
 // The three caches that own GPU resources are held by pointer because a
 // process without graphics services does not have them: a dedicated host loads
 // the same content through the same front door and simply cannot hold a mesh
-// or a texture. Which of them exist is decided once, by which constructor ran,
+// or a texture. It holds no sound either: nobody is there to hear one, and clips
+// are the largest thing left that it would load. Which of them exist is decided once, by which constructor ran,
 // and never changes -- AssetSystem::HasStore is the query, and everything
 // downstream treats a missing one as a capability this process was built
 // without rather than as a failure.
@@ -85,7 +86,7 @@ struct RuntimeAssets
     std::unique_ptr<StaticMeshReferenceStore> StaticMeshReferences;
     std::unique_ptr<SkinnedMeshReferenceStore> SkinnedMeshReferences;
     AnimationClipCache AnimationClips;
-    AudioClipCache AudioClips;
+    std::unique_ptr<AudioClipCache> AudioClips;
     // Parsed cooked scenes, plain CPU data: resident in every composition,
     // windowed and headless alike -- a dedicated host spawns scenes too.
     SceneCache Scenes;
@@ -152,8 +153,8 @@ public:
                   const ComponentSerializerRegistry& sceneSerializers);
 
     // The headless composition: no graphics services, so no cache can hold a
-    // mesh or a texture. Everything else -- materials, material sets, skeletons,
-    // animation clips, audio, scenes, and the whole structured-data stack --
+    // mesh or a texture, and no audio clips. Everything else -- materials, material
+    // sets, skeletons, animation clips, scenes, and the whole structured-data stack --
     // loads exactly as it does windowed.
     RuntimeAssets(LoggingProvider& logging,
                   const ComponentSerializerRegistry& sceneSerializers);
@@ -180,5 +181,6 @@ private:
                   std::unique_ptr<StaticMeshCache> staticMeshes,
                   std::unique_ptr<SkinnedMeshCache> skinnedMeshes,
                   std::unique_ptr<StaticMeshReferenceStore> staticMeshReferences,
-                  std::unique_ptr<SkinnedMeshReferenceStore> skinnedMeshReferences);
+                  std::unique_ptr<SkinnedMeshReferenceStore> skinnedMeshReferences,
+                  std::unique_ptr<AudioClipCache> audioClips);
 };

@@ -26,9 +26,13 @@
 
 #include <SDL3/SDL_hints.h>
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -266,7 +270,7 @@ TEST(AudioServiceVoices, StealOldestSlotIsNotLeftOnFreeList)
     if (!audio.IsValid())
         GTEST_SKIP() << "no audio backend";
 
-    const AudioClip clip = MakeClip();
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
 
     PlayParams sfx;
     sfx.Bus = "Sfx";
@@ -285,6 +289,83 @@ TEST(AudioServiceVoices, StealOldestSlotIsNotLeftOnFreeList)
     EXPECT_NE(third, second);
     EXPECT_TRUE(audio.IsPlaying(second));
     EXPECT_TRUE(audio.IsPlaying(third));
+}
+
+TEST(AudioServiceVoices, ABurstOfReplacementsLeavesOneSoundAndSparesOtherBuses)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    AudioService audio(logging, StealConfig());
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+
+    std::vector<VoiceId> burst;
+    for (int shot = 0; shot < 20; ++shot)
+        burst.push_back(audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Looping = true }));
+    EXPECT_EQ(std::ranges::count_if(burst, [&](VoiceId shot) { return audio.IsPlaying(shot); }), 1);
+    EXPECT_TRUE(audio.Play(AudioClipKey{ 2 }, clip, { .Bus = "Ui" }).IsValid());
+}
+
+TEST(AudioServiceVoices, ASoundThatEndedTakesNoRoomOnItsBus)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    AudioService audio(logging, StealConfig());
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto blip = std::make_shared<const AudioClip>(MakeClip(48000, 1, 1));
+    ASSERT_TRUE(audio.Play(AudioClipKey{ 1 }, blip, { .Bus = "Ui" }).IsValid());
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    VoiceId second;
+    while (!second.IsValid() && std::chrono::steady_clock::now() < deadline)
+        second = audio.Play(AudioClipKey{ 1 }, blip, { .Bus = "Ui" });
+    EXPECT_TRUE(second.IsValid()) << "no Tick has run, and none is needed";
+}
+
+TEST(AudioServiceVoices, AClipOutlivesItsCacheEntryWhileItPlaysAndNoLonger)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    std::weak_ptr<const AudioClip> watched;
+    {
+        AudioService audio(logging, SfxConfig());
+        if (!audio.IsValid())
+            GTEST_SKIP() << "no audio backend";
+        AudioClipCache cache(logging);
+        const AudioClipHandle clip = cache.Register("asset://audio/boop.wav", MakeClip());
+        watched = cache.Share(clip);
+        const VoiceId voice = audio.Play(AudioClipKey{ 1 }, cache.Share(clip), { .Bus = "Sfx", .Looping = true });
+        ASSERT_TRUE(voice.IsValid());
+
+        cache.Release(clip);
+        EXPECT_EQ(cache.Get(clip), nullptr);
+        EXPECT_FALSE(watched.expired()) << "the device is still reading it";
+        EXPECT_TRUE(audio.IsPlaying(voice));
+    }
+    EXPECT_TRUE(watched.expired());
+}
+
+TEST(AudioServiceVoices, ABusHoldsItsVolumeMuteAndLimit)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    AudioService audio(logging, SfxConfig());
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const PlayParams loop{ .Bus = "Sfx", .Looping = true };
+    for (int sound = 0; sound < 4; ++sound)
+        EXPECT_TRUE(audio.Play(AudioClipKey{ 1 }, clip, loop).IsValid());
+    EXPECT_FALSE(audio.Play(AudioClipKey{ 1 }, clip, loop).IsValid()) << "the bus takes four";
+    EXPECT_FALSE(audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Nowhere" }).IsValid());
+
+    EXPECT_TRUE(audio.SetBusVolume("Sfx", 0.25f));
+    EXPECT_FLOAT_EQ(audio.GetBusVolume("Sfx"), 0.25f);
+    EXPECT_TRUE(audio.SetBusMuted("Sfx", true));
+    EXPECT_TRUE(audio.IsBusMuted("Sfx"));
+    EXPECT_FALSE(audio.SetBusVolume("Nowhere", 1.0f));
 }
 
 TEST(AudioSystemSweep, LoopRestartsAcrossDormancyAndOneShotDoesNot)
@@ -395,4 +476,6 @@ TEST(AudioService, PlaybackDisabledOpensNoDevice)
 
     EXPECT_FALSE(audio.IsValid())
         << "no device means nothing can play, exactly as a failed open reports";
+    EXPECT_TRUE(audio.SetBusVolume("Sfx", 0.5f)) << "its buses are there all the same";
+    EXPECT_FLOAT_EQ(audio.GetBusVolume("Sfx"), 0.5f);
 }

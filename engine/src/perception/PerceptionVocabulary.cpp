@@ -94,12 +94,14 @@ bool InstallPerceptionVocabulary(World& world)
 }
 
 VerbAdmission PerceptionOperations::Stimulus(std::optional<EntityId> source, std::optional<Vec3d> position,
-                                             float radius, std::optional<EntityId> only)
+                                             float radius, std::optional<EntityId> only,
+                                             std::optional<GameplayTagId> kind)
 {
     PerceptionStimulus stimulus;
     stimulus.Radius = radius;
     stimulus.Source = source.value_or(EntityId{});
     stimulus.Only = only.value_or(EntityId{});
+    stimulus.Kind = kind.value_or(GameplayTagId{});
     if (position.has_value())
         stimulus.Position = *position;
     else

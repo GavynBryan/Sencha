@@ -1,12 +1,11 @@
 #pragma once
 
-#include <ecs/Query.h>
+#include <ecs/CachedQuery.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <perception/HearingSensor.h>
 #include <perception/PerceptionStimuli.h>
 #include <world/transform/TransformComponents.h>
 
-#include <optional>
 #include <vector>
 
 class PerceptionFrame;
@@ -35,8 +34,7 @@ private:
         float Sensitivity = 1.0f;
     };
 
-    const World* QueriedWorld = nullptr;
-    std::optional<Query<Read<WorldTransform>, Read<HearingSensor>>> Ears;
+    CachedQuery<Query<Read<WorldTransform>, Read<HearingSensor>>> Ears;
     std::vector<PlacedEar> Placed;
     std::vector<PerceptionStimulus> Heard;
 };

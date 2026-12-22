@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/VulkanDeviceService.h>
 
 namespace

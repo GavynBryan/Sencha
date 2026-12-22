@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanAllocatorService.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/VulkanBootstrapPolicy.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanInstanceService.h>
@@ -23,6 +25,11 @@ VulkanAllocatorService::VulkanAllocatorService(
     info.device = device.GetDevice();
     info.instance = instance.GetInstance();
     info.vulkanApiVersion = VK_API_VERSION_1_3;
+
+    VmaVulkanFunctions functions{};
+    functions.vkGetInstanceProcAddr = vkGetInstanceProcAddr;
+    functions.vkGetDeviceProcAddr = vkGetDeviceProcAddr;
+    info.pVulkanFunctions = &functions;
 
     const VkResult result = vmaCreateAllocator(&info, &Allocator);
     if (result != VK_SUCCESS)

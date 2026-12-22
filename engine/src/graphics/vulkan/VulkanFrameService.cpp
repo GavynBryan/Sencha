@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanFrameService.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/PresentationFramePlan.h>
 #include <graphics/vulkan/PresentationTarget.h>
 #include <graphics/vulkan/VulkanDeletionQueueService.h>

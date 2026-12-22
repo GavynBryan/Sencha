@@ -1,5 +1,7 @@
 #include <graphics/vulkan/ParticleMeshPass.h>
 
+#include <volk.h>
+
 #include <assets/static_mesh/StaticMeshVertex.h>
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/RenderFrameHealth.h>

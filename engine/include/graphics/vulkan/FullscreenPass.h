@@ -14,8 +14,7 @@ class VulkanDescriptorCache;
 // triangle, and a pipeline layout of the bindless image set at set 0 plus one
 // fragment push block. A pass brings its fragment shaders and decides where
 // they draw; it holds the pipelines this builds, since they belong to the
-// pipeline cache. The sky and the editor backdrops keep their own, since they
-// draw at a depth or into a sub-rect this does not offer.
+// pipeline cache. A pass that samples nothing is a BufferlessPass instead.
 class FullscreenPass
 {
 public:

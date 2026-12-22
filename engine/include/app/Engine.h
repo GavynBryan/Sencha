@@ -323,12 +323,10 @@ public:
     [[nodiscard]] PlatformServices* TryPlatform();
     [[nodiscard]] const PlatformServices* TryPlatform() const;
 
-#ifdef SENCHA_ENABLE_VULKAN
     [[nodiscard]] GraphicsServices& Graphics();
     [[nodiscard]] const GraphicsServices& Graphics() const;
     [[nodiscard]] GraphicsServices* TryGraphics();
     [[nodiscard]] const GraphicsServices* TryGraphics() const;
-#endif
 
     // What this game keeps for the run beside its systems. Valid from OnStart
     // onwards; the engine closes it after OnShutdown.
@@ -650,9 +648,7 @@ private:
     OptionsPage OptionsState;
     UiSurfaceId ShellSurface;
 #endif
-#ifdef SENCHA_ENABLE_VULKAN
     std::unique_ptr<GraphicsServices> GraphicsState;
-#endif
     // Destroyed after the systems, which hold references into it.
     std::optional<GameServices> GameServicesState;
     EngineSchedule EngineSystems;
@@ -750,8 +746,6 @@ private:
     std::uint64_t RenderStatsFrameIndex = 0;
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     RenderCapture RenderCaptureStore;
-#endif
-#if defined(SENCHA_ENABLE_RENDER_PROFILING) && defined(SENCHA_ENABLE_VULKAN)
     // Behind a pointer so the module ABI surface stays free of Vulkan types.
     // Created with graphics; its query pools are created lazily on the first
     // Gpu-mode frame and destroyed in Shutdown while the device is alive.

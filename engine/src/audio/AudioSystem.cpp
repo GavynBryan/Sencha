@@ -10,7 +10,9 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 
+#include <memory>
 #include <unordered_set>
+#include <utility>
 
 void AudioSystem::Audio(AudioContext& ctx)
 {
@@ -25,10 +27,6 @@ void AudioSystem::Update(
     if (audio == nullptr || !audio->IsValid())
         return;
 
-    // Drains and re-queues backend buffers. Deliberately per rendered frame
-    // rather than per simulation tick: it is idempotent and only needs to run
-    // often enough to keep the mixer fed, so pacing it off a second
-    // accumulator would buy nothing.
     audio->Tick();
 
     std::unordered_set<std::uint16_t> active;
@@ -104,7 +102,7 @@ void AudioSystem::Update(
                 continue;
             }
 
-            const AudioClip* clip = clips->Get(source.Clip);
+            std::shared_ptr<const AudioClip> clip = clips->Share(source.Clip);
             if (clip == nullptr)
                 continue;
 
@@ -116,7 +114,7 @@ void AudioSystem::Update(
 
             source.Voice = audio->Play(
                 AudioClipKey{ SlotIndex(source.Clip) },
-                *clip,
+                std::move(clip),
                 params);
             source.Started = true;
             if (source.Voice.IsValid())
