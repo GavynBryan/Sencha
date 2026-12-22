@@ -698,7 +698,7 @@ TEST_F(WorldPartitionRuntimeTest, CoincidentZoneAabbsUseDeterministicAndPreferre
     EXPECT_EQ(Partition.ResolveZoneAt(Vec3d{}, kHallway).Chosen, kHallway);
 }
 
-TEST(WorldPartitionRuntimeThreaded, MidBuildCancellationRetriesThenDetaches)
+TEST(WorldPartitionRuntimeThreaded, AZoneNobodyWantsAnyMoreIsDroppedWhileItIsBuilt)
 {
     LoggingProvider logging;
     AsyncTaskQueue tasks(1);
@@ -717,6 +717,7 @@ TEST(WorldPartitionRuntimeThreaded, MidBuildCancellationRetriesThenDetaches)
 
     std::atomic<bool> started{ false };
     std::atomic<bool> release{ false };
+    std::atomic<int> builds{ 0 };
     WorldPartitionRuntime partition(
         [&](const ZoneHeader& header)
         {
@@ -725,6 +726,7 @@ TEST(WorldPartitionRuntimeThreaded, MidBuildCancellationRetriesThenDetaches)
             {
                 recipe.Build = [&](EntityBuildPackage& package)
                 {
+                    ++builds;
                     started = true;
                     while (!release)
                     {
@@ -766,15 +768,14 @@ TEST(WorldPartitionRuntimeThreaded, MidBuildCancellationRetriesThenDetaches)
 
     partition.UnpinZone(kHallway);
     partition.Update(0.0, loader, runtimeWorld);
-    EXPECT_TRUE(loader.IsLoading(kHallway));
-
-    bool reportedLingering = false;
+    EXPECT_FALSE(loader.IsLoading(kHallway));
     for (const ZoneDemandRecord& record : partition.DemandRecords())
-    {
-        if (record.Zone == kHallway)
-            reportedLingering = IsDemandedFor(record, ZoneDemandReason::Linger);
-    }
-    EXPECT_TRUE(reportedLingering);
+        EXPECT_NE(record.Zone, kHallway);
+
+    // The worker is still building the first one, which must not be what attaches.
+    partition.PinZone(kHallway, ZoneParticipation{});
+    partition.Update(0.0, loader, runtimeWorld);
+    EXPECT_TRUE(loader.IsLoading(kHallway));
 
     release = true;
     while (loader.IsLoading(kHallway))
@@ -783,20 +784,8 @@ TEST(WorldPartitionRuntimeThreaded, MidBuildCancellationRetriesThenDetaches)
         ASSERT_LT(std::chrono::steady_clock::now(), deadline);
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-
-    while (runtimeWorld.FindZone(kHallway) != nullptr)
-    {
-        partition.Update(0.1, loader, runtimeWorld);
-        runtimeWorld.FlushLifecycleRequests();
-        tasks.DrainCompletions();
-        runtimeWorld.FlushLifecycleRequests();
-        (void)runtimeWorld.BeginResidencyProcessing();
-        runtimeWorld.FinalizeResidencyProcessing();
-        ASSERT_LT(std::chrono::steady_clock::now(), deadline);
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-
-    EXPECT_EQ(runtimeWorld.FindZone(kHallway), nullptr);
+    EXPECT_TRUE(runtimeWorld.IsZoneResident(kHallway));
+    EXPECT_EQ(builds, 2);
 }
 
 // Lease slots are recycled, so the generation is what stops an old token from

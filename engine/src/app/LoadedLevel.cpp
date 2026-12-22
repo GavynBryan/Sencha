@@ -76,19 +76,10 @@ LoadedLevel::LoadedLevel(Engine& engine, RuntimeContent& content, Logger& log)
     : Host(engine)
     , Content(content)
     , Log(log)
+    , Preloader(engine.Logging(), content.Assets().Registry, content.Assets().Assets, engine.Tasks())
+    , ZoneLoader(engine.Tasks(), engine.World(), engine.RuntimeComponents(), engine.SceneSerializers(),
+                 content.SceneContext(), engine.Runtime())
 {
-    Preloader.emplace(
-        engine.Logging(),
-        content.Assets().Registry,
-        content.Assets().Assets,
-        engine.Tasks());
-    ZoneLoader.emplace(
-        engine.Tasks(),
-        engine.World(),
-        engine.RuntimeComponents(),
-        engine.SceneSerializers(),
-        content.SceneContext(),
-        engine.Runtime());
     const auto partitionOf = [this](ZoneId zone) -> std::optional<StoragePartitionId> {
         const RuntimeZoneRecord* record = zone.IsValid() ? Host.World().FindZone(zone) : nullptr;
         return record != nullptr ? std::optional<StoragePartitionId>(record->Partition) : std::nullopt;
@@ -166,7 +157,7 @@ LevelResidency LoadedLevel::Residency() const
     const RuntimeZoneRecord* record = zone.IsValid() ? Host.World().FindZone(zone) : nullptr;
     if (record != nullptr && record->State == RuntimeZoneLoadState::Resident)
         return LevelResidency::Resident;
-    if (SceneLoaded && record == nullptr && !ZoneLoader->IsLoading(kSceneLevelZone))
+    if (SceneLoaded && record == nullptr && !ZoneLoader.IsLoading(kSceneLevelZone))
         return LevelResidency::Failed;
     return LevelResidency::Loading;
 }
@@ -266,14 +257,14 @@ ZoneSceneRecipe LoadedLevel::RecipeForScene(std::string assetPath)
         .AssetPath = std::move(assetPath),
         .Assets = assets.Assets,
         .Scenes = assets.Scenes,
-        .Preloader = *Preloader,
+        .Preloader = Preloader,
         .StageExtra =
             [staged, catalog = assets.Assets.CatalogSnapshot(),
              lightsWithProbes = Host.GetRenderPipeline() != nullptr](const SmapContents& contents) {
-                SmapSidecars named = contents.Sidecars;
+                SmapSidecars used = contents.Sidecars;
                 if (!lightsWithProbes)
-                    named.Probes.reset();
-                *staged = StageSidecars(named, *catalog);
+                    used.Probes.reset();
+                *staged = StageSidecars(used, *catalog);
             },
         .Finalize =
             [this, staged](RuntimeWorld& runtime, RuntimeZoneRecord& zone, const SmapContents& contents) {
@@ -323,7 +314,7 @@ ConsoleResult LoadedLevel::LoadScene(std::string_view mapName)
         return result;
     }
     if (Host.World().FindZone(kSceneLevelZone) != nullptr
-        || ZoneLoader->IsLoading(kSceneLevelZone))
+        || ZoneLoader.IsLoading(kSceneLevelZone))
     {
         result.Error("a map is already loaded or loading");
         return result;
@@ -338,9 +329,11 @@ ConsoleResult LoadedLevel::LoadScene(std::string_view mapName)
         return result;
     }
 
+    // The last level's failure is not this one's, and would keep this one's out of the log.
+    (void)ZoneLoader.ClearFailure(kSceneLevelZone);
     const LevelReference level{ .Kind = LevelKind::Scene, .Name = std::string(mapName) };
     ZoneSceneRecipe recipe = RecipeForScene(sceneAssetPath);
-    const AsyncTaskHandle load = ZoneLoader->BeginLoadScene(
+    const AsyncTaskHandle load = ZoneLoader.BeginLoadScene(
         kSceneLevelZone,
         recipe.AssetPath,
         recipe.Assets,
@@ -372,9 +365,9 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
 {
     ConsoleResult result;
 
-    if (SceneLoaded || ZoneLoader->IsLoading(kSceneLevelZone))
+    if (SceneLoaded || ZoneLoader.IsLoading(kSceneLevelZone))
     {
-        result.Error("a map is loaded; restart and use +world");
+        result.Error("a map is already loaded or loading");
         return result;
     }
     if (Partition && Partition->HasManifest())
@@ -477,6 +470,8 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
                 &WorldSceneEntities))
         {
             WorldSceneEntities.clear();
+            WorldSceneScope = {};
+            Host.World().SetPersistentStateScope({});
             Partition.reset();
             result.Error("world scene import error: " + importError.Message);
             return result;
@@ -510,7 +505,7 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
     // Handed over once. From here the engine keeps the world loaded around
     // whoever this machine drives and, in a session, around every connected
     // player -- and offers each peer only its own neighbourhood.
-    Host.SetWorldStreaming(&*Partition, &*ZoneLoader);
+    Host.SetWorldStreaming(&*Partition, &ZoneLoader);
     Current = level;
 
     result.Info("loading world '" + std::string(worldName) + "'");
@@ -571,7 +566,7 @@ ConsoleResult LoadedLevel::DescribeZones() const
             else
                 state = zone->Participation.Any() ? "live" : "dormant";
         }
-        else if (ZoneLoader && ZoneLoader->IsLoading(record.Zone))
+        else if (ZoneLoader.IsLoading(record.Zone))
         {
             state = "loading";
         }
@@ -586,15 +581,10 @@ void LoadedLevel::Unload(UnloadedState state)
     RuntimeWorld& runtime = Host.World();
     const bool captured = state == UnloadedState::Captured;
 
-    if (ZoneLoader)
-    {
-        (void)ZoneLoader->CancelLoad(kSceneLevelZone);
-        if (Partition && Partition->HasManifest())
-        {
-            for (const ZoneHeader& zone : Partition->Manifest().Zones)
-                (void)ZoneLoader->CancelLoad(zone.Id);
-        }
-    }
+    (void)ZoneLoader.CancelLoad(kSceneLevelZone);
+    if (Partition && Partition->HasManifest())
+        for (const ZoneHeader& zone : Partition->Manifest().Zones)
+            (void)ZoneLoader.CancelLoad(zone.Id);
 
     const auto detach = [&](ZoneId zone) {
         if (RuntimeZoneRecord* record = runtime.FindZone(zone))
@@ -651,6 +641,7 @@ void LoadedLevel::Unload(UnloadedState state)
     // Before the runtime it points at goes.
     Host.SetWorldStreaming(nullptr, nullptr);
     Partition.reset();
+    ZoneLoader.ClearFailures();
     PendingCollision.reset();
     SceneLoaded = false;
     Current.reset();

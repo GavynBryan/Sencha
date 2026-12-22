@@ -37,14 +37,14 @@ std::optional<T> StageSidecar(const AssetRef& ref, const AssetCatalog& catalog,
 }
 } // namespace
 
-StagedSidecars StageSidecars(const SmapSidecars& named, const AssetCatalog& catalog)
+StagedSidecars StageSidecars(const SmapSidecars& sidecars, const AssetCatalog& catalog)
 {
     StagedSidecars staged;
-    if (named.Collision.has_value())
-        staged.CollisionShape = StageSidecar(named.Collision->Shape, catalog, DecodeCollisionFile, staged.Faults);
-    if (named.Probes.has_value())
-        staged.Probes = StageSidecar(*named.Probes, catalog, DecodeProbeVolumeFile, staged.Faults);
-    if (named.Navigation.has_value())
-        staged.Navigation = StageSidecar(*named.Navigation, catalog, DecodeNavigationFile, staged.Faults);
+    if (sidecars.Collision.has_value())
+        staged.CollisionShape = StageSidecar(sidecars.Collision->Shape, catalog, DecodeCollisionFile, staged.Faults);
+    if (sidecars.Probes.has_value())
+        staged.Probes = StageSidecar(*sidecars.Probes, catalog, DecodeProbeVolumeFile, staged.Faults);
+    if (sidecars.Navigation.has_value())
+        staged.Navigation = StageSidecar(*sidecars.Navigation, catalog, DecodeNavigationFile, staged.Faults);
     return staged;
 }

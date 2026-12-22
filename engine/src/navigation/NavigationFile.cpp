@@ -158,7 +158,7 @@ bool DecodeNavigationFile(std::span<const std::byte> bytes, NavigationFile& file
     file = NavigationFile{};
     const HashedChunkFileFormat format{ .Magic = kNavigationFileMagic,
                                         .OldestVersion = kNavigationFormatVersion,
-                                        .Version = kNavigationFormatVersion,
+                                        .NewestVersion = kNavigationFormatVersion,
                                         .HashChunk = kNavChunkHash,
                                         .Subject = "navigation file",
                                         .VersionAdvice = "is not this build's (recook the zone)" };

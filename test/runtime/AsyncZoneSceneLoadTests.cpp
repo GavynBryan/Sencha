@@ -1,8 +1,7 @@
 // The scene-driven zone load: BeginLoadScene resolves the cooked scene
 // through the asset front door, stages and parses on the task thread, commits
 // residency at the drain, and imports through the ordinary hidden-partition
-// path. Zero-thread except the shared-residency case, which exercises real
-// task threads reading one resident payload.
+// path.
 
 #include <core/assets/LooseFile.h>
 #include <app/StagedSidecars.h>
@@ -121,7 +120,7 @@ namespace
         AssetPreloader Preloader{ Logging, Registry, Assets, Tasks };
     };
 
-    // A two-entity scene with collision.
+    // A two-entity scene with every sidecar.
     [[nodiscard]] SmapContents MakeZoneContents()
     {
         SmapContents contents;
@@ -211,6 +210,77 @@ TEST_P(AsyncZoneSceneLoadOnWorkers, TheSceneWhatItDependsOnAndItsSidecarsLoadFro
     EXPECT_EQ(staged->CollisionShape, std::vector<std::byte>{ std::byte{ 1 } });
     EXPECT_EQ(staged->Probes.value().Volumes.at(0).Priority, 5);
     EXPECT_EQ(staged->Navigation.value().Profiles.at(0).Name, "humanoid");
+}
+
+TEST(AsyncZoneSceneLoad, AZoneWaitsForWhatItsSceneDependsOn)
+{
+    SceneZoneHarness h;
+    const HallInMemory hall(h);
+    const ZoneId zone{ 5 };
+    bool finalized = false;
+    ASSERT_TRUE(h.Loader
+                    .BeginLoadScene(zone, hall.Scene.Path, h.Assets, h.Scenes, h.Preloader,
+                                    AsyncZoneLoader::SceneStageFn{},
+                                    [&](RuntimeWorld&, RuntimeZoneRecord&, const SmapContents&) {
+                                        finalized = true;
+                                        return true;
+                                    },
+                                    ZoneParticipation{ .Logic = true })
+                    .IsValid());
+
+    EXPECT_EQ(h.Tasks.PumpWork(), 1u);
+    EXPECT_EQ(h.Tasks.DrainCompletions(), 1u);
+    EXPECT_FALSE(h.World.IsZoneResident(zone));
+    EXPECT_FALSE(finalized);
+    EXPECT_TRUE(h.Loader.IsLoading(zone));
+
+    EXPECT_EQ(h.Tasks.PumpWork(), 1u);
+    EXPECT_EQ(h.Tasks.DrainCompletions(), 1u);
+    EXPECT_TRUE(h.World.IsZoneResident(zone));
+    EXPECT_TRUE(finalized);
+    EXPECT_FALSE(h.Loader.IsLoading(zone));
+    EXPECT_FALSE(h.Materials.Find(hall.Material.Path).IsValid()) << "held only until the zone attached";
+    EXPECT_FALSE(h.Scenes.Find(hall.Scene.Path).IsValid()) << "held only until the zone attached";
+    EXPECT_EQ(h.Runtime.GetCurrentFrame().DiscontinuityReason, TemporalDiscontinuityReason::ZoneLoad);
+}
+
+TEST(AsyncZoneSceneLoad, AZoneWhoseDependenciesAreResidentAttachesAtOnce)
+{
+    SceneZoneHarness h;
+    const HallInMemory hall(h);
+    const AssetLease material = h.Assets.LoadLease(hall.Material.Path, AssetType::Material);
+    ASSERT_TRUE(material.IsValid());
+    const ZoneId zone{ 5 };
+    ASSERT_TRUE(h.Loader
+                    .BeginLoadScene(zone, hall.Scene.Path, h.Assets, h.Scenes, h.Preloader,
+                                    AsyncZoneLoader::SceneStageFn{}, AsyncZoneLoader::SceneFinalizeFn{},
+                                    ZoneParticipation{ .Logic = true })
+                    .IsValid());
+
+    EXPECT_EQ(h.Tasks.PumpWork(), 1u);
+    EXPECT_EQ(h.Tasks.DrainCompletions(), 1u);
+    EXPECT_TRUE(h.World.IsZoneResident(zone));
+}
+
+TEST(AsyncZoneSceneLoad, AMissingDependencyDoesNotHoldTheZoneBack)
+{
+    SceneZoneHarness h;
+    SmapContents contents = MakeZoneContents();
+    contents.Dependencies.push_back({ {}, "asset://materials/gone.smat" });
+    std::vector<std::byte> bytes;
+    ASSERT_TRUE(WriteSmap(contents, h.Serializers, bytes, nullptr));
+    const AssetRef scene = RefByPath(AssetType::Scene, "asset://levels/hall.smap");
+    ASSERT_TRUE(h.Registry.Register(InMemory(scene, std::move(bytes))));
+    const ZoneId zone{ 5 };
+    ASSERT_TRUE(h.Loader
+                    .BeginLoadScene(zone, scene.Path, h.Assets, h.Scenes, h.Preloader,
+                                    AsyncZoneLoader::SceneStageFn{}, AsyncZoneLoader::SceneFinalizeFn{},
+                                    ZoneParticipation{ .Logic = true })
+                    .IsValid());
+
+    EXPECT_EQ(h.Tasks.PumpWork(), 1u);
+    EXPECT_EQ(h.Tasks.DrainCompletions(), 1u);
+    EXPECT_TRUE(h.World.IsZoneResident(zone));
 }
 
 TEST(AsyncZoneSceneLoad, ALoadCancelledWhileItsDependenciesLoadCanStartAgain)

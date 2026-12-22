@@ -41,7 +41,8 @@ namespace
 
     bool HoldsEveryProbe(const ProbeVolumeFile& file)
     {
-        return !file.Volumes.empty() && std::ranges::all_of(file.Volumes, IsComplete);
+        return !file.Volumes.empty() && file.Volumes.size() <= kMaxVolumes
+            && std::ranges::all_of(file.Volumes, IsComplete);
     }
 
     bool SerializeVolumeEntry(BinaryWriter& writer, const ProbeVolumeRecord& volume)
@@ -112,7 +113,7 @@ bool DecodeProbeVolumeFile(std::span<const std::byte> bytes, ProbeVolumeFile& fi
     file = ProbeVolumeFile{};
     const HashedChunkFileFormat format{ .Magic = kProbeFileMagic,
                                         .OldestVersion = kProbeFormatVersion,
-                                        .Version = kProbeFormatVersion,
+                                        .NewestVersion = kProbeFormatVersion,
                                         .HashChunk = kProbeChunkHash,
                                         .Subject = "probe volume file",
                                         .VersionAdvice = "is not this build's (recook the zone)" };

@@ -49,7 +49,7 @@ struct SmapCollision
 {
     AssetRef Shape;
     Vec3d Origin{};
-    // The gameplay tags its triangles name by index; the first is empty. None at all where no material names one.
+    // The gameplay tags its triangles name by index; tag 0 is "none". Left empty when no material has a tag.
     std::vector<std::string> Surfaces{};
 };
 

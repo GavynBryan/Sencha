@@ -392,7 +392,9 @@ TEST(SmapFormat, UnknownComponentRefusedAtWriteAndAtRead)
 TEST(SmapFormat, EveryTruncationAndEveryByteFlipIsRefused)
 {
     const ComponentSerializerRegistry serializers = MakeSerializers();
-    const std::vector<std::byte> bytes = WriteOrDie(MakeContents(), serializers);
+    SmapContents contents = MakeContents();
+    contents.Presentation.Bloom.Enabled = true;
+    const std::vector<std::byte> bytes = WriteOrDie(contents, serializers);
 
     for (std::size_t length = 0; length < bytes.size(); ++length)
     {

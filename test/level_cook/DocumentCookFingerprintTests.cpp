@@ -7,8 +7,13 @@
 #include "document/DocumentSerialization.h"
 
 #include <navigation/NavLinkComponent.h>
+#include <render/ZoneLightmapComponent.h>
+#include <world/serialization/ComponentSerializer.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <gtest/gtest.h>
+
+#include <memory>
 
 namespace
 {
@@ -233,9 +238,18 @@ TEST(DocumentCookFingerprints, EachLinkedUseRestalesOnlyItsOwnProduct)
     EXPECT_EQ(afterLightmap.Probe, before.Probe);
 }
 
-// Values computed with the fingerprint code as it was before links carried
-// light. A zone no link lights must keep them, so its cooked cache stays valid.
-// Document moves with the document cook's version; the lighting does not.
+TEST(DocumentCookFingerprints, HowALightmapIsStoredMovesTheDocument)
+{
+    const DocumentCookSnapshot snapshot = MakeLitSnapshot();
+    ComponentSerializerRegistry serializers;
+    const std::uint64_t without = ComputeDocumentCookFingerprints(snapshot, serializers, 16.0, {}).Document;
+    ASSERT_EQ(serializers.Register(std::make_unique<ComponentSerializer<ZoneLightmapComponent>>()),
+              ComponentSerializerRegistry::RegisterResult::Added);
+    EXPECT_NE(ComputeDocumentCookFingerprints(snapshot, serializers, 16.0, {}).Document, without);
+}
+
+// A change that should not touch such a zone must keep these, or every one of
+// its lightmaps is baked again. Document also moves with the document cook's version.
 TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
 {
     DocumentCookSnapshot snapshot = MakeLitSnapshot();
@@ -251,10 +265,10 @@ TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
     const DocumentCookFingerprints fingerprints =
         ComputeDocumentCookFingerprints(snapshot, EditorSceneSerializers(), 16.0, {}, {}, formats);
     EXPECT_EQ(fingerprints.Occlusion, 0xdef68ad3df5a16cfull);
-    EXPECT_EQ(fingerprints.Direct, 0xe207b6199f6dda61ull);
-    EXPECT_EQ(fingerprints.Ao, 0xe6d0ca10283faac7ull);
-    EXPECT_EQ(fingerprints.Probe, 0xf8e3623b86e71404ull);
-    EXPECT_EQ(fingerprints.Document, 0x63df876dd1dd53afull);
+    EXPECT_EQ(fingerprints.Direct, 0x659b5a536cf363f1ull);
+    EXPECT_EQ(fingerprints.Ao, 0x6eda3616e040e142ull);
+    EXPECT_EQ(fingerprints.Probe, 0xf564f6d346512710ull);
+    EXPECT_EQ(fingerprints.Document, 0x10f518f5cabbade7ull);
 }
 
 TEST(DocumentCookFingerprints, AWorldLinksNavigationRestalesTheDocumentOnlyWhenItCooksNavigation)

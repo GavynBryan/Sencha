@@ -75,6 +75,16 @@ struct ParsedContainer
     std::optional<ByteReader> Presentation;
 };
 
+// The magic, the version and the content hash itself; the hash covers every byte after them.
+constexpr std::size_t kHashedFrom = 16;
+
+[[nodiscard]] std::uint64_t HashAfterHeader(std::span<const std::byte> file)
+{
+    Fnv1a hash;
+    hash.Bytes(file.subspan(kHashedFrom));
+    return hash.Value();
+}
+
 [[nodiscard]] bool ParseContainer(std::span<const std::byte> bytes,
                                   ParsedContainer& out,
                                   SmapError* error)
@@ -118,14 +128,8 @@ struct ParsedContainer
         directory.push_back(range);
     }
 
-    // Verify content before interpreting a single record. This is the whole
-    // corruption story: past this point malformed data means a writer bug,
-    // not a damaged file.
-    Fnv1a computed;
-    for (const SectionRange& range : directory)
-        computed.Bytes(bytes.subspan(static_cast<std::size_t>(range.Offset),
-                                     static_cast<std::size_t>(range.Size)));
-    if (computed.Value() != out.ContentHash)
+    // Past this point malformed data means a writer bug, not a damaged file.
+    if (HashAfterHeader(bytes) != out.ContentHash)
     {
         SetError(error, ".smap content hash mismatch: the file is corrupt or "
                         "was truncated after cooking.");
@@ -262,8 +266,8 @@ struct ParsedContainer
     return true;
 }
 
-// Whether values stored as `stored` can be read by `serializer`. A field only one side has is not a
-// refusal: the value read keeps its default, or is ignored.
+// Whether values stored as `stored` can be read by `serializer`. A field added
+// since the cook has no value to read, and one removed has a value nothing reads; neither is a refusal.
 [[nodiscard]] bool AcceptStoredSchema(const StoredComponentSchema& stored, const IComponentSerializer& serializer,
                                       std::vector<std::string>& warnings, SmapError* error)
 {
@@ -277,7 +281,7 @@ struct ParsedContainer
                             "cooked; recook the level.");
             return false;
         case StoredFieldDifference::Added:
-            warnings.push_back("cooked before " + field + " existed, so it keeps its default; recook the level");
+            warnings.push_back("cooked before " + field + " existed and has no value for it; recook the level");
             break;
         case StoredFieldDifference::Removed:
             warnings.push_back("cooked with " + field + ", which this build does not have; recook the level");
@@ -628,8 +632,7 @@ bool WriteSmap(const SmapContents& contents,
         table.Raw(text);
     }
 
-    // Assemble: header, directory, then the sections in fixed order. The
-    // content hash covers the section payloads in directory order.
+    // Assemble: header, directory, then the sections in fixed order.
     std::vector<std::pair<std::uint32_t, const ByteBuilder*>> sections = {
         { kSmapSectionStrings, &table },
         { kSmapSectionDependencies, &deps },
@@ -649,19 +652,17 @@ bool WriteSmap(const SmapContents& contents,
 
     std::uint64_t offset =
         file.Size() + sections.size() * (4 + 8 + 8); // past the directory
-    Fnv1a contentHash;
     for (const auto& [id, payload] : sections)
     {
         file.U32(id);
         file.U64(offset);
         file.U64(payload->Size());
         offset += payload->Size();
-        contentHash.Bytes(payload->View());
     }
     for (const auto& [id, payload] : sections)
         file.Append(*payload);
 
-    file.PatchU64(hashOffset, contentHash.Value());
+    file.PatchU64(hashOffset, HashAfterHeader(file.View()));
     out = file.Take();
     if (error != nullptr)
         error->Message.clear();

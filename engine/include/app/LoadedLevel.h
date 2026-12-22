@@ -30,9 +30,8 @@ struct RuntimeZoneRecord;
 // LoadedLevel
 //
 // What this process has loaded: one cooked scene in the play zone, or one
-// partitioned world and the runtime that streams its zones. The loaders over
-// the content stack belong to it, because they are only meaningful while
-// something is loaded, and they go when it unloads.
+// partitioned world and the runtime that streams its zones, with the loaders
+// over the content stack that bring them in.
 //
 // It loads and publishes content, and stops there. It does not activate a
 // camera, admit a participant, ask for a body, choose a streaming focus after
@@ -83,13 +82,13 @@ public:
     [[nodiscard]] ConsoleResult DescribeZones() const;
 
     // Detaches every zone this loaded, destroys the entities a world scene
-    // imported, and drops the loaders. Idempotent; safe with nothing loaded.
+    // imported, and drops the partition. Idempotent; safe with nothing loaded.
     void Unload(UnloadedState state = UnloadedState::Captured);
 
     // Where a level's collision goes. Called once the schedule is known,
-    // because physics is a game's choice: a game without it never calls this
-    // and the collision a level carried is dropped at unload. The connection
-    // lasts across unloads.
+    // because physics is a game's choice, and before the first frame: a zone
+    // that attaches earlier has no collision. A world scene's waits for this.
+    // The connection lasts across unloads.
     void ConnectCollision(CollisionShapeCache& shapes);
 
     [[nodiscard]] bool IsLoaded() const;
@@ -137,10 +136,10 @@ private:
     RuntimeContent& Content;
     Logger& Log;
 
-    // Declaration order is the destruction contract: the loaders go before the
-    // partition that drives them.
-    std::optional<AssetPreloader> Preloader;
-    std::optional<AsyncZoneLoader> ZoneLoader;
+    // Declaration order is the destruction contract: the partition goes before
+    // the loaders it drives.
+    AssetPreloader Preloader;
+    AsyncZoneLoader ZoneLoader;
     std::optional<WorldPartitionRuntime> Partition;
 
     // True once a scene load has been accepted, so a second one is refused

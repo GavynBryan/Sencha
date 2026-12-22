@@ -48,7 +48,6 @@ public:
     AssetPreload& operator=(const AssetPreload&) = delete;
 
     [[nodiscard]] bool IsComplete() const { return Pending == 0; }
-    [[nodiscard]] bool IsCancelled() const { return Cancelled; }
     [[nodiscard]] uint32_t PendingCount() const { return Pending; }
     [[nodiscard]] uint32_t FailureCount() const { return Failures; }
     [[nodiscard]] uint32_t HeldHandleCount() const

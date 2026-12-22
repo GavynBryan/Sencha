@@ -99,6 +99,18 @@ TEST(ProbeVolumeFormat, ValidityChunkIsOptional)
     EXPECT_FALSE(loaded.Volumes[0].ShHalf.empty());
 }
 
+TEST(ProbeVolumeFormat, HoldsSixtyFiveThousandVolumesAndWritesNoMore)
+{
+    ProbeVolumeFile file;
+    file.Volumes.assign(1u << 16, MakeVolume(0, 1));
+    ProbeVolumeFile loaded;
+    ASSERT_TRUE(DecodeProbeVolumeFile(EncodeProbeVolumeFile(file), loaded, nullptr));
+    EXPECT_EQ(loaded.Volumes.size(), file.Volumes.size());
+
+    file.Volumes.push_back(MakeVolume(0, 1));
+    EXPECT_TRUE(EncodeProbeVolumeFile(file).empty());
+}
+
 TEST(ProbeVolumeFormat, UnknownChunksSkipForwardCompatibly)
 {
     const ProbeVolumeRecord volume = MakeVolume(0, 2);

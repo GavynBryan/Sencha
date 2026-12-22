@@ -3612,6 +3612,7 @@ the world and the local collision sets, `UseCandidate` gains `Through`, and `Int
 `EncodeProbeVolumeFile` and `DecodeProbeVolumeFile` replace the reader and writer. New: `physics/CollisionFile.h`,
 `app/StagedSidecars.h`, `world/serialization/StoredComponentSchema.h` and `RegisterScanOnlyAssetKind`.
 `AsyncZoneLoader::BeginLoadScene` takes the `AssetPreloader` in place of a preload, `BeginSceneDependencies` takes the
-dependencies, `ZoneSceneRecipe` holds references, and `CancelLoad` drops a load that is running.
+dependencies, `ZoneSceneRecipe` holds references, and `CancelLoad` drops a load that is running. `BeginLoad` takes no preload, and
+`AssetPreload::IsCancelled` is gone.
 `ComponentSchemaFingerprint` no longer moves with a field's offset or size.
 The cooked `.smap` is version 5 and `.sprobe` 2, and `.scol` has a header: recook levels. No save or wire format changes.

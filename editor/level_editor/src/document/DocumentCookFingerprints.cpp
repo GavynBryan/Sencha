@@ -7,6 +7,7 @@
 #include <core/hash/ContentHash.h>
 #include <core/json/JsonStringify.h>
 #include <assets/static_mesh/MeshGeometry.h>
+#include <render/ZoneLightmapComponent.h>
 #include <world/scene/SmapFormat.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
@@ -260,6 +261,8 @@ namespace
                         keys.insert(key);
         if (!snapshot.Brushes.Render.empty())
             keys.insert(CellEntityComponentKeys().begin(), CellEntityComponentKeys().end());
+        // Any document may place one, baked by this cook or kept from an earlier one.
+        keys.insert(TypeSchema<ZoneLightmapComponent>::Name);
 
         CookFingerprint fingerprint("component_schemas", 1);
         for (std::string_view key : keys)

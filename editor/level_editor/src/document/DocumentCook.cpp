@@ -28,7 +28,6 @@
 #include "LightmapSurfaceCook.h"
 #include "PublishedCook.h"
 
-#include <core/assets/AssetPath.h>
 #include <assets/cook/BakeBvh.h>
 #include <assets/cook/BrushClustering.h>
 #include <assets/cook/CookedCache.h>
@@ -68,7 +67,6 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     CookStepProgress progress(request.Control, request.Graph.OrderedSteps);
     if (progress.Cancelled(result))
         return result;
-    const bool runCollisionTarget = request.Selects(CookStepIds::Collision);
     const bool runReferencedAssets = request.Selects(CookStepIds::ReferencedAssets);
     const bool runNavigation = request.Selects(CookStepIds::Navigation)
         && request.Disposition(CookOutputFamilies::Navigation) != CookOutputDisposition::Withdraw;
@@ -128,10 +126,8 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     CookedCacheIndex priorIndex;
     (void)CookedCacheIndex::LoadFromFile(paths.Index.generic_string(), priorIndex);
     const CookedSourceEntry* published = priorIndex.Find(sourceRel);
-    // A cook that skips collision carries the published one forward, and bakes it anyway without one.
     SmapSidecars sidecars;
-    const bool runCollision =
-        runCollisionTarget || !ReadPublishedCollision(paths.Scene, assetsRoot, published, sidecars.Collision);
+    const bool runCollision = NeedsCollisionBake(request, paths.Scene, assetsRoot, published, sidecars.Collision);
 
     // Pack the atlas and write final atlas UVs into the cell vertices BEFORE
     // the per-cell mesh bake: the weld compares whole vertices, so identical
@@ -207,13 +203,11 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
     DocumentPublicationPlan plan = ResolveDocumentPublicationPlan(
         request, /*directProduced*/ bakesLightmap,
         /*aoProduced*/ bakesLightmap && lightmapParams.Ao.Enabled,
-        /*probesProduced*/ !probeVolumes.empty(), runCollision,
-        /*navigationProduced*/ navigationArtifact.has_value(),
-        published);
-    if (runNavigation && !navigationArtifact.has_value())
-        plan.WithdrawPriorNavigation();
+        /*probesProduced*/ !probeVolumes.empty(),
+        OutcomeOf(runCollision, sidecars.Collision.has_value()),
+        OutcomeOf(runNavigation, navigationArtifact.has_value()), published);
     std::string preserveError;
-    if (!plan.ValidatePreserved(assetsRoot, &preserveError))
+    if (!plan.ValidatePreservedLighting(assetsRoot, &preserveError))
     {
         result.Error = "CookDocument: " + preserveError;
         return result;
@@ -344,14 +338,7 @@ DocumentCookResult CookDocument(const EditorDocument& liveDocument,
         return result;
     }
 
-    // The live document's real location names the cook (prefabs/ cooks under
-    // prefabs/); an unsaved document falls back to the levels/ convention.
-    std::string sourceRel = "levels/" + std::string(levelName) + ".sscene";
-    if (const std::string assetPath = liveDocument.SourceAssetPath();
-        assetPath.starts_with(kAssetPathPrefix))
-    {
-        sourceRel = assetPath.substr(sizeof("asset://") - 1);
-    }
+    const std::string sourceRel = StandaloneCookSource(liveDocument, levelName);
     return MountPublishedScene(ExecuteDocumentCook(std::move(*input), levelName, sourceRel, assetsRoot, logging),
                                assetsRoot, assets);
 }

@@ -4,6 +4,8 @@
 #include "document/WorldCook.h"
 #include "document/WorldDocument.h"
 
+#include "../support/CapturedLog.h"
+
 #include <app/Application.h>
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
@@ -148,6 +150,8 @@ public:
     LoadedLevel& Level() { return GetEngine().Level(); }
     void ConnectCollision() { Level().ConnectCollision(Physics->GetShapeCache()); }
 
+    [[nodiscard]] int FramesRun() const { return Frames; }
+
     CollisionCount CountCollision()
     {
         CollisionCount count{ .Colliders = 0, .Shapes = Physics->GetShapeCache().Count() };
@@ -225,13 +229,40 @@ protected:
 
     void CookWorldWithAWorldSceneFloor()
     {
+        CookWorldWithAFloorIn([](WorldDocument& world) -> EditorDocument& { return world.WorldSceneDocument(); });
+    }
+
+    void CookWorldWithAZoneFloor()
+    {
+        CookWorldWithAFloorIn([](WorldDocument& world) -> EditorDocument& { return world.FocusDocument(); });
+    }
+
+    void CookWorldWithAFloorIn(EditorDocument& (*documentOf)(WorldDocument&))
+    {
         LoggingProvider logging;
         WorldDocument world(logging);
         world.NewWorld("TestWorld");
-        world.WorldSceneDocument().GetScene().CreateBrush(Vec3d{ 64, 0, 0 });
+        documentOf(world).GetScene().CreateBrush(Vec3d{ 5, -0.5f, 5 }, Vec3d{ 5, 0.5f, 5 });
         ASSERT_TRUE(world.SaveWorldAs((Root / "test.sworld").string()));
         const WorldCookResult cooked = CookWorld(world, Root, 16.0, logging, nullptr);
         ASSERT_TRUE(cooked.Success) << cooked.Error;
+    }
+
+    // One frame of a load whose files only the task thread can reach, until the zone is attached.
+    static ScriptedGame::Step AttachPlayZone(ScriptedGame& game, std::optional<CookedFilesForTaskThreadOnly>& cookedFiles)
+    {
+        LoadedLevel& level = game.Level();
+        // Given up on well before Run is, which would wait for ever on the task thread held here.
+        if (level.Residency() == LevelResidency::Loading && game.FramesRun() < 200)
+        {
+            cookedFiles->RunQueuedWork();
+            return ScriptedGame::Step::Again;
+        }
+        cookedFiles.reset();
+        EXPECT_EQ(level.Residency(), LevelResidency::Resident);
+        EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
+        EXPECT_NE(FindZoneNavigation(game.GetEngine().World(), level.PlayZone()), nullptr);
+        return ScriptedGame::Step::Done;
     }
 
     // The collision still there once the level has been unloaded.
@@ -252,43 +283,33 @@ TEST_F(ZoneSidecarLoadTest, AttachingAZoneReadsNoFileOnTheOwnerThread)
     ASSERT_NO_FATAL_FAILURE(CookFloor());
 
     std::optional<CookedFilesForTaskThreadOnly> cookedFiles;
-    int turns = 0;
-    (void)Run([&](ScriptedGame& game) {
-        LoadedLevel& level = game.Level();
-        if (!cookedFiles.has_value())
-        {
-            game.ConnectCollision();
-            cookedFiles.emplace(game.GetEngine().Tasks(), Root / ".cooked");
-            EXPECT_TRUE(level.LoadScene("levels/nav").Succeeded());
-        }
-        if (level.Residency() == LevelResidency::Loading && ++turns < 200)
-        {
-            cookedFiles->RunQueuedWork();
-            return ScriptedGame::Step::Again;
-        }
-        cookedFiles.reset();
-        EXPECT_EQ(level.Residency(), LevelResidency::Resident);
-        EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
-        EXPECT_NE(FindZoneNavigation(game.GetEngine().World(), level.PlayZone()), nullptr);
-        return ScriptedGame::Step::Done;
-    });
-}
-
-TEST_F(ZoneSidecarLoadTest, UnloadingASceneLetsGoOfItsCollision)
-{
-    ASSERT_NO_FATAL_FAILURE(CookFloor());
-
     const CollisionCount left = Run([&](ScriptedGame& game) {
         LoadedLevel& level = game.Level();
         if (!level.IsLoaded())
         {
             game.ConnectCollision();
+            cookedFiles.emplace(game.GetEngine().Tasks(), Root / ".cooked");
             EXPECT_TRUE(level.LoadScene("levels/nav").Succeeded());
         }
-        if (level.Residency() == LevelResidency::Loading)
-            return ScriptedGame::Step::Again;
-        EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
-        return ScriptedGame::Step::Done;
+        return AttachPlayZone(game, cookedFiles);
+    });
+    EXPECT_EQ(left, CollisionCount{});
+}
+
+TEST_F(ZoneSidecarLoadTest, StreamingAWorldsZoneReadsNoFileOnTheOwnerThread)
+{
+    ASSERT_NO_FATAL_FAILURE(CookWorldWithAZoneFloor());
+
+    std::optional<CookedFilesForTaskThreadOnly> cookedFiles;
+    const CollisionCount left = Run([&](ScriptedGame& game) {
+        LoadedLevel& level = game.Level();
+        if (!level.IsLoaded())
+        {
+            game.ConnectCollision();
+            EXPECT_TRUE(level.LoadWorld("test", std::nullopt).Succeeded());
+            cookedFiles.emplace(game.GetEngine().Tasks(), Root / ".cooked");
+        }
+        return AttachPlayZone(game, cookedFiles);
     });
     EXPECT_EQ(left, CollisionCount{});
 }
@@ -318,4 +339,28 @@ TEST_F(ZoneSidecarLoadTest, AWorldScenesCollisionWaitsForPhysics)
         return ScriptedGame::Step::Done;
     });
     EXPECT_EQ(left, CollisionCount{});
+}
+
+TEST_F(ZoneSidecarLoadTest, EveryFailedLoadIsLogged)
+{
+    WriteText(".cooked/levels/broken.smap", "not a scene");
+
+    CapturedLog* log = nullptr;
+    std::size_t logged = 0;
+    int failures = 0;
+    (void)Run([&](ScriptedGame& game) {
+        LoadedLevel& level = game.Level();
+        if (log == nullptr)
+            log = &game.GetEngine().Logging().AddSink<CapturedLog>();
+        if (level.Residency() == LevelResidency::Loading)
+            return ScriptedGame::Step::Again;
+        if (level.Residency() == LevelResidency::Failed && ++failures == 2)
+        {
+            logged = log->Count(LogLevel::Error, "failed to load");
+            return ScriptedGame::Step::Done;
+        }
+        EXPECT_TRUE(level.LoadScene("levels/broken").Succeeded());
+        return ScriptedGame::Step::Again;
+    });
+    EXPECT_EQ(logged, 2u);
 }

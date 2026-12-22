@@ -22,5 +22,5 @@ struct StagedSidecars
     std::vector<std::string> Faults;
 };
 
-// Reads every sidecar `named` holds. Any thread.
-[[nodiscard]] StagedSidecars StageSidecars(const SmapSidecars& named, const AssetCatalog& catalog);
+// Reads every sidecar the scene names. Any thread.
+[[nodiscard]] StagedSidecars StageSidecars(const SmapSidecars& sidecars, const AssetCatalog& catalog);

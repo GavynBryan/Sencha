@@ -386,7 +386,7 @@ namespace
 
     const HashedChunkFileFormat kFormat{ .Magic = kSavedGameMagic,
                                          .OldestVersion = kOldestFormatVersion,
-                                         .Version = kSavedGameFormatVersion,
+                                         .NewestVersion = kSavedGameFormatVersion,
                                          .HashChunk = kHashChunk,
                                          .Subject = "saved game",
                                          .VersionAdvice = "is not one this build reads" };

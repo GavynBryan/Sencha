@@ -1157,16 +1157,15 @@ and the zone attaches only when they are resident.
   then `ReleaseAll()` lets go. Failures are advisory and count toward
   completion — preload is an optimization; correctness always rests on the
   synchronous fallback.
-- `AsyncZoneLoader::BeginLoad` gained the preload-gated overload: if the
-  build commits before the assets land, the attach defers — still at the
-  drain point, still owner-thread, fired by the preload's last asset commit.
-  A cancelled preload counts as complete (attach proceeds, sync fallback
-  covers gaps), so a preload can never wedge a zone. A zone whose build has
-  committed but whose attach is deferred can no longer be cancelled.
+- `AsyncZoneLoader::BeginLoadScene` attaches a zone once the assets its scene
+  names have landed: still at the drain point, still owner-thread, fired by
+  the preload's last asset commit. An asset that fails counts as landed, so a
+  preload can never wedge a zone. `CancelLoad` works at any point before the
+  zone attaches.
 - Manifest emission lives in `GenerateCubeDemoAssets` (the proto-cook):
   scene refs plus one level of `.smat` indirection, the same
-  `CollectAssetPaths` walk for both. CubeDemo loads the manifest at startup,
-  preloads, and passes the preload to `BeginLoad` — verified end to end with
+  `CollectAssetPaths` walk for both. CubeDemo loads its zone with
+  `BeginLoadScene` — verified end to end with
   zero errors and zero fallback warnings; all five assets (mesh, three
   materials, the texture pulled in transitively through `red.smat`) stream
   through the async lane before the zone attaches.

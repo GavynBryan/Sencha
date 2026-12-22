@@ -19,9 +19,8 @@
 
 // Owns every artifact known during one document cook and the invariant that a
 // scene-referenced output, its public record, and its staged-vs-authored
-// classification agree. Replaces the loose artifact vector, generated-path set,
-// material-ref list, and the artifacts.back() idiom. It records membership only;
-// it writes no files and decides no output policy.
+// classification agree. It records membership only; it writes no files and
+// decides no output policy.
 class DocumentArtifactCatalog
 {
 public:

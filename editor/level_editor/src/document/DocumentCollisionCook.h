@@ -8,6 +8,7 @@
 
 struct CookedSourceEntry;
 struct DocumentCookContext;
+struct DocumentCookRequest;
 
 // The collision step: bakes everything the document collides as into one blob,
 // staged beside the cooked scene, and sets `collision`, to nothing where nothing
@@ -18,10 +19,11 @@ struct DocumentCookContext;
                                          const StaticCollisionGeometry& geometry,
                                          std::optional<SmapCollision>& collision);
 
-// The collision `cookedScene` was published with, for a cook that does not bake
-// its own. False when there is nothing published that this build reads, so the
-// collision has to be baked again.
-[[nodiscard]] bool ReadPublishedCollision(const std::filesystem::path& cookedScene,
-                                          const std::filesystem::path& assetsRoot,
-                                          const CookedSourceEntry* published,
-                                          std::optional<SmapCollision>& collision);
+// Whether this cook bakes collision. Where it does not, `collision` is set to
+// what the scene already published, or left empty by a profile that withdraws it.
+// A published one this build cannot read is baked again.
+[[nodiscard]] bool NeedsCollisionBake(const DocumentCookRequest& request,
+                                      const std::filesystem::path& cookedScene,
+                                      const std::filesystem::path& assetsRoot,
+                                      const CookedSourceEntry* published,
+                                      std::optional<SmapCollision>& collision);

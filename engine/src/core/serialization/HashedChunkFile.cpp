@@ -96,11 +96,10 @@ HashedChunkFileRead ReadHashedChunkFile(std::span<const std::byte> bytes, const 
         std::memcpy(&header, bytes.data(), sizeof(header));
     if (bytes.size() < sizeof(header) || header.Magic != format.Magic)
         return Fail(error, "not a " + subject);
-    if (header.Version < format.OldestVersion || header.Version > format.Version)
+    if (header.Version < format.OldestVersion || header.Version > format.NewestVersion)
     {
-        const HashedChunkFileRead refused =
-            Fail(error, subject + " version " + std::to_string(header.Version) + " " + std::string(format.VersionAdvice));
-        return header.Version > format.Version ? HashedChunkFileRead::Newer : refused;
+        (void)Fail(error, subject + " version " + std::to_string(header.Version) + " " + std::string(format.VersionAdvice));
+        return header.Version > format.NewestVersion ? HashedChunkFileRead::Newer : HashedChunkFileRead::Refused;
     }
 
     std::vector<PlacedChunk> chunks;

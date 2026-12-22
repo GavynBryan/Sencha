@@ -84,6 +84,14 @@ protected:
         std::ofstream(Root / relative, std::ios::binary | std::ios::trunc) << text;
     }
 
+    void WriteLevelWithoutBrushes() const
+    {
+        LoggingProvider logging;
+        EditorDocument doc(logging);
+        doc.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+        ASSERT_TRUE(doc.SaveAs(Level.generic_string()));
+    }
+
     [[nodiscard]] DocumentCookResult CookRenderMeshesOnly() const
     {
         CookProfile profile;
@@ -131,6 +139,41 @@ TEST_F(PreservedSidecarCookTest, ACookThatBakesNoneStillNamesAllThree)
         EXPECT_EQ(kept->Id, AssetIdOfPath(kept->Path));
     }
     EXPECT_EQ(after.Collision->Origin.X, First.Collision->Origin.X);
+}
+
+TEST_F(PreservedSidecarCookTest, WithdrawnCollisionIsNoLongerNamed)
+{
+    CookProfile profile;
+    profile.Id = "no_collision_test";
+    profile.Name = "No Collision Test";
+    profile.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
+    profile.OutputPolicies = { { std::string(CookOutputFamilies::Collision), CookOutputDisposition::Withdraw } };
+    const DocumentCookResult result =
+        CookDocument(Level, Root, 16.0, nullptr, nullptr, {}, DocumentCookOptions{ .Profile = &profile });
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_FALSE(Sidecars().Collision.has_value());
+    EXPECT_FALSE(fs::exists(Root / kCollision));
+    EXPECT_TRUE(Sidecars().Probes.has_value());
+}
+
+TEST_F(PreservedSidecarCookTest, ALevelWithNothingLeftToStandOnDropsItsCollision)
+{
+    WriteLevelWithoutBrushes();
+    ASSERT_TRUE(CookDocument(Level, Root, 16.0).Success);
+    EXPECT_FALSE(Sidecars().Collision.has_value());
+    EXPECT_FALSE(fs::exists(Root / kCollision));
+}
+
+TEST_F(PreservedSidecarCookTest, ProbesAndNavigationThatAreGoneAreDroppedAndReported)
+{
+    fs::remove(Root / kProbes);
+    fs::remove(Root / kNavigation);
+
+    const DocumentCookResult result = CookRenderMeshesOnly();
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_EQ(DroppedFiles(result), 2u);
+    EXPECT_FALSE(Sidecars().Probes.has_value());
+    EXPECT_FALSE(Sidecars().Navigation.has_value());
 }
 
 TEST_F(PreservedSidecarCookTest, CollisionThisBuildCannotReadIsBakedAgain)

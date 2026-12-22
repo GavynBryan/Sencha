@@ -44,7 +44,7 @@ struct HashedChunkFileFormat
 {
     std::uint32_t Magic = 0;
     std::uint32_t OldestVersion = 0;
-    std::uint32_t Version = 0;
+    std::uint32_t NewestVersion = 0;
     std::uint32_t HashChunk = 0;
     // "navigation file": names the file in every error.
     std::string_view Subject;

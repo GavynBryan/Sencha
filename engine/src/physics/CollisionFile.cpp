@@ -38,7 +38,7 @@ bool DecodeCollisionFile(std::span<const std::byte> bytes, std::vector<std::byte
     shape.clear();
     const HashedChunkFileFormat format{ .Magic = kCollisionFileMagic,
                                         .OldestVersion = kCollisionFormatVersion,
-                                        .Version = kCollisionFormatVersion,
+                                        .NewestVersion = kCollisionFormatVersion,
                                         .HashChunk = kCollisionChunkHash,
                                         .Subject = "collision file",
                                         .VersionAdvice = "is not this build's (recook the zone)" };

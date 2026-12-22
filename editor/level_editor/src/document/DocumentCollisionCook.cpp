@@ -5,6 +5,7 @@
 #include "CookStepProgress.h"
 #include "DocumentArtifactCatalog.h"
 #include "DocumentCookContext.h"
+#include "DocumentCookRequest.h"
 
 #include <assets/cook/CollisionShapeCook.h>
 #include <assets/cook/CookedCache.h>
@@ -22,6 +23,27 @@
 
 namespace
 {
+// False when nothing is published that this build reads.
+bool ReadPublishedCollision(const std::filesystem::path& cookedScene, const std::filesystem::path& assetsRoot,
+                            const CookedSourceEntry* published, std::optional<SmapCollision>& collision)
+{
+    std::vector<std::byte> bytes;
+    SmapContents scene;
+    if (published == nullptr || !ReadFileBytes(cookedScene, bytes) || !ReadSmapMetadata(bytes, scene))
+        return false;
+    if (scene.Sidecars.Collision)
+    {
+        const std::string& path = scene.Sidecars.Collision->Shape.Path;
+        std::vector<std::byte> shape;
+        if (std::ranges::find(published->Artifacts, path, &CookedArtifact::Path) == published->Artifacts.end()
+            || !ReadFileBytes(assetsRoot / ".cooked" / ContentRelativePath(path), bytes)
+            || !DecodeCollisionFile(bytes, shape, nullptr))
+            return false;
+    }
+    collision = std::move(scene.Sidecars.Collision);
+    return true;
+}
+
 CookDiagnostic SurfaceLeftOut(const std::string& surface)
 {
     CookDiagnostic diagnostic;
@@ -77,22 +99,12 @@ bool CookDocumentCollision(const DocumentCookContext& ctx,
     return true;
 }
 
-bool ReadPublishedCollision(const std::filesystem::path& cookedScene, const std::filesystem::path& assetsRoot,
-                            const CookedSourceEntry* published, std::optional<SmapCollision>& collision)
+bool NeedsCollisionBake(const DocumentCookRequest& request, const std::filesystem::path& cookedScene,
+                        const std::filesystem::path& assetsRoot, const CookedSourceEntry* published,
+                        std::optional<SmapCollision>& collision)
 {
-    std::vector<std::byte> bytes;
-    SmapContents scene;
-    if (published == nullptr || !ReadFileBytes(cookedScene, bytes) || !ReadSmapMetadata(bytes, scene))
+    if (request.Disposition(CookOutputFamilies::Collision) == CookOutputDisposition::Withdraw)
         return false;
-    if (scene.Sidecars.Collision)
-    {
-        const std::string& path = scene.Sidecars.Collision->Shape.Path;
-        std::vector<std::byte> shape;
-        if (std::ranges::find(published->Artifacts, path, &CookedArtifact::Path) == published->Artifacts.end()
-            || !ReadFileBytes(assetsRoot / ".cooked" / ContentRelativePath(path), bytes)
-            || !DecodeCollisionFile(bytes, shape, nullptr))
-            return false;
-    }
-    collision = std::move(scene.Sidecars.Collision);
-    return true;
+    return request.Selects(CookStepIds::Collision)
+        || !ReadPublishedCollision(cookedScene, assetsRoot, published, collision);
 }

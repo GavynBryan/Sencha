@@ -14,7 +14,7 @@ constexpr std::uint32_t kMagic = MakeFourCC('T', 'E', 'S', 'T');
 constexpr std::uint32_t kNumbers = MakeFourCC('N', 'U', 'M', 'S');
 constexpr std::uint32_t kHash = MakeFourCC('H', 'A', 'S', 'H');
 
-const HashedChunkFileFormat kFormat{ .Magic = kMagic, .OldestVersion = 1, .Version = 1, .HashChunk = kHash,
+const HashedChunkFileFormat kFormat{ .Magic = kMagic, .OldestVersion = 1, .NewestVersion = 1, .HashChunk = kHash,
                                      .Subject = "test file", .VersionAdvice = "is not this build's" };
 
 HashedChunkFileWriter TwoChunks()

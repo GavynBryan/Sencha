@@ -65,17 +65,7 @@ public:
         ZoneId zone,
         BuildFn build,
         FinalizeFn finalize,
-        ZoneParticipation participation = {});
-
-    // Asset-gated variant. If package preparation finishes first, publication
-    // remains deferred until the preload completes. A failed/cancelled preload
-    // counts as complete; owner-thread decoding may use synchronous fallback.
-    AsyncTaskHandle BeginLoad(
-        ZoneId zone,
-        BuildFn build,
-        FinalizeFn finalize,
-        ZoneParticipation participation,
-        std::shared_ptr<AssetPreload> assets,
+        ZoneParticipation participation = {},
         ZoneStateScope stateScope = {});
 
     // Extra task-thread work beside a scene parse (reading the zone's
@@ -145,24 +135,22 @@ private:
     // Null once the load was cancelled.
     [[nodiscard]] InFlightLoad* FindInFlight(LoadSerial serial);
     void RemoveInFlight(ZoneId zone);
-    // Imports now, or parks the import on the preload's completion. `keepAlive`
-    // rides along so a caller-held reference (the scene lease) survives a
-    // deferred import and releases on the owner thread after it settles.
-    void CommitOrDefer(
+    // Imports when `assets` completes, which may be now. `sceneLease` is held
+    // until the import settles, and so releases on the owner thread.
+    void ImportOnceLoaded(
         ZoneStateScope stateScope,
         ZoneId zone,
         std::unique_ptr<EntityBuildPackage> package,
         FinalizeFn finalize,
         ZoneParticipation participation,
-        std::shared_ptr<AssetPreload> assets,
-        std::shared_ptr<void> keepAlive = nullptr);
+        AssetPreload& assets,
+        std::shared_ptr<void> sceneLease);
     void ImportAndFinalize(
         ZoneStateScope stateScope,
         ZoneId zone,
         std::unique_ptr<EntityBuildPackage> package,
         FinalizeFn& finalize,
-        ZoneParticipation participation,
-        const std::shared_ptr<AssetPreload>& assets);
+        ZoneParticipation participation);
     // Coalesces to one record per zone and logs once per recorded failure, not
     // once per attempt.
     void RecordFailure(ZoneId zone, ZoneLoadStage stage, std::string message);
