@@ -125,12 +125,11 @@ int main()
 
                 case SDL_SCANCODE_SPACE:
                 {
-                    const AudioClip* pcm = clipCache.Get(clip);
-                    if (pcm)
+                    if (const std::shared_ptr<const AudioClip> pcm = clipCache.Share(clip))
                     {
                         PlayParams params;
                         params.Bus = kBusName;
-                        [[maybe_unused]] VoiceId voice = audio.Play(AudioClipKey{SlotIndex(clip)}, *pcm, params);
+                        [[maybe_unused]] VoiceId voice = audio.Play(AudioClipKey{SlotIndex(clip)}, pcm, params);
                     }
                     break;
                 }

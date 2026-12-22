@@ -122,7 +122,7 @@ behavior.
 
 ## Audio Docs
 
-- `docs/audio/runtime.md` is the landed plan for scene-authored audio sources.
+- `docs/audio/runtime.md` says how sounds play today: voices, buses, clips and scene sources.
 - `docs/audio/captions-and-dialogue.md` is the working plan for subtitles,
   closed captions, semantic audio cues, and dialogue-line routing.
 

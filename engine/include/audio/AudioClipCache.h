@@ -8,14 +8,8 @@
 #include <core/logging/LoggingProvider.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
-
-//=============================================================================
-// AudioClipHandle
-//
-// Opaque generational handle returned by AudioClipCache. One of the engine's
-// unified Handle<Tag> types.
-//=============================================================================
 
 //=============================================================================
 // AudioClipEntry
@@ -25,7 +19,8 @@
 //=============================================================================
 struct AudioClipEntry
 {
-    AudioClip   Clip;
+    // Shared with whatever is still playing it, which may outlast the cache's entry.
+    std::shared_ptr<const AudioClip> Clip;
     uint32_t    Generation = 0;
     uint32_t    RefCount   = 0;
     std::string PathKey;
@@ -43,8 +38,8 @@ using AudioClipCacheHandle = Owned<AudioClipHandle>;
 // and the procedural paths share. Acquire() only ever resolves entries that
 // are already registered.
 //
-// Acquire() increments the refcount; Release() decrements it and frees the
-// PCM data when it reaches zero. AcquireOwned() wraps the handle in an
+// Acquire() increments the refcount; Release() decrements it, and at zero
+// drops the cache's share of the clip. AcquireOwned() wraps the handle in an
 // AudioClipCacheHandle that calls Release() automatically on destruction.
 //=============================================================================
 class AudioClipCache : public AssetCache<AudioClipCache, AudioClipHandle, AudioClipEntry, AssetType::Audio>
@@ -72,6 +67,7 @@ public:
 
     // Returns nullptr if the handle is invalid or has been released.
     [[nodiscard]] const AudioClip* Get(AudioClipHandle handle) const;
+    [[nodiscard]] std::shared_ptr<const AudioClip> Share(AudioClipHandle handle) const;
 
 private:
     friend class AssetCache<AudioClipCache, AudioClipHandle, AudioClipEntry, AssetType::Audio>;

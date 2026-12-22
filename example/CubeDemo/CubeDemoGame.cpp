@@ -288,7 +288,7 @@ void CubeDemoGame::OnStart(GameStartupContext&)
     World& world = engine.World().Entities();
     world.SetResource(runtimeAssets.Assets.Stores());
     world.SetResource(AudioSourceRuntime{
-        &runtimeAssets.AudioClips, &engine.Audio(), &engine.Captions() });
+        runtimeAssets.AudioClips.get(), &engine.Audio(), &engine.Captions() });
 
     SceneContext = std::make_unique<SceneSerializationContext>(
         logging,

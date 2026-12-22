@@ -11,8 +11,7 @@
 //
 // Decodes an in-memory WAV file via SDL_LoadWAV_IO and converts the decoded
 // audio to Sint16 interleaved PCM. No resampling is performed; the clip
-// carries whatever rate the file declares and AudioService creates an
-// SDL_AudioStream to resample on playback.
+// carries whatever rate the file declares and the mixer converts it as it plays.
 //
 // Bytes in, clip out (docs/assets/pipeline.md, Decision I): pure with
 // respect to engine state, so it is callable from asset-loader stage halves

@@ -65,8 +65,8 @@ neither reviewer confirmed.
 | Tracks (`music.track`, data) and decoding ahead | `audio/` | the game's reasons |
 | Openings, rooms and losses for a zone (baked) | cook, beside the navigation and probe bakes | audio playback |
 | Position to position: distance, loss, direction (`AcousticQuery`) | `spatial/acoustic/` | audio, perception |
-| What was heard, and its kind | `perception/` | alertness |
-| Alertness, and which kinds matter | the game | |
+| What was heard, and its kind | `perception/` | how anyone reacts |
+| How a character reacts to a kind | the game | |
 
 `AcousticQuery` sits below both audio and perception, so a dedicated server uses it
 without holding a sound.
@@ -80,7 +80,7 @@ thread would need enough buffered sound to cover the longest frame, which is del
 player hears on every shot.
 
 `CLAUDE.md` allows two lanes and no third. The owner approved this exception, and stage 3
-writes it into that file with the code it governs: the device callback is an IO boundary,
+wrote it into that file with the code it governs: the device callback is an IO boundary,
 not a place to put work. Its rules are that it takes no lock, allocates nothing, reads no entity and no file, and
 talks to the main thread only by:
 
@@ -211,11 +211,10 @@ is open: a dock four fifths blocked stops a character and not a sound.
 Gameplay tags are the right name for a kind of sound, because they nest: an enemy that
 reacts to `sound.gunshot` reacts to `sound.gunshot.rifle`.
 
-`PerceptionStimulus` and `Observation` gain `Kind`. The tag carries no alert number. A
-guard and a deaf brute react differently to one gunshot, and a friendly shot differs from
-a hostile one, so the number belongs to the listener. The game keeps the table (gunshot
-raises to at least 5, footsteps to at least 2) and the decay. `docs/plans/perception.md`
-already puts alertness outside perception.
+`PerceptionStimulus` and `Observation` gain `Kind`. The tag says only what the sound was.
+How a character reacts is the game's to decide, because a guard and a deaf brute differ over
+one gunshot, and a friendly shot differs from a hostile one. No reaction is part of this plan,
+in the engine or in a game.
 
 The game reads kinds from the tick's `PerceptionFrame`. `ObservationMemory` keeps one
 entry per subject, so a later footstep would overwrite a gunshot there.
@@ -265,15 +264,14 @@ One pull request each. Each is tested without a window or a sound device.
 
 **Enemies know what they heard**
 
-1. `Kind` on stimulus and observation. Built. Loss Function then adds its alert table in
-   its own repository.
+1. `Kind` on stimulus and observation. Built.
 
 **A real mixer**
 
 2. `AudioMixer`: pitch, pan, filter, click-free fades, limiter. Clips keep the rate they
-   were made at; the mixer converts as it plays.
+   were made at; the mixer converts as it plays. Built.
 3. `ThreadedMixer` and `AudioDevice` replace the stream per voice. A server holds no
-   clip cache.
+   clip cache. Built.
 4. Positioned sound: `sound.definition`, listener, distance, and `VoiceScheduler`, which
    needs distance to know what is quiet.
 5. Start, loop and end; sounds that follow an actor's own clock. *The CTX sounds right.*
