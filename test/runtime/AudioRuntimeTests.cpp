@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -366,6 +367,79 @@ TEST(AudioServiceVoices, ABusHoldsItsVolumeMuteAndLimit)
     EXPECT_TRUE(audio.SetBusMuted("Sfx", true));
     EXPECT_TRUE(audio.IsBusMuted("Sfx"));
     EXPECT_FALSE(audio.SetBusVolume("Nowhere", 1.0f));
+}
+
+TEST(AudioServiceVoices, PastTheLimitTheLeastImportantPlaysUnheardUntilThereIsRoom)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    EngineAudioConfig config;
+    config.Buses.push_back(EngineAudioBusConfig{ .Name = "Sfx", .MaxVoices = 100 });
+    AudioService audio(logging, config);
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+
+    const VoiceId quiet = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Gain = 0.2f, .Looping = true });
+    std::vector<VoiceId> loud;
+    for (std::uint32_t sound = 1; sound < AudioService::kMostSoundsHeard; ++sound)
+        loud.push_back(audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Gain = 0.8f, .Looping = true }));
+    EXPECT_TRUE(audio.IsHeard(quiet)) << "exactly as many as can be heard";
+
+    const VoiceId important =
+        audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Gain = 0.1f, .Priority = 1, .Looping = true });
+    EXPECT_TRUE(audio.IsHeard(important));
+    EXPECT_FALSE(audio.IsHeard(quiet));
+    EXPECT_TRUE(audio.IsPlaying(quiet)) << "it goes on in silence";
+
+    audio.SetGainAndPan(loud.front(), 0.0f, 0.0f);
+    audio.Tick();
+    EXPECT_TRUE(audio.IsHeard(quiet)) << "one moved out of earshot";
+
+    audio.SetGainAndPan(loud.back(), std::numeric_limits<float>::infinity(), 0.0f);
+    audio.Tick();
+    EXPECT_FALSE(audio.IsHeard(loud.back())) << "the mixer plays such a gain as silence, so it takes no place";
+}
+
+TEST(AudioServiceVoices, APausedOrMutedSoundTakesNoPlaceAmongTheHeard)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    AudioService audio(logging, SfxConfig());
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const VoiceId sound = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Looping = true });
+    ASSERT_TRUE(audio.IsHeard(sound));
+    audio.Pause(sound);
+    EXPECT_FALSE(audio.IsHeard(sound));
+    audio.Resume(sound);
+    EXPECT_TRUE(audio.IsHeard(sound));
+    audio.SetBusMuted("Sfx", true);
+    EXPECT_FALSE(audio.IsHeard(sound));
+}
+
+TEST(AudioServiceVoices, AFullBusGivesUpItsLeastImportantSound)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    LoggingProvider logging;
+    EngineAudioConfig config;
+    config.Buses.push_back(
+        EngineAudioBusConfig{ .Name = "Sfx", .MaxVoices = 2, .StealPolicy = VoiceStealPolicy::StealOldest });
+    AudioService audio(logging, config);
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const auto play = [&](std::uint8_t priority) {
+        return audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Priority = priority, .Looping = true });
+    };
+    const VoiceId alarm = play(5);
+    const VoiceId step = play(1);
+    const VoiceId shot = play(3);
+    EXPECT_TRUE(audio.IsPlaying(alarm)) << "the oldest, and the most important";
+    EXPECT_FALSE(audio.IsPlaying(step));
+    EXPECT_TRUE(audio.IsPlaying(shot));
+    EXPECT_FALSE(play(1).IsValid()) << "nothing here matters less";
 }
 
 TEST(AudioSystemSweep, LoopRestartsAcrossDormancyAndOneShotDoesNot)

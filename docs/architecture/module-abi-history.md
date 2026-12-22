@@ -3447,6 +3447,13 @@ middle is 3 dB quieter on each side than it was. No save, scene, wire or cooked 
 
 ## v166
 
+`PlayParams` gains `Pitch` and `Priority`; `AudioService` gains `SetGainAndPan`, `IsHeard` and `kMostSoundsHeard`. Past 64
+sounds the least important play unheard, and a full `StealOldest` bus gives up the oldest of its least important sounds.
+`RepeatedFailureLog` can wait for several quiet periods before it calls an episode over.
+No save, scene, wire or cooked format changes.
+
+## v167
+
 A light carried through a link casts its shadow. `render/LightImageShadow.h`, `render/LightImageCasters.h` and
 `render/LightPassage.h` are new. `SpotShadowRequest` and `SpotShadowViewJob` gain `CarriedThrough`, a `LightPassage`, `ShadowFrameStats` gains `LightImages`, `RenderViewFrame` gains
 `LightImageShadowRequests`, and `LightImageCandidate` gains `Shadow`. `ShadowResidency::Update` takes the images' requests last,

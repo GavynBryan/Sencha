@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace
@@ -17,6 +19,15 @@ namespace
     {
         return std::make_shared<const AudioClip>(AudioClip{
             .Samples = std::vector<std::int16_t>(frames, 8000), .SampleRate = AudioMixer::kSampleRate, .ChannelCount = 1 });
+    }
+
+    std::optional<std::uint32_t> StartOn(ThreadedMixer& mixer, VoiceRange among, std::shared_ptr<const AudioClip> clip,
+                                         bool looping)
+    {
+        const std::optional<std::uint32_t> voice = mixer.FindFreeVoice(among);
+        if (voice)
+            mixer.Start(*voice, std::move(clip), looping, {});
+        return voice;
     }
 
     float Render(ThreadedMixer& mixer, std::size_t frames)
@@ -30,7 +41,7 @@ namespace
 TEST(ThreadedMixer, AStartedClipPlaysAndEnds)
 {
     ThreadedMixer mixer(2);
-    const auto voice = mixer.Start({ 0, 2 }, Steady(1000), false, {});
+    const auto voice = StartOn(mixer, { 0, 2 }, Steady(1000), false);
     ASSERT_TRUE(voice.has_value());
     EXPECT_FALSE(mixer.HasEnded(*voice)) << "it has not been heard yet";
     EXPECT_GT(Render(mixer, 500), 0.1f);
@@ -44,7 +55,7 @@ TEST(ThreadedMixer, AClipIsKeptUntilItsFadeIsOver)
     ThreadedMixer mixer(1);
     std::shared_ptr<const AudioClip> clip = Steady(48000);
     const std::weak_ptr<const AudioClip> watched = clip;
-    const auto voice = mixer.Start({ 0, 1 }, std::move(clip), true, {});
+    const auto voice = StartOn(mixer, { 0, 1 }, std::move(clip), true);
     ASSERT_TRUE(voice.has_value());
     (void)Render(mixer, 480);
 
@@ -60,19 +71,19 @@ TEST(ThreadedMixer, AClipIsKeptUntilItsFadeIsOver)
 TEST(ThreadedMixer, AVoiceIsReusedOnlyOnceEndedAndGivenBack)
 {
     ThreadedMixer mixer(1);
-    const auto voice = mixer.Start({ 0, 1 }, Steady(100), false, {});
+    const auto voice = StartOn(mixer, { 0, 1 }, Steady(100), false);
     ASSERT_TRUE(voice.has_value());
     (void)Render(mixer, 480);
     ASSERT_TRUE(mixer.HasEnded(*voice));
-    EXPECT_FALSE(mixer.Start({ 0, 1 }, Steady(100), false, {}).has_value()) << "its owner has not given it back";
+    EXPECT_FALSE(StartOn(mixer, { 0, 1 }, Steady(100), false).has_value()) << "its owner has not given it back";
     mixer.Stop(*voice);
-    EXPECT_TRUE(mixer.Start({ 0, 1 }, Steady(100), false, {}).has_value());
+    EXPECT_TRUE(StartOn(mixer, { 0, 1 }, Steady(100), false).has_value());
 }
 
 TEST(ThreadedMixer, AVoiceStoppedBeforeTheDeviceSawItIsNeverHeard)
 {
     ThreadedMixer mixer(1);
-    const auto voice = mixer.Start({ 0, 1 }, Steady(1000), false, {});
+    const auto voice = StartOn(mixer, { 0, 1 }, Steady(1000), false);
     ASSERT_TRUE(voice.has_value());
     mixer.Stop(*voice);
     EXPECT_EQ(Render(mixer, 480), 0.0f);
@@ -82,7 +93,7 @@ TEST(ThreadedMixer, AVoiceStoppedBeforeTheDeviceSawItIsNeverHeard)
 TEST(ThreadedMixer, ASoundPausedBeforeTheDeviceSawItWaitsAtItsStart)
 {
     ThreadedMixer mixer(1);
-    const auto voice = mixer.Start({ 0, 1 }, Steady(480), false, {});
+    const auto voice = StartOn(mixer, { 0, 1 }, Steady(480), false);
     ASSERT_TRUE(voice.has_value());
     mixer.SetPaused(*voice, true);
     EXPECT_EQ(Render(mixer, 4800), 0.0f);
@@ -94,16 +105,16 @@ TEST(ThreadedMixer, ASoundPausedBeforeTheDeviceSawItWaitsAtItsStart)
 TEST(ThreadedMixer, ASoundTakesNoVoiceOutsideItsRange)
 {
     ThreadedMixer mixer(3);
-    EXPECT_EQ(mixer.Start({ 1, 2 }, Steady(100), false, {}), 1u);
-    EXPECT_EQ(mixer.Start({ 1, 2 }, Steady(100), false, {}), 2u);
-    EXPECT_FALSE(mixer.Start({ 1, 2 }, Steady(100), false, {}).has_value());
-    EXPECT_EQ(mixer.Start({ 0, 1 }, Steady(100), false, {}), 0u);
+    EXPECT_EQ(StartOn(mixer, { 1, 2 }, Steady(100), false), 1u);
+    EXPECT_EQ(StartOn(mixer, { 1, 2 }, Steady(100), false), 2u);
+    EXPECT_FALSE(StartOn(mixer, { 1, 2 }, Steady(100), false).has_value());
+    EXPECT_EQ(StartOn(mixer, { 0, 1 }, Steady(100), false), 0u);
 }
 
 TEST(ThreadedMixer, SettingsAndPauseReachASoundAlreadyPlaying)
 {
     ThreadedMixer mixer(1);
-    const auto voice = mixer.Start({ 0, 1 }, Steady(48000), true, {});
+    const auto voice = StartOn(mixer, { 0, 1 }, Steady(48000), true);
     ASSERT_TRUE(voice.has_value());
     const float full = Render(mixer, 1000);
     mixer.Set(*voice, { .Gain = 0.5f });
@@ -131,7 +142,7 @@ TEST(ThreadedMixer, TwoThreadsSharingItLeaveNoVoiceBehind)
     std::uint32_t started = 0;
     while (started < 2000)
     {
-        if (const auto voice = mixer.Start({ 0, kVoices }, Steady(100 + started % 400), started % 3 == 0, {}))
+        if (const auto voice = StartOn(mixer, { 0, kVoices }, Steady(100 + started % 400), started % 3 == 0))
         {
             held.push_back(*voice);
             ++started;
@@ -151,5 +162,5 @@ TEST(ThreadedMixer, TwoThreadsSharingItLeaveNoVoiceBehind)
 
     (void)Render(mixer, 480);
     for (std::uint32_t voice = 0; voice < kVoices; ++voice)
-        EXPECT_TRUE(mixer.Start({ 0, kVoices }, Steady(100), false, {}).has_value()) << voice;
+        EXPECT_TRUE(StartOn(mixer, { 0, kVoices }, Steady(100), false).has_value()) << voice;
 }

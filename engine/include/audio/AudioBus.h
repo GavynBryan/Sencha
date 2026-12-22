@@ -7,7 +7,8 @@
 // VoiceStealPolicy
 //
 // Determines what AudioService does when a bus is full and a new voice is
-// requested. StealOldest replaces the voice that started playing earliest.
+// requested. StealOldest replaces the earliest started of its least
+// important voices, unless the new one is less important still.
 // Reject silently drops the request and returns an invalid VoiceId.
 //=============================================================================
 enum class VoiceStealPolicy : uint8_t
