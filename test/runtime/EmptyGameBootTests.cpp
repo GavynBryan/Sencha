@@ -6,6 +6,7 @@
 #include <app/GameContexts.h>
 #include <app/RuntimeContent.h>
 #include <app/VocabularyCommands.h>
+#include <audio/AudioSourceRuntime.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/console/ConsoleService.h>
 #include <ecs/World.h>
@@ -44,6 +45,7 @@ namespace
         // at teardown, so a check afterwards cannot tell "published then
         // withdrawn" from "never published".
         bool* SawAssetStores = nullptr;
+        bool* SawMixFader = nullptr;
         int StopAfterFrames = 8;
 
         void FrameUpdate(FrameUpdateContext& ctx)
@@ -53,6 +55,9 @@ namespace
             {
                 *SawAssetStores = true;
             }
+            const AudioSourceRuntime* audio = ctx.Entities.TryGetResource<AudioSourceRuntime>();
+            if (SawMixFader != nullptr && audio != nullptr && audio->Mix != nullptr)
+                *SawMixFader = true;
             if (Frames == nullptr)
                 return;
             ++*Frames;
@@ -86,6 +91,7 @@ namespace
             system.Host = &GetEngine();
             system.Frames = &Frames;
             system.SawAssetStores = &SawAssetStores;
+            system.SawMixFader = &SawMixFader;
         }
 
         void OnShutdown(GameShutdownContext&) override
@@ -100,6 +106,7 @@ namespace
         std::vector<std::string> Roots;
         int Frames = 0;
         bool SawAssetStores = false;
+        bool SawMixFader = false;
         std::size_t MountedRootCount = 0;
         std::vector<std::string> AskAtTheEnd;
         std::vector<ConsoleResult> Answers;
@@ -149,6 +156,7 @@ TEST(EmptyGameBoot, AGameThatDoesNothingStillBootsMountsAndFrames)
         << "the engine mounts what it was configured to mount plus its own content";
     EXPECT_TRUE(game.SawAssetStores)
         << "the asset stores are published before the first frame, not by the game";
+    EXPECT_TRUE(game.SawMixFader) << "and so is what fades its mix states";
 }
 
 TEST(EmptyGameBoot, TheConsoleSaysWhichMountAnAssetIsReadFrom)

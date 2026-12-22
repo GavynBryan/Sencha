@@ -85,11 +85,10 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
         return {};
 
     PlayingSound playing{ .Sound = sound,
-                          .Falloff = definition->Falloff,
                           .Target = start.Target,
                           .LastPlace = start.Point,
-                          .OnActorTime = definition->OnActorTime,
                           .Looping = start.Looping };
+    FollowDefinition(*definition, playing);
     FollowTarget(world, playing);
     if (playing.Falloff && !playing.LastPlace)
         return Refuse(Definitions.GetName(sound), "it fades with distance and has no point, nor a target with a transform");
@@ -163,6 +162,13 @@ bool SoundPlayer::IsInReach(VoiceId voice) const
     return playing != Playing.end() && playing->InReach;
 }
 
+void SoundPlayer::AppendMixStates(std::vector<DataAssetHandle>& held) const
+{
+    for (const PlayingSound& playing : Playing)
+        if (playing.InReach && playing.HeldMixState.IsValid() && IsPlaying(playing.Voice))
+            held.push_back(playing.HeldMixState);
+}
+
 float SoundPlayer::LongestSeconds(DataAssetHandle sound) const
 {
     const SoundDefinition* definition = DefinitionOf(sound);
@@ -187,12 +193,8 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
     std::erase_if(Playing, [&](const PlayingSound& playing) { return !IsPlaying(playing.Voice); });
     for (PlayingSound& playing : Playing)
     {
-        // Read again, so a change made while the game runs is heard at once.
         if (const SoundDefinition* definition = DefinitionOf(playing.Sound))
-        {
-            playing.Falloff = definition->Falloff;
-            playing.OnActorTime = definition->OnActorTime;
-        }
+            FollowDefinition(*definition, playing);
         FollowTarget(world, playing);
         const SoundPlacement placement = PlacementOf(playing);
         playing.InReach = placement.Gain > 0.0f;
@@ -205,6 +207,13 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
             Log.Error("'{}' could not be played {} times over {} frames", failing.first, ended->Failures, ended->Periods);
         return ended.has_value();
     });
+}
+
+void SoundPlayer::FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const
+{
+    playing.Falloff = definition.Falloff;
+    playing.OnActorTime = definition.OnActorTime;
+    playing.HeldMixState = definition.HeldMixState.empty() ? DataAssetHandle{} : Definitions.Find(definition.HeldMixState);
 }
 
 void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const

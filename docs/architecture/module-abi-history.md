@@ -3528,6 +3528,14 @@ which `VolumeRow` makes. `BusSlider` and `EngineConsoleBuiltins::BusVolumeCVar` 
 
 ## v174
 
+**A mix can change for a while.** New data type `mix.state` and new `audio/MixState.h`, `MixStateHolds.h` and `MixFader.h`.
+`SoundDefinition` gains `HeldMixState` (`mix_state`), which may be left out. `AudioService` gains `SetBusChanges`, taking the
+new `BusChange`; `AudioBus` gains `ChangeGain` and `ChangeLowPassHz`; `AudioSourceRuntime` gains `Mix`; `SoundPlayer` gains
+`AppendMixStates`. `AudioOperations` provides the new lease `audio.mix`. `SoundDefinition`, `AudioBus`, `AudioSourceRuntime`,
+`AudioSystem`, `SoundPlayer`, `AudioOperations` and `RuntimeContent` change size. No save, scene, wire or cooked format changes.
+
+## v175
+
 A pass that draws through one vertex and fragment shader sets them up in one place.
 `graphics/vulkan/ShaderPairPipeline.h` is new: the shader pair, the cached pipeline layout over one push block,
 and `Build`, which makes a pipeline from a pass's state and attachment formats. `BufferlessPass`, `ParticlePass`,
