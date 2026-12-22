@@ -26,7 +26,7 @@ public:
 
     // A sense pass reports each observer it scanned between these two calls.
     void BeginScan(EntityId observer, GameplayTagId sense);
-    void Add(EntityId subject, const Vec3d& position, float confidence);
+    void Add(EntityId subject, const Vec3d& position, float confidence, GameplayTagId kind = {});
     // An earlier tick's observation, still standing; it keeps that tick.
     void AddHeld(const Observation& observation);
     void EndScan(ScanCoverage coverage);
