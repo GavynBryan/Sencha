@@ -26,6 +26,11 @@ static_assert(std::is_trivially_copyable_v<RelocationSerial>);
 // Zero for an entity never relocated.
 [[nodiscard]] std::uint32_t RelocationSerialOf(const World& world, EntityId entity);
 
+[[nodiscard]] constexpr bool SerialBefore(std::uint32_t a, std::uint32_t b)
+{
+    return static_cast<std::int32_t>(a - b) < 0;
+}
+
 #if !defined(SENCHA_CODEGEN)
 #  include <world/relocation/RelocationSerial.sencha.h>
 #endif
