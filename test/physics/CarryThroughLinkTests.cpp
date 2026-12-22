@@ -39,15 +39,15 @@ float FlatDistance(const Vec3d& a, const Vec3d& b)
 // A doorway ahead of the carrier that leads out of a wall far off, turned `degrees` about up from it.
 struct CarryThroughLink : LinkedScene<CarryScene>
 {
-    explicit CarryThroughLink(float degrees, bool wallBeyondExit = false)
+    explicit CarryThroughLink(float degrees, bool wallBeyondExit = false, const Vec3d& exit = kExit)
         : ExitFacing(Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(degrees)))
     {
         const Quatf entryFacing = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(180.0f));
-        (void)Doorway(kDoor, { kRoom, kRoomAperture, kEntry, entryFacing }, { kHall, kHallAperture, kExit, ExitFacing },
+        (void)Doorway(kDoor, { kRoom, kRoomAperture, kEntry, entryFacing }, { kHall, kHallAperture, exit, ExitFacing },
                       kHalfOpening);
-        FloorAt(kExit);
+        FloorAt(exit);
         if (wallBeyondExit)
-            (void)Solid(At(kExit + ExitFacing.RotateVector(Vec3d::Forward()) * (kWallBeyond + 0.05f), ExitFacing),
+            (void)Solid(At(exit + ExitFacing.RotateVector(Vec3d::Forward()) * (kWallBeyond + 0.05f), ExitFacing),
                         Vec3d(8.0f, 8.0f, 0.05f), std::nullopt);
         Step.GetCharacterMovers().RecordSweeps(true);
     }
@@ -141,6 +141,28 @@ protected:
         FixedLogicContext logic{ .Config = context.Config, .Runtime = context.Runtime, .Time = context.Time,
                                  .Entities = context.Entities, .Partitions = context.Partitions };
         Traversal->FixedLogic(logic);
+    }
+};
+
+// A doorway that comes out beside the carrier, so that what it sees through it is nearer the straight way.
+struct CarryBesideItsExit : CarryThroughLink
+{
+    CarryBesideItsExit()
+        : CarryThroughLink(90.0f, false, Vec3d(2.5f, kHalfOpening, -4.2f))
+    {
+        Carrier = Walker(Vec3d(0.0f, 0.0f, kEntry.Z + 0.8f), 0.0f);
+        Body = Crate(Vec3d(0.0f, kHalf + 0.01f, kEntry.Z - 1.2f), true);
+        Look(Carrier, 0.0f, -0.45f);
+        Tick(2);
+    }
+
+    void TakeWhatIsSeen()
+    {
+        const float straight = (Middle(Body) - AimOf(Reader(), Carrier).Origin).Magnitude();
+        ASSERT_LT(straight, 2.1f) << "nearer than the doorway makes it";
+        ASSERT_TRUE(Verbs.Take(Carrier, Body, 2.2f).Answer().Accepted());
+        Tick(120);
+        ASSERT_TRUE(IsHeld(Carrier));
     }
 };
 
@@ -328,3 +350,26 @@ TEST_P(CarryThroughLinkTurned, ATeleportStillPartsThem)
 }
 
 INSTANTIATE_TEST_SUITE_P(EachTurn, CarryThroughLinkTurned, testing::Values(0.0f, 30.0f, 90.0f, 180.0f), TurnName);
+
+TEST(CarryThroughLink, WhatIsSeenThroughADoorwayIsHeldThroughItThoughNearerTheStraightWay)
+{
+    CarryBesideItsExit scene;
+    scene.TakeWhatIsSeen();
+    EXPECT_EQ(scene.Relocated(scene.Body), 0u) << "not brought round to the near side";
+    const Vec3d held = scene.Door().AToB.TransformPoint(scene.HeldAt(scene.Carrier, scene.Body));
+    EXPECT_LT((scene.Middle(scene.Body) - held).Magnitude(), 0.05f);
+}
+
+TEST(CarryThroughLink, AThrowGoesTheWayItIsHeldByWhereverItsCarrierHasTurned)
+{
+    CarryBesideItsExit scene;
+    scene.TakeWhatIsSeen();
+    constexpr float kThrow = 3.0f;
+    scene.Look(scene.Carrier, std::numbers::pi_v<float>);
+    const PhysicsBodyId body = scene.BodyOf(scene.Body);
+    const Vec3d before = scene.Simulation().GetLinearVelocity(body);
+    ASSERT_TRUE(scene.Drop(scene.Carrier, kThrow).Accepted());
+    const Vec3d thrown = scene.Simulation().GetLinearVelocity(body) - before;
+    const Vec3d aimed = scene.Door().AToB.Rotation.RotateVector(AimOf(scene.Reader(), scene.Carrier).Direction);
+    EXPECT_LT((thrown - aimed * kThrow).Magnitude(), 1e-3f);
+}

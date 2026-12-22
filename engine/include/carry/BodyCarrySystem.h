@@ -3,6 +3,7 @@
 #include <carry/BodyCarry.h>
 #include <carry/CarryEndedEvent.h>
 #include <carry/CarryHold.h>
+#include <carry/CarryReach.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <physics/PhysicsConstraintTypes.h>
@@ -53,6 +54,11 @@ public:
 
     // None for a carrier whose body is not held: it carries nothing, or the body is not here yet.
     [[nodiscard]] PhysicsConstraintId ConstraintOf(EntityId carrier) const;
+    // `body` is in the simulation.
+    [[nodiscard]] CarryReach ReachOf(const World& world, EntityId carrier, EntityId body) const;
+    // The direction the carrier aims in, turned into the space of the body it carries by the way it is held; by the
+    // way it would be taken up until it is.
+    [[nodiscard]] Vec3d AimAsBodySees(const World& world, EntityId carrier, EntityId body) const;
     [[nodiscard]] std::size_t HeldCount() const { return Holds.size(); }
 
 private:

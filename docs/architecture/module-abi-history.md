@@ -3445,5 +3445,5 @@ A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `Targe
 `PhysicsWorld::IsHeld` does not count, and `TeleportBody` starts a followed driven pose afresh.
 `BodyCarrySystem::FollowThroughLinks` is new, and `LinkTraversalSystem::Services` gains `Carry`. `CarryReachOf`
 (`carry/CarryReach.h`), `WayThroughLinks` and `OtherEnd` (`physics/WayThroughLinks.h`) and `NearestPointInBounds`
-(`math/geometry/3d/AabbDistance.h`) are new, and `OtherSide` moves to `zone/WorldPartitionIds.h`. No save, scene,
-wire or cooked format changes.
+(`math/geometry/3d/AabbDistance.h`) are new, and `OtherSide` moves to `zone/WorldPartitionIds.h`. `CarryOperations` and
+`EngineVocabularyBindings::BindCarrying` take the `BodyCarrySystem`. No save, scene, wire or cooked format changes.

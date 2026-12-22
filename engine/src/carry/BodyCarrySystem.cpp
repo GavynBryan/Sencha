@@ -2,7 +2,6 @@
 
 #include <app/GameContexts.h>
 #include <carry/CarryHold.h>
-#include <carry/CarryReach.h>
 #include <controller/Aim.h>
 #include <ecs/World.h>
 #include <logic/ResponsesSystem.h>
@@ -391,7 +390,7 @@ void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarr
         .Mass = Simulation->GetMassProperties(link->Body).Mass,
     };
     const Aim aim = AimOf(world, carrier);
-    (void)hold.Way.Enter(CarryReachOf(world, *Simulation, aim.Origin, link->Body).Through);
+    (void)hold.Way.Enter(ReachOf(world, carrier, body).Through);
     hold.Swing.Heading = CarryHeadingOf(world, carrier, aim);
     hold.Target = CarryTarget(carry, aim.Origin, hold.Swing.Heading, hold.Bounds);
     hold.Asked = hold.Target.Position;
@@ -551,6 +550,20 @@ PhysicsBodyId BodyCarrySystem::PhysicsOf(const World& world, EntityId carrier) c
         return mover;
     const PhysicsBodyLink* link = world.TryGetIfRegistered<PhysicsBodyLink>(carrier);
     return link != nullptr ? link->Body : PhysicsBodyId{};
+}
+
+CarryReach BodyCarrySystem::ReachOf(const World& world, EntityId carrier, EntityId body) const
+{
+    return CarryReachOf(world, *Simulation, Movers != nullptr ? Movers->LocalCollision() : nullptr, carrier, body);
+}
+
+Vec3d BodyCarrySystem::AimAsBodySees(const World& world, EntityId carrier, EntityId body) const
+{
+    const auto held = std::ranges::find(Holds, carrier, &Hold::Carrier);
+    const Quatf toBody = held != Holds.end() && held->Body == body
+        ? BetweenOf(world, held->Way).ToBody.Rotation
+        : ReachOf(world, carrier, body).Back.Rotation.Inverse();
+    return toBody.RotateVector(AimOf(world, carrier).Direction);
 }
 
 PhysicsConstraintId BodyCarrySystem::ConstraintOf(EntityId carrier) const

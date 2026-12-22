@@ -1685,12 +1685,13 @@ int Engine::Run(Game& game)
             VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
             VocabularyBindings->BindVehicles(physics->GetVehicles(), physics->GetSimulation(), *VerbDispatcherState,
                                              *QueryDispatcherState);
-            VocabularyBindings->BindCarrying(physics->GetSimulation(), *VerbDispatcherState, *QueryDispatcherState);
-            EngineSystems.Register<BodyCarrySystem>(
+            const BodyCarrySystem& carries = EngineSystems.Register<BodyCarrySystem>(
                 BodyCarrySystem::Services{ .Physics = &physics->GetSimulation(),
                                            .Movers = &physics->GetCharacterMovers(),
                                            .Responses = EngineSystems.Get<ResponsesSystem>() });
             EngineSystems.After<PhysicsStepSystem, BodyCarrySystem>();
+            VocabularyBindings->BindCarrying(physics->GetSimulation(), carries, *VerbDispatcherState,
+                                             *QueryDispatcherState);
             VocabularyBindings->BindSeats(physics->GetCharacterMovers(), *VerbDispatcherState, *QueryDispatcherState);
             RegisterSeatSystem(EngineSystems, *physics);
             if (ResponsesSystem* responses = EngineSystems.Get<ResponsesSystem>())

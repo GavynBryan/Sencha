@@ -45,9 +45,10 @@ nobody carrying, it finds no component and does nothing.
 - `stood_on`: the carrier stands on it.
 - `too_heavy`: it weighs more than `heaviest_mass`.
 - `out_of_reach`: its nearest side is further than `reach` from the carrier's aim, the straight way
-  or through one active link a traveller may enter, whichever is shorter. Through a link, the line
-  from the aim to that side has to pass the opening from in front. Walls between are not looked at.
-  `interact.use` does look, so a game that takes through it cannot reach through a wall.
+  or through one active link a traveller may enter: the way the aim meets the body. Where the aim does
+  not meet it, whichever is shorter; through a link, the line from the aim to that side then has to pass
+  the opening from in front, and walls between are not looked at. `interact.use` does look, so a game
+  that takes through it cannot reach through a wall.
 
 `carry.drop` refuses `not_carrying`.
 
@@ -209,8 +210,7 @@ opening (`docs/physics/rigid-bodies.md`, "Driven poses"), so the body crosses as
   counts as past its break distance, so one turned or walked round the edge of the opening is let go after
   `BreakDelay` as `too_far`, not dragged along the wall past the far end.
 - **A link that goes** while the way passes it ends the carry as `parted`, and the body stays where it is.
-- **A throw** from `carry.drop` goes along the aim as the body sees it, through the way `carry.take`
-  measures.
+- **A throw** from `carry.drop` goes along the aim as the body sees it, through the way it is held by.
 - **Not yet.** A carrier on its own clock (`ActorTimeDilated`) moves through a link before the carry hears
   of it, which parts the carry (`docs/deferred.md`, "A carrier on its own clock through a link").
 
