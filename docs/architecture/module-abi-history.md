@@ -3449,4 +3449,5 @@ middle is 3 dB quieter on each side than it was. No save, scene, wire or cooked 
 
 `PlayParams` gains `Pitch` and `Priority`; `AudioService` gains `SetGainAndPan`, `IsHeard` and `kMostSoundsHeard`. Past 64
 sounds the least important play unheard, and a full `StealOldest` bus gives up the oldest of its least important sounds.
+`RepeatedFailureLog` can wait for several quiet periods before it calls an episode over.
 No save, scene, wire or cooked format changes.

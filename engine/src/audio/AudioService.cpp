@@ -16,6 +16,9 @@
 
 namespace
 {
+    // About a second. The number of sounds can cross the limit many times in one fight.
+    constexpr std::uint32_t kFramesToEndCrowding = 60;
+
     struct PlayingSound
     {
         std::uint32_t MixerVoice = 0;
@@ -178,7 +181,7 @@ struct AudioService::State
     RepeatedFailureLog OutOfVoices;
     RepeatedFailureLog BadClips;
     RepeatedFailureLog UnknownBuses;
-    RepeatedFailureLog Crowding;
+    RepeatedFailureLog Crowding{ kFramesToEndCrowding };
     ThreadedMixer Mixer;
     // Last, so its thread has gone before the mixer it calls.
     std::optional<AudioDevice> Device;
@@ -321,7 +324,8 @@ void AudioService::Tick()
     if (crowding.Started)
         Impl->Log.Info("more than {} sounds at once: the least important are silent", kMostSoundsHeard);
     if (crowding.Ended)
-        Impl->Log.Info("every sound is heard again, after {} frames", crowding.Ended->Periods);
+        Impl->Log.Info("every sound is heard again: {} were silent at a time, on average, in {} frames",
+                       crowding.Ended->Failures / crowding.Ended->Periods, crowding.Ended->Periods);
     if (const auto dropped = Impl->OutOfVoices.EndPeriod())
         Impl->Log.Warn("{} sounds were dropped over {} frames", dropped->Failures, dropped->Periods);
     if (const auto bad = Impl->BadClips.EndPeriod())

@@ -36,8 +36,8 @@ again from where it would have been at the first `Tick` with room. A sound below
 level, muted or paused takes none of the 64, whatever its priority.
 
 A sound already being heard counts as a quarter louder than it is, so two of nearly the same
-loudness do not swap every frame. The log says when sounds start being crowded out and when they
-stop. `IsHeard` answers for one sound.
+loudness do not swap every frame. The log says when sounds start being crowded out and, once none
+has been for 60 frames, how many were. `IsHeard` answers for one sound.
 
 How many may play at all is the sum of the buses' limits. Silent ones are
 nearly free ([mixer.md](mixer.md), "Cost"), so a bus can allow far more than will be heard.
