@@ -74,8 +74,8 @@ public:
     [[nodiscard]] VoiceId Play(AudioClipKey clipId, std::shared_ptr<const AudioClip> clip,
                                const PlayParams& params = {});
 
-    // The same for a sound that is still being decoded, whose start, end and looping are whatever
-    // is written. It waits, silent, when it runs dry, and ends once all that was written is heard.
+    // The same for a sound still being decoded, silent while it runs dry and over once all written is
+    // heard. The start, end and looping in `params` are ignored. Engine only: SampleRing is private.
     [[nodiscard]] VoiceId PlayStream(std::shared_ptr<SampleRing> stream, const PlayParams& params = {});
 
     // The id is spent at once; what is heard fades over a few milliseconds. No-op for an
@@ -98,6 +98,7 @@ public:
 
     // -- Bus controls ---------------------------------------------------------
 
+    [[nodiscard]] bool HasBus(std::string_view busName) const;
     // Returns false if `busName` does not exist.
     bool SetBusVolume(std::string_view busName, float volume);
     bool SetBusMuted(std::string_view busName, bool muted);

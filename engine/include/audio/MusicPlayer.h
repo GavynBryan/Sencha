@@ -30,7 +30,7 @@ struct MusicRequest
 class MusicPlayer
 {
 public:
-    // The one that is wanted and one on its way out. A third cuts the quietest short.
+    // The most heard at once: the chosen one and one on its way out. One more may be decoding.
     static constexpr std::size_t kMostTracks = 2;
 
     // Everything given outlives it.
@@ -44,34 +44,35 @@ public:
     // Invalid when it is not a loaded track.
     [[nodiscard]] DataAssetHandle Find(std::string_view path) const;
 
-    // Once a frame, before AudioService::Tick, with every track wanted now. Of those that matter
-    // as much, the one playing goes on. One that has come to its end gives way to the next.
+    // Once a frame, before AudioService::Tick, with every track wanted now. Of two with the same
+    // priority the one playing goes on. One that has come to its end gives way to the next.
     void Update(std::span<const MusicRequest> wanted, double wallSeconds);
 
-    // How much of its own volume a track plays at, 0 when it does not.
+    // How far a track is faded in, as a gain, without its own gain. 0 when it is not heard.
     [[nodiscard]] float VolumeOf(DataAssetHandle track) const;
 
 private:
-    struct PlayingTrack
+    struct ActiveTrack
     {
         DataAssetHandle Track{};
         MusicTrack Settings{}; // kept, so one unloaded while it plays still fades out
         std::unique_ptr<TrackStream> Stream;
         VoiceId Voice{}; // none until enough is decoded
-        float Faded = 0.0f; // from 0, silent, to 1
+        float FadeLevel = 0.0f; // from 0, silent, to 1
 
-        [[nodiscard]] float Volume() const;
+        [[nodiscard]] float FadeGain() const;
     };
 
     [[nodiscard]] const MusicTrack* SettingsOf(DataAssetHandle track) const;
-    [[nodiscard]] PlayingTrack* PlayingOf(DataAssetHandle track);
+    [[nodiscard]] ActiveTrack* ActiveOf(DataAssetHandle track);
     [[nodiscard]] DataAssetHandle Choose(std::span<const MusicRequest> wanted) const;
-    void ForgetEnded(std::span<const MusicRequest> wanted);
-    // False when its recordings cannot be played, which the log says.
-    bool StartDecoding(DataAssetHandle track);
-    void StartVoice(PlayingTrack& starting);
-    void MakeRoomFor(const PlayingTrack& starting);
-    void Fade(double seconds);
+    void ForgetEnded();
+    // False when it cannot be played, which the log says.
+    bool CreateStream(DataAssetHandle track);
+    void StartVoice(ActiveTrack& starting);
+    void MakeRoomFor(const ActiveTrack& starting);
+    void AdvanceFades(double seconds);
+    void StopFadedOut();
 
     Logger& Log;
     AudioService& Service;
@@ -79,8 +80,8 @@ private:
     const CompressedClipCache& Clips;
     const DataAssetCache& Tracks;
 
-    DataAssetHandle Current{}; // the one wanted most
-    std::vector<PlayingTrack> Playing;
-    std::vector<DataAssetHandle> Over; // still wanted, and done or not playable
+    DataAssetHandle Chosen{}; // may still be decoding
+    std::vector<ActiveTrack> Active;
+    std::vector<DataAssetHandle> Skipped; // still wanted, but ended or not playable
     RepeatedFailureLog NoVoice;
 };

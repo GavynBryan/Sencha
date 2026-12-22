@@ -41,7 +41,7 @@ public:
     void LetGo(std::uint32_t voice);
     void Stop(std::uint32_t voice);
     [[nodiscard]] bool HasEnded(std::uint32_t voice) const;
-    // Drops what voices were playing that were given back and have finished fading.
+    // Drops the clips or stream of voices given back that have finished fading.
     void ReleaseFinished();
 
     // The device's side.
@@ -57,7 +57,7 @@ private:
     };
 
     // Clips and Stream are plain because only one side has them at a time: the owner until it
-    // advances StartCount, the device until it sets LastEnded to match. A stream wins over clips.
+    // advances StartCount, the device until it sets LastEnded to match. At most one is set.
     struct SharedVoice
     {
         SharedSoundClips Clips;

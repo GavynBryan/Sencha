@@ -226,6 +226,55 @@ TEST(Music, OneThatCannotBePlayedGivesWay)
     EXPECT_FLOAT_EQ(scene.Music.VolumeOf(calm), 1.0f);
 }
 
+TEST(Music, OneWithNothingInItThatCanBeDecodedGivesWay)
+{
+    MusicWorld scene;
+    SKIP_WITHOUT_AUDIO(scene);
+    const DataAssetHandle calm = scene.AddLoop("calm");
+    (void)scene.Tracks.Register("asset://audio/noise.ogg#compressed",
+                                CompressedClip{ .Vorbis = std::vector<std::byte>(64), .SampleRate = 22050,
+                                                .ChannelCount = 1, .FrameCount = 1024 });
+    const DataAssetHandle noise = scene.AddTrack("noise", R"({ "loop": "asset://audio/noise.ogg#compressed" })");
+    const std::initializer_list<MusicRequest> both{ { .Track = calm }, { .Track = noise, .Priority = 5 } };
+    scene.Want(both, 0.0);
+    scene.Want(both, 2.0);
+    EXPECT_FLOAT_EQ(scene.Music.VolumeOf(calm), 1.0f);
+}
+
+TEST(Music, OneOnABusThatDoesNotExistGivesWayAndCutsNothing)
+{
+    MusicWorld scene;
+    SKIP_WITHOUT_AUDIO(scene);
+    const DataAssetHandle first = scene.AddLoop("first");
+    const DataAssetHandle second = scene.AddLoop("second");
+    const DataAssetHandle lost = scene.AddTrack("lost", std::format(R"({{ "loop": "{}", "bus": "Nowhere" }})", kSine));
+    scene.Want({ { .Track = first } }, 2.0);
+    scene.Want({ { .Track = second } }, 0.5);
+    scene.Want({ { .Track = second }, { .Track = lost, .Priority = 5 } }, 0.25);
+    EXPECT_GT(scene.Music.VolumeOf(first), 0.0f);
+    EXPECT_GT(scene.Music.VolumeOf(second), 0.9f);
+}
+
+TEST(Music, ALoopGivenToAnOpeningWhileItPlaysDoesNotMakeTheOpeningRepeat)
+{
+    MusicWorld scene;
+    SKIP_WITHOUT_AUDIO(scene);
+    const DataAssetHandle won = scene.AddTrack("won", std::format(R"({{ "opening": "{}" }})", kSine));
+    scene.Want({ { .Track = won } }, 0.0);
+    ASSERT_GT(scene.Music.VolumeOf(won), 0.0f);
+    ASSERT_TRUE(scene.Definitions.ReloadInPlace(
+        "asset://music/won.sdata", std::string(kMusicTrackType),
+        scene.Compile<MusicTrack>(std::format(R"({{ "opening": "{0}", "loop": "{0}" }})", kSine))));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (scene.Music.VolumeOf(won) > 0.0f && std::chrono::steady_clock::now() < deadline)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        scene.Want({ { .Track = won } }, 0.0);
+    }
+    scene.Want({ { .Track = won } }, 0.0);
+    EXPECT_EQ(scene.Music.VolumeOf(won), 0.0f);
+}
+
 TEST(Music, OneUnloadedWhileItPlaysStillFadesOut)
 {
     MusicWorld scene;

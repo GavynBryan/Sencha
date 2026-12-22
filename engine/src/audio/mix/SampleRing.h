@@ -5,7 +5,7 @@
 #include <span>
 #include <vector>
 
-// Samples on their way from one thread, which writes them as they are decoded, to the device's,
+// Samples on their way from the main thread, which writes each piece decoded, to the device's,
 // which gives back the room once they are heard. Neither waits for the other.
 class SampleRing
 {
@@ -26,9 +26,9 @@ public:
 
     // The device's side. Frames are counted from the first ever written.
 
-    // Read before FramesReady, which is then the last word on how many there are.
+    // Read before FramesReadable: when this is true, that count is final.
     [[nodiscard]] bool IsFinished() const { return Finished.load(std::memory_order_acquire); }
-    [[nodiscard]] std::int64_t FramesReady() const;
+    [[nodiscard]] std::int64_t FramesReadable() const;
     // A frame that is ready and has not been given back.
     [[nodiscard]] float At(std::int64_t frame, std::uint32_t channel) const;
     void GiveBackBefore(std::int64_t frame);

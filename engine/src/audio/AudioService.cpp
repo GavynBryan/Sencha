@@ -218,8 +218,8 @@ struct AudioService::State
                  .Count = MixerVoicesFor(std::span(Buses).subspan(bus, 1)) };
     }
 
-    // A voice for a new sound, in place of another when the bus says so. Invalid when there is none. The
-    // caller starts it at its own level from the first sample: gliding up to it would soften every shot.
+    // A voice for a new sound, in place of another when the bus says so. Invalid when there is none.
+    // The caller starts it in the mixer at once, at its own level: gliding up to it would soften every shot.
     [[nodiscard]] VoiceId TakeVoice(const PlayParams& params)
     {
         const std::optional<std::uint32_t> bus = FindBus(params.Bus);
@@ -358,6 +358,11 @@ void AudioService::SetGainPanAndPitch(VoiceId id, float gain, float pan, float p
         sound->Pan = pan;
         sound->Pitch = pitch;
     }
+}
+
+bool AudioService::HasBus(std::string_view busName) const
+{
+    return Impl->FindBus(busName).has_value();
 }
 
 bool AudioService::SetBusVolume(std::string_view busName, float volume)

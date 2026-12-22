@@ -25,40 +25,40 @@ std::uint32_t StreamReader::SampleRate() const
     return Ring->SampleRate();
 }
 
-void StreamReader::BeginBlock(std::size_t frames, double ringFrames)
+void StreamReader::BeginBlock(std::size_t frames, double step)
 {
     Finished = Ring->IsFinished();
-    Ready = Ring->FramesReady();
-    const double ahead = static_cast<double>(Ready) - Place;
+    Ready = Ring->FramesReadable();
+    const double ahead = static_cast<double>(Ready) - Position;
     // Always leaves enough for the fade that a later block may have to begin with.
-    const double needed = static_cast<double>(frames + kFadeFrames) * ringFrames + kFramesReadAhead;
+    const double needed = static_cast<double>(frames + kFadeFrames) * step + kFramesReadAhead;
     const double enoughToGoOn = needed + Ring->SampleRate() / 4.0;
     if (Finished || ahead >= enoughToGoOn)
-        Supply.SetTarget(1.0f, kFadeFrames);
+        StarveFade.SetTarget(1.0f, kFadeFrames);
     else if (ahead < needed)
-        Supply.SetTarget(0.0f, kFadeFrames);
+        StarveFade.SetTarget(0.0f, kFadeFrames);
 }
 
 void StreamReader::EndBlock()
 {
     // The curve looks one frame back.
-    Ring->GiveBackBefore(static_cast<std::int64_t>(Place) - 1);
+    Ring->GiveBackBefore(static_cast<std::int64_t>(Position) - 1);
 }
 
-StereoSample StreamReader::Take(double ringFrames)
+StereoSample StreamReader::Take(double step)
 {
-    if (Supply.IsSettledAtZero())
+    if (StarveFade.IsSettledAtZero())
         return {};
     const StereoSample sample =
-        SampleAt(Place, IsMono(), [this](auto frame, float fraction, auto channel) { return Between(frame, fraction, channel); });
-    const float supply = Supply.Take();
-    Skip(ringFrames);
+        SampleAt(Position, IsMono(), [this](auto frame, float fraction, auto channel) { return Between(frame, fraction, channel); });
+    const float supply = StarveFade.Take();
+    Skip(step);
     return { .Left = sample.Left * supply, .Right = sample.Right * supply };
 }
 
-void StreamReader::Skip(double ringFrames)
+void StreamReader::Skip(double step)
 {
-    Place = std::min(Place + ringFrames, static_cast<double>(Ready));
+    Position = std::min(Position + step, static_cast<double>(Ready));
 }
 
 float StreamReader::At(std::int64_t frame, std::uint32_t channel) const

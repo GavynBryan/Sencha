@@ -35,7 +35,7 @@ public:
 
     // False when the voice is still sounding or the clips cannot be played.
     [[nodiscard]] bool Start(std::uint32_t voice, const SoundClips& clips, const VoiceSettings& settings);
-    // False when the voice is still sounding. Mono or stereo.
+    // `stream` is mono or stereo. False when the voice is still sounding.
     [[nodiscard]] bool Start(std::uint32_t voice, SampleRing& stream, const VoiceSettings& settings);
     // Gain, pan and filter glide to their new values; pitch changes at once.
     // At pitch 0 a sound stands still, silent.

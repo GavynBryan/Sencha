@@ -70,14 +70,15 @@ void AudioSystem::Update(
         return;
 
     const AudioSourceRuntime runtime = RuntimeOf(world);
-    UpdateSounds(runtime, world, partitions, presentationAlpha, wallSeconds);
+    // Before Tick, which is what sends the levels they set to the mixer.
+    UpdatePlayers(runtime, world, partitions, presentationAlpha, wallSeconds);
     audio->Tick();
     if (runtime.Sounds != nullptr)
         SyncSources(*runtime.Sounds, world, partitions);
 }
 
-void AudioSystem::UpdateSounds(const AudioSourceRuntime& runtime, World& world, const StoragePartitionSet& partitions,
-                               double presentationAlpha, double wallSeconds)
+void AudioSystem::UpdatePlayers(const AudioSourceRuntime& runtime, World& world, const StoragePartitionSet& partitions,
+                                double presentationAlpha, double wallSeconds)
 {
     if (runtime.Sounds != nullptr)
     {

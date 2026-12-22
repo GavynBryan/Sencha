@@ -13,7 +13,7 @@ struct DataAssetHold
     int Order = 0; // for a kind of which one wins
 };
 
-// A World resource: who holds which data asset of one kind in force, `Kind` being what it compiles to.
+// A World resource: who holds which data asset of one kind in force. `Kind` is its C++ type, such as MusicTrack.
 // Docs: docs/renderer/presentation-contributions.md.
 template <typename Kind>
 struct DataAssetHolds

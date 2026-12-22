@@ -13,25 +13,25 @@ TrackStream::State::State(TrackDecoder decoder)
 }
 
 TrackStream::TrackStream(TrackDecoder decoder)
-    : Decoding(std::make_shared<State>(std::move(decoder)))
+    : Shared(std::make_shared<State>(std::move(decoder)))
 {
 }
 
 void TrackStream::DecodeAhead(AsyncTaskQueue& tasks)
 {
-    const std::uint32_t frames = Decoding->Ring.SampleRate() / 2;
-    if (Decoding->TaskOut || Decoding->AtEnd || Decoding->Ring.FramesOfRoom() < frames)
+    const std::uint32_t frames = Shared->Ring.SampleRate() / kPiecesPerSecond;
+    if (Shared->DecodePending || Shared->AtEnd || Shared->Ring.FramesOfRoom() < frames)
         return;
-    Decoding->TaskOut = true;
+    Shared->DecodePending = true;
     (void)tasks.Submit<std::vector<std::int16_t>>(
-        [state = Decoding, samples = static_cast<std::size_t>(frames) * Decoding->Ring.ChannelCount()] {
+        [state = Shared, samples = static_cast<std::size_t>(frames) * Shared->Ring.ChannelCount()] {
             std::vector<std::int16_t> piece(samples);
             piece.resize(state->Decoder.Read(piece) * state->Ring.ChannelCount());
             return piece;
         },
-        [state = Decoding, samples = static_cast<std::size_t>(frames) * Decoding->Ring.ChannelCount()](
+        [state = Shared, samples = static_cast<std::size_t>(frames) * Shared->Ring.ChannelCount()](
             std::vector<std::int16_t> piece) {
-            state->TaskOut = false;
+            state->DecodePending = false;
             state->Ring.Write(piece);
             if (piece.size() < samples)
             {

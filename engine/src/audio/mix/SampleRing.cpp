@@ -36,7 +36,7 @@ void SampleRing::Finish()
     Finished.store(true, std::memory_order_release);
 }
 
-std::int64_t SampleRing::FramesReady() const
+std::int64_t SampleRing::FramesReadable() const
 {
     return static_cast<std::int64_t>(Written.load(std::memory_order_acquire));
 }

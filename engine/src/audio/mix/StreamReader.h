@@ -16,15 +16,15 @@ public:
     // The ring outlives the reader.
     explicit StreamReader(SampleRing& ring);
 
-    // Around each block, which will Take or Skip `frames` times `ringFrames` at most.
-    void BeginBlock(std::size_t frames, double ringFrames);
+    // Around each block of at most `frames` calls to Take or Skip, each moving on by `step` ring frames.
+    void BeginBlock(std::size_t frames, double step);
     void EndBlock();
 
-    // The sound at the current place, which then moves on by `ringFrames`.
-    StereoSample Take(double ringFrames);
-    void Skip(double ringFrames);
+    // The sound at the current place, which then moves on by `step`.
+    StereoSample Take(double step);
+    void Skip(double step);
 
-    [[nodiscard]] bool IsAtEnd() const { return Finished && Place >= static_cast<double>(Ready); }
+    [[nodiscard]] bool IsAtEnd() const { return Finished && Position >= static_cast<double>(Ready); }
     [[nodiscard]] bool IsMono() const;
     [[nodiscard]] std::uint32_t SampleRate() const;
 
@@ -36,6 +36,6 @@ private:
     // As they were when the block began.
     std::int64_t Ready = 0;
     bool Finished = false;
-    double Place = 0.0;
-    LinearRamp Supply{ 1.0f };
+    double Position = 0.0;
+    LinearRamp StarveFade{ 1.0f };
 };

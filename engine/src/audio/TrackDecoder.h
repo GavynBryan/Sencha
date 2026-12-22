@@ -28,8 +28,8 @@ public:
 
 private:
     std::shared_ptr<const CompressedClip> Loop;
-    std::shared_ptr<const CompressedClip> Playing; // the opening, then the loop; null at the end
+    std::shared_ptr<const CompressedClip> Source; // the opening, then the loop; null at the end
     std::uint32_t Rate;
     std::uint32_t Channels;
-    std::optional<VorbisDecoder> Decoder; // of Playing, opened when it is first read
+    std::optional<VorbisDecoder> Decoder; // of Source, opened when it is first read
 };

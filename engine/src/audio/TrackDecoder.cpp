@@ -14,37 +14,37 @@ bool TrackDecoder::CanJoin(const CompressedClip* opening, const CompressedClip* 
 
 TrackDecoder::TrackDecoder(std::shared_ptr<const CompressedClip> opening, std::shared_ptr<const CompressedClip> loop)
     : Loop(std::move(loop))
-    , Playing(opening != nullptr ? std::move(opening) : Loop)
-    , Rate(Playing->SampleRate)
-    , Channels(Playing->ChannelCount)
+    , Source(opening != nullptr ? std::move(opening) : Loop)
+    , Rate(Source->SampleRate)
+    , Channels(Source->ChannelCount)
 {
-    assert(CanJoin(Playing.get(), Loop.get()));
+    assert(CanJoin(Source.get(), Loop.get()));
 }
 
 std::size_t TrackDecoder::Read(std::span<std::int16_t> interleaved)
 {
     std::size_t filled = 0;
-    bool atStartOfLoop = false;
-    while (Playing != nullptr)
+    bool hasRestarted = false;
+    while (Source != nullptr)
     {
         if (!Decoder)
-            Decoder = VorbisDecoder::Open(Playing->Vorbis);
+            Decoder = VorbisDecoder::Open(Source->Vorbis);
         const std::size_t read = Decoder ? Decoder->Read(interleaved.subspan(filled)) * Channels : 0;
         filled += read;
         if (filled == interleaved.size())
             break;
         // A loop with nothing in it would go round for ever.
-        if (Loop == nullptr || (atStartOfLoop && read == 0))
+        if (Loop == nullptr || (hasRestarted && read == 0))
         {
-            Playing = nullptr;
+            Source = nullptr;
             break;
         }
-        if (Playing == Loop && Decoder)
+        if (Source == Loop && Decoder)
             Decoder->Rewind();
         else
             Decoder.reset();
-        Playing = Loop;
-        atStartOfLoop = true;
+        Source = Loop;
+        hasRestarted = true;
     }
     return filled / Channels;
 }

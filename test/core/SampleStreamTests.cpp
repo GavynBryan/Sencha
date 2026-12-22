@@ -172,7 +172,7 @@ TEST(SampleStream, WrittenOnOneThreadAndHeardOnAnotherNothingIsLost)
     std::thread device([&] {
         for (std::int64_t next = 0; next < kFrames;)
         {
-            const std::int64_t ready = ring.FramesReady();
+            const std::int64_t ready = ring.FramesReadable();
             for (; next < ready; ++next)
                 if (ring.At(next, 0) != SampleToFloat(static_cast<std::int16_t>(next % 30000)))
                     allInOrder = false;

@@ -56,8 +56,8 @@ namespace
         if (!LoadCompressedClipFromOggBytes(input.Bytes))
             return ImportResult{ .Error = "audio import: decode failed" };
         ImportResult result;
-        if (Emit(input, output, AssetType::Audio, "", ".sogg", input.Bytes, result))
-            (void)Emit(input, output, AssetType::CompressedAudio, "#compressed", ".compressed.sogg", input.Bytes, result);
+        if (Emit(input, output, AssetType::Audio, "", ".soggclip", input.Bytes, result))
+            (void)Emit(input, output, AssetType::CompressedAudio, "#compressed", ".sogg", input.Bytes, result);
         return result;
     }
 } // namespace

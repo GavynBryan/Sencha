@@ -102,7 +102,7 @@ AssetKindRegistration MakeBuiltinAssetKind(AssetType type)
     case AssetType::Material:      return make("Material", {".smat"});
     case AssetType::Texture:       return make("Texture", {".stex"});
     case AssetType::Scene:         return make("Scene", {".smap"});
-    case AssetType::Audio:         return make("Audio", {".sclip"});
+    case AssetType::Audio:         return make("Audio", {".sclip", ".soggclip"});
     case AssetType::CompressedAudio: return make("CompressedAudio", {".sogg"});
     case AssetType::Skeleton:      return make("Skeleton", {".sskel"});
     case AssetType::AnimationClip: return make("AnimationClip", {".sanim"});

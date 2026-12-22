@@ -37,7 +37,7 @@ public:
         double wallSeconds = 0.0);
 
 private:
-    void UpdateSounds(const AudioSourceRuntime& runtime, World& world, const StoragePartitionSet& partitions,
+    void UpdatePlayers(const AudioSourceRuntime& runtime, World& world, const StoragePartitionSet& partitions,
                       double presentationAlpha, double wallSeconds);
     void SyncSources(SoundPlayer& sounds, World& world, const StoragePartitionSet& partitions);
     void FadeMix(MixFader& mix, const SoundPlayer* sounds, const World& world, double wallSeconds);
