@@ -62,6 +62,25 @@ Vec3d ResolvePlacedPosition(const WorldTransformHistory& history, double alpha)
     return along + history.CrossingShift * DrawnSinceCrossing(history, t);
 }
 
+Transform3f PlacedPose(const WorldTransformHistory& history, double alpha)
+{
+    const float t = BlendFraction(alpha);
+    Transform3f placed = Transform3f::Interpolate(history.Previous, history.Current, t);
+    placed.Position = ResolvePlacedPosition(history, alpha);
+    if (history.State == HistoryState::Carrying)
+        placed.Rotation = history.CrossingTurn * placed.Rotation;
+    else if (DrawnBeforeCrossing(history, t))
+        placed.Rotation = history.CrossingTurn.Conjugate() * placed.Rotation;
+    return placed;
+}
+
+Transform3f LeaningPose(const WorldTransformHistory& history, double alpha)
+{
+    const Transform3f placed = PlacedPose(history, alpha);
+    const PoseLean lean = LeanOffPlacedPose(history.Lean, history, alpha);
+    return lean.IsSettled() ? placed : LeanedPose(placed, lean);
+}
+
 Transform3f InheritedPresentationOffset(const World& world, EntityId child, EntityId parent)
 {
     if (!world.IsRegistered<InheritsPresentationOffset>() || !world.IsRegistered<PresentationOffset>()
@@ -166,23 +185,12 @@ bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double al
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)
 {
-    const Transform3f placed = ResolvePlacedPose(history, alpha);
-    if (history.Stance == DrawnStance::Upright)
-        return placed;
-    const PoseLean lean = LeanOffPlacedPose(history.Lean, history, alpha);
-    return lean.IsSettled() ? placed : LeanedPose(placed, lean);
+    return history.Stance == DrawnStance::Upright ? PlacedPose(history, alpha) : LeaningPose(history, alpha);
 }
 
 Transform3f ResolvePlacedPose(const WorldTransformHistory& history, double alpha)
 {
-    const float t = BlendFraction(alpha);
-    Transform3f placed = Transform3f::Interpolate(history.Previous, history.Current, t);
-    placed.Position = ResolvePlacedPosition(history, alpha);
-    if (history.State == HistoryState::Carrying)
-        placed.Rotation = history.CrossingTurn * placed.Rotation;
-    else if (DrawnBeforeCrossing(history, t))
-        placed.Rotation = history.CrossingTurn.Conjugate() * placed.Rotation;
-    return placed;
+    return PlacedPose(history, alpha);
 }
 
 Vec3d ResolvePresentationPosition(const WorldTransformHistory& history, double alpha)
