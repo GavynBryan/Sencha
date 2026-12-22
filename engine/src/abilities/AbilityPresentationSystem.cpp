@@ -21,12 +21,12 @@ class Presenter
 {
 public:
     Presenter(World& world, VerbDispatcher& verbs, const CuePresentationLibrary& library,
-              const AbilityRegistry& abilities, std::uint64_t tick)
+              const AbilityRegistry& abilities, std::uint64_t tick, const PhysicsWorld* physics)
         : Entities(world)
         , Verbs(verbs)
         , Library(library)
         , Abilities(abilities)
-        , Cues(library, verbs, tick)
+        , Cues(world, library, verbs, tick, physics)
         , Tick(tick)
     {
     }
@@ -226,7 +226,7 @@ void AbilityPresentationSystem::Present(World& world, std::uint64_t tick)
     const AbilityRegistry* abilities = world.TryGetResource<AbilityRegistry>();
     if (library == nullptr || abilities == nullptr)
         return;
-    Presenter presenter(world, *Verbs, *library, *abilities, tick);
+    Presenter presenter(world, *Verbs, *library, *abilities, tick, Physics);
     if (LastWorld != &world)
     {
         Actors.reset();

@@ -3614,6 +3614,16 @@ A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `Targe
 
 ## v184
 
+**Steps, landings and what a cue happened on.** `SupportState` and `CharacterSupportResult` gain `SurfaceKind`, and
+`SupportState` gains `ArrivalSpeed`. `ActorScaleNow` is new in `time/ActorTimeSystem.h`. New components
+`Footfalls` and `FootfallState` (`movement/components/Footfalls.h`) are in `MovementComponents`, with `FootfallSystem` and the
+World resource `FootfallLog`. `CueOccurrence` gains `SurfaceKind`, `CuePresentationEntry` and
+`CuePresentationLibrary::Presentation` gain `BySurface`, and `CuePresenter` takes the World and, if there is one, the
+`PhysicsWorld`. `AbilityPresentationSystem` gains `SetPhysics`. What `SupportState` sends is unchanged, but its size is part of
+the replication hash, so builds before and after this refuse each other. No save or cooked format changes.
+
+## v185
+
 **A zone's collision, probes and navigation are assets its scene names.** `SmapContents::Collision` is now `Sidecars`, a
 `SmapSidecars` of references, and `SmapCollision::BlobPath` is `Shape`. Gone: `ReadSmapFile`, `ReadSmapMetadataFile`,
 `ReadZoneProbeFile`, `ReadZoneNavigationFile` and `BuiltinAssetKinds`. `physics/ZoneCollisionLoader.h` is

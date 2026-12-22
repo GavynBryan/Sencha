@@ -181,7 +181,7 @@ void FluidDisturbanceSystem::Splash(const World& world, const MovingThing& movin
     const CuePresentationLibrary* library = world.TryGetResource<CuePresentationLibrary>();
     if (volume == nullptr || library == nullptr)
         return;
-    CuePresenter(*library, *Verbs, tick).Once(volume->SplashCue, { .Actor = moving.Entity,
+    CuePresenter(world, *library, *Verbs, tick).Once(volume->SplashCue, { .Actor = moving.Entity,
                                                                    .Point = made.Point,
                                                                    .Normal = fluid.Surface.Normal,
                                                                    .Strength = made.Strength });

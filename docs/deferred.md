@@ -1196,98 +1196,20 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** `StrideCycle` counts from `KinematicState::Velocity`, which is
   owner-only on the wire, so on a client every other player's stride stands
   still: their rigs placed by `StrideCycle`, and any camera following them,
-  would not step.
+  would not step. Their footfalls are not heard either: `FootfallSystem` reads
+  the same stride, and support, which a client does not receive.
 - **Where:** `StrideCycleSystem` (`engine/src/movement/StrideCycleSystem.cpp`).
 - **Trigger:** a spectator or third-person camera on a remote pawn, or a remote
   rig placed by its stride. Counting from the presented position's motion over
   the ground, rather than from velocity, serves both without sending anything.
 
-## Movement occurrences: a landing and what answers it
+## Leaving the ground, sliding, and striking a wall
 
-- **What:** detecting a landing once, with its impact, and letting gameplay,
-  presentation, animation and other machines answer it. Nothing detects one
-  today; Loss Function tracks landings twice in game code
-  (`MovementNoiseState`, and Vector's descent landing count).
-- **Findings**, each checked against the tree:
-  - *Detection needs no stored state.* `CharacterMoverPool::Sweep` is the one
-    place that overwrites `SupportState` and `KinematicState`, and it holds both
-    the old and the new values. Arriving on stable ground, and the velocity the
-    contact took away, are a pure function there. The same comparison gives
-    leaving the ground, starting or ending a slide (`Steep`), and striking a
-    wall (velocity lost along a contact normal). A step up is not in
-    `CharacterMoveResult`; that needs the backend to report it.
-  - *Prediction replays the mover.* `Sweep` runs live (`Drive`, and
-    `StepScaledCharacterTick` for dilated characters) and again in
-    `PawnStateReplay`, which re-runs every unanswered tick after every snapshot.
-    Detection inside it would fire once per replay. So the step returns what it
-    detected and its caller decides: live callers forward it, the replay drops
-    it. Both components are restored from the snapshot before a replay, so
-    detection stays a function of agreed state. A landing that replay moves to
-    another tick is not presented again; one only replay finds is never
-    presented on the owner, whose own view never showed it.
-  - *The channel already exists.* Abilitykit's rule D-F says transient
-    notifications are a per-tick record a system pulls. `EffectApplicationLog`
-    (written as effects land, read by `EffectReactionSystem` in fixed logic,
-    cleared once a tick) and `ProjectileStops` are that shape. A per-tick
-    contact log written by the live callers needs no new event framework.
-  - *Gameplay and presentation are adapters, not sources.* Authored events
-    (`AuthoredEventDispatcher`) carry content rules, and responses run only on
-    the authority; cues carry what viewers see. Both would read the one log,
-    and the mover knows neither. This matches the deferred effect-application
-    event and remote reactions below.
-  - *Presentation needs a tick-to-frame bridge.* A per-tick log is cleared each
-    tick and a frame can run several, so a presentation consumer runs per tick:
-    it starts tick-timed effects, as `EffectReactionSystem` starts shakes, or it
-    appends a cue.
-  - *Cues are exactly-once only within bounds* (`AbilityPresentationSystem.cpp`).
-    A ring of `kAbilityCueLogCapacity` (8) loses entries on overrun, counted in
-    `Overwritten`. First sight presents only entries younger than
-    `kAbilityCueWindowTicks` (30). A predicted cue is matched to the authority's
-    by activation, op, tick, target and ordinal: a guess a tick off presents
-    twice, a refused guess has already been presented, and 16 guesses are
-    remembered. Abilities escape replay duplication because the ability pass is
-    not re-run in reconciliation (`AbilityPredictionJournal` restores guesses).
-    `AppendSourcedCue` has no predicted path; projectiles and lines do not
-    predict.
-  - *Remote machines cannot detect landings themselves.* A pawn they only
-    receive arrives without support or velocity (owner-only, see "Locomotion
-    facts for a pawn this machine only receives"). Either the authority sends
-    the landings a game chooses as cues, or that entry's decision sends support
-    to everyone, which still carries no fall speed.
-  - *Animation has its own channels.* A body's land-then-idle must stay on facts
-    (`Grounded` with an `edge` derivation) so a late joiner reconstructs it. A
-    cosmetic reaction rides a cue through `anim.present`. An authoritative one
-    is an Impulse request, which replicates and is observed once. The CTX
-    rifle's in-hand landing dip is a spring on vertical speed and needs no
-    occurrence at all.
-  - *Costs* (sizes measured against this build): `AbilityCueLog` 584 B and
-    `AbilityPresentationState` 624 B on every actor with `ActiveAbilities`,
-    `AbilityPredictedCues` 584 B on a predicting pawn. A landing cue adds no
-    memory where the log already is. A character without abilities would need
-    about 1.3 KB to carry cues, too much for a crowd. On the wire one new entry
-    sends three u64, three u32, a 48-bit point and a 24-bit normal, about 45
-    bytes per peer before compression; not measured. A per-tick log costs
-    nothing per entity.
-- **Recommendation:** `Sweep` returns contact changes (landed, with the velocity
-  lost, point, normal and surface; left the ground; slide began or ended; wall
-  struck) as a value. Live callers append them to a per-tick log; the replay
-  drops them. Games read the log and decide what a landing means: Loss
-  Function's movement noise reads it in place of its own tracking, a game's
-  thresholds pick which landings are hard and which cue to append, and the
-  sound, dust or view dip are cue presentations in data.
-- **Unresolved:**
-  - a landing's strength on a cue: `AbilityCueEntry` has no magnitude, and
-    adding one costs every cue; separate cues per severity keep the thresholds
-    in game data, which is preferred;
-  - the owner's own landing: presented at once from its live log, the
-    authority's cue must not present it again. Either the owner records it in
-    `AbilityPredictedCues` under the authority's occurrence identity (correct
-    only when the ticks agree), or the presenter skips replicated movement cues
-    for the entity it predicts;
-  - the cue log lives in `abilities/` and only on actors with abilities;
-  - a step up and a wall strike need the mover backend to report them.
-- **Trigger:** the first landing sound, fall damage, or a third landing tracker
-  in game code.
+- **What:** `FootfallSystem` notes steps and landings. Nothing notes leaving the ground, the start or end of a slide
+  (`Steep`), or striking a wall, and a step up is not even reported by the mover.
+- **Where:** `FootfallLog` (`engine/include/movement/FootfallLog.h`). The first two come from `SupportState` as a landing
+  does; a wall is velocity lost along a contact normal, which `CharacterMoverPool::Sweep` knows and does not keep.
+- **Trigger:** the first sound, animation or rule that needs one of them.
 
 ## Editor shell windows following their window's view
 
@@ -2411,18 +2333,13 @@ described in `docs/navigation/runtime.md`, "Agents".
   entity or a per-tick broadcast), presented once per machine under the same
   first-sight rule as ability cues.
 
-## Impact cues that know what was struck
+## What a character is made of, and what a wheel rolls on
 
-- **What:** a projectile's `impact_cue` is one cue whatever it strikes. The hit knows what was struck is made of
-  (`docs/physics/rigid-bodies.md`, "What it is made of"), but `AbilityCueEntry` carries no surface, so a cue's
-  presentation cannot play one sound on metal and another on wood. A character's body has no
-  surface at all, and what a character or a wheel stands on is told as an entity with no kind
-  (`CharacterSupportResult`, `CharacterMover.h`).
-- **Where:** `AbilityCueEntry` (`engine/include/abilities/AbilityCueLog.h`), which is replicated, so a field on it is a
-  wire change; `ProjectileSystem::Strike`, which appends the cue; the cue ports a presentation reads.
-- **Consumer:** impact sounds and particles by surface, stage 10 of `docs/plans/audio.md`.
-- **Trigger:** that stage. It decides how a landing's surface reaches a cue ("Movement occurrences"), and an impact's
-  should travel the same way.
+- **What:** a character's body has no surface, so an impact on one is presented by the row for any surface, the same for flesh
+  and armour. What a wheel stands on is told as an entity with no kind.
+- **Where:** `CharacterMoverPool`, which builds a character's body from `CharacterController`; the vehicle's wheel contacts.
+- **Consumer:** hit sounds that tell one enemy from another; tyre sounds by surface.
+- **Trigger:** the first of either.
 
 ## Authored contact reporting
 

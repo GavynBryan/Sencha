@@ -255,7 +255,7 @@
 16	engine/src/abilities/AbilityConditions.cpp	AbilityPass::EntityOf
 21	engine/src/abilities/AbilityConditions.cpp	AbilityPass::Evaluate
 37	engine/src/abilities/AbilityConditions.cpp	AbilityPass::Holds
-23	engine/src/abilities/AbilityConditions.cpp	AbilityPass::Number
+21	engine/src/abilities/AbilityConditions.cpp	AbilityPass::Number
 26	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckCondition
 28	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckOp
 22	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckValue
