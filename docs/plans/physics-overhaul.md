@@ -16,7 +16,7 @@ networking stop working around it. It covers eight stages:
 7. Vehicles on one machine.
 8. Driving over a network.
 
-Order of work: the cleanliness checks (section 2), then 2, 6 (6a to 6d), 7, 6e, 6f, 4, 8. Stages 2, 6 and 7, with the portal plan's own work, give the
+Order of work: the cleanliness checks (section 2), then 2, 6 (6a to 6d), 7, 6e, 6f, 6g, 4, 8. Stages 2, 6 and 7, with the portal plan's own work, give the
 single-player physics playground. Loss Function's multiplayer modes need 4 and 8. Stages 3
 and 5 fit anywhere after 2.
 
