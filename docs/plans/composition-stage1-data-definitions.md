@@ -239,7 +239,7 @@ its compiled value, so the function takes a source reader:
 
 | Caller | Reader |
 |---|---|
-| Runtime staging (worker thread) | Reads the source through `IAssetSource`, given a path→record snapshot published the way `AssetRegistry::PathsById` already is (`AssetRegistry.h:58-61,90`). Today the stage half has only the id→path snapshot, so the snapshot is new. |
+| Runtime staging (worker thread) | Reads the source through `IAssetSource`, given the catalog snapshot from `AssetRegistry::CatalogSnapshot`. |
 | Kyusu (owner thread) | `DataDocumentStore::CurrentRoot`: the open document's working copy, else the file (`DataDocumentStore.cpp:197-208`). A child therefore composes against its base's unsaved edits. This is already used across documents (`InputProfilePreview.cpp:55`). |
 | `DataResidentSync` (owner thread, pushing editor edits to the runtime) | The same editor reader, so the runtime value matches what the sheet shows. |
 
