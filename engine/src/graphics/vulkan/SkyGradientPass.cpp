@@ -23,15 +23,7 @@ void SkyGradientPass::Setup(const RendererServices& services)
     config.VertexSpirv = { kSkyGradientVertSpv, kSkyGradientVertSpvWordCount };
     config.FragmentSpirv = { kSkyGradientFragSpv, kSkyGradientFragSpvWordCount };
     config.PushConstantBytes = sizeof(SkyPushConstants);
-    if (!Pass.Setup(services, config))
-    {
-        if (services.Logging != nullptr)
-            services.Logging->GetLogger<SkyGradientPass>().Error(
-                "Sky gradient setup failed; the background falls back to the clear color");
-        return;
-    }
-
-    if (services.Swapchain != nullptr)
+    if (Pass.Setup(services, config) && services.Swapchain != nullptr)
         (void)Pass.EnsurePipeline(SceneScopeFormats(services).AttachmentFormats());
 }
 

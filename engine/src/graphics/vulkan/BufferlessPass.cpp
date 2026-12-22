@@ -2,12 +2,14 @@
 
 #include <volk.h>
 
+#include <core/logging/LoggingProvider.h>
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/ScissorOver.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
+#include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <shaders/kFullscreenVertSpv.h>
 
-#include <algorithm>
 #include <cassert>
 
 namespace
@@ -21,26 +23,20 @@ bool BufferlessPass::Setup(const RendererServices& services, const BufferlessPas
     Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
     Shaders = services.Shaders;
     Pipelines = services.Pipelines;
-    if (Device == VK_NULL_HANDLE || Shaders == nullptr || Pipelines == nullptr)
-        return false;
-
-    const std::span<const std::uint32_t> vertexSpirv = !Config.VertexSpirv.empty()
-        ? Config.VertexSpirv
-        : std::span<const std::uint32_t>(kFullscreenVertSpv, kFullscreenVertSpvWordCount);
-    VertexShader = Shaders->CreateModuleFromSpirv(vertexSpirv.data(), vertexSpirv.size(), Config.Name);
-    FragmentShader =
-        Shaders->CreateModuleFromSpirv(Config.FragmentSpirv.data(), Config.FragmentSpirv.size(), Config.Name);
-
-    VkPushConstantRange pushRange{};
-    pushRange.stageFlags = kPushStages;
-    pushRange.size = Config.PushConstantBytes;
-
-    VkPipelineLayoutCreateInfo layoutInfo{};
-    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layoutInfo.pushConstantRangeCount = 1;
-    layoutInfo.pPushConstantRanges = &pushRange;
-    if (vkCreatePipelineLayout(Device, &layoutInfo, nullptr, &Layout) != VK_SUCCESS)
-        Layout = VK_NULL_HANDLE;
+    if (Device != VK_NULL_HANDLE && Shaders != nullptr && Pipelines != nullptr && services.Descriptors != nullptr
+        && Config.PushConstantBytes > 0)
+    {
+        const std::span<const std::uint32_t> vertexSpirv = !Config.VertexSpirv.empty()
+            ? Config.VertexSpirv
+            : std::span<const std::uint32_t>(kFullscreenVertSpv, kFullscreenVertSpvWordCount);
+        VertexShader = Shaders->CreateModuleFromSpirv(vertexSpirv.data(), vertexSpirv.size(), Config.Name);
+        FragmentShader =
+            Shaders->CreateModuleFromSpirv(Config.FragmentSpirv.data(), Config.FragmentSpirv.size(), Config.Name);
+        if (VertexShader.IsValid() && FragmentShader.IsValid())
+            Layout = services.Descriptors->GetPipelineLayout({ { kPushStages, 0, Config.PushConstantBytes } });
+    }
+    if (Layout == VK_NULL_HANDLE && services.Logging != nullptr)
+        services.Logging->GetLogger<BufferlessPass>().Error("{}: setup failed; nothing will be drawn", Config.Name);
     return Layout != VK_NULL_HANDLE;
 }
 
@@ -51,17 +47,15 @@ void BufferlessPass::Teardown()
         Shaders->Destroy(VertexShader);
         Shaders->Destroy(FragmentShader);
     }
-    if (Device != VK_NULL_HANDLE && Layout != VK_NULL_HANDLE)
-        vkDestroyPipelineLayout(Device, Layout, nullptr);
     *this = BufferlessPass{};
 }
 
 bool BufferlessPass::EnsurePipeline(const AttachmentFormatKey& formats)
 {
-    if (Layout == VK_NULL_HANDLE || formats.Color == VK_FORMAT_UNDEFINED)
+    if (Layout == VK_NULL_HANDLE || formats.Color == VK_FORMAT_UNDEFINED || FailedFormats == formats)
         return false;
 
-    return Pipeline.Ensure(formats, [&](std::size_t) {
+    const bool built = Pipeline.Ensure(formats, [&](std::size_t) {
         GraphicsPipelineDesc desc{};
         desc.VertexShader = VertexShader;
         desc.FragmentShader = FragmentShader;
@@ -81,13 +75,17 @@ bool BufferlessPass::EnsurePipeline(const AttachmentFormatKey& formats)
                                           reinterpret_cast<std::uint64_t>(pipeline), Config.Name);
         return pipeline;
     });
+    if (!built)
+        FailedFormats = formats;
+    return built;
 }
 
 void BufferlessPass::Draw(const FrameContext& frame, const VkViewport& viewport, const VkRect2D& scissor,
                           std::span<const std::byte> push)
 {
     assert(push.size() == Config.PushConstantBytes);
-    if (scissor.extent.width == 0 || scissor.extent.height == 0 || !EnsurePipeline(frame.AttachmentFormats()))
+    if (push.size() != Config.PushConstantBytes || scissor.extent.width == 0 || scissor.extent.height == 0
+        || !EnsurePipeline(frame.AttachmentFormats()))
         return;
 
     vkCmdBindPipeline(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, Pipeline.Get(0));
@@ -104,16 +102,6 @@ void BufferlessPass::Draw(const FrameContext& frame, const Rect2d& region, std::
     if (width <= 1.0f || height <= 1.0f)
         return;
 
-    const auto left = static_cast<std::int32_t>(region.Min().X);
-    const auto top = static_cast<std::int32_t>(region.Min().Y);
-    const std::int32_t right =
-        std::min(static_cast<std::int32_t>(frame.TargetExtent.width), static_cast<std::int32_t>(region.Max().X));
-    const std::int32_t bottom =
-        std::min(static_cast<std::int32_t>(frame.TargetExtent.height), static_cast<std::int32_t>(region.Max().Y));
-
-    VkRect2D scissor{};
-    scissor.offset = { left, top };
-    scissor.extent = { static_cast<std::uint32_t>(std::max(right - left, 0)),
-                       static_cast<std::uint32_t>(std::max(bottom - top, 0)) };
-    Draw(frame, ViewportOver(static_cast<float>(left), static_cast<float>(top), width, height), scissor, push);
+    Draw(frame, ViewportOver(region.Min().X, region.Min().Y, width, height), ScissorOver(region, frame.TargetExtent),
+         push);
 }

@@ -3431,4 +3431,4 @@ longer takes `keep_newest`, and `line.stuck` and `line.stuck_point` are gone: a 
 The engine no longer links the Vulkan loader; it opens it when graphics start. `sencha::engine` hands out the Vulkan headers
 and `VK_NO_PROTOTYPES` instead of `Vulkan::Vulkan`, so a module that called a `vk*` function no longer compiles.
 `SENCHA_ENABLE_VULKAN` is gone. `ImmediatePipeline` keeps its interface over the new `ImmediateBytePipeline`;
-`graphics/vulkan/BufferlessPass.h` is new and `SkyGradientPass` holds one. No save, scene, wire or cooked format changes.
+`graphics/vulkan/BufferlessPass.h` and `graphics/vulkan/ScissorOver.h` are new and `SkyGradientPass` holds one. No save, scene, wire or cooked format changes.

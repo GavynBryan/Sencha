@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 struct BufferlessPassConfig
@@ -17,7 +18,7 @@ struct BufferlessPassConfig
     std::span<const std::uint32_t> VertexSpirv;
     std::span<const std::uint32_t> FragmentSpirv;
     std::uint32_t VertexCount = 3;
-    // The one input, seen by both shaders.
+    // The one input, seen by both shaders. Setup fails without one.
     std::uint32_t PushConstantBytes = 0;
     // Tests against the scope's depth attachment; depth is never written.
     bool DepthTest = false;
@@ -50,4 +51,6 @@ private:
     ShaderHandle FragmentShader;
     VkPipelineLayout Layout = VK_NULL_HANDLE;
     PipelineVariantSet<1, AttachmentFormatKey> Pipeline;
+    // Not tried again until the formats change.
+    std::optional<AttachmentFormatKey> FailedFormats;
 };

@@ -4,8 +4,9 @@
 
 #include <core/logging/LoggingProvider.h>
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/ScissorOver.h>
 #include <graphics/vulkan/VulkanBufferService.h>
-#include <graphics/vulkan/VulkanDeviceService.h>
+#include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanFormat.h>
 #include <math/Mat.h>
 #include <math/Vec.h>
@@ -31,26 +32,23 @@ void ImmediateBytePipeline::Setup(const RendererServices& services, ImmediatePip
     assert(config.InstanceExpansion == 0 || config.InstanceStride == 0);
     Config = std::move(config);
     VertexStride = vertexStride;
-    Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
     Shaders = services.Shaders;
     Pipelines = services.Pipelines;
     Scratch = services.Scratch;
     Buffers = services.Buffers;
     Log = services.Logging != nullptr ? &services.Logging->GetLogger<ImmediateBytePipeline>() : nullptr;
 
-    VertexShader = Shaders->CreateModuleFromSpirv(Config.VertexSpirv, Config.VertexWordCount, Config.VertexName);
-    FragmentShader =
-        Shaders->CreateModuleFromSpirv(Config.FragmentSpirv, Config.FragmentWordCount, Config.FragmentName);
-
-    VkPushConstantRange pushConstantRange{};
-    pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-    pushConstantRange.size = sizeof(ViewPushConstants);
-
-    VkPipelineLayoutCreateInfo layoutInfo{};
-    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layoutInfo.pushConstantRangeCount = 1;
-    layoutInfo.pPushConstantRanges = &pushConstantRange;
-    vkCreatePipelineLayout(Device, &layoutInfo, nullptr, &PipelineLayout);
+    if (Shaders != nullptr && Pipelines != nullptr && services.Descriptors != nullptr)
+    {
+        VertexShader = Shaders->CreateModuleFromSpirv(Config.VertexSpirv, Config.VertexWordCount, Config.VertexName);
+        FragmentShader =
+            Shaders->CreateModuleFromSpirv(Config.FragmentSpirv, Config.FragmentWordCount, Config.FragmentName);
+        if (VertexShader.IsValid() && FragmentShader.IsValid())
+            PipelineLayout = services.Descriptors->GetPipelineLayout(
+                { { VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(ViewPushConstants) } });
+    }
+    if (PipelineLayout == VK_NULL_HANDLE && Log != nullptr)
+        Log->Error("{}: setup failed; nothing will be drawn", Config.VertexName);
 }
 
 void ImmediateBytePipeline::Teardown()
@@ -60,15 +58,13 @@ void ImmediateBytePipeline::Teardown()
         Shaders->Destroy(VertexShader);
         Shaders->Destroy(FragmentShader);
     }
-    if (Device != VK_NULL_HANDLE && PipelineLayout != VK_NULL_HANDLE)
-        vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
     *this = ImmediateBytePipeline{};
 }
 
 void ImmediateBytePipeline::Submit(const FrameContext& frame, const Rect2d& region, const CameraRenderData& camera,
                                    std::span<const std::byte> vertices, bool onTop)
 {
-    if (vertices.empty())
+    if (PipelineLayout == VK_NULL_HANDLE || vertices.empty())
         return;
     const auto count = static_cast<std::uint32_t>(vertices.size() / VertexStride);
     if (Config.InstanceExpansion > 0)
@@ -130,9 +126,7 @@ void ImmediateBytePipeline::Record(const FrameContext& frame, const Rect2d& regi
     LoggedOverflow = false;
 
     const VkViewport viewport = ViewportOver(region.Min().X, region.Min().Y, width, height);
-    VkRect2D scissor{};
-    scissor.offset = { static_cast<std::int32_t>(region.Min().X), static_cast<std::int32_t>(region.Min().Y) };
-    scissor.extent = { static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height) };
+    const VkRect2D scissor = ScissorOver(region, frame.TargetExtent);
 
     const EyeRelativeView view = MakeEyeRelativeViewProjection(camera);
     const ViewPushConstants push{ view.Matrix, view.Eye, Vec2d{ width, height } };
@@ -150,8 +144,8 @@ void ImmediateBytePipeline::SetCullMode(VkCullModeFlags mode)
     if (mode == Config.CullMode)
         return;
     Config.CullMode = mode;
-    Pipeline = VK_NULL_HANDLE;
-    PipelineOnTop = VK_NULL_HANDLE;
+    DepthTested.Reset();
+    OnTop.Reset();
 }
 
 std::size_t ImmediateBytePipeline::MaxScratchVerticesPerSubmit() const
@@ -161,45 +155,35 @@ std::size_t ImmediateBytePipeline::MaxScratchVerticesPerSubmit() const
 
 VkPipeline ImmediateBytePipeline::EnsurePipeline(const FrameContext& frame, bool onTop)
 {
-    if (CachedColor != frame.TargetFormat || CachedDepth != frame.DepthFormat || CachedStencil != frame.StencilFormat)
-    {
-        Pipeline = VK_NULL_HANDLE;
-        PipelineOnTop = VK_NULL_HANDLE;
-        CachedColor = frame.TargetFormat;
-        CachedDepth = frame.DepthFormat;
-        CachedStencil = frame.StencilFormat;
-    }
-
-    VkPipeline& slot = onTop ? PipelineOnTop : Pipeline;
-    if (slot != VK_NULL_HANDLE)
-        return slot;
-
-    GraphicsPipelineDesc desc{};
-    desc.VertexShader = VertexShader;
-    desc.FragmentShader = FragmentShader;
-    desc.Layout = PipelineLayout;
-    desc.Topology = Config.Topology;
-    desc.VertexBindings = { { 0, VertexStride,
-                              Config.InstanceExpansion > 0 ? VK_VERTEX_INPUT_RATE_INSTANCE
-                                                           : VK_VERTEX_INPUT_RATE_VERTEX } };
-    if (Config.InstanceStride > 0)
-        desc.VertexBindings.push_back({ 1, Config.InstanceStride, VK_VERTEX_INPUT_RATE_INSTANCE });
-    desc.VertexAttributes = Config.Attributes;
-    desc.CullMode = Config.CullMode;
-    desc.DepthTest = !onTop;
-    desc.DepthWrite = Config.DepthWrite;
-    desc.DepthCompare = kNearestWins;
-    desc.DepthBiasEnable =
-        !onTop && (Config.DepthBiasConstantAwayFromEye != 0.0f || Config.DepthBiasSlopeAwayFromEye != 0.0f);
-    desc.DepthBiasConstantAwayFromEye = Config.DepthBiasConstantAwayFromEye;
-    desc.DepthBiasSlopeAwayFromEye = Config.DepthBiasSlopeAwayFromEye;
-    desc.ColorBlend = { Config.Blend };
-    if (Config.EncodeForTarget)
-        desc.FragmentSpecializationConstants = { ShaderSpecializationConstant{
-            .Id = 0, .Value = FormatNeedsShaderEncode(frame.TargetFormat) ? 1u : 0u } };
-    desc.ColorFormats = { frame.TargetFormat };
-    desc.DepthFormat = frame.DepthFormat;
-    desc.StencilFormat = frame.StencilFormat;
-    slot = Pipelines->GetGraphicsPipeline(desc);
-    return slot;
+    PipelineVariantSet<1, AttachmentFormatKey>& slot = onTop ? OnTop : DepthTested;
+    const bool ready = slot.Ensure(frame.AttachmentFormats(), [&](std::size_t) {
+        GraphicsPipelineDesc desc{};
+        desc.VertexShader = VertexShader;
+        desc.FragmentShader = FragmentShader;
+        desc.Layout = PipelineLayout;
+        desc.Topology = Config.Topology;
+        desc.VertexBindings = { { 0, VertexStride,
+                                  Config.InstanceExpansion > 0 ? VK_VERTEX_INPUT_RATE_INSTANCE
+                                                               : VK_VERTEX_INPUT_RATE_VERTEX } };
+        if (Config.InstanceStride > 0)
+            desc.VertexBindings.push_back({ 1, Config.InstanceStride, VK_VERTEX_INPUT_RATE_INSTANCE });
+        desc.VertexAttributes = Config.Attributes;
+        desc.CullMode = Config.CullMode;
+        desc.DepthTest = !onTop;
+        desc.DepthWrite = Config.DepthWrite;
+        desc.DepthCompare = kNearestWins;
+        desc.DepthBiasEnable =
+            !onTop && (Config.DepthBiasConstantAwayFromEye != 0.0f || Config.DepthBiasSlopeAwayFromEye != 0.0f);
+        desc.DepthBiasConstantAwayFromEye = Config.DepthBiasConstantAwayFromEye;
+        desc.DepthBiasSlopeAwayFromEye = Config.DepthBiasSlopeAwayFromEye;
+        desc.ColorBlend = { Config.Blend };
+        if (Config.EncodeForTarget)
+            desc.FragmentSpecializationConstants = { ShaderSpecializationConstant{
+                .Id = 0, .Value = FormatNeedsShaderEncode(frame.TargetFormat) ? 1u : 0u } };
+        desc.ColorFormats = { frame.TargetFormat };
+        desc.DepthFormat = frame.DepthFormat;
+        desc.StencilFormat = frame.StencilFormat;
+        return Pipelines->GetGraphicsPipeline(desc);
+    });
+    return ready ? slot.Get(0) : VK_NULL_HANDLE;
 }

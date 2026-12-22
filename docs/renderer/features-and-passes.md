@@ -559,8 +559,8 @@ buffers, no descriptor sets. The sky, the editor's grid and both editor backdrop
 each a `BufferlessPassConfig` and a push block over it. With no vertex shader of its own
 a pass gets the shared triangle that covers its viewport.
 
-It owns the pipeline layout, the format-keyed pipeline and, given a region of the target,
-the viewport and the scissor. A pass that samples a bindless image is a `FullscreenPass`
+It owns its shaders, the format-keyed pipeline and, given a region of the target, the
+viewport and the scissor. The pipeline layout is `VulkanDescriptorCache`'s. A pass that samples a bindless image is a `FullscreenPass`
 instead.
 
 ## `SkyGradientPass`

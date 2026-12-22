@@ -1041,9 +1041,8 @@ void Engine::RegisterSimulationFramePhases()
     });
 }
 
-// The phases that need a window, a swapchain, or a renderer. Compiled out
-// entirely without Vulkan, and never registered when this process has no
-// presentation services.
+// The phases that need a window, a swapchain, or a renderer. Never registered
+// when this process has no presentation services.
 void Engine::RegisterPresentationFramePhases(Game& game)
 {
     Engine& engine = *this;

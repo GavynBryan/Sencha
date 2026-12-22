@@ -37,7 +37,7 @@ Everything else follows from it:
 | Compression (`core/compression`) | `core`, zstd behind a firewall | engine core |
 | Importers, document and level cook, cook destinations (`sencha_cook`) | new library that links the engine | dev only |
 | Writing packages, blob ordering, groups (`PackageWriter`) | `sencha_cook` | dev only |
-| Which module, which mounts, application identity (`LaunchDescriptor`) | host runtime library | runtime |
+| Which module, which mounts, application identity (`LaunchDescriptor`) | the host function `app` and a shipped executable share | runtime |
 | Toolchain, suffixes, cook profile, package layout (`TargetDescriptor`) | data files in the SDK, read by the tool | dev only |
 | Mod identity, dependencies, order (`ModManifest`, `ModLoadOrder`) | `assets/mods` | runtime |
 | cook, build, package, stage, verify (`sencha` executable) | `tools/sencha` over `sencha_cook` | SDK tool |
@@ -391,7 +391,7 @@ what this ticket still owes is the library boundary, not a headless entry point.
 - **Guidance:** reads of one package happen from several task threads at once. Use
   positional reads with no shared cursor; do not add a mutex around a seek.
 
-### P10. Launch descriptor and host library
+### P10. Launch descriptor and the shared host function
 
 - **Establishes:** a host resolves its identity and mounts from a descriptor beside
   the executable.

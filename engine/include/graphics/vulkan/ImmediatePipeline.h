@@ -2,6 +2,7 @@
 
 #include <core/logging/Logger.h>
 #include <graphics/GpuFrameScratch.h>
+#include <graphics/vulkan/PipelineVariantSet.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
@@ -83,15 +84,12 @@ private:
     GpuFrameScratch* Scratch = nullptr;
     Logger* Log = nullptr;
     bool LoggedOverflow = false;
-    VkDevice Device = VK_NULL_HANDLE;
     ShaderHandle VertexShader;
     ShaderHandle FragmentShader;
     VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
-    VkPipeline Pipeline = VK_NULL_HANDLE;       // depth-tested
-    VkPipeline PipelineOnTop = VK_NULL_HANDLE;  // depth-test disabled
-    VkFormat CachedColor = VK_FORMAT_UNDEFINED;
-    VkFormat CachedDepth = VK_FORMAT_UNDEFINED;
-    VkFormat CachedStencil = VK_FORMAT_UNDEFINED;
+    // Two sets, so a host that never draws on top never compiles for it.
+    PipelineVariantSet<1, AttachmentFormatKey> DepthTested;
+    PipelineVariantSet<1, AttachmentFormatKey> OnTop;
 };
 
 template <typename TVertex>
