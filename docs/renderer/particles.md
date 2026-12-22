@@ -299,7 +299,7 @@ strip and places them by the record's quad shape (Facing, above). It reads the v
 the camera's right and up. Binding 1 reads the same instance stream one record on (four of
 its fields), so a ribbon joint reaches the joint after it; the upload carries one
 zeroed record past the stream for the last record to read, which nothing draws,
-since every strip's last joint ends it. The pipeline layout is the frame set and the bindless set at index 1. `ImmediatePipeline` was not extended:
+since every strip's last joint ends it. Its shaders and pipeline layout, the frame set and the bindless set at index 1, are a `ShaderPairPipeline`'s. `ImmediatePipeline` was not extended:
 it has no descriptor sets, pushes only a view, and charges a fixed
 scratch tag, so a bindless variant would have been a second pipeline shape
 inside it.

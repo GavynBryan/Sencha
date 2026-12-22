@@ -3543,3 +3543,14 @@ in place of `PathsById()`. `core/assets/AssetRecord.h`, `core/assets/AssetCatalo
 `AssetRegistry::NoteContentChanged`, `AssetSystem::StageAsync` and `AssetSystem::RecordToRestage` are new.
 `DataDefinitionContext::Current` is `Catalog`; `DataAssetLoader` loses `ParsedSourcesHeld` and `ParsedSourceCapacity`.
 No save, scene, wire or cooked format changes.
+
+## v176
+
+A pass that draws through one vertex and fragment shader sets them up in one place.
+`graphics/vulkan/ShaderPairPipeline.h` is new: the shader pair, the cached pipeline layout over one push block,
+and `Build`, which makes a pipeline from a pass's state and attachment formats. `BufferlessPass`, `ParticlePass`,
+`ParticleMeshPass`, `LinkedViewSurfacePass`, `UiDrawPass` and `ImmediateBytePipeline` hold one in place of their own
+shader, layout and service members. `ImmediatePipelineConfig` names its shaders with one `Name` and takes them as spans,
+losing `VertexWordCount`, `VertexName`, `FragmentWordCount` and `FragmentName`. `UiDrawPass` keys its pipelines by
+`AttachmentFormatKey`, and `ImmediateBytePipeline` holds the names of its two pipelines. No save, scene, wire or
+cooked format changes.

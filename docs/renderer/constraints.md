@@ -26,7 +26,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | View UBO size | 7680 bytes | `sizeof(MeshViewUniforms)`, asserted | |
 | Push constant size | 116 bytes | `sizeof(MeshPushConstants)`, asserted | |
 | Post effect push constants | 120 bytes | `sizeof(PostEffectPush)`, asserted under the guaranteed 128 | `post_effect.glsli` |
-| Any push constant block | 128 bytes, Vulkan's guaranteed `maxPushConstantsSize`, and all that many AMD and Intel devices offer | `kGuaranteedPushConstantBytes` (`graphics/vulkan/PushConstantLimit.h`). `BufferlessPass` and `FullscreenPass` refuse a larger block at `Setup`, log an error and draw nothing; a pass that builds its own layout asserts its block against it | every `layout(push_constant)` block |
+| Any push constant block | 128 bytes, Vulkan's guaranteed `maxPushConstantsSize`, and all that many AMD and Intel devices offer | `kGuaranteedPushConstantBytes` (`graphics/vulkan/PushConstantLimit.h`). `ShaderPairPipeline` (under `BufferlessPass`, both particle passes, `LinkedViewSurfacePass`, `UiDrawPass` and `ImmediatePipeline`) and `FullscreenPass` refuse a larger block at `Setup`, log an error and draw nothing; a pass that builds its own layout asserts its block against it | every `layout(push_constant)` block |
 | Editor grid push constants | 128 bytes | `sizeof(GridPushConstants)`, asserted | `grid_push.glsli` |
 | Fixed shadow memory | 20 MiB (8 atlas + 12 cubes) | derived | |
 | Particle instance record | 32 bytes | `sizeof(ParticleRenderInstance)`, asserted | `particle_billboard.vert.glsl` inputs |

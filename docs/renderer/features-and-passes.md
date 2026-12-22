@@ -556,6 +556,34 @@ whose behavior sets the clip's speed, start and loop. The `skinned_pose`
 reference is the gate for this path: a rig holding a bend at 0.5s must draw the
 pixels the clip player it replaced drew.
 
+## `ShaderPairPipeline`
+
+`engine/src/graphics/vulkan/ShaderPairPipeline.cpp`. What a pass that draws through one
+vertex and fragment shader shares: the two shader modules, the pipeline layout over its one
+push constant block, and building a pipeline from the pass's state for the attachment
+formats it records into. The layout is `VulkanDescriptorCache`'s, so it has the frame set at
+0 and the bindless set at 1 whether or not the shaders read them. A pass describes itself as
+data: a `ShaderPairPipelineConfig` (shaders, push size and stages, name) and a
+`GraphicsPipelineDesc` holding only its state: vertex input, topology, cull and front face,
+depth, blend, stencil. `Build` fills in the shaders, the layout and the formats, and names the
+pipeline. The pass keeps the pipelines it builds, in a `PipelineVariantSet` keyed by
+`AttachmentFormatKey`, since it alone knows how many variants it has and when each is built.
+`EnsureVariants` is the guarded fill of one such set. `Teardown` destroys the two modules; the
+layout belongs to the descriptor cache and is never destroyed by a pass.
+
+`BufferlessPass`, `ParticlePass`, `ParticleMeshPass`, `LinkedViewSurfacePass`, `UiDrawPass`
+and `ImmediateBytePipeline` are built on it. `FullscreenPass` is not: it shares one vertex
+shader among many fragment shaders and puts the bindless set at 0. `MeshForwardPass` and
+`ShadowDepthPass` build families of shaders and layouts of their own.
+
+`Setup` refuses a push block over `kGuaranteedPushConstantBytes` (128, the most Vulkan promises
+on every device), or an empty one. On any failure it logs one error, naming the pass and the
+cause (a missing service, the push block, a shader module, the layout), to the logger its pass
+hands it, and destroys whatever it had made: the pair holds nothing and `Build` returns no
+pipeline. Setting up a pair again tears it down first. `Push` refuses a block of another size
+than the one declared, logging the first.
+`FullscreenPass::Setup` refuses a large block the same way.
+
 ## `BufferlessPass`
 
 `engine/src/graphics/vulkan/BufferlessPass.cpp`. Draws a fixed number of vertices that a
@@ -564,12 +592,10 @@ buffers, no descriptor sets. The sky, the editor's grid and both editor backdrop
 each a `BufferlessPassConfig` and a push block over it. With no vertex shader of its own
 a pass gets the shared triangle that covers its viewport.
 
-It owns its shaders, the format-keyed pipeline and, given a region of the target, the
-viewport and the scissor. The pipeline layout is `VulkanDescriptorCache`'s. A pass that samples a bindless image is a `FullscreenPass`
+It is a `ShaderPairPipeline` with no vertex input and no culling, depth tested or not and
+never written, and its one pipeline per attachment formats. Given a region of the target, it
+sets the viewport and the scissor. A pass that samples a bindless image is a `FullscreenPass`
 instead.
-
-`Setup` refuses a push block over `kGuaranteedPushConstantBytes` (128, the most Vulkan promises
-on every device), logs an error and leaves the pass inert; `FullscreenPass::Setup` does the same.
 
 ## `SkyGradientPass`
 

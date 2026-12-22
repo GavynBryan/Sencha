@@ -8,9 +8,7 @@
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/VulkanBufferService.h>
-#include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
-#include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <render/EyeRelativeViewProjection.h>
 #include <render/RenderLight.h>
@@ -32,91 +30,61 @@ static_assert(offsetof(ParticleMeshInstance, Rotation) == 16);
 static_assert(offsetof(ParticleMeshInstance, Color) == 24);
 static_assert(offsetof(ParticleMeshInstance, EmissiveTexture) == 28);
 
+namespace
+{
+GraphicsPipelineDesc MeshParticlePipelineState()
+{
+    GraphicsPipelineDesc state{};
+    state.VertexBindings = { { 0, sizeof(StaticMeshVertex), VK_VERTEX_INPUT_RATE_VERTEX },
+                             { 1, sizeof(ParticleMeshInstance), VK_VERTEX_INPUT_RATE_INSTANCE } };
+    state.VertexAttributes = {
+        { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(StaticMeshVertex, Position) },
+        { 1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(StaticMeshVertex, Normal) },
+        { 2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(StaticMeshVertex, Uv0) },
+        { 3, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 0 },
+        { 4, 1, VK_FORMAT_R32G32_UINT, offsetof(ParticleMeshInstance, Rotation) },
+        { 5, 1, VK_FORMAT_R8G8B8A8_UNORM, offsetof(ParticleMeshInstance, Color) },
+        { 6, 1, VK_FORMAT_R32_UINT, offsetof(ParticleMeshInstance, EmissiveTexture) },
+    };
+    state.FrontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    state.CullMode = VK_CULL_MODE_BACK_BIT;
+    state.DepthTest = true;
+    state.DepthWrite = true;
+    state.DepthCompare = kNearestWins;
+    state.ColorBlend = { ColorBlendAttachmentDesc{} };
+    return state;
+}
+}
+
 void ParticleMeshPass::Setup(const RendererServices& services)
 {
-    Pipelines = services.Pipelines;
-    Shaders = services.Shaders;
     Descriptors = services.Descriptors;
     Buffers = services.Buffers;
     Scratch = services.Scratch;
     Health = services.Health;
-    Log = services.Logging != nullptr ? &services.Logging->GetLogger<ParticleMeshPass>() : nullptr;
-    Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
-    if (Device == VK_NULL_HANDLE || Shaders == nullptr || Descriptors == nullptr || Buffers == nullptr
-        || Scratch == nullptr)
+    Logger* log = services.Logging != nullptr ? &services.Logging->GetLogger<ParticleMeshPass>() : nullptr;
+    if (Buffers == nullptr || Scratch == nullptr)
     {
-        if (Log != nullptr)
-            Log->Error("Particle mesh pass setup skipped: a backend service is missing; no mesh particles will draw");
+        if (log != nullptr)
+            log->Error("Particle mesh pass setup skipped: no {} service; no mesh particles will draw",
+                       Buffers == nullptr ? "buffer" : "frame scratch");
         return;
     }
 
-    VertexShader =
-        Shaders->CreateModuleFromSpirv(kParticleMeshVertSpv, kParticleMeshVertSpvWordCount, "Particle mesh vertex");
-    FragmentShader =
-        Shaders->CreateModuleFromSpirv(kParticleMeshFragSpv, kParticleMeshFragSpvWordCount, "Particle mesh fragment");
-
-    VkPushConstantRange push{};
-    push.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    push.offset = 0;
-    push.size = sizeof(ParticleMeshPushConstants);
-    // Set 0 is never read; it is declared so the bindless array keeps its index.
-    const VkDescriptorSetLayout setLayouts[] = { Descriptors->GetFrameSetLayout(), Descriptors->GetBindlessSetLayout() };
-    VkPipelineLayoutCreateInfo layoutInfo{};
-    layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layoutInfo.setLayoutCount = 2;
-    layoutInfo.pSetLayouts = setLayouts;
-    layoutInfo.pushConstantRangeCount = 1;
-    layoutInfo.pPushConstantRanges = &push;
-    if (vkCreatePipelineLayout(Device, &layoutInfo, nullptr, &PipelineLayout) != VK_SUCCESS)
-    {
-        PipelineLayout = VK_NULL_HANDLE;
-        if (Log != nullptr)
-            Log->Error("Particle mesh pipeline layout creation failed; no mesh particles will draw");
-        return;
-    }
-
-    if (services.Swapchain != nullptr)
+    const ShaderPairPipelineConfig shaderPair{
+        .Name = "Particles/Mesh",
+        .VertexSpirv = kParticleMeshVertSpv,
+        .FragmentSpirv = kParticleMeshFragSpv,
+        .PushConstantBytes = sizeof(ParticleMeshPushConstants),
+    };
+    if (ShaderPair.Setup(services, shaderPair, log) && services.Swapchain != nullptr)
         (void)EnsurePipeline(SceneScopeFormats(services));
 }
 
 bool ParticleMeshPass::EnsurePipeline(const FrameContext& frame)
 {
-    if (PipelineLayout == VK_NULL_HANDLE || frame.TargetFormat == VK_FORMAT_UNDEFINED
-        || frame.DepthFormat == VK_FORMAT_UNDEFINED)
-        return false;
-
-    return Pipeline.Ensure(frame.AttachmentFormats(), [&](std::size_t) {
-        GraphicsPipelineDesc desc{};
-        desc.VertexShader = VertexShader;
-        desc.FragmentShader = FragmentShader;
-        desc.Layout = PipelineLayout;
-        desc.VertexBindings = { { 0, sizeof(StaticMeshVertex), VK_VERTEX_INPUT_RATE_VERTEX },
-                                { 1, sizeof(ParticleMeshInstance), VK_VERTEX_INPUT_RATE_INSTANCE } };
-        desc.VertexAttributes = {
-            { 0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(StaticMeshVertex, Position) },
-            { 1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(StaticMeshVertex, Normal) },
-            { 2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(StaticMeshVertex, Uv0) },
-            { 3, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 0 },
-            { 4, 1, VK_FORMAT_R32G32_UINT, offsetof(ParticleMeshInstance, Rotation) },
-            { 5, 1, VK_FORMAT_R8G8B8A8_UNORM, offsetof(ParticleMeshInstance, Color) },
-            { 6, 1, VK_FORMAT_R32_UINT, offsetof(ParticleMeshInstance, EmissiveTexture) },
-        };
-        desc.FrontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-        desc.CullMode = VK_CULL_MODE_BACK_BIT;
-        desc.DepthTest = true;
-        desc.DepthWrite = true;
-        desc.DepthCompare = kNearestWins;
-        desc.ColorBlend = { ColorBlendAttachmentDesc{} };
-        desc.ColorFormats = { frame.TargetFormat };
-        desc.DepthFormat = frame.DepthFormat;
-        desc.StencilFormat = frame.StencilFormat;
-
-        const VkPipeline pipeline = Pipelines->GetGraphicsPipeline(desc);
-        if (pipeline != VK_NULL_HANDLE)
-            VulkanDebugLabels::NameObject(Device, VK_OBJECT_TYPE_PIPELINE, reinterpret_cast<std::uint64_t>(pipeline),
-                                          "Particles/Mesh");
-        return pipeline;
-    });
+    return ShaderPair.EnsureVariants(Pipeline, frame.AttachmentFormats(),
+                                     [](std::size_t) { return MeshParticlePipelineState(); });
 }
 
 ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const CameraRenderData& camera,
@@ -158,9 +126,9 @@ ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const C
     const VkDescriptorSet bindless = Descriptors->GetBindlessSet();
     vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
-    vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, PipelineLayout, 1, 1, &bindless, 0, nullptr);
-    vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                       sizeof(push), &push);
+    vkCmdBindDescriptorSets(frame.Cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, ShaderPair.GetLayout(), 1, 1, &bindless, 0,
+                            nullptr);
+    ShaderPair.Push(frame.Cmd, push);
     // Binding 1 is the instance stream; the submitter binds each mesh at binding 0.
     vkCmdBindVertexBuffers(frame.Cmd, 1, 1, &instances, &offset);
     Submitter.Invalidate();
@@ -186,16 +154,6 @@ ParticleMeshDrawResult ParticleMeshPass::Draw(const FrameContext& frame, const C
 
 void ParticleMeshPass::Teardown()
 {
-    if (Shaders != nullptr)
-    {
-        Shaders->Destroy(VertexShader);
-        Shaders->Destroy(FragmentShader);
-    }
-    VertexShader = {};
-    FragmentShader = {};
     Pipeline.Reset();
-    if (PipelineLayout != VK_NULL_HANDLE && Device != VK_NULL_HANDLE)
-        vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
-    PipelineLayout = VK_NULL_HANDLE;
-    Device = VK_NULL_HANDLE;
+    ShaderPair.Teardown();
 }
