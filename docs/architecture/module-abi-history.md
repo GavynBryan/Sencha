@@ -3533,3 +3533,9 @@ which `VolumeRow` makes. `BusSlider` and `EngineConsoleBuiltins::BusVolumeCVar` 
 new `BusChange`; `AudioBus` gains `ChangeGain` and `ChangeLowPassHz`; `AudioSourceRuntime` gains `Mix`; `SoundPlayer` gains
 `AppendMixStates`. `AudioOperations` provides the new lease `audio.mix`. `SoundDefinition`, `AudioBus`, `AudioSourceRuntime`,
 `AudioSystem`, `SoundPlayer`, `AudioOperations` and `RuntimeContent` change size. No save, scene, wire or cooked format changes.
+
+## v175
+
+**Water can sound like water.** `FluidVolume` gains `SubmergedMix` (`submerged_mix`), a `mix.state`, and owns its reference to it
+as other components do. The field may be left out, so scenes already written read unchanged. No save, wire or
+cooked format changes.

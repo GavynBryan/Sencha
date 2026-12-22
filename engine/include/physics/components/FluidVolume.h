@@ -1,9 +1,12 @@
 #pragma once
 
+#include <assets/data/DataAssetHandle.h>
 #include <core/metadata/EditorVisual.h>
 #include <ecs/ComponentAnnotations.h>
+#include <ecs/ComponentTraits.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
+#include <world/ComponentAssetOwnership.h>
 
 // A sensor whose inside is fluid up to a level surface, the top of its collider
 // (docs/physics/fluid-volumes.md).
@@ -59,11 +62,23 @@ FluidVolume
     SENCHA_OPTIONAL
     SENCHA_TOOLTIP("A cue presented where something goes through its surface hard enough to throw it up.")
     GameplayTagId SplashCue{};
+
+    SENCHA_FIELD("submerged_mix")
+    SENCHA_DATA_ASSET("mix.state")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("The mix state in force while the listener is inside it. One that muffles the world is what "
+                   "makes it sound like water. With none, it sounds dry.")
+    DataAssetHandle SubmergedMix{};
 };
 
 #if !defined(SENCHA_CODEGEN)
 #  include <physics/components/FluidVolume.sencha.h>
 #endif
+
+template <>
+struct ComponentTraits<FluidVolume> : SchemaAssetOwnership<FluidVolume>
+{
+};
 
 template <>
 struct ComponentEditorVisual<FluidVolume>

@@ -1,6 +1,7 @@
 #include <app/FluidViewSystem.h>
 
 #include <app/GameContexts.h>
+#include <audio/MixStateHolds.h>
 #include <camera/PresentedFrame.h>
 #include <core/console/CVarRead.h>
 #include <ecs/World.h>
@@ -56,8 +57,14 @@ void FluidViewSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     const std::optional<FluidSample> at = QueryFluidAt(world, PhysicsQueries(*Physics), eye.Position);
     const FluidVolume* fluid = at ? std::as_const(world).TryGet<FluidVolume>(at->Volume) : nullptr;
     Follow(eye.Position, fluid, seconds);
+    // Not when there is no view: the last listener stands then, so what it is in does too.
+    ReleaseMixStatesOf(world, Writer);
     if (fluid != nullptr)
+    {
         ShowSubmerged(world, eye, *at, *fluid, seconds);
+        if (fluid->SubmergedMix.IsValid())
+            HoldMixState(world, fluid->SubmergedMix, { .Writer = Writer, .Holder = { .Entity = at->Volume } });
+    }
     ShowFilm(world, seconds);
 }
 

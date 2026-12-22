@@ -5,6 +5,7 @@
 
 #include <app/FluidViewSystem.h>
 #include <app/GameContexts.h>
+#include <audio/MixStateHolds.h>
 #include <camera/CameraClearance.h>
 #include <camera/CameraEffects.h>
 #include <camera/CameraShake.h>
@@ -31,6 +32,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace
 {
@@ -92,6 +94,9 @@ struct Pool
     float DrawnHeight(float height) { return DrawnHeight(Vec3d(0.0f, height, 0.0f), Vec3d(0.0f, height, 0.0f)); }
 };
 
+// What the volume names is passed on and not looked at, so nothing has to be loaded.
+constexpr DataAssetHandle kAnyMix{ .Index = 1, .Generation = 1 };
+
 // The system over one pool, and what it holds for a frame drawn from a given eye.
 struct Views
 {
@@ -123,6 +128,13 @@ struct Views
         ExtractPostEffects(Water.Entities, Water.Camera, Effects, 0.0f, shown);
         const auto found = std::ranges::find(shown.Entries, Effects.Find(effect), &PostEffectFrameEntry::Effect);
         return found != shown.Entries.end() ? std::optional(*found) : std::nullopt;
+    }
+
+    [[nodiscard]] std::vector<DataAssetHandle> HeldMixes() const
+    {
+        std::vector<DataAssetHandle> held;
+        AppendHeldMixStates(Water.Entities, held);
+        return held;
     }
 
     [[nodiscard]] PresentedFrame DrawnFrom(const Transform3f& eye) const
@@ -315,4 +327,35 @@ TEST(FluidView, ReducedFlashingStillsTheSway)
     EXPECT_EQ(under->Params[8], 0.0f);
     (void)views.Show(views.DrawnFrom(Pool::At(Vec3d(0.0f, 0.5f, 0.0f))), 0.1);
     EXPECT_EQ(views.Held(kFluidFilmEffectName)->Params[3], 0.0f);
+}
+
+TEST(FluidView, HoldsTheVolumesMixWhileTheEyeIsUnder)
+{
+    Views views;
+    const PresentedFrame under = views.DrawnFrom(Pool::At(Vec3d(0.0f, -1.0f, 0.0f)));
+    const PresentedFrame over = views.DrawnFrom(Pool::At(Vec3d(0.0f, 0.5f, 0.0f)));
+    (void)views.Show(under);
+    EXPECT_TRUE(views.HeldMixes().empty()) << "a volume that names none sounds dry";
+
+    views.Water.Entities.TryGet<FluidVolume>(views.Water.Fluid)->SubmergedMix = kAnyMix;
+    (void)views.Show(over);
+    EXPECT_TRUE(views.HeldMixes().empty());
+    (void)views.Show(under);
+    (void)views.Show(under);
+    EXPECT_EQ(views.HeldMixes(), std::vector{ kAnyMix });
+    (void)views.Show(PresentedFrame{});
+    EXPECT_EQ(views.HeldMixes(), std::vector{ kAnyMix }) << "a minimised window has not left the water";
+    (void)views.Show(over);
+    EXPECT_TRUE(views.HeldMixes().empty());
+}
+
+TEST(FluidView, AVolumeThatGoesTakesItsMixWithItEvenWithNoView)
+{
+    Views views;
+    views.Water.Entities.TryGet<FluidVolume>(views.Water.Fluid)->SubmergedMix = kAnyMix;
+    (void)views.Show(views.DrawnFrom(Pool::At(Vec3d(0.0f, -1.0f, 0.0f))));
+    ASSERT_EQ(views.HeldMixes().size(), 1u);
+    views.Water.Entities.DestroyEntity(views.Water.Fluid);
+    SweepMixStateHolders(views.Water.Entities);
+    EXPECT_TRUE(views.HeldMixes().empty());
 }

@@ -124,6 +124,29 @@ seconds as the eye goes under, and for 0.45 seconds either way the
 [film effect](../renderer/post-effects.md#the-fluid-film-effect) runs off the view in the fluid's colour. An
 eye that moves more than 2 metres in a frame was put where it is, and sees neither.
 
+## What it does to sound
+
+`submerged_mix` names a [mix state](../audio/mix-states.md), in force while that same eye is inside the volume: it is where
+the listener is. The volume keeps it loaded. A volume without one sounds dry. For water, muffle whatever is in the
+world and leave the menus alone:
+
+```json
+{
+  "type": "mix.state",
+  "version": 1,
+  "data": {
+    "changes": [ { "bus": "World", "gain": 0.8, "low_pass": 800 } ],
+    "fade_in": 0.1,
+    "fade_out": 0.3
+  }
+}
+```
+
+It fades as the state says, whether the eye went through the surface or was put under it. While no view is
+drawn it stays as it was.
+
+## Which side of the surface a view is on
+
 A view is wholly above the surface or wholly under it. The game's camera policy calls
 `KeepEyeClearOfFluid`, which holds the presented eye off the surface
 ([camera.md](../gameplay/camera.md#holding-the-eye-off-a-surface)). A fixed camera is left where the

@@ -17,7 +17,7 @@ struct FluidVolume;
 struct PresentationUpdateContext;
 
 // Shows the fluid the presented eye is in as "sencha.submerged", and one it has just gone into or
-// come out of as a "sencha.fluid_film" running off the view. docs/physics/fluid-volumes.md.
+// come out of as a "sencha.fluid_film" running off the view. Holds the mix state it sounds like. docs/physics/fluid-volumes.md.
 class FluidViewSystem
 {
 public:
