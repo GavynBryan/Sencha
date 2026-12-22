@@ -50,7 +50,7 @@ PresentedView PresentCameraView(const World& world,
     // Presented effects scale the camera's own field of view, never replace it,
     // and move the view rather than the camera.
     const CameraRightingState* righting = world.TryGetResource<CameraRightingState>();
-    const ViewLean lean = righting != nullptr ? righting->LeanFor(camera) : ViewLean{};
+    const PoseLean lean = righting != nullptr ? righting->LeanFor(camera) : PoseLean{};
     CameraViewOffset offset;
     if (const CameraShakeState* shake = world.TryGetResource<CameraShakeState>())
         offset += shake->OffsetFor(camera);
