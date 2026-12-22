@@ -29,16 +29,16 @@ struct AssetRecord
     std::string Path{};
     std::shared_ptr<const IAssetContent> Content{};
 
-    // Stable identity (docs/assets/pipeline.md, Decision A). Registered with the
-    // id the asset states; held with the one it goes by, which an earlier mount
-    // at the same path decides. Ids never participate in equivalence checks.
+    // Stable identity (docs/assets/pipeline.md, Decision A). Whoever registers the
+    // record sets the id the asset states; the registry replaces it with an earlier
+    // mount's at the same path. Ids never participate in equivalence checks.
     AssetId Id{};
-    // The registry's: what Id was registered as.
+    // Set by the registry: what Id was before it replaced it.
     AssetId StatedId{};
 
     uint64_t ContentHash = 0;
     uint32_t Version = 1;
-    // The registry's: how often Content has been noted to read differently.
+    // Set by the registry: how often Content has been noted to read differently.
     std::uint32_t ContentRevision = 0;
 
     ContentMountId Mount = kNoMount;

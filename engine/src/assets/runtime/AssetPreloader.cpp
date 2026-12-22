@@ -298,7 +298,7 @@ void AssetPreloader::OnDependencyFinished(const std::string& parentPath,
     if (pending.PendingDependencies != 0)
         return;
 
-    if (const AssetRecord* changed = Assets.ChangedSinceStaged(pending.Staging))
+    if (const AssetRecord* changed = Assets.RecordToRestage(pending.Staging))
     {
         PendingCommits.erase(it);
         DependencyEdges.erase(parentPath);

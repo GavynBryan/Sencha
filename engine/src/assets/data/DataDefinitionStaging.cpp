@@ -90,6 +90,7 @@ namespace
                     composedIncludes.push_back(std::move(*composed));
             if (!staging.Ok())
             {
+                // Every one it tried, so that mending any of them stages this again.
                 staging.Sources = Attempted;
                 return staging;
             }

@@ -63,7 +63,7 @@ public:
     // for after a change; until the next change, the same one again.
     [[nodiscard]] std::shared_ptr<const AssetCatalog> CatalogSnapshot() const;
     // For whoever sees an asset's bytes change: a stage that read them before is
-    // then known to be out of date (AssetSystem::ChangedSinceStaged).
+    // then known to be out of date (AssetSystem::RecordToRestage).
     void NoteContentChanged(std::string_view path);
     // `ref` as the registry knows its asset now: the asset's path when its id
     // is known, else its id when its path is, and its type when the reference

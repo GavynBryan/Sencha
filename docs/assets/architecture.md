@@ -133,7 +133,7 @@ two schedulings.
 An asset still loading is not resident, so a hot reload has nothing to swap, and
 the load would commit what it read before the edit. `AssetSystem::StageAsync`,
 which submits every preload and reload, therefore checks at the drain:
-`ChangedSinceStaged` compares what the staging's own record and each of its
+`RecordToRestage` compares what the staging's own record and each of its
 `Sources` named when it was asked for with what the registry names now. A
 different file, a file that moved, a source registered since, or an edit the hot
 reloader noted (`AssetRegistry::NoteContentChanged`) stages it again. The

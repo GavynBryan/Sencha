@@ -79,7 +79,7 @@ AssetLease AssetSystem::LoadLease(std::string_view path, AssetType type)
         return {};
     }
 
-    // By where it was, too: a document read before a move names it there.
+    // Finds a moved asset by its old path too: a document read before the move names that.
     const AssetRecord* record = Registry.Find(AssetRef{ .Path = std::string(path) });
     if (record == nullptr)
     {
@@ -194,14 +194,14 @@ void AssetSystem::StageAsync(const AssetRecord& record, AsyncTaskQueue& tasks,
             return staged;
         },
         [this, &tasks, commit = std::move(commit)](AssetStaging staged) {
-            if (const AssetRecord* changed = ChangedSinceStaged(staged))
+            if (const AssetRecord* changed = RecordToRestage(staged))
                 StageAsync(*changed, tasks, commit);
             else
                 commit(std::move(staged));
         });
 }
 
-const AssetRecord* AssetSystem::ChangedSinceStaged(const AssetStaging& staged) const
+const AssetRecord* AssetSystem::RecordToRestage(const AssetStaging& staged) const
 {
     const AssetRecord* record = Registry.FindByPath(staged.Record.Path);
     if (staged.Catalog == nullptr || record == nullptr)
@@ -325,7 +325,7 @@ const AssetRecord* AssetSystem::Resolve(std::string_view path, AssetType expecte
 {
     if (path.empty())
         return nullptr;
-    // By where it was, too: a document read before a move names it there.
+    // Finds a moved asset by its old path too: a document read before the move names that.
     const AssetRecord* record = Registry.Find(AssetRef{ .Path = std::string(path) });
     return record != nullptr && record->Type == expectedType ? record : nullptr;
 }

@@ -97,9 +97,10 @@ public:
     // drain, staged again first if what it was read from changed meanwhile.
     // Owner thread; the kind has a loader.
     void StageAsync(const AssetRecord& record, AsyncTaskQueue& tasks, std::function<void(AssetStaging)> commit);
-    // The record to stage again when `staged`, or a source of it, was read from
-    // what the registry no longer has; null when it may commit.
-    [[nodiscard]] const AssetRecord* ChangedSinceStaged(const AssetStaging& staged) const;
+    // The record to stage again when it, or a source of it, no longer reads as it
+    // did for `staged`. Null when `staged` may commit: nothing changed, or the asset
+    // is no longer registered and there is nothing newer to read.
+    [[nodiscard]] const AssetRecord* RecordToRestage(const AssetStaging& staged) const;
 
     // Every asset there is now, for a stage on any thread. Owner thread.
     [[nodiscard]] std::shared_ptr<const AssetCatalog> CatalogSnapshot() const { return Registry.CatalogSnapshot(); }

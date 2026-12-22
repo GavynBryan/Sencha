@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <utility>
 
-// A source read and parsed, or why it was not.
+// A source read and parsed, or why it was not. Owns the root a DataSourceRead points to.
 struct DataSourceRoot
 {
     std::optional<JsonValue> Root;

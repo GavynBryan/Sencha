@@ -58,8 +58,8 @@ struct AssetStaging
     // on one of them: what it `extends` and `includes`, through the whole chain.
     std::vector<std::string> Sources;
 
-    // What the stage read them by. Null when it ran on the owner thread, where
-    // nothing changes before the commit.
+    // The catalog the stage found the record and Sources in. Null for a load that
+    // commits at once, where nothing can change in between.
     std::shared_ptr<const AssetCatalog> Catalog;
 
     // Non-empty means staging failed. Set instead of logging because the

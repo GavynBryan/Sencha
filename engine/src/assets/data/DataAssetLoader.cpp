@@ -44,7 +44,7 @@ AssetStaging DataAssetLoader::LoadStaged(const AssetRecord& record, const AssetC
         return staging;
     }
     AssetStaging staged = StageRoot(record, *root, catalog);
-    // An error that may lie in another file says whose load it ended.
+    // The error may name only another file, so name the asset being loaded too.
     if (!staged.Error.empty() && !staged.Sources.empty())
         staged.Error = std::format("'{}': {}", record.Path, staged.Error);
     return staged;
@@ -90,7 +90,7 @@ std::string DataAssetLoader::LoadDependencies(const AssetStaging& staged, AssetS
                                               std::vector<AssetLease>& out)
 {
     // A dependency still being committed further up this stack is a cycle.
-    // The asynchronous preloader refuses one before it stages anything; the
+    // The asynchronous preloader refuses one before anything waits on it; the
     // synchronous path would otherwise recurse until the stack ran out.
     if (std::find(Committing.begin(), Committing.end(), staged.Record.Path) != Committing.end())
     {
