@@ -37,6 +37,36 @@ bool Compile(const VerbBindingDesc& desc, VerbKind kind, const VerbBindingEnviro
     }
     return true;
 }
+
+// Those of `descs` that compile; the rest are reported.
+std::vector<CompiledVerbBinding> CompileAll(const std::vector<VerbBindingDesc>& descs, VerbKind kind,
+                                            const VerbBindingEnvironment& environment, std::vector<std::string>& errors)
+{
+    std::vector<CompiledVerbBinding> compiled;
+    for (const VerbBindingDesc& desc : descs)
+        if (CompiledVerbBinding binding; Compile(desc, kind, environment, *environment.Verbs, binding, errors))
+            compiled.push_back(std::move(binding));
+    return compiled;
+}
+
+std::vector<CuePresentationLibrary::SurfaceRow> CompileSurfaceRows(const CuePresentationEntry& entry,
+                                                                   const VerbBindingEnvironment& environment,
+                                                                   std::string_view path,
+                                                                   std::vector<std::string>& errors)
+{
+    std::vector<CuePresentationLibrary::SurfaceRow> rows;
+    for (const CueSurfaceRow& row : entry.BySurface)
+    {
+        const GameplayTagId surface = row.Surface.empty() ? GameplayTagId{} : environment.Tags->FindTag(row.Surface);
+        if (!row.Surface.empty() && !surface.IsValid())
+        {
+            errors.push_back(std::format("{} {}: no gameplay tag '{}'", path, entry.Key, row.Surface));
+            continue;
+        }
+        rows.push_back({ surface, CompileAll(row.Once, VerbKind::Instant, environment, errors) });
+    }
+    return rows;
+}
 } // namespace
 
 void CuePresentationLibrary::Declare(std::string_view path, const CuePresentationDeclaration& declaration,
@@ -62,12 +92,10 @@ void CuePresentationLibrary::Declare(std::string_view path, const CuePresentatio
                 continue;
             }
             Presentation presentation;
-            for (const VerbBindingDesc& desc : entry.Once)
-                if (CompiledVerbBinding binding; Compile(desc, VerbKind::Instant, environment, *verbs, binding, errors))
-                    presentation.Once.push_back(std::move(binding));
-            for (const VerbBindingDesc& desc : entry.Sustain)
-                if (CompiledVerbBinding binding; Compile(desc, VerbKind::Lease, environment, *verbs, binding, errors))
-                    presentation.Sustain.push_back(std::move(binding));
+            presentation.Once = CompileAll(entry.Once, VerbKind::Instant, environment, errors);
+            if (std::vector<SurfaceRow> rows = CompileSurfaceRows(entry, environment, path, errors); !rows.empty())
+                presentation.BySurface.push_back(std::move(rows));
+            presentation.Sustain = CompileAll(entry.Sustain, VerbKind::Lease, environment, errors);
             compiled.emplace_back(cue, std::move(presentation));
         }
     }
@@ -106,6 +134,8 @@ void CuePresentationLibrary::Rebuild()
         {
             Presentation& merged = ByCue[cue.Value];
             merged.Once.insert(merged.Once.end(), presentation.Once.begin(), presentation.Once.end());
+            merged.BySurface.insert(merged.BySurface.end(), presentation.BySurface.begin(),
+                                    presentation.BySurface.end());
             merged.Sustain.insert(merged.Sustain.end(), presentation.Sustain.begin(), presentation.Sustain.end());
         }
 }

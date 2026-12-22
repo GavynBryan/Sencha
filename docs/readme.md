@@ -123,6 +123,7 @@ behavior.
 ## Audio Docs
 
 - `docs/audio/runtime.md` says how sounds play today: voices, buses, clips and scene sources.
+- `docs/audio/footsteps-and-impacts.md` says how to give steps, landings and impacts a sound for each surface.
 - `docs/audio/captions-and-dialogue.md` is the working plan for subtitles,
   closed captions, semantic audio cues, and dialogue-line routing.
 

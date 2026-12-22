@@ -3611,3 +3611,13 @@ A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `Targe
 (`carry/CarryReach.h`), `LinkPath` and `OtherEnd` (`physics/LinkPath.h`) and `NearestPointInBounds`
 (`math/geometry/3d/AabbDistance.h`) are new, and `OtherSide` moves to `zone/WorldPartitionIds.h`. `CarryOperations` and
 `EngineVocabularyBindings::BindCarrying` take the `BodyCarrySystem`. No save, scene, wire or cooked format changes.
+
+## v184
+
+**Steps, landings and what a cue happened on.** `SupportState` and `CharacterSupportResult` gain `SurfaceKind`, and
+`SupportState` gains `ArrivalSpeed`. `ActorScaleNow` is new in `time/ActorTimeSystem.h`. New components
+`Footfalls` and `FootfallState` (`movement/components/Footfalls.h`) are in `MovementComponents`, with `FootfallSystem` and the
+World resource `FootfallLog`. `CueOccurrence` gains `SurfaceKind`, `CuePresentationEntry` and
+`CuePresentationLibrary::Presentation` gain `BySurface`, and `CuePresenter` takes the World and, if there is one, the
+`PhysicsWorld`. `AbilityPresentationSystem` gains `SetPhysics`. What `SupportState` sends is unchanged, but its size is part of
+the replication hash, so builds before and after this refuse each other. No save or cooked format changes.

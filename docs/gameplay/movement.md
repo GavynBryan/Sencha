@@ -58,6 +58,7 @@ All movement systems run in the `FixedLogic` phase; the motor runs in the
 | 9 | `MotionCompositionSystem` | Composes the single `MotionRequest`; clears the channel mailboxes. |
 | 10 | `CharacterControllerSystem` → `CharacterMoverPool::Drive` (Physics phase) | Collide-and-slide against the request; writes back `LocalTransform`, achieved `KinematicState`, and the new `SupportState`. |
 | 11 | `StrideCycleSystem` (PostFixed phase) | Counts the `StrideCycle` of each character that carries one, from the ground the tick covered. |
+| 12 | `FootfallSystem` (PostFixed phase) | Notes the steps and landings of each character with `Footfalls`; see "Footfalls". |
 
 Facts therefore describe the *previous* step: locomotion at tick N reads the
 support and velocity the motor produced at tick N-1. That one-tick latency is
@@ -70,7 +71,7 @@ Components (all POD, `engine/include/movement/MovementComponents.h`):
 
 | Component | Written by | Read by | Notes |
 |-----------|-----------|---------|-------|
-| `SupportState` | `CharacterMoverPool::Drive` | locomotion, tuning resolution, gameplay | `Stable` / `Steep` / `None`, contact normal, surface entity, surface velocity. Support is only what is under the capsule's rounded bottom: a wall beside it or a ceiling above it is `None`. |
+| `SupportState` | `CharacterMoverPool::Drive` | locomotion, tuning resolution, gameplay | `Stable` / `Steep` / `None`, contact normal, surface entity, what it is made of, surface velocity, and how fast the character came to it (`ArrivalSpeed`). Support is only what is under the capsule's rounded bottom: a wall beside it or a ceiling above it is `None`. |
 | `Immersion` | `SampleImmersion` only | tuning resolution, the swim mode, its two tags | How much of the capsule's height is under the surface of the fluid it is in, and which volume that is. A fact, not a "swimming mode". Opt-in: a character that meets fluid carries one because its content says so (`"Immersion": {}` in a prefab), and no other pays for it. Never replicated: it follows from where the character is and from volumes every machine loaded. |
 | `KinematicState` | `CharacterMoverPool::Drive` | locomotion | Full achieved world velocity, vertical channel included. A character that hit a wall does not keep the velocity it asked for. |
 | `MovementIntent` | the game's steering system, or AI | locomotion | World-space planar wish direction, magnitude = input strength, the share of it that points up or down (`WishRise`, the look's pitch, which only a mode that climbs and dives reads), plus `Jump` and `Crouch` (held, not edge-triggered). Jump is the one discrete action carried here, because a client must be able to replay it from a tick's input alone; actions that wait on the authority are ability activations. The engine has no producer: turning actions into intent is game code (`templates/*/src/*SteeringSystem.cpp`), ordered by calling `OrderBeforeMovement` in its `Order`. `SteerAlong` (`movement/SteerAlong.h`) is the part they share: a stick pushed along an aim. |
@@ -81,6 +82,7 @@ Components (all POD, `engine/include/movement/MovementComponents.h`):
 | `MotionAxisOverride` | action producers via `MotionComposition.h` helpers | composition | One-tick mailbox; planar/up channels, first-write-wins, forced variants replace. |
 | `MotionImpulse` | `AddMotionImpulse` | composition | One-tick additive velocity (knockback, explosions). |
 | `StrideCycle` | `StrideCycleSystem` only | camera bob, rigs, anything keyed to footfalls | How far through its stride a character is (0 to 1, a step with each foot, then wraps), counted by distance over the ground it stands on at the tick's resolved `stride_length`, and the speed across that ground. Opt-in: a character carries one only when its content says so (`"StrideCycle": {}` in a prefab), so a crowd of characters nobody watches from inside pays nothing. A neutral component (`components/StrideCycle.h`) so cameras and animation read it without depending on movement. In the air, or with a stride length of zero (the default), it holds its place and reports no ground speed. Never replicated: each machine counts what it sees, so a client's replay does not count a stride twice. |
+| `Footfalls` | authored | `FootfallSystem`, `FootfallCueSystem` | Asks for a character's steps and landings to be noted, and names the cues they are presented with. Brings a `StrideCycle` and the `FootfallState` the system keeps. |
 | `MotionRequest` | `MotionCompositionSystem` only (a dilated character's step writes its last step's) | `CharacterMoverPool`, path followers | The single composed motor request. `PlanarOverridden` records that an action, root motion or held motion replaced locomotion's planar velocity. |
 | `ModeTransitionRequest` | `RequestLocomotionMode` | transition system | The arbitrated transition mailbox. |
 | mode session components (`ClingSession`, …) | mode registry hooks | that mode's systems | Added on entry, removed on exit; see Modes. |
@@ -308,6 +310,28 @@ ground one stride covers, which `StrideCycleSystem` counts footfalls by. Stride
 length grows with speed in a real gait, so a profile that walks and runs gives
 the slower layer (a crouch, a walk tag) a shorter stride rather than letting the
 cadence fall with speed.
+
+### Footfalls
+
+`FootfallSystem` fills the World's `FootfallLog` (`movement/FootfallLog.h`) with each time a foot met the ground in the tick:
+who, a step or a landing, how fast, where, and what the ground is made of. A game reads it to decide what a landing means,
+such as damage or a noise enemies hear. It is cleared and filled at the end of each tick, so fixed logic, which runs before that, reads the previous tick's.
+
+- A step is the stride passing its start or its half way while on stable ground.
+- A landing is coming to stable ground at `least_land_speed` or more, after at least a tenth of a second off it, which a bump
+  run over is not. Its speed is `SupportState`'s `ArrivalSpeed`: how fast the character and the ground closed along the
+  ground's normal, as the sweep that met the ground was asked to move. A lift falling as fast as the character is met at no
+  speed, so it is not landed on. A step on the same tick is not noted.
+
+The tenth of a second and both speeds are in the character's own time, so a slowed character lands as hard as it would have and steps as hard, less
+often.
+
+The ticks a client replays after a correction do not run the system, so a replay notes nothing twice. A landing the replay
+finds first is noted on the next live tick, unless the correction itself already had the character on the ground, which is not
+noted. One the replay moves less than a tenth of a second later is not noted again; one
+moved further is. `FootfallCueSystem`
+(`app/`) presents the log's rows where a window presents
+([footsteps-and-impacts.md](../audio/footsteps-and-impacts.md)).
 
 The coefficient list exists in exactly one place: the `MovementTuningFields()`
 table in `MovementProfileRuntime.cpp`. Layer application, the authoring schema,

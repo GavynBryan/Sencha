@@ -215,10 +215,9 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move sent
-// LinkCrossing::FellThrough, so that a client's replay is caught on a rim as the
-// authority's is.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0xB5C08FBB3FACD720ULL;
+// it is a deliberate act with a reason, never a side effect: the last move made
+// SupportState larger with facts that are not sent, as a component's size is hashed.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0x0EF8E9AD22AB90FCULL;
 
 struct EngineVocabulary
 {
