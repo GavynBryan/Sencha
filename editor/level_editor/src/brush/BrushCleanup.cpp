@@ -12,6 +12,7 @@
 #include "SolidBoolean.h"
 #include "SolidFaces.h"
 
+#include <core/containers/UnionFind.h>
 #include <math/geometry/3d/Plane.h>
 #include <math/geometry/Segment.h>
 
@@ -20,7 +21,6 @@
 #include <cmath>
 #include <deque>
 #include <map>
-#include <numeric>
 #include <ranges>
 #include <unordered_map>
 #include <utility>
@@ -38,30 +38,6 @@ namespace
     // in it: the brush weld tolerance.
     constexpr float kInPlane = 1e-4f;
     constexpr std::uint32_t kNone = 0xFFFFFFFFu;
-
-    // Union-find over piece indices; a set's root is its lowest member.
-    class Islands
-    {
-    public:
-        explicit Islands(std::size_t count) : Parent(count) { std::iota(Parent.begin(), Parent.end(), 0u); }
-
-        std::uint32_t Find(std::uint32_t i)
-        {
-            while (Parent[i] != i)
-                i = Parent[i] = Parent[Parent[i]];
-            return i;
-        }
-        void Join(std::uint32_t a, std::uint32_t b)
-        {
-            a = Find(a);
-            b = Find(b);
-            if (a != b)
-                Parent[std::max(a, b)] = std::min(a, b);
-        }
-
-    private:
-        std::vector<std::uint32_t> Parent;
-    };
 
     std::vector<Vec3dd> PositionsOf(const BrushMesh& mesh)
     {
@@ -337,7 +313,7 @@ HiddenFacesResult RemoveHiddenFaces(std::span<BrushMesh> pieces, std::span<const
     std::ranges::sort(byX, [&](std::uint32_t a, std::uint32_t b) {
         return bounds[a].Min.X != bounds[b].Min.X ? bounds[a].Min.X < bounds[b].Min.X : a < b;
     });
-    Islands islands(pieces.size());
+    UnionFind islands(pieces.size());
     std::vector<std::pair<std::uint32_t, std::uint32_t>> touching;
     for (std::size_t i = 0; i < byX.size(); ++i)
         for (std::size_t j = i + 1; j < byX.size() && bounds[byX[j]].Min.X <= bounds[byX[i]].Max.X; ++j)
