@@ -2,7 +2,9 @@
 
 #include <core/assets/AssetId.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -12,8 +14,7 @@
 // Stable tag identifying what kind of asset an AssetRef points at.
 // Serialized as a string ("StaticMesh", "Material", ...) in text formats:
 // scene fields, the cooked cache index, and document cook receipts. Every
-// value needs a name in both directions below, or artifacts carrying it
-// cannot be read back.
+// value needs a name in kAssetTypeNames below.
 //=============================================================================
 enum class AssetType : uint16_t
 {
@@ -63,56 +64,52 @@ enum class AssetArity : uint16_t
     List,
 };
 
-// Listed exhaustively rather than with a default arm: a new AssetType that
-// nobody names here would otherwise serialize as "Unknown" and be rejected on
-// read, which fails the whole cooked index or receipt containing it. -Wswitch
-// turns that into a compile-time warning instead.
+struct AssetTypeName
+{
+    AssetType Type = AssetType::Unknown;
+    std::string_view Name;
+};
+
+inline constexpr AssetTypeName kAssetTypeNames[] = {
+    { AssetType::StaticMesh, "StaticMesh" },
+    { AssetType::Material, "Material" },
+    { AssetType::Texture, "Texture" },
+    { AssetType::Scene, "Scene" },
+    { AssetType::Geometry, "Geometry" },
+    { AssetType::Audio, "Audio" },
+    { AssetType::Script, "Script" },
+    { AssetType::Skeleton, "Skeleton" },
+    { AssetType::AnimationClip, "AnimationClip" },
+    { AssetType::SkinnedMesh, "SkinnedMesh" },
+    { AssetType::Collision, "Collision" },
+    { AssetType::ProbeVolume, "ProbeVolume" },
+    { AssetType::Data, "Data" },
+    { AssetType::UiPackage, "UiPackage" },
+    { AssetType::Font, "Font" },
+    { AssetType::Navigation, "Navigation" },
+    { AssetType::CompressedAudio, "CompressedAudio" },
+};
+
+// A kind with no name would be written as "Unknown" and refused when read back, and with it the whole
+// cooked index or receipt it is in.
+static_assert(std::size(kAssetTypeNames) + 1 == static_cast<std::size_t>(AssetType::Count));
+
 inline std::string_view AssetTypeToString(AssetType type)
 {
-    switch (type)
-    {
-    case AssetType::StaticMesh: return "StaticMesh";
-    case AssetType::Material: return "Material";
-    case AssetType::Texture:  return "Texture";
-    case AssetType::Scene:    return "Scene";
-    case AssetType::Geometry: return "Geometry";
-    case AssetType::Audio:    return "Audio";
-    case AssetType::Script:   return "Script";
-    case AssetType::Skeleton: return "Skeleton";
-    case AssetType::AnimationClip: return "AnimationClip";
-    case AssetType::SkinnedMesh: return "SkinnedMesh";
-    case AssetType::Collision: return "Collision";
-    case AssetType::ProbeVolume: return "ProbeVolume";
-    case AssetType::Data: return "Data";
-    case AssetType::UiPackage: return "UiPackage";
-    case AssetType::Font: return "Font";
-    case AssetType::Navigation: return "Navigation";
-    case AssetType::CompressedAudio: return "CompressedAudio";
-    case AssetType::Unknown:
-    case AssetType::Count:    break;
-    }
+    for (const AssetTypeName& named : kAssetTypeNames)
+        if (named.Type == type)
+            return named.Name;
     return "Unknown";
 }
 
 inline bool AssetTypeFromString(std::string_view name, AssetType& out)
 {
-    if (name == "StaticMesh") { out = AssetType::StaticMesh; return true; }
-    if (name == "Material") { out = AssetType::Material; return true; }
-    if (name == "Texture")  { out = AssetType::Texture;  return true; }
-    if (name == "Scene")    { out = AssetType::Scene;    return true; }
-    if (name == "Geometry") { out = AssetType::Geometry; return true; }
-    if (name == "Audio")    { out = AssetType::Audio;    return true; }
-    if (name == "Script")   { out = AssetType::Script;   return true; }
-    if (name == "Skeleton") { out = AssetType::Skeleton; return true; }
-    if (name == "AnimationClip") { out = AssetType::AnimationClip; return true; }
-    if (name == "SkinnedMesh") { out = AssetType::SkinnedMesh; return true; }
-    if (name == "Collision") { out = AssetType::Collision; return true; }
-    if (name == "ProbeVolume") { out = AssetType::ProbeVolume; return true; }
-    if (name == "Data") { out = AssetType::Data; return true; }
-    if (name == "UiPackage") { out = AssetType::UiPackage; return true; }
-    if (name == "Font") { out = AssetType::Font; return true; }
-    if (name == "Navigation") { out = AssetType::Navigation; return true; }
-    if (name == "CompressedAudio") { out = AssetType::CompressedAudio; return true; }
+    for (const AssetTypeName& named : kAssetTypeNames)
+        if (named.Name == name)
+        {
+            out = named.Type;
+            return true;
+        }
     return false;
 }
 

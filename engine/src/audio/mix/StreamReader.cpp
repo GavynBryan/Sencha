@@ -49,14 +49,11 @@ StereoSample StreamReader::Take(double ringFrames)
 {
     if (Supply.IsSettledAtZero())
         return {};
-    const std::int64_t frame = static_cast<std::int64_t>(Place);
-    const float fraction = static_cast<float>(Place - static_cast<double>(frame));
+    const StereoSample sample =
+        SampleAt(Place, IsMono(), [this](auto frame, float fraction, auto channel) { return Between(frame, fraction, channel); });
     const float supply = Supply.Take();
-    StereoSample sample;
-    sample.Left = Between(frame, fraction, 0) * supply;
-    sample.Right = IsMono() ? sample.Left : Between(frame, fraction, 1) * supply;
     Skip(ringFrames);
-    return sample;
+    return { .Left = sample.Left * supply, .Right = sample.Right * supply };
 }
 
 void StreamReader::Skip(double ringFrames)

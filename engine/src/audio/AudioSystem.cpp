@@ -46,6 +46,12 @@ bool SyncSourceVoice(SoundPlayer& sounds, const World& world, EntityId entity, A
     source.Started = true;
     return source.Voice.IsValid();
 }
+
+AudioSourceRuntime RuntimeOf(const World& world)
+{
+    const AudioSourceRuntime* runtime = world.TryGetResource<AudioSourceRuntime>();
+    return runtime != nullptr ? *runtime : AudioSourceRuntime{};
+}
 } // namespace
 
 void AudioSystem::Audio(AudioContext& ctx)
@@ -63,24 +69,32 @@ void AudioSystem::Update(
     if (audio == nullptr || !audio->IsValid())
         return;
 
-    const AudioSourceRuntime* runtime = world.TryGetResource<AudioSourceRuntime>();
-    SoundPlayer* sounds = runtime != nullptr ? runtime->Sounds : nullptr;
-    if (sounds != nullptr)
+    const AudioSourceRuntime runtime = RuntimeOf(world);
+    UpdateSounds(runtime, world, partitions, presentationAlpha, wallSeconds);
+    audio->Tick();
+    if (runtime.Sounds != nullptr)
+        SyncSources(*runtime.Sounds, world, partitions);
+}
+
+void AudioSystem::UpdateSounds(const AudioSourceRuntime& runtime, World& world, const StoragePartitionSet& partitions,
+                               double presentationAlpha, double wallSeconds)
+{
+    if (runtime.Sounds != nullptr)
     {
         // What is heard agrees with what is drawn, through a link included.
         const PresentedFrame* frame = TryPresentedFrame(world);
-        sounds->Update(world, frame != nullptr && frame->Valid ? &frame->View.Pose : nullptr, presentationAlpha,
-                       wallSeconds);
+        runtime.Sounds->Update(world, frame != nullptr && frame->Valid ? &frame->View.Pose : nullptr, presentationAlpha,
+                               wallSeconds);
     }
-    if (runtime != nullptr && runtime->Mix != nullptr)
-        FadeMix(*runtime->Mix, sounds, world, wallSeconds);
-    if (runtime != nullptr && runtime->Music != nullptr)
-        PlayMusic(*runtime->Music, world, partitions, wallSeconds);
-    audio->Tick();
-    if (sounds == nullptr)
-        return;
+    if (runtime.Mix != nullptr)
+        FadeMix(*runtime.Mix, runtime.Sounds, world, wallSeconds);
+    if (runtime.Music != nullptr)
+        PlayMusic(*runtime.Music, world, partitions, wallSeconds);
+}
 
-    SilenceDormant(*sounds, partitions);
+void AudioSystem::SyncSources(SoundPlayer& sounds, World& world, const StoragePartitionSet& partitions)
+{
+    SilenceDormant(sounds, partitions);
     if (!world.IsRegistered<AudioSourceComponent>())
         return;
 
@@ -94,7 +108,7 @@ void AudioSystem::Update(
             PlayingByPartition[view.Partition().Value];
         auto sources = view.template Write<AudioSourceComponent>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
-            if (SyncSourceVoice(*sounds, world, view.Entity(i), sources[i]))
+            if (SyncSourceVoice(sounds, world, view.Entity(i), sources[i]))
                 playing.push_back(sources[i].Voice);
     });
 }

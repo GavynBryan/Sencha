@@ -3566,6 +3566,6 @@ No save, wire or cooked format changes.
 **Music.** New data type `music.track`, component `MusicSource` and lease `audio.music`, in the new `audio/MusicTrack.h`,
 `MusicSourceComponent.h` and `MusicPlayer.h`. `AssetType::CompressedAudio` is new, with `audio/CompressedClip.h`,
 `CompressedClipCache.h` and `assets/audio_clip/CompressedClipAssetLoader.h`. `AudioService` gains `PlayStream`,
-`AudioSourceRuntime` gains `Music` and `RuntimeAssets` gains `CompressedClips`. `audio/MixStateHolds.h` is gone:
+`AudioClipCache` and `CompressedClipCache` are both a `ClipCache` (`audio/ClipCache.h`), `AudioSourceRuntime` gains `Music` and `RuntimeAssets` gains `CompressedClips`. `audio/MixStateHolds.h` is gone:
 `presentation/DataAssetHolds.h` does the same for any kind of data asset, `HoldDataAsset<MixState>` in place of `HoldMixState`.
 An `.ogg` cooks to itself in place of a `.sclip`, so each is cooked again. No save, scene or wire format changes.

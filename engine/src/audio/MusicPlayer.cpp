@@ -1,5 +1,6 @@
 #include <audio/MusicPlayer.h>
 
+#include "ShareOfFade.h"
 #include "TrackStream.h"
 
 #include <assets/data/DataAssetCache.h>
@@ -16,11 +17,6 @@
 namespace
 {
 constexpr std::uint8_t kMusicPriority = 255; // never what goes silent when too much plays
-
-float ShareOfFade(double seconds, float fadeSeconds)
-{
-    return fadeSeconds > 0.0f ? static_cast<float>(seconds) / fadeSeconds : 1.0f;
-}
 } // namespace
 
 // Two tracks that know nothing of each other add up by their energy. A straight line each would

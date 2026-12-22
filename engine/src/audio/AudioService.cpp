@@ -220,7 +220,7 @@ struct AudioService::State
 
     // A voice for a new sound, in place of another when the bus says so. Invalid when there is none. The
     // caller starts it at its own level from the first sample: gliding up to it would soften every shot.
-    [[nodiscard]] VoiceId TakeVoice(const PlayParams& params, bool hasEndClip)
+    [[nodiscard]] VoiceId TakeVoice(const PlayParams& params)
     {
         const std::optional<std::uint32_t> bus = FindBus(params.Bus);
         if (!bus)
@@ -253,7 +253,7 @@ struct AudioService::State
                                                         .Pan = params.Pan,
                                                         .Pitch = params.Pitch,
                                                         .Priority = params.Priority,
-                                                        .HasEndClip = hasEndClip,
+                                                        .HasEndClip = params.End != nullptr,
                                                         .StartOrder = NextStartOrder++ });
         UpdateMix();
         return id;
@@ -310,7 +310,7 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
                             "another sample rate or channel count", clipId.Value);
         return {};
     }
-    const VoiceId id = Impl->TakeVoice(params, params.End != nullptr);
+    const VoiceId id = Impl->TakeVoice(params);
     if (const PlayingSound* sound = Impl->Sounds.Find(id))
         Impl->Mixer.Start(sound->MixerVoice, std::move(clips), Impl->SettingsFor(*sound));
     return id;
@@ -320,7 +320,7 @@ VoiceId AudioService::PlayStream(std::shared_ptr<SampleRing> stream, const PlayP
 {
     if (!IsValid())
         return {};
-    const VoiceId id = Impl->TakeVoice(params, false);
+    const VoiceId id = Impl->TakeVoice(params);
     if (const PlayingSound* sound = Impl->Sounds.Find(id))
         Impl->Mixer.Start(sound->MixerVoice, std::move(stream), Impl->SettingsFor(*sound));
     return id;

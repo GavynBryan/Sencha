@@ -21,12 +21,8 @@ ClipReader::Frames ClipReader::FramesOf(const AudioClip* clip)
 
 StereoSample ClipReader::Take(double clipFrames)
 {
-    const std::int64_t frame = static_cast<std::int64_t>(Place);
-    const float fraction = static_cast<float>(Place - static_cast<double>(frame));
-    StereoSample sample;
-    sample.Left = Between(frame, fraction, 0);
-    sample.Right = IsMono() ? sample.Left : Between(frame, fraction, 1);
-
+    const StereoSample sample =
+        SampleAt(Place, IsMono(), [this](auto frame, float fraction, auto channel) { return Between(frame, fraction, channel); });
     Skip(clipFrames);
     return sample;
 }

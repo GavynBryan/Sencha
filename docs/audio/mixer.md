@@ -76,6 +76,9 @@ side by side after, 64 voices cost no more at the median):
 
 256 sounds playing with none heard took 0.07 ms, and with 64 heard (mono, unfiltered) 0.52 ms.
 
+Telling clips and streams apart, once a frame of each voice, costs about 4% on mono voices and nothing measurable on stereo
+ones: 64 mono voices went from 0.33 ms to 0.34 ms at the median, side by side.
+
 ## Two threads
 
 The device asks for sound on a thread of the driver's own, whenever it needs some. Mixing there

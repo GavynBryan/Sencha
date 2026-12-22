@@ -15,6 +15,7 @@ class SoundPlayer;
 class StoragePartitionSet;
 class World;
 struct AudioContext;
+struct AudioSourceRuntime;
 
 // Drives AudioSourceComponent playback for the unified runtime World. Voice
 // ownership is indexed by storage partition solely so zones leaving the Audio
@@ -36,6 +37,9 @@ public:
         double wallSeconds = 0.0);
 
 private:
+    void UpdateSounds(const AudioSourceRuntime& runtime, World& world, const StoragePartitionSet& partitions,
+                      double presentationAlpha, double wallSeconds);
+    void SyncSources(SoundPlayer& sounds, World& world, const StoragePartitionSet& partitions);
     void FadeMix(MixFader& mix, const SoundPlayer* sounds, const World& world, double wallSeconds);
     void PlayMusic(MusicPlayer& music, World& world, const StoragePartitionSet& partitions, double wallSeconds);
     void SilenceDormant(SoundPlayer& sounds, const StoragePartitionSet& partitions);
