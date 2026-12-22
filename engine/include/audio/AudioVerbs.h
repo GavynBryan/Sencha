@@ -1,6 +1,7 @@
 #pragma once
 
 #include <audio/AudioVoice.h>
+#include <audio/MixState.h>
 #include <audio/SoundDefinition.h>
 #include <audio/SoundPlayer.h>
 #include <authored/AuthoredAnnotations.h>
@@ -9,6 +10,7 @@
 #include <ecs/EntityId.h>
 #include <ecs/LeaseOwner.h>
 #include <math/Vec.h>
+#include <presentation/PresentationOwner.h>
 
 #include <optional>
 #include <utility>
@@ -16,15 +18,12 @@
 
 class World;
 
-// The audio operations' provider, over the World's AudioSourceRuntime. Both are
+// The audio operations' provider, over the World's AudioSourceRuntime. All are
 // cosmetic: a presentation runs them, and nothing in the simulation reads them.
 class AudioOperations
 {
 public:
-    explicit AudioOperations(World& world)
-        : Entities(&world)
-    {
-    }
+    explicit AudioOperations(World& world);
     ~AudioOperations();
 
     AudioOperations(const AudioOperations&) = delete;
@@ -65,6 +64,17 @@ public:
     SENCHA_LEASE_RELEASE("audio.loop")
     VerbAdmission EndLoop(const VerbInvocation& invocation);
 
+    SENCHA_LEASE("audio.mix")
+    SENCHA_LABEL("Change mix")
+    SENCHA_CATEGORY("Audio")
+    SENCHA_DESCRIPTION("Puts a mix state in force while held, then fades it out.")
+    SENCHA_COSMETIC
+    VerbAdmission HoldMix(const VerbInvocation& invocation,
+                          SENCHA_ARG("state") SENCHA_LABEL("State") SENCHA_DESCRIPTION("The change to make.")
+                              SENCHA_DATA_ASSET(kMixStateType) AuthoredDataRef state);
+    SENCHA_LEASE_RELEASE("audio.mix")
+    VerbAdmission EndMix(const VerbInvocation& invocation);
+
 private:
     [[nodiscard]] SoundPlayer* Sounds() const;
     VoiceId Start(AuthoredDataRef sound, const SoundStart& start, VerbAdmission& admission);
@@ -72,6 +82,7 @@ private:
     void Sweep();
 
     World* Entities;
+    PresentationWriterId WriterId;
     std::vector<std::pair<LeaseOwner, VoiceId>> Loops;
 };
 

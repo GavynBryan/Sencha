@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,6 +19,14 @@ struct BusSlider
     std::string Bus;
     std::string Label;
     std::string Setting; // what its saved setting is called, no two alike
+};
+
+// Something done to a bus for now, over its own volume and low pass.
+struct BusChange
+{
+    std::string Bus;
+    float Gain = 1.0f;
+    float LowPassHz = kUnfilteredHz;
 };
 
 struct PlayParams
@@ -96,6 +105,10 @@ public:
     [[nodiscard]] float GetPlayerVolume(std::string_view busName) const;
     // The buses the game gives the player a slider for.
     [[nodiscard]] const std::vector<BusSlider>& BusSliders() const;
+
+    // The temporary changes in force, in place of the last ones given. Those for one bus multiply, and
+    // the lowest low pass wins. Heard by the next Tick. MixFader calls this; anything else holds a mix state.
+    void SetBusChanges(std::span<const BusChange> changes);
 
     // Silent while the window has no focus, when the player asks for that. Sounds keep time.
     void SetMuteUnfocused(bool mute);
