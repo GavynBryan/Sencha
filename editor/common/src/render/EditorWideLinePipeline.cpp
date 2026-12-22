@@ -18,12 +18,9 @@ static_assert(sizeof(EditorLineSegment) == 44);
 void EditorWideLinePipeline::Setup(const RendererServices& services)
 {
     ImmediatePipelineConfig config;
+    config.Name = "Editor wide-line";
     config.VertexSpirv = kEditorWideLineVertSpv;
-    config.VertexWordCount = kEditorWideLineVertSpvWordCount;
-    config.VertexName = "Editor wide-line vertex";
     config.FragmentSpirv = kEditorWideLineFragSpv;
-    config.FragmentWordCount = kEditorWideLineFragSpvWordCount;
-    config.FragmentName = "Editor wide-line fragment";
     config.Topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     config.CullMode = VK_CULL_MODE_NONE;
     config.DepthWrite = false;

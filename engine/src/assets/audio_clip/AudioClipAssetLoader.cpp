@@ -15,7 +15,7 @@ AudioClipAssetLoader::AudioClipAssetLoader(LoggingProvider& logging, AudioClipCa
 {
 }
 
-AssetStaging AudioClipAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
+AssetStaging AudioClipAssetLoader::LoadStaged(const AssetRecord& record, const AssetCatalog&)
 {
     AssetStaging staging;
     staging.Record = record;
@@ -46,6 +46,8 @@ AssetStaging AudioClipAssetLoader::LoadStaged(const AssetRecord& record, const A
     }
 
     std::optional<AudioClip> clip = LoadAudioClipFromWavBytes(bytes);
+    if (!clip)
+        clip = LoadAudioClipFromOggBytes(bytes);
     if (!clip)
     {
         staging.Error = std::format("failed to decode audio data for '{}'", record.Path);

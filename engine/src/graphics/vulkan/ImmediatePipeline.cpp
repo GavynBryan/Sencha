@@ -16,6 +16,8 @@
 #include <array>
 #include <cassert>
 #include <cstring>
+#include <span>
+#include <utility>
 
 namespace
 {
@@ -33,40 +35,32 @@ void ImmediateBytePipeline::Setup(const RendererServices& services, ImmediatePip
 {
     assert(config.InstanceExpansion == 0 || config.InstanceStride == 0);
     Config = std::move(config);
+    DepthTestedName = std::string(Config.Name) + "/DepthTested";
+    OnTopName = std::string(Config.Name) + "/OnTop";
     VertexStride = vertexStride;
-    Shaders = services.Shaders;
-    Pipelines = services.Pipelines;
     Scratch = services.Scratch;
     Buffers = services.Buffers;
     Log = services.Logging != nullptr ? &services.Logging->GetLogger<ImmediateBytePipeline>() : nullptr;
-
-    if (Shaders != nullptr && Pipelines != nullptr && services.Descriptors != nullptr)
-    {
-        VertexShader = Shaders->CreateModuleFromSpirv(Config.VertexSpirv, Config.VertexWordCount, Config.VertexName);
-        FragmentShader =
-            Shaders->CreateModuleFromSpirv(Config.FragmentSpirv, Config.FragmentWordCount, Config.FragmentName);
-        if (VertexShader.IsValid() && FragmentShader.IsValid())
-            PipelineLayout = services.Descriptors->GetPipelineLayout(
-                { { VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(ViewPushConstants) } });
-    }
-    if (PipelineLayout == VK_NULL_HANDLE && Log != nullptr)
-        Log->Error("{}: setup failed; nothing will be drawn", Config.VertexName);
+    const ShaderPairPipelineConfig shaderPair{
+        .Name = Config.Name,
+        .VertexSpirv = Config.VertexSpirv,
+        .FragmentSpirv = Config.FragmentSpirv,
+        .PushConstantBytes = sizeof(ViewPushConstants),
+        .PushStages = VK_SHADER_STAGE_VERTEX_BIT,
+    };
+    (void)ShaderPair.Setup(services, shaderPair, Log);
 }
 
 void ImmediateBytePipeline::Teardown()
 {
-    if (Shaders != nullptr)
-    {
-        Shaders->Destroy(VertexShader);
-        Shaders->Destroy(FragmentShader);
-    }
+    ShaderPair.Teardown();
     *this = ImmediateBytePipeline{};
 }
 
 void ImmediateBytePipeline::Submit(const FrameContext& frame, const Rect2d& region, const CameraRenderData& camera,
                                    std::span<const std::byte> vertices, bool onTop)
 {
-    if (PipelineLayout == VK_NULL_HANDLE || vertices.empty())
+    if (!ShaderPair.IsReady() || vertices.empty())
         return;
     const auto count = static_cast<std::uint32_t>(vertices.size() / VertexStride);
     if (Config.InstanceExpansion > 0)
@@ -91,8 +85,7 @@ void ImmediateBytePipeline::Record(const FrameContext& frame, const Rect2d& regi
                                    std::span<const std::byte> vertices, std::span<const std::byte> instances,
                                    std::uint32_t drawVertices, std::uint32_t drawInstances, bool onTop)
 {
-    if (PipelineLayout == VK_NULL_HANDLE || Scratch == nullptr || Buffers == nullptr
-        || frame.DepthFormat == VK_FORMAT_UNDEFINED)
+    if (!ShaderPair.IsReady() || Scratch == nullptr || Buffers == nullptr)
         return;
 
     const VkPipeline pipeline = EnsurePipeline(frame, onTop);
@@ -117,7 +110,7 @@ void ImmediateBytePipeline::Record(const FrameContext& frame, const Rect2d& regi
             // The scratch error names no caller. Once per failure streak.
             if (Log != nullptr && !LoggedOverflow)
                 Log->Error("{}: dropped submission of {} vertices x {} instances ({} bytes) that exceeded frame scratch",
-                           Config.VertexName, drawVertices, drawInstances, vertices.size() + instances.size());
+                           Config.Name, drawVertices, drawInstances, vertices.size() + instances.size());
             LoggedOverflow = true;
             return;
         }
@@ -137,7 +130,7 @@ void ImmediateBytePipeline::Record(const FrameContext& frame, const Rect2d& regi
     vkCmdSetViewport(frame.Cmd, 0, 1, &viewport);
     vkCmdSetScissor(frame.Cmd, 0, 1, &scissor);
     vkCmdBindVertexBuffers(frame.Cmd, 0, streamCount, buffers.data(), offsets.data());
-    vkCmdPushConstants(frame.Cmd, PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), &push);
+    ShaderPair.Push(frame.Cmd, push);
     vkCmdDraw(frame.Cmd, drawVertices, drawInstances, 0, 0);
 }
 
@@ -158,11 +151,9 @@ std::size_t ImmediateBytePipeline::MaxScratchVerticesPerSubmit() const
 VkPipeline ImmediateBytePipeline::EnsurePipeline(const FrameContext& frame, bool onTop)
 {
     PipelineVariantSet<1, AttachmentFormatKey>& slot = onTop ? OnTop : DepthTested;
-    const bool ready = slot.Ensure(frame.AttachmentFormats(), [&](std::size_t) {
+    const char* const name = (onTop ? OnTopName : DepthTestedName).c_str();
+    const bool ready = ShaderPair.EnsureVariants(slot, frame.AttachmentFormats(), [&](std::size_t) {
         GraphicsPipelineDesc desc{};
-        desc.VertexShader = VertexShader;
-        desc.FragmentShader = FragmentShader;
-        desc.Layout = PipelineLayout;
         desc.Topology = Config.Topology;
         desc.VertexBindings = { { 0, VertexStride,
                                   Config.InstanceExpansion > 0 ? VK_VERTEX_INPUT_RATE_INSTANCE
@@ -182,10 +173,7 @@ VkPipeline ImmediateBytePipeline::EnsurePipeline(const FrameContext& frame, bool
         if (Config.EncodeForTarget)
             desc.FragmentSpecializationConstants = { ShaderSpecializationConstant{
                 .Id = 0, .Value = FormatNeedsShaderEncode(frame.TargetFormat) ? 1u : 0u } };
-        desc.ColorFormats = { frame.TargetFormat };
-        desc.DepthFormat = frame.DepthFormat;
-        desc.StencilFormat = frame.StencilFormat;
-        return Pipelines->GetGraphicsPipeline(desc);
-    });
+        return desc;
+    }, std::span(&name, 1));
     return ready ? slot.Get(0) : VK_NULL_HANDLE;
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <audio/AudioClip.h>
+#include <audio/CompressedClip.h>
 
 #include <cstddef>
 #include <optional>
@@ -21,3 +22,8 @@
 // for reporting the failure -- this function is intentionally silent.
 //=============================================================================
 [[nodiscard]] std::optional<AudioClip> LoadAudioClipFromWavBytes(std::span<const std::byte> bytes);
+
+// All of an Ogg Vorbis recording at once. Nothing when it cannot be decoded.
+[[nodiscard]] std::optional<AudioClip> LoadAudioClipFromOggBytes(std::span<const std::byte> bytes);
+// The same recording kept as it is, once it is known that it can be decoded.
+[[nodiscard]] std::optional<CompressedClip> LoadCompressedClipFromOggBytes(std::span<const std::byte> bytes);

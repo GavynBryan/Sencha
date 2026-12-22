@@ -138,12 +138,43 @@ namespace
         return CleanupMembership{ kDetailCleanupGroup + group->Id.Value, group->TrimsAgainstMain };
     }
 
+    // The material over most of the brush, for a shape that has none of its faces.
+    class MostCommonMaterial
+    {
+    public:
+        void Add(const BrushMesh& mesh, const BrushFace& face)
+        {
+            Vec3d doubled = Vec3d::Zero();
+            for (std::size_t i = 2; i < face.Loop.size(); ++i)
+            {
+                const Vec3d& first = mesh.Vertices[face.Loop[0]].Position;
+                doubled += (mesh.Vertices[face.Loop[i - 1]].Position - first)
+                               .Cross(mesh.Vertices[face.Loop[i]].Position - first);
+            }
+            auto found = std::ranges::find_if(Areas, [&](const auto& held) { return SameFaceMaterial(held.first, face.Material); });
+            if (found == Areas.end())
+                found = Areas.insert(found, { face.Material, 0.0f });
+            found->second += doubled.Magnitude();
+        }
+
+        void PutOn(BrushMesh& mesh) const
+        {
+            const auto most = std::ranges::max_element(Areas, {}, &std::pair<FaceMaterial, float>::second);
+            for (BrushFace& face : mesh.Faces)
+                face.Material.Material = most->first.Material;
+        }
+
+    private:
+        std::vector<std::pair<FaceMaterial, float>> Areas;
+    };
+
     // What a brush with Box or Hull collides as, in its own frame: the box of its
     // vertices, or their convex hull. nullopt when it has no such shape.
     std::optional<BrushMesh> SimplifiedCollision(BrushCollision shape, const BrushEvaluated& evaluated)
     {
         Aabb3d bounds = Aabb3d::Empty();
         std::vector<Vec3d> points;
+        MostCommonMaterial material;
         for (const BrushPiece& piece : evaluated.Pieces)
         {
             if (!Admits(BrushRoleFilter::Solids, evaluated.Meshes[piece.MeshIndex].Role))
@@ -152,11 +183,14 @@ namespace
             if (!BrushIsClosed(mesh) || BrushWindsInward(mesh))
                 return std::nullopt;
             for (const BrushFace& face : mesh.Faces)
+            {
+                material.Add(mesh, face);
                 for (const std::uint32_t v : face.Loop)
                 {
                     points.push_back(piece.Placement.TransformPoint(mesh.Vertices[v].Position));
                     bounds.ExpandToInclude(points.back());
                 }
+            }
         }
         if (points.empty())
             return std::nullopt;
@@ -166,6 +200,7 @@ namespace
             BrushOps::AppendRebased(simplified, Transform3f::Identity(),
                                     BrushOps::MakeBox((bounds.Max - bounds.Min) * 0.5f),
                                     Transform3f::Translation(bounds.Center()));
+            material.PutOn(simplified);
             return simplified;
         }
 
@@ -179,6 +214,7 @@ namespace
         }
         if (!BrushValidateAndRepair(simplified).Closed)
             return std::nullopt;
+        material.PutOn(simplified);
         return simplified;
     }
 

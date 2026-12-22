@@ -1357,32 +1357,21 @@ described in `docs/navigation/runtime.md`, "Agents".
   relevance filter, whose publish no longer fits its frame budget. It is not a
   dependency of definition composition or of inventory.
 
-## Composing data definitions on the staging worker
+## Reloading an asset that now names one not loaded yet
 
-- **What:** a data definition that extends or includes others composes when it
-  commits, on the owner thread. That commit reads and parses each source file
-  synchronously, then composes, validates and compiles.
-  - Measured on the fixture content before the composition port, 500 runs
-    each:
-    - `hero.facts.sdata` commits in about 180 µs and `examples.facts.sdata` in
-      about 85 µs, each with one source;
-    - a plain definition commits in about 3 µs.
-  - Every commit reads its sources' bytes again, but parses a source only
-    when its content hash changed (`DataAssetLoader`; "Data definitions" in
-    `docs/assets/composition.md`). `DataCompositionBench` loads 500 variants
-    of one 40-modifier base: 333 ms before the parsed sources were kept,
-    209 ms after, in a debug build.
-- **Where:**
-  - `DataAssetLoader::ComposePending` (`engine/src/assets/data/DataAssetLoader.cpp`).
-  - The worker cannot do this today. `IAssetStager::LoadStaged` receives only
-    the id-to-path snapshot, and nothing maps a source's asset path to its file.
-  - Moving the work needs a path-to-file snapshot beside `AssetPathsById`,
-    which changes the stager contract every kind implements.
-- **Trigger:** a content set or preload in which composition costs more than
-  1 ms of owner-thread time in one drain. At today's figures that is roughly
-  ten composing definitions committing together. Ability, effect and cue
-  variants authored as content (`CompositionGate` tests the shapes) are the
-  first consumer to measure.
+- **What:** a load waits for what its asset depends on before it commits
+  (`AssetPreloader`). A reload does not: when the changed file names an asset that is
+  not resident, the reload's commit loads that one there and then, reading its file on
+  the owner thread. Every kind that depends on others does this, materials included.
+- **Where:** `AssetSystem::StageReload`, and the commits that load another asset:
+  `DataAssetLoader`, `MaterialAssetLoader`, `SkinnedMeshAssetLoader` and
+  `AnimationClipAssetLoader`. The waiting itself is `AssetPreloader::OnAssetStaged`.
+- **Impact:** a hitch on the frame after such an edit. Reloads come from the hot
+  reloader, which a shipped game does not have, and from stand-in retries, which run
+  only after the registry changes.
+- **Trigger:** content that changes while a shipped game runs, such as a mod mounted
+  after start (P14 in `docs/plans/deployment-packaging.md`), or a reload hitch someone
+  notices in Kyusu. Then commit a reload through the preloader's waiting.
 
 ## Authoring an ability variant in the Ability Workbench
 
@@ -2418,23 +2407,18 @@ described in `docs/navigation/runtime.md`, "Agents".
   entity or a per-tick broadcast), presented once per machine under the same
   first-sight rule as ability cues.
 
-## Surface identity on physics query hits
+## Impact cues that know what was struck
 
-- **What:** `RaycastHit` and `ShapeSweepHit` (`physics/PhysicsQueries.h`) carry
-  the entity, point, normal and distance, and nothing about what was struck. A
-  consumer that should answer differently on metal, wood or water has no
-  surface to key on.
-- **Where:** `engine/include/physics/PhysicsQueries.h`, the Jolt query path
-  behind `PhysicsWorld`, and the collider and material data a surface would be
-  authored on.
-- **Consumer:** footstep audio and surface-dependent impact effects (a
-  projectile's impact cue choosing its particles).
-- **Trigger:** the first content that must choose a sound or effect by surface.
-  Add an authored surface tag on the collider (or per brush material), carried
-  through the backend's sub-shape lookup onto the hit, and through cue ports to
-  presentation. `BodyContact` (`physics/PhysicsContacts.h`) takes the same field
-  for each of its bodies: `MakeBodyContact` (`BodyContactListener.cpp`) already has
-  both sub-shapes.
+- **What:** a projectile's `impact_cue` is one cue whatever it strikes. The hit knows what was struck is made of
+  (`docs/physics/rigid-bodies.md`, "What it is made of"), but `AbilityCueEntry` carries no surface, so a cue's
+  presentation cannot play one sound on metal and another on wood. A character's body has no
+  surface at all, and what a character or a wheel stands on is told as an entity with no kind
+  (`CharacterSupportResult`, `CharacterMover.h`).
+- **Where:** `AbilityCueEntry` (`engine/include/abilities/AbilityCueLog.h`), which is replicated, so a field on it is a
+  wire change; `ProjectileSystem::Strike`, which appends the cue; the cue ports a presentation reads.
+- **Consumer:** impact sounds and particles by surface, stage 10 of `docs/plans/audio.md`.
+- **Trigger:** that stage. It decides how a landing's surface reaches a cue ("Movement occurrences"), and an impact's
+  should travel the same way.
 
 ## Authored contact reporting
 
@@ -3383,3 +3367,28 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a game whose options page has twelve rows or more, or one supported at a window that short.
 - **Why not now:** the row chosen by keyboard or controller must be scrolled into view, which has to be seen in a window.
 - **Consumer:** Loss Function's options page.
+
+## Undo writes back an asset handle that has been unloaded
+
+- **What:** `RawComponentEditCommand` records a component's bytes, the handles in its asset fields among them.
+  Name an asset, edit another field of the same component, clear the asset so that it unloads, and undo twice: the
+  first undo loads the asset again under a new handle, and the second writes the old one over it. The field then
+  names nothing. Found by reading, not reproduced.
+- **Where:** `editor/level_editor/src/document/commands/RawComponentEditCommand.h`. It concerns every component with an
+  asset field.
+- **Fix:** leave the asset fields' bytes as they are when a snapshot is written. `AssetFieldEditCommand` already
+  records those by path.
+- **Trigger:** the next change to either command, or a report of a field that emptied after an undo.
+- **Consumer:** anyone authoring a level in Kyusu.
+
+## Cooked files listed as assets of their own
+
+- **What:** a content root's `.cooked` folder is scanned like the root itself, so a file the cook left there is listed
+  under its own name beside the asset it was cooked from: `tone.wav.sclip` beside `tone.wav`. A field that takes the
+  kind can be offered both. Found by reading, not seen in Kyusu.
+- **Where:** `ScanContentRoot` (`engine/src/assets/runtime/ContentMount.cpp`), which scans `root.Cooked`.
+- **Impact:** a level that names the cook's file breaks when the cook changes what it calls it.
+- **Fix:** find what relies on the scan (a map cooked with no source beside it, for one), then list only what
+  no source accounts for.
+- **Trigger:** a designer picks one, or the next change to how a content root is mounted.
+- **Consumer:** every asset field in Kyusu.

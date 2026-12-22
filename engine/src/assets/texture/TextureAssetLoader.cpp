@@ -18,7 +18,7 @@ TextureAssetLoader::TextureAssetLoader(LoggingProvider& logging, TextureCache* c
 {
 }
 
-AssetStaging TextureAssetLoader::LoadStaged(const AssetRecord& record, const AssetPathsById&)
+AssetStaging TextureAssetLoader::LoadStaged(const AssetRecord& record, const AssetCatalog&)
 {
     return LoadStagedAs(record, /*srgb*/ true);
 }

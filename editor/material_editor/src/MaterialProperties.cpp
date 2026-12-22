@@ -89,6 +89,9 @@ const std::array kFields = {
                return chosen.has_value();
            },
            nullptr, 0.0, -1.0, kShadings },
+    MaterialField{ "surface", "Material", "Surface", PropertyKind::Text,
+           [](const M& m) { return m.Surface; },
+           [](M& m, std::string_view t) { m.Surface = t; return true; } },
     MaterialField{ "double_sided", "Material", "Double sided", PropertyKind::Toggle,
            [](const M& m) { return std::string(m.DoubleSided ? "true" : "false"); },
            [](M& m, std::string_view t) { return WriteToggle(m.DoubleSided, t); } },

@@ -126,7 +126,7 @@ A data definition's envelope may name a base and fragments beside `data`:
 ```
 
 - `extends` and `includes` are asset references in the usual form, resolved
-  through the build's id-to-path snapshot. Each names a definition of the same
+  through the build's catalog snapshot. Each names a definition of the same
   subtype. `data` is the local patch.
 - A fragment may not extend (`include_extends`): it would bring what it
   inherits as though it had written it, ranking that over the base and
@@ -149,16 +149,16 @@ asset they came from. The runtime loader and Kyusu's `DataDocument` both stage
 through it. It reads sources through a `DataSourceReader`: the file at run time,
 the open document's working copy in Kyusu.
 
-A runtime definition with sources composes when it commits, on the owner thread:
-a staging worker receives only the id-to-path snapshot and cannot read another
-definition's source. The loader keeps the parsed sources it read, keyed by
-path and content hash: a commit still reads each source's bytes, so an edited
-file is never stale, but parses it only when the hash changed, so variants of
-one base parse that base once. It holds at most
-`DataAssetLoader::ParsedSourceCapacity` (64) between commits; past that, the
-source read longest ago is let go and costs one parse when next read. Nothing
-is reported, since nothing is lost. Each cache entry records the definitions it composed from,
-and `DataAssetCache::ComposedFrom` answers which resident definitions a path
+A runtime definition composes while it stages, on whichever thread that is. The
+loader finds each source in the catalog snapshot it was handed and reads it once
+per definition (`DataSourceScope`), however often the chain reaches it. Nothing is
+kept between definitions: ten variants of one base each parse that base.
+
+The staging names every definition it read, or tried to (`AssetStaging::Sources`).
+If one of them changes before the commit, the definition is staged again
+(`docs/assets/architecture.md`, "When what was read changes before the commit").
+Once it has committed, its cache entry records them, and
+`DataAssetCache::ComposedFrom` answers which resident definitions a path
 feeds. The hot reloader consults it for every changed file, resident or not, so
 editing an abstract base reloads its concrete children. A child that fails to
 recompose keeps its last good value and reports at its authored location. An

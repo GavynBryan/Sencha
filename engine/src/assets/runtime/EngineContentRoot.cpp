@@ -1,3 +1,4 @@
+#include <assets/runtime/EngineContentDir.h>
 #include <assets/runtime/EngineContentRoot.h>
 
 #include <SDL3/SDL.h>
@@ -31,9 +32,5 @@ std::filesystem::path ShippedDirectory(const char* overrideName, std::string_vie
 
 std::filesystem::path EngineContentRoot()
 {
-#ifdef SENCHA_ENGINE_CONTENT_DIR
     return ShippedDirectory("SENCHA_ENGINE_CONTENT", "content", SENCHA_ENGINE_CONTENT_DIR);
-#else
-    return ShippedDirectory("SENCHA_ENGINE_CONTENT", "content", {});
-#endif
 }

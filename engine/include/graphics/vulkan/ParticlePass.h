@@ -2,7 +2,7 @@
 
 #include <graphics/vulkan/PipelineVariantSet.h>
 #include <graphics/vulkan/Renderer.h>
-#include <graphics/vulkan/VulkanShaderCache.h>
+#include <graphics/vulkan/ShaderPairPipeline.h>
 #include <math/Vec.h>
 #include <render/extract/ParticleExtraction.h>
 
@@ -43,17 +43,11 @@ public:
 private:
     [[nodiscard]] bool EnsurePipeline(const FrameContext& frame);
 
-    VulkanPipelineCache* Pipelines = nullptr;
-    VulkanShaderCache* Shaders = nullptr;
     VulkanDescriptorCache* Descriptors = nullptr;
     VulkanBufferService* Buffers = nullptr;
     GpuFrameScratch* Scratch = nullptr;
     RenderFrameHealth* Health = nullptr;
-    Logger* Log = nullptr;
-    VkDevice Device = VK_NULL_HANDLE;
 
-    ShaderHandle VertexShader;
-    ShaderHandle FragmentShader;
-    VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
+    ShaderPairPipeline ShaderPair;
     PipelineVariantSet<1, AttachmentFormatKey> Pipeline;
 };

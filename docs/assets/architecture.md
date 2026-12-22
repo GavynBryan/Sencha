@@ -102,14 +102,14 @@ root is in no mount (`kNoMount`), and every mount is read over it.
 | Class | Role |
 |-------|------|
 | `IAssetStager` | Abstract base with one method, `LoadStaged()`. |
-| `AssetStaging` | The payload that flows between the two halves: an `AssetRecord`, a type-erased `std::any Payload`, and an error string. |
+| `AssetStaging` | The payload that flows between the two halves: an `AssetRecord`, a type-erased `std::any Payload`, the assets its commit depends on (`Dependencies`), the assets it was itself read from (`Sources`), and an error string. |
 
 ### The two halves
 
 Every asset load splits into two steps:
 
-- **`LoadStaged(record, source) -> AssetStaging`** — Pure CPU work. Reads
-  bytes, decodes them into a plain data struct (e.g. `MeshGeometry`, `Image`,
+- **`LoadStaged(record, catalog) -> AssetStaging`** — Pure CPU work. Reads
+  the record's bytes, decodes them into a plain data struct (e.g. `MeshGeometry`, `Image`,
   `MaterialDescription`). Touches no engine state — no caches, no GPU, no
   services. Safe to run on any thread. Errors go into `AssetStaging::Error`
   rather than logging, because this half might not be on the owner thread.
@@ -127,6 +127,20 @@ only lose the handle.
 The synchronous path calls both back-to-back on the same thread. The async path
 runs `LoadStaged` on a task thread and commits at the drain point. Same code,
 two schedulings.
+
+### When what was read changes before the commit
+
+An asset still loading is not resident, so a hot reload has nothing to swap, and
+the load would commit what it read before the edit. `AssetSystem::StageAsync`,
+which submits every preload and reload, therefore checks at the drain:
+`RecordToRestage` compares what the staging's own record and each of its
+`Sources` named when it was asked for with what the registry names now. A
+different file, a file that moved, a source registered since, or an edit the hot
+reloader noted (`AssetRegistry::NoteContentChanged`) stages it again. The
+preloader asks once more when the last dependency a staging waited for lands.
+Each new stage needs a new change, so this ends when the changes do.
+
+A scene streamed by `ScenePackageBuild` drives its own stage and does not ask.
 
 ### The concrete loaders
 
@@ -377,7 +391,7 @@ requests so two zones that share an asset don't double-load it.
 ## Identity and resolution
 
 **Files:** `core/assets/AssetRef.h`, `AssetId.h`, `AssetIdentity.h`, `AssetRefCodec.h`,
-`AssetRegistry.h`, `AssetPath.h`
+`AssetRecord.h`, `AssetCatalog.h`, `AssetRegistry.h`, `AssetPath.h`
 
 | Class | Role |
 |-------|------|
@@ -385,28 +399,31 @@ requests so two zones that share an asset don't double-load it.
 | `AssetRefCodec` | The one text form of a reference: a bare path, or `{"id", "path"}`. Archive and JSON front ends. |
 | `AssetId` | 64-bit stable identity, carried by the asset (document header or `.meta` sidecar) and minted once from the path it first appeared at (`AssetIdOfPath`; parts by `AssetIdOfPart`). |
 | `AssetIdentity` | Where an asset states its id: a document at its root, any other file in its `.meta` sidecar beside its import settings. |
-| `AssetRecord` | Registry entry: type, path, file path, id (stated, else its path's, bound when it registers), content hash, version. |
-| `AssetRegistry` | Path-to-record and id-to-record maps. Populated by scanning the assets directory. |
+| `AssetRecord` | Registry entry: type, path, content, id (stated, else its path's, bound when it registers), content hash, version, mount. |
+| `AssetCatalog` | Every record, and how one is found: by path, by id, by a path it had before it moved, and what each mount holds. |
+| `AssetRegistry` | Owns the one catalog that changes. Populated by scanning the assets directory. |
 
 Resolution order (id-first with path fallback): if the ref has an id and the
 registry knows it, use the registry record's current path (survives renames).
 Otherwise fall back to the path in the ref.
 
-The registry belongs to the owner thread, so a stage that reads references
-(a data asset, before its compiler runs) resolves them against
-`AssetRegistry::PathsById()`: an immutable id-to-path snapshot the owner takes
-when it submits the stage (`IAssetStager::LoadStaged`, every caller). Every host
-compiles a data asset through `CompileDataAsset`, which hands the compiler paths
-only.
+The registry belongs to the owner thread, so a stage that needs other assets
+(a data definition, for the references in it and the definitions it composes
+from) is handed `AssetRegistry::CatalogSnapshot()`: a copy of the catalog the
+owner takes when it asks for the stage (`IAssetStager::LoadStaged`, every caller).
+The copy never changes, and its records carry their own bytes, so any thread may
+find an asset in it and read it. It is made when asked for after the registry
+changed; until the next change every stage shares the same one. Copying 5,000
+records takes about 1.5 ms in a debug build (`DataCompositionBench`). Every host
+compiles a data asset through `CompileDataAsset`, which hands the compiler paths only.
 
 Before it compiles, a data definition is staged by `StageDataDefinition`
 (`assets/data/DataDefinitionStaging.h`), the one path the runtime loader and
 Kyusu share. It composes the definition over the definitions its envelope
 `extends` and `includes`, validates the result, and names every error by an
 envelope path with keyed elements named by key and inherited values by the
-asset they came from. A runtime definition with sources composes when it
-commits, on the owner thread, because a staging worker holds only the id-to-path
-snapshot. An `abstract` definition never loads as a value. The rules are in
+asset they came from. All of it happens in the stage, so nothing is read or
+parsed when the definition commits. An `abstract` definition never loads as a value. The rules are in
 `docs/assets/composition.md`.
 
 ---

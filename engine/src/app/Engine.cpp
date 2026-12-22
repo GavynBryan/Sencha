@@ -40,6 +40,7 @@
 #include <render/EngineMaterialShaders.h>
 #include <render/post/EnginePostEffects.h>
 
+#include <app/EngineBuildIdentity.h>
 #include <app/EngineVocabularyBindings.h>
 #include <core/text/Slug.h>
 #include <save/EngineSaveSections.h>

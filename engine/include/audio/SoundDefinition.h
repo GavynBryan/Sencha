@@ -1,5 +1,6 @@
 #pragma once
 
+#include <audio/MixState.h>
 #include <authored/AuthoredAnnotations.h>
 #include <math/DistanceFalloff.h>
 
@@ -87,6 +88,11 @@ SoundDefinition
     SENCHA_FIELD("shortest_gap") SENCHA_LABEL("Shortest gap")
     SENCHA_TOOLTIP("Asked for again sooner than this, it does not play.") SENCHA_UNITS("s") SENCHA_MIN(0) SENCHA_OPTIONAL
     float ShortestGapSeconds = 0.0f;
+
+    SENCHA_FIELD("mix_state") SENCHA_LABEL("Mix state")
+    SENCHA_TOOLTIP("In force while it plays within reach. For speech, one that makes music and effects quieter.")
+    SENCHA_DATA_ASSET(kMixStateType) SENCHA_OPTIONAL
+    std::string HeldMixState{};
 
     // Refuses no variations, too many, or none that could be picked.
     static std::string Finish(SoundDefinition& sound);

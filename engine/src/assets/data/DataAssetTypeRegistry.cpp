@@ -1,13 +1,15 @@
 #include <assets/data/DataAssetTypeRegistry.h>
 
+#include <core/assets/AssetRefCodec.h>
+
 #include <algorithm>
 #include <utility>
 
 DataAssetCompileResult CompileDataAsset(const DataAssetTypeRegistration& registration,
                                         const JsonValue& data,
-                                        const AssetPathsById& current)
+                                        const AssetCatalog& catalog)
 {
-    return registration.Compile(ResolveAssetRefs(data, current));
+    return registration.Compile(ResolveAssetRefs(data, catalog));
 }
 
 bool DataAssetTypeRegistry::Register(DataAssetTypeRegistration registration)

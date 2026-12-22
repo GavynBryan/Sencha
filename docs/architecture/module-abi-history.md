@@ -3528,18 +3528,71 @@ which `VolumeRow` makes. `BusSlider` and `EngineConsoleBuiltins::BusVolumeCVar` 
 
 ## v174
 
+**A mix can change for a while.** New data type `mix.state` and new `audio/MixState.h`, `MixStateHolds.h` and `MixFader.h`.
+`SoundDefinition` gains `HeldMixState` (`mix_state`), which may be left out. `AudioService` gains `SetBusChanges`, taking the
+new `BusChange`; `AudioBus` gains `ChangeGain` and `ChangeLowPassHz`; `AudioSourceRuntime` gains `Mix`; `SoundPlayer` gains
+`AppendMixStates`. `AudioOperations` provides the new lease `audio.mix`. `SoundDefinition`, `AudioBus`, `AudioSourceRuntime`,
+`AudioSystem`, `SoundPlayer`, `AudioOperations` and `RuntimeContent` change size. No save, scene, wire or cooked format changes.
+
+## v175
+
+**A stage is handed the whole asset catalog.** `IAssetStager::LoadStaged` takes a `const AssetCatalog&` in place of
+`AssetPathsById`, which is gone; `AssetRegistry`, `AssetSystem` and `DataDocumentStore` give one by `CatalogSnapshot()`
+in place of `PathsById()`. `core/assets/AssetRecord.h`, `core/assets/AssetCatalog.h` and `assets/data/DataSourceScope.h` are new.
+`AssetRecord` gains `ContentRevision`, `AssetStaging` gains `Sources` and `Catalog`, and `CompiledDataAsset` loses `Sources`.
+`AssetRegistry::NoteContentChanged`, `AssetSystem::StageAsync` and `AssetSystem::RecordToRestage` are new.
+`DataDefinitionContext::Current` is `Catalog`; `DataAssetLoader` loses `ParsedSourcesHeld` and `ParsedSourceCapacity`.
+No save, scene, wire or cooked format changes.
+
+## v176
+
+A pass that draws through one vertex and fragment shader sets them up in one place.
+`graphics/vulkan/ShaderPairPipeline.h` is new: the shader pair, the cached pipeline layout over one push block,
+and `Build`, which makes a pipeline from a pass's state and attachment formats. `BufferlessPass`, `ParticlePass`,
+`ParticleMeshPass`, `LinkedViewSurfacePass`, `UiDrawPass` and `ImmediateBytePipeline` hold one in place of their own
+shader, layout and service members. `ImmediatePipelineConfig` names its shaders with one `Name` and takes them as spans,
+losing `VertexWordCount`, `VertexName`, `FragmentWordCount` and `FragmentName`. `UiDrawPass` keys its pipelines by
+`AttachmentFormatKey`, and `ImmediateBytePipeline` holds the names of its two pipelines. No save, scene, wire or
+cooked format changes.
+
+## v177
+
+**A fluid volume changes the mix from inside.** `FluidVolume` gains `SubmergedMix` (`submerged_mix`), a `mix.state`, and
+owns its reference to it as other components do. The field may be left out, so scenes already written read unchanged.
+No save, wire or cooked format changes.
+
+## v178
+
+**Music.** New data type `music.track`, component `MusicSource` and lease `audio.music`, in the new `audio/MusicTrack.h`,
+`MusicSourceComponent.h` and `MusicPlayer.h`. `AssetType::CompressedAudio` is new, with `audio/CompressedClip.h`,
+`CompressedClipCache.h` and `assets/audio_clip/CompressedClipAssetLoader.h`. `AudioService` gains `PlayStream`,
+`AudioClipCache` and `CompressedClipCache` are both a `ClipCache` (`audio/ClipCache.h`), `AudioSourceRuntime` gains `Music` and `RuntimeAssets` gains `CompressedClips`. `audio/MixStateHolds.h` is gone:
+`presentation/DataAssetHolds.h` does the same for any kind of data asset, `HoldDataAsset<MixState>` in place of `HoldMixState`.
+An `.ogg` cooks to itself in place of a `.sclip`, so each is cooked again. No save, scene or wire format changes.
+
+## v179
+
+**Hits say what was struck is made of.** `Collider` gains `SurfaceKind` (`surface`), which may be left out, so scenes already
+written read unchanged. `BodySurface` gains `Kind` and `BodyDesc` gains `SurfaceKind`; `RaycastHit` and `ShapeSweepHit` gain
+`SurfaceKind`, and `BodyContact` gains `FirstSurfaceKind` and `SecondSurfaceKind`. `ProjectileHit::SurfaceKind` is the seventh
+`projectile.hit` payload field, and `PhysicsTraceAnswer::SurfaceKind` the sixth of `physics.trace`. `CollisionShapeCache::LoadBlob`
+takes the kinds a mesh's triangles index and `LoadZoneCollision` takes a `Logger&`. `MaterialDescription` gains `Surface`.
+The cooked `.smap` is version 4: recook levels. No save or wire format changes.
+
+## v180
+
 The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
 `FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
 `CrossingAction` gains `CatchOnRim` and `ApertureSight` `CanCatchOnRim`, and `RoomOnRimSteeredFor`
 (`movement/CharacterRoom.h`) is new. No save, scene or cooked format changes.
 
-## v175
+## v181
 
 `SpringArm` (`spatial/arm/SpringArm.h`) is new. `interact.use` reaches through one world link: `FindUseCandidate` takes
 the world and the local collision sets, `UseCandidate` gains `Through`, and `InteractUseOperations` and
 `EngineVocabularyBindings::BindInteraction` take the sets. No save, scene, wire or cooked format changes.
 
-## v176
+## v182
 
 A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `TargetFollowsThroughLinks`, which
 `PhysicsWorld::IsHeld` does not count, and `TeleportBody` starts a followed driven pose afresh.
@@ -3547,3 +3600,8 @@ A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `Targe
 (`carry/CarryReach.h`), `LinkPath` and `OtherEnd` (`physics/LinkPath.h`) and `NearestPointInBounds`
 (`math/geometry/3d/AabbDistance.h`) are new, and `OtherSide` moves to `zone/WorldPartitionIds.h`. `CarryOperations` and
 `EngineVocabularyBindings::BindCarrying` take the `BodyCarrySystem`. No save, scene, wire or cooked format changes.
+**A mix can change for a while.** New data type `mix.state` and new `audio/MixState.h`, `MixStateHolds.h` and `MixFader.h`.
+`SoundDefinition` gains `HeldMixState` (`mix_state`), which may be left out. `AudioService` gains `SetBusChanges`, taking the
+new `BusChange`; `AudioBus` gains `ChangeGain` and `ChangeLowPassHz`; `AudioSourceRuntime` gains `Mix`; `SoundPlayer` gains
+`AppendMixStates`. `AudioOperations` provides the new lease `audio.mix`. `SoundDefinition`, `AudioBus`, `AudioSourceRuntime`,
+`AudioSystem`, `SoundPlayer`, `AudioOperations` and `RuntimeContent` change size. No save, scene, wire or cooked format changes.
