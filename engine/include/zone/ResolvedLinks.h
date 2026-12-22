@@ -172,8 +172,6 @@ private:
 
 [[nodiscard]] ResolvedLinkEnd EndOf(const ResolvedLink& link, DockSide side);
 
-[[nodiscard]] constexpr DockSide OtherSide(DockSide side) { return side == DockSide::A ? DockSide::B : DockSide::A; }
-
 // What entering `link` at `entered` leads to.
 [[nodiscard]] const Transform3f& MappingFrom(const ResolvedLink& link, DockSide entered);
 // Whether the far zone is in the Physics set: past this end, only then does anything meet what crosses.

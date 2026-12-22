@@ -126,9 +126,9 @@ void EngineVocabularyBindings::BindContactLines(ContactLineSystem& lines, VerbDi
 }
 
 void EngineVocabularyBindings::BindInteraction(const PhysicsWorld& physics, ResponsesSystem& responses,
-                                               VerbDispatcher& verbs)
+                                               VerbDispatcher& verbs, const LocalCollisionSets* sets)
 {
-    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, responses);
+    Interaction = std::make_unique<InteractUseOperations>(Entities, physics, responses, sets);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Interaction));
 }
 
@@ -153,10 +153,10 @@ void EngineVocabularyBindings::BindVehicles(const VehicleBinding& vehicles, Phys
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Vehicles));
 }
 
-void EngineVocabularyBindings::BindCarrying(PhysicsWorld& physics, VerbDispatcher& verbs,
-                                            AuthoredQueryDispatcher& queries)
+void EngineVocabularyBindings::BindCarrying(PhysicsWorld& physics, const BodyCarrySystem& carries,
+                                            VerbDispatcher& verbs, AuthoredQueryDispatcher& queries)
 {
-    Carrying = std::make_unique<CarryOperations>(Entities, physics);
+    Carrying = std::make_unique<CarryOperations>(Entities, physics, carries);
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Carrying));
 }
 

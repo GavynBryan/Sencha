@@ -207,7 +207,7 @@ struct UseHarness
         Carry = &Schedule.Register<BodyCarrySystem>(BodyCarrySystem::Services{ .Physics = &Physics(), .Responses = Pass });
         Schedule.After<PhysicsStepSystem, BodyCarrySystem>();
         Schedule.Init();
-        Bindings->BindCarrying(Physics(), *Verbs, *Queries);
+        Bindings->BindCarrying(Physics(), *Carry, *Verbs, *Queries);
         Bindings->BindPhysics(Physics(), *Queries);
         Bindings->BindInteraction(Physics(), *Pass, *Verbs);
 
@@ -348,7 +348,7 @@ struct UseHarness
     [[nodiscard]] UseCandidate Candidate(float range = 2.5f)
     {
         const PhysicsQueries queries(Physics());
-        return FindUseCandidate(*Pass, queries, Pawn, AimOf(Entities(), Pawn), range);
+        return FindUseCandidate(*Pass, Entities(), queries, nullptr, Pawn, AimOf(Entities(), Pawn), range);
     }
 
     [[nodiscard]] std::vector<double> Values() const

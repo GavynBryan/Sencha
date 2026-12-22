@@ -21,6 +21,7 @@
 #include <movement/components/CharacterMovement.h>
 #include <input/InputFrame.h>
 #include <participant/LocalControl.h>
+#include <physics/PhysicsWorld.h>
 #include <physics/components/CharacterController.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/relocation/Relocation.h>
@@ -195,9 +196,10 @@ namespace
             World& world = Entities();
             RightBody(alpha);
             FollowRelocations(Orbit, world, Body);
-            const OrbitPlacement placed = PlaceOrbitCamera(world, Orbit, Righting, Body, Camera, Clock(alpha));
+            const SpringArmEnd end = Arm.Extend(PhysicsQueries(EmptyPhysics), ActiveLinksOf(world), nullptr,
+                                                OrbitReach(world, Orbit, Righting, Body, Camera, Clock(alpha)), kDt);
             ClearFrameRelocations(world);
-            return placed.Camera;
+            return Transform3f{ end.Position, end.Rotation, Vec3d::One() };
         }
 
         // `camera` in the space of the side the body is drawn on, whichever side its boom put it.
@@ -243,6 +245,8 @@ namespace
         EntityId Camera;
         OrbitCameraState Orbit;
         OrbitRighting Righting;
+        SpringArm Arm;
+        PhysicsWorld EmptyPhysics;
         Vec3d Velocity;
         std::uint64_t Ticks = 0;
     };
@@ -283,6 +287,7 @@ namespace
             SetRightingSeconds(rightingSeconds);
             SetLocalControlSubject(Entities(), Body);
             Entities().AddResource<OrbitCameraState>(Orbit);
+            System.Physics = &EmptyPhysics;
         }
 
         // A frame `alpha` into the last tick, the camera's own transform; the frame's record ends with it.

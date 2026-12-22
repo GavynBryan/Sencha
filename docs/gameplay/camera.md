@@ -58,9 +58,12 @@ orbit and only the orbit; the body does not aim. Its camera's `CameraSubject`
 is the body, so effects for that player reach the boom. Steering reads the orbit's yaw
 back out of one resource, so the two agree.
 
-At a world link (`docs/zone/links.md`, "Cameras"), the boom from the pivot back
-to the camera is a line of sight continued through the first aperture it enters
-(`ContinueThroughLinks` with `LinkEntry::Sight`), so just after the body crosses,
+The boom is a spring arm (`docs/spatial/spring-arm.md`) with a small ball at its
+end. A wall or a crate in the way shortens it at once, and it comes back out
+smoothly. Characters do not stop it.
+
+At a world link (`docs/zone/links.md`, "Cameras"), the boom is a line of sight
+continued through the first aperture it enters, so just after the body crosses,
 the camera stands on the side it came from and looks through the aperture at
 it; as the body walks on the boom stops reaching back and the camera follows it
 over. After a link that tilts world up the boom eases upright rather than turning at once
@@ -70,9 +73,8 @@ body's own aim would (`FollowRelocations`), read from the body's
 `FrameRelocations`, so a held stick keeps pushing the way it pushed. Steering
 takes the turn at the head of its tick, and the camera draws the boom in the
 yaw of the serial the body is drawn after (`DrawnOrbitAim`), so neither waits
-for the other. The boom has no collision, at a link or anywhere: a boom passing
-beside an aperture's rectangle puts the camera behind the wall around it. The
-continuation presumes a view drawn through the aperture (`docs/zone/links.md`,
+for the other. A boom passing beside an aperture's rectangle stops at the wall
+around it. The continuation presumes a view drawn through the aperture (`docs/zone/links.md`,
 "Cameras"); without one the camera shows the recess wall for up to a boom's
 length after a crossing.
 
@@ -341,8 +343,9 @@ taken there would be off the wrong side's pose.
 - A second tilted crossing mid-ease carries the boom drawn last frame, as its turn off the upright
   boom (`OrbitRighting::TurnDrawn`), so the picture goes on from there; the new lean is then read
   as above. One taken back drops it.
-- The line of sight is continued from the upright pivot, as the orbit's own boom is, to wherever
-  the lean has put the camera: the pivot the link carried can still be behind the exit's plane.
+- The arm reaches from the upright pivot, as the orbit's own boom does, to wherever the lean puts
+  the camera (`BoomReach`): the pivot the link carried can still be behind the exit's plane. Walls
+  shorten a leaned boom as they do any other.
 - A lean that is settled places the camera exactly as an orbit with no righting does.
 
 The lean is a fixed set of differences in pitch, yaw and roll, read once, off whatever the aim

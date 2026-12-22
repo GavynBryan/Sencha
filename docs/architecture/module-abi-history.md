@@ -3592,6 +3592,28 @@ No save, scene, wire or cooked format changes.
 
 ## v181
 
+The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
+`FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
+`CrossingAction` gains `CatchOnRim` and `ApertureSight` `CanCatchOnRim`, and `RoomOnRimSteeredFor`
+(`movement/CharacterRoom.h`) is new. No save, scene or cooked format changes.
+
+## v182
+
+`SpringArm` (`spatial/arm/SpringArm.h`) is new. `interact.use` reaches through one world link: `FindUseCandidate` takes
+the world and the local collision sets, `UseCandidate` gains `Through`, and `InteractUseOperations` and
+`EngineVocabularyBindings::BindInteraction` take the sets. No save, scene, wire or cooked format changes.
+
+## v183
+
+A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `TargetFollowsThroughLinks`, which
+`PhysicsWorld::IsHeld` does not count, and `TeleportBody` starts a followed driven pose afresh.
+`BodyCarrySystem::FollowThroughLinks` is new, and `LinkTraversalSystem::Services` gains `Carry`. `CarryReachOf`
+(`carry/CarryReach.h`), `LinkPath` and `OtherEnd` (`physics/LinkPath.h`) and `NearestPointInBounds`
+(`math/geometry/3d/AabbDistance.h`) are new, and `OtherSide` moves to `zone/WorldPartitionIds.h`. `CarryOperations` and
+`EngineVocabularyBindings::BindCarrying` take the `BodyCarrySystem`. No save, scene, wire or cooked format changes.
+
+## v184
+
 **A drawn body turns upright after a tilted link.** `WorldTransformHistory` gains `Stance` (the new `DrawnStance`) and
 `Lean`, a `PoseLean`, and grows by 28 bytes; it is neither saved nor sent. `ResolvePresentationPose`, `ResolvePresentationPosition`,
 `PresentationPoseOf` and `PresentationSampleOf` give the leaning pose. A camera placed on a body reads

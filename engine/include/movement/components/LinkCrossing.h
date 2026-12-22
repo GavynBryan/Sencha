@@ -45,6 +45,12 @@ LinkCrossing
     SENCHA_OWNER_ONLY
     CrossingRefusal Refusal = CrossingRefusal::None;
 
+    // Fell through an opening in a floor and has not stood since, so the rim of one
+    // catches it when it steers there (docs/zone/links.md, "Openings in a floor").
+    SENCHA_FIELD("fell_through")
+    SENCHA_OWNER_ONLY
+    bool FellThrough = false;
+
     friend bool operator==(const LinkCrossing&, const LinkCrossing&) = default;
 };
 

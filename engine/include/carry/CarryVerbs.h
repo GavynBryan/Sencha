@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 
+class BodyCarrySystem;
 class PhysicsWorld;
 class World;
 
@@ -46,9 +47,10 @@ struct EnumSchema<CarryRefusal>
 class CarryOperations
 {
 public:
-    CarryOperations(World& entities, PhysicsWorld& physics)
+    CarryOperations(World& entities, PhysicsWorld& physics, const BodyCarrySystem& carries)
         : Entities(&entities)
         , Physics(&physics)
+        , Carries(&carries)
     {
     }
 
@@ -108,10 +110,11 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    [[nodiscard]] CarryRefusal WhyNot(EntityId carrier, EntityId body, float heaviestMass, float reach) const;
+    [[nodiscard]] CarryRefusal WhyNot(EntityId carrier, EntityId body, float heaviestMass) const;
 
     World* Entities;
     PhysicsWorld* Physics;
+    const BodyCarrySystem* Carries;
 };
 
 #if !defined(SENCHA_CODEGEN)

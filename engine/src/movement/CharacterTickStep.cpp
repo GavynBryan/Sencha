@@ -168,7 +168,7 @@ namespace
         const bool moved = tick.Movers != nullptr ? tick.Movers->Step(world, entity, motionRequest, dt, &swept)
                                                   : MoveUnobstructed(world, entity, motionRequest, dt, swept);
         if (moved)
-            AdvanceLinkCrossing(world, tick.Movers, entity, swept.From, swept.To, span);
+            AdvanceLinkCrossing(world, tick.Movers, entity, swept.From, swept.To, span, tick.Intent.WishDir);
     }
 }
 

@@ -1,5 +1,7 @@
 #include "UseHarness.h"
 
+#include "../support/LinkedZonesFixture.h"
+
 namespace
 {
 struct TerminalAndSwitch
@@ -373,4 +375,56 @@ TEST(InteractUse, AGameMayCastAlongItsOwnDirectionInsteadOfTheAim)
     facing.Use();
     EXPECT_EQ(facing.Values(), (std::vector<double>{ 7 }));
     (void)below;
+}
+
+namespace
+{
+    constexpr LinkId kDoorAhead{ 0xe1 };
+
+    // A door a metre ahead of the pawn, facing it, that leads out of one 40 m off facing -X, with a terminal in
+    // front of that.
+    EntityId TerminalThroughADoorAhead(UseHarness& harness, std::uint32_t directions)
+    {
+        using namespace linked_zones;
+        constexpr ZoneId room{ 1 };
+        constexpr ZoneId hall{ 2 };
+        constexpr PersistentEntityId near{ 0xa1 };
+        constexpr PersistentEntityId far{ 0xa2 };
+        ImportPlayedZone(harness.Runtime, harness.Schema, room,
+                         ZoneWith({ { near, At(harness.Ahead(0.0f, 1.0f), 180.0f) } }));
+        ImportPlayedZone(harness.Runtime, harness.Schema, hall,
+                         ZoneWith({ { far, At(Vec3d(40.0f, kEyeHeight, 0.0f), 90.0f) } }));
+        AuthorLinks(harness.Runtime, harness.Schema, { Link(kDoorAhead, room, near, hall, far, directions) });
+        World& world = harness.Entities();
+        if (!world.HasResource<ResolvedLinks>())
+            world.AddResource<ResolvedLinks>();
+        world.GetResource<ResolvedLinks>().Update(harness.Runtime);
+        const EntityId terminal = harness.Usable(Vec3d(39.0f, kEyeHeight, 0.0f), UseBinding(1));
+        harness.Step();
+        return terminal;
+    }
+}
+
+TEST(InteractUse, TheAimReachesThroughOneLink)
+{
+    UseHarness harness;
+    const EntityId terminal = TerminalThroughADoorAhead(harness, DockDirectionBoth);
+
+    const UseCandidate candidate = harness.Candidate();
+    EXPECT_EQ(candidate.Target, terminal);
+    EXPECT_NEAR(candidate.Distance, 1.8f, 1e-3f) << "counted along the whole way";
+    EXPECT_NEAR(candidate.Point.X, 39.2f, 1e-3f) << "where it stands";
+    ASSERT_TRUE(candidate.Through.has_value());
+    EXPECT_EQ(candidate.Through->Id, kDoorAhead);
+    harness.Use();
+    EXPECT_EQ(harness.Values(), (std::vector<double>{ 1 }));
+
+    EXPECT_FALSE(harness.Candidate(1.5f).Target.IsValid()) << "out of reach by the way through the link";
+}
+
+TEST(InteractUse, TheAimDoesNotReachThroughAnEndThatLetsNobodyIn)
+{
+    UseHarness harness;
+    (void)TerminalThroughADoorAhead(harness, DockDirectionBToA);
+    EXPECT_FALSE(harness.Candidate().Target.IsValid());
 }
