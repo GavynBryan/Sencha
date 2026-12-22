@@ -54,6 +54,14 @@ namespace
         return record != nullptr ? *record : world.AddResource<FrameRelocations>();
     }
 
+    template <typename Record>
+    const Record* FindSerialOf(const std::vector<Record>& records, EntityId entity, std::uint32_t serial)
+    {
+        const auto found = std::ranges::find_if(
+            records, [&](const Record& record) { return record.Entity == entity && record.Serial == serial; });
+        return found != records.end() ? &*found : nullptr;
+    }
+
     std::vector<FrameRelocation> RecordsBeforeMoving(const World& world, std::span<const EntityId> group,
                                            const RelocationFrame& frame)
     {
@@ -69,12 +77,24 @@ namespace
         return records;
     }
 
-    std::uint32_t AdvanceSerial(World& world, EntityId entity)
+    // What a machine told of the crossing leans the body by.
+    Quatf LeanTurnOf(const FrameRelocation& relocation)
     {
+        if (!WasKeptStandingThroughTiltedLink(relocation))
+            return Quatf::Identity();
+        constexpr double anyTickLength = 1.0;
+        const BodyCrossing crossing = TimedCrossingOf(relocation, anyTickLength).Crossing;
+        return LeanAfterCrossing(crossing, Transform3f::Identity(), PoseLean{}).Turn;
+    }
+
+    std::uint32_t AdvanceSerial(World& world, EntityId entity, const Quatf& leanTurn)
+    {
+        const RelocationSerial advanced{ .Value = RelocationSerialOf(world, entity) + 1, .LeanTurn = leanTurn };
         if (RelocationSerial* serial = world.TryGet<RelocationSerial>(entity))
-            return ++serial->Value;
-        world.AddComponent<RelocationSerial>(entity, RelocationSerial{ .Value = 1 });
-        return 1;
+            *serial = advanced;
+        else
+            world.AddComponent<RelocationSerial>(entity, advanced);
+        return advanced.Value;
     }
 }
 
@@ -109,7 +129,9 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
     FrameRelocations& record = EnsureFrameRelocations(world);
     for (FrameRelocation& moved : records)
     {
-        moved.Serial = world.IsRegistered<RelocationSerial>() ? AdvanceSerial(world, moved.Entity) : 0;
+        // What is below the root leans with it.
+        const Quatf leanTurn = moved.Entity == root ? LeanTurnOf(moved) : Quatf::Identity();
+        moved.Serial = world.IsRegistered<RelocationSerial>() ? AdvanceSerial(world, moved.Entity, leanTurn) : 0;
         if (RelocationTurns* turns = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(moved.Entity)
                                                                            : nullptr)
             RecordRelocationTurn(*turns, moved.Serial,
@@ -150,10 +172,18 @@ PlacementOutcome PlaceEntity(World& world, EntityId root, const Vec3d& position)
 
 const FrameRelocation* FrameRelocations::Find(EntityId entity, std::uint32_t serial) const
 {
-    const auto found = std::ranges::find_if(Entries, [&](const FrameRelocation& relocation) {
-        return relocation.Entity == entity && relocation.Serial == serial;
-    });
-    return found != Entries.end() ? &*found : nullptr;
+    return FindSerialOf(Entries, entity, serial);
+}
+
+const MirroredCrossing* FrameRelocations::FindMirrored(EntityId entity, std::uint32_t serial) const
+{
+    return FindSerialOf(MirroredEntries, entity, serial);
+}
+
+bool WasKeptStandingThroughTiltedLink(const FrameRelocation& relocation)
+{
+    return relocation.PoseMapping.Rotation != relocation.Mapping.Rotation
+        && !KeepsWorldUp(relocation.Mapping.Rotation);
 }
 
 TimedCrossing TimedCrossingOf(const FrameRelocation& relocation, double tickSeconds)
@@ -166,6 +196,22 @@ TimedCrossing TimedCrossingOf(const FrameRelocation& relocation, double tickSeco
                                - relocation.Mapping.TransformPoint(position) },
              .Time = (static_cast<double>(relocation.Tick) + relocation.TickFraction) * tickSeconds,
              .Serial = relocation.Serial };
+}
+
+TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double now)
+{
+    const Quatf carried = crossing.RotationAfter * crossing.LeanTurn;
+    const Quatf undoBefore = crossing.RotationBefore.Conjugate();
+    return { .Crossing = { .BodyRotationBefore = crossing.RotationBefore,
+                           .MappingRotation = (carried * undoBefore).Normalized(),
+                           .BodyTurn = (crossing.RotationAfter * undoBefore).Normalized() },
+             .Time = now,
+             .Serial = crossing.Serial };
+}
+
+void RecordMirroredCrossing(World& world, const MirroredCrossing& crossing)
+{
+    EnsureFrameRelocations(world).RecordMirrored(crossing);
 }
 
 void SetFrameRelocationsTicksRun(World& world, std::uint64_t ticks)

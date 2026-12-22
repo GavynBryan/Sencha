@@ -164,8 +164,12 @@ public:
     {
         LocalTransform Pose;
         std::uint32_t Serial = 0;
+        // RelocationSerial::LeanTurn at that serial.
+        Quatf LeanTurn = Quatf::Identity();
+        // Nothing before it was drawn from what the authority said.
+        bool FirstPresented = false;
     };
-    [[nodiscard]] std::optional<PresentedPose> Present(EntityId entity, std::uint64_t presentTick) const;
+    [[nodiscard]] std::optional<PresentedPose> Present(EntityId entity, std::uint64_t presentTick);
 
     // Everything currently tracked, into storage the caller keeps. Filling a
     // caller's vector rather than returning one because this is read every tick,
@@ -198,7 +202,7 @@ private:
     {
         std::uint64_t Tick = 0;
         LocalTransform Pose;
-        std::uint32_t Serial = 0;
+        RelocationSerial Relocated;
         bool Filled = false;
     };
 
@@ -213,6 +217,7 @@ private:
         bool SeenAuthority = false;
         RelocationSerial AuthoritativeSerial{};
         bool SeenSerial = false;
+        bool Presented = false;
     };
 
     std::unordered_map<EntityId, Track, EntityIdHash> Entities;
@@ -273,6 +278,7 @@ public:
 
 private:
     void HandToPrediction(World& world, EntityId entity);
+    static void Draw(World& world, EntityId entity, const ReplicationInterpolation::PresentedPose& presented);
 
     ReplicationInterpolation* Interpolation = nullptr;
     const ClientPrediction* Prediction = nullptr;

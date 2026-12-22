@@ -3675,3 +3675,13 @@ from the headers. `EndRighting` and `CrossingMappingOf`, `world/transform/Presen
 it had room. `ViewRighting::Refused` counts those it had none for and `CameraRightingState::ReportRefusals` logs them.
 `LeanFollower`, `ViewRighting`, `CameraRightingState` and `PropagationOrderCache` change size. `PresentedFrame::Placed` is
 the camera's place without its body's lean. No save, scene, wire or cooked format changes.
+
+## v189
+
+**A mirrored body turns upright after a tilted link too.** `RelocationSerial` gains `LeanTurn`, sent with it, and grows from
+4 to 20 bytes, so `kNetProtocolVersion` is 19 and the replication table hash moves. What advances the serial writes both.
+`FrameRelocations` gains `RecordMirrored`, `Mirrored` and `FindMirrored` for the new `MirroredCrossing`, with
+`RecordMirroredCrossing`, a `TimedCrossingOf` for one, and `WasKeptStandingThroughTiltedLink`.
+`ReplicationInterpolation::Present` is no longer const, and its `PresentedPose` gains `LeanTurn` and `FirstPresented`.
+`IsDrawnBeforeTiltingCrossing` is also true after a correction made such a crossing, until the next capture.
+`LeanFollower::QueueCrossing` takes a crossing with the serial of the last. No save, scene or cooked format changes.

@@ -179,8 +179,15 @@ EntityId PresentationRootOf(const World& world, EntityId entity)
 bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double alpha)
 {
     const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
-    return history != nullptr && DrawnBeforeCrossing(*history, BlendFraction(alpha))
-        && !KeepsWorldUp(history->CrossingRotation);
+    if (history == nullptr)
+        return false;
+    // A correction made the crossing between two ticks: no record of it, and it is drawn at the next capture.
+    if (history->State == HistoryState::SnappingCounted)
+    {
+        const RelocationSerial* serial = world.TryGetIfRegistered<RelocationSerial>(entity);
+        return serial != nullptr && !KeepsWorldUp(serial->LeanTurn);
+    }
+    return DrawnBeforeCrossing(*history, BlendFraction(alpha)) && !KeepsWorldUp(history->CrossingRotation);
 }
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)

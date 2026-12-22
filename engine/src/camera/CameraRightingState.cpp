@@ -163,8 +163,9 @@ void ViewRighting::QueueCrossings(const World& world, const PlacedView& view, co
         const bool drawnPast = !SerialBefore(view.Serial, next);
         if (record == nullptr && !drawnPast)
             return;
-        const std::optional<TimedCrossing> crossed = record != nullptr
-            ? TimedCrossingOf(*record, now.TickSeconds)
+        const MirroredCrossing* mirrored = relocations != nullptr ? relocations->FindMirrored(Rig, next) : nullptr;
+        const std::optional<TimedCrossing> crossed = record != nullptr ? TimedCrossingOf(*record, now.TickSeconds)
+            : mirrored != nullptr ? TimedCrossingOf(*mirrored, now.Seconds())
             : ToldCrossing(world, Rig, next, rigRotation,
                            RigRotationAfterTilted(world, Rig, next, view.Serial, place.RigRotation), now.Seconds());
         if (!crossed)

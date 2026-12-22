@@ -2125,24 +2125,38 @@ described in `docs/navigation/runtime.md`, "Agents".
   already crossed links, carries a `RelocationSerial` behind its root's. `ViewRighting` compares the
   two, so the body's next crossings wait and the view does not right itself on time; past
   `LeanFollower::kMostCrossings` it stands at once, counted and logged. Older than the righting of
-  bodies. Found by reading; no shipped camera hangs that way.
+  bodies. Found by reading; no shipped camera hangs that way. On a client, a part of a mirrored body
+  that keeps a history and is not itself replicated never gets its body's serial, so a view under it
+  is not righted at all.
 - **Where:** `ViewRighting::QueueCrossings` (`engine/src/camera/CameraRightingState.cpp`) and
   `RelocationSerialOf` (`engine/include/world/relocation/RelocationSerial.h`).
 - **Trigger:** a camera put on a turret, vehicle seat or carried prop that can cross a tilted link.
 - **Consumer:** Loss Function's vehicles.
 
-## Righting a mirrored body
+## What a mirrored body's righting is not told
 
-- **What:** a character another machine moves crosses a link that tilts world up and stands
-  upright at the plane at once, as does the view of a spectator following it. A body this machine
-  moves is drawn turning upright (`docs/gameplay/relocation.md`, "Righting a body"), from the
-  crossing's record in `FrameRelocations`. A mirror has no record, and only the owner is sent its
-  turn (`RelocationTurns`). The approved design gives `RelocationSerial` a replicated turn, which
-  starts the lean when the new serial is drawn; a serial that jumped by more than one gives none.
-  It raises the net protocol version.
-- **Where:** `PresentationLeans::Advance` (`engine/src/world/transform/PresentationLeans.cpp`);
-  `RelocationSerial` (`engine/include/world/relocation/RelocationSerial.h`).
-- **Trigger:** stage 3 of the righting work, or networked play through a tilted link.
+- **What:** a client draws a mirrored character turning upright from its serial's `LeanTurn` alone
+  (`docs/gameplay/relocation.md`, "Righting a mirrored body"). How far standing up moved the body is not
+  sent, so it turns about where it stands. An upright link crossed mid-ease is told as a jump is, and
+  the body stands at once. A character's look arrives before the pose that goes with it is drawn, so a
+  spectator's camera that pitches with the look pitches up to the interpolation delay early where the link
+  turns the aim (one entered by a floor). No camera in the tree does that.
+- **Where:** `RelocationSerial::LeanTurn` (`engine/include/world/relocation/RelocationSerial.h`), `LeanTurnOf`
+  (`engine/src/world/relocation/Relocation.cpp`), `ReplicationInterpolation::InterceptsPose`.
+- **Trigger:** one of them seen, or the first spectator camera. The first is a vector beside the turn; the second
+  a way to tell an upright link from a jump; the third is the look held with the pose's samples.
+- **Consumer:** a spectator or third-person camera on a remote pawn.
+
+## A missed crossing's own body
+
+- **What:** when a correction makes a tilted crossing the owner had not predicted, the owner's view
+  turns upright and its own body stands at once. The body shows in third person, in its shadow and
+  through links.
+- **Where:** `PutBackLive` (`engine/src/prediction/PawnStateReplay.cpp`), which could record a
+  `MirroredCrossing`: its `LeanTurn` is restored or replayed by then. A correction lands between two
+  ticks, so the record has to wait for the capture that draws the body past it, and that capture's
+  snap must not end the lean.
+- **Trigger:** a third-person game whose players cross tilted links over a network.
 
 ## A light on a body turning upright
 
@@ -2164,19 +2178,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a movement mode, a low gravity or a moving platform that takes a character
   through an opening in a floor slower than that.
 
-## The frames before a missed crossing is drawn
+## Two crossings missed in one correction
 
-- **What:** a client that missed a crossing of a link that tilts world up is corrected
-  between two ticks, and its body is drawn at the old place until the next one. Its look
-  is turned already, and the first-person templates write that pitch to the camera, so
-  the view jumps in pitch for a frame or two and the lean is measured from there. A link entered
-  by a wall keeps the pitch, so nothing jumps there.
-  `IsDrawnBeforeTiltingCrossing` answers for a recorded crossing only. Two such crossings
-  missed in one correction are also read as if the body were past the first.
-- **Where:** `IsDrawnBeforeTiltingCrossing`, `PresentationSampleOf`
-  (`engine/src/world/transform/PresentationPose.cpp`); `TurnAt` has the rotation it would
-  need.
-- **Trigger:** networked play through a tilted link, with "Righting a mirrored body".
+- **What:** a client that missed two crossings of links that tilt world up is corrected through both
+  between two ticks. Its body is drawn at the old place until the next one, one serial behind the
+  newest, so `ViewRighting` takes it to be past the first, and the lean from that starts a frame or
+  two early. `IsDrawnBeforeTiltingCrossing` asks only about the newest.
+- **Where:** `SampleAt` (`engine/src/world/transform/PresentationPose.cpp`), which knows a drawn pose is
+  before the latest jump and not how many jumps it is before. `WorldTransformHistory` would have to
+  keep the serial it was last captured under.
+- **Trigger:** links near enough together to cross two within a round trip, seen to jump.
 
 ## Links judged against the default character
 
@@ -2231,7 +2242,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   (`engine/src/net/ReplicationInterpolation.cpp`); plan 06, section 2.2.
 - **Trigger:** the hold seen to matter at the snapshot rate a game ships with.
   The mapping has to reach the mirror for this. `RelocationTurns` is sent to
-  the owner only and holds no translation, so the mapping either goes on the
+  the owner only, neither it nor the serial's `LeanTurn` holds a translation, so the mapping either goes on the
   wire with the serial or comes from the link the mirror resolves itself.
 
 ## The relocation serial on every command record

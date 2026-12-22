@@ -44,7 +44,7 @@ namespace
         interpolation.Commit(kPawn, tick, PoseAt(static_cast<float>(tick)));
     }
 
-    [[nodiscard]] float XAt(const ReplicationInterpolation& interpolation,
+    [[nodiscard]] float XAt(ReplicationInterpolation& interpolation,
                             std::uint64_t tick)
     {
         const auto presented = interpolation.Present(kPawn, tick);

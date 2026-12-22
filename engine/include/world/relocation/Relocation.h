@@ -84,6 +84,18 @@ struct FrameRelocation
     std::uint64_t Tick = 0;
 };
 
+// A tilted crossing of a body kept standing that another machine moves, as its authority told of it.
+struct MirroredCrossing
+{
+    EntityId Entity{};
+    std::uint32_t Serial = 0;
+    // RelocationSerial::LeanTurn.
+    Quatf LeanTurn = Quatf::Identity();
+    // The body's rotation as it is drawn last before the crossing and first past it.
+    Quatf RotationBefore = Quatf::Identity();
+    Quatf RotationAfter = Quatf::Identity();
+};
+
 class FrameRelocations
 {
 public:
@@ -93,7 +105,13 @@ public:
         Entries.back().Tick = TicksRun + 1;
         MostInAFrame = std::max(MostInAFrame, Entries.size());
     }
-    void Clear() { Entries.clear(); }
+    // In the tick the body is first drawn past it.
+    void RecordMirrored(const MirroredCrossing& crossing) { MirroredEntries.push_back(crossing); }
+    void Clear()
+    {
+        Entries.clear();
+        MirroredEntries.clear();
+    }
     void SetTicksRun(std::uint64_t ticks) { TicksRun = ticks; }
     // A prediction replay drops the relocations it re-derived.
     void DropAfter(std::size_t count)
@@ -104,16 +122,26 @@ public:
     [[nodiscard]] std::span<const FrameRelocation> All() const { return Entries; }
     // The relocation that gave `entity` its `serial`; null when none this frame did.
     [[nodiscard]] const FrameRelocation* Find(EntityId entity, std::uint32_t serial) const;
+    [[nodiscard]] std::span<const MirroredCrossing> Mirrored() const { return MirroredEntries; }
+    [[nodiscard]] const MirroredCrossing* FindMirrored(EntityId entity, std::uint32_t serial) const;
     [[nodiscard]] std::size_t HighWater() const { return MostInAFrame; }
 
 private:
     std::vector<FrameRelocation> Entries;
+    std::vector<MirroredCrossing> MirroredEntries;
     std::size_t MostInAFrame = 0;
     std::uint64_t TicksRun = 0;
 };
 
 // `relocation` as a pose drawn on the entity eases from it, on the simulation clock.
 [[nodiscard]] TimedCrossing TimedCrossingOf(const FrameRelocation& relocation, double tickSeconds);
+// The same of a mirrored one, which comes with no time and is taken to be made at `now`.
+[[nodiscard]] TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double now);
+
+// A body carried whole, as a crate is, has nothing to come upright from.
+[[nodiscard]] bool WasKeptStandingThroughTiltedLink(const FrameRelocation& relocation);
+
+void RecordMirroredCrossing(World& world, const MirroredCrossing& crossing);
 
 // The host calls the first after each tick with the ticks the clock has run, and the second at
 // the end of the frame (docs/gameplay/relocation.md, "FrameRelocations").

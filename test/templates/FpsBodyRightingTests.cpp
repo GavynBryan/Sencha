@@ -41,7 +41,8 @@ namespace
         Transform3f Local;
         Transform3f World;
         Vec3d Velocity;
-        std::uint32_t Serial = 0;
+        // With the turn a client is told of.
+        RelocationSerial Serial;
         // As the tick finds them, where the frame before left them, and as it leaves them.
         HungPoses HungFound;
         HungPoses HungLeft;
@@ -92,7 +93,7 @@ namespace
             Seen.Ticks.push_back({ .Local = world.TryGet<LocalTransform>(Pawn)->Value,
                                    .World = world.TryGet<WorldTransform>(Pawn)->Value,
                                    .Velocity = world.TryGet<KinematicState>(Pawn)->Velocity,
-                                   .Serial = RelocationSerialOf(world, Pawn),
+                                   .Serial = *world.TryGet<RelocationSerial>(Pawn),
                                    .HungFound = HungFound,
                                    .HungLeft = PosesOfHung(world) });
         }
@@ -176,7 +177,7 @@ TEST(FpsBodyRighting, TheSimulationIsTheSameWithItAndWithoutItInSeriesAndOnWorke
         // Each run ends on a frame, so one may last a tick longer.
         const std::size_t ticks = std::min(plain.Ticks.size(), righted.Ticks.size());
         ASSERT_GT(ticks, 120u);
-        EXPECT_EQ(righted.Ticks[ticks - 1].Serial, plain.Ticks[ticks - 1].Serial);
+        EXPECT_TRUE(SameBits(righted.Ticks[ticks - 1].Serial, plain.Ticks[ticks - 1].Serial));
         for (std::size_t tick = 0; tick < ticks; ++tick)
         {
             SCOPED_TRACE(tick);
@@ -185,7 +186,7 @@ TEST(FpsBodyRighting, TheSimulationIsTheSameWithItAndWithoutItInSeriesAndOnWorke
             ASSERT_TRUE(SameBits(a.Local, b.Local));
             ASSERT_TRUE(SameBits(a.World, b.World));
             ASSERT_TRUE(SameBits(a.Velocity, b.Velocity));
-            ASSERT_EQ(a.Serial, b.Serial);
+            ASSERT_TRUE(SameBits(a.Serial, b.Serial));
             for (std::size_t part = 0; part < kHung; ++part)
             {
                 ASSERT_TRUE(SameBits(a.HungFound[part], b.HungFound[part])) << "as the tick finds part " << part;

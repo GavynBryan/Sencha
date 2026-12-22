@@ -6,6 +6,7 @@
 #include <app/LinkTraversalSystem.h>
 #include <controller/LookOrientation.h>
 #include <core/config/EngineConfig.h>
+#include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/WorldComponentSchema.h>
 #include <input/InputActionState.h>
@@ -35,6 +36,7 @@
 #include <physics/components/CharacterController.h>
 #include <prediction/PawnStateReplay.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <time/FrameClock.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -47,6 +49,7 @@
 #include <world/relocation/RelocationTurns.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/PresentationLeans.h>
 #include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/ResolvedLinks.h>
@@ -62,6 +65,7 @@
 #include <cmath>
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <format>
 #include <numbers>
 #include <optional>
@@ -208,11 +212,15 @@ namespace
             intent.WishDir = WishFromYaw(Yaw());
             const MovementIntent sampled = intent;
             StepCharacterTick(world, nullptr, Pawn, sampled, tick, kDt);
+            if (DrawFrame)
+                DrawFrame(tick);
             ClearFrameRelocations(world);
         }
 
         RuntimeWorld Runtime;
         EntityId Pawn;
+        // At the end of a live tick, with its relocations still recorded.
+        std::function<void(std::uint64_t)> DrawFrame;
     };
 
     struct Owner : Machine
@@ -263,6 +271,14 @@ namespace
                 std::memcpy(bytes.data(), source.GetComponentRaw(authority.Pawn, column), component.Size);
                 Prediction.MarkSeen(component.Type);
             }
+            if (!ToldTheTurn)
+                ShadowOf<RelocationSerial>().LeanTurn = Quatf::Identity();
+        }
+
+        template <typename T>
+        T& ShadowOf()
+        {
+            return *reinterpret_cast<T*>(Prediction.AuthoritativeBytes(ResolveComponentTypeId<T>()).data());
         }
 
         PawnReplayResult Replay(std::uint64_t ack)
@@ -284,6 +300,8 @@ namespace
         ClientPrediction Prediction;
         NetTickEstimator Clock;
         PawnCommandCaptureSystem Capture{ Prediction, Clock };
+        // Without it the owner is sent what it was before a serial carried a turn.
+        bool ToldTheTurn = true;
     };
 
     struct Datagram
@@ -676,6 +694,48 @@ TEST(ReplicatedTraversal, ATiltedCrossingIsAgreedOnWhicheverMachineCrossesFirst)
                                   tick < session.HostCrossed ? aim : turned,
                                   std::format("{}: the authority, tick {}", what, tick));
             }
+    }
+}
+
+// Whichever machine crosses first, through the correction and every replay after it.
+TEST(ReplicatedTraversal, ThePredictedPawnLeansOnceAndAsItDidBeforeASerialCarriedATurn)
+{
+    const Undisturbed walk = UndisturbedWalk();
+    ASSERT_GE(walk.Crossing, 2);
+    for (const float ahead : { 0.0f, 1.0f, -1.0f })
+    {
+        SCOPED_TRACE(ahead);
+        std::vector<Transform3f> drawn[2];
+        int leansStarted[2] = {};
+        for (const bool told : { true, false })
+        {
+            Session session(kPlayed, AFloor().Facing);
+            Owner& owner = session.Client;
+            owner.ToldTheTurn = told;
+            LoggingProvider logging;
+            bool leaning = false;
+            owner.DrawFrame = [&](std::uint64_t tick) {
+                World& world = owner.Entities();
+                CaptureWorldTransformHistory(world, owner.Partitions, false);
+                SetFrameRelocationsTicksRun(world, tick + 1);
+                AdvancePresentationLeans(world,
+                                         { .DeltaSeconds = kDt,
+                                           .Alpha = 1.0,
+                                           .SimulationSeconds = static_cast<double>(tick + 1) * kDt },
+                                         0.3, logging.GetLogger<PresentationLeans>());
+                drawn[told].push_back(PresentationPoseOf(world, owner.Pawn, 1.0));
+                const bool leans = IsDrawnLeaning(world, owner.Pawn);
+                leansStarted[told] += leans && !leaning ? 1 : 0;
+                leaning = leans;
+            };
+            session.Run(160, 4, walk.NudgeTick, ahead * walk.Nudge);
+            ASSERT_EQ(owner.Serial(), 1u);
+        }
+        ASSERT_EQ(drawn[0].size(), drawn[1].size());
+        for (std::size_t tick = 0; tick < drawn[0].size(); ++tick)
+            ASSERT_EQ(std::memcmp(&drawn[0][tick], &drawn[1][tick], sizeof(Transform3f)), 0) << tick;
+        EXPECT_EQ(leansStarted[0], leansStarted[1]);
+        EXPECT_EQ(leansStarted[1], 1);
     }
 }
 

@@ -67,7 +67,7 @@ bool LeanFollower::QueueCrossing(const TimedCrossing& crossed, const Transform3f
                                  std::uint32_t drawnSerial, const std::optional<Quatf>& turnDrawn)
 {
     const Easing& latest = WaitingCount == 0 ? EasedFrom : InWaiting().back();
-    assert((!IsLeaning() || SerialBefore(latest.Serial, crossed.Serial)) && "crossings are queued in serial order");
+    assert((!IsLeaning() || !SerialBefore(crossed.Serial, latest.Serial)) && "crossings are queued in serial order");
     if (KeepsWorldUp(crossed.Crossing.MappingRotation))
         return latest.AtCrossing.IsSettled() || Wait(CarriedUpright(latest, crossed), drawnSerial);
     PoseLean before = EaseLean(latest.AtCrossing, crossed.Time - latest.StartTime, duration);

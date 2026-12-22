@@ -642,6 +642,12 @@ no migration; this list is what each version changed.
 | 13 | A command record names the relocation serial its aim is framed in (section 7.5). |
 | 14 | An entity record names its zone while a peer may hold it elsewhere; a zone grant carries the zone's account (its absent authored ids and the members another zone authored), and an account verb sends members that arrive later (`docs/zone/membership.md`, "Client sync"). An acknowledgement sent with no input is credited. |
 
+| 15 | `RelocationTurns` holds rotations, not yaws, and a command's aim is framed at any tilt. |
+| 16 | `RelocationTurns` also holds what turned the aim. |
+| 17 | `LinkCrossing` tells the owner whether it fell through (`FellThrough`). |
+| 18 | The sounds, shakes and effects the authority's content starts are relayed (`CosmeticVerb`). |
+| 19 | A relocation serial carries the turn its crossing leaned the body by (`RelocationSerial::LeanTurn`, section 7.5). |
+
 ---
 
 ## 6. Replication
@@ -1388,6 +1394,8 @@ presented, not the newest one received. The interpolation system writes it on
 the tick the presented pose jumps, and snaps the entity's transform history on
 the same tick, so a mirror's drawn pose and its serial change together. The
 desync probe folds the authority's serial, as it folds the authority's pose.
+The serial carries the turn a tilted link's crossing leaned the body by, and a mirror starts to turn
+upright from it on the frame that serial is drawn (`docs/gameplay/relocation.md`, "Righting a mirrored body").
 
 The interpolation owns a mirror's authoritative serial in every case. A track
 that starts without one takes the world's value: a pawn that stops being
