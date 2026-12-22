@@ -225,15 +225,20 @@ no ramp from the camera before it.
 
 A character that crosses a link that tilts world up comes out standing
 (`docs/zone/links.md`, "Crossing upright"), so the view its camera is placed in turns
-over at the plane. `CameraRightingState` (`camera/CameraRightingState.h`) draws the view
+over at the plane. `ViewRighting` (`camera/CameraRightingState.h`) draws the view
 where the link carried it and eases it to the placed one. No content starts it. What is
 left of it at a time is a pure function, `EaseLean`, of the difference at the crossing
 (`LeanAfterCrossing`) and the seconds since: the turn by the shortest way and the eye in
 a straight line, both on one smoothstep, whole at the plane and zero, with no speed left,
 at the end.
 
+- **Whose view.** A camera that hangs from what crosses is followed by the World resource
+  `CameraRightingState`, from where the camera is drawn; its rig is the top of its chain of
+  parents. A camera its own system places is followed by a `ViewRighting` that system keeps,
+  from a `ViewOnRig`: the rig and where the view is put on it before any link carries it. The
+  system applies the lean itself (below, "On a boom").
 - **What starts it.** Each frame it compares the `RelocationSerial` of the camera's rig
-  (the top of its chain of parents) with the last it followed. A crossing recorded in
+  with the last it followed. A crossing recorded in
   `FrameRelocations` is read from its record, and counted from the moment in the tick it
   happened, so the curve is the same at any frame rate. One a client had not predicted has
   no record: the turn comes from the owner's `RelocationTurns` (`TurnAt`) and the count starts
@@ -259,8 +264,9 @@ at the end.
   the righting takes without the view being drawn.
 - **A second tilted crossing** starts over from what is drawn.
 
-`camera.righting.seconds` (0.3, from 0 to 2, a player setting) is how long it takes. Zero
-turns the view at the plane, for someone who would rather not see it roll.
+`camera.righting.seconds` (0.3, from 0 to 2, a player setting, held by `CameraRightingState`)
+is how long it takes for every view righted. Zero turns the view at the plane, for someone who
+would rather not see it roll.
 
 The eye starts behind the exit by up to its height `h` over the rig's root, and comes past the
 plane as the body moves on. Taking `T` for the righting time and `s` for the smoothstep, that
@@ -272,12 +278,8 @@ A body that fell in from standing on the rim is faster than that at any gravity 
 world's. A slower one at the very edge can pass the plane beside the opening for a few frames
 (`docs/deferred.md`, "An eye righted through an opening at a crawl").
 
-A world with no link costs one resource lookup a frame. Otherwise the cost is a few pose
-reads and component lookups for the active camera alone.
-
-Only a camera that hangs on what crosses is righted. An orbit camera its own system places
-is not, nor is the body of a character someone else sees (`docs/deferred.md`, "Righting an
-orbit camera at a tilt" and "Righting a drawn body").
+A world with no link costs one resource lookup a frame for each view followed. Otherwise the
+cost is a few pose reads and component lookups for the active camera, and for an orbit's boom.
 
 A camera system that writes its own pitch from a `LookOrientation` should hold it while
 `IsDrawnBeforeTiltingCrossing` (`world/transform/TransformHistory.h`) is true: the crossing
@@ -286,6 +288,30 @@ tick it crossed. The first-person templates do, at the cost of a lookup a frame.
 camera that leaves the hold out has its pitch pop for a frame or two around the crossing,
 and nothing worse: the lean is taken off wherever the camera is placed once the body is
 drawn past.
+
+The body of a character someone else sees is not righted (`docs/deferred.md`, "Righting a drawn
+body").
+
+#### On a boom
+
+The platformer's orbit camera (`OrbitCameraSystem`) keeps a `ViewRighting` for its boom. The
+view it puts on the body is the boom before links: placed at the pivot, turned to the drawn
+aim. The lean then moves the pivot to where the link carried it and turns the boom, so the
+first picture past the plane is the one carried through. It is applied before the boom is
+continued through links: once continued, the camera may already be on the near side, and a lean
+taken there would be off the wrong side's pose.
+
+- The boom stays within the orbit's own pitch limits (`LeanedBoom`). A leaned boom past one is
+  turned back to it about the upright boom's level right axis, which keeps the picture's roll,
+  and pitch is read towards where the upright boom looks, so a lean past straight up or down is
+  more pitch rather than a boom turned about. Where the carried picture is past a limit, the
+  first frame is pitched back to it; the boom goes nowhere the orbit cannot.
+- The line of sight is continued from the upright pivot, as the orbit's own boom is, to wherever
+  the lean has put the camera: the pivot the link carried can still be behind the exit's plane.
+- A lean that is settled places the camera exactly as an orbit with no righting does.
+
+Neither the orbit's aim nor its steering reads the lean: input turns the orbit as ever, and the
+lean is off wherever the aim puts the boom.
 
 ### Holding the eye off a surface
 

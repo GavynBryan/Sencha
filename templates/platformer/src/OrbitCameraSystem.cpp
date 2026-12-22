@@ -13,6 +13,7 @@
 #include <math/Quat.h>
 #include <participant/LocalControl.h>
 #include <physics/PhysicsQueries.h>
+#include <runtime/RuntimeFrameLoop.h>
 #include <world/RuntimeWorld.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
@@ -22,6 +23,7 @@
 #include <world/transform/TransformHistory.h>
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 
 namespace
@@ -41,6 +43,13 @@ namespace
                     && !SerialBefore(to, relocation.Serial))
                     turn = relocation.AimRotation * turn;
         return turn;
+    }
+
+    // The player's setting, which every righted view follows.
+    float RightingSecondsOf(const World& world)
+    {
+        const CameraRightingState* righting = world.TryGetResource<CameraRightingState>();
+        return righting != nullptr ? righting->Settings.Seconds : 0.0f;
     }
 }
 
@@ -74,16 +83,59 @@ AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial
     return { orbit.Yaw - orbit.LastTurn.Yaw, orbit.Pitch - orbit.LastTurn.Pitch };
 }
 
+Transform3f OrbitBoom(const Vec3d& pivot, const AimAngles& aim)
+{
+    return Transform3f{ pivot, Quatf::FromPitchYawRoll(aim.Pitch, aim.Yaw, 0.0f), Vec3d::One() };
+}
+
+Transform3f LeanedBoom(const Transform3f& boom, const ViewLean& lean, const PitchLimits& limits)
+{
+    const Transform3f leaned = LeanedPose(boom, lean);
+    // Pitch is read towards where the upright boom looks, so a lean past straight up reads as more pitch.
+    const Vec3d right = boom.Rotation.RotateVector(Vec3d::Right());
+    const Vec3d ahead = Vec3d::Up().Cross(right);
+    const Vec3d looking = leaned.Rotation.RotateVector(Vec3d::Forward());
+    const float pitch = std::atan2(looking.Dot(Vec3d::Up()), looking.Dot(ahead));
+    const float pastLimit = pitch - std::clamp(pitch, limits.Min, limits.Max);
+    const Quatf pitchedBack = Quatf::FromAxisAngle(right, -pastLimit);
+    return Transform3f{ leaned.Position, (pitchedBack * leaned.Rotation).Normalized(), Vec3d::One() };
+}
+
+Transform3f BoomCameraPose(const Transform3f& boom, float distance, std::span<const ResolvedLink> links,
+                           const Vec3d& sightFrom)
+{
+    const Vec3d end = boom.Position + boom.Rotation.RotateVector(Vec3d::Backward()) * distance;
+    // The boom is a line of sight, so it passes either aperture whichever way the link lets travellers go.
+    const std::optional<LinkContinuation> through = ContinueThroughLinks(links, sightFrom, end, LinkEntry::Sight);
+    if (!through)
+        return Transform3f{ end, boom.Rotation, Vec3d::One() };
+    return Transform3f{ through->End, through->Mapping.Rotation * boom.Rotation, Vec3d::One() };
+}
+
 Transform3f OrbitCameraPose(const Vec3d& pivot, const AimAngles& aim, float distance,
                             std::span<const ResolvedLink> links)
 {
-    const Quatf rotation = Quatf::FromAxisAngle(Vec3d::Up(), aim.Yaw) * Quatf::FromAxisAngle(Vec3d::Right(), aim.Pitch);
-    const Vec3d end = pivot + rotation.RotateVector(Vec3d::Backward()) * distance;
-    // The boom is a line of sight, so it passes either aperture whichever way the link lets travellers go.
-    const std::optional<LinkContinuation> through = ContinueThroughLinks(links, pivot, end, LinkEntry::Sight);
-    if (!through)
-        return Transform3f{ end, rotation, Vec3d::One() };
-    return Transform3f{ through->End, through->Mapping.Rotation * rotation, Vec3d::One() };
+    return BoomCameraPose(OrbitBoom(pivot, aim), distance, links, pivot);
+}
+
+OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbit, ViewRighting& righting,
+                                EntityId body, EntityId camera, const CameraEffectClock& now)
+{
+    // Where the body is drawn this frame, not where it last ticked: a camera
+    // that followed the tick pose would step while the body it follows glides.
+    const PresentationSample drawn = PresentationSampleOf(world, body, now.Alpha);
+    const Vec3d pivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit.PivotHeight, 0.0f };
+    const AimAngles aim = DrawnOrbitAim(orbit, drawn.Serial);
+    const Transform3f upright = OrbitBoom(pivot, aim);
+    righting.Update(world, { .Camera = camera, .Rig = body, .Pose = upright, .Serial = drawn.Serial },
+                    RightingSecondsOf(world), now);
+    const ViewLean lean = righting.LeanFor(camera);
+    const std::span<const ResolvedLink> links = ActiveLinksOf(world);
+    if (lean.IsSettled())
+        return { OrbitCameraPose(pivot, aim, orbit.Distance, links), pivot };
+    // The line of sight starts at the upright pivot: the pivot the link carried may still be behind the exit.
+    const Transform3f leaned = LeanedBoom(upright, lean, { orbit.MinPitch, orbit.MaxPitch });
+    return { BoomCameraPose(leaned, orbit.Distance, links, pivot), pivot };
 }
 
 void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
@@ -133,14 +185,10 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
         return;
 
     FollowRelocations(*orbit, world, Body);
-    // Where the body is drawn this frame, not where it last ticked: a camera
-    // that followed the tick pose would step while the body it follows glides.
-    const PresentationSample drawn = PresentationSampleOf(world, Body, ctx.Presentation.Alpha);
-    const Vec3d pivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit->PivotHeight, 0.0f };
-    const Transform3f pose = OrbitCameraPose(pivot, DrawnOrbitAim(*orbit, drawn.Serial), orbit->Distance,
-                                             ActiveLinksOf(world));
-    transform->Value.Position = pose.Position;
-    transform->Value.Rotation = pose.Rotation;
+    const CameraEffectClock now = CameraEffectClock::At(ctx.Runtime.GetSimulationClock(), ctx.Presentation.Alpha);
+    const OrbitPlacement placed = PlaceOrbitCamera(world, *orbit, Righting, Body, Camera, now);
+    transform->Value.Position = placed.Camera.Position;
+    transform->Value.Rotation = placed.Camera.Rotation;
     if (Physics != nullptr)
-        KeepEyeClearOfFluid(world, PhysicsQueries(*Physics), Camera, pose.Position, pivot);
+        KeepEyeClearOfFluid(world, PhysicsQueries(*Physics), Camera, placed.Camera.Position, placed.Pivot);
 }

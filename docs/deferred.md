@@ -2165,19 +2165,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## Righting an orbit camera at a tilt
-
-- **What:** the platformer's orbit camera turns its boom to the new aim where its body
-  crosses a link that tilts world up, so the picture rolls at once there. The righting of
-  a first-person view does not cover it: that camera is no part of what crosses, its pivot
-  stands over the body, and the pose it is placed at may already be on the link's near
-  side, reached by the boom. It needs the lean applied to the boom before the boom is
-  continued through links, with the orbit's own pitch limits.
-- **Where:** `OrbitCameraSystem` (`templates/platformer/src/`), `LeanAfterCrossing` and
-  `EaseLean` (`engine/include/camera/CameraRightingState.h`).
-- **Trigger:** the first third-person game or level with a tilted link, plan
-  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, stage 16E.
-
 ## An exit hung upside down on a slope
 
 - **What:** the aim through a wall has the link's tilt taken out by the shortest turn. Where the

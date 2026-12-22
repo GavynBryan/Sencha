@@ -1,5 +1,6 @@
 #pragma once
 
+#include <camera/CameraRightingState.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/AimAngles.h>
@@ -45,10 +46,33 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
 // relocation behind while the body is still drawn from before its latest jump.
 [[nodiscard]] AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial);
 
-// The camera's pose for a boom from `pivot`, continued through the first linked
-// aperture it enters: on the far side, looking back through it.
+// The boom `aim` points from `pivot`: placed at the pivot, looking along the aim.
+[[nodiscard]] Transform3f OrbitBoom(const Vec3d& pivot, const AimAngles& aim);
+
+// `boom` moved and turned by `lean`, then pitched back within `limits` about the upright boom's
+// level right axis.
+[[nodiscard]] Transform3f LeanedBoom(const Transform3f& boom, const ViewLean& lean, const PitchLimits& limits);
+
+// The camera `distance` behind the pivot of `boom`, continued through the first linked aperture that
+// the line of sight from `sightFrom` to it enters: on the far side, looking back through it.
+[[nodiscard]] Transform3f BoomCameraPose(const Transform3f& boom, float distance, std::span<const ResolvedLink> links,
+                                         const Vec3d& sightFrom);
+
+// The camera's pose for an upright boom from `pivot`.
 [[nodiscard]] Transform3f OrbitCameraPose(const Vec3d& pivot, const AimAngles& aim, float distance,
                                           std::span<const ResolvedLink> links);
+
+struct OrbitPlacement
+{
+    Transform3f Camera;
+    Vec3d Pivot;
+};
+
+// Where the orbit holds `camera` behind `body` as it is drawn `now`. After a crossing that tilts
+// world up, `righting` eases the boom from where the link carried it to upright.
+[[nodiscard]] OrbitPlacement PlaceOrbitCamera(const World& world, const OrbitCameraState& orbit,
+                                              ViewRighting& righting, EntityId body, EntityId camera,
+                                              const CameraEffectClock& now);
 
 //=============================================================================
 // OrbitCameraSystem
@@ -69,4 +93,5 @@ struct OrbitCameraSystem
 private:
     EntityId Body;
     EntityId Camera;
+    ViewRighting Righting;
 };
