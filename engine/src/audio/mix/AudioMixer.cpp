@@ -8,7 +8,7 @@
 
 namespace
 {
-    constexpr std::uint32_t kStopAndPauseFrames = AudioMixer::kSampleRate / 200; // 5 ms
+    static_assert(kFadeFrames == AudioMixer::kSampleRate / 200);
     constexpr float kHighestPitch = 8.0f;
     constexpr float kHighestGain = 16.0f;
     constexpr std::uint32_t kSettingsGlideFrames = AudioMixer::kSampleRate / 100; // 10 ms
@@ -44,6 +44,16 @@ namespace
                  .LowPassHz = FiniteOr(settings.LowPassHz, kUnfilteredHz) };
     }
 
+    bool IsMono(const std::variant<ClipReader, StreamReader>& source)
+    {
+        return std::visit([](const auto& reader) { return reader.IsMono(); }, source);
+    }
+
+    bool IsAtEnd(const std::variant<ClipReader, StreamReader>& source)
+    {
+        return std::visit([](const auto& reader) { return reader.IsAtEnd(); }, source);
+    }
+
     float FilterCoefficientFor(float cutoffHz)
     {
         return LowPassFilter::CoefficientFor(cutoffHz, static_cast<float>(AudioMixer::kSampleRate));
@@ -56,18 +66,31 @@ AudioMixer::AudioMixer(std::uint32_t voiceCount)
 {
 }
 
-bool AudioMixer::Start(std::uint32_t voice, const AudioClip& clip, bool looping, const VoiceSettings& settings)
+bool AudioMixer::Start(std::uint32_t voice, const SoundClips& clips, const VoiceSettings& settings)
 {
-    if (voice >= Voices.size() || IsSounding(voice) || !ClipReader::IsPlayable(clip))
+    if (voice >= Voices.size() || IsSounding(voice) || !clips.IsPlayable())
         return false;
-    Voice& starting = Voices[voice];
-    starting = Voice{};
-    starting.Phase = VoicePhase::Playing;
-    starting.Clip = ClipReader(clip, looping);
-    starting.Fade = LinearRamp(1.0f);
-    starting.FilterCoefficient = LinearRamp(FilterCoefficientFor(kUnfilteredHz));
-    ApplySettings(starting, settings, 0);
+    Begin(Voices[voice], ClipReader(clips), settings);
+    Voices[voice].EndClip = clips.End;
     return true;
+}
+
+bool AudioMixer::Start(std::uint32_t voice, SampleRing& stream, const VoiceSettings& settings)
+{
+    if (voice >= Voices.size() || IsSounding(voice))
+        return false;
+    Begin(Voices[voice], StreamReader(stream), settings);
+    return true;
+}
+
+void AudioMixer::Begin(Voice& voice, std::variant<ClipReader, StreamReader> source, const VoiceSettings& settings)
+{
+    voice = Voice{};
+    voice.Phase = VoicePhase::Playing;
+    voice.Source = source;
+    voice.Fade = LinearRamp(1.0f);
+    voice.FilterCoefficient = LinearRamp(FilterCoefficientFor(kUnfilteredHz));
+    ApplySettings(voice, settings, 0);
 }
 
 void AudioMixer::Set(std::uint32_t voice, const VoiceSettings& settings)
@@ -79,10 +102,13 @@ void AudioMixer::Set(std::uint32_t voice, const VoiceSettings& settings)
 void AudioMixer::ApplySettings(Voice& voice, const VoiceSettings& requested, std::uint32_t glideFrames)
 {
     const VoiceSettings settings = FiniteSettings(requested);
-    const SideGains sides = SpreadGain(settings.Gain, settings.Pan, voice.Clip.IsMono());
+    // Standing still, it would hold one sample for as long as it does.
+    const float gain = settings.Pitch > 0.0f ? settings.Gain : 0.0f;
+    const SideGains sides = SpreadGain(gain, settings.Pan, IsMono(voice.Source));
     voice.GainLeft.SetTarget(sides.Left, glideFrames);
     voice.GainRight.SetTarget(sides.Right, glideFrames);
-    voice.Step = static_cast<double>(std::clamp(settings.Pitch, 0.0f, kHighestPitch)) * voice.Clip.SampleRate() / kSampleRate;
+    const std::uint32_t rate = std::visit([](const auto& reader) { return reader.SampleRate(); }, voice.Source);
+    voice.Step = static_cast<double>(std::clamp(settings.Pitch, 0.0f, kHighestPitch)) * rate / kSampleRate;
     voice.FilterCoefficient.SetTarget(FilterCoefficientFor(std::min(settings.LowPassHz, kUnfilteredHz)), glideFrames);
     if (settings.LowPassHz < kUnfilteredHz && !voice.Filtered)
     {
@@ -97,7 +123,27 @@ void AudioMixer::SetPaused(std::uint32_t voice, bool paused)
     if (!IsSounding(voice) || Voices[voice].Phase == VoicePhase::Stopping)
         return;
     Voices[voice].Phase = paused ? VoicePhase::Paused : VoicePhase::Playing;
-    Voices[voice].Fade.SetTarget(paused ? 0.0f : 1.0f, kStopAndPauseFrames);
+    Voices[voice].Fade.SetTarget(paused ? 0.0f : 1.0f, kFadeFrames);
+}
+
+void AudioMixer::LetGo(std::uint32_t voice)
+{
+    if (!IsSounding(voice) || Voices[voice].WasLetGo)
+        return;
+    Voice& ending = Voices[voice];
+    ending.WasLetGo = true;
+    if (ending.EndClip == nullptr)
+    {
+        Stop(voice);
+        return;
+    }
+    const ClipReader leaving = std::get<ClipReader>(ending.Source); // only clips have an end
+    if (leaving.IsInEndClip())
+        return;
+    ending.Leaving = leaving;
+    ending.Source = ClipReader({ .Body = ending.EndClip });
+    ending.EndClipShare = LinearRamp(0.0f);
+    ending.EndClipShare.SetTarget(1.0f, kFadeFrames);
 }
 
 void AudioMixer::Stop(std::uint32_t voice)
@@ -105,7 +151,7 @@ void AudioMixer::Stop(std::uint32_t voice)
     if (!IsSounding(voice))
         return;
     Voices[voice].Phase = VoicePhase::Stopping;
-    Voices[voice].Fade.SetTarget(0.0f, kStopAndPauseFrames);
+    Voices[voice].Fade.SetTarget(0.0f, kFadeFrames);
 }
 
 bool AudioMixer::IsSounding(std::uint32_t voice) const
@@ -124,7 +170,10 @@ void AudioMixer::Render(std::span<float> stereo)
 
 void AudioMixer::MixVoice(Voice& voice, std::span<float> stereo)
 {
-    for (std::size_t at = 0; at + 1 < stereo.size() && !voice.Clip.IsAtEnd() && !IsFadedOut(voice); at += 2)
+    StreamReader* const stream = std::get_if<StreamReader>(&voice.Source);
+    if (stream != nullptr)
+        stream->BeginBlock(stereo.size() / 2, voice.Step);
+    for (std::size_t at = 0; at + 1 < stereo.size() && !IsOver(voice) && !IsFadedOut(voice); at += 2)
     {
         if (IsSilent(voice))
         {
@@ -136,33 +185,52 @@ void AudioMixer::MixVoice(Voice& voice, std::span<float> stereo)
         stereo[at] += sample.Left * voice.GainLeft.Take() * fade;
         stereo[at + 1] += sample.Right * voice.GainRight.Take() * fade;
     }
-    if (voice.Clip.IsAtEnd() || (voice.Phase == VoicePhase::Stopping && IsFadedOut(voice)))
+    if (stream != nullptr)
+        stream->EndBlock();
+    if (IsOver(voice) || (voice.Phase == VoicePhase::Stopping && IsFadedOut(voice)))
         voice.Phase = VoicePhase::Free;
+}
+
+StereoSample AudioMixer::ReadSource(Voice& voice)
+{
+    const StereoSample sample = std::visit([&](auto& reader) { return reader.Take(voice.Step); }, voice.Source);
+    if (voice.EndClipShare.IsSettled())
+        return sample;
+    const StereoSample leaving = voice.Leaving.Take(voice.Step);
+    const float share = voice.EndClipShare.Take();
+    return { .Left = std::lerp(leaving.Left, sample.Left, share), .Right = std::lerp(leaving.Right, sample.Right, share) };
 }
 
 StereoSample AudioMixer::ReadFiltered(Voice& voice)
 {
-    voice.LastRead = voice.Clip.Take(voice.Step);
+    voice.LastRead = ReadSource(voice);
     if (!voice.Filtered)
         return voice.LastRead;
     const float coefficient = voice.FilterCoefficient.Take();
     StereoSample filtered;
     filtered.Left = voice.FilterLeft.Process(voice.LastRead.Left, coefficient);
     filtered.Right =
-        voice.Clip.IsMono() ? filtered.Left : voice.FilterRight.Process(voice.LastRead.Right, coefficient);
+        IsMono(voice.Source) ? filtered.Left : voice.FilterRight.Process(voice.LastRead.Right, coefficient);
     return filtered;
 }
 
 void AudioMixer::PassSilently(Voice& voice, std::size_t frames)
 {
     voice.Fade.Finish();
+    voice.EndClipShare.Finish();
     if (voice.Phase == VoicePhase::Playing)
-        voice.Clip.Skip(voice.Step * static_cast<double>(frames));
+        std::visit([&](auto& reader) { reader.Skip(voice.Step * static_cast<double>(frames)); }, voice.Source);
 }
 
 bool AudioMixer::IsSilent(const Voice& voice)
 {
     return voice.GainLeft.IsSettledAtZero() && voice.GainRight.IsSettledAtZero();
+}
+
+// An end clip shorter than its fade waits for what it interrupted to fade.
+bool AudioMixer::IsOver(const Voice& voice)
+{
+    return IsAtEnd(voice.Source) && voice.EndClipShare.IsSettled();
 }
 
 bool AudioMixer::IsFadedOut(const Voice& voice)

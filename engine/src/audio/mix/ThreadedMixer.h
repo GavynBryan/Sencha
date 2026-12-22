@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AudioMixer.h"
+#include "SampleRing.h"
 
 #include <atomic>
 #include <cstdint>
@@ -29,16 +30,19 @@ public:
 
     // One found free stays free until it is started.
     [[nodiscard]] std::optional<std::uint32_t> FindFreeVoice(VoiceRange among) const;
-    // Plays the clip on a free voice and keeps the clip alive. The caller gives every voice
+    // Plays the clips on a free voice and keeps them alive. The caller gives every voice
     // back with Stop, even one that has ended.
-    void Start(std::uint32_t voice, std::shared_ptr<const AudioClip> clip, bool looping,
-               const VoiceSettings& settings);
+    void Start(std::uint32_t voice, SharedSoundClips clips, const VoiceSettings& settings);
+    // The same for a sound still being decoded, which the caller goes on writing.
+    void Start(std::uint32_t voice, std::shared_ptr<SampleRing> stream, const VoiceSettings& settings);
     void Set(std::uint32_t voice, const VoiceSettings& settings);
     void SetPaused(std::uint32_t voice, bool paused);
+    // Goes to the end clip in the next block, or fades out when there is none.
+    void LetGo(std::uint32_t voice);
     void Stop(std::uint32_t voice);
     [[nodiscard]] bool HasEnded(std::uint32_t voice) const;
-    // Drops the clips of voices that were given back and have finished fading.
-    void ReleaseFinishedClips();
+    // Drops the clips or stream of voices given back that have finished fading.
+    void ReleaseFinished();
 
     // The device's side.
 
@@ -52,16 +56,17 @@ private:
         Stop,
     };
 
-    // Clip and Looping are plain because only one side has them at a time: the owner
-    // until it advances StartCount, the device until it sets LastEnded to match.
+    // Clips and Stream are plain because only one side has them at a time: the owner until it
+    // advances StartCount, the device until it sets LastEnded to match. At most one is set.
     struct SharedVoice
     {
-        std::shared_ptr<const AudioClip> Clip;
-        bool Looping = false;
+        SharedSoundClips Clips;
+        std::shared_ptr<SampleRing> Stream;
         std::atomic<std::uint32_t> StartCount{ 0 };
         std::atomic<std::uint32_t> LastEnded{ 0 }; // the StartCount of the last sound to end
 
         std::atomic<Request> Requested{ Request::Stop };
+        std::atomic<bool> WasLetGo{ false }; // beside the request, because an end clip can be paused
         std::atomic<float> Gain{ 0.0f };
         std::atomic<float> Pan{ 0.0f };
         std::atomic<float> Pitch{ 1.0f };
@@ -70,7 +75,9 @@ private:
 
     [[nodiscard]] bool IsFree(std::uint32_t voice) const;
     [[nodiscard]] static VoiceSettings SettingsOf(const SharedVoice& shared);
+    void HandOver(std::uint32_t voice, const VoiceSettings& settings);
     void FollowOwner(std::uint32_t voice);
+    void Begin(std::uint32_t voice);
 
     std::vector<SharedVoice> Shared;
 

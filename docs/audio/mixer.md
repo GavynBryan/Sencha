@@ -11,7 +11,10 @@ what it does to a sound can be tested on the samples, with no sound device.
 
 | Piece | Job |
 | --- | --- |
-| `ClipReader` | Reads a clip at any speed. Clips of any sample rate play at their own pitch. A loop's end runs into its start with no seam. |
+| `SoundClips` | The clips one sound is made of: a start, a body and an end, of which only the body has to be there. |
+| `ClipReader` | Reads them at any speed as if they were one recording, with no seam where one ends and the next begins, or where a loop comes round. Clips of any sample rate play at their own pitch. |
+| `SampleRing` | Carries samples from whoever decodes them to the device's thread. |
+| `StreamReader` | Reads a `SampleRing` at any speed. When it runs dry it fades out, waits, and fades back in ([music.md](music.md)). |
 | `LinearRamp` | Slides a level to its new value, so no change clicks. |
 | `LowPassFilter` | Dulls a sound: muffled by a wall, or by water. |
 | `PeakLimiter` | Keeps the sum of everything under full scale. |
@@ -21,14 +24,17 @@ what it does to a sound can be tested on the samples, with no sound device.
 
 ## Rules for whoever drives it
 
-- The clip stays alive until `IsSounding` is false. `Stop` does not end a voice at once: it
+- The clips stay alive until `IsSounding` is false. `Stop` does not end a voice at once: it
   fades over 5 ms first.
-- `Start` refuses a voice that is still sounding, a clip with more than two channels, and an
-  empty one.
+- `Start` refuses a voice that is still sounding, a clip with more than two channels, an
+  empty one, and a start or end whose sample rate or channel count is not the body's.
+- `LetGo` goes to the end clip from wherever the sound is, even from its start clip. The end fades in over
+  5 ms while what it interrupts fades out, because a loop is let go at any point in its wave. With no
+  end clip it is `Stop`. A sound already in its end clip stays where it is.
 - Gain, pan and cutoff glide over 10 ms. Pitch changes at once, because a jump in speed is not
   a click. Pitch is held between 0 and 8, and gain between 0 and 16.
 - A new sound starts at full level. Fading it in would soften the front of every shot.
-- A sound at pitch 0 never moves on, so it never ends. A setting that is not a number falls back
+- A sound at pitch 0 stands still, silent, and never ends. It goes on from there when its pitch does. A setting that is not a number falls back
   to a harmless one.
 - A voice at gain 0 is not read. It moves on through its clip, so it ends when it should and comes
   back where it would have been. That is how `AudioService` silences what there is no room for.
@@ -58,7 +64,8 @@ sounds dip under loud ones.
 Work grows with the voices sounding, and a stereo clip costs nearly twice a mono one. Measured on
 the owner's desktop, one thread, `-O2`, with other builds running, for a block of 512 frames
 (10.7 ms of sound). Every clip looped, was made at 44.1 kHz and played at pitch 1.1, so each
-sample was worked out from its neighbours:
+sample was worked out from its neighbours (measured before sounds had starts and ends; measured again
+side by side after, 64 voices cost no more at the median):
 
 | Voices | Mono, median | Stereo, median | Stereo, 99th percentile |
 | --- | --- | --- | --- |
@@ -69,6 +76,9 @@ sample was worked out from its neighbours:
 
 256 sounds playing with none heard took 0.07 ms, and with 64 heard (mono, unfiltered) 0.52 ms.
 
+Telling clips and streams apart, once a frame of each voice, costs about 4% on mono voices and nothing measurable on stereo
+ones: 64 mono voices went from 0.33 ms to 0.34 ms at the median, side by side.
+
 ## Two threads
 
 The device asks for sound on a thread of the driver's own, whenever it needs some. Mixing there
@@ -77,12 +87,15 @@ keeping enough sound ready to cover the slowest frame, and every shot would be t
 
 The two threads never wait for each other. Each voice has a `SharedVoice`:
 
-- The main thread writes what the voice should be doing now: play, pause or stop, and its
-  settings. The device reads whatever is there. Only the latest matters, so there is no queue,
+- The main thread writes what the voice should be doing now: play, pause or stop, whether it has been let go,
+  and its settings. The device reads whatever is there. Only the latest matters, so there is no queue,
   nothing overflows, and a stop cannot be lost.
-- `StartCount` goes up by one when the main thread hands over a clip. The device sets `LastEnded`
+- `StartCount` goes up by one when the main thread hands over a sound. The device sets `LastEnded`
   to the same number when it has read the last of it. Whoever the numbers say has the voice is the
-  only one to touch its clip.
+  only one to touch its clips.
+
+A sound still being decoded is a `SampleRing` in place of clips. The main thread goes on writing it while the device reads:
+`Written` says how far there are samples, and `GivenBack` how far there is room again.
 
 A voice is used again once it has ended and its owner has called `Stop`. The clip is shared, so a
 zone may unload while the last few milliseconds of its sounds fade out. Only the main thread
@@ -90,7 +103,7 @@ lets go of a clip, usually in `AudioService::Tick`, so the device never frees on
 code takes no lock and allocates nothing there. Handing the result to SDL
 (`SDL_PutAudioStreamData`) happens under SDL's lock on that stream, and SDL may allocate in it.
 
-A sound stopped before the device saw it is never heard. One paused before then waits at its
+A sound stopped before the device saw it is never heard, and one let go before then is heard from its end clip, with no more than 5 ms of what came before it. One paused before then waits at its
 first sample.
 
 ## How many voices

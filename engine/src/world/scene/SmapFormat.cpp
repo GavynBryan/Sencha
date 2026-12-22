@@ -233,6 +233,20 @@ struct ParsedContainer
         return false;
     }
     collision.BlobPath = container.Strings[static_cast<std::size_t>(pathIndex)];
+    std::uint64_t surfaceCount = 0;
+    bool ok = reader.Varint(surfaceCount) && surfaceCount <= container.Strings.size();
+    for (std::uint64_t i = 0; ok && i < surfaceCount; ++i)
+    {
+        std::uint64_t name = 0;
+        ok = reader.Varint(name) && name < container.Strings.size();
+        if (ok)
+            collision.Surfaces.push_back(container.Strings[static_cast<std::size_t>(name)]);
+    }
+    if (!ok)
+    {
+        SetError(error, "Malformed .smap collision surfaces.");
+        return false;
+    }
     contents.Collision = std::move(collision);
     if (!reader.AtEnd())
     {
@@ -326,6 +340,17 @@ namespace
     private:
         std::unordered_map<const IComponentSerializer*, std::uint64_t> Known;
     };
+
+    void EncodeCollision(const SmapCollision& collision, StringTableBuilder& strings, ByteBuilder& out)
+    {
+        out.Varint(strings.Intern(collision.BlobPath));
+        out.F32(collision.Origin.X);
+        out.F32(collision.Origin.Y);
+        out.F32(collision.Origin.Z);
+        out.Varint(collision.Surfaces.size());
+        for (const std::string& surface : collision.Surfaces)
+            out.Varint(strings.Intern(surface));
+    }
 }
 
 
@@ -429,12 +454,7 @@ bool WriteSmap(const SmapContents& contents,
 
     ByteBuilder collision;
     if (contents.Collision.has_value())
-    {
-        collision.Varint(strings.Intern(contents.Collision->BlobPath));
-        collision.F32(contents.Collision->Origin.X);
-        collision.F32(contents.Collision->Origin.Y);
-        collision.F32(contents.Collision->Origin.Z);
-    }
+        EncodeCollision(*contents.Collision, strings, collision);
 
     ByteBuilder presentation;
     if (!contents.Presentation.IsEmpty())

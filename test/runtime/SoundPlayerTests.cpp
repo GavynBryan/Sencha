@@ -2,11 +2,15 @@
 
 #include "SoundTestContent.h"
 
+#include <audio/AudioVerbs.h>
+#include <time/ActorTime.h>
 #include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
 
 #include <array>
+#include <chrono>
+#include <thread>
 #include <vector>
 
 namespace
@@ -15,7 +19,8 @@ constexpr std::string_view kNearby = R"(, "falloff": { "inner": 1, "outer": 10 }
 
 struct SoundWorld : SoundTestContent
 {
-    SoundWorld()
+    explicit SoundWorld(const EngineAudioConfig& config = Bus("Sfx", 8))
+        : SoundTestContent(config)
     {
         Entities.RegisterComponent<WorldTransform>();
     }
@@ -39,6 +44,18 @@ struct SoundWorld : SoundTestContent
         const Transform3f pose = At(listener);
         Sounds.Update(Entities, &pose, 0.0, seconds);
         Audio.Tick();
+    }
+
+    // False when it is still playing after ten seconds.
+    bool WaitUntilOver(VoiceId voice)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (Sounds.IsPlaying(voice) && std::chrono::steady_clock::now() < deadline)
+        {
+            Frame();
+            std::this_thread::yield();
+        }
+        return !Sounds.IsPlaying(voice);
     }
 
     World Entities;
@@ -233,6 +250,122 @@ TEST_F(SoundPlaying, LongestSecondsIsTheLongestVariationAtItsLowestPitch)
         { "clip": "asset://audio/short.wav" }, { "clip": "asset://audio/long.wav" } ], "pitch": 2, "pitch_spread": 12 })");
     EXPECT_FLOAT_EQ(Sounds.LongestSeconds(sound), 2.0f) << "as recorded, when its pitch falls an octave";
     EXPECT_FLOAT_EQ(Sounds.LongestSeconds(DataAssetHandle{}), 0.0f);
+}
+
+TEST_F(SoundPlaying, LongestSecondsCountsItsStartAndEnd)
+{
+    EXPECT_FLOAT_EQ(Sounds.LongestSeconds(Scene.AddRifle()), 2.6f);
+}
+
+TEST_F(SoundPlaying, ALoopLetGoPlaysItsEndAndIsThenAsReplaceableAsAnyOther)
+{
+    const DataAssetHandle rifle = Scene.AddRifle(R"(, "most_at_once": 1)");
+    const VoiceId burst = Sounds.Play(Entities, rifle, { .Looping = true });
+    ASSERT_TRUE(burst.IsValid());
+    Sounds.LetGo(burst);
+    Scene.Frame();
+    EXPECT_TRUE(Sounds.IsPlaying(burst)) << "its end is still to come";
+    EXPECT_TRUE(Sounds.Play(Entities, rifle, { .Looping = true }).IsValid());
+    EXPECT_FALSE(Sounds.IsPlaying(burst)) << "firing again cuts the old end short";
+}
+
+TEST_F(SoundPlaying, ALoopLetGoIsOverOnceItsEndIs)
+{
+    const VoiceId burst = Sounds.Play(Entities, Scene.AddRifle("", 0.1f), { .Looping = true });
+    ASSERT_TRUE(burst.IsValid());
+    Sounds.LetGo(burst);
+    EXPECT_TRUE(Scene.WaitUntilOver(burst));
+}
+
+TEST_F(SoundPlaying, ALoopWithNoEndMakesRoomAsSoonAsItIsLetGo)
+{
+    const VoiceId hum = Sounds.Play(Entities, Scene.AddTone("hum"), { .Looping = true });
+    ASSERT_TRUE(Sounds.IsPlaying(hum));
+    Sounds.LetGo(hum);
+    EXPECT_FALSE(Sounds.IsPlaying(hum));
+}
+
+TEST_F(SoundPlaying, OneWhoseClipsDoNotMatchOrAreMissingIsRefused)
+{
+    AudioClip faster = SoundTestContent::MakeClip();
+    faster.SampleRate = 48000;
+    (void)Scene.Clips.Register("asset://audio/faster.wav", std::move(faster));
+    (void)Scene.AddTone("tone");
+    EXPECT_FALSE(Sounds.Play(Entities, Scene.Add("asset://sounds/mixed.sdata", R"({ "variations": [ {
+        "clip": "asset://audio/tone.wav", "end": "asset://audio/faster.wav" } ] })")).IsValid());
+    EXPECT_FALSE(Sounds.Play(Entities, Scene.Add("asset://sounds/half.sdata", R"({ "variations": [ {
+        "clip": "asset://audio/tone.wav", "start": "asset://audio/missing.wav" } ] })")).IsValid());
+}
+
+TEST_F(SoundPlaying, OnlyOneOnActorTimeSlowsWithItsTarget)
+{
+    Entities.RegisterComponent<ActorTime>();
+    const EntityId stopped = Scene.Stand(Vec3d::Zero());
+    Entities.AddComponent(stopped, ActorTime{ .ScaleQ16 = 0 });
+    (void)Scene.Clips.Register("asset://audio/blip.wav", SoundTestContent::MakeClip(200));
+    constexpr std::string_view kBlip = R"({{ "variations": [ {{ "clip": "asset://audio/blip.wav" }} ], "actor_time": {} }})";
+    const VoiceId theirs = Sounds.Play(
+        Entities, Scene.Add("asset://sounds/theirs.sdata", std::format(kBlip, true)), { .Target = stopped });
+    const VoiceId worlds = Sounds.Play(
+        Entities, Scene.Add("asset://sounds/worlds.sdata", std::format(kBlip, false)), { .Target = stopped });
+    EXPECT_TRUE(Scene.WaitUntilOver(worlds));
+    EXPECT_TRUE(Sounds.IsPlaying(theirs)) << "its time stands still";
+    Entities.DestroyEntity(stopped);
+    EXPECT_TRUE(Scene.WaitUntilOver(theirs)) << "gone, it no longer holds the sound still";
+}
+
+TEST_F(SoundPlaying, AtHalfSpeedItTakesTwiceAsLong)
+{
+    Entities.RegisterComponent<ActorTime>();
+    const EntityId actor = Scene.Stand(Vec3d::Zero());
+    Entities.AddComponent(actor, ActorTime{});
+    const auto play = [&](std::string_view name, float seconds, std::string_view more) {
+        const std::string clip = std::format("asset://audio/{}.wav", name);
+        (void)Scene.Clips.Register(clip, SoundTestContent::MakeClip(static_cast<std::uint32_t>(seconds * 22050.0f)));
+        return Sounds.Play(Entities, Scene.Add(std::format("asset://sounds/{}.sdata", name),
+                                               std::format(R"({{ "variations": [ {{ "clip": "{}" }} ]{} }})", clip, more)),
+                           { .Target = actor });
+    };
+    const VoiceId slowed = play("slowed", 0.5f, R"(, "actor_time": true)");
+    const VoiceId shorter = play("shorter", 0.6f, "");
+    const VoiceId longer = play("longer", 1.6f, "");
+    Entities.TryGet<ActorTime>(actor)->ScaleQ16 = kActorTimeOne / 2;
+    ASSERT_TRUE(Scene.WaitUntilOver(shorter));
+    EXPECT_TRUE(Sounds.IsPlaying(slowed));
+    ASSERT_TRUE(Scene.WaitUntilOver(slowed));
+    EXPECT_TRUE(Sounds.IsPlaying(longer));
+}
+
+TEST(AudioVerbs, LettingGoOfALoopPlaysItsEndAndThenMakesRoom)
+{
+    const auto letGo = [](bool holderDies) {
+        SoundWorld scene{ SoundTestContent::Bus("Sfx", 1) };
+        scene.Publish(scene.Entities);
+        (void)scene.AddRifle("", 0.5f);
+        (void)scene.AddTone("other");
+        const AssetRef rifle{ .Type = AssetType::Data, .Path = "asset://sounds/rifle.sdata" };
+        const AssetRef other{ .Type = AssetType::Data, .Path = "asset://sounds/other.sdata" };
+        AudioOperations audio(scene.Entities);
+        const EntityId holder = scene.Entities.CreateEntity();
+        VerbInvocation held;
+        held.Owner.Entity = holder;
+        EXPECT_EQ(audio.Loop(held, { &rifle }), VerbAdmission::Accepted);
+        if (holderDies)
+            scene.Entities.DestroyEntity(holder);
+        EXPECT_EQ(audio.EndLoop(held), VerbAdmission::Accepted);
+        EXPECT_EQ(audio.Play({ &other }), VerbAdmission::Refused) << "the end holds the bus's one place";
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (audio.Play({ &other }) != VerbAdmission::Accepted)
+        {
+            ASSERT_LT(std::chrono::steady_clock::now(), deadline) << "it never came to its end";
+            scene.Frame();
+            std::this_thread::yield();
+        }
+    };
+    if (!SoundWorld().Sounds.CanPlay())
+        GTEST_SKIP() << "no audio backend";
+    letGo(false);
+    letGo(true);
 }
 
 TEST(SoundPlayer, WithNoDeviceNothingPlaysAndLengthsAreStillKnown)

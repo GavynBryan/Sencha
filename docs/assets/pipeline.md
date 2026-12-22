@@ -404,7 +404,7 @@ public:
     // services, no Vulkan, no logging beyond the thread-safe provider.
     // Returns staging data by value (type-erased payload, same pattern as
     // AsyncTaskQueue::Submit<TPayload>).
-    AssetStaging LoadStaged(const AssetRecord& record);
+    AssetStaging LoadStaged(const AssetRecord& record, const AssetCatalog& catalog);
 
 };
 
@@ -414,7 +414,7 @@ class SomeAssetLoader final : public IAssetStager
 {
 public:
     AssetStaging LoadStaged(const AssetRecord& record,
-                            const AssetPathsById& current) override;
+                            const AssetCatalog& catalog) override;
 
     // Owner thread, inside a drain commit. Insert into the cache, perform
     // the GPU upload, return the handle. Must respect chunking (below).
@@ -422,11 +422,12 @@ public:
 };
 ```
 
-**One staging door.** `LoadStaged` always receives `current`, where assets named
-by id are now: a snapshot (`AssetRegistry::PathsById`) the owner thread takes
-when it asks for the stage, so a reference by id compiles at its asset's present
-path however the stage is scheduled -- a load, a preload, a hot reload, a
-stand-in retry. A loader whose content names no other asset ignores it.
+**One staging door.** `LoadStaged` always receives `catalog`, every asset there
+is: a snapshot (`AssetRegistry::CatalogSnapshot`) the owner thread takes when it
+asks for the stage. A reference by id compiles at its asset's present path, and a
+definition finds the ones it composes from, however the stage is scheduled -- a
+load, a preload, a hot reload, a stand-in retry. A loader whose content names no
+other asset ignores it.
 
 **A commit says why it refused.** A commit that resolves other assets through
 the front door returns `AssetCommitResult<Handle>`; when one of them did not
@@ -535,6 +536,9 @@ with or shortly after the cook step.
   a resident clip — the cache is honestly named `AudioClipCache`; keep it
   that way, and let `AssetType` grow a distinct streaming-source tag when
   that plan exists rather than overloading `Audio`.
+  *As built 2026-12-22:* `AssetType::CompressedAudio`. Music turned out to need no file streaming, so it is a
+  `LoadStaged`/`Commit` pair like the rest: the compressed bytes are loaded whole and decoded as they play
+  (`docs/audio/music.md`). An `.ogg` is no longer decoded at cook, for clips either.
 - **Shaders stay out.** `VulkanShaderCache` is keyed by pipeline state, has
   its own hot-reload path, and its consumers are render-internal. Forcing it
   through `AssetSystem` buys uniformity nobody asked for. Revisit only if
@@ -726,6 +730,7 @@ E); this decision just states who fills it and how.
 `EmissiveTexture`, and `AlphaMode` (`Opaque` | `Mask` + cutoff | `Blend`).
 An optional `shader` names a registered material shader, and `shader_params`
 holds up to two four-number arrays for it (`docs/renderer/material-shaders.md`).
+An optional `surface` is the gameplay tag of what it is made of (`docs/physics/rigid-bodies.md`).
 Every texture slot is optional with a defined **neutral default** (white for
 base color, flat +Z for normal, occlusion 1 / roughness 1 / metallic 0 for
 ORM, black for emissive) — a material with no textures is still a complete

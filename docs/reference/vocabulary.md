@@ -16,7 +16,9 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `anim.present` | instant | cosmetic / presentation | `target: entity`<br>`intent: tag`<br>`lifetime: choice(impulse, fixed) = "impulse"`<br>`ticks: int = 0 [0 .. 4294967295]` | — | — | Plays an intent on the entity's presentation layers, on this machine alone. |
 | `anim.request` | instant | gameplay / simulation | `target: entity`<br>`intent: tag`<br>`lifetime: choice(held, fixed, impulse) = "held"`<br>`ticks: int = 0 [0 .. 4294967295]` | — | — | Asks an animated entity to present an intent its rig declares. |
 | `application.quit` | instant | gameplay / authority_only | — | — | — | Asks the host to exit. The game's exit handler still sees the request. |
-| `audio.loop` | lease | cosmetic / presentation | `sound: data asset (sound.definition)`<br>`target?: entity`<br>`point?: vector3`<br>`gain: float = 1 [0 .. 1]` | — | — | Plays a sound on a loop while held. |
+| `audio.loop` | lease | cosmetic / presentation | `sound: data asset (sound.definition)`<br>`target?: entity`<br>`point?: vector3`<br>`gain: float = 1 [0 .. 1]` | — | — | Plays a sound on a loop while held, then its end clip. |
+| `audio.mix` | lease | cosmetic / presentation | `state: data asset (mix.state)` | — | — | Puts a mix state in force while held, then fades it out. |
+| `audio.music` | lease | cosmetic / presentation | `track: data asset (music.track)`<br>`priority: int = 1 [-2147483648 .. 2147483647]` | — | — | Wants a track while held. The most important that is wanted plays. |
 | `audio.play` | instant | cosmetic / presentation | `sound: data asset (sound.definition)`<br>`target?: entity`<br>`point?: vector3`<br>`gain: float = 1 [0 .. 1]` | — | — | Plays a sound once. |
 | `camera.fov_scale` | instant | cosmetic / presentation | `scale: float [0.25 .. 4]`<br>`attack: float = 0 [0 ..] (s)`<br>`hold: float = 0 [0 ..] (s)`<br>`release: float = 0 [0 ..] (s)`<br>`subject?: entity` | — | — | Narrows or widens the view for a moment. |
 | `camera.fov_scale.hold` | lease | cosmetic / presentation | `scale: float [0.25 .. 4]`<br>`attack: float = 0 [0 ..] (s)`<br>`hold: float = 0 [0 ..] (s)`<br>`release: float = 0 [0 ..] (s)`<br>`subject?: entity` | — | — | Narrows or widens the view while held, then eases back. |
@@ -109,7 +111,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `perception.sees_tagged` | `observer: entity`<br>`tag: tag` | `bool` | Whether the observer saw anything carrying the tag, or a tag beneath it, this tick, by sight alone. Unavailable when its sight scan did not finish. |
 | `physics.clear_path` | `from: vector3`<br>`to: vector3`<br>`radius: float [0 ..]`<br>`height: float [0 ..]`<br>`ignore?: entity` | `bool` | Whether a line, or an upright capsule centred on it, reaches the end without meeting anything solid. Characters and triggers do not count. |
 | `physics.overlap` | `position: vector3`<br>`radius: float [0.001 ..]`<br>`ignore?: entity` | `array of entity` | Every entity whose body overlaps a sphere. |
-| `physics.trace` | `origin: vector3`<br>`direction: vector3`<br>`range: float [0 ..]`<br>`ignore?: entity` | `{hit: bool = false, entity: entity, point: vector3, normal: vector3, link: entity}` | The first body a ray strikes, through a world link for one hop. |
+| `physics.trace` | `origin: vector3`<br>`direction: vector3`<br>`range: float [0 ..]`<br>`ignore?: entity` | `{hit: bool = false, entity: entity, point: vector3, normal: vector3, link: entity, surface: tag}` | The first body a ray strikes, through a world link for one hop. |
 | `seat.seated` | `occupant: entity` | `bool` | Whether it sits in a seat. |
 | `vehicle.engine_speed` | `vehicle: entity` | `float` | Turns a minute. |
 | `vehicle.gear` | `vehicle: entity` | `int` | The gear it is in: 0 in neutral, below zero in reverse. |
@@ -125,7 +127,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |
 | `joint.broken` | — | `a: entity`<br>`b: entity` | — | This joint carried more than it can and let go, or a portal parted its ends. |
 | `link.crossed` | — | `instigator: entity` | instigator | Someone passed through this link, delivered at both of its apertures. |
-| `projectile.hit` | — | `instigator: entity`<br>`projectile: entity`<br>`kind: tag`<br>`point: vector3`<br>`normal: vector3`<br>`region: tag` | instigator | A projectile struck this entity directly. Splash is not a strike. |
+| `projectile.hit` | — | `instigator: entity`<br>`projectile: entity`<br>`kind: tag`<br>`point: vector3`<br>`normal: vector3`<br>`region: tag`<br>`surface: tag` | instigator | A projectile struck this entity directly. Splash is not a strike. |
 | `sensor.enter` | — | `activator: entity` | activator | Something entered the volume. |
 | `sensor.exit` | — | `activator: entity` | activator | Something left the volume. |
 | `sensor.interact` | — | `activator: entity` | activator | Something inside the volume asked to interact. |

@@ -19,6 +19,7 @@ struct PhysicsWorldImpl;
 [[nodiscard]] const TriangleSource* TriangleSourceOf(const PhysicsWorldImpl& world, JPH::BodyID body,
                                                      const JPH::Shape& shape, const JPH::SubShapeID& part);
 
+// The struck triangle's source on a body given them, else the body's entity. Surface.Kind is filled in for both.
 [[nodiscard]] TriangleSource SourceOfHit(const PhysicsWorldImpl& world, const JPH::Body& body,
                                          const JPH::SubShapeID& part);
 // The same, locking the body to read it; no source for one that is invalid or gone.

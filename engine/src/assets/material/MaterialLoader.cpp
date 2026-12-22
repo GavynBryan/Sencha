@@ -79,6 +79,14 @@ namespace
         return true;
     }
 
+    bool ReadName(const JsonValue& value, std::string& out, const char* expected, MaterialParseError* error)
+    {
+        if (!value.IsString() || value.AsString().empty())
+            return Fail(error, expected);
+        out = value.AsString();
+        return true;
+    }
+
     bool ReadShading(const JsonValue& value, MaterialShading& out, MaterialParseError* error)
     {
         if (!value.IsString())
@@ -179,14 +187,10 @@ bool ParseMaterialJson(const JsonValue& root, MaterialDescription& out, Material
             ok = ReadBool(value, key, desc.ReceiveShadows, error);
         else if (key == "cast_shadows")
             ok = ReadBool(value, key, desc.CastShadows, error);
+        else if (key == "surface")
+            ok = ReadName(value, desc.Surface, "'surface' must be a gameplay tag's name", error);
         else if (key == "shader")
-        {
-            ok = value.IsString() && !value.AsString().empty();
-            if (ok)
-                desc.Shader = value.AsString();
-            else
-                Fail(error, "'shader' must be a shader's registered name");
-        }
+            ok = ReadName(value, desc.Shader, "'shader' must be a shader's registered name", error);
         else if (key == "shader_params")
         {
             ok = ReadShaderParams(value, desc.ShaderParams, error);

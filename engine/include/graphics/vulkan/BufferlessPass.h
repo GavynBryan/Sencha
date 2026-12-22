@@ -2,8 +2,8 @@
 
 #include <graphics/vulkan/PipelineVariantSet.h>
 #include <graphics/vulkan/Renderer.h>
+#include <graphics/vulkan/ShaderPairPipeline.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
-#include <graphics/vulkan/VulkanShaderCache.h>
 #include <math/geometry/2d/Rect2d.h>
 
 #include <cstddef>
@@ -44,12 +44,7 @@ public:
 
 private:
     BufferlessPassConfig Config;
-    VkDevice Device = VK_NULL_HANDLE;
-    VulkanShaderCache* Shaders = nullptr;
-    VulkanPipelineCache* Pipelines = nullptr;
-    ShaderHandle VertexShader;
-    ShaderHandle FragmentShader;
-    VkPipelineLayout Layout = VK_NULL_HANDLE;
+    ShaderPairPipeline ShaderPair;
     PipelineVariantSet<1, AttachmentFormatKey> Pipeline;
     // Not tried again until the formats change.
     std::optional<AttachmentFormatKey> FailedFormats;

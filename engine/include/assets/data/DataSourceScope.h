@@ -1,6 +1,7 @@
 #pragma once
 
 #include <assets/data/DataDefinitionStaging.h>
+#include <core/assets/AssetRecord.h>
 #include <core/json/JsonValue.h>
 
 #include <functional>
@@ -10,11 +11,15 @@
 #include <unordered_map>
 #include <utility>
 
+// A source read and parsed, or why it was not. Owns the root a DataSourceRead points to.
 struct DataSourceRoot
 {
     std::optional<JsonValue> Root;
     std::string Problem;
 };
+
+// `record`, or null for a path that names nothing, as a definition to compose from.
+[[nodiscard]] DataSourceRoot ReadDataSource(const AssetRecord* record);
 
 using DataRootProvider = std::function<DataSourceRoot(std::string_view path)>;
 

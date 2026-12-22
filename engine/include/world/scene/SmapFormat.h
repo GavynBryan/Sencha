@@ -44,7 +44,7 @@ struct IComponentSerializer;
 //=============================================================================
 
 inline constexpr std::uint32_t kSmapMagic = 0x50414D53; // 'SMAP' little-endian
-inline constexpr std::uint32_t kSmapVersion = 3;
+inline constexpr std::uint32_t kSmapVersion = 4;
 
 // Section identities, four-character codes.
 inline constexpr std::uint32_t kSmapSectionStrings = 0x53525453;      // 'STRS'
@@ -70,6 +70,8 @@ struct SmapCollision
 {
     std::string BlobPath;
     Vec3d Origin{};
+    // The gameplay tags its triangles name by index; the first is empty. None at all where no material names one.
+    std::vector<std::string> Surfaces{};
 };
 
 struct SmapEntityRecord

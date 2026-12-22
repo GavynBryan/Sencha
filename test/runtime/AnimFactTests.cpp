@@ -89,9 +89,9 @@ namespace
 
         DataDefinitionStaging Restage(std::string_view path)
         {
-            const AssetPathsById current;
+            const AssetCatalog noAssets;
             return StageDataDefinition(Sources.find(path)->second, DataDefinitionContext{
-                .Types = Types, .Schemas = &Schemas, .Current = current,
+                .Types = Types, .Schemas = &Schemas, .Catalog = noAssets,
                 .Read = [this](std::string_view source) -> DataSourceRead {
                     const auto found = Sources.find(source);
                     return { found != Sources.end() ? &found->second : nullptr, {} };
@@ -301,9 +301,9 @@ TEST(AnimRigBinding, AVersionOneSchemaIsRefusedWithWhatMoved)
     AnimFixture fx;
     const JsonValue old = *JsonParse(R"({ "type": "animation.fact_schema", "version": 1,
         "data": { "extends": "asset://animation/engine.facts.sdata", "slots": [] } })");
-    const AssetPathsById current;
+    const AssetCatalog noAssets;
     const DataDefinitionStaging staged = StageDataDefinition(
-        old, DataDefinitionContext{ .Types = fx.Types, .Schemas = &fx.Schemas, .Current = current });
+        old, DataDefinitionContext{ .Types = fx.Types, .Schemas = &fx.Schemas, .Catalog = noAssets });
     ASSERT_FALSE(staged.Ok());
     EXPECT_EQ(staged.Errors.front().Path, "$.version");
     EXPECT_NE(staged.Errors.front().Message.find("'extends' moved"), std::string::npos) << staged.Errors.front().Message;

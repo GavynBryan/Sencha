@@ -1,13 +1,12 @@
 #pragma once
 
-#include <core/assets/AssetContent.h>
+#include <core/assets/AssetCatalog.h>
 #include <core/assets/AssetId.h>
 #include <core/assets/AssetPath.h> // re-exports IsValidAssetPath for registry callers
+#include <core/assets/AssetRecord.h>
 #include <core/assets/AssetRef.h>
-#include <core/assets/AssetRefCodec.h>
 #include <core/logging/LoggingProvider.h>
 
-#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -19,42 +18,6 @@
 #include <vector>
 
 class AssetKindRegistry;
-
-// Where a mount stands among the mounts: the later of two that hold one asset
-// is the one read.
-struct ContentMountId
-{
-    std::uint32_t Value = 0;
-
-    auto operator<=>(const ContentMountId&) const = default;
-};
-
-// What is registered outside every mount; every mount is read over it.
-inline constexpr ContentMountId kNoMount{};
-
-struct AssetRecord
-{
-    AssetType Type = AssetType::Unknown;
-    AssetSourceKind SourceKind = AssetSourceKind::Unknown;
-
-    std::string Path{};
-    std::shared_ptr<const IAssetContent> Content{};
-
-    // Stable identity (docs/assets/pipeline.md, Decision A). Registered with the
-    // id the asset states; held with the one it goes by, which an earlier mount
-    // at the same path decides. Ids never participate in equivalence checks.
-    AssetId Id{};
-    // The registry's: what Id was registered as.
-    AssetId StatedId{};
-
-    uint64_t ContentHash = 0;
-    uint32_t Version = 1;
-
-    ContentMountId Mount = kNoMount;
-    // The asset of an earlier mount this one replaces, wherever that asset stands
-    // when this registers. One not registered by then is not replaced.
-    AssetId Overrides{};
-};
 
 class AssetRegistry
 {
@@ -91,17 +54,17 @@ public:
 
     // What one mount holds at `path`, whether or not a later one replaces it.
     [[nodiscard]] const AssetRecord* FindInMount(std::string_view path, ContentMountId mount) const;
-    // Every mount's record for `path`, the one that is read first.
-    [[nodiscard]] std::vector<const AssetRecord*> HoldersOf(std::string_view path) const;
+    [[nodiscard]] std::vector<const AssetRecord*> HoldersOf(std::string_view path) const { return Catalog.HoldersOf(path); }
 
-    [[nodiscard]] const AssetRecord* FindByPath(std::string_view path) const;
-    [[nodiscard]] const AssetRecord* FindById(AssetId id) const;
-    // The record `ref` names: by its id when the id is known, else by its path.
-    [[nodiscard]] const AssetRecord* Find(const AssetRef& ref) const;
-    // Where every asset named by id is now, as a snapshot that never changes and
-    // so may be read on any thread. Built when asked for after the registry
-    // changed; until then, the same snapshot again.
-    [[nodiscard]] std::shared_ptr<const AssetPathsById> PathsById() const;
+    [[nodiscard]] const AssetRecord* FindByPath(std::string_view path) const { return Catalog.FindByPath(path); }
+    [[nodiscard]] const AssetRecord* FindById(AssetId id) const { return Catalog.FindById(id); }
+    [[nodiscard]] const AssetRecord* Find(const AssetRef& ref) const { return Catalog.Find(ref); }
+    // The catalog as it is now, for work on any thread. A copy, made when asked
+    // for after a change; until the next change, the same one again.
+    [[nodiscard]] std::shared_ptr<const AssetCatalog> CatalogSnapshot() const;
+    // For whoever sees an asset's bytes change: a stage that read them before is
+    // then known to be out of date (AssetSystem::RecordToRestage).
+    void NoteContentChanged(std::string_view path);
     // `ref` as the registry knows its asset now: the asset's path when its id
     // is known, else its id when its path is, and its type when the reference
     // could not state one -- a document can name an asset before anything has
@@ -116,10 +79,7 @@ public:
     // Read-only enumeration of every registered record (keyed by virtual path).
     // Lets tooling list assets of a kind (e.g. the editor's material picker)
     // without a parallel asset-discovery path. (04-§3)
-    [[nodiscard]] const std::unordered_map<std::string, AssetRecord>& Records() const
-    {
-        return RecordsByPath;
-    }
+    [[nodiscard]] const std::unordered_map<std::string, AssetRecord>& Records() const { return Catalog.Records(); }
 
 private:
     friend bool ScanAssetsDirectory(std::string_view rootDirectory,
@@ -140,14 +100,8 @@ private:
 
     Logger& Log;
     std::vector<std::filesystem::path> MountRoots{ {} };
-    // The record that is read, by path.
-    std::unordered_map<std::string, AssetRecord> RecordsByPath;
-    // What later mounts replaced, earliest first; only paths that have any.
-    std::unordered_map<std::string, std::vector<AssetRecord>> Replaced;
-    mutable std::shared_ptr<const AssetPathsById> PathsSnapshot;
-    std::unordered_map<AssetId, const AssetRecord*> RecordsById;
-    // Paths unregistered this session, and the ids they went by.
-    std::unordered_map<std::string, AssetId> FormerIds;
+    AssetCatalog Catalog;
+    mutable std::shared_ptr<const AssetCatalog> Snapshot;
     std::uint64_t Revision_ = 0;
 };
 

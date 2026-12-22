@@ -8,11 +8,27 @@
 
 #include <assets/cook/CollisionShapeCook.h>
 #include <core/assets/AssetPath.h>
+#include <physics/PhysicsTypes.h>
 #include <project/CookProfile.h>
 
 #include <cmath>
 #include <fstream>
+#include <string>
 #include <system_error>
+
+namespace
+{
+CookDiagnostic SurfaceLeftOut(const std::string& surface)
+{
+    CookDiagnostic diagnostic;
+    diagnostic.Severity = CookDiagnosticSeverity::Warning;
+    diagnostic.Source = CookDiagnosticSource::Document;
+    diagnostic.Rule = "collision.surfaces.too_many";
+    diagnostic.Message = "the level uses more than " + std::to_string(kMaxSurfacesOfMesh - 1)
+        + " surfaces: '" + surface + "' is left out, and hits on it report no surface";
+    return diagnostic;
+}
+} // namespace
 
 bool CookDocumentCollision(const DocumentCookContext& ctx,
                            const StaticCollisionGeometry& geometry,
@@ -34,7 +50,7 @@ bool CookDocumentCollision(const DocumentCookContext& ctx,
             position = position - origin;
 
         std::string error;
-        const std::vector<std::byte> blob = BakeCollisionBlob(positions, geometry.Indices, &error);
+        const std::vector<std::byte> blob = BakeCollisionBlob(positions, geometry.Indices, geometry.TriangleSurfaces, &error);
         if (blob.empty())
         {
             result.Error = "CookDocument: " + error;
@@ -52,7 +68,11 @@ bool CookDocumentCollision(const DocumentCookContext& ctx,
             return false;
         }
         ctx.Catalog.AddCollision(AssetPathOf(rel), ".cooked/" + rel);
-        collision = SmapCollision{ rel, origin };
+        collision = SmapCollision{ .BlobPath = rel, .Origin = origin };
+        if (geometry.Surfaces.size() > 1)
+            collision->Surfaces = geometry.Surfaces;
+        for (const std::string& surface : geometry.SurfacesLeftOut)
+            result.Diagnostics.push_back(SurfaceLeftOut(surface));
     }
     ctx.Progress.Complete();
     return true;

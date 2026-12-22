@@ -2,6 +2,7 @@
 
 #include <core/assets/AssetCommitResult.h>
 #include <core/assets/AssetStager.h>
+#include <core/logging/Logger.h>
 #include <render/skinned_mesh/SkinnedMeshHandle.h>
 
 class AssetSystem;
@@ -26,7 +27,7 @@ public:
                            SkeletonCache* skeletons);
 
     [[nodiscard]] AssetStaging LoadStaged(const AssetRecord& record,
-                                          const AssetPathsById& current) override;
+                                          const AssetCatalog& catalog) override;
 
     [[nodiscard]] AssetCommitResult<SkinnedMeshHandle> CommitTyped(AssetStaging&& staged, AssetSystem& assets);
 

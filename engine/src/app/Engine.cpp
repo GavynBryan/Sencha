@@ -146,6 +146,16 @@
 
 namespace
 {
+#ifdef SENCHA_ENABLE_UI
+    std::vector<OptionRow> VolumeRowsOf(const AudioService& audio)
+    {
+        std::vector<OptionRow> rows;
+        for (const BusSlider& slider : audio.BusSliders())
+            rows.push_back(VolumeRow(slider.Label, EngineConsoleBuiltins::BusVolumeCVar(slider)));
+        return rows;
+    }
+#endif
+
     // A window presents what this process simulates: poses, attachments and
     // presentation systems exist only then.
     bool PresentsAWindow(const EngineConfig& config)
@@ -923,6 +933,12 @@ void Engine::ApplyPauseRequests()
     PauseStateInstance.Apply(RuntimeLoop, RuntimeWorldState->Entities().TryGetResource<InputContextSet>());
 }
 
+void Engine::SetPrimaryWindowFocused(bool focused)
+{
+    PrimaryWindowFocused = focused;
+    AudioState->SetWindowFocused(focused);
+}
+
 void Engine::ApplyPointerCapture()
 {
     // The game's standing intent, and the two facts that can override it. The
@@ -1436,7 +1452,7 @@ int Engine::Run(Game& game)
         menu.InstallDefaults("Exit to Desktop");
         // The engine's own options page: the settings this host can actually
         // apply, which is whichever of them registered a cvar above.
-        OptionsState.InstallDefaults(Console().Registry());
+        OptionsState.InstallDefaults(Console().Registry(), VolumeRowsOf(*AudioState));
         menu.SetOptionsPage("asset://ui/options.rml");
         (void)menu.SetOfferedWhile(kPauseOptions, [this] { return !OptionsState.Rows().empty(); });
 

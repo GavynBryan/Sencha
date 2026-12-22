@@ -52,5 +52,5 @@ void MountCookedFile(const ContentRootPaths& root, RuntimeAssets& assets, const 
         return; // nothing holds what this file says
     if (IAssetStager* stager = assets.Assets.LoaderFor(record->Type); stager != nullptr)
         (void)assets.Assets.Reload(
-            stager->LoadStaged(*record, *assets.Assets.PathsById()));
+            stager->LoadStaged(*record, *assets.Assets.CatalogSnapshot()));
 }

@@ -239,7 +239,7 @@ its compiled value, so the function takes a source reader:
 
 | Caller | Reader |
 |---|---|
-| Runtime staging (worker thread) | Reads the source through `IAssetSource`, given a path→record snapshot published the way `AssetRegistry::PathsById` already is (`AssetRegistry.h:58-61,90`). Today the stage half has only the id→path snapshot, so the snapshot is new. |
+| Runtime staging (worker thread) | Reads the source through `IAssetSource`, given the catalog snapshot from `AssetRegistry::CatalogSnapshot`. |
 | Kyusu (owner thread) | `DataDocumentStore::CurrentRoot`: the open document's working copy, else the file (`DataDocumentStore.cpp:197-208`). A child therefore composes against its base's unsaved edits. This is already used across documents (`InputProfilePreview.cpp:55`). |
 | `DataResidentSync` (owner thread, pushing editor edits to the runtime) | The same editor reader, so the runtime value matches what the sheet shows. |
 
@@ -467,6 +467,7 @@ The alternative is to read version 1's in-`data` `extends` as an envelope
    receives only the id-to-path snapshot, so a worker cannot read another
    definition's source. A caller that holds a reader, such as Kyusu's resident
    sync, composes at once.
+   Since P02 of `docs/plans/deployment-packaging.md` it composes while it stages.
 2. **Dependents reload in path order, not bases first (S1.5).** A dependent
    composes from its sources' files, not from their resident values, so the
    order of reloads cannot change what any of them composes to.

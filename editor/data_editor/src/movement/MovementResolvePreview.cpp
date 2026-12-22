@@ -27,7 +27,7 @@ namespace
 
 void MovementResolvePreview::Update(const DataDocument& document,
                                     const DataAssetTypeRegistry& types,
-                                    const AssetPathsById& current)
+                                    const AssetCatalog& catalog)
 {
     const bool sameSource = HasSource && SourcePath == document.VirtualPath();
     if (sameSource && SourceRevision == document.Revision())
@@ -36,12 +36,12 @@ void MovementResolvePreview::Update(const DataDocument& document,
     SourcePath = document.VirtualPath();
     SourceRevision = document.Revision();
     HasSource = true;
-    Rebuild(document, types, current);
+    Rebuild(document, types, catalog);
 }
 
 void MovementResolvePreview::Rebuild(const DataDocument& document,
                                      const DataAssetTypeRegistry& types,
-                                     const AssetPathsById& current)
+                                     const AssetCatalog& catalog)
 {
     Profile.reset();
     Bound.reset();
@@ -55,7 +55,7 @@ void MovementResolvePreview::Rebuild(const DataDocument& document,
         return;
     }
 
-    DataAssetCompileResult compiled = CompileDataAsset(*type, *data, current);
+    DataAssetCompileResult compiled = CompileDataAsset(*type, *data, catalog);
     if (!compiled.IsValid())
     {
         BindError = compiled.Error.empty() ? "the document does not compile" : compiled.Error;

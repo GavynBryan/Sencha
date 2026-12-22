@@ -175,7 +175,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput input,
 
     // Collision and navigation read the same triangles, so the two products
     // agree on what is solid.
-    const StaticCollisionGeometry solid = CollectStaticCollisionGeometry(snapshot.Brushes.CollisionBrushes());
+    const StaticCollisionGeometry solid = CollectStaticCollisionGeometry(snapshot.Brushes.CollisionBrushes(), snapshot.Surfaces);
     if (runCollision && !CookDocumentCollision(ctx, solid, collision))
         return result;
     if (runNavigation && !CookDocumentNavigation(ctx, snapshot, solid, navigationArtifact))

@@ -45,6 +45,12 @@ namespace
         default:                       return "opaque";
         }
     }
+
+    void AppendTexture(JsonValue::Object& root, const char* key, const AssetRef& texture)
+    {
+        if (!texture.Path.empty() || texture.Id.IsValid())
+            root.emplace_back(key, AssetRefToJson(texture));
+    }
 }
 
 JsonValue WriteMaterialJson(const MaterialDescription& description)
@@ -60,16 +66,13 @@ JsonValue WriteMaterialJson(const MaterialDescription& description)
 
     if (!SameVec4(description.BaseColorFactor, defaults.BaseColorFactor))
         root.emplace_back("base_color_factor", FactorArray(description.BaseColorFactor, 4));
-    if (!description.BaseColorTexture.Path.empty() || description.BaseColorTexture.Id.IsValid())
-        root.emplace_back("base_color_texture", AssetRefToJson(description.BaseColorTexture));
+    AppendTexture(root, "base_color_texture", description.BaseColorTexture);
 
-    if (!description.NormalTexture.Path.empty() || description.NormalTexture.Id.IsValid())
-        root.emplace_back("normal_texture", AssetRefToJson(description.NormalTexture));
+    AppendTexture(root, "normal_texture", description.NormalTexture);
     if (description.NormalScale != defaults.NormalScale)
         root.emplace_back("normal_scale", JsonValue(static_cast<double>(description.NormalScale)));
 
-    if (!description.OrmTexture.Path.empty() || description.OrmTexture.Id.IsValid())
-        root.emplace_back("orm_texture", AssetRefToJson(description.OrmTexture));
+    AppendTexture(root, "orm_texture", description.OrmTexture);
     if (description.RoughnessFactor != defaults.RoughnessFactor)
         root.emplace_back("roughness_factor", JsonValue(static_cast<double>(description.RoughnessFactor)));
     if (description.MetallicFactor != defaults.MetallicFactor)
@@ -79,8 +82,7 @@ JsonValue WriteMaterialJson(const MaterialDescription& description)
 
     if (!SameVec4(description.EmissiveFactor, defaults.EmissiveFactor))
         root.emplace_back("emissive_factor", FactorArray(description.EmissiveFactor, 3));
-    if (!description.EmissiveTexture.Path.empty() || description.EmissiveTexture.Id.IsValid())
-        root.emplace_back("emissive_texture", AssetRefToJson(description.EmissiveTexture));
+    AppendTexture(root, "emissive_texture", description.EmissiveTexture);
     if (description.EmissiveStrength != defaults.EmissiveStrength)
         root.emplace_back("emissive_strength", JsonValue(static_cast<double>(description.EmissiveStrength)));
 
@@ -94,6 +96,9 @@ JsonValue WriteMaterialJson(const MaterialDescription& description)
         root.emplace_back("receive_shadows", JsonValue(description.ReceiveShadows));
     if (description.CastShadows != defaults.CastShadows)
         root.emplace_back("cast_shadows", JsonValue(description.CastShadows));
+
+    if (!description.Surface.empty())
+        root.emplace_back("surface", JsonValue(description.Surface));
 
     if (!description.Shader.empty())
     {

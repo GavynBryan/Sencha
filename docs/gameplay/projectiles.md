@@ -183,8 +183,8 @@ consequences are effects, the delivery and the cue, and nothing else: damage is
 an effect, death is the owning system's, and anything a struck entity does about
 being struck is its responses' (`docs/gameplay/responses.md`).
 
-`projectile.hit` carries `instigator`, `projectile`, `kind`, `point`, `normal`
-and `region`, with the instigator as its instigator. A hitscan weapon that means
+`projectile.hit` carries `instigator`, `projectile`, `kind`, `point`, `normal`,
+`region` and `surface` (what was struck is made of, `docs/physics/rigid-bodies.md`), with the instigator as its instigator. A hitscan weapon that means
 the same thing delivers the same `ProjectileHit` with no projectile, so a door
 that opens to any shot answers one event.
 

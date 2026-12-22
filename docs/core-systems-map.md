@@ -465,7 +465,7 @@ skips `.cooked/`.
 The staged-load contract is the core asset rule:
 
 ```text
-LoadStaged(record, source)
+LoadStaged(record, catalog)
   file IO + decode into plain CPU data
   no caches, no services, no Vulkan
   may run on an async task thread
@@ -610,7 +610,7 @@ The invariant is: a voice never outlives the clip reference that feeds it.
 
 Dormant zones are silent because they are absent from the audio span. Distance and
 direction come from the sound's definition (`docs/audio/sound-definitions.md`).
-There is no streamed music yet.
+Music is decoded as it plays (`docs/audio/music.md`).
 
 ## Platform And Input
 
