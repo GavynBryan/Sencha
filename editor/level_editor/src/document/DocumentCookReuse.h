@@ -10,7 +10,9 @@
 #include "DocumentCookSnapshot.h"
 
 #include <assets/cook/CookedCache.h>
+#include <core/assets/AssetPath.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -20,6 +22,17 @@
 // only and run no cook work: the coarsest is a whole-document cache hit that
 // republishes nothing; the finer is a per-lighting-step reuse of a prior
 // receipt's still-valid direct/AO/probe artifact.
+
+// A level cooked on its own and as a world's zone shares one receipt and one
+// index entry, but each publishes in its own folder: the entry is this cook's
+// only when what it records lies under this cook's stem.
+[[nodiscard]] inline bool PublishedUnder(std::string_view stem, const CookedSourceEntry& entry)
+{
+    return std::ranges::all_of(entry.Artifacts, [stem](const CookedArtifact& artifact) {
+        const std::string_view path = ContentRelativePath(artifact.Path);
+        return path.starts_with(stem) && path.substr(stem.size()).starts_with('/');
+    });
+}
 
 // A whole-document cache hit: the resolved identity matches the active
 // publication and every published artifact is on disk and unchanged. Returns the
@@ -44,6 +57,7 @@
 
     const CookedSourceEntry* cached = cachedIndex.Find(sourceRel);
     if (cached == nullptr || cached->InputFingerprint != documentHash
+        || !PublishedUnder(paths.Stem, *cached)
         || !CookedSourceArtifactsMatch(assetsRoot, *cached))
         return std::nullopt;
 

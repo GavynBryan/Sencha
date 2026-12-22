@@ -209,6 +209,33 @@ TEST_F(LevelCookTest, ReusesMatchingCookAndRecooksWhenArtifactIsMissing)
     EXPECT_TRUE(fs::exists(Root / ".cooked" / rel));
 }
 
+// One level cooked on its own and as a world's zone: each cook publishes its own
+// files, though the two share a receipt and an index entry.
+TEST_F(LevelCookTest, ALevelCookedAsAZoneDoesNotStandInForItsOwnCook)
+{
+    const fs::path levelPath = AuthorTwoBrushLevel();
+    const DocumentCookOptions asZone{ .OutputNamespace = "_world-generations/world/1" };
+
+    const DocumentCookResult alone = CookDocument(levelPath, Root, 16.0);
+    ASSERT_TRUE(alone.Success) << alone.Error;
+    const DocumentCookResult zone = CookDocument(levelPath, Root, 16.0, nullptr, nullptr, {}, asZone);
+    ASSERT_TRUE(zone.Success) << zone.Error;
+    EXPECT_FALSE(zone.CacheHit);
+    EXPECT_TRUE(fs::exists(zone.CookedScenePath));
+    EXPECT_NE(zone.CookedScenePath, alone.CookedScenePath);
+
+    // The level's own scene is out of date, but the zone's cook left the shared
+    // record matching: the level's cook must still write its own.
+    std::ofstream(alone.CookedScenePath, std::ios::trunc) << "stale";
+    const DocumentCookResult again = CookDocument(levelPath, Root, 16.0);
+    ASSERT_TRUE(again.Success) << again.Error;
+    EXPECT_FALSE(again.CacheHit);
+    EXPECT_GT(fs::file_size(alone.CookedScenePath), std::string_view("stale").size());
+
+    const DocumentCookResult cached = CookDocument(levelPath, Root, 16.0);
+    EXPECT_TRUE(cached.CacheHit);
+}
+
 TEST_F(LevelCookTest, CookedSceneFullyResolvesAgainstScannedRegistry)
 {
     const fs::path levelPath = AuthorTwoBrushLevel();
