@@ -24,6 +24,7 @@
 #include <logic/ResponseVerbs.h>
 #include <movement/MovementRegistration.h>
 #include <movement/MovementVerbs.h>
+#include <logic/decision/DecisionVocabulary.h>
 #include <navigation/NavigationVerbs.h>
 #include <particles/ParticleVerbs.h>
 #include <line/ContactLineSystem.h>
@@ -81,6 +82,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareInventoryVocabulary(scope, queryScope);
     DeclareEquipmentVocabulary(scope, queryScope);
     DeclareAuthoredApi<VehicleOperations>(&scope, &queryScope);
+    DeclareAuthoredApi<DecisionQueries>(nullptr, &queryScope);
 
     const bool engineDeclared = CommitTogether(scope, queryScope, eventScope);
     const bool perceptionDeclared = InstallPerceptionVocabulary(world);

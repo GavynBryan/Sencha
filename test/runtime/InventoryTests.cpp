@@ -980,7 +980,9 @@ TEST_F(InventoryVocabularyTest, ARemoveTakesUnitsOutOfTheWorldAndAnEmptiedEntryG
     EXPECT_EQ(CountIn(Hero, arrows), 0);
     RunInventoryPass(Entities());
     EXPECT_FALSE(Entities().IsAlive(entry)) << "the emptied entry goes at the inventory pass";
-    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Remove, { { "entry", entry } }), VerbAdmission::Refused);
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Remove, { { "entry", entry } }),
+              VerbAdmission::UnresolvedReference)
+        << "an entry that is gone is not there to name";
 }
 
 TEST_F(InventoryVocabularyTest, AGiveRefusesAnItemNobodyDeclaredAndCannotAuthorACountBelowOne)
