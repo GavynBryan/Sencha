@@ -132,6 +132,8 @@ struct PhysicsWorldImpl
     PhysicsConstraintId HoldConstraint(JPH::Constraint& backend, uint32_t priority, HeldConstraint constraint);
     void ReleaseConstraint(uint32_t index);
     void WakePair(PhysicsBodyId a, PhysicsBodyId b);
+    // By their bounds. Valid until the next box is looked in.
+    std::span<const JPH::BodyID> BodiesInBox(const JPH::AABox& box, const JPH::ObjectLayerFilter& layers);
 };
 
 // --- Backend-boundary conversions ------------------------------------------

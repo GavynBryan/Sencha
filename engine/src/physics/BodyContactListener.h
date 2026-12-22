@@ -16,6 +16,24 @@
 
 struct PhysicsWorldImpl;
 
+// The parts of two bodies that meet, and where. The normal is unit length, from the first to the second.
+struct MeetingParts
+{
+    const JPH::Body& Body1;
+    const JPH::SubShapeID& Part1;
+    const JPH::Body& Body2;
+    const JPH::SubShapeID& Part2;
+    JPH::RVec3 Point;
+    JPH::Vec3 Normal;
+};
+
+struct ContactStrength
+{
+    // Not merely within the distance the backend looks ahead.
+    bool Touches = false;
+    float Impulse = 0.0f;
+};
+
 class BodyContactListener final : public JPH::ContactListener
 {
 public:
@@ -23,11 +41,16 @@ public:
 
     void SetReports(PhysicsBodyId body, bool reports);
     [[nodiscard]] bool Reports(PhysicsBodyId body) const;
+    [[nodiscard]] bool ReportsEither(const JPH::Body& body1, const JPH::Body& body2) const;
     void SetPredicate(ContactPredicate predicate) { Predicate = std::move(predicate); }
 
     void BeginStep(float collisionStepSeconds);
     void EndStep();
     [[nodiscard]] std::span<const ContactEvent> Events() const { return Published; }
+    // Whether the caller's predicate lets them meet there.
+    [[nodiscard]] bool Allows(const MeetingParts& parts) const;
+    // Between BeginStep and EndStep: a contact of this step, for a pair that reports.
+    void See(const MeetingParts& parts, const ContactStrength& strength);
 
     JPH::ValidateResult OnContactValidate(const JPH::Body& body1, const JPH::Body& body2, JPH::RVec3Arg baseOffset,
                                           const JPH::CollideShapeResult& result) override;
@@ -42,8 +65,7 @@ private:
         PhysicsBodyId LowerBody;
         PhysicsBodyId HigherBody;
         BodyContact Contact;
-        float EstimatedImpulse = 0.0f;
-        // Not merely within the distance the backend looks ahead.
+        float Impulse = 0.0f;
         bool Touches = false;
         // False while neither body is awake, when the backend looks for no contacts.
         bool EndsUnlessSeen = true;

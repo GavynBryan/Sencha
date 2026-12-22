@@ -86,6 +86,13 @@ void PhysicsWorldImpl::WakePair(PhysicsBodyId a, PhysicsBodyId b)
     bodies.ActivateBody(ToJph(PhysicsBodyId{ std::max(a.Value, b.Value) }));
 }
 
+std::span<const JPH::BodyID> PhysicsWorldImpl::BodiesInBox(const JPH::AABox& box, const JPH::ObjectLayerFilter& layers)
+{
+    InBox.Reset();
+    System.GetBroadPhaseQuery().CollideAABox(box, InBox, {}, layers);
+    return { InBox.mHits.data(), InBox.mHits.size() };
+}
+
 PhysicsWorld::PhysicsWorld(const PhysicsWorldConfig& config)
     : Impl(nullptr)
 {
@@ -276,19 +283,10 @@ struct Resting
     std::optional<JPH::AABox> Within{};
 };
 
-// Valid until the next box is looked in.
-std::span<const JPH::BodyID> BodiesInBox(PhysicsWorldImpl& impl, const JPH::AABox& box,
-                                         const JPH::ObjectLayerFilter& layers)
-{
-    impl.InBox.Reset();
-    impl.System.GetBroadPhaseQuery().CollideAABox(box, impl.InBox, {}, layers);
-    return { impl.InBox.mHits.data(), impl.InBox.mHits.size() };
-}
-
 void WakeWithin(PhysicsWorldImpl& impl, JPH::AABox bounds)
 {
     bounds.ExpandBy(JPH::Vec3::sReplicate(0.1f));
-    const std::span<const JPH::BodyID> found = BodiesInBox(impl, bounds, JPH::ObjectLayerFilter{});
+    const std::span<const JPH::BodyID> found = impl.BodiesInBox(bounds, JPH::ObjectLayerFilter{});
     impl.System.GetBodyInterface().ActivateBodies(found.data(), static_cast<int>(found.size()));
 }
 
@@ -859,12 +857,6 @@ public:
     bool ShouldCollide(JPH::ObjectLayer layer) const override { return layer == PhysicsObjectLayers::Static; }
 };
 
-class MovingLayersOnly final : public JPH::ObjectLayerFilter
-{
-public:
-    bool ShouldCollide(JPH::ObjectLayer layer) const override { return IsMovingLayer(layer); }
-};
-
 class SolidBodiesOnly final : public JPH::BodyFilter
 {
 public:
@@ -889,7 +881,7 @@ void PhysicsWorld::CollectDynamicBodies(const Aabb3d& box, std::vector<PhysicsBo
     const JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::AABox region = ToJph(box);
     const MovingLayersOnly moving;
-    for (const JPH::BodyID id : BodiesInBox(*Impl, region, moving))
+    for (const JPH::BodyID id : Impl->BodiesInBox(region, moving))
         if (bodies.GetMotionType(id) == JPH::EMotionType::Dynamic)
             out.push_back(FromJph(id));
 }
