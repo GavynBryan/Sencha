@@ -10,6 +10,7 @@
 #include <anim/AnimPoseState.h>
 #include <anim/SkinningPalette.h>
 
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 
 #include <assets/texture/TextureCache.h>

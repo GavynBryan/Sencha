@@ -4,7 +4,7 @@
 #include <camera/PresentedFrame.h>
 #include <controller/Aim.h>
 #include <runtime/RuntimeFrameLoop.h>
-#include <world/transform/TransformHistory.h>
+#include <world/transform/PresentationPose.h>
 #include <zone/ResolvedLinks.h>
 
 #include <gtest/gtest.h>

@@ -779,6 +779,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraFovScaleVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraShakeProfile.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraShakeVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/core/console/OptionsCatalog.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/effects/EffectVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/equipment/EquipmentVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/gameplay_tags/GameplayTagVerbs.h"

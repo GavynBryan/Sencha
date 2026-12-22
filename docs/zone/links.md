@@ -841,7 +841,8 @@ of the wall at the speed it fell. There is one way through the code for every ti
   and the move beside the exit is drawn after the plane
   (`docs/gameplay/relocation.md`, "Presenting"). A first-person view goes on as the
   link carried it, eye and roll, and rights itself over 0.3 s
-  (`docs/gameplay/camera.md`, "Righting"). Shots go along the aim
+  (`docs/gameplay/camera.md`, "Righting"), and so does the drawn body
+  (`docs/gameplay/relocation.md`, "Righting a body"). Shots go along the aim
   from the first tick, from the settled eye: into a floor the crosshair is on it throughout but for
   what the pitch limit took, and the eye is up to 1.4 m away until it arrives. Into a wall that opens
   in a floor the view is a quarter turn from the aim at the plane, so a shot in those 0.3 s goes

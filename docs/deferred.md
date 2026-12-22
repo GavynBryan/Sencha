@@ -996,17 +996,29 @@ described in `docs/navigation/runtime.md`, "Agents".
   decides whether a headless authority poses characters, and adds a socket to
   `HitRegion` resolved through a simulation-side joint readback.
 
-## Effect reactions on a remote client
+## A cosmetic verb an ability invokes, on machines that do not run it
 
-- **What:** `EffectReactionSystem` runs on the authority. The shake it starts
-  is presented only by the authority's own views, so a struck remote player's
-  screen does not shake, and its push reaches a predicting client only as a
-  correction, which may snap.
-- **Where:** `logic/EffectReactionSystem.h`; cues reach clients through
-  `AbilityCueLog`; prediction corrections in `docs/gameplay/responses.md`.
-- **Trigger:** the first networked session where a remote player is struck.
-  It sends the shake as a cue to the struck player's machine and measures
-  whether a shove snaps there, carrying it in the predicted motion if it does.
+- **What:** an ability's `invoke` of `audio.play` or another cosmetic verb is
+  presented by the authority and by the client predicting that ability, and by
+  no other machine. An ability's cues reach every machine, and are the way for
+  it to present.
+- **Where:** `AbilityPass::Operate` (`abilities/AbilityPass.cpp`), which leaves
+  `VerbInvocationSource::RelayToPeers` unset, since a relayed verb would be
+  presented twice by the predicting client.
+- **Trigger:** content that cannot use a cue for this. It either refuses such an
+  `invoke` when the ability is declared, or relays it to every machine but the
+  predicting one.
+
+## The push of an effect reaction on a predicting client
+
+- **What:** `EffectReactionSystem` runs on the authority, so its push reaches a
+  client that predicts its own pawn only as a correction, which may snap. Its
+  shake is sent (`NetCosmeticRelay`).
+- **Where:** `logic/EffectReactionSystem.h`; prediction corrections in
+  `docs/gameplay/responses.md`.
+- **Trigger:** the first networked session where a remote player is shoved. It
+  measures whether the shove snaps, and carries it in the predicted motion if it
+  does.
 
 ## An event for each effect application
 
@@ -2107,21 +2119,39 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level with such an exit, or 16B. Then the roll about the exit's front has to
   come out before the lean.
 
-## Righting a drawn body
+## A view under a part that joined its body late
 
-- **What:** a character someone else watches cross a link that tilts world up stands
-  upright at the plane at once, as does the view of a spectator following it. `LeanFollower`
-  (`world/transform/PoseLean.h`) gives the curve from plain values, but a drawn pose is read
-  from `WorldTransformHistory` alone, which holds one tick: the difference at the crossing
-  would have to be kept per entity for the time it takes, and read by meshes, shadows,
-  attachments, skinned palettes and the straddling halves alike. A mirror has no record of
-  the crossing and only the owner is sent its turn.
-- **Limits:** 64 followers of 4 crossings each, the one being eased and those waiting. A body
-  past either limit stands at once, as every body does today, and is counted and logged. A
-  follower's queue has no limit yet, which one camera can afford. The bound on crossings has to
-  live inside `LeanFollower`, which alone knows what waits.
-- **Where:** `ResolvePresentationPose` (`engine/src/world/transform/TransformHistory.cpp`).
-- **Trigger:** networked play, or a character the player can watch, through a tilted link.
+- **What:** a camera under a part with a transform history of its own, attached to a body that had
+  already crossed links, carries a `RelocationSerial` behind its root's. `ViewRighting` compares the
+  two, so the body's next crossings wait and the view does not right itself on time; past
+  `LeanFollower::kMostCrossings` it stands at once, counted and logged. Older than the righting of
+  bodies. Found by reading; no shipped camera hangs that way.
+- **Where:** `ViewRighting::QueueCrossings` (`engine/src/camera/CameraRightingState.cpp`) and
+  `RelocationSerialOf` (`engine/include/world/relocation/RelocationSerial.h`).
+- **Trigger:** a camera put on a turret, vehicle seat or carried prop that can cross a tilted link.
+- **Consumer:** Loss Function's vehicles.
+
+## Righting a mirrored body
+
+- **What:** a character another machine moves crosses a link that tilts world up and stands
+  upright at the plane at once, as does the view of a spectator following it. A body this machine
+  moves is drawn turning upright (`docs/gameplay/relocation.md`, "Righting a body"), from the
+  crossing's record in `FrameRelocations`. A mirror has no record, and only the owner is sent its
+  turn (`RelocationTurns`). The approved design gives `RelocationSerial` a replicated turn, which
+  starts the lean when the new serial is drawn; a serial that jumped by more than one gives none.
+  It raises the net protocol version.
+- **Where:** `PresentationLeans::Advance` (`engine/src/world/transform/PresentationLeans.cpp`);
+  `RelocationSerial` (`engine/include/world/relocation/RelocationSerial.h`).
+- **Trigger:** stage 3 of the righting work, or networked play through a tilted link.
+
+## A light on a body turning upright
+
+- **What:** a light on a body entity itself is extracted from its `WorldTransform`, so it stays
+  where the body settles while the mesh around it turns. It also steps at the tick rate, as it
+  always has. A light on a child leans with the body.
+- **Where:** `LightWalk` (`engine/include/render/extract/LightWalk.h`), which `ExtractedPoseOf`
+  would serve.
+- **Trigger:** a character prefab with a light on its root, or a moving light seen to step.
 
 ## An eye righted through an opening at a crawl
 
@@ -2144,9 +2174,9 @@ described in `docs/navigation/runtime.md`, "Agents".
   `IsDrawnBeforeTiltingCrossing` answers for a recorded crossing only. Two such crossings
   missed in one correction are also read as if the body were past the first.
 - **Where:** `IsDrawnBeforeTiltingCrossing`, `PresentationSampleOf`
-  (`engine/src/world/transform/TransformHistory.cpp`); `TurnAt` has the rotation it would
+  (`engine/src/world/transform/PresentationPose.cpp`); `TurnAt` has the rotation it would
   need.
-- **Trigger:** networked play through a tilted link, with "Righting a drawn body".
+- **Trigger:** networked play through a tilted link, with "Righting a mirrored body".
 
 ## Links judged against the default character
 
@@ -2312,26 +2342,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   previewing link light from a single-zone cook, or an agent that stops using
   a same-zone link after a recook. Then give a single-zone cook its world's
   inputs, as `WorldDocument::WorldLinkNavLinksOf` already does for navigation.
-
-## Cosmetic events originated on the authority reaching other machines
-
-- **What:** a cosmetic operation run by an authority-only system runs on the
-  authority alone. Responses run only on the simulation authority
-  (`ResponsesSystem`, `docs/gameplay/responses.md`, "Authority and the
-  network") and `EffectReactionSystem` runs there too, so a sound, a camera
-  shake or a particle effect they start is presented only by the authority's
-  own views. Ability cues reach every machine through `AbilityCueLog`; these do
-  not. "Effect reactions on a remote client" above is one instance.
-- **Where:** `engine/src/logic/ResponsesSystem.cpp`,
-  `engine/src/logic/EffectReactionSystem.cpp`; the cosmetic verbs in
-  `audio/AudioVerbs.h`, `camera/CameraShakeVerbs.h`, `particles/ParticleVerbs.h`.
-- **Consumer:** audio, camera shake and particles answering a response or an
-  effect landing, in a networked session.
-- **Trigger:** the first networked session where a response's or reaction's
-  sound, shake or effect must be seen or heard by a remote player. It needs a
-  replicated record of the cosmetic occurrence (a cue-like log on the source
-  entity or a per-tick broadcast), presented once per machine under the same
-  first-sight rule as ability cues.
 
 ## What a character is made of, and what a wheel rolls on
 
@@ -3281,13 +3291,23 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## An options page taller than the window
 
-- **What:** the options page grows with its rows and does not scroll. The engine offers six, and a game adds one
-  for every bus with a `sliderLabel`.
-- **Where:** `#panel` and `#entries` in `engine/assets/ui/pause.rcss`, shared by the pause menu.
-- **Impact:** by estimate, about five sliders more than the engine's own would run off a 720-pixel-high window. Not seen or measured.
-- **Trigger:** a game whose options page has twelve rows or more, or one supported at a window that short.
+- **What:** the options page grows with the rows of the tab being shown and does not scroll. The engine's fullest tab
+  offers two, and a game adds one to it for every bus with a `sliderLabel`.
+- **Where:** `#panel` and `#settings` in `engine/assets/ui/pause.rcss`.
+- **Impact:** by estimate, a tab of about ten rows would run off a 720-pixel-high window. Not seen or measured.
+- **Trigger:** a game with a section of ten rows or more, or one supported at a window shorter than that.
 - **Why not now:** the row chosen by keyboard or controller must be scrolled into view, which has to be seen in a window.
 - **Consumer:** Loss Function's options page.
+
+## Back from a section to the list it was picked from
+
+- **What:** an options document that lists its sections and opens each in the list's place leaves the options menu on
+  Back, not to its list. A pause-menu entry per section goes back one step at a time today
+  (`docs/gameplay/options.md`).
+- **Where:** `PauseMenu::Back`, which pops a page whatever its document is showing.
+- **Trigger:** the first game to ship such a document. It has to be able to say Back is its own, since a document with
+  tabs wants Back to leave.
+- **Consumer:** that game's options menu.
 
 ## Undo writes back an asset handle that has been unloaded
 

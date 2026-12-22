@@ -4,10 +4,13 @@
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <math/geometry/3d/Transform3d.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 #include <world/transform/TransformPropagation.h>
 
+#include <cstdint>
 #include <numbers>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -693,4 +696,58 @@ TEST(TransformPropagation, PresentationPoseOfBlendsHistoryAndFallsBackToTheTrans
     EXPECT_EQ(PresentationPoseOf(world, plain, 0.25).Position, Vec3d(3.0f, 0.0f, 0.0f));
 
     EXPECT_EQ(PresentationPoseOf(world, EntityId{}, 0.25).Position, Vec3d::Zero());
+}
+
+// What hangs under the root but not under the leaning part is where it would be anyway, so it is not written.
+TEST(TransformPropagation, UprightBelowWritesOnlyWhatTheLeanMoved)
+{
+    World world;
+    world.RegisterComponent<LocalTransform>();
+    world.RegisterComponent<WorldTransform>();
+    world.RegisterComponent<WorldTransformHistory>();
+    world.RegisterComponent<Parent>();
+    world.RegisterComponent<ExtraComponent>();
+
+    const auto placed = [](float x, float y) {
+        return Transform3f(Vec3d(x, y, 0.0f), Quatf::Identity(), Vec3d::One());
+    };
+    const auto hang = [&](EntityId parent, const Transform3f& local) {
+        const EntityId child = world.CreateEntity();
+        world.AddComponent(child, LocalTransform{ local });
+        world.AddComponent(child, WorldTransform{});
+        world.AddComponent(child, Parent{ parent });
+        return child;
+    };
+    const EntityId root = world.CreateEntity();
+    world.AddComponent(root, LocalTransform{ placed(10.0f, 0.0f) });
+    world.AddComponent(root, WorldTransform{});
+    const EntityId part = hang(root, placed(0.0f, 1.0f));
+    world.AddComponent(part, WorldTransformHistory{ .Previous = placed(10.0f, 1.0f),
+                                                    .Current = placed(10.0f, 1.0f),
+                                                    .State = HistoryState::Steady,
+                                                    .Stance = DrawnStance::Righting,
+                                                    .Lean = { .Offset = Vec3d(0.0f, -0.5f, 0.0f) } });
+    const EntityId below = hang(part, placed(0.0f, 1.0f));
+    const EntityId beside = hang(root, placed(0.0f, 2.0f));
+    // Its own archetype, so its chunk's version is its own.
+    world.AddComponent(beside, ExtraComponent{});
+
+    StoragePartitionSet partitions;
+    partitions.Add(StoragePartitionId::Default());
+    world.AdvanceFrame();
+    PropagateTransforms(world, partitions, TransformPropagationDomain::Presentation, false, 0.5);
+    const World& reader = world;
+    EXPECT_EQ(reader.TryGet<WorldTransform>(below)->Value.Position, Vec3d(10.0f, 1.5f, 0.0f));
+
+    const std::uint32_t swept = world.CurrentFrame();
+    world.AdvanceFrame();
+    PropagateUprightBelow(world, partitions, std::span(&part, 1), 0.5);
+    EXPECT_EQ(reader.TryGet<WorldTransform>(below)->Value.Position, Vec3d(10.0f, 2.0f, 0.0f));
+    std::vector<EntityId> written;
+    Query<Read<WorldTransform>, Changed<WorldTransform>> changed(world);
+    changed.ForEachChunk([&](auto& view) {
+        for (std::uint32_t row = 0; row < view.Count(); ++row)
+            written.push_back(view.Entity(row));
+    }, swept);
+    EXPECT_EQ(written, std::vector<EntityId>{ below });
 }

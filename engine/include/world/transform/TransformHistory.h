@@ -5,6 +5,7 @@
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <world/relocation/RelocationSerial.h>
+#include <world/transform/PoseLean.h>
 
 #include <cstdint>
 #include <optional>
@@ -30,6 +31,8 @@ class World;
 // streamed-in entity, or one teleported without a mapping. A relocation through
 // a rigid mapping is carried instead (docs/gameplay/relocation.md, "Presenting").
 //
+// Read it through world/transform/PresentationPose.h.
+//
 // Mesh and shadow-caster extraction consume this; they have to agree or a
 // shadow separates from the object casting it. Light extraction does not, so a
 // light on a history-carrying entity still steps at the tick rate.
@@ -47,17 +50,27 @@ enum class HistoryState : std::uint8_t
     Crossing,
 };
 
+enum class DrawnStance : std::uint8_t
+{
+    Upright,
+    // PresentationLeans follows it, and writes Lean each frame.
+    Righting,
+};
+
 struct SENCHA_COMPONENT("sencha.world_transform_history") WorldTransformHistory
 {
     Transform3f Previous;
     Transform3f Current;
     HistoryState State = HistoryState::Snapping;
+    DrawnStance Stance = DrawnStance::Upright;
     // The crossing's PoseCarry: Mapping as the first two, then Turn and Shift.
     Quatf CrossingRotation = Quatf::Identity();
     Vec3d CrossingTranslation = Vec3d::Zero();
     Quatf CrossingTurn = Quatf::Identity();
     Vec3d CrossingShift = Vec3d::Zero();
     float CrossedAt = 0.0f;
+    // Read only while Righting (docs/gameplay/relocation.md, "Righting a body").
+    PoseLean Lean = {};
 };
 
 template <>
@@ -107,6 +120,9 @@ struct PoseCarry
     Vec3d Shift = Vec3d::Zero();
 };
 
+// The rigid mapping of the crossing `history` is Carrying or Crossing.
+[[nodiscard]] Transform3f CrossingMappingOf(const WorldTransformHistory& history);
+
 // A relocation at `tickFraction` of the tick the next capture closes. A second one
 // before that capture composes with the first.
 void CarryWorldTransformHistory(WorldTransformHistory& history, const PoseCarry& carry, float tickFraction);
@@ -116,40 +132,5 @@ void CarryWorldTransformHistory(WorldTransformHistory& history, const PoseCarry&
 // on without streaking from wherever its prefab was built.
 void PlaceSpawnedRoot(World& world, EntityId root, const Vec3d& position, std::optional<Quatf> rotation);
 
-// The pose to render. This, `PresentationSampleOf`, `ShiftNotYetDrawn` and
-// `IsDrawnBeforeTiltingCrossing` answer from the same side of a crossing.
-[[nodiscard]] Transform3f ResolvePresentationPose(const WorldTransformHistory& history,
-                                                  double alpha);
-
-// ResolvePresentationPose's position alone, without blending the rotation.
-[[nodiscard]] Vec3d ResolvePresentationPosition(const WorldTransformHistory& history, double alpha);
-
-// What of a crossing's PoseCarry::Shift the drawn position has still to make:
-// zero before the crossing and once the tick it fell in is drawn whole.
-[[nodiscard]] Vec3d ShiftNotYetDrawn(const WorldTransformHistory& history, double alpha);
-
-// The pose `entity` is drawn at this frame: its history blended at `alpha` when
-// it carries one; otherwise its local transform composed onto its parent's
-// drawn pose; its WorldTransform when it has no local transform; identity when
-// it has none of them. Read-only and valid at any point after the frame's ticks.
-[[nodiscard]] Transform3f PresentationPoseOf(const World& world, EntityId entity,
-                                             double alpha);
-
-// The top of `entity`'s chain of parents, itself when it has none: what a
-// relocation moves, so the one entity whose side of a link the simulation decides.
-[[nodiscard]] EntityId PresentationRootOf(const World& world, EntityId entity);
-
-// The drawn pose and the RelocationSerial it is drawn after: that of the
-// entity deciding it, one behind while that entity is still drawn from before
-// its latest jump (docs/core-systems-map.md, "Pose discontinuities").
-struct PresentationSample
-{
-    Transform3f Pose;
-    std::uint32_t Serial = 0;
-};
-
-[[nodiscard]] PresentationSample PresentationSampleOf(const World& world, EntityId entity, double alpha);
-
-// Whether `entity` is still drawn on the near side of a crossing that tilts it, though the look
-// it aims with has been turned by that crossing already.
-[[nodiscard]] bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double alpha);
+// Draws `history` upright from here on.
+void EndRighting(WorldTransformHistory& history);

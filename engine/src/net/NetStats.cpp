@@ -22,6 +22,7 @@ std::string_view NetTrafficKindToString(NetTrafficKind kind)
     case NetTrafficKind::CVar:     return "cvar";
     case NetTrafficKind::Zone:     return "zone";
     case NetTrafficKind::Desync:   return "desync";
+    case NetTrafficKind::Cosmetic: return "cosmetic";
     case NetTrafficKind::Game:     return "game";
     case NetTrafficKind::Other:    break;
     }
@@ -38,6 +39,7 @@ NetTrafficKind NetTrafficKindOf(NetPayloadKind payload)
     case NetPayloadKind::ZoneScope:
     case NetPayloadKind::ZoneAck:  return NetTrafficKind::Zone;
     case NetPayloadKind::DesyncHash: return NetTrafficKind::Desync;
+    case NetPayloadKind::CosmeticVerb: return NetTrafficKind::Cosmetic;
     case NetPayloadKind::Invalid:  break;
     }
     return NetTrafficKind::Other;

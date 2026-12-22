@@ -6,6 +6,7 @@
 #include <app/EngineSchedule.h>
 #include <app/Game.h>
 #include <app/GameContexts.h>
+#include <app/OptionsScreen.h>
 #include <app/PauseMenu.h>
 #include <app/PauseMenuModel.h>
 #include <core/console/CVarArchive.h>
@@ -130,15 +131,7 @@ namespace
                 return;
 
             PauseMenu::Page page;
-            page.Desc.PackagePath = "asset://ui/options.rml";
-            page.Desc.ModelName = "shutdown_test_page";
-            page.Desc.Modal = true;
-            page.Desc.Properties = {
-                UiModelProperty{ "title", UiValue(std::string("Options")) },
-                UiModelProperty{ "hint", UiValue(std::string{}) },
-            };
-            page.Desc.RowLists = { "rows" };
-            page.Desc.Actions = { "options_activate" };
+            page.Desc = DescribeOptionsScreen("asset://ui/options.rml");
             page.Closed = [this] {
                 ++PageClosedCount;
                 PageClosedBeforeGameShutdown = !GameShutDown;

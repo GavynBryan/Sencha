@@ -47,6 +47,7 @@
 #include <world/relocation/RelocationTurns.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/ResolvedLinks.h>
 #include <zone_rules/EngineZoneRules.h>

@@ -181,4 +181,7 @@ struct VerbInvocationSource
     EntityId Instigator{};
     std::uint64_t Tick = 0;
     AuthoredScope Scope = AuthoredScope::Gameplay;
+    // For a producer that runs on the authority alone: a cosmetic verb it runs is presented by the other machines
+    // too. Set on one that each machine runs for itself, it would be presented twice.
+    bool RelayToPeers = false;
 };

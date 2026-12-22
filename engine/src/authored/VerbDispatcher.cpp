@@ -1,6 +1,7 @@
 #include <authored/VerbDispatcher.h>
 
 #include <assets/data/DataAssetCache.h>
+#include <authored/CosmeticVerbLog.h>
 #include <core/logging/Logger.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PersistentEntityIndex.h>
@@ -225,6 +226,51 @@ bool VerbDispatcher::LeaseHolds(VerbId lease, const LeaseOwner& owner)
     return Call(*entry, invocation).Accepted();
 }
 
+bool VerbDispatcher::HoldsDeclaredSubtype(const DataFieldSchema& field, const AuthoredValue& input) const
+{
+    const DataFieldSchema& expected = AuthoredElementOf(field);
+    const AssetRef* reference = nullptr;
+    if (expected.Kind != DataFieldKind::DataAssetRef || expected.Reference.DataSubtype.empty()
+        || !input.TryGetDataAsset(reference))
+        return true;
+    const DataAssetHandle resident = DataAssets != nullptr ? DataAssets->Find(reference->Path) : DataAssetHandle{};
+    return resident.IsValid() && DataAssets->GetSubtype(resident) == expected.Reference.DataSubtype;
+}
+
+VerbAnswer VerbDispatcher::ResolveArguments(const CompiledVerbBinding& binding, std::span<const AuthoredValue> inputs)
+{
+    if (inputs.size() != binding.Inputs.size())
+        return VerbAdmission::InvalidArguments;
+
+    Scratch.Resize(binding.Constants.Size());
+    for (std::size_t slot = 0; slot < binding.Constants.Size(); ++slot)
+    {
+        const AuthoredValue& constant = binding.Constants.At(slot);
+        PersistentEntityId identity;
+        if (!constant.TryGetPersistentEntity(identity))
+        {
+            Scratch.Set(slot, constant);
+            continue;
+        }
+        // Whichever entity carries the identity now. A target that is absent refuses this request and does not
+        // wait for a later one.
+        const EntityId entity = Entities != nullptr ? Entities->TryResolve(identity) : EntityId{};
+        if (!entity.IsValid())
+            return VerbArgumentAnswer(VerbAdmission::UnresolvedReference, slot);
+        Scratch.Set(slot, AuthoredValue::Entity(entity));
+    }
+
+    for (std::size_t index = 0; index < binding.Inputs.size(); ++index)
+        for (const VerbInputDestination& destination : binding.Inputs[index].Destinations)
+        {
+            if (!AuthoredValueSatisfiesField(inputs[index], destination.Expected)
+                || !HoldsDeclaredSubtype(destination.Expected, inputs[index]))
+                return VerbArgumentAnswer(VerbAdmission::InvalidArguments, destination.ArgumentSlot);
+            Scratch.Set(destination.ArgumentSlot, inputs[index]);
+        }
+    return VerbAdmission::Accepted;
+}
+
 VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding,
                                               std::span<const AuthoredValue> inputs,
                                               const VerbInvocationSource& source,
@@ -264,69 +310,30 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
         && !IsSimulationAuthority(*Authority))
         return reject(VerbAdmission::NotAuthority);
 
+    const bool relayed = CosmeticLog != nullptr && source.RelayToPeers && step == LeaseStep::None
+        && definition.Scope == AuthoredScope::Cosmetic;
     Implementation* entry = Find(binding.Verb);
     // An implementation bound against an older contract is not offered a newer
     // binding: the catalog moved, the content recompiled, and the code that
     // reads the arguments has not said it did.
-    if (entry == nullptr || entry->Revision != binding.Revision)
+    const bool implemented = entry != nullptr && entry->Revision == binding.Revision;
+    if (!implemented && !relayed)
         return reject(VerbAdmission::Unavailable);
 
-    if (inputs.size() != binding.Inputs.size())
-        return reject(VerbAdmission::InvalidArguments);
-
-    Scratch.Resize(binding.Constants.Size());
-    for (std::size_t slot = 0; slot < binding.Constants.Size(); ++slot)
-    {
-        const AuthoredValue& constant = binding.Constants.At(slot);
-        PersistentEntityId identity;
-        if (!constant.TryGetPersistentEntity(identity))
-        {
-            Scratch.Set(slot, constant);
-            continue;
-        }
-        // The authored relationship, resolved now: whichever entity carries
-        // the identity at this moment, or nothing. A target that is absent
-        // refuses this request and does not wait for a later one.
-        const EntityId entity =
-            Entities != nullptr ? Entities->TryResolve(identity) : EntityId{};
-        if (!entity.IsValid())
-            return reject(VerbArgumentAnswer(VerbAdmission::UnresolvedReference, slot));
-        Scratch.Set(slot, AuthoredValue::Entity(entity));
-    }
-
-    for (std::size_t index = 0; index < binding.Inputs.size(); ++index)
-    {
-        for (const VerbInputDestination& destination : binding.Inputs[index].Destinations)
-        {
-            if (!AuthoredValueSatisfiesField(inputs[index], destination.Expected))
-                return reject(VerbArgumentAnswer(VerbAdmission::InvalidArguments, destination.ArgumentSlot));
-            // A subtype the field declares is checked against the resident
-            // value, which is the one thing the kind check above cannot see.
-            const DataFieldSchema& expected =
-                destination.Expected.Kind == DataFieldKind::Optional
-                        && destination.Expected.Children.size() == 1
-                    ? destination.Expected.Children.front()
-                    : destination.Expected;
-            const AssetRef* reference = nullptr;
-            if (expected.Kind == DataFieldKind::DataAssetRef
-                && !expected.Reference.DataSubtype.empty()
-                && inputs[index].TryGetDataAsset(reference))
-            {
-                const DataAssetHandle resident =
-                    DataAssets != nullptr ? DataAssets->Find(reference->Path) : DataAssetHandle{};
-                if (!resident.IsValid()
-                    || DataAssets->GetSubtype(resident) != expected.Reference.DataSubtype)
-                {
-                    return reject(VerbArgumentAnswer(VerbAdmission::InvalidArguments, destination.ArgumentSlot));
-                }
-            }
-            Scratch.Set(destination.ArgumentSlot, inputs[index]);
-        }
-    }
+    if (const VerbAnswer resolved = ResolveArguments(binding, inputs); !resolved.Accepted())
+        return reject(resolved);
+    if (relayed)
+        CosmeticLog->Record(Authority, binding.Verb, Scratch, source.Tick);
 
     invocation.Arguments = &Scratch;
     invocation.Result = definition.Result.has_value() ? result : nullptr;
-    const VerbAnswer answer = Call(*entry, invocation);
+    VerbAnswer answer = implemented ? Call(*entry, invocation) : VerbAnswer(VerbAdmission::Unavailable);
+    // The other machines have it already, so a host that cannot present it itself did not fail.
+    if (relayed && answer.Status == VerbAdmission::Unavailable)
+    {
+        answer = VerbAdmission::Accepted;
+        invocation.Result = nullptr;
+    }
 
     if (!answer.Accepted())
     {

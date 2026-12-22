@@ -30,7 +30,7 @@ debug overlay, while open ── asks as Diagnostics ──> PauseState ──> 
 | Which page is on top, and what Back means there | `PauseMenu` (`app/PauseMenu.h`) |
 | Who gets Back first | `BackRouter` (`app/BackRouter.h`) |
 | What the entries are and what each does | `PauseMenuModel` |
-| What settings are offered | `OptionsPage` |
+| What settings are offered, and in which section | `OptionsModel` ([options.md](options.md)) |
 | Suspending gameplay controls | `InputContextSet::SetSuspended` |
 | Applying pointer capture | `Engine::ApplyPointerCapture` |
 | Whether simulated time advances | `RuntimeFrameLoop::SetSimulationSuspended` |
@@ -297,13 +297,13 @@ m.SetBinding(award, MakeVerbBindingKey("arena.award_red"));
 Options stays a native handler: page navigation is a controller relation, not
 a verb.
 
-**Pages own what their rows mean.** A page carries its own `Publish`, `Activate`
+**Pages own what their rows mean.** A page carries its own `Publish`, `OnAction`
 and `Closed`, so the settings page's knowledge of settings never reaches the
 menu. `Closed` is the commit boundary: a value nudged a dozen times on the way to
 the one the player wanted is one write, not a dozen.
 
 Two pages on one surface **cannot share a model name** — a document context holds
-one model per name, and the second silently fails to open.
+one model per name. A page whose screen does not open is not kept on the stack.
 
 ## Leaving
 
@@ -335,94 +335,31 @@ than an entry that refuses.
 
 ## Options
 
-Not a special concept: a second page, on the stack Back already walks. The entry
-appears only while the page has rows, so it is never a button that does nothing.
-Whether it appears is read from the rows each time the menu presents its entries,
-not decided once at startup: `Engine` gives the Options entry
-`SetOfferedWhile(kPauseOptions, ...)` over `OptionsPage::Rows()`, so a host with
-no settings of its own gains the entry when a game registers rows and loses it
-when the game unregisters them. Any entry can be offered this way;
-`PauseMenuModel::Labels`, `CommandAt` and `OfferedCommands` all read one filtered
-list, and `PauseMenu` republishes when the offered commands change while the
-menu is open.
+Not a special concept: a second page, on the stack Back already walks. What it offers and how a
+game lays it out are in [options.md](options.md).
 
-The page is a **curated table**, not a listing of every archived cvar — the ones
-carrying `Archive` are mostly engine tuning, and a page over all of them would be
-a developer panel wearing a player's name. These rows ship:
+The entry appears only while there is a setting to offer, so it is never a button that does nothing.
+`Engine` says so with `SetOfferedWhile(kPauseOptions, ...)`, which is asked each time the menu
+presents its entries; any entry can be offered this way. `PauseMenuModel::Labels`, `CommandAt` and
+`OfferedCommands` all read one filtered list, and the menu fills itself in again when the offered
+commands change while it is open.
 
-| Row | Cvar | Control | |
-|---|---|---|---|
-| Master Volume | `audio.volume` | slider 0–1 | multiplies over the game's own bus mix without overwriting it |
-| *the game's own* | `audio.bus_volume.*` | slider 0–1 | one per bus with a `sliderLabel` ([audio](../audio/runtime.md)) |
-| Mute When Unfocused | `audio.mute_unfocused` | toggle | Off / On; silent while another window is in use |
-| Look Sensitivity | `input.look_sensitivity` | slider 0.25–3 | multiplies whatever the binding was authored with |
-| Display Mode | `window.mode` | drop-down | Windowed / Borderless / Fullscreen |
-| Frame Rate Cap | `r.target_fps` | drop-down | Unlimited / 30 / 60 / 90 / 120 / 144 / 240 |
-| Reduced Flashing | `render.reduced_flashing` | toggle | Off / On; takes the sudden pulse out of lights worn by bodies, slows their fades, and stills the sway of the view under a fluid |
+A page of a game's own is a `PauseMenu::Page`: a `UiScreenDesc`, `Publish` to fill it in, `OnAction`
+for what its document asks, and `Closed`. `Publish` runs as the page opens, after each action and
+when a page over it goes. A page that something else can change gives an `IsStale`, asked every frame.
+What was pressed on a page after an action changed the page on top is dropped.
 
-**Each shell document has a preview model beside it** -- `pause.preview.json`,
-`options.preview.json` -- the declaration and sample values the host would
-publish, so Kyusu's UI Preview workspace (`editor/ui_preview/`) shows the page as the game does without the
-game running, and `UiPreviewModelTests` checks the sidecar against
-`OptionsPage::Describe` so preview and host cannot drift. A binding the document
-uses and the sidecar lacks shows up in the UI Preview workspace as a `binding missing` diagnostic
-naming the variable; the blank-label bug a `{{row.Label}}` against a member
-registered as `label` produces is that row, on save. Note the attribution rule
-from `docs/ui/architecture.md` §13: a miss in body text names the screen, a miss
-inside a `data-for` row names only the surface.
+**Each shell document has a preview model beside it**, `pause.preview.json` and
+`options.preview.json`: the declaration and sample values the host would publish, so Kyusu's UI
+Preview workspace (`editor/ui_preview/`) shows the page without the game running.
+`UiPreviewModelTests` checks both against `PauseMenuModel::Describe` and `DescribeOptionsScreen`. A
+binding the document uses and the sidecar lacks shows there as a `binding missing` diagnostic naming
+the variable. A miss in body text names the screen, and a miss inside a `data-for` row names only the
+surface (`docs/ui/architecture.md` §13).
 
-The document owns the control; `OptionsPage` owns what its value means. A row
-is a `UiRow` carrying `Control`, `Min`/`Max`/`Step` and `Choices` beside its
-label and value, and the document offers a `<input type="range">` or a
-`<select>` accordingly. A `Choice` row shows **labels**: `OptionRow::Choices`
-maps each label to the cvar value it stands for, so "Unlimited" is what the
-player reads and `0` is what the console gets. A current value no label stands
-for is presented as itself and appended to the choices, so the drop-down can
-select it rather than fall back to its first entry and report that as a change.
-A `Toggle` row edits a `Bool` cvar: it presents `toggle` with the labels Off and
-On, `options.rml` draws it as the drop-down over those two, and `Apply` takes a
-label and writes the boolean. A row whose cvar does not suit its control
-(`OptionControlSuits`: a range needs a number, a toggle a boolean, a choice
-takes any) is presented as a row whose cvar is missing is: its label, no
-control, and nothing written if the document reports a value for it anyway.
-
-Two facts about RmlUi decide the shape of the wiring:
-
-- **The action carries the value.** Both controls raise
-  `options_activate(it_index, ev.value)`. A change event reaches the `data-value`
-  controller (which writes the model) and the `data-event` controller (which
-  raises the action) in an order the engine does not define, so the host never
-  reads the row back inside the action; the value travels with it, typed — a
-  float from a slider, a label from a drop-down.
-- **A change fires on publish, not only on input.** Opening the page raises the
-  action once per control with the value it was just given. `OptionsPage::Apply`
-  therefore compares against what `Present` shows — the snapped number, the
-  current label — and writes nothing when they agree. Opening the page is a
-  fixed point even when the stored value sits off the slider's step.
-
-Slider changes apply live, per drag tick; the settings file is still written
-once, when the page closes.
-
-**Rows have an owner**, the same owner string the console uses for cvars and
-commands. `OptionsPage::RegisterRows(owner, rows)` sets that owner's rows, and
-registering the same owner again replaces them where they stood, so a module
-that registers twice never offers a row twice. `UnregisterOwner(owner)` removes
-them and nothing else, which is what a game module calls on shutdown beside
-`ConsoleRegistry::UnregisterOwner`. The engine's own rows are registered by
-`InstallDefaults` under `kEngineOwner` ("engine"), the console's own default
-owner, so reinstalling the defaults replaces only those and keeps them first,
-and a game removing its rows leaves them alone. Rows are offered in owner order:
-the defaults, then each owner in the order it first registered. `Rows()` is
-read-only; the index `Apply` takes is a position in it.
-
-**A row exists only if its cvar does**, and each cvar is registered only where
-the thing behind it exists. A headless host registers no display mode; a host
-with no mixer registers no volume. So what a host cannot do is not offered,
-rather than offered and refusing, with no branch on host kind anywhere.
-
-Control rebinding is **not** here. `docs/gameplay/input.md` lists an in-game
-rebinding UI as deferred, and the data editor's press-to-bind capture is
-engine-side so it can be reused when that lands.
+Control rebinding is **not** here. `docs/gameplay/input.md` lists an in-game rebinding UI as
+deferred, and the data editor's press-to-bind capture is engine-side so it can be reused when that
+lands.
 
 ## Settings persistence
 

@@ -7,6 +7,7 @@
 #include <anim/AnimRequestJournal.h>
 #include <attach/AttachedLight.h>
 #include <attach/Attachment.h>
+#include <camera/CameraRightingState.h>
 #include <line/ContactLineSystem.h>
 #include <app/Engine.h>
 #include <app/Game.h>
@@ -30,10 +31,12 @@
 #include <zone/WorldPartitionRuntime.h>
 #include <zone/ZoneHunting.h>
 #include <zone/ZoneMembership.h>
+#include <world/transform/PresentationLeans.h>
 #include <world/transform/TransformHistory.h>
 #include <core/console/ConsoleService.h>
 #include <core/console/ConsoleTranscript.h>
 #include <core/logging/RepeatedFailureLog.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <net/NetCVarSync.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/components/CharacterMoverLink.h>
@@ -130,6 +133,61 @@ namespace
         if (const InputActionState* actions = world.TryGetResource<InputActionState>())
             menu.Navigate(actions->Frame());
         menu.Update();
+    }
+
+    NetVerbNames VerbNamesOf(Engine& engine)
+    {
+        const ReplicationRuntime& replication = engine.Replication();
+        return NetVerbNames{
+            .Tags = engine.World().Entities().TryGetResource<GameplayTagRegistry>(),
+            .IdOf = [&replication](EntityId entity) { return replication.AuthorityEntities().TryFind(entity); },
+            .EntityOf = [&replication](NetEntityId id) { return replication.ClientEntities().TryResolve(id); },
+        };
+    }
+
+    void PublishCosmetics(Engine& engine, NetSession& session, const FixedSimulationLoop& clock, Logger& log)
+    {
+        const VerbDispatcher* verbs = engine.TryVerbs();
+        if (verbs == nullptr)
+            return;
+        const NetCosmeticRelay::PublishStats sent =
+            engine.Cosmetics().Publish(session, verbs->Registry(), VerbNamesOf(engine),
+                                       { .Index = clock.GetTickIndex(), .SecondsPerTick = clock.GetFixedDt() });
+        if (sent.Messages > 0)
+            engine.NetTraffic().RecordOut(NetTrafficKind::Cosmetic, sent.BytesQueued, sent.Messages);
+        engine.Cosmetics().ReportLosses(log);
+    }
+
+    void ReceiveCosmetics(Engine& engine, std::span<const std::byte> payload, double tickSeconds, Logger& log)
+    {
+        VerbDispatcher* verbs = engine.TryVerbs();
+        if (verbs != nullptr
+            && !engine.Cosmetics().Receive(payload, *verbs, VerbNamesOf(engine),
+                                           { .Index = engine.Replication().AppliedSnapshot(), .SecondsPerTick = tickSeconds }))
+            log.Warn("net: the authority sent cosmetic verbs this build cannot read");
+    }
+
+    // A session-owned cvar arriving. Engine business rather than the game's, because the flag that says the
+    // session owns it is the console's own.
+    void ApplyCVar(ConsoleRegistry& console, std::span<const std::byte> payload, Logger& log)
+    {
+        NetCVarUpdate update;
+        if (!NetDecodeCVarUpdate(payload, update) || !NetApplyCVarUpdate(console, update))
+            log.Warn("net: refused a cvar update from the authority");
+    }
+
+    // False for every other kind, which the caller still has to answer.
+    bool AppliedCVarOrCosmetics(Engine& engine, NetSessionRole role, std::span<const std::byte> payload,
+                             double tickSeconds, Logger& log)
+    {
+        const auto kind = static_cast<NetPayloadKind>(payload[0]);
+        if (kind == NetPayloadKind::CVar)
+            ApplyCVar(engine.Console().Registry(), payload, log);
+        else if (kind == NetPayloadKind::CosmeticVerb && role == NetSessionRole::Client)
+            ReceiveCosmetics(engine, payload, tickSeconds, log);
+        else
+            return false;
+        return true;
     }
 }
 
@@ -442,20 +500,9 @@ void Engine::RegisterNetFramePhases()
             if (delivery.Payload.empty())
                 continue;
 
-            // A session-owned cvar arriving. Engine business rather than the
-            // game's, because the flag that says the session owns it is the
-            // console's own.
-            if (static_cast<NetPayloadKind>(delivery.Payload[0])
-                == NetPayloadKind::CVar)
-            {
-                NetCVarUpdate update;
-                if (!NetDecodeCVarUpdate(delivery.Payload, update)
-                    || !NetApplyCVarUpdate(engine.Console().Registry(), update))
-                {
-                    log.Warn("net: refused a cvar update from the authority");
-                }
+            if (AppliedCVarOrCosmetics(engine, session->Role(), delivery.Payload,
+                                    ctx.Runtime->GetSimulationClock().GetFixedDt(), log))
                 continue;
-            }
 
             // The authority deciding which rooms this machine holds open. Only
             // recorded here; loading them is streaming's business and confirming
@@ -697,6 +744,8 @@ void Engine::RegisterNetFramePhases()
                     totals.AbsentLeftOut, totals.MovedRefused);
                 accountsLogged = totals;
             }
+            // Before the snapshot, which forgets the identities of what died since the last one.
+            PublishCosmetics(engine, *session, ctx.Runtime->GetSimulationClock(), log);
             // Stamped with the simulation tick, not the frame counter: it is
             // the label a client compares its own prediction of that moment
             // against, and frames and ticks are not the same count.
@@ -952,10 +1001,23 @@ void Engine::RegisterSimulationFramePhases()
         SetFrameRelocationsTicksRun(entities, ctx.CurrentTick.TickIndex + 1);
     });
 
-    driver.Register(FramePhase::Update, [&engine, &config](PhaseContext& ctx) {
+    driver.Register(FramePhase::Update, [&engine, &config, &leansLog = engine.Logging().GetLogger<PresentationLeans>(),
+                                         &rightingLog = engine.Logging().GetLogger<CameraRightingState>()](
+                                            PhaseContext& ctx) {
         const RuntimeFrameSnapshot& rf = ctx.Runtime->GetCurrentFrame();
         const FrameZoneView& zones = *ctx.Zones;
         ::World& entities = *zones.Entities;
+
+        RenderExtent presentedExtent{};
+        if (engine.HasPresentation())
+        {
+            const VkExtent2D swapchainExtent = engine.Graphics().Frames.PrimarySwapchain().GetExtent();
+            presentedExtent = RenderExtent{ swapchainExtent.width, swapchainExtent.height };
+            // Before anything reads where a body is drawn. A body takes the camera's setting on purpose: one time for both.
+            AdvancePresentationLeans(entities, rf.Presentation,
+                                     std::as_const(entities).GetResource<CameraRightingState>().Settings.Seconds,
+                                     leansLog);
+        }
 
         FrameUpdateContext update{
             .Config = config,
@@ -968,14 +1030,9 @@ void Engine::RegisterSimulationFramePhases()
         };
         engine.Schedule().RunFrameUpdate(update);
 
-        RenderExtent presentedExtent{};
-        if (engine.HasPresentation())
-        {
-            const VkExtent2D swapchainExtent = engine.Graphics().Frames.PrimarySwapchain().GetExtent();
-            presentedExtent = RenderExtent{ swapchainExtent.width, swapchainExtent.height };
-        }
         (void)RunPresentationPhase(engine.Schedule(), config, *ctx.Runtime, entities, zones.Visible,
                                    presentedExtent);
+        entities.GetResource<CameraRightingState>().ReportRefusals(rightingLog);
 
 #ifdef SENCHA_ENABLE_UI
         engine.PublishWindowView();
@@ -1234,13 +1291,6 @@ void Engine::RegisterPresentationFramePhases(Game& game)
         PresentAttachedLights(entities, ctx.Runtime->GetSimulationClock(),
                               ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
 
-        PropagateTransforms(
-            entities,
-            zones.Visible,
-            TransformPropagationDomain::Presentation,
-            config.Runtime.TransformForceFullPropagation,
-            ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
-
         const PlatformServices* platform = engine.TryPlatform();
         const SdlWindow* window = platform != nullptr ? platform->Windows.GetPrimaryWindow() : nullptr;
         RenderExtractContext extract{
@@ -1251,7 +1301,7 @@ void Engine::RegisterPresentationFramePhases(Game& game)
             .Partitions = zones.Visible,
             .PixelsPerDp = window != nullptr ? window->GetDisplayScale() : 1.0f,
         };
-        engine.Schedule().RunExtractRender(extract);
+        RunExtractionPhase(engine.Schedule(), extract);
 
 #ifdef SENCHA_ENABLE_UI
         // Records each surface into an immutable frame. No GPU work; the render

@@ -48,7 +48,7 @@ and the mix goes back by itself. `SetBusVolume` and `SetBusMuted` are for the ga
 ## The player's volumes
 
 The player's volumes multiply over the game's mix and never write it. The master is over every bus. A bus with a
-`sliderLabel` gets a slider of its own on the options page, under that label, which covers the buses under it too. Its
+`sliderLabel` gets a slider of its own in the [options menu](../gameplay/options.md)'s `audio` section, under that label, which covers the buses under it too. Its
 setting is `audio.bus_volume.` and the bus's name in lower case, with `_` between words. Two buses whose names
 come out the same cannot both have one: the second gets no slider, and the log says so.
 Renaming a bus forgets what players had set for it.

@@ -20,17 +20,6 @@
 
 namespace
 {
-std::uint64_t TicksIn(float seconds, double tickSeconds)
-{
-    if (!(seconds > 0.0f) || !(tickSeconds > 0.0))
-        return 0;
-    // Authored seconds are floats: 0.3 s of 0.1 s ticks is three, not the four
-    // its rounding error would ceil to.
-    const double ticks = static_cast<double>(seconds) / tickSeconds;
-    const double nearest = std::round(ticks);
-    return static_cast<std::uint64_t>(std::abs(ticks - nearest) < 1.0e-3 ? nearest : std::ceil(ticks));
-}
-
 struct SensorActivation
 {
     EntityId Activator;
@@ -451,7 +440,8 @@ void ResponsesSystem::RunQueue(FixedLogicContext& ctx)
             .Ports = RunPorts,
             .Source = VerbInvocationSource{ .Producer = activation.Recipient,
                                             .Instigator = activation.Instigator,
-                                            .Tick = now },
+                                            .Tick = now,
+                                            .RelayToPeers = true },
         };
         const SequenceOutcome outcome = Runner.Run(*sequence, run);
         spent += std::max<std::size_t>(1, sequence->Commands.size());
@@ -466,7 +456,7 @@ void ResponsesSystem::RunQueue(FixedLogicContext& ctx)
         Counts.Failed += outcome.Failed;
         if (outcome.Failed > 0 && LogRefusals)
             ReportRefusal(world, *definitions, activation, *sequence, outcome);
-        if (const std::uint64_t cooldown = TicksIn(activation.CooldownSeconds, ctx.Time.DeltaSeconds); cooldown > 0)
+        if (const std::uint64_t cooldown = TicksToCover(activation.CooldownSeconds, ctx.Time.DeltaSeconds); cooldown > 0)
         {
             const CooldownKey key{ activation.Recipient, activation.KeyHash,
                                    activation.Scope == ResponseCooldownScope::Instigator ? activation.Instigator

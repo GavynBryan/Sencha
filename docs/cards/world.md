@@ -6,7 +6,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 
 - `ZoneResidency` onward: `RuntimeWorld` (`engine/include/world/RuntimeWorld.h:74`) builds each frame's `FrameZoneView` (`engine/include/world/RuntimeWorld.h:51`), which every later phase reads.
 - `Simulate`: `PropagateTransforms` (`engine/src/app/EngineFramePhases.cpp:806`) and `CaptureWorldTransformHistory` (`engine/src/app/EngineFramePhases.cpp:824`) close each tick.
-- `ExtractRender`: `PropagateTransforms` runs again for presentation at `engine/src/app/EngineFramePhases.cpp:1137`.
+- `ExtractRender`: `PropagateTransforms` runs again for presentation at `engine/src/app/PresentationPhase.cpp:35`.
 
 ## 2. Inputs
 

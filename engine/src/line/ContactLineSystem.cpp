@@ -26,6 +26,7 @@
 #include <projectile/ProjectileVerbs.h>
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 
 #include <algorithm>
@@ -591,6 +592,19 @@ ContactLineSystem& RegisterContactLineSystem(EngineSchedule& schedule, World& wo
     return schedule.Register<ContactLineSystem>(world, services);
 }
 
+namespace
+{
+// The turn that takes `body` as it is placed to `body` as it is drawn, in world space.
+Quatf TurnFromPlacedToDrawn(const World& world, EntityId body, double presentationAlpha)
+{
+    if (!IsDrawnLeaning(world, body))
+        return Quatf::Identity();
+    const Quatf placed = PlacedPoseOf(world, body, presentationAlpha).Rotation;
+    const Quatf drawn = PresentationPoseOf(world, body, presentationAlpha).Rotation;
+    return drawn * placed.Conjugate();
+}
+} // namespace
+
 void PlaceContactLines(World& world, double presentationAlpha)
 {
     if (!world.IsRegistered<ContactLineSpan>())
@@ -604,9 +618,11 @@ void PlaceContactLines(World& world, double presentationAlpha)
             return;
         const Transform3f tip = PresentationPoseOf(reader, parent->Entity, presentationAlpha);
         const WorldTransform* simulated = reader.TryGet<WorldTransform>(state->Instigator);
-        Vec3d root = PresentationPoseOf(reader, state->Instigator, presentationAlpha).Position;
-        if (simulated != nullptr)
-            root += ContactLineRoot(reader, *state) - simulated->Value.Position;
+        const Transform3f drawnInstigator = PresentationPoseOf(reader, state->Instigator, presentationAlpha);
+        const Vec3d rootOnPlacedInstigator =
+            simulated != nullptr ? ContactLineRoot(reader, *state) - simulated->Value.Position : Vec3d::Zero();
+        const Vec3d root = drawnInstigator.Position
+            + TurnFromPlacedToDrawn(reader, state->Instigator, presentationAlpha).RotateVector(rootOnPlacedInstigator);
         const Vec3d back = tip.Rotation.Inverse().RotateVector(root - tip.Position);
         const float length = back.Magnitude();
         if (length < kShortestLine || span.MeshLength <= 0.0f)

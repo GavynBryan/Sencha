@@ -17,6 +17,7 @@
 #include <time/SimClock.h>
 #include <world/transform/PresentationOffset.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 #include <world/transform/TransformPropagation.h>
 
