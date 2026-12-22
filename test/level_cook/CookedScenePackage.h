@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../support/ReadBytes.h"
+
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/build/EntityBuildPackage.h>
@@ -22,7 +24,7 @@ struct CookedScenePackage
         RegisterEngineComponents(registrar);
         SmapContents contents;
         SmapError error;
-        EXPECT_TRUE(ReadSmapFile(cookedScene, Serializers, contents, &error)) << error.Message;
+        EXPECT_TRUE(ReadSmap(ReadBytes(cookedScene), Serializers, contents, &error)) << error.Message;
         std::erase_if(contents.Entities, [](const SmapEntityRecord& record) { return !record.Persistent.IsValid(); });
         for (const SmapEntityRecord& record : contents.Entities)
             EXPECT_EQ(record.Parent, UINT32_MAX);

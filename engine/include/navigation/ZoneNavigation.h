@@ -85,12 +85,6 @@ private:
     std::unique_ptr<Backend> Impl;
 };
 
-// The zone's cooked navigation, located beside its cooked scene by the same
-// convention as probe volumes: "<scene stem>/navigation.snav". Task-thread safe.
-// Returns false with an empty error when the zone simply has no navigation.
-[[nodiscard]] bool ReadZoneNavigationFile(const std::string& cookedScenePath,
-                                          NavigationFile& file, std::string* error);
-
 // The navigation of a resident zone (dormant included), or null.
 [[nodiscard]] ZoneNavigation* FindZoneNavigation(RuntimeWorld& runtime, ZoneId zone);
 [[nodiscard]] const ZoneNavigation* FindZoneNavigation(const RuntimeWorld& runtime, ZoneId zone);

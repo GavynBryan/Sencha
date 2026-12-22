@@ -7,8 +7,13 @@
 #include "document/DocumentSerialization.h"
 
 #include <navigation/NavLinkComponent.h>
+#include <render/ZoneLightmapComponent.h>
+#include <world/serialization/ComponentSerializer.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <gtest/gtest.h>
+
+#include <memory>
 
 namespace
 {
@@ -56,6 +61,38 @@ TEST(DocumentCookFingerprints, WhatAMaterialIsMadeOfMovesTheDocumentAlone)
     EXPECT_NE(base.Document, after.Document);
     EXPECT_EQ(base.Brush, after.Brush);
     EXPECT_EQ(base.LightmapSurfaces, after.LightmapSurfaces);
+}
+
+TEST(DocumentCookFingerprints, AFormatsVersionMovesTheDocumentAndOnlyTheStepsThatWriteIt)
+{
+    const DocumentCookSnapshot snapshot = MakeLitSnapshot();
+    const DocumentCookFingerprints base = Compute(snapshot);
+    struct Case
+    {
+        const char* Format;
+        std::uint32_t CookedFormatVersions::*Version;
+        bool Lightmaps;
+        bool Probes;
+    };
+    for (const Case& format : { Case{ "scene", &CookedFormatVersions::Scene, false, false },
+                                Case{ "mesh", &CookedFormatVersions::Mesh, false, false },
+                                Case{ "texture", &CookedFormatVersions::Texture, true, false },
+                                Case{ "collision", &CookedFormatVersions::Collision, false, false },
+                                Case{ "physics library", &CookedFormatVersions::CollisionBackend, false, false },
+                                Case{ "probes", &CookedFormatVersions::Probes, false, true },
+                                Case{ "navigation", &CookedFormatVersions::Navigation, false, false } })
+    {
+        SCOPED_TRACE(format.Format);
+        CookedFormatVersions formats;
+        ++(formats.*format.Version);
+        const DocumentCookFingerprints after =
+            ComputeDocumentCookFingerprints(snapshot, EditorSceneSerializers(), 16.0, {}, {}, formats);
+        EXPECT_NE(after.Document, base.Document);
+        EXPECT_EQ(after.Direct != base.Direct, format.Lightmaps);
+        EXPECT_EQ(after.Ao != base.Ao, format.Lightmaps);
+        EXPECT_EQ(after.Probe != base.Probe, format.Probes);
+        EXPECT_EQ(after.Occlusion, base.Occlusion);
+    }
 }
 
 TEST(DocumentCookFingerprints, AoParamsMoveAoNotDirect)
@@ -201,9 +238,18 @@ TEST(DocumentCookFingerprints, EachLinkedUseRestalesOnlyItsOwnProduct)
     EXPECT_EQ(afterLightmap.Probe, before.Probe);
 }
 
-// Values computed with the fingerprint code as it was before links carried
-// light. A zone no link lights must keep them, so its cooked cache stays valid.
-// Document moves with the document cook's version; the lighting does not.
+TEST(DocumentCookFingerprints, HowALightmapIsStoredMovesTheDocument)
+{
+    const DocumentCookSnapshot snapshot = MakeLitSnapshot();
+    ComponentSerializerRegistry serializers;
+    const std::uint64_t without = ComputeDocumentCookFingerprints(snapshot, serializers, 16.0, {}).Document;
+    ASSERT_EQ(serializers.Register(std::make_unique<ComponentSerializer<ZoneLightmapComponent>>()),
+              ComponentSerializerRegistry::RegisterResult::Added);
+    EXPECT_NE(ComputeDocumentCookFingerprints(snapshot, serializers, 16.0, {}).Document, without);
+}
+
+// A change that should not touch such a zone must keep these, or every one of
+// its lightmaps is baked again. Document also moves with the document cook's version.
 TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
 {
     DocumentCookSnapshot snapshot = MakeLitSnapshot();
@@ -213,12 +259,16 @@ TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
     volume.Grid.DimsZ = 2;
     snapshot.ProbeVolumes.push_back(volume);
     snapshot.BounceLights = snapshot.BakeLights;
-    const DocumentCookFingerprints fingerprints = Compute(snapshot);
+    // Fixed, so that raising a format's version does not move what this pins.
+    const CookedFormatVersions formats{ .Scene = 1, .Mesh = 1, .Texture = 1, .Collision = 1, .CollisionBackend = 1,
+                                        .Probes = 1, .Navigation = 1 };
+    const DocumentCookFingerprints fingerprints =
+        ComputeDocumentCookFingerprints(snapshot, EditorSceneSerializers(), 16.0, {}, {}, formats);
     EXPECT_EQ(fingerprints.Occlusion, 0xdef68ad3df5a16cfull);
-    EXPECT_EQ(fingerprints.Direct, 0xe207b6199f6dda61ull);
-    EXPECT_EQ(fingerprints.Ao, 0xe6d0ca10283faac7ull);
-    EXPECT_EQ(fingerprints.Probe, 0xf8e3623b86e71404ull);
-    EXPECT_EQ(fingerprints.Document, 0x63df876dd1dd53afull);
+    EXPECT_EQ(fingerprints.Direct, 0x659b5a536cf363f1ull);
+    EXPECT_EQ(fingerprints.Ao, 0x6eda3616e040e142ull);
+    EXPECT_EQ(fingerprints.Probe, 0xf564f6d346512710ull);
+    EXPECT_EQ(fingerprints.Document, 0x10f518f5cabbade7ull);
 }
 
 TEST(DocumentCookFingerprints, AWorldLinksNavigationRestalesTheDocumentOnlyWhenItCooksNavigation)

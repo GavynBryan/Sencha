@@ -3248,7 +3248,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** each zone's collision is a body of its own, so a floor that runs from one zone into the next
   has real edges where they meet, and what slides or rolls across can bump.
-- **Where:** `LoadZoneCollision` in `engine/src/physics/ZoneCollisionLoader.cpp`;
+- **Where:** `AttachZoneCollision` in `engine/src/physics/ZoneCollision.cpp`;
   `docs/physics/rigid-bodies.md`, "Crossing the level's seams".
 - **Impact:** a crate or a wheel crossing a doorway between zones. Characters step over it.
 - **Trigger:** a vehicle or a pushed body that is felt to catch at a zone border.

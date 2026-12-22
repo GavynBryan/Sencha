@@ -1,0 +1,229 @@
+#include "CookedSmapReaders.h"
+#include "document/CookGraph.h"
+#include "document/DocumentCook.h"
+#include "document/DocumentSerialization.h"
+#include "document/EditorDocument.h"
+
+#include "../support/ReadBytes.h"
+
+#include <core/assets/AssetId.h>
+#include <core/assets/AssetRef.h>
+#include <core/logging/LoggingProvider.h>
+#include <physics/CollisionFile.h>
+#include <render/IrradianceVolumeComponent.h>
+#include <render/PointLightComponent.h>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+namespace fs = std::filesystem;
+
+constexpr std::string_view kNavigationSettings = R"({
+    "type": "navigation.settings", "version": 1,
+    "data": {
+        "profiles": [ { "tag": "navigation.profile.humanoid", "radius": 0.3,
+                        "height": 1.8, "max_slope_degrees": 45, "max_climb": 0.35,
+                        "cell_size": 0.2, "cell_height": 0.1, "tile_cells": 40 } ],
+        "areas": [] } })";
+
+// A lit floor cooked once with all three sidecars, for a second cook that bakes none of them.
+class PreservedSidecarCookTest : public ::testing::Test
+{
+protected:
+    static void SetUpTestSuite() { RegisterDocumentSerializers(); }
+
+    void SetUp() override
+    {
+        Root = fs::temp_directory_path()
+            / ("sencha_preserved_" + std::string(testing::UnitTest::GetInstance()->current_test_info()->name()) + "_"
+               + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        fs::remove_all(Root);
+        Write("materials/dev/gray.smat", "{}");
+        Write("data/navigation.sdata", kNavigationSettings);
+
+        LoggingProvider logging;
+        EditorDocument doc(logging);
+        doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
+        EditorScene& scene = doc.GetScene();
+        scene.CreateBrush(Vec3d{ 5, -0.5f, 5 }, Vec3d{ 5, 0.5f, 5 });
+        PointLightComponent light;
+        light.Intensity = 40.0f;
+        light.Range = 12.0f;
+        scene.GetRegistry().Components.AddComponent(scene.CreateEntity(Vec3d{ 5, 3, 5 }), light);
+        IrradianceVolumeComponent volume;
+        volume.HalfExtents = Vec3d(1.0f, 1.0f, 1.0f);
+        volume.CellSize = 1.0f;
+        scene.GetRegistry().Components.AddComponent(scene.CreateEntity(Vec3d{ 5, 2, 5 }), volume);
+        Level = Root / "levels/hall.json";
+        fs::create_directories(Level.parent_path());
+        ASSERT_TRUE(doc.SaveAs(Level.generic_string()));
+
+        const DocumentCookResult cooked = CookDocument(Level, Root, 16.0);
+        ASSERT_TRUE(cooked.Success) << cooked.Error;
+        First = Sidecars();
+        ASSERT_TRUE(First.Collision && First.Probes && First.Navigation);
+    }
+
+    void TearDown() override
+    {
+        std::error_code ec;
+        fs::remove_all(Root, ec);
+    }
+
+    void Write(const fs::path& relative, std::string_view text) const
+    {
+        fs::create_directories((Root / relative).parent_path());
+        std::ofstream(Root / relative, std::ios::binary | std::ios::trunc) << text;
+    }
+
+    void WriteLevelWithoutBrushes() const
+    {
+        LoggingProvider logging;
+        EditorDocument doc(logging);
+        doc.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+        ASSERT_TRUE(doc.SaveAs(Level.generic_string()));
+    }
+
+    [[nodiscard]] DocumentCookResult CookRenderMeshesOnly() const
+    {
+        CookProfile profile;
+        profile.Id = "render_meshes_only_test";
+        profile.Name = "Render Meshes Only Test";
+        profile.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
+        return CookDocument(Level, Root, 16.0, nullptr, nullptr, {}, DocumentCookOptions{ .Profile = &profile });
+    }
+
+    [[nodiscard]] SmapSidecars Sidecars() const
+    {
+        return ReadCookedScene(Root / ".cooked/levels/hall.smap").Sidecars;
+    }
+
+    [[nodiscard]] static std::size_t DroppedFiles(const DocumentCookResult& result)
+    {
+        return static_cast<std::size_t>(
+            std::ranges::count(result.Diagnostics, "publication.preserved_unreadable", &CookDiagnostic::Rule));
+    }
+
+    static constexpr std::string_view kCollision = ".cooked/levels/hall/collision.scol";
+    static constexpr std::string_view kProbes = ".cooked/levels/hall/probes.sprobe";
+    static constexpr std::string_view kNavigation = ".cooked/levels/hall/navigation.snav";
+
+    fs::path Root;
+    fs::path Level;
+    SmapSidecars First;
+};
+} // namespace
+
+TEST_F(PreservedSidecarCookTest, ACookThatBakesNoneStillNamesAllThree)
+{
+    const DocumentCookResult result = CookRenderMeshesOnly();
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_EQ(DroppedFiles(result), 0u);
+
+    const SmapSidecars after = Sidecars();
+    ASSERT_TRUE(after.Collision && after.Probes && after.Navigation);
+    for (const auto& [kept, first] : { std::pair{ &after.Collision->Shape, &First.Collision->Shape },
+                                       std::pair{ &*after.Probes, &*First.Probes },
+                                       std::pair{ &*after.Navigation, &*First.Navigation } })
+    {
+        EXPECT_EQ(kept->Path, first->Path);
+        EXPECT_EQ(kept->Id, first->Id);
+        EXPECT_EQ(kept->Id, AssetIdOfPath(kept->Path));
+    }
+    EXPECT_EQ(after.Collision->Origin.X, First.Collision->Origin.X);
+}
+
+TEST_F(PreservedSidecarCookTest, WithdrawnCollisionIsNoLongerNamed)
+{
+    CookProfile profile;
+    profile.Id = "no_collision_test";
+    profile.Name = "No Collision Test";
+    profile.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
+    profile.OutputPolicies = { { std::string(CookOutputFamilies::Collision), CookOutputDisposition::Withdraw } };
+    const DocumentCookResult result =
+        CookDocument(Level, Root, 16.0, nullptr, nullptr, {}, DocumentCookOptions{ .Profile = &profile });
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_FALSE(Sidecars().Collision.has_value());
+    EXPECT_FALSE(fs::exists(Root / kCollision));
+    EXPECT_TRUE(Sidecars().Probes.has_value());
+}
+
+TEST_F(PreservedSidecarCookTest, ALevelWithNothingLeftToStandOnDropsItsCollision)
+{
+    WriteLevelWithoutBrushes();
+    ASSERT_TRUE(CookDocument(Level, Root, 16.0).Success);
+    EXPECT_FALSE(Sidecars().Collision.has_value());
+    EXPECT_FALSE(fs::exists(Root / kCollision));
+}
+
+TEST_F(PreservedSidecarCookTest, ProbesAndNavigationThatAreGoneAreDroppedAndReported)
+{
+    fs::remove(Root / kProbes);
+    fs::remove(Root / kNavigation);
+
+    const DocumentCookResult result = CookRenderMeshesOnly();
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_EQ(DroppedFiles(result), 2u);
+    EXPECT_FALSE(Sidecars().Probes.has_value());
+    EXPECT_FALSE(Sidecars().Navigation.has_value());
+}
+
+TEST_F(PreservedSidecarCookTest, CollisionThisBuildCannotReadIsBakedAgain)
+{
+    const std::vector<std::byte> baked = ReadBytes(Root / kCollision);
+    Write(kCollision, "a shape from before it had a header");
+
+    const DocumentCookResult result = CookRenderMeshesOnly();
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_TRUE(Sidecars().Collision.has_value());
+    EXPECT_EQ(ReadBytes(Root / kCollision), baked);
+}
+
+TEST_F(PreservedSidecarCookTest, ASceneThisBuildCannotReadHasItsCollisionBakedAgain)
+{
+    Write(".cooked/levels/hall.smap", "a scene of another version");
+
+    const DocumentCookResult result = CookRenderMeshesOnly();
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_TRUE(Sidecars().Collision.has_value());
+}
+
+TEST_F(PreservedSidecarCookTest, ProbesAndNavigationThisBuildCannotReadAreDroppedAndReported)
+{
+    Write(kProbes, "probes of another version");
+    Write(kNavigation, "navigation of another version");
+
+    const DocumentCookResult result = CookRenderMeshesOnly();
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_EQ(DroppedFiles(result), 2u);
+    const SmapSidecars after = Sidecars();
+    EXPECT_FALSE(after.Probes.has_value());
+    EXPECT_FALSE(after.Navigation.has_value());
+    EXPECT_TRUE(after.Collision.has_value());
+    EXPECT_FALSE(fs::exists(Root / kProbes));
+    EXPECT_FALSE(fs::exists(Root / kNavigation));
+}
+
+TEST_F(PreservedSidecarCookTest, AForcedRecookWritesTheSameBytes)
+{
+    const auto cooked = [&] {
+        std::vector<std::vector<std::byte>> files;
+        for (const std::string_view file : { std::string_view(".cooked/levels/hall.smap"), kCollision, kProbes, kNavigation })
+            files.push_back(ReadBytes(Root / file));
+        return files;
+    };
+    const auto first = cooked();
+    DocumentCookOptions options;
+    options.ForceRebuild = true;
+    ASSERT_TRUE(CookDocument(Level, Root, 16.0, nullptr, nullptr, {}, options).Success);
+    EXPECT_EQ(cooked(), first);
+}

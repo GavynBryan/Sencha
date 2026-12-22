@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -38,3 +39,8 @@ struct DocumentCookReuse;
     JsonValue::Array& cellEntities,
     std::optional<CookedArtifact>& directArtifact,
     std::optional<CookedArtifact>& aoArtifact);
+
+// The entity that lights the zone with the atlas at `directPath`, and with the
+// AO plane at `aoPath` where there is one.
+[[nodiscard]] JsonValue BuildZoneLightmapEntity(const std::string& directPath,
+                                                const std::optional<std::string>& aoPath);

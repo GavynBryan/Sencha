@@ -11,10 +11,11 @@
 #include <assets/probes/ProbeVolumeFormat.h>
 #include <core/assets/AssetRef.h>
 #include <core/logging/LoggingProvider.h>
-#include <core/serialization/BinaryReader.h>
 #include <render/IrradianceVolumeComponent.h>
 #include <render/LightComponentTypes.h>
 #include <render/PointLightComponent.h>
+
+#include "../support/ReadBytes.h"
 
 #include <gtest/gtest.h>
 
@@ -84,12 +85,7 @@ protected:
 
     bool LoadCookedProbes(ProbeVolumeFile& file)
     {
-        std::ifstream stream(Root / ".cooked/levels/test/probes.sprobe",
-                             std::ios::binary);
-        if (!stream.is_open())
-            return false;
-        BinaryReader reader(stream);
-        return ReadProbeVolumeFile(reader, file);
+        return DecodeProbeVolumeFile(ReadBytes(Root / ".cooked/levels/test/probes.sprobe"), file, nullptr);
     }
 
     static bool AnyNonZero(const std::vector<std::uint16_t>& halves)
@@ -134,9 +130,8 @@ TEST_F(ProbeCookTest, AuthoredVolumeBakesSprobeArtifact)
 }
 
 // A structure-only recook neither targets nor withdraws probes, so they are
-// preserved: the .sprobe stays on disk at the stem the reassembled scene locates
-// it by. A structure-only cook cannot bake probes, so its presence proves the
-// carry-forward.
+// preserved: the .sprobe stays on disk. A structure-only cook cannot bake probes,
+// so its presence proves the carry-forward.
 TEST_F(ProbeCookTest, StructureOnlyRecookPreservesProbes)
 {
     const fs::path level = AuthorLevel(LightBakeContribution::Direct, true);

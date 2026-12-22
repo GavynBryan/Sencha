@@ -7,14 +7,13 @@
 #include "DocumentCookContext.h"
 
 #include <core/assets/AssetPath.h>
+#include <core/io/FileBytes.h>
 #include <assets/cook/NavigationCook.h>
 #include <navigation/NavigationFile.h>
 #include <project/CookProfile.h>
 
 #include <algorithm>
-#include <fstream>
 #include <string>
-#include <system_error>
 
 namespace
 {
@@ -24,15 +23,9 @@ namespace
     {
         const std::vector<std::byte> bytes = EncodeNavigationFile(navigation);
         const std::string rel = NavigationRel(ctx.Stem());
-        const std::filesystem::path staged = ctx.Transaction.Stage(ctx.AssetsRoot / ".cooked" / rel);
-        std::error_code ec;
-        std::filesystem::create_directories(staged.parent_path(), ec);
-        std::ofstream stream(staged, std::ios::binary | std::ios::trunc);
-        stream.write(reinterpret_cast<const char*>(bytes.data()),
-                     static_cast<std::streamsize>(bytes.size()));
-        if (!stream.good())
+        if (!WriteFileBytes(ctx.Transaction.Stage(ctx.AssetsRoot / ".cooked" / rel), bytes))
             return std::nullopt;
-        return ctx.Catalog.AddNavigation(AssetPathOf(rel), ".cooked/" + rel);
+        return ctx.Catalog.AddSidecar(AssetType::Navigation, AssetPathOf(rel), ".cooked/" + rel);
     }
 
     CookDiagnostic MissingSettingsWarning()

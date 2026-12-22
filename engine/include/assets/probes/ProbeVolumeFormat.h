@@ -1,39 +1,23 @@
 #pragma once
 
-#include <core/serialization/BinaryReader.h>
-#include <core/serialization/BinaryWriter.h>
 #include <core/serialization/FourCC.h>
 #include <math/spatial/GridTransform3d.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
-//=============================================================================
-// ProbeVolumeFormat (.sprobe)
-//
-// Chunked binary container for a zone's baked irradiance probe volumes:
-// BinaryHeader ('SPRB', version), then a 'VOLS' volume table, then per-volume
-// payload chunks. Every payload chunk starts with the u32 index of the volume
-// it belongs to, so chunk order is free and unknown chunk ids skip
-// forward-compatibly (the .smesh / 'SCNE' practice).
-//
-// SH payload layout ('SHL1'): after the volume index, three channel planes
-// (R, G, B), each PointCount() quads of fp16 in coefficient order
-// (c1x, c1y, c1z, c0) and GridTransform3d point order. That is exactly one 3D-texture
-// upload per channel, no repacking at load.
-//
-// Validity ('VLDT'): after the volume index, one bit per probe (LSB-first),
-// set = the probe baked valid (not dilated). Diagnostics only: the runtime
-// ignores this chunk; the editor overlay tints dilated probes with it.
-//=============================================================================
-
+// .sprobe, a zone's baked irradiance probes: a hashed chunk file (core/serialization/HashedChunkFile.h)
+// whose layout docs/renderer/baked-lighting.md describes.
 inline constexpr std::uint32_t kProbeFileMagic = MakeFourCC('S', 'P', 'R', 'B');
-inline constexpr std::uint32_t kProbeFormatVersion = 1;
+inline constexpr std::uint32_t kProbeFormatVersion = 2;
 
 inline constexpr std::uint32_t kProbeChunkVolumeTable = MakeFourCC('V', 'O', 'L', 'S');
 inline constexpr std::uint32_t kProbeChunkShL1 = MakeFourCC('S', 'H', 'L', '1');
 inline constexpr std::uint32_t kProbeChunkValidity = MakeFourCC('V', 'L', 'D', 'T');
+inline constexpr std::uint32_t kProbeChunkHash = MakeFourCC('H', 'A', 'S', 'H');
 
 // Coefficient quads per probe per channel (L1 spherical harmonics).
 inline constexpr std::uint32_t kProbeShCoefficients = 4;
@@ -47,7 +31,7 @@ struct ProbeVolumeRecord
     // cook order, so precedence cannot flicker between runs or reloads.
     std::int32_t Priority = 0;
     std::uint32_t StableIndex = 0;
-    // fp16, kProbeShChannels planes of PointCount() * kProbeShCoefficients.
+    // fp16, kProbeShChannels planes of PointCount() * kProbeShCoefficients (c1x, c1y, c1z, c0).
     std::vector<std::uint16_t> ShHalf;
     // One bit per probe, LSB-first; empty when the file carried no chunk.
     std::vector<std::uint8_t> ValidityBits;
@@ -58,8 +42,9 @@ struct ProbeVolumeFile
     std::vector<ProbeVolumeRecord> Volumes;
 };
 
-[[nodiscard]] bool WriteProbeVolumeFile(BinaryWriter& writer, const ProbeVolumeFile& file);
-[[nodiscard]] bool ReadProbeVolumeFile(BinaryReader& reader, ProbeVolumeFile& file);
+// Empty when there is no volume, or one lacks a probe its grid names.
+[[nodiscard]] std::vector<std::byte> EncodeProbeVolumeFile(const ProbeVolumeFile& file);
+[[nodiscard]] bool DecodeProbeVolumeFile(std::span<const std::byte> bytes, ProbeVolumeFile& file, std::string* error);
 
 // One bit per input byte (nonzero = set), LSB-first within each output byte.
 std::vector<std::uint8_t> PackValidityBits(std::span<const std::uint8_t> flags);

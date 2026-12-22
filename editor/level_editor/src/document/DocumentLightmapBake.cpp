@@ -15,6 +15,7 @@
 #include <assets/cook/TextureCook.h>
 #include <assets/texture/TextureSerializer.h>
 #include <project/CookProfile.h>
+#include <render/ZoneLightmapComponent.h>
 #include <assets/static_mesh/MeshGeometry.h>
 
 #include <cmath>
@@ -281,15 +282,19 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
         progress.Complete();
     }
 
-    JsonValue::Object lightmapFields{
-        { "texture", JsonValue(directArtifact->Path) },
-    };
-    if (aoEnabled)
-        lightmapFields.push_back({ "ao", JsonValue(aoArtifact->Path) });
-    cellEntities.push_back(JsonValue(JsonValue::Object{
-        { "components", JsonValue(JsonValue::Object{
-            { "ZoneLightmap", JsonValue(std::move(lightmapFields)) },
-        }) },
-    }));
+    cellEntities.push_back(BuildZoneLightmapEntity(
+        directArtifact->Path, aoEnabled ? std::optional(aoArtifact->Path) : std::nullopt));
     return true;
+}
+
+JsonValue BuildZoneLightmapEntity(const std::string& directPath, const std::optional<std::string>& aoPath)
+{
+    JsonValue::Object fields{ { "texture", JsonValue(directPath) } };
+    if (aoPath)
+        fields.push_back({ "ao", JsonValue(*aoPath) });
+    return JsonValue(JsonValue::Object{
+        { "components", JsonValue(JsonValue::Object{
+            { std::string(TypeSchema<ZoneLightmapComponent>::Name), JsonValue(std::move(fields)) },
+        }) },
+    });
 }
