@@ -18,9 +18,11 @@
 #include <audio/AudioClipCache.h>
 #include <core/assets/AssetLease.h>
 #include <audio/AudioSourceComponent.h>
+#include <audio/MixState.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
+#include <physics/components/FluidVolume.h>
 #include <world/registry/Registry.h>
 #include <world/registry/SceneRegistryInitialization.h>
 #include <world/serialization/SceneSerializer.h>
@@ -37,6 +39,7 @@ namespace
 {
     constexpr std::string_view kClipPath = "asset://audio/test/tone.wav";
     constexpr std::string_view kSoundPath = "asset://sounds/test/tone.sdata";
+    constexpr std::string_view kMixPath = "asset://mix/test/water.sdata";
 
     // A four-sample mono PCM wave. Written rather than fixtured because the
     // asset under test only has to be loadable and releasable; nothing here
@@ -84,6 +87,10 @@ namespace
             std::ofstream(SoundFile, std::ios::trunc) << R"({ "type": "sound.definition", "version": 1,
                 "data": { "variations": [ { "clip": "asset://audio/test/tone.wav" } ] } })";
 
+            MixFile = std::filesystem::path(File).replace_extension(".mix.sdata");
+            std::ofstream(MixFile, std::ios::trunc) << R"({ "type": "mix.state", "version": 1,
+                "data": { "changes": [ { "bus": "World", "low_pass": 800 } ] } })";
+
             AssetRecord record;
             record.Type = AssetType::Audio;
             record.SourceKind = AssetSourceKind::File;
@@ -94,7 +101,12 @@ namespace
                                                         .SourceKind = AssetSourceKind::File,
                                                         .Path = std::string(kSoundPath),
                                                         .Content = LooseFile(SoundFile.generic_string()) }));
+            ASSERT_TRUE(Registry_.Register(AssetRecord{ .Type = AssetType::Data,
+                                                        .SourceKind = AssetSourceKind::File,
+                                                        .Path = std::string(kMixPath),
+                                                        .Content = LooseFile(MixFile.generic_string()) }));
             ASSERT_TRUE(RegisterDataType<SoundDefinition>(DataTypes, DataSchemas));
+            ASSERT_TRUE(RegisterDataType<MixState>(DataTypes, DataSchemas));
             ASSERT_FALSE(Clips.IsResident(kClipPath));
 
             RegisterAssetKind(Assets, AssetType::Audio, ClipLoader, &Clips);
@@ -108,10 +120,12 @@ namespace
             std::error_code ec;
             std::filesystem::remove(File, ec);
             std::filesystem::remove(SoundFile, ec);
+            std::filesystem::remove(MixFile, ec);
         }
 
         std::filesystem::path File;
         std::filesystem::path SoundFile;
+        std::filesystem::path MixFile;
         LoggingProvider Logging;
         AssetRegistry Registry_{ Logging };
         AudioClipCache Clips{ Logging };
@@ -175,4 +189,30 @@ TEST_F(ComponentAssetLifetimeTest, ASceneLoadedComponentHoldsOneReference)
     Scene.Components.DestroyEntity(loaded);
     EXPECT_FALSE(Clips.IsResident(kClipPath))
         << "a sound named only by a destroyed entity is still held";
+}
+
+TEST_F(ComponentAssetLifetimeTest, WaterHoldsWhatItSoundsLikeFromInside)
+{
+    const auto parsed = JsonParse(R"({
+        "version": 1,
+        "entities": [ { "components": { "fluid_volume": { "submerged_mix": "asset://mix/test/water.sdata" } } },
+                      { "components": { "fluid_volume": {} } } ]
+    })");
+    ASSERT_TRUE(parsed.has_value());
+    SceneSerializationContext context(Logging, &Assets);
+    ASSERT_TRUE(LoadSceneJson(*parsed, Scene, Serializers, context));
+    const DataAssetHandle water = Sounds.Find(kMixPath);
+    ASSERT_NE(Sounds.TryGet<MixState>(water, kMixStateType), nullptr);
+
+    std::vector<EntityId> volumes;
+    int naming = 0;
+    Scene.Components.ForEachComponent<FluidVolume>([&](EntityId entity, const FluidVolume& volume) {
+        volumes.push_back(entity);
+        naming += volume.SubmergedMix == water ? 1 : 0;
+    });
+    ASSERT_EQ(volumes.size(), 2u) << "one that says nothing loads too";
+    EXPECT_EQ(naming, 1);
+    for (const EntityId volume : volumes)
+        Scene.Components.DestroyEntity(volume);
+    EXPECT_FALSE(Sounds.IsResident(kMixPath));
 }

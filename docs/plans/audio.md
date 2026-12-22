@@ -283,7 +283,7 @@ One pull request each. Each is tested without a window or a sound device.
 5. Start, loop and end; sounds that follow an actor's own clock. Built. *The CTX sounds right* waits for
    its recordings.
 6. Bus tree, category sliders, silence when unfocused, `mix.state` and speech over music. Built in two parts.
-7. Underwater.
+7. Underwater. Built: `submerged_mix` on a fluid volume. Muffled, not yet distorted, which needs the bus effect of stage 16.
 
 **Music**
 

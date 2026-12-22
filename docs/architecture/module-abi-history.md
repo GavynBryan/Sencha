@@ -3555,6 +3555,12 @@ losing `VertexWordCount`, `VertexName`, `FragmentWordCount` and `FragmentName`. 
 `AttachmentFormatKey`, and `ImmediateBytePipeline` holds the names of its two pipelines. No save, scene, wire or
 cooked format changes.
 
+## v177
+
+**A fluid volume changes the mix from inside.** `FluidVolume` gains `SubmergedMix` (`submerged_mix`), a `mix.state`, and
+owns its reference to it as other components do. The field may be left out, so scenes already written read unchanged.
+No save, wire or cooked format changes.
+
 ## v178
 
 The lean of a view after a tilted crossing is the lean of any drawn pose. `world/transform/PoseLean.h` is new and
