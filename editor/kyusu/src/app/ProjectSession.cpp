@@ -74,7 +74,7 @@ ProjectSession::~ProjectSession()
         sources->SetReloadFilter({});
     if (!GameModule.IsValid())
         return;
-    UnregisterGameDataAssets(Assets());
+    (void)UnregisterGameDataAssets(Assets(), Host.Logging().GetLogger<ProjectSession>());
     Host.MaterialShaders() = MaterialShaderCatalog{};
     RegisterEngineMaterialShaders(Host.MaterialShaders());
     ModuleLoader.Unload(GameModule);

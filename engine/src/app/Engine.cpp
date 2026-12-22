@@ -1945,7 +1945,7 @@ int Engine::Run(Game& game)
     LevelState->Unload();
     LevelState.reset();
     ContentState->Disconnect(RuntimeWorldState->Entities());
-    UnregisterGameDataAssets(ContentState->Assets());
+    (void)UnregisterGameDataAssets(ContentState->Assets(), LoggingState.GetLogger<Engine>());
     ContentState.reset();
 #ifdef SENCHA_ENABLE_UI
     UiState.reset();
