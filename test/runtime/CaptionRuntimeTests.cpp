@@ -8,6 +8,7 @@
 
 #include <SDL3/SDL_hints.h>
 
+#include <memory>
 #include <string_view>
 
 // Stage 1 + 2 of docs/audio/captions-and-dialogue.md: caption state,
@@ -312,7 +313,7 @@ TEST(CaptionVoiceBinding, VoiceStopRetiresCaption)
         GTEST_SKIP() << "no audio backend";
 
     CaptionRuntime captions(logging, TestChannels());
-    AudioClip clip = MakeClip();
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
 
     PlayParams params;
     params.Bus = "Sfx";
@@ -347,7 +348,7 @@ TEST(CaptionVoiceBinding, VoiceStealRetiresCaption)
         GTEST_SKIP() << "no audio backend";
 
     CaptionRuntime captions(logging, TestChannels());
-    AudioClip clip = MakeClip();
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
 
     PlayParams params;
     params.Bus = "Sfx";
@@ -374,7 +375,7 @@ TEST(CaptionVoiceBinding, RejectedPlayStillSubtitlesButDropsClosedCaption)
 
     CaptionRuntime captions(logging, TestChannels());
     captions.SetSettings(AllOn());
-    AudioClip clip = MakeClip();
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
 
     PlayParams params;
     params.Bus = "Sfx";
@@ -410,7 +411,7 @@ TEST(CaptionVoiceBinding, AuthoredDurationCapsLiveVoiceCaption)
         GTEST_SKIP() << "no audio backend";
 
     CaptionRuntime captions(logging, TestChannels());
-    AudioClip clip = MakeClip();
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
 
     PlayParams params;
     params.Bus = "Sfx";

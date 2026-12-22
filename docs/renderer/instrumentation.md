@@ -54,7 +54,7 @@ field, written on one thread, reset by the mode latch at the top of extraction.
 | Linked views | `LinkedViewsRequested`, `LinkedViewsDrawn`, `LinkedViewsDropped`, `LinkedViewsDepthLimited`, `LinkedViewsBelowArea`, `LinkedViewTargetPixels`, `LinkedViewDrawnPixels`, `LinkedViewTargetBytes`, `LinkedViewTargetsResident`, `LinkedViewQueueItems`, `LinkedViewDrawCalls`, `LinkedViewFallbackDraws` (in views) | `LinkedViewRenderFeature::OnDraw` ([linked-views.md](linked-views.md#counters)) |
 | Linked view surfaces | `LinkedViewCompositeDraws`, `LinkedViewFallbackDraws` (in the scene) | `LinkedViewCompositeFeature::OnDraw` |
 | Linked view particles | `ParticlesDroppedFromLinkedViews` | `DefaultRenderPipeline::ExtractLinkedViews` |
-| Light images | `LightImageCandidates`, `LightImagesPacked`, `LightImagesDropped` | `DefaultRenderPipeline::ExtractLinkedViews` ([linked-lights.md](linked-lights.md#counters)) |
+| Light images | `LightImageCandidates`, `LightImagesPacked`, `LightImagesDropped`, `LightImageShadows`, `LightImageShadowsDenied` | `DefaultRenderPipeline::ExtractLinkedViews`, and `AssignShadowSlots` for the last two ([linked-lights.md](linked-lights.md#counters)) |
 | Frame services | `ScratchHighWaterBytes`, `ScratchUsedBytes`, `ScratchBytesPerFrame`, `ScratchAllocFailures`, `PassesSkipped` | `Renderer::DrawFrameScheduled` and the passes |
 
 Counter granularity policy: pass-local totals are maintained **unconditionally**

@@ -1,4 +1,7 @@
 #include <string>
+
+#include <volk.h>
+
 #include <graphics/vulkan/RenderTargetStore.h>
 
 #include <graphics/vulkan/VulkanFormat.h>

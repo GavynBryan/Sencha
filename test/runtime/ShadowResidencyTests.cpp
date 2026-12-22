@@ -703,7 +703,7 @@ TEST(ShadowResidency, SlotsHeldByAbsentOwnersDoNotDelayNewGrants)
     EXPECT_TRUE(HasGrantForLight(residency, 2))
         << "a newly streamed light waited on a slot whose owner no longer exists";
     EXPECT_TRUE(HasGrantForLight(residency, 3));
-    EXPECT_EQ(residency.LiveSlotCount(), 2u);
+    EXPECT_EQ(residency.LiveSpotSlotCount(), 2u);
 }
 
 // The same property for the point pool, which is the one that actually bites at
@@ -770,12 +770,12 @@ TEST(ShadowResidency, AnUncontestedAbsentSlotRetainsItsCachedContent)
     };
     residency.Update(present, {}, budgets);
     ASSERT_TRUE(HasGrantForLight(residency, 0));
-    const std::uint32_t liveWhilePresent = residency.LiveSlotCount();
+    const std::uint32_t liveWhilePresent = residency.LiveSpotSlotCount();
 
     // Culled for a while, with no other light asking for a slot.
     for (int frame = 0; frame < 10; ++frame)
         residency.Update({}, {}, budgets);
-    EXPECT_EQ(residency.LiveSlotCount(), liveWhilePresent)
+    EXPECT_EQ(residency.LiveSpotSlotCount(), liveWhilePresent)
         << "an uncontested slot was dropped, costing a re-render on return";
 
     // Back in view: still cached, so no view is scheduled for it.
@@ -1214,5 +1214,5 @@ TEST(ShadowResidency, ClearFrameScheduleEmptiesGrantsAndScheduledWork)
     EXPECT_TRUE(residency.Grants().empty());
     EXPECT_TRUE(residency.PointGrants().empty());
     // The slot itself is still held: only the frame's output was cleared.
-    EXPECT_EQ(residency.LiveSlotCount(), 1u);
+    EXPECT_EQ(residency.LiveSpotSlotCount(), 1u);
 }

@@ -93,6 +93,8 @@ namespace
             ASSERT_NE(primary, nullptr);
             Graphics = std::make_unique<GraphicsServices>(Logging, Config, *primary, Platform->Windows);
             ASSERT_TRUE(Graphics->IsValid());
+            // For the vk* calls below; the engine keeps its own functions to itself.
+            volkLoadInstance(Graphics->Instance.GetInstance());
             Output = std::filesystem::temp_directory_path() / "sencha_presentation_tests";
             std::filesystem::create_directories(Output);
         }

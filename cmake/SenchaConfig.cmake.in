@@ -6,8 +6,8 @@
 
 include(CMakeFindDependencyMacro)
 
-# SDL3 and Vulkan are PUBLIC link dependencies of the engine, so a consumer
-# linking sencha::engine resolves them here rather than vendoring them.
+# SDL3 is a PUBLIC link dependency of the engine and Vulkan a PUBLIC header one,
+# so a consumer linking sencha::engine resolves them here.
 find_dependency(SDL3 CONFIG)
 find_dependency(Vulkan)
 

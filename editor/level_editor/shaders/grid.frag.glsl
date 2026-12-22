@@ -1,21 +1,10 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 
-layout(push_constant) uniform GridPC {
-    mat4 eyeRelativeViewProj;
-    vec3 centerFromEye;
-    float halfExtent;
-    vec3 axisU;
-    float spacing;       // base grid unit (the snap unit): the finest level drawn
-    vec3 axisV;
-    float subdivSpacing; // unused by the adaptive grid; kept for push-constant layout
-    vec3 gridForward;
-    float fadeEnd;
-    vec3 originFromEye;  // grid frame origin: lattice phase + axis-line anchor
-    float pad0;
-    vec4 style;          // x = cell px (density), y = opacity, z = brightness, w = fade start fraction
-} pc;
+#include "grid_push.glsli"
 
 layout(location = 0) in  vec3 fragFromEye;
+layout(location = 1) in  float fragAlongHeading;
 layout(location = 0) out vec4 outColor;
 
 // Adaptive grid by LOD cross-fade (continuous across level steps, no hard seam). The
@@ -60,9 +49,8 @@ void main()
     // to begin near/before the camera for a gentle global falloff (the useful range at
     // grazing angles). Clamp the near edge below the far edge so the smoothstep can
     // never invert (which would blank the whole grid).
-    float metric   = dot(fragFromEye - pc.centerFromEye, pc.gridForward);
-    float fadeNear = min(pc.fadeEnd * pc.style.w, pc.fadeEnd - 1.0);
-    float fade     = 1.0 - smoothstep(fadeNear, pc.fadeEnd, metric);
+    float fadeNear = min(pc.reach * pc.style.w, pc.reach - 1.0);
+    float fade     = 1.0 - smoothstep(fadeNear, pc.reach, fragAlongHeading);
     if (fade < 0.001)
         discard;
 

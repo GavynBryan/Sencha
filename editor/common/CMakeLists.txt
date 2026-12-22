@@ -53,9 +53,6 @@ target_include_directories(editor_common PUBLIC
 )
 target_include_directories(editor_common PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
-target_compile_definitions(editor_common PUBLIC
-    SENCHA_ENABLE_VULKAN
-)
 # Where an editor that is not installed finds its resources (resources/EditorResources.h).
 get_filename_component(_editor_source ".." ABSOLUTE)
 target_compile_definitions(editor_common PRIVATE SENCHA_EDITOR_SOURCE_DIR="${_editor_source}")

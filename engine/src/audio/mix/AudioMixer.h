@@ -74,6 +74,9 @@ private:
     static void ApplySettings(Voice& voice, const VoiceSettings& requested, std::uint32_t glideFrames);
     static void MixVoice(Voice& voice, std::span<float> stereo);
     static StereoSample ReadFiltered(Voice& voice);
+    // Keeps a voice nobody can hear in time with the rest, at no cost per frame.
+    static void PassSilently(Voice& voice, std::size_t frames);
+    [[nodiscard]] static bool IsSilent(const Voice& voice);
     // Faded all the way out, so there is nothing to mix and no place to lose.
     [[nodiscard]] static bool IsFadedOut(const Voice& voice);
 

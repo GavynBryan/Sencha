@@ -1256,11 +1256,9 @@ wall the aperture is set flat on does not stop it, and the wall around the openi
 continuation presumes linked views (plan Stage 4): until a view is drawn through an
 aperture, a camera continued through one shows the near side's recess wall,
 and the body is out of sight until it is a boom's length past the exit. Camera tilt treats a change
-of its subject's drawn `RelocationSerial` as a jump. At a tilted link the boom turns to
-the new aim at the plane and the picture rolls with it at once
-(`docs/deferred.md`, "Righting an orbit camera at a tilt"). A first-person camera is
-parented to its body; its view rights itself after a tilt
-(`docs/gameplay/camera.md`, "Righting").
+of its subject's drawn `RelocationSerial` as a jump. At a tilted link the boom keeps the
+picture the link carried it to and eases upright, and a first-person camera, parented to
+its body, does the same (`docs/gameplay/camera.md`, "Righting").
 
 ## Navigation
 

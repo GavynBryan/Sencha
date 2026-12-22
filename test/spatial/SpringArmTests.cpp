@@ -129,6 +129,22 @@ TEST(SpringArm, WithNoReturnTimeItIsBackAtOnce)
     EXPECT_FLOAT_EQ(scene.Extend(reach, 0.0f).Length, 5.0f);
 }
 
+TEST(SpringArm, ALongerOrShorterReachIsTakenAtOnceAndOnlyWhatItLostComesBackSlowly)
+{
+    ArmScene scene;
+    const Vec3d from(0.0f, 0.0f, -2.0f);
+    ASSERT_FLOAT_EQ(scene.Extend(Ball(from, kAway, 5.0f)).Length, 5.0f);
+    EXPECT_FLOAT_EQ(scene.Extend(Ball(from, kAway, 6.0f)).Length, 6.0f);
+    EXPECT_FLOAT_EQ(scene.Extend(Ball(from, kAway, 5.0f)).Length, 5.0f);
+
+    const PhysicsBodyId post = scene.Box(kPost, Vec3d(0.0f, 0.0f, -4.0f), Vec3d(1.0f, 1.0f, 0.1f));
+    ASSERT_NEAR(scene.Extend(Ball(from, kAway, 5.0f)).Length, 1.7f, 2e-3f);
+    EXPECT_FLOAT_EQ(scene.Extend(Ball(from, kAway, 1.0f)).Length, 1.0f) << "there is room for all of it";
+    ASSERT_NEAR(scene.Extend(Ball(from, kAway, 5.0f)).Length, 1.7f, 2e-3f);
+    scene.Physics.RemoveBody(post);
+    EXPECT_NEAR(scene.Extend(Ball(from, kAway, 5.5f), 0.0f).Length, 2.2f, 2e-3f) << "still 3.3 m short";
+}
+
 TEST(SpringArm, PastALinkTheEndLiesOnTheFarSideAndIsTurnedAsTheLinkTurns)
 {
     ArmScene scene;

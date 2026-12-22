@@ -3428,12 +3428,69 @@ longer takes `keep_newest`, and `line.stuck` and `line.stuck_point` are gone: a 
 
 ## v163
 
+What is heard has a kind. `PerceptionStimulus` and `Observation` gain `Kind`, a gameplay tag; `PerceptionFrame::Add` takes one;
+`perception.stimulus` takes an optional `kind`. No save, scene, wire or cooked format changes.
+
+## v164
+
+The engine no longer links the Vulkan loader; it opens it when graphics start. `sencha::engine` hands out the Vulkan headers
+and `VK_NO_PROTOTYPES` instead of `Vulkan::Vulkan`, so a module that called a `vk*` function no longer compiles.
+`SENCHA_ENABLE_VULKAN` is gone. `ImmediatePipeline` keeps its interface over the new `ImmediateBytePipeline`;
+`graphics/vulkan/BufferlessPass.h` and `graphics/vulkan/ScissorOver.h` are new and `SkyGradientPass` holds one. No save, scene, wire or cooked format changes.
+
+## v165
+
+Sound is mixed by the engine. `AudioService::Play` takes a `std::shared_ptr<const AudioClip>`, which `AudioClipCache::Share`
+gives; `VoiceState::Stopped` is gone. `RuntimeAssets::AudioClips` is a pointer, null in a process with nothing to present.
+`math/FiniteOr.h` is new. `pan`, which was stored and ignored, is heard, and a mono clip in the
+middle is 3 dB quieter on each side than it was. No save, scene, wire or cooked format changes.
+
+## v166
+
+`PlayParams` gains `Pitch` and `Priority`; `AudioService` gains `SetGainAndPan`, `IsHeard` and `kMostSoundsHeard`. Past 64
+sounds the least important play unheard, and a full `StealOldest` bus gives up the oldest of its least important sounds.
+`RepeatedFailureLog` can wait for several quiet periods before it calls an episode over.
+No save, scene, wire or cooked format changes.
+
+## v167
+
+A light carried through a link casts its shadow. `render/LightImageShadow.h`, `render/LightImageCasters.h` and
+`render/LightPassage.h` are new. `SpotShadowRequest` and `SpotShadowViewJob` gain `CarriedThrough`, a `LightPassage`, `ShadowFrameStats` gains `LightImages`, `RenderViewFrame` gains
+`LightImageShadowRequests`, and `LightImageCandidate` gains `Shadow`. `ShadowResidency::Update` takes the images' requests last,
+and `LightImageGrants` is new; `ViewShadowRequests` gains `LightImages` and `FinishFrame`. `CarryLightThroughLink`,
+`LightImageExtraction::Gather` and `LightImageSelection::Select` take what shadows need, by default none.
+`ShadowDepthPass`, `DefaultRenderPipeline` and `RenderStats` gain members, the last two counters.
+`MakeVulkanOffCentrePerspective` is new. `ShadowAtlasAllocator::Reallocate` is new, and
+`LinkedViewExtractInputs::MaxShadowedLightImages` a member. `LightGpuTypes.h` gains `LightShadowNearPlane`,
+`ShadowFilterTexels` and `SpotShadowFilterReach`, and `GpuLightImage` four accessors, without a change of layout;
+`LightSelection.h` gains `CastsLiveShadows`. `ShadowResidency` names its live spot slots `LiveSpotSlotCount`, and
+`ViewShadowRequests::Merge` takes the cap on shadowed images. The shader header
+`lighting.glsli` changed: it gains the shadow of a light image. No save or wire format changes.
+
+## v168
+
+An orbit camera is righted after a link that tilts world up. `camera/CameraRightingState.h` gains `ViewRighting`, which
+follows one view's rig, either a camera hanging from it (`UpdateHanging`) or a `PlacedView` its own system places
+(`Update`), and takes the righting time from its caller. It tells a system that eases a lean its own way which lean
+at the crossing it is easing and the share left (`EasingFor`, `LeanBeingEased`); `ShareEasedOff` is the share of a
+lean the ease has taken off. Such a system hands back the turn it drew last frame (`PlacedView::TurnDrawnLastFrame`),
+which a second crossing carries. `CameraRightingState` holds one for the active camera with the player's setting, and
+loses `Clear`. No save, scene, wire or cooked format changes.
+
+## v169
+
+Every push constant block fits the 128 bytes Vulkan guarantees. `graphics/vulkan/PushConstantLimit.h` is new and holds
+`kGuaranteedPushConstantBytes`; `BufferlessPass::Setup` and `FullscreenPass::Setup` refuse a block over it.
+`GridPlane` loses `Subdivisions`, which nothing read. No save, scene, wire or cooked format changes.
+
+## v170
+
 The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
 `FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
 `CrossingAction` gains `CatchOnRim` and `ApertureSight` `CaughtByRim`, and `RoomOnRimSteeredFor`
 (`movement/CharacterRoom.h`) is new. No save, scene or cooked format changes.
 
-## v164
+## v171
 
 `SpringArm` (`spatial/arm/SpringArm.h`) is new. `interact.use` reaches through one world link: `FindUseCandidate` takes
 the world and the local collision sets, `UseCandidate` gains `Through`, and `InteractUseOperations` and

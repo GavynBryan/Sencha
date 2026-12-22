@@ -147,6 +147,9 @@ private:
     // The two recording halves: transition for write, record each scheduled
     // view or face (failing the ones that cannot record), transition for read.
     void DrawSpotViews(const FrameContext& frame, const DrawContext& ctx);
+    // The casters of one spot view: the frame's, or for a light carried through a link those of its two rooms.
+    // Null when they cannot be drawn: uncut, the wall an aperture lies on would shadow its own opening.
+    [[nodiscard]] const ShadowCasterSet* CastersOf(const SpotShadowViewJob& view, const ShadowCasterSet& all);
     void DrawPointFaces(const FrameContext& frame, const DrawContext& ctx);
     // Fills VisibleCasters with the casters this view can see, in draw-run
     // order. `lightSphere` (xyz = position, w = range) rejects casters the
@@ -188,4 +191,6 @@ private:
     // Per-view visible set, in draw-run order. Held across frames so a view
     // walk does not allocate.
     std::vector<std::uint32_t> VisibleCasters;
+    // Reused by CastersOf.
+    ShadowCasterSet LightImageCasters;
 };

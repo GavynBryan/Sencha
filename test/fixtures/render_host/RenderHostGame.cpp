@@ -21,6 +21,7 @@
 #include <render/feature/UiRenderFeature.h>
 #include <ecs/Query.h>
 #include <render/PointLightComponent.h>
+#include <render/SpotLightComponent.h>
 #include <render/StaticMeshComponent.h>
 #include <render/outline/OutlineContributions.h>
 #include <render/MaterialShaderCatalog.h>
@@ -131,16 +132,19 @@ struct CameraPose
     Transform3f Pose{};
 };
 
-[[nodiscard]] CameraPose ParseCameraPose(std::string text)
+// Up to five numbers from "a,b,c,d,e", and how many there were.
+[[nodiscard]] int ParseCommaSeparatedFloats(std::string text, std::array<float, 5>& values)
 {
     std::ranges::replace(text, ',', ' ');
-    float x = 0.0f;
-    float y = 0.0f;
-    float z = 0.0f;
-    float yaw = 0.0f;
-    float pitch = 0.0f;
-    if (std::sscanf(text.c_str(), "%f %f %f %f %f", &x, &y, &z, &yaw, &pitch) < 4)
+    return std::sscanf(text.c_str(), "%f %f %f %f %f", &values[0], &values[1], &values[2], &values[3], &values[4]);
+}
+
+[[nodiscard]] CameraPose ParseCameraPose(std::string text)
+{
+    std::array<float, 5> values{};
+    if (ParseCommaSeparatedFloats(std::move(text), values) < 4)
         return {};
+    const auto [x, y, z, yaw, pitch] = values;
     constexpr float kDegrees = 3.14159265358979323846f / 180.0f;
     CameraPose pose{ .Set = true };
     pose.Pose.Position = Vec3d{ x, y, z };
@@ -149,11 +153,21 @@ struct CameraPose
     return pose;
 }
 
+[[nodiscard]] Vec3d ParseOrigin(std::string text)
+{
+    std::array<float, 5> values{};
+    if (ParseCommaSeparatedFloats(std::move(text), values) < 3)
+        return Vec3d::Zero();
+    return Vec3d{ values[0], values[1], values[2] };
+}
+
+// The pose is measured from `Origin`, as the link figures are.
 struct CameraPoseSystem
 {
-    CameraPoseSystem(const EntityId& camera, const CameraPose& pose)
+    CameraPoseSystem(const EntityId& camera, const CameraPose& pose, const Vec3d& origin)
         : Camera(camera)
         , Pose(pose)
+        , Origin(origin)
     {
     }
 
@@ -161,14 +175,17 @@ struct CameraPoseSystem
     {
         if (!Pose.Set)
             return;
+        Transform3f placed = Pose.Pose;
+        placed.Position = Origin + placed.Position;
         if (LocalTransform* local = ctx.Entities.TryGet<LocalTransform>(Camera))
-            local->Value = Pose.Pose;
+            local->Value = placed;
         if (WorldTransform* world = ctx.Entities.TryGet<WorldTransform>(Camera))
-            world->Value = Pose.Pose;
+            world->Value = placed;
     }
 
     const EntityId& Camera;
     const CameraPose& Pose;
+    const Vec3d& Origin;
 };
 
 // A texture the host shows where a document names `host:golden.picture`: the
@@ -493,17 +510,22 @@ constexpr LinkFigureEnd kFlatOnTheWall{ Vec3d{ 3.75f, 2.0f, 4.0f }, 0.0f };
 // Its back to the eyes of the figures in the open.
 constexpr LinkFigureEnd kFacingAway{ Vec3d{ 60.0f, 60.0f, 0.0f }, -90.0f };
 
+std::vector<LinkFigureLink> CarryingLiveLight(std::vector<LinkFigureLink> links)
+{
+    for (LinkFigureLink& link : links)
+        link.CarriesLiveLight = true;
+    return links;
+}
+
 std::vector<LinkFigureLink> LinksOfFigure(std::string_view name)
 {
     if (name == "head_on" || name == "lifecycle")
         return { { kInTheOpening, kIntoRoomB } };
     // head_on carrying room A's light through to room B.
-    if (name == "light_through")
-    {
-        std::vector<LinkFigureLink> links = LinksOfFigure("head_on");
-        links.front().CarriesLiveLight = true;
-        return links;
-    }
+    if (name == "light_through" || name == "light_shadows" || name == "light_blocked" || name == "shadow_light_image")
+        return CarryingLiveLight(LinksOfFigure("head_on"));
+    if (name == "light_flush")
+        return CarryingLiveLight(LinksOfFigure("flush"));
     // Turned 40 degrees from head on, so the carried eye turns with it; seen from
     // the camera about 77 degrees off its normal.
     if (name == "oblique")
@@ -581,6 +603,65 @@ std::optional<WallPlacement> WallOfFigure(std::string_view name)
     return std::nullopt;
 }
 
+struct BoxPlacement
+{
+    Vec3d Centre;
+    Vec3d Size;
+};
+
+enum class FigureLightKind : std::uint8_t
+{
+    Point,
+    // Looking along its pose's forward, -Z turned by the yaw and pitch.
+    Spot,
+};
+
+// The figures of shadows: boxes to cast them, and the only light there is.
+struct LightShadowPlacement
+{
+    std::vector<BoxPlacement> Boxes;
+    LinkFigureEnd Light;
+    FigureLightKind Kind = FigureLightKind::Point;
+};
+
+// The shadow twins' ground, wide enough to fill the view below the horizon.
+constexpr BoxPlacement kTwinFloor{ Vec3d{ 0.0f, -0.05f, 0.0f }, Vec3d{ 200.0f, 0.1f, 200.0f } };
+
+std::optional<LightShadowPlacement> LightShadowsOfFigure(std::string_view name)
+{
+    constexpr LinkFigureEnd kBeforeTheOpening{ Vec3d{ 0.0f, 4.5f, 7.5f } };
+    // A post between the light and the opening, and a crate on room B's floor.
+    if (name == "light_shadows")
+        return LightShadowPlacement{ { { Vec3d{ 0.75f, 1.8f, 5.2f }, Vec3d{ 0.3f, 3.6f, 0.3f } },
+                                       { Vec3d{ 40.75f, 0.3f, 4.4f }, Vec3d{ 0.6f, 0.6f, 0.6f } } },
+                                     kBeforeTheOpening };
+    // A wall between the light and all of the opening but a strip at its right.
+    if (name == "light_blocked")
+        return LightShadowPlacement{ { { Vec3d{ -1.6f, 2.5f, 5.4f }, Vec3d{ 3.8f, 5.0f, 0.2f } } }, kBeforeTheOpening };
+    // A light on the side of the solid wall the end lies on, and a post before it.
+    if (name == "light_flush")
+        return LightShadowPlacement{ { { Vec3d{ 3.2f, 1.6f, 3.0f }, Vec3d{ 0.2f, 3.2f, 0.2f } } },
+                                     LinkFigureEnd{ Vec3d{ 3.75f, 3.6f, 1.6f } } };
+    // The shadow twins, drawn at render_host.origin and again kilometres from it: docs/renderer/shadows.md,
+    // "Far from the origin". A post and a crate on the floor, under a light of each kind.
+    const std::vector<BoxPlacement> postAndCrate{ kTwinFloor,
+                                                  { Vec3d{ 0.6f, 1.0f, -1.7f }, Vec3d{ 0.3f, 2.0f, 0.3f } },
+                                                  { Vec3d{ -1.2f, 0.3f, -3.0f }, Vec3d{ 0.6f, 0.6f, 0.6f } } };
+    if (name == "shadow_spot")
+        return LightShadowPlacement{ postAndCrate, LinkFigureEnd{ Vec3d{ 0.0f, 4.0f, 1.0f }, 0.0f, -60.0f },
+                                     FigureLightKind::Spot };
+    if (name == "shadow_point")
+        return LightShadowPlacement{ postAndCrate, LinkFigureEnd{ Vec3d{ 0.3f, 3.0f, -0.4f } } };
+    // light_shadows on the twins' floor instead of the level's rooms.
+    if (name == "shadow_light_image")
+    {
+        LightShadowPlacement placement = *LightShadowsOfFigure("light_shadows");
+        placement.Boxes.push_back(kTwinFloor);
+        return placement;
+    }
+    return std::nullopt;
+}
+
 // The straddle figures' mover: a cube placed into its link's first end so a part of
 // it reaches through, turned so the cut crosses its faces.
 struct StraddlePlacement
@@ -618,7 +699,7 @@ struct LinkFigure
     bool Placed = false;
     std::vector<EntityId> Entities;
     std::uint64_t FramesPlaced = 0;
-    // The unit cube the straddle and wall figures draw, held until shutdown.
+    // The unit cube the figures' boxes draw, held until shutdown.
     StaticMeshHandle CubeMesh;
     MaterialSetHandle CubeMaterials;
     // Point lights shared out between the two ends of the figure's first link.
@@ -627,12 +708,14 @@ struct LinkFigure
     bool EveryLinkCarriesLiveLight = false;
 };
 
+// Every position of a figure is measured from `Origin`.
 struct LinkFigureSystem
 {
-    LinkFigureSystem(Engine& engine, const EntityId& camera, LinkFigure& figure)
+    LinkFigureSystem(Engine& engine, const EntityId& camera, LinkFigure& figure, const Vec3d& origin)
         : EnginePtr(&engine)
         , Camera(camera)
         , Figure(figure)
+        , Origin(origin)
     {
     }
 
@@ -704,6 +787,8 @@ struct LinkFigureSystem
             PlaceStraddlingBox(world, zone->Partition, *straddle);
         if (const std::optional<WallPlacement> wall = WallOfFigure(Figure.Name))
             PlaceWall(world, zone->Partition, PoseOf(LinksOfFigure(Figure.Name).front().A), *wall);
+        if (const std::optional<LightShadowPlacement> shadows = LightShadowsOfFigure(Figure.Name))
+            PlaceLightShadows(world, zone->Partition, *shadows);
         PlaceLights(world, zone->Partition);
         Figure.Placed = true;
     }
@@ -732,7 +817,43 @@ struct LinkFigureSystem
         }
     }
 
+    void PlaceLightShadows(World& world, StoragePartitionId partition, const LightShadowPlacement& placement)
+    {
+        for (const BoxPlacement& box : placement.Boxes)
+            PlaceLevelBox(world, partition, Transform3f{ Origin + box.Centre, Quatf::Identity(), box.Size });
+        Query<Write<PointLightComponent>> levelLights(world);
+        levelLights.ForEachChunk([](auto& view) {
+            for (PointLightComponent& light : view.template Write<PointLightComponent>())
+                light.Enabled = false;
+        });
+        const Transform3f pose = PoseOf(placement.Light);
+        const EntityId light = world.CreateEntity(partition);
+        world.AddComponent<LocalTransform>(light, LocalTransform{ pose });
+        world.AddComponent<WorldTransform>(light, WorldTransform{ pose });
+        switch (placement.Kind)
+        {
+        case FigureLightKind::Point:
+            world.AddComponent<PointLightComponent>(
+                light, PointLightComponent{ .Intensity = 12.0f, .Range = 14.0f, .CastShadows = true });
+            break;
+        case FigureLightKind::Spot:
+            world.AddComponent<SpotLightComponent>(
+                light, SpotLightComponent{ .Intensity = 12.0f, .Range = 10.0f, .CastShadows = true });
+            break;
+        }
+        Figure.Entities.push_back(light);
+    }
+
     // Level geometry: a mesh with no history, which nothing carries through a link.
+    void PlaceLevelBox(World& world, StoragePartitionId partition, const Transform3f& pose)
+    {
+        const EntityId box = world.CreateEntity(partition);
+        world.AddComponent<LocalTransform>(box, LocalTransform{ pose });
+        world.AddComponent<WorldTransform>(box, WorldTransform{ pose });
+        Figure.Entities.push_back(box);
+        DrawAsCube(world, box);
+    }
+
     void PlaceWall(World& world, StoragePartitionId partition, const Transform3f& end, const WallPlacement& placement)
     {
         constexpr float kThickness = 0.3f;
@@ -740,11 +861,7 @@ struct LinkFigureSystem
         pose.Position =
             end.TransformPoint(Vec3d{ placement.Aside.X, placement.Aside.Y, 0.5f * kThickness - placement.InFront });
         pose.Scale = Vec3d{ placement.Size.X, placement.Size.Y, kThickness };
-        const EntityId wall = world.CreateEntity(partition);
-        world.AddComponent<LocalTransform>(wall, LocalTransform{ pose });
-        world.AddComponent<WorldTransform>(wall, WorldTransform{ pose });
-        Figure.Entities.push_back(wall);
-        DrawAsCube(world, wall);
+        PlaceLevelBox(world, partition, pose);
     }
 
     // A cube on a root with pose history, which is what a mover is.
@@ -754,7 +871,7 @@ struct LinkFigureSystem
         world.AddComponent<LocalTransform>(mover, LocalTransform{});
         world.AddComponent<WorldTransform>(mover, WorldTransform{});
         DrawAsCube(world, mover);
-        PlaceSpawnedRoot(world, mover, placement.Position,
+        PlaceSpawnedRoot(world, mover, Origin + placement.Position,
                          Quatf::FromAxisAngle(Vec3d::Up(), placement.YawDegrees * kDegrees));
         Figure.Entities.push_back(mover);
         if (placement.CamerasOwnBody)
@@ -771,17 +888,20 @@ struct LinkFigureSystem
                                                                      kFigureBoxMaterial, Figure.Name);
             return;
         }
-        Figure.CubeMesh =
-            assets.StaticMeshes->CreateFromData("render_host/figure_cube", StaticMeshPrimitives::BuildCube(1.0f));
-        Figure.CubeMaterials = assets.MaterialSets.Acquire(std::span(&material, 1));
+        if (!Figure.CubeMesh.IsValid())
+        {
+            Figure.CubeMesh =
+                assets.StaticMeshes->CreateFromData("render_host/figure_cube", StaticMeshPrimitives::BuildCube(1.0f));
+            Figure.CubeMaterials = assets.MaterialSets.Acquire(std::span(&material, 1));
+        }
         world.AddComponent<StaticMeshComponent>(
             entity, StaticMeshComponent{ .Mesh = Figure.CubeMesh, .Materials = Figure.CubeMaterials });
     }
 
-    static Transform3f PoseOf(const LinkFigureEnd& end)
+    Transform3f PoseOf(const LinkFigureEnd& end) const
     {
         Transform3f pose;
-        pose.Position = end.Position;
+        pose.Position = Origin + end.Position;
         pose.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), end.YawDegrees * kDegrees)
                       * Quatf::FromAxisAngle(Vec3d::Right(), end.PitchDegrees * kDegrees);
         return pose;
@@ -807,6 +927,7 @@ struct LinkFigureSystem
     Engine* EnginePtr;
     const EntityId& Camera;
     LinkFigure& Figure;
+    const Vec3d& Origin;
 };
 
 class RenderHostGame final : public Game
@@ -861,6 +982,19 @@ public:
                     "the golden pose, for stills of any level. Empty keeps the golden pose.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Pose = ParseCameraPose(std::get<std::string>(ctx.NewValue)); },
+        });
+
+        engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.origin",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = std::string{},
+            .CurrentValue = std::string{},
+            .Flags = CVarFlags::Transient,
+            .Help = "Where render_host.camera.pose and render_host.link's figure are measured from, \"x,y,z\" in metres, "
+                    "so one figure can be drawn far from the origin. Empty is the origin.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { Origin = ParseOrigin(std::get<std::string>(ctx.NewValue)); },
         });
 
         engine.Console().Registry().RegisterCVar({
@@ -1007,7 +1141,8 @@ public:
             .Help = "A linked-view figure placed in the level once it is resident (head_on, oblique, grazing, "
                     "one_pixel, full_screen, exit_plane, link_through_link, corridor, particles, far_shadow, lifecycle, flush, "
                     "straddle_head_on, straddle_oblique, clear_of_head_on, own_body_head_on, own_body_exit_in_sight, arch, "
-                    "light_through, flush_far, straddle_flush, free_wall, free_wall_far_out, free_wall_proud, free_wall_sunk). "
+                    "light_through, light_shadows, light_blocked, light_flush, flush_far, straddle_flush, free_wall, free_wall_far_out, free_wall_proud, free_wall_sunk, "
+                    "shadow_spot, shadow_point, shadow_light_image). "
                     "Empty places none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Links.Name = std::get<std::string>(ctx.NewValue); },
@@ -1095,12 +1230,12 @@ public:
         ctx.Schedule.Register<PostEffectFigureSystem>(GetEngine(), PostFade, PostDisplace, PostBloom, PostCrt,
                                                       PostSubmerged, DisplaceEffect);
         ctx.Schedule.Register<ScriptedCameraPathSystem>(Camera, ScriptedCamera);
-        ctx.Schedule.Register<CameraPoseSystem>(Camera, Pose);
+        ctx.Schedule.Register<CameraPoseSystem>(Camera, Pose, Origin);
         ctx.Schedule.Register<UiHostSystem>(GetEngine(), UiPackagePath, Picture);
         ctx.Schedule.Register<DebugLineFigureSystem>(DebugLineFigure);
         ctx.Schedule.Register<OutlineFigureSystem>(OutlineFigure);
         ctx.Schedule.Register<ParticleFigureSystem>(GetEngine(), Particles);
-        ctx.Schedule.Register<LinkFigureSystem>(GetEngine(), Camera, Links);
+        ctx.Schedule.Register<LinkFigureSystem>(GetEngine(), Camera, Links, Origin);
     }
 
     void OnShutdown(GameShutdownContext&) override
@@ -1131,6 +1266,7 @@ private:
     EntityId Camera;
     bool ScriptedCamera = false;
     CameraPose Pose;
+    Vec3d Origin = Vec3d::Zero();
     bool DebugLineFigure = false;
     bool OutlineFigure = false;
     double PostFade = 0.0;

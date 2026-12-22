@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 
 # Out-of-source builds only. Configuring in the source tree scatters CMakeCache,
 # CMakeFiles/, generated shaders, etc. across the repo -- the exact mess this
@@ -144,9 +144,8 @@ add_subdirectory(example)
 
 # The starter templates, built in-tree against the engine so they always share
 # the host's ABI fingerprint during engine development (each template's
-# CMakeLists.txt detects in-tree vs standalone-SDK use). Vulkan-gated because you
-# run them through the editor/app, which require it.
-if(SENCHA_ENABLE_VULKAN AND SENCHA_BUILD_TEMPLATES)
+# CMakeLists.txt detects in-tree vs standalone-SDK use).
+if(SENCHA_BUILD_TEMPLATES)
     add_subdirectory(templates)
 endif()
 

@@ -256,6 +256,10 @@ namespace EngineConsoleBuiltins
                              "Lights carried through links drawn per view. Past it the ones lighting least of the "
                              "screen are dropped and counted.",
                              0.0, static_cast<double>(kMaxLightImages));
+        registerRenderDouble("render.light_images.max_shadowed", static_cast<double>(kDefaultShadowedLightImages),
+                             "Lights carried through links that cast shadows, per frame. Past it they draw without "
+                             "theirs, which lights what a wall between the light and the aperture should keep dark.",
+                             0.0, static_cast<double>(kMaxLightImages));
         registerRenderDouble("render.linked_views.fallback_r", static_cast<double>(linkedSurfaces.FallbackColor.X),
                              "Flat surface red, linear: an aperture with no view to show.", 0.0, 1.0);
         registerRenderDouble("render.linked_views.fallback_g", static_cast<double>(linkedSurfaces.FallbackColor.Y),

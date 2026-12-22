@@ -12,7 +12,7 @@ This document is an execution spec. Implement it phase by phase in order.
 - Member variables: `PascalCase`. Methods: `PascalCase`. No `m_` prefix.
 - Interface classes: `I` prefix (`ITool`, `ICommand`, `IEditorPanel`).
 - Follow all naming patterns present in the engine (`SdlWindow`, `EntityRegistry`, `VulkanBootstrap`).
-- The editor has a hard build-time dependency on `SENCHA_ENABLE_VULKAN` and `SENCHA_ENABLE_DEBUG_UI`.
+- The editor has a hard build-time dependency on `SENCHA_ENABLE_DEBUG_UI`.
 - The engine must not gain any dependency on editor code.
 
 ---
@@ -37,7 +37,6 @@ add_executable(sencha_editor
 target_link_libraries(sencha_editor PRIVATE sencha::engine)
 
 target_compile_definitions(sencha_editor PRIVATE
-    SENCHA_ENABLE_VULKAN
     SENCHA_ENABLE_DEBUG_UI
 )
 ```
@@ -60,7 +59,6 @@ struct GridPlane {
     Vec3d    AxisU        = { 1, 0, 0 };  // normalized
     Vec3d    AxisV        = { 0, 0, 1 };  // normalized
     float    Spacing      = 1.0f;         // major cell size in world units
-    uint32_t Subdivisions = 10;           // minor lines per major cell
 
     Vec3d Snap(Vec3d worldPos) const;
     Vec3d Project(Vec3d worldPos) const;  // project onto plane, return closest point

@@ -48,8 +48,10 @@ SpringArmEnd SpringArm::Extend(const PhysicsQueries& queries, std::span<const Re
                                const LocalCollisionSets* sets, const SpringArmReach& reach, float seconds)
 {
     const Room room = RoomAlong(queries, links, sets, reach);
-    Length = Length && *Length < room.Length ? ComingBackOut(*Length, room.Length, reach.ReturnTime, seconds)
-                                             : room.Length;
+    // Asked for less than it had lost, it is no shorter than it was.
+    const float from = Length ? std::max(reach.Length - Lost, std::min(*Length, reach.Length)) : reach.Length;
+    Length = from < room.Length ? ComingBackOut(from, room.Length, reach.ReturnTime, seconds) : room.Length;
+    Lost = reach.Length - *Length;
 
     SpringArmEnd end{ .Rotation = reach.Rotation,
                       .Length = *Length,

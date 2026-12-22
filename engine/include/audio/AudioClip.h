@@ -8,8 +8,7 @@
 // AudioClip
 //
 // CPU-side audio asset. Holds raw PCM samples decoded from a source file.
-// The clip is backend-agnostic; it knows nothing about SDL streams, buses,
-// or voices. AudioService retrieves clips from the asset cache by id.
+// The clip knows nothing about devices, buses or voices.
 //
 // Samples are interleaved: for stereo at 44100 Hz, Samples contains
 //   [L0, R0, L1, R1, ...] Sint16 values.

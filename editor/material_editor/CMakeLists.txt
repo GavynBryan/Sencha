@@ -11,7 +11,6 @@ file(GLOB_RECURSE MATERIAL_EDITOR_HEADERS CONFIGURE_DEPENDS
 # Mesh/material rendering itself goes through the engine's MeshForwardPass;
 # these cover only the editor-side backdrop.
 set(MATERIAL_EDITOR_SHADERS
-    "preview_backdrop.vert.glsl|vert|kPreviewBackdropVertSpv"
     "preview_backdrop.frag.glsl|frag|kPreviewBackdropFragSpv"
 )
 

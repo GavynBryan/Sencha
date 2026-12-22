@@ -40,6 +40,8 @@ public:
     // node of that exact size remains. Size must be a power-of-two tier
     // within [kSpotShadowMinTileExtent, kSpotShadowAtlasExtent].
     [[nodiscard]] ShadowAtlasAllocation Allocate(std::uint32_t size);
+    // Takes back a tile freed earlier, exactly where it was. False when any of it has been allocated since.
+    [[nodiscard]] bool Reallocate(const ShadowAtlasAllocation& allocation);
     void Free(const ShadowAtlasAllocation& allocation);
     void Reset();
 
@@ -60,6 +62,8 @@ private:
     };
 
     [[nodiscard]] static std::uint32_t LevelForSize(std::uint32_t size);
+    [[nodiscard]] bool IsFree(std::uint32_t level, std::uint32_t gridX, std::uint32_t gridY) const;
+    ShadowAtlasAllocation Occupy(std::uint32_t level, std::uint32_t gridX, std::uint32_t gridY);
     [[nodiscard]] bool AncestorsAllowAllocation(std::uint32_t level,
                                                 std::uint32_t gridX,
                                                 std::uint32_t gridY) const;
