@@ -492,6 +492,11 @@ Draw(frame, lights, views, pointFaces, casters, meshes, residency)
    "nothing occludes".
 4. Walk the sorted survivors, collapsing equal draws into one instanced call.
 
+The view of a light carried through a link (`SpotShadowViewJob::CarriedThrough`) draws its own
+casters, `CastersOf`: those of its two rooms as they stand in the lit one, some of them cut
+([linked-lights.md](linked-lights.md#what-blocks-an-image)). Without the clipped pipelines it fails
+like a view that could not allocate.
+
 Spot tile viewports are inset by `kSpotShadowGuardTexels` on every side, while
 the scissor covers the whole tile. The clear therefore covers the guard band and
 the geometry cannot write into it.
@@ -562,6 +567,9 @@ a pass gets the shared triangle that covers its viewport.
 It owns its shaders, the format-keyed pipeline and, given a region of the target, the
 viewport and the scissor. The pipeline layout is `VulkanDescriptorCache`'s. A pass that samples a bindless image is a `FullscreenPass`
 instead.
+
+`Setup` refuses a push block over `kGuaranteedPushConstantBytes` (128, the most Vulkan promises
+on every device), logs an error and leaves the pass inert; `FullscreenPass::Setup` does the same.
 
 ## `SkyGradientPass`
 

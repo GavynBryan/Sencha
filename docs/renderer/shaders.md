@@ -152,10 +152,12 @@ away under it, by a slab that allows for them
 
 **Who uses it.** `mesh_forward` and `outline_mask` (through `mesh_position.glsli`),
 `linked_view_surface`, `particle_billboard`, `particle_mesh`, `colored`, `colored_instanced`,
-`editor_wideline` and `editor_solid`. The editor grid's push constants are full, so
-`GpuGridRenderer` subtracts the eye on the CPU from the grid's centre and origin and the
-shader calls `ClipPositionFromEye`. Shadow depth keeps its own matrices, which no other pass
-shares, and the sky, full-screen and UI passes project no world position.
+`editor_wideline` and `editor_solid`. The editor grid's push constants are full (128 bytes), so
+`GpuGridRenderer` subtracts the eye on the CPU from the grid's origin and from the plane it draws
+on, and the shader builds its square under the eye and calls `ClipPositionFromEye`. Shadow depth
+keeps its own matrices, which no other pass shares, in world positions
+([shadows.md](shadows.md#far-from-the-origin) measures what that costs far out). The sky,
+full-screen and UI passes project no world position.
 
 The cost is one three-component subtraction per vertex, and one matrix product per view or
 draw on the CPU to build `M`.

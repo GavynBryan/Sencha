@@ -2,13 +2,23 @@
 
 #include <volk.h>
 
+#include <core/logging/LoggingProvider.h>
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <shaders/kFullscreenVertSpv.h>
 
 bool FullscreenPass::Setup(const RendererServices& services, std::uint32_t pushConstantBytes)
 {
+    if (pushConstantBytes > kGuaranteedPushConstantBytes)
+    {
+        if (services.Logging != nullptr)
+            services.Logging->GetLogger<FullscreenPass>().Error(
+                "a {}-byte push constant block is over the {} bytes every Vulkan device offers",
+                pushConstantBytes, kGuaranteedPushConstantBytes);
+        return false;
+    }
     Device = services.Device != nullptr ? services.Device->GetDevice() : VK_NULL_HANDLE;
     Shaders = services.Shaders;
     Pipelines = services.Pipelines;

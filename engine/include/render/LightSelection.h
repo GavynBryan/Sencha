@@ -38,6 +38,13 @@ struct ForwardLightSelectionCounts
 
 [[nodiscard]] bool IsUsableForwardLight(float intensity, float range);
 
+// A light baked directly has its shadows in the bake and never asks for a slot.
+template <typename Light>
+[[nodiscard]] bool CastsLiveShadows(const Light& light)
+{
+    return light.CastShadows && light.BakeContribution != LightBakeContribution::Direct;
+}
+
 [[nodiscard]] ForwardLightCandidate MakePointLightCandidate(
     RenderEntityKey key, const Vec<3>& position,
     const PointLightComponent& light, float globalShadowSoftness);

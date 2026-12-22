@@ -4,6 +4,22 @@ Work deliberately left for later. Each entry names what was deferred, where the
 code lives, and the concrete trigger that makes it due. When a trigger lands,
 do the work and delete the entry.
 
+## Shadow maps projected from world positions past 10 km
+
+- **What:** the shadow passes multiply world positions by a light's view-projection without
+  subtracting the light's position first, and the forward pass places receivers from 32-bit world
+  positions.
+- **Where:** `engine/shaders/shadow_depth.vert.glsl`, `PlaceInSpotShadow` in
+  `engine/shaders/shadow_sampling.glsli`, and the matrices from `MakeSpotShadowView`,
+  `MakePointShadowFaceViewProjection` and `MakeLightImageShadowView`. Measured in
+  `docs/renderer/shadows.md`, "Far from the origin".
+- **Impact:** none measured to 10 km. At 50 km a shadow's edge can stand half a texel from where it
+  would at the origin, and shimmer by that much as its light moves; a third of the normal offset
+  is used.
+- **Trigger:** when a map's play space is laid out past 10 km from its origin, or when a
+  `ShadowTwin` run fails; the twins hold 50 km to a looser bound than 2 and 10 km. Make the products light-relative, after `EyeRelativeViewProjection`, and carry the
+  forward pass's positions from the eye, or the receiver's own rounding remains.
+
 ## Continuous sensor trajectories
 
 - **What:** sensor observations query exact endpoint shapes and cast the linear
@@ -2165,19 +2181,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   only, its line checked with `RaycastThroughLinks`, and record the observation
   in the observer's space.
 
-## Righting an orbit camera at a tilt
-
-- **What:** the platformer's orbit camera turns its boom to the new aim where its body
-  crosses a link that tilts world up, so the picture rolls at once there. The righting of
-  a first-person view does not cover it: that camera is no part of what crosses, its pivot
-  stands over the body, and the pose it is placed at may already be on the link's near
-  side, reached by the boom. It needs the lean applied to the boom before the boom is
-  continued through links, with the orbit's own pitch limits.
-- **Where:** `OrbitCameraSystem` (`templates/platformer/src/`), `LeanAfterCrossing` and
-  `EaseLean` (`engine/include/camera/CameraRightingState.h`).
-- **Trigger:** the first third-person game or level with a tilted link, plan
-  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, stage 16E.
-
 ## An exit hung upside down on a slope
 
 - **What:** the aim through a wall has the link's tilt taken out by the shortest turn. Where the
@@ -2803,6 +2806,18 @@ described in `docs/navigation/runtime.md`, "Agents".
   the editor's composition, waiting on its shadow work, with the selection,
   carried camera and surface pass the runtime uses.
 
+## A caster cut by two links at once
+
+- **What:** a shadow caster holds one clip plane. The half of a mesh straddling one link that also
+  reaches behind the aperture of a second, lit one is cut at the second alone in the shadow of the light
+  the second carries, so for that light the part beyond the first link's plane casts as well.
+- **Where:** `CutDoubleSidedWhereItReachesBehind` (`engine/src/render/LightImageCasters.cpp`) and
+  `ShadowCasterItem::ClipPlane`; the instance data holds the plane in the matrix's bottom row, which has no
+  room for a second.
+- **Consumer:** two links close enough for one body to stand in both, the second carrying live light.
+- **Trigger:** such a level, with the wrong shadow seen in it. A second plane needs wider instance data
+  in the clipped pipelines, which linked views would then share.
+
 ## Cheaper light images
 
 - **What:** every fragment a view shades runs the range test for each of the view's
@@ -3152,6 +3167,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   farther, such as a long pole carried by its end or a vehicle, is drawn whole and
   pokes through the wall behind the far end. It is not counted.
 - **Where:** `CollectRootsNearOpenings` (`engine/src/render/extract/StraddlingMeshes.cpp`).
+- **Shadows:** in the light a link carries, the part beyond the plane casts nothing.
 - **Trigger:** content whose mesh reaches more than 2.5 m from its root's origin
   through an opening. Then grow the reach per root by its group's bounds radius,
   carried on a component the spawn writes, rather than widening the reach for all.

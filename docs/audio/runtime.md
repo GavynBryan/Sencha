@@ -18,14 +18,29 @@ thread only, and plays nothing when there is no device. The buses are there eith
 ## Buses
 
 `EngineAudioConfig` lists the buses a game has. Each has a volume, a mute, and a limit on how many
-sounds it plays at once. A full bus either refuses the next sound (`Reject`) or drops its oldest
-(`StealOldest`). Looping ambience belongs on a `Reject` bus with room to spare: under `StealOldest`
+sounds it plays at once. A full bus either refuses the next sound (`Reject`) or replaces one of
+its own (`StealOldest`): the oldest of its least important, and never for something less important
+still. Looping ambience belongs on a `Reject` bus with room to spare: under `StealOldest`
 two loops can keep replacing each other. Sounds that replace each other faster than they fade are
 refused instead ([mixer.md](mixer.md), "How many voices"). `Engine` is built in, plays one sound and
 refuses others.
 
 The master volume is the player's and multiplies every bus. It never writes a bus's own volume,
 which is the game's mix.
+
+## When too much plays at once
+
+At most 64 sounds are heard at once (`AudioService::kMostSoundsHeard`), besides those fading out. Past that, the least important go
+silent: lowest priority first, then quietest. A silent sound keeps its place in time, and is heard
+again from where it would have been at the first `Tick` with room. A sound below a thousandth of full
+level, muted or paused takes none of the 64, whatever its priority.
+
+A sound already being heard counts as a quarter louder than it is, so two of nearly the same
+loudness do not swap every frame. The log says when sounds start being crowded out and, once none
+has been for 60 frames, how many were. `IsHeard` answers for one sound.
+
+How many may play at all is the sum of the buses' limits. Silent ones are
+nearly free ([mixer.md](mixer.md), "Cost"), so a bus can allow far more than will be heard.
 
 ## Sources in a scene
 

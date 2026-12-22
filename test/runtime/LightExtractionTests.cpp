@@ -511,8 +511,8 @@ TEST(PointShadowProjection, FaceAxesMapToFaceCenters)
 
 TEST(SpotShadowAtlas, FilterReachStaysInsideTheGuardBand)
 {
-    const auto derivedReach = static_cast<std::uint32_t>(
-        std::ceil(1.5f * kSpotShadowSoftnessMaxTexels)) + 1u;
+    const auto derivedReach =
+        static_cast<std::uint32_t>(std::ceil(SpotShadowFilterReach(kSpotShadowSoftnessMaxTexels)));
     EXPECT_EQ(kSpotShadowFilterReachTexels, derivedReach);
     EXPECT_LT(kSpotShadowFilterReachTexels, kSpotShadowGuardTexels);
 }

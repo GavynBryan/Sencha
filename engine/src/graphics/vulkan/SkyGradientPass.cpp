@@ -1,6 +1,7 @@
 #include <graphics/vulkan/SkyGradientPass.h>
 
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <shaders/kSkyGradientFragSpv.h>
 #include <shaders/kSkyGradientVertSpv.h>
 
@@ -10,9 +11,8 @@
 static_assert(offsetof(SkyPushConstants, InverseViewProjection) == 0);
 static_assert(offsetof(SkyPushConstants, Top) == 64);
 static_assert(offsetof(SkyPushConstants, Bottom) == 80);
-// The guaranteed minimum push-constant range is 128 bytes, so this fits on any
-// conformant device without a capability query.
 static_assert(sizeof(SkyPushConstants) == 96);
+static_assert(sizeof(SkyPushConstants) <= kGuaranteedPushConstantBytes);
 
 void SkyGradientPass::Setup(const RendererServices& services)
 {

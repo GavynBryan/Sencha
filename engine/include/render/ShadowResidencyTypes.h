@@ -3,11 +3,13 @@
 #include <math/Mat.h>
 #include <math/geometry/3d/Sphere.h>
 #include <render/LightComponentTypes.h>
+#include <render/LightPassage.h>
 #include <render/RenderEntityKey.h>
 #include <render/RenderLight.h>
 #include <render/ShadowAtlasAllocator.h>
 
 #include <cstdint>
+#include <optional>
 
 struct SpotShadowRequest
 {
@@ -20,6 +22,8 @@ struct SpotShadowRequest
     Mat4 ViewProjection = Mat4::Identity();
     Vec4 SamplingParams;
     Sphere Bounds;
+    // Set for a light carried through a link, whose casters stand in two rooms.
+    std::optional<LightPassage> CarriedThrough = std::nullopt;
 };
 
 [[nodiscard]] std::uint64_t HashSpotShadowState(
@@ -43,6 +47,7 @@ struct SpotShadowViewJob
     std::uint32_t SlotIndex = UINT32_MAX;
     ShadowAtlasAllocation Allocation;
     Mat4 ViewProjection = Mat4::Identity();
+    std::optional<LightPassage> CarriedThrough = std::nullopt;
 };
 
 struct PointShadowFaceJob
@@ -108,5 +113,7 @@ struct ShadowFrameStats
 {
     ShadowPoolFrameStats Spot;
     ShadowPoolFrameStats Point;
+    // Lights carried through links, which hold tiles of the spot atlas.
+    ShadowPoolFrameStats LightImages;
     std::uint32_t ViewsScheduled = 0;
 };

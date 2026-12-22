@@ -1,0 +1,29 @@
+// Mirrored by GridPushConstants in GpuGridRenderer.cpp; both stages include it.
+layout(push_constant) uniform GridPC {
+    mat4 eyeRelativeViewProj;
+    vec3 axisU;
+    float spacing;         // base grid unit (the snap unit): the finest level drawn
+    vec3 axisV;
+    float reach;           // half the side of the drawn square, and where the horizon fade ends
+    vec3 originFromEye;    // grid frame origin: lattice phase + axis-line anchor
+    float planeFromEye;    // from the eye to the drawn plane, along GridNormal()
+    vec4 style;            // x = cell px (density), y = opacity, z = brightness, w = fade start fraction
+} pc;
+
+const float kMinHeadingLength = 1e-4;
+
+vec3 GridNormal()
+{
+    return normalize(cross(pc.axisU, pc.axisV));
+}
+
+// The view direction along the grid plane, so the fade front runs parallel to the horizon; zero where there is
+// no horizon. A perspective projection's clip w is the distance along the view direction, an orthographic one's constant.
+vec3 HeadingAlongGrid()
+{
+    mat4 m = pc.eyeRelativeViewProj;
+    vec3 viewForward = vec3(m[0][3], m[1][3], m[2][3]);
+    vec3 normal = GridNormal();
+    vec3 inPlane = viewForward - normal * dot(viewForward, normal);
+    return length(inPlane) > kMinHeadingLength ? normalize(inPlane) : vec3(0.0);
+}

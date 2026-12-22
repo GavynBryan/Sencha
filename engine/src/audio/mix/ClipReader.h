@@ -20,6 +20,8 @@ public:
     // The sound at the current place, which then moves on by `clipFrames`: 1 is every
     // frame of the clip, 0.5 reads between them.
     StereoSample Take(double clipFrames);
+    // Moves on without reading anything.
+    void Skip(double clipFrames);
 
     [[nodiscard]] bool IsAtEnd() const { return !Looping && Place >= static_cast<double>(FrameCount); }
     [[nodiscard]] bool IsMono() const { return Channels == 1; }

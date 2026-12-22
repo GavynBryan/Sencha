@@ -3447,6 +3447,44 @@ middle is 3 dB quieter on each side than it was. No save, scene, wire or cooked 
 
 ## v166
 
+`PlayParams` gains `Pitch` and `Priority`; `AudioService` gains `SetGainAndPan`, `IsHeard` and `kMostSoundsHeard`. Past 64
+sounds the least important play unheard, and a full `StealOldest` bus gives up the oldest of its least important sounds.
+`RepeatedFailureLog` can wait for several quiet periods before it calls an episode over.
+No save, scene, wire or cooked format changes.
+
+## v167
+
+A light carried through a link casts its shadow. `render/LightImageShadow.h`, `render/LightImageCasters.h` and
+`render/LightPassage.h` are new. `SpotShadowRequest` and `SpotShadowViewJob` gain `CarriedThrough`, a `LightPassage`, `ShadowFrameStats` gains `LightImages`, `RenderViewFrame` gains
+`LightImageShadowRequests`, and `LightImageCandidate` gains `Shadow`. `ShadowResidency::Update` takes the images' requests last,
+and `LightImageGrants` is new; `ViewShadowRequests` gains `LightImages` and `FinishFrame`. `CarryLightThroughLink`,
+`LightImageExtraction::Gather` and `LightImageSelection::Select` take what shadows need, by default none.
+`ShadowDepthPass`, `DefaultRenderPipeline` and `RenderStats` gain members, the last two counters.
+`MakeVulkanOffCentrePerspective` is new. `ShadowAtlasAllocator::Reallocate` is new, and
+`LinkedViewExtractInputs::MaxShadowedLightImages` a member. `LightGpuTypes.h` gains `LightShadowNearPlane`,
+`ShadowFilterTexels` and `SpotShadowFilterReach`, and `GpuLightImage` four accessors, without a change of layout;
+`LightSelection.h` gains `CastsLiveShadows`. `ShadowResidency` names its live spot slots `LiveSpotSlotCount`, and
+`ViewShadowRequests::Merge` takes the cap on shadowed images. The shader header
+`lighting.glsli` changed: it gains the shadow of a light image. No save or wire format changes.
+
+## v168
+
+An orbit camera is righted after a link that tilts world up. `camera/CameraRightingState.h` gains `ViewRighting`, which
+follows one view's rig, either a camera hanging from it (`UpdateHanging`) or a `PlacedView` its own system places
+(`Update`), and takes the righting time from its caller. It tells a system that eases a lean its own way which lean
+at the crossing it is easing and the share left (`EasingFor`, `LeanBeingEased`); `ShareEasedOff` is the share of a
+lean the ease has taken off. Such a system hands back the turn it drew last frame (`PlacedView::TurnDrawnLastFrame`),
+which a second crossing carries. `CameraRightingState` holds one for the active camera with the player's setting, and
+loses `Clear`. No save, scene, wire or cooked format changes.
+
+## v169
+
+Every push constant block fits the 128 bytes Vulkan guarantees. `graphics/vulkan/PushConstantLimit.h` is new and holds
+`kGuaranteedPushConstantBytes`; `BufferlessPass::Setup` and `FullscreenPass::Setup` refuse a block over it.
+`GridPlane` loses `Subdivisions`, which nothing read. No save, scene, wire or cooked format changes.
+
+## v170
+
 **Data types are annotated structs.** `SENCHA_DATA_TYPE(name, version)` on a struct gives it a schema, a compile step and a
 line in the generated registration; `RegisterGeneratedDataTypes` (`app/GeneratedRegistration.h`) is new and a game calls it
 from `OnRegisterDataAssetTypes`. `Game::OnUnregisterDataAssetTypes` is gone: the host takes back out whatever the

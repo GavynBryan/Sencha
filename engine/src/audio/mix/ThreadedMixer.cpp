@@ -10,25 +10,27 @@ ThreadedMixer::ThreadedMixer(std::uint32_t voiceCount)
 {
 }
 
-std::optional<std::uint32_t> ThreadedMixer::Start(VoiceRange among, std::shared_ptr<const AudioClip> clip,
-                                                  bool looping, const VoiceSettings& settings)
+std::optional<std::uint32_t> ThreadedMixer::FindFreeVoice(VoiceRange among) const
 {
-    assert(clip != nullptr && ClipReader::IsPlayable(*clip));
     assert(among.First + among.Count <= Shared.size());
     for (std::uint32_t voice = among.First; voice < among.First + among.Count; ++voice)
-    {
-        if (!IsFree(voice))
-            continue;
-        SharedVoice& shared = Shared[voice];
-        shared.Clip = std::move(clip);
-        shared.Looping = looping;
-        Set(voice, settings);
-        shared.Requested.store(Request::Play, std::memory_order_relaxed);
-        // Hands everything written above to the device.
-        shared.StartCount.fetch_add(1, std::memory_order_release);
-        return voice;
-    }
+        if (IsFree(voice))
+            return voice;
     return std::nullopt;
+}
+
+void ThreadedMixer::Start(std::uint32_t voice, std::shared_ptr<const AudioClip> clip, bool looping,
+                          const VoiceSettings& settings)
+{
+    assert(clip != nullptr && ClipReader::IsPlayable(*clip));
+    assert(IsFree(voice));
+    SharedVoice& shared = Shared[voice];
+    shared.Clip = std::move(clip);
+    shared.Looping = looping;
+    Set(voice, settings);
+    shared.Requested.store(Request::Play, std::memory_order_relaxed);
+    // Hands everything written above to the device.
+    shared.StartCount.fetch_add(1, std::memory_order_release);
 }
 
 void ThreadedMixer::Set(std::uint32_t voice, const VoiceSettings& settings)

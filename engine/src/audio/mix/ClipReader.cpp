@@ -26,10 +26,15 @@ StereoSample ClipReader::Take(double clipFrames)
     sample.Left = Between(frame, fraction, 0);
     sample.Right = IsMono() ? sample.Left : Between(frame, fraction, 1);
 
+    Skip(clipFrames);
+    return sample;
+}
+
+void ClipReader::Skip(double clipFrames)
+{
     Place += clipFrames;
     if (Looping && Place >= static_cast<double>(FrameCount))
         Place = std::fmod(Place, static_cast<double>(FrameCount));
-    return sample;
 }
 
 // A loop's neighbours wrap round, so its seam is as smooth as its middle.

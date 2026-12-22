@@ -63,42 +63,55 @@ ShadowAtlasAllocation ShadowAtlasAllocator::Allocate(std::uint32_t size)
         return {};
 
     const std::uint32_t level = LevelForSize(size);
-    const std::uint32_t grid = 1u << level;
-    std::vector<NodeState>& nodes = Levels[level];
-
-    for (std::uint32_t morton = 0; morton < nodes.size(); ++morton)
+    const std::uint32_t nodeCount = 1u << (2 * level);
+    for (std::uint32_t morton = 0; morton < nodeCount; ++morton)
     {
         const std::uint32_t gridX = CompactEvenBits(morton);
         const std::uint32_t gridY = CompactEvenBits(morton >> 1);
-        const std::uint32_t index = gridY * grid + gridX;
-        if (nodes[index] != NodeState::Empty)
-            continue;
-        if (!AncestorsAllowAllocation(level, gridX, gridY))
-            continue;
-
-        nodes[index] = NodeState::Allocated;
-        std::uint32_t x = gridX;
-        std::uint32_t y = gridY;
-        for (std::uint32_t ancestor = level; ancestor > 0;)
-        {
-            --ancestor;
-            x >>= 1;
-            y >>= 1;
-            const std::uint32_t ancestorGrid = 1u << ancestor;
-            NodeState& state = Levels[ancestor][y * ancestorGrid + x];
-            if (state == NodeState::Empty)
-                state = NodeState::Split;
-        }
-
-        ++LiveAllocations;
-        LiveTexels += size * size;
-        return ShadowAtlasAllocation{
-            .X = gridX * size,
-            .Y = gridY * size,
-            .Size = size,
-        };
+        if (IsFree(level, gridX, gridY))
+            return Occupy(level, gridX, gridY);
     }
     return {};
+}
+
+bool ShadowAtlasAllocator::Reallocate(const ShadowAtlasAllocation& allocation)
+{
+    if (!IsValidTileSize(allocation.Size))
+        return false;
+    const std::uint32_t level = LevelForSize(allocation.Size);
+    const std::uint32_t gridX = allocation.X / allocation.Size;
+    const std::uint32_t gridY = allocation.Y / allocation.Size;
+    if (!IsFree(level, gridX, gridY))
+        return false;
+    (void)Occupy(level, gridX, gridY);
+    return true;
+}
+
+bool ShadowAtlasAllocator::IsFree(std::uint32_t level, std::uint32_t gridX, std::uint32_t gridY) const
+{
+    return Levels[level][gridY * (1u << level) + gridX] == NodeState::Empty
+        && AncestorsAllowAllocation(level, gridX, gridY);
+}
+
+ShadowAtlasAllocation ShadowAtlasAllocator::Occupy(std::uint32_t level, std::uint32_t gridX, std::uint32_t gridY)
+{
+    Levels[level][gridY * (1u << level) + gridX] = NodeState::Allocated;
+    std::uint32_t x = gridX;
+    std::uint32_t y = gridY;
+    for (std::uint32_t ancestor = level; ancestor > 0;)
+    {
+        --ancestor;
+        x >>= 1;
+        y >>= 1;
+        NodeState& state = Levels[ancestor][y * (1u << ancestor) + x];
+        if (state == NodeState::Empty)
+            state = NodeState::Split;
+    }
+
+    const std::uint32_t size = kSpotShadowAtlasExtent >> level;
+    ++LiveAllocations;
+    LiveTexels += size * size;
+    return ShadowAtlasAllocation{ .X = gridX * size, .Y = gridY * size, .Size = size };
 }
 
 void ShadowAtlasAllocator::Free(const ShadowAtlasAllocation& allocation)

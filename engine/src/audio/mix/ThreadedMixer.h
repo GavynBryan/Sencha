@@ -27,10 +27,12 @@ public:
 
     // The owner's side.
 
-    // Plays the clip on a free voice of the range and keeps the clip alive; nullopt when
-    // none is free. The caller gives every voice back with Stop, even one that has ended.
-    [[nodiscard]] std::optional<std::uint32_t> Start(VoiceRange among, std::shared_ptr<const AudioClip> clip,
-                                                     bool looping, const VoiceSettings& settings);
+    // One found free stays free until it is started.
+    [[nodiscard]] std::optional<std::uint32_t> FindFreeVoice(VoiceRange among) const;
+    // Plays the clip on a free voice and keeps the clip alive. The caller gives every voice
+    // back with Stop, even one that has ended.
+    void Start(std::uint32_t voice, std::shared_ptr<const AudioClip> clip, bool looping,
+               const VoiceSettings& settings);
     void Set(std::uint32_t voice, const VoiceSettings& settings);
     void SetPaused(std::uint32_t voice, bool paused);
     void Stop(std::uint32_t voice);

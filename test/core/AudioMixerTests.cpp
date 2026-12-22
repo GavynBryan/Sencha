@@ -329,3 +329,62 @@ TEST(AudioMixer, HowTheDeviceCutsTheStreamUpChangesNothing)
     };
     EXPECT_EQ(renderIn(4800), renderIn(32));
 }
+
+TEST(AudioMixer, ASilentVoiceComesBackWhereItWouldHaveBeen)
+{
+    AudioClip climbing{ .Samples = {}, .SampleRate = 44100, .ChannelCount = 1 };
+    for (int frame = 0; frame < 5000; ++frame)
+        climbing.Samples.push_back(static_cast<std::int16_t>(frame * 6));
+
+    // The silent stretch is longer than the clip, so a loop wraps while nobody hears it.
+    const auto lastSample = [&](float gainAtStart, float gainInTheMiddle) {
+        AudioMixer mixer(1);
+        EXPECT_TRUE(mixer.Start(0, climbing, true, { .Gain = gainAtStart, .Pan = -1.0f, .Pitch = 1.1f }));
+        (void)RenderFrames(mixer, 2000);
+        mixer.Set(0, { .Gain = gainInTheMiddle, .Pan = -1.0f, .Pitch = 1.1f });
+        const std::vector<float> middle = RenderFrames(mixer, 8000);
+        EXPECT_EQ(middle[middle.size() - 2] == 0.0f, gainInTheMiddle == 0.0f);
+        mixer.Set(0, { .Pan = -1.0f, .Pitch = 1.1f });
+        const std::vector<float> after = RenderFrames(mixer, 2000);
+        return after[after.size() - 2];
+    };
+    const float alwaysHeard = lastSample(1.0f, 1.0f);
+    EXPECT_NEAR(lastSample(1.0f, 0.0f), alwaysHeard, 1e-3f) << "silenced for a while";
+    EXPECT_NEAR(lastSample(0.0f, 0.0f), alwaysHeard, 1e-3f) << "silent from the start";
+}
+
+TEST(AudioMixer, AVoicePausedWhileSilentKeepsItsPlace)
+{
+    AudioClip climbing{ .Samples = {}, .SampleRate = kRate, .ChannelCount = 1 };
+    for (int frame = 0; frame < 20000; ++frame)
+        climbing.Samples.push_back(static_cast<std::int16_t>(frame));
+
+    const auto lastSample = [&](std::size_t framesPaused) {
+        AudioMixer mixer(1);
+        EXPECT_TRUE(mixer.Start(0, climbing, false, { .Gain = 0.0f, .Pan = -1.0f }));
+        (void)RenderFrames(mixer, 2000);
+        mixer.SetPaused(0, true);
+        (void)RenderFrames(mixer, framesPaused);
+        mixer.SetPaused(0, false);
+        mixer.Set(0, { .Pan = -1.0f });
+        const std::vector<float> after = RenderFrames(mixer, 2000);
+        return after[after.size() - 2];
+    };
+    EXPECT_NEAR(lastSample(8000), lastSample(1), 1e-4f);
+}
+
+TEST(AudioMixer, ASilentVoiceStillEndsStopsAndPausesOnTime)
+{
+    AudioMixer mixer(3);
+    const AudioClip clip = Constant(1000, 0.5f);
+    for (std::uint32_t voice = 0; voice < 3; ++voice)
+        ASSERT_TRUE(mixer.Start(voice, clip, false, { .Gain = 0.0f }));
+    mixer.Stop(1);
+    mixer.SetPaused(2, true);
+    (void)RenderFrames(mixer, 999);
+    EXPECT_TRUE(mixer.IsSounding(0));
+    EXPECT_FALSE(mixer.IsSounding(1));
+    (void)RenderFrames(mixer, 1);
+    EXPECT_FALSE(mixer.IsSounding(0)) << "it ends when it would have ended aloud";
+    EXPECT_TRUE(mixer.IsSounding(2)) << "a paused sound waits";
+}

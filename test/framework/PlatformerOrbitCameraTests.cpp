@@ -17,6 +17,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <vector>
 
 using namespace linked_zones;
@@ -28,6 +29,12 @@ namespace
     constexpr float kHalf = std::numbers::pi_v<float>;
 
     bool Near(const Vec3d& a, const Vec3d& b, float tolerance = 1e-3f) { return (a - b).Magnitude() < tolerance; }
+
+    Transform3f CameraOnUprightBoom(const Vec3d& pivot, const AimAngles& aim, float distance,
+                                    std::span<const ResolvedLink> links)
+    {
+        return BoomCameraPose(OrbitBoom(pivot, aim), distance, links, pivot);
+    }
 
     // A link whose room end faces +Z at the origin and whose hall end faces -X at
     // x = 40, `hallYaw` degrees about up from facing -Z.
@@ -67,8 +74,8 @@ TEST(PlatformerOrbitCamera, ABoomWhollyInFrontOfAnApertureIsTheOrdinaryOrbit)
 {
     const std::vector<ResolvedLink> links = Door();
     const Vec3d pivot(0.0f, 1.0f, 10.0f);
-    const Transform3f linked = OrbitCameraPose(pivot, { kHalf, 0.0f }, 6.0f, links);
-    const Transform3f plain = OrbitCameraPose(pivot, { kHalf, 0.0f }, 6.0f, {});
+    const Transform3f linked = CameraOnUprightBoom(pivot, { kHalf, 0.0f }, 6.0f, links);
+    const Transform3f plain = CameraOnUprightBoom(pivot, { kHalf, 0.0f }, 6.0f, {});
     EXPECT_TRUE(Near(linked.Position, plain.Position));
     EXPECT_TRUE(Near(linked.Position, Vec3d(0.0f, 1.0f, 4.0f))) << "the camera behind the pivot, short of the plane";
     EXPECT_TRUE(linked.Rotation.NearlyEquals(plain.Rotation, 1e-5f));
@@ -79,10 +86,10 @@ TEST(PlatformerOrbitCamera, ABoomReachingBackThroughAnApertureStandsTheCameraOnI
     const std::vector<ResolvedLink> links = Door();
     // 2 m in front of the room's aperture, whose front is +Z.
     const Vec3d pivot(0.0f, 1.0f, 2.0f);
-    const Transform3f away = OrbitCameraPose(pivot, { 0.0f, 0.0f }, 6.0f, links);
+    const Transform3f away = CameraOnUprightBoom(pivot, { 0.0f, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(away.Position, Vec3d(0.0f, 1.0f, 8.0f))) << "a boom pointing away from the plane never crosses it";
     // Turned about, the boom runs back along -Z: into the room's aperture at 2 m, out of the hall's for 4.
-    const Transform3f facingIn = OrbitCameraPose(pivot, { kHalf, 0.0f }, 6.0f, links);
+    const Transform3f facingIn = CameraOnUprightBoom(pivot, { kHalf, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(facingIn.Position, Vec3d(36.0f, 1.0f, 0.0f)));
     const Vec3d looking = facingIn.Rotation.RotateVector(Vec3d::Forward());
     EXPECT_TRUE(Near(looking, Vec3d(1.0f, 0.0f, 0.0f))) << "looking back through the hall's aperture at the pivot";
@@ -92,7 +99,7 @@ TEST(PlatformerOrbitCamera, AOneWayLinkStillCarriesTheBoomBothWays)
 {
     std::vector<ResolvedLink> links = Door();
     links[0].Directions = DockDirectionBToA;
-    const Transform3f pose = OrbitCameraPose(Vec3d(0.0f, 1.0f, 2.0f), { kHalf, 0.0f }, 6.0f, links);
+    const Transform3f pose = CameraOnUprightBoom(Vec3d(0.0f, 1.0f, 2.0f), { kHalf, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(pose.Position, Vec3d(36.0f, 1.0f, 0.0f))) << "a camera is not a traveller";
 }
 
@@ -114,7 +121,7 @@ TEST(PlatformerOrbitCamera, APawnCrossingWithTheStickHeldKeepsRunningTheWayItRan
     const Vec3d before = wish();
     ASSERT_TRUE(Near(before, Vec3d(0.0f, 0.0f, -1.0f)));
     const Vec3d crossedAt(0.0f, 1.0f, -0.2f);
-    const Transform3f cameraBefore = OrbitCameraPose(Vec3d(0.0f, 1.0f, 0.3f), { orbit.Yaw, 0.0f }, 6.0f, links);
+    const Transform3f cameraBefore = CameraOnUprightBoom(Vec3d(0.0f, 1.0f, 0.3f), { orbit.Yaw, 0.0f }, 6.0f, links);
 
     body.Relocate(door.AToB);
     FollowRelocations(orbit, body.Entities, body.Entity);
@@ -124,7 +131,7 @@ TEST(PlatformerOrbitCamera, APawnCrossingWithTheStickHeldKeepsRunningTheWayItRan
 
     // Drawn across: the boom reaches back through the hall's aperture to where the camera was.
     const Vec3d pivotAfter = door.AToB.TransformPoint(crossedAt);
-    const Transform3f cameraAfter = OrbitCameraPose(pivotAfter, { orbit.Yaw, 0.0f }, 6.0f, links);
+    const Transform3f cameraAfter = CameraOnUprightBoom(pivotAfter, { orbit.Yaw, 0.0f }, 6.0f, links);
     EXPECT_TRUE(Near(cameraAfter.Position, cameraBefore.Position + Vec3d(0.0f, 0.0f, -0.5f)))
         << "it moved with the pawn and did not jump to the hall";
     EXPECT_TRUE(Near(cameraAfter.Rotation.RotateVector(Vec3d::Forward()),

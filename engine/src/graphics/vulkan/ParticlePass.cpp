@@ -5,6 +5,7 @@
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/RenderFrameHealth.h>
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
@@ -23,6 +24,7 @@
 static_assert(offsetof(ParticlePushConstants, CameraRight) == 0);
 static_assert(offsetof(ParticlePushConstants, CameraUp) == 16);
 static_assert(sizeof(ParticlePushConstants) == 32);
+static_assert(sizeof(ParticlePushConstants) <= kGuaranteedPushConstantBytes);
 static_assert(offsetof(ParticleRenderInstance, HalfSize) == 12);
 static_assert(offsetof(ParticleRenderInstance, Color) == 16);
 static_assert(offsetof(ParticleRenderInstance, EmissiveShape) == 20);
