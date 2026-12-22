@@ -62,7 +62,8 @@ SupportState
     Vec3d SurfaceVelocity = Vec3d::Zero();
 
     // How fast the character came to this ground, in metres per second along its normal and in the
-    // character's own time. Kept while it stays on stable ground, and zero off it.
+    // character's own time. Kept while it stays on stable ground, and zero off it or once a correction
+    // puts it back on ground it was already on.
     SENCHA_FIELD("arrival_speed")
     SENCHA_LOCAL_ONLY
     float ArrivalSpeed = 0.0f;

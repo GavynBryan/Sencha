@@ -3,6 +3,9 @@
 #include <app/GameContexts.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <time/ActorTimeSystem.h>
+
+#include <utility>
 
 bool Stepped(const StrideCycle& stride)
 {
@@ -46,7 +49,7 @@ void FootfallSystem::StepImpl(World& world, const StoragePartitionSet* partition
         world.AddResource<FootfallLog>();
     std::vector<Footfall>& rows = world.GetResource<FootfallLog>().Rows;
     rows.clear();
-    const auto visit = [&rows, tickSeconds](auto& view)
+    const auto visit = [&world = std::as_const(world), &rows, tickSeconds](auto& view)
     {
         const auto authored = view.template Read<Footfalls>();
         auto states = view.template Write<FootfallState>();
@@ -55,7 +58,8 @@ void FootfallSystem::StepImpl(World& world, const StoragePartitionSet* partition
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
             const float offGround = states[i].SecondsOffGround;
-            states[i].SecondsOffGround = supports[i].Kind == SupportKind::Stable ? 0.0f : offGround + tickSeconds;
+            const float ownSeconds = tickSeconds * static_cast<float>(ActorScaleNow(world, view.Entity(i)));
+            states[i].SecondsOffGround = supports[i].Kind == SupportKind::Stable ? 0.0f : offGround + ownSeconds;
             if (std::optional<Footfall> footfall = FootfallOf(authored[i], offGround, supports[i], strides[i]))
             {
                 footfall->Entity = view.Entity(i);

@@ -12,6 +12,7 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <movement/FootfallSystem.h>
+#include <time/ActorTime.h>
 
 #include <memory>
 #include <string>
@@ -56,9 +57,11 @@ struct Walker
         Entities.RegisterComponent<FootfallState>();
         Entities.RegisterComponent<Footfalls>();
         Entities.RegisterComponent<SupportState>();
+        Entities.RegisterComponent<ActorTime>();
         Character = Entities.CreateEntity();
         Entities.AddComponent(Character, authored);
         Entities.AddComponent(Character, SupportState{});
+        Entities.AddComponent(Character, ActorTime{});
     }
 
     const std::vector<Footfall>& Tick(const SupportState& support, StrideCycle stride = {})
@@ -137,6 +140,16 @@ TEST(Footfall, NeitherAppearingOnTheGroundNorABumpIsALanding)
     EXPECT_TRUE(walker.Tick(ArrivedAt(5.0f)).empty()) << "it ran over a bump";
 }
 
+TEST(Footfall, ASlowedCharacterIsOffTheGroundInItsOwnTime)
+{
+    Walker walker;
+    walker.Entities.TryGet<ActorTime>(walker.Character)->ScaleQ16 = kActorTimeOne / 10;
+    walker.Fall(20);
+    EXPECT_TRUE(walker.Tick(ArrivedAt(5.0f)).empty()) << "twenty ticks are two of its own";
+    walker.Fall(80);
+    EXPECT_EQ(walker.Tick(ArrivedAt(5.0f)).size(), 1u);
+}
+
 TEST(Footfall, AddingTheComponentBringsWhatCountsItsSteps)
 {
     Walker walker;
@@ -196,8 +209,8 @@ TEST(FootfallCueSystem, PresentsAStepWithTheRowOfWhatItIsOn)
     std::vector<AssetRef> dependencies;
     std::vector<std::string> errors;
     ASSERT_TRUE(CompileCuePresentation(*JsonParse(R"({ "cues": [ { "key": "step", "cue": "cue.step", "by_surface": [
-        { "surface": "Surface.Metal", "once": [ { "verb": "test.say", "arguments": { "name": "clang" } } ] },
-        { "once": [ { "verb": "test.say", "arguments": { "name": "tap" } } ] } ] } ] })"),
+        { "surface": "Surface.Metal", "once": [ { "verb": "test.say", "arguments": { "name": { "const": "clang" } } } ] },
+        { "once": [ { "verb": "test.say", "arguments": { "name": { "const": "tap" } } } ] } ] } ] })"),
                                        declaration, dependencies, errors))
         << errors.front();
     world.AddResource<CuePresentationLibrary>().Declare("asset://step.sdata", declaration, world, errors);

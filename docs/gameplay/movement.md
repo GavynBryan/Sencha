@@ -323,11 +323,12 @@ such as damage or a noise enemies hear. It is cleared and filled at the end of e
   ground's normal, as the sweep that met the ground was asked to move. A lift falling as fast as the character is met at no
   speed, so it is not landed on. A step on the same tick is not noted.
 
-Both speeds are in the character's own time, so a slowed character lands as hard as it would have and steps as hard, less
+The tenth of a second and both speeds are in the character's own time, so a slowed character lands as hard as it would have and steps as hard, less
 often.
 
 The ticks a client replays after a correction do not run the system, so a replay notes nothing twice. A landing the replay
-finds first is noted on the next live tick. One the replay moves less than a tenth of a second later is not noted again; one
+finds first is noted on the next live tick, unless the correction itself already had the character on the ground, which is not
+noted. One the replay moves less than a tenth of a second later is not noted again; one
 moved further is. `FootfallCueSystem`
 (`app/`) presents the log's rows where a window presents
 ([footsteps-and-impacts.md](../audio/footsteps-and-impacts.md)).

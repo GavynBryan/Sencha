@@ -35,7 +35,7 @@ struct Heard
 
 std::string Say(std::string_view name)
 {
-    return std::format(R"([ {{ "verb": "test.say", "arguments": {{ "name": "{}" }} }} ])", name);
+    return std::format(R"([ {{ "verb": "test.say", "arguments": {{ "name": {{ "const": "{}" }} }} }} ])", name);
 }
 
 std::string Cue(std::string_view members)

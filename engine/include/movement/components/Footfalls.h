@@ -32,7 +32,7 @@ Footfalls
 
     SENCHA_FIELD("least_land_speed")
     SENCHA_OPTIONAL
-    SENCHA_TOOLTIP("Metres per second into the ground below which coming down is no landing. Neither is less than a tenth of a second off the ground.")
+    SENCHA_TOOLTIP("Metres per second into the ground below which coming down is no landing. Nor is coming down after less than a tenth of a second off the ground.")
     float LeastLandSpeed = 2.0f;
 
     SENCHA_FIELD("full_land_speed")
@@ -56,7 +56,7 @@ static_assert(std::is_trivially_copyable_v<Footfalls>);
 // Kept by FootfallSystem.
 struct SENCHA_COMPONENT("sencha.footfall_state") FootfallState
 {
-    float SecondsOffGround = 0.0f;
+    float SecondsOffGround = 0.0f; // in the character's own time
 };
 
 #if !defined(SENCHA_CODEGEN)

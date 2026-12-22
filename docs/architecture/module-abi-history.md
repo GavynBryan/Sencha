@@ -3586,4 +3586,5 @@ The cooked `.smap` is version 4: recook levels. No save or wire format changes.
 `Footfalls` and `FootfallState` (`movement/components/Footfalls.h`) are in `MovementComponents`, with `FootfallSystem` and the
 World resource `FootfallLog`. `CueOccurrence` gains `SurfaceKind`, `CuePresentationEntry` and
 `CuePresentationLibrary::Presentation` gain `BySurface`, and `CuePresenter` takes the World and, if there is one, the
-`PhysicsWorld`. `AbilityPresentationSystem` gains `SetPhysics`. No save, wire or cooked format changes.
+`PhysicsWorld`. `AbilityPresentationSystem` gains `SetPhysics`. What `SupportState` sends is unchanged, but its size is part of
+the replication hash, so builds before and after this refuse each other. No save or cooked format changes.

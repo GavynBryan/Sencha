@@ -267,8 +267,8 @@ TEST_F(AbilityPresentation, AnImpactIsPresentedByWhatItStruck)
     (void)physics.AddBody(plate);
     Presenter->SetPhysics(&physics);
     EXPECT_TRUE(Present(R"({ "cues": [ { "key": "k_impact", "cue": "cue.impact", "by_surface": [
-        { "surface": "Surface.Metal", "once": [ { "verb": "test.show", "arguments": { "count": 7 } } ] },
-        { "once": [ { "verb": "test.show", "arguments": { "count": 8 } } ] } ] } ] })",
+        { "surface": "Surface.Metal", "once": [ { "verb": "test.show", "arguments": { "count": { "const": 7 } } } ] },
+        { "once": [ { "verb": "test.show", "arguments": { "count": { "const": 8 } } } ] } ] } ] })",
                         "asset://cues/impact.sdata")
                     .empty());
     Step();
