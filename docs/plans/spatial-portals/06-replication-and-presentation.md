@@ -399,7 +399,7 @@ departures from the text above:
 - The orbit's yaw is turned where it is read: at the head of the steering
   tick, and in the camera's frame, each from the body's `RelocationTurns` when
   it carries them, else from `FrameRelocations`. The boom is drawn in the yaw
-  of the serial the body is drawn after (`DrawnOrbitYaw`).
+  of the serial the body is drawn after (`DrawnOrbitAim`).
 - `NavAgentRequest`'s relocation rule gives the order again but no longer maps
   a point order's point: in one world, a point names a place that did not move,
   and mapping it put a same-zone link's destination off the mesh. Level carry,
