@@ -1,9 +1,11 @@
 #pragma once
 
 #include "AudioMixer.h"
+#include "SampleRing.h"
 
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <vector>
@@ -31,14 +33,16 @@ public:
     // Plays the clips on a free voice and keeps them alive. The caller gives every voice
     // back with Stop, even one that has ended.
     void Start(std::uint32_t voice, SharedSoundClips clips, const VoiceSettings& settings);
+    // The same for a sound still being decoded, which the caller goes on writing.
+    void Start(std::uint32_t voice, std::shared_ptr<SampleRing> stream, const VoiceSettings& settings);
     void Set(std::uint32_t voice, const VoiceSettings& settings);
     void SetPaused(std::uint32_t voice, bool paused);
     // Goes to the end clip in the next block, or fades out when there is none.
     void LetGo(std::uint32_t voice);
     void Stop(std::uint32_t voice);
     [[nodiscard]] bool HasEnded(std::uint32_t voice) const;
-    // Drops the clips of voices that were given back and have finished fading.
-    void ReleaseFinishedClips();
+    // Drops what voices were playing that were given back and have finished fading.
+    void ReleaseFinished();
 
     // The device's side.
 
@@ -52,11 +56,12 @@ private:
         Stop,
     };
 
-    // Clips is plain because only one side has it at a time: the owner until it advances
-    // StartCount, the device until it sets LastEnded to match.
+    // Clips and Stream are plain because only one side has them at a time: the owner until it
+    // advances StartCount, the device until it sets LastEnded to match. A stream wins over clips.
     struct SharedVoice
     {
         SharedSoundClips Clips;
+        std::shared_ptr<SampleRing> Stream;
         std::atomic<std::uint32_t> StartCount{ 0 };
         std::atomic<std::uint32_t> LastEnded{ 0 }; // the StartCount of the last sound to end
 
@@ -70,7 +75,9 @@ private:
 
     [[nodiscard]] bool IsFree(std::uint32_t voice) const;
     [[nodiscard]] static VoiceSettings SettingsOf(const SharedVoice& shared);
+    void HandOver(std::uint32_t voice, const VoiceSettings& settings);
     void FollowOwner(std::uint32_t voice);
+    void Begin(std::uint32_t voice);
 
     std::vector<SharedVoice> Shared;
 

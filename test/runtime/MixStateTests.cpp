@@ -5,7 +5,7 @@
 #include <app/GameContexts.h>
 #include <audio/AudioSystem.h>
 #include <audio/AudioVerbs.h>
-#include <audio/MixStateHolds.h>
+#include <presentation/DataAssetHolds.h>
 #include <ecs/StoragePartitionSet.h>
 #include <render/PresentationLifetimeSystem.h>
 #include <runtime/RuntimeFrameLoop.h>
@@ -253,7 +253,7 @@ TEST(AudioVerbs, AMixIsRefusedWhereNothingCanBeHeard)
     VerbInvocation held;
     held.Owner.Entity = scene.Entities.CreateEntity();
     EXPECT_EQ(audio.HoldMix(held, { &state }), VerbAdmission::Unavailable);
-    std::vector<DataAssetHandle> states;
-    AppendHeldMixStates(scene.Entities, states);
-    EXPECT_TRUE(states.empty()) << "a server would never sweep it";
+    ForEachDataAssetHeld<MixState>(scene.Entities, [](DataAssetHandle, const std::vector<DataAssetHold>&) {
+        ADD_FAILURE() << "a server would never sweep it";
+    });
 }

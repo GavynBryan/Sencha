@@ -5,13 +5,16 @@
 #include <audio/AudioSourceComponent.h>
 #include <audio/AudioSourceRuntime.h>
 #include <audio/MixFader.h>
-#include <audio/MixStateHolds.h>
+#include <audio/MixState.h>
+#include <audio/MusicSourceComponent.h>
 #include <audio/SoundPlayer.h>
 #include <camera/PresentedFrame.h>
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <presentation/DataAssetHolds.h>
 
+#include <algorithm>
 #include <unordered_set>
 #include <utility>
 
@@ -71,6 +74,8 @@ void AudioSystem::Update(
     }
     if (runtime != nullptr && runtime->Mix != nullptr)
         FadeMix(*runtime->Mix, sounds, world, wallSeconds);
+    if (runtime != nullptr && runtime->Music != nullptr)
+        PlayMusic(*runtime->Music, world, partitions, wallSeconds);
     audio->Tick();
     if (sounds == nullptr)
         return;
@@ -97,10 +102,29 @@ void AudioSystem::Update(
 void AudioSystem::FadeMix(MixFader& mix, const SoundPlayer* sounds, const World& world, double wallSeconds)
 {
     HeldMixStates.clear();
-    AppendHeldMixStates(world, HeldMixStates);
+    ForEachDataAssetHeld<MixState>(world, [&](DataAssetHandle state, const std::vector<DataAssetHold>&) {
+        HeldMixStates.push_back(state);
+    });
     if (sounds != nullptr)
         sounds->AppendMixStates(HeldMixStates);
     mix.Update(HeldMixStates, wallSeconds);
+}
+
+void AudioSystem::PlayMusic(MusicPlayer& music, World& world, const StoragePartitionSet& partitions, double wallSeconds)
+{
+    WantedMusic.clear();
+    ForEachDataAssetHeld<MusicTrack>(world, [&](DataAssetHandle track, const std::vector<DataAssetHold>& holds) {
+        WantedMusic.push_back({ .Track = track, .Priority = std::ranges::max(holds, {}, &DataAssetHold::Order).Order });
+    });
+    if (world.IsRegistered<MusicSourceComponent>())
+    {
+        Query<Read<MusicSourceComponent>> query(world);
+        query.ForEachChunkIn(partitions, [&](auto& view) {
+            for (const MusicSourceComponent& source : view.template Read<MusicSourceComponent>())
+                WantedMusic.push_back({ .Track = source.Track, .Priority = source.Priority });
+        });
+    }
+    music.Update(WantedMusic, wallSeconds);
 }
 
 void AudioSystem::SilenceDormant(SoundPlayer& sounds, const StoragePartitionSet& partitions)

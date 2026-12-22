@@ -39,6 +39,8 @@ enum class AssetType : uint16_t
     // A zone's cooked navigation (.snav), located by the cooked-scene path
     // convention like probe volumes.
     Navigation = 16,
+    // A recording decoded as it plays, where Audio is samples (docs/audio/music.md).
+    CompressedAudio = 17,
     // One past the last real kind, so a range check over the enum cannot go
     // stale the next time one is added. Never serialized, never a valid tag.
     Count,
@@ -85,6 +87,7 @@ inline std::string_view AssetTypeToString(AssetType type)
     case AssetType::UiPackage: return "UiPackage";
     case AssetType::Font: return "Font";
     case AssetType::Navigation: return "Navigation";
+    case AssetType::CompressedAudio: return "CompressedAudio";
     case AssetType::Unknown:
     case AssetType::Count:    break;
     }
@@ -109,6 +112,7 @@ inline bool AssetTypeFromString(std::string_view name, AssetType& out)
     if (name == "UiPackage") { out = AssetType::UiPackage; return true; }
     if (name == "Font") { out = AssetType::Font; return true; }
     if (name == "Navigation") { out = AssetType::Navigation; return true; }
+    if (name == "CompressedAudio") { out = AssetType::CompressedAudio; return true; }
     return false;
 }
 

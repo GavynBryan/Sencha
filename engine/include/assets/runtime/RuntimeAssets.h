@@ -4,6 +4,7 @@
 #include <anim/SkeletonCache.h>
 #include <assets/animation/AnimationClipAssetLoader.h>
 #include <assets/audio_clip/AudioClipAssetLoader.h>
+#include <assets/audio_clip/CompressedClipAssetLoader.h>
 #include <assets/data/DataAssetCache.h>
 #include <assets/font/FontFaceAssetLoader.h>
 #include <assets/font/FontFaceCache.h>
@@ -21,6 +22,7 @@
 #include <assets/ui/UiPackageCache.h>
 #include <assets/texture/TextureCache.h>
 #include <audio/AudioClipCache.h>
+#include <audio/CompressedClipCache.h>
 #include <spatial/candidates/CandidateCatalogs.h>
 #include <core/assets/AssetReferenceStore.h>
 #include <core/assets/AssetRegistry.h>
@@ -87,6 +89,8 @@ struct RuntimeAssets
     std::unique_ptr<SkinnedMeshReferenceStore> SkinnedMeshReferences;
     AnimationClipCache AnimationClips;
     std::unique_ptr<AudioClipCache> AudioClips;
+    // There exactly when AudioClips is.
+    std::unique_ptr<CompressedClipCache> CompressedClips;
     // Parsed cooked scenes, plain CPU data: resident in every composition,
     // windowed and headless alike -- a dedicated host spawns scenes too.
     SceneCache Scenes;
@@ -119,6 +123,7 @@ private:
     TextureAssetLoader TextureLoader;
     MaterialAssetLoader MaterialLoader;
     AudioClipAssetLoader AudioClipLoader;
+    CompressedClipAssetLoader CompressedClipLoader;
     SkeletonAssetLoader SkeletonLoader;
     AnimationClipAssetLoader AnimationClipLoader;
     SkinnedMeshAssetLoader SkinnedMeshLoader;

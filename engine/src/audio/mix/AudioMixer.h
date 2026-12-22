@@ -5,11 +5,13 @@
 #include "LowPassFilter.h"
 #include "PeakLimiter.h"
 #include "StereoSample.h"
+#include "StreamReader.h"
 
 #include <audio/LowPass.h>
 
 #include <cstdint>
 #include <span>
+#include <variant>
 #include <vector>
 
 struct VoiceSettings
@@ -22,7 +24,7 @@ struct VoiceSettings
 
 // Turns the sounds in its voices into one stereo stream. Knows nothing of devices,
 // files, buses or entities, takes no lock, and allocates only when constructed.
-// The caller chooses the voice and keeps its clips alive until IsSounding is false.
+// The caller chooses the voice and keeps what it plays alive until IsSounding is false.
 // Docs: docs/audio/mixer.md.
 class AudioMixer
 {
@@ -33,6 +35,8 @@ public:
 
     // False when the voice is still sounding or the clips cannot be played.
     [[nodiscard]] bool Start(std::uint32_t voice, const SoundClips& clips, const VoiceSettings& settings);
+    // False when the voice is still sounding. Mono or stereo.
+    [[nodiscard]] bool Start(std::uint32_t voice, SampleRing& stream, const VoiceSettings& settings);
     // Gain, pan and filter glide to their new values; pitch changes at once.
     // At pitch 0 a sound stands still, silent.
     void Set(std::uint32_t voice, const VoiceSettings& settings);
@@ -60,7 +64,7 @@ private:
     struct Voice
     {
         VoicePhase Phase = VoicePhase::Free;
-        ClipReader Clip;
+        std::variant<ClipReader, StreamReader> Source;
         const AudioClip* EndClip = nullptr;
         bool WasLetGo = false;
         // What LetGo left behind, heard until the end clip has faded in over it.
@@ -78,9 +82,10 @@ private:
         LowPassFilter FilterRight;
     };
 
+    static void Begin(Voice& voice, std::variant<ClipReader, StreamReader> source, const VoiceSettings& settings);
     static void ApplySettings(Voice& voice, const VoiceSettings& requested, std::uint32_t glideFrames);
     static void MixVoice(Voice& voice, std::span<float> stereo);
-    static StereoSample ReadClips(Voice& voice);
+    static StereoSample ReadSource(Voice& voice);
     static StereoSample ReadFiltered(Voice& voice);
     // Keeps a voice nobody can hear in time with the rest, at no cost per frame.
     static void PassSilently(Voice& voice, std::size_t frames);

@@ -13,6 +13,8 @@
 #include <string_view>
 #include <vector>
 
+class SampleRing;
+
 // A bus the player may turn down, as the options page shows it.
 struct BusSlider
 {
@@ -71,6 +73,10 @@ public:
     // sounds are still fading, or a clip or the bus is no good. `clipId` is for the log.
     [[nodiscard]] VoiceId Play(AudioClipKey clipId, std::shared_ptr<const AudioClip> clip,
                                const PlayParams& params = {});
+
+    // The same for a sound that is still being decoded, whose start, end and looping are whatever
+    // is written. It waits, silent, when it runs dry, and ends once all that was written is heard.
+    [[nodiscard]] VoiceId PlayStream(std::shared_ptr<SampleRing> stream, const PlayParams& params = {});
 
     // The id is spent at once; what is heard fades over a few milliseconds. No-op for an
     // id that is not playing.

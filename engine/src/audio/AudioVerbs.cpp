@@ -2,9 +2,10 @@
 
 #include <audio/AudioSourceRuntime.h>
 #include <audio/MixFader.h>
-#include <audio/MixStateHolds.h>
+#include <audio/MusicPlayer.h>
 #include <core/assets/AssetRef.h>
 #include <ecs/World.h>
+#include <presentation/DataAssetHolds.h>
 
 #include <algorithm>
 #include <utility>
@@ -17,7 +18,8 @@ AudioOperations::AudioOperations(World& world)
 
 AudioOperations::~AudioOperations()
 {
-    ReleaseMixStatesOf(*Entities, WriterId);
+    ReleaseDataAssetsOf<MixState>(*Entities, WriterId);
+    ReleaseDataAssetsOf<MusicTrack>(*Entities, WriterId);
     if (SoundPlayer* sounds = Sounds())
         for (const auto& [owner, voice] : Loops)
             sounds->Stop(voice);
@@ -27,6 +29,12 @@ SoundPlayer* AudioOperations::Sounds() const
 {
     const AudioSourceRuntime* runtime = Entities->TryGetResource<AudioSourceRuntime>();
     return runtime != nullptr ? runtime->Sounds : nullptr;
+}
+
+const AudioSourceRuntime* AudioOperations::Heard() const
+{
+    const AudioSourceRuntime* runtime = Entities->TryGetResource<AudioSourceRuntime>();
+    return runtime != nullptr && runtime->Sounds != nullptr && runtime->Sounds->CanPlay() ? runtime : nullptr;
 }
 
 VoiceId AudioOperations::Start(AuthoredDataRef sound, const SoundStart& start, VerbAdmission& admission)
@@ -78,19 +86,37 @@ VerbAdmission AudioOperations::EndLoop(const VerbInvocation& invocation)
 
 VerbAdmission AudioOperations::HoldMix(const VerbInvocation& invocation, AuthoredDataRef state)
 {
-    const AudioSourceRuntime* runtime = Entities->TryGetResource<AudioSourceRuntime>();
-    if (runtime == nullptr || runtime->Mix == nullptr || runtime->Sounds == nullptr || !runtime->Sounds->CanPlay())
+    const AudioSourceRuntime* runtime = Heard();
+    if (runtime == nullptr || runtime->Mix == nullptr)
         return VerbAdmission::Unavailable;
     const DataAssetHandle found = runtime->Mix->Find(state.Reference->Path);
     if (!found.IsValid())
         return VerbAdmission::Refused;
-    HoldMixState(*Entities, found, { .Writer = WriterId, .Holder = invocation.Owner });
+    HoldDataAsset<MixState>(*Entities, found, { .Writer = WriterId, .Holder = invocation.Owner });
     return VerbAdmission::Accepted;
 }
 
 VerbAdmission AudioOperations::EndMix(const VerbInvocation& invocation)
 {
-    ReleaseMixStatesHeldBy(*Entities, { .Writer = WriterId, .Holder = invocation.Owner });
+    ReleaseDataAssetsHeldBy<MixState>(*Entities, { .Writer = WriterId, .Holder = invocation.Owner });
+    return VerbAdmission::Accepted;
+}
+
+VerbAdmission AudioOperations::HoldMusic(const VerbInvocation& invocation, AuthoredDataRef track, int priority)
+{
+    const AudioSourceRuntime* runtime = Heard();
+    if (runtime == nullptr || runtime->Music == nullptr)
+        return VerbAdmission::Unavailable;
+    const DataAssetHandle found = runtime->Music->Find(track.Reference->Path);
+    if (!found.IsValid())
+        return VerbAdmission::Refused;
+    HoldDataAsset<MusicTrack>(*Entities, found, { .Writer = WriterId, .Holder = invocation.Owner }, priority);
+    return VerbAdmission::Accepted;
+}
+
+VerbAdmission AudioOperations::EndMusic(const VerbInvocation& invocation)
+{
+    ReleaseDataAssetsHeldBy<MusicTrack>(*Entities, { .Writer = WriterId, .Holder = invocation.Owner });
     return VerbAdmission::Accepted;
 }
 

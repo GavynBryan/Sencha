@@ -18,6 +18,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `application.quit` | instant | gameplay / authority_only | — | — | — | Asks the host to exit. The game's exit handler still sees the request. |
 | `audio.loop` | lease | cosmetic / presentation | `sound: data asset (sound.definition)`<br>`target?: entity`<br>`point?: vector3`<br>`gain: float = 1 [0 .. 1]` | — | — | Plays a sound on a loop while held, then its end clip. |
 | `audio.mix` | lease | cosmetic / presentation | `state: data asset (mix.state)` | — | — | Puts a mix state in force while held, then fades it out. |
+| `audio.music` | lease | cosmetic / presentation | `track: data asset (music.track)`<br>`priority: int = 1` | — | — | Wants a track while held. The most important that is wanted plays. |
 | `audio.play` | instant | cosmetic / presentation | `sound: data asset (sound.definition)`<br>`target?: entity`<br>`point?: vector3`<br>`gain: float = 1 [0 .. 1]` | — | — | Plays a sound once. |
 | `camera.fov_scale` | instant | cosmetic / presentation | `scale: float [0.25 .. 4]`<br>`attack: float = 0 [0 ..] (s)`<br>`hold: float = 0 [0 ..] (s)`<br>`release: float = 0 [0 ..] (s)`<br>`subject?: entity` | — | — | Narrows or widens the view for a moment. |
 | `camera.fov_scale.hold` | lease | cosmetic / presentation | `scale: float [0.25 .. 4]`<br>`attack: float = 0 [0 ..] (s)`<br>`hold: float = 0 [0 ..] (s)`<br>`release: float = 0 [0 ..] (s)`<br>`subject?: entity` | — | — | Narrows or widens the view while held, then eases back. |

@@ -13,6 +13,8 @@ what it does to a sound can be tested on the samples, with no sound device.
 | --- | --- |
 | `SoundClips` | The clips one sound is made of: a start, a body and an end, of which only the body has to be there. |
 | `ClipReader` | Reads them at any speed as if they were one recording, with no seam where one ends and the next begins, or where a loop comes round. Clips of any sample rate play at their own pitch. |
+| `SampleRing` | Carries samples from whoever decodes them to the device's thread. |
+| `StreamReader` | Reads a `SampleRing` at any speed. When it runs dry it fades out, waits, and fades back in ([music.md](music.md)). |
 | `LinearRamp` | Slides a level to its new value, so no change clicks. |
 | `LowPassFilter` | Dulls a sound: muffled by a wall, or by water. |
 | `PeakLimiter` | Keeps the sum of everything under full scale. |
@@ -88,6 +90,9 @@ The two threads never wait for each other. Each voice has a `SharedVoice`:
 - `StartCount` goes up by one when the main thread hands over a sound. The device sets `LastEnded`
   to the same number when it has read the last of it. Whoever the numbers say has the voice is the
   only one to touch its clips.
+
+A sound still being decoded is a `SampleRing` in place of clips. The main thread goes on writing it while the device reads:
+`Written` says how far there are samples, and `GivenBack` how far there is room again.
 
 A voice is used again once it has ended and its owner has called `Stop`. The clip is shared, so a
 zone may unload while the last few milliseconds of its sounds fade out. Only the main thread

@@ -2,6 +2,7 @@
 
 #include <assets/data/DataAssetHandle.h>
 #include <audio/AudioVoice.h>
+#include <audio/MusicPlayer.h>
 #include <ecs/StoragePartitionId.h>
 
 #include <cstdint>
@@ -36,10 +37,12 @@ public:
 
 private:
     void FadeMix(MixFader& mix, const SoundPlayer* sounds, const World& world, double wallSeconds);
+    void PlayMusic(MusicPlayer& music, World& world, const StoragePartitionSet& partitions, double wallSeconds);
     void SilenceDormant(SoundPlayer& sounds, const StoragePartitionSet& partitions);
 
     AudioService* AudioBackend = nullptr;
     std::unordered_map<std::uint16_t, std::vector<VoiceId>>
         PlayingByPartition;
     std::vector<DataAssetHandle> HeldMixStates;
+    std::vector<MusicRequest> WantedMusic;
 };
