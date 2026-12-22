@@ -48,12 +48,6 @@ void RegisterArenaDataTypes(DataAssetTypeRegistry& types,
     RegisterArenaSettingsData(types, schemas);
 }
 
-void UnregisterArenaDataTypes(DataAssetTypeRegistry& types,
-                                 DataSchemaRegistry& schemas)
-{
-    UnregisterArenaSettingsData(types, schemas);
-}
-
 ArenaSessionPolicy::ArenaSessionPolicy(Engine& engine, Logger& log)
     : Host(engine)
     , Log(log)

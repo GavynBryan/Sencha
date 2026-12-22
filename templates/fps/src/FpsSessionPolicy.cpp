@@ -49,12 +49,6 @@ void RegisterFpsDataTypes(DataAssetTypeRegistry& types,
     RegisterGameSettingsData(types, schemas);
 }
 
-void UnregisterFpsDataTypes(DataAssetTypeRegistry& types,
-                                 DataSchemaRegistry& schemas)
-{
-    UnregisterGameSettingsData(types, schemas);
-}
-
 FpsSessionPolicy::FpsSessionPolicy(Engine& engine, Logger& log)
     : Host(engine)
     , Log(log)

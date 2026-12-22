@@ -1957,7 +1957,7 @@ int Engine::Run(Game& game)
     LevelState->Unload();
     LevelState.reset();
     ContentState->Disconnect(RuntimeWorldState->Entities());
-    UnregisterGameDataAssets(game, ContentState->Assets());
+    UnregisterGameDataAssets(ContentState->Assets());
     ContentState.reset();
 #ifdef SENCHA_ENABLE_UI
     UiState.reset();
