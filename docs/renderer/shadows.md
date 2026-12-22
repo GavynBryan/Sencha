@@ -369,7 +369,8 @@ The `ShadowTwin` golden tests check the same on the GPU, with three figures of t
 each far picture is compared with its twin, not with a stored reference
 ([golden-images.md](golden-images.md#the-shadow-twins)). At 10 km the hard edge of the carried
 light's patch moves about a pixel. That is an edge rounding as a mesh's does, not a shadow error,
-and the twins leave it out.
+and the twins leave it out. Its strip of light meets the floor at a grazing angle, where the tenth
+of a texel above moves the stairs along a long shadow edge; that figure is allowed more for it.
 
 ## Known artifact: the spot wedge
 

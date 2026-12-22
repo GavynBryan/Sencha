@@ -86,7 +86,9 @@ is compared only where the unshadowed twins agree within 8 levels: where a mesh'
 edge moves a pixel, the darkening moves with it, and that is not a shadow moving
 (`ShadowTwinMeasure` holds both cases). Out to 10 km the darkening may move a channel by more
 than 8 levels in at most 0.05% of the pixels: a shadow edge a texel off moves every pixel along
-the edge, and acne moves the whole lit floor. The run prints the shadowed, unshadowed and
+the edge, and acne moves the whole lit floor. The carried light's figure allows 0.7%: its strip meets
+the floor at a grazing angle, where a tenth of a texel moves the stairs of a long shadow edge. It
+measured 0.35% at 10 km, and 2.2% at 2 km with every shadow lookup shifted two texels at 10 km. The run prints the shadowed, unshadowed and
 darkening comparisons at 2, 10 and 50 km. Why the
 twins exist: [shadows.md](shadows.md#far-from-the-origin).
 

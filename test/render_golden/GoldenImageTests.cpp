@@ -1017,6 +1017,8 @@ struct ShadowTwin
     const char* Figure;
     // render_host.camera.pose, measured from the figure's origin.
     const char* CameraPose;
+    // Out to 10 km the shadows may move a channel by more than 8 levels in no more than this share of the pixels.
+    double ShareMovedAllowed;
 };
 
 // Clear of the level's rooms, and `distance` metres from there along a line off every axis.
@@ -1111,9 +1113,11 @@ void PrintTwinComparison(const char* name, const Comparison& comparison)
                 ChannelsMovedPastEightLevels(comparison));
 }
 
-// Out to 10 km the shadows may move a channel by more than kMeaningfulLevels in no more than this share of the
-// pixels. A shadow edge a texel off moves every pixel along it, and acne moves the lit floor.
+// A shadow edge a texel off moves every pixel along it, and acne moves the lit floor. The carried light's strip
+// meets the floor at a grazing angle, where a tenth of a texel moves the stairs of a long edge: it measured
+// 0.35% at 10 km, against 2.2% and more with every lookup shifted two texels.
 constexpr double kTwinShareMovedPastEightLevels = 0.0005;
+constexpr double kGrazingTwinShareMovedPastEightLevels = 0.007;
 constexpr double kTwinCheckedOutTo = 10000.0;
 
 void CheckShadowTwins(const ShadowTwin& twin)
@@ -1143,7 +1147,7 @@ void CheckShadowTwins(const ShadowTwin& twin)
         if (distance > kTwinCheckedOutTo)
             continue;
         EXPECT_LE(static_cast<double>(shadow.ChannelsMoved),
-                  kTwinShareMovedPastEightLevels * static_cast<double>(shadowed.TotalPixels))
+                  twin.ShareMovedAllowed * static_cast<double>(shadowed.TotalPixels))
             << twin.Figure << " " << distance << " m from its twin: the shadows moved";
     }
 }
@@ -1151,17 +1155,20 @@ void CheckShadowTwins(const ShadowTwin& twin)
 
 TEST(ShadowTwin, ASpotLightsShadowsHoldKilometresFromTheOrigin)
 {
-    CheckShadowTwins({ .Figure = "shadow_spot", .CameraPose = "3.5,3,4.5,28,-24" });
+    CheckShadowTwins({ .Figure = "shadow_spot", .CameraPose = "3.5,3,4.5,28,-24",
+                       .ShareMovedAllowed = kTwinShareMovedPastEightLevels });
 }
 
 TEST(ShadowTwin, APointLightsShadowsHoldKilometresFromTheOrigin)
 {
-    CheckShadowTwins({ .Figure = "shadow_point", .CameraPose = "3.5,3,4.5,28,-24" });
+    CheckShadowTwins({ .Figure = "shadow_point", .CameraPose = "3.5,3,4.5,28,-24",
+                       .ShareMovedAllowed = kTwinShareMovedPastEightLevels });
 }
 
 TEST(ShadowTwin, ALightCarriedThroughALinkCastsItsShadowsKilometresFromTheOrigin)
 {
-    CheckShadowTwins({ .Figure = "shadow_light_image", .CameraPose = "45,3.5,5,61,-26" });
+    CheckShadowTwins({ .Figure = "shadow_light_image", .CameraPose = "45,3.5,5,61,-26",
+                       .ShareMovedAllowed = kGrazingTwinShareMovedPastEightLevels });
 }
 
 // The twins' measure on pictures made here, so it runs without a device.
