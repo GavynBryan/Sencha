@@ -18,7 +18,7 @@ namespace
 using LinkedViewTestScene::Aperture;
 using LinkedViewTestScene::Pose;
 
-Mat4d ToDouble(const Mat4& matrix)
+Mat4d WidenToDouble(const Mat4& matrix)
 {
     Mat4d result;
     for (int row = 0; row < 4; ++row)
@@ -54,7 +54,7 @@ struct PlacementError
     }
 };
 
-PlacementError ErrorOf(const ShadowMap& map, const Vec3dd& placed, const Vec3dd& exact)
+PlacementError PlacementErrorBetween(const ShadowMap& map, const Vec3dd& placed, const Vec3dd& exact)
 {
     const double distance = exact.Magnitude();
     const Vec3dd ray = exact / distance;
@@ -64,17 +64,17 @@ PlacementError ErrorOf(const ShadowMap& map, const Vec3dd& placed, const Vec3dd&
 }
 
 // The point AtLight projects to `clip`, measured from the light.
-Vec3dd FromLight(const ShadowMap& map, const Vec4& clip)
+Vec3dd UnprojectFromLight(const ShadowMap& map, const Vec4& clip)
 {
     const Vec4d ndc(static_cast<double>(clip.X) / clip.W, static_cast<double>(clip.Y) / clip.W,
                     static_cast<double>(clip.Z) / clip.W, 1.0);
-    const Vec4d point = ToDouble(map.AtLight).Inverse() * ndc;
+    const Vec4d point = WidenToDouble(map.AtLight).Inverse() * ndc;
     return Vec3dd(point.X / point.W, point.Y / point.W, point.Z / point.W);
 }
 
 bool InMap(const ShadowMap& map, const Vec3dd& fromLight)
 {
-    const Vec4d clip = ToDouble(map.AtLight) * Vec4d(fromLight.X, fromLight.Y, fromLight.Z, 1.0);
+    const Vec4d clip = WidenToDouble(map.AtLight) * Vec4d(fromLight.X, fromLight.Y, fromLight.Z, 1.0);
     if (!(clip.W > 0.0))
         return false;
     const double x = clip.X / clip.W, y = clip.Y / clip.W, z = clip.Z / clip.W;
@@ -90,8 +90,9 @@ std::optional<PlacementError> ReceiverError(const ShadowMap& map, const Vec3d& s
     if (!InMap(map, exact))
         return std::nullopt;
     if (map.PlacesReceiversByDirection)
-        return ErrorOf(map, (receiver - map.Light).As<double>(), exact);
-    return ErrorOf(map, FromLight(map, map.Placed * Vec4(receiver.X, receiver.Y, receiver.Z, 1.0f)), exact);
+        return PlacementErrorBetween(map, (receiver - map.Light).As<double>(), exact);
+    const Vec4 clip = map.Placed * Vec4(receiver.X, receiver.Y, receiver.Z, 1.0f);
+    return PlacementErrorBetween(map, UnprojectFromLight(map, clip), exact);
 }
 
 // A mesh vertex as the shadow depth pass places it: shadow_depth.vert.glsl, ViewProjection * world * position,
@@ -99,13 +100,15 @@ std::optional<PlacementError> ReceiverError(const ShadowMap& map, const Vec3d& s
 std::optional<PlacementError> CasterError(const ShadowMap& map, const Transform3f& world, const Vec3d& vertex)
 {
     const Mat4 worldMatrix = world.ToMat4();
-    const Vec4d exactWorld = ToDouble(worldMatrix) * Vec4d(vertex.X, vertex.Y, vertex.Z, 1.0);
+    const Vec4d exactWorld = WidenToDouble(worldMatrix) * Vec4d(vertex.X, vertex.Y, vertex.Z, 1.0);
     const Vec3dd exact = Vec3dd(exactWorld.X, exactWorld.Y, exactWorld.Z) - map.Light.As<double>();
     if (!InMap(map, exact))
         return std::nullopt;
     const Vec4 local(vertex.X, vertex.Y, vertex.Z, 1.0f);
-    PlacementError error = ErrorOf(map, FromLight(map, (map.Placed * worldMatrix) * local), exact);
-    error.Widen(ErrorOf(map, FromLight(map, map.Placed * (worldMatrix * local)), exact));
+    const Vec4 matricesFirst = (map.Placed * worldMatrix) * local;
+    const Vec4 worldFirst = map.Placed * (worldMatrix * local);
+    PlacementError error = PlacementErrorBetween(map, UnprojectFromLight(map, matricesFirst), exact);
+    error.Widen(PlacementErrorBetween(map, UnprojectFromLight(map, worldFirst), exact));
     return error;
 }
 
@@ -116,7 +119,7 @@ struct Figure
     std::vector<Vec3d> FloorPoints;
 };
 
-Figure FigureAt(const Vec3d& origin)
+Figure TiledFloorWithPostAt(const Vec3d& origin)
 {
     Figure figure;
     for (int x = -6; x <= 6; ++x)
@@ -145,7 +148,7 @@ struct MapErrors
     double NormalOffset = 0.0;
 };
 
-MapErrors Measure(const std::vector<ShadowMap>& maps, const Figure& figure)
+MapErrors WorstPlacementErrors(const std::vector<ShadowMap>& maps, const Figure& figure)
 {
     MapErrors errors;
     for (const ShadowMap& map : maps)
@@ -169,7 +172,7 @@ MapErrors Measure(const std::vector<ShadowMap>& maps, const Figure& figure)
 }
 
 // A distance from the origin, off every axis so that no coordinate is round.
-Vec3d OffsetOf(float distance)
+Vec3d FarOriginOffset(float distance)
 {
     return Vec3d(distance * 0.6f + 0.37f, 0.0f, -distance * 0.8f - 0.61f);
 }
@@ -180,7 +183,8 @@ std::vector<ShadowMap> SpotMapsAt(const Vec3d& origin)
     light.CastShadows = true;
     const Transform3f pose = Pose(origin + Vec3d(0.0f, 4.0f, 1.0f), 0.0f, -60.0f);
     const SpotShadowView placed = MakeSpotShadowView(pose, light, 1.0f);
-    const SpotShadowView atLight = MakeSpotShadowView(Transform3f(Vec3d::Zero(), pose.Rotation, Vec3d::One()), light, 1.0f);
+    const Transform3f atOrigin(Vec3d::Zero(), pose.Rotation, Vec3d::One());
+    const SpotShadowView atLight = MakeSpotShadowView(atOrigin, light, 1.0f);
     return { ShadowMap{ .Placed = placed.ViewProjection,
                         .AtLight = atLight.ViewProjection,
                         .Light = pose.Position,
@@ -198,7 +202,8 @@ std::vector<ShadowMap> PointMapsAt(const Vec3d& origin)
     std::vector<ShadowMap> maps;
     for (std::uint32_t face = 0; face < kPointShadowFaceCount; ++face)
         maps.push_back(ShadowMap{ .Placed = MakePointShadowFaceViewProjection(position, face, nearPlane, light.Range),
-                                  .AtLight = MakePointShadowFaceViewProjection(Vec3d::Zero(), face, nearPlane, light.Range),
+                                  .AtLight =
+                                      MakePointShadowFaceViewProjection(Vec3d::Zero(), face, nearPlane, light.Range),
                                   .Light = position,
                                   .TexelPerMetre = 2.0 / kPointShadowFaceExtent,
                                   .NormalOffset = texelAtFar * light.ShadowBiasScale,
@@ -235,15 +240,17 @@ struct Bound
     double Texels;
 };
 
-constexpr std::array kBounds{ Bound{ 0.0f, 0.1, 0.2 }, Bound{ 2000.0f, 0.1, 0.2 }, Bound{ 10000.0f, 0.1, 0.2 },
-                              Bound{ 50000.0f, 0.35, 0.6 } };
+// One and a half to three times the worst of the three lights at each distance, and a third more at 50 km:
+// docs/renderer/shadows.md, "Far from the origin".
+constexpr std::array kBounds{ Bound{ 0.0f, 0.001, 0.01 }, Bound{ 2000.0f, 0.02, 0.03 }, Bound{ 10000.0f, 0.1, 0.2 },
+                              Bound{ 50000.0f, 0.4, 0.6 } };
 
 void ExpectPlacedWithinBounds(std::vector<ShadowMap> (*mapsAt)(const Vec3d&))
 {
     for (const Bound& bound : kBounds)
     {
-        const Vec3d origin = OffsetOf(bound.Distance);
-        const MapErrors errors = Measure(mapsAt(origin), FigureAt(origin));
+        const Vec3d origin = FarOriginOffset(bound.Distance);
+        const MapErrors errors = WorstPlacementErrors(mapsAt(origin), TiledFloorWithPostAt(origin));
         EXPECT_GT(errors.ReceiversInMap, 50) << bound.Distance << " m";
         EXPECT_GT(errors.CasterVerticesInMap, 20) << bound.Distance << " m";
         EXPECT_LT(errors.Receivers.AlongRay + errors.Casters.AlongRay, bound.ShareOfNormalOffset * errors.NormalOffset)

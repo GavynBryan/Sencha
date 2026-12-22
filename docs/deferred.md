@@ -16,8 +16,8 @@ do the work and delete the entry.
 - **Impact:** none measured to 10 km. At 50 km a shadow's edge can stand half a texel from where it
   would at the origin, and shimmer by that much as its light moves; a third of the normal offset
   is used.
-- **Trigger:** a map whose play space reaches past 10 km from its origin, or a `ShadowTwin` run
-  that fails. Make the products light-relative, after `EyeRelativeViewProjection`, and carry the
+- **Trigger:** when a map's play space is laid out past 10 km from its origin, or when a
+  `ShadowTwin` run fails; the twins hold 50 km to a looser bound than 2 and 10 km. Make the products light-relative, after `EyeRelativeViewProjection`, and carry the
   forward pass's positions from the eye, or the receiver's own rounding remains.
 
 ## Continuous sensor trajectories

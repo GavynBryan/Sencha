@@ -356,8 +356,13 @@ The normal offset (28 mm for the spot, 39 mm for the point, 33 mm for the carrie
 keeps a surface from shadowing itself, so an error well inside it cannot cause acne. To 10 km
 the error is about one step of the 16-bit map, 1.9 mm at 5 m from the spot, and a shadow's edge
 moves by a tenth of a texel at most. At 50 km an edge can be half a texel from where it would be
-at the origin, and can shimmer by that much as its light moves. The test holds these figures to
-a tenth of the offset and a fifth of a texel out to 10 km, and to 35% and 0.6 texel at 50 km.
+at the origin, and can shimmer by that much as its light moves. The test's bounds tighten with
+distance: 0.1% of the offset and 0.01 texel at the origin, 2% and 0.03 texel at 2 km, 10% and
+0.2 texel at 10 km, and 40% and 0.6 texel at 50 km.
+
+The test mirrors the shaders' placement by hand, in C++. If a shader changes and the mirror does
+not, the test goes on measuring the old placement; the twins below render the real one and guard
+against that drift.
 
 Making the product light-relative would not remove all of it. The fragment's world position is
 itself a 32-bit float: floats are about 1 mm apart at 10 km and 4 mm apart at 50 km, and the
@@ -367,10 +372,12 @@ The `ShadowTwin` golden tests check the same on the GPU, with three figures of t
 (`shadow_spot`, `shadow_point`, `shadow_light_image`). Each is drawn 120 m over
 `levels/golden_linked_views`, clear of its rooms, and again 2, 10 and 50 km from there, and
 each far picture is compared with its twin, not with a stored reference
-([golden-images.md](golden-images.md#the-shadow-twins)). At 10 km the hard edge of the carried
-light's patch moves about a pixel. That is an edge rounding as a mesh's does, not a shadow error,
-and the twins leave it out. Its strip of light meets the floor at a grazing angle, where the tenth
-of a texel above moves the stairs along a long shadow edge; that figure is allowed more for it.
+([golden-images.md](golden-images.md#the-shadow-twins)). They catch a shadow moved by about a third
+of a texel; the tenth of a texel above rests on the headless model, not on the pictures. At 10 km
+the hard edge of the carried light's patch moves about a pixel. That is an edge rounding as a
+mesh's does, not a shadow error, and the twins leave it out. Its strip of light meets the floor
+at a grazing angle, where a small shift moves the stairs along a long shadow edge, so that
+figure is allowed more.
 
 ## Known artifact: the spot wedge
 

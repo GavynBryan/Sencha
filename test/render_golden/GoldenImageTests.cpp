@@ -1012,13 +1012,16 @@ TEST(GoldenImage, ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt)
 // with a stored reference.
 namespace
 {
+constexpr std::array kTwinDistances{ 2000.0, 10000.0, 50000.0 };
+
 struct ShadowTwin
 {
     const char* Figure;
     // render_host.camera.pose, measured from the figure's origin.
     const char* CameraPose;
-    // Out to 10 km the shadows may move a channel by more than 8 levels in no more than this share of the pixels.
-    double ShareMovedAllowed;
+    // At each of kTwinDistances, how many channels the shadows may move by more than 8 levels, per pixel of
+    // the frame.
+    std::array<double, kTwinDistances.size()> ChannelsMovedPerPixelAllowed;
 };
 
 // Clear of the level's rooms, and `distance` metres from there along a line off every axis.
@@ -1113,12 +1116,29 @@ void PrintTwinComparison(const char* name, const Comparison& comparison)
                 ChannelsMovedPastEightLevels(comparison));
 }
 
-// A shadow edge a texel off moves every pixel along it, and acne moves the lit floor. The carried light's strip
-// meets the floor at a grazing angle, where a tenth of a texel moves the stairs of a long edge: it measured
-// 0.35% at 10 km, against 2.2% and more with every lookup shifted two texels.
-constexpr double kTwinShareMovedPastEightLevels = 0.0005;
-constexpr double kGrazingTwinShareMovedPastEightLevels = 0.007;
-constexpr double kTwinCheckedOutTo = 10000.0;
+// The near twin must show a shadow, and each far twin must leave most of the frame to compare, or the
+// comparison proves nothing.
+constexpr double kTwinShareDarkenedAtLeast = 0.001;
+constexpr double kTwinShareUnderStillLightAtLeast = 0.9;
+
+[[nodiscard]] double ShareDarkened(const TwinPictures& twin)
+{
+    std::size_t darkened = 0;
+    const std::size_t pixels = twin.Unshadowed.Pixels.size() / 4;
+    for (std::size_t pixel = 0; pixel < pixels; ++pixel)
+    {
+        bool moved = false;
+        for (std::size_t byte = pixel * 4; byte < pixel * 4 + 3; ++byte)
+            moved = moved || twin.Unshadowed.Pixels[byte] - twin.Shadowed.Pixels[byte] > kMeaningfulLevels;
+        darkened += moved ? 1 : 0;
+    }
+    return static_cast<double>(darkened) / static_cast<double>(pixels);
+}
+
+[[nodiscard]] double ShareUnderStillLight(const ShadowMovement& movement, const TwinPictures& twin)
+{
+    return static_cast<double>(movement.PixelsUnderStillLight) / static_cast<double>(twin.Unshadowed.Pixels.size() / 4);
+}
 
 void CheckShadowTwins(const ShadowTwin& twin)
 {
@@ -1130,9 +1150,12 @@ void CheckShadowTwins(const ShadowTwin& twin)
 
     const std::optional<TwinPictures> atOrigin = RenderTwins(twin, 0.0);
     ASSERT_TRUE(atOrigin.has_value()) << "the twin at the origin produced no capture";
-    std::printf("%s against its twin at the origin:\n", twin.Figure);
-    for (const double distance : { 2000.0, 10000.0, 50000.0 })
+    std::printf("%s against its twin at the origin, %.3f of whose pixels the shadows darken:\n", twin.Figure,
+                ShareDarkened(*atOrigin));
+    EXPECT_GE(ShareDarkened(*atOrigin), kTwinShareDarkenedAtLeast) << twin.Figure << ": no shadow in sight";
+    for (std::size_t index = 0; index < kTwinDistances.size(); ++index)
     {
+        const double distance = kTwinDistances[index];
         const std::optional<TwinPictures> far = RenderTwins(twin, distance);
         ASSERT_TRUE(far.has_value()) << "the twin " << distance << " m out produced no capture";
         const Comparison shadowed = Compare(atOrigin->Shadowed, far->Shadowed);
@@ -1144,31 +1167,34 @@ void CheckShadowTwins(const ShadowTwin& twin)
         PrintTwinComparison("unshadowed", unshadowed);
         std::printf("    %-10s %8zu pixels under still light; %6zu channels moved by more than 8, at most %3d levels\n",
                     "shadow", shadow.PixelsUnderStillLight, shadow.ChannelsMoved, shadow.LargestLevelDifference);
-        if (distance > kTwinCheckedOutTo)
-            continue;
+        EXPECT_GE(ShareUnderStillLight(shadow, *far), kTwinShareUnderStillLightAtLeast)
+            << twin.Figure << " " << distance << " m from its twin: too little of the frame left to compare";
         EXPECT_LE(static_cast<double>(shadow.ChannelsMoved),
-                  twin.ShareMovedAllowed * static_cast<double>(shadowed.TotalPixels))
+                  twin.ChannelsMovedPerPixelAllowed[index] * static_cast<double>(shadowed.TotalPixels))
             << twin.Figure << " " << distance << " m from its twin: the shadows moved";
     }
 }
 } // namespace
 
+// Each allowance lies between what its figure measured and what it measured with every shadow lookup shifted
+// 5 micrometres for each metre from the origin: docs/renderer/golden-images.md, "The shadow twins".
 TEST(ShadowTwin, ASpotLightsShadowsHoldKilometresFromTheOrigin)
 {
     CheckShadowTwins({ .Figure = "shadow_spot", .CameraPose = "3.5,3,4.5,28,-24",
-                       .ShareMovedAllowed = kTwinShareMovedPastEightLevels });
+                       .ChannelsMovedPerPixelAllowed = { 0.0001, 0.0001, 0.0005 } });
 }
 
 TEST(ShadowTwin, APointLightsShadowsHoldKilometresFromTheOrigin)
 {
     CheckShadowTwins({ .Figure = "shadow_point", .CameraPose = "3.5,3,4.5,28,-24",
-                       .ShareMovedAllowed = kTwinShareMovedPastEightLevels });
+                       .ChannelsMovedPerPixelAllowed = { 0.0005, 0.0005, 0.0015 } });
 }
 
 TEST(ShadowTwin, ALightCarriedThroughALinkCastsItsShadowsKilometresFromTheOrigin)
 {
+    // Its strip of light meets the floor at a grazing angle, where a small shift moves the stairs of a long edge.
     CheckShadowTwins({ .Figure = "shadow_light_image", .CameraPose = "45,3.5,5,61,-26",
-                       .ShareMovedAllowed = kGrazingTwinShareMovedPastEightLevels });
+                       .ChannelsMovedPerPixelAllowed = { 0.007, 0.007, 0.007 } });
 }
 
 // The twins' measure on pictures made here, so it runs without a device.
@@ -1213,4 +1239,18 @@ TEST(ShadowTwinMeasure, AShadowMovingAPixelUnderStillLightIsCounted)
     const ShadowMovement movement = ShadowMovedUnderStillLight(LitFloor(14, 10), LitFloor(14, 11));
     EXPECT_EQ(movement.ChannelsMoved, 8u * 3u);
     EXPECT_EQ(movement.LargestLevelDifference, 150);
+}
+
+TEST(ShadowTwinMeasure, AFigureWithNoShadowInSightIsNotCompared)
+{
+    EXPECT_LT(ShareDarkened(LitFloor(14, 3)), kTwinShareDarkenedAtLeast);
+    EXPECT_GE(ShareDarkened(LitFloor(14, 10)), kTwinShareDarkenedAtLeast);
+}
+
+TEST(ShadowTwinMeasure, TwinsWhoseLightDiffersEverywhereAreNotCompared)
+{
+    const TwinPictures far = LitFloor(0, 10);
+    const ShadowMovement movement = ShadowMovedUnderStillLight(LitFloor(16, 10), far);
+    EXPECT_EQ(movement.ChannelsMoved, 0u);
+    EXPECT_LT(ShareUnderStillLight(movement, far), kTwinShareUnderStillLightAtLeast);
 }
