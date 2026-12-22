@@ -48,8 +48,41 @@ do the work and delete the entry.
   `BodyPairFilters::ReachesThroughItsOpening`.
 - **Impact:** a shot fired behind a thin wall can hit a crate that is halfway through a portal
   on its other side.
-- **Trigger:** contacts through an opening, which need the far half to be found on the far
-  side (`docs/plans/spatial-portals/04-crossing-entities-and-rigid-bodies.md`, Stage 11).
+- **Trigger:** the image of a body on the far side that characters and queries meet
+  (`docs/plans/physics-overhaul.md`, section 6g, "Characters and queries"). The contacts between bodies are built and
+  have no image to strike.
+
+## Contacts a link does not make
+
+- **What:** three meetings are not solved. A body that reaches through a link and meets itself.
+  Two bodies that stick out of the far ends of two different links and meet there. A vehicle's
+  wheels on a body that sticks out of an opening.
+- **Where:** the pairs are in `LinkContactFinder::PairWhatReachesThrough` and `AddPair`
+  (`engine/src/physics/LinkContactFinder.cpp`). Wheels are cast by the backend's own tester in
+  `engine/src/physics/DrivenVehicle.cpp`.
+- **Impact:** a long beam passes through its own end where a link lets out close to where it goes
+  in. Two crates pushed out of two portals in one corner pass through each other until one has
+  crossed. A car drives through a crate that pokes up out of a floor with its wheels, and is
+  stopped or lifted by its chassis alone.
+- **Trigger:** a level with the two ends of a link within a body's length of each other, or two
+  openings that close together, and a road over a floor opening. A body with itself needs a
+  constraint of its own, between it and the world: the backend has none between a body and itself.
+  Two far ends need both bodies carried to the place they meet. Wheels can use the image of the
+  entry above, if what presses on it goes to the real body.
+
+## A crate that spins flat on another through a link
+
+- **What:** a contact through a link rubs at the middle of what touches, so it does not resist two
+  that turn against each other about the normal. The backend's own contacts rub at each point and
+  do.
+- **Where:** `LinkContact::SetupFriction` (`engine/src/physics/LinkContact.cpp`).
+- **Impact:** a crate set turning at 3 rad/s flat on one that stands in a floor opening still
+  turns at 2.4 after a second. In one room it stops within half a second. A tall stack on a lift
+  turns by itself: three crates stay within a third of a degree, but of four or five, one came
+  round by up to 35 degrees while they went down through a floor.
+- **Trigger:** a crate seen to turn on the spot on one that stands in an opening. A third row,
+  about the normal, within the load times the friction times how far the points are from their
+  middle on average, would stop it.
 
 ## A character's collision profile at a link's exit
 

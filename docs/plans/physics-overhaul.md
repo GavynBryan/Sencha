@@ -833,6 +833,16 @@ Gemini Neon reviewed this design on 2026-12-22.
 Goal: what sticks out of an opening is solid to what moves there. Static geometry on both sides is already solved by
 the local collision set, so this is about moving things only.
 
+**Bodies are done**; how it works is in `docs/physics/rigid-bodies.md`, "Contacts through a link". "Characters and queries"
+is not built. What the building of it found:
+
+- The backend's own contacts (Jolt 5.5.0) rub at each point, not at the middle of them. Two rows at the middle, built as
+  written below, leave out what resists two that turn flat on each other (`docs/deferred.md`, "A crate that spins
+  flat on another through a link").
+- A point still apart is given no bounce, as written below, and keeps how fast it closed until it touches. Without that a
+  full bounce lost over a third of the energy.
+- The backend lets no velocity be read while it sets constraints up, so the rows are worked out before the update.
+
 **Bodies.** A contact through a link is one constraint between the two real bodies, computed through the link's
 mapping, as a joint through a link is to be. There is no proxy, no second body and no split mass. A proxy hands its
 impulses on a step late, which puts energy into a stack.
