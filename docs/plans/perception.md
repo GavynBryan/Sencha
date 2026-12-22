@@ -57,16 +57,18 @@ scan. Neither implies hostility, importance, memory, or any AI component.
 ## Observation contract
 
 ```
-Observation { Observer, Sense (GameplayTagId), Subject, Position, Tick, Confidence }
+Observation { Observer, Sense (GameplayTagId), Subject, Position, Tick, Confidence, Kind (GameplayTagId) }
 ```
 
 - `Subject` may be invalid for an anonymous stimulus (hearing).
 - `Position` is where the subject was observed, captured at scan time.
   Consumers do not resolve `Subject` to a current transform and call that the
   observed position.
-- `Confidence` is in [0, 1]. Sight reports 1. Hearing will report attenuation.
+- `Confidence` is in [0, 1]. Sight reports 1. Hearing reports how near the sound
+  was: 1 at its source, 0 at the edge of its reach.
 - Sense ids are gameplay tags (`perception.sense.sight`). Observations are
   never serialized, so registration-order tag ids are safe here.
+- `Kind` says what was heard. Sight leaves it empty.
 
 `PerceptionFrame` is a World resource holding the current tick's
 observations. Rows are grouped by observer and sense in ascending `EntityId`
@@ -149,9 +151,9 @@ code.
 ## Hearing
 
 `HearingSensor { Sensitivity, EarOffset }` is an ear. A `PerceptionStimulus
-{ Source, Position, Radius, Only }` is something to hear, staged on the
+{ Source, Position, Radius, Only, Kind }` is something to hear, staged on the
 authority with `StagePerceptionStimulus` or, from content, the
-`perception.stimulus` verb (`{source?, position?, radius, only?}`; without a
+`perception.stimulus` verb (`{source?, position?, radius, only?, kind?}`; without a
 position it happens where the source stands). The hearing pass runs after
 sight in `PerceptionSystem`, takes every stimulus staged since the last pass,
 and reports into the same frame under `perception.sense.hearing`:
@@ -162,6 +164,15 @@ and reports into the same frame under `perception.sense.hearing`:
   confidence 1: being struck is heard by what was struck.
 - A source never hears itself. The observation's subject is the source, which
   may be invalid for an anonymous sound.
+- `Kind` is a gameplay tag saying what was heard, and the observation carries it.
+  The engine registers none. Match it with `GameplayTagRegistry::IsDescendantOf`,
+  so an observer that answers `sound.gunshot` answers `sound.gunshot.rifle`.
+
+What a kind means is the listener's: the game decides which kinds alarm which
+characters. It reads them from the tick's `PerceptionFrame`, where two sounds from
+one source are two observations. `ObservationMemory` does not record kinds, and a later
+sound from the same source overwrites its entry. An ally told of the sound
+through `ObservationSharing` learns where it was and not what it was.
 
 A stimulus staged before a tick's pass is heard that tick, after it the next,
 and each is heard once. Every ear's hearing scan is `Complete`.

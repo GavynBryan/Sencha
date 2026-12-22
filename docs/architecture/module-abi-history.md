@@ -3426,6 +3426,11 @@ longer takes `keep_newest`, and `line.stuck` and `line.stuck_point` are gone: a 
 `ContactLineSegment` gains `Line` and `Offset`, `RetractContactLine` draws one home, and
 `RetractKeptContactLines` loses `keepNewest`. Prefabs carrying a contact line must be recooked.
 
+## v163
+
+What is heard has a kind. `PerceptionStimulus` and `Observation` gain `Kind`, a gameplay tag; `PerceptionFrame::Add` takes one;
+`perception.stimulus` takes an optional `kind`. No save, scene, wire or cooked format changes.
+
 ## v164
 
 Sound is mixed by the engine. `AudioService::Play` takes a `std::shared_ptr<const AudioClip>`, which `AudioClipCache::Share`
