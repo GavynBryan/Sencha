@@ -70,20 +70,6 @@ do the work and delete the entry.
   Two far ends need both bodies carried to the place they meet. Wheels can use the image of the
   entry above, if what presses on it goes to the real body.
 
-## A crate that spins flat on another through a link
-
-- **What:** a contact through a link rubs at the middle of what touches, so it does not resist two
-  that turn against each other about the normal. The backend's own contacts rub at each point and
-  do.
-- **Where:** `LinkContact::SetupFriction` (`engine/src/physics/LinkContact.cpp`).
-- **Impact:** a crate set turning at 3 rad/s flat on one that stands in a floor opening still
-  turns at 2.4 after a second. In one room it stops within half a second. A tall stack on a lift
-  turns by itself: three crates stay within a third of a degree, but of four or five, one came
-  round by up to 35 degrees while they went down through a floor.
-- **Trigger:** a crate seen to turn on the spot on one that stands in an opening. A third row,
-  about the normal, within the load times the friction times how far the points are from their
-  middle on average, would stop it.
-
 ## A character's collision profile at a link's exit
 
 - **What:** `CharacterHasRoomAt` asks whether a character fits at a link's exit with a query

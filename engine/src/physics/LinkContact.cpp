@@ -28,10 +28,13 @@ LinkContact::LinkContact(JPH::Body& first, JPH::Body& second, const JPH::Physics
 {
 }
 
-void LinkContact::Renew(const LinkContactPatch& patch, JPH::RMat44Arg firstToSecond, float stepSeconds)
+void LinkContact::Update(const LinkContactPatch& patch, JPH::RMat44Arg firstToSecond, float stepSeconds)
 {
+    const JPH::Vec3 lastTangents[2]{ Tangents[0], Tangents[1] };
     FirstToSecond = firstToSecond;
-    Away = patch.Normal;
+    Normal = patch.Normal;
+    Tangents[0] = Normal.GetNormalizedPerpendicular();
+    Tangents[1] = Normal.Cross(Tangents[0]);
     Friction = patch.Friction;
     Restitution = patch.Restitution;
     const float near = System.GetPhysicsSettings().mContactPointPreserveLambdaMaxDistSq;
@@ -44,24 +47,34 @@ void LinkContact::Renew(const LinkContactPatch& patch, JPH::RMat44Arg firstToSec
         });
         Point point;
         point.At = at;
-        point.Impulse = same != last.end() ? same->Impulse : 0.0f;
+        if (same != last.end())
+            TakeLastImpulses(point, *same, lastTangents);
         Points.push_back(point);
     }
     PrepareRows(stepSeconds);
+}
+
+void LinkContact::TakeLastImpulses(Point& point, const Point& last, const JPH::Vec3 (&lastTangents)[2]) const
+{
+    point.NormalImpulse = last.NormalImpulse;
+    const JPH::Vec3 friction =
+        last.FrictionImpulses[0] * lastTangents[0] + last.FrictionImpulses[1] * lastTangents[1];
+    for (int i = 0; i < 2; ++i)
+        point.FrictionImpulses[i] = friction.Dot(Tangents[i]);
 }
 
 float LinkContact::AppliedImpulse() const
 {
     float sum = 0.0f;
     for (const Point& point : Points)
-        sum += point.Impulse;
+        sum += point.NormalImpulse;
     return sum;
 }
 
 bool LinkContact::Touched() const
 {
     return std::any_of(Points.begin(), Points.end(),
-                       [](const Point& point) { return point.Overlapped || point.Impulse > 0.0f; });
+                       [](const Point& point) { return point.Overlapped || point.NormalImpulse > 0.0f; });
 }
 
 void LinkContact::NotifyShapeChanged(const JPH::BodyID& body, JPH::Vec3Arg centreMoved)
@@ -77,13 +90,13 @@ JPH::Vec3 LinkContact::InFirstSpace(JPH::Vec3Arg direction) const
 
 // Both are pushed at one place, half way between the two along the normal, so that no turn is made or lost.
 // Two that are yet to meet may be apart across it as well: each is pushed at its own point, where they will.
-LinkContact::Reach LinkContact::Measure(const LinkContactPatch::Point& at) const
+LinkContact::Placement LinkContact::Measure(const LinkContactPatch::Point& at) const
 {
     const JPH::Vec3 onFirst = FirstToSecond.Multiply3x3(mBody1->GetRotation() * at.OnFirst);
     const JPH::Vec3 onSecond = mBody2->GetRotation() * at.OnSecond;
     const JPH::Vec3 between(mBody2->GetCenterOfMassPosition() - FirstToSecond * mBody1->GetCenterOfMassPosition());
-    const float gap = (between + onSecond - onFirst).Dot(Away);
-    const JPH::Vec3 half = 0.5f * gap * Away;
+    const float gap = (between + onSecond - onFirst).Dot(Normal);
+    const JPH::Vec3 half = 0.5f * gap * Normal;
     return { .At = { .First = InFirstSpace(onFirst + half), .Second = onSecond - half }, .Gap = gap };
 }
 
@@ -147,39 +160,38 @@ float LinkContact::PartingSpeedFromGravity(float stepSeconds) const
         return body.IsDynamic() ? System.GetGravity() * (body.GetMotionProperties()->GetGravityFactor() * stepSeconds)
                                 : JPH::Vec3::sZero();
     };
-    return Away.Dot(gained(*mBody2)) - InFirstSpace(Away).Dot(gained(*mBody1));
+    return Normal.Dot(gained(*mBody2)) - InFirstSpace(Normal).Dot(gained(*mBody1));
 }
 
 void LinkContact::PrepareRows(float stepSeconds)
 {
     const float fromGravity = PartingSpeedFromGravity(stepSeconds);
-    const float heldBack = std::exchange(ClosingSpeedHeldBack, 0.0f);
-    const float share = 1.0f / static_cast<float>(Points.size());
-    Arms middle;
+    const float lastClosing = std::exchange(ClosingSpeedToBounce, 0.0f);
+    JPH::Vec3 middle = JPH::Vec3::sZero();
     for (Point& point : Points)
     {
-        const Reach reach = Measure(point.At);
-        middle.First += share * reach.At.First;
-        middle.Second += share * reach.At.Second;
-        point.Apart.Prepare(*this, reach.At, Away);
-        point.Overlapped = reach.Gap <= 0.0f;
-        const float closing = std::max(-(point.Apart.PartingSpeed(*this) + fromGravity), heldBack);
-        if (reach.Gap > kApart)
-            HoldBack(point, reach.Gap / stepSeconds, closing);
+        const Placement placed = Measure(point.At);
+        middle += placed.At.Second / static_cast<float>(Points.size());
+        point.NormalRow.Prepare(*this, placed.At, Normal);
+        for (int i = 0; i < 2; ++i)
+            point.FrictionRows[i].Prepare(*this, placed.At, Tangents[i]);
+        point.Overlapped = placed.Gap <= 0.0f;
+        const float closing = std::max(-(point.NormalRow.PartingSpeed(*this) + fromGravity), lastClosing);
+        if (placed.Gap > kApart)
+            LetCloseGap(point, placed.Gap / stepSeconds, closing);
         else
-            point.LeastPartingSpeed = BounceSpeed(closing, fromGravity) - std::max(reach.Gap, 0.0f) / stepSeconds;
+            point.LeastPartingSpeed = BounceSpeed(closing, fromGravity) - std::max(placed.Gap, 0.0f) / stepSeconds;
     }
-    Middle = mBody2->GetCenterOfMassPosition() + middle.Second;
-    SetupFriction(middle);
+    Middle = mBody2->GetCenterOfMassPosition() + middle;
 }
 
 // They come together in this step and no further. What they would have bounced by waits for the next.
-void LinkContact::HoldBack(Point& point, float closesGap, float closing)
+void LinkContact::LetCloseGap(Point& point, float closesGap, float closing)
 {
-    point.Impulse = 0.0f;
+    point.NormalImpulse = point.FrictionImpulses[0] = point.FrictionImpulses[1] = 0.0f;
     point.LeastPartingSpeed = -closesGap;
     if (closing > closesGap)
-        ClosingSpeedHeldBack = std::max(ClosingSpeedHeldBack, closing);
+        ClosingSpeedToBounce = std::max(ClosingSpeedToBounce, closing);
 }
 
 // What gravity adds in the step it pulls at a contact that was there as the step began, and is not bounced back.
@@ -189,68 +201,54 @@ float LinkContact::BounceSpeed(float closing, float fromGravity) const
                                                                             : 0.0f;
 }
 
-void LinkContact::SetupFriction(const Arms& middle)
-{
-    Rubs[0].Direction = Away.GetNormalizedPerpendicular();
-    Rubs[1].Direction = Away.Cross(Rubs[0].Direction);
-    const bool carriesLoad = AppliedImpulse() > 0.0f;
-    for (Rub& rub : Rubs)
-    {
-        rub.Across.Prepare(*this, middle, rub.Direction);
-        rub.Impulse = carriesLoad ? FrictionOnSecond.Dot(rub.Direction) : 0.0f;
-    }
-}
-
 void LinkContact::ResetWarmStart()
 {
     for (Point& point : Points)
-        point.Impulse = 0.0f;
-    for (Rub& rub : Rubs)
-        rub.Impulse = 0.0f;
+        point.NormalImpulse = point.FrictionImpulses[0] = point.FrictionImpulses[1] = 0.0f;
 }
 
 void LinkContact::WarmStartVelocityConstraint(float ratio)
 {
-    for (Rub& rub : Rubs)
-    {
-        rub.Impulse *= ratio;
-        rub.Across.Push(*this, rub.Impulse);
-    }
     for (Point& point : Points)
     {
-        point.Impulse *= ratio;
-        point.Apart.Push(*this, point.Impulse);
+        for (int i = 0; i < 2; ++i)
+        {
+            point.FrictionImpulses[i] *= ratio;
+            point.FrictionRows[i].Push(*this, point.FrictionImpulses[i]);
+        }
+        point.NormalImpulse *= ratio;
+        point.NormalRow.Push(*this, point.NormalImpulse);
     }
 }
 
 // Friction first, by the load of the pass before, as the backend does: what is solved last holds best.
 bool LinkContact::SolveVelocityConstraint(float)
 {
-    bool pushed = SolveFriction();
+    bool pushed = false;
+    for (Point& point : Points)
+        pushed |= SolveFriction(point);
     for (Point& point : Points)
     {
-        const float before = point.Impulse;
-        point.Impulse = std::max(before + point.Apart.ImpulseTo(*this, point.LeastPartingSpeed), 0.0f);
-        pushed |= point.Apart.Push(*this, point.Impulse - before);
+        const float before = point.NormalImpulse;
+        point.NormalImpulse = std::max(before + point.NormalRow.ImpulseTo(*this, point.LeastPartingSpeed), 0.0f);
+        pushed |= point.NormalRow.Push(*this, point.NormalImpulse - before);
     }
     return pushed;
 }
 
-bool LinkContact::SolveFriction()
+bool LinkContact::SolveFriction(Point& point) const
 {
     float wanted[2];
     for (int i = 0; i < 2; ++i)
-        wanted[i] = Rubs[i].Impulse + Rubs[i].Across.ImpulseTo(*this, 0.0f);
-    const float most = Friction * AppliedImpulse();
+        wanted[i] = point.FrictionImpulses[i] + point.FrictionRows[i].ImpulseTo(*this, 0.0f);
+    const float most = Friction * point.NormalImpulse;
     const float asked = std::sqrt(wanted[0] * wanted[0] + wanted[1] * wanted[1]);
-    const float kept = asked > most ? most / asked : 1.0f;
+    const float share = asked > most ? most / asked : 1.0f;
     bool pushed = false;
-    FrictionOnSecond = JPH::Vec3::sZero();
     for (int i = 0; i < 2; ++i)
     {
-        const float before = std::exchange(Rubs[i].Impulse, kept * wanted[i]);
-        pushed |= Rubs[i].Across.Push(*this, Rubs[i].Impulse - before);
-        FrictionOnSecond += Rubs[i].Impulse * Rubs[i].Direction;
+        const float before = std::exchange(point.FrictionImpulses[i], share * wanted[i]);
+        pushed |= point.FrictionRows[i].Push(*this, point.FrictionImpulses[i] - before);
     }
     return pushed;
 }
@@ -261,12 +259,12 @@ bool LinkContact::SolvePositionConstraint(float, float baumgarte)
     bool moved = false;
     for (Point& point : Points)
     {
-        const Reach reach = Measure(point.At);
-        const float overlap = std::min(-reach.Gap - settings.mPenetrationSlop, settings.mMaxPenetrationDistance);
+        const Placement placed = Measure(point.At);
+        const float overlap = std::min(-placed.Gap - settings.mPenetrationSlop, settings.mMaxPenetrationDistance);
         if (overlap <= 0.0f)
             continue;
-        point.Apart.Prepare(*this, reach.At, Away);
-        point.Apart.MoveApart(*this, baumgarte * overlap);
+        point.NormalRow.Prepare(*this, placed.At, Normal);
+        point.NormalRow.MoveApart(*this, baumgarte * overlap);
         moved = true;
     }
     return moved;

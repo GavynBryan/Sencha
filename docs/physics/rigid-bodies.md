@@ -483,9 +483,8 @@ first. So momentum is kept as it is between two bodies in one space.
 
 - It has up to four points, each kept in both bodies' own spaces, and one normal. Bodies that touch with several faces
   have a `LinkContact` for each.
-- Friction is two rows at the middle of the points, held within the friction times all the load on them. The backend's
-  own contacts rub at each point (Jolt 5.5.0), so they also slow a crate that spins flat on another. A contact through
-  a link does not (`docs/deferred.md`).
+- Friction acts at each point, held within the friction times the load on that point, as the backend's own contacts have
+  it (Jolt 5.5.0). So a crate that spins flat on another through a link slows as it does in a room.
 - Overlap past the backend's 2 cm is taken out by the position solve, from where the bodies are then.
 - A point starts with the impulse of the last step's point within 1 cm of it on the first body.
 - It is solved after every joint and driven pose (`kFirstLinkContactPriority`), and before the backend's own contacts.

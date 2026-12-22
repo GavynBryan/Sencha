@@ -850,8 +850,9 @@ impulses on a step late, which puts energy into a stack.
 - `LinkContact` is a `JPH::TwoBodyConstraint`, as `PulleyJoint` is, so both bodies are in one island and sleep, wake and
   solve together. It has up to four points, kept in each body's own space: a normal row for each, whose axis is `-n1` for
   the first body and `n2`, the mapped axis, for the second.
-- Friction is two rows at the middle of the points, held together within the friction times the sum of the normal
-  impulses, as the backend's own contacts do it. Not rows for each point.
+- Friction is two rows at each point, held together within the friction times that point's normal impulse, as the
+  backend's own contacts do it. (This first asked for two rows at the middle of the points. That does not slow a crate
+  that spins flat on another, and the backend does not do it.)
 - A point still apart may close by its gap within the step, and is given no bounce and no warm start. A point that touches
   bounces as an ordinary contact does. Depth is taken out by the position solve, less the backend's own slop, from where
   the bodies are then.

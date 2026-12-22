@@ -452,7 +452,7 @@ void LinkContactFinder::Hold(const Meeting& meeting, const FoundPatch& patch)
     LinkContactPatch shape = patch.Shape;
     shape.Friction = combined(World.System.GetCombineFriction());
     shape.Restitution = combined(World.System.GetCombineRestitution());
-    held->Backend->Renew(shape, meeting.FirstToSecond, meeting.Seconds);
+    held->Backend->Update(shape, meeting.FirstToSecond, meeting.Seconds);
 }
 
 void LinkContactFinder::Release(const Contact& contact)
@@ -522,6 +522,6 @@ void LinkContactFinder::Report(const Contact& contact) const
     if (!World.Contacts.ReportsEither(first, second))
         return;
     World.Contacts.See(WhereItIs(contact.Through, { first, contact.FirstPart, second, contact.SecondPart,
-                                                    contact.Backend->Place(), contact.Backend->Normal() }),
+                                                    contact.Backend->GetMiddle(), contact.Backend->GetNormal() }),
                        { .Touches = contact.Backend->Touched(), .Impulse = contact.Backend->AppliedImpulse() });
 }

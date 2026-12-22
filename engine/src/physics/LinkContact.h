@@ -27,7 +27,8 @@ struct LinkContactPatch
     float Restitution = 0.0f;
 };
 
-// Holds the two apart along the normal and rubs them across it, as one contact between the two real bodies.
+// One contact between the two real bodies, with a push along the normal and friction across it at every point, as
+// the backend solves its own.
 class LinkContact final : public JPH::TwoBodyConstraint
 {
 public:
@@ -36,20 +37,20 @@ public:
     LinkContact(JPH::Body& first, JPH::Body& second, const JPH::PhysicsSystem& system);
 
     // Before the step of `stepSeconds` that solves it, from where the bodies are and how they move. A point near one
-    // of the last step's starts with that one's impulse.
-    void Renew(const LinkContactPatch& patch, JPH::RMat44Arg firstToSecond, float stepSeconds);
+    // of the last step's starts with that one's impulses.
+    void Update(const LinkContactPatch& patch, JPH::RMat44Arg firstToSecond, float stepSeconds);
 
     // Of the last step, along the normal: newton seconds.
     [[nodiscard]] float AppliedImpulse() const;
     // Whether the last step had them overlap or meet, and not merely come near.
     [[nodiscard]] bool Touched() const;
     // The middle of the patch as the last step began, and its normal, where the second body is.
-    [[nodiscard]] JPH::RVec3 Place() const { return Middle; }
-    [[nodiscard]] JPH::Vec3 Normal() const { return Away; }
+    [[nodiscard]] JPH::RVec3 GetMiddle() const { return Middle; }
+    [[nodiscard]] JPH::Vec3 GetNormal() const { return Normal; }
 
     JPH::EConstraintSubType GetSubType() const override { return JPH::EConstraintSubType::User2; }
     void NotifyShapeChanged(const JPH::BodyID& body, JPH::Vec3Arg centreMoved) override;
-    void SetupVelocityConstraint(float) override {} // the backend lets no velocity be read here: see Renew
+    void SetupVelocityConstraint(float) override {} // the backend lets no velocity be read here: see Update
     void ResetWarmStart() override;
     void WarmStartVelocityConstraint(float ratio) override;
     bool SolveVelocityConstraint(float stepSeconds) override;
@@ -69,7 +70,7 @@ private:
         JPH::Vec3 Second = JPH::Vec3::sZero();
     };
 
-    struct Reach
+    struct Placement
     {
         Arms At;
         float Gap = 0.0f; // along the normal; below zero they overlap
@@ -100,37 +101,31 @@ private:
     struct Point
     {
         LinkContactPatch::Point At;
-        Row Apart;
-        float Impulse = 0.0f;
+        Row NormalRow;
+        Row FrictionRows[2];
+        float NormalImpulse = 0.0f;
+        float FrictionImpulses[2]{};
         float LeastPartingSpeed = 0.0f;
         bool Overlapped = false;
     };
 
-    struct Rub
-    {
-        Row Across;
-        JPH::Vec3 Direction = JPH::Vec3::sZero();
-        float Impulse = 0.0f;
-    };
-
-    [[nodiscard]] Reach Measure(const LinkContactPatch::Point& at) const;
+    [[nodiscard]] Placement Measure(const LinkContactPatch::Point& at) const;
     [[nodiscard]] JPH::Vec3 InFirstSpace(JPH::Vec3Arg direction) const;
     [[nodiscard]] float PartingSpeedFromGravity(float stepSeconds) const;
+    void TakeLastImpulses(Point& point, const Point& last, const JPH::Vec3 (&lastTangents)[2]) const;
     void PrepareRows(float stepSeconds);
-    void HoldBack(Point& point, float closesGap, float closing);
+    void LetCloseGap(Point& point, float closesGap, float closing);
     [[nodiscard]] float BounceSpeed(float closing, float fromGravity) const;
-    void SetupFriction(const Arms& middle);
-    bool SolveFriction();
+    bool SolveFriction(Point& point) const;
 
     const JPH::PhysicsSystem& System;
     JPH::RMat44 FirstToSecond = JPH::RMat44::sIdentity();
     JPH::RVec3 Middle = JPH::RVec3::sZero();
-    JPH::Vec3 Away = JPH::Vec3::sAxisY();
+    JPH::Vec3 Normal = JPH::Vec3::sAxisY();
+    JPH::Vec3 Tangents[2]{ JPH::Vec3::sAxisX(), JPH::Vec3::sAxisZ() };
     float Friction = 0.0f;
     float Restitution = 0.0f;
     // How fast they closed before a step that let them only come together: what they bounce by once they touch.
-    float ClosingSpeedHeldBack = 0.0f;
+    float ClosingSpeedToBounce = 0.0f;
     JPH::StaticArray<Point, 4> Points;
-    Rub Rubs[2];
-    JPH::Vec3 FrictionOnSecond = JPH::Vec3::sZero(); // of the last step
 };

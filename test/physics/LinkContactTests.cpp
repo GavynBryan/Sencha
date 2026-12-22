@@ -250,6 +250,36 @@ TEST(LinkContact, ACollisionKeepsMomentum)
 
 namespace
 {
+// How long a crate that spins at 3 rad/s goes on, flat on another that stands in the floor's opening, or with both
+// of them in the hall.
+float SecondsUntilItStopsSpinning(float degrees, bool throughTheFloor)
+{
+    constexpr float kHalf = 0.25f;
+    LinkedBoxes rooms(FloorOverCeiling(degrees));
+    // Out from the hall's ceiling, which is the way up.
+    const float lowerAt = throughTheFloor ? -0.1f : -3.0f;
+    rooms.AddSolidBox(rooms.InTheHall(Vec3d(0.0f, 0.0f, lowerAt - kHalf - 0.25f)), Vec3d(1.0f, 1.0f, 0.25f),
+                      rooms.Faces.HallRotation);
+    (void)rooms.Add({ .Side = In::Hall, .At = Vec3d(0.0f, 0.0f, lowerAt), .GravityScale = 1.0f });
+    const float upperAt = lowerAt + 2.0f * kHalf;
+    Box spinning{ .At = Vec3d(0.0f, 0.0f, -upperAt), .GravityScale = 1.0f };
+    if (!throughTheFloor)
+    {
+        spinning.Side = In::Hall;
+        spinning.At.Z = upperAt;
+    }
+    const EntityId upper = rooms.Add(spinning);
+    rooms.Step(30);
+    rooms.Physics.SetAngularVelocity(rooms.BodyOf(upper), Vec3d(0.0f, 3.0f, 0.0f));
+    int ticks = 0;
+    while (ticks < 300 && std::abs(rooms.Physics.GetAngularVelocity(rooms.BodyOf(upper)).Y) > 0.05f)
+    {
+        rooms.Step();
+        ++ticks;
+    }
+    return static_cast<float>(ticks) / 60.0f;
+}
+
 // One crate has gone down through the floor and stands on something in the hall with its top in the room.
 // The other stands on that.
 struct Standing : LinkedBoxes
@@ -313,6 +343,18 @@ TEST(LinkContact, ACrateStandsOnOneThatStandsInAFloorOpening)
     EXPECT_LT(worstOverlap, 0.03f);
     std::cout << "[ measured ] settling " << worstSettling << " m, overlap " << worstOverlap << " m, asleep after "
               << worstAsleep << " steps\n";
+}
+
+TEST(LinkContact, ACrateThatSpinsFlatOnAnotherSlowsAsInARoom)
+{
+    for (const float degrees : kTurns)
+    {
+        const float across = SecondsUntilItStopsSpinning(degrees, true);
+        const float inARoom = SecondsUntilItStopsSpinning(degrees, false);
+        std::cout << "[ measured ] stops after " << across << " s, in a room after " << inARoom << " s\n";
+        EXPECT_LT(across, 1.0f) << degrees;
+        EXPECT_NEAR(across, inARoom, 0.1f) << degrees;
+    }
 }
 
 namespace
