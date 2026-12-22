@@ -3579,6 +3579,17 @@ written read unchanged. `BodySurface` gains `Kind` and `BodyDesc` gains `Surface
 takes the kinds a mesh's triangles index and `LoadZoneCollision` takes a `Logger&`. `MaterialDescription` gains `Surface`.
 The cooked `.smap` is version 4: recook levels. No save or wire format changes.
 
+## v180
+
+The lean of a view after a tilted crossing is the lean of any drawn pose. `world/transform/PoseLean.h` is new and
+takes these from `camera/CameraRightingState.h`: `ViewLean` as `PoseLean`; `RigCrossing` as `BodyCrossing`, with
+`BodyRotationBefore`, `MappingRotation`, `BodyTurn` and `BodyShift`; and `LeanAfterCrossing`, `ShareEasedOff`,
+`EaseLean` and `LeanedPose`. `LeanFollower` and `TimedCrossing` are new there: the crossings of one pose and their
+easing, which `ViewRighting` held itself; `Ease` answers with an `EasedLean`. `ViewRighting` changes size.
+`SerialBefore` moves from `world/relocation/RelocationTurns.h` to `RelocationSerial.h`. Every view is drawn as before,
+but where a client is told of two crossings it draws its body past in one frame: the second is carried whole.
+No save, scene, wire or cooked format changes.
+
 ## v185
 
 **Steps, landings and what a cue happened on.** `SupportState` and `CharacterSupportResult` gain `SurfaceKind`, and

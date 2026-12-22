@@ -2110,12 +2110,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Righting a drawn body
 
 - **What:** a character someone else watches cross a link that tilts world up stands
-  upright at the plane at once, as does the view of a spectator following it. `EaseLean`
-  gives the curve, but a drawn pose is read from `WorldTransformHistory` alone, which
-  holds one tick: the difference at the crossing would have to be kept per entity for the
-  time it takes, and read by meshes, shadows, attachments, skinned palettes and the
-  straddling halves alike. A mirror has no record of the crossing and only the owner is
-  sent its turn.
+  upright at the plane at once, as does the view of a spectator following it. `LeanFollower`
+  (`world/transform/PoseLean.h`) gives the curve from plain values, but a drawn pose is read
+  from `WorldTransformHistory` alone, which holds one tick: the difference at the crossing
+  would have to be kept per entity for the time it takes, and read by meshes, shadows,
+  attachments, skinned palettes and the straddling halves alike. A mirror has no record of
+  the crossing and only the owner is sent its turn.
+- **Limits:** 64 followers of 4 crossings each, the one being eased and those waiting. A body
+  past either limit stands at once, as every body does today, and is counted and logged. A
+  follower's queue has no limit yet, which one camera can afford. The bound on crossings has to
+  live inside `LeanFollower`, which alone knows what waits.
 - **Where:** `ResolvePresentationPose` (`engine/src/world/transform/TransformHistory.cpp`).
 - **Trigger:** networked play, or a character the player can watch, through a tilted link.
 
@@ -2126,7 +2130,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   its centre a radius from the edge the eye rights towards, has the eye pass the plane
   beside the opening, so a few frames are drawn from inside the wall around it. Nothing
   falls in that slowly; something lowered in, or flying, could.
-- **Where:** `EaseLean` (`engine/src/camera/CameraRightingState.cpp`).
+- **Where:** `EaseLean` (`engine/src/world/transform/PoseLean.cpp`).
 - **Trigger:** a movement mode, a low gravity or a moving platform that takes a character
   through an opening in a floor slower than that.
 
