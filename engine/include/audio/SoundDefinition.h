@@ -15,8 +15,18 @@ inline constexpr std::size_t kMaxSoundVariations = 16;
 
 struct SENCHA_RECORD SoundVariation
 {
-    SENCHA_FIELD("clip") SENCHA_LABEL("Clip") SENCHA_TOOLTIP("The recording.") SENCHA_ASSET(Audio)
+    SENCHA_FIELD("clip") SENCHA_LABEL("Clip") SENCHA_TOOLTIP("The recording. What goes round when it loops.")
+    SENCHA_ASSET(Audio)
     std::string Clip;
+
+    SENCHA_FIELD("start") SENCHA_LABEL("Start") SENCHA_TOOLTIP("Heard once first, and runs into the clip.")
+    SENCHA_ASSET(Audio) SENCHA_OPTIONAL
+    std::string Start{};
+
+    SENCHA_FIELD("end") SENCHA_LABEL("End")
+    SENCHA_TOOLTIP("Heard once after the clip, or as soon as a loop is let go. Without one, a loop fades out.")
+    SENCHA_ASSET(Audio) SENCHA_OPTIONAL
+    std::string End{};
 
     SENCHA_FIELD("weight") SENCHA_LABEL("Weight")
     SENCHA_TOOLTIP("How often it is picked, next to the others. Two is twice as often as one.")
@@ -55,6 +65,11 @@ SoundDefinition
     SENCHA_TOOLTIP("Each time plays up to this many semitones higher or lower. One or two is enough for footsteps.")
     SENCHA_UNITS("semitones") SENCHA_RANGE(0, 12) SENCHA_OPTIONAL
     float PitchSpreadSemitones = 0.0f;
+
+    SENCHA_FIELD("actor_time") SENCHA_LABEL("Actor time")
+    SENCHA_TOOLTIP("Speeds up and slows down with the time of whatever it comes from. At half speed it is an octave lower.")
+    SENCHA_OPTIONAL
+    bool OnActorTime = false;
 
     SENCHA_FIELD("falloff") SENCHA_LABEL("Falloff")
     SENCHA_TOOLTIP("How it fades with distance. Without one it is heard the same everywhere, as music and menus are.")
