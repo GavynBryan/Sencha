@@ -10,6 +10,6 @@
 
 // Corners within `shareWithin` of each other become one vertex, which is how
 // Jolt knows two triangles are one surface and its flat edges are not struck;
-// 0 shares only corners at the same position. Degenerate and repeated triangles
-// are dropped.
+// 0 shares only corners at the same position. Degenerate triangles
+// are dropped, and repeated ones of the same material and user data.
 [[nodiscard]] JPH::MeshShapeSettings TriangleMeshSettings(const JPH::TriangleList& triangles, float shareWithin);

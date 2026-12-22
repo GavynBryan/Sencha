@@ -119,7 +119,7 @@ SmapContents MakeContents()
     SmapContents contents;
     contents.Dependencies.push_back(
         SmapDependency{ AssetId{ 77 }, "asset://meshes/crate.smesh" });
-    contents.Collision = SmapCollision{ ".cooked/levels/zone.scol", Vec3d(1.0f, 2.0f, 3.0f) };
+    contents.Collision = SmapCollision{ ".cooked/levels/zone.scol", Vec3d(1.0f, 2.0f, 3.0f), { "", "surface.metal" } };
 
     SmapEntityRecord root;
     root.Persistent = PersistentEntityId{ 0xaa };
@@ -167,6 +167,7 @@ TEST(SmapFormat, RoundTripPreservesEverySection)
     EXPECT_EQ(read.Collision->Origin.X, 1.0f);
     EXPECT_EQ(read.Collision->Origin.Y, 2.0f);
     EXPECT_EQ(read.Collision->Origin.Z, 3.0f);
+    EXPECT_EQ(read.Collision->Surfaces, (std::vector<std::string>{ "", "surface.metal" }));
 
     ASSERT_EQ(read.Entities.size(), 2u);
     EXPECT_EQ(read.Entities[0].Persistent, (PersistentEntityId{ 0xaa }));

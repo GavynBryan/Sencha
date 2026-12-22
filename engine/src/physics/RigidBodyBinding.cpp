@@ -166,6 +166,7 @@ void RigidBodyBinding::Reconcile(
         desc.Collision = profiles.FilterOr(collider.Profile, DefaultCollisionFilter(motion));
         desc.Friction = collider.Friction;
         desc.Restitution = collider.Restitution;
+        desc.SurfaceKind = collider.SurfaceKind;
         desc.Mass = body != nullptr ? body->Mass : 1.0f;
         desc.UserData = PackEntity(entity);
         if (body != nullptr)

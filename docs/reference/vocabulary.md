@@ -111,7 +111,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `perception.sees_tagged` | `observer: entity`<br>`tag: tag` | `bool` | Whether the observer saw anything carrying the tag, or a tag beneath it, this tick, by sight alone. Unavailable when its sight scan did not finish. |
 | `physics.clear_path` | `from: vector3`<br>`to: vector3`<br>`radius: float [0 ..]`<br>`height: float [0 ..]`<br>`ignore?: entity` | `bool` | Whether a line, or an upright capsule centred on it, reaches the end without meeting anything solid. Characters and triggers do not count. |
 | `physics.overlap` | `position: vector3`<br>`radius: float [0.001 ..]`<br>`ignore?: entity` | `array of entity` | Every entity whose body overlaps a sphere. |
-| `physics.trace` | `origin: vector3`<br>`direction: vector3`<br>`range: float [0 ..]`<br>`ignore?: entity` | `{hit: bool = false, entity: entity, point: vector3, normal: vector3, link: entity}` | The first body a ray strikes, through a world link for one hop. |
+| `physics.trace` | `origin: vector3`<br>`direction: vector3`<br>`range: float [0 ..]`<br>`ignore?: entity` | `{hit: bool = false, entity: entity, point: vector3, normal: vector3, link: entity, surface: tag}` | The first body a ray strikes, through a world link for one hop. |
 | `seat.seated` | `occupant: entity` | `bool` | Whether it sits in a seat. |
 | `vehicle.engine_speed` | `vehicle: entity` | `float` | Turns a minute. |
 | `vehicle.gear` | `vehicle: entity` | `int` | The gear it is in: 0 in neutral, below zero in reverse. |
@@ -127,7 +127,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |
 | `joint.broken` | — | `a: entity`<br>`b: entity` | — | This joint carried more than it can and let go, or a portal parted its ends. |
 | `link.crossed` | — | `instigator: entity` | instigator | Someone passed through this link, delivered at both of its apertures. |
-| `projectile.hit` | — | `instigator: entity`<br>`projectile: entity`<br>`kind: tag`<br>`point: vector3`<br>`normal: vector3`<br>`region: tag` | instigator | A projectile struck this entity directly. Splash is not a strike. |
+| `projectile.hit` | — | `instigator: entity`<br>`projectile: entity`<br>`kind: tag`<br>`point: vector3`<br>`normal: vector3`<br>`region: tag`<br>`surface: tag` | instigator | A projectile struck this entity directly. Splash is not a strike. |
 | `sensor.enter` | — | `activator: entity` | activator | Something entered the volume. |
 | `sensor.exit` | — | `activator: entity` | activator | Something left the volume. |
 | `sensor.interact` | — | `activator: entity` | activator | Something inside the volume asked to interact. |

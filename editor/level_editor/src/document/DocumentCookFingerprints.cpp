@@ -332,7 +332,7 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         probeIdentity.AddDependency("linked_probes", HashLinkedProbes(linkedHalos));
     fp.Probe = probeIdentity.Value();
 
-    CookFingerprint documentFingerprint("document_cook", 13);
+    CookFingerprint documentFingerprint("document_cook", 14);
     documentFingerprint.AddDependency("component_schemas", HashComponentSchemas(snapshot, serializers))
         .AddDependency("brush_cells", fp.Brush)
         .AddDependency("placements", fp.Placements)
@@ -345,6 +345,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     // not collide as it is drawn; otherwise brush_cells covers them.
     if (snapshot.Brushes.Collision.has_value())
         documentFingerprint.AddDependency("collision_brushes", HashBrushInputs(*snapshot.Brushes.Collision, cellSize));
+    for (const auto& [material, surface] : snapshot.Surfaces)
+        documentFingerprint.AddString("surface_material", material).AddString("surface", surface);
     if (!snapshot.FluidSurfaces.empty())
         documentFingerprint.AddDependency("fluid_surfaces", HashFluidSurfaces(snapshot.FluidSurfaces));
     if (BakesLightmap(snapshot))

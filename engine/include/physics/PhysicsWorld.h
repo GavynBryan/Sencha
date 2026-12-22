@@ -86,6 +86,8 @@ struct BodyDesc
     float MaxSpeed = kDefaultBodyMaxSpeed;
     float Friction = kDefaultBodyFriction;
     float Restitution = kDefaultBodyRestitution;
+    // What it is made of. A triangle of a mesh that names its own has that instead.
+    GameplayTagId SurfaceKind{};
     // Every solid pair this body is in appears in PhysicsWorld::ContactEvents.
     bool ReportsContacts = false;
     // For a MeshShape from CollisionShapeCache::BuildMesh, one per triangle in the

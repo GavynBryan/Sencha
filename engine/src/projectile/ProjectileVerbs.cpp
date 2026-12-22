@@ -33,6 +33,8 @@ void DeclareProjectileVocabulary(VerbRegistrationScope& verbs, AuthoredEventRegi
     hit.Payload.Children.push_back(std::move(normal));
     hit.Payload.Children.push_back(MakeDataField(DataFieldKind::GameplayTag, "region", "Region",
                                                  "The struck entity's hit region; none when it has none there."));
+    hit.Payload.Children.push_back(MakeDataField(DataFieldKind::GameplayTag, "surface", "Surface",
+                                                 "What it is made of where it was struck; none when nothing says."));
     hit.Instigator = "instigator";
     (void)events.Declare(std::move(hit));
 }

@@ -279,7 +279,7 @@ TEST(LinkedPhysicsQueries, TheAuthoredTraceAnswersThroughALinkAndNamesIt)
     ASSERT_EQ(range.Dispatcher.Evaluate(range.Registry.Resolve(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace),
                                         arguments, result),
               AuthoredQueryStatus::Value);
-    ASSERT_EQ(result.Children().size(), 5u);
+    ASSERT_EQ(result.Children().size(), 6u);
     EntityId struck;
     EntityId link;
     ASSERT_TRUE(result.Children()[1].TryGetEntity(struck));
