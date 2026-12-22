@@ -4,6 +4,11 @@
 
 #include <cstring>
 
+namespace
+{
+    constexpr std::uint32_t kHashVersion = 1;
+}
+
 HashedChunkFileWriter::HashedChunkFileWriter(std::uint32_t magic, std::uint32_t version)
 {
     Ok = WriteBinaryHeader(Bytes, magic, version);
@@ -12,7 +17,7 @@ HashedChunkFileWriter::HashedChunkFileWriter(std::uint32_t magic, std::uint32_t 
 bool HashedChunkFileWriter::HashChunk(std::uint32_t id)
 {
     const std::uint64_t hash = HashBytes64(std::string_view(Stream.str()));
-    return Chunk(id, 1, [&] { return Bytes.Write(hash); });
+    return Chunk(id, kHashVersion, [&] { return Bytes.Write(hash); });
 }
 
 std::vector<std::byte> HashedChunkFileWriter::Finish(std::uint32_t hashChunkId)
@@ -71,7 +76,7 @@ namespace
                 continue;
             }
             std::uint64_t stored = 0;
-            if (chunk.Payload.size() != sizeof(stored))
+            if (chunk.Header.Version != kHashVersion || chunk.Payload.size() != sizeof(stored))
                 return "has a malformed hash";
             std::memcpy(&stored, chunk.Payload.data(), sizeof(stored));
             if (stored != HashBytes64(covered))

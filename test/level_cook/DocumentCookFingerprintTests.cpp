@@ -245,7 +245,11 @@ TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
     volume.Grid.DimsZ = 2;
     snapshot.ProbeVolumes.push_back(volume);
     snapshot.BounceLights = snapshot.BakeLights;
-    const DocumentCookFingerprints fingerprints = Compute(snapshot);
+    // Fixed, so that raising a format's version does not move what this pins.
+    const CookedFormatVersions formats{ .Scene = 1, .Mesh = 1, .Texture = 1, .Collision = 1, .CollisionBackend = 1,
+                                        .Probes = 1, .Navigation = 1 };
+    const DocumentCookFingerprints fingerprints =
+        ComputeDocumentCookFingerprints(snapshot, EditorSceneSerializers(), 16.0, {}, {}, formats);
     EXPECT_EQ(fingerprints.Occlusion, 0xdef68ad3df5a16cfull);
     EXPECT_EQ(fingerprints.Direct, 0xe207b6199f6dda61ull);
     EXPECT_EQ(fingerprints.Ao, 0xe6d0ca10283faac7ull);

@@ -32,6 +32,7 @@
 #include <physics/ZoneCollision.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
+#include <world/scene/SmapFormat.h>
 #include <world/transform/TransformComponents.h>
 
 #include "../support/ReadBytes.h"

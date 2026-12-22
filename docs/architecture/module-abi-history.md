@@ -3602,3 +3602,16 @@ The rim of a floor opening catches who falls through links and steers for its ed
 `SpringArm` (`spatial/arm/SpringArm.h`) is new. `interact.use` reaches through one world link: `FindUseCandidate` takes
 the world and the local collision sets, `UseCandidate` gains `Through`, and `InteractUseOperations` and
 `EngineVocabularyBindings::BindInteraction` take the sets. No save, scene, wire or cooked format changes.
+
+## v183
+
+**A zone's collision, probes and navigation are assets its scene names.** `SmapContents::Collision` is now `Sidecars`, a
+`SmapSidecars` of references, and `SmapCollision::BlobPath` is `Shape`. Gone: `ReadSmapFile`, `ReadSmapMetadataFile`,
+`ReadZoneProbeFile`, `ReadZoneNavigationFile` and `BuiltinAssetKinds`. `physics/ZoneCollisionLoader.h` is
+`ZoneCollision.h`: `AttachZoneCollision` takes the shape's bytes and answers with a `CollisionShapeLease` to hold.
+`EncodeProbeVolumeFile` and `DecodeProbeVolumeFile` replace the reader and writer. New: `physics/CollisionFile.h`,
+`app/StagedSidecars.h`, `world/serialization/StoredComponentSchema.h` and `RegisterScanOnlyAssetKind`.
+`AsyncZoneLoader::BeginLoadScene` takes the `AssetPreloader` in place of a preload, `BeginSceneDependencies` takes the
+dependencies, `ZoneSceneRecipe` holds references, and `CancelLoad` drops a load that is running.
+`ComponentSchemaFingerprint` no longer moves with a field's offset or size.
+The cooked `.smap` is version 5 and `.sprobe` 2, and `.scol` has a header: recook levels. No save or wire format changes.

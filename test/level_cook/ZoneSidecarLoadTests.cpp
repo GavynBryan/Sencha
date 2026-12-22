@@ -104,7 +104,7 @@ struct CollisionCount
     bool operator==(const CollisionCount&) const = default;
 };
 
-// A headless game whose frames run a test's script until it returns Done.
+// A headless game whose frames run a test's script until it returns Done, and which then unloads its level.
 class ScriptedGame final : public Game
 {
 public:
@@ -139,6 +139,12 @@ public:
         ctx.Schedule.Register<FrameHook>().Host = this;
     }
 
+    void OnShutdown(GameShutdownContext&) override
+    {
+        Level().Unload();
+        LeftByUnload = CountCollision();
+    }
+
     LoadedLevel& Level() { return GetEngine().Level(); }
     void ConnectCollision() { Level().ConnectCollision(Physics->GetShapeCache()); }
 
@@ -151,6 +157,7 @@ public:
     }
 
     const fs::path Root;
+    CollisionCount LeftByUnload;
 
 private:
     struct FrameHook
@@ -227,11 +234,13 @@ protected:
         ASSERT_TRUE(cooked.Success) << cooked.Error;
     }
 
-    void Run(ScriptedGame::Script script)
+    // The collision still there once the level has been unloaded.
+    CollisionCount Run(ScriptedGame::Script script)
     {
         ScriptedGame game(Root, std::move(script));
         Application app(0, nullptr);
         EXPECT_EQ(app.Run(game), 0);
+        return game.LeftByUnload;
     }
 
     fs::path Root;
@@ -244,7 +253,7 @@ TEST_F(ZoneSidecarLoadTest, AttachingAZoneReadsNoFileOnTheOwnerThread)
 
     std::optional<CookedFilesForTaskThreadOnly> cookedFiles;
     int turns = 0;
-    Run([&](ScriptedGame& game) {
+    (void)Run([&](ScriptedGame& game) {
         LoadedLevel& level = game.Level();
         if (!cookedFiles.has_value())
         {
@@ -269,8 +278,7 @@ TEST_F(ZoneSidecarLoadTest, UnloadingASceneLetsGoOfItsCollision)
 {
     ASSERT_NO_FATAL_FAILURE(CookFloor());
 
-    int loads = 0;
-    Run([&](ScriptedGame& game) {
+    const CollisionCount left = Run([&](ScriptedGame& game) {
         LoadedLevel& level = game.Level();
         if (!level.IsLoaded())
         {
@@ -280,37 +288,34 @@ TEST_F(ZoneSidecarLoadTest, UnloadingASceneLetsGoOfItsCollision)
         if (level.Residency() == LevelResidency::Loading)
             return ScriptedGame::Step::Again;
         EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
-        level.Unload();
-        EXPECT_EQ(game.CountCollision(), CollisionCount{});
-        return ++loads == 2 ? ScriptedGame::Step::Done : ScriptedGame::Step::Again;
+        return ScriptedGame::Step::Done;
     });
+    EXPECT_EQ(left, CollisionCount{});
 }
 
 TEST_F(ZoneSidecarLoadTest, UnloadingAWorldLetsGoOfItsWorldScenesCollision)
 {
     ASSERT_NO_FATAL_FAILURE(CookWorldWithAWorldSceneFloor());
 
-    Run([&](ScriptedGame& game) {
+    const CollisionCount left = Run([&](ScriptedGame& game) {
         game.ConnectCollision();
         EXPECT_TRUE(game.Level().LoadWorld("test", std::nullopt).Succeeded());
         EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 })) << "its world scene's, at once";
-        game.Level().Unload();
-        EXPECT_EQ(game.CountCollision(), CollisionCount{});
         return ScriptedGame::Step::Done;
     });
+    EXPECT_EQ(left, CollisionCount{});
 }
 
 TEST_F(ZoneSidecarLoadTest, AWorldScenesCollisionWaitsForPhysics)
 {
     ASSERT_NO_FATAL_FAILURE(CookWorldWithAWorldSceneFloor());
 
-    Run([&](ScriptedGame& game) {
+    const CollisionCount left = Run([&](ScriptedGame& game) {
         EXPECT_TRUE(game.Level().LoadWorld("test", std::nullopt).Succeeded());
         EXPECT_EQ(game.CountCollision(), CollisionCount{});
         game.ConnectCollision();
         EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
-        game.Level().Unload();
-        EXPECT_EQ(game.CountCollision(), CollisionCount{});
         return ScriptedGame::Step::Done;
     });
+    EXPECT_EQ(left, CollisionCount{});
 }

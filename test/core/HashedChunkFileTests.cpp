@@ -66,9 +66,9 @@ TEST(HashedChunkFile, RefusesAMisshapenHashChunk)
     const std::vector<std::byte> whole = TwoChunks().Finish(kHash);
     const std::size_t hashAt = whole.size() - sizeof(ChunkHeader) - sizeof(std::uint64_t);
     const std::vector<std::byte> body(whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(hashAt));
-    const auto reads = [&](std::uint32_t statedSize, std::size_t extra) {
+    const auto reads = [&](std::uint32_t statedSize, std::size_t extra, std::uint32_t version = 1) {
         std::vector<std::byte> bytes = body;
-        Append(bytes, ChunkHeader{ .Id = kHash, .Version = 1, .Size = statedSize });
+        Append(bytes, ChunkHeader{ .Id = kHash, .Version = version, .Size = statedSize });
         Append(bytes, HashBytes64(body));
         bytes.resize(bytes.size() + extra);
         return ReadHashedChunkFile(bytes, kFormat, [](const ChunkHeader&, BinaryReader&) { return true; }, nullptr)
@@ -79,4 +79,5 @@ TEST(HashedChunkFile, RefusesAMisshapenHashChunk)
     EXPECT_FALSE(reads(9, 1)) << "a hash chunk larger than a hash";
     EXPECT_FALSE(reads(0, 0)) << "a hash chunk smaller than a hash";
     EXPECT_FALSE(reads(0xFFFFFFFFu, 0)) << "a size past the end of the file";
+    EXPECT_FALSE(reads(8, 0, 2)) << "a hash of a kind this build does not know";
 }

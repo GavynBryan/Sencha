@@ -312,10 +312,10 @@ namespace
             PointLight: { intensity: 5, range: 3 },
             verb_relay: { bindings: 'asset://data/launch.sdata', binding: 'fire' } } } ] })";
 
-    bool ReadsUnderTodaysSchema(const fs::path& smap)
+    bool WasCookedWithTodaysSchema(const fs::path& smap)
     {
         SmapContents contents;
-        return ReadSmap(ReadBytes(smap), EditorSceneSerializers(), contents);
+        return ReadSmap(ReadBytes(smap), EditorSceneSerializers(), contents) && contents.SchemaWarnings.empty();
     }
 
     std::optional<double> ResidentIntensity(RuntimeAssets& assets, std::string_view path)
@@ -337,12 +337,12 @@ TEST_F(PrefabCookTest, ACachedLevelRecooksWhenAComponentSchemaChanges)
     ASSERT_TRUE(CookDocument(level, Root, 16.0).CacheHit);
 
     const ReshapedPointLightSchema reshaped;
-    ASSERT_FALSE(ReadsUnderTodaysSchema(Root / ".cooked/levels/lamp_room.smap"));
+    ASSERT_FALSE(WasCookedWithTodaysSchema(Root / ".cooked/levels/lamp_room.smap"));
 
     const DocumentCookResult recook = CookDocument(level, Root, 16.0);
     ASSERT_TRUE(recook.Success) << recook.Error;
     EXPECT_FALSE(recook.CacheHit);
-    EXPECT_TRUE(ReadsUnderTodaysSchema(Root / ".cooked/levels/lamp_room.smap"));
+    EXPECT_TRUE(WasCookedWithTodaysSchema(Root / ".cooked/levels/lamp_room.smap"));
 }
 
 TEST_F(PrefabCookTest, ALevelAndThePrefabItUsesBothStaleCookInOneRun)
@@ -368,8 +368,8 @@ TEST_F(PrefabCookTest, ALevelAndThePrefabItUsesBothStaleCookInOneRun)
     ASSERT_TRUE(levelCook.Success) << levelCook.Error;
     EXPECT_FALSE(levelCook.CacheHit);
 
-    EXPECT_TRUE(ReadsUnderTodaysSchema(Root / ".cooked/prefabs/bolt.smap"));
-    EXPECT_TRUE(ReadsUnderTodaysSchema(Root / ".cooked/levels/range.smap"));
+    EXPECT_TRUE(WasCookedWithTodaysSchema(Root / ".cooked/prefabs/bolt.smap"));
+    EXPECT_TRUE(WasCookedWithTodaysSchema(Root / ".cooked/levels/range.smap"));
     for (const AssetSystem::LoadFailure& failure : assets.Assets.LoadFailures())
         ADD_FAILURE() << failure.Path << ": " << failure.Reason;
     EXPECT_TRUE(assets.Assets.LoadLease("asset://data/launch.sdata", AssetType::Data).IsValid())
