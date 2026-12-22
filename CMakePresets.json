@@ -23,7 +23,6 @@
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "SENCHA_ENABLE_VULKAN": "ON",
         "SENCHA_ENABLE_COOK": "ON",
         "SENCHA_ENABLE_HOT_RELOAD": "OFF",
         "SENCHA_WARNINGS_AS_ERRORS": "ON"
@@ -36,7 +35,6 @@
       "description": "Optimized build. Hot-reload stays off -- shipping binaries carry no GLSL compiler. Warnings stay warnings: optimizer-dependent diagnostics vary with the compiler version, and a toolchain upgrade must not be able to block a shipping build. The dev preset is where they gate.",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "SENCHA_ENABLE_VULKAN": "ON",
         "SENCHA_ENABLE_COOK": "ON",
         "SENCHA_ENABLE_HOT_RELOAD": "OFF",
         "SENCHA_WARNINGS_AS_ERRORS": "OFF"
@@ -52,7 +50,6 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_C_FLAGS_RELEASE": "-O3 -DNDEBUG -g -fno-omit-frame-pointer",
         "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -g -fno-omit-frame-pointer",
-        "SENCHA_ENABLE_VULKAN": "ON",
         "SENCHA_ENABLE_COOK": "ON",
         "SENCHA_ENABLE_HOT_RELOAD": "OFF",
         "SENCHA_ENABLE_RENDER_PROFILING": "ON",

@@ -90,10 +90,7 @@ copy_runtime_libraries()
     mkdir -p "$dest"
     ldd "$APP_BIN" | awk '/=> \//{print $3}' | while read -r lib; do
         case "$(basename -- "$lib")" in
-            libSDL3*|libsencha_*|libvulkan.so*)
-                # libvulkan is the loader, not a driver, and is matched by name
-                # only so a machine without the package still starts.
-                [[ "$(basename -- "$lib")" == libvulkan.so* ]] && continue
+            libSDL3*|libsencha_*)
                 cp -L "$lib" "$dest/"
                 ;;
         esac

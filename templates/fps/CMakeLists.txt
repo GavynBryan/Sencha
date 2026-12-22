@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 
 # A Sencha game module (game.so) and nothing else: no engine source. Two front
 # doors share one module definition:
