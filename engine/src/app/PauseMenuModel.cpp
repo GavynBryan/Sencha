@@ -8,6 +8,18 @@ namespace
     constexpr std::size_t kNoIndex = static_cast<std::size_t>(-1);
 }
 
+UiScreenDesc PauseMenuModel::Describe() const
+{
+    UiScreenDesc desc;
+    desc.PackagePath = RootPage_;
+    desc.ModelName = "pause";
+    desc.Modal = true;
+    desc.Properties = { UiModelProperty{ "title", UiValue(Title_) } };
+    desc.Arrays = { "entries" };
+    desc.Actions = { "pause_activate" };
+    return desc;
+}
+
 std::size_t PauseMenuModel::IndexOf(PauseCommandId command) const
 {
     for (std::size_t i = 0; i < Entries_.size(); ++i)

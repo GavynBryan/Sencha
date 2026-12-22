@@ -8,6 +8,7 @@
 
 #include <core/hash/Fnv1a.h>
 #include <physics/VehicleVerbs.h>
+#include <world/transform/PresentationPose.h>
 
 #include <gtest/gtest.h>
 

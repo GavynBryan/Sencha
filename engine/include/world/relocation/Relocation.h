@@ -14,6 +14,7 @@
 #include <vector>
 
 class World;
+struct TimedCrossing;
 
 struct RigidRelocation
 {
@@ -101,6 +102,8 @@ public:
             Entries.resize(count);
     }
     [[nodiscard]] std::span<const FrameRelocation> All() const { return Entries; }
+    // The relocation that gave `entity` its `serial`; null when none this frame did.
+    [[nodiscard]] const FrameRelocation* Find(EntityId entity, std::uint32_t serial) const;
     [[nodiscard]] std::size_t HighWater() const { return MostInAFrame; }
 
 private:
@@ -108,6 +111,9 @@ private:
     std::size_t MostInAFrame = 0;
     std::uint64_t TicksRun = 0;
 };
+
+// `relocation` as a pose drawn on the entity eases from it, on the simulation clock.
+[[nodiscard]] TimedCrossing TimedCrossingOf(const FrameRelocation& relocation, double tickSeconds);
 
 // The host calls the first after each tick with the ticks the clock has run, and the second at
 // the end of the frame (docs/gameplay/relocation.md, "FrameRelocations").

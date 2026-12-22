@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <app/OptionsPage.h>
 #include <app/PauseMenuModel.h>
 
 #include <string>
@@ -44,24 +43,22 @@ TEST(PauseMenuModelTest, OptionsAppearsOnlyWhenThereIsAPageBehindIt)
     EXPECT_EQ(LabelsOf(model), (std::vector<std::string>{ "Resume", "Exit to Desktop" }));
 }
 
-TEST(PauseMenuModelTest, OptionsFollowsTheRowsAsTheyStandWhenTheMenuIsRead)
+TEST(PauseMenuModelTest, AnEntryIsOfferedAsItsConditionStandsWhenTheMenuIsRead)
 {
-    OptionsPage page;
+    bool anySettings = false;
     PauseMenuModel model;
     model.InstallDefaults("Exit to Desktop");
     model.SetOptionsPage("asset://ui/options.rml");
-    ASSERT_TRUE(model.SetOfferedWhile(kPauseOptions, [&page] { return !page.Rows().empty(); }));
+    ASSERT_TRUE(model.SetOfferedWhile(kPauseOptions, [&] { return anySettings; }));
     EXPECT_EQ(LabelsOf(model), (std::vector<std::string>{ "Resume", "Exit to Desktop" }));
     EXPECT_EQ(model.CommandAt(1), kPauseExit);
 
-    OptionRow row;
-    row.Label = "Compass";
-    page.RegisterRows("game", { row });
+    anySettings = true;
     EXPECT_EQ(LabelsOf(model), (std::vector<std::string>{ "Resume", "Options", "Exit to Desktop" }));
     EXPECT_EQ(model.CommandAt(1), kPauseOptions);
     EXPECT_EQ(model.OfferedCommands(), (std::vector<PauseCommandId>{ kPauseResume, kPauseOptions, kPauseExit }));
 
-    page.UnregisterOwner("game");
+    anySettings = false;
     EXPECT_EQ(LabelsOf(model), (std::vector<std::string>{ "Resume", "Exit to Desktop" }));
     EXPECT_EQ(model.CommandAt(1), kPauseExit);
 }

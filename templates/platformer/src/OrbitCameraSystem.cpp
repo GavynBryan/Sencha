@@ -20,7 +20,7 @@
 #include <world/relocation/RelocationTurns.h>
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
-#include <world/transform/TransformHistory.h>
+#include <world/transform/PresentationPose.h>
 
 #include <algorithm>
 #include <cmath>
@@ -131,7 +131,7 @@ SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, Orb
 {
     // Where the body is drawn this frame, not where it last ticked: a camera
     // that followed the tick pose would step while the body it follows glides.
-    const PresentationSample drawn = PresentationSampleOf(world, body, now.Alpha);
+    const PresentationSample drawn = PlacedSampleOf(world, body, now.Alpha);
     const Vec3d uprightPivot = drawn.Pose.Position + Vec3d{ 0.0f, orbit.PivotHeight, 0.0f };
     const AimAngles aim = DrawnOrbitAim(orbit, drawn.Serial);
     const Transform3f upright = OrbitBoom(uprightPivot, aim);

@@ -879,6 +879,12 @@ TEST(GoldenImage, AMoverHalfwayThroughALinkIsDrawnAsTwoHalves)
                  .ExtraArgs = "+set render_host.link straddle_head_on" });
 }
 
+TEST(GoldenImage, AMoverTurningUprightHalfwayThroughALinkIsDrawnAsTwoHalves)
+{
+    CheckScene({ .Name = "linked_straddle_leaning", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link straddle_leaning" });
+}
+
 TEST(GoldenImage, AMoverHalfwayThroughATurnedLinkIsDrawnAsTwoHalves)
 {
     CheckScene({ .Name = "linked_straddle_oblique", .Map = "levels/golden_linked_views",

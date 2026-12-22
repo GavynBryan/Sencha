@@ -6,6 +6,7 @@
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
 #include <world/transform/DerivedTransform.h>
+#include <world/transform/PoseLean.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHierarchy.h>
 #include <world/transform/TransformHistory.h>
@@ -145,6 +146,26 @@ PlacementOutcome PlaceEntity(World& world, EntityId root, const Vec3d& position)
     if (const ZonePlacement* zones = world.TryGetResource<ZonePlacement>(); zones != nullptr && zones->RelocateFocusFollowing)
         zones->RelocateFocusFollowing(root, position);
     return PlacementOutcome::Placed;
+}
+
+const FrameRelocation* FrameRelocations::Find(EntityId entity, std::uint32_t serial) const
+{
+    const auto found = std::ranges::find_if(Entries, [&](const FrameRelocation& relocation) {
+        return relocation.Entity == entity && relocation.Serial == serial;
+    });
+    return found != Entries.end() ? &*found : nullptr;
+}
+
+TimedCrossing TimedCrossingOf(const FrameRelocation& relocation, double tickSeconds)
+{
+    const Vec3d& position = relocation.Before.Position;
+    return { .Crossing = { .BodyRotationBefore = relocation.Before.Rotation,
+                           .MappingRotation = relocation.Mapping.Rotation,
+                           .BodyTurn = relocation.PoseMapping.Rotation,
+                           .BodyShift = relocation.PoseMapping.TransformPoint(position)
+                               - relocation.Mapping.TransformPoint(position) },
+             .Time = (static_cast<double>(relocation.Tick) + relocation.TickFraction) * tickSeconds,
+             .Serial = relocation.Serial };
 }
 
 void SetFrameRelocationsTicksRun(World& world, std::uint64_t ticks)

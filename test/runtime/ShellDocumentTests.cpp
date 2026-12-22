@@ -1,16 +1,13 @@
+#include "ShippedUiContent.h"
+
 #include <gtest/gtest.h>
 
-#include <app/OptionsPage.h>
 #include <app/PauseMenuModel.h>
-#include <assets/runtime/RuntimeAssets.h>
-#include <core/assets/AssetRegistry.h>
-#include <core/logging/LoggingProvider.h>
 #include <ui/UiService.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <cctype>
 #include <fstream>
-#include <memory>
+#include <ranges>
 #include <set>
 #include <span>
 #include <string>
@@ -21,66 +18,9 @@
 // committed -- and a committed artifact that has drifted from its source is the
 // kind of failure that looks like nothing is wrong until a player sees it.
 
-namespace
-{
-class ShellContentHost
-{
-public:
-    ShellContentHost()
-        : Assets(Logging, Serializers, RuntimeAssets::ReferenceOnly{})
-    {
-        const std::string root = std::string(SENCHA_REPO_ROOT) + "/engine/assets";
-        ScanAssetsDirectory(root, Assets.Registry, Assets.Assets.Kinds());
-        ScanAssetsDirectory(root + "/.cooked", Assets.Registry, Assets.Assets.Kinds());
-        RegisterCookedAssets(root, Assets.Registry);
-        Ui = std::make_unique<UiService>(Logging, Assets.Assets, Assets.UiPackages,
-                                         Assets.Fonts, nullptr, nullptr);
-    }
-    ~ShellContentHost() { if (Ui != nullptr) Ui->Shutdown(); }
-
-    UiService& Service() { return *Ui; }
-
-private:
-    LoggingProvider Logging;
-    ComponentSerializerRegistry Serializers;
-    RuntimeAssets Assets;
-    std::unique_ptr<UiService> Ui;
-};
-
-// Nothing refuses a data expression naming something the model does not
-// publish: it resolves to nothing and that part of the document renders empty,
-// which reads as a row with no label rather than as a fault. The layer reports
-// the miss as a diagnostic naming the variable, so every shipped document gets
-// checked for one.
-void ExpectEveryExpressionResolved(ShellContentHost& host)
-{
-    for (const UiDiagnostic& entry : host.Service().DrainDiagnostics())
-    {
-        EXPECT_NE(entry.Kind, UiDiagnosticKind::BindingMissing)
-            << "the document reads '" << entry.Variable.value_or("?")
-            << "', which its model does not publish, so that part of it renders blank: "
-            << entry.Message;
-    }
-}
-
-// The description the shell opens its root page with, kept in step with
-// PauseMenu::DescribeRoot by being asserted against the same document.
-UiScreenDesc RootDesc(const PauseMenuModel& model)
-{
-    UiScreenDesc desc;
-    desc.PackagePath = model.RootPage();
-    desc.ModelName = "pause";
-    desc.Modal = true;
-    desc.Properties = { UiModelProperty{ "title", UiValue(model.Title()) } };
-    desc.Arrays = { "entries" };
-    desc.Actions = { "pause_activate" };
-    return desc;
-}
-}
-
 TEST(ShellDocument, TheShippedPauseDocumentOpensAndBindsWhatTheShellDeclares)
 {
-    ShellContentHost host;
+    ShippedUiContent host;
     UiService& ui = host.Service();
     ASSERT_TRUE(ui.IsReady());
 
@@ -88,7 +28,7 @@ TEST(ShellDocument, TheShippedPauseDocumentOpensAndBindsWhatTheShellDeclares)
     model.InstallDefaults("Exit to Desktop");
 
     const UiSurfaceId surface = ui.CreateSurface("shell", RenderExtent{ 1280, 720 });
-    const UiScreenHandle screen = ui.OpenScreen(surface, RootDesc(model));
+    const UiScreenHandle screen = ui.OpenScreen(surface, model.Describe());
     ASSERT_TRUE(screen.IsValid())
         << "the engine's own pause document did not open: either the committed "
            "artifact is stale (re-run ctest -R CookEngineContent) or the "
@@ -109,7 +49,7 @@ TEST(ShellDocument, TheShippedPauseDocumentOpensAndBindsWhatTheShellDeclares)
     EXPECT_GT(panel->Width, 0.0f);
     EXPECT_GT(panel->Height, 0.0f);
 
-    ExpectEveryExpressionResolved(host);
+    ExpectEveryExpressionResolved(ui);
 }
 
 TEST(ShellDocument, TheDocumentRepeatsOverWhateverTheModelPublishes)
@@ -117,7 +57,7 @@ TEST(ShellDocument, TheDocumentRepeatsOverWhateverTheModelPublishes)
     // The entries are data. A game adding, renaming or reordering one changes
     // the model and never the markup, so the document has to present a list it
     // was told about rather than rows it was written with.
-    ShellContentHost host;
+    ShippedUiContent host;
     UiService& ui = host.Service();
     ASSERT_TRUE(ui.IsReady());
 
@@ -128,7 +68,7 @@ TEST(ShellDocument, TheDocumentRepeatsOverWhateverTheModelPublishes)
     ASSERT_TRUE(save.IsValid());
 
     const UiSurfaceId surface = ui.CreateSurface("shell", RenderExtent{ 1280, 720 });
-    const UiScreenHandle screen = ui.OpenScreen(surface, RootDesc(model));
+    const UiScreenHandle screen = ui.OpenScreen(surface, model.Describe());
     ASSERT_TRUE(screen.IsValid());
 
     ASSERT_TRUE(ui.SetArray(screen, UiArrayIdAt(0), model.Labels()));
@@ -164,7 +104,7 @@ TEST(ShellDocument, ThePanelStaysCentredAtAnyViewportAndAnyEntryCount)
     // the stylesheet knows -- it grows with however many entries the model
     // published. A hardcoded half is wrong at every viewport, and obviously
     // wrong at one it was not measured at, which is what going fullscreen is.
-    ShellContentHost host;
+    ShippedUiContent host;
     UiService& ui = host.Service();
     ASSERT_TRUE(ui.IsReady());
 
@@ -172,7 +112,7 @@ TEST(ShellDocument, ThePanelStaysCentredAtAnyViewportAndAnyEntryCount)
     model.InstallDefaults("Exit to Desktop");
 
     const UiSurfaceId surface = ui.CreateSurface("shell", RenderExtent{ 1280, 720 });
-    const UiScreenHandle screen = ui.OpenScreen(surface, RootDesc(model));
+    const UiScreenHandle screen = ui.OpenScreen(surface, model.Describe());
     ASSERT_TRUE(screen.IsValid());
 
     const auto centredIn = [&](std::uint32_t width, std::uint32_t height,
@@ -220,7 +160,7 @@ TEST(ShellDocument, ADisplayScaleChangeReflowsRatherThanRescales)
     // dp is applied by the document engine, so a HiDPI display makes the panel
     // physically larger while the viewport it sits in stays the same size in
     // pixels. It still has to be inside that viewport.
-    ShellContentHost host;
+    ShippedUiContent host;
     UiService& ui = host.Service();
     ASSERT_TRUE(ui.IsReady());
 
@@ -228,7 +168,7 @@ TEST(ShellDocument, ADisplayScaleChangeReflowsRatherThanRescales)
     model.InstallDefaults("Exit to Desktop");
 
     const UiSurfaceId surface = ui.CreateSurface("shell", RenderExtent{ 1920, 1080 });
-    const UiScreenHandle screen = ui.OpenScreen(surface, RootDesc(model));
+    const UiScreenHandle screen = ui.OpenScreen(surface, model.Describe());
     ASSERT_TRUE(screen.IsValid());
     ASSERT_TRUE(ui.SetArray(screen, UiArrayIdAt(0), model.Labels()));
     ui.Update();
@@ -246,58 +186,6 @@ TEST(ShellDocument, ADisplayScaleChangeReflowsRatherThanRescales)
     EXPECT_LE(atTwo->Width, 1920.0f) << "the scaled panel left the viewport";
     EXPECT_NEAR(atTwo->X + atTwo->Width * 0.5f, 960.0f, 40.0f)
         << "scaling moved the panel off centre";
-}
-
-TEST(ShellDocument, TheOptionsDocumentReadsTheRowMembersTheRuntimeActuallyBinds)
-{
-    // The bug this pins: a row's parts are bound under the names the runtime
-    // registers them with -- label, value, detail -- and a document asking for
-    // `row.Label` is asking for a member that is not there. Nothing refuses it.
-    // The expression resolves to nothing, the span renders empty, and every
-    // setting on the page appears to have no name, which is exactly what a
-    // page with no settings looks like.
-    //
-    // There is no device-free way to read back what a span rendered, so the
-    // warning the document engine emits is the evidence. That makes this a
-    // check on the whole document rather than on two member names: any
-    // expression the shipped page reads that its model does not publish is
-    // caught the same way.
-    ShellContentHost host;
-    UiService& ui = host.Service();
-    ASSERT_TRUE(ui.IsReady());
-
-    OptionsPage page;
-    const UiSurfaceId surface = ui.CreateSurface("shell", RenderExtent{ 1280, 720 });
-    const UiScreenHandle screen =
-        ui.OpenScreen(surface, page.Describe("asset://ui/options.rml"));
-    ASSERT_TRUE(screen.IsValid());
-
-    const UiModelRowsId rows = ui.FindRows(screen, "rows");
-    ASSERT_TRUE(rows.IsValid());
-    // One of each control the page offers, so every member the document reads
-    // for a slider and for a drop-down is exercised.
-    UiRow volume{ "Master Volume", "0.8", "", true };
-    volume.Control = UiRowControls::Range;
-    volume.Number = 0.8;
-    volume.Min = 0.0;
-    volume.Max = 1.0;
-    volume.Step = 0.05;
-    UiRow mode{ "Display Mode", "Windowed", "", true };
-    mode.Control = UiRowControls::Choice;
-    mode.Choices = { "Windowed", "Borderless", "Fullscreen" };
-    UiRow flashing{ "Reduced Flashing", "Off", "", true };
-    flashing.Control = UiRowControls::Toggle;
-    flashing.Choices = { "Off", "On" };
-    ASSERT_TRUE(ui.SetRows(screen, rows, std::vector<UiRow>{ volume, mode, flashing }));
-    ui.Update();
-
-    ExpectEveryExpressionResolved(host);
-
-    std::size_t dropDowns = 0;
-    for (const UiElementInfo& element : ui.ElementTree(screen))
-        if (element.Tag == "select" && element.Boxes.Border.Width > 0.0f)
-            ++dropDowns;
-    EXPECT_EQ(dropDowns, 2u) << "the toggle row offers no control";
 }
 
 namespace
@@ -354,9 +242,13 @@ TEST(ShellDocument, TheStylesheetNamesOnlyPartsTheDocumentEngineActuallyCreates)
                     const std::string bare = token.substr(0, token.find(':'));
                     if (!bare.empty() && bare[0] == '.')
                     {
-                        EXPECT_NE(markup.find(bare.substr(1)), std::string::npos)
-                            << "the sheet styles class '" << bare
-                            << "', which no shipped document sets";
+                        // One selector can ask for several: .tab.active.
+                        for (const auto part : std::views::split(bare.substr(1), '.'))
+                        {
+                            const std::string name(part.begin(), part.end());
+                            EXPECT_NE(markup.find(name), std::string::npos)
+                                << "the sheet styles class '" << name << "', which no shipped document sets";
+                        }
                     }
                     else if (bare.rfind("slider", 0) == 0 || bare.rfind("select", 0) == 0)
                     {

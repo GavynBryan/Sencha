@@ -7,6 +7,7 @@
 #include <anim/AnimRequestJournal.h>
 #include <attach/AttachedLight.h>
 #include <attach/Attachment.h>
+#include <camera/CameraRightingState.h>
 #include <line/ContactLineSystem.h>
 #include <app/Engine.h>
 #include <app/Game.h>
@@ -30,6 +31,7 @@
 #include <zone/WorldPartitionRuntime.h>
 #include <zone/ZoneHunting.h>
 #include <zone/ZoneMembership.h>
+#include <world/transform/PresentationLeans.h>
 #include <world/transform/TransformHistory.h>
 #include <core/console/ConsoleService.h>
 #include <core/console/ConsoleTranscript.h>
@@ -999,10 +1001,23 @@ void Engine::RegisterSimulationFramePhases()
         SetFrameRelocationsTicksRun(entities, ctx.CurrentTick.TickIndex + 1);
     });
 
-    driver.Register(FramePhase::Update, [&engine, &config](PhaseContext& ctx) {
+    driver.Register(FramePhase::Update, [&engine, &config, &leansLog = engine.Logging().GetLogger<PresentationLeans>(),
+                                         &rightingLog = engine.Logging().GetLogger<CameraRightingState>()](
+                                            PhaseContext& ctx) {
         const RuntimeFrameSnapshot& rf = ctx.Runtime->GetCurrentFrame();
         const FrameZoneView& zones = *ctx.Zones;
         ::World& entities = *zones.Entities;
+
+        RenderExtent presentedExtent{};
+        if (engine.HasPresentation())
+        {
+            const VkExtent2D swapchainExtent = engine.Graphics().Frames.PrimarySwapchain().GetExtent();
+            presentedExtent = RenderExtent{ swapchainExtent.width, swapchainExtent.height };
+            // Before anything reads where a body is drawn. A body takes the camera's setting on purpose: one time for both.
+            AdvancePresentationLeans(entities, rf.Presentation,
+                                     std::as_const(entities).GetResource<CameraRightingState>().Settings.Seconds,
+                                     leansLog);
+        }
 
         FrameUpdateContext update{
             .Config = config,
@@ -1015,14 +1030,9 @@ void Engine::RegisterSimulationFramePhases()
         };
         engine.Schedule().RunFrameUpdate(update);
 
-        RenderExtent presentedExtent{};
-        if (engine.HasPresentation())
-        {
-            const VkExtent2D swapchainExtent = engine.Graphics().Frames.PrimarySwapchain().GetExtent();
-            presentedExtent = RenderExtent{ swapchainExtent.width, swapchainExtent.height };
-        }
         (void)RunPresentationPhase(engine.Schedule(), config, *ctx.Runtime, entities, zones.Visible,
                                    presentedExtent);
+        entities.GetResource<CameraRightingState>().ReportRefusals(rightingLog);
 
 #ifdef SENCHA_ENABLE_UI
         engine.PublishWindowView();
@@ -1281,13 +1291,6 @@ void Engine::RegisterPresentationFramePhases(Game& game)
         PresentAttachedLights(entities, ctx.Runtime->GetSimulationClock(),
                               ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
 
-        PropagateTransforms(
-            entities,
-            zones.Visible,
-            TransformPropagationDomain::Presentation,
-            config.Runtime.TransformForceFullPropagation,
-            ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
-
         const PlatformServices* platform = engine.TryPlatform();
         const SdlWindow* window = platform != nullptr ? platform->Windows.GetPrimaryWindow() : nullptr;
         RenderExtractContext extract{
@@ -1298,7 +1301,7 @@ void Engine::RegisterPresentationFramePhases(Game& game)
             .Partitions = zones.Visible,
             .PixelsPerDp = window != nullptr ? window->GetDisplayScale() : 1.0f,
         };
-        engine.Schedule().RunExtractRender(extract);
+        RunExtractionPhase(engine.Schedule(), extract);
 
 #ifdef SENCHA_ENABLE_UI
         // Records each surface into an immutable frame. No GPU work; the render
