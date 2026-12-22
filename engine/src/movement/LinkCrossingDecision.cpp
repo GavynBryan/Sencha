@@ -47,6 +47,8 @@ namespace
             return;
         case ApertureContact::Touching:
             entered.Refusal = crossing.Refusal;
+            if (seen.CaughtByRim)
+                decision.Action = CrossingAction::CatchOnRim;
             break;
         case ApertureContact::CentreBehind:
             entered.Refusal = refusal;
@@ -126,6 +128,7 @@ CrossingDecision DecideLinkCrossing(const LinkCrossing& crossing, const Aperture
         decision.Record(EventOf(LinkCrossingEventKind::Cleared, crossing));
         DecideEntering(CrossingEnded, seen, refusal, decision);
     }
-    decision.Next.FellThrough = crossing.FellThrough || decision.Action == CrossingAction::GoThrough;
+    decision.Next.FellThrough =
+        crossing.FellThrough || (decision.Action == CrossingAction::GoThrough && seen.InFloor);
     return decision;
 }

@@ -39,6 +39,15 @@ namespace
         return layout;
     }
 
+    // A bool holds only 0 or 1: any other byte is no value the component could hold.
+    void TrueBools(std::span<const ReplicatedField> fields, std::span<std::byte> bytes)
+    {
+        for (const ReplicatedField& field : fields)
+            if (field.Scalar == FieldScalar::Bool)
+                for (std::size_t i = 0; i < field.Count; ++i)
+                    bytes[field.Offset + i * field.Size] = std::byte{ 1 };
+    }
+
     std::vector<std::byte> PatternImage(const ReplicatedComponent& component, std::size_t multiplier, std::size_t offset)
     {
         ReplicationImage image(component);
@@ -52,6 +61,16 @@ namespace
         for (std::size_t list = 0; list < component.Lists.size(); ++list)
             for (std::size_t i = 0; i < 3 * component.Lists[list].Stride; ++i)
                 bytes[parts.Lists[list].Offset + i] = static_cast<std::byte>((i * multiplier + offset + list) & 0x3F);
+        TrueBools(component.Fields, std::span(bytes).first(component.Size));
+        for (std::size_t list = 0; list < component.Lists.size(); ++list)
+        {
+            const ReplicatedList& declared = component.Lists[list];
+            for (std::size_t element = 0; element < 3; ++element)
+            {
+                const std::size_t from = parts.Lists[list].Offset + element * declared.Stride;
+                TrueBools(declared.Fields, std::span(bytes).subspan(from, declared.Stride));
+            }
+        }
         ReplicationSnapToWire(component, bytes);
         return bytes;
     }
