@@ -19,8 +19,9 @@ thread only, and plays nothing when there is no device. The buses are there eith
 
 `EngineAudioConfig` lists the buses a game has. Each has a volume, a mute, and a limit on how many
 sounds it plays at once. A full bus either refuses the next sound (`Reject`) or drops its oldest
-(`StealOldest`). Looping ambience belongs on a `Reject` bus with room to spare: under
-`StealOldest` two loops can keep replacing each other. `Engine` is built in, plays one sound and
+(`StealOldest`). Looping ambience belongs on a `Reject` bus with room to spare: under `StealOldest`
+two loops can keep replacing each other. Sounds that replace each other faster than they fade are
+refused instead ([mixer.md](mixer.md), "How many voices"). `Engine` is built in, plays one sound and
 refuses others.
 
 The master volume is the player's and multiplies every bus. It never writes a bus's own volume,
@@ -40,7 +41,9 @@ includes audio.
 
 A preloaded neighbour is silent because its zone is not active yet, not because of a check.
 
-`pan` places a source left or right by hand. Nothing works out a direction or a distance yet.
+`pan` places a source left or right by hand. A mono clip in the middle plays at 0.71 of its level on
+each side, so it is as loud there as at either end; a stereo clip in the middle plays as it is.
+Nothing works out a direction or a distance yet.
 
 ## Clips
 

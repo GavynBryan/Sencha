@@ -3435,4 +3435,5 @@ What is heard has a kind. `PerceptionStimulus` and `Observation` gain `Kind`, a 
 
 Sound is mixed by the engine. `AudioService::Play` takes a `std::shared_ptr<const AudioClip>`, which `AudioClipCache::Share`
 gives; `VoiceState::Stopped` is gone. `RuntimeAssets::AudioClips` is a pointer, null in a process with nothing to present.
-`math/FiniteOr.h` is new. `pan`, which was stored and ignored, is heard. No save, scene, wire or cooked format changes.
+`math/FiniteOr.h` is new. `pan`, which was stored and ignored, is heard, and a mono clip in the
+middle is 3 dB quieter on each side than it was. No save, scene, wire or cooked format changes.

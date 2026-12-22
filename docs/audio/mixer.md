@@ -82,7 +82,9 @@ The two threads never wait for each other. Each voice has a `SharedVoice`:
 
 A voice is used again once it has ended and its owner has called `Stop`. The clip is shared, so a
 zone may unload while the last few milliseconds of its sounds fade out. Only the main thread
-lets go of a clip, usually in `AudioService::Tick`, so the device never frees memory.
+lets go of a clip, usually in `AudioService::Tick`, so the device never frees one. The engine's own
+code takes no lock and allocates nothing there. Handing the result to SDL
+(`SDL_PutAudioStreamData`) happens under SDL's lock on that stream, and SDL may allocate in it.
 
 A sound stopped before the device saw it is never heard. One paused before then waits at its
 first sample.

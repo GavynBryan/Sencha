@@ -54,9 +54,12 @@ AudioDevice::AudioDevice(Logger& log, ThreadedMixer& mixer)
 
 AudioDevice::~AudioDevice()
 {
-    // Closes the device it was opened with, and waits out a call in progress.
     if (Stream != nullptr)
+    {
+        // Taking the callback away waits out one in progress; destroying need not.
+        SDL_SetAudioStreamGetCallback(Stream, nullptr, nullptr);
         SDL_DestroyAudioStream(Stream);
+    }
     if (StartedSdlAudio)
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
