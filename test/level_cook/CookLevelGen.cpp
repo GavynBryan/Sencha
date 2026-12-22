@@ -6,7 +6,7 @@
 // Skipped unless SENCHA_COOK_LEVEL (authored .sscene paths, comma-separated)
 // and SENCHA_COOK_ROOT (assets root to cook into) are both set. Registers the
 // template game's components beside the document serializers, so authored
-// template content (player_start, turret_mount, spin) cooks intact with no
+// template content (turret_mount, spin) cooks intact with no
 // module load.
 
 #include "document/DocumentCook.h"

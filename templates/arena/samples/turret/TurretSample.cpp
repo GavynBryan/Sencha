@@ -1,7 +1,6 @@
 #include "samples/turret/TurretSample.h"
 
 #include "src/ArenaSessionPolicy.h"
-#include "src/PawnSpawn.h"
 #include "samples/turret/TurretControl.h"
 #include "samples/turret/TurretMount.h"
 
@@ -15,6 +14,7 @@
 #include <ecs/World.h>
 #include <net/NetReplicationComponents.h>
 #include <net/NetSession.h>
+#include <net/NetSpawnPrefab.h>
 #include <runtime/spawn/SceneSpawnService.h>
 
 #include <span>
@@ -101,7 +101,8 @@ struct TurretSettlementSystem
                 continue;
             }
             world.AddComponent<NetReplicated>(root);
-            StampNetPrefab(world, root, *Log);
+            if (!NameNetSpawnPrefabOf(world, root))
+                Log->Warn("a replicated turret has no prefab identity; peers will see its state and no body");
             Log->Info("placed a turret");
             if (possessor.IsValid() && world.IsAlive(possessor))
                 (void)ApplyTurretRequest(*Owner, world, possessor, root, PeerId{});

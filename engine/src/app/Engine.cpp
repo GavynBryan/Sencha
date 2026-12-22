@@ -37,7 +37,6 @@
 #include <render/PresentationLifetimeSystem.h>
 #include <particles/ParticleSystem.h>
 #include <app/PresentationSettingsSystem.h>
-#include <render/post/CrtEffectCVars.h>
 #include <render/EngineMaterialShaders.h>
 #include <render/post/EnginePostEffects.h>
 
@@ -53,6 +52,7 @@
 #include <inventory/ItemDefinition.h>
 #include <inventory/InventorySystem.h>
 #include <inventory/InventoryVocabulary.h>
+#include <pawn/PawnKit.h>
 #include <logic/CounterVocabulary.h>
 #include <save/SavedGameVocabulary.h>
 
@@ -189,6 +189,16 @@ namespace
                                          kit, install));
     }
 
+    void RequirePawnKit(const World& world, const EngineSchedule& schedule, std::vector<std::string>& errors)
+    {
+        if (!world.HasResource<PawnKitAdded>())
+            return;
+        RequireWholeKit(true, schedule.Has<PawnSettlementSystem>(), "the pawn kit", "", "RegisterPawnSystems", errors);
+        if (!HasPawnVocabulary(world))
+            errors.push_back("the pawn kit is added without its vocabulary: call InstallPawnVocabulary from "
+                             "OnRegisterVocabulary");
+    }
+
     std::vector<std::string> KitInstallationErrors(const World& world, const EngineSchedule& schedule)
     {
         std::vector<std::string> errors;
@@ -202,6 +212,7 @@ namespace
         if (world.HasResource<EquipmentLayoutRegistry>() && !HoldsEquipmentMoveAdmission(world))
             errors.push_back("equipment cannot take part in moving an entry: another layer's ItemMoveAdmission "
                              "holds the one place for it");
+        RequirePawnKit(world, schedule, errors);
         return errors;
     }
 }
@@ -1426,8 +1437,6 @@ int Engine::Run(Game& game)
         AudioState.get(),
         PlatformState != nullptr ? PlatformState->Windows.GetPrimaryWindow() : nullptr,
         RuntimeWorldState != nullptr ? &RuntimeWorldState->Entities() : nullptr);
-    if (RuntimeWorldState != nullptr)
-        RegisterCrtEffectCVars(Console().Registry(), RuntimeWorldState->Entities(), PostEffectTypes);
 
 #ifdef SENCHA_ENABLE_UI
     // After the content stack, because a screen leases out of it, and before
@@ -1611,6 +1620,7 @@ int Engine::Run(Game& game)
         PhysicsWorld* simulation = physics != nullptr ? &physics->GetSimulation() : nullptr;
         if (physics != nullptr)
         {
+            LevelState->ConnectCollision(physics->GetShapeCache());
             InstallPhysicsBackendRelocation(RuntimeWorldState->Entities(), physics->GetSimulation(),
                                             physics->GetCharacterMovers());
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,

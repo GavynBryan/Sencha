@@ -10,7 +10,7 @@
 #include <string_view>
 
 class ArenaScoreOperation;
-class ParticipantBodySpawns;
+class PawnKit;
 
 // The game module: what this game registers with the engine, what it puts on
 // the console, and how it answers the two questions the participant lifecycle
@@ -33,7 +33,7 @@ private:
 
     // Services this game made, which the engine owns and closes.
     ArenaSessionPolicy* Session = nullptr;
-    ParticipantBodySpawns* Bodies = nullptr;
+    PawnKit* Pawns = nullptr;
     ArenaScoreOperation* Score = nullptr;
     DataAssetCacheHandle ShellBindingsAsset;
 };

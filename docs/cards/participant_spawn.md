@@ -4,7 +4,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: network.
 
 ## 1. Frame phases
 
-- None of its own: games call `Update` (`engine/include/participant_spawn/ParticipantBodySpawns.h:49`) each frame, as `templates/fps/src/PawnSpawn.cpp:230` does.
+- FrameUpdate: `PawnSettlementSystem` (`engine/include/pawn/PawnKit.h`), registered by a game that opts into the pawn kit, calls `Update` (`engine/include/participant_spawn/ParticipantBodySpawns.h:49`) through `PawnKit::Settle`.
 
 ## 2. Inputs
 

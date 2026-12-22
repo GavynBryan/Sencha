@@ -3678,6 +3678,22 @@ the camera's place without its body's lean. No save, scene, wire or cooked forma
 
 ## v189
 
+**The player's pawn, steering, cameras and streaming are opt-in engine kits.** `pawn/` is new: `PawnKit`
+(`AddPawnKit`, `RegisterPawnSystems`, `PawnSettlementSystem`), `PawnSettings` (`pawn.settings`), `PlayerStart`
+(the `arrival.start` tag on an `ArrivalPoint`), `PawnOperations` (`pawn.return_to_start`), `PawnStreamingSystem`,
+`MovementInputBinding`, `PawnSteeringSystem`, `OrbitSteeringSystem`, `OrbitCameraSystem`, `FirstPersonCameraSystem`
+and `AuthoredCameraSystem`. `controller/LocalLookFollowSystem.h` and `NameNetSpawnPrefab` are new. The templates' own
+spawn, start, settings, look follow, camera and steering types are gone, and their input action sets with them.
+`RegisterPawnSteering` and `RegisterOrbitSteering` give steering a logger (`UnboundSteeringNotice`), and a kit
+installed by half stops startup (`PawnKitAdded`, `HasPawnVocabulary`); `FirstPersonCameraSystem` requires
+`LocalLookFollowSystem`. `inventory.remove` is a new verb and settles what wore the entry, `equipment.equip` takes a
+`definition`, and `decision.*` and
+`navigation.order_over` are new queries. The `render.crt.*` settings are registered only for a game that asks, and
+level collision is connected when physics is registered, without a game call. Scenes place starts as tagged arrival
+points; the templates' `game.settings` gives way to `pawn.settings`. No save, wire or cooked format changes.
+
+## v190
+
 **A mirrored body turns upright after a tilted link too.** `RelocationSerial` gains `LeanTurn`, sent with it, and grows from
 4 to 20 bytes, so `kNetProtocolVersion` is 19 and the replication table hash moves. What advances the serial writes both.
 `FrameRelocations` gains `RecordMirrored`, `Mirrored` and `FindMirrored` for the new `MirroredCrossing`, with

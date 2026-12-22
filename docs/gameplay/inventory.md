@@ -260,6 +260,7 @@ change to that function alone (`docs/deferred.md`, "Shared containers").
 | `inventory.transfer` | `entry`, `into`, `count` (0: all), `force` | `Transfer` |
 | `inventory.drop` | `entry`, `at` (where its holder stands), `force`, `keep` (true) | `Drop`, into its holder's zone; a kept pickup stays with that zone |
 | `inventory.use` | `entry`, `user` (its holder) | `Use` |
+| `inventory.remove` | `entry`, `count` (0, or more than it holds: all), `force` | `Remove`: the units leave the World; an entry left with none goes at the next inventory pass, as a spent one does, and its wearer settles at once |
 | `inventory.count` (query, int) | `container`, `definition?`, `tag?`, `within` (false) | Units held, spent entries not counted, of that definition and carrying that tag; `within` counts what entries hold too |
 | `inventory.property` (query, number) | `entry`, `property` | The number the entry's item states for the property (`ItemNumberOf`); unavailable when it states none or a value that is not a number |
 | `inventory.total` (query, number) | `container`, `property`, `definition?`, `tag?`, `within` (false) | `ItemPropertyTotal`: over matching unspent entries, count times the number; carried weight, total value |

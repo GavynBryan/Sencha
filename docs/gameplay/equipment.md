@@ -409,7 +409,7 @@ engine's own (`equipment/EquipmentVocabulary.h`):
 
 | Name | Arguments | Does |
 |---|---|---|
-| `equipment.equip` | `wearer`, `entry`, `slot` (optional) | `Equip` |
+| `equipment.equip` | `wearer`, `entry` or `definition`, `slot` (optional) | `Equip`; with no `entry`, the wearer's first held entry of `definition` (`FindItemEntry`); refused `missing` when it holds none |
 | `equipment.unequip` | `wearer`, `slot`, `force` | `Unequip` |
 | `equipment.cycle` | `wearer`, `group` | `Cycle` |
 | `equipment.in_slot` (query, entity) | `wearer`, `slot` | The entry a slot holds; unavailable when it holds none |

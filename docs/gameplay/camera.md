@@ -38,24 +38,28 @@ are a game's decisions, made in the game's systems.
 There is no rig, no mode, no follow system: those were one game's camera
 written into engine vocabulary, and they are gone.
 
-## Camera policy is game code
+## Camera policy is the game's choice
 
-Three templates, three policies, none of them shared:
+The engine ships three cameras in the pawn kit (`docs/gameplay/pawn-kit.md`). A game
+registers the one it wants, or none and writes its own:
 
-**First person** (`templates/fps/src/PawnCameraSystem.cpp`). The pawn prefab
+**First person** (`FirstPersonCameraSystem`, `pawn/FirstPersonCameraSystem.h`). The pawn prefab
 places a camera as a child of the body. When the local control subject changes,
 the system finds that child, makes it active, and gives it
 `CameraExclusion{body}` and `CameraSubject{body}`. Each frame it writes the child's local pitch from the
 body's `LookOrientation` plus whatever look input has accumulated since the
 last tick; yaw and position come through the transform hierarchy from the body,
-which `AimFacing` already turns. The camera is part of the body's authored
+which `AimFacing` already turns. A crouching body's eye is drawn at its
+`CharacterCrouch` height, and a body in a seat leans with what it sits in. While
+the body is still drawn before a crossing that tilts it, or, seated, before any
+crossing of it or its seat, the camera keeps the pose it went in with. The camera is part of the body's authored
 content, so it travels with the prefab.
 
-**Orbit** (`templates/platformer/src/OrbitCameraSystem.cpp`). The game makes
+**Orbit** (`OrbitCameraSystem`, `pawn/OrbitCameraSystem.h`). The game makes
 its own camera entity in the persistent partition and places it every frame at
-a fixed boom behind a pivot above the driven body. The look action turns the
+a fixed boom behind a pivot above the driven body. The look action (`LookInputBinding`) turns the
 orbit and only the orbit; the body does not aim. Its camera's `CameraSubject`
-is the body, so effects for that player reach the boom. Steering reads the orbit's yaw
+is the body, so effects for that player reach the boom. `OrbitSteeringSystem` reads the orbit's yaw
 back out of one resource, so the two agree.
 
 The boom is a spring arm (`docs/spatial/spring-arm.md`) with a small ball at its
@@ -78,12 +82,11 @@ around it. The continuation presumes a view drawn through the aperture (`docs/zo
 "Cameras"); without one the camera shows the recess wall for up to a boom's
 length after a crossing.
 
-**Fixed** (`templates/horror/src/FixedCameraSystem.cpp`). The level authors the
+**Authored** (`AuthoredCameraSystem`, `pawn/AuthoredCameraSystem.h`). The level authors the
 camera. When the play zone attaches, `FirstAuthoredCamera` on that partition
 becomes active; when it detaches, nothing is. Nothing follows anybody. Cutting
 between several authored cameras as the player crosses a threshold is the
-obvious next step and deliberately absent: it wants a trigger mechanism the
-engine does not have.
+obvious next step and deliberately absent.
 
 ## Writing one
 
@@ -326,7 +329,7 @@ machine is told of (`docs/gameplay/relocation.md`, "Righting a mirrored body").
 
 #### On a boom
 
-The platformer's orbit camera (`OrbitCameraSystem`) keeps a `ViewRighting` for its boom. The
+The orbit camera (`OrbitCameraSystem`) keeps a `ViewRighting` for its boom. The
 view it puts on the body is the boom before links: placed at the pivot, turned to the drawn
 aim. The lean then moves the pivot to where the link carried it and turns the boom, so the
 first picture past the plane is the one carried through. It is applied before the boom is

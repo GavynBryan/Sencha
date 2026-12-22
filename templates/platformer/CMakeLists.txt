@@ -5,15 +5,8 @@ cmake_minimum_required(VERSION 3.21)
 # the engine being built. See templates/fps/CMakeLists.txt for the long form.
 
 set(SENCHA_GAME_MODULE_SOURCES
-    src/CameraRelativeSteeringSystem.cpp
-    src/OrbitCameraSystem.cpp
-    src/PawnSpawn.cpp
     src/PlatformerGame.cpp
-    src/PlatformerSessionPolicy.cpp
-    src/PlatformerSettingsData.cpp)
-
-set(SENCHA_GAME_COMPONENT_HEADERS
-    src/PlatformerStart.h)
+    src/PlatformerSessionPolicy.cpp)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     project(SenchaPlatformerTemplate LANGUAGES CXX)
@@ -26,13 +19,11 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 
     sencha_game_module(game
         SOURCES ${SENCHA_GAME_MODULE_SOURCES}
-        INCLUDE_ROOT src
-        COMPONENT_HEADERS ${SENCHA_GAME_COMPONENT_HEADERS})
+        INCLUDE_ROOT src)
 else()
     include("${CMAKE_SOURCE_DIR}/templates/InTreeTemplate.cmake")
     sencha_game_module(platformer_game
         SOURCES ${SENCHA_GAME_MODULE_SOURCES}
-        INCLUDE_ROOT src
-        COMPONENT_HEADERS ${SENCHA_GAME_COMPONENT_HEADERS})
+        INCLUDE_ROOT src)
     sencha_in_tree_template(platformer_game)
 endif()
