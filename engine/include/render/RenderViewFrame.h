@@ -28,6 +28,8 @@ struct RenderViewFrame
     ParticleRenderFrame Particles;
     std::vector<SpotShadowRequest> SpotShadowRequests;
     std::vector<PointShadowRequest> PointShadowRequests;
+    // Of the view's light images that want a shadow; LightIndex is the image's.
+    std::vector<SpotShadowRequest> LightImageShadowRequests;
     LightExtractionCounts LightCounts;
     // Link apertures this view draws as the flat surface.
     std::vector<ApertureFrame> FlatApertures;
@@ -48,6 +50,7 @@ struct RenderViewFrame
         Particles.Clear();
         SpotShadowRequests.clear();
         PointShadowRequests.clear();
+        LightImageShadowRequests.clear();
         LightCounts = {};
         FlatApertures.clear();
         ClampsSurfaceDepth = false;

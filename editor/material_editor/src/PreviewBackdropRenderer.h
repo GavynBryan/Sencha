@@ -1,11 +1,7 @@
 #pragma once
 
-#include <graphics/vulkan/VulkanShaderCache.h>
+#include <graphics/vulkan/BufferlessPass.h>
 #include <math/Vec.h>
-#include <vulkan/vulkan.h>
-
-struct RendererServices;
-class VulkanPipelineCache;
 
 // Live look knobs, driven by editor.preview.backdrop.* cvars (read once per
 // frame by the composition root and pushed onto the render feature).
@@ -24,22 +20,9 @@ class PreviewBackdropRenderer
 {
 public:
     void Setup(const RendererServices& services);
-    void Draw(VkCommandBuffer cmd,
-              VkExtent2D targetExtent,
-              VkFormat colorFormat,
-              VkFormat depthFormat,
-              const PreviewBackdropStyle& style);
-    void Teardown();
+    void Draw(const FrameContext& frame, const PreviewBackdropStyle& style);
+    void Teardown() { Pass.Teardown(); }
 
 private:
-    VkDevice             Device         = VK_NULL_HANDLE;
-    VkPipelineLayout     PipelineLayout = VK_NULL_HANDLE;
-    VkPipeline           Pipeline       = VK_NULL_HANDLE;
-    VkFormat             CachedColor    = VK_FORMAT_UNDEFINED;
-    VkFormat             CachedDepth    = VK_FORMAT_UNDEFINED;
-
-    ShaderHandle         VertexShader;
-    ShaderHandle         FragmentShader;
-    VulkanShaderCache*   Shaders   = nullptr;
-    VulkanPipelineCache* Pipelines = nullptr;
+    BufferlessPass Pass;
 };

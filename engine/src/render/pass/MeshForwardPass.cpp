@@ -1,6 +1,9 @@
 #include <render/pass/MeshForwardPass.h>
 
+#include <volk.h>
+
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/RenderScope.h>
 #include <graphics/vulkan/RenderTargetSession.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
@@ -167,6 +170,7 @@ static_assert(offsetof(MeshPushConstants, AlphaCutoff) == 76);
 static_assert(offsetof(MeshPushConstants, Params) == 80);
 static_assert(offsetof(MeshPushConstants, OpeningCutMask) == 112);
 static_assert(sizeof(MeshPushConstants) == 116);
+static_assert(sizeof(MeshPushConstants) <= kGuaranteedPushConstantBytes);
 
 static_assert(offsetof(MeshInstanceData, World) == 0);
 static_assert(offsetof(MeshInstanceData, LightmapScaleBias) == 64);

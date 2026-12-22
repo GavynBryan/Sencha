@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanSurfaceService.h>
 
+#include <volk.h>
+
 #include <platform/SdlWindow.h>
 #include <graphics/vulkan/VulkanInstanceService.h>
 

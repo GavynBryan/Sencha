@@ -79,3 +79,22 @@ TEST(RepeatedFailureLog, ARecordedPeriodReportsItsStartOnceAndItsEndAfterACleanP
         }
     }
 }
+
+TEST(RepeatedFailureLog, AFailureThatComesAndGoesIsOneEpisodeUntilItStaysAway)
+{
+    RepeatedFailureLog log(3);
+
+    EXPECT_TRUE(log.Record());
+    (void)log.EndPeriod();
+    EXPECT_FALSE(log.EndPeriod().has_value());
+    EXPECT_FALSE(log.EndPeriod().has_value());
+    EXPECT_FALSE(log.Record()) << "two quiet periods are not enough to end it";
+    (void)log.EndPeriod();
+
+    EXPECT_FALSE(log.EndPeriod().has_value());
+    EXPECT_FALSE(log.EndPeriod().has_value());
+    const auto ended = log.EndPeriod();
+    ASSERT_TRUE(ended.has_value());
+    EXPECT_EQ(ended->Failures, 2u);
+    EXPECT_EQ(ended->Periods, 2u);
+}

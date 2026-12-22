@@ -122,7 +122,7 @@ behavior.
 
 ## Audio Docs
 
-- `docs/audio/runtime.md` is the landed plan for scene-authored audio sources.
+- `docs/audio/runtime.md` says how sounds play today: voices, buses, clips and scene sources.
 - `docs/audio/captions-and-dialogue.md` is the working plan for subtitles,
   closed captions, semantic audio cues, and dialogue-line routing.
 
@@ -164,7 +164,7 @@ behavior.
 
 ## Requirements
 
-- CMake 3.20+ (3.23+ to use the presets below)
+- CMake 3.21+ (3.23+ to use the presets below)
 - C++20 compiler
 - Ninja (used by the presets)
 - SDL3 (via `find_package(SDL3 REQUIRED CONFIG)`)
@@ -191,11 +191,8 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-> A no-Vulkan **build** is not currently supported — the render layer includes
-> Vulkan headers unconditionally. See the "Future work" section of
-> [cmake-build-hygiene-plan.md](cmake-build-hygiene-plan.md). Running **headless**
-> is a different thing and does work: `app --headless` is the dedicated-server
-> shape, built with Vulkan and declining to initialize it. See
+> Building needs the Vulkan SDK; running does not need Vulkan until graphics start.
+> `app --headless` is the dedicated-server shape and starts none. See
 > [building.md](building.md#headless).
 
 ## Examples

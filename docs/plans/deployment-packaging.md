@@ -1,9 +1,10 @@
 # Deployment and packaging
 
-Date: 2026-12-21. Status: approved 2026-12-21. P01 built.
+Date: 2026-12-21. Status: approved 2026-12-21. P01 and P18 built.
 Scope: shipping builds for Linux and Windows, packaged content, mod mounting, the
 headless `sencha` tool and its Kyusu surface. Mobile and web are not built here but
-shape the contracts.
+shape the contracts. "Deployment" here ends at a finished folder on disk: uploading or
+publishing one, to Steam, itch.io or a website, is not Sencha's work and no ticket adds it.
 
 This plan was written jointly by two reviewers. Line numbers cited below were read on
 `d68551a5b`; an implementer re-reads the cited code before relying on it. The section
@@ -36,7 +37,7 @@ Everything else follows from it:
 | Compression (`core/compression`) | `core`, zstd behind a firewall | engine core |
 | Importers, document and level cook, cook destinations (`sencha_cook`) | new library that links the engine | dev only |
 | Writing packages, blob ordering, groups (`PackageWriter`) | `sencha_cook` | dev only |
-| Which module, which mounts, application identity (`LaunchDescriptor`) | host runtime library | runtime |
+| Which module, which mounts, application identity (`LaunchDescriptor`) | the host function `app` and a shipped executable share | runtime |
 | Toolchain, suffixes, cook profile, package layout (`TargetDescriptor`) | data files in the SDK, read by the tool | dev only |
 | Mod identity, dependencies, order (`ModManifest`, `ModLoadOrder`) | `assets/mods` | runtime |
 | cook, build, package, stage, verify (`sencha` executable) | `tools/sencha` over `sencha_cook` | SDK tool |
@@ -63,9 +64,11 @@ answer are repeated under "Owner decisions still open".
    `client`: a dedicated server has no texture or mesh stores. Groups are declared in
    the project file. Locale and optional-content groups use the same mechanism when a
    consumer exists.
-7. **Shipping is one statically linked executable** named for the game. Development
-   and Kyusu keep the shared engine and the loaded game module. The game's sources do
-   not change between the two.
+7. **A shipped desktop game is linked the way it is developed:** the shared engine, the
+   game module, and a small executable that carries the game's name, icon and version.
+   There is no second way to link the engine. Consoles, mobile and web will be build
+   targets of their own and link however their platform requires; desktop does not plan
+   around them.
 8. **`.sdata` stays JSON at run time.** Mods compose it at mount; a compiled binary
    form would need its own patch format.
 9. **Mods carry no native code.** Content and data only.
@@ -82,6 +85,15 @@ answer are repeated under "Owner decisions still open".
 14. **Packages are open.** Integrity-hashed, not encrypted.
 15. **Each target builds on its own operating system**, locally or in CI. No
     Linux-to-Windows cross build in the first version.
+16. **One finished folder per operating system serves every store.** Steam is the main
+    one, with itch.io and self-hosted downloads for first-party games. Linux builds in
+    the Steam Linux Runtime image (Sniper, glibc 2.31), so the folder also runs on
+    distributions of that age or newer. Steamworks calls are a game's own until one needs
+    them from the engine.
+17. **Client and server are one build.** A server is that build started headless with the
+    `shared` packages. Nothing links the Vulkan loader, so it starts on a machine without
+    one (P18). There is no build of Sencha without Vulkan, and no separate renderer
+    library until something other than the engine needs one.
 
 ## Contracts
 
@@ -145,14 +157,15 @@ the package opens. Record these in `docs/assets/pipeline.md` when P08 lands.
 
 A JSON file beside the executable, resolved from `SDL_GetBasePath()` and never from
 the working directory. It states the application id, display name, version, build
-id, the game module (development only), the base mounts in order, and whether mods
+id, the game module, the base mounts in order, and whether mods
 are supported. `sencha` generates it from `project.senchaproj`; nobody authors it.
 
 ### Target descriptor
 
 A data file per target (`linux-x64`, `linux-x64-server`, `windows-x64`,
 `windows-x64-server`): toolchain, executable and library suffixes, cook profile,
-volume cap, package groups to include, redistributables to stage. A new platform adds
+volume cap, package groups to include, redistributables to stage, and what the player's
+machine must have: the oldest C library, and AVX2, which Jolt is compiled for. A new platform adds
 a descriptor and a content source. It does not add a branch to the tool.
 
 ### Mod manifest
@@ -198,7 +211,8 @@ server setting may refuse it.
 
 ## Tickets
 
-Seventeen pull requests. None stacks on an unmerged one. P01 to P06 and P08 are
+Eighteen pull requests. P18 was added after the others were numbered and is done before
+P02. None stacks on an unmerged one. P01 to P06 and P08 are
 largely independent; P13 is independent of P07 to P12. The first packaged template
 that boots end to end is P12.
 
@@ -213,6 +227,13 @@ first-registration-wins are gone, and `app` and Kyusu mount in the same order. T
 directory scan stays until P05, and the level-load paths that open files directly stay
 until P03 and P04: `LoadedLevel` finds its world and collision in the last mounted root.
 No format states `Overrides` yet; P05's manifest does.
+
+### P18. The Vulkan loader is opened when graphics start
+
+**Built.** Nothing links `libvulkan`; the engine opens the loader when it creates its
+graphics services (docs/building.md, "Third-party linkage"). `SENCHA_ENABLE_VULKAN`, whose
+off position never compiled, is gone. Vulkan calls that lived in the editor and in a public
+header moved into the engine, and the compiler now refuses one written outside it.
 
 ### P02. Data composition on the task thread
 
@@ -370,38 +391,39 @@ what this ticket still owes is the library boundary, not a headless entry point.
 - **Guidance:** reads of one package happen from several task threads at once. Use
   positional reads with no shared cursor; do not add a mutex around a seek.
 
-### P10. Launch descriptor and host library
+### P10. Launch descriptor and the shared host function
 
 - **Establishes:** a host resolves its identity and mounts from a descriptor beside
   the executable.
 - **Read first:** `app/main.cpp`, `app/HostArguments.cpp`,
   `engine/include/core/config/RuntimeConfig.h`, `editor/level_editor/src/project/PieSession.cpp`.
-- **Work:** the descriptor; a host runtime library holding what `app/main.cpp` does
-  now, entered with a `Game&`; `app` becomes the development host that loads a module
-  and calls it. Kyusu Play passes the project's mounts explicitly.
+- **Work:** the descriptor; `app/main.cpp` split so that what a development host and a
+  shipped game's executable both do is one function, which P11 calls. Both load a game
+  module, so it takes the module's path and not a `Game&`. Kyusu Play passes the
+  project's mounts explicitly.
 - **Removes:** the working-directory `assets` default; module discovery by guessing
   file names.
 - **Gate:** a host started from an unrelated directory mounts and runs.
 
 ### P11. Shipping configuration
 
-- **Establishes:** one static executable per game, with a build id and separate
-  symbols.
+- **Establishes:** a game's own executable over the shared engine, with a build id and
+  separate symbols.
 - **Read first:** `CMakePresets.json`, `cmake/SenchaGameModule.cmake`,
-  `cmake/HashModuleAbi.cmake`, the export-table handling in `engine/CMakeLists.txt`.
+  `cmake/HashModuleAbi.cmake`, `scripts/check_render_profiling_off.sh`.
 - **Work:** a `shipping` preset (no cook, no shader hot reload, no render profiling,
-  no editor); a static engine target; a `sencha_game_executable` helper that builds the
-  same game sources and links them with the host library; executable name, icon and
-  Windows version resource from project data; one build id stamped into the
-  executable, the launch descriptor, the manifests and the log header.
-- **Removes:** the single-link-mode assumption; the ad-hoc `SENCHA_BUILD_SHA`.
-- **Gate:** every template builds as a shipping executable on Linux and Windows and
-  boots from packages. CI builds the preset.
-- **Guidance:** the engine is shared today so a module and its host see one copy of
-  each registry. A static link has one copy by construction, but check every static
-  registration still runs: a static library drops unreferenced objects. The physics
-  firewall still has to hold. This ticket adds a second full engine build; respect the
-  one-build-at-a-time rule.
+  no editor); a helper that builds the game's executable from P10's host function with
+  the name, icon and Windows version resource in project data; libraries found beside the
+  executable (`$ORIGIN` on Linux) with no wrapper script; debug symbols split into their
+  own files; one build id stamped into the executable, the launch descriptor, the
+  manifests and the log header.
+- **Removes:** the ad-hoc `SENCHA_BUILD_SHA`; the `LD_LIBRARY_PATH` launchers;
+  `SENCHA_ENABLE_RENDER_PROFILING` changing what `Engine` looks like to a module, which
+  today makes a shipping module and a release Kyusu refuse each other.
+- **Gate:** every template builds as a shipping game on Linux and Windows and boots from
+  packages. CI builds the preset.
+- **Guidance:** the engine compiles once per configuration, as it does now. Do not add a
+  static engine target.
 
 ### P12. The `sencha` tool and target descriptors
 
@@ -420,7 +442,8 @@ The cook subcommand takes over what `kyusu_batch` does for a project; do not lea
 - **Guidance:** `sencha` is a product name for an executable, which the naming rule
   allows; its internal types are named for what they do. `build` drives CMake with the
   descriptor's toolchain; it does not reimplement a build system. Linux shipping
-  builds need an old enough C library; the descriptor names the build image.
+  builds happen in the image the descriptor names (decision 16). The output is a folder;
+  no subcommand uploads one.
 
 ### P13. Data layers across mounts
 
@@ -533,20 +556,19 @@ Each is added by the ticket that creates the gap.
 | Cross-compiling Linux to Windows | P12 | a studio with no Windows build machine |
 | `.sdata` compiled at cook time | P05 | cold data parse and compile over 50 ms on a real game |
 | A main loop that yields to a browser | P10 | the web target |
+| Steamworks calls from the engine | P12 | the first game that needs one it cannot make from its own module |
 
 ## Owner decisions still open
 
-The plan proceeds on the stated default until the owner says otherwise. P11 and P12 do
-not start before 1, 5 and 7 are answered.
+The plan proceeds on the stated default until the owner says otherwise. The linking,
+distribution and dedicated server questions were answered on 2026-12-21: decisions 7, 16
+and 17.
 
-1. Static shipping executable. Default: yes.
-2. A mod kit module for games with custom C++ types. Default: yes, optional.
-3. No native-code mods in the first version. Default: yes.
-4. Updates repack; no patch overlays. Default: yes.
-5. Distribution target. Default: Steam, with Linux built in the Steam Runtime image.
-6. Debug overlay in shipping. Default: the console stays; the overlay stays on.
-7. Dedicated server still compiled against Vulkan headers. Default: acceptable.
-8. Unencrypted packages and per-OS builds. Default: yes.
+1. A mod kit module for games with custom C++ types. Default: yes, optional.
+2. No native-code mods in the first version. Default: yes.
+3. Updates repack; no patch overlays. Default: yes.
+4. Debug overlay in shipping. Default: the console stays; the overlay stays on.
+5. Unencrypted packages and per-OS builds. Default: yes.
 
 ## Claims not yet verified
 
@@ -559,5 +581,7 @@ Confirm each in source before the ticket that leans on it.
 - Vocabulary path order lets a mod take a network key from a later base definition
   (P14). The sort by path is confirmed; the key assignment is not traced.
 - Which bakes need a GPU (P07).
+- Sencha compiles in the Steam Linux Runtime image (P12). The engine built on a current
+  desktop needs glibc 2.38, so it has to be built there.
 - Whether recooking unchanged sources is byte-identical for every importer (P08's
   determinism covers the container, not the cookers).

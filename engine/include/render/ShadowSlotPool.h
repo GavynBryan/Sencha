@@ -32,7 +32,7 @@ struct ShadowSlotState
     RenderEntityKey Owner;
     ShadowUpdatePolicy Policy = ShadowUpdatePolicy::OnChange;
     std::uint64_t StateHash = 0;
-    Sphere Volume;
+    Sphere Volume{};
     // Sub-views still owed a render, one bit each; the pool's full mask is
     // what a fresh or fully dirtied slot carries.
     std::uint32_t PendingSubViews = 0;
@@ -42,6 +42,7 @@ struct ShadowSlotState
     std::uint32_t LastRenderedFrame = 0;
     std::uint32_t InvalidatedFrame = 0;
     std::uint32_t OutscoredFrames = 0;
+    std::uint32_t LastRequestedFrame = 0;
 
     // Per-frame transients, rebuilt each Update.
     std::uint32_t RequestIndex = UINT32_MAX;

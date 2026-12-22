@@ -1,5 +1,7 @@
 #include <graphics/vulkan/VulkanSwapchainService.h>
 
+#include <volk.h>
+
 #include <graphics/FramesInFlight.h>
 #include <graphics/vulkan/VulkanDeviceService.h>
 #include <graphics/vulkan/VulkanPhysicalDeviceService.h>

@@ -3,7 +3,6 @@
 #include <math/Vec.h>
 
 #include <cmath>
-#include <cstdint>
 
 struct GridPlane
 {
@@ -11,7 +10,6 @@ struct GridPlane
     Vec3d AxisU = { 1, 0, 0 };
     Vec3d AxisV = { 0, 0, 1 };
     float Spacing = 1.0f;
-    uint32_t Subdivisions = 10;
     // When false, Snap() projects onto the plane without quantizing to spacing —
     // backs the editor's grid-snap toggle. Default true keeps existing behavior.
     bool SnapEnabled = true;

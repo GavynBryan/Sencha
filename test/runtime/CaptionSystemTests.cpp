@@ -20,6 +20,7 @@
 
 #include <SDL3/SDL_hints.h>
 
+#include <memory>
 #include <string_view>
 #include <vector>
 
@@ -265,7 +266,7 @@ TEST(CaptionSystemDegrade, RejectedSceneSubtitleDegradesToTimedAndCCDrops)
     AudioClipHandle clip = cache.Register("asset://audio/line.wav", MakeClip());
 
     // Saturate the single Reject voice before the scene sources try.
-    AudioClip occupantClip = MakeClip();
+    const auto occupantClip = std::make_shared<const AudioClip>(MakeClip());
     PlayParams params;
     params.Bus = "Sfx";
     params.Looping = true;
@@ -447,7 +448,7 @@ TEST(CaptionGate, ThreeContextsRouteFilterAndOrderDeterministically)
 
     // Radio subtitle: imperative voice-bound caption on a game-defined
     // channel — channels-as-config end to end.
-    AudioClip radioClip = MakeClip();
+    const auto radioClip = std::make_shared<const AudioClip>(MakeClip());
     PlayParams params;
     params.Bus = "Sfx";
     params.Looping = true;
