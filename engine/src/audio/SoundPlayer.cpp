@@ -40,11 +40,6 @@ SoundPlayer::~SoundPlayer()
         Service.Stop(playing.Voice);
 }
 
-DataAssetHandle SoundPlayer::Find(std::string_view path) const
-{
-    return Definitions.Find(path);
-}
-
 const SoundDefinition* SoundPlayer::DefinitionOf(DataAssetHandle sound) const
 {
     return Definitions.TryGet<SoundDefinition>(sound, kSoundDefinitionType);
@@ -56,7 +51,7 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
         return {};
     const SoundDefinition* definition = DefinitionOf(sound);
     if (definition == nullptr)
-        return Refuse(sound, "it is not a loaded sound");
+        return Refuse(Definitions.GetName(sound), "it is not a loaded sound");
     const auto last = LastPlayed.find(sound);
     if (last != LastPlayed.end() && Now - last->second.StartedAt < definition->ShortestGapSeconds)
         return {};
@@ -68,14 +63,14 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
                           .Looping = start.Looping };
     FollowTarget(world, playing);
     if (playing.Falloff && !playing.LastPlace)
-        return Refuse(sound, "it fades with distance and has no point, nor a target with a transform");
+        return Refuse(Definitions.GetName(sound), "it fades with distance and has no point, nor a target with a transform");
 
     const SoundTake take = DrawSoundTake(
         *definition, Seed, last != LastPlayed.end() ? std::optional(last->second.Variation) : std::nullopt);
     const AudioClipHandle clip = Clips.Find(definition->Variations[take.Variation].Clip);
     std::shared_ptr<const AudioClip> samples = Clips.Share(clip);
     if (samples == nullptr)
-        return Refuse(sound, "its clip is not loaded");
+        return Refuse(Definitions.GetName(sound), "its clip is not loaded");
 
     playing.Gain = take.Gain * start.Gain;
     const SoundPlacement placement = PlacementOf(playing);
@@ -98,6 +93,12 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
     LastPlayed[sound] = { .StartedAt = Now, .Variation = take.Variation };
     Playing.push_back(playing);
     return playing.Voice;
+}
+
+VoiceId SoundPlayer::Play(const World& world, std::string_view path, const SoundStart& start)
+{
+    const DataAssetHandle sound = Definitions.Find(path);
+    return sound.IsValid() ? Play(world, sound, start) : Refuse(path, "it is not loaded");
 }
 
 void SoundPlayer::Stop(VoiceId voice)
@@ -152,8 +153,12 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
         playing.InReach = placement.Gain > 0.0f;
         Service.SetGainAndPan(playing.Voice, playing.Gain * placement.Gain, placement.Pan);
     }
-    if (const auto ended = Unplayable.EndPeriod())
-        Log.Error("{} sounds could not be played over {} frames", ended->Failures, ended->Periods);
+    std::erase_if(Unplayable, [&](auto& failing) {
+        const auto ended = failing.second.EndPeriod();
+        if (ended)
+            Log.Error("'{}' could not be played {} times over {} frames", failing.first, ended->Failures, ended->Periods);
+        return ended.has_value();
+    });
 }
 
 void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const
@@ -206,9 +211,9 @@ void SoundPlayer::ForgetUnloaded()
     std::erase_if(LastPlayed, [&](const auto& played) { return DefinitionOf(played.first) == nullptr; });
 }
 
-VoiceId SoundPlayer::Refuse(DataAssetHandle sound, std::string_view reason)
+VoiceId SoundPlayer::Refuse(std::string_view path, std::string_view reason)
 {
-    if (Unplayable.Record())
-        Log.Error("cannot play '{}': {}", Definitions.GetName(sound), reason);
+    if (Unplayable[std::string(path)].Record())
+        Log.Error("cannot play '{}': {}", path, reason);
     return {};
 }

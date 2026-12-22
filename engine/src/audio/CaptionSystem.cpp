@@ -46,7 +46,7 @@ void CaptionPlayback(CaptionRuntime& captions, const SoundPlayer* sounds, bool n
         {
             if (source.Voice == caption.CaptionedVoice && sounds->IsPlaying(source.Voice))
             {
-                captions.EndCaption(caption.Caption);
+                captions.ReleaseCaption(caption.Caption, source.Voice);
                 caption.CaptionedVoice = {};
             }
             return;

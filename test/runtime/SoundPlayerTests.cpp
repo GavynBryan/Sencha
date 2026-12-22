@@ -72,7 +72,7 @@ TEST_F(SoundPlaying, OneThatDoesNotFadeIsHeardWithNoPlace)
 TEST_F(SoundPlaying, OneThatFadesAndHasNoPlaceIsRefused)
 {
     EXPECT_FALSE(Sounds.Play(Entities, Scene.AddTone("drip", kNearby)).IsValid());
-    EXPECT_FALSE(Sounds.Play(Entities, DataAssetHandle{}).IsValid()) << "and so is one that is not loaded";
+    EXPECT_FALSE(Sounds.Play(Entities, "asset://sounds/missing.sdata").IsValid()) << "and so is one that is not loaded";
 }
 
 TEST_F(SoundPlaying, WalkingAwayPutsItOutOfReachAndComingBackBringsItBack)

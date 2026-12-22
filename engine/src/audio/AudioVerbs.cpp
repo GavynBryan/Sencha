@@ -28,7 +28,7 @@ VoiceId AudioOperations::Start(AuthoredDataRef sound, const SoundStart& start, V
         admission = VerbAdmission::Unavailable;
         return {};
     }
-    const VoiceId voice = sounds->Play(*Entities, sounds->Find(sound.Reference->Path), start);
+    const VoiceId voice = sounds->Play(*Entities, sound.Reference->Path, start);
     admission = voice.IsValid() ? VerbAdmission::Accepted : VerbAdmission::Refused;
     return voice;
 }

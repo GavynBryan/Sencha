@@ -20,8 +20,8 @@ thread only, and plays nothing when there is no device. The buses are there eith
 
 `EngineAudioConfig` lists the buses a game has. Each has a volume, a mute, and a limit on how many
 sounds it plays at once. A full bus either refuses the next sound (`Reject`) or replaces one of
-its own (`StealOldest`): the oldest of its least important, and never for something less important
-still. Looping ambience belongs on a `Reject` bus with room to spare: under `StealOldest`
+its own (`StealOldest`): the oldest of its least important, one that is silent first. It never does so for
+something less important still, nor gives up a sound that can be heard for one that cannot, such as one out of reach. Looping ambience belongs on a `Reject` bus with room to spare: under `StealOldest`
 two loops can keep replacing each other. Sounds that replace each other faster than they fade are
 refused instead ([mixer.md](mixer.md), "How many voices"). `Engine` is built in, plays one sound and
 refuses others.

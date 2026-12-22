@@ -360,7 +360,9 @@ A small engine system in the same audio lane, ordered after `AudioSystem`:
      re-entry, matching voice semantics: loops re-caption, one-shots don't
      replay because the voice never restarts). A caption lasts
      while its sound is in reach (`SoundPlayer::IsInReach`), whatever the
-     player's volume.
+     player's volume. Sources sharing a merged caption each hold it, so it lasts
+     while any of them is in reach. With no audio device there is no listener,
+     and every source counts as in reach.
    - Source `Started`, voice never became valid, `!CaptionAttempted` → the
      Decision C degrade path, once.
 2. `CaptionRuntime::Tick(audio, dt)`: age captions, retire voice-bound

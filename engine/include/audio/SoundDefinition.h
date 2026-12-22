@@ -65,7 +65,7 @@ SoundDefinition
     std::uint8_t Priority = 0;
 
     SENCHA_FIELD("most_at_once") SENCHA_LABEL("Most at once")
-    SENCHA_TOOLTIP("One more replaces the oldest of them, one out of reach first. Zero leaves it to the bus.")
+    SENCHA_TOOLTIP("One more replaces the oldest, one out of reach first, but never a loop. Zero leaves it to the bus.")
     SENCHA_RANGE(0, 64) SENCHA_OPTIONAL
     std::uint32_t MostAtOnce = 0;
 

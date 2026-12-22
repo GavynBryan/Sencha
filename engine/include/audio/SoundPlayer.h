@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -44,11 +45,10 @@ public:
     SoundPlayer(const SoundPlayer&) = delete;
     SoundPlayer& operator=(const SoundPlayer&) = delete;
 
-    [[nodiscard]] DataAssetHandle Find(std::string_view path) const;
-
     // An invalid id when it does not play. The log says so when the content is at fault, and
     // not when it was asked for too soon or there is no room.
     [[nodiscard]] VoiceId Play(const World& world, DataAssetHandle sound, const SoundStart& start = {});
+    [[nodiscard]] VoiceId Play(const World& world, std::string_view path, const SoundStart& start = {});
     void Stop(VoiceId voice);
 
     [[nodiscard]] bool CanPlay() const;
@@ -91,7 +91,7 @@ private:
     // sounds in reach while the new one is not.
     [[nodiscard]] std::optional<VoiceId> VoiceToReplace(const PlayingSound& starting, std::uint32_t mostAtOnce) const;
     void ForgetUnloaded();
-    VoiceId Refuse(DataAssetHandle sound, std::string_view reason);
+    VoiceId Refuse(std::string_view path, std::string_view reason);
 
     Logger& Log;
     AudioService& Service;
@@ -104,5 +104,5 @@ private:
     double PresentationAlpha = 0.0;
     double Now = 0.0;
     std::uint64_t Seed = 0;
-    RepeatedFailureLog Unplayable;
+    std::unordered_map<std::string, RepeatedFailureLog> Unplayable; // by path, while it fails
 };

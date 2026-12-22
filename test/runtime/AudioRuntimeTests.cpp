@@ -233,7 +233,7 @@ TEST(AudioSourceLifetime, RemoveStopsTheVoiceAndLetsGoOfTheSound)
 
     world.RemoveComponent<AudioSourceComponent>(entity);
     EXPECT_FALSE(content.Audio.IsPlaying(voice));
-    EXPECT_FALSE(content.Sounds.Find("asset://sounds/boop.sdata").IsValid());
+    EXPECT_FALSE(content.Definitions.Find("asset://sounds/boop.sdata").IsValid());
 }
 
 TEST(AudioServiceVoices, StealOldestSlotIsNotLeftOnFreeList)
@@ -413,6 +413,26 @@ TEST(AudioServiceVoices, AFullBusGivesUpItsLeastImportantSound)
     EXPECT_FALSE(audio.IsPlaying(step));
     EXPECT_TRUE(audio.IsPlaying(shot));
     EXPECT_FALSE(play(1).IsValid()) << "nothing here matters less";
+}
+
+TEST(AudioServiceVoices, AFullBusGivesUpASilentSoundFirstAndNoneForASilentOne)
+{
+    EngineAudioConfig config = SoundTestContent::Bus("Sfx", 2);
+    config.Buses.front().StealPolicy = VoiceStealPolicy::StealOldest;
+    SoundTestContent content(config);
+    AudioService& audio = content.Audio;
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const auto play = [&](float gain) { return audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Gain = gain }); };
+    const VoiceId near = play(1.0f);
+    const VoiceId distant = play(0.0f);
+    const VoiceId latest = play(1.0f);
+    EXPECT_TRUE(audio.IsPlaying(near)) << "older, and heard";
+    EXPECT_FALSE(audio.IsPlaying(distant));
+    EXPECT_FALSE(play(0.0f).IsValid());
+    EXPECT_TRUE(audio.IsPlaying(near));
+    EXPECT_TRUE(audio.IsPlaying(latest));
 }
 
 TEST(AudioServiceVoices, TheOneItReplacesEndsOnlyWhenItStarts)

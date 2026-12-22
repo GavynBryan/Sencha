@@ -38,7 +38,8 @@ when its falloff's `inner` is not below its `outer`.
 
 `most_at_once` never ends a loop: something is holding it. When only loops are playing, the new
 sound is refused instead, and so is one out of reach when all of the others are in reach. The old sound
-ends only once the new one has started.
+ends only once the new one has started. Leave it out of a loop placed many times in a level: the
+first few would hold every place, however far away they are.
 
 ## Distance and direction
 

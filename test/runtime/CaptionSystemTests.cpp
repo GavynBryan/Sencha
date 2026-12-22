@@ -264,6 +264,51 @@ TEST(CaptionSystemScene, ASoundIsCaptionedWhileItIsInReach)
     EXPECT_EQ(captions.ActiveCount(), 1u) << "and back";
 }
 
+TEST(CaptionSystemScene, ASharedCaptionLastsWhileEitherSourceIsInReach)
+{
+    SoundTestContent content;
+    if (!content.Audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    CaptionRuntime captions(content.Logging, GateChannels());
+
+    World world;
+    SetupWorld(world, content, captions);
+    world.RegisterComponent<WorldTransform>();
+    const DataAssetHandle sound = content.AddTone("torch", R"(, "falloff": { "inner": 1, "outer": 10 })");
+    const auto placeTorch = [&](float metres) {
+        Transform3f pose = Transform3f::Identity();
+        pose.Position = Vec3d(metres, 0.0f, 0.0f);
+        const EntityId torch = world.CreateEntity();
+        world.AddComponent(torch, WorldTransform{ .Value = pose });
+        world.AddComponent(torch, AudioSourceComponent{ .Sound = sound, .Looping = true });
+        world.AddComponent(torch, WorldCC("cc.torch"));
+        return torch;
+    };
+    const EntityId left = placeTorch(0.0f);
+    const EntityId right = placeTorch(15.0f);
+
+    AudioSystem audioSystem;
+    CaptionSystem captionSystem;
+    const auto linesFrom = [&](float metres) {
+        PresentedFrame frame;
+        frame.Valid = true;
+        frame.View.Pose.Position = Vec3d(metres, 0.0f, 0.0f);
+        world.SetResource(frame);
+        audioSystem.Update(&content.Audio, world, ActivePartitions());
+        captionSystem.Update(&captions, &content.Audio, world, ActivePartitions(), 0.016f);
+        return captions.ActiveCount();
+    };
+    EXPECT_EQ(linesFrom(7.5f), 1u) << "both, merged";
+    EXPECT_EQ(linesFrom(14.0f), 1u) << "the right one alone";
+    EXPECT_EQ(linesFrom(7.5f), 1u);
+    EXPECT_EQ(linesFrom(1.0f), 1u) << "the left one alone";
+    EXPECT_EQ(captions.Active()[0].Source.Entity, left);
+    EXPECT_EQ(linesFrom(7.5f), 1u);
+    world.DestroyEntity(right);
+    EXPECT_EQ(linesFrom(7.5f), 1u) << "one put out, the other still burns";
+    EXPECT_EQ(linesFrom(100.0f), 0u);
+}
+
 TEST(CaptionSystemDegrade, ARefusedSoundTooFarAwayIsNotSubtitled)
 {
     SoundTestContent content(SoundTestContent::Bus("Sfx", 1));
