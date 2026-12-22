@@ -137,7 +137,7 @@
     {
       "source": "ui/options.rml",
       "id": "4e04b212c46b917f",
-      "input_fingerprint": "df92bd00dcd2c9a5",
+      "input_fingerprint": "092b9db35eee639e",
       "cook_identity": "4765341e77032c66",
       "size": "2241",
       "mtime": "-4639971263265114528",
@@ -151,7 +151,7 @@
         },
         {
           "source": "ui/pause.rcss",
-          "size": "5016",
+          "size": "5613",
           "mtime": "-4639971263265114528"
         }
       ],
@@ -161,14 +161,14 @@
           "id": "4e04b212c46b917f",
           "file": ".cooked/ui/options.rml.sui",
           "type": "UiPackage",
-          "hash": "3569d9b06249cb66"
+          "hash": "fd40f591429ed3b7"
         }
       ]
     },
     {
       "source": "ui/pause.rml",
       "id": "4f551472817cd9dd",
-      "input_fingerprint": "8be798cb67413049",
+      "input_fingerprint": "586e78b6e51a9a62",
       "cook_identity": "4765341e77032c66",
       "size": "1302",
       "mtime": "-4639971263265114528",
@@ -182,7 +182,7 @@
         },
         {
           "source": "ui/pause.rcss",
-          "size": "5016",
+          "size": "5613",
           "mtime": "-4639971263265114528"
         }
       ],
@@ -192,7 +192,7 @@
           "id": "4f551472817cd9dd",
           "file": ".cooked/ui/pause.rml.sui",
           "type": "UiPackage",
-          "hash": "d809f599eef92995"
+          "hash": "676870b30e1c13ac"
         }
       ]
     }

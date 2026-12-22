@@ -1436,6 +1436,9 @@ int Engine::Run(Game& game)
         && PlatformState != nullptr)
     {
         ShellSurface = UiState->CreateWindowSurface("shell", kUiStackOrderShell);
+        // Its keys arrive as the shell's actions (PauseMenu::Navigate), so they
+        // follow the player's bindings; raw keys as well would act twice.
+        UiState->SetSurfaceInputPolicy(ShellSurface, UiSurfaceInputPolicy::Pointer);
 
         PauseMenuState = std::make_unique<PauseMenu>(
             *UiState, ShellSurface, PauseStateInstance, BackRouterInstance);

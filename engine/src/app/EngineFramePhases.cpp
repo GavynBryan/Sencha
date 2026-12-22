@@ -12,6 +12,7 @@
 #include <app/Game.h>
 #include <app/PresentationPhase.h>
 #include <graphics/RenderExtent.h>
+#include <input/InputActionState.h>
 #include <input/SdlGamepadCapture.h>
 #include <input/SdlInputCapture.h>
 #include <jobs/AsyncTaskQueue.h>
@@ -122,6 +123,15 @@ namespace
                 stopped.Add(change.Partition);
         if (!stopped.Empty())
             SettleWorldTransformHistory(world, stopped);
+    }
+
+    // The shell's directions and Accept move through the open menu; then its
+    // chosen entry is acted on.
+    void UpdatePauseMenu(PauseMenu& menu, const World& world)
+    {
+        if (const InputActionState* actions = world.TryGetResource<InputActionState>())
+            menu.Navigate(actions->Frame());
+        menu.Update();
     }
 }
 
@@ -982,7 +992,7 @@ void Engine::RegisterSimulationFramePhases()
 
         // Before the UI update below, so an entry chosen this frame shows in it.
         if (PauseMenu* menu = engine.TryPauseMenu(); menu != nullptr)
-            menu->Update();
+            UpdatePauseMenu(*menu, entities);
 
         // Again, after the platform pump's call: a menu opened or closed since
         // then frees or takes back the pointer in the frame it shows.
