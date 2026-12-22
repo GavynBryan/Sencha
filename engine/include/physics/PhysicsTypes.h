@@ -1,5 +1,6 @@
 #pragma once
 
+#include <gameplay_tags/GameplayTagId.h>
 #include <cstddef>
 #include <array>
 #include <cstdint>
@@ -58,11 +59,15 @@ struct EnumSchema<BodyMotionQuality>
 inline constexpr float kDefaultBodyFriction = 0.2f;
 inline constexpr float kDefaultBodyRestitution = 0.0f;
 
+// The most different surfaces the triangles of one mesh can have.
+inline constexpr std::size_t kMaxSurfacesOfMesh = 32;
+
 // What a contact with a surface goes by.
 struct BodySurface
 {
     float Friction = kDefaultBodyFriction;
     float Restitution = kDefaultBodyRestitution;
+    GameplayTagId Kind{}; // what it is made of, for whoever answers a hit; changes no contact
 
     friend bool operator==(const BodySurface&, const BodySurface&) = default;
 };

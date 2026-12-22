@@ -36,6 +36,10 @@ struct SENCHA_RECORD PhysicsTraceAnswer
     SENCHA_FIELD("link")
     SENCHA_LABEL("Through link")
     EntityId Link{};
+
+    SENCHA_FIELD("surface")
+    SENCHA_LABEL("Surface")
+    GameplayTagId Surface{};
 };
 
 // The physics queries, answered from a physics world. Triggers count for a trace and an

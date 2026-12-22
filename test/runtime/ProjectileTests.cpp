@@ -232,7 +232,7 @@ protected:
 
     // A static box with an entity of its own, which can carry attributes and tags.
     EntityId Box(const Vec3d& centre, const Vec3d& half, bool damageable = true,
-                 CollisionFilter collision = kWorldCollision)
+                 CollisionFilter collision = kWorldCollision, GameplayTagId surface = {})
     {
         const EntityId entity = WorldState.CreateEntity();
         WorldState.AddComponent<LocalTransform>(entity, LocalTransform{ Transform3f{ centre, Quatf::Identity(),
@@ -251,6 +251,7 @@ protected:
         body.Layer = CollisionLayer::Static;
         body.UserData = PackEntity(entity);
         body.Collision = collision;
+        body.SurfaceKind = surface;
         (void)Physics.AddBody(body);
         return entity;
     }
@@ -561,6 +562,21 @@ TEST_F(ProjectileFixture, WhatItStrikesHearsProjectileHitWithItsKind)
     Ticks(6);
     ASSERT_EQ(Calls.size(), 1u);
     EXPECT_EQ(Calls.front().Target, Shooter);
+}
+
+TEST_F(ProjectileFixture, AStrikeNamesWhatItsTargetIsMadeOf)
+{
+    const GameplayTagId metal = *Tags->RegisterTag("Test.Surface.Metal");
+    const EntityId wall = Box(Vec3d(3.0f, 0.0f, 0.0f), Vec3d(0.5f, 2.0f, 2.0f), false, kWorldCollision, metal);
+    WorldState.AddComponent<::Responses>(wall, ::Responses{});
+    const std::optional<JsonValue> bindings = JsonParse(R"({"struck": {"on": "projectile.hit", "sequence": {
+        "conditions": [{"tag": "surface", "tags": {"any": ["Test.Surface.Metal"]}}],
+        "commands": [{"verb": "test.record", "arguments": {"target": {"port": "instigator"}}}]}}})");
+    ASSERT_TRUE(bindings.has_value());
+    ASSERT_TRUE(SetResponseBindings(WorldState, wall, *bindings));
+    (void)Launch();
+    Ticks(6);
+    EXPECT_EQ(Calls.size(), 1u);
 }
 
 TEST_F(ProjectileFixture, AStrikeNamesTheRegionItLandsOnAndScalesItsEffectsByTheGamesQuery)

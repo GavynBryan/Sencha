@@ -45,19 +45,24 @@ BodyContact MakeBodyContact(const PhysicsWorldImpl& world, const JPH::Body& body
                             const JPH::Body& body2, const JPH::SubShapeID& part2, JPH::RVec3Arg point,
                             JPH::Vec3Arg normal)
 {
+    const TriangleSource first = SourceOfHit(world, body1, part1);
+    const TriangleSource second = SourceOfHit(world, body2, part2);
     BodyContact contact{
-        .FirstEntity = SourceOfHit(world, body1, part1).Entity,
-        .SecondEntity = SourceOfHit(world, body2, part2).Entity,
+        .FirstEntity = first.Entity,
+        .SecondEntity = second.Entity,
         .FirstBody = FromJph(body1.GetID()),
         .SecondBody = FromJph(body2.GetID()),
         .Point = FromJphR(point),
         .Normal = FromJph(normal),
+        .FirstSurface = first.Surface.Kind,
+        .SecondSurface = second.Surface.Kind,
     };
     if (std::pair(contact.SecondEntity, contact.SecondBody.Value)
         < std::pair(contact.FirstEntity, contact.FirstBody.Value))
     {
         std::swap(contact.FirstEntity, contact.SecondEntity);
         std::swap(contact.FirstBody, contact.SecondBody);
+        std::swap(contact.FirstSurface, contact.SecondSurface);
         contact.Normal = -contact.Normal;
     }
     return contact;

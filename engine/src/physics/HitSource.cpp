@@ -1,6 +1,7 @@
 #include "HitSource.h"
 
 #include "PhysicsWorldImpl.h"
+#include "SurfaceMaterial.h"
 
 #include <physics/RigidBodyBinding.h>
 
@@ -30,7 +31,8 @@ TriangleSource SourceOfHit(const PhysicsWorldImpl& world, const JPH::Body& body,
 {
     if (const TriangleSource* source = TriangleSourceOf(world, body.GetID(), *body.GetShape(), part))
         return *source;
-    return TriangleSource{ .Entity = UnpackEntity(body.GetUserData()) };
+    return TriangleSource{ .Entity = UnpackEntity(body.GetUserData()),
+                           .Surface = { .Kind = SurfaceKindAt(world, body, part) } };
 }
 
 TriangleSource SourceOfHit(const PhysicsWorldImpl& world, JPH::BodyID body, const JPH::SubShapeID& part)

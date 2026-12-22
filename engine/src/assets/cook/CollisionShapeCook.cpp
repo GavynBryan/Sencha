@@ -3,6 +3,8 @@
 #include "../../physics/JoltStartup.h"
 #include "../../physics/TriangleMeshShape.h"
 
+#include <physics/PhysicsTypes.h>
+
 #include <climits>
 #include <cstring>
 #include <sstream>
@@ -12,10 +14,12 @@
 #include <Jolt/Core/StreamWrapper.h>
 #include <Jolt/Geometry/ConvexHullBuilder.h>
 #include <Jolt/Math/Float3.h>
+#include <Jolt/Physics/Collision/PhysicsMaterial.h>
 
 std::vector<std::byte> BakeCollisionBlob(
     std::span<const Vec3d> positions,
     std::span<const uint32_t> indices,
+    std::span<const std::uint8_t> triangleSurfaces,
     std::string* error)
 {
     EnsureJoltRegistered(); // Jolt allocation needs its allocator installed
@@ -34,11 +38,18 @@ std::vector<std::byte> BakeCollisionBlob(
     JPH::TriangleList triangles;
     triangles.reserve(indices.size() / 3);
     for (std::size_t i = 0; i + 2 < indices.size(); i += 3)
-        triangles.push_back(JPH::Triangle(corner(i), corner(i + 1), corner(i + 2)));
+    {
+        const std::size_t triangle = i / 3;
+        const JPH::uint32 surface = triangle < triangleSurfaces.size() ? triangleSurfaces[triangle] : 0;
+        triangles.push_back(JPH::Triangle(corner(i), corner(i + 1), corner(i + 2), surface));
+    }
 
     // Only corners the cook gave one position: a wider share would move the
     // level's geometry and hide a seam the cook left open.
-    const JPH::Shape::ShapeResult result = TriangleMeshSettings(triangles, 0.0f).Create();
+    JPH::MeshShapeSettings settings = TriangleMeshSettings(triangles, 0.0f);
+    // Only their number is checked here; the blob keeps each triangle's index and no material.
+    settings.mMaterials.resize(kMaxSurfacesOfMesh, JPH::PhysicsMaterial::sDefault);
+    const JPH::Shape::ShapeResult result = settings.Create();
     if (result.HasError())
     {
         if (error != nullptr)

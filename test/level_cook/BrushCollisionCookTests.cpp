@@ -4,12 +4,16 @@
 // -> a downward ray hits the cooked brush. Headless: no
 // AssetSystem, no graphics.
 
+#include "brush/BrushOps.h"
 #include "document/BrushComponents.h"
 #include "document/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 
 #include <algorithm>
+#include <assets/cook/BrushClustering.h>
+#include <assets/cook/BrushGeometryCook.h>
+#include <assets/cook/StaticCollisionGeometry.h>
 #include <core/assets/AssetRef.h>
 #include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
@@ -17,6 +21,7 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <physics/CollisionShapeCache.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsRegistration.h>
@@ -35,6 +40,7 @@
 #include <fstream>
 #include <numbers>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -109,6 +115,21 @@ protected:
         ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
         const DocumentCookResult result = CookDocument(levelPath, Root, cellSize);
         ASSERT_TRUE(result.Success) << result.Error;
+        Diagnostics = result.Diagnostics;
+    }
+
+    void Material(std::string_view name, std::string_view json)
+    {
+        std::ofstream(Root / "materials/dev" / (std::string(name) + ".smat"), std::ios::trunc) << json;
+    }
+
+    static void PlaceBox(EditorScene& scene, float x, std::string_view material)
+    {
+        BrushMesh mesh = BrushOps::MakeBox({ 1, 1, 1 });
+        for (BrushFace& face : mesh.Faces)
+            face.Material.Material =
+                AssetRef{ AssetType::Material, "asset://materials/dev/" + std::string(material) + ".smat" };
+        (void)scene.CreateBrushFromMesh(Transform3f::Translation({ x, 0, 0 }), std::move(mesh));
     }
 
     SmapContents Metadata(std::string_view stem)
@@ -121,6 +142,7 @@ protected:
     }
 
     fs::path Root;
+    std::vector<CookDiagnostic> Diagnostics; // of the last cook
     LoggingProvider Logging;
 };
 
@@ -133,7 +155,11 @@ public:
         Simulation.SetShapeCache(&Shapes);
         Entities.RegisterComponent<LocalTransform>();
         RegisterPhysicsComponents(Entities);
-        EXPECT_TRUE(LoadZoneCollision(Entities, Shapes, metadata.Collision, (root / ".cooked").generic_string()));
+        auto& tags = Entities.AddResource<GameplayTagRegistry>();
+        Metal = *tags.RegisterTag("surface.metal");
+        Wood = *tags.RegisterTag("surface.wood");
+        EXPECT_TRUE(LoadZoneCollision(Entities, Shapes, metadata.Collision, (root / ".cooked").generic_string(),
+                                      Logging.GetLogger<LoadedCollision>()));
         StoragePartitionSet partitions;
         partitions.Add(StoragePartitionId::Default());
         Bodies.SyncToPhysics(Entities, partitions, kDt);
@@ -161,7 +187,16 @@ public:
         return Simulation.GetBodyTransform(body).Position;
     }
 
+    // What the ground is made of straight below.
+    GameplayTagId Below(float x) const
+    {
+        return PhysicsQueries(Simulation).Raycast({ x, 50, 0 }, { 0, -1, 0 }, 100.0f).Surface;
+    }
+
     static constexpr float kDt = 1.0f / 60.0f;
+    LoggingProvider Logging;
+    GameplayTagId Metal;
+    GameplayTagId Wood;
     PhysicsWorld Simulation;
     CollisionShapeCache Shapes;
     World Entities;
@@ -185,6 +220,81 @@ float HighestRolling(LoadedCollision& level, const CollisionShape& shape, Vec3d 
     return highest;
 }
 } // namespace
+
+TEST_F(BrushCollisionCookTest, WhatIsStruckIsMadeOfWhatItsMaterialSays)
+{
+    Material("metal", R"({ "version": 2, "surface": "surface.metal" })");
+    Material("wood", R"({ "version": 2, "surface": "surface.wood" })");
+    Material("lost", R"({ "version": 2, "surface": "surface.nobody_declared" })");
+    const auto author = [](EditorScene& scene) {
+        PlaceBox(scene, 0.0f, "metal");
+        PlaceBox(scene, 4.0f, "wood");
+        PlaceBox(scene, 8.0f, "gray");
+        PlaceBox(scene, 12.0f, "lost");
+    };
+    CookLevel("made_of", 16.0, author);
+    {
+        const LoadedCollision level(Metadata("made_of"), Root);
+        EXPECT_EQ(level.Below(0.0f), level.Metal);
+        EXPECT_EQ(level.Below(4.0f), level.Wood);
+        EXPECT_EQ(level.Below(8.0f), GameplayTagId{}) << "its material names none";
+        EXPECT_EQ(level.Below(12.0f), GameplayTagId{}) << "nothing declares the tag it names";
+    }
+
+    Material("wood", R"({ "version": 2, "surface": "surface.metal" })");
+    CookLevel("made_of", 16.0, author);
+    const LoadedCollision recooked(Metadata("made_of"), Root);
+    EXPECT_EQ(recooked.Below(4.0f), recooked.Metal) << "a material changed alone cooks the level again";
+}
+
+TEST_F(BrushCollisionCookTest, ALevelThatNamesNoSurfaceCarriesNone)
+{
+    CookLevel("plain", 16.0, [](EditorScene& scene) { PlaceBox(scene, 0.0f, "gray"); });
+    EXPECT_TRUE(Metadata("plain").Collision->Surfaces.empty());
+}
+
+TEST_F(BrushCollisionCookTest, ALevelOfTooManySurfacesSaysWhichItLeavesOut)
+{
+    CookLevel("many", 256.0, [this](EditorScene& scene) {
+        for (std::size_t i = 0; i < kMaxSurfacesOfMesh; ++i)
+        {
+            const std::string name = "m" + std::to_string(i);
+            Material(name, R"({ "version": 2, "surface": "surface.)" + name + "\" }");
+            PlaceBox(scene, 4.0f * static_cast<float>(i), name);
+        }
+    });
+    EXPECT_EQ(std::ranges::count(Diagnostics, "collision.surfaces.too_many", &CookDiagnostic::Rule), 1);
+    EXPECT_EQ(Metadata("many").Collision->Surfaces.size(), kMaxSurfacesOfMesh);
+}
+
+TEST(StaticCollisionSurfaces, PastTheMostAMeshCanNameTheRestAreLeftOutAndListed)
+{
+    MaterialSurfaces surfaces;
+    std::vector<CookBrushGeometry> brushes(1);
+    for (std::size_t i = 0; i < kMaxSurfacesOfMesh; ++i)
+    {
+        const std::string name = std::to_string(i);
+        surfaces[name] = "surface." + name;
+        CookFace face;
+        face.Material.Path = name;
+        face.Triangles.resize(6);
+        brushes.front().Faces.push_back(face);
+    }
+    brushes.front().Faces.pop_back();
+    const StaticCollisionGeometry full = CollectStaticCollisionGeometry(brushes, surfaces);
+    EXPECT_EQ(full.Surfaces.size(), kMaxSurfacesOfMesh) << "the first is none";
+    EXPECT_TRUE(full.SurfacesLeftOut.empty());
+    ASSERT_EQ(full.TriangleSurfaces.size(), 2 * (kMaxSurfacesOfMesh - 1));
+    EXPECT_EQ(full.Surfaces[full.TriangleSurfaces.back()], "surface." + std::to_string(kMaxSurfacesOfMesh - 2));
+
+    CookFace past;
+    past.Material.Path = std::to_string(kMaxSurfacesOfMesh - 1);
+    past.Triangles.resize(3);
+    brushes.front().Faces.insert(brushes.front().Faces.end(), 2, past);
+    const StaticCollisionGeometry over = CollectStaticCollisionGeometry(brushes, surfaces);
+    EXPECT_EQ(over.TriangleSurfaces.back(), 0u);
+    EXPECT_EQ(over.SurfacesLeftOut, std::vector<std::string>{ surfaces[past.Material.Path] });
+}
 
 TEST_F(BrushCollisionCookTest, BrushBecomesWalkableCollision)
 {

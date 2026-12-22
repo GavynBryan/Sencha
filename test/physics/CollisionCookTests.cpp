@@ -42,6 +42,40 @@ std::vector<std::byte> BakeFloorBlob()
 }
 } // namespace
 
+TEST(CollisionCook, ATriangleKeepsItsSurfaceThroughTheBlobAndGripsAsItsBody)
+{
+    // Two triangles meeting along x = z.
+    const std::vector<Vec3d> positions = { Vec3d(-50, 0, -50), Vec3d(50, 0, -50), Vec3d(50, 0, 50), Vec3d(-50, 0, 50) };
+    const std::vector<uint32_t> indices = { 0, 2, 1, 0, 3, 2 };
+    const std::vector<std::uint8_t> surfaces = { 1, 2 };
+    const std::vector<std::byte> blob = BakeCollisionBlob(positions, indices, surfaces);
+    ASSERT_FALSE(blob.empty());
+    constexpr GameplayTagId kMetal{ 7 };
+    constexpr GameplayTagId kOfBody{ 9 };
+
+    // The second index means nothing here, as in a blob that does not match its scene.
+    const std::vector<GameplayTagId> kinds = { GameplayTagId{}, kMetal };
+    PhysicsWorld world;
+    CollisionShapeCache cache;
+    world.SetShapeCache(&cache);
+    BodyDesc desc;
+    desc.MeshShape = cache.LoadBlob(blob, kinds);
+    ASSERT_TRUE(desc.MeshShape.IsValid());
+    desc.Layer = CollisionLayer::Static;
+    desc.Friction = 0.7f;
+    desc.SurfaceKind = kOfBody;
+    ASSERT_TRUE(world.AddBody(desc).IsValid());
+
+    const PhysicsQueries queries(world);
+    EXPECT_EQ(queries.Raycast({ 10, 5, -10 }, { 0, -1, 0 }, 10.0f).Surface, kMetal);
+    EXPECT_EQ(queries.Raycast({ -10, 5, 10 }, { 0, -1, 0 }, 10.0f).Surface, kOfBody);
+    SourcedTriangles found;
+    world.CollectStaticTriangles(Aabb3d(Vec3d(9, -1, -11), Vec3d(11, 1, -9)), Vec3d::Zero(), found);
+    ASSERT_FALSE(found.Sources.empty());
+    EXPECT_FLOAT_EQ(found.Sources.front().Surface.Friction, 0.7f);
+    EXPECT_FALSE(cache.LoadBlob(blob, std::vector<GameplayTagId>(kMaxSurfacesOfMesh + 1)).IsValid());
+}
+
 TEST(CollisionCook, BlobRoundTripsAndIsRaycastable)
 {
     const std::vector<std::byte> blob = BakeFloorBlob();

@@ -24,7 +24,7 @@ component, Static removes it, and the component's own section shows the rest.
 
 `Collider` carries the surface, since a static collider has one too:
 `friction` (default 0.2) and `restitution`, shown as Bounce (default 0). See
-"Surfaces". Its `profile` says what it collides with (`docs/physics/collision-channels.md`).
+"Surfaces". Its `surface` is a gameplay tag for what it is made of ("What it is made of"). Its `profile` says what it collides with (`docs/physics/collision-channels.md`).
 
 ## Crossing the level's seams
 
@@ -223,7 +223,36 @@ keeps resting contacts from jittering.
 
 A mesh built with `CollisionShapeCache::BuildMesh` can have a surface of its own for each triangle
 (`TriangleSource::Surface`), which then counts in place of its body's. A mesh holds at most 32
-different ones; further triangles take the nearest of those by friction.
+different ones; a further triangle takes the nearest of those by friction, among the ones made of the
+same thing when there are any.
+
+### What it is made of
+
+A surface may also have a kind: a gameplay tag the game declares, such as `surface.metal`. Physics
+does nothing with it. It is reported to whatever chooses a sound or an effect by it.
+
+| Said by | For |
+|---|---|
+| `surface` in a material (`.smat`) | the level's brushes, triangle by triangle. A brush that collides as a box or a hull is all of the material that covers most of it |
+| `Collider`'s `surface` | that collider's body |
+| `BodyDesc::SurfaceKind` | a body made in code |
+
+| Read from | |
+|---|---|
+| `RaycastHit::Surface`, `ShapeSweepHit::Surface` | what was struck, through a link too |
+| `BodyContact::FirstSurface`, `SecondSurface` | each body of a contact |
+| `projectile.hit`'s `surface`, `physics.trace`'s `surface` | the same, for content |
+
+A triangle's own kind counts before its body's. None is an answer, given wherever nothing says. A
+character's body has none, so neither a shot nor a contact line that strikes one reports any.
+
+The level cook reads the materials and stores each triangle's index into a list of tag names, which
+the `.smap` holds beside its collision. So changing a material's `surface` cooks again the levels it is
+painted in. The names become tags as the zone loads; one that nothing declares is warned about and
+reads as none.
+
+One zone's collision can hold 31 kinds besides none. Past that, triangles of the kinds met last
+read as none, and the cook warns with their names (`collision.surfaces.too_many`).
 
 ## Contact events
 
@@ -421,7 +450,7 @@ the same `StaticCollisionSource` a character's move and a query name.
 - **Which bodies.** Those of the Moving layer. Static bodies, triggers and bodies no longer
   in the world are ignored. Removing a body ends its choice, and a returning zone does not
   make it again.
-- **Surface.** Each part of a set has the friction and restitution of the body it was cut from, as they
+- **Surface.** Each part of a set has the friction, restitution and kind of the body it was cut from, as they
   were when the set was built.
 
 **Where it is decided.** A body at a set has an object layer of its own, which pairs with

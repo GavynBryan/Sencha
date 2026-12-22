@@ -598,7 +598,8 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
                           .Entity = sweep.Hit.Entity,
                           .Distance = std::clamp(sweep.Hit.Fraction, 0.0f, 1.0f) * distance,
                           .Point = sweep.Hit.Point,
-                          .Normal = sweep.Hit.Normal };
+                          .Normal = sweep.Hit.Normal,
+                          .Surface = sweep.Hit.Surface };
     }
     else
     {
@@ -619,6 +620,7 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
                              .Distance = std::max(hit.Distance - entered, 0.0f),
                              .Point = hit.Point,
                              .Normal = hit.Normal,
+                             .Surface = hit.Surface,
                              .From = resumed,
                              .Direction = heading };
     }
@@ -678,7 +680,8 @@ bool ProjectileSystem::Strike(EntityId projectile, ProjectileMotion& motion, con
                                                             .Kind = definition.Definition.HitKind,
                                                             .Point = contact.Point,
                                                             .Normal = contact.Normal,
-                                                            .Region = part });
+                                                            .Region = part,
+                                                            .Surface = contact.Surface });
     return true;
 }
 

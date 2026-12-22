@@ -46,6 +46,18 @@ TEST(DocumentCookFingerprints, LuxelSizeMovesSurfacesNotOcclusion)
     EXPECT_NE(base.Document, after.Document);
 }
 
+TEST(DocumentCookFingerprints, WhatAMaterialIsMadeOfMovesTheDocumentAlone)
+{
+    DocumentCookSnapshot changed = MakeLitSnapshot();
+    changed.Surfaces["asset://materials/floor.smat"] = "surface.metal";
+    const DocumentCookFingerprints base = Compute(MakeLitSnapshot());
+    const DocumentCookFingerprints after = Compute(changed);
+
+    EXPECT_NE(base.Document, after.Document);
+    EXPECT_EQ(base.Brush, after.Brush);
+    EXPECT_EQ(base.LightmapSurfaces, after.LightmapSurfaces);
+}
+
 TEST(DocumentCookFingerprints, AoParamsMoveAoNotDirect)
 {
     const DocumentCookFingerprints base = Compute(MakeLitSnapshot());

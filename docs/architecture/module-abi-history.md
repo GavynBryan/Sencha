@@ -3569,3 +3569,12 @@ No save, wire or cooked format changes.
 `AudioClipCache` and `CompressedClipCache` are both a `ClipCache` (`audio/ClipCache.h`), `AudioSourceRuntime` gains `Music` and `RuntimeAssets` gains `CompressedClips`. `audio/MixStateHolds.h` is gone:
 `presentation/DataAssetHolds.h` does the same for any kind of data asset, `HoldDataAsset<MixState>` in place of `HoldMixState`.
 An `.ogg` cooks to itself in place of a `.sclip`, so each is cooked again. No save, scene or wire format changes.
+
+## v179
+
+**Hits say what was struck is made of.** `Collider` gains `Surface` (`surface`), which may be left out, so scenes already
+written read unchanged. `BodySurface` gains `Kind` and `BodyDesc` gains `SurfaceKind`; `RaycastHit` and `ShapeSweepHit` gain
+`Surface`, and `BodyContact` gains `FirstSurface` and `SecondSurface`. `ProjectileHit::Surface` is the seventh
+`projectile.hit` payload field, and `PhysicsTraceAnswer::Surface` the sixth of `physics.trace`. `CollisionShapeCache::LoadBlob`
+takes the kinds a mesh's triangles index and `LoadZoneCollision` takes a `Logger&`. `MaterialDescription` gains `Surface`.
+The cooked `.smap` is version 4: recook levels. No save or wire format changes.

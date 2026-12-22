@@ -20,7 +20,8 @@ CollisionShapeCache::~CollisionShapeCache() = default;
 CollisionShapeCache::CollisionShapeCache(CollisionShapeCache&&) noexcept = default;
 CollisionShapeCache& CollisionShapeCache::operator=(CollisionShapeCache&&) noexcept = default;
 
-CollisionShapeHandle CollisionShapeCache::LoadBlob(std::span<const std::byte> blob)
+CollisionShapeHandle CollisionShapeCache::LoadBlob(std::span<const std::byte> blob,
+                                                   std::span<const GameplayTagId> surfaceKinds)
 {
     EnsureJoltRegistered(); // sRestoreFromBinaryState builds the shape via the Factory
 
@@ -32,7 +33,10 @@ CollisionShapeHandle CollisionShapeCache::LoadBlob(std::span<const std::byte> bl
     if (result.HasError() || !result.IsValid())
         return CollisionShapeHandle{};
 
-    return Impl->Add(result.Get());
+    const JPH::Ref<JPH::Shape>& shape = result.Get();
+    if (!surfaceKinds.empty() && !NameSurfaces(*shape, surfaceKinds))
+        return CollisionShapeHandle{};
+    return Impl->Add(shape);
 }
 
 CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(std::span<const Vec3d> triangles)

@@ -96,6 +96,7 @@ TEST(MaterialV2, WriterRoundTripsCompleteMaterialFields)
     written.DoubleSided = true;
     written.ReceiveShadows = false;
     written.CastShadows = false;
+    written.Surface = "surface.metal";
 
     const JsonValue json = WriteMaterialJson(written);
     const JsonValue* version = json.Find("version");
@@ -111,6 +112,7 @@ TEST(MaterialV2, WriterRoundTripsCompleteMaterialFields)
     EXPECT_TRUE(parsed.DoubleSided);
     EXPECT_FALSE(parsed.ReceiveShadows);
     EXPECT_FALSE(parsed.CastShadows);
+    EXPECT_EQ(parsed.Surface, "surface.metal");
 }
 
 TEST(MaterialV2, WriterRoundTripsAMaterialShader)
@@ -125,6 +127,13 @@ TEST(MaterialV2, WriterRoundTripsAMaterialShader)
     EXPECT_EQ(parsed.Shader, "game.surface");
     EXPECT_FLOAT_EQ(parsed.ShaderParams[0].W, 4.0f);
     EXPECT_FLOAT_EQ(parsed.ShaderParams[1].X, 0.5f);
+}
+
+TEST(MaterialV2, ASurfaceIsATagsName)
+{
+    MaterialDescription desc;
+    EXPECT_FALSE(ParseMaterialJson(ParseMaterialText(R"({ "version": 2, "surface": 3 })"), desc));
+    EXPECT_FALSE(ParseMaterialJson(ParseMaterialText(R"({ "version": 2, "surface": "" })"), desc));
 }
 
 TEST(MaterialV2, ShaderParamsNeedAShader)

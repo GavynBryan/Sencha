@@ -9,9 +9,13 @@
 
 #include <Jolt/Physics/Body/Body.h>
 #include <Jolt/Physics/Collision/PhysicsMaterial.h>
+#include <Jolt/Physics/Collision/Shape/Shape.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
+#include <span>
 #include <vector>
+
+struct PhysicsWorldImpl;
 
 // The different surfaces of one mesh, as its triangles name them.
 class SurfaceMaterials
@@ -24,7 +28,17 @@ private:
     std::vector<BodySurface> Surfaces;
 };
 
+// Gives a cooked mesh the kinds its triangles name by index. They grip as their body does. An index
+// past the last kind has none. False when it is no mesh, or there are more than a mesh can name.
+[[nodiscard]] bool NameSurfaces(JPH::Shape& mesh, std::span<const GameplayTagId> kinds);
+
+// `ofBody` where `material` does not say otherwise.
+[[nodiscard]] BodySurface SurfaceOf(const JPH::PhysicsMaterial* material, const BodySurface& ofBody);
+// Its Kind is only the part's own: a contact goes by the rest, and has no world to ask.
 [[nodiscard]] BodySurface SurfaceAt(const JPH::Body& body, const JPH::SubShapeID& part);
+// What `part` is made of, or its body where the part does not say.
+[[nodiscard]] GameplayTagId SurfaceKindAt(const PhysicsWorldImpl& world, const JPH::Body& body,
+                                          const JPH::SubShapeID& part);
 
 // Contacts go by the surfaces that touch, combined as the backend combines two bodies'.
 void CombineBySurface(JPH::PhysicsSystem& system);
