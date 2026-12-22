@@ -479,8 +479,9 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
 
         if (contents->Sidecars.Collision.has_value())
         {
-            StagedSidecars staged = StageSidecars(SmapSidecars{ .Collision = contents->Sidecars.Collision },
-                                                  *assets.Assets.CatalogSnapshot());
+            SmapSidecars used;
+            used.Collision = contents->Sidecars.Collision;
+            StagedSidecars staged = StageSidecars(used, *assets.Assets.CatalogSnapshot());
             for (const std::string& fault : staged.Faults)
                 Log.Error("level: world scene: {}", fault);
             if (staged.CollisionShape.has_value())

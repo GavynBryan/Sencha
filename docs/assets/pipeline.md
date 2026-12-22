@@ -391,7 +391,7 @@ source recooks.
 #### The cooked scene
 
 A level or prefab cooks to one `.smap` (`engine/include/world/scene/SmapFormat.h`):
-a versioned container of sections, with one hash over them all.
+a versioned container of sections, with one hash over them and their directory.
 
 | Section | Holds |
 | --- | --- |
@@ -429,6 +429,12 @@ They have no cache, because each belongs to one zone. `StageSidecars`
 (`engine/include/app/StagedSidecars.h`) reads and decodes them on the task thread that
 parses the scene. The owner thread only attaches the result while the zone is hidden,
 and reads no file.
+
+A cook that leaves a step out keeps the file that step made before. A step that runs and
+makes nothing, and one the profile withdraws, removes the file and the scene stops naming
+it. Kept probes or navigation that cannot be read are dropped with a warning, and kept
+collision that cannot be read is baked again. A kept lightmap that is missing fails the
+cook, because the scene would render wrong without it.
 
 **A format version is part of the cook's key.** `CookedFormatVersions`
 (`DocumentCookFingerprints.h`) folds the version of every format a document publishes,

@@ -196,7 +196,8 @@ protected:
     {
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
         Root = fs::temp_directory_path()
-            / ("sencha_sidecar_load_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+            / ("sencha_sidecar_load_" + std::string(testing::UnitTest::GetInstance()->current_test_info()->name()) + "_"
+               + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
         fs::remove_all(Root);
         WriteText("materials/dev/gray.smat", "{}");
         WriteText("data/navigation.sdata", kNavigationSettings);

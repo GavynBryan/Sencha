@@ -146,11 +146,11 @@ TEST(ProbeVolumeFormat, RefusesGridsNothingCanSample)
         ProbeVolumeFile loaded;
         return !DecodeProbeVolumeFile(chunks.Finish(kProbeChunkHash), loaded, nullptr);
     };
-    EXPECT_TRUE(refuses({ .DimsX = 1u << 16, .DimsY = 1u << 16, .DimsZ = 1 }));
-    EXPECT_TRUE(refuses({ .DimsX = 1u << 31, .DimsY = 1u << 31, .DimsZ = 4 }));
-    EXPECT_TRUE(refuses({ .DimsX = 0, .DimsY = 2, .DimsZ = 2 }));
-    EXPECT_TRUE(refuses({ .CellSize = 0.0f }));
-    EXPECT_TRUE(refuses({ .CellSize = std::numeric_limits<float>::quiet_NaN() }));
+    EXPECT_TRUE(refuses({ .Origin = {}, .DimsX = 1u << 16, .DimsY = 1u << 16, .DimsZ = 1 }));
+    EXPECT_TRUE(refuses({ .Origin = {}, .DimsX = 1u << 31, .DimsY = 1u << 31, .DimsZ = 4 }));
+    EXPECT_TRUE(refuses({ .Origin = {}, .DimsX = 0, .DimsY = 2, .DimsZ = 2 }));
+    EXPECT_TRUE(refuses({ .Origin = {}, .CellSize = 0.0f }));
+    EXPECT_TRUE(refuses({ .Origin = {}, .CellSize = std::numeric_limits<float>::quiet_NaN() }));
 }
 
 TEST(ProbeVolumeFormat, RefusesAMissingShortOrRepeatedPayload)

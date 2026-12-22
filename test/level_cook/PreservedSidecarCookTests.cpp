@@ -44,7 +44,8 @@ protected:
     void SetUp() override
     {
         Root = fs::temp_directory_path()
-            / ("sencha_preserved_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+            / ("sencha_preserved_" + std::string(testing::UnitTest::GetInstance()->current_test_info()->name()) + "_"
+               + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
         fs::remove_all(Root);
         Write("materials/dev/gray.smat", "{}");
         Write("data/navigation.sdata", kNavigationSettings);
