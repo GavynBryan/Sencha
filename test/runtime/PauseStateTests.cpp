@@ -23,7 +23,7 @@ BoundInputProfile TwoContextProfile()
     InputContextDefinition shell;
     shell.Name = "ui";
     shell.Priority = 1'000'000;
-    shell.IsShell = true;
+    shell.Shell = InputShellContext::Always;
     profile.Contexts.push_back(std::move(shell));
 
     InputContextDefinition gameplay;

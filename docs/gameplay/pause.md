@@ -70,14 +70,22 @@ Three rules make that work, and the third is load-bearing:
 - **Authored bindings replace the defaults, per action.** Replace rather than
   augment: a player who moves Back to another key must not find Escape still
   working.
-- **A binding for a `ui.*` action compiles into the shell's context**, whichever
+- **A binding for a `ui.*` action compiles into the shell's contexts**, whichever
   authored context declared it. Authored contexts stop resolving while the shell
   has input suspended, so a Back left where the author wrote it would go silent
   the instant the player paused — and there would be no way to resume.
 
-The shell's context sits above any authored priority, and an authored context at
-or above that band is refused. It is not lease-managed: nobody activates it, a
-game cannot deactivate it, and suspension does not reach it.
+The shell has two contexts, and both sit above any authored priority; an
+authored context at or above that band is refused. Neither is lease-managed:
+nobody activates them and a game cannot deactivate them.
+
+- **`ui` holds Back** and is always live, so Back pauses from play and resumes
+  from the menu.
+- **`ui.menu` holds Accept and the directions** and is live only while the shell
+  has input suspended. In play the d-pad, South and the arrows belong to whatever
+  the game binds to them, with nothing to rebind away; once the menu is up they
+  move its focus and press the focused entry (`PauseMenu::Navigate`), and
+  resuming hands them straight back.
 
 ## Back is routed; pause is the fallback
 

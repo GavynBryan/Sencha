@@ -549,3 +549,26 @@ TEST(DataAssetSubtype, ReadsThroughTheAssetSource)
     missing.Content = LooseFile("/nonexistent/sencha/peek.sdata");
     EXPECT_EQ(PeekDataAssetSubtype(missing), "");
 }
+
+TEST(DataSchema, ASchemaWhoseRecordRepeatsAKeyIsRefused)
+{
+    const auto member = [](std::string key) {
+        DataFieldSchema field;
+        field.Kind = DataFieldKind::Float;
+        field.Key = std::move(key);
+        return field;
+    };
+    DataSchema schema;
+    schema.TypeName = "test.repeats";
+    schema.Root.Kind = DataFieldKind::Record;
+    DataFieldSchema inner;
+    inner.Kind = DataFieldKind::Record;
+    inner.Key = "inner";
+    inner.Children = { member("speed"), member("speed") };
+    schema.Root.Children = { member("speed"), inner };
+
+    DataSchemaRegistry schemas;
+    EXPECT_FALSE(schemas.Register(schema)) << "a record repeating a key was accepted";
+    schema.Root.Children.back().Children.pop_back();
+    EXPECT_TRUE(schemas.Register(schema)) << "the same key in two records is not a repeat";
+}

@@ -19,6 +19,7 @@
 #include <attributes/AttributeDeclarations.h>
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/CuePresentationData.h>
+#include <audio/SoundDefinition.h>
 #include <camera/CameraShakeProfile.h>
 #include <effects/EffectDefinitionData.h>
 #include <equipment/EquipmentLayoutData.h>
@@ -129,9 +130,10 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterCuePresentationData(DataTypes, DataSchemas);
     RegisterItemDefinitionData(DataTypes, DataSchemas);
     RegisterEquipmentLayoutData(DataTypes, DataSchemas);
-    RegisterCameraShakeData(DataTypes, DataSchemas);
+    (void)RegisterDataType<CameraShakeProfile>(DataTypes, DataSchemas);
+    (void)RegisterDataType<SoundDefinition>(DataTypes, DataSchemas);
     RegisterParticleEffectData(DataTypes, DataSchemas);
-    RegisterPresentationSettingsData(DataTypes, DataSchemas);
+    (void)RegisterDataType<PresentationSettingsLayer>(DataTypes, DataSchemas);
     RegisterCandidateEvaluationData(DataTypes, DataSchemas, CandidateOperations);
     RegisterSelectionTableData(DataTypes, DataSchemas);
     RegisterEffectReactionProfileData(DataTypes, DataSchemas);

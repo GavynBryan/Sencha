@@ -63,10 +63,7 @@
                     ]
                 },
                 "AudioSource": {
-                    "clip": "asset://audio/ambient.wav",
-                    "bus": "Sfx",
-                    "gain": 0.8,
-                    "pan": 0.0,
+                    "sound": "asset://sounds/chime.sdata",
                     "looping": false,
                     "play_on_active": true
                 },
@@ -209,10 +206,7 @@
                     ]
                 },
                 "AudioSource": {
-                    "clip": "asset://audio/ambient.wav",
-                    "bus": "Sfx",
-                    "gain": 0.4,
-                    "pan": 0.0,
+                    "sound": "asset://sounds/hum.sdata",
                     "looping": true,
                     "play_on_active": true
                 }

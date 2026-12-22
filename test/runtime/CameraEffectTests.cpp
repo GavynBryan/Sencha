@@ -40,7 +40,7 @@ CameraEffectClock At(std::uint64_t tick, double alpha = 0.0)
 bool Compile(std::string_view json, CameraShakeProfile& out, std::string& error)
 {
     const std::optional<JsonValue> data = JsonParse(json);
-    return data.has_value() && CompileCameraShakeProfile(*data, out, error);
+    return data.has_value() && ReadDataType(*data, out, error);
 }
 
 VerbInvocation Call(std::uint64_t tick, const AuthoredArguments* arguments, LeaseOwner owner = {},
@@ -170,7 +170,7 @@ TEST(CameraShakeProfile, RefusesWhatCannotBePresented)
             value = JsonValue(std::numeric_limits<double>::infinity());
     CameraShakeProfile profile;
     std::string error;
-    EXPECT_FALSE(CompileCameraShakeProfile(data, profile, error));
+    EXPECT_FALSE(ReadDataType(data, profile, error));
 }
 
 TEST(CameraEffectTiming, RisesHoldsAndReleasesOnSmoothRamps)
@@ -307,7 +307,7 @@ TEST(CameraShake, AShakeFromAPointWeakensWithDistance)
 {
     Views views;
     CameraShakeProfile profile = Noisy();
-    profile.Falloff = CameraShakeFalloff{ .Inner = 2.0f, .Outer = 10.0f };
+    profile.Falloff = DistanceFalloff{ .Inner = 2.0f, .Outer = 10.0f };
     CameraShakeInstance shake = OnceAt(100, {}, profile);
     shake.Point = Vec3d(0.0f, 0.0f, 0.0f);
     views.Shake().Start(shake, At(101));
