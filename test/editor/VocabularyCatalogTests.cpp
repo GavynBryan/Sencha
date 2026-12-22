@@ -217,10 +217,10 @@ TEST(VocabularyCatalog, ALoadedModulesNamesAppearBesideTheEnginesWithoutItsRunti
     EXPECT_TRUE(catalog.Errors().empty());
 
     const std::vector<VocabularyCatalog::VerbRow> verbs = catalog.ListVerbs();
-    ASSERT_EQ(verbs.size(), 65u);
-    EXPECT_EQ(verbs[64].Name, kModuleVerb);
-    EXPECT_EQ(verbs[64].Provider, "spike");
-    EXPECT_EQ(verbs[64].ArgumentCount, 1u);
+    ASSERT_EQ(verbs.size(), VocabularyCatalog{}.ListVerbs().size() + 1u);
+    EXPECT_EQ(verbs.back().Name, kModuleVerb);
+    EXPECT_EQ(verbs.back().Provider, "spike");
+    EXPECT_EQ(verbs.back().ArgumentCount, 1u);
 }
 
 TEST(VocabularyCatalog, ARecordIsReportedResolvedOrNotAndNeverLost)
@@ -260,7 +260,7 @@ TEST(VocabularyCatalog, AModulesRefusedDeclarationIsReportedNotHidden)
     ASSERT_FALSE(catalog.Errors().empty());
     EXPECT_NE(catalog.Errors().front().find("spike..broken"), std::string::npos);
     // The whole batch was refused: the good name did not land either.
-    EXPECT_EQ(catalog.ListVerbs().size(), 64u);
+    EXPECT_EQ(catalog.ListVerbs().size(), VocabularyCatalog{}.ListVerbs().size());
 }
 
 TEST(VocabularyCatalog, TwoCatalogsAreTwoWorlds)
