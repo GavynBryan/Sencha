@@ -27,9 +27,9 @@ TEST(ProjectileTagFields, TagNamesAreHeldAsTagIds)
     static_assert(std::is_same_v<decltype(ContactLine::CutCue), GameplayTagId>);
     static_assert(std::is_same_v<decltype(HitRegion::Region), GameplayTagId>);
     EXPECT_EQ(sizeof(Projectile), 928u - 236u);
-    EXPECT_EQ(sizeof(ContactLine), 480u - 240u);
+    EXPECT_EQ(sizeof(ContactLine), 236u);
     EXPECT_EQ(sizeof(HitRegion), 120u - 60u);
-    EXPECT_EQ(sizeof(ContactLineState), 184u - 16u);
+    EXPECT_EQ(sizeof(ContactLineState), 176u);
 }
 
 TEST(ProjectileTagFields, AProjectileNamingATagContentDoesNotDeclareIsRefusedAtLoad)

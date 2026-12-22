@@ -76,25 +76,18 @@ ContactLine
                    "free to walk away.")
     float LeashSlack = 0.0f;
 
+    SENCHA_FIELD("leash_speed")
+    SENCHA_OPTIONAL
+    SENCHA_LABEL("Leash speed")
+    SENCHA_TOOLTIP("How fast the leash draws the instigator back, in metres per second.")
+    float LeashSpeed = 8.0f;
+
     SENCHA_FIELD("rehit_seconds")
     SENCHA_OPTIONAL
     SENCHA_LABEL("Rehit seconds")
     SENCHA_TOOLTIP("Seconds a struck character must stay off the line before it can be struck again. Zero strikes "
                    "each once.")
     float RehitSeconds = 0.0f;
-
-    SENCHA_FIELD("slots")
-    SENCHA_OPTIONAL
-    SENCHA_LABEL("Slots")
-    SENCHA_TOOLTIP("How many lines an instigator can have out at once, a hand each. A throw with every slot taken "
-                   "draws its oldest kept line home. Zero sets no limit and throws from the aim origin.")
-    std::uint32_t Slots = 0;
-
-    SENCHA_FIELD("slot_spacing")
-    SENCHA_OPTIONAL
-    SENCHA_LABEL("Slot spacing")
-    SENCHA_TOOLTIP("Metres between slots across the instigator's aim.")
-    float SlotSpacing = 0.0f;
 
     SENCHA_FIELD("anchor_cue")
     SENCHA_OPTIONAL
@@ -141,15 +134,14 @@ struct SENCHA_COMPONENT("sencha.contact_line_state") ContactLineState
     float Remaining = 0.0f;
     // How far the instigator stood from the tip when it anchored.
     float Length = 0.0f;
-    // Metres right of the aim origin it runs from, for the slot it holds.
-    float Side = 0.0f;
+    // Where it runs from: metres right, up and forward of the instigator's aim origin.
+    Vec3d Offset = Vec3d::Zero();
     std::array<EntityId, kContactLineMaxHits> Hits{};
     // Seconds each struck character has been off the line.
     std::array<float, kContactLineMaxHits> OffSeconds{};
     std::uint8_t HitCount = 0;
     // Ticks in a row something solid has stood across it.
     std::uint8_t BlockedTicks = 0;
-    std::uint8_t Slot = 0;
     // Stays anchored when let go, until it times out or is drawn home.
     bool Kept = false;
     EffectId Effect;

@@ -3419,6 +3419,15 @@ the `BodySurface` of what it was read from, and `CollisionShapeCache::BuildMesh`
 
 ## v162
 
+**Lines and tethers.** `TetherSession` holds an `Active` tether and two `Leashes`, each a `Tether`; `Yields` is gone, and
+`HoldLeash` and `ReleaseLeash` (`movement/HeldMotionStep.h`) are new. `ContactLine` loses `slots` and `slot_spacing` and gains
+`leash_speed`; `ContactLineState` has an `Offset` for `Slot` and `Side`. `line.extend` takes an `offset`, `line.retract` no
+longer takes `keep_newest`, and `line.stuck` and `line.stuck_point` are gone: a game that throws with several hands decides which.
+`ContactLineSegment` gains `Line` and `Offset`, `RetractContactLine` draws one home, and
+`RetractKeptContactLines` loses `keepNewest`. Prefabs carrying a contact line must be recooked.
+
+## v163
+
 The rim of a floor opening catches who falls through links and steers for its edge. `LinkCrossing` gains
 `FellThrough`, sent to the owner, so the net protocol is 17. `AdvanceLinkCrossing` takes the wish direction,
 `CrossingAction` gains `CatchOnRim` and `ApertureSight` `CaughtByRim`, and `RoomOnRimSteeredFor`
