@@ -8,7 +8,8 @@
 // halfway -- asserted as a balance, because an imbalance is either an asset
 // that never frees or a handle pointing at a freed one.
 
-#include <core/assets/LooseFile.h>
+#include "../support/MemoryContent.h"
+
 #include <gtest/gtest.h>
 
 #include <assets/data/DataAssetCache.h>
@@ -34,8 +35,6 @@
 #include <world/serialization/SceneSerializer.h>
 
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
 #include <string>
 #include <string_view>
 
@@ -60,16 +59,11 @@ namespace
     protected:
         void SetUp() override
         {
-            File = std::filesystem::temp_directory_path()
-                / ("sencha_movement_profile_lifetime_"
-                   + std::to_string(reinterpret_cast<std::uintptr_t>(this)) + ".sdata");
-            std::ofstream(File, std::ios::trunc) << kProfileText;
-
             AssetRecord record;
             record.Type = AssetType::Data;
             record.SourceKind = AssetSourceKind::File;
             record.Path = std::string(kProfilePath);
-            record.Content = LooseFile(File.generic_string());
+            record.Content = MemoryContent(kProfileText);
             ASSERT_TRUE(AssetRegistry_.Register(record));
 
             RegisterMovementProfileData(DataTypes, DataSchemas);
@@ -82,12 +76,6 @@ namespace
             World_.SetResource(Assets.Stores());
 
             RegisterEngineSceneSerializers(Serializers);
-        }
-
-        void TearDown() override
-        {
-            std::error_code ec;
-            std::filesystem::remove(File, ec);
         }
 
         [[nodiscard]] bool ProfileResident() const
@@ -108,7 +96,6 @@ namespace
                 DataAssetHandle::FromToken(lease.OpaqueToken()) } };
         }
 
-        std::filesystem::path File;
         LoggingProvider Logging;
         AssetRegistry AssetRegistry_{ Logging };
         DataAssetTypeRegistry DataTypes;
@@ -229,19 +216,18 @@ TEST_F(MovementProfileLifetimeTest, HotReloadKeepsTheHandleTheComponentHolds)
         World_.AddComponent<MovementTuningSource>(entity, SourceFrom(lease));
     }
 
-    std::ofstream(File, std::ios::trunc) << R"({
+    AssetRecord record;
+    record.Type = AssetType::Data;
+    record.SourceKind = AssetSourceKind::File;
+    record.Path = std::string(kProfilePath);
+    record.Content = MemoryContent(R"({
         "type": "movement.profile",
         "version": 1,
         "data": {
             "name": "walk",
             "layers": [ { "name": "Base", "set": { "max_speed": 9.0 } } ]
         }
-    })";
-    AssetRecord record;
-    record.Type = AssetType::Data;
-    record.SourceKind = AssetSourceKind::File;
-    record.Path = std::string(kProfilePath);
-    record.Content = LooseFile(File.generic_string());
+    })");
     ASSERT_TRUE(DataLoader.CommitReload(DataLoader.LoadStaged(record, AssetCatalog{})));
 
     EXPECT_EQ(World_.TryGet<MovementTuningSource>(entity)->Profile.Value, held)
