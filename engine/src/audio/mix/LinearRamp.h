@@ -1,0 +1,44 @@
+#pragma once
+
+#include <cstdint>
+
+// A level that reaches each new target in a straight line over a set number of
+// frames, so a change is never heard as a click.
+class LinearRamp
+{
+public:
+    LinearRamp() = default;
+    explicit LinearRamp(float value)
+        : Current(value)
+        , Target(value)
+    {
+    }
+
+    void SetTarget(float target, std::uint32_t frames)
+    {
+        if (target == Target)
+            return;
+        Target = target;
+        Remaining = frames;
+        Step = frames > 0 ? (target - Current) / static_cast<float>(frames) : 0.0f;
+        if (frames == 0)
+            Current = target;
+    }
+
+    // The level for this frame; the one after is a step nearer the target.
+    float Take()
+    {
+        const float level = Current;
+        if (Remaining > 0)
+            Current = --Remaining == 0 ? Target : Current + Step;
+        return level;
+    }
+
+    [[nodiscard]] bool IsSettled() const { return Remaining == 0; }
+
+private:
+    float Current = 0.0f;
+    float Target = 0.0f;
+    float Step = 0.0f;
+    std::uint32_t Remaining = 0;
+};
