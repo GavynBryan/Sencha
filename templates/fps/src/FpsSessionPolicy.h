@@ -21,8 +21,6 @@ struct SystemRegisterContext;
 // game module's OnRegisterDataAssetTypes hook.
 void RegisterFpsDataTypes(DataAssetTypeRegistry& types,
                                DataSchemaRegistry& schemas);
-void UnregisterFpsDataTypes(DataAssetTypeRegistry& types,
-                                 DataSchemaRegistry& schemas);
 
 //=============================================================================
 // FpsSessionPolicy

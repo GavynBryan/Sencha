@@ -3482,3 +3482,17 @@ loses `Clear`. No save, scene, wire or cooked format changes.
 Every push constant block fits the 128 bytes Vulkan guarantees. `graphics/vulkan/PushConstantLimit.h` is new and holds
 `kGuaranteedPushConstantBytes`; `BufferlessPass::Setup` and `FullscreenPass::Setup` refuse a block over it.
 `GridPlane` loses `Subdivisions`, which nothing read. No save, scene, wire or cooked format changes.
+
+## v170
+
+**Data types are annotated structs.** `SENCHA_DATA_TYPE(name, version)` on a struct gives it a schema, a compile step and a
+line in the generated registration; `RegisterGeneratedDataTypes` (`app/GeneratedRegistration.h`) is new and a game calls it
+from `OnRegisterDataAssetTypes`. `Game::OnUnregisterDataAssetTypes` is gone: the host takes back out whatever the
+register hook added. `SENCHA_STEP` is new, and `SENCHA_MIN`, `SENCHA_MAX`, `SENCHA_RANGE`, `SENCHA_UNITS`, `SENCHA_ASSET`,
+`SENCHA_DATA_ASSET`, `SENCHA_GAMEPLAY_TAG`, `SENCHA_OPTIONAL` and `SENCHA_INLINE` describe a data type's or record's members;
+the component codegen format is 5. `CameraShakeProfile`, `CameraEnvelope`, `PresentationSettingsLayer` and
+`DecisionProfile` are such types: `CompileCameraShakeProfile`, `ReadPresentationSettingsLayer`, `PresentationSettingsSchema`,
+`ReadDecisionProfile` and `MakeDecisionProfileFields` are gone for `ReadDataType`/`DataTypeSchema`
+(`assets/data/DataType.h`), and a decision plan's claim is a `DecisionClaim`. `DataSchemaRegistry::Register` refuses a schema whose record repeats a key. **Shell input.** `InputContextDefinition::IsShell` is
+`Shell`, an `InputShellContext`: the shell's Back is always live, its directions and Accept only while it has suspended
+play, and `PauseMenu::Navigate` drives the open menu with them. No save, scene, wire or cooked format changes.

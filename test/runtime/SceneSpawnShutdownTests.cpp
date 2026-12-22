@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <SDL3/SDL.h>
 
+#include <memory>
 #include <semaphore>
 
 namespace
@@ -51,8 +52,18 @@ namespace
             EXPECT_TRUE(GetEngine().Spawns().RequestDespawn(Spawn));
         }
 
-        void OnUnregisterDataAssetTypes(DataAssetTypeRegistry&,
-                                       DataSchemaRegistry&) override
+        // The engine retracts this registration as content teardown starts,
+        // which destroys the probe its compiler holds: the moment to look.
+        void OnRegisterDataAssetTypes(DataAssetTypeRegistry& types, DataSchemaRegistry&) override
+        {
+            auto probe = std::shared_ptr<void>(nullptr, [this](void*) { CheckTeardown(); });
+            EXPECT_TRUE(types.Register(DataAssetTypeRegistration{
+                .Name = "test.teardown_probe",
+                .Compile = [probe](const JsonValue&) { return DataAssetCompileResult{}; },
+            }));
+        }
+
+        void CheckTeardown()
         {
             Engine& engine = GetEngine();
             const bool resident = engine.Content().Assets().Scenes.Find(Path).IsValid();

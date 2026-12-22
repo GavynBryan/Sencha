@@ -53,13 +53,19 @@ void InputContextSet::BuildActiveMask(const BoundInputProfile& profile,
     out.assign(profile.Contexts.size(), 0);
     for (std::size_t i = 0; i < profile.Contexts.size(); ++i)
     {
-        // The shell's own context is not lease-managed. It is the
-        // application's, always live, and exempt from the suspension it
-        // applies -- a game able to deactivate it, or a suspension able to
-        // silence it, would lock the player out of the menu with no way back.
-        if (profile.Contexts[i].IsShell)
+        // The shell's own contexts are not lease-managed. Back is always live
+        // -- a game able to deactivate it, or a suspension able to silence it,
+        // would lock the player out of the menu with no way back. The menu's
+        // keys are live exactly while the shell owns input, so outside a menu
+        // the game's own bindings on them fire.
+        if (profile.Contexts[i].Shell == InputShellContext::Always)
         {
             out[i] = 1;
+            continue;
+        }
+        if (profile.Contexts[i].Shell == InputShellContext::WhileSuspended)
+        {
+            out[i] = Suspended ? 1 : 0;
             continue;
         }
         // Everything else goes quiet while the shell owns input. Lease state is

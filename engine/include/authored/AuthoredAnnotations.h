@@ -49,5 +49,19 @@
 // On a struct. SENCHA_QUERY also applies to component members.
 #define SENCHA_EVENT(identity)       SENCHA_ANNOTATE("sencha.event=" identity)
 #define SENCHA_EVENT_SOURCE(type)    SENCHA_ANNOTATE("sencha.event_source=" #type)
-// A result of SENCHA_FIELD members, answered whole.
+// A result of SENCHA_FIELD members, answered whole, or a record inside a data type.
 #define SENCHA_RECORD                SENCHA_ANNOTATE("sencha.record")
+// A structured-data asset type: SENCHA_DATA_TYPE("game.settings", 1). Takes
+// SENCHA_LABEL and SENCHA_DESCRIPTION; its members are a record's.
+#define SENCHA_DATA_TYPE(name, version)                                        \
+    SENCHA_ANNOTATE("sencha.data_type=" name)                                  \
+    SENCHA_ANNOTATE("sencha.data_version=" #version)
+
+// On a member of a record or data type, beside SENCHA_FIELD. SENCHA_TOOLTIP,
+// SENCHA_OPTIONAL, SENCHA_MIN, SENCHA_MAX, SENCHA_RANGE, SENCHA_UNITS,
+// SENCHA_WIDGET, SENCHA_ASSET and SENCHA_DATA_ASSET apply here too.
+#define SENCHA_GAMEPLAY_TAG          SENCHA_ANNOTATE("sencha.gameplay_tag")
+// How far one nudge of a number moves it in an editor.
+#define SENCHA_STEP(value)           SENCHA_ANNOTATE("sencha.step=" #value)
+// Instead of SENCHA_FIELD: a record member whose fields sit at this level.
+#define SENCHA_INLINE                SENCHA_ANNOTATE("sencha.inline")

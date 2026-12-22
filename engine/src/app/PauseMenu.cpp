@@ -1,6 +1,8 @@
 #include <app/PauseMenu.h>
 
 #include <authored/VerbBinding.h>
+#include <input/InputActionRegistry.h>
+#include <input/ShellInputActions.h>
 #include <ui/UiAction.h>
 #include <ui/UiService.h>
 
@@ -223,6 +225,22 @@ void PauseMenu::Dispatch(PauseCommandId command)
     {
         PauseMenuContext ctx{ *this };
         (*handler)(ctx);
+    }
+}
+
+void PauseMenu::Navigate(const InputActionView& actions)
+{
+    if (Pages.empty())
+        return;
+    static constexpr std::pair<ShellAction, UiNavigation> kMoves[] = {
+        { ShellAction::Up, UiNavigation::Up },       { ShellAction::Down, UiNavigation::Down },
+        { ShellAction::Left, UiNavigation::Left },   { ShellAction::Right, UiNavigation::Right },
+        { ShellAction::Accept, UiNavigation::Accept },
+    };
+    for (const auto& [action, move] : kMoves)
+    {
+        if (actions.Fired(InputActionRegistry::IdAt(static_cast<std::size_t>(action))))
+            Ui.Navigate(Surface, move);
     }
 }
 

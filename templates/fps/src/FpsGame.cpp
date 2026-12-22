@@ -148,12 +148,6 @@ void FpsGame::OnRegisterDataAssetTypes(DataAssetTypeRegistry& types,
     RegisterFpsDataTypes(types, schemas);
 }
 
-void FpsGame::OnUnregisterDataAssetTypes(DataAssetTypeRegistry& types,
-                                              DataSchemaRegistry& schemas)
-{
-    UnregisterFpsDataTypes(types, schemas);
-}
-
 extern "C" SENCHA_GAME_EXPORT Game* SenchaCreateGameModule()
 {
     static FpsGame instance;
