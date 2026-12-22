@@ -13,6 +13,8 @@
 #include <string_view>
 #include <vector>
 
+class SampleRing;
+
 // A bus the player may turn down, as the options page shows it.
 struct BusSlider
 {
@@ -72,6 +74,10 @@ public:
     [[nodiscard]] VoiceId Play(AudioClipKey clipId, std::shared_ptr<const AudioClip> clip,
                                const PlayParams& params = {});
 
+    // The same for a sound still being decoded, silent while it runs dry and over once all written is
+    // heard. The start, end and looping in `params` are ignored. Engine only: SampleRing is private.
+    [[nodiscard]] VoiceId PlayStream(std::shared_ptr<SampleRing> stream, const PlayParams& params = {});
+
     // The id is spent at once; what is heard fades over a few milliseconds. No-op for an
     // id that is not playing.
     void Stop(VoiceId voice);
@@ -92,6 +98,7 @@ public:
 
     // -- Bus controls ---------------------------------------------------------
 
+    [[nodiscard]] bool HasBus(std::string_view busName) const;
     // Returns false if `busName` does not exist.
     bool SetBusVolume(std::string_view busName, float volume);
     bool SetBusMuted(std::string_view busName, bool muted);

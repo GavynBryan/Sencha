@@ -23,8 +23,23 @@ void ThreadedMixer::Start(std::uint32_t voice, SharedSoundClips clips, const Voi
 {
     assert(clips.View().IsPlayable());
     assert(IsFree(voice));
+    Shared[voice].Clips = std::move(clips);
+    Shared[voice].Stream = nullptr;
+    HandOver(voice, settings);
+}
+
+void ThreadedMixer::Start(std::uint32_t voice, std::shared_ptr<SampleRing> stream, const VoiceSettings& settings)
+{
+    assert(stream != nullptr);
+    assert(IsFree(voice));
+    Shared[voice].Clips = {};
+    Shared[voice].Stream = std::move(stream);
+    HandOver(voice, settings);
+}
+
+void ThreadedMixer::HandOver(std::uint32_t voice, const VoiceSettings& settings)
+{
     SharedVoice& shared = Shared[voice];
-    shared.Clips = std::move(clips);
     Set(voice, settings);
     shared.WasLetGo.store(false, std::memory_order_relaxed);
     shared.Requested.store(Request::Play, std::memory_order_relaxed);
@@ -69,11 +84,15 @@ bool ThreadedMixer::IsFree(std::uint32_t voice) const
     return Shared[voice].Requested.load(std::memory_order_relaxed) == Request::Stop && HasEnded(voice);
 }
 
-void ThreadedMixer::ReleaseFinishedClips()
+void ThreadedMixer::ReleaseFinished()
 {
     for (std::uint32_t voice = 0; voice < Shared.size(); ++voice)
-        if (IsFree(voice))
-            Shared[voice].Clips = {};
+    {
+        if (!IsFree(voice))
+            continue;
+        Shared[voice].Clips = {};
+        Shared[voice].Stream = nullptr;
+    }
 }
 
 VoiceSettings ThreadedMixer::SettingsOf(const SharedVoice& shared)
@@ -94,6 +113,15 @@ void ThreadedMixer::Render(std::span<float> stereo)
             Shared[voice].LastEnded.store(LastStarted[voice], std::memory_order_release);
 }
 
+void ThreadedMixer::Begin(std::uint32_t voice)
+{
+    const SharedVoice& shared = Shared[voice];
+    if (shared.Stream != nullptr)
+        (void)Mixer.Start(voice, *shared.Stream, SettingsOf(shared));
+    else
+        (void)Mixer.Start(voice, shared.Clips.View(), SettingsOf(shared));
+}
+
 void ThreadedMixer::FollowOwner(std::uint32_t voice)
 {
     const SharedVoice& shared = Shared[voice];
@@ -108,7 +136,7 @@ void ThreadedMixer::FollowOwner(std::uint32_t voice)
         LastStarted[voice] = startCount;
         // Stopped before it was heard: it has already ended.
         if (requested != Request::Stop)
-            (void)Mixer.Start(voice, shared.Clips.View(), SettingsOf(shared));
+            Begin(voice);
     }
     if (requested == Request::Stop)
     {

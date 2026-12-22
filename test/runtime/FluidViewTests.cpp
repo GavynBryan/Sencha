@@ -6,7 +6,6 @@
 #include <app/FluidViewSystem.h>
 #include <app/GameContexts.h>
 #include <audio/MixState.h>
-#include <audio/MixStateHolds.h>
 #include <camera/CameraClearance.h>
 #include <camera/CameraEffects.h>
 #include <camera/CameraShake.h>
@@ -23,6 +22,7 @@
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/Collider.h>
 #include <physics/components/FluidVolume.h>
+#include <presentation/DataAssetHolds.h>
 #include <render/post/EnginePostEffects.h>
 #include <render/post/FluidFilmEffect.h>
 #include <render/post/PostEffectContributions.h>
@@ -134,7 +134,8 @@ struct Views
     [[nodiscard]] std::vector<DataAssetHandle> HeldMixes() const
     {
         std::vector<DataAssetHandle> held;
-        AppendHeldMixStates(Water.Entities, held);
+        ForEachDataAssetHeld<MixState>(
+            Water.Entities, [&](DataAssetHandle state, const std::vector<DataAssetHold>&) { held.push_back(state); });
         return held;
     }
 
@@ -361,7 +362,7 @@ TEST(FluidView, AVolumeThatGoesTakesItsMixWithItEvenWithNoView)
     (void)views.Show(views.DrawnFrom(Pool::At(Vec3d(0.0f, -1.0f, 0.0f))));
     ASSERT_EQ(views.HeldMixes().size(), 1u);
     views.Water.Entities.DestroyEntity(views.Water.Fluid);
-    SweepMixStateHolders(views.Water.Entities);
+    SweepDataAssetHolders<MixState>(views.Water.Entities);
     EXPECT_TRUE(views.HeldMixes().empty());
 }
 

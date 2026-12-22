@@ -3383,3 +3383,15 @@ described in `docs/navigation/runtime.md`, "Agents".
   records those by path.
 - **Trigger:** the next change to either command, or a report of a field that emptied after an undo.
 - **Consumer:** anyone authoring a level in Kyusu.
+
+## Cooked files listed as assets of their own
+
+- **What:** a content root's `.cooked` folder is scanned like the root itself, so a file the cook left there is listed
+  under its own name beside the asset it was cooked from: `tone.wav.sclip` beside `tone.wav`. A field that takes the
+  kind can be offered both. Found by reading, not seen in Kyusu.
+- **Where:** `ScanContentRoot` (`engine/src/assets/runtime/ContentMount.cpp`), which scans `root.Cooked`.
+- **Impact:** a level that names the cook's file breaks when the cook changes what it calls it.
+- **Fix:** find what relies on the scan (a map cooked with no source beside it, for one), then list only what
+  no source accounts for.
+- **Trigger:** a designer picks one, or the next change to how a content root is mounted.
+- **Consumer:** every asset field in Kyusu.

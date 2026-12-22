@@ -5,13 +5,16 @@
 #include <audio/AudioClipCache.h>
 #include <audio/AudioService.h>
 #include <audio/AudioSourceRuntime.h>
+#include <audio/CompressedClipCache.h>
 #include <audio/MixFader.h>
+#include <audio/MusicPlayer.h>
 #include <audio/SoundDefinition.h>
 #include <audio/SoundPlayer.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
+#include <jobs/AsyncTaskQueue.h>
 
 #include <gtest/gtest.h>
 
@@ -32,6 +35,7 @@ struct SoundTestContent
         : Audio(Logging, WithDummyDevice(config))
         , Sounds(Logging, Audio, Clips, Definitions)
         , Mix(Logging, Audio, Definitions)
+        , Music(Logging, Audio, Tasks, Tracks, Definitions)
     {
     }
 
@@ -106,15 +110,18 @@ struct SoundTestContent
         AssetStoreTable stores;
         stores.Add(AssetType::Data, AssetArity::Single, Definitions);
         world.AddResource<AssetStoreTable>(std::move(stores));
-        world.AddResource<AudioSourceRuntime>(AudioSourceRuntime{ .Sounds = &Sounds, .Captions = captions, .Mix = &Mix });
+        world.AddResource<AudioSourceRuntime>(AudioSourceRuntime{ .Sounds = &Sounds, .Captions = captions, .Mix = &Mix, .Music = &Music });
     }
 
     LoggingProvider Logging;
     AudioClipCache Clips{ Logging };
+    CompressedClipCache Tracks{ Logging };
+    AsyncTaskQueue Tasks{ 0 };
     DataAssetCache Definitions;
     AudioService Audio;
     SoundPlayer Sounds;
     MixFader Mix;
+    MusicPlayer Music;
 
 private:
     static const EngineAudioConfig& WithDummyDevice(const EngineAudioConfig& config)

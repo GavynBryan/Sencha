@@ -536,6 +536,9 @@ with or shortly after the cook step.
   a resident clip — the cache is honestly named `AudioClipCache`; keep it
   that way, and let `AssetType` grow a distinct streaming-source tag when
   that plan exists rather than overloading `Audio`.
+  *As built 2026-12-22:* `AssetType::CompressedAudio`. Music turned out to need no file streaming, so it is a
+  `LoadStaged`/`Commit` pair like the rest: the compressed bytes are loaded whole and decoded as they play
+  (`docs/audio/music.md`). An `.ogg` is no longer decoded at cook, for clips either.
 - **Shaders stay out.** `VulkanShaderCache` is keyed by pipeline state, has
   its own hot-reload path, and its consumers are render-internal. Forcing it
   through `AssetSystem` buys uniformity nobody asked for. Revisit only if

@@ -2,6 +2,7 @@
 
 class CaptionRuntime;
 class MixFader;
+class MusicPlayer;
 class SoundPlayer;
 
 // World resource naming what the audio systems, hooks and verbs drive. Any pointer may
@@ -15,4 +16,5 @@ struct AudioSourceRuntime
     SoundPlayer* Sounds = nullptr;
     CaptionRuntime* Captions = nullptr;
     MixFader* Mix = nullptr;
+    MusicPlayer* Music = nullptr;
 };

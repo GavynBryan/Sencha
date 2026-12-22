@@ -3560,3 +3560,12 @@ cooked format changes.
 **A fluid volume changes the mix from inside.** `FluidVolume` gains `SubmergedMix` (`submerged_mix`), a `mix.state`, and
 owns its reference to it as other components do. The field may be left out, so scenes already written read unchanged.
 No save, wire or cooked format changes.
+
+## v178
+
+**Music.** New data type `music.track`, component `MusicSource` and lease `audio.music`, in the new `audio/MusicTrack.h`,
+`MusicSourceComponent.h` and `MusicPlayer.h`. `AssetType::CompressedAudio` is new, with `audio/CompressedClip.h`,
+`CompressedClipCache.h` and `assets/audio_clip/CompressedClipAssetLoader.h`. `AudioService` gains `PlayStream`,
+`AudioClipCache` and `CompressedClipCache` are both a `ClipCache` (`audio/ClipCache.h`), `AudioSourceRuntime` gains `Music` and `RuntimeAssets` gains `CompressedClips`. `audio/MixStateHolds.h` is gone:
+`presentation/DataAssetHolds.h` does the same for any kind of data asset, `HoldDataAsset<MixState>` in place of `HoldMixState`.
+An `.ogg` cooks to itself in place of a `.sclip`, so each is cooked again. No save, scene or wire format changes.
