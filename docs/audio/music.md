@@ -33,9 +33,9 @@ change to its recordings or its bus is heard the next time it starts.
 
 ## The recordings
 
-Music is an `.ogg` (Ogg Vorbis). A `.wav` is for short sounds and cannot be music: export it as `.ogg` first. In the asset
-list every `.ogg` shows twice: as itself, for a sound definition, and with `#compressed` after its name. A track uses the
-second.
+Music is an `.ogg` (Ogg Vorbis). A `.wav` is for short sounds and cannot be music: export it as `.ogg` first. Every
+`.ogg` can be picked under two names: its own, for a sound definition, and with `#compressed` after it, for a track. A name
+that ends in `.sogg` is the cook's own file and is not for picking.
 
 Export an opening and its loop with the same settings: the same sample rate, and both mono or both stereo. The loop starts on
 the sample after the opening's last, so cut them where one should run into the other, with no silence at either end. An
@@ -64,7 +64,7 @@ and something then asks anew.
 A track wanted again while it fades out rises from the volume it has, over its `fade_in`. One that had gone starts from its
 beginning.
 
-A request ends when whatever made it is destroyed or unloaded. Where nothing can be heard the lease answers
+A request ends when it is let go of, or when whatever made it is destroyed or unloaded. Where nothing can be heard the lease answers
 `Unavailable`, and a dedicated server loads no music.
 
 ## One into another
