@@ -31,17 +31,6 @@ namespace
         return std::format("binding '{}'", bindingKey);
     }
 
-    // The field an argument source actually has to satisfy. An optional wraps
-    // its element, and a reference source names the element rather than the
-    // wrapper, so "Optional<AssetRef>" accepts {"asset": ...} without the author
-    // spelling the optionality.
-    [[nodiscard]] const DataFieldSchema& Unwrap(const DataFieldSchema& field)
-    {
-        if (field.Kind == DataFieldKind::Optional && field.Children.size() == 1)
-            return field.Children.front();
-        return field;
-    }
-
     bool CompileReference(const VerbBindingArgument& argument,
                           const DataFieldSchema& field,
                           const VerbBindingEnvironment& environment,
@@ -50,7 +39,7 @@ namespace
                           bool& referencesChecked,
                           std::vector<std::string>& errors)
     {
-        const DataFieldSchema& expected = Unwrap(field);
+        const DataFieldSchema& expected = AuthoredElementOf(field);
         switch (argument.Source)
         {
         case VerbArgumentSource::Asset:

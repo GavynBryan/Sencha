@@ -3639,6 +3639,16 @@ The cooked `.smap` is version 5 and `.sprobe` 2, and `.scol` has a header: recoo
 
 ## v186
 
+**What the authority's content presents reaches every machine.** `VerbInvocationSource` gains `RelayToPeers`, and
+`VerbDispatcher` gains `SetCosmeticLog`. `CosmeticVerbLog` (`authored/CosmeticVerbLog.h`), `NetCosmeticVerb` and
+`NetCosmeticRelay` (`net/`) are new; `Engine` gains `Cosmetics`, `NetStatusSources` gains `Cosmetics`, `NetTrafficKind` gains
+`Cosmetic`, and `NetPayloadKind` gains `CosmeticVerb`, so the net protocol is 18. `EffectReactionSystem::Services` gains
+`Verbs`, through which it shakes a view. A channel sends a frame's reliable datagrams before its unreliable
+ones and gains `ReliableWindowUsed`. `TicksToCover` (`time/SimClock.h`) and `AuthoredElementOf` are new. No save,
+scene or cooked format changes.
+
+## v187
+
 **The player's pawn, steering, cameras and streaming are opt-in engine kits.** `pawn/` is new: `PawnKit`
 (`AddPawnKit`, `RegisterPawnSystems`, `PawnSettlementSystem`), `PawnSettings` (`pawn.settings`), `PlayerStart`
 (the `arrival.start` tag on an `ArrivalPoint`), `PawnOperations` (`pawn.return_to_start`), `PawnStreamingSystem`,

@@ -11,6 +11,7 @@ class NetTickEstimator;
 class PeerCommandRuntime;
 class ReplicationInterpolation;
 class ReplicationLayout;
+class NetCosmeticRelay;
 class ReplicationRuntime;
 class World;
 
@@ -48,6 +49,7 @@ struct NetStatusSources
     const ClientPrediction* Prediction = nullptr;
     const ReplicationInterpolation* Interpolation = nullptr;
     const NetTickEstimator* Clock = nullptr;
+    const NetCosmeticRelay* Cosmetics = nullptr;
 };
 
 // Multi-line, no trailing newline. A session that does not exist reports that

@@ -847,6 +847,9 @@ VerbBindingEnvironment Engine::ShellBindingEnvironment() const
 void Engine::PublishSimulationAuthority()
 {
     NetApplyConsoleAuthority(Console().Registry(), NetState.get());
+    if (VerbDispatcherState != nullptr)
+        VerbDispatcherState->SetCosmeticLog(
+            NetState != nullptr && NetState->Role() == NetSessionRole::Host ? &CosmeticRelayState.Log() : nullptr);
     if (RuntimeWorldState == nullptr)
         return;
     ::World& entities = RuntimeWorldState->Entities();
@@ -1186,6 +1189,7 @@ void Engine::ResetNetSessionState()
 {
     ReplicationState.Reset();
     CVarPublisherState.Reset();
+    CosmeticRelayState.Reset();
     PeerCommandState.Reset();
     NetStatsState.Reset();
     NetClockState.Reset();
@@ -1664,6 +1668,7 @@ int Engine::Run(Game& game)
     // nothing for it. After every engine pass that applies effects.
     EngineSystems.Register<EffectReactionSystem>(
         EffectReactionSystem::Services{ .DataAssets = &ContentState->Assets().DataAssets,
+                                        .Verbs = VerbDispatcherState.get(),
                                         .Log = &LoggingState.GetLogger<EffectReactionSystem>() });
     EngineSystems.After<EffectReactionSystem, EffectLifetimeSystem>();
     EngineSystems.After<EffectReactionSystem, ResponsesSystem>();
