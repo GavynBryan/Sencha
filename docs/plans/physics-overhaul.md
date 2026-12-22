@@ -825,6 +825,75 @@ asked for, kept for the joints that come next:
 Test each at 0, 30, 90 and 180 degrees between the two apertures, with the heaviest prop, and with a wall close behind
 the exit.
 
+### 6g. Contacts through a link
+
+Replaces portal Stages 10 and 11: neither of their candidates is built. The owner put it after 6f on 2026-12-21, and
+Gemini Neon reviewed this design on 2026-12-22.
+
+Goal: what sticks out of an opening is solid to what moves there. Static geometry on both sides is already solved by
+the local collision set, so this is about moving things only.
+
+**Bodies.** A contact through a link is one constraint between the two real bodies, computed through the link's
+mapping, as a joint through a link is to be. There is no proxy, no second body and no split mass. A proxy hands its
+impulses on a step late, which puts energy into a stack.
+
+- `LinkContact` is a `JPH::TwoBodyConstraint`, as `PulleyJoint` is, so both bodies are in one island and sleep, wake and
+  solve together. It has up to four points, kept in each body's own space: a normal row for each, whose axis is `-n1` for
+  the first body and `n2`, the mapped axis, for the second.
+- Friction is two rows at the middle of the points, held together within the friction times the sum of the normal
+  impulses, as the backend's own contacts do it. Not rows for each point.
+- A point still apart may close by its gap within the step, and is given no bounce and no warm start. A point that touches
+  bounces as an ordinary contact does. Depth is taken out by the position solve, less the backend's own slop, from where
+  the bodies are then.
+- Impulses are matched to the last step's by the point's place on the first body.
+- `LinkContactFinder` makes them before each step from what `BodiesAtApertures` already swept: every body whose swept
+  bounds reach behind its opening, also one that is still in front of it. It looks both ways: what the body will meet, and
+  what will meet the body.
+- The backend's `CollideShape` with faces, `ManifoldBetweenTwoFaces` and `PruneContactPoints` find the points. One point is
+  not enough for one crate to stand on another. Only where that finds nothing and the two close by more than the
+  speculative distance in the step is one of them cast at the other, which gives one point.
+- Which pairs:
+
+| Pair | Contacts through the link |
+|---|---|
+| One in an opening, the other in none | Where the other is in front of the far end |
+| Both in the same end | None: they already meet behind it as they do in front |
+| One in each end of one link | Once, from side A to side B, on both sides of the plane |
+| One in an opening of one link, the other of another | Each through its own link, against the other's part in front |
+
+- A contact whose two points lie on two sides of the far plane has to pass the opening. Otherwise two crates that rest
+  against the wall beside an opening, one at each end, would push each other through it.
+- Channels, pair exclusions, the contact predicate and contact events hold as for any contact. The backend's impulse
+  estimate takes both bodies to be in one space, so an event through a link reports what the solver applied.
+- On the step after a body that touches others crosses, the solver runs more iterations, since each contact changes from one
+  kind to the other and starts from nothing.
+- With nothing in an opening it costs nothing.
+
+Not covered, and written in `docs/deferred.md` when built: a body that meets itself through a link, two bodies that meet
+where the far ends of two different links look at each other, and a vehicle's wheels on a body that sticks out.
+
+**Characters and queries**, once bodies are done. An image of the body stands at the mapped pose, kinematic, in a layer that
+only characters and queries meet. The solver never sees it and it has no mass, so it is not a stand-in in the sense above.
+It moves at the body's mapped velocity, so a character rides it, and a push on it goes to the real body. Rays do not
+strike the part of a body that is behind its plane, nor the part of an image that is (`docs/deferred.md`, "Rays that strike
+the part of a body through an opening").
+
+Tests, each at 0, 90 and 180 degrees between the two ends, 60 steps a second:
+
+- Two boxes of 1 and 2 kg that collide through a link, head on and 0.3 m off centre: linear momentum taken into one space
+  is kept within 1e-4 kg m/s, angular within 1e-4 kg m2/s, and with full bounce, energy within 2%.
+- A 10 kg crate on another that stands in a floor opening: under 2.5 cm of settling and 3 cm of overlap in 3 s, both asleep
+  within 2 s, and a nudge to either wakes both. The same with 50 kg on 10 kg.
+- Three crates on a lift that goes down through a floor link at 0.5 m/s: under 1 cm of jump and 3 degrees of tilt on any
+  step.
+- A crate thrown at 20 m/s from 5 cm in front of an opening at one 10 cm past the other end, and one thrown at a crate that
+  sticks out: neither passes, and they overlap by under 5 cm.
+- One that passes 5 cm clear at 20 m/s is not turned.
+- Two in the same end make no contact through the link. One in each end make one, and it matches the same meeting with no
+  link within 1e-3.
+- Two that rest against the wall beside each end feel nothing.
+- An excluded pair and channels that do not meet make none. Events begin, persist and end once.
+
 ### Done condition
 
 A test level with a door, a lever, a pendulum, a pulley and a chain: each survives a
