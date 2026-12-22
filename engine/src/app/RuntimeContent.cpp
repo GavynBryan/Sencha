@@ -154,7 +154,7 @@ void RuntimeContent::Publish(World& world)
 
     world.SetResource(assets.Assets.Stores());
     world.SetResource(AudioSourceRuntime{
-        &assets.AudioClips, &Host.Audio(), &Host.Captions() });
+        assets.AudioClips.get(), &Host.Audio(), &Host.Captions() });
     world.SetResource(AnimRigBindings{ &assets.DataAssets, &assets.AnimationClips, &assets.Skeletons });
 
     // The names and definitions content declares, before anything binds against them.

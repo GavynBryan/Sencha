@@ -3440,6 +3440,13 @@ and `VK_NO_PROTOTYPES` instead of `Vulkan::Vulkan`, so a module that called a `v
 
 ## v165
 
+Sound is mixed by the engine. `AudioService::Play` takes a `std::shared_ptr<const AudioClip>`, which `AudioClipCache::Share`
+gives; `VoiceState::Stopped` is gone. `RuntimeAssets::AudioClips` is a pointer, null in a process with nothing to present.
+`math/FiniteOr.h` is new. `pan`, which was stored and ignored, is heard, and a mono clip in the
+middle is 3 dB quieter on each side than it was. No save, scene, wire or cooked format changes.
+
+## v166
+
 A light carried through a link casts its shadow. `render/LightImageShadow.h`, `render/LightImageCasters.h` and
 `render/LightPassage.h` are new. `SpotShadowRequest` and `SpotShadowViewJob` gain `CarriedThrough`, a `LightPassage`, `ShadowFrameStats` gains `LightImages`, `RenderViewFrame` gains
 `LightImageShadowRequests`, and `LightImageCandidate` gains `Shadow`. `ShadowResidency::Update` takes the images' requests last,
