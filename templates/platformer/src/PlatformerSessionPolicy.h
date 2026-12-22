@@ -14,7 +14,6 @@
 class Engine;
 class Logger;
 struct CompiledPlatformerSettings;
-struct SystemRegisterContext;
 
 // The game's data vocabulary. One list, registered into whichever registries
 // are asking: the session's own at startup, and the data editor's through the
@@ -53,9 +52,6 @@ public:
     // Explicit rather than left to the destructor because the leases have to
     // drop while the caches that issued them still exist.
     void Close();
-
-    // The shape cache the loaded level's collision loads into.
-    void RegisterSystems(SystemRegisterContext& ctx);
 
     // The authored data this game reads, loaded on first ask and held for the
     // run. Read at every use, never cached by the caller: a hot reload swaps

@@ -85,10 +85,10 @@ public:
     // imported, and drops the loaders. Idempotent; safe with nothing loaded.
     void Unload(UnloadedState state = UnloadedState::Captured);
 
-    // Where a level's collision goes. Called once the schedule is known,
-    // because physics is a game's choice: a game without it never calls this
-    // and the cells a level carried are dropped at unload. The connection
-    // lasts across unloads.
+    // Where a level's collision goes. The engine calls this once the game's
+    // systems are registered, when they include physics; without physics the
+    // cells a level carried are dropped at unload. The connection lasts across
+    // unloads.
     void ConnectCollision(CollisionShapeCache& shapes);
 
     [[nodiscard]] bool IsLoaded() const;

@@ -54,8 +54,7 @@ public:
     // drop while the caches that issued them still exist.
     void Close();
 
-    // This game's own systems over a loaded level, and the shape cache the
-    // collision that level carries loads into.
+    // This game's own systems over a loaded level.
     void RegisterSystems(SystemRegisterContext& ctx);
 
     // The authored data this game reads, loaded on first ask and held for the

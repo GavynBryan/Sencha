@@ -1664,6 +1664,7 @@ int Engine::Run(Game& game)
         PhysicsWorld* simulation = physics != nullptr ? &physics->GetSimulation() : nullptr;
         if (physics != nullptr)
         {
+            LevelState->ConnectCollision(physics->GetShapeCache());
             InstallPhysicsBackendRelocation(RuntimeWorldState->Entities(), physics->GetSimulation(),
                                             physics->GetCharacterMovers());
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,

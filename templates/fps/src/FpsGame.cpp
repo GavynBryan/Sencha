@@ -98,8 +98,7 @@ void FpsGame::OnRegisterSystems(SystemRegisterContext& ctx)
     RegisterPhysics(ctx.Schedule);
     // Sight answers occlusion through the physics world, so it follows it.
     RegisterPerception(ctx.Schedule, &GetEngine().Console().Registry());
-    // After physics, which owns the shape cache the loaded content's collision
-    // goes into and the movers the streaming correction writes through.
+    // After physics, which owns the movers the streaming correction writes through.
     Session->RegisterSystems(ctx);
 
     // Movement stands on the ability kit, which the engine registers for every

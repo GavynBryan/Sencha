@@ -5,7 +5,6 @@
 #include "HorrorInputActions.h"
 
 #include <app/Engine.h>
-#include <app/GameContexts.h>
 #include <components/ActiveCameraService.h>
 #include <core/assets/AssetLease.h>
 #include <core/config/EngineConfig.h>
@@ -15,7 +14,6 @@
 #include <input/InputRegistration.h>
 #include <movement/MovementRegistration.h>
 #include <physics/PhysicsRegistration.h>
-#include <physics/PhysicsStepSystem.h>
 #include <world/RuntimeWorld.h>
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
@@ -92,15 +90,6 @@ void HorrorSessionPolicy::Close()
     // runs at dlclose, long after the world that owns the context set.
     Input.Reset();
     GameSettingsAsset.Reset();
-}
-
-void HorrorSessionPolicy::RegisterSystems(SystemRegisterContext& ctx)
-{
-    // Where a level's collision goes. Physics is this game's choice, so the
-    // engine cannot know the cache exists until the schedule is composed.
-    if (PhysicsStepSystem* step = ctx.Schedule.Get<PhysicsStepSystem>())
-        Host.Level().ConnectCollision(step->GetShapeCache());
-
 }
 
 

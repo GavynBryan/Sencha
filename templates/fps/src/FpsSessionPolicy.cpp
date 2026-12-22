@@ -18,7 +18,6 @@
 #include <input/InputRegistration.h>
 #include <movement/MovementRegistration.h>
 #include <physics/PhysicsRegistration.h>
-#include <physics/PhysicsStepSystem.h>
 #include <world/RuntimeWorld.h>
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
@@ -100,11 +99,6 @@ void FpsSessionPolicy::Close()
 
 void FpsSessionPolicy::RegisterSystems(SystemRegisterContext& ctx)
 {
-    // Where a level's collision goes. Physics is this game's choice, so the
-    // engine cannot know the cache exists until the schedule is composed.
-    if (PhysicsStepSystem* step = ctx.Schedule.Get<PhysicsStepSystem>())
-        Host.Level().ConnectCollision(step->GetShapeCache());
-
     // The world stays loaded around this machine's player, and the player
     // stays out of rooms that are not ready. Both are this game's decisions.
     PawnStreaming& streaming = ctx.Schedule.Register<PawnStreaming>();
