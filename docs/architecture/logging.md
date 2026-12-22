@@ -30,7 +30,8 @@ console reads it from the main thread. Lock order is the provider's, then the hi
 - **Do not repeat the category in the message.** Every line already carries it.
 - Work that runs on a task thread and returns a result should return its error in that
   result, as the asset stagers do, and leave the caller to log it.
-- A failure that recurs every frame goes through `RepeatedFailureLog`.
+- A failure that recurs every frame goes through `RepeatedFailureLog`. Give it a number of quiet
+  periods when the failure comes and goes, so one bad spell is one report.
 - A provider with no sinks is silent and valid. Tools and tests use one to say "nobody is
   listening".
 

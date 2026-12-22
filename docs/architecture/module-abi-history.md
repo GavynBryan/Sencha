@@ -3444,3 +3444,10 @@ Sound is mixed by the engine. `AudioService::Play` takes a `std::shared_ptr<cons
 gives; `VoiceState::Stopped` is gone. `RuntimeAssets::AudioClips` is a pointer, null in a process with nothing to present.
 `math/FiniteOr.h` is new. `pan`, which was stored and ignored, is heard, and a mono clip in the
 middle is 3 dB quieter on each side than it was. No save, scene, wire or cooked format changes.
+
+## v166
+
+`PlayParams` gains `Pitch` and `Priority`; `AudioService` gains `SetGainAndPan`, `IsHeard` and `kMostSoundsHeard`. Past 64
+sounds the least important play unheard, and a full `StealOldest` bus gives up the oldest of its least important sounds.
+`RepeatedFailureLog` can wait for several quiet periods before it calls an episode over.
+No save, scene, wire or cooked format changes.

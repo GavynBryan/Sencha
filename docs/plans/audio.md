@@ -250,8 +250,8 @@ All *est.* Each gets a test at its boundary, a counter, and an entry in
 
 | Limit | Value | When exceeded |
 | --- | --- | --- |
-| Sounds mixed at once | 64 | the quietest by loudness and priority goes silent, keeps its place in time, and returns if room appears |
-| Sounds tracked | 256 | the lowest priority is refused or replaced |
+| Sounds mixed at once | 64 | the lowest priority goes silent, then the quietest; it keeps its place in time, and returns if room appears. Built |
+| Sounds tracked | the sum of the buses' limits | a full bus refuses, or replaces the oldest of its least important |
 | Music decoded ahead | 2 s, 2 tracks | a short fade to silence, then resumes |
 | Nodes per zone | 8,192 | the cook fails and names the zone |
 | Reach of one listener walk | 150 m or 2,048 nodes | beyond it, only the straight line counts |
@@ -272,8 +272,8 @@ One pull request each. Each is tested without a window or a sound device.
    were made at; the mixer converts as it plays. Built.
 3. `ThreadedMixer` and `AudioDevice` replace the stream per voice. A server holds no
    clip cache. Built.
-4. Positioned sound: `sound.definition`, listener, distance, and `VoiceScheduler`, which
-   needs distance to know what is quiet.
+4. Positioned sound, in two parts. `VoiceScheduler`: past 64 sounds, the least important play
+   unheard. Built. Then `sound.definition`, listener and distance.
 5. Start, loop and end; sounds that follow an actor's own clock. *The CTX sounds right.*
 6. Bus tree, `mix.state`, speech over music, category sliders.
 7. Underwater.
