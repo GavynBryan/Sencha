@@ -1,5 +1,6 @@
 #include <jobs/AsyncTaskQueue.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -91,15 +92,19 @@ bool AsyncTaskQueue::Cancel(const AsyncTaskHandle& handle)
            && "AsyncTaskQueue::Cancel is owner-thread-only");
     assert(handle.IsValid() && "AsyncTaskQueue::Cancel: invalid handle");
 
-    AsyncTaskState expected = handle.State->load();
-    while (expected == AsyncTaskState::Pending || expected == AsyncTaskState::AwaitingCommit)
+    Task unstarted; // Declared before the lock, so its captures are released after it.
+    std::lock_guard<std::mutex> lock(Mutex);
+    const auto pending = std::ranges::find(PendingTasks, handle.State, &Task::State);
+    if (pending != PendingTasks.end())
     {
-        if (handle.State->compare_exchange_weak(expected, AsyncTaskState::Cancelled))
-        {
-            return true;
-        }
+        unstarted = std::move(*pending);
+        PendingTasks.erase(pending);
+        handle.State->store(AsyncTaskState::Cancelled);
+        return true;
     }
-    return false;
+    // The drain drops a finished task that was cancelled.
+    AsyncTaskState expected = AsyncTaskState::AwaitingCommit;
+    return handle.State->compare_exchange_strong(expected, AsyncTaskState::Cancelled);
 }
 
 std::size_t AsyncTaskQueue::DrainCompletions(const AsyncDrainBudget& budget)
@@ -162,24 +167,15 @@ std::size_t AsyncTaskQueue::PumpWork(std::size_t maxTasks)
 bool AsyncTaskQueue::RunOnePendingTask()
 {
     Task task;
-    for (;;)
     {
+        std::lock_guard<std::mutex> lock(Mutex);
+        if (ShutdownRequested || PendingTasks.empty())
         {
-            std::lock_guard<std::mutex> lock(Mutex);
-            if (ShutdownRequested || PendingTasks.empty())
-            {
-                return false;
-            }
-            task = std::move(PendingTasks.front());
-            PendingTasks.pop_front();
+            return false;
         }
-
-        AsyncTaskState expected = AsyncTaskState::Pending;
-        if (task.State->compare_exchange_strong(expected, AsyncTaskState::Running))
-        {
-            break;  // claimed; run it
-        }
-        // Cancelled while pending: discard (payload-free) and try the next.
+        task = std::move(PendingTasks.front());
+        PendingTasks.pop_front();
+        task.State->store(AsyncTaskState::Running);
     }
 
     task.Commit = RunGuarded("work", task.Work);

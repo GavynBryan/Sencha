@@ -9,7 +9,7 @@
 #include <audio/SoundDefinition.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
-#include <time/ActorTime.h>
+#include <time/ActorTimeSystem.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/PresentationPose.h>
 
@@ -221,10 +221,7 @@ void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const
     if (!playing.OnActorTime)
         playing.ActorSpeed = 1.0f;
     else if (world.IsAlive(playing.Target))
-    {
-        const ActorTime* time = world.TryGetIfRegistered<ActorTime>(playing.Target);
-        playing.ActorSpeed = time != nullptr ? static_cast<float>(ActorScaleValue(time->ScaleQ16)) : 1.0f;
-    }
+        playing.ActorSpeed = static_cast<float>(ActorScaleNow(world, playing.Target));
     else if (playing.ActorSpeed <= 0.0f)
         playing.ActorSpeed = 1.0f; // or it would never end
     if (HasPlace(world, playing.Target))

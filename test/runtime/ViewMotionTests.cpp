@@ -1,3 +1,5 @@
+#include <time/ActorTime.h>
+
 #include <gtest/gtest.h>
 
 #include <camera/CameraBob.h>
@@ -202,6 +204,44 @@ TEST(StrideCycleSystem, CountsEveryCharacterFromWhatTheTickAchieved)
     EXPECT_NEAR(world.TryGet<StrideCycle>(runner)->Position, 0.5f, 1e-4f);
     EXPECT_NEAR(world.TryGet<StrideCycle>(walker)->Position, 0.125f, 1e-4f);
     EXPECT_FLOAT_EQ(world.TryGet<StrideCycle>(sliding)->Position, 0.0f);
+}
+
+TEST(StrideCycleSystem, ADilatedCharacterStepsByTheGroundItCoversInItsOwnTime)
+{
+    World world;
+    world.RegisterComponent<StrideCycle>();
+    world.RegisterComponent<KinematicState>();
+    world.RegisterComponent<SupportState>();
+    world.RegisterComponent<MotionRequest>();
+    world.RegisterComponent<ResolvedMovementTuning>();
+    world.RegisterComponent<ActorTime>();
+    const auto character = [&](float speed, float ground, std::int64_t scaleQ16) {
+        const EntityId entity = world.CreateEntity();
+        world.AddComponent(entity, StrideCycle{});
+        world.AddComponent(entity, KinematicState{ .Velocity = Vec3d(speed, 0.0f, 0.0f) });
+        SupportState support;
+        support.Kind = SupportKind::Stable;
+        support.SurfaceVelocity = Vec3d(ground, 0.0f, 0.0f);
+        world.AddComponent(entity, support);
+        world.AddComponent(entity, MotionRequest{});
+        ResolvedMovementTuning tuning;
+        tuning.StrideLength = 2.0f;
+        world.AddComponent(entity, tuning);
+        world.AddComponent(entity, ActorTime{ .ScaleQ16 = scaleQ16 });
+        return entity;
+    };
+    const EntityId slowed = character(6.0f, 0.0f, kActorTimeOne / 2);
+    const EntityId hastened = character(3.0f, 0.0f, 2 * kActorTimeOne);
+    const EntityId riding = character(6.0f, 3.0f, kActorTimeOne / 2);
+    const EntityId frozen = character(6.0f, 0.0f, 0);
+
+    StrideCycleSystem system;
+    for (int tick = 0; tick < 10; ++tick)
+        system.Step(world, kTickF);
+    EXPECT_NEAR(world.TryGet<StrideCycle>(slowed)->Position, 0.25f, 1e-4f);
+    EXPECT_NEAR(world.TryGet<StrideCycle>(hastened)->Position, 0.5f, 1e-4f);
+    EXPECT_FLOAT_EQ(world.TryGet<StrideCycle>(riding)->Position, 0.0f) << "carried at the ground's own speed";
+    EXPECT_FLOAT_EQ(world.TryGet<StrideCycle>(frozen)->Position, 0.0f);
 }
 
 TEST(CameraBob, DipsAtEachFootfallAndFloatsBetweenWithoutTurningTheView)

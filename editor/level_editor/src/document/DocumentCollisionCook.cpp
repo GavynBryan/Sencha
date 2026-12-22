@@ -5,19 +5,45 @@
 #include "CookStepProgress.h"
 #include "DocumentArtifactCatalog.h"
 #include "DocumentCookContext.h"
+#include "DocumentCookRequest.h"
 
 #include <assets/cook/CollisionShapeCook.h>
+#include <assets/cook/CookedCache.h>
 #include <core/assets/AssetPath.h>
+#include <core/io/FileBytes.h>
+#include <physics/CollisionFile.h>
 #include <physics/PhysicsTypes.h>
 #include <project/CookProfile.h>
 
+#include <algorithm>
 #include <cmath>
-#include <fstream>
 #include <string>
-#include <system_error>
+#include <utility>
+#include <vector>
 
 namespace
 {
+// False when nothing is published that this build reads.
+bool ReadPublishedCollision(const std::filesystem::path& cookedScene, const std::filesystem::path& assetsRoot,
+                            const CookedSourceEntry* published, std::optional<SmapCollision>& collision)
+{
+    std::vector<std::byte> bytes;
+    SmapContents scene;
+    if (published == nullptr || !ReadFileBytes(cookedScene, bytes) || !ReadSmapMetadata(bytes, scene))
+        return false;
+    if (scene.Sidecars.Collision)
+    {
+        const std::string& path = scene.Sidecars.Collision->Shape.Path;
+        std::vector<std::byte> shape;
+        if (std::ranges::find(published->Artifacts, path, &CookedArtifact::Path) == published->Artifacts.end()
+            || !ReadFileBytes(assetsRoot / ".cooked" / ContentRelativePath(path), bytes)
+            || !DecodeCollisionFile(bytes, shape, nullptr))
+            return false;
+    }
+    collision = std::move(scene.Sidecars.Collision);
+    return true;
+}
+
 CookDiagnostic SurfaceLeftOut(const std::string& surface)
 {
     CookDiagnostic diagnostic;
@@ -50,25 +76,20 @@ bool CookDocumentCollision(const DocumentCookContext& ctx,
             position = position - origin;
 
         std::string error;
-        const std::vector<std::byte> blob = BakeCollisionBlob(positions, geometry.Indices, geometry.TriangleSurfaces, &error);
-        if (blob.empty())
+        const std::vector<std::byte> shape = BakeCollisionBlob(positions, geometry.Indices, geometry.TriangleSurfaces, &error);
+        if (shape.empty())
         {
             result.Error = "CookDocument: " + error;
             return false;
         }
         const std::string rel = CollisionRel(ctx.Stem());
-        const std::filesystem::path staged = ctx.Transaction.Stage(ctx.AssetsRoot / ".cooked" / rel);
-        std::error_code ec;
-        std::filesystem::create_directories(staged.parent_path(), ec);
-        std::ofstream stream(staged, std::ios::binary | std::ios::trunc);
-        stream.write(reinterpret_cast<const char*>(blob.data()), static_cast<std::streamsize>(blob.size()));
-        if (!stream.good())
+        if (!WriteFileBytes(ctx.Transaction.Stage(ctx.AssetsRoot / ".cooked" / rel), EncodeCollisionFile(shape)))
         {
             result.Error = "CookDocument: could not write collision '" + rel + "'";
             return false;
         }
-        ctx.Catalog.AddCollision(AssetPathOf(rel), ".cooked/" + rel);
-        collision = SmapCollision{ .BlobPath = rel, .Origin = origin };
+        (void)ctx.Catalog.AddSidecar(AssetType::Collision, AssetPathOf(rel), ".cooked/" + rel);
+        collision = SmapCollision{ .Shape = *ctx.Catalog.SidecarRef(AssetType::Collision), .Origin = origin };
         if (geometry.Surfaces.size() > 1)
             collision->Surfaces = geometry.Surfaces;
         for (const std::string& surface : geometry.SurfacesLeftOut)
@@ -76,4 +97,14 @@ bool CookDocumentCollision(const DocumentCookContext& ctx,
     }
     ctx.Progress.Complete();
     return true;
+}
+
+bool NeedsCollisionBake(const DocumentCookRequest& request, const std::filesystem::path& cookedScene,
+                        const std::filesystem::path& assetsRoot, const CookedSourceEntry* published,
+                        std::optional<SmapCollision>& collision)
+{
+    if (request.Disposition(CookOutputFamilies::Collision) == CookOutputDisposition::Withdraw)
+        return false;
+    return request.Selects(CookStepIds::Collision)
+        || !ReadPublishedCollision(cookedScene, assetsRoot, published, collision);
 }

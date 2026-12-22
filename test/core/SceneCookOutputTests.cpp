@@ -6,6 +6,8 @@
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
 
+#include "support/ReadBytes.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -62,7 +64,7 @@ namespace
                                 std::span<const std::string> extraRefs,
                                 std::string* error)
         {
-            return WriteCookedScene(scene, extraRefs, /*collision*/ {}, /*presentation*/ {},
+            return WriteCookedScene(scene, extraRefs, /*sidecars*/ {}, /*presentation*/ {},
                 Serializers, Resolver(), Root / "scene.smap", error);
         }
 
@@ -104,7 +106,7 @@ TEST_F(SceneCookOutputTest, DependenciesCoverSceneRefsSmatIndirectionAndExtraRef
 
     SmapContents metadata;
     SmapError metadataError;
-    ASSERT_TRUE(ReadSmapMetadataFile(Root / "scene.smap", metadata, &metadataError))
+    ASSERT_TRUE(ReadSmapMetadata(ReadBytes(Root / "scene.smap"), metadata, &metadataError))
         << metadataError.Message;
 
     std::vector<std::string> got;
@@ -140,7 +142,7 @@ TEST_F(SceneCookOutputTest, DependenciesGoByTheIdsTheAssetsGoBy)
 
     SmapContents contents;
     SmapError readError;
-    ASSERT_TRUE(ReadSmapFile(Root / "scene.smap", Serializers, contents, &readError)) << readError.Message;
+    ASSERT_TRUE(ReadSmap(ReadBytes(Root / "scene.smap"), Serializers, contents, &readError)) << readError.Message;
     const auto idOf = [&](std::string_view path) {
         const auto found = std::ranges::find(contents.Dependencies, path, &SmapDependency::Path);
         return found != contents.Dependencies.end() ? found->Id : AssetId{};
@@ -169,7 +171,7 @@ TEST_F(SceneCookOutputTest, AReferenceByIdNamesItsDependencyByThatId)
     ASSERT_TRUE(Cook(scene, {}, &error)) << error;
     SmapContents metadata;
     SmapError metadataError;
-    ASSERT_TRUE(ReadSmapMetadataFile(Root / "scene.smap", metadata, &metadataError)) << metadataError.Message;
+    ASSERT_TRUE(ReadSmapMetadata(ReadBytes(Root / "scene.smap"), metadata, &metadataError)) << metadataError.Message;
     const auto cell = std::ranges::find(metadata.Dependencies, std::string_view("asset://meshes/cell.smesh"), &SmapDependency::Path);
     ASSERT_NE(cell, metadata.Dependencies.end());
     EXPECT_EQ(cell->Id, AssetId{ 0xd4 });

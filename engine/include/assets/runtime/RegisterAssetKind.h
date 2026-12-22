@@ -118,3 +118,9 @@ void RegisterAssetKind(AssetSystem& assets,
         kind.StandIn = std::move(standIn);
     AssetKindDetail::Register(assets, std::move(kind));
 }
+
+// A kind that is found and named as an asset but read by its one consumer, so it has no loader here.
+inline void RegisterScanOnlyAssetKind(AssetSystem& assets, AssetType type)
+{
+    AssetKindDetail::Register(assets, MakeBuiltinAssetKind(type));
+}

@@ -3614,6 +3614,31 @@ A carried prop goes through world links. `DrivenPoseConstraintDesc` gains `Targe
 
 ## v184
 
+**Steps, landings and what a cue happened on.** `SupportState` and `CharacterSupportResult` gain `SurfaceKind`, and
+`SupportState` gains `ArrivalSpeed`. `ActorScaleNow` is new in `time/ActorTimeSystem.h`. New components
+`Footfalls` and `FootfallState` (`movement/components/Footfalls.h`) are in `MovementComponents`, with `FootfallSystem` and the
+World resource `FootfallLog`. `CueOccurrence` gains `SurfaceKind`, `CuePresentationEntry` and
+`CuePresentationLibrary::Presentation` gain `BySurface`, and `CuePresenter` takes the World and, if there is one, the
+`PhysicsWorld`. `AbilityPresentationSystem` gains `SetPhysics`. What `SupportState` sends is unchanged, but its size is part of
+the replication hash, so builds before and after this refuse each other. No save or cooked format changes.
+
+## v185
+
+**A zone's collision, probes and navigation are assets its scene names.** `SmapContents::Collision` is now `Sidecars`, a
+`SmapSidecars` of references, and `SmapCollision::BlobPath` is `Shape`. Gone: `ReadSmapFile`, `ReadSmapMetadataFile`,
+`ReadZoneProbeFile`, `ReadZoneNavigationFile` and `BuiltinAssetKinds`. `physics/ZoneCollisionLoader.h` is
+`ZoneCollision.h`: `AttachZoneCollision` takes the shape's bytes and answers with a `CollisionShapeLease` to hold.
+`EncodeProbeVolumeFile` and `DecodeProbeVolumeFile` replace the reader and writer. New: `physics/CollisionFile.h`,
+`app/StagedSidecars.h`, `world/serialization/StoredComponentSchema.h` and `RegisterScanOnlyAssetKind`.
+`AsyncZoneLoader::BeginLoadScene` takes the `AssetPreloader` in place of a preload, `BeginSceneDependencies` takes the
+dependencies, `ZoneSceneRecipe` holds references, and `CancelLoad` drops a load that is running. `BeginLoad` takes no preload, and
+`AssetPreload::IsCancelled` is gone.
+`ComponentSchemaFingerprint` no longer moves with a field's offset or size.
+The cooked `.smap` is version 5 and `.sprobe` 2, and `.scol` has a header: recook levels. `HashedChunkFileFormat::Version` is
+`NewestVersion`. No save or wire format changes.
+
+## v186
+
 **A drawn body turns upright after a tilted link.** `WorldTransformHistory` gains `Stance` (the new `DrawnStance`) and
 `Lean`, a `PoseLean`, and grows by 28 bytes; it is neither saved nor sent. What a pose is drawn at moves from
 `world/transform/TransformHistory.h` to the new `world/transform/PresentationPose.h`: `PresentationPoseOf`,

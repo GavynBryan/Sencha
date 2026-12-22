@@ -10,6 +10,7 @@
 #include <optional>
 #include <vector>
 
+class PhysicsWorld;
 class VerbDispatcher;
 class World;
 
@@ -36,12 +37,17 @@ public:
     {
     }
 
+    // What tells an occurrence's surface; without it, one is presented as on a surface of no kind.
+    // Must outlive the system.
+    void SetPhysics(const PhysicsWorld* physics) { Physics = physics; }
+
     void FixedLogic(FixedLogicContext& ctx);
     // One tick's presentation outside a schedule, for tests and previews.
     void Present(World& world, std::uint64_t tick);
 
 private:
     VerbDispatcher* Verbs = nullptr;
+    const PhysicsWorld* Physics = nullptr;
     const World* LastWorld = nullptr;
     std::optional<Query<Read<ActiveAbilities>, Read<AbilityCueLog>, Read<AbilityPresentationState>>> Actors;
     std::vector<EntityId> Visited;

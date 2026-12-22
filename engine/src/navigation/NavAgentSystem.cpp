@@ -26,7 +26,7 @@
 #include <navigation/NavigationQuery.h>
 #include <navigation/ZoneNavigation.h>
 #include <physics/components/CharacterController.h>
-#include <time/ActorTime.h>
+#include <time/ActorTimeSystem.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PendingReferences.h>
@@ -341,8 +341,7 @@ struct NavAgentSystem::State
 
     float AgentSeconds(const World& world, EntityId agent) const
     {
-        const ActorTime* clock = world.TryGet<ActorTime>(agent);
-        return DeltaSeconds * (clock != nullptr ? static_cast<float>(ActorScaleValue(clock->ScaleQ16)) : 1.0f);
+        return DeltaSeconds * static_cast<float>(ActorScaleNow(world, agent));
     }
 
     const NavTraversalExecutor* ExecutorFor(const World& world, GameplayTagId kind) const

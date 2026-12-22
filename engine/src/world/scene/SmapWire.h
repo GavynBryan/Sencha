@@ -239,7 +239,7 @@ private:
 
 //-----------------------------------------------------------------------------
 // String interning. First-encounter order over the writer's fixed traversal
-// (dependency paths, then entity component trees, then collision paths), which
+// (dependency paths, entity component trees, component schemas, sidecars), which
 // is what makes write-twice byte-identical.
 //-----------------------------------------------------------------------------
 

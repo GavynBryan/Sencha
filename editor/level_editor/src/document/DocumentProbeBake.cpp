@@ -10,14 +10,13 @@
 
 #include <assets/cook/ProbeBake.h>
 #include <assets/probes/ProbeVolumeFormat.h>
-#include <core/serialization/BinaryWriter.h>
+#include <core/assets/AssetPath.h>
+#include <core/io/FileBytes.h>
 #include <project/CookProfile.h>
 
 #include <cstddef>
 #include <cstdint>
-#include <fstream>
 #include <string>
-#include <system_error>
 #include <vector>
 
 bool BakeDocumentProbes(const DocumentCookContext& ctx,
@@ -79,18 +78,13 @@ bool BakeDocumentProbes(const DocumentCookContext& ctx,
     }
 
     const std::string probeRel = ProbeVolumeRel(stemStr);
-    const std::filesystem::path probePhysical = assetsRoot / ".cooked" / probeRel;
-    const std::filesystem::path probeStaged = transaction.Stage(probePhysical);
-    std::error_code makeDirs;
-    std::filesystem::create_directories(probeStaged.parent_path(), makeDirs);
-    std::ofstream probeStream(probeStaged, std::ios::binary | std::ios::trunc);
-    BinaryWriter probeWriter(probeStream);
-    if (!probeStream.is_open() || !WriteProbeVolumeFile(probeWriter, probeFile))
+    const std::vector<std::byte> probeBytes = EncodeProbeVolumeFile(probeFile);
+    if (probeBytes.empty() || !WriteFileBytes(transaction.Stage(assetsRoot / ".cooked" / probeRel), probeBytes))
     {
         result.Error = "CookDocument: could not write probe volumes '" + probeRel + "'";
         return false;
     }
-    probeArtifact = catalog.AddProbeVolume("asset://" + probeRel, ".cooked/" + probeRel);
+    probeArtifact = catalog.AddSidecar(AssetType::ProbeVolume, AssetPathOf(probeRel), ".cooked/" + probeRel);
     result.ProbeVolumeCount = snapshot.ProbeVolumes.size();
     result.ProbeCount = probeCount;
     progress.Complete();

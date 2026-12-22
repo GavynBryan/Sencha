@@ -165,11 +165,13 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterAssetKind(Assets, AssetType::AnimationClip, AnimationClipLoader, &AnimationClips);
     RegisterAssetKind(Assets, AssetType::Scene, SceneLoader, &Scenes);
     RegisterAssetKind(Assets, AssetType::Data, DataLoader, &DataAssets);
-    // Fonts before packages, matching BuiltinAssetKinds(): a package declares
+    // Fonts before packages, matching BuiltinAssetKindRegistry(): a package declares
     // its faces as staging dependencies, and the preloader walks kinds in
     // registration order.
     RegisterAssetKind(Assets, AssetType::Font, FontLoader, &Fonts);
     RegisterAssetKind(Assets, AssetType::UiPackage, UiPackageLoader, &UiPackages);
+    for (const AssetType sidecar : { AssetType::Collision, AssetType::ProbeVolume, AssetType::Navigation })
+        RegisterScanOnlyAssetKind(Assets, sidecar);
 
     if (Textures != nullptr)
     {

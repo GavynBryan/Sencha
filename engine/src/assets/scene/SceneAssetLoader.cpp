@@ -6,6 +6,7 @@
 #include <any>
 #include <cstddef>
 #include <format>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -74,6 +75,7 @@ SceneHandle SceneAssetLoader::CommitTyped(AssetStaging&& staged)
         return {};
     }
 
+    WarnOfSchemaChanges(staged.Record.Path, *contents);
     SceneHandle handle = Cache->Register(staged.Record.Path, std::move(*contents));
     if (!handle.IsValid())
         Log.Error("failed to register scene '{}'", staged.Record.Path);
@@ -86,5 +88,12 @@ bool SceneAssetLoader::CommitReload(AssetStaging&& staged)
     SmapContents* contents = std::any_cast<SmapContents>(&staged.Payload);
     if (!staged.IsValid() || Cache == nullptr || contents == nullptr)
         return false;
+    WarnOfSchemaChanges(staged.Record.Path, *contents);
     return Cache->Replace(staged.Record.Path, std::move(*contents));
+}
+
+void SceneAssetLoader::WarnOfSchemaChanges(const std::string& path, const SmapContents& contents)
+{
+    for (const std::string& warning : contents.SchemaWarnings)
+        Log.Warn("scene '{}' was {}", path, warning);
 }

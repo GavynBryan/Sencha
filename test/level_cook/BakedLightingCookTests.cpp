@@ -22,6 +22,8 @@
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <assets/static_mesh/MeshGeometry.h>
 
+#include "../support/ReadBytes.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -34,7 +36,6 @@
 #include <optional>
 #include <fstream>
 #include <iterator>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -243,16 +244,6 @@ protected:
         fs::create_directories(levelPath.parent_path());
         EXPECT_TRUE(doc.SaveAs(levelPath.generic_string()));
         return levelPath;
-    }
-
-    std::vector<std::byte> ReadBytes(const fs::path& path)
-    {
-        std::ifstream file(path, std::ios::binary);
-        std::vector<char> chars((std::istreambuf_iterator<char>(file)), {});
-        std::vector<std::byte> bytes(chars.size());
-        for (std::size_t i = 0; i < chars.size(); ++i)
-            bytes[i] = static_cast<std::byte>(static_cast<unsigned char>(chars[i]));
-        return bytes;
     }
 
     Vec3d SampleLightmap(const TextureData& texture, Vec2d uv)

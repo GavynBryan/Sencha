@@ -153,14 +153,16 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
         receipt.PublishedOutputFamilies.push_back(
             std::string(CookOutputFamilies::Navigation));
 
-    if (plan.WithdrawDirect)
-        transaction.Withdraw(assetsRoot / ".cooked" / LightmapAtlasRel(stemStr));
-    if (plan.WithdrawAo)
-        transaction.Withdraw(assetsRoot / ".cooked" / AoAtlasRel(stemStr));
-    if (plan.WithdrawProbe)
-        transaction.Withdraw(assetsRoot / ".cooked" / ProbeVolumeRel(stemStr));
-    if (plan.WithdrawNavigation)
-        transaction.Withdraw(assetsRoot / ".cooked" / NavigationRel(stemStr));
+    const std::pair<bool, std::string> withdrawals[] = {
+        { plan.WithdrawDirect, LightmapAtlasRel(stemStr) },
+        { plan.WithdrawAo, AoAtlasRel(stemStr) },
+        { plan.WithdrawProbe, ProbeVolumeRel(stemStr) },
+        { plan.WithdrawNavigation, NavigationRel(stemStr) },
+        { plan.WithdrawCollision, CollisionRel(stemStr) },
+    };
+    for (const auto& [withdrawn, file] : withdrawals)
+        if (withdrawn)
+            transaction.Withdraw(assetsRoot / ".cooked" / file);
 
     PutCookStepReceipt(receipt, CookStepReceipt{
         .StepId = std::string(DocumentCookStepIds::BrushCells),

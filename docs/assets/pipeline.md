@@ -388,6 +388,84 @@ source recooks.
 | 9 | Entries record the importer's cook identity, so an importer change recooks what it produced. |
 | 10 | Entries record their source's id and every artifact's (Decision A), so a cooked-only registry goes by the ids the sources state. |
 
+#### The cooked scene
+
+A level or prefab cooks to one `.smap` (`engine/include/world/scene/SmapFormat.h`):
+a versioned container of sections, with one hash over them and their directory.
+
+| Section | Holds |
+| --- | --- |
+| `STRS` | Every string, once. |
+| `DEPS` | Each asset the scene needs resident: its id and its path. |
+| `SIDE` | The files cooked beside the scene, each named by an asset reference. |
+| `SCMA` | How each component in the scene is stored, field by field. |
+| `ENTS` | The entities, and each component's value as named fields. |
+| `PRES` | Presentation settings, when the scene authors any. |
+
+`ReadSmap` reads all of it and needs the component serializers.
+`ReadSmapMetadata` reads the dependencies and the sidecars only and needs none, for a
+caller that asks what a scene uses without loading it. Both take bytes: where they
+came from is the caller's business. Both check the hash first, which covers the
+whole file, so neither can work from only the front of it.
+
+**Sidecars.** A zone's collision (`.scol`), light probes (`.sprobe`) and navigation
+(`.snav`) are assets of their own, registered by the content scan like any other. The
+scene names the ones it was cooked with, by id and path. Nothing looks for a file by
+where the scene lies, so:
+
+- a scene that names none has none, and that is not an error;
+- one it names that is missing, damaged or of another version is an error in the log
+  with the reason, and the zone loads without it;
+- a later mount replaces one by registering an asset at the same path or id, without
+  replacing the scene.
+
+All three are hashed chunk files (`core/serialization/HashedChunkFile.h`): a magic, a
+format version, chunks, and a hash checked before any chunk is read. A `.scol` also
+states the version of Jolt that wrote it, because its shape is in Jolt's own binary form,
+which another version may read as nonsense. Any difference is refused with "recook the
+zone".
+
+They have no cache, because each belongs to one zone. `StageSidecars`
+(`engine/include/app/StagedSidecars.h`) reads and decodes them on the task thread that
+parses the scene. The owner thread only attaches the result while the zone is hidden,
+and reads no file.
+
+A cook that leaves a step out keeps the file that step made before. A step that runs and
+makes nothing, and one the profile withdraws, removes the file and the scene stops naming
+it. Kept probes or navigation that cannot be read are dropped with a warning, and kept
+collision that cannot be read is baked again. A kept lightmap that is missing fails the
+cook, because the scene would render wrong without it.
+
+**A format version is part of the cook's key.** `CookedFormatVersions`
+(`DocumentCookFingerprints.h`) folds the version of every format a document publishes,
+and of Jolt, into the document's key. So raising one recooks the documents that hold it,
+with no index edited by hand. The lightmap and probe steps fold in the version of what
+they write as well, since a cook otherwise reuses their files.
+
+#### When a component changes after its scene was cooked
+
+`SCMA` records what is written, not how the component lies in memory: the
+component's id and key, and for each field its name, the form of its value, how many
+values there are, and for an asset field its kind and arity
+(`world/serialization/StoredComponentSchema.h`). Values are stored under their field
+names and never as the component's bytes, so moving a member changes nothing.
+
+| Since the cook, a field was | The scene |
+| --- | --- |
+| moved within the component | loads |
+| added | loads; the field takes its default; a warning names it |
+| removed | loads; the stored value is dropped; a warning names it |
+| given another type, another number of values, or another kind of asset | is refused, naming the component and the field |
+
+A component this build does not have refuses the scene and is named. An added field needs
+a declared default: one without fails the import, as it does in an authored scene.
+A renamed field is one removed and one added, so its value is lost until the level is
+cooked again.
+
+The same description hashed is `ComponentSchemaFingerprint`, which the cook folds into
+the document's key. A warning therefore lasts only until the next cook, and Play cooks
+first.
+
 ### C. The staged-load contract — `IAssetStager` work/commit split
 
 **Proposed.** This is the centerpiece; everything else feeds it.
@@ -857,9 +935,8 @@ is bounded:
   meshes — a second output of one source, which is exactly why Decision B
   keys the cooked cache source-hash → *set of outputs* from day one.
 - **Navmesh.** Baked per zone by the document cook's `navigation` step as
-  `<scene stem>/navigation.snav`, located beside the cooked scene by path
-  convention like probe volumes, and streamed with the zone
-  (`docs/plans/navigation-core.md`).
+  `<scene stem>/navigation.snav`, named by the cooked scene like its probe
+  volumes, and streamed with the zone (`docs/navigation/runtime.md`).
 - **String tables (localization).** Wanted before any game UI ships,
   because retrofitting localization is the canonical expensive mistake.
 - **VFX emitter descriptors.** Data-authored particle definitions.
@@ -1086,16 +1163,15 @@ and the zone attaches only when they are resident.
   then `ReleaseAll()` lets go. Failures are advisory and count toward
   completion — preload is an optimization; correctness always rests on the
   synchronous fallback.
-- `AsyncZoneLoader::BeginLoad` gained the preload-gated overload: if the
-  build commits before the assets land, the attach defers — still at the
-  drain point, still owner-thread, fired by the preload's last asset commit.
-  A cancelled preload counts as complete (attach proceeds, sync fallback
-  covers gaps), so a preload can never wedge a zone. A zone whose build has
-  committed but whose attach is deferred can no longer be cancelled.
+- `AsyncZoneLoader::BeginLoadScene` attaches a zone once the assets its scene
+  names have landed: still at the drain point, still owner-thread, fired by
+  the preload's last asset commit. An asset that fails counts as landed, so a
+  preload can never wedge a zone. `CancelLoad` works at any point before the
+  zone attaches.
 - Manifest emission lives in `GenerateCubeDemoAssets` (the proto-cook):
   scene refs plus one level of `.smat` indirection, the same
-  `CollectAssetPaths` walk for both. CubeDemo loads the manifest at startup,
-  preloads, and passes the preload to `BeginLoad` — verified end to end with
+  `CollectAssetPaths` walk for both. CubeDemo loads its zone with
+  `BeginLoadScene` — verified end to end with
   zero errors and zero fallback warnings; all five assets (mesh, three
   materials, the texture pulled in transitively through `red.smat`) stream
   through the async lane before the zone attaches.

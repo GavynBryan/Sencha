@@ -49,11 +49,7 @@ struct FrozenSerializer
     std::string_view JsonKey;
     std::uint64_t    TypeId;
     std::uint32_t    ChunkId;
-    // The structural shape of the component as cooked content records it: every
-    // runtime field's name, kind, offset, size, count and asset binding. A
-    // cooked scene carries the fingerprint of the build that wrote it and is
-    // refused wholesale by a build whose fingerprint differs, so this moving
-    // means every scene already cooked has to be cooked again.
+    // How a cooked scene stores the component's fields. The cook makes scenes again when it moves.
     std::uint64_t    SchemaFingerprint;
 };
 
@@ -141,49 +137,49 @@ constexpr FrozenComponent kFrozenComponents[] = {
 
 constexpr FrozenSerializer kFrozenSerializers[] = {
     { "AbilityGrants",       0xED200FDB07495669ull, MakeFourCC('A','B','G','R'), 0x2BD2B28870E6133Aull },
-    { "AimOrigin",           0x15FDEA7DFC8BE3DDull, MakeFourCC('A','I','M','O'), 0xCB6817E050F1E919ull },
+    { "AimOrigin",           0x15FDEA7DFC8BE3DDull, MakeFourCC('A','I','M','O'), 0x9EC0B639A8AFC9ACull },
     { "AimFacing",           0xA70764228D1A908Dull, MakeFourCC('A','I','M','F'), 0x141188942D7459D8ull },
     { "AppliedEffects",      0xE27A50938E1A35B3ull, MakeFourCC('A','E','F','X'), 0x129283A64B3BC0A4ull },
     { "Attributes",          0xCBAB285D411E9BC8ull, MakeFourCC('A','T','T','R'), 0x0DB13B4D4DCFF19Cull },
-    { "AudioCaption",        0x4513D14CA77A1639ull, MakeFourCC('A','C','A','P'), 0xD7974DBF9F9CAD02ull },
-    { "AudioSource",         0x917CF03FFE5623A4ull, MakeFourCC('A','S','R','C'), 0x3596AE6A0CF03ACAull },
-    { "MusicSource",         0x73BC10D4B3991E51ull, MakeFourCC('M','U','S','C'), 0xCA2CA42AB7406674ull },
+    { "AudioCaption",        0x4513D14CA77A1639ull, MakeFourCC('A','C','A','P'), 0x5263032F1B6EA0C4ull },
+    { "AudioSource",         0x917CF03FFE5623A4ull, MakeFourCC('A','S','R','C'), 0xBC8B1B0FC5425787ull },
+    { "MusicSource",         0x73BC10D4B3991E51ull, MakeFourCC('M','U','S','C'), 0x5B303B68AD71B34Bull },
     { "BodyCarry",           0xBCB563517DCE41F5ull, MakeFourCC('B','C','R','Y'), 0x6052802FC23031A0ull },
-    { "Camera",              0x54D1B2A64667E32Eull, MakeFourCC('C','A','M','R'), 0x42DB5872ADA403FEull },
-    { "CharacterController", 0x9F1D2CE24A903B74ull, MakeFourCC('C','H','C','T'), 0xD92FFBE18359ED80ull },
-    { "CharacterCrouch",     0xC52B9E165E5AB87Bull, MakeFourCC('C','C','R','H'), 0x2A81C0E889890BFFull },
-    { "CharacterMovement",   0xD1A31FA332384D88ull, MakeFourCC('C','H','M','V'), 0xEC8B33C79065BB2Cull },
+    { "Camera",              0x54D1B2A64667E32Eull, MakeFourCC('C','A','M','R'), 0x08956283BF854566ull },
+    { "CharacterController", 0x9F1D2CE24A903B74ull, MakeFourCC('C','H','C','T'), 0x3337310E31DF2F75ull },
+    { "CharacterCrouch",     0xC52B9E165E5AB87Bull, MakeFourCC('C','C','R','H'), 0xA822FF25412D619Bull },
+    { "CharacterMovement",   0xD1A31FA332384D88ull, MakeFourCC('C','H','M','V'), 0xB2A6DCD66CBC2053ull },
     { "CrossesZones",        0x1AA60A2E97015933ull, MakeFourCC('X','Z','O','N'), 0x5FF8014A732A4142ull },
     { "DecisionAgent",       0xCCDF07E040670BB4ull, MakeFourCC('D','C','A','G'), 0x343C2E608FCE2010ull },
-    { "Dock Gate Binding",   0x9D8D4FD13397EBFCull, MakeFourCC('D','G','A','T'), 0x1B5191F0EC56CBF3ull },
+    { "Dock Gate Binding",   0x9D8D4FD13397EBFCull, MakeFourCC('D','G','A','T'), 0xEC2836867FE6523Full },
     { "GameplayTags",        0x8AD70174123D7D06ull, MakeFourCC('G','T','A','G'), 0x8CAB70CB062B6AF0ull },
-    { "IrradianceVolume",    0xB477A83303BC3F19ull, MakeFourCC('I','R','V','L'), 0xCCA25403DBEC5178ull },
+    { "IrradianceVolume",    0xB477A83303BC3F19ull, MakeFourCC('I','R','V','L'), 0x6225092380EBD0DAull },
     { "KinematicState",      0x912794F991AC3D64ull, MakeFourCC('K','N','S','T'), 0xA1549DC738487EA1ull },
-    { "LookOrientation",     0x457DFC612E50E277ull, MakeFourCC('L','O','O','K'), 0x02E7F865828EE5CBull },
-    { "MovementTuning",      0xF266148A7AF04584ull, MakeFourCC('M','T','U','N'), 0x75C60F44DC220B00ull },
-    { "Nav Agent",           0x775C60F13B8FA8C4ull, MakeFourCC('N','A','G','T'), 0x2468E13CB665229Bull },
+    { "LookOrientation",     0x457DFC612E50E277ull, MakeFourCC('L','O','O','K'), 0x42326AC66D25F127ull },
+    { "MovementTuning",      0xF266148A7AF04584ull, MakeFourCC('M','T','U','N'), 0x0F4870543AA7BA87ull },
+    { "Nav Agent",           0x775C60F13B8FA8C4ull, MakeFourCC('N','A','G','T'), 0xA6DB65FF49543B86ull },
     { "Nav Agent Request",   0x6F37578BCE0A31B6ull, MakeFourCC('N','A','G','R'), 0xBE257C2468E6865Aull },
-    { "Nav Link",            0xCCCBA53DADE6C9F3ull, MakeFourCC('N','L','N','K'), 0xD0462B30022F2BE2ull },
-    { "Nav Link State",      0xC634FEDD79698D79ull, MakeFourCC('N','L','S','T'), 0xF4222739CE2AEA8Eull },
-    { "PhysicsJoint",        0x996E6E8007672A78ull, MakeFourCC('P','J','N','T'), 0x2DFF66E4551C7E9Bull },
-    { "PointLight",          0x6A79ACB9CBC5CDDBull, MakeFourCC('P','L','G','T'), 0x133C5B9C945CFC5Aull },
-    { "Seat",                0xF66572FE246AE5E0ull, MakeFourCC('S','E','A','T'), 0x329F25BF5E614D33ull },
+    { "Nav Link",            0xCCCBA53DADE6C9F3ull, MakeFourCC('N','L','N','K'), 0x7E17A84B5E194C97ull },
+    { "Nav Link State",      0xC634FEDD79698D79ull, MakeFourCC('N','L','S','T'), 0xD038E7E00BFD14AEull },
+    { "PhysicsJoint",        0x996E6E8007672A78ull, MakeFourCC('P','J','N','T'), 0x28D8C8850A008707ull },
+    { "PointLight",          0x6A79ACB9CBC5CDDBull, MakeFourCC('P','L','G','T'), 0x3E845CABA115312Bull },
+    { "Seat",                0xF66572FE246AE5E0ull, MakeFourCC('S','E','A','T'), 0x163FE761A552C7FBull },
     { "SeatOccupancy",       0xBE3E0C469DE692EEull, MakeFourCC('S','O','C','C'), 0x4AC7FE6EF1E8CEF7ull },
-    { "SkinnedMesh",         0x1EE6CB7FBD7486D6ull, MakeFourCC('S','K','I','N'), 0x354907348BB3323Bull },
-    { "SpotLight",           0x553229AC9C575AC7ull, MakeFourCC('S','P','O','T'), 0x92A3AB095926FFB1ull },
-    { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x020F54FC4D6291C6ull },
-    { "Transform",           0xC1FFF4F356DFB2FBull, MakeFourCC('X','F','R','M'), 0x4AA48FB24FD32794ull },
-    { "Vehicle",             0xF6243C79E187B964ull, MakeFourCC('V','H','C','L'), 0x84FEE43A6D6BFD9Cull },
-    { "VehicleControls",     0xCECBD4C1E3457C7Bull, MakeFourCC('V','C','T','L'), 0x24AF7D77AE89122Dull },
+    { "SkinnedMesh",         0x1EE6CB7FBD7486D6ull, MakeFourCC('S','K','I','N'), 0x9F237F538CAB8860ull },
+    { "SpotLight",           0x553229AC9C575AC7ull, MakeFourCC('S','P','O','T'), 0x481468E36895B04Eull },
+    { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x9D5456556A42771Aull },
+    { "Transform",           0xC1FFF4F356DFB2FBull, MakeFourCC('X','F','R','M'), 0x85BD2E2A25C84BF3ull },
+    { "Vehicle",             0xF6243C79E187B964ull, MakeFourCC('V','H','C','L'), 0x2F358003864E196Bull },
+    { "VehicleControls",     0xCECBD4C1E3457C7Bull, MakeFourCC('V','C','T','L'), 0xA9C1371616B78853ull },
     { "VehicleState",        0x72F72F12F4FB89B2ull, MakeFourCC('V','S','T','A'), 0x1C41C21D1B202840ull },
-    { "VehicleWheelVisual",  0x318F23F452E47C81ull, MakeFourCC('V','W','H','L'), 0xE57357A53C74DFFAull },
-    { "World Dock",          0xBC443581184484CEull, MakeFourCC('W','D','C','K'), 0xB1FD184554231B63ull },
-    { "World Link",          0x9046133F6F99B85Dull, MakeFourCC('W','L','N','K'), 0xCB266EC4C90B3F7Eull },
-    { "LinkAperture",        0x7DBAD880B2B0E0FAull, MakeFourCC('L','A','P','T'), 0xE904F5176FE758FBull },
-    { "ZoneHunt",            0xEA7CCC3654319E0Dull, MakeFourCC('Z','H','N','T'), 0x3BB4469E11FF0CBDull },
-    { "ZoneLightmap",        0xC85ECD44D42C5D5Dull, MakeFourCC('Z','L','M','P'), 0x29077D04099615BEull },
-    { "persistent_id",       0xBB21CC0122FC1DD8ull, MakeFourCC('P','S','I','D'), 0x1F8F8B8897EAC0E1ull },
-    { "scene_instance",      0x17084CA474E1957Full, MakeFourCC('S','N','I','N'), 0x9A3576037AB80DDDull },
+    { "VehicleWheelVisual",  0x318F23F452E47C81ull, MakeFourCC('V','W','H','L'), 0x12C7EC934F47185Aull },
+    { "World Dock",          0xBC443581184484CEull, MakeFourCC('W','D','C','K'), 0xF9881A248F4095E0ull },
+    { "World Link",          0x9046133F6F99B85Dull, MakeFourCC('W','L','N','K'), 0xED11AEB429063365ull },
+    { "LinkAperture",        0x7DBAD880B2B0E0FAull, MakeFourCC('L','A','P','T'), 0x0A32C314A9C6E490ull },
+    { "ZoneHunt",            0xEA7CCC3654319E0Dull, MakeFourCC('Z','H','N','T'), 0xFF81E3693AADE278ull },
+    { "ZoneLightmap",        0xC85ECD44D42C5D5Dull, MakeFourCC('Z','L','M','P'), 0x6ADA8F68311FF9A2ull },
+    { "persistent_id",       0xBB21CC0122FC1DD8ull, MakeFourCC('P','S','I','D'), 0x90C7B65C7C437615ull },
+    { "scene_instance",      0x17084CA474E1957Full, MakeFourCC('S','N','I','N'), 0x7CBC4D3D4F625039ull },
 };
 // clang-format on
 
@@ -215,10 +211,9 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move sent
-// LinkCrossing::FellThrough, so that a client's replay is caught on a rim as the
-// authority's is.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0xB5C08FBB3FACD720ULL;
+// it is a deliberate act with a reason, never a side effect: the last move made
+// SupportState larger with facts that are not sent, as a component's size is hashed.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0x0EF8E9AD22AB90FCULL;
 
 struct EngineVocabulary
 {
@@ -297,8 +292,7 @@ TEST(ComponentIdentityFreeze, EveryFrozenSerializerKeepsItsKeyAndChunk)
             << "binary chunk id moved for " << frozen.JsonKey;
         EXPECT_EQ(ComponentSchemaFingerprint(*serializer), frozen.SchemaFingerprint)
             << "the cooked schema shape moved for " << frozen.JsonKey
-            << ": every scene already cooked with this component will be refused "
-               "until it is cooked again";
+            << ": every scene that holds this component will be cooked again";
     }
 }
 

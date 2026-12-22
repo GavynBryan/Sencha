@@ -13,13 +13,14 @@
 #include <navigation/NavigationFile.h>
 #include <world/transform/TransformComponents.h>
 
+#include "../support/ReadBytes.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <string>
 #include <vector>
 
@@ -34,17 +35,6 @@ constexpr std::string_view kSettings = R"({
                         "height": 1.8, "max_slope_degrees": 45, "max_climb": 0.35,
                         "cell_size": 0.2, "cell_height": 0.1, "tile_cells": 40 } ],
         "areas": [] } })";
-
-std::vector<std::byte> ReadBytes(const fs::path& path)
-{
-    std::ifstream stream(path, std::ios::binary);
-    std::vector<char> chars((std::istreambuf_iterator<char>(stream)),
-                            std::istreambuf_iterator<char>());
-    std::vector<std::byte> bytes(chars.size());
-    std::transform(chars.begin(), chars.end(), bytes.begin(),
-                   [](char c) { return static_cast<std::byte>(c); });
-    return bytes;
-}
 
 class NavigationDocumentCookTest : public ::testing::Test
 {

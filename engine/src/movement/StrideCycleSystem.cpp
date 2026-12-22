@@ -3,9 +3,11 @@
 #include <app/GameContexts.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <time/ActorTimeSystem.h>
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 void AdvanceStrideCycle(StrideCycle& stride, const Vec3d& velocity, const Vec3d& surfaceVelocity,
                         const Vec3d& up, bool supported, float strideLength, float seconds)
@@ -49,7 +51,7 @@ void StrideCycleSystem::StepImpl(World& world, const StoragePartitionSet* partit
     {
         return;
     }
-    const auto visit = [tickSeconds](auto& view)
+    const auto visit = [&world = std::as_const(world), tickSeconds](auto& view)
     {
         auto strides = view.template Write<StrideCycle>();
         const auto kinematics = view.template Read<KinematicState>();
@@ -58,8 +60,12 @@ void StrideCycleSystem::StepImpl(World& world, const StoragePartitionSet* partit
         const auto tunings = view.template Read<ResolvedMovementTuning>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
-            AdvanceStrideCycle(strides[i], kinematics[i].Velocity, supports[i].SurfaceVelocity, requests[i].UpAxis,
-                               supports[i].Kind == SupportKind::Stable, tunings[i].StrideLength, tickSeconds);
+            // Its velocity is in its own time, and its ground's in the world's.
+            const float scale = static_cast<float>(ActorScaleNow(world, view.Entity(i)));
+            const bool walks = scale > 0.0f && supports[i].Kind == SupportKind::Stable;
+            AdvanceStrideCycle(strides[i], kinematics[i].Velocity,
+                               walks ? supports[i].SurfaceVelocity / scale : Vec3d::Zero(), requests[i].UpAxis, walks,
+                               tunings[i].StrideLength, tickSeconds * scale);
         }
     };
     if (partitions != nullptr)

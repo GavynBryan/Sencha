@@ -25,7 +25,7 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
                                DocumentCookSnapshot& snapshot,
                                const std::vector<PendingCellMesh>& meshes,
                                JsonValue::Array& cellEntities,
-                               const std::optional<SmapCollision>& collision)
+                               const SmapSidecars& sidecars)
 {
     const DocumentArtifactCatalog& catalog = ctx.Catalog;
     const DocumentCookPaths& paths = ctx.Paths;
@@ -86,7 +86,7 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
         };
 
     std::string cookError;
-    if (!WriteCookedScene(cooked, catalog.SceneRefs(), collision, snapshot.Presentation,
+    if (!WriteCookedScene(cooked, catalog.SceneRefs(), sidecars, snapshot.Presentation,
             EditorSceneSerializers(), physicalPathFor, transaction.Stage(paths.Scene), &cookError))
     {
         result.Error = "CookDocument: " + cookError;

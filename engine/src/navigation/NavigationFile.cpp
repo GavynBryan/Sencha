@@ -9,8 +9,7 @@
 
 namespace
 {
-    // Bounds on counts read from disk, so a corrupt file cannot demand a huge
-    // allocation before its hash is checked.
+    // Bounds on counts read from disk, so a wrongly written file cannot demand a huge allocation.
     constexpr std::uint32_t kMaxRecords = 1u << 24;
     constexpr std::uint32_t kMaxTileBytes = 1u << 28;
     constexpr std::uint32_t kMaxNameLength = 1u << 20;
@@ -159,7 +158,7 @@ bool DecodeNavigationFile(std::span<const std::byte> bytes, NavigationFile& file
     file = NavigationFile{};
     const HashedChunkFileFormat format{ .Magic = kNavigationFileMagic,
                                         .OldestVersion = kNavigationFormatVersion,
-                                        .Version = kNavigationFormatVersion,
+                                        .NewestVersion = kNavigationFormatVersion,
                                         .HashChunk = kNavChunkHash,
                                         .Subject = "navigation file",
                                         .VersionAdvice = "is not this build's (recook the zone)" };

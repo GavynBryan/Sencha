@@ -7,6 +7,7 @@
 #include <gameplay_tags/EntityMatch.h>
 #include <abilities/AbilityGrantEntries.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <time/ActorTimeSystem.h>
 
 #include <algorithm>
 #include <cmath>
@@ -143,12 +144,7 @@ double AbilityPass::Number(const AbilityActor& actor, std::size_t slot, const Ab
             return full == 0 ? 0.0
                              : std::min(1.0, static_cast<double>(PhaseTicks(actor, record, definition)) / full);
         }
-        case AbilityPort::TimeScale:
-        {
-            const World& world = Entities;
-            const ActorTime* time = world.IsRegistered<ActorTime>() ? world.TryGet<ActorTime>(actor.Entity) : nullptr;
-            return time != nullptr ? ActorScaleValue(time->ScaleQ16) : 1.0;
-        }
+        case AbilityPort::TimeScale: return ActorScaleNow(Entities, actor.Entity);
         default: return 0.0;
         }
     }

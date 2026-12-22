@@ -10,7 +10,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 
 ## 2. Inputs
 
-- Scene files, JSON through `LoadSceneJson` (`engine/src/world/serialization/SceneSerializer.cpp:158`) and cooked `.smap` through `ParseContainer` (`engine/src/world/scene/SmapFormat.cpp:76`).
+- Scene files, JSON through `LoadSceneJson` (`engine/src/world/serialization/SceneSerializer.cpp:158`) and cooked `.smap` through `ParseContainer` (`engine/src/world/scene/SmapFormat.cpp:78`).
 - Component vocabularies from every module, through `ComponentRegistrar` (`engine/include/world/ComponentRegistrar.h:108`).
 - Module dependencies: 23 engine modules, because the engine's component vocabulary is assembled here.
 
@@ -25,7 +25,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 
 - `ComponentRegistrar` (`engine/include/world/ComponentRegistrar.h:108`): decides which registries a component reaches and refuses a second type claiming a held identity.
 - `LoadSceneJson` (`engine/src/world/serialization/SceneSerializer.cpp:158`): accepts or refuses an authored scene and builds its entities.
-- `ParseContainer` (`engine/src/world/scene/SmapFormat.cpp:76`): accepts or refuses a cooked scene container.
+- `ParseContainer` (`engine/src/world/scene/SmapFormat.cpp:78`): accepts or refuses a cooked scene container.
 - `PropagateTransforms` (`engine/include/world/transform/TransformPropagation.h:33`): decides which world transforms need recomputing from their parents.
 
 ## 5. Invariants
@@ -43,7 +43,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: world and frame.
 ## 6. Size
 
 - 6,364 lines in 53 files.
-- CCN 28 `ParseContainer` (`engine/src/world/scene/SmapFormat.cpp:76`); CCN 26 `LoadSceneJson` (`engine/src/world/serialization/SceneSerializer.cpp:158`); CCN 23 `SmapWire::DecodeValue` (`engine/src/world/scene/SmapWire.h:326`).
+- CCN 28 `ParseContainer` (`engine/src/world/scene/SmapFormat.cpp:78`); CCN 26 `LoadSceneJson` (`engine/src/world/serialization/SceneSerializer.cpp:158`); CCN 23 `SmapWire::DecodeValue` (`engine/src/world/scene/SmapWire.h:326`).
 
 ## 7. Docs that contradict the code
 

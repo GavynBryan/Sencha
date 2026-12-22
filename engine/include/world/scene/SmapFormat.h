@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/assets/AssetId.h>
+#include <core/assets/AssetRef.h>
 #include <core/identity/Id.h>
 #include <core/json/JsonValue.h>
 #include <ecs/ComponentTypeId.h>
@@ -9,7 +10,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <span>
 #include <optional>
 #include <string>
@@ -19,38 +19,18 @@ class AssetRegistry;
 class ComponentSerializerRegistry;
 struct IComponentSerializer;
 
-//=============================================================================
-// .smap — the cooked scene container
-//
-// One fixed little-endian, bounds-checked file replaces the cooked-scene JSON,
-// its manifest, and the collision sidecar: a section directory over an
-// interned string table, the asset dependency table, the entity records, and
-// its collision. Runtime streaming parses this; nothing at runtime
-// parses scene JSON text.
-//
-// A component record carries its ComponentTypeId (the content-addressed
-// contract key), the schema fingerprint of the serializer that wrote it, and
-// a compact value encoding of the component's canonical serialized tree --
-// object keys and string values interned through the file-wide string table,
-// which is where the size over JSON text comes from. The fingerprint is the
-// skew gate: a reader whose serializer no longer matches refuses loudly
-// instead of quietly reinterpreting fields.
-// The encoding is a value tree rather than a raw
-// positional field stream because cooked refs must be writable where no live
-// asset handle can exist (a headless cook); the tree decodes into the same
-// archive values the one serializer path has always consumed.
-//
-// Cooked artifacts are derived: a version bump means recook, never migrate.
-//=============================================================================
+// .smap, the cooked scene container: docs/assets/pipeline.md, "The cooked scene". Derived, so a version
+// bump means recook, never migrate.
 
 inline constexpr std::uint32_t kSmapMagic = 0x50414D53; // 'SMAP' little-endian
-inline constexpr std::uint32_t kSmapVersion = 4;
+inline constexpr std::uint32_t kSmapVersion = 5;
 
 // Section identities, four-character codes.
 inline constexpr std::uint32_t kSmapSectionStrings = 0x53525453;      // 'STRS'
 inline constexpr std::uint32_t kSmapSectionDependencies = 0x53504544; // 'DEPS'
+inline constexpr std::uint32_t kSmapSectionSchemas = 0x414D4353;      // 'SCMA'
 inline constexpr std::uint32_t kSmapSectionEntities = 0x53544E45;     // 'ENTS'
-inline constexpr std::uint32_t kSmapSectionCollision = 0x4C4C4F43;    // 'COLL'
+inline constexpr std::uint32_t kSmapSectionSidecars = 0x45444953;     // 'SIDE'
 // Optional: present only when the scene authors presentation settings.
 inline constexpr std::uint32_t kSmapSectionPresentation = 0x53455250; // 'PRES'
 
@@ -64,14 +44,21 @@ struct SmapDependency
     std::string Path;
 };
 
-// What the scene's brushwork collides as: the one .scol blob it was baked into,
-// and where the collider made from it stands.
+// What the scene's brushwork collides as: a .scol, and where the collider made from it stands.
 struct SmapCollision
 {
-    std::string BlobPath;
+    AssetRef Shape;
     Vec3d Origin{};
-    // The gameplay tags its triangles name by index; the first is empty. None at all where no material names one.
+    // The gameplay tags its triangles name by index; tag 0 is "none". Left empty when no material has a tag.
     std::vector<std::string> Surfaces{};
+};
+
+// The files cooked beside the scene for its zone. One that is absent was never cooked.
+struct SmapSidecars
+{
+    std::optional<SmapCollision> Collision;
+    std::optional<AssetRef> Probes;
+    std::optional<AssetRef> Navigation;
 };
 
 struct SmapEntityRecord
@@ -86,9 +73,11 @@ struct SmapContents
 {
     std::uint64_t ContentHash = 0;
     std::vector<SmapDependency> Dependencies;
-    std::optional<SmapCollision> Collision; // none where nothing collides
+    SmapSidecars Sidecars;
     std::vector<SmapEntityRecord> Entities;
     PresentationSettingsLayer Presentation;
+    // Set by ReadSmap, never written: each field this build added to or removed from a component since the cook.
+    std::vector<std::string> SchemaWarnings;
 };
 
 // Records with no parent: the roots an import of these contents produces.
@@ -99,41 +88,23 @@ struct SmapError
     std::string Message;
 };
 
-// The structural identity of one component's serialized shape: its key and
-// every runtime field's name, scalar kind, offset, size, count, and asset
-// binding. Computed identically at cook and at load from the same registry,
-// which is what makes a mismatch mean "this build's schema is not the one
-// that cooked this".
+// One number for how a component is stored (world/serialization/StoredComponentSchema.h), for a cook to
+// notice that scenes holding it are out of date.
 [[nodiscard]] std::uint64_t ComponentSchemaFingerprint(
     const IComponentSerializer& serializer);
 
 // Parses and validates a .smap image. Worker-safe: touches no World, resolves
-// no assets. Every component is fingerprint-checked against `serializers`;
-// an unknown component id or a fingerprint mismatch refuses the whole file
-// with the component named.
+// no assets. A component `serializers` does not know, or a field now stored
+// another way, refuses the whole file and is named.
 [[nodiscard]] bool ReadSmap(std::span<const std::byte> bytes,
                             const ComponentSerializerRegistry& serializers,
                             SmapContents& out,
                             SmapError* error = nullptr);
 
-// ReadSmap over a file's bytes. A missing or unreadable file refuses with the
-// path named; everything else is ReadSmap's contract.
-[[nodiscard]] bool ReadSmapFile(const std::filesystem::path& path,
-                                const ComponentSerializerRegistry& serializers,
-                                SmapContents& out,
-                                SmapError* error = nullptr);
-
-// Decodes only the tables a consumer needs before any entity exists -- the
-// dependency list a preload warms and the collision -- leaving
-// `out.Entities` empty. No entity payload is decoded and no schema gate runs,
-// so this needs no serializer registry; the content hash is still verified.
+// Reads only the dependencies and the sidecars, so it needs no serializers.
 [[nodiscard]] bool ReadSmapMetadata(std::span<const std::byte> bytes,
                                     SmapContents& out,
                                     SmapError* error = nullptr);
-
-[[nodiscard]] bool ReadSmapMetadataFile(const std::filesystem::path& path,
-                                        SmapContents& out,
-                                        SmapError* error = nullptr);
 
 // Id-first resolution of the dependency table to the path list a preloader
 // consumes: an id the registry knows yields the record's current path
@@ -143,8 +114,8 @@ struct SmapError
     std::span<const SmapDependency> dependencies, const AssetRegistry& registry);
 
 // The inverse of ReadSmap, kept beside it so the codec pair cannot drift.
-// Fingerprints are computed from `serializers` at write; a component id with
-// no registered serializer refuses. The scene-level cook policy that builds
+// Component schemas are described from `serializers` at write; a component id
+// with no registered serializer refuses. The scene-level cook policy that builds
 // SmapContents from a cooked document lives in the cook layer.
 [[nodiscard]] bool WriteSmap(const SmapContents& contents,
                              const ComponentSerializerRegistry& serializers,
