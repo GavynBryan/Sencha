@@ -40,6 +40,11 @@ that is not there is logged at startup, and the bus is under none.
 ] }
 ```
 
+## Changing the mix for a while
+
+Music that drops under speech, or a world muffled under water, is a [mix state](mix-states.md): something holds it,
+and the mix goes back by itself. `SetBusVolume` and `SetBusMuted` are for the game's own standing mix.
+
 ## The player's volumes
 
 The player's volumes multiply over the game's mix and never write it. The master is over every bus. A bus with a
