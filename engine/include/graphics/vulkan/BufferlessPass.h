@@ -18,7 +18,7 @@ struct BufferlessPassConfig
     std::span<const std::uint32_t> VertexSpirv;
     std::span<const std::uint32_t> FragmentSpirv;
     std::uint32_t VertexCount = 3;
-    // The one input, seen by both shaders. Setup fails without one.
+    // The one input, seen by both shaders. Setup fails without one, or with one over kGuaranteedPushConstantBytes.
     std::uint32_t PushConstantBytes = 0;
     // Tests against the scope's depth attachment; depth is never written.
     bool DepthTest = false;

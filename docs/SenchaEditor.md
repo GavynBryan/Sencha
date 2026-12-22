@@ -59,7 +59,6 @@ struct GridPlane {
     Vec3d    AxisU        = { 1, 0, 0 };  // normalized
     Vec3d    AxisV        = { 0, 0, 1 };  // normalized
     float    Spacing      = 1.0f;         // major cell size in world units
-    uint32_t Subdivisions = 10;           // minor lines per major cell
 
     Vec3d Snap(Vec3d worldPos) const;
     Vec3d Project(Vec3d worldPos) const;  // project onto plane, return closest point

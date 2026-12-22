@@ -2,36 +2,29 @@
 
 #include "viewport/EditorViewport.h"
 
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <render/EyeRelativeViewProjection.h>
 #include <shaders/kGridVertSpv.h>
 #include <shaders/kGridFragSpv.h>
 
-#include <algorithm>
 #include <span>
 
 namespace
 {
+// Mirrors GridPC in grid_push.glsli.
 struct GridPushConstants
 {
-    Mat4  EyeRelativeViewProj; // 64 bytes — transposed for GLSL column-major
-    Vec3d CenterFromEye;   // 12 bytes
-    float HalfExtent;      //  4 bytes
-    Vec3d AxisU;           // 12 bytes
-    float Spacing;         //  4 bytes
-    Vec3d AxisV;           // 12 bytes
-    float SubdivSpacing;   //  4 bytes
-    Vec3d GridForward;     // 12 bytes — camera heading projected onto the plane
-    float FadeEnd;         //  4 bytes
-    Vec3d OriginFromEye;   // 12 bytes — lattice phase + axis-line anchor (the grid frame origin)
-    float Pad0;            //  4 bytes
-    Vec4  Style;           // 16 bytes — cvar look knobs: cellPx, opacity, brightness, fadeStart
-    // Total = 160 bytes
+    Mat4 EyeRelativeViewProj;
+    Vec3d AxisU;
+    float Spacing;
+    Vec3d AxisV;
+    float Reach;
+    Vec3d OriginFromEye;
+    float PlaneFromEye;
+    Vec4 Style;
 };
-static_assert(sizeof(GridPushConstants) == 160, "GridPushConstants must be exactly 160 bytes");
-
-// Below this in-plane heading length the camera looks essentially straight down the
-// plane normal: no horizon to fade toward, so the heading is left zero (uniform grid).
-constexpr float kMinHeadingLen = 1e-4f;
+static_assert(sizeof(GridPushConstants) == 128);
+static_assert(sizeof(GridPushConstants) <= kGuaranteedPushConstantBytes);
 }
 
 void GpuGridRenderer::Setup(const RendererServices& services)
@@ -62,50 +55,23 @@ void GpuGridRenderer::DrawViewport(const FrameContext& frame,
                                    const GridStyle& style)
 {
     const GridPlane grid = viewport.GetGrid(gridSettings);
+    const bool perspective = viewport.Camera.ActiveMode == EditorCamera::Mode::Perspective;
+    // Perspective draws on the grid plane; ortho draws a parallel plane through the view's centre.
+    const Vec3d drawnPlanePoint = perspective ? grid.Origin : viewport.Camera.OrthoCenter;
+    const Vec3d gridNormal = grid.AxisU.Cross(grid.AxisV).Normalized();
 
-    const bool perspective =
-        viewport.Camera.ActiveMode == EditorCamera::Mode::Perspective;
-
-    const Vec3d gridCenter = perspective
-        ? grid.Project(viewport.Camera.Position)
-        : viewport.Camera.OrthoCenter;
-
-    const float subdivSpacing = grid.Spacing
-        / static_cast<float>(std::max(grid.Subdivisions, 1u));
-
-    // Camera heading projected onto the grid plane; the shader fades distance measured
-    // along it so the fade front stays parallel to the horizon instead of curving into
-    // a bowl. Left zero in ortho / looking straight down, where there is no horizon —
-    // the shader then leaves the grid uniform (its fade metric collapses to zero).
-    // The grid fades out toward the far plane (its quad already spans the camera's Far),
-    // so the visible reach tracks how far the camera can see rather than its height above
-    // the plane: a low, grazing view is exactly when you want to see far. Ortho leaves
-    // metric at 0, so the grid stays uniform and unfaded.
-    Vec3d gridForward{};
-    const float fadeEnd = viewport.Camera.Far;
-    if (perspective)
-    {
-        const Vec3d planeNormal = grid.AxisU.Cross(grid.AxisV).Normalized();
-        const Vec3d forward     = viewport.Camera.GetForwardVector();
-        const Vec3d inPlane     = forward - planeNormal * forward.Dot(planeNormal);
-        if (inPlane.Magnitude() > kMinHeadingLen)
-            gridForward = inPlane.Normalized();
-    }
-
-    GridPushConstants push{};
     const EyeRelativeView eyeView = MakeEyeRelativeViewProjection(camera);
     const Vec3d eye{ eyeView.Eye.X, eyeView.Eye.Y, eyeView.Eye.Z };
+    GridPushConstants push{};
     push.EyeRelativeViewProj = eyeView.Matrix;
-    push.CenterFromEye = gridCenter - eye;
-    push.HalfExtent    = viewport.Camera.Far;
-    push.AxisU         = grid.AxisU;
-    push.Spacing       = grid.Spacing;
-    push.AxisV         = grid.AxisV;
-    push.SubdivSpacing = subdivSpacing;
-    push.GridForward   = gridForward;
-    push.FadeEnd       = fadeEnd;
+    push.AxisU = grid.AxisU;
+    push.Spacing = grid.Spacing;
+    push.AxisV = grid.AxisV;
+    // The square spans the camera's far distance, where the horizon fade also ends.
+    push.Reach = viewport.Camera.Far;
     push.OriginFromEye = grid.Origin - eye;
-    push.Style         = Vec4{ style.CellPx, style.Opacity, style.Brightness, style.FadeStart };
+    push.PlaneFromEye = (drawnPlanePoint - eye).Dot(gridNormal);
+    push.Style = Vec4{ style.CellPx, style.Opacity, style.Brightness, style.FadeStart };
 
     Pass.Draw(frame, viewport.Region(), std::as_bytes(std::span{ &push, 1 }));
 }

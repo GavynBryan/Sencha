@@ -4,6 +4,7 @@
 
 #include <core/logging/LoggingProvider.h>
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/PushConstantLimit.h>
 #include <graphics/vulkan/ScissorOver.h>
 #include <graphics/vulkan/VulkanBufferService.h>
 #include <graphics/vulkan/VulkanDescriptorCache.h>
@@ -24,6 +25,7 @@ struct ViewPushConstants
     Vec4 Eye;
     Vec2d ViewportPixels; // viewport size in pixels, for screen-space shaders
 };
+static_assert(sizeof(ViewPushConstants) <= kGuaranteedPushConstantBytes);
 }
 
 void ImmediateBytePipeline::Setup(const RendererServices& services, ImmediatePipelineConfig config,

@@ -568,6 +568,9 @@ It owns its shaders, the format-keyed pipeline and, given a region of the target
 viewport and the scissor. The pipeline layout is `VulkanDescriptorCache`'s. A pass that samples a bindless image is a `FullscreenPass`
 instead.
 
+`Setup` refuses a push block over `kGuaranteedPushConstantBytes` (128, the most Vulkan promises
+on every device), logs an error and leaves the pass inert; `FullscreenPass::Setup` does the same.
+
 ## `SkyGradientPass`
 
 `engine/src/graphics/vulkan/SkyGradientPass.cpp`. Fills the view with a vertical

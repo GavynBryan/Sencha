@@ -18,7 +18,7 @@ class VulkanDescriptorCache;
 class FullscreenPass
 {
 public:
-    // False leaves the pass inert: BuildPipeline returns null.
+    // False leaves the pass inert: BuildPipeline returns null. A block over kGuaranteedPushConstantBytes is refused.
     [[nodiscard]] bool Setup(const RendererServices& services, std::uint32_t pushConstantBytes);
     void Teardown();
 
