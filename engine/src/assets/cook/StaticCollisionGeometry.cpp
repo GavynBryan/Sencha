@@ -7,7 +7,7 @@
 
 namespace
 {
-std::uint8_t SurfaceIndexOf(StaticCollisionGeometry& geometry, const CookFace& face, const MaterialSurfaces& surfaces)
+std::uint8_t SurfaceIndexOf(StaticCollisionGeometry& geometry, const CookFace& face, const SurfaceByMaterialPath& surfaces)
 {
     const auto named = surfaces.find(face.Material.Path);
     if (named == surfaces.end() || named->second.empty())
@@ -27,7 +27,7 @@ std::uint8_t SurfaceIndexOf(StaticCollisionGeometry& geometry, const CookFace& f
 } // namespace
 
 StaticCollisionGeometry CollectStaticCollisionGeometry(std::span<const CookBrushGeometry> brushes,
-                                                       const MaterialSurfaces& surfaces)
+                                                       const SurfaceByMaterialPath& surfaces)
 {
     StaticCollisionGeometry geometry;
     for (const CookBrushGeometry& brush : brushes)

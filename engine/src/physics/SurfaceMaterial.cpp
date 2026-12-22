@@ -15,18 +15,18 @@ namespace
 class SurfaceMaterial final : public JPH::PhysicsMaterial
 {
 public:
-    SurfaceMaterial(const BodySurface& surface, bool gripsAsItsBody)
+    SurfaceMaterial(const BodySurface& surface, bool kindOnly)
         : Surface(surface)
-        , GripsAsItsBody(gripsAsItsBody)
+        , KindOnly(kindOnly)
     {
     }
 
     BodySurface Surface;
-    bool GripsAsItsBody;
+    bool KindOnly; // its friction and restitution are its body's
 };
 } // namespace
 
-JPH::uint32 SurfaceMaterials::IndexOf(const BodySurface& surface)
+JPH::uint32 MeshSurfaceTable::IndexOf(const BodySurface& surface)
 {
     auto found = std::ranges::find(Surfaces, surface);
     if (found == Surfaces.end() && Surfaces.size() < kMaxSurfacesOfMesh)
@@ -39,7 +39,7 @@ JPH::uint32 SurfaceMaterials::IndexOf(const BodySurface& surface)
     return static_cast<JPH::uint32>(std::distance(Surfaces.begin(), found));
 }
 
-JPH::PhysicsMaterialList SurfaceMaterials::List() const
+JPH::PhysicsMaterialList MeshSurfaceTable::List() const
 {
     JPH::PhysicsMaterialList materials;
     for (const BodySurface& surface : Surfaces)
@@ -64,11 +64,9 @@ BodySurface SurfaceOf(const JPH::PhysicsMaterial* material, const BodySurface& o
     if (material == nullptr || material == JPH::PhysicsMaterial::sDefault)
         return ofBody;
     const auto& own = *static_cast<const SurfaceMaterial*>(material);
-    if (!own.GripsAsItsBody)
-        return own.Surface;
-    return { .Friction = ofBody.Friction,
-             .Restitution = ofBody.Restitution,
-             .Kind = own.Surface.Kind.IsValid() ? own.Surface.Kind : ofBody.Kind };
+    BodySurface surface = own.KindOnly ? ofBody : own.Surface;
+    surface.Kind = own.Surface.Kind.IsValid() ? own.Surface.Kind : ofBody.Kind;
+    return surface;
 }
 
 BodySurface SurfaceAt(const JPH::Body& body, const JPH::SubShapeID& part)

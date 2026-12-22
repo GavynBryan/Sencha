@@ -54,15 +54,15 @@ BodyContact MakeBodyContact(const PhysicsWorldImpl& world, const JPH::Body& body
         .SecondBody = FromJph(body2.GetID()),
         .Point = FromJphR(point),
         .Normal = FromJph(normal),
-        .FirstSurface = first.Surface.Kind,
-        .SecondSurface = second.Surface.Kind,
+        .FirstSurfaceKind = first.Surface.Kind,
+        .SecondSurfaceKind = second.Surface.Kind,
     };
     if (std::pair(contact.SecondEntity, contact.SecondBody.Value)
         < std::pair(contact.FirstEntity, contact.FirstBody.Value))
     {
         std::swap(contact.FirstEntity, contact.SecondEntity);
         std::swap(contact.FirstBody, contact.SecondBody);
-        std::swap(contact.FirstSurface, contact.SecondSurface);
+        std::swap(contact.FirstSurfaceKind, contact.SecondSurfaceKind);
         contact.Normal = -contact.Normal;
     }
     return contact;

@@ -5,8 +5,11 @@
 
 #include <physics/PhysicsTypes.h>
 
+#include <algorithm>
+#include <array>
 #include <climits>
 #include <cstring>
+#include <set>
 #include <sstream>
 
 #include <Jolt/Jolt.h>
@@ -15,6 +18,21 @@
 #include <Jolt/Geometry/ConvexHullBuilder.h>
 #include <Jolt/Math/Float3.h>
 #include <Jolt/Physics/Collision/PhysicsMaterial.h>
+
+namespace
+{
+// A triangle by its corners, whichever of them comes first.
+using TriangleCorners = std::array<std::array<float, 3>, 3>;
+
+TriangleCorners CornersOf(const JPH::Triangle& triangle)
+{
+    TriangleCorners corners;
+    for (std::size_t i = 0; i < corners.size(); ++i)
+        corners[i] = { triangle.mV[i].x, triangle.mV[i].y, triangle.mV[i].z };
+    std::ranges::rotate(corners, std::ranges::min_element(corners));
+    return corners;
+}
+} // namespace
 
 std::vector<std::byte> BakeCollisionBlob(
     std::span<const Vec3d> positions,
@@ -37,11 +55,15 @@ std::vector<std::byte> BakeCollisionBlob(
     };
     JPH::TriangleList triangles;
     triangles.reserve(indices.size() / 3);
+    std::set<TriangleCorners> laid;
     for (std::size_t i = 0; i + 2 < indices.size(); i += 3)
     {
         const std::size_t triangle = i / 3;
         const JPH::uint32 surface = triangle < triangleSurfaces.size() ? triangleSurfaces[triangle] : 0;
-        triangles.push_back(JPH::Triangle(corner(i), corner(i + 1), corner(i + 2), surface));
+        const JPH::Triangle made(corner(i), corner(i + 1), corner(i + 2), surface);
+        // Two brushes in one place: a face kept twice would make its edges ones a body catches on.
+        if (laid.insert(CornersOf(made)).second)
+            triangles.push_back(made);
     }
 
     // Only corners the cook gave one position: a wider share would move the

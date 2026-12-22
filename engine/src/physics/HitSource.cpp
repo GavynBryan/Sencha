@@ -30,7 +30,12 @@ const TriangleSource* TriangleSourceOf(const PhysicsWorldImpl& world, JPH::BodyI
 TriangleSource SourceOfHit(const PhysicsWorldImpl& world, const JPH::Body& body, const JPH::SubShapeID& part)
 {
     if (const TriangleSource* source = TriangleSourceOf(world, body.GetID(), *body.GetShape(), part))
-        return *source;
+    {
+        TriangleSource named = *source;
+        if (!named.Surface.Kind.IsValid())
+            named.Surface.Kind = SurfaceKindAt(world, body, part);
+        return named;
+    }
     return TriangleSource{ .Entity = UnpackEntity(body.GetUserData()),
                            .Surface = { .Kind = SurfaceKindAt(world, body, part) } };
 }

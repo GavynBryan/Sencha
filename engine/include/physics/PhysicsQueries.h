@@ -33,7 +33,7 @@ struct RaycastHit
     // On a triangle a local collision set carried through its link: Point and
     // Normal are where the set holds it, not where it stands.
     bool Carried = false;
-    GameplayTagId Surface{}; // what was struck is made of; none where nothing says
+    GameplayTagId SurfaceKind{}; // what was struck is made of; none where nothing says
 };
 
 struct ShapeSweepHit
@@ -44,7 +44,7 @@ struct ShapeSweepHit
     Vec3d Point = Vec3d::Zero();
     Vec3d Normal = Vec3d::Zero();
     bool Carried = false;
-    GameplayTagId Surface{};
+    GameplayTagId SurfaceKind{};
 };
 
 // What a filtered query passes through. Ignoring the caster keeps a trace from

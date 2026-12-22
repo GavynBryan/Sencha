@@ -53,7 +53,7 @@ CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(std::span<const Ve
                                                               std::span<const TriangleSource> sources)
 {
     EnsureJoltRegistered();
-    SurfaceMaterials materials;
+    MeshSurfaceTable materials;
     JPH::TriangleList soup;
     soup.reserve(triangles.size() / 3);
     for (std::size_t first = 0; first + 2 < triangles.size(); first += 3)

@@ -32,7 +32,7 @@ struct ProjectileHit
     // The struck entity's HitRegion the strike landed on; invalid when none.
     GameplayTagId Region{};
     // What it is made of where it was struck; invalid when nothing says.
-    GameplayTagId Surface{};
+    GameplayTagId SurfaceKind{};
 };
 
 template <>
@@ -48,6 +48,6 @@ struct AuthoredApiDefinition<ProjectileHit>
         payload.Set(3, AuthoredValue::Vector({ { event.Point.X, event.Point.Y, event.Point.Z }, 3 }));
         payload.Set(4, AuthoredValue::Vector({ { event.Normal.X, event.Normal.Y, event.Normal.Z }, 3 }));
         payload.Set(5, AuthoredValue::Tag(event.Region));
-        payload.Set(6, AuthoredValue::Tag(event.Surface));
+        payload.Set(6, AuthoredValue::Tag(event.SurfaceKind));
     }
 };

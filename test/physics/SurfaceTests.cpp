@@ -17,7 +17,7 @@ constexpr GameplayTagId kWood{ 8 };
 // Lanes along Z, four metres wide, side by side from X = 0.
 struct Lanes : ::testing::Test
 {
-    void Lay(const std::vector<BodySurface>& surfaces)
+    void Lay(const std::vector<BodySurface>& surfaces, GameplayTagId ofBody = {})
     {
         SourcedTriangles floor;
         for (std::size_t lane = 0; lane < surfaces.size(); ++lane)
@@ -34,6 +34,7 @@ struct Lanes : ::testing::Test
         desc.Motion = BodyMotion::Static;
         desc.Layer = CollisionLayer::Static;
         desc.TriangleSources = floor.Sources;
+        desc.SurfaceKind = ofBody;
         ASSERT_TRUE(desc.MeshShape.IsValid());
         ASSERT_TRUE(Physics.AddBody(desc).IsValid());
     }
@@ -99,11 +100,19 @@ TEST_F(Lanes, AHitSaysWhatItsTriangleIsMadeOf)
 {
     Lay({ BodySurface{}, BodySurface{ .Kind = kMetal } });
     const PhysicsQueries queries(Physics);
-    EXPECT_EQ(queries.Raycast({ 2, 5, 0 }, { 0, -1, 0 }, 10.0f).Surface, GameplayTagId{});
-    EXPECT_EQ(queries.Raycast({ 6, 5, 0 }, { 0, -1, 0 }, 10.0f).Surface, kMetal);
+    EXPECT_EQ(queries.Raycast({ 2, 5, 0 }, { 0, -1, 0 }, 10.0f).SurfaceKind, GameplayTagId{});
+    EXPECT_EQ(queries.Raycast({ 6, 5, 0 }, { 0, -1, 0 }, 10.0f).SurfaceKind, kMetal);
     EXPECT_EQ(queries.SweepShape(CollisionShape::MakeSphere(0.25f), { 6, 5, 0 }, Quatf::Identity(), { 0, -1, 0 }, 10.0f)
-                  .Surface,
+                  .SurfaceKind,
               kMetal);
+}
+
+TEST_F(Lanes, ATriangleThatDoesNotSayIsMadeOfWhatItsBodyIs)
+{
+    Lay({ BodySurface{}, BodySurface{ .Kind = kMetal } }, kWood);
+    const PhysicsQueries queries(Physics);
+    EXPECT_EQ(queries.Raycast({ 2, 5, 0 }, { 0, -1, 0 }, 10.0f).SurfaceKind, kWood);
+    EXPECT_EQ(queries.Raycast({ 6, 5, 0 }, { 0, -1, 0 }, 10.0f).SurfaceKind, kMetal);
 }
 
 TEST_F(Lanes, PastTheMostAMeshHoldsATriangleKeepsWhatItIsMadeOfBeforeItsFriction)
@@ -141,15 +150,15 @@ TEST(BodySurfaces, AHitAndAContactSayWhatEachBodyIsMadeOf)
     crate.ReportsContacts = true;
     ASSERT_TRUE(world.AddBody(crate).IsValid());
 
-    EXPECT_EQ(PhysicsQueries(world).Raycast({ 0, 5, 0 }, { 0, -1, 0 }, 10.0f).Surface, kWood);
-    EXPECT_EQ(PhysicsQueries(world).Raycast({ 3, 5, 0 }, { 0, -1, 0 }, 10.0f).Surface, kMetal);
+    EXPECT_EQ(PhysicsQueries(world).Raycast({ 0, 5, 0 }, { 0, -1, 0 }, 10.0f).SurfaceKind, kWood);
+    EXPECT_EQ(PhysicsQueries(world).Raycast({ 3, 5, 0 }, { 0, -1, 0 }, 10.0f).SurfaceKind, kMetal);
     for (int tick = 0; tick < 30 && world.ContactEvents().empty(); ++tick)
         world.Step(1.0f / 60.0f);
     ASSERT_FALSE(world.ContactEvents().empty());
     const BodyContact& contact = world.ContactEvents().front().Contact;
     ASSERT_EQ(contact.FirstBody, groundBody);
-    EXPECT_EQ(contact.FirstSurface, kMetal);
-    EXPECT_EQ(contact.SecondSurface, kWood);
+    EXPECT_EQ(contact.FirstSurfaceKind, kMetal);
+    EXPECT_EQ(contact.SecondSurfaceKind, kWood);
 
     SourcedTriangles found;
     world.CollectStaticTriangles(Aabb3d(Vec3d(-1, -1, -1), Vec3d(1, 1, 1)), Vec3d::Zero(), found);

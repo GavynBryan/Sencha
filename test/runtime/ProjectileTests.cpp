@@ -576,7 +576,11 @@ TEST_F(ProjectileFixture, AStrikeNamesWhatItsTargetIsMadeOf)
     ASSERT_TRUE(SetResponseBindings(WorldState, wall, *bindings));
     (void)Launch();
     Ticks(6);
-    EXPECT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls.size(), 1u) << "swept as a ball";
+    Bolt([](Projectile& p) { p.Radius = 0.0f; });
+    (void)Launch();
+    Ticks(6);
+    EXPECT_EQ(Calls.size(), 2u) << "cast as a ray";
 }
 
 TEST_F(ProjectileFixture, AStrikeNamesTheRegionItLandsOnAndScalesItsEffectsByTheGamesQuery)

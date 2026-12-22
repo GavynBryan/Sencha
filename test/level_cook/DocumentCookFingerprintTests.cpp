@@ -218,7 +218,7 @@ TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
     EXPECT_EQ(fingerprints.Direct, 0xe207b6199f6dda61ull);
     EXPECT_EQ(fingerprints.Ao, 0xe6d0ca10283faac7ull);
     EXPECT_EQ(fingerprints.Probe, 0xf8e3623b86e71404ull);
-    EXPECT_EQ(fingerprints.Document, 0x9de944181159fc33ull);
+    EXPECT_EQ(fingerprints.Document, 0x63df876dd1dd53afull);
 }
 
 TEST(DocumentCookFingerprints, AWorldLinksNavigationRestalesTheDocumentOnlyWhenItCooksNavigation)

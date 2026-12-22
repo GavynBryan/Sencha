@@ -2411,7 +2411,9 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a projectile's `impact_cue` is one cue whatever it strikes. The hit knows what was struck is made of
   (`docs/physics/rigid-bodies.md`, "What it is made of"), but `AbilityCueEntry` carries no surface, so a cue's
-  presentation cannot play one sound on metal and another on wood. A character's body has no surface at all.
+  presentation cannot play one sound on metal and another on wood. A character's body has no
+  surface at all, and what a character or a wheel stands on is told as an entity with no kind
+  (`CharacterSupportResult`, `CharacterMover.h`).
 - **Where:** `AbilityCueEntry` (`engine/include/abilities/AbilityCueLog.h`), which is replicated, so a field on it is a
   wire change; `ProjectileSystem::Strike`, which appends the cue; the cue ports a presentation reads.
 - **Consumer:** impact sounds and particles by surface, stage 10 of `docs/plans/audio.md`.

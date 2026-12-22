@@ -444,9 +444,9 @@ namespace
         return description;
     }
 
-    MaterialSurfaces SurfacesOf(std::span<const CookBrushGeometry> brushes, const std::filesystem::path& assetsRoot)
+    SurfaceByMaterialPath SurfacesOf(std::span<const CookBrushGeometry> brushes, const std::filesystem::path& assetsRoot)
     {
-        MaterialSurfaces surfaces;
+        SurfaceByMaterialPath surfaces;
         for (const CookBrushGeometry& brush : brushes)
             for (const CookFace& face : brush.Faces)
                 if (const auto [at, added] = surfaces.try_emplace(face.Material.Path); added)

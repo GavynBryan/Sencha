@@ -22,9 +22,9 @@ Every field has a default, so a level authors only what it changes:
 choice as the collider section's Motion row: anything but Static adds the
 component, Static removes it, and the component's own section shows the rest.
 
-`Collider` carries the surface, since a static collider has one too:
+`Collider` carries how it grips and bounces, since a static collider does too:
 `friction` (default 0.2) and `restitution`, shown as Bounce (default 0). See
-"Surfaces". Its `surface` is a gameplay tag for what it is made of ("What it is made of"). Its `profile` says what it collides with (`docs/physics/collision-channels.md`).
+"Surfaces". Its `surface` names what it is made of ("What it is made of"). Its `profile` says what it collides with (`docs/physics/collision-channels.md`).
 
 ## Crossing the level's seams
 
@@ -233,21 +233,21 @@ does nothing with it. It is reported to whatever chooses a sound or an effect by
 
 | Said by | For |
 |---|---|
-| `surface` in a material (`.smat`) | the level's brushes, triangle by triangle. A brush that collides as a box or a hull is all of the material that covers most of it |
+| `surface` in a material (`.smat`) | the level's brushes, triangle by triangle. A brush that collides as a box or a hull has one kind on every side, from the material that covers most of it |
 | `Collider`'s `surface` | that collider's body |
 | `BodyDesc::SurfaceKind` | a body made in code |
 
 | Read from | |
 |---|---|
-| `RaycastHit::Surface`, `ShapeSweepHit::Surface` | what was struck, through a link too |
-| `BodyContact::FirstSurface`, `SecondSurface` | each body of a contact |
+| `RaycastHit::SurfaceKind`, `ShapeSweepHit::SurfaceKind` | what was struck, through a link too |
+| `BodyContact::FirstSurfaceKind`, `SecondSurfaceKind` | each body of a contact |
 | `projectile.hit`'s `surface`, `physics.trace`'s `surface` | the same, for content |
 
-A triangle's own kind counts before its body's. None is an answer, given wherever nothing says. A
-character's body has none, so neither a shot nor a contact line that strikes one reports any.
+A triangle's own kind counts before its body's. Where nothing says, the answer is none. A character's
+body has none, so a shot that strikes one reports none.
 
-The level cook reads the materials and stores each triangle's index into a list of tag names, which
-the `.smap` holds beside its collision. So changing a material's `surface` cooks again the levels it is
+The level cook reads the materials. The `.smap` holds the list of tag names, and the cooked mesh holds,
+for each triangle, an index into it. So changing a material's `surface` cooks again the levels it is
 painted in. The names become tags as the zone loads; one that nothing declares is warned about and
 reads as none.
 

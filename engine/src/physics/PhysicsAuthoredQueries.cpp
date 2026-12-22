@@ -29,7 +29,7 @@ std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Ve
                                .Point = hit.Point,
                                .Normal = hit.Normal,
                                .Link = hit.Hit && traced.Through ? traced.Through->Link : EntityId{},
-                               .Surface = hit.Surface };
+                               .SurfaceKind = hit.SurfaceKind };
 }
 
 std::vector<EntityId> PhysicsQueryOperations::Overlap(Vec3d position, float radius, std::optional<EntityId> ignore) const

@@ -18,7 +18,7 @@
 struct PhysicsWorldImpl;
 
 // The different surfaces of one mesh, as its triangles name them.
-class SurfaceMaterials
+class MeshSurfaceTable
 {
 public:
     [[nodiscard]] JPH::uint32 IndexOf(const BodySurface& surface);
@@ -34,7 +34,7 @@ private:
 
 // `ofBody` where `material` does not say otherwise.
 [[nodiscard]] BodySurface SurfaceOf(const JPH::PhysicsMaterial* material, const BodySurface& ofBody);
-// Its Kind is only the part's own: a contact goes by the rest, and has no world to ask.
+// Its Kind leaves out BodyDesc::SurfaceKind, which only the world knows: ask SurfaceKindAt for that.
 [[nodiscard]] BodySurface SurfaceAt(const JPH::Body& body, const JPH::SubShapeID& part);
 // What `part` is made of, or its body where the part does not say.
 [[nodiscard]] GameplayTagId SurfaceKindAt(const PhysicsWorldImpl& world, const JPH::Body& body,

@@ -158,7 +158,7 @@ RaycastHit CastRay(const PhysicsWorld& world,
         const TriangleSource struck = SourceOfHit(impl, body, result.mSubShapeID2);
         hit.Entity = struck.Entity;
         hit.Carried = struck.Carried;
-        hit.Surface = struck.Surface.Kind;
+        hit.SurfaceKind = struck.Surface.Kind;
     }
     return hit;
 }
@@ -258,7 +258,7 @@ ShapeSweepHit CastShape(const PhysicsWorld& world,
     const TriangleSource struck = SourceOfHit(impl, result.mBodyID2, result.mSubShapeID2);
     hit.Entity = struck.Entity;
     hit.Carried = struck.Carried;
-    hit.Surface = struck.Surface.Kind;
+    hit.SurfaceKind = struck.Surface.Kind;
     return hit;
 }
 

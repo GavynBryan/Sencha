@@ -19,8 +19,8 @@ struct BodyContact
     // Unit length, from the first body towards the second.
     Vec3d Normal = Vec3d::Zero();
     // What each is made of where they meet; none where nothing says.
-    GameplayTagId FirstSurface{};
-    GameplayTagId SecondSurface{};
+    GameplayTagId FirstSurfaceKind{};
+    GameplayTagId SecondSurfaceKind{};
 };
 
 enum class ContactTransition : uint8_t

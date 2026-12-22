@@ -286,7 +286,7 @@ void LoadedLevel::AttachSceneContent(RuntimeWorld& runtime,
             *PhysicsShapes,
             contents.Collision,
             CookedRoot(),
-        Log,
+            Log,
             zone.Partition);
     }
     if (DefaultRenderPipeline* pipeline = Host.GetRenderPipeline())
@@ -547,7 +547,7 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
                 *PhysicsShapes,
                 contents->Collision,
                 CookedRoot(),
-        Log,
+                Log,
                 PersistentStoragePartition);
         }
         else

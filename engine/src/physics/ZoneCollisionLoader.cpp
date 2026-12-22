@@ -44,7 +44,10 @@ bool LoadZoneCollision(
         return false;
     const CollisionShapeHandle shape = cache.LoadBlob(bytes, TagsOf(collision->Surfaces, world, log));
     if (!shape.IsValid())
+    {
+        log.Error("Zone collision '{}' cannot be used: cook the level again", collision->BlobPath);
         return false;
+    }
 
     ArchetypeSignature colliderSignature;
     colliderSignature.set(world.GetComponentId<LocalTransform>());

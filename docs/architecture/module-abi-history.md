@@ -3572,9 +3572,9 @@ An `.ogg` cooks to itself in place of a `.sclip`, so each is cooked again. No sa
 
 ## v179
 
-**Hits say what was struck is made of.** `Collider` gains `Surface` (`surface`), which may be left out, so scenes already
+**Hits say what was struck is made of.** `Collider` gains `SurfaceKind` (`surface`), which may be left out, so scenes already
 written read unchanged. `BodySurface` gains `Kind` and `BodyDesc` gains `SurfaceKind`; `RaycastHit` and `ShapeSweepHit` gain
-`Surface`, and `BodyContact` gains `FirstSurface` and `SecondSurface`. `ProjectileHit::Surface` is the seventh
-`projectile.hit` payload field, and `PhysicsTraceAnswer::Surface` the sixth of `physics.trace`. `CollisionShapeCache::LoadBlob`
+`SurfaceKind`, and `BodyContact` gains `FirstSurfaceKind` and `SecondSurfaceKind`. `ProjectileHit::SurfaceKind` is the seventh
+`projectile.hit` payload field, and `PhysicsTraceAnswer::SurfaceKind` the sixth of `physics.trace`. `CollisionShapeCache::LoadBlob`
 takes the kinds a mesh's triangles index and `LoadZoneCollision` takes a `Logger&`. `MaterialDescription` gains `Surface`.
 The cooked `.smap` is version 4: recook levels. No save or wire format changes.

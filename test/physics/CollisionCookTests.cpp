@@ -67,13 +67,22 @@ TEST(CollisionCook, ATriangleKeepsItsSurfaceThroughTheBlobAndGripsAsItsBody)
     ASSERT_TRUE(world.AddBody(desc).IsValid());
 
     const PhysicsQueries queries(world);
-    EXPECT_EQ(queries.Raycast({ 10, 5, -10 }, { 0, -1, 0 }, 10.0f).Surface, kMetal);
-    EXPECT_EQ(queries.Raycast({ -10, 5, 10 }, { 0, -1, 0 }, 10.0f).Surface, kOfBody);
+    EXPECT_EQ(queries.Raycast({ 10, 5, -10 }, { 0, -1, 0 }, 10.0f).SurfaceKind, kMetal);
+    EXPECT_EQ(queries.Raycast({ -10, 5, 10 }, { 0, -1, 0 }, 10.0f).SurfaceKind, kOfBody);
     SourcedTriangles found;
     world.CollectStaticTriangles(Aabb3d(Vec3d(9, -1, -11), Vec3d(11, 1, -9)), Vec3d::Zero(), found);
     ASSERT_FALSE(found.Sources.empty());
     EXPECT_FLOAT_EQ(found.Sources.front().Surface.Friction, 0.7f);
     EXPECT_FALSE(cache.LoadBlob(blob, std::vector<GameplayTagId>(kMaxSurfacesOfMesh + 1)).IsValid());
+}
+
+TEST(CollisionCook, AFaceLaidTwiceInTwoSurfacesIsKeptOnceAsTheFirst)
+{
+    const std::vector<Vec3d> positions = { Vec3d(-5, 0, -5), Vec3d(5, 0, 5), Vec3d(5, 0, -5) };
+    const std::vector<uint32_t> once = { 0, 1, 2 };
+    const std::vector<uint32_t> twice = { 0, 1, 2, 1, 2, 0 };
+    EXPECT_EQ(BakeCollisionBlob(positions, twice, std::vector<std::uint8_t>{ 1, 2 }),
+              BakeCollisionBlob(positions, once, std::vector<std::uint8_t>{ 1 }));
 }
 
 TEST(CollisionCook, BlobRoundTripsAndIsRaycastable)

@@ -41,7 +41,7 @@ Collider
     SENCHA_FIELD("surface")
     SENCHA_OPTIONAL
     SENCHA_TOOLTIP("A gameplay tag for what it is made of, such as surface.metal, for sounds and effects to go by.")
-    GameplayTagId Surface{};
+    GameplayTagId SurfaceKind{};
     SENCHA_FIELD("profile")
     SENCHA_OPTIONAL
     SENCHA_TOOLTIP("What it is and what it meets. None is World for what never moves and Prop for what does.")

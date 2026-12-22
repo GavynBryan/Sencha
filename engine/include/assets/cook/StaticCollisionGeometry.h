@@ -23,7 +23,7 @@
 //=============================================================================
 
 // The gameplay tag each material names as its surface, by the material's path; none for one that names none.
-using MaterialSurfaces = std::map<std::string, std::string, std::less<>>;
+using SurfaceByMaterialPath = std::map<std::string, std::string, std::less<>>;
 
 // A triangle soup: every three indices name one triangle's positions.
 struct StaticCollisionGeometry
@@ -31,10 +31,11 @@ struct StaticCollisionGeometry
     std::vector<Vec3d> Positions;
     std::vector<std::uint32_t> Indices;
     Aabb3d Bounds = Aabb3d::Empty();
-    // The first is always empty: no surface. TriangleSurfaces indexes it, once per triangle.
+    // Surface kinds by name. The first is empty and means none.
     std::vector<std::string> Surfaces{ std::string{} };
+    // For each triangle, its place in Surfaces.
     std::vector<std::uint8_t> TriangleSurfaces;
-    // Those past what one mesh can name. Their triangles have none.
+    // The kinds that did not fit in Surfaces. Their triangles have none.
     std::vector<std::string> SurfacesLeftOut;
 };
 
@@ -42,4 +43,4 @@ struct StaticCollisionGeometry
 // own, to the bit, so corners that brushes share stay shared; vertices are not
 // welded.
 [[nodiscard]] StaticCollisionGeometry
-CollectStaticCollisionGeometry(std::span<const CookBrushGeometry> brushes, const MaterialSurfaces& surfaces = {});
+CollectStaticCollisionGeometry(std::span<const CookBrushGeometry> brushes, const SurfaceByMaterialPath& surfaces = {});

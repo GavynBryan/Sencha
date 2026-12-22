@@ -190,7 +190,7 @@ public:
     // What the ground is made of straight below.
     GameplayTagId Below(float x) const
     {
-        return PhysicsQueries(Simulation).Raycast({ x, 50, 0 }, { 0, -1, 0 }, 100.0f).Surface;
+        return PhysicsQueries(Simulation).Raycast({ x, 50, 0 }, { 0, -1, 0 }, 100.0f).SurfaceKind;
     }
 
     static constexpr float kDt = 1.0f / 60.0f;
@@ -269,7 +269,7 @@ TEST_F(BrushCollisionCookTest, ALevelOfTooManySurfacesSaysWhichItLeavesOut)
 
 TEST(StaticCollisionSurfaces, PastTheMostAMeshCanNameTheRestAreLeftOutAndListed)
 {
-    MaterialSurfaces surfaces;
+    SurfaceByMaterialPath surfaces;
     std::vector<CookBrushGeometry> brushes(1);
     for (std::size_t i = 0; i < kMaxSurfacesOfMesh; ++i)
     {

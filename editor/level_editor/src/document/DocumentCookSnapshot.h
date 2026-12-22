@@ -68,7 +68,7 @@ struct DocumentCookSnapshot
     std::vector<std::string> ComposedFrom;
     LightingCookParams Lighting;
     CookBrushStreams Brushes;
-    MaterialSurfaces Surfaces; // of the materials of what collides
+    SurfaceByMaterialPath Surfaces; // of the materials of what collides
     // What about the brushes did not go as authored (two drawn over each other, a
     // fluid's surface cut coarser than it asked); warnings, reported with the cook.
     std::vector<CookDiagnostic> BrushDiagnostics;
