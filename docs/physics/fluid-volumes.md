@@ -126,8 +126,8 @@ eye that moves more than 2 metres in a frame was put where it is, and sees neith
 
 ## What it does to sound
 
-`submerged_mix` names a [mix state](../audio/mix-states.md), in force while that same eye is inside the volume: it is where
-the listener is. The volume keeps it loaded. A volume without one sounds dry. For water, muffle whatever is in the
+`submerged_mix` names a [mix state](../audio/mix-states.md), in force while the presented eye, which is also
+where sound is heard from, is inside the volume. The volume keeps the state loaded. A volume without one sounds dry. For water, muffle whatever is in the
 world and leave the menus alone:
 
 ```json
@@ -143,7 +143,7 @@ world and leave the menus alone:
 ```
 
 It fades as the state says, whether the eye went through the surface or was put under it. While no view is
-drawn it stays as it was.
+drawn the mix stays as it was. Going straight from one volume into another fades from one state to the other.
 
 ## Which side of the surface a view is on
 

@@ -3381,3 +3381,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a game whose options page has twelve rows or more, or one supported at a window that short.
 - **Why not now:** the row chosen by keyboard or controller must be scrolled into view, which has to be seen in a window.
 - **Consumer:** Loss Function's options page.
+
+## Undo writes back an asset handle that has been unloaded
+
+- **What:** `RawComponentEditCommand` records a component's bytes, the handles in its asset fields among them.
+  Name an asset, edit another field of the same component, clear the asset so that it unloads, and undo twice: the
+  first undo loads the asset again under a new handle, and the second writes the old one over it. The field then
+  names nothing. Found by reading, not reproduced.
+- **Where:** `editor/level_editor/src/document/commands/RawComponentEditCommand.h`. It concerns every component with an
+  asset field.
+- **Fix:** leave the asset fields' bytes as they are when a snapshot is written. `AssetFieldEditCommand` already
+  records those by path.
+- **Trigger:** the next change to either command, or a report of a field that emptied after an undo.
+- **Consumer:** anyone authoring a level in Kyusu.

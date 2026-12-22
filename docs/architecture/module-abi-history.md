@@ -3536,6 +3536,6 @@ new `BusChange`; `AudioBus` gains `ChangeGain` and `ChangeLowPassHz`; `AudioSour
 
 ## v175
 
-**Water can sound like water.** `FluidVolume` gains `SubmergedMix` (`submerged_mix`), a `mix.state`, and owns its reference to it
+**A fluid volume changes the mix from inside.** `FluidVolume` gains `SubmergedMix` (`submerged_mix`), a `mix.state`, and owns its reference to it
 as other components do. The field may be left out, so scenes already written read unchanged. No save, wire or
 cooked format changes.

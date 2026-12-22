@@ -5,6 +5,7 @@
 
 #include <app/FluidViewSystem.h>
 #include <app/GameContexts.h>
+#include <audio/MixState.h>
 #include <audio/MixStateHolds.h>
 #include <camera/CameraClearance.h>
 #include <camera/CameraEffects.h>
@@ -343,8 +344,12 @@ TEST(FluidView, HoldsTheVolumesMixWhileTheEyeIsUnder)
     (void)views.Show(under);
     (void)views.Show(under);
     EXPECT_EQ(views.HeldMixes(), std::vector{ kAnyMix });
+    constexpr DataAssetHandle thicker{ .Index = 2, .Generation = 1 };
+    views.Water.Entities.TryGet<FluidVolume>(views.Water.Fluid)->SubmergedMix = thicker;
+    (void)views.Show(under);
+    EXPECT_EQ(views.HeldMixes(), std::vector{ thicker }) << "one takes the other's place";
     (void)views.Show(PresentedFrame{});
-    EXPECT_EQ(views.HeldMixes(), std::vector{ kAnyMix }) << "a minimised window has not left the water";
+    EXPECT_EQ(views.HeldMixes(), std::vector{ thicker }) << "a minimised window has not left the water";
     (void)views.Show(over);
     EXPECT_TRUE(views.HeldMixes().empty());
 }
@@ -358,4 +363,12 @@ TEST(FluidView, AVolumeThatGoesTakesItsMixWithItEvenWithNoView)
     views.Water.Entities.DestroyEntity(views.Water.Fluid);
     SweepMixStateHolders(views.Water.Entities);
     EXPECT_TRUE(views.HeldMixes().empty());
+}
+
+TEST(FluidView, TheEditorOffersMixStatesForAVolumesMix)
+{
+    const auto& fields = RuntimeFieldsOf<FluidVolume>();
+    const auto mix = std::ranges::find(fields, "submerged_mix", &RuntimeField::Name);
+    ASSERT_NE(mix, fields.end());
+    EXPECT_EQ(mix->DataSubtype, kMixStateType) << "physics writes the name out, as it knows nothing of audio";
 }

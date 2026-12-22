@@ -48,6 +48,7 @@ void FluidViewSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     ClearPostEffectsOf(world, Writer);
     if (!ctx.Frame.Valid)
     {
+        // The mix state stays held: with no view, the listener stays where it was.
         LastEye.reset();
         return;
     }
@@ -57,7 +58,6 @@ void FluidViewSystem::PresentationUpdate(PresentationUpdateContext& ctx)
     const std::optional<FluidSample> at = QueryFluidAt(world, PhysicsQueries(*Physics), eye.Position);
     const FluidVolume* fluid = at ? std::as_const(world).TryGet<FluidVolume>(at->Volume) : nullptr;
     Follow(eye.Position, fluid, seconds);
-    // Not when there is no view: the last listener stands then, so what it is in does too.
     ReleaseMixStatesOf(world, Writer);
     if (fluid != nullptr)
     {

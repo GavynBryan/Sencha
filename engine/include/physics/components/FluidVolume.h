@@ -66,8 +66,8 @@ FluidVolume
     SENCHA_FIELD("submerged_mix")
     SENCHA_DATA_ASSET("mix.state")
     SENCHA_OPTIONAL
-    SENCHA_TOOLTIP("The mix state in force while the listener is inside it. One that muffles the world is what "
-                   "makes it sound like water. With none, it sounds dry.")
+    SENCHA_TOOLTIP("The mix state in force while the listener is inside this volume. Name one that muffles the "
+                   "world, or it sounds as dry inside as outside.")
     DataAssetHandle SubmergedMix{};
 };
 
