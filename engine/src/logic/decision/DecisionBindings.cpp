@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <format>
+#include <utility>
 
 namespace
 {
@@ -42,36 +43,65 @@ void DecisionBindings::RegisterInput(std::string name, DecisionInput input)
     Inputs.insert_or_assign(std::move(name), std::move(input));
 }
 
-BoundDecisionProfile* DecisionBindings::Find(const DecisionProfile* profile) const
+void DecisionBindings::BeginPass()
 {
-    if (profile == nullptr)
-        return nullptr;
-    const auto found = std::ranges::find_if(Profiles, [&](const auto& bound) { return bound->Profile == *profile; });
-    return found != Profiles.end() ? found->get() : nullptr;
+    Matches.clear();
+    InPass = true;
+}
+
+void DecisionBindings::EndPass()
+{
+    Matches.clear();
+    InPass = false;
+}
+
+DecisionBindings::MatchedProfile* DecisionBindings::Match(const DecisionProfile& profile)
+{
+    if (!InPass)
+        Matches.clear();
+    const auto matched = std::ranges::find(Matches, &profile, &MatchedProfile::Profile);
+    if (matched != Matches.end())
+        return &*matched;
+    const auto found = std::ranges::find_if(Profiles, [&](const auto& bound) { return bound->Profile == profile; });
+    return found != Profiles.end() ? &Matches.emplace_back(&profile, found->get()) : nullptr;
+}
+
+BoundDecisionProfile* DecisionBindings::Find(const DecisionProfile* profile)
+{
+    const MatchedProfile* matched = profile != nullptr ? Match(*profile) : nullptr;
+    return matched != nullptr ? matched->Bound : nullptr;
 }
 
 BoundDecisionProfile* DecisionBindings::Bind(const World& world, const DecisionProfile* profile)
 {
     if (profile == nullptr)
         return nullptr;
-    BoundDecisionProfile* bound = Find(profile);
-    if (bound == nullptr)
+    MatchedProfile* matched = Match(*profile);
+    if (matched == nullptr)
     {
-        bound = Profiles.emplace_back(std::make_unique<BoundDecisionProfile>()).get();
-        bound->Profile = *profile;
-        bound->Table = { profile->Table, kSelectionTableTypeName };
+        BoundDecisionProfile& bound = *Profiles.emplace_back(std::make_unique<BoundDecisionProfile>());
+        bound.Profile = *profile;
+        bound.Table = { profile->Table, kSelectionTableTypeName };
+        matched = &Matches.emplace_back(profile, &bound);
     }
+    BoundDecisionProfile& bound = *matched->Bound;
+    if (!std::exchange(matched->Refreshed, true))
+        Refresh(world, bound);
+    return bound.BoundTable() != nullptr ? &bound : nullptr;
+}
 
+void DecisionBindings::Refresh(const World& world, BoundDecisionProfile& bound)
+{
     Errors.clear();
     const AuthoredQueryRegistry* queries = Use.Queries != nullptr ? &Use.Queries->Registry() : nullptr;
     const LeasedBindingStep step =
-        bound->Table.Update(*Use.Assets, queries, world.TryGetResource<GameplayTagRegistry>(), Errors);
-    const SelectionTable* table = bound->BoundTable();
-    if (step == LeasedBindingStep::Rebound && table != nullptr)
-        Resolve(world, *bound, *table);
-    else if (step == LeasedBindingStep::Rebound)
-        Report(std::format("Decision table '{}' did not bind: {}", bound->Profile.Table, JoinText(Errors, "; ")));
-    return table != nullptr ? bound : nullptr;
+        bound.Table.Update(*Use.Assets, queries, world.TryGetResource<GameplayTagRegistry>(), Errors);
+    if (step != LeasedBindingStep::Rebound)
+        return;
+    if (const SelectionTable* table = bound.BoundTable())
+        Resolve(world, bound, *table);
+    else
+        Report(std::format("Decision table '{}' did not bind: {}", bound.Profile.Table, JoinText(Errors, "; ")));
 }
 
 void DecisionBindings::Resolve(const World& world, BoundDecisionProfile& bound, const SelectionTable& table)
@@ -239,6 +269,7 @@ void DecisionBindings::Report(std::string message) const
 
 void DecisionBindings::Close()
 {
+    Matches.clear();
     Profiles.clear();
     Places.clear();
 }

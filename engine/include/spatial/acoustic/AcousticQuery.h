@@ -17,7 +17,7 @@ enum class AcousticArrivalKind : std::uint8_t
 {
     Direct,   // nothing in the way
     Through,  // the straight line, through what is solid or stands in an opening
-    Around,   // round what is in the way
+    Around,   // round what is in the way, or through a world link
 };
 
 // One way a sound is heard. Several are heard together, each as loud as its own distance and loss.
@@ -44,6 +44,13 @@ struct AcousticMix
     Vec3d Toward = Vec3d::Zero();
 };
 
+// The route that says how far off the sound seems to be. Shorter than the straight line only through a world link.
+[[nodiscard]] inline const AcousticRoute& NearestRoute(std::span<const AcousticArrival> arrivals)
+{
+    return std::ranges::min_element(arrivals, {}, [](const AcousticArrival& arrival) { return arrival.Route.Metres; })
+        ->Route;
+}
+
 // `gainAt(metres)` is how loud the sound is that far off with nothing in the way, and what is in the
 // way never makes it louder. `here` is the position the query stood at.
 template <typename GainAt>
@@ -63,7 +70,7 @@ template <typename GainAt>
     }
     if (energy <= 0.0f)
         return {};
-    const float clear = gainAt(arrivals.front().Route.Metres);
+    const float clear = gainAt(NearestRoute(arrivals).Metres);
     return { .Gain = std::min(std::sqrt(energy), clear),
              .HighGain = std::min(std::sqrt(highs), clear),
              .Toward = toward / energy };
@@ -79,8 +86,9 @@ public:
     // sound, whichever is asked about more often.
     void StandAt(const AcousticZones& zones, const Vec3d& position) { Walk.StandAt(zones, position); }
 
-    // Every way sound goes between there and `other`: Direct alone, or Through and then at most
-    // AcousticWalk::kMostRoutes Around. Good until the next call. Needs an earlier StandAt.
+    // Every way sound goes between there and `other`: Direct or Through, and then at most
+    // AcousticWalk::kMostRoutes Around, after Direct only those through world links. Good until the next call.
+    // Needs an earlier StandAt.
     [[nodiscard]] std::span<const AcousticArrival> Ask(const Vec3d& other, const AcousticMaterials& materials);
 
     [[nodiscard]] const AcousticWalk& Walked() const { return Walk; }
@@ -92,6 +100,8 @@ private:
     void FindCrossedRectangles(const Vec3d& other);
     [[nodiscard]] AcousticLoss LossOfCrossed() const;
     void ApplyEdgeLosses(const Vec3d& other);
+    // Of the edges a route through a world link crosses on its way to `other`.
+    [[nodiscard]] float EdgeDecibelsByLink(const AcousticRoute& route, const Vec3d& other) const;
     void AskAround(const Vec3d& other);
     [[nodiscard]] bool GoesPastWhereCrossed(const AcousticRoute& route, EntityId blocker) const;
     [[nodiscard]] bool IsAlongLine(const AcousticRoute& route) const;

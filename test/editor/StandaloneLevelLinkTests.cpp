@@ -15,6 +15,7 @@
 #include "document/EditorScene.h"
 #include "document/LinkAuthoring.h"
 #include "document/LinkCook.h"
+#include "document/PlacedAcousticLinks.h"
 #include "document/WorldDocument.h"
 #include "document/commands/LinkPairCommands.h"
 #include "operations/EditorOperations.h"
@@ -304,6 +305,30 @@ TEST_F(StandaloneLevelLinkTest, EachApertureIsDrawnOnce)
     ASSERT_EQ(output.PickProxies.size(), 2u);
     EXPECT_EQ(output.PickProxies[0].Entity, Scene().EntityWithPersistentId(placed.ApertureA));
     EXPECT_EQ(output.PickProxies[1].Entity, Scene().EntityWithPersistentId(placed.ApertureB));
+}
+
+TEST_F(StandaloneLevelLinkTest, SoundPassesTheLinksTheGameWouldTakeAndNoOthers)
+{
+    constexpr ZoneId kCalled{ 7 };
+    EXPECT_TRUE(LinksWithinFocus(World, kCalled).empty());
+    const PlacedLink placed = PlacePair();
+    World.Revalidate();
+    const std::vector<AcousticLink> links = LinksWithinFocus(World, kCalled);
+    ASSERT_EQ(links.size(), 1u);
+    EXPECT_EQ(links[0].ZoneA, kCalled);
+    EXPECT_EQ(links[0].ZoneB, kCalled);
+    EXPECT_NEAR(links[0].FrameA.Origin.X, -10.0f, 1.0e-4f);
+    EXPECT_NEAR(links[0].FrameB.Origin.X, 10.0f, 1.0e-4f);
+
+    // Another link that names one of its apertures too: the game takes neither.
+    const EntityId second = AddBareLink();
+    WorldLink& claimsToo = *Scene().GetRegistry().Components.TryGet<WorldLink>(second);
+    claimsToo.ZoneA = claimsToo.ZoneB = kSceneLevelZone;
+    claimsToo.EndpointA.Target = placed.ApertureA;
+    claimsToo.EndpointB.Target = Scene().PersistentIdOf(AddAperture({ 0, 2, 5 }));
+    World.Revalidate();
+    ASSERT_TRUE(HasRule(World.ValidationRecords(), LinkRule::ApertureClaimedTwice));
+    EXPECT_TRUE(LinksWithinFocus(World, kCalled).empty());
 }
 
 TEST_F(StandaloneLevelLinkTest, AWorldsLinkInAZoneIsAnError)
