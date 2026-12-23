@@ -3,6 +3,7 @@
 #include <audio/AudioBus.h>
 #include <audio/AudioClip.h>
 #include <audio/AudioVoice.h>
+#include <audio/RoomSound.h>
 #include <core/config/AudioConfig.h>
 #include <core/logging/LoggingProvider.h>
 
@@ -38,6 +39,7 @@ struct PlayParams
     float            Pan     = 0.0f;   // [-1 left, 0 center, +1 right]
     float            Pitch   = 1.0f;   // 2 is an octave up and twice as fast
     float            LowPassHz = kUnfilteredHz; // muffled above this
+    float            RoomShare = 0.0f; // how loud the room hears it, on a bus that rings
     std::uint8_t     Priority = 0;     // higher is kept when there is not room for all
     bool             Looping = false;
     VoiceId          Replaces{};       // stops once this has a voice, and not if it gets none
@@ -117,6 +119,9 @@ public:
     // The temporary changes in force, in place of the last ones given. Those for one bus multiply, and
     // the lowest low pass wins. Heard by the next Tick. MixFader calls this; anything else holds a mix state.
     void SetBusChanges(std::span<const BusChange> changes);
+
+    // What the room the listener is in adds to the bus that rings, and to those under it. Glides there.
+    void SetRoom(const RoomSound& room);
 
     // Silent while the window has no focus, when the player asks for that. Sounds keep time.
     void SetMuteUnfocused(bool mute);

@@ -50,10 +50,14 @@ SoundPlacement PlaceSound(const Transform3f& listener, const Vec3d& position, co
     constexpr float kWidestPan = 0.8f;
 
     const Vec3d offset = position - listener.Position;
+    const float strength = falloff.StrengthAt(offset.Magnitude());
     const float gain = ClearGainAt(falloff, offset.Magnitude()) * obstruction.GainShare;
-    if (gain < kQuietestHeard)
+    // What a room gives back is nearly as loud anywhere in it.
+    const float roomShare = strength * obstruction.GainShare;
+    if (std::max(gain, roomShare) < kQuietestHeard)
         return {};
-    return { .Gain = gain,
+    return { .Gain = gain < kQuietestHeard ? 0.0f : gain,
              .Pan = kWidestPan * listener.Right().Dot(DirectionHeard(offset) + obstruction.Astray),
-             .LowPassHz = LowPassLeaving(obstruction.HighShare / obstruction.GainShare) };
+             .LowPassHz = LowPassLeaving(obstruction.HighShare / obstruction.GainShare),
+             .RoomShare = roomShare };
 }

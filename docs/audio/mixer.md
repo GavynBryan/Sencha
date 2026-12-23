@@ -17,6 +17,9 @@ what it does to a sound can be tested on the samples, with no sound device.
 | `StreamReader` | Reads a `SampleRing` at any speed. When it runs dry it fades out, waits, and fades back in ([music.md](music.md)). |
 | `LinearRamp` | Slides a level to its new value, so no change clicks. |
 | `LowPassFilter` | Dulls a sound: muffled by a wall, or by water. |
+| `RingingTail` | Turns what goes in into a wash that dies away, as a room does. |
+| `EchoTap` | Gives it back once, later and quieter. |
+| `RoomEffect` | The two together, with the level and low pass they are heard at. |
 | `PeakLimiter` | Keeps the sum of everything under full scale. |
 | `AudioMixer` | Holds the voices, mixes them, and says when each has ended. |
 | `ThreadedMixer` | Lets the main thread and the device's thread share an `AudioMixer`. |
@@ -40,6 +43,25 @@ what it does to a sound can be tested on the samples, with no sound device.
   back where it would have been. That is how `AudioService` silences what there is no room for.
 - `Render` takes no lock and allocates nothing. How the stream is cut into blocks does not
   change it.
+
+## Ringing and echo
+
+There is one room, `RoomSound`, and each voice has a `RoomShare`: how loud the room hears it, apart from its gain. A
+voice at gain 0 with a share is still read, so a shot too far off to hear can be heard ringing.
+
+`RingingTail` sends sound round eight delays of 30 to 65 ms that feed one another. At every pass each keeps the
+share that makes low sounds fall 60 dB in `RingSeconds`, and sounds at 4 kHz in `RingHighShare` of that. Four short delays
+before them smear a click over a few hundredths of a second, so that no single repeat stands out.
+
+- The delays never change length. A change of room changes only how much is kept at each pass, so nothing clicks or bends
+  in pitch, and what was ringing in the last room dies as the new one says.
+- What goes round is mixed so that its energy stays the same, and then only ever turned down. It cannot grow.
+- `RingLevel` is what all of the ringing comes to, however long it lasts. It counts for what comes in from then on.
+- `EchoTap` fades from one delay to another over 30 ms. Echoes past 1 s are held to 1 s. The echo rings too.
+- Stopping or pausing a sound leaves what is already ringing. Only the level of the bus takes that away.
+- With nothing left to hear, 140 dB down for as long as the delays remember, `RingingTail` stops working.
+
+A room that rings costs 0.04 ms for 512 frames at the median, and a silent one 0.003 ms, measured alone at `-O2`.
 
 ## The limiter
 

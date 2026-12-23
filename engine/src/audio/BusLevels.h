@@ -12,6 +12,7 @@ struct BusLevel
 {
     float Gain = 1.0f;
     float LowPassHz = kUnfilteredHz;
+    float RoomShare = 0.0f; // what the room hears of a sound on it, before the level of the bus that rings
 };
 
 // Gains multiply down the tree, a muted bus silences those under it, and the lowest low

@@ -31,9 +31,14 @@ volumes multiply, a mute silences, and the lowest `lowPassHz` wins, so nothing u
 than it. `ComputeBusLevels` (`engine/src/audio/BusLevels.h`) works this out. The limit on how many sounds play covers only those played on that bus itself, so `World` below needs just one. A parent
 that is not there is logged at startup, and the bus is under none.
 
+`"rings": true` puts a bus, and those under it, in the room the listener is in: its ringing and echo are added to them
+([mixer.md](mixer.md), "Ringing and echo"). What comes back takes the volume, mute and low pass of the bus that rings, so
+muting it silences what is already ringing. Leave the interface and music off it. There is one room, so one bus can
+ring: a second is logged at startup and does not.
+
 ```json
 "audio": { "buses": [
-    { "name": "World", "maxVoices": 1, "sliderLabel": "Effects" },
+    { "name": "World", "maxVoices": 1, "rings": true, "sliderLabel": "Effects" },
     { "name": "Sfx", "maxVoices": 32, "parent": "World", "stealPolicy": "StealOldest" },
     { "name": "Ambience", "maxVoices": 64, "parent": "World" },
     { "name": "Music", "maxVoices": 2, "sliderLabel": "Music" }

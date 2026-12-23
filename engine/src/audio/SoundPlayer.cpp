@@ -141,6 +141,7 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
                                    .Pan = placement.Pan,
                                    .Pitch = playing.Pitch * playing.ActorSpeed,
                                    .LowPassHz = placement.LowPassHz,
+                                   .RoomShare = playing.Gain * placement.RoomShare,
                                    .Priority = definition->Priority,
                                    .Looping = start.Looping,
                                    .Replaces = *replaced,
@@ -239,7 +240,8 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
         Service.Set(playing.Voice, { .Gain = playing.Gain * placement.Gain,
                                      .Pan = placement.Pan,
                                      .Pitch = playing.Pitch * playing.ActorSpeed,
-                                     .LowPassHz = placement.LowPassHz });
+                                     .LowPassHz = placement.LowPassHz,
+                                     .RoomShare = playing.Gain * placement.RoomShare });
     }
     std::erase_if(Unplayable, [&](auto& failing) {
         const auto ended = failing.second.EndPeriod();
@@ -320,7 +322,7 @@ float SoundPlayer::ClearGainOf(const PlayingSound& playing) const
 SoundPlacement SoundPlayer::PlacementOf(const PlayingSound& playing) const
 {
     if (!playing.Falloff)
-        return { .Gain = 1.0f };
+        return { .Gain = 1.0f, .RoomShare = 1.0f };
     if (!Listener || !playing.LastPlace)
         return {};
     return PlaceSound(*Listener, *playing.LastPlace, *playing.Falloff,

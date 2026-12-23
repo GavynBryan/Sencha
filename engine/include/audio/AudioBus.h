@@ -40,6 +40,7 @@ struct AudioBus
     VoiceStealPolicy StealPolicy = VoiceStealPolicy::Reject;
     std::optional<std::uint32_t> Parent{}; // always before it, so the tree has no rings
     float            LowPassHz   = kUnfilteredHz;
+    bool             Rings       = false; // the room is heard on it and on those under it; one bus at most
     float            PlayerVolume = 1.0f;  // the player's, over the game's own Volume
     std::string      SliderLabel{};
     // What the mix states in force come to.
