@@ -25,6 +25,7 @@ const CharacterController kBody{};
 constexpr float kImmovable = 1.0e6f;
 constexpr float kStand = 0.9f; // from what a character stands on to its middle
 const GameplayTagId kStone{ 7 };
+constexpr float kSlippery = 0.02f;
 constexpr In kBothSides[] = { In::Room, In::Hall };
 
 In Opposite(In side)
@@ -284,6 +285,7 @@ struct StandingOnIt : Walkers
         post.At += velocity * -0.5f;
         post.Velocity = velocity;
         post.SurfaceKind = kStone;
+        post.Friction = kSlippery;
         Post = Add(post);
         Step();
         const Vec3d over = Local(In::Hall, PoseInTheHall(Post).Position);
@@ -313,6 +315,7 @@ TEST(LinkImage, OneStandsOnWhatSticksUpOutOfAFloor)
         EXPECT_EQ(rooms.Support(rooms.Stander).Kind, SupportKind::Stable);
         EXPECT_EQ(rooms.Support(rooms.Stander).Surface, rooms.Post);
         EXPECT_EQ(rooms.Support(rooms.Stander).SurfaceKind, kStone);
+        EXPECT_FLOAT_EQ(rooms.Support(rooms.Stander).SurfaceFriction, kSlippery);
         EXPECT_GT(rooms.Support(rooms.Stander).Normal.Y, 0.999f);
     }
     EXPECT_LT(worst, 0.02f);
