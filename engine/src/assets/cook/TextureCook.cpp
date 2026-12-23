@@ -6,6 +6,7 @@
 #include <assets/cook/TextureImportSettings.h>
 
 #include <assets/texture/TextureSerializer.h>
+#include <jobs/ForEachIndex.h>
 #include <jobs/JobSystem.h>
 #include <math/SrgbColor.h>
 #include <assets/texture/Image.h>
@@ -43,13 +44,7 @@ namespace
                     const std::function<void(uint32_t row)>& fn)
     {
         constexpr uint32_t kMinRowsToFork = 8;
-        if (jobs != nullptr && jobs->WorkerCount() > 0 && rowCount >= kMinRowsToFork)
-        {
-            jobs->ParallelFor(rowCount, fn);
-            return;
-        }
-        for (uint32_t row = 0; row < rowCount; ++row)
-            fn(row);
+        ForEachIndex(rowCount >= kMinRowsToFork ? jobs : nullptr, rowCount, 1, fn);
     }
 
     // -- Downsampling ----------------------------------------------------------

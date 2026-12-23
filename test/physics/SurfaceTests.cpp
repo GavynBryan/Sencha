@@ -1,5 +1,6 @@
 // Surfaces of a mesh's own triangles (docs/physics/rigid-bodies.md, "Surfaces").
 
+#include <physics/CharacterMover.h>
 #include <physics/CollisionShapeCache.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
@@ -7,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <utility>
 #include <vector>
 
 namespace
@@ -113,6 +115,24 @@ TEST_F(Lanes, ATriangleThatDoesNotSayIsMadeOfWhatItsBodyIs)
     const PhysicsQueries queries(Physics);
     EXPECT_EQ(queries.Raycast({ 2, 5, 0 }, { 0, -1, 0 }, 10.0f).SurfaceKind, kWood);
     EXPECT_EQ(queries.Raycast({ 6, 5, 0 }, { 0, -1, 0 }, 10.0f).SurfaceKind, kMetal);
+}
+
+TEST_F(Lanes, ACharacterStandsOnTheFrictionOfItsTriangle)
+{
+    Lay({ BodySurface{ .Friction = 0.02f }, BodySurface{ .Friction = 0.9f } });
+    Step(1);
+    for (const auto& [x, friction] : { std::pair(2.0f, 0.02f), std::pair(6.0f, 0.9f) })
+    {
+        CharacterMover mover(Physics, CharacterMoverConfig{}, Vec3d(x, 1.0f, 0.0f));
+        CharacterMoveRequest request(Vec3d(0.0f, -9.81f, 0.0f), Vec3d::Up());
+        request.Velocity = Vec3d(0.0f, -1.0f, 0.0f);
+        request.DeltaSeconds = 1.0f / 60.0f;
+        CharacterMoveResult moved;
+        for (int tick = 0; tick < 30; ++tick)
+            moved = mover.Move(request);
+        ASSERT_EQ(moved.Support.Kind, CharacterSupportKind::Stable);
+        EXPECT_FLOAT_EQ(moved.Support.SurfaceFriction, friction);
+    }
 }
 
 TEST_F(Lanes, PastTheMostAMeshHoldsATriangleKeepsWhatItIsMadeOfBeforeItsFriction)

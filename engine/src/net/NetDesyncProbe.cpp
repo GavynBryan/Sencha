@@ -37,6 +37,9 @@ namespace
         }
         for (const ReplicationChangeStore::ComponentState& held : entity.Components)
         {
+            // A run at its default carries no stamp, so the component's own says it is on its way.
+            if (held.AddedAt > floor)
+                return false;
             for (const std::uint64_t changedAt : held.ChangedAt)
             {
                 if (changedAt > floor)

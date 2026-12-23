@@ -148,5 +148,5 @@ TEST(NamedIdWire, CountersAndEntriesKeepTheirWireLayout)
         EXPECT_EQ(component->Size, 8u);
         EXPECT_EQ(component->LocalSize, 8u);
     }
-    EXPECT_EQ(layout.TableHash(), 0x82EDB21EC2D02633ULL);
+    EXPECT_EQ(layout.TableHash(), 0xB50F49707D589FA2ULL);
 }

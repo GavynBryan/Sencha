@@ -8,7 +8,9 @@
 #include <assets/probes/ProbeVolumeFormat.h>
 #include <core/io/FileBytes.h>
 #include <navigation/NavigationFile.h>
+#include <spatial/acoustic/AcousticZoneFile.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <span>
 #include <string_view>
@@ -17,6 +19,16 @@
 
 namespace
 {
+    const CookedArtifact* FindPrior(const CookedSourceEntry* entry, AssetType type, std::string_view file)
+    {
+        if (entry == nullptr)
+            return nullptr;
+        const auto prior = std::ranges::find_if(entry->Artifacts, [&](const CookedArtifact& artifact) {
+            return artifact.Type == type && PathHasArtifactFile(artifact.Path, file);
+        });
+        return prior != entry->Artifacts.end() ? &*prior : nullptr;
+    }
+
     bool Withdraws(const DocumentCookRequest& request, std::string_view family, CookStepOutcome outcome)
     {
         return outcome == CookStepOutcome::MadeNothing
@@ -54,6 +66,22 @@ namespace
             .Message = "'" + artifact.FileRelPath + "' from an earlier cook was dropped: " + reason,
         };
     }
+
+    template<typename TFile>
+    void WithdrawIfUnreadable(const std::filesystem::path& assetsRoot, DecodeFile<TFile> decode,
+                              std::optional<CookedArtifact>& preserved, FamilyPublication& family, bool& withdraw,
+                              std::vector<CookDiagnostic>& diagnostics)
+    {
+        if (!preserved)
+            return;
+        std::optional<CookDiagnostic> dropped = DescribeUnreadable<TFile>(assetsRoot, *preserved, decode);
+        if (!dropped)
+            return;
+        diagnostics.push_back(std::move(*dropped));
+        family = FamilyPublication::Absent;
+        preserved.reset();
+        withdraw = true;
+    }
 }
 
 bool DocumentPublicationPlan::ValidatePreservedLighting(
@@ -76,53 +104,25 @@ bool DocumentPublicationPlan::ValidatePreservedLighting(
 void DocumentPublicationPlan::WithdrawUnreadable(const std::filesystem::path& assetsRoot,
                                                  std::vector<CookDiagnostic>& diagnostics)
 {
-    if (PreservedProbe)
-        if (std::optional<CookDiagnostic> dropped =
-                DescribeUnreadable<ProbeVolumeFile>(assetsRoot, *PreservedProbe, DecodeProbeVolumeFile))
-        {
-            diagnostics.push_back(std::move(*dropped));
-            IrradianceProbes = FamilyPublication::Absent;
-            PreservedProbe.reset();
-            WithdrawProbe = true;
-        }
-    if (PreservedNavigation)
-        if (std::optional<CookDiagnostic> dropped =
-                DescribeUnreadable<NavigationFile>(assetsRoot, *PreservedNavigation, DecodeNavigationFile))
-        {
-            diagnostics.push_back(std::move(*dropped));
-            Navigation = FamilyPublication::Absent;
-            PreservedNavigation.reset();
-            WithdrawNavigation = true;
-        }
+    WithdrawIfUnreadable<ProbeVolumeFile>(assetsRoot, DecodeProbeVolumeFile, PreservedProbe, IrradianceProbes,
+                                          WithdrawProbe, diagnostics);
+    WithdrawIfUnreadable<NavigationFile>(assetsRoot, DecodeNavigationFile, PreservedNavigation, Navigation,
+                                         WithdrawNavigation, diagnostics);
+    WithdrawIfUnreadable<AcousticZoneFile>(assetsRoot, DecodeAcousticZoneFile, PreservedAcoustics, Acoustics,
+                                           WithdrawAcoustics, diagnostics);
 }
 
 DocumentPublicationPlan ResolveDocumentPublicationPlan(
     const DocumentCookRequest& request, bool directProduced, bool aoProduced,
     bool probesProduced, CookStepOutcome collision, CookStepOutcome navigation,
-    const CookedSourceEntry* priorEntry)
+    CookStepOutcome acoustics, const CookedSourceEntry* priorEntry)
 {
-    const CookedArtifact* priorDirect = nullptr;
-    const CookedArtifact* priorAo = nullptr;
-    const CookedArtifact* priorProbe = nullptr;
-    const CookedArtifact* priorNavigation = nullptr;
-    const CookedArtifact* priorCollision = nullptr;
-    if (priorEntry != nullptr)
-        for (const CookedArtifact& artifact : priorEntry->Artifacts)
-        {
-            if (artifact.Type == AssetType::Texture)
-            {
-                if (PathHasArtifactFile(artifact.Path, kLightmapAtlasFile))
-                    priorDirect = &artifact;
-                else if (PathHasArtifactFile(artifact.Path, kAoAtlasFile))
-                    priorAo = &artifact;
-            }
-            else if (artifact.Type == AssetType::ProbeVolume)
-                priorProbe = &artifact;
-            else if (artifact.Type == AssetType::Navigation)
-                priorNavigation = &artifact;
-            else if (artifact.Type == AssetType::Collision)
-                priorCollision = &artifact;
-        }
+    const CookedArtifact* priorDirect = FindPrior(priorEntry, AssetType::Texture, kLightmapAtlasFile);
+    const CookedArtifact* priorAo = FindPrior(priorEntry, AssetType::Texture, kAoAtlasFile);
+    const CookedArtifact* priorProbe = FindPrior(priorEntry, AssetType::ProbeVolume, kProbeVolumeFile);
+    const CookedArtifact* priorNavigation = FindPrior(priorEntry, AssetType::Navigation, kNavigationFile);
+    const CookedArtifact* priorAcoustics = FindPrior(priorEntry, AssetType::Acoustics, kAcousticsFile);
+    const CookedArtifact* priorCollision = FindPrior(priorEntry, AssetType::Collision, kCollisionFile);
 
     DocumentPublicationPlan plan;
     plan.DirectLightmap = ResolveFamily(request, CookOutputFamilies::DirectLightmap,
@@ -131,6 +131,8 @@ DocumentPublicationPlan ResolveDocumentPublicationPlan(
                                           OutcomeOf(probesProduced), priorProbe);
     plan.Navigation = ResolveFamily(request, CookOutputFamilies::Navigation,
                                     navigation, priorNavigation);
+    plan.Acoustics = ResolveFamily(request, CookOutputFamilies::Acoustics,
+                                   acoustics, priorAcoustics);
     plan.Collision = ResolveFamily(request, CookOutputFamilies::Collision,
                                    collision, priorCollision);
 
@@ -156,6 +158,7 @@ DocumentPublicationPlan ResolveDocumentPublicationPlan(
     plan.WithdrawProbe = request.Disposition(CookOutputFamilies::IrradianceProbes)
         == CookOutputDisposition::Withdraw;
     plan.WithdrawNavigation = Withdraws(request, CookOutputFamilies::Navigation, navigation);
+    plan.WithdrawAcoustics = Withdraws(request, CookOutputFamilies::Acoustics, acoustics);
     plan.WithdrawCollision = Withdraws(request, CookOutputFamilies::Collision, collision);
 
     if (plan.DirectLightmap == FamilyPublication::Preserved)
@@ -166,6 +169,8 @@ DocumentPublicationPlan ResolveDocumentPublicationPlan(
         plan.PreservedProbe = *priorProbe;
     if (plan.Navigation == FamilyPublication::Preserved)
         plan.PreservedNavigation = *priorNavigation;
+    if (plan.Acoustics == FamilyPublication::Preserved)
+        plan.PreservedAcoustics = *priorAcoustics;
     if (plan.Collision == FamilyPublication::Preserved)
         plan.PreservedCollision = *priorCollision;
 
@@ -191,6 +196,8 @@ void ApplyPreservedPublication(const DocumentPublicationPlan& plan,
         catalog.AddPreserved(*plan.PreservedProbe);
     if (plan.Navigation == FamilyPublication::Preserved)
         catalog.AddPreserved(*plan.PreservedNavigation);
+    if (plan.Acoustics == FamilyPublication::Preserved)
+        catalog.AddPreserved(*plan.PreservedAcoustics);
     if (plan.Collision == FamilyPublication::Preserved)
         catalog.AddPreserved(*plan.PreservedCollision);
 }

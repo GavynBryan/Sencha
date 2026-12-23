@@ -1,6 +1,6 @@
 #include <math/geometry/3d/Aabb3d.h>
 
-#include "ConvexPolygonClip.h"
+#include <math/geometry/3d/ConvexPolygonClip.h>
 
 #include <algorithm>
 #include <limits>

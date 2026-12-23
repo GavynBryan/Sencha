@@ -1,6 +1,6 @@
 #include <assets/cook/LightmapSurfaceSamples.h>
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <math/geometry/Segment.h>
 
 #include <algorithm>
@@ -207,7 +207,7 @@ namespace
 
 LightmapSurfaceSamples ResolveLightmapSurfaceSamples(
     std::span<const LightmapRasterTriangle> triangles,
-    const LightmapChartRect& rect, const BakeBvh& occluders, float normalOffset)
+    const LightmapChartRect& rect, const TriangleBvh& occluders, float normalOffset)
 {
     LightmapSurfaceSamples out;
     if (rect.Width <= 2 * kLightmapGutter || rect.Height <= 2 * kLightmapGutter)

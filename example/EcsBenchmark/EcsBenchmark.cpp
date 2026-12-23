@@ -278,11 +278,11 @@ void BenchmarkRenderQueueSort()
     {
         RenderQueue q;
         for (const auto& item : refItems)
-            q.AddOpaque(item);
+            q.Add(item);
 
         std::atomic_signal_fence(std::memory_order_seq_cst);
         const auto t0 = Clock::now();
-        q.SortOpaque();
+        q.Sort();
         const auto t1 = Clock::now();
         std::atomic_signal_fence(std::memory_order_seq_cst);
         samples.push_back(ElapsedUs(t0, t1));

@@ -192,6 +192,32 @@ TEST(MeshCook, QuadWithUvsGetsMikkTSpaceTangents)
     }
 }
 
+TEST(MeshCook, WeldingKeepsOneOfEachVertexAndDropsThoseUnused)
+{
+    std::vector<StaticMeshVertex> vertices(5);
+    vertices[1].Position = Vec3d(1.0f, 0.0f, 0.0f);
+    vertices[2].Position = Vec3d(2.0f, 0.0f, 0.0f); // named by no index
+    vertices[4].Uv0 = Vec2d(0.5f, 0.0f);
+    std::vector<uint32_t> indices{ 0, 1, 3, 3, 1, 4 };
+
+    WeldIdenticalVertices(vertices, indices);
+    EXPECT_EQ(indices, (std::vector<uint32_t>{ 0, 1, 0, 0, 1, 2 }));
+    EXPECT_EQ(vertices.size(), 3u);
+}
+
+TEST(MeshCook, WeldingKeepsApartVerticesThatFollowOtherJoints)
+{
+    std::vector<StaticMeshVertex> vertices(3);
+    std::vector<MeshSkinInfluence> influences(3);
+    influences[1].Joints[0] = 4;
+    std::vector<uint32_t> indices{ 0, 1, 2 };
+
+    WeldIdenticalVertices(vertices, indices, &influences);
+    EXPECT_EQ(indices, (std::vector<uint32_t>{ 0, 1, 0 }));
+    ASSERT_EQ(influences.size(), 2u);
+    EXPECT_EQ(influences[1].Joints[0], 4u);
+}
+
 TEST(MeshCook, AuthoredTangentsPassThrough)
 {
     const std::string gltf = QuadGltf(

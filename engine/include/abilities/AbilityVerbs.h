@@ -45,7 +45,7 @@ public:
     SENCHA_VERB("ability.grant")
     SENCHA_LABEL("Grant ability")
     SENCHA_CATEGORY("Abilities")
-    SENCHA_DESCRIPTION("Lets the actor run an ability, under a key.")
+    SENCHA_DESCRIPTION("Lets the actor run an ability, under a key; granting it again under that key changes nothing.")
     VerbAdmission Grant(SENCHA_TARGET("target", AbilityGrants) SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The actor.")
                             EntityId target,
                         SENCHA_ARG("ability") SENCHA_LABEL("Ability") AbilityId ability,

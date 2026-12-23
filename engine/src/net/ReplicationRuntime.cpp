@@ -1,5 +1,6 @@
 #include <net/ReplicationRuntime.h>
 
+#include <core/logging/Logger.h>
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -218,6 +219,33 @@ ReplicationRuntime::PublishStats ReplicationRuntime::Publish(
 
     Published = stats;
     return stats;
+}
+
+void ReplicationRuntime::ReportNotFinite(Logger& log, const ReplicationLayout& layout)
+{
+    // Half a second at the default rate, so a value that flickers is one episode.
+    constexpr std::uint32_t kQuietPublishesToEnd = 15;
+    if (NotFiniteReportedAt == Changes.Generation())
+        return;
+    NotFiniteReportedAt = Changes.Generation();
+
+    for (const ReplicationChangeStore::NotFiniteComponent& bad : Changes.NotFinite())
+    {
+        const auto [episode, opened] =
+            NotFiniteLogs.try_emplace({ bad.Entity.Value, bad.WireIndex }, RepeatedFailureLog{ kQuietPublishesToEnd });
+        if (!episode->second.Record())
+            continue;
+        const EntityId entity = Identity.TryResolve(bad.Entity);
+        log.Error("net: {} on net entity {} ({}:{}) holds a value that is not finite; peers keep the last good one, if any",
+                  layout.At(bad.WireIndex)->Name, bad.Entity.Value, entity.Index, entity.Generation);
+    }
+    std::erase_if(NotFiniteLogs, [&](auto& episode) {
+        const std::optional<RepeatedFailureLog::Episode> ended = episode.second.EndPeriod();
+        if (ended)
+            log.Info("net: {} on net entity {} is finite again, or gone, after {} publish(es)",
+                     layout.At(episode.first.second)->Name, episode.first.first, ended->Periods);
+        return ended.has_value();
+    });
 }
 
 SnapshotApplyResult ReplicationRuntime::Apply(std::span<const std::byte> payload,
@@ -793,6 +821,8 @@ void ReplicationRuntime::Reset()
 {
     Identity = ReplicationAuthorityIdentity{};
     Changes.Reset();
+    NotFiniteLogs.clear();
+    NotFiniteReportedAt = 0;
     Generation = 0;
     Peers.clear();
     LocalScope.Clear();

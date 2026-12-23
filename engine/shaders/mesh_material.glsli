@@ -3,7 +3,11 @@
 // Variants, not branches: a shader that can discard loses early depth testing.
 layout(constant_id = 0) const bool MATERIAL_UNLIT = false;
 layout(constant_id = 1) const bool MATERIAL_ALPHA_MASK = false;
-layout(constant_id = 2) const bool MATERIAL_BLEND = false;
+// How the colour meets what is under it: MaterialComposite in MeshForwardPass.h.
+const int kCompositeOpaque = 0;
+const int kCompositeBlended = 1;
+const int kCompositeDecal = 2;
+layout(constant_id = 2) const int MATERIAL_COMPOSITE = kCompositeOpaque;
 layout(constant_id = 3) const bool MESH_DRAWN_IN_PART = false;
 
 layout(location = 0) in vec3 inWorldNormal;
@@ -120,11 +124,14 @@ void DiscardInsideOpenings()
             discard;
 }
 
-// Every mesh colour goes through here: nothing is drawn inside an opening, and a blended
-// colour is premultiplied so coverage never dims emission.
+// Every mesh colour goes through here: nothing is drawn inside an opening, and a blended colour is
+// premultiplied. Glass glows whatever its coverage; a decal's alpha covers its glow too.
 vec4 MeshOutput(vec3 surface, vec3 emission, float alpha)
 {
     DiscardInsideOpenings();
-    return MATERIAL_BLEND ? vec4(surface * alpha + emission, alpha)
-                          : vec4(surface + emission, alpha);
+    if (MATERIAL_COMPOSITE == kCompositeDecal)
+        return vec4((surface + emission) * alpha, alpha);
+    if (MATERIAL_COMPOSITE == kCompositeBlended)
+        return vec4(surface * alpha + emission, alpha);
+    return vec4(surface + emission, alpha);
 }

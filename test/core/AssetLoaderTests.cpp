@@ -134,10 +134,12 @@ TEST(StaticMeshAssetLoader, StagesSerializedMeshFromMemory)
         AssetCatalog{});
 
     ASSERT_TRUE(staging.IsValid()) << staging.Error;
-    const auto* data = std::any_cast<MeshGeometry>(&staging.Payload);
-    ASSERT_NE(data, nullptr);
-    EXPECT_FALSE(data->Vertices.empty());
-    EXPECT_FALSE(data->Indices.empty());
+    const auto* mesh = std::any_cast<StagedStaticMesh>(&staging.Payload);
+    ASSERT_NE(mesh, nullptr);
+    EXPECT_FALSE(mesh->Geometry.Vertices.empty());
+    EXPECT_FALSE(mesh->Geometry.Indices.empty());
+    // Nor does a machine with no cache, which presents nothing, pay for the triangles one would keep.
+    EXPECT_TRUE(mesh->Triangles.Empty());
 
     // No cache: commit fails cleanly rather than crashing.
     EXPECT_FALSE(loader.CommitTyped(std::move(staging)).IsValid());

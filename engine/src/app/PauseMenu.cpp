@@ -1,7 +1,6 @@
 #include <app/PauseMenu.h>
 
 #include <authored/VerbBinding.h>
-#include <input/InputActionRegistry.h>
 #include <input/ShellInputActions.h>
 #include <ui/UiAction.h>
 #include <ui/UiService.h>
@@ -210,7 +209,7 @@ void PauseMenu::Navigate(const InputActionView& actions)
     };
     for (const auto& [action, move] : kMoves)
     {
-        if (actions.Fired(InputActionRegistry::IdAt(static_cast<std::size_t>(action))))
+        if (ShellActionFired(actions, action))
             Ui.Navigate(Surface, move);
     }
 }

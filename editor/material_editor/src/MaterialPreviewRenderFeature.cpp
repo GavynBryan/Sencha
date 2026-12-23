@@ -32,6 +32,8 @@ bool MaterialPreviewRenderFeature::Setup(const RenderFeatureServices& featureSer
         Meshes[i] = Assets.StaticMeshes->CreateFromData(PreviewPrimitiveName(kind),
                                                         BuildPreviewPrimitive(kind));
     }
+    PlainSurface = Assets.Materials.Create(::Material{});
+    PlainSurfaceLease = AssetLease::Adopt(AssetType::Material, Assets.Materials, PlainSurface.ToToken());
     // A failed lighting set disables the preview's forward pass, not the
     // feature: the backdrop still renders.
     return true;
@@ -48,6 +50,8 @@ void MaterialPreviewRenderFeature::Teardown()
         mesh = StaticMeshHandle{};
     }
     Material = MaterialHandle{};
+    PlainSurfaceLease = {};
+    PlainSurface = MaterialHandle{};
 
     Forward.Teardown();
     Lighting.Teardown();
@@ -101,31 +105,31 @@ void MaterialPreviewRenderFeature::DrawMaterial(const FrameContext& rendering, V
     key.Range = 30.0f;
     Lights.AddPoint(eye * 1.5f + Vec3d(0.0f, 1.0f, 0.0f), key);
 
-    // Through the same classifier a scene view uses, so the preview
-    // shows the pipeline the material will actually draw with --
-    // unlit, double-sided, masked, or blended. A hand-built opaque
-    // item previewed every one of those through StandardLitBack.
+    QueueMaterial();
+    const MeshForwardPass::DrawContext scene{ .Camera = camera,
+                                              .Lights = Lights,
+                                              .Queue = Queue,
+                                              .Meshes = *Assets.StaticMeshes,
+                                              .Materials = Assets.Materials };
+    Forward.Draw(rendering, { &scene, 1 });
+}
+
+void MaterialPreviewRenderFeature::QueueMaterial()
+{
+    Queue.Reset();
+    const ::Material* shown = Assets.Materials.Get(Material);
+    if (shown == nullptr)
+        return;
+
     RenderQueueItem item;
     item.Mesh = Meshes[static_cast<std::size_t>(Active)];
-    item.Material = Material;
-    item.SectionIndex = 0;
-    item.WorldMatrix = Mat4::Identity();
-    Queue.Reset();
-    if (const ::Material* resolved = Assets.Materials.Get(Material))
+    // A decal has no surface of its own, so it is shown lying on a plain one of the same shape.
+    if (shown->AlphaMode == MaterialAlphaMode::Decal)
     {
-        item.Pipeline = SelectOpaquePipeline(*resolved);
-        item.Pass = ResolveMaterialPass(*resolved);
+        item.DrawWith(PlainSurface, *Assets.Materials.Get(PlainSurface));
+        Queue.Add(item);
     }
-    if (item.Pass == ShaderPassId::ForwardTransparent)
-        Queue.AddTransparent(item);
-    else
-        Queue.AddOpaque(item);
-    Queue.SortOpaque();
-
-    Forward.Draw(rendering,
-                 MeshForwardPass::DrawContext{ .Camera = camera,
-                                               .Lights = Lights,
-                                               .Queue = Queue,
-                                               .Meshes = *Assets.StaticMeshes,
-                                               .Materials = Assets.Materials });
+    item.DrawWith(Material, *shown);
+    Queue.Add(item);
+    Queue.Sort();
 }

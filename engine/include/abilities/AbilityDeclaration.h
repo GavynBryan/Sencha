@@ -125,6 +125,9 @@ struct AbilityConditionDecl
     AbilityConditionKind Kind = AbilityConditionKind::Tags;
     // Tags; an Entity condition's tags.
     AbilityTagQueryDecl Tags;
+    // Tags: tag parameters the actor must carry, and must not. An unset one asks nothing.
+    std::vector<std::string> ParameterAll{};
+    std::vector<std::string> ParameterNone{};
     // Attribute: the attribute. Query: the query.
     std::string Name;
     // Attribute, Local, PhaseTicks, Pulse.
@@ -151,6 +154,13 @@ enum class AbilityOpKind : std::uint8_t
     Cue,
 };
 
+// What a refused commit or invoke does to its activation.
+enum class AbilityOnFail : std::uint8_t
+{
+    End,
+    Continue,
+};
+
 struct AbilityOpDecl
 {
     std::string Key;
@@ -168,7 +178,8 @@ struct AbilityOpDecl
     std::string Local;
     AbilityValueDecl From;
     std::vector<std::string> Groups;
-    bool ContinueOnFail = false;
+    // Commit, Invoke: unset, a refused commit ends the activation and a refused invoke goes on.
+    std::optional<AbilityOnFail> OnFail;
     std::string Cue;
     std::optional<AbilityValueDecl> At;
 };
@@ -229,11 +240,21 @@ struct AbilityPhaseDecl
     std::vector<AbilityTransitionDecl> Then;
 };
 
+enum class AbilityParameterType : std::uint8_t
+{
+    Number,
+    String,
+    Tag,
+};
+
 struct AbilityParameterDecl
 {
     std::string Key;
     std::string Path;
+    AbilityParameterType Type = AbilityParameterType::Number;
     double Default = 0.0;
+    // String, Tag: what a grant that does not set it reads. An empty tag is no tag.
+    std::string DefaultText{};
 };
 
 struct AbilityLocalDecl
@@ -344,6 +365,8 @@ struct AbilityGrantParameter
 {
     std::string Key;
     double Value = 0.0;
+    // Set for a string or tag parameter, in place of Value.
+    std::optional<std::string> Text{};
 
     friend bool operator==(const AbilityGrantParameter&, const AbilityGrantParameter&) = default;
 };

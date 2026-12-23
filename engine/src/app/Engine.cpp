@@ -69,6 +69,7 @@
 #include <app/Game.h>
 #include <app/GameDataAssets.h>
 #include <app/LevelCommands.h>
+#include <app/ActorReadoutCommands.h>
 #include <app/VocabularyCommands.h>
 #include <audio/AudioService.h>
 #include <audio/AudioSystem.h>
@@ -1458,6 +1459,7 @@ int Engine::Run(Game& game)
     RegisterSavedGameCommands(console, *this);
     RegisterContentCommands(console, *this);
     RegisterVocabularyCommands(console, *this);
+    RegisterActorReadoutCommands(console, *this);
 
     console.AdvancePhase(ConsolePhase::EngineReady);
 
@@ -1582,6 +1584,7 @@ int Engine::Run(Game& game)
     VocabularyBindings->BindSavedGames(*SavedGameState, *VerbDispatcherState);
     VocabularyBindings->BindPerception(*QueryDispatcherState);
     VocabularyBindings->BindNavigation(*QueryDispatcherState);
+    VocabularyBindings->BindGravity(*QueryDispatcherState);
     VocabularyBindings->BindCounters(*VerbDispatcherState, *QueryDispatcherState,
                                      LoggingState.GetLogger<CounterOperations>(), EventDispatcherState.get());
 

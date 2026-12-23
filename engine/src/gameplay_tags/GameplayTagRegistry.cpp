@@ -2,6 +2,7 @@
 
 #include <core/hash/Fnv1a.h>
 
+#include <algorithm>
 #include <cctype>
 
 namespace
@@ -228,4 +229,12 @@ void GameplayTagRegistry::SetProjected(GameplayTagId id, std::string_view projec
 std::string_view GameplayTagRegistry::ProjectedBy(GameplayTagId id) const
 {
     return IsKnown(id) ? std::string_view(Tags[id.Value].ProjectedBy) : std::string_view{};
+}
+
+std::vector<GameplayTagId> FindTags(const GameplayTagRegistry* registry, std::span<const std::string> names)
+{
+    std::vector<GameplayTagId> tags(names.size());
+    if (registry != nullptr)
+        std::ranges::transform(names, tags.begin(), [&](const std::string& name) { return registry->FindTag(name); });
+    return tags;
 }

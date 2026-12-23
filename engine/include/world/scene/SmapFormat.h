@@ -23,7 +23,7 @@ struct IComponentSerializer;
 // bump means recook, never migrate.
 
 inline constexpr std::uint32_t kSmapMagic = 0x50414D53; // 'SMAP' little-endian
-inline constexpr std::uint32_t kSmapVersion = 5;
+inline constexpr std::uint32_t kSmapVersion = 6;
 
 // Section identities, four-character codes.
 inline constexpr std::uint32_t kSmapSectionStrings = 0x53525453;      // 'STRS'
@@ -59,6 +59,7 @@ struct SmapSidecars
     std::optional<SmapCollision> Collision;
     std::optional<AssetRef> Probes;
     std::optional<AssetRef> Navigation;
+    std::optional<AssetRef> Acoustics;
 };
 
 struct SmapEntityRecord

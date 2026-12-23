@@ -1,9 +1,9 @@
 #include <assets/cook/AmbientOcclusionBake.h>
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 
 float EvaluateAmbientOcclusion(const Vec3d& position, const Vec3d& normal,
-                               const BakeBvh& occluders,
+                               const TriangleBvh& occluders,
                                const AmbientOcclusionBakeParams& params)
 {
     const Vec3d origin = position + normal * params.NormalOffset;

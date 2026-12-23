@@ -8,6 +8,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/LinkCook.h"
 #include "selection/SelectionContext.h"
 #include "selection/SelectionService.h"
 
@@ -485,8 +486,8 @@ namespace
 
         // The cook refuses the unresolved projection outright.
         std::string cookError;
-        EXPECT_FALSE(CollectDocumentCookInput(host, Root, 16.0, Logging, nullptr,
-                                              {}, {}, {}, &cookError)
+        EXPECT_FALSE(CollectLevelCookInput(host, Root, 16.0, Logging, nullptr,
+                                           {}, {}, &cookError)
                          .has_value());
         EXPECT_NE(cookError.find("missing id"), std::string::npos) << cookError;
 

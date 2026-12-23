@@ -14,6 +14,7 @@
 #include <movement/components/LinkCrossing.h>
 #include <movement/components/MovementTuning.h>
 #include <time/ActorTime.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformHistory.h>
 
 #include <compare>
@@ -115,7 +116,8 @@ struct ComponentTraits<CharacterMovement>
         MotionBursts,
         TetherSession,
         LocomotionModeLease,
-        LinkCrossing>;
+        LinkCrossing,
+        GravityFrame>;
 };
 
 #if !defined(SENCHA_CODEGEN)

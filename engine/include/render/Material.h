@@ -22,6 +22,8 @@ enum class ShaderPassId : uint16_t
     ForwardOpaque = 0,
     // Blended geometry, drawn after every opaque item, back-to-front per view.
     ForwardTransparent = 1,
+    // Laid over the opaque surfaces it lies on, in the order its placement names.
+    ForwardDecal = 2,
 };
 
 enum class MaterialShading : uint8_t
@@ -31,13 +33,14 @@ enum class MaterialShading : uint8_t
 };
 
 // Authored alpha behavior, and the single source for which pass a material
-// draws in: Blend routes to the transparent phase, Opaque and Mask to the
-// forward one (Mask discards in the fragment shader rather than blending).
+// draws in: Blend routes to the transparent phase, Decal to the decals, Opaque and
+// Mask to the forward one (Mask discards in the fragment shader rather than blending).
 enum class MaterialAlphaMode : uint8_t
 {
     Opaque = 0,
     Mask = 1,
     Blend = 2,
+    Decal = 3,
 };
 
 //=============================================================================
@@ -84,7 +87,18 @@ struct Material
 // sorted with opaque geometry while selecting a blended pipeline.
 [[nodiscard]] constexpr ShaderPassId ResolveMaterialPass(const Material& material)
 {
-    return material.AlphaMode == MaterialAlphaMode::Blend
-        ? ShaderPassId::ForwardTransparent
-        : ShaderPassId::ForwardOpaque;
+    switch (material.AlphaMode)
+    {
+        case MaterialAlphaMode::Blend: return ShaderPassId::ForwardTransparent;
+        case MaterialAlphaMode::Decal: return ShaderPassId::ForwardDecal;
+        case MaterialAlphaMode::Opaque:
+        case MaterialAlphaMode::Mask: break;
+    }
+    return ShaderPassId::ForwardOpaque;
+}
+
+// A decal has no thickness: the surface it lies on casts for it.
+[[nodiscard]] constexpr bool CastsShadow(const Material& material)
+{
+    return material.CastShadows && material.AlphaMode != MaterialAlphaMode::Decal;
 }

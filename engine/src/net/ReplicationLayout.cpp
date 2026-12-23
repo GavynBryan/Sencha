@@ -48,6 +48,13 @@ namespace
         MixU64(hash, field.OwnerLocal ? 1u : 0u);
     }
 
+    void MixDefault(std::uint64_t& hash, std::span<const ReplicatedField> fields, std::span<const std::byte> defaults)
+    {
+        // Run by run: the padding between them is nobody's value.
+        for (const ReplicatedField& field : fields)
+            MixBytes(hash, defaults.data() + field.Offset, field.Size * field.Count);
+    }
+
     bool IsWireScalar(FieldScalar scalar)
     {
         switch (scalar)
@@ -125,6 +132,8 @@ std::string_view ReplicationLayoutErrorToString(ReplicationLayoutError error)
         return "owner-only and everyone-but-owner on one field";
     case ReplicationLayoutError::ListTooLarge:
         return "a list at its most would not fit one snapshot";
+    case ReplicationLayoutError::NotFiniteDefault:
+        return "a default that is not finite";
     }
     return "unknown";
 }
@@ -213,7 +222,6 @@ bool ReplicationLayout::CompileListErased(std::string_view component, std::strin
     list.Name = std::string(name);
     list.Stride = stride;
     list.MaxCount = most;
-    list.ElementDefault.assign(elementDefault.begin(), elementDefault.end());
     if (!CompileFields(qualified, stride, fields, list.Fields))
         return false;
     if (list.Fields.empty())
@@ -226,6 +234,8 @@ bool ReplicationLayout::CompileListErased(std::string_view component, std::strin
         Fail(ReplicationLayoutError::TooManyFields, qualified);
         return false;
     }
+    if (!CompileDefault(qualified, list.Fields, elementDefault, list.ElementDefault))
+        return false;
     out.push_back(std::move(list));
     return true;
 }
@@ -276,6 +286,29 @@ bool ReplicationLayout::AddErased(ComponentTypeId type,
     return true;
 }
 
+bool ReplicationLayout::KeepWithDefault(std::span<const std::byte> head)
+{
+    ReplicatedComponent& added = Components_.back();
+    if (CompileDefault(added.Name, added.Fields, head, added.WireDefault))
+        return true;
+    Components_.pop_back();
+    return false;
+}
+
+bool ReplicationLayout::CompileDefault(std::string_view owner, std::span<const ReplicatedField> fields,
+                                       std::span<const std::byte> declared, std::vector<std::byte>& out)
+{
+    out.assign(declared.begin(), declared.end());
+    for (const ReplicatedField& field : fields)
+    {
+        if (ReplicationSnapRunsToWire(std::span(&field, 1), out))
+            continue;
+        Fail(ReplicationLayoutError::NotFiniteDefault, std::string(owner) + "." + field.Name);
+        return false;
+    }
+    return true;
+}
+
 void ReplicationLayout::Seal()
 {
     assert(!Sealed_ && "ReplicationLayout already sealed");
@@ -313,6 +346,7 @@ std::uint64_t ReplicationLayout::TableHash() const
         MixU64(hash, component.Fields.size());
         for (const ReplicatedField& field : component.Fields)
             MixField(hash, field);
+        MixDefault(hash, component.Fields, component.WireDefault);
         if (component.Lists.empty())
             continue;
         MixU64(hash, component.Lists.size());
@@ -324,6 +358,7 @@ std::uint64_t ReplicationLayout::TableHash() const
             MixU64(hash, list.Fields.size());
             for (const ReplicatedField& field : list.Fields)
                 MixField(hash, field);
+            MixDefault(hash, list.Fields, list.ElementDefault);
         }
     }
     return hash;

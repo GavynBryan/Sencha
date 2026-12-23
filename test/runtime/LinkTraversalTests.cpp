@@ -463,6 +463,39 @@ TEST(LinkTraversal, AtEveryTiltTheVelocityGoesThroughWholeTheAimKeepsItsPitchAnd
             }
 }
 
+TEST(LinkTraversal, OutOfAnExitThatLeansAndIsRolledFarOverAWalkerFacesAndGoesAwayFromIt)
+{
+    for (const float elevation : { 10.0f, 45.0f, -45.0f })
+        for (const float roll : { 60.0f, 170.0f, 180.0f, 190.0f })
+        {
+            TraversalWorld fx;
+            const Quatf turned = At(Vec3d::Zero(), 70.0f).Rotation
+                * Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(elevation)) * At(Vec3d::Zero(), 0.0f, roll).Rotation;
+            fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) } }));
+            fx.Import(kHall, Zone({ { kHallAperture, Transform3f{ Vec3d{ 40, 1, 0 }, turned, Vec3d::One() } } }));
+            fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture) });
+            fx.Update();
+            const Vec3d out = fx.Links().Find(kDoor)->FrameB.Normal;
+
+            const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+            const Quatf facing = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(180.0f));
+            const Vec3d ahead = facing.RotateVector(Vec3d::Forward());
+            fx.Entities().TryGet<LocalTransform>(walker)->Value.Rotation = facing;
+            fx.Entities().TryGet<LookOrientation>(walker)->Yaw = ToRadians(180.0f);
+            fx.Entities().TryGet<MovementIntent>(walker)->WishDir = ahead;
+            fx.Walk(walker, { Vec3d{ 0, 1, 0.2f } });
+
+            const std::string what = std::format("facing {} up, rolled {}", elevation, roll);
+            ASSERT_EQ(fx.Serial(walker), 1u) << what;
+            const Vec3d body = fx.Reader().TryGet<LocalTransform>(walker)->Value.Rotation.RotateVector(Vec3d::Forward());
+            const Vec3d wished = fx.Reader().TryGet<MovementIntent>(walker)->WishDir;
+            const float straightOut = std::cos(ToRadians(elevation));
+            EXPECT_GT(body.Dot(out), 0.95f * straightOut) << what;
+            EXPECT_TRUE(Near(wished, body, 1e-4f)) << what << ": the held key pushes the way the body faces";
+            EXPECT_NEAR(fx.Reader().TryGet<LookOrientation>(walker)->Pitch, 0.0f, 1e-5f) << what;
+        }
+}
+
 // What an upright link did before tilted ones were crossed, operation for operation.
 TEST(LinkTraversal, ThroughAnUprightLinkEveryValueIsTheMappingsOwnToTheLastBit)
 {

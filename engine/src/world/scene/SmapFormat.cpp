@@ -377,6 +377,8 @@ template <typename T, typename ReadValue>
                             [&](AssetRef& ref) { return ReadSidecarRef(reader, strings, AssetType::ProbeVolume, ref); })
         && ReadNamedSidecar(reader, sidecars.Navigation,
                             [&](AssetRef& ref) { return ReadSidecarRef(reader, strings, AssetType::Navigation, ref); })
+        && ReadNamedSidecar(reader, sidecars.Acoustics,
+                            [&](AssetRef& ref) { return ReadSidecarRef(reader, strings, AssetType::Acoustics, ref); })
         && reader.AtEnd();
     if (!read)
         SetError(error, "Malformed .smap sidecar section.");
@@ -489,7 +491,7 @@ namespace
             for (const std::string& surface : sidecars.Collision->Surfaces)
                 out.Varint(strings.Intern(surface));
         }
-        for (const std::optional<AssetRef>* ref : { &sidecars.Probes, &sidecars.Navigation })
+        for (const std::optional<AssetRef>* ref : { &sidecars.Probes, &sidecars.Navigation, &sidecars.Acoustics })
         {
             out.U8(ref->has_value());
             if (ref->has_value())
@@ -503,9 +505,10 @@ namespace
         const auto names = [](const AssetRef& ref, AssetType type) { return ref.Type == type && ref.IsValid(); };
         if ((!sidecars.Collision || names(sidecars.Collision->Shape, AssetType::Collision))
             && (!sidecars.Probes || names(*sidecars.Probes, AssetType::ProbeVolume))
-            && (!sidecars.Navigation || names(*sidecars.Navigation, AssetType::Navigation)))
+            && (!sidecars.Navigation || names(*sidecars.Navigation, AssetType::Navigation))
+            && (!sidecars.Acoustics || names(*sidecars.Acoustics, AssetType::Acoustics)))
             return true;
-        SetError(error, "A scene's collision, probe or navigation reference names no asset of that kind.");
+        SetError(error, "A scene's collision, probe, navigation or acoustic reference names no asset of that kind.");
         return false;
     }
 }

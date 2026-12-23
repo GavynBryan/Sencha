@@ -35,6 +35,7 @@ void DrawForwardPass(const RenderStats& stats)
 	DrawNamedValue("pipeline binds", "%u", stats.PipelineSwitches);
 	DrawNamedValue("material binds", "%u", stats.MaterialSwitches);
 	DrawFailureCount("dropped", stats.InstancesDropped);
+	DrawFailureCount("decals dropped", stats.DecalsDropped);
 	EndNamedValueTable();
 }
 

@@ -23,6 +23,7 @@ namespace
     constexpr std::string_view kBinding = "binding";
     constexpr std::string_view kParameters = "parameters";
     constexpr std::string_view kValue = "value";
+    constexpr std::string_view kText = "text";
     constexpr std::string_view kKind = "kind";
     constexpr std::string_view kRequested = "request";
     constexpr std::string_view kSource = "source";
@@ -111,7 +112,10 @@ namespace
             AbilityGrantParameter parameter;
             archive.BeginObject(std::string_view{});
             archive.Field(kKey, parameter.Key);
-            archive.Field(kValue, parameter.Value);
+            if (archive.HasField(kText))
+                archive.Field(kText, parameter.Text.emplace());
+            else
+                archive.Field(kValue, parameter.Value);
             archive.End();
             parameters.push_back(std::move(parameter));
         }
@@ -127,7 +131,10 @@ namespace
         {
             archive.BeginObject(std::string_view{});
             archive.Field(kKey, std::string_view(parameter.Key));
-            archive.Field(kValue, parameter.Value);
+            if (parameter.Text)
+                archive.Field(kText, std::string_view(*parameter.Text));
+            else
+                archive.Field(kValue, parameter.Value);
             archive.End();
         }
         archive.End();

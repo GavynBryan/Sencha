@@ -141,8 +141,8 @@ slot swap is legal while frames holding the set are still in flight.
 |---|---|
 | `ScaleChannelBase` | xyz world-to-uvw scale, w the first binding-2 array element for this volume (`slot * 3`) |
 | `BiasPriority` | xyz world-to-uvw bias, w the authored priority |
-| `UvwMinVolume` | xyz lattice minimum (half a cell), w the world volume |
-| `UvwMaxStableIndex` | xyz lattice maximum, w the cook-order stable index |
+| `UvwMinVolume` | xyz where coverage begins: the first texel centre less the edge margin; w the world volume |
+| `UvwMaxStableIndex` | xyz where coverage ends: the last texel centre plus the edge margin; w the cook-order stable index |
 
 ### Sampling
 
@@ -166,9 +166,14 @@ Points worth knowing:
 
 - The precedence chain is total and stable, so the winning volume cannot flicker
   between frames or reloads.
-- Coverage is bounded by **texel centers**, not the lattice box, so the outer
-  half cell falls back to hemispheric ambient rather than sampling a
-  sampler-clamped edge.
+- A volume covers its lattice and `kProbeVolumeEdgeMargin` (1 cm) past it. A volume is
+  usually fitted to a room, so walls, floors and ceilings lie exactly on its edge, and
+  rounding in a pixel's position would otherwise put neighbouring pixels on either side
+  of it and speckle the surface. That error is about 1 mm at 4 km from the origin and
+  5 mm at 16 km, and passes the margin somewhere beyond 30 km. Inside the margin the
+  sampler clamps, so a surface there takes the edge probes' light.
+- Past the margin coverage stops at once, with no fade: a floor that runs out of a volume
+  changes to hemispheric ambient along a straight line. End a volume at a wall.
 - Volume selection is per fragment, so the sampler index is not dynamically
   uniform within a draw. That is why the fragment shader requires
   `GL_EXT_nonuniform_qualifier` and the device floor requires
@@ -239,7 +244,7 @@ frames, after link validation, by `BuildLinkedBakeHalo`:
 | `FurtherApertures` | the destination apertures of the source zone's own linked halos inside `ProbeReach` |
 
 The source triangles are a separate domain (`LinkedBakeDomain`, its own
-`BakeBvh`). They are never merged into the destination's occluders: carried
+`TriangleBvh`). They are never merged into the destination's occluders: carried
 into destination space they would sit behind the wall, and a path that never
 crossed the rectangle could hit them.
 
@@ -295,7 +300,7 @@ layer order, so the serial and job paths stay bit-identical.
 metres. Geometry covers an aperture when it lies on the destination side within
 `Cover` past the crossing, or on the source side no more than about 1e-4 m
 behind the plane: the source query starts `Cover` behind the plane, and
-`BakeBvh::FirstHit` ignores hits nearer than 1e-4 m to its origin. Being
+`TriangleBvh::FirstHit` ignores hits nearer than 1e-4 m to its origin. Being
 absolute, both lose meaning at kilometre-scale coordinates, where float
 spacing approaches them, and on paths grazing the plane.
 

@@ -10,6 +10,7 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/EntityNameComponent.h"
+#include "document/LinkCook.h"
 #include "document/BrushComponents.h"
 #include "document/commands/RenameEntityCommand.h"
 
@@ -184,7 +185,7 @@ namespace
         rename->Execute();
 
         const std::optional<DocumentCookInput> input =
-            CollectDocumentCookInput(doc, root, 16.0, Logging);
+            CollectLevelCookInput(doc, root, 16.0, Logging);
         ASSERT_TRUE(input.has_value());
 
         const JsonValue& scene = input->Snapshot().PassthroughScene;
@@ -212,7 +213,7 @@ namespace
     // including Nav Link, which reaches the runtime through the navigation file.
     TEST_F(DocumentPersistenceTest, EditorOnlyComponentsAreDeclaredAtRegistration)
     {
-        for (std::string_view key : { "name", "brush", "baked_brush", "volume" })
+        for (std::string_view key : { "name", "brush", "baked_brush", "volume", "decal" })
             EXPECT_TRUE(IsEditorOnlyComponent(key)) << key;
         for (std::string_view key : { "Transform", "Nav Link", "ArrivalPoint", "unknown" })
             EXPECT_FALSE(IsEditorOnlyComponent(key)) << key;
