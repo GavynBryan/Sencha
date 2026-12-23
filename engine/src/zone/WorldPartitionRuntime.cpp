@@ -216,7 +216,7 @@ void WorldPartitionRuntime::SetFocus(FocusSourceId source, Vec3d position)
 }
 
 void WorldPartitionRuntime::SetFocusCapsule(FocusSourceId source, float radius,
-                                            float height)
+                                            float height, const Vec3d& up)
 {
     if (!source.IsValid())
         return;
@@ -224,6 +224,7 @@ void WorldPartitionRuntime::SetFocusCapsule(FocusSourceId source, float radius,
     held.CapsuleRadius = std::max(0.0f, radius);
     held.CapsuleCylinderHalfHeight =
         std::max(0.0f, height * 0.5f - held.CapsuleRadius);
+    held.CapsuleUp = up;
 }
 
 void WorldPartitionRuntime::RestartSource(FocusSource& held, ZoneId zone, Vec3d position)
@@ -498,6 +499,7 @@ void WorldPartitionRuntime::Update(double deltaSeconds, AsyncZoneLoader& loader,
             DockCrossingOptions{
                 .CapsuleRadius = held.CapsuleRadius,
                 .CapsuleHalfHeight = held.CapsuleCylinderHalfHeight,
+                .CapsuleUp = held.CapsuleUp,
                 .ResidentPhysicsZones = residentPhysicsZones,
                 .RequireResidentDestination = true,
             });

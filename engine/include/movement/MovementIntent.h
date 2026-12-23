@@ -11,9 +11,10 @@
 // One tick of move request for a character, written by a producer (player input
 // mapping, an AI controller) and read by the locomotion operations. Separating
 // the request from its resolution is what lets input, AI, and the mover vary
-// independently. WishDir is world-space and planar (the producer has already
-// resolved any camera-relative framing); its magnitude in [0, 1] carries input
-// strength.
+// independently. WishDir is planar in the character's gravity frame (the producer
+// has already resolved any camera-relative framing), which is the world's for one
+// that falls as the world does; IntentInWorld turns it out. Its magnitude in
+// [0, 1] carries input strength.
 //
 // This is the whole of what a character's own motion depends on for a tick, and
 // that is deliberate: a client predicting its own movement replays these ticks

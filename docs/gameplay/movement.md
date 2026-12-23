@@ -217,10 +217,10 @@ component a replay resumes (`CharacterTickResumes`), or a correction loses it.
 accelerate / drag / gravity through the pure kernels in `MovementStep.h`, all
 coefficients from `ResolvedMovementTuning`.
 
-Gravity and the up axis are the World's (`WorldGravityOf`,
-`docs/physics/rigid-bodies.md`, "The world's gravity"). No movement system holds
-or is handed either: the bulk systems, the dilated step, the mover pool and a
-replayed tick each ask the World they step, so a tick run again falls as it did
+Gravity and the up axis are the character's own (`GravityOf`,
+`docs/physics/rigid-bodies.md`, "An entity's own gravity"). No movement system holds
+or is handed either: the bulk systems, each step of a dilated character, and a
+replayed tick ask what they step, so a tick run again falls as it did
 live. A mode's step is handed the answer.
 
 `LocomotionOutput::AllowGroundSnap` is whether the motor may pull the character down
@@ -233,7 +233,30 @@ one that is carried by something other than the ground multiplies that velocity 
 `LocomotionOutput::UpAxis` is the seam that makes non-walking modes cheap: the
 motor treats "planar" as the plane perpendicular to whatever up axis the output
 declares, so a climbing mode can set the up axis along the wall normal and
-reuse the same motor, step logic, and composition unchanged.
+reuse the same motor, step logic, and composition unchanged. The capsule stands
+along it too, and the motor's own gravity points against it.
+
+### Standing along one's own up
+
+A character whose `GravityFrame` turns its up onto a wall falls to that wall and stands,
+walks, takes steps, jumps, lands, crouches and stops there as on the floor. All of it
+follows from two values the frame gives:
+
+- **Its up.** `LocomotionSystem` and each step of a dilated or replayed character read it
+  with `GravityIn` and `GravityOf`. It goes through `LocomotionOutput::UpAxis` and `MotionRequest::UpAxis` to
+  the mover, which stands its capsule along it (`CharacterMover::StandAlong`): a turn about the centre
+  that moves it nowhere. What acts on a character from outside a step asks `GravityOf`:
+  crouching, immersion, a launch's rise, room at a link's exit, and how far a dock holds it off.
+- **Its wish.** `MovementIntent::WishDir` is measured in the frame. The callers of a mode's
+  step turn it out once, as `LocomotionStepInput::IntentInWorld`, so forward on a wall is along the wall.
+
+A character that falls as the World does is given the World's gravity and its own intent
+bit for bit. That includes a frame that only turns about up: the look it is steered by is
+still the World's, so turning the wish alone would part the two.
+
+In its own axes a run on a wall is the run on the floor to within half a millimetre
+(`GravityFrameCharacterTests`). A position is a float, so 8 km out anyone's walk drifts by some
+centimetres from the same walk at the origin, on a wall no more than on the floor.
 
 ## Tuning profiles
 

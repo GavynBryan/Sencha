@@ -10,8 +10,7 @@
 
 class World;
 
-// Which way is down for an entity, which nothing falls by yet: docs/physics/rigid-bodies.md, "An entity's
-// own gravity". CharacterMovement brings one and nothing else does. SetGravityFrame makes every value;
+// Which way is down for an entity: docs/physics/rigid-bodies.md, "An entity's own gravity". CharacterMovement brings one and nothing else does. SetGravityFrame makes every value;
 // replication, a correction and loading put back what it made.
 struct SENCHA_COMPONENT("sencha.gravity_frame")
        SENCHA_SCHEMA("GravityFrame")
@@ -24,8 +23,8 @@ GravityFrame
     // Applied to world up, gives the entity's up.
     SENCHA_FIELD("rotation")
     SENCHA_LABEL("Gravity turn")
-    SENCHA_TOOLTIP("How far this character's up is turned from the world's. It is kept and sent, but characters "
-                   "still fall the world's way.")
+    SENCHA_TOOLTIP("How far this character's up is turned from the world's. It falls, stands and walks that way; "
+                   "its view does not turn yet.")
     Quatf Rotation = Quatf::Identity();
 };
 
@@ -60,6 +59,10 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 // holds the world's answer and each entity's frame.
 [[nodiscard]] Gravity GravityOf(const World& world, EntityId entity);
 [[nodiscard]] Gravity GravityIn(const Gravity& theWorlds, const GravityFrame& frame);
+
+// The turn itself, at length one whatever the frame holds, and the identity for zero. Nothing outside
+// GravityFrame.cpp reads `Rotation` to turn by, since a hostile authority may have sent one of any length.
+[[nodiscard]] Quatf UnitRotationOf(const GravityFrame& frame);
 
 // False, changing nothing, when the entity carries no frame or `rotation` is none.
 bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation);

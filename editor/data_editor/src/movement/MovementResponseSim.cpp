@@ -73,7 +73,7 @@ MovementJumpArc SimulateJumpArc(const BoundMovementProfile& profile,
 
         const SupportState supportState = MakeSupport(support, upAxis);
         const LocomotionOutput output = StepFreeLocomotion(LocomotionStepInput{
-            .Motion = kinematic, .Support = supportState, .Intent = intent, .Tuning = resolved.Tuning,
+            .Motion = kinematic, .Support = supportState, .IntentInWorld = intent, .Tuning = resolved.Tuning,
             .Fall = params.Gravity, .DeltaSeconds = params.Dt });
 
         Vec3d velocity = output.Velocity;
@@ -149,7 +149,7 @@ MovementSpeedResponse SimulateSpeedResponse(const BoundMovementProfile& profile,
             ResolveMovementTuning(profile, context, params.MoveSpeed, false);
 
         const LocomotionOutput output = StepFreeLocomotion(LocomotionStepInput{
-            .Motion = kinematic, .Support = supportState, .Intent = intent, .Tuning = resolved.Tuning,
+            .Motion = kinematic, .Support = supportState, .IntentInWorld = intent, .Tuning = resolved.Tuning,
             .Fall = params.Gravity, .DeltaSeconds = params.Dt });
 
         kinematic.Velocity = output.Velocity;
@@ -187,7 +187,7 @@ MovementSpeedResponse SimulateSpeedResponse(const BoundMovementProfile& profile,
             ResolveMovementTuning(profile, context, params.MoveSpeed, false);
 
         const LocomotionOutput output = StepFreeLocomotion(LocomotionStepInput{
-            .Motion = kinematic, .Support = supportState, .Intent = intent, .Tuning = resolved.Tuning,
+            .Motion = kinematic, .Support = supportState, .IntentInWorld = intent, .Tuning = resolved.Tuning,
             .Fall = params.Gravity, .DeltaSeconds = params.Dt });
 
         kinematic.Velocity = output.Velocity;

@@ -45,6 +45,7 @@
 #include <time/ActorTimeSystem.h>
 #include <time/SimClock.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
 
@@ -254,6 +255,20 @@ constexpr std::string_view kHeldDash = R"({
                     "arguments": { "target": { "port": "actor" }, "direction": { "port": "aim.direction" },
                                    "speed": { "const": 12 } } } ],
         "then": [ { "key": "t_done", "on": "timeout", "ticks": 6, "to": "end" } ] } ] })";
+}
+
+TEST_F(AbilityMovement, ALaunchRisesAlongTheCharactersOwnUp)
+{
+    ASSERT_TRUE(SetGravityFrame(Entities, Character, Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f))));
+    MovementOperations movement(Entities);
+    ASSERT_EQ(movement.Launch(Character, Vec3d(0.0f, 0.0f, -1.0f), 2.0f, 5.0f), VerbAdmission::Accepted);
+    const MotionAxisOverride& thrown = *std::as_const(Entities).TryGet<MotionAxisOverride>(Character);
+    EXPECT_FLOAT_EQ(thrown.UpVelocity, 5.0f);
+    EXPECT_LT((thrown.PlanarVelocity - Vec3d(0.0f, 0.0f, -2.0f)).Magnitude(), 1.0e-5f);
+    // Before a tick has moved it, so nothing was left over from the last one.
+    ASSERT_EQ(movement.Impulse(Character, Vec3d::Zero(), 0.0f, 3.0f), VerbAdmission::Accepted);
+    EXPECT_LT((std::as_const(Entities).TryGet<MotionImpulse>(Character)->DeltaVelocity - Vec3d(3.0f, 0.0f, 0.0f)).Magnitude(),
+              1.0e-5f);
 }
 
 TEST_F(AbilityMovement, ALungeCarriesTheCharacterAlongItsAimForItsTime)

@@ -206,6 +206,10 @@ namespace
         return script;
     }
 
+    // Onto the wall BuildLevel puts at +X, which faces -X, turned so that +X runs along it.
+    const Quatf kOntoTheWall = Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))
+        * Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 90.0f, 0.0f));
+
     void ShadowPawn(ClientPrediction& prediction, const Machine& machine, EntityId pawn)
     {
         ::ShadowPawn(prediction, machine.Layout, machine.Entities, pawn);
@@ -267,6 +271,41 @@ TEST(PawnStateReplay, ReachesExactlyWhereTheLiveTicksReached)
     EXPECT_EQ(after.X, lived.X) << "replay and the live tick disagree along X";
     EXPECT_EQ(after.Y, lived.Y) << "replay and the live tick disagree along Y";
     EXPECT_EQ(after.Z, lived.Z) << "replay and the live tick disagree along Z";
+}
+
+// Falling onto the level's wall, running along it, jumping off it: a machine that has done nothing
+// else replays it to the bit.
+TEST(PawnStateReplay, ReachesExactlyWhereTheLiveTicksReachedOnAWall)
+{
+    constexpr std::uint64_t kFirstTick = 1000;
+    constexpr std::size_t kTicks = PawnCommandRing::kDepth - 4;
+    const std::vector<PawnCommandTick> script = ScriptedRun(kFirstTick, kTicks);
+
+    Machine live;
+    ASSERT_TRUE(SetGravityFrame(live.Entities, live.Pawn, kOntoTheWall));
+    std::size_t stood = 0;
+    for (const PawnCommandTick& record : script)
+    {
+        live.Tick(record.Intent);
+        stood += std::as_const(live.Entities).TryGet<SupportState>(live.Pawn)->Kind == SupportKind::Stable;
+    }
+    ASSERT_GT(stood, 0u);
+    ASSERT_LT(stood, kTicks);
+    ASSERT_GT(live.Position().X, 1.0f) << "it fell to the wall";
+
+    Machine replayed;
+    ASSERT_TRUE(SetGravityFrame(replayed.Entities, replayed.Pawn, kOntoTheWall));
+    ClientPrediction prediction = PredictingPawn(replayed);
+    ShadowPawn(prediction, replayed, replayed.Pawn);
+    for (const PawnCommandTick& record : script)
+        prediction.Commands().Push(record);
+    // The client had it standing as the world does; the authority's frame comes with the correction.
+    ASSERT_TRUE(SetGravityFrame(replayed.Entities, replayed.Pawn, Quatf::Identity()));
+
+    EXPECT_EQ(ReplayPawnState(RequestFor(replayed, prediction, kFirstTick - 1)).TicksReplayed, kTicks);
+    EXPECT_EQ(replayed.Position(), live.Position());
+    EXPECT_EQ(std::as_const(replayed.Entities).TryGet<KinematicState>(replayed.Pawn)->Velocity,
+              std::as_const(live.Entities).TryGet<KinematicState>(live.Pawn)->Velocity);
 }
 
 // The frame is one of the components a tick resumes, and every character has it from the start.
@@ -429,7 +468,7 @@ TEST(PawnStateReplay, AModeWithAStepIsReplayedUnderItsOwnRules)
     const auto driftOnly = [](Machine& machine) {
         const LocomotionModeId drift = machine.Entities.GetResource<LocomotionModeRegistry>().Register(
             "movement.mode.drift", [](const World&, EntityId, const LocomotionStepInput& input) {
-                return LocomotionOutput{ .Velocity = input.Intent.WishDir * 2.0f, .GravityScale = 0.0f };
+                return LocomotionOutput{ .Velocity = input.IntentInWorld.WishDir * 2.0f, .GravityScale = 0.0f };
             });
         machine.Entities.TryGet<CharacterMovement>(machine.Pawn)->Mode = drift;
     };
@@ -769,7 +808,7 @@ namespace
                                 machine.Entities.TryGet<ActorTime>(machine.Pawn)->ScaleQ16);
     }
 
-    void ReplayAgainstLiveDilation(std::uint64_t releaseOffset)
+    void ReplayAgainstLiveDilation(std::uint64_t releaseOffset, const Quatf& frame = Quatf::Identity())
     {
         constexpr std::uint64_t kFirstTick = 1000;
         constexpr std::size_t kTicks = PawnCommandRing::kDepth - 4;
@@ -777,6 +816,7 @@ namespace
         constexpr std::uint64_t kKey = 1;
 
         Machine live;
+        ASSERT_TRUE(SetGravityFrame(live.Entities, live.Pawn, frame));
         live.Entities.AddComponent<ActorTimeLeases>(live.Pawn, ActorTimeLeases{});
         for (const PawnCommandTick& record : script)
         {
@@ -795,6 +835,7 @@ namespace
         // The client never predicted the dilation; the authority's lease history
         // arrives with the snapshot, and the replay applies it from its own ticks.
         Machine replayed;
+        ASSERT_TRUE(SetGravityFrame(replayed.Entities, replayed.Pawn, frame));
         replayed.Entities.AddComponent<ActorTimeLeases>(replayed.Pawn,
                                                         *live.Entities.TryGet<ActorTimeLeases>(live.Pawn));
         ClientPrediction prediction = PredictingPawn(replayed);
@@ -818,4 +859,10 @@ TEST(PawnStateReplay, AServerOnlyDilationIsReplayedFromItsEffectiveTick)
 TEST(PawnStateReplay, AServerEndedDilationIsReplayedToItsUntilTick)
 {
     ReplayAgainstLiveDilation(40);
+}
+
+TEST(PawnStateReplay, ADilationOnAWallIsReplayedAsOnTheFloor)
+{
+    ReplayAgainstLiveDilation(0, kOntoTheWall);
+    ReplayAgainstLiveDilation(40, kOntoTheWall);
 }

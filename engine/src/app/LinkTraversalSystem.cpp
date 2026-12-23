@@ -9,6 +9,7 @@
 #include <ecs/World.h>
 #include <logic/ResponsesSystem.h>
 #include <movement/CharacterRoom.h>
+#include <movement/IntentInWorld.h>
 #include <movement/LinkCrossedEvent.h>
 #include <movement/LinkTraversal.h>
 #include <movement/MovementIntent.h>
@@ -23,9 +24,9 @@
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
 #include <seat/SeatSystem.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
-#include <world/WorldGravity.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ResolvedLinks.h>
 
@@ -254,7 +255,7 @@ void LinkTraversalSystem::CrossRecordedSweeps()
     {
         const MovementIntent* intent = std::as_const(Entities).TryGetIfRegistered<MovementIntent>(sweep.Entity);
         AdvanceLinkCrossing(Entities, Host.Movers, sweep.Entity, sweep.From, sweep.To, {},
-                            intent != nullptr ? intent->WishDir : Vec3d::Zero());
+                            intent != nullptr ? IntentInWorld(Entities, sweep.Entity, *intent).WishDir : Vec3d::Zero());
     }
     Host.Movers->ClearRecordedSweeps();
 }
@@ -405,15 +406,16 @@ void LinkTraversalSystem::PutInFrontOfTheWall(const Straddler& straddler)
     const CharacterController* shape = Entities.IsRegistered<CharacterController>()
         ? std::as_const(Entities).TryGet<CharacterController>(straddler.Entity)
         : nullptr;
+    const Vec3d up = GravityOf(Entities, straddler.Entity).Up;
     const bool hasRoom = shape == nullptr || Host.Physics == nullptr
-        || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, centre, StaticCollisionSource{});
+        || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, up, centre, StaticCollisionSource{});
     if (ahead >= ApertureTolerance::PlaneSide && hasRoom)
         return;
     const Vec3d onSide = ahead >= ApertureStandOff(straddler.Frame)
         ? centre
         : MovedToApertureStandOff(straddler.Frame, centre);
     const std::optional<Vec3d> roomy = shape != nullptr
-        ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, WorldGravityOf(Entities).Up, centre,
+        ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, up, centre,
                              StaticCollisionSource{})
         : std::nullopt;
     const Vec3d clear = roomy.value_or(onSide);
@@ -508,8 +510,9 @@ void LinkTraversalSystem::RescueStranded()
         const CharacterController* shape = std::as_const(Entities).TryGet<CharacterController>(straddler.Entity);
         if (shape == nullptr)
             continue;
+        const Vec3d up = GravityOf(Entities, straddler.Entity).Up;
         const std::optional<Vec3d> roomy = NearestRoomInFront(
-            Host.Physics, straddler.Entity, *shape, straddler.Frame, WorldGravityOf(Entities).Up, centre,
+            Host.Physics, straddler.Entity, *shape, straddler.Frame, up, centre,
             StaticCollisionAt(Host.Movers, straddler.Link, straddler.On).value_or(StaticCollisionSource{}));
         if (roomy)
         {
@@ -662,9 +665,9 @@ void LinkTraversalSystem::Draw()
             continue;
         const ApertureFrame& frame = straddler.Frame;
         const Vec3d centre = CentreOf(Entities, straddler.Entity);
-        const float halfSegment = CapsuleHalfSegment(*shape);
-        const ApertureInterval reach = CapsuleSupportInterval(frame, centre - Vec3d::Up() * halfSegment,
-                                                              centre + Vec3d::Up() * halfSegment, shape->Radius);
+        const Vec3d halfSegment = GravityOf(Entities, straddler.Entity).Up * CapsuleHalfSegment(*shape);
+        const ApertureInterval reach =
+            CapsuleSupportInterval(frame, centre - halfSegment, centre + halfSegment, shape->Radius);
         const float ahead = ApertureSignedDistance(frame, centre);
         const Vec4& color = crossing->Phase == CrossingPhase::Committed ? kCommittedColor : kOverlappingColor;
         lines.AddOnTop(centre + frame.Normal * (reach.Near - ahead), centre + frame.Normal * (reach.Far - ahead),

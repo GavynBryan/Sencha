@@ -1,13 +1,13 @@
 #pragma once
 
 #include <ecs/EntityId.h>
+#include <movement/MovementIntent.h>
 #include <world/WorldGravity.h>
 
 class CharacterMoverPool;
 class World;
 struct KinematicState;
 struct LocomotionOutput;
-struct MovementIntent;
 struct ResolvedMovementTuning;
 struct SupportState;
 
@@ -17,8 +17,10 @@ struct LocomotionStepInput
 {
     const KinematicState& Motion;
     const SupportState& Support;
-    const MovementIntent& Intent;
+    // Its WishDir points where it does in the world, whichever way is up for the character.
+    MovementIntent IntentInWorld;
     const ResolvedMovementTuning& Tuning;
+    // The character's own.
     Gravity Fall;
     // For a mode that looks at what is around the character; null where there is no physics.
     CharacterMoverPool* Movers = nullptr;

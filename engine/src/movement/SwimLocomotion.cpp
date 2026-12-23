@@ -49,7 +49,7 @@ namespace
 
     // Whether the body is against something along `ahead` that it would clear `rise` higher.
     bool ClearsLedge(const World& world, CharacterMoverPool* movers, EntityId entity,
-                     const CharacterController& shape, const Vec3d& ahead, const Vec3d& rise)
+                     const CharacterController& shape, const Vec3d& up, const Vec3d& ahead, const Vec3d& rise)
     {
         const LocalTransform* pose = world.TryGetIfRegistered<LocalTransform>(entity);
         if (movers == nullptr || pose == nullptr)
@@ -57,7 +57,7 @@ namespace
         const Vec3d at = pose->Value.Position;
         const StaticCollisionSource around = movers->StaticCollisionOf(world, entity, ahead + rise);
         const auto roomAt = [&](const Vec3d& centre) {
-            return CharacterHasRoomAt(movers->Physics(), entity, shape, centre, around);
+            return CharacterHasRoomAt(movers->Physics(), entity, shape, up, centre, around);
         };
         return !roomAt(at + ahead) && roomAt(at + rise) && roomAt(at + rise + ahead);
     }
@@ -68,11 +68,11 @@ namespace
                                        const SwimTuning& swim, float immersion, const Vec3d& up, float gravity)
     {
         const CharacterController* shape = world.TryGetIfRegistered<CharacterController>(entity);
-        const Vec3d toward = UnitOr(ProjectOntoPlane(input.Intent.WishDir, up), Vec3d::Zero());
-        if (!input.Intent.Jump || immersion >= 1.0f || shape == nullptr || toward == Vec3d::Zero())
+        const Vec3d toward = UnitOr(ProjectOntoPlane(input.IntentInWorld.WishDir, up), Vec3d::Zero());
+        if (!input.IntentInWorld.Jump || immersion >= 1.0f || shape == nullptr || toward == Vec3d::Zero())
             return std::nullopt;
         const Vec3d rise = up * (immersion * shape->Height + swim.ClimbOutHeight);
-        if (!ClearsLedge(world, input.Movers, entity, *shape, toward * shape->Radius, rise))
+        if (!ClearsLedge(world, input.Movers, entity, *shape, up, toward * shape->Radius, rise))
             return std::nullopt;
         return std::sqrt(2.0f * gravity * (swim.LeaveImmersion * shape->Height + swim.ClimbOutHeight));
     }
@@ -106,7 +106,7 @@ LocomotionOutput StepSwimLocomotion(const World& world, EntityId entity, const L
     const float dt = input.DeltaSeconds;
 
     LocomotionOutput output;
-    output.UpAxis = UnitOr(input.Fall.Up, Vec3d::Up());
+    output.UpAxis = input.Fall.Up;
     output.GravityScale = tuning.GravityScale;
     output.SpeedLimit = tuning.SpeedLimit;
     output.AllowGroundSnap = false;
@@ -115,7 +115,7 @@ LocomotionOutput StepSwimLocomotion(const World& world, EntityId entity, const L
     Vec3d velocity = input.Motion.Velocity - flow;
     // Its arms find no hold on the air, so it pushes no higher than it floats.
     const float mostLift = immersion.Fraction < swim.FloatImmersion ? 0.0f : 1.0f;
-    const Vec3d wish = SwimWish(input.Intent, output.UpAxis, mostLift);
+    const Vec3d wish = SwimWish(input.IntentInWorld, output.UpAxis, mostLift);
     movement::AccelerateToward(velocity, wish, tuning.MaxSpeed, tuning.WishSpeedCap, tuning.Acceleration, dt);
     velocity *= movement::KeptThroughDrag(tuning.Drag, dt);
 

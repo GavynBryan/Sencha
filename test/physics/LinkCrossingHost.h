@@ -36,6 +36,7 @@
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -247,7 +248,7 @@ namespace LinkCrossingTest
                 if (MotionRequest* request = world.TryGet<MotionRequest>(character))
                 {
                     request->Velocity = velocityOf(character);
-                    request->UpAxis = Vec3d::Up();
+                    request->UpAxis = GravityOf(world, character).Up;
                 }
             Movers.Drive(world, Partitions, kDt);
             Traversal.CrossRecordedSweeps();

@@ -19,8 +19,9 @@ struct FixedLogicContext;
 // bursts' velocities summed, then the pull of its active tether or, with none,
 // its tightest leash, never past taut in a step. A burst whose time is out, a
 // tether whose anchor is gone and any session whose holder is gone end. The live
-// tick and replay both step held motion through this one function.
-void StepHeldMotion(World& world, EntityId entity, MotionAxisOverride& overrides, float dt, Vec3d upAxis);
+// tick and replay both step held motion through this one function, along the unit `up` this step's locomotion
+// moved it by.
+void StepHeldMotion(World& world, EntityId entity, MotionAxisOverride& overrides, float dt, Vec3d up);
 
 // Whether anything holds the character's motion now.
 [[nodiscard]] bool HoldsMotion(const MotionBursts& bursts, const TetherSession& tether);

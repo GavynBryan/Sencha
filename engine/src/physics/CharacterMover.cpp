@@ -6,13 +6,14 @@
 #include "StaticCollisionFilter.h"
 
 #include <algorithm>
+#include <cassert>
+#include <cmath>
 #include <utility>
 
 #include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 
 #include <math/Angle.h>
-#include <math/geometry/3d/UnitOr.h>
 #include <math/geometry/3d/UprightAlong.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
@@ -154,9 +155,8 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
 {
     JPH::CharacterVirtual& character = *Impl->Character;
 
-    const Vec3d up = UnitOr(request.UpAxis, Vec3d::Up());
-    if (up != FromJph(character.GetUp()))
-        StandAlong(up);
+    const Vec3d up = request.UpAxis;
+    StandAlong(up);
 
     // Gravity reaches the backend as a direction for its stair and floor-stick
     // passes only. Integrating it is locomotion's job: doing it here as well
@@ -241,9 +241,12 @@ void CharacterMover::SetPosition(const Vec3d& position)
     Impl->Placed = true;
 }
 
-// About its centre, which stays where it is. The backend places the inner body by its up, so that goes first.
 void CharacterMover::StandAlong(const Vec3d& up)
 {
+    assert(std::abs(up.SqrMagnitude() - 1.0f) < 1.0e-3f && "a character stands along a unit direction");
+    if (up == FromJph(Impl->Character->GetUp()))
+        return;
+    // The backend places the inner body by its up, so that goes first.
     Impl->Character->SetUp(ToJph(up));
     Impl->Character->SetRotation(ToJph(UprightAlong(up)));
     Impl->Placed = true;

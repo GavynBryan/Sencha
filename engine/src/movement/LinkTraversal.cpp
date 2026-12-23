@@ -18,6 +18,7 @@
 #include <physics/LocalCollisionSets.h>
 #include <physics/components/CharacterController.h>
 #include <world/SimulationAuthority.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 #include <world/relocation/Relocation.h>
 #include <world/transform/TransformComponents.h>
@@ -195,7 +196,8 @@ namespace
         const ApertureFrame& entry = *entered.Frame;
         const ApertureFrame& exit = *EndOf(link, OtherSide(entered.Side)).Frame;
         LinkArrival arrival{ .Mapping = MappingFrom(link, entered.Side), .Zone = ExitZone(link, entered.Side) };
-        arrival.AimRotation = AimRotationThrough(arrival.Mapping.Rotation, entry.Normal, sweep.Up);
+        // Where someone looks is measured about world up, whichever way they stand.
+        arrival.AimRotation = AimRotationThrough(arrival.Mapping.Rotation, entry.Normal, WorldGravityOf(world).Up);
         const Vec3d carried = arrival.Mapping.TransformPoint(sweep.Centre);
         const float ahead = ApertureSignedDistance(exit, carried);
         const Vec3d landing = carried + exit.Normal * std::max(0.0f, ApertureTolerance::ExitSeparation - ahead);
@@ -218,7 +220,8 @@ namespace
             arrival.RiseOutOfFloor = link.MinimumExitRise;
         arrival.Adjusted = arrival.Centre != carried + stoodUp;
         arrival.HasRoom = movers == nullptr
-            || (around && CharacterHasRoomAt(movers->Physics(), sweep.Entity, sweep.Shape, arrival.Centre, *around));
+            || (around && CharacterHasRoomAt(movers->Physics(), sweep.Entity, sweep.Shape, sweep.Up, arrival.Centre,
+                                                *around));
         // The centre as it was before standing up, which is drawn after the plane.
         arrival.SweepFraction =
             FractionAtLinkedPlanes(entry, exit, sweep.From, arrival.Centre - stoodUp, crossed.Fraction);
@@ -311,7 +314,7 @@ namespace
         const MotionRequest* request = std::as_const(world).TryGet<MotionRequest>(entity);
         if (motion == nullptr || request == nullptr)
             return;
-        const Gravity gravity = WorldGravityOf(world);
+        const Gravity gravity = GravityOf(world, entity);
         motion->Velocity =
             VelocityRisingAtLeast(motion->Velocity, gravity.Up, gravity.Strength * request->GravityScale, rise);
     }
@@ -444,7 +447,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
                               .Shape = *shape,
                               .From = from,
                               .Centre = to,
-                              .Up = WorldGravityOf(world).Up,
+                              .Up = GravityOf(world, entity).Up,
                               .WishDir = wishDir };
     const SensedAperture sensed = SenseAperture(*links, crossing, sweep);
     if (crossing.Phase == CrossingPhase::Clear && sensed.Sight.Contact == ApertureContact::Apart)
@@ -494,7 +497,8 @@ bool CarryCharacterThroughLink(World& world, EntityId character, const ResolvedL
     LinkArrival arrival{ .Mapping = MappingFrom(*entered.Link, entered.Side),
                          .Zone = ExitZone(*entered.Link, entered.Side),
                          .SweepFraction = tickFraction };
-    arrival.AimRotation = AimRotationThrough(arrival.Mapping.Rotation, entered.Frame->Normal, WorldGravityOf(reader).Up);
+    arrival.AimRotation =
+        AimRotationThrough(arrival.Mapping.Rotation, entered.Frame->Normal, WorldGravityOf(reader).Up);
     arrival.PoseMapping =
         PoseMappingFor(reader, character, placed->Value.Position, arrival.Mapping, arrival.AimRotation);
     arrival.Centre = arrival.Mapping.TransformPoint(placed->Value.Position);

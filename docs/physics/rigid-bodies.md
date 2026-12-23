@@ -90,11 +90,15 @@ strength").
 ### An entity's own gravity
 
 `GravityFrame` (`world/GravityFrame.h`) is the one record of which way is down for an
-entity. It holds a rotation: applied to world up, it gives the entity's up. Nothing falls
-by it yet: movement, look, aim, links and rigid bodies still ask the World. Every character has
+entity. It holds a rotation: applied to world up, it gives the entity's up. Every character has
 one, owed by `CharacterMovement`; nothing else does. A direction alone would not do,
 since a turn about up needs a zero and a direction has none on the ceiling
 (`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
+
+A character stands, falls and walks by it, on a wall as on the floor (`docs/gameplay/movement.md`,
+"Standing along one's own up"). How it looks, aims and is drawn are still the World's, and so are
+rigid bodies, projectiles and particles (`docs/deferred.md`, "Looking along one's own up" and
+"Things that fall the World's way beside someone who does not").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
   or a room. `GravityOf(world, entity)` for anything that falls or stands. `GravityIn(theWorlds, frame)`
@@ -115,7 +119,8 @@ since a turn about up needs a zero and a direction has none on the ceiling
 - **What the wire can bring.** The decoder refuses a snapshot holding a float that is not finite, in this
   or any component (`docs/plans/networking.md`, section 10.4). A finite rotation that is no unit one can
   still come from a hostile authority, as it can in a pose. `GravityOf` answers an up of length one for
-  any of them, and the world's for zero.
+  any of them, and the world's for zero. What turns by the frame takes `UnitRotationOf`, never the
+  stored value.
 - **Asking from the console.** `query entity.gravity target=@me` prints which way is down, how hard
   it pulls, and whether that way is the world's: `{(0, -1, 0), 9.81, true}`.
 

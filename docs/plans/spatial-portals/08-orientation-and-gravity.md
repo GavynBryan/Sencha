@@ -49,7 +49,8 @@ is a gravity direction.
 
 ### 2.1 One component
 
-Built, on every character, and nothing reads it yet: `docs/physics/rigid-bodies.md`, "An entity's own gravity".
+Built, on every character. It stands, falls and walks by it: `docs/physics/rigid-bodies.md`, "An entity's own
+gravity". Looking, aiming and facing do not follow it yet.
 
 `GravityFrame { Quatf Rotation }`: applied to world up, it gives the entity's up.
 
@@ -107,8 +108,8 @@ could disagree.
   they could each forget would be the same fault again.
 - **One question.** `WorldGravityOf(const World&)` answers `Gravity { Vec3d Up; float Strength }`,
   with `Acceleration()` derived, so up and gravity cannot disagree and a world at zero
-  strength still has an up. 16B adds the form that takes an entity and reads its
-  `GravityFrame`; callers that have an entity change then.
+  strength still has an up. `GravityOf(world, entity)` takes an entity and reads its
+  `GravityFrame`; what moves a character asks that.
 - **No passing it around.** Constructor arguments, members and getters on
   `FreeLocomotionSystem` and `CharacterControllerSystem` go, and so do the gravity and up
   arguments of `StepCharacterTick`, `StepScaledCharacterTick`, `CharacterMoverPool::Drive`
@@ -300,8 +301,8 @@ a live cvar until tuned).
 | Template steering; Loss Function steering | frame-relative wish; facing composes with the frame | 16B |
 | `MovementAnimFacts` (speed, forward, right, vertical) | measure in the frame | 16B |
 | `ContactLineSystem` hand offsets and fallback normal | frame's up | 16B |
-| `MovementVerbs`, `HeldMotionStep` | read the frame, not last tick's output | 16B |
-| The repeated `SafeUpAxis` helpers | one, beside the frame | 16B |
+| `MovementVerbs` | reads the frame, not last tick's output. Done. `HeldMotionStep` keeps the up of this tick's locomotion, which is the frame's unless the mode declares its own, so live and replayed ticks agree | 16B |
+| The repeated fallbacks to world up | gone: the frame's up is unit by construction. Done | 16B |
 | Orbit camera, tank steering | frame's up; pivot and yaw in the frame | 16C |
 | Projectiles | gravity by frame; launched with the launcher's; changed by carried links | 16C |
 | Particles | gravity kept apart from authored acceleration, turned by the anchor's frame; `upright` and `flat` quads take the anchor's up, which is most of the open deferred entry | 16C |

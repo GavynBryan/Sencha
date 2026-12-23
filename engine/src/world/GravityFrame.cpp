@@ -122,6 +122,19 @@ bool FallsAsTheWorldDoes(const World& world, EntityId entity)
     return frame == nullptr || FallsAsTheWorldDoes(*frame);
 }
 
+Quatf UnitRotationOf(const GravityFrame& frame)
+{
+    const Quatf& q = frame.Rotation;
+    if (std::abs(q.LengthSquared() - 1.0f) <= kUnitLengthRounding)
+        return q;
+    const double x = q.X, y = q.Y, z = q.Z, w = q.W;
+    const double length = std::sqrt(x * x + y * y + z * z + w * w);
+    if (!(length > 0.0))
+        return Quatf::Identity();
+    return Quatf{ static_cast<float>(x / length), static_cast<float>(y / length), static_cast<float>(z / length),
+                  static_cast<float>(w / length) };
+}
+
 Gravity GravityIn(const Gravity& theWorlds, const GravityFrame& frame)
 {
     if (FallsAsTheWorldDoes(frame))

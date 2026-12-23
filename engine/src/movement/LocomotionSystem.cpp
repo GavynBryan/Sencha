@@ -2,8 +2,10 @@
 
 #include <app/GameContexts.h>
 #include <ecs/StoragePartitionSet.h>
+#include <movement/IntentInWorld.h>
 #include <movement/LocomotionMode.h>
 #include <physics/PhysicsStepSystem.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 
 #include <utility>
@@ -29,7 +31,7 @@ void LocomotionSystem::StepImpl(World& world, const StoragePartitionSet* partiti
     if (modes == nullptr)
         return;
 
-    const Gravity gravity = WorldGravityOf(world);
+    const Gravity theWorlds = WorldGravityOf(world);
     CharacterMoverPool* movers = Physics != nullptr ? &Physics->GetCharacterMovers() : nullptr;
     const auto visit = [&](auto& view)
     {
@@ -39,18 +41,20 @@ void LocomotionSystem::StepImpl(World& world, const StoragePartitionSet* partiti
         const auto supports = view.template Read<SupportState>();
         const auto intents = view.template Read<MovementIntent>();
         const auto tunings = view.template Read<ResolvedMovementTuning>();
+        const auto frames = view.template TryRead<GravityFrame>();
 
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
             const LocomotionStepFn step = modes->StepOf(movements[i].Mode);
             if (step == nullptr)
                 continue;
+            const GravityFrame frame = frames.empty() ? GravityFrame{} : frames[i];
             outputs[i] = step(world, view.Entity(i),
                               LocomotionStepInput{ .Motion = kinematics[i],
                                                    .Support = supports[i],
-                                                   .Intent = intents[i],
+                                                   .IntentInWorld = IntentInWorld(intents[i], frame),
                                                    .Tuning = tunings[i],
-                                                   .Fall = gravity,
+                                                   .Fall = GravityIn(theWorlds, frame),
                                                    .Movers = movers,
                                                    .DeltaSeconds = dt });
         }

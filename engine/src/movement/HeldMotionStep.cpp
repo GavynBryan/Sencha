@@ -3,7 +3,6 @@
 #include <app/GameContexts.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
-#include <math/geometry/3d/UnitOr.h>
 #include <movement/LocomotionMode.h>
 #include <world/transform/TransformComponents.h>
 
@@ -137,9 +136,8 @@ bool HoldsMotion(const MotionBursts& bursts, const TetherSession& tether)
         || std::ranges::any_of(bursts.Slots, [](const MotionBurst& burst) { return burst.Owner.IsSet(); });
 }
 
-void StepHeldMotion(World& world, EntityId entity, MotionAxisOverride& overrides, float dt, Vec3d upAxis)
+void StepHeldMotion(World& world, EntityId entity, MotionAxisOverride& overrides, float dt, Vec3d up)
 {
-    const Vec3d up = UnitOr(upAxis, Vec3d::Up());
     if (MotionBursts* bursts = world.TryGet<MotionBursts>(entity))
         StepBursts(world, *bursts, overrides, dt, up);
     if (TetherSession* tether = world.TryGet<TetherSession>(entity))
@@ -215,8 +213,7 @@ void HeldMotionSystem::StepImpl(World& world, const StoragePartitionSet* partiti
         }
         MotionAxisOverride* overrides = world.TryGet<MotionAxisOverride>(character);
         const LocomotionOutput* locomotion = static_cast<const World&>(world).TryGet<LocomotionOutput>(character);
-        if (overrides != nullptr)
-            StepHeldMotion(world, character, *overrides, dt,
-                               locomotion != nullptr ? locomotion->UpAxis : Vec3d(0.0f, 1.0f, 0.0f));
+        if (overrides != nullptr && locomotion != nullptr)
+            StepHeldMotion(world, character, *overrides, dt, locomotion->UpAxis);
     }
 }

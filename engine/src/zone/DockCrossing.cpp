@@ -26,7 +26,7 @@ float CapsulePlaneSupport(const DockEndpoint& endpoint,
 {
     return std::max(0.0f, options.CapsuleRadius)
         + std::max(0.0f, options.CapsuleHalfHeight)
-            * std::abs(endpoint.Frame.Normal.Dot(Vec3d::Up()));
+            * std::abs(endpoint.Frame.Normal.Dot(options.CapsuleUp));
 }
 
 struct PlaneCrossing

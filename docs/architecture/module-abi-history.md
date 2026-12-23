@@ -3781,3 +3781,14 @@ them as `With`, `Intercepts` is new, and `CommitCompanions` and `TryAuthoritativ
 `ReplicationSnapToWire` answers whether every float was finite, and `ReplicationChangeStore::NotFinite` and
 `ReplicationRuntime::ReportNotFinite` are new. A default that is not finite is `ReplicationLayoutError::NotFiniteDefault`. A save or a scene
 without it reads as the world's gravity.
+
+## v197
+
+**A character stands, falls and walks along its own up.** `GravityOf(world)` is `WorldGravityOf(world)`, and `GravityOf`
+takes an entity. `LocomotionStepInput::Intent` is `IntentInWorld`, held by value with its wish turned out of the
+character's gravity frame (`movement/IntentInWorld.h`), and `Fall` is the character's own: a mode's step written for the
+old name does not compile. `MovementIntent::WishDir` is measured in that frame. New: `UnitRotationOf` in
+`world/GravityFrame.h`, `UprightAlong` in `math/geometry/3d/UprightAlong.h`, `CharacterMoverConfig::Up` and
+`CharacterMover::StandAlong`. `CharacterHasRoomAt` takes the capsule's up before its centre. `ZoneCrossingRow` and
+`DockCrossingOptions` gain `CapsuleUp`, and `WorldPartitionRuntime::SetFocusCapsule` takes an up. No save, wire or cooked
+format changes.
