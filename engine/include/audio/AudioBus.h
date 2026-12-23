@@ -46,4 +46,5 @@ struct AudioBus
     // What the mix states in force come to.
     float            ChangeGain  = 1.0f;
     float            ChangeLowPassHz = kUnfilteredHz;
+    float            ChangePitch = 1.0f;
 };

@@ -56,6 +56,17 @@ TEST(BusLevels, ATemporaryChangeIsOverTheGamesOwnAndReachesThoseUnderIt)
     EXPECT_FLOAT_EQ(levels[2].Gain, 1.0f);
 }
 
+TEST(BusLevels, AWaveringBusTakesThoseUnderItAlong)
+{
+    std::vector<AudioBus> buses = Tree();
+    buses[0].ChangePitch = 1.5f;
+    buses[1].ChangePitch = 0.5f;
+    const std::vector<BusLevel> levels = LevelsOf(buses);
+    EXPECT_FLOAT_EQ(levels[0].Pitch, 1.5f);
+    EXPECT_FLOAT_EQ(levels[1].Pitch, 0.75f);
+    EXPECT_FLOAT_EQ(levels[2].Pitch, 1.0f);
+}
+
 TEST(BusLevels, TwoVolumesBelowZeroAreSilenceAndNotAGain)
 {
     std::vector<AudioBus> buses = Tree();
