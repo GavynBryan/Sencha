@@ -25,7 +25,6 @@
 #include <world/serialization/SceneSerializationContext.h>
 #include <world/scene/SceneInstance.h>
 #include <world/serialization/SceneSerializer.h>
-#include <world/transform/TransformComponents.h>
 
 #include <algorithm>
 #include <cmath>
@@ -57,8 +56,9 @@
 // set widens to Indirect lights, whose direct stays dynamic but whose bounce
 // feeds the probe bake. Spot cone parameters reuse the runtime packing so the
 // baked cone matches the shader cone exactly.
-std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeIndirect)
+std::vector<BakeDirectLight> CollectBakeLights(const EditorDocument& document, bool includeIndirect)
 {
+    const World& world = document.GetRegistry().Components;
     const auto contributes = [includeIndirect](LightBakeContribution bake)
     {
         return bake == LightBakeContribution::Direct
@@ -66,9 +66,6 @@ std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeI
     };
 
     std::vector<BakeDirectLight> lights;
-    if (!world.IsRegistered<LocalTransform>())
-        return lights;
-
     if (world.IsRegistered<PointLightComponent>())
     {
         world.ForEachComponent<PointLightComponent>(
@@ -76,12 +73,12 @@ std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeI
             {
                 if (!contributes(light.BakeContribution))
                     return;
-                const LocalTransform* transform = world.TryGet<LocalTransform>(entity);
-                if (transform == nullptr)
+                const Transform3f* toWorld = document.GetScene().TryGetWorldTransform(entity);
+                if (toWorld == nullptr)
                     return;
                 BakeDirectLight baked{};
                 baked.Kind = BakeLightKind::Point;
-                baked.Position = transform->Value.Position;
+                baked.Position = toWorld->Position;
                 baked.Color = light.Color;
                 baked.Intensity = light.Intensity;
                 baked.Range = light.Range;
@@ -96,15 +93,13 @@ std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeI
             {
                 if (!contributes(light.BakeContribution))
                     return;
-                const LocalTransform* transform = world.TryGet<LocalTransform>(entity);
-                if (transform == nullptr)
+                const Transform3f* toWorld = document.GetScene().TryGetWorldTransform(entity);
+                if (toWorld == nullptr)
                     return;
-                const Vec<3> direction = transform->Value.Forward();
-                const GpuLight packed =
-                    MakeSpotGpuLight(transform->Value.Position, direction, light);
+                const GpuLight packed = MakeSpotGpuLight(toWorld->Position, toWorld->Forward(), light);
                 BakeDirectLight baked{};
                 baked.Kind = BakeLightKind::Spot;
-                baked.Position = transform->Value.Position;
+                baked.Position = toWorld->Position;
                 baked.Color = light.Color;
                 baked.Intensity = light.Intensity;
                 baked.Range = light.Range;
@@ -122,23 +117,23 @@ std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeI
 
 namespace
 {
-std::vector<ProbeVolumeInput> CollectProbeVolumes(const World& world)
+// The lattice is along the world's axes about where the volume stands: no turn or scale applies.
+std::vector<ProbeVolumeInput> CollectProbeVolumes(const EditorDocument& document)
 {
+    const World& world = document.GetRegistry().Components;
     std::vector<ProbeVolumeInput> volumes;
-    if (!world.IsRegistered<LocalTransform>()
-        || !world.IsRegistered<IrradianceVolumeComponent>())
+    if (!world.IsRegistered<IrradianceVolumeComponent>())
         return volumes;
 
     world.ForEachComponent<IrradianceVolumeComponent>(
         [&](EntityId entity, const IrradianceVolumeComponent& volume)
         {
-            const LocalTransform* transform = world.TryGet<LocalTransform>(entity);
-            if (transform == nullptr || volume.CellSize <= 0.0f)
+            const Transform3f* toWorld = document.GetScene().TryGetWorldTransform(entity);
+            if (toWorld == nullptr || volume.CellSize <= 0.0f)
                 return;
             ProbeVolumeInput input;
             input.Grid = GridTransform3d::FromBounds(
-                Aabb3d::FromCenterHalfExtent(transform->Value.Position,
-                                             volume.HalfExtents),
+                Aabb3d::FromCenterHalfExtent(toWorld->Position, volume.HalfExtents),
                 volume.CellSize);
             input.Priority = volume.Priority;
             volumes.push_back(input);
@@ -646,14 +641,14 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         return fail("could not serialize passthrough scene");
 
     snapshot.BakeLights = (selectDirect || selectAo)
-        ? CollectBakeLights(document.GetRegistry().Components, false)
+        ? CollectBakeLights(document, false)
         : std::vector<BakeDirectLight>{};
     snapshot.ProbeVolumes = selectProbe
-        ? CollectProbeVolumes(document.GetRegistry().Components)
+        ? CollectProbeVolumes(document)
         : std::vector<ProbeVolumeInput>{};
     snapshot.BounceLights = snapshot.ProbeVolumes.empty()
         ? std::vector<BakeDirectLight>{}
-        : CollectBakeLights(document.GetRegistry().Components, true);
+        : CollectBakeLights(document, true);
     // Light through a link bakes only into the products this cook selects, and
     // only where it can reach; the lightmap's receivers are known further down.
     Aabb3d probeBounds = Aabb3d::Empty();

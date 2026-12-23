@@ -205,10 +205,9 @@ std::optional<CookedLinks> CookAuthoredLinks(WorldPartitionManifest manifest,
     std::vector<ZoneLightSource> sources;
     for (const LinkCookZone& zone : zones)
     {
-        const World& components = zone.Document->GetRegistry().Components;
         sources.push_back({ .Triangles = zone.Occluders(),
-                            .DirectLights = CollectBakeLights(components, false),
-                            .BounceLights = CollectBakeLights(components, true) });
+                            .DirectLights = CollectBakeLights(*zone.Document, false),
+                            .BounceLights = CollectBakeLights(*zone.Document, true) });
     }
     cooked.Halos = BuildLinkedBakeHalos(cooked.Manifest, sources, probeRayDistance);
     return cooked;

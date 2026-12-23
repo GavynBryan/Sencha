@@ -96,7 +96,6 @@ struct WorldCookZoneInput
 class CookSourceFiles;
 class EditorDocument;
 class LoggingProvider;
-class World;
 struct RuntimeAssets;
 struct DocumentCookRequest;
 struct DocumentCookSnapshot;
@@ -178,7 +177,7 @@ private:
 
 // The lights a document's bake reads, in world space: its Direct lights, and
 // with includeIndirect its Indirect lights too, whose bounce feeds probes.
-[[nodiscard]] std::vector<BakeDirectLight> CollectBakeLights(const World& world, bool includeIndirect);
+[[nodiscard]] std::vector<BakeDirectLight> CollectBakeLights(const EditorDocument& document, bool includeIndirect);
 
 // Cooks the live (possibly unsaved) editor document, named `levelName` (the
 // artifact stem). The document is snapshotted internally, so the caller's
