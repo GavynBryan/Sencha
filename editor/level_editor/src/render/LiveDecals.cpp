@@ -10,6 +10,7 @@
 
 #include <assets/static_mesh/MeshTriangles.h>
 #include <math/geometry/3d/AabbTransform.h>
+#include <math/spatial/BoundsTree.h>
 #include <render/MaterialCache.h>
 #include <render/MeshDrawInstance.h>
 #include <render/RenderQueue.h>
@@ -25,11 +26,6 @@ namespace
     std::optional<MaterialAlphaMode> AlphaModeOf(const Material* material)
     {
         return material != nullptr ? std::optional(material->AlphaMode) : std::nullopt;
-    }
-
-    BoundsTreeItem ItemAt(const Aabb3d& bounds)
-    {
-        return { .Bounds = bounds, .Centre = bounds.Center() };
     }
 }
 
@@ -51,17 +47,18 @@ bool LiveDecals::Refresh(const EditorDocument& document, std::span<const DecalPl
 {
     if (decals.empty() && Laid.empty())
         return false;
-    FindBrushPieces(brushes);
-    FindPlacedMeshes(placed);
+    FindSurfacesNear(decals, brushes, placed);
 
     std::vector<LaidDecal> before = std::exchange(Laid, {});
     auto next = before.begin();
     bool changed = false;
-    for (const DecalPlacement& decal : decals)
+    for (std::size_t i = 0; i < decals.size(); ++i)
     {
-        const DecalFault fault = FaultOf(decal, AlphaModeOf(Materials.Get(decal.Material)));
-        const std::vector<Receiver> receivers =
-            fault == DecalFault::None ? ReceiversNear(decal, document, brushes, placed) : std::vector<Receiver>{};
+        const DecalPlacement& decal = decals[i];
+        const DecalFault fault = FaultInView(decal, Materials);
+        const std::vector<Receiver> receivers = fault == DecalFault::None
+            ? ReceiversAmong(SurfacesNear[i], decal, document, brushes, placed)
+            : std::vector<Receiver>{};
         // Those passed over were deleted, or moved in the document and are cut again.
         const auto kept = std::find_if(next, before.end(), [&](const LaidDecal& laid) {
             return laid.Placement.Entity == decal.Entity;
@@ -77,58 +74,61 @@ bool LiveDecals::Refresh(const EditorDocument& document, std::span<const DecalPl
     return changed && RebuildLayers();
 }
 
-void LiveDecals::FindBrushPieces(const BrushDrawSet& brushes)
+void LiveDecals::FindSurfacesNear(std::span<const DecalPlacement> decals, const BrushDrawSet& brushes,
+                                  std::span<const ShownMesh> placed)
 {
-    if (BrushesFoundAt == brushes.Version())
-        return;
-    BrushesFoundAt = brushes.Version();
-    BrushPieces.clear();
-    std::vector<BoundsTreeItem> items;
-    for (std::uint32_t entity = 0; entity < brushes.Entities().size(); ++entity)
+    std::vector<BoundsTreeItem> boxes;
+    for (const DecalPlacement& decal : decals)
     {
-        const BrushDrawEntity& brush = brushes.Entities()[entity];
-        for (const BrushMeshRun& run : brush.Runs)
-            for (std::uint32_t i = 0; i < run.PlacementCount && brush.Meshes[run.MeshIndex].Triangles != nullptr; ++i)
-            {
-                BrushPieces.push_back(
-                    { .Entity = entity, .Mesh = run.MeshIndex, .Placement = run.FirstPlacement + i });
-                items.push_back(ItemAt(brush.Placements[run.FirstPlacement + i].WorldBounds));
-            }
+        const Aabb3d bounds = BoundsInSurfaceSpace(decal.Box, Transform3f::Identity());
+        boxes.push_back({ .Bounds = bounds, .Centre = decal.Box.Center });
     }
-    BrushPiecesByPlace.Build(items);
-}
-
-void LiveDecals::FindPlacedMeshes(std::span<const ShownMesh> placed)
-{
-    if (std::ranges::equal(placed, PlacedBounds, {}, &ShownMesh::WorldBounds))
+    if (SearchedBrushVersion == brushes.Version()
+        && std::ranges::equal(boxes, SearchedDecalBounds, {}, &BoundsTreeItem::Bounds)
+        && std::ranges::equal(placed, SearchedMeshBounds, {}, &ShownMesh::WorldBounds))
         return;
-    PlacedBounds.clear();
-    std::vector<BoundsTreeItem> items;
+    SearchedBrushVersion = brushes.Version();
+    SearchedDecalBounds.clear();
+    for (const BoundsTreeItem& box : boxes)
+        SearchedDecalBounds.push_back(box.Bounds);
+    SearchedMeshBounds.clear();
     for (const ShownMesh& mesh : placed)
-    {
-        PlacedBounds.push_back(mesh.WorldBounds);
-        items.push_back(ItemAt(mesh.WorldBounds));
-    }
-    PlacedMeshesByPlace.Build(items);
+        SearchedMeshBounds.push_back(mesh.WorldBounds);
+
+    BoundsTree byPlace;
+    byPlace.Build(boxes);
+    SurfacesNear.assign(decals.size(), {});
+    const auto addToThoseItMeets = [&](const Aabb3d& bounds, const SurfaceAt& surface) {
+        byPlace.VisitMeeting(bounds, [&](std::uint32_t decal) {
+            if (boxes[decal].Bounds.Intersects(bounds))
+                SurfacesNear[decal].push_back(surface);
+        });
+    };
+    for (std::uint32_t entity = 0; entity < brushes.Entities().size(); ++entity)
+        for (const BrushMeshRun& run : brushes.Entities()[entity].Runs)
+            for (std::uint32_t i = run.FirstPlacement; i < run.FirstPlacement + run.PlacementCount; ++i)
+                addToThoseItMeets(brushes.Entities()[entity].Placements[i].WorldBounds,
+                                  BrushPieceAt{ .Entity = entity, .Mesh = run.MeshIndex, .Placement = i });
+    for (std::size_t i = 0; i < placed.size(); ++i)
+        addToThoseItMeets(placed[i].WorldBounds, i);
 }
 
-std::vector<LiveDecals::Receiver> LiveDecals::ReceiversNear(const DecalPlacement& decal,
-                                                            const EditorDocument& document,
-                                                            const BrushDrawSet& brushes,
-                                                            std::span<const ShownMesh> placed) const
+std::vector<LiveDecals::Receiver> LiveDecals::ReceiversAmong(std::span<const SurfaceAt> near,
+                                                             const DecalPlacement& decal,
+                                                             const EditorDocument& document,
+                                                             const BrushDrawSet& brushes,
+                                                             std::span<const ShownMesh> placed) const
 {
     std::vector<Receiver> receivers;
-    const auto addIfItMayTakeTheDecal = [&](Receiver receiver) {
+    for (const SurfaceAt& at : near)
+    {
+        const BrushPieceAt* piece = std::get_if<BrushPieceAt>(&at);
+        Receiver receiver = piece != nullptr ? ReceiverOf(*piece, document, brushes)
+                                             : ReceiverOf(placed[std::get<std::size_t>(at)], document);
         if (receiver.Triangles != nullptr && receiver.State.Receiver.Sections != 0
             && MayLieOn(decal, receiver.State.Receiver))
             receivers.push_back(std::move(receiver));
-    };
-    const Aabb3d bounds = BoundsInSurfaceSpace(decal.Box, Transform3f::Identity());
-    BrushPiecesByPlace.VisitMeeting(bounds, [&](std::uint32_t piece) {
-        addIfItMayTakeTheDecal(ReceiverOf(BrushPieces[piece], document, brushes));
-    });
-    PlacedMeshesByPlace.VisitMeeting(
-        bounds, [&](std::uint32_t mesh) { addIfItMayTakeTheDecal(ReceiverOf(placed[mesh], document)); });
+    }
     std::ranges::sort(receivers, {}, [](const Receiver& receiver) { return receiver.State.Id; });
     return receivers;
 }

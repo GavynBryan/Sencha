@@ -6,7 +6,6 @@
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/Transform3d.h>
-#include <math/spatial/BoundsTree.h>
 #include <render/DecalClip.h>
 #include <render/static_mesh/StaticMeshHandle.h>
 
@@ -16,6 +15,7 @@
 #include <map>
 #include <optional>
 #include <span>
+#include <variant>
 #include <vector>
 
 class BrushBakeCache;
@@ -91,13 +91,14 @@ private:
         const MeshTriangles* Triangles = nullptr;
     };
 
-    // One piece of a brush, by where the draw set keeps it.
+    // Where a surface is this frame: a brush's piece in the draw set, or a placed mesh by its place in the list.
     struct BrushPieceAt
     {
         std::uint32_t Entity = 0;
         std::uint32_t Mesh = 0;
         std::uint32_t Placement = 0;
     };
+    using SurfaceAt = std::variant<BrushPieceAt, std::size_t>;
 
     struct Cut
     {
@@ -136,12 +137,14 @@ private:
         std::vector<Layer> Layers;
     };
 
-    // These two bring the trees up to date.
-    void FindBrushPieces(const BrushDrawSet& brushes);
-    void FindPlacedMeshes(std::span<const ShownMesh> placed);
-    [[nodiscard]] std::vector<Receiver> ReceiversNear(const DecalPlacement& decal, const EditorDocument& document,
-                                                      const BrushDrawSet& brushes,
-                                                      std::span<const ShownMesh> placed) const;
+    // Brings SurfacesNear up to date: walks every surface, but only after the brushes, a decal's box or a placed
+    // mesh's bounds changed.
+    void FindSurfacesNear(std::span<const DecalPlacement> decals, const BrushDrawSet& brushes,
+                          std::span<const ShownMesh> placed);
+    // Those of `near` that the decal may lie on, ordered by ReceiverId.
+    [[nodiscard]] std::vector<Receiver> ReceiversAmong(std::span<const SurfaceAt> near, const DecalPlacement& decal,
+                                                       const EditorDocument& document, const BrushDrawSet& brushes,
+                                                       std::span<const ShownMesh> placed) const;
     [[nodiscard]] Receiver ReceiverOf(const BrushPieceAt& piece, const EditorDocument& document,
                                       const BrushDrawSet& brushes) const;
     [[nodiscard]] Receiver ReceiverOf(const ShownMesh& mesh, const EditorDocument& document) const;
@@ -160,12 +163,11 @@ private:
     const StaticMeshCache& Meshes;
     const MaterialCache& Materials;
 
-    // The brushes' pieces as of one version of the draw set, and trees over them and over the placed meshes.
-    std::vector<BrushPieceAt> BrushPieces;
-    std::optional<std::uint64_t> BrushesFoundAt;
-    BoundsTree BrushPiecesByPlace;
-    std::vector<Aabb3d> PlacedBounds;
-    BoundsTree PlacedMeshesByPlace;
+    // For each decal, the surfaces whose world bounds its box's meet, and what that was found from.
+    std::vector<std::vector<SurfaceAt>> SurfacesNear;
+    std::optional<std::uint64_t> SearchedBrushVersion;
+    std::vector<Aabb3d> SearchedDecalBounds;
+    std::vector<Aabb3d> SearchedMeshBounds;
 
     std::vector<LaidDecal> Laid; // in document order
     std::map<ReceiverId, DrawnReceiver> Drawn;
