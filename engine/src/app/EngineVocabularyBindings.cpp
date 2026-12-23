@@ -31,6 +31,7 @@
 #include <save/SavedGames.h>
 #include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
+#include <world/EntityDestruction.h>
 
 #include <utility>
 
@@ -43,6 +44,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     , Time(std::make_unique<ActorTimeOperations>(entities, clock))
     , Abilities(std::make_unique<AbilityOperations>(entities))
     , Tags(std::make_unique<GameplayTagOperations>(entities))
+    , Destruction(std::make_unique<EntityDestroyOperations>(entities))
     , Movement(std::make_unique<MovementOperations>(entities))
     , Navigation(std::make_unique<NavigationOperations>(entities))
     , Audio(std::make_unique<AudioOperations>(entities))
@@ -61,6 +63,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Time));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Abilities));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Tags));
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Destruction));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Movement));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Navigation));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Audio));

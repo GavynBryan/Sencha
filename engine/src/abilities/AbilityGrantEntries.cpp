@@ -59,9 +59,11 @@ namespace
             char number[32];
             for (const AbilityGrantParameter& parameter : entry.Parameters)
             {
-                const auto written = std::to_chars(number, number + sizeof(number), parameter.Value);
                 ((text += kItem) += parameter.Key) += kItem;
-                text.append(number, written.ptr);
+                if (parameter.Text)
+                    (text += 't') += *parameter.Text;
+                else
+                    text.append(number, std::to_chars(number, number + sizeof(number), parameter.Value).ptr);
             }
         }
         return NameWireKey(text);
@@ -153,9 +155,48 @@ const AbilityEffectiveBinding* AbilityGrantEntries::Binding(std::uint16_t index)
     return index < Entries.size() ? &Entries[index].Binding : nullptr;
 }
 
-std::span<const double> AbilityGrantEntries::Parameters(std::uint16_t index) const
+std::span<const AbilityParameterValue> AbilityGrantEntries::Parameters(std::uint16_t index) const
 {
-    return index < Entries.size() ? std::span<const double>(Entries[index].Parameters) : std::span<const double>{};
+    return index < Entries.size() ? std::span<const AbilityParameterValue>(Entries[index].Parameters)
+                                  : std::span<const AbilityParameterValue>{};
+}
+
+void AbilityGrantEntries::ResolveParameters(Slot& slot, const AbilityDefinition& definition,
+                                            const AbilityRegistry& abilities, const GameplayTagRegistry& tags,
+                                            std::vector<std::string>& problems) const
+{
+    const auto problem = [&](std::string_view key, std::string_view what) {
+        problems.push_back(std::format("grant '{}' of '{}': parameter '{}' {}", slot.Entry.Key,
+                                       abilities.GetName(slot.Entry.Ability), key, what));
+    };
+    for (const AbilityParameterDecl& declared : definition.Parameters)
+        slot.Parameters.push_back({ .Number = declared.Default, .Text = declared.DefaultText });
+    for (const AbilityGrantParameter& parameter : slot.Entry.Parameters)
+    {
+        const auto found = std::ranges::find(definition.Parameters, parameter.Key, &AbilityParameterDecl::Key);
+        if (found == definition.Parameters.end())
+        {
+            problem(parameter.Key, "is not declared");
+            continue;
+        }
+        AbilityParameterValue& value = slot.Parameters[static_cast<std::size_t>(found - definition.Parameters.begin())];
+        if ((found->Type == AbilityParameterType::Number) == parameter.Text.has_value())
+            problem(parameter.Key, found->Type == AbilityParameterType::Number ? "is a number, not text"
+                                                                               : "is text, not a number");
+        else if (parameter.Text)
+            value.Text = *parameter.Text;
+        else
+            value.Number = parameter.Value;
+    }
+    for (std::size_t i = 0; i < definition.Parameters.size(); ++i)
+    {
+        AbilityParameterValue& value = slot.Parameters[i];
+        if (definition.Parameters[i].Type != AbilityParameterType::Tag || value.Text.empty())
+            continue;
+        value.Tag = tags.FindTag(value.Text);
+        if (!value.Tag.IsValid())
+            problem(definition.Parameters[i].Key, std::format("names no gameplay tag '{}'", value.Text));
+    }
 }
 
 void AbilityGrantEntries::Refresh(const AbilityRegistry& abilities, const InputActionRegistry* actions,
@@ -179,19 +220,7 @@ void AbilityGrantEntries::Refresh(const AbilityRegistry& abilities, const InputA
         const AbilityDefinition* definition = abilities.Get(slot.Entry.Ability);
         slot.Parameters.clear();
         if (definition != nullptr)
-        {
-            for (const AbilityParameterDecl& declared : definition->Parameters)
-                slot.Parameters.push_back(declared.Default);
-            for (const AbilityGrantParameter& parameter : slot.Entry.Parameters)
-            {
-                const auto found = std::ranges::find(definition->Parameters, parameter.Key, &AbilityParameterDecl::Key);
-                if (found != definition->Parameters.end())
-                    slot.Parameters[static_cast<std::size_t>(found - definition->Parameters.begin())] = parameter.Value;
-                else
-                    problems.push_back(std::format("grant '{}' of '{}': no parameter '{}'", slot.Entry.Key,
-                                                   abilities.GetName(slot.Entry.Ability), parameter.Key));
-            }
-        }
+            ResolveParameters(slot, *definition, abilities, tags, problems);
         static const std::optional<AbilityBindingDecl> kNone;
         const AbilityBindingDecl merged = EffectiveAbilityBinding(
             slot.Entry.Override, definition != nullptr ? definition->InputDefault : kNone);
