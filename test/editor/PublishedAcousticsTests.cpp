@@ -7,13 +7,12 @@
 #include <assets/cook/CookDiagnostic.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <physics/components/Collider.h>
 #include <spatial/acoustic/AcousticQuery.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
-#include <world/identity/PersistentIdComponent.h>
 #include <world/registry/Registry.h>
 #include <world/transform/TransformComponents.h>
-#include <zone/WorldConnectionComponents.h>
 
 #include <gtest/gtest.h>
 
@@ -35,15 +34,16 @@ protected:
     // The state once whatever `Show` asked for has been read.
     PublishedAcousticsState ShowAndRead(const std::optional<CookSession::Publication>& published, std::uint64_t serial = 1)
     {
-        Acoustics.Show(published, serial, Level);
+        Acoustics.Show(published, serial, Level, Links);
         Tasks.PumpWork();
         Tasks.DrainCompletions();
-        Acoustics.Show(published, serial, Level);
+        Acoustics.Show(published, serial, Level, Links);
         return Acoustics.State();
     }
 
     LoggingProvider Logging;
     EditorDocument Level{ Logging };
+    std::vector<AcousticLink> Links;
     AsyncTaskQueue Tasks{ 0 };
     PublishedAcoustics Acoustics{ Tasks };
 };
@@ -51,7 +51,7 @@ protected:
 
 TEST_F(PublishedAcousticsTest, AreReadOffTheOwnerThreadAndThenDrawn)
 {
-    Acoustics.Show(Published(), 1, Level);
+    Acoustics.Show(Published(), 1, Level, {});
     EXPECT_EQ(Acoustics.State(), PublishedAcousticsState::Loading);
     EXPECT_EQ(Acoustics.Shown(), nullptr);
     EXPECT_EQ(ShowAndRead(Published()), PublishedAcousticsState::Current);
@@ -124,14 +124,14 @@ TEST_F(PublishedAcousticsTest, AreAskedWithTheMaterialsTheLevelsContentDeclares)
 
 TEST_F(PublishedAcousticsTest, AReadThatOutlivesWhatAskedForItIsDropped)
 {
-    Acoustics.Show(Published(), 1, Level);
+    Acoustics.Show(Published(), 1, Level, {});
     Tasks.PumpWork();
     Acoustics.Hide();
     Tasks.DrainCompletions();
     EXPECT_EQ(Acoustics.Shown(), nullptr);
     {
         PublishedAcoustics gone(Tasks);
-        gone.Show(Published(), 1, Level);
+        gone.Show(Published(), 1, Level, {});
         Tasks.PumpWork();
     }
     Tasks.DrainCompletions();
@@ -171,30 +171,26 @@ TEST_F(PublishedAcousticsTest, VolumesAreAskedAsTheLevelHasThemNowWithoutAnother
     EXPECT_EQ(Acoustics.WorldToAsk()->GetResource<AcousticZones>().Volumes.RoomAt(cave), nullptr);
 }
 
-TEST_F(PublishedAcousticsTest, AWorldLinkBetweenTwoPlacesOfTheLevelIsAskedAsItStandsNow)
+TEST_F(PublishedAcousticsTest, TheWorldLinksGivenAreAskedAndNoLongerWhenTheyAreNot)
 {
-    ShowAndRead(Published());
-    World& world = Level.GetScene().GetRegistry().Components;
-    const auto addEnd = [&](const Vec3d& at) {
-        const EntityId entity = Level.GetScene().CreateEntity(at);
-        world.AddComponent<LinkAperture>(entity, { .HalfExtents = Vec2d(0.2f, 0.2f) });
-        return world.TryGet<PersistentIdComponent>(entity)->Id;
-    };
     // Both look along -Z in the one room the published acoustics have, two metres a side.
-    WorldLink link;
-    link.EndpointA.Target = addEnd({ 0.5f, 1.0f, 1.5f });
-    link.EndpointB.Target = addEnd({ 1.5f, 1.0f, 1.5f });
-    const EntityId placed = Level.GetScene().CreateEntity(Vec3d::Zero());
-    world.AddComponent<WorldLink>(placed, link);
+    const ApertureFrame here{ .Origin = { 0.5f, 1.0f, 1.5f }, .HalfExtents = { 0.2f, 0.2f } };
+    ApertureFrame there = here;
+    there.Origin.X = 1.5f;
+    const AcousticLink link{ .ZoneA = PublishedAcoustics::kOpenLevel,
+                             .ZoneB = PublishedAcoustics::kOpenLevel,
+                             .FrameA = here,
+                             .FrameB = there };
     const auto passesLinks = [&] {
         ShowAndRead(Published());
         AcousticQuery query;
         query.StandAt(Acoustics.WorldToAsk()->GetResource<AcousticZones>(), { 0.5f, 1.0f, 0.5f });
         return query.Walked().PassesLinks();
     };
+    Links = { link };
     EXPECT_TRUE(passesLinks());
-    world.TryGet<WorldLink>(placed)->EndpointB = {};
-    EXPECT_FALSE(passesLinks()) << "a link with one end joins nothing";
+    Links.clear();
+    EXPECT_FALSE(passesLinks());
 }
 
 TEST_F(PublishedAcousticsTest, ABrushVolumeIsAskedAsTheBoxItCooksTo)

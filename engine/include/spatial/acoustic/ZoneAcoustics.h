@@ -82,6 +82,7 @@ public:
     // Joins the zones that are here through these world links, and no longer through any others. To be called again
     // after a Put. A link that is joined and stays costs nothing more.
     void JoinLinks(std::span<const AcousticLink> links);
+    [[nodiscard]] bool HasLinks() const { return !Links.empty(); }
 
     // Has `blocker`, standing `along` metres past the plane of `way`, one of the zone's own, take `loss` from
     // sound through it both ways. No loss clears it.
@@ -103,7 +104,7 @@ private:
     };
 
     [[nodiscard]] static std::uint64_t NextVersion();
-    void Part(const JoinedLink& joined);
+    void Unjoin(const JoinedLink& joined);
     // False when one of its zones is not here.
     bool Join(const AcousticLink& link);
     // Of the way out of the node through that rectangle.

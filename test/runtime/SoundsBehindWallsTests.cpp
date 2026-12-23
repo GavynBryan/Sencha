@@ -156,9 +156,16 @@ TEST_F(SoundsBehindWalls, ThroughAWorldLinkAFarSoundIsAsNearAsItLooks)
     const Vec3d atOneEnd(0.5f, 1.6f, 3.0f);
     const Vec3d sound(kLong - 5.0f, 1.6f, 3.0f);
     Scene.Frame(atOneEnd);
+    EXPECT_TRUE(Scene.Sounds.WouldBeOutOfReach(Scene.Entities, Hums, { .Point = sound }));
+    AcousticZones& zones = Scene.Entities.GetResource<AcousticZones>();
+    zones.JoinLinks({ &link, 1 });
+    Scene.Frame(atOneEnd);
+    EXPECT_FALSE(Scene.Sounds.WouldBeOutOfReach(Scene.Entities, Hums, { .Point = sound })) << "with nothing playing";
+    zones.JoinLinks({});
+    Scene.Frame(atOneEnd);
     const VoiceId voice = Hum(sound);
     EXPECT_FALSE(Scene.Sounds.IsInReach(voice)) << "nobody linked them yet";
-    Scene.Entities.GetResource<AcousticZones>().JoinLinks({ &link, 1 });
+    zones.JoinLinks({ &link, 1 });
     Scene.Frame(atOneEnd);
     ASSERT_TRUE(Scene.Sounds.IsInReach(voice));
     EXPECT_GT(LowPassOf(voice), 19000.0f);

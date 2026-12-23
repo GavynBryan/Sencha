@@ -74,7 +74,7 @@ void AcousticZones::JoinLinks(std::span<const AcousticLink> links)
     const auto isGone = [links](const JoinedLink& joined)
     { return std::ranges::find(links, joined.Link) == links.end(); };
     for (const JoinedLink& joined : Links | std::views::filter(isGone))
-        Part(joined);
+        Unjoin(joined);
     bool hasChanged = std::erase_if(Links, isGone) > 0;
     for (const AcousticLink& link : links)
         if (std::ranges::find(Links, link, &JoinedLink::Link) == Links.end())
@@ -83,7 +83,7 @@ void AcousticZones::JoinLinks(std::span<const AcousticLink> links)
         Current = NextVersion();
 }
 
-void AcousticZones::Part(const JoinedLink& joined)
+void AcousticZones::Unjoin(const JoinedLink& joined)
 {
     const auto isOfLink = [&joined](const AcousticWay& way)
     { return way.Opening >= joined.First && way.Opening < joined.End; };

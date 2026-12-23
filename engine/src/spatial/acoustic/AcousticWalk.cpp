@@ -7,6 +7,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <utility>
 
 namespace
@@ -23,6 +24,8 @@ constexpr float kMetresPerDecibel = 1.0f;
 constexpr float kFullTurn = 0.5f;
 // Metres past an opening's plane where something counted before it is standing in it.
 constexpr float kInOpening = 1.0f;
+// The same for a world link, which has no depth: enough for what is about to be carried through it.
+constexpr float kInLink = 0.1f;
 constexpr float kNoDistance = 1.0e-4f;
 constexpr std::uint32_t kNoOpening = UINT32_MAX;
 
@@ -39,20 +42,39 @@ AcousticLoss TurnLoss(float turn, float area)
     return { kLossPerTurn.Decibels * turn + squeezed, kLossPerTurn.HighDecibels * turn + squeezed };
 }
 
-bool StandsPast(const ApertureFrame& frame, const Vec3d& position, float side)
+// Metres the way has been passed by: by who comes to it, or by who it leads to when they are still before it.
+struct PassedBy
 {
-    const float past = ApertureSignedDistance(frame, position) * side;
-    return past > 0.0f && past < kInOpening && InsideApertureRectangle(frame, ApertureCoordinates(frame, position));
+    float From = 0.0f;
+    float To = 0.0f;
+};
+
+PassedBy PassedByOf(const ApertureFrame& frame, const Vec3d& from, const Vec3d& to)
+{
+    return { .From = ApertureSignedDistance(frame, from), .To = -ApertureSignedDistance(frame, to) };
+}
+
+bool StandsIn(const AcousticWay& way, const Vec3d& position, float passedBy)
+{
+    return passedBy > 0.0f && passedBy < (way.Mapping ? kInLink : kInOpening)
+        && InsideApertureRectangle(way.Frame, ApertureCoordinates(way.Frame, position));
 }
 
 // Where the shortest way from one position to the other touches the aperture's plane, held to its
 // rectangle. Both may be on one side of it. Who stands in it already is not sent back to the plane.
-Vec3d CrossingBetween(const ApertureFrame& frame, const Vec3d& from, const Vec3d& to)
+// A link is only open at its front, so from behind it the way leads round its edge.
+Vec3d CrossingBetween(const AcousticWay& way, const Vec3d& from, const Vec3d& to)
 {
-    if (StandsPast(frame, from, 1.0f))
+    const ApertureFrame& frame = way.Frame;
+    const PassedBy passedBy = PassedByOf(frame, from, to);
+    if (StandsIn(way, from, passedBy.From))
         return from;
-    if (StandsPast(frame, to, -1.0f))
+    if (StandsIn(way, to, passedBy.To))
         return to;
+    if (way.Mapping && passedBy.From > 0.0f)
+        return NearestPointOnApertureEdge(frame, from);
+    if (way.Mapping && passedBy.To > 0.0f)
+        return NearestPointOnApertureEdge(frame, to);
     const float before = std::abs(ApertureSignedDistance(frame, from));
     const float after = std::abs(ApertureSignedDistance(frame, to));
     const float along = before + after > kNoDistance ? before / (before + after) : 0.5f;
@@ -64,6 +86,21 @@ Vec3d HeadingOr(const Vec3d& from, const Vec3d& to, const Vec3d& otherwise)
     const Vec3d between = to - from;
     const float metres = between.Magnitude();
     return metres > kNoDistance ? between / metres : otherwise;
+}
+
+// 1 - cos of the angle between coming in and going on. Between two who are both behind a link it is not one turn
+// but two, back into its front and back out of the other end's.
+float TurnAt(const AcousticWay& way, const Vec3d& from, const Vec3d& to, const Vec3d& heading, const Vec3d& onward)
+{
+    const PassedBy passedBy = PassedByOf(way.Frame, from, to);
+    if (way.Mapping && passedBy.From > kInLink && passedBy.To > kInLink)
+        return 2.0f - heading.Dot(way.Frame.Normal) - way.Frame.Normal.Dot(onward);
+    return std::max(0.0f, 1.0f - heading.Dot(onward));
+}
+
+std::optional<Vec3d> LinkExitNormalOf(const AcousticWay& way)
+{
+    return way.Mapping ? std::optional(way.Mapping->Rotation.RotateVector(way.Frame.Normal)) : std::nullopt;
 }
 } // namespace
 
@@ -321,14 +358,14 @@ AcousticWalk::Passage AcousticWalk::PassThrough(const AcousticWay& way, const Pa
     // All as seen from before the way, up to the last step.
     const Vec3d end = SeenFromBefore(way, toward);
     Passage passed;
-    passed.Position = CrossingBetween(way.Frame, start.Position, end);
+    passed.Position = CrossingBetween(way, start.Position, end);
     passed.Heading = HeadingOr(start.Position, passed.Position, start.Heading);
     passed.Metres = start.Metres + Vec3d::Distance(start.Position, passed.Position);
     const Vec3d onward = HeadingOr(passed.Position, end, passed.Heading);
     float whole = std::min(passed.Metres / kFullTurn, 1.0f);
     if (next == Next::End)
         whole *= std::min(Vec3d::Distance(passed.Position, end) / kFullTurn, 1.0f);
-    const float turn = whole * std::max(0.0f, 1.0f - passed.Heading.Dot(onward));
+    const float turn = whole * TurnAt(way, start.Position, end, passed.Heading, onward);
     passed.Loss = start.Loss + TurnLoss(turn, way.Area) + way.BlockedLoss;
     if (way.Mapping)
     {
@@ -373,7 +410,8 @@ AcousticRoute AcousticWalk::Trace(std::uint32_t lastLeg, const Vec3d& position)
             ends ? position : NearestPointInAperture(Legs[Chain[i + 1]].Way->Frame, SeenFromBeyond(way, at.Position));
         const Passage passed = PassThrough(way, at, toward, ends ? Next::End : Next::Opening);
         Turns.push_back({ .Position = SeenFromBefore(way, passed.Position),
-                          .Leaves = passed.Position,
+                          .ContinuesFrom = passed.Position,
+                          .LinkExitNormal = LinkExitNormalOf(way),
                           .Loss = passed.Loss - at.Loss,
                           .Area = way.Area,
                           .Rectangle = way.Rectangle });

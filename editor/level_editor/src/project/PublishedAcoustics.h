@@ -7,10 +7,13 @@
 #include <math/Vec.h>
 #include <render/EditorLineSegment.h>
 #include <spatial/acoustic/AcousticMaterials.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
+#include <zone/ZoneId.h>
 
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -38,9 +41,13 @@ public:
     PublishedAcoustics(const PublishedAcoustics&) = delete;
     PublishedAcoustics& operator=(const PublishedAcoustics&) = delete;
 
-    // Once a frame while they are drawn or asked: `published` and `serial` as CookSession gives them for `level`.
+    // What the open level is called among the zones that are asked.
+    static constexpr ZoneId kOpenLevel{ 1 };
+
+    // Once a frame while they are drawn or asked: `published` and `serial` as CookSession gives them for `level`, and
+    // the world links within it.
     void Show(const std::optional<CookSession::Publication>& published, std::uint64_t serial,
-              const EditorDocument& level);
+              const EditorDocument& level, std::span<const AcousticLink> links);
     void Hide();
 
     [[nodiscard]] PublishedAcousticsState State() const;

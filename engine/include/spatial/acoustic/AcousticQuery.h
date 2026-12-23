@@ -44,11 +44,11 @@ struct AcousticMix
     Vec3d Toward = Vec3d::Zero();
 };
 
-// How far off the sound seems to be. Less than the straight line's own metres only through a world link.
-[[nodiscard]] inline float MetresOfNearest(std::span<const AcousticArrival> arrivals)
+// The route that says how far off the sound seems to be. Shorter than the straight line only through a world link.
+[[nodiscard]] inline const AcousticRoute& NearestRoute(std::span<const AcousticArrival> arrivals)
 {
-    return std::ranges::min(arrivals, {}, [](const AcousticArrival& arrival) { return arrival.Route.Metres; })
-        .Route.Metres;
+    return std::ranges::min_element(arrivals, {}, [](const AcousticArrival& arrival) { return arrival.Route.Metres; })
+        ->Route;
 }
 
 // `gainAt(metres)` is how loud the sound is that far off with nothing in the way, and what is in the
@@ -70,7 +70,7 @@ template <typename GainAt>
     }
     if (energy <= 0.0f)
         return {};
-    const float clear = gainAt(MetresOfNearest(arrivals));
+    const float clear = gainAt(NearestRoute(arrivals).Metres);
     return { .Gain = std::min(std::sqrt(energy), clear),
              .HighGain = std::min(std::sqrt(highs), clear),
              .Toward = toward / energy };

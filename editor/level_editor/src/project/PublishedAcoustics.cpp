@@ -2,7 +2,6 @@
 
 #include "document/DocumentCookPaths.h"
 #include "document/EditorDocument.h"
-#include "document/PlacedAcousticLinks.h"
 #include "document/PlacedAcousticVolumes.h"
 #include "overlay/AcousticLines.h"
 
@@ -39,9 +38,6 @@ void PublishedAcoustics::Hide()
 
 namespace
 {
-// What the open level is called among the zones that are asked.
-constexpr ZoneId kOpenLevel{ 1 };
-
 std::shared_ptr<World> ToAsk(ZoneId zone, AcousticZoneFile file, GameplayTagRegistry tags, AcousticMaterials materials)
 {
     auto world = std::make_shared<World>();
@@ -87,7 +83,7 @@ PublishedAcoustics::Content PublishedAcoustics::Read(const CookSession::Publicat
 }
 
 void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& published, std::uint64_t serial,
-                              const EditorDocument& level)
+                              const EditorDocument& level, std::span<const AcousticLink> links)
 {
     Source source{ .Published = published, .Serial = serial, .Document = level.Instance() };
     if (From != source)
@@ -113,7 +109,7 @@ void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& pub
     AcousticZones& zones = Loaded->Asked->GetResource<AcousticZones>();
     zones.Volumes.Clear();
     AddPlacedVolumes(level, zones.Volumes);
-    zones.JoinLinks(LinksWithin(level, kOpenLevel));
+    zones.JoinLinks(links);
 }
 
 PublishedAcousticsState PublishedAcoustics::State() const

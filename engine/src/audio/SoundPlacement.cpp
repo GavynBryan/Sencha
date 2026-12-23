@@ -28,7 +28,7 @@ SoundObstruction ObstructionOf(std::span<const AcousticArrival> arrivals, const 
                                const DistanceFalloff& falloff)
 {
     const AcousticRoute& straight = arrivals.front().Route;
-    const float nearest = MetresOfNearest(arrivals);
+    const float nearest = NearestRoute(arrivals).Metres;
     const float clear = ClearGainAt(falloff, nearest);
     if (clear <= 0.0f)
         return {};

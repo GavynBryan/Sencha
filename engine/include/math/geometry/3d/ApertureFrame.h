@@ -152,6 +152,18 @@ enum class ApertureSide : std::uint8_t
     return AperturePoint(frame, { std::clamp(coordinates.X, -frame.HalfExtents.X, frame.HalfExtents.X),
                                   std::clamp(coordinates.Y, -frame.HalfExtents.Y, frame.HalfExtents.Y) });
 }
+// The point of the rectangle's edge nearest `point`.
+[[nodiscard]] inline Vec3d NearestPointOnApertureEdge(const ApertureFrame& frame, const Vec3d& point)
+{
+    Vec2d edge = ApertureCoordinates(frame, NearestPointInAperture(frame, point));
+    const float beside = frame.HalfExtents.X - std::abs(edge.X);
+    const float above = frame.HalfExtents.Y - std::abs(edge.Y);
+    if (beside < above)
+        edge.X = std::copysign(frame.HalfExtents.X, edge.X);
+    else
+        edge.Y = std::copysign(frame.HalfExtents.Y, edge.Y);
+    return AperturePoint(frame, edge);
+}
 // The same rectangle with its other side in front, turned about Up.
 [[nodiscard]] inline ApertureFrame ApertureFromBehind(ApertureFrame frame)
 {

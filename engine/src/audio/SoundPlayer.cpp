@@ -133,7 +133,7 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
 
     playing.Gain = take.Gain * start.Gain;
     playing.Pitch = take.Pitch;
-    if (playing.Falloff)
+    if (ZonesOf(world).HasLinks() || CanBeMuffled(playing))
         StandAtListener(world);
     if (CanBeMuffled(playing))
         AskWhatIsInTheWay(playing, AcousticMaterialsOf(world));
@@ -234,7 +234,9 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
             FollowDefinition(*definition, playing);
         FollowTarget(world, playing);
     }
-    if (std::ranges::any_of(Playing, [](const PlayingSound& playing) { return playing.Falloff.has_value(); }))
+    // A link can bring near what is far off, and only a walk tells.
+    if (ZonesOf(world).HasLinks()
+        || std::ranges::any_of(Playing, [this](const PlayingSound& playing) { return CanBeMuffled(playing); }))
         StandAtListener(world);
     AskAboutAll(AcousticMaterialsOf(world));
     if (Listener && Service.HasRoom())

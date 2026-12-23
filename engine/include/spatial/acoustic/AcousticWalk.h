@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -32,7 +33,8 @@ struct AcousticRoute
 struct AcousticTurn
 {
     Vec3d Position;
-    Vec3d Leaves;  // where it goes on from: Position, or at a world link the other end of it
+    Vec3d ContinuesFrom;  // Position, but at a world link where it comes out of the other end
+    std::optional<Vec3d> LinkExitNormal;  // at a world link, the way its other end faces
     AcousticLoss Loss;
     float Area = 0.0f;  // square metres open there
     std::uint32_t Rectangle = 0;  // the AcousticWay's

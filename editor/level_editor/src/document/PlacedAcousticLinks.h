@@ -4,8 +4,8 @@
 
 #include <vector>
 
-class EditorDocument;
+class WorldDocument;
 
-// Every world link the level holds that joins two of its own apertures, as the game would join them, with the level
-// called `zone`.
-[[nodiscard]] std::vector<AcousticLink> LinksWithin(const EditorDocument& level, ZoneId zone);
+// The world links that join two apertures of the focused level, as the game would join them, with the level called
+// `zone`. Those the world's validation has an error for are left out.
+[[nodiscard]] std::vector<AcousticLink> LinksWithinFocus(const WorldDocument& world, ZoneId zone);

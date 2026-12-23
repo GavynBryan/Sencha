@@ -96,9 +96,9 @@ private:
         {
             byTurns = byTurns + turn.Loss;
             Line(from, turn.Position, EditorTheme::AcousticOpen);
-            from = turn.Leaves;
-            if (turn.Leaves != turn.Position)
-                Label(turn.Leaves, EditorTheme::AcousticOpen, "comes through a world link");
+            from = turn.ContinuesFrom;
+            if (turn.LinkExitNormal)
+                Label(turn.ContinuesFrom, EditorTheme::AcousticOpen, "comes through a world link");
             if (turn.Loss.Decibels >= kWorthSaying)
                 Label(turn.Position, EditorTheme::AcousticOpen,
                       std::format("turns in {:.1f} m\xC2\xB2: \xE2\x88\x92{:.0f} dB", turn.Area, turn.Loss.Decibels));
@@ -113,8 +113,9 @@ private:
 
     [[nodiscard]] std::string Summary(std::span<const AcousticArrival> arrivals) const
     {
-        const float metres = MetresOfNearest(arrivals);
-        const bool isNearerByLink = metres < arrivals.front().Route.Metres;
+        const AcousticRoute& nearest = NearestRoute(arrivals);
+        const float metres = nearest.Metres;
+        const bool isNearerByLink = nearest.PassesLink;
         if (!isNearerByLink && arrivals.front().Route.Loss == AcousticLoss{})
             return std::format("Heard clearly, {:.1f} m", metres);
         const AcousticMix mix = MixArrivals(arrivals, Here, FallingOff);

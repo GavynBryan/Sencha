@@ -81,10 +81,10 @@ float AcousticQuery::EdgeDecibelsByLink(const AcousticRoute& route, const Vec3d&
     Vec3d from = Walk.Position();
     for (const AcousticTurn& turn : Walk.TurnsOf(route))
     {
-        if (turn.Leaves == turn.Position)
+        if (!turn.LinkExitNormal)
             continue;
         decibels += volumes.DecibelsBetween(from, MovedToward(turn.Position, from));
-        from = MovedToward(turn.Leaves, other);
+        from = turn.ContinuesFrom + *turn.LinkExitNormal * kAgainstSurface;
     }
     return decibels + volumes.DecibelsBetween(from, other);
 }

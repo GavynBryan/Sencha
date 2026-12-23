@@ -103,9 +103,11 @@ active to `AcousticZones::JoinLinks` before each frame. Nothing is authored for 
   `MixArrivals` measures against the nearest arrival.
 - Sound passes a link both ways, also one that carries travellers one way only. Else what an ear hears of a mouth would
   not be what a mouth is heard by an ear.
-- A link is as open as the air in front of both its apertures. An aperture set flat on a wall lets sound in from its
-  front only.
-- A listener that a link carries hears the place it comes out in at once (`SoundPlayer`), not a tenth of a second later.
+- A link is as open as the air in front of both its apertures, and at its front only. Behind one that stands free, on a
+  screen or a pillar, sound comes round its edge: about 8 dB quieter, and duller. The way round is not looked for past
+  the edge, so behind a screen much wider than the aperture it is heard a little too well.
+- A listener or a sound that moves over 3 m in a frame, as through most links, is heard as it is there at once
+  (`SoundPlayer`), not a tenth of a second later. Every sound in reach is then asked about in that one frame.
 - A `SoundBlocker` right against an aperture muffles nothing of what comes through the link. One in a doorway on the way
   to it does (`docs/deferred.md`, "A door in front of a world link").
 
@@ -126,7 +128,7 @@ shown as sounds heard from that place:
 It asks what the level's last cook published, as **Acoustics** draws it, and warns the same way when that is
 out of date. Acoustic volumes are as they stand in the open level now. It takes every sound to be half as loud at each doubling of its distance from 1 m, and each surface to
 stop what the project's materials said when the level was opened. World links are as they stand in the open level now;
-a world's own links, which its world scene holds, are not known. It takes every doorway to be clear, whatever door
+one that leads to another zone, or that validation has an error for, is not known. It takes every doorway to be clear, whatever door
 stands in it. In a world it knows the open zone only. It says so for a listener or a sound outside that zone's bounds,
 but one in a zone that overlaps them is shown as if the open zone were all there is.
 
@@ -168,7 +170,7 @@ What it costs, timed by hand on one machine with these files at `-O2`:
 | Walking again, a grid of 8,100 nodes, stopped at 1,024 | 3 ms |
 | Joining at a doorway | 0.1 ms |
 | Joining at a dock 16 m square, or at one 300 m by 40 m | 2 ms |
-| Joining a world link the size of a doorway: once, and again when it moves or a zone of its comes back | 0.25 ms |
+| Joining a world link the size of a doorway: once, and again when a zone of its comes back | 0.25 ms |
 | Finding that none of 64 links has changed, each frame | 0.015 ms |
 | Walking again, nine furnished rooms with 4 links, or with 64 | 0.03 ms, 2 ms |
 

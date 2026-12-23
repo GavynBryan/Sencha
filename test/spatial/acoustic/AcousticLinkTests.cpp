@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <span>
@@ -100,6 +101,24 @@ protected:
                           { .Shape = CollisionShape::MakeBox(halfExtents), .IsTrigger = true }, place);
     }
 
+    // Each end on a thin screen in the middle of its room, with air behind.
+    void HangOnScreens()
+    {
+        Level level = OneRoom();
+        level.AddSolid({ 3.0f, 0.0f, 2.3f }, { 3.2f, kHeight, 3.7f });
+        Zones.Put(kHere, Loaded(level), {});
+        level.Move(kAway);
+        Zones.Put(kFarOff, Loaded(level), {});
+        Link.FrameA = Aperture({ 3.0f, 1.05f, 3.0f }, { -1.0f, 0.0f, 0.0f });
+        Link.FrameB = Aperture(kAway + Vec3d(3.2f, 1.05f, 3.0f), { 1.0f, 0.0f, 0.0f });
+        Zones.JoinLinks({ &Link, 1 });
+    }
+
+    static constexpr Vec3d InFrontHere{ 1.5f, kEar, 3.0f };
+    static constexpr Vec3d BehindHere{ 3.6f, kEar, 3.1f };
+    static constexpr Vec3d InFrontThere = kAway + Vec3d(4.7f, kEar, 3.0f);
+    static constexpr Vec3d BehindThere = kAway + Vec3d(2.6f, kEar, 3.0f);
+
     AcousticZones Zones;
     AcousticQuery Query;
     AcousticLink Link{ .ZoneA = kHere,
@@ -185,6 +204,53 @@ TEST_F(AcousticLinkTest, WalkingThroughItNeverJumps)
         EXPECT_NEAR(now, before, 1.0f) << walked << " m along";
         before = now;
     }
+}
+
+TEST_F(AcousticLinkTest, FromBehindOneItIsHeardOnlyRoundItsEdge)
+{
+    HangOnScreens();
+    const std::optional<AcousticRoute> before = ByLink(Between(InFrontHere, InFrontThere));
+    ASSERT_TRUE(before);
+    EXPECT_NEAR(before->Loss.Decibels, 0.0f, 0.01f);
+
+    const std::optional<AcousticRoute> behind = ByLink(Between(BehindHere, InFrontThere));
+    ASSERT_TRUE(behind);
+    EXPECT_GT(behind->Loss.Decibels, 5.0f);
+    EXPECT_GT(behind->Loss.HighDecibels, 12.0f);
+    EXPECT_NEAR(std::abs(behind->FirstPoint.Z - Link.FrameA.Origin.Z), Link.FrameA.HalfExtents.X, 0.01f);
+
+    const std::optional<AcousticRoute> back = ByLink(Between(InFrontThere, BehindHere));
+    ASSERT_TRUE(back);
+    EXPECT_NEAR(back->Loss.Decibels, behind->Loss.Decibels, 0.5f) << "alike from either end";
+
+    const std::optional<AcousticRoute> bothBehind = ByLink(Between(BehindHere, BehindThere));
+    ASSERT_TRUE(bothBehind);
+    EXPECT_GT(bothBehind->Loss.Decibels, behind->Loss.Decibels + 5.0f) << "it turns back at both ends";
+}
+
+TEST_F(AcousticLinkTest, WalkingRoundBehindOneNeverJumps)
+{
+    HangOnScreens();
+    const Vec3d middle = Link.FrameA.Origin;
+    constexpr float kRound = 1.6f;
+    const auto at = [&](float angle)
+    { return Vec3d(middle.X - kRound * std::cos(angle), kEar, middle.Z + kRound * std::sin(angle)); };
+    float before = Loudness(at(0.0f), InFrontThere);
+    const float inFront = before;
+    for (float angle = 0.05f; angle < std::numbers::pi_v<float>; angle += 0.05f)
+    {
+        const float now = Loudness(at(angle), InFrontThere);
+        EXPECT_NEAR(now, before, 1.0f) << angle << " round";
+        before = now;
+    }
+    EXPECT_LT(before, inFront - 5.0f);
+}
+
+TEST_F(AcousticLinkTest, AHairPastOneIsStillStandingInIt)
+{
+    HangOnScreens();
+    const float at = Loudness({ Link.FrameA.Origin.X - 0.01f, kEar, 3.0f }, InFrontThere);
+    EXPECT_NEAR(Loudness({ Link.FrameA.Origin.X + 0.05f, kEar, 3.0f }, InFrontThere), at, 0.5f);
 }
 
 TEST_F(AcousticLinkTest, BesideOneAFarSoundInPlainViewIsHeardFromIt)
