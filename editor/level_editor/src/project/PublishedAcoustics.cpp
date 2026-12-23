@@ -1,0 +1,100 @@
+#include "PublishedAcoustics.h"
+
+#include "document/DocumentCookPaths.h"
+#include "document/EditorDocument.h"
+#include "overlay/AcousticLines.h"
+
+#include <core/io/FileBytes.h>
+#include <spatial/acoustic/AcousticZoneFile.h>
+#include <world/scene/SmapFormat.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <utility>
+
+PublishedAcoustics::PublishedAcoustics(AsyncTaskQueue& tasks)
+    : Tasks(tasks)
+{
+}
+
+PublishedAcoustics::~PublishedAcoustics()
+{
+    Hide();
+}
+
+void PublishedAcoustics::Hide()
+{
+    if (Task.IsValid())
+        Tasks.Cancel(Task);
+    Task = {};
+    From.reset();
+    Loaded = std::make_shared<Content>();
+}
+
+PublishedAcoustics::Content PublishedAcoustics::Read(const CookSession::Publication& published)
+{
+    std::vector<std::byte> bytes;
+    SmapContents scene;
+    if (!ReadFileBytes(published.Scene, bytes) || !ReadSmapMetadata(bytes, scene))
+        return { .State = PublishedAcousticsState::Unreadable, .Drawn = nullptr, .Top = {} };
+    if (!scene.Sidecars.Acoustics)
+        return { .State = PublishedAcousticsState::NotCooked, .Drawn = nullptr, .Top = {} };
+    AcousticZoneFile file;
+    if (!ReadFileBytes(CookAssetFilePath(published.ContentRoot, scene.Sidecars.Acoustics->Path), bytes)
+        || !DecodeAcousticZoneFile(bytes, file))
+        return { .State = PublishedAcousticsState::Unreadable, .Drawn = nullptr, .Top = {} };
+
+    Aabb3d around = Aabb3d::Empty();
+    for (const AcousticNode& node : file.Zone.Nodes)
+        around.ExpandToInclude(node.Centre);
+    const Vec3d middle = file.Zone.Nodes.empty() ? Vec3d::Zero() : around.Center();
+    return { .State = published.ThisSession ? PublishedAcousticsState::Current : PublishedAcousticsState::Unverified,
+             .Drawn = std::make_shared<const std::vector<EditorLineSegment>>(AcousticLines(file.Zone)),
+             .Top = Vec3d(middle.X, file.Zone.Nodes.empty() ? 0.0f : around.Max.Y + 1.0f, middle.Z) };
+}
+
+void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& published, std::uint64_t serial,
+                              const EditorDocument& level)
+{
+    Source source{ .Published = published, .Serial = serial, .Document = level.Instance() };
+    if (From != source)
+    {
+        Hide();
+        From = std::move(source);
+        RevisionRead = level.Revision();
+        UnsavedWhenRead = level.IsDirty();
+        Loaded->State = published ? PublishedAcousticsState::Loading : PublishedAcousticsState::NotCooked;
+        if (published)
+            Task = Tasks.Submit<Content>([published = *published] { return Read(published); },
+                                         [into = std::weak_ptr(Loaded)](Content content) {
+                                             if (const std::shared_ptr<Content> loaded = into.lock())
+                                                 *loaded = std::move(content);
+                                         });
+    }
+    EditedSince = UnsavedWhenRead || level.IsDirty() || level.Revision() != RevisionRead;
+}
+
+PublishedAcousticsState PublishedAcoustics::State() const
+{
+    return Loaded->Drawn != nullptr && EditedSince ? PublishedAcousticsState::Edited : Loaded->State;
+}
+
+std::string PublishedAcousticsNote(PublishedAcousticsState state)
+{
+    switch (state)
+    {
+    case PublishedAcousticsState::NotCooked:
+        return "This level has no acoustics to show: cook it first";
+    case PublishedAcousticsState::Unreadable:
+        return "The level's acoustics cannot be read: cook it again";
+    case PublishedAcousticsState::Unverified:
+        return "Acoustics may be out of date: cook the level to be sure";
+    case PublishedAcousticsState::Edited:
+        return "Acoustics are out of date: the level was edited since its cook";
+    case PublishedAcousticsState::Hidden:
+    case PublishedAcousticsState::Loading:
+    case PublishedAcousticsState::Current:
+        break;
+    }
+    return {};
+}
