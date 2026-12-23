@@ -76,6 +76,11 @@ namespace
     }
 }
 
+bool StageCookedIndex(const CookedCacheIndex& index, const std::filesystem::path& file, CookArtifactTransaction& transaction)
+{
+    return transaction.Seed(file) && index.SaveToFile(transaction.Stage(file).generic_string());
+}
+
 bool StageDocumentIndex(const DocumentCookContext& ctx, std::string_view sourceRel,
                         std::uint64_t documentHash, bool runReferencedAssets,
                         PendingAssetImport pendingImports, const DocumentCookSnapshot& snapshot)
@@ -132,8 +137,7 @@ bool StageDocumentIndex(const DocumentCookContext& ctx, std::string_view sourceR
     }
     entry.Artifacts = catalog.Artifacts();
     Supersede(ctx, index, std::move(entry), snapshot.ContentRoots);
-    if (!transaction.Seed(paths.Index, &cookError)
-        || !index.SaveToFile(transaction.Stage(paths.Index).generic_string()))
+    if (!StageCookedIndex(index, paths.Index, transaction))
     {
         result.Error = "CookDocument: could not stage cooked cache index";
         return false;

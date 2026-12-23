@@ -341,6 +341,12 @@ cook could not work out, since nobody sees it.
 A decal material (`docs/renderer/decals.md`) is for a decal, or a mesh, that lies on a wall. A brush face painted with
 one has no wall behind it and is seen through, and the cook warns `brush.material.decal`.
 
+A picture pressed onto surfaces is an entity with a Decal component (Add Component in the inspector). It shows at once, in
+every view that draws brushes solid, on the brushes and placed meshes inside its box, and follows when it or they are
+moved, reshaped, hidden or deleted. Turn it so that its Z points out of the wall. What it lies on, and when it lies on
+nothing, is in `docs/renderer/decals.md`, "Placed decals". A decal that lies over more than three others at one place is a warning in
+the problem list: each layer is drawn again.
+
 ## Joints
 
 A joint is placed from the create list like a light, and stands where it holds: move it onto

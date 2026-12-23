@@ -43,7 +43,7 @@ void SensorOverlaps::Await(std::span<const SensorSeed> seeds)
     {
         if (std::ranges::find(AwaitedSeeds, seed) != AwaitedSeeds.end())
             continue;
-        if (AwaitedSeeds.size() + Seeded.size() >= Limit)
+        if (!HasRoomForASeed())
         {
             ++RefusedSeeds;
             continue;
@@ -57,6 +57,12 @@ void SensorOverlaps::Seed(SensorPair pair)
     const auto at = std::lower_bound(Seeded.begin(), Seeded.end(), pair);
     if (at == Seeded.end() || *at != pair)
         Seeded.insert(at, pair);
+}
+
+bool SensorOverlaps::JustEntered(SensorPair pair) const
+{
+    const auto first = std::ranges::lower_bound(Published, pair, {}, &SensorOccurrence::Pair);
+    return first != Published.end() && first->Pair == pair && first->Transition == SensorTransition::Enter;
 }
 
 bool SensorOverlaps::Commit(std::uint64_t tick)

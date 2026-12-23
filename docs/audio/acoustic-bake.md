@@ -59,10 +59,16 @@ takes 5 ms, nearly all of it the tree, and a worker does it.
    region may be looked past a little to each side, so a pillar does not divide a hall. A doorway is
    too narrow for that.
 5. **Leftovers.** A region under a cubic metre joins what it opens onto. A sealed one is no node.
-6. **Openings.** Each patch of border between two nodes is one opening. It is moved into the wall
+6. **Partings.** The level says where its doors are placed (`AcousticBakeInput::Partings`). One counts only when it
+   shuts what it stands in: along each of its four edges, at three quarters of the places in air, something solid or
+   the next leaf is within a smallest cell (`FindShutPartings`). It may reach into the wall, as under an arch. A door ajar, against a wall or in the middle of a room changes
+   nothing. Through one that counts the air does not join, and cells there are cut to the smallest. Two regions with
+   more of their border shut than open stay two.
+7. **Openings.** Each patch of border between two nodes is one opening. It is moved into the wall
    around it, and lines through it measure how much is open. The border can lie beside the doorway,
    aslant or round every side of a little air that came out of it; the wall still says where the
-   doorway is. Only air that joins the border counts, not what lies past a thin wall next to it.
+   doorway is. In a passage so long that the wall's faces are not near a parting, the opening is where the
+   parting stands. Only air that joins the border counts, not what lies past a thin wall next to it.
 
 The same input gives the same bytes, with workers or without.
 
@@ -75,17 +81,18 @@ this step existed keeps what was there too, until the step is added to it.
 
 - **What it reads** is the solid geometry the collision and navigation steps read, its materials'
   surfaces, and what the neighbouring zones collide with inside the space baked. Entities pass through
-  the cook and are not in it, so a door or anything else that moves is never a wall. A `StaticMesh`
-  with a collider is an entity too, and is not in it either.
+  the cook and are not in it, so a door or anything else that moves is never a wall. Of
+  a flat [SoundBlocker](doors-and-curtains.md) it reads where it is placed. A `StaticMesh` with a collider
+  is an entity too, and is not in it either.
 - **The space baked** is the box around the zone's solids and 8 m of air over it. Where there is
   nothing solid there are no acoustics.
 - **It bakes again** when any of that changes, a neighbour's wall within the box included, and
   otherwise keeps the file. Painting a wall with another material of the same surface changes nothing.
 - **It fails** past the node limit, and names the zone, the nodes it needs and the limit. It warns when
-  the smallest cell had to double and when gaps were left out, also when the file was kept.
+  the smallest cell had to double and when gaps or doors were left out, also when the file was kept.
 
-A world's own scene is baked like a zone, but nothing loads it, and the zones around it do not take its
-walls into account.
+A world's own scene is in no zone, so it is cooked without acoustics, and the zones around it do not take
+its walls into account.
 
 ## At run time
 
@@ -112,6 +119,7 @@ the level while it was not open. An edit to a neighbouring zone is not noticed.
 | --- | --- | --- |
 | Cells in a zone | 1,048,576 | The smallest cell doubles until they fit. `SmallestCell` says what was used. Narrow doorways may then be missed, and a place in a corner that no sample sees may be answered as solid: 1 of 20,000 in nine furnished rooms held to 2,000 cells. |
 | Nodes in a zone | 8,192 | The bake fails with `TooManyNodes`, and `NodeCount` says how many it needs. |
+| Doors that part the air | as many as the two limits above leave room for | When a limit is reached with them and not without, the zone is baked without them. `PartingsLeftOut` counts them, and the cook warns. Such a zone is baked twice at every cook. A door in an ordinary doorway still muffles. |
 | Gaps too narrow to measure | none | Under about 5 cm they may join nothing. `GapsLeftOut` counts those found and not measured. |
 
 The cells of 2 km of flat ground with three buildings come to 254,193, a quarter of the limit.
@@ -135,7 +143,8 @@ the level is wider than its rooms.
   eleven levels for this against the solids they are made of.
 - Give it solids that are closed. A wall with one face has air on both sides and no thickness. Where
   every surface around is seen from its back, as under ground that has no underside, it is solid.
-- Leave out bodies that open and close. A baked opening is what is there when they are open.
+- Leave out bodies that open and close, and give those that muffle sound as partings. A baked opening is what is
+  there when they are open.
 - The outside of a building is air too, wherever the zone's bounds hold it, and has nodes of its own.
 - Something solid that never moves, within about half a metre of a doorway, can move the opening to the
   gaps around it.

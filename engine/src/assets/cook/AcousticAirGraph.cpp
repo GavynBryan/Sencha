@@ -4,6 +4,7 @@
 #include <core/containers/UnionFind.h>
 #include <jobs/ForEachIndex.h>
 #include <math/PositionSpacing.h>
+#include <math/geometry/3d/EvenDirections.h>
 
 #include <algorithm>
 #include <array>
@@ -11,6 +12,7 @@
 #include <limits>
 #include <numeric>
 #include <optional>
+#include <ranges>
 
 namespace
 {
@@ -278,10 +280,24 @@ namespace
         }
     }
 
+    void PartJoins(AirGraph& graph, std::span<const ApertureFrame> partings)
+    {
+        for (AirJoin& join : graph.Joins)
+        {
+            const Vec3d& from = graph.Points[join.A].Position;
+            const Vec3d& to = graph.Points[join.B].Position;
+            const auto between = std::ranges::find_if(partings, [&](const ApertureFrame& parting)
+                { return CrossAperture(parting, from, to).has_value(); });
+            if (between != partings.end())
+                join.Parting = static_cast<std::uint32_t>(between - partings.begin());
+        }
+    }
+
     void IndexNeighbours(AirGraph& graph)
     {
+        const auto isOpen = [](const AirJoin& join) { return join.Parting == kNoParting; };
         graph.FirstNeighbour.assign(graph.Points.size() + 1, 0);
-        for (const AirJoin& join : graph.Joins)
+        for (const AirJoin& join : graph.Joins | std::views::filter(isOpen))
         {
             ++graph.FirstNeighbour[join.A + 1];
             ++graph.FirstNeighbour[join.B + 1];
@@ -289,8 +305,8 @@ namespace
         for (std::size_t i = 1; i < graph.FirstNeighbour.size(); ++i)
             graph.FirstNeighbour[i] += graph.FirstNeighbour[i - 1];
         std::vector<std::uint32_t> next(graph.FirstNeighbour.begin(), graph.FirstNeighbour.end() - 1);
-        graph.Neighbours.resize(graph.Joins.size() * 2);
-        for (const AirJoin& join : graph.Joins)
+        graph.Neighbours.resize(graph.FirstNeighbour.back());
+        for (const AirJoin& join : graph.Joins | std::views::filter(isOpen))
         {
             graph.Neighbours[next[join.A]++] = { join.B, join.Area };
             graph.Neighbours[next[join.B]++] = { join.A, join.Area };
@@ -298,10 +314,11 @@ namespace
     }
 }
 
-AirGraph BuildAirGraph(const DividedCells& cells, const TriangleBvh& geometry, JobSystem* jobs)
+AirGraph BuildAirGraph(const DividedCells& cells, const TriangleBvh& geometry,
+                       std::span<const ApertureFrame> partings, JobSystem* jobs)
 {
     const auto cellCount = static_cast<std::uint32_t>(cells.Cubes.size());
-    const std::vector<Vec3d> looks = BuildProbeRayTable(kLooks);
+    const std::vector<Vec3d> looks = EvenDirections(kLooks);
 
     std::vector<std::vector<AirPoint>> pointsOfCell(cellCount);
     ForEachIndex(jobs, cellCount, kCellsPerJob, [&](std::uint32_t cell)
@@ -321,6 +338,7 @@ AirGraph BuildAirGraph(const DividedCells& cells, const TriangleBvh& geometry, J
     for (const std::vector<AirJoin>& joins : joinsOfCell)
         graph.Joins.insert(graph.Joins.end(), joins.begin(), joins.end());
     std::ranges::sort(graph.Joins, {}, [](const AirJoin& join) { return std::pair(join.A, join.B); });
+    PartJoins(graph, partings);
     IndexNeighbours(graph);
     return graph;
 }

@@ -11,8 +11,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -106,6 +108,31 @@ protected:
         const auto way = std::ranges::find(ways, static_cast<std::uint32_t>(doorway), &AcousticWay::Opening);
         ASSERT_NE(way, ways.end());
         Zones.Block(kHouse, *way, {}, {});
+    }
+
+    // The level as two zones that meet at `x`, with a dock where they do.
+    void PutEitherSideOf(float x, const WalledRooms::Level& level, const Vec2d& halfDock)
+    {
+        const Aabb3d all = level.Bounds();
+        DockEndpoint dock;
+        dock.OwnerZone = kHouse;
+        dock.OtherZone = kShed;
+        dock.Frame = WalledRooms::DoorAcrossX({ x, 1.05f, 3.0f }, halfDock);
+        Put(kShed, WalledRooms::Bake(level, Aabb3d({ x, all.Min.Y, all.Min.Z }, all.Max)).Zone);
+        Zones.Put(kHouse,
+                  { .Zone = WalledRooms::Bake(level, Aabb3d(all.Min, { x, all.Max.Y, all.Max.Z })).Zone,
+                    .SurfaceTags = {}, .Ways = {}, .Joins = {} },
+                  std::span(&dock, 1));
+    }
+
+    float LeastLossBetween(const Vec3d& listener, const Vec3d& sound) const
+    {
+        AcousticQuery query;
+        query.StandAt(Zones, listener);
+        float least = std::numeric_limits<float>::max();
+        for (const AcousticArrival& heard : query.Ask(sound, {}))
+            least = std::min(least, heard.Route.Loss.Decibels);
+        return least;
     }
 
     World Entities;
@@ -381,24 +408,153 @@ TEST_F(SoundBlockerTest, ADoorInACookedDoorwayMufflesWhatIsPastIt)
     EXPECT_NEAR(heard[0].Route.Loss.Decibels, 25.0f, 2.0f);
 }
 
+TEST_F(SoundBlockerTest, WhoStandsInADoorwayHearsWhatIsPastItsDoorThroughTheDoor)
+{
+    using namespace WalledRooms;
+    constexpr float kThick = 1.0f;
+    const Vec3d past(kRoom + kThick + 4.0f, 1.0f, 5.0f);
+    Put(kHouse, Bake(TwoRooms(std::array{ kDoor }, kThick)).Zone);
+    for (const float into : { 0.05f, 0.5f, 0.95f })
+    {
+        const float x = kRoom + into * kThick;
+        const EntityId door = Stand({ x, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f });
+        Tick();
+        for (float away = 0.1f; away < 1.0f; away += 0.1f)
+        {
+            AcousticQuery query;
+            query.StandAt(Zones, { x - away, 1.6f, 3.0f });
+            for (const Vec3d& sound : { Vec3d(x + 0.2f, 1.6f, 3.0f), past })
+                for (const AcousticArrival& heard : query.Ask(sound, {}))
+                    EXPECT_GT(heard.Route.Loss.Decibels, 25.0f) << away << " m from a door " << into << " m in";
+            for (const AcousticArrival& heard : query.Ask({ 1.0f, 1.6f, 3.0f }, {}))
+                EXPECT_LT(heard.Route.Loss.Decibels, 5.0f) << "its own side of the door";
+        }
+        TakeAway(door);
+        Tick();
+    }
+}
+
+TEST_F(SoundBlockerTest, NoLineSlipsPastTheEdgeOfADoorHungOffTheWall)
+{
+    using namespace WalledRooms;
+    Put(kHouse, Bake(TwoRooms(std::array{ kDoor })).Zone);
+    Stand({ kRoom + kWall + 0.4f, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f });
+    Tick();
+    AcousticQuery query;
+    query.StandAt(Zones, { kRoom - 1.0f, 1.0f, 1.7f });
+    const std::span<const AcousticArrival> heard = query.Ask({ kRoom + 1.2f, 1.0f, 4.35f }, {});
+    ASSERT_TRUE(query.Solids().empty()) << "the line goes through the doorway";
+    EXPECT_NEAR(heard.front().Route.Loss.Decibels, 30.0f, 0.5f);
+}
+
+TEST_F(SoundBlockerTest, NoLineSlipsPastADoorHungOffTheWallWhereTwoZonesMeet)
+{
+    using namespace WalledRooms;
+    PutEitherSideOf(kRoom + kWall * 0.5f, TwoRooms(std::array{ kDoor }), { 0.5f, 1.05f });
+    Stand({ kRoom + kWall + 0.4f, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f });
+    Tick();
+    EXPECT_NEAR(LeastLossBetween({ kRoom - 1.0f, 1.0f, 1.7f }, { kRoom + 1.2f, 1.0f, 4.35f }), 30.0f, 0.5f);
+}
+
+TEST_F(SoundBlockerTest, BetweenACurtainAndAShutDoorTheDoorStillMuffles)
+{
+    using namespace WalledRooms;
+    constexpr float kLeft = 0.75f;
+    const auto expectMuffled = [&](float curtain, float door, float halfDoor, const char* where)
+    {
+        const EntityId hung = Stand({ curtain, 1.05f, 3.0f }, { 0.02f, 1.05f, 0.5f }, 3.0f);
+        const EntityId shut = Stand({ door, 1.05f, 3.0f }, { halfDoor, 1.05f, 0.5f }, 30.0f);
+        Tick();
+        const Vec3d between(std::lerp(curtain, door - halfDoor, kLeft), 1.6f, 3.0f);
+        EXPECT_NEAR(LeastLossBetween(between, { door + 4.0f, 1.6f, 3.0f }), 30.0f, 0.5f) << where;
+        TakeAway(hung);
+        TakeAway(shut);
+        Tick();
+    };
+    Put(kHouse, Bake(TwoRooms(std::array{ kDoor }, 1.0f)).Zone);
+    expectMuffled(kRoom + 0.5f, kRoom + 0.95f, 0.05f, "at the far face of a metre of wall");
+
+    Put(kHouse, Bake(TwoRooms(std::array{ kDoor }, 0.2f)).Zone);
+    expectMuffled(kRoom + 0.1f, kRoom + 0.55f, 0.05f, "hung off the wall");
+
+    const std::array placed{ DoorAcrossX({ kRoom + 1.5f, 1.05f, 3.0f }, { 0.5f, 1.05f }) };
+    Put(kHouse, BakeParted(TwoRooms(std::array{ kDoor }, 4.0f), placed).Zone);
+    expectMuffled(kRoom + 1.5f, kRoom + 1.9f, 0.05f, "slid from where it was placed in a passage");
+
+    PutEitherSideOf(kRoom + 0.5f, TwoRooms(std::array{ kDoor }, 1.0f), { 0.5f, 1.05f });
+    expectMuffled(kRoom + 0.5f, kRoom + 0.95f, 0.05f, "where two zones meet");
+}
+
+TEST_F(SoundBlockerTest, ADoorDeepInAThickWallMufflesWhatIsPastIt)
+{
+    using namespace WalledRooms;
+    constexpr float kThick = 4.0f;
+    const Vec3d middle(kRoom + 1.5f, 1.05f, 3.0f);
+    const std::array parting{ DoorAcrossX(middle, { 0.5f, 1.05f }) };
+    Put(kHouse, BakeParted(TwoRooms(std::array{ kDoor }, kThick), parting).Zone);
+    const auto lossAt = [&](float x)
+    {
+        AcousticQuery query;
+        query.StandAt(Zones, { 1.0f, 1.0f, 3.0f });
+        return query.Ask({ x, 1.0f, 3.0f }, {}).front().Route.Loss.Decibels;
+    };
+    Stand(middle, { 0.05f, 1.05f, 0.5f });
+    Tick();
+    EXPECT_NEAR(lossAt(middle.X - 0.5f), 0.0f, 0.01f);
+    EXPECT_NEAR(lossAt(middle.X + 0.5f), 30.0f, 0.01f);
+    EXPECT_NEAR(lossAt(kRoom + kThick + 4.0f), 30.0f, 0.01f);
+}
+
+TEST_F(SoundBlockerTest, WhoStandsUpToADoorPastTheMiddleOfADockHearsThroughIt)
+{
+    using namespace WalledRooms;
+    constexpr float kThick = 1.0f;
+    PutEitherSideOf(kRoom + kThick * 0.5f, TwoRooms(std::array{ kDoor }, kThick), { 0.5f, 1.05f });
+    const float door = kRoom + kThick - 0.05f;
+    Stand({ door, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f });
+    Tick();
+    EXPECT_NEAR(LeastLossBetween({ door - 0.25f, 1.6f, 3.0f }, { kRoom + kThick + 4.0f, 1.6f, 3.0f }), 30.0f, 0.5f);
+}
+
+TEST_F(SoundBlockerTest, ADoorThatSlidAlongItsPassageStillPartsWhoStandsByIt)
+{
+    using namespace WalledRooms;
+    constexpr float kThick = 4.0f;
+    const Vec3d placed(kRoom + 1.5f, 1.05f, 3.0f);
+    Put(kHouse, BakeParted(TwoRooms(std::array{ kDoor }, kThick), std::array{ DoorAcrossX(placed, { 0.5f, 1.05f }) }).Zone);
+    for (const float slid : { -0.4f, 0.0f, 0.4f })
+    {
+        const float x = placed.X + slid;
+        const EntityId door = Stand({ x, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f });
+        Tick();
+        EXPECT_NEAR(LeastLossBetween({ x - 0.2f, 1.6f, 3.0f }, { kRoom + kThick + 4.0f, 1.6f, 3.0f }), 30.0f, 0.5f) << slid;
+        EXPECT_NEAR(LeastLossBetween({ x + 0.2f, 1.6f, 3.0f }, { 1.0f, 1.6f, 3.0f }), 30.0f, 0.5f) << slid;
+        TakeAway(door);
+        Tick();
+    }
+}
+
+TEST_F(SoundBlockerTest, BetweenTwoShutDoorsCloseTogetherBothRoomsAreMuffled)
+{
+    using namespace WalledRooms;
+    constexpr float kThick = 0.6f;
+    const std::array leaves{ DoorAcrossX({ kRoom + 0.05f, 1.05f, 3.0f }, { 0.5f, 1.05f }),
+                             DoorAcrossX({ kRoom + kThick - 0.05f, 1.05f, 3.0f }, { 0.5f, 1.05f }) };
+    Put(kHouse, BakeParted(TwoRooms(std::array{ kDoor }, kThick), leaves).Zone);
+    Stand(leaves[0].Origin, { 0.05f, 1.05f, 0.5f }, 30.0f);
+    Stand(leaves[1].Origin, { 0.05f, 1.05f, 0.5f }, 40.0f);
+    Tick();
+    const Vec3d between(kRoom + kThick * 0.5f, 1.6f, 3.0f);
+    EXPECT_GT(LeastLossBetween(between, { 2.0f, 1.6f, 3.0f }), 29.0f);
+    EXPECT_GT(LeastLossBetween(between, { kRoom + 4.0f, 1.6f, 3.0f }), 29.0f);
+}
+
 TEST_F(SoundBlockerTest, ADoorWhereTwoZonesMeetShutsADockWiderThanItsDoorway)
 {
     using namespace WalledRooms;
     const Level rooms = TwoRooms(std::array{ kDoor });
-    const Aabb3d all = rooms.Bounds();
     constexpr float kMiddle = kRoom + kWall * 0.5f;
-    DockEndpoint dock;
-    dock.OwnerZone = kHouse;
-    dock.OtherZone = kShed;
-    dock.Frame.Origin = Vec3d(kMiddle, 1.05f, 3.0f);
-    dock.Frame.Normal = Vec3d(1.0f, 0.0f, 0.0f);
-    dock.Frame.Right = dock.Frame.Up.Cross(dock.Frame.Normal);
-    dock.Frame.HalfExtents = Vec2d(0.7f, 1.05f);
-    Put(kShed, Bake(rooms, Aabb3d({ kMiddle, all.Min.Y, all.Min.Z }, all.Max)).Zone);
-    Zones.Put(kHouse,
-              { .Zone = Bake(rooms, Aabb3d(all.Min, { kMiddle, all.Max.Y, all.Max.Z })).Zone,
-                .SurfaceTags = {}, .Ways = {}, .Joins = {} },
-              std::span(&dock, 1));
+    PutEitherSideOf(kMiddle, rooms, { 0.7f, 1.05f });
     ASSERT_GT(Zones.Find(kHouse)->Joins.front().Frame.HalfExtents.X, 0.6f) << "it holds some of the wall";
 
     Stand({ kMiddle, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f });

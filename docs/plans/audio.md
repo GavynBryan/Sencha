@@ -156,10 +156,13 @@ Kyusu has no authored rooms, so the bake works from geometry:
    still separates.
 2. Group cells into nodes that can broadly see each other. Where two nodes meet is an
    **opening** with a size and a place.
-3. For each node, trace rays to learn how long sound rings, how dull the ringing is, and
-   whether there is a distinct echo and how late it arrives.
-4. Keep the cells in a compact form, so a position finds its node, and a straight line
+3. Keep the cells in a compact form, so a position finds its node, and a straight line
    can be asked how much wall it passes through and of what.
+
+How long a place rings, how dull and with what echo was to be baked for each node too. As built it is measured
+from the same surfaces as the listener walks ([ringing.md](../audio/ringing.md)). An echo's delay changes with every
+step along a corridor, so one baked for a node is wrong nearly everywhere in it, and a baked room that lies in two
+zones would ring as if open where they meet. It takes 0.09 ms a frame, and only while walking.
 
 It follows the probe bake: same cook graph step pattern, same neighbour handling at zone
 edges, same serial and parallel equality.
@@ -288,7 +291,7 @@ One pull request each. Each is tested without a window or a sound device.
 5. Start, loop and end; sounds that follow an actor's own clock. Built. *The CTX sounds right* waits for
    its recordings.
 6. Bus tree, category sliders, silence when unfocused, `mix.state` and speech over music. Built in two parts.
-7. Underwater. Built: `submerged_mix` on a fluid volume. Muffled, not yet distorted, which needs the bus effect of stage 16.
+7. Underwater. Built: `submerged_mix` on a fluid volume. Muffled there, and wavering since stage 16.
 
 **Music**
 
@@ -305,16 +308,17 @@ One pull request each. Each is tested without a window or a sound device.
 **Sound knows the level**
 
 12. The bake: nodes, openings, wall loss. Kyusu draws them. Built ([acoustic-bake.md](../audio/acoustic-bake.md)).
-    Cells are large in open air and small at surfaces, so a zone can be kilometres across. The rays for
-    ringing and echo (decision 7, step 3) are baked with stage 16, which uses them.
+    Cells are large in open air and small at surfaces, so a zone can be kilometres across.
 13. `AcousticQuery` within and across zones ([acoustic-query.md](../audio/acoustic-query.md)), and then "Why
     can I not hear this?". Built: Kyusu's **Listen From Here** answers the second.
 14. The player hears it: muffled through walls, arriving by doorways. Built
     ([sound-definitions.md](../audio/sound-definitions.md), "Behind walls").
 15. `SoundBlocker` ([doors-and-curtains.md](../audio/doors-and-curtains.md)). Built. A door that moves every tick
-    would keep others waiting for ever in entity order, so the longest waiting goes first. Next: a door part way along a passage
-    (`docs/deferred.md`, "A door part way along a passage").
-16. Ringing and hallway echo, as the one effect a bus may have.
+    would keep others waiting for ever in entity order, so the longest waiting goes first. The bake found openings
+    only at the ends of a long passage, so the cook now makes one wherever a flat blocker is placed.
+16. Ringing and hallway echo, as the one effect a bus may have, in two parts. Ringing and echo: built
+    ([ringing.md](../audio/ringing.md)). Then a `waver` in the pitch of what is under water
+    ([mix-states.md](../audio/mix-states.md)), which is how requirement 4's distortion is met. Built.
 17. `acoustic.materials`, `AcousticVolume`, and hearing from the viewport.
 18. Through portals ("Sight and hearing through a link", the hearing half).
 19. Enemies hear through the same query, and Kyusu says whether a given enemy would hear a sound.
@@ -382,7 +386,7 @@ Entries go in `docs/deferred.md` when the stage beside them lands.
 
 - **Hallway echo.** The second reviewer would start with ringing alone and add a distinct
   echo later. The owner asked for hallway echo by name, and ringing alone does not make
-  one, so stage 16 bakes a single echo time and strength.
+  one, so stage 16 has a single echo as well.
 - **Measuring a door.** The second reviewer would accept only simple shapes. Rays against
   the physics world cost more while a door moves and work for doors built from brushes.
 - **The straight line through a shut door.** The second reviewer's rule counts wall only.

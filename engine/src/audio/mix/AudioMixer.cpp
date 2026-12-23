@@ -41,7 +41,8 @@ namespace
         return { .Gain = FiniteOr(settings.Gain, 0.0f),
                  .Pan = FiniteOr(settings.Pan, 0.0f),
                  .Pitch = FiniteOr(settings.Pitch, 1.0f),
-                 .LowPassHz = FiniteOr(settings.LowPassHz, kUnfilteredHz) };
+                 .LowPassHz = FiniteOr(settings.LowPassHz, kUnfilteredHz),
+                 .RoomShare = FiniteOr(settings.RoomShare, 0.0f) };
     }
 
     bool IsMono(const std::variant<ClipReader, StreamReader>& source)
@@ -62,6 +63,7 @@ namespace
 
 AudioMixer::AudioMixer(std::uint32_t voiceCount)
     : Voices(voiceCount)
+    , Room(static_cast<float>(kSampleRate))
     , Limiter(static_cast<float>(kSampleRate))
 {
 }
@@ -103,10 +105,12 @@ void AudioMixer::ApplySettings(Voice& voice, const VoiceSettings& requested, std
 {
     const VoiceSettings settings = FiniteSettings(requested);
     // Standing still, it would hold one sample for as long as it does.
-    const float gain = settings.Pitch > 0.0f ? settings.Gain : 0.0f;
+    const bool moves = settings.Pitch > 0.0f;
+    const float gain = moves ? settings.Gain : 0.0f;
     const SideGains sides = SpreadGain(gain, settings.Pan, IsMono(voice.Source));
     voice.GainLeft.SetTarget(sides.Left, glideFrames);
     voice.GainRight.SetTarget(sides.Right, glideFrames);
+    voice.RoomShare.SetTarget(moves ? std::clamp(settings.RoomShare, 0.0f, kHighestGain) : 0.0f, glideFrames);
     const std::uint32_t rate = std::visit([](const auto& reader) { return reader.SampleRate(); }, voice.Source);
     voice.Step = static_cast<double>(std::clamp(settings.Pitch, 0.0f, kHighestPitch)) * rate / kSampleRate;
     voice.FilterCoefficient.SetTarget(FilterCoefficientFor(std::min(settings.LowPassHz, kUnfilteredHz)), glideFrames);
@@ -161,10 +165,19 @@ bool AudioMixer::IsSounding(std::uint32_t voice) const
 
 void AudioMixer::Render(std::span<float> stereo)
 {
+    for (std::size_t from = 0; from < stereo.size(); from += kPartFrames * 2)
+        RenderPart(stereo.subspan(from, std::min(kPartFrames * 2, stereo.size() - from)));
+}
+
+void AudioMixer::RenderPart(std::span<float> stereo)
+{
+    const std::span<float> sent = std::span(SentToRoom).first(stereo.size() / 2);
     std::ranges::fill(stereo, 0.0f);
+    std::ranges::fill(sent, 0.0f);
     for (Voice& voice : Voices)
         if (voice.Phase != VoicePhase::Free)
             MixVoice(voice, stereo);
+    Room.AddTo(stereo, sent);
     Limiter.Process(stereo);
 }
 
@@ -184,6 +197,7 @@ void AudioMixer::MixVoice(Voice& voice, std::span<float> stereo)
         const float fade = voice.Fade.Take();
         stereo[at] += sample.Left * voice.GainLeft.Take() * fade;
         stereo[at + 1] += sample.Right * voice.GainRight.Take() * fade;
+        SentToRoom[at / 2] += (sample.Left + sample.Right) * 0.5f * voice.RoomShare.Take() * fade;
     }
     if (stream != nullptr)
         stream->EndBlock();
@@ -224,7 +238,8 @@ void AudioMixer::PassSilently(Voice& voice, std::size_t frames)
 
 bool AudioMixer::IsSilent(const Voice& voice)
 {
-    return voice.GainLeft.IsSettledAtZero() && voice.GainRight.IsSettledAtZero();
+    return voice.GainLeft.IsSettledAtZero() && voice.GainRight.IsSettledAtZero()
+        && voice.RoomShare.IsSettledAtZero();
 }
 
 // An end clip shorter than its fade waits for what it interrupted to fade.

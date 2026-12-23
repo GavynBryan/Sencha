@@ -3865,9 +3865,67 @@ gains `RaycastBody`. No save, wire or cooked format changes, and a scene without
 
 ## v203
 
+**A cooked world is an asset.** `AssetType::World` is new. `zone/CookedWorldFile.h` is new: a world cooks to a `.swmap`,
+read through the mounted content like a scene. `ZoneHeader::CookedSceneRef` and `WorldPartitionManifest::CookedWorldSceneRef`
+are `AssetRef`s where they were path strings, and both types lose `operator==`. `CookedAssetOf` is new in
+`world/LevelReference.h`. `LoadedLevel` changes size: it holds a world scene's light probes, which load now. `ZoneProbeResidency`
+is `PartitionProbeResidency`, and `ProbeVolumeSet::AddVolumes` returns nothing: a volume that finds no slot waits. The cooked
+manifest `.cooked/worlds/<name>.sworld.json` is no longer written or read, so every world is cooked again. Authored
+`.sworld` files, saves and the wire do not change.
+
+## v204
+
+**Enemy content that does not fit is reported by name.** `DescribeSelectionTrace` takes the table, so it can name what it
+describes, and `SelectionConsideration` gains `Reads`. `DecisionRecord` leaves `logic/decision/DecisionAgentSystem.h`;
+`DecisionAgents::Describe` is how a game reads it. An option whose ability its agent is not granted is ruled out before
+`OptionChosen`, so a game cannot grant it there. An option whose start is refused is ruled out for a while, and has
+`OptionEnded` called only if it had run. New: `AbilityRequestRefusals` (a World resource, `abilities/AbilityRequestRefusals.h`),
+`IsAbilityGranted`, `JoinText` (`core/text/JoinText.h`), and `CandidateEvaluator::Fits` is public. A data file that does not
+load is always named in its error. No save, wire or cooked
+format changes.
+
+## v205
+
+**A placed door parts the air where it stands.** `AcousticBakeInput` and `ProbeHaloZone` gain `Partings`, and
+`AcousticBakeResult` gains `PartingsLeftOut`. `BlockedRectangle` gains `From`, `To` and `Along`, how far past its
+`Frame` the blocker stands, and `AcousticZones::Block` takes that. `StandingBlocker` gains `Strongest`, `AlongSum` and
+`Along()`, and its `Covered` counts all it covers. No save, wire, scene or cooked format changes; a level with a
+`SoundBlocker` in it bakes its acoustics again.
+
+## v206
+
+**What is inside a sensor is remembered while its zone sleeps.** `SensorOverlaps` gains `SuspendIf` and
+`AnnouncedPairs` and loses `ForgetOccurrencesIf`. A zone that leaves physics suspends its pairs where it forgot them: what
+is still inside when the zone wakes, or when the sensor's own zone comes back after it unloaded, publishes Stay and not a
+second Enter. `ResponsesSystem` changes size. No save, wire, scene or cooked format changes.
+
+## v207
+
+**The room the listener is in rings.** `AudioBus` settings gain `Rings`. New: `audio/RoomSound.h`, `audio/ListenerRoom.h`,
+`spatial/acoustic/AcousticSurroundings.h` and the cvar `audio.room_strength`. `AudioService` gains `HasRoom`, `SetRoom`,
+`GetRoom` and `SetRoomStrength`; `PlayParams`, `VoiceSettings` and `SoundPlacement` gain `RoomShare`; `SoundPlayer` changes
+size. `kHighsHz` moves to `audio/LowPass.h`. `BuildProbeRayTable` is `EvenDirections` in
+`math/geometry/3d/EvenDirections.h`. No save, wire or cooked format changes.
+
+## v208
+
+**A mix state can make its buses waver, as sounds do under water.** `MixChange` gains `WaverSemitones` (`"waver"`),
+`BusChange` and `AudioBus` gain `Pitch`, and `MixFader` keeps the time that has passed. No save, wire or cooked format
+changes; a mix state without `waver` is as it was.
+
+## v209
+
+**Decals keep their order across the queues of a view.** `MeshForwardPass::DrawOpaqueThenDecals` draws the decals of all
+its queues by `DecalOrder`, where it drew each queue's in turn; a view of one queue, as the game's is, draws as before.
+New: `OrderDecalsOfQueues`, `PartOfRunWithin` and `DecalStretch` in `render/RenderQueue.h`, `render/TakesDecals.h`, and
+`graphics/UndrawnDecalLog.h`, through which `Renderer` logs lost decals and counts them into `RenderStats` in place of
+`MeshRenderFeature`. `DecalBox` compares equal. `Renderer`, `MeshForwardPass` and `MeshRenderFeature` change size. No
+save, wire, scene or cooked format changes.
+
+## v210
+
 **A player faces the way their start is turned.** `PlayerStartPosition` is `PlayerStartPlace`, which returns a
 `Transform3f`: the start's place, or the default facing the identity. `controller/Aim.h` gains `FaceYaw`.
 `ParticipantBodySpawns` changes size: a body it spawns fresh stands upright, turned as its request's `Root` is about
 world up, aim and body both, so a tilted start still stands a player upright; a restored one keeps the aim it was saved
-with. `pawn.return_to_start` turns the character to the start's
-facing. No save, wire, scene or cooked format changes.
+with. `pawn.return_to_start` turns the character to the start's facing. No save, wire, scene or cooked format changes.

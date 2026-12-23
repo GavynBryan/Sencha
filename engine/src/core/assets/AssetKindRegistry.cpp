@@ -120,6 +120,8 @@ const AssetKindRegistry& BuiltinAssetKindRegistry()
         add(AssetType::ProbeVolume, "ProbeVolume", { ".sprobe" });
         add(AssetType::Navigation, "Navigation", { ".snav" });
         add(AssetType::Acoustics, "Acoustics", { ".sacoustic" });
+        // Read once by LoadedLevel, which keeps the world it describes.
+        add(AssetType::World, "World", { ".swmap" });
         return built;
     }();
     return kinds;

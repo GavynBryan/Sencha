@@ -3,11 +3,13 @@
 #include "BrushBakeCache.h"
 #include "BrushDrawSet.h"
 #include "FluidSurfaceDraws.h"
+#include "LiveDecals.h"
 
 #include <ecs/EntityId.h>
 #include <math/Mat.h>
 #include <render/MaterialCache.h>   // MaterialHandle
 #include <render/LightSelection.h>
+#include <render/MeshDrawInstance.h>
 #include <render/RenderLight.h>
 #include <render/RenderQueue.h>
 #include <render/ShadowCasterSet.h>
@@ -19,6 +21,7 @@ class SkinnedMeshCache;
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -28,6 +31,8 @@ class StaticMeshCache;
 class MaterialSetCache;
 class TextureCache;
 class LoggingProvider;
+struct SkinnedMeshComponent;
+struct StaticMeshComponent;
 class Logger;
 struct Registry;
 
@@ -121,7 +126,7 @@ public:
         // The preview overwrites the brush queue while on; coming back needs
         // the retained brush draws emitted again.
         if (PreviewEnabled && !enabled)
-            EmittedVersion = 0;
+            EmittedVersion.reset();
         PreviewEnabled = enabled;
     }
     [[nodiscard]] bool LightmapPreviewEnabled() const { return PreviewEnabled; }
@@ -148,6 +153,7 @@ public:
 
     [[nodiscard]] const RenderQueue& BrushQueue() const { return Brushes; }
     [[nodiscard]] const BrushDrawSet& BrushDraws() const { return Draws; }
+    [[nodiscard]] const LiveDecals& ShownDecals() const { return Decals; }
     [[nodiscard]] const RenderQueue& MeshQueue() const { return PlacedMeshes; }
     [[nodiscard]] const RenderLightSet& Lights() const { return SceneLights; }
     [[nodiscard]] RenderLightSet& Lights() { return SceneLights; }
@@ -158,6 +164,23 @@ private:
     void EmitBrushQueue();
     void RebuildBrushCasters(const EditorDocument& document);
     void EmitPreviewQueue();
+
+    // What a mesh component draws where it stands; a skinned one at rest.
+    struct ResolvedMesh
+    {
+        MeshDrawInstance Instance;
+        const GpuStaticMesh* Mesh = nullptr;
+        std::span<const MaterialHandle> SlotMaterials;
+    };
+    // Nothing for a component that is hidden or whose mesh or materials are not loaded.
+    [[nodiscard]] std::optional<ResolvedMesh> Resolve(const StaticMeshComponent& renderer,
+                                                      const Transform3f& toWorld) const;
+    [[nodiscard]] std::optional<ResolvedMesh> Resolve(const SkinnedMeshComponent& renderer,
+                                                      const Transform3f& toWorld) const;
+    [[nodiscard]] std::optional<ResolvedMesh> Place(MeshDrawInstance instance, const GpuStaticMesh* mesh,
+                                                    MaterialSetHandle materials, const Transform3f& toWorld) const;
+
+    // Fills PlacedMeshes, unsorted, and ShownMeshes.
     void BuildMeshQueue(const EditorDocument& document, OutlineFrame* outlines);
     void BuildLights(const EditorDocument& document);
     void BuildShadowCasters(const EditorDocument& document);
@@ -177,7 +200,9 @@ private:
     BrushDrawSet Draws;
     // Drawn with the brushes: a viewport that shows them solid shows these.
     FluidSurfaceDraws FluidSurfaces;
-    std::uint64_t EmittedVersion = 0;
+    LiveDecals Decals;
+    std::vector<ShownMesh> ShownMeshes; // this frame's static ones, which decals may lie on
+    std::optional<std::uint64_t> EmittedVersion; // of Draws; none when the brush queue holds something else
     ShadowCasterSet BrushCasters;                 // retained; bulk-copied into SceneCasters each frame
 
     // The cooked-scene snapshot backing the baked-lighting preview, loaded

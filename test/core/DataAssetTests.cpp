@@ -426,6 +426,27 @@ TEST(DataAsset, RejectsUnknownSubtypeAndSchemaViolation)
     EXPECT_NE(invalid.Error.find("$.data.speed"), std::string::npos);
 }
 
+TEST(DataAsset, EveryFailedLoadNamesItsFile)
+{
+    LoggingProvider logging;
+    DataAssetTypeRegistry types;
+    DataSchemaRegistry schemas;
+    DataAssetCache cache;
+    ASSERT_TRUE(types.Register(MakeType()));
+    ASSERT_TRUE(schemas.Register(MakeSchema()));
+    DataAssetLoader loader(logging, &types, &schemas, &cache);
+    TempDataFile file;
+    for (const char* broken : { R"({"type":"test.definition",)", R"({"type":"missing.type","version":1,"data":{}})",
+                                R"({"type":"test.definition","version":1,"data":{"speed":200.0,"label":"x"}})",
+                                R"({"type":"test.definition","version":1,"abstract":true,"data":{}})" })
+    {
+        file.Write(broken);
+        const AssetStaging staged = loader.LoadStaged(file.Record(), AssetCatalog{});
+        EXPECT_FALSE(staged.IsValid()) << broken;
+        EXPECT_NE(staged.Error.find(file.Record().Path), std::string::npos) << staged.Error;
+    }
+}
+
 TEST(DataAssetKind, RegisteringTheKindMakesItVisibleThroughTheFrontDoor)
 {
     LoggingProvider logging;

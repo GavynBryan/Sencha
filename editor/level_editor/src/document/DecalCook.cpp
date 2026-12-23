@@ -1,126 +1,91 @@
 #include "DecalCook.h"
 
 #include "DecalCookInput.h"
+#include "DecalReceiver.h"
 #include "DocumentCookContext.h"
 #include "DocumentCookSnapshot.h"
 #include "RenderMeshArtifact.h"
 #include "SectionsByMaterial.h"
 
-#include <assets/cook/MeshCook.h>
 #include <assets/static_mesh/MeshTriangles.h>
-#include <assets/static_mesh/MeshValidation.h>
-#include <render/DecalClip.h>
 #include <render/StaticMeshComponent.h>
 
 #include <algorithm>
+#include <deque>
 #include <format>
-#include <map>
 #include <optional>
 #include <string>
 #include <utility>
 
 namespace
 {
-    // A cell of brushes or a placed mesh, as decals see it.
-    struct DecalReceiver
+    // A cell of brushes or a placed mesh.
+    struct CookReceiver
     {
+        DecalReceiver Receiver;
         const MeshGeometry& Geometry;
-        Transform3f ToWorld;
-        std::uint32_t Sections = 0; // that take decals, one bit each
         const DecalMesh* Mesh = nullptr; // null for a cell
     };
 
-    // Decals of one material that follow one another, drawn by one section.
-    struct DecalRun
-    {
-        AssetRef Material;
-        std::vector<StaticMeshVertex> Vertices;
-        std::vector<std::uint32_t> Indices;
-    };
-
-    using RunsByOrder = std::map<std::int32_t, std::vector<DecalRun>>;
-
-    std::vector<DecalReceiver> ReceiversOf(const DecalCookInput& decals, std::span<const PendingCellMesh> cells)
+    std::vector<CookReceiver> ReceiversOf(const DecalCookInput& decals, std::span<const PendingCellMesh> cells)
     {
         const auto takesNone = [&](const AssetRef& material) {
             return decals.BrushMaterialsThatTakeNoDecals.contains(material.Path);
         };
-        std::vector<DecalReceiver> receivers;
+        std::vector<CookReceiver> receivers;
         for (const PendingCellMesh& cell : cells)
-            receivers.push_back({ .Geometry = cell.Geometry,
-                                  .ToWorld = Transform3f::Translation(cell.Origin),
-                                  .Sections = SectionsWithout(cell.Geometry, cell.Materials, takesNone) });
+            receivers.push_back({ .Receiver = { .LocalBounds = cell.Geometry.LocalBounds,
+                                                .ToWorld = Transform3f::Translation(cell.Origin),
+                                                .Sections = SectionsWithout(cell.Geometry, cell.Materials, takesNone),
+                                                .PlacedMesh = {},
+                                                .MovedByPhysics = false },
+                                  .Geometry = cell.Geometry });
         for (const DecalMesh& mesh : decals.Meshes)
-            receivers.push_back(
-                { .Geometry = *mesh.Geometry, .ToWorld = mesh.ToWorld, .Sections = mesh.Sections, .Mesh = &mesh });
+            receivers.push_back({ .Receiver = mesh.Receiver, .Geometry = *mesh.Geometry, .Mesh = &mesh });
         return receivers;
     }
 
-    bool MayLieOn(const PlacedDecal& decal, const DecalReceiver& receiver, const DecalCookInput& decals)
+    // Marks in `laid` the decals some of which lies on the receiver.
+    std::vector<DecalMeshPart> CutDecalsOutOf(const CookReceiver& from, const DecalCookInput& decals,
+                                              std::vector<bool>& laid)
     {
-        if (decal.OnlyOnMesh.has_value())
-            return receiver.Mesh == &decals.Meshes[*decal.OnlyOnMesh];
-        return receiver.Mesh == nullptr || receiver.Mesh->StandsStill;
-    }
-
-    void AppendToRuns(std::vector<DecalRun>& runs, const AssetRef& material, const DecalGeometry& decal)
-    {
-        if (runs.empty() || runs.back().Material.Path != material.Path)
-            runs.push_back({ .Material = material, .Vertices = {}, .Indices = {} });
-        DecalRun& run = runs.back();
-        const auto first = static_cast<std::uint32_t>(run.Vertices.size());
-        run.Vertices.insert(run.Vertices.end(), decal.Vertices.begin(), decal.Vertices.end());
-        for (const std::uint32_t index : decal.Indices)
-            run.Indices.push_back(first + index);
-    }
-
-    // In document order within each order. Marks in `laid` the decals some of which lies on the receiver.
-    RunsByOrder CutOutOf(const DecalReceiver& receiver, const DecalCookInput& decals, std::vector<bool>& laid)
-    {
-        RunsByOrder runs;
         std::optional<MeshTriangles> triangles;
+        std::deque<DecalGeometry> geometries;
+        std::vector<DecalCut> cuts;
         for (std::size_t i = 0; i < decals.Decals.size(); ++i)
         {
-            const PlacedDecal& decal = decals.Decals[i];
-            const Aabb3d bounds = BoundsInSurfaceSpace(decal.Box, receiver.ToWorld);
-            if (!MayLieOn(decal, receiver, decals) || !receiver.Geometry.LocalBounds.Intersects(bounds))
+            const DecalPlacement& decal = decals.Decals[i].Placement;
+            if (!MayLieOn(decal, from.Receiver))
                 continue;
             if (!triangles.has_value())
-                triangles.emplace(receiver.Geometry);
-            CopiedTriangles nearby;
-            triangles->AppendMeeting(bounds, receiver.Sections, nearby);
-            const DecalGeometry cut = ClipToDecalBox(
-                { .Vertices = nearby.Vertices, .Indices = nearby.Indices, .ToWorld = receiver.ToWorld }, decal.Box);
+                triangles.emplace(from.Geometry);
+            DecalGeometry cut = CutOutOf(from.Receiver, *triangles, decal);
             if (cut.Indices.empty())
                 continue;
             laid[i] = true;
-            AppendToRuns(runs[decal.Order], decal.Material, cut);
+            cuts.push_back({ .Decal = &decal, .Geometry = &geometries.emplace_back(std::move(cut)) });
         }
-        return runs;
+        return MeshesOfDecals(cuts);
     }
 
-    std::pair<MeshGeometry, std::vector<AssetRef>> MeshOfRuns(std::span<DecalRun> runs)
+    std::vector<AssetRef> MaterialsOf(const DecalMeshPart& part, const DecalCookInput& decals)
     {
-        MeshGeometry geometry;
         std::vector<AssetRef> materials;
-        for (DecalRun& run : runs)
-        {
-            WeldIdenticalVertices(run.Vertices, run.Indices);
-            AppendMeshSection(geometry, run.Vertices, run.Indices, static_cast<std::uint32_t>(materials.size()));
-            materials.push_back(run.Material);
-        }
-        RecomputeMeshBounds(geometry);
-        return { std::move(geometry), std::move(materials) };
+        for (const DecalPlacement* slot : part.Slots)
+            materials.push_back(std::ranges::find(decals.Decals, slot->Entity, [](const PlacedDecal& decal) {
+                                    return decal.Placement.Entity;
+                                })->Material);
+        return materials;
     }
 
     // A decal on a placed mesh is that entity's child, in its space, and copies its lightmap scale and bias. One on
     // a cell needs neither: a cell's lightmap coordinates are already those of the whole atlas.
-    void AddDecalEntity(const DecalReceiver& receiver, JsonValue::Object component, JsonValue& scene)
+    void AddDecalEntity(const CookReceiver& receiver, JsonValue::Object component, JsonValue& scene)
     {
         JsonValue::Array& entities = scene.Find("entities")->AsArray();
         if (receiver.Mesh == nullptr)
         {
-            entities.push_back(StaticMeshEntityAt(receiver.ToWorld.Position, std::move(component)));
+            entities.push_back(StaticMeshEntityAt(receiver.Receiver.ToWorld.Position, std::move(component)));
             return;
         }
         const std::uint32_t parent = receiver.Mesh->SceneEntityIndex;
@@ -135,25 +100,26 @@ namespace
         entities.push_back(StaticMeshEntityAt(Vec3d::Zero(), std::move(component)));
     }
 
-    bool EmitOrder(const DocumentCookContext& ctx, const DecalReceiver& receiver, std::int32_t order,
-                   std::span<DecalRun> runs, JsonValue& scene)
+    bool EmitPart(const DocumentCookContext& ctx, const CookReceiver& receiver, DecalMeshPart part,
+                  std::vector<AssetRef> materials, JsonValue& scene)
     {
-        std::vector<std::int32_t>& crowded = ctx.Result.CrowdedDecalOrders;
-        if (runs.size() > kMaxMeshSections && std::ranges::find(crowded, order) == crowded.end())
-            crowded.push_back(order);
-        for (; !runs.empty(); runs = runs.subspan(std::min(runs.size(), kMaxMeshSections)))
-        {
-            auto [geometry, materials] = MeshOfRuns(runs.first(std::min(runs.size(), kMaxMeshSections)));
-            RenderMeshArtifact mesh = StageRenderMesh(ctx, std::move(geometry), std::move(materials),
-                                                      std::format("decals_{}", scene.Find("entities")->Size()));
-            if (!WriteRenderMesh(ctx, mesh.Staged, mesh.Geometry))
-                return false;
-            mesh.Component.emplace_back("cast_shadows", JsonValue(false));
-            mesh.Component.emplace_back("affects_baked_lighting", JsonValue(false));
-            mesh.Component.emplace_back("decal_order", JsonValue(static_cast<double>(order)));
-            AddDecalEntity(receiver, std::move(mesh.Component), scene);
-        }
+        RenderMeshArtifact mesh = StageRenderMesh(ctx, std::move(part.Geometry), std::move(materials),
+                                                  std::format("decals_{}", scene.Find("entities")->Size()));
+        if (!WriteRenderMesh(ctx, mesh.Staged, mesh.Geometry))
+            return false;
+        mesh.Component.emplace_back("cast_shadows", JsonValue(false));
+        mesh.Component.emplace_back("affects_baked_lighting", JsonValue(false));
+        mesh.Component.emplace_back("decal_order", JsonValue(static_cast<double>(part.Order)));
+        AddDecalEntity(receiver, std::move(mesh.Component), scene);
         return true;
+    }
+
+    // Notes each order that took more than one part.
+    void NoteCrowdedOrders(std::span<const DecalMeshPart> parts, std::vector<std::int32_t>& crowded)
+    {
+        for (std::size_t i = 1; i < parts.size(); ++i)
+            if (parts[i].Order == parts[i - 1].Order && std::ranges::find(crowded, parts[i].Order) == crowded.end())
+                crowded.push_back(parts[i].Order);
     }
 }
 
@@ -163,10 +129,17 @@ bool EmitDecals(const DocumentCookContext& ctx, const DecalCookInput& decals, st
     if (decals.Decals.empty())
         return true;
     std::vector<bool> laid(decals.Decals.size());
-    for (const DecalReceiver& receiver : ReceiversOf(decals, cells))
-        for (auto& [order, runs] : CutOutOf(receiver, decals, laid))
-            if (!EmitOrder(ctx, receiver, order, runs, scene))
+    for (const CookReceiver& receiver : ReceiversOf(decals, cells))
+    {
+        std::vector<DecalMeshPart> parts = CutDecalsOutOf(receiver, decals, laid);
+        NoteCrowdedOrders(parts, ctx.Result.CrowdedDecalOrders);
+        for (DecalMeshPart& part : parts)
+        {
+            std::vector<AssetRef> materials = MaterialsOf(part, decals);
+            if (!EmitPart(ctx, receiver, std::move(part), std::move(materials), scene))
                 return false;
+        }
+    }
     for (std::size_t i = 0; i < laid.size(); ++i)
         if (!laid[i])
             ctx.Result.DecalsOnNothing.push_back(static_cast<std::uint32_t>(i));
@@ -182,10 +155,14 @@ void ReportDecals(const DecalCookInput& decals, DocumentCookResult& result)
                                        .Message = std::move(message) });
     };
     for (const std::uint32_t i : result.DecalsOnNothing)
-        if (i < decals.Decals.size())
-            warn("decal.on_nothing",
-                 std::format("{} lies on nothing: {} inside its box faces it and takes decals", decals.Decals[i].Label,
-                             decals.Decals[i].OnlyOnMesh ? "no part of the mesh it hangs from" : "no still surface"));
+    {
+        if (i >= decals.Decals.size())
+            continue;
+        const bool isHung = decals.Decals[i].Placement.OnlyOnMesh.IsValid();
+        warn("decal.on_nothing",
+             std::format("{} lies on nothing: {} inside its box faces it and takes decals", decals.Decals[i].Label,
+                         isHung ? "no part of the mesh it hangs from" : "no still surface"));
+    }
     for (const std::int32_t order : result.CrowdedDecalOrders)
         warn("decal.crowded_order",
              std::format("the decals of order {} on one surface change material more often than the {} sections of a "

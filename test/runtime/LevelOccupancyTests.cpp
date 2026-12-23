@@ -122,6 +122,13 @@ namespace
         WorldComponentSchema Schema;
         RuntimeWorld Runtime;
     };
+
+    void SampleOccupied(SensorOverlaps& overlaps, SensorPair pair, std::uint64_t tick)
+    {
+        overlaps.Begin();
+        ASSERT_TRUE(overlaps.Observe(pair, true));
+        ASSERT_TRUE(overlaps.Commit(tick));
+    }
 }
 
 TEST_F(LevelOccupancy, AnOccupiedListIsKeptAsReadByAZoneThatDoesNotImport)
@@ -155,9 +162,8 @@ TEST_F(LevelOccupancy, AnOccupiedPairIsWrittenWithItsZonesCaptureAndAwaitedWhenT
     const EntityId crate = Entities().CreateEntity();
     Entities().AddComponent<PersistentIdComponent>(crate, PersistentIdComponent{ kCrate });
     SensorOverlaps& overlaps = Entities().AddResource<SensorOverlaps>();
-    overlaps.Begin();
-    ASSERT_TRUE(overlaps.Observe(SensorPair{ plate, crate }, true));
-    ASSERT_TRUE(overlaps.Commit(1));
+    SampleOccupied(overlaps, { plate, crate }, 1);
+    SampleOccupied(overlaps, { plate, crate }, 2);
     Detach();
     const std::optional<ZoneStateList> written = ExportedList(kOccupiedZoneList);
     ASSERT_TRUE(written.has_value()) << "the zone's capture did not write what its sensor held";
@@ -166,6 +172,31 @@ TEST_F(LevelOccupancy, AnOccupiedPairIsWrittenWithItsZonesCaptureAndAwaitedWhenT
     Import(Yard());
     ASSERT_EQ(overlaps.Awaited().size(), 1u);
     EXPECT_EQ(overlaps.Awaited()[0], (SensorSeed{ kPlate, kCrate }));
+}
+
+TEST_F(LevelOccupancy, ASuspendedPairIsWrittenWhenItsZoneDetaches)
+{
+    Import(Yard());
+    const EntityId plate = Entities().GetResource<PersistentEntityIndex>().TryResolve(kPlate);
+    const EntityId crate = Entities().CreateEntity();
+    Entities().AddComponent<PersistentIdComponent>(crate, PersistentIdComponent{ kCrate });
+    SensorOverlaps& overlaps = Entities().AddResource<SensorOverlaps>();
+    SampleOccupied(overlaps, { plate, crate }, 1);
+    SampleOccupied(overlaps, { plate, crate }, 2);
+    overlaps.SuspendIf([](SensorPair) { return true; });
+    Detach();
+    EXPECT_EQ(Store().OccupiedOf(Scope()), (std::vector<SensorSeed>{ SensorSeed{ kPlate, kCrate } }));
+}
+
+TEST_F(LevelOccupancy, APairWhoseEnterNobodyHeardIsNotWritten)
+{
+    Import(Yard());
+    const EntityId plate = Entities().GetResource<PersistentEntityIndex>().TryResolve(kPlate);
+    const EntityId crate = Entities().CreateEntity();
+    Entities().AddComponent<PersistentIdComponent>(crate, PersistentIdComponent{ kCrate });
+    SampleOccupied(Entities().AddResource<SensorOverlaps>(), { plate, crate }, 1);
+    Detach();
+    EXPECT_TRUE(Store().OccupiedOf(Scope()).empty());
 }
 
 TEST_F(LevelOccupancy, ASeedWhoseOccupantNeverArrivesIsDroppedAtTheNextCapture)

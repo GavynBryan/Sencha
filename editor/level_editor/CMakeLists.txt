@@ -39,6 +39,7 @@ list(APPEND LEVEL_AUTHORING_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/BrushBakeCache.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/BrushDrawSet.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/FluidSurfaceDraws.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/render/LiveDecals.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/BrushFaceHighlight.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/SceneRenderQueueBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/DocumentStage.cpp"

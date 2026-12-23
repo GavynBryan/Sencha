@@ -2,7 +2,7 @@
 // dock in a floor is a one-way drop, a gate shuts its dock for the sure walk,
 // and the template world's walk turns on an authored jump link.
 
-#include "NavigationSettingsFixture.h"
+#include "../support/NavigationSettingsFixture.h"
 
 #include "commands/CommandStack.h"
 #include "document/DocumentSerialization.h"

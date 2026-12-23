@@ -748,8 +748,8 @@ do the work and delete the entry.
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
 - **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`,
-  `DecisionAgentSystem`, `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
-- **Impact:** the same few lines in six places.
+  `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
+- **Impact:** the same few lines in five places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents
@@ -3284,6 +3284,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   refuse the route by name first. A frame on an agent's prefab counts.
 - **Consumer:** Loss Function's hunters.
 
+## Room to walk, not only to fit
+
+- **What:** `CharacterHasRoomAt` says whether a capsule fits, less `ApertureTolerance::CapsuleRoom` at each end, and
+  adds none of the skin the mover needs clear above and below to walk. Rising from a crouch asks for it on top
+  (`HasRoomToRise`). Coming out of a link, out of a seat and out of the water onto a ledge do not, so under a
+  ceiling less than 4 cm higher than the character each could leave them standing and unable to walk.
+- **Where:** `movement/CharacterRoom.cpp`; `LinkTraversal.cpp`, `SwimLocomotion.cpp` and `RoomToStepOut` ask it.
+- **Trigger:** a level with a ceiling that close to a character's height at one of those places. Then
+  `CharacterRoom` answers "room to walk" itself and the crouch uses it.
+- **Consumer:** that level.
+
 ## Swimming on a wall
 
 - **What:** someone whose up is not the World's floats along their own up, so in a pool they come out of its
@@ -3458,6 +3469,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a designer picks one, or the next change to how a content root is mounted.
 - **Consumer:** every asset field in Kyusu.
 
+## Two worlds of one name in different folders
+
+- **What:** a world is cooked to `asset://worlds/<name>.swmap`, by its file's name alone, so `north/hall.sworld` and
+  `south/hall.sworld` in one project are cooked to the same file and the later cook replaces the earlier.
+- **Where:** `CookWorld` (`editor/level_editor/src/document/WorldCook.cpp`), which takes the stem of the world's file.
+- **Impact:** the game loads whichever was cooked last. A mod's world of a name the game also uses replaces the
+  game's, which may be meant.
+- **Fix:** name a cooked world by its path in the project, as a scene is. `CookedAssetOf` already takes a name with
+  folders in it. The world a game asks for by name then changes, so P14 decides it with the mount rules.
+- **Trigger:** P14 of `docs/plans/deployment-packaging.md`, or a project with two worlds of one name.
+- **Consumer:** mods that add a world.
+
 ## Placed meshes as walls to sound
 
 - **What:** the acoustic bake reads the brushes a level collides with. A placed
@@ -3469,10 +3492,10 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Acoustics of a world's own scene
 
-- **What:** what a world places outside every zone is baked and never loaded,
-  and is no wall to the zones around it.
-- **Where:** `DocumentAcousticCook.cpp` and `AcousticZones`, which is keyed by
-  zone.
+- **What:** what a world places outside every zone has no acoustics, and is no
+  wall to the zones around it.
+- **Where:** `CollectWorldCookInput` (`WorldCook.cpp`), which leaves the step out
+  of a world scene's cook, and `AcousticZones`, which is keyed by zone.
 - **Trigger:** a world that puts walls in its own scene. Either its solids join
   each zone's halo, or `AcousticZones` holds one more.
 
@@ -3485,21 +3508,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** up to 9 seconds on the template's levels in a Debug build.
 - **Trigger:** a level whose acoustics take long enough to be waited on in a
   Release build.
-
-## Old copies of a world's zones
-
-- **What:** each cook of a world publishes a changed zone in a new file and
-  leaves the last one, so `_world-generations/` grows with every edit, and a
-  packaged game carries every copy. Opening a project clears what other cooks
-  leave behind and passes these over. So it does the files of a deleted world.
-- **Where:** `ClearAndHoldCookedFolders` (`editor/level_editor/src/document/CookedLeftovers.cpp`);
-  `UnneededArtifacts` (`assets/cook/CookPrune.h`) skips them.
-- **Fix:** read each cooked world, keep what its scenes reach and what the index
-  records for them, and delete the rest of that world's folder. A world that
-  cannot be read is skipped.
-- **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how
-  a world names its scenes.
-- **Consumer:** `scripts/package_bundle.sh`, and the packager that replaces it.
 
 ## Thresholds relative to another attribute or held by one entity
 
@@ -3541,9 +3549,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Saved-game tests that a busy machine can fail
 
 - **What:** a test's script runs at the end of a frame, and on a busy machine the
-  frame that spawns a body has ticked it once by then. Two tests that expect one
-  that has not moved then fail: `AnUntouchedBodySavesAnEmptyPatch` and
-  `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`. So does
+  frame that spawns a body has ticked it once by then. `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`,
+  which expects one that has not moved, then fails. So does
   `AQuicksaveMidJumpContinuesTheArcInAFreshRunWhoseTickDiffers`, which reads the
   restored speed after the ticks of that frame.
 - **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.
@@ -3565,19 +3572,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level whose zone attach is measured to take more than 2 ms for
   its docks.
 - **Consumer:** zone streaming in worlds with wide open borders.
-
-## A door part way along a passage
-
-- **What:** the bake parts air where rooms meet, so a doorway through more than about
-  a metre of wall, or a corridor, has openings only at its ends. A `SoundBlocker` that
-  shuts it anywhere else stands in no opening and muffles nothing.
-- **Where:** the nodes and openings of `engine/src/assets/cook/AcousticBake.cpp`, which
-  is given the level's geometry and no entities.
-- **Fix:** have the cook part the air at each authored `SoundBlocker` that shuts a
-  passage where it is placed, and make its cooked result part of the cook's key.
-- **Trigger:** the first change after stage 15 of `docs/plans/audio.md` merges, before
-  stage 16, which measures rooms by the same nodes.
-- **Consumer:** bunkers and corridors with doors.
 
 ## Walking again for a door far away
 
@@ -3615,3 +3609,32 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
   world names its scenes.
 - **Consumer:** designers of worlds split into zones.
+
+## Ringing of a room the listener is not in
+
+- **What:** sounds ring in the listener's room only. A rifle fired in a hangar, heard from the
+  open ground outside it, has no ringing, and starts to ring as the listener steps in.
+- **Where:** `SoundPlayer::Update` (`engine/src/audio/SoundPlayer.cpp`) measures one room, and
+  `RoomEffect` (`engine/src/audio/mix/RoomEffect.h`) is one.
+- **Fix:** measure the room of the loudest sound that comes from another one, and give the mixer
+  a second `RoomEffect` for it, heard from the opening the sound comes by. How two rooms share
+  many sounds is undecided until somebody has listened to one.
+- **Trigger:** somebody hears a shot from outside a hall and misses its ringing.
+- **Consumer:** Loss Function's open areas with halls beside them.
+
+## Crossings no sensor sees
+
+- **What:** a response that counts up on Enter and down on Exit ends one high in three
+  cases. An occupant leaves on the last tick before the sensor's zone sleeps or unloads. It
+  leaves while that zone sleeps. Or its own zone unloads and returns while the sensor's
+  stays, and it enters again.
+- **Where:** `SensorOverlaps::SuspendIf` and `SensorOverlapSystem` drop the first two
+  without an Exit, as a load does for a body that arrives away from its plate. The third
+  pair dies with its occupant's entity; `RecordOccupancy`
+  (`engine/src/zone/ZoneStateMemory.cpp`) drops a seed awaiting an occupant that is not there.
+- **Undecided:** whether something that was seen inside and is found gone publishes Exit,
+  also after a load, and how long a sensor waits for an occupant whose zone is unloaded.
+  Both change what a level hears, so the owner decides.
+- **Trigger:** a level whose sensor counts occupants that walk by themselves or come from
+  another zone.
+- **Consumer:** counting plates and doors that a body holds open.
