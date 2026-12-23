@@ -3978,6 +3978,8 @@ one frame, the sound is heard as it is there at once. `math/geometry/3d/Aperture
 `zone/WorldTopologyCook.h` `AuthoredApertureFrame`. No save, wire, scene or cooked format changes. A level without links
 sounds as it did.
 
+## v216
+
 **Tables and places are fed by authored queries alone.** `selection.table` loses `inputs`, and a consideration names a
 `query`; `DecisionAgents::RegisterInput`, `DecisionInput`, `DecisionMoment`, `SelectionSource` and `SelectionContext`'s
 inputs are gone. A `candidates.evaluation` slot names the `query` that fills it; `RegisterSlot`, `DecisionSlotQuery` and
