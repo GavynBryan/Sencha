@@ -3794,4 +3794,5 @@ without it reads as the world's gravity.
 `logic/AttributeCrossed.h` (the engine event `attribute.crossed`) and `RefusedNanAttributeWrites` in
 `effects/EffectSystem.h`. `AttributeResolveSystem` and `EffectLifetimeSystem` run on the authority only, and
 `EffectRestoreSystem` (`effects/EffectRestoreSystem.h`) now puts a loaded entity's kept effects back, before the
-resolve, in place of `EffectLifetimeSystem`. No save, wire, scene or cooked format changes; the net protocol stays 20.
+resolve, in place of `EffectLifetimeSystem`. No save, wire, scene or cooked format changes; the net protocol is
+unchanged.
