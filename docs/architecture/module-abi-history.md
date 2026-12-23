@@ -3744,8 +3744,8 @@ several too; `DrawStats` gains `DecalsDropped`. `kTransparentPipelineCount` and 
 `graphics/vulkan/DepthState.h`, `DrawsDecals` in `render/RenderLight.h`. `ScratchTag::DecalInstanceData`,
 `RenderFrameHealth::DecalsDropped` and `RenderStats::DecalsDropped` are new, and the render capture's schema is 18.
 `render/ViewScratchNeeds.h` is new and holds `ScratchNeedsOf`, which was in `LinkedViewRenderFeature.h`, `BlendedScratchNeed`
-and `DecalsThatFit`; `MeshLayerPipelineState`, `MaterialComposite` and `CompositeOf` are new in `render/pass/MeshForwardPass.h`.
-The shader constant `MATERIAL_BLEND`, a bool, is `MATERIAL_COMPOSITE`, an int with a value for each. A material shader
+and `DecalsThatFit`; `MeshLayerPipelineState`, `MaterialComposite` and `CompositeOf` are new in
+`render/pass/MeshForwardPass.h`. The shader constant `MATERIAL_BLEND`, a bool, is `MATERIAL_COMPOSITE`, an int with a value for each. A material shader
 that writes through `MeshOutput` must be compiled again: its glow is scaled by alpha when its material is a decal.
 A `.smat` may say `"alpha_mode": "decal"`, which an older engine refuses to load, and a scene's `StaticMesh` may carry
 `decal_order`, 0 when it is not there. No save, wire or cooked mesh format changes.

@@ -583,7 +583,8 @@ uint32_t MeshForwardPass::BindInstanceStream(const FrameContext& frame, MeshLaye
                          : layer == MeshLayer::Decal ? ScratchTag::DecalInstanceData
                                                        : ScratchTag::ForwardInstanceData;
     const auto asked = static_cast<uint32_t>(order.size());
-    const uint32_t allowed = layer == MeshLayer::Decal ? DecalsThatFit(Scratch->Room(), RoomKeptForBlended, asked) : asked;
+    const uint32_t allowed =
+        layer == MeshLayer::Decal ? DecalsThatFit(Scratch->Room(), RoomKeptForBlended, asked) : asked;
     const auto stream = Scratch->AllocateVertexElements(allowed, sizeof(MeshInstanceData), tag);
     if (!stream.IsValid())
         return 0;
@@ -880,7 +881,8 @@ void MeshForwardPass::ClearForOverdraw(const FrameContext& frame, std::span<cons
 }
 #endif
 
-MeshForwardPass::DrawStats MeshForwardPass::DrawOpaqueThenDecals(const FrameContext& frame, std::span<const DrawContext> queues)
+MeshForwardPass::DrawStats MeshForwardPass::DrawOpaqueThenDecals(const FrameContext& frame,
+                                                                 std::span<const DrawContext> queues)
 {
     if (!BeginRecording(frame))
         return Stats;
