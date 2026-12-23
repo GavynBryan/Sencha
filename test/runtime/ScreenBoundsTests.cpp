@@ -1,6 +1,5 @@
-// The one rule for a scissor built from world bounds, which texture projection and
-// outlines both follow: wholly behind the eye covers nothing, straddling it covers
-// the whole view.
+// The one rule for a scissor built from world bounds: wholly behind the eye covers
+// nothing, straddling it covers the whole view.
 
 #include <gtest/gtest.h>
 

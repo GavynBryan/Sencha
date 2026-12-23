@@ -3722,3 +3722,10 @@ carry `Text`; `AbilityGrantEntries::Parameters` answers `AbilityParameterValue`s
 (`ParameterAll`, `ParameterNone` on the declaration and the compiled condition). A saved grant parameter is written as
 `text` when it is one, and an older save reads as before. The new end reason crosses the wire, so the net protocol is
 20. No cooked format changes.
+
+## v192
+
+**A surface's triangles can be clipped to a decal's box.** New: `render/DecalClip.h` (`ClipToDecalBox`, `DecalSurface`,
+`DecalBox`, `DecalGeometry`) and `math/geometry/3d/ConvexPolygonClip.h`, the polygon clip under `ClipConvexPolygon` for
+any type of corner. Gone, with no replacement: `render/TextureProjectionPolicy.h`. No save, wire, scene or cooked format
+changes.

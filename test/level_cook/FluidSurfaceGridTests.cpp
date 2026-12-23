@@ -96,6 +96,20 @@ TEST(FluidSurfaceGrid, SurfacesSideBySideMeetCornerToCorner)
         EXPECT_NEAR(seam[index], other[index], 1e-4f);
 }
 
+TEST(FluidSurfaceGrid, NeighbouringCellsShareTheirCornersExactly)
+{
+    const std::vector<CookFace> cut =
+        CutIntoCells({ Rectangle(Vec3d(-2.3f, 0.0f, -3.1f), 5.3f, 4.7f) }, TurnedAndMoved(), kUp, 0.7f);
+    const std::vector<StaticMeshVertex>& triangles = cut[0].Triangles;
+    ASSERT_GT(triangles.size(), 300u);
+    for (const StaticMeshVertex& a : triangles)
+        for (const StaticMeshVertex& b : triangles)
+        {
+            const bool near = Vec3d::Distance(a.Position, b.Position) < 1e-4f;
+            ASSERT_TRUE(!near || a.Position == b.Position) << a.Position << " beside " << b.Position;
+        }
+}
+
 TEST(FluidSurfaceGrid, ALakeIsCutCoarserThanAskedRatherThanIntoTooManyCells)
 {
     const std::vector<CookFace> pool = { Rectangle(Vec3d::Zero(), 10.0f, 10.0f) };
