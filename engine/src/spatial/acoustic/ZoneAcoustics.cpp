@@ -63,22 +63,24 @@ void AcousticZones::Remove(ZoneId zone)
     Zones.erase(zone);
     for (auto& [id, other] : Zones)
         std::erase_if(other.Joins, [zone](const AcousticWay& way) { return way.ToZone == zone; });
-    std::erase_if(Obstacles, [zone](const BlockedRectangle& blocked) { return blocked.Zone == zone || blocked.ToZone == zone; });
+    std::erase_if(CurrentlyBlocked, [zone](const BlockedRectangle& blocked) { return blocked.Zone == zone || blocked.ToZone == zone; });
 }
 
-void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss)
+void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId strongest)
 {
     // Less than this changes how loud a way round is, and not which one is best.
     constexpr float kWorthWalkingAgain = 3.0f;
 
-    auto blocked = std::ranges::find(Obstacles, way.Rectangle, &BlockedRectangle::Rectangle);
-    if (blocked == Obstacles.end())
-        blocked = Obstacles.insert(blocked, { .Zone = zone,
-                                              .ToZone = way.ToZone,
-                                              .Rectangle = way.Rectangle,
-                                              .Frame = way.Frame,
-                                              .Loss = {} });
+    auto blocked = std::ranges::find(CurrentlyBlocked, way.Rectangle, &BlockedRectangle::Rectangle);
+    if (blocked == CurrentlyBlocked.end())
+        blocked = CurrentlyBlocked.insert(blocked, { .Zone = zone,
+                                                     .ToZone = way.ToZone,
+                                                     .Rectangle = way.Rectangle,
+                                                     .Frame = way.Frame,
+                                                     .Loss = {},
+                                                     .Strongest = {} });
     blocked->Loss = loss;
+    blocked->Strongest = strongest;
     if (std::abs(loss.Decibels - blocked->DecibelsWalked) >= kWorthWalkingAgain)
     {
         blocked->DecibelsWalked = loss.Decibels;
@@ -87,7 +89,7 @@ void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLos
     SetLoss(zone, way.From, way.Rectangle, loss);
     SetLoss(way.ToZone, way.To, way.Rectangle, loss);
     if (loss == AcousticLoss{})
-        Obstacles.erase(blocked);
+        CurrentlyBlocked.erase(blocked);
 }
 
 void AcousticZones::SetLoss(ZoneId zone, std::uint32_t node, std::uint32_t rectangle, const AcousticLoss& loss)
@@ -96,7 +98,7 @@ void AcousticZones::SetLoss(ZoneId zone, std::uint32_t node, std::uint32_t recta
     for (AcousticWays* ways : { &loaded.Ways, &loaded.Joins })
         for (AcousticWay& way : std::ranges::equal_range(*ways, node, {}, &AcousticWay::From))
             if (way.Rectangle == rectangle)
-                way.Blocked = loss;
+                way.BlockedLoss = loss;
 }
 
 void AttachZoneAcoustics(RuntimeWorld& runtime, RuntimeZoneRecord& zone, AcousticZoneFile file,

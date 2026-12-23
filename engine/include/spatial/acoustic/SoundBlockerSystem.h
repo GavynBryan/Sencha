@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <optional>
 #include <vector>
 
 class AcousticZones;
@@ -22,6 +23,8 @@ struct PostFixedContext;
 
 // The most rectangles of openings measured in one tick. The rest wait, and sound goes by what they last measured.
 inline constexpr std::size_t kMostMeasuredATick = 32;
+// How many of those one takes the first time, when the open air in it has to be found.
+inline constexpr std::size_t kFirstMeasureCounts = 8;
 
 // Keeps AcousticZones up to date with what stands in the openings: measures each again that a SoundBlocker's
 // body moved in, came to or left.
@@ -50,11 +53,12 @@ private:
         Aabb3d Bounds;
     };
     // One of the two ways through a rectangle. Good for as long as the zones attached are the same.
-    struct Rectangle
+    struct OpenRectangle
     {
         ZoneId Zone;
         const AcousticWay* Way = nullptr;
         bool IsWaiting = false;
+        std::optional<std::bitset<kRaysThrough>> OpenPlaces = {};  // found when it is first measured
     };
 
     [[nodiscard]] static bool HasMoved(const Blocker& before, const Blocker& now);
@@ -62,10 +66,11 @@ private:
 
     void FindBlockers(World& world);
     void FindRectangles(const AcousticZones& zones);
-    void AskForChanged();
-    void AskForTouched(const Blocker& blocker);
-    void AskFor(Rectangle& rectangle);
-    [[nodiscard]] AcousticLoss Measure(const AcousticZones& zones, const Rectangle& rectangle);
+    void QueueChanged();
+    void QueueTouched(const Blocker& blocker);
+    void Queue(OpenRectangle& rectangle);
+    void MeasureQueued(AcousticZones& zones);
+    [[nodiscard]] AcousticLoss Measure(const AcousticZones& zones, OpenRectangle& rectangle);
 
     const PhysicsWorld* Bodies;
     PhysicsQueries Queries;
@@ -73,9 +78,10 @@ private:
     // Both in order of entity. Blockers are as they were when they last moved far enough to matter.
     std::vector<Blocker> Blockers;
     std::vector<Blocker> Found;
+    std::vector<Blocker> Next;  // Blockers in the making
     std::uint64_t ZonesVersion = 0;
-    std::vector<Rectangle> Rectangles;
+    std::vector<OpenRectangle> Rectangles;
     BoundsTree RectanglesByPlace;  // each with the space a blocker of it stands in
     std::deque<std::size_t> ToMeasure;  // places in Rectangles, longest waiting first
-    std::vector<StandingBlocker> Standing;
+    std::vector<StandingBlocker> Standing;  // in the rectangle last measured, strongest first
 };

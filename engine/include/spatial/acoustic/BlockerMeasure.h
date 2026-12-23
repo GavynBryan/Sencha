@@ -1,13 +1,15 @@
 #pragma once
 
+#include <ecs/EntityId.h>
 #include <physics/PhysicsTypes.h>
 #include <spatial/acoustic/AcousticLoss.h>
 #include <spatial/acoustic/AcousticWay.h>
 
+#include <bitset>
+#include <cstddef>
 #include <span>
 
 class PhysicsQueries;
-class TriangleBvh;
 
 // Metres past the wall, on either side of an opening, within which what stands there still covers it.
 inline constexpr float kBlockerReach = 0.5f;
@@ -16,12 +18,20 @@ inline constexpr float kMostBlocked = 120.0f;
 
 struct StandingBlocker
 {
+    EntityId Entity;
     PhysicsBodyId Body;
     float Decibels = 0.0f;  // what it stops where it covers an opening completely
 };
 
-// What the blockers take from sound through the way's rectangle, from the part of the open air in it that each
-// covers. Where two cover the same part the stronger counts. `walls` are the surfaces either side of it.
-[[nodiscard]] AcousticLoss MeasureBlockers(const AcousticWay& way, std::span<const TriangleBvh* const> walls,
+inline constexpr std::size_t kRaysAcross = 8;
+inline constexpr std::size_t kRaysThrough = kRaysAcross * kRaysAcross;
+
+// Which of the places the rays go through are open air. The rectangle can hold some of the wall.
+[[nodiscard]] std::bitset<kRaysThrough> FindOpenPlaces(const AcousticWay& way, const AcousticZone& here,
+                                                       const AcousticZone& there);
+
+// What the blockers take from sound through the way's rectangle, from the part of its open places that each covers.
+// Where two cover the same part the stronger counts.
+[[nodiscard]] AcousticLoss MeasureBlockers(const AcousticWay& way, const std::bitset<kRaysThrough>& open,
                                            std::span<const StandingBlocker> strongestFirst,
                                            const PhysicsQueries& bodies);

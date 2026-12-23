@@ -267,7 +267,7 @@ All *est.* Each gets a test at its boundary, a counter, and an entry in
 | Nodes per zone | 8,192 | the cook fails and names the zone |
 | Reach of one listener walk | 150 m or 1,024 nodes. Built | beyond it, only the straight line counts |
 | Enemy hearing walks | 16 a tick | the rest use straight-line distance, and the scan reports `Partial` |
-| Openings measured again | 32 a tick. Built | the rest wait for the next tick, longest waiting first |
+| Openings measured again | 32 a tick, 4 the first time. Built | the rest wait for the next tick, longest waiting first |
 
 ## Stages
 
@@ -312,7 +312,8 @@ One pull request each. Each is tested without a window or a sound device.
 14. The player hears it: muffled through walls, arriving by doorways. Built
     ([sound-definitions.md](../audio/sound-definitions.md), "Behind walls").
 15. `SoundBlocker` ([doors-and-curtains.md](../audio/doors-and-curtains.md)). Built. A door that moves every tick
-    would keep others waiting for ever in entity order, so the longest waiting goes first.
+    would keep others waiting for ever in entity order, so the longest waiting goes first. Next: a door part way along a passage
+    (`docs/deferred.md`, "A door part way along a passage").
 16. Ringing and hallway echo, as the one effect a bus may have.
 17. `acoustic.materials`, `AcousticVolume`, and hearing from the viewport.
 18. Through portals ("Sight and hearing through a link", the hearing half).

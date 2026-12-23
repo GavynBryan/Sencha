@@ -40,8 +40,8 @@ line, the more it loses, up to 6 dB of the whole and 14 dB of the highs. A route
 whatever its turns take. That stands for what a route does not know of, such as a crate in a doorway.
 
 What stands in an opening is a door or the like with a `SoundBlocker`
-([doors-and-curtains.md](doors-and-curtains.md)). When a shut door is all there is on the straight line, the way
-through its doorway is the line itself and is not heard a second time as Around.
+([doors-and-curtains.md](doors-and-curtains.md)). When shut doors are all there is on the straight line, a way
+through the same doors is the line itself and is not heard a second time as Around.
 
 The numbers for turns, narrow openings and what is behind something are estimates nobody has listened to.
 They are constants in `AcousticWalk.cpp` and `AcousticQuery.cpp`.

@@ -24,7 +24,7 @@ struct AcousticWay
     ApertureFrame Frame;  // its normal points the way this leads
     float Area = 0.0f;    // square metres of the opening that are open
     float Depth = 0.0f;   // metres of wall it passes through
-    AcousticLoss Blocked = {};  // what stands in it takes this from whatever comes through
+    AcousticLoss BlockedLoss = {};  // what stands in it takes this from whatever comes through
 };
 
 // In order of From, those through one opening together.
@@ -49,6 +49,11 @@ inline constexpr std::uint32_t kFirstJoinedOpening = 1u << 31;
 inline constexpr std::uint32_t kMaxDockSamples = 256;
 // Metres between them, where that many are enough.
 inline constexpr float kDockSampleSpacing = 0.5f;
+
+// Whether the air of `here`, which `normal` points out of, meets that of `there` at a place between them. Both are
+// one zone for a place in one of its own openings.
+[[nodiscard]] bool AirMeetsAt(const Vec3d& place, const Vec3d& normal, const AcousticZone& here,
+                              const AcousticZone& there);
 
 // Joins two zones wherever their air meets across a dock whose normal points out of `here` into `there`.
 // Each connected part between the same two nodes is one opening, with a way for each rectangle it is cut into.

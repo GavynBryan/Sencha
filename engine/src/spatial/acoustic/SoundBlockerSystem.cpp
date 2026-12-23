@@ -48,15 +48,8 @@ void SoundBlockerSystem::Update(World& world)
     FindBlockers(world);
     if (ZonesVersion != zones->Version())
         FindRectangles(*zones);
-    AskForChanged();
-
-    for (std::size_t measured = 0; measured < kMostMeasuredATick && !ToMeasure.empty(); ++measured)
-    {
-        Rectangle& rectangle = Rectangles[ToMeasure.front()];
-        ToMeasure.pop_front();
-        rectangle.IsWaiting = false;
-        zones->Block(rectangle.Zone, *rectangle.Way, Measure(*zones, rectangle));
-    }
+    QueueChanged();
+    MeasureQueued(*zones);
 }
 
 void SoundBlockerSystem::FindBlockers(World& world)
@@ -84,45 +77,44 @@ void SoundBlockerSystem::FindRectangles(const AcousticZones& zones)
         for (const AcousticWays* ways : { &loaded.Ways, &loaded.Joins })
             for (const AcousticWay& way : *ways)
                 Rectangles.push_back({ .Zone = id, .Way = &way });
-    const auto number = [](const Rectangle& rectangle) { return rectangle.Way->Rectangle; };
+    const auto number = [](const OpenRectangle& rectangle) { return rectangle.Way->Rectangle; };
     std::ranges::stable_sort(Rectangles, {}, number);
     const auto secondWays = std::ranges::unique(Rectangles, {}, number);
     Rectangles.erase(secondWays.begin(), secondWays.end());
 
     std::vector<BoundsTreeItem> places;
     places.reserve(Rectangles.size());
-    for (const Rectangle& rectangle : Rectangles)
+    for (const OpenRectangle& rectangle : Rectangles)
         places.push_back({ .Bounds = SpaceToBlock(*rectangle.Way), .Centre = rectangle.Way->Frame.Origin });
     RectanglesByPlace.Build(places);
 
     // What stood in one may have gone in the same tick as a zone.
-    for (Rectangle& rectangle : Rectangles)
-        if (rectangle.Way->Blocked != AcousticLoss{})
-            AskFor(rectangle);
+    for (OpenRectangle& rectangle : Rectangles)
+        if (rectangle.Way->BlockedLoss != AcousticLoss{})
+            Queue(rectangle);
     Blockers.clear();
 }
 
-void SoundBlockerSystem::AskForChanged()
+void SoundBlockerSystem::QueueChanged()
 {
-    std::vector<Blocker> next;
-    next.reserve(Found.size());
-    const auto removed = [&](const Blocker& before) { AskForTouched(before); };
+    Next.clear();
+    const auto removed = [&](const Blocker& before) { QueueTouched(before); };
     const auto added = [&](const Blocker& now) {
-        AskForTouched(now);
-        next.push_back(now);
+        QueueTouched(now);
+        Next.push_back(now);
     };
     const auto stayed = [&](const Blocker& before, const Blocker& now) {
         if (!HasMoved(before, now))
         {
-            next.push_back(before);
+            Next.push_back(before);
             return;
         }
-        AskForTouched(before);
-        AskForTouched(now);
-        next.push_back(now);
+        QueueTouched(before);
+        QueueTouched(now);
+        Next.push_back(now);
     };
     MergeByEntity<Blocker>(Blockers, Found, removed, added, stayed);
-    Blockers = std::move(next);
+    std::swap(Blockers, Next);
 }
 
 bool SoundBlockerSystem::HasMoved(const Blocker& before, const Blocker& now)
@@ -138,29 +130,49 @@ bool SoundBlockerSystem::Touches(const Blocker& blocker, const AcousticWay& way)
     return BoxTouchesAperture(way.Frame, blocker.Bounds, ReachOf(way), kMoved);
 }
 
-void SoundBlockerSystem::AskForTouched(const Blocker& blocker)
+void SoundBlockerSystem::QueueTouched(const Blocker& blocker)
 {
     RectanglesByPlace.VisitMeeting(blocker.Bounds, [&](std::uint32_t place) {
         if (Touches(blocker, *Rectangles[place].Way))
-            AskFor(Rectangles[place]);
+            Queue(Rectangles[place]);
     });
 }
 
-void SoundBlockerSystem::AskFor(Rectangle& rectangle)
+void SoundBlockerSystem::Queue(OpenRectangle& rectangle)
 {
     if (std::exchange(rectangle.IsWaiting, true))
         return;
     ToMeasure.push_back(static_cast<std::size_t>(&rectangle - Rectangles.data()));
 }
 
-AcousticLoss SoundBlockerSystem::Measure(const AcousticZones& zones, const Rectangle& rectangle)
+void SoundBlockerSystem::MeasureQueued(AcousticZones& zones)
+{
+    std::size_t left = kMostMeasuredATick;
+    while (!ToMeasure.empty())
+    {
+        OpenRectangle& rectangle = Rectangles[ToMeasure.front()];
+        const std::size_t takes = rectangle.OpenPlaces ? 1 : kFirstMeasureCounts;
+        if (takes > left)
+            return;
+        left -= takes;
+        ToMeasure.pop_front();
+        rectangle.IsWaiting = false;
+        const AcousticLoss loss = Measure(zones, rectangle);
+        zones.Block(rectangle.Zone, *rectangle.Way, loss, Standing.empty() ? EntityId{} : Standing.front().Entity);
+    }
+}
+
+AcousticLoss SoundBlockerSystem::Measure(const AcousticZones& zones, OpenRectangle& rectangle)
 {
     Standing.clear();
     for (const Blocker& blocker : Blockers)
         if (Touches(blocker, *rectangle.Way))
-            Standing.push_back({ .Body = blocker.Body, .Decibels = blocker.Decibels });
+            Standing.push_back({ .Entity = blocker.Entity, .Body = blocker.Body, .Decibels = blocker.Decibels });
     std::ranges::stable_sort(Standing, std::greater{}, &StandingBlocker::Decibels);
-    const TriangleBvh* walls[] = { &zones.Find(rectangle.Zone)->Zone.Surfaces,
-                                   &zones.Find(rectangle.Way->ToZone)->Zone.Surfaces };
-    return MeasureBlockers(*rectangle.Way, walls, Standing, Queries);
+    if (Standing.empty())
+        return {};
+    if (!rectangle.OpenPlaces)
+        rectangle.OpenPlaces =
+            FindOpenPlaces(*rectangle.Way, zones.Find(rectangle.Zone)->Zone, zones.Find(rectangle.Way->ToZone)->Zone);
+    return MeasureBlockers(*rectangle.Way, *rectangle.OpenPlaces, Standing, Queries);
 }

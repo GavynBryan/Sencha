@@ -27,6 +27,8 @@ constexpr ZoneId kHouse{ 7 };
 AcousticZone OneDoorway()
 {
     AcousticZone zone;
+    zone.Cells.Lattice = { .Zone = Aabb3d({ -8.0f, -8.0f, -8.0f }, { 8.0f, 8.0f, 8.0f }), .Step = 1.0f, .Levels = 4 };
+    zone.Cells.Cells = { AcousticCell(AcousticCellKind::Clear, 0) };
     zone.Nodes.resize(2);
     AcousticOpening& opening = zone.Openings.emplace_back();
     opening.NodeA = 0;
@@ -54,7 +56,7 @@ struct SlideAside
 
     [[nodiscard]] static float LossOf(const World& world)
     {
-        return world.GetResource<AcousticZones>().Find(kHouse)->Ways.front().Blocked.Decibels;
+        return world.GetResource<AcousticZones>().Find(kHouse)->Ways.front().BlockedLoss.Decibels;
     }
 
     void FixedLogic(FixedLogicContext& context)

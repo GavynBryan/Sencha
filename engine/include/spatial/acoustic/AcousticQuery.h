@@ -87,13 +87,14 @@ public:
 
 private:
     void FindSolids(const Vec3d& other);
-    void FindObstacles(const Vec3d& other);
+    void FindCrossedRectangles(const Vec3d& other);
     void AskAround(const Vec3d& other);
+    [[nodiscard]] bool GoesPast(const AcousticRoute& route, EntityId blocker) const;
     [[nodiscard]] bool IsAlongLine(const AcousticRoute& route) const;
 
     AcousticWalk Walk;
     SolidLine Line;
-    std::vector<BlockedRectangle> Obstacles; // that the last Ask's straight line passed through
+    std::vector<BlockedRectangle> CrossedRectangles;  // by the last Ask's straight line, one for each blocker
     std::vector<AcousticPlace> Places;
     std::vector<AcousticArrival> Arrivals;
 };

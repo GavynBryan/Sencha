@@ -78,6 +78,12 @@ Level ThreeRooms()
     return level;
 }
 
+// Another entity for each rectangle.
+EntityId DoorIn(const AcousticWay& way)
+{
+    return { way.Rectangle, 1 };
+}
+
 class AcousticQueryTest : public ::testing::Test
 {
 protected:
@@ -125,7 +131,7 @@ protected:
         for (const AcousticWays* ways : { &loaded.Ways, &loaded.Joins })
             for (const AcousticWay& way : *ways)
                 if (std::abs(way.Frame.Origin.Z - z) < 0.5f)
-                    Zones.Block(zone, way, loss);
+                    Zones.Block(zone, way, loss, DoorIn(way));
     }
 
     AcousticZones Zones;
@@ -623,7 +629,7 @@ TEST_F(AcousticQueryTest, RoundThroughAShutDoorwayLosesWhatTheDoorStopsAsWell)
     const std::vector<AcousticArrival> again = OfKind(Between(here, there), AcousticArrivalKind::Around);
     ASSERT_EQ(again.size(), 1u);
     EXPECT_EQ(again[0].Route.Loss, open[0].Route.Loss);
-    EXPECT_TRUE(Zones.Blocked().empty());
+    EXPECT_TRUE(Zones.BlockedRectangles().empty());
 }
 
 TEST_F(AcousticQueryTest, WithTheNearerDoorwayShutASoundComesByTheOther)
@@ -639,6 +645,44 @@ TEST_F(AcousticQueryTest, WithTheNearerDoorwayShutASoundComesByTheOther)
     ASSERT_EQ(around.size(), 1u);
     EXPECT_GT(around[0].Route.FirstPoint.Z, 4.0f);
     EXPECT_LT(around[0].Route.Loss.Decibels, kShut.Decibels);
+}
+
+TEST_F(AcousticQueryTest, PastACurtainASoundStillComesRoundTheShutDoorBehindIt)
+{
+    constexpr Hole kSide{ 4.5f, 5.5f, 0.0f, 2.1f };
+    Level level;
+    AddShell(level, { kPitch * 3.0f - kWall, kHeight, kRoom });
+    AddWallWithHoles(level, kRoom, kWall, std::array{ kDoor });
+    AddWallWithHoles(level, kPitch + kRoom, kWall, std::array{ kDoor, kSide });
+    PutWhole(level);
+    const AcousticWays& ways = Zones.Find(kWest)->Ways;
+    const auto shut = [&](float x, const AcousticLoss& loss) {
+        for (const AcousticWay& way : ways)
+            if (std::abs(way.Frame.Origin.X - x) < 1.0f && std::abs(way.Frame.Origin.Z - kDoorway) < 0.5f)
+                Zones.Block(kWest, way, loss, DoorIn(way));
+    };
+    constexpr AcousticLoss kCurtain{ .Decibels = 5.0f, .HighDecibels = 7.5f };
+    shut(kRoom, kCurtain);
+    shut(kPitch + kRoom, kShut);
+
+    const auto heard = Between({ 1.0f, 1.0f, 3.0f }, { kPitch * 2.0f + 3.0f, 1.0f, 3.0f });
+    EXPECT_FLOAT_EQ(heard[0].Route.Loss.Decibels, kCurtain.Decibels + kShut.Decibels);
+    const std::vector<AcousticArrival> around = OfKind(heard, AcousticArrivalKind::Around);
+    ASSERT_EQ(around.size(), 1u);
+    EXPECT_GT(around[0].Route.Loss.Decibels, kCurtain.Decibels);
+    EXPECT_LT(around[0].Route.Loss.Decibels, kShut.Decibels);
+}
+
+TEST_F(AcousticQueryTest, ADoorTwoZonesKnowOfTakesTheMoreOfWhatEachMeasured)
+{
+    const Level rooms = TwoRooms(std::array{ kDoor });
+    PutWhole(rooms);
+    Zones.Put(kEast, Loaded(Bake(rooms).Zone), {});
+    constexpr EntityId kDoorEntity{ 40, 1 };
+    constexpr AcousticLoss kLess{ .Decibels = 10.0f, .HighDecibels = 15.0f };
+    Zones.Block(kWest, Zones.Find(kWest)->Ways.front(), kLess, kDoorEntity);
+    Zones.Block(kEast, Zones.Find(kEast)->Ways.front(), kShut, kDoorEntity);
+    EXPECT_FLOAT_EQ(Between({ 1.0f, 1.0f, 3.0f }, { 11.0f, 1.0f, 3.0f })[0].Route.Loss.Decibels, kShut.Decibels);
 }
 
 TEST_F(AcousticQueryTest, ADoorThatShutsFartherOnSendsSoundAnotherWayAtOnce)
@@ -660,7 +704,7 @@ TEST_F(AcousticQueryTest, ADoorThatShutsFartherOnSendsSoundAnotherWayAtOnce)
         return std::abs(way.Frame.Origin.X - (kPitch + kRoom)) < 1.0f && way.Frame.Origin.Z > kRoom * 0.5f;
     });
     ASSERT_NE(fartherOn, ways.end());
-    Zones.Block(kWest, *fartherOn, kShut);
+    Zones.Block(kWest, *fartherOn, kShut, DoorIn(*fartherOn));
     const std::vector<AcousticArrival> around = OfKind(Query.Ask(there, {}), AcousticArrivalKind::Around);
     ASSERT_EQ(around.size(), 1u);
     EXPECT_LT(around[0].Route.Loss.Decibels, kShut.Decibels);
@@ -688,9 +732,9 @@ TEST_F(AcousticQueryTest, AZoneThatGoesTakesWhatStoodInItsDoorwaysWithIt)
     const Level rooms = TwoRooms(std::array{ kDoor });
     PutHalves(rooms, std::array{ kDoor });
     Shut(kWest, kDoorway, kShut);
-    ASSERT_EQ(Zones.Blocked().size(), 1u);
+    ASSERT_EQ(Zones.BlockedRectangles().size(), 1u);
     Zones.Remove(kEast);
-    EXPECT_TRUE(Zones.Blocked().empty());
+    EXPECT_TRUE(Zones.BlockedRectangles().empty());
     PutHalves(rooms, std::array{ kDoor });
     EXPECT_EQ(Between({ 1.0f, 1.0f, 3.0f }, { 11.0f, 1.0f, 3.0f })[0].Kind, AcousticArrivalKind::Direct);
 }

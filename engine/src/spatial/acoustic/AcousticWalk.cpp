@@ -278,7 +278,7 @@ AcousticWalk::Passage AcousticWalk::PassThrough(const AcousticWay& way, const Pa
     if (next == Next::End)
         whole *= std::min(Vec3d::Distance(passed.Position, toward) / kFullTurn, 1.0f);
     const float turn = whole * std::max(0.0f, 1.0f - passed.Heading.Dot(onward));
-    passed.Loss = start.Loss + TurnLoss(turn, way.Area) + way.Blocked;
+    passed.Loss = start.Loss + TurnLoss(turn, way.Area) + way.BlockedLoss;
     return passed;
 }
 

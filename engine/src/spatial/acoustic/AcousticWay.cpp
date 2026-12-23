@@ -8,7 +8,7 @@
 
 namespace
 {
-// Metres off a dock's plane where a zone's air is looked for: its bounds may stop short of the dock.
+// Metres off an opening's plane where a zone's air is looked for: its bounds may stop short of a dock.
 constexpr float kBesideDock[] = { 0.1f, 0.4f, 1.0f };
 
 void SortByNode(AcousticWays& ways)
@@ -166,6 +166,11 @@ AcousticWays WaysWithin(ZoneId id, const AcousticZone& zone, std::uint32_t& next
     }
     SortByNode(ways);
     return ways;
+}
+
+bool AirMeetsAt(const Vec3d& place, const Vec3d& normal, const AcousticZone& here, const AcousticZone& there)
+{
+    return MeetingAt(place, normal, here, there).IsOpen();
 }
 
 void JoinAcrossDock(const ApertureFrame& dock, const AcousticZoneSide& here, const AcousticZoneSide& there,

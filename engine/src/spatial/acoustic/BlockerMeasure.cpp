@@ -8,9 +8,16 @@
 
 namespace
 {
-constexpr int kRaysAcross = 8;
-// Metres past the wall that have to be clear of it for a place in the rectangle to count as open.
+// Metres past the wall that have to be clear for a place in the rectangle to count as open.
 constexpr float kPastWall = 0.05f;
+
+Vec3d PlaceOf(const ApertureFrame& frame, std::size_t ray)
+{
+    const auto share = [](std::size_t part)
+    { return (static_cast<float>(part) + 0.5f) * 2.0f / static_cast<float>(kRaysAcross) - 1.0f; };
+    return AperturePoint(frame, { share(ray % kRaysAcross) * frame.HalfExtents.X,
+                                  share(ray / kRaysAcross) * frame.HalfExtents.Y });
+}
 
 float DecibelsAlong(const Vec3d& from, const Vec3d& direction, float metres,
                     std::span<const StandingBlocker> strongestFirst, const PhysicsQueries& bodies)
@@ -43,28 +50,34 @@ private:
 };
 } // namespace
 
-AcousticLoss MeasureBlockers(const AcousticWay& way, std::span<const TriangleBvh* const> walls,
+std::bitset<kRaysThrough> FindOpenPlaces(const AcousticWay& way, const AcousticZone& here, const AcousticZone& there)
+{
+    const Vec3d toPastWall = way.Frame.Normal * (way.Depth * 0.5f + kPastWall);
+    std::bitset<kRaysThrough> open;
+    for (std::size_t ray = 0; ray < kRaysThrough; ++ray)
+    {
+        const Vec3d place = PlaceOf(way.Frame, ray);
+        open[ray] = !here.Surfaces.AirSegmentOccluded(place - toPastWall, place + toPastWall)
+                 && AirMeetsAt(place, way.Frame.Normal, here, there);
+    }
+    return open;
+}
+
+AcousticLoss MeasureBlockers(const AcousticWay& way, const std::bitset<kRaysThrough>& open,
                              std::span<const StandingBlocker> strongestFirst, const PhysicsQueries& bodies)
 {
     if (strongestFirst.empty())
         return {};
-    const Vec3d toEdgeOfWall = way.Frame.Normal * (way.Depth * 0.5f + kPastWall);
     const float reach = way.Depth * 0.5f + kBlockerReach;
     EnergyThrough whole;
     EnergyThrough highs;
-    for (int ray = 0; ray < kRaysAcross * kRaysAcross; ++ray)
+    for (std::size_t ray = 0; ray < kRaysThrough; ++ray)
     {
-        const auto across = [](int place) { return (static_cast<float>(place) + 0.5f) * 2.0f / kRaysAcross - 1.0f; };
-        const Vec3d middle = AperturePoint(way.Frame, { across(ray % kRaysAcross) * way.Frame.HalfExtents.X,
-                                                        across(ray / kRaysAcross) * way.Frame.HalfExtents.Y });
-        const bool isWall = std::ranges::any_of(walls, [&](const TriangleBvh* wall) {
-            return wall->AirSegmentOccluded(middle - toEdgeOfWall, middle + toEdgeOfWall);
-        });
-        if (isWall)
+        if (!open[ray])
             continue;
-        const float decibels =
-            DecibelsAlong(middle - way.Frame.Normal * reach, way.Frame.Normal, reach * 2.0f, strongestFirst, bodies);
-        const AcousticLoss loss = LossThroughSolid(decibels);
+        const Vec3d from = PlaceOf(way.Frame, ray) - way.Frame.Normal * reach;
+        const AcousticLoss loss =
+            LossThroughSolid(DecibelsAlong(from, way.Frame.Normal, reach * 2.0f, strongestFirst, bodies));
         whole.Add(loss.Decibels);
         highs.Add(loss.HighDecibels);
     }

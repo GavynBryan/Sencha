@@ -25,13 +25,16 @@ and 3 dB with half of it open. A blast door with the same tenth open is no bette
 
 For a curtain that people walk through, tick `is_trigger` on the collider. It then needs no `RigidBody`.
 
-With several in one doorway, such as double doors, each covers its own part. Where two are one behind the other the
-stronger counts, and they do not add up.
+With several in one doorway, such as double doors, each covers its own part. Where two are one behind the other in
+the same doorway the stronger counts, and they do not add up.
 
 ## What it does not do
 
-- Something in the middle of a room muffles nothing, however large it is. Only what stands in an opening, or within
-  half a metre of the wall either side of it, does.
+- Only what stands in an opening the cook found, or within half a metre of the wall either side of it, muffles
+  anything. **Acoustics** in Kyusu draws those openings. A crate in the middle of a room muffles nothing, however
+  large it is.
+- A passage more than about a metre long, such as a doorway through a very thick wall, has its opening at one end. A
+  door anywhere else in it muffles nothing. Put the door at the end where Kyusu draws the opening.
 - Level geometry needs no `SoundBlocker`. The cook already knows it ([acoustic-bake.md](acoustic-bake.md)).
 - A level that was not cooked with acoustics has no openings, so a `SoundBlocker` does nothing there.
 - A door only counts while its zone has physics. In a zone kept without it the doorway is open to sound.
@@ -43,19 +46,26 @@ stronger counts, and they do not add up.
 servers too. A blocker that came, went, moved 2 cm, turned a degree or changed its `decibels` has the openings it
 touches, and those it touched before, measured again. One that stands still costs only being looked at.
 
-`MeasureBlockers` sends 8 by 8 rays straight through an opening's rectangle. Those that meet the wall do not count.
-Each of the others loses what the strongest blocker it meets stops, and the opening loses the average of them as
-energy: `-10 log10(mean of 10^(-decibels / 10))`. The highs are worked out the same way from one and a half times the
-decibels.
+An opening is one rectangle, or several where two zones meet, and each is measured by itself. `FindOpenPlaces` asks
+once at which of 8 by 8 places in it there is air on both sides, since a rectangle can hold some of the wall.
+`MeasureBlockers` then sends a ray through each of those. Each loses what the strongest blocker it meets stops, and the
+rectangle loses the average of them as energy: `-10 log10(mean of 10^(-decibels / 10))`. The highs are worked out the
+same way from one and a half times the decibels.
 
 `AcousticZones::Block` keeps the answer on the opening, for both directions and for both zones where it joins two.
-[The acoustic query](acoustic-query.md) reads it from there.
+[The acoustic query](acoustic-query.md) reads it from there. Where zones overlap, one door can stand in an opening of
+each. The straight line counts it once.
+
+When an opening has become 3 dB easier or harder to get through, every search for the ways round
+(`AcousticWalk`) is made again, wherever the opening is. A shutter that never stops moving has that happen for as long
+as it moves. It costs what a listener who keeps walking does.
 
 | Limit | Value | What happens past it |
 | --- | --- | --- |
-| Openings measured in a tick | 32 (`kMostMeasuredATick`) | The rest wait for the next tick, longest waiting first, and sound goes by what they last measured. Nothing is dropped, so nothing is logged. `SoundBlockerSystem::Waiting` says how many. |
+| Rectangles measured in a tick | 32 (`kMostMeasuredATick`). One measured for the first time counts as 8 | The rest wait for the next tick, longest waiting first, and sound goes by what they last measured. Nothing is dropped, so nothing is logged. `SoundBlockerSystem::Waiting` says how many. When a zone comes or goes, all that are blocked are measured again and the order starts afresh. |
 | Decibels an opening can lose | 120 (`kMostBlocked`) | More is taken as 120, and less than 0 as 0. |
 | Rays through an opening | 64 | A gap narrower than an eighth of the opening can be missed. |
 
 Timed by hand at `-O2`, on a busy machine: 200 doors that stand still in a zone with 5,000 openings take 0.02 to
-0.03 ms a tick. An opening takes about 0.04 ms to measure, so a tick at the limit takes about 1.2 ms.
+0.03 ms a tick. A rectangle takes 0.3 to 0.5 ms the first time and 0.01 to 0.03 ms after, so a tick at the limit takes
+1 to 2 ms.

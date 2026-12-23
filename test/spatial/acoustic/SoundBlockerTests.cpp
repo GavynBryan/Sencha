@@ -25,10 +25,12 @@ constexpr Vec2d kHalfDoorway{ 0.5f, 1.0f };
 constexpr Vec3d kHalfDoor{ 0.5f, 1.0f, 0.05f };
 constexpr float kApart = 3.0f;
 
-// A wall along x with `count` doorways a metre wide and two high, their middles kApart from the origin on.
+// Air everywhere, and in it a wall along x with `count` doorways a metre wide and two high, their middles kApart from the origin on.
 AcousticZone WallWithDoorways(std::size_t count, float z = 0.0f)
 {
     AcousticZone zone;
+    zone.Cells.Lattice = { .Zone = Aabb3d({ -10.0f, -10.0f, -100.0f }, { 1000.0f, 10.0f, 100.0f }), .Step = 1.0f, .Levels = 10 };
+    zone.Cells.Cells = { AcousticCell(AcousticCellKind::Clear, 0) };
     zone.Nodes.resize(2);
     for (std::size_t i = 0; i < count; ++i)
     {
@@ -91,7 +93,7 @@ protected:
     AcousticLoss LossOf(std::size_t doorway, ZoneId zone = kHouse) const
     {
         const Vec3d middle(static_cast<float>(doorway) * kApart, 0.0f, 0.0f);
-        for (const BlockedRectangle& blocked : Zones.Blocked())
+        for (const BlockedRectangle& blocked : Zones.BlockedRectangles())
             if (blocked.Zone == zone && std::abs(blocked.Frame.Origin.X - middle.X) < 0.1f)
                 return blocked.Loss;
         return {};
@@ -103,7 +105,7 @@ protected:
         const AcousticWays& ways = Zones.Find(kHouse)->Ways;
         const auto way = std::ranges::find(ways, static_cast<std::uint32_t>(doorway), &AcousticWay::Opening);
         ASSERT_NE(way, ways.end());
-        Zones.Block(kHouse, *way, {});
+        Zones.Block(kHouse, *way, {}, {});
     }
 
     World Entities;
@@ -136,7 +138,7 @@ TEST_F(SoundBlockerTest, ADoorAjarLetsMostOfItsLossGo)
     EXPECT_NEAR(LossOf(0).Decibels, 3.0f, 0.1f) << "half is open";
     Move(door, { 1.2f, 0.0f, 0.0f });
     Tick();
-    EXPECT_TRUE(Zones.Blocked().empty());
+    EXPECT_TRUE(Zones.BlockedRectangles().empty());
 }
 
 TEST_F(SoundBlockerTest, ADoorSwungOpenLetsSoundBy)
@@ -221,7 +223,7 @@ TEST_F(SoundBlockerTest, WhatStandsInTheOpenBlocksNothing)
     Put(kHouse, WallWithDoorways(1));
     Stand({ 0.0f, 0.0f, 2.0f });
     Tick();
-    EXPECT_TRUE(Zones.Blocked().empty());
+    EXPECT_TRUE(Zones.BlockedRectangles().empty());
 }
 
 TEST_F(SoundBlockerTest, SaysNoMoreThanMakesSense)
@@ -254,13 +256,13 @@ TEST_F(SoundBlockerTest, IsMeasuredAgainOnlyOnceItHasMovedFarEnough)
     Tick();
     SayNothingStandsIn(0);
     Tick();
-    EXPECT_TRUE(Zones.Blocked().empty()) << "it stands still";
+    EXPECT_TRUE(Zones.BlockedRectangles().empty()) << "it stands still";
     Move(door, { 0.015f, 0.0f, 0.0f });
     Tick();
-    EXPECT_TRUE(Zones.Blocked().empty());
+    EXPECT_TRUE(Zones.BlockedRectangles().empty());
     Move(door, { 0.03f, 0.0f, 0.0f });
     Tick();
-    EXPECT_FALSE(Zones.Blocked().empty()) << "small moves add up";
+    EXPECT_FALSE(Zones.BlockedRectangles().empty()) << "small moves add up";
 }
 
 TEST_F(SoundBlockerTest, WhatItStopsMayChangeWhileItStands)
@@ -273,7 +275,7 @@ TEST_F(SoundBlockerTest, WhatItStopsMayChangeWhileItStands)
     EXPECT_NEAR(LossOf(0).Decibels, 50.0f, 0.01f);
     Entities.RemoveComponent<SoundBlocker>(door);
     Tick();
-    EXPECT_TRUE(Zones.Blocked().empty());
+    EXPECT_TRUE(Zones.BlockedRectangles().empty());
 }
 
 TEST_F(SoundBlockerTest, PastTheMostInATickTheRestAreMeasuredInTheNext)
@@ -282,12 +284,36 @@ TEST_F(SoundBlockerTest, PastTheMostInATickTheRestAreMeasuredInTheNext)
     Put(kHouse, WallWithDoorways(kDoorways));
     const float middle = static_cast<float>(kDoorways - 1) * kApart * 0.5f;
     const EntityId shutter = Stand({ middle, 0.0f, 0.0f }, { middle + 1.0f, 1.0f, 0.05f });
+    constexpr std::size_t kAtFirst = kMostMeasuredATick / kFirstMeasureCounts;
     Tick();
-    EXPECT_EQ(Zones.Blocked().size(), kMostMeasuredATick);
+    EXPECT_EQ(Zones.BlockedRectangles().size(), kAtFirst);
+    EXPECT_EQ(System.Waiting(), kDoorways - kAtFirst);
+    for (std::size_t measured = kAtFirst; measured < kDoorways; measured += kAtFirst)
+    {
+        Move(shutter, { middle, measured % 8 == 0 ? 0.0f : 0.1f, 0.0f });
+        Tick();
+    }
+    EXPECT_EQ(Zones.BlockedRectangles().size(), kDoorways) << "one that moves every tick leaves none waiting for ever";
+
+    while (System.Waiting() > 0)
+        Tick();
+    Move(shutter, { middle, 0.0f, 50.0f });
+    Tick();
     EXPECT_EQ(System.Waiting(), kDoorways - kMostMeasuredATick);
-    Move(shutter, { middle, 0.1f, 0.0f });
+    EXPECT_EQ(Zones.BlockedRectangles().size(), kDoorways - kMostMeasuredATick);
     Tick();
-    EXPECT_EQ(Zones.Blocked().size(), kDoorways) << "one that moves every tick leaves none waiting for ever";
+    EXPECT_TRUE(Zones.BlockedRectangles().empty());
+}
+
+TEST_F(SoundBlockerTest, ADoorWhoseZoneIsWithoutPhysicsNoLongerCounts)
+{
+    Put(kHouse, WallWithDoorways(1));
+    const EntityId door = Stand(Vec3d::Zero());
+    Tick();
+    ASSERT_FALSE(Zones.BlockedRectangles().empty());
+    Entities.RemoveComponent<PhysicsBodyLink>(door);
+    Tick();
+    EXPECT_TRUE(Zones.BlockedRectangles().empty());
 }
 
 TEST_F(SoundBlockerTest, AZoneThatComesFindsWhatStandsInItsDoorways)
@@ -304,11 +330,11 @@ TEST_F(SoundBlockerTest, ADoorThatGoesAsAZoneComesLeavesItsDoorwayOpen)
     Put(kHouse, WallWithDoorways(1));
     const EntityId door = Stand(Vec3d::Zero());
     Tick();
-    ASSERT_FALSE(Zones.Blocked().empty());
+    ASSERT_FALSE(Zones.BlockedRectangles().empty());
     TakeAway(door);
     Put(kShed, WallWithDoorways(1, 50.0f));
     Tick();
-    EXPECT_TRUE(Zones.Blocked().empty());
+    EXPECT_TRUE(Zones.BlockedRectangles().empty());
 }
 
 TEST_F(SoundBlockerTest, ADoorInACookedDoorwayMufflesWhatIsPastIt)
@@ -327,4 +353,50 @@ TEST_F(SoundBlockerTest, ADoorInACookedDoorwayMufflesWhatIsPastIt)
     ASSERT_EQ(heard.size(), 1u);
     EXPECT_EQ(heard[0].Kind, AcousticArrivalKind::Through);
     EXPECT_NEAR(heard[0].Route.Loss.Decibels, 25.0f, 2.0f);
+}
+
+TEST_F(SoundBlockerTest, ADoorWhereTwoZonesMeetShutsADockWiderThanItsDoorway)
+{
+    using namespace WalledRooms;
+    const Level rooms = TwoRooms(std::array{ kDoor });
+    const Aabb3d all = rooms.Bounds();
+    constexpr float kMiddle = kRoom + kWall * 0.5f;
+    DockEndpoint dock;
+    dock.OwnerZone = kHouse;
+    dock.OtherZone = kShed;
+    dock.Frame.Origin = Vec3d(kMiddle, 1.05f, 3.0f);
+    dock.Frame.Normal = Vec3d(1.0f, 0.0f, 0.0f);
+    dock.Frame.Right = dock.Frame.Up.Cross(dock.Frame.Normal);
+    dock.Frame.HalfExtents = Vec2d(0.7f, 1.05f);
+    Put(kShed, Bake(rooms, Aabb3d({ kMiddle, all.Min.Y, all.Min.Z }, all.Max)).Zone);
+    Zones.Put(kHouse,
+              { .Zone = Bake(rooms, Aabb3d(all.Min, { kMiddle, all.Max.Y, all.Max.Z })).Zone,
+                .SurfaceTags = {}, .Ways = {}, .Joins = {} },
+              std::span(&dock, 1));
+    ASSERT_GT(Zones.Find(kHouse)->Joins.front().Frame.HalfExtents.X, 0.6f) << "it holds some of the wall";
+
+    Stand({ kMiddle, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f });
+    Tick();
+    ASSERT_FALSE(Zones.BlockedRectangles().empty());
+    for (const BlockedRectangle& blocked : Zones.BlockedRectangles())
+        EXPECT_NEAR(blocked.Loss.Decibels, 30.0f, 0.01f);
+}
+
+TEST_F(SoundBlockerTest, ADoorWhereTwoZonesOverlapCountsOnce)
+{
+    using namespace WalledRooms;
+    const Level rooms = TwoRooms(std::array{ kDoor });
+    const Aabb3d all = rooms.Bounds();
+    constexpr float kMiddle = kRoom + kWall * 0.5f;
+    constexpr float kPast = 1.0f;
+    Put(kHouse, Bake(rooms, Aabb3d(all.Min, { kMiddle + kPast, all.Max.Y, all.Max.Z })).Zone);
+    Put(kShed, Bake(rooms, Aabb3d({ kMiddle - kPast, all.Min.Y, all.Min.Z }, all.Max)).Zone);
+    Stand({ kMiddle, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f });
+    Tick();
+    ASSERT_EQ(Zones.BlockedRectangles().size(), 2u) << "each zone has the doorway";
+    AcousticQuery query;
+    query.StandAt(Zones, { 1.0f, 1.0f, 3.0f });
+    const auto heard = query.Ask({ 11.0f, 1.0f, 3.0f }, {});
+    ASSERT_EQ(heard.size(), 1u);
+    EXPECT_NEAR(heard[0].Route.Loss.Decibels, 30.0f, 0.01f);
 }
