@@ -9,18 +9,21 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
+#include <effects/AppliedEffects.h>
 #include <effects/AttributeSettle.h>
+#include <effects/EffectRegistry.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 
 // A client's attributes are what the authority last sent: it holds none of the
-// effects that made them, so its fixed tick must not resolve them again.
+// effects that made them, so its fixed tick must not resolve them again. On the
+// authority, a loaded entity's kept effects are back before its first resolve.
 
 namespace
 {
-struct ClientHarness
+struct KitHarness
 {
     EngineConfig Config;
     RuntimeFrameLoop Loop;
@@ -31,7 +34,7 @@ struct ClientHarness
     AttributeId Health;
     AttributeId MaxHealth;
 
-    ClientHarness()
+    explicit KitHarness(bool authoritative)
     {
         World& world = Runtime.Entities();
         RegisterAbilityKit(world);
@@ -43,10 +46,10 @@ struct ClientHarness
         EXPECT_TRUE(attributes.SetBounds(Health, { .Lower = {}, .Upper = MaxHealth }));
         const float zero[] = { 0.0f };
         EXPECT_TRUE(attributes.SetThresholds(Health, zero));
-        world.SetResource(SimulationAuthority{ .Authoritative = false });
+        world.SetResource(SimulationAuthority{ .Authoritative = authoritative });
     }
 
-    ~ClientHarness() { Schedule.Shutdown(); }
+    ~KitHarness() { Schedule.Shutdown(); }
 
     static WorldComponentSchema MakeSchema()
     {
@@ -73,7 +76,7 @@ struct ClientHarness
 
 TEST(AttributeAuthority, AClientKeepsABuffedMaximumBetweenSnapshots)
 {
-    ClientHarness client;
+    KitHarness client(false);
     World& world = client.Runtime.Entities();
     const EntityId pawn = world.CreateEntity();
     AttributeSet received;
@@ -89,4 +92,32 @@ TEST(AttributeAuthority, AClientKeepsABuffedMaximumBetweenSnapshots)
     EXPECT_FLOAT_EQ(held.GetCurrent(client.MaxHealth), 150.0f) << "the buff the authority folded in was undone";
     EXPECT_FLOAT_EQ(held.GetCurrent(client.Health), 140.0f) << "health was clamped to the unbuffed maximum";
     EXPECT_FLOAT_EQ(held.GetBase(client.Health), 140.0f);
+}
+
+TEST(AttributeAuthority, ALoadedBodyKeepsTheHealthItsKeptMaximumHeld)
+{
+    KitHarness authority(true);
+    World& world = authority.Runtime.Entities();
+    EffectDefinition vessel{};
+    vessel.Duration = EffectDuration::Infinite;
+    vessel.Modifiers = { { authority.MaxHealth, ModifierOp::Add, 100.0f } };
+    const EffectId kept = world.GetResource<EffectRegistry>().Register("vessel", vessel);
+
+    // As a load leaves it: Base as saved, the kept effect waiting in its row.
+    const EntityId pawn = world.CreateEntity();
+    AttributeSet saved;
+    saved.Add(authority.MaxHealth, 100.0f);
+    saved.Add(authority.Health, 175.0f);
+    world.AddComponent<AttributeSet>(pawn, saved);
+    AppliedEffects row;
+    row.Count = 1;
+    row.Entries[0].Effect = kept;
+    world.AddComponent<AppliedEffects>(pawn, row);
+
+    authority.Step();
+    authority.Step();
+
+    const AttributeSet& held = *world.TryGet<AttributeSet>(pawn);
+    EXPECT_FLOAT_EQ(held.GetCurrent(authority.MaxHealth), 200.0f);
+    EXPECT_FLOAT_EQ(held.GetBase(authority.Health), 175.0f) << "the first resolve ran before the vessel was back";
 }
