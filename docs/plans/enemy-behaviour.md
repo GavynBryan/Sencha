@@ -215,6 +215,9 @@ for the order just given.
   removing the Threader's own leap timer.
 - A rule that asks what nothing declares stops its whole table from binding, where before only its
   option was ruled out. The error names the option. In exchange a table never runs half understood.
+- Loss Function gathers an enemy's allies when a rule first asks about them, once a decision, not for
+  the whole group once a tick. Deciding for 256 took as long as before in the optimised build: Fact
+  Soldier 1.28 ms both times, Praying Man 1.12 before and 1.10 after, Threader 0.97 both times.
 
 ### Step 4: states and tactics
 
