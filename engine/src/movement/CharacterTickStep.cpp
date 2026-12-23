@@ -137,7 +137,8 @@ namespace
         const LocomotionOutput locomotion = step(
             world, entity,
             LocomotionStepInput{ .Motion = *motion, .Support = carried, .IntentInWorld = intentInWorld,
-                                 .Tuning = *tuning, .Fall = GravityOf(world, entity), .Movers = tick.Movers, .DeltaSeconds = dt, .CarryScale = tick.CarryScale });
+                                 .Tuning = *tuning, .Fall = GravityOf(world, entity), .Movers = tick.Movers,
+                                 .DeltaSeconds = dt, .CarryScale = tick.CarryScale });
 
         // The mailboxes are rebuilt per step rather than read off the entity: the
         // live tick clears them during composition, so a step that inherited them

@@ -1,6 +1,8 @@
 // CharacterMover stood along an up that is not the world's: the same scene, turned with the character, gives the
 // same motion in the character's own frame.
 
+#include "LevelMesh.h"
+
 #include <gtest/gtest.h>
 
 #include <math/Angle.h>
@@ -163,27 +165,11 @@ TEST(CharacterMoverAlongUp, ItStandsWithoutSliding)
 TEST(CharacterMoverAlongUp, ItWalksUpAStairWhicheverWayItFaces)
 {
     constexpr int kSteps = 3;
-    constexpr float kTread = 0.4f;
     std::vector<Turn> turns = Turns();
     turns.push_back({ "upright", Quatf::Identity() });
     for (const float rise : { 0.2f, 0.34f })
     {
-        Scene scene{ "stair", {}, kStanding, Vec3d(2.0f, 0.0f, 0.0f) };
-        const auto quad = [&](const Vec3d& a, const Vec3d& b, const Vec3d& c, const Vec3d& d) {
-            scene.Triangles.insert(scene.Triangles.end(), { a, b, c, a, c, d });
-        };
-        const auto level = [&](float from, float to, float y) {
-            quad(Vec3d(from, y, -5.0f), Vec3d(from, y, 5.0f), Vec3d(to, y, 5.0f), Vec3d(to, y, -5.0f));
-        };
-        level(-20.0f, 1.0f, 0.0f);
-        for (int step = 0; step < kSteps; ++step)
-        {
-            const float x = 1.0f + kTread * static_cast<float>(step);
-            const float bottom = rise * static_cast<float>(step);
-            quad(Vec3d(x, bottom, -5.0f), Vec3d(x, bottom, 5.0f), Vec3d(x, bottom + rise, 5.0f),
-                 Vec3d(x, bottom + rise, -5.0f));
-            level(x, step + 1 < kSteps ? x + kTread : 40.0f, bottom + rise);
-        }
+        const Scene scene{ "stair", {}, kStanding, Vec3d(2.0f, 0.0f, 0.0f), Steps(kSteps, rise).Triangles };
         for (const Turn& turn : turns)
         {
             int notUp = 0;
