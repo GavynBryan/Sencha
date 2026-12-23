@@ -7,7 +7,7 @@
 #include <span>
 #include <vector>
 
-class BakeBvh;
+class TriangleBvh;
 
 //=============================================================================
 // Stable lightmap surface coverage. Dev-only (SENCHA_ENABLE_COOK), pure.
@@ -60,5 +60,5 @@ struct LightmapSurfaceSamples
 [[nodiscard]] LightmapSurfaceSamples ResolveLightmapSurfaceSamples(
     std::span<const LightmapRasterTriangle> triangles,
     const LightmapChartRect& rect,
-    const BakeBvh& occluders,
+    const TriangleBvh& occluders,
     float normalOffset);

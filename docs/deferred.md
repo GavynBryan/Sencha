@@ -3366,3 +3366,44 @@ described in `docs/navigation/runtime.md`, "Agents".
   no source accounts for.
 - **Trigger:** a designer picks one, or the next change to how a content root is mounted.
 - **Consumer:** every asset field in Kyusu.
+
+## Placed meshes as walls to sound
+
+- **What:** the acoustic bake reads the brushes a level collides with. A placed
+  mesh with a collider is an entity, so sound passes it as if it were air.
+- **Where:** `AcousticCookInput.cpp`, which takes `StaticCollisionGeometry`, and
+  `CollectStaticCollisionGeometry`.
+- **Trigger:** a level whose walls or floors are placed meshes. The bake then
+  takes the colliders of those that never move, as navigation will need to.
+
+## Acoustics of a world's own scene
+
+- **What:** what a world places outside every zone is baked and never loaded,
+  and is no wall to the zones around it.
+- **Where:** `DocumentAcousticCook.cpp` and `AcousticZones`, which is keyed by
+  zone.
+- **Trigger:** a world that puts walls in its own scene. Either its solids join
+  each zone's halo, or `AcousticZones` holds one more.
+
+## Stopping a cook in the middle of a zone's acoustics
+
+- **What:** the bake is one call on one thread and does not look at whether the
+  cook was cancelled, so a cancel waits for the zone it is in.
+- **Where:** `BakeAcousticZone` (`assets/cook/AcousticBake.h`), which already
+  takes a `JobSystem`, and `DocumentAcousticCook.cpp`, which gives it none.
+- **Impact:** up to 9 seconds on the template's levels in a Debug build.
+- **Trigger:** a level whose acoustics take long enough to be waited on in a
+  Release build.
+
+## Clearing out bakes kept for reuse
+
+- **What:** what a bake made is kept for each input it was made from and never
+  removed, so a level lit a hundred ways keeps a hundred lightmaps. A cook that
+  runs out of disk fails and says which file it could not write.
+- **Where:** `KeepCookStep` (`CookStepCache.cpp`), in `.cooked/.cook-state/`.
+  `package_bundle.sh` copies that folder into a bundle, where nothing reads it.
+- **Fix:** keep the newest few for each source and step, and leave
+  `.cook-state` out of a bundle.
+- **Trigger:** a project whose `.cooked/.cook-state` outgrows the content it
+  was made from, or the packager that replaces the script.
+- **Consumer:** the deployment plan's packager (`docs/plans/deployment-packaging.md`).

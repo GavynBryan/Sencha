@@ -4,7 +4,7 @@
 #include "CellArtifactCook.h"
 #include "DocumentCookSnapshot.h"
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
 #include <math/Mat.h>
 #include <math/geometry/3d/Aabb3d.h>
@@ -73,11 +73,11 @@ struct DocumentBakeExtent
 // cast into the bake and any neighbor-zone halo within reach. It serves both the
 // direct-light and probe bakes: a light in one cell shadows onto its neighbors,
 // and probe rays see the whole document plus reachable halo.
-[[nodiscard]] inline BakeBvh BuildDocumentOcclusionBvh(
+[[nodiscard]] inline TriangleBvh BuildDocumentOcclusionBvh(
     const std::vector<PendingCellMesh>& meshes, const DocumentCookSnapshot& snapshot,
     const DocumentBakeExtent& extent)
 {
-    std::vector<BakeTriangle> occluders;
+    std::vector<Triangle3d> occluders;
     for (const PendingCellMesh& pending : meshes)
     {
         const std::uint32_t occluding = SectionsThatOcclude(
@@ -90,7 +90,7 @@ struct DocumentBakeExtent
     for (const LightmapPlacement& placement : snapshot.Placements)
         GatherWorldTriangles(placement.Geometry, placement.OccludingSections, placement.ToWorld, occluders);
 
-    BakeBvh bvh;
+    TriangleBvh bvh;
     bvh.Build(AssembleProbeBakeTriangles(std::move(occluders), extent.Bounds,
                                          snapshot.Halo,
                                          snapshot.Lighting.Probe.MaxRayDistance));

@@ -32,12 +32,13 @@ namespace
         }
 
         // Registers a source with one Generated artifact, both backed by files.
-        void AddSource(const std::string& sourceRel, const std::string& artifactRel)
+        void AddSource(const std::string& sourceRel, const std::string& artifactRel, const std::string& target = {})
         {
             Touch(sourceRel);
             Touch(artifactRel);
             CookedSourceEntry entry;
             entry.SourceRelPath = sourceRel;
+            entry.Target = target;
             entry.InputFingerprint = 1;
             entry.Artifacts.push_back(CookedArtifact{
                 "asset://" + artifactRel, artifactRel, AssetType::StaticMesh });
@@ -59,6 +60,18 @@ TEST_F(CookPruneTest, DeadSourceLosesArtifactAndEntry)
     EXPECT_EQ(pruned, 1u);
     EXPECT_EQ(Index.Find("levels/old.json"), nullptr);
     EXPECT_FALSE(fs::exists(Root / ".cooked/levels/old/cell_0_0_0.smesh"));
+}
+
+TEST_F(CookPruneTest, ADeadSourceLosesWhatEveryTargetPublished)
+{
+    AddSource("levels/old.json", ".cooked/levels/old.smap", "levels/old");
+    AddSource("levels/old.json", ".cooked/levels/_world-generations/w/1/00ff.smap", "levels/_world-generations/w/1");
+    fs::remove(Root / "levels/old.json");
+
+    EXPECT_EQ(PruneOrphanedGeneratedArtifacts(Index, Root), 1u);
+    EXPECT_EQ(Index.Size(), 0u);
+    EXPECT_FALSE(fs::exists(Root / ".cooked/levels/old.smap"));
+    EXPECT_FALSE(fs::exists(Root / ".cooked/levels/_world-generations/w/1/00ff.smap"));
 }
 
 TEST_F(CookPruneTest, LiveSourceIsUntouched)

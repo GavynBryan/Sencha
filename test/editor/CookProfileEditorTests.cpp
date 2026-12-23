@@ -1,3 +1,4 @@
+#include "document/CookGraph.h"
 #include "project/CookProfile.h"
 #include "project/Project.h"
 #include "project/CookProfileEditor.h"
@@ -80,6 +81,20 @@ TEST_F(CookProfileEditorTest, EditingAnOwnedProfileChangesTheProjectButNotTheFil
     EXPECT_EQ(owned.OutputPolicies.front().Disposition, CookOutputDisposition::Withdraw);
     EXPECT_TRUE(Editor.Changed());
     EXPECT_FALSE(std::filesystem::exists(Dir / "project.senchaproj"));
+}
+
+TEST_F(CookProfileEditorTest, AProfileCanAskForNavigationAndAcoustics)
+{
+    Editor.Select(IndexOf("nightly"));
+    for (const std::string_view id : { CookStepIds::Navigation, CookStepIds::Acoustics })
+    {
+        SCOPED_TRACE(id);
+        EXPECT_EQ(Commit("step." + std::string(id), "true"), PropertyEditResult::Applied);
+        EXPECT_EQ(Commit("output." + std::string(id), "Withdraw"), PropertyEditResult::Applied);
+        const CookProfile& owned = Project.CookProfiles.front();
+        EXPECT_NE(std::ranges::find(owned.TargetSteps, id), owned.TargetSteps.end());
+        EXPECT_EQ(CookProfileOutputDisposition(owned, id), CookOutputDisposition::Withdraw);
+    }
 }
 
 TEST_F(CookProfileEditorTest, CancellingAnEditPutsBackWhatItBeganFrom)

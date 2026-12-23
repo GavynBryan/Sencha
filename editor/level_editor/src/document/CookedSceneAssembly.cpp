@@ -92,5 +92,7 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
         result.Error = "CookDocument: " + cookError;
         return false;
     }
+    const std::string sceneRel = paths.Stem + ".smap";
+    ctx.Catalog.AddScene(AssetPathOf(sceneRel), ".cooked/" + sceneRel);
     return true;
 }

@@ -31,6 +31,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <span>
 #include <string>
@@ -536,6 +537,37 @@ namespace
         }
     }
 
+    template <typename IsWantedFn>
+    std::vector<Triangle3d> TrianglesOfFaces(std::span<const CookBrushGeometry> brushes, const IsWantedFn& isWanted)
+    {
+        std::vector<Triangle3d> triangles;
+        for (const CookBrushGeometry& brush : brushes)
+            for (const CookFace& face : brush.Faces | std::views::filter(isWanted))
+                for (std::size_t i = 0; i + 2 < face.Triangles.size(); i += 3)
+                    triangles.push_back(Triangle3d{ face.Triangles[i].Position, face.Triangles[i + 1].Position,
+                                                    face.Triangles[i + 2].Position });
+        return triangles;
+    }
+
+    // The neighbours as light reads them. What the acoustics read of them is collected on its own.
+    std::vector<ProbeHaloZone> WithoutSolids(std::span<const ProbeHaloZone> zones)
+    {
+        std::vector<ProbeHaloZone> halo;
+        for (const ProbeHaloZone& zone : zones)
+            halo.push_back({ .ContentHash = zone.ContentHash,
+                             .Bounds = zone.Bounds,
+                             .Triangles = zone.Triangles,
+                             .Solids = {} });
+        return halo;
+    }
+
+    void CollectSolids(std::span<const ProbeHaloZone> neighbours, bool forAcoustics, DocumentCookSnapshot& snapshot)
+    {
+        snapshot.Solid = CollectStaticCollisionGeometry(snapshot.Brushes.CollisionBrushes(), snapshot.Surfaces);
+        if (forAcoustics)
+            snapshot.Acoustics = CollectAcousticCookInput(snapshot.Solid, neighbours);
+    }
+
     CookDiagnostic BrushNoteDiagnostic(const EditorDocument& document, const CookBrushNote& note)
     {
         CookDiagnostic diagnostic;
@@ -654,10 +686,11 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         selected(CookStepIds::IrradianceProbes, CookOutputFamilies::IrradianceProbes);
     const bool selectNavigation =
         selected(CookStepIds::Navigation, CookOutputFamilies::Navigation);
+    const bool selectAcoustics = selected(CookStepIds::Acoustics, CookOutputFamilies::Acoustics);
 
     snapshot.Lighting = lightmapParams;
     snapshot.Lighting.Ao.Enabled = lightmapParams.Ao.Enabled && selectAo;
-    snapshot.Halo.assign(fromWorld.Zones.begin(), fromWorld.Zones.end());
+    snapshot.Halo = WithoutSolids(fromWorld.Zones);
     snapshot.LinkedHalos.assign(fromWorld.Links.begin(), fromWorld.Links.end());
 
     SourceMaterials materials(assetsRoot);
@@ -763,6 +796,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
             return fail("placed mesh is missing from passthrough scene");
         placement.SceneEntityIndex = found->second;
     }
+    CollectSolids(fromWorld.Zones, selectAcoustics, snapshot);
 
     return DocumentCookInput(std::move(data));
 }
@@ -789,33 +823,26 @@ ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
     // move them), so neighbors occlude against the same geometry the zone
     // renders. Uncleaned: the faces cleanup removes are buried in solids or
     // pressed between them, where no ray from outside reaches.
-    const std::vector<CookBrushGeometry> brushes = CollectCookBrushes(document).Render;
+    const CookBrushStreams brushes = CollectCookBrushes(document);
     SourceMaterials materials(assetsRoot);
     const std::vector<LightmapPlacement> placements = CollectLightmapPlacements(
         document.GetRegistry().Components, assets, materials, assetsRoot, logging);
 
     ProbeHaloZone zone;
-    for (const CookBrushGeometry& brush : brushes)
-        for (const CookFace& face : brush.Faces)
-        {
-            if (materials.IsDecal(face.Material))
-                continue;
-            for (std::size_t i = 0; i + 2 < face.Triangles.size(); i += 3)
-                zone.Triangles.push_back(BakeTriangle{
-                    face.Triangles[i].Position,
-                    face.Triangles[i + 1].Position,
-                    face.Triangles[i + 2].Position });
-        }
+    const auto occludes = [&](const CookFace& face) { return !materials.IsDecal(face.Material); };
+    const auto isSolid = [](const CookFace&) { return true; };
+    zone.Triangles = TrianglesOfFaces(brushes.Render, occludes);
+    zone.Solids = TrianglesOfFaces(brushes.CollisionBrushes(), isSolid);
     for (const LightmapPlacement& placement : placements)
         GatherWorldTriangles(placement.Geometry, placement.OccludingSections, placement.ToWorld, zone.Triangles);
 
-    for (const BakeTriangle& triangle : zone.Triangles)
+    for (const Triangle3d& triangle : zone.Triangles)
     {
         zone.Bounds.ExpandToInclude(triangle.V0);
         zone.Bounds.ExpandToInclude(triangle.V1);
         zone.Bounds.ExpandToInclude(triangle.V2);
     }
-    zone.ContentHash = HashBytes64(std::as_bytes(std::span<const BakeTriangle>{
+    zone.ContentHash = HashBytes64(std::as_bytes(std::span<const Triangle3d>{
         zone.Triangles.data(), zone.Triangles.size() }));
     return zone;
 }

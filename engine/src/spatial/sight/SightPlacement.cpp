@@ -1,15 +1,9 @@
 #include <spatial/sight/SightPlacement.h>
 
+#include <math/IsFinite.h>
+
 #include <cmath>
 #include <numbers>
-
-namespace
-{
-    bool IsFinite(const Vec3d& value)
-    {
-        return std::isfinite(value.X) && std::isfinite(value.Y) && std::isfinite(value.Z);
-    }
-}
 
 bool IsUsableSightSensor(const SightSensor& sensor)
 {

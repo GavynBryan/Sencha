@@ -26,6 +26,17 @@
 // staged artifacts, so the same kernel supports synchronous tools and the
 // editor's background CookSession.
 
+struct AcousticCookSummary
+{
+    std::uint32_t NodeCount = 0;
+    std::uint32_t OpeningCount = 0;
+    std::uint32_t CellCount = 0;
+    float SmallestCell = 0.0f;
+    std::uint32_t GapsLeftOut = 0;
+
+    bool operator==(const AcousticCookSummary&) const = default;
+};
+
 struct DocumentCookResult
 {
     bool                     Success = false;
@@ -53,6 +64,7 @@ struct DocumentCookResult
     LinkedTransportCounters  LinkedProbes;
     std::size_t              NavigationTileCount = 0;    // across every profile
     std::size_t              NavigationPolygonCount = 0;
+    std::optional<AcousticCookSummary> Acoustics; // of the bake, or of the one reused
     // Structured problems from cook steps, naming the authored record at fault.
     // Any Error also fails the cook and sets Error.
     std::vector<CookDiagnostic> Diagnostics;

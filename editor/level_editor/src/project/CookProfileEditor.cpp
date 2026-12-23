@@ -12,14 +12,16 @@
 
 namespace
 {
-constexpr std::array<std::string_view, 6> kSteps{
+constexpr std::array<std::string_view, 8> kSteps{
     CookStepIds::RenderMeshes,     CookStepIds::Collision,        CookStepIds::ReferencedAssets,
     CookStepIds::DirectLightmap,   CookStepIds::AmbientOcclusion, CookStepIds::IrradianceProbes,
+    CookStepIds::Navigation,       CookStepIds::Acoustics,
 };
 
-constexpr std::array<std::string_view, 6> kOutputs{
+constexpr std::array<std::string_view, 8> kOutputs{
     CookOutputFamilies::Structure,      CookOutputFamilies::Collision,        CookOutputFamilies::ReferencedAssets,
     CookOutputFamilies::DirectLightmap, CookOutputFamilies::AmbientOcclusion, CookOutputFamilies::IrradianceProbes,
+    CookOutputFamilies::Navigation,     CookOutputFamilies::Acoustics,
 };
 
 // In CookOutputDisposition's order.
@@ -49,6 +51,10 @@ std::string Label(std::string_view id)
         return "Ambient occlusion";
     if (id == CookStepIds::IrradianceProbes)
         return "Irradiance probes";
+    if (id == CookStepIds::Navigation)
+        return "Navigation";
+    if (id == CookStepIds::Acoustics)
+        return "Acoustics";
     return std::string(id);
 }
 

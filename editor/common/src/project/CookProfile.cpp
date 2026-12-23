@@ -48,6 +48,7 @@ namespace
                 std::string(CookStepIds::AmbientOcclusion),
                 std::string(CookStepIds::IrradianceProbes),
                 std::string(CookStepIds::Navigation),
+                std::string(CookStepIds::Acoustics),
             },
             .OutputPolicies = {
                 Policy(CookOutputFamilies::Structure, CookOutputDisposition::Publish),
@@ -57,6 +58,7 @@ namespace
                 Policy(CookOutputFamilies::AmbientOcclusion, CookOutputDisposition::Publish),
                 Policy(CookOutputFamilies::IrradianceProbes, CookOutputDisposition::Publish),
                 Policy(CookOutputFamilies::Navigation, CookOutputDisposition::Publish),
+                Policy(CookOutputFamilies::Acoustics, CookOutputDisposition::Publish),
             },
             .BuiltIn = true,
         };
@@ -80,6 +82,7 @@ namespace
                 Policy(CookOutputFamilies::AmbientOcclusion, CookOutputDisposition::Publish),
                 Policy(CookOutputFamilies::IrradianceProbes, CookOutputDisposition::Publish),
                 Policy(CookOutputFamilies::Navigation, CookOutputDisposition::Preserve),
+                Policy(CookOutputFamilies::Acoustics, CookOutputDisposition::Preserve),
             },
             .BuiltIn = true,
         };
@@ -95,6 +98,7 @@ namespace
                 std::string(CookStepIds::Collision),
                 std::string(CookStepIds::ReferencedAssets),
                 std::string(CookStepIds::Navigation),
+                std::string(CookStepIds::Acoustics),
             },
             .OutputPolicies = {
                 Policy(CookOutputFamilies::Structure, CookOutputDisposition::Publish),
@@ -104,6 +108,7 @@ namespace
                 Policy(CookOutputFamilies::AmbientOcclusion, CookOutputDisposition::Withdraw),
                 Policy(CookOutputFamilies::IrradianceProbes, CookOutputDisposition::Withdraw),
                 Policy(CookOutputFamilies::Navigation, CookOutputDisposition::Publish),
+                Policy(CookOutputFamilies::Acoustics, CookOutputDisposition::Publish),
             },
             .BuiltIn = true,
         };

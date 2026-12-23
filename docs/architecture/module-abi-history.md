@@ -3732,6 +3732,18 @@ changes.
 
 ## v193
 
+**A zone's acoustics are cooked and loaded with it.** `AssetType::Acoustics` and the `.sacoustic` file are new, and
+`SmapSidecars` and `StagedSidecars` gain `Acoustics`. New headers: `spatial/acoustic/` (`AcousticZone.h`, `AcousticCells.h`,
+`SolidSpans.h`, `AcousticZoneFile.h`, and `ZoneAcoustics.h`, whose `AcousticZones` is a World resource),
+`assets/cook/AcousticBake.h`, `core/containers/UnionFind.h`, `jobs/ForEachIndex.h`, `math/IsFinite.h` and
+`math/geometry/3d/Triangle3d.h`. `BakeBvh` is `TriangleBvh` (`math/spatial/TriangleBvh.h`) and `BakeTriangle` is
+`Triangle3d`; the tree gains `AppendCrossings`, `DistanceToNearest`, `AirSegmentOccluded` and `Triangles`. `ProbeHaloZone`
+gains `Solids`, `GrownBy` joins `AabbDistance.h`, and `FindTags` resolves a list of tag names. The cooked `.smap` is version 6:
+recook levels. `CookedCacheIndex` keeps an entry for each target of a source: `Find` takes the target, `OfSource` gives
+them all, and `Entries` is keyed by `CookedEntryKey`. No save or wire format changes.
+
+## v194
+
 **A material can be a decal.** `MaterialAlphaMode` gains `Decal` and `ShaderPassId` gains `ForwardDecal`; `CastsShadow` in
 `render/Material.h` answers for both a material's flag and its mode. `StaticMeshComponent` gains `DecalOrder` and grows.
 `RenderQueueItem` gains `DecalOrder` and `DrawWith`, which sets its material, pass and pipeline together. `RenderQueue::Add`
@@ -3739,13 +3751,14 @@ takes the place of `AddOpaque` and `AddTransparent` and puts an item in its list
 `SortOpaque`; the queue gains `Decals` and `ClearDecals`, and `SortedOpaque` and `SortedDecals` take the place of
 `OpaqueOrder` and `OpaqueRuns`: each answers a `SortedMeshLayer`, a layer's `MeshLayer`, items, order and runs together.
 `MeshForwardPass::DrawOpaqueThenDecals` takes a view's queues in place of `DrawOpaque`, which took one, and `Draw` takes
-several too; `DrawStats` gains `DecalsDropped`. `kTransparentPipelineCount` and `TransparentPipelineIndex` are
+several too. `kTransparentPipelineCount` and `TransparentPipelineIndex` are
 `kOverOpaquePipelineCount` and `OverOpaquePipelineIndex`. `OverlayDepthBias` is in
 `graphics/vulkan/DepthState.h`, `DrawsDecals` in `render/RenderLight.h`. `ScratchTag::DecalInstanceData`,
 `RenderFrameHealth::DecalsDropped` and `RenderStats::DecalsDropped` are new, and the render capture's schema is 18.
 `render/ViewScratchNeeds.h` is new and holds `ScratchNeedsOf`, which was in `LinkedViewRenderFeature.h`, `BlendedScratchNeed`
 and `DecalsThatFit`; `MeshLayerPipelineState`, `MaterialComposite` and `CompositeOf` are new in
-`render/pass/MeshForwardPass.h`. The shader constant `MATERIAL_BLEND`, a bool, is `MATERIAL_COMPOSITE`, an int with a value for each. A material shader
-that writes through `MeshOutput` must be compiled again: its glow is scaled by alpha when its material is a decal.
+`render/pass/MeshForwardPass.h`. The shader constant `MATERIAL_BLEND`, a bool, is `MATERIAL_COMPOSITE`, an int with a
+value for each way a colour meets what is under it. A material shader that writes through `MeshOutput` must be compiled
+again: its glow is scaled by alpha when its material is a decal.
 A `.smat` may say `"alpha_mode": "decal"`, which an older engine refuses to load, and a scene's `StaticMesh` may carry
 `decal_order`, 0 when it is not there. No save, wire or cooked mesh format changes.

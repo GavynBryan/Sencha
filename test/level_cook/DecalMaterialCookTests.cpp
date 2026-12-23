@@ -169,7 +169,7 @@ TEST(DecalMaterialBake, ASectionThatWearsOneDoesNotOcclude)
     for (const Case& c : { Case{ { kPlain, kPlain }, 3 }, Case{ { kPlain, kSticker }, 1 }, Case{ { kSticker, kPlain }, 2 },
                            Case{ { kSticker }, 0 }, Case{ {}, 3 } })
     {
-        std::vector<BakeTriangle> occluders;
+        std::vector<Triangle3d> occluders;
         GatherWorldTriangles(mesh, SectionsThatOcclude(mesh, c.Slots, isDecal), Mat4::Identity(), occluders);
         EXPECT_EQ(occluders.size(), c.Triangles);
     }

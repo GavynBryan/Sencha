@@ -245,6 +245,30 @@ namespace
         return fingerprint.Value();
     }
 
+    // The triangles and what they are made of, not the materials they are drawn with.
+    // 0 for a cook that bakes none.
+    std::uint64_t HashAcoustics(const DocumentCookSnapshot& snapshot, std::uint32_t formatVersion)
+    {
+        if (!snapshot.Acoustics.has_value())
+            return 0;
+        const StaticCollisionGeometry& solid = snapshot.Solid;
+        const AcousticCookInput& input = *snapshot.Acoustics;
+        CookFingerprint fingerprint("acoustics", 1);
+        fingerprint.AddU32("sacoustic", formatVersion)
+            .AddFloat("smallest_cell", input.Params.SmallestCell)
+            .AddU32("max_cells", input.Params.MaxCells)
+            .AddU32("max_nodes", input.Params.MaxNodes)
+            .AddU64("positions", HashBytes64(std::as_bytes(std::span(solid.Positions))))
+            .AddU64("indices", HashBytes64(std::as_bytes(std::span(solid.Indices))))
+            .AddU64("triangle_surfaces", HashBytes64(std::as_bytes(std::span(solid.TriangleSurfaces))))
+            .AddU64("neighbour_solids", HashBytes64(std::as_bytes(std::span(input.NeighbourSolids))));
+        AddVec3(fingerprint, "zone_min", input.Zone.Min);
+        AddVec3(fingerprint, "zone_max", input.Zone.Max);
+        for (const std::string& surface : solid.Surfaces)
+            fingerprint.AddString("surface", surface);
+        return fingerprint.Value();
+    }
+
     std::uint64_t HashFormatVersions(const CookedFormatVersions& formats)
     {
         CookFingerprint fingerprint("format_versions", 1);
@@ -254,7 +278,8 @@ namespace
             .AddU32("scol", formats.Collision)
             .AddU32("scol_backend", formats.CollisionBackend)
             .AddU32("sprobe", formats.Probes)
-            .AddU32("snav", formats.Navigation);
+            .AddU32("snav", formats.Navigation)
+            .AddU32("sacoustic", formats.Acoustics);
         return fingerprint.Value();
     }
 
@@ -364,7 +389,9 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         probeIdentity.AddDependency("linked_probes", HashLinkedProbes(linkedHalos));
     fp.Probe = probeIdentity.Value();
 
-    CookFingerprint documentFingerprint("document_cook", 14);
+    fp.Acoustics = HashAcoustics(snapshot, formats.Acoustics);
+
+    CookFingerprint documentFingerprint("document_cook", 15);
     documentFingerprint.AddDependency("format_versions", HashFormatVersions(formats))
         .AddDependency("component_schemas", HashComponentSchemas(snapshot, serializers))
         .AddDependency("brush_cells", fp.Brush)
@@ -422,6 +449,8 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     // Navigation links are stripped from the passthrough scene, so they and the
     // settings they cook against fold in separately.
     documentFingerprint.AddDependency("navigation", HashNavigationInputs(snapshot));
+    if (fp.Acoustics != 0)
+        documentFingerprint.AddDependency("acoustics", fp.Acoustics);
     fp.Document = documentFingerprint.Value();
 
     return fp;
@@ -442,5 +471,7 @@ std::uint64_t DocumentCookStepFingerprint(const DocumentCookFingerprints& finger
         return fingerprints.Ao;
     if (stepId == CookStepIds::IrradianceProbes)
         return fingerprints.Probe;
+    if (stepId == CookStepIds::Acoustics)
+        return fingerprints.Acoustics;
     return 0;
 }

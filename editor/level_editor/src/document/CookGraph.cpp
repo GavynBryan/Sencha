@@ -26,7 +26,7 @@ namespace
         DocumentCookStepIds::CookedScene,
     };
 
-    const std::array<CookStepDefinition, 12> kSteps{
+    const std::array<CookStepDefinition, 13> kSteps{
         CookStepDefinition{
             DocumentCookStepIds::BrushCells, kNoDependencies, {}, 1, false },
         CookStepDefinition{
@@ -54,6 +54,9 @@ namespace
         CookStepDefinition{
             CookStepIds::Navigation, kBrushCellsDependencies,
             CookOutputFamilies::Navigation, 3, true },
+        CookStepDefinition{
+            CookStepIds::Acoustics, kBrushCellsDependencies,
+            CookOutputFamilies::Acoustics, 1, true },
         CookStepDefinition{
             CookStepIds::ReferencedAssets, kNoDependencies,
             CookOutputFamilies::ReferencedAssets, 1, true },

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <math/Mat.h>
 #include <assets/static_mesh/MeshGeometry.h>
 #include <core/assets/AssetRef.h>
@@ -31,7 +31,7 @@ template <typename IsDecalFn>
 // Shared by the document cook's occlusion set and neighbor zone-halo collection
 // so both occlude against the same world geometry.
 inline void GatherWorldTriangles(const MeshGeometry& geometry, std::uint32_t sections, const Mat4& toWorld,
-                                 std::vector<BakeTriangle>& out)
+                                 std::vector<Triangle3d>& out)
 {
     const auto corner = [&](std::size_t index) {
         return toWorld.TransformPoint(geometry.Vertices[geometry.Indices[index]].Position);
@@ -43,6 +43,6 @@ inline void GatherWorldTriangles(const MeshGeometry& geometry, std::uint32_t sec
         const std::size_t first = geometry.Sections[section].IndexOffset;
         const std::size_t end = first + geometry.Sections[section].IndexCount;
         for (std::size_t i = first; i + 2 < end; i += 3)
-            out.push_back(BakeTriangle{ corner(i), corner(i + 1), corner(i + 2) });
+            out.push_back(Triangle3d{ corner(i), corner(i + 1), corner(i + 2) });
     }
 }

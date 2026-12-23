@@ -16,3 +16,10 @@
 {
     return (NearestPointInBounds(point, bounds) - point).Magnitude();
 }
+
+// The box with every face `distance` further out.
+[[nodiscard]] inline Aabb3d GrownBy(const Aabb3d& bounds, float distance)
+{
+    const Vec3d margin(distance, distance, distance);
+    return Aabb3d(bounds.Min - margin, bounds.Max + margin);
+}

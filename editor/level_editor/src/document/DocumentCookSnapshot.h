@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AcousticCookInput.h"
 #include "BrushCookInput.h"
 #include "FluidSurfaceCook.h"
 
@@ -73,6 +74,8 @@ struct DocumentCookSnapshot
     CookBrushStreams Brushes;
     SurfaceByMaterialPath Surfaces; // of the materials of what collides
     std::set<std::string, std::less<>> BrushFaceDecalMaterialPaths;
+    // Every product that asks what is solid reads these triangles: collision, navigation and acoustics.
+    StaticCollisionGeometry Solid;
     // What about the brushes did not go as authored (two drawn over each other, a
     // fluid's surface cut coarser than it asked); warnings, reported with the cook.
     std::vector<CookDiagnostic> BrushDiagnostics;
@@ -82,7 +85,7 @@ struct DocumentCookSnapshot
     std::vector<BakeDirectLight> BakeLights;
     std::vector<BakeDirectLight> BounceLights;
     std::vector<ProbeVolumeInput> ProbeVolumes;
-    std::vector<ProbeHaloZone> Halo;
+    std::vector<ProbeHaloZone> Halo; // without their Solids, which Acoustics has what it needs of
     std::vector<LinkedBakeHalo> LinkedHalos;
 
     // Navigation inputs, collected only when the navigation step runs. Settings
@@ -95,6 +98,9 @@ struct DocumentCookSnapshot
     // Problems found while collecting (an invalid settings asset, more than
     // one); reported with the step's own diagnostics.
     std::vector<CookDiagnostic> NavigationDiagnostics;
+
+    // Collected only when the acoustics step runs.
+    std::optional<AcousticCookInput> Acoustics;
 };
 
 // A zone bakes a lightmap when it has Direct lights of its own or Direct light

@@ -68,6 +68,33 @@ namespace
         out = CookedArtifact{ path->AsString(), file->AsString(), assetType, hash };
         return true;
     }
+
+    bool ReadDependencies(const JsonValue* dependencies, CookStepReceipt& step, std::string* error)
+    {
+        if (dependencies == nullptr || !dependencies->IsArray())
+            return Fail(error, "cook receipt dependencies is invalid");
+        for (const JsonValue& dependency : dependencies->AsArray())
+        {
+            if (!dependency.IsObject())
+                return Fail(error, "cook receipt dependency must be an object");
+            const JsonValue* id = dependency.Find("step");
+            std::uint64_t fingerprint = 0;
+            if (id == nullptr || !id->IsString() || !ParseHash(dependency.Find("fingerprint"), fingerprint))
+                return Fail(error, "cook receipt dependency is invalid");
+            step.Dependencies.emplace_back(id->AsString(), fingerprint);
+        }
+        return true;
+    }
+
+    bool ReadArtifacts(const JsonValue* artifacts, CookStepReceipt& step, std::string* error)
+    {
+        if (artifacts == nullptr || !artifacts->IsArray())
+            return Fail(error, "cook receipt artifacts is invalid");
+        for (const JsonValue& artifact : artifacts->AsArray())
+            if (!ReadArtifact(artifact, step.Artifacts.emplace_back(), error))
+                return false;
+        return true;
+    }
 }
 
 const CookStepReceipt* FindCookStepReceipt(const DocumentCookReceipt& receipt,
@@ -88,6 +115,28 @@ void PutCookStepReceipt(DocumentCookReceipt& receipt, CookStepReceipt step)
         *found = std::move(step);
 }
 
+JsonValue WriteCookStepReceipt(const CookStepReceipt& step)
+{
+    JsonValue::Array dependencies;
+    for (const auto& [id, fingerprint] : step.Dependencies)
+        dependencies.push_back(JsonValue(JsonValue::Object{
+            { "step", JsonValue(id) },
+            { "fingerprint", JsonValue(HashText(fingerprint)) },
+        }));
+    JsonValue::Array artifacts;
+    for (const CookedArtifact& artifact : step.Artifacts)
+        artifacts.push_back(WriteArtifact(artifact));
+    return JsonValue(JsonValue::Object{
+        { "id", JsonValue(step.StepId) },
+        { "version", JsonValue(static_cast<double>(step.Version)) },
+        { "fingerprint", JsonValue(HashText(step.InputFingerprint)) },
+        { "dependencies", JsonValue(std::move(dependencies)) },
+        { "artifacts", JsonValue(std::move(artifacts)) },
+        { "metadata", step.Metadata },
+        { "duration_ms", JsonValue(step.DurationMilliseconds) },
+    });
+}
+
 JsonValue WriteDocumentCookReceipt(const DocumentCookReceipt& receipt)
 {
     JsonValue::Array outputs;
@@ -104,26 +153,7 @@ JsonValue WriteDocumentCookReceipt(const DocumentCookReceipt& receipt)
 
     JsonValue::Array steps;
     for (const CookStepReceipt* step : ordered)
-    {
-        JsonValue::Array dependencies;
-        for (const auto& [id, fingerprint] : step->Dependencies)
-            dependencies.push_back(JsonValue(JsonValue::Object{
-                { "step", JsonValue(id) },
-                { "fingerprint", JsonValue(HashText(fingerprint)) },
-            }));
-        JsonValue::Array artifacts;
-        for (const CookedArtifact& artifact : step->Artifacts)
-            artifacts.push_back(WriteArtifact(artifact));
-        steps.push_back(JsonValue(JsonValue::Object{
-            { "id", JsonValue(step->StepId) },
-            { "version", JsonValue(static_cast<double>(step->Version)) },
-            { "fingerprint", JsonValue(HashText(step->InputFingerprint)) },
-            { "dependencies", JsonValue(std::move(dependencies)) },
-            { "artifacts", JsonValue(std::move(artifacts)) },
-            { "metadata", step->Metadata },
-            { "duration_ms", JsonValue(step->DurationMilliseconds) },
-        }));
-    }
+        steps.push_back(WriteCookStepReceipt(*step));
 
     return JsonValue(JsonValue::Object{
         { "version", JsonValue(static_cast<double>(kReceiptVersion)) },
@@ -133,6 +163,33 @@ JsonValue WriteDocumentCookReceipt(const DocumentCookReceipt& receipt)
         { "published_outputs", JsonValue(std::move(outputs)) },
         { "steps", JsonValue(std::move(steps)) },
     });
+}
+
+bool ReadCookStepReceipt(const JsonValue& value, CookStepReceipt& out, std::string* error)
+{
+    if (!value.IsObject())
+        return Fail(error, "cook receipt step must be an object");
+    const JsonValue* id = value.Find("id");
+    const JsonValue* stepVersion = value.Find("version");
+    if (id == nullptr || !id->IsString() || id->AsString().empty())
+        return Fail(error, "cook receipt step id is invalid");
+    if (stepVersion == nullptr || !stepVersion->IsNumber())
+        return Fail(error, "cook receipt step version is invalid");
+
+    CookStepReceipt step;
+    step.StepId = id->AsString();
+    step.Version = static_cast<std::uint32_t>(stepVersion->AsNumber());
+    if (!ParseHash(value.Find("fingerprint"), step.InputFingerprint))
+        return Fail(error, "cook receipt step fingerprint is invalid");
+    if (!ReadDependencies(value.Find("dependencies"), step, error) || !ReadArtifacts(value.Find("artifacts"), step, error))
+        return false;
+    if (const JsonValue* metadata = value.Find("metadata"))
+        step.Metadata = *metadata;
+    if (const JsonValue* duration = value.Find("duration_ms");
+        duration != nullptr && duration->IsNumber())
+        step.DurationMilliseconds = duration->AsNumber();
+    out = std::move(step);
+    return true;
 }
 
 bool ReadDocumentCookReceipt(const JsonValue& value,
@@ -170,52 +227,8 @@ bool ReadDocumentCookReceipt(const JsonValue& value,
         receipt.PublishedOutputFamilies.push_back(output.AsString());
     }
     for (const JsonValue& stepValue : steps->AsArray())
-    {
-        if (!stepValue.IsObject())
-            return Fail(error, "cook receipt step must be an object");
-        const JsonValue* id = stepValue.Find("id");
-        const JsonValue* stepVersion = stepValue.Find("version");
-        const JsonValue* dependencies = stepValue.Find("dependencies");
-        const JsonValue* artifacts = stepValue.Find("artifacts");
-        if (id == nullptr || !id->IsString() || id->AsString().empty())
-            return Fail(error, "cook receipt step id is invalid");
-        if (stepVersion == nullptr || !stepVersion->IsNumber())
-            return Fail(error, "cook receipt step version is invalid");
-        if (dependencies == nullptr || !dependencies->IsArray())
-            return Fail(error, "cook receipt dependencies is invalid");
-        if (artifacts == nullptr || !artifacts->IsArray())
-            return Fail(error, "cook receipt artifacts is invalid");
-
-        CookStepReceipt step;
-        step.StepId = id->AsString();
-        step.Version = static_cast<std::uint32_t>(stepVersion->AsNumber());
-        if (!ParseHash(stepValue.Find("fingerprint"), step.InputFingerprint))
-            return Fail(error, "cook receipt step fingerprint is invalid");
-        for (const JsonValue& dependency : dependencies->AsArray())
-        {
-            if (!dependency.IsObject())
-                return Fail(error, "cook receipt dependency must be an object");
-            const JsonValue* dependencyId = dependency.Find("step");
-            std::uint64_t fingerprint = 0;
-            if (dependencyId == nullptr || !dependencyId->IsString()
-                || !ParseHash(dependency.Find("fingerprint"), fingerprint))
-                return Fail(error, "cook receipt dependency is invalid");
-            step.Dependencies.emplace_back(dependencyId->AsString(), fingerprint);
-        }
-        for (const JsonValue& artifact : artifacts->AsArray())
-        {
-            CookedArtifact parsed;
-            if (!ReadArtifact(artifact, parsed, error))
-                return false;
-            step.Artifacts.push_back(std::move(parsed));
-        }
-        if (const JsonValue* metadata = stepValue.Find("metadata"))
-            step.Metadata = *metadata;
-        if (const JsonValue* duration = stepValue.Find("duration_ms");
-            duration != nullptr && duration->IsNumber())
-            step.DurationMilliseconds = duration->AsNumber();
-        receipt.Steps.push_back(std::move(step));
-    }
+        if (!ReadCookStepReceipt(stepValue, receipt.Steps.emplace_back(), error))
+            return false;
     out = std::move(receipt);
     return true;
 }

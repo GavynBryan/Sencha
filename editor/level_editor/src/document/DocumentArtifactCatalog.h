@@ -51,13 +51,19 @@ public:
         return Artifacts_.back();
     }
 
-    // A file the zone loads beside its scene: its collision, probes or
-    // navigation. Staged, and named by the scene through SidecarRef rather than
+    // A file the zone loads beside its scene: its collision, probes,
+    // navigation or acoustics. Staged, and named by the scene through SidecarRef rather than
     // its dependencies. Returns the recorded artifact.
     [[nodiscard]] CookedArtifact AddSidecar(AssetType kind, std::string assetPath, std::string relPath)
     {
         Artifacts_.push_back(CookedArtifact{ std::move(assetPath), std::move(relPath), kind });
         return Artifacts_.back();
+    }
+
+    // The cooked scene itself, once it is staged.
+    void AddScene(std::string assetPath, std::string relPath)
+    {
+        Artifacts_.push_back(CookedArtifact{ std::move(assetPath), std::move(relPath), AssetType::Scene });
     }
 
     // How the scene names its sidecar of `kind`; nothing when this cook
@@ -105,12 +111,13 @@ public:
     // (probes).
     [[nodiscard]] bool RestoreStep(const CookStepReceipt& receipt,
                                    const std::filesystem::path& assetsRoot,
+                                   std::string_view stem,
                                    CookArtifactTransaction& transaction,
                                    bool sceneReferenced,
                                    CookedArtifact& primary,
                                    std::string* error)
     {
-        if (!RestoreCookStepArtifacts(receipt, assetsRoot, transaction, Artifacts_,
+        if (!RestoreCookStepArtifacts(receipt, assetsRoot, stem, transaction, Artifacts_,
                                       Generated_, SceneRefs_, sceneReferenced, error))
             return false;
         primary = Artifacts_.back();

@@ -17,6 +17,7 @@ namespace CookStepIds
     inline constexpr std::string_view AmbientOcclusion = "ambient_occlusion";
     inline constexpr std::string_view IrradianceProbes = "irradiance_probes";
     inline constexpr std::string_view Navigation = "navigation";
+    inline constexpr std::string_view Acoustics = "acoustics";
 }
 
 namespace CookOutputFamilies
@@ -28,6 +29,7 @@ namespace CookOutputFamilies
     inline constexpr std::string_view AmbientOcclusion = "ambient_occlusion";
     inline constexpr std::string_view IrradianceProbes = "irradiance_probes";
     inline constexpr std::string_view Navigation = "navigation";
+    inline constexpr std::string_view Acoustics = "acoustics";
 }
 
 enum class CookOutputDisposition
