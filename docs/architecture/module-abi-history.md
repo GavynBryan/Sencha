@@ -3741,3 +3741,15 @@ changes.
 gains `Solids`, `GrownBy` joins `AabbDistance.h`, and `FindTags` resolves a list of tag names. The cooked `.smap` is version 6:
 recook levels. `CookedCacheIndex` keeps an entry for each target of a source: `Find` takes the target, `OfSource` gives
 them all, and `Entries` is keyed by `CookedEntryKey`. No save or wire format changes.
+
+## v194
+
+**Attributes have limits and thresholds, and settle once a tick.** `AttributeRegistry` gains `AttributeBounds`,
+`SetBounds`, `Bounds`, `BoundOrder`, `SetThresholds`, `Thresholds` and `WatchesThresholds`, and `AttributeDef` gains
+`Bounds` and `Thresholds`. `AttributeDeclaration` gains `MinAttribute`, `MaxAttribute` and `Thresholds`, read from the
+optional `min_attribute`, `max_attribute` and `thresholds` (type version unchanged), and `DeclareAttributeLimits` is the
+second pass after `DeclareAttributes`. `ClampAttributeSet` is new in `attributes/AttributeResolve.h`, and the clamps
+now hold Base as well as Current within range and bounds. New: `effects/AttributeSettle.h` (`AttributeCrossing`,
+`SettleAttributes`, `RetryAttributeCrossing`), `logic/AttributeCrossed.h` (the engine event `attribute.crossed`) and
+`RefusedNanAttributeWrites` in `effects/EffectSystem.h`. `AttributeResolveSystem` and `EffectLifetimeSystem` run on the
+authority only. No save, wire, scene or cooked format changes; the net protocol stays 20.
