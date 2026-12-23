@@ -12,6 +12,7 @@
 #include <vector>
 
 class AbilityRegistry;
+struct AbilityDefinition;
 class GameplayTagRegistry;
 class InputActionRegistry;
 
@@ -26,6 +27,15 @@ struct AbilityGrantEntry
 };
 
 inline constexpr std::uint8_t kAbilityUnboundAction = 0xFF;
+
+// One parameter as a grant entry gives it: a number's Number, a string's Text, and a
+// tag's Text and id, invalid when the tag is unset or unknown.
+struct AbilityParameterValue
+{
+    double Number = 0.0;
+    std::string Text{};
+    GameplayTagId Tag{};
+};
 
 // An entry's binding with its ability's default filled in under every field the
 // grant left out, and the names resolved to this World's ids.
@@ -65,7 +75,7 @@ public:
     [[nodiscard]] std::uint32_t WireKey(std::uint16_t index) const;
     [[nodiscard]] std::uint16_t FindByWireKey(std::uint32_t key, AbilityId ability) const;
     [[nodiscard]] const AbilityEffectiveBinding* Binding(std::uint16_t index) const;
-    [[nodiscard]] std::span<const double> Parameters(std::uint16_t index) const;
+    [[nodiscard]] std::span<const AbilityParameterValue> Parameters(std::uint16_t index) const;
     [[nodiscard]] std::size_t Size() const { return Entries.size(); }
 
     // Re-resolves every binding when anything it was resolved against moved. A name
@@ -75,11 +85,15 @@ public:
                  std::uint64_t actionsRevision, const GameplayTagRegistry& tags, std::vector<std::string>& problems);
 
 private:
+    struct Slot;
+    void ResolveParameters(Slot& slot, const AbilityDefinition& definition, const AbilityRegistry& abilities,
+                           const GameplayTagRegistry& tags, std::vector<std::string>& problems) const;
+
     struct Slot
     {
         AbilityGrantEntry Entry;
         AbilityEffectiveBinding Binding;
-        std::vector<double> Parameters;
+        std::vector<AbilityParameterValue> Parameters;
         std::uint32_t WireKey = 0;
     };
 

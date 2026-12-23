@@ -218,6 +218,81 @@ TEST(AbilityDefinitionData, WarningsDoNotRefuse)
     ASSERT_NE(twice.Find("commit_twice"), nullptr);
 }
 
+TEST(AbilityDefinitionData, ParametersAreTypedAndTagListsNameThem)
+{
+    const Compiled typed = Compile(R"({
+        "parameters": [ { "key": "mode", "type": "string", "default_text": "default" },
+                        { "key": "unlock", "type": "tag" },
+                        { "key": "power", "default": 2 } ],
+        "activation": [ { "key": "c_1", "tags": { "all": [ "a.b" ], "all_params": [ "unlock" ], "none_params": [ "unlock" ] } } ],
+        "phases": [ { "key": "p_a", "then": [ { "key": "t_1", "to": "end" } ] } ] })");
+    ASSERT_TRUE(typed.Ok) << typed.Describe();
+    ASSERT_EQ(typed.Declaration.Parameters.size(), 3u);
+    EXPECT_EQ(typed.Declaration.Parameters[0].Type, AbilityParameterType::String);
+    EXPECT_EQ(typed.Declaration.Parameters[0].DefaultText, "default");
+    EXPECT_EQ(typed.Declaration.Parameters[1].Type, AbilityParameterType::Tag);
+    EXPECT_EQ(typed.Declaration.Parameters[2].Type, AbilityParameterType::Number);
+    const AbilityConditionDecl& gate = typed.Declaration.Activation.front();
+    EXPECT_EQ(gate.Tags.All, std::vector<std::string>{ "a.b" });
+    EXPECT_EQ(gate.ParameterAll, std::vector<std::string>{ "unlock" });
+    EXPECT_EQ(gate.ParameterNone, std::vector<std::string>{ "unlock" });
+
+    const auto refused = [](std::string_view json, std::string_view code) {
+        const Compiled compiled = Compile(json);
+        EXPECT_FALSE(compiled.Ok) << json;
+        EXPECT_NE(compiled.Find(code), nullptr) << compiled.Describe();
+    };
+    refused(R"({ "parameters": [ { "key": "power", "default": 2 } ],
+        "activation": [ { "key": "c_1", "tags": { "all_params": [ "power" ] } } ],
+        "phases": [ { "key": "p_a", "then": [ { "key": "t_1", "to": "end" } ] } ] })", "param_type");
+    refused(R"({ "activation": [ { "key": "c_1", "tags": { "none_params": [ "nothing" ] } } ],
+        "phases": [ { "key": "p_a", "then": [ { "key": "t_1", "to": "end" } ] } ] })", "param_unknown");
+    refused(R"({ "parameters": [ { "key": "mode", "type": "string", "default": 2 } ],
+        "phases": [ { "key": "p_a", "then": [ { "key": "t_1", "to": "end" } ] } ] })", "schema");
+    refused(R"({ "parameters": [ { "key": "unlock", "type": "tag" } ],
+        "activation": [ { "key": "c_1", "tags": { "any_params": [ "unlock" ] } } ],
+        "phases": [ { "key": "p_a", "then": [ { "key": "t_1", "to": "end" } ] } ] })", "schema");
+}
+
+TEST(AbilityDefinitionData, AGrantParameterIsANumberOrText)
+{
+    std::vector<AbilityGrantParameter> parameters;
+    std::vector<AbilityDiagnostic> diagnostics;
+    ASSERT_TRUE(ParseAbilityGrantParameters(*JsonParse(R"([ { "key": "power", "value": 3 },
+                                                             { "key": "mode", "text": "pierce" } ])"),
+                                            "$.parameters", parameters, diagnostics));
+    ASSERT_EQ(parameters.size(), 2u);
+    EXPECT_EQ(parameters[0].Value, 3.0);
+    EXPECT_FALSE(parameters[0].Text.has_value());
+    EXPECT_EQ(parameters[1].Text, "pierce");
+    EXPECT_FALSE(ParseAbilityGrantParameters(*JsonParse(R"([ { "key": "both", "value": 3, "text": "x" } ])"),
+                                             "$.parameters", parameters, diagnostics));
+    EXPECT_FALSE(ParseAbilityGrantParameters(*JsonParse(R"([ { "key": "neither" } ])"), "$.parameters", parameters,
+                                             diagnostics));
+}
+
+TEST(AbilityDefinitionData, AnInvokeThatEndsAfterACommitIsWarned)
+{
+    const char* const kOrder = R"({
+        "costs": [ { "key": "g_shot", "effects": [ { "data": "asset://effects/ammo_1.sdata" } ] } ],
+        "phases": [ { "key": "p_a", "enter": [ %FIRST%, %SECOND% ],
+            "then": [ { "key": "t_1", "to": "end" } ] } ] })";
+    const std::string commit = R"({ "key": "o_pay", "op": "commit", "groups": ["g_shot"] })";
+    const std::string launch = R"({ "key": "o_launch", "op": "invoke", "verb": "test.mark", "on_fail": "end" })";
+    const auto ordered = [&](const std::string& first, const std::string& second) {
+        std::string json = kOrder;
+        json.replace(json.find("%FIRST%"), 7, first);
+        json.replace(json.find("%SECOND%"), 8, second);
+        return Compile(json);
+    };
+
+    const Compiled late = ordered(commit, launch);
+    EXPECT_TRUE(late.Ok) << late.Describe();
+    ASSERT_NE(late.Find("refused_after_commit"), nullptr);
+    EXPECT_EQ(late.Find("refused_after_commit")->ElementKey, "o_launch");
+    EXPECT_EQ(ordered(launch, commit).Find("refused_after_commit"), nullptr);
+}
+
 TEST(AbilityDefinitionData, AGuardInsideATopLevelAllCounts)
 {
     const Compiled guarded = Compile(R"({

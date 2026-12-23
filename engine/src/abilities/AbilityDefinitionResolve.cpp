@@ -27,7 +27,17 @@ namespace
         Entity,
         Hit,
         Entities,
+        Text,
+        Tag,
     };
+
+    // A refused commit ends the activation unless it says otherwise; any other op goes on.
+    bool EndsOnFail(const AbilityOpDecl& declared)
+    {
+        if (declared.OnFail)
+            return *declared.OnFail == AbilityOnFail::End;
+        return declared.Kind == AbilityOpKind::Commit;
+    }
 
     const DataFieldSchema& Unwrapped(const DataFieldSchema& field)
     {
@@ -44,6 +54,8 @@ namespace
         case DataFieldKind::Float: return shape == Shape::Number;
         case DataFieldKind::Vector: return field.VectorLength == 3 && shape == Shape::Vector;
         case DataFieldKind::Entity: return shape == Shape::Entity;
+        case DataFieldKind::String: return shape == Shape::Text;
+        case DataFieldKind::GameplayTag: return shape == Shape::Tag;
         default: return false;
         }
     }
@@ -128,6 +140,7 @@ namespace
             Out.CancelOnReload = Declared.CancelOnReload;
             Out.Locals = Declared.Locals;
             Out.Parameters = Declared.Parameters;
+            ParameterDefaults();
             for (std::size_t i = 0; i < Declared.Locals.size(); ++i)
             {
                 LocalIndex.emplace(Declared.Locals[i].Key, static_cast<std::uint8_t>(i));
@@ -269,6 +282,38 @@ namespace
             return resource;
         }
 
+        std::vector<std::uint8_t> ParameterIndices(const std::vector<std::string>& names) const
+        {
+            std::vector<std::uint8_t> indices;
+            for (const std::string& name : names)
+                if (const auto found = std::ranges::find(Declared.Parameters, name, &AbilityParameterDecl::Key);
+                    found != Declared.Parameters.end())
+                    indices.push_back(static_cast<std::uint8_t>(found - Declared.Parameters.begin()));
+            return indices;
+        }
+
+        // A tag parameter's default names a tag this World declares.
+        void ParameterDefaults()
+        {
+            for (const AbilityParameterDecl& parameter : Declared.Parameters)
+                if (parameter.Type == AbilityParameterType::Tag && !parameter.DefaultText.empty())
+                    (void)Tag(parameter.DefaultText, parameter.Key, parameter.Path + ".default_text");
+        }
+
+        std::optional<Shape> ParameterShape(const std::string& key) const
+        {
+            const auto found = std::ranges::find(Declared.Parameters, key, &AbilityParameterDecl::Key);
+            if (found == Declared.Parameters.end())
+                return std::nullopt;
+            switch (found->Type)
+            {
+            case AbilityParameterType::Number: return Shape::Number;
+            case AbilityParameterType::String: return Shape::Text;
+            case AbilityParameterType::Tag: return Shape::Tag;
+            }
+            return std::nullopt;
+        }
+
         const AbilityLocalType* LocalType(const std::string& key) const
         {
             const auto found = LocalIndex.find(key);
@@ -291,7 +336,7 @@ namespace
                 }
             }
             if (value.Source == AbilityValueSource::Parameter)
-                return Shape::Number;
+                return ParameterShape(value.Parameter);
             if (value.Source != AbilityValueSource::Local)
                 return std::nullopt;
             const AbilityLocalType* type = LocalType(value.Local);
@@ -413,6 +458,8 @@ namespace
             case AbilityConditionKind::Tags:
                 condition.Tags = TagQuery(declared.Tags, declared.Key, declared.Path);
                 condition.HasTags = true;
+                condition.ParameterAll = ParameterIndices(declared.ParameterAll);
+                condition.ParameterNone = ParameterIndices(declared.ParameterNone);
                 break;
             case AbilityConditionKind::Attribute:
                 condition.Attribute = Env.Attributes != nullptr ? Env.Attributes->FindAttribute(declared.Name)
@@ -564,6 +611,7 @@ namespace
             if (const auto found = LocalIndex.find(declared.Local); found != LocalIndex.end())
                 op.Local = found->second;
 
+            op.EndsOnFail = EndsOnFail(declared);
             switch (declared.Kind)
             {
             case AbilityOpKind::Invoke:
@@ -594,7 +642,6 @@ namespace
                 for (const std::string& group : declared.Groups)
                     if (const auto found = GroupIndex.find(group); found != GroupIndex.end())
                         op.Groups |= static_cast<std::uint8_t>(1u << found->second);
-                op.ContinueOnFail = declared.ContinueOnFail;
                 break;
             case AbilityOpKind::Cue:
                 op.Cue = Tag(declared.Cue, declared.Key, declared.Path);

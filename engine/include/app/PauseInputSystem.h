@@ -17,10 +17,6 @@ public:
     void PreSimulate(PreSimulateContext& ctx);
 
 private:
-    [[nodiscard]] bool BackWasPressed(const World& entities) const;
-
     PauseState* Pause = nullptr;
     BackRouter* Router = nullptr;
-    // The same in every profile: the shell's actions come first in each.
-    InputActionId BackAction;
 };
