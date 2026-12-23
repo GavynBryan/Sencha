@@ -1,5 +1,6 @@
 #include "ProjectCook.h"
 
+#include "document/CookedLeftovers.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/LevelConventions.h"
@@ -40,8 +41,7 @@ namespace
     std::vector<std::string> ScenesAGameCanAskFor(const ProjectDescriptor& project)
     {
         LoadableScenes scenes;
-        const std::vector<std::filesystem::path> roots(project.ContentRoots.begin(), project.ContentRoots.end());
-        (void)scenes.Refresh(project.AssetsRoot(), roots);
+        (void)scenes.Refresh(project.AssetsRoot(), project.ContentRootPaths());
         return { scenes.Paths().begin(), scenes.Paths().end() };
     }
 
@@ -174,6 +174,8 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
         RegisterGameDataAssets(*game.Instance, assets);
         game.Instance->OnRegisterMaterialShaders(materialShaders);
     }
+    const std::vector<FileLock> cookedFoldersInUse =
+        ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
     const bool imported = MountEngineAndProjectContent(project, assets, logging);
     if (!imported)
         out << "failed: a source asset did not import; the log names it\n";

@@ -209,7 +209,7 @@ int main(int argc, char** argv)
     if (!LoadProjectIfNamed(options, project))
         return kCouldNotStart;
     if (!project.ContentRoots.empty())
-        world.SetContentRoots({ project.ContentRoots.begin(), project.ContentRoots.end() });
+        world.SetContentRoots(project.ContentRootPaths());
 
     const std::string& opened = options.World.empty() ? options.Level : options.World;
     if (!(options.World.empty() ? world.Load(options.Level) : world.LoadWorld(options.World)))

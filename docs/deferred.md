@@ -465,19 +465,6 @@ do the work and delete the entry.
   trashed files went. Then the trash empties what no journal step can reach
   any more (on exit, or a Shelf verb), or hands files to the OS trash.
 
-## Cooked artifacts a move or trash leaves behind
-
-- **What:** moving or trashing an imported source drops its cooked index entry
-  and registry records (`ForgetImportedSource`), but its artifact bytes stay
-  under `.cooked/`: content-hash dedup may share them with another source, so
-  they are never deleted by hand.
-- **Where:** `engine/src/assets/cook/ImportOnDemand.cpp`
-  (`ForgetImportedSource`); `PruneOrphanedGeneratedArtifacts`
-  (`assets/cook/CookPrune.h`) is the prune that knows which bytes no entry
-  names, run only by tests today.
-- **Trigger:** a project's `.cooked/` growing visibly from moves, or the batch
-  cook gaining a prune pass; then the prune runs over every root's index.
-
 ## Moving a file an open material or data document names
 
 - **What:** a material or data document writes the references it read back as
@@ -3455,18 +3442,20 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level whose acoustics take long enough to be waited on in a
   Release build.
 
-## Clearing out bakes kept for reuse
+## Old copies of a world's zones
 
-- **What:** what a bake made is kept for each input it was made from and never
-  removed, so a level lit a hundred ways keeps a hundred lightmaps. A cook that
-  runs out of disk fails and says which file it could not write.
-- **Where:** `KeepCookStep` (`CookStepCache.cpp`), in `.cooked/.cook-state/`.
-  `package_bundle.sh` copies that folder into a bundle, where nothing reads it.
-- **Fix:** keep the newest few for each source and step, and leave
-  `.cook-state` out of a bundle.
-- **Trigger:** a project whose `.cooked/.cook-state` outgrows the content it
-  was made from, or the packager that replaces the script.
-- **Consumer:** the deployment plan's packager (`docs/plans/deployment-packaging.md`).
+- **What:** each cook of a world publishes a changed zone in a new file and
+  leaves the last one, so `_world-generations/` grows with every edit, and a
+  packaged game carries every copy. Opening a project clears what other cooks
+  leave behind and passes these over. So it does the files of a deleted world.
+- **Where:** `ClearAndHoldCookedFolders` (`editor/level_editor/src/document/CookedLeftovers.cpp`);
+  `UnneededArtifacts` (`assets/cook/CookPrune.h`) skips them.
+- **Fix:** read each cooked world, keep what its scenes reach and what the index
+  records for them, and delete the rest of that world's folder. A world that
+  cannot be read is skipped.
+- **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how
+  a world names its scenes.
+- **Consumer:** `scripts/package_bundle.sh`, and the packager that replaces it.
 
 ## Thresholds relative to another attribute or held by one entity
 
@@ -3505,6 +3494,19 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level that wants one picture across a border between two zones.
 - **Consumer:** designers of worlds split into zones.
 
+## Saved-game tests that a busy machine can fail
+
+- **What:** a test's script runs at the end of a frame, and on a busy machine the
+  frame that spawns a body has ticked it once by then. Two tests that expect one
+  that has not moved then fail: `AnUntouchedBodySavesAnEmptyPatch` and
+  `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`.
+- **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.
+- **Impact:** one run in a loaded suite failed; 24 runs by themselves passed.
+- **Fix:** let a script hold the simulation from the moment a body appears, so
+  what it reads and saves is from before the first tick.
+- **Trigger:** the next change to these tests or to how `RunFps` drives a game.
+- **Consumer:** every session that runs `template_tests` beside other work.
+
 ## Joining zones' acoustics off the owner thread
 
 - **What:** a zone that attaches is joined to its neighbours at once, on the
@@ -3517,3 +3519,15 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level whose zone attach is measured to take more than 2 ms for
   its docks.
 - **Consumer:** zone streaming in worlds with wide open borders.
+
+## Listening across a world's zones in Kyusu
+
+- **What:** Listen From Here asks the open zone's acoustics only, so a sound in the
+  next zone shows no way round though the game would find one through the dock.
+- **Where:** `PublishedAcoustics` (`editor/level_editor/src/project/PublishedAcoustics.h`),
+  which reads one scene. `AcousticZones::Put` joins zones when it is given their docks.
+- **Fix:** read the cooked world once, put every zone it names with the docks
+  `WorldPartitionIndex` gives, and name the open zone by its own id.
+- **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
+  world names its scenes.
+- **Consumer:** designers of worlds split into zones.
