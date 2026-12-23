@@ -30,7 +30,7 @@ struct DecalReceiver
 // Whether the decal is for this receiver and their bounds meet.
 [[nodiscard]] bool MayLieOn(const DecalPlacement& decal, const DecalReceiver& receiver);
 
-// What of a decal that may lie on the receiver does: its triangles in the receiver's space, or none.
+// The receiver's triangles inside the decal's box, cut to it, in the receiver's space. Empty when there are none.
 [[nodiscard]] DecalGeometry CutOutOf(const DecalReceiver& receiver, const MeshTriangles& triangles,
                                      const DecalPlacement& decal);
 

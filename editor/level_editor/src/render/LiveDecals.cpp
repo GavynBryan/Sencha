@@ -59,12 +59,12 @@ bool LiveDecals::Refresh(const EditorDocument& document, std::span<const DecalPl
         const std::vector<Receiver> receivers = fault == DecalFault::None
             ? ReceiversAmong(SurfacesNear[i], decal, document, brushes, placed)
             : std::vector<Receiver>{};
-        // Those passed over were deleted, or moved in the document and are cut again.
+        // The search skips decals that were deleted or now come later in the document; the latter are cut again.
         const auto kept = std::find_if(next, before.end(), [&](const LaidDecal& laid) {
             return laid.Placement.Entity == decal.Entity;
         });
         const bool upToDate = kept != before.end() && kept->Placement == decal && kept->Fault == fault
-            && std::ranges::equal(kept->Near, receivers, {}, {}, &Receiver::State);
+            && std::ranges::equal(kept->Surfaces, receivers, {}, {}, &Receiver::State);
         changed = changed || !upToDate || kept != next;
         Laid.push_back(upToDate ? std::move(*kept) : Lay(decal, fault, receivers));
         if (kept != before.end())
@@ -125,8 +125,8 @@ std::vector<LiveDecals::Receiver> LiveDecals::ReceiversAmong(std::span<const Sur
         const BrushPieceAt* piece = std::get_if<BrushPieceAt>(&at);
         Receiver receiver = piece != nullptr ? ReceiverOf(*piece, document, brushes)
                                              : ReceiverOf(placed[std::get<std::size_t>(at)], document);
-        if (receiver.Triangles != nullptr && receiver.State.Receiver.Sections != 0
-            && MayLieOn(decal, receiver.State.Receiver))
+        if (receiver.Triangles != nullptr && receiver.State.Surface.Sections != 0
+            && MayLieOn(decal, receiver.State.Surface))
             receivers.push_back(std::move(receiver));
     }
     std::ranges::sort(receivers, {}, [](const Receiver& receiver) { return receiver.State.Id; });
@@ -141,13 +141,13 @@ LiveDecals::Receiver LiveDecals::ReceiverOf(const BrushPieceAt& piece, const Edi
     const bool isDrawnInGame = Admits(BrushRoleFilter::Solids, mesh.Role)
         && CookSettingsOf(document.GetRegistry().Components, brush.Key.Entity).VisibleInGame;
     return { .State = { .Id = { .Kind = ReceiverKind::Brush, .Entity = brush.Key.Entity, .Piece = piece.Placement },
-                        .Receiver = { .LocalBounds = mesh.LocalBounds,
+                        .Surface = { .LocalBounds = mesh.LocalBounds,
                                       .ToWorld = brush.Placements[piece.Placement].ToWorld,
                                       .Sections =
                                           isDrawnInGame ? SectionsThatTakeDecals(mesh.Handle, mesh.SlotMaterials) : 0,
                                       .PlacedMesh = {},
                                       .MovedByPhysics = false },
-                        .Triangles = mesh.ContentHash,
+                        .TrianglesKey = mesh.ContentHash,
                         .Reloads = 0 },
              .Triangles = mesh.Triangles.get() };
 }
@@ -156,13 +156,13 @@ LiveDecals::Receiver LiveDecals::ReceiverOf(const ShownMesh& mesh, const EditorD
 {
     const GpuStaticMesh* resident = Meshes.Get(mesh.Mesh);
     return { .State = { .Id = { .Kind = ReceiverKind::PlacedMesh, .Entity = mesh.Entity, .Piece = 0 },
-                        .Receiver = { .LocalBounds = resident != nullptr ? resident->LocalBounds : Aabb3d::Empty(),
+                        .Surface = { .LocalBounds = resident != nullptr ? resident->LocalBounds : Aabb3d::Empty(),
                                       .ToWorld = mesh.ToWorld,
                                       .Sections =
                                           mesh.SectionMask & SectionsThatTakeDecals(mesh.Mesh, mesh.SlotMaterials),
                                       .PlacedMesh = mesh.Entity,
                                       .MovedByPhysics = IsMovedByPhysics(document, mesh.Entity) },
-                        .Triangles = mesh.Mesh.ToToken(),
+                        .TrianglesKey = mesh.Mesh.ToToken(),
                         .Reloads = Meshes.ReloadCount(mesh.Mesh) },
              .Triangles = Meshes.Triangles(mesh.Mesh) };
 }
@@ -183,16 +183,16 @@ std::uint32_t LiveDecals::SectionsThatTakeDecals(StaticMeshHandle mesh,
 LiveDecals::LaidDecal LiveDecals::Lay(const DecalPlacement& decal, DecalFault fault,
                                       std::span<const Receiver> receivers)
 {
-    LaidDecal laid{ .Placement = decal, .Fault = fault, .Near = {}, .Cuts = {}, .CutNumber = 0 };
+    LaidDecal laid{ .Placement = decal, .Fault = fault, .Surfaces = {}, .Pieces = {}, .CutNumber = 0 };
     if (receivers.empty())
         return laid;
     laid.CutNumber = ++Clips;
     for (std::size_t i = 0; i < receivers.size(); ++i)
     {
-        laid.Near.push_back(receivers[i].State);
-        DecalGeometry geometry = CutOutOf(receivers[i].State.Receiver, *receivers[i].Triangles, decal);
+        laid.Surfaces.push_back(receivers[i].State);
+        DecalGeometry geometry = CutOutOf(receivers[i].State.Surface, *receivers[i].Triangles, decal);
         if (!geometry.Indices.empty())
-            laid.Cuts.push_back({ .On = i, .Geometry = std::move(geometry) });
+            laid.Pieces.push_back({ .On = i, .Geometry = std::move(geometry) });
     }
     return laid;
 }
@@ -201,12 +201,12 @@ std::map<LiveDecals::ReceiverId, LiveDecals::ReceiverCuts> LiveDecals::CutsByRec
 {
     std::map<ReceiverId, ReceiverCuts> byReceiver;
     for (const LaidDecal& laid : Laid)
-        for (const Cut& cut : laid.Cuts)
+        for (const CutPiece& piece : laid.Pieces)
         {
-            const ReceiverState& on = laid.Near[cut.On];
+            const SurfaceState& on = laid.Surfaces[piece.On];
             ReceiverCuts& cuts = byReceiver[on.Id];
-            cuts.ToWorld = on.Receiver.ToWorld;
-            cuts.Cuts.push_back({ .Decal = &laid.Placement, .Geometry = &cut.Geometry });
+            cuts.ToWorld = on.Surface.ToWorld;
+            cuts.Cuts.push_back({ .Decal = &laid.Placement, .Geometry = &piece.Geometry });
             cuts.CutNumbers.push_back(laid.CutNumber);
         }
     return byReceiver;
@@ -215,13 +215,13 @@ std::map<LiveDecals::ReceiverId, LiveDecals::ReceiverCuts> LiveDecals::CutsByRec
 bool LiveDecals::RebuildLayers()
 {
     const std::map<ReceiverId, ReceiverCuts> wanted = CutsByReceiver();
-    bool brushesChanged = false;
+    bool brushDecalsChanged = false;
     std::erase_if(Drawn, [&](const auto& entry) {
         const auto& [id, drawn] = entry;
         const auto cuts = wanted.find(id);
         if (cuts != wanted.end() && cuts->second.CutNumbers == drawn.CutNumbers)
             return false;
-        brushesChanged = brushesChanged || id.Kind == ReceiverKind::Brush;
+        brushDecalsChanged = brushDecalsChanged || id.Kind == ReceiverKind::Brush;
         DestroyLayers(drawn);
         return true;
     });
@@ -229,10 +229,10 @@ bool LiveDecals::RebuildLayers()
     {
         if (Drawn.contains(id))
             continue;
-        brushesChanged = brushesChanged || id.Kind == ReceiverKind::Brush;
+        brushDecalsChanged = brushDecalsChanged || id.Kind == ReceiverKind::Brush;
         Drawn.emplace(id, BuildLayers(cuts));
     }
-    return brushesChanged;
+    return brushDecalsChanged;
 }
 
 LiveDecals::DrawnReceiver LiveDecals::BuildLayers(const ReceiverCuts& cuts)

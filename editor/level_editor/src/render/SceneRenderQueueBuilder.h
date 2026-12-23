@@ -126,7 +126,7 @@ public:
         // The preview overwrites the brush queue while on; coming back needs
         // the retained brush draws emitted again.
         if (PreviewEnabled && !enabled)
-            EmittedVersion = 0;
+            EmittedVersion.reset();
         PreviewEnabled = enabled;
     }
     [[nodiscard]] bool LightmapPreviewEnabled() const { return PreviewEnabled; }
@@ -202,7 +202,7 @@ private:
     FluidSurfaceDraws FluidSurfaces;
     LiveDecals Decals;
     std::vector<ShownMesh> ShownMeshes; // this frame's static ones, which decals may lie on
-    std::uint64_t EmittedVersion = 0;
+    std::optional<std::uint64_t> EmittedVersion; // of Draws; none when the brush queue holds something else
     ShadowCasterSet BrushCasters;                 // retained; bulk-copied into SceneCasters each frame
 
     // The cooked-scene snapshot backing the baked-lighting preview, loaded

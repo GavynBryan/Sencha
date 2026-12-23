@@ -8,8 +8,8 @@
 #include <span>
 #include <vector>
 
-// How many decals one may lie over at any one place: with it, the four layers whose cost is measured in
-// docs/renderer/constraints.md, "Decals".
+// The most decals that may lie under another at any one place. With it that is four layers, as many as
+// docs/renderer/constraints.md, "Decals", measures.
 inline constexpr std::size_t kMostDecalsUnderOne = 3;
 
 struct CrowdedDecal

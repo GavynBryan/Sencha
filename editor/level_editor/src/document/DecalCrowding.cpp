@@ -11,11 +11,12 @@ namespace
 {
     constexpr int kPlacesAcross = 8;
 
-    bool Holds(const DecalBox& box, const Vec3d& point)
+    // Whether the box covers a place of another decal's picture, which reaches `depth` to either side of it.
+    bool Covers(const DecalBox& box, const Vec3d& place, float depth)
     {
-        const Vec3d local = box.Rotation.Inverse().RotateVector(point - box.Center);
+        const Vec3d local = box.Rotation.Inverse().RotateVector(place - box.Center);
         return std::abs(local.X) <= box.Size.X * 0.5f && std::abs(local.Y) <= box.Size.Y * 0.5f
-            && std::abs(local.Z) <= box.Size.Z * 0.5f;
+            && std::abs(local.Z) <= box.Size.Z * 0.5f + depth;
     }
 
     // Decals hung from two different meshes lie on one each, so never on each other.
@@ -38,8 +39,9 @@ namespace
                 const Vec3d local{ ((static_cast<float>(column) + 0.5f) / kPlacesAcross - 0.5f) * over.Size.X,
                                    ((static_cast<float>(row) + 0.5f) / kPlacesAcross - 0.5f) * over.Size.Y, 0.0f };
                 const Vec3d place = over.Center + over.Rotation.RotateVector(local);
-                most = std::max(most, static_cast<std::size_t>(std::ranges::count_if(
-                                          under, [&](const DecalBox* box) { return Holds(*box, place); })));
+                const auto covering = std::ranges::count_if(
+                    under, [&](const DecalBox* box) { return Covers(*box, place, over.Size.Z * 0.5f); });
+                most = std::max(most, static_cast<std::size_t>(covering));
             }
         return most;
     }

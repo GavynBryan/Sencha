@@ -44,6 +44,15 @@ TEST(DecalCrowding, OneOverThreeOthersIsWithinWhatIsMeasuredAndOneOverFourIsNot)
     EXPECT_EQ(CrowdedAmong(pile), std::vector<EntityIndex>{ kMostDecalsUnderOne }) << "another is on top now";
 }
 
+TEST(DecalCrowding, ShallowOnesCountUnderADeepOneCentredOffTheSurface)
+{
+    std::vector<DecalPlacement> decals;
+    for (std::uint32_t i = 0; i < kMostDecalsUnderOne + 1; ++i)
+        decals.push_back(At(i, {}, { 1, 1, 0.1f }));
+    decals.push_back(At(20, { 0, 0, 0.4f }, { 1, 1, 1 }));
+    EXPECT_EQ(CrowdedAmong(decals), std::vector<EntityIndex>{ 20 });
+}
+
 TEST(DecalCrowding, ManySmallOnesSideBySideUnderOneAreNoPile)
 {
     std::vector<DecalPlacement> decals;

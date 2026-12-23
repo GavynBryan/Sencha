@@ -87,7 +87,7 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
         // atlas, and placements carry their cooked scale/bias. Live geometry
         // still feeds the shadow casters below (it is the same geometry).
         EmitPreviewQueue();
-        EmittedVersion = 0; // the brush queue must be re-emitted once the preview ends
+        EmittedVersion.reset(); // the brush queue must be re-emitted once the preview ends
         PlacedMeshes.Reset();
         PlacedMeshes.Sort();
     }
@@ -313,7 +313,7 @@ void SceneRenderQueueBuilder::ClearLightmapPreview()
 {
     // The preview overwrote the brush queue; the live draws go back in.
     if (PreviewRegistry != nullptr)
-        EmittedVersion = 0;
+        EmittedVersion.reset();
     PreviewRegistry.reset();
     PreviewEdges.clear();
     PreviewStale = false;

@@ -75,19 +75,19 @@ private:
     };
 
     // All that a cut follows from but the decal.
-    struct ReceiverState
+    struct SurfaceState
     {
         ReceiverId Id;
-        DecalReceiver Receiver;
-        std::uint64_t Triangles = 0; // which they are: a brush's content hash, or a mesh's handle
-        std::uint32_t Reloads = 0;   // of that mesh
+        DecalReceiver Surface;
+        std::uint64_t TrianglesKey = 0; // a brush's content hash, or a mesh's handle
+        std::uint32_t Reloads = 0; // of that mesh
 
-        friend bool operator==(const ReceiverState&, const ReceiverState&) = default;
+        friend bool operator==(const SurfaceState&, const SurfaceState&) = default;
     };
 
     struct Receiver
     {
-        ReceiverState State;
+        SurfaceState State;
         const MeshTriangles* Triangles = nullptr;
     };
 
@@ -100,9 +100,9 @@ private:
     };
     using SurfaceAt = std::variant<BrushPieceAt, std::size_t>;
 
-    struct Cut
+    struct CutPiece
     {
-        std::size_t On = 0; // index into LaidDecal::Near
+        std::size_t On = 0; // index into LaidDecal::Surfaces
         DecalGeometry Geometry;
     };
 
@@ -110,9 +110,9 @@ private:
     {
         DecalPlacement Placement;
         DecalFault Fault = DecalFault::None;
-        std::vector<ReceiverState> Near; // all it may lie on
-        std::vector<Cut> Cuts;
-        std::size_t CutNumber = 0; // unlike any other cut's
+        std::vector<SurfaceState> Surfaces; // all it may lie on, whether or not it does
+        std::vector<CutPiece> Pieces;
+        std::size_t CutNumber = 0; // of the last time it was cut; no two cuts share one
     };
 
     struct ReceiverCuts

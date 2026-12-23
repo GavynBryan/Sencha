@@ -420,3 +420,15 @@ TEST_F(LiveDecalTest, MakingTheMeshADecalHangsFromDynamicMakesTheCompiledViewSta
     BuildView();
     EXPECT_TRUE(View.LightmapPreviewStale());
 }
+
+TEST_F(LiveDecalTest, LeavingTheCompiledViewOfALevelWithoutBrushesShowsNothingOfIt)
+{
+    Panel(Facing({}));
+    LoadCompiledView();
+    View.SetLightmapPreviewEnabled(true);
+    BuildView();
+    ASSERT_FALSE(View.BrushQueue().Opaque().empty());
+    View.SetLightmapPreviewEnabled(false);
+    BuildView();
+    EXPECT_TRUE(View.BrushQueue().Opaque().empty());
+}

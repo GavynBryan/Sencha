@@ -852,6 +852,8 @@ void MeshForwardPass::DrawRuns(const FrameContext& frame, const DrawContext& ctx
 {
     const uint32_t streamed =
         BeginLayer(frame, ctx, sorted.Layer, sorted.Items, sorted.Order.subspan(first, count), viewUniforms);
+    if (streamed == 0)
+        return;
     const auto endsBefore = [first](const RenderQueueRun& run) { return run.First + run.Count <= first; };
     const std::size_t end = first + streamed;
     for (auto run = std::ranges::partition_point(sorted.Runs, endsBefore);
