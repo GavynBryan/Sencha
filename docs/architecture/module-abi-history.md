@@ -3956,3 +3956,13 @@ it did.
 anything else that calls `RenderLightSet::AddProbeVolume` must add in that order too. `GpuProbeVolume` keeps its size and
 loses the priority, volume and index it carried: `BiasPriority`, `UvwMinVolume` and `UvwMaxStableIndex` are now `Bias`,
 `UvwMin` and `UvwMax`. `MakeGpuProbeVolume` takes only the grid and the slot. No save, wire, scene or cooked format changes.
+
+## v214
+
+**A component's id is found in a fixed table.** `ComponentIdTable` (`ecs/ComponentIdTable.h`) takes the place of `World`'s hash
+map from type to id, and `World::GetComponentIdByType` and `IsRegistered` are inline, so `World` changes size. `ResourceStore`
+hashes each type once. Agents released from a hold together decide at once, as before, and then each at its own time
+again. `DecisionRunSettings::PlaceRuns` becomes `PlaceWork`: a tick starts place
+runs until they have done that much work, which `CandidateRunResult::Weighed` counts, so a game that set four runs drops
+the setting or names the work it allows. The `backstop` measure now runs with the measures that cast rays, and `crowding` with
+the arithmetic ones unless its bearing is by route. No save, wire or cooked format changes.

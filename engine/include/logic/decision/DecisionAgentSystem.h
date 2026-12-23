@@ -66,7 +66,7 @@ enum class DecisionTurn : std::uint8_t
 {
     // Its clocks run and it decides when they say so.
     Decide,
-    // Its clocks run but it does not decide this tick.
+    // Its clocks run, and a decision that falls due waits for the hold to end.
     Hold,
     // Left alone entirely this tick: it is leaving.
     Skip,
@@ -81,7 +81,7 @@ struct DecisionPlace
 // What the game adds to a decision. Each is optional.
 struct DecisionHooks
 {
-    // The profile the agent decides by; null leaves it alone.
+    // The profile the agent decides by, unchanged where it is until the pass ends; null leaves the agent alone.
     std::function<const DecisionProfile*(const World&, EntityId)> ProfileOf{};
     // A profile's table bound, or bound again: what the game prepares per profile.
     std::function<void(const DecisionProfile&)> Bound{};
@@ -106,7 +106,7 @@ struct DecisionRunStats
 {
     std::uint64_t Ticks = 0;
     std::uint64_t Decisions = 0;
-    // Decisions that found the tick's place runs spent, and so joined the wait for one.
+    // Decisions that found the tick's place work spent, and so joined the wait for a place run.
     std::uint64_t PlaceWaits = 0;
     // Agents waiting for a place run when the last pass ended.
     std::uint32_t Waiting = 0;
@@ -120,8 +120,9 @@ struct DecisionRunSettings
 {
     bool Frozen = false;
     bool Drawing = false;
-    // Place evaluations the agents may run between them in one tick.
-    std::uint32_t PlaceRuns = 4;
+    // Place runs start in a tick until those before have weighed this many (CandidateRunResult::Weighed), so a
+    // tick goes over by at most its last run.
+    std::uint32_t PlaceWork = 1800;
     std::string_view DebugChannel = "decision";
 };
 

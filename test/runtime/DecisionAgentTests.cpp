@@ -264,6 +264,86 @@ TEST(DecisionAgents, PlaceRunsGoToWhoeverHasWaitedLongestSoNoAgentStarves)
     EXPECT_LE(longest, 9.5f / 60.0f) << "eight in line and one run a tick: a turn comes round within nine ticks";
 }
 
+TEST(DecisionAgents, ATickStartsFewerPlaceRunsTheMoreEachOneWeighs)
+{
+    const auto runsInOneTick = [](std::string_view evaluation, std::uint32_t allowed) {
+        DecisionAgentWorld world;
+        world.ActWherePlaced(evaluation);
+        world.Profile.DecisionSeconds = 0.0f;
+        world.PlaceRuns = allowed;
+        (void)Agents(world, 6);
+        world.Step();
+        return 6 - static_cast<int>(world.Agents->Stats().PlaceWaits);
+    };
+    // Weighs as much as three and a half runs of kWhereItStands.
+    constexpr std::string_view kRingOf128 = R"({
+        "generators": [{ "generator": "candidates.generator.ring", "arguments": { "points_per_ring": 128, "outer_radius": 5 } }],
+        "selection": { "mode": "best" } })";
+    constexpr std::string_view kNowhere = R"({
+        "slots": [{ "name": "contact", "required": false }],
+        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "contact" } }],
+        "selection": { "mode": "best" } })";
+    EXPECT_EQ(runsInOneTick(kWhereItStands, 3), 3);
+    EXPECT_EQ(runsInOneTick(kRingOf128, 3), 1);
+    EXPECT_EQ(runsInOneTick(kRingOf128, 4), 2) << "the last run may go over";
+    EXPECT_EQ(runsInOneTick(kRingOf128, 1), 1) << "a run dearer than a whole tick's work still gets its turn";
+    EXPECT_LE(runsInOneTick(kNowhere, 1), 2) << "a run that finds no place to weigh still spends its start";
+}
+
+TEST(DecisionAgents, AgentsWhoseProfileComesLateDecideAStaggerApart)
+{
+    DecisionAgentWorld world;
+    world.ProfileLoaded = false;
+    (void)Agents(world, 60);
+    world.Step(10);
+    world.ProfileLoaded = true;
+    std::uint64_t most = 0;
+    for (int tick = 0; tick < 60; ++tick)
+    {
+        const std::uint64_t before = world.Agents->Stats().Decisions;
+        world.Step();
+        most = std::max(most, world.Agents->Stats().Decisions - before);
+    }
+    EXPECT_GT(world.Agents->Stats().Decisions, 0u);
+    EXPECT_LE(most, 7u) << "60 agents over the 15 ticks of a period";
+}
+
+TEST(DecisionAgents, AnOptionIsNamedFromTheProfileAtAnAddressAsItIsNow)
+{
+    DecisionAgentWorld world;
+    EXPECT_EQ(world.Agents->OptionName(world.Entities, world.Profile, 0), "act");
+    world.Profile.Table = "asset://data/test/nowhere.sdata";
+    EXPECT_EQ(world.Agents->OptionName(world.Entities, world.Profile, 0), "") << "found by what it holds, not by where it is";
+}
+
+TEST(DecisionAgents, AGroupReleasedFromAHoldDecidesAtOnceThenAStaggerApart)
+{
+    DecisionAgentWorld world;
+    const std::vector<EntityId> agents = Agents(world, 60);
+    const auto mostInATick = [&] {
+        std::uint64_t most = 0;
+        for (int tick = 0; tick < 60; ++tick)
+        {
+            const std::uint64_t before = world.Agents->Stats().Decisions;
+            world.Step();
+            most = std::max(most, world.Agents->Stats().Decisions - before);
+        }
+        return most;
+    };
+    world.Step(30);
+    const std::uint64_t usual = mostInATick();
+    ASSERT_LT(usual, agents.size() / 2);
+
+    world.HoldEveryone = true;
+    const std::uint64_t decided = world.Agents->Stats().Decisions;
+    world.Step(120);
+    EXPECT_EQ(world.Agents->Stats().Decisions, decided);
+    world.HoldEveryone = false;
+    world.Step();
+    EXPECT_EQ(world.Agents->Stats().Decisions, decided + agents.size()) << "one held past its time waits no longer";
+    EXPECT_LE(mostInATick(), usual + 1) << "the group stayed in step";
+}
+
 TEST(DecisionAgents, AnAgentWaitingForAPlaceRunDecidesOnlyOnItsOwnClockAndKeepsItsTurn)
 {
     DecisionAgentWorld world;

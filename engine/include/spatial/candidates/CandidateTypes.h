@@ -154,11 +154,17 @@ struct CandidateResultEntry
     std::uint32_t Rank = 0;
 };
 
+// What starting a run costs before it weighs anything, in the same count.
+inline constexpr std::uint32_t kCandidateRunStart = 100;
+
 struct CandidateRunResult
 {
     CandidateRunStatus Status = CandidateRunStatus::NoCandidates;
     CandidateRunFlags Flags;
     std::uint32_t Generated = 0;
+    // What the run did, in places looked at: kCandidateRunStart, and one for each point a generator tried, each
+    // candidate it made and each measure that was put to a candidate.
+    std::uint32_t Weighed = kCandidateRunStart;
     std::uint32_t Qualified = 0;
     std::uint32_t Returned = 0;
 };
