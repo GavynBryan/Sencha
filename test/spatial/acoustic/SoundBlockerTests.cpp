@@ -3,6 +3,7 @@
 #include <ecs/World.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
+#include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/AcousticQuery.h>
 #include <spatial/acoustic/SoundBlockerSystem.h>
 #include <spatial/acoustic/ZoneAcoustics.h>

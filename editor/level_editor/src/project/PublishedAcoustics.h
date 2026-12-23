@@ -6,7 +6,7 @@
 #include <jobs/AsyncTaskQueue.h>
 #include <math/Vec.h>
 #include <render/EditorLineSegment.h>
-#include <spatial/acoustic/ZoneAcoustics.h>
+#include <spatial/acoustic/AcousticMaterials.h>
 
 #include <cstdint>
 #include <memory>
@@ -15,6 +15,7 @@
 #include <vector>
 
 class EditorDocument;
+class World;
 
 enum class PublishedAcousticsState : std::uint8_t
 {
@@ -27,12 +28,6 @@ enum class PublishedAcousticsState : std::uint8_t
     Current,
 };
 
-struct ReadAcoustics
-{
-    AcousticZones Zones;
-    GameplayTagRegistry Surfaces; // every name the zones use
-};
-
 // The acoustics the open level's last cook published, to draw and to ask. Read on a task thread, and
 // read again when the level or its cook changes. Owner thread.
 class PublishedAcoustics
@@ -43,7 +38,7 @@ public:
     PublishedAcoustics(const PublishedAcoustics&) = delete;
     PublishedAcoustics& operator=(const PublishedAcoustics&) = delete;
 
-    // Once a frame while they are shown: `published` and `serial` as CookSession gives them for `level`.
+    // Once a frame while they are drawn or asked: `published` and `serial` as CookSession gives them for `level`.
     void Show(const std::optional<CookSession::Publication>& published, std::uint64_t serial,
               const EditorDocument& level);
     void Hide();
@@ -52,8 +47,9 @@ public:
     using Lines = std::shared_ptr<const std::vector<EditorLineSegment>>;
     // Null while there is nothing to draw.
     [[nodiscard]] Lines Shown() const { return Loaded->Drawn; }
-    // Null while there is nothing to ask.
-    [[nodiscard]] const ReadAcoustics* Asked() const { return Loaded->Asked.get(); }
+    // Null while there is nothing to ask. A World without entities that has AcousticZones, with the volumes as the
+    // open level has them now, AcousticMaterials, and a GameplayTagRegistry that knows every surface the zones name.
+    [[nodiscard]] const World* WorldToAsk() const { return Loaded->Asked.get(); }
     // Above the middle of what is drawn: where to say that it is out of date.
     [[nodiscard]] Vec3d Top() const { return Loaded->Top; }
 
@@ -70,11 +66,12 @@ private:
     {
         PublishedAcousticsState State = PublishedAcousticsState::Hidden;
         Lines Drawn = nullptr;
-        std::shared_ptr<const ReadAcoustics> Asked = nullptr;
+        std::shared_ptr<World> Asked = nullptr;
         Vec3d Top = {};
     };
 
-    [[nodiscard]] static Content Read(const CookSession::Publication& published);
+    [[nodiscard]] static Content Read(const CookSession::Publication& published, GameplayTagRegistry tags,
+                                      AcousticMaterials materials);
 
     AsyncTaskQueue& Tasks;
     AsyncTaskHandle Task;

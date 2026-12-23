@@ -229,6 +229,7 @@ public:
     template <typename T>
     T* TryGet(EntityId entity)
     {
+        static_assert(!std::is_empty_v<T>, "a tag has no value to get: ask HasComponent");
         if (!Entities.IsAlive(entity)) return nullptr;
         const ComponentId id = GetComponentIdByType(ResolveComponentTypeId<T>());
         if (id == InvalidComponentId) return nullptr;
@@ -238,6 +239,7 @@ public:
     template <typename T>
     const T* TryGet(EntityId entity) const
     {
+        static_assert(!std::is_empty_v<T>, "a tag has no value to get: ask HasComponent");
         if (!Entities.IsAlive(entity)) return nullptr;
         const ComponentId id = GetComponentIdByType(ResolveComponentTypeId<T>());
         if (id == InvalidComponentId) return nullptr;

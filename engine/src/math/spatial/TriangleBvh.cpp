@@ -114,39 +114,43 @@ bool TriangleBvh::FirstHit(const Vec3d& origin, const Vec3d& direction,
 {
     constexpr double kBaseEps = 1e-4;
     double nearestT = maxT;
-    const Triangle3d* nearest = nullptr;
+    std::uint32_t nearest = 0;
+    bool isMet = false;
     bool nearestBackface = false;
 
     // Flush brush faces produce coincident triangle pairs with opposite
     // windings; a ray crossing that interface hits both at the same t and the
     // winner would otherwise be traversal order. Within this tie window the
     // front face wins, so an open-space ray never reports backface-first at a
-    // kissing surface, and the answer is independent of build order.
+    // kissing surface. Of two that face the same way the first of Source wins.
     const auto visit = [&](std::uint32_t triangle, double t)
     {
         const double tie = TieWindow(nearestT);
         if (t > nearestT + tie)
             return true;
         const bool backface = StrikesBackface(Source[triangle], direction);
-        const bool nearer = nearest == nullptr || t < nearestT - tie;
-        if (!nearer && (!nearestBackface || backface))
+        const bool nearer = !isMet || t < nearestT - tie;
+        const bool winsTie = backface != nearestBackface ? nearestBackface : triangle < nearest;
+        if (!nearer && !winsTie)
             return true;
+        isMet = true;
         nearestT = nearer ? t : std::min(t, nearestT);
-        nearest = &Source[triangle];
+        nearest = triangle;
         nearestBackface = backface;
         return true;
     };
     VisitTrianglesMet(origin, direction, std::max(minT, kBaseEps),
                       [&] { return nearestT + TieWindow(nearestT); }, visit);
 
-    if (nearest == nullptr)
+    if (!isMet)
         return false;
 
-    const Vec3d normal = AreaNormalOf(*nearest);
+    const Vec3d normal = AreaNormalOf(Source[nearest]);
     const float length = normal.Magnitude();
     hit.T = nearestT;
     hit.Position = origin + direction * static_cast<float>(nearestT);
     hit.Normal = length > 0.0f ? normal / length : Vec3d(0.0f, 1.0f, 0.0f);
+    hit.Triangle = nearest;
     hit.Backface = nearestBackface;
     return true;
 }

@@ -66,7 +66,7 @@ enum class DecisionTurn : std::uint8_t
 {
     // Its clocks run and it decides when they say so.
     Decide,
-    // Its clocks run, and a decision that falls due this tick goes by.
+    // Its clocks run, and a decision that falls due waits for the hold to end.
     Hold,
     // Left alone entirely this tick: it is leaving.
     Skip,

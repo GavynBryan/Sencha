@@ -1,11 +1,14 @@
 #include "../support/AcousticBaking.h"
 #include "../support/AllocationCounter.h"
 
+#include <gameplay_tags/GameplayTagRegistry.h>
+#include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/SolidSpans.h>
 
 #include <gtest/gtest.h>
 
 #include <array>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -36,8 +39,14 @@ TEST(SolidSpans, OverlappingAndTouchingSolidsCountOnce)
     const std::vector<SolidSpan> two = Pair(lined);
     ASSERT_EQ(two.size(), 2u);
 
-    const std::array losses = { SolidLoss{ .Surface = kWood, .DecibelsPerSolid = 3.0f, .DecibelsPerMetre = 1.0f } };
-    EXPECT_FLOAT_EQ(SolidLossDecibels(two, losses), SolidLoss{}.DecibelsPerSolid + SolidLoss{}.DecibelsPerMetre + 4.0f);
+    GameplayTagRegistry tags;
+    ASSERT_EQ(tags.RegisterTag("Stone"), kStone);
+    ASSERT_EQ(tags.RegisterTag("Wood"), kWood);
+    AcousticMaterials materials;
+    std::vector<std::string> errors;
+    materials.Declare("", { .Surfaces = { { .Surface = "Wood", .DecibelsPerSolid = 3.0f, .DecibelsPerMetre = 1.0f } } }, tags, errors);
+    const AcousticMaterial ordinary;
+    EXPECT_FLOAT_EQ(SolidLossDecibels(two, materials), ordinary.DecibelsPerSolid + ordinary.DecibelsPerMetre + 4.0f);
 }
 
 TEST(SolidSpans, SurfaceWithNoFarSideIsASolidOfNoThickness)
