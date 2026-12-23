@@ -21,6 +21,7 @@ class CookSourceFiles;
 class EditorDocument;
 struct CookBrushGeometry;
 struct CookDiagnostic;
+struct PlacedMesh;
 struct RuntimeAssets;
 
 // A decal of the level that has a picture to lay and a box to lay it in.
@@ -51,11 +52,11 @@ struct DecalCookInput
     std::set<std::string, std::less<>> BrushMaterialsWithoutDecals; // the paths of those that take none
 };
 
-// Every visible decal of the level and what it may lie on; empty for a level without one. `brushes` is what
-// the cells are made of, and `sceneIndices` says where in the cooked scene an entity is. A decal that cannot
+// Every visible decal of the level and what it may lie on; empty for a level without one. `placed` is the
+// level's meshes, `brushes` is what the cells are made of, and `sceneIndices` says where in the cooked scene an entity is. A decal that cannot
 // be laid is left out and named in `diagnostics`.
 [[nodiscard]] DecalCookInput CollectDecals(const EditorDocument& document, const RuntimeAssets* assets,
-                                           CookSourceFiles& files,
+                                           CookSourceFiles& files, std::span<const PlacedMesh> placed,
                                            const std::unordered_map<EntityIndex, std::uint32_t>& sceneIndices,
                                            std::span<const CookBrushGeometry> brushes,
                                            std::vector<CookDiagnostic>& diagnostics);

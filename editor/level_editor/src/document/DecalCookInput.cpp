@@ -129,6 +129,7 @@ namespace
 }
 
 DecalCookInput CollectDecals(const EditorDocument& document, const RuntimeAssets* assets, CookSourceFiles& files,
+                             std::span<const PlacedMesh> placed,
                              const std::unordered_map<EntityIndex, std::uint32_t>& sceneIndices,
                              std::span<const CookBrushGeometry> brushes, std::vector<CookDiagnostic>& diagnostics)
 {
@@ -145,8 +146,7 @@ DecalCookInput CollectDecals(const EditorDocument& document, const RuntimeAssets
             if (takesNone(face.Material))
                 input.BrushMaterialsWithoutDecals.insert(face.Material.Path);
 
-    DecalMeshes meshes =
-        DecalMeshesOf(document, CollectPlacedMeshes(document, assets, files), sceneIndices, takesNone);
+    DecalMeshes meshes = DecalMeshesOf(document, placed, sceneIndices, takesNone);
     for (const EntityId entity : entities)
     {
         const Decal& authored = *document.GetRegistry().Components.TryGet<Decal>(entity);

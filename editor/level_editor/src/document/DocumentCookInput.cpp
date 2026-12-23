@@ -686,7 +686,8 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
                     + " exceeds the piece limit;";
         return fail(message.c_str());
     }
-    snapshot.Decals = CollectDecals(document, assets, files, sceneIndices, snapshot.Brushes.Render,
+    const std::vector<PlacedMesh> placed = CollectPlacedMeshes(document, assets, files);
+    snapshot.Decals = CollectDecals(document, assets, files, placed, sceneIndices, snapshot.Brushes.Render,
                                     snapshot.AuthoringDiagnostics);
     if (selectNavigation)
     {
@@ -698,7 +699,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     }
     snapshot.Placements = (!BakesLightmap(snapshot) && snapshot.ProbeVolumes.empty())
         ? std::vector<LightmapPlacement>{}
-        : LightmapPlacementsOf(CollectPlacedMeshes(document, assets, files), files);
+        : LightmapPlacementsOf(placed, files);
     if (!snapshot.LinkedHalos.empty())
     {
         const bool lightmapBeforeReach = BakesLightmap(snapshot);
