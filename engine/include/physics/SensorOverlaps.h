@@ -96,11 +96,11 @@ public:
     [[nodiscard]] std::uint64_t RefusedSeedCount() const { return RefusedSeeds; }
 
     // A pair last heard to be inside, waiting for a sample that can tell whether it still is. An
-    // activator that will not be back is none.
+    // invalid activator stands for an occupant that will not be back.
     void Seed(SensorPair pair);
     [[nodiscard]] std::span<const SensorPair> Seeds() const { return Seeded; }
-    // For seeds the sample being taken can tell of: it publishes Stay or Exit for each. One that
-    // overflowed tells nothing.
+    // Before Commit, for the seeds whose pair this sample covers: it publishes Stay or Exit for each.
+    // An overflowed sample publishes nothing, so it resumes none.
     template<class Predicate>
     void ResumeIf(Predicate&& predicate)
     {
@@ -137,7 +137,7 @@ private:
         std::erase_if(Published, [&](const SensorOccurrence& occurrence) { return predicate(occurrence.Pair); });
     }
 
-    // Several occupants that will not be back are each a pair of their sensor with no activator.
+    // Keeps equal pairs with an invalid activator: each is a different occupant that will not be back.
     static void InsertSorted(std::vector<SensorPair>& pairs, SensorPair pair);
     [[nodiscard]] bool HasRoomForASeed() const { return AwaitedSeeds.size() + Seeded.size() < Limit; }
 

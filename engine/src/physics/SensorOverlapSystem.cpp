@@ -6,22 +6,20 @@
 #include <physics/components/CharacterMoverLink.h>
 #include <physics/components/Collider.h>
 #include <physics/components/PhysicsBodyLink.h>
+#include <world/identity/PersistableRef.h>
 #include <world/identity/PersistentEntityIndex.h>
-#include <world/identity/PersistentIdComponent.h>
 
 #include <algorithm>
 #include <vector>
 
 namespace
 {
-    // An occupant that unloads without its sensor can come back with its zone, by its persistent id.
+    // Zones that unload in one frame are captured one at a time. The capture of a sensor's zone can still
+    // write an occupant destroyed before it by its id.
     template<class IsUnloading>
-    void AwaitReturnOf(const World& world, SensorOverlaps& overlaps, IsUnloading&& isUnloading)
+    void AwaitUnloadingOccupants(const World& world, SensorOverlaps& overlaps, IsUnloading&& isUnloading)
     {
-        const auto idOf = [&](EntityId entity) {
-            const auto* id = world.IsAlive(entity) ? world.TryGetIfRegistered<PersistentIdComponent>(entity) : nullptr;
-            return id != nullptr ? id->Id : PersistentEntityId{};
-        };
+        const auto idOf = [&](EntityId entity) { return PersistableRefOf(world, entity).Target; };
         const auto awaited = [&](SensorPair pair) {
             return isUnloading(pair.Activator) && !isUnloading(pair.Sensor) && idOf(pair.Activator).IsValid()
                 && idOf(pair.Sensor).IsValid();
@@ -93,7 +91,7 @@ void SensorOverlapSystem::ZoneResidency(ZoneResidencyContext& context)
             return context.Entities.IsAlive(entity) && context.Entities.GetEntityPartition(entity) == change.Partition;
         };
         if (change.Kind == ZoneResidencyChangeKind::Detaching)
-            AwaitReturnOf(context.Entities, *overlaps, isInZone);
+            AwaitUnloadingOccupants(context.Entities, *overlaps, isInZone);
         else if (change.Previous.Physics && !change.Current.Physics)
             overlaps->SuspendIf([&](SensorPair pair) { return isInZone(pair.Sensor) || isInZone(pair.Activator); });
     }

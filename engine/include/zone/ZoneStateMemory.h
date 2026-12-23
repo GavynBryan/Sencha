@@ -21,8 +21,8 @@ class World;
 // docs/plans/runtime-stable-identity.md, "Zone state memory". Only the authority captures.
 void CaptureZoneState(World& world, ZoneStateScope scope, std::span<const EntityId> identified, ZoneCapture capture);
 
-// For each awaited seed whose occupant is not there, unless what a zone gained is still being spawned:
-// docs/physics/sensor-overlaps.md, "Across a load".
+// Lets the sensor of each awaited occupant that is not there report that it left. Does nothing while what
+// a zone gained is still being spawned: docs/physics/sensor-overlaps.md, "Across a load".
 void SeedOccupantsThatLeft(World& world);
 
 // On the authority, the account of `scope`'s zone, resident in `partition`, that a machine importing it

@@ -219,6 +219,7 @@ void LevelChange::ForgetFor(World& world, const LevelChangeRequest& request)
 
 bool LevelChange::BodiesArrived(const World& world) const
 {
+    // Not Local itself: a game that makes its own body never takes it.
     if (const RestoredBodies* restored = world.TryGetResource<RestoredBodies>();
         restored != nullptr && restored->LocalSpawn.IsValid())
         return false;

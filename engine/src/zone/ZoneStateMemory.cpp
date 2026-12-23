@@ -11,6 +11,7 @@
 #include <physics/SensorOverlaps.h>
 #include <runtime/spawn/SceneSpawnOverlay.h>
 #include <world/SimulationAuthority.h>
+#include <world/identity/PersistableRef.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/scene/SceneInstance.h>
@@ -77,12 +78,8 @@ namespace
                 const auto found = std::ranges::lower_bound(sensors, sensor, {}, &std::pair<EntityId, PersistentEntityId>::first);
                 return found != sensors.end() && found->first == sensor ? found->second : PersistentEntityId{};
             };
-            const auto occupantId = [&](EntityId occupant) {
-                const PersistentIdComponent* id = world.IsAlive(occupant) ? world.TryGet<PersistentIdComponent>(occupant) : nullptr;
-                return id != nullptr ? id->Id : PersistentEntityId{};
-            };
             const auto take = [&](SensorPair pair) {
-                const SensorSeed seed{ sensorId(pair.Sensor), occupantId(pair.Activator) };
+                const SensorSeed seed{ sensorId(pair.Sensor), PersistableRefOf(world, pair.Activator).Target };
                 if (seed.Sensor.IsValid())
                     pairs.push_back(seed);
             };

@@ -373,7 +373,7 @@ TEST_F(SensorScheduleTest, WhatStaysInsideWhileItsZoneSleepsDoesNotEnterAgain)
     EXPECT_TRUE(overlaps.Seeds().empty());
 }
 
-TEST_F(SensorScheduleTest, ADetachingZonesPairsAreHeardUntilItsCapture)
+TEST_F(SensorScheduleTest, ADetachingZonesPairsAreStillThereForItsCapture)
 {
     const auto sensor = Spawn(true, StoragePartitionId{ 1 });
     const auto actor = Spawn(false);

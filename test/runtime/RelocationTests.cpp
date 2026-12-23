@@ -462,7 +462,7 @@ TEST(Relocation, ADescendantKeepsItsLocalPoseAndFollowsInWorldSpace)
     EXPECT_TRUE(Near(fx.Read<WorldTransform>(child).Value.Position, kMapping.TransformPoint(Vec3d(2.0f, 1.0f, 0.0f))));
 }
 
-TEST(Relocation, WhatMovedIsStillHeardInsideSoTheNextSampleExitsIt)
+TEST(Relocation, TheSensorPairsOfWhatMovedAreKeptSoTheNextSampleExitsThem)
 {
     RelocationWorld fx;
     World& world = fx.Entities();
