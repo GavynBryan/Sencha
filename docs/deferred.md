@@ -3355,3 +3355,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** up to 9 seconds on the template's levels in a Debug build.
 - **Trigger:** a level whose acoustics take long enough to be waited on in a
   Release build.
+
+## Old copies of a world's zones
+
+- **What:** each cook of a world publishes a changed zone in a new file and
+  leaves the last one, so `_world-generations/` grows with every edit, and a
+  packaged game carries every copy. Opening a project clears what other cooks
+  leave behind and passes these over. So it does the files of a deleted world.
+- **Where:** `OpenCookedFolders` (`editor/level_editor/src/document/CookedLeftovers.cpp`);
+  `UnneededArtifacts` (`assets/cook/CookPrune.h`) skips them.
+- **Fix:** read each cooked world, keep what its scenes reach and what the index
+  records for them, and delete the rest of that world's folder. A world that
+  cannot be read is skipped.
+- **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how
+  a world names its scenes.
+- **Consumer:** `scripts/package_bundle.sh`, and the packager that replaces it.
