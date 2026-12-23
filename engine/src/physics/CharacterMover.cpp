@@ -13,6 +13,7 @@
 
 #include <math/Angle.h>
 #include <math/geometry/3d/UnitOr.h>
+#include <math/geometry/3d/UprightAlong.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 
@@ -131,12 +132,12 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     settings->mInnerBodyLayer = PhysicsObjectLayers::CharacterBody;
     settings->mMaxSlopeAngle = ToRadians(config.SlopeLimitDegrees);
     settings->mMass = config.Mass;
-    settings->mUp = JPH::Vec3::sAxisY();
+    settings->mUp = ToJph(config.Up);
     settings->mCharacterPadding = std::max(0.0f, config.SkinWidth);
     settings->mPredictiveContactDistance = ContactScanDistance;
     settings->mSupportingVolume = RoundedBottom(cylinderHalfHeight);
 
-    Impl->Character = new CapsuleCharacter(settings, ToJphR(position), JPH::Quat::sIdentity(),
+    Impl->Character = new CapsuleCharacter(settings, ToJphR(position), ToJph(UprightAlong(config.Up)),
                                                 PackEntity(config.Owner), &Impl->Scene->System);
     if (Impl->Character->GetInnerBodyID().IsInvalid())
         ++Impl->Scene->CapacityFailures.BodiesRefused;
@@ -154,6 +155,8 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     JPH::CharacterVirtual& character = *Impl->Character;
 
     const Vec3d up = UnitOr(request.UpAxis, Vec3d::Up());
+    if (up != FromJph(character.GetUp()))
+        StandAlong(up);
 
     // Gravity reaches the backend as a direction for its stair and floor-stick
     // passes only. Integrating it is locomotion's job: doing it here as well
@@ -235,6 +238,14 @@ void CharacterMover::SetPosition(const Vec3d& position)
 {
     Impl->Character->SetPosition(ToJphR(position));
     Impl->SensorPosition = position;
+    Impl->Placed = true;
+}
+
+// About its centre, which stays where it is. The backend places the inner body by its up, so that goes first.
+void CharacterMover::StandAlong(const Vec3d& up)
+{
+    Impl->Character->SetUp(ToJph(up));
+    Impl->Character->SetRotation(ToJph(UprightAlong(up)));
     Impl->Placed = true;
 }
 

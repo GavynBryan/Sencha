@@ -21,8 +21,8 @@ struct CharacterMoverImpl;
 // The mover collides, slides, applies step and snap policy, and reports what
 // it achieved. It owns no velocity: gravity, jumps, and every other
 // contribution are composed into the request by the movement pipeline, so a
-// character can be driven along any up axis and the same motor serves modes
-// that have nothing to do with walking.
+// character can stand and be driven along any up axis and the same motor
+// serves modes that have nothing to do with walking.
 //=============================================================================
 
 struct CharacterMoverConfig
@@ -41,6 +41,9 @@ struct CharacterMoverConfig
     float GroundSnapDistance = 0.25f;
 
     float SkinWidth = 0.02f;
+
+    // Unit. Which way it stands until a request says otherwise.
+    Vec3d Up = Vec3d::Up();
 
     // The entity a query names when it strikes the character's body.
     EntityId Owner{};
@@ -143,5 +146,7 @@ public:
     void ObserveSensors(EntityId entity, SensorOverlaps& observations);
 
 private:
+    void StandAlong(const Vec3d& up);
+
     std::unique_ptr<CharacterMoverImpl> Impl;
 };
