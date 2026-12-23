@@ -28,8 +28,8 @@ namespace
                                                     : nullptr;
     }
 
-    // In the entity's gravity frame: Y along its up, X and Z across the ground.
-    Vec3d OwnVelocity(const World& world, EntityId entity, const KinematicState& kinematics)
+    // In the entity's own axes: Y along its up, X and Z across the ground.
+    Vec3d VelocityInFrame(const World& world, EntityId entity, const KinematicState& kinematics)
     {
         return WorldToFrame(GravityFrameOf(world, entity), kinematics.Velocity);
     }
@@ -39,7 +39,7 @@ namespace
         const KinematicState* kinematics = FindKinematics(world, entity);
         if (kinematics == nullptr)
             return false;
-        const Vec3d velocity = OwnVelocity(world, entity, *kinematics);
+        const Vec3d velocity = VelocityInFrame(world, entity, *kinematics);
         const double x = velocity.X;
         const double z = velocity.Z;
         out = AnimFactFromFloat(static_cast<float>(std::sqrt(x * x + z * z)));
@@ -54,10 +54,11 @@ namespace
             world.IsRegistered<WorldTransform>() ? world.TryGet<WorldTransform>(entity) : nullptr;
         if (kinematics == nullptr || pose == nullptr)
             return false;
-        Vec3d along = WorldToFrame(GravityFrameOf(world, entity), pose->Value.Rotation.RotateVector(axis));
+        const GravityFrame frame = GravityFrameOf(world, entity);
+        Vec3d along = WorldToFrame(frame, pose->Value.Rotation.RotateVector(axis));
         along.Y = 0.0f;
         const float length = along.Magnitude();
-        out = AnimFactFromFloat(length > 1.0e-4f ? OwnVelocity(world, entity, *kinematics).Dot(along / length) : 0.0f);
+        out = AnimFactFromFloat(length > 1.0e-4f ? WorldToFrame(frame, kinematics->Velocity).Dot(along / length) : 0.0f);
         return true;
     }
 
@@ -76,7 +77,7 @@ namespace
         const KinematicState* kinematics = FindKinematics(world, entity);
         if (kinematics == nullptr)
             return false;
-        out = AnimFactFromFloat(static_cast<float>(OwnVelocity(world, entity, *kinematics).Y));
+        out = AnimFactFromFloat(static_cast<float>(VelocityInFrame(world, entity, *kinematics).Y));
         return true;
     }
 }

@@ -2,9 +2,11 @@
 
 #include "SeatScene.h"
 
+#include <controller/Aim.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <movement/CharacterTickStep.h>
 #include <time/ActorTime.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
 
 #include <gtest/gtest.h>
@@ -459,4 +461,17 @@ TEST(Seat, OneWhoseSeatIsNotHereYetWaitsAndMayGetUp)
     scene.Tick();
     EXPECT_TRUE(scene.IsOnFoot(waiting));
     EXPECT_TRUE(scene.IsOnFoot(scene.Driver)) << "one that was sat in is gone, not late";
+}
+
+TEST(Seat, OneWhoseGravityIsTurnedAboutUpLooksTheWayTheSeatFacesWhenTheySit)
+{
+    SeatScene scene;
+    scene.ParkACar();
+    const EntityId player = scene.Player(Vec3d(-3.0f, 0.0f, 0.0f));
+    ASSERT_TRUE(SetGravityFrame(scene.Entities(), player, Quatf::FromAxisAngle(Vec3d::Up(), 1.1f), { "test" }));
+    scene.Tick(2);
+    ASSERT_TRUE(scene.Enter(player, scene.Driving).Accepted());
+    const Vec3d ahead =
+        ComposeWorldTransform(scene.Reader(), scene.Driving).Rotation.RotateVector(Vec3d::Forward());
+    EXPECT_LT((AimOf(scene.Reader(), player).Direction - ahead).Magnitude(), 1.0e-3f);
 }
