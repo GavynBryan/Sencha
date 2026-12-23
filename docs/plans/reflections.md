@@ -105,10 +105,11 @@ removes.
 
 ### R1. The CPU says which probe volume wins
 
-- `AppendActive` sorts a view's probe volumes by the overlap rule, and `SampleProbeAmbient` takes the first that
+- **Done.** `AppendActive` sorts a view's probe volumes by the overlap rule, and `SampleProbeAmbient` takes the first that
   covers the point.
 - **Removes:** the tie-break loop every lit pixel runs, and the priority, size and id it carries. Every golden exact.
-- **Measures:** the opaque pass on the Intel GPU, before and after.
+- **Measured:** the opaque pass on the Intel GPU at 1080p, a full view inside every volume: 2.70 to 2.62 ms with two
+  overlapping volumes, 3.99 to 3.15 ms with eight.
 
 ### R2. A volume, and what decides its captures
 
