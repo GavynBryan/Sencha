@@ -1,8 +1,8 @@
 #pragma once
 
 #include <math/Vec.h>
-#include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/Triangle3d.h>
+#include <math/spatial/BoundsTree.h>
 
 #include <cstdint>
 #include <span>
@@ -27,7 +27,7 @@ struct TriangleBvhCrossing
     bool Backface = false;       // leaving the solid the triangle bounds
 };
 
-// Median-split triangle tree for visibility over world-space triangles, built
+// Triangles in the world and a tree over them, for asking what sees what. Built
 // once and then only read. The offline bakes ask it what light and sound can
 // reach, and a loaded level's acoustics ask it again at run time. Results do
 // not depend on build order.
@@ -81,25 +81,11 @@ public:
 private:
     bool OccludedBetween(const Vec3d& origin, const Vec3d& direction, double minT, double maxT) const;
 
-    struct Node
-    {
-        Aabb3d Bounds = Aabb3d::Empty();
-        std::uint32_t Start = 0;  // first entry in Order (leaf only)
-        std::uint32_t Count = 0;  // triangle count (0 => internal node)
-        std::uint32_t Left = 0;   // lower-centroid child along Axis
-        std::uint32_t Right = 0;  // higher-centroid child along Axis
-        std::uint8_t Axis = 0;    // split axis (internal node): near-child order
-    };
-
-    std::uint32_t BuildRange(std::uint32_t start, std::uint32_t count);
-
-    // Calls visit(triangle index, t) for each triangle met past minT, near
-    // subtrees first, skipping boxes farther than reach(), until one returns false.
+    // Calls visit(triangle index, t) for the triangles met past minT, and stops when it returns false.
     template <typename Reach, typename Visit>
-    void VisitAlong(const Vec3d& origin, const Vec3d& direction, double minT,
-                    const Reach& reach, const Visit& visit) const;
+    void VisitTrianglesMet(const Vec3d& origin, const Vec3d& direction, double minT, const Reach& reach,
+                           const Visit& visit) const;
 
     std::vector<Triangle3d> Source;
-    std::vector<std::uint32_t> Order;  // triangle indices, partitioned per node
-    std::vector<Node> Nodes;
+    BoundsTree Tree;
 };

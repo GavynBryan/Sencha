@@ -33,6 +33,11 @@ Aabb3d BoundsOf(const Triangle3d& triangle)
     return bounds;
 }
 
+Vec3d CentroidOf(const Triangle3d& triangle)
+{
+    return (triangle.V0 + triangle.V1 + triangle.V2) / 3.0f;
+}
+
 Vec3d AreaNormalOf(const Triangle3d& triangle)
 {
     return (triangle.V1 - triangle.V0).Cross(triangle.V2 - triangle.V0) * 0.5f;
@@ -44,6 +49,12 @@ Vec3d AreaNormalOf(std::span<const Vec3d> polygon)
     for (std::size_t i = 2; i < polygon.size(); ++i)
         normal += AreaNormalOf(Triangle3d{ polygon[0], polygon[i - 1], polygon[i] });
     return normal;
+}
+
+bool FacesDirection(const Vec3d& areaNormal, const Vec3d& direction, float leastCosine)
+{
+    const float along = areaNormal.Dot(direction);
+    return along > 0.0f && along >= leastCosine * areaNormal.Magnitude();
 }
 
 Vec3d NearestPointOnTriangle(const Vec3d& point, const Triangle3d& triangle)
