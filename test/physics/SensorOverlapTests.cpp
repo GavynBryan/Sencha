@@ -349,7 +349,7 @@ TEST_F(SensorScheduleTest, MultipleCharactersAreIndependentAndADestroyedOneExits
     ASSERT_EQ(overlaps.Occurrences().size(), 2u);
     for (const SensorOccurrence& occurrence : overlaps.Occurrences())
         EXPECT_EQ(occurrence.Transition,
-                  occurrence.Pair == SensorPair{ sensor, b } ? SensorTransition::Stay : SensorTransition::Exit);
+                  occurrence.Pair.Activator == b ? SensorTransition::Stay : SensorTransition::Exit);
     Entities.DestroyEntity(sensor);
     EXPECT_TRUE(Tick().Occurrences().empty());
     EXPECT_TRUE(Entities.GetResource<SensorOverlaps>().Pairs().empty());
