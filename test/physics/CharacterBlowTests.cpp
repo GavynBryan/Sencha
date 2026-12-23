@@ -167,11 +167,13 @@ TEST(CharacterBlow, OneThatLandsOnAHeadStopsThere)
         const Vec3d stood = yard.Mover.GetPosition();
         const PhysicsBodyId crate =
             yard.AddCrate(Vec3d(0.0f, 2.0f * kMiddle + kHalf + 1.0f, 0.0f), mass, Vec3d(0.0f, -5.0f, 0.0f));
-        for (int tick = 0; tick < 30; ++tick)
+        for (int tick = 0; tick < 60; ++tick)
+        {
             yard.Step();
+            EXPECT_FALSE(yard.IsInACrate());
+        }
         EXPECT_LT(Vec3d::Distance(yard.Mover.GetPosition(), stood), 0.01f);
         EXPECT_NEAR(yard.World.GetBodyTransform(crate).Position.Y, 2.0f * kMiddle + kHalf, 0.05f);
-        EXPECT_FALSE(yard.IsInACrate());
     }
 }
 
@@ -234,7 +236,9 @@ TEST(CharacterBlow, OneInAWideCornerDoesNotGiveWay)
         ASSERT_EQ(yard.World.CharacterBlows().size(), 1u);
         EXPECT_NEAR(yard.World.CharacterBlows()[0].Impulse.X, kThrown * mass, 0.05f * kThrown * mass);
         EXPECT_NEAR(yard.World.GetLinearVelocity(crate).X, 0.0f, 0.2f);
-        EXPECT_NEAR(yard.Mover.GetPosition().X, 0.0f, 0.03f);
+        for (int tick = 0; tick < 30; ++tick)
+            yard.Step();
+        EXPECT_LT(Vec3d::Distance(yard.Mover.GetPosition(), Vec3d(0.0f, kMiddle, 0.0f)), 0.03f);
     }
 }
 
@@ -248,9 +252,13 @@ TEST(CharacterBlow, ALightPlankThatSlidesIntoTheFeetDoesNotCarryOneOff)
     plank.Motion = BodyMotion::Dynamic;
     plank.Mass = 1.0f;
     plank.Friction = 0.0f;
-    yard.World.SetLinearVelocity(yard.World.AddBody(plank), Vec3d(kThrown, 0.0f, 0.0f));
+    const PhysicsBodyId slid = yard.World.AddBody(plank);
+    yard.World.SetLinearVelocity(slid, Vec3d(kThrown, 0.0f, 0.0f));
     for (int tick = 0; tick < 60; ++tick)
+    {
         yard.Step();
+        ASSERT_GT(yard.World.GetBodyTransform(slid).Position.Y, 0.03f) << "it is not put into the floor";
+    }
     EXPECT_LT(Vec3d::Distance(yard.Mover.GetPosition(), Vec3d(0.0f, kMiddle, 0.0f)), 0.15f);
 }
 
@@ -306,29 +314,69 @@ TEST(CharacterBlow, WhatACharacterStandsOnCarriesIt)
     EXPECT_NEAR(yard.Mover.GetPosition().Y - yard.World.GetBodyTransform(crate).Position.Y, kHalf + kMiddle, 0.06f);
 }
 
+namespace
+{
+constexpr float kRise = 1.0f;
+
+// A character on a lift with a crate just over its head.
+struct LiftYard : Yard
+{
+    LiftYard()
+    {
+        BodyDesc lift;
+        lift.Shape = CollisionShape::MakeBox(Vec3d(1.0f, 0.1f, 1.0f));
+        lift.Position = Vec3d(10.0f, 0.2f, 0.0f);
+        lift.Motion = BodyMotion::Kinematic;
+        Lift = World.AddBody(lift);
+        Mover.SetPosition(Vec3d(10.0f, 0.3f + kMiddle, 0.0f));
+        for (int tick = 0; tick < 5; ++tick)
+            Step();
+        Crate = AddCrate(Vec3d(10.0f, 0.3f + 2.0f * kMiddle + kHalf + 0.2f, 0.0f), 60.0f);
+    }
+
+    void Rise(int ticks)
+    {
+        World.SetLinearVelocity(Lift, Vec3d(0.0f, kRise, 0.0f));
+        for (int tick = 0; tick < ticks; ++tick)
+        {
+            Step(Vec3d(0.0f, kRise, 0.0f));
+            EverInTheCrate |= IsInACrate();
+        }
+    }
+
+    float CrateY() const { return World.GetBodyTransform(Crate).Position.Y; }
+
+    PhysicsBodyId Lift{};
+    PhysicsBodyId Crate{};
+    bool EverInTheCrate = false;
+};
+} // namespace
+
 TEST(CharacterBlow, ALiftTakesACharacterAndTheCrateOverItUp)
 {
-    constexpr float kRise = 1.0f;
-    Yard yard;
-    BodyDesc lift;
-    lift.Shape = CollisionShape::MakeBox(Vec3d(1.0f, 0.1f, 1.0f));
-    lift.Position = Vec3d(10.0f, 0.2f, 0.0f);
-    lift.Motion = BodyMotion::Kinematic;
-    const PhysicsBodyId platform = yard.World.AddBody(lift);
-    yard.Mover.SetPosition(Vec3d(10.0f, 0.3f + kMiddle, 0.0f));
-    for (int tick = 0; tick < 5; ++tick)
-        yard.Step();
-    const PhysicsBodyId crate = yard.AddCrate(Vec3d(10.0f, 0.3f + 2.0f * kMiddle + kHalf + 0.2f, 0.0f), 60.0f);
-    yard.World.SetLinearVelocity(platform, Vec3d(0.0f, kRise, 0.0f));
-    bool everInTheCrate = false;
-    for (int tick = 0; tick < 60; ++tick)
+    LiftYard yard;
+    yard.Rise(120);
+    EXPECT_FALSE(yard.EverInTheCrate);
+    EXPECT_NEAR(yard.Mover.GetPosition().Y, 0.3f + kMiddle + 2.0f * kRise, 0.05f);
+    EXPECT_NEAR(yard.CrateY() - yard.Mover.GetPosition().Y, kMiddle + kHalf, 0.05f);
+
+    // Stopped, it throws nothing up.
+    yard.World.SetLinearVelocity(yard.Lift, Vec3d::Zero());
+    const float stopped = yard.CrateY();
+    for (int tick = 0; tick < 30; ++tick)
     {
-        yard.Step(Vec3d(0.0f, kRise, 0.0f));
-        everInTheCrate |= yard.IsInACrate();
+        yard.Step();
+        EXPECT_NEAR(yard.CrateY(), stopped, 0.06f);
     }
-    EXPECT_FALSE(everInTheCrate);
-    EXPECT_NEAR(yard.Mover.GetPosition().Y, 0.3f + kMiddle + kRise, 0.05f);
-    EXPECT_NEAR(yard.World.GetBodyTransform(crate).Position.Y - yard.Mover.GetPosition().Y, kMiddle + kHalf, 0.05f);
+}
+
+TEST(CharacterBlow, ALiftThatPressesTheCrateToACeilingDoesNotPutItThrough)
+{
+    LiftYard yard;
+    constexpr float kUnderside = 3.5f;
+    yard.AddFixed(Vec3d(10.0f, kUnderside + 0.05f, 0.0f), Vec3d(3.0f, 0.05f, 3.0f));
+    yard.Rise(120);
+    EXPECT_LT(yard.CrateY() + kHalf, kUnderside + 0.05f);
 }
 
 TEST(CharacterBlow, ItIsReportedWithWhoByWhatAndHowHard)

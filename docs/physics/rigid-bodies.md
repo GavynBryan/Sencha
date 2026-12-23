@@ -641,12 +641,13 @@ does any speed.
   it into a crate with more than its own strength.
 - **What the character stands on** carries it and strikes no blow. Anything else that meets its feet does.
 - **One that cannot give way** takes the part of the blow that it can. The ground under it and a wall behind it hold it,
-  by the contacts of its last move. So a crate that lands on a head stops there. In a corner wider than a right angle it
-  is taken not to give way at all.
+  by the contacts of its last move, and `SlideAlongPlanes` gives what they leave. So a crate that lands on a head stops
+  there. The blow takes in what gravity adds in the next step, so a crate that rests on a head does not sink in, and a
+  lift can take both up.
 - **Overlap.** A body can be some way inside the capsule when the character looks, as a step does not stop bodies at
   characters. The two are moved apart by mass as well, or the body alone where another is on the character's far side.
-  It goes no farther back than it came in the last step, so it is not put into anything. Its entity's transform shows
-  that after the next step.
+  It goes back the way it came in the last step, so it is not put into anything. Its entity's transform shows that after
+  the next step.
 - **Through a link** it is the same blow. `BodyAsMet` turns what is asked of an image, and what is done to it, to the
   body.
 - **A character with a time of its own** is struck in the world's time (`CharacterMoveRequest::TimeScale`). What goes on
@@ -656,7 +657,9 @@ does any speed.
 `PhysicsWorld::CharacterBlows` lists who was struck, by what, where and with what impulse, until the next step. One that
 rests or leans on a character gives a small one each tick. The engine makes no damage of it.
 
-A body faster than about 40 m/s can pass a character between two ticks, as it is looked for once a tick.
+**Limits.** A blow is settled in the tick in which the two would meet, so a fast body stops up to 10 cm short of one who
+cannot give way, and falls from there. A body faster than about 40 m/s can pass a character between two ticks, as it is
+looked for once a tick.
 
 ## Images through a link
 

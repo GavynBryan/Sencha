@@ -23,6 +23,8 @@ public:
     [[nodiscard]] JPH::Vec3 LinearVelocity() const;
     [[nodiscard]] JPH::Vec3 AngularVelocity() const;
     [[nodiscard]] JPH::Vec3 VelocityAt(JPH::RVec3Arg point) const;
+    // What gravity adds in `seconds`; nothing for a body it does not move.
+    [[nodiscard]] JPH::Vec3 VelocityFromGravity(float seconds) const;
     // Of the body for a push at `point` along `direction`, spin included; zero for one the solver does not move.
     [[nodiscard]] float InverseMassAt(JPH::RVec3Arg point, JPH::Vec3Arg direction) const;
 

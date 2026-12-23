@@ -4,6 +4,7 @@
 #include "HitSource.h"
 #include "PhysicsWorldImpl.h"
 
+#include <math/geometry/3d/SlideAlongPlanes.h>
 #include <physics/CharacterMover.h>
 #include <physics/RigidBodyBinding.h>
 
@@ -18,10 +19,10 @@
 
 namespace
 {
-// Below this a direction is held by rounding alone.
-constexpr float kHeldTolerance = 1.0e-4f;
 // Metres a second: what rests against a character comes at it no faster, and by rounding alone.
 constexpr float kLeastBlow = 1.0e-3f;
+// Metres: what is this near is met, as rounding alone keeps it off.
+constexpr float kReachSlack = 1.0e-3f;
 // Two directions are against each other from here on: 120 degrees apart.
 constexpr float kOpposed = -0.5f;
 
@@ -49,7 +50,14 @@ JPH::Vec3 MiddleOfContact(const JPH::CollideShapeResult& hit, float farthestApar
     return sum / static_cast<float>(onBody.size());
 }
 
-// Without sensors, and without what the character stands on, which carries it.
+// Not one it only slides down.
+bool StandsOnGround(const JPH::CharacterVirtual& character)
+{
+    return character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
+}
+
+// Without sensors, and without what the character stands on, which carries it. Bodies that nothing moves are among
+// them, as one may stand in the character's way.
 std::vector<NearBody> FindBodiesNear(PhysicsWorldImpl& world, const JPH::CharacterVirtual& character,
                                      const JPH::ObjectLayerFilter& layers, const JPH::BodyFilter& bodies)
 {
@@ -70,7 +78,7 @@ std::vector<NearBody> FindBodiesNear(PhysicsWorldImpl& world, const JPH::Charact
     for (const JPH::CollideShapeResult& hit : found.mHits)
     {
         const BodyAsMet body(world, hit.mBodyID2);
-        const bool carriesIt = character.IsSupported() && hit.mBodyID2 == character.GetGroundBodyID();
+        const bool carriesIt = StandsOnGround(character) && hit.mBodyID2 == character.GetGroundBodyID();
         const JPH::Vec3 towards = -hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero());
         if (body.Real().IsSensor() || carriesIt || towards.IsNearZero())
             continue;
@@ -91,7 +99,7 @@ public:
                     std::span<const NearBody> near)
         : World(world)
         , Character(character)
-        , Ground(character.IsSupported() ? character.GetGroundVelocity() : JPH::Vec3::sZero())
+        , Ground(StandsOnGround(character) ? character.GetGroundVelocity() : JPH::Vec3::sZero())
         , Near(near)
         , Wanted(velocity)
         , Walk(WithoutPartHeld(velocity - Ground))
@@ -99,7 +107,7 @@ public:
     }
 
     [[nodiscard]] JPH::Vec3 Velocity() const { return Wanted + Knock; }
-    void TakeBlowFrom(const NearBody& near, float seconds);
+    void TakeBlowFrom(const NearBody& striking, float seconds);
 
 private:
     [[nodiscard]] JPH::Vec3 WithoutPartHeld(JPH::Vec3Arg motion) const;
@@ -115,57 +123,57 @@ private:
     JPH::Vec3 Knock = JPH::Vec3::sZero(); // from the blows so far
 };
 
-void StruckCharacter::TakeBlowFrom(const NearBody& near, float seconds)
+void StruckCharacter::TakeBlowFrom(const NearBody& striking, float seconds)
 {
-    BodyAsMet body = near.Body;
-    const JPH::Vec3 towards = near.TowardsCharacter;
-    const JPH::Vec3 bodyVelocity = body.VelocityAt(near.Point);
-    const float closing = (bodyVelocity - (Ground + Walk + Knock)).Dot(towards);
-    // What the character walks into is a push, which its move makes within its strength. Only the rest is a blow.
-    const float walksIntoIt = std::max(-Walk.Dot(towards), 0.0f);
-    const float speed = closing - walksIntoIt;
-    // The move finds bodies where they stand now, so its ground may take the character into one that is on its way off.
-    const float carriedIntoIt = std::max(-Ground.Dot(towards), 0.0f) * seconds;
-    if (!body.Real().IsDynamic() || speed < kLeastBlow || std::max(closing * seconds, carriedIntoIt) < near.Gap)
+    BodyAsMet body = striking.Body;
+    if (!body.Real().IsDynamic())
+        return;
+
+    // What the character walks into is a push, which its move makes within its strength: only the body's own approach
+    // is a blow. So is its weight on a head, or it would sink in by what gravity adds in the next step.
+    const JPH::Vec3 towards = striking.TowardsCharacter;
+    const JPH::Vec3 bodyVelocity = body.VelocityAt(striking.Point) + body.VelocityFromGravity(seconds);
+    const float walksAway = std::max(Walk.Dot(towards), 0.0f);
+    const float speed = (bodyVelocity - Ground - Knock).Dot(towards) - walksAway;
+
+    // ExtendedUpdate stops the character at a body that comes at it within the tick, and at one that it reaches itself.
+    const JPH::Vec3 ownVelocity = Ground + Walk + Knock;
+    const float closing = (bodyVelocity - ownVelocity).Dot(towards);
+    const float reach = std::max(closing, -ownVelocity.Dot(towards)) * seconds + kReachSlack;
+    if (speed < kLeastBlow || reach < striking.Gap)
         return;
 
     // As two objects of their masses, without bounce. One that is held gives way only along what holds it.
     const JPH::Vec3 givesWay = WithoutPartHeld(towards);
-    const float characterInverseMass = std::max(givesWay.Dot(towards), 0.0f) / Character.GetMass();
-    const float bodyInverseMass = body.InverseMassAt(near.Point, towards);
-    const float impulse = speed / (characterInverseMass + bodyInverseMass);
-    body.ApplyImpulse(-impulse * towards, near.Point);
+    const float characterInverseMass = givesWay.Dot(towards) / Character.GetMass();
+    const float bodyInverseMass = body.InverseMassAt(striking.Point, towards);
+    const float inverseMass = characterInverseMass + bodyInverseMass;
+    const JPH::Vec3 cameBy = body.LinearVelocity() * World.LastStepSeconds;
+    const float impulse = speed / inverseMass;
+    body.ApplyImpulse(-impulse * towards, striking.Point);
     Knock += impulse / Character.GetMass() * givesWay;
 
-    // The move takes the character out of it by the rest, unless another body is in the way.
-    // The body goes no farther back than it came in the last step, where nothing was in its way, and than the
-    // character's ground takes it.
-    const float cameThisFar = std::max(bodyVelocity.Dot(towards), 0.0f) * World.LastStepSeconds;
-    const float overlap = std::min(-near.Gap, cameThisFar) + carriedIntoIt;
-    const float partMovedBack =
-        IsSqueezedAgainst(towards) ? 1.0f : bodyInverseMass / (characterInverseMass + bodyInverseMass);
-    if (overlap > 0.0f)
-        body.MoveBy(-overlap * partMovedBack * towards);
+    // Where they overlap the body goes back the way it came in the last step, where nothing was in its way. The move
+    // takes the character out of it by the rest, unless another body is in the way.
+    const float cameTowards = cameBy.Dot(towards);
+    const float partMovedBack = IsSqueezedAgainst(towards) ? 1.0f : bodyInverseMass / inverseMass;
+    if (striking.Gap < 0.0f && cameTowards > 0.0f)
+        body.MoveBy(-partMovedBack * std::min(-striking.Gap / cameTowards, 1.0f) * cameBy);
 
     World.CharacterBlows.push_back({ .Character = UnpackEntity(Character.GetUserData()),
-                                     .Body = SourceOfHit(World, body.Real(), near.Part).Entity,
-                                     .Point = FromJphR(near.Point),
+                                     .Body = SourceOfHit(World, body.Real(), striking.Part).Entity,
+                                     .Point = FromJphR(striking.Point),
                                      .Impulse = FromJph(impulse * towards) });
 }
 
-// `motion` less the part of it into what holds the character. None where turning from one runs it into another, as
-// in a wide corner.
+// `motion` less the part of it into what holds the character.
 JPH::Vec3 StruckCharacter::WithoutPartHeld(JPH::Vec3Arg motion) const
 {
-    JPH::Vec3 free = motion;
+    std::vector<Vec3d> normals;
     for (const JPH::CharacterVirtual::Contact& contact : Character.GetActiveContacts())
         if (IsHeldBy(contact))
-            free -= std::min(free.Dot(contact.mContactNormal), 0.0f) * contact.mContactNormal;
-    const bool runsIntoAnother =
-        std::ranges::any_of(Character.GetActiveContacts(), [&](const JPH::CharacterVirtual::Contact& contact) {
-            return IsHeldBy(contact) && free.Dot(contact.mContactNormal) < -kHeldTolerance * motion.Length();
-        });
-    return runsIntoAnother ? JPH::Vec3::sZero() : free;
+            normals.push_back(FromJph(contact.mContactNormal));
+    return ToJph(SlideAlongPlanes(FromJph(motion), normals));
 }
 
 // By what no blow moves: the ground under it, a wall behind it.
