@@ -128,6 +128,8 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
         HashFnv1aValue(decalsHash, decal.Material.ToToken());
         HashFnv1aValue(decalsHash, decal.Box);
         HashFnv1aValue(decalsHash, decal.Order);
+        HashFnv1aValue(decalsHash, decal.OnlyOnMesh);
+        HashFnv1aValue(decalsHash, decal.MovedByPhysics);
     }
 
     CurrentDocHash = Draws.ContentDigest() ^ (LightsHash * 0x9E3779B97F4A7C15ull)

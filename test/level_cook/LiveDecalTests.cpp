@@ -149,6 +149,16 @@ protected:
         PlaceDecal(Facing({ -2.5f, 1, 0 }, Quatf::FromAxisAngle(Vec3d(0, 0, 1), 0.4f)));
     }
 
+    // The compiled view of the level as it stands, loaded but not shown.
+    void LoadCompiledView()
+    {
+        BuildView();
+        View.SetLightmapPreview({ .CookedScenePath = Cook().Result.CookedScenePath, .ContentRoot = {} });
+        BuildView();
+        ASSERT_TRUE(View.LightmapPreviewLoaded());
+        ASSERT_FALSE(View.LightmapPreviewStale());
+    }
+
     void ExpectShownIsCooked(const Transform3f& panel = Transform3f::Identity())
     {
         const std::vector<DecalTriangle> shown = Shown();
@@ -337,4 +347,29 @@ TEST_F(LiveDecalTest, AScratchDocumentShowsThoseThatLieOnWhatItHolds)
     Document.GetScene().SetTransform(forTheWall, Facing({ 5, 0, 0 }));
     EXPECT_EQ(ClipsOfAFrame(), 1u) << "a ghost that moves cuts its own decals each frame";
     EXPECT_FALSE(Shown().empty());
+}
+
+TEST_F(LiveDecalTest, HangingADecalElsewhereWithoutMovingItMakesTheCompiledViewStale)
+{
+    Wall();
+    const EntityId panel = Panel(Facing({}));
+    const EntityId decal = PlaceDecal(Facing({ 0.25f, 0.25f, 0 }), Decal{ .Size = { 0.2f, 0.2f } });
+    LoadCompiledView();
+    const DecalBox stood = VisibleDecalsOf(Document)[0].Box;
+    ASSERT_TRUE(Document.GetScene().SetParent(decal, panel));
+    Document.GetScene().SetTransform(decal, Transform3f::Translation({ 0.25f, 0.25f, 0 }));
+    BuildView();
+    ASSERT_EQ(VisibleDecalsOf(Document)[0].Box, stood);
+    EXPECT_TRUE(View.LightmapPreviewStale());
+}
+
+TEST_F(LiveDecalTest, MakingTheMeshADecalHangsFromDynamicMakesTheCompiledViewStale)
+{
+    Wall();
+    const EntityId panel = Panel(Facing({}));
+    PlaceDecal(Facing({ 0.25f, 0.25f, 0 }), Decal{ .Size = { 0.2f, 0.2f } }, kSticker, panel);
+    LoadCompiledView();
+    Document.GetScene().GetRegistry().Components.AddComponent(panel, RigidBody{ .Motion = BodyMotion::Dynamic });
+    BuildView();
+    EXPECT_TRUE(View.LightmapPreviewStale());
 }
