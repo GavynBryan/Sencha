@@ -170,14 +170,12 @@ TEST(PlayerStart, AStartTiltedByItsDesignerStillStandsAPlayerUpright)
         Quatf::FromAxisAngle(Vec3d::Up(), kQuarter) * Quatf::FromAxisAngle(Vec3d::Right(), std::numbers::pi_v<float> / 6.0f);
     (void)w.Place(0x01, Vec3d(2.0f, 1.0f, 3.0f), true, true, StoragePartitionId::Default(), tilted);
 
-    const Transform3f start = PlayerStartPlace(w.Entities(), *w.Log);
-    EXPECT_TRUE(KeepsWorldUp(start.Rotation));
-    EXPECT_NEAR(YawAboutWorldUp(start.Rotation), kQuarter, 1e-5f);
-
     const EntityId walker = w.Place(0x41, Vec3d(0.0f, -40.0f, 0.0f), false, false);
     PawnOperations pawns(w.Entities());
     ASSERT_EQ(pawns.ReturnToStart(walker), VerbAdmission::Accepted);
-    EXPECT_TRUE(KeepsWorldUp(w.Entities().TryGet<LocalTransform>(walker)->Value.Rotation));
+    const Quatf facing = w.Entities().TryGet<LocalTransform>(walker)->Value.Rotation;
+    EXPECT_TRUE(KeepsWorldUp(facing));
+    EXPECT_NEAR(YawAboutWorldUp(facing), kQuarter, 1e-5f);
 }
 
 TEST(PlayerStart, ReturnToStartIsRefusedWithNoStart)

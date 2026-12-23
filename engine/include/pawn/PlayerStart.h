@@ -20,9 +20,7 @@ inline constexpr Vec3d kDefaultPlayerStart{ 0.0f, 2.0f, 0.0f };
 
 struct PlayerStarts
 {
-    // The start with the lowest persistent id, so every machine picks the same
-    // one. Its place is turned only about world up: a start its designer tilted
-    // still stands a player upright.
+    // The start with the lowest persistent id, so every machine picks the same one.
     std::optional<ArrivalPointPlace> First;
     std::size_t Count = 0;
 };

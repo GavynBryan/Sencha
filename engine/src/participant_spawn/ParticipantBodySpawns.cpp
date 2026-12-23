@@ -48,7 +48,9 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
     const auto selected = Select(std::as_const(Entities), participant);
     if (!selected)
         return;
+    const float facing = YawAboutWorldUp(selected->Root.Rotation);
     Transform3f root = selected->Root;
+    root.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), facing);
     SceneSpawnOverlay overlay;
     bool fromRestore = false;
     if (RestoredBodies* restored = Entities.TryGetResource<RestoredBodies>();
@@ -62,8 +64,7 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
     const SceneSpawnId spawn = Spawns.RequestSpawn(
         selected->ScenePath, root, selected->Partition,
         SceneSpawnLifetime::OwnedByRoot, std::move(overlay));
-    Pending.emplace(participant,
-                    PendingSpawn{ spawn, selected->ScenePath, fromRestore, YawAboutWorldUp(selected->Root.Rotation) });
+    Pending.emplace(participant, PendingSpawn{ spawn, selected->ScenePath, fromRestore, facing });
 }
 
 void ParticipantBodySpawns::Update()

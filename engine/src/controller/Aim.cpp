@@ -38,9 +38,10 @@ LookOrientation LookOf(const World& world, EntityId entity)
 void FaceYaw(World& world, EntityId entity, float yaw)
 {
     if (LookOrientation* look = world.IsRegistered<LookOrientation>() ? world.TryGet<LookOrientation>(entity) : nullptr)
+    {
         ApplyLook(*look, yaw, look->Pitch);
-    if (world.HasComponent<AimFacing>(entity))
-        return;
+        yaw = look->Yaw;
+    }
     if (LocalTransform* body = world.IsRegistered<LocalTransform>() ? world.TryGet<LocalTransform>(entity) : nullptr)
         body->Value.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), yaw);
 }

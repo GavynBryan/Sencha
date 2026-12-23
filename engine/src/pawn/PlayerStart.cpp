@@ -4,7 +4,6 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <math/geometry/3d/RigidMapping.h>
 #include <world/identity/PersistentIdComponent.h>
 
 #include <cstdint>
@@ -46,8 +45,6 @@ PlayerStarts FindPlayerStarts(const World& world, std::optional<StoragePartition
     });
     if (first.IsValid())
         starts.First = FindArrivalPointOf(world, first);
-    if (starts.First.has_value())
-        starts.First->Place.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), YawAboutWorldUp(starts.First->Place.Rotation));
     return starts;
 }
 

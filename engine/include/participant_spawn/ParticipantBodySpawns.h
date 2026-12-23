@@ -17,8 +17,8 @@ struct RestoredBody;
 struct ParticipantBodySpawnRequest
 {
     std::string ScenePath;
-    // Where the body stands and which way it faces. Its aim faces that way too,
-    // or a body whose rotation follows its aim would turn back at the first tick.
+    // Where the body stands and its turn about world up. A fresh body stands
+    // upright, its aim facing the same way.
     Transform3f Root = Transform3f::Identity();
     StoragePartitionId Partition = StoragePartitionId::Default();
 };
