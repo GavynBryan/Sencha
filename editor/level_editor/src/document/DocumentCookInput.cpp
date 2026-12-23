@@ -47,6 +47,7 @@
 #include "document/EntityLabel.h"
 #include "document/FluidSurfaceCook.h"
 #include "document/FluidSurfaceGrid.h"
+#include "document/PlacedAcousticVolumes.h"
 #include "document/VolumeSensorCook.h"
 
 #include <core/serialization/JsonArchive.h>
@@ -186,11 +187,7 @@ Aabb3d LightmapReceiverBounds(const DocumentCookSnapshot& snapshot)
 // to; every other brush is only geometry in the cells and the collision.
 bool StaysAnEntity(const EditorDocument& document, EntityId entity)
 {
-    const World& world = document.GetRegistry().Components;
-    if (document.GetScene().TryGetBrush(entity) == nullptr)
-        return true;
-    return world.IsRegistered<VolumeSensor>() && world.HasComponent<VolumeSensor>(entity)
-        && document.GetScene().IsEntityEffectivelyVisible(entity);
+    return document.GetScene().TryGetBrush(entity) == nullptr || CooksToSensor(document.GetScene(), entity);
 }
 
 JsonValue BuildPassthroughScene(const EditorDocument& document,
@@ -224,7 +221,7 @@ JsonValue BuildPassthroughScene(const EditorDocument& document,
         if (document.GetScene().TryGetBrush(entity) != nullptr)
         {
             std::string reason;
-            sensor = CookVolumeSensor(document.GetScene(), entity, reason);
+            sensor = CookVolumeSensor(document.GetScene(), entity, BrushEvaluationPolicy::Cook(), reason);
             if (!sensor)
             {
                 refused.push_back(std::format("sensor volume '{}' cannot cook: {}", EntityLabel(document, entity),
@@ -691,6 +688,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), files);
     snapshot.BrushFaceDecalMaterialPaths = DecalMaterialsOnBrushFaces(snapshot.Brushes.Render, files);
     WarnOfBrushesPaintedWithDecals(document, files, snapshot.AuthoringDiagnostics);
+    WarnOfVolumesWithoutSensor(document, snapshot.AuthoringDiagnostics);
     for (const CookBrushNote& note : cleanupNotes)
         snapshot.AuthoringDiagnostics.push_back(BrushNoteDiagnostic(document, note));
     if (!brushFailures.empty())

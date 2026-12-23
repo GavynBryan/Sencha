@@ -1,10 +1,14 @@
 #pragma once
 
+#include <core/config/AudioConfig.h>
 #include <ecs/ComponentTypeId.h>
 
 #include <vector>
 
 class Game;
+
+// The buses and the rest of the audio that the game asks for in its OnConfigure. The defaults without a module.
+[[nodiscard]] EngineAudioConfig AudioConfigOf(Game* module);
 
 // A game module's components lent to the editor while this is held: its
 // serializers in the editor's registry, so scenes holding them load and edit,

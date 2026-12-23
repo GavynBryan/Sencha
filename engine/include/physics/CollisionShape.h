@@ -81,6 +81,12 @@ struct CollisionShape
 // How far the shape goes from the body's origin along a unit direction in the body's frame.
 [[nodiscard]] float CollisionShapeReach(const CollisionShape& shape, const Vec3d& unitDirection);
 
+// Whether a point in the body's frame is in the shape or on it.
+[[nodiscard]] bool CollisionShapeHolds(const CollisionShape& shape, const Vec3d& point);
+
+// In cubic metres.
+[[nodiscard]] float CollisionShapeVolume(const CollisionShape& shape);
+
 // The shape as an entity scaled by `scale` holds it: an authored collider is in
 // its entity's frame, so it grows and shrinks with the entity as its mesh does.
 // A box along its own axes takes each axis's scale exactly; a box turned against

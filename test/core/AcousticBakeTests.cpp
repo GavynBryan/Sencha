@@ -1,9 +1,11 @@
 #include "../support/AcousticBaking.h"
 
 #include <assets/cook/AcousticBake.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <jobs/JobSystem.h>
 #include <math/Angle.h>
 #include <math/Quat.h>
+#include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/SolidSpans.h>
 
 #include <gtest/gtest.h>
@@ -14,6 +16,7 @@
 #include <cstring>
 #include <set>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -778,11 +781,12 @@ TEST(AcousticBake, ALineLosesWhatItsWallsStop)
     const std::vector<SolidSpan> none = SolidsBetween(zone, { 3.0f, 1.0f, 3.0f }, { 9.0f, 1.0f, 3.0f });
     EXPECT_TRUE(none.empty());
 
-    const std::array losses = { SolidLoss{ .Surface = GameplayTagId{ 4 }, .DecibelsPerSolid = 40.0f, .DecibelsPerMetre = 0.0f },
-                                SolidLoss{ .Surface = {}, .DecibelsPerSolid = 10.0f, .DecibelsPerMetre = 20.0f } };
-    EXPECT_NEAR(SolidLossDecibels(one, losses), 14.0f, 0.01f);
-    EXPECT_NEAR(SolidLossDecibels(two, losses), 28.0f, 0.01f);
-    EXPECT_FLOAT_EQ(SolidLossDecibels(none, losses), 0.0f);
+    AcousticMaterials materials;
+    std::vector<std::string> errors;
+    materials.Declare("", { .Surfaces = { { .DecibelsPerSolid = 10.0f, .DecibelsPerMetre = 20.0f } } }, {}, errors);
+    EXPECT_NEAR(SolidLossDecibels(one, materials), 14.0f, 0.01f);
+    EXPECT_NEAR(SolidLossDecibels(two, materials), 28.0f, 0.01f);
+    EXPECT_FLOAT_EQ(SolidLossDecibels(none, materials), 0.0f);
 }
 
 TEST(AcousticBake, NeighbourZonesWallsPartNodesAndAreNotCountedAsItsOwn)

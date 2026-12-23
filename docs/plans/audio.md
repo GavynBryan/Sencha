@@ -246,7 +246,9 @@ rule, so the values Loss Function has stand.
 
 - `acoustic.materials`: per surface tag, how much it absorbs and how much it stops.
 - `AcousticVolume`: a box, with priority, that overrides ringing and echo inside it and
-  adds or removes loss across its edge.
+  adds or removes loss across its edge. Built as two components, `AcousticRoom` and `AcousticEdge`, on a sensor
+  collider: each is there or not, so neither needs a switch for the half it does not use, and Kyusu already draws
+  brushes and colliders that are sensors.
 - `SoundBlocker` on anything that moves.
 
 Kyusu answers two questions with the existing debug lines:
@@ -319,7 +321,9 @@ One pull request each. Each is tested without a window or a sound device.
 16. Ringing and hallway echo, as the one effect a bus may have, in two parts. Ringing and echo: built
     ([ringing.md](../audio/ringing.md)). Then a `waver` in the pitch of what is under water
     ([mix-states.md](../audio/mix-states.md)), which is how requirement 4's distortion is met. Built.
-17. `acoustic.materials`, `AcousticVolume`, and hearing from the viewport.
+17. `acoustic.materials` ([acoustic-materials.md](../audio/acoustic-materials.md)): built. Then acoustic volumes
+    ([acoustic-volumes.md](../audio/acoustic-volumes.md)): built. Then hearing from the viewport: built, for
+    placed sources. A definition by itself is heard by giving it to a placed source.
 18. Through portals ("Sight and hearing through a link", the hearing half).
 19. Enemies hear through the same query, and Kyusu says whether a given enemy would hear a sound.
 
