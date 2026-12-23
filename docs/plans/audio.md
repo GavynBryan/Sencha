@@ -262,8 +262,9 @@ All *est.* Each gets a test at its boundary, a counter, and an entry in
 | Sounds mixed at once | 64 | the lowest priority goes silent, then the quietest; it keeps its place in time, and returns if room appears. Built |
 | Sounds tracked | the sum of the buses' limits | a full bus refuses, or replaces the oldest of its least important |
 | Music decoded ahead | 4 s, 2 tracks. Built | a short fade to silence, then resumes |
+| Sounds asked again what is in their way | 16 a frame. Built | the rest go by their last answer, and are asked next |
 | Nodes per zone | 8,192 | the cook fails and names the zone |
-| Reach of one listener walk | 150 m or 2,048 nodes | beyond it, only the straight line counts |
+| Reach of one listener walk | 150 m or 1,024 nodes. Built | beyond it, only the straight line counts |
 | Enemy hearing walks | 16 a tick | the rest use straight-line distance, and the scan reports `Partial` |
 | Openings measured again | 32 a tick | the rest wait for the next tick, in entity order |
 
@@ -305,13 +306,15 @@ One pull request each. Each is tested without a window or a sound device.
 12. The bake: nodes, openings, wall loss. Kyusu draws them. Built ([acoustic-bake.md](../audio/acoustic-bake.md)).
     Cells are large in open air and small at surfaces, so a zone can be kilometres across. The rays for
     ringing and echo (decision 7, step 3) are baked with stage 16, which uses them.
-13. `AcousticQuery` within and across zones, and "Why can I not hear this?".
-14. The player hears it: muffled through walls, arriving by doorways.
+13. `AcousticQuery` within and across zones ([acoustic-query.md](../audio/acoustic-query.md)), and then "Why
+    can I not hear this?". Built: Kyusu's **Listen From Here** answers the second.
+14. The player hears it: muffled through walls, arriving by doorways. Built
+    ([sound-definitions.md](../audio/sound-definitions.md), "Behind walls").
 15. `SoundBlocker`.
 16. Ringing and hallway echo, as the one effect a bus may have.
 17. `acoustic.materials`, `AcousticVolume`, and hearing from the viewport.
 18. Through portals ("Sight and hearing through a link", the hearing half).
-19. Enemies hear through the same query.
+19. Enemies hear through the same query, and Kyusu says whether a given enemy would hear a sound.
 
 Stages 9 to 11 do not wait for 8, and 12 does not wait for 9 except for surface tags,
 where it treats everything as one material until they exist.

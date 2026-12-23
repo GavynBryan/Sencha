@@ -148,6 +148,7 @@ void WorkspaceInteractionRuntime::ClearTransient()
 {
     Marquee = {};
     Overlay.Labels.clear();
+    Overlay.HearingLines.clear();
     Overlay.PointHandles.clear();
     Overlay.Readout.Clear();
     Overlay.Hover = {};

@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -62,4 +63,53 @@ TEST(SoundPlacement, LoudnessFallsFromFullToNothing)
     EXPECT_FLOAT_EQ(gainAt(6.0f), 0.25f) << "half way, a quarter";
     EXPECT_FLOAT_EQ(gainAt(10.0f), 0.0f);
     EXPECT_FLOAT_EQ(gainAt(500.0f), 0.0f);
+}
+
+namespace
+{
+AcousticArrival Arriving(AcousticArrivalKind kind, float metres, const AcousticLoss& loss, const Vec3d& from)
+{
+    return { .Kind = kind, .Route = { .Metres = metres, .Loss = loss, .FirstPoint = from, .LastPoint = {} } };
+}
+} // namespace
+
+TEST(SoundPlacement, NothingInTheWayChangesNothing)
+{
+    const Vec3d position(6.0f, 0.0f, -8.0f);
+    const std::array arrivals{ Arriving(AcousticArrivalKind::Direct, 10.0f, {}, position) };
+    const SoundObstruction none = ObstructionOf(arrivals, Vec3d::Zero(), kFar);
+    EXPECT_FLOAT_EQ(none.GainShare, 1.0f);
+    EXPECT_FLOAT_EQ(none.HighShare, 1.0f);
+    EXPECT_NEAR(none.Astray.Magnitude(), 0.0f, 1e-6f);
+}
+
+TEST(SoundPlacement, RoundACornerItIsQuieterDullerAndComesFromTheOpening)
+{
+    const Vec3d position(8.0f, 0.0f, -6.0f);
+    const Vec3d opening(-3.0f, 0.0f, -4.0f);
+    const std::array arrivals{
+        Arriving(AcousticArrivalKind::Through, 10.0f, { .Decibels = 40.0f, .HighDecibels = 60.0f }, position),
+        Arriving(AcousticArrivalKind::Around, 16.0f, { .Decibels = 6.0f, .HighDecibels = 18.0f }, opening)
+    };
+    const Transform3f listener = Transform3f::Identity();
+    const SoundPlacement clear = PlaceSound(listener, position, kFar);
+    const SoundPlacement round = PlaceSound(listener, position, kFar, ObstructionOf(arrivals, Vec3d::Zero(), kFar));
+    EXPECT_GT(clear.Pan, 0.5f);
+    EXPECT_LT(round.Pan, -0.4f);
+    EXPECT_NEAR(round.Gain / clear.Gain, 0.5f, 0.02f) << "6 dB";
+    EXPECT_FLOAT_EQ(clear.LowPassHz, kUnfilteredHz);
+    EXPECT_NEAR(round.LowPassHz, 2030.0f, 40.0f) << "12 dB down at 4000 Hz is an octave below it, and a little more";
+}
+
+TEST(SoundPlacement, BeyondItsFalloffTheLongWayRoundIsNotHeard)
+{
+    constexpr DistanceFalloff kNear{ .Inner = 1.0f, .Outer = 12.0f };
+    const Vec3d position(0.0f, 0.0f, -10.0f);
+    const std::array arrivals{
+        Arriving(AcousticArrivalKind::Through, 10.0f, { .Decibels = 70.0f, .HighDecibels = 99.0f }, position),
+        Arriving(AcousticArrivalKind::Around, 16.0f, {}, position)
+    };
+    EXPECT_EQ(PlaceSound(Transform3f::Identity(), position, kNear, ObstructionOf(arrivals, Vec3d::Zero(), kNear)).Gain,
+              0.0f)
+        << "and 70 dB down is as good as silent";
 }

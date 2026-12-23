@@ -3506,3 +3506,29 @@ described in `docs/navigation/runtime.md`, "Agents".
   what it reads and saves is from before the first tick.
 - **Trigger:** the next change to these tests or to how `RunFps` drives a game.
 - **Consumer:** every session that runs `template_tests` beside other work.
+
+## Joining zones' acoustics off the owner thread
+
+- **What:** a zone that attaches is joined to its neighbours at once, on the
+  owner thread, which takes about 2 ms for a dock 16 m square or larger and a
+  tenth of that for a doorway.
+- **Where:** `AcousticZones::Put` (`spatial/acoustic/ZoneAcoustics.h`) and
+  `JoinAcrossDock`, which tests at most `kMaxDockSamples` places of each dock.
+- **Fix:** the zone cook knows both sides of a dock and could save the joins, or
+  the load could make them on a worker from the zones there then.
+- **Trigger:** a level whose zone attach is measured to take more than 2 ms for
+  its docks.
+- **Consumer:** zone streaming in worlds with wide open borders.
+
+## Listening across a world's zones in Kyusu
+
+- **What:** Listen From Here asks the open zone's acoustics only. For a sound
+  outside that zone's bounds it says that it cannot say, and one in a zone that overlaps
+  them is shown without that zone's own walls.
+- **Where:** `PublishedAcoustics` (`editor/level_editor/src/project/PublishedAcoustics.h`),
+  which reads one scene. `AcousticZones::Put` joins zones when it is given their docks.
+- **Fix:** read the cooked world once, put every zone it names with the docks
+  `WorldPartitionIndex` gives, and name the open zone by its own id.
+- **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
+  world names its scenes.
+- **Consumer:** designers of worlds split into zones.

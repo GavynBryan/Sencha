@@ -1,4 +1,5 @@
 #include "LevelWorkspace.h"
+#include "overlay/HearingMarks.h"
 #include "workspace/ProposalTray.h"
 
 #include "operations/EditorOperations.h"
@@ -85,6 +86,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <optional>
 #include <span>
@@ -279,20 +281,64 @@ void LevelWorkspace::ShowAcoustics()
     if (Acoustics == nullptr)
         return;
     CookSession& cook = CookRuntime->GetSession();
-    if (Workspace->WorldView.ShowAcoustics)
+    const WorldViewSettings& view = Workspace->WorldView;
+    if (view.ShowAcoustics || view.ListenFrom)
         Acoustics->Show(cook.FocusPublication(), cook.PublicationSerial(), Workspace->World.FocusDocument());
     else
         Acoustics->Hide();
     if (RenderFeature != nullptr)
-        RenderFeature->SetAcousticLines(Acoustics->Shown());
+        RenderFeature->SetAcousticLines(view.ShowAcoustics ? Acoustics->Shown() : nullptr);
 
     std::string note = PublishedAcousticsNote(Acoustics->State());
-    if (note != AcousticsNote && !note.empty())
-        Notices.Post(note, NoticeTone::Warning, NoticeClockNow());
     if (!note.empty() && Acoustics->Shown() != nullptr)
         Workspace->Interaction.Overlay.Labels.push_back(
             { .World = Acoustics->Top(), .Color = EditorTheme::ProblemWarning, .Text = note });
-    AcousticsNote = std::move(note);
+    SayWhenNew(std::move(note), NoticeTone::Warning, AcousticsNote);
+    ShowHearing();
+}
+
+void LevelWorkspace::SayWhenNew(std::string note, NoticeTone tone, std::string& last)
+{
+    if (note != last && !note.empty())
+        Notices.Post(note, tone, NoticeClockNow());
+    last = std::move(note);
+}
+
+void LevelWorkspace::ShowHearing()
+{
+    // More than this at once cannot be read.
+    constexpr std::size_t kMostMarked = 8;
+    const std::optional<Vec3d>& ear = Workspace->WorldView.ListenFrom;
+    if (!ear)
+    {
+        HearingNote.clear();
+        return;
+    }
+    const EditorScene& scene = Workspace->World.FocusDocument().GetScene();
+    std::vector<Vec3d> sounds;
+    for (const SelectableRef& ref : Workspace->Selection.GetSelection())
+        if (const Transform3f* sound = ref.IsEntity() ? scene.TryGetWorldTransform(ref.Entity) : nullptr)
+            sounds.push_back(sound->Position);
+
+    if (sounds.empty())
+        SayWhenNew("Listening from here: select an object to see how it is heard", NoticeTone::Info, HearingNote);
+    else if (sounds.size() > kMostMarked)
+        SayWhenNew(std::format("Showing how the first {} of the selected objects are heard", kMostMarked),
+                   NoticeTone::Info, HearingNote);
+    const ReadAcoustics* read = Acoustics->Asked();
+    if (read == nullptr)
+        return;
+
+    EditorOverlayState& overlay = Workspace->Interaction.Overlay;
+    overlay.Labels.push_back({ .World = *ear, .Color = EditorTheme::DimensionLabel, .Text = "Listening from here" });
+    Hearing.StandAt(read->Zones, *ear);
+    sounds.resize(std::min(sounds.size(), kMostMarked));
+    for (const Vec3d& sound : sounds)
+    {
+        const HearingMarks marks = MarkHearing(Hearing, sound, read->Surfaces);
+        overlay.HearingLines.insert(overlay.HearingLines.end(), marks.Lines.begin(), marks.Lines.end());
+        overlay.Labels.insert(overlay.Labels.end(), marks.Labels.begin(), marks.Labels.end());
+    }
 }
 
 void LevelWorkspace::BuildFileActions()

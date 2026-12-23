@@ -74,11 +74,6 @@ namespace
         return at + up * (roomOverhead - roomUnderfoot);
     }
 
-    Vec3d OnPlane(const ApertureFrame& frame, const Vec2d& at)
-    {
-        return frame.Origin + frame.Right * at.X + frame.Up * at.Y;
-    }
-
     // The nearest point in the plane to `at` where the capsule's centre may pass.
     Vec2d WithinFit(const ApertureFrame& frame, const Vec2d& at, float radius)
     {
@@ -108,7 +103,7 @@ namespace
             , Around(around)
             , LocalCentre(ApertureCoordinates(frame, centre))
             , StandOff(frame.Normal * (CapsuleStandOff(shape, frame.Normal, up) + std::max(0.0f, shape.SkinWidth)))
-            , StartOverOpening(OnPlane(frame, WithinFit(frame, LocalCentre, shape.Radius)) + StandOff)
+            , StartOverOpening(AperturePoint(frame, WithinFit(frame, LocalCentre, shape.Radius)) + StandOff)
         {
         }
 
@@ -123,7 +118,7 @@ namespace
 
         [[nodiscard]] Vec3d PlaceBeside(const RimSide& side, float distancePastEdge) const
         {
-            return OnPlane(Frame, side.NearestEdgePoint) + side.Outward * distancePastEdge + StandOff;
+            return AperturePoint(Frame, side.NearestEdgePoint) + side.Outward * distancePastEdge + StandOff;
         }
 
         // Whether the capsule gets there from over the opening without meeting anything, and has floor under it.
@@ -197,7 +192,7 @@ std::optional<Vec3d> NearestRoomInFront(const PhysicsWorld* physics, EntityId en
     for (const Vec2d& at : { lateral, WithinFit(frame, lateral, shape.Radius) })
         for (const float out : { ApertureTolerance::ExitSeparation, clear * 0.5f, clear,
                                  clear + ApertureTolerance::ClearHysteresis })
-            candidates[count++] = OnPlane(frame, at) + frame.Normal * out;
+            candidates[count++] = AperturePoint(frame, at) + frame.Normal * out;
     NearestFirst(candidates, centre);
     const auto roomy = std::ranges::find_if(candidates, [&](const Vec3d& candidate) {
         return physics == nullptr || CharacterHasRoomAt(*physics, entity, shape, candidate, around);
