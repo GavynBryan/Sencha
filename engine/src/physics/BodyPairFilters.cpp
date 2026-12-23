@@ -183,12 +183,12 @@ void BodyPairFilters::AddLocalSet(PhysicsBodyId body, const std::optional<Plane>
 
 bool BodyPairFilters::AreApartAt(PhysicsBodyId a, PhysicsBodyId b, const Vec3d& point) const
 {
-    const Plane* const ofA = OpeningItReachesThrough(a, StaticCollisionOf(b));
-    const Plane* const ofB = OpeningItReachesThrough(b, StaticCollisionOf(a));
+    const Plane* const ofA = OpeningReachedThrough(a, StaticCollisionOf(b));
+    const Plane* const ofB = OpeningReachedThrough(b, StaticCollisionOf(a));
     return (ofA != nullptr && IsBehindOpening(*ofA, point)) || (ofB != nullptr && IsBehindOpening(*ofB, point));
 }
 
-const Plane* BodyPairFilters::OpeningItReachesThrough(PhysicsBodyId body, StaticCollisionSource other) const
+const Plane* BodyPairFilters::OpeningReachedThrough(PhysicsBodyId body, StaticCollisionSource other) const
 {
     const StaticCollisionSource named = StaticCollisionOf(body);
     if (!named.UsesLocalSet || named == other)

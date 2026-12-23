@@ -34,7 +34,7 @@ private:
         PhysicsBodyId Body{};
     };
 
-    [[nodiscard]] const BodyInOpening* OpeningReachedThroughBy(PhysicsBodyId body) const;
+    [[nodiscard]] const BodyInOpening* OpeningStraddledBy(PhysicsBodyId body) const;
     void Place(const Image& image);
     [[nodiscard]] std::optional<Image> Make(const BodyInOpening& source);
     void Destroy(const Image& image);

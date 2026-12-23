@@ -14,8 +14,8 @@ constexpr float kShareOfClosingSpeed = 0.9f;
 
 float InverseMassAt(const JPH::Body& body, JPH::RVec3Arg point, JPH::Vec3Arg direction)
 {
-    const JPH::Vec3 turn = JPH::Vec3(point - body.GetCenterOfMassPosition()).Cross(direction);
-    return InverseMass(body) + SpinFrom(body, turn).Dot(turn);
+    const JPH::Vec3 torque = JPH::Vec3(point - body.GetCenterOfMassPosition()).Cross(direction);
+    return InverseMass(body) + SpinFrom(body, torque).Dot(torque);
 }
 
 JPH::Vec3 WithoutDownwardPart(JPH::Vec3Arg impulse, JPH::Vec3Arg up)
@@ -38,11 +38,11 @@ void LinkImageContacts::EndMove(const JPH::CharacterVirtual& character, JPH::Vec
 {
     const float dt = std::exchange(StepSeconds, 0.0f);
     const BodyInOpening* const ground = World.Images.SourceOf(FromJph(character.GetGroundBodyID()));
-    if (ground == nullptr)
+    if (ground == nullptr || dt <= 0.0f)
         return;
-    const float onGround = -character.GetGroundNormal().Dot(gravity.NormalizedOr(JPH::Vec3::sZero()));
-    if (onGround > 0.0f)
-        ApplyThroughLink(*ground, character.GetMass() * onGround * dt * gravity, character.GetGroundPosition());
+    const float shareOnGround = -character.GetGroundNormal().Dot(gravity.NormalizedOr(JPH::Vec3::sZero()));
+    if (shareOnGround > 0.0f)
+        ApplyThroughLink(*ground, character.GetMass() * shareOnGround * dt * gravity, character.GetGroundPosition());
 }
 
 void LinkImageContacts::OnAdjustBodyVelocity(const JPH::CharacterVirtual*, const JPH::Body& body, JPH::Vec3& linear,

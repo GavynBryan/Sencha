@@ -3,8 +3,8 @@
 #include "JoltStartup.h"
 #include "PhysicsLayers.h"
 
-#include "ClosestKeptHit.h"
 #include "HitSource.h"
+#include "KeptHits.h"
 #include "PhysicsWorldImpl.h"
 #include "StaticCollisionFilter.h"
 
@@ -20,10 +20,8 @@
 #include <Jolt/Physics/Collision/CollidePointResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
-#include <Jolt/Physics/Collision/CollisionDispatch.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/RayCast.h>
-#include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
 
@@ -63,11 +61,11 @@ StaticCollisionLayerFilter LayersFor(StaticCollisionSource source)
     return StaticCollisionLayerFilter(every, source);
 }
 
-// Whether only part of a body that the body filter lets through may be there for the query: `ignored` can name
-// triangles of a body given triangle sources, and one that goes through an opening has an image.
-bool MeetsPartsOfBodies(const PhysicsWorldImpl& world, std::span<const EntityId> ignored)
+// Whether a hit on a body that the body filter lets through may still be on nothing for the query: `ignored` can name
+// triangles of a body given triangle sources, and one in an opening is partly on the other side of its link.
+bool MustCheckEachHit(const PhysicsWorldImpl& world, std::span<const EntityId> ignored)
 {
-    return (!ignored.empty() && !world.TriangleSources.empty()) || world.Images.Count() > 0;
+    return (!ignored.empty() && !world.TriangleSources.empty()) || !world.InOpenings.empty();
 }
 
 // The closest hit by the backend's single-hit cast.
@@ -104,7 +102,7 @@ RaycastHit CastRay(const PhysicsWorld& world,
     const PhysicsWorldImpl& impl = world.Internal();
 
     const JPH::RRayCast ray{ ToJphR(origin), ToJph(direction) * maxDistance };
-    const std::optional<JPH::RayCastResult> closest = MeetsPartsOfBodies(impl, ignored)
+    const std::optional<JPH::RayCastResult> closest = MustCheckEachHit(impl, ignored)
         ? ClosestKeptRayHit(impl, ray, bodyFilter, source, ignored)
         : ClosestRayHit(impl, ray, bodyFilter, source);
     if (!closest)
@@ -237,69 +235,6 @@ void SortUnique(std::vector<EntityId>& entities)
     entities.erase(std::unique(entities.begin(), entities.end()), entities.end());
 }
 
-struct PlacedShape
-{
-    const JPH::Shape& Shape;
-    JPH::RMat44 CentreOfMass;
-};
-
-// Whether `whole` meets the box around what of `cut` is in front of `opening`.
-bool MeetsBoxAroundFront(const Plane& opening, const PlacedShape& cut, const PlacedShape& whole)
-{
-    const JPH::Quat turn = JPH::Quat::sFromTo(JPH::Vec3::sAxisZ(), ToJph(opening.Normal));
-    const JPH::RMat44 onPlane = JPH::RMat44::sRotationTranslation(turn, ToJphR(opening.Normal * -opening.D));
-    JPH::AABox front = cut.Shape.GetWorldSpaceBounds(
-        (onPlane.InversedRotationTranslation() * cut.CentreOfMass).ToMat44(), JPH::Vec3::sOne());
-    front.mMin.SetZ(std::max(front.mMin.GetZ(), 0.0f));
-    if (front.mMin.GetZ() >= front.mMax.GetZ())
-        return false;
-    const JPH::RMat44 place = onPlane.PreTranslated(front.GetCenter());
-    const JPH::RVec3 base = place.GetTranslation();
-    JPH::BoxShape box(front.GetExtent(), 0.0f);
-    box.SetEmbedded();
-    JPH::AnyHitCollisionCollector<JPH::CollideShapeCollector> met;
-    JPH::CollisionDispatch::sCollideShapeVsShape(&box, &whole.Shape, JPH::Vec3::sOne(), JPH::Vec3::sOne(),
-                                                 place.PostTranslated(-base).ToMat44(),
-                                                 whole.CentreOfMass.PostTranslated(-base).ToMat44(), {}, {},
-                                                 JPH::CollideShapeSettings{}, met);
-    return met.HadHit();
-}
-
-// Of two that overlap somewhere. Each is asked with the box around the other's part, which is nearer the truth than
-// either box alone.
-bool OverlapInFront(const Plane& opening, const PlacedShape& a, const PlacedShape& b)
-{
-    return MeetsBoxAroundFront(opening, a, b) && MeetsBoxAroundFront(opening, b, a);
-}
-
-// Keeps every hit on what is there for the query.
-class AllKeptHits final : public JPH::AllHitCollisionCollector<JPH::CollideShapeCollector>
-{
-public:
-    AllKeptHits(const PhysicsWorldImpl& world, StaticCollisionSource source, const PlacedShape& query)
-        : World(world)
-        , Source(source)
-        , Query(query)
-    {
-    }
-
-    void OnBody(const JPH::Body& body) override { Opening = OpeningThatCuts(World, body, Source); }
-
-    void AddHit(const JPH::CollideShapeResult& hit) override
-    {
-        const JPH::TransformedShape& body = *GetContext();
-        if (!Opening || !IsBehindOpening(*Opening, FromJph(hit.mContactPointOn2))
-            || OverlapInFront(*Opening, Query, { *body.mShape, body.GetCenterOfMassTransform() }))
-            AllHitCollisionCollector::AddHit(hit);
-    }
-
-private:
-    const PhysicsWorldImpl& World;
-    StaticCollisionSource Source;
-    PlacedShape Query;
-    std::optional<Plane> Opening; // of the body being looked at
-};
-
 void CollideShape(const PhysicsWorld& world,
                   const CollisionShape& shape,
                   const Vec3d& position,
@@ -320,7 +255,8 @@ void CollideShape(const PhysicsWorld& world,
 
     const JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(ToJph(rotation), ToJphR(position));
     JPH::CollideShapeSettings settings;
-    AllKeptHits collector(impl, source, { *jShape, transform });
+    const JPH::TransformedShape placed(transform.GetTranslation(), transform.GetQuaternion(), jShape, JPH::BodyID());
+    AllKeptHits collector(impl, source, placed);
     query.CollideShape(jShape, JPH::Vec3::sReplicate(1.0f), transform, settings, JPH::RVec3::sZero(), collector, {},
                        LayersFor(source), bodyFilter);
 

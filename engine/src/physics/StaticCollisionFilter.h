@@ -67,8 +67,10 @@ public:
 
     bool ShouldCollideLocked(const JPH::Body& body) const override { return MeetsBody(body, Source, Collision); }
 
-private:
+protected:
     StaticCollisionSource Source;
+
+private:
     CollisionFilter Collision;
 };
 
@@ -80,7 +82,7 @@ private:
     const PhysicsBodyId id = FromJph(body.GetID());
     if (const BodyInOpening* const through = world.Images.SourceOf(id))
         return Plane::FromNormalAndPoint(through->Exit.Frame.Normal, through->Exit.Frame.Origin);
-    const Plane* const opening = world.PairFilters.OpeningItReachesThrough(id, source);
+    const Plane* const opening = world.PairFilters.OpeningReachedThrough(id, source);
     return opening != nullptr ? std::optional(*opening) : std::nullopt;
 }
 
@@ -93,7 +95,6 @@ public:
         : MetBodyFilter(source, collision)
         , World(world)
         , Self(self)
-        , Source(source)
         , Centre(centre)
     {
     }
@@ -110,6 +111,5 @@ public:
 private:
     const PhysicsWorldImpl& World;
     PhysicsBodyId Self;
-    StaticCollisionSource Source;
     Vec3d Centre;
 };

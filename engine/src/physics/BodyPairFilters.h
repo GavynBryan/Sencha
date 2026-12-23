@@ -96,7 +96,7 @@ public:
     void AddLocalSet(PhysicsBodyId body, const std::optional<Plane>& opening);
     // The plane of the opening of the set `body` names, which it reaches behind only through that opening. None for
     // something that meets `other` when that stands in the opening too.
-    [[nodiscard]] const Plane* OpeningItReachesThrough(PhysicsBodyId body, StaticCollisionSource other) const;
+    [[nodiscard]] const Plane* OpeningReachedThrough(PhysicsBodyId body, StaticCollisionSource other) const;
     // Whether two that move, one of them at an opening, are on two sides of its link at `point`: what
     // reaches behind an opening is on the far side, not in the place it is held in.
     [[nodiscard]] bool AreApartAt(PhysicsBodyId a, PhysicsBodyId b, const Vec3d& point) const;

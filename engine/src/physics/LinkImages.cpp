@@ -8,7 +8,7 @@
 
 namespace
 {
-bool ReachesBehind(const PhysicsWorldImpl& world, const BodyInOpening& opening)
+bool StraddlesOpening(const PhysicsWorldImpl& world, const BodyInOpening& opening)
 {
     const JPH::Body* const body = BodyOf(world, opening.Body);
     return body != nullptr && BoxStraddlesAperture(opening.Entry, FromJph(body->GetWorldSpaceBounds()));
@@ -44,10 +44,10 @@ PhysicsBodyId LinkImages::RealBody(PhysicsBodyId body) const
     return source != nullptr ? source->Body : body;
 }
 
-const BodyInOpening* LinkImages::OpeningReachedThroughBy(PhysicsBodyId body) const
+const BodyInOpening* LinkImages::OpeningStraddledBy(PhysicsBodyId body) const
 {
     const auto found = std::ranges::find(World.InOpenings, body, &BodyInOpening::Body);
-    return found != World.InOpenings.end() && ReachesBehind(World, *found) ? &*found : nullptr;
+    return found != World.InOpenings.end() && StraddlesOpening(World, *found) ? &*found : nullptr;
 }
 
 void LinkImages::Update()
@@ -66,9 +66,7 @@ void LinkImages::Update()
 // One that comes out of the other end is a new image: whoever stood on the last must not take its velocity for theirs.
 void LinkImages::UpdateOf(PhysicsBodyId body)
 {
-    if (World.InOpenings.empty() && Images.empty())
-        return;
-    const BodyInOpening* const opening = OpeningReachedThroughBy(body);
+    const BodyInOpening* const opening = OpeningStraddledBy(body);
     const auto held = std::ranges::find(Images, body, [](const Image& image) { return image.Source.Body; });
     if (held != Images.end() && opening != nullptr && held->Source.At == opening->At)
     {

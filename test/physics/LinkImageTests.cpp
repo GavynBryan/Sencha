@@ -566,7 +566,7 @@ namespace
 {
 constexpr float kLongReach = 0.9f;
 const Vec3d kLongHalf(0.25f, 0.25f, 1.0f);
-const CollisionShape kBall = CollisionShape::MakeSphere(0.05f);
+constexpr float kBallRadius = 0.05f;
 
 // A crate that reaches out of the hall's door from the room, and behind each wall a slab across the way of a query
 // past where the crate would be, were it in that place. The slab moves, as the backend looks for what does in the
@@ -596,10 +596,11 @@ struct Traced : Walkers
     {
         return Queries().Raycast(Inside(side, from), Turned(side).RotateVector(way), 4.0f, filter);
     }
-    ShapeSweepHit Ball(In side, const Vec3d& from, const Vec3d& way, const PhysicsQueryFilter& filter = {})
+    ShapeSweepHit Ball(In side, const Vec3d& from, const Vec3d& way, const PhysicsQueryFilter& filter = {},
+                       float radius = kBallRadius)
     {
-        return Queries().SweepShape(kBall, Inside(side, from), Quatf::Identity(), Turned(side).RotateVector(way), 4.0f,
-                                    filter);
+        return Queries().SweepShape(CollisionShape::MakeSphere(radius), Inside(side, from), Quatf::Identity(),
+                                    Turned(side).RotateVector(way), 4.0f, filter);
     }
     bool Overlaps(In side, const Vec3d& at, float radius)
     {
@@ -711,8 +712,30 @@ TEST(LinkImage, AQueryThatComesFromBehindADoorMeetsThePartInFront)
             EXPECT_NEAR(Vec3d::Distance(hit.Point, rooms.Inside(side, Vec3d(0.1f, 0.0f, 0.0f))), 0.0f, 1e-3f);
             const ShapeSweepHit swept = rooms.Ball(side, from, kOutOfTheDoor, kPropsOnly);
             ASSERT_TRUE(swept.Hit);
-            EXPECT_NEAR(swept.Fraction, 0.5f, 1e-3f) << "its middle at the plane";
+            EXPECT_NEAR(swept.Fraction, (2.0f - kBallRadius) / 4.0f, 1e-3f) << "its front at the plane";
             EXPECT_FALSE(rooms.Ray(side, Vec3d(0.4f, 0.0f, 2.0f), kOutOfTheDoor, kPropsOnly).Hit) << "beside it";
+        }
+}
+
+// A wide sweep may first touch the half that is not there, and then the half that is.
+TEST(LinkImage, AWideSweepThatReachesPastTheDoorMeetsThePartInFront)
+{
+    constexpr float kRadius = 0.5f;
+    constexpr float kMiddleBehind = 0.2f;
+    const float reachAtThePlane = std::sqrt(kRadius * kRadius - kMiddleBehind * kMiddleBehind);
+    for (const Facing& facing : WallsEveryWay())
+        for (const In side : kBothSides)
+        {
+            SCOPED_TRACE(std::string(facing.Name) + (side == In::Room ? " in the room" : " in the hall"));
+            Traced rooms(facing);
+            const auto across = [&](float behind) {
+                return rooms.Ball(side, Vec3d(2.0f, 0.0f, behind), kAcross, kPropsOnly, kRadius);
+            };
+            const ShapeSweepHit hit = across(kMiddleBehind);
+            EXPECT_EQ(hit.Entity, rooms.Crate);
+            EXPECT_NEAR(hit.Fraction * 4.0f, 2.0f - kLongHalf.X - reachAtThePlane, 1e-3f);
+            EXPECT_NEAR(Vec3d::Distance(hit.Point, rooms.Inside(side, Vec3d(kLongHalf.X, 0.0f, 0.0f))), 0.0f, 2e-3f);
+            EXPECT_NE(across(kRadius + 0.05f).Entity, rooms.Crate) << "all of it behind the wall";
         }
 }
 

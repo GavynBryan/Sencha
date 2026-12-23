@@ -564,11 +564,12 @@ image behind the far end. `OpeningThatCuts` (`StaticCollisionFilter.h`) gives th
 
 - **A character** meets a body or an image unless its own centre is behind that plane. So it never meets both halves
   from one side, and one behind a wall walks where the half would be.
-- **A ray or a sweep** passes over a hit behind the plane, before it can hide what is farther on. One that comes from
-  behind the plane is cast on from where it, or the middle of the shape, passes the plane, and may strike the half in
-  front there. A sweep is judged by where it first touches a body.
+- **A ray** passes over a hit behind the plane, before it can hide what is farther on. One that comes from behind the
+  plane is cast on from where it passes the plane, and may strike the half in front there.
+- **A sweep** that first touches a body behind the plane is cast again at a box around the part in front, so a wide one
+  still meets that part. The box is square to the opening, so a tilted body may be met a little early.
 - **An overlap** that touches a body behind the plane also counts when the two overlap in front of it. That is judged
-  by a box around the part of each in front.
+  by the same kind of box around the part of each in front.
 - A query that stands in the same opening, because its source names the same set, meets the body on both sides.
 
 A hit on an image names the body's entity and surface. The place and the normal are where it was struck.
