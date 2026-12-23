@@ -1405,11 +1405,10 @@ TEST(SavedGames, AFileWithAThumbnailRestores)
 
 namespace
 {
-    // However slow the machine, a script then sees a body one tick after it appears at the latest, and in a tick this
-    // short the bumper has not moved it 5 cm.
+    // A script sees a body one tick after it appears at the latest, and in a tick this short the bumper has not moved
+    // it 5 cm.
     void SeeBodiesWhereTheyAppear(EngineConfig& config)
     {
-        config.Runtime.MaxFixedTicksPerFrame = 1;
         config.Runtime.FixedTickRate = 240.0;
     }
 

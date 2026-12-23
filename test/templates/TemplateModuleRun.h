@@ -28,7 +28,7 @@ public:
                                         .ContentRoot = std::string(contentRoot),
                                         .Map = std::string(map),
                                         .Frames = static_cast<std::uint64_t>(frames),
-                                        .TargetFps = kFramesPerSecond,
+                                        .TargetFps = 1000.0,
                                         .Adjust = [adjust = std::move(adjust)](EngineConfig& config) {
                                             config.Debug.ConsoleLogging = false;
                                             if (adjust)
@@ -43,7 +43,7 @@ public:
         Observed = &Runner.Host().Schedule().Register<Probe>();
         if constexpr (requires { Observed->Host = &Runner.Host(); })
             Observed->Host = &Runner.Host();
-        StepEachFrameBy(Runner.Host(), kFramesPerSecond);
+        StepFramesAtTheTargetRate(Runner.Host());
         ExitCode = Runner.Run();
     }
 
@@ -52,8 +52,6 @@ public:
     [[nodiscard]] const Probe& Seen() const { return *Observed; }
 
 private:
-    static constexpr double kFramesPerSecond = 1000.0;
-
     GameModuleRun Runner;
     Probe* Observed = nullptr;
     int ExitCode = -1;
