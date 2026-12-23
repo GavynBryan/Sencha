@@ -70,6 +70,9 @@ mesh while the game runs does not hide its decals.
 
 A decal does not reach into another zone: each zone's cook sees its own surfaces.
 
+Baked light ignores a normal map, so where every light on a surface is baked, a decal's relief does not show,
+as a wall's own does not.
+
 ## The clip
 
 `ClipToDecalBox` (`render/DecalClip.h`) is a pure function: triangles and a box in; vertices, indices
@@ -131,7 +134,8 @@ names the mesh, and the log says when no refused mesh is left and how many there
 
 - `decal_room`: a sign on a wall with grime running down over its end, grime wrapped round the corner of a
   pier, two dents that are mostly normal map, and a crate with a sign on its side. Grime under the sign means the order is lost; a
-  break at the corner, a clip that does not carry its picture across; dents lit from the wrong side, wrong tangents. A
+  break at the corner, a clip that does not carry its picture across; dents lit from the wrong side, wrong tangents. Only
+  one light there is not baked, low across the dents, to show them. A
   piece lighter or darker than the wall round it does not read the wall's part of the lightmap.
 - `decal_glow`: a glowing patch of slime, clear at its edges, over a sign, on a wall of two brushes that each have
   a part of the lightmap of their own. A bright rectangle round the slime means the decal's alpha does not cover its glow; a
