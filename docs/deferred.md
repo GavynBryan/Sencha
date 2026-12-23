@@ -3520,6 +3520,19 @@ described in `docs/navigation/runtime.md`, "Agents".
   its docks.
 - **Consumer:** zone streaming in worlds with wide open borders.
 
+## Doors in Kyusu's Listen From Here
+
+- **What:** Listen From Here takes every doorway to be clear, also one with a shut
+  door that has a `SoundBlocker`.
+- **Where:** `PublishedAcoustics` (`editor/level_editor/src/project/PublishedAcoustics.h`)
+  holds the `AcousticZones` it asks. The editor has no physics bodies for what is placed,
+  and `MeasureBlockers` finds blockers through `PhysicsQueries`.
+- **Fix:** give the placed blockers bodies in a `PhysicsWorld` of the view's own, and run
+  `SoundBlockerSystem::Update` over them when one is edited.
+- **Trigger:** stage 17 of `docs/plans/audio.md`, which has this view answer for authored
+  materials and volumes too, and decides how it follows edits.
+- **Consumer:** designers who place doors.
+
 ## Listening across a world's zones in Kyusu
 
 - **What:** Listen From Here asks the open zone's acoustics only. For a sound

@@ -1686,10 +1686,8 @@ int Engine::Run(Game& game)
                 EngineSystems.After<AttributeResolveSystem, ContactLineSystem>();
             EngineSystems.After<EffectReactionSystem, ContactLineSystem>();
             VocabularyBindings->BindContactLines(lines, *VerbDispatcherState, *QueryDispatcherState);
+            EngineSystems.Register<SoundBlockerSystem>(physics->GetSimulation());
         }
-        // Every host, since characters are to hear through the same openings as the player.
-        if (simulation != nullptr)
-            EngineSystems.Register<SoundBlockerSystem>(*simulation);
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
         LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>(),

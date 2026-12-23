@@ -1,0 +1,58 @@
+# Doors, shutters and curtains
+
+A doorway is an opening to sound whether or not something stands in it. To have a door muffle what is behind it,
+give the entity that is the door:
+
+1. a `Collider` the size of the door;
+2. a `RigidBody` that is kinematic, so that the collider moves with the door;
+3. a `SoundBlocker`, whose `decibels` is how much quieter sound is through a doorway the door covers completely.
+
+Nothing says whether the door is open. The engine measures how much of the doorway the collider covers, so a door
+ajar, a shutter halfway up, a door torn off and a crate pushed into a vent all sound as they look. There is no need
+to cook again.
+
+| What it is | `decibels` |
+| --- | --- |
+| A curtain | 5 |
+| A wooden door | 25 |
+| A heavy door, shut tight | 40 |
+| A blast door | 60 |
+
+These are starting points nobody has listened to. 10 dB is about half as loud, and highs lose half as much again.
+
+A small gap lets a lot through. A 30 dB door takes 30 dB when shut, about 10 dB with a tenth of the doorway open,
+and 3 dB with half of it open. A blast door with the same tenth open is no better than a wooden one.
+
+For a curtain that people walk through, tick `is_trigger` on the collider. It then needs no `RigidBody`.
+
+With several in one doorway, such as double doors, each covers its own part. Where two are one behind the other the
+stronger counts, and they do not add up.
+
+## What it does not do
+
+- Something in the middle of a room muffles nothing, however large it is. Only what stands in an opening, or within
+  half a metre of the wall either side of it, does.
+- Level geometry needs no `SoundBlocker`. The cook already knows it ([acoustic-bake.md](acoustic-bake.md)).
+- A level that was not cooked with acoustics has no openings, so a `SoundBlocker` does nothing there.
+- A door only counts while its zone has physics. In a zone kept without it the doorway is open to sound.
+- **Listen From Here** in Kyusu takes every doorway to be clear.
+
+## How it works
+
+`SoundBlockerSystem` (`engine/include/spatial/acoustic/SoundBlockerSystem.h`) runs after physics in every fixed tick, on
+servers too. A blocker that came, went, moved 2 cm, turned a degree or changed its `decibels` has the openings it
+touches, and those it touched before, measured again. One that stands still costs only being looked at.
+
+`MeasureBlockers` sends 8 by 8 rays straight through an opening's rectangle. Those that meet the wall do not count.
+Each of the others loses what the strongest blocker it meets stops, and the opening loses the average of them as
+energy: `-10 log10(mean of 10^(-decibels / 10))`. The highs are worked out the same way from one and a half times the
+decibels.
+
+`AcousticZones::Block` keeps the answer on the opening, for both directions and for both zones where it joins two.
+[The acoustic query](acoustic-query.md) reads it from there.
+
+| Limit | Value | What happens past it |
+| --- | --- | --- |
+| Openings measured in a tick | 32 (`kMostMeasuredATick`) | The rest wait for the next tick, longest waiting first, and sound goes by what they last measured. Nothing is dropped, so nothing is logged. `SoundBlockerSystem::Waiting` says how many. |
+| Decibels an opening can lose | 120 (`kMostBlocked`) | More is taken as 120, and less than 0 as 0. |
+| Rays through an opening | 64 | A gap narrower than an eighth of the opening can be missed. |
