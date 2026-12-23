@@ -84,6 +84,9 @@ void FindEffectsOwnedBy(const World& world, const LeaseOwner& owner, std::vector
 // modifiers fold from the definition as it is, its tags and timing did not.
 [[nodiscard]] bool IsEffectInstanceCurrent(const World& world, EntityId instance);
 
+// Effect writes refused because they made a Base NaN; the Base they found stands.
+[[nodiscard]] std::uint64_t RefusedNanAttributeWrites(const World& world);
+
 // One fixed tick's lifetime pass: counts every active target's effects down a tick;
 // a period or end that falls due is what the next tick sees.
 void TickEffects(World& world);

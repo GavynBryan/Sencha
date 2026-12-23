@@ -38,6 +38,7 @@
 #include <projectile/ProjectileVerbs.h>
 #include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
+#include <logic/AttributeCrossed.h>
 #include <world/EntityDestruction.h>
 
 
@@ -83,6 +84,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);
     DeclareCounterVocabulary(scope, queryScope, eventScope);
+    DeclareAttributeCrossedEvent(eventScope);
     DeclareInventoryVocabulary(scope, queryScope);
     DeclareEquipmentVocabulary(scope, queryScope);
     DeclareAuthoredApi<VehicleOperations>(&scope, &queryScope);

@@ -9,6 +9,8 @@
 #include <attach/Attachment.h>
 #include <camera/CameraRightingState.h>
 #include <line/ContactLineSystem.h>
+#include <logic/AttributeCrossed.h>
+#include <logic/ResponsesSystem.h>
 #include <app/Engine.h>
 #include <app/Game.h>
 #include <app/PresentationPhase.h>
@@ -950,8 +952,13 @@ void Engine::RegisterSimulationFramePhases()
         engine.Schedule().RunFixedLogic(logic);
 
         // Chains announced during fixed logic complete this tick.
-        if (AuthoredEventDispatcher* events = engine.TryAuthoredEvents())
+        AuthoredEventDispatcher* events = engine.TryAuthoredEvents();
+        if (events != nullptr)
             (void)events->Drain(ctx.CurrentTick.TickIndex);
+        // Attributes are final for the tick from here; what they crossed is heard at the next drain.
+        const std::span<const AttributeCrossing> crossings = SettleAttributes(entities, zones.Logic);
+        if (events != nullptr)
+            AnnounceAttributeCrossings(entities, crossings, *events, engine.Schedule().Get<ResponsesSystem>());
         // What the pass and its chains asked to end, ends with them, before physics.
         DestroyRequestedEntities(entities);
 

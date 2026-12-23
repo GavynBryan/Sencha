@@ -104,9 +104,11 @@ enum. No HSM.
 
 `AttributeSet` holds up to 16 attributes, each an id, a Base (persistent; instant
 effects modify it) and a Current (Base with active modifiers, recomputed each tick).
-Attribute *definitions* (id, name, clamp range, default) live in an
-`AttributeRegistry` resource, authored as data — so designers add attributes
-without engine code. `Current` is derived; `Base` is authoritative.
+Attribute *definitions* (id, name, clamp range, default, the attributes that
+bound it, its thresholds) live in an `AttributeRegistry` resource, authored as
+data — so designers add attributes without engine code. `Current` is derived;
+`Base` is authoritative. Only the simulation authority derives it: a client keeps
+both exactly as the authority sent them ("Settling").
 
 ### D-D — Effects are entities; instant hits Base, duration folds into Current
 
@@ -115,7 +117,7 @@ without engine code. `Current` is derived; `Base` is authoritative.
   target by `EntityId`. What is current is in "Effects" below.
 - `EffectLifetimeSystem` counts effects down and ends them; `AttributeResolveSystem`
   recomputes each target's `Current` from `Base` plus all active modifiers, then
-  clamps to the attribute's range.
+  clamps to the attribute's range and bounds. Both run on the authority only.
 
 ### D-E — An ability is phases, run as a record; no state machine object
 
@@ -124,15 +126,15 @@ runs every actor's records ("Runtime"). Tags still carry exclusion: an ability's
 `owned_tags` and `cancel_tags` end conflicting activations, and admission is
 conditions on tags and attributes. Costs and cooldowns are effects.
 
-### D-F — Events are data a system pulls, never callbacks
+### D-F — Conditions are read, occurrences are announced
 
-Four forms by lifetime: derivable **conditions** (queried, e.g.
-`Changed<Health>` + compare — stored nowhere); durable **facts** (a `Dead`
-tag/component); transient **notifications** (a double-buffered `Events<T>` queue
-resource); per-occurrence **payloads** (event entities, spawn→process→despawn).
-"Health ≤ 0 → die" is a condition that produces a durable `Dead` tag plus an
-optional `DeathEvent` in a queue. Never add/remove a transient flag component per
-frame (archetype churn); clear event data in bulk instead.
+Three forms by lifetime: derivable **conditions** (read when needed, e.g. Health
+below a critical level -- stored nowhere); durable **facts** (a tag or component);
+and **occurrences** others must answer, published as authored events and handed
+to subscribers at the tick's drain (`docs/gameplay/authored-api.md`). "Health ≤ 0
+→ die" is an occurrence: Health declares a threshold at 0, and the settle
+announces `attribute.crossed` once when a hit takes it there ("Settling"). Never
+add/remove a transient flag component per frame (archetype churn).
 
 ### D-G — The world is reached through the authored API
 
@@ -201,6 +203,8 @@ All in fixed logic, ordered with `After<>`:
 3. Movement's composition, then `AttributeResolveSystem` and `EffectLifetimeSystem`,
    then `EffectReactionSystem`.
 4. `AbilityPresentationSystem`, where something presents.
+5. After fixed logic and its event drain, before destroyed entities go:
+   `SettleAttributes`, then `attribute.crossed` for each crossing ("Settling").
 
 ## Effects
 
@@ -208,11 +212,14 @@ What the effect runtime guarantees today (`effects/EffectSystem.h`,
 `effects/ActiveEffect.h`, `effects/EffectCost.h`):
 
 - **Content declares the vocabulary.** `gameplay.attribute_declarations` assets
-  declare attributes (name, range, default) and `effect.definition` assets declare
+  declare attributes (name, range, default, optional `min_attribute`,
+  `max_attribute` and `thresholds`) and `effect.definition` assets declare
   effects (duration, period, modifiers by attribute name, granted tags by name).
   `DeclareContentVocabulary` registers tags, then attributes, then effects, each in
-  asset path order, into a World's registries: the runtime when content is
-  published, every editor document when it receives the asset stack. An effect is
+  asset path order, into a World's registries; every attribute is registered
+  before any bound or threshold is read, so a bound may name an attribute declared
+  later or in another asset. This happens in the runtime when content is
+  published and in every editor document when it receives the asset stack. An effect is
   named by its asset path. A reloaded effect asset is redefined in place under the
   same id (`EffectRegistry::Define`); instances already applied keep the timing and
   tags they were applied with, while their modifiers fold from the definition as
@@ -266,8 +273,50 @@ What the effect runtime guarantees today (`effects/EffectSystem.h`,
   in their own modifiers' order.
 - **Costs fail closed.** `CheckEffectCosts` decides whether an actor can pay several
   costs together: deltas are summed per attribute first, a Base may not go below
-  zero or the attribute's minimum (whichever is higher), and a missing definition,
-  attribute set or attribute, or a cost that is not an Instant Add, refuses.
+  zero, the attribute's minimum or its `min_attribute`'s Current (whichever is
+  highest), and a missing definition, attribute set or attribute, or a cost that
+  is not an Instant Add, refuses.
+- **A write keeps its limits.** After all of one application's modifiers, Base is
+  clamped to the attribute's range; when the application wrote an attribute with
+  a `min_attribute` or `max_attribute`, its target is resolved at once, so Base
+  and Current also stay within the bounding attributes' Current. A heal past
+  MaxHealth is lost, not banked against the next hit in the same tick. A Base
+  that would become NaN is refused and counted (`RefusedNanAttributeWrites`).
+
+## Settling
+
+`SettleAttributes` (`effects/AttributeSettle.h`) runs once a tick, after fixed
+logic and its event drain and before destroyed entities go. It is the one point
+where attribute values are final for the tick:
+
+- **Limits.** On the authority, every target whose effects began, ended or
+  pulsed since its last resolve is resolved again, so an expiry or a direct
+  `SetBase` meets its bounds the tick it happens. A bounded attribute's limits
+  are its range and the Current of the attributes named by its declaration's
+  `min_attribute` and `max_attribute` (`"max_attribute": "MaxHealth"` on Health).
+  Lowering the maximum takes Health down with it for good; raising it again does
+  not give the difference back. Bounds that would bound themselves, directly or
+  through others, are refused when declared.
+- **Thresholds.** An attribute may declare `"thresholds": [0, 25]` (or
+  `AttributeRegistry::SetThresholds` in code), kept sorted and without repeats.
+  The settle compares the Current of every attribute set in the active
+  partitions that holds such an attribute against its value at the last settle,
+  and reports a crossing when it falls from above a threshold to it or below, or
+  rises from it or below to above. One change past several thresholds reports
+  each, in the order it passed them. A value first seen is taken as it is, with
+  no crossing; a dormant entity is compared again when it wakes. A value that
+  goes down and back up within one tick crosses nothing.
+- **`attribute.crossed`.** Each crossing is published, and delivered to the
+  entity's responses, as `attribute.crossed` with `attribute`, `threshold`,
+  `before`, `after`, `direction` (`fell` or `rose`) and `instigator`: whoever
+  applied the tick's latest instant or periodic effect that moved its Base that
+  way, empty when only a lasting effect, an expiry or a direct write did. Subscribers hear it at the next tick's drain; one that must
+  end an entity does so in its callback. When the event queue refuses one, the
+  crossing is reported again at the next settle.
+- **Clients.** Only the authority resolves attributes and runs effect lifetimes.
+  A client keeps Base and Current as the last snapshot said, compares them at its
+  own settle, and publishes crossings to its own subscribers; it delivers none to
+  responses.
 
 ## Ability definitions
 
