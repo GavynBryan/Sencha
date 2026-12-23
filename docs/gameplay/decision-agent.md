@@ -18,7 +18,7 @@ Tests: `test/runtime/DecisionAgentTests.cpp`, `test/runtime/DecisionContentTests
 The engine owns:
 
 - **Scheduling.** Each agent decides every `decision_seconds`, staggered by
-  entity so a crowd does not decide on one tick.
+  entity over that same time, so a crowd does not decide on one tick.
 - **Targets.** The target is the nearest remembered subject holding the
   profile's `hostile` tag. Once it has had a target, the agent keeps what it
   last knew after memory lets go.
@@ -171,7 +171,7 @@ an entity: the pass holds pointers to the agents it is deciding for.
 |---|---|
 | `ProfileOf` | for the profile an agent decides by |
 | `Bound` | when a profile's table binds, or binds again |
-| `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run, no decision) or Skip (left alone) |
+| `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run; a decision that fell due is made as soon as the hold ends, and later ones at the times they would have been) or Skip (left alone) |
 | `TargetFound` | when it has a target again after having none |
 | `Prepare` | once the target is known, before anything is measured |
 | `OptionEnded` | when the running option's ability has ended; not for one refused its first start |
@@ -182,16 +182,21 @@ an entity: the pass holds pointers to the agents it is deciding for.
 
 It runs on the simulation authority only. Due agents decide in entity order.
 Table and place runs are seeded from the agent and its decision count. Place
-runs share a budget per tick (`DecisionRunSettings::PlaceRuns`). An agent that
-finds the budget spent keeps its option and waits in line. Only the place
+runs share a tick's work (`DecisionRunSettings::PlaceWork`, 1800), counted in
+places looked at (`CandidateRunResult::Weighed`): 100 to start, then one for
+each point tried, each place made and each measure a place is put to. It is an
+estimate: a place that needs a long path search counts the same as one that
+needs a distance. A run starts while less than that is spent, so a tick goes over by at most one run,
+and a run dearer than a whole tick still gets its turn. An agent that
+finds the work spent keeps its option and waits in line. Only the place
 waits: the waiter still decides on its own clock, and if it now chooses an
 option that needs no place (a strike, a reaction to being hurt) it takes it at
 once and leaves the line; choosing the same option again keeps its turn. Each
 tick the budget goes first to waiters standing where a focus is
 (`FocusPartitions`, refreshed from streaming each frame), then to the rest,
 each oldest first, so a fight in the player's zone is never queued behind its
-neighbours' sieges, and with `n` waiting and a budget of `b` none waits more
-than about `n / b` ticks. A waiter decides afresh instead, at once, when its option is
+neighbours' sieges, and with `n` waiting and `r` runs to a tick none waits more
+than about `n / r` ticks. A waiter decides afresh instead, at once, when its option is
 ruled out, when it would choose another target, or when its target has moved
 as far as would make a chosen place stale (the option's
 `reposition_distance`); one the pass no longer sees (gone, or in a zone that

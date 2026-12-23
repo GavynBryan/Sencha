@@ -60,17 +60,6 @@ World& World::operator=(World&& other) noexcept
     return *this;
 }
 
-ComponentId World::GetComponentIdByType(ComponentTypeId type) const
-{
-    const auto it = TypeToId.find(type);
-    return it == TypeToId.end() ? InvalidComponentId : it->second;
-}
-
-bool World::IsRegistered(ComponentTypeId type) const
-{
-    return TypeToId.contains(type);
-}
-
 EntityId World::CreateEntity(StoragePartitionId partition)
 {
     assert(QueryDepth == 0 && LifecycleHookDepth == 0
@@ -585,7 +574,7 @@ void World::MoveFrom(World&& other) noexcept
     HookedRemoveIdsByArchetype = std::move(other.HookedRemoveIdsByArchetype);
     SignatureToArchetype = std::move(other.SignatureToArchetype);
     ComponentMetas = std::move(other.ComponentMetas);
-    TypeToId = std::move(other.TypeToId);
+    IdByType = std::exchange(other.IdByType, {});
     NextComponentId = other.NextComponentId;
     Resources = std::move(other.Resources);
     QueryDepth = other.QueryDepth;
