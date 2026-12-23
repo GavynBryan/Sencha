@@ -1,3 +1,4 @@
+#include "EditorTheme.h"
 #include "overlay/HearingMarks.h"
 
 #include "../support/AcousticBaking.h"
@@ -12,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -156,4 +158,26 @@ TEST_F(HearingMarksTest, WhatAnEdgeTakesIsNotSaidToBeForBeingBehindSomething)
     const HearingMarks marks = Marks({ 2.0f, 1.6f, 5.0f }, sound);
     EXPECT_NE(LabelWith(marks, "for being behind it: \xE2\x88\x92" "4 dB"), nullptr);
     EXPECT_NE(LabelWith(marks, "acoustic edges take: \xE2\x88\x92" "12 dB"), nullptr);
+}
+
+TEST_F(HearingMarksTest, ASoundThroughAWorldLinkIsDrawnUpToOneEndAndOnFromTheOther)
+{
+    PutRooms({});
+    const ApertureFrame inWest{ .Origin = { 0.0f, 1.05f, 3.0f },
+                                .Normal = { 1.0f, 0.0f, 0.0f },
+                                .Right = { 0.0f, 0.0f, 1.0f },
+                                .Up = Vec3d::Up(),
+                                .HalfExtents = { 0.5f, 1.05f } };
+    ApertureFrame inEast = ApertureFromBehind(inWest);
+    inEast.Origin.X = kRoom * 2.0f + kWall;
+    const AcousticLink link{ .ZoneA = ZoneId{ 1 }, .ZoneB = ZoneId{ 1 }, .FrameA = inWest, .FrameB = inEast };
+    Zones.JoinLinks({ &link, 1 });
+    const HearingMarks marks = Marks({ 1.0f, 1.0f, 3.0f }, { 10.2f, 1.0f, 3.0f });
+    const LabelRequest* where = LabelWith(marks, "comes through a world link");
+    ASSERT_NE(where, nullptr);
+    EXPECT_NEAR(where->World.X, inEast.Origin.X, 0.01f);
+    EXPECT_NE(LabelWith(marks, "3.0 m off by a world link"), nullptr);
+    EXPECT_TRUE(std::ranges::none_of(marks.Lines, [&](const WorldSegmentRequest& line) {
+        return std::abs(line.From.X - line.To.X) > kRoom + kWall && line.Color == EditorTheme::AcousticOpen;
+    })) << "no line runs from one end of the link to the other";
 }

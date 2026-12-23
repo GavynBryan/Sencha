@@ -1,16 +1,18 @@
 #pragma once
 
 #include <math/geometry/3d/ApertureFrame.h>
+#include <math/geometry/3d/Transform3d.h>
 #include <spatial/acoustic/AcousticLoss.h>
 #include <spatial/acoustic/AcousticZone.h>
 #include <zone/ZoneId.h>
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
 // An opening as sound meets it from one side: a way out of one node into another, of the same zone
-// or, at a dock, of the next.
+// or, at a dock or a world link, of another.
 struct AcousticWay
 {
     std::uint32_t From = kNoAcousticNode;
@@ -25,10 +27,23 @@ struct AcousticWay
     float Area = 0.0f;    // square metres of the opening that are open
     float Depth = 0.0f;   // metres of wall it passes through
     AcousticLoss BlockedLoss = {};  // what stands in it takes this from whatever comes through
+    // Of a way through a world link: carries where sound enters it to where that comes out.
+    std::optional<Transform3f> Mapping = {};
 };
 
 // In order of From, those through one opening together.
 using AcousticWays = std::vector<AcousticWay>;
+
+// A position before the way as it is seen from beyond it, and one beyond it as seen from before. They differ only
+// at a world link.
+[[nodiscard]] inline Vec3d SeenFromBeyond(const AcousticWay& way, const Vec3d& before)
+{
+    return way.Mapping ? way.Mapping->TransformPoint(before) : before;
+}
+[[nodiscard]] inline Vec3d SeenFromBefore(const AcousticWay& way, const Vec3d& beyond)
+{
+    return way.Mapping ? way.Mapping->InverseTransformPoint(beyond) : beyond;
+}
 
 [[nodiscard]] std::span<const AcousticWay> WaysFrom(const AcousticWays& ways, std::uint32_t node);
 
@@ -42,7 +57,7 @@ struct AcousticZoneSide
     AcousticWays& Joins;  // gains the ways out of this zone
 };
 
-// Openings of a zone and their rectangles count up from 0, and those that join two zones from here.
+// Openings of a zone and their rectangles count up from 0, and those of docks and world links from here.
 inline constexpr std::uint32_t kFirstJoinedOpening = 1u << 31;
 
 // The most places of a dock tested for air on both sides. A larger dock is tested more sparsely.
@@ -60,3 +75,8 @@ inline constexpr float kDockSampleSpacing = 0.5f;
 // Openings and rectangles are numbered from `nextOpening`, which moves past them.
 void JoinAcrossDock(const ApertureFrame& dock, const AcousticZoneSide& here, const AcousticZoneSide& there,
                     std::uint32_t& nextOpening);
+
+// The same for a world link between an aperture in `here` and one in `there`, which can be one zone, wherever there
+// is air in front of both.
+void JoinAcrossLink(const ApertureFrame& inHere, const ApertureFrame& inThere, const AcousticZoneSide& here,
+                    const AcousticZoneSide& there, std::uint32_t& nextOpening);
