@@ -165,9 +165,9 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(verbs[64].Name, AuthoredApiDefinition<EquipmentOperations>::Name_Cycle);
     EXPECT_EQ(verbs[65].Name, AuthoredApiDefinition<VehicleOperations>::Name_FlipUpright);
     EXPECT_EQ(verbs[66].Name, AuthoredApiDefinition<PawnOperations>::Name_ReturnToStart);
-    EXPECT_EQ(verbs[67].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
-    EXPECT_EQ(verbs[68].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
-    EXPECT_EQ(verbs[69].Name, AuthoredApiDefinition<GravityOperations>::Name_Set);
+    EXPECT_EQ(verbs[67].Name, AuthoredApiDefinition<GravityOperations>::Name_Set);
+    EXPECT_EQ(verbs[68].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
+    EXPECT_EQ(verbs[69].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
     ASSERT_EQ(queries.size(), 46u);
     EXPECT_EQ(queries[3].Name, AuthoredApiDefinition<JointOperations>::Name_Position);
