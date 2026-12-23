@@ -264,7 +264,7 @@ TEST_F(PrefabCookTest, ASceneInASecondContentRootGoesByTheIdItStates)
 TEST_F(PrefabCookTest, AWorldInASecondContentRootIsStillThereWhenTheProjectOpens)
 {
     const std::vector<fs::path> roots{ Root / "assets", Root / "shared" };
-    fs::create_directories(roots[0]);
+    WriteFile("assets/materials/dev/gray.smat", "{}");
     fs::create_directories(roots[1] / "worlds");
     WorldDocument world(Logging, WorldDocument::UserState::Ignored);
     world.SetContentRoots(roots);
