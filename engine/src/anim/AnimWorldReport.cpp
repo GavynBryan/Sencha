@@ -8,13 +8,14 @@
 
 #include <algorithm>
 #include <map>
+#include <type_traits>
 
 namespace
 {
     template <typename... Components>
     std::uint32_t BytesOf(const World& world, EntityId entity, ComponentSet<Components...>*)
     {
-        return (0u + ... + (world.IsRegistered<Components>() && world.TryGet<Components>(entity) != nullptr
+        return (0u + ... + (!std::is_empty_v<Components> && world.HasComponent<Components>(entity)
                                 ? static_cast<std::uint32_t>(sizeof(Components))
                                 : 0u));
     }
