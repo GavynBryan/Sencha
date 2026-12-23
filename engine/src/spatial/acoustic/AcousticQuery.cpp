@@ -68,6 +68,8 @@ void AcousticQuery::FindSolids(const Vec3d& other)
     for (const auto& [id, loaded] : Walk.WalkedZones().All())
         AppendSolidCrossings(loaded.Zone, loaded.SurfaceTags, here + inset, other - inset, Line);
     PairSolidCrossings(Line);
+    for (SolidSpan& span : Line.Spans)
+        span = { span.Enter + kAgainstSurface, span.Leave + kAgainstSurface, span.Surface };
 }
 
 void AcousticQuery::AskAround(const Vec3d& other)

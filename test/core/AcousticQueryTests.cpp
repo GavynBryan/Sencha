@@ -142,6 +142,9 @@ TEST_F(AcousticQueryTest, WithNoWayRoundOnlyWhatComesThroughTheWallIsHeard)
     const SolidLoss wall;
     EXPECT_NEAR(heard[0].Route.Loss.Decibels, wall.DecibelsPerSolid + wall.DecibelsPerMetre * kWall, 0.01f);
     EXPECT_GT(heard[0].Route.Loss.HighDecibels, heard[0].Route.Loss.Decibels);
+    ASSERT_EQ(Query.Solids().size(), 1u);
+    EXPECT_NEAR(Query.Solids()[0].Enter, kRoom - 3.0f, 0.001f);
+    EXPECT_NEAR(Query.Solids()[0].Leave, kRoom + kWall - 3.0f, 0.001f);
 }
 
 TEST_F(AcousticQueryTest, ASoundPastADoorwayIsHeardFromTheDoorway)

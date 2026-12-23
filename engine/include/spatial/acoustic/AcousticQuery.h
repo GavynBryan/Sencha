@@ -77,7 +77,7 @@ public:
     [[nodiscard]] std::span<const AcousticArrival> Ask(const Vec3d& other, std::span<const SolidLoss> losses);
 
     [[nodiscard]] const AcousticWalk& Walked() const { return Walk; }
-    // What the last Ask's straight line passed through.
+    // What the last Ask's straight line passed through, in metres from where the query stands.
     [[nodiscard]] std::span<const SolidSpan> Solids() const { return Line.Spans; }
 
 private:
