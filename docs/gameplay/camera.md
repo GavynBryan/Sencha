@@ -60,7 +60,9 @@ its own camera entity in the persistent partition and places it every frame at
 a fixed boom behind a pivot above the driven body. The look action (`LookInputBinding`) turns the
 orbit and only the orbit; the body does not aim. Its camera's `CameraSubject`
 is the body, so effects for that player reach the boom. `OrbitSteeringSystem` reads the orbit's yaw
-back out of one resource, so the two agree.
+back out of one resource, so the two agree. The orbit's yaw, its pitch and the pivot's height are measured in the
+body's gravity frame, so on a wall it circles the body's own up, and the stick pushes along the wall the way the
+picture has it.
 
 The boom is a spring arm (`docs/spatial/spring-arm.md`) with a small ball at its
 end. A wall or a crate in the way shortens it at once, and it comes back out
@@ -229,7 +231,8 @@ no ramp from the camera before it.
 
 ### Righting
 
-A character that crosses a link that tilts world up comes out standing
+A character that crosses a link that tilts it, one that tilts world up for someone on the floor and one that tilts
+their own up for someone on a wall, comes out standing
 (`docs/zone/links.md`, "Crossing upright"), so the view its camera is placed in turns
 over at the plane. `ViewRighting` (`camera/CameraRightingState.h`) draws the view
 where the link carried it and eases it to the placed one. No content starts it. What is

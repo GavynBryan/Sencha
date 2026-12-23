@@ -70,7 +70,7 @@ bool LeanFollower::QueueCrossing(const TimedCrossing& crossed, const Transform3f
     // Equal for a part drawn past both: a client need not be told of its serial when its body crosses.
     assert((!IsLeaning() || !SerialBefore(crossed.Serial, latest.Serial))
            && "no crossing is queued with an older serial than the one before it");
-    if (KeepsWorldUp(crossed.Crossing.MappingRotation))
+    if (KeepsUp(crossed.Crossing.MappingRotation, crossed.Crossing.Up))
         return latest.AtCrossing.IsSettled() || Wait(CarriedUpright(latest, crossed), drawnSerial);
     PoseLean before = EaseLean(latest.AtCrossing, crossed.Time - latest.StartTime, duration);
     if (turnDrawn && WaitingCount == 0)

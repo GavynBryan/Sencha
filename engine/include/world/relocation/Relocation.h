@@ -81,6 +81,8 @@ struct FrameRelocation
     Quatf AimRotation = Quatf::Identity();
     // Its world pose before the relocation.
     Transform3f Before = Transform3f::Identity();
+    // The root's own up: whether the mapping tilts the body is asked about it.
+    Vec3d Up = Vec3d::Up();
     float TickFraction = 0.0f;
     // Written by Record: the ticks the clock has run once the capture that takes this pose is made.
     std::uint64_t Tick = 0;

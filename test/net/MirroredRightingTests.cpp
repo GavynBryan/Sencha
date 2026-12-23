@@ -18,6 +18,8 @@
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformPropagation.h>
 
+#include "../support/TurnedUps.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -56,8 +58,8 @@ namespace
     // The authority: the traveller, and the snapshots of it one peer is sent.
     struct Host : Traveller
     {
-        explicit Host(const Passage& passage, float startInFront = 1.0f)
-            : Traveller(passage, kAim, startInFront)
+        explicit Host(const Passage& passage, float startInFront = 1.0f, const Quatf& stands = Quatf::Identity())
+            : Traveller(passage, kAim, startInFront, stands)
         {
             Entities().AddComponent(Pawn, NetReplicated{});
         }
@@ -218,8 +220,8 @@ namespace
 
     struct Machines
     {
-        explicit Machines(const Passage& passage, float startInFront = 1.0f)
-            : Authority(passage, startInFront)
+        explicit Machines(const Passage& passage, float startInFront = 1.0f, const Quatf& stands = Quatf::Identity())
+            : Authority(passage, startInFront, stands)
             , Client(passage)
         {
             Client.Interpolation.SetSnapshotInterval(1);
@@ -802,4 +804,75 @@ TEST(MirroredRighting, TheTurnToldOfIsNeverOlderThanItsSerial)
     ASSERT_EQ(RelocateEntity(traveller.Entities(), traveller.Pawn, { .Mapping = ASecondLink() }).Outcome,
               RelocationOutcome::Relocated);
     EXPECT_EQ(told().LeanTurn, Quatf::Identity()) << "a body carried whole";
+}
+
+namespace
+{
+    // The body and the view of it as a client draws them, in the axes of the one who crosses.
+    struct Watched
+    {
+        std::uint32_t Serial = 0;
+        Transform3f Body;
+        Transform3f Hand;
+        Transform3f ViewOffBody;
+        bool Leaning = false;
+    };
+
+    std::vector<Watched> WatchACrossing(const Passage& passage, const Quatf& stands)
+    {
+        // Part of the way through a tick at every passage's speed, so rounding never picks the tick it crosses in.
+        Machines link(Turned(passage, stands), 1.03f, stands);
+        Mirror& client = link.Client;
+        const GravityFrame frame{ stands };
+        const auto inFrame = [&](const Transform3f& pose) {
+            return Transform3f{ WorldToFrame(frame, pose.Position), WorldToFrame(frame, pose.Rotation), Vec3d::One() };
+        };
+        link.TickUntilDrawn(0);
+        std::vector<Watched> watched;
+        for (int tick = 0; tick < 60; ++tick, link.Tick())
+            for (const double alpha : kFrames)
+            {
+                client.DrawFrame(alpha);
+                watched.push_back({ .Serial = client.Serial(),
+                                    .Body = inFrame(client.Drawn(client.Pawn, alpha)),
+                                    .Hand = inFrame(client.Drawn(client.Hand, alpha)),
+                                    .ViewOffBody = inFrame(client.ViewOffBody(alpha)),
+                                    .Leaning = !client.StandsUpright(alpha) });
+            }
+        return watched;
+    }
+
+    // Each scene's body on either side and its lean are rounded for the wire along other axes.
+    void ExpectWatchedAlike(const Passage& passage, const Quatf& stands)
+    {
+        constexpr float kApart = 4.0f * kWireRadians;
+        const std::vector<Watched> floor = WatchACrossing(passage, Quatf::Identity());
+        const std::vector<Watched> wall = WatchACrossing(passage, stands);
+        ASSERT_EQ(floor.back().Serial, 1u);
+        for (std::size_t frame = 0; frame < floor.size(); ++frame)
+        {
+            SCOPED_TRACE(frame);
+            ASSERT_EQ(wall[frame].Serial, floor[frame].Serial);
+            ASSERT_EQ(wall[frame].Leaning, floor[frame].Leaning);
+            ExpectSameView(wall[frame].Body, floor[frame].Body, 0.01f, kApart);
+            ExpectSameView(wall[frame].Hand, floor[frame].Hand, 0.01f, kApart);
+            ExpectSameView(wall[frame].ViewOffBody, floor[frame].ViewOffBody, 0.01f, kApart);
+            ASSERT_FALSE(::testing::Test::HasFailure());
+        }
+    }
+}
+
+TEST(MirroredRighting, OneOnAWallIsSeenToRightItselfAboutItsOwnUp)
+{
+    for (const TurnedUp& turn : TurnsOntoAnything())
+    {
+        const Quatf stands = *CanonicalGravityFrame(turn.Rotation);
+        for (const Passage& passage : TiltedShortOfAHalfTurn())
+        {
+            SCOPED_TRACE(::testing::Message() << turn.Name << ", " << passage);
+            ASSERT_NO_FATAL_FAILURE(ExpectWatchedAlike(passage, stands));
+        }
+        SCOPED_TRACE(turn.Name + ", an ordinary doorway");
+        ASSERT_NO_FATAL_FAILURE(ExpectWatchedAlike(Turned(WallToWall(), stands.Conjugate()), stands));
+    }
 }
