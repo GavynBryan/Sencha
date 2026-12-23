@@ -91,6 +91,7 @@ struct WorldCookZoneInput
     std::span<const NavLinkRecord> NavLinks;
 };
 
+class CookSourceFiles;
 class EditorDocument;
 class LoggingProvider;
 class World;
@@ -123,7 +124,7 @@ private:
     std::unique_ptr<Data> Input;
 
     friend std::optional<DocumentCookInput> CollectDocumentCookInput(
-        const EditorDocument&, const std::filesystem::path&, double,
+        const EditorDocument&, CookSourceFiles&, double,
         LoggingProvider&, RuntimeAssets*, const LightingCookParams&,
         const WorldCookZoneInput&, const DocumentCookOptions&, std::string*);
     friend DocumentCookResult ExecuteDocumentCook(
@@ -133,7 +134,7 @@ private:
 
 [[nodiscard]] std::optional<DocumentCookInput> CollectDocumentCookInput(
     const EditorDocument& document,
-    const std::filesystem::path& assetsRoot,
+    CookSourceFiles& files,
     double cellSize,
     LoggingProvider& logging,
     RuntimeAssets* assets = nullptr,
@@ -170,10 +171,8 @@ private:
 // A level's bake-occluding geometry (brush faces and placements that cast into
 // the bake): triangles, their bounds and a content hash over them, as a
 // neighbour zone's cook and light through a link read it.
-[[nodiscard]] ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
-                                            const std::filesystem::path& assetsRoot,
-                                            LoggingProvider& logging,
-                                            RuntimeAssets* assets = nullptr);
+[[nodiscard]] ProbeHaloZone CollectBakeHalo(const EditorDocument& document, CookSourceFiles& files,
+                                            const RuntimeAssets* assets = nullptr);
 
 // The lights a document's bake reads, in world space: its Direct lights, and
 // with includeIndirect its Indirect lights too, whose bounce feeds probes.

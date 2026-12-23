@@ -8,6 +8,7 @@
 
 #include "../physics/LinkCrossingHost.h"
 
+#include "document/CookSourceFiles.h"
 #include "document/DocumentCook.h"
 #include "document/DocumentCookSnapshot.h"
 #include "document/DocumentSerialization.h"
@@ -228,8 +229,9 @@ TEST_F(StandaloneLevelLinkCookTest, ALevelWithoutLinksCooksAsBefore)
 
         EditorDocument loaded(Logging);
         ASSERT_TRUE(LoadDocumentForCook(loaded, path, Root, nullptr));
+        CookSourceFiles files(Root, Logging);
         std::optional<DocumentCookInput> direct =
-            CollectDocumentCookInput(loaded, Root, 16.0, Logging, nullptr, {}, {}, rebuild);
+            CollectDocumentCookInput(loaded, files, 16.0, Logging, nullptr, {}, {}, rebuild);
         ASSERT_TRUE(direct.has_value());
         const DocumentCookResult before =
             ExecuteDocumentCook(std::move(*direct), "door", "levels/door.sscene", Root, Logging);

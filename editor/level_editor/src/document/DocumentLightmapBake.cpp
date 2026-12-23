@@ -65,7 +65,7 @@ namespace
         {
             const float pointsU = std::ceil(placement.WorldExtent.X / luxel);
             const float pointsV = std::ceil(placement.WorldExtent.Y / luxel);
-            const MeshGeometry& geometry = placement.Geometry;
+            const MeshGeometry& geometry = *placement.Geometry;
             if (placement.Chart >= chartTriangles.size())
                 continue;
             std::vector<LightmapRasterTriangle>& out = chartTriangles[placement.Chart];

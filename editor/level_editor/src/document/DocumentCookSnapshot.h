@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -37,7 +38,7 @@ struct LightmapPlacement
     EntityId Entity;
     std::uint32_t SceneEntityIndex = UINT32_MAX;
     Mat4 ToWorld = Mat4::Identity();
-    MeshGeometry Geometry;
+    std::shared_ptr<const MeshGeometry> Geometry;
     Vec2d WorldExtent;
     std::uint32_t Chart = 0;
     // Bit per section; zero for a mesh authored not to block baked light.

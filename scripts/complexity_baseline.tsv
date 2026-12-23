@@ -160,7 +160,6 @@
 28	editor/level_editor/src/document/DocumentCook.cpp	ExecuteDocumentCook
 23	editor/level_editor/src/document/DocumentCookInput.cpp	BuildPassthroughScene
 43	editor/level_editor/src/document/DocumentCookInput.cpp	CollectDocumentCookInput
-17	editor/level_editor/src/document/DocumentCookInput.cpp	CollectLightmapPlacements
 20	editor/level_editor/src/document/DocumentFileActions.cpp	DocumentFileActions::RegisterCommands
 16	editor/level_editor/src/document/DocumentPublication.cpp	StageDocumentReceipt
 24	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::BuildSceneSource

@@ -10,6 +10,7 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/EntityNameComponent.h"
+#include "document/LinkCook.h"
 #include "document/BrushComponents.h"
 #include "document/commands/RenameEntityCommand.h"
 
@@ -184,7 +185,7 @@ namespace
         rename->Execute();
 
         const std::optional<DocumentCookInput> input =
-            CollectDocumentCookInput(doc, root, 16.0, Logging);
+            CollectLevelCookInput(doc, root, 16.0, Logging);
         ASSERT_TRUE(input.has_value());
 
         const JsonValue& scene = input->Snapshot().PassthroughScene;

@@ -121,11 +121,11 @@ namespace
             if (occluding != 0 && occluding != kEverySectionOccludes)
                 fingerprint.AddU32("occluding_sections", occluding);
             fingerprint.AddBool("casts_into_bake", occluding != 0)
-                .AddU64("vertex_count", placement.Geometry.Vertices.size());
-            for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
+                .AddU64("vertex_count", placement.Geometry->Vertices.size());
+            for (const StaticMeshVertex& vertex : placement.Geometry->Vertices)
                 AddVertex(fingerprint, vertex);
-            fingerprint.AddU64("index_count", placement.Geometry.Indices.size());
-            for (std::uint32_t index : placement.Geometry.Indices)
+            fingerprint.AddU64("index_count", placement.Geometry->Indices.size());
+            for (std::uint32_t index : placement.Geometry->Indices)
                 fingerprint.AddU32("index", index);
         }
         return fingerprint.Value();

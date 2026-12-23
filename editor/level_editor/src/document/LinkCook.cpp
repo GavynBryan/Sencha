@@ -1,5 +1,6 @@
 #include "document/LinkCook.h"
 
+#include "document/CookSourceFiles.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 
@@ -326,8 +327,9 @@ std::optional<DocumentCookInput> CollectLevelCookInput(const EditorDocument& doc
                                                        const DocumentCookOptions& options,
                                                        std::string* error)
 {
+    CookSourceFiles files(assetsRoot, logging);
     if (!HoldsLink(document))
-        return CollectDocumentCookInput(document, assetsRoot, cellSize, logging, assets, lightmapParams, {}, options,
+        return CollectDocumentCookInput(document, files, cellSize, logging, assets, lightmapParams, {}, options,
                                         error);
 
     WorldPartitionManifest level;
@@ -343,14 +345,14 @@ std::optional<DocumentCookInput> CollectLevelCookInput(const EditorDocument& doc
     std::optional<ProbeHaloZone> occluders;
     const LinkCookZone zone{ .Document = &document, .Occluders = [&] {
                                 if (!occluders.has_value())
-                                    occluders = CollectBakeHalo(document, assetsRoot, logging, assets);
+                                    occluders = CollectBakeHalo(document, files, assets);
                                 return std::span<const Triangle3d>(occluders->Triangles);
                             } };
     std::optional<CookedLinks> cooked = CookAuthoredLinks(std::move(level), document, {}, links, { &zone, 1 },
                                                           lightmapParams.Probe.MaxRayDistance, logging, error);
     if (!cooked.has_value())
         return std::nullopt;
-    return CollectDocumentCookInput(document, assetsRoot, cellSize, logging, assets, lightmapParams,
+    return CollectDocumentCookInput(document, files, cellSize, logging, assets, lightmapParams,
                                     WorldCookZoneInput{ .Zones = {}, .Links = cooked->Halos.front(),
                                                         .NavLinks = cooked->NavLinks.front() },
                                     options, error);

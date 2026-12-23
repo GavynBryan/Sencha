@@ -59,7 +59,7 @@ struct DocumentBakeExtent
         extent.Bounds.ExpandToInclude(brush.WorldBounds);
     for (const LightmapPlacement& placement : snapshot.Placements)
         if (placement.OccludingSections != 0)
-            for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
+            for (const StaticMeshVertex& vertex : placement.Geometry->Vertices)
                 extent.Bounds.ExpandToInclude(
                     placement.ToWorld.TransformPoint(vertex.Position));
     for (const ProbeVolumeInput& volume : snapshot.ProbeVolumes)
@@ -88,7 +88,7 @@ struct DocumentBakeExtent
     // Placed meshes occlude too (and shadow each other) unless authored out via
     // AffectsBakedLighting.
     for (const LightmapPlacement& placement : snapshot.Placements)
-        GatherWorldTriangles(placement.Geometry, placement.OccludingSections, placement.ToWorld, occluders);
+        GatherWorldTriangles(*placement.Geometry, placement.OccludingSections, placement.ToWorld, occluders);
 
     TriangleBvh bvh;
     bvh.Build(AssembleProbeBakeTriangles(std::move(occluders), extent.Bounds,
