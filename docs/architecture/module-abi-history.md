@@ -3704,3 +3704,10 @@ and gains `FirstOfTrack`.
 `IsDrawnBeforeTiltingCrossing` is also true after a correction made such a crossing, until the next capture.
 `LeanFollower::QueueCrossing` takes a crossing with the serial of the last. `PresentationLeans` lets a body and its parts
 lean together or not at all. No save, scene or cooked format changes.
+
+## v191
+
+**A surface's triangles can be clipped to a decal's box.** New: `render/DecalClip.h` (`ClipToDecalBox`, `DecalSurface`,
+`DecalBox`, `DecalGeometry`) and `math/geometry/3d/ConvexPolygonClip.h`, the polygon clip under `ClipConvexPolygon` for
+any type of corner. Gone, with no replacement: `render/TextureProjectionPolicy.h`. No save, wire, scene or cooked format
+changes.
