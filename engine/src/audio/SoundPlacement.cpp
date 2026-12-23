@@ -12,12 +12,13 @@ float LowPassLeaving(float share)
 {
     // Where the highs an acoustic loss speaks of are taken to be.
     constexpr float kHighsHz = 4000.0f;
-    const float left = std::clamp(share, 0.0f, 1.0f);
-    return std::min(kUnfilteredHz, kHighsHz / std::pow(1.0f / (left * left) - 1.0f, 0.25f));
+    if (share >= 1.0f)
+        return kUnfilteredHz;
+    return std::min(kUnfilteredHz, kHighsHz / std::pow(1.0f / (share * share) - 1.0f, 0.25f));
 }
 } // namespace
 
-SoundObstruction SoundObstruction::Toward(const SoundObstruction& other, float share) const
+SoundObstruction SoundObstruction::BlendedWith(const SoundObstruction& other, float share) const
 {
     return { .GainShare = std::lerp(GainShare, other.GainShare, share),
              .HighShare = std::lerp(HighShare, other.HighShare, share),

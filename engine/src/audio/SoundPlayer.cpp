@@ -125,7 +125,7 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
 
     playing.Gain = take.Gain * start.Gain;
     playing.Pitch = take.Pitch;
-    if (playing.Falloff && ClearGainOf(playing) > 0.0f)
+    if (CanBeMuffled(playing))
     {
         StandAtListener(world);
         AskWhatIsInTheWay(playing);
@@ -226,13 +226,14 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
             FollowDefinition(*definition, playing);
         FollowTarget(world, playing);
     }
-    StandAtListener(world);
+    if (std::ranges::any_of(Playing, [&](const PlayingSound& playing) { return CanBeMuffled(playing); }))
+        StandAtListener(world);
     AskAboutAll();
     const float settled = 1.0f - std::exp(-static_cast<float>(wallDeltaSeconds) / kSettleSeconds);
     for (PlayingSound& playing : Playing)
     {
         if (playing.Obstruction)
-            playing.Obstruction = playing.Obstruction->Toward(playing.Answer, settled);
+            playing.Obstruction = playing.Obstruction->BlendedWith(playing.Answer, settled);
         const SoundPlacement placement = PlacementOf(playing);
         playing.InReach = placement.Gain > 0.0f;
         Service.Set(playing.Voice, { .Gain = playing.Gain * placement.Gain,
@@ -285,7 +286,7 @@ void SoundPlayer::AskAboutAll()
 {
     for (PlayingSound& playing : Playing)
     {
-        if (!playing.Falloff || ClearGainOf(playing) <= 0.0f)
+        if (!CanBeMuffled(playing))
             playing.Obstruction.reset();
         else if (!playing.Obstruction)
             AskWhatIsInTheWay(playing);
@@ -300,6 +301,11 @@ void SoundPlayer::AskAboutAll()
             ++asked;
         }
     }
+}
+
+bool SoundPlayer::CanBeMuffled(const PlayingSound& playing) const
+{
+    return playing.Falloff && ClearGainOf(playing) > 0.0f;
 }
 
 float SoundPlayer::ClearGainOf(const PlayingSound& playing) const

@@ -113,7 +113,7 @@ What is in the way can change at once, as when someone steps behind a pillar. Th
 tenth of a second. One that starts behind a wall is muffled from its first moment.
 
 At most 16 sounds a frame are asked about again (`SoundPlayer::kMostAskedAgain`), in turn, and the others go by
-their last answer. With 64 in reach each is asked every fourth frame, and nothing is dropped. One that has just
+their last answer. With 64 in reach each is asked about every fourth frame, and nothing is dropped. One that has just
 started or come near enough is asked at once, over the 16. Timed by hand at `-O2` in nine furnished rooms, with the
 listener running: 0.3 ms a frame with 64 sounds or with 200, and 0.6 ms at worst. In a level without acoustics it
 is 0.01 ms with 64.

@@ -23,7 +23,7 @@ struct SoundObstruction
     Vec3d Astray = Vec3d::Zero(); // from the way it lies to the way it seems to come from
 
     // `share` of the way from this to `other`.
-    [[nodiscard]] SoundObstruction Toward(const SoundObstruction& other, float share) const;
+    [[nodiscard]] SoundObstruction BlendedWith(const SoundObstruction& other, float share) const;
 };
 
 [[nodiscard]] SoundObstruction ObstructionOf(std::span<const AcousticArrival> arrivals, const Vec3d& ear,

@@ -90,6 +90,8 @@ private:
     void FollowTarget(const World& world, PlayingSound& playing) const;
     // How loud it would be with nothing in the way, before its own gain.
     [[nodiscard]] float ClearGainOf(const PlayingSound& playing) const;
+    // Whether it has a place, near enough to hear with nothing in the way.
+    [[nodiscard]] bool CanBeMuffled(const PlayingSound& playing) const;
     [[nodiscard]] SoundPlacement PlacementOf(const PlayingSound& playing) const;
     // Before asking about any sound: the zones or the listener may have changed.
     void StandAtListener(const World& world);
