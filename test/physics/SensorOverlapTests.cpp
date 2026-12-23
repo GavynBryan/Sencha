@@ -711,7 +711,7 @@ TEST_F(SensorScheduleTest, DynamicSensorDoesNotFollowAuthoredPoseWrites)
 
 TEST_F(SensorScheduleTest, AReusedActivatorIndexExitsTheOldPairAndEntersTheNew)
 {
-    const auto sensor = Spawn(true);
+    Spawn(true);
     const auto first = Spawn(false);
     ASSERT_EQ(Tick().Pairs().size(), 1u);
     Entities.DestroyEntity(first);
