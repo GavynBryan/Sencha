@@ -33,10 +33,9 @@ void AcousticSurvey::Step(const AcousticZones& zones)
 {
     assert(!IsDone());
     const std::uint32_t firstDirection = StepsTaken * kDirectionsPerStep;
-    const Look* ahead = LongestToward(Vec3d::Zero());
     if (firstDirection < kDirections)
         LookRound(zones, firstDirection);
-    else if (ahead != nullptr)
+    else if (const Look* ahead = LongestToward(Vec3d::Zero()))
         LookForEcho(zones, StepsTaken + 1 == kSteps ? -ahead->Direction : ahead->Direction);
     ++StepsTaken;
 }
@@ -47,7 +46,8 @@ AcousticSurroundings AcousticSurvey::Surroundings() const
         return {};
     return { .MetresBetween = MetresFlown / static_cast<float>(FlightsMet),
              .OpenShare = static_cast<float>(FlightsEscaped) / static_cast<float>(FlightsMet + FlightsEscaped),
-             .EchoMetres = EchoMetres };
+             .EchoMetres = EchoMetres,
+             .EchoSquareMetres = EchoSquareMetres };
 }
 
 bool AcousticSurvey::FindSurface(const AcousticZones& zones, const Vec3d& from, const Vec3d& direction, Surface& met)
@@ -93,14 +93,27 @@ void AcousticSurvey::FollowFlights(const AcousticZones& zones, Surface surface, 
     }
 }
 
-// The end wall of a corridor is too small to be met by chance. Looking a little to each side of the longest look
-// again and again finds the way along it. In a room it finds a corner, which sends nothing straight back.
-void AcousticSurvey::LookForEcho(const AcousticZones& zones, const Vec3d& half)
+void AcousticSurvey::LookForEcho(const AcousticZones& zones, const Vec3d& toward)
 {
-    const Look* start = LongestToward(half);
+    const Look* start = LongestToward(toward);
     if (start == nullptr)
         return;
-    Look longest = *start;
+    const Look farthest = LookFarther(zones, *start);
+    if (farthest.Met.Metres < kLeastEchoMetres || farthest.Met.Normal.Dot(-farthest.Direction) < kFacesBack)
+        return;
+    const float squareMetres = WidestOnTheWay(zones, farthest);
+    // Of two, the one whose sound spreads less for how far it goes.
+    if (farthest.Met.Metres * EchoSquareMetres > EchoMetres * squareMetres || EchoMetres == 0.0f)
+    {
+        EchoMetres = farthest.Met.Metres;
+        EchoSquareMetres = squareMetres;
+    }
+}
+
+// The end wall of a corridor is too small to be met by chance. Looking a little to each side of the longest look
+// again and again finds the way along it. In a shut room it finds a corner, which sends nothing straight back.
+AcousticSurvey::Look AcousticSurvey::LookFarther(const AcousticZones& zones, Look longest) const
+{
     constexpr int kLooksRound = 8;
     for (const float aside : { 0.3f, 0.15f, 0.07f, 0.035f, 0.015f })
     {
@@ -114,15 +127,37 @@ void AcousticSurvey::LookForEcho(const AcousticZones& zones, const Vec3d& half)
                 longest = { toward, met };
         }
     }
-    if (longest.Met.Metres >= kLeastEchoMetres && longest.Met.Normal.Dot(-longest.Direction) >= kFacesBack)
-        EchoMetres = std::max(EchoMetres, longest.Met.Metres);
+    return longest;
 }
 
-const AcousticSurvey::Look* AcousticSurvey::LongestToward(const Vec3d& half) const
+float AcousticSurvey::WidestOnTheWay(const AcousticZones& zones, const Look& look) const
+{
+    const auto [across, up] = OrthonormalBasisOf(look.Direction);
+    float widest = 0.0f;
+    for (const float share : { 0.25f, 0.5f, 0.75f })
+    {
+        const Vec3d place = Position + look.Direction * (look.Met.Metres * share);
+        const auto metresBothWays = [&](const Vec3d& side)
+        {
+            float metres = 0.0f;
+            for (const Vec3d& toward : { side, -side })
+            {
+                Surface met{ .Position = {}, .Normal = {}, .Metres = kMostMetres };
+                (void)FindSurface(zones, place, toward, met);
+                metres += met.Metres;
+            }
+            return metres;
+        };
+        widest = std::max(widest, metresBothWays(across) * metresBothWays(up));
+    }
+    return widest;
+}
+
+const AcousticSurvey::Look* AcousticSurvey::LongestToward(const Vec3d& toward) const
 {
     const Look* longest = nullptr;
     for (const Look& look : Looks)
-        if (look.Direction.Dot(half) >= 0.0f && (longest == nullptr || look.Met.Metres > longest->Met.Metres))
+        if (look.Direction.Dot(toward) >= 0.0f && (longest == nullptr || look.Met.Metres > longest->Met.Metres))
             longest = &look;
     return longest;
 }

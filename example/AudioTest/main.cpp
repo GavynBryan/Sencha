@@ -41,7 +41,7 @@ static constexpr std::array kRooms{
     NamedSurroundings{ "a room, 6 by 6 m", { .MetresBetween = 3.0f, .OpenShare = 0.0f } },
     NamedSurroundings{ "a yard without a roof", { .MetresBetween = 4.5f, .OpenShare = 0.4f } },
     NamedSurroundings{ "a hangar", { .MetresBetween = 14.0f, .OpenShare = 0.0f } },
-    NamedSurroundings{ "a corridor, 50 m long", { .MetresBetween = 2.3f, .OpenShare = 0.0f, .EchoMetres = 48.0f } },
+    NamedSurroundings{ "a corridor, 50 m long", { .MetresBetween = 2.3f, .OpenShare = 0.0f, .EchoMetres = 48.0f, .EchoSquareMetres = 5.0f } },
 };
 
 int main()

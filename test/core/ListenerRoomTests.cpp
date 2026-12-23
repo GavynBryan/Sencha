@@ -47,10 +47,12 @@ TEST(ListenerRoom, WhatIsOpenRingsLess)
 
 TEST(ListenerRoom, AnEchoTakesAsLongAsSoundThereAndBack)
 {
-    const RoomSound corridor = RoomSoundOf({ .MetresBetween = 2.5f, .OpenShare = 0.0f, .EchoMetres = 34.3f });
+    const RoomSound corridor = RoomSoundOf({ .MetresBetween = 2.5f, .OpenShare = 0.0f, .EchoMetres = 34.3f, .EchoSquareMetres = 5.0f });
     EXPECT_NEAR(corridor.EchoSeconds, 0.2f, 0.0001f);
     EXPECT_GT(corridor.EchoLevel, 0.1f);
     EXPECT_EQ(ShutRoomOf(2.5f).EchoLevel, 0.0f);
+    const RoomSound hall = RoomSoundOf({ .MetresBetween = 2.5f, .OpenShare = 0.0f, .EchoMetres = 34.3f, .EchoSquareMetres = 240.0f });
+    EXPECT_LT(hall.EchoLevel, corridor.EchoLevel * 0.3f) << "it spreads on the way";
 }
 
 TEST(ListenerRoom, WhoWalksHearsTheRoomAheadAFewFramesOnAndWhoJumpsAtOnce)

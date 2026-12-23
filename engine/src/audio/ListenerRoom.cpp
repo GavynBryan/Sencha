@@ -33,6 +33,14 @@ float LoudnessOfRinging(float metresBetween, float kept)
     const float surface = kSurfacePerSquareMetreBetween * metresBetween * metresBetween;
     return std::sqrt(16.0f * std::numbers::pi_v<float> * kept / (surface * (1.0f - kept)));
 }
+
+// An echo against the sound itself a metre away. Between the walls of a corridor sound stays together, and where it
+// comes out into a hall it spreads.
+float LoudnessOfEcho(float squareMetres, float kept)
+{
+    const float sphereOfAMetre = 4.0f * std::numbers::pi_v<float>;
+    return kept * std::sqrt(sphereOfAMetre / std::max(squareMetres, sphereOfAMetre));
+}
 } // namespace
 
 RoomSound RoomSoundOf(const AcousticSurroundings& surroundings)
@@ -50,7 +58,7 @@ RoomSound RoomSoundOf(const AcousticSurroundings& surroundings)
     if (surroundings.EchoMetres > 0.0f)
     {
         room.EchoSeconds = 2.0f * surroundings.EchoMetres / kSoundMetresPerSecond;
-        room.EchoLevel = kept * kEchoMix;
+        room.EchoLevel = LoudnessOfEcho(surroundings.EchoSquareMetres, kept) * kEchoMix;
     }
     return room;
 }

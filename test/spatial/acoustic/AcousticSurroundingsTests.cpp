@@ -1,4 +1,5 @@
 #include "../../support/BoxTriangles.h"
+#include "../../support/WalledRooms.h"
 
 #include <math/Angle.h>
 #include <math/Quat.h>
@@ -148,4 +149,34 @@ TEST(AcousticSurroundings, TheNearestSurfaceCountsWhicheverZoneItIsIn)
     Put(zones, ZoneId{ 2 }, Hollow(size));
     const Vec3d ears(2.0f, kEars, 4.0f);
     EXPECT_FLOAT_EQ(SurveyAll(zones, ears).MetresBetween, MeasureIn(Hollow(size), ears).MetresBetween);
+}
+
+TEST(AcousticSurroundings, AnEchoSaysHowWideItsWayIs)
+{
+    EXPECT_NEAR(MeasureIn(Hollow({ 2.0f, 2.5f, 30.0f }), { 1.0f, kEars, 4.0f }).EchoSquareMetres, 5.0f, 0.5f);
+
+    // A small room whose door opens onto a hall.
+    WalledRooms::Level level;
+    WalledRooms::AddShell(level, { 34.0f, 10.0f, 24.0f });
+    level.AddSolid({ 4.0f, 0.0f, 0.0f }, { 4.2f, 10.0f, 11.4f });
+    level.AddSolid({ 4.0f, 0.0f, 12.6f }, { 4.2f, 10.0f, 24.0f });
+    level.AddSolid({ 4.0f, 2.1f, 11.4f }, { 4.2f, 10.0f, 12.6f });
+    level.AddSolid({ 0.0f, 0.0f, 0.0f }, { 4.0f, 10.0f, 10.0f });
+    level.AddSolid({ 0.0f, 0.0f, 14.0f }, { 4.0f, 10.0f, 24.0f });
+    level.AddSolid({ 0.0f, 2.7f, 10.0f }, { 4.0f, 10.0f, 14.0f });
+    const AcousticSurroundings byTheDoor = MeasureIn(level.Triangles, { 2.0f, kEars, 12.0f });
+    ASSERT_GT(byTheDoor.EchoMetres, 30.0f) << "it sees the far wall through the door";
+    EXPECT_GT(byTheDoor.EchoSquareMetres, 200.0f);
+}
+
+TEST(AcousticSurroundings, ACorridorsOwnEndEchoesBeforeAHallFartherOff)
+{
+    WalledRooms::Level level;
+    WalledRooms::AddShell(level, { 24.0f, 10.0f, 50.0f });
+    level.AddSolid({ 0.0f, 0.0f, 0.0f }, { 11.0f, 10.0f, 20.0f });
+    level.AddSolid({ 13.0f, 0.0f, 0.0f }, { 24.0f, 10.0f, 20.0f });
+    level.AddSolid({ 11.0f, 2.5f, 0.0f }, { 13.0f, 10.0f, 20.0f });
+    const AcousticSurroundings nearItsMouth = MeasureIn(level.Triangles, { 12.0f, kEars, 17.0f });
+    EXPECT_NEAR(nearItsMouth.EchoMetres, 17.0f, 0.2f) << "the hall's far wall is 33 m off";
+    EXPECT_NEAR(nearItsMouth.EchoSquareMetres, 5.0f, 0.5f);
 }

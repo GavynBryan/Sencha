@@ -148,6 +148,18 @@ TEST(RingingTail, GoesQuietForGoodAndWakesAgain)
     EXPECT_NEAR(DecibelsOf(energy), 0.0, 1.5);
 }
 
+TEST(RingingTail, WhatRangInAHallGoesQuietInTheTiniestSpace)
+{
+    RingingTail tail(kRate);
+    tail.Set({ .Seconds = 3.0f, .HighShare = 0.5f, .Level = 1.0f }, 0);
+    for (std::size_t i = 0; i < FramesIn(1.0f); ++i)
+        (void)tail.Process(std::sin(static_cast<float>(i) * 0.01f));
+    tail.Set({ .Seconds = 0.02f, .HighShare = 0.47f, .Level = 1.0f }, 4800);
+    for (std::size_t i = 0; i < FramesIn(2.0f); ++i)
+        (void)tail.Process(0.0f);
+    EXPECT_TRUE(tail.IsQuiet());
+}
+
 TEST(RingingTail, SettingsThatAreNoNumbersAreHarmless)
 {
     const float nan = std::numeric_limits<float>::quiet_NaN();
@@ -186,6 +198,17 @@ TEST(EchoTap, ChangingTheDelayBendsNoPitchAndNeverClicks)
         ASSERT_LT(std::abs(heard - before), kTurnEach + 0.002) << i;
         before = heard;
     }
+}
+
+TEST(EchoTap, TakingItAwayPlaysNothingEarly)
+{
+    EchoTap echo(kRate, 1.0f);
+    echo.Set(0.2f, 0.3f, 0);
+    for (std::size_t i = 0; i < FramesIn(0.1f); ++i)
+        ASSERT_EQ(echo.Process(0.5f), 0.0f);
+    echo.Set(0.0f, 0.0f, 4800);
+    for (std::size_t i = 0; i < FramesIn(0.3f); ++i)
+        ASSERT_EQ(echo.Process(0.5f), 0.0f) << "it was gone before the first of it was due, " << i;
 }
 
 namespace
@@ -261,6 +284,19 @@ TEST(MixerRoom, TakingItsLevelAwaySilencesWhatIsAlreadyRinging)
     mixer.SetRoomLevel(0.0f, kUnfilteredHz);
     (void)LoudnessOfNext(mixer, 0.02f);
     EXPECT_EQ(LoudnessOfNext(mixer, 0.5f), 0.0);
+}
+
+TEST(MixerRoom, LeavesNoNumbersTooSmallToBeQuickOnceItHasDiedAway)
+{
+    const AudioClip clip = Burst();
+    AudioMixer mixer(1);
+    mixer.SetRoom({ .RingSeconds = 0.3f, .RingHighShare = 0.5f, .RingLevel = 0.5f });
+    mixer.SetRoomLevel(1.0f, 800.0f);
+    ASSERT_TRUE(mixer.Start(0, { .Body = &clip }, { .RoomShare = 1.0f }));
+    (void)LoudnessOfNext(mixer, 4.0f);
+    std::vector<float> stereo(1024);
+    mixer.Render(stereo);
+    EXPECT_TRUE(std::ranges::all_of(stereo, [](float sample) { return sample == 0.0f; }));
 }
 
 TEST(MixerRoom, SoundsTheSameHoweverTheStreamIsCut)

@@ -28,6 +28,7 @@ namespace
     constexpr float kShortestSeconds = 0.01f;
     constexpr float kLowestHighShare = 0.05f;
     constexpr float kLoudestLevel = 4.0f;
+    constexpr float kMostDulling = 0.9999f; // at 1 a line would hold its last sample for ever
     constexpr float kQuietest = 1.0e-7f; // 140 dB down
 
     constexpr bool ShareNoDivisor(std::span<const std::size_t> lengths)
@@ -55,7 +56,7 @@ namespace
         const float turn = std::cos(2.0f * std::numbers::pi_v<float> * kHighsHz / sampleRate);
         const float energy = share * share;
         const float half = (1.0f - energy * turn) / (1.0f - energy);
-        return 1.0f / (half + std::sqrt(half * half - 1.0f));
+        return std::min(1.0f / (half + std::sqrt(half * half - 1.0f)), kMostDulling);
     }
 
     // Mixes every line into every other, and leaves the energy of them all together as it was.

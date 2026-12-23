@@ -375,6 +375,69 @@ TEST(AudioServiceVoices, PastTheLimitTheLeastImportantPlaysUnheardUntilThereIsRo
     EXPECT_FALSE(audio.IsHeard(loud.back())) << "the mixer plays such a gain as silence, so it takes no place";
 }
 
+TEST(AudioServiceVoices, OneHeardOnlyRingingKeepsItsPlaceWhileTheRoomRings)
+{
+    EngineAudioConfig config = SoundTestContent::Bus("Sfx", 100);
+    config.Buses.front().Rings = true;
+    SoundTestContent content(config);
+    AudioService& audio = content.Audio;
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const VoiceId distant =
+        audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Gain = 0.0f, .RoomShare = 1.0f, .Looping = true });
+    for (std::uint32_t sound = 0; sound < AudioService::kMostSoundsHeard; ++sound)
+        (void)audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Gain = 0.1f, .Looping = true });
+    audio.Tick();
+    EXPECT_FALSE(audio.IsHeard(distant)) << "nothing rings yet";
+    audio.SetRoom({ .RingSeconds = 1.0f, .RingLevel = 0.5f });
+    audio.Tick();
+    EXPECT_TRUE(audio.IsHeard(distant));
+    audio.SetRoomStrength(0.0f);
+    EXPECT_FALSE(audio.IsHeard(distant));
+}
+
+TEST(AudioServiceVoices, AFullBusKeepsASoundHeardRingingOverASilentOne)
+{
+    EngineAudioConfig config = SoundTestContent::Bus("Sfx", 2);
+    config.Buses.front().StealPolicy = VoiceStealPolicy::StealOldest;
+    config.Buses.front().Rings = true;
+    SoundTestContent content(config);
+    AudioService& audio = content.Audio;
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const auto play = [&](float roomShare) {
+        return audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Gain = 0.0f, .RoomShare = roomShare, .Looping = true });
+    };
+    const VoiceId ringing = play(1.0f);
+    const VoiceId silent = play(0.0f);
+    EXPECT_TRUE(play(1.0f).IsValid());
+    EXPECT_TRUE(audio.IsPlaying(ringing)) << "older, and heard";
+    EXPECT_FALSE(audio.IsPlaying(silent));
+    EXPECT_FALSE(play(0.0f).IsValid());
+}
+
+TEST(AudioServiceVoices, OnlyTheFirstOfTwoBusesRings)
+{
+    EngineAudioConfig config = SoundTestContent::Bus("Music", 2);
+    config.Buses.push_back({ .Name = "World", .MaxVoices = 2, .Rings = true });
+    config.Buses.push_back({ .Name = "Voices", .MaxVoices = 2, .Rings = true });
+    SoundTestContent content(config);
+    AudioService& audio = content.Audio;
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    ASSERT_TRUE(audio.HasRoom());
+    audio.SetRoom({ .RingSeconds = 1.0f, .RingLevel = 0.5f });
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const auto isHeardOn = [&](std::string_view bus) {
+        return audio.IsHeard(audio.Play(AudioClipKey{ 1 }, clip, { .Bus = bus, .Gain = 0.0f, .RoomShare = 1.0f }));
+    };
+    EXPECT_TRUE(isHeardOn("World"));
+    EXPECT_FALSE(isHeardOn("Voices"));
+    EXPECT_FALSE(isHeardOn("Music"));
+}
+
 TEST(AudioServiceVoices, OneThatIsPausedMutedOrStandsStillTakesNoPlaceAmongTheHeard)
 {
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");

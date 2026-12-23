@@ -33,13 +33,14 @@ that is not there is logged at startup, and the bus is under none.
 
 `"rings": true` puts a bus, and those under it, in the room the listener is in: its ringing and echo are added to them
 ([ringing.md](ringing.md)). What comes back takes the volume, mute and low pass of the bus that rings, so
-muting it silences what is already ringing. Leave the interface and music off it. There is one room, so one bus can
+muting it silences what is already ringing. A sound without a place rings as well, so leave the interface, music and wind
+or rain beds off it. There is one room, so one bus can
 ring: a second is logged at startup and does not.
 
 ```json
 "audio": { "buses": [
-    { "name": "World", "maxVoices": 1, "rings": true, "sliderLabel": "Effects" },
-    { "name": "Sfx", "maxVoices": 32, "parent": "World", "stealPolicy": "StealOldest" },
+    { "name": "World", "maxVoices": 1, "sliderLabel": "Effects" },
+    { "name": "Sfx", "maxVoices": 32, "parent": "World", "rings": true, "stealPolicy": "StealOldest" },
     { "name": "Ambience", "maxVoices": 64, "parent": "World" },
     { "name": "Music", "maxVoices": 2, "sliderLabel": "Music" }
 ] }

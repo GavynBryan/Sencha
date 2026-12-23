@@ -101,6 +101,10 @@ side by side after, 64 voices cost no more at the median):
 Telling clips and streams apart, once a frame of each voice, costs about 4% on mono voices and nothing measurable on stereo
 ones: 64 mono voices went from 0.33 ms to 0.34 ms at the median, side by side.
 
+A low pass empties itself once what it holds is far below hearing. Without that, a room that had rung cost 12 to 50
+times as much in the silence after, on numbers too small for the processor to be quick with. It adds 3% to 64
+muffled voices: 0.325 ms to 0.333 ms at the median, side by side.
+
 ## Two threads
 
 The device asks for sound on a thread of the driver's own, whenever it needs some. Mixing there

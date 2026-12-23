@@ -14,6 +14,7 @@ public:
     // Delays past `longestSeconds` are held to it.
     EchoTap(float sampleRate, float longestSeconds);
 
+    // At no level the last delay stays, so that what is on its way fades and is not heard early.
     void Set(float delaySeconds, float level, std::uint32_t glideFrames);
     [[nodiscard]] float Process(float sample);
 

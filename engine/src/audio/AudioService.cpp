@@ -220,8 +220,10 @@ struct AudioService::State
     // be heard by one that cannot.
     [[nodiscard]] std::optional<VoiceId> SoundToReplaceOn(std::uint32_t bus, const PlayParams& starting)
     {
-        const auto worth = [](const PlayingSound& sound) {
-            return std::tuple(sound.Priority, sound.Asked.Gain > 0.0f, sound.StartOrder);
+        const auto asksToBeHeard = [&](float gain, float roomShare)
+        { return gain > 0.0f || (roomShare > 0.0f && Levels[bus].RoomShare > 0.0f); };
+        const auto worth = [&](const PlayingSound& sound) {
+            return std::tuple(sound.Priority, asksToBeHeard(sound.Asked.Gain, sound.Asked.RoomShare), sound.StartOrder);
         };
         std::uint32_t playing = 0;
         const PlayingSound* least = nullptr;
@@ -240,7 +242,7 @@ struct AudioService::State
             return VoiceId{};
         if (Buses[bus].StealPolicy != VoiceStealPolicy::StealOldest || least->Priority > starting.Priority)
             return std::nullopt;
-        if (least->Asked.Gain > 0.0f && starting.Gain <= 0.0f)
+        if (asksToBeHeard(least->Asked.Gain, least->Asked.RoomShare) && !asksToBeHeard(starting.Gain, starting.RoomShare))
             return std::nullopt;
         return leastId;
     }
