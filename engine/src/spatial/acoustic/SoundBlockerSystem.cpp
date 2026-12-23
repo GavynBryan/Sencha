@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <span>
 #include <utility>
 
 namespace
@@ -32,6 +33,14 @@ Aabb3d SpaceToBlock(const AcousticWay& way)
     const Aabb3d behind = ApertureBounds(side);
     side.Origin = way.Frame.Origin + way.Frame.Normal * ReachOf(way);
     return behind.ExpandedToInclude(ApertureBounds(side));
+}
+// Of two that cover about as much, such as the leaves of double doors, the first: two zones that each have the
+// doorway measure it a little differently and still have to name the same one.
+EntityId CoveringMost(std::span<const StandingBlocker> standing)
+{
+    const std::size_t most = std::ranges::max_element(standing, {}, &StandingBlocker::Covered)->Covered;
+    return std::ranges::find_if(standing, [most](const StandingBlocker& blocker)
+                                { return blocker.Covered * 2 >= most; })->Entity;
 }
 } // namespace
 
@@ -177,6 +186,5 @@ void SoundBlockerSystem::Measure(AcousticZones& zones, OpenRectangle& rectangle)
         rectangle.OpenPlaces =
             FindOpenPlaces(*rectangle.Way, zones.Find(rectangle.Zone)->Zone, zones.Find(rectangle.Way->ToZone)->Zone);
     const AcousticLoss loss = MeasureBlockers(*rectangle.Way, *rectangle.OpenPlaces, Standing, Queries);
-    const auto most = std::ranges::max_element(Standing, {}, &StandingBlocker::Covered);
-    zones.Block(rectangle.Zone, *rectangle.Way, loss, most->Entity);
+    zones.Block(rectangle.Zone, *rectangle.Way, loss, CoveringMost(Standing));
 }

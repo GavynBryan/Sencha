@@ -203,6 +203,17 @@ TEST_F(SoundBlockerTest, ADoorwayIsBlockedByWhatCoversMostOfIt)
     EXPECT_EQ(Zones.BlockedRectangles()[0].Blocker, curtain) << "the crate covers a quarter of it";
 }
 
+TEST_F(SoundBlockerTest, UnevenDoubleDoorsAreStillNamedByTheFirst)
+{
+    Put(kHouse, WallWithDoorways(1));
+    const EntityId narrower = Stand({ -0.3f, 0.0f, 0.0f }, { 0.2f, 1.0f, 0.05f });
+    Stand({ 0.2f, 0.0f, 0.0f }, { 0.3f, 1.0f, 0.05f });
+    Tick();
+    ASSERT_EQ(Zones.BlockedRectangles().size(), 1u);
+    EXPECT_NEAR(LossOf(0).Decibels, 30.0f, 0.01f);
+    EXPECT_EQ(Zones.BlockedRectangles()[0].Blocker, narrower);
+}
+
 TEST_F(SoundBlockerTest, ACurtainPeopleWalkThroughStopsSound)
 {
     Put(kHouse, WallWithDoorways(1));

@@ -54,7 +54,8 @@ same way from one and a half times the decibels.
 
 `AcousticZones::Block` keeps the answer on the opening, for both directions and for both zones where it joins two.
 [The acoustic query](acoustic-query.md) reads it from there. Where zones overlap, one door can stand in an opening of
-each, so every opening remembers which blocker covers most of it, and the straight line counts each blocker once.
+each, so every opening remembers one blocker, the first of those that cover most of it, and the straight line counts
+each blocker once.
 
 When an opening has become 3 dB easier or harder to get through, every search for the ways round
 (`AcousticWalk`) is made again, wherever the opening is. A shutter that never stops moving has that happen for as long
