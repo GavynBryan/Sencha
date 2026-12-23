@@ -234,8 +234,8 @@ namespace FpsApproachWalk
     {
         const std::size_t count = approaches.size();
         std::vector<Outcome> outcomes;
-        RunFpsWorld<ApproachProbe>(
-            std::move(world), framesPerSecond,
+        RunFpsLevel<ApproachProbe>(
+            LevelReference{ .Kind = LevelKind::World, .Name = std::move(world) }, framesPerSecond,
             [&](ApproachProbe& probe) { probe.Approaches = std::move(approaches); },
             [&](const ApproachProbe& probe) { outcomes = probe.Outcomes; });
         EXPECT_EQ(outcomes.size(), count) << "the run ended before every approach was walked";

@@ -166,8 +166,8 @@ namespace
     FireProbe Fire(Trigger pattern, int stretch, float yaw = 0.0f, float pitch = 0.0f)
     {
         FireProbe seen;
-        RunFpsWorld<FireProbe>(
-            "portal_demo", kFramesPerSecond,
+        RunFpsLevel<FireProbe>(
+            LevelReference{ .Kind = LevelKind::World, .Name = "portal_demo" }, kFramesPerSecond,
             [&](FireProbe& probe) {
                 probe.Pattern = pattern;
                 probe.Stretch = stretch;
@@ -295,8 +295,8 @@ namespace
 TEST(FpsTemplateFire, TheBoltAndEverythingItNamesIsDeclaredWithTheContent)
 {
     ContentProbe seen;
-    RunFpsWorld<ContentProbe>("portal_demo", kFramesPerSecond, [](ContentProbe&) {},
-                              [&](const ContentProbe& probe) { seen = probe; });
+    RunFpsLevel<ContentProbe>(LevelReference{ .Kind = LevelKind::World, .Name = "portal_demo" }, kFramesPerSecond,
+                              [](ContentProbe&) {}, [&](const ContentProbe& probe) { seen = probe; });
     ASSERT_GT(seen.FramesWithPawn, 0) << "the pawn never landed";
     EXPECT_TRUE(seen.AbilityDefined) << "the bolt ability did not resolve; its prefab or effect is missing";
     EXPECT_FLOAT_EQ(seen.BoltSpeed, 8.0f) << "the bolt prefab is not a projectile this build has";
