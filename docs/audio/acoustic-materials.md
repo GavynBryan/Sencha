@@ -47,7 +47,7 @@ far less than real walls stop. Nobody has listened to any of them.
 | Carpet | 0.3 | 0.65 | 12 | 25 |
 | Heavy curtains | 0.5 | 0.7 | 3 | 20 |
 
-Furniture and people soak up sound too, and only brushes count. Give the surfaces of a furnished room a little more
+Furniture and people soak up sound too, and only brushes and placed colliders that never move count. Give the surfaces of a furnished room a little more
 `absorbs` than the table says.
 
 ## Who asks

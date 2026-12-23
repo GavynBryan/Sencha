@@ -17,6 +17,9 @@
 #include <core/assets/AssetRef.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
+#include <physics/PhysicsTypes.h>
+#include <physics/components/CharacterController.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
 #include <project/CookProfile.h>
@@ -29,13 +32,16 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <numbers>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace WalledRooms;
@@ -64,6 +70,25 @@ const CookProfile& LightingOnly()
 void AuthorTwoRooms(EditorDocument& document)
 {
     AddSolids(document.GetScene(), TwoRooms(std::array{ kDoor }));
+}
+
+// Shuts the doorway from side to side.
+const Vec3d kBoards(0.1f, 1.05f, 0.5f);
+
+EntityId Place(EditorDocument& document, const Vec3d& at, const Vec3d& half)
+{
+    const EntityId prop = document.GetScene().CreateEntity(at);
+    document.GetScene().GetRegistry().Components.AddComponent(prop, Collider{ .Shape = CollisionShape::MakeBox(half) });
+    return prop;
+}
+
+// Two rooms, and a placed collider in the doorway between them.
+Author WithProp(const std::function<void(EditorDocument&, EntityId)>& finish = [](EditorDocument&, EntityId) {})
+{
+    return [finish](EditorDocument& document) {
+        AuthorTwoRooms(document);
+        finish(document, Place(document, kDoorway, kBoards));
+    };
 }
 
 class AcousticDocumentCookTest : public ::testing::Test
@@ -195,6 +220,131 @@ TEST_F(AcousticDocumentCookTest, ABodyThatMovesIsNotPartOfTheWalls)
         document.GetScene().CreateBrush(kDoorway, Vec3d(0.1f, 1.05f, 0.5f));
     }).Success);
     EXPECT_TRUE(Decoded().Zone.Openings.empty()) << "a brush in the same place is a wall";
+}
+
+TEST_F(AcousticDocumentCookTest, APlacedColliderThatNeverMovesIsAWallToSoundAndToNothingElse)
+{
+    ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
+    const fs::path collision = Root / ".cooked/levels/rooms/collision.scol";
+    const std::vector<std::byte> brushes = ReadBytes(collision);
+    ASSERT_FALSE(brushes.empty());
+
+    const DocumentCookResult boarded = Cook(WithProp());
+    ASSERT_TRUE(boarded.Success) << boarded.Error;
+    EXPECT_FALSE(Reused(boarded));
+    EXPECT_TRUE(Decoded().Zone.Openings.empty());
+    EXPECT_EQ(ReadBytes(collision), brushes) << "it is a body of its own when the level runs";
+
+    ASSERT_TRUE(Cook(WithProp([](EditorDocument& document, EntityId prop) {
+        document.GetScene().GetRegistry().Components.AddComponent(prop, RigidBody{ .Motion = BodyMotion::Static });
+    })).Success);
+    EXPECT_TRUE(Decoded().Zone.Openings.empty());
+}
+
+TEST_F(AcousticDocumentCookTest, APlacedColliderStandsAsItsEntityIsTurnedAndScaled)
+{
+    ASSERT_TRUE(Cook([](EditorDocument& document) {
+        AuthorTwoRooms(document);
+        Transform3f place(kDoorway, Quatf::FromAxisAngle(Vec3d::Up(), std::numbers::pi_v<float> * 0.5f),
+                          { 5.0f, 1.0f, 0.2f });
+        const EntityId prop = document.GetScene().CreateEntity(place, "Boards");
+        document.GetScene().GetRegistry().Components.AddComponent(
+            prop, Collider{ .Shape = CollisionShape::MakeBox({ 0.1f, 1.05f, 0.5f }) });
+    }).Success);
+    EXPECT_TRUE(Decoded().Zone.Openings.empty());
+}
+
+TEST_F(AcousticDocumentCookTest, WhatMayBeElsewhereWhenTheLevelRunsIsNoWall)
+{
+    ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
+    const std::vector<std::byte> open = ReadBytes(FilePath());
+    using Finish = std::function<void(EditorDocument&, EntityId)>;
+    const auto hangOn = [](const auto& mover) -> Finish {
+        return [mover](EditorDocument& document, EntityId prop) {
+            const EntityId carrier = document.GetScene().CreateEntity(kFirstRoom);
+            const EntityId between = document.GetScene().CreateEntity(kFirstRoom);
+            document.GetScene().GetRegistry().Components.AddComponent(carrier, mover);
+            ASSERT_TRUE(document.GetScene().SetParent(between, carrier));
+            ASSERT_TRUE(document.GetScene().SetParent(prop, between));
+        };
+    };
+    const std::pair<const char*, Finish> cases[] = {
+        { "a sensor",
+          [](EditorDocument& document, EntityId prop) {
+              document.GetScene().GetRegistry().Components.TryGet<Collider>(prop)->IsTrigger = true;
+          } },
+        { "a loose crate",
+          [](EditorDocument& document, EntityId prop) {
+              document.GetScene().GetRegistry().Components.AddComponent(prop, RigidBody{});
+          } },
+        { "a seat on a lift", hangOn(RigidBody{ .Motion = BodyMotion::Kinematic }) },
+        { "a shield on a character", hangOn(CharacterController{}) },
+    };
+    for (const auto& [what, finish] : cases)
+    {
+        const DocumentCookResult cooked = Cook(WithProp(finish));
+        ASSERT_TRUE(cooked.Success) << what << ": " << cooked.Error;
+        EXPECT_EQ(ReadBytes(FilePath()), open) << what;
+    }
+}
+
+TEST_F(AcousticDocumentCookTest, APropTooSmallForSoundToNoticeBakesNothingAgain)
+{
+    ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
+    const auto withCube = [](float half) -> Author {
+        return [half](EditorDocument& document) {
+            AuthorTwoRooms(document);
+            Place(document, kFirstRoom, { half, half, half });
+        };
+    };
+    EXPECT_TRUE(Reused(Cook(withCube(0.37f))));
+    EXPECT_FALSE(Reused(Cook(withCube(0.38f))));
+}
+
+TEST_F(AcousticDocumentCookTest, APlacedColliderIsMadeOfWhatItNames)
+{
+    SetEditorModuleVocabulary([](World& world) {
+        ASSERT_TRUE(world.GetResource<GameplayTagRegistry>().RegisterTag("surface.metal").has_value());
+    });
+    const DocumentCookResult cooked = Cook(WithProp([](EditorDocument& document, EntityId prop) {
+        World& world = document.GetScene().GetRegistry().Components;
+        world.TryGet<Collider>(prop)->SurfaceKind = world.GetResource<GameplayTagRegistry>().FindTag("surface.metal");
+    }));
+    SetEditorModuleVocabulary({});
+    ASSERT_TRUE(cooked.Success) << cooked.Error;
+    const AcousticZoneFile file = Decoded();
+    EXPECT_EQ(file.SurfaceNames, (std::vector<std::string>{ "", "surface.stone", "surface.metal" }));
+    EXPECT_EQ(std::ranges::count(file.Zone.SurfaceMaterials, 2), 12) << "a box's triangles";
+}
+
+TEST_F(AcousticDocumentCookTest, PlacedCollidersOfMoreSurfacesThanFitAreWallsOfNoSurfaceAndTheCookSaysSo)
+{
+    const auto tagOf = [](std::size_t number) { return "surface.number_" + std::to_string(number); };
+    SetEditorModuleVocabulary([tagOf](World& world) {
+        for (std::size_t number = 0; number < kMaxSurfacesOfMesh; ++number)
+            ASSERT_TRUE(world.GetResource<GameplayTagRegistry>().RegisterTag(tagOf(number)).has_value());
+    });
+    const auto cookWith = [&](std::size_t surfaces) {
+        return Cook([&](EditorDocument& document) {
+            World& world = document.GetScene().GetRegistry().Components;
+            for (std::size_t number = 0; number < surfaces; ++number)
+            {
+                const EntityId prop = Place(document, { 3.0f * static_cast<float>(number), 0.0f, 0.0f }, Vec3d::One());
+                world.TryGet<Collider>(prop)->SurfaceKind =
+                    world.GetResource<GameplayTagRegistry>().FindTag(tagOf(number));
+            }
+        });
+    };
+    const auto leftOut = [](const DocumentCookResult& cooked) {
+        return std::ranges::count(cooked.Diagnostics, "acoustics.surfaces.too_many", &CookDiagnostic::Rule);
+    };
+    EXPECT_EQ(leftOut(cookWith(kMaxSurfacesOfMesh - 1)), 0);
+    const DocumentCookResult past = cookWith(kMaxSurfacesOfMesh);
+    SetEditorModuleVocabulary({});
+    ASSERT_TRUE(past.Success) << past.Error;
+    EXPECT_EQ(leftOut(past), 1);
+    EXPECT_EQ(Decoded().SurfaceNames.size(), kMaxSurfacesOfMesh);
+    EXPECT_EQ(std::ranges::count(Decoded().Zone.SurfaceMaterials, 0), 12);
 }
 
 TEST_F(AcousticDocumentCookTest, ADoorDeepInAThickWallGetsAnOpeningWhereItIsPlaced)
@@ -454,6 +604,17 @@ TEST_F(AcousticWorldCookTest, ANeighboursWallsInReachStopTheAirAndOnesPastItChan
     EXPECT_FALSE(meets(zone, kFirstRoom, overhead));
     EXPECT_TRUE(meets(zone, kFirstRoom, kSecondRoom));
     EXPECT_LT(zone.OwnSurfaceCount, zone.Surfaces.Triangles().size()) << "the roof is the neighbour's to count";
+}
+
+TEST_F(AcousticWorldCookTest, ANeighboursPlacedColliderIsReadAsItsBrushesAre)
+{
+    const ZoneHeader open = CookFirstZone();
+    Place(World_.FocusDocument(), kDoorway, kBoards);
+    World_.FocusDocument().MarkDirty();
+    const ZoneHeader boarded = CookFirstZone();
+    EXPECT_NE(boarded.CookedContentHash, open.CookedContentHash);
+    const AcousticZone zone = AcousticsOf(boarded);
+    EXPECT_EQ(zone.Surfaces.Triangles().size() - zone.OwnSurfaceCount, 12u);
 }
 
 TEST(AcousticCookInput, NeighboursAreReadInAnOrderOfTheirOwn)

@@ -300,8 +300,8 @@ namespace
     {
         if (!snapshot.Acoustics.has_value())
             return 0;
-        const StaticCollisionGeometry& solid = snapshot.Solid;
         const AcousticCookInput& input = *snapshot.Acoustics;
+        const StaticCollisionGeometry& solid = input.Solid;
         CookFingerprint fingerprint("acoustics", 1);
         fingerprint.AddU32("sacoustic", formatVersion)
             .AddFloat("smallest_cell", input.Params.SmallestCell)

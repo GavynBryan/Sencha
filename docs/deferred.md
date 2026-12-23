@@ -3479,15 +3479,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** P14 of `docs/plans/deployment-packaging.md`, or a project with two worlds of one name.
 - **Consumer:** mods that add a world.
 
-## Placed meshes as walls to sound
-
-- **What:** the acoustic bake reads the brushes a level collides with. A placed
-  mesh with a collider is an entity, so sound passes it as if it were air.
-- **Where:** `AcousticCookInput.cpp`, which takes `StaticCollisionGeometry`, and
-  `CollectStaticCollisionGeometry`.
-- **Trigger:** a level whose walls or floors are placed meshes. The bake then
-  takes the colliders of those that never move, as navigation will need to.
-
 ## Acoustics of a world's own scene
 
 - **What:** what a world places outside every zone has no acoustics, and is no

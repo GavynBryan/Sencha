@@ -101,19 +101,22 @@ TEST(DocumentCookFingerprints, AFormatsVersionMovesTheDocumentAndOnlyTheStepsTha
 TEST(DocumentCookFingerprints, OnlyWhatTheAcousticBakeReadsMovesAcoustics)
 {
     DocumentCookSnapshot base = MakeLitSnapshot();
-    base.Solid.Positions = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 4.0f }, { 4.0f, 0.0f, 0.0f } };
-    base.Solid.Indices = { 0, 1, 2 };
-    base.Solid.TriangleSurfaces = { 0 };
-    base.Acoustics.emplace();
+    StaticCollisionGeometry& solid = base.Acoustics.emplace().Solid;
+    solid.Positions = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 4.0f }, { 4.0f, 0.0f, 0.0f } };
+    solid.Indices = { 0, 1, 2 };
+    solid.TriangleSurfaces = { 0 };
     base.Acoustics->NeighbourSolids.push_back({ { 0.0f, 1.0f, 0.0f }, { 0.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 0.0f } });
     const DocumentCookFingerprints before = Compute(base);
     EXPECT_NE(before.Acoustics, 0u);
     EXPECT_EQ(DocumentCookStepFingerprint(before, CookStepIds::Acoustics), before.Acoustics);
 
     const std::vector<std::pair<const char*, void (*)(DocumentCookSnapshot&)>> read = {
-        { "a corner", [](DocumentCookSnapshot& s) { s.Solid.Positions[1].Z = 5.0f; } },
+        { "a corner", [](DocumentCookSnapshot& s) { s.Acoustics->Solid.Positions[1].Z = 5.0f; } },
         { "what a triangle is made of",
-          [](DocumentCookSnapshot& s) { s.Solid.Surfaces.push_back("surface.wood"); s.Solid.TriangleSurfaces[0] = 1; } },
+          [](DocumentCookSnapshot& s) {
+              s.Acoustics->Solid.Surfaces.push_back("surface.wood");
+              s.Acoustics->Solid.TriangleSurfaces[0] = 1;
+          } },
         { "a neighbour's corner", [](DocumentCookSnapshot& s) { s.Acoustics->NeighbourSolids[0].V0.Y = 1.5f; } },
         { "the space baked", [](DocumentCookSnapshot& s) { s.Acoustics->Zone.Max.Y += 1.0f; } },
         { "the smallest cell", [](DocumentCookSnapshot& s) { s.Acoustics->Params.SmallestCell *= 2.0f; } },

@@ -81,10 +81,17 @@ The Full and No Lighting profiles bake them and Lighting Only keeps what was the
 this step existed keeps what was there too, until the step is added to it.
 
 - **What it reads** is the solid geometry the collision and navigation steps read, its materials'
-  surfaces, and what the neighbouring zones collide with inside the space baked. Entities pass through
-  the cook and are not in it, so a door or anything else that moves is never a wall. Of
-  a flat [SoundBlocker](doors-and-curtains.md) it reads where it is placed. A `StaticMesh` with a collider
-  is an entity too, and is not in it either.
+  surfaces, the placed colliders that never move, and the same of the neighbouring zones inside the space
+  baked. Of a flat [SoundBlocker](doors-and-curtains.md) it reads where it is placed.
+- **A placed collider is a wall** by its shape and its `surface`, whatever mesh it has: a cave of placed meshes
+  is one when they have colliders, and a mesh without a collider lets sound by. None of these is a wall:
+  - a sensor;
+  - what a `RigidBody` that is not static or a character moves, or what hangs on such a thing;
+  - a `SoundBlocker`, which is measured where it stands at the time;
+  - what is under 0.75 m along its longest side. Sound goes round that almost as if it were not there, and it
+    costs the bake as many cells as a wall.
+- **A wall that can go** while the game runs, such as one that breaks, still stops sound where it stood. Give it a
+  `SoundBlocker`.
 - **The space baked** is the box around the zone's solids and 8 m of air over it. Where there is
   nothing solid there are no acoustics.
 - **It bakes again** when any of that changes, a neighbour's wall within the box included, and
