@@ -15,8 +15,8 @@ starts from are ones nobody has listened to yet.
 
 ## What it does not do
 
-- What is not a brush soaks up nothing and is no wall. A hall full of people or placed furniture rings like an empty one,
-  and a cave made of placed meshes does not ring. Give such a cave an `AcousticRoom`.
+- What moves, and a placed mesh without a collider, soaks up nothing and is no wall. A hall full of people rings like an
+  empty one, and a cave made of such meshes does not ring. Give the meshes colliders, or the cave an `AcousticRoom`.
 - Doors count as open. A doorway is so little of a room's walls that this is hard to hear.
 - Only the listener's own room is heard. A shot in a hangar, heard from outside it, does not ring
   (`docs/deferred.md`, "Ringing of a room the listener is not in").

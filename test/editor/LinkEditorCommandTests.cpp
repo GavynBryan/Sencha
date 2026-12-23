@@ -18,6 +18,7 @@
 #include "document/EntityBranches.h"
 #include "document/EntityNameComponent.h"
 #include "document/LinkAuthoring.h"
+#include "document/PlacedAcousticLinks.h"
 #include "document/WorldDocument.h"
 #include "document/commands/DeleteEntityCommand.h"
 #include "document/commands/DuplicateEntitiesCommand.h"
@@ -302,6 +303,18 @@ TEST_F(LinkEditorCommandTest, ASameZonePairNamesItsTwoAperturesApart)
     EXPECT_NE(scene.GetRegistry().Components.TryGet<EntityNameComponent>(a)->Value.View(),
               scene.GetRegistry().Components.TryGet<EntityNameComponent>(b)->Value.View());
     EXPECT_TRUE(LinkRules(LinkKnownBy(placed.Link)->Id).empty()) << "a link may join one zone to itself";
+}
+
+TEST_F(LinkEditorCommandTest, SoundPassesAWorldScenesLinkWithinTheZoneInFocus)
+{
+    Stack.Execute(MakePlaceLinkCommand(World, Site(Room, { -10, 2, 0 }), Site(Room, { -4, 2, 0 }), WorldLink{},
+                                       &Selection).Command);
+    PlacePair();
+    World.Revalidate();
+    Focus(Room);
+    EXPECT_EQ(LinksWithinFocus(World, Room).size(), 1u) << "not the one that leads to the hall";
+    Focus(Hall);
+    EXPECT_TRUE(LinksWithinFocus(World, Hall).empty());
 }
 
 TEST_F(LinkEditorCommandTest, SwappingTurnsEndsZonesAndDirectionsTogether)

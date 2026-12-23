@@ -2,17 +2,36 @@
 
 #include "EditorTheme.h"
 #include "document/EditorDocument.h"
+#include "document/PlacedAcousticLinks.h"
 #include "overlay/HearingMarks.h"
 #include "workspace/EditorWorkspace.h"
 
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <perception/HearingSensor.h>
 #include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
+#include <world/registry/Registry.h>
 
 #include <algorithm>
 #include <format>
+#include <span>
 #include <utility>
 #include <vector>
+
+namespace
+{
+std::vector<MarkedPlace> PlacesOf(const EditorScene& scene, std::span<const SelectableRef> selected)
+{
+    std::vector<MarkedPlace> places;
+    for (const SelectableRef& ref : selected)
+        if (const Transform3f* pose = ref.IsEntity() ? scene.TryGetWorldTransform(ref.Entity) : nullptr)
+        {
+            const auto* ear = scene.GetRegistry().Components.TryGetIfRegistered<HearingSensor>(ref.Entity);
+            places.push_back({ .Position = ear != nullptr ? EarPosition(*ear, *pose) : pose->Position, .Ear = ear });
+        }
+    return places;
+}
+} // namespace
 
 LevelHearing::LevelHearing(const Services& services, EditorWorkspace& workspace, EngineAudioConfig gameAudio)
     : Shared(services)
@@ -106,7 +125,8 @@ PublishedAcoustics::Lines LevelHearing::DrawnAcoustics() const
 void LevelHearing::FollowAcoustics(const std::optional<CookSession::Publication>& published, std::uint64_t serial)
 {
     if (NeedsAcoustics())
-        Acoustics.Show(published, serial, Workspace.World.FocusDocument());
+        Acoustics.Show(published, serial, Workspace.World.FocusDocument(),
+                       LinksWithinFocus(Workspace.World, PublishedAcoustics::kOpenLevel));
     else
         Acoustics.Hide();
 
@@ -136,15 +156,11 @@ void LevelHearing::MarkSelected()
         HearingNote.clear();
         return;
     }
-    const EditorScene& scene = Workspace.World.FocusDocument().GetScene();
-    std::vector<Vec3d> sounds;
-    for (const SelectableRef& ref : Workspace.Selection.GetSelection())
-        if (const Transform3f* sound = ref.IsEntity() ? scene.TryGetWorldTransform(ref.Entity) : nullptr)
-            sounds.push_back(sound->Position);
-
-    if (sounds.empty())
+    std::vector<MarkedPlace> places =
+        PlacesOf(Workspace.World.FocusDocument().GetScene(), Workspace.Selection.GetSelection());
+    if (places.empty())
         SayWhenNew("Listening from here: select an object to see how it is heard", NoticeTone::Info, HearingNote);
-    else if (sounds.size() > kMostMarked)
+    else if (places.size() > kMostMarked)
         SayWhenNew(std::format("Showing how the first {} of the selected objects are heard", kMostMarked),
                    NoticeTone::Info, HearingNote);
     const World* acoustics = Acoustics.WorldToAsk();
@@ -154,10 +170,10 @@ void LevelHearing::MarkSelected()
     EditorOverlayState& overlay = Workspace.Interaction.Overlay;
     overlay.Labels.push_back({ .World = *ear, .Color = EditorTheme::DimensionLabel, .Text = "Listening from here" });
     MarkQuery.StandAt(acoustics->GetResource<AcousticZones>(), *ear);
-    sounds.resize(std::min(sounds.size(), kMostMarked));
-    for (const Vec3d& sound : sounds)
+    places.resize(std::min(places.size(), kMostMarked));
+    for (const MarkedPlace& place : places)
     {
-        const HearingMarks marks = MarkHearing(MarkQuery, sound, acoustics->GetResource<GameplayTagRegistry>(), AcousticMaterialsOf(*acoustics));
+        const HearingMarks marks = MarkHearing(MarkQuery, place, acoustics->GetResource<GameplayTagRegistry>(), AcousticMaterialsOf(*acoustics));
         overlay.HearingLines.insert(overlay.HearingLines.end(), marks.Lines.begin(), marks.Lines.end());
         overlay.Labels.insert(overlay.Labels.end(), marks.Labels.begin(), marks.Labels.end());
     }
