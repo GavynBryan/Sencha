@@ -588,6 +588,17 @@ TEST_F(ResponsesFixture, EnterRunsTheSequenceAtThePassAfterTheSampleWithProvenan
     EXPECT_EQ(Calls.size(), 1u);
 }
 
+TEST_F(ResponsesFixture, PairsRefusedPastTheCapacityAreWarnedOfOnce)
+{
+    std::vector<SensorSeed> seeds;
+    for (std::uint64_t index = 0; index <= Overlaps->Capacity(); ++index)
+        seeds.push_back({ PersistentEntityId{ 1 }, PersistentEntityId{ index + 2 } });
+    Overlaps->Await(seeds);
+    Tick();
+    Tick();
+    EXPECT_EQ(Lines->Count("1 occupied sensor pairs were past the capacity"), 1u);
+}
+
 TEST_F(ResponsesFixture, AFastCrossingStillEntersAndExits)
 {
     const EntityId enter = PlaceSensor(kSensorEnterEvent, kRecordActivator);

@@ -85,10 +85,8 @@ namespace
                 if (seed.Sensor.IsValid() && seed.Occupant.IsValid())
                     pairs.push_back(seed);
             };
-            for (const SensorPair& pair : overlaps->Pairs())
-                take(pair);
-            for (const SensorPair& pair : overlaps->Seeds())
-                take(pair);
+            std::ranges::for_each(overlaps->AnnouncedPairs(), take);
+            std::ranges::for_each(overlaps->Seeds(), take);
             const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
             overlaps->ForgetAwaitedIf([&](const SensorSeed& seed) {
                 if (!std::ranges::any_of(sensors, [&](const auto& sensor) { return sensor.second == seed.Sensor; }))
