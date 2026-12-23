@@ -90,10 +90,10 @@ frames after the zone), while a zone is loading, or while what a zone gained is 
 spawned. Once none of these holds, one that is not there has left:
 `LoadedLevel::SettleMissingOccupants` has `SeedOccupantsThatLeft`
 (`zone/ZoneStateMemory.h`) give its sensor a seed with no activator, which the next sample
-exits. So a body that a save brings back on its
-plate publishes Stay, one that comes back at an arrival point away from it publishes Exit,
-and an occupant whose zone is not wanted yet publishes Exit, and Enter when it comes.
-Every awaited seed is dropped when a level unloads.
+exits. So a body that a save brings back on its plate publishes Stay, one that comes back
+at an arrival point away from it publishes Exit, and an occupant whose zone is not wanted
+yet publishes Exit, and Enter when it comes. Every awaited seed is dropped when a level
+unloads.
 
 Seeds share the sample's bound: past the capacity `Await` and `SuspendIf` refuse
 a seed and count it (`RefusedSeedCount`), and `ResponsesSystem` warns. A refused pair is
