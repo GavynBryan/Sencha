@@ -3967,3 +3967,13 @@ nearest arrival, which can be nearer than the straight line. When the listener, 
 one frame, the sound is heard as it is there at once. `math/geometry/3d/ApertureFrame.h` has `CarriedAperture`, and
 `zone/WorldTopologyCook.h` `AuthoredApertureFrame`. No save, wire, scene or cooked format changes. A level without links
 sounds as it did.
+
+## v215
+
+**Characters hear round and through what is in the way.** The hearing pass asks `AcousticQuery` how far off a stimulus
+seems, and hears it when that is within its radius times the ear's sensitivity. In the open, and where nothing was cooked
+with acoustics, that is what it was. Behind a wall characters hear less than they did, and through a world link more.
+`PerceptionSystem::LastHearingStats` and `HearingStats` replace `LastStimuli` and `LastHeard`. New: `SeemsAsFarAs` in
+`spatial/acoustic/AcousticLoss.h` and `AcousticQuery.h`, `AcousticZones::MetresToLink`, `EarPosition` in
+`perception/HearingSensor.h`, and how far to walk as a last argument of `AcousticWalk::StandAt` and `AcousticQuery::StandAt`.
+No save, wire, scene or cooked format changes.

@@ -52,7 +52,7 @@ and a sound playing then glides to it. Put the edge where a wall or a door is, s
 - On something that is no sensor it does nothing, and the cook warns of it.
 - An edge has one value the whole way round. For a gap in it, leave the edge out and use walls and
   [doors](doors-and-curtains.md).
-- Enemies do not hear by them yet.
+- A room changes nothing for what characters hear. An edge does.
 
 ## In Kyusu
 

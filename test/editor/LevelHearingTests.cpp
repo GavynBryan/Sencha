@@ -6,13 +6,16 @@
 #include "../support/AcousticBaking.h"
 
 #include <audio/AudioSourceComponent.h>
+#include <perception/HearingSensor.h>
 #include <spatial/acoustic/AcousticZoneFile.h>
 #include <world/registry/Registry.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
+#include <string>
 #include <string_view>
 #include <thread>
 
@@ -224,4 +227,21 @@ TEST_F(LevelHearingTest, SaysSoWhenNothingSelectedHasASound)
     Hearing.TogglePlaying();
     EXPECT_FALSE(Hearing.IsPlaying());
     EXPECT_EQ(Notices.Showing(NoticeClockNow()).size(), 1u);
+}
+
+TEST_F(LevelHearingTest, ASelectedCharacterIsAskedAboutAtTheirEar)
+{
+    World& world = Scene().GetRegistry().Components;
+    if (!world.IsRegistered<HearingSensor>())
+        world.RegisterComponent<HearingSensor>();
+    const EntityId guard = Scene().CreateEntity({ 9.0f, 0.2f, 1.0f });
+    world.AddComponent<HearingSensor>(guard, { .Sensitivity = 1.0f, .EarOffset = { 0.0f, 1.4f, 0.0f } });
+    SelectEntity(guard);
+    Workspace.WorldView.ListenFrom = Vec3d(9.0f, 1.6f, 4.0f);
+    Frame();
+    FinishReading();
+    Workspace.Interaction.Overlay.Labels.clear();
+    Frame();
+    EXPECT_TRUE(std::ranges::any_of(Workspace.Interaction.Overlay.Labels, [](const LabelRequest& label)
+                                    { return label.Text.find("if it carries 3.0 m or more") != std::string::npos; }));
 }

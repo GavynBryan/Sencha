@@ -3,6 +3,7 @@
 #include "EditorTheme.h"
 
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <perception/HearingSensor.h>
 #include <spatial/acoustic/AcousticQuery.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
 
@@ -35,6 +36,14 @@ bool IsInside(const AcousticZones& zones, const Vec3d& position)
 {
     return std::ranges::any_of(zones.All(), [&](const auto& zone)
                                { return zone.second.Zone.Cells.Lattice.Zone.Contains(position); });
+}
+
+std::string WhatACharacterHears(std::span<const AcousticArrival> arrivals, const HearingSensor& ear)
+{
+    if (ear.Sensitivity <= 0.0f)
+        return "This character hears nothing: its sensitivity is 0";
+    return std::format("This character hears a sound made at the listener if it carries {:.1f} m or more",
+                       SeemsAsFarAs(arrivals) / ear.Sensitivity);
 }
 
 class HearingWriter
@@ -169,18 +178,20 @@ private:
 };
 } // namespace
 
-HearingMarks MarkHearing(AcousticQuery& query, const Vec3d& sound, const GameplayTagRegistry& surfaces,
+HearingMarks MarkHearing(AcousticQuery& query, const MarkedPlace& place, const GameplayTagRegistry& surfaces,
                          const AcousticMaterials& materials)
 {
     const AcousticWalk& walk = query.Walked();
-    for (const auto& [position, name] : { std::pair(walk.Position(), "listener"), std::pair(sound, "sound") })
+    for (const auto& [position, name] : { std::pair(walk.Position(), "listener"), std::pair(place.Position, place.Ear != nullptr ? "character" : "sound") })
         if (!IsInside(walk.WalkedZones(), position))
             return { .Lines = {},
-                     .Labels = { { .World = sound,
+                     .Labels = { { .World = place.Position,
                                    .Color = EditorTheme::ProblemWarning,
                                    .Text = std::format("Cannot say: the {} is outside the open level or zone", name) } } };
-    const std::span<const AcousticArrival> arrivals = query.Ask(sound, materials);
-    HearingWriter writer(query, sound, surfaces, materials);
+    const std::span<const AcousticArrival> arrivals = query.Ask(place.Position, materials);
+    HearingWriter writer(query, place.Position, surfaces, materials);
     writer.Write(arrivals);
+    if (place.Ear != nullptr)
+        writer.Marks.Labels.back().Text += ". " + WhatACharacterHears(arrivals, *place.Ear);
     return std::move(writer.Marks);
 }

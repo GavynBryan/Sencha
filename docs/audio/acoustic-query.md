@@ -138,6 +138,8 @@ shown as sounds heard from that place:
 - what the acoustic edges between the two take together, or give back;
 - where a way goes through a world link, "comes through a world link" at the end it goes on from, and no line between the
   two ends;
+- at a character with a `HearingSensor`, asked about at their ear, also how far a sound made at the listener's place has to
+  carry for them to hear it. Compare that with the `radius` of a `perception.stimulus`. It is the game's own rule;
 - at the object, how much quieter all of it together is than with nothing in the way. When there is no way
   round, it says why: one of the two is inside a wall, the search stopped, or there is none.
 

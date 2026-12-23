@@ -1282,11 +1282,10 @@ between zones gives none until the cross-zone planner exists.
 
 ## Perception
 
-The player hears through a link, both ways whatever its directions
+The player and characters hear through a link, both ways whatever its directions
 ([`docs/audio/acoustic-query.md`](../audio/acoustic-query.md), "Through a world link").
-Characters neither see nor hear through one: an observer in front of an
-aperture is unaware of a target seen through it (`docs/deferred.md`, "Sight
-and hearing through a link"). A relocation empties the relocated entity's
+Characters do not see through one: an observer in front of an
+aperture is unaware of a target seen through it (`docs/deferred.md`, "Sight through a link"). A relocation empties the relocated entity's
 observation memory.
 
 ## Seen through

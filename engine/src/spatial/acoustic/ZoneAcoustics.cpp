@@ -104,6 +104,15 @@ bool AcousticZones::Join(const AcousticLink& link)
     return true;
 }
 
+float AcousticZones::MetresToLink(const Vec3d& position) const
+{
+    float least = std::numeric_limits<float>::infinity();
+    for (const JoinedLink& joined : Links)
+        for (const ApertureFrame* end : { &joined.Link.FrameA, &joined.Link.FrameB })
+            least = std::min(least, Vec3d::Distance(NearestPointInAperture(*end, position), position));
+    return least;
+}
+
 bool BlockedRectangle::IsBeside(const Vec3d& position) const
 {
     constexpr float kPastDoorway = 1.0f;

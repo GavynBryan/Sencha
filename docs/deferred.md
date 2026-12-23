@@ -2104,19 +2104,15 @@ described in `docs/navigation/runtime.md`, "Agents".
   `DockGateBinding` to name a link as well, with a link closed while its gate
   is shut, rather than adding a second gate.
 
-## Sight and hearing through a link
+## Sight through a link
 
-- **What:** sight is a range and cone check and one straight ray; a character's
-  hearing is straight-line distance. Neither follows a world link, so an observer standing
-  in front of an aperture is unaware of a target seen or heard through it. The player does
-  hear through one: `AcousticQuery` follows links, and hearing gets it by asking that query
-  (`docs/plans/audio.md`, stage 19).
+- **What:** sight is a range and cone check and one straight ray, so an observer standing in front of an
+  aperture is unaware of a target seen through it. Hearing follows links.
   `ObservationMemory` holds world positions, and a relocation empties the
   relocated entity's memory.
-- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`),
-  `engine/src/perception/HearingScan.cpp`; plan
+- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`); plan
   `docs/plans/spatial-portals/06-replication-and-presentation.md`, section 7.
-- **Trigger:** the first authored encounter that needs an agent to perceive
+- **Trigger:** the first authored encounter that needs an agent to see
   through a link. Then test the target's image carried through the mapping
   (`ApertureMapping` from the observer's side) for links near the observer
   only, its line checked with `RaycastThroughLinks`, and record the observation

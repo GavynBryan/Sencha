@@ -158,8 +158,8 @@ position it happens where the source stands). The hearing pass runs after
 sight in `PerceptionSystem`, takes every stimulus staged since the last pass,
 and reports into the same frame under `perception.sense.hearing`:
 
-- An ear within `Radius × Sensitivity` hears it, with confidence falling from 1
-  at the source to 0 at that reach. Nothing occludes sound.
+- `Radius` is how far it carries in the open. An ear hears it when it *seems* no farther off than
+  `Radius × Sensitivity`, with confidence falling from 1 at the source to 0 at that reach. See "What is in the way".
 - A stimulus with `Only` reaches that observer alone, wherever it is, at
   confidence 1: being struck is heard by what was struck.
 - A source never hears itself. The observation's subject is the source, which
@@ -175,7 +175,33 @@ sound from the same source overwrites its entry. An ally told of the sound
 through `ObservationSharing` learns where it was and not what it was.
 
 A stimulus staged before a tick's pass is heard that tick, after it the next,
-and each is heard once. Every ear's hearing scan is `Complete`.
+and each is heard once.
+
+### What is in the way
+
+A sound seems twice as far off for every 6 dB that walls, turns, shut doors and acoustic edges take from it. The pass
+asks `AcousticQuery` for that, as the player's ears do ([acoustic-query.md](../audio/acoustic-query.md)), so what a
+character hears and what the player hears come from the same walls. Of the ways a sound arrives, the loudest counts. In
+the open nothing is taken, and a radius means what it says.
+
+- Through a world link a sound can seem nearer than it stands.
+- The position an observation carries is where the sound was made, not the doorway it came by.
+- Where no attached zone was cooked with acoustics, distance is all that counts.
+- A stimulus with `Only` asks nothing.
+
+| A tick's limit (`HearingStats`) | Value | Past it |
+| --- | --- | --- |
+| Stimuli whose ways are looked for | 8 | straight-line distance, as if nothing were in the way |
+| Questions, one for each ear a stimulus could reach in the open | 128 | the same |
+
+Both go to the loudest stimuli first. An ear whose question was left out has a `Partial` hearing scan that tick, and every
+other a `Complete` one. The debug panel shows both counts and how many were left out (`Unasked`). A sound nobody could reach in the
+open takes nothing of either.
+
+Timed by hand, optimised, on one machine that was also building: a question takes about 0.02 ms, so 128 of them 2.5 ms.
+Looking for the ways goes only as far as the sound carries. In a grid of 6 m rooms with a doorway in every wall that is
+0.03 ms for a sound that carries 15 m, 0.5 ms for 40 m and 1.3 ms for 60 m; with rooms of 2 m it is 0.7 ms for 15 m and
+4 ms from 40 m on. A second sound within half a metre of the last with the same reach looks for nothing again.
 
 ## Memory
 
