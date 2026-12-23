@@ -273,14 +273,16 @@ blended in the order they are given.
 
 | Call | Draws |
 |---|---|
-| `DrawOpaqueThenDecals(frame, queues)` | every queue's opaque items, then every queue's decals |
+| `DrawOpaqueThenDecals(frame, queues)` | every queue's opaque items, then the decals of all of them by `DecalOrder` |
 | `DrawBlended(frame, queue)` | one queue's blended items, farthest first |
 | `Draw(frame, queues)` | both, for a view with nothing between them |
 
 `DrawOpaqueThenDecals` takes all the queues of a view because a decal drawn with its own queue would be painted
-over by the next one's surfaces: Kyusu draws a viewport and a level's thumbnail from several. A later queue's decals
-cover an earlier queue's, whatever their `DecalOrder`. A
-queue's opaque items and its decals share one upload of the view's constants. It gives the decals only the frame
+over by the next one's surfaces: Kyusu draws a viewport and a level's thumbnail from several. `OrderDecalsOfQueues`
+puts the decals of all of them in one order by `DecalOrder`, so a decal means the same whichever queue its surface is in; at one
+`DecalOrder` a later queue's lies over an earlier one's. The pass draws each stretch of neighbours from one queue with an
+instance upload of its own, so a view of one queue, as the game's is, draws all its decals in one. When frame scratch runs short, the
+highest orders of all the queues go first. A queue's opaque items and its decals share one upload of the view's constants. It gives the decals only the frame
 scratch that the queues' blended items, which ask for theirs later, do not need.
 
 ### Pipeline variants
@@ -371,7 +373,8 @@ plane (`InstanceWorldWithClipPlane`, [straddling-meshes.md](straddling-meshes.md
 ```
 DrawOpaqueThenDecals(frame, queues)
   for each queue: its opaque layer                    (uploads and keeps the queue's view uniforms)
-  for each queue: its decal layer                     (binds the uniforms its opaque layer kept)
+  for each stretch of OrderDecalsOfQueues:            (binds the uniforms its queue's opaque layer kept)
+      that part of its queue's decal layer
 
 one layer of one queue
   bail if the pipeline layout is null or the depth format is undefined

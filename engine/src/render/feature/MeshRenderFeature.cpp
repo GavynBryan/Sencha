@@ -1,7 +1,6 @@
 #include <render/feature/MeshRenderFeature.h>
 
 #include <core/logging/LoggingProvider.h>
-#include <graphics/RenderFrameHealth.h>
 #include <profiling/CpuScopeTimings.h>
 #include <profiling/RenderInstrumentation.h>
 #include <profiling/RenderStats.h>
@@ -42,8 +41,6 @@ MeshRenderFeature::MeshRenderFeature(const RenderViewFrame& view,
 bool MeshRenderFeature::Setup(const RenderFeatureServices& services)
 {
     Instrumentation = services.Instrumentation;
-    Health = services.Backend->Health;
-    Log = services.Logging != nullptr ? &services.Logging->GetLogger<MeshRenderFeature>() : nullptr;
     Pass.Setup(*services.Backend, *Bindings);
     Pass.SetSkinnedPoses(SkinnedPoses.get());
     Pass.SetFluidRipples(Ripples);
@@ -70,24 +67,6 @@ void MeshRenderFeature::OnDraw(const RenderFrame& frame)
         CountMeshDraws(Instrumentation, Pass.DrawOpaqueThenDecals(*frame.Backend, { &queue, 1 }));
     }
     EndGpuScope(frame, GpuScope::ForwardOpaque);
-    ReportDroppedDecals();
-}
-
-void MeshRenderFeature::ReportDroppedDecals()
-{
-    if (Health == nullptr)
-        return;
-    if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
-        Instrumentation->Stats->DecalsDropped = Health->DecalsDropped;
-    const RepeatedFailureLog::Report report = DroppedDecals.EndPeriod(Health->DecalsDropped);
-    if (Log == nullptr)
-        return;
-    if (report.Started)
-        Log->Warn("Decals left undrawn: {} this frame; counting until none are",
-                  Health->DecalsDropped);
-    if (report.Ended.has_value())
-        Log->Info("Decals are all drawn again after {} frames that left out {} in all", report.Ended->Periods,
-                  report.Ended->Failures);
 }
 
 MeshForwardPass::DrawContext MeshRenderFeature::ContextOf(const RenderViewFrame& view)

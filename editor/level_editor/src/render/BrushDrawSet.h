@@ -14,13 +14,14 @@
 #include <render/static_mesh/StaticMeshHandle.h>
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>
 
 class EditorScene;
-
+class MeshTriangles;
 
 //=============================================================================
 // BrushDrawSet — the retained render representation of a document's brushes.
@@ -47,6 +48,7 @@ struct BrushDrawMesh // one distinct mesh of the entity, owned by value
     std::vector<MaterialHandle>  SlotMaterials; // copied from the bake cache at rebuild
     Aabb3d                       LocalBounds = Aabb3d::Empty();
     std::uint64_t                ContentHash = 0;
+    std::shared_ptr<const MeshTriangles> Triangles; // the baked mesh's; null without one
     std::vector<BrushEdgeVertex> Edges;         // two per edge
     std::vector<Vec3d>           VolumeFill;    // brush-local triangles; a volume's only
     BrushRole                    Role = BrushRole::Solid;
@@ -54,7 +56,8 @@ struct BrushDrawMesh // one distinct mesh of the entity, owned by value
 
 struct BrushPlacement
 {
-    Mat4   World = Mat4::Identity();
+    Transform3f ToWorld = Transform3f::Identity();
+    Mat4   World = Mat4::Identity(); // ToWorld as a matrix
     Aabb3d WorldBounds = Aabb3d::Empty(); // vertex-tight
 };
 

@@ -1,0 +1,1092 @@
+{
+  "id": "5dec0d6a4e2b8391",
+  "format_version": 3,
+  "settings": {
+    "default_material": "asset://materials/dev/gray.smat"
+  },
+  "entities": [
+    {
+      "id": "5dec0d6a00000001",
+      "components": {
+        "name": {
+          "value": "Wall"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              2,
+              -12.25
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 1
+        }
+      }
+    },
+    {
+      "id": "5dec0d6a00000002",
+      "components": {
+        "name": {
+          "value": "Pier"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              3.6,
+              2,
+              -11
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 2
+        }
+      }
+    },
+    {
+      "id": "5dec0d6a00000003",
+      "components": {
+        "name": {
+          "value": "Block with a sign"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -1.5,
+              0.9,
+              -10.9
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1.8,
+              1.8,
+              1.8
+            ]
+          }
+        },
+        "StaticMesh": {
+          "mesh": "asset://meshes/dev/cube.smesh",
+          "materials": [
+            "asset://materials/dev/blue.smat"
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "5dec0d6a00000004",
+      "components": {
+        "name": {
+          "value": "Block with grime"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -4.4,
+              0.9,
+              -10.9
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1.8,
+              1.8,
+              1.8
+            ]
+          }
+        },
+        "StaticMesh": {
+          "mesh": "asset://meshes/dev/cube.smesh",
+          "materials": [
+            "asset://materials/dev/blue.smat"
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "5dec0d6a00000005",
+      "components": {
+        "name": {
+          "value": "Sheet that wears the sign"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -4.4,
+              0.9,
+              -9.95
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "brush": {
+          "id": 3
+        }
+      }
+    },
+    {
+      "id": "5dec0d6a00000006",
+      "components": {
+        "name": {
+          "value": "Sign on the wall"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -3,
+              3,
+              -12
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/sign.smat",
+          "size": [
+            2.4,
+            1.2
+          ],
+          "depth": 0.2,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d6a00000007",
+      "components": {
+        "name": {
+          "value": "Grime over the sign"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -2.2,
+              2.9,
+              -12
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/grime.smat",
+          "size": [
+            1.1,
+            1.6
+          ],
+          "depth": 0.2,
+          "order": 1,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d6a00000008",
+      "components": {
+        "name": {
+          "value": "Grime round the pier"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              2.4,
+              2.4,
+              -10
+            ],
+            "rotation": [
+              0,
+              -0.3826834,
+              0,
+              0.9238795
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/grime.smat",
+          "size": [
+            2.0,
+            2.6
+          ],
+          "depth": 2,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d6a00000009",
+      "components": {
+        "name": {
+          "value": "Sign on the block"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -1.5,
+              0.9,
+              -10
+            ],
+            "rotation": [
+              0,
+              0,
+              0.0697565,
+              0.9975641
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/sign.smat",
+          "size": [
+            1.4,
+            0.7
+          ],
+          "depth": 0.2,
+          "order": 0,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d6a0000000a",
+      "components": {
+        "name": {
+          "value": "Grime under the sheet"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -4.4,
+              0.9,
+              -10
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "decal": {
+          "material": "asset://materials/decals/grime.smat",
+          "size": [
+            1.7,
+            1.7
+          ],
+          "depth": 0.2,
+          "order": -1,
+          "angle": 1.0471976
+        }
+      }
+    },
+    {
+      "id": "5dec0d6a0000000b",
+      "components": {
+        "name": {
+          "value": "Light"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              -0.5,
+              4.5,
+              -6
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "PointLight": {
+          "color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "intensity": 5,
+          "range": 18,
+          "enabled": true,
+          "cast_shadows": false,
+          "shadow_resolution": "medium",
+          "shadow_update": "on_change",
+          "shadow_softness": 1.5,
+          "shadow_bias_scale": 1,
+          "bake_contribution": "none"
+        }
+      }
+    }
+  ],
+  "brush_meshes": {
+    "1": {
+      "vertices": [
+        [
+          -5.5,
+          -2,
+          -0.25
+        ],
+        [
+          5.5,
+          -2,
+          -0.25
+        ],
+        [
+          5.5,
+          2,
+          -0.25
+        ],
+        [
+          -5.5,
+          2,
+          -0.25
+        ],
+        [
+          -5.5,
+          -2,
+          0.25
+        ],
+        [
+          5.5,
+          -2,
+          0.25
+        ],
+        [
+          5.5,
+          2,
+          0.25
+        ],
+        [
+          -5.5,
+          2,
+          0.25
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              -1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              -1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    },
+    "2": {
+      "vertices": [
+        [
+          -1.2,
+          -2,
+          -1
+        ],
+        [
+          1.2,
+          -2,
+          -1
+        ],
+        [
+          1.2,
+          2,
+          -1
+        ],
+        [
+          -1.2,
+          2,
+          -1
+        ],
+        [
+          -1.2,
+          -2,
+          1
+        ],
+        [
+          1.2,
+          -2,
+          1
+        ],
+        [
+          1.2,
+          2,
+          1
+        ],
+        [
+          -1.2,
+          2,
+          1
+        ]
+      ],
+      "faces": [
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              -1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              -1
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              2,
+              2
+            ],
+            "offset": [
+              0,
+              0
+            ],
+            "rotation": 0,
+            "world_aligned": true
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    },
+    "3": {
+      "vertices": [
+        [
+          -0.6,
+          -0.3,
+          -0.02
+        ],
+        [
+          0.6,
+          -0.3,
+          -0.02
+        ],
+        [
+          0.6,
+          0.3,
+          -0.02
+        ],
+        [
+          -0.6,
+          0.3,
+          -0.02
+        ],
+        [
+          -0.6,
+          -0.3,
+          0.02
+        ],
+        [
+          0.6,
+          -0.3,
+          0.02
+        ],
+        [
+          0.6,
+          0.3,
+          0.02
+        ],
+        [
+          -0.6,
+          0.3,
+          0.02
+        ]
+      ],
+      "faces": [
+        {
+          "material": "asset://materials/decals/sign.smat",
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              1.2,
+              0.6
+            ],
+            "offset": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0,
+            "world_aligned": false
+          },
+          "loop": [
+            3,
+            2,
+            1,
+            0
+          ]
+        },
+        {
+          "material": "asset://materials/decals/sign.smat",
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              1.2,
+              0.6
+            ],
+            "offset": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0,
+            "world_aligned": false
+          },
+          "loop": [
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "material": "asset://materials/decals/sign.smat",
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              -1
+            ],
+            "scale": [
+              1.2,
+              0.6
+            ],
+            "offset": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0,
+            "world_aligned": false
+          },
+          "loop": [
+            0,
+            1,
+            5,
+            4
+          ]
+        },
+        {
+          "material": "asset://materials/decals/sign.smat",
+          "uv": {
+            "axis_u": [
+              1,
+              0,
+              0
+            ],
+            "axis_v": [
+              0,
+              0,
+              -1
+            ],
+            "scale": [
+              1.2,
+              0.6
+            ],
+            "offset": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0,
+            "world_aligned": false
+          },
+          "loop": [
+            7,
+            6,
+            2,
+            3
+          ]
+        },
+        {
+          "material": "asset://materials/decals/sign.smat",
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              0.04,
+              0.6
+            ],
+            "offset": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0,
+            "world_aligned": false
+          },
+          "loop": [
+            4,
+            7,
+            3,
+            0
+          ]
+        },
+        {
+          "material": "asset://materials/decals/sign.smat",
+          "uv": {
+            "axis_u": [
+              0,
+              0,
+              1
+            ],
+            "axis_v": [
+              0,
+              -1,
+              0
+            ],
+            "scale": [
+              0.04,
+              0.6
+            ],
+            "offset": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0,
+            "world_aligned": false
+          },
+          "loop": [
+            1,
+            2,
+            6,
+            5
+          ]
+        }
+      ]
+    }
+  }
+}

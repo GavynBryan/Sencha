@@ -5,6 +5,7 @@
 #include <core/logging/LoggingProvider.h>
 #include <graphics/RenderFeature.h>
 #include <graphics/RenderFrameHealth.h>
+#include <graphics/UndrawnDecalLog.h>
 #include <graphics/PresentationId.h>
 #include <graphics/vulkan/FeatureRegistrationOrder.h>
 #include <graphics/vulkan/FrameImageCapture.h>
@@ -365,6 +366,7 @@ private:
     std::vector<FeatureRegistration> StagedRegistrations;
     RendererFrameTiming LastTiming;
     RenderFrameHealth FrameHealth;
+    UndrawnDecalLog UndrawnDecals;
     FrameImageCapture ImageCapture;
     UiTextureResidency UiTextures;
     PresentationId CapturePresentation;
