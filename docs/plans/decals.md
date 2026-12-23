@@ -155,7 +155,7 @@ ABI number if it changes an installed header.
 - **Tests:** a wall, a corner, a sliver, a face edge-on, a mirrored transform, lightmap
   coordinates at the cut, a box that touches nothing. Fluid surfaces cook to the same bytes.
 
-### D2. Decal materials (built, not merged)
+### D2. Decal materials (merged)
 
 - `alpha_mode: "decal"`, through the loader, the writer and the Materials workspace.
 - `RenderQueue` gains a decal list, with its own sort (above). Order is a
