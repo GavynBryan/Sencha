@@ -1,7 +1,7 @@
 # Mix states
 
-A `mix.state` data asset is a temporary change to the mix: which buses are quieter or muffled, and how
-fast that comes and goes. Music under speech, a muffled world under water and a cut to silence are all mix
+A `mix.state` data asset is a temporary change to the mix: which buses are quieter, muffled or wavering,
+and how fast that comes and goes. Music under speech, a muffled world under water and a cut to silence are all mix
 states. Something holds one for as long as it should last, and nobody has to put the mix back.
 
 ```json
@@ -25,6 +25,7 @@ states. Something holds one for as long as it should last, and nobody has to put
 | `changes` | One for each bus it changes. A bus carries those under it along ([runtime.md](runtime.md), "Buses"). | required |
 | `gain` | Multiplies the bus's volume, from 0 to 1. | 1 |
 | `low_pass` | Cuts what is above this many hertz. Around 800 is under water. | nothing is cut |
+| `waver` | Its pitch drifts slowly this many semitones up and down, as sound under water seems to. 0.25 to 0.5 is about right. | steady |
 | `fade_in`, `fade_out` | Seconds to come in and to go. 0 is at once. | 0.25, 1 |
 | `linger` | Seconds it stays once nothing holds it, before it fades out. | 0 |
 
@@ -45,6 +46,9 @@ lease is refused where nothing can be heard, and changes the mix only on the mac
 A state held by several at once is in force once: two people talking lower the music no further than one. It
 fades out when the last lets go, and one taken up again half way out comes back from there.
 Give speech a `linger` longer than the pauses between lines, and the music stays down for a whole conversation.
+
+A waver moves every sound on the bus together, wavers that reach one sound add up, and what is already ringing in the room does not waver. Leave it off the
+bus music is on, where it sounds out of tune.
 
 Different states in force together multiply, and the lowest low pass wins. The order they came in does not matter.
 

@@ -3901,6 +3901,21 @@ second Enter. `ResponsesSystem` changes size. No save, wire, scene or cooked for
 
 ## v207
 
+**The room the listener is in rings.** `AudioBus` settings gain `Rings`. New: `audio/RoomSound.h`, `audio/ListenerRoom.h`,
+`spatial/acoustic/AcousticSurroundings.h` and the cvar `audio.room_strength`. `AudioService` gains `HasRoom`, `SetRoom`,
+`GetRoom` and `SetRoomStrength`; `PlayParams`, `VoiceSettings` and `SoundPlacement` gain `RoomShare`; `SoundPlayer` changes
+size. `kHighsHz` moves to `audio/LowPass.h`. `BuildProbeRayTable` is `EvenDirections` in
+`math/geometry/3d/EvenDirections.h`. No save, wire or cooked format changes.
+
+## v208
+
+**A mix state can make its buses waver, as sounds do under water.** `MixChange` gains `WaverSemitones` (`"waver"`),
+`BusChange` and `AudioBus` gain `Pitch`, and `MixFader` keeps the time that has passed. No save, wire or cooked format
+changes; a mix state without `waver` is as it was.
+
+## v209
+
 **A fluid's surface is always cut into squares.** `FluidVolume::SurfaceCell` of 0 no longer leaves the surface whole: like any
 value under 0.1 it is cut into squares of 0.1 m, with the warning `fluid.surface.cell`. Lights without a shadow light the
-surface at the squares' corners. A game that wants flat water gives its material no swell. No type changes size, and no save, wire or cooked format changes.
+surface at the squares' corners. A game that wants flat water gives its material no swell. No type changes size, and no
+save, wire or cooked format changes.

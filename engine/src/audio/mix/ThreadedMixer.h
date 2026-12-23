@@ -40,6 +40,8 @@ public:
     // Goes to the end clip in the next block, or fades out when there is none.
     void LetGo(std::uint32_t voice);
     void Stop(std::uint32_t voice);
+    void SetRoom(const RoomSound& room);
+    void SetRoomLevel(float gain, float lowPassHz);
     [[nodiscard]] bool HasEnded(std::uint32_t voice) const;
     // Drops the clips or stream of voices given back that have finished fading.
     void ReleaseFinished();
@@ -71,15 +73,30 @@ private:
         std::atomic<float> Pan{ 0.0f };
         std::atomic<float> Pitch{ 1.0f };
         std::atomic<float> LowPassHz{ kUnfilteredHz };
+        std::atomic<float> RoomShare{ 0.0f };
+    };
+
+    // Read one by one, so a block may hear half of a change. The rest is in the next.
+    struct SharedRoom
+    {
+        std::atomic<float> RingSeconds{ 0.0f };
+        std::atomic<float> RingHighShare{ 1.0f };
+        std::atomic<float> RingLevel{ 0.0f };
+        std::atomic<float> EchoSeconds{ 0.0f };
+        std::atomic<float> EchoLevel{ 0.0f };
+        std::atomic<float> Gain{ 1.0f };
+        std::atomic<float> LowPassHz{ kUnfilteredHz };
     };
 
     [[nodiscard]] bool IsFree(std::uint32_t voice) const;
     [[nodiscard]] static VoiceSettings SettingsOf(const SharedVoice& shared);
     void HandOver(std::uint32_t voice, const VoiceSettings& settings);
     void FollowOwner(std::uint32_t voice);
+    void FollowRoom();
     void Begin(std::uint32_t voice);
 
     std::vector<SharedVoice> Shared;
+    SharedRoom Room;
 
     // The device's alone.
     AudioMixer Mixer;

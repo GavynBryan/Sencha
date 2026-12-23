@@ -132,14 +132,14 @@ eye that moves more than 2 metres in a frame was put where it is, and sees neith
 
 `submerged_mix` names a [mix state](../audio/mix-states.md), in force while the presented eye, which is also
 where sound is heard from, is inside the volume. The volume keeps the state loaded. A volume without one sounds dry. For water, muffle whatever is in the
-world and leave the menus alone:
+world, let its pitch waver, and leave the menus alone:
 
 ```json
 {
   "type": "mix.state",
   "version": 1,
   "data": {
-    "changes": [ { "bus": "World", "gain": 0.8, "low_pass": 800 } ],
+    "changes": [ { "bus": "World", "gain": 0.8, "low_pass": 800, "waver": 0.4 } ],
     "fade_in": 0.1,
     "fade_out": 0.3
   }
