@@ -246,7 +246,7 @@ TEST(Relocation, AnUprightTravellersPosesGoThroughItsOwnMappingAndItsMotionThrou
     const Transform3f mapping{ Vec3d(50.0f, 4.0f, 0.0f), Quatf::FromAxisAngle(Vec3d::Right(), kQuarter), Vec3d::One() };
     const float yaw = 0.8f;
     const Vec3d stoodUp(0.0f, 0.5f, 0.1f);
-    Transform3f upright = PoseMappingAbout(mapping, centre, yaw);
+    Transform3f upright = PoseMappingAbout(mapping, centre, yaw, Vec3d::Up());
     upright.Position += stoodUp;
     const RelocationResult result =
         RelocateEntity(world, walker, RigidRelocation{ .Mapping = mapping, .PoseMapping = upright });

@@ -2,6 +2,7 @@
 
 #include <ecs/World.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/RelocationRules.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
@@ -73,7 +74,7 @@ namespace
                                                .Root = group.front(),
                                                .Mapping = frame.Mapping,
                                                .PoseMapping = frame.PoseMapping,
-                                               .AimRotation = frame.AimRotation,
+                                               .AimRotation = TurnInFrame(GravityFrameOf(world, member), frame.AimRotation),
                                                .Before = ComposeWorldTransform(world, member),
                                                .TickFraction = frame.TickFraction });
         return records;

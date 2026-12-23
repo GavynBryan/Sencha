@@ -3,9 +3,13 @@
 
 #include "LinkedOpenings.h"
 #include "../support/AimThroughLink.h"
+#include "../support/AngleBetween.h"
+#include "../support/TurnedUps.h"
 
 #include <gtest/gtest.h>
 #include <math/Angle.h>
+#include <math/geometry/3d/RigidMapping.h>
+#include <world/GravityFrame.h>
 
 #include <cmath>
 #include <format>
@@ -148,5 +152,104 @@ TEST(AimThroughWall, IntoAWallThatOpensInAFloorABodyWithNoLookTurnsAsOneWithALoo
         if (!headingChange)
             headingChange = change;
         EXPECT_NEAR(YawBetween(change, *headingChange), 0.0f, 1e-4f);
+    }
+}
+
+namespace
+{
+    struct WalkedTick
+    {
+        std::uint32_t Crossings = 0;
+        Vec3d Centre;
+        Vec3d Wish;
+        AimAngles Look;
+        bool Stands = false;
+    };
+
+    // The stick held from `start`, over real floors and walls, in the walker's own axes.
+    std::vector<WalkedTick> WalkedFrom(LinkedOpenings& fx, const Vec3d& start, const Walk& walk)
+    {
+        const EntityId walker = fx.Walker(start);
+        std::vector<WalkedTick> ticks;
+        for (int tick = 0; tick < 170; ++tick)
+        {
+            fx.Step(walker, walk);
+            const LookOrientation& look = LookAt(fx, walker);
+            ticks.push_back({ .Crossings = fx.Crossings(walker),
+                              .Centre = WorldToFrame(fx.Frame, fx.Centre(walker)),
+                              .Wish = fx.Reader().TryGet<MovementIntent>(walker)->WishDir,
+                              .Look = { look.Yaw, look.Pitch },
+                              .Stands = fx.Stands(walker) });
+        }
+        return ticks;
+    }
+
+    // Held into the hall's wall and on out of the room's floor.
+    std::vector<WalkedTick> WalkedIntoTheWall(LinkedOpenings& fx)
+    {
+        return WalkedFrom(fx, LinkedOpenings::AtTheWall(1.5f, 0.1f), {});
+    }
+
+    // Dropped into the room's floor by the edge that is the hall opening's foot, so that it comes out of the wall
+    // nearer the hall's floor than half its height and has to be moved to stand.
+    std::vector<WalkedTick> DroppedOutByTheFloor(LinkedOpenings& fx)
+    {
+        return WalkedFrom(fx, Vec3d(1.1f, 2.0f, 0.0f), { .Stick = 0.0f });
+    }
+
+    // The backend's millimetre of tolerance decides whether a foot lands on one tick or the next, which is worth 2 cm.
+    void ExpectTheSameWalk(const std::vector<WalkedTick>& wall, const std::vector<WalkedTick>& floor)
+    {
+        ASSERT_EQ(floor.back().Crossings, 1u);
+        ASSERT_TRUE(floor.back().Stands);
+        for (std::size_t tick = 0; tick < floor.size(); ++tick)
+        {
+            SCOPED_TRACE(tick);
+            ASSERT_EQ(wall[tick].Crossings, floor[tick].Crossings);
+            ASSERT_LT((wall[tick].Centre - floor[tick].Centre).Magnitude(), 0.03f);
+            ASSERT_LT((wall[tick].Wish - floor[tick].Wish).Magnitude(), 1e-3f);
+            ASSERT_NEAR(YawBetween(wall[tick].Look.Yaw, floor[tick].Look.Yaw), 0.0f, 1e-3f);
+            ASSERT_NEAR(wall[tick].Look.Pitch, floor[tick].Look.Pitch, 1e-3f);
+        }
+        EXPECT_TRUE(wall.back().Stands);
+    }
+
+    // The room's opening lies in its floor, rolled so that to one who stands on the wall in front the hall's wall and it
+    // are two doorways of an upright building.
+    struct RolledFloorOpening : LinkedOpenings
+    {
+        explicit RolledFloorOpening(const Quatf& stands)
+            : LinkedOpenings(TurnedByDegrees(0.0f, 0.0f, 90.0f) * TurnedByDegrees(0.0f, -90.0f, 0.0f), kOutOfAWall,
+                             kHalfHeight, kDefaultRise, stands)
+        {
+            AddBox(Vec3d(0.1f, 8.0f, 8.0f), Vec3d(kHallX + 0.1f, 4.0f, 0.0f));
+        }
+    };
+}
+
+TEST(AimThroughWall, OneWhoStandsOnAWallWalksThroughAsOnTheFloorOfTheTurnedScene)
+{
+    WallToFloor upright;
+    const std::vector<WalkedTick> floor = WalkedIntoTheWall(upright);
+    for (const TurnedUp& turn : TurnsOntoAnything())
+    {
+        SCOPED_TRACE(turn.Name);
+        WallToFloor turned(kDefaultRise, *CanonicalGravityFrame(turn.Rotation));
+        ASSERT_NO_FATAL_FAILURE(ExpectTheSameWalk(WalkedIntoTheWall(turned), floor));
+    }
+}
+
+// The World sees no tilt in it, and the capsule still has to be stood up along the walker's own up.
+TEST(AimThroughWall, AnOrdinaryDoorwayFindsRoomToStandForOneOnAWall)
+{
+    for (const auto& travel : { &WalkedIntoTheWall, &DroppedOutByTheFloor })
+    {
+        RolledFloorOpening upright(Quatf::Identity());
+        RolledFloorOpening turned(*CanonicalGravityFrame(TurnedByDegrees(-90.0f, 0.0f, 0.0f)));
+        const Quatf through = turned.Reader().TryGetResource<ResolvedLinks>()->Find(kDoor)->BToA.Rotation;
+        ASSERT_TRUE(KeepsWorldUp(through));
+        ASSERT_FALSE(KeepsUp(through, UpOf(turned.Frame)));
+        const std::vector<WalkedTick> floor = travel(upright);
+        ASSERT_NO_FATAL_FAILURE(ExpectTheSameWalk(travel(turned), floor));
     }
 }

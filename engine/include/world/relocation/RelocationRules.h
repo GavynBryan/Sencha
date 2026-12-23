@@ -15,7 +15,8 @@ struct RelocationFrame
     Transform3f Mapping = Transform3f::Identity();
     // What poses go through: Mapping unless the RigidRelocation gave a PoseMapping.
     Transform3f PoseMapping = Transform3f::Identity();
-    // What turns aims: Mapping's rotation unless the RigidRelocation gave an AimRotation.
+    // What turns aims, in the world: Mapping's rotation unless the RigidRelocation gave an AimRotation. A look is
+    // turned by it as its owner's gravity frame meets it (TurnInFrame).
     Quatf AimRotation = Quatf::Identity();
     Transform3f RootBefore = Transform3f::Identity();
     float TickFraction = 0.0f;
@@ -26,7 +27,7 @@ struct RelocationFrame
     [[nodiscard]] Vec3d MapVector(const Vec3d& vector) const { return Mapping.Rotation.RotateVector(vector); }
     [[nodiscard]] Transform3f MapPose(const Transform3f& pose) const { return PoseMapping * pose; }
     [[nodiscard]] Vec3d MapPosePoint(const Vec3d& point) const { return PoseMapping.TransformPoint(point); }
-    // For a direction that belongs to the body, not to the world: its up axis and its wished heading.
+    // For a direction that belongs to the body, not to the world: its up axis.
     [[nodiscard]] Vec3d MapPoseVector(const Vec3d& vector) const { return PoseMapping.Rotation.RotateVector(vector); }
 };
 

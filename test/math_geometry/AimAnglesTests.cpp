@@ -156,7 +156,7 @@ TEST(PoseMapping, TakesTheCentreWhereTheMappingDoesAndKeepsWorldUp)
     for (const Quatf& rotation : RotationsOverTheSphere())
     {
         const Transform3f mapping{ Vec3d(11.0f, 5.0f, -4.0f), rotation, Vec3d::One() };
-        const Transform3f upright = PoseMappingAbout(mapping, centre, 0.7f);
+        const Transform3f upright = PoseMappingAbout(mapping, centre, 0.7f, Vec3d::Up());
         EXPECT_LT((upright.TransformPoint(centre) - mapping.TransformPoint(centre)).Magnitude(), 1e-4f);
         EXPECT_TRUE(KeepsWorldUp(upright.Rotation));
         if (KeepsWorldUp(mapping.Rotation))

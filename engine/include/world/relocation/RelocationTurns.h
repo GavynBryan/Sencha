@@ -57,7 +57,7 @@ RelocationTurns
     SENCHA_OWNER_ONLY
     RelocationTurnRotations Rotations;
 
-    // What turned the aim, which commands, replay and the orbit camera read.
+    // What turned the aim, in the entity's own gravity frame, which commands, replay and the orbit camera read.
     SENCHA_FIELD("aim_rotations")
     SENCHA_OWNER_ONLY
     RelocationTurnRotations AimRotations;
@@ -81,7 +81,7 @@ void StartRelocationTurns(World& world, EntityId entity);
 struct RelocationTurnRecord
 {
     Quatf Rotation = Quatf::Identity();
-    // What turned an aim: Rotation, or less of its tilt.
+    // What turned an aim: Rotation, or less of its tilt, in the entity's own gravity frame.
     Quatf AimRotation = Quatf::Identity();
 };
 

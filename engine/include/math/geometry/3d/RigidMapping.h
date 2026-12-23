@@ -45,12 +45,13 @@ inline constexpr float kUprightCosineTolerance = 1.0e-5f;
     return YawOfDirection(rotation.RotateVector(Vec3d::Forward()));
 }
 
-// Takes `centre` where `mapping` takes it and turns only about world up, by `yaw`, so
-// what stood upright still does. A mapping that keeps world up is returned as it is.
-[[nodiscard]] inline Transform3f PoseMappingAbout(const Transform3f& mapping, const Vec3d& centre, float yaw)
+// Takes `centre` where `mapping` takes it and turns only about `up`, a unit vector, by `yaw`, so what stood along
+// `up` still does. A mapping that keeps `up` is returned as it is.
+[[nodiscard]] inline Transform3f PoseMappingAbout(const Transform3f& mapping, const Vec3d& centre, float yaw,
+                                                  const Vec3d& up)
 {
-    if (KeepsWorldUp(mapping.Rotation))
+    if (KeepsUp(mapping.Rotation, up))
         return mapping;
-    const Quatf turn = Quatf::FromAxisAngle(Vec3d::Up(), yaw);
+    const Quatf turn = Quatf::FromAxisAngle(up, yaw);
     return Transform3f{ mapping.TransformPoint(centre) - turn.RotateVector(centre), turn, Vec3d::One() };
 }
