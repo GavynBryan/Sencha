@@ -54,6 +54,31 @@ namespace
         return line.Spans;
     }
 
+    constexpr float kHallWall = 0.25f;
+
+    // A hall 12 m along x and an arm 3 m wide off the side of its far end, joined by a hole in the wall
+    // between them.
+    Level HallWithAnArm(float width, float height, float centre)
+    {
+        constexpr float kThick = kHallWall;
+        const float left = centre - width * 0.5f;
+        const float right = centre + width * 0.5f;
+        Level level;
+        level.AddSolid({ -kThick, -kThick, -kThick }, { 12.25f, 0.0f, 3.25f });
+        level.AddSolid({ 8.75f, -kThick, -9.25f }, { 12.25f, 0.0f, 0.0f });
+        level.AddSolid({ -kThick, 3.0f, -kThick }, { 12.25f, 3.25f, 3.25f });
+        level.AddSolid({ 8.75f, 3.0f, -9.25f }, { 12.25f, 3.25f, 0.0f });
+        level.AddSolid({ -kThick, 0.0f, 3.0f }, { 12.25f, 3.0f, 3.25f });
+        level.AddSolid({ -kThick, 0.0f, -kThick }, { 0.0f, 3.0f, 3.0f });
+        level.AddSolid({ 12.0f, 0.0f, -9.25f }, { 12.25f, 3.0f, 3.0f });
+        level.AddSolid({ 0.0f, 0.0f, -kThick }, { left, 3.0f, 0.0f });
+        level.AddSolid({ right, 0.0f, -kThick }, { 12.0f, 3.0f, 0.0f });
+        level.AddSolid({ left, height, -kThick }, { right, 3.0f, 0.0f });
+        level.AddSolid({ 8.75f, 0.0f, -9.25f }, { 9.0f, 3.0f, -kThick });
+        level.AddSolid({ 9.0f, 0.0f, -9.25f }, { 12.0f, 3.0f, -9.0f });
+        return level;
+    }
+
     float FacingShare(const AcousticOpening& opening, const Vec3d& direction)
     {
         return std::abs(opening.Frame.Normal.Dot(direction));
@@ -224,6 +249,63 @@ TEST(AcousticBake, CentreOfANodeIsInItsAir)
     for (const AcousticZone* zone : { &ring.Zone, &furnished.Zone })
         for (std::uint32_t node = 0; node < zone->Nodes.size(); ++node)
             EXPECT_EQ(FindAcousticNode(*zone, zone->Nodes[node].Centre), node);
+}
+
+TEST(AcousticBake, DoorwayAtTheEndOfAHallIsOneOpeningInItsWall)
+{
+    // The air either side of these doorways is hardly wider than they are, so the nodes part in the
+    // hall: aslant for a wide doorway, and round every side of a cap that comes out of a narrow one.
+    const auto expectDoorway = [](float width, float height, float centre) {
+        SCOPED_TRACE(testing::Message() << width << " by " << height << " at " << centre);
+        const AcousticZone zone = Bake(HallWithAnArm(width, height, centre)).Zone;
+        ASSERT_EQ(zone.Openings.size(), 1u);
+        const AcousticOpening& door = zone.Openings.front();
+        EXPECT_EQ(std::set({ door.NodeA, door.NodeB }), std::set({ FindAcousticNode(zone, { 3.0f, 1.5f, 1.5f }),
+                                                                   FindAcousticNode(zone, { 10.5f, 1.5f, -6.0f }) }));
+        EXPECT_LT(Vec3d::Distance(door.Frame.Origin, { centre, height * 0.5f, -kHallWall * 0.5f }), 0.1f);
+        EXPECT_GT(FacingShare(door, Vec3d::Backward()), 0.999f);
+        EXPECT_NEAR(door.Area, width * height, width * height * 0.1f);
+        EXPECT_NEAR(door.Depth, kHallWall, 0.05f);
+    };
+    expectDoorway(2.6f, 2.4f, 10.5f);
+    expectDoorway(2.8f, 2.1f, 10.5f);
+    expectDoorway(1.0f, 2.1f, 10.5f);
+    expectDoorway(1.0f, 2.4f, 10.5f);
+    expectDoorway(1.8f, 2.7f, 10.0f);
+}
+
+TEST(AcousticBake, AHoleAsWideAsTheHallLeavesTheBendToPartIt)
+{
+    const AcousticZone zone = Bake(HallWithAnArm(2.6f, 2.7f, 10.5f)).Zone;
+    ASSERT_EQ(zone.Openings.size(), 1u);
+    const AcousticOpening& bend = zone.Openings.front();
+    EXPECT_GT(FacingShare(bend, Vec3d::Right()), 0.999f);
+    EXPECT_NEAR(bend.Area, 9.0f, 0.9f) << "the whole of the hall";
+    EXPECT_EQ(bend.Depth, 0.0f) << "the arm's wall is not one it goes through";
+}
+
+TEST(AcousticBake, ShaftHangingIntoARoomIsMeasuredInsideItsOwnWalls)
+{
+    // A tall room, a loft over it, and a shaft that hangs from the loft's floor to near the ground. The
+    // nodes part within the shaft, whose thin walls have the room's air on their other side.
+    Level level;
+    AddShell(level, { 14.0f, 18.0f, 14.0f });
+    const auto ring = [&](float inX, float inZ, float outX, float outZ, float low, float high) {
+        level.AddSolid({ 7.0f - outX, low, 7.0f - outZ }, { 7.0f - inX, high, 7.0f + outZ });
+        level.AddSolid({ 7.0f + inX, low, 7.0f - outZ }, { 7.0f + outX, high, 7.0f + outZ });
+        level.AddSolid({ 7.0f - inX, low, 7.0f - outZ }, { 7.0f + inX, high, 7.0f - inZ });
+        level.AddSolid({ 7.0f - inX, low, 7.0f + inZ }, { 7.0f + inX, high, 7.0f + outZ });
+    };
+    ring(1.4f, 1.8f, 7.0f, 7.0f, 13.5f, 14.0f);
+    ring(1.2f, 1.6f, 1.4f, 1.8f, 2.2f, 14.0f);
+
+    const AcousticZone zone = Bake(level).Zone;
+    ASSERT_EQ(zone.Openings.size(), 1u);
+    const AcousticOpening& shaft = zone.Openings.front();
+    EXPECT_NE(FindAcousticNode(zone, { 2.0f, 5.0f, 2.0f }), FindAcousticNode(zone, { 2.0f, 16.0f, 2.0f }));
+    EXPECT_NEAR(shaft.Area, 2.4f * 3.2f, 0.8f);
+    EXPECT_LT(std::abs(shaft.Frame.Origin.X - 7.0f), 0.1f);
+    EXPECT_LT(std::abs(shaft.Frame.Origin.Z - 7.0f), 0.1f);
 }
 
 TEST(AcousticBake, TurnedWallsMeetAsStraightOnesDo)

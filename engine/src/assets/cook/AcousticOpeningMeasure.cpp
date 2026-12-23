@@ -22,9 +22,10 @@ namespace
     // wall around the opening, wherever in it the two nodes were parted.
     constexpr float kLineReach = 2.0f;
 
-    // Below this share of their summed size, faces that point every way cancel out:
-    // the meeting wraps around a corner and is more than one opening.
+    // The share of their summed size that faces come to once those that point opposite ways cancel
+    // out. Below the first the meeting wraps around something; below the second it faces no way at all.
     constexpr float kFacesAgree = 0.5f;
+    constexpr float kFacesCancel = 0.1f;
 
     // The cosine within which a surface beside the opening is the wall it is in.
     constexpr float kWallFacing = 0.7f;
@@ -41,8 +42,12 @@ namespace
         std::uint32_t NodeA = 0;
         std::uint32_t NodeB = 0;
         Aabb3d Bounds;    // no thickness along the axis it faces
+        Vec3d AirA;       // the points of air it joins; a thin wall can leave other air by the same face
+        Vec3d AirB;
         Vec3d AreaNormal; // from A into B
         std::uint32_t Direction = 0;  // 0 to 5, for the axis and which way along it
+
+        [[nodiscard]] bool Joins(std::uint32_t node) const { return node == NodeA || node == NodeB; }
     };
 
     using Meeting = std::vector<MeetingFace>;
@@ -61,6 +66,8 @@ namespace
         MeetingFace face;
         face.NodeA = grouping.NodeOfPoint[from];
         face.NodeB = grouping.NodeOfPoint[to];
+        face.AirA = graph.Points[from].Position;
+        face.AirB = graph.Points[to].Position;
         for (int axis = 0; axis < 3; ++axis)
         {
             face.Bounds.Min[axis] = std::max(a.Min[axis], b.Min[axis]);
@@ -125,26 +132,20 @@ namespace
                                { return sum + face.AreaNormal.Magnitude(); });
     }
 
-    bool WrapsAround(const Meeting& meeting)
+    float AgreementOf(const Meeting& meeting)
     {
-        return SummedNormalOf(meeting).Magnitude() < kFacesAgree * AreaOf(meeting);
+        return SummedNormalOf(meeting).Magnitude() / AreaOf(meeting);
     }
 
-    void AppendMeetings(const Meeting& faces, std::vector<Meeting>& meetings)
+    std::vector<Meeting> SplitByDirection(const Meeting& meeting)
     {
-        for (Meeting& meeting : SplitWhereApart(faces))
-        {
-            if (!WrapsAround(meeting))
-            {
-                meetings.push_back(std::move(meeting));
-                continue;
-            }
-            std::array<Meeting, 6> byDirection;
-            for (const MeetingFace& face : meeting)
-                byDirection[face.Direction].push_back(face);
-            for (const Meeting& facing : byDirection)
-                std::ranges::move(SplitWhereApart(facing), std::back_inserter(meetings));
-        }
+        std::array<Meeting, 6> byDirection;
+        for (const MeetingFace& face : meeting)
+            byDirection[face.Direction].push_back(face);
+        std::vector<Meeting> parts;
+        for (const Meeting& facing : byDirection)
+            std::ranges::move(SplitWhereApart(facing), std::back_inserter(parts));
+        return parts;
     }
 
     std::vector<Meeting> FindMeetings(const AirGraph& graph, const DividedCells& cells, const AirGrouping& grouping)
@@ -165,7 +166,7 @@ namespace
         {
             const auto last = std::find_if(first, faces.end(), [&](const MeetingFace& face)
                                            { return pair(face) != pair(*first); });
-            AppendMeetings(Meeting(first, last), meetings);
+            std::ranges::move(SplitWhereApart(Meeting(first, last)), std::back_inserter(meetings));
             first = last;
         }
         return meetings;
@@ -218,22 +219,27 @@ namespace
     // One face of the wall an opening is in.
     struct WallFace
     {
-        float Distance = 0.0f;  // along the opening's normal from its plane
+        float Distance = 0.0f;  // along the opening's normal, from the middle of its frame to the face's plane
         Vec3d Normal;           // summed over the lines that struck it, and along the opening's
     };
 
-    // Looks back at the opening from `side` of it, -1 or 1. The wall is what most lines strike at one
-    // distance; a crate in front of it is struck by fewer.
-    std::optional<WallFace> FindWallFace(const TriangleBvh& surfaces, const ApertureFrame& frame, float reach, float side)
+    // Looks back at the opening from `side` of it, -1 or 1. The wall is the plane most lines strike, even
+    // where the frame is not yet square to it; a crate in front of it is struck by fewer. What only a
+    // third node's air sees is another wall.
+    std::optional<WallFace> FindWallFace(const AcousticZone& zone, const MeetingFace& between, const ApertureFrame& frame,
+                                         float reach, float side)
     {
         std::vector<WallFace> strikes;
         const Vec3d outward = frame.Normal * side;
         for (std::uint32_t line = 0; line < kAllLines; ++line)
         {
             TriangleBvhHit hit;
-            if (surfaces.FirstHit(LineOf(frame, line).Place + outward * reach, -outward, reach * 2.0f, hit) && !hit.Backface
-                && hit.Normal.Dot(outward) >= kWallFacing)
-                strikes.push_back({ side * (reach - static_cast<float>(hit.T)), hit.Normal * side });
+            const Vec3d from = LineOf(frame, line).Place + outward * reach;
+            if (!zone.Surfaces.FirstHit(from, -outward, reach * 2.0f, hit) || hit.Backface
+                || hit.Normal.Dot(outward) < kWallFacing || !between.Joins(FindAcousticNode(zone, from)))
+                continue;
+            const Vec3d struck = from - outward * static_cast<float>(hit.T);
+            strikes.push_back({ (struck - frame.Origin).Dot(hit.Normal) / frame.Normal.Dot(hit.Normal), hit.Normal * side });
         }
         std::ranges::stable_sort(strikes, {}, &WallFace::Distance);
 
@@ -270,10 +276,11 @@ namespace
         [[nodiscard]] Vec3d Normal() const { return (SideA.Normal + SideB.Normal).Normalized(); }
     };
 
-    std::optional<WallAround> FindWallAround(const TriangleBvh& surfaces, const ApertureFrame& frame, float reach)
+    std::optional<WallAround> FindWallAround(const AcousticZone& zone, const MeetingFace& between, const ApertureFrame& frame,
+                                             float reach)
     {
-        const std::optional<WallFace> sideA = FindWallFace(surfaces, frame, reach, -1.0f);
-        const std::optional<WallFace> sideB = FindWallFace(surfaces, frame, reach, 1.0f);
+        const std::optional<WallFace> sideA = FindWallFace(zone, between, frame, reach, -1.0f);
+        const std::optional<WallFace> sideB = FindWallFace(zone, between, frame, reach, 1.0f);
         if (!sideA && !sideB)
             return std::nullopt;
         return WallAround{ sideA ? *sideA : *sideB, sideB ? *sideB : *sideA };
@@ -291,14 +298,13 @@ namespace
             const Vec3d place = LineOf(frame, line).Place;
             if (zone.Surfaces.AirSegmentOccluded(place - frame.Normal * reach, place + frame.Normal * reach))
                 continue;
-            const std::uint32_t node = FindAcousticNode(zone, place);
-            open[line] = node == between.NodeA || node == between.NodeB;
+            open[line] = between.Joins(FindAcousticNode(zone, place));
         }
         return open;
     }
 
-    // The lines that pass through one of the meeting's faces.
-    LineSet FindLinesThrough(const Meeting& meeting, const ApertureFrame& frame)
+    // The lines that pass through one of the meeting's faces, in sight of the air that meets there.
+    LineSet FindLinesThrough(const TriangleBvh& surfaces, const Meeting& meeting, const ApertureFrame& frame)
     {
         LineSet through{};
         const Vec2d halfPart = frame.HalfExtents * (1.0f / static_cast<float>(kLines));
@@ -308,34 +314,42 @@ namespace
             const ApertureInterval up = BoxSupportInterval(face.Bounds, frame.Origin, frame.Up);
             for (std::uint32_t line = 0; line < kAllLines; ++line)
             {
-                const Vec2d at = LineOf(frame, line).At;
+                const auto [at, place] = LineOf(frame, line);
                 through[line] = through[line]
                     || (at.X >= across.Near - halfPart.X && at.X <= across.Far + halfPart.X
-                        && at.Y >= up.Near - halfPart.Y && at.Y <= up.Far + halfPart.Y);
+                        && at.Y >= up.Near - halfPart.Y && at.Y <= up.Far + halfPart.Y
+                        && (!surfaces.AirSegmentOccluded(face.AirA, place)
+                            || !surfaces.AirSegmentOccluded(face.AirB, place)));
             }
         }
         return through;
     }
 
-    // Leaves out what is open but joins no line of `from`: another hole near this one, with a meeting of its own.
-    LineSet KeepConnected(const LineSet& open, const LineSet& from)
+    // Leaves out what is open but joins no line of `from` through the air of the frame's plane: another
+    // hole near this one, with a meeting of its own, or what is past a wall that stands across the frame.
+    LineSet KeepConnected(const TriangleBvh& surfaces, const ApertureFrame& frame, const LineSet& open,
+                          const LineSet& from)
     {
         LineSet kept{};
         std::vector<std::uint32_t> next;
-        const auto reach = [&](std::uint32_t line)
+        const auto keep = [&](std::uint32_t line)
         {
-            if (!open[line] || kept[line])
-                return;
             kept[line] = true;
             next.push_back(line);
         };
         for (std::uint32_t line = 0; line < kAllLines; ++line)
-            if (from[line])
-                reach(line);
+            if (open[line] && from[line])
+                keep(line);
         while (!next.empty())
         {
             const std::uint32_t line = next.back();
             next.pop_back();
+            const auto reach = [&](std::uint32_t beside)
+            {
+                if (open[beside] && !kept[beside]
+                    && !surfaces.AirSegmentOccluded(LineOf(frame, line).Place, LineOf(frame, beside).Place))
+                    keep(beside);
+            };
             if (line % kLines > 0)
                 reach(line - 1);
             if (line % kLines + 1 < kLines)
@@ -353,7 +367,8 @@ namespace
                                                    const ApertureFrame& frame, float reach)
     {
         const MeetingFace& between = meeting.front();
-        const LineSet open = KeepConnected(FindOpenLines(zone, between, frame, reach), FindLinesThrough(meeting, frame));
+        const LineSet open = KeepConnected(zone.Surfaces, frame, FindOpenLines(zone, between, frame, reach),
+                                           FindLinesThrough(zone.Surfaces, meeting, frame));
         Vec2d low = frame.HalfExtents;
         Vec2d high = -frame.HalfExtents;
         for (std::uint32_t line = 0; line < kAllLines; ++line)
@@ -377,35 +392,77 @@ namespace
         return opening;
     }
 
-    std::optional<AcousticOpening> MeasureMeeting(const Meeting& meeting, const AcousticZone& zone)
+    // The plane an opening is measured in, and how far through the wall it goes.
+    struct OpeningPlane
+    {
+        Vec3d On;
+        Vec3d Normal;
+        float Depth = 0.0f;
+        float Past = 0.0f;  // how far each line runs either side of it
+        bool InWall = false;
+    };
+
+    // The nodes part somewhere in the doorway; the wall says which way it faces, then where it is.
+    OpeningPlane FindPlaneOf(const Meeting& meeting, const AcousticZone& zone)
     {
         const float step = zone.Cells.Lattice.Step;
-        Vec3d normal = SummedNormalOf(meeting).Normalized();
-        Vec3d on;
+        OpeningPlane plane{ .On = {}, .Normal = SummedNormalOf(meeting).Normalized(), .Past = step };
         for (const MeetingFace& face : meeting)
-            on += face.Bounds.Center() * face.AreaNormal.Magnitude();
-        on = on / AreaOf(meeting);
+            plane.On += face.Bounds.Center() * face.AreaNormal.Magnitude();
+        plane.On = plane.On / AreaOf(meeting);
 
-        // The nodes part somewhere in the doorway; the wall says which way it faces, then where it is.
-        float depth = 0.0f;
-        float past = step;
         constexpr int kSettle = 2;
         for (int round = 0; round < kSettle; ++round)
         {
-            const ApertureFrame frame = FrameAround(meeting, on, normal, step);
-            const std::optional<WallAround> wall = FindWallAround(zone.Surfaces, frame, step * kLineReach);
+            const ApertureFrame frame = FrameAround(meeting, plane.On, plane.Normal, step);
+            const std::optional<WallAround> wall = FindWallAround(zone, meeting.front(), frame, step * kLineReach);
             if (!wall)
                 break;
-            on = frame.Origin + normal * wall->Middle();
-            normal = wall->Normal();
-            depth = wall->Depth();
-            past = depth * 0.5f + step * kPastWall;
+            plane = { .On = frame.Origin + plane.Normal * wall->Middle(),
+                      .Normal = wall->Normal(),
+                      .Depth = wall->Depth(),
+                      .Past = wall->Depth() * 0.5f + step * kPastWall,
+                      .InWall = true };
         }
-        std::optional<AcousticOpening> opening =
-            MeasureOpenPart(zone, meeting, FrameAround(meeting, on, normal, step), past);
+        return plane;
+    }
+
+    std::optional<AcousticOpening> MeasureInPlane(const Meeting& meeting, const OpeningPlane& plane,
+                                                  const AcousticZone& zone)
+    {
+        const ApertureFrame frame = FrameAround(meeting, plane.On, plane.Normal, zone.Cells.Lattice.Step);
+        std::optional<AcousticOpening> opening = MeasureOpenPart(zone, meeting, frame, plane.Past);
         if (opening)
-            opening->Depth = depth;
+            opening->Depth = plane.Depth;
         return opening;
+    }
+
+    // A node can come a little way out of a doorway, and then meets the next on every side of what came
+    // out. That is still the one doorway.
+    std::optional<AcousticOpening> MeasureDoorwayWithin(const Meeting& meeting, const AcousticZone& zone)
+    {
+        if (AgreementOf(meeting) < kFacesCancel)
+            return std::nullopt;
+        const OpeningPlane plane = FindPlaneOf(meeting, zone);
+        return plane.InWall ? MeasureInPlane(meeting, plane, zone) : std::nullopt;
+    }
+
+    MeasuredOpenings MeasureMeeting(const Meeting& meeting, const AcousticZone& zone)
+    {
+        std::vector<Meeting> parts{ meeting };
+        if (AgreementOf(meeting) < kFacesAgree)
+        {
+            if (const std::optional<AcousticOpening> doorway = MeasureDoorwayWithin(meeting, zone))
+                return { .Openings = { *doorway } };
+            parts = SplitByDirection(meeting);
+        }
+        MeasuredOpenings measured;
+        for (const Meeting& part : parts)
+            if (const std::optional<AcousticOpening> opening = MeasureInPlane(part, FindPlaneOf(part, zone), zone))
+                measured.Openings.push_back(*opening);
+            else
+                ++measured.GapsLeftOut;
+        return measured;
     }
 }
 
@@ -413,15 +470,15 @@ MeasuredOpenings MeasureOpenings(const AirGraph& graph, const DividedCells& cell
                                  const AcousticZone& zone, JobSystem* jobs)
 {
     const std::vector<Meeting> meetings = FindMeetings(graph, cells, grouping);
-    std::vector<std::optional<AcousticOpening>> openings(meetings.size());
+    std::vector<MeasuredOpenings> ofMeeting(meetings.size());
     ForEachIndex(jobs, static_cast<std::uint32_t>(meetings.size()), 1,
-                 [&](std::uint32_t i) { openings[i] = MeasureMeeting(meetings[i], zone); });
+                 [&](std::uint32_t i) { ofMeeting[i] = MeasureMeeting(meetings[i], zone); });
 
-    MeasuredOpenings measured;
-    for (const std::optional<AcousticOpening>& opening : openings)
-        if (opening)
-            measured.Openings.push_back(*opening);
-        else
-            ++measured.GapsLeftOut;
-    return measured;
+    MeasuredOpenings all;
+    for (const MeasuredOpenings& measured : ofMeeting)
+    {
+        all.Openings.insert(all.Openings.end(), measured.Openings.begin(), measured.Openings.end());
+        all.GapsLeftOut += measured.GapsLeftOut;
+    }
+    return all;
 }
