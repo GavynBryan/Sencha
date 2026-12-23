@@ -3553,9 +3553,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Saved-game tests that a busy machine can fail
 
 - **What:** a test's script runs at the end of a frame, and on a busy machine the
-  frame that spawns a body has ticked it once by then. Two tests that expect one
-  that has not moved then fail: `AnUntouchedBodySavesAnEmptyPatch` and
-  `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`. So does
+  frame that spawns a body has ticked it once by then. `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`,
+  which expects one that has not moved, then fails. So does
   `AQuicksaveMidJumpContinuesTheArcInAFreshRunWhoseTickDiffers`, which reads the
   restored speed after the ticks of that frame.
 - **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.
