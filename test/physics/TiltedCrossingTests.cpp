@@ -73,7 +73,7 @@ namespace
 
         bool HasRoomInTheWholeWorld(EntityId character)
         {
-            return CharacterHasRoomAt(Physics, character, CharacterController{}, Centre(character), {});
+            return CharacterHasRoomAt(Physics, character, CharacterController{}, Vec3d::Up(), Centre(character), {});
         }
 
         LinkTraversalStats& Stats() { return EnsureLinkCrossings(Runtime.Entities()).Stats; }

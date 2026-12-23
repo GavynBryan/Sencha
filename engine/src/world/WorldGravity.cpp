@@ -5,7 +5,7 @@
 #include <cassert>
 #include <cmath>
 
-Gravity GravityOf(const World& world)
+Gravity WorldGravityOf(const World& world)
 {
     const WorldGravity* own = world.TryGetResource<WorldGravity>();
     const float strength = own != nullptr ? own->Strength : WorldGravity{}.Strength;

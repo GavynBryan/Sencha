@@ -302,7 +302,7 @@ Inherited velocity uses the real elapsed time, so a hitch does not inflate it.
 A particle moves under constant acceleration a (the world's gravity times the
 emitter's `gravity` plus its `acceleration`) and linear drag k: dv/dt = a - kv.
 The emitter keeps the two apart, since the world's gravity is the World's to say
-(`ParticleEnvironment::Gravity`, which `ParticleSystem` takes from `GravityOf`;
+(`ParticleEnvironment::Gravity`, which `ParticleSystem` takes from `WorldGravityOf`;
 `docs/physics/rigid-bodies.md`, "The world's gravity"), and
 `ParticleAccelerationUnder` forms a for the step and for the bounds alike. The step
 uses the exact solution (`ParticleMotionOver`): v' = v e + a f and

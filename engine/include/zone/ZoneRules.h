@@ -78,6 +78,7 @@ struct ZoneCrossingRow
     // The shape kept clear of the plane when the entity is put back.
     float CapsuleRadius = 0.0f;
     float CapsuleHalfHeight = 0.0f;
+    Vec3d CapsuleUp = Vec3d::Up();
     // It takes only an edge that keeps world up.
     bool Upright = false;
     // Its logic runs in the zone that stores it, so it moves only into a zone in Logic.

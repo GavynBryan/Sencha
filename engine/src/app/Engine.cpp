@@ -86,6 +86,7 @@
 #include <core/logging/LogHistory.h>
 #include <debug/DebugService.h>
 #include <debug/DebugUiScale.h>
+#include <debug/GravityFrameLines.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <jobs/JobSystem.h>
 #include <prediction/PawnStateReplay.h>
@@ -1550,6 +1551,7 @@ int Engine::Run(Game& game)
     // Before the game's hook, so a consumer orders itself after it.
     EngineSystems.Register<ResolvedLinksSystem>(*RuntimeWorldState, &ConsoleState->Registry(),
                                                 &LoggingState.GetLogger<ResolvedLinksSystem>());
+    EngineSystems.Register<GravityFrameLinesSystem>(ConsoleState->Registry());
 
     if (PresentsAWindow(Configuration))
         EngineSystems.Register<PresentationSettingsSystem>(*LevelState, *RuntimeWorldState, ContentState->Assets(),
@@ -1585,7 +1587,7 @@ int Engine::Run(Game& game)
     VocabularyBindings->BindSavedGames(*SavedGameState, *VerbDispatcherState);
     VocabularyBindings->BindPerception(*QueryDispatcherState);
     VocabularyBindings->BindNavigation(*QueryDispatcherState);
-    VocabularyBindings->BindGravity(*QueryDispatcherState);
+    VocabularyBindings->BindGravity(*VerbDispatcherState, *QueryDispatcherState);
     VocabularyBindings->BindCounters(*VerbDispatcherState, *QueryDispatcherState,
                                      LoggingState.GetLogger<CounterOperations>(), EventDispatcherState.get());
 
