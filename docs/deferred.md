@@ -3479,6 +3479,15 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** P14 of `docs/plans/deployment-packaging.md`, or a project with two worlds of one name.
 - **Consumer:** mods that add a world.
 
+## The acoustic bake on more than one thread
+
+- **What:** a cook bakes acoustics on one thread. `BakeAcousticZone` takes a `JobSystem` and gives the same bytes with
+  one, but no step of the document cook has any to give.
+- **Where:** `BakeAcoustics` (`editor/level_editor/src/document/AcousticCookInput.cpp`), and who runs a cook.
+- **Trigger:** a level whose acoustic bake takes over 10 s in an optimised build, or another cook step that wants
+  workers. A hall with 400 placed crates takes 4.4 s.
+- **Consumer:** every bake step of the document cook.
+
 ## Acoustics of a world's own scene
 
 - **What:** what a world places outside every zone has no acoustics, and is no

@@ -141,7 +141,16 @@ What the first-person template's levels come to, in a Debug build on one thread:
 | `pool` | 5 | 4 | 20,897 | 5.8 s | 3 ms | 232 KB |
 | `portal_demo` | 5 | 3 | 17,153 | 9.2 s | 16 ms | 304 KB |
 
-Some of those nodes are strips of air under the edge of a floor or outside a wall, where the box around
+What placed colliders add, in a hall 60 m square and 6 m high with metre-wide crates all over its floor. Moving one bakes
+the whole zone again:
+
+| Crates | Cells | Bake, optimised | Bake, Debug |
+| --- | --- | --- | --- |
+| 0 | 71,137 | 0.7 s | 8 s |
+| 100 | 83,345 | 1.3 s | 26 s |
+| 400 | 120,321 | 4.4 s | not timed |
+
+Some of the nodes in the template's levels are strips of air under the edge of a floor or outside a wall, where the box around
 the level is wider than its rooms.
 
 ## What to know before relying on it
