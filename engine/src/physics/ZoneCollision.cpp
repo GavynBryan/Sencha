@@ -18,15 +18,10 @@ namespace
 {
 std::vector<GameplayTagId> TagsOf(const std::vector<std::string>& surfaces, const World& world, Logger& log)
 {
-    const auto* registry = world.TryGetResource<GameplayTagRegistry>();
-    std::vector<GameplayTagId> tags;
-    tags.reserve(surfaces.size());
-    for (const std::string& surface : surfaces)
-    {
-        tags.push_back(registry != nullptr ? registry->FindTag(surface) : GameplayTagId{});
-        if (!surface.empty() && !tags.back().IsValid())
-            log.Warn("level: no gameplay tag '{}' is declared, so what is made of it reports no surface", surface);
-    }
+    std::vector<GameplayTagId> tags = FindTags(world.TryGetResource<GameplayTagRegistry>(), surfaces);
+    for (std::size_t i = 0; i < surfaces.size(); ++i)
+        if (!surfaces[i].empty() && !tags[i].IsValid())
+            log.Warn("level: no gameplay tag '{}' is declared, so what is made of it reports no surface", surfaces[i]);
     return tags;
 }
 } // namespace
