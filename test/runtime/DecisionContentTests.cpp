@@ -87,7 +87,8 @@ TEST(DecisionContent, AnOptionRefusedAStartInANewPlaceEndsOnce)
     DecisionAgentWorld world;
     LetIdleStart(world);
     const GameplayTagId tired = *world.Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.tired");
-    AbilityCondition rested{ .Key = "rested", .HasTags = true };
+    AbilityCondition rested;
+    rested.HasTags = true;
     rested.Tags.AddNone(tired);
     AbilityDefinition act;
     act.Phases.emplace_back();
