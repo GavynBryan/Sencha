@@ -682,9 +682,14 @@ is the same blow.
 
 A game that wants damage reads the blow as an event: who, by what, and the impulse. The engine decides no damage.
 
-**Characters block each other** with the backend's `CharacterVsCharacterCollision`. They slide along each other and one can
-stand on another. They do not push. The body each carries for queries stays out of this, or they would meet twice. This settles
-the deferred entry "Dilated characters meeting characters, and bodies striking them", with its two tests.
+**Characters block each other.** They slide along each other and one can stand on another. They do not push. Each meets
+the body another carries for queries, so channels, excluded pairs and openings decide here as they do for bodies. The
+first version of this plan named the backend's `CharacterVsCharacterCollision`, which looks through every character and
+knows none of those. Whoever stands on a character does not hold it down, or two on a lift would jam. This settles the
+deferred entry "Dilated characters meeting characters".
+
+Building it showed that a client drove every other player's mover itself, over the pose it was sent, so they stayed where
+they first appeared. `CharacterMoverPool::SetMovedElsewhere` ends that ahead of 4c.
 
 On a client the other characters are followed. What its own player meets of them is in "A player's own push".
 
