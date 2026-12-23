@@ -72,12 +72,21 @@ TEST(ProbeVolumeHeader, MapsLatticeCornersToTexelCenters)
     EXPECT_NEAR(atMid.Z, 1.5f / 4.0f, 1e-6f);
 }
 
-TEST(ProbeVolumeHeader, CoversEveryPixelOfASurfaceLyingOnItsEdge)
+class ProbeVolumeEdge : public ::testing::TestWithParam<float>
+{
+protected:
+    const float CellSize = GetParam();
+};
+
+INSTANTIATE_TEST_SUITE_P(CellSizes, ProbeVolumeEdge, ::testing::Values(0.25f, 1.0f, 4.0f));
+
+TEST_P(ProbeVolumeEdge, CoversEveryPixelOfASurfaceLyingOnIt)
 {
     for (const float distance : { 0.0f, 100.0f, 1000.0f, 4000.0f, 16000.0f })
     {
         SCOPED_TRACE(distance);
         GridTransform3d grid;
+        grid.CellSize = CellSize;
         grid.Origin = Vec3d(distance, distance, distance);
         grid.DimsX = 9;
         grid.DimsY = 5;
@@ -97,15 +106,26 @@ TEST(ProbeVolumeHeader, CoversEveryPixelOfASurfaceLyingOnItsEdge)
     }
 }
 
-TEST(ProbeVolumeHeader, DoesNotReachThroughAThinWallOnItsEdge)
+TEST_P(ProbeVolumeEdge, DoesNotReachThroughAThinWall)
 {
     GridTransform3d grid;
+    grid.CellSize = CellSize;
     grid.DimsX = grid.DimsY = grid.DimsZ = 5;
     const GpuProbeVolume header = MakeGpuProbeVolume(grid, 0, 0, 0);
 
-    constexpr float kThinWall = 0.05f;
-    EXPECT_FALSE(HeaderCovers(header, Vec3d(-kThinWall, 2.0f, 2.0f)));
-    EXPECT_FALSE(HeaderCovers(header, Vec3d(2.0f, 4.0f + kThinWall, 2.0f)));
+    constexpr float kThinWall = 0.02f;
+    const Vec3d middle = grid.PointPosition(2, 2, 2);
+    const Vec3d high = grid.PointPosition(4, 4, 4);
+    EXPECT_TRUE(HeaderCovers(header, middle));
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        Vec3d behindLowWall = middle;
+        behindLowWall[axis] = -kThinWall;
+        EXPECT_FALSE(HeaderCovers(header, behindLowWall)) << "axis " << axis;
+        Vec3d behindHighWall = middle;
+        behindHighWall[axis] = high[axis] + kThinWall;
+        EXPECT_FALSE(HeaderCovers(header, behindHighWall)) << "axis " << axis;
+    }
 }
 
 TEST(ProbeVolumeHeader, CarriesSelectionFieldsAndChannelBase)
