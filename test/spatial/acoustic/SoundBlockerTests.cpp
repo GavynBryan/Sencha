@@ -11,8 +11,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -379,6 +381,65 @@ TEST_F(SoundBlockerTest, ADoorInACookedDoorwayMufflesWhatIsPastIt)
     ASSERT_EQ(heard.size(), 1u);
     EXPECT_EQ(heard[0].Kind, AcousticArrivalKind::Through);
     EXPECT_NEAR(heard[0].Route.Loss.Decibels, 25.0f, 2.0f);
+}
+
+TEST_F(SoundBlockerTest, WhoStandsInADoorwayHearsWhatIsPastItsDoorThroughTheDoor)
+{
+    using namespace WalledRooms;
+    constexpr float kThick = 1.0f;
+    const Vec3d past(kRoom + kThick + 4.0f, 1.0f, 5.0f);
+    Put(kHouse, Bake(TwoRooms(std::array{ kDoor }, kThick)).Zone);
+    for (const float into : { 0.05f, 0.5f, 0.95f })
+    {
+        const float x = kRoom + into * kThick;
+        const EntityId door = Stand({ x, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f });
+        Tick();
+        for (float away = 0.1f; away < 1.0f; away += 0.1f)
+        {
+            AcousticQuery query;
+            query.StandAt(Zones, { x - away, 1.6f, 3.0f });
+            for (const Vec3d& sound : { Vec3d(x + 0.2f, 1.6f, 3.0f), past })
+                for (const AcousticArrival& heard : query.Ask(sound, {}))
+                    EXPECT_GT(heard.Route.Loss.Decibels, 25.0f) << away << " m from a door " << into << " m in";
+            for (const AcousticArrival& heard : query.Ask({ 1.0f, 1.6f, 3.0f }, {}))
+                EXPECT_LT(heard.Route.Loss.Decibels, 5.0f) << "its own side of the door";
+        }
+        TakeAway(door);
+        Tick();
+    }
+}
+
+TEST_F(SoundBlockerTest, NoLineSlipsPastTheEdgeOfADoorHungOffTheWall)
+{
+    using namespace WalledRooms;
+    Put(kHouse, Bake(TwoRooms(std::array{ kDoor })).Zone);
+    Stand({ kRoom + kWall + 0.4f, 1.05f, 3.0f }, { 0.05f, 1.05f, 0.5f });
+    Tick();
+    AcousticQuery query;
+    query.StandAt(Zones, { kRoom - 1.0f, 1.0f, 1.7f });
+    const std::span<const AcousticArrival> heard = query.Ask({ kRoom + 1.2f, 1.0f, 4.35f }, {});
+    ASSERT_TRUE(query.Solids().empty()) << "the line goes through the doorway";
+    EXPECT_NEAR(heard.front().Route.Loss.Decibels, 30.0f, 0.5f);
+}
+
+TEST_F(SoundBlockerTest, ADoorDeepInAThickWallMufflesWhatIsPastIt)
+{
+    using namespace WalledRooms;
+    constexpr float kThick = 4.0f;
+    const Vec3d middle(kRoom + 1.5f, 1.05f, 3.0f);
+    const std::array parting{ DoorAcrossX(middle, { 0.5f, 1.05f }) };
+    Put(kHouse, BakeParted(TwoRooms(std::array{ kDoor }, kThick), parting).Zone);
+    const auto lossAt = [&](float x)
+    {
+        AcousticQuery query;
+        query.StandAt(Zones, { 1.0f, 1.0f, 3.0f });
+        return query.Ask({ x, 1.0f, 3.0f }, {}).front().Route.Loss.Decibels;
+    };
+    Stand(middle, { 0.05f, 1.05f, 0.5f });
+    Tick();
+    EXPECT_NEAR(lossAt(middle.X - 0.5f), 0.0f, 0.01f);
+    EXPECT_NEAR(lossAt(middle.X + 0.5f), 30.0f, 0.01f);
+    EXPECT_NEAR(lossAt(kRoom + kThick + 4.0f), 30.0f, 0.01f);
 }
 
 TEST_F(SoundBlockerTest, ADoorWhereTwoZonesMeetShutsADockWiderThanItsDoorway)

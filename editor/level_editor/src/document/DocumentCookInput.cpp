@@ -468,11 +468,12 @@ namespace
         return halo;
     }
 
-    void CollectSolids(std::span<const ProbeHaloZone> neighbours, bool forAcoustics, DocumentCookSnapshot& snapshot)
+    void CollectSolids(const EditorDocument& document, std::span<const ProbeHaloZone> neighbours, bool forAcoustics,
+                       DocumentCookSnapshot& snapshot)
     {
         snapshot.Solid = CollectStaticCollisionGeometry(snapshot.Brushes.CollisionBrushes(), snapshot.Surfaces);
         if (forAcoustics)
-            snapshot.Acoustics = CollectAcousticCookInput(snapshot.Solid, neighbours);
+            snapshot.Acoustics = CollectAcousticCookInput(snapshot.Solid, neighbours, CollectPartings(document));
     }
 
     CookDiagnostic BrushNoteDiagnostic(const EditorDocument& document, const CookBrushNote& note)
@@ -725,7 +726,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
             return fail("placed mesh is missing from passthrough scene");
         placement.SceneEntityIndex = found->second;
     }
-    CollectSolids(fromWorld.Zones, selectAcoustics, snapshot);
+    CollectSolids(document, fromWorld.Zones, selectAcoustics, snapshot);
 
     return DocumentCookInput(std::move(data));
 }

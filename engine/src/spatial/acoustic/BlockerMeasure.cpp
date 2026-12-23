@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace
 {
@@ -22,12 +23,14 @@ Vec3d PlaceOf(const ApertureFrame& frame, std::size_t ray)
 float DecibelsAlong(const Vec3d& from, const Vec3d& direction, float metres,
                     std::span<StandingBlocker> strongestFirst, const PhysicsQueries& bodies)
 {
-    const auto met = std::ranges::find_if(strongestFirst, [&](const StandingBlocker& blocker)
-                                          { return bodies.RaycastBody(blocker.Body, from, direction, metres).has_value(); });
-    if (met == strongestFirst.end())
-        return 0.0f;
-    ++met->Covered;
-    return met->Decibels;
+    for (StandingBlocker& blocker : strongestFirst)
+        if (const std::optional<float> met = bodies.RaycastBody(blocker.Body, from, direction, metres))
+        {
+            ++blocker.Covered;
+            blocker.AlongSum += *met - metres * 0.5f;
+            return blocker.Decibels;
+        }
+    return 0.0f;
 }
 
 // Adds up sound as energy, so what little is open counts for most.

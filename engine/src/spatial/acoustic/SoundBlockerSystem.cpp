@@ -36,11 +36,11 @@ Aabb3d SpaceToBlock(const AcousticWay& way)
 }
 // Of two that cover about as much, such as the leaves of double doors, the first: two zones that each have the
 // doorway measure it a little differently and still have to name the same one.
-EntityId CoveringMost(std::span<const StandingBlocker> standing)
+const StandingBlocker& CoveringMost(std::span<const StandingBlocker> standing)
 {
     const std::size_t most = std::ranges::max_element(standing, {}, &StandingBlocker::Covered)->Covered;
-    return std::ranges::find_if(standing, [most](const StandingBlocker& blocker)
-                                { return blocker.Covered * 2 >= most; })->Entity;
+    return *std::ranges::find_if(standing, [most](const StandingBlocker& blocker)
+                                { return blocker.Covered * 2 >= most; });
 }
 } // namespace
 
@@ -186,5 +186,6 @@ void SoundBlockerSystem::Measure(AcousticZones& zones, OpenRectangle& rectangle)
         rectangle.OpenPlaces =
             FindOpenPlaces(*rectangle.Way, zones.Find(rectangle.Zone)->Zone, zones.Find(rectangle.Way->ToZone)->Zone);
     const AcousticLoss loss = MeasureBlockers(*rectangle.Way, *rectangle.OpenPlaces, Standing, Queries);
-    zones.Block(rectangle.Zone, *rectangle.Way, loss, CoveringMost(Standing));
+    const StandingBlocker& blocker = CoveringMost(Standing);
+    zones.Block(rectangle.Zone, *rectangle.Way, loss, blocker.Entity, blocker.Along());
 }

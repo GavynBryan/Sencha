@@ -1,6 +1,7 @@
 #pragma once
 
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/ApertureFrame.h>
 #include <math/spatial/TriangleBvh.h>
 #include <spatial/acoustic/AcousticZone.h>
 
@@ -29,6 +30,9 @@ struct AcousticBakeInput
     std::span<const std::uint8_t> Materials;
     // Nothing is baked for one with no inside.
     Aabb3d Zone;
+    // Where something that opens stands shut. When the air on its two sides meets nowhere beside it they are two
+    // nodes, with an opening there.
+    std::span<const ApertureFrame> Partings = {};
 };
 
 enum class AcousticBakeStatus : std::uint8_t

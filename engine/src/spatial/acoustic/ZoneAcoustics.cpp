@@ -66,7 +66,8 @@ void AcousticZones::Remove(ZoneId zone)
     std::erase_if(CurrentlyBlocked, [zone](const BlockedRectangle& blocked) { return blocked.Zone == zone || blocked.ToZone == zone; });
 }
 
-void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker)
+void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker,
+                          float along)
 {
     // Less than this changes how loud a way round is, and not which one is best.
     constexpr float kWorthWalkingAgain = 3.0f;
@@ -74,13 +75,17 @@ void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLos
     auto blocked = std::ranges::find(CurrentlyBlocked, way.Rectangle, &BlockedRectangle::Rectangle);
     if (blocked == CurrentlyBlocked.end())
         blocked = CurrentlyBlocked.insert(blocked, { .Zone = zone,
+                                                     .From = way.From,
                                                      .ToZone = way.ToZone,
+                                                     .To = way.To,
                                                      .Rectangle = way.Rectangle,
                                                      .Frame = way.Frame,
                                                      .Loss = {},
                                                      .Blocker = {} });
     blocked->Loss = loss;
     blocked->Blocker = blocker;
+    // No farther than the wall goes, so that nothing gets from room to room without crossing it.
+    blocked->Frame.Origin = way.Frame.Origin + way.Frame.Normal * std::clamp(along, -way.Depth * 0.5f, way.Depth * 0.5f);
     if (std::abs(loss.Decibels - blocked->DecibelsWalked) >= kWorthWalkingAgain)
     {
         blocked->DecibelsWalked = loss.Decibels;

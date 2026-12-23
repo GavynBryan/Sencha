@@ -30,9 +30,11 @@ struct LoadedAcousticZone
 struct BlockedRectangle
 {
     ZoneId Zone;
+    std::uint32_t From = kNoAcousticNode;
     ZoneId ToZone; // another where it joins two
+    std::uint32_t To = kNoAcousticNode;
     std::uint32_t Rectangle = 0;
-    ApertureFrame Frame;
+    ApertureFrame Frame; // where the blocker stands in the wall, its normal from From to To
     AcousticLoss Loss;
     EntityId Blocker; // what covers most of it: one door can stand in several, where zones overlap
     float DecibelsWalked = 0.0f; // when BlockingVersion last changed for it
@@ -58,8 +60,9 @@ public:
     void Remove(ZoneId zone);
 
     // Has what stands in the rectangle of `way`, one of the zone's own, take `loss` from sound both ways, `blocker`
-    // being the entity that covers most of it. No loss clears it.
-    void Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker);
+    // being the entity that covers most of it, `along` metres from the middle of the wall the way `way` leads.
+    // No loss clears it.
+    void Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker, float along = 0.0f);
     [[nodiscard]] std::span<const BlockedRectangle> BlockedRectangles() const { return CurrentlyBlocked; }
     // Another number once an opening is blocked so much more or less that the best way round may be another.
     [[nodiscard]] std::uint64_t BlockingVersion() const { return CurrentBlocking; }

@@ -38,6 +38,15 @@ namespace
         return kept;
     }
 
+    // Each a little wider than what stands there, to reach the air between it and the frame around it.
+    std::vector<ApertureFrame> WidenedPartings(const AcousticBakeInput& input, float smallestCell)
+    {
+        std::vector<ApertureFrame> widened(input.Partings.begin(), input.Partings.end());
+        for (ApertureFrame& parting : widened)
+            parting.HalfExtents = parting.HalfExtents + Vec2d(smallestCell, smallestCell) * 0.5f;
+        return widened;
+    }
+
     // The cells with each clear one's node and each touched one's air points filled in.
     AcousticCells NameCells(const DividedCells& divided, const AirGraph& graph, const AirGrouping& grouping)
     {
@@ -111,9 +120,10 @@ AcousticBakeResult BakeAcousticZone(const AcousticBakeInput& input, const Acoust
     AcousticBakeResult result;
     if (!input.Zone.IsValid())
         return result;
-    const DividedCells divided = DivideAroundSurfaces(input.Geometry.Triangles(), input.Zone, params.SmallestCell,
+    const std::vector<ApertureFrame> partings = WidenedPartings(input, params.SmallestCell);
+    const DividedCells divided = DivideAroundSurfaces(input.Geometry.Triangles(), partings, input.Zone, params.SmallestCell,
                                                 params.MaxCells, jobs);
-    const AirGraph graph = BuildAirGraph(divided, input.Geometry, jobs);
+    const AirGraph graph = BuildAirGraph(divided, input.Geometry, partings, jobs);
     const AirGrouping grouping = GroupAirPoints(graph, divided, input.Geometry, jobs);
 
     result.NodeCount = grouping.NodeCount;
@@ -132,7 +142,7 @@ AcousticBakeResult BakeAcousticZone(const AcousticBakeInput& input, const Acoust
     zone.Surfaces.Build(SurfacesToKeep(input));
     zone.Cells = NameCells(divided, graph, grouping);
     zone.Nodes = DescribeNodes(graph, divided, grouping);
-    MeasuredOpenings measured = MeasureOpenings(graph, divided, grouping, zone, jobs);
+    MeasuredOpenings measured = MeasureOpenings(graph, divided, grouping, zone, partings, jobs);
     zone.Openings = std::move(measured.Openings);
     result.GapsLeftOut = measured.GapsLeftOut;
     return result;

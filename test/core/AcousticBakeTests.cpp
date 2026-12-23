@@ -9,6 +9,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <set>
@@ -332,6 +333,117 @@ TEST(AcousticBake, DoorwayInAThickWallIsStillOneOpening)
     ASSERT_EQ(result.Zone.Nodes.size(), 2u);
     ASSERT_EQ(result.Zone.Openings.size(), 1u);
     EXPECT_NEAR(result.Zone.Openings.front().Area, 2.1f, 0.3f);
+}
+
+TEST(AcousticBake, ADoorDeepInAPassageMakesAnOpeningWhereItStands)
+{
+    for (const float thickness : { 1.5f, 4.0f })
+        for (const float share : { 0.05f, 0.25f, 0.75f })
+        {
+            const float x = kRoom + thickness * share;
+            const std::array door{ DoorAcrossX({ x, 1.05f, 3.0f }, { 0.5f, 1.05f }) };
+            const AcousticZone zone = BakeParted(TwoRooms(std::array{ kDoor }, thickness), door).Zone;
+            const bool found = std::ranges::any_of(zone.Openings, [&](const AcousticOpening& opening)
+                { return std::abs(opening.Frame.Origin.X - x) <= opening.Depth * 0.5f + 0.3f; });
+            EXPECT_TRUE(found) << "a door " << x - kRoom << " m into " << thickness << " m of wall";
+            for (const AcousticOpening& opening : zone.Openings)
+                EXPECT_NEAR(opening.Area, 2.1f, 0.15f);
+        }
+}
+
+TEST(AcousticBake, ADoorALittleSmallerThanItsPassageStillPartsIt)
+{
+    constexpr float kThick = 5.0f;
+    for (const float into : { 2.94f, 3.72f })
+    {
+        const std::array door{ DoorAcrossX({ kRoom + into, 0.9f, 3.0f }, { 0.4f, 0.9f }) };
+        const AcousticZone zone = BakeParted(TwoRooms(std::array{ kDoor }, kThick), door).Zone;
+        EXPECT_TRUE(std::ranges::any_of(zone.Openings, [&](const AcousticOpening& opening)
+            { return std::abs(opening.Frame.Origin.X - door[0].Origin.X) < 0.1f; })) << into;
+    }
+}
+
+TEST(AcousticBake, AShutGatePartsTheHallItCrosses)
+{
+    Level straight;
+    AddShell(straight, { 14.0f, kHeight, 3.0f });
+    const AcousticLattice lattice = Bake(straight).Zone.Cells.Lattice;
+    const float middleOfCells = lattice.BoundsOf({ .X = 18 }).Center().X;
+    for (const float x : { 7.0f, 7.13f, middleOfCells })
+        for (const float turned : { 0.0f, 20.0f })
+        {
+            Level hall = straight;
+            const std::size_t alone = Bake(hall).Zone.Openings.size();
+            ApertureFrame gate = DoorAcrossX({ x, kHeight * 0.5f, 1.5f }, { 1.5f, kHeight * 0.5f });
+            hall.TurnAboutUp(turned);
+            const Quatf turn = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(turned));
+            gate.Origin = turn.RotateVector(gate.Origin);
+            gate.Normal = turn.RotateVector(gate.Normal);
+            gate.Right = turn.RotateVector(gate.Right);
+            const AcousticZone zone = BakeParted(hall, std::array{ gate }).Zone;
+            ASSERT_EQ(zone.Openings.size(), alone + 1) << x << " turned " << turned;
+            const AcousticOpening& opening = zone.Openings.front();
+            EXPECT_LT(std::abs(ApertureSignedDistance(gate, opening.Frame.Origin)), 0.01f);
+            EXPECT_GT(std::abs(opening.Frame.Normal.Dot(gate.Normal)), 0.999f);
+            EXPECT_EQ(FindAcousticNode(zone, opening.Frame.Origin - opening.Frame.Normal), opening.NodeA);
+            EXPECT_EQ(FindAcousticNode(zone, opening.Frame.Origin + opening.Frame.Normal), opening.NodeB);
+            EXPECT_NEAR(opening.Area, 3.0f * kHeight, 0.5f);
+        }
+}
+
+TEST(AcousticBake, AGatePartsTheHallWhicheverWayItFaces)
+{
+    Level hall;
+    AddShell(hall, { 14.0f, kHeight, 3.0f });
+    ApertureFrame gate = DoorAcrossX({ 7.0f, kHeight * 0.5f, 1.5f }, { 1.5f, kHeight * 0.5f });
+    gate.Normal = -gate.Normal;
+    gate.Right = -gate.Right;
+    const AcousticZone zone = BakeParted(hall, std::array{ gate }).Zone;
+    ASSERT_EQ(zone.Openings.size(), 1u);
+    const AcousticOpening& opening = zone.Openings.front();
+    EXPECT_EQ(FindAcousticNode(zone, opening.Frame.Origin - opening.Frame.Normal), opening.NodeA);
+    EXPECT_EQ(FindAcousticNode(zone, opening.Frame.Origin + opening.Frame.Normal), opening.NodeB);
+}
+
+TEST(AcousticBake, TheAirRightUpToAHighGateIsOnItsOwnSide)
+{
+    constexpr float kHigh = 8.0f;
+    constexpr float kAt = 13.3f;
+    Level hangar;
+    AddShell(hangar, { 26.0f, kHigh, kHigh });
+    const std::array gate{ DoorAcrossX({ kAt, kHigh * 0.5f, kHigh * 0.5f }, { kHigh * 0.5f, kHigh * 0.5f }) };
+    const AcousticZone zone = BakeParted(hangar, gate).Zone;
+    const std::uint32_t before = FindAcousticNode(zone, { 1.0f, 1.6f, 4.0f });
+    const std::uint32_t past = FindAcousticNode(zone, { 25.0f, 1.6f, 4.0f });
+    ASSERT_NE(before, past);
+    for (const float z : { 1.0f, 3.0f, 4.1f, 6.0f })
+    {
+        EXPECT_EQ(FindAcousticNode(zone, { kAt - kCell, 1.6f, z }), before);
+        EXPECT_EQ(FindAcousticNode(zone, { kAt + kCell, 1.6f, z }), past);
+    }
+}
+
+TEST(AcousticBake, ADoorThatShutsNothingPartsNothing)
+{
+    const std::array inARoom{ DoorAcrossX({ 3.0f, 1.05f, 3.0f }, { 0.5f, 1.05f }) };
+    const AcousticBakeResult rooms = BakeParted(TwoRooms(std::array{ kDoor }), inARoom);
+    EXPECT_EQ(rooms.NodeCount, 2u);
+    EXPECT_EQ(rooms.Zone.Openings.size(), 1u);
+
+    Level hall;
+    AddShell(hall, { 14.0f, kHeight, 6.0f });
+    const std::array screen{ DoorAcrossX({ 7.0f, 1.05f, 3.0f }, { 1.0f, 1.05f }) };
+    EXPECT_EQ(BakeParted(hall, screen).NodeCount, 1u);
+}
+
+TEST(AcousticBake, ADoorHungOnTheFaceOfAWallIsAnOpeningOfTheWall)
+{
+    const std::array door{ DoorAcrossX({ kRoom + kWall + 0.1f, 1.05f, 3.0f }, { 0.5f, 1.05f }) };
+    const AcousticZone zone = BakeParted(TwoRooms(std::array{ kDoor }), door).Zone;
+    ASSERT_EQ(zone.Openings.size(), 1u);
+    EXPECT_NEAR(zone.Openings[0].Frame.Origin.X, kRoom + kWall * 0.5f, 0.02f);
+    EXPECT_NEAR(zone.Openings[0].Depth, kWall, 0.01f);
+    EXPECT_NEAR(zone.Openings[0].Area, 2.1f, 0.15f);
 }
 
 TEST(AcousticBake, TenKilometresFromTheOriginIsLikeAtIt)

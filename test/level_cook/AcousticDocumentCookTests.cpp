@@ -20,6 +20,7 @@
 #include <project/CookProfile.h>
 #include <render/PointLightComponent.h>
 #include <spatial/acoustic/AcousticZoneFile.h>
+#include <spatial/acoustic/SoundBlocker.h>
 #include <zone/WorldPartitionManifest.h>
 
 #include <gtest/gtest.h>
@@ -192,6 +193,42 @@ TEST_F(AcousticDocumentCookTest, ABodyThatMovesIsNotPartOfTheWalls)
         document.GetScene().CreateBrush(kDoorway, Vec3d(0.1f, 1.05f, 0.5f));
     }).Success);
     EXPECT_TRUE(Decoded().Zone.Openings.empty()) << "a brush in the same place is a wall";
+}
+
+TEST_F(AcousticDocumentCookTest, ADoorDeepInAThickWallGetsAnOpeningWhereItIsPlaced)
+{
+    constexpr float kThick = 4.0f;
+    const auto withDoor = [](float into, const Vec3d& halfExtents) -> Author
+    {
+        return [into, halfExtents](EditorDocument& document) {
+            AddSolids(document.GetScene(), TwoRooms(std::array{ kDoor }, kThick));
+            World& world = document.GetScene().GetRegistry().Components;
+            const EntityId door = document.GetScene().CreateEntity({ kRoom + into, 0.0f, 3.0f });
+            Collider shut;
+            shut.Shape = CollisionShape::MakeBox(halfExtents);
+            shut.Shape.Center = { 0.0f, 1.05f, 0.0f };
+            world.AddComponent(door, shut);
+            world.AddComponent(door, SoundBlocker{});
+        };
+    };
+    const auto openings = [this](float into)
+    {
+        const AcousticZone zone = Decoded().Zone;
+        return std::ranges::count_if(zone.Openings, [&](const AcousticOpening& opening)
+                                     { return std::abs(opening.Frame.Origin.X - (kRoom + into)) < 0.01f; });
+    };
+    const Vec3d flat(0.05f, 1.05f, 0.5f);
+    ASSERT_TRUE(Cook(withDoor(1.5f, flat)).Success);
+    EXPECT_EQ(openings(1.5f), 1);
+
+    const DocumentCookResult moved = Cook(withDoor(2.5f, flat));
+    ASSERT_TRUE(moved.Success);
+    EXPECT_FALSE(Reused(moved)) << "the door is placed elsewhere";
+    EXPECT_EQ(openings(2.5f), 1);
+    EXPECT_TRUE(Reused(Cook(withDoor(2.5f, flat))));
+
+    ASSERT_TRUE(Cook(withDoor(2.5f, { 0.5f, 0.5f, 0.5f })).Success);
+    EXPECT_EQ(openings(2.5f), 0) << "a crate does not say which way it shuts a passage";
 }
 
 TEST_F(AcousticDocumentCookTest, OnlyWhatTheBakeReadsBakesItAgain)
@@ -432,14 +469,14 @@ TEST(AcousticCookInput, NeighboursAreReadInAnOrderOfTheirOwn)
     };
     const std::array forward{ over(1.0f), over(2.0f), over(50.0f) };
     const std::array backward{ over(2.0f), over(1.0f) };
-    const AcousticCookInput one = CollectAcousticCookInput(solid, forward).value();
-    const AcousticCookInput other = CollectAcousticCookInput(solid, backward).value();
+    const AcousticCookInput one = CollectAcousticCookInput(solid, forward, {}).value();
+    const AcousticCookInput other = CollectAcousticCookInput(solid, backward, {}).value();
     ASSERT_EQ(one.NeighbourSolids.size(), 2u);
     ASSERT_EQ(other.NeighbourSolids.size(), 2u);
     for (std::size_t i = 0; i < 2; ++i)
         EXPECT_EQ(one.NeighbourSolids[i].V0, other.NeighbourSolids[i].V0);
     EXPECT_GT(one.Zone.Max.Y, 2.0f) << "the air over open ground";
-    EXPECT_FALSE(CollectAcousticCookInput({}, forward).has_value());
+    EXPECT_FALSE(CollectAcousticCookInput({}, forward, {}).has_value());
 }
 
 TEST(AcousticDiagnostics, SayHowABakeFellShort)
