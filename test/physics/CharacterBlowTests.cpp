@@ -184,7 +184,7 @@ TEST(CharacterBlow, OneWhoStandsOnAWallIsHeldByItAndKnockedAlongIt)
         Yard yard(Vec3d::Zero());
         yard.AddFixed(Vec3d(9.5f, 5.0f, 0.0f), Vec3d(0.5f, 5.0f, 5.0f));
         const Vec3d stood(10.0f + kMiddle, 5.0f, 0.0f);
-        CharacterMover onTheWall(yard.World, { .Up = up, .Mass = kMass }, stood);
+        CharacterMover onTheWall(yard.World, { .Mass = kMass, .Up = up }, stood);
         CharacterMoveRequest request(up * -9.81f, up);
         request.DeltaSeconds = kDt;
         const Vec3d way = ontoTheHead ? -up : Vec3d(0.0f, -1.0f, 0.0f);
