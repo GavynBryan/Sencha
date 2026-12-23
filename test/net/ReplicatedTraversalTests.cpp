@@ -1074,7 +1074,7 @@ TEST(RelocationTurns, KeepsTheLatestTurnsAndSaysWhenACommandIsOlder)
     float expected = 0.0f;
     for (std::uint32_t serial = 2; serial <= newest; ++serial)
         expected += 0.1f * static_cast<float>(serial);
-    EXPECT_NEAR(std::remainder(YawAboutWorldUp(*oldest) - expected, 2.0f * std::numbers::pi_v<float>), 0.0f, 1e-5f);
+    EXPECT_NEAR(std::remainder(YawOfRotation(*oldest) - expected, 2.0f * std::numbers::pi_v<float>), 0.0f, 1e-5f);
     EXPECT_FALSE(AimTurnBetween(turns, 0, newest).has_value());
     EXPECT_EQ(*TurnAt(turns, 2), Quatf::FromAxisAngle(Vec3d::Right(), 0.2f)) << "the link's own, kept beside it";
     EXPECT_FALSE(TurnAt(turns, 1).has_value());
@@ -1267,7 +1267,7 @@ TEST(MirroredRelocation, AnEntityIsNeverPresentedBetweenTheTwoApertures)
         else
             EXPECT_GT(at.X, 39.0f) << "tick " << tick << " drew the hall's side before it";
         EXPECT_EQ(presented->With.Serial.Value, tick < 16 ? 0u : 1u) << tick;
-        const float yaw = YawAboutWorldUp(presented->Pose.Value.Rotation);
+        const float yaw = YawOfRotation(presented->Pose.Value.Rotation);
         EXPECT_NEAR(yaw, presented->With.Serial.Value == 0 ? 0.0f : 2.0f, 1e-5f) << "turned before it crossed, tick " << tick;
     }
     EXPECT_GT(interpolation.HeldAcrossRelocation(), 0u);

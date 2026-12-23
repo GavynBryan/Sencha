@@ -117,11 +117,11 @@ TEST(Seat, TheLookGoesRoundWithTheCar)
     scene.Entities().TryGet<LookOrientation>(scene.Driver)->Yaw += 0.5f;
     scene.Stick = Vec2d(1.0f, 0.15f); // any faster and it rolls over
     float turned = 0.0f;
-    float before = YawAboutWorldUp(scene.PoseOf(scene.Car).Rotation);
+    float before = YawOfRotation(scene.PoseOf(scene.Car).Rotation);
     for (int tick = 0; tick < 1600; ++tick)
     {
         scene.Tick();
-        const float now = YawAboutWorldUp(scene.PoseOf(scene.Car).Rotation);
+        const float now = YawOfRotation(scene.PoseOf(scene.Car).Rotation);
         turned += std::remainder(now - before, 2.0f * kPi);
         before = now;
     }
@@ -316,7 +316,7 @@ TEST(Seat, ABodyThatFollowsNoAimFacesAsTheSeatDoesAndStaysUpright)
     scene.Tick();
     const Quatf turned = scene.Reader().TryGet<LocalTransform>(rider)->Value.Rotation;
     EXPECT_NEAR(turned.RotateVector(Vec3d::Up()).Y, 1.0f, 1e-5f);
-    EXPECT_NEAR(YawAboutWorldUp(turned), YawAboutWorldUp(scene.PoseOf(scene.Car).Rotation), 1e-3f);
+    EXPECT_NEAR(YawOfRotation(turned), YawOfRotation(scene.PoseOf(scene.Car).Rotation), 1e-3f);
 }
 
 TEST(Seat, OneWhoIsGoneLeavesTheSeatFreeAndTheCarParked)

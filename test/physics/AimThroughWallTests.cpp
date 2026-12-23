@@ -66,7 +66,7 @@ namespace
         EXPECT_NEAR(look.Pitch, aim.Pitch, 1e-5f);
 
         const Quatf body = fx.Reader().TryGet<LocalTransform>(walker)->Value.Rotation;
-        EXPECT_NEAR(YawBetween(YawAboutWorldUp(body), look.Yaw), 0.0f, 1e-4f) << "the body faces along the aim";
+        EXPECT_NEAR(YawBetween(YawOfRotation(body), look.Yaw), 0.0f, 1e-4f) << "the body faces along the aim";
         const Vec3d wished = fx.Reader().TryGet<MovementIntent>(walker)->WishDir;
         const Vec3d asked = fx.HoldStick(walker, walk).WishDir;
         EXPECT_LT((wished - asked).Magnitude(), 1e-4f) << "the key goes on asking for the way it asked";
@@ -144,7 +144,7 @@ TEST(AimThroughWall, IntoAWallThatOpensInAFloorABodyWithNoLookTurnsAsOneWithALoo
             fx.Step(walker, { .Stick = 0.0f });
         ASSERT_EQ(fx.Crossings(walker), 1u);
         const float change =
-            YawBetween(YawAboutWorldUp(fx.Reader().TryGet<LocalTransform>(walker)->Value.Rotation), yaw);
+            YawBetween(YawOfRotation(fx.Reader().TryGet<LocalTransform>(walker)->Value.Rotation), yaw);
         if (!headingChange)
             headingChange = change;
         EXPECT_NEAR(YawBetween(change, *headingChange), 0.0f, 1e-4f);

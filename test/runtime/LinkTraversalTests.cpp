@@ -316,7 +316,7 @@ TEST(LinkTraversal, WalkingThroughCommitsOnceAndCarriesPoseVelocityAndFacing)
     EXPECT_GE(ApertureSignedDistance(door.FrameB, fx.Centre(walker)), ApertureTolerance::ExitSeparation - 1e-5f);
     EXPECT_TRUE(Near(fx.Reader().TryGet<KinematicState>(walker)->Velocity,
                      door.AToB.Rotation.RotateVector(Vec3d{ 0, 0, 5 })));
-    EXPECT_NEAR(fx.Reader().TryGet<LookOrientation>(walker)->Yaw, YawAboutWorldUp(door.AToB.Rotation), 1e-5f);
+    EXPECT_NEAR(fx.Reader().TryGet<LookOrientation>(walker)->Yaw, YawOfRotation(door.AToB.Rotation), 1e-5f);
     EXPECT_EQ(fx.Crossings().Stats.Commits, 1u);
 
     // Walking on away from the exit clears the crossing, and never crosses again.
@@ -523,7 +523,7 @@ TEST(LinkTraversal, ThroughAnUprightLinkEveryValueIsTheMappingsOwnToTheLastBit)
         const Transform3f pose = mapping * Transform3f{ behind, facing, Vec3d::One() };
         EXPECT_EQ(fx.Reader().TryGet<LocalTransform>(walker)->Value, pose) << yaw;
         EXPECT_EQ(fx.Reader().TryGet<KinematicState>(walker)->Velocity, mapping.Rotation.RotateVector(velocity)) << yaw;
-        EXPECT_EQ(fx.Reader().TryGet<LookOrientation>(walker)->Yaw, 0.7f + YawAboutWorldUp(mapping.Rotation)) << yaw;
+        EXPECT_EQ(fx.Reader().TryGet<LookOrientation>(walker)->Yaw, 0.7f + YawOfRotation(mapping.Rotation)) << yaw;
         EXPECT_EQ(fx.Reader().TryGet<LookOrientation>(walker)->Pitch, -0.9f) << yaw;
         const WorldTransformHistory& history = *fx.Reader().TryGet<WorldTransformHistory>(walker);
         EXPECT_EQ(history.CrossingRotation, mapping.Rotation) << yaw;

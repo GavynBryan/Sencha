@@ -4,7 +4,7 @@
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
 #include <math/Quat.h>
-#include <math/geometry/3d/RigidMapping.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 
 Aim AimOf(const World& world, EntityId entity)
@@ -19,8 +19,14 @@ Aim AimOf(const World& world, EntityId entity)
         return aim;
 
     const LookOrientation* look = world.IsRegistered<LookOrientation>() ? world.TryGet<LookOrientation>(entity) : nullptr;
-    const Quatf facing = look != nullptr ? Quatf::FromPitchYawRoll(0.0f, look->Yaw, 0.0f) : transform->Rotation;
-    const Quatf looking = look != nullptr ? Quatf::FromPitchYawRoll(look->Pitch, look->Yaw, 0.0f) : transform->Rotation;
+    Quatf facing = transform->Rotation;
+    Quatf looking = transform->Rotation;
+    if (look != nullptr)
+    {
+        const GravityFrame frame = GravityFrameOf(world, entity);
+        facing = FrameToWorld(frame, Quatf::FromPitchYawRoll(0.0f, look->Yaw, 0.0f));
+        looking = FrameToWorld(frame, Quatf::FromPitchYawRoll(look->Pitch, look->Yaw, 0.0f));
+    }
     const AimOrigin* origin = world.IsRegistered<AimOrigin>() ? world.TryGet<AimOrigin>(entity) : nullptr;
     aim.Origin = transform->Position + (origin != nullptr ? facing.RotateVector(origin->Offset) : Vec3d::Zero());
     aim.Direction = looking.RotateVector(Vec3d::Forward());
@@ -32,5 +38,6 @@ LookOrientation LookOf(const World& world, EntityId entity)
     if (const LookOrientation* look = world.TryGetIfRegistered<LookOrientation>(entity))
         return *look;
     const LocalTransform* body = world.TryGetIfRegistered<LocalTransform>(entity);
-    return LookOrientation{ .Yaw = body != nullptr ? YawAboutWorldUp(body->Value.Rotation) : 0.0f };
+    return LookOrientation{
+        .Yaw = body != nullptr ? StandingYaw(GravityFrameOf(world, entity), body->Value.Rotation) : 0.0f };
 }

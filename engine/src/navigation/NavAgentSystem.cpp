@@ -12,6 +12,7 @@
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <jobs/JobSystem.h>
+#include <movement/IntentInWorld.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementTags.h>
 #include <movement/components/CharacterFacts.h>
@@ -28,6 +29,7 @@
 #include <navigation/ZoneNavigation.h>
 #include <physics/components/CharacterController.h>
 #include <time/ActorTimeSystem.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PendingReferences.h>
@@ -269,6 +271,14 @@ struct NavAgentSystem::State
         return held != nullptr && held->HasExact(tags->Controlled);
     }
 
+    // Asked every tick, since either can come to an agent already on its way. None for one that may walk.
+    NavAgentFailure WhyItMayNotWalk(const World& world, EntityId agent) const
+    {
+        if (Controlled(world, agent))
+            return NavAgentFailure::TakenOverByInput;
+        return FallsAsTheWorldDoes(world, agent) ? NavAgentFailure::None : NavAgentFailure::NotAlongWorldUp;
+    }
+
     NavRouteSlot* SlotOf(EntityId agent, const NavAgentProgress& progress)
     {
         return Slots.Owned(progress.RouteSlot, agent);
@@ -462,9 +472,10 @@ struct NavAgentSystem::State
             Adopt(world, agent, *order, *progress);
         if (!IsActivePhase(progress->Phase))
             return;
-        if (Controlled(world, agent))
+        if (const NavAgentFailure barred = WhyItMayNotWalk(world, agent); barred != NavAgentFailure::None)
         {
-            End(world, agent, *progress, NavAgentPhase::Failed, NavAgentFailure::TakenOverByInput, false);
+            const bool inputWritesItsIntent = barred == NavAgentFailure::TakenOverByInput;
+            End(world, agent, *progress, NavAgentPhase::Failed, barred, !inputWritesItsIntent);
             return;
         }
         NavRouteSlot* slot = SlotOf(agent, *progress);
@@ -753,6 +764,7 @@ struct NavAgentSystem::State
         {
             intent->WishDir = NavPlanarDirection(position, toward) * magnitude;
             intent->Jump = false;
+            *intent = IntentFromWorld(world, agent, *intent);
         }
     }
 
@@ -932,9 +944,12 @@ struct NavAgentSystem::State
         }
         progress.Phase = NavAgentPhase::Traversing;
         const float seconds = AgentSeconds(world, agent);
-        NavTraversalFrame frame{ world, agent, step, slot.CrossingTicks, seconds, slot.Height, *intent,
+        MovementIntent intentInWorld = IntentInWorld(world, agent, *intent);
+        NavTraversalFrame frame{ world, agent, step, slot.CrossingTicks, seconds, slot.Height, intentInWorld,
                                  slot.CrossingMemory, CrossingAbility(world, agent, step.Traversal) };
         NavTraversalResult result = executor->Step(frame);
+        if (MovementIntent* steered = world.TryGet<MovementIntent>(agent))
+            *steered = IntentFromWorld(world, agent, intentInWorld);
         ++slot.CrossingTicks;
         slot.CrossingSeconds += seconds;
         progress.Remaining = RouteRemaining(slot.Route, slot.Step, 0, position);
@@ -1008,7 +1023,8 @@ struct NavAgentSystem::State
         }
         if (selected)
             if (const MovementIntent* intent = world.TryGet<MovementIntent>(agent))
-                lines.AddOnTop(self->Value.Position, self->Value.Position + intent->WishDir, kCrossingColor);
+                lines.AddOnTop(self->Value.Position,
+                               self->Value.Position + IntentInWorld(world, agent, *intent).WishDir, kCrossingColor);
     }
 
     void Draw(World& world)

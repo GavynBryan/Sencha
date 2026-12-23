@@ -179,7 +179,7 @@ TEST(PlatformerOrbitCamera, TheOrbitTakesAQuarterTurnAndAHalfTurn)
     const std::vector<ResolvedLink> quarter = Door(90.0f);
     body.Relocate(quarter[0].AToB);
     FollowRelocations(orbit, body.Entities, body.Entity);
-    EXPECT_NEAR(std::remainder(orbit.Yaw - 0.3f - YawAboutWorldUp(quarter[0].AToB.Rotation), 2.0f * kHalf), 0.0f,
+    EXPECT_NEAR(std::remainder(orbit.Yaw - 0.3f - YawOfRotation(quarter[0].AToB.Rotation), 2.0f * kHalf), 0.0f,
                 1e-4f);
     EXPECT_NEAR(std::abs(std::remainder(orbit.Yaw - 0.3f, 2.0f * kHalf)), kQuarter, 1e-4f);
 

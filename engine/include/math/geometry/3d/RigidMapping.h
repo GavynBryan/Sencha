@@ -8,7 +8,7 @@
 // How far from one each scale axis may be for the mapping to count as rigid.
 inline constexpr float kRigidScaleTolerance = 1.0e-4f;
 // How far below one the cosine between up and mapped up may fall for the mapping
-// to count as keeping world up (about a quarter of a degree).
+// to count as keeping up (about a quarter of a degree).
 inline constexpr float kUprightCosineTolerance = 1.0e-5f;
 
 [[nodiscard]] inline bool IsRigidMapping(const Transform3f& mapping)
@@ -30,12 +30,17 @@ inline constexpr float kUprightCosineTolerance = 1.0e-5f;
     return 1.0f - rotation.RotateVector(up).Dot(up) <= kUprightCosineTolerance;
 }
 
+// For a turn of the world itself. Whether it keeps a character standing is KeepsUp, asked with that character's up.
 [[nodiscard]] inline bool KeepsWorldUp(const Quatf& rotation) { return KeepsUp(rotation, Vec3d::Up()); }
+
+// For a turn measured in a body's own axes or in its gravity frame, where up is +Y whichever way the body stands.
+[[nodiscard]] inline bool KeepsOwnUp(const Quatf& rotation) { return KeepsUp(rotation, Vec3d::Up()); }
 
 // Radians about +Y: 0 facing -Z, positive turning towards -X, as FromAxisAngle(Up, yaw) turns.
 [[nodiscard]] inline float YawOfDirection(const Vec3d& direction) { return std::atan2(-direction.X, -direction.Z); }
 
-[[nodiscard]] inline float YawAboutWorldUp(const Quatf& rotation)
+// Of forward turned by `rotation`, about +Y of the space the rotation is in.
+[[nodiscard]] inline float YawOfRotation(const Quatf& rotation)
 {
     return YawOfDirection(rotation.RotateVector(Vec3d::Forward()));
 }

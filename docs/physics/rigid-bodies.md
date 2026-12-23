@@ -95,10 +95,9 @@ one, owed by `CharacterMovement`; nothing else does. A direction alone would not
 since a turn about up needs a zero and a direction has none on the ceiling
 (`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
 
-A character stands, falls and walks by it, on a wall as on the floor (`docs/gameplay/movement.md`,
-"Standing along one's own up"). How it looks, aims and is drawn are still the World's, and so are
-rigid bodies, projectiles and particles (`docs/deferred.md`, "Looking along one's own up" and
-"Things that fall the World's way beside someone who does not").
+A character stands, falls, walks, looks, aims and is drawn by it, on a wall as on the floor
+(`docs/gameplay/movement.md`, "Standing along one's own up"). Rigid bodies, projectiles and particles are
+still the World's (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
   or a room. `GravityOf(world, entity)` for anything that falls or stands. `GravityIn(theWorlds, frame)`
@@ -111,6 +110,14 @@ rigid bodies, projectiles and particles (`docs/deferred.md`, "Looking along one'
   included, or over 1e19. Three other paths put back what it made: replication, on another machine; a
   prediction's correction, on another tick; and loading, which stores what a scene or a save says as
   `SetGravityFrame` would and fails on a rotation it would refuse.
+- **Measured in it.** A look, a wish and the way a body faces are in the entity's own axes, where its up is +Y.
+  `FrameToWorld` takes a direction or a rotation out of them and `WorldToFrame` puts one in. `TurnInFrame` says how
+  a turn of the world, as a link's is, turns what is measured there. `StandingRotation` is the rotation of a body
+  that stands along its up and faces a yaw, and `StandingYaw` reads that yaw back. A frame that is the identity gives
+  back the same bits from each. One turned only about up is applied like any other.
+- **The body goes with it.** `SetGravityFrame` leaves the body as it lies, for a caller that turns it itself, as a
+  link's mapping does. Everyone else calls `TurnGravityAndBody`, which turns it too
+  (`docs/gameplay/movement.md`, "Which way a body is turned").
 - **Who turned it.** The cause names what did it, the entity behind it and the tick. The last one is kept
   with the up before for each living entity ever turned (`LastGravityFrameChange`). It is for looking at:
   this machine's own, never saved, sent or read by the simulation, and absent where nothing is turned.
@@ -126,7 +133,7 @@ rigid bodies, projectiles and particles (`docs/deferred.md`, "Looking along one'
   reads `Rotation`: a hostile authority can send one that is not unit length.
 - **From the console.** `query entity.gravity target=@me` prints which way is down, how hard it pulls,
   whether that way is the world's, and who last turned it: `{(0, -1, 0), 9.81, true, (none)}`.
-  `verb entity.gravity.set target=@me up=1,0,0` turns it, and `up=0,1,0` sets it back. The new frame is
+  `verb entity.gravity.set target=@me up=1,0,0` turns it, the body with it, and `up=0,1,0` sets it back. The new frame is
   the shortest turn from world up, so the same up always gives the same frame. `gravity.debug.draw`
   draws a line up from each entity whose gravity is not the World's.
 

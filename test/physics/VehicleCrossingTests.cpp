@@ -202,7 +202,7 @@ TEST(VehicleCrossing, EachCrossesWhenTheirOwnSeatDoes)
     ASSERT_TRUE(road.TickUntil([&] { return road.Relocated(road.Passenger) > sat; }));
     road.TickUntil([] { return false; }, 60);
 
-    const float turned = YawAboutWorldUp(road.Door().AToB.Rotation);
+    const float turned = YawOfRotation(road.Door().AToB.Rotation);
     EXPECT_NEAR(std::remainder(road.YawOf(road.Driver) - yaw - turned, 2.0f * std::numbers::pi_v<float>), 0.0f, 0.02f);
     EXPECT_NEAR((road.VelocityOf(road.Driver) - road.Simulation().GetLinearVelocity(road.BodyOf(road.Car))).Magnitude(),
                 0.0f, 0.5f);

@@ -8,6 +8,7 @@
 #include <math/StoppingSpeed.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
@@ -34,10 +35,11 @@ constexpr float kMostTurning = 1e6f; // radians per second squared
 
 float CarrierYaw(const World& world, EntityId carrier)
 {
+    // A hold is measured about world up, and a look in its owner's gravity frame.
     if (const LookOrientation* look = world.TryGetIfRegistered<LookOrientation>(carrier))
-        return look->Yaw;
+        return TurnAim({ look->Yaw, look->Pitch }, UnitRotationOf(GravityFrameOf(world, carrier))).Aim.Yaw;
     const WorldTransform* placed = world.TryGetIfRegistered<WorldTransform>(carrier);
-    return placed != nullptr ? YawAboutWorldUp(placed->Value.Rotation) : 0.0f;
+    return placed != nullptr ? YawOfRotation(placed->Value.Rotation) : 0.0f;
 }
 
 CarryHeading CarryHeadingOf(const World& world, EntityId carrier, const Aim& aim)

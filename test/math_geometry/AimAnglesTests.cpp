@@ -129,7 +129,7 @@ TEST(TurnAim, ARotationThatKeepsWorldUpOnlyAddsItsTurn)
     for (int degrees = -180; degrees <= 180; degrees += 15)
     {
         const Quatf rotation = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(static_cast<float>(degrees)));
-        const float turn = YawAboutWorldUp(rotation);
+        const float turn = YawOfRotation(rotation);
         ForEachAim(80.0f, [&](const AimAngles& aim) {
             const TurnedAim turned = TurnAim(aim, rotation, kNeck);
             ASSERT_EQ(turned.YawChange, turn);

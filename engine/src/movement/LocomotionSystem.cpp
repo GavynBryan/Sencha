@@ -10,6 +10,23 @@
 
 #include <utility>
 
+namespace
+{
+    struct AskedInWorld
+    {
+        Gravity Fall;
+        MovementIntent Intent;
+    };
+
+    // One test for both, since nearly everyone's axes are the world's.
+    AskedInWorld OutOfFrame(const Gravity& worldGravity, const MovementIntent& intent, const GravityFrame& frame)
+    {
+        if (TurnsNothing(frame))
+            return { worldGravity, intent };
+        return { GravityIn(worldGravity, frame), IntentInWorld(intent, frame) };
+    }
+}
+
 void LocomotionSystem::Step(World& world, float dt)
 {
     StepImpl(world, nullptr, dt);
@@ -45,21 +62,20 @@ void LocomotionSystem::StepImpl(World& world, const StoragePartitionSet* partiti
 
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
-            const GravityFrame frame = frames.empty() ? GravityFrame{} : frames[i];
-            const Gravity gravity = GravityIn(worldGravity, frame);
+            const AskedInWorld asked = OutOfFrame(worldGravity, intents[i], frames.empty() ? GravityFrame{} : frames[i]);
             const LocomotionStepFn step = modes->StepOf(movements[i].Mode);
             if (step == nullptr)
             {
                 // No mode answers for it, so it stands along its own up.
-                outputs[i].UpAxis = gravity.Up;
+                outputs[i].UpAxis = asked.Fall.Up;
                 continue;
             }
             outputs[i] = RunLocomotionStep(step, world, view.Entity(i),
                                            LocomotionStepInput{ .Motion = kinematics[i],
                                                                 .Support = supports[i],
-                                                                .Intent = IntentInWorld(intents[i], frame),
+                                                                .Intent = asked.Intent,
                                                                 .Tuning = tunings[i],
-                                                                .Fall = gravity,
+                                                                .Fall = asked.Fall,
                                                                 .Movers = movers,
                                                                 .DeltaSeconds = dt });
         }
