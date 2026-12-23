@@ -3381,3 +3381,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a project whose `.cooked/.cook-state` outgrows the content it
   was made from, or the packager that replaces the script.
 - **Consumer:** the deployment plan's packager (`docs/plans/deployment-packaging.md`).
+
+## Joining zones' acoustics off the owner thread
+
+- **What:** a zone that attaches is joined to its neighbours at once, on the
+  owner thread, which takes about 2 ms for a dock 16 m square or larger and a
+  tenth of that for a doorway.
+- **Where:** `AcousticZones::Put` (`spatial/acoustic/ZoneAcoustics.h`) and
+  `JoinAcrossDock`, which tests at most `kMaxDockSamples` places of each dock.
+- **Fix:** the zone cook knows both sides of a dock and could save the joins, or
+  the load could make them on a worker from the zones there then.
+- **Trigger:** a level whose zone attach is measured to take more than 2 ms for
+  its docks.
+- **Consumer:** zone streaming in worlds with wide open borders.
