@@ -93,6 +93,7 @@ struct CharacterSupportResult
 {
     EntityId Surface;
     GameplayTagId SurfaceKind{};
+    float SurfaceFriction = kDefaultBodyFriction;
     Vec3d ContactPoint = Vec3d::Zero();
     Vec3d Normal = Vec3d(0.0f, 1.0f, 0.0f);
 

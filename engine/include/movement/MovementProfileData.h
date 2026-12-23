@@ -37,6 +37,7 @@ struct MovementLayerCondition
     std::optional<std::string> Mode;
     MovementSupportCondition Support = MovementSupportCondition::Any;
     std::optional<float> ImmersionAtLeast;
+    std::optional<float> SurfaceFrictionAtMost;
     // Whether this tick's movement request asks for a jump. A fact about the
     // request rather than about the body, so it is available while tuning is
     // being resolved -- which is the tick a launch needs different coefficients

@@ -1,11 +1,12 @@
 #include <effects/EffectLifetimeSystem.h>
 
 #include <app/GameContexts.h>
-#include <effects/AppliedEffects.h>
 #include <effects/EffectSystem.h>
+#include <world/SimulationAuthority.h>
 
 void EffectLifetimeSystem::FixedLogic(FixedLogicContext& ctx)
 {
-    RestoreAppliedEffects(ctx.Entities, ctx.Time, ctx.Partitions);
+    if (!IsSimulationAuthority(ctx.Entities))
+        return;
     TickEffects(ctx.Entities, ctx.Partitions);
 }

@@ -191,7 +191,7 @@ foreach(file ${RENDER_FILES})
         endforeach()
         if(NOT driver)
             list(APPEND VIOLATIONS
-                "${rel} includes a render/pass/ header but is not a pass driver -- features drive passes; policy does not")
+                "${rel} includes a render/pass/ header but is not a pass driver -- features drive passes, and policy does not")
         endif()
     endif()
 

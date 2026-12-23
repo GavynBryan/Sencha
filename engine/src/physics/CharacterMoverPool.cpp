@@ -361,6 +361,7 @@ CharacterSweep CharacterMoverPool::Sweep(
     support.Kind = ToSupportKind(result.Support.Kind);
     support.Surface = result.Support.Surface;
     support.SurfaceKind = result.Support.SurfaceKind;
+    support.SurfaceFriction = result.Support.SurfaceFriction;
     support.ContactPoint = result.Support.ContactPoint;
     support.Normal = result.Support.Normal;
     support.SurfaceVelocity = result.Support.Velocity;

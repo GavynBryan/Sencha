@@ -460,6 +460,58 @@ TEST(PawnStateReplay, EachTickHasTheTuningOfWhereItStands)
     EXPECT_EQ(replayed.Position(), live.Position());
 }
 
+// The authority's answer finds the pawn already on slippery ground, so the first replayed tick has only
+// what it was sent to know that by.
+TEST(PawnStateReplay, ACorrectionOnSlipperyGroundIsReplayedAsSlippery)
+{
+    constexpr std::uint64_t kFirstTick = 1000;
+    constexpr std::size_t kSettling = 60;
+    constexpr std::size_t kTicks = 20;
+    const auto author = [](Machine& machine) {
+        BodyDesc slab;
+        slab.Shape = CollisionShape::MakeBox(Vec3d(3.0f, 0.25f, 3.0f));
+        slab.Motion = BodyMotion::Static;
+        slab.Layer = CollisionLayer::Static;
+        slab.Position = Vec3d(0.0f, 0.5f, 0.0f);
+        slab.Friction = 0.02f;
+        (void)machine.Physics.AddBody(slab);
+        auto profile = std::make_shared<CompiledMovementProfile>();
+        MovementProfileLayer ground;
+        ground.Set.Friction = 12.0f;
+        MovementProfileLayer slippery;
+        slippery.When.SurfaceFrictionAtMost = 0.03f;
+        slippery.Set.Friction = 0.1f;
+        profile->Layers = { ground, slippery };
+        machine.Entities.AddComponent<MovementTuningSource>(
+            machine.Pawn, MovementTuningSource{ MovementProfileHandle{ machine.DataAssets.Register(
+                              "test/slippery", "movement.profile", std::move(profile)) } });
+        machine.Tuning.Step(machine.Entities);
+    };
+    MovementIntent walk;
+    walk.WishDir = Vec3d(0.0f, 0.0f, 0.3f);
+
+    Machine live;
+    author(live);
+    for (std::size_t tick = 0; tick < kSettling; ++tick)
+        live.Tick({});
+    live.Tick(walk);
+    ASSERT_EQ(std::as_const(live.Entities).TryGet<SupportState>(live.Pawn)->Kind, SupportKind::Stable);
+
+    Machine replayed;
+    author(replayed);
+    ClientPrediction prediction = PredictingPawn(replayed);
+    ShadowPawn(prediction, live, live.Pawn);
+    for (std::size_t tick = 0; tick < kTicks; ++tick)
+    {
+        PawnCommandTick record;
+        record.Tick = kFirstTick + tick;
+        prediction.Commands().Push(record);
+        live.Tick({});
+    }
+    EXPECT_EQ(ReplayPawnState(RequestFor(replayed, prediction, kFirstTick - 1)).TicksReplayed, kTicks);
+    EXPECT_NEAR(replayed.Position().Z, live.Position().Z, 1e-5f);
+}
+
 TEST(PawnStateReplay, AModeWithAStepIsReplayedUnderItsOwnRules)
 {
     constexpr std::uint64_t kFirstTick = 1000;

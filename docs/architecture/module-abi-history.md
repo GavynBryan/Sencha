@@ -3782,7 +3782,44 @@ them as `With`, `Intercepts` is new, and `CommitCompanions` and `TryAuthoritativ
 `ReplicationRuntime::ReportNotFinite` are new. A default that is not finite is `ReplicationLayoutError::NotFiniteDefault`. A save or a scene
 without it reads as the world's gravity.
 
+## v196
+
+**Attributes have limits and thresholds, and settle once a tick.** `AttributeRegistry` gains `AttributeBounds`,
+`SetBounds`, `Bounds`, `BoundOrder`, `BoundsAnother`, `SetThresholds`, `Thresholds` and `WatchesThresholds`, and
+`AttributeDef` gains `Bounds` and `Thresholds`. `AttributeDeclaration` gains `MinAttribute`, `MaxAttribute` and
+`Thresholds`, read from the optional `min_attribute`, `max_attribute` and `thresholds` (type version unchanged), and
+`DeclareAttributeLimits` is the second pass after `DeclareAttributes`. `ClampAttributeSet` is new in
+`attributes/AttributeResolve.h`, and the clamps now hold Base as well as Current within range and bounds. New:
+`effects/AttributeSettle.h` (`AttributeCrossing`, `SettleAttributes`, `RetryAttributeCrossing`),
+`logic/AttributeCrossed.h` (the engine event `attribute.crossed`) and `RefusedNanAttributeWrites` in
+`effects/EffectSystem.h`. `AttributeResolveSystem` and `EffectLifetimeSystem` run on the authority only, and
+`EffectRestoreSystem` (`effects/EffectRestoreSystem.h`) now puts a loaded entity's kept effects back, before the
+resolve, in place of `EffectLifetimeSystem`. No save, wire, scene or cooked format changes; the net protocol is
+unchanged.
+
 ## v197
+
+**A loaded mesh keeps its triangles in main memory.** New: `assets/static_mesh/MeshTriangles.h` (`MeshTriangles`,
+`CopiedTriangles`, `FacingPointQuery`, `FacingPoint`), `math/spatial/BoundsTree.h`, the tree that was inside `TriangleBvh`,
+and `render/static_mesh/StaticMeshCVars.h`. `StaticMeshCache` gains `Triangles`, `ReloadCount` and
+`SetMaxKeptTriangleBytes`, and changes size with `StaticMeshEntry`; `CreateFromData` and `Adopt` take the triangles to
+keep, none unless given, and `ReloadInPlace` takes them always. `StaticMeshAssetLoader` stages a `StagedStaticMesh` in
+place of a `MeshGeometry`. `BoundsInSurfaceSpace` joins `render/DecalClip.h`, and `CentroidOf` and `FacesDirection` join
+`math/geometry/3d/Triangle3d.h`.
+
+`MeshInstanceData` moves from `render/pass/MeshForwardPass.h` to `render/MeshInstanceData.h`, and `MeshViewUniforms` with
+its shadow blocks to `render/MeshViewUniforms.h`; `graphics/vulkan/MeshViewUniforms.h` is
+`graphics/vulkan/MeshViewUpload.h`. No save, wire, scene or cooked format changes.
+
+## v198
+
+**A character knows the friction of what it stands on.** `SupportState` and `CharacterSupportResult` gain
+`SurfaceFriction`, `MovementLayerCondition` and `BoundMovementLayerCondition` gain `SurfaceFrictionAtMost`, and
+`MovementResolveContext` gains `SurfaceFriction`. It is replicated to the character's owner, so `kNetProtocolVersion` is
+22 and the replication table hash moves. A `movement.profile` layer may say `surface_friction_at_most`, which an older
+engine refuses to load. No save, scene or cooked format changes.
+
+## v199
 
 **A character stands, falls and walks along its own up.** `GravityOf(world)` is `WorldGravityOf(world)`, and `GravityOf`
 takes an entity. `LocomotionStepInput::Intent` is `IntentInWorld`, held by value with its wish turned out of the

@@ -135,6 +135,7 @@ TEST(CharacterMoverPool, SupportSaysWhatTheGroundIsMadeOfAndHowFastItWasMet)
     floor.Motion = BodyMotion::Static;
     floor.Layer = CollisionLayer::Static;
     floor.SurfaceKind = GameplayTagId{ 9 };
+    floor.Friction = 0.02f;
     (void)physics.AddBody(floor);
 
     World ecs;
@@ -154,6 +155,7 @@ TEST(CharacterMoverPool, SupportSaysWhatTheGroundIsMadeOfAndHowFastItWasMet)
         support = step(Vec3d(0.0f, -4.0f, 0.0f));
     ASSERT_EQ(support.Kind, SupportKind::Stable);
     EXPECT_EQ(support.SurfaceKind, GameplayTagId{ 9 });
+    EXPECT_FLOAT_EQ(support.SurfaceFriction, 0.02f);
     EXPECT_NEAR(support.ArrivalSpeed, 4.0f, 1e-3f);
     EXPECT_NEAR(step(Vec3d(0.0f, -1.0f, 0.0f)).ArrivalSpeed, 4.0f, 1e-3f) << "it is still on the ground it came to";
     support = step(Vec3d(0.0f, 20.0f, 0.0f));

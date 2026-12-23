@@ -25,6 +25,7 @@
 #include <app/LinkTraversalSystem.h>
 #include <movement/LinkCrossedEvent.h>
 #include <zone/ResolvedLinks.h>
+#include <logic/AttributeCrossed.h>
 #include <logic/Counter.h>
 #include <authored/AuthoredApi.h>
 #include <logic/CounterVocabulary.h>
@@ -369,6 +370,7 @@ protected:
             DeclareResponseVocabulary(scope, events);
             DeclareLinkCrossedEvent(events);
             DeclareJointBrokenEvent(events);
+            DeclareAttributeCrossedEvent(events);
             (void)events.Declare(StruckEvent());
             AuthoredEventDefinition used;
             used.Name = "test.used";
@@ -1139,6 +1141,22 @@ TEST_F(ResponsesFixture, DeliverRunsOnlyTheSubjectsBindingsWithTheEventsPorts)
     EXPECT_EQ(Calls[0].Instigator, shooter) << "the event's declared instigator";
     EXPECT_NEAR(Calls[0].Direction.Components[1], 2.0, 1e-5);
     (void)bystander;
+}
+
+TEST_F(ResponsesFixture, AnAttributeCrossingIsAnsweredWithWhoeverStruckAsInstigator)
+{
+    const EntityId struck = Place(Bindings({ Binding("down", "attribute.crossed", kRecordInstigator) }));
+    const EntityId shooter = WorldState.CreateEntity();
+
+    Tick();
+    EXPECT_EQ(System->Deliver(struck, AttributeCrossed{ .Attribute = "Health", .Threshold = 0.0f, .Before = 20.0f,
+                                                        .After = 0.0f, .Fell = true, .Instigator = shooter }),
+              1u);
+    Tick();
+
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Target, shooter);
+    EXPECT_EQ(Calls[0].Producer, struck);
 }
 
 TEST_F(ResponsesFixture, ALinkCrossingIsAnsweredAtBothAperturesWithTheCharacterAsInstigator)

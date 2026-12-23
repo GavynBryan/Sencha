@@ -1,7 +1,6 @@
 #include <math/spatial/TriangleBvh.h>
 
 #include <math/PositionSpacing.h>
-#include <math/geometry/3d/AabbDistance.h>
 #include <math/geometry/Segment.h>
 
 #include <algorithm>
@@ -10,33 +9,6 @@
 
 namespace
 {
-    constexpr std::uint32_t kLeafTriangleCount = 4;
-
-    Vec3d TriangleCentroid(const Triangle3d& tri)
-    {
-        return (tri.V0 + tri.V1 + tri.V2) / 3.0f;
-    }
-
-    // Slab test: does the segment origin + t*dir, t in [tMin, tMax], touch the
-    // box? Uses the reciprocal direction; a zero component is handled by the
-    // sign-agnostic min/max on infinities.
-    bool SegmentIntersectsBox(const Aabb3d& box, const Vec3d& origin,
-                              const Vec3d& invDir, double tMin, double tMax)
-    {
-        for (int axis = 0; axis < 3; ++axis)
-        {
-            double t0 = (box.Min[axis] - origin[axis]) * invDir[axis];
-            double t1 = (box.Max[axis] - origin[axis]) * invDir[axis];
-            if (t0 > t1)
-                std::swap(t0, t1);
-            tMin = t0 > tMin ? t0 : tMin;
-            tMax = t1 < tMax ? t1 : tMax;
-            if (tMin > tMax)
-                return false;
-        }
-        return true;
-    }
-
     struct DVec
     {
         double X, Y, Z;
@@ -88,25 +60,14 @@ namespace
     // A segment's own endpoints do not count as met: a parametric margin at each.
     constexpr double kEndpointEps = 1e-4;
 
-    // A tenth of a millimetre as a share of a segment, or that share of a metre of a shorter one.
-    double MarginInMetres(const Vec3d& segment)
+    // The share of a segment passed over at an end: a tenth of a millimetre of it, less when it is under a metre.
+    double EndpointMarginOf(const Vec3d& segment)
     {
         return kEndpointEps / std::max(1.0, static_cast<double>(segment.Magnitude()));
     }
 
     // Hits this close along a ray are at one place.
     double TieWindow(double t) { return 1e-6 * (1.0 + t); }
-
-    Vec3d ReciprocalOf(const Vec3d& direction)
-    {
-        Vec3d reciprocal;
-        for (int axis = 0; axis < 3; ++axis)
-        {
-            const double d = direction[axis];
-            reciprocal[axis] = static_cast<float>((d > 0.0 || d < 0.0) ? 1.0 / d : 1e30);
-        }
-        return reciprocal;
-    }
 
     bool StrikesBackface(const Triangle3d& triangle, const Vec3d& direction)
     {
@@ -129,93 +90,23 @@ namespace
 void TriangleBvh::Build(std::vector<Triangle3d> triangles)
 {
     Source = std::move(triangles);
-    Nodes.clear();
-    Order.resize(Source.size());
-    for (std::uint32_t i = 0; i < Order.size(); ++i)
-        Order[i] = i;
-    if (Source.empty())
-        return;
-    Nodes.reserve(Source.size() * 2);
-    BuildRange(0, static_cast<std::uint32_t>(Order.size()));
-}
-
-std::uint32_t TriangleBvh::BuildRange(std::uint32_t start, std::uint32_t count)
-{
-    const std::uint32_t nodeIndex = static_cast<std::uint32_t>(Nodes.size());
-    Nodes.push_back(Node{});
-
-    Aabb3d bounds = Aabb3d::Empty();
-    for (std::uint32_t i = 0; i < count; ++i)
-        bounds.ExpandToInclude(BoundsOf(Source[Order[start + i]]));
-
-    if (count <= kLeafTriangleCount)
-    {
-        Nodes[nodeIndex].Bounds = bounds;
-        Nodes[nodeIndex].Start = start;
-        Nodes[nodeIndex].Count = count;
-        return nodeIndex;
-    }
-
-    // Split along the widest centroid axis at the median.
-    const Vec3d extent = bounds.Extent();
-    int axis = 0;
-    if (extent.Y > extent.X)
-        axis = 1;
-    if (extent[2] > extent[axis])
-        axis = 2;
-
-    const std::uint32_t mid = count / 2;
-    std::nth_element(
-        Order.begin() + start, Order.begin() + start + mid,
-        Order.begin() + start + count,
-        [&](std::uint32_t a, std::uint32_t b) {
-            return TriangleCentroid(Source[a])[axis]
-                 < TriangleCentroid(Source[b])[axis];
-        });
-
-    const std::uint32_t left = BuildRange(start, mid);
-    const std::uint32_t right = BuildRange(start + mid, count - mid);
-    Nodes[nodeIndex].Bounds = bounds;
-    Nodes[nodeIndex].Left = left;
-    Nodes[nodeIndex].Right = right;
-    Nodes[nodeIndex].Axis = static_cast<std::uint8_t>(axis);
-    return nodeIndex;
+    std::vector<BoundsTreeItem> items;
+    items.reserve(Source.size());
+    for (const Triangle3d& triangle : Source)
+        items.push_back({ .Bounds = BoundsOf(triangle), .Centre = CentroidOf(triangle) });
+    Tree.Build(items);
 }
 
 template <typename Reach, typename Visit>
-void TriangleBvh::VisitAlong(const Vec3d& origin, const Vec3d& direction, double minT,
-                             const Reach& reach, const Visit& visit) const
+void TriangleBvh::VisitTrianglesMet(const Vec3d& origin, const Vec3d& direction, double minT, const Reach& reach,
+                                    const Visit& visit) const
 {
-    if (Nodes.empty())
-        return;
-    const Vec3d invDir = ReciprocalOf(direction);
-    std::array<std::uint32_t, 64> stack{};
-    std::uint32_t depth = 0;
-    stack[depth++] = 0;
-    while (depth > 0)
-    {
-        const Node& node = Nodes[stack[--depth]];
-        if (!SegmentIntersectsBox(node.Bounds, origin, invDir, minT, reach()))
-            continue;
-
-        for (std::uint32_t i = 0; i < node.Count; ++i)
-        {
-            const std::uint32_t triangle = Order[node.Start + i];
-            const double t = RayTriangleT(origin, direction, Source[triangle]);
-            if (t > minT && !visit(triangle, t))
-                return;
-        }
-
-        if (node.Count == 0 && depth + 2 <= stack.size())
-        {
-            // The far child is pushed first so the near one pops first and
-            // tightens reach() sooner. The near side is the lower-centroid
-            // (Left) child when the ray advances along +Axis.
-            const bool nearIsLeft = direction[node.Axis] >= 0.0;
-            stack[depth++] = nearIsLeft ? node.Right : node.Left;
-            stack[depth++] = nearIsLeft ? node.Left : node.Right;
-        }
-    }
+    Tree.VisitAlong(origin, direction, minT, reach,
+                    [&](std::uint32_t triangle)
+                    {
+                        const double t = RayTriangleT(origin, direction, Source[triangle]);
+                        return t > minT ? visit(triangle, t) : true;
+                    });
 }
 
 bool TriangleBvh::FirstHit(const Vec3d& origin, const Vec3d& direction,
@@ -245,8 +136,8 @@ bool TriangleBvh::FirstHit(const Vec3d& origin, const Vec3d& direction,
         nearestBackface = backface;
         return true;
     };
-    VisitAlong(origin, direction, std::max(minT, kBaseEps),
-               [&] { return nearestT + TieWindow(nearestT); }, visit);
+    VisitTrianglesMet(origin, direction, std::max(minT, kBaseEps),
+                      [&] { return nearestT + TieWindow(nearestT); }, visit);
 
     if (nearest == nullptr)
         return false;
@@ -270,12 +161,12 @@ bool TriangleBvh::FirstHitIsBackface(const Vec3d& origin, const Vec3d& direction
 bool TriangleBvh::OccludedBetween(const Vec3d& origin, const Vec3d& direction, double minT, double maxT) const
 {
     bool occluded = false;
-    VisitAlong(origin, direction, minT, [&] { return maxT; },
-               [&](std::uint32_t, double t)
-               {
-                   occluded = t < maxT;
-                   return !occluded;
-               });
+    VisitTrianglesMet(origin, direction, minT, [&] { return maxT; },
+                      [&](std::uint32_t, double t)
+                      {
+                          occluded = t < maxT;
+                          return !occluded;
+                      });
     return occluded;
 }
 
@@ -287,7 +178,7 @@ bool TriangleBvh::SegmentOccluded(const Vec3d& origin, const Vec3d& target) cons
 bool TriangleBvh::AirSegmentOccluded(const Vec3d& from, const Vec3d& to) const
 {
     constexpr double kPastEnd = 1.0 + 1e-9;
-    return OccludedBetween(from, to - from, MarginInMetres(to - from), kPastEnd);
+    return OccludedBetween(from, to - from, EndpointMarginOf(to - from), kPastEnd);
 }
 
 void TriangleBvh::AppendCrossings(const Vec3d& origin, const Vec3d& target,
@@ -295,20 +186,20 @@ void TriangleBvh::AppendCrossings(const Vec3d& origin, const Vec3d& target,
 {
     const Vec3d direction = target - origin;
     const std::size_t first = crossings.size();
-    const double margin = MarginInMetres(direction);
-    VisitAlong(origin, direction, margin, [&] { return 1.0 - margin; },
-               [&](std::uint32_t triangle, double t)
-               {
-                   if (t < 1.0 - margin)
-                       crossings.push_back({ t, triangle, StrikesBackface(Source[triangle], direction) });
-                   return true;
-               });
+    const double margin = EndpointMarginOf(direction);
+    VisitTrianglesMet(origin, direction, margin, [&] { return 1.0 - margin; },
+                      [&](std::uint32_t triangle, double t)
+                      {
+                          if (t < 1.0 - margin)
+                              crossings.push_back({ t, triangle, StrikesBackface(Source[triangle], direction) });
+                          return true;
+                      });
     std::sort(crossings.begin() + static_cast<std::ptrdiff_t>(first), crossings.end(),
               [](const TriangleBvhCrossing& a, const TriangleBvhCrossing& b)
               { return a.T != b.T ? a.T < b.T : a.Triangle < b.Triangle; });
 
-    // Two solids that overlap can share a stretch of surface, and count twice
-    // there, so only crossings at a shared edge are one.
+    // Two crossings are one only where a surface is split into two triangles: the same way, on an edge of both.
+    // Where two solids share a stretch of surface they stay two.
     std::size_t kept = first;
     for (std::size_t i = first; i < crossings.size(); ++i)
     {
@@ -328,28 +219,11 @@ void TriangleBvh::AppendCrossings(const Vec3d& origin, const Vec3d& target,
 float TriangleBvh::DistanceToNearest(const Vec3d& point, float maxDistance) const
 {
     float nearest = maxDistance;
-    if (Nodes.empty())
-        return nearest;
-    std::array<std::uint32_t, 64> stack{};
-    std::uint32_t depth = 0;
-    stack[depth++] = 0;
-    while (depth > 0)
-    {
-        const Node& node = Nodes[stack[--depth]];
-        if (DistanceToBounds(point, node.Bounds) >= nearest)
-            continue;
-        for (std::uint32_t i = 0; i < node.Count; ++i)
-        {
-            const Triangle3d& triangle = Source[Order[node.Start + i]];
-            nearest = std::min(nearest, Vec3d::Distance(point, NearestPointOnTriangle(point, triangle)));
-        }
-        if (node.Count == 0 && depth + 2 <= stack.size())
-        {
-            const bool nearIsLeft = DistanceToBounds(point, Nodes[node.Left].Bounds)
-                                 <= DistanceToBounds(point, Nodes[node.Right].Bounds);
-            stack[depth++] = nearIsLeft ? node.Right : node.Left;
-            stack[depth++] = nearIsLeft ? node.Left : node.Right;
-        }
-    }
+    Tree.VisitNear(point, [&] { return nearest; },
+                   [&](std::uint32_t triangle)
+                   {
+                       const Vec3d onTriangle = NearestPointOnTriangle(point, Source[triangle]);
+                       nearest = std::min(nearest, Vec3d::Distance(point, onTriangle));
+                   });
     return nearest;
 }
