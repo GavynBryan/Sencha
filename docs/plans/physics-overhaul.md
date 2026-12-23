@@ -833,8 +833,8 @@ Gemini Neon reviewed this design on 2026-12-22.
 Goal: what sticks out of an opening is solid to what moves there. Static geometry on both sides is already solved by
 the local collision set, so this is about moving things only.
 
-**Bodies are done**; how it works is in `docs/physics/rigid-bodies.md`, "Contacts through a link". "Characters and queries"
-is not built. What the building of it found:
+**Both halves are done**; how they work is in `docs/physics/rigid-bodies.md`, "Contacts through a link" and "Images
+through a link". What the building of the bodies found:
 
 - The backend's own contacts (Jolt 5.5.0) rub at each point, not at the middle of them. Two rows at the middle, built as
   written below, leave out what resists two that turn flat on each other (`docs/deferred.md`, "A crate that spins
@@ -842,6 +842,15 @@ is not built. What the building of it found:
 - A point still apart is given no bounce, as written below, and keeps how fast it closed until it touches. Without that a
   full bounce lost over a third of the energy.
 - The backend lets no velocity be read while it sets constraints up, so the rows are worked out before the update.
+
+What the building of the images found:
+
+- The backend tells a listener once a move of each part a character touches, and may itself push a body more than once in
+  a move. So a push through a link moved a 10 kg crate up to 8% less or more than one in a room in half a second.
+- The image holds no velocity. The listener answers with the body's, so it is never a step old.
+- A carry has to be told that what its carrier looks at sticks out of a link (`RaycastHit::SticksOutOf`), or it measures
+  its reach straight across the world. Hit regions and effects do not ask yet (`docs/deferred.md`, "What a hit on the
+  far half of a body does to it").
 
 **Bodies.** A contact through a link is one constraint between the two real bodies, computed through the link's
 mapping, as a joint through a link is to be. There is no proxy, no second body and no split mass. A proxy hands its
@@ -887,7 +896,7 @@ where the far ends of two different links look at each other, and a vehicle's wh
 only characters and queries meet. The solver never sees it and it has no mass, so it is not a stand-in in the sense above.
 
 - There is one for each body that reaches behind its opening, made when it does and gone when it no longer does. It has the
-  body's own shape, not a copy, and moves at the body's mapped velocity, so a character rides it.
+  body's own shape, not a copy, and a character feels it move at the body's mapped velocity, so it rides it.
 - A character meets a body or an image by where its own centre is: a body when its centre is not behind that body's
   opening, an image when it is in front of the far end. So one that stands behind the near wall is not stopped by a half
   that is not there, and nobody meets both halves of one crate at once from one side.

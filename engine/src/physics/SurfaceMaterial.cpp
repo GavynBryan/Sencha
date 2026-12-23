@@ -79,7 +79,7 @@ GameplayTagId SurfaceKindAt(const PhysicsWorldImpl& world, const JPH::Body& body
 {
     if (const GameplayTagId kind = SurfaceAt(body, part).Kind; kind.IsValid())
         return kind;
-    const auto ofBody = world.SurfaceKinds.find(body.GetID().GetIndexAndSequenceNumber());
+    const auto ofBody = world.SurfaceKinds.find(world.Images.RealBody(FromJph(body.GetID())).Value);
     return ofBody != world.SurfaceKinds.end() ? ofBody->second : GameplayTagId{};
 }
 

@@ -17,6 +17,11 @@ uint32_t IdOf(const BodyPairFilter::Exclusion& held)
 }
 } // namespace
 
+bool IsBehindOpening(const Plane& opening, const Vec3d& point)
+{
+    return opening.SignedDistanceTo(point) < -ApertureTolerance::CollisionCut;
+}
+
 bool IsMovingAtAnOpening(const JPH::Body& body1, const JPH::Body& body2)
 {
     const JPH::ObjectLayer layer1 = body1.GetObjectLayer();
@@ -178,18 +183,18 @@ void BodyPairFilters::AddLocalSet(PhysicsBodyId body, const std::optional<Plane>
 
 bool BodyPairFilters::AreApartAt(PhysicsBodyId a, PhysicsBodyId b, const Vec3d& point) const
 {
-    return ReachesThroughItsOpening(a, StaticCollisionOf(b), point)
-        || ReachesThroughItsOpening(b, StaticCollisionOf(a), point);
+    const Plane* const ofA = OpeningItReachesThrough(a, StaticCollisionOf(b));
+    const Plane* const ofB = OpeningItReachesThrough(b, StaticCollisionOf(a));
+    return (ofA != nullptr && IsBehindOpening(*ofA, point)) || (ofB != nullptr && IsBehindOpening(*ofB, point));
 }
 
-bool BodyPairFilters::ReachesThroughItsOpening(PhysicsBodyId body, StaticCollisionSource other,
-                                               const Vec3d& point) const
+const Plane* BodyPairFilters::OpeningItReachesThrough(PhysicsBodyId body, StaticCollisionSource other) const
 {
     const StaticCollisionSource named = StaticCollisionOf(body);
     if (!named.UsesLocalSet || named == other)
-        return false;
+        return nullptr;
     const BodyPairFilter* set = FilterOf(named.LocalSet);
-    return set != nullptr && set->Opening && set->Opening->SignedDistanceTo(point) < -ApertureTolerance::CollisionCut;
+    return set != nullptr && set->Opening ? &*set->Opening : nullptr;
 }
 
 std::vector<PhysicsBodyId> BodyPairFilters::Forget(PhysicsBodyId body)

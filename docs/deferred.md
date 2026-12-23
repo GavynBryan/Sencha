@@ -38,19 +38,17 @@ do the work and delete the entry.
   consumer needs bounded motion-segment observation at the backend movement
   boundary, retaining the same Jolt world and overlap lifecycle.
 
-## Rays that strike the part of a body through an opening
+## What a hit on the far half of a body does to it
 
-- **What:** a body halfway through an aperture has its far half behind the aperture's plane.
-  Moving bodies and characters in the room behind that wall pass through it. Rays, sweeps and
-  overlaps made there strike it, and those made on the far side do not.
-- **Where:** `PhysicsQueries`, through `MetBodyFilter` in
-  `engine/src/physics/StaticCollisionFilter.h`; the rule for bodies is
-  `BodyPairFilters::ReachesThroughItsOpening`.
-- **Impact:** a shot fired behind a thin wall can hit a crate that is halfway through a portal
-  on its other side.
-- **Trigger:** the image of a body on the far side that characters and queries meet
-  (`docs/plans/physics-overhaul.md`, section 6g, "Characters and queries"). The contacts between bodies are built and
-  have no image to strike.
+- **What:** a ray, a sweep or an overlap that strikes the half of a body past a link names the body, with the place
+  and the direction as they are where it was struck. What is done with them takes the body to be there too: a hit
+  region is looked for at the body's own pose and not found, an effect that pushes along `EffectSource::Direction`
+  pushes a body the wrong way when the link turns, and a splash that needs sight looks toward where the body is.
+- **Where:** `ProjectileSystem::Strike` and `ProjectileSystem::Splash` (`engine/src/projectile/ProjectileSystem.cpp`),
+  `HitRegionResolver::Resolve`. `RaycastHit::SticksOutOf` names the end of the link it was struck through, as
+  `CarryReachOf` uses it; sweeps and overlaps do not say it yet.
+- **Impact:** a crate halfway through a portal takes the plain damage of a shot from the far side, and may miss a blast.
+- **Trigger:** the first effect that pushes a dynamic body by its source's direction, or a dynamic body with hit regions.
 
 ## Contacts a link does not make
 

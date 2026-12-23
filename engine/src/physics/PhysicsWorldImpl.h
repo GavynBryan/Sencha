@@ -37,6 +37,7 @@
 #include "DrivenVehicle.h"
 #include "JointBreaker.h"
 #include "LinkContactFinder.h"
+#include "LinkImages.h"
 #include "PhysicsLayers.h"
 #include "PoseDriver.h"
 
@@ -121,7 +122,10 @@ struct PhysicsWorldImpl
     BodyPairFilters PairFilters;
     JointBreaker Breaker;
     PoseDriver Poses;
+    // As they were told for the last step, but for those carried through since.
+    std::vector<BodyInOpening> InOpenings;
     LinkContactFinder LinkContacts;
+    LinkImages Images;
 
     PhysicsWorldImpl()
         : Temp(kPhysicsTempAllocatorBytes)
@@ -129,6 +133,7 @@ struct PhysicsWorldImpl
         , Contacts(*this)
         , PairFilters(System)
         , LinkContacts(*this)
+        , Images(*this)
     {
         InBox.mHits.reserve(kInBoxAtFirst);
     }
@@ -137,6 +142,7 @@ struct PhysicsWorldImpl
     PhysicsConstraintId HoldConstraint(JPH::Constraint& backend, uint32_t priority, HeldConstraint constraint);
     void ReleaseConstraint(uint32_t index);
     void WakePair(PhysicsBodyId a, PhysicsBodyId b);
+    void Wake(std::span<const JPH::BodyID> bodies);
     // By their bounds. Valid until the next box is looked in.
     std::span<const JPH::BodyID> BodiesInBox(const JPH::AABox& box, const JPH::ObjectLayerFilter& layers);
 };
@@ -160,6 +166,12 @@ inline PhysicsBodyId FromJph(JPH::BodyID id) { return PhysicsBodyId{ id.GetIndex
 inline PhysicsBodyId ChassisOf(const DrivenVehicle& vehicle) { return FromJph(vehicle.GetVehicleBody()->GetID()); }
 // The vehicle whose chassis it is, or none.
 [[nodiscard]] const DrivenVehicle* VehicleOn(const PhysicsWorldImpl& impl, PhysicsBodyId body);
+
+// None for one that is not in the world.
+inline JPH::Body* BodyOf(const PhysicsWorldImpl& impl, PhysicsBodyId id)
+{
+    return impl.System.GetBodyLockInterfaceNoLock().TryGetBody(ToJph(id));
+}
 
 // The backend's own word for no limit.
 inline float Bounded(float limit) { return std::clamp(limit, -FLT_MAX, FLT_MAX); }
@@ -189,6 +201,14 @@ inline BodyMotionQuality FromJph(JPH::EMotionQuality quality)
 inline float InverseMass(const JPH::Body& body)
 {
     return body.IsDynamic() ? body.GetMotionProperties()->GetInverseMass() : 0.0f;
+}
+
+// What an impulse along `turn` adds to the body's spin; none for one the solver does not move.
+inline JPH::Vec3 SpinFrom(const JPH::Body& body, JPH::Vec3Arg turn)
+{
+    return body.IsDynamic()
+        ? body.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(body.GetRotation(), turn)
+        : JPH::Vec3::sZero();
 }
 
 // What gravity adds in a step of `dt`; nothing for a body it does not move.

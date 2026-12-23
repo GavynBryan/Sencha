@@ -9,6 +9,7 @@
 #include <math/Quat.h>
 #include <math/Vec.h>
 #include <physics/CollisionShape.h>
+#include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsTypes.h>
 
 class PhysicsWorld;
@@ -33,6 +34,9 @@ struct RaycastHit
     // On a triangle a local collision set carried through its link: Point and
     // Normal are where the set holds it, not where it stands.
     bool Carried = false;
+    // The end of a link that the struck part of a body sticks out of, with the body itself on the other side. Point
+    // and Normal are where it was struck.
+    std::optional<LocalCollisionKey> SticksOutOf{};
     GameplayTagId SurfaceKind{}; // what was struck is made of; none where nothing says
 };
 

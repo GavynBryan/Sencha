@@ -3,6 +3,7 @@
 #include "JoltStartup.h"
 #include "PhysicsLayers.h"
 
+#include "ClosestKeptHit.h"
 #include "HitSource.h"
 #include "PhysicsWorldImpl.h"
 #include "StaticCollisionFilter.h"
@@ -16,54 +17,22 @@
 #include <Jolt/Physics/Body/BodyFilter.h>
 #include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Body/BodyLockInterface.h>
-#include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollidePointResult.h>
 #include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/CollisionDispatch.h>
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 #include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/TransformedShape.h>
 
+#include <physics/LinkPath.h>
 #include <physics/RigidBodyBinding.h> // UnpackEntity
 #include <physics/PhysicsWorld.h>
 
 namespace
 {
-// The closest hit, passing over each triangle whose source the filter ignores.
-template <typename Collector>
-class ClosestKeptHit final : public Collector
-{
-public:
-    using Result = typename Collector::ResultType;
-
-    ClosestKeptHit(const PhysicsWorldImpl& world, std::span<const EntityId> ignored)
-        : World(world)
-        , Ignored(ignored)
-    {
-    }
-
-    void AddHit(const Result& hit) override
-    {
-        const JPH::TransformedShape* shape = this->GetContext();
-        if (shape != nullptr && IgnoresTriangle(World, Ignored, shape->mBodyID, *shape->mShape, hit.mSubShapeID2))
-            return;
-        const float fraction = hit.GetEarlyOutFraction();
-        if (Found && fraction >= Best.GetEarlyOutFraction())
-            return;
-        Best = hit;
-        Found = true;
-        this->UpdateEarlyOutFraction(fraction);
-    }
-
-    bool Found = false;
-    Result Best;
-
-private:
-    const PhysicsWorldImpl& World;
-    std::span<const EntityId> Ignored;
-};
-
 class QueryBodyFilter final : public JPH::BodyFilter
 {
 public:
@@ -94,11 +63,11 @@ StaticCollisionLayerFilter LayersFor(StaticCollisionSource source)
     return StaticCollisionLayerFilter(every, source);
 }
 
-// Whether `ignored` can name a triangle of a body the body filter lets through: only a body
-// given triangle sources has triangles of its own to ignore, so with none a whole body is.
-bool IgnoresPerTriangle(const PhysicsWorldImpl& world, std::span<const EntityId> ignored)
+// Whether only part of a body that the body filter lets through may be there for the query: `ignored` can name
+// triangles of a body given triangle sources, and one that goes through an opening has an image.
+bool MeetsPartsOfBodies(const PhysicsWorldImpl& world, std::span<const EntityId> ignored)
 {
-    return !ignored.empty() && !world.TriangleSources.empty();
+    return (!ignored.empty() && !world.TriangleSources.empty()) || world.Images.Count() > 0;
 }
 
 // The closest hit by the backend's single-hit cast.
@@ -111,18 +80,16 @@ std::optional<JPH::RayCastResult> ClosestRayHit(const PhysicsWorldImpl& impl, co
     return result;
 }
 
-// The closest hit that is not on a triangle `ignored` names. Settings as the single-hit
-// cast has them: convex shapes solid, the backs of triangles struck.
+// The closest hit on what is there for the query. Settings as the single-hit cast has
+// them: convex shapes solid, the backs of triangles struck.
 std::optional<JPH::RayCastResult> ClosestKeptRayHit(const PhysicsWorldImpl& impl, const JPH::RRayCast& ray,
                                                     const JPH::BodyFilter& bodyFilter, StaticCollisionSource source,
                                                     std::span<const EntityId> ignored)
 {
     JPH::RayCastSettings settings;
     settings.SetBackFaceMode(JPH::EBackFaceMode::CollideWithBackFaces);
-    ClosestKeptHit<JPH::CastRayCollector> collector(impl, ignored);
+    ClosestKeptHit<JPH::CastRayCollector, JPH::RRayCast> collector(impl, ray, source, ignored);
     impl.System.GetNarrowPhaseQuery().CastRay(ray, settings, collector, {}, LayersFor(source), bodyFilter);
-    if (!collector.Found)
-        return std::nullopt;
     return collector.Best;
 }
 
@@ -137,7 +104,7 @@ RaycastHit CastRay(const PhysicsWorld& world,
     const PhysicsWorldImpl& impl = world.Internal();
 
     const JPH::RRayCast ray{ ToJphR(origin), ToJph(direction) * maxDistance };
-    const std::optional<JPH::RayCastResult> closest = IgnoresPerTriangle(impl, ignored)
+    const std::optional<JPH::RayCastResult> closest = MeetsPartsOfBodies(impl, ignored)
         ? ClosestKeptRayHit(impl, ray, bodyFilter, source, ignored)
         : ClosestRayHit(impl, ray, bodyFilter, source);
     if (!closest)
@@ -149,6 +116,8 @@ RaycastHit CastRay(const PhysicsWorld& world,
     hit.Distance = result.mFraction * maxDistance;
     const JPH::RVec3 point = ray.GetPointOnRay(result.mFraction);
     hit.Point = FromJphR(point);
+    if (const BodyInOpening* const through = impl.Images.SourceOf(FromJph(result.mBodyID)))
+        hit.SticksOutOf = OtherEnd(through->At);
 
     JPH::BodyLockRead lock(impl.System.GetBodyLockInterface(), result.mBodyID);
     if (lock.Succeeded())
@@ -242,11 +211,11 @@ ShapeSweepHit CastShape(const PhysicsWorld& world,
     const JPH::RShapeCast cast(jShape, JPH::Vec3::sReplicate(1.0f), start, ToJph(direction) * maxDistance);
 
     JPH::ShapeCastSettings settings;
-    ClosestKeptHit<JPH::CastShapeCollector> collector(impl, ignored);
+    ClosestKeptHit<JPH::CastShapeCollector, JPH::RShapeCast> collector(impl, cast, source, ignored);
     query.CastShape(cast, settings, JPH::RVec3::sZero(), collector, {}, LayersFor(source), bodyFilter);
-    if (!collector.Found)
+    if (!collector.Best)
         return ShapeSweepHit{};
-    const JPH::ShapeCastResult& result = collector.Best;
+    const JPH::ShapeCastResult& result = *collector.Best;
 
     ShapeSweepHit hit;
     hit.Hit = true;
@@ -268,6 +237,69 @@ void SortUnique(std::vector<EntityId>& entities)
     entities.erase(std::unique(entities.begin(), entities.end()), entities.end());
 }
 
+struct PlacedShape
+{
+    const JPH::Shape& Shape;
+    JPH::RMat44 CentreOfMass;
+};
+
+// Whether `whole` meets the box around what of `cut` is in front of `opening`.
+bool MeetsBoxAroundFront(const Plane& opening, const PlacedShape& cut, const PlacedShape& whole)
+{
+    const JPH::Quat turn = JPH::Quat::sFromTo(JPH::Vec3::sAxisZ(), ToJph(opening.Normal));
+    const JPH::RMat44 onPlane = JPH::RMat44::sRotationTranslation(turn, ToJphR(opening.Normal * -opening.D));
+    JPH::AABox front = cut.Shape.GetWorldSpaceBounds(
+        (onPlane.InversedRotationTranslation() * cut.CentreOfMass).ToMat44(), JPH::Vec3::sOne());
+    front.mMin.SetZ(std::max(front.mMin.GetZ(), 0.0f));
+    if (front.mMin.GetZ() >= front.mMax.GetZ())
+        return false;
+    const JPH::RMat44 place = onPlane.PreTranslated(front.GetCenter());
+    const JPH::RVec3 base = place.GetTranslation();
+    JPH::BoxShape box(front.GetExtent(), 0.0f);
+    box.SetEmbedded();
+    JPH::AnyHitCollisionCollector<JPH::CollideShapeCollector> met;
+    JPH::CollisionDispatch::sCollideShapeVsShape(&box, &whole.Shape, JPH::Vec3::sOne(), JPH::Vec3::sOne(),
+                                                 place.PostTranslated(-base).ToMat44(),
+                                                 whole.CentreOfMass.PostTranslated(-base).ToMat44(), {}, {},
+                                                 JPH::CollideShapeSettings{}, met);
+    return met.HadHit();
+}
+
+// Of two that overlap somewhere. Each is asked with the box around the other's part, which is nearer the truth than
+// either box alone.
+bool OverlapInFront(const Plane& opening, const PlacedShape& a, const PlacedShape& b)
+{
+    return MeetsBoxAroundFront(opening, a, b) && MeetsBoxAroundFront(opening, b, a);
+}
+
+// Keeps every hit on what is there for the query.
+class AllKeptHits final : public JPH::AllHitCollisionCollector<JPH::CollideShapeCollector>
+{
+public:
+    AllKeptHits(const PhysicsWorldImpl& world, StaticCollisionSource source, const PlacedShape& query)
+        : World(world)
+        , Source(source)
+        , Query(query)
+    {
+    }
+
+    void OnBody(const JPH::Body& body) override { Opening = OpeningThatCuts(World, body, Source); }
+
+    void AddHit(const JPH::CollideShapeResult& hit) override
+    {
+        const JPH::TransformedShape& body = *GetContext();
+        if (!Opening || !IsBehindOpening(*Opening, FromJph(hit.mContactPointOn2))
+            || OverlapInFront(*Opening, Query, { *body.mShape, body.GetCenterOfMassTransform() }))
+            AllHitCollisionCollector::AddHit(hit);
+    }
+
+private:
+    const PhysicsWorldImpl& World;
+    StaticCollisionSource Source;
+    PlacedShape Query;
+    std::optional<Plane> Opening; // of the body being looked at
+};
+
 void CollideShape(const PhysicsWorld& world,
                   const CollisionShape& shape,
                   const Vec3d& position,
@@ -288,7 +320,7 @@ void CollideShape(const PhysicsWorld& world,
 
     const JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(ToJph(rotation), ToJphR(position));
     JPH::CollideShapeSettings settings;
-    JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> collector;
+    AllKeptHits collector(impl, source, { *jShape, transform });
     query.CollideShape(jShape, JPH::Vec3::sReplicate(1.0f), transform, settings, JPH::RVec3::sZero(), collector, {},
                        LayersFor(source), bodyFilter);
 

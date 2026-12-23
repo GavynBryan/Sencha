@@ -16,7 +16,7 @@ const TriangleSource* TriangleSourceOf(const PhysicsWorldImpl& world, JPH::BodyI
 {
     if (world.TriangleSources.empty())
         return nullptr;
-    const auto found = world.TriangleSources.find(body.GetIndexAndSequenceNumber());
+    const auto found = world.TriangleSources.find(world.Images.RealBody(FromJph(body)).Value);
     if (found == world.TriangleSources.end())
         return nullptr;
     JPH::SubShapeID triangle;
