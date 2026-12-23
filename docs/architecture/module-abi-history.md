@@ -3882,7 +3882,8 @@ it struck before. No save, scene, wire or cooked format changes.
 
 **A body that moves into a character strikes it by mass.** The two exchange momentum, where the character was carried
 along at the body's speed before. `CharacterController` gains `Mass` and `PushStrength` (`mass`, `push_strength`), and
-`CharacterMoverConfig` gains `PushStrength`. `CharacterMoveRequest` gains `TimeScale`, and `PhysicsWorld` gains
-`CharacterBlows`, a list of `CharacterBlow` (`physics/PhysicsContacts.h`). A scene that names neither field has the
+`CharacterMoverConfig` gains `PushStrength`. `CharacterMoveRequest` gains `TimeScale`. `CharacterMoverPool::Step` takes a
+`CharacterTime`, which holds the seconds it took before and that scale. `PhysicsWorld` gains `CharacterBlows`, a list of
+`CharacterBlow` (`physics/PhysicsContacts.h`). A scene that names neither field has the
 values the mover used before. The schema fingerprint of `CharacterController` changes, so cooked scenes that hold one
 are cooked again. No save, scene or wire format changes.
