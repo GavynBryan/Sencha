@@ -4,7 +4,7 @@
 // module and input path, and where each walk ended. Every stage is timed in
 // fixed ticks, so a walk ends alike at any frame rate.
 
-#include "FpsWorldRun.h"
+#include "FpsLevelRun.h"
 
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>

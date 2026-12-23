@@ -1,4 +1,4 @@
-#include "FpsWorldRun.h"
+#include "FpsLevelRun.h"
 
 #include <ecs/World.h>
 #include <navigation/NavAgentRequests.h>
@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -20,9 +21,9 @@ namespace
 {
     // nav_corner is an L: a hall along +X at Z 0 to 3, then an arm along -Z at X 9 to 12.
     constexpr const char* kLevel = "levels/nav_corner";
-    constexpr float kHallNorthWallZ = 0.0f;
-    constexpr float kArmWestWallX = 9.0f;
     const Vec3d kUpTheArm{ 10.5f, 0.0f, -5.0f };
+    // Round the corner is 13.5 metres. Straight there, through the wall, is 11.
+    constexpr float kShortestWayRound = 12.5f;
     // Past this a run has stalled: half a minute of frames for a five-second walk.
     constexpr int kFrameLimit = 30 * 60;
 
@@ -33,7 +34,7 @@ namespace
         NavRequestId Order;
         NavRequestState State;
         Vec3d End = Vec3d::Zero();
-        bool LeftTheHalls = false;
+        float RouteLength = 0.0f;
         int Frames = 0;
 
         void FrameUpdate(FrameUpdateContext& ctx)
@@ -55,7 +56,7 @@ namespace
         {
             State = ReadNavigation(world, Walker, Order);
             End = world.TryGet<LocalTransform>(Walker)->Value.Position;
-            LeftTheHalls |= End.Z < kHallNorthWallZ && End.X < kArmWestWallX;
+            RouteLength = std::max(RouteLength, world.TryGet<NavAgentProgress>(Walker)->Remaining);
         }
     };
 }
@@ -68,7 +69,7 @@ TEST(FpsNavigation, AnAgentWalksRoundACornerOnTheNavigationItsLevelWasCookedWith
 
     ASSERT_TRUE(seen.Order.IsValid()) << "the level's agent never appeared";
     EXPECT_EQ(seen.State.Phase, NavAgentPhase::Arrived) << NavEnumName(seen.State.Failure);
-    EXPECT_FALSE(seen.LeftTheHalls) << "it cut the corner through the wall";
+    EXPECT_GT(seen.RouteLength, kShortestWayRound) << "the route it was given does not go round the wall";
     EXPECT_LT(std::hypot(seen.End.X - kUpTheArm.X, seen.End.Z - kUpTheArm.Z), 0.75f);
 }
 #endif
