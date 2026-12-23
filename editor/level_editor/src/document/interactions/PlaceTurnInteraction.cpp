@@ -44,11 +44,11 @@ void PlaceTurnInteraction::OnPointerMove(ToolContext& ctx, EditorViewport& viewp
         return;
     }
     const float step = ctx.Grid.SnapEnabled ? Step : 0.0f;
-    ctx.Placement.Turn(static_cast<float>(GizmoMath::SnapAngle(aim->Yaw, step)), aim->Toward);
+    ctx.Placement.Turn(static_cast<float>(GizmoMath::SnapAngle(aim->Yaw, step)), aim->FacedPoint);
 
     DragReadout& readout = ctx.Overlay.Readout;
     readout.From = pending->Site.Point;
-    readout.To = aim->Toward;
+    readout.To = aim->FacedPoint;
     readout.Text = std::format("{:.0f}°", ToDegrees(pending->Yaw));
     readout.Viewport = viewport.Id;
 }

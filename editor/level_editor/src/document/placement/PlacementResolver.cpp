@@ -9,24 +9,25 @@
 
 namespace
 {
-Vec3d SnappedAcross(const SurfaceHit& surface, const GridSettings& grid)
+Vec3d SnappedToGrid(const SurfaceHit& surface, const GridSettings& grid)
 {
     return GridThrough(GridForAxis(surface.Normal), surface.Point, grid).Snap(surface.Point);
 }
 
-// Snapping across a slope leaves it, so `snapped` goes back to it along the lattice's depth.
-Vec3d LaidOnSurface(const SurfaceHit& surface, Vec3d snapped)
+// Snapping can take a point off a slope. This moves it back, straight along the grid plane's normal.
+Vec3d MovedBackOntoSurface(const SurfaceHit& surface, Vec3d snapped)
 {
-    const GridPlane lattice = GridForAxis(surface.Normal);
-    const Vec3d depth = lattice.AxisU.Cross(lattice.AxisV);
-    return snapped + depth * ((surface.Point - snapped).Dot(surface.Normal) / depth.Dot(surface.Normal));
+    const GridPlane plane = GridForAxis(surface.Normal);
+    const Vec3d planeNormal = plane.AxisU.Cross(plane.AxisV);
+    const float distance = (surface.Point - snapped).Dot(surface.Normal) / planeNormal.Dot(surface.Normal);
+    return snapped + planeNormal * distance;
 }
 
 PlacementSite SiteStandingOn(const SurfaceHit& surface, Vec3d point, PlacementStance stance)
 {
     if (stance == PlacementStance::Upright)
         return UprightSite(point);
-    return SiteOnSurface(LaidOnSurface(surface, point), surface.Normal);
+    return SiteOnSurface(MovedBackOntoSurface(surface, point), surface.Normal);
 }
 
 bool HasRoundCollider(const EditorScene& scene, EntityId entity)
@@ -35,20 +36,20 @@ bool HasRoundCollider(const EditorScene& scene, EntityId entity)
     return collider != nullptr && collider->Shape.Type != CollisionShapeType::Box;
 }
 
-// A round body faces another way beside the point that was hit, so what aligns to it stays at that point.
-bool TakesTheLattice(const EditorScene& scene, EntityId body, PlacementStance stance)
+// A round body's normal holds only at the point that was hit, so what aligns to it must stay there.
+bool SnapsToGrid(const EditorScene& scene, EntityId body, PlacementStance stance)
 {
-    const bool leansWithRoundBody = stance == PlacementStance::OutFromSurface && HasRoundCollider(scene, body);
-    return !IsDynamicBody(scene, body) && !leansWithRoundBody;
+    const bool alignsToRoundBody = stance == PlacementStance::OutFromSurface && HasRoundCollider(scene, body);
+    return !IsDynamicBody(scene, body) && !alignsToRoundBody;
 }
 } // namespace
 
-std::optional<PlacementSite> ResolvePlacementSite(const std::optional<SurfaceHit>& surface,
-                                                  const std::optional<Vec3d>& gridPoint, const GridSettings& grid,
-                                                  PlacementStance stance)
+std::optional<PlacementSite> SiteOnBrushOrGrid(const std::optional<SurfaceHit>& surface,
+                                               const std::optional<Vec3d>& gridPoint, const GridSettings& grid,
+                                               PlacementStance stance)
 {
     if (surface.has_value())
-        return SiteStandingOn(*surface, SnappedAcross(*surface, grid), stance);
+        return SiteStandingOn(*surface, SnappedToGrid(*surface, grid), stance);
     if (gridPoint.has_value())
         return UprightSite(*gridPoint);
     return std::nullopt;
@@ -65,11 +66,11 @@ std::optional<PlacementLanding> PlacementLandingAt(const PickingService& picking
         const SurfaceHit struck{ .Point = body->Point, .Normal = body->Normal, .Entity = body->Entity,
                                  .Distance = body->Distance };
         const Vec3d point =
-            TakesTheLattice(scene, body->Entity, stance) ? SnappedAcross(struck, grid) : struck.Point;
+            SnapsToGrid(scene, body->Entity, stance) ? SnappedToGrid(struck, grid) : struck.Point;
         return PlacementLanding{ .Site = SiteStandingOn(struck, point, stance), .On = body->Entity };
     }
     const std::optional<PlacementSite> site =
-        ResolvePlacementSite(surface, picking.ProjectPointToGrid(viewport, pixel, grid), grid, stance);
+        SiteOnBrushOrGrid(surface, picking.ProjectPointToGrid(viewport, pixel, grid), grid, stance);
     if (!site)
         return std::nullopt;
     return PlacementLanding{ .Site = *site, .On = surface ? surface->Entity : EntityId{} };

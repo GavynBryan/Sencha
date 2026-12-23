@@ -42,15 +42,15 @@ struct PlacementSite
              .Facing = UnitOr(ProjectOntoPlane(toward, up), OrthonormalBasisOf(up).first) };
 }
 
-// A site standing out from a surface. Yaw zero faces world forward along a floor or a ceiling, and
-// up a wall; a slope between the two faces between them, so a curved surface turns it smoothly.
+// A site standing out from a surface. Yaw zero faces world forward along a floor or a ceiling, up a wall, and
+// a blend of the two on a steep slope. docs/editor/placement.md says where the blend cannot be smooth.
 [[nodiscard]] inline PlacementSite SiteOnSurface(Vec3d point, Vec3d normal)
 {
     constexpr float kFloorCosine = 0.70710678f; // a slope of 45 degrees
     constexpr float kWallCosine = 0.5f;         // a slope of 60 degrees
     const float slopeCosine = std::abs(normal.Normalized().Y);
-    const float wallShare = SmoothStep((kFloorCosine - slopeCosine) / (kFloorCosine - kWallCosine));
-    return SiteOnPlane(point, normal, Vec3d::Lerp(Vec3d::Forward(), Vec3d::Up(), wallShare));
+    const float wallBlend = SmoothStep((kFloorCosine - slopeCosine) / (kFloorCosine - kWallCosine));
+    return SiteOnPlane(point, normal, Vec3d::Lerp(Vec3d::Forward(), Vec3d::Up(), wallBlend));
 }
 
 [[nodiscard]] inline PlacementSite UprightSite(Vec3d point)

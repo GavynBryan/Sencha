@@ -11,7 +11,7 @@ views show before the placement is made is exactly what making it writes.
 | Stage | Owner | Where |
 | --- | --- | --- |
 | What is under the pointer | `PickingService` (brush surface, body, grid point) | `viewport/Picking.h` |
-| Where a placement belongs, and on what | `PlacementLandingAt`, `ResolvePlacementSite` | `document/placement/PlacementResolver.h` |
+| Where a placement belongs, and on what | `PlacementLandingAt`, `SiteOnBrushOrGrid` | `document/placement/PlacementResolver.h` |
 | The frame it turns in | `PlacementSite`, `PlacementTransform` | `document/placement/PlacementSite.h` |
 | Aiming a subject where the pointer lands it | `AimPlacementAt` | `document/interactions/PlacementAiming.h` |
 | Facing the pointer | `PlacementTurn::FacingToward` | `document/placement/PlacementTurn.h` |

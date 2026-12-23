@@ -141,7 +141,7 @@ TEST(PlacementTurn, ItFacesWhereThePointerMeetsThePlane)
     {
         const std::optional<PlacementTurn::Aim> aim = PlacementTurn::FacingToward(site, Ray3d(eye, target - eye), 0.5f);
         ASSERT_TRUE(aim.has_value());
-        ExpectNear(aim->Toward, target, "where the ray meets the plane");
+        ExpectNear(aim->FacedPoint, target, "where the ray meets the plane");
         ExpectNear(FacingOf(site, aim->Yaw), (target - site.Point).Normalized(), "faces it");
     }
 }
