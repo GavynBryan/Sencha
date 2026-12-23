@@ -2,12 +2,14 @@
 
 #include <assets/cook/BrushGeometryCook.h>
 #include <assets/static_mesh/MeshGeometry.h>
+#include <core/assets/AssetRef.h>
 #include <core/json/JsonValue.h>
 
 #include <filesystem>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 
 struct DocumentCookContext;
 
@@ -17,6 +19,7 @@ struct RenderMeshArtifact
 {
     std::filesystem::path Staged;
     MeshGeometry          Geometry;
+    std::vector<AssetRef> Materials; // by section slot
     JsonValue::Object     Component;
 };
 

@@ -380,7 +380,7 @@ the material.
    rather than shading math, it belongs in `OpaquePipelineId` and
    `SelectOpaquePipeline` instead, and the pipeline array grows.
 8. If the value must be **uniform per run**, add it to the run-merge equality
-   test in `RenderQueue::SortOpaque` and to `RenderQueueItem`. Forgetting this
+   test in `MergeNeighboursIntoRuns` (`RenderQueue.cpp`) and to `RenderQueueItem`. Forgetting this
    silently renders two different materials with the first one's value.
 
 ---
@@ -547,7 +547,7 @@ A host needs to provide, per frame:
 | Pass input | What to build |
 |---|---|
 | `CameraRenderData` | `CameraRenderDataSystem::Build`, or fill the struct yourself: view, projection, view-projection, position, frustum |
-| `RenderQueue` | append `RenderQueueItem` values, then `SortOpaque()` |
+| `RenderQueue` | `Add` a `RenderQueueItem` per section, its material set with `DrawWith`, then `Sort()` |
 | `RenderLightSet` | pack lights, or leave `Count = 0` for an unlit view |
 | `LightBindings` | `Setup`, plus `CreateAtlas` / `CreateCubePool` if the host wants shadows |
 | `ShadowCasterSet` and `ShadowResidency` | only if the host renders shadow views |

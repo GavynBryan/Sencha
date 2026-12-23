@@ -23,10 +23,9 @@
 // Returns an invalid handle for an empty set or a section index past the mesh.
 //=============================================================================
 // The slot a section draws from, by the same fallback; zero for an empty set.
-[[nodiscard]] inline std::uint32_t ResolveSectionSlot(const GpuStaticMesh& mesh, std::uint32_t sectionIndex,
-                                                     std::size_t slotCount)
+[[nodiscard]] inline std::uint32_t ResolveSectionSlot(const StaticMeshSection& section, std::size_t slotCount)
 {
-    const std::uint32_t slot = mesh.Sections[sectionIndex].MaterialSlot;
+    const std::uint32_t slot = section.MaterialSlot;
     return slotCount == 0 || slot < slotCount ? slot : static_cast<std::uint32_t>(slotCount - 1);
 }
 
@@ -38,5 +37,5 @@
     if (slotMaterials.empty() || sectionIndex >= mesh.Sections.size())
         return MaterialHandle{};
 
-    return slotMaterials[ResolveSectionSlot(mesh, sectionIndex, slotMaterials.size())];
+    return slotMaterials[ResolveSectionSlot(mesh.Sections[sectionIndex], slotMaterials.size())];
 }

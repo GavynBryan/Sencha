@@ -2516,15 +2516,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Decals left by particle contacts
 
-- **What:** a particle contact leaves no mark. Sencha has no decal renderer
-  yet (`docs/plans/decals.md`), and particles must not grow one of their own. No
+- **What:** a particle contact leaves no mark. Decal materials draw
+  (`docs/renderer/decals.md`), but nothing makes a mark while the game runs yet
+  (`docs/plans/decals.md`), and particles must not grow a way of their own. No
   contact record is kept for a future consumer either: nothing would read it.
 - **Where:** the contact is known in `EmitterStep::Sweep`
   (`engine/src/particles/ParticleStateStep.cpp`), beside the contact effect
   request, with its point, normal and the particle's seed.
-- **Consumer:** a blood, scorch or wet mark where a spray lands, once a decal
-  system exists.
-- **Trigger:** the engine's first decal consumer and its renderer landing. The
+- **Consumer:** a blood, scorch or wet mark where a spray lands, once marks
+  exist.
+- **Trigger:** marks landing. The
   particle side is then an authored `contact_decal` per emitter (as
   `contact_effect` is), turned into a bounded per-frame request on whatever queue
   that decal system reads, with the same per-update limit and refusal counting
@@ -2806,6 +2807,30 @@ described in `docs/navigation/runtime.md`, "Agents".
   views (`docs/plans/evidence/spatial-portals/nested-view-cost/`). Sharing the plan also has to
   settle its order: particles plan at presentation update, before extraction.
 
+## Decals that change only shine or bumps
+
+- **What:** a decal covers its surface's colour, roughness and bumps together, by
+  one alpha. It cannot make a patch of wall wet or polished, or dent it, and
+  leave the colour under it alone.
+- **Where:** the decal pipelines of `MeshForwardPass`, which light the decal's own
+  material and blend the lit result over the surface.
+- **Consumer:** a wet or polished patch, a dent that keeps the wall's paint.
+- **Trigger:** the first of those wanted on a surface whose colour the decal
+  cannot carry itself. The surface's shader must then read the decal before it
+  is lit, which costs every surface that can take one.
+
+## Decals projected onto the scene's depth
+
+- **What:** a decal is geometry cut from the surface it lies on, so one that moves
+  every frame is cut again every frame. Nothing paints a box's picture onto
+  whatever the depth buffer holds.
+- **Where:** `ClipToDecalBox` (`render/DecalClip.h`) and
+  `MeshForwardPass::DrawOpaqueThenDecals`. A projected one would be drawn from
+  `OverSceneDepth`, where a pass may read the scene's depth.
+- **Consumer:** markers that keep moving.
+- **Trigger:** a game that needs a glowing ring or a danger zone sliding over
+  uneven or detailed ground.
+
 ## Editor viewports on the scene view content
 
 - **What:** a linked view records the runtime's scene content features through
@@ -2815,8 +2840,9 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `editor/level_editor/src/render/EditorRenderFeature.cpp`,
   `render/SceneViewContent.h`.
 - **Consumer:** the editor drawing linked views ("Linked views in Kyusu
-  viewports" above), or any change that must reach both the game's views and
-  the editor's.
+  viewports" above), or a new pass that both the game's views and the editor's
+  must draw. A change inside a pass both already call, as
+  `MeshForwardPass::DrawOpaqueThenDecals` is, reaches both without this.
 - **Trigger:** either of those. Move the viewport's scene half onto content
   objects recording a `RenderViewFrame`, keeping editor chrome its own.
 

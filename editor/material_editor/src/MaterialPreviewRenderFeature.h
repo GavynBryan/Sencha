@@ -7,6 +7,7 @@
 
 #include "render/StagePicture.h"
 
+#include <core/assets/AssetLease.h>
 #include <graphics/vulkan/Renderer.h>
 #include <render/pass/MeshForwardPass.h>
 #include <render/RenderLight.h>
@@ -53,6 +54,7 @@ public:
 
 private:
     void DrawMaterial(const FrameContext& rendering, VkExtent2D extent);
+    void QueueMaterial();
 
     RuntimeAssets& Assets;
     StagePicture Picture;
@@ -70,6 +72,8 @@ private:
     std::array<StaticMeshHandle, static_cast<std::size_t>(PreviewPrimitive::Count)> Meshes{};
     PreviewPrimitive Active = PreviewPrimitive::Sphere;
     MaterialHandle Material{};
+    MaterialHandle PlainSurface{};
+    AssetLease PlainSurfaceLease;
 
     // A material sphere at the origin, turned over by the author. The zoom and
     // depth range are the sphere's, not a framed subject's.

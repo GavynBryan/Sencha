@@ -3744,13 +3744,35 @@ them all, and `Entries` is keyed by `CookedEntryKey`. No save or wire format cha
 
 ## v194
 
+**A material can be a decal.** `MaterialAlphaMode` gains `Decal` and `ShaderPassId` gains `ForwardDecal`; `CastsShadow` in
+`render/Material.h` answers for both a material's flag and its mode. `StaticMeshComponent` gains `DecalOrder` and grows.
+`RenderQueueItem` gains `DecalOrder` and `DrawWith`, which sets its material, pass and pipeline together. `RenderQueue::Add`
+takes the place of `AddOpaque` and `AddTransparent` and puts an item in its list by its pass, and `Sort` takes the place of
+`SortOpaque`; the queue gains `Decals` and `ClearDecals`, and `SortedOpaque` and `SortedDecals` take the place of
+`OpaqueOrder` and `OpaqueRuns`: each answers a `SortedMeshLayer`, a layer's `MeshLayer`, items, order and runs together.
+`MeshForwardPass::DrawOpaqueThenDecals` takes a view's queues in place of `DrawOpaque`, which took one, and `Draw` takes
+several too. `kTransparentPipelineCount` and `TransparentPipelineIndex` are
+`kOverOpaquePipelineCount` and `OverOpaquePipelineIndex`. `OverlayDepthBias` is in
+`graphics/vulkan/DepthState.h`, `DrawsDecals` in `render/RenderLight.h`. `ScratchTag::DecalInstanceData`,
+`RenderFrameHealth::DecalsDropped` and `RenderStats::DecalsDropped` are new, and the render capture's schema is 18.
+`render/ViewScratchNeeds.h` is new and holds `ScratchNeedsOf`, which was in `LinkedViewRenderFeature.h`, `BlendedScratchNeed`
+and `DecalsThatFit`; `MeshLayerPipelineState`, `MaterialComposite` and `CompositeOf` are new in
+`render/pass/MeshForwardPass.h`. The shader constant `MATERIAL_BLEND`, a bool, is `MATERIAL_COMPOSITE`, an int with a
+value for each way a colour meets what is under it. A material shader that writes through `MeshOutput` must be compiled
+again: its glow is scaled by alpha when its material is a decal.
+A `.smat` may say `"alpha_mode": "decal"`, which an older engine refuses to load, and a scene's `StaticMesh` may carry
+`decal_order`, 0 when it is not there. No save, wire or cooked mesh format changes.
+
+## v195
+
 **Attributes have limits and thresholds, and settle once a tick.** `AttributeRegistry` gains `AttributeBounds`,
-`SetBounds`, `Bounds`, `BoundOrder`, `BoundsAnother`, `SetThresholds`, `Thresholds` and `WatchesThresholds`, and `AttributeDef` gains
-`Bounds` and `Thresholds`. `AttributeDeclaration` gains `MinAttribute`, `MaxAttribute` and `Thresholds`, read from the
-optional `min_attribute`, `max_attribute` and `thresholds` (type version unchanged), and `DeclareAttributeLimits` is the
-second pass after `DeclareAttributes`. `ClampAttributeSet` is new in `attributes/AttributeResolve.h`, and the clamps
-now hold Base as well as Current within range and bounds. New: `effects/AttributeSettle.h` (`AttributeCrossing`,
-`SettleAttributes`, `RetryAttributeCrossing`), `logic/AttributeCrossed.h` (the engine event `attribute.crossed`) and
-`RefusedNanAttributeWrites` in `effects/EffectSystem.h`. `AttributeResolveSystem` and `EffectLifetimeSystem` run on the
-authority only, and `EffectRestoreSystem` (`effects/EffectRestoreSystem.h`) now puts a loaded entity's kept effects back,
-before the resolve, in place of `EffectLifetimeSystem`. No save, wire, scene or cooked format changes; the net protocol stays 20.
+`SetBounds`, `Bounds`, `BoundOrder`, `BoundsAnother`, `SetThresholds`, `Thresholds` and `WatchesThresholds`, and
+`AttributeDef` gains `Bounds` and `Thresholds`. `AttributeDeclaration` gains `MinAttribute`, `MaxAttribute` and
+`Thresholds`, read from the optional `min_attribute`, `max_attribute` and `thresholds` (type version unchanged), and
+`DeclareAttributeLimits` is the second pass after `DeclareAttributes`. `ClampAttributeSet` is new in
+`attributes/AttributeResolve.h`, and the clamps now hold Base as well as Current within range and bounds. New:
+`effects/AttributeSettle.h` (`AttributeCrossing`, `SettleAttributes`, `RetryAttributeCrossing`),
+`logic/AttributeCrossed.h` (the engine event `attribute.crossed`) and `RefusedNanAttributeWrites` in
+`effects/EffectSystem.h`. `AttributeResolveSystem` and `EffectLifetimeSystem` run on the authority only, and
+`EffectRestoreSystem` (`effects/EffectRestoreSystem.h`) now puts a loaded entity's kept effects back, before the
+resolve, in place of `EffectLifetimeSystem`. No save, wire, scene or cooked format changes; the net protocol stays 20.

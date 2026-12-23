@@ -38,7 +38,7 @@
 28	editor/animation_editor/src/authoring/AnimationScenario.cpp	Reader::Action
 19	editor/animation_editor/src/authoring/AnimationScenario.cpp	WriteAnimationScenario
 20	editor/animation_editor/src/authoring/AnimationTraceImport.cpp	ReadAnimationTrace
-17	editor/animation_editor/src/authoring/AnimationViewportExtraction.cpp	AnimationViewportExtraction::Extract
+16	editor/animation_editor/src/authoring/AnimationViewportExtraction.cpp	AnimationViewportExtraction::Extract
 18	editor/animation_editor/src/authoring/AnimationViewportExtraction.cpp	AnimationViewportExtraction::Palette
 38	editor/common/src/actions/ContextMenuModel.cpp	ContextMenuModel::Build
 19	editor/common/src/data/DataDocument.cpp	CreateDefaultDataValue

@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <numeric>
+#include <tuple>
 
 uint64_t BuildOpaqueSortKey(const RenderQueueItem& item)
 {
@@ -34,17 +36,33 @@ void RenderQueue::Reset()
     TransparentItems.clear();
     OpaqueOrderIndices.clear();
     OpaqueRunList.clear();
+    ClearDecals();
     Cuts.clear();
     ItemsDrawnInPart = false;
     LinksActiveThisFrame = false;
 }
 
-void RenderQueue::AddTransparent(const RenderQueueItem& item)
+void RenderQueue::ClearDecals()
 {
-    // No sort key: the opaque key exists to group state, and grouping is
-    // exactly what a blended draw must never do at the cost of order.
-    TransparentItems.push_back(item);
+    DecalItems.clear();
+    DecalOrderIndices.clear();
+    DecalRunList.clear();
+}
+
+void RenderQueue::Add(const RenderQueueItem& item)
+{
     ItemsDrawnInPart = ItemsDrawnInPart || item.IsDrawnInPart();
+    switch (item.Pass)
+    {
+        case ShaderPassId::ForwardOpaque:
+            OpaqueItems.push_back(item);
+            OpaqueItems.back().SortKey = BuildOpaqueSortKey(OpaqueItems.back());
+            break;
+        // No sort key for either: the opaque key exists to group state, and grouping is
+        // exactly what a draw over others must never do at the cost of order.
+        case ShaderPassId::ForwardTransparent: TransparentItems.push_back(item); break;
+        case ShaderPassId::ForwardDecal: DecalItems.push_back(item); break;
+    }
 }
 
 void BuildTransparentOrder(std::span<const RenderQueueItem> items,
@@ -54,13 +72,6 @@ void BuildTransparentOrder(std::span<const RenderQueueItem> items,
 {
     BuildBackToFrontOrder(static_cast<uint32_t>(items.size()), viewPosition,
                           [items](uint32_t index) { return items[index].WorldBounds.Center(); }, order, keys);
-}
-
-void RenderQueue::AddOpaque(const RenderQueueItem& item)
-{
-    OpaqueItems.push_back(item);
-    OpaqueItems.back().SortKey = BuildOpaqueSortKey(OpaqueItems.back());
-    ItemsDrawnInPart = ItemsDrawnInPart || item.IsDrawnInPart();
 }
 
 namespace
@@ -86,8 +97,9 @@ bool RenderQueue::CutAtOpening(const ApertureFrame& opening)
             && BoxTouchesAperture(opening, item.WorldBounds, nearEnoughToPlane, -farEnoughInsideRim);
     };
     CollectIndicesOfTouchedItems(OpaqueItems, touches, TouchedOpaque);
+    CollectIndicesOfTouchedItems(DecalItems, touches, TouchedDecals);
     CollectIndicesOfTouchedItems(TransparentItems, touches, TouchedTransparent);
-    if (TouchedOpaque.empty() && TouchedTransparent.empty())
+    if (TouchedOpaque.empty() && TouchedDecals.empty() && TouchedTransparent.empty())
         return true;
     if (Cuts.size() >= kMaxOpeningCuts)
         return false;
@@ -101,6 +113,8 @@ bool RenderQueue::CutAtOpening(const ApertureFrame& opening)
         item.OpeningCutMask |= bit;
         item.SortKey = BuildOpaqueSortKey(item);
     }
+    for (const uint32_t index : TouchedDecals)
+        DecalItems[index].OpeningCutMask |= bit;
     for (const uint32_t index : TouchedTransparent)
         TransparentItems[index].OpeningCutMask |= bit;
     return true;
@@ -123,7 +137,38 @@ bool DrawTogether(const RenderQueueItem& a, const RenderQueueItem& b)
         && a.LightmapTextureIndex == b.LightmapTextureIndex
         && a.AoTextureIndex == b.AoTextureIndex;
 }
+
+void MergeNeighboursIntoRuns(const std::vector<RenderQueueItem>& items, const std::vector<uint32_t>& order,
+                             std::vector<RenderQueueRun>& runs)
+{
+    runs.clear();
+    for (uint32_t i = 0; i < order.size(); ++i)
+    {
+        if (!runs.empty() && DrawTogether(items[order[i]], items[order[runs.back().First]]))
+            ++runs.back().Count;
+        else
+            runs.push_back(RenderQueueRun{ .First = i, .Count = 1 });
+    }
+}
 } // namespace
+
+void RenderQueue::Sort()
+{
+    SortOpaque();
+    SortDecals();
+}
+
+void RenderQueue::SortDecals()
+{
+    DecalOrderIndices.resize(DecalItems.size());
+    std::iota(DecalOrderIndices.begin(), DecalOrderIndices.end(), 0u);
+    const auto placement = [this](uint32_t index) {
+        const RenderQueueItem& item = DecalItems[index];
+        return std::tuple(item.DecalOrder, SlotIndex(item.Mesh), SlotIndex(item.SkinnedMesh), item.SectionIndex, index);
+    };
+    std::ranges::sort(DecalOrderIndices, {}, placement);
+    MergeNeighboursIntoRuns(DecalItems, DecalOrderIndices, DecalRunList);
+}
 
 void RenderQueue::SortOpaque()
 {
@@ -140,20 +185,5 @@ void RenderQueue::SortOpaque()
     for (size_t i = 0; i < order.size(); ++i)
         OpaqueOrderIndices[i] = order[i].second;
 
-    OpaqueRunList.clear();
-    for (uint32_t i = 0; i < OpaqueOrderIndices.size(); ++i)
-    {
-        const RenderQueueItem& item = OpaqueItems[OpaqueOrderIndices[i]];
-        if (!OpaqueRunList.empty())
-        {
-            const RenderQueueItem& head =
-                OpaqueItems[OpaqueOrderIndices[OpaqueRunList.back().First]];
-            if (DrawTogether(item, head))
-            {
-                ++OpaqueRunList.back().Count;
-                continue;
-            }
-        }
-        OpaqueRunList.push_back(RenderQueueRun{ .First = i, .Count = 1 });
-    }
+    MergeNeighboursIntoRuns(OpaqueItems, OpaqueOrderIndices, OpaqueRunList);
 }
