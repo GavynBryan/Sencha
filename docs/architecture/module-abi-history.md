@@ -3872,3 +3872,14 @@ are `AssetRef`s where they were path strings, and both types lose `operator==`. 
 is `PartitionProbeResidency`, and `ProbeVolumeSet::AddVolumes` returns nothing: a volume that finds no slot waits. The cooked
 manifest `.cooked/worlds/<name>.sworld.json` is no longer written or read, so every world is cooked again. Authored
 `.sworld` files, saves and the wire do not change.
+
+## v204
+
+**Enemy content that does not fit is reported by name.** `DescribeSelectionTrace` takes the table, so it can name what it
+describes, and `SelectionConsideration` gains `Reads`. `DecisionRecord` leaves `logic/decision/DecisionAgentSystem.h`;
+`DecisionAgents::Describe` is how a game reads it. An option whose ability its agent is not granted is ruled out before
+`OptionChosen`, so a game cannot grant it there. An option whose start is refused is ruled out for a while, and has
+`OptionEnded` called only if it had run. New: `AbilityRequestRefusals` (a World resource, `abilities/AbilityRequestRefusals.h`),
+`IsAbilityGranted`, `JoinText` (`core/text/JoinText.h`), and `CandidateEvaluator::Fits` is public. A data file that does not
+load is always named in its error. No save, wire or cooked
+format changes.
