@@ -18,6 +18,12 @@ namespace
             && std::abs(local.Z) <= box.Size.Z * 0.5f;
     }
 
+    // Decals hung from two different meshes lie on one each, so never on each other.
+    bool MayShareASurface(const DecalPlacement& a, const DecalPlacement& b)
+    {
+        return !a.OnlyOnMesh.IsValid() || !b.OnlyOnMesh.IsValid() || a.OnlyOnMesh == b.OnlyOnMesh;
+    }
+
     Vec3d FacingOf(const DecalBox& box)
     {
         return box.Rotation.RotateVector(Vec3d(0, 0, 1));
@@ -55,7 +61,7 @@ std::vector<CrowdedDecal> CrowdedDecalsOf(std::span<const DecalPlacement> decals
         std::vector<const DecalBox*> under;
         byPlace.VisitMeeting(items[i].Bounds, [&](std::uint32_t j) {
             const DecalPlacement& other = decals[j];
-            if (std::pair(other.Order, j) < std::pair(over.Order, i)
+            if (std::pair(other.Order, j) < std::pair(over.Order, i) && MayShareASurface(over, other)
                 && FacingOf(other.Box).Dot(FacingOf(over.Box)) > 0.0f)
                 under.push_back(&other.Box);
         });

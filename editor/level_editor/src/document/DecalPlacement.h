@@ -9,6 +9,7 @@
 #include <vector>
 
 class EditorDocument;
+class MaterialCache;
 
 // A visible decal of a level, for the cook and the solid view alike: docs/renderer/decals.md, "Placed decals".
 struct DecalPlacement
@@ -40,6 +41,9 @@ enum class DecalFault : std::uint8_t
 
 // `material` is the alpha mode of the decal's material, empty when that cannot be read.
 [[nodiscard]] DecalFault FaultOf(const DecalPlacement& decal, std::optional<MaterialAlphaMode> material);
+
+// FaultOf by the material as `materials` has it loaded, which is how a view judges a decal.
+[[nodiscard]] DecalFault FaultInView(const DecalPlacement& decal, const MaterialCache& materials);
 
 // Whether physics moves the entity or anything it hangs from.
 [[nodiscard]] bool IsMovedByPhysics(const EditorDocument& document, EntityId entity);

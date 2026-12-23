@@ -7,9 +7,13 @@
 #include <format>
 #include <utility>
 
-std::vector<Problem> DecalCrowdingProblems::Problems(const EditorDocument& document, const DocumentRef& ref)
+std::vector<Problem> DecalCrowdingProblems::Problems(const EditorDocument& document, const DocumentRef& ref,
+                                                    const MaterialCache& materials)
 {
     std::vector<DecalPlacement> decals = VisibleDecalsOf(document);
+    std::erase_if(decals, [&](const DecalPlacement& decal) {
+        return FaultInView(decal, materials) != DecalFault::None;
+    });
     if (decals != Checked)
     {
         Checked = std::move(decals);

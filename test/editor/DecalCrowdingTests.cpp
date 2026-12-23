@@ -6,6 +6,8 @@
 #include "document/DecalCrowding.h"
 #include "workspace/DecalCrowdingProblems.h"
 
+#include <render/MaterialCache.h>
+
 #include <gtest/gtest.h>
 
 #include <numbers>
@@ -63,25 +65,63 @@ TEST(DecalCrowding, ThoseOnTheOtherSideOfAThinWallDoNotCount)
     EXPECT_TRUE(CrowdedAmong(decals).empty());
 }
 
+TEST(DecalCrowding, ThoseHungFromTwoMeshesDoNotCount)
+{
+    std::vector<DecalPlacement> decals;
+    for (std::uint32_t i = 0; i < 2 * (kMostDecalsUnderOne + 1); ++i)
+    {
+        decals.push_back(At(i, {}));
+        decals.back().OnlyOnMesh = { 100 + i % 2, 1 };
+    }
+    EXPECT_TRUE(CrowdedAmong(decals).empty());
+    decals.push_back(At(20, {}));
+    EXPECT_EQ(CrowdedAmong(decals), std::vector<EntityIndex>{ 20 }) << "one hung from neither lies over all of them";
+}
+
 class DecalCrowdingProblemsTest : public WorkspaceTest
 {
+protected:
+    MaterialHandle Registered(MaterialAlphaMode alphaMode, const char* name)
+    {
+        ::Material material;
+        material.AlphaMode = alphaMode;
+        return Materials.Register(name, material);
+    }
+
+    EntityId Stain(MaterialHandle material)
+    {
+        const EntityId stain = Scene().CreateEntity(Transform3f::Identity(), "Stain");
+        Scene().GetRegistry().Components.AddComponent(stain, Decal{ .Material = material });
+        Scene().RefreshDerivedTransforms();
+        return stain;
+    }
+
+    MaterialCache Materials;
 };
 
 TEST_F(DecalCrowdingProblemsTest, TheProblemListNamesItUntilThePileIsThinner)
 {
     std::vector<EntityId> pile;
+    const MaterialHandle stain = Registered(MaterialAlphaMode::Decal, "stain");
     for (std::size_t i = 0; i < kMostDecalsUnderOne + 2; ++i)
-    {
-        pile.push_back(Scene().CreateEntity(Transform3f::Identity(), "Stain"));
-        Scene().GetRegistry().Components.AddComponent(pile.back(), Decal{});
-    }
-    Scene().RefreshDerivedTransforms();
+        pile.push_back(Stain(stain));
     DecalCrowdingProblems check;
-    const std::vector<Problem> problems = check.Problems(Workspace.ActiveDocument(), {});
+    const std::vector<Problem> problems = check.Problems(Workspace.ActiveDocument(), {}, Materials);
     ASSERT_EQ(problems.size(), 1u);
     EXPECT_EQ(problems[0].Severity, ProblemSeverity::Warning);
     EXPECT_NE(problems[0].Message.find("lies over 4 other decals"), std::string::npos) << problems[0].Message;
     EXPECT_FALSE(problems[0].Location.empty());
     Scene().SetEntityVisible(pile[0], false);
-    EXPECT_TRUE(check.Problems(Workspace.ActiveDocument(), {}).empty());
+    EXPECT_TRUE(check.Problems(Workspace.ActiveDocument(), {}, Materials).empty());
+}
+
+TEST_F(DecalCrowdingProblemsTest, ADecalThatIsNotDrawnIsNoPartOfAPile)
+{
+    const MaterialHandle stain = Registered(MaterialAlphaMode::Decal, "stain");
+    for (std::size_t i = 0; i < kMostDecalsUnderOne + 1; ++i)
+        (void)Stain(stain);
+    (void)Stain({});
+    (void)Stain(Registered(MaterialAlphaMode::Opaque, "plain"));
+    DecalCrowdingProblems check;
+    EXPECT_TRUE(check.Problems(Workspace.ActiveDocument(), {}, Materials).empty());
 }

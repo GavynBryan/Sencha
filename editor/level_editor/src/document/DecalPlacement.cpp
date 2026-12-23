@@ -6,6 +6,7 @@
 
 #include <physics/components/CharacterController.h>
 #include <physics/components/RigidBody.h>
+#include <render/MaterialCache.h>
 #include <render/StaticMeshComponent.h>
 #include <world/registry/Registry.h>
 
@@ -49,6 +50,12 @@ DecalFault FaultOf(const DecalPlacement& decal, std::optional<MaterialAlphaMode>
     if (decal.MovedByPhysics && !decal.OnlyOnMesh.IsValid())
         return DecalFault::MovesWithoutAMesh;
     return DecalFault::None;
+}
+
+DecalFault FaultInView(const DecalPlacement& decal, const MaterialCache& materials)
+{
+    const Material* material = materials.Get(decal.Material);
+    return FaultOf(decal, material != nullptr ? std::optional(material->AlphaMode) : std::nullopt);
 }
 
 bool IsMovedByPhysics(const EditorDocument& document, EntityId entity)
