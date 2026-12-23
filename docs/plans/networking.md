@@ -641,6 +641,11 @@ no migration; this list is what each version changed.
 | 12 | The list grammar: `AbilityGrants` and `EquipmentState` cross as replicated lists, then `GameplayTagContainer` and `AttributeSet`. |
 | 13 | A command record names the relocation serial its aim is framed in (section 7.5). |
 | 14 | An entity record names its zone while a peer may hold it elsewhere; a zone grant carries the zone's account (its absent authored ids and the members another zone authored), and an account verb sends members that arrive later (`docs/zone/membership.md`, "Client sync"). An acknowledgement sent with no input is credited. |
+| 15 | `RelocationTurns` holds rotations, not yaws, and a command's aim is framed at any tilt. |
+| 16 | `RelocationTurns` also holds what turned the aim. |
+| 17 | `LinkCrossing` tells the owner whether it fell through (`FellThrough`). |
+| 18 | The sounds, shakes and effects the authority's content starts are relayed (`CosmeticVerb`). |
+| 19 | A relocation serial carries the turn its crossing leaned the body by (`RelocationSerial::LeanTurn`, section 7.5). |
 
 ---
 
@@ -938,17 +943,23 @@ Cadence is `net.snapshot_interval` (default 2: 30 Hz snapshots on a 60 Hz sim),
 paced by difference rather than remainder — a host running below its tick rate
 advances the tick index by several per frame and would never land on a stride.
 
-**Measured**, against the real 1173-byte datagram:
+**Measured**, against the real 1173-byte datagram. The first two columns are an entity that sends its pose
+alone, before this work and after it. The last is one drawn between ticks, as every character is, which also sends
+its relocation serial and, from protocol 19, the turn beside it. The last two were measured again at protocol 19
+and are held by `ReplicationBudget.WhatAnEntityCostsAndHowManyADatagramSeedsAreAsWrittenDown`:
 
-| | before | after |
-|---|---|---|
-| full state per entity | ~50 B | 24 B |
-| entities seeded per datagram | 22 | 47 |
-| a moving entity | ~22 B | 12.5 B |
-| a still world | 10 B/entity/peer/snapshot | 23 B total |
-| joining peer past ~19 entities | never seeded | ceil(n/47) publishes |
+| | before | a pose alone | drawn between ticks |
+|---|---|---|---|
+| full state per entity | ~50 B | 24.4 B | 35.6 B |
+| entities seeded per datagram | 22 | 47 | 32 |
+| a moving entity | ~22 B | 12.4 B | 12.4 B |
+| a still world | 10 B/entity/peer/snapshot | 23 B total | 23 B total |
+| joining peer past ~19 entities | never seeded | ceil(n/47) datagrams | ceil(n/32) datagrams |
 
-At the 16-peer envelope with 96 entities all moving every tick and no peer
+The turn is 6 of the 35.6 bytes. Without it a datagram would seed 38. Every other component an entity replicates
+comes on top.
+
+At the 16-peer envelope with 96 entities of a pose alone all moving every tick and no peer
 acknowledging anything (so every entity rides as full state — see the open
 question below), the authority spends 543 KiB/s outbound in total, 34 KiB/s per
 peer, with the worst-waiting entity two snapshots behind.
@@ -1388,6 +1399,8 @@ presented, not the newest one received. The interpolation system writes it on
 the tick the presented pose jumps, and snaps the entity's transform history on
 the same tick, so a mirror's drawn pose and its serial change together. The
 desync probe folds the authority's serial, as it folds the authority's pose.
+The serial carries the turn a tilted link's crossing leaned the body by, and a mirror starts to turn
+upright from it on the frame that serial is drawn (`docs/gameplay/relocation.md`, "Righting a mirrored body").
 
 The interpolation owns a mirror's authoritative serial in every case. A track
 that starts without one takes the world's value: a pawn that stops being

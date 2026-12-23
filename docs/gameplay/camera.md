@@ -262,8 +262,9 @@ camera logged once when a run of such frames starts and once when it ends
   with the last it followed. A crossing recorded in
   `FrameRelocations` is read from its record, and counted from the moment in the tick it
   happened, so the curve is the same at any frame rate. One a client had not predicted has
-  no record: the turn comes from the owner's `RelocationTurns` (`TurnAt`) and the count starts
-  when the rig is drawn at its new pose, which `PresentationSampleOf` reports by its serial.
+  no record: the turn comes from the owner's `RelocationTurns` (`TurnAt`), and the count starts
+  when the rig is drawn at its new pose, which `PresentationSampleOf` reports by its serial. For a rig another
+  machine moves both come from the frame's `MirroredCrossing`, counted from the tick that first draws it past.
   Of several crossings in one frame, each starts from the rotation the one before left the rig at.
   A crossing told of does not say what that was: an upright link turned the rig as it turned the
   world, and a tilted one makes up the rest of the way to where the rig is found next.
@@ -311,7 +312,8 @@ cost is a few pose reads and component lookups for the active camera, and for an
 A camera system that writes its own pitch from a `LookOrientation` should hold it while
 `IsDrawnBeforeTiltingCrossing` (`world/transform/PresentationPose.h`) is true: the crossing
 turns the look on the tick, and the body is drawn on the near side until the moment in that
-tick it crossed. The first-person templates do, at the cost of a lookup a frame. A game
+tick it crossed. After a correction that made the crossing it is true until the next tick's capture.
+The first-person templates do, at the cost of a lookup a frame. A game
 camera that leaves the hold out has its pitch pop for a frame or two around the crossing,
 and nothing worse: the lean is taken off wherever the camera is placed once the body is
 drawn past.
@@ -322,8 +324,8 @@ leans once, by its own lean. The eye comes upright in a straight line and the dr
 so half way through a quarter turn the eye is about 0.2 m inside the head. A first-person camera
 leaves out its own body, so only its shadow and what is seen of it through a link could show that.
 
-The body of a character another machine moves is not righted here (`docs/deferred.md`, "Righting a
-mirrored body").
+A view that follows a character another machine moves rights itself the same way, from the turn that
+machine is told of (`docs/gameplay/relocation.md`, "Righting a mirrored body").
 
 #### On a boom
 

@@ -4,7 +4,7 @@
 // module and input path, and where each walk ended. Every stage is timed in
 // fixed ticks, so a walk ends alike at any frame rate.
 
-#include "FpsWorldRun.h"
+#include "FpsLevelRun.h"
 
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
@@ -234,8 +234,8 @@ namespace FpsApproachWalk
     {
         const std::size_t count = approaches.size();
         std::vector<Outcome> outcomes;
-        RunFpsWorld<ApproachProbe>(
-            std::move(world), framesPerSecond,
+        RunFpsLevel<ApproachProbe>(
+            LevelReference{ .Kind = LevelKind::World, .Name = std::move(world) }, framesPerSecond,
             [&](ApproachProbe& probe) { probe.Approaches = std::move(approaches); },
             [&](const ApproachProbe& probe) { outcomes = probe.Outcomes; });
         EXPECT_EQ(outcomes.size(), count) << "the run ended before every approach was walked";
