@@ -3810,3 +3810,9 @@ place of a `MeshGeometry`. `BoundsInSurfaceSpace` joins `render/DecalClip.h`, an
 `MeshInstanceData` moves from `render/pass/MeshForwardPass.h` to `render/MeshInstanceData.h`, and `MeshViewUniforms` with
 its shadow blocks to `render/MeshViewUniforms.h`; `graphics/vulkan/MeshViewUniforms.h` is
 `graphics/vulkan/MeshViewUpload.h`. No save, wire, scene or cooked format changes.
+
+## v198
+
+**The cook's two mesh steps can be called on their own.** `AppendMeshSection` joins `assets/static_mesh/MeshGeometry.h`,
+and `WeldIdenticalVertices` joins `assets/cook/MeshCook.h`. Nothing that was there changes, and no save, wire, scene or
+cooked format does.

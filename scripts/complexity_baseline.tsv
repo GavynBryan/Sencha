@@ -352,7 +352,6 @@
 30	engine/src/assets/cook/LightmapSurfaceSamples.cpp	ResolveLightmapSurfaceSamples
 30	engine/src/assets/cook/MeshCook.cpp	BuildSkeletonFromSkin
 18	engine/src/assets/cook/MeshCook.cpp	ComposeRootTracks
-18	engine/src/assets/cook/MeshCook.cpp	GenerateSectionTangents
 37	engine/src/assets/cook/MeshCook.cpp	GltfMeshImporter::Import
 67	engine/src/assets/cook/MeshCook.cpp	ImportGltfScene
 39	engine/src/assets/cook/MeshCook.cpp	ReadPrimitive
