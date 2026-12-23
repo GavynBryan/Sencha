@@ -6,6 +6,7 @@
 #include <jobs/AsyncTaskQueue.h>
 #include <math/Vec.h>
 #include <render/EditorLineSegment.h>
+#include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
 
 #include <cstdint>
@@ -29,8 +30,9 @@ enum class PublishedAcousticsState : std::uint8_t
 
 struct ReadAcoustics
 {
-    AcousticZones Zones;
-    GameplayTagRegistry Surfaces; // every name the zones use
+    AcousticZones Zones;          // with the volumes as the open level has them now, edits since the cook included
+    GameplayTagRegistry Surfaces; // the level's tags, and every name the zones use
+    AcousticMaterials Materials;  // the level's
 };
 
 // The acoustics the open level's last cook published, to draw and to ask. Read on a task thread, and
@@ -70,11 +72,12 @@ private:
     {
         PublishedAcousticsState State = PublishedAcousticsState::Hidden;
         Lines Drawn = nullptr;
-        std::shared_ptr<const ReadAcoustics> Asked = nullptr;
+        std::shared_ptr<ReadAcoustics> Asked = nullptr;
         Vec3d Top = {};
     };
 
-    [[nodiscard]] static Content Read(const CookSession::Publication& published);
+    [[nodiscard]] static Content Read(const CookSession::Publication& published, GameplayTagRegistry tags,
+                                      AcousticMaterials materials);
 
     AsyncTaskQueue& Tasks;
     AsyncTaskHandle Task;

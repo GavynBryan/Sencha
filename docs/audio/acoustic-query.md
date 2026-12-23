@@ -13,7 +13,7 @@ It reads what [the acoustic bake](acoustic-bake.md) made of each zone:
 
 ```cpp
 query.StandAt(zones, ear);                              // where the player hears from
-const auto arrivals = query.Ask(sound, losses);         // what each surface stops, as SolidLoss
+const auto arrivals = query.Ask(sound, AcousticMaterialsOf(world));
 const AcousticMix mix = MixArrivals(arrivals, ear, gainAt);  // gainAt(metres): the sound's own falloff
 ```
 
@@ -24,7 +24,7 @@ const AcousticMix mix = MixArrivals(arrivals, ear, gainAt);  // gainAt(metres): 
 | Arrival | When | What it loses |
 | --- | --- | --- |
 | Direct | nothing solid on the straight line | nothing |
-| Through | something solid on it, or something standing in an opening it goes through | each solid entered and each metre of it, by surface (`SolidLoss`), and what stands in those openings |
+| Through | something solid on it, or something standing in an opening it goes through | each solid entered and each metre of it, by surface ([acoustic-materials.md](acoustic-materials.md)), and what stands in those openings |
 | Around | as Through, and the air leads round | each turn, and more where the opening it turns in is narrow, and what stands in each opening |
 
 A blocked sound has a Through and up to three Around, one for each opening it can leave the first node
@@ -42,6 +42,9 @@ whatever its turns take. That stands for what a route does not know of, such as 
 What stands in an opening is a door or the like with a `SoundBlocker`
 ([doors-and-curtains.md](doors-and-curtains.md)). When shut doors are all there is on the straight line, a way
 through the same doors is the line itself and is not heard a second time as Around.
+
+Last, every arrival loses what each `AcousticEdge` between the two takes ([acoustic-volumes.md](acoustic-volumes.md)). A
+Direct arrival can lose only by that.
 
 The numbers for turns, narrow openings and what is behind something are estimates nobody has listened to.
 They are constants in `AcousticWalk.cpp` and `AcousticQuery.cpp`.
@@ -95,13 +98,15 @@ shown as sounds heard from that place:
 
 - the straight line, red through each solid, with its thickness, what it is made of and what it takes;
 - each way round in green, with what each turn takes, and what being behind something takes where that is more;
+- what the acoustic edges between the two take together, or give back;
 - at the object, how much quieter all of it together is than with nothing in the way. When there is no way
   round, it says why: one of the two is inside a wall, the search stopped, or there is none.
 
 It asks what the level's last cook published, as **Acoustics** draws it, and warns the same way when that is
-out of date. It takes every sound to be half as loud at each doubling of its distance from 1 m, and every surface to
-stop the default `SolidLoss`. It takes every doorway to be clear, whatever door stands in it. In a world it knows the open zone only. It says so for a listener or a sound
-outside that zone's bounds, but one in a zone that overlaps them is shown as if the open zone were all there is.
+out of date. Acoustic volumes are as they stand in the open level now. It takes every sound to be half as loud at each doubling of its distance from 1 m, and each surface to
+stop what the project's materials said when the level was opened. It takes every doorway to be clear, whatever door
+stands in it. In a world it knows the open zone only. It says so for a listener or a sound outside that zone's bounds,
+but one in a zone that overlaps them is shown as if the open zone were all there is.
 
 ## Limits
 

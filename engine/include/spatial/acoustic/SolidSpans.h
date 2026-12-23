@@ -8,6 +8,7 @@
 #include <span>
 #include <vector>
 
+class AcousticMaterials;
 struct AcousticZone;
 
 // Where a line enters or leaves something solid.
@@ -52,13 +53,5 @@ void AppendSolidCrossings(const AcousticZone& zone, std::span<const GameplayTagI
 // first. Solids that overlap count once, as the surface entered first.
 void PairSolidCrossings(SolidLine& line);
 
-// How much a surface stops: some for each solid of it entered, and more for each metre.
-struct SolidLoss
-{
-    GameplayTagId Surface;
-    float DecibelsPerSolid = 12.0f;
-    float DecibelsPerMetre = 25.0f;
-};
-
-// A surface none of `losses` names takes SolidLoss's own values.
-[[nodiscard]] float SolidLossDecibels(std::span<const SolidSpan> spans, std::span<const SolidLoss> losses);
+// Some for each solid entered, and more for each metre of it.
+[[nodiscard]] float SolidLossDecibels(std::span<const SolidSpan> spans, const AcousticMaterials& materials);

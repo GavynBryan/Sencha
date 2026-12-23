@@ -2,9 +2,11 @@
 
 #include "document/DocumentCookPaths.h"
 #include "document/EditorDocument.h"
+#include "document/PlacedAcousticVolumes.h"
 #include "overlay/AcousticLines.h"
 
 #include <core/io/FileBytes.h>
+#include <ecs/World.h>
 #include <spatial/acoustic/AcousticZoneFile.h>
 #include <world/scene/SmapFormat.h>
 
@@ -38,9 +40,12 @@ namespace
 // What the open level is called among the zones that are asked.
 constexpr ZoneId kOpenLevel{ 1 };
 
-std::shared_ptr<const ReadAcoustics> ToAsk(ZoneId zone, AcousticZoneFile file)
+std::shared_ptr<ReadAcoustics> ToAsk(ZoneId zone, AcousticZoneFile file, GameplayTagRegistry tags,
+                                           AcousticMaterials materials)
 {
     auto read = std::make_shared<ReadAcoustics>();
+    read->Surfaces = std::move(tags);
+    read->Materials = std::move(materials);
     for (const std::string& surface : file.SurfaceNames)
         if (!surface.empty())
             (void)read->Surfaces.RegisterTag(surface);
@@ -54,7 +59,8 @@ std::shared_ptr<const ReadAcoustics> ToAsk(ZoneId zone, AcousticZoneFile file)
 }
 } // namespace
 
-PublishedAcoustics::Content PublishedAcoustics::Read(const CookSession::Publication& published)
+PublishedAcoustics::Content PublishedAcoustics::Read(const CookSession::Publication& published,
+                                                     GameplayTagRegistry tags, AcousticMaterials materials)
 {
     std::vector<std::byte> bytes;
     SmapContents scene;
@@ -75,7 +81,7 @@ PublishedAcoustics::Content PublishedAcoustics::Read(const CookSession::Publicat
     auto lines = std::make_shared<const std::vector<EditorLineSegment>>(AcousticLines(file.Zone));
     return { .State = published.AcousticsRevision ? PublishedAcousticsState::Current : PublishedAcousticsState::Unverified,
              .Drawn = std::move(lines),
-             .Asked = ToAsk(kOpenLevel, std::move(file)),
+             .Asked = ToAsk(kOpenLevel, std::move(file), std::move(tags), std::move(materials)),
              .Top = top };
 }
 
@@ -88,15 +94,24 @@ void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& pub
         Hide();
         From = std::move(source);
         Loaded->State = published ? PublishedAcousticsState::Loading : PublishedAcousticsState::NotCooked;
+        const World& world = level.GetRegistry().Components;
+        const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
         if (published)
-            Task = Tasks.Submit<Content>([published = *published] { return Read(published); },
-                                         [into = std::weak_ptr(Loaded)](Content content) {
-                                             if (const std::shared_ptr<Content> loaded = into.lock())
-                                                 *loaded = std::move(content);
-                                         });
+            Task = Tasks.Submit<Content>(
+                [published = *published, levelTags = tags != nullptr ? *tags : GameplayTagRegistry{},
+                 materials = AcousticMaterialsOf(world)] { return Read(published, levelTags, materials); },
+                [into = std::weak_ptr(Loaded)](Content content) {
+                    if (const std::shared_ptr<Content> loaded = into.lock())
+                        *loaded = std::move(content);
+                });
     }
     const std::optional<std::uint64_t> madeFrom = published ? published->AcousticsRevision : std::nullopt;
     EditedSince = level.IsDirty() || (madeFrom && *madeFrom != level.Revision());
+    if (Loaded->Asked == nullptr)
+        return;
+    AcousticVolumes& volumes = Loaded->Asked->Zones.Volumes;
+    volumes.Clear();
+    AddPlacedVolumes(level, volumes);
 }
 
 PublishedAcousticsState PublishedAcoustics::State() const

@@ -2,6 +2,7 @@
 
 #include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
+#include <spatial/acoustic/AcousticVolumes.h>
 #include <spatial/acoustic/AcousticWay.h>
 #include <spatial/acoustic/AcousticZone.h>
 #include <spatial/acoustic/AcousticZoneFile.h>
@@ -74,6 +75,9 @@ public:
     [[nodiscard]] std::span<const BlockedRectangle> BlockedRectangles() const { return CurrentlyBlocked; }
     // Another number once an opening is blocked so much more or less that the best way round may be another.
     [[nodiscard]] std::uint64_t BlockingVersion() const { return CurrentBlocking; }
+
+    // Where a designer overrules the zones, in any of them or none.
+    AcousticVolumes Volumes;
 
 private:
     [[nodiscard]] static std::uint64_t NextVersion();

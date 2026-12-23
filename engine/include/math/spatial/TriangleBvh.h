@@ -16,6 +16,7 @@ struct TriangleBvhHit
     double T = 0.0;
     Vec3d Position;
     Vec3d Normal;
+    std::uint32_t Triangle = 0;  // index into Triangles()
     bool Backface = false;
 };
 
