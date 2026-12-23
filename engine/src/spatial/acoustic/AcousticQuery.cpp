@@ -52,7 +52,16 @@ std::span<const AcousticArrival> AcousticQuery::Ask(const Vec3d& other, const Ac
     Arrivals.push_back({ .Kind = kind, .Route = StraightLine(Walk.Position(), other, loss) });
     if (kind == AcousticArrivalKind::Through)
         AskAround(other);
+    ApplyEdgeLosses(other);
     return Arrivals;
+}
+
+// Every way between the inside of a volume and its outside crosses its edge.
+void AcousticQuery::ApplyEdgeLosses(const Vec3d& other)
+{
+    const AcousticLoss edges = LossThroughSolid(Walk.WalkedZones().Volumes.DecibelsBetween(Walk.Position(), other));
+    for (AcousticArrival& arrival : Arrivals)
+        arrival.Route.Loss = AtLeast(arrival.Route.Loss + edges, {});
 }
 
 void AcousticQuery::FindSolids(const Vec3d& other)

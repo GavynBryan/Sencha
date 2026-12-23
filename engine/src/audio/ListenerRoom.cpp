@@ -62,8 +62,29 @@ RoomSound RoomSoundOf(const AcousticSurroundings& surroundings)
     return room;
 }
 
+RoomSound RoomSoundOf(const AcousticRoom& room)
+{
+    const auto held = [](float value, float most) { return std::fmin(std::fmax(value, 0.0f), most); };
+    return { .RingSeconds = held(room.RingSeconds, kMostRingSeconds),
+             .RingHighShare = held(room.RingHighShare, 1.0f),
+             .RingLevel = held(room.RingLevel, 1.0f),
+             .EchoSeconds = held(room.EchoSeconds, kLongestEchoSeconds),
+             .EchoLevel = held(room.EchoLevel, 1.0f) };
+}
+
 std::optional<RoomSound> ListenerRoom::Follow(const AcousticZones& zones, const AcousticMaterials& materials,
                                               const Vec3d& position)
+{
+    Measure(zones, materials, position);
+    const AcousticRoom* placed = zones.Volumes.RoomAt(position);
+    const RoomSound room = placed != nullptr ? RoomSoundOf(*placed) : Measured;
+    if (Given == room)
+        return std::nullopt;
+    Given = room;
+    return Given;
+}
+
+void ListenerRoom::Measure(const AcousticZones& zones, const AcousticMaterials& materials, const Vec3d& position)
 {
     constexpr float kJumpMetres = 5.0f;
     const bool isJump = !Survey || Vec3d::Distance(position, Survey->From()) > kJumpMetres;
@@ -74,9 +95,10 @@ std::optional<RoomSound> ListenerRoom::Follow(const AcousticZones& zones, const 
     ZonesVersion = zones.Version();
     MaterialsVersion = materials.Version();
     if (Survey->IsDone())
-        return std::nullopt;
+        return;
     do
         Survey->Step(zones, materials);
     while (isJump && !Survey->IsDone());
-    return Survey->IsDone() ? std::optional(RoomSoundOf(Survey->Surroundings())) : std::nullopt;
+    if (Survey->IsDone())
+        Measured = RoomSoundOf(Survey->Surroundings());
 }

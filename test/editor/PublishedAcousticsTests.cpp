@@ -1,10 +1,17 @@
+#include "document/BrushComponents.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
+#include "document/PlacedAcousticVolumes.h"
 #include "project/PublishedAcoustics.h"
 
 #include "../support/SidecarFiles.h"
 
+#include <assets/cook/CookDiagnostic.h>
 #include <core/logging/LoggingProvider.h>
+#include <ecs/World.h>
+#include <physics/components/Collider.h>
+#include <world/registry/Registry.h>
+#include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
 
@@ -12,6 +19,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -24,6 +32,8 @@ namespace fs = std::filesystem;
 class PublishedAcousticsTest : public ::testing::Test
 {
 protected:
+    static void SetUpTestSuite() { RegisterDocumentSerializers(); }
+
     void SetUp() override
     {
         Root = fs::temp_directory_path()
@@ -184,4 +194,104 @@ TEST_F(PublishedAcousticsTest, CanBeAskedHowSoundGoesAndWhatItsSurfacesAreCalled
     EXPECT_TRUE(read->Surfaces.FindTag("surface.stone").IsValid());
     Acoustics.Hide();
     EXPECT_EQ(Acoustics.Asked(), nullptr);
+}
+
+TEST_F(PublishedAcousticsTest, VolumesAreAskedAsTheLevelHasThemNowWithoutAnotherCook)
+{
+    ShowAndRead(Published());
+    ASSERT_NE(Acoustics.Asked(), nullptr);
+    const Vec3d cave(3.0f, 0.0f, 0.0f);
+    EXPECT_EQ(Acoustics.Asked()->Zones.Volumes.RoomAt(cave), nullptr);
+
+    const EntityId placed = Level.GetScene().CreateEntity(cave);
+    World& world = Level.GetScene().GetRegistry().Components;
+    world.AddComponent<Collider>(placed,
+                                 { .Shape = CollisionShape::MakeBox({ 1.0f, 1.0f, 1.0f }), .IsTrigger = true });
+    world.AddComponent<AcousticRoom>(placed, {});
+    world.AddComponent<AcousticEdge>(placed, { .Decibels = 8.0f });
+    ShowAndRead(Published());
+    EXPECT_NE(Acoustics.Asked()->Zones.Volumes.RoomAt(cave), nullptr);
+    EXPECT_EQ(Acoustics.Asked()->Zones.Volumes.DecibelsBetween(cave, Vec3d::Zero()), 8.0f);
+
+    world.RemoveComponent<AcousticRoom>(placed);
+    ShowAndRead(Published());
+    EXPECT_EQ(Acoustics.Asked()->Zones.Volumes.RoomAt(cave), nullptr);
+}
+
+TEST_F(PublishedAcousticsTest, ABrushVolumeIsAskedAsTheBoxItCooksTo)
+{
+    EditorScene& scene = Level.GetScene();
+    World& world = scene.GetRegistry().Components;
+    const EntityId brush = scene.CreateBrush({ 10.0f, 1.0f, 0.0f }, { 3.0f, 1.0f, 2.0f });
+    world.AddComponent<BrushVolume>(brush, {});
+    world.AddComponent<AcousticRoom>(brush, {});
+    std::vector<CookDiagnostic> diagnostics;
+    WarnOfVolumesWithoutSensor(Level, diagnostics);
+    ASSERT_EQ(diagnostics.size(), 1u);
+    EXPECT_EQ(diagnostics[0].Rule, "acoustic.volume.no_sensor");
+    EXPECT_EQ(diagnostics[0].Severity, CookDiagnosticSeverity::Warning);
+
+    world.AddComponent<VolumeSensor>(brush, {});
+    diagnostics.clear();
+    WarnOfVolumesWithoutSensor(Level, diagnostics);
+    EXPECT_TRUE(diagnostics.empty());
+    ShowAndRead(Published());
+    ASSERT_NE(Acoustics.Asked(), nullptr);
+    EXPECT_NE(Acoustics.Asked()->Zones.Volumes.RoomAt({ 12.9f, 1.9f, 1.9f }), nullptr);
+    EXPECT_EQ(Acoustics.Asked()->Zones.Volumes.RoomAt({ 13.1f, 1.0f, 0.0f }), nullptr);
+}
+
+TEST_F(PublishedAcousticsTest, AVolumeOnASolidColliderIsWarnedOf)
+{
+    const EntityId placed = Level.GetScene().CreateEntity(Vec3d::Zero());
+    World& world = Level.GetScene().GetRegistry().Components;
+    world.AddComponent<Collider>(placed, {});
+    world.AddComponent<AcousticEdge>(placed, {});
+    std::vector<CookDiagnostic> diagnostics;
+    WarnOfVolumesWithoutSensor(Level, diagnostics);
+    ASSERT_EQ(diagnostics.size(), 1u);
+    EXPECT_NE(diagnostics[0].Message.find("acoustic edge"), std::string::npos);
+    world.TryGet<Collider>(placed)->IsTrigger = true;
+    diagnostics.clear();
+    WarnOfVolumesWithoutSensor(Level, diagnostics);
+    EXPECT_TRUE(diagnostics.empty());
+}
+
+TEST_F(PublishedAcousticsTest, AHiddenBrushVolumeIsNotInTheGameAndNotWarnedOf)
+{
+    EditorScene& scene = Level.GetScene();
+    World& world = scene.GetRegistry().Components;
+    const EntityId brush = scene.CreateBrush({}, { 1.0f, 1.0f, 1.0f });
+    world.AddComponent<BrushVolume>(brush, {});
+    world.AddComponent<VolumeSensor>(brush, {});
+    world.AddComponent<AcousticRoom>(brush, {});
+    AcousticVolumes shown;
+    AddPlacedVolumes(Level, shown);
+    EXPECT_NE(shown.RoomAt({}), nullptr);
+
+    scene.SetEntityVisible(brush, false);
+    AcousticVolumes hidden;
+    AddPlacedVolumes(Level, hidden);
+    EXPECT_EQ(hidden.RoomAt({}), nullptr);
+    std::vector<CookDiagnostic> diagnostics;
+    WarnOfVolumesWithoutSensor(Level, diagnostics);
+    EXPECT_TRUE(diagnostics.empty());
+}
+
+TEST_F(PublishedAcousticsTest, ATurnedAndScaledBrushVolumeIsWhereItIsDrawn)
+{
+    EditorScene& scene = Level.GetScene();
+    World& world = scene.GetRegistry().Components;
+    const EntityId brush = scene.CreateBrush({ 10.0f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f });
+    world.AddComponent<BrushVolume>(brush, {});
+    world.AddComponent<VolumeSensor>(brush, {});
+    world.AddComponent<AcousticRoom>(brush, {});
+    LocalTransform& place = *world.TryGet<LocalTransform>(brush);
+    place.Value.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), std::numbers::pi_v<float> * 0.5f);
+    place.Value.Scale = Vec3d(1.0f, 1.0f, 4.0f);
+    scene.RefreshDerivedTransforms();
+    AcousticVolumes volumes;
+    AddPlacedVolumes(Level, volumes);
+    EXPECT_NE(volumes.RoomAt({ 13.5f, 0.0f, 0.0f }), nullptr);
+    EXPECT_EQ(volumes.RoomAt({ 10.0f, 0.0f, 3.5f }), nullptr);
 }

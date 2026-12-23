@@ -30,7 +30,7 @@ enum class PublishedAcousticsState : std::uint8_t
 
 struct ReadAcoustics
 {
-    AcousticZones Zones;
+    AcousticZones Zones;          // with the volumes as the open level has them now, edits since the cook included
     GameplayTagRegistry Surfaces; // the level's tags, and every name the zones use
     AcousticMaterials Materials;  // the level's
 };
@@ -72,7 +72,7 @@ private:
     {
         PublishedAcousticsState State = PublishedAcousticsState::Hidden;
         Lines Drawn = nullptr;
-        std::shared_ptr<const ReadAcoustics> Asked = nullptr;
+        std::shared_ptr<ReadAcoustics> Asked = nullptr;
         Vec3d Top = {};
     };
 

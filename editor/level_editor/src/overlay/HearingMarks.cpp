@@ -47,6 +47,7 @@ public:
         , Sound(sound)
         , Surfaces(surfaces)
         , Materials(materials)
+        , EdgeDecibels(query.Walked().WalkedZones().Volumes.DecibelsBetween(Here, sound))
     {
     }
 
@@ -57,6 +58,11 @@ public:
                 WriteWayRound(arrival.Route);
             else
                 WriteStraightLine();
+        if (std::abs(EdgeDecibels) >= kWorthSaying)
+            Label(Vec3d::Lerp(Here, Sound, 0.25f), EditorTheme::AcousticNearlyShut,
+                  EdgeDecibels > 0.0f
+                      ? std::format("acoustic edges take: \xE2\x88\x92{:.0f} dB", EdgeDecibels)
+                      : std::format("acoustic edges give back up to {:.0f} dB", -EdgeDecibels));
         Label(Sound, EditorTheme::DimensionLabel, Summary(arrivals));
     }
 
@@ -97,7 +103,8 @@ private:
         }
         if (route.TurnCount > 0)
             Line(from, Sound, EditorTheme::AcousticOpen);
-        if (const float behind = (route.Loss - byTurns).Decibels; behind >= kWorthSaying)
+        const float behind = route.Loss.Decibels - byTurns.Decibels - EdgeDecibels;
+        if (route.Loss.Decibels > 0.0f && behind >= kWorthSaying)
             Label(Vec3d::Lerp(from, Sound, 0.75f), EditorTheme::AcousticOpen,
                   std::format("for being behind it: \xE2\x88\x92{:.0f} dB", behind));
     }
@@ -105,13 +112,13 @@ private:
     [[nodiscard]] std::string Summary(std::span<const AcousticArrival> arrivals) const
     {
         const float metres = arrivals.front().Route.Metres;
-        if (arrivals.front().Kind == AcousticArrivalKind::Direct)
+        if (arrivals.front().Route.Loss == AcousticLoss{})
             return std::format("Heard clearly, {:.1f} m", metres);
         const AcousticMix mix = MixArrivals(arrivals, Here, FallingOff);
         std::string text = std::format("{:.0f} dB quieter than in the clear, highs {:.0f} dB",
                                        InDecibels(FallingOff(metres) / mix.Gain),
                                        InDecibels(FallingOff(metres) / mix.HighGain));
-        if (arrivals.size() == 1)
+        if (arrivals.size() == 1 && arrivals.front().Kind == AcousticArrivalKind::Through)
             text += ". " + WhyNoWayRound();
         return text;
     }
@@ -152,6 +159,7 @@ private:
     Vec3d Sound;
     const GameplayTagRegistry& Surfaces;
     const AcousticMaterials& Materials;
+    float EdgeDecibels;
 };
 } // namespace
 

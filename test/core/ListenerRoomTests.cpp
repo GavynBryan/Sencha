@@ -2,6 +2,7 @@
 
 #include <audio/ListenerRoom.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <physics/components/Collider.h>
 #include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/AcousticSurroundings.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
@@ -43,7 +44,7 @@ TEST(ListenerRoom, WhatIsOpenRingsLess)
     const RoomSound yard = RoomSoundOf({ .MetresBetween = 6.0f, .OpenShare = 0.4f });
     EXPECT_LT(yard.RingSeconds, shut.RingSeconds * 0.25f);
     EXPECT_LT(yard.RingLevel, shut.RingLevel * 0.5f);
-    EXPECT_EQ(RoomSoundOf({}).RingLevel, 0.0f);
+    EXPECT_EQ(RoomSoundOf(AcousticSurroundings{}).RingLevel, 0.0f);
     EXPECT_EQ(RoomSoundOf({ .MetresBetween = 3.0f, .OpenShare = 1.0f }).RingSeconds, 0.0f);
 }
 
@@ -144,4 +145,46 @@ TEST(ListenerRoom, MaterialsThatChangeAreHeardWithoutAStep)
         after = listener.Follow(zones, materials, ears);
     ASSERT_TRUE(after);
     EXPECT_LT(after->RingSeconds, first->RingSeconds * 0.5f);
+}
+
+TEST(ListenerRoom, InsideAPlacedRoomItIsWhatThatSaysAndOutsideWhatWasMeasured)
+{
+    AcousticZones zones;
+    PutRoom(zones, ZoneId{ 1 }, Vec3d::Zero(), { 6.0f, 3.0f, 6.0f });
+    ListenerRoom listener;
+    const Vec3d ears(3.0f, 1.6f, 3.0f);
+    const auto measured = listener.Follow(zones, {}, ears);
+    ASSERT_TRUE(measured);
+
+    Transform3f place = Transform3f::Identity();
+    place.Position = ears;
+    const Collider sensor{ .Shape = CollisionShape::MakeBox({ 1.0f, 1.0f, 1.0f }), .IsTrigger = true };
+    zones.Volumes.Add({ .RingSeconds = 5.0f, .RingLevel = 0.6f, .RingHighShare = 0.2f, .EchoSeconds = 0.3f, .EchoLevel = 0.4f },
+                      sensor, place);
+    const RoomSound says{ .RingSeconds = 5.0f, .RingHighShare = 0.2f, .RingLevel = 0.6f, .EchoSeconds = 0.3f, .EchoLevel = 0.4f };
+    EXPECT_EQ(listener.Follow(zones, {}, ears), says) << "without a step";
+    EXPECT_FALSE(listener.Follow(zones, {}, ears)) << "said once";
+    zones.Volumes.Clear();
+    EXPECT_EQ(listener.Follow(zones, {}, ears), measured);
+}
+
+TEST(ListenerRoom, APlacedRoomIsHeldToWhatItsFieldsAllow)
+{
+    const RoomSound most = RoomSoundOf(
+        AcousticRoom{ .RingSeconds = 99.0f, .RingLevel = 9.0f, .RingHighShare = 9.0f, .EchoSeconds = 9.0f, .EchoLevel = 9.0f });
+    EXPECT_EQ(most, (RoomSound{ .RingSeconds = 10.0f, .RingHighShare = 1.0f, .RingLevel = 1.0f, .EchoSeconds = 1.0f, .EchoLevel = 1.0f }));
+    const RoomSound least = RoomSoundOf(
+        AcousticRoom{ .RingSeconds = -1.0f, .RingLevel = -1.0f, .RingHighShare = -1.0f, .EchoSeconds = -1.0f, .EchoLevel = -1.0f });
+    EXPECT_EQ(least, (RoomSound{ .RingHighShare = 0.0f }));
+}
+
+TEST(ListenerRoom, APlacedRoomNeedsNoCookedAcoustics)
+{
+    AcousticZones zones;
+    zones.Volumes.Add(AcousticRoom{ .RingSeconds = 3.0f },
+                      { .Shape = CollisionShape::MakeBox({ 1.0f, 1.0f, 1.0f }), .IsTrigger = true }, Transform3f::Identity());
+    ListenerRoom listener;
+    const auto inside = listener.Follow(zones, {}, {});
+    ASSERT_TRUE(inside);
+    EXPECT_FLOAT_EQ(inside->RingSeconds, 3.0f);
 }

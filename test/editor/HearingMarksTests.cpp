@@ -3,6 +3,7 @@
 #include "../support/AcousticBaking.h"
 
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <physics/components/Collider.h>
 #include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/AcousticQuery.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
@@ -119,4 +120,40 @@ TEST_F(HearingMarksTest, ASoundWithNoWayRoundSaysWhy)
     const Vec3d deep(10.0f, 1.6f, 3.0f);
     EXPECT_NE(LabelWith(Marks({ 3.0f, 1.6f, 3.0f }, deep), "The sound is inside something solid"), nullptr);
     EXPECT_NE(LabelWith(Marks(deep, { 3.0f, 1.6f, 3.0f }), "The listener is inside something solid"), nullptr);
+}
+
+TEST_F(HearingMarksTest, AnAcousticEdgeSaysWhatItTakes)
+{
+    PutRooms(std::array{ kDoor });
+    const Vec3d here(1.0f, 1.0f, 3.0f);
+    const Vec3d sound(11.0f, 1.0f, 3.0f);
+    Transform3f place = Transform3f::Identity();
+    place.Position = sound;
+    const Collider sensor{ .Shape = CollisionShape::MakeBox({ 1.0f, 1.0f, 1.0f }), .IsTrigger = true };
+    Zones.Volumes.Add(AcousticEdge{ .Decibels = 12.0f }, sensor, place);
+    const HearingMarks clearLine = Marks(here, sound);
+    EXPECT_NE(LabelWith(clearLine, "acoustic edges take: \xE2\x88\x92" "12 dB"), nullptr);
+    EXPECT_NE(LabelWith(clearLine, "12 dB quieter than in the clear, highs 18 dB"), nullptr);
+    EXPECT_EQ(LabelWith(clearLine, "No way round"), nullptr);
+
+    Zones.Volumes.Clear();
+    Zones.Volumes.Add(AcousticEdge{ .Decibels = -12.0f }, sensor, place);
+    EXPECT_NE(LabelWith(Marks(here, sound), "acoustic edges give back up to 12 dB"), nullptr);
+    EXPECT_NE(LabelWith(Marks(here, sound), "Heard clearly"), nullptr);
+}
+
+TEST_F(HearingMarksTest, WhatAnEdgeTakesIsNotSaidToBeForBeingBehindSomething)
+{
+    Level level;
+    AddShell(level, { 10.0f, kHeight, 10.0f });
+    level.AddSolid({ 4.6f, 0.0f, 4.6f }, { 5.4f, kHeight, 5.4f });
+    Put(level);
+    const Vec3d sound(8.0f, 1.6f, 5.0f);
+    Transform3f place = Transform3f::Identity();
+    place.Position = sound;
+    Zones.Volumes.Add(AcousticEdge{ .Decibels = 12.0f },
+                      { .Shape = CollisionShape::MakeBox({ 1.0f, 1.0f, 1.0f }), .IsTrigger = true }, place);
+    const HearingMarks marks = Marks({ 2.0f, 1.6f, 5.0f }, sound);
+    EXPECT_NE(LabelWith(marks, "for being behind it: \xE2\x88\x92" "4 dB"), nullptr);
+    EXPECT_NE(LabelWith(marks, "acoustic edges take: \xE2\x88\x92" "12 dB"), nullptr);
 }

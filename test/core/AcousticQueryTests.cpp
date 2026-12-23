@@ -1,5 +1,6 @@
 #include "../support/AcousticBaking.h"
 
+#include <physics/components/Collider.h>
 #include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/AcousticQuery.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
@@ -852,4 +853,49 @@ TEST(AcousticJoins, ALargeDockIsTestedMoreSparselyAndStillJoinedWhole)
     ASSERT_EQ(joins.size(), 1u);
     EXPECT_NEAR(joins[0].Area, kSize * kSize, 1.0f);
     EXPECT_NEAR(joins[0].Frame.HalfExtents.X, kSize * 0.5f, 0.01f);
+}
+
+TEST_F(AcousticQueryTest, AnEdgeTakesItsShareHoweverSoundGoes)
+{
+    PutWhole(TwoRooms(std::array{ kDoor }));
+    const Vec3d inside(3.0f, kEar, 5.5f);
+    const Vec3d beside(4.0f, kEar, 5.5f);
+    const Vec3d beyond(9.2f, kEar, 5.5f);
+    const float clear = Loudness(beside, inside);
+    const float blocked = Loudness(beyond, inside);
+    Transform3f place = Transform3f::Identity();
+    place.Position = inside;
+    const Collider sensor{ .Shape = CollisionShape::MakeBox({ 0.5f, 0.5f, 0.5f }), .IsTrigger = true };
+    Zones.Volumes.Add(AcousticEdge{ .Decibels = 10.0f }, sensor, place);
+    EXPECT_NEAR(Loudness(beside, inside), clear - 10.0f, 0.01f);
+    EXPECT_NEAR(Loudness(beyond, inside), blocked - 10.0f, 0.01f);
+    EXPECT_NEAR(Loudness(inside, beyond), blocked - 10.0f, 0.5f);
+    EXPECT_EQ(Between(beside, inside).front().Route.Loss.HighDecibels, 15.0f) << "duller as well";
+}
+
+TEST_F(AcousticQueryTest, AnEdgeThatGivesBackIsNeverLouderThanInTheClear)
+{
+    PutWhole(TwoRooms(std::array{ kDoor }));
+    const Vec3d inside(3.0f, kEar, 5.5f);
+    const Vec3d beyond(9.2f, kEar, 5.5f);
+    const float blocked = Loudness(beyond, inside);
+    Transform3f place = Transform3f::Identity();
+    place.Position = inside;
+    const Collider sensor{ .Shape = CollisionShape::MakeBox({ 0.5f, 0.5f, 0.5f }), .IsTrigger = true };
+    Zones.Volumes.Add(AcousticEdge{ .Decibels = -4.0f }, sensor, place);
+    EXPECT_NEAR(Loudness(beyond, inside), blocked + 4.0f, 0.01f);
+    Zones.Volumes.Add(AcousticEdge{ .Decibels = -100.0f }, sensor, place);
+    const std::span<const AcousticArrival> arrivals = Between(beyond, inside);
+    for (const AcousticArrival& arrival : arrivals)
+        EXPECT_EQ(arrival.Route.Loss, AcousticLoss{});
+    EXPECT_NEAR(Loudness(beyond, inside), 20.0f * std::log10(FallingOff(Vec3d::Distance(inside, beyond))), 0.01f);
+}
+
+TEST_F(AcousticQueryTest, AnEdgeCountsWithoutAnyZones)
+{
+    Zones.Volumes.Add(AcousticEdge{ .Decibels = 10.0f },
+                      { .Shape = CollisionShape::MakeBox({ 1.0f, 1.0f, 1.0f }), .IsTrigger = true }, Transform3f::Identity());
+    const std::span<const AcousticArrival> arrivals = Between({}, { 5.0f, 0.0f, 0.0f });
+    ASSERT_EQ(arrivals.size(), 1u);
+    EXPECT_EQ(arrivals.front().Route.Loss.Decibels, 10.0f);
 }

@@ -1,8 +1,9 @@
 # How rooms ring
 
 A big hard room rings, a long corridor echoes, and open ground does neither. The engine works this out from the level
-as the listener walks. A designer has nothing to place, and can say what each surface soaks up
-([acoustic-materials.md](acoustic-materials.md)). It needs two things:
+as the listener walks. A designer has nothing to place. They can say what each surface soaks up
+([acoustic-materials.md](acoustic-materials.md)), and overrule the measuring where it is wrong
+([acoustic-volumes.md](acoustic-volumes.md)). It needs two things:
 
 1. the level is cooked with acoustics ([acoustic-bake.md](acoustic-bake.md));
 2. a bus says `"rings": true` ([runtime.md](runtime.md), "Buses").
@@ -14,7 +15,8 @@ starts from are ones nobody has listened to yet.
 
 ## What it does not do
 
-- What is not a brush soaks up nothing. A hall full of people or placed furniture rings like an empty one.
+- What is not a brush soaks up nothing and is no wall. A hall full of people or placed furniture rings like an empty one,
+  and a cave made of placed meshes does not ring. Give such a cave an `AcousticRoom`.
 - Doors count as open. A doorway is so little of a room's walls that this is hard to hear.
 - Only the listener's own room is heard. A shot in a hangar, heard from outside it, does not ring
   (`docs/deferred.md`, "Ringing of a room the listener is not in").

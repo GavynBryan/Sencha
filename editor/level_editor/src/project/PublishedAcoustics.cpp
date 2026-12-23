@@ -2,6 +2,7 @@
 
 #include "document/DocumentCookPaths.h"
 #include "document/EditorDocument.h"
+#include "document/PlacedAcousticVolumes.h"
 #include "overlay/AcousticLines.h"
 
 #include <core/io/FileBytes.h>
@@ -39,7 +40,7 @@ namespace
 // What the open level is called among the zones that are asked.
 constexpr ZoneId kOpenLevel{ 1 };
 
-std::shared_ptr<const ReadAcoustics> ToAsk(ZoneId zone, AcousticZoneFile file, GameplayTagRegistry tags,
+std::shared_ptr<ReadAcoustics> ToAsk(ZoneId zone, AcousticZoneFile file, GameplayTagRegistry tags,
                                            AcousticMaterials materials)
 {
     auto read = std::make_shared<ReadAcoustics>();
@@ -106,6 +107,11 @@ void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& pub
     }
     const std::optional<std::uint64_t> madeFrom = published ? published->AcousticsRevision : std::nullopt;
     EditedSince = level.IsDirty() || (madeFrom && *madeFrom != level.Revision());
+    if (Loaded->Asked == nullptr)
+        return;
+    AcousticVolumes& volumes = Loaded->Asked->Zones.Volumes;
+    volumes.Clear();
+    AddPlacedVolumes(level, volumes);
 }
 
 PublishedAcousticsState PublishedAcoustics::State() const

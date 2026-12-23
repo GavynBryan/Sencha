@@ -91,6 +91,7 @@ private:
     void FindSolids(const Vec3d& other);
     void FindCrossedRectangles(const Vec3d& other);
     [[nodiscard]] AcousticLoss LossOfCrossed() const;
+    void ApplyEdgeLosses(const Vec3d& other);
     void AskAround(const Vec3d& other);
     [[nodiscard]] bool GoesPastWhereCrossed(const AcousticRoute& route, EntityId blocker) const;
     [[nodiscard]] bool IsAlongLine(const AcousticRoute& route) const;
