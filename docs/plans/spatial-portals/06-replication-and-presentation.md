@@ -18,7 +18,7 @@ one-hop segment continuation. No system here gets its own notion of a portal.
 | Particles | Not visible through; do not pass through | Drawn per view; crossing step; linked emitter state | 4, 6 |
 | Traces and projectiles | Stop at what lies behind the aperture | One-hop continuation | 6 |
 | Navigation | No route through | In-zone link pair emitted at cook | 6 |
-| Perception | Cannot see or hear through | Deferred; memory cleared on crossing | 2 |
+| Perception | Cannot see through; hears through | Sight deferred; memory cleared on crossing | 2 |
 | Sensors | Already correct | None | |
 | Attachments, held records | Already follow | None | |
 | Saves | Zone-owned entity saved under the wrong zone | `02` section 3.8, `04` section 2.5 | 7 |
@@ -348,12 +348,13 @@ avoids it when its traversal kind is denied; resumes its order on the far side.
 
 ## 7. Perception
 
-Sight is a range and cone check and one straight ray. Hearing is straight-line distance.
+Sight is a range and cone check and one straight ray. Hearing goes through a link by the acoustic query
+([perception.md](../perception.md), "What is in the way").
 `ObservationMemory` stores world positions.
 
 - On relocation, the relocated entity's observation memory is cleared. That is in
   Stage 2's registered entries.
-- An agent does not see or hear through a link. An observer standing in front of an
+- An agent does not see through a link. An observer standing in front of an
   aperture is unaware of a target visible through it.
 
 That is a real limit for encounters built around a link and is recorded in

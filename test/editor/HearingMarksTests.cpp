@@ -4,6 +4,7 @@
 #include "../support/AcousticBaking.h"
 
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <perception/HearingSensor.h>
 #include <physics/components/Collider.h>
 #include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/AcousticQuery.h>
@@ -41,7 +42,7 @@ protected:
     HearingMarks Marks(const Vec3d& here, const Vec3d& sound)
     {
         Query.StandAt(Zones, here);
-        return MarkHearing(Query, sound, Surfaces, Materials);
+        return MarkHearing(Query, { .Position = sound }, Surfaces, Materials);
     }
 
     AcousticZones Zones;
@@ -65,6 +66,19 @@ TEST_F(HearingMarksTest, AClearLineSaysSoAndNothingElse)
     ASSERT_EQ(marks.Labels.size(), 1u);
     EXPECT_EQ(marks.Labels[0].Text, "Heard clearly, 10.0 m");
     EXPECT_EQ(marks.Lines.size(), 1u);
+}
+
+TEST_F(HearingMarksTest, ACharacterSaysHowFarASoundHasToCarryForThemToHearIt)
+{
+    PutRooms(std::array{ kDoor });
+    const Vec3d here(1.0f, 1.0f, 3.0f);
+    const Vec3d ear(11.0f, 1.0f, 3.0f);
+    EXPECT_EQ(LabelWith(Marks(here, ear), "This character"), nullptr) << "a sound is no character";
+    const HearingSensor keen{ .Sensitivity = 2.0f };
+    const HearingMarks marks = MarkHearing(Query, { .Position = ear, .Ear = &keen }, Surfaces, Materials);
+    EXPECT_NE(LabelWith(marks, "if it carries 5.0 m or more"), nullptr);
+    const HearingSensor deaf{ .Sensitivity = 0.0f };
+    EXPECT_NE(LabelWith(MarkHearing(Query, { .Position = ear, .Ear = &deaf }, Surfaces, Materials), "hears nothing"), nullptr);
 }
 
 TEST_F(HearingMarksTest, ABlockedSoundShowsTheWallAndTheDoorwayWithWhatEachTakes)
@@ -122,6 +136,10 @@ TEST_F(HearingMarksTest, ASoundWithNoWayRoundSaysWhy)
     const Vec3d deep(10.0f, 1.6f, 3.0f);
     EXPECT_NE(LabelWith(Marks({ 3.0f, 1.6f, 3.0f }, deep), "The sound is inside something solid"), nullptr);
     EXPECT_NE(LabelWith(Marks(deep, { 3.0f, 1.6f, 3.0f }), "The listener is inside something solid"), nullptr);
+    Query.StandAt(Zones, { 3.0f, 1.6f, 3.0f });
+    const HearingSensor ear;
+    EXPECT_NE(LabelWith(MarkHearing(Query, { .Position = deep, .Ear = &ear }, Surfaces, Materials),
+                        "The character is inside something solid"), nullptr);
 }
 
 TEST_F(HearingMarksTest, AnAcousticEdgeSaysWhatItTakes)

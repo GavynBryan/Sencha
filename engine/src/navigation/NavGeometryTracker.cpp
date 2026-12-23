@@ -1,9 +1,8 @@
 #include "NavGeometryTracker.h"
 
-#include "NavColliderTriangles.h"
-
 #include <ecs/EntityOrderedMerge.h>
 #include <ecs/World.h>
+#include <physics/CollisionShapeTriangles.h>
 
 #include <algorithm>
 #include <bit>
@@ -40,7 +39,7 @@ void NavGeometryContributor::AppendTriangles(std::vector<Vec3d>& positions,
                                              std::vector<std::uint32_t>& indices) const
 {
     std::vector<Vec3d> local;
-    TriangulateCollider(Shape, local);
+    AppendShapeTriangles(Shape, local);
     for (const Vec3d& vertex : local)
     {
         indices.push_back(static_cast<std::uint32_t>(positions.size()));
@@ -76,7 +75,7 @@ void NavGeometryTracker::Collect(World& world, ScanResult& result)
             contributor.Shape = colliders[i].Shape;
             contributor.Transform = transforms[i].Value;
             Scratch.clear();
-            TriangulateCollider(contributor.Shape, Scratch);
+            AppendShapeTriangles(contributor.Shape, Scratch);
             contributor.Bounds = Aabb3d::Empty();
             for (const Vec3d& vertex : Scratch)
                 contributor.Bounds.ExpandToInclude(contributor.Transform.TransformPoint(vertex));

@@ -84,6 +84,9 @@ public:
     void JoinLinks(std::span<const AcousticLink> links);
     [[nodiscard]] bool HasLinks() const { return !Links.empty(); }
 
+    // To the nearest aperture of those links. Infinite with none.
+    [[nodiscard]] float MetresToLink(const Vec3d& position) const;
+
     // Has `blocker`, standing `along` metres past the plane of `way`, one of the zone's own, take `loss` from
     // sound through it both ways. No loss clears it.
     void Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker, float along = 0.0f);

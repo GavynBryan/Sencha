@@ -21,9 +21,10 @@ std::optional<Vec3d> LinkExitNormalOf(const AcousticWay& way)
 }
 } // namespace
 
-void AcousticWalk::StandAt(const AcousticZones& zones, const Vec3d& position)
+void AcousticWalk::StandAt(const AcousticZones& zones, const Vec3d& position, float mostMetres)
 {
-    const bool stale = IsStale(zones, position);
+    const float goes = std::min(mostMetres, kMostMetres);
+    const bool stale = IsStale(zones, position, goes);
     Standing = position;
     if (!stale)
         return;
@@ -31,6 +32,7 @@ void AcousticWalk::StandAt(const AcousticZones& zones, const Vec3d& position)
     ZonesVersion = zones.Version();
     BlockingVersion = zones.BlockingVersion();
     WalkedFrom = position;
+    WalksMetres = goes;
     NumberPlaces();
     FindPlaces(position, Roots);
     WalkOut();
@@ -40,7 +42,7 @@ void AcousticWalk::FollowZones()
 {
     assert(Zones != nullptr);
     if (!KnowsEveryOpening())
-        StandAt(*Zones, Standing);
+        StandAt(*Zones, Standing, WalksMetres);
 }
 
 bool AcousticWalk::HasEveryZone() const
@@ -53,9 +55,9 @@ bool AcousticWalk::KnowsEveryOpening() const
     return HasEveryZone() && BlockingVersion == Zones->BlockingVersion();
 }
 
-bool AcousticWalk::IsStale(const AcousticZones& zones, const Vec3d& position)
+bool AcousticWalk::IsStale(const AcousticZones& zones, const Vec3d& position, float mostMetres)
 {
-    if (Zones != &zones || !KnowsEveryOpening() || Vec3d::Distance(position, WalkedFrom) > kStride)
+    if (Zones != &zones || !KnowsEveryOpening() || mostMetres != WalksMetres || Vec3d::Distance(position, WalkedFrom) > kStride)
         return true;
     FindPlaces(position, PlacesNow);
     return PlacesNow != Roots;
@@ -241,7 +243,7 @@ void AcousticWalk::Offer(const Leg& leg)
         return;
     const Vec3d& start = leg.Start.Position;
     const float metres = leg.Start.Metres + Vec3d::Distance(start, NearestPointInAperture(leg.Way->Frame, start));
-    if (metres > kMostMetres)
+    if (metres > WalksMetres)
     {
         Stopped = Reach::MostMetres;
         return;
