@@ -94,6 +94,7 @@ TEST_F(BakeInputTest, AddingAndRemovingAComponentDoesNotReorderLights)
     };
     const EntityId first = addLight(1);
     addLight(2);
+    scene.RefreshDerivedTransforms();
     world.AddComponent(first, RigidBody{});
     world.RemoveComponent<RigidBody>(first);
     scene.RefreshDerivedTransforms();

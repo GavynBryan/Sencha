@@ -513,6 +513,34 @@ namespace
         }
         return diagnostic;
     }
+
+    void DropIdleLinkedHalos(DocumentCookSnapshot& snapshot)
+    {
+        std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
+                      { return linked.DirectLights.empty() && !linked.FeedsProbes; });
+    }
+
+    // Leaves out the light through links that reaches nothing with a lightmap. When no light is left to bake, the
+    // brushes are gathered again without their lightmap charts.
+    void NarrowLinkedHalosToReceivers(const EditorDocument& document, const CookBrushCleanupInput& cleanup,
+                                      DocumentCookSnapshot& snapshot)
+    {
+        if (snapshot.LinkedHalos.empty())
+            return;
+        const bool bakedALightmap = BakesLightmap(snapshot);
+        const Aabb3d receivers = LightmapReceiverBounds(snapshot);
+        for (LinkedBakeHalo& linked : snapshot.LinkedHalos)
+            NarrowLinkedBakeHalo(linked, LinkedLightReaches(linked, receivers), linked.FeedsProbes);
+        DropIdleLinkedHalos(snapshot);
+        if (!bakedALightmap || BakesLightmap(snapshot))
+            return;
+        snapshot.Charts = {};
+        snapshot.Brushes = CollectCookBrushes(document, nullptr, snapshot.Lighting.ConeDegrees,
+                                              snapshot.Lighting.LuxelSize, BrushEvaluationPolicy::Cook(), nullptr,
+                                              &cleanup);
+        if (snapshot.ProbeVolumes.empty())
+            snapshot.Placements.clear();
+    }
 }
 
 std::optional<DocumentCookInput> CollectDocumentCookInput(
@@ -635,8 +663,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         NarrowLinkedBakeHalo(linked, selectDirect || selectAo,
                              LinkedHaloReachesProbes(linked, probeBounds,
                                                      snapshot.Lighting.Probe.MaxRayDistance));
-    std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
-                  { return linked.DirectLights.empty() && !linked.FeedsProbes; });
+    DropIdleLinkedHalos(snapshot);
     std::vector<CookBrushFailure> brushFailures;
     const CookBrushCleanupInput cleanup{ request.Profile.BrushCleanup, MaterialSight(files) };
     std::vector<CookBrushNote> cleanupNotes;
@@ -679,25 +706,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     }
     if (bakesLight)
         snapshot.Placements = LightmapPlacementsOf(placed, files);
-    if (!snapshot.LinkedHalos.empty())
-    {
-        const bool lightmapBeforeReach = BakesLightmap(snapshot);
-        const Aabb3d receivers = LightmapReceiverBounds(snapshot);
-        for (LinkedBakeHalo& linked : snapshot.LinkedHalos)
-            NarrowLinkedBakeHalo(linked, LinkedLightReaches(linked, receivers), linked.FeedsProbes);
-        std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
-                      { return linked.DirectLights.empty() && !linked.FeedsProbes; });
-        if (lightmapBeforeReach && !BakesLightmap(snapshot))
-        {
-            snapshot.Charts = {};
-            snapshot.Brushes = CollectCookBrushes(
-                document, nullptr,
-                snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
-                BrushEvaluationPolicy::Cook(), nullptr, &cleanup);
-            if (snapshot.ProbeVolumes.empty())
-                snapshot.Placements.clear();
-        }
-    }
+    NarrowLinkedHalosToReceivers(document, cleanup, snapshot);
     for (LightmapPlacement& placement : snapshot.Placements)
     {
         const auto found = sceneIndices.find(placement.Entity.Index);
