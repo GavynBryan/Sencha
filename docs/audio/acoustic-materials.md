@@ -53,6 +53,7 @@ Furniture and people soak up sound too, and only brushes count. Give the surface
 ## Who asks
 
 - What the player hears through a wall ([acoustic-query.md](acoustic-query.md)).
+- What characters hear ([perception.md](../plans/perception.md), "What is in the way").
 - How the room round the player rings ([ringing.md](ringing.md)).
 - **Listen From Here** in Kyusu. It reads the asset when a level is opened.
 
