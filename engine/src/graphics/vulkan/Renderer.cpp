@@ -554,11 +554,13 @@ RenderFrameResult Renderer::DrawFrameScheduled()
     FrameHealth.ScratchFailures = Services.Scratch->GetFailedAllocationCount();
     for (std::size_t i = 0; i < ScratchTagCounters::kTagCount; ++i)
         FrameHealth.ScratchTagFailures[i] = tags.FailedAllocations(static_cast<ScratchTag>(i));
+    UndrawnDecals.EndFrame(FrameHealth.DecalsDropped, Log);
 
     if (Services.Instrumentation != nullptr
         && Services.Instrumentation->Stats != nullptr)
     {
         RenderStats& stats = *Services.Instrumentation->Stats;
+        stats.DecalsDropped = FrameHealth.DecalsDropped;
         stats.ScratchHighWaterBytes = Services.Scratch->GetHighWaterBytes();
         stats.ScratchUsedBytes = Services.Scratch->GetUsedBytes();
         stats.ScratchBytesPerFrame = Services.Scratch->GetBytesPerFrame();

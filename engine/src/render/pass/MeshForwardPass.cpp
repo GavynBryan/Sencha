@@ -848,14 +848,36 @@ MeshForwardPass::DrawStats MeshForwardPass::FinishRecording()
 }
 
 void MeshForwardPass::DrawRuns(const FrameContext& frame, const DrawContext& ctx, const SortedMeshLayer& sorted,
-                               std::optional<VkDeviceSize> viewUniforms)
+                               uint32_t first, std::size_t count, std::optional<VkDeviceSize> viewUniforms)
 {
-    const uint32_t streamed = BeginLayer(frame, ctx, sorted.Layer, sorted.Items, sorted.Order, viewUniforms);
-    for (const RenderQueueRun& run : sorted.Runs)
+    const uint32_t streamed =
+        BeginLayer(frame, ctx, sorted.Layer, sorted.Items, sorted.Order.subspan(first, count), viewUniforms);
+    if (streamed == 0)
+        return;
+    const auto endsBefore = [first](const RenderQueueRun& run) { return run.First + run.Count <= first; };
+    const std::size_t end = first + streamed;
+    for (auto run = std::ranges::partition_point(sorted.Runs, endsBefore);
+         run != sorted.Runs.end() && run->First < end; ++run)
     {
-        if (run.First < streamed)
-            RecordItem(frame, ctx, sorted.Items[sorted.Order[run.First]], sorted.Layer, run.First,
-                       std::min(run.Count, streamed - run.First));
+        const RenderQueueRun drawn = PartOfRunWithin(*run, first, streamed);
+        RecordItem(frame, ctx, sorted.Items[sorted.Order[drawn.First]], sorted.Layer, drawn.First - first, drawn.Count);
+    }
+}
+
+void MeshForwardPass::DrawDecalsOf(const FrameContext& frame, std::span<const DrawContext> queues)
+{
+    DecalsByQueue.clear();
+    for (const DrawContext& queue : queues)
+        DecalsByQueue.push_back(queue.Queue.SortedDecals());
+    OrderDecalsOfQueues(DecalsByQueue, DecalStretches, DecalsTaken);
+    for (const DecalStretch& stretch : DecalStretches)
+    {
+        const DrawContext& queue = queues[stretch.Queue];
+        if (!DrawsDecals(queue.Lights))
+            continue;
+        ActivateQueue(queue);
+        DrawRuns(frame, queue, DecalsByQueue[stretch.Queue], stretch.First, stretch.Count,
+                 ViewUniformsByQueue[stretch.Queue]);
     }
 }
 
@@ -898,15 +920,10 @@ MeshForwardPass::DrawStats MeshForwardPass::DrawOpaqueThenDecals(const FrameCont
         ActivateQueue(queue);
         const bool drawsAny = !queue.Queue.Opaque().empty() || !queue.Queue.Decals().empty();
         ViewUniformsByQueue.push_back(drawsAny ? UploadViewUniforms(frame, queue) : std::nullopt);
-        DrawRuns(frame, queue, queue.Queue.SortedOpaque(), ViewUniformsByQueue.back());
+        const SortedMeshLayer opaque = queue.Queue.SortedOpaque();
+        DrawRuns(frame, queue, opaque, 0, opaque.Order.size(), ViewUniformsByQueue.back());
     }
-    for (std::size_t index = 0; index < queues.size(); ++index)
-    {
-        if (!DrawsDecals(queues[index].Lights))
-            continue;
-        ActivateQueue(queues[index]);
-        DrawRuns(frame, queues[index], queues[index].Queue.SortedDecals(), ViewUniformsByQueue[index]);
-    }
+    DrawDecalsOf(frame, queues);
     return FinishRecording();
 }
 

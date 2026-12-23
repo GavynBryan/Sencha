@@ -3915,6 +3915,15 @@ changes; a mix state without `waver` is as it was.
 
 ## v209
 
+**Decals keep their order across the queues of a view.** `MeshForwardPass::DrawOpaqueThenDecals` draws the decals of all
+its queues by `DecalOrder`, where it drew each queue's in turn; a view of one queue, as the game's is, draws as before.
+New: `OrderDecalsOfQueues`, `PartOfRunWithin` and `DecalStretch` in `render/RenderQueue.h`, `render/TakesDecals.h`, and
+`graphics/UndrawnDecalLog.h`, through which `Renderer` logs lost decals and counts them into `RenderStats` in place of
+`MeshRenderFeature`. `DecalBox` compares equal. `Renderer`, `MeshForwardPass` and `MeshRenderFeature` change size. No
+save, wire, scene or cooked format changes.
+
+## v210
+
 **Content says what each surface does to sound.** New: the data type `acoustic.materials` and the World resource
 `AcousticMaterials` (`spatial/acoustic/AcousticMaterials.h`). `SolidLoss` is gone, and `SolidLossDecibels` and
 `AcousticQuery::Ask` take the materials. `AcousticSurvey::Step` and `ListenerRoom::Follow` take them too, and
@@ -3924,7 +3933,7 @@ with a `by_surface` row that one above it always answers before is refused. No s
 A project without the asset sounds as it did, but for halls over 26 m from wall to wall on average: their highs ring a
 little longer.
 
-## v210
+## v211
 
 **A designer can overrule how a place sounds.** New: the components `AcousticRoom` and `AcousticEdge`, and
 `AcousticVolumes`, which `AcousticZones` gains as `Volumes`. `AcousticQuery::Ask` takes from every arrival what the edges

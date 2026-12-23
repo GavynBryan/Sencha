@@ -287,6 +287,30 @@ Measured: a layer of placed decals that fills the view costs 0.09 ms of GPU time
   under it moves; only decals whose surface changed are clipped again; live and cooked triangles
   agree.
 
+**Built in two parts, D6a and D6b.** Showing decals and placing them do not need each other, and each is a review of its own.
+
+#### D6a. Live decals in the viewports (merged)
+
+The live view, the one order over both queues, the log of lost decals, the warning, and the one walk. Tests: a decal
+follows whatever becomes of its surface; only those that changed are clipped again; live and cooked triangles agree.
+
+**As built, six things differ from the text above, or were left open by it:**
+
+1. **`decal_order` was wrong in the pass and not in Kyusu.** `MeshForwardPass::DrawOpaqueThenDecals` promised that a later queue's
+   decals cover an earlier one's. It now draws the decals of all its queues in one order, so when scratch runs short the highest orders of all of them go.
+2. **The renderer logs lost decals, not the mesh feature.** Every host's features draw from one frame scratch through one
+   `Renderer`, so one report there covers the game, viewports, thumbnails and previews, once.
+3. **The rules left the cook.** What a decal lies on, and how cuts become meshes, are shared functions; the cook and
+   the live view each supply the surfaces.
+4. **Brush triangles are a `MeshTriangles`,** kept with the brush's baked mesh, and not a `TriangleBvh`.
+5. **The warning is judged by boxes,** and not by triangles, at more than three others at one place: four layers are what D2 and D3 measured. It
+   is not the cook's `decal.crowded_order`, which is about sections and not cost.
+6. **Changing a decal marks the compiled view out of date.** Moving a placed mesh still does not, as before.
+
+#### D6b. The placing tool (next)
+
+Placing, turning and resizing in the viewport. Tests: undo, cancel, escape and focus loss while dragging.
+
 ### D7. Marks
 
 - `decal.mark`, a data asset: material, picture variants in a grid, size range, depth, roll,
