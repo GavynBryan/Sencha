@@ -415,21 +415,33 @@ TEST(GoldenImage, AScreenEffectRunsOverTheApplicationUi)
 // the title bar and breadcrumb, which show this checkout's path.
 namespace
 {
-// Kyusu on a fixture level, compared below the rows that show the machine's paths.
-void CheckEditorCapture(const std::string& level, const std::string& commands, const std::string& name,
-                        const std::filesystem::path& projectFolder = SENCHA_GOLDEN_CONTENT_ROOT)
+constexpr std::size_t kBelowPathRows = 80;
+// The search field's caret blinks by the clock.
+constexpr std::size_t kBelowShelfSearchRows = 460;
+
+struct EditorCapture
 {
-    constexpr std::size_t kBelowPathRows = 80;
-    const std::filesystem::path reference = ReferenceDir() / (name + ".png");
-    const std::filesystem::path actual = ReferenceDir() / (name + ".actual.png");
+    std::string Name;
+    std::string Level;
+    std::string Commands = {};
+    std::filesystem::path Project = SENCHA_GOLDEN_CONTENT_ROOT;
+    // The rows above this one are not compared.
+    std::size_t FirstRow = kBelowPathRows;
+};
+
+// Kyusu on a fixture level.
+void CheckEditorCapture(const EditorCapture& capture)
+{
+    const std::filesystem::path reference = ReferenceDir() / (capture.Name + ".png");
+    const std::filesystem::path actual = ReferenceDir() / (capture.Name + ".actual.png");
     std::error_code ignored;
     std::filesystem::remove(actual, ignored);
-    const std::string root = projectFolder.string();
+    const std::string root = capture.Project.string();
     const std::string command = EditorCommand()
         + " --settings none --project " + root + "/project.senchaproj"
         // The window is real, so without this a pointer or wheel at the desk reaches it.
         + " +input.exclusive"
-        + " +editor.open " + root + "/assets/levels/" + level + commands
+        + " +editor.open " + root + "/assets/levels/" + capture.Level + " " + capture.Commands
         + " +render.screenshot " + actual.string() + " 400"
         + " +set app.exit_after_frames 500 >/dev/null 2>&1";
     std::system(command.c_str());
@@ -438,7 +450,7 @@ void CheckEditorCapture(const std::string& level, const std::string& commands, c
     const std::optional<Image> referenceImage = LoadImageFromFile(reference.string());
     ASSERT_TRUE(actualImage.has_value()) << "the editor produced no capture";
     ASSERT_TRUE(referenceImage.has_value());
-    const Comparison comparison = Compare(*referenceImage, *actualImage, kBelowPathRows);
+    const Comparison comparison = Compare(*referenceImage, *actualImage, capture.FirstRow);
     ASSERT_TRUE(comparison.SameSize);
     EXPECT_EQ(comparison.DifferingPixels, 0u)
         << comparison.DifferingPixels << " pixels differ, by at most " << comparison.LargestLevelDifference
@@ -452,7 +464,8 @@ void CheckEditorCapture(const std::string& level, const std::string& commands, c
 [[nodiscard]] std::filesystem::path MakeProjectOf(std::initializer_list<const char*> assets)
 {
     const std::filesystem::path fixtures = SENCHA_GOLDEN_CONTENT_ROOT;
-    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "sencha_golden_project";
+    const std::filesystem::path host = std::filesystem::path(SENCHA_GOLDEN_APP).parent_path();
+    const std::filesystem::path folder = host / "golden_project";
     std::filesystem::remove_all(folder);
     for (const char* asset : assets)
     {
@@ -460,10 +473,7 @@ void CheckEditorCapture(const std::string& level, const std::string& commands, c
         std::filesystem::create_directories(copy.parent_path());
         std::filesystem::copy_file(fixtures / "assets" / asset, copy);
     }
-    const std::filesystem::path module = fixtures / "../../../build/test/fixtures/render_host/game.so";
-    std::ofstream(folder / "project.senchaproj") << R"({ "name": "Golden", "gameModule": ")"
-                                                 << std::filesystem::weakly_canonical(module).generic_string()
-                                                 << R"(", "contentRoots": ["assets"] })";
+    std::ofstream(folder / "project.senchaproj") << R"({ "name": "Golden", "gameModule": "../game.so", "contentRoots": ["assets"] })";
     return folder;
 }
 } // namespace
@@ -472,7 +482,8 @@ TEST(GoldenImage, ASelectedPlacedMeshIsOutlinedInAViewport)
 {
     if (!DisplayAvailable())
         GTEST_SKIP() << "no display; the golden images need a GPU to render against";
-    CheckEditorCapture("golden_editor_selection.sscene", " +editor.select 05ade20000000001", "editor_selection");
+    CheckEditorCapture({ .Name = "editor_selection", .Level = "golden_editor_selection.sscene",
+                         .Commands = "+editor.select 05ade20000000001" });
 }
 
 // The ortho views draw the flat backdrop; a translucent surface over it must still
@@ -481,7 +492,8 @@ TEST(GoldenImage, AGlassMeshShowsOverTheOrthoBackdrop)
 {
     if (!DisplayAvailable())
         GTEST_SKIP() << "no display; the golden images need a GPU to render against";
-    CheckEditorCapture("golden_editor_ortho_glass.sscene", " +set editor.view.arrangement 2", "editor_ortho_glass");
+    CheckEditorCapture({ .Name = "editor_ortho_glass", .Level = "golden_editor_ortho_glass.sscene",
+                         .Commands = "+set editor.view.arrangement 2" });
 }
 
 // The display transform against its own formula, through the forward pass and the
@@ -1133,7 +1145,7 @@ TEST(GoldenImage, AMeshFromALaterQueueDoesNotCoverADecalInAViewport)
 {
     if (!DisplayAvailable())
         GTEST_SKIP() << "no display; the golden images need a GPU to render against";
-    CheckEditorCapture("golden_editor_decal.sscene", "", "editor_decal");
+    CheckEditorCapture({ .Name = "editor_decal", .Level = "golden_editor_decal.sscene" });
 }
 
 TEST(GoldenImage, AMeshFromALaterQueueDoesNotCoverADecalInALevelsPicture)
@@ -1145,7 +1157,8 @@ TEST(GoldenImage, AMeshFromALaterQueueDoesNotCoverADecalInALevelsPicture)
                         "materials/dev/plain.smat", "textures/decals/sign.png", "textures/decals/sign.png.meta",
                         "textures/dev/checker.png", "textures/dev/checker.png.meta", "meshes/dev/cube.smesh",
                         "meshes/dev/cube.smesh.meta" });
-    CheckEditorCapture("golden_editor_decal.sscene", " +shelf.toggle", "editor_decal_picture", project);
+    CheckEditorCapture({ .Name = "editor_decal_picture", .Level = "golden_editor_decal.sscene",
+                         .Commands = "+shelf.toggle", .Project = project, .FirstRow = kBelowShelfSearchRows });
     std::filesystem::remove_all(project);
 }
 
