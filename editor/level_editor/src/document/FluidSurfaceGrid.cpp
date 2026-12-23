@@ -1,5 +1,6 @@
 #include "FluidSurfaceGrid.h"
 
+#include <math/geometry/3d/ConvexPolygonClip.h>
 #include <math/geometry/3d/OrthonormalBasis.h>
 
 #include <algorithm>
@@ -37,51 +38,31 @@ namespace
         return met;
     }
 
-    // The part of a convex polygon on one side of a line: below it for a `side` of -1, above for 1.
-    Polygon PartBeside(const Polygon& polygon, std::size_t axis, float line, float side)
-    {
-        const auto beyond = [&](const Corner& corner) {
-            const float distance = (corner.At[axis] - line) * side;
-            return std::abs(distance) <= kOnLine ? 0.0f : distance;
-        };
-        Polygon part;
-        bool reachesIn = false;
-        for (std::size_t index = 0; index < polygon.size(); ++index)
-        {
-            const Corner& here = polygon[index];
-            const Corner& next = polygon[(index + 1) % polygon.size()];
-            const float from = beyond(here);
-            const float to = beyond(next);
-            if (from >= 0.0f)
-                part.push_back(here);
-            reachesIn = reachesIn || from > 0.0f;
-            if (from * to < 0.0f)
-                part.push_back(MeetLine(here, next, axis, line));
-        }
-        return reachesIn ? part : Polygon{};
-    }
-
     // Splits a polygon along every line of one axis that crosses it, calling `visit` with each strip.
     template <typename Visit>
     void ForEachStrip(Polygon polygon, std::size_t axis, float cell, Visit&& visit)
     {
         const auto [low, high] = std::ranges::minmax(polygon, {}, [axis](const Corner& corner) { return corner.At[axis]; });
         const auto last = static_cast<std::int64_t>(std::ceil((high.At[axis] - kOnLine) / cell));
+        Polygon part;
         for (auto line = static_cast<std::int64_t>(std::floor((low.At[axis] + kOnLine) / cell)) + 1;
              line < last && !polygon.empty(); ++line)
         {
             const float at = static_cast<float>(line) * cell;
-            visit(PartBeside(polygon, axis, at, -1.0f));
-            polygon = PartBeside(polygon, axis, at, 1.0f);
+            const auto below = [&](const Corner& corner) { return at - corner.At[axis]; };
+            const auto above = [&](const Corner& corner) { return corner.At[axis] - at; };
+            const auto meet = [&](const Corner& a, const Corner& b, float, float) { return MeetLine(a, b, axis, at); };
+            ClipConvexPolygonWithoutSliversInto(polygon, below, kOnLine, meet, part);
+            visit(part);
+            ClipConvexPolygonWithoutSliversInto(polygon, above, kOnLine, meet, part);
+            polygon.swap(part);
         }
         visit(polygon);
     }
 
     void AppendFan(const Polygon& polygon, std::vector<StaticMeshVertex>& triangles)
     {
-        for (std::size_t corner = 2; corner < polygon.size(); ++corner)
-            for (const std::size_t index : { std::size_t{ 0 }, corner - 1, corner })
-                triangles.push_back(polygon[index].Vertex);
+        ForEachFanCorner(polygon.size(), [&](std::size_t corner) { triangles.push_back(polygon[corner].Vertex); });
     }
 
     float AreaOf(std::span<const CookFace> faces, const Transform3f& toWorld)
