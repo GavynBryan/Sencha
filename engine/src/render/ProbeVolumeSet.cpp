@@ -5,9 +5,18 @@
 #include <world/RuntimeWorld.h>
 
 #include <algorithm>
+#include <array>
+#include <cassert>
+#include <span>
 
 namespace
 {
+VolumePrecedence PrecedenceOf(const ProbeVolumeRecord& volume)
+{
+    const Vec3d size = volume.Grid.Bounds().Size();
+    return { .Priority = volume.Priority, .CubicMetres = size.X * size.Y * size.Z, .StableIndex = volume.StableIndex };
+}
+
 bool HasEveryProbe(const ProbeVolumeRecord& volume)
 {
     const std::size_t count = volume.Grid.PointCount();
@@ -95,7 +104,8 @@ std::optional<ProbeVolumeSet::ResidentVolume> ProbeVolumeSet::Upload(const Probe
     }
 
     Bindings->SetProbeVolume(slot, resident.Channels[0], resident.Channels[1], resident.Channels[2]);
-    resident.Header = MakeGpuProbeVolume(volume.Grid, volume.Priority, volume.StableIndex, slot);
+    resident.Header = MakeGpuProbeVolume(volume.Grid, slot);
+    resident.Precedence = PrecedenceOf(volume);
     return resident;
 }
 
@@ -189,13 +199,28 @@ void ProbeVolumeSet::PlaceWaiting()
 void ProbeVolumeSet::AppendActive(const StoragePartitionSet& partitions,
                                   RenderLightSet& lights) const
 {
+    const auto goesBefore = [](const ResidentVolume* a, const ResidentVolume* b) {
+        return a->Precedence.GoesBefore(b->Precedence);
+    };
+
+    std::array<const ResidentVolume*, kMaxActiveProbeVolumes> ordered{};
+    auto end = ordered.begin();
     for (const PartitionRecord& record : Partitions)
     {
         if (!partitions.Contains(record.Partition))
             continue;
         for (const ResidentVolume& volume : record.Volumes)
-            (void)lights.AddProbeVolume(volume.Header);
+        {
+            assert(end != ordered.end() && "every resident volume holds a slot");
+            const auto place = std::upper_bound(ordered.begin(), end, &volume, goesBefore);
+            std::move_backward(place, end, end + 1);
+            *place = &volume;
+            ++end;
+        }
     }
+
+    for (const ResidentVolume* volume : std::span(ordered.begin(), end))
+        (void)lights.AddProbeVolume(volume->Header);
 }
 
 std::size_t ProbeVolumeSet::ResidentVolumeCount() const

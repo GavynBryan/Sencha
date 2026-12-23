@@ -1,15 +1,14 @@
+#include "PublishedHall.h"
 #include "document/BrushComponents.h"
-#include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/PlacedAcousticVolumes.h"
 #include "project/PublishedAcoustics.h"
-
-#include "../support/SidecarFiles.h"
 
 #include <assets/cook/CookDiagnostic.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <physics/components/Collider.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
 #include <world/registry/Registry.h>
 #include <world/transform/TransformComponents.h>
 
@@ -18,65 +17,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <numbers>
 #include <optional>
-#include <span>
 #include <string>
 #include <vector>
 
 namespace
 {
-namespace fs = std::filesystem;
-
-class PublishedAcousticsTest : public ::testing::Test
+class PublishedAcousticsTest : public ::testing::Test, protected PublishedHall
 {
 protected:
     static void SetUpTestSuite() { RegisterDocumentSerializers(); }
-
-    void SetUp() override
-    {
-        Root = fs::temp_directory_path()
-            / ("sencha_published_acoustics_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
-        fs::remove_all(Root);
-        PublishScene(HallSidecars().Acoustics);
-        PublishAcoustics(EncodeAcousticZoneFile(AcousticsOver("surface.stone")));
-    }
-
-    void TearDown() override
-    {
-        std::error_code ec;
-        fs::remove_all(Root, ec);
-    }
-
-    static void Write(const fs::path& path, std::span<const std::byte> bytes)
-    {
-        fs::create_directories(path.parent_path());
-        std::ofstream(path, std::ios::binary | std::ios::trunc)
-            .write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-    }
-
-    void PublishScene(std::optional<AssetRef> acoustics) const
-    {
-        SmapContents scene;
-        scene.Sidecars.Acoustics = std::move(acoustics);
-        std::vector<std::byte> bytes;
-        ASSERT_TRUE(WriteSmap(scene, EditorSceneSerializers(), bytes));
-        Write(ScenePath(), bytes);
-    }
-
-    void PublishAcoustics(std::span<const std::byte> bytes) const
-    {
-        Write(Root / ".cooked/levels/hall/acoustics.sacoustic", bytes);
-    }
-
-    [[nodiscard]] fs::path ScenePath() const { return Root / ".cooked/levels/hall.smap"; }
-
-    // By a cook that read revision `cooked` of the level.
-    [[nodiscard]] CookSession::Publication Published(std::optional<std::uint64_t> cooked = 0) const
-    {
-        return { .Scene = ScenePath(), .ContentRoot = Root, .ThisSession = cooked.has_value(), .AcousticsRevision = cooked };
-    }
 
     // The state once whatever `Show` asked for has been read.
     PublishedAcousticsState ShowAndRead(const std::optional<CookSession::Publication>& published, std::uint64_t serial = 1)
@@ -88,7 +39,6 @@ protected:
         return Acoustics.State();
     }
 
-    fs::path Root;
     LoggingProvider Logging;
     EditorDocument Level{ Logging };
     AsyncTaskQueue Tasks{ 0 };
@@ -143,7 +93,7 @@ TEST_F(PublishedAcousticsTest, SayWhyThereAreNone)
     EXPECT_EQ(ShowAndRead(std::nullopt), PublishedAcousticsState::NotCooked);
     PublishAcoustics(std::vector<std::byte>(16));
     EXPECT_EQ(ShowAndRead(Published(), 2), PublishedAcousticsState::Unreadable);
-    fs::remove(Root / ".cooked/levels/hall/acoustics.sacoustic");
+    std::filesystem::remove(AcousticsPath());
     EXPECT_EQ(ShowAndRead(Published(), 3), PublishedAcousticsState::Unreadable);
     PublishScene(std::nullopt);
     EXPECT_EQ(ShowAndRead(Published(), 4), PublishedAcousticsState::NotCooked);
@@ -164,9 +114,9 @@ TEST_F(PublishedAcousticsTest, AreAskedWithTheMaterialsTheLevelsContentDeclares)
     world.AddResource<AcousticMaterials>().Declare(
         "", { .Surfaces = { { .Surface = "surface.stone", .DecibelsPerSolid = 33.0f } } }, *tags, errors);
     ShowAndRead(Published());
-    const ReadAcoustics* read = Acoustics.Asked();
+    const World* read = Acoustics.WorldToAsk();
     ASSERT_NE(read, nullptr);
-    EXPECT_FLOAT_EQ(read->Materials.Of(read->Surfaces.FindTag("surface.stone")).DecibelsPerSolid, 33.0f);
+    EXPECT_FLOAT_EQ(AcousticMaterialsOf(*read).Of(read->GetResource<GameplayTagRegistry>().FindTag("surface.stone")).DecibelsPerSolid, 33.0f);
 }
 
 TEST_F(PublishedAcousticsTest, AReadThatOutlivesWhatAskedForItIsDropped)
@@ -186,22 +136,22 @@ TEST_F(PublishedAcousticsTest, AReadThatOutlivesWhatAskedForItIsDropped)
 
 TEST_F(PublishedAcousticsTest, CanBeAskedHowSoundGoesAndWhatItsSurfacesAreCalled)
 {
-    EXPECT_EQ(Acoustics.Asked(), nullptr);
+    EXPECT_EQ(Acoustics.WorldToAsk(), nullptr);
     ShowAndRead(Published());
-    const ReadAcoustics* read = Acoustics.Asked();
+    const World* read = Acoustics.WorldToAsk();
     ASSERT_NE(read, nullptr);
-    ASSERT_EQ(read->Zones.Count(), 1u);
-    EXPECT_TRUE(read->Surfaces.FindTag("surface.stone").IsValid());
+    ASSERT_EQ(read->GetResource<AcousticZones>().Count(), 1u);
+    EXPECT_TRUE(read->GetResource<GameplayTagRegistry>().FindTag("surface.stone").IsValid());
     Acoustics.Hide();
-    EXPECT_EQ(Acoustics.Asked(), nullptr);
+    EXPECT_EQ(Acoustics.WorldToAsk(), nullptr);
 }
 
 TEST_F(PublishedAcousticsTest, VolumesAreAskedAsTheLevelHasThemNowWithoutAnotherCook)
 {
     ShowAndRead(Published());
-    ASSERT_NE(Acoustics.Asked(), nullptr);
+    ASSERT_NE(Acoustics.WorldToAsk(), nullptr);
     const Vec3d cave(3.0f, 0.0f, 0.0f);
-    EXPECT_EQ(Acoustics.Asked()->Zones.Volumes.RoomAt(cave), nullptr);
+    EXPECT_EQ(Acoustics.WorldToAsk()->GetResource<AcousticZones>().Volumes.RoomAt(cave), nullptr);
 
     const EntityId placed = Level.GetScene().CreateEntity(cave);
     World& world = Level.GetScene().GetRegistry().Components;
@@ -210,12 +160,12 @@ TEST_F(PublishedAcousticsTest, VolumesAreAskedAsTheLevelHasThemNowWithoutAnother
     world.AddComponent<AcousticRoom>(placed, {});
     world.AddComponent<AcousticEdge>(placed, { .Decibels = 8.0f });
     ShowAndRead(Published());
-    EXPECT_NE(Acoustics.Asked()->Zones.Volumes.RoomAt(cave), nullptr);
-    EXPECT_EQ(Acoustics.Asked()->Zones.Volumes.DecibelsBetween(cave, Vec3d::Zero()), 8.0f);
+    EXPECT_NE(Acoustics.WorldToAsk()->GetResource<AcousticZones>().Volumes.RoomAt(cave), nullptr);
+    EXPECT_EQ(Acoustics.WorldToAsk()->GetResource<AcousticZones>().Volumes.DecibelsBetween(cave, Vec3d::Zero()), 8.0f);
 
     world.RemoveComponent<AcousticRoom>(placed);
     ShowAndRead(Published());
-    EXPECT_EQ(Acoustics.Asked()->Zones.Volumes.RoomAt(cave), nullptr);
+    EXPECT_EQ(Acoustics.WorldToAsk()->GetResource<AcousticZones>().Volumes.RoomAt(cave), nullptr);
 }
 
 TEST_F(PublishedAcousticsTest, ABrushVolumeIsAskedAsTheBoxItCooksTo)
@@ -236,9 +186,9 @@ TEST_F(PublishedAcousticsTest, ABrushVolumeIsAskedAsTheBoxItCooksTo)
     WarnOfVolumesWithoutSensor(Level, diagnostics);
     EXPECT_TRUE(diagnostics.empty());
     ShowAndRead(Published());
-    ASSERT_NE(Acoustics.Asked(), nullptr);
-    EXPECT_NE(Acoustics.Asked()->Zones.Volumes.RoomAt({ 12.9f, 1.9f, 1.9f }), nullptr);
-    EXPECT_EQ(Acoustics.Asked()->Zones.Volumes.RoomAt({ 13.1f, 1.0f, 0.0f }), nullptr);
+    ASSERT_NE(Acoustics.WorldToAsk(), nullptr);
+    EXPECT_NE(Acoustics.WorldToAsk()->GetResource<AcousticZones>().Volumes.RoomAt({ 12.9f, 1.9f, 1.9f }), nullptr);
+    EXPECT_EQ(Acoustics.WorldToAsk()->GetResource<AcousticZones>().Volumes.RoomAt({ 13.1f, 1.0f, 0.0f }), nullptr);
 }
 
 TEST_F(PublishedAcousticsTest, AVolumeOnASolidColliderIsWarnedOf)
