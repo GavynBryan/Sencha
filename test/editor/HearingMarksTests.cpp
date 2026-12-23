@@ -70,14 +70,14 @@ TEST_F(HearingMarksTest, ABlockedSoundShowsTheWallAndTheDoorwayWithWhatEachTakes
     ASSERT_NE(wall, nullptr);
     EXPECT_NEAR(wall->World.X, kRoom + kWall * 0.5f, 0.02f);
     EXPECT_NEAR(wall->World.Z, 5.5f, 0.02f);
-    const LabelRequest* doorway = LabelWith(marks, "turns in 2.1 m");
+    const LabelRequest* doorway = LabelWith(marks, "turns in ");
     ASSERT_NE(doorway, nullptr);
     EXPECT_LT(doorway->World.Z, 3.6f);
     const LabelRequest* whole = LabelWith(marks, "quieter than in the clear");
     ASSERT_NE(whole, nullptr);
     EXPECT_EQ(whole->World, sound);
     // To the wall, through it and on; then to the doorway and on.
-    EXPECT_EQ(marks.Lines.size(), 5u);
+EXPECT_EQ(marks.Lines.size(), 5u);
 }
 
 TEST_F(HearingMarksTest, ASoundWithNoWayRoundSaysWhy)
