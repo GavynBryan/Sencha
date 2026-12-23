@@ -168,6 +168,8 @@ namespace
             EXPECT_TRUE(h.Registry.Register(InMemory(contents.Sidecars.Collision->Shape, CollisionFileOf(std::byte{ 1 }))));
             EXPECT_TRUE(h.Registry.Register(InMemory(*contents.Sidecars.Probes, ProbeFileOf(5))));
             EXPECT_TRUE(h.Registry.Register(InMemory(*contents.Sidecars.Navigation, NavigationFileOf("humanoid"))));
+            EXPECT_TRUE(h.Registry.Register(
+                InMemory(*contents.Sidecars.Acoustics, EncodeAcousticZoneFile(AcousticsOver("surface.stone")))));
         }
 
         const AssetRef Scene = RefByPath(AssetType::Scene, "asset://levels/hall.smap");
@@ -210,6 +212,7 @@ TEST_P(AsyncZoneSceneLoadOnWorkers, TheSceneWhatItDependsOnAndItsSidecarsLoadFro
     EXPECT_EQ(staged->CollisionShape, std::vector<std::byte>{ std::byte{ 1 } });
     EXPECT_EQ(staged->Probes.value().Volumes.at(0).Priority, 5);
     EXPECT_EQ(staged->Navigation.value().Profiles.at(0).Name, "humanoid");
+    EXPECT_EQ(staged->Acoustics.value().Zone.Nodes.size(), 1u);
 }
 
 TEST(AsyncZoneSceneLoad, AZoneWaitsForWhatItsSceneDependsOn)

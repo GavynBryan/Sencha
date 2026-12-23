@@ -244,7 +244,7 @@ frames, after link validation, by `BuildLinkedBakeHalo`:
 | `FurtherApertures` | the destination apertures of the source zone's own linked halos inside `ProbeReach` |
 
 The source triangles are a separate domain (`LinkedBakeDomain`, its own
-`BakeBvh`). They are never merged into the destination's occluders: carried
+`TriangleBvh`). They are never merged into the destination's occluders: carried
 into destination space they would sit behind the wall, and a path that never
 crossed the rectangle could hit them.
 
@@ -300,7 +300,7 @@ layer order, so the serial and job paths stay bit-identical.
 metres. Geometry covers an aperture when it lies on the destination side within
 `Cover` past the crossing, or on the source side no more than about 1e-4 m
 behind the plane: the source query starts `Cover` behind the plane, and
-`BakeBvh::FirstHit` ignores hits nearer than 1e-4 m to its origin. Being
+`TriangleBvh::FirstHit` ignores hits nearer than 1e-4 m to its origin. Being
 absolute, both lose meaning at kilometre-scale coordinates, where float
 spacing approaches them, and on paths grazing the plane.
 

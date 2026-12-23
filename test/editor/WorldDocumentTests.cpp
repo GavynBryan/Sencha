@@ -252,6 +252,28 @@ TEST_F(WorldDocumentTest, VisitOpenZonesFollowsManifestOrder)
     EXPECT_EQ(visited[2], third);
 }
 
+TEST_F(WorldDocumentTest, WhatTheViewsShowIsKeptWithTheWorldForThisUser)
+{
+    WorldViewSettings shown;
+    EXPECT_FALSE(shown.ShowAcoustics) << "off until asked for";
+    shown.ShowAcoustics = true;
+    shown.ShowZoneBounds = false;
+    {
+        WorldDocument world(Logging);
+        world.BindViewSettings(&shown);
+        world.NewWorld("TestWorld");
+        ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
+    }
+    WorldViewSettings again;
+    WorldDocument reloaded(Logging);
+    reloaded.BindViewSettings(&again);
+    ASSERT_TRUE(reloaded.LoadWorld(WorldPath()));
+    EXPECT_TRUE(again.ShowAcoustics);
+    EXPECT_FALSE(again.ShowZoneBounds);
+    EXPECT_TRUE(again.ShowCutters);
+    EXPECT_FALSE(again.ShowZoneGraph);
+}
+
 TEST_F(WorldDocumentTest, UserSidecarRoundTripsFocusAndZoneStates)
 {
     const ZoneId first = [&]

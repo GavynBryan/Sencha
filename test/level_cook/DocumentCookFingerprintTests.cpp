@@ -14,6 +14,8 @@
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -80,7 +82,8 @@ TEST(DocumentCookFingerprints, AFormatsVersionMovesTheDocumentAndOnlyTheStepsTha
                                 Case{ "collision", &CookedFormatVersions::Collision, false, false },
                                 Case{ "physics library", &CookedFormatVersions::CollisionBackend, false, false },
                                 Case{ "probes", &CookedFormatVersions::Probes, false, true },
-                                Case{ "navigation", &CookedFormatVersions::Navigation, false, false } })
+                                Case{ "navigation", &CookedFormatVersions::Navigation, false, false },
+                                Case{ "acoustics", &CookedFormatVersions::Acoustics, false, false } })
     {
         SCOPED_TRACE(format.Format);
         CookedFormatVersions formats;
@@ -93,6 +96,48 @@ TEST(DocumentCookFingerprints, AFormatsVersionMovesTheDocumentAndOnlyTheStepsTha
         EXPECT_EQ(after.Probe != base.Probe, format.Probes);
         EXPECT_EQ(after.Occlusion, base.Occlusion);
     }
+}
+
+TEST(DocumentCookFingerprints, OnlyWhatTheAcousticBakeReadsMovesAcoustics)
+{
+    DocumentCookSnapshot base = MakeLitSnapshot();
+    base.Solid.Positions = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 4.0f }, { 4.0f, 0.0f, 0.0f } };
+    base.Solid.Indices = { 0, 1, 2 };
+    base.Solid.TriangleSurfaces = { 0 };
+    base.Acoustics.emplace();
+    base.Acoustics->NeighbourSolids.push_back({ { 0.0f, 1.0f, 0.0f }, { 0.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 0.0f } });
+    const DocumentCookFingerprints before = Compute(base);
+    EXPECT_NE(before.Acoustics, 0u);
+    EXPECT_EQ(DocumentCookStepFingerprint(before, CookStepIds::Acoustics), before.Acoustics);
+
+    const std::vector<std::pair<const char*, void (*)(DocumentCookSnapshot&)>> read = {
+        { "a corner", [](DocumentCookSnapshot& s) { s.Solid.Positions[1].Z = 5.0f; } },
+        { "what a triangle is made of",
+          [](DocumentCookSnapshot& s) { s.Solid.Surfaces.push_back("surface.wood"); s.Solid.TriangleSurfaces[0] = 1; } },
+        { "a neighbour's corner", [](DocumentCookSnapshot& s) { s.Acoustics->NeighbourSolids[0].V0.Y = 1.5f; } },
+        { "the space baked", [](DocumentCookSnapshot& s) { s.Acoustics->Zone.Max.Y += 1.0f; } },
+        { "the smallest cell", [](DocumentCookSnapshot& s) { s.Acoustics->Params.SmallestCell *= 2.0f; } },
+        { "the cell limit", [](DocumentCookSnapshot& s) { s.Acoustics->Params.MaxCells *= 2; } },
+        { "the node limit", [](DocumentCookSnapshot& s) { s.Acoustics->Params.MaxNodes *= 2; } },
+    };
+    for (const auto& [name, change] : read)
+    {
+        SCOPED_TRACE(name);
+        DocumentCookSnapshot changed = base;
+        change(changed);
+        EXPECT_NE(Compute(changed).Acoustics, before.Acoustics);
+        EXPECT_NE(Compute(changed).Document, before.Document);
+        EXPECT_EQ(Compute(changed).Direct, before.Direct);
+    }
+
+    DocumentCookSnapshot relit = base;
+    relit.BakeLights[0].Intensity += 1.0f;
+    relit.Surfaces["asset://materials/floor.smat"] = "surface.metal";
+    EXPECT_EQ(Compute(relit).Acoustics, before.Acoustics);
+
+    DocumentCookSnapshot unasked = base;
+    unasked.Acoustics.reset();
+    EXPECT_EQ(Compute(unasked).Acoustics, 0u);
 }
 
 TEST(DocumentCookFingerprints, AoParamsMoveAoNotDirect)
@@ -261,7 +306,7 @@ TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
     snapshot.BounceLights = snapshot.BakeLights;
     // Fixed, so that raising a format's version does not move what this pins.
     const CookedFormatVersions formats{ .Scene = 1, .Mesh = 1, .Texture = 1, .Collision = 1, .CollisionBackend = 1,
-                                        .Probes = 1, .Navigation = 1 };
+                                        .Probes = 1, .Navigation = 1, .Acoustics = 1 };
     // Its own registry, so that what other tests register does not move these either.
     const ComponentSerializerRegistry serializers;
     const DocumentCookFingerprints fingerprints =
@@ -270,7 +315,7 @@ TEST(DocumentCookFingerprints, AZoneNoLinkLightsKeepsItsFingerprints)
     EXPECT_EQ(fingerprints.Direct, 0x659b5a536cf363f1ull);
     EXPECT_EQ(fingerprints.Ao, 0x6eda3616e040e142ull);
     EXPECT_EQ(fingerprints.Probe, 0xf564f6d346512710ull);
-    EXPECT_EQ(fingerprints.Document, 0x10f518f5cabbade7ull);
+    EXPECT_EQ(fingerprints.Document, 0x9724e86b391c11caull);
 }
 
 TEST(DocumentCookFingerprints, AWorldLinksNavigationRestalesTheDocumentOnlyWhenItCooksNavigation)

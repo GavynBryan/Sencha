@@ -18,6 +18,7 @@
 // stem folds the document hash; a standalone cook publishes under its bare stem.
 struct DocumentCookPaths
 {
+    std::string           Target; // the stem without the hash: the same from one cook to the next
     std::string           Stem; // directory-qualified publication stem (no extension)
     std::filesystem::path CookedDir;
     std::filesystem::path Scene; // the .smap
@@ -38,21 +39,25 @@ struct DocumentCookPaths
     return physical;
 }
 
+// `outputNamespace` is empty for a document cooked by itself, as `stem`.
+[[nodiscard]] inline std::string DocumentCookTarget(std::string_view sourceRel, std::string_view stem,
+                                                    std::string_view outputNamespace = {})
+{
+    return (std::filesystem::path(sourceRel).parent_path() / (outputNamespace.empty() ? stem : outputNamespace))
+        .generic_string();
+}
+
 [[nodiscard]] inline DocumentCookPaths DeriveDocumentCookPaths(
     const std::filesystem::path& assetsRoot, std::string_view sourceRel,
     std::string_view stem, const std::string& outputNamespace,
     std::uint64_t documentHash)
 {
     DocumentCookPaths paths;
-    const std::string sourceDir =
-        std::filesystem::path(sourceRel).parent_path().generic_string();
-    const std::string local = outputNamespace.empty()
-        ? std::string(stem)
-        : outputNamespace + "/" + std::format("{:016x}", documentHash);
-    paths.Stem = sourceDir.empty() ? local : sourceDir + "/" + local;
+    paths.Target = DocumentCookTarget(sourceRel, stem, outputNamespace);
+    paths.Stem = outputNamespace.empty() ? paths.Target : std::format("{}/{:016x}", paths.Target, documentHash);
     paths.CookedDir = assetsRoot / ".cooked";
     paths.Scene = paths.CookedDir / (paths.Stem + ".smap");
-    paths.Receipt = DocumentCookReceiptPath(assetsRoot, sourceRel);
+    paths.Receipt = DocumentCookReceiptPath(assetsRoot, sourceRel, paths.Target);
     paths.Index = assetsRoot / ".cooked/index.json";
     return paths;
 }

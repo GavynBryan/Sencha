@@ -119,6 +119,7 @@ const AssetKindRegistry& BuiltinAssetKindRegistry()
         add(AssetType::Collision, "Collision", { ".scol" });
         add(AssetType::ProbeVolume, "ProbeVolume", { ".sprobe" });
         add(AssetType::Navigation, "Navigation", { ".snav" });
+        add(AssetType::Acoustics, "Acoustics", { ".sacoustic" });
         return built;
     }();
     return kinds;
