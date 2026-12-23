@@ -3729,3 +3729,12 @@ carry `Text`; `AbilityGrantEntries::Parameters` answers `AbilityParameterValue`s
 `DecalBox`, `DecalGeometry`) and `math/geometry/3d/ConvexPolygonClip.h`, the polygon clip under `ClipConvexPolygon` for
 any type of corner. Gone, with no replacement: `render/TextureProjectionPolicy.h`. No save, wire, scene or cooked format
 changes.
+
+## v193
+
+**A cooked world is an asset.** `AssetType::World` is new. `zone/CookedWorldFile.h` is new: a world cooks to a `.swmap`,
+read through the mounted content like a scene. `ZoneHeader::CookedSceneRef` and `WorldPartitionManifest::CookedWorldSceneRef`
+are `AssetRef`s where they were path strings, and both types lose `operator==`. `CookedAssetOf` is new in
+`world/LevelReference.h`. `LoadedLevel` changes size: it holds a world scene's light probes, which load now. The cooked
+manifest `.cooked/worlds/<name>.sworld.json` is no longer written or read, so every world is cooked again. Authored
+`.sworld` files, saves and the wire do not change.
