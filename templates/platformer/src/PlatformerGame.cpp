@@ -1,19 +1,17 @@
 #include "PlatformerGame.h"
 
-#include "CameraRelativeSteeringSystem.h"
-#include "OrbitCameraSystem.h"
-#include "PawnSpawn.h"
 
 #include <abilities/AbilityKit.h>
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <app/GameModule.h>
-#include <app/GeneratedRegistration.h>
 #include <input/InputActionResolveSystem.h>
 #include <input/InputRegistration.h>
 #include <movement/MovementRegistration.h>
 #include <participant/ParticipantLifecycle.h>
-#include <participant_spawn/ParticipantBodySpawns.h>
+#include <pawn/OrbitCameraSystem.h>
+#include <pawn/OrbitSteeringSystem.h>
+#include <pawn/PawnKit.h>
 #include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsStepSystem.h>
 #include <world/RuntimeWorld.h>
@@ -30,9 +28,9 @@ void PlatformerGame::OnConfigure(GameConfigureContext& ctx)
     ctx.Config.App.Name = "Sencha Platformer Template";
 }
 
-void PlatformerGame::OnRegisterComponents(ComponentRegistrar& registrar)
+void PlatformerGame::OnRegisterVocabulary(World& world)
 {
-    RegisterGeneratedComponents(registrar);
+    InstallPawnVocabulary(world);
 }
 
 void PlatformerGame::OnStart(GameStartupContext&)
@@ -48,29 +46,9 @@ void PlatformerGame::OnStart(GameStartupContext&)
     Session = &engine.Services().Add<PlatformerSessionPolicy>(engine, engine.Logging().GetLogger<PlatformerGame>());
     Session->Open();
 
-    // What a participant is in this game, and where its body comes from. The
-    // engine runs the lifecycle -- admit, compose, ask for a body, bind it,
-    // reap on departure -- and holds a prefab request until its body lands and
-    // is assigned. What only this game can answer is which prefab and where it
-    // stands.
-    Logger& log = engine.Logging().GetLogger<PlatformerGame>();
-    // After the session, whose settings these callbacks read, so it closes first.
-    Bodies = &engine.Services().Add<ParticipantBodySpawns>(
-        engine.World().Entities(), engine.Spawns(), log,
-        [this, &log](const World& world, EntityId participant) {
-            return ChoosePawnSpawn(world, participant, Session->GameSettings(), log);
-        },
-        [&engine](EntityId participant, EntityId body) {
-            return engine.AssignParticipantBody(participant, body);
-        },
-        [&log](World& world, EntityId participant, EntityId root) {
-            PreparePawn(world, participant, root, log);
-        });
-    engine.Participants().ProvideBody =
-        [this](World&, EntityId participant) {
-            Bodies->StartSpawn(participant);
-            return EntityId{};
-        };
+    // Where a player's body comes from: the pawn kit spawns data/pawn.sdata's
+    // prefab at the level's start once the level has arrived.
+    Pawns = &AddPawnKit(engine);
 
     // A dedicated host has nobody at a keyboard, so it is told how to serve
     // rather than how to play.
@@ -82,49 +60,17 @@ void PlatformerGame::OnStart(GameStartupContext&)
 void PlatformerGame::OnRegisterSystems(SystemRegisterContext& ctx)
 {
     RegisterPhysics(ctx.Schedule);
-    // After physics, which owns the shape cache the loaded content's collision
-    // goes into and the movers the streaming correction writes through.
-    Session->RegisterSystems(ctx);
 
     // Movement stands on the ability kit, which the engine registers for every
     // host before this hook: a pawn's move speed is an attribute the kit
     // resolves each tick.
     RegisterMovementSystems(ctx.Schedule, Session->Assets().DataAssets,
                             &GetEngine().Logging());
-    ctx.Schedule.Register<CameraRelativeSteeringSystem>();
+    RegisterOrbitSteering(ctx.Schedule, GetEngine().Logging().GetLogger<PlatformerGame>());
 
-    // Waits on content with no session, and on the authority with one: either
-    // way its first act each frame is to ask where this player's pawn comes
-    // from.
-    {
-        Logger& log = GetEngine().Logging().GetLogger<PlatformerGame>();
-        OrbitCameraSystem& camera = ctx.Schedule.Register<OrbitCameraSystem>();
-        camera.Log = &GetEngine().Logging().GetLogger<PlatformerGame>();
-        if (PhysicsStepSystem* physics = ctx.Schedule.Get<PhysicsStepSystem>())
-        {
-            camera.Physics = &physics->GetSimulation();
-            camera.LocalCollision = physics->GetCharacterMovers().LocalCollision();
-        }
-        SessionPlayerSystem& players = ctx.Schedule.Register<SessionPlayerSystem>();
-        players.Owner = &GetEngine();
-        players.Log = &log;
-
-        // Settles pending scene spawns before the session presents bodies, so
-        // a pawn that lands this frame is followed this frame.
-        SpawnSettlementSystem& settlement =
-            ctx.Schedule.Register<SpawnSettlementSystem>();
-        settlement.Owner = &GetEngine();
-        settlement.Log = &log;
-        settlement.Bodies = Bodies;
-    }
-}
-
-// This game's data vocabulary, registered into whichever registries are asking:
-// the engine's content stack at startup, and the data editor's.
-void PlatformerGame::OnRegisterDataAssetTypes(DataAssetTypeRegistry& types,
-                                            DataSchemaRegistry& schemas)
-{
-    RegisterPlatformerDataTypes(types, schemas);
+    // The body lands and is looked at.
+    RegisterPawnSystems(ctx.Schedule, *Pawns);
+    RegisterOrbitCamera(ctx.Schedule, GetEngine().Logging().GetLogger<PlatformerGame>());
 }
 
 extern "C" SENCHA_GAME_EXPORT Game* SenchaCreateGameModule()

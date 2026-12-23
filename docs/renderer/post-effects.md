@@ -90,11 +90,13 @@ samples with no history, so it adds no latency. `CrtEffectParams`
 contribution. The weight scales every strength, so it is the intensity and 0 is the frame
 untouched.
 
-It is off by default and the player turns it on. `RegisterCrtEffectCVars` gives every game
-two saved player settings, `render.crt.enabled` and `render.crt.intensity`, and a change to
-either holds the effect on the World or lets it go. A game offers them by adding rows for
-those cvars to its [options page](../gameplay/pause.md); the engine's own page has none, so
-a game that never adds them never shows the filter. The look's fields are tunables under
+It is off by default and the player turns it on. A game that wants the filter calls
+`RegisterCrtEffectCVars(engine.Console().Registry(), world, engine.PostEffects())` from its
+`OnStart`; nothing registers them otherwise. That gives two saved player settings,
+`render.crt.enabled` and `render.crt.intensity`, and a change to either holds the effect on
+the World or lets it go. A value saved by an earlier run is queued until the cvar exists and
+applied when it is registered. The game offers them by adding rows for those cvars to its
+[options page](../gameplay/pause.md); the engine's own page has none. The look's fields are tunables under
 `render.crt.` (`curvature`, `corner_radius`, `vignette`, `lines`, `source_lines`,
 `scanlines`, `mask`, `mask_pitch`, `blur`, `gain`), not saved. A game that wants the screen
 on its own terms holds a contribution to `kCrtEffectName` itself, at a higher `Order`.

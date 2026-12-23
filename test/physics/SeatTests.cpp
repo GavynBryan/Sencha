@@ -348,6 +348,23 @@ TEST(Seat, ATeleportTakesThemOutOfIt)
     EXPECT_TRUE(other.IsOnFoot(other.Driver)) << "and when it is the car that goes";
 }
 
+TEST(Seat, ACarTeleportedPartwayThroughATickLeavesThemWhereTheySat)
+{
+    Driven scene;
+    Transform3f away = Transform3f::Identity();
+    away.Position = Vec3d(20.0f, 0.0f, 0.0f);
+    const Vec3d at = scene.Middle(scene.Driver);
+    scene.AfterSettling = [&] {
+        (void)RelocateEntity(scene.Entities(), scene.Car, RigidRelocation{ .Mapping = away });
+    };
+    scene.Tick();
+    scene.AfterSettling = {};
+    scene.Tick();
+    EXPECT_TRUE(scene.IsOnFoot(scene.Driver));
+    EXPECT_LT((scene.Middle(scene.Driver) - at).Magnitude(), 0.1f);
+    EXPECT_LT(scene.VelocityOf(scene.Driver).Magnitude(), 1.0f);
+}
+
 TEST(Seat, OfTwoThatDataPutsInOneSeatOneStays)
 {
     Driven scene;

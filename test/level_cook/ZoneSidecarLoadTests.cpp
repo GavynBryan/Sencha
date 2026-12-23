@@ -117,11 +117,13 @@ public:
         Done,
     };
     using Script = std::function<Step(ScriptedGame&)>;
+    using Start = std::function<void(LoadedLevel&)>;
     using Game::GetEngine;
 
-    ScriptedGame(fs::path root, Script script)
+    ScriptedGame(fs::path root, Script script, Start start)
         : Root(std::move(root))
         , Frame(std::move(script))
+        , AtStart(std::move(start))
     {
     }
 
@@ -131,6 +133,13 @@ public:
         ctx.Config.Debug.ConsoleLogging = false;
         ctx.Config.Runtime.TargetFps = 1000.0;
         ctx.Config.Runtime.ContentRoots = { Root.generic_string() };
+    }
+
+    // Before the game's systems are registered, so before the engine connects collision.
+    void OnStart(GameStartupContext&) override
+    {
+        if (AtStart)
+            AtStart(Level());
     }
 
     void OnRegisterComponents(ComponentRegistrar& registrar) override { RegisterPhysicsComponents(registrar); }
@@ -150,7 +159,6 @@ public:
     }
 
     LoadedLevel& Level() { return GetEngine().Level(); }
-    void ConnectCollision() { Level().ConnectCollision(Physics->GetShapeCache()); }
 
     [[nodiscard]] int FramesRun() const { return Frames; }
 
@@ -189,6 +197,7 @@ private:
     }
 
     Script Frame;
+    Start AtStart;
     PhysicsStepSystem* Physics = nullptr;
     int Frames = 0;
 };
@@ -279,9 +288,9 @@ protected:
     }
 
     // The collision still there once the level has been unloaded.
-    CollisionCount Run(ScriptedGame::Script script)
+    CollisionCount Run(ScriptedGame::Script script, ScriptedGame::Start start = {})
     {
-        ScriptedGame game(Root, std::move(script));
+        ScriptedGame game(Root, std::move(script), std::move(start));
         Application app(0, nullptr);
         EXPECT_EQ(app.Run(game), 0);
         EXPECT_EQ(game.AcousticsLeftByUnload, 0u);
@@ -301,7 +310,6 @@ TEST_F(ZoneSidecarLoadTest, AttachingAZoneReadsNoFileOnTheOwnerThread)
         LoadedLevel& level = game.Level();
         if (!level.IsLoaded())
         {
-            game.ConnectCollision();
             cookedFiles.emplace(game.GetEngine().Tasks(), Root / ".cooked");
             EXPECT_TRUE(level.LoadScene("levels/nav").Succeeded());
         }
@@ -348,7 +356,6 @@ TEST_F(ZoneSidecarLoadTest, StreamingAWorldsZoneReadsNoFileOnTheOwnerThread)
         LoadedLevel& level = game.Level();
         if (!level.IsLoaded())
         {
-            game.ConnectCollision();
             EXPECT_TRUE(level.LoadWorld("test", std::nullopt).Succeeded());
             cookedFiles.emplace(game.GetEngine().Tasks(), Root / ".cooked");
         }
@@ -362,7 +369,6 @@ TEST_F(ZoneSidecarLoadTest, UnloadingAWorldLetsGoOfItsWorldScenesCollision)
     ASSERT_NO_FATAL_FAILURE(CookWorldWithAWorldSceneFloor());
 
     const CollisionCount left = Run([&](ScriptedGame& game) {
-        game.ConnectCollision();
         EXPECT_TRUE(game.Level().LoadWorld("test", std::nullopt).Succeeded());
         EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 })) << "its world scene's, at once";
         return ScriptedGame::Step::Done;
@@ -370,17 +376,17 @@ TEST_F(ZoneSidecarLoadTest, UnloadingAWorldLetsGoOfItsWorldScenesCollision)
     EXPECT_EQ(left, CollisionCount{});
 }
 
+// A world the game loads as it starts arrives before physics is registered.
 TEST_F(ZoneSidecarLoadTest, AWorldScenesCollisionWaitsForPhysics)
 {
     ASSERT_NO_FATAL_FAILURE(CookWorldWithAWorldSceneFloor());
 
-    const CollisionCount left = Run([&](ScriptedGame& game) {
-        EXPECT_TRUE(game.Level().LoadWorld("test", std::nullopt).Succeeded());
-        EXPECT_EQ(game.CountCollision(), CollisionCount{});
-        game.ConnectCollision();
-        EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
-        return ScriptedGame::Step::Done;
-    });
+    const CollisionCount left = Run(
+        [&](ScriptedGame& game) {
+            EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
+            return ScriptedGame::Step::Done;
+        },
+        [](LoadedLevel& level) { EXPECT_TRUE(level.LoadWorld("test", std::nullopt).Succeeded()); });
     EXPECT_EQ(left, CollisionCount{});
 }
 

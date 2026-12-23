@@ -302,7 +302,9 @@ One pull request each. Each is tested without a window or a sound device.
 
 **Sound knows the level**
 
-12. The bake: nodes, openings, wall loss. Kyusu draws them.
+12. The bake: nodes, openings, wall loss. Kyusu draws them. Built ([acoustic-bake.md](../audio/acoustic-bake.md)).
+    Cells are large in open air and small at surfaces, so a zone can be kilometres across. The rays for
+    ringing and echo (decision 7, step 3) are baked with stage 16, which uses them.
 13. `AcousticQuery` within and across zones, and "Why can I not hear this?".
 14. The player hears it: muffled through walls, arriving by doorways.
 15. `SoundBlocker`.

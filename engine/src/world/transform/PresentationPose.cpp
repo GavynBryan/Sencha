@@ -179,8 +179,17 @@ EntityId PresentationRootOf(const World& world, EntityId entity)
 bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double alpha)
 {
     const WorldTransformHistory* history = world.TryGetIfRegistered<WorldTransformHistory>(entity);
-    return history != nullptr && DrawnBeforeCrossing(*history, BlendFraction(alpha))
-        && !KeepsWorldUp(history->CrossingRotation);
+    if (history == nullptr)
+        return false;
+    // A snap that set the serial, and with a tilted turn only a mirror's or a correction's. A mirror's is captured in
+    // the tick that makes it. A correction's waits for the next, so one that undoes a crossing may hold the pitch for
+    // a tick too, when the serial it goes back to is another tilted crossing's.
+    if (history->State == HistoryState::SnappingCounted)
+    {
+        const RelocationSerial* serial = world.TryGetIfRegistered<RelocationSerial>(entity);
+        return serial != nullptr && !KeepsWorldUp(serial->LeanTurn);
+    }
+    return DrawnBeforeCrossing(*history, BlendFraction(alpha)) && !KeepsWorldUp(history->CrossingRotation);
 }
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)

@@ -199,7 +199,7 @@
           },
         },
         IrradianceVolume: {
-          half_extents: [12, 2, 6],
+          half_extents: [13, 3, 7],
           cell_size: 1,
           priority: 0,
         },

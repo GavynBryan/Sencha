@@ -3675,3 +3675,43 @@ from the headers. `EndRighting` and `CrossingMappingOf`, `world/transform/Presen
 it had room. `ViewRighting::Refused` counts those it had none for and `CameraRightingState::ReportRefusals` logs them.
 `LeanFollower`, `ViewRighting`, `CameraRightingState` and `PropagationOrderCache` change size. `PresentedFrame::Placed` is
 the camera's place without its body's lean. No save, scene, wire or cooked format changes.
+
+## v189
+
+**The player's pawn, steering, cameras and streaming are opt-in engine kits.** `pawn/` is new: `PawnKit`
+(`AddPawnKit`, `RegisterPawnSystems`, `PawnSettlementSystem`), `PawnSettings` (`pawn.settings`), `PlayerStart`
+(the `arrival.start` tag on an `ArrivalPoint`), `PawnOperations` (`pawn.return_to_start`), `PawnStreamingSystem`,
+`MovementInputBinding`, `PawnSteeringSystem`, `OrbitSteeringSystem`, `OrbitCameraSystem`, `FirstPersonCameraSystem`
+and `AuthoredCameraSystem`. `controller/LocalLookFollowSystem.h` and `NameNetSpawnPrefab` are new. The templates' own
+spawn, start, settings, look follow, camera and steering types are gone, and their input action sets with them.
+`RegisterPawnSteering` and `RegisterOrbitSteering` give steering a logger (`UnboundSteeringNotice`), and a kit
+installed by half stops startup (`PawnKitAdded`, `HasPawnVocabulary`); `FirstPersonCameraSystem` requires
+`LocalLookFollowSystem`. `inventory.remove` is a new verb and settles what wore the entry, `equipment.equip` takes a
+`definition`, and `decision.*` and
+`navigation.order_over` are new queries. The `render.crt.*` settings are registered only for a game that asks, and
+level collision is connected when physics is registered, without a game call. Scenes place starts as tagged arrival
+points; the templates' `game.settings` gives way to `pawn.settings`. No save, wire or cooked format changes.
+
+## v190
+
+**A mirrored body turns upright after a tilted link too.** `RelocationSerial` gains `LeanTurn`, sent with it, and grows from
+4 to 20 bytes, so `kNetProtocolVersion` is 19 and the replication table hash moves. `AdvanceRelocationSerial` writes both.
+`FrameRelocation` gains `Root`, the member of its group that comes first.
+`FrameRelocations` gains `RecordMirrored`, `Mirrored` and `FindMirrored` for the new `MirroredCrossing`, with
+`RecordMirroredCrossing`, a `TimedCrossingOf` for one, and `WasKeptStandingThroughTiltedLink`.
+`ReplicationInterpolation::Present` is no longer const. Its `PresentedPose` holds the whole `RelocationSerial` as `Serial`
+and gains `FirstOfTrack`.
+`IsDrawnBeforeTiltingCrossing` is also true after a correction made such a crossing, until the next capture.
+`LeanFollower::QueueCrossing` takes a crossing with the serial of the last. `PresentationLeans` lets a body and its parts
+lean together or not at all. No save, scene or cooked format changes.
+
+## v191
+
+**A zone's acoustics are cooked and loaded with it.** `AssetType::Acoustics` and the `.sacoustic` file are new, and
+`SmapSidecars` and `StagedSidecars` gain `Acoustics`. New headers: `spatial/acoustic/` (`AcousticZone.h`, `AcousticCells.h`,
+`SolidSpans.h`, `AcousticZoneFile.h`, and `ZoneAcoustics.h`, whose `AcousticZones` is a World resource),
+`assets/cook/AcousticBake.h`, `core/containers/UnionFind.h`, `jobs/ForEachIndex.h`, `math/IsFinite.h` and
+`math/geometry/3d/Triangle3d.h`. `BakeBvh` is `TriangleBvh` (`math/spatial/TriangleBvh.h`) and `BakeTriangle` is
+`Triangle3d`; the tree gains `AppendCrossings`, `DistanceToNearest`, `AirSegmentOccluded` and `Triangles`. `ProbeHaloZone`
+gains `Solids`, `GrownBy` joins `AabbDistance.h`, and `FindTags` resolves a list of tag names. The cooked `.smap` is version 6:
+recook levels. No save or wire format changes.

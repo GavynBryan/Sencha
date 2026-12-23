@@ -38,24 +38,28 @@ are a game's decisions, made in the game's systems.
 There is no rig, no mode, no follow system: those were one game's camera
 written into engine vocabulary, and they are gone.
 
-## Camera policy is game code
+## Camera policy is the game's choice
 
-Three templates, three policies, none of them shared:
+The engine ships three cameras in the pawn kit (`docs/gameplay/pawn-kit.md`). A game
+registers the one it wants, or none and writes its own:
 
-**First person** (`templates/fps/src/PawnCameraSystem.cpp`). The pawn prefab
+**First person** (`FirstPersonCameraSystem`, `pawn/FirstPersonCameraSystem.h`). The pawn prefab
 places a camera as a child of the body. When the local control subject changes,
 the system finds that child, makes it active, and gives it
 `CameraExclusion{body}` and `CameraSubject{body}`. Each frame it writes the child's local pitch from the
 body's `LookOrientation` plus whatever look input has accumulated since the
 last tick; yaw and position come through the transform hierarchy from the body,
-which `AimFacing` already turns. The camera is part of the body's authored
+which `AimFacing` already turns. A crouching body's eye is drawn at its
+`CharacterCrouch` height, and a body in a seat leans with what it sits in. While
+the body is still drawn before a crossing that tilts it, or, seated, before any
+crossing of it or its seat, the camera keeps the pose it went in with. The camera is part of the body's authored
 content, so it travels with the prefab.
 
-**Orbit** (`templates/platformer/src/OrbitCameraSystem.cpp`). The game makes
+**Orbit** (`OrbitCameraSystem`, `pawn/OrbitCameraSystem.h`). The game makes
 its own camera entity in the persistent partition and places it every frame at
-a fixed boom behind a pivot above the driven body. The look action turns the
+a fixed boom behind a pivot above the driven body. The look action (`LookInputBinding`) turns the
 orbit and only the orbit; the body does not aim. Its camera's `CameraSubject`
-is the body, so effects for that player reach the boom. Steering reads the orbit's yaw
+is the body, so effects for that player reach the boom. `OrbitSteeringSystem` reads the orbit's yaw
 back out of one resource, so the two agree.
 
 The boom is a spring arm (`docs/spatial/spring-arm.md`) with a small ball at its
@@ -78,12 +82,11 @@ around it. The continuation presumes a view drawn through the aperture (`docs/zo
 "Cameras"); without one the camera shows the recess wall for up to a boom's
 length after a crossing.
 
-**Fixed** (`templates/horror/src/FixedCameraSystem.cpp`). The level authors the
+**Authored** (`AuthoredCameraSystem`, `pawn/AuthoredCameraSystem.h`). The level authors the
 camera. When the play zone attaches, `FirstAuthoredCamera` on that partition
 becomes active; when it detaches, nothing is. Nothing follows anybody. Cutting
 between several authored cameras as the player crosses a threshold is the
-obvious next step and deliberately absent: it wants a trigger mechanism the
-engine does not have.
+obvious next step and deliberately absent.
 
 ## Writing one
 
@@ -259,8 +262,9 @@ camera logged once when a run of such frames starts and once when it ends
   with the last it followed. A crossing recorded in
   `FrameRelocations` is read from its record, and counted from the moment in the tick it
   happened, so the curve is the same at any frame rate. One a client had not predicted has
-  no record: the turn comes from the owner's `RelocationTurns` (`TurnAt`) and the count starts
-  when the rig is drawn at its new pose, which `PresentationSampleOf` reports by its serial.
+  no record: the turn comes from the owner's `RelocationTurns` (`TurnAt`), and the count starts
+  when the rig is drawn at its new pose, which `PresentationSampleOf` reports by its serial. For a rig another
+  machine moves both come from the frame's `MirroredCrossing`, counted from the tick that first draws it past.
   Of several crossings in one frame, each starts from the rotation the one before left the rig at.
   A crossing told of does not say what that was: an upright link turned the rig as it turned the
   world, and a tilted one makes up the rest of the way to where the rig is found next.
@@ -308,7 +312,8 @@ cost is a few pose reads and component lookups for the active camera, and for an
 A camera system that writes its own pitch from a `LookOrientation` should hold it while
 `IsDrawnBeforeTiltingCrossing` (`world/transform/PresentationPose.h`) is true: the crossing
 turns the look on the tick, and the body is drawn on the near side until the moment in that
-tick it crossed. The first-person templates do, at the cost of a lookup a frame. A game
+tick it crossed. After a correction that made the crossing it is true until the next tick's capture.
+The first-person templates do, at the cost of a lookup a frame. A game
 camera that leaves the hold out has its pitch pop for a frame or two around the crossing,
 and nothing worse: the lean is taken off wherever the camera is placed once the body is
 drawn past.
@@ -319,12 +324,12 @@ leans once, by its own lean. The eye comes upright in a straight line and the dr
 so half way through a quarter turn the eye is about 0.2 m inside the head. A first-person camera
 leaves out its own body, so only its shadow and what is seen of it through a link could show that.
 
-The body of a character another machine moves is not righted here (`docs/deferred.md`, "Righting a
-mirrored body").
+A view that follows a character another machine moves rights itself the same way, from the turn that
+machine is told of (`docs/gameplay/relocation.md`, "Righting a mirrored body").
 
 #### On a boom
 
-The platformer's orbit camera (`OrbitCameraSystem`) keeps a `ViewRighting` for its boom. The
+The orbit camera (`OrbitCameraSystem`) keeps a `ViewRighting` for its boom. The
 view it puts on the body is the boom before links: placed at the pivot, turned to the drawn
 aim. The lean then moves the pivot to where the link carried it and turns the boom, so the
 first picture past the plane is the one carried through. It is applied before the boom is

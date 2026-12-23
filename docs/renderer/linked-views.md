@@ -820,7 +820,7 @@ walls) holds two freestanding gray arches:
 Both links are `WorldLink`s in `levels/portal_demo_world.sscene` naming
 `LinkAperture`s in `levels/portal_demo.sscene`; the remote ends stand in wall
 openings with a closet-deep recess behind them. The world authors no
-`player_start`, so the fps template starts its pawn at its default position,
+Player Start, so the fps template starts its pawn at its default position,
 (0, 2, 0), and the render host, which registers no template components, loads
 the world too.
 `PortalDemoWorld.*` (level cook tests) checks that the links validate and stay

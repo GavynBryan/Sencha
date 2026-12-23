@@ -5,7 +5,7 @@
 #include <gtest/gtest.h>
 
 #include "../support/LinkedZonesFixture.h"
-#include "OrbitCameraSystem.h"
+#include <pawn/OrbitCameraSystem.h>
 
 #include <app/GameContexts.h>
 #include <camera/CameraRightingState.h>

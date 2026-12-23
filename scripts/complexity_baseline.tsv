@@ -336,7 +336,7 @@
 21	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
 19	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
 25	engine/src/app/Engine.cpp	Engine::Initialize
-82	engine/src/app/Engine.cpp	Engine::Run
+81	engine/src/app/Engine.cpp	Engine::Run
 65	engine/src/app/EngineFramePhases.cpp	Engine::RegisterNetFramePhases
 41	engine/src/app/EngineFramePhases.cpp	Engine::RegisterPresentationFramePhases
 24	engine/src/app/EngineFramePhases.cpp	Engine::RegisterSimulationFramePhases
@@ -507,7 +507,7 @@
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState
 16	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::FixedLogic
 40	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Fly
-28	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Launch
+27	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Launch
 18	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Resolve
 27	engine/src/render/FrameComposition.cpp	FrameComposition::Resolve
 22	engine/src/render/MeshOverrides.cpp	ComposeMeshOverrides

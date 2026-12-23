@@ -7,10 +7,10 @@
 #include <zone/WorldPartitionRuntime.h>
 
 #include "../runtime/StreamingTraversalFixture.h"
-#include "PawnStreaming.h"
+#include <pawn/PawnStreamingSystem.h>
 
 //=============================================================================
-// The template's streaming policy: the world stays loaded around whoever this
+// The pawn kit's streaming: the world stays loaded around whoever this
 // machine drives. The engine streams around a focus and does not decide whose;
 // this is the whole of the deciding.
 //=============================================================================

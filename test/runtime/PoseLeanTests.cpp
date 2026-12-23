@@ -210,6 +210,25 @@ TEST(LeanFollower, SeveralCrossingsPassedInOneFrameDrawOnlyTheLast)
     ExpectSameLean(EaseAt(follower, kCrossings * kBetween, kCrossings).Lean, expected);
 }
 
+// As a part's is when its machine is told only of its body's: drawn past each crossing under the serial it had.
+TEST(LeanFollower, TwoCrossingsUnderOneSerialEachCarryWhatIsDrawn)
+{
+    constexpr std::uint32_t kNeverTold = 3;
+    constexpr double kAgainAt = 0.1;
+    LeanFollower follower;
+    const auto queue = [&](const TimedCrossing& crossed) {
+        return follower.QueueCrossing(crossed, kEyeOnBody, kDuration, kNeverTold);
+    };
+    ASSERT_TRUE(queue(At(kTilt, 0.0, kNeverTold)));
+    const PoseLean left = EaseAt(follower, kAgainAt, kNeverTold).Lean;
+    ASSERT_FALSE(left.IsSettled());
+
+    ASSERT_TRUE(queue(At(kOtherTilt, kAgainAt, kNeverTold)));
+    ExpectSameLean(EaseAt(follower, kAgainAt, kNeverTold).Lean,
+                   LeanAfterCrossing(StandingThrough(kOtherTilt), kEyeOnBody, left));
+    EXPECT_TRUE(EaseAt(follower, kAgainAt + kDuration, kNeverTold).Lean.IsSettled());
+}
+
 TEST(LeanFollower, AMappingThatKeepsWorldUpStartsNothingAndCarriesWhatIsLeft)
 {
     LeanFollower follower;

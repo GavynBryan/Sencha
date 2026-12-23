@@ -1,0 +1,43 @@
+{
+  "id": "79ede9e96afb3796",
+  "format_version": 3,
+  "entities": [
+    {
+      "id": "669e399124e32139",
+      "components": {
+        "name": {
+          "value": "Player Start"
+        },
+        "Transform": {
+          "local": {
+            "position": [
+              0,
+              1,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "ArrivalPoint": {},
+        "GameplayTags": {
+          "tags": [
+            {
+              "name": "arrival.start",
+              "stacks": 1
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

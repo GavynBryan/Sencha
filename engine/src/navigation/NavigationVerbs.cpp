@@ -59,6 +59,16 @@ std::optional<NavAgentPhase> NavigationOperations::Phase(EntityId agent) const
     return progress != nullptr ? std::optional<NavAgentPhase>(progress->Phase) : std::nullopt;
 }
 
+std::optional<bool> NavigationOperations::OrderOver(EntityId agent) const
+{
+    const NavAgentProgress* progress = ProgressOf(*Entities, agent);
+    if (progress == nullptr)
+        return std::nullopt;
+    const NavAgentPhase phase = progress->Phase;
+    return phase == NavAgentPhase::Arrived || phase == NavAgentPhase::Failed || phase == NavAgentPhase::Cancelled
+        || phase == NavAgentPhase::Idle;
+}
+
 std::optional<NavAgentFailure> NavigationOperations::Failure(EntityId agent) const
 {
     const NavAgentProgress* progress = ProgressOf(*Entities, agent);

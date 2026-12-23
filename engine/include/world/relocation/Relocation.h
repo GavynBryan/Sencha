@@ -71,6 +71,8 @@ PlacementOutcome PlaceEntity(World& world, EntityId root, const Vec3d& position)
 struct FrameRelocation
 {
     EntityId Entity{};
+    // The root it moved with, itself for the root. A group is recorded together, its root first.
+    EntityId Root{};
     std::uint32_t Serial = 0;
     Transform3f Mapping = Transform3f::Identity();
     // What its pose went through: Mapping, unless it was kept standing.
@@ -84,6 +86,20 @@ struct FrameRelocation
     std::uint64_t Tick = 0;
 };
 
+// A tilted crossing of a body kept standing that another machine moves, as its authority told of it.
+struct MirroredCrossing
+{
+    EntityId Entity{};
+    std::uint32_t Serial = 0;
+    // RelocationSerial::LeanTurn.
+    Quatf LeanTurn = Quatf::Identity();
+    // The body's rotation in the world as it is drawn last before the crossing and first past it.
+    Quatf RotationBefore = Quatf::Identity();
+    Quatf RotationAfter = Quatf::Identity();
+    // Written by RecordMirrored, as FrameRelocation's: the capture that first draws the body past it.
+    std::uint64_t Tick = 0;
+};
+
 class FrameRelocations
 {
 public:
@@ -93,7 +109,17 @@ public:
         Entries.back().Tick = TicksRun + 1;
         MostInAFrame = std::max(MostInAFrame, Entries.size());
     }
-    void Clear() { Entries.clear(); }
+    // In the tick the body is first drawn past it.
+    void RecordMirrored(const MirroredCrossing& crossing)
+    {
+        MirroredEntries.push_back(crossing);
+        MirroredEntries.back().Tick = TicksRun + 1;
+    }
+    void Clear()
+    {
+        Entries.clear();
+        MirroredEntries.clear();
+    }
     void SetTicksRun(std::uint64_t ticks) { TicksRun = ticks; }
     // A prediction replay drops the relocations it re-derived.
     void DropAfter(std::size_t count)
@@ -104,16 +130,25 @@ public:
     [[nodiscard]] std::span<const FrameRelocation> All() const { return Entries; }
     // The relocation that gave `entity` its `serial`; null when none this frame did.
     [[nodiscard]] const FrameRelocation* Find(EntityId entity, std::uint32_t serial) const;
+    [[nodiscard]] std::span<const MirroredCrossing> Mirrored() const { return MirroredEntries; }
+    [[nodiscard]] const MirroredCrossing* FindMirrored(EntityId entity, std::uint32_t serial) const;
     [[nodiscard]] std::size_t HighWater() const { return MostInAFrame; }
 
 private:
     std::vector<FrameRelocation> Entries;
+    std::vector<MirroredCrossing> MirroredEntries;
     std::size_t MostInAFrame = 0;
     std::uint64_t TicksRun = 0;
 };
 
 // `relocation` as a pose drawn on the entity eases from it, on the simulation clock.
 [[nodiscard]] TimedCrossing TimedCrossingOf(const FrameRelocation& relocation, double tickSeconds);
+[[nodiscard]] TimedCrossing TimedCrossingOf(const MirroredCrossing& crossing, double tickSeconds);
+
+// A body carried whole, as a crate is, has nothing to come upright from.
+[[nodiscard]] bool WasKeptStandingThroughTiltedLink(const FrameRelocation& relocation);
+
+void RecordMirroredCrossing(World& world, const MirroredCrossing& crossing);
 
 // The host calls the first after each tick with the ticks the clock has run, and the second at
 // the end of the frame (docs/gameplay/relocation.md, "FrameRelocations").
