@@ -118,6 +118,33 @@ TEST(ActorTimeInteraction, ADilatedCharacterPushesABodyAtTheSpeedItCrossesTheSim
     EXPECT_LT(slowedCrate, normalCrate) << "kicked at half the speed, the crate runs on less far";
 }
 
+TEST(ActorTimeInteraction, BodyStrikingADilatedCharacterUsesSimulationRate)
+{
+    // A crate of its own weight that strikes at 10 m/s leaves both at half that, as the simulation sees it.
+    for (const std::int64_t scale : { kActorTimeOne, 2 * kActorTimeOne, kActorTimeOne / 2, kActorTimeOne / 4 })
+    {
+        Arena arena;
+        arena.Run(60, kActorTimeOne, false);
+        BodyDesc thrown = Crate(-1.5f);
+        thrown.Mass = CharacterController{}.Mass;
+        thrown.Position.Y = arena.Entities.TryGet<LocalTransform>(arena.Character)->Value.Position.Y;
+        const PhysicsBodyId crate = arena.Add(thrown);
+        arena.Physics.SetGravityScale(crate, 0.0f);
+        arena.Physics.SetLinearVelocity(crate, Vec3d(10.0f, 0.0f, 0.0f));
+        for (int tick = 0; tick < 30 && arena.Physics.CharacterBlows().empty(); ++tick)
+        {
+            arena.Physics.Step(kDt);
+            StepScaledCharacterTick(arena.Entities, &arena.Movers, arena.Character, {}, arena.Now++, kDt, scale);
+        }
+        ASSERT_FALSE(arena.Physics.CharacterBlows().empty());
+        const World& reader = arena.Entities;
+        const float ownSpeed = reader.TryGet<KinematicState>(arena.Character)->Velocity.X;
+        // Its feet may have slowed it for a step since.
+        EXPECT_NEAR(ownSpeed, 5.0f / static_cast<float>(ActorScaleValue(scale)), 0.4f) << "scale " << scale;
+        EXPECT_NEAR(arena.Physics.GetLinearVelocity(crate).X, 5.0f, 0.3f) << "scale " << scale;
+    }
+}
+
 TEST(ActorTimeInteraction, FastActorDoesNotTunnelThroughThinWall)
 {
     Arena hastened;

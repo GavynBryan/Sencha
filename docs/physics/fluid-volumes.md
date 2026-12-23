@@ -158,7 +158,7 @@ level put it.
 projectile that meets a surface, where something presents. Going through the surface pushes on it once, and
 moving about in it does every 0.2 seconds; a character does so faintly even at rest, and a body at rest
 not at all. How hard a push is grows with the thing's speed and the root of its mass (`physics/FluidDisturbance.h`).
-A character counts as 75 kg, a body weighs what it does in the simulation, and a projectile what water its size would.
+A character weighs what its controller says, a body weighs what it does in the simulation, and a projectile what water its size would.
 
 The pushes (`FluidImpulses`, `render/FluidImpulses.h`) start waves, which the GPU moves on a grid of 512 x 512
 texels over a 32 m square around the main camera. Each push presses a dip into the surface with a rim around it. From

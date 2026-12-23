@@ -126,6 +126,7 @@ struct PhysicsWorldImpl
     std::vector<BodyInOpening> InOpenings;
     LinkContactFinder LinkContacts;
     LinkImages Images;
+    std::vector<CharacterBlow> CharacterBlows; // since the last step
 
     PhysicsWorldImpl()
         : Temp(kPhysicsTempAllocatorBytes)

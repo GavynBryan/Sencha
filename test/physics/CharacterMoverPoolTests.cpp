@@ -430,7 +430,7 @@ TEST(CharacterMoverPoolStep, MovesOneCharacterExactlyAsDriveDoes)
             if (useStep)
             {
                 const MotionRequest request = *ecs.TryGet<MotionRequest>(player);
-                EXPECT_TRUE(pool.Step(ecs, player, request, kFixedDt));
+                EXPECT_TRUE(pool.Step(ecs, player, request, { kFixedDt }));
             }
             else
             {
@@ -465,7 +465,7 @@ TEST(CharacterMoverPoolStep, RefusesAnEntityWithNoMover)
     CharacterMoverPool pool(physics);
 
     const EntityId bare = ecs.CreateEntity();
-    EXPECT_FALSE(pool.Step(ecs, bare, MotionRequest{}, kFixedDt));
+    EXPECT_FALSE(pool.Step(ecs, bare, MotionRequest{}, { kFixedDt }));
     EXPECT_FALSE(pool.RestorePosition(ecs, bare, Vec3d(1.0f, 1.0f, 1.0f)));
 }
 

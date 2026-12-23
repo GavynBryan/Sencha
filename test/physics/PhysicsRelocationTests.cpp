@@ -129,7 +129,7 @@ TEST(PhysicsRelocation, ACharacterMoverFollowsItsTransformAndKeepsItsMover)
 
     ASSERT_EQ(fx.Relocate(walker).Outcome, RelocationOutcome::Relocated);
     fx.Movers.Reconcile(fx.Entities, fx.Active);
-    ASSERT_TRUE(fx.Movers.Step(fx.Entities, walker, MotionRequest{ .GravityScale = 0.0f }, 1.0f / 60.0f));
+    ASSERT_TRUE(fx.Movers.Step(fx.Entities, walker, MotionRequest{ .GravityScale = 0.0f }, { 1.0f / 60.0f }));
 
     EXPECT_EQ(fx.Entities.TryGet<CharacterMoverLink>(walker)->MoverSlot, slot);
     EXPECT_TRUE(Near(fx.Entities.TryGet<LocalTransform>(walker)->Value.Position,
@@ -158,7 +158,7 @@ TEST(PhysicsRelocation, APlacementTellsTheBodyAndTheMoverThroughTheSameMirrors)
     ASSERT_EQ(PlaceEntity(fx.Entities, walker, Vec3d(-3.0f, 2.0f, 0.0f)), PlacementOutcome::Placed);
 
     EXPECT_TRUE(Near(fx.Physics.GetBodyTransform(id).Position, Vec3d(3.0f, 5.0f, 0.0f)));
-    ASSERT_TRUE(fx.Movers.Step(fx.Entities, walker, MotionRequest{ .GravityScale = 0.0f }, 1.0f / 60.0f));
+    ASSERT_TRUE(fx.Movers.Step(fx.Entities, walker, MotionRequest{ .GravityScale = 0.0f }, { 1.0f / 60.0f }));
     EXPECT_TRUE(Near(fx.Entities.TryGet<LocalTransform>(walker)->Value.Position, Vec3d(-3.0f, 2.0f, 0.0f)))
         << "the mover sweeps from where it was placed";
 }

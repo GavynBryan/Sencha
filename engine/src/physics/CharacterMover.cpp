@@ -1,5 +1,6 @@
 #include <physics/CharacterMover.h>
 
+#include "CharacterBlows.h"
 #include "HitSource.h"
 #include "LinkImageContacts.h"
 #include "PhysicsWorldImpl.h"
@@ -50,6 +51,18 @@ float FallOntoSlowedGround(JPH::CharacterVirtual& character, const CharacterMove
     const float rise = (request.Velocity - FromJph(character.GetGroundVelocity())).Dot(up);
     const float fall = -gravity.Dot(up) * request.DeltaSeconds;
     return rise > 0.0f && rise < fall ? rise + fall : 0.0f;
+}
+
+// The character's velocity is in its own time, and that of what strikes it in the world's.
+JPH::Vec3 TakeBlowsInWorldTime(PhysicsWorldImpl& world, const JPH::CharacterVirtual& character, JPH::Vec3Arg velocity,
+                               const CharacterMoveRequest& request, const JPH::ObjectLayerFilter& layers,
+                               const JPH::BodyFilter& bodies)
+{
+    if (request.TimeScale <= 0.0f)
+        return velocity;
+    return TakeBlows(world, character, velocity * request.TimeScale, request.DeltaSeconds / request.TimeScale, layers,
+                     bodies)
+        / request.TimeScale;
 }
 
 // The least a contact's normal rises to enter the ground's normal: JPH::CharacterVirtual::UpdateSupportingContact.
@@ -136,6 +149,7 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     settings->mInnerBodyLayer = PhysicsObjectLayers::CharacterBody;
     settings->mMaxSlopeAngle = ToRadians(config.SlopeLimitDegrees);
     settings->mMass = config.Mass;
+    settings->mMaxStrength = config.PushStrength;
     settings->mUp = JPH::Vec3::sAxisY();
     settings->mCharacterPadding = std::max(0.0f, config.SkinWidth);
     settings->mPredictiveContactDistance = ContactScanDistance;
@@ -178,7 +192,8 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     Impl->ImageContacts.ListenTo(character);
     if (std::exchange(Impl->Placed, false))
         character.RefreshContacts(broadPhase, layers, bodies, {}, Impl->Scene->Temp);
-    character.SetLinearVelocity(ToJph(request.Velocity - up * FallOntoSlowedGround(character, request, up, gravity)));
+    const Vec3d wanted = request.Velocity - up * FallOntoSlowedGround(character, request, up, gravity);
+    character.SetLinearVelocity(TakeBlowsInWorldTime(*Impl->Scene, character, ToJph(wanted), request, layers, bodies));
 
     JPH::CharacterVirtual::ExtendedUpdateSettings updateSettings;
     updateSettings.mWalkStairsStepUp = request.AllowStairStep ? ToJph(up * Impl->StepHeight) : JPH::Vec3::sZero();

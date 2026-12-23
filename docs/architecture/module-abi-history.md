@@ -3839,3 +3839,12 @@ which `BodiesAtApertures::CameOutOf` calls, and `LinkImageCount`; what `SetBodie
 is told again. `RaycastHit` gains `SticksOutOf`, which `CarryReachOf` reads, and changes size. A character is stopped
 by that half, stands on it and pushes it, a query strikes it, and a query passes the half behind the near wall, which
 it struck before. No save, scene, wire or cooked format changes.
+
+## v202
+
+**A body that moves into a character strikes it by mass.** The two exchange momentum, where the character was carried
+along at the body's speed before. `CharacterController` gains `Mass` and `PushStrength` (`mass`, `push_strength`), and
+`CharacterMoverConfig` gains `PushStrength`. `CharacterMoveRequest` gains `TimeScale`, and `PhysicsWorld` gains
+`CharacterBlows`, a list of `CharacterBlow` (`physics/PhysicsContacts.h`). A scene that names neither field has the
+values the mover used before. The schema fingerprint of `CharacterController` changes, so cooked scenes that hold one
+are cooked again. No save, scene or wire format changes.

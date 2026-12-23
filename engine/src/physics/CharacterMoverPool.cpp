@@ -8,7 +8,7 @@
 
 #include <ecs/CommandBuffer.h>
 #include <ecs/Query.h>
-#include <time/ActorTimeSystem.h>
+#include <time/ActorTime.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <physics/CharacterMover.h>
@@ -253,6 +253,8 @@ void CharacterMoverPool::Reconcile(
             config.StepHeight = controllers[index].StepHeight;
             config.GroundSnapDistance = controllers[index].GroundSnapDistance;
             config.SkinWidth = controllers[index].SkinWidth;
+            config.Mass = controllers[index].Mass;
+            config.PushStrength = controllers[index].PushStrength;
             config.Owner = entity;
             config.Collision = profiles.FilterOr(controllers[index].Profile, kCharacterCollision);
             state.Slots[slot].Shape = controllers[index];
@@ -314,10 +316,9 @@ LocalCollisionChoice CharacterMoverPool::ChooseStaticCollision(const World& worl
 namespace
 {
 // `request` is in the character's own time and its ground moves in the world's.
-float ClosingSpeed(const World& world, EntityId entity, const MotionRequest& request, const SupportState& support)
+float ClosingSpeed(const MotionRequest& request, const SupportState& support, float timeScale)
 {
-    const double scale = ActorScaleNow(world, entity);
-    const Vec3d ground = scale > 0.0 ? support.SurfaceVelocity / static_cast<float>(scale) : Vec3d::Zero();
+    const Vec3d ground = timeScale > 0.0f ? support.SurfaceVelocity / timeScale : Vec3d::Zero();
     return (ground - request.Velocity).Dot(support.Normal);
 }
 } // namespace
@@ -327,7 +328,7 @@ CharacterSweep CharacterMoverPool::Sweep(
     EntityId entity,
     uint32_t slot,
     const MotionRequest& request,
-    float dt,
+    CharacterTime time,
     const Vec3d& gravity,
     KinematicState& kinematics,
     SupportState& support,
@@ -337,8 +338,9 @@ CharacterSweep CharacterMoverPool::Sweep(
     CharacterMoveRequest move(gravity, request.UpAxis);
     move.Velocity = request.Velocity;
     move.GravityScale = request.GravityScale;
-    move.DeltaSeconds = dt;
-    const LocalCollisionChoice met = ChooseStaticCollision(world, entity, slot, request, dt);
+    move.DeltaSeconds = time.Seconds;
+    move.TimeScale = time.Scale;
+    const LocalCollisionChoice met = ChooseStaticCollision(world, entity, slot, request, time.Seconds);
     move.StaticCollision = met.Source;
     // The far lip of an opening, or its rim, would catch what is falling into it.
     move.AllowGroundSnap = request.AllowGroundSnap && met.FloorOpening == nullptr;
@@ -363,7 +365,7 @@ CharacterSweep CharacterMoverPool::Sweep(
     if (support.Kind != SupportKind::Stable)
         support.ArrivalSpeed = 0.0f;
     else if (!stood)
-        support.ArrivalSpeed = ClosingSpeed(world, entity, request, support);
+        support.ArrivalSpeed = ClosingSpeed(request, support, time.Scale);
 
     transform.Value.Position = result.Position;
     // The mover's shape is upright and turns with nothing, so a turn is the
@@ -398,7 +400,7 @@ void CharacterMoverPool::Drive(
         for (uint32_t index = 0; index < view.Count(); ++index)
         {
             const EntityId entity = view.Entity(index);
-            CharacterSweep swept = Sweep(world, entity, links[index].MoverSlot, requests[index], dt, gravity,
+            CharacterSweep swept = Sweep(world, entity, links[index].MoverSlot, requests[index], { .Seconds = dt }, gravity,
                                          kinematics[index], supports[index], transforms[index]);
             if (RecordingSweeps)
             {
@@ -418,7 +420,7 @@ PhysicsBodyId CharacterMoverPool::BodyOf(const World& world, EntityId entity) co
 }
 
 bool CharacterMoverPool::Step(World& world, EntityId entity,
-                              const MotionRequest& request, float dt,
+                              const MotionRequest& request, CharacterTime time,
                               CharacterSweep* swept)
 {
     if (!Ready(world) || !S)
@@ -435,7 +437,7 @@ bool CharacterMoverPool::Step(World& world, EntityId entity,
         return false;
 
     CharacterSweep result =
-        Sweep(world, entity, *slot, request, dt, GravityOf(world).Acceleration(), *kinematics, *support,
+        Sweep(world, entity, *slot, request, time, GravityOf(world).Acceleration(), *kinematics, *support,
               *transform);
     if (swept != nullptr)
     {

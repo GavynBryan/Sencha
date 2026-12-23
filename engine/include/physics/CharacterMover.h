@@ -30,7 +30,9 @@ struct CharacterMoverConfig
     float Radius = 0.3f;
     float Height = 1.8f; // total capsule height; clamped to >= 2 * Radius
     float SlopeLimitDegrees = 50.0f;
-    float Mass = 70.0f; // used when pushing dynamic bodies
+    float Mass = 70.0f;
+    // Newtons: the most it pushes what it walks into with.
+    float PushStrength = 100.0f;
 
     // Maximum ledge the capsule steps over instead of colliding with.
     float StepHeight = 0.35f;
@@ -70,7 +72,9 @@ struct CharacterMoveRequest
     Vec3d Gravity;
     Vec3d UpAxis;
     float GravityScale = 1.0f;
+    // Of the character's own time, and how much of that passes in each second of the world's, in which bodies move.
     float DeltaSeconds = 0.0f;
+    float TimeScale = 1.0f;
 
     // Cleared by modes that must leave the ground on purpose (a jump's first
     // tick), which snapping would otherwise cancel.
@@ -105,7 +109,8 @@ struct CharacterSupportResult
 };
 
 // What actually happened, which is rarely what was asked for: collision and
-// sliding change both position and velocity.
+// sliding change both position and velocity, and so does a body that strikes the
+// character.
 struct CharacterMoveResult
 {
     Vec3d Position = Vec3d::Zero();

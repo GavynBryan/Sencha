@@ -78,6 +78,8 @@ namespace
         Gravity Fall;
         // Actor seconds.
         float StepSeconds = 0.0f;
+        // How many of them pass in each of the world's.
+        float TimeScale = 1.0f;
         // Scales what carries the character, so a dilated one on a platform or in a stream
         // moves with it at its speed.
         float CarryScale = 1.0f;
@@ -167,7 +169,8 @@ namespace
             *stored = motionRequest;
 
         CharacterSweep swept;
-        const bool moved = tick.Movers != nullptr ? tick.Movers->Step(world, entity, motionRequest, dt, &swept)
+        const bool moved = tick.Movers != nullptr ? tick.Movers->Step(world, entity, motionRequest,
+                                                                       { .Seconds = dt, .Scale = tick.TimeScale }, &swept)
                                                   : MoveUnobstructed(world, entity, motionRequest, dt, swept);
         if (moved)
             AdvanceLinkCrossing(world, tick.Movers, entity, swept.From, swept.To, span, tick.Intent.WishDir);
@@ -198,6 +201,7 @@ void StepScaledCharacterTick(World& world,
         .RootMotion = carried ? &rootMotion : nullptr,
         .Fall = GravityOf(world),
         .StepSeconds = static_cast<float>(fixedDeltaSeconds * scale / substeps),
+        .TimeScale = static_cast<float>(scale),
         .CarryScale = static_cast<float>(1.0 / scale),
     };
     const CharacterCrouch* crouch = std::as_const(world).TryGetIfRegistered<CharacterCrouch>(entity);
