@@ -4,15 +4,28 @@
 
 #include <cstddef>
 #include <limits>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
+// Attributes whose resolved values bound another's Base and Current, beside its
+// constant range: Health within MaxHealth. Invalid ids bound nothing.
+struct AttributeBounds
+{
+    AttributeId Lower;
+    AttributeId Upper;
+
+    [[nodiscard]] bool IsSet() const { return Lower.IsValid() || Upper.IsValid(); }
+    friend bool operator==(const AttributeBounds&, const AttributeBounds&) = default;
+};
+
 //=============================================================================
 // AttributeRegistry
 //
-// Data-driven attribute definitions: name, clamp range, and default base value.
+// Data-driven attribute definitions: name, clamp range, bounds, thresholds and
+// default base value.
 // Installed as a world resource; serialization resolves names<->ids through it
 // so persisted scenes survive registration-order changes. Heap-backed by design
 // (one instance, not per-entity); the per-entity values live in AttributeSet.
@@ -46,6 +59,19 @@ public:
     // an unknown id.
     [[nodiscard]] float Clamp(AttributeId id, float value) const;
 
+    // False for an unknown id, a bound that names itself or an unknown attribute,
+    // or one that would make a cycle; the bounds it had stand.
+    bool SetBounds(AttributeId id, AttributeBounds bounds);
+    [[nodiscard]] AttributeBounds Bounds(AttributeId id) const;
+    // The attributes with bounds, each after every attribute that bounds it.
+    [[nodiscard]] std::span<const AttributeId> BoundOrder() const { return Bounded; }
+
+    // The values whose crossing a settle reports, sorted and without repeats.
+    // False for an unknown id or a value that is not finite.
+    bool SetThresholds(AttributeId id, std::span<const float> thresholds);
+    [[nodiscard]] std::span<const float> Thresholds(AttributeId id) const;
+    [[nodiscard]] bool WatchesThresholds() const { return Watched > 0; }
+
     [[nodiscard]] std::size_t Size() const;
 
 private:
@@ -55,9 +81,16 @@ private:
         float Min = std::numeric_limits<float>::lowest();
         float Max = std::numeric_limits<float>::max();
         float DefaultBase = 0.0f;
+        AttributeBounds Bounds;
+        std::vector<float> Thresholds;
     };
+
+    [[nodiscard]] bool Reaches(AttributeId from, AttributeId to) const;
+    void OrderBounded();
 
     std::vector<AttributeDef> Attrs;                       // [0] is a dummy: id 0 is invalid
     std::unordered_map<std::string, AttributeId> IdsByName;
     std::unordered_map<std::uint32_t, AttributeId> IdsByWireKey;
+    std::vector<AttributeId> Bounded;
+    std::size_t Watched = 0;
 };

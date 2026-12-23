@@ -21,6 +21,10 @@ struct AttributeDeclaration
     float Min = std::numeric_limits<float>::lowest();
     float Max = std::numeric_limits<float>::max();
     float Default = 0.0f;
+    // Attributes whose resolved values also bound this one; empty for none.
+    std::string MinAttribute;
+    std::string MaxAttribute;
+    std::vector<float> Thresholds;
 };
 
 struct AttributeDeclarations
@@ -34,3 +38,9 @@ void RegisterAttributeDeclarations(DataAssetTypeRegistry& types, DataSchemaRegis
 // and default is fine; a different one is an error, and the first stands.
 void DeclareAttributes(const AttributeDeclarations& declarations, AttributeRegistry& attributes,
                        std::vector<std::string>& errors);
+
+// Gives each declared attribute its bounds and thresholds. After every
+// declaration's DeclareAttributes, so a bound may name an attribute declared
+// later or in another file. A different one from what is set is an error.
+void DeclareAttributeLimits(const AttributeDeclarations& declarations, AttributeRegistry& attributes,
+                            std::vector<std::string>& errors);

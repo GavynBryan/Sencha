@@ -78,7 +78,9 @@ EffectCostCheck CheckTarget(const World& world, EntityId target, std::span<const
         const AttributeDelta& delta = deltas[i];
         if (delta.Delta >= 0.0f)
             continue;
-        const float floor = std::max(0.0f, attributes->Min(delta.Attribute));
+        const AttributeId lowerBound = attributes->Bounds(delta.Attribute).Lower;
+        const float floor = std::max({ 0.0f, attributes->Min(delta.Attribute),
+                                       set->Has(lowerBound) ? set->GetCurrent(lowerBound) : 0.0f });
         const float available = set->GetBase(delta.Attribute) - floor;
         if (available < -delta.Delta)
             return { .Status = EffectCostStatus::Insufficient,

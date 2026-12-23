@@ -1,7 +1,14 @@
 #pragma once
 
+class AttributeRegistry;
 class StoragePartitionSet;
 class World;
+struct AttributeSet;
+
+// Holds each attribute's Base and Current within its range and its bounds, a
+// bounding attribute first. Where bounds disagree the upper wins. A NaN Base
+// takes its default and a NaN Current its Base.
+void ClampAttributeSet(const AttributeRegistry& registry, AttributeSet& set);
 
 void ResolveAttributes(World& world);
 void ResetAttributesToBase(World& world);
