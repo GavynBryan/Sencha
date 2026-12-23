@@ -3,6 +3,7 @@
 #ifdef SENCHA_ENABLE_COOK
 
 #include <math/spatial/TriangleBvh.h>
+#include <math/geometry/3d/EvenDirections.h>
 #include <assets/cook/DirectLightBake.h>
 #include <assets/cook/LightmapRaster.h>
 #include <assets/cook/ProbeBake.h>
@@ -496,7 +497,7 @@ TEST(LightmapRaster, AoPlaneDarkensUnderCoverDilatesAndKeepsWhiteOutside)
     TriangleBvh bvh;
     bvh.Build(std::move(slab));
 
-    const std::vector<Vec3d> rayTable = BuildProbeRayTable(64);
+    const std::vector<Vec3d> rayTable = EvenDirections(64);
     AmbientOcclusionBakeParams aoParams;
     aoParams.MaxDistance = 1.0f;
     aoParams.RayTable = rayTable;

@@ -146,7 +146,7 @@ struct AudioService::State
     [[nodiscard]] float RoomLoudness() const
     {
         const BusLevel* ringing = RingingLevel();
-        return ringing != nullptr ? ringing->Gain * std::max(Room.RingLevel, Room.EchoLevel) : 0.0f;
+        return ringing != nullptr ? ringing->Gain * RoomStrength * std::max(Room.RingLevel, Room.EchoLevel) : 0.0f;
     }
 
     // Of the bus that rings; null when none does.
@@ -174,7 +174,7 @@ struct AudioService::State
             Bids.push_back({ .Priority = sound.Priority, .Loudness = LoudnessOf(sound), .Heard = sound.Heard });
         });
         if (const BusLevel* ringing = RingingLevel())
-            Mixer.SetRoomLevel(ringing->Gain, ringing->LowPassHz);
+            Mixer.SetRoomLevel(ringing->Gain * RoomStrength, ringing->LowPassHz);
         CrowdedOutCount = Scheduler.Choose(Bids);
         auto bid = Bids.cbegin();
         Sounds.ForEach([&](VoiceId, PlayingSound& sound) {
@@ -305,6 +305,7 @@ struct AudioService::State
     bool WindowFocused = true;
     std::vector<BusLevel> Levels; // one per bus
     RoomSound Room;
+    float RoomStrength = 1.0f;
     VoiceScheduler Scheduler{ kMostSoundsHeard };
     std::vector<VoiceBid> Bids;
     std::uint32_t CrowdedOutCount = 0;
@@ -473,10 +474,26 @@ const std::vector<BusSlider>& AudioService::BusSliders() const
     return Impl->Sliders;
 }
 
+bool AudioService::HasRoom() const
+{
+    return Impl->RingingLevel() != nullptr;
+}
+
 void AudioService::SetRoom(const RoomSound& room)
 {
     Impl->Room = room;
     Impl->Mixer.SetRoom(room);
+}
+
+const RoomSound& AudioService::GetRoom() const
+{
+    return Impl->Room;
+}
+
+void AudioService::SetRoomStrength(float strength)
+{
+    Impl->RoomStrength = std::max(FiniteOr(strength, 1.0f), 0.0f);
+    Impl->UpdateMix();
 }
 
 void AudioService::SetMuteUnfocused(bool mute)

@@ -32,7 +32,7 @@ than it. `ComputeBusLevels` (`engine/src/audio/BusLevels.h`) works this out. The
 that is not there is logged at startup, and the bus is under none.
 
 `"rings": true` puts a bus, and those under it, in the room the listener is in: its ringing and echo are added to them
-([mixer.md](mixer.md), "Ringing and echo"). What comes back takes the volume, mute and low pass of the bus that rings, so
+([ringing.md](ringing.md)). What comes back takes the volume, mute and low pass of the bus that rings, so
 muting it silences what is already ringing. Leave the interface and music off it. There is one room, so one bus can
 ring: a second is logged at startup and does not.
 

@@ -3626,3 +3626,15 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
   world names its scenes.
 - **Consumer:** designers of worlds split into zones.
+
+## Ringing of a room the listener is not in
+
+- **What:** sounds ring in the listener's room only. A rifle fired in a hangar, heard from the
+  open ground outside it, has no ringing, and starts to ring as the listener steps in.
+- **Where:** `SoundPlayer::Update` (`engine/src/audio/SoundPlayer.cpp`) measures one room, and
+  `RoomEffect` (`engine/src/audio/mix/RoomEffect.h`) is one.
+- **Fix:** measure the room of the loudest sound that comes from another one, and give the mixer
+  a second `RoomEffect` for it, heard from the opening the sound comes by. How two rooms share
+  many sounds is undecided until somebody has listened to one.
+- **Trigger:** somebody hears a shot from outside a hall and misses its ringing.
+- **Consumer:** Loss Function's open areas with halls beside them.

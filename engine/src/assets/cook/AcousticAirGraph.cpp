@@ -4,6 +4,7 @@
 #include <core/containers/UnionFind.h>
 #include <jobs/ForEachIndex.h>
 #include <math/PositionSpacing.h>
+#include <math/geometry/3d/EvenDirections.h>
 
 #include <algorithm>
 #include <array>
@@ -301,7 +302,7 @@ namespace
 AirGraph BuildAirGraph(const DividedCells& cells, const TriangleBvh& geometry, JobSystem* jobs)
 {
     const auto cellCount = static_cast<std::uint32_t>(cells.Cubes.size());
-    const std::vector<Vec3d> looks = BuildProbeRayTable(kLooks);
+    const std::vector<Vec3d> looks = EvenDirections(kLooks);
 
     std::vector<std::vector<AirPoint>> pointsOfCell(cellCount);
     ForEachIndex(jobs, cellCount, kCellsPerJob, [&](std::uint32_t cell)

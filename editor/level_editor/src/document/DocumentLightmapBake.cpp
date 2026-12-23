@@ -17,6 +17,7 @@
 #include <project/CookProfile.h>
 #include <render/ZoneLightmapComponent.h>
 #include <assets/static_mesh/MeshGeometry.h>
+#include <math/geometry/3d/EvenDirections.h>
 
 #include <cmath>
 #include <cstddef>
@@ -175,7 +176,7 @@ namespace
         // darken the ambient term.
         std::vector<std::uint8_t> aoPixels(
             static_cast<std::size_t>(atlasLayout.Width) * atlasLayout.Height, 255u);
-        const std::vector<Vec3d> rayTable = BuildProbeRayTable(params.Ao.RayCount);
+        const std::vector<Vec3d> rayTable = EvenDirections(params.Ao.RayCount);
         AmbientOcclusionBakeParams aoBake;
         aoBake.MaxDistance = params.Ao.MaxDistance;
         aoBake.NormalOffset = params.Shading.NormalOffset;

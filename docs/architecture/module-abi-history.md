@@ -3862,3 +3862,11 @@ chunk `SBLK`), `SoundBlockerSystem`, `MeasureBlockers` and `ecs/EntityOrderedMer
 its own. `AcousticWay` gains `Rectangle` and `BlockedLoss`, `WaysWithin` numbers rectangles from what it is given,
 `AcousticZones` gains `Block`, `BlockedRectangles` and `BlockingVersion`, and `AcousticTurn` gains `Rectangle`. `PhysicsQueries`
 gains `RaycastBody`. No save, wire or cooked format changes, and a scene without a `SoundBlocker` is written as before.
+
+## v205
+
+**The room the listener is in rings.** `AudioBus` settings gain `Rings`. New: `audio/RoomSound.h`, `audio/ListenerRoom.h`,
+`spatial/acoustic/AcousticSurroundings.h` and the cvar `audio.room_strength`. `AudioService` gains `HasRoom`, `SetRoom`,
+`GetRoom` and `SetRoomStrength`; `PlayParams`, `VoiceSettings` and `SoundPlacement` gain `RoomShare`; `SoundPlayer` changes
+size. `kHighsHz` moves to `audio/LowPass.h`. `BuildProbeRayTable` is `EvenDirections` in
+`math/geometry/3d/EvenDirections.h`. No save, wire or cooked format changes.

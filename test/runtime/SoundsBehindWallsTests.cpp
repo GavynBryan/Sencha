@@ -44,7 +44,14 @@ protected:
 
     float LowPassOf(VoiceId voice) const { return Scene.Audio.GetLowPassHz(voice); }
 
-    SoundWorld Scene{ SoundTestContent::Bus("Sfx", 64) };
+    static EngineAudioConfig RingingBus()
+    {
+        EngineAudioConfig config = SoundTestContent::Bus("Sfx", 64);
+        config.Buses.front().Rings = true;
+        return config;
+    }
+
+    SoundWorld Scene{ RingingBus() };
     DataAssetHandle Hums = Scene.AddTone("hum", kAcrossTheHouse);
 };
 } // namespace
@@ -115,4 +122,14 @@ TEST_F(SoundsBehindWalls, OnceItsZoneHasGoneNothingIsInTheWay)
     Scene.Entities.GetResource<AcousticZones>().Remove(kHouse);
     Scene.Frame(kInWest, kLongEnough);
     EXPECT_GT(LowPassOf(voice), 19000.0f);
+}
+
+TEST_F(SoundsBehindWalls, TheRoomRoundTheListenerRingsAndOutOfItNothingDoes)
+{
+    Build(TwoRooms(std::array{ kDoor }));
+    Scene.Frame(kInWest);
+    EXPECT_GT(Scene.Audio.GetRoom().RingLevel, 0.0f);
+    EXPECT_GT(Scene.Audio.GetRoom().RingSeconds, 0.3f);
+    Scene.Frame(kInWest + Vec3d(0.0f, 500.0f, 0.0f));
+    EXPECT_EQ(Scene.Audio.GetRoom().RingLevel, 0.0f);
 }

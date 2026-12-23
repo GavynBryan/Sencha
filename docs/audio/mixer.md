@@ -46,7 +46,7 @@ what it does to a sound can be tested on the samples, with no sound device.
 
 ## Ringing and echo
 
-There is one room, `RoomSound`, and each voice has a `RoomShare`: how loud the room hears it, apart from its gain. A
+There is one room, `RoomSound`, measured round the listener ([ringing.md](ringing.md)), and each voice has a `RoomShare`: how loud the room hears it, apart from its gain. A
 voice at gain 0 with a share is still read, so a shot too far off to hear can be heard ringing.
 
 `RingingTail` sends sound round eight delays of 30 to 65 ms that feed one another. At every pass each keeps the

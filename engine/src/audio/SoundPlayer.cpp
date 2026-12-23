@@ -230,6 +230,9 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
     if (std::ranges::any_of(Playing, [&](const PlayingSound& playing) { return CanBeMuffled(playing); }))
         StandAtListener(world);
     AskAboutAll();
+    if (Listener && Service.HasRoom())
+        if (const auto room = Room.Follow(ZonesOf(world), Listener->Position))
+            Service.SetRoom(*room);
     const float settled = 1.0f - std::exp(-static_cast<float>(wallDeltaSeconds) / kSettleSeconds);
     for (PlayingSound& playing : Playing)
     {
@@ -270,11 +273,16 @@ void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const
         playing.LastPlace = PresentationPoseOf(world, playing.Target, PresentationAlpha).Position;
 }
 
-void SoundPlayer::StandAtListener(const World& world)
+const AcousticZones& SoundPlayer::ZonesOf(const World& world) const
 {
     const AcousticZones* zones = world.TryGetResource<AcousticZones>();
+    return zones != nullptr ? *zones : NoZones;
+}
+
+void SoundPlayer::StandAtListener(const World& world)
+{
     if (Listener)
-        Acoustics.StandAt(zones != nullptr ? *zones : NoZones, Listener->Position);
+        Acoustics.StandAt(ZonesOf(world), Listener->Position);
 }
 
 void SoundPlayer::AskWhatIsInTheWay(PlayingSound& playing)

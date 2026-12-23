@@ -1,0 +1,130 @@
+#include "../../support/BoxTriangles.h"
+
+#include <math/Angle.h>
+#include <math/Quat.h>
+#include <spatial/acoustic/AcousticSurroundings.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+namespace
+{
+constexpr float kEars = 1.6f;
+
+void Put(AcousticZones& zones, ZoneId id, std::vector<Triangle3d> surfaces)
+{
+    LoadedAcousticZone loaded;
+    loaded.Zone.Surfaces.Build(std::move(surfaces));
+    zones.Put(id, std::move(loaded), {});
+}
+
+// A space of that size with its corner at the origin, seen from inside.
+std::vector<Triangle3d> Hollow(const Vec3d& size)
+{
+    std::vector<Triangle3d> surfaces;
+    AppendBox(surfaces, Vec3d::Zero(), size, false);
+    return surfaces;
+}
+
+AcousticSurroundings SurveyAll(const AcousticZones& zones, const Vec3d& position)
+{
+    AcousticSurvey survey(position);
+    while (!survey.IsDone())
+        survey.Step(zones);
+    return survey.Surroundings();
+}
+
+AcousticSurroundings MeasureIn(std::vector<Triangle3d> surfaces, const Vec3d& position)
+{
+    AcousticZones zones;
+    Put(zones, ZoneId{ 1 }, std::move(surfaces));
+    return SurveyAll(zones, position);
+}
+
+// What it comes to in a space of any shape that is shut.
+float FourVolumesPerSurface(const Vec3d& size)
+{
+    return 2.0f * size.X * size.Y * size.Z / (size.X * size.Y + size.Y * size.Z + size.Z * size.X);
+}
+} // namespace
+
+TEST(AcousticSurroundings, AShutRoomIsAsLargeAsItIs)
+{
+    for (const Vec3d& size : { Vec3d(3.0f, 2.5f, 4.0f), Vec3d(6.0f, 3.0f, 6.0f), Vec3d(26.0f, 8.0f, 12.0f), Vec3d(2.0f, 2.5f, 30.0f) })
+        for (const Vec3d& at : { Vec3d(0.5f, 0.6f, 0.5f), Vec3d(0.1f, 0.5f, 0.9f), Vec3d(0.8f, 0.6f, 0.3f) })
+        {
+            const AcousticSurroundings room = MeasureIn(Hollow(size), { size.X * at.X, size.Y * at.Y, size.Z * at.Z });
+            EXPECT_EQ(room.OpenShare, 0.0f);
+            const float expected = FourVolumesPerSurface(size);
+            EXPECT_NEAR(room.MetresBetween, expected, expected * 0.2f) << size.X << " by " << size.Z;
+        }
+}
+
+TEST(AcousticSurroundings, ACorridorEchoesFromItsFartherEnd)
+{
+    constexpr float kLong = 30.0f;
+    for (const float turned : { 0.0f, 17.0f, 45.0f })
+        for (const float along : { 2.0f, 9.0f, 15.0f, 26.0f })
+        {
+            const Quatf turn = Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(turned));
+            std::vector<Triangle3d> corridor = Hollow({ 2.0f, 2.5f, kLong });
+            for (Triangle3d& surface : corridor)
+                surface = { turn.RotateVector(surface.V0), turn.RotateVector(surface.V1), turn.RotateVector(surface.V2) };
+            const float echo = MeasureIn(std::move(corridor), turn.RotateVector({ 0.8f, kEars, along })).EchoMetres;
+            EXPECT_NEAR(echo, std::max(along, kLong - along), 0.2f) << along << " m along, turned " << turned;
+        }
+}
+
+TEST(AcousticSurroundings, ACorridorOpenAtOneEndEchoesFromTheOther)
+{
+    std::vector<Triangle3d> corridor = Hollow({ 2.0f, 2.5f, 40.0f });
+    std::erase_if(corridor, [](const Triangle3d& surface) { return surface.V0.Z + surface.V1.Z + surface.V2.Z > 119.0f; });
+    EXPECT_NEAR(MeasureIn(std::move(corridor), { 1.0f, kEars, 25.0f }).EchoMetres, 25.0f, 0.2f);
+}
+
+TEST(AcousticSurroundings, ARoomHasNoEcho)
+{
+    EXPECT_EQ(MeasureIn(Hollow({ 6.0f, 3.0f, 6.0f }), { 2.0f, kEars, 1.0f }).EchoMetres, 0.0f);
+    EXPECT_EQ(MeasureIn(Hollow({ 16.0f, 8.0f, 20.0f }), { 5.0f, kEars, 4.0f }).EchoMetres, 0.0f)
+        << "its far wall is no farther than the rest";
+}
+
+TEST(AcousticSurroundings, OpenGroundHandsNothingBack)
+{
+    std::vector<Triangle3d> ground;
+    AppendBox(ground, { -200.0f, -1.0f, -200.0f }, { 200.0f, 0.0f, 200.0f }, true);
+    const AcousticSurroundings outside = MeasureIn(std::move(ground), { 0.0f, kEars, 0.0f });
+    EXPECT_EQ(outside.OpenShare, 1.0f);
+    EXPECT_EQ(outside.EchoMetres, 0.0f);
+
+    const AcousticSurroundings nowhere = SurveyAll(AcousticZones(), Vec3d::Zero());
+    EXPECT_EQ(nowhere.OpenShare, 1.0f);
+    EXPECT_EQ(nowhere.MetresBetween, 0.0f);
+}
+
+TEST(AcousticSurroundings, ARoomWithoutARoofIsPartlyOpen)
+{
+    std::vector<Triangle3d> yard = Hollow({ 10.0f, 5.0f, 10.0f });
+    std::erase_if(yard, [](const Triangle3d& surface) { return surface.V0.Y + surface.V1.Y + surface.V2.Y > 14.0f; });
+    const float open = MeasureIn(std::move(yard), { 5.0f, kEars, 5.0f }).OpenShare;
+    EXPECT_GT(open, 0.2f);
+    EXPECT_LT(open, 0.6f);
+}
+
+TEST(AcousticSurroundings, ARoomInTwoZonesIsOneRoom)
+{
+    const Vec3d size(26.0f, 8.0f, 12.0f);
+    const Vec3d ears(4.0f, kEars, 5.0f);
+    const std::vector<Triangle3d> whole = Hollow(size);
+    AcousticZones halves;
+    Put(halves, ZoneId{ 1 }, { whole.begin(), whole.begin() + 5 });
+    Put(halves, ZoneId{ 2 }, { whole.begin() + 5, whole.end() });
+    const AcousticSurroundings inHalves = SurveyAll(halves, ears);
+    const AcousticSurroundings inOne = MeasureIn(whole, ears);
+    EXPECT_FLOAT_EQ(inHalves.MetresBetween, inOne.MetresBetween);
+    EXPECT_EQ(inHalves.OpenShare, inOne.OpenShare);
+}

@@ -120,8 +120,13 @@ public:
     // the lowest low pass wins. Heard by the next Tick. MixFader calls this; anything else holds a mix state.
     void SetBusChanges(std::span<const BusChange> changes);
 
+    // Whether any bus rings. When none does, SetRoom is not heard.
+    [[nodiscard]] bool HasRoom() const;
     // What the room the listener is in adds to the bus that rings, and to those under it. Glides there.
     void SetRoom(const RoomSound& room);
+    [[nodiscard]] const RoomSound& GetRoom() const;
+    // Multiplied over what every room adds: 0 for none, 1 as measured.
+    void SetRoomStrength(float strength);
 
     // Silent while the window has no focus, when the player asks for that. Sounds keep time.
     void SetMuteUnfocused(bool mute);
