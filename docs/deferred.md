@@ -3649,3 +3649,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level whose sensor counts occupants that walk by themselves or come from
   another zone.
 - **Consumer:** counting plates and doors that a body holds open.
+
+## A decal or cut-out material from a second content root
+
+- **What:** a cook reads materials from the content root it cooks and from the engine's. A project may have more roots;
+  a material of another one is not found, so its decals are left out and its cut-out faces block light as if solid.
+  Meshes are read as the registry knows them and do not have this fault.
+- **Where:** `CookSourceFiles::FileOf` (`editor/level_editor/src/document/CookSourceFiles.cpp`). Reading materials
+  through their asset records too would remove it and the `SourceRoots` member.
+- **Why not now:** `FindMaterial` also serves cooks that have no registry; what those should read is a decision of its own.
+- **Trigger:** a project with a second content root that holds a decal or cut-out material, or the next change to how a
+  cook finds materials.
+
+## Baked light on a mesh stretched unevenly
+
+- **What:** the light bake turns a placed mesh's normals with the placement's matrix, which is wrong when its scale
+  differs from axis to axis: the baked light then falls as if the surface leaned another way.
+- **Where:** `GatherChartTriangles` (`editor/level_editor/src/document/DocumentLightmapBake.cpp`), placements only.
+- **Why not now:** it changes the baked light of levels that already place such meshes, so it wants pictures of its own.
+- **Trigger:** a stretched mesh with a lightmap UV set looking wrong once baked, or the next change to the placement bake.
