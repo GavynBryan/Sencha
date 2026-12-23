@@ -22,7 +22,9 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
+#include <string>
 #include <vector>
 
 struct ProbeVolumeInput
@@ -69,6 +71,7 @@ struct DocumentCookSnapshot
     PresentationSettingsLayer Presentation;
     std::vector<std::string> ComposedFrom;
     AssetId SourceId; // as the document's file states it; none when it states none
+    std::vector<std::filesystem::path> ContentRoots;
     LightingCookParams Lighting;
     CookBrushStreams Brushes;
     SurfaceByMaterialPath Surfaces; // of the materials of what collides

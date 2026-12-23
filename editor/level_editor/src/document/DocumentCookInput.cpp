@@ -638,6 +638,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     std::vector<std::string> refused;
     snapshot.ComposedFrom = document.ComposedFrom();
     snapshot.SourceId = IdStatedByFileOf(document);
+    snapshot.ContentRoots = document.ContentRoots();
     snapshot.PassthroughScene = BuildPassthroughScene(
         document, logging, assetSystem, sceneIndices, refused);
     snapshot.FluidSurfaces = CollectFluidSurfaces(document, sceneIndices, snapshot.BrushDiagnostics, refused);
@@ -741,11 +742,11 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
 
 bool LoadDocumentForCook(EditorDocument& document,
                          const std::filesystem::path& authoredScenePath,
-                         const std::filesystem::path& assetsRoot,
+                         std::span<const std::filesystem::path> contentRoots,
                          RuntimeAssets* assets,
                          std::string* error)
 {
-    document.SetContentRoots({ assetsRoot });
+    document.SetContentRoots({ contentRoots.begin(), contentRoots.end() });
     if (assets != nullptr)
         document.SetAssetEnvironment(*assets);
     return document.Load(authoredScenePath.generic_string(), error);

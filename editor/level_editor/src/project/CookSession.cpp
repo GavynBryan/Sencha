@@ -268,9 +268,8 @@ CookSession::Unit CookSession::SceneUnit(std::string_view assetPath, bool skipAb
 {
     const std::string relative(ContentRelativePath(assetPath));
     return { relative, [this, relative, skipAbstract](const DocumentCookOptions& options, std::string& error) -> Work {
-                const std::filesystem::path assetsRoot = Project_->AssetsRoot();
                 EditorDocument document(Logging);
-                if (!LoadDocumentForCook(document, assetsRoot / relative, assetsRoot, Assets_, &error))
+                if (!LoadDocumentForCook(document, Project_->AssetsRoot() / relative, Project_->ContentRootPaths(), Assets_, &error))
                     return {};
                 if (skipAbstract && document.IsAbstract())
                     return {};
@@ -289,7 +288,7 @@ bool CookSession::HoldsSavedWorld(const std::filesystem::path& file) const
 std::shared_ptr<WorldDocument> CookSession::ReadWorld(const std::filesystem::path& file, std::string& error)
 {
     auto world = std::make_shared<WorldDocument>(Logging, WorldDocument::UserState::Ignored);
-    world->SetContentRoots({ Project_->AssetsRoot() });
+    world->SetContentRoots(Project_->ContentRootPaths());
     world->SetAssetEnvironment(*Assets_);
     if (world->LoadWorld(file.string()))
         return world;
@@ -482,7 +481,7 @@ void CookSession::RecookDependents(std::span<const std::string> savedSources)
             "cook: a cook is running; dependents of the saved scenes are not recooked");
         return;
     }
-    (void)RecookComposedDependents(savedSources, Project_->AssetsRoot(), CellSize(), Logging, Assets_,
+    (void)RecookComposedDependents(savedSources, Project_->ContentRootPaths(), Project_->AssetsRoot(), CellSize(), Logging, Assets_,
                                    ReadLightingParams(Console));
 }
 

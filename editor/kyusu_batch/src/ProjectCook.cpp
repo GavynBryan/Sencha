@@ -39,8 +39,7 @@ namespace
     std::vector<std::string> ScenesAGameCanAskFor(const ProjectDescriptor& project)
     {
         LoadableScenes scenes;
-        const std::vector<std::filesystem::path> roots(project.ContentRoots.begin(), project.ContentRoots.end());
-        (void)scenes.Refresh(project.AssetsRoot(), roots);
+        (void)scenes.Refresh(project.AssetsRoot(), project.ContentRootPaths());
         return { scenes.Paths().begin(), scenes.Paths().end() };
     }
 
@@ -167,8 +166,8 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
     RegisterLevelConventionsData(assets.DataTypes, assets.DataSchemas);
     if (game.IsValid())
         RegisterGameDataAssets(*game.Instance, assets);
-    const std::vector<std::filesystem::path> roots(project.ContentRoots.begin(), project.ContentRoots.end());
-    const std::vector<FileLock> cookedFoldersInUse = ClearAndHoldCookedFolders(roots, logging.GetLogger<CookSession>());
+    const std::vector<FileLock> cookedFoldersInUse =
+        ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
     const bool imported = MountEngineAndProjectContent(project, assets, logging);
     if (!imported)
         out << "failed: a source asset did not import; the log names it\n";

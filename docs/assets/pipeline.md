@@ -422,6 +422,9 @@ A source is gone when none of the project's content roots holds it. A root that
 cannot be read answers for none of its sources, and a cooked folder with no source
 at all beside it is left as it is.
 
+Every cook knows a scene by its path in the content root that holds it, and finds the
+scenes it is composed from in all of them.
+
 | When | What goes |
 | --- | --- |
 | A document is cooked by itself | What its last cook published and this one does not: the mesh of a cell that is now empty, a lightmap the profile withdraws. In the cook's own transaction, and unregistered from the running editor. |

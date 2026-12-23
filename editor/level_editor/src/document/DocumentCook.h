@@ -207,11 +207,12 @@ struct CookedTop
 };
 [[nodiscard]] CookedTop CookedTopEntities(const EditorDocument& document);
 
-// Loads a saved scene the way every cook reads one: the scenes it places
-// resolve under assetsRoot, and asset-handle components through `assets` when
-// given. False, with `error` saying why, when the file does not load.
+// Loads a saved scene the way every cook reads one: it is named from, and the
+// scenes it places are found under, the project's contentRoots, and asset-handle
+// components resolve through `assets` when given. False, with `error` saying why,
+// when the file does not load.
 [[nodiscard]] bool LoadDocumentForCook(EditorDocument& document,
                                        const std::filesystem::path& authoredScenePath,
-                                       const std::filesystem::path& assetsRoot,
+                                       std::span<const std::filesystem::path> contentRoots,
                                        RuntimeAssets* assets,
                                        std::string* error = nullptr);

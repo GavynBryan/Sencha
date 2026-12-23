@@ -62,7 +62,7 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
         return;
     MaterialList.Rescan(Descriptor->ContentRoots);
     FileSteps = std::make_unique<ProjectFileSteps>(
-        std::vector<std::filesystem::path>(Descriptor->ContentRoots.begin(), Descriptor->ContentRoots.end()), Journal,
+        Descriptor->ContentRootPaths(), Journal,
         ProjectFileHooks{
             .IsAsset = [this](const ProjectFile& file) { return IsAsset(file); },
             .Changed = [this](const ProjectFileChange& change) { FileChanged(change); },
@@ -150,7 +150,7 @@ void ProjectSession::MountContent()
     if (Descriptor)
     {
         // Before the scan, so the registry reads the ids the files now state.
-        const std::vector<std::filesystem::path> roots(Descriptor->ContentRoots.begin(), Descriptor->ContentRoots.end());
+        const std::vector<std::filesystem::path> roots = Descriptor->ContentRootPaths();
         Adopted = AdoptAssetIds(roots, [this](const ProjectFile& file) { return IsAsset(file); }, AdoptionFailures);
         CookedFoldersInUse = ClearAndHoldCookedFolders(roots, Host.Logging().GetLogger<ProjectSession>());
         (void)MountProjectContent(*Descriptor, assets, Host.Logging(), &Host.Jobs());

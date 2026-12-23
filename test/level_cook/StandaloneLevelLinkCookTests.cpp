@@ -227,7 +227,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALevelWithoutLinksCooksAsBefore)
         const std::string levelBytes = Bytes(level.CookedScenePath);
 
         EditorDocument loaded(Logging);
-        ASSERT_TRUE(LoadDocumentForCook(loaded, path, Root, nullptr));
+        ASSERT_TRUE(LoadDocumentForCook(loaded, path, { &Root, 1 }, nullptr));
         std::optional<DocumentCookInput> direct =
             CollectDocumentCookInput(loaded, Root, 16.0, Logging, nullptr, {}, {}, rebuild);
         ASSERT_TRUE(direct.has_value());

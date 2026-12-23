@@ -373,26 +373,15 @@ DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
     LoggingProvider silent;
     LoggingProvider& log = logging != nullptr ? *logging : silent;
     EditorDocument doc(log);
-    if (std::string loadError; !LoadDocumentForCook(doc, authoredLevelPath, assetsRoot, assets, &loadError))
+    if (std::string loadError; !LoadDocumentForCook(doc, authoredLevelPath, { &assetsRoot, 1 }, assets, &loadError))
     {
         DocumentCookResult result;
         result.Error = "CookDocument: could not load '" + authoredLevelPath.generic_string() + "': " + loadError;
         return result;
     }
 
-    const std::string levelName = authoredLevelPath.stem().generic_string();
-    std::string inputError;
-    std::optional<DocumentCookInput> input = CollectLevelCookInput(
-        doc, assetsRoot, cellSize, log, assets, lightmapParams, options, &inputError);
-    if (!input.has_value())
-    {
-        DocumentCookResult result;
-        result.Error = "CookDocument: " + inputError;
-        return result;
-    }
-    return MountPublishedScene(ExecuteDocumentCook(std::move(*input), levelName, DocumentCookSource(doc, levelName),
-                                                   assetsRoot, log),
-                               assetsRoot, assets);
+    return CookDocument(doc, authoredLevelPath.stem().generic_string(), assetsRoot, cellSize, log, assets,
+                        lightmapParams, options);
 }
 
 DocumentCookResult CookDocument(const EditorDocument& liveDocument,

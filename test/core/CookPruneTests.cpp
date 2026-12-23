@@ -85,6 +85,7 @@ TEST_F(CookPruneTest, ASourceIsGoneOnlyWhenEveryRootSaysSo)
 
     const fs::path withOneAway[] = { Root / "assets", Root / "unplugged" };
     EXPECT_FALSE(IsSourceGone(withOneAway, "levels/nowhere.sscene"));
+    EXPECT_FALSE(IsSourceGone({}, "levels/nowhere.sscene"));
 }
 
 TEST_F(CookPruneTest, AGoneSourceLeavesItsZoneToTheWorldThatLoadsIt)

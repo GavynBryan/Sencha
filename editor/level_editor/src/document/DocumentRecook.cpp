@@ -2,6 +2,8 @@
 
 #include "DocumentCook.h"
 #include "DocumentCookPaths.h"
+#include "EditorDocument.h"
+#include "scene_source/SceneSourcePaths.h"
 
 #include <assets/cook/CookedCache.h>
 #include <core/assets/AssetPath.h>
@@ -10,7 +12,23 @@
 
 #include <algorithm>
 
+namespace
+{
+    // Says why it failed, or nothing.
+    std::string CookFromDisk(const std::filesystem::path& scene, std::span<const std::filesystem::path> contentRoots,
+                             const std::filesystem::path& assetsRoot, double cellSize, LoggingProvider& logging,
+                             RuntimeAssets* assets, const LightingCookParams& lighting)
+    {
+        EditorDocument document(logging);
+        if (std::string error; !LoadDocumentForCook(document, scene, contentRoots, assets, &error))
+            return error;
+        return CookDocument(document, scene.stem().generic_string(), assetsRoot, cellSize, logging, assets, lighting)
+            .Error;
+    }
+}
+
 std::vector<std::string> RecookComposedDependents(std::span<const std::string> savedAssetPaths,
+                                                  std::span<const std::filesystem::path> contentRoots,
                                                   const std::filesystem::path& assetsRoot,
                                                   double cellSize,
                                                   LoggingProvider& logging,
@@ -39,12 +57,12 @@ std::vector<std::string> RecookComposedDependents(std::span<const std::string> s
     Logger& log = logging.GetLogger("DocumentRecook");
     for (const std::string& dependent : dependents)
     {
-        const DocumentCookResult result =
-            CookDocument(assetsRoot / dependent, assetsRoot, cellSize, &logging, assets, lighting);
-        if (result.Success)
+        const std::string error = CookFromDisk(ResolveSceneSourceFile(contentRoots, AssetPathOf(dependent)),
+                                               contentRoots, assetsRoot, cellSize, logging, assets, lighting);
+        if (error.empty())
             log.Info("recooked '{}': a scene it composes from was saved", dependent);
         else
-            log.Error("recooking '{}' failed: {}", dependent, result.Error);
+            log.Error("recooking '{}' failed: {}", dependent, error);
     }
     return dependents;
 }

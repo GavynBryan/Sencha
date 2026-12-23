@@ -43,14 +43,14 @@ namespace
     // A scene moved outside Kyusu took its id along, and only one file may go by it. What a world
     // published goes by ids of its own, and the world still loads it.
     std::vector<CookedSourceEntry> ForgetWhereASourceWas(CookedCacheIndex& index, const CookedSourceEntry& cooked,
-                                                         const std::filesystem::path& assetsRoot)
+                                                         std::span<const std::filesystem::path> contentRoots)
     {
         std::vector<CookedSourceEntry> forgotten;
         if (!cooked.SourceId.IsValid())
             return forgotten;
         for (const auto& [key, entry] : index.Entries())
             if (key.Source != cooked.SourceRelPath && entry.SourceId == cooked.SourceId
-                && !IsInWorldGeneration(key.Target) && IsSourceGone({ &assetsRoot, 1 }, key.Source))
+                && !IsInWorldGeneration(key.Target) && IsSourceGone(contentRoots, key.Source))
                 forgotten.push_back(entry);
         for (const CookedSourceEntry& entry : forgotten)
             index.Erase({ entry.SourceRelPath, entry.Target });
@@ -64,9 +64,10 @@ namespace
     }
 
     // Puts the cook's entry in place of the last one, and withdraws what only the last one named.
-    void Supersede(const DocumentCookContext& ctx, CookedCacheIndex& index, CookedSourceEntry entry)
+    void Supersede(const DocumentCookContext& ctx, CookedCacheIndex& index, CookedSourceEntry entry,
+                   std::span<const std::filesystem::path> contentRoots)
     {
-        std::vector<CookedSourceEntry> superseded = ForgetWhereASourceWas(index, entry, ctx.AssetsRoot);
+        std::vector<CookedSourceEntry> superseded = ForgetWhereASourceWas(index, entry, contentRoots);
         if (const CookedSourceEntry* last = index.Find(entry.SourceRelPath, entry.Target))
             superseded.push_back(*last);
         index.Put(std::move(entry));
@@ -130,7 +131,7 @@ bool StageDocumentIndex(const DocumentCookContext& ctx, std::string_view sourceR
             artifact.ContentHash = hash;
     }
     entry.Artifacts = catalog.Artifacts();
-    Supersede(ctx, index, std::move(entry));
+    Supersede(ctx, index, std::move(entry), snapshot.ContentRoots);
     if (!transaction.Seed(paths.Index, &cookError)
         || !index.SaveToFile(transaction.Stage(paths.Index).generic_string()))
     {

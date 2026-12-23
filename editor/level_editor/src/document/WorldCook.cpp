@@ -55,6 +55,11 @@ bool ValidateGateBindings(const Registry& registry,
     return true;
 }
 
+std::vector<std::filesystem::path> ContentRootsOf(const WorldDocument& world, const std::filesystem::path& assetsRoot)
+{
+    return world.ContentRoots().empty() ? std::vector{ assetsRoot } : world.ContentRoots();
+}
+
 } // namespace
 
 struct WorldCookInput::Data
@@ -137,6 +142,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     data->Manifest = world.Manifest();
     data->WorldStem = fs::path(std::string(world.WorldPath())).stem().string();
 
+    const std::vector<fs::path> contentRoots = ContentRootsOf(world, assetsRoot);
     std::vector<fs::path> scenePaths;
     std::vector<std::unique_ptr<EditorDocument>> documents;
     std::vector<ProbeHaloZone> halos;
@@ -155,7 +161,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
                 + "' has no saved scene; save the world first");
 
         auto document = std::make_unique<EditorDocument>(logging);
-        if (std::string loadError; !LoadDocumentForCook(*document, scenePath, assetsRoot, assets, &loadError))
+        if (std::string loadError; !LoadDocumentForCook(*document, scenePath, contentRoots, assets, &loadError))
             return fail("CookWorld: zone '" + zone.Name
                 + "': could not load '" + scenePath.generic_string() + "': " + loadError);
         halos.push_back(CollectBakeHalo(*document, assetsRoot, logging, assets));
@@ -223,7 +229,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
             return fail("CookWorld: world scene '" + data->Manifest.WorldSceneRef
                 + "' has no saved file; save the world first");
         EditorDocument document(logging);
-        if (std::string loadError; !LoadDocumentForCook(document, scenePath, assetsRoot, assets, &loadError))
+        if (std::string loadError; !LoadDocumentForCook(document, scenePath, contentRoots, assets, &loadError))
             return fail("CookWorld: could not load world scene '"
                 + scenePath.generic_string() + "': " + loadError);
         if (!document.GetPresentation().IsEmpty())

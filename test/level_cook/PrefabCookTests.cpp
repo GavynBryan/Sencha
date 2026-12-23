@@ -6,12 +6,15 @@
 
 #include "brush/BrushOps.h"
 #include "document/BrushComponents.h"
+#include "document/CookStepCache.h"
 #include "document/CookedLeftovers.h"
 #include "document/DocumentCook.h"
 #include "document/DocumentRecook.h"
 #include "document/EditorDocument.h"
 #include "document/DocumentSerialization.h"
 #include "document/PublishedCook.h"
+#include "document/WorldCook.h"
+#include "document/WorldDocument.h"
 #include "CookedSmapReaders.h"
 
 #include <assets/cook/CookedCache.h>
@@ -33,6 +36,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 
@@ -204,7 +208,7 @@ TEST_F(PrefabCookTest, ADerivedPrefabCooksComposedAndRecooksWhenItsBaseIsSaved)
     brighter.replace(at, sizeof("intensity: 7") - 1, "intensity: 11");
     WriteFile("prefabs/bulb.sscene", brighter);
     const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
-    const std::vector<std::string> recooked = RecookComposedDependents(saved, Root, 16.0, Logging);
+    const std::vector<std::string> recooked = RecookComposedDependents(saved, { &Root, 1 }, Root, 16.0, Logging);
     EXPECT_EQ(recooked, std::vector<std::string>{ "prefabs/bright_bulb.sscene" });
     EXPECT_EQ(CookedIntensity(Root / ".cooked/prefabs/bright_bulb.smap"), 11.0);
 }
@@ -218,7 +222,7 @@ TEST_F(PrefabCookTest, ASceneCookedBothWaysIsRecookedByItselfOnceWhenItsBaseIsSa
                              { .OutputNamespace = "_world-generations/world/1" }).Success);
 
     const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
-    EXPECT_EQ(RecookComposedDependents(saved, Root, 16.0, Logging), std::vector<std::string>{ "levels/hall.sscene" });
+    EXPECT_EQ(RecookComposedDependents(saved, { &Root, 1 }, Root, 16.0, Logging), std::vector<std::string>{ "levels/hall.sscene" });
 }
 
 TEST_F(PrefabCookTest, AMovedPrefabTakesItsIdFromWhereItWas)
@@ -257,6 +261,52 @@ TEST_F(PrefabCookTest, ASceneInASecondContentRootGoesByTheIdItStates)
     EXPECT_EQ(entry->SourceId, AssetId{ 0xa11ce });
 }
 
+TEST_F(PrefabCookTest, AWorldInASecondContentRootIsStillThereWhenTheProjectOpens)
+{
+    const std::vector<fs::path> roots{ Root / "assets", Root / "shared" };
+    fs::create_directories(roots[0]);
+    fs::create_directories(roots[1] / "worlds");
+    WorldDocument world(Logging, WorldDocument::UserState::Ignored);
+    world.SetContentRoots(roots);
+    world.NewWorld("Hub");
+    world.FocusDocument().GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    ASSERT_TRUE(world.SaveWorldAs((roots[1] / "worlds/hub.sworld").string()));
+    const WorldCookResult cooked = CookWorld(world, roots[0], 16.0, Logging, nullptr);
+    ASSERT_TRUE(cooked.Success) << cooked.Error;
+
+    const auto cookedSources = [&] {
+        CookedCacheIndex index;
+        EXPECT_TRUE(CookedCacheIndex::LoadFromFile((roots[0] / ".cooked/index.json").generic_string(), index));
+        std::set<std::string> sources;
+        for (const auto& [key, entry] : index.Entries())
+            sources.insert(key.Source);
+        return sources;
+    };
+    const std::string zone = "worlds/" + world.Manifest().Zones[0].SceneRef;
+    ASSERT_TRUE(cookedSources().contains(zone));
+    const std::vector<FileLock> held = ClearAndHoldCookedFolders(roots, Logging.GetLogger<PrefabCookTest>());
+    EXPECT_TRUE(cookedSources().contains(zone));
+    EXPECT_TRUE(fs::exists(CookStateFolder(roots[0], zone)));
+}
+
+TEST_F(PrefabCookTest, ASceneBuiltOnOneInASecondContentRootIsRecookedWhenThatIsSaved)
+{
+    const std::vector<fs::path> roots{ Root / "assets", Root / "shared" };
+    WriteFile("shared/prefabs/bulb.sscene", "{ format_version: 3, entities: [ "
+                                            "{ id: '00000000000000b1', components: { PointLight: { intensity: 7 } } } ] }");
+    WriteFile("assets/prefabs/lamp.sscene", "{ format_version: 3, extends: 'asset://prefabs/bulb.sscene', entities: [] }");
+    EditorDocument lamp(Logging);
+    ASSERT_TRUE(LoadDocumentForCook(lamp, roots[0] / "prefabs/lamp.sscene", roots, nullptr));
+    ASSERT_TRUE(CookDocument(lamp, "lamp", roots[0], 16.0, Logging).Success);
+
+    WriteFile("shared/prefabs/bulb.sscene", "{ format_version: 3, entities: [ "
+                                            "{ id: '00000000000000b1', components: { PointLight: { intensity: 11 } } } ] }");
+    const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
+    EXPECT_EQ(RecookComposedDependents(saved, roots, roots[0], 16.0, Logging),
+              std::vector<std::string>{ "prefabs/lamp.sscene" });
+    EXPECT_EQ(CookedIntensity(roots[0] / ".cooked/prefabs/lamp.smap"), 11.0);
+}
+
 TEST_F(PrefabCookTest, APrefabInALinkedFolderIsCookedUnderTheNameContentGivesIt)
 {
     const fs::path library = fs::path(Root.string() + "_library");
@@ -269,7 +319,7 @@ TEST_F(PrefabCookTest, APrefabInALinkedFolderIsCookedUnderTheNameContentGivesIt)
     ASSERT_TRUE(CookDocument(bolt, Root, 16.0).Success);
 
     EditorDocument opened(Logging);
-    ASSERT_TRUE(LoadDocumentForCook(opened, bolt, Root, nullptr));
+    ASSERT_TRUE(LoadDocumentForCook(opened, bolt, { &Root, 1 }, nullptr));
     EXPECT_EQ(DocumentCookSource(opened, "bolt"), "prefabs/bolt.sscene");
     const std::vector<FileLock> held = ClearAndHoldCookedFolders({ &Root, 1 }, Logging.GetLogger<PrefabCookTest>());
     EXPECT_TRUE(fs::exists(Root / ".cooked/prefabs/bolt.smap"));
@@ -285,7 +335,7 @@ TEST_F(PrefabCookTest, ASceneCookedOnlyForAWorldIsLeftToTheWorldWhenItsBaseIsSav
     ASSERT_TRUE(zone.Success) << zone.Error;
 
     const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
-    EXPECT_TRUE(RecookComposedDependents(saved, Root, 16.0, Logging).empty());
+    EXPECT_TRUE(RecookComposedDependents(saved, { &Root, 1 }, Root, 16.0, Logging).empty());
     EXPECT_FALSE(fs::exists(Root / ".cooked/levels/hall.smap"));
 }
 
@@ -505,7 +555,7 @@ protected:
         fs::create_directories(path.parent_path());
         ASSERT_TRUE(doc.SaveAs(path.generic_string()));
         EditorDocument loaded(Logging);
-        ASSERT_TRUE(LoadDocumentForCook(loaded, path, Root, nullptr));
+        ASSERT_TRUE(LoadDocumentForCook(loaded, path, { &Root, 1 }, nullptr));
         const DocumentCookResult cooked = CookDocument(path, Root, 16.0);
         ASSERT_TRUE(cooked.Success) << cooked.Error;
         const std::size_t roots = CountRootRecords(ReadCookedScene(cooked.CookedScenePath));

@@ -16,7 +16,7 @@ struct CookedSourceEntry;
 // person may have put it there.
 
 // Whether none of the project's content roots holds the source. False when one
-// of them cannot be asked: its drive is away, or it cannot be read.
+// of them cannot be asked: its drive is away, or it cannot be read. False given no roots.
 [[nodiscard]] bool IsSourceGone(std::span<const std::filesystem::path> contentRoots, std::string_view sourceRel);
 
 // Drops the entry of every target of each gone source, and returns them.

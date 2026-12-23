@@ -19,7 +19,7 @@ bool IsInCookedFolder(const std::filesystem::path& file)
 
 bool IsSourceGone(std::span<const std::filesystem::path> contentRoots, std::string_view sourceRel)
 {
-    return std::ranges::all_of(contentRoots, [&](const std::filesystem::path& root) {
+    return !contentRoots.empty() && std::ranges::all_of(contentRoots, [&](const std::filesystem::path& root) {
         std::error_code ec;
         return std::filesystem::is_directory(root, ec) && !std::filesystem::exists(root / sourceRel, ec) && !ec;
     });
