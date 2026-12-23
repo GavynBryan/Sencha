@@ -78,18 +78,6 @@ struct DecisionPlace
     float Score = 0.0f;
 };
 
-// The last decision an agent made, for describing and drawing it.
-struct DecisionRecord
-{
-    EntityId Agent{};
-    SelectionTrace Trace{};
-    std::string Table{};
-    std::string Note{};
-    std::optional<CandidateTrace> Places{};
-    // The last place run that found nowhere, kept past the runs after it.
-    std::optional<CandidateTrace> Nowhere{};
-};
-
 // What the game adds to a decision. Each is optional.
 struct DecisionHooks
 {
@@ -106,7 +94,8 @@ struct DecisionHooks
         Prepare{};
     // The ability of the option it was running has ended.
     std::function<void(World&, EntityId, std::string_view option)> OptionEnded{};
-    // It chose an option, or chose a new place for the one it holds.
+    // It chose an option, or chose a new place for the one it holds. One whose ability the ability system
+    // will not start never ends: another choice follows, or Stopped.
     std::function<void(World&, EntityId, std::string_view option, bool changed)> OptionChosen{};
     // Nothing qualified, so it stopped.
     std::function<void(World&, EntityId)> Stopped{};
@@ -161,7 +150,7 @@ public:
     DecisionAgents(const DecisionAgents&) = delete;
     DecisionAgents& operator=(const DecisionAgents&) = delete;
 
-    // What a table's input of this name reads.
+    // What a table's input of this name reads. Register every one before the first Run.
     void RegisterInput(std::string name, DecisionInput input);
     // What a place evaluation's slot of this name holds. The agent's own slots
     // are built in: target, target_position, current, contact, self, predicted,

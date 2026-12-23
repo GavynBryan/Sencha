@@ -9,6 +9,7 @@
 #include <abilities/AbilityGrantEntries.h>
 #include <abilities/AbilityRegistry.h>
 #include <abilities/AbilityRequestQueue.h>
+#include <abilities/AbilityRequestRefusals.h>
 #include <app/GameContexts.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/LoggingProvider.h>
@@ -151,7 +152,7 @@ namespace
                 at = next;
                 continue;
             }
-            if (pass.TryStart(actor, candidates[*exclusive].Grant, keyOf(*exclusive), action, EntityId{}) >= 0)
+            if (pass.TryStart(actor, candidates[*exclusive].Grant, keyOf(*exclusive), action, EntityId{}).Started())
                 break;
             if (candidates[*exclusive].WhenBlocked == AbilityWhenBlocked::Consume)
             {
@@ -213,32 +214,84 @@ namespace
         return found;
     }
 
-    void StartTransient(AbilityPass& pass, World& world, const AbilityActor& actor, const AbilityRequest& request,
-                        const AbilityActivationKey& key)
+    AbilityRefusal StartTransient(AbilityPass& pass, World& world, const AbilityActor& actor,
+                                  const AbilityRequest& request, const AbilityActivationKey& key)
     {
         const AbilityGrantEntries* entries = world.TryGetResource<AbilityGrantEntries>();
         const AbilityGrantEntry* entry = entries != nullptr ? entries->Find(request.Entry) : nullptr;
-        const bool sourceGone = request.Source.IsValid() && !world.IsAlive(request.Source);
-        const bool room = AbilityGrantRoom(world, request.Actor) > 0;
-        const AbilityGrantId id = entry != nullptr && !sourceGone && room
+        if (entry == nullptr || (request.Source.IsValid() && !world.IsAlive(request.Source)))
+            return pass.Refuse(request.Actor, key, AbilityRefusal::NotGranted).Refusal;
+        const AbilityGrantId id = AbilityGrantRoom(world, request.Actor) > 0
             ? GrantAbility(world, request.Actor, entry->Ability, AbilityGrantKind::Transient, request.Entry, {},
                            PersistableRef{ .Entity = request.Source, .Target = {} })
             : AbilityGrantId{};
         if (!id.IsValid())
-        {
-            pass.Trace({ .Actor = request.Actor, .Key = key, .Event = AbilityTraceEvent::Refused,
-                         .Refusal = entry == nullptr || sourceGone ? AbilityRefusal::NotGranted : AbilityRefusal::Capacity });
-            return;
-        }
+            return pass.Refuse(request.Actor, key, AbilityRefusal::Capacity).Refusal;
         const AbilityGrant grant = *actor.Grant(id);
         AbilityActivationKey started = key;
         started.Ability = entry->Ability;
-        if (pass.TryStart(actor, grant, started, kAbilityNoTrigger, request.Instigator) < 0)
+        const AbilityStart start = pass.TryStart(actor, grant, started, kAbilityNoTrigger, request.Instigator);
+        if (!start.Started())
             (void)RevokeAbilityGrant(world, request.Actor, id);
+        return start.Refusal;
+    }
+
+    AbilityRefusal StartGranted(AbilityPass& pass, const World& world, const AbilityActor& actor,
+                                const AbilityRequest& request, const AbilityActivationKey& key)
+    {
+        const AbilityGrant* found = RequestedGrant(world, actor, request);
+        if (found == nullptr)
+            return pass.Refuse(request.Actor, key, AbilityRefusal::NotGranted).Refusal;
+        const AbilityGrant grant = *found;
+        return pass.TryStart(actor, grant, key, kAbilityNoTrigger, request.Instigator).Refusal;
+    }
+
+    void CancelRequested(AbilityPass& pass, const AbilityActor& actor, AbilityId ability)
+    {
+        for (std::size_t slot = 0; slot < kAbilitySlotCapacity; ++slot)
+            if (pass.Runs(actor, slot) && actor.Record(slot).Key.Ability == ability)
+                pass.End(actor, slot, AbilityEndReason::ExplicitCancel);
+    }
+
+    // The ability a request starts: its entry's, for one that names an entry.
+    AbilityId StartedBy(const World& world, const AbilityRequest& request)
+    {
+        const AbilityGrantEntries* entries = world.TryGetResource<AbilityGrantEntries>();
+        const AbilityGrantEntry* entry = request.Kind == AbilityRequestKind::ActivateEntry && entries != nullptr
+            ? entries->Find(request.Entry)
+            : nullptr;
+        return entry != nullptr ? entry->Ability : request.Ability;
+    }
+
+    AbilityRefusal Answer(AbilityPass& pass, World& world, const StoragePartitionSet* partitions,
+                          AbilityRequestQueue& queue, const AbilityRequest& request, const AbilityActivationKey& key)
+    {
+        if (!world.IsAlive(request.Actor) || !world.HasComponent<ActiveAbilities>(request.Actor))
+            return AbilityRefusal::None;
+        // A dormant actor keeps its request for the tick it wakes.
+        if (partitions != nullptr && !partitions->Contains(world.GetEntityPartition(request.Actor)))
+        {
+            if (queue.Pending.size() >= kAbilityDormantRequestCapacity)
+                return pass.Refuse(request.Actor, key, AbilityRefusal::Capacity).Refusal;
+            queue.Push(request);
+            return AbilityRefusal::None;
+        }
+        const AbilityActor actor{ &world, request.Actor, {}, kLocalInputActionSource,
+                                  &world.GetResource<AbilityActivations>(), &world.GetResource<AbilityGrantLists>() };
+        switch (request.Kind)
+        {
+        case AbilityRequestKind::Cancel: CancelRequested(pass, actor, request.Ability); return AbilityRefusal::None;
+        case AbilityRequestKind::ActivateEntry: return StartTransient(pass, world, actor, request, key);
+        case AbilityRequestKind::Activate: return StartGranted(pass, world, actor, request, key);
+        }
+        return AbilityRefusal::None;
     }
 
     void Requests(AbilityPass& pass, World& world, const StoragePartitionSet* partitions, AbilityPassScratch& scratch)
     {
+        AbilityRequestRefusals* refusals = world.TryGetResource<AbilityRequestRefusals>();
+        if (refusals != nullptr)
+            refusals->Last.clear();
         AbilityRequestQueue* queue = world.TryGetResource<AbilityRequestQueue>();
         if (queue == nullptr || queue->Pending.empty())
             return;
@@ -253,41 +306,9 @@ namespace
             const AbilityActivationKey key{ .CommandTick = pass.Tick(), .Ability = request.Ability,
                                             .Origin = static_cast<std::uint8_t>(kAbilityRequestOrigin + asked) };
             asked = std::min<std::uint8_t>(asked + 1, 0x7F);
-            if (!world.IsAlive(request.Actor) || !world.HasComponent<ActiveAbilities>(request.Actor))
-                continue;
-            // A dormant actor keeps its request for the tick it wakes.
-            if (partitions != nullptr && !partitions->Contains(world.GetEntityPartition(request.Actor)))
-            {
-                if (queue->Pending.size() < kAbilityDormantRequestCapacity)
-                    queue->Push(request);
-                else
-                    pass.Trace({ .Actor = request.Actor, .Key = key, .Event = AbilityTraceEvent::Refused,
-                                 .Refusal = AbilityRefusal::Capacity });
-                continue;
-            }
-            const AbilityActor actor{ &world, request.Actor, {}, kLocalInputActionSource,
-                                      &world.GetResource<AbilityActivations>(), &world.GetResource<AbilityGrantLists>() };
-            if (request.Kind == AbilityRequestKind::Cancel)
-            {
-                for (std::size_t slot = 0; slot < kAbilitySlotCapacity; ++slot)
-                    if (pass.Runs(actor, slot) && actor.Record(slot).Key.Ability == request.Ability)
-                        pass.End(actor, slot, AbilityEndReason::ExplicitCancel);
-                continue;
-            }
-            if (request.Kind == AbilityRequestKind::ActivateEntry)
-            {
-                StartTransient(pass, world, actor, request, key);
-                continue;
-            }
-            const AbilityGrant* found = RequestedGrant(world, actor, request);
-            if (found == nullptr)
-            {
-                pass.Trace({ .Actor = request.Actor, .Key = key, .Event = AbilityTraceEvent::Refused,
-                             .Refusal = AbilityRefusal::NotGranted });
-                continue;
-            }
-            const AbilityGrant grant = *found;
-            (void)pass.TryStart(actor, grant, key, kAbilityNoTrigger, request.Instigator);
+            const AbilityRefusal refusal = Answer(pass, world, partitions, *queue, request, key);
+            if (refusal != AbilityRefusal::None && refusals != nullptr)
+                refusals->Last.push_back({ .Actor = request.Actor, .Ability = StartedBy(world, request), .Reason = refusal });
         }
         scratch.Requests.clear();
     }

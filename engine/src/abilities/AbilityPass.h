@@ -97,6 +97,15 @@ struct AbilityCommitResult
     std::uint8_t Group = 0;
 };
 
+struct AbilityStart
+{
+    int Slot = -1;
+    // None as well when a client leaves the start to the authority.
+    AbilityRefusal Refusal = AbilityRefusal::None;
+
+    [[nodiscard]] bool Started() const { return Slot >= 0; }
+};
+
 // One fixed tick's ability work, over every actor. Owner-thread only; the operations
 // it invokes may create and destroy entities, so it is never run inside a query.
 class AbilityPass
@@ -112,10 +121,12 @@ public:
     // Admission: everything a start needs, checked without changing anything.
     [[nodiscard]] AbilityRefusal CanActivate(const AbilityActor& actor, const AbilityGrant& grant,
                                              std::uint16_t& failing);
-    // Admits and starts, then runs the new record until it waits or ends. The slot
-    // started, or -1 with the refusal traced.
-    int TryStart(const AbilityActor& actor, const AbilityGrant& grant, AbilityActivationKey key,
-                 std::uint8_t triggerAction, EntityId instigator);
+    // Admits and starts, then runs the new record until it waits or ends.
+    AbilityStart TryStart(const AbilityActor& actor, const AbilityGrant& grant, AbilityActivationKey key,
+                          std::uint8_t triggerAction, EntityId instigator);
+    // Traces a start turned away.
+    AbilityStart Refuse(EntityId actor, const AbilityActivationKey& key, AbilityRefusal refusal,
+                        std::uint16_t failing = kAbilityNoCondition);
 
     // Live and this machine's to run: every record on the authority, a client's own
     // guesses. Nothing changes a record this does not hold for.
