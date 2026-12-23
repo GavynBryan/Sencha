@@ -110,7 +110,8 @@ public:
     {
         SetFocusCapsule(kPrimaryFocusSource, radius, height);
     }
-    void SetFocusCapsule(FocusSourceId source, float radius, float height);
+    // Standing along the unit `up`.
+    void SetFocusCapsule(FocusSourceId source, float radius, float height, const Vec3d& up = Vec3d::Up());
     // Explicit placement/recovery path for teleports, save restore, and
     // out-of-world fallback. Resolves coarse AABBs instead of sweeping docks,
     // keeping the current zone while its bounds still hold the position.
@@ -275,6 +276,7 @@ private:
         bool HasPendingPosition = false;
         float CapsuleRadius = 0.0f;
         float CapsuleCylinderHalfHeight = 0.0f;
+        Vec3d CapsuleUp = Vec3d::Up();
         DockId SuppressedDock;
         DockTraversalResult LastTraversal;
         // The zone a held-back crossing is waiting on, kept until the crossing

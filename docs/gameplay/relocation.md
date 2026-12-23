@@ -203,8 +203,10 @@ serial change and jumps (`docs/particles/runtime.md`, "Jumps").
 
 ## Upright travellers
 
-A character's capsule stands along world up and its gravity is the world's,
-through a mapping of any tilt. So two things happen to it where one happens to a
+A character's capsule stands along its own up, the world's unless something has turned
+its gravity, through a mapping of any tilt. A look is measured about world up for everyone yet, and
+what is said of the aim and the pose here holds for someone who stands along it
+(`docs/deferred.md`, "Looking along one's own up"). So two things happen to it where one happens to a
 body that tumbles with the mapping:
 
 - velocities and impulses go through `Mapping`. Speed is kept exactly;
@@ -329,9 +331,9 @@ exit hung exactly upside down is on one side of it. Across it a walker's heading
 | 30 degrees | 0 | 21 | 61 |
 | 45 degrees | 0 | 48 | 130 |
 
-**At run time.** All of this is measured against the walker's own up, not the world's. While every character
-stands along world up, how a level is built says who meets a seam. Once an up belongs to each traveller, one
-whose up is turned can meet it at an exit that is nowhere near it for anyone else.
+**At run time.** Every look is measured about world up today, so the level's layout alone decides who meets a
+seam. Once looks follow each traveller's own up, one whose up is turned can meet a seam at an exit where nobody
+else does.
 
 **For a designer:** on a ramp near 12.7 degrees (1 in 5, 1 in 4), hang an exit exactly upside down or well away
 from it, never a degree or two off.

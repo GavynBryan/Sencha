@@ -22,4 +22,4 @@ struct Gravity
 };
 
 // A World with no WorldGravity answers with the default one.
-[[nodiscard]] Gravity GravityOf(const World& world);
+[[nodiscard]] Gravity WorldGravityOf(const World& world);

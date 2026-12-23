@@ -1377,10 +1377,10 @@ an ability. Where prediction later covers abilities or weapons, the growth belon
 that composition and in the rollback contract below -- not in a `net/`-side pile of
 `Step*Tick` calls, and not in a second scheduler.
 
-Gravity and the up axis belong to the World (`GravityOf`, `docs/physics/rigid-bodies.md`,
-"The world's gravity"), and the replay request carries neither: the re-run tick asks the
-World the live tick asked, so it cannot integrate under different physics than the tick
-it corrects.
+Gravity and the up axis belong to the character (`GravityOf`, `docs/physics/rigid-bodies.md`,
+"An entity's own gravity"), and the replay request carries neither: the correction puts back the
+authority's `GravityFrame`, and the re-run tick asks as the live tick did, so it cannot integrate
+under different physics than the tick it corrects.
 
 Two things had to move to make the state closed under replay. Jump left the ability
 framework and became `StepJump` plus a `JumpState` component inside the movement

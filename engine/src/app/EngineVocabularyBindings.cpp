@@ -33,6 +33,7 @@
 #include <time/ActorTimeVerbs.h>
 #include <world/EntityDestruction.h>
 #include <world/GravityQueries.h>
+#include <world/GravityVerbs.h>
 
 #include <utility>
 
@@ -120,8 +121,10 @@ void EngineVocabularyBindings::BindNavigation(AuthoredQueryDispatcher& queries)
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Navigation));
 }
 
-void EngineVocabularyBindings::BindGravity(AuthoredQueryDispatcher& queries)
+void EngineVocabularyBindings::BindGravity(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries)
 {
+    EntityGravityVerbs = std::make_unique<GravityOperations>(Entities, Clock);
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *EntityGravityVerbs));
     EntityGravity = std::make_unique<GravityQueries>(Entities);
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *EntityGravity));
 }

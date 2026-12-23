@@ -21,8 +21,8 @@ struct CharacterMoverImpl;
 // The mover collides, slides, applies step and snap policy, and reports what
 // it achieved. It owns no velocity: gravity, jumps, and every other
 // contribution are composed into the request by the movement pipeline, so a
-// character can be driven along any up axis and the same motor serves modes
-// that have nothing to do with walking.
+// character can stand and be driven along any up axis and the same motor
+// serves modes that have nothing to do with walking.
 //=============================================================================
 
 struct CharacterMoverConfig
@@ -41,6 +41,9 @@ struct CharacterMoverConfig
     float GroundSnapDistance = 0.25f;
 
     float SkinWidth = 0.02f;
+
+    // Unit. Which way it stands until a request says otherwise.
+    Vec3d Up = Vec3d::Up();
 
     // The entity a query names when it strikes the character's body.
     EntityId Owner{};
@@ -129,15 +132,18 @@ public:
     CharacterMover(const CharacterMover&) = delete;
     CharacterMover& operator=(const CharacterMover&) = delete;
 
-    // Advance one tick against the fully composed velocity. Gravity is not
-    // integrated here (locomotion already did that); it is passed through for
-    // the backend's stair and floor-stick passes, which need its direction.
+    // Advance one tick against the fully composed velocity, standing along the
+    // request's up. Gravity is not integrated here (locomotion already did that);
+    // it is passed through for the backend's stair and floor-stick passes, which
+    // need its direction.
     [[nodiscard]] CharacterMoveResult Move(const CharacterMoveRequest& request);
 
     [[nodiscard]] Vec3d GetPosition() const;
     // What queries strike for this character. It moves with the mover and pushes nothing.
     [[nodiscard]] PhysicsBodyId Body() const;
     void SetPosition(const Vec3d& position);
+    // About its centre, through whatever is there. `up` is unit.
+    void StandAlong(const Vec3d& up);
     // About its centre, through whatever is there.
     void SetCapsule(float radius, float halfSegment);
     [[nodiscard]] Vec3d GetVelocity() const;

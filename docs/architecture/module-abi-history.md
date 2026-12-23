@@ -3841,6 +3841,22 @@ cooked format changes.
 
 ## v201
 
+**A character stands, falls and walks along its own up.** `GravityOf(world)` is `WorldGravityOf(world)`, and `GravityOf`
+takes an entity. `LocomotionStepInput` holds `Intent` by value, its wish rotated out of the character's gravity frame
+into world space (`movement/IntentInWorld.h`), and `Fall` is the character's own, so a mode's step compiles and reads as
+it did; `MovementIntent::WishDir` itself is in the frame. `LocomotionOutput::UpAxis` and `MotionRequest::UpAxis` are zero
+until set: a mode that says no up gets the character's own, and one of another length is made unit (`RunLocomotionStep`,
+`UnitUpOr`). New: `UpOf` and `UnitRotationOf` in `world/GravityFrame.h`, `ShortestTurnFromUp` and `CapsuleReachAlong` in
+headers of their names under `math/geometry/3d/`, `CharacterMoverConfig::Up` and `CharacterMover::StandAlong`.
+`CharacterHasRoomAt` takes the capsule's up before its centre. `ZoneCrossingRow` and `DockCrossingOptions` gain
+`CapsuleUp`, and `WorldPartitionRuntime::SetFocusCapsule` takes an up. `SetGravityFrame` takes a `GravityFrameCause`, kept
+in `world/GravityFrameChanges.h`; the verb `entity.gravity.set` (`world/GravityVerbs.h`) and the cvar `gravity.debug.draw`
+(`debug/GravityFrameLines.h`) are new, `EntityGravityAnswer` gains `Changed`, and `EngineVocabularyBindings::BindGravity`
+takes the verb dispatcher. `DebugLineDrawing` (`debug/DebugLineDrawing.h`) is new, held by `ResolvedLinksSystem` and
+`LinkTraversalSystem`. No save, wire or cooked format changes.
+
+## v202
+
 **A cooked world is an asset.** `AssetType::World` is new. `zone/CookedWorldFile.h` is new: a world cooks to a `.swmap`,
 read through the mounted content like a scene. `ZoneHeader::CookedSceneRef` and `WorldPartitionManifest::CookedWorldSceneRef`
 are `AssetRef`s where they were path strings, and both types lose `operator==`. `CookedAssetOf` is new in

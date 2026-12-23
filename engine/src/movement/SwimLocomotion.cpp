@@ -49,7 +49,7 @@ namespace
 
     // Whether the body is against something along `ahead` that it would clear `rise` higher.
     bool ClearsLedge(const World& world, CharacterMoverPool* movers, EntityId entity,
-                     const CharacterController& shape, const Vec3d& ahead, const Vec3d& rise)
+                     const CharacterController& shape, const Vec3d& up, const Vec3d& ahead, const Vec3d& rise)
     {
         const LocalTransform* pose = world.TryGetIfRegistered<LocalTransform>(entity);
         if (movers == nullptr || pose == nullptr)
@@ -57,7 +57,7 @@ namespace
         const Vec3d at = pose->Value.Position;
         const StaticCollisionSource around = movers->StaticCollisionOf(world, entity, ahead + rise);
         const auto roomAt = [&](const Vec3d& centre) {
-            return CharacterHasRoomAt(movers->Physics(), entity, shape, centre, around);
+            return CharacterHasRoomAt(movers->Physics(), entity, shape, up, centre, around);
         };
         return !roomAt(at + ahead) && roomAt(at + rise) && roomAt(at + rise + ahead);
     }
@@ -72,7 +72,7 @@ namespace
         if (!input.Intent.Jump || immersion >= 1.0f || shape == nullptr || toward == Vec3d::Zero())
             return std::nullopt;
         const Vec3d rise = up * (immersion * shape->Height + swim.ClimbOutHeight);
-        if (!ClearsLedge(world, input.Movers, entity, *shape, toward * shape->Radius, rise))
+        if (!ClearsLedge(world, input.Movers, entity, *shape, up, toward * shape->Radius, rise))
             return std::nullopt;
         return std::sqrt(2.0f * gravity * (swim.LeaveImmersion * shape->Height + swim.ClimbOutHeight));
     }
@@ -106,7 +106,7 @@ LocomotionOutput StepSwimLocomotion(const World& world, EntityId entity, const L
     const float dt = input.DeltaSeconds;
 
     LocomotionOutput output;
-    output.UpAxis = UnitOr(input.Fall.Up, Vec3d::Up());
+    output.UpAxis = input.Fall.Up;
     output.GravityScale = tuning.GravityScale;
     output.SpeedLimit = tuning.SpeedLimit;
     output.AllowGroundSnap = false;

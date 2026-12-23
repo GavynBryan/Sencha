@@ -1,6 +1,6 @@
 # Enforces one owner for gravity (docs/physics/rigid-bodies.md, "The world's
 # gravity"): standard gravity is written once, as WorldGravity's default. Other
-# code asks GravityOf(world), and content scales what that answers.
+# code asks WorldGravityOf(world), and content scales what that answers.
 #
 # Comments count: a number restated in prose goes stale as a copy in code does.
 #
@@ -33,7 +33,7 @@ foreach(source ${SOURCES})
             list(APPEND VIOLATIONS "${source} writes standard gravity ${count} times, not once")
         endif()
     elseif(count GREATER 0)
-        list(APPEND VIOLATIONS "${source} writes its own gravity instead of asking GravityOf(world)")
+        list(APPEND VIOLATIONS "${source} writes its own gravity instead of asking WorldGravityOf(world)")
     endif()
 endforeach()
 

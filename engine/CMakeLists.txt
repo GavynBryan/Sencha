@@ -810,6 +810,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/EntityDestruction.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityQueries.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityVerbs.h"
 )
 sencha_generate_component_metadata(sencha_engine
     INCLUDE_ROOT "${SENCHA_ENGINE_INCLUDE_DIR}"

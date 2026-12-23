@@ -16,7 +16,7 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/EffectReactions.h>
 #include <movement/MotionComposition.h>
-#include <movement/components/MotionChannels.h>
+#include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
 
@@ -65,9 +65,7 @@ namespace
         if (world.IsAlive(application.Source.Instigator))
             if (const WorldTransform* instigator = world.TryGet<WorldTransform>(application.Source.Instigator))
                 reaction.InstigatorPosition = instigator->Value.Position;
-        if (world.IsRegistered<LocomotionOutput>())
-            if (const LocomotionOutput* locomotion = world.TryGet<LocomotionOutput>(application.Target))
-                reaction.Up = locomotion->UpAxis;
+        reaction.Up = GravityOf(world, application.Target).Up;
         return reaction;
     }
 

@@ -8,6 +8,8 @@
 #include <time/ActorTime.h>
 #include <time/ActorTimeLeases.h>
 
+#include <world/GravityFrame.h>
+
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -102,6 +104,20 @@ TEST(Swim, WhollyUnderItStaysWhereItStopped)
     EXPECT_LT(scene.Velocity().Magnitude(), 0.01f);
     scene.Tick({}, 10 * kSecond);
     EXPECT_NEAR(scene.Feet().Y, stopped, 0.01f);
+}
+
+// As it stands: docs/deferred.md, "Swimming on a wall".
+TEST(Swim, SomeoneStandingOnAWallFloatsAlongTheirOwnUpAndNotTheWaters)
+{
+    SwimScene scene;
+    (void)scene.Pool(12.0f);
+    const EntityId swimmer = scene.Character(Vec3d(0.0f, -6.0f, 0.0f));
+    ASSERT_TRUE(SetGravityFrame(scene.Entities, swimmer, Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f)), { "test" }));
+    const Vec3d from = std::as_const(scene.Entities).TryGet<LocalTransform>(swimmer)->Value.Position;
+    scene.Tick({ .Jump = true }, 60);
+    const Vec3d moved = std::as_const(scene.Entities).TryGet<LocalTransform>(swimmer)->Value.Position - from;
+    EXPECT_GT(moved.X, 1.0f);
+    EXPECT_NEAR(moved.Y, 0.0f, 0.01f);
 }
 
 TEST(Swim, OneThatFloatsDeeperThanItIsTallSinks)

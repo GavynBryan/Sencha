@@ -3233,21 +3233,65 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `WorldGravity` (`engine/include/world/WorldGravity.h`), which nothing sets;
   `docs/physics/rigid-bodies.md`, "The world's gravity".
 - **Trigger:** the first level with its own strength. Author it where level settings
-  come to live, refuse one that is not finite there (`GravityOf` only asserts it), and
+  come to live, refuse one that is not finite there (`WorldGravityOf` only asserts it), and
   set the resource when the level loads. Changing it during play also needs the three
   above.
 - **Consumer:** that level; none is planned yet.
 
-## Who set an entity's gravity
+## Looking along one's own up
 
-- **What:** `SetGravityFrame` does not record who called it. The plan has it keep the kind of cause, the
-  link or entity behind it, the tick and the up before, in a World resource with an entry only for entities
-  ever set, and `entity.gravity` print it.
-- **Where:** `SetGravityFrame` (`engine/include/world/GravityFrame.h`) and `GravityQueries`;
-  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.2.
-- **Trigger:** the first caller of `SetGravityFrame` outside tests, which the plan makes `entity.gravity.set`.
-  It says what a cause must hold, and gives the argument every later caller fills in.
-- **Consumer:** `entity.gravity`, then `gravity.debug.draw` and links that carry gravity.
+- **What:** someone standing on a wall still looks, aims, faces and is drawn as the World stands. Forward goes
+  along the wall by the yaw of a look measured about world up. `AimOf`, `AimFacing` and the templates' steering
+  turn about world up; animation facts and root motion read the body's world rotation; the orbit
+  camera keeps the World's. A thrown line's hand offset and its
+  fallback direction are level in the World. Steering gives a wish by the look's yaw, and a replayed command's wish is
+  turned by the change in that yaw. Every link still turns the look and the wish about world up, so an ordinary doorway
+  crossed while on a wall turns the view as for someone on the floor, and the wish with it. A frame
+  turned only about world up is not applied yet (`IntentInWorld`), since the look the wish came from does not turn.
+- **Where:** `controller/Aim.cpp`, `AimFacingSystem.cpp`, `MovementAnimFacts.cpp`, `LinkTraversal.cpp` (`AimRotationThrough`,
+  `PoseMappingFor`, `StandingRoomFrom`), `MovementRelocation.cpp`, `engine/src/movement/IntentInWorld.cpp`,
+  `SteerAlong.cpp`, `ContactLineSystem.cpp`, and the look in `PawnStateReplay.cpp`.
+- **Trigger:** the next step of 16B, "look, aim, facing and relocation in the frame"
+  (`docs/plans/spatial-portals/08-orientation-and-gravity.md`). `IntentInWorld` then turns by the whole frame.
+- **Consumer:** links that carry gravity.
+
+## Links that carry gravity
+
+- **What:** no link changes which way is down for who goes through it. Only the console sets a frame.
+- **Where:** `WorldLink` (`zone/WorldConnectionComponents.h`), `LinkTraversal.cpp`.
+- **Trigger:** the last step of 16B, after the look follows the frame.
+- **Consumer:** the doorway from floor to wall.
+
+## Things that fall the World's way beside someone who does not
+
+- **What:** what a character on a wall shoots, drops, throws, carries or gives off falls to the World's
+  floor, a seat it leaves puts it out upright, and an orbit camera circles world up. Rigid bodies have no gravity
+  of their own.
+- **Where:** `ProjectileSystem.cpp`, `ParticleSystem.cpp`, `OrbitCameraSystem.cpp`, `carry/BodyCarrySystem.cpp`,
+  `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
+  `Vec3d::Up()`.
+- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a level lets a player
+  onto a wall.
+- **Consumer:** links that carry gravity, in a game.
+
+## Navigation on tilted ground
+
+- **What:** an agent whose up is not the World's is not refused a route. Its route lies on the World's floors
+  and its wish is written in world axes, which its frame then turns, so it walks astray.
+- **Where:** `NavAgentSystem.cpp`, `NavTraversal.cpp`, `MotionPrediction.cpp`, and `EngineZoneRules.cpp`'s landing,
+  which stands a hunter along world up.
+- **Trigger:** the first agent meant to walk a wall, or to follow a player through a link that carries gravity:
+  refuse the route by name first. A frame on an agent's prefab counts.
+- **Consumer:** Loss Function's hunters.
+
+## Swimming on a wall
+
+- **What:** someone whose up is not the World's floats along their own up, so in a pool they come out of its
+  side. How deep they are is judged by their own feet and head against the World's level surface. The better
+  answer is that water wins: they rise to the surface, and keep their gravity for when they climb out.
+- **Where:** `ImmersionSampling.cpp` and `SwimLocomotion.cpp`; the surface is `FluidQuery.cpp`'s, along world up.
+- **Trigger:** the first level with water that someone standing on a wall can reach.
+- **Consumer:** that level.
 
 ## A saved body's gravity where it comes back
 

@@ -125,10 +125,11 @@ private:
     // calls it per row of a chunk, Step calls it for one entity; nothing else
     // moves a character.
     CharacterSweep Sweep(const World& world, EntityId entity, uint32_t slot, const MotionRequest& request,
-                         float dt, const Vec3d& gravity, KinematicState& kinematics, SupportState& support,
+                         float dt, float gravityStrength, KinematicState& kinematics, SupportState& support,
                          LocalTransform& transform);
     [[nodiscard]] LocalCollisionChoice ChooseStaticCollision(const World& world, EntityId entity, uint32_t slot,
-                                                             const MotionRequest& request, float dt);
+                                                             const MotionRequest& request, const Vec3d& up,
+                                                             float dt);
 
     PhysicsWorld* Simulation;
     LocalCollisionSets* Sets = nullptr;
