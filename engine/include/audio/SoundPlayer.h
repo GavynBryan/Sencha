@@ -2,6 +2,7 @@
 
 #include <assets/data/DataAssetHandle.h>
 #include <audio/AudioVoice.h>
+#include <audio/ListenerRoom.h>
 #include <core/logging/RepeatedFailureLog.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
@@ -93,6 +94,7 @@ private:
     // Whether it has a place, near enough to hear with nothing in the way.
     [[nodiscard]] bool CanBeMuffled(const PlayingSound& playing) const;
     [[nodiscard]] SoundPlacement PlacementOf(const PlayingSound& playing) const;
+    [[nodiscard]] const AcousticZones& ZonesOf(const World& world) const;
     // Before asking about any sound: the zones or the listener may have changed.
     void StandAtListener(const World& world);
     // What is in the way of one near enough to hear. The first answer holds at once, and it moves to a later one.
@@ -114,6 +116,7 @@ private:
     std::unordered_map<DataAssetHandle, SoundHistory> LastPlayed;
     std::optional<Transform3f> Listener;
     AcousticQuery Acoustics;
+    ListenerRoom Room;
     const AcousticZones NoZones; // for a world that has none
     std::size_t LastAsked = 0; // of those playing
     double PresentationAlpha = 0.0;

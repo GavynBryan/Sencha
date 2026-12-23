@@ -201,3 +201,25 @@ TEST(ThreadedMixer, TwoThreadsSharingItLeaveNoVoiceBehind)
     for (std::uint32_t voice = 0; voice < kVoices; ++voice)
         EXPECT_TRUE(StartOn(mixer, { 0, kVoices }, Steady(100), false).has_value()) << voice;
 }
+
+TEST(ThreadedMixer, EveryPartOfTheRoomReachesTheDevice)
+{
+    constexpr RoomSound kRinging{ .RingSeconds = 2.0f, .RingHighShare = 1.0f, .RingLevel = 0.5f };
+    const auto heardIn = [](const RoomSound& room, float level, float lowPassHz) {
+        ThreadedMixer mixer(1);
+        mixer.SetRoom(room);
+        mixer.SetRoomLevel(level, lowPassHz);
+        mixer.Start(0, { .Body = Steady(4800), .Looping = false }, { .Gain = 0.0f, .RoomShare = 1.0f });
+        (void)Render(mixer, 9600);
+        return Render(mixer, 48000);
+    };
+    const float ringing = heardIn(kRinging, 1.0f, kUnfilteredHz);
+    EXPECT_GT(ringing, 0.001f);
+    EXPECT_EQ(heardIn({}, 1.0f, kUnfilteredHz), 0.0f);
+    EXPECT_EQ(heardIn(kRinging, 0.0f, kUnfilteredHz), 0.0f);
+    EXPECT_NEAR(heardIn(kRinging, 0.5f, kUnfilteredHz), ringing * 0.5f, ringing * 0.01f);
+    EXPECT_LT(heardIn(kRinging, 1.0f, 20.0f), ringing * 0.9f);
+    EXPECT_NE(heardIn({ .RingSeconds = 0.2f, .RingHighShare = 1.0f, .RingLevel = 0.5f }, 1.0f, kUnfilteredHz), ringing);
+    EXPECT_NE(heardIn({ .RingSeconds = 2.0f, .RingHighShare = 0.2f, .RingLevel = 0.5f }, 1.0f, kUnfilteredHz), ringing);
+    EXPECT_GT(heardIn({ .EchoSeconds = 0.5f, .EchoLevel = 0.5f }, 1.0f, kUnfilteredHz), 0.01f);
+}

@@ -113,3 +113,17 @@ TEST(SoundPlacement, BeyondItsFalloffTheLongWayRoundIsNotHeard)
               0.0f)
         << "and 70 dB down is as good as silent";
 }
+
+TEST(SoundPlacement, TheRoomGoesOnHearingASoundTooFarOffToHearByItself)
+{
+    const auto at = [](float metres, const SoundObstruction& obstruction = {}) {
+        return PlaceSound(Transform3f::Identity(), Vec3d(0, 0, -metres), { .Inner = 1.0f, .Outer = 101.0f }, obstruction);
+    };
+    EXPECT_FLOAT_EQ(at(1.0f).RoomShare, 1.0f);
+    EXPECT_GT(at(51.0f).RoomShare, at(51.0f).Gain);
+    const SoundPlacement faint = at(100.0f);
+    EXPECT_EQ(faint.Gain, 0.0f);
+    EXPECT_GT(faint.RoomShare, 0.005f);
+    EXPECT_EQ(at(101.0f).RoomShare, 0.0f);
+    EXPECT_FLOAT_EQ(at(1.0f, { .GainShare = 0.1f, .HighShare = 0.1f }).RoomShare, 0.1f) << "a wall is in the way of both";
+}

@@ -20,6 +20,7 @@ int main(int argc, char** argv)
         sfx.Name = "Sfx";
         sfx.MaxVoices = 8;
         sfx.StealPolicy = VoiceStealPolicy::Reject;
+        sfx.Rings = true;
         config.Audio.Buses.push_back(std::move(sfx));
         // A desktop application: its settings persist under the user's
         // configuration directory, in a file named for it.

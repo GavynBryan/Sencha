@@ -10,6 +10,7 @@
 #include <math/Quat.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/spatial/GridTransform3d.h>
+#include <math/geometry/3d/EvenDirections.h>
 
 #include <cmath>
 #include <cstring>
@@ -357,7 +358,7 @@ namespace
         LinkedBakeHalo Halo;
         std::vector<LinkedBakeDomain> Domains;
         TriangleBvh Destination;
-        std::vector<Vec3d> Table = BuildProbeRayTable(256);
+        std::vector<Vec3d> Table = EvenDirections(256);
         ProbeBakeParams Params;
         GridTransform3d Grid;
 
