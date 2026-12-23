@@ -5,6 +5,7 @@
 #include "LinkCook.h"
 #include "WorldDocument.h"
 
+#include <assets/cook/CookedCache.h>
 #include <assets/cook/LinkedLightTransport.h>
 #include <core/json/JsonStringify.h>
 #include <core/logging/Logger.h>
@@ -182,6 +183,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     for (const std::vector<LinkedBakeHalo>& zoneHalos : links->Halos)
         data->LinkedHaloCount += zoneHalos.size();
 
+    const std::string generations = std::string(kWorldGenerationsFolder) + "/" + data->WorldStem + "/";
     for (std::size_t zoneIndex = 0;
          zoneIndex < data->Manifest.Zones.size(); ++zoneIndex)
     {
@@ -193,8 +195,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
             fs::relative(scenePaths[zoneIndex], assetsRoot, ec).generic_string();
         std::string inputError;
         DocumentCookOptions documentOptions = options;
-        documentOptions.OutputNamespace = "_world-generations/"
-            + data->WorldStem + "/"
+        documentOptions.OutputNamespace = generations
             + ZoneIdToString(data->Manifest.Zones[zoneIndex].Id);
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
             *documents[zoneIndex], assetsRoot, cellSize, logging, assets,
@@ -232,8 +233,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
                 "carry; set them on the world instead", data->Manifest.WorldSceneRef);
         std::string inputError;
         DocumentCookOptions documentOptions = options;
-        documentOptions.OutputNamespace =
-            "_world-generations/" + data->WorldStem + "/world_scene";
+        documentOptions.OutputNamespace = generations + "world_scene";
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
             document, assetsRoot, cellSize, logging, assets, lightmapParams,
             {}, documentOptions, &inputError);

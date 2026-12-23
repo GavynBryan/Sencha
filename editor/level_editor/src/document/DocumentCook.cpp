@@ -78,6 +78,17 @@ bool CookSolidSteps(const DocumentCookContext& ctx, const DocumentCookSnapshot& 
         && (!runs.Acoustics || CookDocumentAcoustics(ctx, snapshot, reuse.Acoustics, made.Acoustics));
 }
 
+// After the commit, which must not fail over a bake nobody needs.
+void TidyKeptSteps(const std::filesystem::path& assetsRoot, std::string_view sourceRel,
+                   const DocumentCookFingerprints& fingerprints, const DocumentCookReuse& reuse)
+{
+    for (const std::optional<CookStepReceipt>* reused : { &reuse.Direct, &reuse.Ao, &reuse.Probes, &reuse.Acoustics })
+        if (*reused)
+            MarkKeptStepUsed(assetsRoot, sourceRel, (*reused)->StepId,
+                             DocumentCookStepFingerprint(fingerprints, (*reused)->StepId));
+    DeleteUnusedKeptSteps(CookStateFolder(assetsRoot, sourceRel));
+}
+
 // A cook with nothing to do still reports what the brushes and the acoustics it kept are like.
 void ReportKept(const DocumentCookSnapshot& snapshot, const std::optional<CookStepReceipt>& acoustics,
                 std::string_view stem, DocumentCookResult& result)
@@ -294,6 +305,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
         return result;
     }
     progress.Complete();
+    TidyKeptSteps(assetsRoot, sourceRel, fingerprints, reuse);
 
     result.Success = true;
     result.CookedScenePath = paths.Scene;

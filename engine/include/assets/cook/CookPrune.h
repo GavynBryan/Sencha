@@ -2,30 +2,26 @@
 
 #include <cstddef>
 #include <filesystem>
-#include <functional>
+#include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 class CookedCacheIndex;
+struct CookedSourceEntry;
 
-//=============================================================================
-// Cooked-artifact prune (docs/plans/sencha-level-editor/05-level-cook.md §6).
-// Dev-only (SENCHA_ENABLE_COOK).
-//
-// The "no garbage" guarantee: a deleted source must not leave its cooked
-// artifacts, cache entry, and ids lingering. The source-keyed cache is the
-// single source of truth for what a source produced, so pruning is: for every
-// source the cache records that is no longer live, delete its artifact files
-// (always under .cooked/, recorded as FileRelPath) and drop its entry.
-//
-// Liveness is a caller seam, not a baked-in rule: the default is "the source
-// file still exists under assetsRoot", but the level cook passes a predicate
-// that also reports a level with no brushes as dead (§6). The index never
-// touches the filesystem itself; this function owns the deletes.
-//=============================================================================
+// Deleting what a cook wrote and nothing uses any more. Only a file an index
+// entry named is ever deleted, never one found lying in the cooked folder: a
+// person may have put it there.
 
-// Returns the number of sources pruned. `sourceIsLive` receives the
-// assets-root-relative source path; null means the default existence check.
-[[nodiscard]] std::size_t PruneOrphanedGeneratedArtifacts(
-    CookedCacheIndex& index,
-    const std::filesystem::path& assetsRoot,
-    const std::function<bool(std::string_view sourceRelPath)>& sourceIsLive = nullptr);
+// Drops the entry of every target of each source whose file is gone from
+// `assetsRoot`, and returns them.
+[[nodiscard]] std::vector<CookedSourceEntry> DropGoneSources(CookedCacheIndex& index,
+                                                             const std::filesystem::path& assetsRoot);
+
+// Deletes the files `dropped` named, except those `index` still names and those
+// a published world may still load (IsWorldGenerationFile). Call it once the
+// index without them is saved, so a process that dies in between leaves files
+// too many and never an entry whose files are gone.
+void DeleteDroppedArtifacts(std::span<const CookedSourceEntry> dropped, const CookedCacheIndex& index,
+                            const std::filesystem::path& assetsRoot);

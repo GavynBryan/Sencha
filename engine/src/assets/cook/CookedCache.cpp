@@ -123,6 +123,11 @@ std::vector<const CookedSourceEntry*> CookedCacheIndex::OfSource(std::string_vie
     return entries;
 }
 
+bool IsWorldGenerationFile(std::string_view cookedFile)
+{
+    return cookedFile.find("/" + std::string(kWorldGenerationsFolder) + "/") != std::string_view::npos;
+}
+
 AssetId CookedArtifactId(std::string_view sourcePath, AssetId source, std::string_view artifactPath)
 {
     const auto stem = [](std::string_view path) {

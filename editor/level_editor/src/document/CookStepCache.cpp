@@ -10,7 +10,12 @@
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 
+#include <algorithm>
 #include <format>
+#include <functional>
+#include <ranges>
+#include <system_error>
+#include <utility>
 
 namespace
 {
@@ -26,6 +31,28 @@ namespace
     }
 
     constexpr const char* kKeptStepFileName = "step.json";
+
+    // The step a folder says it keeps, when this build would still use it.
+    std::optional<CookStepReceipt> ReadKeptStep(const std::filesystem::path& folder)
+    {
+        const std::optional<JsonValue> kept = JsonParseFile(folder / kKeptStepFileName);
+        CookStepReceipt step;
+        if (!kept || !ReadCookStepReceipt(*kept, step))
+            return std::nullopt;
+        const CookStepDefinition* definition = FindDocumentCookStep(step.StepId);
+        return definition != nullptr && step.Version == definition->Version ? std::optional(std::move(step))
+                                                                            : std::nullopt;
+    }
+
+    std::vector<std::filesystem::path> FoldersIn(const std::filesystem::path& parent)
+    {
+        std::vector<std::filesystem::path> folders;
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(parent, ec), end; !ec && it != end; it.increment(ec))
+            if (std::error_code kind; it->is_directory(kind))
+                folders.push_back(it->path());
+        return folders;
+    }
 
     bool ReceiptArtifactsMatch(const std::filesystem::path& assetsRoot,
                                const CookStepReceipt& receipt)
@@ -93,17 +120,42 @@ std::optional<CookStepReceipt> FindReusableCookStep(
     std::string_view stepId,
     std::uint64_t fingerprint)
 {
-    const std::optional<JsonValue> kept =
-        JsonParseFile(assetsRoot / KeptStepFolder(sourceRel, stepId, fingerprint) / kKeptStepFileName);
-    const CookStepDefinition* definition = FindDocumentCookStep(stepId);
-    CookStepReceipt step;
-    if (!kept || definition == nullptr || !ReadCookStepReceipt(*kept, step)
-        || step.StepId != stepId
-        || step.Version != definition->Version
-        || step.InputFingerprint != fingerprint
-        || !ReceiptArtifactsMatch(assetsRoot, step))
+    std::optional<CookStepReceipt> step = ReadKeptStep(assetsRoot / KeptStepFolder(sourceRel, stepId, fingerprint));
+    if (!step || step->StepId != stepId || step->InputFingerprint != fingerprint
+        || !ReceiptArtifactsMatch(assetsRoot, *step))
         return std::nullopt;
     return step;
+}
+
+void MarkKeptStepUsed(const std::filesystem::path& assetsRoot, std::string_view sourceRel, std::string_view stepId,
+                      std::uint64_t fingerprint)
+{
+    std::error_code ec;
+    std::filesystem::last_write_time(assetsRoot / KeptStepFolder(sourceRel, stepId, fingerprint) / kKeptStepFileName,
+                                     std::filesystem::file_time_type::clock::now(), ec);
+}
+
+void DeleteUnusedKeptSteps(const std::filesystem::path& stateFolder)
+{
+    using LastUsed = std::pair<std::filesystem::file_time_type, std::filesystem::path>;
+    std::error_code ec;
+    for (const std::filesystem::path& step : FoldersIn(stateFolder))
+    {
+        std::vector<LastUsed> usable;
+        for (const std::filesystem::path& bake : FoldersIn(step))
+            if (ReadKeptStep(bake))
+                usable.emplace_back(std::filesystem::last_write_time(bake / kKeptStepFileName, ec), bake);
+            else
+                std::filesystem::remove_all(bake, ec);
+        std::ranges::sort(usable, std::greater{});
+        for (const LastUsed& bake : usable | std::views::drop(kMaxKeptBakes))
+            std::filesystem::remove_all(bake.second, ec);
+    }
+}
+
+std::filesystem::path CookStateFolder(const std::filesystem::path& assetsRoot, std::string_view sourceRel)
+{
+    return assetsRoot / StateFolder(sourceRel);
 }
 
 bool KeepCookStep(

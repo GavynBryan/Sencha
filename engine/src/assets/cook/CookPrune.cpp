@@ -1,42 +1,46 @@
 #include <assets/cook/CookPrune.h>
 
 #include <assets/cook/CookedCache.h>
+#include <core/assets/AssetRegistry.h>
 
 #include <set>
-#include <string>
+#include <system_error>
 
-std::size_t PruneOrphanedGeneratedArtifacts(
-    CookedCacheIndex& index,
-    const std::filesystem::path& assetsRoot,
-    const std::function<bool(std::string_view sourceRelPath)>& sourceIsLive)
+namespace
 {
-    // Listed first: erasing while iterating the map would invalidate iterators.
-    std::set<std::string> sources;
+// An index can be edited by hand; nothing it says makes this delete authored content.
+bool IsInCookedFolder(const std::filesystem::path& file)
+{
+    const std::filesystem::path normal = file.lexically_normal();
+    return normal.is_relative() && *normal.begin() == kCookedCacheDirName;
+}
+} // namespace
+
+std::vector<CookedSourceEntry> DropGoneSources(CookedCacheIndex& index, const std::filesystem::path& assetsRoot)
+{
+    std::set<std::string> gone;
+    std::vector<CookedSourceEntry> dropped;
     for (const auto& [key, entry] : index.Entries())
-        sources.insert(key.Source);
-
-    const auto isLive = [&](const std::string& source) {
-        if (sourceIsLive)
-            return sourceIsLive(source);
-        std::error_code ec;
-        return std::filesystem::exists(assetsRoot / source, ec);
-    };
-
-    std::size_t pruned = 0;
-    for (const std::string& source : sources)
-    {
-        if (isLive(source))
-            continue;
-
-        for (const CookedSourceEntry* entry : index.OfSource(source))
-            for (const CookedArtifact& artifact : entry->Artifacts)
-            {
-                std::error_code ec;
-                std::filesystem::remove(assetsRoot / artifact.FileRelPath, ec);
-            }
+        if (std::error_code ec; !std::filesystem::exists(assetsRoot / key.Source, ec) && !ec)
+        {
+            gone.insert(key.Source);
+            dropped.push_back(entry);
+        }
+    for (const std::string& source : gone)
         index.Erase(source);
-        ++pruned;
-    }
+    return dropped;
+}
 
-    return pruned;
+void DeleteDroppedArtifacts(std::span<const CookedSourceEntry> dropped, const CookedCacheIndex& index,
+                            const std::filesystem::path& assetsRoot)
+{
+    std::set<std::string_view> named;
+    for (const auto& [key, entry] : index.Entries())
+        for (const CookedArtifact& artifact : entry.Artifacts)
+            named.insert(artifact.FileRelPath);
+    for (const CookedSourceEntry& entry : dropped)
+        for (const CookedArtifact& artifact : entry.Artifacts)
+            if (std::error_code ec; IsInCookedFolder(artifact.FileRelPath) && !named.contains(artifact.FileRelPath)
+                && !IsWorldGenerationFile(artifact.FileRelPath))
+                std::filesystem::remove(assetsRoot / artifact.FileRelPath, ec);
 }

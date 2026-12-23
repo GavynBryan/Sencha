@@ -127,6 +127,11 @@ void NameCookedIds(CookedSourceEntry& entry);
 // file to find which cooks read an edited input.
 inline constexpr std::string_view kCookedCacheIndexFileName = "index.json";
 
+// A world cook publishes each zone in a folder of its own under this one, by
+// content, and its world names the ones it loads.
+inline constexpr std::string_view kWorldGenerationsFolder = "_world-generations";
+[[nodiscard]] bool IsWorldGenerationFile(std::string_view cookedFile);
+
 struct CookedEntryKey
 {
     std::string Source;
