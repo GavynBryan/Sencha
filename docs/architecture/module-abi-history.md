@@ -3912,3 +3912,11 @@ size. `kHighsHz` moves to `audio/LowPass.h`. `BuildProbeRayTable` is `EvenDirect
 **A mix state can make its buses waver, as sounds do under water.** `MixChange` gains `WaverSemitones` (`"waver"`),
 `BusChange` and `AudioBus` gain `Pitch`, and `MixFader` keeps the time that has passed. No save, wire or cooked format
 changes; a mix state without `waver` is as it was.
+
+## v209
+
+**Content says what each surface does to sound.** New: the data type `acoustic.materials` and the World resource
+`AcousticMaterials` (`spatial/acoustic/AcousticMaterials.h`). `SolidLoss` is gone, and `SolidLossDecibels` and
+`AcousticQuery::Ask` take the materials. `AcousticSurvey::Step` and `ListenerRoom::Follow` take them too, and
+`AcousticSurroundings` gains `Absorbs`, `AbsorbsHighs` and `EchoAbsorbs`. `TriangleBvhHit` gains `Triangle`. No save, wire,
+scene or cooked format changes; a project without the asset sounds as it did.

@@ -1,7 +1,8 @@
 # How rooms ring
 
 A big hard room rings, a long corridor echoes, and open ground does neither. The engine works this out from the level
-as the listener walks. A designer has nothing to place. It needs two things:
+as the listener walks. A designer has nothing to place, and can say what each surface soaks up
+([acoustic-materials.md](acoustic-materials.md)). It needs two things:
 
 1. the level is cooked with acoustics ([acoustic-bake.md](acoustic-bake.md));
 2. a bus says `"rings": true` ([runtime.md](runtime.md), "Buses").
@@ -13,7 +14,7 @@ starts from are ones nobody has listened to yet.
 
 ## What it does not do
 
-- Everything counts as one material, about as hard as plaster and brick. A carpeted room rings like a bare one.
+- What is not a brush soaks up nothing. A hall full of people or placed furniture rings like an empty one.
 - Doors count as open. A doorway is so little of a room's walls that this is hard to hear.
 - Only the listener's own room is heard. A shot in a hangar, heard from outside it, does not ring
   (`docs/deferred.md`, "Ringing of a room the listener is not in").
@@ -23,7 +24,7 @@ starts from are ones nobody has listened to yet.
 ## How it works
 
 `ListenerRoom` (`engine/include/audio/ListenerRoom.h`) has the surroundings measured again when the listener is half a
-metre from where they last were, and when a zone comes or goes. `AcousticSurvey`
+metre from where they last were, when a zone comes or goes, and when the materials change. `AcousticSurvey`
 (`engine/include/spatial/acoustic/AcousticSurroundings.h`) does it in 8 steps, one a frame. A listener who is more than
 5 m from where they were last measured, after a respawn or a link, has the whole of it in one frame, so that no shot
 rings in the room they left.
@@ -33,6 +34,7 @@ next one 5 times, scattered as a rough wall scatters it. That gives:
 
 - `MetresBetween`, how far it is from one surface to the next on average. In a shut space of any shape that is four
   times its volume over its surface.
+- `Absorbs` and `AbsorbsHighs`, what the surfaces met soak up on average. A large carpet counts for more than a small one.
 - `OpenShare`, how much of what leaves a surface meets no other within 150 m. Outdoors it is all of it.
 
 **Two steps look for an echo**, one along the longest look and one the other way. The end wall of a corridor is too
@@ -49,8 +51,9 @@ the wrong time or is missed there for a step or two. Through the door of a small
 quarter of the echo a corridor does. An alley without a roof gives a sixth, because its sound goes up and away.
 
 `RoomSoundOf` turns that into what the mixer takes ([mixer.md](mixer.md), "Ringing and echo"). Each time sound meets a
-surface a tenth of it is lost, and what is open is lost altogether. How long it then takes to fall by 60 dB is Eyring's
-formula. Highs lose a fifth at each surface, and more to the air of a large room. The mixer glides to every new room.
+surface what that soaks up is lost, and what is open is lost altogether. How long it then takes to fall by 60 dB is Eyring's
+formula. Highs lose more at each surface, and more again to the air of a large room. The echo loses
+what the wall it comes from soaks up. The mixer glides to every new room.
 
 It is measured from every attached zone at once, so a hall that two zones share is one hall.
 
@@ -63,4 +66,4 @@ A listener who stands still costs nothing, and so does a game where no bus rings
 | Limit | Value | What happens past it |
 | --- | --- | --- |
 | How far it looks | 150 m (`AcousticSurvey::kMostMetres`) | A surface farther off counts as open. |
-| Length of the ringing | 10 s | It is held to 10 s. |
+| Length of the ringing | 10 s | It is held to 10 s, also where content says that nothing is soaked up. |

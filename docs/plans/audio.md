@@ -319,7 +319,8 @@ One pull request each. Each is tested without a window or a sound device.
 16. Ringing and hallway echo, as the one effect a bus may have, in two parts. Ringing and echo: built
     ([ringing.md](../audio/ringing.md)). Then a `waver` in the pitch of what is under water
     ([mix-states.md](../audio/mix-states.md)), which is how requirement 4's distortion is met. Built.
-17. `acoustic.materials`, `AcousticVolume`, and hearing from the viewport.
+17. `acoustic.materials` ([acoustic-materials.md](../audio/acoustic-materials.md)): built. Then `AcousticVolume`, and
+    hearing from the viewport.
 18. Through portals ("Sight and hearing through a link", the hearing half).
 19. Enemies hear through the same query, and Kyusu says whether a given enemy would hear a sound.
 

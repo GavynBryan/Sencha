@@ -48,8 +48,7 @@ RoomSound RoomSoundOf(const AcousticSurroundings& surroundings)
     const float kept = std::min(stays * (1.0f - surroundings.Absorbs), kMostKept);
     if (kept <= 0.0f || between <= 0.0f)
         return {};
-    const float highsLeft = stays * (1.0f - surroundings.AbsorbsHighs) * std::exp(-kHighsLostPerMetre * between);
-    const float highsKept = std::min(highsLeft, kMostKept);
+    const float highsKept = stays * (1.0f - surroundings.AbsorbsHighs) * std::exp(-kHighsLostPerMetre * between);
     const float seconds = std::min(SecondsToFall(between, kept), kMostRingSeconds);
     RoomSound room{ .RingSeconds = seconds,
                     .RingHighShare = std::min(SecondsToFall(between, highsKept) / seconds, 1.0f),

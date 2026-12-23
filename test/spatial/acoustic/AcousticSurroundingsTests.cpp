@@ -262,9 +262,10 @@ TEST(AcousticSurroundings, AWallTwoZonesKnowOfIsMadeOfWhatItsOwnSays)
     const auto none = [](const Triangle3d&) { return false; };
     for (const bool ownFirst : { true, false })
     {
+        constexpr float kRounded = 0.00002f; // two copies of a wall are not in the same place to the last digit
         Carpeted room;
         room.PutPartly(ZoneId{ ownFirst ? 1u : 2u }, Hollow({ 6.0f, 3.0f, 6.0f }), all);
-        room.PutPartly(ZoneId{ ownFirst ? 2u : 1u }, Hollow({ 6.0f, 3.0f, 6.0f }), none);
-        EXPECT_FLOAT_EQ(SurveyAll(room.Zones, { 2.0f, kEars, 3.5f }, room.Materials).Absorbs, 0.5f);
+        room.PutPartly(ZoneId{ ownFirst ? 2u : 1u }, Hollow({ 6.0f - kRounded, 3.0f - kRounded, 6.0f - kRounded }), none);
+        EXPECT_NEAR(SurveyAll(room.Zones, { 2.0f, kEars, 3.5f }, room.Materials).Absorbs, 0.5f, 0.005f);
     }
 }
