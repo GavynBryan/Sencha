@@ -88,26 +88,36 @@ the functions the cook uses, so what is seen is what will be cooked (`LiveDecalT
 | A brush | kept by `BrushBakeCache` when it bakes the brush | the brushes, so only where a view shows them solid |
 | A placed mesh | those the mesh cache keeps (below) | the placed meshes, in every view |
 
-**What is cut again.** Each frame the decals are compared with the frame before, and with them, for each decal, the surfaces
+**What is searched.** A tree over the decals' world bounds is built and every brush piece and placed mesh is asked of it
+once, which gives each decal the surfaces near it. This is done only in a frame where the brushes, a decal's box or a placed
+mesh's bounds changed; other frames use the lists again.
+
+**What is cut again.** Each frame the decals are compared with the frame before, and with them, for each decal, the near surfaces
 its box meets: where they stand, their triangles, which sections take decals, and whether they stand still. A decal is
 cut only when something in that list changed, once a frame at most. A surface's meshes are made again only when one of its decals was cut.
 `LiveDecals::ClipCount` counts, and the tests read it.
 
-**What it costs.** An idle frame compares every decal and cuts none, so its cost grows with the decals and not the brushes. The first decal
-in a level also makes each frame in which any brush changes find all the brushes' pieces again, which grows with the
-brushes. Milliseconds of CPU for `SceneRenderQueueBuilder::Build`, 4,096 brushes and 200 placed meshes:
+**What it costs.** An idle frame searches and cuts nothing, so the decals' part of it grows with the decals and the surfaces near
+them. A frame in which a brush, a decal's box or a placed mesh's bounds changes also walks every brush piece and placed mesh, which
+grows with the level; dragging a decal is such a frame. Milliseconds of CPU for `SceneRenderQueueBuilder::Build`, 4,096 brushes and
+200 placed meshes:
 
-| Frame | No decals | 200 decals | Decals cut |
-|---|---|---|---|
-| Idle | 38.9 | 48.3 | 0 |
-| A wall without a decal dragged | 50.0 | 67.1 | 0 |
-| A wall with one decal dragged | 50.9 | 65.4 | 1 |
-| One decal dragged | | 51.8 | 1 |
-| Every decal dragged | | 57.8 | 200 |
+| Frame | Without the decal code | No decals | 200 decals | Decals cut |
+|---|---|---|---|---|
+| Idle | 41 | 40 | 52 | 0 |
+| A wall without a decal dragged | 55 | 57 | 64 | 0 |
+| A wall with one decal dragged | 61 | 59 | 65 | 1 |
+| One decal dragged | | | 54 | 1 |
+| Every decal dragged | | | 66 | 200 |
 
-These are the median of 240 frames, the middle of three runs, on a Core i7-13620H in the unoptimised `dev` build, so
-read them against each other. An optimised build has not been measured. `LiveDecalBench` writes them when
-`SENCHA_LIVE_DECAL_BENCH_OUT` names a file.
+Each is the lowest, over six runs, of a run's median frame (60 to 240 frames), on one core of a Core i7-13620H in the unoptimised `dev` build.
+The machine was busy and runs differed by 30 % and more, so read no difference of a few milliseconds from these. "Without
+the decal code" is the same build with `SceneRenderQueueBuilder::Build` collecting no decals. An optimised build has not
+been measured. `LiveDecalBench` writes a run when `SENCHA_LIVE_DECAL_BENCH_OUT` names a file.
+
+The bench stands a fake in for the upload to the GPU, so the table holds none of it. In the game each new layer mesh makes
+two uploads, its vertices and its indices, and each waits for the GPU (`StaticMeshCache::Create`,
+`VulkanBufferService::StagedUpload`), as a dragged brush's mesh does. What one `BakeMesh` costs on a device is not measured.
 
 **Where the view and the cook differ:**
 
@@ -122,8 +132,10 @@ and appears once it is placed. A ghost that moves has its own few decals cut aga
 
 **Too many layers.** A decal that lies over more than three others at one place is a warning in the problem list
 (`document/DecalCrowding.h`): with it that is five layers, and four is the most whose cost is measured
-([constraints.md](constraints.md#decals)). It is judged by the decals' boxes at 64 places over the picture. The cook's
-`decal.crowded_order` is another rule: it is about how many materials one mesh can hold at one order, and says that the order is uncertain, not that it is slow.
+([constraints.md](constraints.md#decals)). It is judged by the decals' boxes at 64 places over the picture. Only
+decals that are drawn count, and two hung from different meshes never count against each other, as they share no surface.
+The cook's `decal.crowded_order` is another rule: it is about how many materials one mesh can hold at one order, and says
+that the order is uncertain, not that it is slow.
 
 ## The clip
 
