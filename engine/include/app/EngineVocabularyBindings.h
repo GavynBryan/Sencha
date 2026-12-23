@@ -26,6 +26,7 @@ class ContactLineSystem;
 class CounterOperations;
 class DecisionQueries;
 class EffectOperations;
+class EntityDestroyOperations;
 class EquipmentOperations;
 class FixedSimulationLoop;
 class InteractUseOperations;
@@ -125,6 +126,7 @@ private:
     std::unique_ptr<ActorTimeOperations> Time;
     std::unique_ptr<AbilityOperations> Abilities;
     std::unique_ptr<GameplayTagOperations> Tags;
+    std::unique_ptr<EntityDestroyOperations> Destruction;
     std::unique_ptr<MovementOperations> Movement;
     std::unique_ptr<NavigationOperations> Navigation;
     std::unique_ptr<AudioOperations> Audio;

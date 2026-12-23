@@ -38,6 +38,7 @@
 #include <projectile/ProjectileVerbs.h>
 #include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
+#include <world/EntityDestruction.h>
 
 
 bool InstallEngineVocabulary(World& world)
@@ -58,6 +59,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<EffectOperations>(&scope, nullptr);
     DeclareAuthoredApi<AbilityOperations>(&scope, nullptr);
     DeclareAuthoredApi<GameplayTagOperations>(&scope, nullptr);
+    DeclareAuthoredApi<EntityDestroyOperations>(&scope, nullptr);
     DeclareAuthoredApi<ActorTimeOperations>(&scope, nullptr);
     DeclareAuthoredApi<MovementOperations>(&scope, nullptr);
     DeclareAuthoredApi<AudioOperations>(&scope, nullptr);

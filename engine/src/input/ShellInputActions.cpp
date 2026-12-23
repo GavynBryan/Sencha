@@ -1,5 +1,7 @@
 #include <input/ShellInputActions.h>
 
+#include <ecs/World.h>
+#include <input/InputActionState.h>
 #include <input/InputControl.h>
 
 #include <SDL3/SDL_scancode.h>
@@ -174,4 +176,20 @@ void BuildShellOnlyProfile(InputActionRegistry& actions, BoundInputProfile& out)
         out.ActionFireModes[index] = definition.Fire;
     }
     InsertShellContexts(out, {}, ShellRebound{});
+}
+
+InputActionId ShellActionId(ShellAction action)
+{
+    return InputActionRegistry::IdAt(static_cast<std::size_t>(action));
+}
+
+bool ShellActionFired(const InputActionView& actions, ShellAction action)
+{
+    return actions.Fired(ShellActionId(action));
+}
+
+bool ShellActionFired(const World& world, ShellAction action)
+{
+    const InputActionState* actions = world.TryGetResource<InputActionState>();
+    return actions != nullptr && ShellActionFired(actions->Frame(), action);
 }

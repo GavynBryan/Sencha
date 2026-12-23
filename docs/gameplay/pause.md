@@ -29,6 +29,7 @@ debug overlay, while open ── asks as Diagnostics ──> PauseState ──> 
 | What the debug overlay asks for while it is open | `DebugOverlayPauseRequest` (`app/PauseState.h`), from `console.pause_on_open` |
 | Which page is on top, and what Back means there | `PauseMenu` (`app/PauseMenu.h`) |
 | Who gets Back first | `BackRouter` (`app/BackRouter.h`) |
+| A screen that keeps the game paused until it closes | `PauseState::Hold`, `BlockingScreen` (`app/BlockingScreen.h`) |
 | What the entries are and what each does | `PauseMenuModel` |
 | What settings are offered, and in which section | `OptionsModel` ([options.md](options.md)) |
 | Suspending gameplay controls | `InputContextSet::SetSuspended` |
@@ -122,7 +123,7 @@ inventory left open behind a menu cannot take the player's Resume press.
 
 ## Who asks, and what for
 
-Two things can pause a game: the pause menu and the debug overlay. Each says what
+Two sources can pause a game: the pause menu and the debug overlay. Each says what
 it wants of `PauseState`, under its own name, and that stands until it says
 something else:
 
@@ -165,6 +166,33 @@ itself, which is replicated.
 an idle session and does not count. The engine reads the role every frame, so a
 session that starts while something is paused sets the world going again, and one
 that ends stops it again.
+
+## A screen that holds the game
+
+A game sometimes shows a screen the player must answer before play goes on: a
+death screen, a cover over a save being restored. Escape must not close it, the
+pause menu must not open over it, and closing some other screen, or Resume, must
+not set the world going behind it.
+
+Sources cannot give that: a source is one request, and the pause menu's own
+`Shell` request is set back to `None` whenever the menu closes. So `PauseState`
+also takes holds. `PauseState::Hold(request)` returns a `PauseHoldLease`, and the
+request stands until that lease is dropped; any number can stand at once.
+
+`BlockingScreen` (`app/BlockingScreen.h`) puts the three pieces together:
+
+```cpp
+Screen.Hold(engine, "my_game.death");            // pause, take Back, close an open menu
+Screen.Show(engine, "my_game.death", desc, order); // the document, over the window
+if (Screen.TakeBack()) ...;                       // Back was pressed: the game decides
+if (ShellActionFired(world, ShellAction::Accept)) ...;
+Screen.Close();                                   // the world resumes next frame
+```
+
+Back is taken in the `Shell` band, so game UI and the pause menu's fallback never
+see it. A hold asked for mid-frame takes effect at the next `ScheduleTicks`, like
+any late request (below). In a live session a hold quiets input and the world
+keeps running, as every pause does.
 
 ## The frame
 

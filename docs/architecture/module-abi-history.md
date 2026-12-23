@@ -3704,3 +3704,21 @@ and gains `FirstOfTrack`.
 `IsDrawnBeforeTiltingCrossing` is also true after a correction made such a crossing, until the next capture.
 `LeanFollower::QueueCrossing` takes a crossing with the serial of the last. `PresentationLeans` lets a body and its parts
 lean together or not at all. No save, scene or cooked format changes.
+
+## v191
+
+**Small verbs a game no longer writes for itself.** `world/EntityDestruction.h` is new: `entity.destroy`
+(`EntityDestroyOperations`), `RequestEntityDestroy` and `DestroyRequestedEntities`, run by the frame after the logic
+pass and its events, before physics; `PendingEntityDestroys` is a new World resource. `app/BlockingScreen.h` is new: a
+screen that holds the game paused through `PauseState::Hold`, which answers a `PauseHoldLease`; `PauseState` is an
+`ILifetimeOwner` and changes size. `ShellActionId` and `ShellActionFired` are new in `input/ShellInputActions.h`;
+`PauseInputSystem` loses its `BackAction` member. `ConsoleEntity` and `kConsoleSelf` are new in
+`app/VocabularyCommands.h`, and the console gains `ability.list` and `attribute.list` (`app/ActorReadoutCommands.h`).
+`ability.grant` changes nothing when the ability is already granted under that key. An ability's `invoke` op takes
+`on_fail`: `AbilityOpDecl::ContinueOnFail` gives way to `OnFail` (`AbilityOnFail`), `AbilityOp::ContinueOnFail` to
+`EndsOnFail`, and `AbilityEndReason::InvokeRefused` is appended; the data warns `refused_after_commit`. Ability
+parameters are typed (`AbilityParameterType`, `AbilityParameterDecl::Type` and `DefaultText`); a grant parameter may
+carry `Text`; `AbilityGrantEntries::Parameters` answers `AbilityParameterValue`s; a tag condition names tag parameters
+(`ParameterAll`, `ParameterNone` on the declaration and the compiled condition). A saved grant parameter is written as
+`text` when it is one, and an older save reads as before. The new end reason crosses the wire, so the net protocol is
+20. No cooked format changes.

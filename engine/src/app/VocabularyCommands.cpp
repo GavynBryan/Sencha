@@ -29,7 +29,6 @@
 
 namespace
 {
-constexpr std::string_view kMe = "@me";
 constexpr std::string_view kAssetScheme = "asset://";
 
 struct Assignment
@@ -81,14 +80,6 @@ std::optional<std::vector<Assignment>> AssignmentsOf(std::string_view name, cons
     return assignments;
 }
 
-EntityId LiveEntity(const World& world, std::string_view text)
-{
-    if (text == kMe)
-        return LocalControlSubjectOf(world);
-    const std::optional<EntityId> entity = ParseEntityText(text);
-    return entity.has_value() && world.IsAlive(*entity) ? *entity : EntityId{};
-}
-
 std::string AssetPath(std::string_view text)
 {
     return text.starts_with(kAssetScheme) ? std::string(text) : std::string(kAssetScheme) + std::string(text);
@@ -107,7 +98,7 @@ bool BindingArgumentOf(const World& world, const DataFieldSchema& field, const A
             out.Text = std::string(assignment.Value);
             return true;
         }
-        const EntityId live = LiveEntity(world, assignment.Value);
+        const EntityId live = ConsoleEntity(world, assignment.Value);
         if (!live.IsValid())
         {
             error = std::format("'{}' names no living entity: write @me, index:generation or a persistent id",
@@ -284,6 +275,20 @@ ConsoleResult RunQueryCommand(const VocabularyConsoleTarget& target, std::span<c
     }
     result.Info(std::format("{}: {}", args[0], AuthoredValueText(answer, TagsOf(target.Entities))));
     return result;
+}
+
+EntityId ConsoleEntity(const World& world, std::string_view text)
+{
+    if (text == kConsoleSelf)
+        return LocalControlSubjectOf(world);
+    if (const std::optional<PersistentEntityId> persistent = PersistentEntityIdFromString(text))
+    {
+        const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
+        const EntityId resolved = identities != nullptr ? identities->TryResolve(*persistent) : EntityId{};
+        return world.IsAlive(resolved) ? resolved : EntityId{};
+    }
+    const std::optional<EntityId> entity = ParseEntityText(text);
+    return entity.has_value() && world.IsAlive(*entity) ? *entity : EntityId{};
 }
 
 void RegisterVocabularyCommands(ConsoleService& console, Engine& engine)

@@ -23,6 +23,7 @@
 #include <vector>
 
 class AbilityPredictionJournal;
+struct AbilityParameterValue;
 class AbilityRegistry;
 class AttributeRegistry;
 class GameplayTagRegistry;
@@ -140,10 +141,19 @@ private:
                                const std::vector<std::uint16_t>& conditions, std::uint16_t& failing);
     void Evaluate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                   const AbilityValue& value, AuthoredValue& out);
+    [[nodiscard]] AuthoredValue ParameterValue(const AbilityActor& actor, std::size_t slot,
+                                               const AbilityDefinition& definition, const AbilityValue& value) const;
+    [[nodiscard]] static AuthoredValue LocalValue(const AbilityActor& actor, std::size_t slot,
+                                                  const AbilityDefinition& definition, const AbilityValue& value);
     [[nodiscard]] double Number(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                                 const AbilityValue& value);
     [[nodiscard]] EntityId EntityOf(const AbilityActor& actor, std::size_t slot, const AbilityValue& value) const;
     [[nodiscard]] const AbilityGrant* GrantOf(const AbilityActor& actor, std::size_t slot) const;
+    // What the grant entry gives `parameter`; null when there is no entry to read.
+    [[nodiscard]] const AbilityParameterValue* ParameterOf(const AbilityActor& actor, std::size_t slot,
+                                                           std::uint8_t parameter) const;
+    // The condition's own tags, then the tags its parameters name.
+    [[nodiscard]] bool TagsHold(const AbilityActor& actor, std::size_t slot, const AbilityCondition& condition) const;
     [[nodiscard]] std::uint64_t PhaseTicks(const AbilityActor& actor, const AbilityRecord& record,
                                            const AbilityDefinition& definition) const;
     [[nodiscard]] std::uint64_t ClockOf(const AbilityActor& actor, AbilityTimeDomain domain) const;
@@ -173,6 +183,8 @@ private:
                std::uint16_t index);
     bool Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                  std::uint16_t index);
+    bool GoesOnAfterInvoke(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, VerbAnswer answer,
+                           std::uint16_t index);
     void Pulse(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition);
     // Where a cue happened, as its `at` value says.
     struct CuePlace

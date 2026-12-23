@@ -1,9 +1,11 @@
 #pragma once
 
 #include <core/console/ConsoleTypes.h>
+#include <ecs/EntityId.h>
 
 #include <span>
 #include <string>
+#include <string_view>
 
 class AuthoredQueryDispatcher;
 class ConsoleService;
@@ -18,6 +20,13 @@ struct VocabularyConsoleTarget
     VerbDispatcher* Verbs = nullptr;
     const AuthoredQueryDispatcher* Queries = nullptr;
 };
+
+// How a console line names the entity this machine controls.
+inline constexpr std::string_view kConsoleSelf = "@me";
+
+// The living entity `text` names: @me (the entity this machine controls),
+// index:generation, or a persistent id. Invalid when it names none.
+[[nodiscard]] EntityId ConsoleEntity(const World& world, std::string_view text);
 
 // `args` is "<verb> [key=value ...]".
 [[nodiscard]] ConsoleResult RunVerbCommand(const VocabularyConsoleTarget& target, std::span<const std::string> args);

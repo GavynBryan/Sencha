@@ -41,6 +41,7 @@ enum class AbilityEndReason : std::uint8_t
     ExplicitCancel,
     StepBudget,
     CapacityExceeded,
+    InvokeRefused,
 };
 
 [[nodiscard]] std::string_view AbilityEndReasonName(AbilityEndReason reason);
