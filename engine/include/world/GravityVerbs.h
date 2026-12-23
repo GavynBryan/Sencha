@@ -28,7 +28,7 @@ public:
         const VerbInvocation& invocation,
         SENCHA_TARGET("target", GravityFrame) SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The character turned.")
             EntityId target,
-        SENCHA_ARG("up") SENCHA_LABEL("Up") SENCHA_DESCRIPTION("Which way is up for it, in world space. Any length.")
+        SENCHA_ARG("up") SENCHA_LABEL("Up") SENCHA_DESCRIPTION("Which way is up for it, in world space. Any length but zero.")
             SENCHA_WIDGET("direction") Vec3d up);
 
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }

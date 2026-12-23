@@ -284,7 +284,7 @@ TEST(FreeLocomotionTest, UsesSupportRelativeAchievedVelocity)
     tuning.Drag = 0.0f;
 
     const LocomotionOutput output = StepFreeLocomotion(LocomotionStepInput{
-        .Motion = kinematic, .Support = support, .IntentInWorld = intent, .Tuning = tuning,
+        .Motion = kinematic, .Support = support, .Intent = intent, .Tuning = tuning,
         .Fall = Gravity{ .Strength = 10.0f }, .DeltaSeconds = 0.5f });
     EXPECT_NEAR(output.Velocity.X, 1.5f, 1.0e-5f);
     EXPECT_FLOAT_EQ(output.Velocity.Y, 0.0f);
@@ -304,7 +304,7 @@ TEST(FreeLocomotionTest, WishSpeedCapLimitsAirAccelerationTerm)
     tuning.GravityScale = 0.0f;
 
     const LocomotionOutput output = StepFreeLocomotion(LocomotionStepInput{
-        .Motion = kinematic, .Support = support, .IntentInWorld = intent, .Tuning = tuning,
+        .Motion = kinematic, .Support = support, .Intent = intent, .Tuning = tuning,
         .Fall = Gravity{ .Strength = 10.0f }, .DeltaSeconds = 1.0f });
     EXPECT_NEAR(output.Velocity.X, 1.0f, 1.0e-5f);
 }
@@ -320,14 +320,14 @@ TEST(FreeLocomotionTest, GravityIntegratesOnlyWhenUnsupported)
     SupportState unsupported;
     unsupported.Kind = SupportKind::None;
     const LocomotionOutput falling = StepFreeLocomotion(LocomotionStepInput{
-        .Motion = kinematic, .Support = unsupported, .IntentInWorld = intent, .Tuning = tuning,
+        .Motion = kinematic, .Support = unsupported, .Intent = intent, .Tuning = tuning,
         .Fall = Gravity{ .Strength = 10.0f }, .DeltaSeconds = 1.0f });
     EXPECT_NEAR(falling.Velocity.Y, -5.0f, 1.0e-5f);
 
     SupportState stable;
     stable.Kind = SupportKind::Stable;
     const LocomotionOutput planted = StepFreeLocomotion(LocomotionStepInput{
-        .Motion = kinematic, .Support = stable, .IntentInWorld = intent, .Tuning = tuning,
+        .Motion = kinematic, .Support = stable, .Intent = intent, .Tuning = tuning,
         .Fall = Gravity{ .Strength = 10.0f }, .DeltaSeconds = 1.0f });
     EXPECT_FLOAT_EQ(planted.Velocity.Y, 0.0f);
 }

@@ -36,7 +36,7 @@ namespace
         }
         const auto frames = chunk.TryRead<GravityFrame>();
         for (std::size_t row = 0; row < frames.size(); ++row)
-            rows[row].CapsuleUp = GravityIn(Gravity{}, frames[row]).Up;
+            rows[row].CapsuleUp = UpOf(frames[row]);
     }
 
     void ClassifyCharacters(const ZoneCrossingChunk& chunk, std::span<ZoneCrossingRow> rows)

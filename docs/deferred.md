@@ -3256,11 +3256,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** someone standing on a wall still looks, aims, faces and is drawn as the World stands. Forward goes
   along the wall by the yaw of a look measured about world up. `AimOf`, `AimFacing` and the templates' steering
   turn about world up; animation facts and root motion read the body's world rotation; the orbit
-  camera keeps the World's. Every link still turns the look and the wish about world up, so an ordinary doorway
+  camera keeps the World's. A thrown line's hand offset and its
+  fallback direction are level in the World. Steering gives a wish by the look's yaw, and a replayed command's wish is
+  turned by the change in that yaw. Every link still turns the look and the wish about world up, so an ordinary doorway
   crossed while on a wall turns the view as for someone on the floor, and the wish with it. A frame
-  turned about up alone turns nothing yet (`IntentInWorld`), since the look it would have to match does not turn.
+  turned only about world up is not applied yet (`IntentInWorld`), since the look the wish came from does not turn.
 - **Where:** `controller/Aim.cpp`, `AimFacingSystem.cpp`, `MovementAnimFacts.cpp`, `LinkTraversal.cpp` (`AimRotationThrough`,
-  `PoseMappingFor`, `StandingRoomFrom`), `MovementRelocation.cpp`, `engine/src/movement/IntentInWorld.cpp`.
+  `PoseMappingFor`, `StandingRoomFrom`), `MovementRelocation.cpp`, `engine/src/movement/IntentInWorld.cpp`,
+  `SteerAlong.cpp`, `ContactLineSystem.cpp`, and the look in `PawnStateReplay.cpp`.
 - **Trigger:** the next step of 16B, "look, aim, facing and relocation in the frame"
   (`docs/plans/spatial-portals/08-orientation-and-gravity.md`). `IntentInWorld` then turns by the whole frame.
 - **Consumer:** links that carry gravity.

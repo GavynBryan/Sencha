@@ -520,7 +520,7 @@ TEST(PawnStateReplay, AModeWithAStepIsReplayedUnderItsOwnRules)
     const auto driftOnly = [](Machine& machine) {
         const LocomotionModeId drift = machine.Entities.GetResource<LocomotionModeRegistry>().Register(
             "movement.mode.drift", [](const World&, EntityId, const LocomotionStepInput& input) {
-                return LocomotionOutput{ .Velocity = input.IntentInWorld.WishDir * 2.0f, .GravityScale = 0.0f };
+                return LocomotionOutput{ .Velocity = input.Intent.WishDir * 2.0f, .GravityScale = 0.0f };
             });
         machine.Entities.TryGet<CharacterMovement>(machine.Pawn)->Mode = drift;
     };

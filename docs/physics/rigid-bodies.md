@@ -122,8 +122,8 @@ rigid bodies, projectiles and particles (`docs/deferred.md`, "Looking along one'
 - **What the wire can bring.** The decoder refuses a snapshot holding a float that is not finite, in this
   or any component (`docs/plans/networking.md`, section 10.4). A finite rotation that is no unit one can
   still come from a hostile authority, as it can in a pose. `GravityOf` answers an up of length one for
-  any of them, and the world's for zero. What turns by the frame takes `UnitRotationOf`, never the
-  stored value.
+  any of them, and the world's for zero. Code that rotates by a frame calls `UnitRotationOf(frame)` and never
+  reads `Rotation`: a hostile authority can send one that is not unit length.
 - **From the console.** `query entity.gravity target=@me` prints which way is down, how hard it pulls,
   whether that way is the world's, and who last turned it: `{(0, -1, 0), 9.81, true, (none)}`.
   `verb entity.gravity.set target=@me up=1,0,0` turns it, and `up=0,1,0` sets it back. The new frame is

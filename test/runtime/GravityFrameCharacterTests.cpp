@@ -2,21 +2,28 @@
 // stops there as on the floor (docs/physics/rigid-bodies.md, "An entity's own gravity").
 
 #include "../support/FarPlaces.h"
+#include "../support/TurnedUps.h"
 
 #include <abilities/AbilityKit.h>
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
 #include <assets/data/DataAssetCache.h>
 #include <core/config/EngineConfig.h>
+#include <ecs/StoragePartitionSet.h>
 #include <ecs/WorldComponentSchema.h>
 #include <movement/CharacterTickStep.h>
+#include <movement/IntentInWorld.h>
+#include <movement/HeldMotionStep.h>
 #include <movement/LocomotionMode.h>
+#include <movement/LocomotionStep.h>
 #include <movement/MovementIntent.h>
 #include <movement/MovementRegistration.h>
 #include <movement/components/CharacterCrouch.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/CharacterMovement.h>
+#include <movement/components/HeldMotion.h>
 #include <movement/components/MotionChannels.h>
+#include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsStepSystem.h>
 #include <physics/PhysicsWorld.h>
@@ -34,12 +41,15 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <string>
 #include <vector>
 
 namespace
 {
 constexpr float kHalfHeight = 0.9f;
+// Rounding decides how much of the backend's millimetre of collision tolerance a landing capsule is left with.
+constexpr float kSameRun = 0.0015f;
 
 struct Slab
 {
@@ -47,23 +57,16 @@ struct Slab
     Vec3d HalfExtents;
 };
 
-struct Turn
+TurnedUp Stored(const TurnedUp& turn)
 {
-    std::string Name;
-    Quatf Rotation;
-};
+    return { turn.Name, *CanonicalGravityFrame(turn.Rotation) };
+}
 
-std::vector<Turn> Turns()
+std::vector<TurnedUp> FramesOntoAnything()
 {
-    const auto turned = [](float pitch, float yaw, float roll) {
-        return *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(pitch, yaw, roll)));
-    };
-    return { { "onto the wall behind", turned(90.0f, 0.0f, 0.0f) },
-             { "onto the wall in front", turned(-90.0f, 0.0f, 0.0f) },
-             { "onto the left wall", turned(0.0f, 0.0f, -90.0f) },
-             { "onto the right wall", turned(0.0f, 0.0f, 90.0f) },
-             { "onto the ceiling", turned(180.0f, 0.0f, 0.0f) },
-             { "onto a 45 degree slope", turned(45.0f, 30.0f, 0.0f) } };
+    std::vector<TurnedUp> frames = TurnsOntoAnything();
+    std::ranges::transform(frames, frames.begin(), Stored);
+    return frames;
 }
 
 // One character run through the fixed tick a game registers, in a place given by a turn and an origin.
@@ -71,7 +74,7 @@ class CharacterRun
 {
 public:
     CharacterRun(const std::vector<Slab>& slabs, const Quatf& turn, const Vec3d& origin, const Vec3d& start)
-        : Turn(turn)
+        : PlaceTurn(turn)
         , Origin(origin)
         , Runtime(Sealed(Schema))
         , Entities(Runtime.Entities())
@@ -124,11 +127,18 @@ public:
     [[nodiscard]] Vec3d Position() const { return Read<LocalTransform>().Value.Position; }
     [[nodiscard]] Vec3d Velocity() const { return Read<KinematicState>().Velocity; }
     [[nodiscard]] SupportKind Support() const { return Read<SupportState>().Kind; }
+    [[nodiscard]] CharacterMoverPool& Movers() { return Schedule.Get<PhysicsStepSystem>()->GetCharacterMovers(); }
+    // Where the top of its capsule is from its middle, as a query meets it.
+    [[nodiscard]] Vec3d CapsuleUp()
+    {
+        const PhysicsWorld& physics = Schedule.Get<PhysicsStepSystem>()->GetSimulation();
+        return physics.GetBodyTransform(Movers().BodyOf(Entities, Character)).Rotation.RotateVector(Vec3d::Up());
+    }
     [[nodiscard]] float Height() const { return Read<CharacterController>().Height; }
 
     // From the origin, in the turn's own axes.
-    [[nodiscard]] Vec3d LocalPosition() const { return Turn.Conjugate().RotateVector(Position() - Origin); }
-    [[nodiscard]] Vec3d LocalVelocity() const { return Turn.Conjugate().RotateVector(Velocity()); }
+    [[nodiscard]] Vec3d LocalPosition() const { return PlaceTurn.Conjugate().RotateVector(Position() - Origin); }
+    [[nodiscard]] Vec3d LocalVelocity() const { return PlaceTurn.Conjugate().RotateVector(Velocity()); }
 
     template <typename T>
     [[nodiscard]] const T& Read() const
@@ -145,9 +155,9 @@ private:
         return schema;
     }
 
-    [[nodiscard]] Vec3d Placed(const Vec3d& local) const { return Origin + Turn.RotateVector(local); }
+    [[nodiscard]] Vec3d Placed(const Vec3d& local) const { return Origin + PlaceTurn.RotateVector(local); }
 
-    Quatf Turn;
+    Quatf PlaceTurn;
     Vec3d Origin;
     WorldComponentSchema Schema;
     RuntimeWorld Runtime;
@@ -255,13 +265,13 @@ TEST(GravityFrameCharacter, ItFallsWalksJumpsLandsAndStopsOnAWallAsOnTheFloor)
 {
     const std::vector<Moment> upright = RunScript(Quatf::Identity(), Vec3d::Zero());
     ExpectTheWholeRun(upright);
-    for (const Turn& turn : Turns())
+    for (const TurnedUp& turn : FramesOntoAnything())
     {
         SCOPED_TRACE(turn.Name);
         const std::vector<Moment> turned = RunScript(turn.Rotation, Vec3d::Zero());
         ExpectTheWholeRun(turned);
         const Apart apart = Between(turned, upright);
-        EXPECT_LE(apart.Metres, 0.0005f) << "in the character's own frame, over the whole run";
+        EXPECT_LE(apart.Metres, kSameRun) << "in the character's own frame, over the whole run";
         EXPECT_EQ(apart.SupportedOtherwise, 0) << "ticks";
     }
 }
@@ -271,17 +281,17 @@ TEST(GravityFrameCharacter, SlowedAndHastenedItDoesOnAWallWhatItDoesOnTheFloor)
     for (const std::int64_t scale : { kActorTimeOne / 2, 5 * kActorTimeOne / 2 })
     {
         const std::vector<Moment> upright = RunScript(Quatf::Identity(), Vec3d::Zero(), scale);
-        for (const Turn& turn : Turns())
+        for (const TurnedUp& turn : FramesOntoAnything())
         {
             const Apart apart = Between(RunScript(turn.Rotation, Vec3d::Zero(), scale), upright);
-            EXPECT_LE(apart.Metres, 0.001f) << turn.Name << ", scale " << scale;
+            EXPECT_LE(apart.Metres, kSameRun) << turn.Name << ", scale " << scale;
             EXPECT_EQ(apart.SupportedOtherwise, 0) << turn.Name << ", scale " << scale;
         }
     }
 }
 
-// Each tick's step is rounded to a stored position, half a millimetre there, so anyone's walk ends some
-// centimetres off the one at the origin. On a wall it is no further off than on the floor.
+// A float position at 8 km resolves to about half a millimetre, so any walk drifts some centimetres over the run, on a
+// wall as on the floor.
 TEST(GravityFrameCharacter, EightKilometresOutItDoesTheSame)
 {
     const std::vector<Moment> near = RunScript(Quatf::Identity(), Vec3d::Zero());
@@ -289,7 +299,7 @@ TEST(GravityFrameCharacter, EightKilometresOutItDoesTheSame)
     {
         const Vec3d place = far_places::PlaceOut(8000.0f, variant);
         const float uprightApart = Between(RunScript(Quatf::Identity(), place), near).Metres;
-        for (const Turn& turn : Turns())
+        for (const TurnedUp& turn : FramesOntoAnything())
         {
             SCOPED_TRACE(turn.Name);
             const std::vector<Moment> far = RunScript(turn.Rotation, place);
@@ -317,10 +327,9 @@ TEST(GravityFrameCharacter, SetOntoEachWallOfARoomItFallsThereAndSetBackItFallsT
     CharacterRun run(room, Quatf::Identity(), Vec3d::Zero(), Vec3d(0.0f, -kReach + kHalfHeight, 0.0f));
     for (int tick = 0; tick < 30; ++tick)
         run.Tick({});
-    std::vector<Turn> turns = Turns();
-    turns.pop_back(); // the room has no slope
+    std::vector<TurnedUp> turns = TurnsOntoWallsAndCeiling();
     turns.push_back({ "back onto the floor", Quatf::Identity() });
-    for (const Turn& turn : turns)
+    for (const TurnedUp& turn : turns)
     {
         SCOPED_TRACE(turn.Name);
         run.Stand(turn.Rotation);
@@ -394,7 +403,7 @@ TEST(GravityFrameCharacter, UnderALowCeilingOfItsOwnItStaysCrouchedUntilItIsOut)
     ASSERT_FLOAT_EQ(*std::ranges::min_element(upright.Heights), 1.2f);
     ASSERT_FLOAT_EQ(upright.Heights.back(), 1.8f) << "out, it stands";
     ASSERT_GT(upright.End.X, 5.4f);
-    for (const Turn& turn : Turns())
+    for (const TurnedUp& turn : FramesOntoAnything())
     {
         const Crouched turned = through(turn.Rotation);
         EXPECT_EQ(turned.Heights, upright.Heights) << turn.Name;
@@ -421,36 +430,146 @@ LocomotionOutput TurnAtTheSecondStep(const World&, EntityId entity, const Locomo
 
 TEST(GravityFrameCharacter, AFrameChangedBetweenTwoStepsOfATickIsTheNextStepsAlready)
 {
-    CharacterRun run({}, Quatf::Identity(), Vec3d::Zero(), Vec3d::Zero());
-    run.Tick({}); // binds the mover
-    const LocomotionModeId mode =
-        run.Entities.GetResource<LocomotionModeRegistry>().Register("movement.mode.turning", &TurnAtTheSecondStep);
-    run.Entities.TryGet<CharacterMovement>(run.Character)->Mode = mode;
-    run.Entities.TryGet<KinematicState>(run.Character)->Velocity = Vec3d::Zero();
-    gTurningWorld = &run.Entities;
-    gStepsTaken = 0;
-    gSteps.clear();
-    StepScaledCharacterTick(run.Entities, nullptr, run.Character, MovementIntent{ .WishDir = Vec3d(0.0f, 0.0f, -1.0f) }, 1,
-                            1.0f / 60.0f, 4 * kActorTimeOne);
-    ASSERT_EQ(gSteps.size(), 4u);
-    EXPECT_EQ(gSteps[1].Fall.Up, Vec3d::Up());
-    EXPECT_EQ(gSteps[2].Fall.Up, Vec3d(1.0f, 0.0f, 0.0f)) << "the step after the turn falls the new way";
-    EXPECT_EQ(gSteps[3].Fall.Up, Vec3d(1.0f, 0.0f, 0.0f));
-    const Vec3d velocity = run.Velocity();
-    EXPECT_NEAR(velocity.X, velocity.Y, 1.0e-5f) << "two steps' fall each way";
-    EXPECT_LT(velocity.X, 0.0f);
+    for (const bool withMover : { false, true })
+    {
+        SCOPED_TRACE(withMover ? "through its mover" : "with no physics");
+        CharacterRun run({}, Quatf::Identity(), Vec3d::Zero(), Vec3d::Zero());
+        run.Tick({}); // binds the mover
+        run.Entities.TryGet<CharacterMovement>(run.Character)->Mode =
+            run.Entities.GetResource<LocomotionModeRegistry>().Register("movement.mode.turning", &TurnAtTheSecondStep);
+        run.Entities.TryGet<KinematicState>(run.Character)->Velocity = Vec3d::Zero();
+        gTurningWorld = &run.Entities;
+        gStepsTaken = 0;
+        gSteps.clear();
+        StepScaledCharacterTick(run.Entities, withMover ? &run.Movers() : nullptr, run.Character, {}, 1, 1.0f / 60.0f,
+                                4 * kActorTimeOne);
+        ASSERT_EQ(gSteps.size(), 4u);
+        EXPECT_EQ(gSteps[1].Fall.Up, Vec3d::Up());
+        EXPECT_EQ(gSteps[2].Fall.Up, Vec3d(1.0f, 0.0f, 0.0f)) << "the step after the turn falls the new way";
+        EXPECT_EQ(gSteps[3].Fall.Up, Vec3d(1.0f, 0.0f, 0.0f));
+        const Vec3d velocity = run.Velocity();
+        EXPECT_NEAR(velocity.X, velocity.Y, 1.0e-5f) << "two steps' fall each way";
+        EXPECT_LT(velocity.X, 0.0f);
+        if (withMover)
+        {
+            EXPECT_LT((run.CapsuleUp() - Vec3d(1.0f, 0.0f, 0.0f)).Magnitude(), 1.0e-5f) << "its capsule stands the new way";
+        }
+    }
 }
 
-TEST(GravityFrameCharacter, AFrameThatIsNoUnitRotationTurnsAWishWithoutScalingIt)
+namespace
 {
-    const Quatf turn = Turns()[2].Rotation;
+// Falls, and says nothing of which way it stands.
+LocomotionOutput FallSayingNoUp(const World&, EntityId, const LocomotionStepInput& input)
+{
+    return LocomotionOutput{ .Velocity = input.Motion.Velocity + input.Fall.Acceleration() * input.DeltaSeconds };
+}
+
+LocomotionOutput FallWithALongUp(const World& world, EntityId entity, const LocomotionStepInput& input)
+{
+    LocomotionOutput output = FallSayingNoUp(world, entity, input);
+    output.UpAxis = input.Fall.Up * 40.0f;
+    return output;
+}
+}
+
+TEST(GravityFrameCharacter, AModeThatSaysNoUpOrOneOfAnyLengthStandsItsCharacterAlongItsOwn)
+{
+    for (const LocomotionStepFn step : { &FallSayingNoUp, &FallWithALongUp })
+        for (const TurnedUp& turn : FramesOntoAnything())
+        {
+            SCOPED_TRACE(turn.Name);
+            const auto start = [&](CharacterRun& run) {
+                run.Entities.TryGet<CharacterMovement>(run.Character)->Mode =
+                    run.Entities.GetResource<LocomotionModeRegistry>().Register("movement.mode.falling", step);
+                run.Stand(turn.Rotation);
+                run.Tick({});
+            };
+            CharacterRun live(kFloor, turn.Rotation, Vec3d::Zero(), kDropped);
+            CharacterRun replayed(kFloor, turn.Rotation, Vec3d::Zero(), kDropped);
+            start(live);
+            start(replayed);
+            for (int tick = 0; tick < 90; ++tick)
+            {
+                live.Tick({});
+                StepCharacterTick(replayed.Entities, &replayed.Movers(), replayed.Character, {}, 1, 1.0f / 60.0f);
+                ASSERT_EQ(live.Position(), replayed.Position()) << "tick " << tick;
+            }
+            EXPECT_EQ(live.Support(), SupportKind::Stable);
+            EXPECT_NEAR(live.LocalPosition().Y, kHalfHeight, 0.03f);
+            EXPECT_LT((live.CapsuleUp() - UpOf(GravityFrame{ turn.Rotation })).Magnitude(), 1.0e-5f);
+        }
+}
+
+TEST(GravityFrameCharacter, AnUpAModeAnswersIsMadeUnitOrTheCharactersOwn)
+{
+    constexpr float inf = std::numeric_limits<float>::infinity();
+    constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+    const Vec3d own(1.0f, 0.0f, 0.0f);
+    for (const Vec3d& none : { Vec3d::Zero(), Vec3d(0.0f, nan, 0.0f), Vec3d(inf, 0.0f, 0.0f) })
+        EXPECT_EQ(UnitUpOr(none, own), own) << none;
+    for (const float length : { 1.0e-30f, 0.5f, 3.0f, 1.0e30f })
+        EXPECT_LT((UnitUpOr(Vec3d(0.0f, 0.6f, 0.8f) * length, own) - Vec3d(0.0f, 0.6f, 0.8f)).Magnitude(), 1.0e-6f)
+            << length;
+    for (const TurnedUp& turn : FramesOntoAnything())
+    {
+        const Vec3d up = UpOf(GravityFrame{ turn.Rotation });
+        EXPECT_EQ(UnitUpOr(up, own), up) << "a unit up is kept bit for bit, " << turn.Name;
+    }
+}
+
+// Held from outside a step, before any mode has answered for the character.
+TEST(GravityFrameCharacter, ACharacterNoModeHasMovedIsHeldAndDrivenAlongItsOwnUp)
+{
+    CharacterRun run({}, Quatf::Identity(), Vec3d::Zero(), Vec3d::Zero());
+    run.Stand(TurnedByDegrees(0.0f, 0.0f, -90.0f));
+    run.Entities.TryGet<CharacterMovement>(run.Character)->Mode = LocomotionModeId{};
+    ASSERT_EQ(run.Read<LocomotionOutput>().UpAxis, Vec3d::Zero());
+    MotionBursts& bursts = *run.Entities.TryGet<MotionBursts>(run.Character);
+    bursts.Slots[0] = MotionBurst{ .Owner = LeaseOwner{ .Entity = run.Character }, .Velocity = Vec3d(3.0f, 0.0f, 2.0f), .Rises = true };
+    HeldMotionSystem held;
+    held.Step(run.Entities, 1.0f / 60.0f);
+    EXPECT_FLOAT_EQ(run.Read<MotionAxisOverride>().UpVelocity, 3.0f);
+    EXPECT_LT((run.Read<MotionAxisOverride>().PlanarVelocity - Vec3d(0.0f, 0.0f, 2.0f)).Magnitude(), 1.0e-6f);
+
+    const World& reader = run.Entities;
+    ASSERT_EQ(reader.TryGet<MotionRequest>(run.Character)->UpAxis, Vec3d::Zero());
+    StoragePartitionSet partitions;
+    partitions.Add(reader.GetEntityPartition(run.Character));
+    run.Movers().Reconcile(run.Entities, partitions);
+    run.Movers().Drive(run.Entities, partitions, 1.0f / 60.0f);
+    EXPECT_LT((run.CapsuleUp() - Vec3d(1.0f, 0.0f, 0.0f)).Magnitude(), 1.0e-5f);
+}
+
+TEST(GravityFrameCharacter, AFrameThatIsNotUnitLengthTurnsAsItsUnitDoes)
+{
+    const TurnedUp turn = Stored(TurnsOntoAnything().back());
+    const auto walk = [&](float length) {
+        CharacterRun run(kFloor, turn.Rotation, Vec3d::Zero(), kDropped);
+        run.Entities.TryGet<GravityFrame>(run.Character)->Rotation = turn.Rotation * length;
+        std::vector<Moment> moments;
+        for (int tick = 0; tick < kJumpsAt; ++tick)
+        {
+            run.Tick(ScriptAt(tick));
+            moments.push_back({ run.LocalPosition(), run.LocalVelocity(), run.Support() });
+        }
+        return moments;
+    };
+    const MovementIntent wish{ .WishDir = Vec3d(0.6f, 0.0f, -0.8f) };
+    const Vec3d expected = turn.Rotation.RotateVector(wish.WishDir);
+    const std::vector<Moment> unit = walk(1.0f);
+    ASSERT_GT(unit.back().Position.X, 2.0f);
     for (const float length : { 1.0e-20f, 0.3f, 7.0f, 1.0e25f })
     {
-        const GravityFrame sent{ turn * length };
-        const Quatf unit = UnitRotationOf(sent);
-        EXPECT_NEAR(unit.Length(), 1.0f, 1.0e-5f) << length;
-        EXPECT_TRUE(unit.NearlyEquals(turn, 1.0e-5f)) << length;
+        SCOPED_TRACE(length);
+        const GravityFrame sent{ turn.Rotation * length };
+        EXPECT_NEAR(UnitRotationOf(sent).Length(), 1.0f, 1.0e-5f);
+        EXPECT_LT((IntentInWorld(wish, sent).WishDir - expected).Magnitude(), 1.0e-5f);
+        const Apart apart = Between(walk(length), unit);
+        EXPECT_LE(apart.Metres, kSameRun);
+        EXPECT_EQ(apart.SupportedOtherwise, 0);
     }
     EXPECT_EQ(UnitRotationOf(GravityFrame{ Quatf(0.0f, 0.0f, 0.0f, 0.0f) }), Quatf::Identity());
-    EXPECT_EQ(UnitRotationOf(GravityFrame{ turn }), turn) << "a frame as it is stored is given back bit for bit";
+    EXPECT_EQ(UnitRotationOf(GravityFrame{ turn.Rotation }), turn.Rotation)
+        << "a frame as it is stored is given back bit for bit";
 }

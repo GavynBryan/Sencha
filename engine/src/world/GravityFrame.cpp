@@ -49,7 +49,7 @@ namespace
 
     // In double, whose squares of any finite float neither vanish nor overflow, and with its terms paired so
     // that a frame stood on a world axis answers exactly that axis.
-    Vec3d UpOf(const Quatf& q)
+    Vec3d RotatedUp(const Quatf& q)
     {
         const double x = q.X, y = q.Y, z = q.Z, w = q.W;
         const double lengthSquared = (x * x + y * y) + (z * z + w * w);
@@ -80,9 +80,9 @@ namespace
         {
             const Quatf toAxis = axis.FromUp.Conjugate();
             const Quatf aboutAxis = toAxis * unit;
-            if (1.0f - UpOf(aboutAxis).Y > kFrameTiltSnapCosine)
+            if (1.0f - RotatedUp(aboutAxis).Y > kFrameTiltSnapCosine)
                 continue;
-            const Quatf stood = UpOf(unit) == axis.Direction ? unit : axis.FromUp * TurnAlone(aboutAxis);
+            const Quatf stood = RotatedUp(unit) == axis.Direction ? unit : axis.FromUp * TurnAlone(aboutAxis);
             const std::optional<Quatf> eighth = NearEighthTurn(toAxis * stood);
             return eighth ? axis.FromUp * *eighth : stood;
         }
@@ -135,11 +135,14 @@ Quatf UnitRotationOf(const GravityFrame& frame)
                   static_cast<float>(w / length) };
 }
 
-Gravity GravityIn(const Gravity& theWorlds, const GravityFrame& frame)
+Vec3d UpOf(const GravityFrame& frame)
 {
-    if (FallsAsTheWorldDoes(frame))
-        return theWorlds;
-    return Gravity{ .Up = UpOf(frame.Rotation), .Strength = theWorlds.Strength };
+    return FallsAsTheWorldDoes(frame) ? Vec3d::Up() : RotatedUp(frame.Rotation);
+}
+
+Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame)
+{
+    return FallsAsTheWorldDoes(frame) ? worldGravity : Gravity{ .Up = UpOf(frame), .Strength = worldGravity.Strength };
 }
 
 Gravity GravityOf(const World& world, EntityId entity)
@@ -157,7 +160,7 @@ bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const
     const GravityFrame made{ *canonical };
     if (SameFrameBytes(*held, made))
         return true;
-    RecordGravityFrameChange(world, entity, cause, GravityIn(Gravity{}, *held).Up);
+    RecordGravityFrameChange(world, entity, cause, UpOf(*held));
     *world.TryGet<GravityFrame>(entity) = made;
     return true;
 }

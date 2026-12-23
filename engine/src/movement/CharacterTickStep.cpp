@@ -134,9 +134,9 @@ namespace
 
         // Asked per step, as the live tick asks per tick: what the last step did may have turned the character.
         const MovementIntent intentInWorld = IntentInWorld(world, entity, tick.Intent);
-        const LocomotionOutput locomotion = step(
-            world, entity,
-            LocomotionStepInput{ .Motion = *motion, .Support = carried, .IntentInWorld = intentInWorld,
+        const LocomotionOutput locomotion = RunLocomotionStep(
+            step, world, entity,
+            LocomotionStepInput{ .Motion = *motion, .Support = carried, .Intent = intentInWorld,
                                  .Tuning = *tuning, .Fall = GravityOf(world, entity), .Movers = tick.Movers,
                                  .DeltaSeconds = dt, .CarryScale = tick.CarryScale });
 

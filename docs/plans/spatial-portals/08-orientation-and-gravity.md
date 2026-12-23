@@ -32,9 +32,9 @@ falling along a wall with the player following; both behaviours in one level).
 | Tilted links | Everything crosses, characters under world gravity included (16E's first half). A navigating agent is refused (`CrossingRefusal::NotUpright`) | `docs/zone/links.md`, "Crossing upright" |
 | Floor to ceiling | Keeps world up and works (16A) | `docs/zone/links.md`, "Openings in a floor" |
 | Floor openings | Before 16A a default character standing on a floor aperture reached 2.59 m from the plane (centre 0.92, half height and hysteresis 0.95, probe 0.72) and the reach was 2.5 m, so `Choose` answered `BeyondReach` and the uncut floor stayed solid. The reach is now derived from the capsule and the speed limit, 3.2 m | `CharacterApertureReach`, `LocalCollisionSets::ReachMargin` |
-| Up axis | Locomotion, composition and the mover's request already carry an up axis, the World's (16.0) | `movement/components/MotionChannels.h` |
-| Capsule | `CharacterMover::Move` sets up and never sets rotation: the capsule stays world-vertical whatever the up axis | `physics/CharacterMover.cpp` |
-| Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3). Each character stores a `GravityFrame` (16B, section 2.1), which nothing falls by yet | `world/WorldGravity.h`, `world/GravityFrame.h` |
+| Up axis | Locomotion, composition and the mover's request carry an up axis, the character's own (16B) | `movement/components/MotionChannels.h` |
+| Capsule | Stands along the request's up axis (16B). Before, `CharacterMover::Move` set up and never rotation, so it stayed world-vertical | `physics/CharacterMover.cpp` |
+| Gravity | One per World, owned by `WorldGravity` (16.0, section 2.3). Each character stores a `GravityFrame` (16B, section 2.1) and stands, falls and walks by it | `world/WorldGravity.h`, `world/GravityFrame.h` |
 | Bodies | Jolt has a scalar gravity factor per body and no direction | `RigidBodyBinding::SyncToPhysics` |
 | Look | Yaw and pitch about world up, read that way by `AimOf`, `AimFacing` and every template's steering and camera | `controller/` |
 | Prediction | `RelocationTurns` keeps each relocation's two rotations, the link's own for the camera's righting and what turned the aim for commands and replay | `docs/plans/networking.md` 7.5 |

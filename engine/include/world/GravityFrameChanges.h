@@ -13,8 +13,8 @@ class World;
 // Who turns an entity's gravity, as SetGravityFrame is told.
 struct GravityFrameCause
 {
-    // What did it, such as the verb's name.
-    std::string_view What;
+    // Of what turned it, such as a verb.
+    std::string_view Name;
     // The entity behind it, such as a link. Invalid when there is none.
     EntityId Source{};
     std::uint64_t Tick = 0;
@@ -23,7 +23,7 @@ struct GravityFrameCause
 struct GravityFrameChange
 {
     EntityId Entity;
-    std::string What;
+    std::string Cause;
     EntityId Source{};
     std::uint64_t Tick = 0;
     Vec3d UpBefore = Vec3d::Up();

@@ -15,7 +15,7 @@ std::optional<EntityGravityAnswer> GravityQueries::OfEntity(EntityId target) con
                                 .Changed = std::nullopt };
     if (const GravityFrameChange* change = LastGravityFrameChange(Entities, target))
         answer.Changed = EntityGravityChangeAnswer{
-            .By = change->What,
+            .Cause = change->Cause,
             .Source = change->Source.IsValid() ? std::optional(change->Source) : std::nullopt,
             .Tick = static_cast<std::int64_t>(change->Tick),
             .UpBefore = change->UpBefore,

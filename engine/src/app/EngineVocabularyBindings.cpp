@@ -123,8 +123,8 @@ void EngineVocabularyBindings::BindNavigation(AuthoredQueryDispatcher& queries)
 
 void EngineVocabularyBindings::BindGravity(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries)
 {
-    GravityTurning = std::make_unique<GravityOperations>(Entities, Clock);
-    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *GravityTurning));
+    EntityGravityVerbs = std::make_unique<GravityOperations>(Entities, Clock);
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *EntityGravityVerbs));
     EntityGravity = std::make_unique<GravityQueries>(Entities);
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *EntityGravity));
 }

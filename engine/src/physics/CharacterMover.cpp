@@ -14,7 +14,7 @@
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 
 #include <math/Angle.h>
-#include <math/geometry/3d/UprightAlong.h>
+#include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 
@@ -142,7 +142,7 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     settings->mPredictiveContactDistance = ContactScanDistance;
     settings->mSupportingVolume = RoundedBottom(cylinderHalfHeight);
 
-    Impl->Character = new CapsuleCharacter(settings, ToJphR(position), ToJph(UprightAlong(config.Up)),
+    Impl->Character = new CapsuleCharacter(settings, ToJphR(position), ToJph(ShortestTurnFromUp(config.Up)),
                                                 PackEntity(config.Owner), &Impl->Scene->System);
     if (Impl->Character->GetInnerBodyID().IsInvalid())
         ++Impl->Scene->CapacityFailures.BodiesRefused;
@@ -252,9 +252,10 @@ void CharacterMover::StandAlong(const Vec3d& up)
     assert(std::abs(up.SqrMagnitude() - 1.0f) < 1.0e-3f && "a character stands along a unit direction");
     if (up == FromJph(Impl->Character->GetUp()))
         return;
-    // The backend places the inner body by its up, so that goes first.
+    // SetUp goes first: SetRotation places the inner body by the up it finds. Turned, the capsule touches other things
+    // than it last did, so the next move looks afresh.
     Impl->Character->SetUp(ToJph(up));
-    Impl->Character->SetRotation(ToJph(UprightAlong(up)));
+    Impl->Character->SetRotation(ToJph(ShortestTurnFromUp(up)));
     Impl->Placed = true;
 }
 

@@ -6,7 +6,7 @@
 
 #include <vector>
 
-inline constexpr float kReach = 40.0f;
+inline constexpr float kMeshHalfWidth = 40.0f;
 
 class LevelMesh
 {
@@ -16,29 +16,32 @@ public:
         Triangles.insert(Triangles.end(), { a, b, c, a, c, d });
     }
 
-    void Level(float from, float to, float height)
+    void Floor(float fromX, float toX, float height)
     {
-        Quad(Vec3d(from, height, -kReach), Vec3d(from, height, kReach), Vec3d(to, height, kReach),
-             Vec3d(to, height, -kReach));
+        AcrossTheMesh(Vec3d(fromX, height, 0.0f), Vec3d(toX, height, 0.0f));
     }
 
     // Faces -X.
-    void Riser(float x, float bottom, float top)
-    {
-        Quad(Vec3d(x, bottom, -kReach), Vec3d(x, bottom, kReach), Vec3d(x, top, kReach), Vec3d(x, top, -kReach));
-    }
+    void Riser(float x, float bottom, float top) { AcrossTheMesh(Vec3d(x, bottom, 0.0f), Vec3d(x, top, 0.0f)); }
 
     // Faces -X and up.
     void Slope(float fromX, float fromY, float toX, float toY)
     {
-        Quad(Vec3d(fromX, fromY, -kReach), Vec3d(fromX, fromY, kReach), Vec3d(toX, toY, kReach),
-             Vec3d(toX, toY, -kReach));
+        AcrossTheMesh(Vec3d(fromX, fromY, 0.0f), Vec3d(toX, toY, 0.0f));
     }
 
     // Faces -Z.
     void Wall(float z)
     {
-        Quad(Vec3d(-kReach, -1.0f, z), Vec3d(-kReach, 4.0f, z), Vec3d(kReach, 4.0f, z), Vec3d(kReach, -1.0f, z));
+        constexpr float w = kMeshHalfWidth;
+        Quad(Vec3d(-w, -1.0f, z), Vec3d(-w, 4.0f, z), Vec3d(w, 4.0f, z), Vec3d(w, -1.0f, z));
+    }
+
+    // A strip from one line along Z to another, the width of the mesh.
+    void AcrossTheMesh(const Vec3d& from, const Vec3d& to)
+    {
+        const Vec3d side(0.0f, 0.0f, kMeshHalfWidth);
+        Quad(from - side, from + side, to + side, to - side);
     }
 
     std::vector<Vec3d> Triangles;
@@ -55,7 +58,7 @@ inline LevelMesh Steps(int count, float rise, Nosing nosing = {})
 {
     constexpr float tread = 0.4f;
     LevelMesh mesh;
-    mesh.Level(-kReach, 1.0f, 0.0f);
+    mesh.Floor(-kMeshHalfWidth, 1.0f, 0.0f);
     for (int step = 0; step < count; ++step)
     {
         const float x = 1.0f + tread * static_cast<float>(step);
@@ -64,7 +67,7 @@ inline LevelMesh Steps(int count, float rise, Nosing nosing = {})
         mesh.Riser(x, bottom, top - nosing.Drop);
         if (nosing.Run > 0.0f)
             mesh.Slope(x, top - nosing.Drop, x + nosing.Run, top);
-        mesh.Level(x + nosing.Run, step + 1 < count ? x + tread : kReach, top);
+        mesh.Floor(x + nosing.Run, step + 1 < count ? x + tread : kMeshHalfWidth, top);
     }
     return mesh;
 }

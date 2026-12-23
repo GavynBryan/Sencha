@@ -14,9 +14,9 @@ class World;
 // Who last turned it, on this machine.
 struct SENCHA_RECORD EntityGravityChangeAnswer
 {
-    SENCHA_FIELD("by")
-    SENCHA_LABEL("By")
-    std::string By;
+    SENCHA_FIELD("cause")
+    SENCHA_LABEL("Cause")
+    std::string Cause;
 
     SENCHA_FIELD("source")
     SENCHA_LABEL("Source")

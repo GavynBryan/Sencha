@@ -132,9 +132,10 @@ public:
     CharacterMover(const CharacterMover&) = delete;
     CharacterMover& operator=(const CharacterMover&) = delete;
 
-    // Advance one tick against the fully composed velocity. Gravity is not
-    // integrated here (locomotion already did that); it is passed through for
-    // the backend's stair and floor-stick passes, which need its direction.
+    // Advance one tick against the fully composed velocity, standing along the
+    // request's up. Gravity is not integrated here (locomotion already did that);
+    // it is passed through for the backend's stair and floor-stick passes, which
+    // need its direction.
     [[nodiscard]] CharacterMoveResult Move(const CharacterMoveRequest& request);
 
     [[nodiscard]] Vec3d GetPosition() const;

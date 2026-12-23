@@ -18,7 +18,7 @@ void RecordGravityFrameChange(World& world, EntityId entity, const GravityFrameC
         row = rows.insert(row, GravityFrameChange{});
     }
     *row = GravityFrameChange{ .Entity = entity,
-                               .What = std::string(cause.What),
+                               .Cause = std::string(cause.Name),
                                .Source = cause.Source,
                                .Tick = cause.Tick,
                                .UpBefore = upBefore };

@@ -1,7 +1,8 @@
 #include <movement/CharacterRoom.h>
 
 #include <math/geometry/3d/ApertureFrame.h>
-#include <math/geometry/3d/UprightAlong.h>
+#include <math/geometry/3d/CapsuleReach.h>
+#include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/components/CharacterController.h>
@@ -28,7 +29,7 @@ namespace
 
     TurnedShape ShrunkCapsule(const CharacterController& shape, const Vec3d& up)
     {
-        return { CollisionShape::MakeCapsule(ShrunkRadius(shape), CapsuleHalfSegment(shape)), UprightAlong(up) };
+        return { CollisionShape::MakeCapsule(ShrunkRadius(shape), CapsuleHalfSegment(shape)), ShortestTurnFromUp(up) };
     }
 
     TurnedShape Ball(float radius) { return { CollisionShape::MakeSphere(radius) }; }
@@ -181,7 +182,7 @@ bool CharacterHasRoomAt(const PhysicsWorld& physics, EntityId entity, const Char
 
 float CapsuleStandOff(const CharacterController& shape, const Vec3d& normal, const Vec3d& up)
 {
-    return shape.Radius + CapsuleHalfSegment(shape) * std::abs(normal.Dot(up));
+    return CapsuleReachAlong(normal, shape.Radius, CapsuleHalfSegment(shape), up);
 }
 
 std::optional<Vec3d> RoomToStepOut(const PhysicsWorld& physics, EntityId entity, EntityId within,

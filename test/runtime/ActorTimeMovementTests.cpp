@@ -128,7 +128,7 @@ TEST(ActorTimeMovement, ACharacterInAGamesOwnModeMovesInItsOwnTime)
     world.Entities.TryGet<CharacterMovement>(slowed)->Mode =
         world.Entities.GetResource<LocomotionModeRegistry>().Register(
             "movement.mode.drift", [](const World&, EntityId, const LocomotionStepInput& input) {
-                return LocomotionOutput{ .Velocity = input.IntentInWorld.WishDir * 2.0f, .GravityScale = 0.0f };
+                return LocomotionOutput{ .Velocity = input.Intent.WishDir * 2.0f, .GravityScale = 0.0f };
             });
     world.Entities.TryGet<SupportState>(slowed)->Kind = SupportKind::None;
     for (int tick = 0; tick < 10; ++tick)

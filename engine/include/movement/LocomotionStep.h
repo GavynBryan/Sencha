@@ -17,10 +17,10 @@ struct LocomotionStepInput
 {
     const KinematicState& Motion;
     const SupportState& Support;
-    // Its WishDir points where it does in the world, whichever way is up for the character.
-    MovementIntent IntentInWorld;
+    // Its WishDir is in world space (movement/IntentInWorld.h).
+    MovementIntent Intent;
     const ResolvedMovementTuning& Tuning;
-    // The character's own.
+    // From the character's GravityFrame; the World's when it has none.
     Gravity Fall;
     // For a mode that looks at what is around the character; null where there is no physics.
     CharacterMoverPool* Movers = nullptr;
@@ -33,3 +33,10 @@ struct LocomotionStepInput
 // One character's locomotion for one tick of a mode, live and replayed alike. The World and
 // the entity are for what only that mode reads, such as its session.
 using LocomotionStepFn = LocomotionOutput (*)(const World& world, EntityId entity, const LocomotionStepInput& input);
+
+// What `step` answers, standing the character along its own up where the mode names none.
+[[nodiscard]] LocomotionOutput RunLocomotionStep(LocomotionStepFn step, const World& world, EntityId entity,
+                                                 const LocomotionStepInput& input);
+
+// `answered` at length one, or `own` where it is zero or not finite.
+[[nodiscard]] Vec3d UnitUpOr(const Vec3d& answered, const Vec3d& own);

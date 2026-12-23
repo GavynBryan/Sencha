@@ -331,9 +331,9 @@ exit hung exactly upside down is on one side of it. Across it a walker's heading
 | 30 degrees | 0 | 21 | 61 |
 | 45 degrees | 0 | 48 | 130 |
 
-**At run time.** All of this is measured against world up, about which every look is measured, so how a level
-is built says who meets a seam. Once a look is measured about each traveller's own up, one
-whose up is turned can meet it at an exit that is nowhere near it for anyone else.
+**At run time.** Every look is measured about world up today, so the level's layout alone decides who meets a
+seam. Once looks follow each traveller's own up, one whose up is turned can meet a seam at an exit where nobody
+else does.
 
 **For a designer:** on a ramp near 12.7 degrees (1 in 5, 1 in 4), hang an exit exactly upside down or well away
 from it, never a degree or two off.

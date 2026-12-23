@@ -1,6 +1,7 @@
 // CharacterMover stood along an up that is not the world's: the same scene, turned with the character, gives the
 // same motion in the character's own frame.
 
+#include "../support/TurnedUps.h"
 #include "LevelMesh.h"
 
 #include <gtest/gtest.h>
@@ -39,12 +40,6 @@ struct Scene
     std::vector<Vec3d> Triangles{};
 };
 
-struct Turn
-{
-    std::string Name;
-    Quatf Rotation;
-};
-
 struct Tick
 {
     Vec3d Position;
@@ -54,21 +49,6 @@ struct Tick
 
 const Box kFloor{ Vec3d(0.0f, -0.5f, 0.0f), Vec3d(50.0f, 0.5f, 50.0f) }; // top at y = 0
 const Vec3d kStanding(0.0f, 0.92f, 0.0f);
-
-std::vector<Turn> Turns()
-{
-    const auto turned = [](float pitch, float yaw, float roll) {
-        return Quatf::FromPitchYawRollDegrees(Vec3d(pitch, yaw, roll));
-    };
-    return { { "onto the wall behind", turned(90.0f, 0.0f, 0.0f) },
-             { "onto the wall in front", turned(-90.0f, 0.0f, 0.0f) },
-             { "onto the left wall", turned(0.0f, 0.0f, -90.0f) },
-             { "onto the right wall", turned(0.0f, 0.0f, 90.0f) },
-             { "onto the ceiling", turned(180.0f, 0.0f, 0.0f) },
-             { "onto the ceiling, turned", turned(0.0f, 33.0f, 180.0f) },
-             { "onto a 45 degree slope", turned(45.0f, 0.0f, 0.0f) },
-             { "onto no axis at all", turned(37.0f, 71.0f, -112.0f) } };
-}
 
 // The scene and the character turned by `turn` about the origin, and what it did, turned back.
 std::vector<Tick> MotionThrough(const Scene& scene, const Quatf& turn)
@@ -124,7 +104,7 @@ std::vector<Tick> MotionThrough(const Scene& scene, const Quatf& turn)
 
 void ExpectTheSameMotion(const Scene& scene, const std::vector<Tick>& upright)
 {
-    for (const Turn& turn : Turns())
+    for (const TurnedUp& turn : TurnsOntoAnything())
     {
         SCOPED_TRACE(scene.Name + ", " + turn.Name);
         const std::vector<Tick> turned = MotionThrough(scene, turn.Rotation);
@@ -165,12 +145,12 @@ TEST(CharacterMoverAlongUp, ItStandsWithoutSliding)
 TEST(CharacterMoverAlongUp, ItWalksUpAStairWhicheverWayItFaces)
 {
     constexpr int kSteps = 3;
-    std::vector<Turn> turns = Turns();
+    std::vector<TurnedUp> turns = TurnsOntoAnything();
     turns.push_back({ "upright", Quatf::Identity() });
     for (const float rise : { 0.2f, 0.34f })
     {
         const Scene scene{ "stair", {}, kStanding, Vec3d(2.0f, 0.0f, 0.0f), Steps(kSteps, rise).Triangles };
-        for (const Turn& turn : turns)
+        for (const TurnedUp& turn : turns)
         {
             int notUp = 0;
             for (int heading = 0; heading < 360; heading += 5)
@@ -217,7 +197,14 @@ TEST(CharacterMoverAlongUp, ANewUpTurnsItAboutItsCentre)
     PhysicsWorld world;
     const Vec3d centre(3.0f, 2.0f, -4.0f);
     CharacterMover mover(world, CharacterMoverConfig{}, centre);
-    CharacterMoveRequest request(Vec3d::Zero(), Vec3d(1.0f, 0.0f, 0.0f));
-    request.DeltaSeconds = kFixedDt;
-    EXPECT_EQ(mover.Move(request).Position, centre);
+    const auto standsAlong = [&] { return world.GetBodyTransform(mover.Body()).Rotation.RotateVector(Vec3d::Up()); };
+    ASSERT_EQ(standsAlong(), Vec3d::Up());
+    for (const TurnedUp& turn : TurnsOntoAnything())
+    {
+        const Vec3d up = turn.Rotation.RotateVector(Vec3d::Up()).Normalized();
+        CharacterMoveRequest request(Vec3d::Zero(), up);
+        request.DeltaSeconds = kFixedDt;
+        EXPECT_EQ(mover.Move(request).Position, centre) << turn.Name;
+        EXPECT_LT((standsAlong() - up).Magnitude(), 1.0e-5f) << turn.Name;
+    }
 }

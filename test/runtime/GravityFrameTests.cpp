@@ -324,24 +324,24 @@ TEST(GravityFrameChanges, TheLastCauseIsKeptForWhoeverWasTurnedAndDroppedWithThe
     const EntityId first = world.Character();
     const EntityId second = world.Character();
     EXPECT_EQ(LastGravityFrameChange(world.Entities, first), nullptr);
-    ASSERT_TRUE(SetGravityFrame(world.Entities, first, Quatf::Identity(), { .What = "nothing" }));
+    ASSERT_TRUE(SetGravityFrame(world.Entities, first, Quatf::Identity(), { .Name = "nothing" }));
     EXPECT_FALSE(world.Entities.HasResource<GravityFrameChanges>()) << "a turn that changes nothing has no cause";
 
-    ASSERT_TRUE(SetGravityFrame(world.Entities, second, PitchYawRoll(0, 0, -90), { .What = "a link", .Source = first, .Tick = 40 }));
-    ASSERT_TRUE(SetGravityFrame(world.Entities, first, PitchYawRoll(90, 0, 0), { .What = "a verb", .Tick = 41 }));
-    ASSERT_TRUE(SetGravityFrame(world.Entities, second, PitchYawRoll(180, 0, 0), { .What = "another", .Tick = 42 }));
+    ASSERT_TRUE(SetGravityFrame(world.Entities, second, PitchYawRoll(0, 0, -90), { .Name = "a link", .Source = first, .Tick = 40 }));
+    ASSERT_TRUE(SetGravityFrame(world.Entities, first, PitchYawRoll(90, 0, 0), { .Name = "a verb", .Tick = 41 }));
+    ASSERT_TRUE(SetGravityFrame(world.Entities, second, PitchYawRoll(180, 0, 0), { .Name = "another", .Tick = 42 }));
     const GravityFrameChange* last = LastGravityFrameChange(world.Entities, second);
     ASSERT_NE(last, nullptr);
-    EXPECT_EQ(last->What, "another");
+    EXPECT_EQ(last->Cause, "another");
     EXPECT_FALSE(last->Source.IsValid());
     EXPECT_EQ(last->Tick, 42u);
     EXPECT_EQ(last->UpBefore, Vec3d(1.0f, 0.0f, 0.0f));
     ASSERT_NE(LastGravityFrameChange(world.Entities, first), nullptr);
-    EXPECT_EQ(LastGravityFrameChange(world.Entities, first)->What, "a verb");
+    EXPECT_EQ(LastGravityFrameChange(world.Entities, first)->Cause, "a verb");
 
     world.Entities.DestroyEntity(second);
     const EntityId third = world.Character();
-    ASSERT_TRUE(SetGravityFrame(world.Entities, third, PitchYawRoll(90, 0, 0), { .What = "a verb" }));
+    ASSERT_TRUE(SetGravityFrame(world.Entities, third, PitchYawRoll(90, 0, 0), { .Name = "a verb" }));
     EXPECT_EQ(std::as_const(world.Entities).GetResource<GravityFrameChanges>().ByEntity.size(), 2u);
 }
 

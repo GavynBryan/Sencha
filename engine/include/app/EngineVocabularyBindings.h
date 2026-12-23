@@ -146,7 +146,7 @@ private:
     std::unique_ptr<DecisionQueries> Decisions;
     std::unique_ptr<ProjectileOperations> Projectiles;
     std::unique_ptr<GravityQueries> EntityGravity;
-    std::unique_ptr<GravityOperations> GravityTurning;
+    std::unique_ptr<GravityOperations> EntityGravityVerbs;
     std::unique_ptr<PhysicsQueryOperations> Physics;
     std::unique_ptr<JointOperations> Joints;
     std::unique_ptr<VehicleOperations> Vehicles;

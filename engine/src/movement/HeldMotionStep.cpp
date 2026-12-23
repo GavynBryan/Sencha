@@ -4,6 +4,8 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <movement/LocomotionMode.h>
+#include <movement/LocomotionStep.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
@@ -213,7 +215,9 @@ void HeldMotionSystem::StepImpl(World& world, const StoragePartitionSet* partiti
         }
         MotionAxisOverride* overrides = world.TryGet<MotionAxisOverride>(character);
         const LocomotionOutput* locomotion = static_cast<const World&>(world).TryGet<LocomotionOutput>(character);
-        if (overrides != nullptr && locomotion != nullptr)
-            StepHeldMotion(world, character, *overrides, dt, locomotion->UpAxis);
+        if (overrides == nullptr)
+            continue;
+        const Vec3d answered = locomotion != nullptr ? locomotion->UpAxis : Vec3d::Zero();
+        StepHeldMotion(world, character, *overrides, dt, UnitUpOr(answered, GravityOf(world, character).Up));
     }
 }

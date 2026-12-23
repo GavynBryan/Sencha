@@ -128,7 +128,8 @@ private:
                          float dt, float gravityStrength, KinematicState& kinematics, SupportState& support,
                          LocalTransform& transform);
     [[nodiscard]] LocalCollisionChoice ChooseStaticCollision(const World& world, EntityId entity, uint32_t slot,
-                                                             const MotionRequest& request, float dt);
+                                                             const MotionRequest& request, const Vec3d& up,
+                                                             float dt);
 
     PhysicsWorld* Simulation;
     LocalCollisionSets* Sets = nullptr;

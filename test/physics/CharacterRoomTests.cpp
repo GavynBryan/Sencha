@@ -1,5 +1,6 @@
 // Where a character's capsule finds room around an aperture (movement/CharacterRoom.h).
 
+#include "../support/TurnedUps.h"
 #include "LinkCrossingHost.h"
 
 #include <math/geometry/3d/ApertureFrame.h>
@@ -11,6 +12,7 @@
 
 #include <array>
 #include <optional>
+#include <string>
 #include <vector>
 
 using namespace LinkCrossingTest;
@@ -43,13 +45,20 @@ TEST(CharacterRoom, ATurnedCapsuleFindsTheTurnedPlaces)
         Vec3d HalfExtents;
         Vec3d Centre;
     };
-    const std::array<Block, 5> blocks{ {
+    const std::array<Block, 7> blocks{ {
         { Vec3d(10.0f, 0.5f, 5.0f), Vec3d(0.0f, -0.5f, 6.0f) }, // the floor either side of an opening in it
         { Vec3d(10.0f, 0.5f, 5.0f), Vec3d(0.0f, -0.5f, -6.0f) },
         { Vec3d(4.5f, 0.5f, 1.0f), Vec3d(5.5f, -0.5f, 0.0f) },
         { Vec3d(4.5f, 0.5f, 1.0f), Vec3d(-5.5f, -0.5f, 0.0f) },
-        { Vec3d(1.0f, 0.2f, 1.0f), Vec3d(0.0f, 2.1f, 4.0f) }, // and a low ceiling
+        { Vec3d(1.0f, 0.2f, 1.0f), Vec3d(0.0f, 2.1f, 4.0f) }, // a low ceiling
+        { Vec3d(0.5f, 1.5f, 1.0f), Vec3d(0.95f, 1.5f, -8.0f) }, // and a gap 0.9 m wide
+        { Vec3d(0.5f, 1.5f, 1.0f), Vec3d(-0.95f, 1.5f, -8.0f) },
     } };
+    struct Found
+    {
+        const char* Query;
+        std::optional<Vec3d> Place;
+    };
     const EntityId character{ 7, 1 };
     const CharacterController shape{};
     const auto placesFor = [&](const Quatf& turn) {
@@ -71,31 +80,35 @@ TEST(CharacterRoom, ATurnedCapsuleFindsTheTurnedPlaces)
         const ApertureFrame inTheFloor = opening(Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(90.0f)));
         const ApertureFrame inAWall = opening(Quatf::Identity());
         const auto at = [&](float x, float y, float z) { return turn.RotateVector(Vec3d(x, y, z)); };
-        std::vector<std::optional<Vec3d>> found{
-            NearestRoomOnRim(physics, character, shape, inTheFloor, up, at(0.3f, 0.2f, 0.1f), {}),
-            NearestRoomInFront(&physics, character, shape, inAWall, up, at(0.0f, 0.4f, -0.1f), {}),
-            NearestRoomToStandUp(physics, character, shape, inAWall, up, at(0.0f, 0.4f, -3.0f), {}),
-            RoomToStepOut(physics, character, EntityId{ 8, 1 }, shape, up, at(2.0f, 1.5f, 2.0f), at(2.0f, 0.4f, 3.0f), {}),
+        std::vector<Found> found{
+            { "NearestRoomOnRim", NearestRoomOnRim(physics, character, shape, inTheFloor, up, at(0.3f, 0.2f, 0.1f), {}) },
+            { "NearestRoomInFront", NearestRoomInFront(&physics, character, shape, inAWall, up, at(0.0f, 0.4f, -0.1f), {}) },
+            { "NearestRoomToStandUp", NearestRoomToStandUp(physics, character, shape, inAWall, up, at(0.0f, 0.4f, -3.0f), {}) },
+            { "RoomToStepOut", RoomToStepOut(physics, character, EntityId{ 8, 1 }, shape, up, at(2.0f, 1.5f, 2.0f),
+                                             at(2.0f, 0.4f, 3.0f), {}) },
         };
-        for (std::optional<Vec3d>& place : found)
-            if (place)
-                place = turn.Conjugate().RotateVector(*place);
-        // Under the ceiling, 1.9 m up, there is room to stand and none to lie across.
-        const Vec3d under = at(0.0f, 0.95f, 4.0f);
-        EXPECT_TRUE(CharacterHasRoomAt(physics, character, shape, up, under, {}));
+        for (Found& query : found)
+            if (query.Place)
+                query.Place = turn.Conjugate().RotateVector(*query.Place);
+        EXPECT_TRUE(CharacterHasRoomAt(physics, character, shape, up, at(0.0f, 0.95f, 4.0f), {})) << "under the ceiling";
+        const Vec3d inTheGap = at(0.0f, 0.95f, -8.0f);
+        EXPECT_TRUE(CharacterHasRoomAt(physics, character, shape, up, inTheGap, {})) << "standing in the gap";
+        EXPECT_FALSE(CharacterHasRoomAt(physics, character, shape, at(1.0f, 0.0f, 0.0f), inTheGap, {}))
+            << "lying across the gap";
         return found;
     };
-    const std::vector<std::optional<Vec3d>> upright = placesFor(Quatf::Identity());
-    ASSERT_TRUE(upright[0] && upright[3]);
-    for (const Vec3d& degrees : { Vec3d(90, 0, 0), Vec3d(-90, 0, 0), Vec3d(0, 0, 90), Vec3d(180, 0, 0), Vec3d(37, 71, -112) })
+    const std::vector<Found> upright = placesFor(Quatf::Identity());
+    ASSERT_TRUE(upright.front().Place && upright.back().Place);
+    for (const TurnedUp& turn : TurnsOntoAnything())
     {
-        const std::vector<std::optional<Vec3d>> turned = placesFor(Quatf::FromPitchYawRollDegrees(degrees));
+        const std::vector<Found> turned = placesFor(turn.Rotation);
         for (std::size_t index = 0; index < upright.size(); ++index)
         {
-            ASSERT_EQ(turned[index].has_value(), upright[index].has_value()) << index << ", turned by " << degrees;
-            if (upright[index])
+            SCOPED_TRACE(std::string(upright[index].Query) + ", turned " + turn.Name);
+            ASSERT_EQ(turned[index].Place.has_value(), upright[index].Place.has_value());
+            if (upright[index].Place)
             {
-                EXPECT_LT((*turned[index] - *upright[index]).Magnitude(), 0.001f) << index << ", turned by " << degrees;
+                EXPECT_LT((*turned[index].Place - *upright[index].Place).Magnitude(), 0.001f);
             }
         }
     }

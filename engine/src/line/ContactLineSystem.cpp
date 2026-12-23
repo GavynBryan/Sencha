@@ -16,7 +16,7 @@
 #include <logic/ResponsesSystem.h>
 #include <movement/HeldMotionStep.h>
 #include <math/geometry/3d/FacingRotation.h>
-#include <math/geometry/3d/UprightAlong.h>
+#include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <net/NetSpawnPrefab.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsQueries.h>
@@ -450,7 +450,7 @@ bool ContactLineSystem::StrikeAlong(EntityId line, ContactLineState& state, cons
     const PhysicsQueryFilter touching{ .IncludeTriggers = false, .IgnoreEntities = ignored, .IncludeCharacters = true };
     PhysicsQueries(*Host.Physics)
         .OverlapShape(CollisionShape::MakeCapsule(authored.Radius, std::max(reach * 0.5f, 0.001f)),
-                      root + direction * (reach * 0.5f), UprightAlong(direction), Overlaps, touching);
+                      root + direction * (reach * 0.5f), ShortestTurnFromUp(direction), Overlaps, touching);
     for (const EntityId target : Overlaps)
     {
         const WorldTransform* pose = StrikablePose(*Entities, authored, target);

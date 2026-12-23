@@ -60,7 +60,10 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 // GravityOf(world, entity): anything that falls or stands. GravityIn: the same, in a loop that already
 // holds the world's answer and each entity's frame.
 [[nodiscard]] Gravity GravityOf(const World& world, EntityId entity);
-[[nodiscard]] Gravity GravityIn(const Gravity& theWorlds, const GravityFrame& frame);
+[[nodiscard]] Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame);
+
+// The entity's up: exactly the world's where it falls as the world does.
+[[nodiscard]] Vec3d UpOf(const GravityFrame& frame);
 
 // The turn itself, at length one whatever the frame holds, and the identity for zero. Nothing outside
 // GravityFrame.cpp reads `Rotation` to turn by, since a hostile authority may have sent one of any length.

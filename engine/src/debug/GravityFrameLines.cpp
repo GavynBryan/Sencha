@@ -34,7 +34,7 @@ void GravityFrameLinesSystem::FrameUpdate(FrameUpdateContext& ctx)
         const WorldTransform* pose = std::as_const(world).TryGetIfRegistered<WorldTransform>(entity);
         if (pose == nullptr || FallsAsTheWorldDoes(frame))
             return;
-        const Vec3d tip = pose->Value.Position + GravityIn(Gravity{}, frame).Up * kUpLength;
+        const Vec3d tip = pose->Value.Position + UpOf(frame) * kUpLength;
         lines->AddOnTop(pose->Value.Position, tip, kUpColor);
         AppendMarker(*lines, tip, kMarkerSize, kUpColor);
     });
