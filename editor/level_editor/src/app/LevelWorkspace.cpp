@@ -302,12 +302,7 @@ void LevelWorkspace::BuildFileActions()
     if (Project)
         contentRoots = Project->ContentRoots;
     // Scene instances resolve their asset:// sources against the same roots.
-    {
-        std::vector<std::filesystem::path> sourceRoots;
-        for (const std::string& root : contentRoots)
-            sourceRoots.emplace_back(root);
-        Workspace->World.SetContentRoots(std::move(sourceRoots));
-    }
+    Workspace->World.SetContentRoots({ contentRoots.begin(), contentRoots.end() });
     // Baking writes a mesh asset into the project, so the selection actions get
     // the asset environment once it exists (they stay inert without one).
     if (Assets && Project && !Project->ContentRoots.empty())
