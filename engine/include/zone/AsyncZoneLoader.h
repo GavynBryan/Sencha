@@ -97,6 +97,7 @@ public:
         ZoneStateScope stateScope = {});
 
     [[nodiscard]] bool IsLoading(ZoneId zone) const;
+    [[nodiscard]] bool IsLoadingAny() const { return !InFlight.empty(); }
 
     // Drops a load wherever it has got to, so the zone may be loaded again at
     // once; work already on a task thread finishes and is discarded. False when

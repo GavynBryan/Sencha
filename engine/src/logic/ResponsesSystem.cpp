@@ -318,7 +318,7 @@ void ResponsesSystem::Observe(const SensorOverlaps& overlaps)
     }
     if (overlaps.RefusedSeedCount() != ReportedRefusedSeeds)
     {
-        Log.Warn("responses: {} occupied sensor pairs were past the capacity to remember; they will enter again",
+        Log.Warn("responses: {} occupied sensor pairs were past the capacity to remember; their next enter or exit is wrong",
                  overlaps.RefusedSeedCount() - ReportedRefusedSeeds);
         ReportedRefusedSeeds = overlaps.RefusedSeedCount();
     }

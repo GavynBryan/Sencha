@@ -588,6 +588,24 @@ TEST_F(ResponsesFixture, EnterRunsTheSequenceAtThePassAfterTheSampleWithProvenan
     EXPECT_EQ(Calls.size(), 1u);
 }
 
+TEST_F(ResponsesFixture, AnExitAnswersForOccupantsThatAreGone)
+{
+    const EntityId volume = PlaceSensor(kSensorExitEvent, kRecordSelf);
+    const EntityId destroyed = WorldState.CreateEntity();
+    Step({ { volume, destroyed } });
+    WorldState.DestroyEntity(destroyed);
+    Step({});
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Target, volume);
+
+    Overlaps->Seed({ volume, EntityId{} });
+    Overlaps->Begin();
+    Overlaps->ResumeIf([](SensorPair) { return true; });
+    ASSERT_TRUE(Overlaps->Commit(TickIndex));
+    Tick();
+    EXPECT_EQ(Calls.size(), 2u) << "an exit with no activator was not answered";
+}
+
 TEST_F(ResponsesFixture, PairsRefusedPastTheCapacityAreWarnedOfOnce)
 {
     std::vector<SensorSeed> seeds;

@@ -462,7 +462,7 @@ TEST(Relocation, ADescendantKeepsItsLocalPoseAndFollowsInWorldSpace)
     EXPECT_TRUE(Near(fx.Read<WorldTransform>(child).Value.Position, kMapping.TransformPoint(Vec3d(2.0f, 1.0f, 0.0f))));
 }
 
-TEST(Relocation, TheSensorPairsOfWhatMovedAreForgotten)
+TEST(Relocation, TheSensorPairsOfWhatMovedAreKeptSoTheNextSampleExitsThem)
 {
     RelocationWorld fx;
     World& world = fx.Entities();
@@ -477,9 +477,13 @@ TEST(Relocation, TheSensorPairsOfWhatMovedAreForgotten)
 
     ASSERT_EQ(fx.Relocate(walker).Outcome, RelocationOutcome::Relocated);
 
-    const auto pairs = overlaps.Pairs();
-    EXPECT_TRUE(std::ranges::none_of(pairs, [&](const SensorPair& pair) { return pair.Activator == walker; }));
-    EXPECT_TRUE(std::ranges::any_of(pairs, [&](const SensorPair& pair) { return pair.Activator == bystander; }));
+    overlaps.Begin();
+    (void)overlaps.Observe(SensorPair{ sensor, bystander }, true);
+    (void)overlaps.Commit(2);
+    for (const SensorOccurrence& occurrence : overlaps.Occurrences())
+        EXPECT_EQ(occurrence.Transition,
+                  occurrence.Pair.Activator == walker ? SensorTransition::Exit : SensorTransition::Stay);
+    EXPECT_EQ(overlaps.Occurrences().size(), 2u);
 }
 
 TEST(Relocation, EveryMemberStaysInItsPartition)
