@@ -23,6 +23,7 @@
 #include "editmodes/TransformModeMenuModel.h"
 #include "workspace/EditorWorkspace.h"
 #include "workspace/LevelDocumentSource.h"
+#include "workspace/DecalCrowdingProblems.h"
 #include "workspace/SpawnedPrefabChecks.h"
 #include "prompts/DocumentPrompts.h"
 #include "project/MaterialLibrary.h"
@@ -257,6 +258,7 @@ private:
     std::unique_ptr<PublishedAcoustics> Acoustics;
     std::string                         AcousticsNote; // the last one said
     SpawnedPrefabChecks SpawnChecks;
+    DecalCrowdingProblems DecalCrowding;
     std::unique_ptr<CookProfilesModal>  ProfilesModal;
     std::unique_ptr<CookTransport> CookControls;
     std::unique_ptr<DocumentFileActions> Files;

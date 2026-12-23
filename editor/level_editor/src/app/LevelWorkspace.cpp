@@ -179,6 +179,7 @@ LevelWorkspace::~LevelWorkspace()
     Problems.Clear("lighting");
     Problems.Clear("components");
     Problems.Clear("brush cuts");
+    Problems.Clear("decals");
     Problems.Clear("play");
     Problems.Clear("prefab spawns");
 
@@ -862,6 +863,7 @@ void LevelWorkspace::PublishProblems()
     if (Lighting != nullptr)
         Problems.Publish("lighting", Lighting->Problems(document));
     Problems.Publish("brush cuts", BrushCutProblems(Workspace->World.FocusDocument(), document));
+    Problems.Publish("decals", DecalCrowding.Problems(Workspace->World.FocusDocument(), document));
     Problems.Publish("prefab spawns", SpawnChecks.Problems(Workspace->World.FocusDocument(), document));
     if (CookRuntime != nullptr)
     {
