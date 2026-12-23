@@ -91,6 +91,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `decision.target` | `agent: entity` | `entity` | The agent's current target. |
 | `decision.target_on_left` | `agent: entity` | `bool` | Whether the agent's remembered target is to its left. |
 | `decision.target_within` | `agent: entity`<br>`distance: float (m)` | `bool` | Whether the agent remembers its target within the distance. |
+| `entity.gravity` | `target: entity` | `{down: vector3, strength: float = 0, is_the_worlds: bool = true}` | Which way is down for an entity, how hard it pulls in metres per second squared, and whether that way is the world's. |
 | `equipment.in_slot` | `wearer: entity`<br>`slot: string` | `entity` | The entry a slot holds. |
 | `equipment.sources` | `wearer: entity`<br>`tag: tag` | `array of entity` | Every entry worn whose item carries a tag. |
 | `inventory.count` | `container: entity`<br>`definition?: data asset (item.definition)`<br>`tag?: tag`<br>`within: bool = false` | `int` | How many units a container holds, spent entries not counted. |

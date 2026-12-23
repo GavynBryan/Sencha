@@ -21,6 +21,7 @@
 #include <movement/MovementProfileBindingCache.h>
 #include <physics/CharacterMoverPool.h>
 #include <world/ComponentSet.h>
+#include <world/GravityFrame.h>
 #include <world/WorldGravity.h>
 #include <time/ActorTime.h>
 #include <world/relocation/RelocationSerial.h>
@@ -53,11 +54,12 @@ bool CharacterTickModeSupported(const World& world, EntityId entity)
     return LocomotionStepOf(world, entity) != nullptr;
 }
 
-// Each is advanced by the step below except the mode, which an arbiter chooses from
-// other state: it is read, and still resumed because the step follows from it.
+// Each is advanced by the step below except two, resumed so that a correction puts back the
+// authority's: the mode, which an arbiter chooses and the step follows from, and the gravity
+// frame, which no step reads or writes yet.
 using CharacterTickResumedComponents = ComponentSet<
     KinematicState, SupportState, LocalTransform, JumpState, CharacterCrouch, MotionBursts, TetherSession, LinkCrossing,
-    RelocationSerial, RelocationTurns, CharacterMovement, ResolvedMovementTuning>;
+    RelocationSerial, RelocationTurns, CharacterMovement, ResolvedMovementTuning, GravityFrame>;
 
 bool CharacterTickResumes(ComponentTypeId type)
 {

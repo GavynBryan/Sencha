@@ -3,6 +3,8 @@
 #include <world/ComponentRegistrar.h>
 #include <world/held/Held.h>
 #include <world/ArrivalPoint.h>
+#include <world/GravityFrame.h>
+#include <world/GravityFrameSerializer.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
@@ -43,10 +45,13 @@ using WorldComponents = ComponentSet<
     // How often it was moved discontinuously, and how each recent move turned it:
     // docs/gameplay/relocation.md.
     RelocationSerial,
-    RelocationTurns>;
+    RelocationTurns,
+    // Which way is down for it: docs/physics/rigid-bodies.md, "An entity's own gravity".
+    GravityFrame>;
 
 inline void RegisterWorldComponents(ComponentRegistrar& registrar)
 {
+    registrar.AddSerializer(MakeGravityFrameSerializer());
     registrar.AddAll<WorldComponents>();
 }
 
