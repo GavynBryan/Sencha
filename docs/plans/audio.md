@@ -33,7 +33,7 @@ neither reviewer confirmed.
 14. A designer who disagrees with the engine can overrule it, and can ask "why can I not
     hear this?" and be shown the answer.
 
-## What exists
+## What existed before stage 1
 
 - `AudioService` plays clips on named buses with volume, mute and voice limits. `Pan` is
   stored and never applied. There is no position, distance, pitch, filter or effect.
@@ -271,7 +271,7 @@ All *est.* Each gets a test at its boundary, a counter, and an entry in
 | Sounds asked again what is in their way | 16 a frame. Built | the rest go by their last answer, and are asked next |
 | Nodes per zone | 8,192 | the cook fails and names the zone |
 | Reach of one listener walk | 150 m or 1,024 nodes. Built | beyond it, only the straight line counts |
-| Enemy hearing walks | 16 a tick | the rest use straight-line distance, and the scan reports `Partial` |
+| Enemy hearing | 8 walks and 128 questions a tick, the loudest sounds first. Built | the rest use straight-line distance, and the scan reports `Partial` |
 | Openings measured again | 32 a tick, 4 the first time. Built | the rest wait for the next tick, longest waiting first |
 
 ## Stages
@@ -324,8 +324,12 @@ One pull request each. Each is tested without a window or a sound device.
 17. `acoustic.materials` ([acoustic-materials.md](../audio/acoustic-materials.md)): built. Then acoustic volumes
     ([acoustic-volumes.md](../audio/acoustic-volumes.md)): built. Then hearing from the viewport: built, for
     placed sources. A definition by itself is heard by giving it to a placed source.
-18. Through portals ("Sight and hearing through a link", the hearing half).
-19. Enemies hear through the same query, and Kyusu says whether a given enemy would hear a sound.
+18. Through portals ("Sight and hearing through a link", the hearing half). Built: a world link
+    is one more opening of the walk, whose far side is moved.
+19. Enemies hear through the same query ([perception.md](perception.md), "What is in the way"), and Kyusu says how far a
+    sound has to carry for a given enemy to hear it. Built. It was to be 16 walks a tick. Asking for each ear turned out
+    to cost more than the walks, so that has a limit too, and there are 8 walks. They bound how many, not how
+    long: [perception.md](perception.md) has the times.
 
 Stages 9 to 11 do not wait for 8, and 12 does not wait for 9 except for surface tags,
 where it treats everything as one material until they exist.

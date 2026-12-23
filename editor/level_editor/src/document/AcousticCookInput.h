@@ -13,9 +13,10 @@
 
 class EditorDocument;
 
-// What a zone's acoustics are baked from, besides its own solids.
+// What a zone's acoustics are baked from.
 struct AcousticCookInput
 {
+    StaticCollisionGeometry Solid; // the zone's own: its brushes, then its placed colliders that never move
     AcousticBakeParams Params;
     Aabb3d Zone; // the space baked: around the zone's solids, and the air over them
     // The neighbours' triangles that reach into Zone, in an order that says nothing of whose they are.
@@ -29,8 +30,8 @@ struct AcousticCookInput
 [[nodiscard]] std::vector<ApertureFrame> CollectPartings(const EditorDocument& document);
 
 // Nothing for a zone with nothing solid in it.
-[[nodiscard]] std::optional<AcousticCookInput> CollectAcousticCookInput(const StaticCollisionGeometry& solid,
+[[nodiscard]] std::optional<AcousticCookInput> CollectAcousticCookInput(StaticCollisionGeometry solid,
                                                                         std::span<const ProbeHaloZone> neighbours,
                                                                         std::span<const ApertureFrame> partings);
 
-[[nodiscard]] AcousticBakeResult BakeAcoustics(const StaticCollisionGeometry& solid, const AcousticCookInput& input);
+[[nodiscard]] AcousticBakeResult BakeAcoustics(const AcousticCookInput& input);

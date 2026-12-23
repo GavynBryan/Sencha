@@ -86,7 +86,7 @@ bool RestoreAcoustics(const DocumentCookContext& ctx, const CookStepReceipt& reu
 bool BakeAndStageAcoustics(const DocumentCookContext& ctx, const DocumentCookSnapshot& snapshot,
                            std::optional<CookedArtifact>& artifact)
 {
-    AcousticBakeResult baked = BakeAcoustics(snapshot.Solid, *snapshot.Acoustics);
+    AcousticBakeResult baked = BakeAcoustics(*snapshot.Acoustics);
     if (ctx.Progress.Cancelled(ctx.Result))
         return false;
     Report(SummaryOf(baked), ctx.Stem(), snapshot.Acoustics->Params, ctx.Result);
@@ -97,7 +97,7 @@ bool BakeAndStageAcoustics(const DocumentCookContext& ctx, const DocumentCookSna
     }
     if (baked.Zone.Nodes.empty())
         return true;
-    artifact = StageAcousticFile(ctx, { .Zone = std::move(baked.Zone), .SurfaceNames = snapshot.Solid.Surfaces });
+    artifact = StageAcousticFile(ctx, { .Zone = std::move(baked.Zone), .SurfaceNames = snapshot.Acoustics->Solid.Surfaces });
     if (!artifact)
         ctx.Result.Error = "CookDocument: could not write acoustics '" + AcousticsRel(ctx.Stem()) + "'";
     return artifact.has_value();

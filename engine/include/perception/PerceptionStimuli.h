@@ -8,7 +8,7 @@
 
 class World;
 
-// Something to hear: where it happened and how far it carries. A stimulus
+// Something to hear: where it happened and how far it carries in the open. A stimulus
 // with a valid Only reaches that observer alone, wherever it is, as being
 // struck does.
 struct PerceptionStimulus
