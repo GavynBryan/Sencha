@@ -20,7 +20,7 @@ struct BoundsTreeItem
 // A tree for finding a few of many things by where they are. It keeps bounds and the items' indices in
 // the span it was built from; whoever built it keeps the items. Built once and then only read.
 //
-// A visit is offered every item that can be an answer and some that cannot, so it tests the item itself.
+// A visit is called for every item that matches and for some that do not, so it tests each item itself.
 class BoundsTree
 {
 public:
@@ -68,8 +68,8 @@ private:
     std::vector<std::uint32_t> Order; // item indices, a leaf's side by side
 };
 
-// A direction with no part along an axis gets a huge reciprocal there: it is between the box's two sides
-// all the way along, or nowhere.
+// A zero component gets a huge reciprocal. Along that axis the line then meets the box everywhere when its
+// origin is between the box's sides, and nowhere when it is not.
 inline Vec3d BoundsTree::ReciprocalOf(const Vec3d& direction)
 {
     Vec3d reciprocal;

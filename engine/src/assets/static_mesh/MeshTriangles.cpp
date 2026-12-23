@@ -78,8 +78,8 @@ void MeshTriangles::AppendMeeting(const Aabb3d& bounds, std::uint32_t sectionMas
 std::optional<FacingPoint> MeshTriangles::NearestFacing(const FacingPointQuery& query, const Transform3f& toWorld,
                                                         std::uint32_t sectionMask) const
 {
-    // Measured from the mesh's origin along the world's axes, so nothing is lost far from the world's own.
-    const Vec3d from = query.From - toWorld.Position;
+    // Relative to the mesh's position, along the world's axes, to keep precision far from the world's origin.
+    const Vec3d relativeFrom = query.From - toWorld.Position;
     const Mat<3, 3> axes = toWorld.ToMat3();
     const float windingSign = axes.Determinant() < 0.0f ? -1.0f : 1.0f;
     const float leastCosine = std::cos(query.LargestFacingAngle);
@@ -88,7 +88,8 @@ std::optional<FacingPoint> MeshTriangles::NearestFacing(const FacingPointQuery& 
 
     std::optional<FacingPoint> nearest;
     float nearestDistance = query.Reach;
-    // A metre of the mesh is at least leastScale metres of the world.
+    // A metre of the mesh is at least leastScale metres of the world. Pressed flat, that is none, and the reach
+    // has no end.
     const auto reachInMesh = [&] { return nearestDistance / leastScale; };
     Tree.VisitNear(toWorld.InverseTransformPoint(query.From), reachInMesh, [&](std::uint32_t triangle) {
         if (!IsInSections(triangle, sectionMask))
@@ -96,10 +97,10 @@ std::optional<FacingPoint> MeshTriangles::NearestFacing(const FacingPointQuery& 
         const Triangle3d inMesh = PositionsOf(triangle);
         const Triangle3d placed{ axes * inMesh.V0, axes * inMesh.V1, axes * inMesh.V2 };
         const Vec3d areaNormal = AreaNormalOf(placed) * windingSign;
-        if (!FacesDirection(areaNormal, query.Direction, leastCosine))
+        if (!FacesDirection(areaNormal, query.WantedNormal, leastCosine))
             return;
-        const Vec3d point = NearestPointOnTriangle(from, placed);
-        const float distance = Vec3d::Distance(from, point);
+        const Vec3d point = NearestPointOnTriangle(relativeFrom, placed);
+        const float distance = Vec3d::Distance(relativeFrom, point);
         if (distance >= nearestDistance)
             return;
         nearestDistance = distance;

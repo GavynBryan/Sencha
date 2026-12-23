@@ -16,18 +16,12 @@ StaticMeshCache::~StaticMeshCache()
 
 StaticMeshHandle StaticMeshCache::Create(const MeshGeometry& data)
 {
-    GpuStaticMesh mesh;
-    if (!UploadMeshGeometryToGpu(Buffers, data, mesh, Log))
-        return {};
-    return Adopt({}, std::move(mesh));
+    return CreateFromData({}, data);
 }
 
 StaticMeshHandle StaticMeshCache::CreateFromData(std::string_view name, const MeshGeometry& data,
                                                  MeshTriangles triangles)
 {
-    if (name.empty())
-        return Create(data);
-
     if (StaticMeshHandle existing = FindRegisteredHandle(name, /*addRef*/ true); existing.IsValid())
         return existing;
 
@@ -49,7 +43,7 @@ StaticMeshHandle StaticMeshCache::Adopt(std::string_view name, GpuStaticMesh mes
     StaticMeshEntry entry;
     entry.Mesh = std::move(mesh);
     entry.Alive = true;
-    KeepTriangles(entry, std::move(triangles), name);
+    ReplaceTriangles(entry, std::move(triangles), name);
     return AllocNamedHandle(name, std::move(entry));
 }
 
@@ -97,39 +91,44 @@ bool StaticMeshCache::ReloadInPlace(std::string_view path, GpuStaticMesh mesh, M
     // geometry. Generation, refcount, and the handle are untouched.
     DestroyGpuMesh(Buffers, entry->Mesh);
     entry->Mesh = std::move(mesh);
-    DropTriangles(*entry);
-    KeepTriangles(*entry, std::move(triangles), path);
+    ReplaceTriangles(*entry, std::move(triangles), path);
     ++entry->ReloadCount;
     return true;
 }
 
-void StaticMeshCache::KeepTriangles(StaticMeshEntry& entry, MeshTriangles triangles, std::string_view path)
+void StaticMeshCache::ReplaceTriangles(StaticMeshEntry& entry, MeshTriangles triangles, std::string_view path)
 {
-    if (triangles.Empty())
-        return;
+    KeptTriangleBytes -= entry.Triangles.Bytes();
     const std::size_t bytes = triangles.Bytes();
-    if (KeptTriangleBytes + bytes <= MaxKeptTriangleBytes)
-    {
-        KeptTriangleBytes += bytes;
-        entry.Triangles = std::move(triangles);
+    const bool refused = !triangles.Empty() && KeptTriangleBytes + bytes > MaxKeptTriangleBytes;
+    entry.Triangles = refused ? MeshTriangles{} : std::move(triangles);
+    KeptTriangleBytes += entry.Triangles.Bytes();
+
+    if (refused == entry.TrianglesRefused)
         return;
-    }
-    entry.TrianglesRefused = true;
-    if (++MeshesRefusedTriangles == 1)
+    entry.TrianglesRefused = refused;
+    if (refused)
+        CountRefusal(path, bytes);
+    else
+        CountRefusedMeshGone();
+}
+
+void StaticMeshCache::CountRefusal(std::string_view path, std::size_t bytes)
+{
+    ++RefusalsSinceWarning;
+    if (++ResidentMeshesRefused == 1)
         Log.Warn("static mesh '{}' keeps no triangles for decals: its {} KiB do not fit with the {} KiB other meshes "
                  "keep, and decals.max_receiver_bytes is {} KiB. Not repeated for the next meshes",
                  path, bytes / 1024, KeptTriangleBytes / 1024, MaxKeptTriangleBytes / 1024);
 }
 
-void StaticMeshCache::DropTriangles(StaticMeshEntry& entry)
+void StaticMeshCache::CountRefusedMeshGone()
 {
-    KeptTriangleBytes -= entry.Triangles.Bytes();
-    entry.Triangles = {};
-    if (!entry.TrianglesRefused)
+    if (--ResidentMeshesRefused > 0)
         return;
-    entry.TrianglesRefused = false;
-    if (--MeshesRefusedTriangles == 0)
-        Log.Info("no static mesh is left that was refused room for its triangles");
+    Log.Info("no static mesh is left that was refused room for its triangles; {} were since the warning",
+             RefusalsSinceWarning);
+    RefusalsSinceWarning = 0;
 }
 
 const GpuStaticMesh* StaticMeshCache::Get(StaticMeshHandle handle) const
@@ -164,7 +163,7 @@ bool StaticMeshCache::IsAlive(StaticMeshHandle handle) const
 void StaticMeshCache::OnFree(StaticMeshEntry& entry)
 {
     DestroyGpuMesh(Buffers, entry.Mesh);
-    DropTriangles(entry);
+    ReplaceTriangles(entry, {}, entry.PathKey);
     entry.Alive = false;
 }
 

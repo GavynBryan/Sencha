@@ -85,13 +85,17 @@ private:
     void OnFree(StaticMeshEntry& entry);
     bool IsEntryLive(const StaticMeshEntry& entry) const;
 
-    // `path` is for the log: an entry has no path of its own until it is registered.
-    void KeepTriangles(StaticMeshEntry& entry, MeshTriangles triangles, std::string_view path);
-    void DropTriangles(StaticMeshEntry& entry);
+    // Gives the entry these in place of what it kept, or none when they do not fit. `path` is for the log: an
+    // entry has no path of its own until it is registered.
+    void ReplaceTriangles(StaticMeshEntry& entry, MeshTriangles triangles, std::string_view path);
+    // These two log each end of a run of refusals.
+    void CountRefusal(std::string_view path, std::size_t bytes);
+    void CountRefusedMeshGone();
 
     Logger& Log;
     GpuBuffers Buffers;
     std::size_t MaxKeptTriangleBytes = kDefaultMaxKeptTriangleBytes;
     std::size_t KeptTriangleBytes = 0;
-    std::size_t MeshesRefusedTriangles = 0; // of the meshes resident now
+    std::size_t ResidentMeshesRefused = 0;
+    std::size_t RefusalsSinceWarning = 0; // counts those gone as well
 };

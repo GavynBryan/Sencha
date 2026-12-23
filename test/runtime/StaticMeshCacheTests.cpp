@@ -33,7 +33,7 @@ struct StaticMeshCacheTest : testing::Test
 };
 }
 
-TEST_F(StaticMeshCacheTest, AMeshIsKeptAtTheLimitAndRefusedOneByteUnderIt)
+TEST_F(StaticMeshCacheTest, TrianglesAreKeptAtTheLimitAndRefusedOneByteUnderIt)
 {
     Meshes.SetMaxKeptTriangleBytes(kCubeBytes * 2);
     const StaticMeshHandle first = AddCube("asset://first.smesh");
@@ -63,9 +63,11 @@ TEST_F(StaticMeshCacheTest, RefusalsAreLoggedOnceAtEachEnd)
     EXPECT_NE(Log.Warnings()[0].find("decals.max_receiver_bytes"), std::string::npos);
 
     Meshes.Release(refused);
+    ASSERT_TRUE(Meshes.ReloadInPlace("asset://refused_too.smesh", GpuStaticMesh{}, CubeTriangles()));
     EXPECT_EQ(Log.Count(LogLevel::Info, "refused room"), 0u) << "one is still without";
+    EXPECT_EQ(Log.Warnings().size(), 1u);
     Meshes.Release(refusedToo);
-    EXPECT_EQ(Log.Count(LogLevel::Info, "refused room"), 1u);
+    EXPECT_EQ(Log.Count(LogLevel::Info, "refused room for its triangles; 2 were"), 1u);
 
     (void)AddCube("asset://refused.smesh");
     EXPECT_EQ(Log.Warnings().size(), 2u) << "a new run of refusals";
@@ -105,21 +107,24 @@ TEST_F(StaticMeshCacheTest, AReloadKeepsTheHandleSwapsTheTrianglesAndIsCounted)
     EXPECT_EQ(Meshes.ReloadCount(mesh), 1u);
     EXPECT_EQ(Meshes.Get(mesh)->VertexCount, 7u);
     ASSERT_TRUE(HasTriangles(mesh));
-    const FacingPointQuery fromTheRight{ .From = Vec3d(2.5f, 0.1f, 0.1f), .Direction = Vec3d(1.0f, 0.0f, 0.0f),
-                                         .Reach = 1.0f };
+    const FacingPointQuery fromTheRight{ .From = Vec3d(2.5f, 0.1f, 0.1f), .WantedNormal = Vec3d(1.0f, 0.0f, 0.0f),
+                                         .Reach = 1.0f, .LargestFacingAngle = 0.1f };
     EXPECT_TRUE(Meshes.Triangles(mesh)->NearestFacing(fromTheRight, Transform3f::Identity(), ~0u).has_value());
 
     ASSERT_TRUE(Meshes.ReloadInPlace("asset://a.smesh", GpuStaticMesh{}, MeshTriangles{}));
     EXPECT_EQ(Meshes.ReloadCount(mesh), 2u);
     EXPECT_FALSE(HasTriangles(mesh));
     EXPECT_FALSE(Meshes.ReloadInPlace("asset://absent.smesh", GpuStaticMesh{}, MeshTriangles{}));
+    EXPECT_FALSE(Meshes.ReloadInPlace("asset://a.smesh", StaticMeshPrimitives::BuildCube(1.0f), CubeTriangles()))
+        << "there is no device to put it on";
+    EXPECT_EQ(Meshes.ReloadCount(mesh), 2u);
 
     // Another mesh in the same slot starts again.
     Meshes.Release(mesh);
     EXPECT_EQ(Meshes.ReloadCount(AddCube("asset://b.smesh")), 0u);
 }
 
-TEST_F(StaticMeshCacheTest, ARefusedMeshIsKeptWhenItReloadsAndThereIsRoom)
+TEST_F(StaticMeshCacheTest, ARefusedMeshGetsItsTrianglesWhenItReloadsAndThereIsRoom)
 {
     Meshes.SetMaxKeptTriangleBytes(kCubeBytes);
     const StaticMeshHandle first = AddCube("asset://first.smesh");

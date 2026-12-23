@@ -42,8 +42,8 @@ public:
     // reported as self-occluded, and the light itself is not a blocker.
     bool SegmentOccluded(const Vec3d& origin, const Vec3d& target) const;
 
-    // The same whatever the length: only a surface within a tenth of a millimetre of
-    // `from` is passed over, and one at `to` is in the way.
+    // As SegmentOccluded, but passes over at most a tenth of a millimetre at `from` however long the segment
+    // is, and a surface at `to` is in the way.
     bool AirSegmentOccluded(const Vec3d& from, const Vec3d& to) const;
 
     // Every surface between the endpoints and not within a tenth of a millimetre

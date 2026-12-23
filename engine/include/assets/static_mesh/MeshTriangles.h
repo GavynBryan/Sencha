@@ -1,7 +1,6 @@
 #pragma once
 
 #include <assets/static_mesh/StaticMeshVertex.h>
-#include <math/Angle.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/Transform3d.h>
@@ -24,14 +23,15 @@ struct CopiedTriangles
     std::vector<std::uint32_t> Indices; // three per triangle
 };
 
-// Asks for the nearest point of a mesh's surface that faces a direction. All of it is in the world.
+// Asks for the nearest point of a mesh's surface whose normal is close to a wanted one. All of it is in the world.
 struct FacingPointQuery
 {
     Vec3d From;
-    Vec3d Direction;     // unit length; a surface with this normal faces it exactly
-    float Reach = 0.0f;  // metres; the point must be nearer than this
-    // Radians between the surface's normal and Direction. A surface edge-on or turned away never counts.
-    float LargestFacingAngle = ToRadians(60.0f);
+    Vec3d WantedNormal; // unit length
+    float Reach = 0.0f; // metres; the point must be nearer than this
+    // Radians the surface's normal may be from WantedNormal; for a decal, pass DecalBox::LargestFacingAngle. A
+    // surface at a right angle or more never counts.
+    float LargestFacingAngle = 0.0f;
 };
 
 struct FacingPoint
@@ -40,9 +40,9 @@ struct FacingPoint
     Vec3d Normal;   // of the flat triangle, unit length
 };
 
-// The triangles a mesh draws, kept in main memory with a tree that finds the few near a place. What a
-// section's material is, and so whether it may be marked, is up to each placement of the mesh: every
-// question takes the sections to look at, a bit for each as in StaticMeshComponent::SectionMask.
+// The triangles a mesh draws, kept in main memory with a tree that finds the few near a place. Each placement
+// of the mesh picks its materials, so which sections take decals differs between them: every question takes
+// the sections to look at, a bit for each as in StaticMeshComponent::SectionMask.
 class MeshTriangles
 {
 public:

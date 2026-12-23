@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 namespace
 {
@@ -139,6 +140,14 @@ Aabb3d BoundsInSurfaceSpace(const DecalBox& box, const Transform3f& surfaceToWor
                 const Vec3d corner = center + box.Rotation.RotateVector(Vec3d(x, y, z));
                 bounds.ExpandToInclude(surfaceToWorld.InverseTransformVector(corner));
             }
+
+    // A scale of zero puts every coordinate on that axis at one place in the world, so none can be left out.
+    for (int axis = 0; axis < 3; ++axis)
+        if (surfaceToWorld.Scale[axis] == 0.0f)
+        {
+            bounds.Min[axis] = std::numeric_limits<float>::lowest();
+            bounds.Max[axis] = std::numeric_limits<float>::max();
+        }
     return bounds;
 }
 

@@ -19,6 +19,7 @@
 namespace
 {
 constexpr std::uint32_t kEverySection = 0xFFFFFFFFu;
+constexpr float kWithin = ToRadians(60.0f); // of a direction
 
 // Zero for a triangle with no area.
 Vec3d UnitNormalOf(const Triangle3d& triangle)
@@ -85,7 +86,7 @@ std::optional<float> NearestFacingOfAll(const MeshGeometry& mesh, const FacingPo
         { return toWorld.TransformPoint(mesh.Vertices[indices[first + i]].Position); };
         const Triangle3d placed{ corner(0), corner(1), corner(2) };
         const Vec3d normal = UnitNormalOf(placed) * windingSign;
-        const float cosine = normal.Dot(query.Direction);
+        const float cosine = normal.Dot(query.WantedNormal);
         if (cosine <= 0.0f || cosine < std::cos(query.LargestFacingAngle))
             continue;
         const float distance = Vec3d::Distance(query.From, NearestPointOnTriangle(query.From, placed));
@@ -172,7 +173,7 @@ TEST(MeshTriangles, TheNearestFacingPointIsTheOneLookingAtEveryTriangleFinds)
         for (std::uint32_t question = 0; question < 200; ++question)
         {
             const FacingPointQuery query{ .From = toWorld.TransformPoint(random.Within(16.0f)),
-                                          .Direction = random.Within(1.0f).Normalized(),
+                                          .WantedNormal = random.Within(1.0f).Normalized(),
                                           .Reach = random.Between(0.2f, 8.0f),
                                           .LargestFacingAngle = random.Between(0.2f, 1.7f) };
             const std::uint32_t sectionMask = question % 8;
@@ -183,7 +184,7 @@ TEST(MeshTriangles, TheNearestFacingPointIsTheOneLookingAtEveryTriangleFinds)
                 continue;
             ++found;
             EXPECT_NEAR(Vec3d::Distance(query.From, nearest->Position), *expected, 2e-5f);
-            EXPECT_GE(nearest->Normal.Dot(query.Direction), std::cos(query.LargestFacingAngle) - 1e-5f);
+            EXPECT_GE(nearest->Normal.Dot(query.WantedNormal), std::cos(query.LargestFacingAngle) - 1e-5f);
             EXPECT_NEAR(nearest->Normal.Magnitude(), 1.0f, 1e-5f);
         }
     EXPECT_GT(found, 200u);
@@ -195,7 +196,8 @@ TEST(MeshTriangles, AFartherSideThatFacesTheDirectionBeatsANearerOneThatDoesNot)
     const MeshTriangles crate(StaticMeshPrimitives::BuildCube(1.0f));
     Transform3f toWorld = Transform3f::Translation(Vec3d(2000.0f, 50.0f, -2000.0f));
     const FacingPointQuery fromTheRight{ .From = toWorld.Position + Vec3d(0.25f, 0.4f, 0.125f),
-                                         .Direction = Vec3d(1.0f, 0.0f, 0.0f), .Reach = 1.0f };
+                                         .WantedNormal = Vec3d(1.0f, 0.0f, 0.0f), .Reach = 1.0f,
+                                         .LargestFacingAngle = kWithin };
     const std::optional<FacingPoint> right = crate.NearestFacing(fromTheRight, toWorld, kEverySection);
     ASSERT_TRUE(right.has_value());
     EXPECT_LT(Vec3d::Distance(right->Position, toWorld.Position + Vec3d(0.5f, 0.4f, 0.125f)), 2e-4f);
@@ -214,8 +216,10 @@ TEST(MeshTriangles, APointAtTheReachIsOutOfIt)
     const MeshTriangles crate(StaticMeshPrimitives::BuildCube(1.0f));
     // From outside, and from inside, where sides that face elsewhere are nearer.
     for (const FacingPointQuery& atReach :
-         { FacingPointQuery{ .From = Vec3d(1.5f, 0.0f, 0.0f), .Direction = Vec3d(1.0f, 0.0f, 0.0f), .Reach = 1.0f },
-           FacingPointQuery{ .From = Vec3d(0.25f, 0.375f, 0.375f), .Direction = Vec3d(1.0f, 0.0f, 0.0f), .Reach = 0.25f } })
+         { FacingPointQuery{ .From = Vec3d(1.5f, 0.0f, 0.0f), .WantedNormal = Vec3d(1.0f, 0.0f, 0.0f),
+                             .Reach = 1.0f, .LargestFacingAngle = kWithin },
+           FacingPointQuery{ .From = Vec3d(0.25f, 0.375f, 0.375f), .WantedNormal = Vec3d(1.0f, 0.0f, 0.0f),
+                             .Reach = 0.25f, .LargestFacingAngle = kWithin } })
     {
         EXPECT_FALSE(crate.NearestFacing(atReach, Transform3f::Identity(), kEverySection).has_value());
         FacingPointQuery farther = atReach;
@@ -229,10 +233,34 @@ TEST(MeshTriangles, AMeshPressedFlatIsStillFound)
 {
     const MeshTriangles crate(StaticMeshPrimitives::BuildCube(1.0f));
     const Transform3f flat{ Vec3d(4.0f, 0.0f, 0.0f), Quatf::Identity(), Vec3d(1.0f, 1.0f, 0.0f) };
-    const FacingPointQuery query{ .From = Vec3d(4.2f, 0.1f, 0.9f), .Direction = Vec3d(0.0f, 0.0f, 1.0f), .Reach = 1.0f };
+    const FacingPointQuery query{ .From = Vec3d(4.2f, 0.1f, 0.9f), .WantedNormal = Vec3d(0.0f, 0.0f, 1.0f),
+                                  .Reach = 1.0f, .LargestFacingAngle = kWithin };
     const std::optional<FacingPoint> nearest = crate.NearestFacing(query, flat, kEverySection);
     ASSERT_TRUE(nearest.has_value());
     EXPECT_LT(Vec3d::Distance(nearest->Position, Vec3d(4.2f, 0.1f, 0.0f)), 1e-5f);
+}
+
+TEST(MeshTriangles, ADecalOnAMeshPressedFlatIsCutFromAllOfIt)
+{
+    const MeshGeometry cube = StaticMeshPrimitives::BuildCube(1.0f);
+    const Transform3f flat{ Vec3d(4.0f, 0.0f, 0.0f), Quatf::Identity(), Vec3d(1.0f, 1.0f, 0.0f) };
+    DecalBox box;
+    box.Center = flat.Position;
+    box.Size = Vec3d(0.4f, 0.4f, 0.2f);
+    CopiedTriangles near;
+    MeshTriangles(cube).AppendMeeting(BoundsInSurfaceSpace(box, flat), kEverySection, near);
+    const DecalGeometry fromNear = ClipToDecalBox({ near.Vertices, near.Indices, flat }, box);
+    const DecalGeometry fromAll = ClipToDecalBox({ cube.Vertices, cube.Indices, flat }, box);
+    EXPECT_FALSE(fromAll.Vertices.empty());
+    EXPECT_TRUE(SameBytes(fromNear.Vertices, fromAll.Vertices));
+}
+
+TEST(MeshTriangles, BytesCountsVerticesIndicesSectionsAndATree)
+{
+    // For a cube: 24 vertices of 28 bytes, 36 indices, a section for each of 12 triangles, and a tree with
+    // an entry of its own for each triangle and at least one node of a box.
+    const std::size_t withoutTheTree = 24 * 28 + 36 * 4 + 12;
+    EXPECT_GE(MeshTriangles(StaticMeshPrimitives::BuildCube(1.0f)).Bytes(), withoutTheTree + 12 * 4 + sizeof(Aabb3d));
 }
 
 TEST(MeshTriangles, AMeshWithNothingAnswersNothing)
@@ -243,6 +271,7 @@ TEST(MeshTriangles, AMeshWithNothingAnswersNothing)
     CopiedTriangles copied;
     none.AppendMeeting(Aabb3d(Vec3d(-1.0f, -1.0f, -1.0f), Vec3d(1.0f, 1.0f, 1.0f)), kEverySection, copied);
     EXPECT_TRUE(copied.Indices.empty());
-    const FacingPointQuery up{ .From = Vec3d::Zero(), .Direction = Vec3d(0.0f, 1.0f, 0.0f), .Reach = 9.0f };
+    const FacingPointQuery up{ .From = Vec3d::Zero(), .WantedNormal = Vec3d(0.0f, 1.0f, 0.0f), .Reach = 9.0f,
+                               .LargestFacingAngle = kWithin };
     EXPECT_FALSE(none.NearestFacing(up, Transform3f::Identity(), kEverySection).has_value());
 }

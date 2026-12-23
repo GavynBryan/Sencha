@@ -60,8 +60,8 @@ namespace
     // A segment's own endpoints do not count as met: a parametric margin at each.
     constexpr double kEndpointEps = 1e-4;
 
-    // A tenth of a millimetre as a share of a segment, or that share of a metre of a shorter one.
-    double MarginInMetres(const Vec3d& segment)
+    // The share of a segment passed over at an end: a tenth of a millimetre of it, less when it is under a metre.
+    double EndpointMarginOf(const Vec3d& segment)
     {
         return kEndpointEps / std::max(1.0, static_cast<double>(segment.Magnitude()));
     }
@@ -178,7 +178,7 @@ bool TriangleBvh::SegmentOccluded(const Vec3d& origin, const Vec3d& target) cons
 bool TriangleBvh::AirSegmentOccluded(const Vec3d& from, const Vec3d& to) const
 {
     constexpr double kPastEnd = 1.0 + 1e-9;
-    return OccludedBetween(from, to - from, MarginInMetres(to - from), kPastEnd);
+    return OccludedBetween(from, to - from, EndpointMarginOf(to - from), kPastEnd);
 }
 
 void TriangleBvh::AppendCrossings(const Vec3d& origin, const Vec3d& target,
@@ -186,7 +186,7 @@ void TriangleBvh::AppendCrossings(const Vec3d& origin, const Vec3d& target,
 {
     const Vec3d direction = target - origin;
     const std::size_t first = crossings.size();
-    const double margin = MarginInMetres(direction);
+    const double margin = EndpointMarginOf(direction);
     VisitTrianglesMet(origin, direction, margin, [&] { return 1.0 - margin; },
                       [&](std::uint32_t triangle, double t)
                       {
@@ -198,8 +198,8 @@ void TriangleBvh::AppendCrossings(const Vec3d& origin, const Vec3d& target,
               [](const TriangleBvhCrossing& a, const TriangleBvhCrossing& b)
               { return a.T != b.T ? a.T < b.T : a.Triangle < b.Triangle; });
 
-    // Two solids that overlap can share a stretch of surface, and count twice
-    // there, so only crossings at a shared edge are one.
+    // Two crossings are one only where a surface is split into two triangles: the same way, on an edge of both.
+    // Where two solids share a stretch of surface they stay two.
     std::size_t kept = first;
     for (std::size_t i = first; i < crossings.size(); ++i)
     {
