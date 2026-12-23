@@ -139,16 +139,17 @@ TEST(PlacementResolver, ASurfaceUnderThePointerWinsOverTheGrid)
     const GridSettings grid;
     const std::optional<PlacementSite> onSurface =
         ResolvePlacementSite(SurfaceHit{ .Point = Vec3d(1.0f, 2.0f, 3.0f), .Normal = Vec3d(0.0f, 1.0f, 0.0f) },
-                             Vec3d(5.0f, 0.0f, 5.0f), grid);
+                             Vec3d(5.0f, 0.0f, 5.0f), grid, PlacementStance::Upright);
     ASSERT_TRUE(onSurface.has_value());
     EXPECT_EQ(onSurface->Point, Vec3d(1.0f, 2.0f, 3.0f));
     EXPECT_EQ(onSurface->Up, Vec3d::Up()) << "placements stand upright on any surface";
 
-    const std::optional<PlacementSite> onGrid = ResolvePlacementSite(std::nullopt, Vec3d(5.0f, 0.0f, 5.0f), grid);
+    const std::optional<PlacementSite> onGrid =
+        ResolvePlacementSite(std::nullopt, Vec3d(5.0f, 0.0f, 5.0f), grid, PlacementStance::Upright);
     ASSERT_TRUE(onGrid.has_value());
     EXPECT_EQ(onGrid->Point, Vec3d(5.0f, 0.0f, 5.0f));
 
-    EXPECT_FALSE(ResolvePlacementSite(std::nullopt, std::nullopt, grid).has_value());
+    EXPECT_FALSE(ResolvePlacementSite(std::nullopt, std::nullopt, grid, PlacementStance::Upright).has_value());
 }
 
 TEST(PlacementResolver, OnASurfaceAboveTheGridItSnapsAcrossTheSurfaceAtItsHeight)
@@ -156,7 +157,8 @@ TEST(PlacementResolver, OnASurfaceAboveTheGridItSnapsAcrossTheSurfaceAtItsHeight
     GridSettings grid;
     grid.Spacing = 0.5f;
     const SurfaceHit top{ .Point = Vec3d(1.13f, 2.37f, -0.81f), .Normal = Vec3d(0.0f, 1.0f, 0.0f) };
-    const std::optional<PlacementSite> snapped = ResolvePlacementSite(top, std::nullopt, grid);
+    const std::optional<PlacementSite> snapped =
+        ResolvePlacementSite(top, std::nullopt, grid, PlacementStance::Upright);
     ASSERT_TRUE(snapped.has_value());
     EXPECT_NEAR(snapped->Point.X, 1.0f, 1e-5f);
     EXPECT_NEAR(snapped->Point.Y, 2.37f, 1e-5f) << "it stays on the surface";
@@ -164,15 +166,35 @@ TEST(PlacementResolver, OnASurfaceAboveTheGridItSnapsAcrossTheSurfaceAtItsHeight
 
     // On a wall, across the wall at its depth; with snapping off, where it was hit.
     const SurfaceHit wall{ .Point = Vec3d(4.2f, 1.13f, 0.62f), .Normal = Vec3d(-1.0f, 0.0f, 0.0f) };
-    const std::optional<PlacementSite> onWall = ResolvePlacementSite(wall, std::nullopt, grid);
+    const std::optional<PlacementSite> onWall =
+        ResolvePlacementSite(wall, std::nullopt, grid, PlacementStance::Upright);
     ASSERT_TRUE(onWall.has_value());
     EXPECT_NEAR(onWall->Point.X, 4.2f, 1e-5f);
     EXPECT_NEAR(onWall->Point.Y, 1.0f, 1e-5f);
     EXPECT_NEAR(onWall->Point.Z, 0.5f, 1e-5f);
 
     grid.SnapEnabled = false;
-    const std::optional<PlacementSite> free = ResolvePlacementSite(top, std::nullopt, grid);
+    const std::optional<PlacementSite> free = ResolvePlacementSite(top, std::nullopt, grid, PlacementStance::Upright);
     ASSERT_TRUE(free.has_value());
     EXPECT_NEAR(free->Point.X, 1.13f, 1e-5f);
     EXPECT_NEAR(free->Point.Z, -0.81f, 1e-5f);
+}
+
+TEST(PlacementResolver, StoodOutFromASlopeItSnapsAcrossTheSlopeAndStaysOnIt)
+{
+    GridSettings grid;
+    grid.Spacing = 0.5f;
+    const SurfaceHit slope{ .Point = Vec3d(1.13f, 2.37f, -0.81f), .Normal = Vec3d(0.6f, 0.8f, 0.0f) };
+    const std::optional<PlacementSite> site =
+        ResolvePlacementSite(slope, std::nullopt, grid, PlacementStance::OutFromSurface);
+    ASSERT_TRUE(site.has_value());
+    EXPECT_NEAR(site->Point.X, 1.0f, 1e-5f);
+    EXPECT_NEAR(site->Point.Z, -1.0f, 1e-5f);
+    EXPECT_NEAR((site->Point - slope.Point).Dot(slope.Normal), 0.0f, 1e-5f) << "it left the slope";
+    EXPECT_NEAR(site->Up.Dot(slope.Normal), 1.0f, 1e-5f);
+
+    const std::optional<PlacementSite> offIt =
+        ResolvePlacementSite(std::nullopt, Vec3d(5.0f, 0.0f, 5.0f), grid, PlacementStance::OutFromSurface);
+    ASSERT_TRUE(offIt.has_value());
+    EXPECT_EQ(*offIt, UprightSite(Vec3d(5.0f, 0.0f, 5.0f))) << "the grid is no surface to stand out from";
 }
