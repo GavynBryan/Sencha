@@ -3818,3 +3818,9 @@ its shadow blocks to `render/MeshViewUniforms.h`; `graphics/vulkan/MeshViewUnifo
 `MovementResolveContext` gains `SurfaceFriction`. It is replicated to the character's owner, so `kNetProtocolVersion` is
 22 and the replication table hash moves. A `movement.profile` layer may say `surface_friction_at_most`, which an older
 engine refuses to load. No save, scene or cooked format changes.
+
+## v199
+
+**The cook's two mesh steps can be called on their own.** `AppendMeshSection` joins `assets/static_mesh/MeshGeometry.h`,
+and `WeldIdenticalVertices` joins `assets/cook/MeshCook.h`. Nothing that was there changes, and no save, wire, scene or
+cooked format does.

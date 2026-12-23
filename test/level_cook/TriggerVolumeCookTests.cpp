@@ -11,6 +11,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EntityNameComponent.h"
+#include "document/LinkCook.h"
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
@@ -85,8 +86,8 @@ protected:
     std::optional<DocumentCookInput> Cook(std::string* error = nullptr)
     {
         Doc.GetScene().RefreshDerivedTransforms();
-        return CollectDocumentCookInput(Doc, Root, 16.0, Logging, nullptr, {}, {},
-                                        DocumentCookOptions{ .Profile = &Profile }, error);
+        return CollectLevelCookInput(Doc, Root, 16.0, Logging, nullptr, {},
+                                     DocumentCookOptions{ .Profile = &Profile }, error);
     }
 
     // The cooked entity carrying `entity`'s persistent identity.

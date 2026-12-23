@@ -10,7 +10,7 @@
 class Engine;
 struct FrameUpdateContext;
 
-// The decal goldens' figures: pictures pressed onto the walls of the level they are built for, once it
+// Pictures pressed onto walls that render_host.link's figures lay, or on the level those stand in, once it
 // is resident. What each shows is written in docs/renderer/decals.md, "Golden figures".
 struct DecalFigure
 {

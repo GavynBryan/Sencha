@@ -4,6 +4,8 @@
 #include <assets/static_mesh/StaticMeshVertex.h>
 
 #include <cstddef>
+#include <cstdint>
+#include <span>
 #include <vector>
 
 //=============================================================================
@@ -32,6 +34,23 @@ struct MeshGeometry
     Aabb3d LocalBounds = Aabb3d::Empty();
     std::vector<StaticMeshSection> Sections;
 };
+
+// Adds a section after those the mesh has. `indices` count from the first of `vertices`. No bounds
+// change until RecomputeMeshBounds.
+inline void AppendMeshSection(MeshGeometry& mesh, std::span<const StaticMeshVertex> vertices,
+                              std::span<const std::uint32_t> indices, std::uint32_t materialSlot)
+{
+    const StaticMeshSection section{ .IndexOffset = static_cast<std::uint32_t>(mesh.Indices.size()),
+                                     .IndexCount = static_cast<std::uint32_t>(indices.size()),
+                                     .VertexOffset = static_cast<std::uint32_t>(mesh.Vertices.size()),
+                                     .VertexCount = static_cast<std::uint32_t>(vertices.size()),
+                                     .MaterialSlot = materialSlot };
+    mesh.Sections.push_back(section);
+    mesh.Vertices.insert(mesh.Vertices.end(), vertices.begin(), vertices.end());
+    mesh.Indices.reserve(mesh.Indices.size() + indices.size());
+    for (const std::uint32_t index : indices)
+        mesh.Indices.push_back(section.VertexOffset + index);
+}
 
 // Whether any vertex carries a non-zero lightmap UV, which is what decides
 // whether an instance may sample its zone's baked atlas.

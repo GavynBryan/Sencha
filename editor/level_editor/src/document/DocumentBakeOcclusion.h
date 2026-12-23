@@ -3,6 +3,7 @@
 #include "BakeTriangleGather.h"
 #include "CellArtifactCook.h"
 #include "DocumentCookSnapshot.h"
+#include "SectionsByMaterial.h"
 
 #include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
@@ -59,7 +60,7 @@ struct DocumentBakeExtent
         extent.Bounds.ExpandToInclude(brush.WorldBounds);
     for (const LightmapPlacement& placement : snapshot.Placements)
         if (placement.OccludingSections != 0)
-            for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
+            for (const StaticMeshVertex& vertex : placement.Geometry->Vertices)
                 extent.Bounds.ExpandToInclude(
                     placement.ToWorld.TransformPoint(vertex.Position));
     for (const ProbeVolumeInput& volume : snapshot.ProbeVolumes)
@@ -80,7 +81,7 @@ struct DocumentBakeExtent
     std::vector<Triangle3d> occluders;
     for (const PendingCellMesh& pending : meshes)
     {
-        const std::uint32_t occluding = SectionsThatOcclude(
+        const std::uint32_t occluding = SectionsWithout(
             pending.Geometry, pending.Materials,
             [&](const AssetRef& material) { return snapshot.BrushFaceDecalMaterialPaths.contains(material.Path); });
         GatherWorldTriangles(pending.Geometry, occluding, Mat4::MakeTranslation(pending.Origin), occluders);
@@ -88,7 +89,7 @@ struct DocumentBakeExtent
     // Placed meshes occlude too (and shadow each other) unless authored out via
     // AffectsBakedLighting.
     for (const LightmapPlacement& placement : snapshot.Placements)
-        GatherWorldTriangles(placement.Geometry, placement.OccludingSections, placement.ToWorld, occluders);
+        GatherWorldTriangles(*placement.Geometry, placement.OccludingSections, placement.ToWorld, occluders);
 
     TriangleBvh bvh;
     bvh.Build(AssembleProbeBakeTriangles(std::move(occluders), extent.Bounds,

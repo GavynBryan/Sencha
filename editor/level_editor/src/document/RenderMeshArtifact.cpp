@@ -17,15 +17,23 @@
 std::optional<RenderMeshArtifact> StageRenderMesh(const DocumentCookContext& ctx, std::span<const CookFace> faces,
                                                   std::string_view name)
 {
-    RenderMeshArtifact mesh;
-    mesh.Materials = CollectMaterialOrder(faces);
+    std::vector<AssetRef> materials = CollectMaterialOrder(faces);
+    MeshGeometry geometry;
     std::string bakeError;
-    if (!BakeBrushFacesToStaticMesh(faces, mesh.Materials, mesh.Geometry, &bakeError))
+    if (!BakeBrushFacesToStaticMesh(faces, materials, geometry, &bakeError))
     {
         ctx.Result.Error = "CookDocument: " + bakeError;
         return std::nullopt;
     }
+    return StageRenderMesh(ctx, std::move(geometry), std::move(materials), name);
+}
 
+RenderMeshArtifact StageRenderMesh(const DocumentCookContext& ctx, MeshGeometry geometry,
+                                   std::vector<AssetRef> materials, std::string_view name)
+{
+    RenderMeshArtifact mesh;
+    mesh.Geometry = std::move(geometry);
+    mesh.Materials = std::move(materials);
     const std::string relative = std::string(ctx.Stem()) + "/" + std::string(name) + ".smesh";
     const std::string assetPath = AssetPathOf(relative);
     const std::string cookedPath = ".cooked/" + relative;
