@@ -38,7 +38,7 @@ namespace
     {
         const PhysicsWorld empty;
         const SpringArmEnd end = SpringArm{}.Extend(PhysicsQueries(empty), links, nullptr,
-                                                    BoomReach(OrbitBoom(pivot, aim), distance, pivot), 0.0f);
+                                                    BoomReach(OrbitBoom({}, pivot, aim), distance, pivot), 0.0f);
         return Transform3f{ end.Position, end.Rotation, Vec3d::One() };
     }
 
@@ -68,7 +68,8 @@ namespace
             Entities.GetResource<FrameRelocations>().Record(FrameRelocation{ .Entity = Entity,
                                                                              .Serial = serial,
                                                                              .Mapping = mapping,
-                                                                             .AimRotation = mapping.Rotation });
+                                                                             .AimTurnInFrame = mapping.Rotation,
+                                                                             .Up = Vec3d::Up() });
         }
 
         World Entities;
@@ -101,7 +102,7 @@ TEST(PlatformerOrbitCamera, ABoomStopsShortOfAWallAndNotAtACharacter)
     const auto eyeOf = [&](const SpringArmReach& reach) {
         return SpringArm{}.Extend(PhysicsQueries(physics), {}, nullptr, reach, 0.0f).Position;
     };
-    SpringArmReach reach = BoomReach(OrbitBoom(pivot, { 0.0f, 0.0f }), 6.0f, pivot);
+    SpringArmReach reach = BoomReach(OrbitBoom({}, pivot, { 0.0f, 0.0f }), 6.0f, pivot);
     EXPECT_NEAR(eyeOf(reach).Z, 2.8f, 1e-2f) << "the ball's radius off the wall's face at 3";
     reach.Filter.IncludeCharacters = true;
     EXPECT_LT(eyeOf(reach).Z, 1.5f) << "the bystander is there to be met";
@@ -210,7 +211,7 @@ TEST(PlatformerOrbitCamera, TheTurnIsReadFromTheBodysRingWhenItCarriesOne)
     RelocationTurns turns;
     const Quatf forAim = Quatf::FromAxisAngle(Vec3d::Up(), kQuarter);
     const Quatf whole = Quatf::FromAxisAngle(Vec3d::Right(), kQuarter) * forAim;
-    RecordRelocationTurn(turns, 1, { .Rotation = whole, .AimRotation = forAim });
+    RecordRelocationTurn(turns, 1, { .Rotation = whole, .AimTurnInFrame = forAim });
     body.Entities.AddComponent(body.Entity, turns);
     body.Entities.TryGet<RelocationSerial>(body.Entity)->Value = 1;
     FollowRelocations(orbit, body.Entities, body.Entity);

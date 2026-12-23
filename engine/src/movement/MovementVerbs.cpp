@@ -171,7 +171,7 @@ VerbAdmission MovementOperations::Velocity(EntityId target, Vec3d direction, flo
     const World& reader = *Entities;
     if (reader.TryGet<CharacterMovement>(target) == nullptr)
         return VerbAdmission::Refused;
-    up = GravityOf(reader, target).Up;
+    up = UpOf(reader, target);
     velocity = (length > 1.0e-6f ? direction * (speed / length) : Vec3d::Zero()) + up * rise;
     return VerbAdmission::Accepted;
 }

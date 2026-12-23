@@ -1234,7 +1234,7 @@ TEST(RelocationTurns, KeepsTheLatestTurnsAndSaysWhenACommandIsOlder)
     for (std::uint32_t serial = 1; serial <= kRelocationTurnDepth + 1; ++serial)
         RecordRelocationTurn(turns, serial,
                              { .Rotation = Quatf::FromAxisAngle(Vec3d::Right(), 0.1f * static_cast<float>(serial)),
-                               .AimRotation = Quatf::FromAxisAngle(Vec3d::Up(), 0.1f * static_cast<float>(serial)) });
+                               .AimTurnInFrame = Quatf::FromAxisAngle(Vec3d::Up(), 0.1f * static_cast<float>(serial)) });
     const std::uint32_t newest = kRelocationTurnDepth + 1;
     EXPECT_EQ(turns.Floor, 1u);
 
@@ -1264,7 +1264,7 @@ TEST(RelocationTurns, ARelocationRecordsItsTurnUnderTheSerialItAdvancedTo)
     ASSERT_EQ(turns.Count, 1u);
     EXPECT_EQ(turns.Serials.Values[0], host.Serial());
     EXPECT_EQ(turns.Rotations.Values[0], turn.Mapping.Rotation);
-    EXPECT_EQ(turns.AimRotations.Values[0], turn.Mapping.Rotation) << "unless it is told of another";
+    EXPECT_EQ(turns.AimTurnsInFrame.Values[0], turn.Mapping.Rotation) << "unless it is told of another";
 
     RigidRelocation tilting = turn;
     tilting.Mapping.Rotation = Quatf::FromAxisAngle(Vec3d::Right(), 1.0f);
@@ -1272,9 +1272,9 @@ TEST(RelocationTurns, ARelocationRecordsItsTurnUnderTheSerialItAdvancedTo)
     const float yaw = host.Yaw();
     ASSERT_EQ(RelocateEntity(world, host.Pawn, tilting).Outcome, RelocationOutcome::Relocated);
     EXPECT_EQ(turns.Rotations.Values[1], tilting.Mapping.Rotation);
-    EXPECT_EQ(turns.AimRotations.Values[1], *tilting.AimRotation);
+    EXPECT_EQ(turns.AimTurnsInFrame.Values[1], *tilting.AimRotation);
     EXPECT_NEAR(host.Yaw(), yaw + 0.5f, 1e-6f) << "the look turns by its own";
-    EXPECT_EQ(host.Reader().TryGetResource<FrameRelocations>()->All().back().AimRotation, *tilting.AimRotation);
+    EXPECT_EQ(host.Reader().TryGetResource<FrameRelocations>()->All().back().AimTurnInFrame, *tilting.AimRotation);
 }
 
 TEST(CommandsAcrossARelocation, TheAuthorityCarriesAnAimThroughTheRelocationsItMissed)
@@ -1365,7 +1365,7 @@ TEST(CommandsAcrossARelocation, AnAimFramedAcrossTiltedCrossingsPointsWhereThePl
         for (std::uint32_t serial = 1; serial <= most; ++serial)
         {
             const Quatf& turn = turns[serial - 1];
-            RecordRelocationTurn(all, serial, { .Rotation = turn, .AimRotation = turn });
+            RecordRelocationTurn(all, serial, { .Rotation = turn, .AimTurnInFrame = turn });
             if (serial <= hostAt)
                 (void)RelocateEntity(host.Entities(), host.Pawn,
                                      RigidRelocation{ .Mapping = Transform3f{ Vec3d::Zero(), turn, Vec3d::One() } });

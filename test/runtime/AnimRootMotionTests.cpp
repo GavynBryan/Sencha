@@ -660,7 +660,7 @@ TEST(AnimRootMotion, OnAWallTheTravelLiesAlongTheWallAsItDoesAlongTheFloor)
     for (const TurnedUp& turn : TurnsOntoAnything())
     {
         SCOPED_TRACE(turn.Name);
-        ASSERT_TRUE(TurnGravityAndBody(carried.Entities, carried.Character, turn.Rotation, { "test" }));
+        ASSERT_TRUE(SetGravityAndTurnBody(carried.Entities, carried.Character, turn.Rotation, { "test" }));
         const RootMotionSample wall = sampled();
         const GravityFrame frame = GravityFrameOf(carried.Entities, carried.Character);
         EXPECT_LT((wall.PlanarVelocity - FrameToWorld(frame, floor.PlanarVelocity)).Magnitude(), 1.0e-4f);

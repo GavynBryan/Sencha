@@ -62,7 +62,9 @@ start's place only the position is used, not the facing.
 A start that carries a `GravityFrame` gives it to the body, which is created standing along
 that up, and the 2 m is measured along the start's own x. One without gives the World's, and so does a level with no
 start. The start decides whatever the pawn's prefab authors, from the body's first tick. `pawn.return_to_start`
-does the same for a body that is already there.
+does the same for a character that is already there. It gives no frame to a body that has none, where spawning it
+at that start would have: such a body has no `CharacterMovement` and nothing makes it fall, and only creating an
+entity gives it a frame (`docs/physics/rigid-bodies.md`, "An entity's own gravity").
 
 **When.** Not before the play zone has arrived. A player admitted earlier gets
 a body when it does, and a request still in flight when the zone leaves is

@@ -259,7 +259,7 @@ void CharacterMoverPool::Reconcile(
             config.StepHeight = controllers[index].StepHeight;
             config.GroundSnapDistance = controllers[index].GroundSnapDistance;
             config.SkinWidth = controllers[index].SkinWidth;
-            config.Up = GravityOf(readOnly, entity).Up;
+            config.Up = UpOf(readOnly, entity);
             config.Owner = entity;
             config.Collision = profiles.FilterOr(controllers[index].Profile, kCharacterCollision);
             state.Slots[slot].Shape = controllers[index];
@@ -342,7 +342,7 @@ CharacterSweep CharacterMoverPool::Sweep(
     LocalTransform& transform)
 {
     CharacterMover& mover = *S->Slots[slot].Mover;
-    const Vec3d up = request.UpAxis != Vec3d::Zero() ? request.UpAxis : GravityOf(world, entity).Up;
+    const Vec3d up = request.UpAxis != Vec3d::Zero() ? request.UpAxis : UpOf(world, entity);
     const Gravity gravity{ .Up = up, .Strength = gravityStrength };
     CharacterMoveRequest move(gravity.Acceleration(), gravity.Up);
     move.Velocity = request.Velocity;
@@ -467,7 +467,7 @@ bool CharacterMoverPool::RestorePosition(World& world, EntityId entity,
     // No history snap: the pawn is being returned to where the authority says
     // it already was, and the replay that follows moves it on from there.
     CharacterMover& mover = *S->Slots[*slot].Mover;
-    mover.StandAlong(GravityOf(world, entity).Up);
+    mover.StandAlong(UpOf(world, entity));
     mover.SetPosition(position);
     transform->Value.Position = position;
     return true;
@@ -481,7 +481,7 @@ StaticCollisionSource CharacterMoverPool::StaticCollisionOf(const World& world, 
     MotionRequest request;
     request.Velocity = travel;
     request.SpeedLimit = travel.Magnitude();
-    return ChooseStaticCollision(world, entity, *slot, request, GravityOf(world, entity).Up, 1.0f).Source;
+    return ChooseStaticCollision(world, entity, *slot, request, UpOf(world, entity), 1.0f).Source;
 }
 
 void CharacterMoverPool::SetHeight(const World& world, EntityId entity, float height)

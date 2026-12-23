@@ -68,7 +68,7 @@ void TankSteeringSystem::FixedLogic(FixedLogicContext& ctx)
             if (!entityTags[index].HasExact(tags->Controlled))
                 continue;
             const InputActionView input = sources.TickFor(view.Entity(index));
-            const GravityFrame frame = frames.empty() ? GravityFrame{} : frames[index];
+            const GravityFrame frame = GravityFrameAt(frames, index);
             const float yaw = StandingYaw(frame, transforms[index].Value.Rotation);
             const TankStep step = TankSteer(yaw, input.Axis2(actionIds->Move), TurnRate, dt);
             intents[index].WishDir = step.Wish;

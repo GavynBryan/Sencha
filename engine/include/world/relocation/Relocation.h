@@ -77,12 +77,13 @@ struct FrameRelocation
     Transform3f Mapping = Transform3f::Identity();
     // What its pose went through: Mapping, unless it was kept standing.
     Transform3f PoseMapping = Transform3f::Identity();
-    // What turned its aim, in its own gravity frame.
-    Quatf AimRotation = Quatf::Identity();
+    // What turned its aim, measured in its own gravity frame.
+    Quatf AimTurnInFrame = Quatf::Identity();
     // Its world pose before the relocation.
     Transform3f Before = Transform3f::Identity();
-    // The root's own up: whether the mapping tilts the body is asked about it.
-    Vec3d Up = Vec3d::Up();
+    // The root's own up: whether the mapping tilts the body is asked about it. No default, so leaving it out is a
+    // compile warning, which the presets make an error.
+    Vec3d Up;
     float TickFraction = 0.0f;
     // Written by Record: the ticks the clock has run once the capture that takes this pose is made.
     std::uint64_t Tick = 0;

@@ -557,10 +557,10 @@ its parent's resolved pose.
 
 ### Righting a body
 
-An upright traveller comes out of a link that tilts them turned over at the plane. That is one that tilts world up,
-for someone on the floor, and any link that tilts their own up, for someone on a wall. In what follows "tilts
-world up" is to be read so:
-`Mapping` would have it lying on its side and `PoseMapping` stands it up. It is drawn first
+An upright traveller comes out of a link that tilts them turned over at the plane:
+`Mapping` would have it lying on its side and `PoseMapping` stands it up. Which links do is judged by the
+traveller's own up ("Upright travellers" above): from floor to wall for someone on the floor, and an ordinary
+doorway for someone who stands on a wall. It is drawn first
 exactly as the link carried it, then turns upright over `camera.righting.seconds`, on the curve
 every righted view uses (`docs/gameplay/camera.md`, "Righting"). Only the drawing leans. The
 simulation, collision, traces, saves and the wire hold the upright body throughout, and are the

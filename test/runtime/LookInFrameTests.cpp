@@ -177,9 +177,8 @@ TEST(LookInFrame, WhatGoesIntoAFrameComesOutOfItAsItWas)
         EXPECT_LT((turnedInside - odd.RotateVector(FrameToWorld(frame, way))).Magnitude(), 1.0e-6f);
         const EntityId character = world.Character(turn.Rotation);
         const MovementIntent wish{ .WishDir = way };
-        const MovementIntent back =
-            IntentFromWorld(world.Entities, character, IntentInWorld(world.Entities, character, wish));
-        EXPECT_LT((back.WishDir - way).Magnitude(), 1.0e-6f);
+        const Vec3d inWorld = IntentInWorld(world.Entities, character, wish).WishDir;
+        EXPECT_LT((WorldToFrame(frame, inWorld) - way).Magnitude(), 1.0e-6f);
     }
 }
 
@@ -219,23 +218,23 @@ TEST(LookInFrame, TurningGravityTurnsTheBodyWithIt)
     {
         SCOPED_TRACE(turn.Name);
         const Vec3d place = std::as_const(world.Entities).TryGet<LocalTransform>(body)->Value.Position;
-        ASSERT_TRUE(TurnGravityAndBody(world.Entities, body, turn.Rotation, { "test" }));
+        ASSERT_TRUE(SetGravityAndTurnBody(world.Entities, body, turn.Rotation, { "test" }));
         EXPECT_LT(AngleBetween(rotation(body), turn.Rotation * facing), 1.0e-5f);
         EXPECT_EQ(std::as_const(world.Entities).TryGet<LocalTransform>(body)->Value.Position, place);
     }
     // The same frame again turns no bit of it.
     const Quatf before = rotation(body);
-    ASSERT_TRUE(TurnGravityAndBody(world.Entities, body, Quatf::Identity(), { "test" }));
+    ASSERT_TRUE(SetGravityAndTurnBody(world.Entities, body, Quatf::Identity(), { "test" }));
     EXPECT_EQ(rotation(body), before);
 
     const EntityId child = world.Character(Quatf::Identity(), facing);
     world.Entities.AddComponent<Parent>(child, Parent{ body });
-    ASSERT_TRUE(TurnGravityAndBody(world.Entities, child, turns.front().Rotation, { "test" }));
+    ASSERT_TRUE(SetGravityAndTurnBody(world.Entities, child, turns.front().Rotation, { "test" }));
     EXPECT_EQ(rotation(child), facing) << "its parent places it";
 
     const EntityId without = world.Entities.CreateEntity();
     world.Entities.AddComponent<LocalTransform>(without, LocalTransform{});
-    EXPECT_FALSE(TurnGravityAndBody(world.Entities, without, turns.front().Rotation, { "test" }));
+    EXPECT_FALSE(SetGravityAndTurnBody(world.Entities, without, turns.front().Rotation, { "test" }));
 }
 
 TEST(LookInFrame, AnimationFactsAreTheSameOnAWallAsOnTheFloor)
@@ -355,7 +354,7 @@ public:
             Entities.AddComponent<LocalLookControl>(Pawn, LocalLookControl{});
             Entities.AddComponent<AimFacing>(Pawn, AimFacing{});
         }
-        EXPECT_TRUE(TurnGravityAndBody(Entities, Pawn, turn, { "test" }));
+        EXPECT_TRUE(SetGravityAndTurnBody(Entities, Pawn, turn, { "test" }));
     }
 
     SteeredRun(const SteeredRun&) = delete;

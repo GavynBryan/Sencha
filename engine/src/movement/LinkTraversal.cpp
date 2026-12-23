@@ -177,7 +177,7 @@ namespace
     {
         const Quatf lookTurn = TurnInFrame(GravityFrameOf(world, entity), aimRotation);
         Transform3f pose = PoseMappingAbout(mapping, centre, TurnedLook(LookOf(world, entity), lookTurn).YawChange,
-                                            GravityOf(world, entity).Up);
+                                            UpOf(world, entity));
         pose.Position += stoodUp;
         return pose;
     }
@@ -446,7 +446,7 @@ void AdvanceLinkCrossing(World& world, CharacterMoverPool* movers, EntityId enti
                               .Shape = *shape,
                               .From = from,
                               .Centre = to,
-                              .Up = GravityOf(world, entity).Up,
+                              .Up = UpOf(world, entity),
                               .WishDir = wishDir };
     const SensedAperture sensed = SenseAperture(*links, crossing, sweep);
     if (crossing.Phase == CrossingPhase::Clear && sensed.Sight.Contact == ApertureContact::Apart)
@@ -497,7 +497,7 @@ bool CarryCharacterThroughLink(World& world, EntityId character, const ResolvedL
                          .Zone = ExitZone(*entered.Link, entered.Side),
                          .SweepFraction = tickFraction };
     arrival.AimRotation =
-        AimRotationThrough(arrival.Mapping.Rotation, entered.Frame->Normal, GravityOf(reader, character).Up);
+        AimRotationThrough(arrival.Mapping.Rotation, entered.Frame->Normal, UpOf(reader, character));
     arrival.PoseMapping =
         PoseMappingFor(reader, character, placed->Value.Position, arrival.Mapping, arrival.AimRotation);
     arrival.Centre = arrival.Mapping.TransformPoint(placed->Value.Position);

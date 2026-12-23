@@ -297,7 +297,7 @@ inline void ReconcileThroughWithAim(Traveller& traveller, const Transform3f& map
     const std::uint32_t serial = ++told.Value;
     told.LeanTurn = local.Value.Rotation.Conjugate() * mapping.Rotation * before;
     RecordRelocationTurn(*world.TryGet<RelocationTurns>(traveller.Pawn), serial,
-                         { .Rotation = mapping.Rotation, .AimRotation = lookTurn });
+                         { .Rotation = mapping.Rotation, .AimTurnInFrame = lookTurn });
     RequestTransformHistorySnapForSerial(world, traveller.Pawn);
 }
 

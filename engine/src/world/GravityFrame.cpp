@@ -142,6 +142,8 @@ Vec3d UpOf(const GravityFrame& frame)
     return FallsAsTheWorldDoes(frame) ? Vec3d::Up() : RotatedUp(frame.Rotation);
 }
 
+Vec3d UpOf(const World& world, EntityId entity) { return GravityOf(world, entity).Up; }
+
 Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame)
 {
     return FallsAsTheWorldDoes(frame) ? worldGravity : Gravity{ .Up = UpOf(frame), .Strength = worldGravity.Strength };
@@ -208,7 +210,7 @@ bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const
     return true;
 }
 
-bool TurnGravityAndBody(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause)
+bool SetGravityAndTurnBody(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause)
 {
     const GravityFrame before = GravityFrameOf(world, entity);
     if (!SetGravityFrame(world, entity, rotation, cause))

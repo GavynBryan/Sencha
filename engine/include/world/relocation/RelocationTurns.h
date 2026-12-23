@@ -60,7 +60,7 @@ RelocationTurns
     // What turned the aim, in the entity's own gravity frame, which commands, replay and the orbit camera read.
     SENCHA_FIELD("aim_rotations")
     SENCHA_OWNER_ONLY
-    RelocationTurnRotations AimRotations;
+    RelocationTurnRotations AimTurnsInFrame;
 
     // Every serial after this one is accounted for: listed, or a move that turned nothing.
     SENCHA_FIELD("floor")
@@ -82,7 +82,7 @@ struct RelocationTurnRecord
 {
     Quatf Rotation = Quatf::Identity();
     // What turned an aim: Rotation, or less of its tilt, in the entity's own gravity frame.
-    Quatf AimRotation = Quatf::Identity();
+    Quatf AimTurnInFrame = Quatf::Identity();
 };
 
 void RecordRelocationTurn(RelocationTurns& turns, std::uint32_t serial, const RelocationTurnRecord& turn);

@@ -9,6 +9,7 @@
 #include <pawn/PawnKit.h>
 #include <pawn/PawnVerbs.h>
 #include <pawn/PlayerStart.h>
+#include <time/SimClock.h>
 #include <world/ComponentRegistrar.h>
 #include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
@@ -68,6 +69,7 @@ namespace
 
         WorldComponentSchema Schema;
         RuntimeWorld Runtime;
+        FixedSimulationLoop Clock;
         LoggingProvider Logging;
         Logger* Log = nullptr;
         CapturedLog* Captured = nullptr;
@@ -121,14 +123,14 @@ TEST(PlayerStart, ReturnToStartPutsACharacterOnItsZonesStartAtRest)
     world.AddComponent<KinematicState>(walker, KinematicState{});
     world.TryGet<KinematicState>(walker)->Velocity = Vec3d(0.0f, -20.0f, 0.0f);
 
-    PawnOperations pawns(world);
-    EXPECT_EQ(pawns.ReturnToStart(walker), VerbAdmission::Accepted);
+    PawnOperations pawns(world, w.Clock);
+    EXPECT_EQ(pawns.ReturnToStart({}, walker), VerbAdmission::Accepted);
     EXPECT_EQ(world.TryGet<LocalTransform>(walker)->Value.Position, Vec3d(2.0f, 1.0f, 3.0f))
         << "the start in the character's own zone, not the lower id elsewhere";
     EXPECT_EQ(world.TryGet<KinematicState>(walker)->Velocity, Vec3d::Zero());
 
     const EntityId elsewhere = w.Place(0x42, Vec3d(0.0f, -40.0f, 0.0f), false, false);
-    EXPECT_EQ(pawns.ReturnToStart(elsewhere), VerbAdmission::Accepted);
+    EXPECT_EQ(pawns.ReturnToStart({}, elsewhere), VerbAdmission::Accepted);
     EXPECT_EQ(world.TryGet<LocalTransform>(elsewhere)->Value.Position, Vec3d(-9.0f, 1.0f, 0.0f))
         << "with no start in its own zone, wherever the level put one";
 }
@@ -137,8 +139,8 @@ TEST(PlayerStart, ReturnToStartIsRefusedWithNoStart)
 {
     StartWorld w;
     const EntityId walker = w.Place(0x41, Vec3d(0.0f, -40.0f, 0.0f), false, false);
-    PawnOperations pawns(w.Entities());
-    EXPECT_EQ(pawns.ReturnToStart(walker), VerbAdmission::Refused);
+    PawnOperations pawns(w.Entities(), w.Clock);
+    EXPECT_EQ(pawns.ReturnToStart({}, walker), VerbAdmission::Refused);
 }
 
 TEST(PlayerStart, AStartSaysWhichWayIsDownForWhoeverIsPutThere)
@@ -155,15 +157,21 @@ TEST(PlayerStart, AStartSaysWhichWayIsDownForWhoeverIsPutThere)
     ASSERT_TRUE(SetGravityFrame(world, start, ontoAWall, { "test" }));
     EXPECT_EQ(PlayerStartPlace(world, *w.Log).Frame.Rotation, ontoAWall);
 
-    PawnOperations pawns(world);
-    ASSERT_EQ(pawns.ReturnToStart(walker), VerbAdmission::Accepted);
+    PawnOperations pawns(world, w.Clock);
+    VerbInvocation asked;
+    asked.Tick = 40;
+    ASSERT_EQ(pawns.ReturnToStart(asked, walker), VerbAdmission::Accepted);
+    const GravityFrameChange* told = LastGravityFrameChange(world, walker);
+    ASSERT_NE(told, nullptr);
+    EXPECT_EQ(told->Tick, 40u);
+    EXPECT_EQ(told->Source, start);
     EXPECT_EQ(world.TryGet<GravityFrame>(walker)->Rotation, ontoAWall);
     EXPECT_LT((world.TryGet<LocalTransform>(walker)->Value.Rotation.RotateVector(Vec3d::Up())
                - GravityOf(world, start).Up).Magnitude(), 1.0e-5f) << "it stands there";
 
     // One that ends on a wall is put back on the floor the start stands on.
     ASSERT_TRUE(SetGravityFrame(world, start, Quatf::Identity(), { "test" }));
-    ASSERT_EQ(pawns.ReturnToStart(walker), VerbAdmission::Accepted);
+    ASSERT_EQ(pawns.ReturnToStart({}, walker), VerbAdmission::Accepted);
     EXPECT_TRUE(FallsAsTheWorldDoes(world, walker));
     EXPECT_LT((world.TryGet<LocalTransform>(walker)->Value.Rotation.RotateVector(Vec3d::Up()) - Vec3d::Up()).Magnitude(), 1.0e-5f);
 }

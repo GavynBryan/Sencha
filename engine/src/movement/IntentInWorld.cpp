@@ -13,10 +13,3 @@ MovementIntent IntentInWorld(const World& world, EntityId entity, const Movement
 {
     return IntentInWorld(intent, GravityFrameOf(world, entity));
 }
-
-MovementIntent IntentFromWorld(const World& world, EntityId entity, const MovementIntent& intentInWorld)
-{
-    MovementIntent turned = intentInWorld;
-    turned.WishDir = WorldToFrame(GravityFrameOf(world, entity), intentInWorld.WishDir);
-    return turned;
-}

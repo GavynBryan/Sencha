@@ -290,7 +290,7 @@ struct NavAgentSystem::State
     }
 
     void End(World& world, EntityId agent, NavAgentProgress& progress, NavAgentPhase phase,
-             NavAgentFailure failure, bool clearIntent = true)
+             NavAgentFailure failure)
     {
         AbortCrossing(world, agent, progress);
         progress.Phase = phase;
@@ -300,7 +300,8 @@ struct NavAgentSystem::State
         Slots.Release(progress.RouteSlot);
         progress.RouteSlot = kNavNoRouteSlot;
         Queue.Remove(agent);
-        if (clearIntent)
+        const bool inputWritesTheIntent = failure == NavAgentFailure::TakenOverByInput;
+        if (!inputWritesTheIntent)
             ZeroIntent(world, agent);
     }
 
@@ -474,8 +475,7 @@ struct NavAgentSystem::State
             return;
         if (const NavAgentFailure barred = WhyItMayNotWalk(world, agent); barred != NavAgentFailure::None)
         {
-            const bool inputWritesItsIntent = barred == NavAgentFailure::TakenOverByInput;
-            End(world, agent, *progress, NavAgentPhase::Failed, barred, !inputWritesItsIntent);
+            End(world, agent, *progress, NavAgentPhase::Failed, barred);
             return;
         }
         NavRouteSlot* slot = SlotOf(agent, *progress);
@@ -762,9 +762,9 @@ struct NavAgentSystem::State
     {
         if (MovementIntent* intent = world.TryGet<MovementIntent>(agent))
         {
-            intent->WishDir = NavPlanarDirection(position, toward) * magnitude;
+            const Vec3d wishInWorld = NavPlanarDirection(position, toward) * magnitude;
+            intent->WishDir = WorldToFrame(GravityFrameOf(world, agent), wishInWorld);
             intent->Jump = false;
-            *intent = IntentFromWorld(world, agent, *intent);
         }
     }
 
@@ -949,7 +949,10 @@ struct NavAgentSystem::State
                                  slot.CrossingMemory, CrossingAbility(world, agent, step.Traversal) };
         NavTraversalResult result = executor->Step(frame);
         if (MovementIntent* steered = world.TryGet<MovementIntent>(agent))
-            *steered = IntentFromWorld(world, agent, intentInWorld);
+        {
+            *steered = intentInWorld;
+            steered->WishDir = WorldToFrame(GravityFrameOf(world, agent), intentInWorld.WishDir);
+        }
         ++slot.CrossingTicks;
         slot.CrossingSeconds += seconds;
         progress.Remaining = RouteRemaining(slot.Route, slot.Step, 0, position);

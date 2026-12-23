@@ -37,7 +37,8 @@ BodyCrossing StandingThrough(const Quatf& mapping)
 {
     return { .BodyRotationBefore = Quatf::FromAxisAngle(Vec3d::Up(), kYawBefore),
              .MappingRotation = mapping,
-             .BodyTurn = Quatf::FromAxisAngle(Vec3d::Up(), kYawTurnedInCrossing) };
+             .BodyTurn = Quatf::FromAxisAngle(Vec3d::Up(), kYawTurnedInCrossing),
+             .Up = Vec3d::Up() };
 }
 
 TimedCrossing At(const Quatf& mapping, double time, std::uint32_t serial)

@@ -92,7 +92,7 @@ namespace LinkCrossingTest
         {
             World& world = Runtime.Entities();
             const EntityId walker = Character(FrameToWorld(Frame, centre), PersistentStoragePartition);
-            EXPECT_TRUE(TurnGravityAndBody(world, walker, Frame.Rotation, { "test" }));
+            EXPECT_TRUE(SetGravityAndTurnBody(world, walker, Frame.Rotation, { "test" }));
             world.AddComponent<LookOrientation>(walker, LookOrientation{ .Yaw = ToRadians(-90.0f) });
             world.TryGet<KinematicState>(walker)->Velocity = velocity;
             return walker;

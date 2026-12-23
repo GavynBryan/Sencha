@@ -72,7 +72,7 @@ At a world link (`docs/zone/links.md`, "Cameras"), the boom is a line of sight
 continued through the first aperture it enters, so just after the body crosses,
 the camera stands on the side it came from and looks through the aperture at
 it; as the body walks on the boom stops reaching back and the camera follows it
-over. After a link that tilts world up the boom eases upright rather than turning at once
+over. After a link that tilts the body the boom eases upright rather than turning at once
 (below, "On a boom"). When the body's `RelocationSerial` changes, the orbit's yaw and pitch turn as the
 body's own aim would (`FollowRelocations`), read from the body's
 `RelocationTurns` when it carries them and otherwise from the frame's
@@ -231,8 +231,7 @@ no ramp from the camera before it.
 
 ### Righting
 
-A character that crosses a link that tilts it, one that tilts world up for someone on the floor and one that tilts
-their own up for someone on a wall, comes out standing
+A character that crosses a link that tilts its own up comes out standing
 (`docs/zone/links.md`, "Crossing upright"), so the view its camera is placed in turns
 over at the plane. `ViewRighting` (`camera/CameraRightingState.h`) draws the view
 where the link carried it and eases it to the placed one. No content starts it. What is
@@ -271,7 +270,7 @@ camera logged once when a run of such frames starts and once when it ends
   Of several crossings in one frame, each starts from the rotation the one before left the rig at.
   A crossing told of does not say what that was: an upright link turned the rig as it turned the
   world, and a tilted one makes up the rest of the way to where the rig is found next.
-  A link that keeps world up starts nothing; one crossed while a view is still righting
+  A link that keeps the rig's own up starts nothing; one crossed while a view is still righting
   carries what is left across, whether it was recorded or told of.
 - **Where it ends up** is wherever the game's camera system places the camera, so nothing
   here knows of an aim or its limits. The difference is taken off the first place drawn

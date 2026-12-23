@@ -65,7 +65,7 @@ namespace
         if (world.IsAlive(application.Source.Instigator))
             if (const WorldTransform* instigator = world.TryGet<WorldTransform>(application.Source.Instigator))
                 reaction.InstigatorPosition = instigator->Value.Position;
-        reaction.Up = GravityOf(world, application.Target).Up;
+        reaction.Up = UpOf(world, application.Target);
         return reaction;
     }
 

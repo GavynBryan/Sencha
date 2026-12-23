@@ -191,7 +191,7 @@ bool IsDrawnBeforeTiltingCrossing(const World& world, EntityId entity, double al
         return serial != nullptr && !KeepsOwnUp(serial->LeanTurn);
     }
     return DrawnBeforeCrossing(*history, BlendFraction(alpha))
-        && !KeepsUp(history->CrossingRotation, GravityOf(world, entity).Up);
+        && !KeepsUp(history->CrossingRotation, UpOf(world, entity));
 }
 
 Transform3f ResolvePresentationPose(const WorldTransformHistory& history, double alpha)

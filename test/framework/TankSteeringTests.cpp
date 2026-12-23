@@ -75,7 +75,7 @@ TEST(TankSteering, OnAWallItTurnsAndWalksTheBodyAsOnTheFloor)
         tags.Grant(world.GetResource<MovementTags>().Controlled);
         world.AddComponent<GameplayTagContainer>(body, tags);
         world.AddComponent<InputActionSourceRef>(body, InputActionSourceRef{});
-        EXPECT_TRUE(TurnGravityAndBody(world, body, stands, { "test" }));
+        EXPECT_TRUE(SetGravityAndTurnBody(world, body, stands, { "test" }));
 
         EngineConfig config;
         RuntimeFrameLoop loop;

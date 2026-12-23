@@ -787,7 +787,7 @@ TEST(MirroredRighting, TheTurnToldOfIsNeverOlderThanItsSerial)
     const auto told = [&] { return *std::as_const(traveller.Entities()).TryGet<RelocationSerial>(traveller.Pawn); };
     traveller.TickThrough(traveller.Door().AToB, 0.5f);
     EXPECT_EQ(told().Value, 1u);
-    EXPECT_FALSE(KeepsWorldUp(told().LeanTurn));
+    EXPECT_FALSE(KeepsOwnUp(told().LeanTurn));
 
     RequestTransformHistorySnap(traveller.Entities(), traveller.Pawn);
     EXPECT_EQ(told().Value, 2u);
@@ -795,12 +795,12 @@ TEST(MirroredRighting, TheTurnToldOfIsNeverOlderThanItsSerial)
 
     traveller.Tick();
     traveller.TickThrough(ASecondLink(), 0.5f);
-    ASSERT_FALSE(KeepsWorldUp(told().LeanTurn));
+    ASSERT_FALSE(KeepsOwnUp(told().LeanTurn));
     traveller.TickThrough(At(Vec3d(5.0f, 0.0f, 0.0f), 40.0f), 0.5f);
     EXPECT_EQ(told().LeanTurn, Quatf::Identity()) << "an upright link";
 
     traveller.TickThrough(ASecondLink(), 0.5f);
-    ASSERT_FALSE(KeepsWorldUp(told().LeanTurn));
+    ASSERT_FALSE(KeepsOwnUp(told().LeanTurn));
     ASSERT_EQ(RelocateEntity(traveller.Entities(), traveller.Pawn, { .Mapping = ASecondLink() }).Outcome,
               RelocationOutcome::Relocated);
     EXPECT_EQ(told().LeanTurn, Quatf::Identity()) << "a body carried whole";

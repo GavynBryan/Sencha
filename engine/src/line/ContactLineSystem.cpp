@@ -447,7 +447,7 @@ bool ContactLineSystem::StrikeAlong(EntityId line, ContactLineState& state, cons
     if (!Entities->IsRegistered<CharacterMoverLink>())
         return true;
 
-    const Vec3d up = GravityOf(*Entities, state.Instigator).Up;
+    const Vec3d up = UpOf(*Entities, state.Instigator);
     const std::array<EntityId, 1> ignored{ state.Instigator };
     const PhysicsQueryFilter touching{ .IncludeTriggers = false, .IgnoreEntities = ignored, .IncludeCharacters = true };
     PhysicsQueries(*Host.Physics)
@@ -523,7 +523,7 @@ void ContactLineSystem::Remove(EntityId line, std::uint64_t tick)
 Vec3d ContactLineRoot(const World& world, const ContactLineState& state)
 {
     const Aim aim = AimOf(world, state.Instigator);
-    const Vec3d level = aim.Direction.Cross(GravityOf(world, state.Instigator).Up);
+    const Vec3d level = aim.Direction.Cross(UpOf(world, state.Instigator));
     if (state.Offset == Vec3d::Zero() || level.SqrMagnitude() < 1.0e-6f)
         return aim.Origin;
     const Vec3d right = level.Normalized();

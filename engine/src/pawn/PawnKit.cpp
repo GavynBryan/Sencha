@@ -168,7 +168,7 @@ PawnKit& AddPawnKit(Engine& engine)
     World& world = engine.World().Entities();
     world.SetResource(PawnKitAdded{});
     PawnKit& kit = engine.Services().Add<PawnKit>(engine, engine.Logging().GetLogger<PawnKit>());
-    engine.Services().Add<PawnOperations>(world);
+    engine.Services().Add<PawnOperations>(world, engine.Runtime().GetSimulationClock());
     engine.Participants().ProvideBody = [&kit](World&, EntityId participant) {
         kit.RequestBody(participant);
         return EntityId{};

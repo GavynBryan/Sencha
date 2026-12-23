@@ -15,6 +15,7 @@
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileState.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/relocation/Relocation.h>
@@ -508,6 +509,24 @@ TEST(Relocation, APlacementMovesTheGroupByOneOffsetAndRefusesAChild)
     EXPECT_TRUE(Near(fx.Read<WorldTransform>(child).Value.Position, Vec3d(5.0f, 1.0f, 2.0f)));
     EXPECT_TRUE(Near(fx.Read<LocalTransform>(child).Value.Position, Vec3d(0.0f, 1.0f, 0.0f)));
     EXPECT_EQ(PlaceEntity(world, child, Vec3d::Zero()), PlacementOutcome::Parented);
+}
+
+TEST(Relocation, APlacementLeavesWhichWayIsDownAndHowTheBodyStands)
+{
+    RelocationWorld fx;
+    World& world = fx.Entities();
+    const EntityId walker = fx.Spawn(Vec3d(1.0f, 0.0f, 0.0f));
+    world.AddComponent<GravityFrame>(walker, GravityFrame{});
+    ASSERT_TRUE(SetGravityAndTurnBody(world, walker, Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f)), { "test" }));
+    const Quatf frame = fx.Read<GravityFrame>(walker).Rotation;
+    const Quatf stands = fx.Read<LocalTransform>(walker).Value.Rotation;
+    ASSERT_NE(frame, Quatf::Identity());
+
+    ASSERT_EQ(PlaceEntity(world, walker, Vec3d(5.0f, 0.0f, 2.0f)), PlacementOutcome::Placed);
+
+    EXPECT_EQ(fx.Read<LocalTransform>(walker).Value.Position, Vec3d(5.0f, 0.0f, 2.0f));
+    EXPECT_EQ(fx.Read<GravityFrame>(walker).Rotation, frame);
+    EXPECT_EQ(fx.Read<LocalTransform>(walker).Value.Rotation, stands);
 }
 
 TEST(Relocation, WhatIsDrawnBetweenTicksIsRelocatedInPlaceWithoutAStructuralChange)

@@ -3251,7 +3251,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** what a character on a wall shoots, drops, throws, carries or gives off falls to the World's
   floor, and a seat it leaves puts it out upright. What it carries is held upright to
   the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
-  own up and down. Rigid bodies have no gravity of their own.
+  own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
+  with a turned frame looks round otherwise than the seat does. Rigid bodies have no gravity of their own.
 - **Where:** `ProjectileSystem.cpp`, `ParticleSystem.cpp`, `carry/BodyCarrySystem.cpp`,
   `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
   `Vec3d::Up()`.
@@ -3263,7 +3264,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** when a character's gravity turns with no crossing, its view and body turn at once, within a tick. After a
   link both ease over `camera.righting.seconds`.
-- **Where:** `TurnGravityAndBody` (`engine/src/world/GravityFrame.cpp`); `PoseLean`, `PresentationLeans` and
+- **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`); `PoseLean`, `PresentationLeans` and
   `ViewRighting` ease what a crossing leaves and would ease this.
 - **Trigger:** the first volume, ability or platform that turns a character's gravity in play. Today only the
   console does, and a return to a start.

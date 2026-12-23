@@ -6,7 +6,9 @@
 #include <world/GravityFrameChanges.h>
 #include <world/WorldGravity.h>
 
+#include <cstddef>
 #include <optional>
+#include <span>
 #include <type_traits>
 
 class World;
@@ -66,6 +68,7 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 
 // The entity's up: exactly the world's where it falls as the world does.
 [[nodiscard]] Vec3d UpOf(const GravityFrame& frame);
+[[nodiscard]] Vec3d UpOf(const World& world, EntityId entity);
 
 // The turn itself, at length one whatever the frame holds, and the identity for zero. Nothing outside
 // GravityFrame.cpp reads `Rotation` to turn by, since a hostile authority may have sent one of any length.
@@ -73,6 +76,11 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 
 // One that turns nothing for an entity without a frame.
 [[nodiscard]] GravityFrame GravityFrameOf(const World& world, EntityId entity);
+// The same in a loop over a chunk, whose `frames` are empty when its entities carry none.
+[[nodiscard]] constexpr GravityFrame GravityFrameAt(std::span<const GravityFrame> frames, std::size_t row)
+{
+    return frames.empty() ? GravityFrame{} : frames[row];
+}
 
 // A look, a wish and a facing are measured in the entity's own axes, where its up is +Y. These take a direction or a
 // rotation out of those axes and back. A frame that turns nothing gives back the same bits.
@@ -89,13 +97,12 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 [[nodiscard]] float StandingYaw(const GravityFrame& frame, const Quatf& rotation);
 
 // Turns it and, where that changes what is stored, keeps `cause` for LastGravityFrameChange. False, changing
-// nothing, when the entity carries no frame or `rotation` is none. The body is left as it lies, for a caller that
-// turns it itself.
+// nothing, when the entity carries no frame or `rotation` is none. The body is left as it lies: its caller turns it.
 bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause);
 
 // SetGravityFrame, and the body turned with it: it stands along the new up and faces as it did in its own axes. A
 // child stays as its parent places it.
-bool TurnGravityAndBody(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause);
+bool SetGravityAndTurnBody(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause);
 
 #if !defined(SENCHA_CODEGEN)
 #  include <world/GravityFrame.sencha.h>

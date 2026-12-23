@@ -28,7 +28,7 @@ Quatf RigRotationAfterTilted(const World& world, EntityId rig, std::uint32_t ser
                              const Quatf& drawnRotation)
 {
     const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
-    const Vec3d up = GravityOf(world, rig).Up;
+    const Vec3d up = UpOf(world, rig);
     Quatf turnedSince = Quatf::Identity();
     for (std::uint32_t later = serial + 1; !SerialBefore(drawnSerial, later); ++later)
     {
@@ -52,7 +52,7 @@ std::optional<TimedCrossing> ToldCrossing(const World& world, EntityId rig, std:
     const std::optional<Quatf> linkRotation = LinkRotationToldOf(world, rig, serial);
     if (!linkRotation)
         return std::nullopt;
-    const Vec3d up = GravityOf(world, rig).Up;
+    const Vec3d up = UpOf(world, rig);
     const Quatf rigTurn = KeepsUp(*linkRotation, up)
         ? *linkRotation
         : rigRotationAfterTilted * rigRotationBefore.Conjugate();

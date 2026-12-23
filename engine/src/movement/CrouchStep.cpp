@@ -77,7 +77,7 @@ bool HasRoomToRise(const World& world, CharacterMoverPool* movers, EntityId enti
     const float untested = ApertureTolerance::CapsuleRoom;
     const float rise = held == Held::Feet ? taller + 2.0f * skin + untested : 0.5f * taller + skin + untested;
     risen.Height += held == Held::Feet ? rise : 2.0f * rise;
-    const Vec3d up = GravityOf(world, entity).Up;
+    const Vec3d up = UpOf(world, entity);
     const Vec3d middle = held == Held::Feet ? centre + up * (0.5f * rise) : centre;
     return CharacterHasRoomAt(movers->Physics(), entity, risen, up, middle,
                               movers->StaticCollisionOf(world, entity, up * rise));
@@ -122,7 +122,7 @@ void StepCrouch(World& world, CharacterMoverPool* movers, EntityId entity, bool 
         return;
     Fit(world, movers, entity);
     if (held == Held::Feet)
-        PlaceCharacterCentre(world, movers, entity, centre + GravityOf(reader, entity).Up * (0.5f * (before - next)),
+        PlaceCharacterCentre(world, movers, entity, centre + UpOf(reader, entity) * (0.5f * (before - next)),
                              CharacterPlacement::Continuous);
 }
 

@@ -252,8 +252,8 @@ follows from two values the frame gives:
   crouching, immersion, a launch's rise, room at a link's exit, and how far a dock holds it off.
 - **Its wish.** `MovementIntent::WishDir` is measured in the frame. The callers of a mode's
   step rotate it into world space once (`IntentInWorld`), so a mode is handed the wish as it points
-  in the world and forward on a wall is along the wall. Navigation, which steers in the World, writes its
-  wish through the way back (`IntentFromWorld`), and so does the follower for a traversal's executor.
+  in the world and forward on a wall is along the wall. Navigation steers in the World and takes each
+  wish into the frame where it makes it (`WorldToFrame`), and so does the follower with what a traversal's executor wrote.
 
 Its look follows. `LookOrientation`'s yaw and pitch are measured in the frame, and so is an orbit camera's aim
 for the body it follows. Steering turns the wish by the yaw of either, so it needs no conversion; `AimOf` says where a
@@ -280,7 +280,7 @@ A body's rotation is its frame followed by a yaw (`StandingRotation`). One syste
 | steered by an orbit camera, or by tank controls | that steering, every tick |
 | driven by nothing, as an agent or one that only stands | whoever placed it: its spawn, its scene, a link's mapping, a root motion's turn |
 
-The last is not turned every tick by anything, so what changes its frame turns it: `TurnGravityAndBody` keeps the way
+The last is not turned every tick by anything, so what changes its frame turns it: `SetGravityAndTurnBody` keeps the way
 it faces in its own axes. A scene that authors a frame on such a body authors its rotation to match.
 
 A new body starts in the frame of the arrival point it is put at, standing along it

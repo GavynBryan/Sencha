@@ -67,7 +67,7 @@ namespace
     std::vector<FrameRelocation> RecordsBeforeMoving(const World& world, std::span<const EntityId> group,
                                            const RelocationFrame& frame)
     {
-        const Vec3d up = GravityOf(world, group.front()).Up;
+        const Vec3d up = UpOf(world, group.front());
         std::vector<FrameRelocation> records;
         records.reserve(group.size());
         for (const EntityId member : group)
@@ -75,7 +75,7 @@ namespace
                                                .Root = group.front(),
                                                .Mapping = frame.Mapping,
                                                .PoseMapping = frame.PoseMapping,
-                                               .AimRotation = TurnInFrame(GravityFrameOf(world, member), frame.AimRotation),
+                                               .AimTurnInFrame = TurnInFrame(GravityFrameOf(world, member), frame.AimRotation),
                                                .Before = ComposeWorldTransform(world, member),
                                                .Up = up,
                                                .TickFraction = frame.TickFraction });
@@ -152,7 +152,7 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
         if (RelocationTurns* turns = world.IsRegistered<RelocationTurns>() ? world.TryGet<RelocationTurns>(moved.Entity)
                                                                            : nullptr)
             RecordRelocationTurn(*turns, moved.Serial,
-                                 { .Rotation = moved.Mapping.Rotation, .AimRotation = moved.AimRotation });
+                                 { .Rotation = moved.Mapping.Rotation, .AimTurnInFrame = moved.AimTurnInFrame });
         record.Record(moved);
     }
     return RelocationResult{ .Serial = records.front().Serial, .Group = std::move(group) };

@@ -3,10 +3,11 @@
 #include <ecs/World.h>
 #include <movement/components/CharacterFacts.h>
 #include <pawn/PlayerStart.h>
+#include <time/SimClock.h>
 #include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
 
-VerbAdmission PawnOperations::ReturnToStart(EntityId target)
+VerbAdmission PawnOperations::ReturnToStart(const VerbInvocation& invocation, EntityId target)
 {
     World& world = *Entities;
     if (!world.IsAlive(target))
@@ -17,9 +18,11 @@ VerbAdmission PawnOperations::ReturnToStart(EntityId target)
         start = FindPlayerStarts(world).First;
     if (!start || PlaceEntity(world, target, start->Place.Position) != PlacementOutcome::Placed)
         return VerbAdmission::Refused;
-    // As a new body would stand there. One with no frame of its own falls the World's way already.
-    (void)TurnGravityAndBody(world, target, UnitRotationOf(start->Frame),
-                             { .Name = "pawn.return_to_start", .Source = start->Entity });
+    // Turns nothing for a body with no frame: docs/gameplay/pawn-kit.md, "Where".
+    (void)SetGravityAndTurnBody(world, target, UnitRotationOf(start->Frame),
+                                { .Name = "pawn.return_to_start",
+                                  .Source = start->Entity,
+                                  .Tick = Clock->TimeOfTick(invocation.Tick).TickIndex });
     if (KinematicState* motion = world.IsRegistered<KinematicState>() ? world.TryGet<KinematicState>(target) : nullptr)
         motion->Velocity = Vec3d::Zero();
     return VerbAdmission::Accepted;

@@ -100,7 +100,8 @@ A character stands, falls, walks, looks, aims and is drawn by it, on a wall as o
 still the World's (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
-  or a room. `GravityOf(world, entity)` for anything that falls or stands. `GravityIn(theWorlds, frame)`
+  or a room. `GravityOf(world, entity)` for anything that falls or stands, and `UpOf(world, entity)` where only
+  the up is wanted. `GravityIn(theWorlds, frame)`
   answers the same in a loop that already holds the world's gravity and reads the column. An entity with
   no frame, or whose frame keeps world up, is answered with `WorldGravityOf(world)` bit for bit.
 - **Is it the world's.** `FallsAsTheWorldDoes` is the one answer. It asks only about up, since someone
@@ -115,8 +116,8 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
   a turn of the world, as a link's is, turns what is measured there. `StandingRotation` is the rotation of a body
   that stands along its up and faces a yaw, and `StandingYaw` reads that yaw back. A frame that is the identity gives
   back the same bits from each. One turned only about up is applied like any other.
-- **The body goes with it.** `SetGravityFrame` leaves the body as it lies, for a caller that turns it itself, as a
-  link's mapping does. Everyone else calls `TurnGravityAndBody`, which turns it too
+- **The body goes with it.** `SetGravityFrame` leaves the body as it lies, and its caller must turn the body itself.
+  Call `SetGravityAndTurnBody`, which turns it too, unless something else already does
   (`docs/gameplay/movement.md`, "Which way a body is turned").
 - **Who turned it.** The cause names what did it, the entity behind it and the tick. The last one is kept
   with the up before for each living entity ever turned (`LastGravityFrameChange`). It is for looking at:

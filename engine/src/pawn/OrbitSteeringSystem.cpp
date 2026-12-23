@@ -88,7 +88,7 @@ void OrbitSteeringSystem::FixedLogic(FixedLogicContext& ctx)
             // The body faces where it runs. Its current yaw is read back from
             // its own rotation, so a body left alone keeps facing where it
             // stopped.
-            const GravityFrame frame = frames.empty() ? GravityFrame{} : frames[index];
+            const GravityFrame frame = GravityFrameAt(frames, index);
             Quatf& body = transforms[index].Value.Rotation;
             body = StandingRotation(frame, FacingYawFor(intents[index].WishDir, StandingYaw(frame, body)));
         }

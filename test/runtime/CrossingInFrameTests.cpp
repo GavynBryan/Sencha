@@ -185,7 +185,7 @@ TEST(CrossingInFrame, TheTurnKeptForCommandsIsInTheFrameTheLookIsMeasuredIn)
         traveller.TickUntilCrossed();
         const RelocationTurns turns = *std::as_const(world).TryGet<RelocationTurns>(traveller.Pawn);
         ASSERT_EQ(turns.Count, 1u);
-        const AimAngles carried = TurnAim(before, turns.AimRotations.Values[0]).Aim;
+        const AimAngles carried = TurnAim(before, turns.AimTurnsInFrame.Values[0]).Aim;
         EXPECT_NEAR(YawBetween(carried.Yaw, traveller.Look().Yaw), 0.0f, 1.0e-5f);
         EXPECT_NEAR(carried.Pitch, traveller.Look().Pitch, 1.0e-5f);
         EXPECT_LT(AngleBetween(turns.Rotations.Values[0], traveller.Door().AToB.Rotation), 1.0e-6f)

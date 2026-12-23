@@ -13,7 +13,8 @@ struct PoseLean
 {
     // World metres from the upright position.
     Vec3d Offset = Vec3d::Zero();
-    // From the upright rotation, in the pose's own space.
+    // In the pose's own axes: the leaned rotation is upright * Turn. So it is the same turn whether the upright
+    // rotation is given in the world or in a gravity frame.
     Quatf Turn = Quatf::Identity();
 
     [[nodiscard]] bool IsSettled() const { return Offset == Vec3d::Zero() && Turn == Quatf::Identity(); }
@@ -29,7 +30,8 @@ struct BodyCrossing
     // What turned the body's rotation in crossing: the mapping's, unless the body was kept standing.
     Quatf BodyTurn = Quatf::Identity();
     // Which way the body stands in the space it left. A mapping that keeps it leans nothing drawn on the body.
-    Vec3d Up = Vec3d::Up();
+    // No default, as FrameRelocation::Up.
+    Vec3d Up;
     // How far standing up moved the body compared with the mapping alone.
     Vec3d BodyShift = Vec3d::Zero();
 };

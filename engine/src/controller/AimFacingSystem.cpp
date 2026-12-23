@@ -24,7 +24,7 @@ void AimFacingSystem::FixedLogic(FixedLogicContext& ctx)
             // circle would face a hair away from the view it shares an aim with
             // wherever the two conventions disagreed.
             transforms[index].Value.Rotation = StandingRotation(
-                frames.empty() ? GravityFrame{} : frames[index], orientations[index].Yaw);
+                GravityFrameAt(frames, index), orientations[index].Yaw);
         }
     });
 }

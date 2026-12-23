@@ -6,6 +6,7 @@
 #include <math/geometry/3d/AimAngles.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <spatial/arm/SpringArm.h>
+#include <world/GravityFrame.h>
 
 #include <cstdint>
 
@@ -49,9 +50,9 @@ void FollowRelocations(OrbitCameraState& orbit, const World& world, EntityId bod
 // relocation behind while the body is still drawn from before its latest jump.
 [[nodiscard]] AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial);
 
-// The boom `aim` points from `pivot`: placed at the pivot, looking along the aim. Its rotation is in the body's
-// gravity frame, as LeanedBoom's is.
-[[nodiscard]] Transform3f OrbitBoom(const Vec3d& pivot, const AimAngles& aim);
+// The boom `aim` points from `pivot`, in the world: placed at the pivot, looking along the aim, which is measured in
+// the body's gravity `frame`.
+[[nodiscard]] Transform3f OrbitBoom(const GravityFrame& frame, const Vec3d& pivot, const AimAngles& aim);
 
 // What a lean at a crossing does to the orbit's angles: the boom it carried, pitched within the
 // limits, less the upright aim, the yaw the shorter way round.
@@ -63,9 +64,9 @@ struct BoomLean
 
 [[nodiscard]] BoomLean BoomLeanOf(const AimAngles& upright, const Quatf& turnAtCrossing, const PitchLimits& limits);
 
-// The boom from `pivot` at the `upright` aim with `left` of `lean` still on it, pitched within `limits`.
-[[nodiscard]] Transform3f LeanedBoom(const Vec3d& pivot, const AimAngles& upright, const BoomLean& lean, float left,
-                                     const PitchLimits& limits);
+// OrbitBoom at the `upright` aim with `left` of `lean` still on it, pitched within `limits`.
+[[nodiscard]] Transform3f LeanedBoom(const GravityFrame& frame, const Vec3d& pivot, const AimAngles& upright,
+                                     const BoomLean& lean, float left, const PitchLimits& limits);
 
 // The orbit's righting: its view, the lean being eased read once in the orbit's angles (so a boom near
 // straight up or down never swaps yaw and roll between frames), and the turn it last drew. A read is
@@ -85,7 +86,7 @@ struct OrbitRighting
 [[nodiscard]] SpringArmReach BoomReach(const Transform3f& boom, float distance, const Vec3d& sightStart);
 
 // How the orbit reaches back to `camera` from the upright pivot over `body` as it is drawn `now`. After a crossing that
-// tilts world up, `righting` eases the boom from where the link carried it to upright.
+// tilts the body, `righting` eases the boom from where the link carried it to upright.
 [[nodiscard]] SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, OrbitRighting& righting,
                                         EntityId body, EntityId camera, const CameraEffectClock& now);
 

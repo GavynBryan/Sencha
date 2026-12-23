@@ -50,7 +50,7 @@ namespace
             for (const FrameRelocation& relocation : frame->All())
                 if (relocation.Entity == body && SerialBefore(from, relocation.Serial)
                     && !SerialBefore(to, relocation.Serial))
-                    turn = relocation.AimRotation * turn;
+                    turn = relocation.AimTurnInFrame * turn;
         return turn;
     }
 
@@ -92,9 +92,10 @@ AimAngles DrawnOrbitAim(const OrbitCameraState& orbit, std::uint32_t drawnSerial
     return { orbit.Yaw - orbit.LastTurn.Yaw, orbit.Pitch - orbit.LastTurn.Pitch };
 }
 
-Transform3f OrbitBoom(const Vec3d& pivot, const AimAngles& aim)
+Transform3f OrbitBoom(const GravityFrame& frame, const Vec3d& pivot, const AimAngles& aim)
 {
-    return Transform3f{ pivot, Quatf::FromPitchYawRoll(aim.Pitch, aim.Yaw, 0.0f), Vec3d::One() };
+    const Quatf rotationInFrame = Quatf::FromPitchYawRoll(aim.Pitch, aim.Yaw, 0.0f);
+    return Transform3f{ pivot, FrameToWorld(frame, rotationInFrame), Vec3d::One() };
 }
 
 BoomLean BoomLeanOf(const AimAngles& upright, const Quatf& turnAtCrossing, const PitchLimits& limits)
@@ -106,12 +107,12 @@ BoomLean BoomLeanOf(const AimAngles& upright, const Quatf& turnAtCrossing, const
     return { .Aim = { .Yaw = yaw, .Pitch = pitch - upright.Pitch }, .Roll = pitchYawRoll.Z };
 }
 
-Transform3f LeanedBoom(const Vec3d& pivot, const AimAngles& upright, const BoomLean& lean, float left,
-                       const PitchLimits& limits)
+Transform3f LeanedBoom(const GravityFrame& frame, const Vec3d& pivot, const AimAngles& upright, const BoomLean& lean,
+                       float left, const PitchLimits& limits)
 {
     const float pitch = std::clamp(upright.Pitch + lean.Aim.Pitch * left, limits.Min, limits.Max);
-    const Quatf rotation = Quatf::FromPitchYawRoll(pitch, upright.Yaw + lean.Aim.Yaw * left, lean.Roll * left);
-    return Transform3f{ pivot, rotation, Vec3d::One() };
+    const Quatf rotationInFrame = Quatf::FromPitchYawRoll(pitch, upright.Yaw + lean.Aim.Yaw * left, lean.Roll * left);
+    return Transform3f{ pivot, FrameToWorld(frame, rotationInFrame), Vec3d::One() };
 }
 
 SpringArmReach BoomReach(const Transform3f& boom, float distance, const Vec3d& sightStart)
@@ -137,12 +138,9 @@ SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, Orb
     // that followed the tick pose would step while the body it follows glides.
     const PresentationSample drawn = PlacedSampleOf(world, body, now.Alpha);
     const GravityFrame frame = GravityFrameOf(world, body);
-    const auto inWorld = [&](const Transform3f& boom) {
-        return Transform3f{ boom.Position, FrameToWorld(frame, boom.Rotation), Vec3d::One() };
-    };
     const Vec3d uprightPivot = drawn.Pose.Position + FrameToWorld(frame, Vec3d{ 0.0f, orbit.PivotHeight, 0.0f });
     const AimAngles aim = DrawnOrbitAim(orbit, drawn.Serial);
-    const Transform3f upright = inWorld(OrbitBoom(uprightPivot, aim));
+    const Transform3f upright = OrbitBoom(frame, uprightPivot, aim);
     righting.View.Update(world,
                          { .Camera = camera,
                            .Rig = body,
@@ -163,7 +161,8 @@ SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, Orb
         righting.Read = BoomLeanOf(aim, easing.AtCrossing.Turn, limits);
         righting.TurnRead = easing.AtCrossing.Turn;
     }
-    const Transform3f boom = inWorld(LeanedBoom(uprightPivot + lean.Offset, aim, righting.Read, easing.Left, limits));
+    const Transform3f boom =
+        LeanedBoom(frame, uprightPivot + lean.Offset, aim, righting.Read, easing.Left, limits);
     righting.TurnDrawn = upright.Rotation.Conjugate() * boom.Rotation;
     return BoomReach(boom, orbit.Distance, uprightPivot);
 }
