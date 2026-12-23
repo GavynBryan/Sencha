@@ -563,7 +563,8 @@ Nothing else changes until a designer sets `Blocks`.
 
 ## 8. Stage 4: bodies and characters in multiplayer
 
-Status: design, 2026-12-22. Nothing here is built. It waits for the owner's agreement on "What the owner decides".
+Status: design, 2026-12-22. The owner agreed to all four recommendations under "What the owner decides" on 2026-12-23,
+and 4a is being built.
 
 Goal: every player sees the same crates in the same places, a player's own push answers at once, and what characters and
 bodies do to each other follows from their mass.
@@ -674,9 +675,10 @@ Each pair of a character and a body exchanges once a tick, however many faces to
 
 `CharacterController` gains `mass` (70 kg) and `push_strength` (100 N), the values the mover uses now and nobody can author.
 
-It is built in the contact listener on the character. The one for a body that sticks out of a portal
-(`LinkImageContacts`, #363) already works out a push from masses and passes it through the link. The two become one, so a
-blow through a portal is the same blow.
+It is settled just before the character moves. The backend fixes the speed and the overlap of what a character touches
+before it calls a contact listener, so there a blow would come a tick late. The push on a body that sticks out of a portal
+(`LinkImageContacts`, #363) already reaches the body through the link. Both use that one path, so a blow through a portal
+is the same blow.
 
 A game that wants damage reads the blow as an event: who, by what, and the impulse. The engine decides no damage.
 
