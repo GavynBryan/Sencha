@@ -170,7 +170,7 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(verbs[68].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
     EXPECT_EQ(verbs[69].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
-    ASSERT_EQ(queries.size(), 46u);
+    ASSERT_EQ(queries.size(), 62u);
     EXPECT_EQ(queries[3].Name, AuthoredApiDefinition<JointOperations>::Name_Position);
     EXPECT_EQ(queries[4].Name, AuthoredApiDefinition<CarryOperations>::Name_Carrying);
     EXPECT_EQ(queries[5].Name, AuthoredApiDefinition<CarryOperations>::Name_Body);

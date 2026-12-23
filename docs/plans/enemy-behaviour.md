@@ -207,6 +207,15 @@ for the order just given.
 
 **Changes the interface between the engine and a game.** Loss Function moves in the same change.
 
+*As built, where it differs:*
+
+- Slots are filled by queries too, so there is one list and no separate declaration of slots.
+- `perception.seconds_tracked` already answers `seconds_tracked`, so `decision.*` does not repeat it.
+- `state_seconds` and `seconds_since_left` wait for step 4, there being no states yet, and so does
+  removing the Threader's own leap timer.
+- A rule that asks what nothing declares stops its whole table from binding, where before only its
+  option was ruled out. The error names the option. In exchange a table never runs half understood.
+
 ### Step 4: states and tactics
 
 **4.1 Settings on a place.** A place evaluation declares settings, and a rule's numbers may name

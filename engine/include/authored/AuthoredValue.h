@@ -88,6 +88,8 @@ public:
 
     [[nodiscard]] std::span<const AuthoredValue> Children() const { return Children_; }
 
+    friend bool operator==(const AuthoredValue&, const AuthoredValue&) = default;
+
 private:
     using Scalar = std::variant<std::monostate,
                                 bool,

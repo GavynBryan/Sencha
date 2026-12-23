@@ -16,10 +16,11 @@ namespace
         return static_cast<std::uint8_t>(found - names.begin());
     }
 
-    bool CompileNames(const JsonValue& data, std::string_view key, std::vector<std::string>& out,
-                      std::size_t limit, std::vector<std::string>& errors)
+    constexpr std::size_t kMaxEntities = 255;
+
+    bool CompileEntities(const JsonValue& data, std::vector<std::string>& out, std::vector<std::string>& errors)
     {
-        const JsonValue* names = data.Find(key);
+        const JsonValue* names = data.Find("entities");
         if (names == nullptr)
             return true;
         bool ok = true;
@@ -27,46 +28,24 @@ namespace
         {
             if (IndexOf(out, name.AsString()))
             {
-                errors.push_back(std::format("{} '{}' is declared twice", key, name.AsString()));
+                errors.push_back(std::format("entity '{}' is declared twice", name.AsString()));
                 ok = false;
                 continue;
             }
             out.push_back(name.AsString());
         }
-        if (out.size() > limit)
+        if (out.size() > kMaxEntities)
         {
-            errors.push_back(std::format("a table declares at most {} {}", limit, key));
+            errors.push_back(std::format("a table declares at most {} entities", kMaxEntities));
             ok = false;
         }
         return ok;
     }
 
-    bool CompileSource(const JsonValue& step, const SelectionTableDesc& table, SelectionConsiderationDesc& out,
+    bool CompileQuestion(const JsonValue& step, const SelectionTableDesc& table, SelectionConsiderationDesc& out,
                        std::string_view subject, std::vector<std::string>& errors)
     {
-        const JsonValue* input = step.Find("input");
-        const JsonValue* query = step.Find("query");
-        if ((input == nullptr) == (query == nullptr))
-        {
-            errors.push_back(std::format("{}: exactly one of 'input' and 'query'", subject));
-            return false;
-        }
-        if (input != nullptr)
-        {
-            const std::optional<std::uint8_t> index = IndexOf(table.Inputs, input->AsString());
-            if (!index)
-            {
-                errors.push_back(std::format("{}: '{}' is not an input this table declares", subject,
-                                             input->AsString()));
-                return false;
-            }
-            out.Source = SelectionSource::Input;
-            out.Input = *index;
-            return true;
-        }
-
-        out.Source = SelectionSource::Query;
-        out.Query = query->AsString();
+        out.Query = step.Find("query")->AsString();
         const JsonValue* constants = step.Find("arguments");
         out.Constants = constants != nullptr ? *constants : JsonValue(JsonValue::Object{});
         bool ok = true;
@@ -99,11 +78,9 @@ namespace
                               SelectionConsiderationDesc& out, std::string_view subject,
                               std::vector<std::string>& errors)
     {
-        if (!CompileSource(step, table, out, subject, errors))
-            return false;
-        return CompileConsiderationRule(step,
-                                        out.Source == SelectionSource::Input ? "scoring an input needs a curve" : "",
-                                        out.Rule, subject, errors);
+        // Whether a score needs a curve depends on what the query answers, known once it is bound.
+        return CompileQuestion(step, table, out, subject, errors)
+            && CompileConsiderationRule(step, "", out.Rule, subject, errors);
     }
 
     bool CompileOptions(const JsonValue& data, SelectionTableDesc& out, std::vector<std::string>& errors)
@@ -198,8 +175,7 @@ bool CompileSelectionTableDesc(const JsonValue& data, SelectionTableDesc& out, s
     if (const JsonValue* interrupt = data.Find("interrupt"))
         out.Interrupt = ReadTagQueryNames(*interrupt);
 
-    bool ok = CompileNames(data, "entities", out.Entities, 255, errors);
-    ok = CompileNames(data, "inputs", out.Inputs, 255, errors) && ok;
+    bool ok = CompileEntities(data, out.Entities, errors);
     CompileSelection(data, out);
     ok = CompileOptions(data, out, errors) && ok;
     return ok;
@@ -208,10 +184,8 @@ bool CompileSelectionTableDesc(const JsonValue& data, SelectionTableDesc& out, s
 DataSchema MakeSelectionTableSchema()
 {
     DataFieldSchema consideration = MakeDataField(DataFieldKind::Record, "consideration", "Consideration");
-    consideration.Children.push_back(Optional(DataFieldKind::String, "input", "Input",
-                                              "A number the caller supplies, named in the table's inputs."));
-    consideration.Children.push_back(Optional(DataFieldKind::String, "query", "Query",
-                                              "An authored query with a numeric answer."));
+    consideration.Children.push_back(MakeDataField(DataFieldKind::String, "query", "Query",
+                                                   "What is asked: an authored query with a numeric answer."));
     consideration.Children.push_back(OpenRecord("entities", "Entity arguments"));
     consideration.Children.push_back(OpenRecord("arguments", "Constant arguments"));
     for (DataFieldSchema& field : MakeConsiderationRuleFields("Score an unmeasured value instead of disqualifying the option."))
@@ -219,7 +193,7 @@ DataSchema MakeSelectionTableSchema()
 
     DataFieldSchema considerations = Optional(DataFieldKind::Array, "considerations", "Considerations");
     considerations.Editor.Widget = "cards";
-    considerations.Editor.TitleKey = "input";
+    considerations.Editor.TitleKey = "query";
     considerations.Children.push_back(std::move(consideration));
 
     DataFieldSchema option = MakeDataField(DataFieldKind::Record, "option", "Option");
@@ -252,7 +226,6 @@ DataSchema MakeSelectionTableSchema()
     root.Kind = DataFieldKind::Record;
     root.Children.push_back(Optional(DataFieldKind::String, "name", "Name"));
     root.Children.push_back(NameList("entities", "Entities", "Entities the caller binds besides the querier."));
-    root.Children.push_back(NameList("inputs", "Inputs", "Numbers the caller supplies."));
     root.Children.push_back(std::move(margin));
     root.Children.push_back(std::move(selection));
     root.Children.push_back(MakeTagQueryNamesField("interrupt", "Interrupt"));
@@ -261,7 +234,7 @@ DataSchema MakeSelectionTableSchema()
     DataSchema schema;
     schema.TypeName = std::string(kSelectionTableTypeName);
     schema.DisplayName = "Selection table";
-    schema.Description = "Which of several options a querier takes, scored by curves over inputs and queries.";
+    schema.Description = "Which of several options a querier takes, scored by curves over what it asks.";
     schema.Root = std::move(root);
     schema.AllowUnknownFields = true;
     return schema;

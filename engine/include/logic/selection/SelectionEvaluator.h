@@ -17,7 +17,7 @@ enum class SelectionStatus : std::uint8_t
 {
     Success,
     NoneQualified,
-    // Too few entities or inputs for the table, or a current option it does not have.
+    // Too few entities for the table, or a current option it does not have.
     ContextMissing,
 };
 
@@ -35,8 +35,6 @@ struct SelectionContext
 {
     // In the table's entity order; index 0 is the querier.
     std::span<const EntityId> Entities;
-    // In the table's input order.
-    std::span<const float> Inputs;
     std::optional<std::uint32_t> Current;
     float CurrentSeconds = 0.0f;
     // A bit per option the caller rules out, such as one whose execution has
@@ -90,11 +88,21 @@ struct SelectionTrace
     SelectionResult Result;
 };
 
+// What a run has heard of one of its table's questions.
+struct SelectionAnswer
+{
+    bool Asked = false;
+    // None when it could not be measured.
+    std::optional<float> Value;
+};
+
 // Caller-owned and reused, so a steady state allocates nothing.
 struct SelectionScratch
 {
     AuthoredArguments Arguments;
     AuthoredValue Answer;
+    // In the table's question order.
+    std::vector<SelectionAnswer> Answers;
     std::vector<float> Scores;
     std::vector<std::uint8_t> Qualified;
 };
@@ -113,8 +121,8 @@ public:
                                            SelectionScratch& scratch, SelectionTrace* trace = nullptr) const;
 
 private:
-    [[nodiscard]] std::optional<float> Measure(const SelectionConsideration& consideration,
-                                               const SelectionContext& context, SelectionScratch& scratch) const;
+    [[nodiscard]] std::optional<float> Ask(const SelectionQuestion& question, const SelectionContext& context,
+                                           SelectionScratch& scratch) const;
     [[nodiscard]] bool Interrupted(const SelectionTable& table, EntityId querier) const;
 
     const World& Entities;

@@ -1587,6 +1587,7 @@ int Engine::Run(Game& game)
     // scans has an empty frame, which answers Unavailable.
     VocabularyBindings->BindSavedGames(*SavedGameState, *VerbDispatcherState);
     VocabularyBindings->BindPerception(*QueryDispatcherState);
+    VocabularyBindings->BindAttributes(*QueryDispatcherState);
     VocabularyBindings->BindNavigation(*QueryDispatcherState);
     VocabularyBindings->BindGravity(*VerbDispatcherState, *QueryDispatcherState);
     VocabularyBindings->BindCounters(*VerbDispatcherState, *QueryDispatcherState,

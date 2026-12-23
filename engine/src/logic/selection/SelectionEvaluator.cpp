@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <format>
+#include <utility>
 
 namespace
 {
@@ -21,7 +22,6 @@ namespace
     [[nodiscard]] bool ContextFits(const SelectionTable& table, const SelectionContext& context)
     {
         return !context.Entities.empty() && context.Entities.size() >= table.Entities().size()
-            && context.Inputs.size() >= table.Inputs().size()
             && (!context.Current || *context.Current < table.Options().size());
     }
 
@@ -177,25 +177,23 @@ SelectionEvaluator::SelectionEvaluator(const World& world, const AuthoredQueryDi
 {
 }
 
-std::optional<float> SelectionEvaluator::Measure(const SelectionConsideration& consideration,
-                                                 const SelectionContext& context, SelectionScratch& scratch) const
+std::optional<float> SelectionEvaluator::Ask(const SelectionQuestion& question, const SelectionContext& context,
+                                             SelectionScratch& scratch) const
 {
-    if (consideration.Source == SelectionSource::Input)
-        return context.Inputs[consideration.Input];
     if (Queries == nullptr)
         return std::nullopt;
 
-    scratch.Arguments.Resize(consideration.Call.Arguments.Size());
-    for (std::size_t slot = 0; slot < consideration.Call.Arguments.Size(); ++slot)
-        scratch.Arguments.Set(slot, consideration.Call.Arguments.At(slot));
-    for (std::size_t index = 0; index < consideration.EntitySlots.size(); ++index)
+    scratch.Arguments.Resize(question.Call.Arguments.Size());
+    for (std::size_t slot = 0; slot < question.Call.Arguments.Size(); ++slot)
+        scratch.Arguments.Set(slot, question.Call.Arguments.At(slot));
+    for (std::size_t index = 0; index < question.EntitySlots.size(); ++index)
     {
-        const EntityId entity = context.Entities[consideration.Entities[index]];
+        const EntityId entity = context.Entities[question.Entities[index]];
         if (!entity.IsValid())
             return std::nullopt;
-        scratch.Arguments.Set(consideration.EntitySlots[index], AuthoredValue::Entity(entity));
+        scratch.Arguments.Set(question.EntitySlots[index], AuthoredValue::Entity(entity));
     }
-    if (Queries->Evaluate(consideration.Call.Query, scratch.Arguments.Values(), scratch.Answer)
+    if (Queries->Evaluate(question.Call.Query, scratch.Arguments.Values(), scratch.Answer)
         != AuthoredQueryStatus::Value)
         return std::nullopt;
     return NumericValue(scratch.Answer);
@@ -222,8 +220,12 @@ SelectionResult SelectionEvaluator::Evaluate(const SelectionTable& table, const 
     SelectionResult result;
     if (ContextFits(table, context))
     {
+        scratch.Answers.assign(table.Questions().size(), {});
         const auto measure = [&](const SelectionConsideration& consideration) {
-            return Measure(consideration, context, scratch);
+            SelectionAnswer& answer = scratch.Answers[consideration.Question];
+            if (!std::exchange(answer.Asked, true))
+                answer.Value = Ask(table.Questions()[consideration.Question], context, scratch);
+            return answer.Value;
         };
         const std::span<const SelectionOption> options = table.Options();
         scratch.Scores.assign(options.size(), 0.0f);
@@ -250,7 +252,8 @@ SelectionResult SelectionEvaluator::Evaluate(const SelectionTable& table, const 
 
 namespace
 {
-    std::string DescribeOption(const SelectionTrace& trace, const SelectionTraceOption& traced, const SelectionOption& option)
+    std::string DescribeOption(const SelectionTrace& trace, const SelectionTraceOption& traced, const SelectionTable& table,
+                               const SelectionOption& option)
     {
         if (traced.Unavailable)
             return "unavailable";
@@ -259,7 +262,7 @@ namespace
         const std::uint32_t rejecting = traced.RejectedBy.value_or(0);
         if (rejecting >= option.Considerations.size() || traced.FirstValue + rejecting >= trace.Values.size())
             return "disqualified";
-        const std::string& reads = option.Considerations[rejecting].Reads;
+        const std::string& reads = table.Questions()[option.Considerations[rejecting].Question].Query;
         const SelectionTraceValue& value = trace.Values[traced.FirstValue + rejecting];
         return value.Status == SelectionValueStatus::Measured
             ? std::format("disqualified by {} = {:.3f}", reads, value.Value)
@@ -274,6 +277,6 @@ std::string DescribeSelectionTrace(const SelectionTrace& trace, const SelectionT
         return trace.Options.empty() ? "" : "  the table has changed since\n";
     std::string text;
     for (std::size_t index = 0; index < options.size(); ++index)
-        text += std::format("  {}: {}\n", options[index].Name, DescribeOption(trace, trace.Options[index], options[index]));
+        text += std::format("  {}: {}\n", options[index].Name, DescribeOption(trace, trace.Options[index], table, options[index]));
     return text;
 }

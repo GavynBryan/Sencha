@@ -3966,3 +3966,14 @@ again. `DecisionRunSettings::PlaceRuns` becomes `PlaceWork`: a tick starts place
 runs until they have done that much work, which `CandidateRunResult::Weighed` counts, so a game that set four runs drops
 the setting or names the work it allows. The `backstop` measure now runs with the measures that cast rays, and `crowding` with
 the arithmetic ones unless its bearing is by route. No save, wire or cooked format changes.
+
+## v215
+
+**Tables and places are fed by authored queries alone.** `selection.table` loses `inputs`, and a consideration names a
+`query`; `DecisionAgents::RegisterInput`, `DecisionInput`, `DecisionMoment`, `SelectionSource` and `SelectionContext`'s
+inputs are gone. A `candidates.evaluation` slot names the `query` that fills it; `RegisterSlot`, `DecisionSlotQuery` and
+the slots filled by name are gone. A game declares its facts with `SENCHA_QUERY` and names them in its content.
+`DecisionAgents::Services` loses `Physics`. New queries: fifteen `decision.*`, and `attribute.fraction`
+(`attributes/AttributeQueries.h`). `CandidatePoint` moves to `spatial/candidates/CandidatePoint.h` and may be answered by a
+query. The `navigation.*` queries answer for the latest order given, even before navigation has taken it up. The two
+authored forms change with no conversion, and both are cooked again; no save or wire format changes.

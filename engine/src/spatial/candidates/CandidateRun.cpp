@@ -75,7 +75,7 @@ std::uint32_t CandidateRun::SlotSize(std::uint8_t slot) const
 {
     if (slot == 0)
         return 1;
-    for (const CandidateSlotBinding& binding : Context.Slots)
+    for (const CandidateSlotBinding& binding : Scratch.Slots)
     {
         if (binding.Slot == slot)
             return static_cast<std::uint32_t>(binding.Points.size());
@@ -87,7 +87,7 @@ CandidatePoint CandidateRun::SlotPoint(std::uint8_t slot, std::uint32_t index) c
 {
     if (slot == 0)
         return QuerierPoint;
-    for (const CandidateSlotBinding& binding : Context.Slots)
+    for (const CandidateSlotBinding& binding : Scratch.Slots)
     {
         if (binding.Slot == slot)
             return FromEntity(Entities(), binding.Points[index]);
