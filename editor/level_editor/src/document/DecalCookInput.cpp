@@ -68,6 +68,16 @@ namespace
     {
         return std::ranges::any_of(meshes, [&](const DecalMesh& mesh) { return mesh.Receiver.PlacedMesh == entity; });
     }
+
+    // Empty when the decal is cooked.
+    std::string WhyLeftOut(const DecalPlacement& decal, const AssetRef& material, const EditorDocument& document,
+                           std::span<const DecalMesh> meshes, CookSourceFiles& files)
+    {
+        const DecalFault fault = FaultOf(decal, AlphaModeOf(files.FindMaterial(material)));
+        if (fault == DecalFault::None && decal.OnlyOnMesh.IsValid() && !HasMeshOf(meshes, decal.OnlyOnMesh))
+            return std::format("hangs from {}, whose mesh cannot be read", EntityLabel(document, decal.OnlyOnMesh));
+        return Explain(fault, material);
+    }
 }
 
 bool HasDecalsToCook(const EditorDocument& document)
@@ -101,9 +111,7 @@ DecalCookInput CollectDecals(const EditorDocument& document, const RuntimeAssets
     {
         const std::string_view path = assets->Assets.GetPathForLease(AssetType::Material, decal.Material.ToToken());
         const AssetRef material{ AssetType::Material, std::string(path) };
-        std::string whyNot = Explain(FaultOf(decal, AlphaModeOf(files.FindMaterial(material))), material);
-        if (whyNot.empty() && decal.OnlyOnMesh.IsValid() && !HasMeshOf(input.Meshes, decal.OnlyOnMesh))
-            whyNot = std::format("hangs from {}, whose mesh cannot be read", EntityLabel(document, decal.OnlyOnMesh));
+        const std::string whyNot = WhyLeftOut(decal, material, document, input.Meshes, files);
         if (whyNot.empty())
             input.Decals.push_back({ .Label = EntityLabel(document, decal.Entity),
                                      .Material = material,
