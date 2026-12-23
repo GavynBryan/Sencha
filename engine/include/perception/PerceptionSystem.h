@@ -29,6 +29,23 @@ struct SightStats
     std::uint32_t HeldScans = 0;
 };
 
+// What the last tick's hearing scan did.
+struct HearingStats
+{
+    // What is in the way is asked for the loudest sounds first. Past either limit a sound is heard by straight-line
+    // distance, and the scan of who might have heard it is Partial. A question is one ear and one sound.
+    static constexpr std::uint32_t kMostWalks = 8;
+    static constexpr std::uint32_t kMostQuestions = 128;
+
+    std::uint32_t Sensors = 0;
+    std::uint32_t Stimuli = 0;
+    std::uint32_t Heard = 0;  // observations made of them
+    std::uint32_t Walks = 0;  // stimuli whose ways to the ears were looked for
+    std::uint32_t Questions = 0;
+    std::uint32_t Unasked = 0;  // those past a limit
+    std::uint32_t PartialScans = 0;
+};
+
 // One candidate's fate, kept while debug drawing or the debug panel asks.
 struct SightTraceRow
 {
@@ -55,9 +72,7 @@ public:
     void FixedLogic(FixedLogicContext& ctx);
 
     [[nodiscard]] const SightStats& LastSightStats() const;
-    // Stimuli the last hearing pass took, and the observations ears made of them.
-    [[nodiscard]] std::uint32_t LastStimuli() const;
-    [[nodiscard]] std::uint32_t LastHeard() const;
+    [[nodiscard]] const HearingStats& LastHearingStats() const;
 
     // Debug inspection. The trace is kept only while drawing is on or an
     // observer is selected; with a selection it holds that observer's rows.

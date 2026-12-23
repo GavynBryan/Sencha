@@ -3951,6 +3951,51 @@ it did.
 
 ## v213
 
+**The CPU puts probe volumes in order of precedence.** `VolumePrecedence` (`render/VolumePrecedence.h`) is new.
+`ProbeVolumeSet::AppendActive` appends a view's volumes in that order, and a shader takes the first that covers a point, so
+anything else that calls `RenderLightSet::AddProbeVolume` must add in that order too. `GpuProbeVolume` keeps its size and
+loses the priority, volume and index it carried: `BiasPriority`, `UvwMinVolume` and `UvwMaxStableIndex` are now `Bias`,
+`UvwMin` and `UvwMax`. `MakeGpuProbeVolume` takes only the grid and the slot. No save, wire, scene or cooked format changes.
+
+## v214
+
+**A component's id is found in a fixed table.** `ComponentIdTable` (`ecs/ComponentIdTable.h`) takes the place of `World`'s hash
+map from type to id, and `World::GetComponentIdByType` and `IsRegistered` are inline, so `World` changes size. `ResourceStore`
+hashes each type once. Agents released from a hold together decide at once, as before, and then each at its own time
+again. `DecisionRunSettings::PlaceRuns` becomes `PlaceWork`: a tick starts place
+runs until they have done that much work, which `CandidateRunResult::Weighed` counts, so a game that set four runs drops
+the setting or names the work it allows. The `backstop` measure now runs with the measures that cast rays, and `crowding` with
+the arithmetic ones unless its bearing is by route. No save, wire or cooked format changes.
+
+## v215
+
+**The player hears through world links.** `AcousticZones::JoinLinks` joins zones through links as it does through docks, and
+`AcousticLinkSystem` (`spatial/acoustic/AcousticLinkSystem.h`), which every host runs before the simulation, hands it the
+active ones. `AcousticWay` gains `Mapping`, `AcousticRoute` `PassesLink`, and `AcousticTurn` `ContinuesFrom` and
+`LinkExitNormal`. `AcousticQuery::Ask` can return Around arrivals beside a Direct one, and `MixArrivals` measures from the
+nearest arrival, which can be nearer than the straight line. When the listener, or what plays a sound, moves over 3 m in
+one frame, the sound is heard as it is there at once. `math/geometry/3d/ApertureFrame.h` has `CarriedAperture`, and
+`zone/WorldTopologyCook.h` `AuthoredApertureFrame`. No save, wire, scene or cooked format changes. A level without links
+sounds as it did.
+
+## v216
+
+**Characters hear round and through what is in the way.** The hearing pass asks `AcousticQuery` how far off a stimulus
+seems, and hears it when that is within its radius times the ear's sensitivity. In the open, and where nothing was cooked
+with acoustics, that is what it was. Behind a wall characters hear less than they did, and through a world link more.
+`PerceptionSystem::LastHearingStats` and `HearingStats` replace `LastStimuli` and `LastHeard`. New: `SeemsAsFarAs` in
+`spatial/acoustic/AcousticLoss.h` and `AcousticQuery.h`, `AcousticZones::MetresToLink`, `EarPosition` in
+`perception/HearingSensor.h`, and how far to walk as a last argument of `AcousticWalk::StandAt` and `AcousticQuery::StandAt`.
+No save, wire, scene or cooked format changes.
+
+## v217
+
+**Placed colliders that never move are walls to sound.** They are once a level is cooked again. The bake takes their
+shapes, not their meshes. New: `AppendShapeTriangles` (`physics/CollisionShapeTriangles.h`), which was navigation's own,
+and `AppendSolid` in `assets/cook/StaticCollisionGeometry.h`. No save, wire, scene or cooked format changes.
+
+## v218
+
 **A sensor reports that something left, however it left.** What was inside and is gone when the sensor can next check
 publishes Exit: it left while the zone slept, its own zone unloaded, it was destroyed, it was carried through a portal, or a
 load did not bring it back. Such an Exit's activator is a dead entity, or none. `SensorOverlaps` loses `AnnouncedPairs` and

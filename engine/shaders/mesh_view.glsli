@@ -64,10 +64,10 @@ struct GpuPointShadow
 // ScaleChannelBase.w. UvwMin/Max bound what it covers (MakeGpuProbeVolume).
 struct GpuProbeVolume
 {
-    vec4 ScaleChannelBase;  // xyz world->uvw scale, w first binding-2 element
-    vec4 BiasPriority;      // xyz world->uvw bias, w authored priority
-    vec4 UvwMinVolume;      // xyz where it begins, w world volume (smaller wins)
-    vec4 UvwMaxStableIndex; // xyz where it ends, w cook-order id (final tiebreak)
+    vec4 ScaleChannelBase; // xyz world->uvw scale, w first binding-2 element
+    vec4 Bias;             // xyz world->uvw bias, w unused in this and the next two
+    vec4 UvwMin;
+    vec4 UvwMax;
 };
 
 layout(set = 0, binding = 0) uniform MeshView

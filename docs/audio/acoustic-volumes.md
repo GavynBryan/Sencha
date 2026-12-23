@@ -14,7 +14,7 @@ a submarine, add the component beside a `Collider` that is a **Sensor**. A volum
 
 ## AcousticRoom
 
-Use it where the measuring cannot know: a cave made of placed meshes, which are no walls to sound, or a small chapel
+Use it where the measuring cannot know: a cave made of placed meshes without colliders, which are no walls to sound, or a small chapel
 that has to sound like a cathedral.
 
 | Field | Meaning | Starts at |
@@ -52,7 +52,7 @@ and a sound playing then glides to it. Put the edge where a wall or a door is, s
 - On something that is no sensor it does nothing, and the cook warns of it.
 - An edge has one value the whole way round. For a gap in it, leave the edge out and use walls and
   [doors](doors-and-curtains.md).
-- Enemies do not hear by them yet.
+- A room changes nothing for what characters hear. An edge does.
 
 ## In Kyusu
 

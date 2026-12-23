@@ -2104,17 +2104,15 @@ described in `docs/navigation/runtime.md`, "Agents".
   `DockGateBinding` to name a link as well, with a link closed while its gate
   is shut, rather than adding a second gate.
 
-## Sight and hearing through a link
+## Sight through a link
 
-- **What:** sight is a range and cone check and one straight ray; hearing is
-  straight-line distance. Neither follows a world link, so an observer standing
-  in front of an aperture is unaware of a target seen or heard through it.
+- **What:** sight is a range and cone check and one straight ray, so an observer standing in front of an
+  aperture is unaware of a target seen through it. Hearing follows links.
   `ObservationMemory` holds world positions, and a relocation empties the
   relocated entity's memory.
-- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`),
-  `engine/src/perception/HearingScan.cpp`; plan
+- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`); plan
   `docs/plans/spatial-portals/06-replication-and-presentation.md`, section 7.
-- **Trigger:** the first authored encounter that needs an agent to perceive
+- **Trigger:** the first authored encounter that needs an agent to see
   through a link. Then test the target's image carried through the mapping
   (`ApertureMapping` from the observer's side) for links near the observer
   only, its line checked with `RaycastThroughLinks`, and record the observation
@@ -3481,14 +3479,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** P14 of `docs/plans/deployment-packaging.md`, or a project with two worlds of one name.
 - **Consumer:** mods that add a world.
 
-## Placed meshes as walls to sound
+## The acoustic bake on more than one thread
 
-- **What:** the acoustic bake reads the brushes a level collides with. A placed
-  mesh with a collider is an entity, so sound passes it as if it were air.
-- **Where:** `AcousticCookInput.cpp`, which takes `StaticCollisionGeometry`, and
-  `CollectStaticCollisionGeometry`.
-- **Trigger:** a level whose walls or floors are placed meshes. The bake then
-  takes the colliders of those that never move, as navigation will need to.
+- **What:** a cook bakes acoustics on one thread. `BakeAcousticZone` takes a `JobSystem` and gives the same bytes with
+  one, but no step of the document cook has any to give.
+- **Where:** `BakeAcoustics` (`editor/level_editor/src/document/AcousticCookInput.cpp`), and who runs a cook.
+- **Trigger:** a level whose acoustic bake takes over 10 s in an optimised build, or another cook step that wants
+  workers. A hall with 400 placed crates takes 4.4 s.
+- **Consumer:** every bake step of the document cook.
 
 ## Acoustics of a world's own scene
 
@@ -3578,11 +3576,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** `AcousticZones::BlockingVersion` is one number for the whole world, so a door
   that opens where a listener cannot hear it still has that listener's walk made again.
 - **Where:** `AcousticWalk::KnowsEveryOpening` (`engine/src/spatial/acoustic/AcousticWalk.cpp`).
-- **Fix:** walk again only for a rectangle within reach of the walk. There is one listener
-  today, whose walk takes about 0.02 ms in nine furnished rooms and 3 ms at the most.
-- **Trigger:** stage 19 of `docs/plans/audio.md`, where many characters keep walks and it
-  is decided how they share them.
-- **Consumer:** hearing.
+- **Fix:** walk again only for a rectangle within reach of the walk. Two walks are kept: the
+  player's, about 0.02 ms in nine furnished rooms and 3 ms at the most, and that of the last sound
+  characters heard. Characters keep none of their own.
+- **Trigger:** more than one walk kept for the length of a room or longer, or a level whose doors
+  are measured to have the player's made again on most frames.
+- **Consumer:** several players' ears on one machine.
 
 ## Doors in Kyusu's Listen From Here
 
@@ -3607,8 +3606,29 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Fix:** read the cooked world once, put every zone it names with the docks
   `WorldPartitionIndex` gives, and name the open zone by its own id.
 - **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
-  world names its scenes.
+  world names its scenes. Give it the links between zones then too (`LinksWithinFocus` finds those within one).
 - **Consumer:** designers of worlds split into zones.
+
+## Walking behind a world link with a doorway at its exit
+
+- **What:** a listener who crosses the middle behind a free-standing aperture hears a sound past a doorway 0.3 m from
+  the far aperture jump by up to 9 dB, and its highs by 17. From 2 m on it is 0.3 dB or less.
+- **Where:** `LeastRound` (`engine/src/spatial/acoustic/WayCrossing.cpp`). The shortest way round goes from one edge to
+  the other there, and the doorway's turn is counted from it.
+- **Fix:** keep a place on each side for the next opening to be turned from, in place of one.
+- **Trigger:** a level with a free-standing link and a doorway within a metre of its exit.
+- **Consumer:** sound through links.
+
+## A door in front of a world link
+
+- **What:** a `SoundBlocker` right in front of a world link's aperture does not muffle what comes through the link. One in
+  a doorway or at the mouth of a niche that the aperture lies behind does, since the acoustic bake has an opening there.
+- **Where:** `SoundBlockerSystem` (`engine/src/spatial/acoustic/SoundBlockerSystem.cpp`) passes over an `AcousticWay`
+  that has a `Mapping`. A link has a front at each end, and `BlockedRectangle` holds one place and one loss.
+- **Trigger:** the first level that shuts a door or draws a curtain against a link. First settle how a link is shut
+  ("Opening and closing a world link at run time"): one that its gate closes is not active, and then lets no sound
+  through as it is. A curtain is left, which takes a loss for each end, added up.
+- **Consumer:** levels that shut a portal off.
 
 ## Hearing a sound definition that no object plays
 
@@ -3648,3 +3668,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level that counts or holds something open by who is inside, where they
   can be destroyed inside or come from another zone.
 - **Consumer:** plates and doors that answer to the player or to one kind of enemy.
+
+## A decal or cut-out material from a second content root
+
+- **What:** a cook reads materials from the content root it cooks and from the engine's. A project may have more roots;
+  a material of another one is not found, so its decals are left out and its cut-out faces block light as if solid.
+  Meshes are read as the registry knows them and do not have this fault.
+- **Where:** `CookSourceFiles::FileOf` (`editor/level_editor/src/document/CookSourceFiles.cpp`). Reading materials
+  through their asset records too would remove it and the `SourceRoots` member.
+- **Why not now:** `FindMaterial` also serves cooks that have no registry; what those should read is a decision of its own.
+- **Trigger:** a project with a second content root that holds a decal or cut-out material, or the next change to how a
+  cook finds materials.
+
+## Baked light on a mesh stretched unevenly
+
+- **What:** the light bake turns a placed mesh's normals with the placement's matrix, which is wrong when its scale
+  differs from axis to axis: the baked light then falls as if the surface leaned another way.
+- **Where:** `GatherChartTriangles` (`editor/level_editor/src/document/DocumentLightmapBake.cpp`), placements only.
+- **Why not now:** it changes the baked light of levels that already place such meshes, so it wants pictures of its own.
+- **Trigger:** a stretched mesh with a lightmap UV set looking wrong once baked, or the next change to the placement bake.

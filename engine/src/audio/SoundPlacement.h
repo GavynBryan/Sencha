@@ -22,6 +22,7 @@ struct SoundObstruction
     float GainShare = 1.0f; // left of what it would be with nothing in the way
     float HighShare = 1.0f; // the same of its highs
     Vec3d Astray = Vec3d::Zero(); // from the way it lies to the way it seems to come from
+    float MetresNearer = 0.0f; // than the straight line, by a world link
 
     // `share` of the way from this to `other`.
     [[nodiscard]] SoundObstruction BlendedWith(const SoundObstruction& other, float share) const;

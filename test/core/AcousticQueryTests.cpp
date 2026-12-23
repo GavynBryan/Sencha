@@ -796,6 +796,22 @@ TEST(AcousticWalk, SaysWhatStoppedIt)
     EXPECT_EQ(ReachIn(RowOfNodes(AcousticWalk::kMostNodes + 2, 0.05f)), AcousticWalk::Reach::MostNodes);
 }
 
+TEST(AcousticWalk, GoesNoFartherThanItIsToldTo)
+{
+    AcousticZones zones;
+    zones.Put(kWest, Loaded(RowOfNodes(10, 1.0f)), {});
+    AcousticWalk walk;
+    const auto routesTo = [&walk](AcousticPlace place)
+    { return walk.RoutesTo({ static_cast<float>(place) + 0.5f, 0.5f, 0.5f }, { &place, 1 }).size(); };
+    const Vec3d here(0.5f, 0.5f, 0.5f);
+    walk.StandAt(zones, here, 3.0f);
+    EXPECT_EQ(walk.Reached(), AcousticWalk::Reach::MostMetres);
+    EXPECT_EQ(routesTo(3), 1u) << "its opening is 2.5 m off";
+    EXPECT_EQ(routesTo(4), 0u) << "and the next one 3.5 m";
+    walk.StandAt(zones, here);
+    EXPECT_EQ(routesTo(9), 1u) << "walked again to go farther";
+}
+
 namespace
 {
 // A row of two whose opening is half a metre before the end of the first, so that what stands past it counts as

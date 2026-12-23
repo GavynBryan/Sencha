@@ -153,7 +153,7 @@ protected:
     void LoadCompiledView()
     {
         BuildView();
-        View.SetLightmapPreview({ .CookedScenePath = Cook().Result.CookedScenePath, .ContentRoot = {} });
+        View.SetLightmapPreview({ .CookedScenePath = Cook().Result.CookedScenePath });
         BuildView();
         ASSERT_TRUE(View.LightmapPreviewLoaded());
         ASSERT_FALSE(View.LightmapPreviewStale());
