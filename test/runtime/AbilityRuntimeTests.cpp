@@ -250,6 +250,19 @@ protected:
         return DefineData(path, *data);
     }
 
+    // Whether the declaration compiles and resolves; nothing is defined.
+    bool TryDefine(std::string_view path, std::string_view json)
+    {
+        const std::optional<JsonValue> data = JsonParse(json);
+        AbilityDeclaration declaration;
+        std::vector<AssetRef> dependencies;
+        std::vector<AbilityDiagnostic> diagnostics;
+        AbilityDefinition definition;
+        return data.has_value() && CompileAbilityDeclaration(*data, declaration, dependencies, diagnostics)
+            && ResolveAbilityDeclaration(declaration, path, MakeAbilityResolveEnvironment(Entities), definition,
+                                         diagnostics);
+    }
+
     AbilityId DefineCharge()
     {
         const std::optional<JsonValue> file = JsonParseFile(std::filesystem::path(SENCHA_REPO_ROOT)
@@ -1989,6 +2002,58 @@ TEST_F(AbilityRuntime, EntriesThatDifferOnlyInAParameterAreTwoEntries)
     const std::uint16_t again = entries.Intern(
         { .Key = "g", .Ability = powered, .Override = {}, .Parameters = { { "power", 10.0 } } });
     EXPECT_EQ(again, fire);
+}
+
+constexpr std::string_view kGated = R"({
+    "input_default": { "action": "Input.PrimaryFire" },
+    "parameters": [ { "key": "needs", "type": "tag" },
+                    { "key": "barred_by", "type": "tag", "default_text": "State.Stunned" },
+                    { "key": "label", "type": "string", "default_text": "plain" } ],
+    "activation": [ { "key": "c_gate", "tags": { "all_params": [ "needs" ], "none_params": [ "barred_by" ] } } ],
+    "phases": [ { "key": "p_fire",
+        "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark", "arguments": { "value": { "const": 1 } } } ],
+        "then": [ { "key": "t_end", "to": "end" } ] } ] })";
+
+TEST_F(AbilityRuntime, TagParametersGateEachGrantAndAnUnsetOneAsksNothing)
+{
+    const AbilityId gated = Define("asset://abilities/gated.sdata", kGated);
+    AbilityGrantEntries& entries = Entities.GetResource<AbilityGrantEntries>();
+    const auto grantWith = [&](EntityId actor, std::vector<AbilityGrantParameter> parameters) {
+        (void)GrantAbility(Entities, actor, gated, AbilityGrantKind::Authored,
+                           entries.Intern({ .Key = "g", .Ability = gated, .Override = {}, .Parameters = std::move(parameters) }));
+    };
+    const EntityId free = Actor();
+    Grant(free, gated);
+    const EntityId locked = Actor();
+    grantWith(locked, { { .Key = "needs", .Text = "Weapon.CTX.Mode.Charge" } });
+    const EntityId unlocked = Actor();
+    grantWith(unlocked, { { .Key = "needs", .Text = "Weapon.CTX.Mode.Charge" } });
+    Entities.TryGet<GameplayTagContainer>(unlocked)->Grant(Tag("Weapon.CTX.Mode.Charge"));
+    const EntityId barred = Actor();
+    Grant(barred, gated);
+    Entities.TryGet<GameplayTagContainer>(barred)->Grant(Tag("State.Stunned"));
+
+    Step({ Press(kFire), Release(kFire) });
+
+    EXPECT_EQ(Marks.Values.size(), 2u) << "the free and the unlocked actor; not the locked or the barred one";
+    EXPECT_EQ(Traced(AbilityTraceEvent::Refused).size(), 2u);
+}
+
+TEST_F(AbilityRuntime, AStringParameterFeedsAStringAndAWrongKindIsRefusedAtDeclaration)
+{
+    const AbilityDefinition* gated = Entities.GetResource<AbilityRegistry>().Get(
+        Define("asset://abilities/gated.sdata", kGated));
+    ASSERT_NE(gated, nullptr);
+    ASSERT_EQ(gated->Parameters.size(), 3u);
+    EXPECT_EQ(gated->Parameters[2].Type, AbilityParameterType::String);
+    EXPECT_EQ(gated->Parameters[2].DefaultText, "plain");
+    EXPECT_FALSE(TryDefine("asset://abilities/wrong.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "parameters": [ { "key": "label", "type": "string", "default_text": "x" } ],
+        "phases": [ { "key": "p_fire",
+            "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark", "arguments": { "value": { "param": "label" } } } ],
+            "then": [ { "key": "t_end", "to": "end" } ] } ] })"))
+        << "a string does not feed a number";
 }
 
 TEST_F(AbilityRuntime, AGrantParameterItsAbilityDoesNotDeclareIsReported)

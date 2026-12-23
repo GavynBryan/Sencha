@@ -61,6 +61,29 @@ std::uint64_t AbilityPass::PhaseTicks(const AbilityActor& actor, const AbilityRe
     return now > record.PhaseStart ? now - record.PhaseStart : 0;
 }
 
+const AbilityParameterValue* AbilityPass::ParameterOf(const AbilityActor& actor, std::size_t slot,
+                                                      std::uint8_t parameter) const
+{
+    const AbilityGrant* grant = GrantOf(actor, slot);
+    const AbilityGrantEntries* entries = std::as_const(Entities).TryGetResource<AbilityGrantEntries>();
+    if (grant == nullptr || entries == nullptr)
+        return nullptr;
+    const std::span<const AbilityParameterValue> supplied = entries->Parameters(grant->Entry);
+    return parameter < supplied.size() ? &supplied[parameter] : nullptr;
+}
+
+// An unset or unknown tag parameter asks nothing of the actor.
+bool AbilityPass::ParameterTagsHold(const AbilityActor& actor, std::size_t slot, const AbilityCondition& condition,
+                                    const GameplayTagContainer& tags) const
+{
+    const auto carries = [&](std::uint8_t parameter, bool wanted) {
+        const AbilityParameterValue* value = ParameterOf(actor, slot, parameter);
+        return value == nullptr || !value->Tag.IsValid() || tags.HasDescendantOf(*TagRegistry, value->Tag) == wanted;
+    };
+    return std::ranges::all_of(condition.ParameterAll, [&](std::uint8_t parameter) { return carries(parameter, true); })
+        && std::ranges::all_of(condition.ParameterNone, [&](std::uint8_t parameter) { return carries(parameter, false); });
+}
+
 const AbilityGrant* AbilityPass::GrantOf(const AbilityActor& actor, std::size_t slot) const
 {
     if (slot >= kAbilitySlotCapacity)
@@ -122,12 +145,8 @@ double AbilityPass::Number(const AbilityActor& actor, std::size_t slot, const Ab
     {
         if (value.Parameter >= definition.Parameters.size())
             return 0.0;
-        const AbilityGrant* grant = GrantOf(actor, slot);
-        const AbilityGrantEntries* entries = std::as_const(Entities).TryGetResource<AbilityGrantEntries>();
-        const std::span<const double> supplied =
-            grant != nullptr && entries != nullptr ? entries->Parameters(grant->Entry) : std::span<const double>{};
-        return value.Parameter < supplied.size() ? supplied[value.Parameter]
-                                                 : definition.Parameters[value.Parameter].Default;
+        const AbilityParameterValue* supplied = ParameterOf(actor, slot, value.Parameter);
+        return supplied != nullptr ? supplied->Number : definition.Parameters[value.Parameter].Default;
     }
     case AbilityValueSource::Port:
     {
@@ -162,7 +181,23 @@ void AbilityPass::Evaluate(const AbilityActor& actor, std::size_t slot, const Ab
     }
     if (value.Source == AbilityValueSource::Parameter)
     {
-        out = NumberAs(Number(actor, slot, definition, value), value.As);
+        out = AuthoredValue{};
+        if (value.Parameter >= definition.Parameters.size())
+            return;
+        const AbilityParameterDecl& declared = definition.Parameters[value.Parameter];
+        const AbilityParameterValue* supplied = ParameterOf(actor, slot, value.Parameter);
+        switch (declared.Type)
+        {
+        case AbilityParameterType::Number:
+            out = NumberAs(supplied != nullptr ? supplied->Number : declared.Default, value.As);
+            return;
+        case AbilityParameterType::String:
+            out = AuthoredValue::String(supplied != nullptr ? supplied->Text : declared.DefaultText);
+            return;
+        case AbilityParameterType::Tag:
+            out = AuthoredValue::Tag(supplied != nullptr ? supplied->Tag : GameplayTagId{});
+            return;
+        }
         return;
     }
     if (value.Source == AbilityValueSource::Port)
@@ -226,7 +261,9 @@ bool AbilityPass::Holds(const AbilityActor& actor, std::size_t slot, const Abili
     {
         static const GameplayTagContainer kNoTags{};
         const GameplayTagContainer* tags = actor.Tags();
-        return TagRegistry != nullptr && condition.Tags.Matches(tags != nullptr ? *tags : kNoTags, *TagRegistry);
+        const GameplayTagContainer& held = tags != nullptr ? *tags : kNoTags;
+        return TagRegistry != nullptr && condition.Tags.Matches(held, *TagRegistry)
+            && ParameterTagsHold(actor, slot, condition, held);
     }
     case AbilityConditionKind::Attribute:
     {

@@ -299,11 +299,18 @@ An ability is content: an `ability.definition` data asset
   on a hit), or a `param`. `source` is the entity the activation's grant came from (below);
   like `target` and entity locals, it may be dead or absent, so an operation
   that needs a component on it needs an `entity` guard.
-- **Parameters.** Up to eight numbers (`kAbilityParameterCapacity`; a ninth is
-  refused at declaration), `[ { "key", "default" } ]`, that each grant may set. A `{ "param": key }` value reads the grant's, else the default.
-  They are per-definition numbers, the same for every instance of what grants
-  the ability. A value that varies per instance belongs on the source, read
-  through `source`.
+- **Parameters.** Up to eight (`kAbilityParameterCapacity`; a ninth is refused at
+  declaration), each a `number`, a `string` or a `tag` (`type`, `number` when left
+  out): `[ { "key", "type", "default" } ]` for a number, `"default_text"` for a
+  string or tag. Each grant may set them. A `{ "param": key }` value reads the
+  grant's, else the default, and must fit the field it feeds as a constant would:
+  a string parameter feeds a string argument, a tag parameter a tag argument. A
+  tag condition may name tag parameters beside its tags, in `all_params` (the actor
+  must carry the tag) and `none_params` (it must not). A tag parameter left unset,
+  with no default, asks nothing, so one ability can serve a
+  grant that needs an unlock and one that does not. Parameters are per grant,
+  the same for every instance of what grants the ability. A value that varies per
+  instance belongs on the source, read through `source`.
 - **Locals.** Up to eight slots of typed values for one activation (`bool`, `int`,
   `float`, `vec3`, `entity`; `hit` and `entities` take two; one `entities` local).
 - **Costs and cooldown.** Cost groups paid at start or by a `commit`, once or per
@@ -382,13 +389,16 @@ room a later grant took, can still find none: it is retried every pass and
 traced once (`GrantRefused`, with the refusal).
 
 A grant entry may set its ability's parameters:
-`"parameters": [ { "key": "power", "value": 14 } ]`, in a scene's grants and in
-an effect's `granted_abilities`. They are part of the entry's content, so two
+`"parameters": [ { "key": "power", "value": 14 }, { "key": "mode", "text": "pierce" } ]`
+(`value` for a number, `text` for a string or a tag's name), in a scene's grants
+and in an effect's `granted_abilities`. One of the wrong kind is reported as an
+undeclared one is (below), and the default stands; a tag name this World does not
+declare is reported too, and that tag reads as unset. They are part of the entry's content, so two
 entries that differ only in a parameter are two entries on every machine. A
 parameter the ability does not declare is reported when the bindings are
 resolved, as an unknown action is, and the default stands. An entry crosses the
 wire as one key: its stable key, binding and parameters written as text in a
-fixed field order, numbers in shortest round-trip form, then hashed, so every
+fixed field order, numbers in shortest round-trip form and text as written, then hashed, so every
 machine of one protocol computes the same key. Two entries of one ability with
 the same key would be one entry on the wire, so the second is refused
 (`AbilityGrantEntryRefusal::WireKeyTaken`); machines declaring the same content

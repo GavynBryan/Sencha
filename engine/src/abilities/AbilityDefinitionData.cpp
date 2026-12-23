@@ -247,6 +247,20 @@ namespace
             return query;
         }
 
+        // A tag condition: a tag query, and the tag parameters the actor must carry
+        // ('all_params') and must not ('none_params').
+        AbilityTagQueryDecl ConditionTags(const JsonValue& body, AbilityConditionDecl& out, const std::string& path)
+        {
+            if (!body.IsObject())
+                return TagQuery(body, out.Key, path);
+            out.ParameterAll = Names(body, "all_params", out.Key, path);
+            out.ParameterNone = Names(body, "none_params", out.Key, path);
+            JsonValue names = body;
+            std::erase_if(names.AsObject(),
+                          [](const auto& member) { return member.first == "all_params" || member.first == "none_params"; });
+            return TagQuery(names, out.Key, path);
+        }
+
         bool Value(const JsonValue& value, std::string_view key, const std::string& path, AbilityValueDecl& out)
         {
             if (value.IsNumber() || value.IsBool())
@@ -391,7 +405,7 @@ namespace
             switch (out.Kind)
             {
             case AbilityConditionKind::Tags:
-                out.Tags = TagQuery(body, out.Key, bodyPath);
+                out.Tags = ConditionTags(body, out, bodyPath);
                 break;
             case AbilityConditionKind::Attribute:
                 CheckFields(body, { "name", "at_least", "at_most", "above", "below", "equals", "not_equals" }, out.Key,
@@ -752,19 +766,43 @@ namespace
                 const std::string entryPath = std::format("{}[{}]", path, i);
                 AbilityGrantParameter parameter;
                 parameter.Key = Key(entry, entryPath);
-                CheckFields(entry, { "key", "value" }, key, entryPath);
+                CheckFields(entry, { "key", "value", "text" }, key, entryPath);
                 const JsonValue* value = entry.Find("value");
-                if (value == nullptr || !value->IsNumber())
-                    Error("schema", key, entryPath + ".value", "a parameter is a number");
+                const JsonValue* text = entry.Find("text");
+                if ((value == nullptr) == (text == nullptr) || (value != nullptr && !value->IsNumber())
+                    || (text != nullptr && !text->IsString()))
+                    Error("schema", key, entryPath, "a parameter sets a number ('value') or text ('text')");
                 else if (!parameter.Key.empty() && !keys.insert(parameter.Key).second)
                     Error("key_duplicate", key, entryPath, std::format("two parameters share the key '{}'", parameter.Key));
                 else
                 {
-                    parameter.Value = value->AsNumber();
+                    if (value != nullptr)
+                        parameter.Value = value->AsNumber();
+                    else
+                        parameter.Text = text->AsString();
                     parameters.push_back(std::move(parameter));
                 }
             }
             return parameters;
+        }
+
+        // A number's default is 'default'; a string's or tag's is 'default_text'.
+        void ParameterDefault(const JsonValue& entry, AbilityParameterDecl& parameter)
+        {
+            const bool number = parameter.Type == AbilityParameterType::Number;
+            const JsonValue* fallback = entry.Find("default");
+            const JsonValue* text = entry.Find("default_text");
+            if ((number && text != nullptr) || (!number && fallback != nullptr))
+                Error("schema", parameter.Key, parameter.Path,
+                      number ? "a number's default is 'default'" : "a string's or tag's default is 'default_text'");
+            else if (fallback != nullptr && !fallback->IsNumber())
+                Error("schema", parameter.Key, parameter.Path + ".default", "a number");
+            else if (text != nullptr && !text->IsString())
+                Error("schema", parameter.Key, parameter.Path + ".default_text", "text");
+            else if (fallback != nullptr)
+                parameter.Default = fallback->AsNumber();
+            else if (text != nullptr)
+                parameter.DefaultText = text->AsString();
         }
 
         void GrantEntries(const JsonValue& list, const std::string& path, std::vector<AbilityGrantDeclaration>& out)
@@ -852,14 +890,10 @@ namespace
                     AbilityParameterDecl parameter;
                     parameter.Path = std::format("{}.parameters[{}]", root, i);
                     parameter.Key = Key(entry, parameter.Path);
-                    CheckFields(entry, { "key", "default" }, parameter.Key, parameter.Path);
-                    if (const JsonValue* fallback = entry.Find("default"))
-                    {
-                        if (fallback->IsNumber())
-                            parameter.Default = fallback->AsNumber();
-                        else
-                            Error("schema", parameter.Key, parameter.Path + ".default", "a parameter is a number");
-                    }
+                    CheckFields(entry, { "key", "type", "default", "default_text" }, parameter.Key, parameter.Path);
+                    parameter.Type = Choice(entry, "type", kAbilityParameterTypeNames, parameter.Key, parameter.Path,
+                                            AbilityParameterType::Number);
+                    ParameterDefault(entry, parameter);
                     out.Parameters.push_back(std::move(parameter));
                 }
                 if (out.Parameters.size() > kAbilityParameterCapacity)
@@ -1158,6 +1192,15 @@ namespace
             }
         }
 
+        void CheckTagParameter(const std::string& name, const std::string& key, const std::string& path)
+        {
+            const auto found = std::ranges::find(Declared.Parameters, name, &AbilityParameterDecl::Key);
+            if (found == Declared.Parameters.end())
+                Report.Error("param_unknown", key, path, std::format("no parameter '{}'", name));
+            else if (found->Type != AbilityParameterType::Tag)
+                Report.Error("param_type", key, path, std::format("'{}' is not a tag parameter", name));
+        }
+
         void CheckCondition(const AbilityConditionDecl& condition, const AbilityOpDecl* op)
         {
             switch (condition.Kind)
@@ -1203,6 +1246,11 @@ namespace
                 if (Phase == nullptr)
                     Report.Error("schema", condition.Key, condition.Path,
                                  "phase ticks and pulses are a phase's; this condition is outside one");
+                break;
+            case AbilityConditionKind::Tags:
+                for (const auto* names : { &condition.ParameterAll, &condition.ParameterNone })
+                    for (const std::string& name : *names)
+                        CheckTagParameter(name, condition.Key, condition.Path);
                 break;
             default:
                 break;
@@ -1497,6 +1545,13 @@ namespace
     {
         const auto tagList = [](std::string key, std::string label) { return TagList(std::move(key), std::move(label)); };
         DataFieldSchema tagQuery = TagQuerySchema("tags", "Tags");
+        for (const auto& [key, label] : { std::pair{ "all_params", "All of the tag parameters" },
+                                          std::pair{ "none_params", "None of the tag parameters" } })
+        {
+            DataFieldSchema names = Field(DataFieldKind::Array, key, label);
+            names.Children.push_back(MakeDataField(DataFieldKind::String, "param", "Parameter"));
+            tagQuery.Children.push_back(std::move(names));
+        }
 
         DataFieldSchema condition = KeyedRecord("condition", "Condition");
         condition.Children.push_back(tagQuery);
@@ -1559,8 +1614,11 @@ namespace
         local.Children.push_back(Choices("type", "Type", kAbilityLocalTypeNames));
 
         DataFieldSchema parameter = KeyedRecord("parameter", "Parameter");
+        parameter.Children.push_back(Choices("type", "Type", kAbilityParameterTypeNames));
         parameter.Children.push_back(
-            Field(DataFieldKind::Float, "default", "Default", "What a grant that does not set it reads."));
+            Field(DataFieldKind::Float, "default", "Default", "What a grant that does not set a number reads."));
+        parameter.Children.push_back(Field(DataFieldKind::String, "default_text", "Default text",
+                                           "What a grant that does not set a string or tag reads."));
 
         DataFieldSchema effect = Field(DataFieldKind::Record, "effect", "Effect");
         DataFieldSchema effectRef = MakeDataField(DataFieldKind::DataAssetRef, "data", "Effect");
@@ -1681,8 +1739,12 @@ DataFieldSchema AbilityGrantParametersSchema(std::string key, std::string label)
 {
     DataFieldSchema parameter = KeyedRecord("parameter", "Parameter");
     DataFieldSchema value = MakeDataField(DataFieldKind::Float, "value", "Value");
-    value.Default = 0.0;
+    value.Required = false;
     parameter.Children.push_back(std::move(value));
+    DataFieldSchema text =
+        MakeDataField(DataFieldKind::String, "text", "Text", "A string or tag parameter's value, in place of a number.");
+    text.Required = false;
+    parameter.Children.push_back(std::move(text));
     return List(std::move(key), std::move(label), std::move(parameter));
 }
 

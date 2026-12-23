@@ -44,6 +44,9 @@ struct AbilityCondition
     AbilityConditionKind Kind = AbilityConditionKind::Tags;
     GameplayTagQuery Tags;
     bool HasTags = false;
+    // Tags: indices of tag parameters the actor must carry, and must not.
+    std::vector<std::uint8_t> ParameterAll{};
+    std::vector<std::uint8_t> ParameterNone{};
     AttributeId Attribute;
     AbilityCompare Compare = AbilityCompare::AtLeast;
     AbilityValue Value;

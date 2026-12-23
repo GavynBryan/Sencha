@@ -75,7 +75,8 @@ std::string GrantLine(const World& world, const AbilityRegistry& registry, const
                                    KindName(grant.Kind), EntityName(ResolvePersistableRef(world, grant.Source)));
     if (entry != nullptr)
         for (const AbilityGrantParameter& parameter : entry->Parameters)
-            line += std::format(" {}={}", parameter.Key, parameter.Value);
+            line += parameter.Text ? std::format(" {}=\"{}\"", parameter.Key, *parameter.Text)
+                                   : std::format(" {}={}", parameter.Key, parameter.Value);
     return line;
 }
 

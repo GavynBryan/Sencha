@@ -23,6 +23,7 @@
 #include <vector>
 
 class AbilityPredictionJournal;
+struct AbilityParameterValue;
 class AbilityRegistry;
 class AttributeRegistry;
 class GameplayTagRegistry;
@@ -144,6 +145,11 @@ private:
                                 const AbilityValue& value);
     [[nodiscard]] EntityId EntityOf(const AbilityActor& actor, std::size_t slot, const AbilityValue& value) const;
     [[nodiscard]] const AbilityGrant* GrantOf(const AbilityActor& actor, std::size_t slot) const;
+    // What the grant entry gives `parameter`; null when there is no entry to read.
+    [[nodiscard]] const AbilityParameterValue* ParameterOf(const AbilityActor& actor, std::size_t slot,
+                                                           std::uint8_t parameter) const;
+    [[nodiscard]] bool ParameterTagsHold(const AbilityActor& actor, std::size_t slot, const AbilityCondition& condition,
+                                         const GameplayTagContainer& tags) const;
     [[nodiscard]] std::uint64_t PhaseTicks(const AbilityActor& actor, const AbilityRecord& record,
                                            const AbilityDefinition& definition) const;
     [[nodiscard]] std::uint64_t ClockOf(const AbilityActor& actor, AbilityTimeDomain domain) const;
