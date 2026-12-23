@@ -3988,7 +3988,7 @@ TEST(ReplicatedGravityFrame, ItArrivesAtFullPrecision)
     pair.Replicate();
     for (const Vec3d& turn : { Vec3d(90, 21, 0), Vec3d(33, -71, 12), Vec3d(0, 37, 0), Vec3d(180, 0, 0) })
     {
-        ASSERT_TRUE(SetGravityFrame(pair.Authority, entity, Quatf::FromPitchYawRollDegrees(turn)));
+        ASSERT_TRUE(SetGravityFrame(pair.Authority, entity, Quatf::FromPitchYawRollDegrees(turn), { "test" }));
         pair.Replicate();
         const Quatf sent = FrameOf(pair.Authority, entity);
         const Quatf held = FrameOf(pair.Client, pair.Mirror(entity));
@@ -4005,7 +4005,7 @@ TEST(ReplicatedGravityFrame, OneThatTurnsOnABodyAtRestIsDrawnAtTheTickItWasSentF
         rig.Snapshot(1.0f);
     ASSERT_EQ(FrameOf(rig.pair.Client, rig.mirror), Quatf::Identity());
 
-    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, kOnAWall));
+    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, kOnAWall, { "test" }));
     const std::uint64_t turnedAt = rig.pair.Tick + 1;
     bool drawn = false;
     for (int step = 0; step < 12; ++step)
@@ -4026,7 +4026,7 @@ TEST(ReplicatedGravityFrame, AnAdoptedPawnIsHandedTheAuthoritysFrameAndSoIsItsSh
     rig.pair.Authority.AddComponent<GravityFrame>(rig.pawn, GravityFrame{});
     for (int step = 1; step < 6; ++step)
         rig.Snapshot(static_cast<float>(step));
-    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, kOnAWall));
+    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, kOnAWall, { "test" }));
     const Quatf turned = FrameOf(rig.pair.Authority, rig.pawn);
     rig.Snapshot(6.0f);
     ASSERT_EQ(FrameOf(rig.pair.Client, rig.mirror), Quatf::Identity()) << "the drawn frame lags the authority's";
@@ -4034,7 +4034,7 @@ TEST(ReplicatedGravityFrame, AnAdoptedPawnIsHandedTheAuthoritysFrameAndSoIsItsSh
     rig.prediction.SetPredicted(rig.mirror);
     rig.PresentTick();
     EXPECT_EQ(FrameOf(rig.pair.Client, rig.mirror), turned);
-    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, Quatf::Identity()));
+    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, Quatf::Identity(), { "test" }));
     rig.Snapshot(8.0f);
     EXPECT_EQ(ShadowOf<GravityFrame>(rig.prediction).Rotation, Quatf::Identity());
     EXPECT_EQ(FrameOf(rig.pair.Client, rig.mirror), turned) << "the owner's own was overwritten between corrections";
@@ -4050,12 +4050,12 @@ TEST(ReplicatedGravityFrame, AHandOverPutsNothingOlderBackOnAPawnAlreadyCorrecte
         rig.Snapshot(static_cast<float>(step));
 
     rig.prediction.SetPredicted(rig.mirror);
-    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, kOnAWall));
+    ASSERT_TRUE(SetGravityFrame(rig.pair.Authority, rig.pawn, kOnAWall, { "test" }));
     (void)RelocateEntity(rig.pair.Authority, rig.pawn, kQuarterTurn);
     rig.pair.Authority.TryGet<LocalTransform>(rig.pawn)->Value.Position.X = 20.0f;
     rig.pair.Replicate(5, nullptr, &rig.prediction, &rig.interpolation);
     ASSERT_TRUE(rig.prediction.RestoreTo(rig.pair.Client, rig.pair.Schema, rig.mirror));
-    ASSERT_TRUE(SetGravityFrame(rig.pair.Client, rig.mirror, Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f))));
+    ASSERT_TRUE(SetGravityFrame(rig.pair.Client, rig.mirror, Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f)), { "test" }));
     const Quatf ahead = FrameOf(rig.pair.Client, rig.mirror);
 
     rig.PresentTick();
@@ -4283,7 +4283,7 @@ namespace
         // Neither what the client was told is off the default, nor what it must come back from.
         void TurnTheAuthoritysEntity()
         {
-            ASSERT_TRUE(SetGravityFrame(pair.Authority, Entity, Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f))));
+            ASSERT_TRUE(SetGravityFrame(pair.Authority, Entity, Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f)), { "test" }));
             pair.Authority.TryGet<Pointer>(Entity)->Count = 4;
             pair.Authority.TryGet<LookOrientation>(Entity)->Yaw = 2.0f;
             *pair.Authority.TryGet<GameplayTagContainer>(Entity) = BothTags(pair.Authority);
@@ -4291,7 +4291,7 @@ namespace
 
         void PutTheAuthoritysEntityBack()
         {
-            ASSERT_TRUE(SetGravityFrame(pair.Authority, Entity, Quatf::Identity()));
+            ASSERT_TRUE(SetGravityFrame(pair.Authority, Entity, Quatf::Identity(), { "test" }));
             *pair.Authority.TryGet<Pointer>(Entity) = Pointer{};
             *pair.Authority.TryGet<LookOrientation>(Entity) = LookOrientation{};
             pair.Authority.TryGet<GameplayTagContainer>(Entity)->Clear();
@@ -4632,7 +4632,7 @@ TEST(ReplicationNotFinite, OnlyItsComponentStopsAndResumesWhenTheValueDoes)
         pair.Replicate();
         EXPECT_EQ(FrameOf(pair.Client, pair.Mirror(sick)), kOnAWall);
 
-        ASSERT_TRUE(SetGravityFrame(pair.Authority, sick, Quatf::Identity()));
+        ASSERT_TRUE(SetGravityFrame(pair.Authority, sick, Quatf::Identity(), { "test" }));
         pair.Replicate();
         EXPECT_EQ(FrameOf(pair.Client, pair.Mirror(sick)), Quatf::Identity());
     }

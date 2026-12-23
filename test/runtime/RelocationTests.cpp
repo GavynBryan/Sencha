@@ -125,8 +125,8 @@ TEST(Relocation, EveryEngineEntryRelocatesTheStateItOwns)
     world.AddComponent<MotionBursts>(mover, bursts);
     world.AddComponent<MotionImpulse>(mover, MotionImpulse{ .DeltaVelocity = east });
     world.AddComponent<MotionAxisOverride>(mover, MotionAxisOverride{ .PlanarVelocity = east });
-    world.AddComponent<LocomotionOutput>(mover, LocomotionOutput{ .Velocity = east });
-    world.AddComponent<MotionRequest>(mover, MotionRequest{ .Velocity = east });
+    world.AddComponent<LocomotionOutput>(mover, LocomotionOutput{ .Velocity = east, .UpAxis = Vec3d::Up() });
+    world.AddComponent<MotionRequest>(mover, MotionRequest{ .Velocity = east, .UpAxis = Vec3d::Up() });
     SupportState support;
     support.Normal = east;
     support.Kind = SupportKind::Stable;
@@ -240,8 +240,8 @@ TEST(Relocation, AnUprightTravellersPosesGoThroughItsOwnMappingAndItsMotionThrou
     world.AddComponent<KinematicState>(walker, KinematicState{ .Velocity = Vec3d(0.0f, -20.0f, 1.0f) });
     world.AddComponent<MotionImpulse>(walker, MotionImpulse{ .DeltaVelocity = east });
     world.AddComponent<MovementIntent>(walker, MovementIntent{ .WishDir = east });
-    world.AddComponent<LocomotionOutput>(walker, LocomotionOutput{ .Velocity = east });
-    world.AddComponent<MotionRequest>(walker, MotionRequest{ .Velocity = east });
+    world.AddComponent<LocomotionOutput>(walker, LocomotionOutput{ .Velocity = east, .UpAxis = Vec3d::Up() });
+    world.AddComponent<MotionRequest>(walker, MotionRequest{ .Velocity = east, .UpAxis = Vec3d::Up() });
 
     const Transform3f mapping{ Vec3d(50.0f, 4.0f, 0.0f), Quatf::FromAxisAngle(Vec3d::Right(), kQuarter), Vec3d::One() };
     const float yaw = 0.8f;

@@ -4,7 +4,6 @@
 #include <ecs/World.h>
 #include <math/geometry/3d/ClampedToLength.h>
 #include <math/geometry/3d/Plane.h>
-#include <math/geometry/3d/UnitOr.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/MotionChannels.h>
 #include <time/ActorTime.h>
@@ -82,7 +81,7 @@ MotionRequest ComposeMotion(const LocomotionOutput& locomotion,
                             const MotionImpulse& impulses)
 {
     MotionRequest request;
-    request.UpAxis = UnitOr(locomotion.UpAxis, Vec3d::Up());
+    request.UpAxis = locomotion.UpAxis;
     request.AllowGroundSnap = locomotion.AllowGroundSnap;
     request.GravityScale = std::isfinite(locomotion.GravityScale)
         ? locomotion.GravityScale

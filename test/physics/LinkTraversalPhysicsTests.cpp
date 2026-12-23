@@ -127,7 +127,7 @@ namespace
     bool HasRoomAgainstTheLevel(DoorWorld& fx, EntityId character)
     {
         const CharacterController shape = *std::as_const(fx.Runtime.Entities()).TryGet<CharacterController>(character);
-        return CharacterHasRoomAt(fx.Physics, character, shape, fx.Centre(character), StaticCollisionSource{});
+        return CharacterHasRoomAt(fx.Physics, character, shape, Vec3d::Up(), fx.Centre(character), StaticCollisionSource{});
     }
 
     // Walks at the door until its centre is within `ahead` metres of the plane it is at.
@@ -489,8 +489,8 @@ TEST(LinkTraversalBulkPass, TheExitRoomCheckCountsOnlyWhatStandsInFrontOfTheExit
         const EntityId probe = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
         const std::optional<StaticCollisionSource> hall = StaticCollisionAt(&fx.Movers, kDoor, DockSide::B);
         ASSERT_TRUE(hall.has_value());
-        EXPECT_TRUE(CharacterHasRoomAt(fx.Physics, probe, CharacterController{}, exit, *hall));
-        EXPECT_FALSE(CharacterHasRoomAt(fx.Physics, probe, CharacterController{}, exit, StaticCollisionSource{}))
+        EXPECT_TRUE(CharacterHasRoomAt(fx.Physics, probe, CharacterController{}, Vec3d::Up(), exit, *hall));
+        EXPECT_FALSE(CharacterHasRoomAt(fx.Physics, probe, CharacterController{}, Vec3d::Up(), exit, StaticCollisionSource{}))
             << "the level's geometry has the box there";
 
         fx.Movers.RecordSweeps(true);
@@ -506,7 +506,28 @@ TEST(LinkTraversalBulkPass, TheExitRoomCheckCountsOnlyWhatStandsInFrontOfTheExit
         const EntityId probe = fx.Character(Vec3d{ 0, 1.0f, -2 }, PersistentStoragePartition);
         const std::optional<StaticCollisionSource> hall = StaticCollisionAt(&fx.Movers, kDoor, DockSide::B);
         ASSERT_TRUE(hall.has_value());
-        EXPECT_FALSE(CharacterHasRoomAt(fx.Physics, probe, CharacterController{}, exit, *hall));
+        EXPECT_FALSE(CharacterHasRoomAt(fx.Physics, probe, CharacterController{}, Vec3d::Up(), exit, *hall));
+    }
+}
+
+// A post a stride past the exit leaves room for a body that stands and none for one lying along the way out.
+TEST(LinkTraversalBulkPass, TheExitNeedsRoomForTheCapsuleAlongItsOwnUp)
+{
+    for (const bool onAWall : { false, true })
+    {
+        DoorWorld fx(Around::Open);
+        (void)AddStaticBox(fx.Physics, Vec3d(0.1f, 2.0f, 2.0f), Vec3d(39.2f, 1.0f, 0.0f));
+        (void)fx.Sets.BuildPending();
+        fx.Movers.RecordSweeps(true);
+        World& world = fx.Runtime.Entities();
+        const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -1.0f }, PersistentStoragePartition);
+        const Quatf stands = onAWall ? Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f)) : Quatf::Identity();
+        ASSERT_TRUE(SetGravityFrame(world, walker, stands, { "test" }));
+        for (int tick = 0; tick < 60 && RelocationSerialOf(world, walker) == 0; ++tick)
+            fx.Tick(walker, Vec3d(0.0f, 0.0f, 3.0f));
+        EXPECT_EQ(RelocationSerialOf(world, walker), onAWall ? 0u : 1u) << "standing on a wall: " << onAWall;
+        EXPECT_EQ(world.TryGet<LinkCrossing>(walker)->Refusal,
+                  onAWall ? CrossingRefusal::ExitBlocked : CrossingRefusal::None);
     }
 }
 

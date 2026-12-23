@@ -217,10 +217,10 @@ component a replay resumes (`CharacterTickResumes`), or a correction loses it.
 accelerate / drag / gravity through the pure kernels in `MovementStep.h`, all
 coefficients from `ResolvedMovementTuning`.
 
-Gravity and the up axis are the World's (`GravityOf`,
-`docs/physics/rigid-bodies.md`, "The world's gravity"). No movement system holds
-or is handed either: the bulk systems, the dilated step, the mover pool and a
-replayed tick each ask the World they step, so a tick run again falls as it did
+Gravity and the up axis are the character's own (`GravityOf`,
+`docs/physics/rigid-bodies.md`, "An entity's own gravity"). No movement system holds
+or is handed either: the bulk systems, each step of a dilated character, and a
+replayed tick ask what they step, so a tick run again falls as it did
 live. A mode's step is handed the answer.
 
 `LocomotionOutput::AllowGroundSnap` is whether the motor may pull the character down
@@ -233,7 +233,36 @@ one that is carried by something other than the ground multiplies that velocity 
 `LocomotionOutput::UpAxis` is the seam that makes non-walking modes cheap: the
 motor treats "planar" as the plane perpendicular to whatever up axis the output
 declares, so a climbing mode can set the up axis along the wall normal and
-reuse the same motor, step logic, and composition unchanged.
+reuse the same motor, step logic, and composition unchanged. The capsule stands
+along it too, and the gravity handed to the motor points opposite to up. A mode that leaves
+`UpAxis` unset stands the character along its own up, and one of any other length is made
+unit (`RunLocomotionStep`). While a mode gives an up of its own, only its moves use it:
+crouching, room at a link's exit and being put back by a correction still go by the character's gravity frame.
+
+### Standing along one's own up
+
+A character whose `GravityFrame` turns its up onto a wall falls to that wall and stands,
+walks, takes steps, jumps, lands, crouches and stops there as on the floor. All of it
+follows from two values the frame gives:
+
+- **Its up.** `LocomotionSystem` and each step of a dilated or replayed character read it
+  with `GravityIn` and `GravityOf`. It goes through `LocomotionOutput::UpAxis` and `MotionRequest::UpAxis` to
+  the mover, which stands its capsule along it (`CharacterMover::StandAlong`): a turn about the centre
+  that moves it nowhere. What acts on a character from outside a step asks `GravityOf`:
+  crouching, immersion, a launch's rise, room at a link's exit, and how far a dock holds it off.
+- **Its wish.** `MovementIntent::WishDir` is measured in the frame. The callers of a mode's
+  step rotate it into world space once (`IntentInWorld`), so a mode is handed the wish as it points
+  in the world and forward on a wall is along the wall.
+
+A character whose up is the World's gets the World's gravity and an unchanged wish, bit for bit, even
+if its frame is turned about up. The look the wish came from is still measured about world up, so
+rotating only the wish would disagree with it.
+
+In its own axes a run on a wall is the run on the floor to within half a millimetre, or 1.5 mm on
+the odd up between the axes, where a landing capsule keeps another share of the backend's
+millimetre of collision tolerance (`GravityFrameCharacterTests`). A float position at 8 km
+resolves to about half a millimetre, so any walk drifts some centimetres over the run there, on
+a wall as on the floor.
 
 ## Tuning profiles
 
@@ -640,7 +669,8 @@ No engine edits required. In the game module:
    `movement.request.<name>`, or a direct `RequestLocomotionMode` call.
 4. **Step** — a `LocomotionStepFn` passed at registration: one character, one
    tick, no schedule. It reads what is the mode's own (its session) off the entity
-   and everything else from its input, because a replayed tick brings its own.
+   and everything else from its input, because a replayed tick brings its own. It leaves
+   `UpAxis` unset unless the mode stands the character some other way than its own up.
 5. **Exit** — the mode's own system requests `Free` (`Automatic`) when its
    conditions fail. Sustain tag queries can be authored in the profile today,
    but see the open items below before relying on them.

@@ -1,6 +1,7 @@
 #include <zone/DockCrossing.h>
 
 #include <math/geometry/3d/ApertureFrame.h>
+#include <math/geometry/3d/CapsuleReach.h>
 
 #include <algorithm>
 #include <cmath>
@@ -24,9 +25,8 @@ bool DestinationResident(ZoneId destination, const DockCrossingOptions& options)
 float CapsulePlaneSupport(const DockEndpoint& endpoint,
                           const DockCrossingOptions& options)
 {
-    return std::max(0.0f, options.CapsuleRadius)
-        + std::max(0.0f, options.CapsuleHalfHeight)
-            * std::abs(endpoint.Frame.Normal.Dot(Vec3d::Up()));
+    return CapsuleReachAlong(endpoint.Frame.Normal, std::max(0.0f, options.CapsuleRadius),
+                             std::max(0.0f, options.CapsuleHalfHeight), options.CapsuleUp);
 }
 
 struct PlaneCrossing

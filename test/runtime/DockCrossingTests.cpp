@@ -387,3 +387,22 @@ TEST(DockCrossing, ASweepThatEndsWhereTheAdmissionKeepsItStoredNamesNoTransfer)
     EXPECT_EQ(ZoneReached(ZoneId{ 1 }, result), ZoneId{ 3 });
     EXPECT_FALSE(result.Transfer.has_value());
 }
+
+// What it is held back by reaches as far along the dock's normal as the capsule does the way it stands.
+TEST(DockCrossing, ACapsuleHeldBackStandsClearOfTheDockAlongItsOwnUp)
+{
+    const WorldPartitionIndex index = CrossingIndex();
+    const auto clearedBy = [&](const Vec3d& up) {
+        ZoneId zone = ZoneA;
+        ZoneTraversalState state{ .From = Vec3d{ -2, 0, 0 } };
+        const DockTraversalResult held =
+            Sweep(zone, state, index, Vec3d{ 2, 0, 0 },
+                  DockCrossingOptions{ .CapsuleRadius = 0.3f, .CapsuleHalfHeight = 0.6f, .CapsuleUp = up,
+                                       .RequireResidentDestination = true });
+        EXPECT_EQ(held.Status, DockTraversalStatus::BlockedDestinationNotReady);
+        return -held.SafeSourcePosition.X;
+    };
+    const float upright = clearedBy(Vec3d::Up());
+    EXPECT_NEAR(clearedBy(Vec3d{ 1, 0, 0 }) - upright, 0.6f, 1.0e-5f) << "standing on the wall beside the dock";
+    EXPECT_FLOAT_EQ(clearedBy(Vec3d{ 0, 0, -1 }), upright) << "standing on a wall square to it";
+}
