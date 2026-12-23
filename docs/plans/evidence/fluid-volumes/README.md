@@ -64,10 +64,11 @@ The same view on 2026-12-23, with only the lights changed.
 - **A lamp with a shadow costs 0.03 ms more than it did**, for being told apart from the others. A view has a few of
   those and may have dozens of the rest.
 - **The surface's shader still runs on 16 pixels at a time.**
-- **An earlier step was timed at the most cells a surface may have**, with 12 lamps: it took 19% less than before.
+- **At the most cells a surface may have**, 65536, 12 lamps took 19% less than before. That was timed without the
+  cheap test for a glint, so what is there now should take less again.
 
-These divide the surface's time by the opaque pass's in the same frame, and multiply by the opaque pass's at the full
-clock, as builds on the machine lowered the clock in some runs. At the full clock two runs agree within 0.01 ms.
+Times are scaled to the full clock: the surface's over the opaque pass's in the same frame, times the opaque pass's at
+the full clock. Builds on the machine lowered the clock in some runs. Two runs agree within 0.02 ms.
 
 ## Again
 

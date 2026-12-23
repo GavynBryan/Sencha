@@ -31,7 +31,7 @@ const float SECOND_LAYER_SCALE = 2.7;
 const vec2 FIRST_DRIFT = vec2(0.83, 0.56);
 const vec2 SECOND_DRIFT = vec2(-0.47, 0.36);
 
-// How far down a shadow on it is read, so its ripples break the shadow's edge.
+// How far aside a shadow on it is read for each unit a ripple leans, which breaks the shadow's edge.
 const float SHADOW_METRES = 0.3;
 
 // The slopes over which a wave breaks into foam.
@@ -110,10 +110,10 @@ struct LightWeights
 vec3 AddLights(vec3 colour, LightWeights weights, vec3 up, vec3 rippled, vec3 toEye)
 {
     float exponent = exp2(mix(11.0, 1.0, clamp(pushData.RoughnessFactor, 0.0, 1.0)));
-    // Past this a highlight has under 2^-24 of its brightest: too little to see even close under a bright lamp.
-    float faintestCosine = exp2(-24.0 / exponent);
-    // What a surface mirrors turns by twice the angle the surface does.
-    float faintestMirroredCosine = 2.0 * faintestCosine * faintestCosine - 1.0;
+    // Past this a highlight has under 2^-24 of its brightest.
+    float highlightCutoffCosine = exp2(-24.0 / exponent);
+    // The mirrored ray is at most twice as far from the light as the normal is from halfway to it.
+    float mirrorCutoffCosine = 2.0 * highlightCutoffCosine * highlightCutoffCosine - 1.0;
     vec3 mirrorward = reflect(-toEye, rippled);
     vec3 shadowed = inWorldPos + (rippled - up * dot(rippled, up)) * SHADOW_METRES;
     uint count = min(frame.LightCount, MAX_LIGHTS);
@@ -124,7 +124,8 @@ vec3 AddLights(vec3 colour, LightWeights weights, vec3 up, vec3 rippled, vec3 to
         CONTINUE_UNLESS_LIGHT_IN_RANGE(light, inWorldPos)
         bool litAtCorners = IsLitAtCorners(light);
         vec3 toLight = light.PositionRange.xyz - inWorldPos;
-        if (litAtCorners && dot(mirrorward, toLight) < faintestMirroredCosine * length(toLight))
+        // The others owe their diffuse light here, highlight or none.
+        if (litAtCorners && dot(mirrorward, toLight) < mirrorCutoffCosine * length(toLight))
             continue;
         ArrivingLight arriving = LightArriving(light, inWorldPos);
         vec3 irradiance = arriving.Radiance * WrappedDiffuse(dot(rippled, arriving.Toward), 0.0)
@@ -164,12 +165,13 @@ void main()
     vec3 rippled = normalize(up + inSwellLean + drifting + waves);
     vec3 toEye = normalize(frame.ViewPositionTime.xyz - inWorldPos);
 
+    // All that needs no light comes before AddLights, so that little is held through its loop.
     SeenThrough behind = SeeThrough(rippled - up * dot(rippled, up), toEye, above);
     // Seen from below, what is behind the surface is air.
     float hidden = above ? pushData.BaseColor.a * (1.0 - exp(-behind.Metres / ClearMetres())) : 0.0;
     float foam = above ? max(FoamAt(MetresToSceneBehind() * dot(toEye, up), slope), FoamOfRipples(waves)) : 0.0;
 
-    // Seen from below, a light shines through to the eye where it would glint above to its mirror image.
+    // From below, lights shine through where an eye mirrored to above the surface would see them glint.
     vec3 toEyeAbove = above ? toEye : reflect(toEye, up);
     toEyeAbove = normalize(toEyeAbove + up * max(1e-3 - dot(toEyeAbove, up), 0.0));
     float cosine = clamp(dot(rippled, toEyeAbove), 0.0, 1.0);

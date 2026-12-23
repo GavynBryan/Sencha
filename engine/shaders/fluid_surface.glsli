@@ -29,8 +29,8 @@ SurfaceAxes AxesOf(vec3 up)
     return SurfaceAxes(u, cross(u, up));
 }
 
-// Whether a light's diffuse light is worked out at the surface's corners, not for each pixel. One with a
-// shadow is not, or the shadow's edge would be as coarse as they are.
+// Whether a light's diffuse light is worked out at the surface's corners, not for each pixel. One that
+// holds a shadow map is not, or its shadow's edge would be as coarse as they are.
 bool IsLitAtCorners(GpuLight light)
 {
     return light.ShadowIndex == 0xFFFFFFFFu;
