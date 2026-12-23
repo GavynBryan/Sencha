@@ -11,11 +11,13 @@
 #include "../support/ReadBytes.h"
 #include "../support/WalledRooms.h"
 
+#include <core/assets/AssetPath.h>
 #include <core/assets/AssetRef.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
+#include <project/CookProfile.h>
 #include <render/PointLightComponent.h>
 #include <spatial/acoustic/AcousticZoneFile.h>
 #include <zone/WorldPartitionManifest.h>
@@ -226,6 +228,18 @@ TEST_F(AcousticDocumentCookTest, ACookWithNothingToDoStillSaysWhatTheAcousticsAr
     EXPECT_EQ(again.Acoustics, first.Acoustics);
 }
 
+TEST_F(AcousticDocumentCookTest, OneTargetReusesWhatAnotherBakedFromTheSameWalls)
+{
+    ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
+    const DocumentCookResult zone = CookDocument(Root / "levels/rooms.json", Root, 16.0, &Logging, nullptr, {},
+                                                 { .OutputNamespace = "_world-generations/world/1" });
+    ASSERT_TRUE(zone.Success) << zone.Error;
+    EXPECT_FALSE(zone.CacheHit);
+    EXPECT_TRUE(Reused(zone));
+    EXPECT_EQ(ReadBytes(fs::path(zone.CookedScenePath).replace_extension() / "acoustics.sacoustic"),
+              ReadBytes(FilePath()));
+}
+
 TEST_F(AcousticDocumentCookTest, AForcedRecookIsByteIdentical)
 {
     ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
@@ -277,14 +291,33 @@ protected:
     }
 
     // The first zone, as cooked now.
-    ZoneHeader CookFirstZone()
+    ZoneHeader CookFirstZone(const CookProfile* profile = nullptr)
     {
         EXPECT_TRUE(World_.SaveWorld());
-        const WorldCookResult cooked = CookWorld(World_, Root, 16.0, Logging, nullptr);
+        const WorldCookResult cooked = CookWorld(World_, Root, 16.0, Logging, nullptr, {}, { .Profile = profile });
         EXPECT_TRUE(cooked.Success) << cooked.Error;
         const std::optional<JsonValue> json = JsonParseFile(cooked.CookedManifestPath);
         return ReadWorldPartitionManifest(json.value(), nullptr).value().Zones.at(0);
     }
+
+    DocumentCookResult CookFirstZoneAlone(const CookProfile* profile = nullptr)
+    {
+        return CookDocument(World_.ResolveScenePath(World_.Manifest().Zones.at(0).SceneRef), Root, 16.0, &Logging,
+                            nullptr, {}, { .Profile = profile });
+    }
+
+    [[nodiscard]] static std::string AcousticsPathOf(const fs::path& cookedScene)
+    {
+        return ReadCookedScene(cookedScene).Sidecars.Acoustics.value().Path;
+    }
+
+    [[nodiscard]] fs::path CookedFile(std::string_view assetPath) const
+    {
+        return Root / ".cooked" / ContentRelativePath(assetPath);
+    }
+
+    // A roof only the neighbour has, so the zone's air is not the same with it as without.
+    void RoofFromTheNeighbour() { AddToNeighbour({ 6.1f, 3.1f, 3.0f }, { 7.0f, 0.1f, 4.0f }); }
 
     [[nodiscard]] AcousticZone AcousticsOf(const ZoneHeader& zone) const
     {
@@ -303,13 +336,45 @@ protected:
 
 TEST_F(AcousticWorldCookTest, AZoneCookedAloneFirstStillPublishesItsAcousticsInTheWorldsFolder)
 {
-    const DocumentCookResult alone = CookDocument(World_.ResolveScenePath(World_.Manifest().Zones.at(0).SceneRef), Root,
-                                                  16.0, &Logging, nullptr, {}, {});
+    const DocumentCookResult alone = CookFirstZoneAlone();
     ASSERT_TRUE(alone.Success) << alone.Error;
     const ZoneHeader zone = CookFirstZone();
-    const std::string path = ReadCookedScene(Root / zone.CookedSceneRef).Sidecars.Acoustics.value().Path;
-    EXPECT_TRUE(path.starts_with("asset://_world-generations/")) << path;
+    const fs::path scene = Root / zone.CookedSceneRef;
+    EXPECT_EQ(CookedFile(AcousticsPathOf(scene)), fs::path(scene).replace_extension() / "acoustics.sacoustic");
     EXPECT_FALSE(AcousticsOf(zone).Nodes.empty());
+}
+
+TEST_F(AcousticWorldCookTest, AWorldKeepsItsOwnAcousticsWhenAZoneIsCookedAloneInBetween)
+{
+    const CookProfile& lightingOnly = BuiltInCookProfiles()[1];
+    RoofFromTheNeighbour();
+    const std::string worlds = AcousticsPathOf(Root / CookFirstZone().CookedSceneRef);
+    const std::vector<std::byte> roofed = ReadBytes(CookedFile(worlds));
+
+    const DocumentCookResult alone = CookFirstZoneAlone();
+    ASSERT_TRUE(alone.Success) << alone.Error;
+    ASSERT_NE(ReadBytes(CookedFile(AcousticsPathOf(alone.CookedScenePath))), roofed);
+
+    const std::string kept = AcousticsPathOf(Root / CookFirstZone(&lightingOnly).CookedSceneRef);
+    EXPECT_EQ(kept, worlds);
+    EXPECT_EQ(ReadBytes(CookedFile(kept)), roofed);
+}
+
+TEST_F(AcousticWorldCookTest, AZoneCookedAloneKeepsItsOwnAcousticsWhenItsWorldIsCookedInBetween)
+{
+    const CookProfile& lightingOnly = BuiltInCookProfiles()[1];
+    RoofFromTheNeighbour();
+    ASSERT_TRUE(World_.SaveWorld());
+    const DocumentCookResult alone = CookFirstZoneAlone();
+    ASSERT_TRUE(alone.Success) << alone.Error;
+    const std::string own = AcousticsPathOf(alone.CookedScenePath);
+    const std::vector<std::byte> open = ReadBytes(CookedFile(own));
+    ASSERT_NE(ReadBytes(CookedFile(AcousticsPathOf(Root / CookFirstZone().CookedSceneRef))), open);
+
+    const DocumentCookResult relit = CookFirstZoneAlone(&lightingOnly);
+    ASSERT_TRUE(relit.Success) << relit.Error;
+    EXPECT_EQ(AcousticsPathOf(relit.CookedScenePath), own);
+    EXPECT_EQ(ReadBytes(CookedFile(own)), open);
 }
 
 TEST_F(AcousticWorldCookTest, ANeighboursWallsInReachStopTheAirAndOnesPastItChangeNothing)
@@ -333,7 +398,7 @@ TEST_F(AcousticWorldCookTest, ANeighboursWallsInReachStopTheAirAndOnesPastItChan
     AddToNeighbour({ 6.1f, 3.5f, 3.0f }, { 7.0f, 0.1f, 4.0f }, mist);
     EXPECT_EQ(CookFirstZone().CookedContentHash, roofless.CookedContentHash) << "nothing collides with it";
 
-    AddToNeighbour({ 6.1f, 3.1f, 3.0f }, { 7.0f, 0.1f, 4.0f });
+    RoofFromTheNeighbour();
     const ZoneHeader roofed = CookFirstZone();
     EXPECT_NE(roofed.CookedContentHash, roofless.CookedContentHash);
     const AcousticZone zone = AcousticsOf(roofed);

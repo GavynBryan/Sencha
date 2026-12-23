@@ -79,14 +79,13 @@ bool CookSolidSteps(const DocumentCookContext& ctx, const DocumentCookSnapshot& 
 }
 
 // A cook with nothing to do still reports what the brushes and the acoustics it kept are like.
-void ReportKept(const DocumentCookSnapshot& snapshot, const DocumentCookReceipt& receipt, std::uint64_t acoustics,
+void ReportKept(const DocumentCookSnapshot& snapshot, const std::optional<CookStepReceipt>& acoustics,
                 std::string_view stem, DocumentCookResult& result)
 {
     result.Diagnostics.insert(result.Diagnostics.begin(), snapshot.BrushDiagnostics.begin(),
                               snapshot.BrushDiagnostics.end());
-    const CookStepReceipt* kept = FindCookStepReceipt(receipt, CookStepIds::Acoustics);
-    if (snapshot.Acoustics.has_value() && kept != nullptr && kept->InputFingerprint == acoustics)
-        ReportReusedAcoustics(*kept, stem, snapshot.Acoustics->Params, result);
+    if (snapshot.Acoustics && acoustics)
+        ReportReusedAcoustics(*acoustics, stem, snapshot.Acoustics->Params, result);
 }
 
 DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
@@ -140,6 +139,9 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
     }
     const bool referencedAssetsFresh = pendingImports.Artifacts.empty();
 
+    const DocumentCookReuse reuse = request.ForceRebuild
+        ? DocumentCookReuse{}
+        : ResolveDocumentCookReuse(assetsRoot, sourceRel, snapshot, fingerprints);
     DocumentCookReceipt cachedReceipt;
     const bool hasCachedReceipt = !request.ForceRebuild
         && LoadDocumentCookReceipt(paths.Receipt, cachedReceipt);
@@ -147,13 +149,10 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
             request, paths, assetsRoot, sourceRel, geometryHash,
             referencedAssetsFresh, hasCachedReceipt, cachedReceipt, progress))
     {
-        ReportKept(snapshot, cachedReceipt, fingerprints.Acoustics, paths.Stem, *hit);
+        ReportKept(snapshot, reuse.Acoustics, paths.Stem, *hit);
         return *hit;
     }
 
-    const DocumentCookReceipt* priorReceipt = hasCachedReceipt ? &cachedReceipt : nullptr;
-    const DocumentCookReuse reuse =
-        ResolveDocumentCookReuse(priorReceipt, assetsRoot, snapshot, fingerprints);
     progress.Begin(DocumentCookStepIds::BrushCells);
     std::vector<BrushCell> cells = ClusterBrushesIntoCells(snapshot.Brushes.Render, cellSize);
     progress.Complete();
@@ -161,9 +160,9 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
         return result;
     CookedCacheIndex priorIndex;
     (void)CookedCacheIndex::LoadFromFile(paths.Index.generic_string(), priorIndex);
-    const CookedSourceEntry* published = priorIndex.Find(sourceRel);
+    const CookedSourceEntry* published = priorIndex.Find(sourceRel, paths.Target);
     SmapSidecars sidecars;
-    runs.Collision = NeedsCollisionBake(request, paths.Scene, assetsRoot, published, sidecars.Collision);
+    runs.Collision = NeedsCollisionBake(request, assetsRoot, published, sidecars.Collision);
 
     // Pack the atlas and write final atlas UVs into the cell vertices BEFORE
     // the per-cell mesh bake: the weld compares whole vertices, so identical
@@ -217,7 +216,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
     std::vector<LinkedBakeDomain> linkedDomains;
     result.LinkedHaloCount = bakeExtent.LinkedHalos.size();
     const bool needsOcclusion = (bakesLightmap && !reuse.ReuseLighting)
-        || (!probeVolumes.empty() && reuse.Probes == nullptr);
+        || (!probeVolumes.empty() && !reuse.Probes);
     if (needsOcclusion)
     {
         progress.Begin(DocumentCookStepIds::OcclusionGeometry);
@@ -282,8 +281,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
     result.CellCount = cells.size();
     if (!StageDocumentReceipt(ctx, sourceRel, geometryHash, profile, fingerprints,
                               reuse, plan, directLightmapArtifact,
-                              ambientOcclusionArtifact, probeArtifact, ofSolids.Acoustics, hasCachedReceipt,
-                              cachedReceipt))
+                              ambientOcclusionArtifact, probeArtifact, ofSolids.Acoustics))
         return result;
 
     progress.Begin(DocumentCookStepIds::Publication);

@@ -16,7 +16,7 @@ struct DocumentCookSnapshot;
 // Writes the zone's acoustics beside its scene, or restores `reusable`. Leaves `artifact` empty
 // when the zone has no air to describe. False with the result's error or cancellation set.
 [[nodiscard]] bool CookDocumentAcoustics(const DocumentCookContext& ctx, const DocumentCookSnapshot& snapshot,
-                                         const CookStepReceipt* reusable, std::optional<CookedArtifact>& artifact);
+                                         const std::optional<CookStepReceipt>& reusable, std::optional<CookedArtifact>& artifact);
 
 // An error for a bake that failed, and a warning for each way one fell short of what was asked.
 [[nodiscard]] std::vector<CookDiagnostic> AcousticDiagnostics(std::string_view zone, const AcousticCookSummary& summary,

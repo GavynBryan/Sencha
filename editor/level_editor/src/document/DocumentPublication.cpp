@@ -78,6 +78,7 @@ bool StageDocumentIndex(const DocumentCookContext& ctx, std::string_view sourceR
     }
     CookedSourceEntry entry;
     entry.SourceRelPath = std::string(sourceRel);
+    entry.Target = paths.Target;
     entry.SourceId = ReadStatedId(assetsRoot / std::string(sourceRel)).value_or(AssetId{});
     entry.InputFingerprint = documentHash;
     for (const std::string& source : composedFrom)
@@ -115,27 +116,22 @@ struct BakedStep
 
 // Copies what a step baked to where a later cook finds it by its fingerprint.
 bool KeepForReuse(const DocumentCookContext& ctx, std::string_view sourceRel, const DocumentCookFingerprints& fingerprints,
-                  const BakedStep& bake, DocumentCookReceipt& receipt)
+                  const BakedStep& bake)
 {
     const std::uint64_t fingerprint = DocumentCookStepFingerprint(fingerprints, bake.Step);
     std::string error;
-    CookedArtifact cached = CacheCookStepArtifact(*bake.Artifact, sourceRel, bake.Step, fingerprint, ctx.AssetsRoot,
-                                                  ctx.Transaction, &error);
-    if (cached.Path.empty())
-    {
-        ctx.Result.Error = "CookDocument: " + error;
-        return false;
-    }
-    PutCookStepReceipt(receipt, CookStepReceipt{
+    CookStepReceipt step{
         .StepId = std::string(bake.Step),
         .Version = FindDocumentCookStep(bake.Step)->Version,
         .InputFingerprint = fingerprint,
         .Dependencies = StepDependencies(bake.Step, fingerprints),
-        .Artifacts = { std::move(cached) },
-        .Metadata = bake.Step == CookStepIds::Acoustics ? AcousticReceiptMetadata(ctx.Result)
-                                                        : DocumentCookResultMetadata(ctx.Result),
-    });
-    return true;
+        .Artifacts = { *bake.Artifact },
+        .Metadata = bake.Step == CookStepIds::Acoustics ? AcousticReceiptMetadata(ctx.Result) : JsonValue{},
+    };
+    if (KeepCookStep(std::move(step), ctx.AssetsRoot, sourceRel, ctx.Transaction, &error))
+        return true;
+    ctx.Result.Error = "CookDocument: " + error;
+    return false;
 }
 } // namespace
 
@@ -147,8 +143,7 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
                           const std::optional<CookedArtifact>& directArtifact,
                           const std::optional<CookedArtifact>& aoArtifact,
                           const std::optional<CookedArtifact>& probeArtifact,
-                          const std::optional<CookedArtifact>& acousticArtifact,
-                          bool hasCachedReceipt, const DocumentCookReceipt& cachedReceipt)
+                          const std::optional<CookedArtifact>& acousticArtifact)
 {
     DocumentArtifactCatalog& catalog = ctx.Catalog;
     const DocumentCookPaths& paths = ctx.Paths;
@@ -157,8 +152,8 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
     DocumentCookResult& result = ctx.Result;
     const std::string stemStr(ctx.Stem());
     std::string cookError;
-    DocumentCookReceipt receipt = hasCachedReceipt ? cachedReceipt : DocumentCookReceipt{};
-    receipt.Target = std::string(sourceRel);
+    DocumentCookReceipt receipt;
+    receipt.Target = paths.Target;
     receipt.PublishedProfileId = profile.Id;
     receipt.PublishedFingerprint = documentHash;
     // A family is published if this cook produced it or preserved a prior output.
@@ -228,11 +223,11 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
     const BakedStep bakes[] = {
         { CookStepIds::DirectLightmap, directArtifact, reuse.ReuseLighting },
         { CookStepIds::AmbientOcclusion, aoArtifact, reuse.ReuseLighting },
-        { CookStepIds::IrradianceProbes, probeArtifact, reuse.Probes != nullptr },
-        { CookStepIds::Acoustics, acousticArtifact, reuse.Acoustics != nullptr },
+        { CookStepIds::IrradianceProbes, probeArtifact, reuse.Probes.has_value() },
+        { CookStepIds::Acoustics, acousticArtifact, reuse.Acoustics.has_value() },
     };
     for (const BakedStep& bake : bakes)
-        if (bake.Artifact.has_value() && !bake.Reused && !KeepForReuse(ctx, sourceRel, fingerprints, bake, receipt))
+        if (bake.Artifact.has_value() && !bake.Reused && !KeepForReuse(ctx, sourceRel, fingerprints, bake))
             return false;
     PutCookStepReceipt(receipt, CookStepReceipt{
         .StepId = std::string(DocumentCookStepIds::Publication),

@@ -156,13 +156,13 @@
 30	editor/level_editor/src/document/BrushCuts.cpp	BrushCuts::RefreshCutters
 17	editor/level_editor/src/document/CleanupGroups.cpp	ReadCleanupGroups
 22	editor/level_editor/src/document/CookGraph.cpp	ResolveDocumentCookGraph
-39	editor/level_editor/src/document/CookReceipt.cpp	ReadDocumentCookReceipt
+19	editor/level_editor/src/document/CookReceipt.cpp	ReadDocumentCookReceipt
 28	editor/level_editor/src/document/DocumentCook.cpp	ExecuteDocumentCook
 23	editor/level_editor/src/document/DocumentCookInput.cpp	BuildPassthroughScene
 43	editor/level_editor/src/document/DocumentCookInput.cpp	CollectDocumentCookInput
 17	editor/level_editor/src/document/DocumentCookInput.cpp	CollectLightmapPlacements
 20	editor/level_editor/src/document/DocumentFileActions.cpp	DocumentFileActions::RegisterCommands
-17	editor/level_editor/src/document/DocumentPublication.cpp	StageDocumentReceipt
+16	editor/level_editor/src/document/DocumentPublication.cpp	StageDocumentReceipt
 24	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::BuildSceneSource
 26	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::LoadFromSceneText
 19	editor/level_editor/src/document/EditorEntityRecipe.cpp	RemapWorldConnectionDuplicateSnapshots
@@ -345,7 +345,7 @@
 18	engine/src/app/VocabularyCommands.cpp	RunVerbCommand
 61	engine/src/assets/animation/AnimationClipSerializer.cpp	LoadSanimFromBytes
 20	engine/src/assets/animation/AnimationClipSerializer.cpp	WriteSanimToBytes
-29	engine/src/assets/cook/CookedCache.cpp	CookedCacheIndex::FromJson
+26	engine/src/assets/cook/CookedCache.cpp	CookedCacheIndex::FromJson
 16	engine/src/assets/cook/FontImportSettings.cpp	ParseFontImportSettings
 30	engine/src/assets/cook/ImportOnDemand.cpp	PrepareAssetsOnDemand
 23	engine/src/assets/cook/LightmapRaster.cpp	BakeAmbientOcclusionChart

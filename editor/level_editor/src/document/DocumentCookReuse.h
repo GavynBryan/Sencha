@@ -20,19 +20,8 @@
 
 // Reuse resolution for one document cook. Both forms read cooked-cache state
 // only and run no cook work: the coarsest is a whole-document cache hit that
-// republishes nothing; the finer is a per-step reuse of a prior
-// receipt's still-valid artifact.
-
-// A level cooked on its own and as a world's zone shares one receipt and one
-// index entry, but each publishes in its own folder: the entry is this cook's
-// only when what it records lies under this cook's stem.
-[[nodiscard]] inline bool PublishedUnder(std::string_view stem, const CookedSourceEntry& entry)
-{
-    return std::ranges::all_of(entry.Artifacts, [stem](const CookedArtifact& artifact) {
-        const std::string_view path = ContentRelativePath(artifact.Path);
-        return path.starts_with(stem) && path.substr(stem.size()).starts_with('/');
-    });
-}
+// republishes nothing; the finer is a per-step reuse of what an earlier cook of
+// the source, for any target, made from the same input.
 
 // A whole-document cache hit: the resolved identity matches the active
 // publication and every published artifact is on disk and unchanged. Returns the
@@ -50,14 +39,11 @@
         return std::nullopt;
 
     CookedCacheIndex cachedIndex;
-    std::error_code ec;
-    if (!CookedCacheIndex::LoadFromFile(paths.Index.generic_string(), cachedIndex)
-        || !std::filesystem::exists(paths.Scene, ec))
+    if (!CookedCacheIndex::LoadFromFile(paths.Index.generic_string(), cachedIndex))
         return std::nullopt;
 
-    const CookedSourceEntry* cached = cachedIndex.Find(sourceRel);
+    const CookedSourceEntry* cached = cachedIndex.Find(sourceRel, paths.Target);
     if (cached == nullptr || cached->InputFingerprint != documentHash
-        || !PublishedUnder(paths.Stem, *cached)
         || !CookedSourceArtifactsMatch(assetsRoot, *cached))
         return std::nullopt;
 
@@ -78,42 +64,34 @@
     return result;
 }
 
-// The prior receipt's reusable steps, resolved against this cook's
-// fingerprints. A step is reusable only if its input is present this cook (no
-// bake lights means no direct reuse) and its fingerprint still matches.
+// The steps kept from earlier cooks that this cook's fingerprints match. A step
+// is reusable only if its input is present this cook (no bake lights means no
+// direct reuse).
 struct DocumentCookReuse
 {
-    const CookStepReceipt* Direct = nullptr;
-    const CookStepReceipt* Ao = nullptr;
-    const CookStepReceipt* Probes = nullptr;
-    const CookStepReceipt* Acoustics = nullptr;
+    std::optional<CookStepReceipt> Direct;
+    std::optional<CookStepReceipt> Ao;
+    std::optional<CookStepReceipt> Probes;
+    std::optional<CookStepReceipt> Acoustics;
     // Direct is reusable and, if AO is enabled, AO is reusable too: lighting
     // republishes nothing this cook.
     bool ReuseLighting = false;
 };
 
 [[nodiscard]] inline DocumentCookReuse ResolveDocumentCookReuse(
-    const DocumentCookReceipt* priorReceipt, const std::filesystem::path& assetsRoot,
+    const std::filesystem::path& assetsRoot, std::string_view sourceRel,
     const DocumentCookSnapshot& snapshot, const DocumentCookFingerprints& fingerprints)
 {
+    const auto kept = [&](bool hasInput, std::string_view step) {
+        return hasInput ? FindReusableCookStep(assetsRoot, sourceRel, step,
+                                               DocumentCookStepFingerprint(fingerprints, step))
+                        : std::nullopt;
+    };
     DocumentCookReuse reuse;
-    reuse.Direct = BakesLightmap(snapshot)
-        ? FindReusableCookStep(priorReceipt, assetsRoot, CookStepIds::DirectLightmap,
-                               fingerprints.Direct)
-        : nullptr;
-    reuse.Ao = snapshot.Lighting.Ao.Enabled
-        ? FindReusableCookStep(priorReceipt, assetsRoot, CookStepIds::AmbientOcclusion,
-                               fingerprints.Ao)
-        : nullptr;
-    reuse.ReuseLighting = reuse.Direct != nullptr
-        && (!snapshot.Lighting.Ao.Enabled || reuse.Ao != nullptr);
-    reuse.Probes = !snapshot.ProbeVolumes.empty()
-        ? FindReusableCookStep(priorReceipt, assetsRoot, CookStepIds::IrradianceProbes,
-                               fingerprints.Probe)
-        : nullptr;
-    reuse.Acoustics = snapshot.Acoustics.has_value()
-        ? FindReusableCookStep(priorReceipt, assetsRoot, CookStepIds::Acoustics,
-                               fingerprints.Acoustics)
-        : nullptr;
+    reuse.Direct = kept(BakesLightmap(snapshot), CookStepIds::DirectLightmap);
+    reuse.Ao = kept(snapshot.Lighting.Ao.Enabled, CookStepIds::AmbientOcclusion);
+    reuse.ReuseLighting = reuse.Direct && (!snapshot.Lighting.Ao.Enabled || reuse.Ao);
+    reuse.Probes = kept(!snapshot.ProbeVolumes.empty(), CookStepIds::IrradianceProbes);
+    reuse.Acoustics = kept(snapshot.Acoustics.has_value(), CookStepIds::Acoustics);
     return reuse;
 }

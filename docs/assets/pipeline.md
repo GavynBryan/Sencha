@@ -387,6 +387,24 @@ source recooks.
 | 8 | Entries record the additional sources a cook read, so a multi-file source recooks when one of its inputs changes. |
 | 9 | Entries record the importer's cook identity, so an importer change recooks what it produced. |
 | 10 | Entries record their source's id and every artifact's (Decision A), so a cooked-only registry goes by the ids the sources state. |
+| 11 | A source has an entry for each target it is cooked for, and a document's entry lists its `.smap`. |
+
+#### Cook targets
+
+A target is where a cook of a source publishes, without the generation hash:
+`levels/room_2` for a level cooked by itself, `levels/_world-generations/<world>/<zone>`
+for the same level as a world's zone. The index and the document receipt go by
+source and target, so a cook finds, keeps and withdraws only what it published
+itself. An importer publishes in one place and leaves the target empty. A deleted
+or moved source takes every target's entry with it (`CookedCacheIndex::OfSource`).
+
+What a bake made is kept apart from that, in
+`.cooked/.cook-state/<source hash>/<step>/<fingerprint>/` with a `step.json` that
+describes it. The fingerprint covers all the step read, so any target that needs
+the same bake copies it instead of baking again.
+
+A saved prefab recooks the scenes composed from it that are cooked by themselves.
+A scene cooked only as a world's zone waits for the world's next cook.
 
 #### The cooked scene
 

@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -227,6 +228,28 @@ TEST(CookedCacheIndex, PutReplacesEntryForSameSource)
 
     ASSERT_EQ(index.Size(), 1u);
     EXPECT_EQ(index.Find("a.src")->InputFingerprint, 2u);
+}
+
+TEST(CookedCacheIndex, ASourceHasAnEntryForEachTargetItWasCookedFor)
+{
+    CookedCacheIndex index;
+    index.Put({ .SourceRelPath = "levels/hub.sscene", .Target = "levels/hub", .InputFingerprint = 1, .Artifacts = {} });
+    index.Put({ .SourceRelPath = "levels/hub.sscene", .Target = "levels/_world-generations/w/1", .InputFingerprint = 2, .Artifacts = {} });
+    index.Put({ .SourceRelPath = "levels/hub2.sscene", .Target = "levels/hub2", .InputFingerprint = 3, .Artifacts = {} });
+
+    CookedCacheIndex parsed;
+    std::string error;
+    ASSERT_TRUE(CookedCacheIndex::FromJson(index.ToJson(), parsed, &error)) << error;
+    ASSERT_NE(parsed.Find("levels/hub.sscene", "levels/hub"), nullptr);
+    EXPECT_EQ(parsed.Find("levels/hub.sscene", "levels/hub")->InputFingerprint, 1u);
+    ASSERT_NE(parsed.Find("levels/hub.sscene", "levels/_world-generations/w/1"), nullptr);
+    EXPECT_EQ(parsed.Find("levels/hub.sscene", "levels/_world-generations/w/1")->InputFingerprint, 2u);
+    EXPECT_EQ(parsed.Find("levels/hub.sscene"), nullptr) << "no importer cooked it";
+    EXPECT_EQ(parsed.OfSource("levels/hub.sscene").size(), 2u);
+
+    parsed.Erase("levels/hub.sscene");
+    EXPECT_TRUE(parsed.OfSource("levels/hub.sscene").empty());
+    EXPECT_EQ(parsed.Size(), 1u);
 }
 
 TEST(CookedCacheIndex, FromJsonRejectsBadDocuments)
@@ -703,6 +726,34 @@ TEST(ImportPublish, FilesystemWriterCommitsIndexLast)
     ASSERT_TRUE(CookedCacheIndex::LoadFromFile(
         (root.Path() / ".cooked/index.json").generic_string(), index));
     EXPECT_NE(index.Find("meshes/rock.src"), nullptr);
+}
+
+TEST(ForgetImportedSource, ForgetsWhatEveryTargetPublished)
+{
+    TempAssetRoot root;
+    LoggingProvider logging;
+    AssetRegistry registry(logging);
+    CookedCacheIndex index;
+    const std::array<std::string, 2> scenes{ "levels/hub.smap", "levels/_world-generations/w/1/00ff.smap" };
+    for (const std::string& scene : scenes)
+    {
+        index.Put({ .SourceRelPath = "levels/hub.sscene", .Target = scene, .InputFingerprint = 1,
+                    .Artifacts = { { "asset://" + scene, ".cooked/" + scene, AssetType::Scene } } });
+        AssetRecord record;
+        record.Type = AssetType::Scene;
+        record.Path = "asset://" + scene;
+        ASSERT_TRUE(registry.Register(record));
+    }
+    const std::string indexPath = (root.Path() / ".cooked/index.json").generic_string();
+    std::filesystem::create_directories(root.Path() / ".cooked");
+    ASSERT_TRUE(index.SaveToFile(indexPath));
+
+    EXPECT_TRUE(ForgetImportedSource(root.Path().generic_string(), "levels/hub.sscene", registry));
+    for (const std::string& scene : scenes)
+        EXPECT_EQ(registry.FindByPath("asset://" + scene), nullptr) << scene;
+    CookedCacheIndex saved;
+    ASSERT_TRUE(CookedCacheIndex::LoadFromFile(indexPath, saved));
+    EXPECT_EQ(saved.Size(), 0u);
 }
 
 TEST(ImportRegister, BindsProducedRecordsIntoRegistry)

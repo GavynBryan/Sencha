@@ -3732,4 +3732,5 @@ carry `Text`; `AbilityGrantEntries::Parameters` answers `AbilityParameterValue`s
 `math/geometry/3d/Triangle3d.h`. `BakeBvh` is `TriangleBvh` (`math/spatial/TriangleBvh.h`) and `BakeTriangle` is
 `Triangle3d`; the tree gains `AppendCrossings`, `DistanceToNearest`, `AirSegmentOccluded` and `Triangles`. `ProbeHaloZone`
 gains `Solids`, `GrownBy` joins `AabbDistance.h`, and `FindTags` resolves a list of tag names. The cooked `.smap` is version 6:
-recook levels. No save or wire format changes.
+recook levels. `CookedCacheIndex` keeps an entry for each target of a source: `Find` takes the target, `OfSource` gives
+them all, and `Entries` is keyed by `CookedEntryKey`. No save or wire format changes.

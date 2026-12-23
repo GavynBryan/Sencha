@@ -60,6 +60,12 @@ public:
         return Artifacts_.back();
     }
 
+    // The cooked scene itself, once it is staged.
+    void AddScene(std::string assetPath, std::string relPath)
+    {
+        Artifacts_.push_back(CookedArtifact{ std::move(assetPath), std::move(relPath), AssetType::Scene });
+    }
+
     // How the scene names its sidecar of `kind`; nothing when this cook
     // publishes none, neither baked nor preserved.
     [[nodiscard]] std::optional<AssetRef> SidecarRef(AssetType kind) const

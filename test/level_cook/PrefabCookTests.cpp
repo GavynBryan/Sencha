@@ -184,7 +184,7 @@ TEST_F(PrefabCookTest, ADerivedPrefabCooksComposedAndRecooksWhenItsBaseIsSaved)
 
     CookedCacheIndex index;
     ASSERT_TRUE(CookedCacheIndex::LoadFromFile((Root / ".cooked/index.json").generic_string(), index));
-    const CookedSourceEntry* entry = index.Find("prefabs/bright_bulb.sscene");
+    const CookedSourceEntry* entry = index.Find("prefabs/bright_bulb.sscene", "prefabs/bright_bulb");
     ASSERT_NE(entry, nullptr);
     ASSERT_EQ(entry->AdditionalSources.size(), 1u);
     EXPECT_EQ(entry->AdditionalSources[0].RelPath, "prefabs/bulb.sscene");
@@ -198,6 +198,19 @@ TEST_F(PrefabCookTest, ADerivedPrefabCooksComposedAndRecooksWhenItsBaseIsSaved)
     const std::vector<std::string> recooked = RecookComposedDependents(saved, Root, 16.0, Logging);
     EXPECT_EQ(recooked, std::vector<std::string>{ "prefabs/bright_bulb.sscene" });
     EXPECT_EQ(CookedIntensity(Root / ".cooked/prefabs/bright_bulb.smap"), 11.0);
+}
+
+TEST_F(PrefabCookTest, ASceneCookedOnlyForAWorldIsLeftToTheWorldWhenItsBaseIsSaved)
+{
+    (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 1, 0 });
+    WriteFile("levels/hall.sscene", "{ format_version: 3, extends: 'asset://prefabs/bulb.sscene', entities: [] }");
+    const DocumentCookResult zone = CookDocument(Root / "levels/hall.sscene", Root, 16.0, nullptr, nullptr, {},
+                                                 { .OutputNamespace = "_world-generations/world/1" });
+    ASSERT_TRUE(zone.Success) << zone.Error;
+
+    const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
+    EXPECT_TRUE(RecookComposedDependents(saved, Root, 16.0, Logging).empty());
+    EXPECT_FALSE(fs::exists(Root / ".cooked/levels/hall.smap"));
 }
 
 TEST_F(PrefabCookTest, AnAbstractPrefabIsNotCooked)
@@ -262,7 +275,7 @@ TEST_F(PrefabCookTest, AGuardChainCooksFlatAndRecordsItsSources)
 
     CookedCacheIndex index;
     ASSERT_TRUE(CookedCacheIndex::LoadFromFile((Root / ".cooked/index.json").generic_string(), index));
-    const CookedSourceEntry* entry = index.Find("prefabs/actors/elite_guard.sscene");
+    const CookedSourceEntry* entry = index.Find("prefabs/actors/elite_guard.sscene", "prefabs/actors/elite_guard");
     ASSERT_NE(entry, nullptr);
     EXPECT_EQ(entry->AdditionalSources.size(), 4u) << "the guard, the humanoid, and both fragments";
 }

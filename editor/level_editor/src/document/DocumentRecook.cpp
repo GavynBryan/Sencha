@@ -1,6 +1,7 @@
 #include "DocumentRecook.h"
 
 #include "DocumentCook.h"
+#include "DocumentCookPaths.h"
 
 #include <assets/cook/CookedCache.h>
 #include <core/assets/AssetPath.h>
@@ -25,12 +26,12 @@ std::vector<std::string> RecookComposedDependents(std::span<const std::string> s
     for (const std::string& path : savedAssetPaths)
         saved.emplace_back(ContentRelativePath(path));
     std::vector<std::string> dependents;
-    for (const auto& [source, entry] : index.Entries())
-        if (std::ranges::any_of(entry.AdditionalSources, [&](const CookedAdditionalSource& read) {
+    for (const auto& [key, entry] : index.Entries())
+        if (key.Target == DocumentCookTarget(key.Source, std::filesystem::path(key.Source).stem().generic_string())
+            && std::ranges::any_of(entry.AdditionalSources, [&](const CookedAdditionalSource& read) {
                 return std::ranges::find(saved, read.RelPath) != saved.end();
             }))
-            dependents.push_back(source);
-    std::ranges::sort(dependents);
+            dependents.push_back(key.Source);
 
     Logger& log = logging.GetLogger("DocumentRecook");
     for (const std::string& dependent : dependents)

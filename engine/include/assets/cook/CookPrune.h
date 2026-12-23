@@ -23,7 +23,7 @@ class CookedCacheIndex;
 // touches the filesystem itself; this function owns the deletes.
 //=============================================================================
 
-// Returns the number of source entries pruned. `sourceIsLive` receives the
+// Returns the number of sources pruned. `sourceIsLive` receives the
 // assets-root-relative source path; null means the default existence check.
 [[nodiscard]] std::size_t PruneOrphanedGeneratedArtifacts(
     CookedCacheIndex& index,

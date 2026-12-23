@@ -103,14 +103,14 @@ bool BakeAndStageAcoustics(const DocumentCookContext& ctx, const DocumentCookSna
 } // namespace
 
 bool CookDocumentAcoustics(const DocumentCookContext& ctx, const DocumentCookSnapshot& snapshot,
-                           const CookStepReceipt* reusable, std::optional<CookedArtifact>& artifact)
+                           const std::optional<CookStepReceipt>& reusable, std::optional<CookedArtifact>& artifact)
 {
     ctx.Progress.Begin(CookStepIds::Acoustics);
     if (ctx.Progress.Cancelled(ctx.Result))
         return false;
     if (snapshot.Acoustics.has_value())
     {
-        const bool made = reusable != nullptr
+        const bool made = reusable
             ? RestoreAcoustics(ctx, *reusable, snapshot.Acoustics->Params, artifact)
             : BakeAndStageAcoustics(ctx, snapshot, artifact);
         if (!made)

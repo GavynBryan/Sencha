@@ -233,8 +233,8 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
     result.EffectiveLuxelSize = atlasLayout.EffectiveLuxelSize;
 
     const bool aoEnabled = snapshot.Lighting.Ao.Enabled;
-    const bool directReuse = reuse.Direct != nullptr;
-    const bool aoReuse = aoEnabled && reuse.Ao != nullptr;
+    const bool directReuse = reuse.Direct.has_value();
+    const bool aoReuse = aoEnabled && reuse.Ao.has_value();
 
     // Direct and AO share one sample map, so resolve it once when either channel
     // bakes fresh; both reused means no rasterization at all.
@@ -253,7 +253,6 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
             return false;
         }
         result.ReusedSteps.push_back(std::string(CookStepIds::DirectLightmap));
-        RestoreDocumentCookResultMetadata(reuse.Direct->Metadata, result);
     }
     else if (!BakeFreshDirect(ctx, sampleMaps, atlasLayout, snapshot, occlusionBvh,
                               linkedDomains, directArtifact))
