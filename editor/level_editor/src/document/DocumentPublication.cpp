@@ -5,6 +5,7 @@
 #include "DocumentCookContext.h"
 #include "CookGraph.h"
 #include "CookStepCache.h"
+#include "DocumentAcousticCook.h"
 #include "DocumentArtifactCatalog.h"
 #include "DocumentCookReuse.h"
 #include "DocumentImportPublisher.h"
@@ -103,6 +104,41 @@ bool StageDocumentIndex(const DocumentCookContext& ctx, std::string_view sourceR
     return true;
 }
 
+namespace
+{
+struct BakedStep
+{
+    std::string_view Step;
+    const std::optional<CookedArtifact>& Artifact;
+    bool Reused = false;
+};
+
+// Copies what a step baked to where a later cook finds it by its fingerprint.
+bool KeepForReuse(const DocumentCookContext& ctx, std::string_view sourceRel, const DocumentCookFingerprints& fingerprints,
+                  const BakedStep& bake, DocumentCookReceipt& receipt)
+{
+    const std::uint64_t fingerprint = DocumentCookStepFingerprint(fingerprints, bake.Step);
+    std::string error;
+    CookedArtifact cached = CacheCookStepArtifact(*bake.Artifact, sourceRel, bake.Step, fingerprint, ctx.AssetsRoot,
+                                                  ctx.Transaction, &error);
+    if (cached.Path.empty())
+    {
+        ctx.Result.Error = "CookDocument: " + error;
+        return false;
+    }
+    PutCookStepReceipt(receipt, CookStepReceipt{
+        .StepId = std::string(bake.Step),
+        .Version = FindDocumentCookStep(bake.Step)->Version,
+        .InputFingerprint = fingerprint,
+        .Dependencies = StepDependencies(bake.Step, fingerprints),
+        .Artifacts = { std::move(cached) },
+        .Metadata = bake.Step == CookStepIds::Acoustics ? AcousticReceiptMetadata(ctx.Result)
+                                                        : DocumentCookResultMetadata(ctx.Result),
+    });
+    return true;
+}
+} // namespace
+
 bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourceRel,
                           std::uint64_t documentHash, const CookProfile& profile,
                           const DocumentCookFingerprints& fingerprints,
@@ -111,6 +147,7 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
                           const std::optional<CookedArtifact>& directArtifact,
                           const std::optional<CookedArtifact>& aoArtifact,
                           const std::optional<CookedArtifact>& probeArtifact,
+                          const std::optional<CookedArtifact>& acousticArtifact,
                           bool hasCachedReceipt, const DocumentCookReceipt& cachedReceipt)
 {
     DocumentArtifactCatalog& catalog = ctx.Catalog;
@@ -152,12 +189,16 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
     if (published(plan.Navigation))
         receipt.PublishedOutputFamilies.push_back(
             std::string(CookOutputFamilies::Navigation));
+    if (published(plan.Acoustics))
+        receipt.PublishedOutputFamilies.push_back(
+            std::string(CookOutputFamilies::Acoustics));
 
     const std::pair<bool, std::string> withdrawals[] = {
         { plan.WithdrawDirect, LightmapAtlasRel(stemStr) },
         { plan.WithdrawAo, AoAtlasRel(stemStr) },
         { plan.WithdrawProbe, ProbeVolumeRel(stemStr) },
         { plan.WithdrawNavigation, NavigationRel(stemStr) },
+        { plan.WithdrawAcoustics, AcousticsRel(stemStr) },
         { plan.WithdrawCollision, CollisionRel(stemStr) },
     };
     for (const auto& [withdrawn, file] : withdrawals)
@@ -184,63 +225,15 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
             DocumentCookStepIds::OcclusionGeometry, fingerprints),
     });
 
-    if (directArtifact.has_value() && !reuse.ReuseLighting)
-    {
-        CookedArtifact cached = CacheCookStepArtifact(
-            *directArtifact, sourceRel, CookStepIds::DirectLightmap,
-            fingerprints.Direct, assetsRoot, transaction, &cookError);
-        if (cached.Path.empty())
-        {
-            result.Error = "CookDocument: " + cookError;
+    const BakedStep bakes[] = {
+        { CookStepIds::DirectLightmap, directArtifact, reuse.ReuseLighting },
+        { CookStepIds::AmbientOcclusion, aoArtifact, reuse.ReuseLighting },
+        { CookStepIds::IrradianceProbes, probeArtifact, reuse.Probes != nullptr },
+        { CookStepIds::Acoustics, acousticArtifact, reuse.Acoustics != nullptr },
+    };
+    for (const BakedStep& bake : bakes)
+        if (bake.Artifact.has_value() && !bake.Reused && !KeepForReuse(ctx, sourceRel, fingerprints, bake, receipt))
             return false;
-        }
-        PutCookStepReceipt(receipt, CookStepReceipt{
-            .StepId = std::string(CookStepIds::DirectLightmap),
-            .Version = FindDocumentCookStep(CookStepIds::DirectLightmap)->Version,
-            .InputFingerprint = fingerprints.Direct,
-            .Dependencies = StepDependencies(CookStepIds::DirectLightmap, fingerprints),
-            .Artifacts = { std::move(cached) },
-            .Metadata = DocumentCookResultMetadata(result),
-        });
-    }
-    if (aoArtifact.has_value() && !reuse.ReuseLighting)
-    {
-        CookedArtifact cached = CacheCookStepArtifact(
-            *aoArtifact, sourceRel, CookStepIds::AmbientOcclusion,
-            fingerprints.Ao, assetsRoot, transaction, &cookError);
-        if (cached.Path.empty())
-        {
-            result.Error = "CookDocument: " + cookError;
-            return false;
-        }
-        PutCookStepReceipt(receipt, CookStepReceipt{
-            .StepId = std::string(CookStepIds::AmbientOcclusion),
-            .Version = FindDocumentCookStep(CookStepIds::AmbientOcclusion)->Version,
-            .InputFingerprint = fingerprints.Ao,
-            .Dependencies = StepDependencies(CookStepIds::AmbientOcclusion, fingerprints),
-            .Artifacts = { std::move(cached) },
-            .Metadata = DocumentCookResultMetadata(result),
-        });
-    }
-    if (probeArtifact.has_value() && reuse.Probes == nullptr)
-    {
-        CookedArtifact cached = CacheCookStepArtifact(
-            *probeArtifact, sourceRel, CookStepIds::IrradianceProbes,
-            fingerprints.Probe, assetsRoot, transaction, &cookError);
-        if (cached.Path.empty())
-        {
-            result.Error = "CookDocument: " + cookError;
-            return false;
-        }
-        PutCookStepReceipt(receipt, CookStepReceipt{
-            .StepId = std::string(CookStepIds::IrradianceProbes),
-            .Version = FindDocumentCookStep(CookStepIds::IrradianceProbes)->Version,
-            .InputFingerprint = fingerprints.Probe,
-            .Dependencies = StepDependencies(CookStepIds::IrradianceProbes, fingerprints),
-            .Artifacts = { std::move(cached) },
-            .Metadata = DocumentCookResultMetadata(result),
-        });
-    }
     PutCookStepReceipt(receipt, CookStepReceipt{
         .StepId = std::string(DocumentCookStepIds::Publication),
         .Version = FindDocumentCookStep(DocumentCookStepIds::Publication)->Version,

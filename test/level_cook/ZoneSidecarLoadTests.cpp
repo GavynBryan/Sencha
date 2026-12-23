@@ -20,6 +20,7 @@
 #include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsStepSystem.h>
 #include <physics/components/Collider.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
 #include <world/RuntimeWorld.h>
 
 #include <SDL3/SDL.h>
@@ -145,12 +146,16 @@ public:
     {
         Level().Unload();
         LeftByUnload = CountCollision();
+        AcousticsLeftByUnload = Acoustics() != nullptr ? Acoustics()->Count() : 0;
     }
 
     LoadedLevel& Level() { return GetEngine().Level(); }
     void ConnectCollision() { Level().ConnectCollision(Physics->GetShapeCache()); }
 
     [[nodiscard]] int FramesRun() const { return Frames; }
+
+    // Null when no level this game loaded had any.
+    const AcousticZones* Acoustics() { return GetEngine().World().Entities().TryGetResource<AcousticZones>(); }
 
     CollisionCount CountCollision()
     {
@@ -162,6 +167,7 @@ public:
 
     const fs::path Root;
     CollisionCount LeftByUnload;
+    std::size_t AcousticsLeftByUnload = 0;
 
 private:
     struct FrameHook
@@ -263,6 +269,12 @@ protected:
         EXPECT_EQ(level.Residency(), LevelResidency::Resident);
         EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
         EXPECT_NE(FindZoneNavigation(game.GetEngine().World(), level.PlayZone()), nullptr);
+        EXPECT_NE(game.Acoustics(), nullptr);
+        if (const LoadedAcousticZone* loaded =
+                game.Acoustics() != nullptr ? game.Acoustics()->Find(level.PlayZone()) : nullptr)
+            EXPECT_NE(FindAcousticNode(loaded->Zone, Vec3d(5.0f, 1.0f, 5.0f)), kNoAcousticNode);
+        else
+            ADD_FAILURE() << "the zone has no acoustics";
         return ScriptedGame::Step::Done;
     }
 
@@ -272,6 +284,7 @@ protected:
         ScriptedGame game(Root, std::move(script));
         Application app(0, nullptr);
         EXPECT_EQ(app.Run(game), 0);
+        EXPECT_EQ(game.AcousticsLeftByUnload, 0u);
         return game.LeftByUnload;
     }
 
@@ -295,6 +308,35 @@ TEST_F(ZoneSidecarLoadTest, AttachingAZoneReadsNoFileOnTheOwnerThread)
         return AttachPlayZone(game, cookedFiles);
     });
     EXPECT_EQ(left, CollisionCount{});
+}
+
+TEST_F(ZoneSidecarLoadTest, ALevelWhoseAcousticsAreMissingOrBrokenLoadsWithoutThem)
+{
+    ASSERT_NO_FATAL_FAILURE(CookFloor());
+    const auto loadedWithoutAny = [&] {
+        CapturedLog* log = nullptr;
+        std::size_t complaints = 0;
+        (void)Run([&](ScriptedGame& game) {
+            LoadedLevel& level = game.Level();
+            if (log == nullptr)
+            {
+                log = &game.GetEngine().Logging().AddSink<CapturedLog>();
+                EXPECT_TRUE(level.LoadScene("levels/nav").Succeeded());
+            }
+            if (level.Residency() == LevelResidency::Loading)
+                return ScriptedGame::Step::Again;
+            EXPECT_EQ(level.Residency(), LevelResidency::Resident);
+            EXPECT_NE(FindZoneNavigation(game.GetEngine().World(), level.PlayZone()), nullptr);
+            EXPECT_TRUE(game.Acoustics() == nullptr || game.Acoustics()->Count() == 0);
+            complaints = log->Count(LogLevel::Error, "acoustics.sacoustic' was not loaded");
+            return ScriptedGame::Step::Done;
+        });
+        return complaints;
+    };
+    WriteText(".cooked/levels/nav/acoustics.sacoustic", "not acoustics");
+    EXPECT_EQ(loadedWithoutAny(), 1u);
+    fs::remove(Root / ".cooked/levels/nav/acoustics.sacoustic");
+    EXPECT_EQ(loadedWithoutAny(), 1u);
 }
 
 TEST_F(ZoneSidecarLoadTest, StreamingAWorldsZoneReadsNoFileOnTheOwnerThread)

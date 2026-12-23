@@ -75,6 +75,8 @@ void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const
             mountIfCooked(named.Sidecars.Probes->Path);
         if (named.Sidecars.Navigation)
             mountIfCooked(named.Sidecars.Navigation->Path);
+        if (named.Sidecars.Acoustics)
+            mountIfCooked(named.Sidecars.Acoustics->Path);
     }
     MountCookedFile(root, assets, scene);
 }

@@ -104,6 +104,8 @@ struct ProbeHaloZone
     std::uint64_t ContentHash = 0;
     Aabb3d Bounds = Aabb3d::Empty();
     std::vector<Triangle3d> Triangles;
+    // What the zone collides with, for the acoustic bake. Not in ContentHash.
+    std::vector<Triangle3d> Solids;
 };
 
 // The halo zones whose bounds reach within maxRayDistance of zoneBounds,

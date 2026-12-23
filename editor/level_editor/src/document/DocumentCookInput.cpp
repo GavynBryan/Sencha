@@ -469,6 +469,36 @@ namespace
         };
     }
 
+    std::vector<Triangle3d> BrushTriangles(std::span<const CookBrushGeometry> brushes)
+    {
+        std::vector<Triangle3d> triangles;
+        for (const CookBrushGeometry& brush : brushes)
+            for (const CookFace& face : brush.Faces)
+                for (std::size_t i = 0; i + 2 < face.Triangles.size(); i += 3)
+                    triangles.push_back(Triangle3d{ face.Triangles[i].Position, face.Triangles[i + 1].Position,
+                                                    face.Triangles[i + 2].Position });
+        return triangles;
+    }
+
+    // The neighbours as light reads them. What the acoustics read of them is collected on its own.
+    std::vector<ProbeHaloZone> WithoutSolids(std::span<const ProbeHaloZone> zones)
+    {
+        std::vector<ProbeHaloZone> halo;
+        for (const ProbeHaloZone& zone : zones)
+            halo.push_back({ .ContentHash = zone.ContentHash,
+                             .Bounds = zone.Bounds,
+                             .Triangles = zone.Triangles,
+                             .Solids = {} });
+        return halo;
+    }
+
+    void CollectSolids(std::span<const ProbeHaloZone> neighbours, bool forAcoustics, DocumentCookSnapshot& snapshot)
+    {
+        snapshot.Solid = CollectStaticCollisionGeometry(snapshot.Brushes.CollisionBrushes(), snapshot.Surfaces);
+        if (forAcoustics)
+            snapshot.Acoustics = CollectAcousticCookInput(snapshot.Solid, neighbours);
+    }
+
     CookDiagnostic BrushNoteDiagnostic(const EditorDocument& document, const CookBrushNote& note)
     {
         CookDiagnostic diagnostic;
@@ -587,10 +617,11 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         selected(CookStepIds::IrradianceProbes, CookOutputFamilies::IrradianceProbes);
     const bool selectNavigation =
         selected(CookStepIds::Navigation, CookOutputFamilies::Navigation);
+    const bool selectAcoustics = selected(CookStepIds::Acoustics, CookOutputFamilies::Acoustics);
 
     snapshot.Lighting = lightmapParams;
     snapshot.Lighting.Ao.Enabled = lightmapParams.Ao.Enabled && selectAo;
-    snapshot.Halo.assign(fromWorld.Zones.begin(), fromWorld.Zones.end());
+    snapshot.Halo = WithoutSolids(fromWorld.Zones);
     snapshot.LinkedHalos.assign(fromWorld.Links.begin(), fromWorld.Links.end());
 
     AssetSystem* assetSystem = assets != nullptr ? &assets->Assets : nullptr;
@@ -693,6 +724,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
             return fail("placed mesh is missing from passthrough scene");
         placement.SceneEntityIndex = found->second;
     }
+    CollectSolids(fromWorld.Zones, selectAcoustics, snapshot);
 
     return DocumentCookInput(std::move(data));
 }
@@ -719,19 +751,14 @@ ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
     // move them), so neighbors occlude against the same geometry the zone
     // renders. Uncleaned: the faces cleanup removes are buried in solids or
     // pressed between them, where no ray from outside reaches.
-    const std::vector<CookBrushGeometry> brushes = CollectCookBrushes(document).Render;
+    const CookBrushStreams brushes = CollectCookBrushes(document);
     const std::vector<LightmapPlacement> placements = CollectLightmapPlacements(
         document.GetRegistry().Components,
         assets != nullptr ? &assets->Assets : nullptr, assetsRoot, logging);
 
     ProbeHaloZone zone;
-    for (const CookBrushGeometry& brush : brushes)
-        for (const CookFace& face : brush.Faces)
-            for (std::size_t i = 0; i + 2 < face.Triangles.size(); i += 3)
-                zone.Triangles.push_back(Triangle3d{
-                    face.Triangles[i].Position,
-                    face.Triangles[i + 1].Position,
-                    face.Triangles[i + 2].Position });
+    zone.Triangles = BrushTriangles(brushes.Render);
+    zone.Solids = BrushTriangles(brushes.CollisionBrushes());
     for (const LightmapPlacement& placement : placements)
         if (placement.CastsIntoBake)
             GatherWorldTriangles(placement.Geometry, placement.ToWorld, zone.Triangles);

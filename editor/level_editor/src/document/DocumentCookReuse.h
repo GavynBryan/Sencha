@@ -18,8 +18,8 @@
 
 // Reuse resolution for one document cook. Both forms read cooked-cache state
 // only and run no cook work: the coarsest is a whole-document cache hit that
-// republishes nothing; the finer is a per-lighting-step reuse of a prior
-// receipt's still-valid direct/AO/probe artifact.
+// republishes nothing; the finer is a per-step reuse of a prior
+// receipt's still-valid artifact.
 
 // A whole-document cache hit: the resolved identity matches the active
 // publication and every published artifact is on disk and unchanged. Returns the
@@ -64,7 +64,7 @@
     return result;
 }
 
-// The prior receipt's reusable lighting steps, resolved against this cook's
+// The prior receipt's reusable steps, resolved against this cook's
 // fingerprints. A step is reusable only if its input is present this cook (no
 // bake lights means no direct reuse) and its fingerprint still matches.
 struct DocumentCookReuse
@@ -72,6 +72,7 @@ struct DocumentCookReuse
     const CookStepReceipt* Direct = nullptr;
     const CookStepReceipt* Ao = nullptr;
     const CookStepReceipt* Probes = nullptr;
+    const CookStepReceipt* Acoustics = nullptr;
     // Direct is reusable and, if AO is enabled, AO is reusable too: lighting
     // republishes nothing this cook.
     bool ReuseLighting = false;
@@ -95,6 +96,10 @@ struct DocumentCookReuse
     reuse.Probes = !snapshot.ProbeVolumes.empty()
         ? FindReusableCookStep(priorReceipt, assetsRoot, CookStepIds::IrradianceProbes,
                                fingerprints.Probe)
+        : nullptr;
+    reuse.Acoustics = snapshot.Acoustics.has_value()
+        ? FindReusableCookStep(priorReceipt, assetsRoot, CookStepIds::Acoustics,
+                               fingerprints.Acoustics)
         : nullptr;
     return reuse;
 }

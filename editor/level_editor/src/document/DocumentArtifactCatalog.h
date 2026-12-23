@@ -51,8 +51,8 @@ public:
         return Artifacts_.back();
     }
 
-    // A file the zone loads beside its scene: its collision, probes or
-    // navigation. Staged, and named by the scene through SidecarRef rather than
+    // A file the zone loads beside its scene: its collision, probes,
+    // navigation or acoustics. Staged, and named by the scene through SidecarRef rather than
     // its dependencies. Returns the recorded artifact.
     [[nodiscard]] CookedArtifact AddSidecar(AssetType kind, std::string assetPath, std::string relPath)
     {

@@ -37,7 +37,7 @@ struct DocumentCookReuse;
 // Builds and stages the document cook receipt: the published output families
 // (produced or preserved per the plan), the withdrawal of any family the profile
 // suppresses, and one receipt per cook step (brush cells, surfaces, occlusion,
-// and the produced direct/AO/probe artifacts cached for reuse) plus the
+// and the produced artifacts cached for reuse) plus the
 // publication step. Consumes the catalog's artifact list into the publication
 // receipt. Returns false with the context result carrying the error.
 [[nodiscard]] bool StageDocumentReceipt(
@@ -51,5 +51,6 @@ struct DocumentCookReuse;
     const std::optional<CookedArtifact>& directArtifact,
     const std::optional<CookedArtifact>& aoArtifact,
     const std::optional<CookedArtifact>& probeArtifact,
+    const std::optional<CookedArtifact>& acousticArtifact,
     bool hasCachedReceipt,
     const DocumentCookReceipt& cachedReceipt);

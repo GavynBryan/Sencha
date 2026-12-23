@@ -1,0 +1,380 @@
+#include "CookedSmapReaders.h"
+#include "document/AcousticCookInput.h"
+#include "document/DocumentAcousticCook.h"
+#include "document/DocumentCook.h"
+#include "document/DocumentSerialization.h"
+#include "document/EditorDocument.h"
+#include "document/WorldCook.h"
+#include "document/WorldDocument.h"
+
+#include "../support/CapturedLog.h"
+#include "../support/ReadBytes.h"
+#include "../support/WalledRooms.h"
+
+#include <core/assets/AssetRef.h>
+#include <core/json/JsonParser.h>
+#include <core/logging/LoggingProvider.h>
+#include <physics/components/Collider.h>
+#include <physics/components/RigidBody.h>
+#include <render/PointLightComponent.h>
+#include <spatial/acoustic/AcousticZoneFile.h>
+#include <zone/WorldPartitionManifest.h>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace WalledRooms;
+
+namespace
+{
+namespace fs = std::filesystem;
+
+const Vec3d kFirstRoom(3.0f, 1.5f, 3.0f);
+const Vec3d kSecondRoom(9.0f, 1.5f, 3.0f);
+const Vec3d kDoorway(6.1f, 1.05f, 3.0f);
+
+void AddSolids(EditorScene& scene, const Level& level)
+{
+    for (const Aabb3d& solid : level.Solids)
+        scene.CreateBrush(solid.Center(), solid.HalfExtent());
+}
+
+using Author = std::function<void(EditorDocument&)>;
+
+void AuthorTwoRooms(EditorDocument& document)
+{
+    AddSolids(document.GetScene(), TwoRooms(std::array{ kDoor }));
+}
+
+class AcousticDocumentCookTest : public ::testing::Test
+{
+protected:
+    static void SetUpTestSuite() { RegisterDocumentSerializers(); }
+
+    void SetUp() override
+    {
+        Root = fs::temp_directory_path()
+            / ("sencha_acoustics_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        fs::remove_all(Root);
+        Material("stone", R"({ "version": 2, "surface": "surface.stone" })");
+        Material("painted_stone", R"({ "version": 2, "surface": "surface.stone" })");
+        Material("plain", R"({ "version": 2 })");
+        Log = &Logging.AddSink<CapturedLog>();
+    }
+
+    void TearDown() override
+    {
+        std::error_code ec;
+        fs::remove_all(Root, ec);
+    }
+
+    void Material(const std::string& name, std::string_view text) const
+    {
+        const fs::path path = Root / "materials" / (name + ".smat");
+        fs::create_directories(path.parent_path());
+        std::ofstream(path, std::ios::trunc) << text;
+    }
+
+    DocumentCookResult Cook(const Author& author, const std::string& material = "stone", bool force = false)
+    {
+        EditorDocument document(Logging);
+        document.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/" + material + ".smat" });
+        author(document);
+        const fs::path level = Root / "levels/rooms.json";
+        fs::create_directories(level.parent_path());
+        EXPECT_TRUE(document.SaveAs(level.generic_string()));
+        return CookDocument(level, Root, 16.0, &Logging, nullptr, {},
+                            { .Profile = nullptr, .ForceRebuild = force });
+    }
+
+    [[nodiscard]] fs::path FilePath() const { return Root / ".cooked/levels/rooms/acoustics.sacoustic"; }
+
+    [[nodiscard]] AcousticZoneFile Decoded() const
+    {
+        AcousticZoneFile file;
+        std::string error;
+        EXPECT_TRUE(DecodeAcousticZoneFile(ReadBytes(FilePath()), file, &error)) << error;
+        return file;
+    }
+
+    [[nodiscard]] static bool Reused(const DocumentCookResult& result)
+    {
+        return std::ranges::find(result.ReusedSteps, CookStepIds::Acoustics) != result.ReusedSteps.end();
+    }
+
+    fs::path Root;
+    LoggingProvider Logging;
+    CapturedLog* Log = nullptr;
+};
+} // namespace
+
+TEST_F(AcousticDocumentCookTest, TwoRoomsCookToTheirAirAndTheDoorwayBetween)
+{
+    const DocumentCookResult cooked = Cook(AuthorTwoRooms);
+    ASSERT_TRUE(cooked.Success) << cooked.Error;
+    EXPECT_EQ(ReadCookedScene(cooked.CookedScenePath).Sidecars.Acoustics.value().Path,
+              "asset://levels/rooms/acoustics.sacoustic");
+
+    const AcousticZoneFile file = Decoded();
+    const std::uint32_t first = FindAcousticNode(file.Zone, kFirstRoom);
+    const std::uint32_t second = FindAcousticNode(file.Zone, kSecondRoom);
+    const std::uint32_t overTheRoof = FindAcousticNode(file.Zone, kFirstRoom + Vec3d(0.0f, 6.0f, 0.0f));
+    ASSERT_NE(first, kNoAcousticNode);
+    ASSERT_NE(second, kNoAcousticNode);
+    EXPECT_NE(first, second);
+    EXPECT_NE(overTheRoof, kNoAcousticNode);
+    ASSERT_EQ(file.Zone.Openings.size(), 1u);
+    EXPECT_NEAR(file.Zone.Openings[0].Area, 2.1f, 0.15f);
+    EXPECT_NEAR(file.Zone.Openings[0].Frame.Origin.Z, 3.0f, 0.1f);
+
+    ASSERT_TRUE(cooked.Acoustics.has_value());
+    EXPECT_EQ(cooked.Acoustics->NodeCount, 3u);
+    EXPECT_EQ(cooked.Acoustics->OpeningCount, 1u);
+    EXPECT_EQ(cooked.Acoustics->SmallestCell, AcousticBakeParams{}.SmallestCell);
+    EXPECT_TRUE(cooked.Diagnostics.empty());
+}
+
+TEST_F(AcousticDocumentCookTest, SurfacesAreWhatTheMaterialsNameThem)
+{
+    ASSERT_TRUE(Cook(AuthorTwoRooms, "stone").Success);
+    const AcousticZoneFile stone = Decoded();
+    EXPECT_EQ(stone.SurfaceNames, (std::vector<std::string>{ "", "surface.stone" }));
+    EXPECT_EQ(std::ranges::count(stone.Zone.SurfaceMaterials, 1), stone.Zone.OwnSurfaceCount);
+
+    ASSERT_TRUE(Cook(AuthorTwoRooms, "plain").Success);
+    const AcousticZoneFile plain = Decoded();
+    EXPECT_EQ(plain.SurfaceNames, std::vector<std::string>{ "" });
+    EXPECT_EQ(std::ranges::count(plain.Zone.SurfaceMaterials, 0), plain.Zone.OwnSurfaceCount);
+}
+
+TEST_F(AcousticDocumentCookTest, ABodyThatMovesIsNotPartOfTheWalls)
+{
+    ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
+    const std::vector<std::byte> open = ReadBytes(FilePath());
+
+    const DocumentCookResult withDoor = Cook([](EditorDocument& document) {
+        AuthorTwoRooms(document);
+        World& world = document.GetScene().GetRegistry().Components;
+        const EntityId door = document.GetScene().CreateEntity(kDoorway);
+        world.AddComponent(door, RigidBody{ .Motion = BodyMotion::Kinematic });
+        Collider shut;
+        shut.Shape = CollisionShape::MakeBox({ 0.1f, 1.05f, 0.5f });
+        world.AddComponent(door, shut);
+    });
+    ASSERT_TRUE(withDoor.Success) << withDoor.Error;
+    EXPECT_EQ(ReadBytes(FilePath()), open);
+    EXPECT_TRUE(Reused(withDoor)) << "nothing the bake reads is different";
+
+    ASSERT_TRUE(Cook([](EditorDocument& document) {
+        AuthorTwoRooms(document);
+        document.GetScene().CreateBrush(kDoorway, Vec3d(0.1f, 1.05f, 0.5f));
+    }).Success);
+    EXPECT_TRUE(Decoded().Zone.Openings.empty()) << "a brush in the same place is a wall";
+}
+
+TEST_F(AcousticDocumentCookTest, OnlyWhatTheBakeReadsBakesItAgain)
+{
+    const DocumentCookResult first = Cook(AuthorTwoRooms, "stone");
+    ASSERT_TRUE(first.Success);
+    EXPECT_FALSE(Reused(first));
+    const std::vector<std::byte> baked = ReadBytes(FilePath());
+
+    const DocumentCookResult repainted = Cook(AuthorTwoRooms, "painted_stone");
+    ASSERT_TRUE(repainted.Success);
+    EXPECT_NE(repainted.ContentHash, first.ContentHash);
+    EXPECT_TRUE(Reused(repainted));
+    EXPECT_EQ(repainted.Acoustics, first.Acoustics);
+    EXPECT_EQ(ReadBytes(FilePath()), baked);
+
+    const DocumentCookResult lit = Cook([](EditorDocument& document) {
+        AuthorTwoRooms(document);
+        EditorScene& scene = document.GetScene();
+        scene.GetRegistry().Components.AddComponent(scene.CreateEntity(kFirstRoom), PointLightComponent{});
+    }, "painted_stone");
+    ASSERT_TRUE(lit.Success);
+    EXPECT_TRUE(Reused(lit));
+
+    const DocumentCookResult resurfaced = Cook(AuthorTwoRooms, "plain");
+    ASSERT_TRUE(resurfaced.Success);
+    EXPECT_FALSE(Reused(resurfaced)) << "it is made of something else";
+
+    const DocumentCookResult moved = Cook([](EditorDocument& document) {
+        AuthorTwoRooms(document);
+        document.GetScene().CreateBrush(kFirstRoom, Vec3d(0.5f, 0.5f, 0.5f));
+    }, "plain");
+    ASSERT_TRUE(moved.Success);
+    EXPECT_FALSE(Reused(moved));
+}
+
+TEST_F(AcousticDocumentCookTest, ACookWithNothingToDoStillSaysWhatTheAcousticsAre)
+{
+    const DocumentCookResult first = Cook(AuthorTwoRooms);
+    const DocumentCookResult again = Cook(AuthorTwoRooms);
+    ASSERT_TRUE(again.Success);
+    ASSERT_TRUE(again.CacheHit);
+    EXPECT_TRUE(again.Acoustics.has_value());
+    EXPECT_EQ(again.Acoustics, first.Acoustics);
+}
+
+TEST_F(AcousticDocumentCookTest, AForcedRecookIsByteIdentical)
+{
+    ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
+    const std::vector<std::byte> first = ReadBytes(FilePath());
+    const DocumentCookResult forced = Cook(AuthorTwoRooms, "stone", true);
+    ASSERT_TRUE(forced.Success);
+    EXPECT_FALSE(Reused(forced));
+    EXPECT_EQ(ReadBytes(FilePath()), first);
+}
+
+TEST_F(AcousticDocumentCookTest, ALevelLeftWithNothingSolidDropsItsAcoustics)
+{
+    ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
+    ASSERT_TRUE(fs::exists(FilePath()));
+    const DocumentCookResult emptied =
+        Cook([](EditorDocument& document) { document.GetScene().CreateEntity(Vec3d::Zero()); });
+    ASSERT_TRUE(emptied.Success) << emptied.Error;
+    EXPECT_FALSE(emptied.Acoustics.has_value());
+    EXPECT_FALSE(ReadCookedScene(emptied.CookedScenePath).Sidecars.Acoustics.has_value());
+    EXPECT_FALSE(fs::exists(FilePath()));
+}
+
+namespace
+{
+// Four walls and a floor under a sky, or under the slab a neighbour lays over them.
+class AcousticWorldCookTest : public AcousticDocumentCookTest
+{
+protected:
+    void SetUp() override
+    {
+        AcousticDocumentCookTest::SetUp();
+        Material("dev/gray", R"({ "version": 2 })");
+        World_.NewWorld("Rooms");
+        Neighbour = World_.AddZone(World_.Manifest().Graphs[0].Id, "Neighbour");
+        for (const Aabb3d& solid : TwoRooms(std::array{ kDoor }).Solids)
+            if (solid.Min.Y < kHeight)
+                World_.FocusDocument().GetScene().CreateBrush(solid.Center(), solid.HalfExtent());
+        EXPECT_TRUE(World_.SetFocusZone(Neighbour));
+        AddToNeighbour({ 5000.0f, 0.0f, 0.0f });
+        EXPECT_TRUE(World_.SaveWorldAs((Root / "rooms.sworld").string()));
+    }
+
+    void AddToNeighbour(const Vec3d& centre, const Vec3d& half = { 0.5f, 0.5f, 0.5f },
+                        const BrushCookSettings& settings = {})
+    {
+        EditorScene& scene = World_.FocusDocument().GetScene();
+        scene.GetRegistry().Components.AddComponent(scene.CreateBrush(centre, half), settings);
+        World_.FocusDocument().MarkDirty();
+    }
+
+    // The first zone, as cooked now.
+    ZoneHeader CookFirstZone()
+    {
+        EXPECT_TRUE(World_.SaveWorld());
+        const WorldCookResult cooked = CookWorld(World_, Root, 16.0, Logging, nullptr);
+        EXPECT_TRUE(cooked.Success) << cooked.Error;
+        const std::optional<JsonValue> json = JsonParseFile(cooked.CookedManifestPath);
+        return ReadWorldPartitionManifest(json.value(), nullptr).value().Zones.at(0);
+    }
+
+    [[nodiscard]] AcousticZone AcousticsOf(const ZoneHeader& zone) const
+    {
+        fs::path path = Root / zone.CookedSceneRef;
+        AcousticZoneFile file;
+        std::string error;
+        EXPECT_TRUE(DecodeAcousticZoneFile(ReadBytes(path.replace_extension() / "acoustics.sacoustic"), file, &error))
+            << error;
+        return std::move(file.Zone);
+    }
+
+    WorldDocument World_{ Logging };
+    ZoneId Neighbour;
+};
+} // namespace
+
+TEST_F(AcousticWorldCookTest, ANeighboursWallsInReachStopTheAirAndOnesPastItChangeNothing)
+{
+    const Vec3d overhead = kFirstRoom + Vec3d(0.0f, 4.0f, 0.0f);
+    const auto meets = [](const AcousticZone& zone, const Vec3d& a, const Vec3d& b) {
+        const std::uint32_t from = FindAcousticNode(zone, a);
+        const std::uint32_t to = FindAcousticNode(zone, b);
+        return from == to || std::ranges::any_of(zone.Openings, [&](const AcousticOpening& opening) {
+            return (opening.NodeA == from && opening.NodeB == to) || (opening.NodeA == to && opening.NodeB == from);
+        });
+    };
+    const ZoneHeader roofless = CookFirstZone();
+    EXPECT_TRUE(meets(AcousticsOf(roofless), kFirstRoom, overhead));
+
+    AddToNeighbour({ 5010.0f, 0.0f, 0.0f });
+    EXPECT_EQ(CookFirstZone().CookedContentHash, roofless.CookedContentHash) << "past anything it reads";
+
+    BrushCookSettings mist;
+    mist.Collision = BrushCollision::None;
+    AddToNeighbour({ 6.1f, 3.5f, 3.0f }, { 7.0f, 0.1f, 4.0f }, mist);
+    EXPECT_EQ(CookFirstZone().CookedContentHash, roofless.CookedContentHash) << "nothing collides with it";
+
+    AddToNeighbour({ 6.1f, 3.1f, 3.0f }, { 7.0f, 0.1f, 4.0f });
+    const ZoneHeader roofed = CookFirstZone();
+    EXPECT_NE(roofed.CookedContentHash, roofless.CookedContentHash);
+    const AcousticZone zone = AcousticsOf(roofed);
+    EXPECT_FALSE(meets(zone, kFirstRoom, overhead));
+    EXPECT_TRUE(meets(zone, kFirstRoom, kSecondRoom));
+    EXPECT_LT(zone.OwnSurfaceCount, zone.Surfaces.Triangles().size()) << "the roof is the neighbour's to count";
+}
+
+TEST(AcousticCookInput, NeighboursAreReadInAnOrderOfTheirOwn)
+{
+    StaticCollisionGeometry solid;
+    solid.Positions = { { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 4.0f }, { 4.0f, 0.0f, 0.0f } };
+    solid.Indices = { 0, 1, 2 };
+    solid.TriangleSurfaces = { 0 };
+    solid.Bounds = Aabb3d({ 0.0f, 0.0f, 0.0f }, { 4.0f, 0.0f, 4.0f });
+    const auto over = [](float x) {
+        ProbeHaloZone zone;
+        zone.Solids = { { { x, 2.0f, 0.0f }, { x, 2.0f, 1.0f }, { x + 1.0f, 2.0f, 0.0f } } };
+        return zone;
+    };
+    const std::array forward{ over(1.0f), over(2.0f), over(50.0f) };
+    const std::array backward{ over(2.0f), over(1.0f) };
+    const AcousticCookInput one = CollectAcousticCookInput(solid, forward).value();
+    const AcousticCookInput other = CollectAcousticCookInput(solid, backward).value();
+    ASSERT_EQ(one.NeighbourSolids.size(), 2u);
+    ASSERT_EQ(other.NeighbourSolids.size(), 2u);
+    for (std::size_t i = 0; i < 2; ++i)
+        EXPECT_EQ(one.NeighbourSolids[i].V0, other.NeighbourSolids[i].V0);
+    EXPECT_GT(one.Zone.Max.Y, 2.0f) << "the air over open ground";
+    EXPECT_FALSE(CollectAcousticCookInput({}, forward).has_value());
+}
+
+TEST(AcousticDiagnostics, SayHowABakeFellShort)
+{
+    const AcousticBakeParams asked{ .SmallestCell = 0.5f, .MaxCells = 100, .MaxNodes = 8 };
+    const auto rulesFor = [&](const AcousticCookSummary& summary) {
+        std::vector<std::string> rules;
+        for (const CookDiagnostic& diagnostic : AcousticDiagnostics("levels/hall", summary, asked))
+            rules.push_back(diagnostic.Rule);
+        return rules;
+    };
+    AcousticCookSummary summary{ .NodeCount = 8, .OpeningCount = 2, .CellCount = 100, .SmallestCell = 0.5f, .GapsLeftOut = 0 };
+    EXPECT_EQ(rulesFor(summary), std::vector<std::string>{});
+    summary.SmallestCell = 1.0f;
+    summary.GapsLeftOut = 3;
+    EXPECT_EQ(rulesFor(summary), (std::vector<std::string>{ "acoustics.cells.coarse", "acoustics.gaps.left_out" }));
+    EXPECT_FALSE(HasCookErrors(AcousticDiagnostics("levels/hall", summary, asked)));
+
+    summary = { .NodeCount = 9, .OpeningCount = 0, .CellCount = 100, .SmallestCell = 0.5f, .GapsLeftOut = 0 };
+    const std::vector<CookDiagnostic> failed = AcousticDiagnostics("levels/hall", summary, asked);
+    ASSERT_EQ(failed.size(), 1u);
+    EXPECT_TRUE(HasCookErrors(failed));
+    for (const char* said : { "'levels/hall'", "9 nodes", "have 8" })
+        EXPECT_NE(failed[0].Message.find(said), std::string::npos) << failed[0].Message;
+}
