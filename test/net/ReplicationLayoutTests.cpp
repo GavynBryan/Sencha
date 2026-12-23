@@ -10,12 +10,14 @@
 #include <net/ReplicationLayout.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
+#include <world/GravityFrame.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -366,6 +368,142 @@ TEST(ReplicationLayoutHash, AnEmptyTableStillHashes)
     EXPECT_NE(empty.TableHash(), 0u);
 }
 
+namespace
+{
+    // The same component as two builds that disagree about one default would declare it.
+    struct StartsAtZero
+    {
+        float Value = 0.0f;
+    };
+    struct StartsAtOne
+    {
+        float Value = 1.0f;
+    };
+}
+
+template <>
+struct TypeSchema<StartsAtZero>
+{
+    static constexpr std::string_view Name = "test.SameName";
+    static auto Fields() { return std::tuple{ MakeField("value", &StartsAtZero::Value) }; }
+};
+
+template <>
+struct TypeSchema<StartsAtOne>
+{
+    static constexpr std::string_view Name = "test.SameName";
+    static auto Fields() { return std::tuple{ MakeField("value", &StartsAtOne::Value) }; }
+};
+
+TEST(ReplicationLayoutHash, ADefaultIsPartOfTheContract)
+{
+    ReplicationLayout zero;
+    ASSERT_TRUE(zero.Add<StartsAtZero>());
+    ReplicationLayout one;
+    ASSERT_TRUE(one.Add<StartsAtOne>());
+    EXPECT_NE(zero.TableHash(), one.TableHash()) << "a run left out of an introduction is at the default";
+}
+
+namespace
+{
+    struct AtHalf
+    {
+        static constexpr float Value = 0.5f;
+    };
+    // The same as a half in the eight bits it is sent in.
+    struct NextToHalf
+    {
+        static constexpr float Value = 0.501f;
+    };
+    struct AtNineTenths
+    {
+        static constexpr float Value = 0.9f;
+    };
+    struct AtNoNumber
+    {
+        static constexpr float Value = std::numeric_limits<float>::quiet_NaN();
+    };
+
+    template <typename Start>
+    struct RangedFrom
+    {
+        float Value = Start::Value;
+    };
+
+    template <typename Start>
+    struct ListOfRangedFrom
+    {
+        std::uint32_t Count = 0;
+    };
+}
+
+template <typename Start>
+struct TypeSchema<RangedFrom<Start>>
+{
+    static constexpr std::string_view Name = "test.RangedFrom";
+    static auto Fields() { return std::tuple{ MakeField("value", &RangedFrom<Start>::Value).Quantize(-1.0f, 1.0f, 8) }; }
+};
+
+template <typename Start>
+struct TypeSchema<ListOfRangedFrom<Start>>
+{
+    static constexpr std::string_view Name = "test.ListOfRangedFrom";
+    static auto Fields() { return std::tuple{ MakeField("count", &ListOfRangedFrom<Start>::Count) }; }
+};
+
+template <typename Start>
+struct ReplicationCodec<ListOfRangedFrom<Start>>
+{
+    using Wire = ReplicationNoHead;
+    using Lists = std::tuple<ReplicatedListOf<RangedFrom<Start>, 4>>;
+    static constexpr std::string_view ListNames[] = { "elements" };
+    static void ToWire(const ReplicationWireContext&, const ListOfRangedFrom<Start>&, ReplicationImage&) {}
+    static void FromWire(const ReplicationWireContext&, const ReplicationImage&, ListOfRangedFrom<Start>&) {}
+};
+
+namespace
+{
+    template <typename Start>
+    std::uint64_t HashOfAListFrom()
+    {
+        ReplicationLayout layout;
+        EXPECT_TRUE(layout.AddCodec<ListOfRangedFrom<Start>>()) << layout.ErrorDetail();
+        return layout.TableHash();
+    }
+
+    template <typename Start>
+    std::uint64_t HashOfAHeadFrom()
+    {
+        ReplicationLayout layout;
+        EXPECT_TRUE(layout.Add<RangedFrom<Start>>()) << layout.ErrorDetail();
+        return layout.TableHash();
+    }
+}
+
+TEST(ReplicationLayoutHash, ADefaultCountsAsTheWireCarriesItInAHeadAndInAList)
+{
+    EXPECT_EQ(HashOfAHeadFrom<AtHalf>(), HashOfAHeadFrom<NextToHalf>());
+    EXPECT_NE(HashOfAHeadFrom<AtHalf>(), HashOfAHeadFrom<AtNineTenths>());
+    EXPECT_EQ(HashOfAListFrom<AtHalf>(), HashOfAListFrom<NextToHalf>());
+    EXPECT_NE(HashOfAListFrom<AtHalf>(), HashOfAListFrom<AtNineTenths>());
+}
+
+// The authority may never send one, so nothing could ever say a component is at it.
+TEST(ReplicationLayout, ADefaultThatIsNotFiniteIsRefusedByName)
+{
+    ReplicationLayout head;
+    EXPECT_FALSE(head.Add<RangedFrom<AtNoNumber>>());
+    EXPECT_EQ(head.Error(), ReplicationLayoutError::NotFiniteDefault);
+    EXPECT_EQ(head.ErrorDetail(), "test.RangedFrom.value");
+    EXPECT_EQ(head.Size(), 0u);
+
+    ReplicationLayout list;
+    EXPECT_FALSE(list.AddCodec<ListOfRangedFrom<AtNoNumber>>());
+    EXPECT_EQ(list.Error(), ReplicationLayoutError::NotFiniteDefault);
+    EXPECT_EQ(list.ErrorDetail(), "test.ListOfRangedFrom.elements.value");
+    EXPECT_EQ(list.Size(), 0u);
+}
+
 //=============================================================================
 // The engine's own table
 //=============================================================================
@@ -410,7 +548,7 @@ TEST(EngineReplicationLayout, LookOrientationSendsAimAndNotItsLimits)
 
 // The set a client resumes simulating for its own character: where it is, how
 // fast, what it is standing on, which rules it moves under, how far down it is
-// crouched, and whether it may jump. Resuming from a subset of these puts the character in the right place
+// crouched, whether it may jump, and which way it falls. Resuming from a subset of these puts the character in the right place
 // still carrying the wrong everything else, so the membership is pinned here --
 // this is the whole set, stated once, where dropping a flag is caught.
 TEST(EngineReplicationLayout, PredictedComponentsAreTheOnesAReplayResumesFrom)
@@ -436,6 +574,7 @@ TEST(EngineReplicationLayout, PredictedComponentsAreTheOnesAReplayResumesFrom)
         ResolveComponentTypeId<LinkCrossing>(),
         ResolveComponentTypeId<RelocationSerial>(),
         ResolveComponentTypeId<RelocationTurns>(),
+        ResolveComponentTypeId<GravityFrame>(),
     };
 
     EXPECT_EQ(predicted.size(), expected.size());

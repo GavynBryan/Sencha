@@ -132,7 +132,7 @@ struct TwoLinks
         RenderViewFrame& main = Views.Main();
         main.Queue.Reset();
         main.FlatApertures.clear();
-        main.Queue.AddOpaque(wall);
+        main.Queue.Add(wall);
         (void)Extract(maxViews, ParticleBudgets{ 1000, 1000 });
     }
 };
@@ -490,7 +490,7 @@ TEST(LinkedViewExtraction, AWallIsWholeAgainTheFrameItsLinkGoesInactive)
 TEST(LinkedViewExtraction, AnOutlinedWallIsCutWhereTheWallIs)
 {
     TwoLinks scene;
-    scene.Outlines.Queues[1].AddOpaque(NearWall(-8.0f, 0.0f));
+    scene.Outlines.Queues[1].Add(NearWall(-8.0f, 0.0f));
     scene.Outlines.DrawOrder.push_back(OutlineStyleId{ 1 });
     scene.ExtractLookingAt(NearWall(-8.0f, 0.0f), 1);
     EXPECT_EQ(scene.Outlines.Queues[1].OpeningCuts().size(), 1u);

@@ -106,7 +106,11 @@ void MovementStatePanel::DrawFacts(EntityId entity)
     const World& world = std::as_const(WorldState);
 
     if (const SupportState* support = world.TryGet<SupportState>(entity))
+    {
         ImGui::Text("Support: %s", SupportText(support->Kind));
+        if (support->Kind != SupportKind::None)
+            ImGui::Text("Surface friction: %.2f", support->SurfaceFriction);
+    }
     if (const Immersion* immersion = world.TryGet<Immersion>(entity))
     {
         if (immersion->Fraction > 0.0f)

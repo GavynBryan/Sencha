@@ -123,8 +123,11 @@ private:
 // The authority applies this before it stores a baseline or hashes state, so
 // that what it believes a client has is exactly what the client got, and a
 // desync comparison reports real divergence rather than rounding.
-void ReplicationSnapToWire(const ReplicatedComponent& component,
+//
+// False when a float or a double was not finite, which no receiver takes.
+bool ReplicationSnapToWire(const ReplicatedComponent& component,
                            std::span<std::byte> image);
+bool ReplicationSnapRunsToWire(std::span<const ReplicatedField> fields, std::span<std::byte> bytes);
 
 // Folds what one peer may receive of a component's image into a rolling hash,
 // so two machines can say whether they hold the same value without sending it:
@@ -206,7 +209,8 @@ void ReplicationSnapToWire(const ReplicatedComponent& component,
 // receiver's current value for this component: fields whose mask bit is clear
 // are left exactly as they were, which is what makes a delta a delta.
 //
-// Returns false on a truncated or malformed message. The target is not
+// Returns false on a truncated or malformed message, which one with a float or a
+// double that is not finite is. The target is not
 // guaranteed untouched on failure -- callers decode into staging bytes and
 // commit only on success.
 //
@@ -221,6 +225,12 @@ void ReplicationSnapToWire(const ReplicatedComponent& component,
                                               NetBitReader& reader,
                                               std::span<std::byte> target,
                                               std::uint64_t* fieldMask = nullptr);
+
+// Puts every run a peer may see at its default, which is where one that an
+// introduction leaves out is. Answers those runs as a field mask.
+std::uint64_t ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, std::span<std::byte> head);
+// The same for an image, whose lists the peer may see are emptied.
+void ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, ReplicationImage& image);
 
 enum class ReplicationDecodeError : std::uint8_t
 {

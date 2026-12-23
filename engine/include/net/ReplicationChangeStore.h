@@ -36,7 +36,9 @@ class World;
 // question that has no such hole.
 //
 // Values are stored already snapped to wire precision, so a field that jitters
-// below its own resolution is not a change and costs nothing.
+// below its own resolution is not a change and costs nothing. A component with
+// a float that is not finite is not published: peers keep what they were last
+// sent of it (docs/plans/networking.md, section 6.3).
 //=============================================================================
 class ReplicationChangeStore
 {
@@ -48,9 +50,10 @@ public:
         // Wire-snapped bytes, sized to the component.
         std::vector<std::byte> Bytes;
         // The generation each head run last moved at, then each list's
-        // elements' runs, element by element, in declared order.
+        // elements' runs, element by element, in declared order. Zero for one
+        // that never left the default it had when it was first seen.
         std::vector<std::uint64_t> ChangedAt;
-        // The generation each list's count last moved at.
+        // The generation each list's count last moved at; zero for a list always empty.
         std::array<std::uint64_t, kMaxReplicatedListsPerComponent> CountChangedAt{};
         // The last pass that found this component on the entity, for the same
         // reason EntityState carries one: what a pass did not see is gone.
@@ -68,6 +71,12 @@ public:
         std::uint8_t WireIndex = 0;
         // When it went. A peer whose floor is below this has not been told.
         std::uint64_t RemovedAt = 0;
+    };
+
+    struct NotFiniteComponent
+    {
+        NetEntityId Entity;
+        std::uint8_t WireIndex = 0;
     };
 
     struct EntityState
@@ -149,6 +158,8 @@ public:
     [[nodiscard]] const EntityState* Find(NetEntityId id) const;
     [[nodiscard]] std::uint64_t Generation() const { return LastGeneration; }
     [[nodiscard]] std::size_t Size() const { return LiveEntities.size(); }
+    // The components the last Update did not publish for a value that is not finite.
+    [[nodiscard]] std::span<const NotFiniteComponent> NotFinite() const { return NotFiniteComponents; }
     // List elements a codec asked to send past its list's most, over every Update.
     [[nodiscard]] std::uint64_t Clamped() const { return ClampedElements; }
 
@@ -160,13 +171,22 @@ private:
     std::unordered_map<NetEntityId, EntityState> Published;
     std::vector<EntityState> LiveEntities;
     std::vector<NetEntityId> DepartedEntities;
+    std::vector<NotFiniteComponent> NotFiniteComponents;
     std::uint64_t LastGeneration = 0;
     std::uint64_t ClampedElements = 0;
 };
 
-// Which runs of a component a peer is owed: the ones that moved after its
-// floor, plus every gated one when ownership moved after its floor, and then
-// only those this peer may see at all.
+// Whether a record introduces the component to a peer (docs/plans/networking.md, section 6.3): it was added
+// after the peer's floor, or an ownership move shows the peer runs it was not shown before. What such a
+// record leaves out is at its default.
+[[nodiscard]] bool ReplicationIntroduces(
+    const ReplicatedComponent& component,
+    const ReplicationChangeStore::ComponentState& held,
+    std::uint64_t floor, bool ownershipMoved, bool forOwner);
+
+// Which runs of a component a peer is owed: the ones that moved after its floor,
+// or every one off its default when the component is introduced, and then only
+// those this peer may see at all.
 //
 // A free function beside the store rather than a private step of the writer,
 // because a diagnostic that answers "why has this field not reached that peer"

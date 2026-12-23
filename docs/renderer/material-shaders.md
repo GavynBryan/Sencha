@@ -41,10 +41,10 @@ void main()
 | Two `vec4`s that mean whatever the shader says | `pushData.Params`, from the material's `shader_params` |
 | How far the opaque scene lies behind a blended pixel | `MetresToSceneBehind()` in `scene_behind.glsli`, for a shader registered with `SceneReads::Depth`. 10 km where the view has no depth to sample, as in a linked view |
 | What the opaque scene looks like at another pixel of the view | `SceneColorAt(pixel)` there, for a shader registered with `SceneReads::Color`, and only where `HasSceneColor()`: never in a linked view or an editor one |
-| Lit, masked and blended variants | the `MATERIAL_UNLIT`, `MATERIAL_ALPHA_MASK` and `MATERIAL_BLEND` constants |
+| Lit, masked, blended and decal variants | the `MATERIAL_UNLIT`, `MATERIAL_ALPHA_MASK` and `MATERIAL_COMPOSITE` constants |
 
 Write the colour through `MeshOutput`: it premultiplies when the material blends, so
-emission is not dimmed by coverage, and it cuts a link's opening out of a wall, which a
+glass's emission is not dimmed by its coverage and a decal's is, and it cuts a link's opening out of a wall, which a
 shader that does not call it would draw over the opening. The depth, shadow, outline and debug passes draw a
 material shader's surfaces with their own shaders.
 

@@ -138,8 +138,8 @@ TEST(Outlines, DrawOrderIsLowestPriorityFirstSoTheHighestWinsADepthTie)
     ExtractOutlines(f.Entities, f.Frame);
     ASSERT_NE(f.Frame.QueueFor(f.Target), nullptr);
     RenderQueueItem item;
-    f.Frame.QueueFor(f.Target)->AddOpaque(item);
-    f.Frame.QueueFor(other)->AddOpaque(item);
+    f.Frame.QueueFor(f.Target)->Add(item);
+    f.Frame.QueueFor(other)->Add(item);
     f.Frame.Finish(Mat4::Identity());
     ASSERT_EQ(f.Frame.DrawOrder.size(), 2u);
     EXPECT_EQ(f.Frame.DrawOrder[0], f.Low);
@@ -153,7 +153,7 @@ TEST(Outlines, TheScreenBoundsCoverTheQueuedItemsAndAnItemAcrossTheEyePlaneTakes
     ExtractOutlines(f.Entities, f.Frame);
     RenderQueueItem item;
     item.WorldBounds = Aabb3d(Vec3d(-0.25f, -0.5f, 0.0f), Vec3d(0.5f, 0.25f, 0.5f));
-    f.Frame.QueueFor(f.Target)->AddOpaque(item);
+    f.Frame.QueueFor(f.Target)->Add(item);
     f.Frame.Finish(Mat4::Identity());
     EXPECT_FLOAT_EQ(f.Frame.ScreenMin[0], -0.25f);
     EXPECT_FLOAT_EQ(f.Frame.ScreenMin[1], -0.5f);
@@ -193,7 +193,7 @@ TEST(Outlines, NothingOnScreenGivesAnEmptyScissor)
     ExtractOutlines(f.Entities, f.Frame);
     RenderQueueItem item;
     item.WorldBounds = Aabb3d(Vec3d(-0.25f, -0.5f, 0.0f), Vec3d(0.5f, 0.25f, 0.5f));
-    f.Frame.QueueFor(f.Target)->AddOpaque(item);
+    f.Frame.QueueFor(f.Target)->Add(item);
     Mat4 behind = Mat4::Identity();
     behind[3][3] = -1.0f;
     f.Frame.Finish(behind);

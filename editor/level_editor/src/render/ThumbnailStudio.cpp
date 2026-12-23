@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace
 {
@@ -120,17 +121,16 @@ bool ThumbnailStudio::RenderPass(const FrameContext& frame, ViewportId target,
             lights.AmbientGround = Vec<3>(0.75f, 0.75f, 0.75f);
             Sky.Draw(local, MakeInverseSkyViewProjection(camera.View, camera.Projection),
                      SkyGradientParams{ .Top = Vec<3>(0.16f, 0.22f, 0.28f), .Bottom = Vec<3>(0.07f, 0.09f, 0.11f) });
+            std::vector<MeshForwardPass::DrawContext> subject;
             for (const RenderQueue* queue : queues)
-            {
-                if (queue == nullptr)
-                    continue;
-                Forward.Draw(local, MeshForwardPass::DrawContext{ .Camera = camera,
-                                                                  .Lights = lights,
-                                                                  .Queue = *queue,
-                                                                  .Meshes = Meshes,
-                                                                  .Materials = Materials,
-                                                                  .SkinnedMeshes = SkinnedMeshes });
-            }
+                if (queue != nullptr)
+                    subject.push_back({ .Camera = camera,
+                                        .Lights = lights,
+                                        .Queue = *queue,
+                                        .Meshes = Meshes,
+                                        .Materials = Materials,
+                                        .SkinnedMeshes = SkinnedMeshes });
+            Forward.Draw(local, subject);
         },
           .OverSceneDepth = {},
           .PostEffects = {},

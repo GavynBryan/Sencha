@@ -353,7 +353,12 @@ that opens a project in a new process).
   `LinkCook` (`CookAuthoredLinks`) compiles a set of zones' links for the world
   cook and for a level without a world (`CollectLevelCookInput`) alike, and owns
   the collectors that read links, apertures and docks out of a document through
-  queries, so validation and the cook share them.
+  queries, so validation and the cook share them. `CookSourceFiles` reads each mesh and
+  material file once for a whole cook, a world's zones included.
+- `DecalComponent.h` holds `Decal`, a picture pressed onto what its box holds
+  (`docs/renderer/decals.md`, "Placed decals"), editor-only. `DecalCookInput`
+  (`CollectDecals`) says which decals can be laid and on what; `DecalCook`
+  (`EmitDecals`) cuts them out of the cooked cells and placed meshes.
 - `LevelConventions`: the project's `level.conventions` data asset (the
   floor, wall and ceiling materials, and lengths nothing reads since the
   spatial model was retired; see `docs/deferred.md`), its schema, and the

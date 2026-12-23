@@ -1,25 +1,22 @@
 #include "PlaceCarryInteraction.h"
 
+#include "document/interactions/PlacementAiming.h"
 #include "document/placement/PlacementCommand.h"
-#include "document/placement/PlacementResolver.h"
 #include "document/placement/PlacementSession.h"
 #include "tools/ToolContext.h"
 
 #include <utility>
 
-PlaceCarryInteraction::PlaceCarryInteraction(PlacementSubject subject, float yaw)
+PlaceCarryInteraction::PlaceCarryInteraction(PlacementSubject subject, float yaw, PlacementStance stance)
     : Subject(std::move(subject))
     , Yaw(yaw)
+    , Stance(stance)
 {
 }
 
 void PlaceCarryInteraction::OnPointerMove(ToolContext& ctx, EditorViewport& viewport, const PointerEvent& pointer)
 {
-    if (const std::optional<PlacementLanding> landing =
-            PlacementLandingAt(ctx.Picking, viewport, pointer.Position, ctx.Scene, ctx.Grid))
-        ctx.Placement.Aim(Subject, landing->Site, Yaw, ctx.Document);
-    else
-        ctx.Placement.Withdraw();
+    (void)AimPlacementAt(ctx, viewport, pointer.Position, Subject, Yaw, Stance);
 }
 
 void PlaceCarryInteraction::OnPointerUp(ToolContext& ctx, EditorViewport&, const PointerEvent&)

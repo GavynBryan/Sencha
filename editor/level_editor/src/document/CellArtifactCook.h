@@ -3,6 +3,7 @@
 #include "DocumentCook.h"
 
 #include <assets/cook/BrushClustering.h>
+#include <core/assets/AssetRef.h>
 #include <core/json/JsonValue.h>
 #include <math/Vec.h>
 #include <assets/static_mesh/MeshGeometry.h>
@@ -15,8 +16,11 @@
 
 struct DocumentCookContext;
 
-// The components every cell entity the cook generates carries, by scene key.
+// The components StaticMeshEntityAt gives an entity, by scene key.
 [[nodiscard]] std::span<const std::string_view> CellEntityComponentKeys();
+
+// An entity of the cooked scene that draws `staticMesh` at `position`, unturned and unscaled.
+[[nodiscard]] JsonValue StaticMeshEntityAt(const Vec3d& position, JsonValue::Object staticMesh);
 
 // A cell mesh staged but not yet written: the lighting bake needs every cell's
 // geometry (for the shared occlusion BVH) before any cell mesh is finalized on
@@ -26,6 +30,7 @@ struct PendingCellMesh
 {
     std::filesystem::path Physical;
     MeshGeometry          Geometry;
+    std::vector<AssetRef> Materials; // by section slot
     Vec3d                 Origin;
 };
 

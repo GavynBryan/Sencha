@@ -80,7 +80,8 @@ The engine's `Identity` components are `PersistentIdComponent` and
 included, `docs/physics/rigid-bodies.md`), `PhysicsJoint` (its motor, whether it is
 broken and the break told, and where its ends were placed; same page, "Authored joints"), `VehicleControls`
 and `VehicleState` (`docs/physics/vehicles.md`), `BodyCarry`
-(`docs/gameplay/carrying.md`), `SeatOccupancy` (`docs/gameplay/seats.md`), and the character and actor state
+(`docs/gameplay/carrying.md`), `SeatOccupancy` (`docs/gameplay/seats.md`), `GravityFrame` (`docs/physics/rigid-bodies.md`, "An entity's own
+gravity"), and the character and actor state
 of "Characters and actors": `KinematicState`, `CharacterMovement`,
 `DecisionAgent` and `NavAgentRequest`, `AppliedEffects` ("Lasting
 effects"), and a kept projectile's `ProjectileMotion` and `ProjectileFlight`
@@ -328,7 +329,9 @@ body's patch; an NPC's survives its zone's round trip.
   entities that were under a kept effect at a capture. Its saved form does not
   follow its row, so its carriers are diffed at every capture.
 - **On load** the entries sit in the row, and on the entity's first active tick
-  the effect pass puts each back (`RestoreEffect`) and empties the row. A
+  `EffectRestoreSystem` puts each back (`RestoreEffect`) and empties the row,
+  before attributes resolve, so a kept MaxHealth bonus holds the Health saved
+  under it. A
   restore grants what the effect grants and takes its time-scale lease, with no
   admission, no application hook and no application log entry: it was admitted
   when it was applied.

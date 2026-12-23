@@ -124,6 +124,7 @@ sencha_generate_component_metadata(level_authoring
     INCLUDE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/src"
     HEADERS
         src/document/BrushComponents.h
+        src/document/DecalComponent.h
         src/document/EntityNameComponent.h
         src/document/NoteComponent.h
 )

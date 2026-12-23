@@ -60,6 +60,9 @@ TEST(MovementLayerSummary, ConditionsReadAsSentences)
     MovementLayerCondition immersed;
     immersed.ImmersionAtLeast = 0.6f;
 
+    MovementLayerCondition slippery;
+    slippery.SurfaceFrictionAtMost = 0.03f;
+
     MovementLayerCondition excluded;
     excluded.NoneTags = { "movement.jump.cooldown" };
 
@@ -72,6 +75,7 @@ TEST(MovementLayerSummary, ConditionsReadAsSentences)
           "In the air and while movement.gliding" },
         { moded, "When in mode 'movement.mode.flight'", "In mode 'movement.mode.flight'" },
         { immersed, "When immersed at least 60%", "Immersed at least 60%" },
+        { slippery, "When on a surface of friction 0.03 or less", "On a surface of friction 0.03 or less" },
         { excluded, "When unless movement.jump.cooldown", "Unless movement.jump.cooldown" },
     };
 
