@@ -106,11 +106,14 @@ rigid bodies, projectiles and particles (`docs/deferred.md`, "Looking along one'
   no frame, or whose frame keeps world up, is answered with `WorldGravityOf(world)` bit for bit.
 - **Is it the world's.** `FallsAsTheWorldDoes` is the one answer. It asks only about up, since someone
   back on the floor may carry a turn about it.
-- **One writer.** `SetGravityFrame(world, entity, rotation)` makes every value. It refuses an entity with
+- **One writer.** `SetGravityFrame(world, entity, rotation, cause)` makes every value. It refuses an entity with
   no frame, and a rotation that is not finite or that a float cannot measure: a length under 1e-19, zero
   included, or over 1e19. Three other paths put back what it made: replication, on another machine; a
-  prediction's correction, on another tick; and loading, which reads a scene or a save through
-  `SetGravityFrame` and fails on a rotation it refuses.
+  prediction's correction, on another tick; and loading, which stores what a scene or a save says as
+  `SetGravityFrame` would and fails on a rotation it would refuse.
+- **Who turned it.** The cause names what did it, the entity behind it and the tick. The last one is kept
+  with the up before for each living entity ever turned (`LastGravityFrameChange`). It is for looking at:
+  this machine's own, never saved, sent or read by the simulation, and absent where nothing is turned.
 - **What the source check sees.** `gravity_frame_single_writer` (`cmake/CheckGravityFrameWriter.cmake`)
   fails when a source outside those paths names `GravityFrame` in a World call or a `Write<>` that can
   change it, or as a reference or pointer that is not const. It reads text, so it refuses a `TryGet` that
@@ -121,8 +124,11 @@ rigid bodies, projectiles and particles (`docs/deferred.md`, "Looking along one'
   still come from a hostile authority, as it can in a pose. `GravityOf` answers an up of length one for
   any of them, and the world's for zero. What turns by the frame takes `UnitRotationOf`, never the
   stored value.
-- **Asking from the console.** `query entity.gravity target=@me` prints which way is down, how hard
-  it pulls, and whether that way is the world's: `{(0, -1, 0), 9.81, true}`.
+- **From the console.** `query entity.gravity target=@me` prints which way is down, how hard it pulls,
+  whether that way is the world's, and who last turned it: `{(0, -1, 0), 9.81, true, (none)}`.
+  `verb entity.gravity.set target=@me up=1,0,0` turns it, and `up=0,1,0` sets it back. The new frame is
+  the shortest turn from world up, so the same up always gives the same frame. `gravity.debug.draw`
+  draws a line up from each entity whose gravity is not the World's.
 
 It is 16 bytes on a character. It is saved, authorable, predicted by the machine that
 drives the character, and sent at full precision once it is not the identity (`docs/plans/networking.md`, section 7.5).

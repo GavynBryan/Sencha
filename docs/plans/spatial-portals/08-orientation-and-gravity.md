@@ -82,8 +82,8 @@ caller; a volume or a moving platform would be another. It:
 - normalizes and fixes the sign of the quaternion by W, then X, Y and Z, so equal frames are
   equal bytes, half turns included. The first non-zero component was planned; it put
   the change of sign next to the identity, where a leftover of 2e-7 in Y chose it;
-- records the cause for inspection: kind, source (link id or entity), tick, previous up. Not built: it
-  comes with the first caller (`docs/deferred.md`, "Who set an entity's gravity").
+- records the cause for inspection: what did it, the entity behind it, tick, previous up. Built
+  (`world/GravityFrameChanges.h`); a link gives its own entity.
 
 "Falls as the world does" is asked of up, never of the whole rotation: a walker may come
 back to the floor with a frame turned about +Y.
@@ -381,8 +381,8 @@ sides at once: portal Stages 10 and 11.
 
 ### Seeing an entity's gravity
 
-- `entity.gravity [entity]` prints up, the frame, the cause, the source, the tick and the
-  previous up. `entity.gravity.set` turns it, for testing.
+- `entity.gravity` prints down, the strength, the cause, the source, the tick and the
+  previous up. `entity.gravity.set` turns it, for testing. Built, with `gravity.debug.draw`.
 - The debug entity panel shows the same; `gravity.debug.draw` draws each non-world up
   axis.
 

@@ -45,6 +45,7 @@
 #include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
 #include <world/EntityDestruction.h>
+#include <world/GravityVerbs.h>
 
 #include <gtest/gtest.h>
 
@@ -100,7 +101,7 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     VocabularyCatalog catalog;
     EXPECT_TRUE(catalog.Errors().empty());
     const std::vector<VocabularyCatalog::VerbRow> verbs = catalog.ListVerbs();
-    ASSERT_EQ(verbs.size(), 69u);
+    ASSERT_EQ(verbs.size(), 70u);
     EXPECT_EQ(verbs[0].Name, AuthoredApiDefinition<RuntimeResumeOperation>::Name_Resume);
     EXPECT_EQ(verbs[0].Provider, "engine");
     EXPECT_EQ(verbs[1].Name, AuthoredApiDefinition<ApplicationQuitOperation>::Name_Quit);
@@ -166,6 +167,7 @@ TEST(VocabularyCatalog, TheEngineVerbsAreThereBeforeAnyModuleIs)
     EXPECT_EQ(verbs[66].Name, AuthoredApiDefinition<PawnOperations>::Name_ReturnToStart);
     EXPECT_EQ(verbs[67].Name, AuthoredApiDefinition<PerceptionOperations>::Name_Stimulus);
     EXPECT_EQ(verbs[68].Name, AuthoredApiDefinition<ClaimOperations>::Name_Hold);
+    EXPECT_EQ(verbs[69].Name, AuthoredApiDefinition<GravityOperations>::Name_Set);
     const std::vector<VocabularyCatalog::QueryRow> queries = catalog.ListQueries();
     ASSERT_EQ(queries.size(), 46u);
     EXPECT_EQ(queries[3].Name, AuthoredApiDefinition<JointOperations>::Name_Position);

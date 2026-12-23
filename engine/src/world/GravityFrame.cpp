@@ -148,13 +148,16 @@ Gravity GravityOf(const World& world, EntityId entity)
     return frame != nullptr ? GravityIn(WorldGravityOf(world), *frame) : WorldGravityOf(world);
 }
 
-bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation)
+bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause)
 {
     const std::optional<Quatf> canonical = CanonicalGravityFrame(rotation);
     const GravityFrame* held = std::as_const(world).TryGetIfRegistered<GravityFrame>(entity);
     if (!canonical || held == nullptr)
         return false;
-    if (const GravityFrame made{ *canonical }; !SameFrameBytes(*held, made))
-        *world.TryGet<GravityFrame>(entity) = made;
+    const GravityFrame made{ *canonical };
+    if (SameFrameBytes(*held, made))
+        return true;
+    RecordGravityFrameChange(world, entity, cause, GravityIn(Gravity{}, *held).Up);
+    *world.TryGet<GravityFrame>(entity) = made;
     return true;
 }

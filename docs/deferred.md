@@ -3287,17 +3287,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level with water that someone standing on a wall can reach.
 - **Consumer:** that level.
 
-## Who set an entity's gravity
-
-- **What:** `SetGravityFrame` does not record who called it. The plan has it keep the kind of cause, the
-  link or entity behind it, the tick and the up before, in a World resource with an entry only for entities
-  ever set, and `entity.gravity` print it.
-- **Where:** `SetGravityFrame` (`engine/include/world/GravityFrame.h`) and `GravityQueries`;
-  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.2.
-- **Trigger:** the first caller of `SetGravityFrame` outside tests, which the plan makes `entity.gravity.set`.
-  It says what a cause must hold, and gives the argument every later caller fills in.
-- **Consumer:** `entity.gravity`, then `gravity.debug.draw` and links that carry gravity.
-
 ## A saved body's gravity where it comes back
 
 - **What:** a save keeps a body's `GravityFrame`, and a restore puts the body at the arrival point the

@@ -522,7 +522,7 @@ TEST(LinkTraversalBulkPass, TheExitNeedsRoomForTheCapsuleAlongItsOwnUp)
         World& world = fx.Runtime.Entities();
         const EntityId walker = fx.Character(Vec3d{ 0, 1.0f, -1.0f }, PersistentStoragePartition);
         const Quatf stands = onAWall ? Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f)) : Quatf::Identity();
-        ASSERT_TRUE(SetGravityFrame(world, walker, stands));
+        ASSERT_TRUE(SetGravityFrame(world, walker, stands, { "test" }));
         for (int tick = 0; tick < 60 && RelocationSerialOf(world, walker) == 0; ++tick)
             fx.Tick(walker, Vec3d(0.0f, 0.0f, 3.0f));
         EXPECT_EQ(RelocationSerialOf(world, walker), onAWall ? 0u : 1u) << "standing on a wall: " << onAWall;

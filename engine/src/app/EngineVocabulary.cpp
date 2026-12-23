@@ -40,6 +40,7 @@
 #include <time/ActorTimeVerbs.h>
 #include <world/EntityDestruction.h>
 #include <world/GravityQueries.h>
+#include <world/GravityVerbs.h>
 
 
 bool InstallEngineVocabulary(World& world)
@@ -89,6 +90,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<VehicleOperations>(&scope, &queryScope);
     DeclareAuthoredApi<DecisionQueries>(nullptr, &queryScope);
     DeclareAuthoredApi<PawnOperations>(&scope, nullptr);
+    DeclareAuthoredApi<GravityOperations>(&scope, nullptr);
     DeclareAuthoredApi<GravityQueries>(nullptr, &queryScope);
 
     const bool engineDeclared = CommitTogether(scope, queryScope, eventScope);

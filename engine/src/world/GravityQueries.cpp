@@ -2,13 +2,23 @@
 
 #include <ecs/World.h>
 #include <world/GravityFrame.h>
+#include <world/GravityFrameChanges.h>
 
 std::optional<EntityGravityAnswer> GravityQueries::OfEntity(EntityId target) const
 {
     if (!Entities.IsAlive(target))
         return std::nullopt;
     const Gravity gravity = GravityOf(Entities, target);
-    return EntityGravityAnswer{ .Down = gravity.Down(),
+    EntityGravityAnswer answer{ .Down = gravity.Down(),
                                 .Strength = gravity.Strength,
-                                .IsTheWorlds = FallsAsTheWorldDoes(Entities, target) };
+                                .IsTheWorlds = FallsAsTheWorldDoes(Entities, target),
+                                .Changed = std::nullopt };
+    if (const GravityFrameChange* change = LastGravityFrameChange(Entities, target))
+        answer.Changed = EntityGravityChangeAnswer{
+            .By = change->What,
+            .Source = change->Source.IsValid() ? std::optional(change->Source) : std::nullopt,
+            .Tick = static_cast<std::int64_t>(change->Tick),
+            .UpBefore = change->UpBefore,
+        };
+    return answer;
 }

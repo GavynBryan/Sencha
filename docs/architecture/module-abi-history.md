@@ -3790,5 +3790,8 @@ character's gravity frame (`movement/IntentInWorld.h`), and `Fall` is the charac
 old name does not compile. `MovementIntent::WishDir` is measured in that frame. New: `UnitRotationOf` in
 `world/GravityFrame.h`, `UprightAlong` in `math/geometry/3d/UprightAlong.h`, `CharacterMoverConfig::Up` and
 `CharacterMover::StandAlong`. `CharacterHasRoomAt` takes the capsule's up before its centre. `ZoneCrossingRow` and
-`DockCrossingOptions` gain `CapsuleUp`, and `WorldPartitionRuntime::SetFocusCapsule` takes an up. No save, wire or cooked
+`DockCrossingOptions` gain `CapsuleUp`, and `WorldPartitionRuntime::SetFocusCapsule` takes an up. `SetGravityFrame` takes
+a `GravityFrameCause`, kept in `world/GravityFrameChanges.h`; the verb `entity.gravity.set` (`world/GravityVerbs.h`) and
+the cvar `gravity.debug.draw` (`debug/GravityFrameLines.h`) are new, `EntityGravityAnswer` gains `Changed`, and
+`EngineVocabularyBindings::BindGravity` takes the verb dispatcher. No save, wire or cooked
 format changes.

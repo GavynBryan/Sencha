@@ -259,7 +259,7 @@ constexpr std::string_view kHeldDash = R"({
 
 TEST_F(AbilityMovement, ALaunchRisesAlongTheCharactersOwnUp)
 {
-    ASSERT_TRUE(SetGravityFrame(Entities, Character, Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f))));
+    ASSERT_TRUE(SetGravityFrame(Entities, Character, Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f)), { "test" }));
     MovementOperations movement(Entities);
     ASSERT_EQ(movement.Launch(Character, Vec3d(0.0f, 0.0f, -1.0f), 2.0f, 5.0f), VerbAdmission::Accepted);
     const MotionAxisOverride& thrown = *std::as_const(Entities).TryGet<MotionAxisOverride>(Character);

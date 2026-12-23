@@ -3,6 +3,7 @@
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/EntityId.h>
 #include <math/Quat.h>
+#include <world/GravityFrameChanges.h>
 #include <world/WorldGravity.h>
 
 #include <optional>
@@ -64,8 +65,9 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 // GravityFrame.cpp reads `Rotation` to turn by, since a hostile authority may have sent one of any length.
 [[nodiscard]] Quatf UnitRotationOf(const GravityFrame& frame);
 
-// False, changing nothing, when the entity carries no frame or `rotation` is none.
-bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation);
+// Turns it and, where that changes what is stored, keeps `cause` for LastGravityFrameChange. False, changing
+// nothing, when the entity carries no frame or `rotation` is none.
+bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause);
 
 #if !defined(SENCHA_CODEGEN)
 #  include <world/GravityFrame.sencha.h>

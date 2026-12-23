@@ -105,7 +105,7 @@ public:
     CharacterRun& operator=(const CharacterRun&) = delete;
     ~CharacterRun() { Schedule.Shutdown(); }
 
-    void Stand(const Quatf& frame) { EXPECT_TRUE(SetGravityFrame(Entities, Character, frame)); }
+    void Stand(const Quatf& frame) { EXPECT_TRUE(SetGravityFrame(Entities, Character, frame, { "test" })); }
 
     void Tick(const MovementIntent& intent)
     {
@@ -413,7 +413,7 @@ LocomotionOutput TurnAtTheSecondStep(const World&, EntityId entity, const Locomo
 {
     gSteps.push_back(input);
     if (++gStepsTaken == 2)
-        (void)SetGravityFrame(*gTurningWorld, entity, Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f)));
+        (void)SetGravityFrame(*gTurningWorld, entity, Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f)), { "test" });
     return LocomotionOutput{ .Velocity = input.Motion.Velocity + input.Fall.Acceleration() * input.DeltaSeconds,
                              .UpAxis = input.Fall.Up };
 }
