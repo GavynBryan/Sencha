@@ -120,20 +120,6 @@ namespace
         }
     };
 
-    // Every link validation rejects, keyed by id; travel does not use them.
-    std::set<std::uint64_t> RejectedLinks(const WorldDocument& world, std::span<const AuthoredDockCookInput> docks,
-                                          std::span<const AuthoredLinkCookInput> links,
-                                          std::span<const AuthoredApertureCookInput> apertures,
-                                          std::span<const ZoneId> zones)
-    {
-        std::set<std::uint64_t> rejected;
-        for (const ContentRiskRecord& record :
-                 ValidateAuthoredLinks(world.Manifest(), docks, links, apertures, zones, kDefaultCharacterHeight))
-            if (record.Severity == ContentRiskSeverity::Error && record.Kind == ContentRiskSourceKind::Link)
-                rejected.insert(record.SourceId);
-        return rejected;
-    }
-
     std::optional<Connection> LinkCrossing(const WorldLink& link, std::span<const AuthoredApertureCookInput> apertures,
                                            const std::set<std::uint64_t>& rejected)
     {
@@ -199,7 +185,8 @@ namespace
         std::vector<AuthoredDockCookInput> docks;
         std::vector<AuthoredLinkCookInput> links;
         (void)world.CollectAuthoredTopology(docks, links);
-        const std::set<std::uint64_t> rejected = RejectedLinks(world, docks, links, apertures, zones);
+        const std::set<std::uint64_t> rejected = RefusedLinks(
+            ValidateAuthoredLinks(world.Manifest(), docks, links, apertures, zones, kDefaultCharacterHeight));
 
         const EditorDocument& scene = world.WorldSceneDocument();
         readGates(scene);

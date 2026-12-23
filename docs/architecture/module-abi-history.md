@@ -3966,3 +3966,14 @@ again. `DecisionRunSettings::PlaceRuns` becomes `PlaceWork`: a tick starts place
 runs until they have done that much work, which `CandidateRunResult::Weighed` counts, so a game that set four runs drops
 the setting or names the work it allows. The `backstop` measure now runs with the measures that cast rays, and `crowding` with
 the arithmetic ones unless its bearing is by route. No save, wire or cooked format changes.
+
+## v215
+
+**The player hears through world links.** `AcousticZones::JoinLinks` joins zones through links as it does through docks, and
+`AcousticLinkSystem` (`spatial/acoustic/AcousticLinkSystem.h`), which every host runs before the simulation, hands it the
+active ones. `AcousticWay` gains `Mapping`, `AcousticRoute` `PassesLink`, and `AcousticTurn` `ContinuesFrom` and
+`LinkExitNormal`. `AcousticQuery::Ask` can return Around arrivals beside a Direct one, and `MixArrivals` measures from the
+nearest arrival, which can be nearer than the straight line. When the listener, or what plays a sound, moves over 3 m in
+one frame, the sound is heard as it is there at once. `math/geometry/3d/ApertureFrame.h` has `CarriedAperture`, and
+`zone/WorldTopologyCook.h` `AuthoredApertureFrame`. No save, wire, scene or cooked format changes. A level without links
+sounds as it did.
