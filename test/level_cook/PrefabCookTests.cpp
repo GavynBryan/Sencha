@@ -239,6 +239,24 @@ TEST_F(PrefabCookTest, AMovedPrefabTakesItsIdFromWhereItWas)
     EXPECT_EQ(named->Path, "asset://prefabs/lamps/bulb.smap");
 }
 
+TEST_F(PrefabCookTest, ASceneInASecondContentRootGoesByTheIdItStates)
+{
+    const fs::path shared = Root / "shared";
+    WriteFile("shared/prefabs/bulb.sscene", "{ format_version: 3, id: '00000000000a11ce', entities: [ "
+                                            "{ id: '00000000000000b1', components: { PointLight: { intensity: 7 } } } ] }");
+    EditorDocument doc(Logging);
+    doc.SetContentRoots({ Root / "assets", shared });
+    ASSERT_TRUE(doc.Load((shared / "prefabs/bulb.sscene").generic_string()));
+    fs::create_directories(Root / "assets");
+    ASSERT_TRUE(CookDocument(doc, "bulb", Root / "assets", 16.0, Logging, nullptr, {}, {}).Success);
+
+    CookedCacheIndex index;
+    ASSERT_TRUE(CookedCacheIndex::LoadFromFile((Root / "assets/.cooked/index.json").generic_string(), index));
+    const CookedSourceEntry* entry = index.Find("prefabs/bulb.sscene", "prefabs/bulb");
+    ASSERT_NE(entry, nullptr);
+    EXPECT_EQ(entry->SourceId, AssetId{ 0xa11ce });
+}
+
 TEST_F(PrefabCookTest, APrefabInALinkedFolderIsCookedUnderTheNameContentGivesIt)
 {
     const fs::path library = fs::path(Root.string() + "_library");
@@ -252,7 +270,7 @@ TEST_F(PrefabCookTest, APrefabInALinkedFolderIsCookedUnderTheNameContentGivesIt)
 
     EditorDocument opened(Logging);
     ASSERT_TRUE(LoadDocumentForCook(opened, bolt, Root, nullptr));
-    EXPECT_EQ(StandaloneCookSource(opened, "bolt"), "prefabs/bolt.sscene");
+    EXPECT_EQ(DocumentCookSource(opened, "bolt"), "prefabs/bolt.sscene");
     const std::vector<FileLock> held = ClearAndHoldCookedFolders({ &Root, 1 }, Logging.GetLogger<PrefabCookTest>());
     EXPECT_TRUE(fs::exists(Root / ".cooked/prefabs/bolt.smap"));
     fs::remove_all(library);

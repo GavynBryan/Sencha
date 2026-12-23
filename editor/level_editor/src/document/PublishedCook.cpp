@@ -23,7 +23,7 @@ std::string StandaloneCookName(const EditorDocument& document)
         : "untitled";
 }
 
-std::string StandaloneCookSource(const EditorDocument& document, std::string_view levelName)
+std::string DocumentCookSource(const EditorDocument& document, std::string_view levelName)
 {
     if (const std::string assetPath = document.SourceAssetPath(); assetPath.starts_with(kAssetPathPrefix))
         return assetPath.substr(kAssetPathPrefix.size());
@@ -36,7 +36,7 @@ std::filesystem::path StandaloneCookScenePath(const std::filesystem::path& asset
     if (!document.HasFilePath())
         return {};
     const std::string levelName = StandaloneCookName(document);
-    return DeriveDocumentCookPaths(assetsRoot, StandaloneCookSource(document, levelName), levelName, {}, 0).Scene;
+    return DeriveDocumentCookPaths(assetsRoot, DocumentCookSource(document, levelName), levelName, {}, 0).Scene;
 }
 
 std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot, std::string_view worldStem,

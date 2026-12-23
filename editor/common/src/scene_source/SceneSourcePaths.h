@@ -40,7 +40,7 @@
 // The inverse of ResolveSceneSourceFile: the asset:// path a file is known
 // by, or empty when it lives under none of the roots (an unsaved document, a
 // file outside the project). The file need not exist yet. One reached through a
-// link inside a root goes by where the link is, as a scan of the root names it.
+// link inside a root goes by where the link is, which is where content looks.
 [[nodiscard]] inline std::string MakeSceneSourcePath(
     std::span<const std::filesystem::path> roots, const std::filesystem::path& file)
 {

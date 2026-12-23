@@ -275,7 +275,7 @@ CookSession::Unit CookSession::SceneUnit(std::string_view assetPath, bool skipAb
                 if (skipAbstract && document.IsAbstract())
                     return {};
                 const std::string name = StandaloneCookName(document);
-                return CollectScene(document, name, StandaloneCookSource(document, name), options, error);
+                return CollectScene(document, name, DocumentCookSource(document, name), options, error);
             } };
 }
 
@@ -415,7 +415,7 @@ bool CookSession::Start(const CookProfile& profile, bool forceRebuild, std::stri
             levelName = StandaloneCookName(focus);
         units.push_back({ levelName, [this, levelName](const DocumentCookOptions& options, std::string& error) {
                              const EditorDocument& document = World_.FocusDocument();
-                             return CollectScene(document, levelName, StandaloneCookSource(document, levelName),
+                             return CollectScene(document, levelName, DocumentCookSource(document, levelName),
                                                  options, error);
                          } });
     }

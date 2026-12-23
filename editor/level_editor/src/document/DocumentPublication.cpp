@@ -9,7 +9,6 @@
 #include "DocumentArtifactCatalog.h"
 #include "DocumentCookReuse.h"
 #include "DocumentImportPublisher.h"
-#include "project/ProjectFiles.h"
 
 #include <assets/cook/CookPrune.h>
 #include <core/assets/AssetPath.h>
@@ -78,7 +77,7 @@ namespace
 
 bool StageDocumentIndex(const DocumentCookContext& ctx, std::string_view sourceRel,
                         std::uint64_t documentHash, bool runReferencedAssets,
-                        PendingAssetImport pendingImports, std::span<const std::string> composedFrom)
+                        PendingAssetImport pendingImports, const DocumentCookSnapshot& snapshot)
 {
     DocumentArtifactCatalog& catalog = ctx.Catalog;
     const DocumentCookPaths& paths = ctx.Paths;
@@ -115,9 +114,9 @@ bool StageDocumentIndex(const DocumentCookContext& ctx, std::string_view sourceR
     CookedSourceEntry entry;
     entry.SourceRelPath = std::string(sourceRel);
     entry.Target = paths.Target;
-    entry.SourceId = ReadStatedId(assetsRoot / std::string(sourceRel)).value_or(AssetId{});
+    entry.SourceId = snapshot.SourceId;
     entry.InputFingerprint = documentHash;
-    for (const std::string& source : composedFrom)
+    for (const std::string& source : snapshot.ComposedFrom)
         entry.AdditionalSources.push_back({ .RelPath = std::string(ContentRelativePath(source)) });
     for (CookedArtifact& artifact : catalog.Artifacts())
     {

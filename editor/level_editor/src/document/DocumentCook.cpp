@@ -286,7 +286,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
         return result;
 
     if (!StageDocumentIndex(ctx, sourceRel, geometryHash, runReferencedAssets,
-                            std::move(pendingImports), snapshot.ComposedFrom))
+                            std::move(pendingImports), snapshot))
         return result;
 
     result.CellCount = cells.size();
@@ -380,9 +380,7 @@ DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
         return result;
     }
 
-    std::error_code ec;
-    const std::string sourceRel =
-        std::filesystem::relative(authoredLevelPath, assetsRoot, ec).generic_string();
+    const std::string levelName = authoredLevelPath.stem().generic_string();
     std::string inputError;
     std::optional<DocumentCookInput> input = CollectLevelCookInput(
         doc, assetsRoot, cellSize, log, assets, lightmapParams, options, &inputError);
@@ -392,8 +390,8 @@ DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
         result.Error = "CookDocument: " + inputError;
         return result;
     }
-    return MountPublishedScene(ExecuteDocumentCook(std::move(*input), authoredLevelPath.stem().generic_string(),
-                                                   sourceRel, assetsRoot, log),
+    return MountPublishedScene(ExecuteDocumentCook(std::move(*input), levelName, DocumentCookSource(doc, levelName),
+                                                   assetsRoot, log),
                                assetsRoot, assets);
 }
 
@@ -416,7 +414,7 @@ DocumentCookResult CookDocument(const EditorDocument& liveDocument,
         return result;
     }
 
-    const std::string sourceRel = StandaloneCookSource(liveDocument, levelName);
+    const std::string sourceRel = DocumentCookSource(liveDocument, levelName);
     return MountPublishedScene(ExecuteDocumentCook(std::move(*input), levelName, sourceRel, assetsRoot, logging),
                                assetsRoot, assets);
 }

@@ -38,6 +38,7 @@
 #include <utility>
 #include <vector>
 #include "DocumentSerialization.h"
+#include "project/ProjectFiles.h"
 #include "document/BrushComponents.h"
 #include "document/EntityLabel.h"
 #include "document/FluidSurfaceCook.h"
@@ -540,6 +541,14 @@ namespace
     }
 }
 
+namespace
+{
+AssetId IdStatedByFileOf(const EditorDocument& document)
+{
+    return document.HasFilePath() ? ReadStatedId(std::string(document.GetDisplayName())).value_or(AssetId{}) : AssetId{};
+}
+} // namespace
+
 std::optional<DocumentCookInput> CollectDocumentCookInput(
     const EditorDocument& document,
     const std::filesystem::path& assetsRoot,
@@ -628,6 +637,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     std::unordered_map<EntityIndex, std::uint32_t> sceneIndices;
     std::vector<std::string> refused;
     snapshot.ComposedFrom = document.ComposedFrom();
+    snapshot.SourceId = IdStatedByFileOf(document);
     snapshot.PassthroughScene = BuildPassthroughScene(
         document, logging, assetSystem, sceneIndices, refused);
     snapshot.FluidSurfaces = CollectFluidSurfaces(document, sceneIndices, snapshot.BrushDiagnostics, refused);

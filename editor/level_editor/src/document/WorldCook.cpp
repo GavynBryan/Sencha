@@ -3,6 +3,7 @@
 #include "CookArtifactTransaction.h"
 #include "EditorDocument.h"
 #include "LinkCook.h"
+#include "PublishedCook.h"
 #include "WorldDocument.h"
 
 #include <assets/cook/CookedCache.h>
@@ -190,9 +191,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         std::swap(halos[zoneIndex], halos.back());
         const std::span<const ProbeHaloZone> neighbors(
             halos.data(), halos.size() - 1);
-        std::error_code ec;
-        const std::string sourceRel =
-            fs::relative(scenePaths[zoneIndex], assetsRoot, ec).generic_string();
+        const std::string levelName = scenePaths[zoneIndex].stem().generic_string();
         std::string inputError;
         DocumentCookOptions documentOptions = options;
         documentOptions.OutputNamespace = generations
@@ -210,8 +209,8 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         data->Documents.push_back(WorldCookInput::Data::Document{
             .ZoneIndex = zoneIndex,
             .Label = data->Manifest.Zones[zoneIndex].Name,
-            .LevelName = scenePaths[zoneIndex].stem().generic_string(),
-            .SourceRel = sourceRel,
+            .LevelName = levelName,
+            .SourceRel = DocumentCookSource(*documents[zoneIndex], levelName),
             .Input = std::move(*input),
         });
     }
@@ -242,7 +241,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         data->Documents.push_back(WorldCookInput::Data::Document{
             .Label = "world scene",
             .LevelName = scenePath.stem().generic_string(),
-            .SourceRel = fs::relative(scenePath, assetsRoot, ec).generic_string(),
+            .SourceRel = DocumentCookSource(document, scenePath.stem().generic_string()),
             .Input = std::move(*input),
         });
     }

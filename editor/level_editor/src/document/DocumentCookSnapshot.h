@@ -12,6 +12,7 @@
 #include <assets/cook/NavigationSettings.h>
 #include <assets/cook/ProbeBake.h>
 #include <assets/cook/StaticCollisionGeometry.h>
+#include <core/assets/AssetId.h>
 #include <core/json/JsonValue.h>
 #include <ecs/EntityId.h>
 #include <math/Mat.h>
@@ -67,6 +68,7 @@ struct DocumentCookSnapshot
     JsonValue PassthroughScene;
     PresentationSettingsLayer Presentation;
     std::vector<std::string> ComposedFrom;
+    AssetId SourceId; // as the document's file states it; none when it states none
     LightingCookParams Lighting;
     CookBrushStreams Brushes;
     SurfaceByMaterialPath Surfaces; // of the materials of what collides

@@ -18,10 +18,10 @@ struct DocumentCookResult;
 // A standalone cook takes the level's file name, "untitled" before a save.
 [[nodiscard]] std::string StandaloneCookName(const EditorDocument& document);
 
-// The project-relative source a standalone cook reads: the document's real
+// The project-relative source a cook of the document reads, by itself or in a world: the document's real
 // location, so prefabs/door.sscene publishes under prefabs/ and levels under
 // levels/; an unsaved document falls back to the levels/ convention.
-[[nodiscard]] std::string StandaloneCookSource(const EditorDocument& document, std::string_view levelName);
+[[nodiscard]] std::string DocumentCookSource(const EditorDocument& document, std::string_view levelName);
 
 // The .smap a standalone cook of `document` publishes; empty for a document
 // never saved.
