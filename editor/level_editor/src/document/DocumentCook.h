@@ -33,6 +33,7 @@ struct AcousticCookSummary
     std::uint32_t CellCount = 0;
     float SmallestCell = 0.0f;
     std::uint32_t GapsLeftOut = 0;
+    std::uint32_t PartingsLeftOut = 0;
 
     bool operator==(const AcousticCookSummary&) const = default;
 };

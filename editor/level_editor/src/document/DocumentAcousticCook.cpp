@@ -29,6 +29,7 @@ constexpr SummaryCount kSummaryCounts[] = {
     { "openings", &AcousticCookSummary::OpeningCount },
     { "cells", &AcousticCookSummary::CellCount },
     { "gaps_left_out", &AcousticCookSummary::GapsLeftOut },
+    { "partings_left_out", &AcousticCookSummary::PartingsLeftOut },
 };
 constexpr const char* kSmallestCell = "smallest_cell";
 
@@ -47,7 +48,8 @@ AcousticCookSummary SummaryOf(const AcousticBakeResult& baked)
              .OpeningCount = static_cast<std::uint32_t>(baked.Zone.Openings.size()),
              .CellCount = baked.CellCount,
              .SmallestCell = baked.SmallestCell,
-             .GapsLeftOut = baked.GapsLeftOut };
+             .GapsLeftOut = baked.GapsLeftOut,
+             .PartingsLeftOut = baked.PartingsLeftOut };
 }
 
 void Report(const AcousticCookSummary& summary, std::string_view zone, const AcousticBakeParams& asked,
@@ -139,6 +141,11 @@ std::vector<CookDiagnostic> AcousticDiagnostics(std::string_view zone, const Aco
         add(CookDiagnosticSeverity::Warning, "acoustics.gaps.left_out",
             std::format("'{}' has {} gaps between rooms too narrow to measure; sound does not go through them", zone,
                         summary.GapsLeftOut));
+    if (summary.PartingsLeftOut > 0)
+        add(CookDiagnosticSeverity::Warning, "acoustics.partings.left_out",
+            std::format("'{}' has no room in its acoustics for its {} doors, so one part way along a passage muffles "
+                        "nothing: divide it into more zones",
+                        zone, summary.PartingsLeftOut));
     if (summary.NodeCount > asked.MaxNodes)
         add(CookDiagnosticSeverity::Error, "acoustics.nodes.too_many",
             std::format("the acoustics of '{}' need {} nodes, and a zone can have {}: divide it into more zones", zone,

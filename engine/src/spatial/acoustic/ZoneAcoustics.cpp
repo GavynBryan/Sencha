@@ -66,7 +66,29 @@ void AcousticZones::Remove(ZoneId zone)
     std::erase_if(CurrentlyBlocked, [zone](const BlockedRectangle& blocked) { return blocked.Zone == zone || blocked.ToZone == zone; });
 }
 
-void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker)
+bool BlockedRectangle::IsBeside(const Vec3d& position) const
+{
+    constexpr float kPastDoorway = 1.0f;
+    return PointWithinApertureDepth(Frame, position, std::abs(Along) + kPastDoorway);
+}
+
+bool BlockedRectangle::IsBefore(const Vec3d& position) const
+{
+    return ApertureSignedDistance(Frame, position) < (IsBeside(position) ? Along : 0.0f);
+}
+
+bool BlockedRectangle::StandsBetween(const Vec3d& a, const Vec3d& b) const
+{
+    if (IsBefore(a) == IsBefore(b))
+        return false;
+    ApertureFrame blocker = Frame;
+    blocker.Origin += Frame.Normal * Along;
+    // Past the edge of a blocker that hangs off the wall, a line still comes out of the doorway behind it.
+    return CrossAperture(blocker, a, b).has_value() || CrossAperture(Frame, a, b).has_value();
+}
+
+void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker,
+                          float along)
 {
     // Less than this changes how loud a way round is, and not which one is best.
     constexpr float kWorthWalkingAgain = 3.0f;
@@ -74,13 +96,16 @@ void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLos
     auto blocked = std::ranges::find(CurrentlyBlocked, way.Rectangle, &BlockedRectangle::Rectangle);
     if (blocked == CurrentlyBlocked.end())
         blocked = CurrentlyBlocked.insert(blocked, { .Zone = zone,
+                                                     .From = way.From,
                                                      .ToZone = way.ToZone,
+                                                     .To = way.To,
                                                      .Rectangle = way.Rectangle,
                                                      .Frame = way.Frame,
                                                      .Loss = {},
                                                      .Blocker = {} });
     blocked->Loss = loss;
     blocked->Blocker = blocker;
+    blocked->Along = along;
     if (std::abs(loss.Decibels - blocked->DecibelsWalked) >= kWorthWalkingAgain)
     {
         blocked->DecibelsWalked = loss.Decibels;

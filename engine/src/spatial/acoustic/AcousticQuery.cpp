@@ -75,7 +75,7 @@ void AcousticQuery::FindCrossedRectangles(const Vec3d& other)
     CrossedRectangles.clear();
     std::ranges::copy_if(Walk.WalkedZones().BlockedRectangles(), std::back_inserter(CrossedRectangles),
                          [&](const BlockedRectangle& blocked)
-                         { return CrossAperture(blocked.Frame, Walk.Position(), other).has_value(); });
+                         { return blocked.StandsBetween(Walk.Position(), other); });
     std::ranges::sort(CrossedRectangles, {}, &BlockedRectangle::Blocker);
 }
 
