@@ -19,7 +19,7 @@
 namespace
 {
 // The least a surface's normal rises for the backend to take it for a slope and not a wall.
-constexpr float kLeastRiseOfGround = 1.0e-3f;
+constexpr float kLeastRiseOfASlope = 1.0e-3f;
 
 CharacterSupportKind ClassifySupport(const JPH::CharacterVirtual& character)
 {
@@ -29,7 +29,7 @@ CharacterSupportKind ClassifySupport(const JPH::CharacterVirtual& character)
         return CharacterSupportKind::Stable;
     case JPH::CharacterBase::EGroundState::OnSteepGround:
         // A wall meets the capsule exactly where its rounded bottom ends, so it can count as under it.
-        return character.GetGroundNormal().Dot(character.GetUp()) > kLeastRiseOfGround ? CharacterSupportKind::Steep
+        return character.GetGroundNormal().Dot(character.GetUp()) > kLeastRiseOfASlope ? CharacterSupportKind::Steep
                                                                                       : CharacterSupportKind::None;
     case JPH::CharacterBase::EGroundState::NotSupported:
     case JPH::CharacterBase::EGroundState::InAir:
@@ -51,6 +51,10 @@ float FallOntoSlowedGround(JPH::CharacterVirtual& character, const CharacterMove
     return rise > 0.0f && rise < fall ? rise + fall : 0.0f;
 }
 
+// The least a contact's normal rises to enter the ground's normal: JPH::CharacterVirtual::UpdateSupportingContact.
+// engine/CMakeLists.txt checks the backend still has it.
+constexpr float kLeastRiseAveragedIntoGroundNormal = 0.08f;
+
 // The backend fixes what of a character may hold it up when it is made.
 class CapsuleCharacter final : public JPH::CharacterVirtual
 {
@@ -58,6 +62,19 @@ public:
     using JPH::CharacterVirtual::CharacterVirtual;
 
     void SetSupportingVolume(const JPH::Plane& volume) { mSupportingVolume = volume; }
+
+    // Whether a contact too steep to stand on is one the backend averages into the ground's normal, as it
+    // chooses them: not discarded, not in front of the supporting volume in the character's own space.
+    [[nodiscard]] bool HasSteepContactInGroundNormal() const
+    {
+        const JPH::RMat44 toLocal = JPH::RMat44::sInverseRotationTranslation(GetRotation(), GetPosition());
+        return std::ranges::any_of(GetActiveContacts(), [&](const Contact& contact) {
+            return contact.mHadCollision && !contact.mWasDiscarded
+                && mSupportingVolume.SignedDistance(JPH::Vec3(toLocal * contact.mPosition)) <= 0.0f
+                && contact.mSurfaceNormal.Dot(GetUp()) >= kLeastRiseAveragedIntoGroundNormal
+                && IsSlopeTooSteep(contact.mSurfaceNormal);
+        });
+    }
 };
 
 // The backend makes no capsule without a straight part, so one as short as it is wide has a millimetre.
@@ -164,6 +181,10 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     JPH::CharacterVirtual::ExtendedUpdateSettings updateSettings;
     updateSettings.mWalkStairsStepUp = request.AllowStairStep ? ToJph(up * Impl->StepHeight) : JPH::Vec3::sZero();
     updateSettings.mWalkStairsStepForwardTest = StairForwardTest;
+    // This tick's ground normal is not known yet, so this reads the contacts the last tick left.
+    // More than any cosine: looks ahead the way it walks.
+    if (!Impl->Character->HasSteepContactInGroundNormal())
+        updateSettings.mWalkStairsCosAngleForwardContact = 2.0f;
     if (request.AllowGroundSnap)
     {
         updateSettings.mStickToFloorStepDown = ToJph(up * -Impl->GroundSnapDistance);
