@@ -408,8 +408,8 @@ caller that asks what a scene uses without loading it. Both take bytes: where th
 came from is the caller's business. Both check the hash first, which covers the
 whole file, so neither can work from only the front of it.
 
-**Sidecars.** A zone's collision (`.scol`), light probes (`.sprobe`) and navigation
-(`.snav`) are assets of their own, registered by the content scan like any other. The
+**Sidecars.** A zone's collision (`.scol`), light probes (`.sprobe`), navigation
+(`.snav`) and acoustics (`.sacoustic`) are assets of their own, registered by the content scan like any other. The
 scene names the ones it was cooked with, by id and path. Nothing looks for a file by
 where the scene lies, so:
 
@@ -419,7 +419,7 @@ where the scene lies, so:
 - a later mount replaces one by registering an asset at the same path or id, without
   replacing the scene.
 
-All three are hashed chunk files (`core/serialization/HashedChunkFile.h`): a magic, a
+All four are hashed chunk files (`core/serialization/HashedChunkFile.h`): a magic, a
 format version, chunks, and a hash checked before any chunk is read. A `.scol` also
 states the version of Jolt that wrote it, because its shape is in Jolt's own binary form,
 which another version may read as nonsense. Any difference is refused with "recook the
@@ -432,7 +432,7 @@ and reads no file.
 
 A cook that leaves a step out keeps the file that step made before. A step that runs and
 makes nothing, and one the profile withdraws, removes the file and the scene stops naming
-it. Kept probes or navigation that cannot be read are dropped with a warning, and kept
+it. Kept probes, navigation or acoustics that cannot be read are dropped with a warning, and kept
 collision that cannot be read is baked again. A kept lightmap that is missing fails the
 cook, because the scene would render wrong without it.
 
@@ -937,6 +937,8 @@ is bounded:
 - **Navmesh.** Baked per zone by the document cook's `navigation` step as
   `<scene stem>/navigation.snav`, named by the cooked scene like its probe
   volumes, and streamed with the zone (`docs/navigation/runtime.md`).
+- **Acoustics.** Baked per zone by the `acoustics` step as `<scene stem>/acoustics.sacoustic`,
+  and streamed the same way (`docs/audio/acoustic-bake.md`).
 - **String tables (localization).** Wanted before any game UI ships,
   because retrofitting localization is the canonical expensive mistake.
 - **VFX emitter descriptors.** Data-authored particle definitions.

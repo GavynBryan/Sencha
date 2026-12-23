@@ -60,9 +60,47 @@ takes 5 ms, nearly all of it the tree, and a worker does it.
    too narrow for that.
 5. **Leftovers.** A region under a cubic metre joins what it opens onto. A sealed one is no node.
 6. **Openings.** Each patch of border between two nodes is one opening. It is moved into the wall
-   around it, and lines through it measure how much is open.
+   around it, and lines through it measure how much is open. The border can lie beside the doorway,
+   aslant or round every side of a little air that came out of it; the wall still says where the
+   doorway is. Only air that joins the border counts, not what lies past a thin wall next to it.
 
 The same input gives the same bytes, with workers or without.
+
+## In a level's cook
+
+The document cook's `acoustics` step (`DocumentAcousticCook.h`) bakes each level and each zone of a
+world into `<scene stem>/acoustics.sacoustic`, which the cooked scene names as it does its navigation.
+A profile that cooks navigation cooks acoustics, and one that leaves it out keeps what was there.
+
+- **What it reads** is the solid geometry the collision and navigation steps read, its materials'
+  surfaces, and what the neighbouring zones collide with inside the space baked. Entities pass through
+  the cook and are not in it, so a door or anything else that moves is never a wall. A `StaticMesh`
+  with a collider is an entity too, and is not in it either.
+- **The space baked** is the box around the zone's solids and 8 m of air over it. Where there is
+  nothing solid there are no acoustics.
+- **It bakes again** when any of that changes, a neighbour's wall within the box included, and
+  otherwise keeps the file. Painting a wall with another material of the same surface changes nothing.
+- **It fails** past the node limit, and names the zone, the nodes it needs and the limit. It warns when
+  the smallest cell had to double and when gaps were left out, also when the file was kept.
+
+A world's own scene is baked like a zone, but nothing loads it, and the zones around it do not take its
+walls into account.
+
+## At run time
+
+The file is read and decoded on the task thread with the zone's other sidecars and put in the World's
+`AcousticZones` (`ZoneAcoustics.h`) while the zone is hidden. `Find(zone)` gives it for as long as the
+zone is attached, with the surfaces as gameplay tags; a tag the game does not declare is no tag. A server
+has it as well. A zone cooked without one has none. A missing or damaged file is an error in the log, and
+the zone loads without it.
+
+## In Kyusu
+
+**Acoustics**, among the View actions, draws what the open level's last cook published. It is off until
+asked for. Each opening is its rectangle, green where all of it is open through to red where nearly none
+is, with a tick on the side its normal leaves by. Each node is a small cross joined to its openings. A
+label says when the level was edited since that cook, or when the cook is from an earlier session. An
+edit to a neighbouring zone is not noticed.
 
 ## Limits
 
@@ -73,6 +111,18 @@ The same input gives the same bytes, with workers or without.
 | Gaps too narrow to measure | none | Under about 5 cm they may join nothing. `GapsLeftOut` counts those found and not measured. |
 
 The cells of 2 km of flat ground with three buildings come to 254,193, a quarter of the limit.
+
+What the first-person template's levels come to, in a Debug build on one thread:
+
+| Level | Nodes | Openings | Cells | Bake | Load | File |
+| --- | --- | --- | --- | --- | --- | --- |
+| `nav_corner` | 3 | 1 | 1,953 | 1.4 s | 3 ms | 39 KB |
+| `momentum` | 4 | 1 | 23,153 | 7.0 s | 6 ms | 303 KB |
+| `pool` | 5 | 4 | 20,897 | 5.8 s | 3 ms | 232 KB |
+| `portal_demo` | 5 | 3 | 17,153 | 9.2 s | 16 ms | 304 KB |
+
+Some of those nodes are strips of air under the edge of a floor or outside a wall, where the box around
+the level is wider than its rooms.
 
 ## What to know before relying on it
 

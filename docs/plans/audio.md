@@ -152,7 +152,7 @@ loading of zones.
 Kyusu has no authored rooms, so the bake works from geometry:
 
 1. Divide the zone's air into small cells (0.4 m *est.*). Two neighbouring cells join
-   only if the segment between them is clear in `BakeBvh`, so a wall thinner than a cell
+   only if the segment between them is clear in `TriangleBvh`, so a wall thinner than a cell
    still separates.
 2. Group cells into nodes that can broadly see each other. Where two nodes meet is an
    **opening** with a size and a place.
