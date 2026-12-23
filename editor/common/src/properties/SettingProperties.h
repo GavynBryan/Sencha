@@ -31,4 +31,3 @@
 [[nodiscard]] std::optional<std::size_t> ParseChoice(std::string_view value, std::span<const std::string_view> options);
 // A number as properties write it.
 [[nodiscard]] std::string NumberText(double value);
-[[nodiscard]] std::string JoinVector(std::span<const std::string> parts);

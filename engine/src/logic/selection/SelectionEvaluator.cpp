@@ -248,17 +248,32 @@ SelectionResult SelectionEvaluator::Evaluate(const SelectionTable& table, const 
     return result;
 }
 
-std::string DescribeSelectionTrace(const SelectionTrace& trace)
+namespace
 {
-    std::string text;
-    for (std::size_t index = 0; index < trace.Options.size(); ++index)
+    std::string DescribeOption(const SelectionTrace& trace, const SelectionTraceOption& traced, const SelectionOption& option)
     {
-        const SelectionTraceOption& option = trace.Options[index];
-        text += std::format("  option {}: {}\n", index,
-                            option.Unavailable ? "unavailable"
-                            : option.Qualified ? std::format("score {:.3f}", option.Score)
-                                               : std::format("disqualified by consideration {}",
-                                                             option.RejectedBy.value_or(0)));
+        if (traced.Unavailable)
+            return "unavailable";
+        if (traced.Qualified)
+            return std::format("score {:.3f}", traced.Score);
+        const std::uint32_t rejecting = traced.RejectedBy.value_or(0);
+        if (rejecting >= option.Considerations.size() || traced.FirstValue + rejecting >= trace.Values.size())
+            return "disqualified";
+        const std::string& reads = option.Considerations[rejecting].Reads;
+        const SelectionTraceValue& value = trace.Values[traced.FirstValue + rejecting];
+        return value.Status == SelectionValueStatus::Measured
+            ? std::format("disqualified by {} = {:.3f}", reads, value.Value)
+            : std::format("disqualified by {}, which has no value", reads);
     }
+}
+
+std::string DescribeSelectionTrace(const SelectionTrace& trace, const SelectionTable& table)
+{
+    const std::span<const SelectionOption> options = table.Options();
+    if (trace.Options.size() != options.size())
+        return trace.Options.empty() ? "" : "  the table has changed since\n";
+    std::string text;
+    for (std::size_t index = 0; index < options.size(); ++index)
+        text += std::format("  {}: {}\n", options[index].Name, DescribeOption(trace, trace.Options[index], options[index]));
     return text;
 }

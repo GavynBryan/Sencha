@@ -20,6 +20,8 @@ class GameplayTagRegistry;
 struct SelectionConsideration
 {
     SelectionSource Source = SelectionSource::Input;
+    // The input's or the query's name.
+    std::string Reads;
     std::uint8_t Input = 0;
     AuthoredQueryCall Call;
     // Argument slots the table's entities fill, beside the entity each takes.
