@@ -89,25 +89,34 @@ std::vector<std::filesystem::path> ContentRootsOf(const WorldDocument& world, co
     return world.ContentRoots().empty() ? std::vector{ assetsRoot } : world.ContentRoots();
 }
 
-// Records whose file `world` is, so it goes when that source does. One authored outside the content has no such name.
-bool StageWorldEntry(const std::filesystem::path& assetsRoot, const std::string& sourceRel,
-                     const std::filesystem::path& world, std::uint64_t contentHash, CookArtifactTransaction& publication)
+// Records that `published` is the .swmap of the world at `sourceRel`, so it goes when that source does. No other world
+// can still say so. One authored outside the content has no such name, and stays.
+bool StageWorldEntry(const std::filesystem::path& assetsRoot, const std::string& sourceRel, AssetId sourceId,
+                     const std::filesystem::path& published, std::uint64_t contentHash,
+                     CookArtifactTransaction& publication)
 {
-    if (sourceRel.empty())
-        return true;
     const std::filesystem::path cooked = ResolveContentRoot(assetsRoot).Cooked;
-    const std::filesystem::path file = cooked / kCookedCacheIndexFileName;
-    const std::string published = world.lexically_relative(cooked).generic_string();
+    const std::filesystem::path indexFile = cooked / kCookedCacheIndexFileName;
+    const std::string name = published.lexically_relative(cooked).generic_string();
+    const std::string target = std::filesystem::path(name).replace_extension().generic_string();
     CookedCacheIndex index;
-    (void)CookedCacheIndex::LoadFromFile(file.generic_string(), index); // cold cache is fine
-    index.Put({ .SourceRelPath = sourceRel,
-                .Target = std::filesystem::path(published).replace_extension().generic_string(),
-                .InputFingerprint = contentHash,
-                .Artifacts = { { .Path = AssetPathOf(published),
-                                 .FileRelPath = world.lexically_relative(assetsRoot).generic_string(),
-                                 .Type = AssetType::World,
-                                 .ContentHash = contentHash } } });
-    return StageCookedIndex(index, file, publication);
+    (void)CookedCacheIndex::LoadFromFile(indexFile.generic_string(), index); // cold cache is fine
+    std::vector<CookedEntryKey> replaced;
+    for (const auto& [key, entry] : index.Entries())
+        if (key.Target == target)
+            replaced.push_back(key);
+    for (const CookedEntryKey& key : replaced)
+        index.Erase(key);
+    if (!sourceRel.empty())
+        index.Put({ .SourceRelPath = sourceRel,
+                    .Target = target,
+                    .InputFingerprint = contentHash,
+                    .Artifacts = { { .Path = AssetPathOf(name),
+                                     .FileRelPath = published.lexically_relative(assetsRoot).generic_string(),
+                                     .Type = AssetType::World,
+                                     .ContentHash = contentHash } },
+                    .SourceId = sourceId });
+    return StageCookedIndex(index, indexFile, publication);
 }
 
 } // namespace
@@ -382,7 +391,7 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
     CookArtifactTransaction publication(assetsRoot,
         "worlds/" + input.Input->WorldStem);
     const std::vector<std::byte> encoded = EncodeCookedWorld(cooked);
-    if (!StageWorldEntry(assetsRoot, input.Input->SourceRel, manifestPath, HashBytes64(encoded), publication)
+    if (!StageWorldEntry(assetsRoot, input.Input->SourceRel, cooked.Id, manifestPath, HashBytes64(encoded), publication)
         || !WriteFileBytes(publication.Stage(manifestPath), encoded))
     {
         result.Error = "CookWorld: write failed for '" + manifestPath.generic_string() + "'";

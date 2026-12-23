@@ -257,6 +257,28 @@ TEST_F(WorldLeftoversTest, AWorldInAFolderThatIsALinkOrCannotBeReadIsStillThere)
     EXPECT_FALSE(fs::exists(CookedWorldPath(Root, "town")));
 }
 
+// Both publish worlds/town.swmap, and the one cooked last is what it holds.
+TEST_F(WorldLeftoversTest, OfTwoWorldsWithOneNameTheFileIsTheOneCookedLast)
+{
+    const fs::path other = Root / "other";
+    fs::create_directories(other);
+    for (const char* copied : { "town.sworld", "levels" })
+        fs::copy(Root / copied, other / copied, fs::copy_options::recursive);
+    WorldDocument second(Logging);
+    ASSERT_TRUE(second.LoadWorld((other / "town.sworld").string()));
+    Cook(second);
+
+    fs::remove(other / "town.sworld");
+    Open();
+    EXPECT_FALSE(fs::exists(CookedWorldPath(Root, "town"))) << "it was the other's, though the first is still there";
+
+    fs::copy(Root / "town.sworld", other / "town.sworld");
+    Cook(second);
+    fs::remove(Root / "town.sworld");
+    Open();
+    EXPECT_TRUE(fs::exists(CookedWorldPath(Root, "town")));
+}
+
 TEST_F(WorldLeftoversTest, AWorldFileNoCookMadeHereStays)
 {
     const fs::path byHand = CookedWorldPath(Root, "shipped_by_hand");

@@ -440,7 +440,7 @@ scenes it is composed from in all of them.
 | A source is moved or trashed in Kyusu | What it published by itself; of a world, its `.swmap`. |
 | A bake is kept | All but the four used last of that step. |
 | A project is opened, in Kyusu or by the command-line cook | What sources that are gone published; what is kept for scenes that are gone; every unfinished cook in `.staging`; copies of zones that no cooked world loads. |
-| A command-line cook ends well | The same, so a game packaged after it holds none of what it replaced. |
+| A command-line cook ends well | The same, so a game packaged after it holds none of what it replaced. Not while Kyusu has the project open. |
 
 Opening a project clears only when no other Kyusu or command-line cook has it
 open, which `.cooked/.lock` tells (`ClearAndHoldCookedFolders`). A game started by hand
@@ -448,7 +448,7 @@ does not hold it, so one started from an older cook of a world can miss a zone i
 not loaded yet. An index of another version names nothing, so nothing published
 is cleared by it. A branch without a level counts as the level being gone: going
 back to it cooks the level again. So does a level opened from outside the project's
-content. A prefab brought back from the trash is cooked by the next Play.
+content; a world from outside has no entry, and keeps its files. A prefab brought back from the trash is cooked by the next Play.
 
 A packaged game leaves out `.cook-state`, `.staging`, `.lock`, `.trash` and per-user state.
 
