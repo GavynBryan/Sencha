@@ -3919,6 +3919,6 @@ changes; a mix state without `waver` is as it was.
 map from type to id, and `World::GetComponentIdByType` and `IsRegistered` are inline, so `World` changes size. `ResourceStore`
 hashes each type once. `DecisionTurn::Hold` lets a decision that falls due go by, so agents released from a hold together
 decide apart, each within its `decision_seconds`. `DecisionRunSettings::PlaceRuns` becomes `PlaceWork`: a tick starts place
-runs until they have weighed that many places, which `CandidateRunResult::Weighed` counts, so a game that set four runs drops
+runs until they have done that much work, which `CandidateRunResult::Weighed` counts, so a game that set four runs drops
 the setting or names the work it allows. The `backstop` measure now runs with the measures that cast rays, and `crowding` with
 the arithmetic ones unless its bearing is by route. No save, wire or cooked format changes.

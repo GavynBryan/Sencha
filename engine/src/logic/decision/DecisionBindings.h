@@ -69,9 +69,10 @@ public:
 
     void RegisterInput(std::string name, DecisionInput input);
 
-    // Matching a profile compares all it holds, so what one matched is kept until this is called. Assets reload
-    // between passes, so each pass begins and ends with it.
-    void ForgetMatches() { Matches.clear(); }
+    // Finding a profile's binding compares every field, so during a pass each is found once and remembered by the
+    // profile's address. Outside one, where assets reload, nothing is remembered.
+    void BeginPass();
+    void EndPass();
 
     // Null while the profile's table is not loaded or does not bind.
     [[nodiscard]] BoundDecisionProfile* Bind(const World& world, const DecisionProfile* profile);
@@ -125,6 +126,7 @@ private:
     std::unordered_map<std::string, DecisionInput> Inputs;
     std::vector<std::unique_ptr<BoundDecisionProfile>> Profiles;
     std::vector<MatchedProfile> Matches;
+    bool InPass = false;
     std::vector<BoundPlace> Places;
     std::vector<std::string> Errors;
 };

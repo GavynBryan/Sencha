@@ -81,7 +81,7 @@ struct DecisionPlace
 // What the game adds to a decision. Each is optional.
 struct DecisionHooks
 {
-    // The profile the agent decides by; null leaves it alone.
+    // The profile the agent decides by, unchanged where it is until the pass ends; null leaves the agent alone.
     std::function<const DecisionProfile*(const World&, EntityId)> ProfileOf{};
     // A profile's table bound, or bound again: what the game prepares per profile.
     std::function<void(const DecisionProfile&)> Bound{};
@@ -122,7 +122,7 @@ struct DecisionRunSettings
     bool Drawing = false;
     // Place runs start in a tick until those before have weighed this many (CandidateRunResult::Weighed), so a
     // tick goes over by at most its last run.
-    std::uint32_t PlaceWork = 1200;
+    std::uint32_t PlaceWork = 1800;
     std::string_view DebugChannel = "decision";
 };
 

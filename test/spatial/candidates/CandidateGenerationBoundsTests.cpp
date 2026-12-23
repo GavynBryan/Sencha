@@ -67,7 +67,7 @@ TEST(CandidateGenerationBounds, PathologicalNumbersAreRefusedWhenTheEvaluationCo
     EXPECT_FALSE(harness.CompileErrors(Generator("candidates.generator.surface", R"({ "rows": 1e12 })")).empty());
 }
 
-TEST(CandidateGenerationBounds, ARunWeighsWhatItGeneratesAndWhatEachMeasureIsPutTo)
+TEST(CandidateGenerationBounds, ARunWeighsItsStartWhatItMakesAndWhatEachMeasureIsPutTo)
 {
     CandidateHarness harness;
     const CandidateEvaluation evaluation = harness.Compile(R"({
@@ -84,7 +84,7 @@ TEST(CandidateGenerationBounds, ARunWeighsWhatItGeneratesAndWhatEachMeasureIsPut
     context.Slots = slots;
     const CandidateRunResult result = harness.Run(evaluation, context);
     EXPECT_EQ(result.Qualified, 2u);
-    EXPECT_EQ(result.Weighed, 3u + 3u + 2u);
+    EXPECT_EQ(result.Weighed, kCandidateRunStart + 3u + 3u + 2u);
 }
 
 TEST(CandidateGenerationBounds, FailedProjectionsSpendAttemptsAndStopGeneration)

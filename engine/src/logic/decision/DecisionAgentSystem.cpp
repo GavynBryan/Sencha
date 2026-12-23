@@ -36,7 +36,7 @@
 
 namespace
 {
-    // Consecutive entities' multiples of this, less their whole part, fill a period evenly however many there are.
+    // The golden ratio's fraction: the fractional parts of its multiples spread evenly over 0 to 1, however many.
     constexpr double kStaggerStep = 0.6180339887498949;
     // Within this of a step on the ground plane, the step counts as reached.
     constexpr float kArrivedMetres = 1.0f;
@@ -461,8 +461,7 @@ struct DecisionAgents::State
         if (placed != nullptr && placed->MarksVisited && FlatDistance(agent.Destination, position) <= kVisitedMetres)
             Visited.Record(Group, agent.Destination, Now);
         const PlaceChoice choice = ChoosePlace(world, self, agent, plan, target, tick, record);
-        // One that generated nothing still cost its start.
-        WeighedThisTick += choice.Run ? std::max(choice.Run->Weighed, 1u) : 0u;
+        WeighedThisTick += choice.Run ? choice.Run->Weighed : 0u;
         if (!choice.Place)
         {
             if (choice.Run)
@@ -589,11 +588,11 @@ struct DecisionAgents::State
         DecisionAgent& agent = *seen.Agent;
         const ObservationMemory& memory = *seen.Memory;
         if (!agent.Started)
-        {
-            agent.Started = true;
             if (const DecisionProfile* profile = ProfileOf(world, entity))
+            {
+                agent.Started = true;
                 agent.UntilDecision = Stagger(entity) * profile->DecisionSeconds;
-        }
+            }
         const DecisionTurn turn = Hooks.Turn ? Hooks.Turn(world, entity, elapsed) : DecisionTurn::Decide;
         if (turn == DecisionTurn::Skip)
             return std::nullopt;
@@ -732,7 +731,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     state.Drawing = settings.Drawing;
     state.Roster.Clear(&ctx.Partitions);
 
-    state.Bindings.ForgetMatches();
+    state.Bindings.BeginPass();
     state.HearRefusals(world);
     state.LiveAgents.clear();
     state.Agents.In(world).ForEachChunkIn(ctx.Partitions, [&](auto& view) {
@@ -757,7 +756,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
         state.RestartClock(world, due.Entity, *due.Agent);
         state.Decide(world, due, ctx.Time.TickIndex, settings.PlaceWork);
     }
-    state.Bindings.ForgetMatches();
+    state.Bindings.EndPass();
     state.Spent.Waiting = static_cast<std::uint32_t>(state.Waiters.size());
     std::erase_if(state.Records, [&](const DecisionRecord& record) { return !world.IsAlive(record.Agent); });
 

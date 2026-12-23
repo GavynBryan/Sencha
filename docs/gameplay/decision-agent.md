@@ -18,7 +18,7 @@ Tests: `test/runtime/DecisionAgentTests.cpp`, `test/runtime/DecisionContentTests
 The engine owns:
 
 - **Scheduling.** Each agent decides every `decision_seconds`, staggered by
-  entity so a crowd does not decide on one tick.
+  entity over that same time, so a crowd does not decide on one tick.
 - **Targets.** The target is the nearest remembered subject holding the
   profile's `hostile` tag. Once it has had a target, the agent keeps what it
   last knew after memory lets go.
@@ -171,7 +171,7 @@ an entity: the pass holds pointers to the agents it is deciding for.
 |---|---|
 | `ProfileOf` | for the profile an agent decides by |
 | `Bound` | when a profile's table binds, or binds again |
-| `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run, and a decision that falls due goes by) or Skip (left alone) |
+| `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run, and a decision that falls due goes by, so after it the agent waits for its next one, at most `decision_seconds`) or Skip (left alone) |
 | `TargetFound` | when it has a target again after having none |
 | `Prepare` | once the target is known, before anything is measured |
 | `OptionEnded` | when the running option's ability has ended; not for one refused its first start |
@@ -182,10 +182,11 @@ an entity: the pass holds pointers to the agents it is deciding for.
 
 It runs on the simulation authority only. Due agents decide in entity order.
 Table and place runs are seeded from the agent and its decision count. Place
-runs share a tick's work (`DecisionRunSettings::PlaceWork`, 1200): the places
-they generate, each counted again for every measure it is put to
-(`CandidateRunResult::Weighed`), which is what a run's time follows. A run
-starts while less than that is spent, so a tick goes over by at most one run,
+runs share a tick's work (`DecisionRunSettings::PlaceWork`, 1800), counted in
+places looked at (`CandidateRunResult::Weighed`): 100 to start, then one for
+each point tried, each place made and each measure a place is put to. It is an
+estimate: a place that needs a long path search counts the same as one that
+needs a distance. A run starts while less than that is spent, so a tick goes over by at most one run,
 and a run dearer than a whole tick still gets its turn. An agent that
 finds the work spent keeps its option and waits in line. Only the place
 waits: the waiter still decides on its own clock, and if it now chooses an

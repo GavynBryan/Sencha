@@ -109,7 +109,7 @@ CandidateRunResult CandidateEvaluator::Evaluate(const CandidateEvaluation& evalu
         generators[index].Generate(run, generators[index].State.get());
     }
     result.Generated = scratch.Count;
-    result.Weighed = scratch.Count;
+    result.Weighed += run.GenerationAttempts + scratch.Count;
 
     scratch.Ranked.clear();
     scratch.Live.clear();

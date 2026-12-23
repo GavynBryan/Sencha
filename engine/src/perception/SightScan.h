@@ -72,7 +72,7 @@ private:
         ScanCoverage Coverage = ScanCoverage::NotEvaluated;
     };
 
-    // Which of the targets in view, places in `wanted`, this scan may cast a ray at.
+    // Which of the targets in view, indices into `wanted`, this scan may cast a ray at.
     void GrantRays(EntityId observer, std::span<const std::uint32_t> wanted, std::uint32_t raysPerObserver);
     void Hold(EntityId observer, const PerceptionFrame& frame, ScanCoverage coverage);
     [[nodiscard]] const HeldScan* FindHeld(EntityId observer) const;
@@ -92,7 +92,7 @@ private:
     std::vector<TaggedTargets> Tagged;
     std::size_t TaggedThisTick = 0;
     std::vector<EntityId> ObserverIds;
-    // By place in the targets the current observer looks for.
+    // By index into the targets the current observer looks for.
     std::vector<SightOutcome> Geometry;
     std::vector<std::uint32_t> InView;
     std::vector<std::uint8_t> Granted;

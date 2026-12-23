@@ -112,28 +112,28 @@ void SightScan::Run(const World& world, const StoragePartitionSet& partitions, c
         const std::span<const std::uint32_t> wanted = TargetsCarrying(world, observer.LooksFor);
         Geometry.clear();
         InView.clear();
-        for (std::uint32_t place = 0; place < wanted.size(); ++place)
+        for (std::uint32_t index = 0; index < wanted.size(); ++index)
         {
-            const PlacedTarget& target = PlacedTargets[wanted[place]];
+            const PlacedTarget& target = PlacedTargets[wanted[index]];
             Geometry.push_back(TestSightGeometry(eye, target.Sample));
             if (target.Entity != observer.Entity && Geometry.back() == SightOutcome::Seen)
-                InView.push_back(place);
+                InView.push_back(index);
         }
         GrantRays(observer.Entity, wanted, settings.RaysPerObserver);
 
         frame.BeginScan(observer.Entity, settings.Sense);
         ScanCoverage coverage = ScanCoverage::Complete;
-        for (std::uint32_t place = 0; place < wanted.size(); ++place)
+        for (std::uint32_t index = 0; index < wanted.size(); ++index)
         {
-            const PlacedTarget& target = PlacedTargets[wanted[place]];
+            const PlacedTarget& target = PlacedTargets[wanted[index]];
             if (target.Entity == observer.Entity)
                 continue;
             ++stats.Candidates;
 
-            SightResult result{ .Outcome = Geometry[place] };
+            SightResult result{ .Outcome = Geometry[index] };
             if (result.Outcome == SightOutcome::Seen)
             {
-                if (Granted[place] != 0)
+                if (Granted[index] != 0)
                 {
                     result = TestSight(physics, eye, target.Sample, target.Entity, filter);
                     stats.Raycasts += result.CastRay ? 1u : 0u;
@@ -209,8 +209,8 @@ void SightScan::GrantRays(EntityId observer, std::span<const std::uint32_t> want
     Granted.assign(wanted.size(), 0);
     if (InView.size() <= raysPerObserver)
     {
-        for (const std::uint32_t place : InView)
-            Granted[place] = 1;
+        for (const std::uint32_t index : InView)
+            Granted[index] = 1;
         return;
     }
 
@@ -222,7 +222,7 @@ void SightScan::GrantRays(EntityId observer, std::span<const std::uint32_t> want
     if (cursor != Cursors.end() && cursor->Observer == observer)
     {
         const auto after = std::ranges::upper_bound(InView, cursor->LastTested, {},
-                                                    [&](std::uint32_t place) { return PlacedTargets[wanted[place]].Entity; });
+                                                    [&](std::uint32_t index) { return PlacedTargets[wanted[index]].Entity; });
         first = after == InView.end() ? 0 : static_cast<std::size_t>(after - InView.begin());
     }
     std::uint32_t last = 0;

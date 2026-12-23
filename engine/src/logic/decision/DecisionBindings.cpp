@@ -43,8 +43,22 @@ void DecisionBindings::RegisterInput(std::string name, DecisionInput input)
     Inputs.insert_or_assign(std::move(name), std::move(input));
 }
 
+void DecisionBindings::BeginPass()
+{
+    Matches.clear();
+    InPass = true;
+}
+
+void DecisionBindings::EndPass()
+{
+    Matches.clear();
+    InPass = false;
+}
+
 DecisionBindings::MatchedProfile* DecisionBindings::Match(const DecisionProfile& profile)
 {
+    if (!InPass)
+        Matches.clear();
     const auto matched = std::ranges::find(Matches, &profile, &MatchedProfile::Profile);
     if (matched != Matches.end())
         return &*matched;
