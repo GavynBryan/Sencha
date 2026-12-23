@@ -485,9 +485,10 @@ A level is named to `LoadedLevel` by a `LevelReference`; `CookedAssetOf`
 (`world/LevelReference.h`) is the one place that turns the name into an asset path.
 
 A world scene is loaded once, when the world starts, and is always there. Its collision
-and light probes load with it. It has no navigation and no acoustics: a route belongs to a zone, and so does the way sound takes, so the
-world cook leaves that step out for it and warns when it holds a navigation link
-(`docs/navigation/runtime.md`, "What a world scene does not have").
+and light probes load with it. It has no navigation and no acoustics: a route belongs to
+a zone, and so does the way a sound takes, so the world cook leaves both steps out for it
+and warns when it holds a navigation link (`docs/navigation/runtime.md`, "What a world
+scene does not have").
 
 #### When a component changes after its scene was cooked
 
