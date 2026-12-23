@@ -24,7 +24,8 @@ struct PlacementLanding
 // Where a placement belongs, given what is under the pointer: on the nearest
 // surface as `stance` says, snapped across it on `grid`'s lattice, else upright at
 // the (already snapped) grid point. Nullopt when there is neither.
-[[nodiscard]] std::optional<PlacementSite> SiteOnBrushOrGrid(const std::optional<SurfaceHit>& surface,
+[[nodiscard]] std::optional<PlacementSite> SiteOnBrushOrGrid(const EditorScene& scene,
+                                                             const std::optional<SurfaceHit>& surface,
                                                              const std::optional<Vec3d>& gridPoint,
                                                              const GridSettings& grid, PlacementStance stance);
 

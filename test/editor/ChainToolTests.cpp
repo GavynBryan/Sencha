@@ -265,7 +265,7 @@ TEST_F(ChainToolTest, BetweenTwoThingsThatCannotMoveItIsTautAndHasNoTie)
     EXPECT_FALSE(chain.Tie.IsValid());
 }
 
-TEST_F(ChainToolTest, OnATurnedFaceItHangsFromTheFace)
+TEST_F(ChainToolTest, AChainEndSnappedAcrossATurnedFaceStaysOnTheFace)
 {
     const EntityId post = Solid(Vec3d(-4.0f, 6.0f, 0.0f), RigidBody{ .Motion = BodyMotion::Static });
     Transform3f turned = Transform3f::Translation(Vec3d(-4.0f, 6.0f, 0.0f));
@@ -277,7 +277,8 @@ TEST_F(ChainToolTest, OnATurnedFaceItHangsFromTheFace)
     const MadeChain chain = ChainUnder(Selected());
     ASSERT_FALSE(chain.Joints.empty());
     const Vec3d fromMiddle = PoseOf(chain.Joints[0]).Position - turned.Position;
-    EXPECT_NEAR(std::abs(fromMiddle.Dot(turned.Rotation.RotateVector(Vec3d::Backward()))), 0.5f, kNear)
+    const float halfThePost = 0.5f;
+    EXPECT_NEAR(std::abs(fromMiddle.Dot(turned.Rotation.RotateVector(Vec3d::Backward()))), halfThePost, kNear)
         << "snapping took its end off the face";
 }
 
