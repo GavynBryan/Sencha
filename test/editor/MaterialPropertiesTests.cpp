@@ -66,6 +66,10 @@ TEST_F(MaterialPropertiesTest, TheParametersShownAreTheOnesTheShadingReads)
     ASSERT_TRUE(Properties.BeginEdit("alpha_mode"));
     EXPECT_EQ(Properties.CommitEdit("alpha_mode", "Mask"), PropertyEditResult::Applied);
     EXPECT_TRUE(Shows("alpha_cutoff"));
+    ASSERT_TRUE(Properties.BeginEdit("alpha_mode"));
+    EXPECT_EQ(Properties.CommitEdit("alpha_mode", "Decal"), PropertyEditResult::Applied);
+    EXPECT_EQ(Tab->Session.Working().AlphaMode, MaterialAlphaMode::Decal);
+    EXPECT_FALSE(Shows("alpha_cutoff"));
 }
 
 TEST_F(MaterialPropertiesTest, ADragPreviewsAndBecomesOneStepWhenItLetsGo)

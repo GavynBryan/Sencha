@@ -106,13 +106,18 @@ TEST(OpeningCut, TouchesOnlyWhatReachesItsPlaneInsideItsRectangle)
         { "a half its own plane ends", half, false },
     };
     for (const Case& c : cases)
-        for (const bool blended : { false, true })
+        for (const ShaderPassId pass :
+             { ShaderPassId::ForwardOpaque, ShaderPassId::ForwardDecal, ShaderPassId::ForwardTransparent })
         {
             SCOPED_TRACE(c.Name);
             RenderQueue queue;
-            blended ? queue.AddTransparent(c.Item) : queue.AddOpaque(c.Item);
+            RenderQueueItem added = c.Item;
+            added.Pass = pass;
+            queue.Add(added);
             EXPECT_TRUE(queue.CutAtOpening(kOpening));
-            const RenderQueueItem& item = blended ? queue.Transparent()[0] : queue.Opaque()[0];
+            const RenderQueueItem& item = pass == ShaderPassId::ForwardOpaque  ? queue.Opaque()[0]
+                                        : pass == ShaderPassId::ForwardDecal ? queue.Decals()[0]
+                                                                             : queue.Transparent()[0];
             EXPECT_EQ(item.OpeningCutMask, c.Cut ? 1u : 0u);
             EXPECT_EQ(queue.OpeningCuts().size(), c.Cut ? 1u : 0u);
             EXPECT_EQ(queue.HasItemsDrawnInPart(), c.Cut || c.Item.ClipPlane.has_value());
@@ -122,11 +127,11 @@ TEST(OpeningCut, TouchesOnlyWhatReachesItsPlaneInsideItsRectangle)
 TEST(OpeningCut, AnUncutMeshKeepsItsSortKeyAndNeverDrawsInACutRun)
 {
     RenderQueue queue;
-    queue.AddOpaque(kWall);
-    queue.AddOpaque(Box(Vec3d{ 20.0f, 0.0f, 0.0f }, Vec3d{ 21.0f, 1.0f, 1.0f }));
+    queue.Add(kWall);
+    queue.Add(Box(Vec3d{ 20.0f, 0.0f, 0.0f }, Vec3d{ 21.0f, 1.0f, 1.0f }));
     const std::uint64_t whole = queue.Opaque()[1].SortKey;
     ASSERT_TRUE(queue.CutAtOpening(kOpening));
-    queue.SortOpaque();
+    queue.Sort();
     EXPECT_EQ(queue.Opaque()[1].SortKey, whole);
     EXPECT_NE(queue.Opaque()[0].SortKey, whole);
     EXPECT_EQ(queue.OpaqueRuns().size(), 2u);
@@ -140,12 +145,12 @@ TEST(OpeningCut, MeshesCutAtTheSameOpeningsShareARunAndOthersDoNot)
 {
     const ApertureFrame beside = Aperture(Vec3d{ 4.0f, 1.5f, 0.0f }, kFacesPlusZ);
     RenderQueue queue;
-    queue.AddOpaque(Box(Vec3d{ -2.0f, 0.0f, -0.3f }, Vec3d{ 6.0f, 3.0f, 0.0f }));
-    queue.AddOpaque(Box(Vec3d{ -3.0f, 0.0f, -0.3f }, Vec3d{ 7.0f, 3.0f, 0.0f }));
-    queue.AddOpaque(Box(Vec3d{ -3.0f, 0.0f, -0.3f }, Vec3d{ 2.0f, 3.0f, 0.0f }));
+    queue.Add(Box(Vec3d{ -2.0f, 0.0f, -0.3f }, Vec3d{ 6.0f, 3.0f, 0.0f }));
+    queue.Add(Box(Vec3d{ -3.0f, 0.0f, -0.3f }, Vec3d{ 7.0f, 3.0f, 0.0f }));
+    queue.Add(Box(Vec3d{ -3.0f, 0.0f, -0.3f }, Vec3d{ 2.0f, 3.0f, 0.0f }));
     ASSERT_TRUE(queue.CutAtOpening(kOpening));
     ASSERT_TRUE(queue.CutAtOpening(beside));
-    queue.SortOpaque();
+    queue.Sort();
     EXPECT_EQ(queue.Opaque()[0].OpeningCutMask, 0b11u);
     EXPECT_EQ(queue.Opaque()[1].OpeningCutMask, 0b11u);
     EXPECT_EQ(queue.Opaque()[2].OpeningCutMask, 0b01u);
@@ -155,7 +160,7 @@ TEST(OpeningCut, MeshesCutAtTheSameOpeningsShareARunAndOthersDoNot)
 TEST(OpeningCut, AQueueHoldsSixteenAndRefusesTheNextThatTouchesAMesh)
 {
     RenderQueue queue;
-    queue.AddOpaque(Box(Vec3d{ -1.0f, 0.0f, -0.3f }, Vec3d{ 100.0f, 3.0f, 0.0f }));
+    queue.Add(Box(Vec3d{ -1.0f, 0.0f, -0.3f }, Vec3d{ 100.0f, 3.0f, 0.0f }));
     const auto opening = [](std::uint32_t index) {
         return Aperture(Vec3d{ 3.0f * static_cast<float>(index), 1.5f, 0.0f }, kFacesPlusZ);
     };

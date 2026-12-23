@@ -42,7 +42,8 @@ field, written on one thread, reset by the mode latch at the top of extraction.
 | Group | Fields | Published by |
 |---|---|---|
 | Identity | `FrameIndex` | the engine, at push time |
-| Forward pass | `VisibleObjects`, `DrawCalls`, `SubmittedTriangles`, `PipelineSwitches`, `MaterialSwitches`, `InstancesDropped` | `CountMeshDraws`, from the `MeshForwardPass::DrawStats` each half of the queue returns |
+| Forward pass | `VisibleObjects`, `DrawCalls`, `SubmittedTriangles`, `PipelineSwitches`, `MaterialSwitches`, `InstancesDropped` | `CountMeshDraws`, from the `MeshForwardPass::DrawStats` that `DrawSolid` and `DrawBlended` return |
+| Decals | `DecalsDropped` | `MeshRenderFeature::ReportDroppedDecals`, from `RenderFrameHealth` |
 | Skinning | `SkinnedFirstPose`, `SkinnedRefreshed`, `SkinnedHeld`, `SkinnedAwaitingFirstPose`, `SkinnedBindFallback`, `SkinnedPoseFailures`, `PosedBuffers`, `PosedBufferBytes` | `SkinnedPoseRenderFeature::OnDraw` |
 | Lights | `LightsVisible`, `LightsDroppedAtCap`, `ShadowCastingLights` | `DefaultRenderPipeline::PublishExtractionStats` |
 | Shadow pass | `ShadowViewsRendered`, `PointShadowFacesRendered`, `ShadowCasterDraws`, `ShadowCastersTested`, `ShadowCastersVisible`, `ShadowCastersDropped`, `ShadowInstanceRuns` | `ShadowRenderFeature::OnDraw` |
@@ -136,7 +137,7 @@ which is how the off path pays nothing.
 | `PhaseOutput` | `Renderer::RecordSwapchainPhases` around the present draw |
 | `PhaseScreen` | `Renderer::RecordSwapchainPhases` around the screen bucket, only on a frame with screen effects |
 | `ShadowViews` | `ShadowRenderFeature::OnDraw` |
-| `ForwardOpaque` | `MeshRenderFeature::OnDraw` |
+| `ForwardOpaque` | `MeshRenderFeature::OnDraw`, the opaque items and the decals on them |
 | `UiTextures` | `UiTextureTargets::Record`, only on a frame it redraws a target texture; absent on the frames it skips |
 | `Particles` | `ParticleRenderFeature::OnDraw`, only on a frame with particles to draw |
 | `ParticleMeshes` | `ParticleMeshRenderFeature::OnDraw`, only on a frame with mesh particles to draw |

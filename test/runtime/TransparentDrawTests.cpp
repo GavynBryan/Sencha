@@ -83,7 +83,9 @@ TEST(TransparentRouting, AnOpaqueClassifiedMaterialStaysOutOfIt)
 TEST(TransparentRouting, ResetForgetsTheTransparentList)
 {
     RenderQueue queue;
-    queue.AddTransparent(ItemAt(0.0f, 0.0f, 0.0f));
+    RenderQueueItem blended = ItemAt(0.0f, 0.0f, 0.0f);
+    blended.Pass = ShaderPassId::ForwardTransparent;
+    queue.Add(blended);
     queue.Reset();
     EXPECT_TRUE(queue.Transparent().empty());
 }
@@ -205,8 +207,8 @@ TEST(BlendedSceneReads, AreWhatTheShadersOfTheItemsInViewRead)
     RenderLightSet lights;
     const auto add = [&](const Material& material) {
         RenderQueueItem item = ItemAt(0.0f, 0.0f, 0.0f);
-        item.Material = materials.Create(material);
-        queue.AddTransparent(item);
+        item.DrawWith(materials.Create(material), material);
+        queue.Add(item);
     };
     EXPECT_FALSE(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights).Any());
     add(glass);

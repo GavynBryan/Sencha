@@ -141,7 +141,7 @@ that cannot show its removals is not done. Every one passes `docs/code-checks.md
 complexity entry raised, updates the documents of what it touches, and takes the next module
 ABI number if it changes an installed header.
 
-### D1. One clip, and the dead projector goes
+### D1. One clip, and the dead projector goes (merged, #364)
 
 - `ClipConvexPolygonInto` works on any vertex that can be interpolated, and moves to a public
   header.
@@ -178,7 +178,8 @@ ABI number if it changes an installed header.
   animation viewport twice, the material preview) become `RenderQueue::Add`. `bool blended`,
   passed through seven functions of `MeshForwardPass`, becomes one named layer.
   `OverlayDepthBias` moves from the editor to `DepthState.h`, so lines, fills and decals share
-  one bias.
+  one bias. Decals take a quarter of its slope: with all of it a sign covered trim a centimetre
+  proud from about 10 m (`docs/renderer/depth.md`, "Winning a tie").
 - **Measured:** one, two and four layers of decal filling a 1920x1080 view, GPU time against the
   same wall with none. A decal lights its pixels again, so this is the cost a designer can run
   into; the numbers go in `docs/renderer/constraints.md`.

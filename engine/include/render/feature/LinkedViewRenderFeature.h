@@ -15,6 +15,7 @@
 
 class GpuFrameScratch;
 class Logger;
+struct RenderFrameHealth;
 
 // What drawing `view` takes from the frame scratch, each stream rounded to its
 // binding's alignment. The essential uniform need includes the worst-case
@@ -66,6 +67,7 @@ private:
     std::vector<ISceneViewContent*> Content;
     GpuFrameScratch* Scratch = nullptr;
     const RenderInstrumentation* Instrumentation = nullptr;
+    RenderFrameHealth* Health = nullptr;
     Logger* Log = nullptr;
     LinkedViewRecorder Recorder;
     FrameComposition Composition;

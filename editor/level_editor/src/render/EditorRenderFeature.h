@@ -207,9 +207,9 @@ private:
     void DrawSceneBackground(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
     // The scene without real materials, as checkered solids.
     void DrawCheckerScene(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
-    void DrawSceneOpaque(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera,
-                         std::span<const SceneDraw> draws);
-    // Over every opaque surface of the view, and writing no depth.
+    void DrawSceneSolid(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera,
+                        std::span<const SceneDraw> draws);
+    // Over every solid surface of the view, and writing no depth.
     void DrawSceneBlended(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera,
                           std::span<const SceneDraw> draws);
     void DrawViewportChrome(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);

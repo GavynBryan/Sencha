@@ -132,7 +132,8 @@ the phase.
 ### `MeshRenderFeature` (MainColor)
 
 A thin wrapper that holds the queue, caches, camera, and light set, and drives
-`MeshForwardPass::DrawOpaque`. The draw itself lives in the pass so the editor can reuse it.
+`MeshForwardPass::DrawSolid`: the opaque items, then the decals on them. The draw itself lives in the pass so the
+editor can reuse it.
 
 ### `BlendedMeshRenderFeature` (Blended)
 
@@ -225,7 +226,8 @@ A `RenderQueueItem` is one section of one mesh instance:
 | `WorldMatrix` | row-major CPU side, transposed on upload |
 | `WorldBounds` | world AABB, used by the frustum test during extraction |
 | `CameraDepth` | view-space depth of the bounds center, positive forward |
-| `Pass` | `ShaderPassId`, currently only `ForwardOpaque` |
+| `Pass` | `ShaderPassId`, which of the queue's three lists `RenderQueue::Add` puts the item in |
+| `DecalOrder` | which of two decals that overlap lies on top; read of decals only |
 | `Pipeline` | `OpaquePipelineId`, derived from the material by `SelectOpaquePipeline` |
 | `LightmapTextureIndex`, `AoTextureIndex` | bindless slots of the owning zone's baked planes, or `UINT32_MAX` |
 | `LightmapScaleBias` | per-instance remap of lightmap UVs into the atlas rect |
@@ -243,8 +245,8 @@ truncated slot indices, which is why run merging never trusts the key.
 
 ### Runs
 
-`SortOpaque` produces two outputs: `OpaqueOrder()`, the item indices in draw
-order, and `OpaqueRuns()`, maximal spans of consecutive order entries that share
+`Sort` produces an order and runs for the opaque items and for the decals. For the opaque
+ones that is `OpaqueOrder()`, the item indices in draw order, and `OpaqueRuns()`, maximal spans of consecutive order entries that share
 **all** of pipeline, mesh, mesh section, material, pass, lightmap index, and AO
 index. Each run becomes one `vkCmdDrawIndexed` with `instanceCount = run.Count`
 and `firstInstance = run.First`.
@@ -258,9 +260,25 @@ lightmap scale/bias is per-instance vertex data and varies freely inside a run.
 The sort scratch (`vector<pair<uint64_t,uint32_t>>`) is kept across frames so
 the per-frame sort does not reallocate.
 
+`DecalOrder()` is by `DecalOrder`, then mesh and section, then the order the items came in, and never
+by material or distance: which of two overlapping decals lies on top must not change with the
+camera or with a material's slot. `DecalRuns()` merges neighbours by the same identity as the
+opaque runs. Decals of different orders may share a run, because the instances of one draw are
+blended in the order they are given.
+
 ## `MeshForwardPass`
 
-`engine/src/render/pass/MeshForwardPass.cpp`. Draws every opaque run.
+`engine/src/render/pass/MeshForwardPass.cpp`. Draws a view's queues, a layer at a time (`MeshLayer`).
+
+| Call | Draws |
+|---|---|
+| `DrawSolid(frame, queues)` | every queue's opaque items, then every queue's decals |
+| `DrawBlended(frame, queue)` | one queue's blended items, farthest first |
+| `Draw(frame, queues)` | both, for a view with nothing between them |
+
+`DrawSolid` takes all the queues of a view because a decal drawn with its own queue would be painted
+over by the next one's surfaces: Kyusu draws a viewport and a level's thumbnail from several. A
+queue's opaque items and its decals share one upload of the view's constants.
 
 ### Pipeline variants
 
@@ -293,6 +311,10 @@ The masked variants discard when the sampled base-colour alpha falls below
 carries no material and the shadow vertex layout no UVs, so a masked surface
 still casts its whole silhouette.
 
+Decals have their own family of the four unmasked variants, `Forward/Decal*`: the shader is the blended one, depth is
+tested and not written, and the rasterizer pulls them toward the eye by `OverlayDepthBias` so that they show over the
+surface they lie on ([depth.md](depth.md#winning-a-tie)). They are built at start beside the opaque ones.
+
 Under `SENCHA_ENABLE_RENDER_PROFILING` there are two more families of four built
 from `mesh_debug_view.frag.glsl`: `Forward/Debug{Back,DoubleSided}{,Masked}` and
 `Forward/Overdraw{Back,DoubleSided}{,Masked}`. The overdraw family disables depth
@@ -301,9 +323,10 @@ before drawing with it. Those families carry the cull and mask axes but not
 lit/unlit -- the channel is a view-uniform value, not a variant -- so
 `DebugPipelineIndex` folds a queue item's id onto them. Masking survives the
 fold deliberately: a debug view that kept the fragments the lit pass discards
-would describe geometry that is not on screen.
+would describe geometry that is not on screen. Decals are left out of every debug view but
+overdraw, which counts them; overdraw clears once, before the first opaque item of a `DrawSolid`.
 
-The opaque, transparent and debug families also come in a light image variant,
+The opaque, decal, transparent and debug families also come in a light image variant,
 built from the same sources under `MESH_LIGHT_IMAGES`, which adds the loop over
 the view's light images ([linked-lights.md](linked-lights.md#cost)). A view whose
 light set has no images draws with the families above, whose fragment code is
@@ -341,11 +364,14 @@ plane (`InstanceWorldWithClipPlane`, [straddling-meshes.md](straddling-meshes.md
 ### Draw sequence
 
 ```
-Draw(frame, camera, lights, queue, meshes, materials, tint)
-  LastStats = { QueueItems = order.size() }
+DrawSolid(frame, queues)
+  for each queue: its opaque layer                    (uploads and keeps the queue's view uniforms)
+  for each queue: its decal layer                     (binds the uniforms its opaque layer kept)
+
+one layer of one queue
   bail if the pipeline layout is null or the depth format is undefined
-  bail if the queue is empty                          (not a skip: there is no work)
-  EnsurePipelines / EnsureDebugPipelines              (failure => Skipped)
+  bail if the layer is empty                          (not a skip: there is no work)
+  EnsureShadedPipelines / EnsureDebugPipelines        (failure => Skipped)
   UploadViewUniforms   -> scratch AllocateUniform    (failure => Skipped)
   BindInstanceStream    -> scratch AllocateVertexElements, partial allowed
                            writes transposed world matrices + scale/bias
@@ -366,6 +392,9 @@ as a cheap frame.
 The short-grant rule: a partial instance grant is treated as a **prefix** of the
 draw order, not a gap in it. Draws index instances by queue position, and every
 run left over would need slice space that the short grant just proved is gone.
+
+Decals left undrawn set neither: they are counted in `RenderFrameHealth::DecalsDropped`
+and lose nothing but themselves ([constraints.md](constraints.md)).
 
 ### Push constants
 
@@ -399,8 +428,8 @@ passes white; the editor uses it to dim context zones.
 
 `MeshViewUniforms` (`graphics/vulkan/MeshViewUniforms.h`), 7680 bytes, uploaded once per **view** into scratch and
 addressed through set 0's dynamic offset. Once per view, not once per frame:
-the upload happens at the top of every `Draw`, and the editor issues several
-per frame -- one per viewport, plus one per context zone. A four-viewport
+`DrawSolid` uploads one for each queue and `DrawBlended` another, and the editor issues several
+queues per frame -- one per viewport, plus one per context zone. A four-viewport
 editor frame spends around 80 KiB of its slice here. `ParticlePass` uploads its own, for the camera, the lights and the
 scene's depth. Layout is asserted field by field in `MeshViewUniforms.cpp` and mirrored in `engine/shaders/mesh_view.glsli`.
 

@@ -1,3 +1,5 @@
+#include "DecalFigure.h"
+
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <app/Game.h>
@@ -1160,6 +1162,19 @@ public:
         });
 
         engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.decals",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = std::string{},
+            .CurrentValue = std::string{},
+            .Flags = CVarFlags::Transient,
+            .Help = "Decals laid on the level's walls once it is resident: room, long_wall, one_layer, two_layers and "
+                    "four_layers in golden_decals, across_opening, far_room and far_out in golden_linked_views. Empty lays none.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { Decals.Name = std::get<std::string>(ctx.NewValue); },
+        });
+
+        engine.Console().Registry().RegisterCVar({
             .Name = "render_host.link.lights",
             .Owner = "render_host",
             .Type = CVarType::Int,
@@ -1247,6 +1262,7 @@ public:
         ctx.Schedule.Register<OutlineFigureSystem>(OutlineFigure);
         ctx.Schedule.Register<ParticleFigureSystem>(GetEngine(), Particles);
         ctx.Schedule.Register<LinkFigureSystem>(GetEngine(), Camera, Links, Origin);
+        ctx.Schedule.Register<DecalFigureSystem>(GetEngine(), Decals);
     }
 
     void OnShutdown(GameShutdownContext&) override
@@ -1256,10 +1272,13 @@ public:
         Picture.Texture.Reset();
         Particles.Effect.reset();
         World& world = GetEngine().World().Entities();
-        for (const EntityId entity : Links.Entities)
-            if (world.IsAlive(entity))
-                world.DestroyEntity(entity);
-        Links.Entities.clear();
+        for (std::vector<EntityId>* placed : { &Links.Entities, &Decals.Entities })
+        {
+            for (const EntityId entity : *placed)
+                if (world.IsAlive(entity))
+                    world.DestroyEntity(entity);
+            placed->clear();
+        }
         RuntimeAssets& assets = GetEngine().Content().Assets();
         if (Links.CubeMesh.IsValid() && assets.StaticMeshes != nullptr)
             assets.StaticMeshes->Release(Links.CubeMesh);
@@ -1289,6 +1308,7 @@ private:
     std::string UiPackagePath;
     ParticleFigure Particles;
     LinkFigure Links;
+    DecalFigure Decals;
     HostPicture Picture;
 };
 

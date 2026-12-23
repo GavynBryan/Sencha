@@ -3,8 +3,33 @@
 A decal is geometry: the surface's own triangles, clipped to the decal's box. The pieces lie exactly on
 the surface and keep its normals and lightmap coordinates, so they are lit as the surface under them is.
 
-**Today only the clip exists.** Nothing places, cooks or draws a decal yet; the approved design is
+**Today** a decal can be modelled into a mesh, or cut by code with the clip below and drawn as any mesh is.
+Nothing in Kyusu places one and nothing makes a mark while the game runs; the approved design of both is
 [docs/plans/decals.md](../plans/decals.md).
+
+## Decal materials
+
+`"alpha_mode": "decal"` in a `.smat` makes every mesh section that wears the material a decal. It has the
+fields of any other material: colour, normal, roughness, metal and glow, lit where it lies. One alpha, the base
+colour's, covers them all: where it is 0 the wall is untouched.
+
+- **Order.** `StaticMesh`'s `decal_order` says which of two that overlap lies on top, the higher. Within one
+  order they draw by mesh and section, so the same two always overlap the same way. Never by distance.
+- **When it draws.** After every opaque surface of the view and before anything transparent, so glass in front
+  of a decal covers it. It writes no depth.
+- **What it lies on.** Its geometry is in the surface's own plane, pulled toward the eye by the
+  rasterizer's depth bias ([depth.md](depth.md#winning-a-tie)).
+- **What it leaves alone.** It casts no shadow, blocks no baked light and is not part of a mesh's outline. The
+  debug views leave it out, except overdraw.
+- **Openings.** A link's opening cuts it with the wall it lies on ([linked-views.md](linked-views.md#the-wall-an-opening-lies-on)).
+- **What it must not be.** A brush face painted with one has nothing behind it, so what is past the brush
+  shows through. The cook warns, naming the brush (`brush.material.decal`).
+
+A decal lights its pixels again, so a wall under four of them costs what five walls do: the figures are in
+[constraints.md](constraints.md#decals). How the pass draws them is in
+[features-and-passes.md](features-and-passes.md#meshforwardpass).
+
+In the Materials workspace the preview lays the decal on a plain surface of the shape shown.
 
 ## The clip
 
@@ -32,3 +57,26 @@ and bounds out, both in the surface's own space.
 
 The polygon clip under it is `ClipConvexPolygonWithoutSliversInto`
 (`math/geometry/3d/ConvexPolygonClip.h`), which also cuts a fluid's surface into cells.
+
+## Golden figures
+
+`test/render_golden/GoldenImageTests.cpp` draws these; `render_host.decals` lays the pictures
+(`test/fixtures/render_host/DecalFigure.cpp`), each cut by `ClipToDecalBox` from the wall it lies on.
+
+- `decal_room`: a sign on a lightmapped wall with grime running down over its end, grime wrapped round the corner of a
+  pier, and two dents that are mostly normal map. Grime under the sign means the order is lost; a
+  break at the corner, a clip that does not carry its picture across; dents lit from the wrong side, wrong tangents.
+- `decal_grazing_near`, `decal_grazing_50m`: signs along a wall seen at 12 and 11 degrees, the second 50 m
+  away. Stripes or holes in a sign mean the depth bias is too small.
+- `decal_under_trim`: a strip a centimetre proud of the wall crosses a sign two metres away, and stands over
+  it. A sign over the strip means the bias is too large.
+- `decal_across_opening`, `decal_across_opening_discard`: a sign over a link's side and grime over its top, each
+  ending where the wall ends. A picture hanging across the opening was not cut. The second is drawn
+  without clip distances.
+- `decal_far_out`: a sign across the side of an opening in a tilted wall 2 km from the origin. Stripes in it mean
+  the depth bias does not cover the rounding of positions that far out.
+- `decal_through_link`: `linked_head_on` with a sign on the far room's back wall.
+- `decal_overdraw`: `decal_room` in the overdraw view: brighter where a decal covers the wall, and brighter again where
+  two do.
+- `editor_decal`: Kyusu's viewports of a thin brush that wears the sign, on a placed block. The block is drawn
+  from a later queue; a block without a sign means each queue drew its own decals.

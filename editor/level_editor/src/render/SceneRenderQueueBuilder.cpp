@@ -91,7 +91,7 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
         EmitPreviewQueue();
         EmittedVersion = 0; // the brush queue must be re-emitted once the preview ends
         PlacedMeshes.Reset();
-        PlacedMeshes.SortOpaque();
+        PlacedMeshes.Sort();
     }
     else
         BuildMeshQueue(document, outlines);
@@ -123,7 +123,7 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
 
 void SceneRenderQueueBuilder::EmitBrushQueue()
 {
-    // Emission order is irrelevant to batching: SortOpaque keys on material,
+    // Emission order is irrelevant to batching: Sort keys on material,
     // mesh and section above depth, so every placement of one baked mesh under
     // one material lands in one instanced run. Runs only when the retained
     // draws changed; an unchanged frame keeps the sorted queue as is.
@@ -158,7 +158,7 @@ void SceneRenderQueueBuilder::EmitBrushQueue()
         instance.WorldBounds = surface.WorldBounds;
         EmitMeshSections(instance, *mesh, surface.Baked.SlotMaterials, Materials, Brushes);
     }
-    Brushes.SortOpaque();
+    Brushes.Sort();
 }
 
 void SceneRenderQueueBuilder::RebuildBrushCasters(const EditorDocument& document)
@@ -234,6 +234,7 @@ void SceneRenderQueueBuilder::BuildMeshQueue(const EditorDocument& document, Out
         instance.WorldMatrix = worldMatrix;
         instance.WorldBounds = TransformAabb(mesh->LocalBounds, worldMatrix);
         instance.SectionMask = renderer->SectionMask;
+        instance.DecalOrder = renderer->DecalOrder;
         EmitMeshSections(instance, *mesh, *sectionMaterials, Materials, PlacedMeshes);
         if (outlines != nullptr)
             if (RenderQueue* mask = outlines->QueueFor(entity))
@@ -277,7 +278,7 @@ void SceneRenderQueueBuilder::BuildMeshQueue(const EditorDocument& document, Out
                     EmitMeshSections(instance, *mesh, *sectionMaterials, Materials, *mask);
         }
     }
-    PlacedMeshes.SortOpaque();
+    PlacedMeshes.Sort();
 }
 
 namespace
@@ -445,6 +446,7 @@ void SceneRenderQueueBuilder::EmitPreviewQueue()
                 instance.LightmapTextureIndex = lightmap.Lightmap;
                 instance.AoTextureIndex = lightmap.Ao;
                 instance.LightmapScaleBias = renderer.LightmapScaleBias;
+                instance.DecalOrder = renderer.DecalOrder;
                 EmitMeshSections(instance, *mesh, *sectionMaterials, Materials, Brushes);
             });
 
@@ -475,7 +477,7 @@ void SceneRenderQueueBuilder::EmitPreviewQueue()
                 instance.SectionMask = renderer.SectionMask;
                 EmitMeshSections(instance, *mesh, *sectionMaterials, Materials, Brushes);
             });
-    Brushes.SortOpaque();
+    Brushes.Sort();
 }
 
 void SceneRenderQueueBuilder::BuildLights(const EditorDocument& document)

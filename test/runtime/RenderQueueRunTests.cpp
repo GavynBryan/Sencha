@@ -20,10 +20,10 @@ TEST(RenderQueueRuns, ScaleBiasVariesWithinOneRun)
     // Per-instance data never splits a run: three placements with distinct
     // atlas rects still collapse into one instanced draw.
     RenderQueue queue;
-    queue.AddOpaque(MakeItem(7, Vec4{ 0.1f, 0.1f, 0.0f, 0.0f }));
-    queue.AddOpaque(MakeItem(7, Vec4{ 0.1f, 0.1f, 0.5f, 0.0f }));
-    queue.AddOpaque(MakeItem(7, Vec4{ 0.1f, 0.1f, 0.0f, 0.5f }));
-    queue.SortOpaque();
+    queue.Add(MakeItem(7, Vec4{ 0.1f, 0.1f, 0.0f, 0.0f }));
+    queue.Add(MakeItem(7, Vec4{ 0.1f, 0.1f, 0.5f, 0.0f }));
+    queue.Add(MakeItem(7, Vec4{ 0.1f, 0.1f, 0.0f, 0.5f }));
+    queue.Sort();
 
     ASSERT_EQ(queue.OpaqueRuns().size(), 1u);
     EXPECT_EQ(queue.OpaqueRuns()[0].Count, 3u);
@@ -34,10 +34,10 @@ TEST(RenderQueueRuns, DifferentAtlasIndicesSplitRuns)
     // The atlas index rides a per-draw push constant, so the same mesh
     // resident in two zones (two atlases) must not share a run.
     RenderQueue queue;
-    queue.AddOpaque(MakeItem(7, Vec4{ 1, 1, 0, 0 }));
-    queue.AddOpaque(MakeItem(9, Vec4{ 1, 1, 0, 0 }));
-    queue.AddOpaque(MakeItem(7, Vec4{ 1, 1, 0, 0 }));
-    queue.SortOpaque();
+    queue.Add(MakeItem(7, Vec4{ 1, 1, 0, 0 }));
+    queue.Add(MakeItem(9, Vec4{ 1, 1, 0, 0 }));
+    queue.Add(MakeItem(7, Vec4{ 1, 1, 0, 0 }));
+    queue.Sort();
 
     // Sorting is by sort key (which ignores the index), so equal-keyed items
     // stay adjacent; the field-equality merge must still split them.
@@ -62,9 +62,9 @@ TEST(RenderQueueRuns, DifferentSkinnedMeshesNeverMergeIntoOneRun)
     second.SkinnedMesh = SkinnedMeshHandle{ 8, 1 };
 
     RenderQueue queue;
-    queue.AddOpaque(first);
-    queue.AddOpaque(second);
-    queue.SortOpaque();
+    queue.Add(first);
+    queue.Add(second);
+    queue.Sort();
 
     ASSERT_EQ(queue.OpaqueRuns().size(), 2u)
         << "two different skinned meshes collapsed into one instanced draw";
@@ -83,9 +83,9 @@ TEST(RenderQueueRuns, PosedSkinnedInstancesNeverMerge)
         item.SkinnedMesh = SkinnedMeshHandle{ 4, 1 };
         item.Material = MaterialHandle{ 1, 1 };
         item.PoseSlot = slot;
-        queue.AddOpaque(item);
+        queue.Add(item);
     }
-    queue.SortOpaque();
+    queue.Sort();
     EXPECT_EQ(queue.OpaqueRuns().size(), 2u);
 
     // Unposed skinned items (no pose produced this frame) share rest
@@ -96,9 +96,9 @@ TEST(RenderQueueRuns, PosedSkinnedInstancesNeverMerge)
         RenderQueueItem item{};
         item.SkinnedMesh = SkinnedMeshHandle{ 4, 1 };
         item.Material = MaterialHandle{ 1, 1 };
-        rest.AddOpaque(item);
+        rest.Add(item);
     }
-    rest.SortOpaque();
+    rest.Sort();
     ASSERT_EQ(rest.OpaqueRuns().size(), 1u);
     EXPECT_EQ(rest.OpaqueRuns()[0].Count, 2u);
 }
@@ -122,10 +122,10 @@ TEST(RenderQueueRuns, InterleavedPlacementsOfTwoMeshesCollapseToOneRunPerMeshAnd
             item.Material = materials[section];
             item.SectionIndex = section;
             item.CameraDepth = static_cast<float>(placement) * 3.0f + static_cast<float>(section);
-            queue.AddOpaque(item);
+            queue.Add(item);
         }
     }
-    queue.SortOpaque();
+    queue.Sort();
 
     ASSERT_EQ(queue.OpaqueRuns().size(), 4u);
     for (const RenderQueueRun& run : queue.OpaqueRuns())
@@ -151,8 +151,8 @@ TEST(RenderQueueRuns, AClippedItemNeverMergesIntoAnUnclippedRun)
 {
     RenderQueue queue;
     for (const bool clipped : { false, true, false, true, true })
-        queue.AddOpaque(HalfOf(5, clipped));
-    queue.SortOpaque();
+        queue.Add(HalfOf(5, clipped));
+    queue.Sort();
 
     ASSERT_EQ(queue.OpaqueRuns().size(), 2u);
     for (const RenderQueueRun& run : queue.OpaqueRuns())
@@ -171,9 +171,9 @@ TEST(RenderQueueRuns, ClippedItemsWithDifferentPlanesMergeIntoOneRun)
     far.ClipPlane = Plane::FromNormalAndPoint(Vec3d{ 1.0f, 0.0f, 0.0f }, Vec3d{ 4.0f, 0.0f, 0.0f });
 
     RenderQueue queue;
-    queue.AddOpaque(near);
-    queue.AddOpaque(far);
-    queue.SortOpaque();
+    queue.Add(near);
+    queue.Add(far);
+    queue.Sort();
 
     ASSERT_EQ(queue.OpaqueRuns().size(), 1u);
     EXPECT_EQ(queue.OpaqueRuns()[0].Count, 2u);
@@ -210,8 +210,8 @@ TEST(RenderQueueRuns, MaterialsSharingATruncatedSortKeyStillDrawInSeparateRuns)
     // fields, so no run holds both.
     RenderQueue queue;
     for (const std::uint32_t slot : { 0u, 0x1000u, 0u, 0x1000u })
-        queue.AddOpaque(HalfOf(slot, false));
-    queue.SortOpaque();
+        queue.Add(HalfOf(slot, false));
+    queue.Sort();
 
     std::uint32_t covered = 0;
     for (const RenderQueueRun& run : queue.OpaqueRuns())

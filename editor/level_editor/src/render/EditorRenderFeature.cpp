@@ -700,7 +700,7 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
     ViewDraws draws;
     draws.Post = &post;
     draws.Scene = [&](const FrameContext& local) {
-        DrawSceneOpaque(local, viewport, camera, scene);
+        DrawSceneSolid(local, viewport, camera, scene);
         if (!depthSampled)
             drawBlended(local);
     };
@@ -833,14 +833,17 @@ void EditorRenderFeature::DrawCheckerScene(const FrameContext& local, EditorView
 
 // What the output pass transforms: light the scene emits. Colours tuned as editor
 // chrome draw in DrawViewportChrome instead, against this depth.
-void EditorRenderFeature::DrawSceneOpaque(const FrameContext& local, EditorViewport& viewport,
-                                          const CameraRenderData& camera, std::span<const SceneDraw> draws)
+void EditorRenderFeature::DrawSceneSolid(const FrameContext& local, EditorViewport& viewport,
+                                         const CameraRenderData& camera, std::span<const SceneDraw> draws)
 {
     DrawSceneBackground(local, viewport, camera);
     if (!MaterialPath)
         DrawCheckerScene(local, viewport, camera);
+    std::vector<MeshForwardPass::DrawContext> queues;
+    queues.reserve(draws.size());
     for (const SceneDraw& draw : draws)
-        (void)Forward.DrawOpaque(local, draw.Meshes);
+        queues.push_back(draw.Meshes);
+    (void)Forward.DrawSolid(local, queues);
 }
 
 void EditorRenderFeature::DrawSceneBlended(const FrameContext& local, EditorViewport& viewport,

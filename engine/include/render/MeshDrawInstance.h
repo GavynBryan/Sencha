@@ -77,9 +77,11 @@ struct MeshDrawInstance
     // The world plane whose front alone is drawn, for one half of a
     // mesh straddling a link: docs/renderer/straddling-meshes.md.
     std::optional<Plane> ClipPlane = std::nullopt;
+    // Which of two overlapping decals lies on top, the higher. Sections of other materials ignore it.
+    std::int32_t DecalOrder = 0;
 };
 
-// Appends one opaque item per section `instance.SectionMask` selects, resolving
+// Appends one item per section `instance.SectionMask` selects, resolving
 // each section's material through its slot. Returns how many were emitted.
 //
 // A section whose slot is past the end of `slotMaterials` falls back to the

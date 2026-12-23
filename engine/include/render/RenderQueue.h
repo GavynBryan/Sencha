@@ -45,9 +45,8 @@ inline constexpr uint8_t kOpaquePipelineMaskedBit = 4u;
         id |= kOpaquePipelineDoubleSidedBit;
     if (material.Shading == MaterialShading::Unlit)
         id |= kOpaquePipelineUnlitBit;
-    // This picks the pipeline within a pass, not the pass: Blend routes to the
-    // transparent phase through ResolveMaterialPass, and only Mask changes the
-    // pipeline, because it cuts fragments.
+    // This picks the pipeline within a pass, not the pass: ResolveMaterialPass does that,
+    // and only Mask changes the pipeline, because it cuts fragments.
     if (material.AlphaMode == MaterialAlphaMode::Mask)
         id |= kOpaquePipelineMaskedBit;
     return static_cast<OpaquePipelineId>(id);
@@ -96,6 +95,8 @@ struct RenderQueueItem
     // Per instance, so a clipped item merges with any clipped item and never
     // with an unclipped one: the two draw with different pipelines.
     std::optional<Plane> ClipPlane = std::nullopt;
+    // Decals only: which of two that overlap lies on top, the higher.
+    std::int32_t DecalOrder = 0;
     // The openings cut out of the mesh, one bit for each of the queue's OpeningCuts.
     // Uniform per draw, run-merge identity.
     uint32_t OpeningCutMask = 0;
@@ -103,12 +104,20 @@ struct RenderQueueItem
 
     // A half behind a plane or a wall with an opening cut out: either takes the pipelines that discard.
     [[nodiscard]] bool IsDrawnInPart() const { return ClipPlane.has_value() || OpeningCutMask != 0; }
+
+    // The material, and the pass and pipeline that follow from it.
+    void DrawWith(MaterialHandle handle, const ::Material& material)
+    {
+        Material = handle;
+        Pass = ResolveMaterialPass(material);
+        Pipeline = SelectOpaquePipeline(material);
+    }
 };
 
 [[nodiscard]] uint64_t BuildOpaqueSortKey(const RenderQueueItem& item);
 
-// A run of consecutive OpaqueOrder() entries that share pipeline, mesh, section,
-// and material: one instanced draw call. Built by SortOpaque() from the actual
+// A run of consecutive entries of a draw order that share pipeline, mesh, section,
+// and material: one instanced draw call. Built by Sort() from the actual
 // item fields, so truncated sort-key bits cannot compromise correctness.
 struct RenderQueueRun
 {
@@ -120,25 +129,33 @@ struct RenderQueueRun
 // RenderQueue
 //
 // Transient per-frame list of draw calls. Populated by RenderExtractionSystem,
-// sorted by SortOpaque(), then consumed by MeshRenderFeature. Call Reset() at
+// sorted by Sort(), then consumed by MeshRenderFeature. Call Reset() at
 // the start of each frame. Frustum culling is applied during extraction.
 //=============================================================================
 class RenderQueue
 {
 public:
     void Reset();
-    void AddOpaque(const RenderQueueItem& item);
+    // Puts the item in the list its Pass names.
+    void Add(const RenderQueueItem& item);
     [[nodiscard]] std::vector<RenderQueueItem>& Opaque() { return OpaqueItems; }
     [[nodiscard]] const std::vector<RenderQueueItem>& Opaque() const { return OpaqueItems; }
-    void SortOpaque();
+    // Orders the opaque items and the decals. Needed again after the last cut.
+    void Sort();
 
     [[nodiscard]] const std::vector<uint32_t>& OpaqueOrder() const { return OpaqueOrderIndices; }
     [[nodiscard]] const std::vector<RenderQueueRun>& OpaqueRuns() const { return OpaqueRunList; }
 
+    // Decals draw in their DecalOrder and, within one, by mesh and section: never by material
+    // or distance, which would change what lies on top as the camera moves.
+    [[nodiscard]] const std::vector<RenderQueueItem>& Decals() const { return DecalItems; }
+    [[nodiscard]] const std::vector<uint32_t>& DecalOrder() const { return DecalOrderIndices; }
+    [[nodiscard]] const std::vector<RenderQueueRun>& DecalRuns() const { return DecalRunList; }
+    void ClearDecals();
+
     // Blended items are stored unsorted: their draw order is decided per view
     // by BuildTransparentOrder, because a host may replay one queue under
     // several cameras and back-to-front is a property of the camera.
-    void AddTransparent(const RenderQueueItem& item);
     [[nodiscard]] const std::vector<RenderQueueItem>& Transparent() const
     {
         return TransparentItems;
@@ -147,7 +164,7 @@ public:
     // Cuts `opening` out of every item that comes within the cut's depth of its plane and inside
     // its rectangle's rim, except a half its own plane already ends there; a mesh that only meets
     // the rim is not cut. False when an item touches it and the queue holds kMaxOpeningCuts
-    // already: nothing is cut. The opaque items need sorting again after the last cut.
+    // already: nothing is cut.
     [[nodiscard]] bool CutAtOpening(const ApertureFrame& opening);
     [[nodiscard]] std::span<const OpeningCut> OpeningCuts() const { return Cuts; }
 
@@ -160,16 +177,23 @@ public:
     void SetLinksActive(bool active) { LinksActiveThisFrame = active; }
 
 private:
+    void SortOpaque();
+    void SortDecals();
+
     std::vector<RenderQueueItem> OpaqueItems;
+    std::vector<RenderQueueItem> DecalItems;
     std::vector<RenderQueueItem> TransparentItems;
     std::vector<uint32_t> OpaqueOrderIndices;
     std::vector<RenderQueueRun> OpaqueRunList;
+    std::vector<uint32_t> DecalOrderIndices;
+    std::vector<RenderQueueRun> DecalRunList;
     // Reused (key, index) scratch for SortOpaque, kept across frames so the
     // per-frame sort does not reallocate.
     std::vector<std::pair<uint64_t, uint32_t>> OpaqueSortScratch;
     std::vector<OpeningCut> Cuts;
     // The items CutAtOpening found touching its opening, kept across calls so a cut allocates nothing.
     std::vector<uint32_t> TouchedOpaque;
+    std::vector<uint32_t> TouchedDecals;
     std::vector<uint32_t> TouchedTransparent;
     bool ItemsDrawnInPart = false;
     bool LinksActiveThisFrame = false;

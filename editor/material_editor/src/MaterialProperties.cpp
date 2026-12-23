@@ -17,7 +17,7 @@
 namespace
 {
 constexpr std::array<std::string_view, 2> kShadings = { "Standard Lit", "Unlit" };
-constexpr std::array<std::string_view, 3> kAlphaModes = { "Opaque", "Mask", "Blend" };
+constexpr std::array<std::string_view, 4> kAlphaModes = { "Opaque", "Mask", "Blend", "Decal" };
 
 bool Lit(const MaterialDescription& material) { return material.Shading == MaterialShading::StandardLit; }
 bool Masked(const MaterialDescription& material) { return material.AlphaMode == MaterialAlphaMode::Mask; }

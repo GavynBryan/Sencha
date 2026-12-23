@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/logging/RepeatedFailureLog.h>
 #include <render/RenderViewFrame.h>
 #include <render/SceneViewContent.h>
 #include <render/pass/MeshForwardPass.h>
@@ -8,13 +9,15 @@
 
 #include <memory>
 
+struct RenderFrameHealth;
+
 // Adds one pass's draws to the frame's counters, when they are being kept.
 void CountMeshDraws(const RenderInstrumentation* instrumentation, const MeshForwardPass::DrawStats& drawn);
 
 //=============================================================================
 // MeshRenderFeature
 //
-// IRenderFeature that draws all opaque meshes in the RenderQueue using the
+// IRenderFeature that draws all opaque meshes and decals in the RenderQueue using the
 // mesh_forward shader. Runs in RenderPhase::MainColor; BlendedMeshRenderFeature
 // draws the rest of the queue through it. A thin wrapper that
 // holds the game's queue/caches/camera and drives a MeshForwardPass; the draw
@@ -62,6 +65,8 @@ public:
 
 private:
     [[nodiscard]] MeshForwardPass::DrawContext ContextOf(const RenderViewFrame& view);
+    // The frame's, linked views included: those record before this feature draws.
+    void ReportDroppedDecals();
 
     const RenderViewFrame& View;
     StaticMeshCache* Meshes = nullptr;
@@ -72,5 +77,8 @@ private:
     ProbeVolumeSet* Probes = nullptr;
     const FluidRippleMap* Ripples = nullptr;
     const RenderInstrumentation* Instrumentation = nullptr;
+    const RenderFrameHealth* Health = nullptr;
+    Logger* Log = nullptr;
+    RepeatedFailureLog DroppedDecals;
     MeshForwardPass Pass;
 };

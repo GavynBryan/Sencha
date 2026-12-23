@@ -232,7 +232,7 @@ Every allocation is charged to a pool, `PoolOf(ScratchTag)`:
 | World | Forward instance data, linked-view surfaces | 401 KiB: 400 KiB of instances and 1 KiB for the sixteen surfaces that fill a view's cut openings | Shared pool, then a counted prefix drop of instances; surfaces past the floor take shared bytes, and a view whose surfaces cannot be served draws none, counted in `linked_surfaces_missing_count` |
 | UI | UI vertices and indices | 800 KiB | Shared pool, then counted drops |
 | Skinning | Palettes | 528 KiB, capped at 1 MiB | Selection shrinks and instances hold |
-| Optional | Shadows, outlines, immediate draws, particle instances | None | Shared pool only |
+| Optional | Shadows, outlines, immediate draws, decal and particle instances | None | Shared pool only |
 
 A pool under its floor always succeeds, whatever else allocated first. The
 cursor equals the bytes charged to every pool, padding included, and charges are

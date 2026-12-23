@@ -3729,3 +3729,16 @@ carry `Text`; `AbilityGrantEntries::Parameters` answers `AbilityParameterValue`s
 `DecalBox`, `DecalGeometry`) and `math/geometry/3d/ConvexPolygonClip.h`, the polygon clip under `ClipConvexPolygon` for
 any type of corner. Gone, with no replacement: `render/TextureProjectionPolicy.h`. No save, wire, scene or cooked format
 changes.
+
+## v193
+
+**A material can be a decal.** `MaterialAlphaMode` gains `Decal` and `ShaderPassId` gains `ForwardDecal`; `CastsShadow` in
+`render/Material.h` answers for both a material's flag and its mode. `StaticMeshComponent` gains `DecalOrder` and grows.
+`RenderQueueItem` gains `DecalOrder` and `DrawWith`, which sets its material, pass and pipeline together. `RenderQueue::Add`
+takes the place of `AddOpaque` and `AddTransparent` and puts an item in its list by its pass, and `Sort` takes the place of
+`SortOpaque`; the queue gains `Decals`, `DecalOrder`, `DecalRuns` and `ClearDecals`. `MeshForwardPass::DrawSolid` takes a view's queues
+in place of `DrawOpaque`, which took one, and `Draw` takes several too. `OverlayDepthBias` is in
+`graphics/vulkan/DepthState.h`, `DrawsDecals` in `render/RenderLight.h`. `ScratchTag::DecalInstanceData`,
+`RenderFrameHealth::DecalsDropped` and `RenderStats::DecalsDropped` are new, and the render capture's schema is 18.
+A `.smat` may say `"alpha_mode": "decal"`, which an older engine refuses to load, and a scene's `StaticMesh` may carry
+`decal_order`, 0 when it is not there. No save, wire or cooked mesh format changes.

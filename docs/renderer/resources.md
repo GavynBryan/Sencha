@@ -84,12 +84,12 @@ Fields that drive renderer behavior rather than shading math:
 
 | Field | Effect |
 |---|---|
-| `Pass` | `ShaderPassId`, classified at material load. `ForwardOpaque` items sort for state; `ForwardTransparent` items order per view, because order is their correctness |
+| `Pass` | `ShaderPassId`, classified at material load. `ForwardOpaque` items sort for state; `ForwardDecal` items order by their authored order; `ForwardTransparent` items order per view, because order is their correctness |
 | `Shading` | `StandardLit` or `Unlit`, selects the specialization constant |
 | `DoubleSided` | selects the cull-none pipeline in both the forward and shadow passes |
 | `ReceiveShadows` | pushed per draw; the shader returns full visibility when clear |
 | `CastShadows` | filters sections out of the caster set, and feeds the caster state hash |
-| `AlphaMode` | `Mask` selects a masked pipeline variant; the fragment shader discards below `AlphaCutoff`. `Blend` classifies the material into `ForwardTransparent` at load: drawn after every opaque item, back-to-front per view, depth test on, depth write off, premultiplied over: emission adds at full strength and alpha scales only the surface colour |
+| `AlphaMode` | `Mask` selects a masked pipeline variant; the fragment shader discards below `AlphaCutoff`. `Blend` classifies the material into `ForwardTransparent` at load: drawn after every opaque item, back-to-front per view, depth test on, depth write off, premultiplied over: emission adds at full strength and alpha scales only the surface colour. `Decal` classifies it into `ForwardDecal`: blended the same way over the opaque surface it lies on, before anything transparent; it casts no shadow whatever `CastShadows` says ([decals.md](decals.md)) |
 | `AlphaCutoff` | pushed per draw at offset 76, read by the masked variants only. **Shadow casters ignore it**: `ShadowCasterItem` carries no material and the shadow vertex layout carries no UVs, so a masked surface still casts its whole silhouette |
 
 `MaterialCache` entries own the `TextureCacheHandle` references their descriptor

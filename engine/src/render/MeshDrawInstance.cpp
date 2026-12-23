@@ -39,30 +39,22 @@ std::uint32_t EmitMeshSections(const MeshDrawInstance& instance,
         RenderQueueItem item{};
         item.Mesh = instance.Mesh;
         item.SkinnedMesh = instance.SkinnedMesh;
-        item.Material = materialHandle;
         item.SectionIndex = sectionIndex;
         item.WorldMatrix = instance.WorldMatrix;
         item.WorldBounds = instance.WorldBounds;
         item.CameraDepth = instance.CameraDepth;
-        // Both come from the material, so they are view-independent and every
+        // Pass and pipeline come from the material, so they are view-independent and every
         // host gets them. The editor used to leave them at their defaults,
         // which drew unlit materials lit and double-sided materials
         // back-face culled in the viewport but not in game.
-        item.Pass = ResolveMaterialPass(*material);
-        item.Pipeline = SelectOpaquePipeline(*material);
+        item.DrawWith(materialHandle, *material);
         item.LightmapTextureIndex = lightmapIndex;
         item.AoTextureIndex = aoIndex;
         item.LightmapScaleBias = instance.LightmapScaleBias;
         item.PoseSlot = instance.PoseSlot;
         item.ClipPlane = instance.ClipPlane;
-        // Blend is a different pass, not a pipeline bit: order replaces state
-        // grouping as what the sort is for, so the item goes to the list whose
-        // order is decided per view. Mask stays opaque -- it cuts fragments but
-        // writes depth like anything else.
-        if (item.Pass == ShaderPassId::ForwardTransparent)
-            queue.AddTransparent(item);
-        else
-            queue.AddOpaque(item);
+        item.DecalOrder = instance.DecalOrder;
+        queue.Add(item);
         ++emitted;
     }
     return emitted;
