@@ -4,6 +4,8 @@
 #include "presenters/RowControls.h"
 #include "properties/SettingProperties.h"
 
+#include <core/text/JoinText.h>
+
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -132,14 +134,6 @@ std::optional<UiValue> ParseSample(UiValueKind kind, std::string_view text)
     return std::nullopt;
 }
 
-std::string JoinChoices(const std::vector<std::string>& choices)
-{
-    std::string out;
-    for (const std::string& choice : choices)
-        out += (out.empty() ? "" : ", ") + choice;
-    return out;
-}
-
 std::vector<std::string> SplitChoices(std::string_view text)
 {
     std::vector<std::string> out;
@@ -178,7 +172,7 @@ std::vector<PropertyNode> RowNodes(const std::string& key, const UiRow& row)
         nodes.push_back(NumberProperty(key + ".step", "Step", row.Step, 0.0, -1.0, 0.0));
     }
     if (row.Control == RowControls::Choice)
-        nodes.push_back(TextProperty(key + ".choices", "Choices", JoinChoices(row.Choices),
+        nodes.push_back(TextProperty(key + ".choices", "Choices", JoinText(row.Choices, ", "),
                                      "Comma-separated labels; the value should be one of them"));
     return nodes;
 }

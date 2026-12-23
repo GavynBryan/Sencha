@@ -219,6 +219,7 @@ DataSchema MakeSelectionTableSchema()
 
     DataFieldSchema considerations = Optional(DataFieldKind::Array, "considerations", "Considerations");
     considerations.Editor.Widget = "cards";
+    considerations.Editor.TitleKey = "input";
     considerations.Children.push_back(std::move(consideration));
 
     DataFieldSchema option = MakeDataField(DataFieldKind::Record, "option", "Option");
@@ -231,6 +232,7 @@ DataSchema MakeSelectionTableSchema()
 
     DataFieldSchema options = MakeDataField(DataFieldKind::Array, "options", "Options");
     options.Editor.Widget = "cards";
+    options.Editor.TitleKey = "name";
     options.Children.push_back(std::move(option));
 
     DataFieldSchema mode = MakeDataField(DataFieldKind::Enum, "mode", "Mode");

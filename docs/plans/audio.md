@@ -314,8 +314,8 @@ One pull request each. Each is tested without a window or a sound device.
 14. The player hears it: muffled through walls, arriving by doorways. Built
     ([sound-definitions.md](../audio/sound-definitions.md), "Behind walls").
 15. `SoundBlocker` ([doors-and-curtains.md](../audio/doors-and-curtains.md)). Built. A door that moves every tick
-    would keep others waiting for ever in entity order, so the longest waiting goes first. Next: a door part way along a passage
-    (`docs/deferred.md`, "A door part way along a passage").
+    would keep others waiting for ever in entity order, so the longest waiting goes first. The bake found openings
+    only at the ends of a long passage, so the cook now makes one wherever a flat blocker is placed.
 16. Ringing and hallway echo, as the one effect a bus may have, in two parts. Ringing and echo: built
     ([ringing.md](../audio/ringing.md)). Then the distortion that stage 7 left for it: requirement 4 has everything
     under water dull *and* distorted.

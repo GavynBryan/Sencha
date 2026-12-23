@@ -3,6 +3,7 @@
 #include "CookedScenePackage.h"
 
 #include "../physics/LinkCrossingHost.h"
+#include "../support/CookedWorld.h"
 
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
@@ -13,7 +14,6 @@
 #include "document/commands/LinkPairCommands.h"
 #include "operations/LevelSubjects.h"
 
-#include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <world/relocation/RelocationSerial.h>
 #include <zone/WorldPartitionManifest.h>
@@ -22,7 +22,6 @@
 
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <optional>
 #include <random>
 #include <string>
@@ -92,9 +91,7 @@ protected:
 
         const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
         EXPECT_TRUE(cooked.Success) << cooked.Error;
-        std::ifstream file(cooked.CookedManifestPath);
-        const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        return ReadWorldPartitionManifest(*JsonParse(text), nullptr).value();
+        return ReadCookedWorld(cooked.CookedManifestPath);
     }
 
     LoggingProvider Logging;
@@ -109,10 +106,10 @@ TEST_F(FloorToWallLinkCookTest, IsFallenIntoAndWalkedBackOutOf)
         (void)LinkCrossingTest::AddStaticBox(host.Physics, box.HalfExtents, box.Centre);
     for (const ZoneHeader& zone : manifest.Zones)
     {
-        const CookedScenePackage scene(Root / zone.CookedSceneRef);
+        const CookedScenePackage scene(CookedSceneFile(Root, zone.CookedSceneRef));
         host.Import(zone.Id, scene.Package, scene.Serializers);
     }
-    const CookedScenePackage links(Root / manifest.CookedWorldSceneRef);
+    const CookedScenePackage links(CookedSceneFile(Root, manifest.CookedWorldSceneRef));
     host.ImportLinks(links.Package, links.Serializers);
     host.Movers.RecordSweeps(true);
 

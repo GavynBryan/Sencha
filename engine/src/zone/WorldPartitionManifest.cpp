@@ -1,6 +1,7 @@
 #include <zone/WorldPartitionManifest.h>
 
 #include <core/assets/AssetIdentity.h>
+#include <core/assets/AssetRefCodec.h>
 #include <core/json/JsonValue.h>
 
 #include <algorithm>
@@ -116,6 +117,26 @@ bool ReadOptionalString(const JsonValue& object,
         return false;
     }
     out = value->AsString();
+    return true;
+}
+
+bool ReadOptionalCookedScene(const JsonValue& object,
+                             const char* key,
+                             AssetRef& out,
+                             std::string* error,
+                             const std::string& where)
+{
+    const JsonValue* value = object.Find(key);
+    if (!value)
+        return true;
+    std::optional<AssetRef> scene = AssetRefFromJson(*value);
+    if (!scene)
+    {
+        SetError(error, std::format("{} is not an asset reference", where));
+        return false;
+    }
+    out = std::move(*scene);
+    out.Type = AssetType::Scene;
     return true;
 }
 
@@ -387,8 +408,8 @@ ReadWorldPartitionManifest(const JsonValue& root, std::string* error)
         return std::nullopt;
     if (!ReadOptionalString(root, "world_scene", manifest.WorldSceneRef, error, "world_scene"))
         return std::nullopt;
-    if (!ReadOptionalString(root, "cooked_world_scene", manifest.CookedWorldSceneRef, error,
-                            "cooked_world_scene"))
+    if (!ReadOptionalCookedScene(root, "cooked_world_scene", manifest.CookedWorldSceneRef, error,
+                                 "cooked_world_scene"))
         return std::nullopt;
     if (const JsonValue* hash = root.Find("world_scene_content_hash"))
     {
@@ -508,8 +529,8 @@ ReadWorldPartitionManifest(const JsonValue& root, std::string* error)
             if (!ReadOptionalBool(entry, "bounds_overridden", header.BoundsOverridden,
                                   error, std::format("zones[{}].bounds_overridden", i)))
                 return std::nullopt;
-            if (!ReadOptionalString(entry, "cooked_scene", header.CookedSceneRef, error,
-                                    std::format("zones[{}].cooked_scene", i)))
+            if (!ReadOptionalCookedScene(entry, "cooked_scene", header.CookedSceneRef, error,
+                                         std::format("zones[{}].cooked_scene", i)))
                 return std::nullopt;
             if (const JsonValue* hash = entry.Find("content_hash"))
             {
@@ -675,8 +696,8 @@ JsonValue WriteWorldPartitionManifest(const WorldPartitionManifest& manifest)
         root.emplace_back("start_zone", JsonValue{ ZoneIdToString(manifest.StartZone) });
     if (!manifest.WorldSceneRef.empty())
         root.emplace_back("world_scene", JsonValue{ manifest.WorldSceneRef });
-    if (!manifest.CookedWorldSceneRef.empty())
-        root.emplace_back("cooked_world_scene", JsonValue{ manifest.CookedWorldSceneRef });
+    if (manifest.CookedWorldSceneRef.IsValid())
+        root.emplace_back("cooked_world_scene", AssetRefToJson(manifest.CookedWorldSceneRef));
     if (manifest.CookedWorldContentHash != 0)
         root.emplace_back("world_scene_content_hash",
                           JsonValue{ HexEncode(manifest.CookedWorldContentHash) });
@@ -724,8 +745,8 @@ JsonValue WriteWorldPartitionManifest(const WorldPartitionManifest& manifest)
         if (header.BoundsOverridden)
             entry.emplace_back("bounds_overridden", JsonValue{ true });
 
-        if (!header.CookedSceneRef.empty())
-            entry.emplace_back("cooked_scene", JsonValue{ header.CookedSceneRef });
+        if (header.CookedSceneRef.IsValid())
+            entry.emplace_back("cooked_scene", AssetRefToJson(header.CookedSceneRef));
         if (header.CookedContentHash != 0)
             entry.emplace_back("content_hash", JsonValue{ HexEncode(header.CookedContentHash) });
 

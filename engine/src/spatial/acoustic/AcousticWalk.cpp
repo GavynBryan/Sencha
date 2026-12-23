@@ -129,10 +129,37 @@ void AcousticWalk::FindPlaces(const Vec3d& position, std::vector<AcousticPlace>&
     assert(HasEveryZone());
     places.clear();
     for (const ZoneInWalk& zone : Slots)
-        if (const std::uint32_t node = FindAcousticNode(zone.Loaded->Zone, position); node != kNoAcousticNode)
-            places.push_back(zone.FirstPlace + node);
+    {
+        const std::uint32_t node = FindAcousticNode(zone.Loaded->Zone, position);
+        if (node == kNoAcousticNode)
+            continue;
+        const AcousticPlace place = OnItsSideOfBlockers(position, zone.FirstPlace + node);
+        if (std::ranges::find(places, place) == places.end())
+            places.push_back(place);
+    }
     if (places.empty())
         FindPlaceBeside(position, places);
+}
+
+AcousticPlace AcousticWalk::PlaceOf(ZoneId zone, std::uint32_t node) const
+{
+    return std::ranges::lower_bound(Slots, zone, {}, &ZoneInWalk::Id)->FirstPlace + node;
+}
+
+// Two nodes meet somewhere in the wall between them. Who stands in a doorway with a shut door is in the one on
+// their side of the door.
+AcousticPlace AcousticWalk::OnItsSideOfBlockers(const Vec3d& position, AcousticPlace place) const
+{
+    for (const BlockedRectangle& blocked : Zones->BlockedRectangles())
+    {
+        if (!blocked.IsBeside(position))
+            continue;
+        const AcousticPlace from = PlaceOf(blocked.Zone, blocked.From);
+        const AcousticPlace to = PlaceOf(blocked.ToZone, blocked.To);
+        if (place == from || place == to)
+            return blocked.IsBefore(position) ? from : to;
+    }
+    return place;
 }
 
 void AcousticWalk::FindPlaceBeside(const Vec3d& position, std::vector<AcousticPlace>& places) const
@@ -161,8 +188,7 @@ void AcousticWalk::VisitWaysOut(AcousticPlace place, const Visit& visit) const
     const std::uint32_t firstJoin = zone.FirstWay + static_cast<std::uint32_t>(ways.size());
     for (const AcousticWay& way : WaysFrom(joins, node))
     {
-        const auto beyond = std::ranges::lower_bound(Slots, way.ToZone, {}, &ZoneInWalk::Id);
-        visit(way, firstJoin + static_cast<std::uint32_t>(&way - joins.data()), beyond->FirstPlace + way.To);
+        visit(way, firstJoin + static_cast<std::uint32_t>(&way - joins.data()), PlaceOf(way.ToZone, way.To));
     }
 }
 

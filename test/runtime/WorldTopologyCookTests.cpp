@@ -1,3 +1,5 @@
+#include "../support/SameWorld.h"
+
 #include <gtest/gtest.h>
 
 #include <zone/WorldTopologyCook.h>
@@ -98,7 +100,7 @@ TEST(WorldTopologyCook, OutputIsStableAcrossAuthoredInputOrder)
 
     ASSERT_TRUE(CookWorldTopology(first, ascending, {}, {}));
     ASSERT_TRUE(CookWorldTopology(second, descending, {}, {}));
-    EXPECT_EQ(first, second);
+    EXPECT_TRUE(SameWorld(first, second));
 }
 
 TEST(WorldTopologyCook, DuplicateIdsFailWithoutAmbiguousEndpoints)
@@ -113,5 +115,5 @@ TEST(WorldTopologyCook, DuplicateIdsFailWithoutAmbiguousEndpoints)
 
     EXPECT_FALSE(CookWorldTopology(manifest, inputs, {}, {}, &error));
     EXPECT_NE(error.find("unique"), std::string::npos);
-    EXPECT_EQ(manifest, before);
+    EXPECT_TRUE(SameWorld(manifest, before));
 }

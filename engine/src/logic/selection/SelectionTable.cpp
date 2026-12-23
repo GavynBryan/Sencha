@@ -117,6 +117,8 @@ bool BindSelectionTable(const SelectionTableDesc& desc, const AuthoredQueryRegis
             const SelectionConsiderationDesc& consideration = option.Considerations[index];
             SelectionConsideration boundConsideration;
             boundConsideration.Source = consideration.Source;
+            boundConsideration.Reads = consideration.Source == SelectionSource::Input ? desc.Inputs[consideration.Input]
+                                                                                      : consideration.Query;
             boundConsideration.Input = consideration.Input;
             boundConsideration.Rule = consideration.Rule;
             if (consideration.Source == SelectionSource::Query)
