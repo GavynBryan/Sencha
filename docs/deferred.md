@@ -2517,10 +2517,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Decals left by particle contacts
 
 - **What:** a particle contact leaves no mark. Sencha has no decal renderer
-  (`docs/renderer/texture-projection.md`; the `DecalRenderFeature` in
-  `docs/renderer/extending.md` is an illustration), and particles must not grow
-  one of their own. No contact record is kept for a future consumer either:
-  nothing would read it.
+  yet (`docs/plans/decals.md`), and particles must not grow one of their own. No
+  contact record is kept for a future consumer either: nothing would read it.
 - **Where:** the contact is known in `EmitterStep::Sweep`
   (`engine/src/particles/ParticleStateStep.cpp`), beside the contact effect
   request, with its point, normal and the particle's seed.

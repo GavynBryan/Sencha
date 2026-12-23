@@ -1,8 +1,7 @@
 #include <math/geometry/3d/TriangleClip.h>
 
-#include "ConvexPolygonClip.h"
-
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/geometry/3d/ConvexPolygonClip.h>
 #include <math/geometry/3d/Plane.h>
 
 #include <algorithm>
@@ -12,12 +11,7 @@ namespace
 {
     void AppendFan(std::span<const Vec3d> polygon, std::vector<Vec3d>& triangles)
     {
-        for (std::size_t corner = 2; corner < polygon.size(); ++corner)
-        {
-            triangles.push_back(polygon[0]);
-            triangles.push_back(polygon[corner - 1]);
-            triangles.push_back(polygon[corner]);
-        }
+        ForEachFanCorner(polygon.size(), [&](std::size_t corner) { triangles.push_back(polygon[corner]); });
     }
 
     template <typename ClipOne>
