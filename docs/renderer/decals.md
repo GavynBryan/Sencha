@@ -4,7 +4,8 @@ A decal is geometry: the surface's own triangles, clipped to the decal's box. Th
 the surface and keep its normals and lightmap coordinates, so they are lit as the surface under them is.
 
 **Today** a decal can be modelled into a mesh, or cut by code with the clip below and drawn as any mesh is.
-Nothing in Kyusu places one and nothing makes a mark while the game runs; the approved design of both is
+Loaded meshes already keep the triangles that marks will be cut from. Nothing in Kyusu places a decal yet and
+nothing makes a mark while the game runs; the approved design of both is
 [docs/plans/decals.md](../plans/decals.md).
 
 ## Decal materials
@@ -59,6 +60,32 @@ and bounds out, both in the surface's own space.
 
 The polygon clip under it is `ClipConvexPolygonWithoutSliversInto`
 (`math/geometry/3d/ConvexPolygonClip.h`), which also cuts a fluid's surface into cells.
+
+## The triangles a mesh keeps
+
+A decal cut while the game runs needs the surface's triangles, and those of a loaded mesh are otherwise only on
+the GPU. So a machine with a mesh cache, which is one that draws, also keeps them in main memory
+(`MeshTriangles`, `assets/static_mesh/MeshTriangles.h`). `StaticMeshAssetLoader` makes them on the loading
+thread and `StaticMeshCache` keeps them until the mesh unloads. A dedicated server has no mesh cache and makes none.
+A mesh built by code has them only if the code hands them to `CreateFromData` or `Adopt`.
+
+**What is kept.** Every triangle the mesh draws, each vertex's position, normal and lightmap coordinates, the section each
+triangle belongs to, and a tree over them (`BoundsTree`, `math/spatial/BoundsTree.h`, which `TriangleBvh` uses as
+well). A mesh does not know its materials, which each placement chooses, so no section is left out: a question names the
+sections it is about, with a bit for each as in `SectionMask`.
+
+| To find | Call | Answer |
+|---|---|---|
+| What a decal's box may cut | `AppendMeeting(BoundsInSurfaceSpace(box, toWorld), sections, out)` | Every triangle whose bounds meet the box's, as `ClipToDecalBox` takes them, in the order the sections draw them. The decal is the one the whole mesh would give, bit for bit |
+| What a hit landed on | `NearestFacing(query, toWorld, sections)` | The nearest point on a triangle that faces the direction, nearer than the reach. "Faces" is the clip's own rule (`FacesDirection`), so a decal laid there is not refused for its angle. An uneven or mirrored scale is measured as it stands in the world |
+
+**When a mesh reloads** its handle stays the same and `StaticMeshCache::ReloadCount` goes up. A decal cut from the old
+triangles is out of date from then on.
+
+**The limit.** `decals.max_receiver_bytes`, 32 MiB unless set, is for all of them together. Meshes get room in the order they
+load, so which one goes without depends on what loaded before it. It draws as ever, keeps no triangles
+(`Triangles` answers null) and stays so until it is loaded again, even when room comes free. The first refusal is a warning that
+names the mesh, and the log says when no refused mesh is left. What it costs is in [constraints.md](constraints.md#decals).
 
 ## Golden figures
 

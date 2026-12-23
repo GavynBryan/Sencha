@@ -129,7 +129,7 @@ counted, logged once at each end of a run of frames, and tested at its boundary.
 | New pieces a frame | 64, fixed: it sizes the spare slots; fewer if no slot is free | the rest wait, up to 128 marks, then are refused |
 | Pieces in one mark | 4 | the mark is refused: the box covers a surface too detailed for it |
 | Slot memory | 1.75 MiB at two frames in flight, 2 MiB at four | fixed at start |
-| Kept triangles | 32 MiB *est.*, `decals.max_receiver_bytes` | a mesh loaded past it keeps none and takes no marks until it is loaded again. Placed decals are unaffected |
+| Kept triangles | 32 MiB, `decals.max_receiver_bytes` | a mesh loaded past it keeps none and takes no marks until it is loaded again. Placed decals are unaffected |
 | Decal instances | the frame scratch's Optional pool | decals go before a portal or the world does; a linked view short of room sheds them with its particles |
 | Runs of one material at one order on one receiver, placed | 32, `kMaxMeshSections` | the cook makes another mesh; which of the two draws first is not promised |
 | Marks from particles a frame | 32 *est.*, `particles.max_contact_marks` | refused. Its own number: a blood spray cannot use up the sparks' `max_contact_effects` |
@@ -233,6 +233,19 @@ Measured: a layer of decals that fills the view costs 0.21 ms of GPU time, and f
 - **Tests:** box and nearest queries against brute force; bake output the same byte for byte;
   the memory limit at its boundary; reload and unload.
 - **Measured:** memory and load time on Loss Function's largest level.
+
+**As built, four things differ from the text above:**
+
+1. **`TriangleBvh` still owns its triangles.** The tree inside it moved out as `BoundsTree`, which holds bounds and indices and
+   knows nothing of triangles. `TriangleBvh` is that tree over a list of positions, and `MeshTriangles`, what a
+   mesh keeps, is the same tree over vertices that share corners. Kept as a `TriangleBvh` with the rest beside it, the
+   largest level's triangles would take 113 bytes each instead of 84. Nothing that uses `TriangleBvh` changed.
+2. **Every section is kept, not only those that take decals.** Each placement of a mesh chooses its materials, so
+   a mesh does not know. Questions name the sections they are about.
+3. **Meshes built by code keep none unless the code gives them.** A brush shown in Kyusu is one, and Kyusu has its
+   triangles already.
+4. **The 32 MiB default stays,** now measured: the largest level keeps 0.28 MiB
+   (`docs/renderer/constraints.md`, "Decals").
 
 ### D5. Placing on walls and ceilings
 

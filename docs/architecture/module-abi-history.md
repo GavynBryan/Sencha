@@ -3762,3 +3762,13 @@ value for each way a colour meets what is under it. A material shader that write
 again: its glow is scaled by alpha when its material is a decal.
 A `.smat` may say `"alpha_mode": "decal"`, which an older engine refuses to load, and a scene's `StaticMesh` may carry
 `decal_order`, 0 when it is not there. No save, wire or cooked mesh format changes.
+
+## v195
+
+**A loaded mesh keeps its triangles in main memory.** New: `assets/static_mesh/MeshTriangles.h` (`MeshTriangles`,
+`CopiedTriangles`, `FacingPointQuery`, `FacingPoint`), `math/spatial/BoundsTree.h`, the tree that was inside `TriangleBvh`,
+and `render/static_mesh/StaticMeshCVars.h`. `StaticMeshCache` gains `Triangles`, `ReloadCount` and
+`SetMaxKeptTriangleBytes`, and changes size with `StaticMeshEntry`; `CreateFromData` and `Adopt` take the triangles to
+keep, none unless given, and `ReloadInPlace` takes them always. `StaticMeshAssetLoader` stages a `StagedStaticMesh` in
+place of a `MeshGeometry`. `BoundsInSurfaceSpace` joins `render/DecalClip.h`, and `CentroidOf` and `FacesDirection` join
+`math/geometry/3d/Triangle3d.h`. No save, wire, scene or cooked format changes.

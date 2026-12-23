@@ -15,6 +15,7 @@
 #include <audio/SoundPlayer.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/config/EngineConfig.h>
+#include <core/console/ConsoleService.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
@@ -22,6 +23,7 @@
 #include <graphics/vulkan/GraphicsServices.h>
 #include <input/InputBindingCache.h>
 #include <particles/ParticleRuntime.h>
+#include <render/static_mesh/StaticMeshCVars.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <movement/MovementProfileBindingCache.h>
 #include <runtime/spawn/NetPrefabSpawner.h>
@@ -113,6 +115,7 @@ RuntimeContent::RuntimeContent(Engine& engine, Logger& log)
             graphics->Descriptors,
             graphics->Samplers,
             engine.SceneSerializers());
+        RegisterStaticMeshCVars(engine.Console().Registry(), *Assets_->StaticMeshes);
     }
     else
     {

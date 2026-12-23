@@ -118,6 +118,7 @@ refuses and counts past itself; see
 | Limit | Default | Set by | Past it | Counted in | Tested by |
 |---|---|---|---|---|---|
 | Decal instances | none of their own: 80 bytes each of the frame scratch's shared space, 1279 KiB at the default slice, about 16,000 of them in all the views together when nothing else asks for it | structural (`ScratchTag::DecalInstanceData`, Optional pool) | the highest orders go first. The opaque world, blended meshes such as glass, and linked views lose nothing to a decal: opaque meshes and links' surfaces are served before decals, decals leave the room their view's blended meshes need, and a linked view short of room sheds its own decals and particles and is not dropped for the main view's. Billboard particles draw after decals from the same space, so they can lose to them. Kyusu's viewports share one slice, and each keeps room only for its own blended meshes | `decals_dropped_count`, `RenderFrameHealth::DecalsDropped`; logged once at each end of a run of frames that lost some | `DecalsThatFit.StopWhereTheBlendedItemsRoomBegins`, `LinkedViewScratch.DecalsPastTheSliceCostNoView`; windowed: `DecalScratch.DecalsLostToAFullScratchCostNoLink` |
+| Triangles kept in main memory for decals to be cut from | 32 MiB for every loaded mesh together, about 400,000 triangles | `decals.max_receiver_bytes`, live from the next mesh loaded, 0 to 1 GiB | a mesh that does not fit keeps none until it is loaded again, and no decal can be cut from it while the game runs; it draws the same, and decals cooked into a level are untouched. Meshes are served in the order they load | not in the capture: a loaded mesh either has them or has not (`StaticMeshCache::Triangles`); logged when the first is refused, naming it, and when no refused mesh is left | `StaticMeshCacheTest.AMeshIsKeptAtTheLimitAndRefusedOneByteUnderIt`, `.RefusalsAreLoggedOnceAtEachEnd` |
 
 No number of overlapping layers is refused: a designer pays for them in time. Each decal
 lights its pixels again, so the cost follows the pixels covered and not the number of decals.
@@ -140,6 +141,20 @@ seen from 1.5 m with `render_host.decals` at `none`, `one_layer`, `two_layers`
 and `four_layers`. Each figure is the median of five interleaved runs' medians, over the last 400
 of 900 uncapped frames. The CPU figures varied by up to 0.003 ms from run to run. No run dropped a
 decal or an instance.
+
+**What the kept triangles cost.** 50 to 85 bytes a triangle, more where vertices are shared less: 28 for each vertex, 17
+for each triangle and about 24 for its share of the tree.
+
+| Meshes | Triangles | On the GPU | Kept | Reading them on the loading thread | And building what is kept |
+|---|---|---|---|---|---|
+| Loss Function's largest level, `Z-Sanctum-Lunge`: 9 | 3,426 | 309 KiB | 282 KiB | 0.14 to 0.19 ms | +0.4 ms |
+| Every static mesh of Loss Function: 327 | 21,405 | 1.6 MiB | 1.5 MiB | 1.6 ms | +1.7 ms |
+| One dense grid: 1 | 980,000 | 36 MiB | 47 MiB | 37 ms | +206 ms |
+
+The default holds that level more than a hundred times over and the whole game twenty times, so it is there for a mesh nobody
+meant to load, as the third row is. Measured 2026-12-23, compiled with -O2, from copies of the cooked meshes given to
+`StaticMeshAssetLoader` with and without a cache; no level was opened, because a process that draws nothing loads no mesh.
+Each time is the best of 41.
 
 ## Device floor
 
