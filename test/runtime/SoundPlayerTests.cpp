@@ -17,50 +17,6 @@ namespace
 {
 constexpr std::string_view kNearby = R"(, "falloff": { "inner": 1, "outer": 10 })";
 
-struct SoundWorld : SoundTestContent
-{
-    explicit SoundWorld(const EngineAudioConfig& config = Bus("Sfx", 8))
-        : SoundTestContent(config)
-    {
-        Entities.RegisterComponent<WorldTransform>();
-    }
-
-    EntityId Stand(Vec3d at)
-    {
-        const EntityId entity = Entities.CreateEntity();
-        Entities.AddComponent(entity, WorldTransform{ .Value = At(at) });
-        return entity;
-    }
-
-    static Transform3f At(Vec3d position)
-    {
-        Transform3f pose = Transform3f::Identity();
-        pose.Position = position;
-        return pose;
-    }
-
-    void Frame(Vec3d listener = Vec3d::Zero(), double seconds = 1.0 / 60.0)
-    {
-        const Transform3f pose = At(listener);
-        Sounds.Update(Entities, &pose, 0.0, seconds);
-        Audio.Tick();
-    }
-
-    // False when it is still playing after ten seconds.
-    bool WaitUntilOver(VoiceId voice)
-    {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-        while (Sounds.IsPlaying(voice) && std::chrono::steady_clock::now() < deadline)
-        {
-            Frame();
-            std::this_thread::yield();
-        }
-        return !Sounds.IsPlaying(voice);
-    }
-
-    World Entities;
-};
-
 class SoundPlaying : public ::testing::Test
 {
 protected:

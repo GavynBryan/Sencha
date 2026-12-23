@@ -163,7 +163,7 @@ void MusicPlayer::AdvanceFades(double seconds)
             active.FadeLevel = std::min(1.0f, active.FadeLevel + ShareOfFade(seconds, active.Settings.FadeInSeconds));
         else if (canFadeOut)
             active.FadeLevel = std::max(0.0f, active.FadeLevel - ShareOfFade(seconds, active.Settings.FadeOutSeconds));
-        Service.SetGainPanAndPitch(active.Voice, active.Settings.Gain * active.FadeGain(), 0.0f, 1.0f);
+        Service.Set(active.Voice, { .Gain = active.Settings.Gain * active.FadeGain() });
     }
 }
 

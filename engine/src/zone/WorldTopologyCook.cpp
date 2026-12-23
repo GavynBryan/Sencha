@@ -106,8 +106,7 @@ bool CookWorldTopology(WorldPartitionManifest& manifest,
         endpointB.OwnerZone = zoneB->Id;
         endpointB.OtherZone = zoneA->Id;
         endpointB.Side = DockSide::B;
-        endpointB.Frame.Normal = -frame.Normal;
-        endpointB.Frame.Right = -frame.Right;
+        endpointB.Frame = ApertureFromBehind(frame);
 
         FindZoneHeader(cooked, zoneA->Id)->Docks.push_back(std::move(endpointA));
         FindZoneHeader(cooked, zoneB->Id)->Docks.push_back(std::move(endpointB));

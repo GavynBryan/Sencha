@@ -366,11 +366,11 @@ TEST(AudioServiceVoices, PastTheLimitTheLeastImportantPlaysUnheardUntilThereIsRo
     EXPECT_FALSE(audio.IsHeard(quiet));
     EXPECT_TRUE(audio.IsPlaying(quiet)) << "it goes on in silence";
 
-    audio.SetGainPanAndPitch(loud.front(), 0.0f, 0.0f, 1.0f);
+    audio.Set(loud.front(), { .Gain = 0.0f });
     audio.Tick();
     EXPECT_TRUE(audio.IsHeard(quiet)) << "one moved out of earshot";
 
-    audio.SetGainPanAndPitch(loud.back(), std::numeric_limits<float>::infinity(), 0.0f, 1.0f);
+    audio.Set(loud.back(), { .Gain = std::numeric_limits<float>::infinity() });
     audio.Tick();
     EXPECT_FALSE(audio.IsHeard(loud.back())) << "the mixer plays such a gain as silence, so it takes no place";
 }
@@ -389,10 +389,10 @@ TEST(AudioServiceVoices, OneThatIsPausedMutedOrStandsStillTakesNoPlaceAmongTheHe
     EXPECT_FALSE(audio.IsHeard(sound));
     audio.Resume(sound);
     EXPECT_TRUE(audio.IsHeard(sound));
-    audio.SetGainPanAndPitch(sound, 1.0f, 0.0f, 0.0f);
+    audio.Set(sound, { .Gain = 1.0f, .Pitch = 0.0f });
     audio.Tick();
     EXPECT_FALSE(audio.IsHeard(sound));
-    audio.SetGainPanAndPitch(sound, 1.0f, 0.0f, 1.0f);
+    audio.Set(sound, { .Gain = 1.0f });
     audio.Tick();
     EXPECT_TRUE(audio.IsHeard(sound));
     audio.SetBusMuted("Sfx", true);

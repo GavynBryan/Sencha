@@ -4,6 +4,7 @@
 // that changes the lightmap restales the cook hash. Headless: no AssetSystem,
 // no graphics.
 
+#include "document/CookedLeftovers.h"
 #include "document/DocumentCook.h"
 #include "CookedSmapReaders.h"
 #include "document/DocumentSerialization.h"
@@ -14,6 +15,7 @@
 #include <assets/static_mesh/MeshLoader.h>
 #include <assets/texture/TextureLoader.h>
 #include <core/assets/AssetRef.h>
+#include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <render/LightComponentTypes.h>
@@ -457,6 +459,35 @@ TEST_F(BakedLightingCookTest, NoLightingProfileWithdrawsPublishedLighting)
     EXPECT_FALSE(fs::exists(Root / ".cooked/levels/test/ao.stex"));
 
     EXPECT_FALSE(CookedZoneLightmap().has_value());
+}
+
+TEST_F(BakedLightingCookTest, OpeningTheProjectLeavesALivingLevelNothingToBakeAgain)
+{
+    const fs::path level = AuthorFloorWithLight(LightBakeContribution::Direct);
+    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    LoggingProvider logging;
+    (void)ClearAndHoldCookedFolders({ &Root, 1 }, logging.GetLogger<BakedLightingCookTest>());
+
+    EXPECT_TRUE(CookDocument(level, Root, 16.0).CacheHit);
+    const DocumentCookResult rebuilt =
+        CookDocument(level, Root, 16.0, nullptr, nullptr, {}, DocumentCookOptions{ .Profile = &BuiltInCookProfiles()[2] });
+    ASSERT_TRUE(rebuilt.Success) << rebuilt.Error;
+    const DocumentCookResult relit = CookDocument(level, Root, 16.0);
+    EXPECT_NE(std::ranges::find(relit.ReusedSteps, CookStepIds::DirectLightmap), relit.ReusedSteps.end());
+}
+
+TEST_F(BakedLightingCookTest, LightingIsWithdrawnWithoutARecordOfTheLastCook)
+{
+    const fs::path level = AuthorFloorWithLight(LightBakeContribution::Direct);
+    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    ASSERT_TRUE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
+    fs::remove(Root / ".cooked/index.json");
+
+    const DocumentCookResult unlit = CookDocument(level, Root, 16.0, nullptr, nullptr, {},
+                                                  DocumentCookOptions{ .Profile = &BuiltInCookProfiles()[2] });
+    ASSERT_TRUE(unlit.Success) << unlit.Error;
+    EXPECT_FALSE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
+    EXPECT_FALSE(fs::exists(Root / ".cooked/levels/test/ao.stex"));
 }
 
 // A structure-only recook that neither targets lighting nor withdraws it keeps

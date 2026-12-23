@@ -1,5 +1,6 @@
 #include "PublishedCook.h"
 
+#include "DocumentCook.h"
 #include "DocumentCookPaths.h"
 #include "EditorDocument.h"
 
@@ -22,7 +23,7 @@ std::string StandaloneCookName(const EditorDocument& document)
         : "untitled";
 }
 
-std::string StandaloneCookSource(const EditorDocument& document, std::string_view levelName)
+std::string DocumentCookSource(const EditorDocument& document, std::string_view levelName)
 {
     if (const std::string assetPath = document.SourceAssetPath(); assetPath.starts_with(kAssetPathPrefix))
         return assetPath.substr(kAssetPathPrefix.size());
@@ -35,7 +36,7 @@ std::filesystem::path StandaloneCookScenePath(const std::filesystem::path& asset
     if (!document.HasFilePath())
         return {};
     const std::string levelName = StandaloneCookName(document);
-    return DeriveDocumentCookPaths(assetsRoot, StandaloneCookSource(document, levelName), levelName, {}, 0).Scene;
+    return DeriveDocumentCookPaths(assetsRoot, DocumentCookSource(document, levelName), levelName, {}, 0).Scene;
 }
 
 std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot, std::string_view worldStem,
@@ -84,15 +85,18 @@ void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const
     MountCookedFile(root, assets, scene);
 }
 
-void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene)
+void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const DocumentCookResult& cook)
 {
-    MountCookedScene(root, assets, scene);
+    const ContentMountId mount = assets.Registry.MountHolding(root.Authored);
+    for (const std::string& path : cook.WithdrawnPaths)
+        (void)assets.Registry.Unregister(path, mount);
+    MountCookedScene(root, assets, cook.CookedScenePath);
     CookedCacheIndex index;
     if (!CookedCacheIndex::LoadFromFile((root.Cooked / kCookedCacheIndexFileName).generic_string(), index))
         return;
-    const std::string path = AssetPathOf(scene.lexically_relative(root.Cooked).generic_string());
+    const std::string path = AssetPathOf(cook.CookedScenePath.lexically_relative(root.Cooked).generic_string());
     for (const auto& [key, entry] : index.Entries())
         for (const CookedArtifact& artifact : entry.Artifacts)
             if (artifact.Path == path)
-                (void)assets.Registry.AssignIdFromMount(path, artifact.Id, assets.Registry.MountHolding(root.Authored));
+                (void)assets.Registry.AssignIdFromMount(path, artifact.Id, mount);
 }

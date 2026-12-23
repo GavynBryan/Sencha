@@ -293,7 +293,8 @@ void LoadedLevel::AttachSceneContent(RuntimeWorld& runtime,
         AttachZoneProbes(pipeline->GetProbeVolumes(), zone, *staged.Probes);
     AttachZonePresentation(zone, contents.Presentation);
     if (staged.Acoustics.has_value())
-        AttachZoneAcoustics(runtime, zone, std::move(*staged.Acoustics));
+        AttachZoneAcoustics(runtime, zone, std::move(*staged.Acoustics),
+                            Partition.has_value() ? Partition->DocksFrom(zone.Id) : std::span<const DockEndpoint>{});
     if (staged.Navigation.has_value())
     {
         const ZoneNavigation* navigation =
