@@ -52,9 +52,9 @@ wakes publishes Stay, not a second Enter. What left in the meantime publishes
 nothing, since nothing was sensing, and enters when it comes back. A detaching
 zone suspends its pairs the same way, for its capture to write.
 
-A pair whose Enter is in the last published sample (`JustEntered`) is not
-remembered, by a sleeping zone or by a capture: fixed logic would have heard it on
-the next tick, and hears it when the zone is sampled again. An Exit in that last
+A sleeping zone and a capture remember only `AnnouncedPairs`, not a pair whose
+Enter is in the last published sample: fixed logic would have heard it on the
+next tick, and hears it when the zone is sampled again. An Exit in that last
 sample is dropped with the zone's other occurrences.
 
 ## Across a load

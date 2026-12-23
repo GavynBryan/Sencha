@@ -3876,6 +3876,6 @@ manifest `.cooked/worlds/<name>.sworld.json` is no longer written or read, so ev
 ## v204
 
 **What is inside a sensor is remembered while its zone sleeps.** `SensorOverlaps` gains `SuspendIf` and
-`JustEntered` and loses `ForgetOccurrencesIf`. A zone that leaves physics suspends its pairs where it forgot them: what
+`AnnouncedPairs` and loses `ForgetOccurrencesIf`. A zone that leaves physics suspends its pairs where it forgot them: what
 is still inside when the zone wakes, or comes back after it unloaded, publishes Stay and not a second Enter. No save,
 wire, scene or cooked format changes.

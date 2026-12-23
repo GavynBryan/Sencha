@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <ranges>
 #include <span>
 #include <vector>
 
@@ -67,14 +68,20 @@ public:
         std::erase_if(Published, [&](const SensorOccurrence& occurrence) { return predicate(occurrence.Pair); });
     }
 
-    // For pairs no sample will see for a while: each becomes a seed, unless its Enter is still to be
-    // heard. Past the capacity it is forgotten and counted as a refused seed.
+    // Without those whose Enter is in the published sample, which fixed logic hears on the next tick.
+    [[nodiscard]] auto AnnouncedPairs() const
+    {
+        return Active | std::views::filter([this](SensorPair pair) { return !JustEntered(pair); });
+    }
+
+    // For pairs no sample will see for a while: each announced one becomes a seed. Past the capacity
+    // it is forgotten and counted as a refused seed.
     template<class Predicate>
     void SuspendIf(Predicate&& predicate)
     {
-        for (const SensorPair& pair : Active)
+        for (const SensorPair& pair : AnnouncedPairs())
         {
-            if (!predicate(pair) || JustEntered(pair))
+            if (!predicate(pair))
                 continue;
             if (HasRoomForASeed())
                 Seed(pair);
@@ -105,8 +112,6 @@ public:
 
     [[nodiscard]] std::span<const SensorOccurrence> Occurrences() const { return Published; }
     [[nodiscard]] std::span<const SensorPair> Pairs() const { return Active; }
-    // Its Enter is in the published sample, which fixed logic hears on the next tick.
-    [[nodiscard]] bool JustEntered(SensorPair pair) const;
     [[nodiscard]] std::size_t Capacity() const { return Limit; }
     [[nodiscard]] std::uint64_t OverflowCount() const { return Overflows; }
 
@@ -117,6 +122,7 @@ private:
         bool Occupied;
     };
 
+    [[nodiscard]] bool JustEntered(SensorPair pair) const;
     [[nodiscard]] bool HasRoomForASeed() const { return AwaitedSeeds.size() + Seeded.size() < Limit; }
 
     SensorQueryCounts Queries;
