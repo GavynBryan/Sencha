@@ -72,9 +72,8 @@ struct CharacterMoveRequest
     Vec3d Gravity;
     Vec3d UpAxis;
     float GravityScale = 1.0f;
-    // Of the character's own time, and how much of that passes in each second of the world's, in which bodies move.
-    float DeltaSeconds = 0.0f;
-    float TimeScale = 1.0f;
+    float DeltaSeconds = 0.0f; // of the character's own time
+    float TimeScale = 1.0f;    // its own seconds to one of the world's: below one it is slowed
 
     // Cleared by modes that must leave the ground on purpose (a jump's first
     // tick), which snapping would otherwise cancel.

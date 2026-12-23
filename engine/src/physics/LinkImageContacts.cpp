@@ -35,8 +35,8 @@ void LinkImageContacts::EndMove(const JPH::CharacterVirtual& character, JPH::Vec
         return;
     const float shareOnGround = -character.GetGroundNormal().Dot(gravity.NormalizedOr(JPH::Vec3::sZero()));
     if (shareOnGround > 0.0f)
-        BodyAsMet(World, ground).Push(character.GetMass() * shareOnGround * dt * gravity,
-                                      character.GetGroundPosition());
+        BodyAsMet(World, ground).ApplyImpulse(character.GetMass() * shareOnGround * dt * gravity,
+                                              character.GetGroundPosition());
 }
 
 void LinkImageContacts::OnAdjustBodyVelocity(const JPH::CharacterVirtual*, const JPH::Body& body, JPH::Vec3& linear,
@@ -75,5 +75,5 @@ void LinkImageContacts::Push(const JPH::CharacterVirtual& character, const JPH::
         return;
     const float impulse =
         std::min(kShareOfClosingSpeed * closing / inverseMass, character.GetMaxStrength() * StepSeconds);
-    met.Push(WithoutDownwardPart(impulse * normal, character.GetUp()), point);
+    met.ApplyImpulse(WithoutDownwardPart(impulse * normal, character.GetUp()), point);
 }

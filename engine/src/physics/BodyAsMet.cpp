@@ -22,49 +22,49 @@ BodyAsMet::BodyAsMet(PhysicsWorldImpl& world, JPH::BodyID met)
 
 JPH::Vec3 BodyAsMet::LinearVelocity() const
 {
-    return TurnFromReal(Body.GetLinearVelocity());
+    return FromRealDirection(Body.GetLinearVelocity());
 }
 
 JPH::Vec3 BodyAsMet::AngularVelocity() const
 {
-    return TurnFromReal(Body.GetAngularVelocity());
+    return FromRealDirection(Body.GetAngularVelocity());
 }
 
 JPH::Vec3 BodyAsMet::VelocityAt(JPH::RVec3Arg point) const
 {
-    return TurnFromReal(Body.GetPointVelocity(PlaceOnReal(point)));
+    return FromRealDirection(Body.GetPointVelocity(ToRealPoint(point)));
 }
 
 float BodyAsMet::InverseMassAt(JPH::RVec3Arg point, JPH::Vec3Arg direction) const
 {
     const JPH::Vec3 torque =
-        JPH::Vec3(PlaceOnReal(point) - Body.GetCenterOfMassPosition()).Cross(TurnToReal(direction));
+        JPH::Vec3(ToRealPoint(point) - Body.GetCenterOfMassPosition()).Cross(ToRealDirection(direction));
     return InverseMass(Body) + SpinFrom(Body, torque).Dot(torque);
 }
 
-void BodyAsMet::Push(JPH::Vec3Arg impulse, JPH::RVec3Arg point)
+void BodyAsMet::ApplyImpulse(JPH::Vec3Arg impulse, JPH::RVec3Arg point)
 {
-    World.System.GetBodyInterface().AddImpulse(Body.GetID(), TurnToReal(impulse), PlaceOnReal(point));
+    World.System.GetBodyInterface().AddImpulse(Body.GetID(), ToRealDirection(impulse), ToRealPoint(point));
 }
 
 void BodyAsMet::MoveBy(JPH::Vec3Arg offset)
 {
-    World.System.GetBodyInterface().SetPosition(Body.GetID(), Body.GetPosition() + TurnToReal(offset),
+    World.System.GetBodyInterface().SetPosition(Body.GetID(), Body.GetPosition() + ToRealDirection(offset),
                                                 JPH::EActivation::Activate);
     World.Images.UpdateOf(FromJph(Body.GetID()));
 }
 
-JPH::RVec3 BodyAsMet::PlaceOnReal(JPH::RVec3Arg point) const
+JPH::RVec3 BodyAsMet::ToRealPoint(JPH::RVec3Arg point) const
 {
     return ToJphR(ToReal.TransformPoint(FromJphR(point)));
 }
 
-JPH::Vec3 BodyAsMet::TurnToReal(JPH::Vec3Arg direction) const
+JPH::Vec3 BodyAsMet::ToRealDirection(JPH::Vec3Arg direction) const
 {
     return ToJph(ToReal.Rotation) * direction;
 }
 
-JPH::Vec3 BodyAsMet::TurnFromReal(JPH::Vec3Arg direction) const
+JPH::Vec3 BodyAsMet::FromRealDirection(JPH::Vec3Arg direction) const
 {
     return ToJph(ToReal.Rotation).Conjugated() * direction;
 }

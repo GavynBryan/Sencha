@@ -127,6 +127,7 @@ struct PhysicsWorldImpl
     LinkContactFinder LinkContacts;
     LinkImages Images;
     std::vector<CharacterBlow> CharacterBlows; // since the last step
+    float LastStepSeconds = 0.0f;
 
     PhysicsWorldImpl()
         : Temp(kPhysicsTempAllocatorBytes)

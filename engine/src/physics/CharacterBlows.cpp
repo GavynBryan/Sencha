@@ -13,37 +13,35 @@
 #include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
 
 #include <algorithm>
-#include <utility>
+#include <span>
+#include <vector>
 
 namespace
 {
-using BodyHits = JPH::Array<JPH::CollideShapeResult>;
+// Below this a direction is held by rounding alone.
+constexpr float kHeldTolerance = 1.0e-4f;
+// Metres a second: what rests against a character comes at it no faster, and by rounding alone.
+constexpr float kLeastBlow = 1.0e-3f;
+// Two directions are against each other from here on: 120 degrees apart.
+constexpr float kOpposed = -0.5f;
 
-// The deepest or nearest point of each moving body the character touches or could be reached by, from its own position.
-BodyHits FindBodiesNear(const PhysicsWorldImpl& world, const JPH::CharacterVirtual& character,
-                        const JPH::ObjectLayerFilter& layers, const JPH::BodyFilter& bodies)
+// A moving body the character touches, or that could reach it in this move.
+struct NearBody
 {
-    JPH::CollideShapeSettings settings;
-    settings.mMaxSeparationDistance = character.GetCharacterPadding() + CharacterMover::ContactScanDistance;
-    settings.mCollectFacesMode = JPH::ECollectFacesMode::CollectFaces;
-    JPH::ClosestHitPerBodyCollisionCollector<JPH::CollideShapeCollector> hits;
-    world.System.GetNarrowPhaseQuery().CollideShape(
-        character.GetShape(), JPH::Vec3::sOne(), character.GetCenterOfMassTransform(), settings,
-        character.GetPosition(), hits, JPH::SpecifiedBroadPhaseLayerFilter(PhysicsBroadPhaseLayers::Moving), layers, bodies);
-    // The broad phase finds them in no fixed order.
-    std::ranges::sort(hits.mHits, [](const JPH::CollideShapeResult& a, const JPH::CollideShapeResult& b) {
-        return a.mBodyID2 < b.mBodyID2;
-    });
-    return std::move(hits.mHits);
-}
+    BodyAsMet Body;
+    JPH::SubShapeID Part;
+    JPH::RVec3 Point;           // on the body, in the middle of where the two meet
+    JPH::Vec3 TowardsCharacter; // unit length, square to where they meet
+    float Gap = 0.0f;           // below zero they overlap
+};
 
-// On the body. The hit names any one point of an edge or a face that meets the character flat, which would spin it.
-JPH::Vec3 MiddleOfContact(const JPH::CollideShapeResult& hit)
+// The hit names any one point of an edge or a face that meets the character flat, which would spin the body.
+JPH::Vec3 MiddleOfContact(const JPH::CollideShapeResult& hit, float farthestApart)
 {
     JPH::ContactPoints onCharacter;
     JPH::ContactPoints onBody;
-    JPH::ManifoldBetweenTwoFaces(hit.mContactPointOn1, hit.mContactPointOn2, hit.mPenetrationAxis,
-                                 CharacterMover::ContactScanDistance, hit.mShape1Face, hit.mShape2Face, onCharacter,
+    JPH::ManifoldBetweenTwoFaces(hit.mContactPointOn1, hit.mContactPointOn2, hit.mPenetrationAxis, farthestApart,
+                                 hit.mShape1Face, hit.mShape2Face, onCharacter,
                                  onBody JPH_IF_DEBUG_RENDERER(, JPH::RVec3::sZero()));
     JPH::Vec3 sum = JPH::Vec3::sZero();
     for (const JPH::Vec3& point : onBody)
@@ -51,113 +49,139 @@ JPH::Vec3 MiddleOfContact(const JPH::CollideShapeResult& hit)
     return sum / static_cast<float>(onBody.size());
 }
 
+// Without sensors, and without what the character stands on, which carries it.
+std::vector<NearBody> FindBodiesNear(PhysicsWorldImpl& world, const JPH::CharacterVirtual& character,
+                                     const JPH::ObjectLayerFilter& layers, const JPH::BodyFilter& bodies)
+{
+    JPH::CollideShapeSettings settings;
+    settings.mMaxSeparationDistance = character.GetCharacterPadding() + CharacterMover::ContactScanDistance;
+    settings.mCollectFacesMode = JPH::ECollectFacesMode::CollectFaces;
+    JPH::ClosestHitPerBodyCollisionCollector<JPH::CollideShapeCollector> found;
+    const JPH::RVec3 origin = character.GetPosition(); // of the points it finds
+    world.System.GetNarrowPhaseQuery().CollideShape(
+        character.GetShape(), JPH::Vec3::sOne(), character.GetCenterOfMassTransform(), settings, origin, found,
+        JPH::SpecifiedBroadPhaseLayerFilter(PhysicsBroadPhaseLayers::Moving), layers, bodies);
+    // The broad phase finds them in no fixed order.
+    std::ranges::sort(found.mHits, [](const JPH::CollideShapeResult& a, const JPH::CollideShapeResult& b) {
+        return a.mBodyID2 < b.mBodyID2;
+    });
+
+    std::vector<NearBody> near;
+    for (const JPH::CollideShapeResult& hit : found.mHits)
+    {
+        const BodyAsMet body(world, hit.mBodyID2);
+        const bool carriesIt = character.IsSupported() && hit.mBodyID2 == character.GetGroundBodyID();
+        const JPH::Vec3 towards = -hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero());
+        if (body.Real().IsSensor() || carriesIt || towards.IsNearZero())
+            continue;
+        near.push_back({ .Body = body,
+                         .Part = hit.mSubShapeID2,
+                         .Point = origin + MiddleOfContact(hit, settings.mMaxSeparationDistance),
+                         .TowardsCharacter = towards,
+                         .Gap = -hit.mPenetrationDepth - character.GetCharacterPadding() });
+    }
+    return near;
+}
+
 // The character while bodies strike it, one after another.
 class StruckCharacter
 {
 public:
     StruckCharacter(PhysicsWorldImpl& world, const JPH::CharacterVirtual& character, JPH::Vec3Arg velocity,
-                    const BodyHits& near)
+                    std::span<const NearBody> near)
         : World(world)
         , Character(character)
         , Ground(character.IsSupported() ? character.GetGroundVelocity() : JPH::Vec3::sZero())
         , Near(near)
         , Wanted(velocity)
+        , Walk(WithoutPartHeld(velocity - Ground))
     {
     }
 
-    [[nodiscard]] JPH::Vec3 LeftWith() const { return Wanted + Knock; }
-    void MeetBody(const JPH::CollideShapeResult& hit, float seconds);
+    [[nodiscard]] JPH::Vec3 Velocity() const { return Wanted + Knock; }
+    void TakeBlowFrom(const NearBody& near, float seconds);
 
 private:
-    [[nodiscard]] float ClosingSpeed(JPH::Vec3Arg bodyVelocity, JPH::Vec3Arg into) const;
     [[nodiscard]] JPH::Vec3 WithoutPartHeld(JPH::Vec3Arg motion) const;
-    [[nodiscard]] bool IsSqueezedAgainst(JPH::Vec3Arg into) const;
     [[nodiscard]] bool IsHeldBy(const JPH::CharacterVirtual::Contact& contact) const;
-    void Report(const BodyAsMet& body, const JPH::SubShapeID& part, JPH::RVec3Arg point, JPH::Vec3Arg impulse);
+    [[nodiscard]] bool IsSqueezedAgainst(JPH::Vec3Arg towards) const;
 
     PhysicsWorldImpl& World;
     const JPH::CharacterVirtual& Character;
     JPH::Vec3 Ground; // the velocity of what it stands on
-    const BodyHits& Near;
+    std::span<const NearBody> Near;
     JPH::Vec3 Wanted;
-    JPH::Vec3 Knock = JPH::Vec3::sZero(); // from the bodies met so far
+    JPH::Vec3 Walk; // over what it stands on, as far as nothing holds it
+    JPH::Vec3 Knock = JPH::Vec3::sZero(); // from the blows so far
 };
 
-void StruckCharacter::MeetBody(const JPH::CollideShapeResult& hit, float seconds)
+void StruckCharacter::TakeBlowFrom(const NearBody& near, float seconds)
 {
-    BodyAsMet body(World, hit.mBodyID2);
-    const JPH::Vec3 into = -hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero());
-    // What it can stand on carries it instead.
-    if (!body.Real().IsDynamic() || body.Real().IsSensor() || !Character.IsSlopeTooSteep(into))
-        return;
-
-    const JPH::RVec3 point = Character.GetPosition() + MiddleOfContact(hit);
-    const float closing = ClosingSpeed(body.VelocityAt(point), into);
-    const float gap = -hit.mPenetrationDepth - Character.GetCharacterPadding();
-    if (closing <= 0.0f || gap > closing * seconds)
+    BodyAsMet body = near.Body;
+    const JPH::Vec3 towards = near.TowardsCharacter;
+    const JPH::Vec3 bodyVelocity = body.VelocityAt(near.Point);
+    const float closing = (bodyVelocity - (Ground + Walk + Knock)).Dot(towards);
+    // What the character walks into is a push, which its move makes within its strength. Only the rest is a blow.
+    const float walksIntoIt = std::max(-Walk.Dot(towards), 0.0f);
+    const float speed = closing - walksIntoIt;
+    // The move finds bodies where they stand now, so its ground may take the character into one that is on its way off.
+    const float carriedIntoIt = std::max(-Ground.Dot(towards), 0.0f) * seconds;
+    if (!body.Real().IsDynamic() || speed < kLeastBlow || std::max(closing * seconds, carriedIntoIt) < near.Gap)
         return;
 
     // As two objects of their masses, without bounce. One that is held gives way only along what holds it.
-    const JPH::Vec3 givesWay = WithoutPartHeld(into);
-    const float characterShare = givesWay.Dot(into) / Character.GetMass();
-    const float bodyShare = body.InverseMassAt(point, into);
-    const float impulse = closing / (characterShare + bodyShare);
-    body.Push(-impulse * into, point);
+    const JPH::Vec3 givesWay = WithoutPartHeld(towards);
+    const float characterInverseMass = std::max(givesWay.Dot(towards), 0.0f) / Character.GetMass();
+    const float bodyInverseMass = body.InverseMassAt(near.Point, towards);
+    const float impulse = speed / (characterInverseMass + bodyInverseMass);
+    body.ApplyImpulse(-impulse * towards, near.Point);
     Knock += impulse / Character.GetMass() * givesWay;
 
-    // The move takes the character out of it by its own share, unless another body is in the way.
-    // The body goes no farther back than it came in this time, where nothing was in its way.
-    const float overlap = std::min(-gap, closing * seconds);
-    const float shareMovedBack = IsSqueezedAgainst(into) ? 1.0f : bodyShare / (characterShare + bodyShare);
+    // The move takes the character out of it by the rest, unless another body is in the way.
+    // The body goes no farther back than it came in the last step, where nothing was in its way, and than the
+    // character's ground takes it.
+    const float cameThisFar = std::max(bodyVelocity.Dot(towards), 0.0f) * World.LastStepSeconds;
+    const float overlap = std::min(-near.Gap, cameThisFar) + carriedIntoIt;
+    const float partMovedBack =
+        IsSqueezedAgainst(towards) ? 1.0f : bodyInverseMass / (characterInverseMass + bodyInverseMass);
     if (overlap > 0.0f)
-        body.MoveBy(-overlap * shareMovedBack * into);
+        body.MoveBy(-overlap * partMovedBack * towards);
 
-    Report(body, hit.mSubShapeID2, point, impulse * into);
+    World.CharacterBlows.push_back({ .Character = UnpackEntity(Character.GetUserData()),
+                                     .Body = SourceOfHit(World, body.Real(), near.Part).Entity,
+                                     .Point = FromJphR(near.Point),
+                                     .Impulse = FromJph(impulse * towards) });
 }
 
-// Only what the body brings: what the character walks into is a push, which its move makes. Both are measured from
-// what it stands on, as a lift or a cart drives it into a body with more than its own strength. What another body
-// knocked it to counts in full.
-float StruckCharacter::ClosingSpeed(JPH::Vec3Arg bodyVelocity, JPH::Vec3Arg into) const
-{
-    const float brought = (bodyVelocity - Ground).Dot(into);
-    const float retreat = WithoutPartHeld(Wanted - Ground).Dot(into);
-    return brought - std::max(retreat, 0.0f) - Knock.Dot(into);
-}
-
-// `motion` less the part of it into what holds the character.
+// `motion` less the part of it into what holds the character. None where turning from one runs it into another, as
+// in a wide corner.
 JPH::Vec3 StruckCharacter::WithoutPartHeld(JPH::Vec3Arg motion) const
 {
     JPH::Vec3 free = motion;
     for (const JPH::CharacterVirtual::Contact& contact : Character.GetActiveContacts())
         if (IsHeldBy(contact))
             free -= std::min(free.Dot(contact.mContactNormal), 0.0f) * contact.mContactNormal;
-    return free;
-}
-
-// Whether a body on the other side is in the way of one that is pushed along `into`.
-bool StruckCharacter::IsSqueezedAgainst(JPH::Vec3Arg into) const
-{
-    return std::ranges::any_of(Near, [&](const JPH::CollideShapeResult& hit) {
-        return hit.mPenetrationDepth + Character.GetCharacterPadding() > 0.0f && hit.mPenetrationAxis.Dot(into) > 0.0f;
-    });
+    const bool runsIntoAnother =
+        std::ranges::any_of(Character.GetActiveContacts(), [&](const JPH::CharacterVirtual::Contact& contact) {
+            return IsHeldBy(contact) && free.Dot(contact.mContactNormal) < -kHeldTolerance * motion.Length();
+        });
+    return runsIntoAnother ? JPH::Vec3::sZero() : free;
 }
 
 // By what no blow moves: the ground under it, a wall behind it.
 bool StruckCharacter::IsHeldBy(const JPH::CharacterVirtual::Contact& contact) const
 {
-    return contact.mHadCollision && !contact.mWasDiscarded && !contact.mIsSensorB
-        && BodyOf(World, FromJph(contact.mBodyB)) != nullptr
-        && !BodyAsMet(World, contact.mBodyB).Real().IsDynamic();
+    const JPH::Body* const body = BodyOf(World, World.Images.RealBody(FromJph(contact.mBodyB)));
+    return contact.mHadCollision && !contact.mWasDiscarded && !contact.mIsSensorB && body != nullptr
+        && !body->IsDynamic();
 }
 
-void StruckCharacter::Report(const BodyAsMet& body, const JPH::SubShapeID& part, JPH::RVec3Arg point,
-                             JPH::Vec3Arg impulse)
+// Whether a body on the other side is in the way of a character that is moved `towards` it.
+bool StruckCharacter::IsSqueezedAgainst(JPH::Vec3Arg towards) const
 {
-    World.CharacterBlows.push_back({ .Character = UnpackEntity(Character.GetUserData()),
-                                     .Body = SourceOfHit(World, body.Real(), part).Entity,
-                                     .Point = FromJphR(point),
-                                     .Impulse = FromJph(impulse) });
+    return std::ranges::any_of(Near, [&](const NearBody& other) {
+        return other.Gap <= 0.0f && other.TowardsCharacter.Dot(towards) < kOpposed;
+    });
 }
 } // namespace
 
@@ -167,9 +191,9 @@ JPH::Vec3 TakeBlows(PhysicsWorldImpl& world, const JPH::CharacterVirtual& charac
     if (seconds <= 0.0f || character.GetMass() <= 0.0f
         || world.System.GetNumActiveBodies(JPH::EBodyType::RigidBody) == 0)
         return velocity;
-    const BodyHits near = FindBodiesNear(world, character, layers, bodies);
+    const std::vector<NearBody> near = FindBodiesNear(world, character, layers, bodies);
     StruckCharacter struck(world, character, velocity, near);
-    for (const JPH::CollideShapeResult& hit : near)
-        struck.MeetBody(hit, seconds);
-    return struck.LeftWith();
+    for (const NearBody& body : near)
+        struck.TakeBlowFrom(body, seconds);
+    return struck.Velocity();
 }

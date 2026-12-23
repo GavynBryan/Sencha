@@ -597,6 +597,20 @@ do the work and delete the entry.
   running it. An actor's own holds die with it, so CTX Charge and every Stage 10
   ability are covered; the first ability that poses another entity is not.
 
+## Bodies that go on pushing a dilated character
+
+- **What:** the backend compares a body's velocity, which is in the world's time, with
+  the character's, which is in its own. A blow is settled in the world's time
+  (`TakeBlows`), but a crate that goes on pushing a hastened character at 5 m/s then
+  moves it at 5 m/s of its own time: 10 m/s at twice the speed.
+- **Where:** `CharacterMover::Move`, `LinkImageContacts::Push` and `EndMove`.
+- **Impact:** a hastened character is carried too fast by what leans on it, and a slowed
+  one too slowly. Standing on what moves is right: locomotion scales that itself.
+- **Trigger:** the first content that hastens a character near loose bodies. The listener
+  every character already may have can give the backend each body's velocity in the
+  character's time (`OnAdjustBodyVelocity`); the ground velocity it reports then has to be
+  turned back.
+
 ## Dilated characters meeting characters
 
 - **What:** the AbilityKit plan's actor-time interactions include two characters at

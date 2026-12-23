@@ -35,7 +35,7 @@ struct CharacterSweep
 struct CharacterTime
 {
     float Seconds = 0.0f; // of its own time
-    float Scale = 1.0f;   // how much of that passes in each second of the world's
+    float Scale = 1.0f;   // its own seconds to one of the world's: below one it is slowed
 };
 
 // Whether the aperture refuses the character for a reason every machine works out alike,

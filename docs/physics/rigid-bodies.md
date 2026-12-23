@@ -628,16 +628,19 @@ does any speed.
 - **Only what the body brings.** What a character walks into is a push, as before, within
   `CharacterController::PushStrength`. Both are measured from what the character stands on, so a lift or a cart drives
   it into a crate with more than its own strength.
-- **What the character stands on** carries it and strikes no blow: whatever touches it from below at no more than its
-  slope limit.
+- **What the character stands on** carries it and strikes no blow. Anything else that meets its feet does.
 - **One that cannot give way** takes the part of the blow that it can. The ground under it and a wall behind it hold it,
-  by the contacts of its last move. So a crate that lands on a head stops there.
+  by the contacts of its last move. So a crate that lands on a head stops there. In a corner wider than a right angle it
+  is taken not to give way at all.
 - **Overlap.** A body can be some way inside the capsule when the character looks, as a step does not stop bodies at
-  characters. The two are moved apart by mass as well. The body goes no farther back than it came in the tick, so it is
-  not put into anything. Its entity's transform shows that after the next step.
+  characters. The two are moved apart by mass as well, or the body alone where another is on the character's far side.
+  It goes no farther back than it came in the last step, so it is not put into anything. Its entity's transform shows
+  that after the next step.
 - **Through a link** it is the same blow. `BodyAsMet` turns what is asked of an image, and what is done to it, to the
   body.
-- **A character with a time of its own** is struck in the world's time (`CharacterMoveRequest::TimeScale`).
+- **A character with a time of its own** is struck in the world's time (`CharacterMoveRequest::TimeScale`). What goes on
+  pushing it after the blow does so at the wrong speed (`docs/deferred.md`, "Bodies that go on pushing a dilated
+  character").
 
 `PhysicsWorld::CharacterBlows` lists who was struck, by what, where and with what impulse, until the next step. One that
 rests or leans on a character gives a small one each tick. The engine makes no damage of it.

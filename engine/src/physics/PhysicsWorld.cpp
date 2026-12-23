@@ -197,6 +197,7 @@ void PhysicsWorld::Step(float dt, int collisionSteps)
     if (dt > 0.0f && !std::exchange(Impl->HasStepped, true))
         TakeUpImpulsesFromTheStart(Impl->System, dt / static_cast<float>(collisionSteps));
     Impl->CharacterBlows.clear();
+    Impl->LastStepSeconds = dt;
     DriveConstraints(dt);
     Impl->LinkContacts.BeforeStep(dt, collisionSteps);
     Impl->Contacts.BeginStep(dt / static_cast<float>(collisionSteps));

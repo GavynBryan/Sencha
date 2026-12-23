@@ -26,13 +26,13 @@ public:
     // Of the body for a push at `point` along `direction`, spin included; zero for one the solver does not move.
     [[nodiscard]] float InverseMassAt(JPH::RVec3Arg point, JPH::Vec3Arg direction) const;
 
-    void Push(JPH::Vec3Arg impulse, JPH::RVec3Arg point);
+    void ApplyImpulse(JPH::Vec3Arg impulse, JPH::RVec3Arg point);
     void MoveBy(JPH::Vec3Arg offset);
 
 private:
-    [[nodiscard]] JPH::RVec3 PlaceOnReal(JPH::RVec3Arg point) const;
-    [[nodiscard]] JPH::Vec3 TurnToReal(JPH::Vec3Arg direction) const;
-    [[nodiscard]] JPH::Vec3 TurnFromReal(JPH::Vec3Arg direction) const;
+    [[nodiscard]] JPH::RVec3 ToRealPoint(JPH::RVec3Arg point) const;
+    [[nodiscard]] JPH::Vec3 ToRealDirection(JPH::Vec3Arg direction) const;
+    [[nodiscard]] JPH::Vec3 FromRealDirection(JPH::Vec3Arg direction) const;
 
     PhysicsWorldImpl& World;
     Transform3f ToReal;

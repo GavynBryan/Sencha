@@ -127,6 +127,52 @@ TEST(CharacterMoverPool, CreatesLinkAndDrivesMoverOntoFloor)
     EXPECT_NEAR(rest->Value.Position.Y, 1.4f, 0.05f);
 }
 
+TEST(CharacterMoverPool, AControllersMassAndPushStrengthAreWhatItMeetsABodyWith)
+{
+    // How fast a 70 kg crate and a character go once one has been in the other's way for a few ticks.
+    struct Met
+    {
+        float Crate = 0.0f;
+        float Character = 0.0f;
+    };
+    const auto meet = [](const CharacterController& controller, float crateSpeed, float walk) {
+        PhysicsWorld physics;
+        World ecs;
+        SetUpPhysics(ecs);
+        CharacterMoverPool pool(physics);
+        const EntityId character = SpawnCharacter(ecs, Vec3d::Zero());
+        *ecs.TryGet<CharacterController>(character) = controller;
+        BodyDesc desc;
+        desc.Shape = CollisionShape::MakeBox(Vec3d(0.5f, 0.5f, 0.5f));
+        desc.Position = Vec3d(0.9f, 0.02f, 0.0f);
+        desc.Motion = BodyMotion::Dynamic;
+        desc.Mass = 70.0f;
+        desc.GravityScale = 0.0f;
+        const PhysicsBodyId crate = physics.AddBody(desc);
+        physics.SetLinearVelocity(crate, Vec3d(-crateSpeed, 0.0f, 0.0f));
+        ecs.TryGet<KinematicState>(character)->Velocity.X = walk;
+        for (int tick = 0; tick < 10; ++tick)
+        {
+            physics.Step(kFixedDt);
+            pool.Reconcile(ecs, ActivePartitions());
+            ecs.TryGet<MotionRequest>(character)->Velocity = ecs.TryGet<KinematicState>(character)->Velocity;
+            pool.Drive(ecs, ActivePartitions(), kFixedDt);
+        }
+        return Met{ physics.GetLinearVelocity(crate).X, ecs.TryGet<KinematicState>(character)->Velocity.X };
+    };
+
+    CharacterController heavy;
+    heavy.Mass = 630.0f;
+    EXPECT_NEAR(meet(CharacterController{}, 10.0f, 0.0f).Character, -5.0f, 0.1f);
+    EXPECT_NEAR(meet(heavy, 10.0f, 0.0f).Character, -1.0f, 0.05f);
+
+    CharacterController strong;
+    strong.PushStrength = 300.0f;
+    const float pushed = meet(CharacterController{}, 0.0f, 2.0f).Crate;
+    EXPECT_GT(pushed, 0.05f);
+    EXPECT_GT(meet(strong, 0.0f, 2.0f).Crate, 2.0f * pushed);
+}
+
 TEST(CharacterMoverPool, SupportSaysWhatTheGroundIsMadeOfAndHowFastItWasMet)
 {
     PhysicsWorld physics;

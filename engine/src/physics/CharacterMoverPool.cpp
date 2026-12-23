@@ -400,8 +400,8 @@ void CharacterMoverPool::Drive(
         for (uint32_t index = 0; index < view.Count(); ++index)
         {
             const EntityId entity = view.Entity(index);
-            CharacterSweep swept = Sweep(world, entity, links[index].MoverSlot, requests[index], { .Seconds = dt }, gravity,
-                                         kinematics[index], supports[index], transforms[index]);
+            CharacterSweep swept = Sweep(world, entity, links[index].MoverSlot, requests[index], { .Seconds = dt },
+                                         gravity, kinematics[index], supports[index], transforms[index]);
             if (RecordingSweeps)
             {
                 swept.Entity = entity;

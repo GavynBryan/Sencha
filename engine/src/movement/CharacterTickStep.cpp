@@ -78,11 +78,7 @@ namespace
         Gravity Fall;
         // Actor seconds.
         float StepSeconds = 0.0f;
-        // How many of them pass in each of the world's.
-        float TimeScale = 1.0f;
-        // Scales what carries the character, so a dilated one on a platform or in a stream
-        // moves with it at its speed.
-        float CarryScale = 1.0f;
+        float TimeScale = 1.0f; // actor seconds to one of the world's
     };
 
     // A sweep against nothing, so a configuration without physics still advances.
@@ -133,13 +129,16 @@ namespace
         if (MovementProfileBindingCache* bindings = world.TryGetResource<MovementProfileBindingCache>())
             *tuning = ResolveCharacterTuning(world, entity, &tick.Intent, *bindings, /*bindError*/ nullptr).Tuning;
         StepCrouch(world, tick.Movers, entity, tick.Intent.Crouch, dt);
+        // Scales what carries the character, so a dilated one on a platform or in a stream
+        // moves with it at its speed.
+        const float carryScale = 1.0f / tick.TimeScale;
         SupportState carried = *support;
-        carried.SurfaceVelocity = carried.SurfaceVelocity * tick.CarryScale;
+        carried.SurfaceVelocity = carried.SurfaceVelocity * carryScale;
 
         const LocomotionOutput locomotion = step(
             world, entity,
             LocomotionStepInput{ .Motion = *motion, .Support = carried, .Intent = tick.Intent, .Tuning = *tuning,
-                                 .Fall = tick.Fall, .Movers = tick.Movers, .DeltaSeconds = dt, .CarryScale = tick.CarryScale });
+                                 .Fall = tick.Fall, .Movers = tick.Movers, .DeltaSeconds = dt, .CarryScale = carryScale });
 
         // The mailboxes are rebuilt per step rather than read off the entity: the
         // live tick clears them during composition, so a step that inherited them
@@ -169,8 +168,8 @@ namespace
             *stored = motionRequest;
 
         CharacterSweep swept;
-        const bool moved = tick.Movers != nullptr ? tick.Movers->Step(world, entity, motionRequest,
-                                                                       { .Seconds = dt, .Scale = tick.TimeScale }, &swept)
+        const CharacterTime time{ .Seconds = dt, .Scale = tick.TimeScale };
+        const bool moved = tick.Movers != nullptr ? tick.Movers->Step(world, entity, motionRequest, time, &swept)
                                                   : MoveUnobstructed(world, entity, motionRequest, dt, swept);
         if (moved)
             AdvanceLinkCrossing(world, tick.Movers, entity, swept.From, swept.To, span, tick.Intent.WishDir);
@@ -202,7 +201,6 @@ void StepScaledCharacterTick(World& world,
         .Fall = GravityOf(world),
         .StepSeconds = static_cast<float>(fixedDeltaSeconds * scale / substeps),
         .TimeScale = static_cast<float>(scale),
-        .CarryScale = static_cast<float>(1.0 / scale),
     };
     const CharacterCrouch* crouch = std::as_const(world).TryGetIfRegistered<CharacterCrouch>(entity);
     const float lowered = crouch != nullptr ? crouch->Lowered : 0.0f;
