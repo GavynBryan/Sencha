@@ -119,13 +119,14 @@ slot triple at them. Slots are assigned at load and stay stable until the owning
 zone releases them. Volumes past `kMaxActiveProbeVolumes = 8` are denied with a
 warning and render with the hemispheric fallback.
 
-Lifetime is tied to the registry, not to any host hook: `AttachZoneProbes`
-installs a `ZoneProbeResidency` resource whose destructor calls `ReleaseZone`.
-Zone destruction (streaming unload or shutdown) therefore releases the volumes
-automatically. Image destruction defers through the deletion queue, and
-registries die before graphics services.
+Volumes are held per storage partition. A `ZoneProbeResidency` calls
+`ReleasePartition` when it goes. `AttachZoneProbes` puts one in the zone's resources, so
+a zone that streams out releases its volumes with no hook in the game. `LoadedLevel`
+holds one for a world scene, whose volumes are in the persistent partition: they are
+there as long as the world is, and take their share of the eight for all of it.
+An engine without graphics never reads the probe files.
 
-Threading: `AddZoneVolumes` and `ReleaseZone` run on the owner thread at the
+Threading: `AddVolumes` and `ReleasePartition` run on the owner thread at the
 async drain point; extraction runs on the same thread later in the same frame.
 There is no concurrent access. Binding 2 is `UPDATE_AFTER_BIND` precisely so a
 slot swap is legal while frames holding the set are still in flight.

@@ -65,6 +65,16 @@ CookProfile WithoutNavigation(CookProfile profile)
     return profile;
 }
 
+void WarnOfWhatAWorldSceneCannotCarry(const EditorDocument& scene, std::string_view sceneRef, Logger& log)
+{
+    if (!scene.GetPresentation().IsEmpty())
+        log.Warn("CookWorld: world scene '{}' sets presentation settings, which a world scene does not "
+                 "carry; set them on the world instead", sceneRef);
+    if (!CollectNavLinks(scene).empty())
+        log.Warn("CookWorld: world scene '{}' has navigation links, which no route can use from there; "
+                 "put each in the zone it stands in", sceneRef);
+}
+
 } // namespace
 
 struct WorldCookInput::Data
@@ -238,14 +248,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         if (std::string loadError; !LoadDocumentForCook(document, scenePath, assetsRoot, assets, &loadError))
             return fail("CookWorld: could not load world scene '"
                 + scenePath.generic_string() + "': " + loadError);
-        if (!document.GetPresentation().IsEmpty())
-            logging.GetLogger<WorldDocument>().Warn(
-                "CookWorld: world scene '{}' sets presentation settings, which a world scene does not "
-                "carry; set them on the world instead", data->Manifest.WorldSceneRef);
-        if (!CollectNavLinks(document).empty())
-            logging.GetLogger<WorldDocument>().Warn(
-                "CookWorld: world scene '{}' has navigation links, which no route can use from there; "
-                "put each in the zone it stands in", data->Manifest.WorldSceneRef);
+        WarnOfWhatAWorldSceneCannotCarry(document, data->Manifest.WorldSceneRef, logging.GetLogger<WorldDocument>());
         std::string inputError;
         DocumentCookOptions documentOptions = options;
         const CookProfile profile = WithoutNavigation(SelectedCookProfile(options));

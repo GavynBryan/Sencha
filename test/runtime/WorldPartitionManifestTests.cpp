@@ -1,3 +1,5 @@
+#include "../support/SameWorld.h"
+
 #include <gtest/gtest.h>
 
 #include <core/assets/AssetId.h>
@@ -76,7 +78,7 @@ TEST(WorldPartitionManifest, ManifestJsonRoundTrip)
     const auto second = ReadWorldPartitionManifest(written, &error);
 
     ASSERT_TRUE(second.has_value()) << error;
-    EXPECT_EQ(JsonStringify(WriteWorldPartitionManifest(*second)), JsonStringify(written));
+    EXPECT_TRUE(SameWorld(first, *second));
     EXPECT_EQ(first.Name, "TestWorld");
     ASSERT_EQ(second->Zones.size(), 2u);
     EXPECT_EQ(second->Zones[0].Name, "Hub Room");
@@ -171,7 +173,7 @@ TEST(WorldPartitionManifest, ReadIgnoresUnknownKeys)
     const auto manifest = ReadWorldPartitionManifest(augmented, &error);
 
     ASSERT_TRUE(manifest.has_value()) << error;
-    EXPECT_EQ(JsonStringify(WriteWorldPartitionManifest(*manifest)), JsonStringify(WriteWorldPartitionManifest(baseline)));
+    EXPECT_TRUE(SameWorld(*manifest, baseline));
 }
 
 TEST(WorldPartitionManifest, ReadAcceptsMissingOptionals)
@@ -291,7 +293,7 @@ TEST(WorldPartitionManifest, EndpointAndDebugMapsRoundTrip)
     std::string error;
     const auto reread = ReadWorldPartitionManifest(written, &error);
     ASSERT_TRUE(reread.has_value()) << error;
-    EXPECT_EQ(JsonStringify(WriteWorldPartitionManifest(*reread)), JsonStringify(written));
+    EXPECT_TRUE(SameWorld(*reread, manifest));
 }
 
 TEST(WorldPartitionManifest, LinkApertureFramesRoundTripAndAreAllOrNothing)
@@ -315,7 +317,7 @@ TEST(WorldPartitionManifest, LinkApertureFramesRoundTripAndAreAllOrNothing)
     std::string error;
     const auto reread = ReadWorldPartitionManifest(written, &error);
     ASSERT_TRUE(reread.has_value()) << error;
-    EXPECT_EQ(JsonStringify(WriteWorldPartitionManifest(*reread)), JsonStringify(written));
+    EXPECT_TRUE(SameWorld(*reread, manifest));
 
     // An endpoint with some of a frame's keys and not the rest is malformed.
     std::string text = JsonStringify(written, false);
@@ -370,7 +372,7 @@ TEST(WorldPartitionManifest, GraphStreamingRoundTripsPresentSubset)
     EXPECT_EQ(reread->Graphs[0].Streaming.Radius, 250.0);
     EXPECT_EQ(reread->Graphs[0].Streaming.NeighborLogicHops, 0);
     EXPECT_FALSE(reread->Graphs[0].Streaming.ResidentZoneCap.has_value());
-    EXPECT_EQ(JsonStringify(WriteWorldPartitionManifest(*reread)), JsonStringify(written));
+    EXPECT_TRUE(SameWorld(*reread, manifest));
 }
 
 TEST(WorldPartitionManifest, GraphStreamingOmittedWhenAllAbsent)

@@ -425,10 +425,11 @@ states the version of Jolt that wrote it, because its shape is in Jolt's own bin
 which another version may read as nonsense. Any difference is refused with "recook the
 zone".
 
-They have no cache, because each belongs to one zone. `StageSidecars`
+They have no cache, because each belongs to one zone or world scene. `StageSidecars`
 (`engine/include/app/StagedSidecars.h`) reads and decodes them on the task thread that
 parses the scene. The owner thread only attaches the result while the zone is hidden,
-and reads no file.
+and reads no file. A world scene's are read with it, on the owner thread, as the world
+starts. An engine with no graphics does not read light probes at all.
 
 A cook that leaves a step out keeps the file that step made before. A step that runs and
 makes nothing, and one the profile withdraws, removes the file and the scene stops naming
@@ -441,6 +442,32 @@ cook, because the scene would render wrong without it.
 and of Jolt, into the document's key. So raising one recooks the documents that hold it,
 with no index edited by hand. The lightmap and probe steps fold in the version of what
 they write as well, since a cook otherwise reuses their files.
+
+#### The cooked world
+
+A world cooks to `asset://worlds/<name>.swmap` (`engine/include/zone/CookedWorldFile.h`),
+an asset of kind `World` that the content scan registers like a scene. It is a hashed
+chunk file around the world's manifest in its JSON form. The authored `.sworld` has the
+same members and its own `format_version`; the cooked file is versioned apart from it
+(`kCookedWorldFormatVersion`), because it can be cooked again and an authored one cannot.
+
+Each zone, and the world scene, is named by an asset reference to its `.smap`
+(`cooked_scene`, `cooked_world_scene`). A reference is resolved by its id first when it
+states one. So:
+
+- any mount can hold a world, and `LoadedLevel` asks the catalog for it by name;
+- a mod adds a world by shipping its `.swmap` and scenes, and replaces one by shipping a
+  `.swmap` at the same path;
+- a world the catalog does not have is refused with "cook the world first", and one of
+  another version with "cook the world again".
+
+A level is named to `LoadedLevel` by a `LevelReference`; `CookedAssetOf`
+(`world/LevelReference.h`) is the one place that turns the name into an asset path.
+
+A world scene is loaded once, when the world starts, and is always there. Its collision
+and light probes load with it. It has no navigation: a route belongs to a zone, so the
+world cook leaves that step out for it and warns when it holds a navigation link
+(`docs/navigation/runtime.md`, "What a world scene does not have").
 
 #### When a component changes after its scene was cooked
 

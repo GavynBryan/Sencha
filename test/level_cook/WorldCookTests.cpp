@@ -657,7 +657,7 @@ TEST_F(WorldCookTest, RefusesAZoneWithoutPersistentIdentity)
         ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
         setup.SceneRef = world.Manifest().Zones[1].SceneRef;
     }
-    ASSERT_TRUE(setup.SceneRef.IsValid());
+    ASSERT_FALSE(setup.SceneRef.empty());
 
     // Record the zone as closed while its file is still well-formed; a zone that
     // comes back open would be refused by the editor load instead.

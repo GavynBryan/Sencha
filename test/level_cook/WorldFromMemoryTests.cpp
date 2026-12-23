@@ -37,6 +37,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <set>
 #include <string>
 #include <string_view>
@@ -149,10 +150,10 @@ struct CookedHalls
     {
         RegisterDocumentSerializers();
         const fs::path root = fs::temp_directory_path()
-            / ("sencha_world_from_memory_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+            / ("sencha_world_from_memory_" + std::to_string(std::random_device{}()));
         fs::remove_all(root);
         fs::create_directories(root / "materials/dev");
-        std::ofstream(root / "materials/dev/gray.smat") << "{}";
+        std::ofstream(root / "materials/dev/gray.smat") << R"({"version": 2})";
         WriteTestNavigationSettings(root);
 
         LoggingProvider logging;
@@ -217,8 +218,9 @@ bool IsThere(ScriptedGame& game, ZoneId zone) { return game.GetEngine().World().
 // One frame of a load, until `zone` is the only one there.
 bool HasSettledOn(ScriptedGame& game, ZoneId zone, ZoneId other)
 {
-    // Does the task thread's work when there is none.
-    (void)game.GetEngine().Tasks().PumpWork();
+    // With no task thread to do the work, this one does.
+    if (AsyncTaskQueue& tasks = game.GetEngine().Tasks(); tasks.WorkerCount() == 0)
+        (void)tasks.PumpWork();
     return game.Level().PlayZone() == zone && game.Level().Residency() == LevelResidency::Resident && !IsThere(game, other);
 }
 
@@ -296,13 +298,14 @@ TEST_P(WorldFromMemoryInMount, AWorldLoadsFromAnyOfThem)
 
 TEST(WorldFromMemory, ALaterMountsWorldReplacesAnEarlierOnes)
 {
-    HeldContent mod{ Held(HeldContent(Halls().Content), kWorldPath) };
+    HeldContent base = Halls().Content;
+    HeldContent mod{ Held(base, kWorldPath) };
     WorldPartitionManifest renamed = WorldIn(mod);
     renamed.Name = "Halls, modded";
     mod[0].Bytes = EncodeCookedWorld(renamed);
 
     const MountInto mount = [&](AssetRegistry& registry) {
-        Alone(Halls().Content)(registry);
+        Alone(base)(registry);
         Register(registry, mod, registry.AddMount("memory/mod"), std::make_shared<ReadPaths>());
     };
     (void)RunOver(mount, [](ScriptedGame& game) {
@@ -328,7 +331,9 @@ TEST(WorldFromMemory, ASceneThatMovedIsFoundByItsId)
 
     (void)RunOver(Alone(std::move(content)), [](ScriptedGame& game) {
         if (!game.Level().IsLoaded())
+        {
             EXPECT_TRUE(game.Level().LoadWorld("test", Halls().First).Succeeded());
+        }
         if (!HasSettledOn(game, Halls().First, Halls().Second))
             return ScriptedGame::Step::Again;
         EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 2, .Shapes = 2 }));
