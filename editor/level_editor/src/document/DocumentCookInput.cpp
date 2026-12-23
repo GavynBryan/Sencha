@@ -15,6 +15,7 @@
 #include <core/hash/ContentHash.h>
 #include <core/logging/LoggingProvider.h>
 #include <navigation/NavLinkComponent.h>
+#include <physics/PhysicsTypes.h>
 #include <physics/components/FluidVolume.h>
 #include <render/IrradianceVolumeComponent.h>
 #include <render/LightGpuTypes.h>
@@ -31,6 +32,7 @@
 #include <cmath>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -48,6 +50,7 @@
 #include "document/FluidSurfaceCook.h"
 #include "document/FluidSurfaceGrid.h"
 #include "document/PlacedAcousticVolumes.h"
+#include "document/UnmovingColliders.h"
 #include "document/VolumeSensorCook.h"
 
 #include <core/serialization/JsonArchive.h>
@@ -466,12 +469,30 @@ namespace
         return halo;
     }
 
+    CookDiagnostic PropSurfaceLeftOut(const std::string& surface)
+    {
+        return { .Severity = CookDiagnosticSeverity::Warning,
+                 .Source = CookDiagnosticSource::Document,
+                 .Rule = "acoustics.surfaces.too_many",
+                 .Message = std::format("the level uses more than {} surfaces: '{}', which only placed colliders are "
+                                        "made of, stops sound as something of no surface does",
+                                        kMaxSurfacesOfMesh - 1, surface) };
+    }
+
     void CollectSolids(const EditorDocument& document, std::span<const ProbeHaloZone> neighbours, bool forAcoustics,
                        DocumentCookSnapshot& snapshot)
     {
         snapshot.Solid = CollectStaticCollisionGeometry(snapshot.Brushes.CollisionBrushes(), snapshot.Surfaces);
-        if (forAcoustics)
-            snapshot.Acoustics = CollectAcousticCookInput(snapshot.Solid, neighbours, CollectPartings(document));
+        if (!forAcoustics)
+            return;
+        StaticCollisionGeometry wallsToSound = snapshot.Solid;
+        for (const UnmovingCollider& collider : CollectUnmovingColliders(document))
+            AppendSolid(wallsToSound, collider.Corners, collider.Surface);
+        // The brushes' own come first, and the collision cook warns of those.
+        for (const std::string& surface :
+             wallsToSound.SurfacesLeftOut | std::views::drop(std::ssize(snapshot.Solid.SurfacesLeftOut)))
+            snapshot.AuthoringDiagnostics.push_back(PropSurfaceLeftOut(surface));
+        snapshot.Acoustics = CollectAcousticCookInput(std::move(wallsToSound), neighbours, CollectPartings(document));
     }
 
     CookDiagnostic BrushNoteDiagnostic(const EditorDocument& document, const CookBrushNote& note)
@@ -761,6 +782,9 @@ ProbeHaloZone CollectBakeHalo(const EditorDocument& document, CookSourceFiles& f
     const auto isSolid = [](const CookFace&) { return true; };
     zone.Triangles = TrianglesOfFaces(brushes.Render, occludes);
     zone.Solids = TrianglesOfFaces(brushes.CollisionBrushes(), isSolid);
+    for (const UnmovingCollider& collider : CollectUnmovingColliders(document))
+        for (std::size_t i = 0; i + 2 < collider.Corners.size(); i += 3)
+            zone.Solids.push_back({ collider.Corners[i], collider.Corners[i + 1], collider.Corners[i + 2] });
     zone.Partings = CollectPartings(document);
     for (const LightmapPlacement& placement : placements)
         GatherWorldTriangles(*placement.Geometry, placement.OccludingSections, placement.ToWorld, zone.Triangles);

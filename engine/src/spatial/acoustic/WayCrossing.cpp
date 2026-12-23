@@ -1,5 +1,7 @@
 #include "WayCrossing.h"
 
+#include <math/geometry/3d/UnitOr.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -109,13 +111,6 @@ Vec3d CrossingOn(const ApertureFrame& frame, const Side& side, const Vec3d& from
     return AperturePoint(frame, side.Outward * line + side.Along * along);
 }
 
-Vec3d HeadingOr(const Vec3d& from, const Vec3d& to, const Vec3d& otherwise)
-{
-    const Vec3d between = to - from;
-    const float metres = between.Magnitude();
-    return metres > kNoDistance ? between / metres : otherwise;
-}
-
 // A narrow opening only takes from what has to turn in it: what goes straight through is whole.
 AcousticLoss TurnLoss(float turn, float area)
 {
@@ -127,8 +122,8 @@ AcousticLoss TurnLoss(float turn, float area)
 WayCrossing CrossAt(const AcousticWay& way, const WayEnds& ends, const Vec3d& crossing, const CrossingEnd& from,
                     const CrossingEnd& to)
 {
-    const Vec3d in = HeadingOr(from.Position, crossing, ends.Heading);
-    const Vec3d out = HeadingOr(crossing, to.Position, in);
+    const Vec3d in = UnitOr(crossing - from.Position, ends.Heading);
+    const Vec3d out = UnitOr(to.Position - crossing, in);
     WayCrossing crossed{ .Position = crossing,
                          .Heading = in,
                          .MetresTo = ends.MetresBefore + Vec3d::Distance(from.Position, crossing),

@@ -60,12 +60,13 @@ public:
     enum class Reach : std::uint8_t
     {
         Everywhere,
-        MostMetres,  // some openings are farther than kMostMetres
+        MostMetres,  // some openings are farther than it was to go
         MostNodes,   // and some were left when kMostNodes had been reached
     };
 
-    // `zones` is only read, and must outlast every call up to the next StandAt.
-    void StandAt(const AcousticZones& zones, const Vec3d& position);
+    // `zones` is only read, and must outlast every call up to the next StandAt. With less than kMostMetres to go it
+    // costs less, and no opening farther than that is gone through.
+    void StandAt(const AcousticZones& zones, const Vec3d& position, float mostMetres = kMostMetres);
     // Walks again from the same position if a zone has come or gone, or an opening is blocked much more or
     // less. After a zone has, this or StandAt comes before FindPlaces, RoutesTo and TurnsOf.
     void FollowZones();
@@ -148,7 +149,7 @@ private:
                                              Next next);
     [[nodiscard]] bool HasEveryZone() const;
     [[nodiscard]] bool KnowsEveryOpening() const;
-    [[nodiscard]] bool IsStale(const AcousticZones& zones, const Vec3d& position);
+    [[nodiscard]] bool IsStale(const AcousticZones& zones, const Vec3d& position, float mostMetres);
     void FindPlaceBeside(const Vec3d& position, std::vector<AcousticPlace>& places) const;
     [[nodiscard]] AcousticPlace PlaceOf(ZoneId zone, std::uint32_t node) const;
     [[nodiscard]] AcousticPlace OnItsSideOfBlockers(const Vec3d& position, AcousticPlace place) const;
@@ -172,6 +173,7 @@ private:
     std::uint64_t BlockingVersion = 0;
     Vec3d Standing;
     Vec3d WalkedFrom;
+    float WalksMetres = kMostMetres;
     Reach Stopped = Reach::Everywhere;
 
     std::vector<ZoneInWalk> Slots;  // in order of Id

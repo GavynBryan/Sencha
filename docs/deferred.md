@@ -2104,19 +2104,15 @@ described in `docs/navigation/runtime.md`, "Agents".
   `DockGateBinding` to name a link as well, with a link closed while its gate
   is shut, rather than adding a second gate.
 
-## Sight and hearing through a link
+## Sight through a link
 
-- **What:** sight is a range and cone check and one straight ray; a character's
-  hearing is straight-line distance. Neither follows a world link, so an observer standing
-  in front of an aperture is unaware of a target seen or heard through it. The player does
-  hear through one: `AcousticQuery` follows links, and hearing gets it by asking that query
-  (`docs/plans/audio.md`, stage 19).
+- **What:** sight is a range and cone check and one straight ray, so an observer standing in front of an
+  aperture is unaware of a target seen through it. Hearing follows links.
   `ObservationMemory` holds world positions, and a relocation empties the
   relocated entity's memory.
-- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`),
-  `engine/src/perception/HearingScan.cpp`; plan
+- **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`); plan
   `docs/plans/spatial-portals/06-replication-and-presentation.md`, section 7.
-- **Trigger:** the first authored encounter that needs an agent to perceive
+- **Trigger:** the first authored encounter that needs an agent to see
   through a link. Then test the target's image carried through the mapping
   (`ApertureMapping` from the observer's side) for links near the observer
   only, its line checked with `RaycastThroughLinks`, and record the observation
@@ -3483,14 +3479,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** P14 of `docs/plans/deployment-packaging.md`, or a project with two worlds of one name.
 - **Consumer:** mods that add a world.
 
-## Placed meshes as walls to sound
+## The acoustic bake on more than one thread
 
-- **What:** the acoustic bake reads the brushes a level collides with. A placed
-  mesh with a collider is an entity, so sound passes it as if it were air.
-- **Where:** `AcousticCookInput.cpp`, which takes `StaticCollisionGeometry`, and
-  `CollectStaticCollisionGeometry`.
-- **Trigger:** a level whose walls or floors are placed meshes. The bake then
-  takes the colliders of those that never move, as navigation will need to.
+- **What:** a cook bakes acoustics on one thread. `BakeAcousticZone` takes a `JobSystem` and gives the same bytes with
+  one, but no step of the document cook has any to give.
+- **Where:** `BakeAcoustics` (`editor/level_editor/src/document/AcousticCookInput.cpp`), and who runs a cook.
+- **Trigger:** a level whose acoustic bake takes over 10 s in an optimised build, or another cook step that wants
+  workers. A hall with 400 placed crates takes 4.4 s.
+- **Consumer:** every bake step of the document cook.
 
 ## Acoustics of a world's own scene
 
@@ -3580,11 +3576,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** `AcousticZones::BlockingVersion` is one number for the whole world, so a door
   that opens where a listener cannot hear it still has that listener's walk made again.
 - **Where:** `AcousticWalk::KnowsEveryOpening` (`engine/src/spatial/acoustic/AcousticWalk.cpp`).
-- **Fix:** walk again only for a rectangle within reach of the walk. There is one listener
-  today, whose walk takes about 0.02 ms in nine furnished rooms and 3 ms at the most.
-- **Trigger:** stage 19 of `docs/plans/audio.md`, where many characters keep walks and it
-  is decided how they share them.
-- **Consumer:** hearing.
+- **Fix:** walk again only for a rectangle within reach of the walk. Two walks are kept: the
+  player's, about 0.02 ms in nine furnished rooms and 3 ms at the most, and that of the last sound
+  characters heard. Characters keep none of their own.
+- **Trigger:** more than one walk kept for the length of a room or longer, or a level whose doors
+  are measured to have the player's made again on most frames.
+- **Consumer:** several players' ears on one machine.
 
 ## Doors in Kyusu's Listen From Here
 

@@ -47,12 +47,13 @@ far less than real walls stop. Nobody has listened to any of them.
 | Carpet | 0.3 | 0.65 | 12 | 25 |
 | Heavy curtains | 0.5 | 0.7 | 3 | 20 |
 
-Furniture and people soak up sound too, and only brushes count. Give the surfaces of a furnished room a little more
+Furniture and people soak up sound too, and only brushes and placed colliders that never move count. Give the surfaces of a furnished room a little more
 `absorbs` than the table says.
 
 ## Who asks
 
 - What the player hears through a wall ([acoustic-query.md](acoustic-query.md)).
+- What characters hear ([perception.md](../plans/perception.md), "What is in the way").
 - How the room round the player rings ([ringing.md](ringing.md)).
 - **Listen From Here** in Kyusu. It reads the asset when a level is opened.
 
