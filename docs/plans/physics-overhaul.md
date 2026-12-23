@@ -904,8 +904,7 @@ only characters and queries meet. The solver never sees it and it has no mass, s
   the link, at the place it was made.
 - Standing on an image is standing on the body: support names the real entity and its surface.
 - A ray, a sweep or an overlap strikes the part of a body in front of its opening's plane and the part of an image in front
-  of the far one, and goes on through the rest to what is behind (`docs/deferred.md`, "Rays that strike the part of a body
-  through an opening"). A hit on an image names the real entity.
+  of the far one, and goes on through the rest to what is behind. A hit on an image names the real entity.
 - Vehicle wheels and sensors do not meet images.
 - With nothing behind an opening there is no image and no cost.
 
