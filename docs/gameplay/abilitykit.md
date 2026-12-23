@@ -129,7 +129,7 @@ conditions on tags and attributes. Costs and cooldowns are effects.
 ### D-F — Conditions are read, occurrences are announced
 
 Three forms by lifetime: derivable **conditions** (read when needed, e.g. Health
-below a critical level -- stored nowhere); durable **facts** (a tag or component);
+below a critical level, stored nowhere); durable **facts** (a tag or component);
 and **occurrences** others must answer, published as authored events and handed
 to subscribers at the tick's drain (`docs/gameplay/authored-api.md`). "Health ≤ 0
 → die" is an occurrence: Health declares a threshold at 0, and the settle
@@ -290,8 +290,8 @@ logic and its event drain and before destroyed entities go. It is the one point
 where attribute values are final for the tick:
 
 - **Limits.** On the authority, every target whose effects began, ended or
-  pulsed since its last resolve is resolved again, so an expiry or a direct
-  `SetBase` meets its bounds the tick it happens. A bounded attribute's limits
+  pulsed since its last resolve is resolved again, so an expiry meets its bounds
+  the tick it happens. A direct `SetBase` meets them at the next tick's resolve. A bounded attribute's limits
   are its range and the Current of the attributes named by its declaration's
   `min_attribute` and `max_attribute` (`"max_attribute": "MaxHealth"` on Health).
   Lowering the maximum takes Health down with it for good; raising it again does
@@ -310,8 +310,9 @@ where attribute values are final for the tick:
   entity's responses, as `attribute.crossed` with `attribute`, `threshold`,
   `before`, `after`, `direction` (`fell` or `rose`) and `instigator`: whoever
   applied the tick's latest instant or periodic effect that moved its Base that
-  way, empty when only a lasting effect, an expiry or a direct write did. Subscribers hear it at the next tick's drain; one that must
-  end an entity does so in its callback. When the event queue refuses one, the
+  way, empty when only a lasting effect, an expiry or a direct write did.
+  Subscribers hear it at the next tick's drain; one that must end an entity does
+  so in its callback. When the event queue refuses one, the
   crossing is reported again at the next settle.
 - **Clients.** Only the authority resolves attributes and runs effect lifetimes.
   A client keeps Base and Current as the last snapshot said, compares them at its

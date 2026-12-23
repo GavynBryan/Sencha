@@ -118,8 +118,11 @@ void SeedAttributeWatch(World& world, EntityId entity, AttributeId attribute, fl
 
 std::span<const AttributeCrossing> SettleAttributes(World& world, const StoragePartitionSet& partitions)
 {
+    // A client keeps what it is sent, so what it changed waits for the authority's word.
     if (IsSimulationAuthority(world))
         ResolveUnresolvedTargets(world, partitions);
+    else
+        PassStateOf(world).Unresolved.clear();
     const AttributeRegistry* registry = std::as_const(world).TryGetResource<AttributeRegistry>();
     AttributeWatch* held = world.TryGetResource<AttributeWatch>();
     if (registry == nullptr || !registry->WatchesThresholds() || !world.IsRegistered<AttributeSet>())
