@@ -16,12 +16,8 @@ float DecibelsAlong(const Vec3d& from, const Vec3d& direction, float metres,
                     std::span<const StandingBlocker> strongestFirst, const PhysicsQueries& bodies)
 {
     for (const StandingBlocker& blocker : strongestFirst)
-    {
-        // A curtain that lets characters through is a trigger.
-        const PhysicsQueryFilter onlyIt{ .IncludeTriggers = true, .OnlyEntities = { &blocker.Entity, 1 } };
-        if (bodies.Raycast(from, direction, metres, onlyIt).Hit)
+        if (bodies.RaycastBody(blocker.Body, from, direction, metres))
             return blocker.Decibels;
-    }
     return 0.0f;
 }
 

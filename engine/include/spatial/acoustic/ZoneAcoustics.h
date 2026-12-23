@@ -64,7 +64,8 @@ public:
 
 private:
     [[nodiscard]] static std::uint64_t NextVersion();
-    void SetLossOfWays(ZoneId zone, std::uint32_t rectangle, const AcousticLoss& loss);
+    // Of the way out of the node through that rectangle.
+    void SetLoss(ZoneId zone, std::uint32_t node, std::uint32_t rectangle, const AcousticLoss& loss);
 
     std::map<ZoneId, LoadedAcousticZone> Zones;
     std::uint64_t Current = NextVersion();

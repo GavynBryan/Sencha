@@ -641,6 +641,31 @@ TEST_F(AcousticQueryTest, WithTheNearerDoorwayShutASoundComesByTheOther)
     EXPECT_LT(around[0].Route.Loss.Decibels, kShut.Decibels);
 }
 
+TEST_F(AcousticQueryTest, ADoorThatShutsFartherOnSendsSoundAnotherWayAtOnce)
+{
+    constexpr Hole kFirst{ 0.5f, 1.5f, 0.0f, 2.1f };
+    constexpr Hole kFar{ 4.5f, 5.5f, 0.0f, 2.1f };
+    Level level;
+    AddShell(level, { kPitch * 4.0f - kWall, kHeight, kRoom });
+    AddWallWithHoles(level, kRoom, kWall, std::array{ kFar });
+    AddWallWithHoles(level, kPitch + kRoom, kWall, std::array{ kFirst, kFar });
+    AddWallWithHoles(level, kPitch * 2.0f + kRoom, kWall, std::array{ kFar });
+    PutWhole(level);
+    const Vec3d there(kPitch * 3.0f + 3.0f, kEar, 0.5f);
+    Query.StandAt(Zones, { 3.0f, kEar, 0.5f });
+    ASSERT_EQ(OfKind(Query.Ask(there, {}), AcousticArrivalKind::Around).size(), 1u);
+
+    const AcousticWays& ways = Zones.Find(kWest)->Ways;
+    const auto fartherOn = std::ranges::find_if(ways, [](const AcousticWay& way) {
+        return std::abs(way.Frame.Origin.X - (kPitch + kRoom)) < 1.0f && way.Frame.Origin.Z > kRoom * 0.5f;
+    });
+    ASSERT_NE(fartherOn, ways.end());
+    Zones.Block(kWest, *fartherOn, kShut);
+    const std::vector<AcousticArrival> around = OfKind(Query.Ask(there, {}), AcousticArrivalKind::Around);
+    ASSERT_EQ(around.size(), 1u);
+    EXPECT_LT(around[0].Route.Loss.Decibels, kShut.Decibels);
+}
+
 TEST_F(AcousticQueryTest, ADoorBetweenTwoZonesStopsSoundBothWays)
 {
     for (const ZoneId from : { kWest, kEast })

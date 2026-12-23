@@ -53,8 +53,6 @@ struct PhysicsQueryFilter
 {
     bool IncludeTriggers = false;
     std::span<const EntityId> IgnoreEntities{};
-    // Only these can be struck. Empty lets everything be.
-    std::span<const EntityId> OnlyEntities{};
     // A character's body, which queries strike and nothing collides with.
     bool IncludeCharacters = true;
     StaticCollisionSource StaticCollision{};
@@ -96,6 +94,11 @@ public:
                                      const Vec3d& unitDirection,
                                      float maxDistance,
                                      const PhysicsQueryFilter& filter) const;
+
+    // How far along the ray it enters that one body, a trigger or not, whatever else is in the way. None when it
+    // misses, or the body is not in the world.
+    [[nodiscard]] std::optional<float> RaycastBody(PhysicsBodyId body, const Vec3d& origin,
+                                                   const Vec3d& unitDirection, float maxDistance) const;
 
     // Closest body hit while sweeping shape from origin along direction*maxDistance.
     [[nodiscard]] ShapeSweepHit SweepShape(

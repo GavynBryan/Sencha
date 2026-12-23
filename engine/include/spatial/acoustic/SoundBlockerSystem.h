@@ -3,6 +3,7 @@
 #include <ecs/CachedQuery.h>
 #include <math/Quat.h>
 #include <math/geometry/3d/Aabb3d.h>
+#include <math/spatial/BoundsTree.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsTypes.h>
 #include <physics/components/PhysicsBodyLink.h>
@@ -74,6 +75,7 @@ private:
     std::vector<Blocker> Found;
     std::uint64_t ZonesVersion = 0;
     std::vector<Rectangle> Rectangles;
+    BoundsTree RectanglesByPlace;  // each with the space a blocker of it stands in
     std::deque<std::size_t> ToMeasure;  // places in Rectangles, longest waiting first
     std::vector<StandingBlocker> Standing;
 };

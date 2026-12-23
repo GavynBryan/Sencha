@@ -80,10 +80,7 @@ public:
             return false;
         if (!Filter.IncludeCharacters && body.GetObjectLayer() == PhysicsObjectLayers::CharacterBody)
             return false;
-        const EntityId entity = UnpackEntity(body.GetUserData());
-        if (!Filter.OnlyEntities.empty() && std::ranges::find(Filter.OnlyEntities, entity) == Filter.OnlyEntities.end())
-            return false;
-        return !IsIgnored(Filter.IgnoreEntities, entity);
+        return !IsIgnored(Filter.IgnoreEntities, UnpackEntity(body.GetUserData()));
     }
 
 private:
@@ -180,6 +177,19 @@ RaycastHit PhysicsQueries::Raycast(const Vec3d& origin,
     assert(std::abs(unitDirection.SqrMagnitude() - 1.0) < 1e-3 && "Raycast direction must be normalized");
     return CastRay(*Simulation, origin, unitDirection, maxDistance, QueryBodyFilter{ filter },
                    filter.StaticCollision, filter.IgnoreEntities);
+}
+
+std::optional<float> PhysicsQueries::RaycastBody(PhysicsBodyId body, const Vec3d& origin, const Vec3d& unitDirection,
+                                                 float maxDistance) const
+{
+    const JPH::BodyLockRead lock(Simulation->Internal().System.GetBodyLockInterface(), ToJph(body));
+    if (!lock.Succeeded())
+        return std::nullopt;
+    JPH::RayCastResult result;
+    const JPH::RRayCast ray{ ToJphR(origin), ToJph(unitDirection) * maxDistance };
+    if (!lock.GetBody().GetTransformedShape().CastRay(ray, result))
+        return std::nullopt;
+    return result.mFraction * maxDistance;
 }
 
 namespace

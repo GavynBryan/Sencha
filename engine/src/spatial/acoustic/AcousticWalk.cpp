@@ -85,7 +85,7 @@ void AcousticWalk::StandAt(const AcousticZones& zones, const Vec3d& position)
 void AcousticWalk::FollowZones()
 {
     assert(Zones != nullptr);
-    if (!HasEveryZone() || BlockingVersion != Zones->BlockingVersion())
+    if (!KnowsEveryOpening())
         StandAt(*Zones, Standing);
 }
 
@@ -94,10 +94,14 @@ bool AcousticWalk::HasEveryZone() const
     return ZonesVersion == Zones->Version();
 }
 
+bool AcousticWalk::KnowsEveryOpening() const
+{
+    return HasEveryZone() && BlockingVersion == Zones->BlockingVersion();
+}
+
 bool AcousticWalk::IsStale(const AcousticZones& zones, const Vec3d& position)
 {
-    if (Zones != &zones || !HasEveryZone() || BlockingVersion != zones.BlockingVersion()
-        || Vec3d::Distance(position, WalkedFrom) > kStride)
+    if (Zones != &zones || !KnowsEveryOpening() || Vec3d::Distance(position, WalkedFrom) > kStride)
         return true;
     FindPlaces(position, PlacesNow);
     return PlacesNow != Roots;

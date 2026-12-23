@@ -17,6 +17,22 @@ namespace
 constexpr float kMoved = 0.02f;
 // Of half the angle turned: about one degree.
 constexpr float kCosineTurned = 0.99996f;
+
+float ReachOf(const AcousticWay& way)
+{
+    return way.Depth * 0.5f + kBlockerReach;
+}
+
+// Around everywhere Touches finds a blocker of the way's rectangle.
+Aabb3d SpaceToBlock(const AcousticWay& way)
+{
+    ApertureFrame side = way.Frame;
+    side.HalfExtents = side.HalfExtents + Vec2d(kMoved, kMoved);
+    side.Origin = way.Frame.Origin - way.Frame.Normal * ReachOf(way);
+    const Aabb3d behind = ApertureBounds(side);
+    side.Origin = way.Frame.Origin + way.Frame.Normal * ReachOf(way);
+    return behind.ExpandedToInclude(ApertureBounds(side));
+}
 } // namespace
 
 void SoundBlockerSystem::PostFixed(PostFixedContext& context)
@@ -73,6 +89,12 @@ void SoundBlockerSystem::FindRectangles(const AcousticZones& zones)
     const auto secondWays = std::ranges::unique(Rectangles, {}, number);
     Rectangles.erase(secondWays.begin(), secondWays.end());
 
+    std::vector<BoundsTreeItem> places;
+    places.reserve(Rectangles.size());
+    for (const Rectangle& rectangle : Rectangles)
+        places.push_back({ .Bounds = SpaceToBlock(*rectangle.Way), .Centre = rectangle.Way->Frame.Origin });
+    RectanglesByPlace.Build(places);
+
     // What stood in one may have gone in the same tick as a zone.
     for (Rectangle& rectangle : Rectangles)
         if (rectangle.Way->Blocked != AcousticLoss{})
@@ -113,14 +135,15 @@ bool SoundBlockerSystem::HasMoved(const Blocker& before, const Blocker& now)
 
 bool SoundBlockerSystem::Touches(const Blocker& blocker, const AcousticWay& way)
 {
-    return BoxTouchesAperture(way.Frame, blocker.Bounds, way.Depth * 0.5f + kBlockerReach, kMoved);
+    return BoxTouchesAperture(way.Frame, blocker.Bounds, ReachOf(way), kMoved);
 }
 
 void SoundBlockerSystem::AskForTouched(const Blocker& blocker)
 {
-    for (Rectangle& rectangle : Rectangles)
-        if (Touches(blocker, *rectangle.Way))
-            AskFor(rectangle);
+    RectanglesByPlace.VisitMeeting(blocker.Bounds, [&](std::uint32_t place) {
+        if (Touches(blocker, *Rectangles[place].Way))
+            AskFor(Rectangles[place]);
+    });
 }
 
 void SoundBlockerSystem::AskFor(Rectangle& rectangle)
@@ -135,7 +158,7 @@ AcousticLoss SoundBlockerSystem::Measure(const AcousticZones& zones, const Recta
     Standing.clear();
     for (const Blocker& blocker : Blockers)
         if (Touches(blocker, *rectangle.Way))
-            Standing.push_back({ .Entity = blocker.Entity, .Decibels = blocker.Decibels });
+            Standing.push_back({ .Body = blocker.Body, .Decibels = blocker.Decibels });
     std::ranges::stable_sort(Standing, std::greater{}, &StandingBlocker::Decibels);
     const TriangleBvh* walls[] = { &zones.Find(rectangle.Zone)->Zone.Surfaces,
                                    &zones.Find(rectangle.Way->ToZone)->Zone.Surfaces };

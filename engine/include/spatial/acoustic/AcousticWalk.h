@@ -131,6 +131,7 @@ private:
     [[nodiscard]] static Passage PassThrough(const AcousticWay& way, const Passage& start, const Vec3d& toward,
                                              Next next);
     [[nodiscard]] bool HasEveryZone() const;
+    [[nodiscard]] bool KnowsEveryOpening() const;
     [[nodiscard]] bool IsStale(const AcousticZones& zones, const Vec3d& position);
     void FindPlaceBeside(const Vec3d& position, std::vector<AcousticPlace>& places) const;
     void NumberPlaces();

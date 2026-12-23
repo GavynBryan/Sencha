@@ -56,3 +56,6 @@ decibels.
 | Openings measured in a tick | 32 (`kMostMeasuredATick`) | The rest wait for the next tick, longest waiting first, and sound goes by what they last measured. Nothing is dropped, so nothing is logged. `SoundBlockerSystem::Waiting` says how many. |
 | Decibels an opening can lose | 120 (`kMostBlocked`) | More is taken as 120, and less than 0 as 0. |
 | Rays through an opening | 64 | A gap narrower than an eighth of the opening can be missed. |
+
+Timed by hand at `-O2`, on a busy machine: 200 doors that stand still in a zone with 5,000 openings take 0.02 to
+0.03 ms a tick. An opening takes about 0.04 ms to measure, so a tick at the limit takes about 1.2 ms.

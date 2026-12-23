@@ -134,6 +134,7 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.net_driven_by",                 0xFF4CAA5385294CD1ull },
     { "sencha.net_spawn_prefab",              0x83F9926C441E229Bull },
     { "sencha.net_participant_identity",      0xE57E247501B6AB85ull },
+    { "SoundBlocker",                         0x477635D61118FCBEull },
 };
 
 constexpr FrozenSerializer kFrozenSerializers[] = {
@@ -168,6 +169,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "Seat",                0xF66572FE246AE5E0ull, MakeFourCC('S','E','A','T'), 0x163FE761A552C7FBull },
     { "SeatOccupancy",       0xBE3E0C469DE692EEull, MakeFourCC('S','O','C','C'), 0x4AC7FE6EF1E8CEF7ull },
     { "SkinnedMesh",         0x1EE6CB7FBD7486D6ull, MakeFourCC('S','K','I','N'), 0x9F237F538CAB8860ull },
+    { "SoundBlocker",        0x477635D61118FCBEull, MakeFourCC('S','B','L','K'), 0x10427324EFF1C088ull },
     { "SpotLight",           0x553229AC9C575AC7ull, MakeFourCC('S','P','O','T'), 0x481468E36895B04Eull },
     { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x736DAFE90534837Eull },
     { "Transform",           0xC1FFF4F356DFB2FBull, MakeFourCC('X','F','R','M'), 0x85BD2E2A25C84BF3ull },

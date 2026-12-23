@@ -84,18 +84,17 @@ void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLos
         blocked->DecibelsWalked = loss.Decibels;
         CurrentBlocking = NextVersion();
     }
-    SetLossOfWays(zone, blocked->Rectangle, loss);
-    if (blocked->ToZone != zone)
-        SetLossOfWays(blocked->ToZone, blocked->Rectangle, loss);
+    SetLoss(zone, way.From, way.Rectangle, loss);
+    SetLoss(way.ToZone, way.To, way.Rectangle, loss);
     if (loss == AcousticLoss{})
         Obstacles.erase(blocked);
 }
 
-void AcousticZones::SetLossOfWays(ZoneId zone, std::uint32_t rectangle, const AcousticLoss& loss)
+void AcousticZones::SetLoss(ZoneId zone, std::uint32_t node, std::uint32_t rectangle, const AcousticLoss& loss)
 {
     LoadedAcousticZone& loaded = Zones.at(zone);
     for (AcousticWays* ways : { &loaded.Ways, &loaded.Joins })
-        for (AcousticWay& way : *ways)
+        for (AcousticWay& way : std::ranges::equal_range(*ways, node, {}, &AcousticWay::From))
             if (way.Rectangle == rectangle)
                 way.Blocked = loss;
 }

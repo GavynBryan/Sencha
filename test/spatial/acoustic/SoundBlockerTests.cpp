@@ -206,6 +206,16 @@ TEST_F(SoundBlockerTest, OnlyThePartOfTheRectangleThatIsOpenCounts)
     EXPECT_NEAR(LossOf(0).Decibels, 30.0f, 0.01f);
 }
 
+TEST_F(SoundBlockerTest, ADoorOnEitherFaceOfTheWallShutsTheDoorway)
+{
+    Put(kHouse, WallWithDoorways(2));
+    Stand({ 0.0f, 0.0f, -0.4f });
+    Stand({ kApart, 0.0f, 0.4f });
+    Tick();
+    EXPECT_NEAR(LossOf(0).Decibels, 30.0f, 0.01f);
+    EXPECT_NEAR(LossOf(1).Decibels, 30.0f, 0.01f);
+}
+
 TEST_F(SoundBlockerTest, WhatStandsInTheOpenBlocksNothing)
 {
     Put(kHouse, WallWithDoorways(1));
@@ -225,6 +235,16 @@ TEST_F(SoundBlockerTest, SaysNoMoreThanMakesSense)
     EXPECT_NEAR(LossOf(1).Decibels, kMostBlocked, 0.01f);
     EXPECT_NEAR(LossOf(1).HighDecibels, kMostBlocked, 0.01f);
     EXPECT_EQ(LossOf(2), AcousticLoss{});
+}
+
+TEST_F(SoundBlockerTest, NothingMakesADoorwayLouder)
+{
+    Put(kHouse, WallWithDoorways(1));
+    const Vec3d halfLeaf(0.25f, 1.0f, 0.05f);
+    Stand({ -0.25f, 0.0f, 0.0f }, halfLeaf);
+    Stand({ 0.25f, 0.0f, 0.0f }, halfLeaf, -20.0f);
+    Tick();
+    EXPECT_NEAR(LossOf(0).Decibels, 3.0f, 0.1f) << "as if the second were not there";
 }
 
 TEST_F(SoundBlockerTest, IsMeasuredAgainOnlyOnceItHasMovedFarEnough)
