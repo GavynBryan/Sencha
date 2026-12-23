@@ -7,6 +7,7 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <core/logging/Logger.h>
+#include <core/text/JoinText.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <spatial/candidates/CandidateEvaluationData.h>
@@ -19,14 +20,6 @@
 
 namespace
 {
-    [[nodiscard]] std::string JoinProblems(const std::vector<std::string>& problems)
-    {
-        std::string text;
-        for (const std::string& problem : problems)
-            text += (text.empty() ? "" : "; ") + problem;
-        return text;
-    }
-
     [[nodiscard]] bool ReadsOnlySuppliedInputs(const SelectionOption& option, const BoundDecisionProfile& bound)
     {
         return std::ranges::none_of(option.Considerations, [&](const SelectionConsideration& consideration) {
@@ -77,7 +70,7 @@ BoundDecisionProfile* DecisionBindings::Bind(const World& world, const DecisionP
     if (step == LeasedBindingStep::Moved && table != nullptr)
         Resolve(world, *bound, *table);
     else if (step == LeasedBindingStep::Moved)
-        Report(std::format("Decision table '{}' did not bind: {}", bound->Profile.Table, JoinProblems(Errors)));
+        Report(std::format("Decision table '{}' did not bind: {}", bound->Profile.Table, JoinText(Errors, "; ")));
     return table != nullptr ? bound : nullptr;
 }
 
@@ -216,7 +209,7 @@ void DecisionBindings::ReportPlace(const BoundPlace& place) const
     const CandidateEvaluation* evaluation = place.Evaluation.Get().Evaluation();
     if (evaluation == nullptr)
     {
-        Report(std::format("Decision place '{}' did not bind: {}", place.Path, JoinProblems(Errors)));
+        Report(std::format("Decision place '{}' did not bind: {}", place.Path, JoinText(Errors, "; ")));
         return;
     }
     // Slot 0 is the querier, which the evaluator fills.

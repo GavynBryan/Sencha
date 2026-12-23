@@ -155,11 +155,16 @@ struct DecisionAgentWorld
                                                           .Content = LooseFile(file.generic_string()) }));
     }
 
-    // "act" goes where `evaluation` says, a place spent on arrival, so it wants a place run every decision.
-    void ActWherePlaced(std::string_view evaluation = kWhereItStands)
+    void WritePlace(std::string_view evaluation) const
     {
         std::ofstream(PlaceFile, std::ios::trunc) << R"({"type":"candidates.evaluation","version":1,"data":)" << evaluation
                                                   << "}";
+    }
+
+    // "act" goes where `evaluation` says, a place spent on arrival, so it wants a place run every decision.
+    void ActWherePlaced(std::string_view evaluation = kWhereItStands)
+    {
+        WritePlace(evaluation);
         RegisterDataFile(kDecisionPlacePath, PlaceFile);
         Profile.Options[0].Position = std::string(kDecisionPlacePath);
         Profile.Options[0].ReplaceOnArrival = true;

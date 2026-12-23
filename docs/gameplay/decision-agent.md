@@ -133,6 +133,7 @@ chosen, and the agent's other options go on.
 | an option that reads an input the game does not register | error | ruled out |
 | a claim tag that is not a registered gameplay tag | error | ruled out |
 | an ability the agent is not granted | warning, at the first decision that finds it | ruled out until it is granted |
+| a table or place evaluation that does not load | error, once until the asset registry changes, when it is tried again | the agent does not decide without its table; an option is ruled out without its place |
 | a place evaluation that does not bind, or asks for more than a place run holds | error, with the reason | ruled out each time it is tried |
 | a place evaluation's slot that nothing fills | error | runs if the slot is not required |
 | a plan for an option the table does not have | error | none to rule out |

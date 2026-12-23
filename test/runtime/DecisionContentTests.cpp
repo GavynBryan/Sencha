@@ -146,16 +146,30 @@ TEST(DecisionContent, APlaceSlotNothingFillsIsSaidOnce)
     EXPECT_EQ(world.Log.Count(LogLevel::Error, kDecisionPlacePath), 1u) << "the message does not name the file";
 }
 
-TEST(DecisionContent, APlaceThatDoesNotBindIsSaidOnceWithTheReason)
+TEST(DecisionContent, APlaceThatDoesNotLoadIsSaidOnceUntilThereIsSomethingNewToLoad)
 {
     DecisionAgentWorld world;
     world.ActWherePlaced(R"({
         "slots": [{ "name": "self" }],
         "generators": [{ "generator": "candidates.generator.piontz", "arguments": { "slot": "self" } }],
         "selection": { "mode": "best" } })");
-    (void)world.Agent();
-    world.Step(120);
+    const EntityId agent = world.Agent();
+    world.Step(240);
     EXPECT_EQ(world.Log.Count(LogLevel::Error, "candidates.generator.piontz"), 1u);
+    EXPECT_EQ(world.StateOf(agent).Running, world.Idle);
+
+    world.WritePlace(kWhereItStands);
+    world.RegisterDataFile("asset://data/test/new.sdata", world.PlaceFile);
+    world.Step(240);
+    EXPECT_EQ(world.StateOf(agent).Running, world.Act) << world.Agents->Describe(agent);
+}
+
+TEST(DecisionContent, ATableThatDoesNotLoadIsSaidOnce)
+{
+    DecisionAgentWorld world(R"({ "name": "choose", "options": [ { "name": "act", "considerations": [ {} ] } ] })");
+    (void)world.Agent();
+    world.Step(240);
+    EXPECT_EQ(world.Log.Count(LogLevel::Error, "choose"), 1u);
 }
 
 TEST(DecisionContent, APlaceThatAsksForMoreThanAPlaceRunHoldsIsSaidOnce)

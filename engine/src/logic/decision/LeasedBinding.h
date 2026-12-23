@@ -3,6 +3,8 @@
 #include <assets/data/DataAssetLease.h>
 #include <assets/runtime/RuntimeAssets.h>
 
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,8 +37,15 @@ public:
         if (Tried)
             return Bound.Refresh(assets.DataAssets, against, environment, errors) ? LeasedBindingStep::Moved
                                                                                   : LeasedBindingStep::Unchanged;
-        if (Lease.Get(assets.Assets, assets.DataAssets) == nullptr)
+        // A load that failed is tried again once there is something new to find, as stand-ins are.
+        const std::uint64_t revision = assets.Registry.Revision();
+        if (FailedAtRevision == revision)
             return LeasedBindingStep::NotLoaded;
+        if (Lease.Get(assets.Assets, assets.DataAssets) == nullptr)
+        {
+            FailedAtRevision = revision;
+            return LeasedBindingStep::NotLoaded;
+        }
         Tried = true;
         (void)Bound.BindFrom(assets.DataAssets, Lease.Handle(), against, environment, errors);
         return LeasedBindingStep::Moved;
@@ -48,4 +57,5 @@ private:
     DataAssetLease<Desc> Lease;
     Binding Bound;
     bool Tried = false;
+    std::optional<std::uint64_t> FailedAtRevision;
 };
