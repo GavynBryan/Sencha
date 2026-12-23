@@ -430,6 +430,9 @@ TEST(MovementProfileData, ALayerCanRequireThatNoJumpWasAskedFor)
     EXPECT_FLOAT_EQ(
         ResolveMovementTuning(*bound.Profile, launching, 7.0f, false).Tuning.Friction,
         ResolvedMovementTuning{}.Friction);
+    const MovementResolveResult traced = ResolveMovementTuning(*bound.Profile, launching, 7.0f, true);
+    ASSERT_EQ(traced.Trace.size(), 1u);
+    EXPECT_EQ(traced.Trace[0].Failure, "this tick asks for a jump");
 }
 
 TEST(MovementProfileData, ALayerCanAskForSlipperyGround)
