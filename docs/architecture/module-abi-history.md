@@ -3781,3 +3781,18 @@ them as `With`, `Intercepts` is new, and `CommitCompanions` and `TryAuthoritativ
 `ReplicationSnapToWire` answers whether every float was finite, and `ReplicationChangeStore::NotFinite` and
 `ReplicationRuntime::ReportNotFinite` are new. A default that is not finite is `ReplicationLayoutError::NotFiniteDefault`. A save or a scene
 without it reads as the world's gravity.
+
+## v196
+
+**Attributes have limits and thresholds, and settle once a tick.** `AttributeRegistry` gains `AttributeBounds`,
+`SetBounds`, `Bounds`, `BoundOrder`, `BoundsAnother`, `SetThresholds`, `Thresholds` and `WatchesThresholds`, and
+`AttributeDef` gains `Bounds` and `Thresholds`. `AttributeDeclaration` gains `MinAttribute`, `MaxAttribute` and
+`Thresholds`, read from the optional `min_attribute`, `max_attribute` and `thresholds` (type version unchanged), and
+`DeclareAttributeLimits` is the second pass after `DeclareAttributes`. `ClampAttributeSet` is new in
+`attributes/AttributeResolve.h`, and the clamps now hold Base as well as Current within range and bounds. New:
+`effects/AttributeSettle.h` (`AttributeCrossing`, `SettleAttributes`, `RetryAttributeCrossing`),
+`logic/AttributeCrossed.h` (the engine event `attribute.crossed`) and `RefusedNanAttributeWrites` in
+`effects/EffectSystem.h`. `AttributeResolveSystem` and `EffectLifetimeSystem` run on the authority only, and
+`EffectRestoreSystem` (`effects/EffectRestoreSystem.h`) now puts a loaded entity's kept effects back, before the
+resolve, in place of `EffectLifetimeSystem`. No save, wire, scene or cooked format changes; the net protocol is
+unchanged.

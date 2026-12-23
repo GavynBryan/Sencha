@@ -132,6 +132,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 
 | Event | Source | Payload | Instigator | Description |
 |---|---|---|---|---|
+| `attribute.crossed` | — | `attribute: string`<br>`threshold: float`<br>`before: float`<br>`after: float`<br>`direction: choice(fell, rose)`<br>`instigator: entity` | instigator | One of this entity's attributes passed a threshold its declaration names. |
 | `carry.ended` | — | `carrier: entity`<br>`body: entity`<br>`reason: choice(too_far, parted, gone)` | — | This was carried, or was carrying, and the body was let go without being dropped. |
 | `counter.changed` | — | `name: tag`<br>`value: int`<br>`holder: entity` | — | A named number took a new value, zero when unset. |
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |
