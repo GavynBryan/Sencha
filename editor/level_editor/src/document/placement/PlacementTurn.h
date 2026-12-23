@@ -2,6 +2,7 @@
 
 #include "PlacementSite.h"
 
+#include <math/geometry/3d/Plane.h>
 #include <math/geometry/3d/Ray3d.h>
 
 #include <cmath>
@@ -18,7 +19,7 @@ inline constexpr float kMinGrazingSine = 0.052f;
 struct Aim
 {
     float Yaw = 0.0f;
-    Vec3d Toward = {}; // where on the site's plane the placement faces
+    Vec3d FacedPoint = {}; // where on the site's plane the placement faces
 };
 
 // The yaw that faces the site toward where `ray` meets its plane; nullopt where
@@ -33,14 +34,13 @@ struct Aim
     const float distance = (site.Point - ray.Origin).Dot(site.Up) / along;
     if (!(distance > 0.0f))
         return std::nullopt;
-    const Vec3d toward = ray.Origin + direction * distance;
-    Vec3d offset = toward - site.Point;
-    offset = offset - site.Up * offset.Dot(site.Up);
+    const Vec3d facedPoint = ray.Origin + direction * distance;
+    const Vec3d offset = ProjectOntoPlane(facedPoint - site.Point, site.Up);
     const float radius = offset.Magnitude();
     if (!(radius > 0.0f) || radius < minRadius)
         return std::nullopt;
     return Aim{ .Yaw = NormalizedYaw(std::atan2(offset.Dot(site.Side()), offset.Dot(site.Facing))),
-                .Toward = toward };
+                .FacedPoint = facedPoint };
 }
 
 } // namespace PlacementTurn

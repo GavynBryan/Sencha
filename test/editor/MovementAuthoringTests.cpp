@@ -41,7 +41,8 @@ struct MovementAuthoringTest : testing::Test
         std::ofstream(Root / "data" / "walk.sdata")
             << R"({ "type": "movement.profile", "version": 1, "data": { "name": "walk", "layers": [ )"
             << R"({ "name": "Base", "set": { "max_speed": 4.5, "friction": 6 } }, )"
-            << R"({ "name": "Air control", "when": { "support": "none" }, "set": { "friction": 0 } } ] } })";
+            << R"({ "name": "Air control", "when": { "support": "none" }, "set": { "friction": 0 } }, )"
+            << R"({ "name": "Slippery", "when": { "surface_friction_at_most": 0.03 }, "scale": { "friction": 0.1 } } ] } })";
         (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
         Set = std::make_unique<DataDocumentSet>(Store, DataDocumentSetConfig{ .ContentRoot = Root, .Subtypes = {} });
         Authoring.Register(CreateMovementProfileAuthoring());
@@ -88,6 +89,26 @@ TEST_F(MovementAuthoringTest, ARuleIsTitledAndLiveOnlyWhereItsConditionHolds)
     EXPECT_EQ(resolve.CommitEdit("support", "In the air"), PropertyEditResult::Applied);
     EXPECT_EQ(Live(1), "Active");
     EXPECT_FALSE(Document->IsDirty()) << "dialling a situation writes nothing to the profile";
+}
+
+TEST_F(MovementAuthoringTest, TheGroundsFrictionIsDialledForTheRulesAndForHowItFeels)
+{
+    const std::vector<PropertySection> sections = Movement->Sections(*Document);
+    ASSERT_EQ(sections.size(), 2u);
+    const auto stopping = [&] {
+        std::vector<PropertyNode> response = sections[1].Source->Nodes();
+        const std::optional<PropertyPlace> distance = FindPropertyNode(response, "stopping_distance");
+        return distance.has_value() ? std::stof(distance->Node().Value) : 0.0f;
+    };
+    EXPECT_TRUE(Live(2).starts_with("Off"));
+    const float usual = stopping();
+    ASSERT_GT(usual, 0.0f);
+
+    IPropertySource& resolve = *sections[0].Source;
+    ASSERT_TRUE(resolve.BeginEdit("surface_friction"));
+    EXPECT_EQ(resolve.CommitEdit("surface_friction", "0.02"), PropertyEditResult::Applied);
+    EXPECT_EQ(Live(2), "Active");
+    EXPECT_GT(stopping(), 2.0f * usual);
 }
 
 TEST_F(MovementAuthoringTest, BesideTheProfileIsHowItFeels)

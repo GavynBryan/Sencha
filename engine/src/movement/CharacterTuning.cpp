@@ -30,7 +30,10 @@ namespace
         if (const CharacterMovement* movement = world.TryGet<CharacterMovement>(entity))
             facts.Mode = movement->Mode;
         if (const SupportState* support = world.TryGet<SupportState>(entity))
+        {
             facts.Support = support->Kind;
+            facts.SurfaceFriction = support->SurfaceFriction;
+        }
         if (const Immersion* immersion = world.TryGet<Immersion>(entity))
             facts.Immersion = immersion->Fraction;
         return facts;

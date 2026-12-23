@@ -834,7 +834,7 @@ rate. Even at 10k entities the full extraction is comfortably under 2 ms.
 ### B4.3 — RenderQueueItem Sort Time
 
 **Setup:** 10k `RenderQueueItem`s with reverse-depth sort keys (worst case for sort),
-sorted by `RenderQueue::SortOpaque()` (std::sort on `uint64_t SortKey`).
+sorted by `RenderQueue::Sort()` (std::sort on `uint64_t SortKey`).
 
 | Measurement  | Mean µs | Median µs | P95 µs | ns/item |
 |--------------|---------|-----------|--------|---------|

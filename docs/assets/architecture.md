@@ -146,7 +146,7 @@ A scene streamed by `ScenePackageBuild` drives its own stage and does not ask.
 
 | Loader | Payload type | What Commit does |
 |--------|-------------|------------------|
-| `StaticMeshAssetLoader` | `MeshGeometry` | GPU buffer upload via `StaticMeshCache`. |
+| `StaticMeshAssetLoader` | `StagedStaticMesh`: `MeshGeometry` and, with a cache to keep them, `MeshTriangles` | GPU buffer upload via `StaticMeshCache`, which keeps the triangles. |
 | `SkinnedMeshAssetLoader` | `SkinnedMeshData` | GPU upload + resolves skeleton ref, holds owned `SkeletonHandle`. |
 | `TextureAssetLoader` | `Image` or `TextureData` | GPU image upload + bindless descriptor slot via `TextureCache`. |
 | `MaterialAssetLoader` | `MaterialDescription` | Resolves texture slots through `AssetSystem` (loads or cache-hits), registers `Material` with owned `TextureHandle`s. |
@@ -232,7 +232,7 @@ The derived class provides three hooks via CRTP (no virtual dispatch):
 
 | Cache | Entry holds | GPU? | Owns refs to |
 |-------|------------|------|-------------|
-| `StaticMeshCache` | `MeshGeometry` + `GpuStaticMesh` | Yes (vertex/index buffers) | Nothing |
+| `StaticMeshCache` | `GpuStaticMesh` + `MeshTriangles` (`docs/renderer/decals.md`, "The triangles a mesh keeps") | Yes (vertex/index buffers) | Nothing |
 | `SkinnedMeshCache` | `MeshGeometry` + `MeshSkinning` + `GpuStaticMesh` | Yes | `SkeletonHandle` |
 | `TextureCache` | `TextureData` + Vulkan image + bindless index | Yes (GPU image) | Nothing |
 | `MaterialCache` | `Material` + `vector<TextureCacheHandle>` | No | `TextureHandle`s |

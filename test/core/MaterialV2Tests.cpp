@@ -115,6 +115,24 @@ TEST(MaterialV2, WriterRoundTripsCompleteMaterialFields)
     EXPECT_EQ(parsed.Surface, "surface.metal");
 }
 
+TEST(MaterialV2, WriterRoundTripsEveryAlphaMode)
+{
+    for (const MaterialAlphaMode mode :
+         { MaterialAlphaMode::Opaque, MaterialAlphaMode::Mask, MaterialAlphaMode::Blend, MaterialAlphaMode::Decal })
+    {
+        MaterialDescription written;
+        written.AlphaMode = mode;
+        MaterialDescription parsed;
+        MaterialParseError error;
+        ASSERT_TRUE(ParseMaterialJson(WriteMaterialJson(written), parsed, &error)) << error.Message;
+        EXPECT_EQ(parsed.AlphaMode, mode);
+    }
+    MaterialDescription parsed;
+    ASSERT_TRUE(ParseMaterialJson(ParseMaterialText(R"({ "version": 2, "alpha_mode": "decal" })"), parsed));
+    EXPECT_EQ(parsed.AlphaMode, MaterialAlphaMode::Decal);
+    EXPECT_FALSE(ParseMaterialJson(ParseMaterialText(R"({ "version": 2, "alpha_mode": "sticker" })"), parsed));
+}
+
 TEST(MaterialV2, WriterRoundTripsAMaterialShader)
 {
     MaterialDescription written;

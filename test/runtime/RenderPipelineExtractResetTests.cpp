@@ -41,7 +41,7 @@ TEST(RenderPipelineExtractReset, AbandonedExtractPublishesAnEmptyQueue)
     // earliest abandon path there is, and the one that used to leave even the
     // draw queue holding the previous frame's items.
     DefaultRenderPipeline pipeline;
-    pipeline.GetRenderQueue().AddOpaque(RenderQueueItem{});
+    pipeline.GetRenderQueue().Add(RenderQueueItem{});
     ASSERT_FALSE(pipeline.GetRenderQueue().Opaque().empty());
 
     ExtractHarness harness;
@@ -58,7 +58,7 @@ TEST(RenderPipelineExtractReset, RepeatedAbandonedExtractsStayEmpty)
 
     for (int frame = 0; frame < 3; ++frame)
     {
-        pipeline.GetRenderQueue().AddOpaque(RenderQueueItem{});
+        pipeline.GetRenderQueue().Add(RenderQueueItem{});
         RenderExtractContext ctx = harness.Context();
         pipeline.ExtractRender(ctx);
         EXPECT_TRUE(pipeline.GetRenderQueue().Opaque().empty())

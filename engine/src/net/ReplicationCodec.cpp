@@ -196,10 +196,12 @@ namespace
             return;
         case FieldScalar::Float:
             assert(field.Size == sizeof(float));
+            assert(std::isfinite(LoadAs<float>(at)) && "the change store publishes none that is not");
             writer.WriteFloat(LoadAs<float>(at));
             return;
         case FieldScalar::Double:
             assert(field.Size == sizeof(double));
+            assert(std::isfinite(LoadAs<double>(at)) && "the change store publishes none that is not");
             writer.WriteDouble(LoadAs<double>(at));
             return;
         case FieldScalar::Color3:
@@ -255,8 +257,6 @@ namespace
         return visible;
     }
 
-    void SnapRuns(std::span<const ReplicatedField> fields, std::span<std::byte> bytes);
-
     std::uint64_t ChangedRuns(std::span<const ReplicatedField> fields, std::span<const std::byte> current,
                               std::span<const std::byte> previous);
 
@@ -268,6 +268,10 @@ namespace
 
     bool ReadRuns(std::span<const ReplicatedField> fields, std::span<std::byte> bytes, std::uint64_t mask,
                   NetBitReader& reader);
+
+    // A value that is not finite spreads to whatever is computed from it, so no component is handed one.
+    bool ReadFinite(NetBitReader& reader, float& out) { return reader.ReadFloat(out) && std::isfinite(out); }
+    bool ReadFinite(NetBitReader& reader, double& out) { return reader.ReadDouble(out) && std::isfinite(out); }
 
     bool ReadScalar(const ReplicatedField& field, std::byte* at, NetBitReader& reader)
     {
@@ -320,7 +324,7 @@ namespace
         {
             assert(field.Size == sizeof(float));
             float value = 0.0f;
-            if (!reader.ReadFloat(value))
+            if (!ReadFinite(reader, value))
                 return false;
             StoreAs(at, value);
             return true;
@@ -329,7 +333,7 @@ namespace
         {
             assert(field.Size == sizeof(double));
             double value = 0.0;
-            if (!reader.ReadDouble(value))
+            if (!ReadFinite(reader, value))
                 return false;
             StoreAs(at, value);
             return true;
@@ -349,20 +353,17 @@ namespace
         return static_cast<std::size_t>(ScalarBits(field)) * field.Count;
     }
 
-    void SnapRuns(std::span<const ReplicatedField> fields, std::span<std::byte> bytes)
+    // Answers whether the scalar was finite, asked before a range hides that it was not.
+    bool SnapScalar(const ReplicatedField& field, std::byte* at)
     {
-        for (const ReplicatedField& field : fields)
-        {
-            if (!IsQuantizedFloat(field))
-                continue;
-            for (std::uint8_t i = 0; i < field.Count; ++i)
-            {
-                std::byte* at = ScalarAt(bytes, field, i);
-                const float snapped = ReplicationDequantize(
-                    ReplicationQuantize(LoadAs<float>(at), field.Quantization), field.Quantization);
-                StoreAs(at, snapped);
-            }
-        }
+        if (field.Scalar == FieldScalar::Double)
+            return std::isfinite(LoadAs<double>(at));
+        if (field.Scalar != FieldScalar::Float)
+            return true;
+        const float value = LoadAs<float>(at);
+        if (IsQuantizedFloat(field))
+            StoreAs(at, ReplicationDequantize(ReplicationQuantize(value, field.Quantization), field.Quantization));
+        return std::isfinite(value);
     }
 
     std::uint64_t ChangedRuns(std::span<const ReplicatedField> fields, std::span<const std::byte> current,
@@ -671,24 +672,37 @@ float ReplicationDequantize(std::uint32_t quantized, const FieldQuantization& ra
     return static_cast<float>(value);
 }
 
-void ReplicationSnapToWire(const ReplicatedComponent& component,
+bool ReplicationSnapRunsToWire(std::span<const ReplicatedField> fields, std::span<std::byte> bytes)
+{
+    bool finite = true;
+    for (const ReplicatedField& field : fields)
+        for (std::uint8_t i = 0; i < field.Count; ++i)
+            finite = SnapScalar(field, ScalarAt(bytes, field, i)) && finite;
+    return finite;
+}
+
+bool ReplicationSnapToWire(const ReplicatedComponent& component,
                            std::span<std::byte> image)
 {
-    SnapRuns(component.Fields, image.subspan(0, component.Size));
+    bool finite = ReplicationSnapRunsToWire(component.Fields, image.subspan(0, component.Size));
     if (component.Lists.empty())
-        return;
+        return finite;
     ReplicationImageParts parts;
     if (!ReplicationSplitImage(component, image, parts))
     {
         assert(false && "snapping an image that is not well formed");
-        return;
+        return finite;
     }
     for (std::size_t list = 0; list < component.Lists.size(); ++list)
     {
         const ReplicatedList& declared = component.Lists[list];
         for (std::size_t element = 0; element < parts.Lists[list].Count; ++element)
-            SnapRuns(declared.Fields, image.subspan(parts.Lists[list].Offset + element * declared.Stride, declared.Stride));
+            finite = ReplicationSnapRunsToWire(
+                         declared.Fields,
+                         image.subspan(parts.Lists[list].Offset + element * declared.Stride, declared.Stride))
+                  && finite;
     }
+    return finite;
 }
 
 std::uint64_t ReplicationFoldVisible(std::uint64_t hash,
@@ -788,6 +802,27 @@ std::uint64_t ReplicationVisibleFields(const ReplicatedComponent& component,
 std::uint64_t ReplicationVisibleElementRuns(const ReplicatedList& list, bool forOwner)
 {
     return VisibleRuns(list.Fields, forOwner);
+}
+
+std::uint64_t ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, std::span<std::byte> head)
+{
+    const std::uint64_t visible = VisibleRuns(component.Fields, forOwner);
+    for (std::size_t run = 0; run < component.Fields.size(); ++run)
+    {
+        const ReplicatedField& field = component.Fields[run];
+        if ((visible & (std::uint64_t{ 1 } << run)) != 0)
+            std::memcpy(head.data() + field.Offset, component.WireDefault.data() + field.Offset,
+                        field.Size * field.Count);
+    }
+    return visible;
+}
+
+void ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, ReplicationImage& image)
+{
+    for (std::size_t list = 0; list < component.Lists.size(); ++list)
+        if (VisibleRuns(component.Lists[list].Fields, forOwner) != 0)
+            (void)image.ResizeElements(list, 0);
+    (void)ReplicationStageDefaults(component, forOwner, image.Head());
 }
 
 bool ReplicationEncodeComponent(const ReplicatedComponent& component,

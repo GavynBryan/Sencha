@@ -853,7 +853,7 @@ E); this decision just states who fills it and how.
 **The `.smat` schema** is the glTF metallic-roughness model, our names:
 `BaseColorFactor` + `BaseColorTexture`, `NormalTexture` + `NormalScale`,
 `OrmTexture` + `RoughnessFactor` + `MetallicFactor`, `EmissiveFactor` +
-`EmissiveTexture`, and `AlphaMode` (`Opaque` | `Mask` + cutoff | `Blend`).
+`EmissiveTexture`, and `AlphaMode` (`Opaque` | `Mask` + cutoff | `Blend` | `Decal`, `docs/renderer/decals.md`).
 An optional `shader` names a registered material shader, and `shader_params`
 holds up to two four-number arrays for it (`docs/renderer/material-shaders.md`).
 An optional `surface` is the gameplay tag of what it is made of (`docs/physics/rigid-bodies.md`).

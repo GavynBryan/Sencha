@@ -82,6 +82,16 @@ struct RenderLightSet
     }
 };
 
+// A debug view shows the surfaces under the decals, except the one that counts what is drawn.
+[[nodiscard]] inline bool DrawsDecals([[maybe_unused]] const RenderLightSet& lights)
+{
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    return lights.DebugView == RenderDebugView::None || lights.DebugView == RenderDebugView::Overdraw;
+#else
+    return true;
+#endif
+}
+
 // A debug view's blended meshes write depth, so nothing may read the scene's while one is up.
 [[nodiscard]] inline bool DrawsDebugView([[maybe_unused]] const RenderLightSet& lights)
 {

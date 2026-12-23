@@ -1,6 +1,7 @@
 #include "WorldCook.h"
 
 #include "CookArtifactTransaction.h"
+#include "CookSourceFiles.h"
 #include "EditorDocument.h"
 #include "LinkCook.h"
 #include "NavigationCookInput.h"
@@ -163,6 +164,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     std::vector<fs::path> scenePaths;
     std::vector<std::unique_ptr<EditorDocument>> documents;
     std::vector<ProbeHaloZone> halos;
+    CookSourceFiles files(assetsRoot, logging);
     scenePaths.reserve(data->Manifest.Zones.size());
     documents.reserve(data->Manifest.Zones.size());
     halos.reserve(data->Manifest.Zones.size());
@@ -181,7 +183,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         if (std::string loadError; !LoadDocumentForCook(*document, scenePath, assetsRoot, assets, &loadError))
             return fail("CookWorld: zone '" + zone.Name
                 + "': could not load '" + scenePath.generic_string() + "': " + loadError);
-        halos.push_back(CollectBakeHalo(*document, assetsRoot, logging, assets));
+        halos.push_back(CollectBakeHalo(*document, files, assets));
         scenePaths.push_back(scenePath);
         documents.push_back(std::move(document));
     }
@@ -222,7 +224,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
             + data->WorldStem + "/"
             + ZoneIdToString(data->Manifest.Zones[zoneIndex].Id);
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
-            *documents[zoneIndex], assetsRoot, cellSize, logging, assets,
+            *documents[zoneIndex], files, cellSize, logging, assets,
             lightmapParams,
             WorldCookZoneInput{ .Zones = neighbors, .Links = links->Halos[zoneIndex],
                                 .NavLinks = links->NavLinks[zoneIndex] },
@@ -259,7 +261,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         documentOptions.OutputNamespace =
             "_world-generations/" + data->WorldStem + "/world_scene";
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
-            document, assetsRoot, cellSize, logging, assets, lightmapParams,
+            document, files, cellSize, logging, assets, lightmapParams,
             {}, documentOptions, &inputError);
         if (!input.has_value())
             return fail("CookWorld: world scene: " + inputError);

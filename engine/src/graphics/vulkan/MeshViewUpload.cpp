@@ -1,4 +1,4 @@
-#include <graphics/vulkan/MeshViewUniforms.h>
+#include <graphics/vulkan/MeshViewUpload.h>
 
 #include <render/CameraProjection.h>
 #include <render/EyeRelativeViewProjection.h>

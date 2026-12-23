@@ -3744,6 +3744,89 @@ them all, and `Entries` is keyed by `CookedEntryKey`. No save or wire format cha
 
 ## v194
 
+**A material can be a decal.** `MaterialAlphaMode` gains `Decal` and `ShaderPassId` gains `ForwardDecal`; `CastsShadow` in
+`render/Material.h` answers for both a material's flag and its mode. `StaticMeshComponent` gains `DecalOrder` and grows.
+`RenderQueueItem` gains `DecalOrder` and `DrawWith`, which sets its material, pass and pipeline together. `RenderQueue::Add`
+takes the place of `AddOpaque` and `AddTransparent` and puts an item in its list by its pass, and `Sort` takes the place of
+`SortOpaque`; the queue gains `Decals` and `ClearDecals`, and `SortedOpaque` and `SortedDecals` take the place of
+`OpaqueOrder` and `OpaqueRuns`: each answers a `SortedMeshLayer`, a layer's `MeshLayer`, items, order and runs together.
+`MeshForwardPass::DrawOpaqueThenDecals` takes a view's queues in place of `DrawOpaque`, which took one, and `Draw` takes
+several too. `kTransparentPipelineCount` and `TransparentPipelineIndex` are
+`kOverOpaquePipelineCount` and `OverOpaquePipelineIndex`. `OverlayDepthBias` is in
+`graphics/vulkan/DepthState.h`, `DrawsDecals` in `render/RenderLight.h`. `ScratchTag::DecalInstanceData`,
+`RenderFrameHealth::DecalsDropped` and `RenderStats::DecalsDropped` are new, and the render capture's schema is 18.
+`render/ViewScratchNeeds.h` is new and holds `ScratchNeedsOf`, which was in `LinkedViewRenderFeature.h`, `BlendedScratchNeed`
+and `DecalsThatFit`; `MeshLayerPipelineState`, `MaterialComposite` and `CompositeOf` are new in
+`render/pass/MeshForwardPass.h`. The shader constant `MATERIAL_BLEND`, a bool, is `MATERIAL_COMPOSITE`, an int with a
+value for each way a colour meets what is under it. A material shader that writes through `MeshOutput` must be compiled
+again: its glow is scaled by alpha when its material is a decal.
+A `.smat` may say `"alpha_mode": "decal"`, which an older engine refuses to load, and a scene's `StaticMesh` may carry
+`decal_order`, 0 when it is not there. No save, wire or cooked mesh format changes.
+
+## v195
+
+**Each character stores which way is down for it, and nothing falls by it yet.** `GravityFrame` (`world/GravityFrame.h`)
+is new, in `WorldComponents` and among what `CharacterMovement` owes, so every character grows by 16 bytes. With it come
+`GravityOf(world, entity)`, `GravityIn`, `SetGravityFrame`, `CanonicalGravityFrame`, `FallsAsTheWorldDoes`, `SameFrameBytes`,
+`Gravity::Down`,
+`MakeGravityFrameSerializer`, and the query `entity.gravity` (`world/GravityQueries.h`, `EngineVocabularyBindings::BindGravity`).
+It is replicated and predicted, so `kNetProtocolVersion` is 21 and the replication table hash moves.
+An entity record also says which components it introduces, and leaves out their runs at the default:
+`ReplicationIntroduces`, `ReplicationStageDefaults` and `ReplicationSnapRunsToWire` are new, `ReplicatedComponent::WireDefault`
+and `ReplicatedList::ElementDefault` are snapped to the wire's precision and mixed into the table hash, and `ReplicationSnapshotWire` gains `IntroducesBits`,
+`SeesOwnerFieldsBits` and `ComponentIntroducedBits`.
+`ReplicationInterpolation` stages it with the pose and the serial, together as `PoseCompanions`: a `PresentedPose` holds
+them as `With`, `Intercepts` is new, and `CommitCompanions` and `TryAuthoritativeCompanions` take the place of
+`InterceptsSerial`, `CommitSerial` and `TryAuthoritativeSerial`. A replicated float that is not finite refuses its snapshot, so the authority does not publish the component it is in:
+`ReplicationSnapToWire` answers whether every float was finite, and `ReplicationChangeStore::NotFinite` and
+`ReplicationRuntime::ReportNotFinite` are new. A default that is not finite is `ReplicationLayoutError::NotFiniteDefault`. A save or a scene
+without it reads as the world's gravity.
+
+## v196
+
+**Attributes have limits and thresholds, and settle once a tick.** `AttributeRegistry` gains `AttributeBounds`,
+`SetBounds`, `Bounds`, `BoundOrder`, `BoundsAnother`, `SetThresholds`, `Thresholds` and `WatchesThresholds`, and
+`AttributeDef` gains `Bounds` and `Thresholds`. `AttributeDeclaration` gains `MinAttribute`, `MaxAttribute` and
+`Thresholds`, read from the optional `min_attribute`, `max_attribute` and `thresholds` (type version unchanged), and
+`DeclareAttributeLimits` is the second pass after `DeclareAttributes`. `ClampAttributeSet` is new in
+`attributes/AttributeResolve.h`, and the clamps now hold Base as well as Current within range and bounds. New:
+`effects/AttributeSettle.h` (`AttributeCrossing`, `SettleAttributes`, `RetryAttributeCrossing`),
+`logic/AttributeCrossed.h` (the engine event `attribute.crossed`) and `RefusedNanAttributeWrites` in
+`effects/EffectSystem.h`. `AttributeResolveSystem` and `EffectLifetimeSystem` run on the authority only, and
+`EffectRestoreSystem` (`effects/EffectRestoreSystem.h`) now puts a loaded entity's kept effects back, before the
+resolve, in place of `EffectLifetimeSystem`. No save, wire, scene or cooked format changes; the net protocol is
+unchanged.
+
+## v197
+
+**A loaded mesh keeps its triangles in main memory.** New: `assets/static_mesh/MeshTriangles.h` (`MeshTriangles`,
+`CopiedTriangles`, `FacingPointQuery`, `FacingPoint`), `math/spatial/BoundsTree.h`, the tree that was inside `TriangleBvh`,
+and `render/static_mesh/StaticMeshCVars.h`. `StaticMeshCache` gains `Triangles`, `ReloadCount` and
+`SetMaxKeptTriangleBytes`, and changes size with `StaticMeshEntry`; `CreateFromData` and `Adopt` take the triangles to
+keep, none unless given, and `ReloadInPlace` takes them always. `StaticMeshAssetLoader` stages a `StagedStaticMesh` in
+place of a `MeshGeometry`. `BoundsInSurfaceSpace` joins `render/DecalClip.h`, and `CentroidOf` and `FacesDirection` join
+`math/geometry/3d/Triangle3d.h`.
+
+`MeshInstanceData` moves from `render/pass/MeshForwardPass.h` to `render/MeshInstanceData.h`, and `MeshViewUniforms` with
+its shadow blocks to `render/MeshViewUniforms.h`; `graphics/vulkan/MeshViewUniforms.h` is
+`graphics/vulkan/MeshViewUpload.h`. No save, wire, scene or cooked format changes.
+
+## v198
+
+**A character knows the friction of what it stands on.** `SupportState` and `CharacterSupportResult` gain
+`SurfaceFriction`, `MovementLayerCondition` and `BoundMovementLayerCondition` gain `SurfaceFrictionAtMost`, and
+`MovementResolveContext` gains `SurfaceFriction`. It is replicated to the character's owner, so `kNetProtocolVersion` is
+22 and the replication table hash moves. A `movement.profile` layer may say `surface_friction_at_most`, which an older
+engine refuses to load. No save, scene or cooked format changes.
+
+## v199
+
+**The cook's two mesh steps can be called on their own.** `AppendMeshSection` joins `assets/static_mesh/MeshGeometry.h`,
+and `WeldIdenticalVertices` joins `assets/cook/MeshCook.h`. Nothing that was there changes, and no save, wire, scene or
+cooked format does.
+
+## v200
+
 **A cooked world is an asset.** `AssetType::World` is new. `zone/CookedWorldFile.h` is new: a world cooks to a `.swmap`,
 read through the mounted content like a scene. `ZoneHeader::CookedSceneRef` and `WorldPartitionManifest::CookedWorldSceneRef`
 are `AssetRef`s where they were path strings, and both types lose `operator==`. `CookedAssetOf` is new in

@@ -47,10 +47,10 @@ ShadowCasterGatherResult AppendShadowCasterSections(
         // material stops or starts casting reads as a state change even
         // before the mask difference is considered.
         HashFnv1aByte(result.MaterialStateHash, static_cast<std::uint8_t>(sectionIndex));
-        HashFnv1aByte(result.MaterialStateHash, material->CastShadows ? 1u : 0u);
+        HashFnv1aByte(result.MaterialStateHash, CastsShadow(*material) ? 1u : 0u);
         HashFnv1aByte(result.MaterialStateHash, material->DoubleSided ? 1u : 0u);
 
-        if (!material->CastShadows)
+        if (!CastsShadow(*material))
             continue;
 
         result.EffectiveSectionMask |= 1u << sectionIndex;

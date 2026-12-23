@@ -673,6 +673,32 @@ TEST_F(ZoneClientSyncTest, AZoneRevokedAndGrantedAgainWhileTheClientHoldsItIsFil
     EXPECT_EQ(MirrorOf(Authority.Resolve(kBarrel)), Client.Resolve(kBarrel));
 }
 
+// What stands at its default on the authority is not in the record that fills a room, so each import's own
+// copy has to be put there, the second as the first.
+TEST_F(ZoneClientSyncTest, ACrateAtItsDefaultIsPutThereEachTimeTheClientImportsItsRoom)
+{
+    // Forgotten and met again there, so it has never been anywhere else as far as replication knows.
+    const EntityId crate = Authority.Resolve(kCrate);
+    Authority.Entities().RemoveComponent<NetReplicated>(crate);
+    Settle(4);
+    Authority.Entities().TryGet<LocalTransform>(crate)->Value = Transform3f{};
+    Authority.Entities().AddComponent<NetReplicated>(crate, NetReplicated{});
+    EntityId copies[2];
+    for (EntityId& copy : copies)
+    {
+        Offer({ kRoom });
+        Settle();
+        copy = Client.Resolve(kCrate);
+        ASSERT_TRUE(copy.IsValid());
+        ASSERT_EQ(MirrorOf(crate), copy);
+        EXPECT_NEAR(Client.Entities().TryGet<LocalTransform>(copy)->Value.Position.X, 0.0f, 0.001f);
+        Offer({});
+        Settle();
+        ASSERT_FALSE(Client.Runtime.IsZoneResident(kRoom));
+    }
+    EXPECT_NE(copies[0], copies[1]) << "the test is about a second import";
+}
+
 // While the room is revoked but kept here, the authority destroys the barrel, kills one monster and walks
 // another into the hall. Granted again, the room holds only what the authority's room holds.
 TEST_F(ZoneClientSyncTest, NothingTheAuthorityDestroyedOrMovedOutWhileAZoneWasRevokedSurvivesItsNextGrant)

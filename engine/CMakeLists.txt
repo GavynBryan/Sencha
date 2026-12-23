@@ -111,6 +111,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeLeases.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/held/Held.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/ArrivalPoint.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityFrame.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/identity/PersistentIdComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/relocation/RelocationSerial.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/relocation/RelocationTurns.h"
@@ -808,6 +809,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/save/SavedGameVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/EntityDestruction.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityQueries.h"
 )
 sencha_generate_component_metadata(sencha_engine
     INCLUDE_ROOT "${SENCHA_ENGINE_INCLUDE_DIR}"
@@ -968,6 +970,20 @@ FetchContent_Declare(
     SOURCE_SUBDIR  Build
 )
 FetchContent_MakeAvailable(JoltPhysics)
+# CharacterMover.cpp copies the least rise at which Jolt counts a contact into the ground's normal, which Jolt
+# writes as a bare literal in CharacterVirtual::UpdateSupportingContact.
+set(sencha_jolt_character_file "${joltphysics_SOURCE_DIR}/Jolt/Physics/Character/CharacterVirtual.cpp")
+if(NOT EXISTS "${sencha_jolt_character_file}")
+    message(FATAL_ERROR "${sencha_jolt_character_file} is not where CharacterMover.cpp's copy of Jolt's 0.08 was taken from.")
+endif()
+file(READ "${sencha_jolt_character_file}" sencha_jolt_character_source)
+if(NOT sencha_jolt_character_source MATCHES "if \\(cos_angle >= 0\\.08f\\)")
+    message(FATAL_ERROR "Jolt's CharacterVirtual::UpdateSupportingContact no longer has `if (cos_angle >= 0.08f)`. "
+        "engine/src/physics/CharacterMover.cpp copies that 0.08 as kLeastRiseAveragedIntoGroundNormal: read what "
+        "Jolt does now, update the constant and CapsuleCharacter::HasSteepContactInGroundNormal to match, then update this check.")
+endif()
+unset(sencha_jolt_character_source)
+unset(sencha_jolt_character_file)
 target_link_libraries(sencha_engine PRIVATE Jolt)
 # Engine maths that feeds the step must not fuse a multiply-add another compiler would not.
 target_compile_options(sencha_engine PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)

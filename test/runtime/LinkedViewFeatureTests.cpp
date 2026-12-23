@@ -69,7 +69,7 @@ TEST(LinkedViewFeatures, WithNoLinksNothingIsExtractedRecordedOrAllocated)
         offscreen.OnDraw(offscreenFrame);
         composite.OnDraw(sceneFrame);
         composition.Clear();
-        plan.Decide(state.Views(), ScratchRoom{}, ScratchNeed{}, {}, LinkedViewTargetSource{});
+        plan.Decide(state.Views(), ScratchRoom{}, {}, {}, LinkedViewTargetSource{});
         plan.Declare(state.Views(), views, {}, composition);
     };
     const std::size_t before = AllocationCount();

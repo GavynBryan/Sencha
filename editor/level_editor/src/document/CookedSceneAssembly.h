@@ -14,8 +14,8 @@ struct DocumentCookContext;
 struct DocumentCookSnapshot;
 
 // Writes the geometry and scene artifacts of one cook into staging: the staged
-// cell meshes, the meshes of the fluid surfaces, the AssetId map, and the assembled
-// .smap, which names its dependencies and its sidecars.
+// cell meshes, the meshes of the fluid surfaces and of the decals, the AssetId map, and the
+// assembled .smap, which names its dependencies and its sidecars.
 // Takes the snapshot's passthrough scene, and appends the cook's cell and lightmap
 // entities (`cellEntities`) to it before compiling it. Owns the CookedScene progress
 // step. Returns false with the context result carrying the error or cancellation;
