@@ -309,6 +309,13 @@ protected:
         return Entities.GetResource<SensorOverlaps>();
     }
 
+    static void ExpectOne(const SensorOverlaps& overlaps, SensorPair pair, SensorTransition transition)
+    {
+        ASSERT_EQ(overlaps.Occurrences().size(), 1u);
+        EXPECT_EQ(overlaps.Occurrences()[0].Pair, pair);
+        EXPECT_EQ(overlaps.Occurrences()[0].Transition, transition);
+    }
+
     void LeavePhysics(StoragePartitionId partition,
                       ZoneResidencyChangeKind kind = ZoneResidencyChangeKind::ParticipationChanged)
     {
@@ -329,7 +336,7 @@ protected:
 };
 }
 
-TEST_F(SensorScheduleTest, MultipleCharactersAreIndependentAndDestructionHasNoExit)
+TEST_F(SensorScheduleTest, MultipleCharactersAreIndependentAndADestroyedOneExits)
 {
     const auto sensor = Spawn(true);
     const auto a = Spawn(false);
@@ -337,9 +344,10 @@ TEST_F(SensorScheduleTest, MultipleCharactersAreIndependentAndDestructionHasNoEx
     ASSERT_EQ(Tick().Pairs().size(), 2u);
     Entities.DestroyEntity(a);
     const auto& overlaps = Tick();
-    ASSERT_EQ(overlaps.Occurrences().size(), 1u);
-    EXPECT_EQ(overlaps.Occurrences()[0].Pair, (SensorPair{ sensor, b }));
-    EXPECT_EQ(overlaps.Occurrences()[0].Transition, SensorTransition::Stay);
+    ASSERT_EQ(overlaps.Occurrences().size(), 2u);
+    for (const SensorOccurrence& occurrence : overlaps.Occurrences())
+        EXPECT_EQ(occurrence.Transition,
+                  occurrence.Pair == SensorPair{ sensor, b } ? SensorTransition::Stay : SensorTransition::Exit);
     Entities.DestroyEntity(sensor);
     EXPECT_TRUE(Tick().Occurrences().empty());
     EXPECT_TRUE(Entities.GetResource<SensorOverlaps>().Pairs().empty());
@@ -363,7 +371,7 @@ TEST_F(SensorScheduleTest, WhatStaysInsideWhileItsZoneSleepsDoesNotEnterAgain)
     EXPECT_TRUE(overlaps.Seeds().empty());
 }
 
-TEST_F(SensorScheduleTest, ADetachingZonesPairsBecomeSeeds)
+TEST_F(SensorScheduleTest, ADetachingZonesPairsAreHeardUntilItsCapture)
 {
     const auto sensor = Spawn(true, StoragePartitionId{ 1 });
     const auto actor = Spawn(false);
@@ -371,21 +379,94 @@ TEST_F(SensorScheduleTest, ADetachingZonesPairsBecomeSeeds)
     (void)Tick();
     LeavePhysics(StoragePartitionId{ 1 }, ZoneResidencyChangeKind::Detaching);
     const auto& overlaps = Entities.GetResource<SensorOverlaps>();
-    ASSERT_EQ(overlaps.Seeds().size(), 1u);
-    EXPECT_EQ(overlaps.Seeds()[0], (SensorPair{ sensor, actor }));
-    EXPECT_TRUE(overlaps.Occurrences().empty());
+    ASSERT_EQ(overlaps.Heard().size(), 1u);
+    EXPECT_EQ(overlaps.Heard()[0], (SensorPair{ sensor, actor }));
 }
 
-TEST_F(SensorScheduleTest, ADestroyedOccupantIsNotKeptWhenItsZoneSleeps)
+TEST_F(SensorScheduleTest, AnOccupantWhoseOwnZoneUnloadsExits)
 {
-    (void)Spawn(true, StoragePartitionId{ 1 });
+    const auto sensor = Spawn(true);
+    const auto actor = Spawn(false, StoragePartitionId{ 1 });
+    (void)Tick();
+    (void)Tick();
+    LeavePhysics(StoragePartitionId{ 1 }, ZoneResidencyChangeKind::Detaching);
+    Entities.DestroyEntity(actor);
+    ExpectOne(Tick(), { sensor, actor }, SensorTransition::Exit);
+    EXPECT_TRUE(Tick().Occurrences().empty());
+}
+
+TEST_F(SensorScheduleTest, AnOccupantWhoseZoneSleptAndThenUnloadedExits)
+{
+    const auto sensor = Spawn(true);
+    const auto actor = Spawn(false, StoragePartitionId{ 1 });
+    (void)Tick();
+    (void)Tick();
+    LeavePhysics(StoragePartitionId{ 1 });
+    EXPECT_TRUE(Tick().Occurrences().empty());
+    Entities.DestroyEntity(actor);
+    ExpectOne(Tick(), { sensor, actor }, SensorTransition::Exit);
+}
+
+TEST_F(SensorScheduleTest, AnExitNotYetHeardWhenItsZoneSleepsIsPublishedAgain)
+{
+    const auto sensor = Spawn(true, StoragePartitionId{ 1 });
+    const auto actor = Spawn(false);
+    (void)Tick();
+    auto& movers = Schedule.Get<PhysicsStepSystem>()->GetCharacterMovers();
+    ASSERT_TRUE(movers.SetPosition(Entities, actor, Vec3d(20.0f, 0.0f, 0.0f)));
+    ExpectOne(Tick(), { sensor, actor }, SensorTransition::Exit);
+    LeavePhysics(StoragePartitionId{ 1 });
+    EXPECT_TRUE(Tick().Occurrences().empty());
+    Partitions.Add(StoragePartitionId{ 1 });
+    ExpectOne(Tick(), { sensor, actor }, SensorTransition::Exit);
+}
+
+TEST_F(SensorScheduleTest, AnOccupantThatLosesItsMoverExits)
+{
+    const auto sensor = Spawn(true);
+    const auto actor = Spawn(false);
+    (void)Tick();
+    Entities.RemoveComponent<CharacterController>(actor);
+    ExpectOne(Tick(), { sensor, actor }, SensorTransition::Exit);
+}
+
+TEST_F(SensorScheduleTest, ASensorThatIsDestroyedReportsNothing)
+{
+    const auto sensor = Spawn(true);
+    (void)Spawn(false);
+    (void)Tick();
+    Entities.DestroyEntity(sensor);
+    EXPECT_TRUE(Tick().Occurrences().empty());
+    EXPECT_TRUE(Entities.GetResource<SensorOverlaps>().Seeds().empty());
+}
+
+TEST_F(SensorScheduleTest, EachOccupantThatWillNotBeBackExitsWithNoActivator)
+{
+    const auto sensor = Spawn(true);
+    auto& overlaps = Entities.AddResource<SensorOverlaps>();
+    overlaps.Seed({ sensor, EntityId{} });
+    overlaps.Seed({ sensor, EntityId{} });
+    (void)Tick();
+    ASSERT_EQ(overlaps.Occurrences().size(), 2u);
+    for (const SensorOccurrence& occurrence : overlaps.Occurrences())
+    {
+        EXPECT_EQ(occurrence.Pair, (SensorPair{ sensor, EntityId{} }));
+        EXPECT_EQ(occurrence.Transition, SensorTransition::Exit);
+    }
+    EXPECT_TRUE(Tick().Occurrences().empty());
+}
+
+TEST_F(SensorScheduleTest, AnOccupantDestroyedAsItsSensorFallsAsleepExitsWhenItWakes)
+{
+    const auto sensor = Spawn(true, StoragePartitionId{ 1 });
     const auto actor = Spawn(false, StoragePartitionId{ 1 });
     (void)Tick();
     ASSERT_EQ(Tick().Pairs().size(), 1u);
     Entities.DestroyEntity(actor);
     LeavePhysics(StoragePartitionId{ 1 });
-    EXPECT_TRUE(Entities.GetResource<SensorOverlaps>().Pairs().empty());
-    EXPECT_TRUE(Entities.GetResource<SensorOverlaps>().Seeds().empty());
+    EXPECT_TRUE(Tick().Occurrences().empty());
+    Partitions.Add(StoragePartitionId{ 1 });
+    ExpectOne(Tick(), { sensor, actor }, SensorTransition::Exit);
 }
 
 TEST_F(SensorScheduleTest, AnOccupantWhoseZoneSleptDoesNotEnterAnAwakeSensorAgain)
@@ -412,7 +493,7 @@ TEST_F(SensorScheduleTest, ASeedOutlastsItsZoneFallingAsleepBeforeASampleSeesIt)
     EXPECT_EQ(Entities.GetResource<SensorOverlaps>().Seeds().size(), 1u);
 }
 
-TEST_F(SensorScheduleTest, WhatLeavesWhileItsZoneSleepsEntersWhenItComesBack)
+TEST_F(SensorScheduleTest, WhatLeavesWhileItsZoneSleepsExitsWhenItWakes)
 {
     const auto sensor = Spawn(true, StoragePartitionId{ 1 });
     const auto actor = Spawn(false);
@@ -423,7 +504,7 @@ TEST_F(SensorScheduleTest, WhatLeavesWhileItsZoneSleepsEntersWhenItComesBack)
     ASSERT_TRUE(movers.SetPosition(Entities, actor, Vec3d(20.0f, 0.0f, 0.0f)));
     (void)Tick();
     Partitions.Add(StoragePartitionId{ 1 });
-    EXPECT_TRUE(Tick().Occurrences().empty()) << "it left where nothing was sensing";
+    ExpectOne(Tick(), { sensor, actor }, SensorTransition::Exit);
     EXPECT_TRUE(Entities.GetResource<SensorOverlaps>().Seeds().empty());
     ASSERT_TRUE(movers.SetPosition(Entities, actor, Vec3d::Zero()));
     const auto& overlaps = Tick();
@@ -807,6 +888,7 @@ TEST(SensorSeeding, ASeededPairFoundOccupiedIsEstablishedWithoutAnEnter)
     const SensorPair fresh{ EntityId{ 1, 1 }, EntityId{ 3, 1 } };
     overlaps.Seed(seeded);
     overlaps.Begin();
+    overlaps.ResumeIf([](SensorPair) { return true; });
     ASSERT_TRUE(overlaps.Observe(seeded, true));
     ASSERT_TRUE(overlaps.Observe(fresh, true));
     ASSERT_TRUE(overlaps.Commit(1));
@@ -821,6 +903,24 @@ TEST(SensorSeeding, ASeededPairFoundOccupiedIsEstablishedWithoutAnEnter)
     ASSERT_TRUE(overlaps.Commit(2));
     ASSERT_EQ(overlaps.Occurrences().size(), 2u);
     EXPECT_EQ(overlaps.Occurrences()[0].Transition, SensorTransition::Exit) << "an established seed did not exit";
+}
+
+TEST(SensorSeeding, AResumedPairSurvivesASampleThatOverflows)
+{
+    SensorOverlaps overlaps(1);
+    const SensorPair seeded{ EntityId{ 1, 1 }, EntityId{ 2, 1 } };
+    overlaps.Seed(seeded);
+    overlaps.Begin();
+    overlaps.ResumeIf([](SensorPair) { return true; });
+    ASSERT_TRUE(overlaps.Observe({ EntityId{ 3, 1 }, EntityId{ 4, 1 } }, true));
+    ASSERT_FALSE(overlaps.Observe({ EntityId{ 5, 1 }, EntityId{ 6, 1 } }, true));
+    ASSERT_FALSE(overlaps.Commit(1));
+    ASSERT_EQ(overlaps.Heard().size(), 1u);
+    overlaps.Begin();
+    ASSERT_TRUE(overlaps.Commit(2));
+    ASSERT_EQ(overlaps.Occurrences().size(), 1u);
+    EXPECT_EQ(overlaps.Occurrences()[0].Pair, seeded);
+    EXPECT_EQ(overlaps.Occurrences()[0].Transition, SensorTransition::Exit);
 }
 
 TEST(SensorSeeding, PairsSuspendedPastTheCapacityAreRefusedAndCounted)

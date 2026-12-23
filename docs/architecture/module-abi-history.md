@@ -3898,3 +3898,13 @@ format changes.
 `AnnouncedPairs` and loses `ForgetOccurrencesIf`. A zone that leaves physics suspends its pairs where it forgot them: what
 is still inside when the zone wakes, or when the sensor's own zone comes back after it unloaded, publishes Stay and not a
 second Enter. `ResponsesSystem` changes size. No save, wire, scene or cooked format changes.
+
+## v207
+
+**A sensor reports that something left, however it left.** What was inside and is gone when the sensor can next check
+publishes Exit: it left while the zone slept, its own zone unloaded, it was destroyed, it was carried through a portal, or a
+load did not bring it back. Such an Exit's activator is a dead entity, or none. `SensorOverlaps` loses `AnnouncedPairs` and
+`ForgetSeedsIf` and gains `Heard`, `ResumeIf` and `DiscardObservationsIf`; `RestoredBodies` gains
+`LocalSpawn`, `LevelChange` gains `UnderWay`, and a level change is `BodiesRestored` only once a restored body has landed, also when the participant had none
+before. The saved `occupied` list keeps its layout and version, and now also names a sensor whose occupant will not be back,
+with an occupant id of 0. No other save, wire, scene or cooked format changes.

@@ -3716,6 +3716,15 @@ namespace
         return entries;
     }
 
+    int ExitsOf(const World& world, EntityId activator)
+    {
+        const SensorOverlaps* overlaps = world.TryGetResource<SensorOverlaps>();
+        return overlaps == nullptr ? 0 : static_cast<int>(std::ranges::count_if(
+            overlaps->Occurrences(), [&](const SensorOccurrence& occurrence) {
+                return occurrence.Pair.Activator == activator && occurrence.Transition == SensorTransition::Exit;
+            }));
+    }
+
     bool StandOn(Engine& engine, World& world, Vec3d at)
     {
         const EntityId body = LocalControlSubjectOf(world);
@@ -3882,7 +3891,7 @@ TEST(SavedGames, APlayerSavedOnAPlateDoesNotPressItAgainThoughTheBodyLandsLater)
     std::filesystem::remove_all(root);
 }
 
-TEST(SavedGames, ABodyRestoredAwayFromThePlateItWasSavedOnPressesItWhenItStepsOnAgain)
+TEST(SavedGames, ABodyRestoredAwayFromThePlateItWasSavedOnExitsItAndPressesItAgain)
 {
     const std::filesystem::path root = RootFor("plate_arrival");
     int stage = 0;
@@ -3910,7 +3919,10 @@ TEST(SavedGames, ABodyRestoredAwayFromThePlateItWasSavedOnPressesItWhenItStepsOn
     std::int32_t pressedAgain = -1;
     int waited = 0;
     stage = 0;
+    int exits = 0;
     RunFps(kFirst.Name, 3000, root, [&](Engine& engine, World& world, int) {
+        if (stage == 1)
+            exits += ExitsOf(world, LocalControlSubjectOf(world));
         if (stage == 0 && HasBody(world))
         {
             EXPECT_EQ(engine.Saves().RequestRestore("arrival"), SaveAdmission::Accepted);
@@ -3929,8 +3941,47 @@ TEST(SavedGames, ABodyRestoredAwayFromThePlateItWasSavedOnPressesItWhenItStepsOn
         }
     });
     ASSERT_EQ(stage, 3);
+    EXPECT_EQ(exits, 1) << "the plate did not report that the body it was saved with is gone";
     EXPECT_EQ(arrived, 1) << "a body that arrived at the arrival point pressed the plate";
     EXPECT_EQ(pressedAgain, 2) << "stepping on the plate after the load did not press it";
+    std::filesystem::remove_all(root);
+}
+
+TEST(SavedGames, ARestoreAskedForBeforeThereIsABodyArrivesWithTheSavedOne)
+{
+    const std::filesystem::path root = RootFor("restore_without_body");
+    int stage = 0;
+    RunFps(kFirst.Name, 600, root, [&](Engine& engine, World& world, int) {
+        if (stage == 0 && HasBody(world))
+        {
+            EXPECT_EQ(engine.Saves().RequestWrite("early"), SaveAdmission::Accepted);
+            stage = 1;
+        }
+        else if (stage == 1 && engine.Saves().WriteStatus() == SaveStatus::Done)
+        {
+            stage = 2;
+        }
+    });
+    ASSERT_EQ(stage, 2);
+
+    stage = 0;
+    bool hadBody = true;
+    bool bodyThere = false;
+    RunFps(kFirst.Name, 2000, root, [&](Engine& engine, World& world, int) {
+        if (stage == 0 && engine.Saves().RequestRestore("early") == SaveAdmission::Accepted)
+        {
+            hadBody = HasBody(world);
+            stage = 1;
+        }
+        else if (stage == 1 && RestoreArrived(engine))
+        {
+            bodyThere = HasBody(world);
+            stage = 2;
+        }
+    });
+    ASSERT_EQ(stage, 2);
+    EXPECT_FALSE(hadBody) << "there was a body already, so this tests nothing";
+    EXPECT_TRUE(bodyThere) << "the restore arrived before the body it brings back";
     std::filesystem::remove_all(root);
 }
 

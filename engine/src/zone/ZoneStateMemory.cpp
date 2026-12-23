@@ -23,6 +23,7 @@
 #include <zone/WorldPartitionIds.h>
 
 #include <algorithm>
+#include <iterator>
 #include <string>
 #include <utility>
 
@@ -66,9 +67,9 @@ namespace
     void RecordOccupancy(World& world, ZoneStateStore& store, ZoneStateScope scope,
                          std::span<const std::pair<EntityId, PersistentEntityId>> alive)
     {
-        SensorOverlaps* overlaps = world.TryGetResource<SensorOverlaps>();
+        const SensorOverlaps* overlaps = world.TryGetResource<SensorOverlaps>();
         std::vector<SensorSeed> pairs;
-        if (overlaps != nullptr && (!overlaps->Pairs().empty() || !overlaps->Seeds().empty() || !overlaps->Awaited().empty()))
+        if (overlaps != nullptr && (!overlaps->Heard().empty() || !overlaps->Seeds().empty() || !overlaps->Awaited().empty()))
         {
             std::vector<std::pair<EntityId, PersistentEntityId>> sensors(alive.begin(), alive.end());
             std::ranges::sort(sensors, {}, &std::pair<EntityId, PersistentEntityId>::first);
@@ -82,19 +83,13 @@ namespace
             };
             const auto take = [&](SensorPair pair) {
                 const SensorSeed seed{ sensorId(pair.Sensor), occupantId(pair.Activator) };
-                if (seed.Sensor.IsValid() && seed.Occupant.IsValid())
+                if (seed.Sensor.IsValid())
                     pairs.push_back(seed);
             };
-            std::ranges::for_each(overlaps->AnnouncedPairs(), take);
+            std::ranges::for_each(overlaps->Heard(), take);
             std::ranges::for_each(overlaps->Seeds(), take);
-            const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
-            overlaps->ForgetAwaitedIf([&](const SensorSeed& seed) {
-                if (!std::ranges::any_of(sensors, [&](const auto& sensor) { return sensor.second == seed.Sensor; }))
-                    return false;
-                if (identities == nullptr || !world.IsAlive(identities->TryResolve(seed.Occupant)))
-                    return true;
-                pairs.push_back(seed);
-                return false;
+            std::ranges::copy_if(overlaps->Awaited(), std::back_inserter(pairs), [&](const SensorSeed& seed) {
+                return std::ranges::any_of(sensors, [&](const auto& sensor) { return sensor.second == seed.Sensor; });
             });
         }
         store.RecordOccupied(scope, std::move(pairs));
@@ -340,6 +335,23 @@ ZoneAccountIds AccountIdsOf(World& world, ZoneStateScope scope, StoragePartition
     if (scope.IsValid())
         ids.Absent = store->AbsentAuthored(scope, live);
     return ids;
+}
+
+void SeedOccupantsThatLeft(World& world)
+{
+    SensorOverlaps* overlaps = world.TryGetResource<SensorOverlaps>();
+    const PersistentEntityIndex* identities = world.TryGetResource<PersistentEntityIndex>();
+    if (overlaps == nullptr || overlaps->Awaited().empty() || identities == nullptr)
+        return;
+    const GainedSpawnRequests* spawning = world.TryGetResource<GainedSpawnRequests>();
+    overlaps->ForgetAwaitedIf([&](const SensorSeed& seed) {
+        const EntityId sensor = identities->TryResolve(seed.Sensor);
+        if (!world.IsAlive(sensor) || world.IsAlive(identities->TryResolve(seed.Occupant))
+            || (spawning != nullptr && spawning->AwaitsHolder(seed.Occupant)))
+            return false;
+        overlaps->Seed(SensorPair{ sensor, EntityId{} });
+        return true;
+    });
 }
 
 ZoneAccount AccountZone(World& world, ZoneStateScope scope, StoragePartitionId partition)

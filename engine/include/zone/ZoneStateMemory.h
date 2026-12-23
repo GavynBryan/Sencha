@@ -21,6 +21,10 @@ class World;
 // docs/plans/runtime-stable-identity.md, "Zone state memory". Only the authority captures.
 void CaptureZoneState(World& world, ZoneStateScope scope, std::span<const EntityId> identified, ZoneCapture capture);
 
+// For each awaited seed whose occupant is not there and is not being spawned: docs/physics/sensor-overlaps.md,
+// "Across a load". Not while a level change may still bring it back.
+void SeedOccupantsThatLeft(World& world);
+
 // On the authority, the account of `scope`'s zone, resident in `partition`, that a machine importing it
 // as authored is sent: docs/zone/membership.md, "Client sync".
 [[nodiscard]] ZoneAccount AccountZone(World& world, ZoneStateScope scope, StoragePartitionId partition);
