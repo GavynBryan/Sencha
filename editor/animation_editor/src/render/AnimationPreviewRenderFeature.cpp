@@ -91,8 +91,8 @@ void AnimationPreviewRenderFeature::Record(const FrameContext& rendering, const 
     light.Intensity = 8.0f * Radius * Radius;
     light.Range = Radius * 30.0f;
     Lights.AddPoint(eye + Vec3d(0.0f, Radius, 0.0f), light);
-    Forward.Draw(rendering, MeshForwardPass::DrawContext{
-        .Camera = camera, .Lights = Lights, .Queue = Scene.Queue,
-        .Meshes = *Assets.StaticMeshes, .Materials = Assets.Materials,
-        .SkinnedMeshes = Assets.SkinnedMeshes.get() });
+    const MeshForwardPass::DrawContext scene{ .Camera = camera, .Lights = Lights, .Queue = Scene.Queue,
+                                              .Meshes = *Assets.StaticMeshes, .Materials = Assets.Materials,
+                                              .SkinnedMeshes = Assets.SkinnedMeshes.get() };
+    Forward.Draw(rendering, { &scene, 1 });
 }

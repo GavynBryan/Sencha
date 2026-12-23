@@ -22,6 +22,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 struct ProbeVolumeInput
@@ -38,7 +40,8 @@ struct LightmapPlacement
     MeshGeometry Geometry;
     Vec2d WorldExtent;
     std::uint32_t Chart = 0;
-    bool CastsIntoBake = true;
+    // Bit per section; zero for a mesh authored not to block baked light.
+    std::uint32_t OccludingSections = 0xFFFFFFFFu;
 };
 
 struct FluidSurfaceCookInput
@@ -70,6 +73,7 @@ struct DocumentCookSnapshot
     LightingCookParams Lighting;
     CookBrushStreams Brushes;
     SurfaceByMaterialPath Surfaces; // of the materials of what collides
+    std::set<std::string, std::less<>> BrushFaceDecalMaterialPaths;
     // Every product that asks what is solid reads these triangles: collision, navigation and acoustics.
     StaticCollisionGeometry Solid;
     // What about the brushes did not go as authored (two drawn over each other, a

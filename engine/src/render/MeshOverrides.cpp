@@ -234,7 +234,7 @@ EffectiveMeshDraw ApplyMeshOverrides(const MeshOverrides* overrides, MaterialSet
     if (overrides->HiddenSlots != 0 && slotCount != 0)
         for (std::uint32_t section = 0; section < mesh.Sections.size() && section < 32; ++section)
         {
-            const std::uint32_t slot = ResolveSectionSlot(mesh, section, slotCount);
+            const std::uint32_t slot = ResolveSectionSlot(mesh.Sections[section], slotCount);
             if (slot < 32 && (overrides->HiddenSlots & (1u << slot)) != 0)
                 hiddenSections |= 1u << section;
         }

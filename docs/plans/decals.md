@@ -49,7 +49,7 @@ wet patch would. A decal covers the surface with its own colour, bumps and shine
 | Clipping a surface to a decal's box | `ClipToDecalBox`, a pure function over values, in `render/` |
 | That a surface is a decal | the material: `"alpha_mode": "decal"` |
 | Which list a queue item joins (opaque, decal, blended) | `RenderQueue::Add`, from the material |
-| That decals draw after *all* opaque surfaces | `MeshForwardPass::DrawSolid`, which takes every queue of a view at once |
+| That decals draw after *all* opaque surfaces | `MeshForwardPass::DrawOpaqueThenDecals`, which takes every queue of a view at once |
 | Order between decals | placed ones by the designer's order, then marks, oldest first. Never material, mesh or distance |
 | Showing over the surface it lies on | the rasterizer's depth bias. The pieces are not moved off the surface: an opening's cut reaches 1 mm from its plane, and a raised decal would hang across a portal |
 | The placed decal | `Decal`, an authoring component in the level editor. The cook strips it, as it does `Note` |
@@ -141,7 +141,7 @@ that cannot show its removals is not done. Every one passes `docs/code-checks.md
 complexity entry raised, updates the documents of what it touches, and takes the next module
 ABI number if it changes an installed header.
 
-### D1. One clip, and the dead projector goes
+### D1. One clip, and the dead projector goes (merged, #364)
 
 - `ClipConvexPolygonInto` works on any vertex that can be interpolated, and moves to a public
   header.
@@ -155,13 +155,13 @@ ABI number if it changes an installed header.
 - **Tests:** a wall, a corner, a sliver, a face edge-on, a mirrored transform, lightmap
   coordinates at the cut, a box that touches nothing. Fluid surfaces cook to the same bytes.
 
-### D2. Decal materials
+### D2. Decal materials (merged)
 
 - `alpha_mode: "decal"`, through the loader, the writer and the Materials workspace.
 - `RenderQueue` gains a decal list, with its own sort (above). Order is a
   new `StaticMesh` field, `decal_order`, 0 unless set, so it survives the cook and works on
   modelled decals too.
-- `MeshForwardPass::DrawSolid(queues)` replaces `DrawOpaque(queue)`: every queue's opaque
+- `MeshForwardPass::DrawOpaqueThenDecals(queues)` replaces `DrawOpaque(queue)`: every queue's opaque
   surfaces, then every queue's decals. Kyusu draws a view from several queues, and a decal
   drawn with its own queue would be painted over by the next. Level thumbnails draw several
   queues too and move to the same call.
@@ -187,6 +187,25 @@ ABI number if it changes an installed header.
   main view and three linked ones; decals lost to a full scratch cost no portal. Golden images: grazing
   angle near and at 50 m, trim 1 cm off the wall, a decal across a portal opening with and
   without `SENCHA_CLIP_DISTANCE`, a decal seen through a portal.
+
+**As built, four things differ from the text above:**
+
+1. **Decals take a quarter of the shared bias's slope.** With all of it, a sign covered trim a
+   centimetre proud of the wall from about 10 m away. With a quarter, the trim holds to about 25 m
+   at 720 lines and 37 m at 1080 (`docs/renderer/depth.md`, "Winning a tie").
+2. **The main view gives up its decals and particles before a linked view is dropped.** A linked view
+   used to be admitted only beside all that the main view wanted. A room covered in decals would then
+   have closed every portal in it. Particles are included because the two share one pool.
+3. **Two sets of decal pipelines are built when first needed, not at start:** those for meshes drawn in
+   part, and those for lights carried through links. The other layers' already worked so, and decals
+   join them: the first link in view builds the first set for every layer at once, so no decal causes
+   a hitch of its own. The ordinary ones, which a first bullet hole uses, are built at start.
+4. **Two golden images more.** `decal_far_out` is a decal in a tilted wall 2 km from the origin, because
+   the smaller slope of point 1 leaves less to cover the rounding of positions that far out.
+   `decal_glow` shows that a decal's glow follows its alpha, which glass's does not.
+
+Measured: a layer of decals that fills the view costs 0.21 ms of GPU time, and four cost 0.82 ms
+(`docs/renderer/constraints.md`, "Decals").
 
 ### D3. Placed decals in the cook
 
@@ -228,6 +247,9 @@ ABI number if it changes an installed header.
 - The Level workspace places, moves, turns and resizes decals. The solid view shows them live
   through D1's function; the compiled view shows the cooked ones.
 - Kyusu warns on a decal that lies over more others than D2's numbers can afford.
+- `decal_order` holds between Kyusu's two queues, brushes and placed meshes. Today each queue's
+  decals are ordered among themselves only.
+- Kyusu says when it leaves decals undrawn for want of frame scratch. Today only the game does.
 - **Removes:** `SceneRenderQueueBuilder::BuildMeshQueue` walks placed meshes twice in copied
   loops, one for static and one for skinned, and decals would be a third. One walk serves all,
   and the function leaves the complexity baseline.
@@ -333,7 +355,7 @@ The first draft was rejected; this one was approved with changes, all made below
 | A ring frees nothing until frames finish, and cannot free its middle | Accepted. Slots with stated spare replace the ring |
 | Marks in a ring cannot share a draw | Accepted. The claim is gone; one draw a piece, measured in D7 |
 | Decals inside the opaque half break Kyusu, charge the essential scratch, and reach outlines and debug views | Accepted. Own list, own pipelines, Optional pool |
-| ...and hosts should call a separate `DrawDecals` | Changed. One `DrawSolid` over all queues, so no host can get the order wrong |
+| ...and hosts should call a separate `DrawDecals` | Changed. One `DrawOpaqueThenDecals` over all queues, so no host can get the order wrong |
 | The designer's order is lost in the cook | Accepted. `decal_order`, above material in the sort |
 | Marks need their own bounds, section and never an outline; marks over two receivers were unspecified | Accepted. Pieces |
 | `decal.place` needs its target | Accepted, optional |

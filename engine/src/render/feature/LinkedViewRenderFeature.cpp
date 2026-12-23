@@ -2,45 +2,9 @@
 
 #include <core/logging/LoggingProvider.h>
 #include <graphics/GpuFrameScratch.h>
+#include <graphics/RenderFrameHealth.h>
 #include <profiling/RenderStats.h>
-#include <render/pass/MeshForwardPass.h>
-
-
-namespace
-{
-[[nodiscard]] std::uint64_t AlignUp(std::uint64_t value, std::uint64_t alignment)
-{
-    return alignment == 0 ? value : (value + alignment - 1) / alignment * alignment;
-}
-
-[[nodiscard]] std::size_t PoolIndex(ScratchTag tag)
-{
-    return static_cast<std::size_t>(PoolOf(tag));
-}
-} // namespace
-
-LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t surfaces, std::uint64_t uniformAlignment)
-{
-    constexpr std::uint64_t vertex = GpuFrameScratch::kVertexAlignment;
-    LinkedViewScratchNeeds needs;
-    // A uniform block starts on its own alignment, after streams that end on a vertex alignment.
-    const std::uint64_t padding = uniformAlignment > vertex ? uniformAlignment - vertex : 0;
-    // The opaque half, then the blended one: a block and an instance stream each.
-    const std::size_t blended = view.Queue.Transparent().size();
-    const std::uint64_t halves = blended > 0 ? 2 : 1;
-    const std::uint64_t block = AlignUp(sizeof(MeshViewUniforms), uniformAlignment) + padding;
-    needs.Essential[PoolIndex(ScratchTag::ForwardViewUniforms)] = halves * block;
-    needs.Essential[PoolIndex(ScratchTag::ForwardInstanceData)] =
-        AlignUp(view.Queue.Opaque().size() * sizeof(MeshInstanceData), vertex)
-        + AlignUp(blended * sizeof(MeshInstanceData), vertex);
-    needs.Essential[PoolIndex(ScratchTag::LinkedViewSurfaces)] +=
-        AlignUp(surfaces * sizeof(LinkedViewSurfaceInstance), vertex);
-    const std::size_t particles = view.Particles.Instances.empty() ? 0 : view.Particles.Instances.size() + 1;
-    needs.Optional[PoolIndex(ScratchTag::ParticleInstances)] =
-        (particles > 0 ? block : 0) + AlignUp(particles * sizeof(ParticleRenderInstance), vertex)
-        + AlignUp(view.Particles.MeshInstances.size() * sizeof(ParticleMeshInstance), vertex);
-    return needs;
-}
+#include <render/ViewScratchNeeds.h>
 
 LinkedViewRenderFeature::LinkedViewRenderFeature(LinkedViewFrame& state, RenderViewRecords& views)
     : State(state)
@@ -61,6 +25,7 @@ bool LinkedViewRenderFeature::Setup(const RenderFeatureServices& services)
 {
     Scratch = services.Scratch;
     Instrumentation = services.Instrumentation;
+    Health = services.Backend->Health;
     Log = services.Logging != nullptr ? &services.Logging->GetLogger<LinkedViewRenderFeature>() : nullptr;
     Recorder.Setup(*services.Backend);
     Composition.Setup(services.Logging);
@@ -91,6 +56,9 @@ void LinkedViewRenderFeature::ShedAndCount()
             Totals.ParticlesDropped +=
                 static_cast<std::uint32_t>(record.Particles.Instances.size() + record.Particles.MeshInstances.size());
             record.Particles.Clear();
+            if (Health != nullptr)
+                Health->DecalsDropped += static_cast<std::uint32_t>(record.Queue.Decals().size());
+            record.Queue.ClearDecals();
         }
         const RenderExtent extent = Plan.TargetOf(view).Extent;
         Totals.TargetPixels += static_cast<std::uint64_t>(extent.Width) * extent.Height;
@@ -119,7 +87,7 @@ void LinkedViewRenderFeature::OnDraw(const RenderFrame& frame)
             },
             .Self = this,
         };
-        Plan.Decide(views, Scratch->Room(), CombinedNeed(mainNeeds.Essential, mainNeeds.Optional),
+        Plan.Decide(views, Scratch->Room(), mainNeeds,
                     std::span<const LinkedViewScratchNeeds>(Needs).first(views.size()), targets);
         ShedAndCount();
         Plan.Declare(views, Views, Bodies, Composition);

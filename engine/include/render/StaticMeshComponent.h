@@ -74,6 +74,12 @@ StaticMeshComponent
     // the cook assigns per-placement rects to instanceable meshes.
     SENCHA_FIELD("lightmap_scale_bias")
     Vec4 LightmapScaleBias = Vec4{ 1.0f, 1.0f, 0.0f, 0.0f };
+
+    SENCHA_FIELD("decal_order")
+    SENCHA_LABEL("Decal Order")
+    SENCHA_TOOLTIP("Where two decals overlap, the one with the higher order lies on top. "
+                   "Only the sections that use a decal material read it.")
+    std::int32_t DecalOrder = 0;
 };
 
 #if !defined(SENCHA_CODEGEN)

@@ -1,0 +1,7 @@
+{
+  "id": "0cfe7e32e7aa8576",
+  "version": 2,
+  "base_color_texture": "asset://textures/decals/grime.png",
+  "roughness_factor": 0.95,
+  "alpha_mode": "decal"
+}

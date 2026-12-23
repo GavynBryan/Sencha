@@ -86,8 +86,7 @@ void OutlineFrame::Reset()
     DrawOrder.clear();
     MaxWidthPixels = 0.0f;
     for (RenderQueue& queue : Queues)
-        if (!queue.Opaque().empty() || !queue.Transparent().empty())
-            queue.Reset();
+        queue.Reset();
 }
 
 void OutlineFrame::Finish(const Mat4& viewProjection)
@@ -96,9 +95,11 @@ void OutlineFrame::Finish(const Mat4& viewProjection)
     for (std::uint8_t slot = 1; slot <= kMaxOutlineStyles; ++slot)
     {
         RenderQueue& queue = Queues[slot];
+        // A decal lies inside the outline of what it lies on.
+        queue.ClearDecals();
         if (queue.Opaque().empty() && queue.Transparent().empty())
             continue;
-        queue.SortOpaque();
+        queue.Sort();
         DrawOrder.push_back(OutlineStyleId{ slot });
     }
     std::ranges::sort(DrawOrder, [this](OutlineStyleId a, OutlineStyleId b) {
@@ -115,7 +116,7 @@ void OutlineFrame::CutAtOpenings(std::span<const ApertureFrame> openings)
         for (const ApertureFrame& opening : openings)
             (void)queue.CutAtOpening(opening);
         if (!queue.OpeningCuts().empty())
-            queue.SortOpaque();
+            queue.Sort();
     }
 }
 

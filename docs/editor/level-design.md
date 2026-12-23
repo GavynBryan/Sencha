@@ -336,6 +336,9 @@ cook's warnings about drawn faces (drawn twice, buried, uncleaned) describe what
 is drawn: a brush that is not visible is reported only for hidden faces the
 cook could not work out, since nobody sees it.
 
+A decal material (`docs/renderer/decals.md`) is for a mesh that lies on a wall. A brush face painted with
+one has no wall behind it and is seen through, and the cook warns `brush.material.decal`.
+
 ## Joints
 
 A joint is placed from the create list like a light, and stands where it holds: move it onto

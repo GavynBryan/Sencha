@@ -1,6 +1,6 @@
 #include "EditorWideLinePipeline.h"
 
-#include "OverlayDepthBias.h"
+#include <graphics/vulkan/DepthState.h>
 
 #include <shaders/kEditorWideLineFragSpv.h>
 #include <shaders/kEditorWideLineVertSpv.h>

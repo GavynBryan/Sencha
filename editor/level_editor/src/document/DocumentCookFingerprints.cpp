@@ -1,5 +1,6 @@
 #include "DocumentCookFingerprints.h"
 
+#include "BakeTriangleGather.h"
 #include "CellArtifactCook.h"
 #include "CookGraph.h"
 
@@ -53,6 +54,12 @@ namespace
                     std::string(field) + "." + std::to_string(row)
                         + "." + std::to_string(column),
                     value[row][column]);
+    }
+
+    void AddDecalMaterials(CookFingerprint& fingerprint, const std::set<std::string, std::less<>>& materials)
+    {
+        for (const std::string& material : materials)
+            fingerprint.AddString("decal_material", material);
     }
 
     void AddFaces(CookFingerprint& fingerprint, std::span<const CookFace> faces)
@@ -110,7 +117,10 @@ namespace
         for (const LightmapPlacement& placement : placements)
         {
             AddMat4(fingerprint, "to_world", placement.ToWorld);
-            fingerprint.AddBool("casts_into_bake", placement.CastsIntoBake)
+            const std::uint32_t occluding = placement.OccludingSections;
+            if (occluding != 0 && occluding != kEverySectionOccludes)
+                fingerprint.AddU32("occluding_sections", occluding);
+            fingerprint.AddBool("casts_into_bake", occluding != 0)
                 .AddU64("vertex_count", placement.Geometry.Vertices.size());
             for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
                 AddVertex(fingerprint, vertex);
@@ -334,6 +344,7 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         .AddU64("reachable_halo_count", reachableHalo.size());
     for (const ProbeHaloZone* zone : reachableHalo)
         occlusionIdentity.AddU64("reachable_halo", zone->ContentHash);
+    AddDecalMaterials(occlusionIdentity, snapshot.BrushFaceDecalMaterialPaths);
     fp.Occlusion = occlusionIdentity.Value();
 
     CookFingerprint directIdentity("direct_lightmap", 1);
@@ -394,6 +405,7 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     // not collide as it is drawn; otherwise brush_cells covers them.
     if (snapshot.Brushes.Collision.has_value())
         documentFingerprint.AddDependency("collision_brushes", HashBrushInputs(*snapshot.Brushes.Collision, cellSize));
+    AddDecalMaterials(documentFingerprint, snapshot.BrushFaceDecalMaterialPaths);
     for (const auto& [material, surface] : snapshot.Surfaces)
         documentFingerprint.AddString("surface_material", material).AddString("surface", surface);
     if (!snapshot.FluidSurfaces.empty())
