@@ -40,11 +40,13 @@ bool IsInside(const AcousticZones& zones, const Vec3d& position)
 class HearingWriter
 {
 public:
-    HearingWriter(const AcousticQuery& query, const Vec3d& sound, const GameplayTagRegistry& surfaces)
+    HearingWriter(const AcousticQuery& query, const Vec3d& sound, const GameplayTagRegistry& surfaces,
+                  const AcousticMaterials& materials)
         : Query(query)
         , Here(query.Walked().Position())
         , Sound(sound)
         , Surfaces(surfaces)
+        , Materials(materials)
     {
     }
 
@@ -75,7 +77,7 @@ private:
             const std::string_view surface = Surfaces.GetName(solid.Surface);
             Label((enters + leaves) * 0.5f, EditorTheme::AcousticNearlyShut,
                   std::format("{:.2f} m of {}: \xE2\x88\x92{:.0f} dB", solid.Leave - solid.Enter,
-                              surface.empty() ? "solid" : surface, SolidLossDecibels({ &solid, 1 }, {})));
+                              surface.empty() ? "solid" : surface, SolidLossDecibels({ &solid, 1 }, Materials)));
         }
         Line(Here + along * clearFrom, Sound, EditorTheme::AcousticNode);
     }
@@ -149,10 +151,12 @@ private:
     Vec3d Here;
     Vec3d Sound;
     const GameplayTagRegistry& Surfaces;
+    const AcousticMaterials& Materials;
 };
 } // namespace
 
-HearingMarks MarkHearing(AcousticQuery& query, const Vec3d& sound, const GameplayTagRegistry& surfaces)
+HearingMarks MarkHearing(AcousticQuery& query, const Vec3d& sound, const GameplayTagRegistry& surfaces,
+                         const AcousticMaterials& materials)
 {
     const AcousticWalk& walk = query.Walked();
     for (const auto& [position, name] : { std::pair(walk.Position(), "listener"), std::pair(sound, "sound") })
@@ -161,8 +165,8 @@ HearingMarks MarkHearing(AcousticQuery& query, const Vec3d& sound, const Gamepla
                      .Labels = { { .World = sound,
                                    .Color = EditorTheme::ProblemWarning,
                                    .Text = std::format("Cannot say: the {} is outside the open level or zone", name) } } };
-    const std::span<const AcousticArrival> arrivals = query.Ask(sound, {});
-    HearingWriter writer(query, sound, surfaces);
+    const std::span<const AcousticArrival> arrivals = query.Ask(sound, materials);
+    HearingWriter writer(query, sound, surfaces, materials);
     writer.Write(arrivals);
     return std::move(writer.Marks);
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/ApertureFrame.h>
@@ -7,6 +8,7 @@
 #include <spatial/acoustic/AcousticCells.h>
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 // The most nodes one zone may have.
@@ -44,6 +46,17 @@ struct AcousticZone
     // For each of its own, its place in the list of surface names kept beside the zone.
     std::vector<std::uint8_t> SurfaceMaterials;
 };
+
+// What a triangle of Surfaces is made of, `surfaceTags` being what the zone's material numbers mean. No tag for a
+// neighbour's, which that zone knows.
+[[nodiscard]] inline GameplayTagId SurfaceTagOf(const AcousticZone& zone, std::span<const GameplayTagId> surfaceTags,
+                                                std::uint32_t triangle)
+{
+    if (triangle >= zone.OwnSurfaceCount)
+        return {};
+    const std::uint8_t material = zone.SurfaceMaterials[triangle];
+    return material < surfaceTags.size() ? surfaceTags[material] : GameplayTagId{};
+}
 
 // Calls visit(air point) for the nearest air in the cell at `position` and in each of the cells
 // around it: the nodes the position could be in. One point can come twice.

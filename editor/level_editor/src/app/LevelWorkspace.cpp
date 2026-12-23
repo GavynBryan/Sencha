@@ -335,7 +335,7 @@ void LevelWorkspace::ShowHearing()
     sounds.resize(std::min(sounds.size(), kMostMarked));
     for (const Vec3d& sound : sounds)
     {
-        const HearingMarks marks = MarkHearing(Hearing, sound, read->Surfaces);
+        const HearingMarks marks = MarkHearing(Hearing, sound, read->Surfaces, read->Materials);
         overlay.HearingLines.insert(overlay.HearingLines.end(), marks.Lines.begin(), marks.Lines.end());
         overlay.Labels.insert(overlay.Labels.end(), marks.Labels.begin(), marks.Labels.end());
     }

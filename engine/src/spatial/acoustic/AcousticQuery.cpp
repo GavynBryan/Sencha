@@ -40,13 +40,13 @@ AcousticLoss AtLeast(const AcousticLoss& loss, const AcousticLoss& least)
 }
 } // namespace
 
-std::span<const AcousticArrival> AcousticQuery::Ask(const Vec3d& other, std::span<const SolidLoss> losses)
+std::span<const AcousticArrival> AcousticQuery::Ask(const Vec3d& other, const AcousticMaterials& materials)
 {
     Walk.FollowZones();
     Arrivals.clear();
     FindSolids(other);
     FindCrossedRectangles(other);
-    const AcousticLoss loss = LossThroughSolid(SolidLossDecibels(Line.Spans, losses)) + LossOfCrossed();
+    const AcousticLoss loss = LossThroughSolid(SolidLossDecibels(Line.Spans, materials)) + LossOfCrossed();
     const bool isClear = Line.Spans.empty() && CrossedRectangles.empty();
     const AcousticArrivalKind kind = isClear ? AcousticArrivalKind::Direct : AcousticArrivalKind::Through;
     Arrivals.push_back({ .Kind = kind, .Route = StraightLine(Walk.Position(), other, loss) });

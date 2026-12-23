@@ -10,9 +10,6 @@
 namespace
 {
 constexpr float kSoundMetresPerSecond = 343.0f;
-// Of the energy that meets a surface. Bare plaster, brick and boards, with a few things standing about.
-constexpr float kLostAtSurface = 0.1f;
-constexpr float kHighsLostAtSurface = 0.2f;
 constexpr float kHighsLostPerMetre = 0.006f; // to the air, at 4 kHz
 constexpr float kMostRingSeconds = 10.0f;
 // Rooms measured as they are drown a mix, so the ringing is this much of what it would be.
@@ -47,10 +44,10 @@ RoomSound RoomSoundOf(const AcousticSurroundings& surroundings)
 {
     const float stays = 1.0f - surroundings.OpenShare;
     const float between = surroundings.MetresBetween;
-    if (stays <= 0.0f || between <= 0.0f)
+    const float kept = stays * (1.0f - surroundings.Absorbs);
+    if (kept <= 0.0f || between <= 0.0f)
         return {};
-    const float kept = stays * (1.0f - kLostAtSurface);
-    const float highsKept = stays * (1.0f - kHighsLostAtSurface) * std::exp(-kHighsLostPerMetre * between);
+    const float highsKept = stays * (1.0f - surroundings.AbsorbsHighs) * std::exp(-kHighsLostPerMetre * between);
     const float seconds = SecondsToFall(between, kept);
     RoomSound room{ .RingSeconds = std::min(seconds, kMostRingSeconds),
                     .RingHighShare = SecondsToFall(between, highsKept) / seconds,
@@ -58,24 +55,27 @@ RoomSound RoomSoundOf(const AcousticSurroundings& surroundings)
     if (surroundings.EchoMetres > 0.0f)
     {
         room.EchoSeconds = 2.0f * surroundings.EchoMetres / kSoundMetresPerSecond;
-        room.EchoLevel = LoudnessOfEcho(surroundings.EchoSquareMetres, kept) * kEchoMix;
+        const float comesBack = stays * (1.0f - surroundings.EchoAbsorbs);
+        room.EchoLevel = LoudnessOfEcho(surroundings.EchoSquareMetres, comesBack) * kEchoMix;
     }
     return room;
 }
 
-std::optional<RoomSound> ListenerRoom::Follow(const AcousticZones& zones, const Vec3d& position)
+std::optional<RoomSound> ListenerRoom::Follow(const AcousticZones& zones, const AcousticMaterials& materials,
+                                              const Vec3d& position)
 {
     constexpr float kJumpMetres = 5.0f;
     const bool isJump = !Survey || Vec3d::Distance(position, Survey->From()) > kJumpMetres;
-    const bool hasChanged = ZonesVersion != zones.Version();
+    const bool hasChanged = ZonesVersion != zones.Version() || MaterialsVersion != materials.Version();
     const bool hasWalked = Survey && Survey->IsDone() && Vec3d::Distance(position, Survey->From()) > AcousticWalk::kStride;
     if (isJump || hasChanged || hasWalked)
         Survey.emplace(position);
     ZonesVersion = zones.Version();
+    MaterialsVersion = materials.Version();
     if (Survey->IsDone())
         return std::nullopt;
     do
-        Survey->Step(zones);
+        Survey->Step(zones, materials);
     while (isJump && !Survey->IsDone());
     return Survey->IsDone() ? std::optional(RoomSoundOf(Survey->Surroundings())) : std::nullopt;
 }

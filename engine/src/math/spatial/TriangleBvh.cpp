@@ -147,6 +147,7 @@ bool TriangleBvh::FirstHit(const Vec3d& origin, const Vec3d& direction,
     hit.T = nearestT;
     hit.Position = origin + direction * static_cast<float>(nearestT);
     hit.Normal = length > 0.0f ? normal / length : Vec3d(0.0f, 1.0f, 0.0f);
+    hit.Triangle = static_cast<std::uint32_t>(nearest - Source.data());
     hit.Backface = nearestBackface;
     return true;
 }

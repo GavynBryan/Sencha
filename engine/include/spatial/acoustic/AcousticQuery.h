@@ -11,6 +11,8 @@
 #include <span>
 #include <vector>
 
+class AcousticMaterials;
+
 enum class AcousticArrivalKind : std::uint8_t
 {
     Direct,   // nothing in the way
@@ -79,7 +81,7 @@ public:
 
     // Every way sound goes between there and `other`: Direct alone, or Through and then at most
     // AcousticWalk::kMostRoutes Around. Good until the next call. Needs an earlier StandAt.
-    [[nodiscard]] std::span<const AcousticArrival> Ask(const Vec3d& other, std::span<const SolidLoss> losses);
+    [[nodiscard]] std::span<const AcousticArrival> Ask(const Vec3d& other, const AcousticMaterials& materials);
 
     [[nodiscard]] const AcousticWalk& Walked() const { return Walk; }
     // What the last Ask's straight line passed through, in metres from where the query stands.

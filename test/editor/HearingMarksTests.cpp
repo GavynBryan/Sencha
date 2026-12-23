@@ -3,6 +3,7 @@
 #include "../support/AcousticBaking.h"
 
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/AcousticQuery.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
 
@@ -37,11 +38,12 @@ protected:
     HearingMarks Marks(const Vec3d& here, const Vec3d& sound)
     {
         Query.StandAt(Zones, here);
-        return MarkHearing(Query, sound, Surfaces);
+        return MarkHearing(Query, sound, Surfaces, Materials);
     }
 
     AcousticZones Zones;
     GameplayTagRegistry Surfaces;
+    AcousticMaterials Materials;
     AcousticQuery Query;
 };
 
@@ -80,6 +82,11 @@ TEST_F(HearingMarksTest, ABlockedSoundShowsTheWallAndTheDoorwayWithWhatEachTakes
     EXPECT_EQ(whole->World, sound);
     // To the wall, through it and on; then to the doorway and on.
     EXPECT_EQ(marks.Lines.size(), 5u);
+
+    std::vector<std::string> errors;
+    Materials.Declare("", { .Surfaces = { { .Surface = "surface.brick", .DecibelsPerSolid = 40.0f, .DecibelsPerMetre = 50.0f } } },
+                      Surfaces, errors);
+    EXPECT_NE(LabelWith(Marks(here, sound), "0.20 m of surface.brick: \xE2\x88\x92" "50 dB"), nullptr);
 }
 
 TEST_F(HearingMarksTest, BehindSomethingInTheSameRoomSaysWhatThatTakes)

@@ -14,6 +14,7 @@
 #include <authored/VerbBindingData.h>
 #include <logic/EffectReactionProfile.h>
 #include <logic/selection/SelectionTableData.h>
+#include <spatial/acoustic/AcousticMaterialsData.h>
 #include <spatial/candidates/CandidateEvaluationData.h>
 #include <core/console/OptionsCatalog.h>
 #include <core/logging/LoggingProvider.h>
@@ -136,6 +137,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     RegisterCuePresentationData(DataTypes, DataSchemas);
     RegisterItemDefinitionData(DataTypes, DataSchemas);
     RegisterEquipmentLayoutData(DataTypes, DataSchemas);
+    (void)RegisterDataType<AcousticMaterialsDeclaration>(DataTypes, DataSchemas);
     (void)RegisterDataType<CameraShakeProfile>(DataTypes, DataSchemas);
     (void)RegisterDataType<MixState>(DataTypes, DataSchemas);
     (void)RegisterDataType<MusicTrack>(DataTypes, DataSchemas);

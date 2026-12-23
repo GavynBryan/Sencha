@@ -1,5 +1,6 @@
 #include "../support/AcousticBaking.h"
 
+#include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/AcousticQuery.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
 #include <zone/WorldPartitionManifest.h>
@@ -155,7 +156,7 @@ TEST_F(AcousticQueryTest, WithNoWayRoundOnlyWhatComesThroughTheWallIsHeard)
     const auto heard = Between({ 3.0f, kEar, 3.0f }, { 9.0f, kEar, 3.0f });
     ASSERT_EQ(heard.size(), 1u);
     EXPECT_EQ(heard[0].Kind, AcousticArrivalKind::Through);
-    const SolidLoss wall;
+    const AcousticMaterial wall;
     EXPECT_NEAR(heard[0].Route.Loss.Decibels, wall.DecibelsPerSolid + wall.DecibelsPerMetre * kWall, 0.01f);
     EXPECT_GT(heard[0].Route.Loss.HighDecibels, heard[0].Route.Loss.Decibels);
     ASSERT_EQ(Query.Solids().size(), 1u);

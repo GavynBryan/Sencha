@@ -23,6 +23,7 @@
 #include <inventory/ItemDefinitionData.h>
 #include <physics/CollisionProfileDeclarations.h>
 #include <physics/CollisionProfiles.h>
+#include <spatial/acoustic/AcousticMaterials.h>
 
 #include <algorithm>
 #include <format>
@@ -238,6 +239,23 @@ void DeclareEquipmentLayout(RuntimeAssets& assets, World& world, ContentDefiniti
         errors.push_back(WireKeyCollision(*layouts, entry.Path));
 }
 
+// Any World may have sound in it, so one is given the resource when content has something to put in it.
+void DeclareMaterialsOfSound(RuntimeAssets& assets, World& world, ContentDefinitionLeases::Entry& entry,
+                             std::vector<std::string>& errors)
+{
+    const AcousticMaterialsDeclaration* declaration =
+        Compiled<AcousticMaterialsDeclaration>(assets, entry.Lease, kAcousticMaterialsType);
+    const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+    if (declaration == nullptr || tags == nullptr)
+    {
+        errors.push_back(NotLoaded(assets, entry.Path, kAcousticMaterialsType));
+        return;
+    }
+    entry.Version = assets.DataAssets.GetReloadVersion(HandleOf(entry.Lease));
+    AcousticMaterials* held = world.TryGetResource<AcousticMaterials>();
+    (held != nullptr ? *held : world.AddResource<AcousticMaterials>()).Declare(entry.Path, *declaration, *tags, errors);
+}
+
 using DeclareFn = void (*)(RuntimeAssets&, World&, ContentDefinitionLeases::Entry&, std::vector<std::string>&);
 
 template <typename Registry>
@@ -261,6 +279,7 @@ constexpr DefinitionKind kDefinitionKinds[] = {
     { kCuePresentationType, &DeclareCuePresentation, &Holds<CuePresentationLibrary>, "ability kit" },
     { kItemDefinitionType, &DeclareItem, &Holds<ItemRegistry>, "inventory" },
     { kEquipmentLayoutType, &DeclareEquipmentLayout, &Holds<EquipmentLayoutRegistry>, "equipment" },
+    { kAcousticMaterialsType, &DeclareMaterialsOfSound, &Holds<GameplayTagRegistry>, "gameplay tags" },
 };
 
 void DeclareAll(RuntimeAssets& assets, World& world, ContentVocabularyReload reload, std::span<const std::string> paths,

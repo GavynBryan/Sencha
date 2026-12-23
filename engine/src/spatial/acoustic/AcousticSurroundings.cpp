@@ -18,6 +18,7 @@ constexpr std::uint32_t kDirectionsPerStep = kDirections / (AcousticSurvey::kSte
 static_assert(kDirectionsPerStep * (AcousticSurvey::kSteps - kStepsForEcho) == kDirections);
 constexpr std::uint32_t kBounces = 5;
 constexpr float kOffSurface = 0.001f;
+constexpr double kSameSurface = 0.001;
 
 // From nearer than this an echo is back within 60 ms, and is heard as part of the sound.
 constexpr float kLeastEchoMetres = 10.0f;
@@ -30,14 +31,14 @@ const std::vector<Vec3d>& Directions()
 }
 } // namespace
 
-void AcousticSurvey::Step(const AcousticZones& zones)
+void AcousticSurvey::Step(const AcousticZones& zones, const AcousticMaterials& materials)
 {
     assert(!IsDone());
     const std::uint32_t firstDirection = StepsTaken * kDirectionsPerStep;
     if (firstDirection < kDirections)
-        LookRound(zones, firstDirection);
+        LookRound(zones, materials, firstDirection);
     else if (const Look* ahead = LongestToward(Vec3d::Zero()))
-        LookForEcho(zones, StepsTaken + 1 == kSteps ? -ahead->Direction : ahead->Direction);
+        LookForEcho(zones, materials, StepsTaken + 1 == kSteps ? -ahead->Direction : ahead->Direction);
     ++StepsTaken;
 }
 
@@ -45,38 +46,52 @@ AcousticSurroundings AcousticSurvey::Surroundings() const
 {
     if (FlightsMet == 0)
         return {};
+    const float flights = static_cast<float>(FlightsMet + FlightsEscaped);
     return { .MetresBetween = MetresFlown / static_cast<float>(FlightsMet),
-             .OpenShare = static_cast<float>(FlightsEscaped) / static_cast<float>(FlightsMet + FlightsEscaped),
+             .OpenShare = static_cast<float>(FlightsEscaped) / flights,
              .EchoMetres = EchoMetres,
-             .EchoSquareMetres = EchoSquareMetres };
+             .EchoSquareMetres = EchoSquareMetres,
+             .Absorbs = Absorbed / flights,
+             .AbsorbsHighs = AbsorbedHighs / flights,
+             .EchoAbsorbs = EchoAbsorbs };
 }
 
 bool AcousticSurvey::FindSurface(const AcousticZones& zones, const Vec3d& from, const Vec3d& direction, Surface& met)
 {
-    TriangleBvhHit nearest;
-    nearest.T = kMostMetres;
+    double nearest = kMostMetres;
     bool isMet = false;
     for (const auto& [id, loaded] : zones.All())
-        isMet |= loaded.Zone.Surfaces.FirstHit(from, direction, nearest.T, nearest);
-    if (isMet)
-        met = { .Position = from + direction * static_cast<float>(nearest.T),
-                .Normal = nearest.Backface ? -nearest.Normal : nearest.Normal,
-                .Metres = static_cast<float>(nearest.T) };
+    {
+        TriangleBvhHit hit;
+        if (!loaded.Zone.Surfaces.FirstHit(from, direction, nearest + kSameSurface, hit))
+            continue;
+        const GameplayTagId tag = SurfaceTagOf(loaded.Zone, loaded.SurfaceTags, hit.Triangle);
+        // A wall two zones know of is met in both, and only the one whose it is knows what it is made of.
+        if (isMet && hit.T > nearest - kSameSurface && !tag.IsValid())
+            continue;
+        isMet = true;
+        nearest = hit.T;
+        met = { .Position = from + direction * static_cast<float>(hit.T),
+                .Normal = hit.Backface ? -hit.Normal : hit.Normal,
+                .Metres = static_cast<float>(hit.T),
+                .Tag = tag };
+    }
     return isMet;
 }
 
-void AcousticSurvey::LookRound(const AcousticZones& zones, std::uint32_t firstDirection)
+void AcousticSurvey::LookRound(const AcousticZones& zones, const AcousticMaterials& materials, std::uint32_t firstDirection)
 {
     for (std::uint32_t i = firstDirection; i < firstDirection + kDirectionsPerStep; ++i)
         if (Surface met; FindSurface(zones, Position, Directions()[i], met))
         {
             Looks.push_back({ Directions()[i], met });
-            FollowFlights(zones, met, i);
+            FollowFlights(zones, materials, met, i);
         }
 }
 
 // How far the listener is from the surface is not counted: next to a wall it would make the room look small.
-void AcousticSurvey::FollowFlights(const AcousticZones& zones, Surface surface, std::uint32_t direction)
+void AcousticSurvey::FollowFlights(const AcousticZones& zones, const AcousticMaterials& materials, Surface surface,
+                                   std::uint32_t direction)
 {
     for (std::uint32_t bounce = 1; bounce <= kBounces; ++bounce)
     {
@@ -84,6 +99,9 @@ void AcousticSurvey::FollowFlights(const AcousticZones& zones, Surface surface, 
         constexpr std::uint32_t kDirectionsApart = 19;
         const Vec3d& scatter = Directions()[(direction + bounce * kDirectionsApart) % kDirections];
         const Vec3d onward = (surface.Normal * 1.001f + scatter).Normalized();
+        const AcousticMaterial& material = materials.Of(surface.Tag);
+        Absorbed += material.Absorbs;
+        AbsorbedHighs += material.AbsorbsHighs;
         if (!FindSurface(zones, surface.Position + surface.Normal * kOffSurface, onward, surface))
         {
             ++FlightsEscaped;
@@ -94,7 +112,7 @@ void AcousticSurvey::FollowFlights(const AcousticZones& zones, Surface surface, 
     }
 }
 
-void AcousticSurvey::LookForEcho(const AcousticZones& zones, const Vec3d& toward)
+void AcousticSurvey::LookForEcho(const AcousticZones& zones, const AcousticMaterials& materials, const Vec3d& toward)
 {
     const Look* start = LongestToward(toward);
     if (start == nullptr)
@@ -108,6 +126,7 @@ void AcousticSurvey::LookForEcho(const AcousticZones& zones, const Vec3d& toward
     {
         EchoMetres = farthest.Met.Metres;
         EchoSquareMetres = squareMetres;
+        EchoAbsorbs = materials.Of(farthest.Met.Tag).Absorbs;
     }
 }
 

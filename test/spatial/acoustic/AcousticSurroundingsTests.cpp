@@ -1,14 +1,17 @@
 #include "../../support/BoxTriangles.h"
 #include "../../support/WalledRooms.h"
 
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <math/Angle.h>
 #include <math/Quat.h>
+#include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/AcousticSurroundings.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -31,11 +34,11 @@ std::vector<Triangle3d> Hollow(const Vec3d& size)
     return surfaces;
 }
 
-AcousticSurroundings SurveyAll(const AcousticZones& zones, const Vec3d& position)
+AcousticSurroundings SurveyAll(const AcousticZones& zones, const Vec3d& position, const AcousticMaterials& materials = {})
 {
     AcousticSurvey survey(position);
     while (!survey.IsDone())
-        survey.Step(zones);
+        survey.Step(zones, materials);
     return survey.Surroundings();
 }
 
@@ -45,6 +48,35 @@ AcousticSurroundings MeasureIn(std::vector<Triangle3d> surfaces, const Vec3d& po
     Put(zones, ZoneId{ 1 }, std::move(surfaces));
     return SurveyAll(zones, position);
 }
+
+// Carpet soaks up half of what meets it, and everything else a tenth.
+struct Carpeted
+{
+    Carpeted()
+        : Carpet(*Tags.RegisterTag("Surface.Carpet"))
+    {
+        std::vector<std::string> errors;
+        Materials.Declare("", { .Surfaces = { { .Surface = "Surface.Carpet", .Absorbs = 0.5f, .AbsorbsHighs = 0.8f } } }, Tags, errors);
+    }
+
+    // Those of `surfaces` that `isCarpet` picks are its own and carpeted. The rest are a neighbour's.
+    template <typename IsCarpet>
+    void PutPartly(ZoneId id, std::vector<Triangle3d> surfaces, const IsCarpet& isCarpet)
+    {
+        const auto rest = std::ranges::stable_partition(surfaces, isCarpet);
+        LoadedAcousticZone loaded;
+        loaded.SurfaceTags = { Carpet };
+        loaded.Zone.OwnSurfaceCount = static_cast<std::uint32_t>(rest.begin() - surfaces.begin());
+        loaded.Zone.SurfaceMaterials.assign(loaded.Zone.OwnSurfaceCount, std::uint8_t{ 0 });
+        loaded.Zone.Surfaces.Build(std::move(surfaces));
+        Zones.Put(id, std::move(loaded), {});
+    }
+
+    GameplayTagRegistry Tags;
+    GameplayTagId Carpet;
+    AcousticMaterials Materials;
+    AcousticZones Zones;
+};
 
 // What it comes to in a space of any shape that is shut.
 float FourVolumesPerSurface(const Vec3d& size)
@@ -196,4 +228,43 @@ TEST(AcousticSurroundings, ACorridorsOwnEndEchoesBeforeAHallFartherOff)
     const AcousticSurroundings nearItsMouth = MeasureIn(level.Triangles, { 12.0f, kEars, 17.0f });
     EXPECT_NEAR(nearItsMouth.EchoMetres, 17.0f, 0.2f) << "the hall's far wall is 33 m off";
     EXPECT_NEAR(nearItsMouth.EchoSquareMetres, 5.0f, 0.5f);
+}
+
+TEST(AcousticSurroundings, AFloorSoaksUpSoundByItsShareOfTheRoom)
+{
+    const Vec3d size(6.0f, 3.0f, 6.0f);
+    Carpeted room;
+    room.PutPartly(ZoneId{ 1 }, Hollow(size), [](const Triangle3d& surface) { return surface.V0.Y + surface.V1.Y + surface.V2.Y == 0.0f; });
+    const AcousticSurroundings around = SurveyAll(room.Zones, { 2.0f, kEars, 3.5f }, room.Materials);
+    const float share = size.X * size.Z / (2.0f * (size.X * size.Z + size.X * size.Y + size.Z * size.Y));
+    EXPECT_NEAR(around.Absorbs, 0.1f + 0.4f * share, 0.03f);
+    EXPECT_NEAR(around.AbsorbsHighs, 0.2f + 0.6f * share, 0.045f);
+}
+
+TEST(AcousticSurroundings, OnlyTheWallAnEchoComesFromDecidesIt)
+{
+    for (const bool atEnd : { true, false })
+    {
+        Carpeted corridor;
+        corridor.PutPartly(ZoneId{ 1 }, Hollow({ 2.0f, 2.5f, 40.0f }), [atEnd](const Triangle3d& surface) {
+            return (surface.V0.Z + surface.V1.Z + surface.V2.Z > 119.0f) == atEnd;
+        });
+        const AcousticSurroundings around = SurveyAll(corridor.Zones, { 1.0f, kEars, 5.0f }, corridor.Materials);
+        EXPECT_NEAR(around.EchoMetres, 35.0f, 0.2f);
+        EXPECT_FLOAT_EQ(around.EchoAbsorbs, atEnd ? 0.5f : 0.1f);
+    }
+}
+
+// Whichever of the two is asked first.
+TEST(AcousticSurroundings, AWallTwoZonesKnowOfIsMadeOfWhatItsOwnSays)
+{
+    const auto all = [](const Triangle3d&) { return true; };
+    const auto none = [](const Triangle3d&) { return false; };
+    for (const bool ownFirst : { true, false })
+    {
+        Carpeted room;
+        room.PutPartly(ZoneId{ ownFirst ? 1u : 2u }, Hollow({ 6.0f, 3.0f, 6.0f }), all);
+        room.PutPartly(ZoneId{ ownFirst ? 2u : 1u }, Hollow({ 6.0f, 3.0f, 6.0f }), none);
+        EXPECT_FLOAT_EQ(SurveyAll(room.Zones, { 2.0f, kEars, 3.5f }, room.Materials).Absorbs, 0.5f);
+    }
 }

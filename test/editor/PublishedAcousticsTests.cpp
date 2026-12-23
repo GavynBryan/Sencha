@@ -142,6 +142,23 @@ TEST_F(PublishedAcousticsTest, SayWhyThereAreNone)
     EXPECT_EQ(Acoustics.Shown(), nullptr);
 }
 
+TEST_F(PublishedAcousticsTest, AreAskedWithTheMaterialsTheLevelsContentDeclares)
+{
+    World& world = Level.GetScene().GetRegistry().Components;
+    GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+    if (tags == nullptr)
+        tags = &world.AddResource<GameplayTagRegistry>();
+    ASSERT_TRUE(tags->RegisterTag("surface.first").has_value());
+    ASSERT_TRUE(tags->RegisterTag("surface.stone").has_value());
+    std::vector<std::string> errors;
+    world.AddResource<AcousticMaterials>().Declare(
+        "", { .Surfaces = { { .Surface = "surface.stone", .DecibelsPerSolid = 33.0f } } }, *tags, errors);
+    ShowAndRead(Published());
+    const ReadAcoustics* read = Acoustics.Asked();
+    ASSERT_NE(read, nullptr);
+    EXPECT_FLOAT_EQ(read->Materials.Of(read->Surfaces.FindTag("surface.stone")).DecibelsPerSolid, 33.0f);
+}
+
 TEST_F(PublishedAcousticsTest, AReadThatOutlivesWhatAskedForItIsDropped)
 {
     Acoustics.Show(Published(), 1, Level);
