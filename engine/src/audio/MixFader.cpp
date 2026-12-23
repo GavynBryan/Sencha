@@ -11,18 +11,18 @@
 
 namespace
 {
-// From -1 to 1. Two swings that never line up, so it does not sound like a siren.
+// From -1 to 1. Two swings of unlike length, so it does not sound like a siren.
 float DriftAt(double seconds)
 {
     constexpr double kSwingsPerSecond = 0.55;
-    constexpr double kFasterBy = 1.618;
+    constexpr double kSecondSwingRatio = 1.618;
     const double turns = 2.0 * std::numbers::pi * kSwingsPerSecond * seconds;
-    return static_cast<float>(0.6 * std::sin(turns) + 0.4 * std::sin(turns * kFasterBy));
+    return static_cast<float>(0.6 * std::sin(turns) + 0.4 * std::sin(turns * kSecondSwingRatio));
 }
 
 BusChange ChangeAt(const MixChange& change, float weight, float drift)
 {
-    // Pitch is heard in ratios, so the cutoff moves by ratio. In hertz, most of the fade would be inaudible.
+    // Frequency is heard in ratios, so the cutoff moves by ratio. In hertz, most of the fade would be inaudible.
     return { .Bus = change.Bus,
              .Gain = std::lerp(1.0f, change.Gain, weight),
              .LowPassHz = kUnfilteredHz * std::pow(change.LowPassHz / kUnfilteredHz, weight),
@@ -91,8 +91,8 @@ void MixFader::Update(std::span<const DataAssetHandle> held, double wallSeconds)
     }
     std::erase_if(Fades, [](const Fade& fade) { return fade.Weight <= 0.0f; });
 
-    WallSeconds += wallSeconds;
-    const float drift = DriftAt(WallSeconds);
+    DriftSeconds += wallSeconds;
+    const float drift = DriftAt(DriftSeconds);
     Asked.clear();
     for (const Fade& fade : Fades)
         for (const MixChange& change : fade.Settings.Changes)

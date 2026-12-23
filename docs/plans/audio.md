@@ -291,7 +291,7 @@ One pull request each. Each is tested without a window or a sound device.
 5. Start, loop and end; sounds that follow an actor's own clock. Built. *The CTX sounds right* waits for
    its recordings.
 6. Bus tree, category sliders, silence when unfocused, `mix.state` and speech over music. Built in two parts.
-7. Underwater. Built: `submerged_mix` on a fluid volume. Muffled there, and distorted since stage 16.
+7. Underwater. Built: `submerged_mix` on a fluid volume. Muffled there, and wavering since stage 16.
 
 **Music**
 
@@ -317,8 +317,8 @@ One pull request each. Each is tested without a window or a sound device.
     would keep others waiting for ever in entity order, so the longest waiting goes first. The bake found openings
     only at the ends of a long passage, so the cook now makes one wherever a flat blocker is placed.
 16. Ringing and hallway echo, as the one effect a bus may have, in two parts. Ringing and echo: built
-    ([ringing.md](../audio/ringing.md)). Then the distortion that stage 7 left for it, a `waver` in the
-    pitch of what is under water ([mix-states.md](../audio/mix-states.md)): built, and no effect on the bus after all.
+    ([ringing.md](../audio/ringing.md)). Then a `waver` in the pitch of what is under water
+    ([mix-states.md](../audio/mix-states.md)), which is how requirement 4's distortion is met. Built.
 17. `acoustic.materials`, `AcousticVolume`, and hearing from the viewport.
 18. Through portals ("Sight and hearing through a link", the hearing half).
 19. Enemies hear through the same query, and Kyusu says whether a given enemy would hear a sound.

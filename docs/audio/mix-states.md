@@ -47,7 +47,7 @@ A state held by several at once is in force once: two people talking lower the m
 fades out when the last lets go, and one taken up again half way out comes back from there.
 Give speech a `linger` longer than the pauses between lines, and the music stays down for a whole conversation.
 
-A waver moves every sound on the bus together, and what is already ringing in the room does not waver. Leave it off the
+A waver moves every sound on the bus together, wavers that reach one sound add up, and what is already ringing in the room does not waver. Leave it off the
 bus music is on, where it sounds out of tune.
 
 Different states in force together multiply, and the lowest low pass wins. The order they came in does not matter.

@@ -188,6 +188,21 @@ TEST(AudioServiceMix, ChangesToOneBusMultiplyAndTheLowestLowPassWinsInEitherOrde
     EXPECT_TRUE(scene.Audio.IsHeard(music));
 }
 
+TEST(MixFader, AWaverComesInAndGoesWithItsState)
+{
+    SoundTestContent content{ SoundTestContent::NoDevice() };
+    const std::array held{ content.AddMixState(
+        "water", R"({ "changes": [ { "bus": "Sfx", "waver": 0.5 } ], "fade_in": 1, "fade_out": 1 })") };
+    const auto semitonesOffAfter = [&](std::span<const DataAssetHandle> states, double seconds) {
+        content.Mix.Update(states, seconds);
+        return 12.0f * std::log2(content.Mix.Changes()[0].Pitch);
+    };
+    content.Mix.Update({}, 0.4); // to where the drift is nearly at its farthest
+    EXPECT_NEAR(semitonesOffAfter(held, 0.01), 0.0f, 0.02f);
+    EXPECT_GT(std::abs(semitonesOffAfter(held, 1.9)), 0.3f);
+    EXPECT_NEAR(semitonesOffAfter({}, 0.98), 0.0f, 0.02f);
+}
+
 TEST(AudioServiceMix, APitchChangeReachesTheSoundsOnItsBusAndNoOthers)
 {
     SoundWorld scene{ MusicAndSpeech() };
@@ -196,12 +211,14 @@ TEST(AudioServiceMix, APitchChangeReachesTheSoundsOnItsBusAndNoOthers)
     const auto play = [&](std::string_view name, std::string_view bus) {
         return scene.Sounds.Play(scene.Entities, scene.AddTone(name, std::format(R"(, "bus": "{}")", bus)), {});
     };
-    scene.Audio.SetBusChanges(std::array{ BusChange{ .Bus = "Music", .Pitch = 8.0f } });
+    scene.Audio.SetBusChanges(std::array{ BusChange{ .Bus = "Sfx", .Pitch = 8.0f } }); // gone with the next
+    scene.Audio.SetBusChanges(std::array{ BusChange{ .Bus = "Music", .Pitch = 8.0f }, BusChange{ .Bus = "Music" } });
     const VoiceId steady = play("steady", "Sfx");
     const VoiceId hurried = play("hurried", "Music");
     ASSERT_TRUE(scene.Sounds.IsPlaying(steady));
     ASSERT_TRUE(scene.WaitUntilOver(hurried));
-    EXPECT_TRUE(scene.Sounds.IsPlaying(steady)) << "it started first, and is as long";
+    scene.Frame(); // both can end between two looks of the last one
+    EXPECT_TRUE(scene.Sounds.IsPlaying(steady)) << "it is as long and started first, so it was not hurried";
 }
 
 TEST(MixStates, ASoundHoldsItsOwnWhileItPlaysInReach)
