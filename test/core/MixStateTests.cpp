@@ -27,6 +27,7 @@ TEST(MixStateData, ABusAloneIsLeftAsItIs)
     ASSERT_EQ(state.Changes.size(), 1u);
     EXPECT_FLOAT_EQ(state.Changes[0].Gain, 1.0f);
     EXPECT_FLOAT_EQ(state.Changes[0].LowPassHz, kUnfilteredHz);
+    EXPECT_FLOAT_EQ(state.Changes[0].WaverSemitones, 0.0f);
 }
 
 TEST(MixStateData, OneThatMakesNoSenseIsRefused)
@@ -37,6 +38,7 @@ TEST(MixStateData, OneThatMakesNoSenseIsRefused)
              R"({ "changes": [ { "bus": "Music", "gain": 0.5 }, { "bus": "Music", "low_pass": 900 } ] })",
              R"({ "changes": [ { "bus": "Music", "gain": 1.5 } ] })",
              R"({ "changes": [ { "bus": "Music", "low_pass": 0 } ] })",
+             R"({ "changes": [ { "bus": "Music", "waver": -1 } ] })",
              R"({ "changes": [ { "bus": "Music" } ], "fade_in": -1 })",
          })
         EXPECT_NE(Refusal(json), "") << json;

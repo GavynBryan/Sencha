@@ -30,6 +30,7 @@ struct BusChange
     std::string Bus;
     float Gain = 1.0f;
     float LowPassHz = kUnfilteredHz;
+    float Pitch = 1.0f; // multiplies each sound's own
 };
 
 struct PlayParams

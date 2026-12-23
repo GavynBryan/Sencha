@@ -161,7 +161,7 @@ struct AudioService::State
     {
         return { .Gain = sound.Heard ? GainIfHeard(sound) : 0.0f,
                  .Pan = sound.Asked.Pan,
-                 .Pitch = sound.Asked.Pitch,
+                 .Pitch = sound.Asked.Pitch * Levels[sound.Bus].Pitch,
                  .LowPassHz = std::min(sound.Asked.LowPassHz, Levels[sound.Bus].LowPassHz),
                  .RoomShare = sound.Heard ? RoomShareIfHeard(sound) : 0.0f };
     }
@@ -451,6 +451,7 @@ void AudioService::SetBusChanges(std::span<const BusChange> changes)
     {
         bus.ChangeGain = 1.0f;
         bus.ChangeLowPassHz = kUnfilteredHz;
+        bus.ChangePitch = 1.0f;
     }
     for (const BusChange& change : changes)
     {
@@ -464,6 +465,7 @@ void AudioService::SetBusChanges(std::span<const BusChange> changes)
         AudioBus& bus = Impl->Buses[*index];
         bus.ChangeGain *= change.Gain;
         bus.ChangeLowPassHz = std::min(bus.ChangeLowPassHz, change.LowPassHz);
+        bus.ChangePitch *= change.Pitch;
     }
 }
 
