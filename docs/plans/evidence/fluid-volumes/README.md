@@ -51,7 +51,9 @@ The four steps of [moving-water.md](../../moving-water.md), measured the same wa
 
 ## Lights worked out at the corners
 
-The same view on 2026-12-23, with only the lights changed.
+The same view on 2026-12-23, with only the lights changed. The level's four stand for 4 lamps, all with `cast_shadows` on
+or all with it off. For 12 they are placed twice more, each time moved 2.5 m along X and -1.5 m along Z, at a third
+of the intensity. The level itself now has one of its four with a shadow, which no row here does.
 
 | Lights | Before | After |
 |---|---|---|

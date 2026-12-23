@@ -3917,5 +3917,4 @@ changes; a mix state without `waver` is as it was.
 
 **A fluid's surface is always cut into squares.** `FluidVolume::SurfaceCell` of 0 no longer leaves the surface whole: like any
 value under 0.1 it is cut into squares of 0.1 m, with the warning `fluid.surface.cell`. Lights without a shadow light the
-surface at the squares' corners. A game that wants flat water gives its material no swell. No type changes size, and no
-save, wire or cooked format changes.
+surface at the squares' corners. No type changes size, and no save, wire or cooked format changes.
