@@ -84,8 +84,8 @@ this step existed keeps what was there too, until the step is added to it.
 - **It fails** past the node limit, and names the zone, the nodes it needs and the limit. It warns when
   the smallest cell had to double and when gaps were left out, also when the file was kept.
 
-A world's own scene is baked like a zone, but nothing loads it, and the zones around it do not take its
-walls into account.
+A world's own scene is in no zone, so it is cooked without acoustics, and the zones around it do not take
+its walls into account.
 
 ## At run time
 
@@ -94,6 +94,9 @@ The file is read and decoded on the task thread with the zone's other sidecars a
 zone is attached, with the surfaces as gameplay tags; a tag the game does not declare is no tag. A server
 has it as well. A zone cooked without one has none. A missing or damaged file is an error in the log, and
 the zone loads without it.
+
+Attaching also joins the zone to those it docks with. [The acoustic query](acoustic-query.md) says how, and
+is what reads all this.
 
 ## In Kyusu
 

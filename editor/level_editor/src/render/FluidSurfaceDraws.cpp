@@ -35,7 +35,7 @@ namespace
             .Shape = *shape,
             .Content = BrushEvaluatedMeshesSignature(*evaluated),
             .LevelDefault = levelDefault.Path,
-            .Up = GravityOf(world).Up,
+            .Up = WorldGravityOf(world).Up,
             .SurfaceCell = world.TryGet<FluidVolume>(entity)->SurfaceCell,
             .AlreadyDrawsAMesh = world.TryGetIfRegistered<StaticMeshComponent>(entity) != nullptr,
         };

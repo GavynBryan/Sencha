@@ -1,5 +1,7 @@
 #include <app/LoadedLevel.h>
 
+#include "DecodedAsset.h"
+
 #include <physics/SensorOverlaps.h>
 
 #include <app/DefaultRenderPipeline.h>
@@ -14,7 +16,6 @@
 #include <core/assets/AssetLease.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/config/EngineConfig.h>
-#include <core/json/JsonParser.h>
 #include <core/logging/Logger.h>
 #include <navigation/ZoneNavigation.h>
 #include <ecs/World.h>
@@ -25,6 +26,7 @@
 #include <world/RuntimeWorld.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/held/HeldRecords.h>
+#include <zone/CookedWorldFile.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/ZonePackageImporter.h>
 #include <zone/ZonePlacement.h>
@@ -32,10 +34,9 @@
 #include <zone/ZoneStateStore.h>
 #include <world/identity/PersistentEntityIndex.h>
 
-#include <filesystem>
+#include <functional>
 #include <memory>
 #include <span>
-#include <system_error>
 #include <utility>
 
 namespace
@@ -60,16 +61,6 @@ namespace
         if (const EntityId entity = identities->TryResolve(member); world.IsAlive(entity))
             held.push_back(entity);
     return held;
-}
-
-// A cooked-manifest scene ref ("<.cooked-relative or root-relative path>") as
-// the asset:// path the cooked scan registered it under.
-[[nodiscard]] std::string CookedRefToAssetPath(std::string_view ref)
-{
-    constexpr std::string_view cookedPrefix = ".cooked/";
-    if (ref.starts_with(cookedPrefix))
-        ref.remove_prefix(cookedPrefix.size());
-    return AssetPathOf(ref);
 }
 } // namespace
 
@@ -127,19 +118,6 @@ LoadedLevel::~LoadedLevel()
     Host.World().Entities().SetResource(ZoneStateSerialization{});
 }
 
-std::string LoadedLevel::WorldManifestPath(std::string_view worldName) const
-{
-    return CookedRoot() + "/worlds/" + std::string(worldName) + ".sworld.json";
-}
-
-std::string LoadedLevel::CookedRoot() const
-{
-    const std::span<const ContentRootPaths> roots = Content.Roots();
-    if (roots.empty())
-        return std::string(".cooked");
-    return roots.back().Cooked.string();
-}
-
 bool LoadedLevel::IsLoaded() const
 {
     return SceneLoaded || (Partition.has_value() && Partition->HasManifest());
@@ -165,10 +143,8 @@ LevelResidency LoadedLevel::Residency() const
 
 bool LoadedLevel::IsCooked(const LevelReference& level) const
 {
-    if (level.Kind == LevelKind::Scene)
-        return Content.Assets().Assets.Resolve(AssetPathOf(level.Name + ".smap"), AssetType::Scene) != nullptr;
-    std::error_code ignored;
-    return std::filesystem::is_regular_file(WorldManifestPath(level.Name), ignored);
+    const AssetRef cooked = CookedAssetOf(level);
+    return Content.Assets().Assets.Resolve(cooked.Path, cooked.Type) != nullptr;
 }
 
 void LoadedLevel::CaptureState()
@@ -250,23 +226,28 @@ void LoadedLevel::PlaceWorldSceneCollision()
     PendingCollision.reset();
 }
 
-ZoneSceneRecipe LoadedLevel::RecipeForScene(std::string assetPath)
+std::function<StagedSidecars(const SmapSidecars&)> LoadedLevel::SidecarStage() const
+{
+    return [catalog = Content.Assets().Assets.CatalogSnapshot(),
+            lightsWithProbes = Host.TryGraphics() != nullptr](const SmapSidecars& named) {
+        SmapSidecars used = named;
+        if (!lightsWithProbes)
+            used.Probes.reset();
+        return StageSidecars(used, *catalog);
+    };
+}
+
+ZoneSceneRecipe LoadedLevel::RecipeForScene(const AssetRef& scene)
 {
     RuntimeAssets& assets = Content.Assets();
     auto staged = std::make_shared<StagedSidecars>();
     return ZoneSceneRecipe{
-        .AssetPath = std::move(assetPath),
+        .AssetPath = std::string(assets.Assets.ResolveRefPath(scene.Id, scene.Path, scene.Type)),
         .Assets = assets.Assets,
         .Scenes = assets.Scenes,
         .Preloader = Preloader,
-        .StageExtra =
-            [staged, catalog = assets.Assets.CatalogSnapshot(),
-             lightsWithProbes = Host.GetRenderPipeline() != nullptr](const SmapContents& contents) {
-                SmapSidecars used = contents.Sidecars;
-                if (!lightsWithProbes)
-                    used.Probes.reset();
-                *staged = StageSidecars(used, *catalog);
-            },
+        .StageExtra = [staged, stage = SidecarStage()](
+                          const SmapContents& contents) { *staged = stage(contents.Sidecars); },
         .Finalize =
             [this, staged](RuntimeWorld& runtime, RuntimeZoneRecord& zone, const SmapContents& contents) {
                 AttachSceneContent(runtime, zone, contents, *staged);
@@ -293,7 +274,8 @@ void LoadedLevel::AttachSceneContent(RuntimeWorld& runtime,
         AttachZoneProbes(pipeline->GetProbeVolumes(), zone, *staged.Probes);
     AttachZonePresentation(zone, contents.Presentation);
     if (staged.Acoustics.has_value())
-        AttachZoneAcoustics(runtime, zone, std::move(*staged.Acoustics));
+        AttachZoneAcoustics(runtime, zone, std::move(*staged.Acoustics),
+                            Partition.has_value() ? Partition->DocksFrom(zone.Id) : std::span<const DockEndpoint>{});
     if (staged.Navigation.has_value())
     {
         const ZoneNavigation* navigation =
@@ -308,7 +290,6 @@ void LoadedLevel::AttachSceneContent(RuntimeWorld& runtime,
 
 ConsoleResult LoadedLevel::LoadScene(std::string_view mapName)
 {
-    RuntimeAssets& assets = Content.Assets();
     ConsoleResult result;
 
     if (Partition && Partition->HasManifest())
@@ -323,19 +304,17 @@ ConsoleResult LoadedLevel::LoadScene(std::string_view mapName)
         return result;
     }
 
-    const std::string sceneAssetPath =
-        AssetPathOf(std::string(mapName) + ".smap");
-    if (assets.Assets.Resolve(sceneAssetPath, AssetType::Scene) == nullptr)
+    const LevelReference level{ .Kind = LevelKind::Scene, .Name = std::string(mapName) };
+    const AssetRef cooked = CookedAssetOf(level);
+    if (!IsCooked(level))
     {
-        result.Error("no cooked map at '" + sceneAssetPath
-                     + "'; cook the level first");
+        result.Error("no cooked map at '" + cooked.Path + "'; cook the level first");
         return result;
     }
 
     // The last level's failure is not this one's, and would keep this one's out of the log.
     (void)ZoneLoader.ClearFailure(kSceneLevelZone);
-    const LevelReference level{ .Kind = LevelKind::Scene, .Name = std::string(mapName) };
-    ZoneSceneRecipe recipe = RecipeForScene(sceneAssetPath);
+    ZoneSceneRecipe recipe = RecipeForScene(cooked);
     const AsyncTaskHandle load = ZoneLoader.BeginLoadScene(
         kSceneLevelZone,
         recipe.AssetPath,
@@ -363,6 +342,69 @@ ConsoleResult LoadedLevel::LoadScene(std::string_view mapName)
     return result;
 }
 
+// Synchronous through the front door: the world scene loads once at world start, so the async lane buys
+// nothing here, and residency means a later spawn of the same scene shares the parse.
+bool LoadedLevel::LoadWorldScene(const LevelReference& level, const AssetRef& scene, std::string& error)
+{
+    RuntimeAssets& assets = Content.Assets();
+    // The imported entities are the product; the parse is let go of on every path out of here.
+    const AssetLease lease =
+        assets.Assets.LoadLease(assets.Assets.ResolveRefPath(scene.Id, scene.Path, scene.Type), scene.Type);
+    if (!lease.IsValid())
+    {
+        error = "world scene '" + scene.Path + "' failed to load";
+        return false;
+    }
+    const SmapContents* contents = assets.Scenes.Get(SceneHandle::FromToken(lease.OpaqueToken()));
+
+    EntityBuildPackage package;
+    SmapError buildError;
+    if (!BuildEntityPackageFromSmap(*contents, Host.SceneSerializers(), package, &buildError))
+    {
+        error = "world scene load error: " + buildError.Message;
+        return false;
+    }
+
+    WorldSceneScope = StateScopeOf(Host.World(), level, kWorldSceneZone);
+    Host.World().SetPersistentStateScope(WorldSceneScope);
+    ZoneImportError importError;
+    if (!ImportPackageIntoPartition(
+            Host.World().Entities(),
+            Host.RuntimeComponents(),
+            package,
+            PersistentStoragePartition,
+            WorldSceneScope,
+            Host.SceneSerializers(),
+            Content.SceneContext(),
+            &importError,
+            &WorldSceneEntities))
+    {
+        WorldSceneEntities.clear();
+        WorldSceneScope = {};
+        Host.World().SetPersistentStateScope({});
+        error = "world scene import error: " + importError.Message;
+        return false;
+    }
+    AttachWorldSceneSidecars(contents->Sidecars);
+    return true;
+}
+
+void LoadedLevel::AttachWorldSceneSidecars(const SmapSidecars& sidecars)
+{
+    StagedSidecars staged = SidecarStage()(sidecars);
+    for (const std::string& fault : staged.Faults)
+        Log.Error("level: world scene: {}", fault);
+    if (staged.CollisionShape.has_value())
+        PendingCollision = UnplacedCollision{ *sidecars.Collision, std::move(*staged.CollisionShape) };
+    PlaceWorldSceneCollision();
+    if (DefaultRenderPipeline* pipeline = Host.GetRenderPipeline(); pipeline != nullptr && staged.Probes.has_value())
+    {
+        ProbeVolumeSet& probes = pipeline->GetProbeVolumes();
+        probes.AddVolumes(PersistentStoragePartition, *staged.Probes);
+        WorldSceneProbes = std::make_unique<PartitionProbeResidency>(probes, PersistentStoragePartition);
+    }
+}
+
 ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
                                      std::optional<ZoneId> initialFocus)
 {
@@ -379,34 +421,30 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
         return result;
     }
 
-    const std::string manifestPath = WorldManifestPath(worldName);
-    std::string parseError;
-    const std::optional<JsonValue> json =
-        JsonParseFile(manifestPath, &parseError);
-    if (!json)
+    const LevelReference level{ .Kind = LevelKind::World, .Name = std::string(worldName) };
+    const AssetRef cooked = CookedAssetOf(level);
+    if (!IsCooked(level))
     {
-        result.Error("world manifest: " + parseError);
+        result.Error("no cooked world at '" + cooked.Path + "'; cook the world first");
         return result;
     }
 
-    std::string manifestError;
-    std::optional<WorldPartitionManifest> manifest =
-        ReadWorldPartitionManifest(*json, &manifestError);
+    std::string fault;
+    std::optional<WorldPartitionManifest> manifest = ReadDecodedAsset(
+        cooked, *Content.Assets().Assets.CatalogSnapshot(), DecodeCookedWorld, fault);
     if (!manifest)
     {
-        result.Error("world manifest rejected: " + manifestError);
+        result.Error("world " + fault);
         return result;
     }
 
-    RuntimeAssets& assets = Content.Assets();
     const EngineRuntimeConfig& runtimeConfig = Host.Config().Runtime;
-    const LevelReference level{ .Kind = LevelKind::World, .Name = std::string(worldName) };
 
     Partition.emplace(
         [this, level](const ZoneHeader& header)
         {
             ZoneLoadRecipe recipe;
-            recipe.Scene.emplace(RecipeForScene(CookedRefToAssetPath(header.CookedSceneRef)));
+            recipe.Scene.emplace(RecipeForScene(header.CookedSceneRef));
             recipe.StateScope = StateScopeOf(Host.World(), level, header.Id);
             return recipe;
         },
@@ -427,70 +465,12 @@ ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,
         result.Error("world refused: " + loadError);
         return result;
     }
-    // Copied, not referenced: every failure below drops the partition that owns
-    // the manifest, and the message names the scene that failed.
-    const std::string worldSceneRef = Partition->Manifest().CookedWorldSceneRef;
-    if (!worldSceneRef.empty())
+    const AssetRef& worldScene = Partition->Manifest().CookedWorldSceneRef;
+    if (std::string sceneError; worldScene.IsValid() && !LoadWorldScene(level, worldScene, sceneError))
     {
-        // Synchronous through the front door: the world scene loads once at
-        // world start, so the async lane buys nothing here, and residency
-        // means a later spawn of the same scene shares the parse.
-        // The imported entities are the product; the parse is scaffolding
-        // that the lease lets go of on every path out of this block.
-        const AssetLease worldScene = assets.Assets.LoadLease(
-            CookedRefToAssetPath(worldSceneRef), AssetType::Scene);
-        if (!worldScene.IsValid())
-        {
-            Partition.reset();
-            result.Error("world scene '" + worldSceneRef + "' failed to load");
-            return result;
-        }
-        const SmapContents* contents = assets.Scenes.Get(
-            SceneHandle::FromToken(worldScene.OpaqueToken()));
-
-        EntityBuildPackage package;
-        SmapError buildError;
-        if (!BuildEntityPackageFromSmap(*contents, Host.SceneSerializers(),
-                                        package, &buildError))
-        {
-            Partition.reset();
-            result.Error("world scene load error: " + buildError.Message);
-            return result;
-        }
-
-        WorldSceneScope = StateScopeOf(Host.World(), level, kWorldSceneZone);
-        Host.World().SetPersistentStateScope(WorldSceneScope);
-        ZoneImportError importError;
-        if (!ImportPackageIntoPartition(
-                Host.World().Entities(),
-                Host.RuntimeComponents(),
-                package,
-                PersistentStoragePartition,
-                WorldSceneScope,
-                Host.SceneSerializers(),
-                Content.SceneContext(),
-                &importError,
-                &WorldSceneEntities))
-        {
-            WorldSceneEntities.clear();
-            WorldSceneScope = {};
-            Host.World().SetPersistentStateScope({});
-            Partition.reset();
-            result.Error("world scene import error: " + importError.Message);
-            return result;
-        }
-
-        if (contents->Sidecars.Collision.has_value())
-        {
-            SmapSidecars used;
-            used.Collision = contents->Sidecars.Collision;
-            StagedSidecars staged = StageSidecars(used, *assets.Assets.CatalogSnapshot());
-            for (const std::string& fault : staged.Faults)
-                Log.Error("level: world scene: {}", fault);
-            if (staged.CollisionShape.has_value())
-                PendingCollision = UnplacedCollision{ *contents->Sidecars.Collision, std::move(*staged.CollisionShape) };
-            PlaceWorldSceneCollision();
-        }
+        Partition.reset();
+        result.Error(sceneError);
+        return result;
     }
 
     const auto zoneExists = [&](ZoneId zone)
@@ -637,6 +617,7 @@ void LoadedLevel::Unload(UnloadedState state)
     if (runtime.Entities().IsAlive(WorldSceneCollision.Collider))
         runtime.Entities().DestroyEntity(WorldSceneCollision.Collider);
     WorldSceneCollision = {};
+    WorldSceneProbes.reset();
     WorldSceneScope = {};
     runtime.SetPersistentStateScope({});
     if (SensorOverlaps* overlaps = runtime.Entities().TryGetResource<SensorOverlaps>())

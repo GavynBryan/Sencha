@@ -1,6 +1,7 @@
 #pragma once
 
 #include <app/BodyLinkCrossing.h>
+#include <debug/DebugLineDrawing.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/LinkCrossingLog.h>
@@ -159,7 +160,7 @@ private:
     ReportedApertures Reported;
     // The runtime epoch the straddlers' leases came from; zero for none.
     std::uint64_t LeasedEpoch = 0;
-    bool Drawing = false;
+    DebugLineDrawing Lines;
 };
 
 struct ResolvedLink;

@@ -78,11 +78,11 @@ TEST(ProbeSpike, Generate)
         light.BakeContribution = LightBakeContribution::Indirect;
         doc.GetScene().GetRegistry().Components.AddComponent(entity, light);
     }
-    // One volume at 1m cells, a cell past the walls: probe light stops sharply at its edge.
+    // One volume at 1m cells that ends exactly on the walls, floor and ceiling: they are lit by it too.
     {
         const EntityId entity = doc.GetScene().CreateEntity(Vec3d{ 0.0f, 2.0f, 0.0f });
         IrradianceVolumeComponent volume{};
-        volume.HalfExtents = Vec3d(13.0f, 3.0f, 7.0f);
+        volume.HalfExtents = Vec3d(12.0f, 2.0f, 6.0f);
         volume.CellSize = 1.0f;
         doc.GetScene().GetRegistry().Components.AddComponent(entity, volume);
     }

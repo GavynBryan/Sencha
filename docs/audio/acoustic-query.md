@@ -1,0 +1,126 @@
+# The acoustic query
+
+`AcousticQuery` (`engine/include/spatial/acoustic/AcousticQuery.h`) answers how sound gets from one
+position to another: how far it goes, what it loses, and where it seems to come from. It knows no sound,
+no listener and no character, so what plays a sound and what perceives one get the same answer. Sounds
+play through it ([sound-definitions.md](sound-definitions.md), "Behind walls"); characters do not hear through it yet.
+
+It reads what [the acoustic bake](acoustic-bake.md) made of each zone:
+
+- a **node** is a region of air whose parts can broadly see one another, often a room;
+- an **opening** is where two nodes meet, such as a doorway;
+- the **walk** is the search from one position out through the openings.
+
+```cpp
+query.StandAt(zones, ear);                              // where the player hears from
+const auto arrivals = query.Ask(sound, losses);         // what each surface stops, as SolidLoss
+const AcousticMix mix = MixArrivals(arrivals, ear, gainAt);  // gainAt(metres): the sound's own falloff
+```
+
+`StandAt` is the end asked about most: the player's ear, or a sound that many characters may hear.
+
+## What is heard
+
+| Arrival | When | What it loses |
+| --- | --- | --- |
+| Direct | nothing solid on the straight line | nothing |
+| Through | something solid on it, or something standing in an opening it goes through | each solid entered and each metre of it, by surface (`SolidLoss`), and what stands in those openings |
+| Around | as Through, and the air leads round | each turn, and more where the opening it turns in is narrow, and what stands in each opening |
+
+A blocked sound has a Through and up to three Around, one for each opening it can leave the first node
+by. Two doorways into one room are two arrivals, so walking from one to the other moves the sound over
+instead of switching it. `MixArrivals` adds them as energy and never makes a blocked sound louder than
+a clear one.
+
+A loss is two numbers in decibels: `Decibels` for the sound as a whole and `HighDecibels` for its highs. A
+sound that loses more of its highs is duller.
+
+A sound that goes round something also loses for being behind it. The more metres of solid on the straight
+line, the more it loses, up to 6 dB of the whole and 14 dB of the highs. A route loses this much at least,
+whatever its turns take. That stands for what a route does not know of, such as a crate in a doorway.
+
+What stands in an opening is a door or the like with a `SoundBlocker`
+([doors-and-curtains.md](doors-and-curtains.md)). When shut doors are all there is on the straight line, a way
+through the same doors is the line itself and is not heard a second time as Around.
+
+The numbers for turns, narrow openings and what is behind something are estimates nobody has listened to.
+They are constants in `AcousticWalk.cpp` and `AcousticQuery.cpp`.
+
+## Where it steps
+
+A sound going straight through a doorway loses nothing there, so it does not drop away as it goes behind the
+frame. In the tests, walking past or through a doorway in steps of 2 cm never changes the loudness by half a
+decibel. Three things do change it at once:
+
+- **A line along a face.** Two people who face each other through a doorway and step sideways together have
+  the whole wall between them at once: about 2 dB, and 4 dB of the highs. Along the side of something thicker
+  it is more.
+- **Two doorways into one room.** Only one route past that room is kept, so stepping into it can change the
+  loudness by 2 dB.
+- **Both sides of a building.** Left and right of a building that stands across an open dock are one arrival,
+  and so the direction changes sides as the shorter way does.
+
+What plays a sound has to move to a new answer over a moment, as `SoundPlayer` does.
+
+## How the walk goes
+
+`AcousticWalk` goes out from where the query stands, nearest first, from opening to opening. Where in an
+opening it passes is settled only when the next place is known, so an opening 300 m wide is crossed where
+the way is shortest and not at its middle. Any number of positions are then asked about without walking
+again.
+
+It walks again when the position has moved half a metre or has come into another node, and when a zone has
+come or gone or an opening has become 3 dB easier or harder to get through, which `Ask` looks at too. In between, the walk says only which openings each route goes through.
+The route itself is traced through them from the exact position.
+
+A position just inside something solid, up to a metre, counts as in the nearest air. A camera or a sound
+set into a wall is heard that way.
+
+## Between zones
+
+Zones are joined at their docks, when both are attached. The dock's rectangle is tested for air on both
+sides that nothing in either zone stands between. Each connected open part is one opening, cut into
+rectangles that were open wherever they were tested, so a building across a dock is gone round and not through. A shut wall
+behind a dock lets nothing by, and a dock's directions, which are about streaming, are not asked. Detaching a
+zone takes its joins with it. Which of the two attached first makes no difference.
+
+Two zones that touch without a dock are not joined: sound passes between them through walls and along a
+clear line, and not round corners. Links are not followed yet.
+
+## In Kyusu: why can I not hear this?
+
+**Listen From Here**, among the View actions, puts a listener where the perspective view's camera is and leaves
+it there. Using it again, or going to another level or zone, takes it away. The first eight objects you select are then
+shown as sounds heard from that place:
+
+- the straight line, red through each solid, with its thickness, what it is made of and what it takes;
+- each way round in green, with what each turn takes, and what being behind something takes where that is more;
+- at the object, how much quieter all of it together is than with nothing in the way. When there is no way
+  round, it says why: one of the two is inside a wall, the search stopped, or there is none.
+
+It asks what the level's last cook published, as **Acoustics** draws it, and warns the same way when that is
+out of date. It takes every sound to be half as loud at each doubling of its distance from 1 m, and every surface to
+stop the default `SolidLoss`. It takes every doorway to be clear, whatever door stands in it. In a world it knows the open zone only. It says so for a listener or a sound
+outside that zone's bounds, but one in a zone that overlaps them is shown as if the open zone were all there is.
+
+## Limits
+
+| Limit | Value | What happens past it |
+| --- | --- | --- |
+| Metres to an opening | 150 | The walk goes no farther. What is past there is heard only through or directly. `query.Walked().Reached()` says so. |
+| Nodes walked | 1,024 | The nearest are kept, and `Reached()` says so. |
+| Ways round heard at once | 3 | The longest and dullest are left out. |
+| Places tested on a dock | 256 | A dock over about 50 square metres can be tested more than half a metre apart, and a gap smaller than that can be missed. |
+
+What it costs, timed by hand on one machine with these files at `-O2`:
+
+| What | Time |
+| --- | --- |
+| A question, nine furnished rooms | 0.015 ms |
+| Standing where it already stood | 0.01 ms |
+| Walking again, nine furnished rooms | 0.02 ms |
+| Walking again, a grid of 8,100 nodes, stopped at 1,024 | 3 ms |
+| Joining at a doorway | 0.1 ms |
+| Joining at a dock 16 m square, or at one 300 m by 40 m | 2 ms |
+
+One thread at a time may use a query; `AcousticZones` is only read by it.

@@ -1,15 +1,19 @@
 #pragma once
 
+#include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
+#include <spatial/acoustic/AcousticWay.h>
 #include <spatial/acoustic/AcousticZone.h>
 #include <spatial/acoustic/AcousticZoneFile.h>
 #include <zone/ZoneId.h>
 
 #include <cstddef>
-#include <unordered_map>
-#include <utility>
+#include <cstdint>
+#include <map>
+#include <span>
 #include <vector>
 
+struct DockEndpoint;
 class RuntimeWorld;
 struct RuntimeZoneRecord;
 
@@ -18,23 +22,62 @@ struct LoadedAcousticZone
     AcousticZone Zone;
     // What Zone.SurfaceMaterials picks from; one the game does not declare is no tag.
     std::vector<GameplayTagId> SurfaceTags;
+    AcousticWays Ways;   // through its own openings
+    AcousticWays Joins;  // into the zones it docks with that are attached too
+};
+
+// A rectangle something stands in, so that sound is quieter through it.
+struct BlockedRectangle
+{
+    ZoneId Zone;
+    ZoneId ToZone; // another where it joins two
+    std::uint32_t Rectangle = 0;
+    ApertureFrame Frame;
+    AcousticLoss Loss;
+    EntityId Blocker; // what covers most of it: one door can stand in several, where zones overlap
+    float DecibelsWalked = 0.0f; // when BlockingVersion last changed for it
 };
 
 // A resource of the World: the acoustics of every zone attached now that was cooked with some.
 class AcousticZones
 {
 public:
+    AcousticZones() = default;
+    AcousticZones(const AcousticZones&) = delete;
+    AcousticZones& operator=(const AcousticZones&) = delete;
+
     // Good until that zone is detached.
     [[nodiscard]] const LoadedAcousticZone* Find(ZoneId zone) const;
     [[nodiscard]] std::size_t Count() const { return Zones.size(); }
+    [[nodiscard]] const std::map<ZoneId, LoadedAcousticZone>& All() const { return Zones; }
+    // Another number after every change, and never one that another AcousticZones has had.
+    [[nodiscard]] std::uint64_t Version() const { return Current; }
 
-    void Put(ZoneId zone, LoadedAcousticZone loaded) { Zones.insert_or_assign(zone, std::move(loaded)); }
-    void Remove(ZoneId zone) { Zones.erase(zone); }
+    // `docks` are the zone's own; it is joined to the zones across them that are here.
+    void Put(ZoneId zone, LoadedAcousticZone loaded, std::span<const DockEndpoint> docks);
+    void Remove(ZoneId zone);
+
+    // Has what stands in the rectangle of `way`, one of the zone's own, take `loss` from sound both ways, `blocker`
+    // being the entity that covers most of it. No loss clears it.
+    void Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker);
+    [[nodiscard]] std::span<const BlockedRectangle> BlockedRectangles() const { return CurrentlyBlocked; }
+    // Another number once an opening is blocked so much more or less that the best way round may be another.
+    [[nodiscard]] std::uint64_t BlockingVersion() const { return CurrentBlocking; }
 
 private:
-    std::unordered_map<ZoneId, LoadedAcousticZone> Zones;
+    [[nodiscard]] static std::uint64_t NextVersion();
+    // Of the way out of the node through that rectangle.
+    void SetLoss(ZoneId zone, std::uint32_t node, std::uint32_t rectangle, const AcousticLoss& loss);
+
+    std::map<ZoneId, LoadedAcousticZone> Zones;
+    std::uint64_t Current = NextVersion();
+    std::uint64_t CurrentBlocking = NextVersion();
+    std::vector<BlockedRectangle> CurrentlyBlocked;
+    std::uint32_t NextRectangle = 0;
+    std::uint32_t NextOpening = kFirstJoinedOpening;
 };
 
 // Puts the zone's acoustics in the World's AcousticZones until the zone's record goes: at its
 // detach, when its import is refused, or with the world. Owner thread, while it is attaching.
-void AttachZoneAcoustics(RuntimeWorld& runtime, RuntimeZoneRecord& zone, AcousticZoneFile file);
+void AttachZoneAcoustics(RuntimeWorld& runtime, RuntimeZoneRecord& zone, AcousticZoneFile file,
+                         std::span<const DockEndpoint> docks);

@@ -465,19 +465,6 @@ do the work and delete the entry.
   trashed files went. Then the trash empties what no journal step can reach
   any more (on exit, or a Shelf verb), or hands files to the OS trash.
 
-## Cooked artifacts a move or trash leaves behind
-
-- **What:** moving or trashing an imported source drops its cooked index entry
-  and registry records (`ForgetImportedSource`), but its artifact bytes stay
-  under `.cooked/`: content-hash dedup may share them with another source, so
-  they are never deleted by hand.
-- **Where:** `engine/src/assets/cook/ImportOnDemand.cpp`
-  (`ForgetImportedSource`); `PruneOrphanedGeneratedArtifacts`
-  (`assets/cook/CookPrune.h`) is the prune that knows which bytes no entry
-  names, run only by tests today.
-- **Trigger:** a project's `.cooked/` growing visibly from moves, or the batch
-  cook gaining a prune pass; then the prune runs over every root's index.
-
 ## Moving a file an open material or data document names
 
 - **What:** a material or data document writes the references it read back as
@@ -3246,21 +3233,76 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `WorldGravity` (`engine/include/world/WorldGravity.h`), which nothing sets;
   `docs/physics/rigid-bodies.md`, "The world's gravity".
 - **Trigger:** the first level with its own strength. Author it where level settings
-  come to live, refuse one that is not finite there (`GravityOf` only asserts it), and
+  come to live, refuse one that is not finite there (`WorldGravityOf` only asserts it), and
   set the resource when the level loads. Changing it during play also needs the three
   above.
 - **Consumer:** that level; none is planned yet.
 
-## Who set an entity's gravity
+## Looking along one's own up
 
-- **What:** `SetGravityFrame` does not record who called it. The plan has it keep the kind of cause, the
-  link or entity behind it, the tick and the up before, in a World resource with an entry only for entities
-  ever set, and `entity.gravity` print it.
-- **Where:** `SetGravityFrame` (`engine/include/world/GravityFrame.h`) and `GravityQueries`;
-  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.2.
-- **Trigger:** the first caller of `SetGravityFrame` outside tests, which the plan makes `entity.gravity.set`.
-  It says what a cause must hold, and gives the argument every later caller fills in.
-- **Consumer:** `entity.gravity`, then `gravity.debug.draw` and links that carry gravity.
+- **What:** someone standing on a wall still looks, aims, faces and is drawn as the World stands. Forward goes
+  along the wall by the yaw of a look measured about world up. `AimOf`, `AimFacing` and the templates' steering
+  turn about world up; animation facts and root motion read the body's world rotation; the orbit
+  camera keeps the World's. A thrown line's hand offset and its
+  fallback direction are level in the World. Steering gives a wish by the look's yaw, and a replayed command's wish is
+  turned by the change in that yaw. Every link still turns the look and the wish about world up, so an ordinary doorway
+  crossed while on a wall turns the view as for someone on the floor, and the wish with it. A frame
+  turned only about world up is not applied yet (`IntentInWorld`), since the look the wish came from does not turn.
+- **Where:** `controller/Aim.cpp`, `AimFacingSystem.cpp`, `MovementAnimFacts.cpp`, `LinkTraversal.cpp` (`AimRotationThrough`,
+  `PoseMappingFor`, `StandingRoomFrom`), `MovementRelocation.cpp`, `engine/src/movement/IntentInWorld.cpp`,
+  `SteerAlong.cpp`, `ContactLineSystem.cpp`, and the look in `PawnStateReplay.cpp`.
+- **Trigger:** the next step of 16B, "look, aim, facing and relocation in the frame"
+  (`docs/plans/spatial-portals/08-orientation-and-gravity.md`). `IntentInWorld` then turns by the whole frame.
+- **Consumer:** links that carry gravity.
+
+## Links that carry gravity
+
+- **What:** no link changes which way is down for who goes through it. Only the console sets a frame.
+- **Where:** `WorldLink` (`zone/WorldConnectionComponents.h`), `LinkTraversal.cpp`.
+- **Trigger:** the last step of 16B, after the look follows the frame.
+- **Consumer:** the doorway from floor to wall.
+
+## Things that fall the World's way beside someone who does not
+
+- **What:** what a character on a wall shoots, drops, throws, carries or gives off falls to the World's
+  floor, a seat it leaves puts it out upright, and an orbit camera circles world up. Rigid bodies have no gravity
+  of their own.
+- **Where:** `ProjectileSystem.cpp`, `ParticleSystem.cpp`, `OrbitCameraSystem.cpp`, `carry/BodyCarrySystem.cpp`,
+  `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
+  `Vec3d::Up()`.
+- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a level lets a player
+  onto a wall.
+- **Consumer:** links that carry gravity, in a game.
+
+## Navigation on tilted ground
+
+- **What:** an agent whose up is not the World's is not refused a route. Its route lies on the World's floors
+  and its wish is written in world axes, which its frame then turns, so it walks astray.
+- **Where:** `NavAgentSystem.cpp`, `NavTraversal.cpp`, `MotionPrediction.cpp`, and `EngineZoneRules.cpp`'s landing,
+  which stands a hunter along world up.
+- **Trigger:** the first agent meant to walk a wall, or to follow a player through a link that carries gravity:
+  refuse the route by name first. A frame on an agent's prefab counts.
+- **Consumer:** Loss Function's hunters.
+
+## Room to walk, not only to fit
+
+- **What:** `CharacterHasRoomAt` says whether a capsule fits, less `ApertureTolerance::CapsuleRoom` at each end, and
+  adds none of the skin the mover needs clear above and below to walk. Rising from a crouch asks for it on top
+  (`HasRoomToRise`). Coming out of a link, out of a seat and out of the water onto a ledge do not, so under a
+  ceiling less than 4 cm higher than the character each could leave them standing and unable to walk.
+- **Where:** `movement/CharacterRoom.cpp`; `LinkTraversal.cpp`, `SwimLocomotion.cpp` and `RoomToStepOut` ask it.
+- **Trigger:** a level with a ceiling that close to a character's height at one of those places. Then
+  `CharacterRoom` answers "room to walk" itself and the crouch uses it.
+- **Consumer:** that level.
+
+## Swimming on a wall
+
+- **What:** someone whose up is not the World's floats along their own up, so in a pool they come out of its
+  side. How deep they are is judged by their own feet and head against the World's level surface. The better
+  answer is that water wins: they rise to the surface, and keep their gravity for when they climb out.
+- **Where:** `ImmersionSampling.cpp` and `SwimLocomotion.cpp`; the surface is `FluidQuery.cpp`'s, along world up.
+- **Trigger:** the first level with water that someone standing on a wall can reach.
+- **Consumer:** that level.
 
 ## A saved body's gravity where it comes back
 
@@ -3427,6 +3469,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a designer picks one, or the next change to how a content root is mounted.
 - **Consumer:** every asset field in Kyusu.
 
+## Two worlds of one name in different folders
+
+- **What:** a world is cooked to `asset://worlds/<name>.swmap`, by its file's name alone, so `north/hall.sworld` and
+  `south/hall.sworld` in one project are cooked to the same file and the later cook replaces the earlier.
+- **Where:** `CookWorld` (`editor/level_editor/src/document/WorldCook.cpp`), which takes the stem of the world's file.
+- **Impact:** the game loads whichever was cooked last. A mod's world of a name the game also uses replaces the
+  game's, which may be meant.
+- **Fix:** name a cooked world by its path in the project, as a scene is. `CookedAssetOf` already takes a name with
+  folders in it. The world a game asks for by name then changes, so P14 decides it with the mount rules.
+- **Trigger:** P14 of `docs/plans/deployment-packaging.md`, or a project with two worlds of one name.
+- **Consumer:** mods that add a world.
+
 ## Placed meshes as walls to sound
 
 - **What:** the acoustic bake reads the brushes a level collides with. A placed
@@ -3438,10 +3492,10 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Acoustics of a world's own scene
 
-- **What:** what a world places outside every zone is baked and never loaded,
-  and is no wall to the zones around it.
-- **Where:** `DocumentAcousticCook.cpp` and `AcousticZones`, which is keyed by
-  zone.
+- **What:** what a world places outside every zone has no acoustics, and is no
+  wall to the zones around it.
+- **Where:** `CollectWorldCookInput` (`WorldCook.cpp`), which leaves the step out
+  of a world scene's cook, and `AcousticZones`, which is keyed by zone.
 - **Trigger:** a world that puts walls in its own scene. Either its solids join
   each zone's halo, or `AcousticZones` holds one more.
 
@@ -3455,18 +3509,20 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level whose acoustics take long enough to be waited on in a
   Release build.
 
-## Clearing out bakes kept for reuse
+## Old copies of a world's zones
 
-- **What:** what a bake made is kept for each input it was made from and never
-  removed, so a level lit a hundred ways keeps a hundred lightmaps. A cook that
-  runs out of disk fails and says which file it could not write.
-- **Where:** `KeepCookStep` (`CookStepCache.cpp`), in `.cooked/.cook-state/`.
-  `package_bundle.sh` copies that folder into a bundle, where nothing reads it.
-- **Fix:** keep the newest few for each source and step, and leave
-  `.cook-state` out of a bundle.
-- **Trigger:** a project whose `.cooked/.cook-state` outgrows the content it
-  was made from, or the packager that replaces the script.
-- **Consumer:** the deployment plan's packager (`docs/plans/deployment-packaging.md`).
+- **What:** each cook of a world publishes a changed zone in a new file and
+  leaves the last one, so `_world-generations/` grows with every edit, and a
+  packaged game carries every copy. Opening a project clears what other cooks
+  leave behind and passes these over. So it does the files of a deleted world.
+- **Where:** `ClearAndHoldCookedFolders` (`editor/level_editor/src/document/CookedLeftovers.cpp`);
+  `UnneededArtifacts` (`assets/cook/CookPrune.h`) skips them.
+- **Fix:** read each cooked world, keep what its scenes reach and what the index
+  records for them, and delete the rest of that world's folder. A world that
+  cannot be read is skipped.
+- **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how
+  a world names its scenes.
+- **Consumer:** `scripts/package_bundle.sh`, and the packager that replaces it.
 
 ## Thresholds relative to another attribute or held by one entity
 
@@ -3503,4 +3559,81 @@ described in `docs/navigation/runtime.md`, "Agents".
   takes nothing on the other side, and a mesh on several zones' borders gets its own zone's decals only.
 - **Where:** `CollectDecals` (`document/DecalCookInput.cpp`), which sees one zone's document.
 - **Trigger:** the first level that wants one picture across a border between two zones.
+- **Consumer:** designers of worlds split into zones.
+
+## Saved-game tests that a busy machine can fail
+
+- **What:** a test's script runs at the end of a frame, and on a busy machine the
+  frame that spawns a body has ticked it once by then. `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`,
+  which expects one that has not moved, then fails. So does
+  `AQuicksaveMidJumpContinuesTheArcInAFreshRunWhoseTickDiffers`, which reads the
+  restored speed after the ticks of that frame.
+- **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.
+- **Impact:** a run in a loaded suite fails now and then; runs by themselves pass.
+- **Fix:** let a script hold the simulation from the moment a body appears, so
+  what it reads and saves is from before the first tick.
+- **Trigger:** the next change to these tests or to how `RunFps` drives a game.
+- **Consumer:** every session that runs `template_tests` beside other work.
+
+## Joining zones' acoustics off the owner thread
+
+- **What:** a zone that attaches is joined to its neighbours at once, on the
+  owner thread, which takes about 2 ms for a dock 16 m square or larger and a
+  tenth of that for a doorway.
+- **Where:** `AcousticZones::Put` (`spatial/acoustic/ZoneAcoustics.h`) and
+  `JoinAcrossDock`, which tests at most `kMaxDockSamples` places of each dock.
+- **Fix:** the zone cook knows both sides of a dock and could save the joins, or
+  the load could make them on a worker from the zones there then.
+- **Trigger:** a level whose zone attach is measured to take more than 2 ms for
+  its docks.
+- **Consumer:** zone streaming in worlds with wide open borders.
+
+## A door part way along a passage
+
+- **What:** the bake parts air where rooms meet, so a doorway through more than about
+  a metre of wall, or a corridor, has openings only at its ends. A `SoundBlocker` that
+  shuts it anywhere else stands in no opening and muffles nothing.
+- **Where:** the nodes and openings of `engine/src/assets/cook/AcousticBake.cpp`, which
+  is given the level's geometry and no entities.
+- **Fix:** have the cook part the air at each authored `SoundBlocker` that shuts a
+  passage where it is placed, and make its cooked result part of the cook's key.
+- **Trigger:** the first change after stage 15 of `docs/plans/audio.md` merges, before
+  stage 16, which measures rooms by the same nodes.
+- **Consumer:** bunkers and corridors with doors.
+
+## Walking again for a door far away
+
+- **What:** `AcousticZones::BlockingVersion` is one number for the whole world, so a door
+  that opens where a listener cannot hear it still has that listener's walk made again.
+- **Where:** `AcousticWalk::KnowsEveryOpening` (`engine/src/spatial/acoustic/AcousticWalk.cpp`).
+- **Fix:** walk again only for a rectangle within reach of the walk. There is one listener
+  today, whose walk takes about 0.02 ms in nine furnished rooms and 3 ms at the most.
+- **Trigger:** stage 19 of `docs/plans/audio.md`, where many characters keep walks and it
+  is decided how they share them.
+- **Consumer:** hearing.
+
+## Doors in Kyusu's Listen From Here
+
+- **What:** Listen From Here takes every doorway to be clear, also one with a shut
+  door that has a `SoundBlocker`.
+- **Where:** `PublishedAcoustics` (`editor/level_editor/src/project/PublishedAcoustics.h`)
+  holds the `AcousticZones` it asks. The editor has no physics bodies for what is placed,
+  and `MeasureBlockers` finds blockers through `PhysicsQueries`.
+- **Fix:** give the placed blockers bodies in a `PhysicsWorld` of the view's own, and run
+  `SoundBlockerSystem::Update` over them when one is edited.
+- **Trigger:** stage 17 of `docs/plans/audio.md`, which has this view answer for authored
+  materials and volumes too, and decides how it follows edits.
+- **Consumer:** designers who place doors.
+
+## Listening across a world's zones in Kyusu
+
+- **What:** Listen From Here asks the open zone's acoustics only. For a sound
+  outside that zone's bounds it says that it cannot say, and one in a zone that overlaps
+  them is shown without that zone's own walls.
+- **Where:** `PublishedAcoustics` (`editor/level_editor/src/project/PublishedAcoustics.h`),
+  which reads one scene. `AcousticZones::Put` joins zones when it is given their docks.
+- **Fix:** read the cooked world once, put every zone it names with the docks
+  `WorldPartitionIndex` gives, and name the open zone by its own id.
+- **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
+  world names its scenes.
 - **Consumer:** designers of worlds split into zones.

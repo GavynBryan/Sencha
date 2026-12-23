@@ -4,19 +4,23 @@
 #include "CookSourceFiles.h"
 #include "EditorDocument.h"
 #include "LinkCook.h"
+#include "NavigationCookInput.h"
+#include "PublishedCook.h"
 #include "WorldDocument.h"
 
+#include <assets/cook/CookedCache.h>
 #include <assets/cook/LinkedLightTransport.h>
-#include <core/json/JsonStringify.h>
+#include <core/assets/AssetPath.h>
+#include <core/io/FileBytes.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/CookedWorldFile.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/WorldTopologyCook.h>
 
 #include <algorithm>
-#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -52,6 +56,33 @@ bool ValidateGateBindings(const Registry& registry,
         return false;
     }
     return true;
+}
+
+// A route and a sound's way are looked for within a zone, and a world scene is in none
+// (docs/navigation/runtime.md, docs/audio/acoustic-bake.md).
+CookProfile WithoutWhatOnlyAZoneUses(CookProfile profile)
+{
+    for (const std::string_view family : { CookOutputFamilies::Navigation, CookOutputFamilies::Acoustics })
+    {
+        std::erase_if(profile.OutputPolicies, [&](const CookOutputPolicy& policy) { return policy.Family == family; });
+        profile.OutputPolicies.push_back({ std::string(family), CookOutputDisposition::Withdraw });
+    }
+    return profile;
+}
+
+void WarnOfWhatAWorldSceneCannotCarry(const EditorDocument& scene, std::string_view sceneRef, Logger& log)
+{
+    if (!scene.GetPresentation().IsEmpty())
+        log.Warn("CookWorld: world scene '{}' sets presentation settings, which a world scene does not "
+                 "carry; set them on the world instead", sceneRef);
+    if (!CollectNavLinks(scene).empty())
+        log.Warn("CookWorld: world scene '{}' has navigation links, which no route can use from there; "
+                 "put each in the zone it stands in", sceneRef);
+}
+
+std::vector<std::filesystem::path> ContentRootsOf(const WorldDocument& world, const std::filesystem::path& assetsRoot)
+{
+    return world.ContentRoots().empty() ? std::vector{ assetsRoot } : world.ContentRoots();
 }
 
 } // namespace
@@ -136,6 +167,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     data->Manifest = world.Manifest();
     data->WorldStem = fs::path(std::string(world.WorldPath())).stem().string();
 
+    const std::vector<fs::path> contentRoots = ContentRootsOf(world, assetsRoot);
     std::vector<fs::path> scenePaths;
     std::vector<std::unique_ptr<EditorDocument>> documents;
     std::vector<ProbeHaloZone> halos;
@@ -155,7 +187,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
                 + "' has no saved scene; save the world first");
 
         auto document = std::make_unique<EditorDocument>(logging);
-        if (std::string loadError; !LoadDocumentForCook(*document, scenePath, assetsRoot, assets, &loadError))
+        if (std::string loadError; !LoadDocumentForCook(*document, scenePath, contentRoots, assets, &loadError))
             return fail("CookWorld: zone '" + zone.Name
                 + "': could not load '" + scenePath.generic_string() + "': " + loadError);
         halos.push_back(CollectBakeHalo(*document, files, assets));
@@ -184,19 +216,17 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     for (const std::vector<LinkedBakeHalo>& zoneHalos : links->Halos)
         data->LinkedHaloCount += zoneHalos.size();
 
+    const std::string generations = std::string(kWorldGenerationsFolder) + "/" + data->WorldStem + "/";
     for (std::size_t zoneIndex = 0;
          zoneIndex < data->Manifest.Zones.size(); ++zoneIndex)
     {
         std::swap(halos[zoneIndex], halos.back());
         const std::span<const ProbeHaloZone> neighbors(
             halos.data(), halos.size() - 1);
-        std::error_code ec;
-        const std::string sourceRel =
-            fs::relative(scenePaths[zoneIndex], assetsRoot, ec).generic_string();
+        const std::string levelName = scenePaths[zoneIndex].stem().generic_string();
         std::string inputError;
         DocumentCookOptions documentOptions = options;
-        documentOptions.OutputNamespace = "_world-generations/"
-            + data->WorldStem + "/"
+        documentOptions.OutputNamespace = generations
             + ZoneIdToString(data->Manifest.Zones[zoneIndex].Id);
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
             *documents[zoneIndex], files, cellSize, logging, assets,
@@ -211,8 +241,8 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         data->Documents.push_back(WorldCookInput::Data::Document{
             .ZoneIndex = zoneIndex,
             .Label = data->Manifest.Zones[zoneIndex].Name,
-            .LevelName = scenePaths[zoneIndex].stem().generic_string(),
-            .SourceRel = sourceRel,
+            .LevelName = levelName,
+            .SourceRel = DocumentCookSource(*documents[zoneIndex], levelName),
             .Input = std::move(*input),
         });
     }
@@ -225,17 +255,15 @@ std::optional<WorldCookInput> CollectWorldCookInput(
             return fail("CookWorld: world scene '" + data->Manifest.WorldSceneRef
                 + "' has no saved file; save the world first");
         EditorDocument document(logging);
-        if (std::string loadError; !LoadDocumentForCook(document, scenePath, assetsRoot, assets, &loadError))
+        if (std::string loadError; !LoadDocumentForCook(document, scenePath, contentRoots, assets, &loadError))
             return fail("CookWorld: could not load world scene '"
                 + scenePath.generic_string() + "': " + loadError);
-        if (!document.GetPresentation().IsEmpty())
-            logging.GetLogger<WorldDocument>().Warn(
-                "CookWorld: world scene '{}' sets presentation settings, which a world scene does not "
-                "carry; set them on the world instead", data->Manifest.WorldSceneRef);
+        WarnOfWhatAWorldSceneCannotCarry(document, data->Manifest.WorldSceneRef, logging.GetLogger<WorldDocument>());
         std::string inputError;
         DocumentCookOptions documentOptions = options;
-        documentOptions.OutputNamespace =
-            "_world-generations/" + data->WorldStem + "/world_scene";
+        const CookProfile profile = WithoutWhatOnlyAZoneUses(SelectedCookProfile(options));
+        documentOptions.Profile = &profile;
+        documentOptions.OutputNamespace = generations + "world_scene";
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
             document, files, cellSize, logging, assets, lightmapParams,
             {}, documentOptions, &inputError);
@@ -244,7 +272,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         data->Documents.push_back(WorldCookInput::Data::Document{
             .Label = "world scene",
             .LevelName = scenePath.stem().generic_string(),
-            .SourceRel = fs::relative(scenePath, assetsRoot, ec).generic_string(),
+            .SourceRel = DocumentCookSource(document, scenePath.stem().generic_string()),
             .Input = std::move(*input),
         });
     }
@@ -305,8 +333,11 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
         }
 
         std::error_code ec;
-        const std::string sceneRef = fs::relative(
-            cookedDocument.CookedScenePath, assetsRoot, ec).generic_string();
+        const AssetRef sceneRef{
+            .Type = AssetType::Scene,
+            .Path = AssetPathOf(fs::relative(cookedDocument.CookedScenePath,
+                                             ResolveContentRoot(assetsRoot).Cooked, ec).generic_string()),
+        };
         if (document.ZoneIndex != static_cast<std::size_t>(-1))
         {
             ZoneHeader& zone = cooked.Zones[document.ZoneIndex];
@@ -320,20 +351,10 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
         }
     }
 
-    const fs::path manifestPath = assetsRoot / ".cooked/worlds"
-        / (input.Input->WorldStem + ".sworld.json");
+    const fs::path manifestPath = CookedWorldPath(assetsRoot, input.Input->WorldStem);
     CookArtifactTransaction publication(assetsRoot,
         "worlds/" + input.Input->WorldStem);
-    std::ofstream file(publication.Stage(manifestPath),
-                       std::ios::binary | std::ios::trunc);
-    if (!file.is_open())
-    {
-        result.Error = "CookWorld: cannot stage '" + manifestPath.generic_string() + "'";
-        return result;
-    }
-    file << JsonStringify(WriteWorldPartitionManifest(cooked), true);
-    file.close();
-    if (!file.good())
+    if (!WriteFileBytes(publication.Stage(manifestPath), EncodeCookedWorld(cooked)))
     {
         result.Error = "CookWorld: write failed for '" + manifestPath.generic_string() + "'";
         return result;

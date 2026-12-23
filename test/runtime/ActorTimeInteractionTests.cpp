@@ -153,7 +153,7 @@ TEST(ActorTimeInteraction, ACharacterLandsOnceAtTheSpeedItFellInItsOwnTime)
             ASSERT_EQ(landed.size(), 1u) << "scale " << scale << ", from " << height;
             EXPECT_EQ(landed[0].Cause, FootfallCause::Landing);
             const float fell = height - arena.Entities.TryGet<LocalTransform>(arena.Character)->Value.Position.Y;
-            const auto gravity = static_cast<float>(GravityOf(arena.Entities).Acceleration().Magnitude());
+            const auto gravity = static_cast<float>(WorldGravityOf(arena.Entities).Acceleration().Magnitude());
             EXPECT_NEAR(landed[0].Speed, std::sqrt(2.0f * gravity * fell), 0.5f) << "scale " << scale << ", from " << height;
         }
 }

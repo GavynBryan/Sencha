@@ -15,7 +15,6 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleTypes.h>
 #include <core/logging/Logger.h>
-#include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/WorldPartitionManifest.h>
@@ -95,23 +94,6 @@ struct CookSession::SharedState
 
 namespace
 {
-    // Every scene a world cook published, mounted as a level cook's is.
-    void MountWorldCook(const std::filesystem::path& assetsRoot, RuntimeAssets& assets,
-                        const std::filesystem::path& manifestPath)
-    {
-        const std::optional<JsonValue> json = JsonParseFile(manifestPath);
-        const std::optional<WorldPartitionManifest> manifest =
-            json ? ReadWorldPartitionManifest(*json, nullptr) : std::nullopt;
-        if (!manifest)
-            return;
-        const ContentRootPaths root = ResolveContentRoot(assetsRoot);
-        if (!manifest->CookedWorldSceneRef.empty())
-            MountCookedScene(root, assets, assetsRoot / manifest->CookedWorldSceneRef);
-        for (const ZoneHeader& zone : manifest->Zones)
-            if (!zone.CookedSceneRef.empty())
-                MountCookedScene(root, assets, assetsRoot / zone.CookedSceneRef);
-    }
-
     LightingCookParams ReadLightingParams(const ConsoleRegistry& console)
     {
         const auto read = [&console](const char* name, double fallback) {
@@ -221,7 +203,7 @@ CookSession::Work CookSession::CollectScene(const EditorDocument& document, std:
                 return result->Error;
             // What the cook wrote resolves in this editor from now on: the
             // compiled view reads the new cells, not the startup scan's.
-            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, result->CookedScenePath);
+            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, *result);
             state.RecordPublished(result->CookedScenePath.generic_string(), revisions);
             state.Last = Record{
                 .CookedScenePath = result->CookedScenePath,
@@ -254,10 +236,10 @@ CookSession::Work CookSession::CollectWorld(WorldDocument& world, const Document
         WorldCookInput value = std::move(inputBox->value());
         inputBox->reset();
         auto result = std::make_shared<WorldCookResult>(ExecuteWorldCook(std::move(value), assetsRoot, logging));
-        return [result, revisions, stem, assetsRoot, assets](SharedState& state) {
+        return [result, revisions, stem, assetsRoot, assets, &logging](SharedState& state) {
             if (!result->Success)
                 return result->Error;
-            MountWorldCook(assetsRoot, *assets, result->CookedManifestPath);
+            MountCookedWorld(assetsRoot, *assets, stem, logging);
             state.RecordPublished(stem, revisions);
             return std::string{};
         };
@@ -268,14 +250,14 @@ CookSession::Unit CookSession::SceneUnit(std::string_view assetPath, bool skipAb
 {
     const std::string relative(ContentRelativePath(assetPath));
     return { relative, [this, relative, skipAbstract](const DocumentCookOptions& options, std::string& error) -> Work {
-                const std::filesystem::path assetsRoot = Project_->AssetsRoot();
                 EditorDocument document(Logging);
-                if (!LoadDocumentForCook(document, assetsRoot / relative, assetsRoot, Assets_, &error))
+                if (!LoadDocumentForCook(document, Project_->AssetsRoot() / relative, Project_->ContentRootPaths(),
+                                         Assets_, &error))
                     return {};
                 if (skipAbstract && document.IsAbstract())
                     return {};
                 const std::string name = StandaloneCookName(document);
-                return CollectScene(document, name, StandaloneCookSource(document, name), options, error);
+                return CollectScene(document, name, DocumentCookSource(document, name), options, error);
             } };
 }
 
@@ -289,7 +271,7 @@ bool CookSession::HoldsSavedWorld(const std::filesystem::path& file) const
 std::shared_ptr<WorldDocument> CookSession::ReadWorld(const std::filesystem::path& file, std::string& error)
 {
     auto world = std::make_shared<WorldDocument>(Logging, WorldDocument::UserState::Ignored);
-    world->SetContentRoots({ Project_->AssetsRoot() });
+    world->SetContentRoots(Project_->ContentRootPaths());
     world->SetAssetEnvironment(*Assets_);
     if (world->LoadWorld(file.string()))
         return world;
@@ -415,7 +397,7 @@ bool CookSession::Start(const CookProfile& profile, bool forceRebuild, std::stri
             levelName = StandaloneCookName(focus);
         units.push_back({ levelName, [this, levelName](const DocumentCookOptions& options, std::string& error) {
                              const EditorDocument& document = World_.FocusDocument();
-                             return CollectScene(document, levelName, StandaloneCookSource(document, levelName),
+                             return CollectScene(document, levelName, DocumentCookSource(document, levelName),
                                                  options, error);
                          } });
     }
@@ -482,8 +464,8 @@ void CookSession::RecookDependents(std::span<const std::string> savedSources)
             "cook: a cook is running; dependents of the saved scenes are not recooked");
         return;
     }
-    (void)RecookComposedDependents(savedSources, Project_->AssetsRoot(), CellSize(), Logging, Assets_,
-                                   ReadLightingParams(Console));
+    (void)RecookComposedDependents(savedSources, Project_->ContentRootPaths(), Project_->AssetsRoot(), CellSize(),
+                                   Logging, Assets_, ReadLightingParams(Console));
 }
 
 void CookSession::Cancel()
@@ -561,7 +543,8 @@ const std::optional<CookSession::Publication>& CookSession::FocusPublication()
         publishedKey = std::filesystem::path(std::string(World_.WorldPath())).stem().string();
         found.Scene = WorldCookScenePath(assetsRoot, publishedKey,
                                          World_.IsWorldSceneFocused() ? std::nullopt
-                                                                      : std::optional<ZoneId>(World_.FocusZone()));
+                                                                      : std::optional<ZoneId>(World_.FocusZone()),
+                                         Logging);
     }
     else
     {

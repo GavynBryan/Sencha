@@ -86,6 +86,7 @@
 #include <core/logging/LogHistory.h>
 #include <debug/DebugService.h>
 #include <debug/DebugUiScale.h>
+#include <debug/GravityFrameLines.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <jobs/JobSystem.h>
 #include <prediction/PawnStateReplay.h>
@@ -95,6 +96,7 @@
 #include <runtime/spawn/SceneSpawnService.h>
 #include <seat/SeatRegistration.h>
 #include <seat/SeatSystem.h>
+#include <spatial/acoustic/SoundBlockerSystem.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -1549,6 +1551,7 @@ int Engine::Run(Game& game)
     // Before the game's hook, so a consumer orders itself after it.
     EngineSystems.Register<ResolvedLinksSystem>(*RuntimeWorldState, &ConsoleState->Registry(),
                                                 &LoggingState.GetLogger<ResolvedLinksSystem>());
+    EngineSystems.Register<GravityFrameLinesSystem>(ConsoleState->Registry());
 
     if (PresentsAWindow(Configuration))
         EngineSystems.Register<PresentationSettingsSystem>(*LevelState, *RuntimeWorldState, ContentState->Assets(),
@@ -1584,7 +1587,7 @@ int Engine::Run(Game& game)
     VocabularyBindings->BindSavedGames(*SavedGameState, *VerbDispatcherState);
     VocabularyBindings->BindPerception(*QueryDispatcherState);
     VocabularyBindings->BindNavigation(*QueryDispatcherState);
-    VocabularyBindings->BindGravity(*QueryDispatcherState);
+    VocabularyBindings->BindGravity(*VerbDispatcherState, *QueryDispatcherState);
     VocabularyBindings->BindCounters(*VerbDispatcherState, *QueryDispatcherState,
                                      LoggingState.GetLogger<CounterOperations>(), EventDispatcherState.get());
 
@@ -1685,6 +1688,7 @@ int Engine::Run(Game& game)
                 EngineSystems.After<AttributeResolveSystem, ContactLineSystem>();
             EngineSystems.After<EffectReactionSystem, ContactLineSystem>();
             VocabularyBindings->BindContactLines(lines, *VerbDispatcherState, *QueryDispatcherState);
+            EngineSystems.Register<SoundBlockerSystem>(physics->GetSimulation());
         }
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.

@@ -65,7 +65,7 @@ FluidSurface FluidSurfaceOf(const EditorScene& scene, EntityId volume, const Bru
     if (components.TryGetIfRegistered<StaticMeshComponent>(volume) != nullptr)
         return { .Refusal = "its entity already has a Static Mesh, where the surface would go" };
 
-    FluidSurface surface{ .ToWorld = *world, .Up = GravityOf(components).Up };
+    FluidSurface surface{ .ToWorld = *world, .Up = WorldGravityOf(components).Up };
     surface.Faces = LevelTopOf(*evaluated, *world, surface.Up, levelDefault);
     if (surface.Faces.empty())
         return { .Refusal = "its top is not level, and the surface of a fluid always is" };

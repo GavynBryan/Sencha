@@ -2,7 +2,7 @@
 // kinds blocked and then open, so a verified answer is never confused with one
 // that rests on an assumption.
 
-#include "NavigationSettingsFixture.h"
+#include "../support/NavigationSettingsFixture.h"
 
 #include "commands/CommandStack.h"
 #include "document/DocumentSerialization.h"

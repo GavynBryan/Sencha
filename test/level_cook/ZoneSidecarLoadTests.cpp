@@ -1,3 +1,5 @@
+#include "ScriptedGame.h"
+
 #include "document/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
@@ -5,32 +7,22 @@
 #include "document/WorldDocument.h"
 
 #include "../support/CapturedLog.h"
+#include "../support/NavigationSettingsFixture.h"
 
-#include <app/Application.h>
 #include <app/Engine.h>
-#include <app/EngineSchedule.h>
-#include <app/GameContexts.h>
 #include <app/LoadedLevel.h>
 #include <core/assets/AssetRef.h>
 #include <core/logging/LoggingProvider.h>
-#include <ecs/Query.h>
-#include <ecs/World.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <navigation/ZoneNavigation.h>
-#include <physics/PhysicsRegistration.h>
-#include <physics/PhysicsStepSystem.h>
-#include <physics/components/Collider.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
 #include <world/RuntimeWorld.h>
-
-#include <SDL3/SDL.h>
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <functional>
 #include <optional>
 #include <semaphore>
 #include <string>
@@ -40,14 +32,6 @@
 namespace
 {
 namespace fs = std::filesystem;
-
-constexpr std::string_view kNavigationSettings = R"({
-    "type": "navigation.settings", "version": 1,
-    "data": {
-        "profiles": [ { "tag": "navigation.profile.humanoid", "radius": 0.3,
-                        "height": 1.8, "max_slope_degrees": 45, "max_climb": 0.35,
-                        "cell_size": 0.2, "cell_height": 0.1, "tile_cells": 40 } ],
-        "areas": [] } })";
 
 // Keeps the cooked files out of reach except while the owner thread waits in RunQueuedWork, so a read on the
 // owner thread fails. Holds the one task thread between turns.
@@ -98,110 +82,6 @@ private:
     std::binary_semaphore Continue{ 0 };
 };
 
-// What a level's collision has put in the world and the shape cache.
-struct CollisionCount
-{
-    std::size_t Colliders = 0;
-    std::size_t Shapes = 0;
-
-    bool operator==(const CollisionCount&) const = default;
-};
-
-// A headless game whose frames run a test's script until it returns Done, and which then unloads its level.
-class ScriptedGame final : public Game
-{
-public:
-    enum class Step
-    {
-        Again,
-        Done,
-    };
-    using Script = std::function<Step(ScriptedGame&)>;
-    using Start = std::function<void(LoadedLevel&)>;
-    using Game::GetEngine;
-
-    ScriptedGame(fs::path root, Script script, Start start)
-        : Root(std::move(root))
-        , Frame(std::move(script))
-        , AtStart(std::move(start))
-    {
-    }
-
-    void OnConfigure(GameConfigureContext& ctx) override
-    {
-        ctx.Config.Window.GraphicsApi = WindowGraphicsApi::None;
-        ctx.Config.Debug.ConsoleLogging = false;
-        ctx.Config.Runtime.TargetFps = 1000.0;
-        ctx.Config.Runtime.ContentRoots = { Root.generic_string() };
-    }
-
-    // Before the game's systems are registered, so before the engine connects collision.
-    void OnStart(GameStartupContext&) override
-    {
-        if (AtStart)
-            AtStart(Level());
-    }
-
-    void OnRegisterComponents(ComponentRegistrar& registrar) override { RegisterPhysicsComponents(registrar); }
-
-    void OnRegisterSystems(SystemRegisterContext& ctx) override
-    {
-        RegisterPhysics(ctx.Schedule);
-        Physics = ctx.Schedule.Get<PhysicsStepSystem>();
-        ctx.Schedule.Register<FrameHook>().Host = this;
-    }
-
-    void OnShutdown(GameShutdownContext&) override
-    {
-        Level().Unload();
-        LeftByUnload = CountCollision();
-        AcousticsLeftByUnload = Acoustics() != nullptr ? Acoustics()->Count() : 0;
-    }
-
-    LoadedLevel& Level() { return GetEngine().Level(); }
-
-    [[nodiscard]] int FramesRun() const { return Frames; }
-
-    // Null when no level this game loaded had any.
-    const AcousticZones* Acoustics() { return GetEngine().World().Entities().TryGetResource<AcousticZones>(); }
-
-    CollisionCount CountCollision()
-    {
-        CollisionCount count{ .Colliders = 0, .Shapes = Physics->GetShapeCache().Count() };
-        Query<Read<Collider>> colliders(GetEngine().World().Entities());
-        colliders.ForEachChunk([&](auto& chunk) { count.Colliders += chunk.Count(); });
-        return count;
-    }
-
-    const fs::path Root;
-    CollisionCount LeftByUnload;
-    std::size_t AcousticsLeftByUnload = 0;
-
-private:
-    struct FrameHook
-    {
-        ScriptedGame* Host = nullptr;
-        void FrameUpdate(FrameUpdateContext&) { Host->RunFrame(); }
-    };
-
-    void RunFrame()
-    {
-        constexpr int kFrameLimit = 2000;
-        const bool stuck = ++Frames > kFrameLimit;
-        EXPECT_FALSE(stuck) << "the script never finished";
-        if (stuck || Frame(*this) == Step::Done)
-        {
-            Frame = nullptr;
-            GetEngine().RequestExit();
-        }
-    }
-
-    Script Frame;
-    Start AtStart;
-    PhysicsStepSystem* Physics = nullptr;
-    int Frames = 0;
-};
-
 class ZoneSidecarLoadTest : public ::testing::Test
 {
 protected:
@@ -209,13 +89,12 @@ protected:
 
     void SetUp() override
     {
-        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
         Root = fs::temp_directory_path()
             / ("sencha_sidecar_load_" + std::string(testing::UnitTest::GetInstance()->current_test_info()->name()) + "_"
                + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
         fs::remove_all(Root);
         WriteText("materials/dev/gray.smat", "{}");
-        WriteText("data/navigation.sdata", kNavigationSettings);
+        WriteTestNavigationSettings(Root);
     }
 
     void TearDown() override
@@ -290,11 +169,8 @@ protected:
     // The collision still there once the level has been unloaded.
     CollisionCount Run(ScriptedGame::Script script, ScriptedGame::Start start = {})
     {
-        ScriptedGame game(Root, std::move(script), std::move(start));
-        Application app(0, nullptr);
-        EXPECT_EQ(app.Run(game), 0);
-        EXPECT_EQ(game.AcousticsLeftByUnload, 0u);
-        return game.LeftByUnload;
+        return ScriptedGame::Run([&](EngineRuntimeConfig& config) { config.ContentRoots = { Root.generic_string() }; },
+                                 std::move(script), std::move(start));
     }
 
     fs::path Root;
@@ -386,7 +262,7 @@ TEST_F(ZoneSidecarLoadTest, AWorldScenesCollisionWaitsForPhysics)
             EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
             return ScriptedGame::Step::Done;
         },
-        [](LoadedLevel& level) { EXPECT_TRUE(level.LoadWorld("test", std::nullopt).Succeeded()); });
+        [](ScriptedGame& game) { EXPECT_TRUE(game.Level().LoadWorld("test", std::nullopt).Succeeded()); });
     EXPECT_EQ(left, CollisionCount{});
 }
 
@@ -412,4 +288,22 @@ TEST_F(ZoneSidecarLoadTest, EveryFailedLoadIsLogged)
         return ScriptedGame::Step::Again;
     });
     EXPECT_EQ(logged, 2u);
+}
+
+TEST_F(ZoneSidecarLoadTest, AWorldCountsAsCookedOnlyAsAnAsset)
+{
+    WriteText("worlds/hall.sworld", "{}");
+    WriteText(".cooked/worlds/hall.sworld.json", "{}");
+    ASSERT_NO_FATAL_FAILURE(CookWorldWithAZoneFloor());
+
+    (void)Run([&](ScriptedGame& game) {
+        LoadedLevel& level = game.Level();
+        EXPECT_TRUE(level.IsCooked({ .Kind = LevelKind::World, .Name = "test" }));
+        EXPECT_FALSE(level.IsCooked({ .Kind = LevelKind::Scene, .Name = "test" }));
+        EXPECT_FALSE(level.IsCooked({ .Kind = LevelKind::World, .Name = "hall" }));
+        const ConsoleResult refused = level.LoadWorld("hall", std::nullopt);
+        EXPECT_FALSE(refused.Succeeded());
+        EXPECT_NE(refused.Output.at(0).Text.find("cook the world first"), std::string::npos) << refused.Output.at(0).Text;
+        return ScriptedGame::Step::Done;
+    });
 }

@@ -289,7 +289,7 @@ Measured: a layer of placed decals that fills the view costs 0.09 ms of GPU time
 
 **Built in two parts, D6a and D6b.** Showing decals and placing them do not need each other, and each is a review of its own.
 
-#### D6a. Live decals in the viewports (built)
+#### D6a. Live decals in the viewports (merged)
 
 The live view, the one order over both queues, the log of lost decals, the warning, and the one walk. Tests: a decal
 follows whatever becomes of its surface; only those that changed are clipped again; live and cooked triangles agree.

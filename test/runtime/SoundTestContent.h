@@ -15,17 +15,20 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <jobs/AsyncTaskQueue.h>
+#include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
 
 #include <SDL3/SDL_hints.h>
 
+#include <chrono>
 #include <cstdint>
 #include <format>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 
 // Sounds compiled from their authored `data` and resident in real caches, with a player for them.
@@ -129,4 +132,49 @@ private:
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
         return config;
     }
+};
+
+// The same, and a world for its sounds to have places in and be listened to from.
+struct SoundWorld : SoundTestContent
+{
+    explicit SoundWorld(const EngineAudioConfig& config = Bus("Sfx", 8))
+        : SoundTestContent(config)
+    {
+        Entities.RegisterComponent<WorldTransform>();
+    }
+
+    EntityId Stand(Vec3d at)
+    {
+        const EntityId entity = Entities.CreateEntity();
+        Entities.AddComponent(entity, WorldTransform{ .Value = At(at) });
+        return entity;
+    }
+
+    static Transform3f At(Vec3d position)
+    {
+        Transform3f pose = Transform3f::Identity();
+        pose.Position = position;
+        return pose;
+    }
+
+    void Frame(Vec3d listener = Vec3d::Zero(), double seconds = 1.0 / 60.0)
+    {
+        const Transform3f pose = At(listener);
+        Sounds.Update(Entities, &pose, 0.0, seconds);
+        Audio.Tick();
+    }
+
+    // False when it is still playing after ten seconds.
+    bool WaitUntilOver(VoiceId voice)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (Sounds.IsPlaying(voice) && std::chrono::steady_clock::now() < deadline)
+        {
+            Frame();
+            std::this_thread::yield();
+        }
+        return !Sounds.IsPlaying(voice);
+    }
+
+    World Entities;
 };

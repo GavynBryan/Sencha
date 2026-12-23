@@ -49,7 +49,7 @@ namespace
 
     // In double, whose squares of any finite float neither vanish nor overflow, and with its terms paired so
     // that a frame stood on a world axis answers exactly that axis.
-    Vec3d UpOf(const Quatf& q)
+    Vec3d RotatedUp(const Quatf& q)
     {
         const double x = q.X, y = q.Y, z = q.Z, w = q.W;
         const double lengthSquared = (x * x + y * y) + (z * z + w * w);
@@ -80,9 +80,9 @@ namespace
         {
             const Quatf toAxis = axis.FromUp.Conjugate();
             const Quatf aboutAxis = toAxis * unit;
-            if (1.0f - UpOf(aboutAxis).Y > kFrameTiltSnapCosine)
+            if (1.0f - RotatedUp(aboutAxis).Y > kFrameTiltSnapCosine)
                 continue;
-            const Quatf stood = UpOf(unit) == axis.Direction ? unit : axis.FromUp * TurnAlone(aboutAxis);
+            const Quatf stood = RotatedUp(unit) == axis.Direction ? unit : axis.FromUp * TurnAlone(aboutAxis);
             const std::optional<Quatf> eighth = NearEighthTurn(toAxis * stood);
             return eighth ? axis.FromUp * *eighth : stood;
         }
@@ -122,26 +122,45 @@ bool FallsAsTheWorldDoes(const World& world, EntityId entity)
     return frame == nullptr || FallsAsTheWorldDoes(*frame);
 }
 
-Gravity GravityIn(const Gravity& theWorlds, const GravityFrame& frame)
+Quatf UnitRotationOf(const GravityFrame& frame)
 {
-    if (FallsAsTheWorldDoes(frame))
-        return theWorlds;
-    return Gravity{ .Up = UpOf(frame.Rotation), .Strength = theWorlds.Strength };
+    const Quatf& q = frame.Rotation;
+    if (std::abs(q.LengthSquared() - 1.0f) <= kUnitLengthRounding)
+        return q;
+    const double x = q.X, y = q.Y, z = q.Z, w = q.W;
+    const double length = std::sqrt(x * x + y * y + z * z + w * w);
+    if (!(length > 0.0))
+        return Quatf::Identity();
+    return Quatf{ static_cast<float>(x / length), static_cast<float>(y / length), static_cast<float>(z / length),
+                  static_cast<float>(w / length) };
+}
+
+Vec3d UpOf(const GravityFrame& frame)
+{
+    return FallsAsTheWorldDoes(frame) ? Vec3d::Up() : RotatedUp(frame.Rotation);
+}
+
+Gravity GravityIn(const Gravity& worldGravity, const GravityFrame& frame)
+{
+    return FallsAsTheWorldDoes(frame) ? worldGravity : Gravity{ .Up = UpOf(frame), .Strength = worldGravity.Strength };
 }
 
 Gravity GravityOf(const World& world, EntityId entity)
 {
     const GravityFrame* frame = world.TryGetIfRegistered<GravityFrame>(entity);
-    return frame != nullptr ? GravityIn(GravityOf(world), *frame) : GravityOf(world);
+    return frame != nullptr ? GravityIn(WorldGravityOf(world), *frame) : WorldGravityOf(world);
 }
 
-bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation)
+bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const GravityFrameCause& cause)
 {
     const std::optional<Quatf> canonical = CanonicalGravityFrame(rotation);
     const GravityFrame* held = std::as_const(world).TryGetIfRegistered<GravityFrame>(entity);
     if (!canonical || held == nullptr)
         return false;
-    if (const GravityFrame made{ *canonical }; !SameFrameBytes(*held, made))
-        *world.TryGet<GravityFrame>(entity) = made;
+    const GravityFrame made{ *canonical };
+    if (SameFrameBytes(*held, made))
+        return true;
+    RecordGravityFrameChange(world, entity, cause, UpOf(*held));
+    *world.TryGet<GravityFrame>(entity) = made;
     return true;
 }

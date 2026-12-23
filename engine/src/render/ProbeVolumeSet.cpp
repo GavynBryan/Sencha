@@ -6,6 +6,15 @@
 
 #include <algorithm>
 
+namespace
+{
+bool HasEveryProbe(const ProbeVolumeRecord& volume)
+{
+    const std::size_t count = volume.Grid.PointCount();
+    return count != 0 && volume.ShHalf.size() == count * kProbeShCoefficients * kProbeShChannels;
+}
+} // namespace
+
 void ProbeVolumeSet::Setup(GpuImages images,
                            std::shared_ptr<LightBindings> bindings,
                            LoggingProvider* logging)
@@ -15,102 +24,79 @@ void ProbeVolumeSet::Setup(GpuImages images,
     Logging = logging;
 }
 
-std::size_t ProbeVolumeSet::AddVolumes(StoragePartitionId partition,
-                                       const ProbeVolumeFile& file)
+void ProbeVolumeSet::AddVolumes(StoragePartitionId partition, const ProbeVolumeFile& file)
 {
     if (!Images.IsValid() || Bindings == nullptr)
-        return 0;
+        return;
     ReleasePartition(partition);
 
-    PartitionRecord record;
+    PartitionRecord& record = Partitions.emplace_back();
     record.Partition = partition;
     for (const ProbeVolumeRecord& volume : file.Volumes)
     {
-        const std::uint32_t count = volume.Grid.PointCount();
-        const std::size_t planeHalves =
-            static_cast<std::size_t>(count) * kProbeShCoefficients;
-        if (count == 0
-            || volume.ShHalf.size() != planeHalves * kProbeShChannels)
+        if (!HasEveryProbe(volume))
         {
             if (Logging != nullptr)
                 Logging->GetLogger<ProbeVolumeSet>().Warn(
-                    "probe volume {}: malformed SH payload, skipped",
-                    volume.StableIndex);
+                    "probe volume {}: malformed SH payload, skipped", volume.StableIndex);
             continue;
         }
 
-        const std::uint32_t slot = Slots.Acquire();
-        if (slot == ProbeVolumeSlotTable::kInvalidSlot)
+        if (const std::uint32_t slot = Slots.Acquire(); slot != ProbeVolumeSlotTable::kInvalidSlot)
         {
-            // Retiring slots are counted so churn reads differently from a
-            // full set: a zone reload releases and re-acquires in one call, so
-            // it transiently needs both copies' slots and can be denied for
-            // the frames its predecessor takes to retire.
-            if (Logging != nullptr)
-                Logging->GetLogger<ProbeVolumeSet>().Warn(
-                    "probe volume {}: no free slot of {} ({} retiring), volume "
-                    "denied (hemispheric fallback)",
-                    volume.StableIndex, kMaxActiveProbeVolumes,
-                    Slots.CountIn(ProbeVolumeSlotTable::State::Retiring));
-            continue;
+            if (std::optional<ResidentVolume> resident = Upload(volume, slot))
+                record.Volumes.push_back(*resident);
         }
-
-        ResidentVolume resident;
-        resident.Slot = slot;
-        bool uploaded = true;
-        for (std::uint32_t channel = 0; channel < kProbeVolumeChannelCount;
-             ++channel)
-        {
-            resident.Channels[channel] = Images.Create(ImageDesc{
-                .Format = GpuFormat::Rgba16Float,
-                .Extent = { volume.Grid.DimsX, volume.Grid.DimsY },
-                .Depth = volume.Grid.DimsZ,
-                .ViewKind = GpuImageViewKind::Volume,
-                .DebugName = "Probe volume SH channel",
-            });
-            if (!resident.Channels[channel].IsValid()
-                || !Images.Upload(
-                    resident.Channels[channel],
-                    volume.ShHalf.data() + channel * planeHalves,
-                    planeHalves * sizeof(std::uint16_t)))
-            {
-                uploaded = false;
-                break;
-            }
-        }
-        if (!uploaded)
-        {
-            for (const ImageHandle& channel : resident.Channels)
-                if (channel.IsValid())
-                    Images.Destroy(channel);
-            // The slot was taken before the upload was attempted, and nothing
-            // has been bound to it, so hand it straight back rather than
-            // stranding it for the lifetime of the set.
-            Slots.Release(slot);
-            if (Logging != nullptr)
-                Logging->GetLogger<ProbeVolumeSet>().Warn(
-                    "probe volume {}: GPU upload failed, volume dropped",
-                    volume.StableIndex);
-            continue;
-        }
-
-        Bindings->SetProbeVolume(slot, resident.Channels[0],
-                                 resident.Channels[1], resident.Channels[2]);
-        resident.Header = MakeGpuProbeVolume(volume.Grid, volume.Priority,
-                                             volume.StableIndex, slot);
-        record.Volumes.push_back(resident);
+        else
+            record.Waiting.push_back(volume);
     }
 
-    const std::size_t added = record.Volumes.size();
-    if (added > 0)
+    if (Logging == nullptr)
+        return;
+    if (!record.Volumes.empty())
+        Logging->GetLogger<ProbeVolumeSet>().Info("probe volumes resident: {} added ({} total)",
+                                                  record.Volumes.size(), ResidentVolumeCount());
+    // Those the retiring slots will serve are only a few frames late.
+    if (const std::size_t waiting = WaitingVolumeCount(); !record.Waiting.empty() && waiting > Retiring.size())
+        Logging->GetLogger<ProbeVolumeSet>().Warn(
+            "{} probe volumes wait for one of {} slots ({} retiring): hemispheric fallback until then", waiting,
+            kMaxActiveProbeVolumes, Retiring.size());
+}
+
+// The slot goes back when the upload fails: nothing was bound to it.
+std::optional<ProbeVolumeSet::ResidentVolume> ProbeVolumeSet::Upload(const ProbeVolumeRecord& volume,
+                                                                     std::uint32_t slot)
+{
+    const std::size_t planeHalves = static_cast<std::size_t>(volume.Grid.PointCount()) * kProbeShCoefficients;
+    ResidentVolume resident;
+    resident.Slot = slot;
+    for (std::uint32_t channel = 0; channel < kProbeVolumeChannelCount; ++channel)
     {
+        resident.Channels[channel] = Images.Create(ImageDesc{
+            .Format = GpuFormat::Rgba16Float,
+            .Extent = { volume.Grid.DimsX, volume.Grid.DimsY },
+            .Depth = volume.Grid.DimsZ,
+            .ViewKind = GpuImageViewKind::Volume,
+            .DebugName = "Probe volume SH channel",
+        });
+        if (resident.Channels[channel].IsValid()
+            && Images.Upload(resident.Channels[channel], volume.ShHalf.data() + channel * planeHalves,
+                             planeHalves * sizeof(std::uint16_t)))
+            continue;
+
+        for (const ImageHandle& created : resident.Channels)
+            if (created.IsValid())
+                Images.Destroy(created);
+        Slots.Release(slot);
         if (Logging != nullptr)
-            Logging->GetLogger<ProbeVolumeSet>().Info(
-                "probe volumes resident: {} added ({} total)", added,
-                ResidentVolumeCount() + added);
-        Partitions.push_back(std::move(record));
+            Logging->GetLogger<ProbeVolumeSet>().Warn(
+                "probe volume {}: GPU upload failed, volume dropped", volume.StableIndex);
+        return std::nullopt;
     }
-    return added;
+
+    Bindings->SetProbeVolume(slot, resident.Channels[0], resident.Channels[1], resident.Channels[2]);
+    resident.Header = MakeGpuProbeVolume(volume.Grid, volume.Priority, volume.StableIndex, slot);
+    return resident;
 }
 
 void ProbeVolumeSet::ReleasePartition(StoragePartitionId partition)
@@ -151,6 +137,12 @@ void ProbeVolumeSet::ReleaseVolumes(std::vector<ResidentVolume>& volumes)
 void ProbeVolumeSet::BeginFrame(GpuFrameRetirement retirement)
 {
     Retirement = retirement;
+    if (ReclaimRetired() > 0)
+        PlaceWaiting();
+}
+
+std::size_t ProbeVolumeSet::ReclaimRetired()
+{
     std::size_t reclaimed = 0;
     while (!Retiring.empty() && Retirement.IsRetired(Retiring.front().Stamp))
     {
@@ -168,13 +160,30 @@ void ProbeVolumeSet::BeginFrame(GpuFrameRetirement retirement)
         Retiring.erase(Retiring.begin());
         ++reclaimed;
     }
-    // Symmetric with the residency line in AddVolumes, and the only way a live
-    // run can tell a working gate from a stalled one: slots that never come
+    // The only way a live run can tell a working gate from a stalled one: slots that never come
     // back deny every zone that streams in behind them.
     if (reclaimed > 0 && Logging != nullptr)
         Logging->GetLogger<ProbeVolumeSet>().Info(
             "probe volume slots reclaimed: {} ({} still retiring)", reclaimed,
             Retiring.size());
+    return reclaimed;
+}
+
+void ProbeVolumeSet::PlaceWaiting()
+{
+    for (PartitionRecord& record : Partitions)
+    {
+        auto next = record.Waiting.begin();
+        for (; next != record.Waiting.end(); ++next)
+        {
+            const std::uint32_t slot = Slots.Acquire();
+            if (slot == ProbeVolumeSlotTable::kInvalidSlot)
+                break;
+            if (std::optional<ResidentVolume> resident = Upload(*next, slot))
+                record.Volumes.push_back(*resident);
+        }
+        record.Waiting.erase(record.Waiting.begin(), next);
+    }
 }
 
 void ProbeVolumeSet::AppendActive(const StoragePartitionSet& partitions,
@@ -197,11 +206,17 @@ std::size_t ProbeVolumeSet::ResidentVolumeCount() const
     return count;
 }
 
+std::size_t ProbeVolumeSet::WaitingVolumeCount() const
+{
+    std::size_t count = 0;
+    for (const PartitionRecord& record : Partitions)
+        count += record.Waiting.size();
+    return count;
+}
+
 void AttachZoneProbes(ProbeVolumeSet& set, RuntimeZoneRecord& zone,
                       const ProbeVolumeFile& file)
 {
-    if (file.Volumes.empty())
-        return;
-    if (set.AddVolumes(zone.Partition, file) > 0)
-        zone.Resources.Add<ZoneProbeResidency>(&set, zone.Partition);
+    set.AddVolumes(zone.Partition, file);
+    zone.Resources.Add<PartitionProbeResidency>(set, zone.Partition);
 }

@@ -7,6 +7,7 @@
 #include <core/json/JsonStringify.h>
 #include <core/json/JsonValue.h>
 
+#include <algorithm>
 #include <charconv>
 #include <filesystem>
 #include <format>
@@ -123,6 +124,12 @@ std::vector<const CookedSourceEntry*> CookedCacheIndex::OfSource(std::string_vie
     return entries;
 }
 
+bool IsInWorldGeneration(std::string_view fileOrTarget)
+{
+    const std::filesystem::path path(fileOrTarget);
+    return std::ranges::find(path, std::filesystem::path(kWorldGenerationsFolder)) != path.end();
+}
+
 AssetId CookedArtifactId(std::string_view sourcePath, AssetId source, std::string_view artifactPath)
 {
     const auto stem = [](std::string_view path) {
@@ -158,6 +165,11 @@ void CookedCacheIndex::Put(CookedSourceEntry entry)
 void CookedCacheIndex::Erase(std::string_view sourceRelPath)
 {
     std::erase_if(ByKey, [&](const auto& entry) { return entry.first.Source == sourceRelPath; });
+}
+
+void CookedCacheIndex::Erase(const CookedEntryKey& key)
+{
+    ByKey.erase(key);
 }
 
 JsonValue CookedCacheIndex::ToJson() const

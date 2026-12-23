@@ -1,5 +1,7 @@
 #pragma once
 
+#include <debug/DebugLineDrawing.h>
+
 class ConsoleRegistry;
 class Logger;
 class RuntimeWorld;
@@ -19,7 +21,6 @@ private:
     void Draw();
 
     RuntimeWorld& Runtime;
-    ConsoleRegistry* Console = nullptr;
     Logger* Log = nullptr;
-    bool Drawing = false;
+    DebugLineDrawing Lines;
 };

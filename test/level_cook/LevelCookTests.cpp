@@ -6,6 +6,9 @@
 
 #include <assets/cook/CookPrune.h>
 #include <assets/cook/CookedCache.h>
+#include <assets/runtime/ContentMount.h>
+#include <assets/runtime/RuntimeAssets.h>
+#include <core/assets/AssetPath.h>
 #include <core/assets/AssetManifest.h>
 #include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
@@ -310,6 +313,35 @@ TEST_F(LevelCookTest, RecookKeepsStableIds)
               first.end());
 }
 
+TEST_F(LevelCookTest, ACellALevelNoLongerHasTakesItsMeshWithIt)
+{
+    const fs::path level = AuthorTwoBrushLevel();
+    RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
+    MountContentRoot(ResolveContentRoot(Root), assets);
+    const DocumentCookResult before = CookDocument(level, Root, 16.0, &Logging, &assets);
+    ASSERT_TRUE(before.Success) << before.Error;
+    ASSERT_EQ(before.GeneratedMeshPaths.size(), 2u);
+    WriteFile(".cooked/levels/test/mine.smesh.bak", "kept by hand");
+
+    {
+        EditorDocument doc(Logging);
+        doc.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/dev/gray.smat" });
+        doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+        ASSERT_TRUE(doc.SaveAs(level.generic_string()));
+    }
+    const DocumentCookResult after = CookDocument(level, Root, 16.0, &Logging, &assets);
+    ASSERT_TRUE(after.Success) << after.Error;
+    ASSERT_EQ(after.GeneratedMeshPaths.size(), 1u);
+
+    for (const std::string& mesh : before.GeneratedMeshPaths)
+    {
+        const bool lives = mesh == after.GeneratedMeshPaths.front();
+        EXPECT_EQ(fs::exists(Root / ".cooked" / ContentRelativePath(mesh)), lives) << mesh;
+        EXPECT_EQ(assets.Registry.FindByPath(mesh) != nullptr, lives) << mesh;
+    }
+    EXPECT_TRUE(fs::exists(Root / ".cooked/levels/test/mine.smesh.bak"));
+}
+
 TEST_F(LevelCookTest, PruneRemovesArtifactsWhenLevelDeleted)
 {
     const fs::path levelPath = AuthorTwoBrushLevel();
@@ -320,8 +352,9 @@ TEST_F(LevelCookTest, PruneRemovesArtifactsWhenLevelDeleted)
 
     CookedCacheIndex index;
     ASSERT_TRUE(CookedCacheIndex::LoadFromFile((Root / ".cooked/index.json").generic_string(), index));
-    const std::size_t pruned = PruneOrphanedGeneratedArtifacts(index, Root);
-    EXPECT_EQ(pruned, 1u);
+    const std::vector<CookedSourceEntry> dropped = DropGoneSources(index, { &Root, 1 });
+    EXPECT_EQ(dropped.size(), 1u);
+    DeleteDroppedArtifacts(dropped, index, Root);
     EXPECT_TRUE(index.OfSource("levels/test.sscene").empty());
     EXPECT_FALSE(fs::exists(Root / ".cooked/levels/test.smap"));
 

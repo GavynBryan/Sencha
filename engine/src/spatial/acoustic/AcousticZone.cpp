@@ -2,6 +2,30 @@
 
 #include <limits>
 
+namespace
+{
+template <typename Accept>
+AcousticAirPoint NearestAirThat(const AcousticZone& zone, const Vec3d& position, float within, const Accept& accept)
+{
+    AcousticAirPoint found;
+    float nearest = within * within;
+    VisitAirNear(zone, position, [&](const AcousticAirPoint& point)
+    {
+        const float distance = Vec3d::SqrDistance(position, point.Position);
+        if (distance >= nearest || !accept(point))
+            return;
+        nearest = distance;
+        found = point;
+    });
+    return found;
+}
+} // namespace
+
+AcousticAirPoint FindNearestAir(const AcousticZone& zone, const Vec3d& position)
+{
+    return NearestAirThat(zone, position, 1.0f, [](const AcousticAirPoint&) { return true; });
+}
+
 std::uint32_t FindAcousticNode(const AcousticZone& zone, const Vec3d& position)
 {
     const AcousticCell cell = zone.Cells.Find(position).Cell;
@@ -10,15 +34,7 @@ std::uint32_t FindAcousticNode(const AcousticZone& zone, const Vec3d& position)
     if (cell.Kind() == AcousticCellKind::Closed)
         return kNoAcousticNode;
 
-    std::uint32_t node = kNoAcousticNode;
-    float nearest = std::numeric_limits<float>::max();
-    VisitAirNear(zone, position, [&](const AcousticAirPoint& point)
-    {
-        const float distance = Vec3d::SqrDistance(position, point.Position);
-        if (distance >= nearest || zone.Surfaces.AirSegmentOccluded(position, point.Position))
-            return;
-        nearest = distance;
-        node = point.Node;
-    });
-    return node;
+    return NearestAirThat(zone, position, std::numeric_limits<float>::infinity(), [&](const AcousticAirPoint& point)
+                          { return !zone.Surfaces.AirSegmentOccluded(position, point.Position); })
+        .Node;
 }

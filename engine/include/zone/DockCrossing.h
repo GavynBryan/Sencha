@@ -59,6 +59,8 @@ struct DockCrossingOptions
 {
     float CapsuleRadius = 0.0f;
     float CapsuleHalfHeight = 0.0f;
+    // Unit. The way the capsule stands.
+    Vec3d CapsuleUp = Vec3d::Up();
     std::span<const ZoneId> ResidentPhysicsZones{};
     bool RequireResidentDestination = false;
     std::uint32_t MaxCrossings = kMaxDockCrossingsPerSweep;
