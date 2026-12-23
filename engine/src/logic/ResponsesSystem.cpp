@@ -316,6 +316,12 @@ void ResponsesSystem::Observe(const SensorOverlaps& overlaps)
         ReportedOverflows = overlaps.OverflowCount();
         Log.Warn("responses: a sensor sample overflowed and was dropped; crossings in it are lost");
     }
+    if (overlaps.RefusedSeedCount() != ReportedRefusedSeeds)
+    {
+        Log.Warn("responses: {} occupied sensor pairs were past the capacity to remember; they will enter again",
+                 overlaps.RefusedSeedCount() - ReportedRefusedSeeds);
+        ReportedRefusedSeeds = overlaps.RefusedSeedCount();
+    }
 
     const std::span<const SensorOccurrence> occurrences = overlaps.Occurrences();
     if (occurrences.empty() || (SampledBefore && occurrences.front().Tick <= LastSampleTick))
