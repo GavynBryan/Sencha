@@ -72,7 +72,7 @@ struct DocumentCookSnapshot
     LightingCookParams Lighting;
     CookBrushStreams Brushes;
     SurfaceByMaterialPath Surfaces; // of the materials of what collides
-    std::set<std::string, std::less<>> DecalMaterials; // the paths of those drawn brush faces wear
+    std::set<std::string, std::less<>> BrushFaceDecalMaterialPaths;
     // What about the brushes did not go as authored (two drawn over each other, a
     // fluid's surface cut coarser than it asked); warnings, reported with the cook.
     std::vector<CookDiagnostic> BrushDiagnostics;

@@ -180,7 +180,7 @@ TEST(DecalMaterialBake, TurningAMaterialIntoOneMovesWhatOccludesAndTheDocument)
     DocumentCookSnapshot plain;
     plain.PassthroughScene = JsonValue(JsonValue::Object{});
     DocumentCookSnapshot painted = plain;
-    painted.DecalMaterials.insert(kSticker.Path);
+    painted.BrushFaceDecalMaterialPaths.insert(kSticker.Path);
     const auto fingerprints = [](const DocumentCookSnapshot& snapshot) {
         return ComputeDocumentCookFingerprints(snapshot, EditorSceneSerializers(), 16.0, {});
     };

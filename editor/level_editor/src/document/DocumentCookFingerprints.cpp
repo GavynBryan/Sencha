@@ -319,7 +319,7 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         .AddU64("reachable_halo_count", reachableHalo.size());
     for (const ProbeHaloZone* zone : reachableHalo)
         occlusionIdentity.AddU64("reachable_halo", zone->ContentHash);
-    AddDecalMaterials(occlusionIdentity, snapshot.DecalMaterials);
+    AddDecalMaterials(occlusionIdentity, snapshot.BrushFaceDecalMaterialPaths);
     fp.Occlusion = occlusionIdentity.Value();
 
     CookFingerprint directIdentity("direct_lightmap", 1);
@@ -378,7 +378,7 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
     // not collide as it is drawn; otherwise brush_cells covers them.
     if (snapshot.Brushes.Collision.has_value())
         documentFingerprint.AddDependency("collision_brushes", HashBrushInputs(*snapshot.Brushes.Collision, cellSize));
-    AddDecalMaterials(documentFingerprint, snapshot.DecalMaterials);
+    AddDecalMaterials(documentFingerprint, snapshot.BrushFaceDecalMaterialPaths);
     for (const auto& [material, surface] : snapshot.Surfaces)
         documentFingerprint.AddString("surface_material", material).AddString("surface", surface);
     if (!snapshot.FluidSurfaces.empty())

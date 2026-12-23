@@ -82,7 +82,7 @@ struct DocumentBakeExtent
     {
         const std::uint32_t occluding = SectionsThatOcclude(
             pending.Geometry, pending.Materials,
-            [&](const AssetRef& material) { return snapshot.DecalMaterials.contains(material.Path); });
+            [&](const AssetRef& material) { return snapshot.BrushFaceDecalMaterialPaths.contains(material.Path); });
         GatherWorldTriangles(pending.Geometry, occluding, Mat4::MakeTranslation(pending.Origin), occluders);
     }
     // Placed meshes occlude too (and shadow each other) unless authored out via

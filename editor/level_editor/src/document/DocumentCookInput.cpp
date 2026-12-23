@@ -486,8 +486,8 @@ namespace
         return surfaces;
     }
 
-    std::set<std::string, std::less<>> DecalMaterialsOf(std::span<const CookBrushGeometry> brushes,
-                                                        SourceMaterials& materials)
+    std::set<std::string, std::less<>> BrushFaceDecalMaterialPathsOf(std::span<const CookBrushGeometry> brushes,
+                                                                     SourceMaterials& materials)
     {
         std::set<std::string, std::less<>> decals;
         for (const CookBrushGeometry& brush : brushes)
@@ -708,7 +708,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
         BrushEvaluationPolicy::Cook(), &brushFailures, &cleanup, &cleanupNotes);
     snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), materials);
-    snapshot.DecalMaterials = DecalMaterialsOf(snapshot.Brushes.Render, materials);
+    snapshot.BrushFaceDecalMaterialPaths = BrushFaceDecalMaterialPathsOf(snapshot.Brushes.Render, materials);
     WarnOfBrushesWearingDecals(document, materials, snapshot.BrushDiagnostics);
     for (const CookBrushNote& note : cleanupNotes)
         snapshot.BrushDiagnostics.push_back(BrushNoteDiagnostic(document, note));
