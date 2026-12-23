@@ -65,11 +65,11 @@ LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t s
     return needs;
 }
 
-std::uint32_t DecalsThatFit(const ScratchRoom& room, const ScratchNeed& drawnAfter, std::uint32_t decals)
+std::uint32_t DecalsThatFit(const ScratchRoom& room, const ScratchNeed& keptFree, std::uint32_t decals)
 {
     const auto counts = std::views::iota(std::uint32_t{ 1 }, decals + 1);
     const auto firstPast = std::ranges::partition_point(counts, [&](std::uint32_t count) {
-        return FitsScratch(room, CombinedNeed(drawnAfter, DecalScratchNeed(count)));
+        return FitsScratch(room, CombinedNeed(keptFree, DecalScratchNeed(count)));
     });
     return static_cast<std::uint32_t>(firstPast - counts.begin());
 }

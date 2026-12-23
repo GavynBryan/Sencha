@@ -2825,7 +2825,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   every frame is cut again every frame. Nothing paints a box's picture onto
   whatever the depth buffer holds.
 - **Where:** `ClipToDecalBox` (`render/DecalClip.h`) and
-  `MeshForwardPass::DrawSolid`. A projected one would be drawn from
+  `MeshForwardPass::DrawOpaqueThenDecals`. A projected one would be drawn from
   `OverSceneDepth`, where a pass may read the scene's depth.
 - **Consumer:** markers that keep moving.
 - **Trigger:** a game that needs a glowing ring or a danger zone sliding over
@@ -2842,7 +2842,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Consumer:** the editor drawing linked views ("Linked views in Kyusu
   viewports" above), or a new pass that both the game's views and the editor's
   must draw. A change inside a pass both already call, as
-  `MeshForwardPass::DrawSolid` is, reaches both without this.
+  `MeshForwardPass::DrawOpaqueThenDecals` is, reaches both without this.
 - **Trigger:** either of those. Move the viewport's scene half onto content
   objects recording a `RenderViewFrame`, keeping editor chrome its own.
 

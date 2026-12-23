@@ -843,7 +843,7 @@ void EditorRenderFeature::DrawSceneSolid(const FrameContext& local, EditorViewpo
     queues.reserve(draws.size());
     for (const SceneDraw& draw : draws)
         queues.push_back(draw.Meshes);
-    (void)Forward.DrawSolid(local, queues);
+    (void)Forward.DrawOpaqueThenDecals(local, queues);
 }
 
 void EditorRenderFeature::DrawSceneBlended(const FrameContext& local, EditorViewport& viewport,

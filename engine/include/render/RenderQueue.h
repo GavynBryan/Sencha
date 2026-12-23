@@ -125,6 +125,24 @@ struct RenderQueueRun
     uint32_t Count = 0;
 };
 
+// What one draw of a queue covers, in the order a view draws them: every queue's opaque
+// surfaces, then every queue's decals over them, then what blends over both.
+enum class MeshLayer : std::uint8_t
+{
+    Opaque,
+    Decal,
+    Blended,
+};
+
+// A layer of a queue in draw order: `Order` indexes `Items`, and each run spans entries of `Order`.
+struct SortedMeshLayer
+{
+    MeshLayer Layer;
+    std::span<const RenderQueueItem> Items;
+    std::span<const uint32_t> Order;
+    std::span<const RenderQueueRun> Runs;
+};
+
 // One view's draws for one frame, already culled: Reset, Add, Sort, then draw.
 class RenderQueue
 {
@@ -137,14 +155,18 @@ public:
     // Orders the opaque items and the decals. Needed again after the last cut.
     void Sort();
 
-    [[nodiscard]] const std::vector<uint32_t>& OpaqueOrder() const { return OpaqueOrderIndices; }
-    [[nodiscard]] const std::vector<RenderQueueRun>& OpaqueRuns() const { return OpaqueRunList; }
+    [[nodiscard]] SortedMeshLayer SortedOpaque() const
+    {
+        return { MeshLayer::Opaque, OpaqueItems, OpaqueOrderIndices, OpaqueRunList };
+    }
 
-    // Decals draw in their DecalOrder and, within one, by mesh and section: never by material
-    // or distance, which would change what lies on top as the camera moves.
+    // Decals draw by DecalOrder, then mesh and section, never by material or distance. At one
+    // DecalOrder, which lies on top is arbitrary and can change between loads.
     [[nodiscard]] const std::vector<RenderQueueItem>& Decals() const { return DecalItems; }
-    [[nodiscard]] const std::vector<uint32_t>& DecalOrder() const { return DecalOrderIndices; }
-    [[nodiscard]] const std::vector<RenderQueueRun>& DecalRuns() const { return DecalRunList; }
+    [[nodiscard]] SortedMeshLayer SortedDecals() const
+    {
+        return { MeshLayer::Decal, DecalItems, DecalOrderIndices, DecalRunList };
+    }
     void ClearDecals();
 
     // Blended items are stored unsorted: their draw order is decided per view

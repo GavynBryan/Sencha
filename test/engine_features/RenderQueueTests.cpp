@@ -22,7 +22,8 @@ std::vector<uint32_t> SortedOrder(const std::vector<RenderQueueItem>& items)
     for (const RenderQueueItem& item : items)
         queue.Add(item);
     queue.Sort();
-    return queue.OpaqueOrder();
+    const std::span<const uint32_t> order = queue.SortedOpaque().Order;
+    return { order.begin(), order.end() };
 }
 }
 
@@ -38,7 +39,7 @@ TEST(RenderQueueSort, KeyOrdersMaterialThenMeshThenSection)
     queue.Sort();
 
     const auto& items = queue.Opaque();
-    const auto& order = queue.OpaqueOrder();
+    const auto& order = queue.SortedOpaque().Order;
     ASSERT_EQ(order.size(), 4u);
     // Material 5 first (three items: mesh 1 sections 0,1 then mesh 2), then 9.
     EXPECT_EQ(SlotIndex(items[order[0]].Mesh), 1u);
@@ -77,7 +78,7 @@ TEST(RenderQueueSort, RunsMergeIdenticalDrawsAndSplitOnEveryFieldChange)
     queue.Add(Item(1, 7, 0, 1.0f));
     queue.Sort();
 
-    const auto& runs = queue.OpaqueRuns();
+    const auto& runs = queue.SortedOpaque().Runs;
     ASSERT_EQ(runs.size(), 3u);
     EXPECT_EQ(runs[0].First, 0u);
     EXPECT_EQ(runs[0].Count, 3u);
@@ -94,7 +95,7 @@ TEST(RenderQueueSort, SlotAliasedMeshesNeverMerge)
     queue.Add(Item(1 + (1u << 20), 2, 0, 1.0f));
     queue.Sort();
 
-    const auto& runs = queue.OpaqueRuns();
+    const auto& runs = queue.SortedOpaque().Runs;
     ASSERT_EQ(runs.size(), 2u);
     EXPECT_EQ(runs[0].Count, 1u);
     EXPECT_EQ(runs[1].Count, 1u);
@@ -109,13 +110,13 @@ TEST(RenderQueueSort, RunsPartitionTheWholeOrder)
 
     uint32_t covered = 0;
     uint32_t expectedFirst = 0;
-    for (const RenderQueueRun& run : queue.OpaqueRuns())
+    for (const RenderQueueRun& run : queue.SortedOpaque().Runs)
     {
         EXPECT_EQ(run.First, expectedFirst); // contiguous, in order
         expectedFirst += run.Count;
         covered += run.Count;
     }
-    EXPECT_EQ(covered, queue.OpaqueOrder().size());
+    EXPECT_EQ(covered, queue.SortedOpaque().Order.size());
 }
 
 TEST(RenderQueueSort, DepthOrdersWithinOneMeshGroup)
@@ -127,14 +128,14 @@ TEST(RenderQueueSort, DepthOrdersWithinOneMeshGroup)
     queue.Add(Item(3, 2, 0, 1.0f));
     queue.Sort();
     const auto& items = queue.Opaque();
-    const auto& order = queue.OpaqueOrder();
+    const auto& order = queue.SortedOpaque().Order;
     // Mesh sorts above depth in the key, so grouping wins over depth; within
     // the same mesh slot, depth still orders.
     RenderQueue sameMesh;
     sameMesh.Add(Item(1, 2, 0, 50.0f));
     sameMesh.Add(Item(1, 2, 0, 1.0f));
     sameMesh.Sort();
-    EXPECT_EQ(sameMesh.Opaque()[sameMesh.OpaqueOrder()[0]].CameraDepth, 1.0f);
+    EXPECT_EQ(sameMesh.Opaque()[sameMesh.SortedOpaque().Order[0]].CameraDepth, 1.0f);
     (void)items;
     (void)order;
 }

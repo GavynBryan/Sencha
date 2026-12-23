@@ -120,13 +120,13 @@ namespace
             "Forward/UnlitBackMasked",
             "Forward/UnlitDoubleSidedMasked",
         };
-        static constexpr const char* kDecal[kTransparentPipelineCount] = {
+        static constexpr const char* kDecal[kOverOpaquePipelineCount] = {
             "Forward/DecalLitBack",
             "Forward/DecalLitDoubleSided",
             "Forward/DecalUnlitBack",
             "Forward/DecalUnlitDoubleSided",
         };
-        static constexpr const char* kBlended[kTransparentPipelineCount] = {
+        static constexpr const char* kBlended[kOverOpaquePipelineCount] = {
             "Forward/TransparentLitBack",
             "Forward/TransparentLitDoubleSided",
             "Forward/TransparentUnlitBack",
@@ -583,8 +583,8 @@ uint32_t MeshForwardPass::BindInstanceStream(const FrameContext& frame, MeshLaye
                          : layer == MeshLayer::Decal ? ScratchTag::DecalInstanceData
                                                        : ScratchTag::ForwardInstanceData;
     const auto asked = static_cast<uint32_t>(order.size());
-    const uint32_t most = layer == MeshLayer::Decal ? DecalsThatFit(Scratch->Room(), BlendedNeed, asked) : asked;
-    const auto stream = Scratch->AllocateVertexElements(most, sizeof(MeshInstanceData), tag);
+    const uint32_t allowed = layer == MeshLayer::Decal ? DecalsThatFit(Scratch->Room(), RoomKeptForBlended, asked) : asked;
+    const auto stream = Scratch->AllocateVertexElements(allowed, sizeof(MeshInstanceData), tag);
     if (!stream.IsValid())
         return 0;
 
@@ -799,7 +799,7 @@ void MeshForwardPass::DrawOutlineMask(const FrameContext& frame, const CameraRen
 
 void MeshForwardPass::Draw(const FrameContext& frame, std::span<const DrawContext> queues)
 {
-    DrawSolid(frame, queues);
+    DrawOpaqueThenDecals(frame, queues);
     for (const DrawContext& queue : queues)
         DrawBlended(frame, queue);
 }
@@ -846,18 +846,14 @@ MeshForwardPass::DrawStats MeshForwardPass::FinishRecording()
     return Stats;
 }
 
-void MeshForwardPass::DrawRuns(const FrameContext& frame, const DrawContext& ctx, MeshLayer layer,
+void MeshForwardPass::DrawRuns(const FrameContext& frame, const DrawContext& ctx, const SortedMeshLayer& sorted,
                                std::optional<VkDeviceSize> viewUniforms)
 {
-    const bool decals = layer == MeshLayer::Decal;
-    const std::vector<RenderQueueItem>& items = decals ? ctx.Queue.Decals() : ctx.Queue.Opaque();
-    const std::vector<uint32_t>& order = decals ? ctx.Queue.DecalOrder() : ctx.Queue.OpaqueOrder();
-    const std::vector<RenderQueueRun>& runs = decals ? ctx.Queue.DecalRuns() : ctx.Queue.OpaqueRuns();
-    const uint32_t streamed = BeginLayer(frame, ctx, layer, items, order, viewUniforms);
-    for (const RenderQueueRun& run : runs)
+    const uint32_t streamed = BeginLayer(frame, ctx, sorted.Layer, sorted.Items, sorted.Order, viewUniforms);
+    for (const RenderQueueRun& run : sorted.Runs)
     {
         if (run.First < streamed)
-            RecordItem(frame, ctx, items[order[run.First]], layer, run.First,
+            RecordItem(frame, ctx, sorted.Items[sorted.Order[run.First]], sorted.Layer, run.First,
                        std::min(run.Count, streamed - run.First));
     }
 }
@@ -883,30 +879,30 @@ void MeshForwardPass::ClearForOverdraw(const FrameContext& frame, std::span<cons
 }
 #endif
 
-MeshForwardPass::DrawStats MeshForwardPass::DrawSolid(const FrameContext& frame, std::span<const DrawContext> queues)
+MeshForwardPass::DrawStats MeshForwardPass::DrawOpaqueThenDecals(const FrameContext& frame, std::span<const DrawContext> queues)
 {
     if (!BeginRecording(frame))
         return Stats;
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     ClearForOverdraw(frame, queues);
 #endif
-    SolidViewUniforms.clear();
-    BlendedNeed = {};
+    ViewUniformsByQueue.clear();
+    RoomKeptForBlended = {};
     for (const DrawContext& queue : queues)
     {
-        BlendedNeed = CombinedNeed(BlendedNeed, BlendedScratchNeed(queue.Queue.Transparent().size(),
+        RoomKeptForBlended = CombinedNeed(RoomKeptForBlended, BlendedScratchNeed(queue.Queue.Transparent().size(),
                                                                    Scratch->GetUniformAlignment()));
         ActivateQueue(queue);
         const bool drawsAny = !queue.Queue.Opaque().empty() || !queue.Queue.Decals().empty();
-        SolidViewUniforms.push_back(drawsAny ? UploadViewUniforms(frame, queue) : std::nullopt);
-        DrawRuns(frame, queue, MeshLayer::Opaque, SolidViewUniforms.back());
+        ViewUniformsByQueue.push_back(drawsAny ? UploadViewUniforms(frame, queue) : std::nullopt);
+        DrawRuns(frame, queue, queue.Queue.SortedOpaque(), ViewUniformsByQueue.back());
     }
     for (std::size_t index = 0; index < queues.size(); ++index)
     {
         if (!DrawsDecals(queues[index].Lights))
             continue;
         ActivateQueue(queues[index]);
-        DrawRuns(frame, queues[index], MeshLayer::Decal, SolidViewUniforms[index]);
+        DrawRuns(frame, queues[index], queues[index].Queue.SortedDecals(), ViewUniformsByQueue[index]);
     }
     return FinishRecording();
 }

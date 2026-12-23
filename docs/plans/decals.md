@@ -49,7 +49,7 @@ wet patch would. A decal covers the surface with its own colour, bumps and shine
 | Clipping a surface to a decal's box | `ClipToDecalBox`, a pure function over values, in `render/` |
 | That a surface is a decal | the material: `"alpha_mode": "decal"` |
 | Which list a queue item joins (opaque, decal, blended) | `RenderQueue::Add`, from the material |
-| That decals draw after *all* opaque surfaces | `MeshForwardPass::DrawSolid`, which takes every queue of a view at once |
+| That decals draw after *all* opaque surfaces | `MeshForwardPass::DrawOpaqueThenDecals`, which takes every queue of a view at once |
 | Order between decals | placed ones by the designer's order, then marks, oldest first. Never material, mesh or distance |
 | Showing over the surface it lies on | the rasterizer's depth bias. The pieces are not moved off the surface: an opening's cut reaches 1 mm from its plane, and a raised decal would hang across a portal |
 | The placed decal | `Decal`, an authoring component in the level editor. The cook strips it, as it does `Note` |
@@ -161,7 +161,7 @@ ABI number if it changes an installed header.
 - `RenderQueue` gains a decal list, with its own sort (above). Order is a
   new `StaticMesh` field, `decal_order`, 0 unless set, so it survives the cook and works on
   modelled decals too.
-- `MeshForwardPass::DrawSolid(queues)` replaces `DrawOpaque(queue)`: every queue's opaque
+- `MeshForwardPass::DrawOpaqueThenDecals(queues)` replaces `DrawOpaque(queue)`: every queue's opaque
   surfaces, then every queue's decals. Kyusu draws a view from several queues, and a decal
   drawn with its own queue would be painted over by the next. Level thumbnails draw several
   queues too and move to the same call.
@@ -355,7 +355,7 @@ The first draft was rejected; this one was approved with changes, all made below
 | A ring frees nothing until frames finish, and cannot free its middle | Accepted. Slots with stated spare replace the ring |
 | Marks in a ring cannot share a draw | Accepted. The claim is gone; one draw a piece, measured in D7 |
 | Decals inside the opaque half break Kyusu, charge the essential scratch, and reach outlines and debug views | Accepted. Own list, own pipelines, Optional pool |
-| ...and hosts should call a separate `DrawDecals` | Changed. One `DrawSolid` over all queues, so no host can get the order wrong |
+| ...and hosts should call a separate `DrawDecals` | Changed. One `DrawOpaqueThenDecals` over all queues, so no host can get the order wrong |
 | The designer's order is lost in the cook | Accepted. `decal_order`, above material in the sort |
 | Marks need their own bounds, section and never an outline; marks over two receivers were unspecified | Accepted. Pieces |
 | `decal.place` needs its target | Accepted, optional |

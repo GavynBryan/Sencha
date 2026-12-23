@@ -16,6 +16,6 @@
 // A queue's blended items: a uniform block of their own and an instance stream.
 [[nodiscard]] ScratchNeed BlendedScratchNeed(std::size_t items, std::uint64_t uniformAlignment);
 
-// How many of `decals` fit in `room` beside `drawnAfter`, what the view draws once they are down.
-[[nodiscard]] std::uint32_t DecalsThatFit(const ScratchRoom& room, const ScratchNeed& drawnAfter,
+// How many of `decals` fit in `room` while `keptFree` stays free for what the view draws after them.
+[[nodiscard]] std::uint32_t DecalsThatFit(const ScratchRoom& room, const ScratchNeed& keptFree,
                                           std::uint32_t decals);

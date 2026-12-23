@@ -134,7 +134,7 @@ TEST(OpeningCut, AnUncutMeshKeepsItsSortKeyAndNeverDrawsInACutRun)
     queue.Sort();
     EXPECT_EQ(queue.Opaque()[1].SortKey, whole);
     EXPECT_NE(queue.Opaque()[0].SortKey, whole);
-    EXPECT_EQ(queue.OpaqueRuns().size(), 2u);
+    EXPECT_EQ(queue.SortedOpaque().Runs.size(), 2u);
 
     queue.Reset();
     EXPECT_TRUE(queue.OpeningCuts().empty());
@@ -154,7 +154,7 @@ TEST(OpeningCut, MeshesCutAtTheSameOpeningsShareARunAndOthersDoNot)
     EXPECT_EQ(queue.Opaque()[0].OpeningCutMask, 0b11u);
     EXPECT_EQ(queue.Opaque()[1].OpeningCutMask, 0b11u);
     EXPECT_EQ(queue.Opaque()[2].OpeningCutMask, 0b01u);
-    EXPECT_EQ(queue.OpaqueRuns().size(), 2u);
+    EXPECT_EQ(queue.SortedOpaque().Runs.size(), 2u);
 }
 
 TEST(OpeningCut, AQueueHoldsSixteenAndRefusesTheNextThatTouchesAMesh)

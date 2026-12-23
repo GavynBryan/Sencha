@@ -25,8 +25,8 @@ TEST(RenderQueueRuns, ScaleBiasVariesWithinOneRun)
     queue.Add(MakeItem(7, Vec4{ 0.1f, 0.1f, 0.0f, 0.5f }));
     queue.Sort();
 
-    ASSERT_EQ(queue.OpaqueRuns().size(), 1u);
-    EXPECT_EQ(queue.OpaqueRuns()[0].Count, 3u);
+    ASSERT_EQ(queue.SortedOpaque().Runs.size(), 1u);
+    EXPECT_EQ(queue.SortedOpaque().Runs[0].Count, 3u);
 }
 
 TEST(RenderQueueRuns, DifferentAtlasIndicesSplitRuns)
@@ -41,10 +41,10 @@ TEST(RenderQueueRuns, DifferentAtlasIndicesSplitRuns)
 
     // Sorting is by sort key (which ignores the index), so equal-keyed items
     // stay adjacent; the field-equality merge must still split them.
-    std::uint32_t totalRuns = static_cast<std::uint32_t>(queue.OpaqueRuns().size());
+    std::uint32_t totalRuns = static_cast<std::uint32_t>(queue.SortedOpaque().Runs.size());
     EXPECT_GE(totalRuns, 2u);
     std::uint32_t totalItems = 0;
-    for (const RenderQueueRun& run : queue.OpaqueRuns())
+    for (const RenderQueueRun& run : queue.SortedOpaque().Runs)
         totalItems += run.Count;
     EXPECT_EQ(totalItems, 3u);
 }
@@ -66,7 +66,7 @@ TEST(RenderQueueRuns, DifferentSkinnedMeshesNeverMergeIntoOneRun)
     queue.Add(second);
     queue.Sort();
 
-    ASSERT_EQ(queue.OpaqueRuns().size(), 2u)
+    ASSERT_EQ(queue.SortedOpaque().Runs.size(), 2u)
         << "two different skinned meshes collapsed into one instanced draw";
 }
 
@@ -86,7 +86,7 @@ TEST(RenderQueueRuns, PosedSkinnedInstancesNeverMerge)
         queue.Add(item);
     }
     queue.Sort();
-    EXPECT_EQ(queue.OpaqueRuns().size(), 2u);
+    EXPECT_EQ(queue.SortedOpaque().Runs.size(), 2u);
 
     // Unposed skinned items (no pose produced this frame) share rest
     // geometry and still merge, which is the pre-pose behavior.
@@ -99,8 +99,8 @@ TEST(RenderQueueRuns, PosedSkinnedInstancesNeverMerge)
         rest.Add(item);
     }
     rest.Sort();
-    ASSERT_EQ(rest.OpaqueRuns().size(), 1u);
-    EXPECT_EQ(rest.OpaqueRuns()[0].Count, 2u);
+    ASSERT_EQ(rest.SortedOpaque().Runs.size(), 1u);
+    EXPECT_EQ(rest.SortedOpaque().Runs[0].Count, 2u);
 }
 
 TEST(RenderQueueRuns, InterleavedPlacementsOfTwoMeshesCollapseToOneRunPerMeshAndMaterial)
@@ -127,8 +127,8 @@ TEST(RenderQueueRuns, InterleavedPlacementsOfTwoMeshesCollapseToOneRunPerMeshAnd
     }
     queue.Sort();
 
-    ASSERT_EQ(queue.OpaqueRuns().size(), 4u);
-    for (const RenderQueueRun& run : queue.OpaqueRuns())
+    ASSERT_EQ(queue.SortedOpaque().Runs.size(), 4u);
+    for (const RenderQueueRun& run : queue.SortedOpaque().Runs)
         EXPECT_EQ(run.Count, 25u);
 }
 
@@ -154,14 +154,14 @@ TEST(RenderQueueRuns, AClippedItemNeverMergesIntoAnUnclippedRun)
         queue.Add(HalfOf(5, clipped));
     queue.Sort();
 
-    ASSERT_EQ(queue.OpaqueRuns().size(), 2u);
-    for (const RenderQueueRun& run : queue.OpaqueRuns())
+    ASSERT_EQ(queue.SortedOpaque().Runs.size(), 2u);
+    for (const RenderQueueRun& run : queue.SortedOpaque().Runs)
     {
-        const bool leadClipped = queue.Opaque()[queue.OpaqueOrder()[run.First]].ClipPlane.has_value();
+        const bool leadClipped = queue.Opaque()[queue.SortedOpaque().Order[run.First]].ClipPlane.has_value();
         for (std::uint32_t i = 0; i < run.Count; ++i)
-            EXPECT_EQ(queue.Opaque()[queue.OpaqueOrder()[run.First + i]].ClipPlane.has_value(), leadClipped);
+            EXPECT_EQ(queue.Opaque()[queue.SortedOpaque().Order[run.First + i]].ClipPlane.has_value(), leadClipped);
     }
-    EXPECT_EQ(queue.OpaqueRuns()[0].Count + queue.OpaqueRuns()[1].Count, 5u);
+    EXPECT_EQ(queue.SortedOpaque().Runs[0].Count + queue.SortedOpaque().Runs[1].Count, 5u);
 }
 
 TEST(RenderQueueRuns, ClippedItemsWithDifferentPlanesMergeIntoOneRun)
@@ -175,8 +175,8 @@ TEST(RenderQueueRuns, ClippedItemsWithDifferentPlanesMergeIntoOneRun)
     queue.Add(far);
     queue.Sort();
 
-    ASSERT_EQ(queue.OpaqueRuns().size(), 1u);
-    EXPECT_EQ(queue.OpaqueRuns()[0].Count, 2u);
+    ASSERT_EQ(queue.SortedOpaque().Runs.size(), 1u);
+    EXPECT_EQ(queue.SortedOpaque().Runs[0].Count, 2u);
 }
 
 TEST(RenderQueueSortKey, TheClippedBitSitsAboveTheMaterialAndBelowThePipeline)
@@ -214,11 +214,11 @@ TEST(RenderQueueRuns, MaterialsSharingATruncatedSortKeyStillDrawInSeparateRuns)
     queue.Sort();
 
     std::uint32_t covered = 0;
-    for (const RenderQueueRun& run : queue.OpaqueRuns())
+    for (const RenderQueueRun& run : queue.SortedOpaque().Runs)
     {
-        const MaterialHandle lead = queue.Opaque()[queue.OpaqueOrder()[run.First]].Material;
+        const MaterialHandle lead = queue.Opaque()[queue.SortedOpaque().Order[run.First]].Material;
         for (std::uint32_t i = 0; i < run.Count; ++i)
-            EXPECT_EQ(queue.Opaque()[queue.OpaqueOrder()[run.First + i]].Material, lead);
+            EXPECT_EQ(queue.Opaque()[queue.SortedOpaque().Order[run.First + i]].Material, lead);
         covered += run.Count;
     }
     EXPECT_EQ(covered, 4u);

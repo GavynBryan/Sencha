@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <numeric>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace
@@ -43,7 +44,8 @@ std::vector<std::uint32_t> DrawOrderOf(const std::vector<RenderQueueItem>& decal
     for (const RenderQueueItem& decal : decals)
         queue.Add(decal);
     queue.Sort();
-    return queue.DecalOrder();
+    const std::span<const std::uint32_t> order = queue.SortedDecals().Order;
+    return { order.begin(), order.end() };
 }
 
 Material DecalMaterial()
@@ -90,16 +92,16 @@ TEST(DecalOrder, NeighboursAlikeShareADrawAndOneBetweenThemSplitsIt)
     queue.Add(Decal(0, 3));
     queue.Add(Decal(1, 3));
     queue.Sort();
-    ASSERT_EQ(queue.DecalRuns().size(), 1u) << "a draw's instances blend in the order they are given";
-    EXPECT_EQ(queue.DecalRuns()[0].Count, 2u);
+    ASSERT_EQ(queue.SortedDecals().Runs.size(), 1u) << "a draw's instances blend in the order they are given";
+    EXPECT_EQ(queue.SortedDecals().Runs[0].Count, 2u);
 
     queue.Reset();
     queue.Add(Decal(0, 3));
     queue.Add(Decal(1, 8));
     queue.Add(Decal(2, 3));
     queue.Sort();
-    EXPECT_EQ(queue.DecalRuns().size(), 3u);
-    EXPECT_EQ(queue.DecalOrder(), (std::vector<std::uint32_t>{ 0, 1, 2 }));
+    EXPECT_EQ(queue.SortedDecals().Runs.size(), 3u);
+    EXPECT_TRUE(std::ranges::equal(queue.SortedDecals().Order, std::vector<std::uint32_t>{ 0, 1, 2 }));
 }
 
 TEST(DecalMaterials, ASectionThatWearsOneIsADecalOfItsMeshsOrder)

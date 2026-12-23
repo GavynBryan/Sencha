@@ -67,7 +67,7 @@ void MeshRenderFeature::OnDraw(const RenderFrame& frame)
             Instrumentation != nullptr ? Instrumentation->CpuScopes : nullptr,
             CpuScope::ForwardRecord);
         const MeshForwardPass::DrawContext queue = ContextOf(View);
-        CountMeshDraws(Instrumentation, Pass.DrawSolid(*frame.Backend, { &queue, 1 }));
+        CountMeshDraws(Instrumentation, Pass.DrawOpaqueThenDecals(*frame.Backend, { &queue, 1 }));
     }
     EndGpuScope(frame, GpuScope::ForwardOpaque);
     ReportDroppedDecals();
@@ -104,7 +104,7 @@ void MeshRenderFeature::RecordView(const RenderFrame& frame, std::size_t, const 
                                    SceneViewDraws& draws)
 {
     const MeshForwardPass::DrawContext queue = ContextOf(view);
-    const MeshForwardPass::DrawStats drawn = Pass.DrawSolid(*frame.Backend, { &queue, 1 });
+    const MeshForwardPass::DrawStats drawn = Pass.DrawOpaqueThenDecals(*frame.Backend, { &queue, 1 });
     draws.QueueItems += drawn.QueueItems;
     draws.DrawCalls += drawn.DrawCalls;
 }

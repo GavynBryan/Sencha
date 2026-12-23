@@ -132,7 +132,7 @@ the phase.
 ### `MeshRenderFeature` (MainColor)
 
 A thin wrapper that holds the queue, caches, camera, and light set, and drives
-`MeshForwardPass::DrawSolid`: the opaque items, then the decals on them. The draw itself lives in the pass so the
+`MeshForwardPass::DrawOpaqueThenDecals`: the opaque items, then the decals on them. The draw itself lives in the pass so the
 editor can reuse it.
 
 ### `BlendedMeshRenderFeature` (Blended)
@@ -246,7 +246,7 @@ truncated slot indices, which is why run merging never trusts the key.
 ### Runs
 
 `Sort` produces an order and runs for the opaque items and for the decals. For the opaque
-ones that is `OpaqueOrder()`, the item indices in draw order, and `OpaqueRuns()`, maximal spans of consecutive order entries that share
+ones that is `SortedOpaque()`: its `Order`, the item indices in draw order, and its `Runs`, maximal spans of consecutive order entries that share
 **all** of pipeline, mesh, mesh section, material, pass, lightmap index, and AO
 index. Each run becomes one `vkCmdDrawIndexed` with `instanceCount = run.Count`
 and `firstInstance = run.First`.
@@ -260,9 +260,10 @@ lightmap scale/bias is per-instance vertex data and varies freely inside a run.
 The sort scratch (`vector<pair<uint64_t,uint32_t>>`) is kept across frames so
 the per-frame sort does not reallocate.
 
-`DecalOrder()` is by `DecalOrder`, then mesh and section, then the order the items came in, and never
+`SortedDecals()` orders by `DecalOrder`, then mesh and section, then the order the items came in, and never
 by material or distance: which of two overlapping decals lies on top must not change with the
-camera or with a material's slot. `DecalRuns()` merges neighbours by the same identity as the
+camera or with a material's slot. At one `DecalOrder` which lies on top is arbitrary and can change between
+loads, so give the two different orders where it matters. Its `Runs` merge neighbours by the same identity as the
 opaque runs. Decals of different orders may share a run, because the instances of one draw are
 blended in the order they are given.
 
@@ -272,12 +273,13 @@ blended in the order they are given.
 
 | Call | Draws |
 |---|---|
-| `DrawSolid(frame, queues)` | every queue's opaque items, then every queue's decals |
+| `DrawOpaqueThenDecals(frame, queues)` | every queue's opaque items, then every queue's decals |
 | `DrawBlended(frame, queue)` | one queue's blended items, farthest first |
 | `Draw(frame, queues)` | both, for a view with nothing between them |
 
-`DrawSolid` takes all the queues of a view because a decal drawn with its own queue would be painted
-over by the next one's surfaces: Kyusu draws a viewport and a level's thumbnail from several. A
+`DrawOpaqueThenDecals` takes all the queues of a view because a decal drawn with its own queue would be painted
+over by the next one's surfaces: Kyusu draws a viewport and a level's thumbnail from several. A later queue's decals
+cover an earlier queue's, whatever their `DecalOrder`. A
 queue's opaque items and its decals share one upload of the view's constants. It gives the decals only the frame
 scratch that the queues' blended items, which ask for theirs later, do not need.
 
@@ -327,7 +329,7 @@ lit/unlit -- the channel is a view-uniform value, not a variant -- so
 `DebugPipelineIndex` folds a queue item's id onto them. Masking survives the
 fold deliberately: a debug view that kept the fragments the lit pass discards
 would describe geometry that is not on screen. Decals are left out of every debug view but
-overdraw, which counts them; overdraw clears once, before the first opaque item of a `DrawSolid`.
+overdraw, which counts them; overdraw clears once, before the first opaque item of a `DrawOpaqueThenDecals`.
 
 The opaque, decal, transparent and debug families also come in a light image variant,
 built from the same sources under `MESH_LIGHT_IMAGES`, which adds the loop over
@@ -367,7 +369,7 @@ plane (`InstanceWorldWithClipPlane`, [straddling-meshes.md](straddling-meshes.md
 ### Draw sequence
 
 ```
-DrawSolid(frame, queues)
+DrawOpaqueThenDecals(frame, queues)
   for each queue: its opaque layer                    (uploads and keeps the queue's view uniforms)
   for each queue: its decal layer                     (binds the uniforms its opaque layer kept)
 
@@ -431,7 +433,7 @@ passes white; the editor uses it to dim context zones.
 
 `MeshViewUniforms` (`graphics/vulkan/MeshViewUniforms.h`), 7680 bytes, uploaded once per **view** into scratch and
 addressed through set 0's dynamic offset. Once per view, not once per frame:
-`DrawSolid` uploads one for each queue and `DrawBlended` another, and the editor issues several
+`DrawOpaqueThenDecals` uploads one for each queue and `DrawBlended` another, and the editor issues several
 queues per frame -- one per viewport, plus one per context zone. A four-viewport
 editor frame spends around 80 KiB of its slice here. `ParticlePass` uploads its own, for the camera, the lights and the
 scene's depth. Layout is asserted field by field in `MeshViewUniforms.cpp` and mirrored in `engine/shaders/mesh_view.glsli`.

@@ -30,21 +30,12 @@ struct RenderFrameHealth;
 #include <span>
 #include <string_view>
 
-// What one draw of a queue covers, in the order a view draws them: every queue's opaque
-// surfaces, then every queue's decals over them, then what blends over both.
-enum class MeshLayer : std::uint8_t
-{
-    Opaque,
-    Decal,
-    Blended,
-};
-
-// The decal and blended families vary over the opaque family's low two axes -- bit 0
+// The families drawn over the opaque one, decal and blended, vary over its low two axes -- bit 0
 // double-sided, bit 1 unlit -- and never the mask bit, since the alpha modes
 // are exclusive. Folding an opaque id keeps the classifier in one place.
-inline constexpr std::size_t kTransparentPipelineCount = 4;
+inline constexpr std::size_t kOverOpaquePipelineCount = 4;
 
-[[nodiscard]] constexpr std::size_t TransparentPipelineIndex(OpaquePipelineId id)
+[[nodiscard]] constexpr std::size_t OverOpaquePipelineIndex(OpaquePipelineId id)
 {
     return static_cast<std::size_t>(static_cast<std::uint8_t>(id)
                                     & (kOpaquePipelineDoubleSidedBit | kOpaquePipelineUnlitBit));
@@ -143,7 +134,7 @@ public:
         // writing this slot where the surface passes the scene's depth.
         std::uint8_t OutlineStyleSlot = 0;
     };
-    // The totals of one DrawSolid or DrawBlended, counted by run.
+    // The totals of one DrawOpaqueThenDecals or DrawBlended, counted by run.
     struct DrawStats
     {
         uint32_t QueueItems = 0;
@@ -161,9 +152,9 @@ public:
     };
 
     // Each binds all it draws with, so whatever records between them is free to bind its own.
-    // DrawSolid takes all of a view's queues at once: a decal lies over the opaque surfaces of
-    // every one of them. The blended items go over all of it.
-    DrawStats DrawSolid(const FrameContext& frame, std::span<const DrawContext> queues);
+    // Every queue's opaque items, then every queue's decals: a later queue's decals cover an earlier
+    // queue's, whatever their DecalOrder. The blended items go over all of it.
+    DrawStats DrawOpaqueThenDecals(const FrameContext& frame, std::span<const DrawContext> queues);
     DrawStats DrawBlended(const FrameContext& frame, const DrawContext& ctx);
     // Both, for a host that draws its whole scene in one scope.
     void Draw(const FrameContext& frame, std::span<const DrawContext> queues);
@@ -180,7 +171,7 @@ public:
     void Teardown();
 
 private:
-    void DrawRuns(const FrameContext& frame, const DrawContext& ctx, MeshLayer layer,
+    void DrawRuns(const FrameContext& frame, const DrawContext& ctx, const SortedMeshLayer& sorted,
                   std::optional<VkDeviceSize> viewUniforms);
     // Binds all that one layer of a queue draws with, `order` over `items`. How many of them the
     // frame scratch carried: draws past that have no instance data to read, and zero draws nothing.
@@ -313,8 +304,8 @@ private:
         // One variant per OpaquePipelineId: lit and unlit, back-face culled and
         // double-sided, opaque and alpha-masked.
         ByClip<kOpaquePipelineCount> Opaque;
-        ByClip<kTransparentPipelineCount> Decal;
-        ByClip<kTransparentPipelineCount> Blended;
+        ByClip<kOverOpaquePipelineCount> Decal;
+        ByClip<kOverOpaquePipelineCount> Blended;
 
         template <typename BuildFn>
         [[nodiscard]] bool Ensure(MeshLayer layer, std::size_t inPart, const AttachmentFormatKey& formats,
@@ -333,8 +324,8 @@ private:
             switch (layer)
             {
                 case MeshLayer::Opaque: return Opaque[inPart].Get(static_cast<std::size_t>(id));
-                case MeshLayer::Decal: return Decal[inPart].Get(TransparentPipelineIndex(id));
-                case MeshLayer::Blended: return Blended[inPart].Get(TransparentPipelineIndex(id));
+                case MeshLayer::Decal: return Decal[inPart].Get(OverOpaquePipelineIndex(id));
+                case MeshLayer::Blended: return Blended[inPart].Get(OverOpaquePipelineIndex(id));
             }
             return VK_NULL_HANDLE;
         }
@@ -374,11 +365,11 @@ private:
     RenderDebugView ActiveDebugView = RenderDebugView::None;
 #endif
     MeshDrawSubmitter Submitter;
-    // One per queue of the DrawSolid being recorded: its decals draw with what its opaque items
-    // did, so a view takes one block for both. Kept so a frame allocates nothing.
-    std::vector<std::optional<VkDeviceSize>> SolidViewUniforms;
-    // What the blended items of those queues will take of the frame scratch. Decals leave it.
-    ScratchNeed BlendedNeed{};
-    // The DrawSolid or DrawBlended being recorded.
+    // One per queue of the DrawOpaqueThenDecals being recorded: a queue's decals draw with the block its
+    // opaque items did. Kept so a frame allocates nothing.
+    std::vector<std::optional<VkDeviceSize>> ViewUniformsByQueue;
+    // Frame scratch those queues' decals leave free, for the blended items drawn after them.
+    ScratchNeed RoomKeptForBlended{};
+    // The DrawOpaqueThenDecals or DrawBlended being recorded.
     DrawStats Stats;
 };

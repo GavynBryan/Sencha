@@ -42,7 +42,7 @@ field, written on one thread, reset by the mode latch at the top of extraction.
 | Group | Fields | Published by |
 |---|---|---|
 | Identity | `FrameIndex` | the engine, at push time |
-| Forward pass | `VisibleObjects`, `DrawCalls`, `SubmittedTriangles`, `PipelineSwitches`, `MaterialSwitches`, `InstancesDropped` | `CountMeshDraws`, from the `MeshForwardPass::DrawStats` that `DrawSolid` and `DrawBlended` return |
+| Forward pass | `VisibleObjects`, `DrawCalls`, `SubmittedTriangles`, `PipelineSwitches`, `MaterialSwitches`, `InstancesDropped` | `CountMeshDraws`, from the `MeshForwardPass::DrawStats` that `DrawOpaqueThenDecals` and `DrawBlended` return |
 | Decals | `DecalsDropped` | `MeshRenderFeature::ReportDroppedDecals`, from `RenderFrameHealth` |
 | Skinning | `SkinnedFirstPose`, `SkinnedRefreshed`, `SkinnedHeld`, `SkinnedAwaitingFirstPose`, `SkinnedBindFallback`, `SkinnedPoseFailures`, `PosedBuffers`, `PosedBufferBytes` | `SkinnedPoseRenderFeature::OnDraw` |
 | Lights | `LightsVisible`, `LightsDroppedAtCap`, `ShadowCastingLights` | `DefaultRenderPipeline::PublishExtractionStats` |

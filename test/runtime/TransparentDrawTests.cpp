@@ -156,15 +156,15 @@ TEST(TransparentOrder, ReusesTheCallersScratchWithoutGrowingIt)
     EXPECT_EQ(order, (std::vector<uint32_t>{ 0 }));
 }
 
-TEST(TransparentPipelineIndex, KeepsCullAndShadingAndNeverTheMaskBit)
+TEST(OverOpaquePipelineIndex, KeepsCullAndShadingAndNeverTheMaskBit)
 {
-    EXPECT_EQ(TransparentPipelineIndex(OpaquePipelineId::StandardLitBack), 0u);
-    EXPECT_EQ(TransparentPipelineIndex(OpaquePipelineId::StandardLitDoubleSided), 1u);
-    EXPECT_EQ(TransparentPipelineIndex(OpaquePipelineId::UnlitBack), 2u);
-    EXPECT_EQ(TransparentPipelineIndex(OpaquePipelineId::UnlitDoubleSided), 3u);
+    EXPECT_EQ(OverOpaquePipelineIndex(OpaquePipelineId::StandardLitBack), 0u);
+    EXPECT_EQ(OverOpaquePipelineIndex(OpaquePipelineId::StandardLitDoubleSided), 1u);
+    EXPECT_EQ(OverOpaquePipelineIndex(OpaquePipelineId::UnlitBack), 2u);
+    EXPECT_EQ(OverOpaquePipelineIndex(OpaquePipelineId::UnlitDoubleSided), 3u);
     for (std::size_t id = 0; id < kOpaquePipelineCount; ++id)
-        EXPECT_LT(TransparentPipelineIndex(static_cast<OpaquePipelineId>(id)),
-                  kTransparentPipelineCount);
+        EXPECT_LT(OverOpaquePipelineIndex(static_cast<OpaquePipelineId>(id)),
+                  kOverOpaquePipelineCount);
 }
 
 // Pass used to be stored on the material beside AlphaMode, set by the loader
