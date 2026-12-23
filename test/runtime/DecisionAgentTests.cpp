@@ -316,7 +316,7 @@ TEST(DecisionAgents, AnOptionIsNamedFromTheProfileAtAnAddressAsItIsNow)
     EXPECT_EQ(world.Agents->OptionName(world.Entities, world.Profile, 0), "") << "found by what it holds, not by where it is";
 }
 
-TEST(DecisionAgents, AGroupReleasedFromAHoldDecidesAStaggerApart)
+TEST(DecisionAgents, AGroupReleasedFromAHoldDecidesAtOnceThenAStaggerApart)
 {
     DecisionAgentWorld world;
     const std::vector<EntityId> agents = Agents(world, 60);
@@ -339,7 +339,9 @@ TEST(DecisionAgents, AGroupReleasedFromAHoldDecidesAStaggerApart)
     world.Step(120);
     EXPECT_EQ(world.Agents->Stats().Decisions, decided);
     world.HoldEveryone = false;
-    EXPECT_LE(mostInATick(), usual + 1) << "the group came back in step";
+    world.Step();
+    EXPECT_EQ(world.Agents->Stats().Decisions, decided + agents.size()) << "one held past its time waits no longer";
+    EXPECT_LE(mostInATick(), usual + 1) << "the group stayed in step";
 }
 
 TEST(DecisionAgents, AnAgentWaitingForAPlaceRunDecidesOnlyOnItsOwnClockAndKeepsItsTurn)

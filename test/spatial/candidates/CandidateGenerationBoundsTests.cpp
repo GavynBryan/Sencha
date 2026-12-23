@@ -70,6 +70,7 @@ TEST(CandidateGenerationBounds, PathologicalNumbersAreRefusedWhenTheEvaluationCo
 TEST(CandidateGenerationBounds, ARunWeighsItsStartWhatItMakesAndWhatEachMeasureIsPutTo)
 {
     CandidateHarness harness;
+    harness.AttachZone(kRoom, Floor(10.0f));
     const CandidateEvaluation evaluation = harness.Compile(R"({
         "slots": [{ "name": "spots" }],
         "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "spots" } }],

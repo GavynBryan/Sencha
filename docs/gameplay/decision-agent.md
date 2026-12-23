@@ -171,7 +171,7 @@ an entity: the pass holds pointers to the agents it is deciding for.
 |---|---|
 | `ProfileOf` | for the profile an agent decides by |
 | `Bound` | when a profile's table binds, or binds again |
-| `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run, and a decision that falls due goes by, so after it the agent waits for its next one, at most `decision_seconds`) or Skip (left alone) |
+| `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run; a decision that fell due is made as soon as the hold ends, and later ones at the times they would have been) or Skip (left alone) |
 | `TargetFound` | when it has a target again after having none |
 | `Prepare` | once the target is known, before anything is measured |
 | `OptionEnded` | when the running option's ability has ended; not for one refused its first start |

@@ -602,11 +602,7 @@ struct DecisionAgents::State
         const BoundDecisionProfile* resolved = Bindings.Find(ProfileOf(world, entity));
         const DecisionOptionPlan* underway = resolved != nullptr ? resolved->PlanOf(agent.Option) : nullptr;
         const bool committed = underway != nullptr && underway->Commits && IsAbilityLive(world, entity, agent.Running);
-        const bool held = frozen || turn == DecisionTurn::Hold;
-        // A held agent lets its decisions go by, so a group released together is not all due at once.
-        if (held && agent.UntilDecision <= 0.0f)
-            RestartClock(world, entity, agent);
-        const bool mayDecide = !held && !committed;
+        const bool mayDecide = !frozen && turn == DecisionTurn::Decide && !committed;
         return LiveAgent{ .Agent = seen, .MayDecide = mayDecide, .Ready = mayDecide && agent.UntilDecision <= 0.0f };
     }
 
