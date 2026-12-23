@@ -2133,6 +2133,19 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a camera put on a turret, vehicle seat or carried prop that can cross a tilted link.
 - **Consumer:** Loss Function's vehicles.
 
+## A replicated character with a parent on the client
+
+- **What:** `Parent` is not sent, and `CharacterMoverPool::Reconcile` detaches a parented character only
+  in partitions whose physics runs here. A character authored under another entity, in a zone this client
+  runs no physics for, keeps its parent while the interpolation writes the authority's world-space pose to
+  its `LocalTransform`: it is drawn off by the parent's transform. Found by reading, not reproduced.
+- **Where:** `ReplicationInterpolationSystem` (`engine/src/net/ReplicationInterpolation.cpp`).
+- **Fix:** detach on the client when an entity's pose is first taken from the authority, or compose the
+  pose into the parent's space.
+- **Trigger:** a replicated character placed under another entity in a level, or a game that parents its
+  own copy of one.
+- **Consumer:** networked play in Loss Function's authored levels.
+
 ## What a mirrored body's righting is not told
 
 - **What:** a client draws a mirrored character turning upright from its serial's `LeanTurn` alone
