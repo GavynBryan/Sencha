@@ -45,9 +45,8 @@ An echo is as loud as its way is narrow. A corridor keeps the sound together. Wh
 spreads, and little comes back. So each look also measures how wide and high the space is a quarter, half and three
 quarters of the way there, and the middle one of the three counts (`EchoSquareMetres`), so a side door the sound passes
 changes nothing. Within a few metres of such a door the longest look can go through it, and the corridor's echo comes at
-the wrong time or is missed there
-for a step or two. Through the door of a small room the far wall of a hall gives a quarter of the echo a corridor does.
-An alley without a roof gives a sixth, because its sound goes up and away.
+the wrong time or is missed there for a step or two. Through the door of a small room the far wall of a hall gives a
+quarter of the echo a corridor does. An alley without a roof gives a sixth, because its sound goes up and away.
 
 `RoomSoundOf` turns that into what the mixer takes ([mixer.md](mixer.md), "Ringing and echo"). Each time sound meets a
 surface a tenth of it is lost, and what is open is lost altogether. How long it then takes to fall by 60 dB is Eyring's
