@@ -3609,6 +3609,16 @@ described in `docs/navigation/runtime.md`, "Agents".
   world names its scenes. Give it the links between zones then too (`LinksWithinFocus` finds those within one).
 - **Consumer:** designers of worlds split into zones.
 
+## Walking behind a world link with a doorway at its exit
+
+- **What:** a listener who crosses the middle behind a free-standing aperture hears a sound past a doorway 0.3 m from
+  the far aperture jump by up to 9 dB, and its highs by 17. From 2 m on it is 0.3 dB or less.
+- **Where:** `LeastRound` (`engine/src/spatial/acoustic/WayCrossing.cpp`). The shortest way round goes from one edge to
+  the other there, and the doorway's turn is counted from it.
+- **Fix:** keep a place on each side for the next opening to be turned from, in place of one.
+- **Trigger:** a level with a free-standing link and a doorway within a metre of its exit.
+- **Consumer:** sound through links.
+
 ## A door in front of a world link
 
 - **What:** a `SoundBlocker` right in front of a world link's aperture does not muffle what comes through the link. One in
@@ -3659,3 +3669,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level whose sensor counts occupants that walk by themselves or come from
   another zone.
 - **Consumer:** counting plates and doors that a body holds open.
+
+## A decal or cut-out material from a second content root
+
+- **What:** a cook reads materials from the content root it cooks and from the engine's. A project may have more roots;
+  a material of another one is not found, so its decals are left out and its cut-out faces block light as if solid.
+  Meshes are read as the registry knows them and do not have this fault.
+- **Where:** `CookSourceFiles::FileOf` (`editor/level_editor/src/document/CookSourceFiles.cpp`). Reading materials
+  through their asset records too would remove it and the `SourceRoots` member.
+- **Why not now:** `FindMaterial` also serves cooks that have no registry; what those should read is a decision of its own.
+- **Trigger:** a project with a second content root that holds a decal or cut-out material, or the next change to how a
+  cook finds materials.
+
+## Baked light on a mesh stretched unevenly
+
+- **What:** the light bake turns a placed mesh's normals with the placement's matrix, which is wrong when its scale
+  differs from axis to axis: the baked light then falls as if the surface leaned another way.
+- **Where:** `GatherChartTriangles` (`editor/level_editor/src/document/DocumentLightmapBake.cpp`), placements only.
+- **Why not now:** it changes the baked light of levels that already place such meshes, so it wants pictures of its own.
+- **Trigger:** a stretched mesh with a lightmap UV set looking wrong once baked, or the next change to the placement bake.
