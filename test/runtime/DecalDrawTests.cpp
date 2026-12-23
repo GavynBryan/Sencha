@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <optional>
 #include <vector>
 
 namespace
@@ -180,17 +181,18 @@ TEST(DecalPipeline, IsPulledTowardTheEyeAndWritesNoDepth)
         EXPECT_FALSE(MeshLayerPipelineState(layer, 0, 0).DepthBiasEnable);
 }
 
-TEST(DecalPipeline, OnlyADecalsAlphaCoversItsGlow)
+TEST(DecalPipeline, EachLayerMeetsWhatIsUnderItItsOwnWay)
 {
-    const auto alphaCoversEmission = [](MeshLayer layer) {
-        const GraphicsPipelineDesc desc = MeshLayerPipelineState(layer, 0, 0);
-        const auto constant = std::ranges::find(desc.FragmentSpecializationConstants, kAlphaCoversEmissionConstant,
-                                                &ShaderSpecializationConstant::Id);
-        return constant != desc.FragmentSpecializationConstants.end() && constant->Value != 0;
+    const auto composite = [](MeshLayer layer) -> std::optional<MaterialComposite> {
+        for (const ShaderSpecializationConstant& constant :
+             MeshLayerPipelineState(layer, 0, 0).FragmentSpecializationConstants)
+            if (constant.Id == kMaterialCompositeConstant)
+                return static_cast<MaterialComposite>(constant.Value);
+        return std::nullopt;
     };
-    EXPECT_TRUE(alphaCoversEmission(MeshLayer::Decal));
-    EXPECT_FALSE(alphaCoversEmission(MeshLayer::Blended));
-    EXPECT_FALSE(alphaCoversEmission(MeshLayer::Opaque));
+    EXPECT_EQ(composite(MeshLayer::Opaque), MaterialComposite::Opaque);
+    EXPECT_EQ(composite(MeshLayer::Decal), MaterialComposite::Decal);
+    EXPECT_EQ(composite(MeshLayer::Blended), MaterialComposite::Blended);
 }
 
 // The blended items ask after the decals, for a uniform block and their instances.

@@ -87,8 +87,25 @@ struct MeshInstanceData
     Vec4 LightmapScaleBias;
 };
 
-// MATERIAL_ALPHA_COVERS_EMISSION in mesh_material.glsli.
-inline constexpr std::uint32_t kAlphaCoversEmissionConstant = 4;
+// MATERIAL_COMPOSITE in mesh_material.glsli, and the values it takes.
+inline constexpr std::uint32_t kMaterialCompositeConstant = 2;
+enum class MaterialComposite : std::uint32_t
+{
+    Opaque = 0,
+    Blended = 1,
+    Decal = 2,
+};
+
+[[nodiscard]] constexpr MaterialComposite CompositeOf(MeshLayer layer)
+{
+    switch (layer)
+    {
+        case MeshLayer::Opaque: return MaterialComposite::Opaque;
+        case MeshLayer::Decal: return MaterialComposite::Decal;
+        case MeshLayer::Blended: return MaterialComposite::Blended;
+    }
+    return MaterialComposite::Opaque;
+}
 
 // The state one layer's pipeline has before it is given shaders, a layout and formats: an
 // OpaquePipelineId's bits, and 1 for items drawn in part.

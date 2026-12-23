@@ -312,8 +312,9 @@ The masked variants discard when the sampled base-colour alpha falls below
 carries no material and the shadow vertex layout no UVs, so a masked surface
 still casts its whole silhouette.
 
-Decals have their own family of the four unmasked variants, `Forward/Decal*`: the shader is the blended one with
-`MATERIAL_ALPHA_COVERS_EMISSION` set, so that a clear part of a decal does not glow; depth is
+Decals have their own family of the four unmasked variants, `Forward/Decal*`: the shader is compiled with
+`MATERIAL_COMPOSITE` set to decal, which blends as glass does and scales the glow by alpha too, so that a clear part of a
+decal does not glow; depth is
 tested and not written, and the rasterizer pulls them toward the eye by `OverlayDepthBias` so that they show over the
 surface they lie on ([depth.md](depth.md#winning-a-tie)). They are built at start beside the opaque ones.
 

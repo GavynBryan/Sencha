@@ -196,9 +196,9 @@ GraphicsPipelineDesc MeshLayerPipelineState(MeshLayer layer, std::size_t variant
     desc.FragmentSpecializationConstants = {
         ShaderSpecializationConstant{ .Id = 0, .Value = has(kOpaquePipelineUnlitBit) },
         ShaderSpecializationConstant{ .Id = 1, .Value = has(kOpaquePipelineMaskedBit) },
-        ShaderSpecializationConstant{ .Id = 2, .Value = drawsOver ? 1u : 0u },
+        ShaderSpecializationConstant{ .Id = kMaterialCompositeConstant,
+                                      .Value = static_cast<std::uint32_t>(CompositeOf(layer)) },
         DrawnInPartConstant(inPart),
-        ShaderSpecializationConstant{ .Id = kAlphaCoversEmissionConstant, .Value = decal ? 1u : 0u },
     };
     desc.CullMode = has(kOpaquePipelineDoubleSidedBit) != 0 ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
     return desc;
