@@ -5,6 +5,7 @@
 
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
+#include <debug/DebugLineDrawing.h>
 #include <debug/DebugLines.h>
 #include <ecs/Query.h>
 #include <ecs/World.h>
@@ -119,8 +120,6 @@ namespace
         return s;
     }
 
-    constexpr std::string_view kDebugDrawCVar = "nav.agent.debug.draw";
-    constexpr std::string_view kDebugChannel = "navigation.agents";
     const Vec4 kRouteColor{ 0.25f, 0.85f, 0.45f, 1.0f };
     const Vec4 kCrossingColor{ 0.95f, 0.6f, 0.15f, 1.0f };
     const Vec4 kWaitingColor{ 0.6f, 0.6f, 0.6f, 1.0f };
@@ -132,16 +131,6 @@ namespace
 
     void RegisterCVars(ConsoleRegistry& console)
     {
-        console.RegisterCVar({
-            .Name = std::string(kDebugDrawCVar),
-            .Owner = "navigation",
-            .Type = CVarType::Bool,
-            .DefaultValue = false,
-            .CurrentValue = false,
-            .Help = "Draws every navigation agent's remaining route and destination, and the selected "
-                    "agent's over the scene with its wish direction.",
-            .Source = { "navigation" },
-        });
         for (const CVarSpec& spec : kCVars)
             console.RegisterCVar({
                 .Name = std::string(spec.Name),
@@ -228,6 +217,12 @@ struct NavAgentSystem::State
                   NavQueryContextConfig{ static_cast<std::uint32_t>(ReadAgentCVar(services.Console, 2)), 512 },
                   NavRouteCapacity{})
         , Slots(NavRouteCapacity{})
+        , Lines(services.Console,
+                { .CVar = "nav.agent.debug.draw",
+                  .Channel = "navigation.agents",
+                  .Owner = "navigation",
+                  .Help = "Draws every navigation agent's remaining route and destination, and the selected "
+                          "agent's over the scene with its wish direction." })
     {
     }
 
@@ -252,7 +247,7 @@ struct NavAgentSystem::State
     std::vector<NavPlanInput> Inputs;
     std::vector<EntityId> InputAgents;
     EntityId Selected;
-    bool Drawing = false;
+    DebugLineDrawing Lines;
 
     // -- Shared helpers -------------------------------------------------------
 
@@ -1021,18 +1016,9 @@ struct NavAgentSystem::State
 
     void Draw(World& world)
     {
-        const bool draw = ReadCVarBool(Console, kDebugDrawCVar, false);
-        if (!draw && !Drawing)
-            return;
-        if (!world.HasResource<DebugLineChannels>())
-            world.AddResource<DebugLineChannels>();
-        DebugLineChannels& channels = world.GetResource<DebugLineChannels>();
-        DebugLineList& lines = channels.Lines(channels.Channel(kDebugChannel));
-        lines.Clear();
-        if (draw)
+        if (DebugLineList* lines = Lines.Begin(world))
             for (const EntityId agent : Active)
-                DrawAgent(world, lines, agent);
-        Drawing = draw;
+                DrawAgent(world, *lines, agent);
     }
 
     // True when the agent was judged stuck and its route dropped or ended.

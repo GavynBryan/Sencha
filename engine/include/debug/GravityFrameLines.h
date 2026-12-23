@@ -1,6 +1,7 @@
 #pragma once
 
-class ConsoleRegistry;
+#include <debug/DebugLineDrawing.h>
+
 struct FrameUpdateContext;
 
 // Draws which way is up for each entity whose gravity is not the world's, under `gravity.debug.draw`.
@@ -12,6 +13,5 @@ public:
     void FrameUpdate(FrameUpdateContext& ctx);
 
 private:
-    ConsoleRegistry& Console;
-    bool Drawing = false;
+    DebugLineDrawing Lines;
 };

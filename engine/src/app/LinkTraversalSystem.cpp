@@ -1,7 +1,6 @@
 #include <app/LinkTraversalSystem.h>
 
 #include <app/GameContexts.h>
-#include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/Logger.h>
 #include <debug/DebugLines.h>
@@ -39,8 +38,6 @@
 
 namespace
 {
-    constexpr std::string_view kDebugDrawCVar = "world.links.traversal.debug.draw";
-    constexpr std::string_view kDebugChannel = "world.links.traversal";
     const Vec4 kOverlappingColor{ 0.3f, 0.95f, 0.4f, 1.0f };
     const Vec4 kCommittedColor{ 0.95f, 0.9f, 0.3f, 1.0f };
     const Vec4 kRefusedColor{ 0.95f, 0.25f, 0.2f, 1.0f };
@@ -136,6 +133,12 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
     : Runtime(runtime)
     , Entities(runtime.Entities())
     , Host(std::move(services))
+    , Lines(Host.Console,
+            { .CVar = "world.links.traversal.debug.draw",
+              .Channel = "world.links.traversal",
+              .Owner = "world",
+              .Help = "Draws each character crossing a link: its capsule's reach behind the plane, coloured by phase, and "
+                      "the aperture in red while it holds the character back (world.links.traversal names why)." })
 {
     (void)EnsureLinkCrossings(Entities);
     if (Host.Movers != nullptr)
@@ -144,16 +147,6 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
         Host.AtApertures->SetClosedTo(&ApertureClosedToBody);
     if (Host.Console == nullptr)
         return;
-    Host.Console->RegisterCVar({
-        .Name = std::string(kDebugDrawCVar),
-        .Owner = "world",
-        .Type = CVarType::Bool,
-        .DefaultValue = false,
-        .CurrentValue = false,
-        .Help = "Draws each character crossing a link: its capsule's reach behind the plane, coloured by phase, and "
-                "the aperture in red while it holds the character back (world.links.traversal names why).",
-        .Source = { "world" },
-    });
     (void)Host.Console->RegisterCommand({
         .Name = "world.links.traversal",
         .Owner = "world",
@@ -197,7 +190,7 @@ void LinkTraversalSystem::WatchBodies()
 
 bool LinkTraversalSystem::Idle() const
 {
-    if (!Straddlers_.empty() || Drawing || (Host.AtApertures != nullptr && Host.AtApertures->WatchesAny()))
+    if (!Straddlers_.empty() || Lines.Drawn() || (Host.AtApertures != nullptr && Host.AtApertures->WatchesAny()))
         return false;
     if (Host.Movers == nullptr)
         return true;
@@ -644,17 +637,10 @@ void DeliverLinkCrossed(ResponsesSystem& responses, const ResolvedLink& link, En
 
 void LinkTraversalSystem::Draw()
 {
-    const bool draw = ReadCVarBool(Host.Console, kDebugDrawCVar, false);
-    if (!draw && !Drawing)
+    DebugLineList* drawn = Lines.Begin(Entities);
+    if (drawn == nullptr)
         return;
-    if (!Entities.HasResource<DebugLineChannels>())
-        Entities.AddResource<DebugLineChannels>();
-    DebugLineChannels& channels = Entities.GetResource<DebugLineChannels>();
-    DebugLineList& lines = channels.Lines(channels.Channel(kDebugChannel));
-    lines.Clear();
-    Drawing = draw;
-    if (!draw)
-        return;
+    DebugLineList& lines = *drawn;
     for (const Straddler& straddler : Straddlers_)
     {
         const LinkCrossing* crossing = Entities.TryGet<LinkCrossing>(straddler.Entity);

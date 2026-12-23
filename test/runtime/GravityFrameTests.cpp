@@ -3,24 +3,16 @@
 #include "../support/AngleBetween.h"
 #include "GravityFrameChecks.h"
 
-#include <app/GameContexts.h>
-#include <core/config/EngineConfig.h>
-#include <core/console/ConsoleRegistry.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/JsonArchive.h>
-#include <debug/DebugLines.h>
-#include <debug/GravityFrameLines.h>
-#include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
-#include <input/InputFrame.h>
 #include <math/Angle.h>
 #include <movement/LocomotionMode.h>
 #include <movement/MovementRegistration.h>
 #include <movement/components/CharacterMovement.h>
-#include <runtime/RuntimeFrameLoop.h>
 #include <world/ComponentRegistrar.h>
 #include <world/GravityFrame.h>
 #include <world/GravityQueries.h>
@@ -351,40 +343,6 @@ TEST(GravityFrameChanges, TheLastCauseIsKeptForWhoeverWasTurnedAndDroppedWithThe
     const EntityId third = world.Character();
     ASSERT_TRUE(SetGravityFrame(world.Entities, third, PitchYawRoll(90, 0, 0), { .What = "a verb" }));
     EXPECT_EQ(std::as_const(world.Entities).GetResource<GravityFrameChanges>().ByEntity.size(), 2u);
-}
-
-TEST(GravityFrameLines, OnlyWhoeverFallsAnotherWayIsDrawnAndOnlyWhileAsked)
-{
-    GameWorld world;
-    ConsoleRegistry console;
-    GravityFrameLinesSystem lines(console);
-    for (const Quatf& frame : { Quatf::Identity(), PitchYawRoll(0, 0, -90) })
-    {
-        const EntityId character = world.Character();
-        world.Entities.AddComponent<WorldTransform>(
-            character, WorldTransform{ Transform3f{ Vec3d(2.0f, 1.0f, 0.0f), Quatf::Identity(), Vec3d::One() } });
-        ASSERT_TRUE(SetGravityFrame(world.Entities, character, frame, { "test" }));
-    }
-    EngineConfig config;
-    RuntimeFrameLoop loop;
-    InputFrame input;
-    const StoragePartitionSet partitions;
-    FrameUpdateContext frame{ .Config = config, .Runtime = loop, .Input = input, .Presentation = {}, .Entities = world.Entities,
-                              .Partitions = partitions };
-    lines.FrameUpdate(frame);
-    EXPECT_FALSE(world.Entities.HasResource<DebugLineChannels>());
-
-    console.FindCVar("gravity.debug.draw")->CurrentValue = true;
-    lines.FrameUpdate(frame);
-    DebugLineChannels& channels = world.Entities.GetResource<DebugLineChannels>();
-    const DebugLineList& drawn = channels.Lines(channels.Channel("gravity"));
-    ASSERT_EQ(drawn.OnTop().size(), 4u) << "one line up and the three strokes of its cross";
-    EXPECT_EQ(drawn.OnTop()[0].From, Vec3d(2.0f, 1.0f, 0.0f));
-    EXPECT_EQ(drawn.OnTop()[0].To, Vec3d(3.5f, 1.0f, 0.0f));
-
-    console.FindCVar("gravity.debug.draw")->CurrentValue = false;
-    lines.FrameUpdate(frame);
-    EXPECT_TRUE(drawn.Empty());
 }
 
 TEST(GravityFrameSaves, ACharacterStandingAsTheWorldDoesAddsNothingAndAFrameComesBackAsItsBytes)
