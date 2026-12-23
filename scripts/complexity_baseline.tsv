@@ -159,8 +159,7 @@
 19	editor/level_editor/src/document/CookReceipt.cpp	ReadDocumentCookReceipt
 28	editor/level_editor/src/document/DocumentCook.cpp	ExecuteDocumentCook
 23	editor/level_editor/src/document/DocumentCookInput.cpp	BuildPassthroughScene
-43	editor/level_editor/src/document/DocumentCookInput.cpp	CollectDocumentCookInput
-17	editor/level_editor/src/document/DocumentCookInput.cpp	CollectLightmapPlacements
+38	editor/level_editor/src/document/DocumentCookInput.cpp	CollectDocumentCookInput
 20	editor/level_editor/src/document/DocumentFileActions.cpp	DocumentFileActions::RegisterCommands
 16	editor/level_editor/src/document/DocumentPublication.cpp	StageDocumentReceipt
 24	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::BuildSceneSource
@@ -353,7 +352,6 @@
 30	engine/src/assets/cook/LightmapSurfaceSamples.cpp	ResolveLightmapSurfaceSamples
 30	engine/src/assets/cook/MeshCook.cpp	BuildSkeletonFromSkin
 18	engine/src/assets/cook/MeshCook.cpp	ComposeRootTracks
-18	engine/src/assets/cook/MeshCook.cpp	GenerateSectionTangents
 37	engine/src/assets/cook/MeshCook.cpp	GltfMeshImporter::Import
 67	engine/src/assets/cook/MeshCook.cpp	ImportGltfScene
 39	engine/src/assets/cook/MeshCook.cpp	ReadPrimitive

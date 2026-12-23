@@ -207,7 +207,7 @@ ABI number if it changes an installed header.
 Measured: a layer of decals that fills the view costs 0.21 ms of GPU time, and four cost 0.82 ms
 (`docs/renderer/constraints.md`, "Decals").
 
-### D3. Placed decals in the cook
+### D3. Placed decals in the cook (built)
 
 - The `Decal` component: material, size, depth, order, angle.
 - One mesh entity per receiver and order. A decal on nothing is a cook warning naming it.
@@ -219,6 +219,23 @@ Measured: a layer of decals that fills the view costs 0.21 ms of GPU time, and f
 - **Tests:** cooked twice, the bytes are the same; a level with no decals cooks as before; a
   decal over a lightmap seam; one on a placed prop; one parented to a moving prop; a preserved
   light bake.
+
+**As built, six things differ from the text above, or were left open by it:**
+
+1. **What "still" means.** A mesh takes a level's decals unless physics moves it: a character, or a body that is not static, on it or on
+   anything it hangs from. What an animation or a script moves counts as still. Its decals hang from it and move with it.
+2. **A decal belongs to the nearest entity above it that has a mesh,** not only to its direct parent. Under one that has none, such as
+   a group or a prefab's root, it lies on every still surface; if that moves, the decal is left out with a warning.
+3. **A mesh on more than one zone's border** gets decals from its own zone only. A decal does not reach into the next zone.
+4. **Three warnings and not one.** `decal.on_nothing` for a box that holds nothing to lie on, `decal.left_out` for a decal whose material,
+   box or parent is at fault, `decal.crowded_order` for one order that needs more than one mesh on a surface.
+5. **Meshes, lights and probe volumes hung from another entity were baked where their own transform says, not where they
+   stand.** Decals on props would have shown it. Fixed with this ticket, in changes of their own.
+6. **The figures the test host laid in `golden_decals` are now placed in that level,** and what layers cost is measured
+   in `bench_decal_layers`. Those on links stay with the host, which lays their links and walls too.
+
+Measured: a layer of placed decals that fills the view costs 0.09 ms of GPU time over a wall with baked light, and four cost 0.38 ms
+(`docs/renderer/constraints.md`, "Decals").
 
 ### D4. Triangles kept for marks (merged)
 

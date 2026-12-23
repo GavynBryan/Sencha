@@ -1,5 +1,6 @@
 #include "document/DocumentCook.h"
 #include "document/EditorDocument.h"
+#include "document/LinkCook.h"
 #include "CookedSmapReaders.h"
 #include "document/DocumentSerialization.h"
 
@@ -152,8 +153,8 @@ TEST_F(LevelCookTest, ImmutableCookInputRunsThroughAsyncTaskHandoff)
     document.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
 
     std::string error;
-    std::optional<DocumentCookInput> input = CollectDocumentCookInput(
-        document, Root, 16.0, Logging, nullptr, {}, {}, {}, &error);
+    std::optional<DocumentCookInput> input = CollectLevelCookInput(
+        document, Root, 16.0, Logging, nullptr, {}, {}, &error);
     ASSERT_TRUE(input.has_value()) << error;
 
     auto inputBox = std::make_shared<std::optional<DocumentCookInput>>(

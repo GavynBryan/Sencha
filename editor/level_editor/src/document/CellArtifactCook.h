@@ -16,8 +16,11 @@
 
 struct DocumentCookContext;
 
-// The components every cell entity the cook generates carries, by scene key.
+// The components StaticMeshEntityAt gives an entity, by scene key.
 [[nodiscard]] std::span<const std::string_view> CellEntityComponentKeys();
+
+// An entity of the cooked scene that draws `staticMesh` at `position`, unturned and unscaled.
+[[nodiscard]] JsonValue StaticMeshEntityAt(const Vec3d& position, JsonValue::Object staticMesh);
 
 // A cell mesh staged but not yet written: the lighting bake needs every cell's
 // geometry (for the shared occlusion BVH) before any cell mesh is finalized on

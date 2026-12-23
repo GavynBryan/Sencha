@@ -1,8 +1,8 @@
 #include "DocumentCookFingerprints.h"
 
-#include "BakeTriangleGather.h"
 #include "CellArtifactCook.h"
 #include "CookGraph.h"
+#include "SectionsByMaterial.h"
 
 #include <assets/cook/CookFingerprint.h>
 #include <core/hash/ContentHash.h>
@@ -31,6 +31,12 @@ namespace
         fingerprint.AddFloat(std::string(field) + ".x", value.X)
             .AddFloat(std::string(field) + ".y", value.Y)
             .AddFloat(std::string(field) + ".z", value.Z);
+    }
+
+    void AddQuat(CookFingerprint& fingerprint, std::string_view field, const Quatf& value)
+    {
+        AddVec3(fingerprint, field, Vec3d(value.X, value.Y, value.Z));
+        fingerprint.AddFloat(std::string(field) + ".w", value.W);
     }
 
     void AddVertex(CookFingerprint& fingerprint, const StaticMeshVertex& vertex)
@@ -118,14 +124,14 @@ namespace
         {
             AddMat4(fingerprint, "to_world", placement.ToWorld);
             const std::uint32_t occluding = placement.OccludingSections;
-            if (occluding != 0 && occluding != kEverySectionOccludes)
+            if (occluding != 0 && occluding != kEverySection)
                 fingerprint.AddU32("occluding_sections", occluding);
             fingerprint.AddBool("casts_into_bake", occluding != 0)
-                .AddU64("vertex_count", placement.Geometry.Vertices.size());
-            for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
+                .AddU64("vertex_count", placement.Geometry->Vertices.size());
+            for (const StaticMeshVertex& vertex : placement.Geometry->Vertices)
                 AddVertex(fingerprint, vertex);
-            fingerprint.AddU64("index_count", placement.Geometry.Indices.size());
-            for (std::uint32_t index : placement.Geometry.Indices)
+            fingerprint.AddU64("index_count", placement.Geometry->Indices.size());
+            for (std::uint32_t index : placement.Geometry->Indices)
                 fingerprint.AddU32("index", index);
         }
         return fingerprint.Value();
@@ -143,6 +149,46 @@ namespace
             AddFaces(fingerprint, surface.Faces);
         }
         return fingerprint.Value();
+    }
+
+    void AddMeshBytes(CookFingerprint& fingerprint, const MeshGeometry& geometry)
+    {
+        fingerprint.AddU64("vertices", HashBytes64(std::as_bytes(std::span(geometry.Vertices))))
+            .AddU64("indices", HashBytes64(std::as_bytes(std::span(geometry.Indices))));
+        for (const StaticMeshSection& section : geometry.Sections)
+            fingerprint.AddU32("index_offset", section.IndexOffset).AddU32("index_count", section.IndexCount);
+    }
+
+    // Nothing for a level without decals, whose cook they leave as it was.
+    void AddPlacedDecals(CookFingerprint& document, const DecalCookInput& input)
+    {
+        if (input.Decals.empty())
+            return;
+        CookFingerprint fingerprint("placed_decals", 1);
+        fingerprint.AddU64("decal_count", input.Decals.size());
+        for (const PlacedDecal& decal : input.Decals)
+        {
+            fingerprint.AddString("material", decal.Material.Path)
+                .AddU32("order", static_cast<std::uint32_t>(decal.Order))
+                .AddU64("only_on", decal.OnlyOnMesh.value_or(input.Meshes.size()));
+            AddVec3(fingerprint, "center", decal.Box.Center);
+            AddQuat(fingerprint, "rotation", decal.Box.Rotation);
+            AddVec3(fingerprint, "size", decal.Box.Size);
+            fingerprint.AddFloat("largest_facing_angle", decal.Box.LargestFacingAngle);
+        }
+        for (const DecalMesh& mesh : input.Meshes)
+        {
+            fingerprint.AddU32("entity", mesh.SceneEntityIndex)
+                .AddU32("sections", mesh.Sections)
+                .AddBool("stands_still", mesh.StandsStill);
+            AddVec3(fingerprint, "position", mesh.ToWorld.Position);
+            AddQuat(fingerprint, "rotation", mesh.ToWorld.Rotation);
+            AddVec3(fingerprint, "scale", mesh.ToWorld.Scale);
+            AddMeshBytes(fingerprint, *mesh.Geometry);
+        }
+        for (const std::string& material : input.BrushMaterialsThatTakeNoDecals)
+            fingerprint.AddString("without_decals", material);
+        document.AddDependency("placed_decals", fingerprint.Value());
     }
 
     void AddApertureFrame(CookFingerprint& fingerprint, std::string_view field,
@@ -410,6 +456,7 @@ DocumentCookFingerprints ComputeDocumentCookFingerprints(
         documentFingerprint.AddString("surface_material", material).AddString("surface", surface);
     if (!snapshot.FluidSurfaces.empty())
         documentFingerprint.AddDependency("fluid_surfaces", HashFluidSurfaces(snapshot.FluidSurfaces));
+    AddPlacedDecals(documentFingerprint, snapshot.Decals);
     if (BakesLightmap(snapshot))
     {
         documentFingerprint.AddFloat("diffuse_wrap", lightmapParams.Shading.DiffuseWrap)

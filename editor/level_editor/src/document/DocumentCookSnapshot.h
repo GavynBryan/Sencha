@@ -2,6 +2,7 @@
 
 #include "AcousticCookInput.h"
 #include "BrushCookInput.h"
+#include "DecalCookInput.h"
 #include "FluidSurfaceCook.h"
 
 #include <assets/cook/CookDiagnostic.h>
@@ -21,6 +22,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -37,7 +39,7 @@ struct LightmapPlacement
     EntityId Entity;
     std::uint32_t SceneEntityIndex = UINT32_MAX;
     Mat4 ToWorld = Mat4::Identity();
-    MeshGeometry Geometry;
+    std::shared_ptr<const MeshGeometry> Geometry;
     Vec2d WorldExtent;
     std::uint32_t Chart = 0;
     // Bit per section; zero for a mesh authored not to block baked light.
@@ -76,12 +78,13 @@ struct DocumentCookSnapshot
     std::set<std::string, std::less<>> BrushFaceDecalMaterialPaths;
     // Every product that asks what is solid reads these triangles: collision, navigation and acoustics.
     StaticCollisionGeometry Solid;
-    // What about the brushes did not go as authored (two drawn over each other, a
-    // fluid's surface cut coarser than it asked); warnings, reported with the cook.
-    std::vector<CookDiagnostic> BrushDiagnostics;
+    // What did not go as authored (two brushes drawn over each other, a fluid's surface
+    // cut coarser than it asked, a decal left out); warnings, reported with the cook.
+    std::vector<CookDiagnostic> AuthoringDiagnostics;
     CookChartSet Charts;
     std::vector<LightmapPlacement> Placements;
     std::vector<FluidSurfaceCookInput> FluidSurfaces;
+    DecalCookInput Decals;
     std::vector<BakeDirectLight> BakeLights;
     std::vector<BakeDirectLight> BounceLights;
     std::vector<ProbeVolumeInput> ProbeVolumes;

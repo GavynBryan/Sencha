@@ -3821,6 +3821,12 @@ engine refuses to load. No save, scene or cooked format changes.
 
 ## v199
 
+**The cook's two mesh steps can be called on their own.** `AppendMeshSection` joins `assets/static_mesh/MeshGeometry.h`,
+and `WeldIdenticalVertices` joins `assets/cook/MeshCook.h`. Nothing that was there changes, and no save, wire, scene or
+cooked format does.
+
+## v200
+
 **A character stands, falls and walks along its own up.** `GravityOf(world)` is `WorldGravityOf(world)`, and `GravityOf`
 takes an entity. `LocomotionStepInput::Intent` is `IntentInWorld`, held by value with its wish turned out of the
 character's gravity frame (`movement/IntentInWorld.h`), and `Fall` is the character's own: a mode's step written for the
