@@ -207,7 +207,7 @@ ABI number if it changes an installed header.
 Measured: a layer of decals that fills the view costs 0.21 ms of GPU time, and four cost 0.82 ms
 (`docs/renderer/constraints.md`, "Decals").
 
-### D3. Placed decals in the cook (built)
+### D3. Placed decals in the cook (merged)
 
 - The `Decal` component: material, size, depth, order, angle.
 - One mesh entity per receiver and order. A decal on nothing is a cook warning naming it.
@@ -264,7 +264,7 @@ Measured: a layer of placed decals that fills the view costs 0.09 ms of GPU time
 4. **The 32 MiB default stays,** now measured: the largest level keeps 0.28 MiB
    (`docs/renderer/constraints.md`, "Decals").
 
-### D5. Placing on walls and ceilings
+### D5. Placing on walls and ceilings (merged)
 
 - Placing anything in Kyusu can follow the surface under the pointer, not only stand upright.
 - **Removes:** the deferred entry "Placements standing on a surface". It is due with the first

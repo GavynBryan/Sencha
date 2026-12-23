@@ -1,6 +1,8 @@
 #include "document/placement/PlacementSite.h"
 #include "document/placement/PlacementTurn.h"
 
+#include <math/Angle.h>
+
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -48,7 +50,7 @@ TEST(PlacementSite, AYawTurnsAboutUpFromFacingTowardTheSide)
 TEST(PlacementSite, AFrameOnATiltedPlaneStandsAlongItsNormal)
 {
     const Vec3d normal = Vec3d(0.3f, 1.0f, 0.2f).Normalized();
-    const PlacementSite site = SiteOnPlane(Vec3d(1.0f, 2.0f, 3.0f), normal);
+    const PlacementSite site = SiteOnPlane(Vec3d(1.0f, 2.0f, 3.0f), normal, Vec3d::Forward());
     EXPECT_NEAR(site.Facing.Dot(site.Up), 0.0f, kTolerance);
     EXPECT_NEAR(site.Facing.Magnitude(), 1.0f, kTolerance);
     for (const float yaw : { 0.0f, 1.0f, 2.5f, 4.0f })
@@ -63,8 +65,61 @@ TEST(PlacementSite, AFrameWhoseNormalRunsAlongForwardFacesRight)
 {
     for (const Vec3d normal : { Vec3d(0.0f, 0.0f, 1.0f), Vec3d(0.0f, 0.0f, -1.0f) })
     {
-        const PlacementSite site = SiteOnPlane(Vec3d{}, normal);
+        const PlacementSite site = SiteOnPlane(Vec3d{}, normal, Vec3d::Forward());
         ExpectNear(site.Facing, Vec3d::Right(), "the fallback reference");
+    }
+}
+
+TEST(PlacementSite, OnASurfaceItFacesForwardAlongFloorsAndCeilingsAndUpWalls)
+{
+    const float half = std::sqrt(0.5f);
+    const struct
+    {
+        const char* Surface;
+        Vec3d Normal;
+        Vec3d Facing;
+    } cases[] = {
+        { "floor", Vec3d::Up(), Vec3d::Forward() },
+        { "ceiling", -Vec3d::Up(), Vec3d::Forward() },
+        { "north wall", Vec3d::Backward(), Vec3d::Up() },
+        { "south wall", Vec3d::Forward(), Vec3d::Up() },
+        { "east wall", -Vec3d::Right(), Vec3d::Up() },
+        { "west wall", Vec3d::Right(), Vec3d::Up() },
+        { "slope falling east", Vec3d(half, half, 0.0f), Vec3d::Forward() },
+        { "slope falling south", Vec3d(0.0f, half, half), Vec3d(0.0f, half, -half) },
+    };
+    for (const auto& surface : cases)
+    {
+        const PlacementSite site = SiteOnSurface(Vec3d(1.0f, 2.0f, 3.0f), surface.Normal);
+        ExpectNear(site.Up, surface.Normal, surface.Surface);
+        ExpectNear(site.Facing, surface.Facing, surface.Surface);
+        ExpectNear(PlacementTransform(site, 0.0f).Rotation.RotateVector(Vec3d::Up()), surface.Normal, surface.Surface);
+    }
+    EXPECT_TRUE(PlacementTransform(SiteOnSurface(Vec3d{}, Vec3d::Up()), 0.0f).Rotation.NearlyEquals(Quatf::Identity()))
+        << "on a level floor it is as one standing upright";
+}
+
+TEST(PlacementSite, OverACurvedSurfaceItNeverJumpsAboutTheNormal)
+{
+    constexpr float kStep = 0.05f;    // degrees of slope
+    constexpr float kLargest = 5.0f;  // degrees its facing may turn in one step
+    for (float fallsToward = 15.0f; fallsToward <= 345.0f; fallsToward += 15.0f)
+    {
+        // Along world forward it has to turn right round somewhere: docs/editor/placement.md.
+        if (fallsToward == 180.0f)
+            continue;
+        const float heading = ToRadians(fallsToward);
+        const Vec3d downhill(std::sin(heading), 0.0f, -std::cos(heading));
+        Vec3d before = Vec3d::Forward();
+        for (float slope = 0.0f; slope <= 180.0f; slope += kStep)
+        {
+            const float tilt = ToRadians(slope);
+            const Vec3d normal = Vec3d::Up() * std::cos(tilt) + downhill * std::sin(tilt);
+            const Vec3d facing = SiteOnSurface(Vec3d{}, normal).Facing;
+            ASSERT_GT(facing.Dot(before), std::cos(ToRadians(kLargest)))
+                << "falling toward " << fallsToward << " at a slope of " << slope;
+            before = facing;
+        }
     }
 }
 
@@ -86,7 +141,7 @@ TEST(PlacementTurn, ItFacesWhereThePointerMeetsThePlane)
     {
         const std::optional<PlacementTurn::Aim> aim = PlacementTurn::FacingToward(site, Ray3d(eye, target - eye), 0.5f);
         ASSERT_TRUE(aim.has_value());
-        ExpectNear(aim->Toward, target, "where the ray meets the plane");
+        ExpectNear(aim->FacedPoint, target, "where the ray meets the plane");
         ExpectNear(FacingOf(site, aim->Yaw), (target - site.Point).Normalized(), "faces it");
     }
 }
@@ -116,7 +171,7 @@ TEST(PlacementTurn, ItHoldsWhereThePointIsIllPosed)
 TEST(PlacementTurn, ATiltedSiteTurnsWithinItsOwnPlane)
 {
     const Vec3d normal = Vec3d(0.0f, 1.0f, 1.0f).Normalized();
-    const PlacementSite site = SiteOnPlane(Vec3d{}, normal);
+    const PlacementSite site = SiteOnPlane(Vec3d{}, normal, Vec3d::Forward());
     const Vec3d target = site.Side() * 3.0f;
     const Vec3d eye = target + normal * 5.0f;
     const std::optional<PlacementTurn::Aim> aim = PlacementTurn::FacingToward(site, Ray3d(eye, target - eye), 0.5f);

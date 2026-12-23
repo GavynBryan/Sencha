@@ -9,7 +9,7 @@
 class PlaceCarryInteraction final : public IInteraction
 {
 public:
-    PlaceCarryInteraction(PlacementSubject subject, float yaw);
+    PlaceCarryInteraction(PlacementSubject subject, float yaw, PlacementStance stance);
 
     void OnPointerMove(ToolContext& ctx, EditorViewport& viewport, const PointerEvent& pointer) override;
     void OnPointerUp(ToolContext& ctx, EditorViewport& viewport, const PointerEvent& pointer) override;
@@ -19,4 +19,5 @@ public:
 private:
     PlacementSubject Subject;
     float Yaw = 0.0f;
+    PlacementStance Stance = PlacementStance::Upright;
 };
