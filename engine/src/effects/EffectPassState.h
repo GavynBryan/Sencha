@@ -1,7 +1,9 @@
 #pragma once
 
 #include <attributes/AttributeId.h>
+#include <ecs/CachedQuery.h>
 #include <ecs/EntityId.h>
+#include <effects/ActiveEffect.h>
 #include <effects/EffectId.h>
 
 #include <cstdint>
@@ -40,8 +42,19 @@ struct EffectPassState
         EffectId Def;
     };
 
+    // A periodic effect's pulse, applied once the pass has ended what expired.
+    struct Pulse
+    {
+        EntityId Target;
+        EffectId Def;
+        std::uint64_t Sequence = 0;
+        float Scale = 1.0f;
+    };
+
     std::uint64_t NextSequence = 1;
+    CachedQuery<Query<Read<ActiveEffect>>> Effects;
     std::vector<FoldEntry> Fold;
+    std::vector<Pulse> Pulses;
     std::vector<Override> Overrides;
     std::vector<EntityId> Ending;
     // Targets whose Base or lasting effects changed since the last full resolve.
@@ -51,6 +64,10 @@ struct EffectPassState
 };
 
 EffectPassState& PassStateOf(World& world);
+
+// Keeps the latest cause per target, attribute and direction, so a World that
+// never settles holds at most one of each.
+void NoteCause(EffectPassState& state, const EffectCause& cause);
 
 // Re-resolves the targets changed since the last full resolve, in active
 // partitions, and forgets them.

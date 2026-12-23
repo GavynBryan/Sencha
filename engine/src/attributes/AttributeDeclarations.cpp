@@ -3,6 +3,7 @@
 #include <attributes/AttributeRegistry.h>
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <memory>
 
@@ -67,7 +68,6 @@ namespace
         return value != nullptr && value->IsString() ? value->AsString() : std::string{};
     }
 
-    // The thresholds, or an error naming the first that is not a number.
     std::string ReadThresholds(const JsonValue& entry, std::size_t i, AttributeDeclaration& declaration)
     {
         const JsonValue* thresholds = entry.Find("thresholds");
@@ -77,14 +77,13 @@ namespace
             return std::format("$.data.attributes[{}].thresholds Thresholds are a list of numbers.", i);
         for (const JsonValue& threshold : thresholds->AsArray())
         {
-            if (!threshold.IsNumber())
+            if (!threshold.IsNumber() || !std::isfinite(static_cast<float>(threshold.AsNumber())))
                 return std::format("$.data.attributes[{}].thresholds Thresholds are a list of numbers.", i);
             declaration.Thresholds.push_back(static_cast<float>(threshold.AsNumber()));
         }
         return {};
     }
 
-    // The attributes that bound it and its thresholds, or an error.
     std::string ReadLimits(const JsonValue& entry, std::size_t i, AttributeDeclaration& declaration)
     {
         declaration.MinAttribute = TextOr(entry, "min_attribute");
@@ -174,12 +173,17 @@ namespace
     void DeclareBounds(const AttributeDeclaration& declaration, AttributeId id, AttributeRegistry& attributes,
                        std::vector<std::string>& errors)
     {
+        if (declaration.MinAttribute.empty() && declaration.MaxAttribute.empty())
+            return;
         const AttributeBounds bounds{ .Lower = BoundNamed(declaration.MinAttribute, attributes, declaration.Name, errors),
                                       .Upper = BoundNamed(declaration.MaxAttribute, attributes, declaration.Name, errors) };
-        const AttributeBounds held = attributes.Bounds(id);
-        if (held == bounds)
+        if (bounds.Lower.IsValid() != !declaration.MinAttribute.empty()
+            || bounds.Upper.IsValid() != !declaration.MaxAttribute.empty())
             return;
-        if (held.IsSet())
+        const AttributeBounds current = attributes.Bounds(id);
+        if (current == bounds)
+            return;
+        if (current.IsSet())
             errors.push_back(std::format("'{}' is already bounded by other attributes", declaration.Name));
         else if (!attributes.SetBounds(id, bounds))
             errors.push_back(std::format("'{}' cannot be bounded so: its bounds would bound themselves", declaration.Name));
@@ -188,13 +192,15 @@ namespace
     void DeclareThresholds(const AttributeDeclaration& declaration, AttributeId id, AttributeRegistry& attributes,
                            std::vector<std::string>& errors)
     {
+        if (declaration.Thresholds.empty())
+            return;
         std::vector<float> wanted = declaration.Thresholds;
         std::ranges::sort(wanted);
         wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
-        const std::span<const float> held = attributes.Thresholds(id);
-        if (std::ranges::equal(held, wanted))
+        const std::span<const float> current = attributes.Thresholds(id);
+        if (std::ranges::equal(current, wanted))
             return;
-        if (!held.empty())
+        if (!current.empty())
             errors.push_back(std::format("'{}' already has other thresholds", declaration.Name));
         else if (!attributes.SetThresholds(id, wanted))
             errors.push_back(std::format("'{}' has a threshold that is not a finite number", declaration.Name));

@@ -39,7 +39,7 @@ std::optional<AttributeCrossed> ReadAttributeCrossed(const AuthoredEventDelivery
     AttributeCrossed crossed;
     if (payload == nullptr || !payload->TryGetString(0, attribute) || !payload->TryGetFloat(1, threshold)
         || !payload->TryGetFloat(2, before) || !payload->TryGetFloat(3, after) || !payload->TryGetEnum(4, direction)
-        || !payload->TryGetEntity(5, crossed.Instigator))
+        || (direction != "fell" && direction != "rose") || !payload->TryGetEntity(5, crossed.Instigator))
         return std::nullopt;
     crossed.Attribute = attribute;
     crossed.Threshold = static_cast<float>(threshold);

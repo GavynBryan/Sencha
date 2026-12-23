@@ -41,6 +41,8 @@ void DeclareAttributes(const AttributeDeclarations& declarations, AttributeRegis
 
 // Gives each declared attribute its bounds and thresholds. After every
 // declaration's DeclareAttributes, so a bound may name an attribute declared
-// later or in another file. A different one from what is set is an error.
+// later or in another file. A declaration naming none of either says nothing of
+// it; only a different non-empty set from what is held is an error, and bounds
+// naming an unknown attribute set nothing.
 void DeclareAttributeLimits(const AttributeDeclarations& declarations, AttributeRegistry& attributes,
                             std::vector<std::string>& errors);

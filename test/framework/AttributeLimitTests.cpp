@@ -30,7 +30,7 @@ FixedSimTime At(std::uint64_t tick)
     return FixedSimTime{ .DeltaSeconds = 1.0, .TickIndex = tick };
 }
 
-// Health within MaxHealth, as Loss Function declares them, watched at 0.
+// Health within MaxHealth, watched at 0.
 class AttributeLimits : public ::testing::Test
 {
 protected:
@@ -163,6 +163,40 @@ TEST(AttributeBounds, TheUpperBoundWinsWhereBoundsDisagree)
     EXPECT_FLOAT_EQ(set.GetBase(value), 100.0f) << "the constant maximum still holds";
 }
 
+TEST(AttributeBounds, ABoundOutsideTheRangeCountsAsTheRangesEdge)
+{
+    AttributeRegistry attrs;
+    const AttributeId value = attrs.RegisterAttribute("Value", 0.0f, 100.0f);
+    const AttributeId floor = attrs.RegisterAttribute("Floor", -1000.0f, 1000.0f);
+    const AttributeId ceiling = attrs.RegisterAttribute("Ceiling", -1000.0f, 1000.0f);
+    ASSERT_TRUE(attrs.SetBounds(value, { .Lower = floor, .Upper = ceiling }));
+    AttributeSet set;
+    set.Add(value, 30.0f);
+    set.Add(floor, -500.0f);
+    set.Add(ceiling, -10.0f);
+    ClampAttributeSet(attrs, set);
+    EXPECT_FLOAT_EQ(set.GetBase(value), 0.0f) << "a negative maximum takes it to its own minimum, not below";
+    EXPECT_FLOAT_EQ(set.GetCurrent(value), 0.0f);
+    *set.BasePtr(floor) = 500.0f;
+    *set.CurrentPtr(floor) = 500.0f;
+    *set.BasePtr(ceiling) = 900.0f;
+    *set.CurrentPtr(ceiling) = 900.0f;
+    ClampAttributeSet(attrs, set);
+    EXPECT_FLOAT_EQ(set.GetBase(value), 100.0f) << "a minimum above the range holds it at its own maximum";
+}
+
+TEST(AttributeBounds, AnAttributeKnowsWhenItBoundsAnother)
+{
+    AttributeRegistry attrs;
+    const AttributeId health = attrs.RegisterAttribute("Health");
+    const AttributeId maximum = attrs.RegisterAttribute("MaxHealth");
+    EXPECT_FALSE(attrs.BoundsAnother(maximum));
+    ASSERT_TRUE(attrs.SetBounds(health, { .Lower = {}, .Upper = maximum }));
+    EXPECT_TRUE(attrs.BoundsAnother(maximum));
+    EXPECT_FALSE(attrs.BoundsAnother(health));
+    EXPECT_FALSE(attrs.BoundsAnother(attrs.RegisterAttribute("Later")));
+}
+
 TEST(AttributeBounds, NaNTakesTheDefaultAndCurrentFollowsBase)
 {
     AttributeRegistry attrs;
@@ -265,6 +299,14 @@ TEST_F(AttributeLimits, AnApplicationRaisingTheMaximumAndHealthTogetherKeepsItsH
     const EntityId pawn = Actor(75.0f);
     Hit(pawn, Instant("Upgrade", { { maximum, ModifierOp::Add, 100.0f }, { health, ModifierOp::Add, 100.0f } }));
     EXPECT_FLOAT_EQ(Set(pawn).GetBase(health), 175.0f);
+}
+
+TEST_F(AttributeLimits, LoweringTheMaximumCountsForAHitLaterInTheSameTick)
+{
+    const EntityId pawn = Actor(100.0f);
+    Hit(pawn, Instant("Drain", { { maximum, ModifierOp::Add, -50.0f } }));
+    Hit(pawn, Instant("Damage", { { health, ModifierOp::Add, -20.0f } }));
+    EXPECT_FLOAT_EQ(Set(pawn).GetBase(health), 30.0f);
 }
 
 TEST_F(AttributeLimits, OverhealNeverBanksAgainstAHitInTheSameTick)
@@ -479,6 +521,52 @@ TEST_F(AttributeLimits, AClientKeepsWhatItIsSentAndReportsEachCrossingOnce)
     const std::vector<AttributeCrossing> crossings = Settle();
     ASSERT_EQ(crossings.size(), 1u);
     EXPECT_FALSE(crossings[0].Fell);
+}
+
+TEST_F(AttributeLimits, AFreshEntityWhoseMaximumFallsToZeroInItsFirstTickStillCrosses)
+{
+    const EntityId pawn = Actor(100.0f);
+    Hit(pawn, Instant("Unmade", { { maximum, ModifierOp::Add, -100.0f } }));
+    const std::vector<AttributeCrossing> crossings = Settle();
+    ASSERT_EQ(crossings.size(), 1u) << "health was seeded when the effect touched the entity";
+    EXPECT_EQ(crossings[0].Attribute, health);
+    EXPECT_FLOAT_EQ(crossings[0].Before, 100.0f);
+}
+
+TEST_F(AttributeLimits, AHealThatOnlyExposesAPendingBoundIsNotBlamedForTheFall)
+{
+    const float levels[] = { 0.0f, 120.0f };
+    ASSERT_TRUE(attrs->SetThresholds(health, levels));
+    const EntityId medic = world.CreateEntity();
+    const EntityId pawn = Actor(150.0f, 200.0f);
+    (void)Tick();
+    Set(pawn).SetBase(maximum, 100.0f);
+    Hit(pawn, Instant("Heal", { { health, ModifierOp::Add, 10.0f } }), medic);
+    const std::vector<AttributeCrossing> crossings = Settle();
+    ASSERT_EQ(crossings.size(), 1u);
+    EXPECT_TRUE(crossings[0].Fell);
+    EXPECT_FALSE(crossings[0].Instigator.IsValid()) << "the heal raised health; the lowered maximum took it down";
+}
+
+TEST_F(AttributeLimits, AValueThatIsNotANumberIsNoReading)
+{
+    world.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
+    const EntityId pawn = Actor(50.0f);
+    EXPECT_TRUE(Settle().empty());
+    *Set(pawn).CurrentPtr(health) = std::numeric_limits<float>::quiet_NaN();
+    EXPECT_TRUE(Settle().empty());
+    *Set(pawn).CurrentPtr(health) = 0.0f;
+    const std::vector<AttributeCrossing> crossings = Settle();
+    ASSERT_EQ(crossings.size(), 1u);
+    EXPECT_FLOAT_EQ(crossings[0].Before, 50.0f) << "the last real reading stands";
+}
+
+TEST_F(AttributeLimits, AWriteOverABaseThatWasAlreadyNaNIsNotCountedAsRefused)
+{
+    const EntityId pawn = Actor(80.0f);
+    *Set(pawn).BasePtr(maximum) = std::numeric_limits<float>::quiet_NaN();
+    Hit(pawn, Instant("Damage", { { health, ModifierOp::Add, -10.0f } }));
+    EXPECT_EQ(RefusedNanAttributeWrites(world), 0u);
 }
 
 TEST_F(AttributeLimits, NoThresholdsMeansNoCrossings)

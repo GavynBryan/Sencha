@@ -72,7 +72,7 @@ float AttributeRegistry::Clamp(AttributeId id, float value) const
 bool AttributeRegistry::SetBounds(AttributeId id, AttributeBounds bounds)
 {
     const auto admissible = [&](AttributeId bound) {
-        return !bound.IsValid() || (IsKnown(bound) && bound != id && !Reaches(bound, id));
+        return !bound.IsValid() || (IsKnown(bound) && bound != id && !DependsOn(bound, id));
     };
     if (!IsKnown(id) || !admissible(bounds.Lower) || !admissible(bounds.Upper))
         return false;
@@ -86,17 +86,23 @@ AttributeBounds AttributeRegistry::Bounds(AttributeId id) const
     return IsKnown(id) ? Attrs[id.Value].Bounds : AttributeBounds{};
 }
 
-bool AttributeRegistry::Reaches(AttributeId from, AttributeId to) const
+bool AttributeRegistry::DependsOn(AttributeId from, AttributeId to) const
 {
     if (from == to)
         return true;
     const AttributeBounds& next = Attrs[from.Value].Bounds;
-    return (next.Lower.IsValid() && Reaches(next.Lower, to)) || (next.Upper.IsValid() && Reaches(next.Upper, to));
+    return (next.Lower.IsValid() && DependsOn(next.Lower, to)) || (next.Upper.IsValid() && DependsOn(next.Upper, to));
+}
+
+bool AttributeRegistry::BoundsAnother(AttributeId id) const
+{
+    return id.Value < Bounding.size() && Bounding[id.Value];
 }
 
 void AttributeRegistry::OrderBounded()
 {
     Bounded.clear();
+    Bounding.assign(Attrs.size(), false);
     std::vector<bool> placed(Attrs.size(), false);
     const auto place = [&](auto& self, AttributeId id) -> void {
         if (!id.IsValid() || placed[id.Value])
@@ -105,8 +111,12 @@ void AttributeRegistry::OrderBounded()
         const AttributeBounds& bounds = Attrs[id.Value].Bounds;
         self(self, bounds.Lower);
         self(self, bounds.Upper);
-        if (bounds.IsSet())
-            Bounded.push_back(id);
+        if (!bounds.IsSet())
+            return;
+        Bounded.push_back(id);
+        for (const AttributeId bound : { bounds.Lower, bounds.Upper })
+            if (bound.IsValid())
+                Bounding[bound.Value] = true;
     };
     for (std::uint32_t i = 1; i < Attrs.size(); ++i)
         place(place, AttributeId{ i });
@@ -116,12 +126,12 @@ bool AttributeRegistry::SetThresholds(AttributeId id, std::span<const float> thr
 {
     if (!IsKnown(id) || std::ranges::any_of(thresholds, [](float value) { return !std::isfinite(value); }))
         return false;
-    std::vector<float>& held = Attrs[id.Value].Thresholds;
-    Watched -= held.empty() ? 0 : 1;
-    held.assign(thresholds.begin(), thresholds.end());
-    std::ranges::sort(held);
-    held.erase(std::unique(held.begin(), held.end()), held.end());
-    Watched += held.empty() ? 0 : 1;
+    std::vector<float>& stored = Attrs[id.Value].Thresholds;
+    Watched -= stored.empty() ? 0 : 1;
+    stored.assign(thresholds.begin(), thresholds.end());
+    std::ranges::sort(stored);
+    stored.erase(std::unique(stored.begin(), stored.end()), stored.end());
+    Watched += stored.empty() ? 0 : 1;
     return true;
 }
 

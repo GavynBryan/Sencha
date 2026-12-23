@@ -65,6 +65,8 @@ public:
     [[nodiscard]] AttributeBounds Bounds(AttributeId id) const;
     // The attributes with bounds, each after every attribute that bounds it.
     [[nodiscard]] std::span<const AttributeId> BoundOrder() const { return Bounded; }
+    // Whether some attribute is bounded by this one, as MaxHealth bounds Health.
+    [[nodiscard]] bool BoundsAnother(AttributeId id) const;
 
     // The values whose crossing a settle reports, sorted and without repeats.
     // False for an unknown id or a value that is not finite.
@@ -85,12 +87,14 @@ private:
         std::vector<float> Thresholds;
     };
 
-    [[nodiscard]] bool Reaches(AttributeId from, AttributeId to) const;
+    // Whether `from`'s limits depend on `to`, through any chain of bounds.
+    [[nodiscard]] bool DependsOn(AttributeId from, AttributeId to) const;
     void OrderBounded();
 
     std::vector<AttributeDef> Attrs;                       // [0] is a dummy: id 0 is invalid
     std::unordered_map<std::string, AttributeId> IdsByName;
     std::unordered_map<std::uint32_t, AttributeId> IdsByWireKey;
     std::vector<AttributeId> Bounded;
+    std::vector<bool> Bounding;
     std::size_t Watched = 0;
 };

@@ -31,8 +31,8 @@ AttributeWatch& WatchOf(World& world)
     return world.AddResource<AttributeWatch>();
 }
 
-// The row for an attribute, made from `settled` when the watch has not met it.
-Row& RowFor(AttributeWatch& watch, EntityId entity, AttributeId attribute, float settled)
+// Made from `settled` when the watch has not met the attribute.
+Row& FindOrAddRow(AttributeWatch& watch, EntityId entity, AttributeId attribute, float settled)
 {
     const auto key = std::tuple(entity, attribute);
     auto at = std::lower_bound(watch.Rows.begin(), watch.Rows.end(), key, RowBefore);
@@ -55,7 +55,7 @@ void Cross(AttributeWatch& watch, EntityId entity, AttributeId attribute, std::s
             if (before > *threshold && after <= *threshold)
                 report(*threshold, true);
     }
-    else
+    else if (after > before)
     {
         for (const float threshold : thresholds)
             if (before <= threshold && after > threshold)
@@ -66,8 +66,7 @@ void Cross(AttributeWatch& watch, EntityId entity, AttributeId attribute, std::s
 void CompareWatched(World& world, const StoragePartitionSet& partitions, const AttributeRegistry& registry,
                     AttributeWatch& watch)
 {
-    Query<Read<AttributeSet>> sets(world);
-    sets.ForEachChunkIn(partitions, [&](auto& view) {
+    watch.Sets.In(world).ForEachChunkIn(partitions, [&](auto& view) {
         const auto rows = view.template Read<AttributeSet>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
             for (int slot = 0; slot < rows[i].Count; ++slot)
@@ -77,10 +76,13 @@ void CompareWatched(World& world, const StoragePartitionSet& partitions, const A
                 if (thresholds.empty())
                     continue;
                 const float value = rows[i].Current[slot];
-                Row& row = RowFor(watch, view.Entity(i), attribute, value);
+                Row& row = FindOrAddRow(watch, view.Entity(i), attribute, value);
+                row.Seen = true;
+                // Not a reading: what it last settled at stands.
+                if (!std::isfinite(value))
+                    continue;
                 Cross(watch, row.Entity, attribute, thresholds, row.Settled, value);
                 row.Settled = value;
-                row.Seen = true;
             }
     });
 }
@@ -101,9 +103,9 @@ void NameInstigators(World& world, AttributeWatch& watch)
     const std::vector<EffectCause>& causes = PassStateOf(world).Causes;
     for (AttributeCrossing& crossing : watch.Crossings)
     {
-        const auto cause = std::ranges::find_if(causes, [&](const EffectCause& held) {
-            return held.Target == crossing.Entity && held.Attribute == crossing.Attribute
-                && held.Lowered == crossing.Fell;
+        const auto cause = std::ranges::find_if(causes, [&](const EffectCause& noted) {
+            return noted.Target == crossing.Entity && noted.Attribute == crossing.Attribute
+                && noted.Lowered == crossing.Fell;
         });
         if (cause != causes.end())
             crossing.Instigator = cause->Instigator;
@@ -111,9 +113,12 @@ void NameInstigators(World& world, AttributeWatch& watch)
 }
 } // namespace
 
-void SeedAttributeWatch(World& world, EntityId entity, AttributeId attribute, float settled)
+void SeedAttributeWatch(World& world, EntityId entity, const AttributeSet& set, const AttributeRegistry& registry)
 {
-    (void)RowFor(WatchOf(world), entity, attribute, settled);
+    AttributeWatch& watch = WatchOf(world);
+    for (int slot = 0; slot < set.Count; ++slot)
+        if (!registry.Thresholds(set.Ids[slot]).empty() && std::isfinite(set.Current[slot]))
+            (void)FindOrAddRow(watch, entity, set.Ids[slot], set.Current[slot]);
 }
 
 std::span<const AttributeCrossing> SettleAttributes(World& world, const StoragePartitionSet& partitions)
@@ -124,16 +129,16 @@ std::span<const AttributeCrossing> SettleAttributes(World& world, const StorageP
     else
         PassStateOf(world).Unresolved.clear();
     const AttributeRegistry* registry = std::as_const(world).TryGetResource<AttributeRegistry>();
-    AttributeWatch* held = world.TryGetResource<AttributeWatch>();
+    AttributeWatch* existing = world.TryGetResource<AttributeWatch>();
     if (registry == nullptr || !registry->WatchesThresholds() || !world.IsRegistered<AttributeSet>())
     {
-        if (held != nullptr)
-            held->Crossings.clear();
+        if (existing != nullptr)
+            existing->Crossings.clear();
         PassStateOf(world).Causes.clear();
-        return held != nullptr ? std::span<const AttributeCrossing>(held->Crossings) : std::span<const AttributeCrossing>{};
+        return existing != nullptr ? std::span<const AttributeCrossing>(existing->Crossings) : std::span<const AttributeCrossing>{};
     }
 
-    AttributeWatch& watch = held != nullptr ? *held : world.AddResource<AttributeWatch>();
+    AttributeWatch& watch = existing != nullptr ? *existing : world.AddResource<AttributeWatch>();
     watch.Crossings.clear();
     CompareWatched(world, partitions, *registry, watch);
     Forget(world, partitions, watch);
@@ -153,8 +158,10 @@ void RetryAttributeCrossing(World& world, const AttributeCrossing& crossing)
     // Just on the side it came from, so only this threshold is passed again.
     const float from = crossing.Fell ? std::nextafter(crossing.Threshold, std::numeric_limits<float>::infinity())
                                      : crossing.Threshold;
-    RowFor(*watch, crossing.Entity, crossing.Attribute, from).Settled = from;
+    if (!std::isfinite(from))
+        return;
+    FindOrAddRow(*watch, crossing.Entity, crossing.Attribute, from).Settled = from;
     if (crossing.Instigator.IsValid())
-        PassStateOf(world).Causes.push_back({ .Target = crossing.Entity, .Attribute = crossing.Attribute,
-                                              .Instigator = crossing.Instigator, .Lowered = crossing.Fell });
+        NoteCause(PassStateOf(world), { .Target = crossing.Entity, .Attribute = crossing.Attribute,
+                                        .Instigator = crossing.Instigator, .Lowered = crossing.Fell });
 }

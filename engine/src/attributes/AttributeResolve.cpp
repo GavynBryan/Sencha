@@ -9,12 +9,11 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <utility>
 
 namespace
 {
-float Limited(float value, float lower, float upper)
+float WithinUpperFirst(float value, float lower, float upper)
 {
     return std::min(std::max(value, lower), upper);
 }
@@ -35,18 +34,18 @@ void ClampToRange(const AttributeRegistry& registry, AttributeSet& set)
 
 void ClampToBounds(const AttributeRegistry& registry, AttributeSet& set)
 {
-    constexpr float kNone = std::numeric_limits<float>::infinity();
     for (const AttributeId id : registry.BoundOrder())
     {
         float* base = set.BasePtr(id);
         if (base == nullptr)
             continue;
         const AttributeBounds bounds = registry.Bounds(id);
-        const float lower = std::max(registry.Min(id), set.Has(bounds.Lower) ? set.GetCurrent(bounds.Lower) : -kNone);
-        const float upper = std::min(registry.Max(id), set.Has(bounds.Upper) ? set.GetCurrent(bounds.Upper) : kNone);
-        *base = Limited(*base, lower, upper);
+        // Each bound is held to the attribute's own range first, so that range always holds.
+        const float lower = registry.Clamp(id, set.Has(bounds.Lower) ? set.GetCurrent(bounds.Lower) : registry.Min(id));
+        const float upper = registry.Clamp(id, set.Has(bounds.Upper) ? set.GetCurrent(bounds.Upper) : registry.Max(id));
+        *base = WithinUpperFirst(*base, lower, upper);
         float* current = set.CurrentPtr(id);
-        *current = Limited(*current, lower, upper);
+        *current = WithinUpperFirst(*current, lower, upper);
     }
 }
 

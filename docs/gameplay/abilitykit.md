@@ -200,10 +200,11 @@ All in fixed logic, ordered with `After<>`:
 
 1. `ActorTimeSystem` -- each actor's clock from its time leases.
 2. `AbilitySystem` -- the pass ("Runtime"); on a client, its predicted pass.
-3. Movement's composition, then `AttributeResolveSystem` and `EffectLifetimeSystem`,
+3. `EffectRestoreSystem` -- a loaded entity's kept effects, on its first tick.
+4. Movement's composition, then `AttributeResolveSystem` and `EffectLifetimeSystem`,
    then `EffectReactionSystem`.
-4. `AbilityPresentationSystem`, where something presents.
-5. After fixed logic and its event drain, before destroyed entities go:
+5. `AbilityPresentationSystem`, where something presents.
+6. After fixed logic and its event drain, before destroyed entities go:
    `SettleAttributes`, then `attribute.crossed` for each crossing ("Settling").
 
 ## Effects
@@ -277,11 +278,14 @@ What the effect runtime guarantees today (`effects/EffectSystem.h`,
   highest), and a missing definition, attribute set or attribute, or a cost that
   is not an Instant Add, refuses.
 - **A write keeps its limits.** After all of one application's modifiers, Base is
-  clamped to the attribute's range; when the application wrote an attribute with
-  a `min_attribute` or `max_attribute`, its target is resolved at once, so Base
-  and Current also stay within the bounding attributes' Current. A heal past
-  MaxHealth is lost, not banked against the next hit in the same tick. A Base
-  that would become NaN is refused and counted (`RefusedNanAttributeWrites`).
+  clamped to the attribute's range. On the authority, when the application wrote
+  an attribute with a `min_attribute` or `max_attribute`, or one that bounds
+  another, its target is resolved at once (a scan of the active effects), so
+  Base and Current also stay within the bounding attributes' Current. A heal past
+  MaxHealth is lost, not banked against the next hit in the same tick, and a
+  lowered MaxHealth counts for the next hit too. A Base that would become NaN is
+  refused and counted (`RefusedNanAttributeWrites`). A periodic effect's pulses
+  land after the lifetime pass has ended what expired, in application order.
 
 ## Settling
 
@@ -291,12 +295,16 @@ where attribute values are final for the tick:
 
 - **Limits.** On the authority, every target whose effects began, ended or
   pulsed since its last resolve is resolved again, so an expiry meets its bounds
-  the tick it happens. A direct `SetBase` meets them at the next tick's resolve. A bounded attribute's limits
-  are its range and the Current of the attributes named by its declaration's
-  `min_attribute` and `max_attribute` (`"max_attribute": "MaxHealth"` on Health).
-  Lowering the maximum takes Health down with it for good; raising it again does
-  not give the difference back. Bounds that would bound themselves, directly or
-  through others, are refused when declared.
+  the tick it happens. A direct `SetBase` meets them at the next tick's resolve.
+  A bounded attribute's limits are its range and the Current of the attributes
+  named by its declaration's `min_attribute` and `max_attribute`
+  (`"max_attribute": "MaxHealth"` on Health). Lowering the maximum takes Health
+  down with it for good; raising it again does not give the difference back.
+  The attribute's own range holds over its bounds: a negative MaxHealth takes
+  Health to its minimum, not below. Bounds that would bound themselves, directly
+  or through others, are refused when declared, as is a bound naming an
+  attribute nothing declares; a declaration that names no bounds or thresholds
+  leaves those another file declared.
 - **Thresholds.** An attribute may declare `"thresholds": [0, 25]` (or
   `AttributeRegistry::SetThresholds` in code), kept sorted and without repeats.
   The settle compares the Current of every attribute set in the active
@@ -304,13 +312,15 @@ where attribute values are final for the tick:
   and reports a crossing when it falls from above a threshold to it or below, or
   rises from it or below to above. One change past several thresholds reports
   each, in the order it passed them. A value first seen is taken as it is, with
-  no crossing; a dormant entity is compared again when it wakes. A value that
-  goes down and back up within one tick crosses nothing.
+  no crossing, unless an effect touched the entity first, which records every
+  watched attribute it holds; a dormant entity is compared again when it wakes.
+  A value that goes down and back up within one tick crosses nothing, and one
+  that is not a finite number is no reading.
 - **`attribute.crossed`.** Each crossing is published, and delivered to the
   entity's responses, as `attribute.crossed` with `attribute`, `threshold`,
   `before`, `after`, `direction` (`fell` or `rose`) and `instigator`: whoever
-  applied the tick's latest instant or periodic effect that moved its Base that
-  way, empty when only a lasting effect, an expiry or a direct write did.
+  applied the tick's latest instant or periodic effect whose modifiers moved its
+  Base that way, before any limit, empty when only a lasting effect, an expiry or a direct write did.
   Subscribers hear it at the next tick's drain; one that must end an entity does
   so in its callback. When the event queue refuses one, the
   crossing is reported again at the next settle.

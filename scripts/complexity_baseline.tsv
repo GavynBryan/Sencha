@@ -412,7 +412,7 @@
 33	engine/src/effects/EffectDefinitionData.cpp	Compile
 17	engine/src/effects/EffectSystem.cpp	ApplyEffect
 27	engine/src/effects/EffectSystem.cpp	FoldActiveEffectsWhere
-18	engine/src/effects/EffectSystem.cpp	TickEffectsImpl
+17	engine/src/effects/EffectSystem.cpp	TickEffectsImpl
 22	engine/src/equipment/Equipment.cpp	Derive
 21	engine/src/equipment/Equipment.cpp	Equipment::Cycle
 29	engine/src/equipment/Equipment.cpp	Equipment::Equip

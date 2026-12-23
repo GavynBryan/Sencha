@@ -17,6 +17,7 @@
 #include <world/identity/PersistentEntityIndex.h>
 #include <time/ActorTime.h>
 #include <time/ActorTimeLeases.h>
+#include <world/SimulationAuthority.h>
 
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
@@ -74,61 +75,49 @@ void NoteUnresolved(World& world, EntityId target)
         unresolved.push_back(target);
 }
 
-// Keeps the latest cause per target, attribute and direction, so a World that
-// never settles holds at most one of each.
-void NoteCause(EffectPassState& state, const EffectCause& cause)
-{
-    const auto same = std::ranges::find_if(state.Causes, [&](const EffectCause& held) {
-        return held.Target == cause.Target && held.Attribute == cause.Attribute && held.Lowered == cause.Lowered;
-    });
-    if (same != state.Causes.end())
-        state.Causes.erase(same);
-    state.Causes.push_back(cause);
-}
-
 // A NaN put no value at all, so the Base it replaced stands.
 void RefuseNanWrites(EffectPassState& state, AttributeSet& set, const float (&before)[AttributeSet::Capacity])
 {
     for (int i = 0; i < set.Count; ++i)
-        if (std::isnan(set.Base[i]))
+        if (std::isnan(set.Base[i]) && !std::isnan(before[i]))
         {
             set.Base[i] = before[i];
             ++state.NanWritesRefused;
         }
 }
 
-bool WritesBoundedAttribute(const AttributeRegistry& registry, const EffectDefinition& def)
+// Whether a write could move another attribute's limits, or its own.
+bool WritesLimitedAttribute(const AttributeRegistry& registry, const EffectDefinition& def)
 {
-    return std::ranges::any_of(def.Modifiers, [&](const EffectModifier& m) { return registry.Bounds(m.Attr).IsSet(); });
+    return std::ranges::any_of(def.Modifiers, [&](const EffectModifier& m) {
+        return registry.Bounds(m.Attr).IsSet() || registry.BoundsAnother(m.Attr);
+    });
 }
 
-void WatchWrites(World& world, const BaseApplication& application, const AttributeSet& set,
-                 const float (&before)[AttributeSet::Capacity], const AttributeRegistry& registry)
+void NoteCauses(World& world, const BaseApplication& application, const AttributeSet& set,
+                const float (&before)[AttributeSet::Capacity], const AttributeRegistry& registry)
 {
     EffectPassState& state = PassStateOf(world);
     const EntityId instigator = application.Source != nullptr ? application.Source->Instigator : EntityId{};
     for (int i = 0; i < set.Count; ++i)
-        if (set.Base[i] != before[i] && !registry.Thresholds(set.Ids[i]).empty())
-            NoteCause(state, { .Target = application.Target, .Attribute = set.Ids[i], .Instigator = instigator,
-                               .Lowered = set.Base[i] < before[i] });
+    {
+        const float after = set.Base[i];
+        if (std::isnan(after) || std::isnan(before[i]) || after == before[i] || registry.Thresholds(set.Ids[i]).empty())
+            continue;
+        NoteCause(state, { .Target = application.Target, .Attribute = set.Ids[i], .Instigator = instigator,
+                           .Lowered = after < before[i] });
+    }
 }
 
-void SeedWatchedAttributes(World& world, EntityId target, const AttributeSet& set, const EffectDefinition& def,
-                           const AttributeRegistry& registry)
-{
-    for (const EffectModifier& m : def.Modifiers)
-        if (set.Has(m.Attr) && !registry.Thresholds(m.Attr).empty())
-            SeedAttributeWatch(world, target, m.Attr, set.GetCurrent(m.Attr));
-}
-
-void KeepLimits(World& world, EntityId target, AttributeSet& set, const EffectDefinition& def,
-                const AttributeRegistry& registry)
+void ClampToLimits(World& world, EntityId target, AttributeSet& set, const EffectDefinition& def,
+                   const AttributeRegistry& registry)
 {
     for (int i = 0; i < set.Count; ++i)
         set.Base[i] = registry.Clamp(set.Ids[i], set.Base[i]);
     // Against what bounds it now, with this application's own changes, so
-    // overheal never stays in Base to absorb a later hit.
-    if (WritesBoundedAttribute(registry, def))
+    // overheal never stays in Base to absorb a later hit. A client keeps the rest
+    // for the authority's word.
+    if (IsSimulationAuthority(world) && WritesLimitedAttribute(registry, def))
         ResolveTargets(world, std::span(&target, 1));
 }
 
@@ -151,7 +140,7 @@ void ApplyModifiersToBase(
     }
     const bool watched = attrReg != nullptr && attrReg->WatchesThresholds();
     if (watched)
-        SeedWatchedAttributes(world, application.Target, set, def, *attrReg);
+        SeedAttributeWatch(world, application.Target, set, *attrReg);
     float before[AttributeSet::Capacity];
     std::copy_n(set.Base, set.Count, before);
 
@@ -161,10 +150,11 @@ void ApplyModifiersToBase(
                 if (float* b = set.BasePtr(m.Attr)) ApplyModifier(*b, op, m.Magnitude * scale);
     RefuseNanWrites(PassStateOf(world), set, before);
 
-    if (attrReg != nullptr)
-        KeepLimits(world, application.Target, set, def, *attrReg);
+    // From what the modifiers did, before a limit this write only exposed.
     if (watched)
-        WatchWrites(world, application, set, before, *attrReg);
+        NoteCauses(world, application, set, before, *attrReg);
+    if (attrReg != nullptr)
+        ClampToLimits(world, application.Target, set, def, *attrReg);
     NoteUnresolved(world, application.Target);
     if (log != nullptr)
         log->Settle(set);
@@ -194,6 +184,22 @@ void EndCollected(World& world, std::vector<EntityId>& ending)
     ending.clear();
 }
 
+// In application order, once what expired this pass has ended.
+void ApplyPulses(World& world, std::vector<EffectPassState::Pulse>& pulses)
+{
+    const EffectRegistry* effects = std::as_const(world).TryGetResource<EffectRegistry>();
+    const AttributeRegistry* attributes = std::as_const(world).TryGetResource<AttributeRegistry>();
+    std::ranges::stable_sort(pulses, {}, &EffectPassState::Pulse::Sequence);
+    for (const EffectPassState::Pulse& pulse : pulses)
+    {
+        const EffectDefinition* def = effects != nullptr ? effects->Get(pulse.Def) : nullptr;
+        AttributeSet* set = world.IsAlive(pulse.Target) ? world.TryGet<AttributeSet>(pulse.Target) : nullptr;
+        if (def != nullptr && set != nullptr)
+            ApplyModifiersToBase(world, { pulse.Target, pulse.Def }, *set, *def, pulse.Scale, attributes);
+    }
+    pulses.clear();
+}
+
 void TickEffectsImpl(
     World& world,
     const StoragePartitionSet* partitions)
@@ -201,7 +207,6 @@ void TickEffectsImpl(
     if (!world.IsRegistered<ActiveEffect>())
         return;
     const EffectRegistry* effReg = std::as_const(world).TryGetResource<EffectRegistry>();
-    const AttributeRegistry* attrReg = std::as_const(world).TryGetResource<AttributeRegistry>();
     EffectPassState& state = PassStateOf(world);
     const bool hasClocks = world.IsRegistered<ActorTime>();
 
@@ -238,8 +243,7 @@ void TickEffectsImpl(
             {
                 if (ae.PeriodTicks > 0 && --ae.TicksToPeriod == 0)
                 {
-                    if (AttributeSet* set = world.TryGet<AttributeSet>(ae.Target))
-                        ApplyModifiersToBase(world, { ae.Target, ae.Def }, *set, *def, ae.Scale, attrReg);
+                    state.Pulses.push_back({ ae.Target, ae.Def, ae.Sequence, ae.Scale });
                     ae.TicksToPeriod = ae.PeriodTicks;
                 }
                 if (ae.RemainingTicks != kEffectNeverEnds && --ae.RemainingTicks == 0)
@@ -252,9 +256,9 @@ void TickEffectsImpl(
     });
 
     EndCollected(world, state.Ending);
+    ApplyPulses(world, state.Pulses);
 }
 
-// Folds the lasting effects on every target `folds` takes.
 template <typename Folds>
 void FoldActiveEffectsWhere(World& world, Folds folds)
 {
@@ -264,8 +268,7 @@ void FoldActiveEffectsWhere(World& world, Folds folds)
     EffectPassState& state = PassStateOf(world);
 
     state.Fold.clear();
-    Query<Read<ActiveEffect>> query(world);
-    query.ForEachChunk([&](auto& view)
+    state.Effects.In(world).ForEachChunk([&](auto& view)
     {
         const auto effects = view.template Read<ActiveEffect>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
@@ -369,6 +372,10 @@ EntityId SpawnLastingEffect(World& world, ActiveEffect ae, const EffectDefinitio
                 ae.GrantedTags[ae.GrantedTagCount++] = tag;
     }
 
+    const AttributeRegistry* attributes = std::as_const(world).TryGetResource<AttributeRegistry>();
+    const AttributeSet* set = std::as_const(world).TryGet<AttributeSet>(target);
+    if (attributes != nullptr && set != nullptr && attributes->WatchesThresholds())
+        SeedAttributeWatch(world, target, *set, *attributes);
     const EntityId fx = world.CreateEntity(StoragePartitionId::Default());
     world.AddComponent<ActiveEffect>(fx, ae);
     NoteUnresolved(world, target);
@@ -385,6 +392,16 @@ EntityId SpawnLastingEffect(World& world, ActiveEffect ae, const EffectDefinitio
     return fx;
 }
 } // namespace
+
+void NoteCause(EffectPassState& state, const EffectCause& cause)
+{
+    const auto same = std::ranges::find_if(state.Causes, [&](const EffectCause& noted) {
+        return noted.Target == cause.Target && noted.Attribute == cause.Attribute && noted.Lowered == cause.Lowered;
+    });
+    if (same != state.Causes.end())
+        state.Causes.erase(same);
+    state.Causes.push_back(cause);
+}
 
 EffectPassState& PassStateOf(World& world)
 {
