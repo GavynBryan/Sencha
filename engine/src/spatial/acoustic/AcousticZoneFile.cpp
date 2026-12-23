@@ -2,6 +2,7 @@
 
 #include <core/serialization/HashedChunkFile.h>
 #include <core/serialization/Serialize.h>
+#include <math/IsFinite.h>
 #include <math/MathSchemas.h>
 
 #include <algorithm>
@@ -109,7 +110,6 @@ namespace
         }
     }
 
-    bool IsFinite(const Vec3d& v) { return std::isfinite(v.X) && std::isfinite(v.Y) && std::isfinite(v.Z); }
     bool IsBox(const Aabb3d& box) { return IsFinite(box.Min) && IsFinite(box.Max) && box.IsValid(); }
 
     bool IsSize(float value) { return std::isfinite(value) && value >= 0.0f; }
