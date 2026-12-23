@@ -133,6 +133,19 @@ TEST_F(CookedLeftoversTest, ALevelInAnotherContentRootKeepsWhatItPublished)
     EXPECT_TRUE(fs::exists(bake));
 }
 
+TEST_F(CookedLeftoversTest, NothingIsGoneWhileAContentRootIsAway)
+{
+    Record("levels/hall.sscene", "levels/hall.smap");
+    Record("levels/shared.sscene", "levels/shared.smap");
+    const fs::path away = Root / "not_there";
+    const std::vector<fs::path> roots{ away, Root };
+
+    EXPECT_EQ(ClearAndHoldCookedFolders(roots, Logging.GetLogger<CookedLeftoversTest>()).size(), 1u);
+
+    EXPECT_TRUE(fs::exists(Root / ".cooked/levels/shared.smap"));
+    EXPECT_FALSE(fs::exists(away));
+}
+
 TEST_F(CookedLeftoversTest, KeptBakesOfAGoneLevelAndUnfinishedCooksAreCleared)
 {
     const fs::path live = KeepBake("levels/hall.sscene", 1, 0);

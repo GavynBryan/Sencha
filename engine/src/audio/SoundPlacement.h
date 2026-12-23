@@ -13,6 +13,7 @@ struct SoundPlacement
     float Gain = 0.0f;
     float Pan = 0.0f; // -1 left, 0 ahead, behind or overhead, 1 right
     float LowPassHz = kUnfilteredHz;
+    float RoomShare = 0.0f; // how loud the room hears it, which falls more slowly than Gain
 };
 
 // What stands in the way of a sound does to it.

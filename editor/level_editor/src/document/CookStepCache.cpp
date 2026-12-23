@@ -3,6 +3,7 @@
 #include "CookArtifactPaths.h"
 #include "CookArtifactTransaction.h"
 #include "CookGraph.h"
+#include "FolderEntries.h"
 
 #include <core/assets/AssetPath.h>
 #include <core/hash/ContentHash.h>
@@ -47,11 +48,9 @@ namespace
 
     std::vector<std::filesystem::path> FoldersIn(const std::filesystem::path& parent)
     {
-        std::vector<std::filesystem::path> folders;
+        std::vector<std::filesystem::path> folders = EntriesOf(parent);
         std::error_code ec;
-        for (std::filesystem::directory_iterator it(parent, ec), end; !ec && it != end; it.increment(ec))
-            if (std::error_code kind; it->is_directory(kind))
-                folders.push_back(it->path());
+        std::erase_if(folders, [&ec](const std::filesystem::path& entry) { return !std::filesystem::is_directory(entry, ec); });
         return folders;
     }
 

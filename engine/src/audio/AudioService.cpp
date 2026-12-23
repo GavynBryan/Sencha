@@ -54,6 +54,9 @@ namespace
             else
             {
                 const std::optional<std::uint32_t> parent = IndexOf(buses, bus.Parent);
+                const bool isSecondRoom = bus.Rings && std::ranges::any_of(buses, &AudioBus::Rings);
+                if (isSecondRoom)
+                    log.Error("bus '{}' does not ring: another already does, and there is one room", bus.Name);
                 if (!parent && !bus.Parent.empty())
                     log.Error("bus '{}' is under none: its parent '{}' is not listed before it", bus.Name, bus.Parent);
                 buses.push_back({ .Name = bus.Name,
@@ -63,6 +66,7 @@ namespace
                                   .StealPolicy = bus.StealPolicy,
                                   .Parent = parent,
                                   .LowPassHz = bus.LowPassHz,
+                                  .Rings = bus.Rings && !isSecondRoom,
                                   .SliderLabel = bus.SliderLabel });
             }
         }
@@ -111,24 +115,55 @@ struct AudioService::State
         , Sliders(SlidersFor(Buses, log))
         , Mixer(MixerVoicesFor(Buses))
     {
+        UpdateMix(); // so there is a level for every bus from the start
         if (enablePlayback)
             Device.emplace(log, Mixer);
     }
 
     [[nodiscard]] std::optional<std::uint32_t> FindBus(std::string_view name) const { return IndexOf(Buses, name); }
 
+    // At pitch 0 the mixer keeps it silent, so it must not take the place of one that is heard.
+    [[nodiscard]] static bool StandsStill(const PlayingSound& sound)
+    {
+        return sound.Paused || !(sound.Asked.Pitch > 0.0f);
+    }
+
     [[nodiscard]] float GainIfHeard(const PlayingSound& sound) const
     {
-        // At pitch 0 the mixer keeps it silent, so it must not take the place of one that is heard.
-        return sound.Paused || !(sound.Asked.Pitch > 0.0f) ? 0.0f : FiniteOr(sound.Asked.Gain * Levels[sound.Bus].Gain, 0.0f);
+        return StandsStill(sound) ? 0.0f : FiniteOr(sound.Asked.Gain * Levels[sound.Bus].Gain, 0.0f);
+    }
+
+    [[nodiscard]] float RoomShareIfHeard(const PlayingSound& sound) const
+    {
+        return StandsStill(sound) ? 0.0f : FiniteOr(sound.Asked.RoomShare * Levels[sound.Bus].RoomShare, 0.0f);
+    }
+
+    // A sound too quiet to hear by itself can still be heard ringing.
+    [[nodiscard]] float LoudnessOf(const PlayingSound& sound) const
+    {
+        return std::max(GainIfHeard(sound), RoomShareIfHeard(sound) * RoomLoudness());
+    }
+
+    [[nodiscard]] float RoomLoudness() const
+    {
+        const BusLevel* ringing = RingingLevel();
+        return ringing != nullptr ? ringing->Gain * RoomStrength * std::max(Room.RingLevel, Room.EchoLevel) : 0.0f;
+    }
+
+    // Of the bus that rings; null when none does.
+    [[nodiscard]] const BusLevel* RingingLevel() const
+    {
+        const auto ringing = std::ranges::find(Buses, true, &AudioBus::Rings);
+        return ringing != Buses.end() ? &Levels[static_cast<std::size_t>(ringing - Buses.begin())] : nullptr;
     }
 
     [[nodiscard]] VoiceSettings SettingsFor(const PlayingSound& sound) const
     {
         return { .Gain = sound.Heard ? GainIfHeard(sound) : 0.0f,
                  .Pan = sound.Asked.Pan,
-                 .Pitch = sound.Asked.Pitch,
-                 .LowPassHz = std::min(sound.Asked.LowPassHz, Levels[sound.Bus].LowPassHz) };
+                 .Pitch = sound.Asked.Pitch * Levels[sound.Bus].Pitch,
+                 .LowPassHz = std::min(sound.Asked.LowPassHz, Levels[sound.Bus].LowPassHz),
+                 .RoomShare = sound.Heard ? RoomShareIfHeard(sound) : 0.0f };
     }
 
     // Chooses which sounds are heard, and tells the mixer.
@@ -137,8 +172,10 @@ struct AudioService::State
         ComputeBusLevels(Buses, MuteUnfocused && !WindowFocused ? 0.0f : MasterVolume, Levels);
         Bids.clear();
         Sounds.ForEach([&](VoiceId, const PlayingSound& sound) {
-            Bids.push_back({ .Priority = sound.Priority, .Loudness = GainIfHeard(sound), .Heard = sound.Heard });
+            Bids.push_back({ .Priority = sound.Priority, .Loudness = LoudnessOf(sound), .Heard = sound.Heard });
         });
+        if (const BusLevel* ringing = RingingLevel())
+            Mixer.SetRoomLevel(ringing->Gain * RoomStrength, ringing->LowPassHz);
         CrowdedOutCount = Scheduler.Choose(Bids);
         auto bid = Bids.cbegin();
         Sounds.ForEach([&](VoiceId, PlayingSound& sound) {
@@ -184,8 +221,11 @@ struct AudioService::State
     // be heard by one that cannot.
     [[nodiscard]] std::optional<VoiceId> SoundToReplaceOn(std::uint32_t bus, const PlayParams& starting)
     {
-        const auto worth = [](const PlayingSound& sound) {
-            return std::tuple(sound.Priority, sound.Asked.Gain > 0.0f, sound.StartOrder);
+        const float ringsAt = Levels[bus].RoomShare * RoomLoudness();
+        const auto asksToBeHeard = [ringsAt](float gain, float roomShare)
+        { return gain > 0.0f || roomShare * ringsAt >= kQuietestHeard; };
+        const auto worth = [asksToBeHeard](const PlayingSound& sound) {
+            return std::tuple(sound.Priority, asksToBeHeard(sound.Asked.Gain, sound.Asked.RoomShare), sound.StartOrder);
         };
         std::uint32_t playing = 0;
         const PlayingSound* least = nullptr;
@@ -204,7 +244,7 @@ struct AudioService::State
             return VoiceId{};
         if (Buses[bus].StealPolicy != VoiceStealPolicy::StealOldest || least->Priority > starting.Priority)
             return std::nullopt;
-        if (least->Asked.Gain > 0.0f && starting.Gain <= 0.0f)
+        if (asksToBeHeard(least->Asked.Gain, least->Asked.RoomShare) && !asksToBeHeard(starting.Gain, starting.RoomShare))
             return std::nullopt;
         return leastId;
     }
@@ -250,7 +290,8 @@ struct AudioService::State
                                                         .Asked = { .Gain = params.Gain,
                                                                    .Pan = params.Pan,
                                                                    .Pitch = params.Pitch,
-                                                                   .LowPassHz = params.LowPassHz },
+                                                                   .LowPassHz = params.LowPassHz,
+                                                                   .RoomShare = params.RoomShare },
                                                         .Priority = params.Priority,
                                                         .HasEndClip = params.End != nullptr,
                                                         .StartOrder = NextStartOrder++ });
@@ -267,6 +308,8 @@ struct AudioService::State
     bool MuteUnfocused = false;
     bool WindowFocused = true;
     std::vector<BusLevel> Levels; // one per bus
+    RoomSound Room;
+    float RoomStrength = 1.0f;
     VoiceScheduler Scheduler{ kMostSoundsHeard };
     std::vector<VoiceBid> Bids;
     std::uint32_t CrowdedOutCount = 0;
@@ -408,6 +451,7 @@ void AudioService::SetBusChanges(std::span<const BusChange> changes)
     {
         bus.ChangeGain = 1.0f;
         bus.ChangeLowPassHz = kUnfilteredHz;
+        bus.ChangePitch = 1.0f;
     }
     for (const BusChange& change : changes)
     {
@@ -421,6 +465,7 @@ void AudioService::SetBusChanges(std::span<const BusChange> changes)
         AudioBus& bus = Impl->Buses[*index];
         bus.ChangeGain *= change.Gain;
         bus.ChangeLowPassHz = std::min(bus.ChangeLowPassHz, change.LowPassHz);
+        bus.ChangePitch *= change.Pitch;
     }
 }
 
@@ -433,6 +478,28 @@ float AudioService::GetPlayerVolume(std::string_view busName) const
 const std::vector<BusSlider>& AudioService::BusSliders() const
 {
     return Impl->Sliders;
+}
+
+bool AudioService::HasRoom() const
+{
+    return Impl->RingingLevel() != nullptr;
+}
+
+void AudioService::SetRoom(const RoomSound& room)
+{
+    Impl->Room = room;
+    Impl->Mixer.SetRoom(room);
+}
+
+const RoomSound& AudioService::GetRoom() const
+{
+    return Impl->Room;
+}
+
+void AudioService::SetRoomStrength(float strength)
+{
+    Impl->RoomStrength = std::max(FiniteOr(strength, 1.0f), 0.0f);
+    Impl->UpdateMix();
 }
 
 void AudioService::SetMuteUnfocused(bool mute)

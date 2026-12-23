@@ -3901,10 +3901,25 @@ second Enter. `ResponsesSystem` changes size. No save, wire, scene or cooked for
 
 ## v207
 
+**The room the listener is in rings.** `AudioBus` settings gain `Rings`. New: `audio/RoomSound.h`, `audio/ListenerRoom.h`,
+`spatial/acoustic/AcousticSurroundings.h` and the cvar `audio.room_strength`. `AudioService` gains `HasRoom`, `SetRoom`,
+`GetRoom` and `SetRoomStrength`; `PlayParams`, `VoiceSettings` and `SoundPlacement` gain `RoomShare`; `SoundPlayer` changes
+size. `kHighsHz` moves to `audio/LowPass.h`. `BuildProbeRayTable` is `EvenDirections` in
+`math/geometry/3d/EvenDirections.h`. No save, wire or cooked format changes.
+
+## v208
+
+**A mix state can make its buses waver, as sounds do under water.** `MixChange` gains `WaverSemitones` (`"waver"`),
+`BusChange` and `AudioBus` gain `Pitch`, and `MixFader` keeps the time that has passed. No save, wire or cooked format
+changes; a mix state without `waver` is as it was.
+
+## v209
+
 **A sensor reports that something left, however it left.** What was inside and is gone when the sensor can next check
 publishes Exit: it left while the zone slept, its own zone unloaded, it was destroyed, it was carried through a portal, or a
 load did not bring it back. Such an Exit's activator is a dead entity, or none. `SensorOverlaps` loses `AnnouncedPairs` and
 `ForgetSeedsIf` and gains `Heard`, `ResumeIf` and `DiscardObservationsIf`; `RestoredBodies` gains
-`LocalSpawn`, and a level change is `BodiesRestored` only once a restored body has landed, also when the participant had none
-before. The saved `occupied` list keeps its layout and version, and now also names a sensor whose occupant will not be back,
-with an occupant id of 0. No other save, wire, scene or cooked format changes.
+`LocalSpawn`, and a level change is `BodiesRestored` only once the restored body being spawned has landed, also when the
+participant had none before. `LevelChange` gains `UnderWay`, `AsyncZoneLoader` gains `IsLoadingAny` and `LoadedLevel`
+gains `SettleMissingOccupants`. The saved `occupied` list keeps its layout and version, and now also names a sensor
+whose occupant will not be back, with an occupant id of 0. No other save, wire, scene or cooked format changes.
