@@ -9,9 +9,16 @@
 
 bool ReadRecordedMesh(const AssetRecord* record, MeshGeometry& out, std::string& error)
 {
+    if (record == nullptr)
+    {
+        error = "no asset goes by that path";
+        return false;
+    }
     std::vector<std::byte> bytes;
-    if (record != nullptr && ReadAssetBytes(*record, bytes))
-        return LoadMeshFromBytes(bytes, out, &error);
-    error = "its file could not be read";
-    return false;
+    if (!ReadAssetBytes(*record, bytes))
+    {
+        error = "its file could not be read";
+        return false;
+    }
+    return LoadMeshFromBytes(bytes, out, &error);
 }

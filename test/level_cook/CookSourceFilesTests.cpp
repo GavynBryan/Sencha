@@ -19,6 +19,7 @@
 #include <vector>
 
 using CookSourceFilesTest = LevelWithMeshesTest;
+using namespace QuadGltfText;
 
 TEST_F(CookSourceFilesTest, AMeshAndAMaterialAreReadOnceAndKept)
 {

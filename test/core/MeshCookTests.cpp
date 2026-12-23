@@ -39,6 +39,8 @@
 #include <string>
 #include <vector>
 
+using namespace QuadGltfText;
+
 namespace
 {
     // GLB container: 12-byte header, JSON chunk padded with spaces, BIN

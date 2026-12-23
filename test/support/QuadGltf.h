@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+namespace QuadGltfText
+{
 inline std::string Base64Encode(std::span<const std::byte> bytes)
 {
     static constexpr char kAlphabet[] =
@@ -101,3 +103,4 @@ inline std::span<const std::byte> AsBytes(const std::string& text)
 
 inline constexpr std::string_view kQuadMeshNoTangents =
     R"({"name":"Quad","primitives":[{"attributes":{"POSITION":0,"NORMAL":1,"TEXCOORD_0":2},"indices":4}]})";
+} // namespace QuadGltfText
