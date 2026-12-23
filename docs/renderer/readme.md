@@ -54,6 +54,7 @@ Read in this order on a first pass.
 | [resources.md](resources.md) | Meshes, materials, material sets, textures, bindless slots, ref-counting and hot reload |
 | [presentation-settings.md](presentation-settings.md) | Bloom and the looks to come, authored in game, world, graph and scene layers and resolved at the play zone |
 | [mesh-overrides.md](mesh-overrides.md) | Reversible hides and material substitutions from independent writers, and how extraction applies them |
+| [decals.md](decals.md) | Decal materials, decals placed in a level, how they are drawn, and clipping a surface's triangles to a decal's box |
 | [shaders.md](shaders.md) | GLSL layout, include topology, offline compile and embed, CPU/GPU struct contracts, specialization |
 | [instrumentation.md](instrumentation.md) | Profile mode ladder, counters, CPU and GPU scopes, capture export, debug views, the bench harness |
 | [golden-images.md](golden-images.md) | The pixel-level regression net: what it catches that headless tests cannot, and what to do when it fails |
@@ -77,7 +78,7 @@ Read in this order on a first pass.
 | Where shadow depth is drawn | `engine/src/render/pass/ShadowDepthPass.cpp` |
 | Who owns a shadow slot | `engine/src/render/ShadowResidency.cpp` |
 | The fragment shading model | `engine/shaders/lighting.glsli`, `engine/shaders/mesh_forward.frag.glsl` |
-| The view uniform block | `engine/include/graphics/vulkan/MeshViewUniforms.h` and `engine/shaders/mesh_view.glsli` |
+| The view uniform block | `engine/include/render/MeshViewUniforms.h` and `engine/shaders/mesh_view.glsli` |
 
 ## Conventions used here
 

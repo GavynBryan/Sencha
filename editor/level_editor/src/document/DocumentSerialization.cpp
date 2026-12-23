@@ -2,6 +2,7 @@
 
 #include "scene_source/Json5Convert.h"
 
+#include "DecalComponent.h"
 #include "EditorScene.h"
 #include "EntityNameComponent.h"
 #include "NoteComponent.h"
@@ -121,6 +122,7 @@ void RegisterDocumentSerializers()
     RegisterEditorOnlyComponent<VolumeSensor>(serializers);
     RegisterEditorOnlyComponent<BrushCookSettings>(serializers);
     RegisterEditorOnlyComponent<Note>(serializers);
+    RegisterEditorOnlyComponent<Decal>(serializers);
 }
 
 namespace

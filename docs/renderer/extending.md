@@ -21,24 +21,30 @@ mechanism, not the content. The contract is
 `graphics/RenderFeature.h`, and nothing in the declaration names a graphics
 API.
 
+`ParticleMeshRenderFeature` is a small one to copy:
+
 ```cpp
-class DecalRenderFeature : public IRenderFeature
+class ParticleMeshRenderFeature : public IRenderFeature, public ISceneViewContent
 {
 public:
-    DecalRenderFeature(DecalQueue& queue, StaticMeshCache& meshes);
+    explicit ParticleMeshRenderFeature(const RenderViewFrame& view);
 
     [[nodiscard]] RenderPhase GetPhase() const override { return RenderPhase::MainColor; }
     [[nodiscard]] bool Setup(const RenderFeatureServices& services) override;
     void OnDraw(const RenderFrame& frame) override;
     void Teardown() override;
+    void RecordView(const RenderFrame& frame, std::size_t record, const RenderViewFrame& view,
+                    SceneViewDraws& draws) override;
 
 private:
-    DecalQueue* Queue = nullptr;
-    StaticMeshCache* Meshes = nullptr;
+    const RenderViewFrame& View;
     const RenderInstrumentation* Instrumentation = nullptr;
-    DecalPass Pass;   // the actual recording, factored out so hosts can reuse it
+    ParticleMeshPass Pass;   // the actual recording, factored out so hosts can reuse it
 };
 ```
+
+`ISceneViewContent` is for a feature whose drawing must also appear in views through links
+([linked-views.md](linked-views.md)); one that draws only in the main view leaves it out.
 
 **2. Cache in `Setup`, never in `OnDraw`.** Take what you need out of
 `RenderFeatureServices`: `Buffers` and `Images` create GPU resources by neutral
@@ -63,9 +69,10 @@ their caches, and let the pass tear down whatever it created directly.
 game's own composition root), stage it with an id and the ids it depends on:
 
 ```cpp
-static constexpr std::array<std::string_view, 1> kDecalDeps{ "runtime_mesh" };
-graphics.MainRenderer.StageFeature(std::make_unique<DecalRenderFeature>(...),
-                                   FeatureRegistration{ .Id = "runtime_decals", .DependsOn = kDecalDeps });
+static constexpr std::array<std::string_view, 1> kParticleMeshDeps{ kSky };
+graphics.MainRenderer.StageFeature(
+    std::make_unique<ParticleMeshRenderFeature>(main),
+    FeatureRegistration{ .Id = kParticleMeshes, .DependsOn = kParticleMeshDeps });
 // ... every other feature staged, then:
 if (!graphics.MainRenderer.CommitStagedFeatures())
     return false;
@@ -82,7 +89,7 @@ existing ones so features that declare nothing about it keep the order they
 resolved to.
 
 **5. Instrument it.** Wrap `OnDraw`'s body in a `CpuScopeTimer`, and bracket
-the recording with `BeginGpuScope(frame, GpuScope::Decals)` /
+the recording with `BeginGpuScope(frame, GpuScope::ParticleMeshes)` /
 `EndGpuScope(frame, ...)` -- they carry the debug label and the timestamp pair,
 and no-op when profiling is off or compiled out, so a feature needs no `#ifdef`
 of its own. Publish pass-local totals into `RenderStats` when
@@ -303,41 +310,50 @@ against the scene takes its position from `eye_relative_position.glsli`
 
 ```cmake
 sencha_compile_shader(
-    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/decal.frag.glsl"
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/particle_mesh.frag.glsl"
     STAGE frag
-    OUTPUT_SPV _decal_frag_spv
+    OUTPUT_SPV _particle_mesh_frag_spv
 )
 sencha_embed_spirv(
-    SOURCE_SPV "${_decal_frag_spv}"
-    VAR_NAME kDecalFragSpv
-    OUT_HEADER _decal_frag_header
+    SOURCE_SPV "${_particle_mesh_frag_spv}"
+    VAR_NAME kParticleMeshFragSpv
+    OUT_HEADER _particle_mesh_frag_header
 )
-list(APPEND SENCHA_ENGINE_GENERATED_HEADERS "${_decal_frag_header}")
+list(APPEND SENCHA_ENGINE_GENERATED_HEADERS "${_particle_mesh_frag_header}")
 ```
 
 Put it inside an `if(SENCHA_ENABLE_RENDER_PROFILING)` too if it is a diagnostic
 shader, the way `mesh_debug_view` is.
 
-**3. Create the module** in the owning pass's `Setup`:
+**3. Give the pair to a `ShaderPairPipeline`** in the owning pass's `Setup`
+([features-and-passes.md](features-and-passes.md#shaderpairpipeline)). It creates the modules and
+destroys them in its `Teardown`:
 
 ```cpp
-#include <shaders/kDecalFragSpv.h>
+#include <shaders/kParticleMeshFragSpv.h>
+#include <shaders/kParticleMeshVertSpv.h>
 ...
-FragmentShader = Shaders->CreateModuleFromSpirv(
-    kDecalFragSpv, kDecalFragSpvWordCount, "Decal fragment");
+const ShaderPairPipelineConfig shaderPair{
+    .Name = "Particles/Mesh",
+    .VertexSpirv = kParticleMeshVertSpv,
+    .FragmentSpirv = kParticleMeshFragSpv,
+    .PushConstantBytes = sizeof(ParticleMeshPushConstants),
+};
+if (ShaderPair.Setup(services, shaderPair, log) && services.Swapchain != nullptr)
+    (void)EnsurePipeline(SceneScopeFormats(services));
 ```
 
-and destroy it in `Teardown` with `Shaders->Destroy(FragmentShader)`.
+A full-screen effect uses `FullscreenPass` instead. A pass that builds a family of its own, as
+`MeshForwardPass` does, calls `Shaders->CreateModuleFromSpirv` in `Setup` and `Shaders->Destroy` in
+`Teardown`.
 
-**4. Build the pipeline** through `VulkanPipelineCache::GetGraphicsPipeline`
-with a fully populated `GraphicsPipelineDesc`, from inside a
-`PipelineVariantSet::Ensure` callable. Everything the desc does not carry is
-fixed: dynamic viewport and scissor, line width 1.0, one sample, no stencil.
+**4. Describe the pipeline's state** in a `GraphicsPipelineDesc` returned from the callable given to
+`ShaderPair.EnsureVariants`; the pair fills in the shaders, the layout and the formats. What the desc
+does not carry is fixed: dynamic viewport and scissor, line width 1.0, one sample.
 
-**5. Name it**, in that same callable, once the handle is non-null:
-`VulkanDebugLabels::NameObject(device, VK_OBJECT_TYPE_PIPELINE, handle,
-"Decal/Opaque")`. Object naming is creation-time metadata and costs nothing per
-frame; it is what makes a GPU capture readable.
+**5. Name it.** The pair names each pipeline after itself, or from the names given to `EnsureVariants`.
+A pass that builds its own calls `VulkanDebugLabels::NameObject` once the handle is non-null. Object
+naming is creation-time metadata and costs nothing per frame; it is what makes a GPU capture readable.
 
 ---
 
@@ -364,7 +380,7 @@ the material.
    rather than shading math, it belongs in `OpaquePipelineId` and
    `SelectOpaquePipeline` instead, and the pipeline array grows.
 8. If the value must be **uniform per run**, add it to the run-merge equality
-   test in `RenderQueue::SortOpaque` and to `RenderQueueItem`. Forgetting this
+   test in `MergeNeighboursIntoRuns` (`RenderQueue.cpp`) and to `RenderQueueItem`. Forgetting this
    silently renders two different materials with the first one's value.
 
 ---
@@ -377,7 +393,7 @@ the editor issues several per frame -- one per viewport, plus one per context
 zone -- so "compute it once outside the loop" is the wrong instinct here: there
 is no frame-scoped uniform block to put it in.
 
-1. **`MeshViewUniforms`** (`engine/include/graphics/vulkan/MeshViewUniforms.h`): add the
+1. **`MeshViewUniforms`** (`engine/include/render/MeshViewUniforms.h`): add the
    field. Respect std140: `vec3` occupies 16 bytes, and a scalar following an
    array needs the array to have ended on a 16-byte boundary. Add explicit pad
    members rather than relying on the compiler.
@@ -388,7 +404,7 @@ is no frame-scoped uniform block to put it in.
    end, which is the one conscious edit.
 3. **`mesh_view.glsli`**: mirror the field at the same offset, with the same
    padding.
-4. **`MeshViewUniformsOf`** (`engine/src/graphics/vulkan/MeshViewUniforms.cpp`): write it there when it comes from the
+4. **`MeshViewUniformsOf`** (`engine/src/graphics/vulkan/MeshViewUpload.cpp`): write it there when it comes from the
    camera, the lights or the frame, and in `MeshForwardPass::UploadViewUniforms` when it is that pass's own.
 5. **Source**: usually `RenderLightSet`, filled from a cvar in
    `DefaultRenderPipeline::ApplyRendererCVars`.
@@ -531,7 +547,7 @@ A host needs to provide, per frame:
 | Pass input | What to build |
 |---|---|
 | `CameraRenderData` | `CameraRenderDataSystem::Build`, or fill the struct yourself: view, projection, view-projection, position, frustum |
-| `RenderQueue` | append `RenderQueueItem` values, then `SortOpaque()` |
+| `RenderQueue` | `Add` a `RenderQueueItem` per section, its material set with `DrawWith`, then `Sort()` |
 | `RenderLightSet` | pack lights, or leave `Count = 0` for an unlit view |
 | `LightBindings` | `Setup`, plus `CreateAtlas` / `CreateCubePool` if the host wants shadows |
 | `ShadowCasterSet` and `ShadowResidency` | only if the host renders shadow views |

@@ -1,6 +1,7 @@
 #include <physics/BodiesAtApertures.h>
 
 #include <ecs/World.h>
+#include <math/geometry/3d/AabbDistance.h>
 #include <math/geometry/3d/AabbTransform.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
@@ -15,11 +16,6 @@
 
 namespace
 {
-    Aabb3d Grown(const Aabb3d& box, float by)
-    {
-        return Aabb3d(box.Min - Vec3d(by, by, by), box.Max + Vec3d(by, by, by));
-    }
-
     Aabb3d InTheWorld(const PhysicsWorld& physics, PhysicsBodyId body, const Aabb3d& local)
     {
         const BodyTransform pose = physics.GetBodyTransform(body);
@@ -123,7 +119,7 @@ LocalCollisionMotion BodiesAtApertures::MotionOf(const World& world, PhysicsBody
     const float radius = (bounds.HalfExtent() + (bounds.Center() - centre)).Magnitude();
     const float turned = std::min(Physics.GetAngularVelocity(body).Magnitude() * dt, 1.0f) * radius;
     const Aabb3d swept =
-        Grown(bounds.ExpandedToInclude(Aabb3d(bounds.Min + travel, bounds.Max + travel)), Ahead + turned);
+        GrownBy(bounds.ExpandedToInclude(Aabb3d(bounds.Min + travel, bounds.Max + travel)), Ahead + turned);
     return LocalCollisionMotion{ .Centre = centre, .Swept = swept, .Probed = swept, .Up = GravityOf(world).Up };
 }
 

@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdint>
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/static_mesh/MeshGeometry.h>
 
 namespace
@@ -65,7 +65,7 @@ bool IsZeroRadiance(const Vec3d& radiance)
 Vec3d EvaluateBakedDirectRadiance(const Vec3d& worldPosition,
                                   const Vec3d& worldNormal,
                                   std::span<const BakeDirectLight> lights,
-                                  const BakeBvh& occluders,
+                                  const TriangleBvh& occluders,
                                   const DirectLightBakeParams& params)
 {
     const Vec3d rayOrigin = worldPosition + worldNormal * params.NormalOffset;

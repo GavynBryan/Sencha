@@ -4,6 +4,7 @@
 #include "CookGraph.h"
 #include "CookStepCache.h"
 #include "CookStepProgress.h"
+#include "DecalCook.h"
 #include "DocumentArtifactCatalog.h"
 #include "DocumentCookContext.h"
 #include "DocumentCookSnapshot.h"
@@ -16,6 +17,8 @@
 #include <assets/cook/SourceRoots.h>
 #include <world/scene/SmapFormat.h>
 
+#include <algorithm>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -42,21 +45,15 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
     progress.Begin(DocumentCookStepIds::CookedScene);
     if (!EmitFluidSurfaces(ctx, snapshot.FluidSurfaces, cooked))
         return false;
-    bool appended = false;
-    if (cooked.IsObject())
-        for (auto& [key, value] : cooked.AsObject())
-            if (key == "entities" && value.IsArray())
-            {
-                for (JsonValue& cellEntity : cellEntities)
-                    value.AsArray().push_back(std::move(cellEntity));
-                appended = true;
-                break;
-            }
-    if (!appended)
+    JsonValue* entities = cooked.Find("entities");
+    if (entities == nullptr || !entities->IsArray())
     {
         result.Error = "CookDocument: assembled scene has no entities array";
         return false;
     }
+    std::ranges::move(cellEntities, std::back_inserter(entities->AsArray()));
+    if (!EmitDecals(ctx, snapshot.Decals, meshes, cooked))
+        return false;
     progress.Complete();
     if (progress.Cancelled(result))
         return false;
@@ -92,5 +89,7 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
         result.Error = "CookDocument: " + cookError;
         return false;
     }
+    const std::string sceneRel = paths.Stem + ".smap";
+    ctx.Catalog.AddScene(AssetPathOf(sceneRel), ".cooked/" + sceneRel);
     return true;
 }

@@ -144,6 +144,9 @@ void OfferManipulationActions(ActionCatalog& catalog, ActionContext& context, Ed
           { .Invoke = [w] { w->WorldView.ShowZoneGraph = !w->WorldView.ShowZoneGraph; },
             .Enabled = [w] { return w->World.IsWorld(); },
             .Checked = [w] { return w->WorldView.ShowZoneGraph; } });
+    offer({ .Id = "view.acoustics", .Label = "Acoustics", .Category = "View" },
+          { .Invoke = [w] { w->WorldView.ShowAcoustics = !w->WorldView.ShowAcoustics; },
+            .Checked = [w] { return w->WorldView.ShowAcoustics; } });
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     for (std::uint32_t index = 0; index < kRenderDebugViewCount; ++index)
     {

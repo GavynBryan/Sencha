@@ -3,7 +3,7 @@
 #include "DocumentCook.h"
 #include "DocumentCookSnapshot.h"
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/CookedCache.h>
 
 #include <filesystem>
@@ -26,7 +26,7 @@ struct DocumentCookReuse;
 [[nodiscard]] bool BakeDocumentProbes(
     const DocumentCookContext& ctx,
     const DocumentCookSnapshot& snapshot,
-    const BakeBvh& occlusionBvh,
+    const TriangleBvh& occlusionBvh,
     std::span<const LinkedBakeDomain> linkedDomains,
     const DocumentCookReuse& reuse,
     std::optional<CookedArtifact>& probeArtifact);

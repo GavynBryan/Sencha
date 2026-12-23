@@ -39,6 +39,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -125,7 +126,7 @@ struct GoldenScene
         ? EditorCommand()
             + " --project " + SENCHA_GOLDEN_CONTENT_ROOT + "/project.senchaproj"
             + " +editor.open " + authored
-            + " +cook full +set app.exit_after_frames 3000 >/dev/null 2>&1"
+            + " +cook --rebuild full +set app.exit_after_frames 3000 >/dev/null 2>&1"
         : std::string("SENCHA_COOK_LEVEL=") + authored
             + " SENCHA_COOK_ROOT=" + SENCHA_GOLDEN_CONTENT_ROOT + "/assets "
             + SENCHA_GOLDEN_COOK + " --gtest_filter=CookLevel.Generate >/dev/null 2>&1";
@@ -414,20 +415,33 @@ TEST(GoldenImage, AScreenEffectRunsOverTheApplicationUi)
 // the title bar and breadcrumb, which show this checkout's path.
 namespace
 {
-// Kyusu on a fixture level, compared below the rows that show the machine's paths.
-void CheckEditorCapture(const std::string& level, const std::string& commands, const std::string& name)
+constexpr std::size_t kBelowPathRows = 80;
+// The search field's caret blinks by the clock.
+constexpr std::size_t kBelowShelfSearchRows = 460;
+
+struct EditorCapture
 {
-    constexpr std::size_t kBelowPathRows = 80;
-    const std::filesystem::path reference = ReferenceDir() / (name + ".png");
-    const std::filesystem::path actual = ReferenceDir() / (name + ".actual.png");
+    std::string Name;
+    std::string Level;
+    std::string Commands = {};
+    std::filesystem::path Project = SENCHA_GOLDEN_CONTENT_ROOT;
+    // The rows above this one are not compared.
+    std::size_t FirstRow = kBelowPathRows;
+};
+
+// Kyusu on a fixture level.
+void CheckEditorCapture(const EditorCapture& capture)
+{
+    const std::filesystem::path reference = ReferenceDir() / (capture.Name + ".png");
+    const std::filesystem::path actual = ReferenceDir() / (capture.Name + ".actual.png");
     std::error_code ignored;
     std::filesystem::remove(actual, ignored);
-    const std::string root = SENCHA_GOLDEN_CONTENT_ROOT;
+    const std::string root = capture.Project.string();
     const std::string command = EditorCommand()
         + " --settings none --project " + root + "/project.senchaproj"
         // The window is real, so without this a pointer or wheel at the desk reaches it.
         + " +input.exclusive"
-        + " +editor.open " + root + "/assets/levels/" + level + commands
+        + " +editor.open " + root + "/assets/levels/" + capture.Level + " " + capture.Commands
         + " +render.screenshot " + actual.string() + " 400"
         + " +set app.exit_after_frames 500 >/dev/null 2>&1";
     std::system(command.c_str());
@@ -436,7 +450,7 @@ void CheckEditorCapture(const std::string& level, const std::string& commands, c
     const std::optional<Image> referenceImage = LoadImageFromFile(reference.string());
     ASSERT_TRUE(actualImage.has_value()) << "the editor produced no capture";
     ASSERT_TRUE(referenceImage.has_value());
-    const Comparison comparison = Compare(*referenceImage, *actualImage, kBelowPathRows);
+    const Comparison comparison = Compare(*referenceImage, *actualImage, capture.FirstRow);
     ASSERT_TRUE(comparison.SameSize);
     EXPECT_EQ(comparison.DifferingPixels, 0u)
         << comparison.DifferingPixels << " pixels differ, by at most " << comparison.LargestLevelDifference
@@ -444,13 +458,32 @@ void CheckEditorCapture(const std::string& level, const std::string& commands, c
     if (comparison.DifferingPixels == 0)
         std::filesystem::remove(actual, ignored);
 }
+
+// A project of these fixtures alone, so the shelf lists them alone: what it shows does not change as
+// other fixtures come and go.
+[[nodiscard]] std::filesystem::path MakeProjectOf(std::initializer_list<const char*> assets)
+{
+    const std::filesystem::path fixtures = SENCHA_GOLDEN_CONTENT_ROOT;
+    const std::filesystem::path host = std::filesystem::path(SENCHA_GOLDEN_APP).parent_path();
+    const std::filesystem::path folder = host / "golden_project";
+    std::filesystem::remove_all(folder);
+    for (const char* asset : assets)
+    {
+        const std::filesystem::path copy = folder / "assets" / asset;
+        std::filesystem::create_directories(copy.parent_path());
+        std::filesystem::copy_file(fixtures / "assets" / asset, copy);
+    }
+    std::ofstream(folder / "project.senchaproj") << R"({ "name": "Golden", "gameModule": "../game.so", "contentRoots": ["assets"] })";
+    return folder;
+}
 } // namespace
 
 TEST(GoldenImage, ASelectedPlacedMeshIsOutlinedInAViewport)
 {
     if (!DisplayAvailable())
         GTEST_SKIP() << "no display; the golden images need a GPU to render against";
-    CheckEditorCapture("golden_editor_selection.sscene", " +editor.select 05ade20000000001", "editor_selection");
+    CheckEditorCapture({ .Name = "editor_selection", .Level = "golden_editor_selection.sscene",
+                         .Commands = "+editor.select 05ade20000000001" });
 }
 
 // The ortho views draw the flat backdrop; a translucent surface over it must still
@@ -459,7 +492,8 @@ TEST(GoldenImage, AGlassMeshShowsOverTheOrthoBackdrop)
 {
     if (!DisplayAvailable())
         GTEST_SKIP() << "no display; the golden images need a GPU to render against";
-    CheckEditorCapture("golden_editor_ortho_glass.sscene", " +set editor.view.arrangement 2", "editor_ortho_glass");
+    CheckEditorCapture({ .Name = "editor_ortho_glass", .Level = "golden_editor_ortho_glass.sscene",
+                         .Commands = "+set editor.view.arrangement 2" });
 }
 
 // The display transform against its own formula, through the forward pass and the
@@ -631,7 +665,8 @@ struct CrowdCounters
     double InstancesDropped = 0;
 };
 
-[[nodiscard]] std::optional<CrowdCounters> RunCrowd(GoldenScene scene)
+// The per-frame counters a run of `scene` recorded, oldest first; none when it did not run to its end.
+[[nodiscard]] JsonValue::Array RecordFrameCounters(GoldenScene scene)
 {
     const std::filesystem::path capture = std::filesystem::temp_directory_path() / "sencha_crowd_capture.json";
     std::error_code ignored;
@@ -642,15 +677,20 @@ struct CrowdCounters
 
     const std::filesystem::path image = ReferenceDir() / (std::string(scene.Name) + ".counters.png");
     if (!GenerateFixtures() || !ImportContent() || !CookScene(scene) || !RenderScene(scene, image))
-        return std::nullopt;
+        return {};
     std::filesystem::remove(image, ignored);
 
     std::ifstream file(capture, std::ios::binary);
     const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
     const std::optional<JsonValue> root = JsonParse(text);
     if (!root.has_value() || root->Find("frames") == nullptr)
-        return std::nullopt;
-    const auto& frames = root->Find("frames")->AsArray();
+        return {};
+    return root->Find("frames")->AsArray();
+}
+
+[[nodiscard]] std::optional<CrowdCounters> RunCrowd(const GoldenScene& scene)
+{
+    const JsonValue::Array frames = RecordFrameCounters(scene);
     if (frames.size() < 60)
         return std::nullopt;
 
@@ -1018,6 +1058,114 @@ TEST(GoldenImage, ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt)
                  .ExtraArgs = "+set render_host.link arch +set render_host.camera.pose 0.3,1.6,0.68,0,27 "
                               "+set render.linked_views.max 0 +set render.linked_views.fallback_r 1 "
                               "+set render.linked_views.fallback_g 0 +set render.linked_views.fallback_b 1" });
+}
+
+// Decals: docs/renderer/decals.md, "Golden figures", says what each image shows and what a broken one
+// would show instead.
+
+TEST(GoldenImage, DecalsLieOnAWallRoundACornerAndOverOneAnother)
+{
+    CheckScene({ .Name = "decal_room", .Map = "levels/golden_decals",
+                 .ExtraArgs = "+set render_host.camera.pose -2,1.8,4.4,-13,0" });
+}
+
+TEST(GoldenImage, ADecalThatGlowsDoesNotGlowWhereItIsClear)
+{
+    CheckScene({ .Name = "decal_glow", .Map = "levels/golden_decals",
+                 .ExtraArgs = "+set render_host.camera.pose -0.6,1.8,2.7,90,0" });
+}
+
+TEST(GoldenImage, ADecalSeenAtAGrazingAngleDoesNotFlicker)
+{
+    CheckScene({ .Name = "decal_grazing_near", .Map = "levels/golden_decals",
+                 .ExtraArgs = "+set render_host.camera.pose 40.5,1.7,4,12,0" });
+}
+
+TEST(GoldenImage, ADecalFiftyMetresAwayAtAGrazingAngleDoesNotFlicker)
+{
+    CheckScene({ .Name = "decal_grazing_50m", .Map = "levels/golden_decals",
+                 .ExtraArgs = "+set render_host.camera.pose 50,3,4,11,0" });
+}
+
+TEST(GoldenImage, TrimACentimetreOffTheWallStandsOverADecal)
+{
+    CheckScene({ .Name = "decal_under_trim", .Map = "levels/golden_decals",
+                 .ExtraArgs = "+set render_host.camera.pose 41.2,1.5,2.6,45,-6" });
+}
+
+TEST(GoldenImage, ADecalAcrossAnOpeningIsCutWithItsWall)
+{
+    CheckScene({ .Name = "decal_across_opening", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.decals across_opening "
+                              "+set render_host.camera.pose 3,2.3,1.9,180,-4" });
+}
+
+TEST(GoldenImage, ADecalAcrossAnOpeningIsCutWithItsWallByDiscarding)
+{
+    CheckScene({ .Name = "decal_across_opening_discard", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link flush +set render_host.decals across_opening "
+                              "+set render_host.camera.pose 3,2.3,1.9,180,-4",
+                 .Environment = "SENCHA_CLIP_DISTANCE=0" });
+}
+
+TEST(GoldenImage, ADecalTwoKilometresFromTheOriginLiesOnItsTiltedWall)
+{
+    CheckScene({ .Name = "decal_far_out", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link free_wall_far_out +set render_host.decals far_out "
+                              "+set render_host.camera.pose 1409.925,59.44,-1415.209,-94.7,12.8" });
+}
+
+TEST(GoldenImage, ADecalOnTheFarSideOfALinkShowsThroughIt)
+{
+    CheckScene({ .Name = "decal_through_link", .Map = "levels/golden_linked_views",
+                 .ExtraArgs = "+set render_host.link head_on +set render_host.decals far_room" });
+}
+
+// A slice that leaves optional work nothing: the decals go, the wall, the link and its view do not.
+TEST(DecalScratch, DecalsLostToAFullScratchCostNoLink)
+{
+    if (!DisplayAvailable())
+        GTEST_SKIP() << "no display";
+    const JsonValue::Array frames =
+        RecordFrameCounters({ .Name = "decals_lost", .Map = "levels/golden_linked_views",
+                              .ExtraArgs = "+set render_host.link head_on +set render_host.decals far_room",
+                              .Environment = "SENCHA_FRAME_SCRATCH_BYTES=524288" });
+    ASSERT_GT(frames.size(), 60u);
+    const JsonValue& last = frames.back();
+    EXPECT_GT(last.Find("decals_dropped_count")->AsNumber(), 0.0);
+    EXPECT_EQ(last.Find("linked_views_drawn_count")->AsNumber(), 1.0);
+    EXPECT_EQ(last.Find("linked_views_dropped_count")->AsNumber(), 0.0);
+    EXPECT_EQ(last.Find("instances_dropped_count")->AsNumber(), 0.0);
+    EXPECT_EQ(last.Find("passes_skipped_count")->AsNumber(), 0.0);
+}
+
+TEST(GoldenImage, OverdrawCountsDecals)
+{
+    CheckScene({ .Name = "decal_overdraw", .Map = "levels/golden_decals",
+                 .ExtraArgs = "+set render_host.camera.pose -2,1.8,4.4,-13,0 "
+                              "+set render.debug.view overdraw" });
+}
+
+// The decal is on a brush and the block behind it is a placed mesh, which Kyusu draws from a later queue.
+TEST(GoldenImage, AMeshFromALaterQueueDoesNotCoverADecalInAViewport)
+{
+    if (!DisplayAvailable())
+        GTEST_SKIP() << "no display; the golden images need a GPU to render against";
+    CheckEditorCapture({ .Name = "editor_decal", .Level = "golden_editor_decal.sscene" });
+}
+
+TEST(GoldenImage, AMeshFromALaterQueueDoesNotCoverADecalInALevelsPicture)
+{
+    if (!DisplayAvailable())
+        GTEST_SKIP() << "no display; the golden images need a GPU to render against";
+    const std::filesystem::path project =
+        MakeProjectOf({ "levels/golden_editor_decal.sscene", "materials/decals/sign.smat", "materials/dev/blue.smat",
+                        "materials/dev/plain.smat", "textures/decals/sign.png", "textures/decals/sign.png.meta",
+                        "textures/dev/checker.png", "textures/dev/checker.png.meta", "meshes/dev/cube.smesh",
+                        "meshes/dev/cube.smesh.meta" });
+    CheckEditorCapture({ .Name = "editor_decal_picture", .Level = "golden_editor_decal.sscene",
+                         .Commands = "+shelf.toggle", .Project = project, .FirstRow = kBelowShelfSearchRows });
+    std::filesystem::remove_all(project);
 }
 
 // Shadows far from the origin: docs/renderer/shadows.md, "Far from the origin". A figure is drawn high over

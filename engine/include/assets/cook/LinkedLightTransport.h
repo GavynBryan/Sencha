@@ -1,6 +1,6 @@
 #pragma once
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
@@ -31,7 +31,7 @@ struct LinkedBakeHalo
     Aabb3d ProbeReach = Aabb3d::Empty();
     // Followed by the destination's probe rays; DirectLights feed its lightmap.
     bool FeedsProbes = true;
-    std::vector<BakeTriangle> Triangles;
+    std::vector<Triangle3d> Triangles;
     std::uint64_t LightmapTriangleHash = 0;
     std::uint64_t ProbeTriangleHash = 0;
     std::vector<BakeDirectLight> DirectLights;
@@ -51,7 +51,7 @@ struct LinkedBakeHalo
                                                  std::uint32_t direction,
                                                  const ApertureFrame& source,
                                                  const ApertureFrame& destination,
-                                                 std::span<const BakeTriangle> sourceTriangles,
+                                                 std::span<const Triangle3d> sourceTriangles,
                                                  std::span<const BakeDirectLight> sourceDirectLights,
                                                  std::span<const BakeDirectLight> sourceBounceLights,
                                                  float probeRayDistance);
@@ -74,7 +74,7 @@ void AddFurtherAperture(LinkedBakeHalo& halo, const ApertureFrame& further);
 struct LinkedBakeDomain
 {
     const LinkedBakeHalo* Halo = nullptr;
-    BakeBvh Occluders;
+    TriangleBvh Occluders;
     std::vector<BakeDirectLight> CarriedDirectLights;
     std::vector<BakeDirectLight> CarriedBounceLights;
 };
@@ -107,10 +107,10 @@ enum class LinkedLightSet : std::uint8_t
 // Receiver to destination crossing is clear of the destination's occluders,
 // and source crossing to light of the source domain's. Geometry covering
 // either aperture blocks (ApertureTolerance::Cover).
-[[nodiscard]] bool TransmittedPathVisible(const BakeBvh& destinationOccluders,
+[[nodiscard]] bool TransmittedPathVisible(const TriangleBvh& destinationOccluders,
                                           const Vec3d& receiver,
                                           const Vec3d& destinationCrossing,
-                                          const BakeBvh& sourceOccluders,
+                                          const TriangleBvh& sourceOccluders,
                                           const Vec3d& sourceCrossing,
                                           const Vec3d& light);
 
@@ -120,7 +120,7 @@ enum class LinkedLightSet : std::uint8_t
                                                 const Vec3d& worldNormal,
                                                 std::span<const LinkedBakeDomain> domains,
                                                 LinkedLightSet lights,
-                                                const BakeBvh& destinationOccluders,
+                                                const TriangleBvh& destinationOccluders,
                                                 const DirectLightBakeParams& params,
                                                 LinkedTransportCounters& counters);
 
@@ -142,11 +142,11 @@ struct LinkedRayCrossing
 
 // The nearest source-domain hit along a unit direction from a point on the
 // source aperture, the query starting ApertureTolerance::Cover behind it.
-[[nodiscard]] bool FirstHitBeyondAperture(const BakeBvh& sourceOccluders,
+[[nodiscard]] bool FirstHitBeyondAperture(const TriangleBvh& sourceOccluders,
                                           const Vec3d& point,
                                           const Vec3d& direction,
                                           float maxDistance,
-                                          BakeBvhHit& hit);
+                                          TriangleBvhHit& hit);
 
 // Whether a continued ray enters one of the halo's further apertures.
 [[nodiscard]] bool RayMeetsFurtherAperture(const LinkedBakeHalo& halo,

@@ -9,7 +9,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 |---|---|---|---|---|---|---|
 | `ability.activate` | instant | gameplay / authority_only | `target: entity`<br>`ability: data asset (ability.definition)`<br>`source?: entity` | — | — | Starts an ability the actor is granted, if admission allows, in the next ability pass; with a source, only the grant that source supplied. |
 | `ability.cancel` | instant | gameplay / authority_only | `target: entity`<br>`ability: data asset (ability.definition)` | — | — | Ends the actor's running activations of an ability. |
-| `ability.grant` | instant | gameplay / authority_only | `target: entity`<br>`ability: data asset (ability.definition)`<br>`key: string`<br>`source?: entity` | — | — | Lets the actor run an ability, under a key. |
+| `ability.grant` | instant | gameplay / authority_only | `target: entity`<br>`ability: data asset (ability.definition)`<br>`key: string`<br>`source?: entity` | — | — | Lets the actor run an ability, under a key; granting it again under that key changes nothing. |
 | `ability.revoke` | instant | gameplay / authority_only | `target: entity`<br>`ability: data asset (ability.definition)`<br>`key: string` | — | — | Takes back an ability granted under a key. |
 | `anim.cancel` | instant | gameplay / simulation | `target: entity`<br>`intent: tag` | — | — | Ends the held request this producer asked the entity for. |
 | `anim.hold` | lease | gameplay / simulation | `target: entity`<br>`intent: tag` | — | — | Keeps an animated entity presenting an intent until its holder lets go. |
@@ -32,6 +32,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `effect.apply` | instant | gameplay / authority_only | `target: entity`<br>`effect: data asset (effect.definition)`<br>`scale: float = 1`<br>`instigator?: entity`<br>`from?: vector3`<br>`keep?: bool` | — | — | Applies an effect to an entity's attributes. |
 | `effect.hold` | lease | gameplay / authority_only | `target: entity`<br>`effect: data asset (effect.definition)`<br>`scale: float = 1`<br>`instigator?: entity`<br>`from?: vector3` | — | — | Keeps a lasting effect on an entity until its holder lets go. |
 | `effect.remove` | instant | gameplay / authority_only | `target: entity`<br>`effect?: data asset (effect.definition)`<br>`kinds?: {all?: array of string, any?: array of string, none?: array of string}` | `int` | `nothing_named`<br>`both_named` | Ends an entity's lasting effects of one definition, or of the kinds a tag query matches. |
+| `entity.destroy` | instant | gameplay / authority_only | `entity: entity` | — | — | Ends the entity and everything parented under it when this logic pass ends. |
 | `equipment.cycle` | instant | gameplay / authority_only | `wearer: entity`<br>`group: string` | — | `not_authority`<br>`missing`<br>`not_permitted`<br>`not_equippable`<br>`already_equipped`<br>`no_slot`<br>`not_accepted`<br>`locked`<br>`grant_room`<br>`tag_room`<br>`missing_attribute`<br>`not_maintained`<br>`undeclared`<br>`unmet` | Wears the next entry the group's first slot accepts, in container order. |
 | `equipment.equip` | instant | gameplay / authority_only | `wearer: entity`<br>`entry?: entity`<br>`slot?: string`<br>`definition?: data asset (item.definition)` | — | `not_authority`<br>`missing`<br>`not_permitted`<br>`not_equippable`<br>`already_equipped`<br>`no_slot`<br>`not_accepted`<br>`locked`<br>`grant_room`<br>`tag_room`<br>`missing_attribute`<br>`not_maintained`<br>`undeclared`<br>`unmet` | Wears an entry in the slots its item occupies: the entry named, else the wearer's first of the item named. |
 | `equipment.unequip` | instant | gameplay / authority_only | `wearer: entity`<br>`slot: string`<br>`force: bool = false` | — | `not_authority`<br>`missing`<br>`not_permitted`<br>`not_equippable`<br>`already_equipped`<br>`no_slot`<br>`not_accepted`<br>`locked`<br>`grant_room`<br>`tag_room`<br>`missing_attribute`<br>`not_maintained`<br>`undeclared`<br>`unmet` | Takes off what a slot holds. |
@@ -90,6 +91,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `decision.target` | `agent: entity` | `entity` | The agent's current target. |
 | `decision.target_on_left` | `agent: entity` | `bool` | Whether the agent's remembered target is to its left. |
 | `decision.target_within` | `agent: entity`<br>`distance: float (m)` | `bool` | Whether the agent remembers its target within the distance. |
+| `entity.gravity` | `target: entity` | `{down: vector3, strength: float = 0, is_the_worlds: bool = true}` | Which way is down for an entity, how hard it pulls in metres per second squared, and whether that way is the world's. |
 | `equipment.in_slot` | `wearer: entity`<br>`slot: string` | `entity` | The entry a slot holds. |
 | `equipment.sources` | `wearer: entity`<br>`tag: tag` | `array of entity` | Every entry worn whose item carries a tag. |
 | `inventory.count` | `container: entity`<br>`definition?: data asset (item.definition)`<br>`tag?: tag`<br>`within: bool = false` | `int` | How many units a container holds, spent entries not counted. |
@@ -130,6 +132,7 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 
 | Event | Source | Payload | Instigator | Description |
 |---|---|---|---|---|
+| `attribute.crossed` | — | `attribute: string`<br>`threshold: float`<br>`before: float`<br>`after: float`<br>`direction: choice(fell, rose)`<br>`instigator: entity` | instigator | One of this entity's attributes passed a threshold its declaration names. |
 | `carry.ended` | — | `carrier: entity`<br>`body: entity`<br>`reason: choice(too_far, parted, gone)` | — | This was carried, or was carrying, and the body was let go without being dropped. |
 | `counter.changed` | — | `name: tag`<br>`value: int`<br>`holder: entity` | — | A named number took a new value, zero when unset. |
 | `interact.use` | — | `activator: entity` | activator | Someone used this: it was the first thing their aim struck, within their reach. |

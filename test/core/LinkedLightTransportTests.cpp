@@ -2,7 +2,7 @@
 
 #ifdef SENCHA_ENABLE_COOK
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
 #include <assets/cook/LinkedLightTransport.h>
 #include <assets/cook/ProbeBake.h>
@@ -48,7 +48,7 @@ namespace
     }
 
     // A square facing +Z or -Z at depth z, centred on (x, y).
-    void AddQuadZ(std::vector<BakeTriangle>& out, float x, float y, float z, float half, bool facesPlusZ)
+    void AddQuadZ(std::vector<Triangle3d>& out, float x, float y, float z, float half, bool facesPlusZ)
     {
         const Vec3d a(x - half, y - half, z);
         const Vec3d b(x + half, y - half, z);
@@ -70,11 +70,11 @@ namespace
     {
         LinkedBakeHalo Halo;
         std::vector<LinkedBakeDomain> Domains;
-        BakeBvh Destination;
+        TriangleBvh Destination;
 
-        explicit LinkFixture(std::vector<BakeTriangle> sourceTriangles = {},
+        explicit LinkFixture(std::vector<Triangle3d> sourceTriangles = {},
                              std::vector<BakeDirectLight> lights = { PointLight(Vec3d(0.0f, 2.0f, -3.0f)) },
-                             std::vector<BakeTriangle> destinationTriangles = {})
+                             std::vector<Triangle3d> destinationTriangles = {})
         {
             Halo = BuildLinkedBakeHalo(LinkId{ 7 }, 1u, SourceAperture(), DestinationAperture(), sourceTriangles,
                                        lights, lights, 100.0f);
@@ -115,7 +115,7 @@ TEST(LinkedLightTransport, ACarriedLightLightsTheFarSideWithTheFalloffOfTheWhole
 
 TEST(LinkedLightTransport, NoDomainCarriesNoLight)
 {
-    BakeBvh destination;
+    TriangleBvh destination;
     LinkedTransportCounters counters;
     const Vec3d got = EvaluateTransmittedRadiance(Vec3d(50.0f, 2.0f, 3.0f), kFacingAperture, {},
                                                   LinkedLightSet::Direct, destination, DirectLightBakeParams{},
@@ -152,11 +152,11 @@ TEST(LinkedLightTransport, APathThroughTheRimBandIsNotCarried)
 
 TEST(LinkedLightTransport, EitherSidesOccludersBlock)
 {
-    std::vector<BakeTriangle> sourceBlocker;
+    std::vector<Triangle3d> sourceBlocker;
     AddQuadZ(sourceBlocker, 0.0f, 2.0f, -1.5f, 2.0f, true);
-    std::vector<BakeTriangle> destinationBlocker;
+    std::vector<Triangle3d> destinationBlocker;
     AddQuadZ(destinationBlocker, 50.0f, 2.0f, 1.5f, 2.0f, true);
-    std::vector<BakeTriangle> offPath;
+    std::vector<Triangle3d> offPath;
     AddQuadZ(offPath, 20.0f, 2.0f, -1.5f, 2.0f, true);
 
     const BakeDirectLight light = PointLight(Vec3d(0.0f, 2.0f, -3.0f));
@@ -175,9 +175,9 @@ TEST(LinkedLightTransport, EitherSidesOccludersBlock)
 
 TEST(LinkedLightTransport, AWallLeftAcrossEitherApertureBlocks)
 {
-    std::vector<BakeTriangle> sourceWall;
+    std::vector<Triangle3d> sourceWall;
     AddQuadZ(sourceWall, 0.0f, 2.0f, 0.0f, 4.0f, false);
-    std::vector<BakeTriangle> destinationWall;
+    std::vector<Triangle3d> destinationWall;
     AddQuadZ(destinationWall, 50.0f, 2.0f, 0.0f, 4.0f, true);
     const BakeDirectLight light = PointLight(Vec3d(0.0f, 2.0f, -3.0f));
     const Vec3d receiver(50.3f, 2.2f, 3.0f);
@@ -278,7 +278,7 @@ TEST(LinkedLightTransport, PathWorkFollowsTheReceiversThatSeeTheAperture)
 
 TEST(LinkedLightTransport, HaloKeepsOnlyWhatCanReachTheSourceAperture)
 {
-    std::vector<BakeTriangle> triangles;
+    std::vector<Triangle3d> triangles;
     AddQuadZ(triangles, 0.0f, 2.0f, -1.5f, 1.0f, true);   // near
     AddQuadZ(triangles, 900.0f, 2.0f, 0.0f, 1.0f, true);  // far beyond any reach
     const std::vector<BakeDirectLight> lights = {
@@ -305,7 +305,7 @@ TEST(LinkedLightTransport, HaloKeepsOnlyWhatCanReachTheSourceAperture)
 
 TEST(LinkedLightTransport, NarrowingToTheLightmapKeepsOnlyWhatItsPathsMeet)
 {
-    std::vector<BakeTriangle> triangles;
+    std::vector<Triangle3d> triangles;
     AddQuadZ(triangles, 0.0f, 2.0f, -1.5f, 0.5f, true);   // between the aperture and the light
     AddQuadZ(triangles, 6.0f, 2.0f, -6.0f, 0.5f, true);   // in probe reach, off every lightmap path
     const std::vector<BakeDirectLight> lights = { PointLight(Vec3d(0.0f, 2.0f, -3.0f)) };
@@ -356,14 +356,14 @@ namespace
     {
         LinkedBakeHalo Halo;
         std::vector<LinkedBakeDomain> Domains;
-        BakeBvh Destination;
+        TriangleBvh Destination;
         std::vector<Vec3d> Table = BuildProbeRayTable(256);
         ProbeBakeParams Params;
         GridTransform3d Grid;
 
         explicit ProbeFixture(std::vector<ApertureFrame> further = {})
         {
-            std::vector<BakeTriangle> wall;
+            std::vector<Triangle3d> wall;
             AddQuadZ(wall, 0.0f, 2.0f, -4.0f, 10.0f, true);
             const std::vector<BakeDirectLight> lights = { PointLight(Vec3d(0.0f, 2.0f, -2.0f)) };
             Halo = BuildLinkedBakeHalo(LinkId{ 7 }, 1u, SourceAperture(), DestinationAperture(), wall, lights,
@@ -429,7 +429,7 @@ TEST(LinkedLightTransport, GeometryAtTheAperturePlaneWinsTheTie)
 {
     ProbeFixture fixture;
     // An uncut wall flush with the destination aperture, facing the probe.
-    std::vector<BakeTriangle> wall;
+    std::vector<Triangle3d> wall;
     AddQuadZ(wall, 50.0f, 2.0f, 0.0f, 4.0f, true);
     fixture.Destination.Build(std::move(wall));
     const ProbeVolumeBakeResult baked = fixture.Bake(true);
@@ -464,7 +464,7 @@ TEST(LinkedLightTransport, SerialAndWorkerProbeBakesAreBitIdentical)
     fixture.Grid.DimsZ = 4;
     // Destination geometry too, so bounce at destination hits adds light
     // carried through the aperture.
-    std::vector<BakeTriangle> floor;
+    std::vector<Triangle3d> floor;
     floor.push_back({ Vec3d(40.0f, 0.0f, 10.0f), Vec3d(60.0f, 0.0f, 10.0f), Vec3d(60.0f, 0.0f, -10.0f) });
     floor.push_back({ Vec3d(40.0f, 0.0f, 10.0f), Vec3d(60.0f, 0.0f, -10.0f), Vec3d(40.0f, 0.0f, -10.0f) });
     fixture.Destination.Build(std::move(floor));

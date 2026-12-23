@@ -26,8 +26,10 @@ class ContactLineSystem;
 class CounterOperations;
 class DecisionQueries;
 class EffectOperations;
+class EntityDestroyOperations;
 class EquipmentOperations;
 class FixedSimulationLoop;
+class GravityQueries;
 class InteractUseOperations;
 class InventoryOperations;
 class JointBinding;
@@ -77,6 +79,9 @@ public:
     // The navigation.* queries, answered from this World's agents' progress.
     void BindNavigation(AuthoredQueryDispatcher& queries);
 
+    // entity.gravity, answered from this World.
+    void BindGravity(AuthoredQueryDispatcher& queries);
+
     // physics.trace and physics.overlap answered from `physics` and its local collision
     // `sets`, which must outlive this.
     void BindPhysics(const PhysicsWorld& physics, AuthoredQueryDispatcher& queries,
@@ -125,6 +130,7 @@ private:
     std::unique_ptr<ActorTimeOperations> Time;
     std::unique_ptr<AbilityOperations> Abilities;
     std::unique_ptr<GameplayTagOperations> Tags;
+    std::unique_ptr<EntityDestroyOperations> Destruction;
     std::unique_ptr<MovementOperations> Movement;
     std::unique_ptr<NavigationOperations> Navigation;
     std::unique_ptr<AudioOperations> Audio;
@@ -138,6 +144,7 @@ private:
     std::unique_ptr<ClaimOperations> Claims;
     std::unique_ptr<DecisionQueries> Decisions;
     std::unique_ptr<ProjectileOperations> Projectiles;
+    std::unique_ptr<GravityQueries> EntityGravity;
     std::unique_ptr<PhysicsQueryOperations> Physics;
     std::unique_ptr<JointOperations> Joints;
     std::unique_ptr<VehicleOperations> Vehicles;

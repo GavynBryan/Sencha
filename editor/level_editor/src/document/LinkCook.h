@@ -2,7 +2,7 @@
 
 #include "document/DocumentCook.h"
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/LinkedLightTransport.h>
 #include <ecs/EntityId.h>
 #include <navigation/NavigationFile.h>
@@ -28,7 +28,7 @@ class LoggingProvider;
 struct LinkCookZone
 {
     const EditorDocument* Document = nullptr;
-    std::function<std::span<const BakeTriangle>()> Occluders;
+    std::function<std::span<const Triangle3d>()> Occluders;
 };
 
 // What a set of zones' links compile to, per zone in manifest order.

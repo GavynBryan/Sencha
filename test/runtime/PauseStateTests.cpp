@@ -236,3 +236,54 @@ TEST(DebugOverlayPauseRequest, PausesOnOpenUnlessTheConsoleSaysNot)
     EXPECT_EQ(DebugOverlayPauseRequest(false, console), PauseRequest::None);
     EXPECT_EQ(DebugOverlayPauseRequest(true, console), PauseRequest::InputOnly);
 }
+
+TEST_F(PauseStateTest, AHoldStandsWhateverTheSourcesSay)
+{
+    PauseHoldLease held = Pause.Hold(PauseRequest::SuspendSimulation);
+    Pause.Apply(Runtime, &Contexts);
+    EXPECT_TRUE(Runtime.IsSimulationSuspended());
+
+    AskFor(PauseSource::Shell, PauseRequest::SuspendSimulation);
+    AskFor(PauseSource::Shell, PauseRequest::None);
+    EXPECT_TRUE(Runtime.IsSimulationSuspended()) << "the pause menu resuming lifted a hold it does not own";
+    EXPECT_TRUE(Contexts.IsSuspended());
+
+    held.Reset();
+    Pause.Apply(Runtime, &Contexts);
+    EXPECT_FALSE(Runtime.IsSimulationSuspended());
+    EXPECT_FALSE(Contexts.IsSuspended());
+}
+
+TEST_F(PauseStateTest, OneHoldGoingLeavesAnotherStanding)
+{
+    PauseHoldLease first = Pause.Hold(PauseRequest::SuspendSimulation);
+    PauseHoldLease second = Pause.Hold(PauseRequest::InputOnly);
+    EXPECT_EQ(Pause.HoldCount(), 2u);
+
+    first.Reset();
+    Pause.Apply(Runtime, &Contexts);
+    EXPECT_TRUE(Pause.IsPaused());
+    EXPECT_FALSE(Runtime.IsSimulationSuspended()) << "the input-only hold stopped the world";
+
+    PauseHoldLease third = Pause.Hold(PauseRequest::SuspendSimulation);
+    EXPECT_EQ(Pause.HoldCount(), 2u) << "a released slot was not reused";
+    second.Reset();
+    third.Reset();
+    EXPECT_EQ(Pause.HoldCount(), 0u);
+    EXPECT_FALSE(Pause.IsPaused());
+}
+
+TEST_F(PauseStateTest, AHoldInALiveSessionOnlyQuietsInput)
+{
+    PauseHoldLease held = Pause.Hold(PauseRequest::SuspendSimulation);
+    SetSessionLive(true);
+    EXPECT_TRUE(Contexts.IsSuspended());
+    EXPECT_FALSE(Runtime.IsSimulationSuspended()) << "a hold froze a world other machines share";
+}
+
+TEST_F(PauseStateTest, HoldingNothingIsNoHold)
+{
+    const PauseHoldLease none = Pause.Hold(PauseRequest::None);
+    EXPECT_FALSE(none.IsValid());
+    EXPECT_FALSE(Pause.IsPaused());
+}

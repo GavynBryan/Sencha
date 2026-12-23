@@ -3,8 +3,9 @@
 #include "BakeTriangleGather.h"
 #include "CellArtifactCook.h"
 #include "DocumentCookSnapshot.h"
+#include "SectionsByMaterial.h"
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
 #include <math/Mat.h>
 #include <math/geometry/3d/Aabb3d.h>
@@ -58,8 +59,8 @@ struct DocumentBakeExtent
     for (const CookBrushGeometry& brush : snapshot.Brushes.Render)
         extent.Bounds.ExpandToInclude(brush.WorldBounds);
     for (const LightmapPlacement& placement : snapshot.Placements)
-        if (placement.CastsIntoBake)
-            for (const StaticMeshVertex& vertex : placement.Geometry.Vertices)
+        if (placement.OccludingSections != 0)
+            for (const StaticMeshVertex& vertex : placement.Geometry->Vertices)
                 extent.Bounds.ExpandToInclude(
                     placement.ToWorld.TransformPoint(vertex.Position));
     for (const ProbeVolumeInput& volume : snapshot.ProbeVolumes)
@@ -73,21 +74,24 @@ struct DocumentBakeExtent
 // cast into the bake and any neighbor-zone halo within reach. It serves both the
 // direct-light and probe bakes: a light in one cell shadows onto its neighbors,
 // and probe rays see the whole document plus reachable halo.
-[[nodiscard]] inline BakeBvh BuildDocumentOcclusionBvh(
+[[nodiscard]] inline TriangleBvh BuildDocumentOcclusionBvh(
     const std::vector<PendingCellMesh>& meshes, const DocumentCookSnapshot& snapshot,
     const DocumentBakeExtent& extent)
 {
-    std::vector<BakeTriangle> occluders;
+    std::vector<Triangle3d> occluders;
     for (const PendingCellMesh& pending : meshes)
-        GatherWorldTriangles(pending.Geometry, Mat4::MakeTranslation(pending.Origin),
-                             occluders);
+    {
+        const std::uint32_t occluding = SectionsWithout(
+            pending.Geometry, pending.Materials,
+            [&](const AssetRef& material) { return snapshot.BrushFaceDecalMaterialPaths.contains(material.Path); });
+        GatherWorldTriangles(pending.Geometry, occluding, Mat4::MakeTranslation(pending.Origin), occluders);
+    }
     // Placed meshes occlude too (and shadow each other) unless authored out via
     // AffectsBakedLighting.
     for (const LightmapPlacement& placement : snapshot.Placements)
-        if (placement.CastsIntoBake)
-            GatherWorldTriangles(placement.Geometry, placement.ToWorld, occluders);
+        GatherWorldTriangles(*placement.Geometry, placement.OccludingSections, placement.ToWorld, occluders);
 
-    BakeBvh bvh;
+    TriangleBvh bvh;
     bvh.Build(AssembleProbeBakeTriangles(std::move(occluders), extent.Bounds,
                                          snapshot.Halo,
                                          snapshot.Lighting.Probe.MaxRayDistance));

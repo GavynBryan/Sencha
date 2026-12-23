@@ -1,5 +1,7 @@
 #include <math/geometry/3d/ApertureFrame.h>
 
+#include <math/IsFinite.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -8,16 +10,6 @@
 namespace
 {
     constexpr float kSmallestRotationLength = 1.0e-6f;
-
-    bool Finite(const Vec3d& value)
-    {
-        return std::isfinite(value.X) && std::isfinite(value.Y) && std::isfinite(value.Z);
-    }
-
-    bool Finite(const Quatf& value)
-    {
-        return std::isfinite(value.X) && std::isfinite(value.Y) && std::isfinite(value.Z) && std::isfinite(value.W);
-    }
 
     Quatf BasisRotation(const ApertureFrame& frame)
     {
@@ -40,7 +32,7 @@ const char* ApertureFrameFaultName(ApertureFrameFault fault)
 
 ApertureFrameFault CheckApertureFrame(const Transform3f& world, Vec2d halfExtents)
 {
-    if (!Finite(world.Position) || !Finite(world.Rotation) || !Finite(world.Scale))
+    if (!IsFinite(world.Position) || !IsFinite(world.Rotation) || !IsFinite(world.Scale))
         return ApertureFrameFault::NonFiniteTransform;
     if (!(world.Rotation.Length() > kSmallestRotationLength))
         return ApertureFrameFault::DegenerateRotation;
@@ -68,9 +60,9 @@ bool IsValidApertureFrame(const ApertureFrame& frame)
 {
     constexpr float tolerance = ApertureTolerance::Orthonormal;
     const auto unit = [](const Vec3d& axis) {
-        return Finite(axis) && std::abs(axis.SqrMagnitude() - 1.0f) <= tolerance;
+        return IsFinite(axis) && std::abs(axis.SqrMagnitude() - 1.0f) <= tolerance;
     };
-    return Finite(frame.Origin) && unit(frame.Normal) && unit(frame.Right) && unit(frame.Up)
+    return IsFinite(frame.Origin) && unit(frame.Normal) && unit(frame.Right) && unit(frame.Up)
         && std::abs(frame.Normal.Dot(frame.Right)) <= tolerance && std::abs(frame.Normal.Dot(frame.Up)) <= tolerance
         && std::abs(frame.Right.Dot(frame.Up)) <= tolerance && std::isfinite(frame.HalfExtents.X)
         && std::isfinite(frame.HalfExtents.Y) && frame.HalfExtents.X > 0.0f && frame.HalfExtents.Y > 0.0f;

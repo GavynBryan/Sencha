@@ -247,6 +247,20 @@ namespace
             return query;
         }
 
+        // A tag condition: a tag query, and the tag parameters the actor must carry
+        // ('all_params') and must not ('none_params').
+        AbilityTagQueryDecl ConditionTags(const JsonValue& body, AbilityConditionDecl& out, const std::string& path)
+        {
+            if (!body.IsObject())
+                return TagQuery(body, out.Key, path);
+            out.ParameterAll = Names(body, "all_params", out.Key, path);
+            out.ParameterNone = Names(body, "none_params", out.Key, path);
+            JsonValue names = body;
+            std::erase_if(names.AsObject(),
+                          [](const auto& member) { return member.first == "all_params" || member.first == "none_params"; });
+            return TagQuery(names, out.Key, path);
+        }
+
         bool Value(const JsonValue& value, std::string_view key, const std::string& path, AbilityValueDecl& out)
         {
             if (value.IsNumber() || value.IsBool())
@@ -391,7 +405,7 @@ namespace
             switch (out.Kind)
             {
             case AbilityConditionKind::Tags:
-                out.Tags = TagQuery(body, out.Key, bodyPath);
+                out.Tags = ConditionTags(body, out, bodyPath);
                 break;
             case AbilityConditionKind::Attribute:
                 CheckFields(body, { "name", "at_least", "at_most", "above", "below", "equals", "not_equals" }, out.Key,
@@ -540,10 +554,11 @@ namespace
             switch (out.Kind)
             {
             case AbilityOpKind::Invoke:
-                CheckFields(value, { "key", "op", "when", "verb", "arguments", "targets" }, out.Key, path);
+                CheckFields(value, { "key", "op", "when", "verb", "arguments", "targets", "on_fail" }, out.Key, path);
                 out.Operation = Text(value, "verb", out.Key, path, true);
                 out.Arguments = Arguments(value, out.Key, path);
                 out.Targets = Text(value, "targets", out.Key, path, false);
+                out.OnFail = OnFail(value, out.Key, path);
                 break;
             case AbilityOpKind::Query:
                 CheckFields(value, { "key", "op", "when", "query", "arguments", "into" }, out.Key, path);
@@ -565,10 +580,7 @@ namespace
                 out.Groups = Names(value, "groups", out.Key, path);
                 if (out.Groups.empty())
                     Error("schema", out.Key, path, "a commit names the cost groups it pays");
-                const std::string onFail = Text(value, "on_fail", out.Key, path, false);
-                if (!onFail.empty() && onFail != "end" && onFail != "continue")
-                    Error("schema", out.Key, path + ".on_fail", "'end' or 'continue'");
-                out.ContinueOnFail = onFail == "continue";
+                out.OnFail = OnFail(value, out.Key, path);
                 break;
             }
             case AbilityOpKind::Cue:
@@ -585,6 +597,18 @@ namespace
                 break;
             }
             return true;
+        }
+
+        std::optional<AbilityOnFail> OnFail(const JsonValue& value, std::string_view key, const std::string& path)
+        {
+            const std::string onFail = Text(value, "on_fail", key, path, false);
+            if (onFail == "end")
+                return AbilityOnFail::End;
+            if (onFail == "continue")
+                return AbilityOnFail::Continue;
+            if (!onFail.empty())
+                Error("schema", key, path + ".on_fail", "'end' or 'continue'");
+            return std::nullopt;
         }
 
         std::vector<AbilityOpDecl> Ops(const JsonValue& object, std::string_view field, const std::string& path)
@@ -742,19 +766,43 @@ namespace
                 const std::string entryPath = std::format("{}[{}]", path, i);
                 AbilityGrantParameter parameter;
                 parameter.Key = Key(entry, entryPath);
-                CheckFields(entry, { "key", "value" }, key, entryPath);
+                CheckFields(entry, { "key", "value", "text" }, key, entryPath);
                 const JsonValue* value = entry.Find("value");
-                if (value == nullptr || !value->IsNumber())
-                    Error("schema", key, entryPath + ".value", "a parameter is a number");
+                const JsonValue* text = entry.Find("text");
+                if ((value == nullptr) == (text == nullptr) || (value != nullptr && !value->IsNumber())
+                    || (text != nullptr && !text->IsString()))
+                    Error("schema", key, entryPath, "a parameter sets a number ('value') or text ('text')");
                 else if (!parameter.Key.empty() && !keys.insert(parameter.Key).second)
                     Error("key_duplicate", key, entryPath, std::format("two parameters share the key '{}'", parameter.Key));
                 else
                 {
-                    parameter.Value = value->AsNumber();
+                    if (value != nullptr)
+                        parameter.Value = value->AsNumber();
+                    else
+                        parameter.Text = text->AsString();
                     parameters.push_back(std::move(parameter));
                 }
             }
             return parameters;
+        }
+
+        // A number's default is 'default'; a string's or tag's is 'default_text'.
+        void ParameterDefault(const JsonValue& entry, AbilityParameterDecl& parameter)
+        {
+            const bool number = parameter.Type == AbilityParameterType::Number;
+            const JsonValue* fallback = entry.Find("default");
+            const JsonValue* text = entry.Find("default_text");
+            if ((number && text != nullptr) || (!number && fallback != nullptr))
+                Error("schema", parameter.Key, parameter.Path,
+                      number ? "a number's default is 'default'" : "a string's or tag's default is 'default_text'");
+            else if (fallback != nullptr && !fallback->IsNumber())
+                Error("schema", parameter.Key, parameter.Path + ".default", "a number");
+            else if (text != nullptr && !text->IsString())
+                Error("schema", parameter.Key, parameter.Path + ".default_text", "text");
+            else if (fallback != nullptr)
+                parameter.Default = fallback->AsNumber();
+            else if (text != nullptr)
+                parameter.DefaultText = text->AsString();
         }
 
         void GrantEntries(const JsonValue& list, const std::string& path, std::vector<AbilityGrantDeclaration>& out)
@@ -842,14 +890,10 @@ namespace
                     AbilityParameterDecl parameter;
                     parameter.Path = std::format("{}.parameters[{}]", root, i);
                     parameter.Key = Key(entry, parameter.Path);
-                    CheckFields(entry, { "key", "default" }, parameter.Key, parameter.Path);
-                    if (const JsonValue* fallback = entry.Find("default"))
-                    {
-                        if (fallback->IsNumber())
-                            parameter.Default = fallback->AsNumber();
-                        else
-                            Error("schema", parameter.Key, parameter.Path + ".default", "a parameter is a number");
-                    }
+                    CheckFields(entry, { "key", "type", "default", "default_text" }, parameter.Key, parameter.Path);
+                    parameter.Type = Choice(entry, "type", kAbilityParameterTypeNames, parameter.Key, parameter.Path,
+                                            AbilityParameterType::Number);
+                    ParameterDefault(entry, parameter);
                     out.Parameters.push_back(std::move(parameter));
                 }
                 if (out.Parameters.size() > kAbilityParameterCapacity)
@@ -1148,32 +1192,50 @@ namespace
             }
         }
 
+        // all_params and none_params name tag parameters the ability declares.
+        void CheckTagParameters(const AbilityConditionDecl& condition)
+        {
+            for (const auto* names : { &condition.ParameterAll, &condition.ParameterNone })
+                for (const std::string& name : *names)
+                {
+                    const auto found = std::ranges::find(Declared.Parameters, name, &AbilityParameterDecl::Key);
+                    if (found == Declared.Parameters.end())
+                        Report.Error("param_unknown", condition.Key, condition.Path,
+                                     std::format("no parameter '{}'", name));
+                    else if (found->Type != AbilityParameterType::Tag)
+                        Report.Error("param_type", condition.Key, condition.Path,
+                                     std::format("'{}' is not a tag parameter", name));
+                }
+        }
+
+        // A local, hit or target-lost condition reads a local of the kind it compares.
+        void CheckLocalSubject(const AbilityConditionDecl& condition)
+        {
+            const AbilityLocalType* type = TypeOf(condition.Subject.Local);
+            if (type == nullptr)
+                Report.Error("local_unknown", condition.Key, condition.Path,
+                             std::format("no local '{}'", condition.Subject.Local));
+            else if (condition.Kind == AbilityConditionKind::TargetLost && *type != AbilityLocalType::Entity
+                     && *type != AbilityLocalType::Hit)
+                Report.Error("local_type", condition.Key, condition.Path,
+                             std::format("'{}' does not hold one entity to lose", condition.Subject.Local));
+            else if (condition.Kind == AbilityConditionKind::Hit && *type != AbilityLocalType::Hit)
+                Report.Error("local_type", condition.Key, condition.Path,
+                             std::format("'{}' is not a hit", condition.Subject.Local));
+            else if (condition.Kind == AbilityConditionKind::Local
+                     && (*type == AbilityLocalType::Hit || *type == AbilityLocalType::Entities
+                         || *type == AbilityLocalType::Vec3 || *type == AbilityLocalType::Entity))
+                Report.Error("local_type", condition.Key, condition.Path,
+                             std::format("'{}' is not a number to compare", condition.Subject.Local));
+        }
+
         void CheckCondition(const AbilityConditionDecl& condition, const AbilityOpDecl* op)
         {
             switch (condition.Kind)
             {
             case AbilityConditionKind::Local:
             case AbilityConditionKind::Hit:
-            case AbilityConditionKind::TargetLost:
-            {
-                const AbilityLocalType* type = TypeOf(condition.Subject.Local);
-                if (type == nullptr)
-                    Report.Error("local_unknown", condition.Key, condition.Path,
-                                 std::format("no local '{}'", condition.Subject.Local));
-                else if (condition.Kind == AbilityConditionKind::TargetLost && *type != AbilityLocalType::Entity
-                         && *type != AbilityLocalType::Hit)
-                    Report.Error("local_type", condition.Key, condition.Path,
-                                 std::format("'{}' does not hold one entity to lose", condition.Subject.Local));
-                else if (condition.Kind == AbilityConditionKind::Hit && *type != AbilityLocalType::Hit)
-                    Report.Error("local_type", condition.Key, condition.Path,
-                                 std::format("'{}' is not a hit", condition.Subject.Local));
-                else if (condition.Kind == AbilityConditionKind::Local
-                         && (*type == AbilityLocalType::Hit || *type == AbilityLocalType::Entities
-                             || *type == AbilityLocalType::Vec3 || *type == AbilityLocalType::Entity))
-                    Report.Error("local_type", condition.Key, condition.Path,
-                                 std::format("'{}' is not a number to compare", condition.Subject.Local));
-                break;
-            }
+            case AbilityConditionKind::TargetLost: CheckLocalSubject(condition); break;
             case AbilityConditionKind::Entity:
                 if (condition.Subject.Source == AbilityValueSource::Local)
                 {
@@ -1194,6 +1256,7 @@ namespace
                     Report.Error("schema", condition.Key, condition.Path,
                                  "phase ticks and pulses are a phase's; this condition is outside one");
                 break;
+            case AbilityConditionKind::Tags: CheckTagParameters(condition); break;
             default:
                 break;
             }
@@ -1275,6 +1338,22 @@ namespace
             }
         }
 
+        // A commit pays before the ops after it run; an invoke there that ends the activation
+        // when refused leaves the cost paid for nothing. It belongs before the commit.
+        void CheckPaidBeforeRefusal(const std::vector<AbilityOpDecl>& ops)
+        {
+            bool paid = false;
+            for (const AbilityOpDecl& op : ops)
+            {
+                if (op.Kind == AbilityOpKind::Commit)
+                    paid = true;
+                else if (paid && op.Kind == AbilityOpKind::Invoke && op.OnFail == AbilityOnFail::End)
+                    Report.Warn("refused_after_commit", op.Key, op.Path,
+                                "a refusal here ends the activation after a commit has paid; put this invoke "
+                                "before the commit");
+            }
+        }
+
         void Phases()
         {
             if (Declared.Phases.size() > kAbilityPhaseCapacity)
@@ -1287,9 +1366,13 @@ namespace
                 Phase = &phase;
                 for (const AbilityOpDecl& op : phase.Enter)
                     CheckOp(op, "enter", false);
+                CheckPaidBeforeRefusal(phase.Enter);
                 if (phase.While)
+                {
                     for (const AbilityOpDecl& op : phase.While->Ops)
                         CheckOp(op, "while", true);
+                    CheckPaidBeforeRefusal(phase.While->Ops);
+                }
                 if (phase.Hold.size() > kAbilityRecordLeaseCapacity)
                     Report.Error("capacity", phase.Key, phase.Path + ".hold",
                                  std::format("a phase holds at most {} leases", kAbilityRecordLeaseCapacity));
@@ -1297,6 +1380,7 @@ namespace
                     CheckOp(op, "hold", false);
                 for (const AbilityOpDecl& op : phase.Exit)
                     CheckOp(op, "exit", false);
+                CheckPaidBeforeRefusal(phase.Exit);
                 for (const AbilityConditionDecl& condition : phase.Continue)
                     CheckCondition(condition, nullptr);
                 if (phase.Then.empty())
@@ -1466,6 +1550,13 @@ namespace
     {
         const auto tagList = [](std::string key, std::string label) { return TagList(std::move(key), std::move(label)); };
         DataFieldSchema tagQuery = TagQuerySchema("tags", "Tags");
+        for (const auto& [key, label] : { std::pair{ "all_params", "All of the tag parameters" },
+                                          std::pair{ "none_params", "None of the tag parameters" } })
+        {
+            DataFieldSchema names = Field(DataFieldKind::Array, key, label);
+            names.Children.push_back(MakeDataField(DataFieldKind::String, "param", "Parameter"));
+            tagQuery.Children.push_back(std::move(names));
+        }
 
         DataFieldSchema condition = KeyedRecord("condition", "Condition");
         condition.Children.push_back(tagQuery);
@@ -1528,8 +1619,11 @@ namespace
         local.Children.push_back(Choices("type", "Type", kAbilityLocalTypeNames));
 
         DataFieldSchema parameter = KeyedRecord("parameter", "Parameter");
+        parameter.Children.push_back(Choices("type", "Type", kAbilityParameterTypeNames));
         parameter.Children.push_back(
-            Field(DataFieldKind::Float, "default", "Default", "What a grant that does not set it reads."));
+            Field(DataFieldKind::Float, "default", "Default", "What a grant that does not set a number reads."));
+        parameter.Children.push_back(Field(DataFieldKind::String, "default_text", "Default text",
+                                           "What a grant that does not set a string or tag reads."));
 
         DataFieldSchema effect = Field(DataFieldKind::Record, "effect", "Effect");
         DataFieldSchema effectRef = MakeDataField(DataFieldKind::DataAssetRef, "data", "Effect");
@@ -1650,8 +1744,12 @@ DataFieldSchema AbilityGrantParametersSchema(std::string key, std::string label)
 {
     DataFieldSchema parameter = KeyedRecord("parameter", "Parameter");
     DataFieldSchema value = MakeDataField(DataFieldKind::Float, "value", "Value");
-    value.Default = 0.0;
+    value.Required = false;
     parameter.Children.push_back(std::move(value));
+    DataFieldSchema text =
+        MakeDataField(DataFieldKind::String, "text", "Text", "A string or tag parameter's value, in place of a number.");
+    text.Required = false;
+    parameter.Children.push_back(std::move(text));
     return List(std::move(key), std::move(label), std::move(parameter));
 }
 

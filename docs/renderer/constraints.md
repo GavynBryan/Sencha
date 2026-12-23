@@ -93,7 +93,7 @@ Each has a default, an overload behaviour, a counter and a boundary test.
 | How far a wave moves a fluid's surface | 0.25 m up or down | `kFluidWaveReach` (`render/EngineMaterialShaders.h`), `WAVE_REACH` in `sencha_fluid_surface.vert.glsl` | held at that | not counted: it is a look | `FluidVolumeCookTest.TheSurfacesBoundsHoldItsWaves` |
 | Pushes on fluids kept | 64, for half a second | `FluidImpulses::kCapacity`, `kKeptSeconds`, fixed | the weakest goes | not counted, as above | `FluidImpulses.PastItsCapacityTheWeakestGoes` |
 | Linked-view surfaces per record | 16 (`kMaxOpeningCuts`) of 64 bytes: 1 KiB in the World pool, whose floor is 401 KiB (400 KiB of instances) | `EngineGraphicsConfig::ScratchWorldFloorBytes` | past the floor surfaces take shared bytes; a record whose surfaces cannot be given scratch, or whose pipeline did not build, draws none and leaves holes | `linked_surfaces_missing_count`; logged once at each end of a run of frames with missing surfaces | `LinkedViewFeatures.SurfacesThatAreNotDrawnAreCountedAndLoggedOnceAtEachEnd`, `LinkedViewScratch.OptionalWorkThatFillsTheSliceLeavesTheSurfacesTheirRoom` |
-| Main view-uniform floor | 64 KiB, eight 7680-byte blocks with their worst padding: each half of a view's queue, opaque and blended, takes one | `EngineGraphicsConfig::ScratchViewFloorBytes` | the main view's block and three linked views' fit the floor; further linked views take theirs from the shared pool, and one that would leave any of the main view's known scratch unservable sheds its particles, then is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews`, `.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
+| Main view-uniform floor | 64 KiB, eight 7680-byte blocks with their worst padding: each queue of a view takes one for its opaque items and its decals, and one for its blended items | `EngineGraphicsConfig::ScratchViewFloorBytes` | the main view's block and three linked views' fit the floor; further linked views take theirs from the shared pool, and one that does not fit beside the main view sheds its particles and decals, then, if what the main view cannot be drawn without would be unservable, is dropped | `linked_views_dropped_count`, `particles_dropped_from_linked_views_count` | `LinkedViewScratch.TheDefaultViewFloorHoldsTheMainViewAndThreeLinkedViews`, `.ViewsAreAdmittedBesideTheMainViewAndTheViewsBeforeThem` |
 
 Dropping logs once when it starts and once when it stops. Particles in a linked
 view take what the main view left of `render.particles.max_instances`; the rest
@@ -112,6 +112,55 @@ steps and thin emission and refuse nothing. Each
 refuses and counts past itself; see
 [particles/runtime.md](../particles/runtime.md#limits) and
 [particles.md](particles.md#budget-and-scratch).
+
+### Decals
+
+| Limit | Default | Set by | Past it | Counted in | Tested by |
+|---|---|---|---|---|---|
+| Decal instances | none of their own: 80 bytes each of the frame scratch's shared space, 1279 KiB at the default slice, about 16,000 of them in all the views together when nothing else asks for it | structural (`ScratchTag::DecalInstanceData`, Optional pool) | the highest orders go first. The opaque world, blended meshes such as glass, and linked views lose nothing to a decal: opaque meshes and links' surfaces are served before decals, decals leave the room their view's blended meshes need, and a linked view short of room sheds its own decals and particles and is not dropped for the main view's. Billboard particles draw after decals from the same space, so they can lose to them. Kyusu's viewports share one slice, and each keeps room only for its own blended meshes | `decals_dropped_count`, `RenderFrameHealth::DecalsDropped`; logged once at each end of a run of frames that lost some | `DecalsThatFit.StopWhereTheBlendedItemsRoomBegins`, `LinkedViewScratch.DecalsPastTheSliceCostNoView`; windowed: `DecalScratch.DecalsLostToAFullScratchCostNoLink` |
+| Triangles kept in main memory for decals to be cut from | 32 MiB for every loaded mesh together, about 400,000 triangles | `decals.max_receiver_bytes`, live from the next mesh loaded, 0 to 1 GiB | a mesh that does not fit keeps none until it is loaded again, and no decal can be cut from it while the game runs; it draws the same, and decals cooked into a level are untouched. Meshes are served in the order they load | not in the capture: a loaded mesh either has them or has not (`StaticMeshCache::Triangles`); logged when the first is refused, naming it, and with how many were when no refused mesh is left | `StaticMeshCacheTest.TrianglesAreKeptAtTheLimitAndRefusedOneByteUnderIt`, `.RefusalsAreLoggedOnceAtEachEnd` |
+| Runs of one decal material, at one order on one surface, that one mesh draws | 32: decals next to each other in the document that share a material are one run | `kMaxMeshSections` (`assets/static_mesh/MeshGeometry.h`), fixed | the cook makes another mesh for the rest. All are drawn, but which of the two meshes lies on top is not promised | warning `decal.crowded_order` at every cook of the level | `DecalCookTest.RunsOfMaterialsPastAMeshsSectionsGoToASecondMeshWithAWarning` |
+
+No number of overlapping layers is refused: a designer pays for them in time. Each decal
+lights its pixels again, so the cost follows the pixels covered and not the number of decals.
+
+| Decals over a wall that fills the view | Opaque pass, GPU | Against the bare wall | Spread of the five runs | Recording it, CPU |
+|---|---|---|---|---|
+| none, baked light | 0.081 ms | | under 0.001 ms | 0.012 ms |
+| one placed layer, baked light | 0.175 ms | +0.09 ms | 0.002 ms | 0.015 ms |
+| two placed layers, baked light | 0.268 ms | +0.19 ms | 0.001 ms | 0.016 ms |
+| four placed layers, baked light | 0.457 ms | +0.38 ms | 0.002 ms | 0.019 ms |
+| none, baked light, in a room of six lights | 0.104 ms | | 0.001 ms | 0.012 ms |
+| one layer without a lightmap, lit by the six | 0.310 ms | +0.21 ms | under 0.001 ms | 0.016 ms |
+| two layers without a lightmap, lit by the six | 0.515 ms | +0.41 ms | under 0.001 ms | 0.019 ms |
+| four layers without a lightmap, lit by the six | 0.924 ms | +0.82 ms | 0.010 ms | 0.021 ms |
+
+A placed layer that fills the view, over a wall with baked light, costs 0.09 ms, a little more than the bare wall. The lower four rows
+are for a decal on something that has no lightmap, where each pixel is lit by the lights themselves. Its room had six
+lights in view and the upper one three, so the two sets do not say what a lightmap alone saves. The decals have a normal
+map and the walls are plain. On the reference tier, by the threefold factor used under "Measured state", a layer is about
+0.3 ms of MainColor's 6.0 with a lightmap and 0.6 ms without.
+
+Measured 2026-12-23 on an RTX 4060 laptop GPU, windowed at 1920x1052 (`SENCHA_WINDOW_SIZE=1920x1080`), Debug build with
+validation off, so the CPU column is an upper bound. Each figure is the median of five interleaved runs' medians, over
+the last 400 of 900 uncapped frames, after a run that warmed the pipeline cache. The CPU figures varied by up to 0.003 ms from
+run to run. No run dropped a decal or an instance. The upper rows are the render host in `levels/bench_decal_layers` with
+`render_host.camera.pose` at `1.5,3,Z,90,0`, where Z is 0 for the bare wall, then -14, -28 and -42 for one, two and four layers. The lower
+rows came from decals the test host laid while it ran, before a level could hold any, and that figure is gone.
+
+**What the kept triangles cost.** 50 to 85 bytes a triangle, more where vertices are shared less: 28 for each vertex, 17
+for each triangle and about 24 for its share of the tree.
+
+| Meshes | Triangles | On the GPU | Kept | Reading them on the loading thread | And building what is kept |
+|---|---|---|---|---|---|
+| Loss Function's largest level, `Z-Sanctum-Lunge`: 9 | 3,426 | 309 KiB | 282 KiB | 0.14 to 0.19 ms | +0.4 ms |
+| Every static mesh of Loss Function: 327 | 21,405 | 1.6 MiB | 1.5 MiB | 1.6 ms | +1.7 ms |
+| One dense grid: 1 | 980,000 | 36 MiB | 47 MiB | 37 ms | +206 ms |
+
+The default holds that level more than a hundred times over and the whole game twenty times, so it is there for a mesh nobody
+meant to load, as the third row is. Measured 2026-12-23, compiled with -O2, from copies of the cooked meshes given to
+`StaticMeshAssetLoader` with and without a cache; no level was opened, because a process that draws nothing loads no mesh.
+Each time is the best of 41.
 
 ## Device floor
 

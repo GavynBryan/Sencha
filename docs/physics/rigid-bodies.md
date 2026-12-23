@@ -87,6 +87,72 @@ for one used with no World.
 No level authors a strength yet (`docs/deferred.md`, "A level's own gravity
 strength").
 
+### An entity's own gravity
+
+`GravityFrame` (`world/GravityFrame.h`) is the one record of which way is down for an
+entity. It holds a rotation: applied to world up, it gives the entity's up. Nothing falls
+by it yet: movement, look, aim, links and rigid bodies still ask the World. Every character has
+one, owed by `CharacterMovement`; nothing else does. A direction alone would not do,
+since a turn about up needs a zero and a direction has none on the ceiling
+(`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
+
+- **Which to ask.** `GravityOf(world)` for something with no way down of its own, such as water
+  or a room. `GravityOf(world, entity)` for anything that falls or stands. `GravityIn(theWorlds, frame)`
+  answers the same in a loop that already holds the world's gravity and reads the column. An entity with
+  no frame, or whose frame keeps world up, is answered with `GravityOf(world)` bit for bit.
+- **Is it the world's.** `FallsAsTheWorldDoes` is the one answer. It asks only about up, since someone
+  back on the floor may carry a turn about it.
+- **One writer.** `SetGravityFrame(world, entity, rotation)` makes every value. It refuses an entity with
+  no frame, and a rotation that is not finite or that a float cannot measure: a length under 1e-19, zero
+  included, or over 1e19. Three other paths put back what it made: replication, on another machine; a
+  prediction's correction, on another tick; and loading, which reads a scene or a save through
+  `SetGravityFrame` and fails on a rotation it refuses.
+- **What the source check sees.** `gravity_frame_single_writer` (`cmake/CheckGravityFrameWriter.cmake`)
+  fails when a source outside those paths names `GravityFrame` in a World call or a `Write<>` that can
+  change it, or as a reference or pointer that is not const. It reads text, so it refuses a `TryGet` that
+  only reads, and it does not see an alias, or a component reached by id or as bytes, which is how a
+  correction writes it.
+- **What the wire can bring.** The decoder refuses a snapshot holding a float that is not finite, in this
+  or any component (`docs/plans/networking.md`, section 10.4). A finite rotation that is no unit one can
+  still come from a hostile authority, as it can in a pose. `GravityOf` answers an up of length one for
+  any of them, and the world's for zero.
+- **Asking from the console.** `query entity.gravity target=@me` prints which way is down, how hard
+  it pulls, and whether that way is the world's: `{(0, -1, 0), 9.81, true}`.
+
+It is 16 bytes on a character. It is saved, authorable, predicted by the machine that
+drives the character, and sent at full precision once it is not the identity (`docs/plans/networking.md`, section 7.5).
+
+### A frame's rounding
+
+A frame is stored so that equal frames are equal bytes (`CanonicalGravityFrame`):
+
+- An up within 0.26 degrees of a world axis (`kFrameTiltSnapCosine`) is
+  put on it by the shortest turn, and the turn about it is kept. `GravityOf` then answers
+  exactly that axis. A link keeps world up within the same angle today, but by its own
+  constant (`kUprightCosineTolerance`), so retuning links does not change stored frames.
+- The quaternion has length one, and its sign makes W positive; where W is zero, the
+  first of X, Y and Z that is not. Asking W first keeps rounding next to the identity,
+  the frame nearly everyone has, from choosing the sign.
+- With up on an axis, a turn about it within `kFrameTurnSnapRadians`, 1e-5 radians or
+  0.0006 degrees, of a multiple of 45 degrees is that multiple. The turn is judged after up is
+  put on the axis, so a frame stored again is the same bytes, on the edge of either tolerance too.
+
+The last is there because links are stored in floats, so the turns around a closed loop do
+not quite come to none: without it, all ten test loops came back with other bytes after one
+lap, up to 0.00003 degrees off, and were up to 0.03 degrees off after a thousand. With it a frame carried
+around a loop comes back as the same bytes, from any room of it. The tolerance has two
+sides. Below, it must clear the rounding gathered between two such multiples: 1e-6 radians failed on one
+of 500 random five-link loops, while 1e-5 held for all 800 random laps of 100 links at odd angles and failed on
+5 of 800 laps of 200 links. Above, it must stay under anything a level or a person put there: it is some 400
+times finer than the tilt's, and a turn 0.01 degrees off a multiple is kept. What it takes off someone's frame it also
+takes off which way they look in the world. That is far below what can be seen, and nothing makes up for it.
+
+**The limit.** A loop that never passes a multiple of 45 degrees has nothing to be put
+back to and keeps its rounding: at most 0.03 degrees over 1000 laps of the test loops. Up is still
+exact wherever it is on a world axis. A loop of slopes, or of walls that face
+no world axis, keeps its rounding in up as well: 0.013 degrees over 1000 laps between two slopes. `GravityFrameLoopTests` holds both to 0.05
+degrees over 1000 laps.
+
 ## The component is the round-trip state
 
 `RigidBodyBinding` creates a body from the component, so the velocities and
@@ -221,7 +287,8 @@ A contact combines the two bodies' values with the backend's default rule,
 which Sencha does not change: friction is the square root of the product of
 the two, and restitution is the larger of the two. So a surface of friction 0
 makes every contact with it frictionless, and one bouncy body bounces off a
-dead floor. A negative friction counts as 0. Restitution has no effect below an impact speed of 1 m/s, which
+dead floor. A character's motor has no such contact: it reports the ground's own friction and its movement profile
+answers it (`docs/gameplay/movement.md`, "Slippery ground"). A negative friction counts as 0. Restitution has no effect below an impact speed of 1 m/s, which
 keeps resting contacts from jittering.
 
 A mesh built with `CollisionShapeCache::BuildMesh` can have a surface of its own for each triangle

@@ -1,18 +1,6 @@
 #include <graphics/FrameScratchRing.h>
 
 #include <algorithm>
-#include <limits>
-
-namespace
-{
-    std::uint64_t AlignUp(std::uint64_t value, std::uint64_t alignment)
-    {
-        if (alignment <= 1) return value;
-        if (value > std::numeric_limits<std::uint64_t>::max() - (alignment - 1))
-            return std::numeric_limits<std::uint64_t>::max();
-        return (value + alignment - 1) & ~(alignment - 1);
-    }
-}
 
 FrameScratchRing::FrameScratchRing(std::uint32_t framesInFlight, std::uint64_t bytesPerFrame,
                                    const ScratchPoolBudgets& pools)
@@ -40,7 +28,7 @@ FrameScratchRing::FrameScratchRing(std::uint32_t framesInFlight, std::uint64_t b
 
 FrameScratchRing::SliceSpace FrameScratchRing::SpaceFor(std::uint64_t alignment) const
 {
-    const std::uint64_t alignedCursor = AlignUp(Cursor, alignment);
+    const std::uint64_t alignedCursor = AlignedScratchBytes(Cursor, alignment);
     return SliceSpace{
         .AlignedCursor = alignedCursor,
         .Remaining = alignedCursor < BytesPerFrame ? BytesPerFrame - alignedCursor : 0,

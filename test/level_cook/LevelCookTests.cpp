@@ -1,5 +1,6 @@
 #include "document/DocumentCook.h"
 #include "document/EditorDocument.h"
+#include "document/LinkCook.h"
 #include "CookedSmapReaders.h"
 #include "document/DocumentSerialization.h"
 
@@ -23,6 +24,7 @@
 #include <string>
 #include <memory>
 #include <optional>
+#include <vector>
 
 namespace
 {
@@ -151,8 +153,8 @@ TEST_F(LevelCookTest, ImmutableCookInputRunsThroughAsyncTaskHandoff)
     document.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
 
     std::string error;
-    std::optional<DocumentCookInput> input = CollectDocumentCookInput(
-        document, Root, 16.0, Logging, nullptr, {}, {}, {}, &error);
+    std::optional<DocumentCookInput> input = CollectLevelCookInput(
+        document, Root, 16.0, Logging, nullptr, {}, {}, &error);
     ASSERT_TRUE(input.has_value()) << error;
 
     auto inputBox = std::make_shared<std::optional<DocumentCookInput>>(
@@ -210,7 +212,7 @@ TEST_F(LevelCookTest, ReusesMatchingCookAndRecooksWhenArtifactIsMissing)
 }
 
 // One level cooked on its own and as a world's zone: each cook publishes its own
-// files, though the two share a receipt and an index entry.
+// files and records them by themselves.
 TEST_F(LevelCookTest, ALevelCookedAsAZoneDoesNotStandInForItsOwnCook)
 {
     const fs::path levelPath = AuthorTwoBrushLevel();
@@ -224,8 +226,6 @@ TEST_F(LevelCookTest, ALevelCookedAsAZoneDoesNotStandInForItsOwnCook)
     EXPECT_TRUE(fs::exists(zone.CookedScenePath));
     EXPECT_NE(zone.CookedScenePath, alone.CookedScenePath);
 
-    // The level's own scene is out of date, but the zone's cook left the shared
-    // record matching: the level's cook must still write its own.
     std::ofstream(alone.CookedScenePath, std::ios::trunc) << "stale";
     const DocumentCookResult again = CookDocument(levelPath, Root, 16.0);
     ASSERT_TRUE(again.Success) << again.Error;
@@ -234,6 +234,26 @@ TEST_F(LevelCookTest, ALevelCookedAsAZoneDoesNotStandInForItsOwnCook)
 
     const DocumentCookResult cached = CookDocument(levelPath, Root, 16.0);
     EXPECT_TRUE(cached.CacheHit);
+    EXPECT_TRUE(CookDocument(levelPath, Root, 16.0, nullptr, nullptr, {}, asZone).CacheHit)
+        << "nor did the level's cook replace the zone's record";
+}
+
+TEST_F(LevelCookTest, ACookedSceneGoesByTheIdItsSourceStates)
+{
+    const fs::path levelPath = AuthorTwoBrushLevel();
+    ASSERT_TRUE(CookDocument(levelPath, Root, 16.0).Success);
+    LoggingProvider logging;
+    AssetRegistry registry(logging);
+    ScanAssetsDirectory((Root / ".cooked").generic_string(), registry, BuiltinAssetKindRegistry());
+    RegisterCookedAssets(Root.generic_string(), registry);
+
+    const AssetRecord* scene = registry.FindByPath("asset://levels/test.smap");
+    ASSERT_NE(scene, nullptr);
+    CookedCacheIndex index;
+    ASSERT_TRUE(CookedCacheIndex::LoadFromFile((Root / ".cooked/index.json").generic_string(), index));
+    const std::vector<const CookedSourceEntry*> entries = index.OfSource("levels/test.sscene");
+    ASSERT_EQ(entries.size(), 1u);
+    EXPECT_EQ(scene->Id, entries.front()->SourceId);
 }
 
 TEST_F(LevelCookTest, CookedSceneFullyResolvesAgainstScannedRegistry)
@@ -302,7 +322,8 @@ TEST_F(LevelCookTest, PruneRemovesArtifactsWhenLevelDeleted)
     ASSERT_TRUE(CookedCacheIndex::LoadFromFile((Root / ".cooked/index.json").generic_string(), index));
     const std::size_t pruned = PruneOrphanedGeneratedArtifacts(index, Root);
     EXPECT_EQ(pruned, 1u);
-    EXPECT_EQ(index.Find("levels/test.json"), nullptr);
+    EXPECT_TRUE(index.OfSource("levels/test.sscene").empty());
+    EXPECT_FALSE(fs::exists(Root / ".cooked/levels/test.smap"));
 
     for (const std::string& meshPath : result.GeneratedMeshPaths)
     {

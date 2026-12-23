@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/logging/RepeatedFailureLog.h>
 #include <net/NetSession.h>
 #include <net/NetSpawnPrefab.h>
 #include <net/PeerCommandRuntime.h>
@@ -10,9 +11,12 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
+class Logger;
 class RuntimeWorld;
 class World;
 class WorldComponentSchema;
@@ -141,6 +145,10 @@ public:
                          const ReplicationLayout& layout, std::uint64_t tick,
                          const PeerCommandRuntime* commands = nullptr,
                          const RuntimeWorld* zones = nullptr);
+
+    // Authority, after Publish: logs once when an entity's component stops being
+    // sent for a value that is not finite, and once when that ends.
+    void ReportNotFinite(Logger& log, const ReplicationLayout& layout);
 
     //-------------------------------------------------------------------------
     // Zone scope
@@ -392,6 +400,9 @@ private:
 
     ReplicationAuthorityIdentity Identity;
     ReplicationChangeStore Changes;
+    // Those in an episode now, by entity and wire key, and the publish last looked at.
+    std::map<std::pair<std::uint64_t, std::uint8_t>, RepeatedFailureLog> NotFiniteLogs;
+    std::uint64_t NotFiniteReportedAt = 0;
     // Counts publishes, and is what "since" means in every floor and every
     // change stamp. Its own counter rather than the simulation tick, because it
     // must increase on every pass and a tick need not.

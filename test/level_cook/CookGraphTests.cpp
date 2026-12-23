@@ -44,6 +44,24 @@ TEST(CookGraphTest, NoLightingWithdrawsEveryLightingOutput)
               CookOutputDisposition::Withdraw);
 }
 
+TEST(CookGraphTest, AcousticsAreBakedWhereverNavigationIs)
+{
+    for (const CookProfile& profile : BuiltInCookProfiles())
+    {
+        SCOPED_TRACE(profile.Id);
+        const ResolvedCookGraph graph = ResolveDocumentCookGraph(profile);
+        ASSERT_TRUE(graph.Valid) << graph.Error;
+        EXPECT_EQ(Contains(graph.OrderedSteps, CookStepIds::Acoustics),
+                  Contains(graph.OrderedSteps, CookStepIds::Navigation));
+        EXPECT_EQ(CookProfileOutputDisposition(profile, CookOutputFamilies::Acoustics),
+                  CookProfileOutputDisposition(profile, CookOutputFamilies::Navigation));
+    }
+    EXPECT_EQ(CookProfileOutputDisposition(BuiltInCookProfiles()[0], CookOutputFamilies::Acoustics),
+              CookOutputDisposition::Publish);
+    EXPECT_EQ(CookProfileOutputDisposition(BuiltInCookProfiles()[1], CookOutputFamilies::Acoustics),
+              CookOutputDisposition::Preserve);
+}
+
 TEST(CookGraphTest, RejectsUnknownStepAndOutputIds)
 {
     CookProfile profile{

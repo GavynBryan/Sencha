@@ -1,6 +1,6 @@
 #pragma once
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
 #include <assets/cook/LinkedLightTransport.h>
 #include <math/Vec.h>
@@ -89,7 +89,7 @@ Vec3d EvaluateProbeShL1(const ProbeShL1& sh, const Vec3d& normal);
 // workers; the serial path is the reference and both are bit-identical. Rays
 // follow `linked` domains for one hop (docs/renderer/baked-lighting.md).
 ProbeVolumeBakeResult BakeProbeVolume(const GridTransform3d& grid,
-                                      const BakeBvh& occluders,
+                                      const TriangleBvh& occluders,
                                       std::span<const BakeDirectLight> lights,
                                       std::span<const Vec3d> rayTable,
                                       const ProbeBakeParams& params,
@@ -103,7 +103,9 @@ struct ProbeHaloZone
     // key, so two zones sharing a boundary assemble byte-identical inputs.
     std::uint64_t ContentHash = 0;
     Aabb3d Bounds = Aabb3d::Empty();
-    std::vector<BakeTriangle> Triangles;
+    std::vector<Triangle3d> Triangles;
+    // What the zone collides with, for the acoustic bake. Not in ContentHash.
+    std::vector<Triangle3d> Solids;
 };
 
 // The halo zones whose bounds reach within maxRayDistance of zoneBounds,
@@ -118,8 +120,8 @@ std::vector<const ProbeHaloZone*> SelectProbeHaloZones(
 // The bake input for one zone: its own triangles, then every selected halo
 // zone's triangles. Order only affects exact hit ties; the content-hash sort
 // makes it reproducible anyway.
-std::vector<BakeTriangle> AssembleProbeBakeTriangles(
-    std::vector<BakeTriangle> zoneTriangles,
+std::vector<Triangle3d> AssembleProbeBakeTriangles(
+    std::vector<Triangle3d> zoneTriangles,
     const Aabb3d& zoneBounds,
     std::span<const ProbeHaloZone> halo,
     float maxRayDistance);

@@ -16,7 +16,7 @@ TEST(RenderViewFrame, ResetEmptiesWhatExtractionFillsAndKeepsTheTunables)
     (void)view.Lights.Add(GpuLight{});
     view.Lights.SpotShadowCount = 2;
     view.Lights.PointShadowCount = 1;
-    view.Queue.AddOpaque(RenderQueueItem{});
+    view.Queue.Add(RenderQueueItem{});
     view.Particles.Instances.resize(3);
     view.Particles.ParticlesOverBudget = 7;
     view.SpotShadowRequests.resize(2);

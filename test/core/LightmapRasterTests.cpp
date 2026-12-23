@@ -2,7 +2,7 @@
 
 #ifdef SENCHA_ENABLE_COOK
 
-#include <assets/cook/BakeBvh.h>
+#include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
 #include <assets/cook/LightmapRaster.h>
 #include <assets/cook/ProbeBake.h>
@@ -59,23 +59,23 @@ namespace
         return { a, b };
     }
 
-    BakeBvh MakeCrossingShadowBvh()
+    TriangleBvh MakeCrossingShadowBvh()
     {
-        std::vector<BakeTriangle> occluders;
+        std::vector<Triangle3d> occluders;
         // This wall splits luxel 3 and its shadow boundary crosses either
         // possible quad diagonal inside the chart.
         occluders.push_back({ Vec3d{ 2.875f, 0.0f, -10 }, Vec3d{ 2.875f, 20.0f, -10 },
                               Vec3d{ 2.875f, 20.0f, 10 } });
         occluders.push_back({ Vec3d{ 2.875f, 0.0f, -10 }, Vec3d{ 2.875f, 20.0f, 10 },
                               Vec3d{ 2.875f, 0.0f, 10 } });
-        BakeBvh bvh;
+        TriangleBvh bvh;
         bvh.Build(std::move(occluders));
         return bvh;
     }
 
     std::vector<std::uint32_t> BakeQuadAtlas(
         const std::vector<LightmapRasterTriangle>& chart,
-        const BakeBvh& occluders, std::span<const BakeDirectLight> lights)
+        const TriangleBvh& occluders, std::span<const BakeDirectLight> lights)
     {
         const LightmapChartRect rect{
             1, 1, 5 + 2 * kLightmapGutter, 5 + 2 * kLightmapGutter
@@ -150,7 +150,7 @@ TEST(LightmapRaster, CoversInteriorAndDilatesGutter)
     const LightmapChartRect rect{ 1, 1, 5 + 2 * kLightmapGutter, 5 + 2 * kLightmapGutter };
     const std::uint32_t width = 16;
     std::vector<std::uint32_t> atlas(width * 16, 0u);
-    BakeBvh empty;
+    TriangleBvh empty;
     const auto lights = MakeLight();
     BakeChartLuxels(MakeQuadChart(), rect, lights, empty,
                     DirectLightBakeParams{}, width, atlas);
@@ -178,7 +178,7 @@ TEST(LightmapRaster, SliverTriangleStillCoversItsGridPoints)
     const LightmapChartRect rect{ 1, 1, 5 + 2 * kLightmapGutter, 3 + 2 * kLightmapGutter };
     const std::uint32_t width = 16;
     std::vector<std::uint32_t> atlas(width * 16, 0u);
-    BakeBvh empty;
+    TriangleBvh empty;
     const auto lights = MakeLight();
     BakeChartLuxels({ &tri, 1 }, rect, lights, empty,
                     DirectLightBakeParams{}, width, atlas);
@@ -195,7 +195,7 @@ TEST(LightmapRaster, BuriedSamplesAreDilatedNotBlack)
     // from above), so every sample is invalidated and, with nothing lit to
     // dilate from, the rect stays entirely neutral instead of baking a
     // black-vs-lit patchwork.
-    std::vector<BakeTriangle> occluders;
+    std::vector<Triangle3d> occluders;
     // Slab top at y = 0.05, outward normal +Y (up).
     occluders.push_back({ Vec3d{ -10, 0.05f, -10 }, Vec3d{ -10, 0.05f, 10 },
                           Vec3d{ 10, 0.05f, 10 } });
@@ -213,7 +213,7 @@ TEST(LightmapRaster, BuriedSamplesAreDilatedNotBlack)
         (occluders[2].V1 - occluders[2].V0).Cross(occluders[2].V2 - occluders[2].V0);
     ASSERT_LT(bottomNormal.Y, 0.0f);
 
-    BakeBvh bvh;
+    TriangleBvh bvh;
     bvh.Build(std::move(occluders));
 
     const LightmapChartRect rect{ 1, 1, 5 + 2 * kLightmapGutter, 5 + 2 * kLightmapGutter };
@@ -236,14 +236,14 @@ TEST(LightmapRaster, DistantSingleSidedBackfaceDoesNotBury)
     // distant backface is shadowing, not burial; the chart must still bake.
     // Regression for whole wall charts baking black in doorway-connected
     // rooms.
-    std::vector<BakeTriangle> occluders;
+    std::vector<Triangle3d> occluders;
     // A wall 8 units above the chart whose outward normal points UP, so the
     // chart's upward probe hits its back side first.
     occluders.push_back({ Vec3d{ -10, 8.0f, -10 }, Vec3d{ -10, 8.0f, 10 },
                           Vec3d{ 10, 8.0f, 10 } });
     occluders.push_back({ Vec3d{ -10, 8.0f, -10 }, Vec3d{ 10, 8.0f, 10 },
                           Vec3d{ 10, 8.0f, -10 } });
-    BakeBvh bvh;
+    TriangleBvh bvh;
     bvh.Build(std::move(occluders));
 
     const LightmapChartRect rect{ 1, 1, 5 + 2 * kLightmapGutter, 5 + 2 * kLightmapGutter };
@@ -265,14 +265,14 @@ TEST(LightmapRaster, ShadowBoundaryLuxelBakesPartialBrightness)
     // single center sample, so an under-texel light spill reads as a dim
     // patch instead of a full-bright pinhole and shadow lines grade the same
     // way on every chart that crosses them.
-    std::vector<BakeTriangle> occluders;
+    std::vector<Triangle3d> occluders;
     // Vertical wall at x = 2.875 (between luxel 3's subsamples at 2.75 and
     // 3.25), tall enough to shadow everything past it from the light below.
     occluders.push_back({ Vec3d{ 2.875f, 0.0f, -10 }, Vec3d{ 2.875f, 20.0f, -10 },
                           Vec3d{ 2.875f, 20.0f, 10 } });
     occluders.push_back({ Vec3d{ 2.875f, 0.0f, -10 }, Vec3d{ 2.875f, 20.0f, 10 },
                           Vec3d{ 2.875f, 0.0f, 10 } });
-    BakeBvh bvh;
+    TriangleBvh bvh;
     bvh.Build(std::move(occluders));
 
     std::array<BakeDirectLight, 1> lights{};
@@ -305,7 +305,7 @@ TEST(LightmapRaster, ShadowBoundaryLuxelBakesPartialBrightness)
 TEST(LightmapRaster, OppositePlanarTriangulationsMatchAcrossShadowBoundary)
 {
     const auto lights = MakeLight();
-    const BakeBvh bvh = MakeCrossingShadowBvh();
+    const TriangleBvh bvh = MakeCrossingShadowBvh();
 
     const std::vector<std::uint32_t> first =
         BakeQuadAtlas(MakeQuadChart(), bvh, lights);
@@ -335,7 +335,7 @@ TEST(LightmapRaster, OpenSurfaceCornerTieDoesNotExposeQuadDiagonals)
     lights[0].Position = { 7.0f, 2.0f, 1.0f };
     lights[0].Intensity = 30.0f;
     lights[0].Range = 20.0f;
-    BakeBvh empty;
+    TriangleBvh empty;
 
     EXPECT_EQ(BakeQuadAtlas(make(false), empty, lights),
               BakeQuadAtlas(make(true), empty, lights));
@@ -344,7 +344,7 @@ TEST(LightmapRaster, OpenSurfaceCornerTieDoesNotExposeQuadDiagonals)
 TEST(LightmapRaster, TriangleInputOrderDoesNotChangeAtlas)
 {
     const auto lights = MakeLight();
-    const BakeBvh bvh = MakeCrossingShadowBvh();
+    const TriangleBvh bvh = MakeCrossingShadowBvh();
     std::vector<LightmapRasterTriangle> chart = MakeQuadChart();
     for (int k = 0; k < 3; ++k)
     {
@@ -375,7 +375,7 @@ TEST(LightmapRaster, SupersampleCrossingInternalEdgeUsesNeighborTriangle)
     lights[0].Position = { 2.0f, 10.0f, 2.0f };
     lights[0].Intensity = 100.0f;
     lights[0].Range = 30.0f;
-    BakeBvh empty;
+    TriangleBvh empty;
     const std::vector<std::uint32_t> atlas = BakeQuadAtlas(chart, empty, lights);
 
     constexpr std::uint32_t kWidth = 16;
@@ -397,7 +397,7 @@ TEST(LightmapRaster, OpenInwardShellReceivesLightAndOccludesTwoSided)
 {
     // Five inward-facing room planes, open at z=0. The receiver is the floor;
     // its own geometry is in the BVH, as it is in a real document cook.
-    std::vector<BakeTriangle> shell = {
+    std::vector<Triangle3d> shell = {
         // floor, +Y
         { { 0, 0, 0 }, { 4, 0, 4 }, { 4, 0, 0 } },
         { { 0, 0, 0 }, { 0, 0, 4 }, { 4, 0, 4 } },
@@ -414,7 +414,7 @@ TEST(LightmapRaster, OpenInwardShellReceivesLightAndOccludesTwoSided)
         { { 0, 0, 4 }, { 0, 4, 4 }, { 4, 4, 4 } },
         { { 0, 0, 4 }, { 4, 4, 4 }, { 4, 0, 4 } },
     };
-    BakeBvh openShell;
+    TriangleBvh openShell;
     openShell.Build(shell);
     std::array<BakeDirectLight, 1> lights{};
     lights[0].Position = { 2.0f, 3.0f, 2.0f };
@@ -437,15 +437,15 @@ TEST(LightmapRaster, OpenInwardShellReceivesLightAndOccludesTwoSided)
     // A one-sided sheet between the floor and light blocks the segment in
     // either winding, while the shell/receiver is still not classified as a
     // buried overlap.
-    const BakeTriangle blockerA{
+    const Triangle3d blockerA{
         { -10, 1, -10 }, { -10, 1, 10 }, { 10, 1, 10 }
     };
-    const BakeTriangle blockerB{
+    const Triangle3d blockerB{
         { -10, 1, -10 }, { 10, 1, 10 }, { 10, 1, -10 }
     };
     for (const bool reverseWinding : { false, true })
     {
-        std::vector<BakeTriangle> blockedGeometry = shell;
+        std::vector<Triangle3d> blockedGeometry = shell;
         if (reverseWinding)
         {
             blockedGeometry.push_back({ blockerA.V0, blockerA.V2, blockerA.V1 });
@@ -456,7 +456,7 @@ TEST(LightmapRaster, OpenInwardShellReceivesLightAndOccludesTwoSided)
             blockedGeometry.push_back(blockerA);
             blockedGeometry.push_back(blockerB);
         }
-        BakeBvh blockedShell;
+        TriangleBvh blockedShell;
         blockedShell.Build(std::move(blockedGeometry));
         const std::vector<std::uint32_t> blocked =
             BakeQuadAtlas(MakeQuadChart(), blockedShell, lights);
@@ -468,7 +468,7 @@ TEST(LightmapRaster, IsDeterministic)
 {
     const LightmapChartRect rect{ 1, 1, 5 + 2 * kLightmapGutter, 5 + 2 * kLightmapGutter };
     const std::uint32_t width = 16;
-    BakeBvh empty;
+    TriangleBvh empty;
     const auto lights = MakeLight();
 
     std::vector<std::uint32_t> a(width * 16, 0u);
@@ -488,12 +488,12 @@ TEST(LightmapRaster, AoPlaneDarkensUnderCoverDilatesAndKeepsWhiteOutside)
 
     // A low slab over the chart's x < 2 half: samples under it are heavily
     // occluded, the open half stays fully visible.
-    std::vector<BakeTriangle> slab;
+    std::vector<Triangle3d> slab;
     slab.push_back({ Vec3d{ -10, 0.3f, -10 }, Vec3d{ 2, 0.3f, -10 },
                      Vec3d{ 2, 0.3f, 10 } });
     slab.push_back({ Vec3d{ -10, 0.3f, -10 }, Vec3d{ 2, 0.3f, 10 },
                      Vec3d{ -10, 0.3f, 10 } });
-    BakeBvh bvh;
+    TriangleBvh bvh;
     bvh.Build(std::move(slab));
 
     const std::vector<Vec3d> rayTable = BuildProbeRayTable(64);
