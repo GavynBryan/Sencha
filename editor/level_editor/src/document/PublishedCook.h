@@ -5,10 +5,12 @@
 
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 
 class EditorDocument;
+class Logger;
 class LoggingProvider;
 struct DocumentCookResult;
 
@@ -39,6 +41,11 @@ struct DocumentCookResult;
 [[nodiscard]] std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot,
                                                        std::string_view worldStem, std::optional<ZoneId> zone,
                                                        LoggingProvider& logging);
+
+// The asset paths of every scene the published world `worldStem` loads and of all they name: none when no cook has
+// published it, and absent when it or one of its scenes cannot be read, so nobody can say.
+[[nodiscard]] std::optional<std::set<std::string>> AssetsAPublishedWorldLoads(const std::filesystem::path& assetsRoot,
+                                                                              std::string_view worldStem, Logger& log);
 
 // A scene a cook published, with every dependency and sidecar it names that the
 // cook wrote into the cache -- the cell meshes and atlases a new cook adds --

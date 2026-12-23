@@ -111,28 +111,37 @@ void SortByAssetPath(std::vector<ProjectFile>& files)
 {
     std::ranges::sort(files, {}, &ProjectFile::AssetPath);
 }
+
+template <typename Accepts>
+std::vector<ProjectFile> ScanFilesThat(std::span<const std::filesystem::path> roots, Accepts&& accepts)
+{
+    std::vector<ProjectFile> files;
+    ForEachContentFile(roots, [&](const std::filesystem::path& root, const std::filesystem::path& file) {
+        if (accepts(file))
+            files.push_back(Describe(root, file));
+    });
+    SortByAssetPath(files);
+    return files;
+}
 } // namespace
 
 std::vector<ProjectFile> ScanProjectFiles(std::span<const std::filesystem::path> roots)
 {
-    std::vector<ProjectFile> files;
-    ForEachContentFile(roots, [&](const std::filesystem::path& root, const std::filesystem::path& file) {
-        files.push_back(Describe(root, file));
-    });
-    SortByAssetPath(files);
-    return files;
+    return ScanFilesThat(roots, [](const std::filesystem::path&) { return true; });
 }
 
 std::vector<ProjectFile> ScanProjectFilesOfSubtype(std::span<const std::filesystem::path> roots,
                                                    std::string_view subtype)
 {
-    std::vector<ProjectFile> files;
-    ForEachContentFile(roots, [&](const std::filesystem::path& root, const std::filesystem::path& file) {
-        if (ExtensionOf(file) == ".sdata" && SubtypeOf(file) == subtype)
-            files.push_back(Describe(root, file));
+    return ScanFilesThat(roots, [subtype](const std::filesystem::path& file) {
+        return ExtensionOf(file) == ".sdata" && SubtypeOf(file) == subtype;
     });
-    SortByAssetPath(files);
-    return files;
+}
+
+std::vector<ProjectFile> ScanProjectFilesOfExtension(std::span<const std::filesystem::path> roots,
+                                                     std::string_view extension)
+{
+    return ScanFilesThat(roots, [extension](const std::filesystem::path& file) { return ExtensionOf(file) == extension; });
 }
 
 ProjectFileIndex::Stamp ProjectFileIndex::StampOf(const std::filesystem::path& file)

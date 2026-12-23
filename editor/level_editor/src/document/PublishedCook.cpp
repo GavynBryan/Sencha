@@ -17,6 +17,8 @@
 #include <zone/WorldPartitionManifest.h>
 
 #include <cstddef>
+#include <iterator>
+#include <utility>
 #include <vector>
 
 namespace
@@ -28,7 +30,7 @@ std::filesystem::path CookedFile(const ContentRootPaths& root, std::string_view 
 
 // Absent when no cook published it, and, once logged, when its file cannot be read.
 std::optional<WorldPartitionManifest> ReadPublishedWorld(const std::filesystem::path& assetsRoot,
-                                                         std::string_view worldStem, LoggingProvider& logging)
+                                                         std::string_view worldStem, Logger& log)
 {
     const std::filesystem::path file = CookedWorldPath(assetsRoot, worldStem);
     std::error_code ec;
@@ -39,8 +41,39 @@ std::optional<WorldPartitionManifest> ReadPublishedWorld(const std::filesystem::
     std::string wrong = "it cannot be read";
     if (ReadFileBytes(file, bytes) && DecodeCookedWorld(bytes, world, &wrong))
         return world;
-    logging.GetLogger<WorldPartitionManifest>().Error("'{}': {}", file.generic_string(), wrong);
+    log.Error("'{}': {}", file.generic_string(), wrong);
     return std::nullopt;
+}
+
+// Its world scene, if it has one, and then its zones'.
+std::vector<std::string> ScenesLoadedBy(const WorldPartitionManifest& world)
+{
+    std::vector<std::string> scenes;
+    if (world.CookedWorldSceneRef.IsValid())
+        scenes.push_back(world.CookedWorldSceneRef.Path);
+    for (const ZoneHeader& zone : world.Zones)
+        if (zone.CookedSceneRef.IsValid())
+            scenes.push_back(zone.CookedSceneRef.Path);
+    return scenes;
+}
+
+// Every asset a published scene names, cooked with it or authored. Absent when its file cannot be read.
+std::optional<std::vector<std::string>> AssetsNamedBy(const std::filesystem::path& scene)
+{
+    std::vector<std::byte> bytes;
+    SmapContents named;
+    if (!ReadFileBytes(scene, bytes) || !ReadSmapMetadata(bytes, named))
+        return std::nullopt;
+    std::vector<std::string> assets;
+    for (const SmapDependency& dependency : named.Dependencies)
+        assets.push_back(dependency.Path);
+    if (named.Sidecars.Collision)
+        assets.push_back(named.Sidecars.Collision->Shape.Path);
+    for (const std::optional<AssetRef>& sidecar :
+         { named.Sidecars.Probes, named.Sidecars.Navigation, named.Sidecars.Acoustics })
+        if (sidecar)
+            assets.push_back(sidecar->Path);
+    return assets;
 }
 } // namespace
 
@@ -76,7 +109,8 @@ std::filesystem::path CookedWorldPath(const std::filesystem::path& assetsRoot, s
 std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot, std::string_view worldStem,
                                          std::optional<ZoneId> zone, LoggingProvider& logging)
 {
-    const std::optional<WorldPartitionManifest> world = ReadPublishedWorld(assetsRoot, worldStem, logging);
+    const std::optional<WorldPartitionManifest> world = ReadPublishedWorld(
+        assetsRoot, worldStem, logging.GetLogger<WorldPartitionManifest>());
     if (!world)
         return {};
     AssetRef scene = world->CookedWorldSceneRef;
@@ -88,30 +122,36 @@ std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot
     return scene.IsValid() ? CookedFile(ResolveContentRoot(assetsRoot), scene.Path) : std::filesystem::path();
 }
 
+std::optional<std::set<std::string>> AssetsAPublishedWorldLoads(const std::filesystem::path& assetsRoot,
+                                                                std::string_view worldStem, Logger& log)
+{
+    std::set<std::string> loaded;
+    std::error_code ec;
+    if (!std::filesystem::exists(CookedWorldPath(assetsRoot, worldStem), ec))
+        return ec ? std::nullopt : std::optional(loaded);
+    const std::optional<WorldPartitionManifest> world = ReadPublishedWorld(assetsRoot, worldStem, log);
+    if (!world)
+        return std::nullopt;
+    const ContentRootPaths root = ResolveContentRoot(assetsRoot);
+    for (std::string& scene : ScenesLoadedBy(*world))
+    {
+        std::optional<std::vector<std::string>> named = AssetsNamedBy(CookedFile(root, scene));
+        if (!named)
+            return std::nullopt;
+        loaded.insert(std::move(scene));
+        loaded.insert(std::make_move_iterator(named->begin()), std::make_move_iterator(named->end()));
+    }
+    return loaded;
+}
+
 void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene)
 {
-    const auto mountIfCooked = [&](const std::string& assetPath)
+    for (const std::string& asset : AssetsNamedBy(scene).value_or(std::vector<std::string>{}))
     {
-        const std::filesystem::path file = CookedFile(root, assetPath);
+        const std::filesystem::path file = CookedFile(root, asset);
         std::error_code ec;
         if (std::filesystem::is_regular_file(file, ec))
             MountCookedFile(root, assets, file);
-    };
-
-    std::vector<std::byte> bytes;
-    SmapContents named;
-    if (ReadFileBytes(scene, bytes) && ReadSmapMetadata(bytes, named))
-    {
-        for (const SmapDependency& dependency : named.Dependencies)
-            mountIfCooked(dependency.Path);
-        if (named.Sidecars.Collision)
-            mountIfCooked(named.Sidecars.Collision->Shape.Path);
-        if (named.Sidecars.Probes)
-            mountIfCooked(named.Sidecars.Probes->Path);
-        if (named.Sidecars.Navigation)
-            mountIfCooked(named.Sidecars.Navigation->Path);
-        if (named.Sidecars.Acoustics)
-            mountIfCooked(named.Sidecars.Acoustics->Path);
     }
     MountCookedFile(root, assets, scene);
 }
@@ -119,15 +159,13 @@ void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const
 void MountCookedWorld(const std::filesystem::path& assetsRoot, RuntimeAssets& assets, std::string_view worldStem,
                       LoggingProvider& logging)
 {
-    const std::optional<WorldPartitionManifest> world = ReadPublishedWorld(assetsRoot, worldStem, logging);
+    const std::optional<WorldPartitionManifest> world = ReadPublishedWorld(
+        assetsRoot, worldStem, logging.GetLogger<WorldPartitionManifest>());
     if (!world)
         return;
     const ContentRootPaths root = ResolveContentRoot(assetsRoot);
-    if (world->CookedWorldSceneRef.IsValid())
-        MountCookedScene(root, assets, CookedFile(root, world->CookedWorldSceneRef.Path));
-    for (const ZoneHeader& zone : world->Zones)
-        if (zone.CookedSceneRef.IsValid())
-            MountCookedScene(root, assets, CookedFile(root, zone.CookedSceneRef.Path));
+    for (const std::string& scene : ScenesLoadedBy(*world))
+        MountCookedScene(root, assets, CookedFile(root, scene));
     MountCookedFile(root, assets, CookedWorldPath(assetsRoot, worldStem));
 }
 

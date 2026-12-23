@@ -49,6 +49,9 @@ inline constexpr std::string_view kUserStateSuffix = ".user.json";
 // what its data does, not what its scenes and models do.
 [[nodiscard]] std::vector<ProjectFile> ScanProjectFilesOfSubtype(std::span<const std::filesystem::path> roots,
                                                                  std::string_view subtype);
+// The files with one extension (".sworld") under `roots`, sorted by asset path. Reads no others.
+[[nodiscard]] std::vector<ProjectFile> ScanProjectFilesOfExtension(std::span<const std::filesystem::path> roots,
+                                                                   std::string_view extension);
 
 //=============================================================================
 // ProjectFileIndex
