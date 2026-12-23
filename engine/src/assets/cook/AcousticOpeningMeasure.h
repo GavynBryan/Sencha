@@ -6,6 +6,7 @@
 #include <spatial/acoustic/AcousticZone.h>
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 struct MeasuredOpenings
@@ -15,6 +16,8 @@ struct MeasuredOpenings
 };
 
 // Finds each separate place where two nodes meet and measures it against the walls around it.
+// One that a parting makes is in the wall there or, in a longer passage, where the parting stands.
 // `zone` holds its cells and surfaces already.
 [[nodiscard]] MeasuredOpenings MeasureOpenings(const AirGraph& graph, const DividedCells& cells,
-                                               const AirGrouping& grouping, const AcousticZone& zone, JobSystem* jobs);
+                                               const AirGrouping& grouping, const AcousticZone& zone,
+                                               std::span<const ApertureFrame> partings, JobSystem* jobs);

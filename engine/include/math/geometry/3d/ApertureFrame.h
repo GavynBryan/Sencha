@@ -216,6 +216,13 @@ inline constexpr float kStraddlingRootReach = 2.5f;
         && InsideApertureRectangle(frame, ApertureCoordinates(frame, point), reach);
 }
 
+// Whether `point` lies across the rectangle, no farther than `depth` from the plane on either side.
+[[nodiscard]] inline bool PointWithinApertureDepth(const ApertureFrame& frame, const Vec3d& point, float depth)
+{
+    return std::abs(ApertureSignedDistance(frame, point)) <= depth
+        && InsideApertureRectangle(frame, ApertureCoordinates(frame, point));
+}
+
 // Whether `local` placed by `pose` reaches behind the plane through the rectangle:
 // its section by the plane meets the rectangle, or, lying wholly behind the plane,
 // its shadow along the normal does.

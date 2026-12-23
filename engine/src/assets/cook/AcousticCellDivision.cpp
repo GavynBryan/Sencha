@@ -128,10 +128,14 @@ namespace
     }
 
     AcousticCellKind KindOf(const UndecidedCell& cell, const AcousticCube& cube, const AcousticLattice& lattice,
-                            std::span<const Triangle3d> surfaces)
+                            std::span<const Triangle3d> surfaces, std::span<const ApertureFrame> partings)
     {
         if (!lattice.MeetsZone(cube))
             return AcousticCellKind::Closed;
+        const bool isParted = cube.Level > 0 && std::ranges::any_of(partings, [&](const ApertureFrame& parting)
+            { return BoxTouchesAperture(parting, lattice.BoundsOf(cube), 0.0f, 0.0f); });
+        if (isParted)
+            return AcousticCellKind::Divided;
         if (cell.Surfaces.empty())
             return AcousticCellKind::Clear;
         if (cube.Level == 0
@@ -141,8 +145,8 @@ namespace
     }
 }
 
-DividedCells DivideAroundSurfaces(std::span<const Triangle3d> surfaces, const Aabb3d& zone, float smallestCell,
-                                  std::uint32_t maxCells, JobSystem* jobs)
+DividedCells DivideAroundSurfaces(std::span<const Triangle3d> surfaces, std::span<const ApertureFrame> partings,
+                                  const Aabb3d& zone, float smallestCell, std::uint32_t maxCells, JobSystem* jobs)
 {
     DividedCells divided;
     divided.SmallestCell = smallestCell;
@@ -166,7 +170,7 @@ DividedCells DivideAroundSurfaces(std::span<const Triangle3d> surfaces, const Aa
         const auto count = static_cast<std::uint32_t>(undecided.size());
         std::vector<AcousticCellKind> kinds(count);
         ForEachIndex(jobs, count, kCellsPerJob, [&](std::uint32_t i)
-                     { kinds[i] = KindOf(undecided[i], cubes[undecided[i].Index], lattice, surfaces); });
+                     { kinds[i] = KindOf(undecided[i], cubes[undecided[i].Index], lattice, surfaces, partings); });
 
         const auto toDivide = static_cast<std::uint64_t>(std::ranges::count(kinds, AcousticCellKind::Divided));
         if (toDivide > 0 && cells.size() + toDivide * kChildren > maxCells)
