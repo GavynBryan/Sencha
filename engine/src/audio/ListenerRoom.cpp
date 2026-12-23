@@ -12,6 +12,7 @@ namespace
 constexpr float kSoundMetresPerSecond = 343.0f;
 constexpr float kHighsLostPerMetre = 0.006f; // to the air, at 4 kHz
 constexpr float kMostRingSeconds = 10.0f;
+constexpr float kMostKept = 0.999f; // whatever content says, no room rings for ever
 // Rooms measured as they are drown a mix, so the ringing is this much of what it would be.
 constexpr float kRingMix = 0.25f;
 constexpr float kEchoMix = 0.35f;
@@ -44,13 +45,14 @@ RoomSound RoomSoundOf(const AcousticSurroundings& surroundings)
 {
     const float stays = 1.0f - surroundings.OpenShare;
     const float between = surroundings.MetresBetween;
-    const float kept = stays * (1.0f - surroundings.Absorbs);
+    const float kept = std::min(stays * (1.0f - surroundings.Absorbs), kMostKept);
     if (kept <= 0.0f || between <= 0.0f)
         return {};
-    const float highsKept = stays * (1.0f - surroundings.AbsorbsHighs) * std::exp(-kHighsLostPerMetre * between);
-    const float seconds = SecondsToFall(between, kept);
-    RoomSound room{ .RingSeconds = std::min(seconds, kMostRingSeconds),
-                    .RingHighShare = SecondsToFall(between, highsKept) / seconds,
+    const float highsLeft = stays * (1.0f - surroundings.AbsorbsHighs) * std::exp(-kHighsLostPerMetre * between);
+    const float highsKept = std::min(highsLeft, kMostKept);
+    const float seconds = std::min(SecondsToFall(between, kept), kMostRingSeconds);
+    RoomSound room{ .RingSeconds = seconds,
+                    .RingHighShare = std::min(SecondsToFall(between, highsKept) / seconds, 1.0f),
                     .RingLevel = std::min(LoudnessOfRinging(between, kept), 1.0f / kRingMix) * kRingMix };
     if (surroundings.EchoMetres > 0.0f)
     {

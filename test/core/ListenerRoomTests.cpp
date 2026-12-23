@@ -117,6 +117,16 @@ TEST(ListenerRoom, WhatSoaksUpSoundRingsLessAndDuller)
     EXPECT_NEAR(echoFrom(0.55f), echoFrom(0.1f) * 0.5f, 0.001f) << "a curtain across the end";
 }
 
+TEST(ListenerRoom, NothingIsSoHardThatARoomRingsForEver)
+{
+    const RoomSound tank = RoomSoundOf({ .MetresBetween = 4.0f, .OpenShare = 0.0f, .Absorbs = 0.0f, .AbsorbsHighs = 0.0f });
+    EXPECT_FLOAT_EQ(tank.RingSeconds, 10.0f);
+    EXPECT_FLOAT_EQ(tank.RingLevel, 1.0f);
+    const float highs = RoomSoundOf({ .MetresBetween = 4.0f, .OpenShare = 0.0f, .Absorbs = 0.02f, .AbsorbsHighs = 0.02f }).RingHighShare;
+    EXPECT_GT(tank.RingHighShare, highs * 0.9f) << "the share is of the ten seconds it is held to";
+    EXPECT_LE(tank.RingHighShare, 1.0f);
+}
+
 TEST(ListenerRoom, MaterialsThatChangeAreHeardWithoutAStep)
 {
     AcousticZones zones;
