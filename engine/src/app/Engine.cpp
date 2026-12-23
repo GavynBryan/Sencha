@@ -95,6 +95,7 @@
 #include <runtime/spawn/SceneSpawnService.h>
 #include <seat/SeatRegistration.h>
 #include <seat/SeatSystem.h>
+#include <spatial/acoustic/SoundBlockerSystem.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -1686,6 +1687,9 @@ int Engine::Run(Game& game)
             EngineSystems.After<EffectReactionSystem, ContactLineSystem>();
             VocabularyBindings->BindContactLines(lines, *VerbDispatcherState, *QueryDispatcherState);
         }
+        // Every host, since characters are to hear through the same openings as the player.
+        if (simulation != nullptr)
+            EngineSystems.Register<SoundBlockerSystem>(*simulation);
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
         LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>(),

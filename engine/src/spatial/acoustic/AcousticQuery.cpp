@@ -1,16 +1,13 @@
 #include <spatial/acoustic/AcousticQuery.h>
 
-#include <spatial/acoustic/ZoneAcoustics.h>
-
 #include <algorithm>
+#include <iterator>
 
 namespace
 {
 // Metres at each end of the line where nothing counts as in the way: a sound made against a wall or
 // on a floor is on the side it is heard from.
 constexpr float kAgainstSurface = 0.05f;
-// Solids stop the highs more than the rest.
-constexpr float kHighsThroughSolid = 1.5f;
 // What going round something loses at the least, as behind a pillar: nearly this much behind metres of
 // solid, and half of it behind kHalfBehind. Estimates nobody has listened to.
 constexpr AcousticLoss kBehindSomething{ .Decibels = 6.0f, .HighDecibels = 14.0f };
@@ -48,9 +45,12 @@ std::span<const AcousticArrival> AcousticQuery::Ask(const Vec3d& other, std::spa
     Walk.FollowZones();
     Arrivals.clear();
     FindSolids(other);
-    const float through = SolidLossDecibels(Line.Spans, losses);
-    const AcousticLoss loss{ .Decibels = through, .HighDecibels = through * kHighsThroughSolid };
-    const AcousticArrivalKind kind = Line.Spans.empty() ? AcousticArrivalKind::Direct : AcousticArrivalKind::Through;
+    FindObstacles(other);
+    AcousticLoss loss = LossThroughSolid(SolidLossDecibels(Line.Spans, losses));
+    for (const BlockedRectangle& obstacle : Obstacles)
+        loss = loss + obstacle.Loss;
+    const bool isClear = Line.Spans.empty() && Obstacles.empty();
+    const AcousticArrivalKind kind = isClear ? AcousticArrivalKind::Direct : AcousticArrivalKind::Through;
     Arrivals.push_back({ .Kind = kind, .Route = StraightLine(Walk.Position(), other, loss) });
     if (kind == AcousticArrivalKind::Through)
         AskAround(other);
@@ -72,6 +72,21 @@ void AcousticQuery::FindSolids(const Vec3d& other)
         span = { span.Enter + kAgainstSurface, span.Leave + kAgainstSurface, span.Surface };
 }
 
+void AcousticQuery::FindObstacles(const Vec3d& other)
+{
+    Obstacles.clear();
+    std::ranges::copy_if(Walk.WalkedZones().Blocked(), std::back_inserter(Obstacles), [&](const BlockedRectangle& blocked)
+                         { return CrossAperture(blocked.Frame, Walk.Position(), other).has_value(); });
+}
+
+// When only what stands in openings is on the straight line, what comes that way has come along the line.
+bool AcousticQuery::IsAlongLine(const AcousticRoute& route) const
+{
+    return Line.Spans.empty()
+        && std::ranges::any_of(Walk.TurnsOf(route), [&](const AcousticTurn& turn)
+                               { return std::ranges::find(Obstacles, turn.Rectangle, &BlockedRectangle::Rectangle) != Obstacles.end(); });
+}
+
 void AcousticQuery::AskAround(const Vec3d& other)
 {
     const AcousticLoss behind = BehindLoss(Line.Spans);
@@ -85,6 +100,7 @@ void AcousticQuery::AskAround(const Vec3d& other)
     for (AcousticRoute route : Walk.RoutesTo(other, Places))
     {
         route.Loss = AtLeast(route.Loss, behind);
-        Arrivals.push_back({ .Kind = AcousticArrivalKind::Around, .Route = route });
+        if (!IsAlongLine(route))
+            Arrivals.push_back({ .Kind = AcousticArrivalKind::Around, .Route = route });
     }
 }

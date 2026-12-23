@@ -5,7 +5,9 @@
 #include <world/RuntimeWorld.h>
 #include <zone/WorldPartitionManifest.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <utility>
 
 namespace
@@ -48,7 +50,7 @@ void AcousticZones::Put(ZoneId zone, LoadedAcousticZone loaded, std::span<const 
 {
     Remove(zone);
     LoadedAcousticZone& here = Zones.emplace(zone, std::move(loaded)).first->second;
-    here.Ways = WaysWithin(zone, here.Zone);
+    here.Ways = WaysWithin(zone, here.Zone, NextRectangle);
     for (const DockEndpoint& dock : docks)
         if (const auto there = Zones.find(dock.OtherZone); there != Zones.end() && dock.OtherZone != zone)
             JoinAcrossDock(dock.Frame, { zone, here.Zone, here.Joins },
@@ -61,6 +63,41 @@ void AcousticZones::Remove(ZoneId zone)
     Zones.erase(zone);
     for (auto& [id, other] : Zones)
         std::erase_if(other.Joins, [zone](const AcousticWay& way) { return way.ToZone == zone; });
+    std::erase_if(Obstacles, [zone](const BlockedRectangle& blocked) { return blocked.Zone == zone || blocked.ToZone == zone; });
+}
+
+void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss)
+{
+    // Less than this changes how loud a way round is, and not which one is best.
+    constexpr float kWorthWalkingAgain = 3.0f;
+
+    auto blocked = std::ranges::find(Obstacles, way.Rectangle, &BlockedRectangle::Rectangle);
+    if (blocked == Obstacles.end())
+        blocked = Obstacles.insert(blocked, { .Zone = zone,
+                                              .ToZone = way.ToZone,
+                                              .Rectangle = way.Rectangle,
+                                              .Frame = way.Frame,
+                                              .Loss = {} });
+    blocked->Loss = loss;
+    if (std::abs(loss.Decibels - blocked->DecibelsWalked) >= kWorthWalkingAgain)
+    {
+        blocked->DecibelsWalked = loss.Decibels;
+        CurrentBlocking = NextVersion();
+    }
+    SetLossOfWays(zone, blocked->Rectangle, loss);
+    if (blocked->ToZone != zone)
+        SetLossOfWays(blocked->ToZone, blocked->Rectangle, loss);
+    if (loss == AcousticLoss{})
+        Obstacles.erase(blocked);
+}
+
+void AcousticZones::SetLossOfWays(ZoneId zone, std::uint32_t rectangle, const AcousticLoss& loss)
+{
+    LoadedAcousticZone& loaded = Zones.at(zone);
+    for (AcousticWays* ways : { &loaded.Ways, &loaded.Joins })
+        for (AcousticWay& way : *ways)
+            if (way.Rectangle == rectangle)
+                way.Blocked = loss;
 }
 
 void AttachZoneAcoustics(RuntimeWorld& runtime, RuntimeZoneRecord& zone, AcousticZoneFile file,

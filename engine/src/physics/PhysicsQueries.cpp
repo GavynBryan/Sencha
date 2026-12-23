@@ -80,7 +80,10 @@ public:
             return false;
         if (!Filter.IncludeCharacters && body.GetObjectLayer() == PhysicsObjectLayers::CharacterBody)
             return false;
-        return !IsIgnored(Filter.IgnoreEntities, UnpackEntity(body.GetUserData()));
+        const EntityId entity = UnpackEntity(body.GetUserData());
+        if (!Filter.OnlyEntities.empty() && std::ranges::find(Filter.OnlyEntities, entity) == Filter.OnlyEntities.end())
+            return false;
+        return !IsIgnored(Filter.IgnoreEntities, entity);
     }
 
 private:

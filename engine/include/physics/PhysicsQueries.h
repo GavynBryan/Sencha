@@ -53,6 +53,8 @@ struct PhysicsQueryFilter
 {
     bool IncludeTriggers = false;
     std::span<const EntityId> IgnoreEntities{};
+    // Only these can be struck. Empty lets everything be.
+    std::span<const EntityId> OnlyEntities{};
     // A character's body, which queries strike and nothing collides with.
     bool IncludeCharacters = true;
     StaticCollisionSource StaticCollision{};

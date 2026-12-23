@@ -27,6 +27,18 @@ AcousticAirPoint AirBeside(const AcousticZone& zone, const Vec3d& onDock, const 
     return {};
 }
 
+// Adds `there`, which leads out of `from`, and the way back.
+void AddBothWays(const AcousticWay& there, ZoneId from, AcousticWays& ways, AcousticWays& waysBack)
+{
+    AcousticWay back = there;
+    back.From = there.To;
+    back.ToZone = from;
+    back.To = there.From;
+    back.Frame = ApertureFromBehind(there.Frame);
+    ways.push_back(there);
+    waysBack.push_back(back);
+}
+
 struct CellRectangle
 {
     std::uint32_t Column = 0;
@@ -135,15 +147,22 @@ std::span<const AcousticWay> WaysFrom(const AcousticWays& ways, std::uint32_t no
     return std::ranges::equal_range(ways, node, {}, &AcousticWay::From);
 }
 
-AcousticWays WaysWithin(ZoneId id, const AcousticZone& zone)
+AcousticWays WaysWithin(ZoneId id, const AcousticZone& zone, std::uint32_t& nextRectangle)
 {
     AcousticWays ways;
     ways.reserve(zone.Openings.size() * 2);
     for (std::uint32_t i = 0; i < zone.Openings.size(); ++i)
     {
         const AcousticOpening& opening = zone.Openings[i];
-        ways.push_back({ opening.NodeA, id, opening.NodeB, i, opening.Frame, opening.Area });
-        ways.push_back({ opening.NodeB, id, opening.NodeA, i, ApertureFromBehind(opening.Frame), opening.Area });
+        const AcousticWay there{ .From = opening.NodeA,
+                                 .ToZone = id,
+                                 .To = opening.NodeB,
+                                 .Opening = i,
+                                 .Rectangle = nextRectangle++,
+                                 .Frame = opening.Frame,
+                                 .Area = opening.Area,
+                                 .Depth = opening.Depth };
+        AddBothWays(there, id, ways, ways);
     }
     SortByNode(ways);
     return ways;
@@ -173,9 +192,14 @@ void JoinAcrossDock(const ApertureFrame& dock, const AcousticZoneSide& here, con
             continue;
         const auto [inHere, inThere] = meetings[i];
         const ApertureFrame frame = grid.FrameOf(dock, TakeRectangle(grid, parts, i));
-        const std::uint32_t opening = nextOpening + part;
-        here.Joins.push_back({ inHere, there.Id, inThere, opening, frame, areas[part] });
-        there.Joins.push_back({ inThere, here.Id, inHere, opening, ApertureFromBehind(frame), areas[part] });
+        const AcousticWay across{ .From = inHere,
+                                  .ToZone = there.Id,
+                                  .To = inThere,
+                                  .Opening = nextOpening + part,
+                                  .Rectangle = nextOpening + i,
+                                  .Frame = frame,
+                                  .Area = areas[part] };
+        AddBothWays(across, here.Id, here.Joins, there.Joins);
     }
     nextOpening += grid.Count();
     SortByNode(here.Joins);

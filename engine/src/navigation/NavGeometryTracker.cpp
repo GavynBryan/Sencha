@@ -2,11 +2,11 @@
 
 #include "NavColliderTriangles.h"
 
+#include <ecs/EntityOrderedMerge.h>
 #include <ecs/World.h>
 
 #include <algorithm>
 #include <bit>
-#include <tuple>
 
 namespace
 {
@@ -26,12 +26,6 @@ namespace
                                    shape.Orientation.Z, shape.Orientation.W })
             mix(std::bit_cast<std::uint32_t>(value));
         return hash;
-    }
-
-    bool EntityBefore(const NavGeometryContributor& a, const NavGeometryContributor& b)
-    {
-        return std::tie(a.Entity.Index, a.Entity.Generation)
-             < std::tie(b.Entity.Index, b.Entity.Generation);
     }
 
     bool Reshaped(const NavGeometryContributor& before, const NavGeometryContributor& now)
@@ -88,7 +82,7 @@ void NavGeometryTracker::Collect(World& world, ScanResult& result)
                 contributor.Bounds.ExpandToInclude(contributor.Transform.TransformPoint(vertex));
         }
     });
-    std::ranges::sort(Scanned, EntityBefore);
+    std::ranges::sort(Scanned, {}, &NavGeometryContributor::Entity);
     result.Contributors = Scanned.size();
 }
 
@@ -98,38 +92,27 @@ NavGeometryTracker::ScanResult NavGeometryTracker::Scan(World& world, float move
     ScanResult result;
     Collect(world, result);
 
-    // Merge the previous table with this scan, both ordered by entity.
     std::vector<NavGeometryContributor> next;
     next.reserve(Scanned.size());
-    auto before = Current.begin();
-    auto now = Scanned.begin();
-    while (before != Current.end() || now != Scanned.end())
+    const auto removed = [&](const NavGeometryContributor& before) { changed.push_back(before.Bounds); };
+    const auto added = [&](const NavGeometryContributor& now)
     {
-        if (now == Scanned.end() || (before != Current.end() && EntityBefore(*before, *now)))
+        changed.push_back(now.Bounds);
+        next.push_back(now);
+    };
+    const auto stayed = [&](const NavGeometryContributor& before, const NavGeometryContributor& now)
+    {
+        const float moved = (now.Transform.Position - before.Transform.Position).Magnitude();
+        if (!Reshaped(before, now) && moved <= moveThreshold)
         {
-            changed.push_back((before++)->Bounds); // removed
-            continue;
+            next.push_back(before);
+            return;
         }
-        if (before == Current.end() || EntityBefore(*now, *before))
-        {
-            changed.push_back(now->Bounds); // added
-            next.push_back(*now++);
-            continue;
-        }
-        const float moved = (now->Transform.Position - before->Transform.Position).Magnitude();
-        if (Reshaped(*before, *now) || moved > moveThreshold)
-        {
-            changed.push_back(before->Bounds);
-            changed.push_back(now->Bounds);
-            next.push_back(*now);
-        }
-        else
-        {
-            next.push_back(*before);
-        }
-        ++before;
-        ++now;
-    }
+        changed.push_back(before.Bounds);
+        changed.push_back(now.Bounds);
+        next.push_back(now);
+    };
+    MergeByEntity<NavGeometryContributor>(Current, Scanned, removed, added, stayed);
     Current = std::move(next);
     return result;
 }

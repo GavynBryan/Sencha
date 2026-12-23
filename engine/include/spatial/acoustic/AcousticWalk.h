@@ -1,6 +1,7 @@
 #pragma once
 
 #include <math/Vec.h>
+#include <spatial/acoustic/AcousticLoss.h>
 #include <spatial/acoustic/AcousticWay.h>
 #include <zone/ZoneId.h>
 
@@ -12,22 +13,6 @@
 
 class AcousticZones;
 struct LoadedAcousticZone;
-
-// How much quieter something becomes. The highs are what is left sounding dull.
-struct AcousticLoss
-{
-    float Decibels = 0.0f;
-    float HighDecibels = 0.0f;
-
-    friend AcousticLoss operator+(const AcousticLoss& a, const AcousticLoss& b)
-    {
-        return { a.Decibels + b.Decibels, a.HighDecibels + b.HighDecibels };
-    }
-    friend AcousticLoss operator-(const AcousticLoss& a, const AcousticLoss& b)
-    {
-        return { a.Decibels - b.Decibels, a.HighDecibels - b.HighDecibels };
-    }
-};
 
 inline constexpr std::uint32_t kNoAcousticLeg = UINT32_MAX;
 
@@ -48,14 +33,15 @@ struct AcousticTurn
     Vec3d Position;
     AcousticLoss Loss;
     float Area = 0.0f;  // square metres open there
+    std::uint32_t Rectangle = 0;  // the AcousticWay's
 };
 
 // A node, counted over every zone attached.
 using AcousticPlace = std::uint32_t;
 
 // Where the air within reach of one position leads, so that any number of other positions can be
-// asked about. It walks again only when the position has moved far enough to matter or a zone has
-// come or gone. One thread at a time.
+// asked about. It walks again only when the position has moved far enough to matter, a zone has
+// come or gone, or an opening has become blocked or clear. One thread at a time.
 class AcousticWalk
 {
 public:
@@ -76,8 +62,8 @@ public:
 
     // `zones` is only read, and must outlast every call up to the next StandAt.
     void StandAt(const AcousticZones& zones, const Vec3d& position);
-    // Walks again from the same position if a zone has come or gone. After one has, this or StandAt
-    // comes before FindPlaces, RoutesTo and TurnsOf.
+    // Walks again from the same position if a zone has come or gone, or an opening is blocked much more or
+    // less. After a zone has, this or StandAt comes before FindPlaces, RoutesTo and TurnsOf.
     void FollowZones();
 
     [[nodiscard]] const AcousticZones& WalkedZones() const { return *Zones; }
@@ -163,6 +149,7 @@ private:
 
     const AcousticZones* Zones = nullptr;
     std::uint64_t ZonesVersion = 0;
+    std::uint64_t BlockingVersion = 0;
     Vec3d Standing;
     Vec3d WalkedFrom;
     Reach Stopped = Reach::Everywhere;

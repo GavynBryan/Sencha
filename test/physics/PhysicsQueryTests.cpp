@@ -170,6 +170,23 @@ TEST(PhysicsQueries, FilteredRaycastPassesThroughIgnoredEntities)
     EXPECT_FALSE(hit.Hit);
 }
 
+TEST(PhysicsQueries, FilteredRaycastPassesThroughAllButTheOnlyEntitiesAskedFor)
+{
+    PhysicsWorld world;
+    AddBoxAtOrigin(world);
+    AddTriggerAbove(world);
+    PhysicsQueries queries(world);
+    const EntityId box[] = { kBoxEntity };
+    const EntityId neither[] = { EntityId{ 99, 1 } };
+
+    const PhysicsQueryFilter onlyBox{ .IncludeTriggers = true, .OnlyEntities = box };
+    EXPECT_EQ(queries.Raycast(kAbove, kDown, 10.0f, onlyBox).Entity, kBoxEntity);
+    const PhysicsQueryFilter onlyAnother{ .IncludeTriggers = true, .OnlyEntities = neither };
+    EXPECT_FALSE(queries.Raycast(kAbove, kDown, 10.0f, onlyAnother).Hit);
+    const PhysicsQueryFilter boxAndNotBox{ .IgnoreEntities = box, .OnlyEntities = box };
+    EXPECT_FALSE(queries.Raycast(kAbove, kDown, 10.0f, boxAndNotBox).Hit);
+}
+
 // A trace from inside a body does not report the body it starts in when told to
 // pass through it, and does without the filter.
 TEST(PhysicsQueries, AnIgnoredEntityIsNotHit)
