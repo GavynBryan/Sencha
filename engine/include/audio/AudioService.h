@@ -37,6 +37,7 @@ struct PlayParams
     float            Gain    = 1.0f;   // [0, 1]
     float            Pan     = 0.0f;   // [-1 left, 0 center, +1 right]
     float            Pitch   = 1.0f;   // 2 is an octave up and twice as fast
+    float            LowPassHz = kUnfilteredHz; // muffled above this
     std::uint8_t     Priority = 0;     // higher is kept when there is not room for all
     bool             Looping = false;
     VoiceId          Replaces{};       // stops once this has a voice, and not if it gets none
@@ -93,8 +94,8 @@ public:
     void Resume(VoiceId voice);
 
     // For a sound that moves, or whose listener does, or whose time runs at another speed.
-    // Heard by the next Tick. No-op for an id that is not playing.
-    void SetGainPanAndPitch(VoiceId voice, float gain, float pan, float pitch);
+    // Heard by the next Tick. No-op for an id that is not playing. The bus's low pass still counts.
+    void Set(VoiceId voice, const VoiceSettings& settings);
 
     // -- Bus controls ---------------------------------------------------------
 

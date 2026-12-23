@@ -187,6 +187,7 @@ struct EditorOverlayState
 {
     std::vector<LabelRequest> Labels;
     std::vector<WorldSegmentRequest> Segments;
+    std::vector<WorldSegmentRequest> HearingLines; // MarkHearing's, for each selected object
     std::vector<PointHandleRequest> PointHandles;
     std::vector<ViewportButtonRequest> ViewportButtons;
     std::vector<ViewportDialRequest> ViewportDials;

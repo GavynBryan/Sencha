@@ -202,11 +202,8 @@ namespace
     // A shape whose front is through an opening crosses at the opening's nearest point, within its own radius.
     LinkPassage PassageWhereTouching(const Leg& leg, const Opening& opening, float distance)
     {
-        const ApertureFrame& frame = FrameAt(*opening.Link, opening.Side);
-        const Vec2d centre = ApertureCoordinates(frame, leg.From + leg.Direction * distance);
-        const Vec3d nearest = frame.Origin
-            + frame.Right * std::clamp(centre.X, -frame.HalfExtents.X, frame.HalfExtents.X)
-            + frame.Up * std::clamp(centre.Y, -frame.HalfExtents.Y, frame.HalfExtents.Y);
+        const Vec3d nearest =
+            NearestPointInAperture(FrameAt(*opening.Link, opening.Side), leg.From + leg.Direction * distance);
         const Transform3f& mapping = MappingFrom(*opening.Link, opening.Side);
         return PassageOf({ .Link = opening.Link,
                            .Entered = opening.Side,

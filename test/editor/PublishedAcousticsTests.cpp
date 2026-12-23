@@ -156,3 +156,15 @@ TEST_F(PublishedAcousticsTest, AReadThatOutlivesWhatAskedForItIsDropped)
     }
     Tasks.DrainCompletions();
 }
+
+TEST_F(PublishedAcousticsTest, CanBeAskedHowSoundGoesAndWhatItsSurfacesAreCalled)
+{
+    EXPECT_EQ(Acoustics.Asked(), nullptr);
+    ShowAndRead(Published());
+    const ReadAcoustics* read = Acoustics.Asked();
+    ASSERT_NE(read, nullptr);
+    ASSERT_EQ(read->Zones.Count(), 1u);
+    EXPECT_TRUE(read->Surfaces.FindTag("surface.stone").IsValid());
+    Acoustics.Hide();
+    EXPECT_EQ(Acoustics.Asked(), nullptr);
+}

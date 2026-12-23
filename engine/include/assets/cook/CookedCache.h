@@ -127,6 +127,14 @@ void NameCookedIds(CookedSourceEntry& entry);
 // file to find which cooks read an edited input.
 inline constexpr std::string_view kCookedCacheIndexFileName = "index.json";
 
+// Where cooks put files together before they publish them, inside <assets-root>/.cooked/.
+inline constexpr std::string_view kCookStagingFolder = ".staging";
+
+// A world cook publishes each zone in a folder of its own under this one, by
+// content, and its world names the ones it loads.
+inline constexpr std::string_view kWorldGenerationsFolder = "_world-generations";
+[[nodiscard]] bool IsInWorldGeneration(std::string_view fileOrTarget);
+
 struct CookedEntryKey
 {
     std::string Source;
@@ -151,6 +159,7 @@ public:
     // artifact files; the index only tracks them (it never touches the
     // filesystem). No-op if absent.
     void Erase(std::string_view sourceRelPath);
+    void Erase(const CookedEntryKey& key);
 
     // By source, then target.
     [[nodiscard]] const std::map<CookedEntryKey, CookedSourceEntry>& Entries() const { return ByKey; }
