@@ -1,6 +1,6 @@
 # Reflections
 
-Date: 2026-12-23. Status: proposed.
+Date: 2026-12-23. Status: approved 2026-12-23.
 Scope: metal, polished floors and water that reflect the room they are in.
 
 Written with a second reviewer, whose findings and what became of each are at the end. Code was

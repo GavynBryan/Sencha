@@ -205,6 +205,23 @@
         },
       },
     },
+    {
+      id: "5c1b7e02d94fa863",
+      components: {
+        Transform: {
+          local: {
+            position: [-1, 2, 0],
+            rotation: [0, 0, 0, 1],
+            scale: [1, 1, 1],
+          },
+        },
+        IrradianceVolume: {
+          half_extents: [3, 1, 3],
+          cell_size: 0.5,
+          priority: 0,
+        },
+      },
+    },
   ],
   brush_meshes: {
     "1": {
