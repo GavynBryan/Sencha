@@ -107,6 +107,8 @@ Nothing needs to be set up for it: `SoundPlayer` asks the [acoustic query](acous
 - When the air leads round, it is also heard by the doorway it comes through, from that side.
 - What comes round is as far away as the way round is long, so a sound whose `outer` is 25 is not heard
   round 30 metres of corridor.
+- A door in a doorway muffles what comes through it when it has a `SoundBlocker`
+  ([doors-and-curtains.md](doors-and-curtains.md)).
 - A sound without a `falloff` is not muffled by anything.
 
 What is in the way can change at once, as when someone steps behind a pillar. The sound follows over about a

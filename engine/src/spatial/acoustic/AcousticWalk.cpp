@@ -75,6 +75,7 @@ void AcousticWalk::StandAt(const AcousticZones& zones, const Vec3d& position)
         return;
     Zones = &zones;
     ZonesVersion = zones.Version();
+    BlockingVersion = zones.BlockingVersion();
     WalkedFrom = position;
     NumberPlaces();
     FindPlaces(position, Roots);
@@ -84,7 +85,7 @@ void AcousticWalk::StandAt(const AcousticZones& zones, const Vec3d& position)
 void AcousticWalk::FollowZones()
 {
     assert(Zones != nullptr);
-    if (!HasEveryZone())
+    if (!KnowsEveryOpening())
         StandAt(*Zones, Standing);
 }
 
@@ -93,9 +94,14 @@ bool AcousticWalk::HasEveryZone() const
     return ZonesVersion == Zones->Version();
 }
 
+bool AcousticWalk::KnowsEveryOpening() const
+{
+    return HasEveryZone() && BlockingVersion == Zones->BlockingVersion();
+}
+
 bool AcousticWalk::IsStale(const AcousticZones& zones, const Vec3d& position)
 {
-    if (Zones != &zones || !HasEveryZone() || Vec3d::Distance(position, WalkedFrom) > kStride)
+    if (Zones != &zones || !KnowsEveryOpening() || Vec3d::Distance(position, WalkedFrom) > kStride)
         return true;
     FindPlaces(position, PlacesNow);
     return PlacesNow != Roots;
@@ -272,7 +278,7 @@ AcousticWalk::Passage AcousticWalk::PassThrough(const AcousticWay& way, const Pa
     if (next == Next::End)
         whole *= std::min(Vec3d::Distance(passed.Position, toward) / kFullTurn, 1.0f);
     const float turn = whole * std::max(0.0f, 1.0f - passed.Heading.Dot(onward));
-    passed.Loss = start.Loss + TurnLoss(turn, way.Area);
+    passed.Loss = start.Loss + TurnLoss(turn, way.Area) + way.BlockedLoss;
     return passed;
 }
 
@@ -310,7 +316,8 @@ AcousticRoute AcousticWalk::Trace(std::uint32_t lastLeg, const Vec3d& position)
         const Vec3d toward =
             ends ? position : NearestPointInAperture(Legs[Chain[i + 1]].Way->Frame, at.Position);
         const Passage passed = PassThrough(way, at, toward, ends ? Next::End : Next::Opening);
-        Turns.push_back({ .Position = passed.Position, .Loss = passed.Loss - at.Loss, .Area = way.Area });
+        Turns.push_back({ .Position = passed.Position, .Loss = passed.Loss - at.Loss, .Area = way.Area,
+                          .Rectangle = way.Rectangle });
         at = passed;
     }
     return { .Metres = at.Metres + Vec3d::Distance(at.Position, position),

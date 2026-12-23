@@ -3854,3 +3854,11 @@ in `world/GravityFrameChanges.h`; the verb `entity.gravity.set` (`world/GravityV
 (`debug/GravityFrameLines.h`) are new, `EntityGravityAnswer` gains `Changed`, and `EngineVocabularyBindings::BindGravity`
 takes the verb dispatcher. `DebugLineDrawing` (`debug/DebugLineDrawing.h`) is new, held by `ResolvedLinksSystem` and
 `LinkTraversalSystem`. No save, wire or cooked format changes.
+
+## v202
+
+**What stands in a doorway muffles it.** New: the `SoundBlocker` component (`spatial/acoustic/SoundBlocker.h`, scene
+chunk `SBLK`), `SoundBlockerSystem`, `MeasureBlockers` and `ecs/EntityOrderedMerge.h`. `AcousticLoss` moves to a header of
+its own. `AcousticWay` gains `Rectangle` and `BlockedLoss`, `WaysWithin` numbers rectangles from what it is given,
+`AcousticZones` gains `Block`, `BlockedRectangles` and `BlockingVersion`, and `AcousticTurn` gains `Rectangle`. `PhysicsQueries`
+gains `RaycastBody`. No save, wire or cooked format changes, and a scene without a `SoundBlocker` is written as before.
