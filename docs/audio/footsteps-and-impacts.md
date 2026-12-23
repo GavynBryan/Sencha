@@ -57,7 +57,7 @@ body. Both are gameplay tags a project declares, such as `Surface.Metal` and `Su
 In each entry the first row that answers to the surface runs, and no other. If several assets present the cue, each chooses its
 own row. A row answers to its own tag and to the tags under it, so
 `Surface.Metal` also answers for `Surface.Metal.Grate`: put the grate's own row above it. A row with no `surface` answers for
-everything else, and comes last. Without one, a surface no row names is silent. Whatever is in the cue's own `once` runs as
+everything else, and comes last. An asset with a row that one above it always answers before is refused. Without one, a surface no row names is silent. Whatever is in the cue's own `once` runs as
 well, on every surface.
 
 Give each surface's sound several recordings ([sound-definitions.md](sound-definitions.md)), or every step is the same

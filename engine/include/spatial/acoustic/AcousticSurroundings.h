@@ -16,7 +16,7 @@ struct AcousticSurroundings
     float OpenShare = 1.0f;        // of the sound that leaves a surface, what meets no other
     float EchoMetres = 0.0f;       // to a wall that is far off and faces back; 0 without one
     float EchoSquareMetres = 0.0f; // across the way there
-    // Of the sound that meets a surface, what does not leave it again: all round, and at the wall that echoes.
+    // The share of the sound that a surface soaks up, on average and at the wall the echo comes from.
     float Absorbs = AcousticMaterial{}.Absorbs;
     float AbsorbsHighs = AcousticMaterial{}.AbsorbsHighs;
     float EchoAbsorbs = AcousticMaterial{}.Absorbs;

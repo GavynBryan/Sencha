@@ -34,10 +34,10 @@ float LoudnessOfRinging(float metresBetween, float kept)
 
 // An echo against the sound itself a metre away. Between the walls of a corridor sound stays together, and where it
 // comes out into a hall it spreads.
-float LoudnessOfEcho(float squareMetres, float kept)
+float LoudnessOfEcho(float squareMetres, float comesBack)
 {
     const float sphereOfAMetre = 4.0f * std::numbers::pi_v<float>;
-    return kept * std::sqrt(sphereOfAMetre / std::max(squareMetres, sphereOfAMetre));
+    return comesBack * std::sqrt(sphereOfAMetre / std::max(squareMetres, sphereOfAMetre));
 }
 } // namespace
 

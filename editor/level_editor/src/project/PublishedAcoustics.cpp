@@ -97,8 +97,8 @@ void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& pub
         const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
         if (published)
             Task = Tasks.Submit<Content>(
-                [published = *published, tags = tags != nullptr ? *tags : GameplayTagRegistry{},
-                 materials = AcousticMaterialsOf(world)] { return Read(published, tags, materials); },
+                [published = *published, levelTags = tags != nullptr ? *tags : GameplayTagRegistry{},
+                 materials = AcousticMaterialsOf(world)] { return Read(published, levelTags, materials); },
                 [into = std::weak_ptr(Loaded)](Content content) {
                     if (const std::shared_ptr<Content> loaded = into.lock())
                         *loaded = std::move(content);

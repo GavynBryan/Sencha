@@ -29,7 +29,8 @@ enum class ContentVocabularyReload : std::uint8_t
 };
 
 // Tags, then attributes, then collision profiles, then effects, into whichever of `world`'s
-// registries it has; collision profiles into any World. An effect is named by its asset path.
+// registries it has; collision profiles into any World, and acoustic materials into any with tags. An effect is named
+// by its asset path.
 void DeclareContentVocabulary(RuntimeAssets& assets, World& world, ContentVocabularyReload reload,
                               std::vector<std::string>& errors);
 

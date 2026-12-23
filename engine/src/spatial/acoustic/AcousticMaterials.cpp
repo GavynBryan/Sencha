@@ -2,9 +2,11 @@
 
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <gameplay_tags/TagRows.h>
 
 #include <algorithm>
 #include <format>
+#include <optional>
 #include <utility>
 
 void AcousticMaterials::Declare(std::string_view path, const AcousticMaterialsDeclaration& declaration,
@@ -13,11 +15,11 @@ void AcousticMaterials::Declare(std::string_view path, const AcousticMaterialsDe
     std::vector<Row> rows;
     for (const AcousticMaterialRow& row : declaration.Surfaces)
     {
-        const GameplayTagId surface = tags.FindTag(row.Surface);
-        if (!row.Surface.empty() && !surface.IsValid())
+        const std::optional<GameplayTagId> surface = FindTagOfRow(tags, row.Surface);
+        if (!surface)
             errors.push_back(std::format("{}: no gameplay tag '{}'", path, row.Surface));
         else
-            rows.push_back({ surface,
+            rows.push_back({ *surface,
                              { .Absorbs = row.Absorbs,
                                .AbsorbsHighs = std::max(row.Absorbs, row.AbsorbsHighs),
                                .DecibelsPerSolid = row.DecibelsPerSolid,
@@ -35,7 +37,7 @@ AcousticMaterial AcousticMaterials::FirstThatAnswers(GameplayTagId surface, cons
 {
     for (const auto& [path, rows] : ByPath)
         for (const Row& row : rows)
-            if (!row.Surface.IsValid() || tags.IsDescendantOf(surface, row.Surface))
+            if (TagRowAnswers(tags, row.Surface, surface))
                 return row.Material;
     return {};
 }

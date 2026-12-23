@@ -66,7 +66,7 @@ bool AcousticSurvey::FindSurface(const AcousticZones& zones, const Vec3d& from, 
         if (!loaded.Zone.Surfaces.FirstHit(from, direction, nearest + kSameSurface, hit))
             continue;
         const GameplayTagId tag = SurfaceTagOf(loaded.Zone, loaded.SurfaceTags, hit.Triangle);
-        // A wall two zones know of is met in both, and only the one whose it is knows what it is made of.
+        // A wall can be in two zones, and only the zone it belongs to knows what it is made of.
         if (isMet && hit.T > nearest - kSameSurface && !tag.IsValid())
             continue;
         isMet = true;

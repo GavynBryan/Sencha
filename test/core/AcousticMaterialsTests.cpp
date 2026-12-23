@@ -45,8 +45,10 @@ TEST(AcousticMaterialsData, OneThatMakesNoSenseIsRefused)
              R"({ "surfaces": [ { "surface": "Surface.Carpet", "stops": -1 } ] })",
              R"({ "surfaces": [ { "surface": "Surface.Carpet" }, { "surface": "Surface.Carpet" } ] })",
              R"({ "surfaces": [ { "stops": 20 }, { "surface": "Surface.Carpet" } ] })",
+             R"({ "surfaces": [ { "surface": "Surface.Metal" }, { "surface": "Surface.Metal.Grate" } ] })",
          })
         EXPECT_NE(Refusal(json), "") << json;
+    EXPECT_EQ(Refusal(R"({ "surfaces": [ { "surface": "Surface.Metal" }, { "surface": "Surface.Metalwork" } ] })"), "");
 }
 
 TEST_F(AcousticMaterialsTest, TheFirstRowThatAnswersCounts)

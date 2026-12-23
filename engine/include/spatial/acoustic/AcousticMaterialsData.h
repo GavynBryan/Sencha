@@ -20,12 +20,12 @@ struct AcousticMaterial
 struct SENCHA_RECORD AcousticMaterialRow
 {
     SENCHA_FIELD("surface") SENCHA_LABEL("Surface")
-    SENCHA_TOOLTIP("A material's or collider's surface, and every one under it. Empty is every surface not named above.")
+    SENCHA_TOOLTIP("The surface of the material a brush wears, and every one under it. Empty is every surface not named above.")
     SENCHA_GAMEPLAY_TAG SENCHA_OPTIONAL
     std::string Surface{};
 
     SENCHA_FIELD("absorbs") SENCHA_LABEL("Absorbs")
-    SENCHA_TOOLTIP("How much of the sound that meets it does not come back. Tiles 0.03, plaster 0.1, carpet or curtains 0.5.")
+    SENCHA_TOOLTIP("How much of the sound that meets it does not come back. Tiles 0.03, plaster 0.1, carpet 0.3, curtains 0.5.")
     SENCHA_RANGE(0, 1) SENCHA_OPTIONAL
     float Absorbs = AcousticMaterial{}.Absorbs;
 
@@ -54,7 +54,7 @@ AcousticMaterialsDeclaration
     SENCHA_TOOLTIP("The first that answers to a surface counts, so put Metal.Grate above Metal.")
     std::vector<AcousticMaterialRow> Surfaces;
 
-    // Refuses one with no surface, and a surface no row can be reached for.
+    // Refuses a list with no rows, and a row that one above it always answers before.
     static std::string Finish(AcousticMaterialsDeclaration& declaration);
 };
 

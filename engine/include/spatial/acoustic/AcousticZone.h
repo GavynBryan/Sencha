@@ -47,8 +47,8 @@ struct AcousticZone
     std::vector<std::uint8_t> SurfaceMaterials;
 };
 
-// What a triangle of Surfaces is made of, `surfaceTags` being what the zone's material numbers mean. No tag for a
-// neighbour's, which that zone knows.
+// What a triangle of Surfaces is made of, `surfaceTags` being what the zone's material numbers mean. No tag when its
+// material names no surface, nor for a neighbour's triangle: only that zone knows.
 [[nodiscard]] inline GameplayTagId SurfaceTagOf(const AcousticZone& zone, std::span<const GameplayTagId> surfaceTags,
                                                 std::uint32_t triangle)
 {

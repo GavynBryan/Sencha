@@ -109,7 +109,7 @@ VerbBindingEnvironment BindingEnvironment(const RuntimeAssets& assets, const Wor
 }
 
 // What `entry` says, which counts as declared from here on. Null, and reported, when it did not load or the World lacks
-// one of what it is declared into and with.
+// a resource that is `Needed`.
 template <typename Declaration, typename... Needed>
 const Declaration* TakeDeclaration(RuntimeAssets& assets, const World& world, ContentDefinitionLeases::Entry& entry,
                                    std::string_view subtype, std::vector<std::string>& errors)
@@ -236,7 +236,7 @@ void DeclareEquipmentLayout(RuntimeAssets& assets, World& world, ContentDefiniti
 }
 
 // Any World may have sound in it, so one is given the resource when content has something to put in it.
-void DeclareMaterialsOfSound(RuntimeAssets& assets, World& world, ContentDefinitionLeases::Entry& entry,
+void DeclareAcousticMaterials(RuntimeAssets& assets, World& world, ContentDefinitionLeases::Entry& entry,
                              std::vector<std::string>& errors)
 {
     const AcousticMaterialsDeclaration* declaration = TakeDeclaration<AcousticMaterialsDeclaration, GameplayTagRegistry>(
@@ -271,7 +271,7 @@ constexpr DefinitionKind kDefinitionKinds[] = {
     { kCuePresentationType, &DeclareCuePresentation, &Holds<CuePresentationLibrary>, "ability kit" },
     { kItemDefinitionType, &DeclareItem, &Holds<ItemRegistry>, "inventory" },
     { kEquipmentLayoutType, &DeclareEquipmentLayout, &Holds<EquipmentLayoutRegistry>, "equipment" },
-    { kAcousticMaterialsType, &DeclareMaterialsOfSound, &Holds<GameplayTagRegistry>, "gameplay tags" },
+    { kAcousticMaterialsType, &DeclareAcousticMaterials, &Holds<GameplayTagRegistry>, "gameplay tags" },
 };
 
 void DeclareAll(RuntimeAssets& assets, World& world, ContentVocabularyReload reload, std::span<const std::string> paths,

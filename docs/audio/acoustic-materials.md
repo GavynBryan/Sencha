@@ -56,13 +56,14 @@ Furniture and people soak up sound too, and only brushes count. Give the surface
 - How the room round the player rings ([ringing.md](ringing.md)).
 - **Listen From Here** in Kyusu. It reads the asset when a level is opened.
 
-A change to the asset is heard in a running game at once, without cooking the level again. Giving a wall another surface
-does need a cook.
+A change to the asset is heard in a running game at once, without cooking the level again. An asset added or deleted
+counts from the next start. Giving a wall another surface needs a cook.
 
 ## Several assets
 
 A project can have more than one, such as one that comes with a pack of prefabs. For each surface the first asset by
-path that has a row for it counts. So a row for every other surface belongs in one asset only, the last by path.
+path with a row that answers to it counts, even where a later one has a row that fits closer. So a row for every other
+surface belongs in one asset only, the last by path.
 
 ## How it works
 
@@ -71,8 +72,9 @@ path that has a row for it counts. So a row for every other surface belongs in o
 `Declare` works the answer out for every tag there is, so `Of(tag)` is one look in an array. `Version()` moves with each
 change, which is how `ListenerRoom` knows to measure the room again.
 
-An asset with no rows, with one surface twice, or with rows after the one for every other surface is refused. A row whose
-tag does not exist is reported and left out.
+An asset with no rows is refused, and so is one with a row that another above it always answers before: a surface that is
+there twice, a grate below metal, or anything below the row for every other surface. A row whose tag does not exist is
+reported and left out. Which row answers is one rule (`gameplay_tags/TagRows.h`), and footsteps go by it too.
 
 The cook writes each triangle's surface beside the zone's acoustics ([acoustic-bake.md](acoustic-bake.md)). A wall that two
 zones both know of is known by the zone whose wall it is.

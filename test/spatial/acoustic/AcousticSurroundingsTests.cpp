@@ -64,9 +64,16 @@ struct Carpeted
     void PutPartly(ZoneId id, std::vector<Triangle3d> surfaces, const IsCarpet& isCarpet)
     {
         const auto rest = std::ranges::stable_partition(surfaces, isCarpet);
+        const auto own = static_cast<std::uint32_t>(rest.begin() - surfaces.begin());
+        PutWithOwn(id, std::move(surfaces), own);
+    }
+
+    // The first `own` of `surfaces` are its own and carpeted.
+    void PutWithOwn(ZoneId id, std::vector<Triangle3d> surfaces, std::uint32_t own)
+    {
         LoadedAcousticZone loaded;
         loaded.SurfaceTags = { Carpet };
-        loaded.Zone.OwnSurfaceCount = static_cast<std::uint32_t>(rest.begin() - surfaces.begin());
+        loaded.Zone.OwnSurfaceCount = own;
         loaded.Zone.SurfaceMaterials.assign(loaded.Zone.OwnSurfaceCount, std::uint8_t{ 0 });
         loaded.Zone.Surfaces.Build(std::move(surfaces));
         Zones.Put(id, std::move(loaded), {});
@@ -268,4 +275,27 @@ TEST(AcousticSurroundings, AWallTwoZonesKnowOfIsMadeOfWhatItsOwnSays)
         room.PutPartly(ZoneId{ ownFirst ? 2u : 1u }, Hollow({ 6.0f - kRounded, 3.0f - kRounded, 6.0f - kRounded }), none);
         EXPECT_NEAR(SurveyAll(room.Zones, { 2.0f, kEars, 3.5f }, room.Materials).Absorbs, 0.5f, 0.005f);
     }
+}
+
+// Each zone then has its own, and the other's in the same place.
+TEST(AcousticSurroundings, AWallTwoZonesBothBuiltIsMadeOfWhatTheySay)
+{
+    const std::vector<Triangle3d> walls = Hollow({ 6.0f, 3.0f, 6.0f });
+    std::vector<Triangle3d> twice = walls;
+    twice.insert(twice.end(), walls.begin(), walls.end());
+    Carpeted room;
+    for (const std::uint32_t id : { 1u, 2u })
+        room.PutWithOwn(ZoneId{ id }, twice, static_cast<std::uint32_t>(walls.size()));
+    EXPECT_FLOAT_EQ(SurveyAll(room.Zones, { 2.0f, kEars, 3.5f }, room.Materials).Absorbs, 0.5f);
+}
+
+TEST(AcousticSurroundings, AWallACentimetreBehindAnotherIsNotHeard)
+{
+    std::vector<Triangle3d> behind;
+    AppendBox(behind, Vec3d(-0.01f, -0.01f, -0.01f), { 6.01f, 3.01f, 6.01f }, false);
+    const auto count = static_cast<std::uint32_t>(behind.size());
+    Carpeted room;
+    room.PutWithOwn(ZoneId{ 1 }, Hollow({ 6.0f, 3.0f, 6.0f }), 0);
+    room.PutWithOwn(ZoneId{ 2 }, std::move(behind), count);
+    EXPECT_NEAR(SurveyAll(room.Zones, { 2.0f, kEars, 3.5f }, room.Materials).Absorbs, 0.1f, 0.001f);
 }
