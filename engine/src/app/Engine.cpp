@@ -1584,6 +1584,7 @@ int Engine::Run(Game& game)
     VocabularyBindings->BindSavedGames(*SavedGameState, *VerbDispatcherState);
     VocabularyBindings->BindPerception(*QueryDispatcherState);
     VocabularyBindings->BindNavigation(*QueryDispatcherState);
+    VocabularyBindings->BindGravity(*QueryDispatcherState);
     VocabularyBindings->BindCounters(*VerbDispatcherState, *QueryDispatcherState,
                                      LoggingState.GetLogger<CounterOperations>(), EventDispatcherState.get());
 

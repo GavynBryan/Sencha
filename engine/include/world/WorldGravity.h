@@ -16,8 +16,9 @@ struct Gravity
     Vec3d Up = Vec3d::Up();
     float Strength = WorldGravity{}.Strength;
 
-    // From zero, so an axis gravity does not act along is +0 rather than -0.
-    [[nodiscard]] Vec3d Acceleration() const { return Vec3d::Zero() - Up * Strength; }
+    // From zero, so an axis it does not point along is +0 rather than -0.
+    [[nodiscard]] Vec3d Down() const { return Vec3d::Zero() - Up; }
+    [[nodiscard]] Vec3d Acceleration() const { return Down() * Strength; }
 };
 
 // A World with no WorldGravity answers with the default one.

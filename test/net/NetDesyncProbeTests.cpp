@@ -9,6 +9,7 @@
 #include <net/ReplicationChangeStore.h>
 #include <net/ReplicationCodec.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
 
@@ -340,6 +341,61 @@ TEST(NetDesyncProbe, AnEntityThatMovedSinceItWasProvedIsNotCompared)
     fixture.Build();
     EXPECT_FALSE(fixture.Sampled(entity))
         << "an entity with a change still in flight was reported as comparable";
+}
+
+// A run at its default has no change of its own to be in flight, but the component it is in does.
+TEST(NetDesyncProbe, AComponentAddedAtItsDefaultsIsNotComparedBeforeThePeerHasIt)
+{
+    ProbeFixture fixture;
+    const EntityId entity = fixture.Replicated(Vec3d{ 1.0f, 0.0f, 0.0f });
+    fixture.Replicate();
+    fixture.Authority.AddComponent<GravityFrame>(entity, GravityFrame{});
+    fixture.Publish();
+    fixture.Build();
+    EXPECT_FALSE(fixture.Sampled(entity));
+    EXPECT_EQ(fixture.Check().Diverged, 0u) << "a component still on its way was reported as divergence";
+
+    fixture.Replicate();
+    fixture.Cursor = 0;
+    fixture.Build();
+    EXPECT_TRUE(fixture.Sampled(entity));
+    EXPECT_EQ(fixture.Check().Diverged, 0u);
+}
+
+// NetOwner replicates, so a move is one of its own changes.
+TEST(NetDesyncProbe, AnEntityWhoseOwnershipMovedIsNotComparedBeforeThePeerIsTold)
+{
+    const struct
+    {
+        const char* Says;
+        void (*Move)(ProbeFixture&, EntityId);
+    } moves[] = {
+        { "handed over",
+          [](ProbeFixture& fixture, EntityId entity) { fixture.Authority.TryGet<NetOwner>(entity)->Peer = 6; } },
+        { "released",
+          [](ProbeFixture& fixture, EntityId entity) { fixture.Authority.RemoveComponent<NetOwner>(entity); } },
+        { "released, then owned by the authority",
+          [](ProbeFixture& fixture, EntityId entity) {
+              fixture.Authority.RemoveComponent<NetOwner>(entity);
+              fixture.Publish();
+              fixture.Authority.AddComponent<NetOwner>(entity, NetOwner{});
+          } },
+    };
+    for (const auto& move : moves)
+    {
+        ProbeFixture fixture;
+        const EntityId entity = fixture.Replicated(Vec3d{ 1.0f, 0.0f, 0.0f });
+        fixture.Authority.AddComponent<NetOwner>(entity, NetOwner{ .Peer = 5 });
+        fixture.Replicate();
+        fixture.Build(6);
+        ASSERT_TRUE(fixture.Sampled(entity));
+
+        move.Move(fixture, entity);
+        fixture.Publish();
+        fixture.Cursor = 0;
+        fixture.Build(6);
+        EXPECT_FALSE(fixture.Sampled(entity)) << move.Says;
+    }
 }
 
 TEST(NetDesyncProbe, AReportIsBounded)

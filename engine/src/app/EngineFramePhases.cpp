@@ -757,6 +757,7 @@ void Engine::RegisterNetFramePhases()
                     &engine.PeerCommands(), &engine.World());
             traffic.RecordOut(NetTrafficKind::Snapshot, published.BytesQueued,
                               published.SnapshotsSent);
+            engine.Replication().ReportNotFinite(log, engine.ReplicatedComponents());
 
             // What the authority believes each peer holds, after the snapshot
             // that told them. Off unless net.desync_interval says otherwise.

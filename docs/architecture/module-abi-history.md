@@ -3762,3 +3762,22 @@ value for each way a colour meets what is under it. A material shader that write
 again: its glow is scaled by alpha when its material is a decal.
 A `.smat` may say `"alpha_mode": "decal"`, which an older engine refuses to load, and a scene's `StaticMesh` may carry
 `decal_order`, 0 when it is not there. No save, wire or cooked mesh format changes.
+
+## v195
+
+**Each character stores which way is down for it, and nothing falls by it yet.** `GravityFrame` (`world/GravityFrame.h`)
+is new, in `WorldComponents` and among what `CharacterMovement` owes, so every character grows by 16 bytes. With it come
+`GravityOf(world, entity)`, `GravityIn`, `SetGravityFrame`, `CanonicalGravityFrame`, `FallsAsTheWorldDoes`, `SameFrameBytes`,
+`Gravity::Down`,
+`MakeGravityFrameSerializer`, and the query `entity.gravity` (`world/GravityQueries.h`, `EngineVocabularyBindings::BindGravity`).
+It is replicated and predicted, so `kNetProtocolVersion` is 21 and the replication table hash moves.
+An entity record also says which components it introduces, and leaves out their runs at the default:
+`ReplicationIntroduces`, `ReplicationStageDefaults` and `ReplicationSnapRunsToWire` are new, `ReplicatedComponent::WireDefault`
+and `ReplicatedList::ElementDefault` are snapped to the wire's precision and mixed into the table hash, and `ReplicationSnapshotWire` gains `IntroducesBits`,
+`SeesOwnerFieldsBits` and `ComponentIntroducedBits`.
+`ReplicationInterpolation` stages it with the pose and the serial, together as `PoseCompanions`: a `PresentedPose` holds
+them as `With`, `Intercepts` is new, and `CommitCompanions` and `TryAuthoritativeCompanions` take the place of
+`InterceptsSerial`, `CommitSerial` and `TryAuthoritativeSerial`. A replicated float that is not finite refuses its snapshot, so the authority does not publish the component it is in:
+`ReplicationSnapToWire` answers whether every float was finite, and `ReplicationChangeStore::NotFinite` and
+`ReplicationRuntime::ReportNotFinite` are new. A default that is not finite is `ReplicationLayoutError::NotFiniteDefault`. A save or a scene
+without it reads as the world's gravity.
