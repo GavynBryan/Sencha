@@ -24,6 +24,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Shadow softness clamp | 0.5 to 4.0 texels | `kSpotShadowSoftnessMin/MaxTexels` | clamped again in GLSL |
 | Light images per view | 8 | `kMaxLightImages` | `mesh_view.glsli` `MAX_LIGHT_IMAGES` |
 | Light image record | 112 bytes | `sizeof(GpuLightImage)`, asserted | `mesh_view.glsli` `GpuLightImage` |
+| Reflection volumes with a cube | 8, those nearest the eye; the rest look as with no volume and are counted by `VolumesWithoutSlot` | `kMaxReflectionCubes`, tested by `ReflectionCaptureSchedule.TheNearestEightHaveCubesAndTheRestAreCounted` | |
 | View UBO size | 7680 bytes | `sizeof(MeshViewUniforms)`, asserted | |
 | Push constant size | 116 bytes | `sizeof(MeshPushConstants)`, asserted | |
 | Post effect push constants | 120 bytes | `sizeof(PostEffectPush)`, asserted under the guaranteed 128 | `post_effect.glsli` |

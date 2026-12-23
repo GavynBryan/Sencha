@@ -113,7 +113,7 @@ removes.
 
 ### R2. A volume, and what decides its captures
 
-- `ReflectionVolumeComponent`, its box in Kyusu, and `ReflectionCaptureSchedule` with its tests: nearest eight, the
+- **Done.** `ReflectionVolumeComponent`, its box in Kyusu, and `ReflectionCaptureSchedule` with its tests: nearest eight, the
   quarter's grace, turn-taking, out of date by each cause, a zone that leaves in the middle, the same answers from
   the same inputs.
 
