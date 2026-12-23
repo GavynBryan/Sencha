@@ -4182,7 +4182,7 @@
           "intensity": 40.0,
           "range": 26.0,
           "enabled": true,
-          "cast_shadows": false,
+          "cast_shadows": true,
           "shadow_resolution": "medium",
           "shadow_update": "every_frame",
           "shadow_softness": 1.0,

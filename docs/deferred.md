@@ -3533,14 +3533,15 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level that wants one picture across a border between two zones.
 - **Consumer:** designers of worlds split into zones.
 
-## Saved-game tests that a busy machine can fail
+## Template tests that a busy machine can fail
 
 - **What:** a test's script runs at the end of a frame, and on a busy machine the
   frame that spawns a body has ticked it once by then. `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`,
   which expects one that has not moved, then fails. So does
   `AQuicksaveMidJumpContinuesTheArcInAFreshRunWhoseTickDiffers`, which reads the
-  restored speed after the ticks of that frame.
-- **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.
+  restored speed after the ticks of that frame. `FpsViewRighting.TheDropIsOneMotionThroughTheOpening`
+  counts frames drawn in real time and gets too few of them.
+- **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`, and `FpsViewRightingTests.cpp` there.
 - **Impact:** a run in a loaded suite fails now and then; runs by themselves pass.
 - **Fix:** let a script hold the simulation from the moment a body appears, so
   what it reads and saves is from before the first tick.
@@ -3596,6 +3597,17 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
   world names its scenes.
 - **Consumer:** designers of worlds split into zones.
+
+## Hearing a sound definition that no object plays
+
+- **What:** Hear Selected plays the sounds of selected objects. A sound definition open in the
+  data editor, or picked in the Shelf, cannot be heard without placing an object that plays it.
+- **Where:** `SoundAudition` (`editor/level_editor/src/hearing/`) needs a definition and a place,
+  not a level. `SoundAudition` is in the level editor, which the data editor may not include.
+- **Fix:** move `SoundAudition` to `editor/common`, and give the data editor a play action for
+  a definition, heard from beside it with nothing in the way.
+- **Trigger:** the first game authoring its own sound definitions in Kyusu.
+- **Consumer:** Loss Function's weapon and footstep sounds.
 
 ## Ringing of a room the listener is not in
 

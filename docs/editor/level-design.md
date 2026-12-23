@@ -341,6 +341,12 @@ cook could not work out, since nobody sees it.
 A decal material (`docs/renderer/decals.md`) is for a decal, or a mesh, that lies on a wall. A brush face painted with
 one has no wall behind it and is seen through, and the cook warns `brush.material.decal`.
 
+A picture pressed onto surfaces is an entity with a Decal component (Add Component in the inspector). It shows at once, in
+every view that draws brushes solid, on the brushes and placed meshes inside its box, and follows when it or they are
+moved, reshaped, hidden or deleted. Turn it so that its Z points out of the wall. What it lies on, and when it lies on
+nothing, is in `docs/renderer/decals.md`, "Placed decals". A decal that lies over more than three others at one place is a warning in
+the problem list: each layer is drawn again.
+
 ## Joints
 
 A joint is placed from the create list like a light, and stands where it holds: move it onto
@@ -422,6 +428,8 @@ for any joint.
 | Make a rope | save a prefab of one thin mesh with a Capsule collider as long as it and a Dynamic Rigid Body; put it in hand, take the Chain tool, click to hang it or drag it between two points | H |
 | Make a trigger volume | select a brush → Space → Make Trigger Volume; its responses in the Trigger group (`docs/gameplay/responses.md`) | palette: "Make Trigger Volume" |
 | Make a pool | draw a box brush where the fluid is → Space → Make Fluid Volume. Its top must be level, and is the only face the game draws, in the material painted on it; turn off "Visible in game" to draw none (`docs/physics/fluid-volumes.md`) | palette: "Make Fluid Volume" |
+| Say how a place rings, or how little gets in or out of it | draw a box brush round it → Space → Make Acoustic Room or Make Acoustic Edge (`docs/audio/acoustic-volumes.md`) | palette: "Make Acoustic Room", "Make Acoustic Edge" |
+| Hear what a placed sound is like from the camera | select objects with an `AudioSource` (`docs/audio/acoustic-query.md`) | palette: "Hear Selected" |
 | Join rooms (doorway, passage, alcove) | draw the passage as an Inner brush flush against (or into) the rooms it joins → Space → More… → Modifiers → Add Modifier → Subtract. It opens every room (Inner brush) it touches, and its own faces outside them draw the passage in its own materials. Where a passage pushed into a room lies level with its floor, wall or ceiling, the room's face is the one drawn. Rooms drawn flush without one stay separate. A wall separated from a room (Separate) still opens where the passage meets it. Its row says how many brushes it opens | — |
 | Cut a hole in a solid (window, doorway) | make an outward brush the hole's shape, place it through the solid → Add Modifier → Subtract. It turns violet and cuts every closed outward solid brush it overlaps but its own children; it never touches rooms, or open brushes (a lone face, or a brush with a face separated). Move, resize or hide it and the cut follows. Its row says how many brushes it cuts and why any is left uncut | — |
 | Link two faces (a portal, in one zone or two) | select a face, at any angle → Space → Mark Face for Link; select the other end's face (in another zone, focus it first) → Space → Link to Marked Face. An aperture lies on each face, as large as the smaller face, looking into the air the face borders. On a wall or slope it stands on the face's bottom edge; on a floor or ceiling it lies in the middle, its top pointing away from the view you marked or linked from: into a room from its wall, out of a solid brush's face, into a cutter or a volume. One undo step, and the focus stays where it is. The same face twice is refused with a warning in the log | palette: "Mark Face for Link", "Link to Marked Face" |

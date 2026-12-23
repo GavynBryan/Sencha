@@ -1,5 +1,4 @@
 #include "LevelWorkspace.h"
-#include "overlay/HearingMarks.h"
 #include "workspace/ProposalTray.h"
 
 #include "operations/EditorOperations.h"
@@ -16,6 +15,7 @@
 
 #include "viewport/EditorViewportCameraSystem.h"
 #include "workspace/HeldResources.h"
+#include "workspace/LevelHearing.h"
 #include "workspace/LevelBreadcrumb.h"
 #include "workspace/BrushCutProblems.h"
 #include "workspace/SpawnedPrefabChecks.h"
@@ -134,6 +134,7 @@ LevelWorkspace::LevelWorkspace(Engine& engine,
     , Catalog(actions)
     , Materials(&materials)
     , Project(project)
+    , GameAudio(AudioConfigOf(module))
     , Pictures(pictures)
 {
     EnginePtr = &engine;
@@ -181,6 +182,7 @@ LevelWorkspace::~LevelWorkspace()
     Problems.Clear("lighting");
     Problems.Clear("components");
     Problems.Clear("brush cuts");
+    Problems.Clear("decals");
     Problems.Clear("play");
     Problems.Clear("prefab spawns");
 
@@ -208,7 +210,7 @@ LevelWorkspace::~LevelWorkspace()
     // tear them down before that state goes away.
     Files.reset();
     CookControls.reset();
-    Acoustics.reset();
+    Hearing.reset();
     CookRuntime.reset();
     // Before Workspace, not after: the render feature holds references straight
     // into it -- the world document, the viewport layout, grid and world-view
@@ -273,72 +275,30 @@ void LevelWorkspace::BuildPlayLoop()
     CookRuntime->RegisterConsoleCommands(engine.Console().Registry(), kCommandOwner);
     CookRuntime->GetSession().SetSaveGate([this](std::string& error) { return Documents.SaveChanged(error); });
     CookRuntime->GetSession().SetSceneObserver([this](const EditorDocument& scene) { SpawnChecks.Check(scene); });
-    Acoustics = std::make_unique<PublishedAcoustics>(engine.Tasks());
+    if (Assets != nullptr && Assets->AudioClips != nullptr)
+        BuildHearing();
 }
 
-void LevelWorkspace::ShowAcoustics()
+void LevelWorkspace::BuildHearing()
 {
-    if (Acoustics == nullptr)
+    Hearing = std::make_unique<LevelHearing>(LevelHearing::Services{ .Logging = EnginePtr->Logging(),
+                                                                     .Tasks = EnginePtr->Tasks(),
+                                                                     .Clips = *Assets->AudioClips,
+                                                                     .Definitions = Assets->DataAssets,
+                                                                     .Notices = Notices },
+                                             *Workspace, GameAudio);
+    OfferAction(Catalog, ActionHandlers, { .Id = "view.hear_selected", .Label = "Hear Selected", .Category = "View" },
+                { .Invoke = [this] { Hearing->TogglePlaying(); }, .Checked = [this] { return Hearing->IsPlaying(); } });
+}
+
+void LevelWorkspace::UpdateHearing(double seconds)
+{
+    if (Hearing == nullptr)
         return;
     CookSession& cook = CookRuntime->GetSession();
-    const WorldViewSettings& view = Workspace->WorldView;
-    if (view.ShowAcoustics || view.ListenFrom)
-        Acoustics->Show(cook.FocusPublication(), cook.PublicationSerial(), Workspace->World.FocusDocument());
-    else
-        Acoustics->Hide();
+    Hearing->Update(Hearing->NeedsAcoustics() ? cook.FocusPublication() : std::nullopt, cook.PublicationSerial(), seconds);
     if (RenderFeature != nullptr)
-        RenderFeature->SetAcousticLines(view.ShowAcoustics ? Acoustics->Shown() : nullptr);
-
-    std::string note = PublishedAcousticsNote(Acoustics->State());
-    if (!note.empty() && Acoustics->Shown() != nullptr)
-        Workspace->Interaction.Overlay.Labels.push_back(
-            { .World = Acoustics->Top(), .Color = EditorTheme::ProblemWarning, .Text = note });
-    SayWhenNew(std::move(note), NoticeTone::Warning, AcousticsNote);
-    ShowHearing();
-}
-
-void LevelWorkspace::SayWhenNew(std::string note, NoticeTone tone, std::string& last)
-{
-    if (note != last && !note.empty())
-        Notices.Post(note, tone, NoticeClockNow());
-    last = std::move(note);
-}
-
-void LevelWorkspace::ShowHearing()
-{
-    // More than this at once cannot be read.
-    constexpr std::size_t kMostMarked = 8;
-    const std::optional<Vec3d>& ear = Workspace->WorldView.ListenFrom;
-    if (!ear)
-    {
-        HearingNote.clear();
-        return;
-    }
-    const EditorScene& scene = Workspace->World.FocusDocument().GetScene();
-    std::vector<Vec3d> sounds;
-    for (const SelectableRef& ref : Workspace->Selection.GetSelection())
-        if (const Transform3f* sound = ref.IsEntity() ? scene.TryGetWorldTransform(ref.Entity) : nullptr)
-            sounds.push_back(sound->Position);
-
-    if (sounds.empty())
-        SayWhenNew("Listening from here: select an object to see how it is heard", NoticeTone::Info, HearingNote);
-    else if (sounds.size() > kMostMarked)
-        SayWhenNew(std::format("Showing how the first {} of the selected objects are heard", kMostMarked),
-                   NoticeTone::Info, HearingNote);
-    const ReadAcoustics* read = Acoustics->Asked();
-    if (read == nullptr)
-        return;
-
-    EditorOverlayState& overlay = Workspace->Interaction.Overlay;
-    overlay.Labels.push_back({ .World = *ear, .Color = EditorTheme::DimensionLabel, .Text = "Listening from here" });
-    Hearing.StandAt(read->Zones, *ear);
-    sounds.resize(std::min(sounds.size(), kMostMarked));
-    for (const Vec3d& sound : sounds)
-    {
-        const HearingMarks marks = MarkHearing(Hearing, sound, read->Surfaces);
-        overlay.HearingLines.insert(overlay.HearingLines.end(), marks.Lines.begin(), marks.Lines.end());
-        overlay.Labels.insert(overlay.Labels.end(), marks.Labels.begin(), marks.Labels.end());
-    }
+        RenderFeature->SetAcousticLines(Hearing->DrawnAcoustics());
 }
 
 void LevelWorkspace::BuildFileActions()
@@ -697,7 +657,7 @@ void LevelWorkspace::Tick(FrameUpdateContext& ctx)
     // The fly camera reads held keys, which belong to the workspace in front.
     if (Visible)
         CameraSystem->FrameUpdate(ctx);
-    ProcessFrame();
+    ProcessFrame(ctx.WallDeltaSeconds);
 }
 
 void LevelWorkspace::AimAt(Vec2d pointer)
@@ -751,6 +711,8 @@ void LevelWorkspace::SetVisible(bool visible)
         WheelScreen->SetShown(visible);
     // Going to the background is a focus loss: a fly-look releases the
     // pointer and a drag in flight is cancelled rather than left holding it.
+    if (!visible && Hearing != nullptr)
+        Hearing->StopPlaying();
     if (!visible && Router != nullptr)
     {
         InputEvent focusLost = FocusLostEvent{};
@@ -788,7 +750,7 @@ void LevelWorkspace::BuildAuthoredWorkflows()
     ProfilesModal = std::make_unique<CookProfilesModal>(*ui, *Project);
 }
 
-void LevelWorkspace::ProcessFrame()
+void LevelWorkspace::ProcessFrame(double seconds)
 {
     // Before the engine updates the UI: act on what the document asked for and
     // publish what it should now show, so a click and its answer land in the
@@ -815,7 +777,7 @@ void LevelWorkspace::ProcessFrame()
     if (Workspace && Visible)
     {
         Workspace->UpdateOverlay();
-        ShowAcoustics();
+        UpdateHearing(seconds);
         Workspace->SyncOrthoViewsToGridFrame();
     }
 
@@ -903,6 +865,9 @@ void LevelWorkspace::PublishProblems()
     if (Lighting != nullptr)
         Problems.Publish("lighting", Lighting->Problems(document));
     Problems.Publish("brush cuts", BrushCutProblems(Workspace->World.FocusDocument(), document));
+    if (Assets != nullptr)
+        Problems.Publish(
+            "decals", DecalCrowding.Problems(Workspace->World.FocusDocument(), document, Assets->Materials));
     Problems.Publish("prefab spawns", SpawnChecks.Problems(Workspace->World.FocusDocument(), document));
     if (CookRuntime != nullptr)
     {

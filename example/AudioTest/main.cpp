@@ -39,6 +39,8 @@ struct NamedSurroundings
 static constexpr std::array kRooms{
     NamedSurroundings{ "open ground", {} },
     NamedSurroundings{ "a room, 6 by 6 m", { .MetresBetween = 3.0f, .OpenShare = 0.0f } },
+    NamedSurroundings{ "the same room, tiled", { .MetresBetween = 3.0f, .OpenShare = 0.0f, .Absorbs = 0.03f, .AbsorbsHighs = 0.05f } },
+    NamedSurroundings{ "the same room, with carpet and curtains", { .MetresBetween = 3.0f, .OpenShare = 0.0f, .Absorbs = 0.3f, .AbsorbsHighs = 0.6f } },
     NamedSurroundings{ "a yard without a roof", { .MetresBetween = 4.5f, .OpenShare = 0.4f } },
     NamedSurroundings{ "a hangar", { .MetresBetween = 14.0f, .OpenShare = 0.0f } },
     NamedSurroundings{ "a corridor, 50 m long", { .MetresBetween = 2.3f, .OpenShare = 0.0f, .EchoMetres = 48.0f, .EchoSquareMetres = 5.0f } },

@@ -1,9 +1,13 @@
+#include "../support/CapturedLog.h"
+
 // Decals without a GPU: their order in a queue, what leaves them out, their pipeline state and the
 // frame scratch they may take.
 
+#include <core/logging/LoggingProvider.h>
 #include <graphics/FrameScratchRing.h>
 #include <graphics/GpuFrameScratch.h>
 #include <graphics/RenderFrameHealth.h>
+#include <graphics/UndrawnDecalLog.h>
 #include <graphics/vulkan/DepthState.h>
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <render/MaterialCache.h>
@@ -102,6 +106,48 @@ TEST(DecalOrder, NeighboursAlikeShareADrawAndOneBetweenThemSplitsIt)
     queue.Sort();
     EXPECT_EQ(queue.SortedDecals().Runs.size(), 3u);
     EXPECT_TRUE(std::ranges::equal(queue.SortedDecals().Order, std::vector<std::uint32_t>{ 0, 1, 2 }));
+}
+
+TEST(DecalOrder, HoldsAcrossTheQueuesOfOneView)
+{
+    RenderQueue brushes;
+    RenderQueue props;
+    for (const std::int32_t order : { 0, 1, 5 })
+        brushes.Add(Decal(order, 3));
+    for (const std::int32_t order : { 1, 2, 9 })
+        props.Add(Decal(order, 7));
+    brushes.Sort();
+    props.Sort();
+    const SortedMeshLayer queues[] = { brushes.SortedDecals(), props.SortedDecals() };
+
+    std::vector<DecalStretch> stretches;
+    std::vector<std::uint32_t> taken;
+    OrderDecalsOfQueues(queues, stretches, taken);
+    EXPECT_EQ(stretches, (std::vector<DecalStretch>{ { .Queue = 0, .First = 0, .Count = 2 },
+                                                     { .Queue = 1, .First = 0, .Count = 2 },
+                                                     { .Queue = 0, .First = 2, .Count = 1 },
+                                                     { .Queue = 1, .First = 2, .Count = 1 } }));
+
+    OrderDecalsOfQueues({ queues, 1 }, stretches, taken);
+    EXPECT_EQ(stretches, (std::vector<DecalStretch>{ { .Queue = 0, .First = 0, .Count = 3 } }))
+        << "one queue alone draws in one go";
+}
+
+TEST(DecalOrder, ARunIsCutWhereAnotherQueuesDecalComesBetween)
+{
+    const RenderQueueRun run{ .First = 2, .Count = 4 };
+    struct Case
+    {
+        std::uint32_t First, Count, DrawnFirst, DrawnCount;
+    };
+    for (const Case& c : { Case{ 0, 3, 2, 1 }, Case{ 3, 2, 3, 2 }, Case{ 5, 9, 5, 1 }, Case{ 0, 9, 2, 4 } })
+    {
+        const RenderQueueRun drawn = PartOfRunWithin(run, c.First, c.Count);
+        EXPECT_EQ(drawn.First, c.DrawnFirst);
+        EXPECT_EQ(drawn.Count, c.DrawnCount);
+    }
+    EXPECT_EQ(PartOfRunWithin(run, 0, 2).Count, 0u);
+    EXPECT_EQ(PartOfRunWithin(run, 6, 2).Count, 0u);
 }
 
 TEST(DecalMaterials, ASectionThatWearsOneIsADecalOfItsMeshsOrder)
@@ -246,4 +292,17 @@ TEST(DecalFrameHealth, ADroppedDecalAloneIsLostWork)
     EXPECT_TRUE(health.LostWork());
     EXPECT_EQ(health.PassesSkipped, 0u);
     EXPECT_EQ(health.InstancesDropped, 0u);
+}
+
+TEST(DecalFrameHealth, ARunOfFramesThatLoseDecalsIsLoggedOnceAtEachEnd)
+{
+    LoggingProvider logging;
+    const CapturedLog& logged = logging.AddSink<CapturedLog>();
+    Logger& log = logging.GetLogger<UndrawnDecalLog>();
+    UndrawnDecalLog undrawn;
+    for (const std::uint32_t lost : { 0u, 3u, 4u, 2u, 0u, 0u })
+        undrawn.EndFrame(lost, log);
+    ASSERT_EQ(logged.Lines.size(), 2u);
+    EXPECT_EQ(logged.Lines[0].Message, "Decals left undrawn: 3 this frame; counting until none are");
+    EXPECT_EQ(logged.Lines[1].Message, "Decals are all drawn again after 3 frames that left out 9 in all");
 }

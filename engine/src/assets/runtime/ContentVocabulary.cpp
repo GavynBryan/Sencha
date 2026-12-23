@@ -23,6 +23,7 @@
 #include <inventory/ItemDefinitionData.h>
 #include <physics/CollisionProfileDeclarations.h>
 #include <physics/CollisionProfiles.h>
+#include <spatial/acoustic/AcousticMaterials.h>
 
 #include <algorithm>
 #include <format>
@@ -107,29 +108,40 @@ VerbBindingEnvironment BindingEnvironment(const RuntimeAssets& assets, const Wor
     return environment;
 }
 
+// What `entry` says, which counts as declared from here on. Null, and reported, when it did not load or the World lacks
+// a resource that is `Needed`.
+template <typename Declaration, typename... Needed>
+const Declaration* TakeDeclaration(RuntimeAssets& assets, const World& world, ContentDefinitionLeases::Entry& entry,
+                                   std::string_view subtype, std::vector<std::string>& errors)
+{
+    const Declaration* declaration = Compiled<Declaration>(assets, entry.Lease, subtype);
+    if (declaration == nullptr || !(world.HasResource<Needed>() && ...))
+    {
+        errors.push_back(NotLoaded(assets, entry.Path, subtype));
+        return nullptr;
+    }
+    entry.Version = assets.DataAssets.GetReloadVersion(HandleOf(entry.Lease));
+    return declaration;
+}
+
 void DeclareEffect(RuntimeAssets& assets, World& world, ContentDefinitionLeases::Entry& entry,
                    std::vector<std::string>& errors)
 {
-    const EffectDeclaration* declaration = Compiled<EffectDeclaration>(assets, entry.Lease, kEffectDefinitionType);
-    EffectRegistry* effects = world.TryGetResource<EffectRegistry>();
-    const AttributeRegistry* attributes = world.TryGetResource<AttributeRegistry>();
-    const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
-    if (declaration == nullptr || effects == nullptr || attributes == nullptr || tags == nullptr)
-    {
-        errors.push_back(NotLoaded(assets, entry.Path, kEffectDefinitionType));
+    const EffectDeclaration* declaration = TakeDeclaration<EffectDeclaration, EffectRegistry, AttributeRegistry, GameplayTagRegistry>(
+        assets, world, entry, kEffectDefinitionType, errors);
+    if (declaration == nullptr)
         return;
-    }
-    entry.Version = assets.DataAssets.GetReloadVersion(HandleOf(entry.Lease));
 
     std::vector<std::string> unresolved;
     EffectDefinition definition;
-    if (!ResolveEffectDeclaration(*declaration, *attributes, *tags, definition, unresolved))
+    if (!ResolveEffectDeclaration(*declaration, world.GetResource<AttributeRegistry>(),
+                                  world.GetResource<GameplayTagRegistry>(), definition, unresolved))
     {
         for (const std::string& message : unresolved)
             errors.push_back(std::format("{}: {}", entry.Path, message));
         return;
     }
-    const EffectId effect = effects->Define(entry.Path, std::move(definition));
+    const EffectId effect = world.GetResource<EffectRegistry>().Define(entry.Path, std::move(definition));
     if (!effect.IsValid())
         errors.push_back(std::format("{}: the effect registry refused it", entry.Path));
     else
@@ -149,14 +161,11 @@ std::string WireKeyCollision(const Registry& registry, std::string_view path)
 void DeclareAbility(RuntimeAssets& assets, World& world, ContentDefinitionLeases::Entry& entry,
                     std::vector<std::string>& errors)
 {
-    const AbilityDeclaration* declaration = Compiled<AbilityDeclaration>(assets, entry.Lease, kAbilityDefinitionType);
-    AbilityRegistry* abilities = world.TryGetResource<AbilityRegistry>();
-    if (declaration == nullptr || abilities == nullptr)
-    {
-        errors.push_back(NotLoaded(assets, entry.Path, kAbilityDefinitionType));
+    const AbilityDeclaration* declaration =
+        TakeDeclaration<AbilityDeclaration, AbilityRegistry>(assets, world, entry, kAbilityDefinitionType, errors);
+    if (declaration == nullptr)
         return;
-    }
-    entry.Version = assets.DataAssets.GetReloadVersion(HandleOf(entry.Lease));
+    AbilityRegistry& abilities = world.GetResource<AbilityRegistry>();
 
     std::vector<AbilityDiagnostic> diagnostics;
     AbilityDefinition definition;
@@ -167,39 +176,31 @@ void DeclareAbility(RuntimeAssets& assets, World& world, ContentDefinitionLeases
         if (diagnostic.Severity == AbilityDiagnosticSeverity::Error)
             errors.push_back(std::format("{}: {} {} {}: {}", entry.Path, diagnostic.Code, diagnostic.ElementKey,
                                          diagnostic.Path, diagnostic.Message));
-    const AbilityId ability = resolved ? abilities->Define(entry.Path, std::move(definition))
-                                       : abilities->Reserve(entry.Path);
+    const AbilityId ability = resolved ? abilities.Define(entry.Path, std::move(definition))
+                                       : abilities.Reserve(entry.Path);
     if (!ability.IsValid())
-        errors.push_back(WireKeyCollision(*abilities, entry.Path));
+        errors.push_back(WireKeyCollision(abilities, entry.Path));
 }
 
 void DeclareCuePresentation(RuntimeAssets& assets, World& world, ContentDefinitionLeases::Entry& entry,
                             std::vector<std::string>& errors)
 {
-    const CuePresentationDeclaration* declaration =
-        Compiled<CuePresentationDeclaration>(assets, entry.Lease, kCuePresentationType);
-    CuePresentationLibrary* library = world.TryGetResource<CuePresentationLibrary>();
-    if (declaration == nullptr || library == nullptr)
-    {
-        errors.push_back(NotLoaded(assets, entry.Path, kCuePresentationType));
+    const CuePresentationDeclaration* declaration = TakeDeclaration<CuePresentationDeclaration, CuePresentationLibrary>(
+        assets, world, entry, kCuePresentationType, errors);
+    if (declaration == nullptr)
         return;
-    }
-    entry.Version = assets.DataAssets.GetReloadVersion(HandleOf(entry.Lease));
-    library->Declare(entry.Path, *declaration, BindingEnvironment(assets, world), errors);
+    world.GetResource<CuePresentationLibrary>().Declare(entry.Path, *declaration, BindingEnvironment(assets, world), errors);
 }
 
 // A reload that no longer resolves keeps the definition that last did, and says why.
 void DeclareItem(RuntimeAssets& assets, World& world, ContentDefinitionLeases::Entry& entry,
                  std::vector<std::string>& errors)
 {
-    const ItemDeclaration* declaration = Compiled<ItemDeclaration>(assets, entry.Lease, kItemDefinitionType);
-    ItemRegistry* items = world.TryGetResource<ItemRegistry>();
-    if (declaration == nullptr || items == nullptr)
-    {
-        errors.push_back(NotLoaded(assets, entry.Path, kItemDefinitionType));
+    const ItemDeclaration* declaration =
+        TakeDeclaration<ItemDeclaration, ItemRegistry>(assets, world, entry, kItemDefinitionType, errors);
+    if (declaration == nullptr)
         return;
-    }
-    entry.Version = assets.DataAssets.GetReloadVersion(HandleOf(entry.Lease));
+    ItemRegistry& items = world.GetResource<ItemRegistry>();
     std::vector<std::string> unresolved;
     ItemDefinition definition;
     bool resolved = ResolveItemDeclaration(*declaration, world, definition, unresolved);
@@ -210,32 +211,41 @@ void DeclareItem(RuntimeAssets& assets, World& world, ContentDefinitionLeases::E
     }
     for (const std::string& message : unresolved)
         errors.push_back(std::format("{}: {}", entry.Path, message));
-    const ItemId item = resolved ? items->Define(entry.Path, std::move(definition)) : items->Reserve(entry.Path);
+    const ItemId item = resolved ? items.Define(entry.Path, std::move(definition)) : items.Reserve(entry.Path);
     if (!item.IsValid())
-        errors.push_back(WireKeyCollision(*items, entry.Path));
+        errors.push_back(WireKeyCollision(items, entry.Path));
 }
 
 void DeclareEquipmentLayout(RuntimeAssets& assets, World& world, ContentDefinitionLeases::Entry& entry,
                             std::vector<std::string>& errors)
 {
-    const EquipmentLayoutDeclaration* declaration =
-        Compiled<EquipmentLayoutDeclaration>(assets, entry.Lease, kEquipmentLayoutType);
-    EquipmentLayoutRegistry* layouts = world.TryGetResource<EquipmentLayoutRegistry>();
-    if (declaration == nullptr || layouts == nullptr)
-    {
-        errors.push_back(NotLoaded(assets, entry.Path, kEquipmentLayoutType));
+    const EquipmentLayoutDeclaration* declaration = TakeDeclaration<EquipmentLayoutDeclaration, EquipmentLayoutRegistry>(
+        assets, world, entry, kEquipmentLayoutType, errors);
+    if (declaration == nullptr)
         return;
-    }
-    entry.Version = assets.DataAssets.GetReloadVersion(HandleOf(entry.Lease));
+    EquipmentLayoutRegistry& layouts = world.GetResource<EquipmentLayoutRegistry>();
     std::vector<std::string> unresolved;
     EquipmentLayout layout;
     const bool resolved = ResolveEquipmentLayoutDeclaration(*declaration, world, layout, unresolved);
     for (const std::string& message : unresolved)
         errors.push_back(std::format("{}: {}", entry.Path, message));
     const EquipmentLayoutId id = resolved ? RedefineEquipmentLayout(world, entry.Path, std::move(layout))
-                                          : layouts->Reserve(entry.Path);
+                                          : layouts.Reserve(entry.Path);
     if (!id.IsValid())
-        errors.push_back(WireKeyCollision(*layouts, entry.Path));
+        errors.push_back(WireKeyCollision(layouts, entry.Path));
+}
+
+// Any World may have sound in it, so one is given the resource when content has something to put in it.
+void DeclareAcousticMaterials(RuntimeAssets& assets, World& world, ContentDefinitionLeases::Entry& entry,
+                              std::vector<std::string>& errors)
+{
+    const AcousticMaterialsDeclaration* declaration = TakeDeclaration<AcousticMaterialsDeclaration, GameplayTagRegistry>(
+        assets, world, entry, kAcousticMaterialsType, errors);
+    if (declaration == nullptr)
+        return;
+    AcousticMaterials* held = world.TryGetResource<AcousticMaterials>();
+    AcousticMaterials& materials = held != nullptr ? *held : world.AddResource<AcousticMaterials>();
+    materials.Declare(entry.Path, *declaration, world.GetResource<GameplayTagRegistry>(), errors);
 }
 
 using DeclareFn = void (*)(RuntimeAssets&, World&, ContentDefinitionLeases::Entry&, std::vector<std::string>&);
@@ -261,6 +271,7 @@ constexpr DefinitionKind kDefinitionKinds[] = {
     { kCuePresentationType, &DeclareCuePresentation, &Holds<CuePresentationLibrary>, "ability kit" },
     { kItemDefinitionType, &DeclareItem, &Holds<ItemRegistry>, "inventory" },
     { kEquipmentLayoutType, &DeclareEquipmentLayout, &Holds<EquipmentLayoutRegistry>, "equipment" },
+    { kAcousticMaterialsType, &DeclareAcousticMaterials, &Holds<GameplayTagRegistry>, "gameplay tags" },
 };
 
 void DeclareAll(RuntimeAssets& assets, World& world, ContentVocabularyReload reload, std::span<const std::string> paths,

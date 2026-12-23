@@ -49,6 +49,29 @@ The four steps of [moving-water.md](../../moving-water.md), measured the same wa
 - **Lighting a splash costs nothing that can be measured**, as it is done at the corners.
 - **The surface's shader still runs on 16 pixels at a time.**
 
+## Lights worked out at the corners
+
+The same view on 2026-12-23, with only the lights changed. The level's four stand for 4 lamps, all with `cast_shadows` on
+or all with it off. For 12 they are placed twice more, each time moved 2.5 m along X and -1.5 m along Z, at a third
+of the intensity. The level itself now has one of its four with a shadow, which no row here does.
+
+| Lights | Before | After |
+|---|---|---|
+| 4 without shadows | 1.90 ms | 1.49 ms |
+| 12 without shadows | 3.57 ms | 2.21 ms |
+| 4 with shadows | 2.32 ms | 2.45 ms |
+
+- **The diffuse light of a lamp without a shadow costs nothing that can be measured**: with the glints taken out, 12
+  lamps take 1.12 ms, and no lamps 1.13. What is left, 0.09 ms a lamp, is its glint, and mostly deciding where it shows.
+- **A lamp with a shadow costs 0.03 ms more than it did**, for being told apart from the others. A view has a few of
+  those and may have dozens of the rest.
+- **The surface's shader still runs on 16 pixels at a time.**
+- **At the most cells a surface may have**, 65536, 12 lamps took 19% less than before. That was timed without the
+  cheap test for a glint, so what is there now should take less again.
+
+Times are scaled to the full clock: the surface's over the opaque pass's in the same frame, times the opaque pass's at
+the full clock. Builds on the machine lowered the clock in some runs. Two runs agree within 0.02 ms.
+
 ## Again
 
 The surface is `levels/golden_fluid` in the render host, immediate present, `render.profile.mode capture`, with
