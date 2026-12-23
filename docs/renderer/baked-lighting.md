@@ -170,8 +170,8 @@ Points worth knowing:
   usually fitted to a room, so walls, floors and ceilings lie exactly on its edge, and
   rounding in a pixel's position would otherwise put neighbouring pixels on either side
   of it and speckle the surface. That error is about 1 mm at 4 km from the origin and
-  5 mm at 16 km, and passes the margin somewhere beyond 30 km. Inside the margin the sampler clamps, so a surface there takes
-  the edge probes' light.
+  5 mm at 16 km, and passes the margin somewhere beyond 30 km. Inside the margin the
+  sampler clamps, so a surface there takes the edge probes' light.
 - Past the margin coverage stops at once, with no fade: a floor that runs out of a volume
   changes to hemispheric ambient along a straight line. End a volume at a wall.
 - Volume selection is per fragment, so the sampler index is not dynamically

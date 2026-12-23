@@ -21,7 +21,7 @@ namespace
             && uvw.Z >= header.UvwMinVolume.Z && uvw.Z <= header.UvwMaxStableIndex.Z;
     }
 
-    // Mirrors the rasterizer: a pixel's position is a weighted sum of its triangle's corners.
+    // Mirrors the rasterizer: a pixel's position is a weighted sum of its triangle's corners, each term rounded.
     Vec3d InterpolatedPosition(const Vec3d& a, const Vec3d& b, const Vec3d& c, float u, float v)
     {
         return a * u + b * v + c * (1.0f - u - v);
@@ -50,8 +50,6 @@ TEST(ProbeVolumeHeader, MapsLatticeCornersToTexelCenters)
 
     const GpuProbeVolume header = MakeGpuProbeVolume(grid, 7, 2, 3);
 
-    // First lattice point lands on the first texel center; the last point lands
-    // on the last texel center.
     const Vec3d atOrigin = HeaderUvw(header, grid.Origin);
     EXPECT_NEAR(atOrigin.X, 0.5f / 5.0f, 1e-6f);
     EXPECT_NEAR(atOrigin.Y, 0.5f / 3.0f, 1e-6f);
@@ -80,7 +78,7 @@ protected:
 
 INSTANTIATE_TEST_SUITE_P(CellSizes, ProbeVolumeEdge, ::testing::Values(0.25f, 1.0f, 4.0f));
 
-TEST_P(ProbeVolumeEdge, CoversEveryPixelOfASurfaceLyingOnIt)
+TEST_P(ProbeVolumeEdge, CoversEveryPixelOfASurfaceLyingOnItFarFromTheOrigin)
 {
     for (const float distance : { 0.0f, 100.0f, 1000.0f, 4000.0f, 16000.0f })
     {
@@ -106,7 +104,7 @@ TEST_P(ProbeVolumeEdge, CoversEveryPixelOfASurfaceLyingOnIt)
     }
 }
 
-TEST_P(ProbeVolumeEdge, DoesNotReachThroughAThinWall)
+TEST_P(ProbeVolumeEdge, EndsInsideAThinWallOnItsEdge)
 {
     GridTransform3d grid;
     grid.CellSize = CellSize;

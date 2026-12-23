@@ -125,8 +125,8 @@ struct GpuProbeVolume
 
 static_assert(sizeof(GpuProbeVolume) == 64);
 
-// Metres a volume covers past its lattice, so that rounding in a pixel's position
-// cannot take a surface lying on the edge out of it.
+// Metres a volume covers past its lattice: more than a pixel's position is rounded by, so a
+// surface lying on the edge is inside. docs/renderer/baked-lighting.md says how far out that holds.
 inline constexpr float kProbeVolumeEdgeMargin = 0.01f;
 
 inline GpuProbeVolume MakeGpuProbeVolume(const GridTransform3d& grid,
