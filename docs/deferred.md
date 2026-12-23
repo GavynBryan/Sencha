@@ -2118,6 +2118,17 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a camera put on a turret, vehicle seat or carried prop that can cross a tilted link.
 - **Consumer:** Loss Function's vehicles.
 
+## What a peer newly sees of an entity it already knows
+
+- **What:** an entity that becomes anchored to a peer after that peer has been introduced to it does not send it
+  the owner-only values it can now see, unlike an ownership move. And an authored entity destroyed for a peer by
+  relevance does not come back until its zone is imported again. The first was found by reading, not reproduced.
+- **Where:** `ReplicationIntroduces` and its callers (`engine/src/net/ReplicationChangeStore.cpp`,
+  `engine/src/net/ReplicationSnapshot.cpp`).
+- **Trigger:** an anchor given to a peer mid-session that owns values of its own, or relevance used on authored
+  entities in a level that stays loaded.
+- **Consumer:** networked play in Loss Function.
+
 ## A replicated character with a parent on the client
 
 - **What:** `Parent` is not sent, and `CharacterMoverPool::Reconcile` detaches a parented character only
