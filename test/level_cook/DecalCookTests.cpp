@@ -8,12 +8,15 @@
 #include "document/DocumentCook.h"
 #include "document/EditorScene.h"
 #include "document/EntityNameComponent.h"
+#include "document/WorldCook.h"
+#include "document/WorldDocument.h"
 
 #include "../support/FarPlaces.h"
 #include "../support/ReadBytes.h"
 
 #include <assets/static_mesh/MeshLoader.h>
 #include <core/assets/AssetPath.h>
+#include <core/json/JsonParser.h>
 #include <math/Quat.h>
 #include <physics/components/RigidBody.h>
 #include <render/EngineMaterialShaders.h>
@@ -247,6 +250,54 @@ TEST_F(DecalCookTest, AnotherCookOfTheSameLevelWritesTheSameBytes)
     const auto first = CookedFiles();
     EXPECT_FALSE(Cook({ .ForceRebuild = true }).Result.CacheHit);
     EXPECT_EQ(CookedFiles(), first);
+}
+
+TEST_F(DecalCookTest, EachZoneOfAWorldHoldsItsOwnDecal)
+{
+    const AssetRef poster = Poster(1);
+    const MaterialHandle materials[] = { Material(kSticker), Material(poster) };
+    Material(kPlain);
+    WorldDocument world(Logging);
+    world.SetContentRoots({ Root });
+    world.SetAssetEnvironment(Assets);
+    world.NewWorld("two");
+    const ZoneId second = world.AddZone(world.Manifest().Graphs[0].Id, "Second");
+    ASSERT_TRUE(world.SetZoneBounds(second, Aabb3d::FromMinMax(Vec3d(24, 0, -5), Vec3d(40, 4, 5))));
+    // A wall 2 m a side with one decal in the middle of its face, `along` metres down X.
+    const auto furnish = [&](float along, MaterialHandle material) {
+        EditorDocument& zone = world.FocusDocument();
+        zone.SetDefaultMaterial(kPlain);
+        EditorScene& scene = zone.GetScene();
+        scene.CreateBrushFromMesh(Transform3f::Translation({ along, 0, -1 }), BrushOps::MakeBox({ 1, 1, 1 }));
+        const EntityId decal = scene.CreateEntity(Transform3f::Translation({ along, 0, 0 }), "Decal");
+        scene.GetRegistry().Components.AddComponent(decal, Decal{ .Material = material });
+        scene.RefreshDerivedTransforms();
+    };
+    furnish(0.0f, materials[0]);
+    ASSERT_TRUE(world.SetFocusZone(second));
+    furnish(32.0f, materials[1]);
+    ASSERT_TRUE(world.SaveWorldAs((Root / "two.sworld").string()));
+
+    const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, &Assets);
+    ASSERT_TRUE(cooked.Success) << cooked.Error;
+    const std::vector<std::byte> bytes = ReadBytes(cooked.CookedManifestPath);
+    const auto json = JsonParse({ reinterpret_cast<const char*>(bytes.data()), bytes.size() });
+    ASSERT_TRUE(json.has_value());
+    std::string error;
+    const auto manifest = ReadWorldPartitionManifest(*json, &error);
+    ASSERT_TRUE(manifest.has_value());
+    ASSERT_EQ(manifest->Zones.size(), 2u);
+
+    const std::string own[] = { kSticker.Path, poster.Path };
+    for (std::size_t zone = 0; zone < 2; ++zone)
+    {
+        DocumentCookResult zoneCook;
+        zoneCook.Success = true;
+        zoneCook.CookedScenePath = Root / manifest->Zones[zone].CookedSceneRef;
+        const CookedLevel level = ReadLevel(std::move(zoneCook));
+        ASSERT_EQ(level.Decals.size(), 1u) << "zone " << zone;
+        EXPECT_EQ(level.Decals[0].Materials(), std::vector<std::string>{ own[zone] });
+    }
 }
 
 TEST_F(DecalCookTest, ThoseOfOneOrderShareAMeshInDocumentOrder)
