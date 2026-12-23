@@ -75,13 +75,14 @@ struct RecordingLease
 struct RecordingVerb
 {
     std::vector<double> Values;
+    bool Refuse = false;
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         double value = 0.0;
         if (invocation.Arguments != nullptr)
             (void)invocation.Arguments->TryGetFloat(0, value);
         Values.push_back(value);
-        return VerbAdmission::Accepted;
+        return Refuse ? VerbAdmission::Refused : VerbAdmission::Accepted;
     }
 };
 
@@ -750,6 +751,49 @@ TEST_F(AbilityRuntime, CommitAggregatesCostsOnOneAttributeAndAFailedCommitApplie
     EXPECT_FALSE(HasTag(actor, "Cooldown.Charge")) << "nor the cooldown";
     EXPECT_TRUE(Marks.Values.empty()) << "and nothing after the commit runs";
     EXPECT_EQ(Traced(AbilityTraceEvent::Ended).front().EndReason, AbilityEndReason::CommitFailed);
+}
+
+TEST_F(AbilityRuntime, AnInvokeThatEndsOnRefusalStopsBeforeTheCommitPays)
+{
+    const AbilityId shot = Define("asset://abilities/shot.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "costs": [ { "key": "g_shot", "effects": [ { "data": "asset://effects/ammo_1.sdata" } ] } ],
+        "cooldown": { "effect": { "data": "asset://effects/charge_cooldown.sdata" }, "start": "on_commit", "group": "g_shot" },
+        "phases": [ { "key": "p_fire",
+            "enter": [ { "key": "o_launch", "op": "invoke", "verb": "test.mark", "on_fail": "end",
+                         "arguments": { "value": { "const": 1 } } },
+                       { "key": "o_pay", "op": "commit", "groups": ["g_shot"] },
+                       { "key": "o_cue", "op": "invoke", "verb": "test.mark", "arguments": { "value": { "const": 2 } } } ],
+            "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    const EntityId actor = Actor();
+    Grant(actor, shot);
+    Marks.Refuse = true;
+
+    Step({ Press(kFire) });
+
+    EXPECT_FLOAT_EQ(Base(actor, Ammo), 3.0f) << "the refused launch pays nothing";
+    EXPECT_FALSE(HasTag(actor, "Cooldown.Charge")) << "nor starts the cooldown";
+    EXPECT_EQ(Marks.Values, std::vector<double>{ 1.0 }) << "nothing after the refusal runs";
+    EXPECT_EQ(Traced(AbilityTraceEvent::Ended).front().EndReason, AbilityEndReason::InvokeRefused);
+}
+
+TEST_F(AbilityRuntime, ARefusedInvokeGoesOnUnlessItSaysEnd)
+{
+    const AbilityId shot = Define("asset://abilities/shot.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "costs": [ { "key": "g_shot", "effects": [ { "data": "asset://effects/ammo_1.sdata" } ] } ],
+        "phases": [ { "key": "p_fire",
+            "enter": [ { "key": "o_launch", "op": "invoke", "verb": "test.mark", "arguments": { "value": { "const": 1 } } },
+                       { "key": "o_pay", "op": "commit", "groups": ["g_shot"] } ],
+            "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    const EntityId actor = Actor();
+    Grant(actor, shot);
+    Marks.Refuse = true;
+
+    Step({ Press(kFire) });
+
+    EXPECT_FLOAT_EQ(Base(actor, Ammo), 2.0f) << "the commit after it still pays";
+    EXPECT_EQ(Traced(AbilityTraceEvent::Ended).front().EndReason, AbilityEndReason::Completed);
 }
 
 TEST_F(AbilityRuntime, OnceGroupPaysOnceAndPerPulseGroupPaysEachPulse)

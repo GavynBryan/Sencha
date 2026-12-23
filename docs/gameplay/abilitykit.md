@@ -516,7 +516,24 @@ N+D.
 **Ops** run against the dispatchers the host gives the kit (`AbilityHost`): an
 `invoke` or a hold through `VerbDispatcher` with the actor as producer and the
 activation's instigator; a hold's owner is the actor and a key of the record and
-the op, so a provider ends exactly it. A `query` writes its local, or empties it
+the op, so a provider ends exactly it. A refused `invoke` goes on to the next op
+unless it says `on_fail: end`; then the activation ends `InvokeRefused`, as a
+refused hold ends it `LeaseRefused`. A client that skips an invoke it does not
+predict never ends the activation for it.
+
+Put an `on_fail: end` invoke **before** the commit that pays for it. A rifle's
+shot, for example, is `projectile.launch` with `on_fail: end`, then the commit,
+then its noise and cues: a launch the projectile pool refuses then pays nothing
+and starts no cooldown, and nothing after it plays. The other order pays and then
+ends with nothing to show for it, so the ability data warns `refused_after_commit`
+when an `on_fail: end` invoke follows a commit in the same op list. This order
+is safe only when the commit cannot fail once the invoke has gone through, that
+is, when admission already checked everything the commit pays (the rifle pays
+only a cooldown). A cost admission does not check, such as ammunition, can still
+refuse after the shot has left, and then the shot was free; such an ability
+keeps the commit first and leaves its invoke to go on when refused.
+
+A `query` writes its local, or empties it
 when the query has no answer. Guards are evaluated at the op; a stale entity skips
 the op closed. Phases measure time on the actor's clock unless they say
 `simulation`.

@@ -151,6 +151,13 @@ enum class AbilityOpKind : std::uint8_t
     Cue,
 };
 
+// What a refused commit or invoke does to its activation.
+enum class AbilityOnFail : std::uint8_t
+{
+    End,
+    Continue,
+};
+
 struct AbilityOpDecl
 {
     std::string Key;
@@ -168,7 +175,8 @@ struct AbilityOpDecl
     std::string Local;
     AbilityValueDecl From;
     std::vector<std::string> Groups;
-    bool ContinueOnFail = false;
+    // Commit, Invoke: unset, a refused commit ends the activation and a refused invoke goes on.
+    std::optional<AbilityOnFail> OnFail;
     std::string Cue;
     std::optional<AbilityValueDecl> At;
 };

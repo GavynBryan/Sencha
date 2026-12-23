@@ -27,6 +27,7 @@ std::string_view AbilityEndReasonName(AbilityEndReason reason)
     case AbilityEndReason::ExplicitCancel: return "cancelled";
     case AbilityEndReason::StepBudget: return "step budget";
     case AbilityEndReason::CapacityExceeded: return "capacity exceeded";
+    case AbilityEndReason::InvokeRefused: return "invoke refused";
     }
     return "unknown";
 }

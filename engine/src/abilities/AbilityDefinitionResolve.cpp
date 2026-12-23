@@ -564,6 +564,8 @@ namespace
             if (const auto found = LocalIndex.find(declared.Local); found != LocalIndex.end())
                 op.Local = found->second;
 
+            op.EndsOnFail = declared.OnFail ? *declared.OnFail == AbilityOnFail::End
+                                            : declared.Kind == AbilityOpKind::Commit;
             switch (declared.Kind)
             {
             case AbilityOpKind::Invoke:
@@ -594,7 +596,6 @@ namespace
                 for (const std::string& group : declared.Groups)
                     if (const auto found = GroupIndex.find(group); found != GroupIndex.end())
                         op.Groups |= static_cast<std::uint8_t>(1u << found->second);
-                op.ContinueOnFail = declared.ContinueOnFail;
                 break;
             case AbilityOpKind::Cue:
                 op.Cue = Tag(declared.Cue, declared.Key, declared.Path);

@@ -85,7 +85,8 @@ struct AbilityOp
     AbilityValue From;
     // Commit: a bit per cost group.
     std::uint8_t Groups = 0;
-    bool ContinueOnFail = false;
+    // Commit, Invoke: a refusal ends the activation.
+    bool EndsOnFail = false;
     GameplayTagId Cue;
     std::optional<AbilityValue> At;
     // A cue run by a phase's pulse, which the pulse count carries, rather than a

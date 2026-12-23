@@ -218,6 +218,28 @@ TEST(AbilityDefinitionData, WarningsDoNotRefuse)
     ASSERT_NE(twice.Find("commit_twice"), nullptr);
 }
 
+TEST(AbilityDefinitionData, AnInvokeThatEndsAfterACommitIsWarned)
+{
+    const char* const kOrder = R"({
+        "costs": [ { "key": "g_shot", "effects": [ { "data": "asset://effects/ammo_1.sdata" } ] } ],
+        "phases": [ { "key": "p_a", "enter": [ %FIRST%, %SECOND% ],
+            "then": [ { "key": "t_1", "to": "end" } ] } ] })";
+    const std::string commit = R"({ "key": "o_pay", "op": "commit", "groups": ["g_shot"] })";
+    const std::string launch = R"({ "key": "o_launch", "op": "invoke", "verb": "test.mark", "on_fail": "end" })";
+    const auto ordered = [&](const std::string& first, const std::string& second) {
+        std::string json = kOrder;
+        json.replace(json.find("%FIRST%"), 7, first);
+        json.replace(json.find("%SECOND%"), 8, second);
+        return Compile(json);
+    };
+
+    const Compiled late = ordered(commit, launch);
+    EXPECT_TRUE(late.Ok) << late.Describe();
+    ASSERT_NE(late.Find("refused_after_commit"), nullptr);
+    EXPECT_EQ(late.Find("refused_after_commit")->ElementKey, "o_launch");
+    EXPECT_EQ(ordered(launch, commit).Find("refused_after_commit"), nullptr);
+}
+
 TEST(AbilityDefinitionData, AGuardInsideATopLevelAllCounts)
 {
     const Compiled guarded = Compile(R"({

@@ -540,10 +540,11 @@ namespace
             switch (out.Kind)
             {
             case AbilityOpKind::Invoke:
-                CheckFields(value, { "key", "op", "when", "verb", "arguments", "targets" }, out.Key, path);
+                CheckFields(value, { "key", "op", "when", "verb", "arguments", "targets", "on_fail" }, out.Key, path);
                 out.Operation = Text(value, "verb", out.Key, path, true);
                 out.Arguments = Arguments(value, out.Key, path);
                 out.Targets = Text(value, "targets", out.Key, path, false);
+                out.OnFail = OnFail(value, out.Key, path);
                 break;
             case AbilityOpKind::Query:
                 CheckFields(value, { "key", "op", "when", "query", "arguments", "into" }, out.Key, path);
@@ -565,10 +566,7 @@ namespace
                 out.Groups = Names(value, "groups", out.Key, path);
                 if (out.Groups.empty())
                     Error("schema", out.Key, path, "a commit names the cost groups it pays");
-                const std::string onFail = Text(value, "on_fail", out.Key, path, false);
-                if (!onFail.empty() && onFail != "end" && onFail != "continue")
-                    Error("schema", out.Key, path + ".on_fail", "'end' or 'continue'");
-                out.ContinueOnFail = onFail == "continue";
+                out.OnFail = OnFail(value, out.Key, path);
                 break;
             }
             case AbilityOpKind::Cue:
@@ -585,6 +583,18 @@ namespace
                 break;
             }
             return true;
+        }
+
+        std::optional<AbilityOnFail> OnFail(const JsonValue& value, std::string_view key, const std::string& path)
+        {
+            const std::string onFail = Text(value, "on_fail", key, path, false);
+            if (onFail == "end")
+                return AbilityOnFail::End;
+            if (onFail == "continue")
+                return AbilityOnFail::Continue;
+            if (!onFail.empty())
+                Error("schema", key, path + ".on_fail", "'end' or 'continue'");
+            return std::nullopt;
         }
 
         std::vector<AbilityOpDecl> Ops(const JsonValue& object, std::string_view field, const std::string& path)
@@ -1275,6 +1285,22 @@ namespace
             }
         }
 
+        // A commit pays before the ops after it run; an invoke there that ends the activation
+        // when refused leaves the cost paid for nothing. It belongs before the commit.
+        void CheckPaidBeforeRefusal(const std::vector<AbilityOpDecl>& ops)
+        {
+            bool paid = false;
+            for (const AbilityOpDecl& op : ops)
+            {
+                if (op.Kind == AbilityOpKind::Commit)
+                    paid = true;
+                else if (paid && op.Kind == AbilityOpKind::Invoke && op.OnFail == AbilityOnFail::End)
+                    Report.Warn("refused_after_commit", op.Key, op.Path,
+                                "a refusal here ends the activation after a commit has paid; put this invoke "
+                                "before the commit");
+            }
+        }
+
         void Phases()
         {
             if (Declared.Phases.size() > kAbilityPhaseCapacity)
@@ -1287,9 +1313,13 @@ namespace
                 Phase = &phase;
                 for (const AbilityOpDecl& op : phase.Enter)
                     CheckOp(op, "enter", false);
+                CheckPaidBeforeRefusal(phase.Enter);
                 if (phase.While)
+                {
                     for (const AbilityOpDecl& op : phase.While->Ops)
                         CheckOp(op, "while", true);
+                    CheckPaidBeforeRefusal(phase.While->Ops);
+                }
                 if (phase.Hold.size() > kAbilityRecordLeaseCapacity)
                     Report.Error("capacity", phase.Key, phase.Path + ".hold",
                                  std::format("a phase holds at most {} leases", kAbilityRecordLeaseCapacity));
@@ -1297,6 +1327,7 @@ namespace
                     CheckOp(op, "hold", false);
                 for (const AbilityOpDecl& op : phase.Exit)
                     CheckOp(op, "exit", false);
+                CheckPaidBeforeRefusal(phase.Exit);
                 for (const AbilityConditionDecl& condition : phase.Continue)
                     CheckCondition(condition, nullptr);
                 if (phase.Then.empty())

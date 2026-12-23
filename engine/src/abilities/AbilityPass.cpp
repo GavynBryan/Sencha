@@ -503,7 +503,14 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
         traced.Answer = Host.Verbs != nullptr ? AnswerOf(Host.Verbs->Invoke(op.Binding, Inputs, source))
                                               : VerbAdmission::Unavailable;
         Trace(traced);
-        return Live(actor, slot);
+        if (!Live(actor, slot))
+            return false;
+        if (op.EndsOnFail && !traced.Answer.Accepted())
+        {
+            End(actor, slot, AbilityEndReason::InvokeRefused, index);
+            return false;
+        }
+        return true;
     case AbilityOpKind::Lease:
     {
         fill(op.Inputs);
@@ -540,7 +547,7 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
         Write(actor, slot, definition, op.Local, Answer, true);
         return true;
     case AbilityOpKind::Commit:
-        if (Commit(actor, slot, definition, op.Groups).Paid || op.ContinueOnFail)
+        if (Commit(actor, slot, definition, op.Groups).Paid || !op.EndsOnFail)
             return Live(actor, slot);
         End(actor, slot, AbilityEndReason::CommitFailed, index);
         return false;
