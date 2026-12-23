@@ -1405,10 +1405,12 @@ TEST(SavedGames, AFileWithAThumbnailRestores)
 
 namespace
 {
-    // A script then sees a body at most one tick after it appears, whatever the machine's load.
-    void StepOncePerFrame(EngineConfig& config)
+    // However slow the machine, a script then sees a body one tick after it appears at the latest, and in a tick this
+    // short the bumper has not moved it 5 cm.
+    void SeeBodiesWhereTheyAppear(EngineConfig& config)
     {
         config.Runtime.MaxFixedTicksPerFrame = 1;
+        config.Runtime.FixedTickRate = 240.0;
     }
 
     struct ArrivedBody
@@ -1434,7 +1436,7 @@ namespace
                 arrived.Moving = world.TryGet<KinematicState>(body)->Velocity;
                 stage = 2;
             }
-        }, 60.0, StepOncePerFrame);
+        }, 60.0, SeeBodiesWhereTheyAppear);
         EXPECT_EQ(stage, 2);
         return arrived;
     }
@@ -1502,7 +1504,7 @@ namespace
         RunFps(std::string(level), 60, root, [&](Engine&, World& world, int) {
             if (!spawned.has_value() && HasBody(world))
                 spawned = world.TryGet<LocalTransform>(LocalControlSubjectOf(world))->Value.Position;
-        }, 60.0, StepOncePerFrame);
+        }, 60.0, SeeBodiesWhereTheyAppear);
         EXPECT_TRUE(spawned.has_value());
         return spawned.value_or(Vec3d::Zero());
     }
@@ -2494,6 +2496,12 @@ namespace
     void StreamBriskly(EngineConfig& config)
     {
         config.Runtime.StreamingLingerSeconds = 0.0;
+    }
+
+    // A zone nobody is near is loaded without physics until its linger runs out.
+    void SleepBeforeUnloading(EngineConfig& config)
+    {
+        config.Runtime.StreamingLingerSeconds = 0.2;
     }
 
     bool Resident(const Engine& engine, ZoneId zone)
@@ -3758,7 +3766,7 @@ TEST(SavedGames, ThreeCratesOnThreeCountingPlatesReadThreeAfterTheirStreamedZone
                 stage = 5;
             }
         },
-        60.0, StreamBriskly);
+        60.0, SleepBeforeUnloading);
     ASSERT_EQ(stage, 5) << "the plates did not count their crates, or the zone did not stream out and back";
     EXPECT_EQ(first, 3);
     EXPECT_EQ(back, 3) << "the plates counted the crates already on them again when their zone came back";

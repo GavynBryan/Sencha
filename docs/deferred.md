@@ -748,8 +748,8 @@ do the work and delete the entry.
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
 - **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`,
-  `DecisionAgentSystem`, `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
-- **Impact:** the same few lines in six places.
+  `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
+- **Impact:** the same few lines in five places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents
@@ -3588,19 +3588,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   its docks.
 - **Consumer:** zone streaming in worlds with wide open borders.
 
-## A door part way along a passage
-
-- **What:** the bake parts air where rooms meet, so a doorway through more than about
-  a metre of wall, or a corridor, has openings only at its ends. A `SoundBlocker` that
-  shuts it anywhere else stands in no opening and muffles nothing.
-- **Where:** the nodes and openings of `engine/src/assets/cook/AcousticBake.cpp`, which
-  is given the level's geometry and no entities.
-- **Fix:** have the cook part the air at each authored `SoundBlocker` that shuts a
-  passage where it is placed, and make its cooked result part of the cook's key.
-- **Trigger:** the first change after stage 15 of `docs/plans/audio.md` merges, before
-  stage 16, which measures rooms by the same nodes.
-- **Consumer:** bunkers and corridors with doors.
-
 ## Walking again for a door far away
 
 - **What:** `AcousticZones::BlockingVersion` is one number for the whole world, so a door
@@ -3637,3 +3624,20 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
   world names its scenes.
 - **Consumer:** designers of worlds split into zones.
+
+## Crossings no sensor sees
+
+- **What:** a response that counts up on Enter and down on Exit ends one high in three
+  cases. An occupant leaves on the last tick before the sensor's zone sleeps or unloads. It
+  leaves while that zone sleeps. Or its own zone unloads and returns while the sensor's
+  stays, and it enters again.
+- **Where:** `SensorOverlaps::SuspendIf` and `SensorOverlapSystem` drop the first two
+  without an Exit, as a load does for a body that arrives away from its plate. The third
+  pair dies with its occupant's entity; `RecordOccupancy`
+  (`engine/src/zone/ZoneStateMemory.cpp`) drops a seed awaiting an occupant that is not there.
+- **Undecided:** whether something that was seen inside and is found gone publishes Exit,
+  also after a load, and how long a sensor waits for an occupant whose zone is unloaded.
+  Both change what a level hears, so the owner decides.
+- **Trigger:** a level whose sensor counts occupants that walk by themselves or come from
+  another zone.
+- **Consumer:** counting plates and doors that a body holds open.

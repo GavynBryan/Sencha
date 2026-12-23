@@ -134,6 +134,8 @@ private:
     [[nodiscard]] bool KnowsEveryOpening() const;
     [[nodiscard]] bool IsStale(const AcousticZones& zones, const Vec3d& position);
     void FindPlaceBeside(const Vec3d& position, std::vector<AcousticPlace>& places) const;
+    [[nodiscard]] AcousticPlace PlaceOf(ZoneId zone, std::uint32_t node) const;
+    [[nodiscard]] AcousticPlace OnItsSideOfBlockers(const Vec3d& position, AcousticPlace place) const;
     void NumberPlaces();
     void WalkOut();
     void SetOut(AcousticPlace root);

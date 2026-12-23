@@ -312,6 +312,8 @@ namespace
         AddVec3(fingerprint, "zone_max", input.Zone.Max);
         for (const std::string& surface : solid.Surfaces)
             fingerprint.AddString("surface", surface);
+        if (!input.Partings.empty())
+            fingerprint.AddU64("partings", HashBytes64(std::as_bytes(std::span(input.Partings))));
         return fingerprint.Value();
     }
 

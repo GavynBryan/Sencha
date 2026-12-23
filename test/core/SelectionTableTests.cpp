@@ -13,6 +13,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <map>
 #include <optional>
 #include <set>
@@ -216,7 +217,8 @@ TEST(SelectionTable, ARequirementDisqualifiesAndTheTraceSaysWhich)
     EXPECT_FALSE(trace.Options[0].Qualified);
     EXPECT_EQ(trace.Options[0].RejectedBy, 0u);
     EXPECT_FLOAT_EQ(trace.Values[trace.Options[0].FirstValue].Value, 3.0f);
-    EXPECT_EQ(DescribeSelectionTrace(trace), "  option 0: disqualified by consideration 0\n  option 1: score 1.000\n");
+    EXPECT_EQ(DescribeSelectionTrace(trace, *table),
+              "  needs_five: disqualified by test.value = 3.000\n  fallback: score 1.000\n");
 
     harness.Answers.Of[harness.Threat] = 7.0;
     EXPECT_EQ(harness.Choose(*table, {}).Option, 0u);
@@ -335,4 +337,12 @@ TEST(SelectionTable, TooSmallAContextIsMissingNotAChoice)
     ASSERT_TRUE(table);
     EXPECT_EQ(harness.Choose(*table, {}).Status, SelectionStatus::ContextMissing);
     EXPECT_EQ(harness.Choose(*table, { 1.0f }, 7u).Status, SelectionStatus::ContextMissing);
+}
+
+TEST(SelectionTable, ItsFormTitlesEachOptionByItsName)
+{
+    const DataSchema schema = MakeSelectionTableSchema();
+    const auto options = std::ranges::find(schema.Root.Children, "options", &DataFieldSchema::Key);
+    ASSERT_NE(options, schema.Root.Children.end());
+    EXPECT_EQ(options->Editor.TitleKey, "name");
 }
