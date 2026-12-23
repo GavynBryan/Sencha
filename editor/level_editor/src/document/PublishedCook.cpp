@@ -17,9 +17,9 @@
 
 namespace
 {
-std::filesystem::path CookedFile(const std::filesystem::path& assetsRoot, const AssetRef& cooked)
+std::filesystem::path CookedFile(const ContentRootPaths& root, std::string_view assetPath)
 {
-    return ResolveContentRoot(assetsRoot).Cooked / ContentRelativePath(cooked.Path);
+    return root.Cooked / ContentRelativePath(assetPath);
 }
 
 // Absent when no cook published it, and, once logged, when its file cannot be read.
@@ -65,7 +65,8 @@ std::filesystem::path StandaloneCookScenePath(const std::filesystem::path& asset
 
 std::filesystem::path CookedWorldPath(const std::filesystem::path& assetsRoot, std::string_view worldStem)
 {
-    return CookedFile(assetsRoot, CookedAssetOf({ .Kind = LevelKind::World, .Name = std::string(worldStem) }));
+    return CookedFile(ResolveContentRoot(assetsRoot),
+                      CookedAssetOf({ .Kind = LevelKind::World, .Name = std::string(worldStem) }).Path);
 }
 
 std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot, std::string_view worldStem,
@@ -80,14 +81,14 @@ std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot
         const ZoneHeader* header = FindZoneHeader(*world, *zone);
         scene = header != nullptr ? header->CookedSceneRef : AssetRef{};
     }
-    return scene.IsValid() ? CookedFile(assetsRoot, scene) : std::filesystem::path();
+    return scene.IsValid() ? CookedFile(ResolveContentRoot(assetsRoot), scene.Path) : std::filesystem::path();
 }
 
 void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene)
 {
     const auto mountIfCooked = [&](const std::string& assetPath)
     {
-        const std::filesystem::path file = root.Cooked / ContentRelativePath(assetPath);
+        const std::filesystem::path file = CookedFile(root, assetPath);
         std::error_code ec;
         if (std::filesystem::is_regular_file(file, ec))
             MountCookedFile(root, assets, file);
@@ -117,8 +118,9 @@ void MountCookedWorld(const std::filesystem::path& assetsRoot, RuntimeAssets& as
         return;
     const ContentRootPaths root = ResolveContentRoot(assetsRoot);
     if (world->CookedWorldSceneRef.IsValid())
-        MountCookedScene(root, assets, CookedFile(assetsRoot, world->CookedWorldSceneRef));
+        MountCookedScene(root, assets, CookedFile(root, world->CookedWorldSceneRef.Path));
     for (const ZoneHeader& zone : world->Zones)
-        MountCookedScene(root, assets, CookedFile(assetsRoot, zone.CookedSceneRef));
+        if (zone.CookedSceneRef.IsValid())
+            MountCookedScene(root, assets, CookedFile(root, zone.CookedSceneRef.Path));
     MountCookedFile(root, assets, CookedWorldPath(assetsRoot, worldStem));
 }

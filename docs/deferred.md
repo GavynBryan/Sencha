@@ -3340,3 +3340,15 @@ described in `docs/navigation/runtime.md`, "Agents".
   no source accounts for.
 - **Trigger:** a designer picks one, or the next change to how a content root is mounted.
 - **Consumer:** every asset field in Kyusu.
+
+## Two worlds of one name in different folders
+
+- **What:** a world is cooked to `asset://worlds/<name>.swmap`, by its file's name alone, so `north/hall.sworld` and
+  `south/hall.sworld` in one project are cooked to the same file and the later cook replaces the earlier.
+- **Where:** `CookWorld` (`editor/level_editor/src/document/WorldCook.cpp`), which takes the stem of the world's file.
+- **Impact:** the game loads whichever was cooked last. A mod's world of a name the game also uses replaces the
+  game's, which may be meant.
+- **Fix:** name a cooked world by its path in the project, as a scene is. `CookedAssetOf` already takes a name with
+  folders in it. The world a game asks for by name then changes, so P14 decides it with the mount rules.
+- **Trigger:** P14 of `docs/plans/deployment-packaging.md`, or a project with two worlds of one name.
+- **Consumer:** mods that add a world.

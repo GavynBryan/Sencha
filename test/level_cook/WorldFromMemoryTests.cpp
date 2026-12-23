@@ -309,9 +309,12 @@ TEST(WorldFromMemory, ALaterMountsWorldReplacesAnEarlierOnes)
         Register(registry, mod, registry.AddMount("memory/mod"), std::make_shared<ReadPaths>());
     };
     (void)RunOver(mount, [](ScriptedGame& game) {
-        EXPECT_TRUE(game.Level().LoadWorld("test", Halls().First).Succeeded());
-        EXPECT_EQ(game.Level().Manifest()->Name, "Halls, modded");
-        return ScriptedGame::Step::Done;
+        if (!game.Level().IsLoaded())
+        {
+            EXPECT_TRUE(game.Level().LoadWorld("test", Halls().First).Succeeded());
+            EXPECT_EQ(game.Level().Manifest()->Name, "Halls, modded");
+        }
+        return HasSettledOn(game, Halls().First, Halls().Second) ? ScriptedGame::Step::Done : ScriptedGame::Step::Again;
     });
 }
 
@@ -369,4 +372,62 @@ TEST(WorldFromMemory, AWorldThatCannotBeReadLeavesNothingLoaded)
     HeldContent notAScene = Halls().Content;
     Held(notAScene, worldScene).Bytes.resize(8);
     EXPECT_NE(refusalOver(std::move(notAScene)).find(worldScene), std::string::npos);
+}
+
+TEST(WorldFromMemory, AWorldLoadsAfterOneThatWasRefusedAndAgainAfterItWasUnloaded)
+{
+    HeldContent content = Halls().Content;
+    HeldAsset broken = Held(content, kWorldPath);
+    broken.Path = "asset://worlds/broken.swmap";
+    broken.Id = {};
+    broken.Bytes.pop_back();
+    content.push_back(broken);
+
+    int loads = 0;
+    const CollisionCount left = RunOver(Alone(std::move(content)), [&](ScriptedGame& game) {
+        LoadedLevel& level = game.Level();
+        if (!level.IsLoaded())
+        {
+            EXPECT_FALSE(level.LoadWorld("broken", std::nullopt).Succeeded());
+            EXPECT_TRUE(level.LoadWorld("test", Halls().First).Succeeded());
+        }
+        if (!HasSettledOn(game, Halls().First, Halls().Second))
+            return ScriptedGame::Step::Again;
+        EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 2, .Shapes = 2 })) << "load " << loads;
+        if (++loads == 2)
+            return ScriptedGame::Step::Done;
+        level.Unload();
+        EXPECT_EQ(game.CountCollision(), CollisionCount{});
+        return ScriptedGame::Step::Again;
+    });
+    EXPECT_EQ(loads, 2);
+    EXPECT_EQ(left, CollisionCount{});
+}
+
+TEST(WorldFromMemory, AZoneWhoseSceneIsInNoMountIsNamedAndTheOthersStillStream)
+{
+    HeldContent content = Halls().Content;
+    const WorldPartitionManifest world = WorldIn(content);
+    const std::string lost = std::ranges::find(world.Zones, Halls().Second, &ZoneHeader::Id)->CookedSceneRef.Path;
+    std::erase_if(content, [&](const HeldAsset& asset) { return asset.Path == lost; });
+
+    CapturedLog* log = nullptr;
+    bool wentBack = false;
+    (void)RunOver(Alone(std::move(content)), [&](ScriptedGame& game) {
+        LoadedLevel& level = game.Level();
+        if (!level.IsLoaded())
+        {
+            log = &game.GetEngine().Logging().AddSink<CapturedLog>();
+            EXPECT_TRUE(level.LoadWorld("test", Halls().Second).Succeeded());
+        }
+        if (!wentBack && log->Count(LogLevel::Error, lost) == 0)
+            return ScriptedGame::Step::Again;
+        if (!wentBack)
+        {
+            wentBack = true;
+            EXPECT_TRUE(level.FocusZone(Halls().First).Succeeded());
+        }
+        return HasSettledOn(game, Halls().First, Halls().Second) ? ScriptedGame::Step::Done : ScriptedGame::Step::Again;
+    });
+    EXPECT_TRUE(wentBack);
 }

@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 class LightBindings;
@@ -25,8 +26,8 @@ struct RuntimeZoneRecord;
 // a lighting-set slot (LightBindings binding 2) at them, and keeps the CPU
 // header extraction copies into the frame UBO each frame. Slots are assigned
 // at load and stay stable until the owning zone releases them; volumes past
-// kMaxActiveProbeVolumes are denied with a warning and render with the
-// hemispheric fallback.
+// kMaxActiveProbeVolumes wait for one, and render with the hemispheric fallback
+// until they have it.
 //
 // Threading: Add/Release run on the owner thread at the async drain point,
 // extraction on the same thread later in the frame; there is no concurrent
@@ -56,9 +57,8 @@ public:
     void BeginFrame(GpuFrameRetirement retirement);
 
     // Uploads every volume in `file` and assigns binding slots. Re-adding a
-    // partition releases its previous volumes first (zone reload). Returns the
-    // number of volumes made resident.
-    std::size_t AddVolumes(StoragePartitionId partition, const ProbeVolumeFile& file);
+    // partition releases its previous volumes first (zone reload).
+    void AddVolumes(StoragePartitionId partition, const ProbeVolumeFile& file);
     void ReleasePartition(StoragePartitionId partition);
     void ReleaseAll();
 
@@ -69,10 +69,11 @@ public:
 
     [[nodiscard]] std::size_t ResidentVolumeCount() const;
 
-    // Released volumes still waiting on the frames that named them. A denial
-    // with a nonzero count here is streaming churn -- the slots exist, they
-    // are just not proven safe yet -- not a leak.
+    // Released volumes still waiting on the frames that named them.
     [[nodiscard]] std::size_t RetiringVolumeCount() const { return Retiring.size(); }
+
+    // Volumes that found every slot taken. The first to have come takes the next slot reclaimed.
+    [[nodiscard]] std::size_t WaitingVolumeCount() const;
 
 private:
     struct ResidentVolume
@@ -85,6 +86,7 @@ private:
     {
         StoragePartitionId Partition;
         std::vector<ResidentVolume> Volumes;
+        std::vector<ProbeVolumeRecord> Waiting;
     };
     // A volume whose zone is gone, held whole rather than as a bare slot
     // number: binding 2 is not partially bound, so every element must name a
@@ -100,6 +102,9 @@ private:
     };
 
     void ReleaseVolumes(std::vector<ResidentVolume>& volumes);
+    std::size_t ReclaimRetired();
+    void PlaceWaiting();
+    [[nodiscard]] std::optional<ResidentVolume> Upload(const ProbeVolumeRecord& volume, std::uint32_t slot);
 
     GpuImages Images;
     std::shared_ptr<LightBindings> Bindings;
@@ -112,33 +117,24 @@ private:
     ProbeVolumeSlotTable Slots;
 };
 
-//=============================================================================
-// ZoneProbeResidency
-//
-// Releases a partition's volumes when it goes. A zone's record holds one, so
-// zone destruction (streaming unload or shutdown) needs no explicit hook in the
-// host game; LoadedLevel holds one for a world scene.
-//=============================================================================
-struct ZoneProbeResidency
+// Releases a partition's volumes when it goes.
+struct PartitionProbeResidency
 {
-    ZoneProbeResidency(ProbeVolumeSet* set, StoragePartitionId partition)
+    PartitionProbeResidency(ProbeVolumeSet& set, StoragePartitionId partition)
         : Set(set)
         , Partition(partition)
     {
     }
-    ZoneProbeResidency(const ZoneProbeResidency&) = delete;
-    ZoneProbeResidency& operator=(const ZoneProbeResidency&) = delete;
-    ~ZoneProbeResidency()
-    {
-        if (Set != nullptr)
-            Set->ReleasePartition(Partition);
-    }
+    PartitionProbeResidency(const PartitionProbeResidency&) = delete;
+    PartitionProbeResidency& operator=(const PartitionProbeResidency&) = delete;
+    ~PartitionProbeResidency() { Set.ReleasePartition(Partition); }
 
-    ProbeVolumeSet* Set = nullptr;
+private:
+    ProbeVolumeSet& Set;
     StoragePartitionId Partition;
 };
 
 // Makes a decoded payload resident and ties it to the zone record's lifetime
-// via a ZoneProbeResidency resource. Owner thread only (descriptor writes).
+// via a PartitionProbeResidency resource. Owner thread only (descriptor writes).
 void AttachZoneProbes(ProbeVolumeSet& set, RuntimeZoneRecord& zone,
                       const ProbeVolumeFile& file);

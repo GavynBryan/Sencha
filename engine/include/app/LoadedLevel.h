@@ -26,7 +26,7 @@ class Logger;
 class RuntimeContent;
 class RuntimeWorld;
 struct StagedSidecars;
-struct ZoneProbeResidency;
+struct PartitionProbeResidency;
 struct RuntimeZoneRecord;
 
 //=============================================================================
@@ -165,6 +165,6 @@ private:
     // A world scene's collision, until there is a cache to put it in.
     std::optional<UnplacedCollision> PendingCollision;
     ZoneCollision WorldSceneCollision;
-    std::unique_ptr<ZoneProbeResidency> WorldSceneProbes;
+    std::unique_ptr<PartitionProbeResidency> WorldSceneProbes;
     CollisionShapeCache* PhysicsShapes = nullptr;
 };

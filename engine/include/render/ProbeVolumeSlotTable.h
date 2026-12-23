@@ -9,7 +9,7 @@
 //
 // Which of the lighting set's probe-volume slots are occupied. Split out of
 // ProbeVolumeSet so the residency policy -- first free wins, exhaustion denies
-// rather than evicts -- can be read and tested without an image service or a
+// rather than evicts, so the volume waits -- can be read and tested without an image service or a
 // descriptor set.
 //
 // Slot identity is the binding-2 array index the shader samples, so a slot
@@ -39,8 +39,8 @@ public:
 
     // Lowest free slot, or kInvalidSlot when none is free. Denial is the whole
     // policy: a resident volume is never evicted to make room, since the
-    // incoming volume has no claim to be the more important one and the caller
-    // can fall back to hemispheric ambient. A retiring slot denies too -- it is
+    // incoming volume has no claim to be the more important one and draws with
+    // hemispheric ambient until a slot is free. A retiring slot denies too -- it is
     // occupied by a frame that has not finished with it.
     [[nodiscard]] std::uint32_t Acquire();
 

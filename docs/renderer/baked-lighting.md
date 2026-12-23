@@ -116,10 +116,17 @@ baked; the runtime ignores it and the editor overlay tints with it.
 `ProbeVolumeSet` (`engine/src/render/ProbeVolumeSet.cpp`) creates three RGBA16F
 3D images per volume, uploads the planes verbatim, and points a set 2 binding 2
 slot triple at them. Slots are assigned at load and stay stable until the owning
-zone releases them. Volumes past `kMaxActiveProbeVolumes = 8` are denied with a
-warning and render with the hemispheric fallback.
+zone releases them.
 
-Volumes are held per storage partition. A `ZoneProbeResidency` calls
+There are `kMaxActiveProbeVolumes = 8` slots. A volume that finds them all taken
+waits, in memory, and renders with the hemispheric fallback until a slot is
+reclaimed; the volume that has waited longest gets it. A slot is reclaimed once the
+frames that named it have retired, so a level loaded again as it is unloaded waits a
+few frames for its own slots, and a zone that arrives before its neighbour leaves
+takes that neighbour's. Nothing resident is evicted for a waiting volume. The log
+warns when more wait than there are slots being reclaimed.
+
+Volumes are held per storage partition. A `PartitionProbeResidency` calls
 `ReleasePartition` when it goes. `AttachZoneProbes` puts one in the zone's resources, so
 a zone that streams out releases its volumes with no hook in the game. `LoadedLevel`
 holds one for a world scene, whose volumes are in the persistent partition: they are

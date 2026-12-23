@@ -393,11 +393,12 @@ void LoadedLevel::AttachWorldSceneSidecars(const SmapSidecars& sidecars)
     if (staged.CollisionShape.has_value())
         PendingCollision = UnplacedCollision{ *sidecars.Collision, std::move(*staged.CollisionShape) };
     PlaceWorldSceneCollision();
-    if (!staged.Probes.has_value())
-        return;
-    if (DefaultRenderPipeline* pipeline = Host.GetRenderPipeline(); pipeline != nullptr
-        && pipeline->GetProbeVolumes().AddVolumes(PersistentStoragePartition, *staged.Probes) > 0)
-        WorldSceneProbes = std::make_unique<ZoneProbeResidency>(&pipeline->GetProbeVolumes(), PersistentStoragePartition);
+    if (DefaultRenderPipeline* pipeline = Host.GetRenderPipeline(); pipeline != nullptr && staged.Probes.has_value())
+    {
+        ProbeVolumeSet& probes = pipeline->GetProbeVolumes();
+        probes.AddVolumes(PersistentStoragePartition, *staged.Probes);
+        WorldSceneProbes = std::make_unique<PartitionProbeResidency>(probes, PersistentStoragePartition);
+    }
 }
 
 ConsoleResult LoadedLevel::LoadWorld(std::string_view worldName,

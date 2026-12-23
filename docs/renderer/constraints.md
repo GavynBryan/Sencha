@@ -11,7 +11,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Spot shadow slots | 8 | `kMaxSpotShadows` | `MAX_SPOT_SHADOWS` |
 | Point shadow slots | 4 | `kMaxPointShadows` | `MAX_POINT_SHADOWS` |
 | Point cube faces | 6 | `kPointShadowFaceCount` | implicit |
-| Active probe volumes | 8 | `kMaxActiveProbeVolumes` | `MAX_PROBE_VOLUMES` |
+| Active probe volumes | 8; one more waits for a slot, drawn with the hemispheric fallback until then (`WorldProbeResidency`, `presentation_tests`) | `kMaxActiveProbeVolumes` | `MAX_PROBE_VOLUMES` |
 | Probe volumes per zone file | 65536; the cook refuses to write more, and the loader to read more | `kMaxVolumes` (`ProbeVolumeFormat.cpp`) | |
 | Probe SH channels | 3 | `kProbeVolumeChannelCount` | `PROBE_VOLUME_CHANNELS` |
 | Bindless sampled images | 1024 | `VulkanDescriptorCache::kBindlessImageCapacity` | `BindlessTextures[1024]` |
