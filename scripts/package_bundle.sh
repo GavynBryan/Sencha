@@ -113,7 +113,7 @@ write_bundle()
     # target machine is not a bundle.
     # What only the editor reads stays behind: bakes kept for the next cook,
     # unfinished cooks, trashed files and one person's settings.
-    tar -C "$CONTENT_DIR" --exclude=.cook-state --exclude=.staging --exclude=.trash --exclude='*.user.json' \
+    tar -C "$CONTENT_DIR" --exclude=.cook-state --exclude=.staging --exclude=.trash --exclude=.lock --exclude='*.user.json' \
         -cf - assets | tar -C "$dir" -xf -
 
     find "$REPO_ROOT/third_party" -maxdepth 2 -iname "LICENSE*" 2>/dev/null | while read -r license; do

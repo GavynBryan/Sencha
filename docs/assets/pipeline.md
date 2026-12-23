@@ -428,7 +428,7 @@ does not hold it. An index of another version names nothing, so nothing publishe
 is cleared by it. A branch without a level counts as the level being gone: going
 back to it cooks the level again.
 
-A packaged game leaves out `.cook-state`, `.staging`, `.trash` and per-user state.
+A packaged game leaves out `.cook-state`, `.staging`, `.lock`, `.trash` and per-user state.
 
 #### The cooked scene
 
