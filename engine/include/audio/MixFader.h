@@ -55,5 +55,6 @@ private:
     const DataAssetCache& States;
     std::vector<Fade> Fades;
     std::vector<BusChange> Asked;
+    double DriftSeconds = 0.0;
     RepeatedFailureLog NotMixStates;
 };

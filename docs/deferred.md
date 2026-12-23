@@ -3495,21 +3495,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level whose acoustics take long enough to be waited on in a
   Release build.
 
-## Old copies of a world's zones
-
-- **What:** each cook of a world publishes a changed zone in a new file and
-  leaves the last one, so `_world-generations/` grows with every edit, and a
-  packaged game carries every copy. Opening a project clears what other cooks
-  leave behind and passes these over. So it does the files of a deleted world.
-- **Where:** `ClearAndHoldCookedFolders` (`editor/level_editor/src/document/CookedLeftovers.cpp`);
-  `UnneededArtifacts` (`assets/cook/CookPrune.h`) skips them.
-- **Fix:** read each cooked world, keep what its scenes reach and what the index
-  records for them, and delete the rest of that world's folder. A world that
-  cannot be read is skipped.
-- **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how
-  a world names its scenes.
-- **Consumer:** `scripts/package_bundle.sh`, and the packager that replaces it.
-
 ## Thresholds relative to another attribute or held by one entity
 
 - **What:** an attribute's thresholds are fixed numbers in its declaration, the same for every entity that holds it.
@@ -3610,3 +3595,32 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
   world names its scenes.
 - **Consumer:** designers of worlds split into zones.
+
+## Ringing of a room the listener is not in
+
+- **What:** sounds ring in the listener's room only. A rifle fired in a hangar, heard from the
+  open ground outside it, has no ringing, and starts to ring as the listener steps in.
+- **Where:** `SoundPlayer::Update` (`engine/src/audio/SoundPlayer.cpp`) measures one room, and
+  `RoomEffect` (`engine/src/audio/mix/RoomEffect.h`) is one.
+- **Fix:** measure the room of the loudest sound that comes from another one, and give the mixer
+  a second `RoomEffect` for it, heard from the opening the sound comes by. How two rooms share
+  many sounds is undecided until somebody has listened to one.
+- **Trigger:** somebody hears a shot from outside a hall and misses its ringing.
+- **Consumer:** Loss Function's open areas with halls beside them.
+
+## Crossings no sensor sees
+
+- **What:** a response that counts up on Enter and down on Exit ends one high in three
+  cases. An occupant leaves on the last tick before the sensor's zone sleeps or unloads. It
+  leaves while that zone sleeps. Or its own zone unloads and returns while the sensor's
+  stays, and it enters again.
+- **Where:** `SensorOverlaps::SuspendIf` and `SensorOverlapSystem` drop the first two
+  without an Exit, as a load does for a body that arrives away from its plate. The third
+  pair dies with its occupant's entity; `RecordOccupancy`
+  (`engine/src/zone/ZoneStateMemory.cpp`) drops a seed awaiting an occupant that is not there.
+- **Undecided:** whether something that was seen inside and is found gone publishes Exit,
+  also after a load, and how long a sensor waits for an occupant whose zone is unloaded.
+  Both change what a level hears, so the owner decides.
+- **Trigger:** a level whose sensor counts occupants that walk by themselves or come from
+  another zone.
+- **Consumer:** counting plates and doors that a body holds open.

@@ -174,7 +174,7 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
         RegisterGameDataAssets(*game.Instance, assets);
         game.Instance->OnRegisterMaterialShaders(materialShaders);
     }
-    const std::vector<FileLock> cookedFoldersInUse =
+    std::vector<FileLock> cookedFoldersInUse =
         ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
     const bool imported = MountEngineAndProjectContent(project, assets, logging);
     if (!imported)
@@ -191,5 +191,10 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
     });
     const std::vector<CookList> lists = targets.empty() ? ListsForEverything(project) : ListsForTargets(project, targets);
     const bool cooked = CookInTurn(cook, tasks, lists, out);
+    if (cooked) // so that what is packaged next holds nothing this cook replaced
+    {
+        cookedFoldersInUse.clear();
+        cookedFoldersInUse = ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
+    }
     return cooked && imported ? ProjectCookResult::Cooked : ProjectCookResult::SceneFailed;
 }

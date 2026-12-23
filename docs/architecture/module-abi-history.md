@@ -3894,6 +3894,27 @@ format changes.
 
 ## v206
 
+**What is inside a sensor is remembered while its zone sleeps.** `SensorOverlaps` gains `SuspendIf` and
+`AnnouncedPairs` and loses `ForgetOccurrencesIf`. A zone that leaves physics suspends its pairs where it forgot them: what
+is still inside when the zone wakes, or when the sensor's own zone comes back after it unloaded, publishes Stay and not a
+second Enter. `ResponsesSystem` changes size. No save, wire, scene or cooked format changes.
+
+## v207
+
+**The room the listener is in rings.** `AudioBus` settings gain `Rings`. New: `audio/RoomSound.h`, `audio/ListenerRoom.h`,
+`spatial/acoustic/AcousticSurroundings.h` and the cvar `audio.room_strength`. `AudioService` gains `HasRoom`, `SetRoom`,
+`GetRoom` and `SetRoomStrength`; `PlayParams`, `VoiceSettings` and `SoundPlacement` gain `RoomShare`; `SoundPlayer` changes
+size. `kHighsHz` moves to `audio/LowPass.h`. `BuildProbeRayTable` is `EvenDirections` in
+`math/geometry/3d/EvenDirections.h`. No save, wire or cooked format changes.
+
+## v208
+
+**A mix state can make its buses waver, as sounds do under water.** `MixChange` gains `WaverSemitones` (`"waver"`),
+`BusChange` and `AudioBus` gain `Pitch`, and `MixFader` keeps the time that has passed. No save, wire or cooked format
+changes; a mix state without `waver` is as it was.
+
+## v209
+
 **A character looks, aims, faces and is carried through a link along its own up.** `LookOrientation`'s yaw and pitch are
 measured in the entity's gravity frame, as `MovementIntent::WishDir` is, so a system that turns either into a direction
 of its own asks `AimOf`, or `FrameToWorld` in `world/GravityFrame.h`. That header gains `GravityFrameOf`, `FrameToWorld`,

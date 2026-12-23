@@ -10,8 +10,6 @@ namespace
 // The cutoff at which the mixer's filter, 12 dB an octave, leaves `share` of a sound's highs.
 float LowPassLeaving(float share)
 {
-    // Where the highs an acoustic loss speaks of are taken to be.
-    constexpr float kHighsHz = 4000.0f;
     if (share >= 1.0f)
         return kUnfilteredHz;
     return std::min(kUnfilteredHz, kHighsHz / std::pow(1.0f / (share * share) - 1.0f, 0.25f));
@@ -52,10 +50,14 @@ SoundPlacement PlaceSound(const Transform3f& listener, const Vec3d& position, co
     constexpr float kWidestPan = 0.8f;
 
     const Vec3d offset = position - listener.Position;
+    const float strength = falloff.StrengthAt(offset.Magnitude());
     const float gain = ClearGainAt(falloff, offset.Magnitude()) * obstruction.GainShare;
-    if (gain < kQuietestHeard)
+    // What a room gives back is nearly as loud anywhere in it.
+    const float roomShare = strength * obstruction.GainShare;
+    if (std::max(gain, roomShare) < kQuietestHeard)
         return {};
-    return { .Gain = gain,
+    return { .Gain = gain < kQuietestHeard ? 0.0f : gain,
              .Pan = kWidestPan * listener.Right().Dot(DirectionHeard(offset) + obstruction.Astray),
-             .LowPassHz = LowPassLeaving(obstruction.HighShare / obstruction.GainShare) };
+             .LowPassHz = LowPassLeaving(obstruction.HighShare / obstruction.GainShare),
+             .RoomShare = roomShare };
 }

@@ -607,6 +607,20 @@ namespace EngineConsoleBuiltins
             for (const BusSlider& slider : audio->BusSliders())
                 RegisterBusVolume(registry, *audio, slider);
             registry.RegisterCVar({
+                .Name = "audio.room_strength",
+                .Owner = "engine",
+                .Type = CVarType::Double,
+                .DefaultValue = 1.0,
+                .CurrentValue = 1.0,
+                .Help = "How much rooms ring and echo, against what they were measured to. 0 turns it off.",
+                .Source = { "audio" },
+                .Min = 0.0,
+                .Max = 4.0,
+                .OnChange = [audio](const CVarChangeContext& ctx) {
+                    audio->SetRoomStrength(static_cast<float>(std::get<double>(ctx.NewValue)));
+                },
+            });
+            registry.RegisterCVar({
                 .Name = "audio.mute_unfocused",
                 .Owner = "engine",
                 .Type = CVarType::Bool,

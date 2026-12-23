@@ -276,6 +276,7 @@ private:
     std::uint64_t LastSampleTick = 0;
     bool SampledBefore = false;
     std::uint64_t ReportedOverflows = 0;
+    std::uint64_t ReportedRefusedSeeds = 0;
     std::uint64_t ReportedCompiles = 0;
     bool QueueFullReported = false;
     bool LogRefusals = false;

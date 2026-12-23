@@ -27,8 +27,7 @@ class JobSystem;
 // and filled by 6-neighbor dilation so runtime trilinear sampling needs no
 // validity logic; probes no dilation can reach take the hemispheric ambient.
 //
-// Everything here is deterministic: the ray table is a fixed spherical
-// Fibonacci spiral, each probe accumulates its own samples in table order and
+// Everything here is deterministic: the ray table is EvenDirections, each probe accumulates its own samples in table order and
 // writes only its own slot (so the parallel path is bit-identical to serial),
 // and dilation commits each round from the previous round's state.
 //=============================================================================
@@ -72,10 +71,6 @@ struct ProbeVolumeBakeResult
     std::uint32_t UnfilledCount = 0;  // fell back to the hemispheric ambient
     LinkedTransportCounters Linked;
 };
-
-// Fixed unit direction table: a spherical Fibonacci spiral, uniform over the
-// sphere, identical for every probe and every run.
-std::vector<Vec3d> BuildProbeRayTable(std::uint32_t count);
 
 // Projects the analytic hemispheric environment (ground-to-sky lerp over the
 // up axis) into L1 SH. The dilation fallback and the "no probes here" answer.

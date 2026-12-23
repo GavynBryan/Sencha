@@ -141,6 +141,7 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
                                    .Pan = placement.Pan,
                                    .Pitch = playing.Pitch * playing.ActorSpeed,
                                    .LowPassHz = placement.LowPassHz,
+                                   .RoomShare = playing.Gain * placement.RoomShare,
                                    .Priority = definition->Priority,
                                    .Looping = start.Looping,
                                    .Replaces = *replaced,
@@ -229,6 +230,9 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
     if (std::ranges::any_of(Playing, [&](const PlayingSound& playing) { return CanBeMuffled(playing); }))
         StandAtListener(world);
     AskAboutAll();
+    if (Listener && Service.HasRoom())
+        if (const auto room = Room.Follow(ZonesOf(world), Listener->Position))
+            Service.SetRoom(*room);
     const float settled = 1.0f - std::exp(-static_cast<float>(wallDeltaSeconds) / kSettleSeconds);
     for (PlayingSound& playing : Playing)
     {
@@ -239,7 +243,8 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
         Service.Set(playing.Voice, { .Gain = playing.Gain * placement.Gain,
                                      .Pan = placement.Pan,
                                      .Pitch = playing.Pitch * playing.ActorSpeed,
-                                     .LowPassHz = placement.LowPassHz });
+                                     .LowPassHz = placement.LowPassHz,
+                                     .RoomShare = playing.Gain * placement.RoomShare });
     }
     std::erase_if(Unplayable, [&](auto& failing) {
         const auto ended = failing.second.EndPeriod();
@@ -268,11 +273,16 @@ void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const
         playing.LastPlace = PresentationPoseOf(world, playing.Target, PresentationAlpha).Position;
 }
 
-void SoundPlayer::StandAtListener(const World& world)
+const AcousticZones& SoundPlayer::ZonesOf(const World& world) const
 {
     const AcousticZones* zones = world.TryGetResource<AcousticZones>();
+    return zones != nullptr ? *zones : NoZones;
+}
+
+void SoundPlayer::StandAtListener(const World& world)
+{
     if (Listener)
-        Acoustics.StandAt(zones != nullptr ? *zones : NoZones, Listener->Position);
+        Acoustics.StandAt(ZonesOf(world), Listener->Position);
 }
 
 void SoundPlayer::AskWhatIsInTheWay(PlayingSound& playing)
@@ -320,7 +330,7 @@ float SoundPlayer::ClearGainOf(const PlayingSound& playing) const
 SoundPlacement SoundPlayer::PlacementOf(const PlayingSound& playing) const
 {
     if (!playing.Falloff)
-        return { .Gain = 1.0f };
+        return { .Gain = 1.0f, .RoomShare = 1.0f };
     if (!Listener || !playing.LastPlace)
         return {};
     return PlaceSound(*Listener, *playing.LastPlace, *playing.Falloff,

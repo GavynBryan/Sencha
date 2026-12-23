@@ -25,7 +25,7 @@ struct AmbientOcclusionBakeParams
     // Ray-origin lift along the sample normal, mirroring the radiance bake's
     // receiver offset so a sample's own surface is not its occluder.
     float NormalOffset = 0.02f;
-    // Fixed unit directions (BuildProbeRayTable); rays below the sample's
+    // Fixed unit directions (EvenDirections); rays below the sample's
     // horizon are skipped, so roughly half the table contributes per sample.
     std::span<const Vec3d> RayTable;
 };

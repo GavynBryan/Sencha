@@ -23,6 +23,7 @@ struct EngineAudioBusConfig
     VoiceStealPolicy StealPolicy = VoiceStealPolicy::Reject;
     std::string      Parent{};             // an earlier bus, whose volume, mute and low pass this one is under
     float            LowPassHz   = kUnfilteredHz;
+    bool             Rings       = false;  // the room is heard on it and on those under it
     std::string      SliderLabel{};      // the label of the player's slider for it; none when empty
 };
 
