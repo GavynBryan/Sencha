@@ -118,7 +118,9 @@ namespace
     bool LatticeCoversZone(const AcousticLattice& lattice)
     {
         constexpr double kRounding = 1.001;
-        if (!IsBox(lattice.Zone) || !std::isfinite(lattice.Step) || lattice.Step <= 0.0f || lattice.Levels > kMaxLevels)
+        constexpr float kFarthest = 1.0e9f;  // metres; past it the arithmetic of a walk down the cells could overflow
+        const Aabb3d within = Aabb3d::FromMinMax(Vec3d(-kFarthest, -kFarthest, -kFarthest), Vec3d(kFarthest, kFarthest, kFarthest));
+        if (!IsBox(lattice.Zone) || !within.Contains(lattice.Zone.Min) || !within.Contains(lattice.Zone.Max) || !std::isfinite(lattice.Step) || lattice.Step <= 0.0f || lattice.Levels > kMaxLevels)
             return false;
         const double steps = std::ldexp(kRounding, static_cast<int>(lattice.Levels));
         const Vec3dd size = lattice.Zone.Max.As<double>() - lattice.Zone.Min.As<double>();
@@ -196,6 +198,8 @@ namespace
             return "has a lattice that does not cover its zone";
         if (!CellsAreOneTree(zone.Cells))
             return "has cells that are not one tree";
+        if (zone.Nodes.size() > kMaxAcousticNodes)
+            return "has more nodes than a zone may";
         if (!CellsNameWhatExists(zone.Cells, zone.Nodes.size()))
             return "has a cell that names a node or an air point it does not hold";
         if (!std::ranges::all_of(zone.Nodes, [](const AcousticNode& node) { return IsFinite(node.Centre) && IsBox(node.Bounds); }))

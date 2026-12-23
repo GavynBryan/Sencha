@@ -9,6 +9,9 @@
 #include <cstdint>
 #include <vector>
 
+// The most nodes one zone may have.
+inline constexpr std::uint32_t kMaxAcousticNodes = 8192;
+
 // A region of air whose parts can broadly see one another.
 struct AcousticNode
 {
@@ -47,14 +50,9 @@ struct AcousticZone
 template <typename Visit>
 void VisitAirNear(const AcousticZone& zone, const Vec3d& position, const Visit& visit);
 
-// The nearest air that `position` can see, and its node. Air answers with itself, or with a point
-// less than a cell away; the node is kNoAcousticNode inside something solid or outside the zone.
-[[nodiscard]] AcousticAirPoint FindAcousticAir(const AcousticZone& zone, const Vec3d& position);
-
-[[nodiscard]] inline std::uint32_t FindAcousticNode(const AcousticZone& zone, const Vec3d& position)
-{
-    return FindAcousticAir(zone, position).Node;
-}
+// The node of the nearest air that `position` can see: its own. kNoAcousticNode inside something
+// solid or outside the zone.
+[[nodiscard]] std::uint32_t FindAcousticNode(const AcousticZone& zone, const Vec3d& position);
 
 // The air of one cell nearest `position`. A cell larger than the smallest can reach far, so where its
 // air point can see the part of it nearest the position, that part answers.

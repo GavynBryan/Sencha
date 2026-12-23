@@ -16,7 +16,7 @@ struct AcousticBakeParams
     // A zone that needs more doubles its smallest cell until it does not.
     std::uint32_t MaxCells = 1u << 20u;
     // A zone that needs more fails.
-    std::uint32_t MaxNodes = 8192;
+    std::uint32_t MaxNodes = kMaxAcousticNodes;
 };
 
 struct AcousticBakeInput

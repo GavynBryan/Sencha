@@ -69,6 +69,14 @@ namespace
     {
         using File = AcousticZoneFile;
         static const std::vector<Damage> damages = {
+            { "AZonePastWhereItsCellsCanBeWalked",
+              [](File& file) {
+                  file.Zone.Cells.Lattice.Zone = Aabb3d::FromMinMax(Vec3d(-3e38f, 0.0f, 0.0f), Vec3d(3e38f, 1.0f, 1.0f));
+                  file.Zone.Cells.Lattice.Step = 3e38f;
+              },
+              kLattice },
+            { "MoreNodesThanAZoneMayHave",
+              [](File& file) { file.Zone.Nodes.resize(kMaxAcousticNodes + 1, file.Zone.Nodes.front()); }, "more nodes" },
             { "StepOfZero", [](File& file) { file.Zone.Cells.Lattice.Step = 0.0f; }, kLattice },
             { "StepThatIsNoNumber", [](File& file) { file.Zone.Cells.Lattice.Step = kNotANumber; }, kLattice },
             { "ZoneInsideOut", [](File& file) { file.Zone.Cells.Lattice.Zone.Min.X = 1e6f; }, kLattice },

@@ -23,8 +23,23 @@
 #include <algorithm>
 #include <optional>
 #include <span>
-#include <unordered_set>
+#include <array>
+#include <unordered_map>
 #include <utility>
+
+namespace
+{
+    // By EditorDocument::Instance.
+    using CookedRevisions = std::unordered_map<std::uint64_t, std::uint64_t>;
+
+    CookedRevisions RevisionsOf(std::span<const EditorDocument* const> documents)
+    {
+        CookedRevisions revisions;
+        for (const EditorDocument* document : documents)
+            revisions.emplace(document->Instance(), document->Revision());
+        return revisions;
+    }
+}
 
 struct CookSession::SharedState
 {
@@ -40,7 +55,7 @@ struct CookSession::SharedState
     std::string LastError;
     std::shared_ptr<CookControl> Control;
     Record Last;
-    std::unordered_set<std::string> Published; // scenes and worlds cooked since the editor started
+    std::unordered_map<std::string, CookedRevisions> Published; // scenes and worlds cooked since the editor started
     bool Unannounced = false; // published since the serial last moved
     std::uint64_t PublicationSerial = 0;
 
@@ -184,19 +199,20 @@ CookSession::Work CookSession::CollectScene(const EditorDocument& document, std:
     if (!input.has_value())
         return {};
     auto inputBox = std::make_shared<std::optional<DocumentCookInput>>(std::move(*input));
-    return [inputBox, levelName = std::move(levelName), sourceRel = std::move(sourceRel), assetsRoot,
+    return [inputBox, revisions = RevisionsOf(std::array{ &document }), levelName = std::move(levelName),
+            sourceRel = std::move(sourceRel), assetsRoot,
             assets = Assets_, &logging = Logging]() -> Publish {
         DocumentCookInput value = std::move(inputBox->value());
         inputBox->reset();
         auto result = std::make_shared<DocumentCookResult>(
             ExecuteDocumentCook(std::move(value), levelName, sourceRel, assetsRoot, logging));
-        return [result, assetsRoot, assets](SharedState& state) {
+        return [result, revisions, assetsRoot, assets](SharedState& state) {
             if (!result->Success)
                 return result->Error;
             // What the cook wrote resolves in this editor from now on: the
             // compiled view reads the new cells, not the startup scan's.
             MountCookedScene(ResolveContentRoot(assetsRoot), *assets, result->CookedScenePath);
-            state.Published.insert(result->CookedScenePath.generic_string());
+            state.Published.insert_or_assign(result->CookedScenePath.generic_string(), revisions);
             state.Last = Record{
                 .CookedScenePath = result->CookedScenePath,
                 .ContentRoot = assetsRoot,
@@ -223,15 +239,16 @@ CookSession::Work CookSession::CollectWorld(WorldDocument& world, const Document
         return {};
     auto inputBox = std::make_shared<std::optional<WorldCookInput>>(std::move(*input));
     const std::string stem = std::filesystem::path(std::string(world.WorldPath())).stem().string();
-    return [inputBox, stem, assetsRoot, assets = Assets_, &logging = Logging]() -> Publish {
+    return [inputBox, revisions = RevisionsOf(world.OpenDocuments()), stem, assetsRoot, assets = Assets_,
+            &logging = Logging]() -> Publish {
         WorldCookInput value = std::move(inputBox->value());
         inputBox->reset();
         auto result = std::make_shared<WorldCookResult>(ExecuteWorldCook(std::move(value), assetsRoot, logging));
-        return [result, stem, assetsRoot, assets](SharedState& state) {
+        return [result, revisions, stem, assetsRoot, assets](SharedState& state) {
             if (!result->Success)
                 return result->Error;
             MountWorldCook(assetsRoot, *assets, result->CookedManifestPath);
-            state.Published.insert(stem);
+            state.Published.insert_or_assign(stem, revisions);
             return std::string{};
         };
     };
@@ -512,7 +529,7 @@ const CookSession::Record* CookSession::LastRecord() const
 const std::optional<CookSession::Publication>& CookSession::FocusPublication()
 {
     const EditorDocument& focus = World_.FocusDocument();
-    std::string key = std::to_string(State->PublicationSerial) + '|';
+    std::string key = std::to_string(State->PublicationSerial) + '|' + std::to_string(focus.Instance()) + '|';
     if (World_.IsWorld())
         key += std::string(World_.WorldPath()) + '|'
             + (World_.IsWorldSceneFocused() ? std::string("world scene") : ZoneIdToString(World_.FocusZone()));
@@ -528,18 +545,24 @@ const std::optional<CookSession::Publication>& CookSession::FocusPublication()
     const std::filesystem::path assetsRoot = Project_->AssetsRoot();
     Publication found;
     found.ContentRoot = assetsRoot;
+    std::string cookedAs;
     if (World_.IsWorld())
     {
-        const std::string worldStem = std::filesystem::path(std::string(World_.WorldPath())).stem().string();
-        found.Scene = WorldCookScenePath(assetsRoot, worldStem,
+        cookedAs = std::filesystem::path(std::string(World_.WorldPath())).stem().string();
+        found.Scene = WorldCookScenePath(assetsRoot, cookedAs,
                                          World_.IsWorldSceneFocused() ? std::nullopt
                                                                       : std::optional<ZoneId>(World_.FocusZone()));
-        found.ThisSession = State->Published.contains(worldStem);
     }
     else
     {
         found.Scene = StandaloneCookScenePath(assetsRoot, focus);
-        found.ThisSession = State->Published.contains(found.Scene.generic_string());
+        cookedAs = found.Scene.generic_string();
+    }
+    if (const auto cooked = State->Published.find(cookedAs); cooked != State->Published.end())
+    {
+        found.ThisSession = true;
+        if (const auto read = cooked->second.find(focus.Instance()); read != cooked->second.end())
+            found.CookedRevision = read->second;
     }
     std::error_code ec;
     if (!found.Scene.empty() && std::filesystem::is_regular_file(found.Scene, ec))

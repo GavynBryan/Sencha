@@ -22,6 +22,7 @@ class CookArtifactTransaction;
 [[nodiscard]] bool RestoreCookStepArtifacts(
     const CookStepReceipt& receipt,
     const std::filesystem::path& assetsRoot,
+    std::string_view stem,
     CookArtifactTransaction& transaction,
     std::vector<CookedArtifact>& publicArtifacts,
     std::unordered_set<std::string>& generatedPaths,

@@ -38,7 +38,7 @@ bool BakeDocumentProbes(const DocumentCookContext& ctx,
     {
         std::string restoreError;
         CookedArtifact restoredProbe;
-        if (!catalog.RestoreStep(*reuse.Probes, assetsRoot, transaction, false,
+        if (!catalog.RestoreStep(*reuse.Probes, assetsRoot, ctx.Stem(), transaction, false,
                                  restoredProbe, &restoreError))
         {
             result.Error = "CookDocument: " + restoreError;

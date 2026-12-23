@@ -106,13 +106,11 @@ namespace
 
     // Restore a reusable channel's cached .stex through the transaction.
     bool RestoreChannel(const CookStepReceipt& reusable,
-                        const std::filesystem::path& assetsRoot,
-                        CookArtifactTransaction& transaction,
-                        DocumentArtifactCatalog& catalog,
+                        const DocumentCookContext& ctx,
                         std::optional<CookedArtifact>& artifact, std::string* error)
     {
         CookedArtifact restored;
-        if (!catalog.RestoreStep(reusable, assetsRoot, transaction, true, restored, error))
+        if (!ctx.Catalog.RestoreStep(reusable, ctx.AssetsRoot, ctx.Stem(), ctx.Transaction, true, restored, error))
             return false;
         artifact = restored;
         return true;
@@ -226,9 +224,6 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
                           std::optional<CookedArtifact>& directArtifact,
                           std::optional<CookedArtifact>& aoArtifact)
 {
-    const std::filesystem::path& assetsRoot = ctx.AssetsRoot;
-    CookArtifactTransaction& transaction = ctx.Transaction;
-    DocumentArtifactCatalog& catalog = ctx.Catalog;
     CookStepProgress& progress = ctx.Progress;
     DocumentCookResult& result = ctx.Result;
 
@@ -251,7 +246,7 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
     progress.Begin(CookStepIds::DirectLightmap);
     if (directReuse)
     {
-        if (!RestoreChannel(*reuse.Direct, assetsRoot, transaction, catalog, directArtifact,
+        if (!RestoreChannel(*reuse.Direct, ctx, directArtifact,
                             &error))
         {
             result.Error = "CookDocument: " + error;
@@ -270,7 +265,7 @@ bool BakeDocumentLightmap(const DocumentCookContext& ctx,
         progress.Begin(CookStepIds::AmbientOcclusion);
         if (aoReuse)
         {
-            if (!RestoreChannel(*reuse.Ao, assetsRoot, transaction, catalog, aoArtifact, &error))
+            if (!RestoreChannel(*reuse.Ao, ctx, aoArtifact, &error))
             {
                 result.Error = "CookDocument: " + error;
                 return false;

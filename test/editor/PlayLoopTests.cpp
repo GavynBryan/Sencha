@@ -554,6 +554,41 @@ TEST_F(PlayLoopTest, ALevelIsNeverHeldToTheSpawnedPrefabRule)
     EXPECT_TRUE(SpawnedPrefabProblems(level).empty());
 }
 
+TEST_F(PlayLoopTest, WhatACookPublishedSaysWhichRevisionOfTheOpenLevelItRead)
+{
+    AuthorScene("levels/hall.sscene", 7.0f);
+    Open("levels/hall.sscene");
+    World.FocusDocument().MarkDirty();
+    ASSERT_TRUE(World.FocusDocument().Save());
+    ASSERT_TRUE(Cook.StartById("full"));
+    Pump();
+    ASSERT_TRUE(Cook.FocusPublication().has_value());
+    EXPECT_EQ(Cook.FocusPublication()->CookedRevision, World.FocusDocument().Revision());
+
+    World.FocusDocument().MarkDirty();
+    ASSERT_TRUE(World.FocusDocument().Save());
+    EXPECT_NE(Cook.FocusPublication()->CookedRevision, World.FocusDocument().Revision());
+
+    Open("levels/hall.sscene");
+    EXPECT_TRUE(Cook.FocusPublication()->ThisSession);
+    EXPECT_FALSE(Cook.FocusPublication()->CookedRevision.has_value()) << "read again, so not what that cook read";
+}
+
+TEST_F(PlayLoopTest, WhatAWorldsCookPublishedSaysWhichRevisionOfTheOpenZoneItRead)
+{
+    Write("materials/dev/gray.smat", "{}");
+    World.NewWorld("Range");
+    World.FocusDocument().GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    World.FocusDocument().MarkDirty();
+    const fs::path worldFile = AssetsDir() / "worlds/range.sworld";
+    fs::create_directories(worldFile.parent_path());
+    ASSERT_TRUE(World.SaveWorldAs(worldFile.generic_string()));
+    ASSERT_TRUE(Cook.StartById("full"));
+    Pump();
+    ASSERT_TRUE(Cook.FocusPublication().has_value());
+    EXPECT_EQ(Cook.FocusPublication()->CookedRevision, World.FocusDocument().Revision());
+}
+
 TEST_F(PlayLoopTest, AWorldOpenInTheEditorIsCookedAsItIsHeldNotReadAgain)
 {
     Write("materials/dev/gray.smat", "{}");

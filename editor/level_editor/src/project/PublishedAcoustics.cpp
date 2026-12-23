@@ -24,6 +24,8 @@ PublishedAcoustics::~PublishedAcoustics()
 
 void PublishedAcoustics::Hide()
 {
+    if (!From)
+        return;
     if (Task.IsValid())
         Tasks.Cancel(Task);
     Task = {};
@@ -48,7 +50,7 @@ PublishedAcoustics::Content PublishedAcoustics::Read(const CookSession::Publicat
     for (const AcousticNode& node : file.Zone.Nodes)
         around.ExpandToInclude(node.Centre);
     const Vec3d middle = file.Zone.Nodes.empty() ? Vec3d::Zero() : around.Center();
-    return { .State = published.ThisSession ? PublishedAcousticsState::Current : PublishedAcousticsState::Unverified,
+    return { .State = published.CookedRevision ? PublishedAcousticsState::Current : PublishedAcousticsState::Unverified,
              .Drawn = std::make_shared<const std::vector<EditorLineSegment>>(AcousticLines(file.Zone)),
              .Top = Vec3d(middle.X, file.Zone.Nodes.empty() ? 0.0f : around.Max.Y + 1.0f, middle.Z) };
 }
@@ -61,8 +63,6 @@ void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& pub
     {
         Hide();
         From = std::move(source);
-        RevisionRead = level.Revision();
-        UnsavedWhenRead = level.IsDirty();
         Loaded->State = published ? PublishedAcousticsState::Loading : PublishedAcousticsState::NotCooked;
         if (published)
             Task = Tasks.Submit<Content>([published = *published] { return Read(published); },
@@ -71,7 +71,7 @@ void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& pub
                                                  *loaded = std::move(content);
                                          });
     }
-    EditedSince = UnsavedWhenRead || level.IsDirty() || level.Revision() != RevisionRead;
+    EditedSince = level.IsDirty() || (published && published->CookedRevision.value_or(level.Revision()) != level.Revision());
 }
 
 PublishedAcousticsState PublishedAcoustics::State() const

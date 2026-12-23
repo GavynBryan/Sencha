@@ -1,5 +1,6 @@
 #include "CookStepCache.h"
 
+#include "CookArtifactPaths.h"
 #include "CookArtifactTransaction.h"
 #include "CookGraph.h"
 
@@ -92,6 +93,7 @@ const CookStepReceipt* FindReusableCookStep(
 bool RestoreCookStepArtifacts(
     const CookStepReceipt& receipt,
     const std::filesystem::path& assetsRoot,
+    std::string_view stem,
     CookArtifactTransaction& transaction,
     std::vector<CookedArtifact>& publicArtifacts,
     std::unordered_set<std::string>& generatedPaths,
@@ -107,17 +109,20 @@ bool RestoreCookStepArtifacts(
                 *error = "cached step artifact has an invalid asset path";
             return false;
         }
-        const std::string relative(ContentRelativePath(cached.Path));
+        // The receipt may be of the same source cooked into another folder: alone, or as a world's zone.
+        const std::string relative = DocumentArtifactRel(
+            stem, std::filesystem::path(ContentRelativePath(cached.Path)).filename().generic_string());
+        const std::string assetPath = AssetPathOf(relative);
         const std::filesystem::path active = assetsRoot / ".cooked" / relative;
         if (!CopyFile(assetsRoot / cached.FileRelPath,
                       transaction.Stage(active), error))
             return false;
         publicArtifacts.push_back(CookedArtifact{
-            cached.Path, ".cooked/" + relative, cached.Type, cached.ContentHash });
+            assetPath, ".cooked/" + relative, cached.Type, cached.ContentHash });
         if (sceneReference)
         {
-            generatedPaths.insert(cached.Path);
-            materialRefs.push_back(cached.Path);
+            generatedPaths.insert(assetPath);
+            materialRefs.push_back(assetPath);
         }
     }
     return true;

@@ -123,6 +123,8 @@ public:
         std::filesystem::path Scene;
         std::filesystem::path ContentRoot;
         bool ThisSession = false;
+        // EditorDocument::Revision of the focus document as that cook read it, when it was open then.
+        std::optional<std::uint64_t> CookedRevision;
 
         friend bool operator==(const Publication&, const Publication&) = default;
     };

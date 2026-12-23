@@ -105,12 +105,13 @@ public:
     // (probes).
     [[nodiscard]] bool RestoreStep(const CookStepReceipt& receipt,
                                    const std::filesystem::path& assetsRoot,
+                                   std::string_view stem,
                                    CookArtifactTransaction& transaction,
                                    bool sceneReferenced,
                                    CookedArtifact& primary,
                                    std::string* error)
     {
-        if (!RestoreCookStepArtifacts(receipt, assetsRoot, transaction, Artifacts_,
+        if (!RestoreCookStepArtifacts(receipt, assetsRoot, stem, transaction, Artifacts_,
                                       Generated_, SceneRefs_, sceneReferenced, error))
             return false;
         primary = Artifacts_.back();

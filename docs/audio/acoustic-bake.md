@@ -11,7 +11,7 @@ It serves anything that needs to know how sound moves, so it includes nothing fr
 
 | Part | What it is for |
 | --- | --- |
-| `Cells` | Finds the node at a position. A position within a cell of a wall may have several nodes near it: `VisitAirNear` gives each point of air there with its node, and whoever asks takes the nearest it can see. `FindAcousticAir` does that and `FindAcousticNode` gives its node alone. |
+| `Cells` | Finds the node at a position. A position within a cell of a wall may have several nodes near it: `VisitAirNear` gives each point of air there with its node, and whoever asks takes the nearest it can see. `FindAcousticNode` does that. |
 | `Nodes` | A region whose parts can broadly see one another, such as a room. Its centre is always in the air. |
 | `Openings` | Where two nodes meet: a rectangle, how many of its square metres are open, and how deep the wall is. |
 | `Surfaces` | The zone's own triangles, then its neighbours' that reach into it, in a tree a line can be tested against. |
@@ -70,7 +70,8 @@ The same input gives the same bytes, with workers or without.
 
 The document cook's `acoustics` step (`DocumentAcousticCook.h`) bakes each level and each zone of a
 world into `<scene stem>/acoustics.sacoustic`, which the cooked scene names as it does its navigation.
-A profile that cooks navigation cooks acoustics, and one that leaves it out keeps what was there.
+The Full and No Lighting profiles bake them and Lighting Only keeps what was there. A profile saved before
+this step existed keeps what was there too, until the step is added to it.
 
 - **What it reads** is the solid geometry the collision and navigation steps read, its materials'
   surfaces, and what the neighbouring zones collide with inside the space baked. Entities pass through
@@ -99,8 +100,8 @@ the zone loads without it.
 **Acoustics**, among the View actions, draws what the open level's last cook published. It is off until
 asked for. Each opening is its rectangle, green where all of it is open through to red where nearly none
 is, with a tick on the side its normal leaves by. Each node is a small cross joined to its openings. A
-label says when the level was edited since that cook, or when the cook is from an earlier session. An
-edit to a neighbouring zone is not noticed.
+label says when the level was edited since that cook, or when the cook was of an earlier session or read
+the level while it was not open. An edit to a neighbouring zone is not noticed.
 
 ## Limits
 
@@ -127,7 +128,7 @@ the level is wider than its rooms.
 ## What to know before relying on it
 
 - A place in open air is never answered as solid, save in a sealed space too small to stand
-  in. What answers is that place itself or air less than two of the smallest cells away. Tests sweep
+  in. Tests sweep
   eleven levels for this against the solids they are made of.
 - Give it solids that are closed. A wall with one face has air on both sides and no thickness. Where
   every surface around is seen from its back, as under ground that has no underside, it is solid.

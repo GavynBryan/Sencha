@@ -20,7 +20,7 @@ enum class PublishedAcousticsState : std::uint8_t
     Loading,
     NotCooked,
     Unreadable,
-    Unverified, // shown, from a cook this session did not make
+    Unverified, // shown, from a cook that did not read the level as it is open now
     Edited,     // shown, and the level is no longer what was cooked
     Current,
 };
@@ -68,8 +68,6 @@ private:
     AsyncTaskQueue& Tasks;
     AsyncTaskHandle Task;
     std::optional<Source> From;
-    std::uint64_t RevisionRead = 0;
-    bool UnsavedWhenRead = false;
     bool EditedSince = false;
     // Replaced with each read, so one still running for an older source finds nothing to fill.
     std::shared_ptr<Content> Loaded = std::make_shared<Content>();

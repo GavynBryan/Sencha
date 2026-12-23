@@ -62,9 +62,10 @@ protected:
 
     [[nodiscard]] fs::path ScenePath() const { return Root / ".cooked/levels/hall.smap"; }
 
-    [[nodiscard]] CookSession::Publication Published(bool thisSession = true) const
+    // By a cook that read revision `cooked` of the level.
+    [[nodiscard]] CookSession::Publication Published(std::optional<std::uint64_t> cooked = 0) const
     {
-        return { .Scene = ScenePath(), .ContentRoot = Root, .ThisSession = thisSession };
+        return { .Scene = ScenePath(), .ContentRoot = Root, .ThisSession = cooked.has_value(), .CookedRevision = cooked };
     }
 
     // The state once whatever `Show` asked for has been read.
@@ -108,18 +109,23 @@ TEST_F(PublishedAcousticsTest, AreReadOffTheOwnerThreadAndThenDrawn)
 
 TEST_F(PublishedAcousticsTest, SayWhenTheyAreNotWhatTheLevelIsNow)
 {
-    EXPECT_EQ(ShowAndRead(Published(false)), PublishedAcousticsState::Unverified);
+    EXPECT_EQ(ShowAndRead(Published(std::nullopt)), PublishedAcousticsState::Unverified);
     EXPECT_EQ(ShowAndRead(Published()), PublishedAcousticsState::Current);
     Level.GetScene().CreateBrush(Vec3d::Zero(), Vec3d(1.0f, 1.0f, 1.0f));
     Level.MarkDirty();
     EXPECT_EQ(ShowAndRead(Published()), PublishedAcousticsState::Edited);
     EXPECT_NE(Acoustics.Shown(), nullptr) << "still drawn, and said to be old";
     EXPECT_FALSE(PublishedAcousticsNote(Acoustics.State()).empty());
-
-    EXPECT_EQ(ShowAndRead(Published(), 2), PublishedAcousticsState::Edited) << "edited while it cooked";
     Level.MarkDirty(false);
-    EXPECT_EQ(ShowAndRead(Published(), 2), PublishedAcousticsState::Edited) << "saving does not cook";
-    EXPECT_EQ(ShowAndRead(Published(), 3), PublishedAcousticsState::Current);
+    EXPECT_EQ(ShowAndRead(Published()), PublishedAcousticsState::Edited) << "saving does not cook";
+    EXPECT_EQ(ShowAndRead(Published(Level.Revision()), 2), PublishedAcousticsState::Current);
+}
+
+TEST_F(PublishedAcousticsTest, AnEditMadeAndSavedBeforeTheyAreShownStillCounts)
+{
+    Level.MarkDirty();
+    Level.MarkDirty(false);
+    EXPECT_EQ(ShowAndRead(Published()), PublishedAcousticsState::Edited);
 }
 
 TEST_F(PublishedAcousticsTest, SayWhyThereAreNone)

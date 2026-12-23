@@ -3375,3 +3375,13 @@ described in `docs/navigation/runtime.md`, "Agents".
   zone.
 - **Trigger:** a world that puts walls in its own scene. Either its solids join
   each zone's halo, or `AcousticZones` holds one more.
+
+## Stopping a cook in the middle of a zone's acoustics
+
+- **What:** the bake is one call on one thread and does not look at whether the
+  cook was cancelled, so a cancel waits for the zone it is in.
+- **Where:** `BakeAcousticZone` (`assets/cook/AcousticBake.h`), which already
+  takes a `JobSystem`, and `DocumentAcousticCook.cpp`, which gives it none.
+- **Impact:** up to 9 seconds on the template's levels in a Debug build.
+- **Trigger:** a level whose acoustics take long enough to be waited on in a
+  Release build.

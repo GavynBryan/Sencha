@@ -71,7 +71,7 @@ bool RestoreAcoustics(const DocumentCookContext& ctx, const CookStepReceipt& reu
                       std::optional<CookedArtifact>& artifact)
 {
     std::string error;
-    if (!ctx.Catalog.RestoreStep(reusable, ctx.AssetsRoot, ctx.Transaction, false, artifact.emplace(), &error))
+    if (!ctx.Catalog.RestoreStep(reusable, ctx.AssetsRoot, ctx.Stem(), ctx.Transaction, false, artifact.emplace(), &error))
     {
         ctx.Result.Error = "CookDocument: " + error;
         return false;

@@ -301,6 +301,17 @@ protected:
 };
 } // namespace
 
+TEST_F(AcousticWorldCookTest, AZoneCookedAloneFirstStillPublishesItsAcousticsInTheWorldsFolder)
+{
+    const DocumentCookResult alone = CookDocument(World_.ResolveScenePath(World_.Manifest().Zones.at(0).SceneRef), Root,
+                                                  16.0, &Logging, nullptr, {}, {});
+    ASSERT_TRUE(alone.Success) << alone.Error;
+    const ZoneHeader zone = CookFirstZone();
+    const std::string path = ReadCookedScene(Root / zone.CookedSceneRef).Sidecars.Acoustics.value().Path;
+    EXPECT_TRUE(path.starts_with("asset://_world-generations/")) << path;
+    EXPECT_FALSE(AcousticsOf(zone).Nodes.empty());
+}
+
 TEST_F(AcousticWorldCookTest, ANeighboursWallsInReachStopTheAirAndOnesPastItChangeNothing)
 {
     const Vec3d overhead = kFirstRoom + Vec3d(0.0f, 4.0f, 0.0f);

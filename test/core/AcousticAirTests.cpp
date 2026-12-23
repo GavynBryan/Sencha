@@ -29,7 +29,6 @@ namespace
         std::uint32_t InSolid = 0;
         std::uint32_t AirCalledSolid = 0;
         std::uint32_t SolidCalledAir = 0;
-        float FarthestAnswer = 0.0f;  // metres from a place in air to the air that answered
         Vec3d FirstWrong;
     };
 
@@ -51,9 +50,7 @@ namespace
             const float depth = depthInSolid(place);
             if (std::abs(depth) < kSkin)
                 continue;
-            const AcousticAirPoint answer = FindAcousticAir(zone, place);
-            const bool found = answer.Node != kNoAcousticNode;
-            answers.FarthestAnswer = std::max(answers.FarthestAnswer, Vec3d::Distance(place, answer.Position));
+            const bool found = FindAcousticNode(zone, place) != kNoAcousticNode;
             ++(depth < 0.0f ? answers.InAir : answers.InSolid);
             if (found == (depth < 0.0f))
                 continue;
@@ -127,6 +124,44 @@ namespace
         return level;
     }
 
+    // A floor of low ridges running along z, flat enough that a large cell holds it whole.
+    constexpr float kRidge = 0.3f;
+    constexpr float kRidgeHalf = 2.0f;  // metres from a trough to the crest beside it
+
+    float RidgeAt(float x)
+    {
+        const float along = std::fmod(std::abs(x) / kRidgeHalf, 2.0f);
+        return kRidge * (along < 1.0f ? along : 2.0f - along);
+    }
+
+    Level RidgedHall()
+    {
+        constexpr int kStrips = 24;
+        constexpr float kHall = kRidgeHalf * kStrips, kBottom = -kWall, kCeiling = 4.0f;
+        Level level;
+        level.AddSolid({ -kWall, kCeiling, -kWall }, { kHall + kWall, kCeiling + kWall, kHall + kWall });
+        level.AddSolid({ -kWall, kBottom, -kWall }, { 0.0f, kCeiling, kHall + kWall });
+        level.AddSolid({ kHall, kBottom, -kWall }, { kHall + kWall, kCeiling, kHall + kWall });
+        level.AddSolid({ 0.0f, kBottom, -kWall }, { kHall, kCeiling, 0.0f });
+        level.AddSolid({ 0.0f, kBottom, kHall }, { kHall, kCeiling, kHall + kWall });
+        const auto addQuad = [&](const Vec3d& a, const Vec3d& b, const Vec3d& c, const Vec3d& d) {
+            level.Triangles.push_back({ a, b, c });
+            level.Triangles.push_back({ a, c, d });
+        };
+        for (int strip = 0; strip < kStrips; ++strip)
+        {
+            const float x0 = kRidgeHalf * static_cast<float>(strip), x1 = x0 + kRidgeHalf;
+            const float y0 = RidgeAt(x0), y1 = RidgeAt(x1);
+            addQuad({ x0, y0, 0.0f }, { x0, y0, kHall }, { x1, y1, kHall }, { x1, y1, 0.0f });
+            addQuad({ x0, kBottom, 0.0f }, { x1, kBottom, 0.0f }, { x1, kBottom, kHall }, { x0, kBottom, kHall });
+            addQuad({ x0, kBottom, 0.0f }, { x0, y0, 0.0f }, { x1, y1, 0.0f }, { x1, kBottom, 0.0f });
+            addQuad({ x0, kBottom, kHall }, { x1, kBottom, kHall }, { x1, y1, kHall }, { x0, y0, kHall });
+        }
+        addQuad({ 0.0f, kBottom, 0.0f }, { 0.0f, kBottom, kHall }, { 0.0f, 0.0f, kHall }, { 0.0f, 0.0f, 0.0f });
+        addQuad({ kHall, kBottom, 0.0f }, { kHall, 0.0f, 0.0f }, { kHall, 0.0f, kHall }, { kHall, kBottom, kHall });
+        return level;
+    }
+
     const std::vector<Swept>& SweptLevels()
     {
         static const std::vector<Swept> levels = {
@@ -161,11 +196,23 @@ TEST_P(AcousticAirOf, IsToldFromItsSolidsEverywhere)
     const Vec3d& wrong = answers.FirstWrong;
     EXPECT_LE(answers.AirCalledSolid, GetParam().MayBeWrong) << "first at " << wrong.X << ' ' << wrong.Y << ' ' << wrong.Z;
     EXPECT_EQ(answers.SolidCalledAir, 0u) << "first at " << wrong.X << ' ' << wrong.Y << ' ' << wrong.Z;
-    EXPECT_LT(answers.FarthestAnswer, 2.0f * result.SmallestCell);
 }
 
 INSTANTIATE_TEST_SUITE_P(Each, AcousticAirOf, testing::ValuesIn(SweptLevels()),
                          [](const testing::TestParamInfo<Swept>& each) { return std::string(each.param.Name); });
+
+TEST(AcousticAir, ARidgedFloorIsToldFromTheAirOverIt)
+{
+    const Level level = RidgedHall();
+    const AcousticBakeResult result = Bake(level);
+    const Answers answers = AskThroughout(result.Zone, [&](const Vec3d& place) {
+        const float inFloor = place.X > 0.0f && place.Z > 0.0f ? RidgeAt(place.X) - place.Y : -1.0f;
+        return std::max(level.DepthInSolid(place), inFloor);
+    });
+    EXPECT_GT(answers.InAir, 1000u);
+    EXPECT_EQ(answers.AirCalledSolid, 0u);
+    EXPECT_EQ(answers.SolidCalledAir, 0u);
+}
 
 TEST(AcousticAir, ThinWallPartsNodesWhereverInACellItStands)
 {
