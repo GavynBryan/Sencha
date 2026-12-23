@@ -106,79 +106,72 @@ namespace
         return true;
     }
 
+    bool SupportMatches(MovementSupportCondition wanted, SupportKind support, std::string* failure)
+    {
+        const auto is = [&](SupportKind kind, const char* otherwise)
+        {
+            if (support == kind)
+                return true;
+            if (failure) *failure = otherwise;
+            return false;
+        };
+        switch (wanted)
+        {
+        case MovementSupportCondition::Any:    return true;
+        case MovementSupportCondition::None:   return is(SupportKind::None, "support is not none");
+        case MovementSupportCondition::Stable: return is(SupportKind::Stable, "support is not stable");
+        case MovementSupportCondition::Steep:  return is(SupportKind::Steep, "support is not steep");
+        }
+        return true;
+    }
+
+    bool ImmersionMatches(std::optional<float> atLeast, float immersion, std::string* failure)
+    {
+        if (!atLeast || immersion >= *atLeast)
+            return true;
+        if (failure) *failure = std::format("immersion {} is below {}", immersion, *atLeast);
+        return false;
+    }
+
+    bool SurfaceFrictionMatches(std::optional<float> atMost, const MovementResolveContext& context,
+                                std::string* failure)
+    {
+        if (!atMost)
+            return true;
+        if (context.Support == SupportKind::None)
+        {
+            if (failure) *failure = "nothing is underfoot";
+            return false;
+        }
+        if (context.SurfaceFriction <= *atMost)
+            return true;
+        if (failure) *failure = std::format("surface friction {} is above {}", context.SurfaceFriction, *atMost);
+        return false;
+    }
+
+    bool JumpMatches(std::optional<bool> wanted, bool jump, std::string* failure)
+    {
+        if (!wanted || *wanted == jump)
+            return true;
+        if (failure) *failure = jump ? "this tick asks for a jump" : "this tick does not ask for a jump";
+        return false;
+    }
+
     bool LayerMatches(const BoundMovementLayer& layer,
                       const MovementResolveContext& context,
                       std::string* failure)
     {
-        if (layer.When.Mode && *layer.When.Mode != context.Mode)
+        const BoundMovementLayerCondition& when = layer.When;
+        if (when.Mode && *when.Mode != context.Mode)
         {
             if (failure) *failure = "locomotion mode does not match";
             return false;
         }
-
-        switch (layer.When.Support)
-        {
-        case MovementSupportCondition::Any:
-            break;
-        case MovementSupportCondition::None:
-            if (context.Support != SupportKind::None)
-            {
-                if (failure) *failure = "support is not none";
-                return false;
-            }
-            break;
-        case MovementSupportCondition::Stable:
-            if (context.Support != SupportKind::Stable)
-            {
-                if (failure) *failure = "support is not stable";
-                return false;
-            }
-            break;
-        case MovementSupportCondition::Steep:
-            if (context.Support != SupportKind::Steep)
-            {
-                if (failure) *failure = "support is not steep";
-                return false;
-            }
-            break;
-        }
-
-        if (layer.When.ImmersionAtLeast
-            && context.Immersion < *layer.When.ImmersionAtLeast)
-        {
-            if (failure)
-            {
-                *failure = std::format("immersion {} is below {}",
-                                       context.Immersion,
-                                       *layer.When.ImmersionAtLeast);
-            }
-            return false;
-        }
-
-        if (layer.When.SurfaceFrictionAtMost
-            && (context.Support == SupportKind::None || context.SurfaceFriction > *layer.When.SurfaceFrictionAtMost))
-        {
-            if (failure)
-            {
-                *failure = context.Support == SupportKind::None
-                    ? "nothing is underfoot"
-                    : std::format("surface friction {} is above {}", context.SurfaceFriction,
-                                  *layer.When.SurfaceFrictionAtMost);
-            }
-            return false;
-        }
-
-        if (layer.When.Jump && *layer.When.Jump != context.Jump)
-        {
-            if (failure)
-            {
-                *failure = context.Jump ? "this tick does not ask for a jump"
-                                        : "this tick asks for a jump";
-            }
-            return false;
-        }
-
-        return QueryMatches(layer.When.Tags, context.Tags, failure);
+        return SupportMatches(when.Support, context.Support, failure)
+            && ImmersionMatches(when.ImmersionAtLeast, context.Immersion, failure)
+            && SurfaceFrictionMatches(when.SurfaceFrictionAtMost, context, failure)
+            && JumpMatches(when.Jump, context.Jump, failure)
+            && QueryMatches(when.Tags, context.Tags, failure);
     }
 
     void ApplyOptional(float& target,

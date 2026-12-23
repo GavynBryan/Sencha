@@ -456,7 +456,6 @@
 24	engine/src/movement/MovementModeSystems.cpp	LocomotionModeTransitionSystem::StepImpl
 23	engine/src/movement/MovementModeSystems.cpp	ModeTagProjectionSystem::StepImpl
 17	engine/src/movement/MovementProfileBindingCache.cpp	MovementProfileBindingCache::Get
-21	engine/src/movement/MovementProfileRuntime.cpp	LayerMatches
 19	engine/src/navigation/NavAgentConsole.cpp	RegisterNavigationAgentConsole
 37	engine/src/navigation/NavAgentSystem.cpp	NavAgentSystem::State::Follow
 25	engine/src/navigation/NavAgentSystem.cpp	NavAgentSystem::State::Gather
