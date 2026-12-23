@@ -205,17 +205,24 @@ TEST(MeshTriangles, AFartherSideThatFacesTheDirectionBeatsANearerOneThatDoesNot)
     toWorld.Scale.X = -1.0f;
     const std::optional<FacingPoint> mirrored = crate.NearestFacing(fromTheRight, toWorld, kEverySection);
     ASSERT_TRUE(mirrored.has_value());
+    EXPECT_LT(Vec3d::Distance(mirrored->Position, right->Position), 2e-4f);
     EXPECT_LT(Vec3d::Distance(mirrored->Normal, Vec3d(1.0f, 0.0f, 0.0f)), 1e-5f);
 }
 
 TEST(MeshTriangles, APointAtTheReachIsOutOfIt)
 {
     const MeshTriangles crate(StaticMeshPrimitives::BuildCube(1.0f));
-    FacingPointQuery query{ .From = Vec3d(1.5f, 0.0f, 0.0f), .Direction = Vec3d(1.0f, 0.0f, 0.0f), .Reach = 1.0f };
-    EXPECT_FALSE(crate.NearestFacing(query, Transform3f::Identity(), kEverySection).has_value());
-    query.Reach = 1.001f;
-    EXPECT_TRUE(crate.NearestFacing(query, Transform3f::Identity(), kEverySection).has_value());
-    EXPECT_FALSE(crate.NearestFacing(query, Transform3f::Identity(), 0u).has_value());
+    // From outside, and from inside, where sides that face elsewhere are nearer.
+    for (const FacingPointQuery& atReach :
+         { FacingPointQuery{ .From = Vec3d(1.5f, 0.0f, 0.0f), .Direction = Vec3d(1.0f, 0.0f, 0.0f), .Reach = 1.0f },
+           FacingPointQuery{ .From = Vec3d(0.25f, 0.375f, 0.375f), .Direction = Vec3d(1.0f, 0.0f, 0.0f), .Reach = 0.25f } })
+    {
+        EXPECT_FALSE(crate.NearestFacing(atReach, Transform3f::Identity(), kEverySection).has_value());
+        FacingPointQuery farther = atReach;
+        farther.Reach += 0.001f;
+        EXPECT_TRUE(crate.NearestFacing(farther, Transform3f::Identity(), kEverySection).has_value());
+        EXPECT_FALSE(crate.NearestFacing(farther, Transform3f::Identity(), 0u).has_value());
+    }
 }
 
 TEST(MeshTriangles, AMeshPressedFlatIsStillFound)
