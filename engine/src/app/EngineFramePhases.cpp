@@ -21,6 +21,7 @@
 #include <runtime/spawn/NetPrefabSpawner.h>
 #include <runtime/spawn/GainedMemberSpawns.h>
 #include <runtime/spawn/SceneSpawnService.h>
+#include <world/EntityDestruction.h>
 #include <world/FocusPartitions.h>
 #include <world/RuntimeWorld.h>
 #include <time/TimingHistory.h>
@@ -951,6 +952,8 @@ void Engine::RegisterSimulationFramePhases()
         // Chains announced during fixed logic complete this tick.
         if (AuthoredEventDispatcher* events = engine.TryAuthoredEvents())
             (void)events->Drain(ctx.CurrentTick.TickIndex);
+        // What the pass and its chains asked to end, ends with them, before physics.
+        DestroyRequestedEntities(entities);
 
         PhysicsContext physics{
             .Config = config,

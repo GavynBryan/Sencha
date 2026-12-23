@@ -63,6 +63,15 @@ enum class ShellAction : std::uint8_t
 
 [[nodiscard]] std::string_view ShellActionName(ShellAction action);
 
+class World;
+struct InputActionView;
+
+[[nodiscard]] InputActionId ShellActionId(ShellAction action);
+[[nodiscard]] bool ShellActionFired(const InputActionView& actions, ShellAction action);
+// This frame's mapped actions, as the World's InputActionState resolved them; false
+// in a World with none.
+[[nodiscard]] bool ShellActionFired(const World& world, ShellAction action);
+
 // Null when the name is not one of these, which is how the reserved-namespace
 // check tells a redeclaration from a mistake.
 [[nodiscard]] const InputActionDefinition* FindShellAction(std::string_view name);
