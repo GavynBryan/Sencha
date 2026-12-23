@@ -118,8 +118,6 @@ public:
     [[nodiscard]] LevelChangeAdmission Request(LevelChangeRequest request);
 
     [[nodiscard]] LevelChangeStatus Status() const { return Current; }
-    // What the level brings back may still be on its way.
-    [[nodiscard]] bool UnderWay() const;
     // Counts accepted requests, so a caller can tell its own change from a later one.
     [[nodiscard]] std::uint64_t Serial() const { return Accepted; }
     // Of the latest accepted request.
@@ -131,6 +129,8 @@ public:
     void Advance();
 
 private:
+    // What the level brings back may still be on its way.
+    [[nodiscard]] bool UnderWay() const;
     void Fail(std::vector<std::string> reasons);
     [[nodiscard]] static bool Forgets(const LevelChangeRequest& request, const std::optional<LevelReference>& leaving);
     static void ForgetFor(World& world, const LevelChangeRequest& request);

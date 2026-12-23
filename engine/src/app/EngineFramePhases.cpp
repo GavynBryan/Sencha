@@ -34,7 +34,6 @@
 #include <zone/WorldPartitionRuntime.h>
 #include <zone/ZoneHunting.h>
 #include <zone/ZoneMembership.h>
-#include <zone/ZoneStateMemory.h>
 #include <world/transform/PresentationLeans.h>
 #include <world/transform/TransformHistory.h>
 #include <core/console/ConsoleService.h>
@@ -920,8 +919,6 @@ void Engine::RegisterSimulationFramePhases()
                          &travelLog);
         }
         engine.LevelChanges().Advance();
-        if (!engine.LevelChanges().UnderWay())
-            SeedOccupantsThatLeft(entities);
         engine.Saves().Advance();
     });
 

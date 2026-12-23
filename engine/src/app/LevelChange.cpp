@@ -16,6 +16,7 @@
 #include <world/held/HeldRecords.h>
 #include <world/identity/PendingReferences.h>
 #include <zone/GainedSpawnRequests.h>
+#include <zone/ZoneStateMemory.h>
 #include <zone/ZoneStateStore.h>
 
 #include <utility>
@@ -145,6 +146,8 @@ void LevelChange::Commit()
 
 void LevelChange::Advance()
 {
+    if (!UnderWay())
+        return SeedOccupantsThatLeft(Host.World().Entities());
     if (Current == LevelChangeStatus::Loading)
     {
         switch (Host.Level().Residency())
