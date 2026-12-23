@@ -3891,3 +3891,10 @@ format changes.
 `Frame` the blocker stands, and `AcousticZones::Block` takes that. `StandingBlocker` gains `Strongest`, `AlongSum` and
 `Along()`, and its `Covered` counts all it covers. No save, wire, scene or cooked format changes; a level with a
 `SoundBlocker` in it bakes its acoustics again.
+
+## v206
+
+**A component's id is found in a fixed table.** `ComponentIdTable` (`ecs/ComponentIdTable.h`) takes the place of `World`'s hash
+map from type to id, and `World::GetComponentIdByType` and `IsRegistered` are inline, so `World` changes size. `ResourceStore`
+hashes each type once. `DecisionTurn::Hold` lets a decision that falls due go by, so agents released from a hold together
+decide apart, each within its `decision_seconds`. No save, wire or cooked format changes.
