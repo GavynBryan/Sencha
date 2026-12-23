@@ -71,9 +71,9 @@ bool HasRoomToRise(const World& world, CharacterMoverPool* movers, EntityId enti
     if (movers == nullptr)
         return true;
     CharacterController risen = *world.TryGet<CharacterController>(entity);
-    // The test leaves out that much of the capsule, and the mover keeps its skin clear of what it meets.
-    const float clear = risen.SkinWidth + ApertureTolerance::CapsuleRoom;
-    const float rise = (held == Held::Feet ? taller : 0.5f * taller) + clear;
+    // CharacterHasRoomAt leaves CapsuleRoom out of the capsule. The mover needs its skin clear above and below to walk.
+    const float headroom = 2.0f * risen.SkinWidth + ApertureTolerance::CapsuleRoom;
+    const float rise = (held == Held::Feet ? taller : 0.5f * taller) + headroom;
     risen.Height += held == Held::Feet ? rise : 2.0f * rise;
     const Vec3d up = GravityOf(world, entity).Up;
     const Vec3d middle = held == Held::Feet ? centre + up * (0.5f * rise) : centre;
