@@ -3824,3 +3824,12 @@ engine refuses to load. No save, scene or cooked format changes.
 **The cook's two mesh steps can be called on their own.** `AppendMeshSection` joins `assets/static_mesh/MeshGeometry.h`,
 and `WeldIdenticalVertices` joins `assets/cook/MeshCook.h`. Nothing that was there changes, and no save, wire, scene or
 cooked format does.
+
+## v200
+
+**Decals keep their order across the queues of a view.** `MeshForwardPass::DrawOpaqueThenDecals` draws the decals of all
+its queues by `DecalOrder`, where it drew each queue's in turn; a view of one queue, as the game's is, draws as before.
+New: `OrderDecalsOfQueues`, `PartOfRunWithin` and `DecalStretch` in `render/RenderQueue.h`, `render/TakesDecals.h`, and
+`graphics/UndrawnDecalLog.h`, through which `Renderer` logs lost decals and counts them into `RenderStats` in place of
+`MeshRenderFeature`. `DecalBox` compares equal. `Renderer`, `MeshForwardPass` and `MeshRenderFeature` change size. No
+save, wire, scene or cooked format changes.
