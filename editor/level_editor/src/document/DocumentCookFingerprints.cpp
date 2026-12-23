@@ -1,8 +1,8 @@
 #include "DocumentCookFingerprints.h"
 
-#include "BakeTriangleGather.h"
 #include "CellArtifactCook.h"
 #include "CookGraph.h"
+#include "SectionsByMaterial.h"
 
 #include <assets/cook/CookFingerprint.h>
 #include <core/hash/ContentHash.h>
@@ -118,7 +118,7 @@ namespace
         {
             AddMat4(fingerprint, "to_world", placement.ToWorld);
             const std::uint32_t occluding = placement.OccludingSections;
-            if (occluding != 0 && occluding != kEverySectionOccludes)
+            if (occluding != 0 && occluding != kEverySection)
                 fingerprint.AddU32("occluding_sections", occluding);
             fingerprint.AddBool("casts_into_bake", occluding != 0)
                 .AddU64("vertex_count", placement.Geometry->Vertices.size());

@@ -3,6 +3,7 @@
 #include "BakeTriangleGather.h"
 #include "CellArtifactCook.h"
 #include "DocumentCookSnapshot.h"
+#include "SectionsByMaterial.h"
 
 #include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
@@ -80,7 +81,7 @@ struct DocumentBakeExtent
     std::vector<Triangle3d> occluders;
     for (const PendingCellMesh& pending : meshes)
     {
-        const std::uint32_t occluding = SectionsThatOcclude(
+        const std::uint32_t occluding = SectionsWithout(
             pending.Geometry, pending.Materials,
             [&](const AssetRef& material) { return snapshot.BrushFaceDecalMaterialPaths.contains(material.Path); });
         GatherWorldTriangles(pending.Geometry, occluding, Mat4::MakeTranslation(pending.Origin), occluders);

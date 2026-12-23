@@ -78,12 +78,12 @@ bool CookSolidSteps(const DocumentCookContext& ctx, const DocumentCookSnapshot& 
         && (!runs.Acoustics || CookDocumentAcoustics(ctx, snapshot, reuse.Acoustics, made.Acoustics));
 }
 
-// A cook with nothing to do still reports what the brushes and the acoustics it kept are like.
+// A cook with nothing to do still reports what the level and the acoustics it kept are like.
 void ReportKept(const DocumentCookSnapshot& snapshot, const std::optional<CookStepReceipt>& acoustics,
                 std::string_view stem, DocumentCookResult& result)
 {
-    result.Diagnostics.insert(result.Diagnostics.begin(), snapshot.BrushDiagnostics.begin(),
-                              snapshot.BrushDiagnostics.end());
+    result.Diagnostics.insert(result.Diagnostics.begin(), snapshot.AuthoringDiagnostics.begin(),
+                              snapshot.AuthoringDiagnostics.end());
     if (snapshot.Acoustics && acoustics)
         ReportReusedAcoustics(*acoustics, stem, snapshot.Acoustics->Params, result);
 }
@@ -99,7 +99,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
     DocumentCookSnapshot& snapshot = data.Snapshot;
     const CookProfile& profile = request.Profile;
     result.ProfileId = profile.Id;
-    result.Diagnostics = snapshot.BrushDiagnostics;
+    result.Diagnostics = snapshot.AuthoringDiagnostics;
     CookStepProgress progress(request.Control, request.Graph.OrderedSteps);
     if (progress.Cancelled(result))
         return result;

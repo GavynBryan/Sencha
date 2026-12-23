@@ -12,6 +12,7 @@
 #include "document/DocumentCookSnapshot.h"
 #include "document/EntityLabel.h"
 #include "document/LinkCook.h"
+#include "document/SectionsByMaterial.h"
 
 #include <gtest/gtest.h>
 
@@ -27,7 +28,7 @@ protected:
         const std::optional<DocumentCookInput> input = CollectLevelCookInput(Document, Root, 16.0, Logging);
         if (!input.has_value())
             return {};
-        std::vector<CookDiagnostic> warnings = input->Snapshot().BrushDiagnostics;
+        std::vector<CookDiagnostic> warnings = input->Snapshot().AuthoringDiagnostics;
         std::erase_if(warnings, [](const CookDiagnostic& diagnostic) { return diagnostic.Rule != "brush.material.decal"; });
         return warnings;
     }
@@ -87,7 +88,7 @@ TEST_F(DecalMaterialCookTest, ASectionThatWearsOneDoesNotOcclude)
                            Case{ { kSticker }, 0 }, Case{ {}, 3 } })
     {
         std::vector<Triangle3d> occluders;
-        GatherWorldTriangles(mesh, SectionsThatOcclude(mesh, c.Slots, isDecal), Mat4::Identity(), occluders);
+        GatherWorldTriangles(mesh, SectionsWithout(mesh, c.Slots, isDecal), Mat4::Identity(), occluders);
         EXPECT_EQ(occluders.size(), c.Triangles);
     }
 }

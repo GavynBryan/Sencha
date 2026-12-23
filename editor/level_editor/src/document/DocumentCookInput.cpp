@@ -4,6 +4,8 @@
 #include "CookSourceFiles.h"
 #include "NavigationCookInput.h"
 #include "EditorDocument.h"
+#include "PlacedMeshes.h"
+#include "SectionsByMaterial.h"
 
 #include <core/assets/AssetPath.h>
 #include <assets/runtime/AssetSystem.h>
@@ -143,43 +145,6 @@ std::vector<ProbeVolumeInput> CollectProbeVolumes(const World& world)
     return volumes;
 }
 
-// A mesh an entity places, as the cook reads it.
-struct PlacedMesh
-{
-    EntityId Entity;
-    StaticMeshComponent Renderer;
-    Transform3f ToWorld = Transform3f::Identity();
-    std::shared_ptr<const MeshGeometry> Geometry;
-    std::vector<AssetRef> SlotMaterials;
-};
-
-// In entity order. The geometry is read from disk, since the runtime caches hold none on the CPU.
-// None when `assets` is null, for nothing then says which file a handle names.
-std::vector<PlacedMesh> CollectPlacedMeshes(const EditorDocument& document, const RuntimeAssets* assets,
-                                            CookSourceFiles& files)
-{
-    const World& world = document.GetRegistry().Components;
-    std::vector<PlacedMesh> placed;
-    if (assets == nullptr || !world.IsRegistered<StaticMeshComponent>())
-        return placed;
-    world.ForEachComponent<StaticMeshComponent>([&](EntityId entity, const StaticMeshComponent& renderer) {
-        const Transform3f* toWorld = document.GetScene().TryGetWorldTransform(entity);
-        const std::string_view path = assets->Assets.GetPathForLease(AssetType::StaticMesh, renderer.Mesh.ToToken());
-        if (toWorld == nullptr || path.size() <= kAssetPathPrefix.size())
-            return;
-        PlacedMesh mesh{ entity, renderer, *toWorld, files.FindMesh(path), {} };
-        if (mesh.Geometry == nullptr)
-            return;
-        if (const std::vector<MaterialHandle>* slots = assets->MaterialSets.Get(renderer.Materials))
-            for (const MaterialHandle slot : *slots)
-                mesh.SlotMaterials.push_back(AssetRef{
-                    AssetType::Material,
-                    std::string(assets->Assets.GetPathForLease(AssetType::Material, slot.ToToken())) });
-        placed.push_back(std::move(mesh));
-    });
-    return placed;
-}
-
 // The metres one sheet width and one sheet height cover where the triangles stretch most, measured
 // on the placed triangles so scale is included. Zero on an axis the sheet does not use.
 Vec2d SheetExtentInWorld(const MeshGeometry& geometry, const Mat4& toWorld)
@@ -223,7 +188,7 @@ std::vector<LightmapPlacement> LightmapPlacementsOf(std::span<const PlacedMesh> 
         placement.Geometry = mesh.Geometry;
         placement.WorldExtent = Vec2d{ std::max(extent.X, 1e-3f), std::max(extent.Y, 1e-3f) };
         placement.OccludingSections = mesh.Renderer.AffectsBakedLighting
-            ? SectionsThatOcclude(*mesh.Geometry, mesh.SlotMaterials, isDecal)
+            ? SectionsWithout(*mesh.Geometry, mesh.SlotMaterials, isDecal)
             : 0;
     }
     return placements;
@@ -667,7 +632,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.ComposedFrom = document.ComposedFrom();
     snapshot.PassthroughScene = BuildPassthroughScene(
         document, logging, assetSystem, sceneIndices, refused);
-    snapshot.FluidSurfaces = CollectFluidSurfaces(document, sceneIndices, snapshot.BrushDiagnostics, refused);
+    snapshot.FluidSurfaces = CollectFluidSurfaces(document, sceneIndices, snapshot.AuthoringDiagnostics, refused);
     snapshot.Presentation = document.GetPresentation();
     if (!refused.empty())
     {
@@ -709,9 +674,9 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
         BrushEvaluationPolicy::Cook(), &brushFailures, &cleanup, &cleanupNotes);
     snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), files);
     snapshot.BrushFaceDecalMaterialPaths = BrushFaceDecalMaterialPathsOf(snapshot.Brushes.Render, files);
-    WarnOfBrushesWearingDecals(document, files, snapshot.BrushDiagnostics);
+    WarnOfBrushesWearingDecals(document, files, snapshot.AuthoringDiagnostics);
     for (const CookBrushNote& note : cleanupNotes)
-        snapshot.BrushDiagnostics.push_back(BrushNoteDiagnostic(document, note));
+        snapshot.AuthoringDiagnostics.push_back(BrushNoteDiagnostic(document, note));
     if (!brushFailures.empty())
     {
         // A modifier stack past the hard piece limit, or a cut that cannot be

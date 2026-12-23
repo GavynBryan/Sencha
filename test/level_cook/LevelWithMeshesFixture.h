@@ -130,7 +130,7 @@ protected:
     std::filesystem::path Root;
     LoggingProvider Logging;
     CapturedLog* Log = nullptr;
-    EditorDocument Document{ Logging };
     RuntimeAssets Assets{ Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{} };
     std::vector<AssetLease> Leases;
+    EditorDocument Document{ Logging };
 };
