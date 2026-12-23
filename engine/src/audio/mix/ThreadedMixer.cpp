@@ -54,6 +54,22 @@ void ThreadedMixer::Set(std::uint32_t voice, const VoiceSettings& settings)
     shared.Pan.store(settings.Pan, std::memory_order_relaxed);
     shared.Pitch.store(settings.Pitch, std::memory_order_relaxed);
     shared.LowPassHz.store(settings.LowPassHz, std::memory_order_relaxed);
+    shared.RoomShare.store(settings.RoomShare, std::memory_order_relaxed);
+}
+
+void ThreadedMixer::SetRoom(const RoomSound& room)
+{
+    Room.RingSeconds.store(room.RingSeconds, std::memory_order_relaxed);
+    Room.RingHighShare.store(room.RingHighShare, std::memory_order_relaxed);
+    Room.RingLevel.store(room.RingLevel, std::memory_order_relaxed);
+    Room.EchoSeconds.store(room.EchoSeconds, std::memory_order_relaxed);
+    Room.EchoLevel.store(room.EchoLevel, std::memory_order_relaxed);
+}
+
+void ThreadedMixer::SetRoomLevel(float gain, float lowPassHz)
+{
+    Room.Gain.store(gain, std::memory_order_relaxed);
+    Room.LowPassHz.store(lowPassHz, std::memory_order_relaxed);
 }
 
 void ThreadedMixer::SetPaused(std::uint32_t voice, bool paused)
@@ -100,17 +116,29 @@ VoiceSettings ThreadedMixer::SettingsOf(const SharedVoice& shared)
     return { .Gain = shared.Gain.load(std::memory_order_relaxed),
              .Pan = shared.Pan.load(std::memory_order_relaxed),
              .Pitch = shared.Pitch.load(std::memory_order_relaxed),
-             .LowPassHz = shared.LowPassHz.load(std::memory_order_relaxed) };
+             .LowPassHz = shared.LowPassHz.load(std::memory_order_relaxed),
+             .RoomShare = shared.RoomShare.load(std::memory_order_relaxed) };
 }
 
 void ThreadedMixer::Render(std::span<float> stereo)
 {
     for (std::uint32_t voice = 0; voice < Shared.size(); ++voice)
         FollowOwner(voice);
+    FollowRoom();
     Mixer.Render(stereo);
     for (std::uint32_t voice = 0; voice < Shared.size(); ++voice)
         if (!Mixer.IsSounding(voice))
             Shared[voice].LastEnded.store(LastStarted[voice], std::memory_order_release);
+}
+
+void ThreadedMixer::FollowRoom()
+{
+    Mixer.SetRoom({ .RingSeconds = Room.RingSeconds.load(std::memory_order_relaxed),
+                    .RingHighShare = Room.RingHighShare.load(std::memory_order_relaxed),
+                    .RingLevel = Room.RingLevel.load(std::memory_order_relaxed),
+                    .EchoSeconds = Room.EchoSeconds.load(std::memory_order_relaxed),
+                    .EchoLevel = Room.EchoLevel.load(std::memory_order_relaxed) });
+    Mixer.SetRoomLevel(Room.Gain.load(std::memory_order_relaxed), Room.LowPassHz.load(std::memory_order_relaxed));
 }
 
 void ThreadedMixer::Begin(std::uint32_t voice)

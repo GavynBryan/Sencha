@@ -17,8 +17,12 @@
 #include <span>
 #include <string_view>
 
+class CookArtifactTransaction;
 struct DocumentCookContext;
 struct DocumentCookReuse;
+
+[[nodiscard]] bool StageCookedIndex(const CookedCacheIndex& index, const std::filesystem::path& file,
+                                    CookArtifactTransaction& transaction);
 
 // Builds and stages the cooked-cache index entry for this cook: publishes the
 // prepared referenced-asset imports through the document transaction (rejecting a
