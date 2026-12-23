@@ -88,5 +88,11 @@ fight of three never waits.
 
 ### The limit
 
-Seeing, remembering and deciding take 2.1 ms at most for 256 of one enemy, against 2.8 before. The
-limit is 2.5 ms.
+Loss Function's `check_enemy_cost.sh`, run on both versions at once: seeing, remembering and deciding
+together, for 256 of one enemy, each the best of three runs. The limit is 2.5 ms.
+
+| Enemy | Before | After |
+|---|---|---|
+| Fact Soldier | 2.71, over | 1.84 |
+| Praying Man | 2.57, over | 1.91 |
+| Threader | 2.00 | 1.38 |

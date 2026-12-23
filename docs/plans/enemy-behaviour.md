@@ -157,7 +157,8 @@ optimised build, split into sight, sharing, decisions, places and aim. The numbe
 **2.2 A held group no longer stays in step.** A bug, fixed whatever 2.1 says: an agent's clock runs on
 while the game holds it, so everyone released together decides together, then again every time after.
 They still decide together once, on release. Letting each wait for its own next turn was tried, and a
-Threader landing from a chain then fired late: one or two shots on landing a fight, from three to eight.
+Threader landing from a chain then fired late: only one or two shots on landing in a fight, down from
+three to eight.
 *Removes:* two rules for restarting the clock (`ServeWaiters` and `Run`) become one.
 
 **2.3 What measuring found**, at 256 enemies. The numbers are in
