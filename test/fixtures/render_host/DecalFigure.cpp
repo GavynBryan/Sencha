@@ -56,7 +56,7 @@ Transform3f RoomWall()
     return WallBetween(Vec3d{ -5.0f, 0.0f, -0.3f }, Vec3d{ 5.0f, 3.6f, 0.0f });
 }
 
-// golden_decals' corner room: slime that glows, whose picture is clear at its edges, over a sign.
+// golden_decals' corner room, glowing slime clear at its edges over a sign: a decal's alpha covers its glow.
 DecalFigureLayout GlowFigure()
 {
     DecalFigureLayout layout;
