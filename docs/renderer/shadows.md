@@ -15,11 +15,7 @@ region reads as cut off, which is inherent to multiplying final colour rather
 than participating in the light term. Skinned meshes therefore cast no
 shadows at all right now: a recorded stylistic ruling, not a gap.
 
-The reusable arithmetic survives as `render/TextureProjectionPolicy` (ortho
-fit, swept bounds, receiver gather, screen rects, atlas tiling), and
-`docs/renderer/texture-projection.md` records how to rebuild the illusion --
-or a decal system -- from it. Commit `e18ebe9a` holds the last complete
-implementation.
+Commit `e18ebe9a` holds the last complete implementation.
 
 ## Storage
 
