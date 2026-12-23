@@ -355,6 +355,24 @@ TEST_F(DecalOnAMeshTest, OneOnAPlacedMeshIsItsChildAndReadsItsPartOfTheLightmap)
         EXPECT_EQ(decal.Component->Find("lightmap_scale_bias")->AsArray()[i].AsNumber(), scaleBias[i].AsNumber());
 }
 
+TEST_F(DecalOnAMeshTest, HowTheLevelWasEditedDoesNotChangeWhatItCooksTo)
+{
+    Light(kOnWall + Vec3d(0, 0, 3));
+    const EntityId first = Panel(Facing({}));
+    Panel(Transform3f{ kOnWall + Vec3d(2, 0, 0), Quatf::Identity(), Vec3d(2, 2, 2) });
+    PlaceDecal(Facing({}));
+    PlaceDecal(Facing({ 2, 0, 0 }));
+    Cook();
+    const auto before = CookedFiles();
+
+    World& world = Document.GetScene().GetRegistry().Components;
+    world.AddComponent(first, RigidBody{ .Motion = BodyMotion::Dynamic });
+    world.RemoveComponent<RigidBody>(first);
+    Document.GetScene().RefreshDerivedTransforms();
+    EXPECT_FALSE(Cook({ .ForceRebuild = true }).Result.CacheHit);
+    EXPECT_EQ(CookedFiles(), before);
+}
+
 TEST_F(DecalOnAMeshTest, OneInAPlacedPrefabLiesOnThePrefabsMesh)
 {
     Document.SetContentRoots({ Root });
