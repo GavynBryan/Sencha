@@ -17,7 +17,7 @@ class AcousticMaterials
 {
 public:
     // Replaces what `path` declared before. A row for a tag nobody declared is reported and left out. Of several
-    // assets that answer to one surface, the first by path counts. A tag registered later is an ordinary wall.
+    // assets that answer to one surface, the first by path counts. A tag registered later is taken for no tag.
     void Declare(std::string_view path, const AcousticMaterialsDeclaration& declaration, const GameplayTagRegistry& tags,
                  std::vector<std::string>& errors);
 

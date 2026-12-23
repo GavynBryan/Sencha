@@ -237,7 +237,7 @@ void DeclareEquipmentLayout(RuntimeAssets& assets, World& world, ContentDefiniti
 
 // Any World may have sound in it, so one is given the resource when content has something to put in it.
 void DeclareAcousticMaterials(RuntimeAssets& assets, World& world, ContentDefinitionLeases::Entry& entry,
-                             std::vector<std::string>& errors)
+                              std::vector<std::string>& errors)
 {
     const AcousticMaterialsDeclaration* declaration = TakeDeclaration<AcousticMaterialsDeclaration, GameplayTagRegistry>(
         assets, world, entry, kAcousticMaterialsType, errors);
