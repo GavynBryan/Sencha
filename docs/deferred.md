@@ -748,8 +748,8 @@ do the work and delete the entry.
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
 - **Where:** `HitRegionResolver`, `SightScan`, `ObservationMemorySystem`,
-  `DecisionAgentSystem`, `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
-- **Impact:** the same few lines in six places.
+  `RenderExtractionSystem` and `ShadowCasterExtractionSystem`.
+- **Impact:** the same few lines in five places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents

@@ -3875,6 +3875,17 @@ manifest `.cooked/worlds/<name>.sworld.json` is no longer written or read, so ev
 
 ## v204
 
+**Enemy content that does not fit is reported by name.** `DescribeSelectionTrace` takes the table, so it can name what it
+describes, and `SelectionConsideration` gains `Reads`. `DecisionRecord` leaves `logic/decision/DecisionAgentSystem.h`;
+`DecisionAgents::Describe` is how a game reads it. An option whose ability its agent is not granted is ruled out before
+`OptionChosen`, so a game cannot grant it there. An option whose start is refused is ruled out for a while, and has
+`OptionEnded` called only if it had run. New: `AbilityRequestRefusals` (a World resource, `abilities/AbilityRequestRefusals.h`),
+`IsAbilityGranted`, `JoinText` (`core/text/JoinText.h`), and `CandidateEvaluator::Fits` is public. A data file that does not
+load is always named in its error. No save, wire or cooked
+format changes.
+
+## v205
+
 **Decals keep their order across the queues of a view.** `MeshForwardPass::DrawOpaqueThenDecals` draws the decals of all
 its queues by `DecalOrder`, where it drew each queue's in turn; a view of one queue, as the game's is, draws as before.
 New: `OrderDecalsOfQueues`, `PartOfRunWithin` and `DecalStretch` in `render/RenderQueue.h`, `render/TakesDecals.h`, and

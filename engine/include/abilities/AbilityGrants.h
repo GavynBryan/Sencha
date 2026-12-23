@@ -84,6 +84,7 @@ struct AbilityGrantList
 [[nodiscard]] std::span<const AbilityGrant> AbilityGrantsOf(const World& world, const AbilityGrants& grants);
 [[nodiscard]] std::span<const AbilityGrant> AbilityGrantsOf(const World& world, EntityId actor);
 [[nodiscard]] const AbilityGrant* FindAbilityGrant(std::span<const AbilityGrant> grants, AbilityGrantId id);
+[[nodiscard]] bool IsAbilityGranted(const World& world, EntityId actor, AbilityId ability);
 
 // Invalid when the list is full or `ability` is invalid; on a World, also when
 // `actor` carries no AbilityGrants.
