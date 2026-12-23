@@ -3732,9 +3732,22 @@ changes.
 
 ## v193
 
+**A zone's acoustics are cooked and loaded with it.** `AssetType::Acoustics` and the `.sacoustic` file are new, and
+`SmapSidecars` and `StagedSidecars` gain `Acoustics`. New headers: `spatial/acoustic/` (`AcousticZone.h`, `AcousticCells.h`,
+`SolidSpans.h`, `AcousticZoneFile.h`, and `ZoneAcoustics.h`, whose `AcousticZones` is a World resource),
+`assets/cook/AcousticBake.h`, `core/containers/UnionFind.h`, `jobs/ForEachIndex.h`, `math/IsFinite.h` and
+`math/geometry/3d/Triangle3d.h`. `BakeBvh` is `TriangleBvh` (`math/spatial/TriangleBvh.h`) and `BakeTriangle` is
+`Triangle3d`; the tree gains `AppendCrossings`, `DistanceToNearest`, `AirSegmentOccluded` and `Triangles`. `ProbeHaloZone`
+gains `Solids`, `GrownBy` joins `AabbDistance.h`, and `FindTags` resolves a list of tag names. The cooked `.smap` is version 6:
+recook levels. `CookedCacheIndex` keeps an entry for each target of a source: `Find` takes the target, `OfSource` gives
+them all, and `Entries` is keyed by `CookedEntryKey`. No save or wire format changes.
+
+## v194
+
 **A cooked world is an asset.** `AssetType::World` is new. `zone/CookedWorldFile.h` is new: a world cooks to a `.swmap`,
 read through the mounted content like a scene. `ZoneHeader::CookedSceneRef` and `WorldPartitionManifest::CookedWorldSceneRef`
 are `AssetRef`s where they were path strings, and both types lose `operator==`. `CookedAssetOf` is new in
-`world/LevelReference.h`. `LoadedLevel` changes size: it holds a world scene's light probes, which load now. The cooked
+`world/LevelReference.h`. `LoadedLevel` changes size: it holds a world scene's light probes, which load now. `ZoneProbeResidency`
+is `PartitionProbeResidency`, and `ProbeVolumeSet::AddVolumes` returns nothing: a volume that finds no slot waits. The cooked
 manifest `.cooked/worlds/<name>.sworld.json` is no longer written or read, so every world is cooked again. Authored
 `.sworld` files, saves and the wire do not change.

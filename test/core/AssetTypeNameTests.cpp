@@ -32,6 +32,7 @@ namespace
         AssetType::UiPackage,
         AssetType::Font,
         AssetType::Navigation,
+        AssetType::Acoustics,
         AssetType::World,
     };
 

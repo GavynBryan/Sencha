@@ -84,7 +84,7 @@ const LinkEndpoint* FindLinkEndpoint(const ZoneHeader& zone, LinkId link, DockSi
 // What one zone offers the zones its links light.
 struct ZoneLightSource
 {
-    std::span<const BakeTriangle> Triangles;
+    std::span<const Triangle3d> Triangles;
     std::vector<BakeDirectLight> DirectLights;
     std::vector<BakeDirectLight> BounceLights;
 };
@@ -344,7 +344,7 @@ std::optional<DocumentCookInput> CollectLevelCookInput(const EditorDocument& doc
     const LinkCookZone zone{ .Document = &document, .Occluders = [&] {
                                 if (!occluders.has_value())
                                     occluders = CollectBakeHalo(document, assetsRoot, logging, assets);
-                                return std::span<const BakeTriangle>(occluders->Triangles);
+                                return std::span<const Triangle3d>(occluders->Triangles);
                             } };
     std::optional<CookedLinks> cooked = CookAuthoredLinks(std::move(level), document, {}, links, { &zone, 1 },
                                                           lightmapParams.Probe.MaxRayDistance, logging, error);

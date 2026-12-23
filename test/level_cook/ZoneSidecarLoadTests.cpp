@@ -15,6 +15,7 @@
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <navigation/ZoneNavigation.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
 #include <world/RuntimeWorld.h>
 
 #include <gtest/gtest.h>
@@ -156,6 +157,12 @@ protected:
         EXPECT_EQ(level.Residency(), LevelResidency::Resident);
         EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 }));
         EXPECT_NE(FindZoneNavigation(game.GetEngine().World(), level.PlayZone()), nullptr);
+        EXPECT_NE(game.Acoustics(), nullptr);
+        if (const LoadedAcousticZone* loaded =
+                game.Acoustics() != nullptr ? game.Acoustics()->Find(level.PlayZone()) : nullptr)
+            EXPECT_NE(FindAcousticNode(loaded->Zone, Vec3d(5.0f, 1.0f, 5.0f)), kNoAcousticNode);
+        else
+            ADD_FAILURE() << "the zone has no acoustics";
         return ScriptedGame::Step::Done;
     }
 
@@ -185,6 +192,35 @@ TEST_F(ZoneSidecarLoadTest, AttachingAZoneReadsNoFileOnTheOwnerThread)
         return AttachPlayZone(game, cookedFiles);
     });
     EXPECT_EQ(left, CollisionCount{});
+}
+
+TEST_F(ZoneSidecarLoadTest, ALevelWhoseAcousticsAreMissingOrBrokenLoadsWithoutThem)
+{
+    ASSERT_NO_FATAL_FAILURE(CookFloor());
+    const auto loadedWithoutAny = [&] {
+        CapturedLog* log = nullptr;
+        std::size_t complaints = 0;
+        (void)Run([&](ScriptedGame& game) {
+            LoadedLevel& level = game.Level();
+            if (log == nullptr)
+            {
+                log = &game.GetEngine().Logging().AddSink<CapturedLog>();
+                EXPECT_TRUE(level.LoadScene("levels/nav").Succeeded());
+            }
+            if (level.Residency() == LevelResidency::Loading)
+                return ScriptedGame::Step::Again;
+            EXPECT_EQ(level.Residency(), LevelResidency::Resident);
+            EXPECT_NE(FindZoneNavigation(game.GetEngine().World(), level.PlayZone()), nullptr);
+            EXPECT_TRUE(game.Acoustics() == nullptr || game.Acoustics()->Count() == 0);
+            complaints = log->Count(LogLevel::Error, "acoustics.sacoustic' was not loaded");
+            return ScriptedGame::Step::Done;
+        });
+        return complaints;
+    };
+    WriteText(".cooked/levels/nav/acoustics.sacoustic", "not acoustics");
+    EXPECT_EQ(loadedWithoutAny(), 1u);
+    fs::remove(Root / ".cooked/levels/nav/acoustics.sacoustic");
+    EXPECT_EQ(loadedWithoutAny(), 1u);
 }
 
 TEST_F(ZoneSidecarLoadTest, StreamingAWorldsZoneReadsNoFileOnTheOwnerThread)

@@ -125,7 +125,11 @@ check "spatial/candidates/ acts on or presents what it evaluates" \
 check "spatial/sight/ reaches beyond physics and math" \
       '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(app|graphics|render|net|navigation|movement|abilities|spatial/candidates)/' \
       "$ENGINE/include/spatial/sight" "$ENGINE/src/spatial/sight"
-
+# How sound gets from place to place is asked by what plays it and by what hears
+# it, on machines that do only one of the two.
+check "spatial/acoustic/ knows who asks it" \
+      '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(audio|perception|assets/cook)/' \
+      "$ENGINE/include/spatial/acoustic" "$ENGINE/src/spatial/acoustic"
 
 # H. Perception reports what entities can sense and nothing else: it never
 # acts on what it reports, presents it, or reaches into the host. Its world

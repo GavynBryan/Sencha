@@ -50,3 +50,7 @@ void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const
 // mounts one.
 void MountCookedWorld(const std::filesystem::path& assetsRoot, RuntimeAssets& assets, std::string_view worldStem,
                       LoggingProvider& logging);
+
+// MountCookedScene for a document cooked by itself, whose scene goes by the id
+// the document states, as it will once the root is mounted again.
+void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene);

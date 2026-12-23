@@ -60,7 +60,7 @@ TEST_F(AssetComposition, EveryBuiltinKindReachesTheFrontDoor)
         // the ones this process has no cache to commit into. A world, and a zone's
         // sidecars, are read by the level that loads them and never commit.
         const bool readByItsLevel = type == AssetType::Collision || type == AssetType::ProbeVolume
-            || type == AssetType::Navigation || type == AssetType::World;
+            || type == AssetType::Navigation || type == AssetType::Acoustics || type == AssetType::World;
         EXPECT_EQ(kind->Stager == nullptr, readByItsLevel) << kind->Name;
     }
 }

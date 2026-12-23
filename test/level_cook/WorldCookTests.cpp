@@ -1515,7 +1515,7 @@ TEST_F(WorldCookTest, LinkedLightReachesAChartedMeshThatCastsNothing)
 }
 
 // Navigation is per zone, so a world scene's would be read by nothing.
-TEST_F(WorldCookTest, AWorldSceneNamesItsProbesAndHasNoNavigation)
+TEST_F(WorldCookTest, AWorldSceneNamesItsProbesAndNothingOnlyAZoneUses)
 {
     WriteTestNavigationSettings(Root);
     WorldDocument world(Logging);
@@ -1535,12 +1535,14 @@ TEST_F(WorldCookTest, AWorldSceneNamesItsProbesAndHasNoNavigation)
         CookDocument(world.ResolveScenePath(world.Manifest().WorldSceneRef), Root, 16.0, nullptr, nullptr, {}, options);
     ASSERT_TRUE(before.Success) << before.Error;
     ASSERT_TRUE(ReadCookedScene(before.CookedScenePath).Sidecars.Navigation.has_value());
+    ASSERT_TRUE(ReadCookedScene(before.CookedScenePath).Sidecars.Acoustics.has_value());
 
     const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
     const WorldPartitionManifest manifest = ReadCookedWorld(cooked.CookedManifestPath);
     const SmapSidecars sidecars = ReadCookedScene(CookedSceneFile(Root, manifest.CookedWorldSceneRef)).Sidecars;
     EXPECT_FALSE(sidecars.Navigation.has_value());
+    EXPECT_FALSE(sidecars.Acoustics.has_value());
     ASSERT_TRUE(sidecars.Probes.has_value());
     EXPECT_TRUE(fs::exists(CookedSceneFile(Root, *sidecars.Probes)));
     EXPECT_TRUE(ReadCookedScene(CookedSceneFile(Root, manifest.Zones[0].CookedSceneRef)).Sidecars.Navigation.has_value());

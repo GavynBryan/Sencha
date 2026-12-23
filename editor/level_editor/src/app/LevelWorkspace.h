@@ -30,6 +30,7 @@
 #include "viewport/ViewDividerDrag.h"
 #include "viewport/ViewportArrangement.h"
 #include "project/Project.h"
+#include "project/PublishedAcoustics.h"
 #include "workspaces/IWorkspace.h"
 
 #include <memory>
@@ -144,6 +145,8 @@ private:
     void BuildDocument();
     void BuildOperations();
     void BuildPlayLoop();
+    // Draws the open level's cooked acoustics while they are switched on, and says when they are not to be trusted.
+    void ShowAcoustics();
     void BuildFileActions();
     void OfferDocumentActions();
     // The selection's verbs and properties, its handles, and the explorers.
@@ -251,6 +254,8 @@ private:
     // Declared last so they are torn down before the state they reference.
     // Cooking and the play it feeds, and what their cooks found wrong in prefabs.
     std::unique_ptr<EditorCookRuntime>  CookRuntime;
+    std::unique_ptr<PublishedAcoustics> Acoustics;
+    std::string                         AcousticsNote; // the last one said
     SpawnedPrefabChecks SpawnChecks;
     std::unique_ptr<CookProfilesModal>  ProfilesModal;
     std::unique_ptr<CookTransport> CookControls;

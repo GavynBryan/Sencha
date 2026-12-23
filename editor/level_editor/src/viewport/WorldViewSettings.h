@@ -17,6 +17,8 @@ struct WorldViewSettings
     // The zones as a graph drawn over the views: docks and links between the
     // centres of the zones they join.
     bool ShowZoneGraph = false;
+    // The open level's acoustics as its last cook left them: nodes, and the openings between them.
+    bool ShowAcoustics = false;
     // Cutters drawn violet. Hidden, they still cut: hiding the entity is what
     // stops a cut. A cutter not drawn is not clicked either.
     bool ShowCutters = true;

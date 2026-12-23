@@ -10,12 +10,6 @@
 
 namespace
 {
-    Aabb3d GrownBy(const Aabb3d& box, float distance)
-    {
-        return Aabb3d::FromMinMax(box.Min - Vec3d(distance, distance, distance),
-                                  box.Max + Vec3d(distance, distance, distance));
-    }
-
     float LongestRange(std::span<const BakeDirectLight> lights)
     {
         float longest = 0.0f;
@@ -44,16 +38,12 @@ namespace
         return region;
     }
 
-    bool TouchesRegion(const BakeTriangle& triangle, const Aabb3d& region)
+    bool TouchesRegion(const Triangle3d& triangle, const Aabb3d& region)
     {
-        Aabb3d bounds = Aabb3d::Empty();
-        bounds.ExpandToInclude(triangle.V0);
-        bounds.ExpandToInclude(triangle.V1);
-        bounds.ExpandToInclude(triangle.V2);
-        return region.IsValid() && region.Intersects(bounds);
+        return region.IsValid() && region.Intersects(BoundsOf(triangle));
     }
 
-    std::uint64_t HashTriangles(std::span<const BakeTriangle> triangles)
+    std::uint64_t HashTriangles(std::span<const Triangle3d> triangles)
     {
         return HashBytes64(std::as_bytes(triangles));
     }
@@ -119,7 +109,7 @@ LinkedBakeHalo BuildLinkedBakeHalo(LinkId link,
                                    std::uint32_t direction,
                                    const ApertureFrame& source,
                                    const ApertureFrame& destination,
-                                   std::span<const BakeTriangle> sourceTriangles,
+                                   std::span<const Triangle3d> sourceTriangles,
                                    std::span<const BakeDirectLight> sourceDirectLights,
                                    std::span<const BakeDirectLight> sourceBounceLights,
                                    float probeRayDistance)
@@ -142,9 +132,9 @@ LinkedBakeHalo BuildLinkedBakeHalo(LinkId link,
 
     const Aabb3d lightmap = LightmapRegion(halo);
     const Aabb3d probes = ProbeRegion(halo);
-    std::vector<BakeTriangle> lightmapTriangles;
-    std::vector<BakeTriangle> probeTriangles;
-    for (const BakeTriangle& triangle : sourceTriangles)
+    std::vector<Triangle3d> lightmapTriangles;
+    std::vector<Triangle3d> probeTriangles;
+    for (const Triangle3d& triangle : sourceTriangles)
     {
         const bool forLightmap = !halo.DirectLights.empty() && TouchesRegion(triangle, lightmap);
         const bool forProbes = TouchesRegion(triangle, probes);
@@ -177,7 +167,7 @@ void NarrowLinkedBakeHalo(LinkedBakeHalo& halo, bool lightmap, bool probes)
     const bool keepsLightmap = !halo.DirectLights.empty();
     const Aabb3d lightmapRegion = LightmapRegion(halo);
     const Aabb3d probeRegion = ProbeRegion(halo);
-    std::erase_if(halo.Triangles, [&](const BakeTriangle& triangle)
+    std::erase_if(halo.Triangles, [&](const Triangle3d& triangle)
     {
         return !(keepsLightmap && TouchesRegion(triangle, lightmapRegion))
             && !(halo.FeedsProbes && TouchesRegion(triangle, probeRegion));
@@ -220,11 +210,11 @@ std::vector<LinkedBakeDomain> BuildLinkedBakeDomains(std::span<const LinkedBakeH
     return domains;
 }
 
-bool FirstHitBeyondAperture(const BakeBvh& sourceOccluders,
+bool FirstHitBeyondAperture(const TriangleBvh& sourceOccluders,
                             const Vec3d& point,
                             const Vec3d& direction,
                             float maxDistance,
-                            BakeBvhHit& hit)
+                            TriangleBvhHit& hit)
 {
     const Vec3d origin = point - direction * ApertureTolerance::Cover;
     if (!sourceOccluders.FirstHit(origin, direction, maxDistance + ApertureTolerance::Cover, hit))
@@ -233,16 +223,16 @@ bool FirstHitBeyondAperture(const BakeBvh& sourceOccluders,
     return true;
 }
 
-bool TransmittedPathVisible(const BakeBvh& destinationOccluders,
+bool TransmittedPathVisible(const TriangleBvh& destinationOccluders,
                             const Vec3d& receiver,
                             const Vec3d& destinationCrossing,
-                            const BakeBvh& sourceOccluders,
+                            const TriangleBvh& sourceOccluders,
                             const Vec3d& sourceCrossing,
                             const Vec3d& light)
 {
-    // As BakeBvh::SegmentOccluded, the light itself is no blocker.
+    // As TriangleBvh::SegmentOccluded, the light itself is no blocker.
     constexpr float kLightEndFraction = 1.0f - 1.0e-4f;
-    BakeBvhHit hit;
+    TriangleBvhHit hit;
     const Vec3d toCrossing = destinationCrossing - receiver;
     const float crossingDistance = toCrossing.Magnitude();
     if (crossingDistance > 0.0f
@@ -260,7 +250,7 @@ Vec3d EvaluateTransmittedRadiance(const Vec3d& worldPosition,
                                   const Vec3d& worldNormal,
                                   std::span<const LinkedBakeDomain> domains,
                                   LinkedLightSet lights,
-                                  const BakeBvh& destinationOccluders,
+                                  const TriangleBvh& destinationOccluders,
                                   const DirectLightBakeParams& params,
                                   LinkedTransportCounters& counters)
 {

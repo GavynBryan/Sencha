@@ -22,5 +22,7 @@ StagedSidecars StageSidecars(const SmapSidecars& sidecars, const AssetCatalog& c
         stage(*sidecars.Probes, DecodeProbeVolumeFile, staged.Probes);
     if (sidecars.Navigation.has_value())
         stage(*sidecars.Navigation, DecodeNavigationFile, staged.Navigation);
+    if (sidecars.Acoustics.has_value())
+        stage(*sidecars.Acoustics, DecodeAcousticZoneFile, staged.Acoustics);
     return staged;
 }

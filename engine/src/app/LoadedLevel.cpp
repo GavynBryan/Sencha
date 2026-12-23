@@ -22,6 +22,7 @@
 #include <render/ProbeVolumeSet.h>
 #include <render/ZonePresentation.h>
 #include <runtime/spawn/SceneSpawnOverlay.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
 #include <world/RuntimeWorld.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/held/HeldRecords.h>
@@ -272,6 +273,8 @@ void LoadedLevel::AttachSceneContent(RuntimeWorld& runtime,
     if (DefaultRenderPipeline* pipeline = Host.GetRenderPipeline(); pipeline != nullptr && staged.Probes.has_value())
         AttachZoneProbes(pipeline->GetProbeVolumes(), zone, *staged.Probes);
     AttachZonePresentation(zone, contents.Presentation);
+    if (staged.Acoustics.has_value())
+        AttachZoneAcoustics(runtime, zone, std::move(*staged.Acoustics));
     if (staged.Navigation.has_value())
     {
         const ZoneNavigation* navigation =

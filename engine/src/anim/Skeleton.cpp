@@ -1,5 +1,7 @@
 #include <anim/Skeleton.h>
 
+#include <math/IsFinite.h>
+
 #include <cmath>
 #include <format>
 
@@ -10,17 +12,6 @@ namespace
         if (error)
             *error = std::move(message);
         return false;
-    }
-
-    bool IsFinite(const Vec3d& v)
-    {
-        return std::isfinite(v.X) && std::isfinite(v.Y) && std::isfinite(v.Z);
-    }
-
-    bool IsFinite(const Quat<float>& q)
-    {
-        return std::isfinite(q.X) && std::isfinite(q.Y) && std::isfinite(q.Z)
-            && std::isfinite(q.W);
     }
 
     bool IsFinite(const Mat4& m)

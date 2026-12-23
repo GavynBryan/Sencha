@@ -156,14 +156,13 @@
 30	editor/level_editor/src/document/BrushCuts.cpp	BrushCuts::RefreshCutters
 17	editor/level_editor/src/document/CleanupGroups.cpp	ReadCleanupGroups
 22	editor/level_editor/src/document/CookGraph.cpp	ResolveDocumentCookGraph
-39	editor/level_editor/src/document/CookReceipt.cpp	ReadDocumentCookReceipt
-33	editor/level_editor/src/document/DocumentCook.cpp	ExecuteDocumentCook
+19	editor/level_editor/src/document/CookReceipt.cpp	ReadDocumentCookReceipt
+28	editor/level_editor/src/document/DocumentCook.cpp	ExecuteDocumentCook
 23	editor/level_editor/src/document/DocumentCookInput.cpp	BuildPassthroughScene
 42	editor/level_editor/src/document/DocumentCookInput.cpp	CollectDocumentCookInput
 17	editor/level_editor/src/document/DocumentCookInput.cpp	CollectLightmapPlacements
 20	editor/level_editor/src/document/DocumentFileActions.cpp	DocumentFileActions::RegisterCommands
-21	editor/level_editor/src/document/DocumentPublication.cpp	StageDocumentReceipt
-19	editor/level_editor/src/document/DocumentPublicationPlan.cpp	ResolveDocumentPublicationPlan
+16	editor/level_editor/src/document/DocumentPublication.cpp	StageDocumentReceipt
 24	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::BuildSceneSource
 26	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::LoadFromSceneText
 19	editor/level_editor/src/document/EditorEntityRecipe.cpp	RemapWorldConnectionDuplicateSnapshots
@@ -171,7 +170,7 @@
 42	editor/level_editor/src/document/SceneInstanceProjection.cpp	SceneInstanceProjection::Expand
 21	editor/level_editor/src/document/SceneInstanceProjection.cpp	SceneInstanceProjection::FoldHarvestsIntoRecords
 31	editor/level_editor/src/document/WorldCook.cpp	CollectWorldCookInput
-38	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::ApplyUserSidecar
+29	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::ApplyUserSidecar
 19	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::MigrateLegacyTransitions
 27	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::SaveWorld
 37	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::ValidateDocks
@@ -346,8 +345,7 @@
 18	engine/src/app/VocabularyCommands.cpp	RunVerbCommand
 61	engine/src/assets/animation/AnimationClipSerializer.cpp	LoadSanimFromBytes
 20	engine/src/assets/animation/AnimationClipSerializer.cpp	WriteSanimToBytes
-22	engine/src/assets/cook/BakeBvh.cpp	BakeBvh::FirstHit
-29	engine/src/assets/cook/CookedCache.cpp	CookedCacheIndex::FromJson
+26	engine/src/assets/cook/CookedCache.cpp	CookedCacheIndex::FromJson
 16	engine/src/assets/cook/FontImportSettings.cpp	ParseFontImportSettings
 30	engine/src/assets/cook/ImportOnDemand.cpp	PrepareAssetsOnDemand
 23	engine/src/assets/cook/LightmapRaster.cpp	BakeAmbientOcclusionChart
@@ -362,7 +360,7 @@
 27	engine/src/assets/cook/MeshImportSettings.cpp	ParseEvent
 22	engine/src/assets/cook/MeshImportSettings.cpp	ParseMeshImportSettings
 17	engine/src/assets/cook/NavigationCook.cpp	ValidateLink
-25	engine/src/assets/cook/ProbeBake.cpp	BakeProbeVolume
+22	engine/src/assets/cook/ProbeBake.cpp	BakeProbeVolume
 38	engine/src/assets/cook/SceneCookOutput.cpp	CompileSceneEntities
 19	engine/src/assets/cook/SceneCookOutput.cpp	WriteCookedScene
 21	engine/src/assets/cook/TextureImportSettings.cpp	ParseTextureImportSettings
@@ -511,7 +509,6 @@
 18	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Resolve
 27	engine/src/render/FrameComposition.cpp	FrameComposition::Resolve
 22	engine/src/render/MeshOverrides.cpp	ComposeMeshOverrides
-18	engine/src/render/ProbeVolumeSet.cpp	ProbeVolumeSet::AddVolumes
 22	engine/src/render/ShadowSlotPool.cpp	ScheduleShadowSubViews
 19	engine/src/render/extract/RenderViewExtraction.cpp	RenderViewExtraction::ExtractLinkedViews
 26	engine/src/render/extract/ShadowCasterExtractionSystem.cpp	ShadowCasterExtractionSystem::Extract

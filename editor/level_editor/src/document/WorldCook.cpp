@@ -56,12 +56,15 @@ bool ValidateGateBindings(const Registry& registry,
     return true;
 }
 
-// Every route is asked for within a zone, and a world scene is in none (docs/navigation/runtime.md).
-CookProfile WithoutNavigation(CookProfile profile)
+// A route and a sound's way are looked for within a zone, and a world scene is in none
+// (docs/navigation/runtime.md, docs/audio/acoustic-bake.md).
+CookProfile WithoutWhatOnlyAZoneUses(CookProfile profile)
 {
-    std::erase_if(profile.OutputPolicies, [](const CookOutputPolicy& policy)
-                  { return policy.Family == CookOutputFamilies::Navigation; });
-    profile.OutputPolicies.push_back({ std::string(CookOutputFamilies::Navigation), CookOutputDisposition::Withdraw });
+    for (const std::string_view family : { CookOutputFamilies::Navigation, CookOutputFamilies::Acoustics })
+    {
+        std::erase_if(profile.OutputPolicies, [&](const CookOutputPolicy& policy) { return policy.Family == family; });
+        profile.OutputPolicies.push_back({ std::string(family), CookOutputDisposition::Withdraw });
+    }
     return profile;
 }
 
@@ -193,7 +196,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     std::vector<LinkCookZone> linkZones;
     for (std::size_t zoneIndex = 0; zoneIndex < documents.size(); ++zoneIndex)
         linkZones.push_back({ .Document = documents[zoneIndex].get(), .Occluders = [&halos, zoneIndex] {
-                                 return std::span<const BakeTriangle>(halos[zoneIndex].Triangles);
+                                 return std::span<const Triangle3d>(halos[zoneIndex].Triangles);
                              } });
     std::optional<CookedLinks> links = CookAuthoredLinks(
         data->Manifest, world.WorldSceneDocument(), dockInputs, linkInputs, linkZones,
@@ -251,7 +254,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         WarnOfWhatAWorldSceneCannotCarry(document, data->Manifest.WorldSceneRef, logging.GetLogger<WorldDocument>());
         std::string inputError;
         DocumentCookOptions documentOptions = options;
-        const CookProfile profile = WithoutNavigation(SelectedCookProfile(options));
+        const CookProfile profile = WithoutWhatOnlyAZoneUses(SelectedCookProfile(options));
         documentOptions.Profile = &profile;
         documentOptions.OutputNamespace =
             "_world-generations/" + data->WorldStem + "/world_scene";

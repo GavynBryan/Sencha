@@ -14,9 +14,9 @@
 // Static collision triangles
 //
 // The single source of static collision geometry for every cook product that
-// needs to agree on what is solid: the collision bake and the navigation cook
+// needs to agree on what is solid: the collision, navigation and acoustic cooks
 // read the same triangles, so a wall that exists physically cannot vanish from
-// navigation because two cooks classified geometry differently.
+// another product because two cooks classified geometry differently.
 //
 // Today every static collider is a brush. Authored static colliders join this
 // source when they gain an authored form.

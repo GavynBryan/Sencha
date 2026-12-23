@@ -54,6 +54,7 @@ struct DocumentPublicationPlan
     FamilyPublication AmbientOcclusion = FamilyPublication::Absent;
     FamilyPublication IrradianceProbes = FamilyPublication::Absent;
     FamilyPublication Navigation = FamilyPublication::Absent;
+    FamilyPublication Acoustics = FamilyPublication::Absent;
 
     // Prior baked artifacts to remove, because the profile withdraws the family
     // or its step ran and made nothing.
@@ -62,11 +63,13 @@ struct DocumentPublicationPlan
     bool WithdrawAo = false;
     bool WithdrawProbe = false;
     bool WithdrawNavigation = false;
+    bool WithdrawAcoustics = false;
 
     std::optional<CookedArtifact> PreservedDirect;   // .../lightmap.stex
     std::optional<CookedArtifact> PreservedAo;        // .../ao.stex
     std::optional<CookedArtifact> PreservedProbe;     // .../probes.sprobe
     std::optional<CookedArtifact> PreservedNavigation; // .../navigation.snav
+    std::optional<CookedArtifact> PreservedAcoustics; // .../acoustics.sacoustic
     std::optional<CookedArtifact> PreservedCollision; // .../collision.scol
 
     [[nodiscard]] bool PreservesLighting() const
@@ -79,7 +82,7 @@ struct DocumentPublicationPlan
     [[nodiscard]] bool ValidatePreservedLighting(const std::filesystem::path& assetsRoot,
                                                  std::string* error) const;
 
-    // Withdraws preserved probes and navigation that are missing or that this
+    // Withdraws preserved probes, navigation and acoustics that are missing or that this
     // build cannot read, so the scene does not name them, and says so. Such
     // collision is baked again before the plan is made (NeedsCollisionBake).
     void WithdrawUnreadable(const std::filesystem::path& assetsRoot, std::vector<CookDiagnostic>& diagnostics);
@@ -92,7 +95,7 @@ struct DocumentPublicationPlan
 [[nodiscard]] DocumentPublicationPlan ResolveDocumentPublicationPlan(
     const DocumentCookRequest& request,
     bool directProduced, bool aoProduced, bool probesProduced, CookStepOutcome collision,
-    CookStepOutcome navigation, const CookedSourceEntry* priorEntry);
+    CookStepOutcome navigation, CookStepOutcome acoustics, const CookedSourceEntry* priorEntry);
 
 // Applies the plan's preserved outputs into the assembling cook: re-emits the
 // ZoneLightmap entity referencing the preserved atlas (and AO plane) and records

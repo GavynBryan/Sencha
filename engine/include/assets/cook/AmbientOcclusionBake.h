@@ -4,7 +4,7 @@
 
 #include <span>
 
-class BakeBvh;
+class TriangleBvh;
 
 //=============================================================================
 // Ambient-occlusion sample evaluator. Dev-only (SENCHA_ENABLE_COOK), pure.
@@ -33,5 +33,5 @@ struct AmbientOcclusionBakeParams
 // Visible fraction in [0, 1]: 1 = fully open, 0 = fully enclosed.
 [[nodiscard]] float EvaluateAmbientOcclusion(const Vec3d& position,
                                              const Vec3d& normal,
-                                             const BakeBvh& occluders,
+                                             const TriangleBvh& occluders,
                                              const AmbientOcclusionBakeParams& params);

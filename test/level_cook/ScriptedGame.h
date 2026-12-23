@@ -11,6 +11,7 @@
 #include <physics/PhysicsRegistration.h>
 #include <physics/PhysicsStepSystem.h>
 #include <physics/components/Collider.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
 #include <world/RuntimeWorld.h>
 
 #include <SDL3/SDL.h>
@@ -89,11 +90,15 @@ public:
     {
         Level().Unload();
         LeftByUnload = CountCollision();
+        EXPECT_TRUE(Acoustics() == nullptr || Acoustics()->Count() == 0) << "acoustics outlived their level";
     }
 
     LoadedLevel& Level() { return GetEngine().Level(); }
 
     [[nodiscard]] int FramesRun() const { return Frames; }
+
+    // Null when no level this game loaded had any.
+    const AcousticZones* Acoustics() { return GetEngine().World().Entities().TryGetResource<AcousticZones>(); }
 
     CollisionCount CountCollision()
     {

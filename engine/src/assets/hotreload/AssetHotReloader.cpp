@@ -10,6 +10,7 @@
 #include <jobs/AsyncTaskQueue.h>
 
 #include <filesystem>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,22 +47,19 @@ bool AssetHotReloader::ReloadDependents(std::string_view sourceRelPath)
     // Collected before re-cooking any of them: a re-cook rewrites the index, and
     // walking a container while something else replaces it is the kind of bug
     // that only shows up when two documents share a stylesheet.
-    std::vector<std::string> dependents;
-    for (const auto& [sourcePath, entry] : index.Entries())
+    std::set<std::string> dependents;
+    for (const auto& [key, entry] : index.Entries())
     {
         const bool reads = std::any_of(entry.AdditionalSources.begin(),
                                        entry.AdditionalSources.end(),
             [&](const CookedAdditionalSource& extra) { return extra.RelPath == sourceRelPath; });
         if (reads)
-            dependents.push_back(sourcePath);
+            dependents.insert(key.Source);
     }
 
     if (dependents.empty())
         return false;
 
-    // Deterministic, so two documents sharing a stylesheet recook in the same
-    // order every time and a diff of what happened is readable.
-    std::sort(dependents.begin(), dependents.end());
     for (const std::string& dependent : dependents)
     {
         Log.Info("'{}' changed; recooking '{}' which reads it",

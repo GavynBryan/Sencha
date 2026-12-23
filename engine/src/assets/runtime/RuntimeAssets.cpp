@@ -174,8 +174,8 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     // registration order.
     RegisterAssetKind(Assets, AssetType::Font, FontLoader, &Fonts);
     RegisterAssetKind(Assets, AssetType::UiPackage, UiPackageLoader, &UiPackages);
-    for (const AssetType readByItsConsumer :
-         { AssetType::Collision, AssetType::ProbeVolume, AssetType::Navigation, AssetType::World })
+    for (const AssetType readByItsConsumer : { AssetType::Collision, AssetType::ProbeVolume, AssetType::Navigation,
+                                               AssetType::Acoustics, AssetType::World })
         RegisterScanOnlyAssetKind(Assets, readByItsConsumer);
 
     if (Textures != nullptr)

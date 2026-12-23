@@ -24,12 +24,16 @@
 namespace
 {
 // False when nothing is published that this build reads.
-bool ReadPublishedCollision(const std::filesystem::path& cookedScene, const std::filesystem::path& assetsRoot,
-                            const CookedSourceEntry* published, std::optional<SmapCollision>& collision)
+bool ReadPublishedCollision(const std::filesystem::path& assetsRoot, const CookedSourceEntry* published,
+                            std::optional<SmapCollision>& collision)
 {
+    if (published == nullptr)
+        return false;
+    const auto cookedScene = std::ranges::find(published->Artifacts, AssetType::Scene, &CookedArtifact::Type);
     std::vector<std::byte> bytes;
     SmapContents scene;
-    if (published == nullptr || !ReadFileBytes(cookedScene, bytes) || !ReadSmapMetadata(bytes, scene))
+    if (cookedScene == published->Artifacts.end() || !ReadFileBytes(assetsRoot / cookedScene->FileRelPath, bytes)
+        || !ReadSmapMetadata(bytes, scene))
         return false;
     if (scene.Sidecars.Collision)
     {
@@ -99,12 +103,11 @@ bool CookDocumentCollision(const DocumentCookContext& ctx,
     return true;
 }
 
-bool NeedsCollisionBake(const DocumentCookRequest& request, const std::filesystem::path& cookedScene,
-                        const std::filesystem::path& assetsRoot, const CookedSourceEntry* published,
-                        std::optional<SmapCollision>& collision)
+bool NeedsCollisionBake(const DocumentCookRequest& request, const std::filesystem::path& assetsRoot,
+                        const CookedSourceEntry* published, std::optional<SmapCollision>& collision)
 {
     if (request.Disposition(CookOutputFamilies::Collision) == CookOutputDisposition::Withdraw)
         return false;
     return request.Selects(CookStepIds::Collision)
-        || !ReadPublishedCollision(cookedScene, assetsRoot, published, collision);
+        || !ReadPublishedCollision(assetsRoot, published, collision);
 }
