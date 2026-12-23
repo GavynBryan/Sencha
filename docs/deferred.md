@@ -3438,3 +3438,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a project whose `.cooked/.cook-state` outgrows the content it
   was made from, or the packager that replaces the script.
 - **Consumer:** the deployment plan's packager (`docs/plans/deployment-packaging.md`).
+
+## Thresholds relative to another attribute or held by one entity
+
+- **What:** an attribute's thresholds are fixed numbers in its declaration, the same for every entity that holds it.
+  Nothing announces "Health fell below a quarter of MaxHealth", and an entity cannot watch a level of its own.
+- **Where:** `AttributeRegistry::SetThresholds`, `SettleAttributes` (`engine/src/effects/AttributeSettle.cpp`).
+- **Trigger:** the first content that must answer a ratio or a per-entity level rather than read it. A HUD's
+  critical level is a read and does not need this.
+- **Consumer:** that game's low-health answers, such as a heartbeat or a boss's second stage.

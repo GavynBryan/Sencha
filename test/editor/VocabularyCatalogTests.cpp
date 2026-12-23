@@ -24,6 +24,7 @@
 #include <authored/WorldVocabulary.h>
 #include <ecs/World.h>
 #include <effects/EffectVerbs.h>
+#include <logic/AttributeCrossed.h>
 #include <logic/ClaimVocabulary.h>
 #include <equipment/EquipmentVocabulary.h>
 #include <inventory/InventoryVocabulary.h>
@@ -329,7 +330,7 @@ TEST(VocabularyCatalog, AModulesQueriesAndEventsAreListedBesideItsVerbs)
     EXPECT_EQ(lit.ArgumentCount, 1u);
 
     const std::vector<VocabularyCatalog::EventRow> events = catalog.ListEvents();
-    ASSERT_EQ(events.size(), 11u);
+    ASSERT_EQ(events.size(), 12u);
     EXPECT_EQ(events[0].Name, kSensorEnterEvent);
     EXPECT_EQ(events[1].Name, kSensorStayEvent);
     EXPECT_EQ(events[2].Name, kSensorExitEvent);
@@ -347,7 +348,9 @@ TEST(VocabularyCatalog, AModulesQueriesAndEventsAreListedBesideItsVerbs)
     EXPECT_EQ(events[8].PayloadCount, 3u);
     EXPECT_EQ(events[9].Name, kCounterChangedEvent);
     EXPECT_EQ(events[9].PayloadCount, 3u);
-    EXPECT_EQ(events[10].Name, "lamp.switched");
-    EXPECT_EQ(events[10].SourceComponent, "game.lamp");
-    EXPECT_EQ(events[10].PayloadCount, 0u);
+    EXPECT_EQ(events[10].Name, kAttributeCrossedEvent);
+    EXPECT_EQ(events[10].PayloadCount, 6u);
+    EXPECT_EQ(events[11].Name, "lamp.switched");
+    EXPECT_EQ(events[11].SourceComponent, "game.lamp");
+    EXPECT_EQ(events[11].PayloadCount, 0u);
 }

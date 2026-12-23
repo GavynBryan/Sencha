@@ -7,10 +7,48 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 
+#include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace
 {
+float WithinUpperFirst(float value, float lower, float upper)
+{
+    return std::min(std::max(value, lower), upper);
+}
+
+void ClampToRange(const AttributeRegistry& registry, AttributeSet& set)
+{
+    for (int i = 0; i < set.Count; ++i)
+    {
+        const AttributeId id = set.Ids[i];
+        if (std::isnan(set.Base[i]))
+            set.Base[i] = registry.DefaultBase(id);
+        if (std::isnan(set.Current[i]))
+            set.Current[i] = set.Base[i];
+        set.Base[i] = registry.Clamp(id, set.Base[i]);
+        set.Current[i] = registry.Clamp(id, set.Current[i]);
+    }
+}
+
+void ClampToBounds(const AttributeRegistry& registry, AttributeSet& set)
+{
+    for (const AttributeId id : registry.BoundOrder())
+    {
+        float* base = set.BasePtr(id);
+        if (base == nullptr)
+            continue;
+        const AttributeBounds bounds = registry.Bounds(id);
+        // Each bound is held to the attribute's own range first, so that range always holds.
+        const float lower = registry.Clamp(id, set.Has(bounds.Lower) ? set.GetCurrent(bounds.Lower) : registry.Min(id));
+        const float upper = registry.Clamp(id, set.Has(bounds.Upper) ? set.GetCurrent(bounds.Upper) : registry.Max(id));
+        *base = WithinUpperFirst(*base, lower, upper);
+        float* current = set.CurrentPtr(id);
+        *current = WithinUpperFirst(*current, lower, upper);
+    }
+}
+
 template <typename Visit>
 void VisitAttributeSets(
     World& world,
@@ -55,6 +93,12 @@ void ResetAttributesToBase(
     });
 }
 
+void ClampAttributeSet(const AttributeRegistry& registry, AttributeSet& set)
+{
+    ClampToRange(registry, set);
+    ClampToBounds(registry, set);
+}
+
 void ClampAttributes(World& world)
 {
     const AttributeRegistry* registry =
@@ -62,11 +106,7 @@ void ClampAttributes(World& world)
     if (registry == nullptr)
         return;
 
-    VisitAttributeSets(world, nullptr, [registry](AttributeSet& set)
-    {
-        for (int i = 0; i < set.Count; ++i)
-            set.Current[i] = registry->Clamp(set.Ids[i], set.Current[i]);
-    });
+    VisitAttributeSets(world, nullptr, [registry](AttributeSet& set) { ClampAttributeSet(*registry, set); });
 }
 
 void ClampAttributes(
@@ -78,11 +118,7 @@ void ClampAttributes(
     if (registry == nullptr)
         return;
 
-    VisitAttributeSets(world, &partitions, [registry](AttributeSet& set)
-    {
-        for (int i = 0; i < set.Count; ++i)
-            set.Current[i] = registry->Clamp(set.Ids[i], set.Current[i]);
-    });
+    VisitAttributeSets(world, &partitions, [registry](AttributeSet& set) { ClampAttributeSet(*registry, set); });
 }
 
 void ResolveAttributes(World& world)
