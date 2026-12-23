@@ -169,7 +169,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "SeatOccupancy",       0xBE3E0C469DE692EEull, MakeFourCC('S','O','C','C'), 0x4AC7FE6EF1E8CEF7ull },
     { "SkinnedMesh",         0x1EE6CB7FBD7486D6ull, MakeFourCC('S','K','I','N'), 0x9F237F538CAB8860ull },
     { "SpotLight",           0x553229AC9C575AC7ull, MakeFourCC('S','P','O','T'), 0x481468E36895B04Eull },
-    { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x9D5456556A42771Aull },
+    { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x736DAFE90534837Eull },
     { "Transform",           0xC1FFF4F356DFB2FBull, MakeFourCC('X','F','R','M'), 0x85BD2E2A25C84BF3ull },
     { "Vehicle",             0xF6243C79E187B964ull, MakeFourCC('V','H','C','L'), 0x2F358003864E196Bull },
     { "VehicleControls",     0xCECBD4C1E3457C7Bull, MakeFourCC('V','C','T','L'), 0xA9C1371616B78853ull },
