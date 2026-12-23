@@ -12,6 +12,7 @@
 
 class Logger;
 class World;
+struct RestoredBodies;
 struct RestoredBody;
 
 struct ParticipantBodySpawnRequest
