@@ -96,10 +96,10 @@ About generation:
 | `route_visibility` | whether a slot's observers see the querier's route to the candidate | NavigationExact |
 | `edge_distance` | metres of walkable ground around the candidate before an edge, up to `max_radius` | NavigationBatch |
 | `escape_routes` | how many of `directions` lead to ground `distance` away reachable within `distance × detour` | NavigationExact |
-| `crowding` | how many of a slot's points share the candidate's direction from an origin, or lie within a distance of it | NavigationExact |
+| `crowding` | how many of a slot's points share the candidate's direction from an origin, or lie within a distance of it | Geometric, or NavigationExact by `route` |
 | `separation` | degrees round an origin to the nearest of a slot's points, 0 to 180 | Geometric |
 | `lane_clearance` | metres between a slot's points and the straight line from the candidate to a target, stopping short of the target | Geometric |
-| `backstop` | 1 when a straight line from the candidate through a slot's first point goes on to meet the level within `reach` | Geometric |
+| `backstop` | 1 when a straight line from the candidate through a slot's first point goes on to meet the level within `reach` | Physics |
 
 Measure details:
 

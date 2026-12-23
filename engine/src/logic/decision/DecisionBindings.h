@@ -69,10 +69,15 @@ public:
 
     void RegisterInput(std::string name, DecisionInput input);
 
+    // Finding a profile's binding compares every field, so during a pass each is found once and remembered by the
+    // profile's address. Outside one, where assets reload, nothing is remembered.
+    void BeginPass();
+    void EndPass();
+
     // Null while the profile's table is not loaded or does not bind.
     [[nodiscard]] BoundDecisionProfile* Bind(const World& world, const DecisionProfile* profile);
     // Null until Bind has been asked for it.
-    [[nodiscard]] BoundDecisionProfile* Find(const DecisionProfile* profile) const;
+    [[nodiscard]] BoundDecisionProfile* Find(const DecisionProfile* profile);
     // Null while the evaluation is not loaded or does not bind.
     [[nodiscard]] const CandidateEvaluation* BindPlace(const World& world, std::string_view path);
     // Whether `agent` holds the option's ability; the first of a profile's agents that does not is logged.
@@ -93,6 +98,16 @@ private:
         LeasedBinding<CandidateEvaluationDesc, CandidateEvaluationBinding> Evaluation;
     };
 
+    struct MatchedProfile
+    {
+        const DecisionProfile* Profile = nullptr;
+        BoundDecisionProfile* Bound = nullptr;
+        bool Refreshed = false;
+    };
+
+    // Null for a profile never bound.
+    [[nodiscard]] MatchedProfile* Match(const DecisionProfile& profile);
+    void Refresh(const World& world, BoundDecisionProfile& bound);
     void Resolve(const World& world, BoundDecisionProfile& bound, const SelectionTable& table);
     void ResolveInputs(BoundDecisionProfile& bound, const SelectionTable& table) const;
     void ResolveEntities(BoundDecisionProfile& bound, const SelectionTable& table) const;
@@ -110,6 +125,8 @@ private:
     const CandidateScratch& PlaceScratch;
     std::unordered_map<std::string, DecisionInput> Inputs;
     std::vector<std::unique_ptr<BoundDecisionProfile>> Profiles;
+    std::vector<MatchedProfile> Matches;
+    bool InPass = false;
     std::vector<BoundPlace> Places;
     std::vector<std::string> Errors;
 };

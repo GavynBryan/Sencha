@@ -42,7 +42,8 @@ namespace candidate_operation
             state.Radius = FloatOr(arguments, "radius", 6.0f);
             if (!(state.AngleDegrees > 0.0f) || !(state.Distance > 0.0f) || !(state.Radius > 0.0f))
                 errors.push_back(std::string(subject) + ": angle, distance and radius are positive");
-            return Prepared(state);
+            const bool searches = !state.ByDistance && state.Way == Bearing::Route;
+            return Prepared(state, searches ? std::optional(CandidateCostClass::NavigationExact) : std::nullopt);
         }
 
         [[nodiscard]] Vec3d Flat(const Vec3d& v) { return Vec3d(v.X, 0.0f, v.Z); }
@@ -198,7 +199,7 @@ namespace candidate_operation
                                         FloatField("distance", "Distance", 4.0, 0.0),
                                         EnumField("bearing", "Bearing", { "straight", "route" }, "straight"),
                                         FloatField("radius", "Route radius", 6.0, 0.0) });
-        definition.Cost = CandidateCostClass::NavigationExact;
+        definition.Cost = CandidateCostClass::Geometric;
         definition.AppliesTo = CandidateAppliesTo::Any;
         definition.Prepare = PrepareCrowding;
         definition.Measure = MeasureCrowding;

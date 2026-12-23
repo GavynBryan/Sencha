@@ -1,8 +1,10 @@
 #include "CookSourceFiles.h"
 
+#include "RecordedMesh.h"
+
 #include <assets/material/MaterialLoader.h>
-#include <assets/static_mesh/MeshLoader.h>
 #include <core/assets/AssetPath.h>
+#include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
 
 #include <utility>
@@ -19,14 +21,15 @@ std::filesystem::path CookSourceFiles::FileOf(std::string_view assetPath) const
     return authored.empty() ? Sources.Find(".cooked/" + relative) : authored;
 }
 
-std::shared_ptr<const MeshGeometry> CookSourceFiles::FindMesh(std::string_view assetPath)
+std::shared_ptr<const MeshGeometry> CookSourceFiles::FindMesh(const AssetRegistry& registry,
+                                                              std::string_view assetPath)
 {
     const auto [at, added] = Meshes.try_emplace(std::string(assetPath));
     if (!added)
         return at->second;
     auto geometry = std::make_shared<MeshGeometry>();
     std::string error;
-    if (LoadMeshFromFile(FileOf(assetPath), *geometry, &error))
+    if (ReadRecordedMesh(registry.FindByPath(assetPath), *geometry, error))
         at->second = std::move(geometry);
     else
         Logging.GetLogger<CookSourceFiles>().Error("could not read mesh '{}': {}", assetPath, error);
