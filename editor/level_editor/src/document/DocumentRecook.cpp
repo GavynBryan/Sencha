@@ -14,16 +14,16 @@
 
 namespace
 {
-    // Says why it failed, or nothing.
-    std::string CookFromDisk(const std::filesystem::path& scene, std::span<const std::filesystem::path> contentRoots,
-                             const std::filesystem::path& assetsRoot, double cellSize, LoggingProvider& logging,
-                             RuntimeAssets* assets, const LightingCookParams& lighting)
+    DocumentCookResult CookFromDisk(const std::filesystem::path& scene,
+                                    std::span<const std::filesystem::path> contentRoots,
+                                    const std::filesystem::path& assetsRoot, double cellSize, LoggingProvider& logging,
+                                    RuntimeAssets* assets, const LightingCookParams& lighting)
     {
         EditorDocument document(logging);
-        if (std::string error; !LoadDocumentForCook(document, scene, contentRoots, assets, &error))
-            return error;
-        return CookDocument(document, scene.stem().generic_string(), assetsRoot, cellSize, logging, assets, lighting)
-            .Error;
+        DocumentCookResult unread;
+        if (!LoadDocumentForCook(document, scene, contentRoots, assets, &unread.Error))
+            return unread;
+        return CookDocument(document, scene.stem().generic_string(), assetsRoot, cellSize, logging, assets, lighting);
     }
 }
 
@@ -57,12 +57,13 @@ std::vector<std::string> RecookComposedDependents(std::span<const std::string> s
     Logger& log = logging.GetLogger("DocumentRecook");
     for (const std::string& dependent : dependents)
     {
-        const std::string error = CookFromDisk(ResolveSceneSourceFile(contentRoots, AssetPathOf(dependent)),
-                                               contentRoots, assetsRoot, cellSize, logging, assets, lighting);
-        if (error.empty())
+        const std::filesystem::path scene = ResolveSceneSourceFile(contentRoots, AssetPathOf(dependent));
+        const DocumentCookResult result =
+            CookFromDisk(scene, contentRoots, assetsRoot, cellSize, logging, assets, lighting);
+        if (result.Success)
             log.Info("recooked '{}': a scene it composes from was saved", dependent);
         else
-            log.Error("recooking '{}' failed: {}", dependent, error);
+            log.Error("recooking '{}' failed: {}", dependent, result.Error);
     }
     return dependents;
 }

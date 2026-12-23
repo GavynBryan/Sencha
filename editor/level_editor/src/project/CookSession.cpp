@@ -269,7 +269,8 @@ CookSession::Unit CookSession::SceneUnit(std::string_view assetPath, bool skipAb
     const std::string relative(ContentRelativePath(assetPath));
     return { relative, [this, relative, skipAbstract](const DocumentCookOptions& options, std::string& error) -> Work {
                 EditorDocument document(Logging);
-                if (!LoadDocumentForCook(document, Project_->AssetsRoot() / relative, Project_->ContentRootPaths(), Assets_, &error))
+                if (!LoadDocumentForCook(document, Project_->AssetsRoot() / relative, Project_->ContentRootPaths(),
+                                         Assets_, &error))
                     return {};
                 if (skipAbstract && document.IsAbstract())
                     return {};
@@ -481,8 +482,8 @@ void CookSession::RecookDependents(std::span<const std::string> savedSources)
             "cook: a cook is running; dependents of the saved scenes are not recooked");
         return;
     }
-    (void)RecookComposedDependents(savedSources, Project_->ContentRootPaths(), Project_->AssetsRoot(), CellSize(), Logging, Assets_,
-                                   ReadLightingParams(Console));
+    (void)RecookComposedDependents(savedSources, Project_->ContentRootPaths(), Project_->AssetsRoot(), CellSize(),
+                                   Logging, Assets_, ReadLightingParams(Console));
 }
 
 void CookSession::Cancel()
