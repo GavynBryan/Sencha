@@ -1,6 +1,8 @@
 #include "CookedLeftovers.h"
 
 #include "CookStepCache.h"
+#include "FolderEntries.h"
+#include "WorldLeftovers.h"
 
 #include <assets/cook/CookPrune.h>
 #include <assets/cook/CookedCache.h>
@@ -17,15 +19,6 @@ namespace
 namespace fs = std::filesystem;
 
 constexpr std::string_view kLockFileName = ".lock";
-
-std::vector<fs::path> EntriesOf(const fs::path& folder)
-{
-    std::vector<fs::path> entries;
-    std::error_code ec;
-    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
-        entries.push_back(it->path());
-    return entries;
-}
 
 std::size_t DeleteAll(const fs::path& path)
 {
@@ -75,11 +68,18 @@ std::vector<FileLock> ClearAndHoldCookedFolders(std::span<const fs::path> conten
     {
         const fs::path cooked = root / kCookedCacheDirName;
         std::error_code ec;
+        if (!fs::is_directory(root, ec)) // made here, a root whose drive is away would look like an empty one
+            continue;
         fs::create_directories(cooked, ec);
         if (const std::optional<FileLock> alone = FileLock::TryExclusive(cooked / kLockFileName))
-            if (const std::size_t deleted = ClearGoneSources(root, contentRoots) + ClearKeptBakes(root, contentRoots)
-                    + ClearUnfinishedCooks(root))
+        {
+            std::size_t deleted = ClearGoneSources(root, contentRoots);
+            deleted += ClearOldWorldCopies(root, contentRoots, log);
+            deleted += ClearKeptBakes(root, contentRoots);
+            deleted += ClearUnfinishedCooks(root);
+            if (deleted > 0)
                 log.Info("Cleared {} files earlier cooks left in '{}'", deleted, cooked.generic_string());
+        }
         if (std::optional<FileLock> shared = FileLock::Share(cooked / kLockFileName))
             held.push_back(std::move(*shared));
         else
