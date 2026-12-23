@@ -2,6 +2,7 @@
 
 #include <participant/ParticipantLifecycle.h>
 #include <runtime/spawn/SceneSpawnService.h>
+#include <world/GravityFrame.h>
 
 #include <functional>
 #include <optional>
@@ -17,7 +18,10 @@ struct RestoredBody;
 struct ParticipantBodySpawnRequest
 {
     std::string ScenePath;
+    // Already standing in Frame.
     Transform3f Root = Transform3f::Identity();
+    // Which way is down for the body from its first tick.
+    GravityFrame Frame{};
     StoragePartitionId Partition = StoragePartitionId::Default();
 };
 
@@ -69,7 +73,8 @@ private:
     };
 
     bool NeedsBody(EntityId participant) const;
-    [[nodiscard]] Transform3f RestoredRoot(const RestoredBody& restored, const Transform3f& fallback) const;
+    // Where the restored body stands. One put at an arrival point falls as that point says, not as it was saved.
+    [[nodiscard]] Transform3f PlaceRestored(RestoredBody& restored, const ParticipantBodySpawnRequest& selected) const;
     bool MatchesPending(EntityId participant, SceneSpawnId spawn) const;
     void Settle(const Attempt& attempt);
 

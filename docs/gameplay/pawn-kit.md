@@ -56,8 +56,12 @@ With no `player_pawn`, nobody gets a body and the log says so.
 Function ship a Player Start prefab (`prefabs/player_start.sscene`) that is
 exactly that; place it from the shelf. A level with none spawns at (0, 2, 0)
 with a warning. A level with several uses the one with the lowest persistent
-id, also with a warning. Peers after the first stand 2 m apart along x. Only
-the position is used, not the facing.
+id, also with a warning. Peers after the first stand 2 m apart along x. Of the
+start's place only the position is used, not the facing.
+
+A start that carries a `GravityFrame` gives it to the body, which is created standing along
+that up, and the 2 m is measured along the start's own x. One without gives the World's. `pawn.return_to_start`
+does the same for a body that is already there.
 
 **When.** Not before the play zone has arrived. A player admitted earlier gets
 a body when it does, and a request still in flight when the zone leaves is

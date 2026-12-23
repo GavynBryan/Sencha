@@ -10,6 +10,7 @@
 #include <pawn/PawnVerbs.h>
 #include <pawn/PlayerStart.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -80,7 +81,7 @@ TEST(PlayerStart, ALevelWithATaggedStartSpawnsThere)
     (void)w.Place(0x11, Vec3d(-3.0f, 0.0f, 0.0f), false, true); // tagged, but not an arrival point
     (void)w.Place(0x20, Vec3d(1.0f, 1.0f, 6.0f), true, true);
 
-    const Vec3d start = PlayerStartPosition(w.Entities(), *w.Log);
+    const Vec3d start = PlayerStartPlace(w.Entities(), *w.Log).Place.Position;
     EXPECT_EQ(start, Vec3d(1.0f, 1.0f, 6.0f));
     EXPECT_TRUE(w.Captured->Warnings().empty());
 }
@@ -90,7 +91,7 @@ TEST(PlayerStart, ALevelWithoutOneSpawnsAtTheDefaultAndSaysSo)
     StartWorld w;
     (void)w.Place(0x10, Vec3d(5.0f, 0.0f, 0.0f), true, false);
 
-    EXPECT_EQ(PlayerStartPosition(w.Entities(), *w.Log), kDefaultPlayerStart);
+    EXPECT_EQ(PlayerStartPlace(w.Entities(), *w.Log).Place.Position, kDefaultPlayerStart);
     EXPECT_EQ(w.Captured->Count(LogLevel::Warning, "spawning at the default position"), 1u);
 }
 
@@ -105,7 +106,7 @@ TEST(PlayerStart, SeveralStartsTakeTheLowestIdAndSaySo)
     EXPECT_EQ(starts.Count, 3u);
     ASSERT_TRUE(starts.First.has_value());
     EXPECT_EQ(starts.First->Entity, lowest);
-    EXPECT_EQ(PlayerStartPosition(w.Entities(), *w.Log), Vec3d(7.0f, 1.0f, 0.0f));
+    EXPECT_EQ(PlayerStartPlace(w.Entities(), *w.Log).Place.Position, Vec3d(7.0f, 1.0f, 0.0f));
     EXPECT_EQ(w.Captured->Count(LogLevel::Warning, "3 arrival points are tagged arrival.start"), 1u);
 }
 
@@ -138,4 +139,31 @@ TEST(PlayerStart, ReturnToStartIsRefusedWithNoStart)
     const EntityId walker = w.Place(0x41, Vec3d(0.0f, -40.0f, 0.0f), false, false);
     PawnOperations pawns(w.Entities());
     EXPECT_EQ(pawns.ReturnToStart(walker), VerbAdmission::Refused);
+}
+
+TEST(PlayerStart, AStartSaysWhichWayIsDownForWhoeverIsPutThere)
+{
+    StartWorld w;
+    World& world = w.Entities();
+    const Quatf ontoAWall = *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f)));
+    const EntityId start = w.Place(0x20, Vec3d(1.0f, 1.0f, 6.0f), true, true);
+    EXPECT_EQ(PlayerStartPlace(world, *w.Log).Frame.Rotation, Quatf::Identity());
+
+    const EntityId walker = w.Place(0x41, Vec3d(2.0f, -40.0f, 3.0f), false, false);
+    world.AddComponent<GravityFrame>(walker, GravityFrame{});
+    world.AddComponent<GravityFrame>(start, GravityFrame{});
+    ASSERT_TRUE(SetGravityFrame(world, start, ontoAWall, { "test" }));
+    EXPECT_EQ(PlayerStartPlace(world, *w.Log).Frame.Rotation, ontoAWall);
+
+    PawnOperations pawns(world);
+    ASSERT_EQ(pawns.ReturnToStart(walker), VerbAdmission::Accepted);
+    EXPECT_EQ(world.TryGet<GravityFrame>(walker)->Rotation, ontoAWall);
+    EXPECT_LT((world.TryGet<LocalTransform>(walker)->Value.Rotation.RotateVector(Vec3d::Up())
+               - GravityOf(world, start).Up).Magnitude(), 1.0e-5f) << "it stands there";
+
+    // One that ends on a wall is put back on the floor the start stands on.
+    ASSERT_TRUE(SetGravityFrame(world, start, Quatf::Identity(), { "test" }));
+    ASSERT_EQ(pawns.ReturnToStart(walker), VerbAdmission::Accepted);
+    EXPECT_TRUE(FallsAsTheWorldDoes(world, walker));
+    EXPECT_LT((world.TryGet<LocalTransform>(walker)->Value.Rotation.RotateVector(Vec3d::Up()) - Vec3d::Up()).Magnitude(), 1.0e-5f);
 }

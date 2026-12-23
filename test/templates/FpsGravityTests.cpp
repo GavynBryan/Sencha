@@ -1,12 +1,22 @@
 #include "FpsApproachWalk.h"
 
+#include "../support/AngleBetween.h"
+
+#include <camera/PresentedFrame.h>
+#include <controller/Aim.h>
 #include <core/console/ConsoleService.h>
+#include <movement/MovementIntent.h>
+#include <participant/ParticipantLifecycle.h>
+#include <participant_spawn/ParticipantBodySpawns.h>
+#include <pawn/PawnKit.h>
+#include <pawn/PlayerStart.h>
 #include <world/GravityFrame.h>
 
 #include <gtest/gtest.h>
 
 #include <bit>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -37,12 +47,17 @@ namespace
         Vec3d Velocity;
         Vec3d Up;
         SupportKind Support = SupportKind::None;
+        AimAngles Look;
+        Vec3d Aimed;
+        Vec3d Wish;
+        Quatf Body;
     };
 
     std::uint64_t HashOf(const Moment& moment)
     {
         std::uint64_t hash = 14695981039346656037ull;
-        for (const Vec3d& value : { moment.Position, moment.Velocity, moment.Up })
+        const Vec3d body(moment.Body.X, moment.Body.Y, moment.Body.Z);
+        for (const Vec3d& value : { moment.Position, moment.Velocity, moment.Up, moment.Aimed, moment.Wish, body })
             for (const float component : { value.X, value.Y, value.Z })
                 hash = (hash ^ std::bit_cast<std::uint32_t>(component)) * 1099511628211ull;
         return (hash ^ static_cast<std::uint64_t>(moment.Support)) * 1099511628211ull;
@@ -52,6 +67,12 @@ namespace
     {
         Engine* Host = nullptr;
         std::vector<Moment> Moments;
+        // Whether the console turns it onto the wall, and whether the right stick turns its look as it walks.
+        bool TurnsOntoTheWall = true;
+        bool LooksAbout = false;
+        // Of the views drawn while it stands, how far the worst is off the aim, in radians.
+        float ViewOffAim = 0.0f;
+        int ViewsDrawn = 0;
         int Stood = 0;
         int Frames = 0;
 
@@ -75,10 +96,14 @@ namespace
             Moments.push_back({ .Position = world.TryGet<LocalTransform>(pawn)->Value.Position,
                                 .Velocity = world.TryGet<KinematicState>(pawn)->Velocity,
                                 .Up = GravityOf(world, pawn).Up,
-                                .Support = world.TryGet<SupportState>(pawn)->Kind });
-            if (TicksSinceStanding() == kTurnedAtTick)
+                                .Support = world.TryGet<SupportState>(pawn)->Kind,
+                                .Look = { world.TryGet<LookOrientation>(pawn)->Yaw, world.TryGet<LookOrientation>(pawn)->Pitch },
+                                .Aimed = AimOf(world, pawn).Direction,
+                                .Wish = world.TryGet<MovementIntent>(pawn)->WishDir,
+                                .Body = world.TryGet<LocalTransform>(pawn)->Value.Rotation });
+            if (TurnsOntoTheWall && TicksSinceStanding() == kTurnedAtTick)
                 Say("verb entity.gravity.set target=@me up=1,0,0");
-            if (TicksSinceStanding() == kSetBackAtTick)
+            if (TurnsOntoTheWall && TicksSinceStanding() == kSetBackAtTick)
                 Say("verb entity.gravity.set target=@me up=0,1,0");
         }
 
@@ -86,8 +111,28 @@ namespace
         {
             Press(ctx.Input, Hands{ .Forward = TicksSinceStanding() >= kWalksFromTick && TicksSinceStanding() < kStopsAtTick,
                                     .Jump = TicksSinceStanding() >= kJumpsAtTick && TicksSinceStanding() < kJumpsAtTick + 4 });
+            const bool looks = LooksAbout && TicksSinceStanding() >= kWalksFromTick && TicksSinceStanding() < kStopsAtTick;
+            ctx.Input.GamepadAxes[static_cast<std::size_t>(GamepadAxis::RightX)] = looks ? 0.6f : 0.0f;
+            ctx.Input.GamepadAxes[static_cast<std::size_t>(GamepadAxis::RightY)] = looks ? 0.2f : 0.0f;
             if (TicksSinceStanding() >= kEndsAtTick || ++Frames > 60000)
                 Host->RequestExit();
+        }
+
+        // As a window would draw it.
+        void EndFrame(EndFrameContext& ctx)
+        {
+            if (!LooksAbout || TicksSinceStanding() < kWalksFromTick || TicksSinceStanding() >= kSetBackAtTick)
+                return;
+            const PresentedFrame& frame = PublishPresentedFrame(ctx.Entities, ctx.Runtime.GetSimulationClock(), ctx.Presentation,
+                                                                RenderExtent{ 1280, 720 }, ctx.Partitions);
+            if (!frame.Valid)
+                return;
+            const Transform3f& placed = frame.Placed;
+            const Vec3d up = GravityOf(ctx.Entities, LocalControlSubjectOf(ctx.Entities)).Up;
+            const Vec3d aimed = Moments.back().Aimed;
+            ViewOffAim = std::max(ViewOffAim, (placed.Rotation.RotateVector(Vec3d::Forward()) - aimed).Magnitude());
+            EXPECT_NEAR(placed.Rotation.RotateVector(Vec3d::Right()).Dot(up), 0.0f, 1.0e-3f) << "level to who looks";
+            ++ViewsDrawn;
         }
 
         [[nodiscard]] int TicksSinceStanding() const { return static_cast<int>(Moments.size()); }
@@ -143,5 +188,110 @@ TEST(FpsGravity, OnAWallEveryTickIsTheSameWhateverTheWorkerCount)
     for (int tick = 0; tick < kEndsAtTick; ++tick)
         ASSERT_EQ(HashOf(serial[static_cast<std::size_t>(tick)]), HashOf(parallel[static_cast<std::size_t>(tick)]))
             << "tick " << tick;
+}
+
+namespace
+{
+    struct LookedAbout
+    {
+        std::vector<Moment> Moments;
+        float ViewOffAim = 0.0f;
+        int ViewsDrawn = 0;
+    };
+
+    LookedAbout LookAboutAsItWalks(bool onTheWall, int workers)
+    {
+        LookedAbout seen;
+        RunFpsLevel<GravityProbe>(
+            LevelReference{ .Kind = LevelKind::World, .Name = "portal_demo" }, kFramesPerSecond,
+            [&](GravityProbe& probe) {
+                probe.TurnsOntoTheWall = onTheWall;
+                probe.LooksAbout = true;
+            },
+            [&](const GravityProbe& probe) { seen = { probe.Moments, probe.ViewOffAim, probe.ViewsDrawn }; }, workers);
+        return seen;
+    }
+}
+
+TEST(FpsGravity, OnAWallTheSameKeysAndStickLookAimFaceAndWalkAsOnTheFloor)
+{
+    const LookedAbout floor = LookAboutAsItWalks(false, 0);
+    const LookedAbout wall = LookAboutAsItWalks(true, 0);
+    ASSERT_GE(floor.Moments.size(), static_cast<std::size_t>(kEndsAtTick));
+    ASSERT_GE(wall.Moments.size(), static_cast<std::size_t>(kEndsAtTick));
+    const GravityFrame onTheWall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f))) };
+    ASSERT_EQ(wall.Moments[kWalksFromTick].Up, UpOf(onTheWall));
+    ASSERT_GT(std::abs(floor.Moments[kJumpsAtTick].Look.Yaw - floor.Moments[kWalksFromTick].Look.Yaw), 0.3f);
+    // Up to the jump, before either has met anything the other has not.
+    for (int tick = kWalksFromTick; tick < kJumpsAtTick; ++tick)
+    {
+        SCOPED_TRACE(tick);
+        const Moment& a = wall.Moments[static_cast<std::size_t>(tick)];
+        const Moment& b = floor.Moments[static_cast<std::size_t>(tick)];
+        ASSERT_NEAR(a.Look.Yaw, b.Look.Yaw, 1.0e-4f);
+        ASSERT_NEAR(a.Look.Pitch, b.Look.Pitch, 1.0e-4f);
+        ASSERT_LT((a.Wish - b.Wish).Magnitude(), 1.0e-4f);
+        ASSERT_LT((WorldToFrame(onTheWall, a.Aimed) - b.Aimed).Magnitude(), 1.0e-4f);
+        ASSERT_LT(AngleBetween(WorldToFrame(onTheWall, a.Body), b.Body), 1.0e-4f);
+        ASSERT_LT((WorldToFrame(onTheWall, a.Velocity) - b.Velocity).Magnitude(), 0.01f);
+    }
+    EXPECT_GT(wall.ViewsDrawn, 100);
+    EXPECT_LT(wall.ViewOffAim, 0.05f) << "within what a frame's look input is ahead of the last tick's";
+}
+
+TEST(FpsGravity, LookingAboutOnAWallIsTheSameEveryTickWhateverTheWorkerCount)
+{
+    const std::vector<Moment> serial = LookAboutAsItWalks(true, 0).Moments;
+    const std::vector<Moment> parallel = LookAboutAsItWalks(true, 3).Moments;
+    ASSERT_GE(serial.size(), static_cast<std::size_t>(kEndsAtTick));
+    ASSERT_GE(parallel.size(), static_cast<std::size_t>(kEndsAtTick));
+    for (int tick = 0; tick < kEndsAtTick; ++tick)
+        ASSERT_EQ(HashOf(serial[static_cast<std::size_t>(tick)]), HashOf(parallel[static_cast<std::size_t>(tick)]))
+            << "tick " << tick;
+}
+
+namespace
+{
+    // Asks the pawn kit where a new player would stand once the level's start says another way is down.
+    struct StartProbe
+    {
+        Engine* Host = nullptr;
+        std::optional<ParticipantBodySpawnRequest> OnTheFloor;
+        std::optional<ParticipantBodySpawnRequest> OnTheWall;
+        int Frames = 0;
+
+        void FrameUpdate(FrameUpdateContext& ctx)
+        {
+            World& world = ctx.Entities;
+            const EntityId player = LocalParticipantOf(world);
+            if (!LocalControlSubjectOf(world).IsValid() && ++Frames < 60000)
+                return;
+            PawnKit& pawns = *Host->Schedule().Get<PawnSettlementSystem>()->Kit;
+            const std::optional<ArrivalPointPlace> start = FindPlayerStarts(world).First;
+            if (start)
+            {
+                OnTheFloor = pawns.ChooseSpawn(world, player);
+                world.AddComponent<GravityFrame>(start->Entity, GravityFrame{});
+                EXPECT_TRUE(SetGravityFrame(world, start->Entity, Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, -90.0f)),
+                                            { "test" }));
+                OnTheWall = pawns.ChooseSpawn(world, player);
+            }
+            Host->RequestExit();
+        }
+    };
+}
+
+TEST(FpsGravity, AStartOnAWallStandsANewPlayerOnIt)
+{
+    RunFpsLevel<StartProbe>(
+        LevelReference{ .Kind = LevelKind::World, .Name = "momentum" }, kFramesPerSecond, [](StartProbe&) {},
+        [](const StartProbe& probe) {
+            ASSERT_TRUE(probe.OnTheFloor && probe.OnTheWall);
+            EXPECT_TRUE(TurnsNothing(probe.OnTheFloor->Frame));
+            EXPECT_EQ(probe.OnTheFloor->Root.Rotation, Quatf::Identity());
+            EXPECT_EQ(UpOf(probe.OnTheWall->Frame), Vec3d(1.0f, 0.0f, 0.0f));
+            EXPECT_LT((probe.OnTheWall->Root.Rotation.RotateVector(Vec3d::Up()) - Vec3d(1.0f, 0.0f, 0.0f)).Magnitude(), 1.0e-5f);
+            EXPECT_EQ(probe.OnTheWall->Root.Position, probe.OnTheFloor->Root.Position);
+        });
 }
 #endif

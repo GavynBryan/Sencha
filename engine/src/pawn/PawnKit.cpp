@@ -22,6 +22,7 @@
 #include <pawn/PawnStreamingSystem.h>
 #include <pawn/PawnVerbs.h>
 #include <pawn/PlayerStart.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 
 #include <cstdint>
@@ -79,13 +80,15 @@ std::optional<ParticipantBodySpawnRequest> PawnKit::ChooseSpawn(const World& wor
         return std::nullopt;
     }
 
+    const ArrivalPointPlace start = PlayerStartPlace(world, Log);
     // Two players a peer apart do not arrive inside each other.
-    Vec3d spawn = PlayerStartPosition(world, Log);
-    spawn.X += 2.0f * static_cast<float>(PeerOf(world, participant));
+    const Vec3d besideTheStart(2.0f * static_cast<float>(PeerOf(world, participant)), 0.0f, 0.0f);
 
     ParticipantBodySpawnRequest request;
     request.ScenePath = settings->PlayerPawn;
-    request.Root.Position = spawn;
+    request.Root.Position = start.Place.Position + FrameToWorld(start.Frame, besideTheStart);
+    request.Root.Rotation = StandingRotation(start.Frame, 0.0f);
+    request.Frame = start.Frame;
     request.Partition = PersistentStoragePartition;
     return request;
 }
