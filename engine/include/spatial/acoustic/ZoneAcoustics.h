@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <spatial/acoustic/AcousticWay.h>
 #include <spatial/acoustic/AcousticZone.h>
@@ -25,6 +26,18 @@ struct LoadedAcousticZone
     AcousticWays Joins;  // into the zones it docks with that are attached too
 };
 
+// A rectangle something stands in, so that sound is quieter through it.
+struct BlockedRectangle
+{
+    ZoneId Zone;
+    ZoneId ToZone; // another where it joins two
+    std::uint32_t Rectangle = 0;
+    ApertureFrame Frame;
+    AcousticLoss Loss;
+    EntityId Blocker; // what covers most of it: one door can stand in several, where zones overlap
+    float DecibelsWalked = 0.0f; // when BlockingVersion last changed for it
+};
+
 // A resource of the World: the acoustics of every zone attached now that was cooked with some.
 class AcousticZones
 {
@@ -44,11 +57,23 @@ public:
     void Put(ZoneId zone, LoadedAcousticZone loaded, std::span<const DockEndpoint> docks);
     void Remove(ZoneId zone);
 
+    // Has what stands in the rectangle of `way`, one of the zone's own, take `loss` from sound both ways, `blocker`
+    // being the entity that covers most of it. No loss clears it.
+    void Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker);
+    [[nodiscard]] std::span<const BlockedRectangle> BlockedRectangles() const { return CurrentlyBlocked; }
+    // Another number once an opening is blocked so much more or less that the best way round may be another.
+    [[nodiscard]] std::uint64_t BlockingVersion() const { return CurrentBlocking; }
+
 private:
     [[nodiscard]] static std::uint64_t NextVersion();
+    // Of the way out of the node through that rectangle.
+    void SetLoss(ZoneId zone, std::uint32_t node, std::uint32_t rectangle, const AcousticLoss& loss);
 
     std::map<ZoneId, LoadedAcousticZone> Zones;
     std::uint64_t Current = NextVersion();
+    std::uint64_t CurrentBlocking = NextVersion();
+    std::vector<BlockedRectangle> CurrentlyBlocked;
+    std::uint32_t NextRectangle = 0;
     std::uint32_t NextOpening = kFirstJoinedOpening;
 };
 

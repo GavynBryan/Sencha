@@ -3857,6 +3857,14 @@ takes the verb dispatcher. `DebugLineDrawing` (`debug/DebugLineDrawing.h`) is ne
 
 ## v202
 
+**What stands in a doorway muffles it.** New: the `SoundBlocker` component (`spatial/acoustic/SoundBlocker.h`, scene
+chunk `SBLK`), `SoundBlockerSystem`, `MeasureBlockers` and `ecs/EntityOrderedMerge.h`. `AcousticLoss` moves to a header of
+its own. `AcousticWay` gains `Rectangle` and `BlockedLoss`, `WaysWithin` numbers rectangles from what it is given,
+`AcousticZones` gains `Block`, `BlockedRectangles` and `BlockingVersion`, and `AcousticTurn` gains `Rectangle`. `PhysicsQueries`
+gains `RaycastBody`. No save, wire or cooked format changes, and a scene without a `SoundBlocker` is written as before.
+
+## v203
+
 **A cooked world is an asset.** `AssetType::World` is new. `zone/CookedWorldFile.h` is new: a world cooks to a `.swmap`,
 read through the mounted content like a scene. `ZoneHeader::CookedSceneRef` and `WorldPartitionManifest::CookedWorldSceneRef`
 are `AssetRef`s where they were path strings, and both types lose `operator==`. `CookedAssetOf` is new in

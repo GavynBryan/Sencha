@@ -24,8 +24,8 @@ const AcousticMix mix = MixArrivals(arrivals, ear, gainAt);  // gainAt(metres): 
 | Arrival | When | What it loses |
 | --- | --- | --- |
 | Direct | nothing solid on the straight line | nothing |
-| Through | something solid on it | each solid entered and each metre of it, by surface (`SolidLoss`) |
-| Around | something solid on it, and the air leads round | each turn, and more where the opening it turns in is narrow |
+| Through | something solid on it, or something standing in an opening it goes through | each solid entered and each metre of it, by surface (`SolidLoss`), and what stands in those openings |
+| Around | as Through, and the air leads round | each turn, and more where the opening it turns in is narrow, and what stands in each opening |
 
 A blocked sound has a Through and up to three Around, one for each opening it can leave the first node
 by. Two doorways into one room are two arrivals, so walking from one to the other moves the sound over
@@ -38,6 +38,10 @@ sound that loses more of its highs is duller.
 A sound that goes round something also loses for being behind it. The more metres of solid on the straight
 line, the more it loses, up to 6 dB of the whole and 14 dB of the highs. A route loses this much at least,
 whatever its turns take. That stands for what a route does not know of, such as a crate in a doorway.
+
+What stands in an opening is a door or the like with a `SoundBlocker`
+([doors-and-curtains.md](doors-and-curtains.md)). When shut doors are all there is on the straight line, a way
+through the same doors is the line itself and is not heard a second time as Around.
 
 The numbers for turns, narrow openings and what is behind something are estimates nobody has listened to.
 They are constants in `AcousticWalk.cpp` and `AcousticQuery.cpp`.
@@ -66,7 +70,7 @@ the way is shortest and not at its middle. Any number of positions are then aske
 again.
 
 It walks again when the position has moved half a metre or has come into another node, and when a zone has
-come or gone, which `Ask` looks at too. In between, the walk says only which openings each route goes through.
+come or gone or an opening has become 3 dB easier or harder to get through, which `Ask` looks at too. In between, the walk says only which openings each route goes through.
 The route itself is traced through them from the exact position.
 
 A position just inside something solid, up to a metre, counts as in the nearest air. A camera or a sound
@@ -96,7 +100,7 @@ shown as sounds heard from that place:
 
 It asks what the level's last cook published, as **Acoustics** draws it, and warns the same way when that is
 out of date. It takes every sound to be half as loud at each doubling of its distance from 1 m, and every surface to
-stop the default `SolidLoss`. In a world it knows the open zone only. It says so for a listener or a sound
+stop the default `SolidLoss`. It takes every doorway to be clear, whatever door stands in it. In a world it knows the open zone only. It says so for a listener or a sound
 outside that zone's bounds, but one in a zone that overlaps them is shown as if the open zone were all there is.
 
 ## Limits
