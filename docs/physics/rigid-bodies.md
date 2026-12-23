@@ -657,6 +657,10 @@ does any speed.
 `PhysicsWorld::CharacterBlows` lists who was struck, by what, where and with what impulse, until the next step. One that
 rests or leans on a character gives a small one each tick. The engine makes no damage of it.
 
+**Cost.** A character looks for moving bodies once more in a move, which adds 0.03 microseconds with none near and about
+0.55 with one against it; a move costs 0.5 to 0.9 without. With every body asleep it does not look. Medians of 200
+characters, optimized, on one pinned core.
+
 **Limits.** A blow is settled in the tick in which the two would meet, so a fast body stops up to 10 cm short of one who
 cannot give way, and falls from there. A body faster than about 40 m/s can pass a character between two ticks, as it is
 looked for once a tick.

@@ -148,7 +148,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "MusicSource",         0x73BC10D4B3991E51ull, MakeFourCC('M','U','S','C'), 0x5B303B68AD71B34Bull },
     { "BodyCarry",           0xBCB563517DCE41F5ull, MakeFourCC('B','C','R','Y'), 0x6052802FC23031A0ull },
     { "Camera",              0x54D1B2A64667E32Eull, MakeFourCC('C','A','M','R'), 0x08956283BF854566ull },
-    { "CharacterController", 0x9F1D2CE24A903B74ull, MakeFourCC('C','H','C','T'), 0x3337310E31DF2F75ull },
+    { "CharacterController", 0x9F1D2CE24A903B74ull, MakeFourCC('C','H','C','T'), 0x1C247604AEA528CFull },
     { "CharacterCrouch",     0xC52B9E165E5AB87Bull, MakeFourCC('C','C','R','H'), 0xA822FF25412D619Bull },
     { "CharacterMovement",   0xD1A31FA332384D88ull, MakeFourCC('C','H','M','V'), 0xB2A6DCD66CBC2053ull },
     { "CrossesZones",        0x1AA60A2E97015933ull, MakeFourCC('X','Z','O','N'), 0x5FF8014A732A4142ull },
