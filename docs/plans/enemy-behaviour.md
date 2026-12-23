@@ -158,21 +158,23 @@ optimised build, split into sight, sharing, decisions, places and aim. The numbe
 clock runs on while the game holds it, so everyone released together decides together, then again.
 *Removes:* two rules for restarting the clock (`ServeWaiters` and `Run`) become one.
 
-**2.3 onward, in the order 2.1 ranks them.** What reading the code found:
+**2.3 What measuring found**, at 256 enemies. The numbers are in
+[crowd.md](evidence/enemy-behaviour/crowd.md).
 
-| Suspect | Now | Debt removed |
+| Suspect | Found | Done |
 |---|---|---|
-| `ObservationMemorySystem::Share` | every member that sees a thing reports it to every other, allocating and looking tags up by name each tick | one report per group and subject; complexity 23 falls |
-| `SightScan` | tests every looker against every subject before any ray | near pairs found through the spatial index others use |
-| `GroupRoster` | walks every tagged entity once per group | one walk fills every group |
-| Finding an agent's profile | compares whole profiles, per agent, per tick | a profile found by its asset |
-| Records and the waiting line | searched end to end per agent | one lookup by entity |
-| The place budget | counts runs, though a run may weigh one place or 256 | counts what a run spends |
-| Measures ordered by a wrong cost | `BackstopMeasure` casts rays but is ordered as geometry; `CrowdingMeasure` is always ordered as a full path search | an honest cost class each |
-| `EscapeRoutesMeasure` | searches the reached regions end to end | the lookup the run already keeps |
+| `SightScan` | over half of sight was testing every enemy against every other, though each looks for one player | an observer tests only what it looks for |
+| Finding an agent's profile | a tenth of deciding | matched once a pass |
+| `World` finding a component's number (not suspected) | 12 to 14% of the ability pass | a fixed table in place of a hash map |
+| Measures ordered by a wrong cost | `backstop` casts rays and ran as if it were arithmetic; `crowding` ran last even when it is arithmetic | each says what it spends |
+| The game gathering each member's group | 14 to 21% of deciding | waits for step 3.2, which gathers a group once a pass and removes this code |
+| The place budget | four runs a tick whatever each cost: a Soldier's firing position takes eight times a Praying Man's hiding place, and the time follows how many places are put to how many measures | a tick's budget counts that work |
+| `ObservationMemorySystem::Share` | under 3% | left alone |
+| `GroupRoster`, records, the waiting line, `EscapeRoutesMeasure`'s region search | under 1% each | left alone |
 
-A change is kept only when the same bench shows it helped. The limit after: a stated cost for 256
-enemies, with a bench that fails above it.
+**2.4 The limit.** 256 enemies may spend 3 ms of a tick seeing, remembering and deciding, on the
+machine crowd.md names. Loss Function's `scripts/check_enemy_cost.sh` measures each of its enemies
+and fails above that.
 
 ### Step 3: facts asked for, not gathered
 

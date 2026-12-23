@@ -250,7 +250,7 @@ TEST(DecisionAgents, PlaceRunsGoToWhoeverHasWaitedLongestSoNoAgentStarves)
     DecisionAgentWorld world;
     world.ActWherePlaced();
     world.Profile.DecisionSeconds = 0.0f;
-    world.PlaceRuns = 1;
+    world.PlaceWork = 1;
     const std::vector<EntityId> agents = Agents(world, 8);
     world.Step(30);
     float longest = 0.0f;
@@ -262,6 +262,31 @@ TEST(DecisionAgents, PlaceRunsGoToWhoeverHasWaitedLongestSoNoAgentStarves)
     for (const EntityId agent : agents)
         EXPECT_TRUE(world.StateOf(agent).HasDestination) << world.Agents->Describe(agent);
     EXPECT_LE(longest, 9.5f / 60.0f) << "eight in line and one run a tick: a turn comes round within nine ticks";
+}
+
+TEST(DecisionAgents, ATickStartsFewerPlaceRunsTheMoreEachOneWeighs)
+{
+    const auto placedInOneTick = [](std::string_view evaluation, std::uint32_t work) {
+        DecisionAgentWorld world;
+        world.ActWherePlaced(evaluation);
+        world.Profile.DecisionSeconds = 0.0f;
+        world.PlaceWork = work;
+        const std::vector<EntityId> agents = Agents(world, 6);
+        world.Step();
+        return std::ranges::count_if(agents, [&](EntityId agent) { return world.StateOf(agent).HasDestination; });
+    };
+    // One place put to two measures weighs three.
+    constexpr std::string_view kMeasuredTwice = R"({
+        "slots": [{ "name": "self" }],
+        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "self" } }],
+        "criteria": [
+            { "measure": "candidates.measure.distance", "arguments": { "slot": "self" }, "require": { "max": 1 } },
+            { "measure": "candidates.measure.height", "arguments": { "slot": "self" }, "require": { "max": 1 } } ],
+        "selection": { "mode": "best" } })";
+    EXPECT_EQ(placedInOneTick(kWhereItStands, 3), 3);
+    EXPECT_EQ(placedInOneTick(kMeasuredTwice, 3), 1);
+    EXPECT_EQ(placedInOneTick(kMeasuredTwice, 4), 2) << "the last run may go over";
+    EXPECT_EQ(placedInOneTick(kMeasuredTwice, 1), 1) << "a run dearer than a whole tick's work still gets its turn";
 }
 
 TEST(DecisionAgents, AGroupReleasedFromAHoldDecidesAStaggerApart)
@@ -295,7 +320,7 @@ TEST(DecisionAgents, AnAgentWaitingForAPlaceRunDecidesOnlyOnItsOwnClockAndKeepsI
     DecisionAgentWorld world;
     world.ActWherePlaced();
     world.Profile.DecisionSeconds = 0.25f;
-    world.PlaceRuns = 0;
+    world.PlaceWork = 0;
     const std::vector<EntityId> agents = Agents(world, 4);
     world.Step(30);
     ASSERT_EQ(world.Agents->Stats().Waiting, 4u);
@@ -347,7 +372,7 @@ TEST(DecisionAgents, AWaiterTakesAnOptionThatNeedsNoPlaceOnItsOwnClockAndLeavesT
     float near = 0.0f;
     (void)StrikeWhenNear(world, near);
     world.Profile.DecisionSeconds = 0.2f;
-    world.PlaceRuns = 0;
+    world.PlaceWork = 0;
     const std::vector<EntityId> agents = Agents(world, 4);
     world.Step(30);
     ASSERT_EQ(world.Agents->Stats().Waiting, 4u);
@@ -365,7 +390,7 @@ TEST(DecisionAgents, AgentsBusyWithPlaceRunsStrikeWithinTheirOwnClock)
     float near = 0.0f;
     (void)StrikeWhenNear(world, near);
     world.Profile.DecisionSeconds = 0.2f;
-    world.PlaceRuns = 4;
+    world.PlaceWork = 4;
     const std::vector<EntityId> agents = Agents(world, 256);
     world.Step(60);
     const int ticks = TicksToStrike(world, agents, near);
@@ -380,7 +405,7 @@ TEST(DecisionAgents, PlaceRunsServeTheAgentsWhereAFocusIsFirst)
     DecisionAgentWorld world;
     world.ActWherePlaced();
     world.Profile.DecisionSeconds = 0.0f;
-    world.PlaceRuns = 0;
+    world.PlaceWork = 0;
     constexpr StoragePartitionId kNeighbour{ 3 };
     constexpr StoragePartitionId kFocus{ 4 };
     world.Partitions.Add(kNeighbour);
@@ -399,7 +424,7 @@ TEST(DecisionAgents, PlaceRunsServeTheAgentsWhereAFocusIsFirst)
     ASSERT_EQ(world.Agents->Stats().Waiting, 5u);
     world.Entities.AddResource<FocusPartitions>().Partitions.Add(kFocus);
 
-    world.PlaceRuns = 1;
+    world.PlaceWork = 1;
     world.Step();
     EXPECT_TRUE(world.StateOf(fighter).HasDestination)
         << "the one run went to a neighbour that had waited longer, not to the agent where the focus is";
@@ -411,7 +436,7 @@ TEST(DecisionAgents, AWaiterLeavesTheLineWhenTheGameLetsItGoOrItsOptionIsRuledOu
 {
     DecisionAgentWorld world;
     world.ActWherePlaced();
-    world.PlaceRuns = 0;
+    world.PlaceWork = 0;
     const std::vector<EntityId> agents = Agents(world, 3);
     world.Step(30);
     ASSERT_EQ(world.Agents->Stats().Waiting, 3u);

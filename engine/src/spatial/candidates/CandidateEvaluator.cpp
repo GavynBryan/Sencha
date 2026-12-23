@@ -109,6 +109,7 @@ CandidateRunResult CandidateEvaluator::Evaluate(const CandidateEvaluation& evalu
         generators[index].Generate(run, generators[index].State.get());
     }
     result.Generated = scratch.Count;
+    result.Weighed = scratch.Count;
 
     scratch.Ranked.clear();
     scratch.Live.clear();
@@ -116,6 +117,7 @@ CandidateRunResult CandidateEvaluator::Evaluate(const CandidateEvaluation& evalu
         scratch.Live.push_back(row);
     for (std::uint32_t criterion = 0; criterion < evaluation.Criteria().size() && !scratch.Live.empty(); ++criterion)
     {
+        result.Weighed += static_cast<std::uint32_t>(scratch.Live.size());
         RunCriterion(run, criterion);
         if (run.DefinitionStale)
             break;

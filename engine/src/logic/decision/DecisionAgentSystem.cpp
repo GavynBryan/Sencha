@@ -178,7 +178,7 @@ struct DecisionAgents::State
     std::vector<PlaceWaiter> Waiters;
     GameplayTagId Group;
     double Now = 0.0;
-    std::uint32_t RunsThisTick = 0;
+    std::uint32_t WeighedThisTick = 0;
     bool WasDrawing = false;
     // Each group's members, walked once a pass.
     GroupRoster Roster;
@@ -235,7 +235,7 @@ struct DecisionAgents::State
     {
         std::optional<DecisionPlace> Place;
         // How the evaluation ended, when one ran, which spends the tick's budget.
-        std::optional<CandidateRunStatus> Run;
+        std::optional<CandidateRunResult> Run;
     };
 
     PlaceChoice ChoosePlace(World& world, EntityId self, const DecisionAgent& agent, const DecisionOptionPlan& plan,
@@ -257,9 +257,9 @@ struct DecisionAgents::State
         const CandidateRunResult result = candidates->Evaluate(
             *evaluation, PlaceContext(world, self, agent, tick, slots, about), Places, Results, &*record.Places);
         if (result.Status != CandidateRunStatus::Success || Results.Entries().empty())
-            return { .Place = std::nullopt, .Run = result.Status };
+            return { .Place = std::nullopt, .Run = result };
         const CandidateResultEntry& best = Results.Entries().front();
-        return { .Place = DecisionPlace{ .Position = best.Position, .Score = best.Score }, .Run = result.Status };
+        return { .Place = DecisionPlace{ .Position = best.Position, .Score = best.Score }, .Run = result };
     }
 
     const ObservationMemoryEntry* ChooseTarget(const World& world, const BoundDecisionProfile& runtime,
@@ -449,7 +449,7 @@ struct DecisionAgents::State
     {
         const SelectionTable& table = *runtime.BoundTable();
         const DecisionOptionPlan& plan = *runtime.Options[index].Plan;
-        if (RunsThisTick >= budget)
+        if (WeighedThisTick >= budget)
         {
             ++Spent.PlaceWaits;
             Waiters.push_back({ .Entity = self, .Option = index, .Target = target != nullptr ? target->Subject : EntityId{},
@@ -461,14 +461,15 @@ struct DecisionAgents::State
         if (placed != nullptr && placed->MarksVisited && FlatDistance(agent.Destination, position) <= kVisitedMetres)
             Visited.Record(Group, agent.Destination, Now);
         const PlaceChoice choice = ChoosePlace(world, self, agent, plan, target, tick, record);
-        RunsThisTick += choice.Run ? 1u : 0u;
+        // One that generated nothing still cost its start.
+        WeighedThisTick += choice.Run ? std::max(choice.Run->Weighed, 1u) : 0u;
         if (!choice.Place)
         {
             if (choice.Run)
                 record.LastFailedPlaces = record.Places;
             RuleOut(agent, runtime, index);
             record.Note = std::format("{} found nowhere to go: {}", table.Options()[index].Name,
-                                      choice.Run ? CandidateRunStatusName(*choice.Run) : "its place evaluation cannot run");
+                                      choice.Run ? CandidateRunStatusName(choice.Run->Status) : "its place evaluation cannot run");
             return false;
         }
         agent.HasDestination = true;
@@ -674,7 +675,7 @@ struct DecisionAgents::State
     {
         const FocusPartitions* focus = world.TryGetResource<FocusPartitions>();
         for (const bool focused : { true, false })
-            for (std::size_t index = 0; index < Waiters.size() && RunsThisTick < budget;)
+            for (std::size_t index = 0; index < Waiters.size() && WeighedThisTick < budget;)
             {
                 LiveAgent& seen = *FindLiveAgent(Waiters[index].Entity);
                 const bool inFocus =
@@ -727,7 +728,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     const auto started = std::chrono::steady_clock::now();
     const float elapsed = static_cast<float>(ctx.Time.DeltaSeconds);
     state.Now += elapsed;
-    state.RunsThisTick = 0;
+    state.WeighedThisTick = 0;
     state.Drawing = settings.Drawing;
     state.Roster.Clear(&ctx.Partitions);
 
@@ -747,14 +748,14 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     });
     std::ranges::sort(state.LiveAgents, {}, [](const LiveAgent& seen) { return seen.Agent.Entity; });
     state.DropStaleWaiters(world);
-    state.ServeWaiters(world, ctx, settings.PlaceRuns);
+    state.ServeWaiters(world, ctx, settings.PlaceWork);
     for (const LiveAgent& seen : state.LiveAgents)
     {
         if (!seen.Ready)
             continue;
         const DecidingAgent& due = seen.Agent;
         state.RestartClock(world, due.Entity, *due.Agent);
-        state.Decide(world, due, ctx.Time.TickIndex, settings.PlaceRuns);
+        state.Decide(world, due, ctx.Time.TickIndex, settings.PlaceWork);
     }
     state.Bindings.ForgetMatches();
     state.Spent.Waiting = static_cast<std::uint32_t>(state.Waiters.size());

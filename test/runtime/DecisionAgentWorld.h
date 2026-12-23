@@ -82,7 +82,8 @@ struct DecisionAgentWorld
     std::optional<DecisionAgents> Agents;
     float Eager = 1.0f;
     std::uint64_t Tick = 0;
-    std::uint32_t PlaceRuns = 4;
+    // kWhereItStands weighs one place, so this is also how many of its runs a tick starts.
+    std::uint32_t PlaceWork = 4;
     std::vector<EntityId> LeftAlone;
     bool HoldEveryone = false;
     std::vector<std::string> Ended;
@@ -219,6 +220,6 @@ private:
     {
         FixedLogicContext ctx{ .Config = Config, .Runtime = Loop, .Time = FixedSimTime{ .TickIndex = ++Tick },
                                .Entities = Entities, .Partitions = Partitions };
-        Agents->Run(ctx, DecisionRunSettings{ .PlaceRuns = PlaceRuns });
+        Agents->Run(ctx, DecisionRunSettings{ .PlaceWork = PlaceWork });
     }
 };

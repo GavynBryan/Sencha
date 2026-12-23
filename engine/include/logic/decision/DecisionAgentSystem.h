@@ -106,7 +106,7 @@ struct DecisionRunStats
 {
     std::uint64_t Ticks = 0;
     std::uint64_t Decisions = 0;
-    // Decisions that found the tick's place runs spent, and so joined the wait for one.
+    // Decisions that found the tick's place work spent, and so joined the wait for a place run.
     std::uint64_t PlaceWaits = 0;
     // Agents waiting for a place run when the last pass ended.
     std::uint32_t Waiting = 0;
@@ -120,8 +120,9 @@ struct DecisionRunSettings
 {
     bool Frozen = false;
     bool Drawing = false;
-    // Place evaluations the agents may run between them in one tick.
-    std::uint32_t PlaceRuns = 4;
+    // Place runs start in a tick until those before have weighed this many (CandidateRunResult::Weighed), so a
+    // tick goes over by at most its last run.
+    std::uint32_t PlaceWork = 1200;
     std::string_view DebugChannel = "decision";
 };
 

@@ -182,16 +182,20 @@ an entity: the pass holds pointers to the agents it is deciding for.
 
 It runs on the simulation authority only. Due agents decide in entity order.
 Table and place runs are seeded from the agent and its decision count. Place
-runs share a budget per tick (`DecisionRunSettings::PlaceRuns`). An agent that
-finds the budget spent keeps its option and waits in line. Only the place
+runs share a tick's work (`DecisionRunSettings::PlaceWork`, 1200): the places
+they generate, each counted again for every measure it is put to
+(`CandidateRunResult::Weighed`), which is what a run's time follows. A run
+starts while less than that is spent, so a tick goes over by at most one run,
+and a run dearer than a whole tick still gets its turn. An agent that
+finds the work spent keeps its option and waits in line. Only the place
 waits: the waiter still decides on its own clock, and if it now chooses an
 option that needs no place (a strike, a reaction to being hurt) it takes it at
 once and leaves the line; choosing the same option again keeps its turn. Each
 tick the budget goes first to waiters standing where a focus is
 (`FocusPartitions`, refreshed from streaming each frame), then to the rest,
 each oldest first, so a fight in the player's zone is never queued behind its
-neighbours' sieges, and with `n` waiting and a budget of `b` none waits more
-than about `n / b` ticks. A waiter decides afresh instead, at once, when its option is
+neighbours' sieges, and with `n` waiting and `r` runs to a tick none waits more
+than about `n / r` ticks. A waiter decides afresh instead, at once, when its option is
 ruled out, when it would choose another target, or when its target has moved
 as far as would make a chosen place stale (the option's
 `reposition_distance`); one the pass no longer sees (gone, or in a zone that

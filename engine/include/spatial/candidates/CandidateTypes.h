@@ -159,6 +159,8 @@ struct CandidateRunResult
     CandidateRunStatus Status = CandidateRunStatus::NoCandidates;
     CandidateRunFlags Flags;
     std::uint32_t Generated = 0;
+    // Candidates generated, each counted again for every measure it was put to: what a run's time follows.
+    std::uint32_t Weighed = 0;
     std::uint32_t Qualified = 0;
     std::uint32_t Returned = 0;
 };
