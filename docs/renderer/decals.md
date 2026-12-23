@@ -85,7 +85,7 @@ triangles is out of date from then on.
 **The limit.** `decals.max_receiver_bytes`, 32 MiB unless set, is for all of them together. Meshes get room in the order they
 load, so which one goes without depends on what loaded before it. It draws as ever, keeps no triangles
 (`Triangles` answers null) and stays so until it is loaded again, even when room comes free. The first refusal is a warning that
-names the mesh, and the log says when no refused mesh is left. What it costs is in [constraints.md](constraints.md#decals).
+names the mesh, and the log says when no refused mesh is left and how many there were. What it costs is in [constraints.md](constraints.md#decals).
 
 ## Golden figures
 

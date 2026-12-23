@@ -3790,4 +3790,8 @@ and `render/static_mesh/StaticMeshCVars.h`. `StaticMeshCache` gains `Triangles`,
 `SetMaxKeptTriangleBytes`, and changes size with `StaticMeshEntry`; `CreateFromData` and `Adopt` take the triangles to
 keep, none unless given, and `ReloadInPlace` takes them always. `StaticMeshAssetLoader` stages a `StagedStaticMesh` in
 place of a `MeshGeometry`. `BoundsInSurfaceSpace` joins `render/DecalClip.h`, and `CentroidOf` and `FacesDirection` join
-`math/geometry/3d/Triangle3d.h`. No save, wire, scene or cooked format changes.
+`math/geometry/3d/Triangle3d.h`.
+
+`MeshInstanceData` moves from `render/pass/MeshForwardPass.h` to `render/MeshInstanceData.h`, and `MeshViewUniforms` with
+its shadow blocks to `render/MeshViewUniforms.h`; `graphics/vulkan/MeshViewUniforms.h` is
+`graphics/vulkan/MeshViewUpload.h`. No save, wire, scene or cooked format changes.

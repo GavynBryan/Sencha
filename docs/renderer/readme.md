@@ -78,7 +78,7 @@ Read in this order on a first pass.
 | Where shadow depth is drawn | `engine/src/render/pass/ShadowDepthPass.cpp` |
 | Who owns a shadow slot | `engine/src/render/ShadowResidency.cpp` |
 | The fragment shading model | `engine/shaders/lighting.glsli`, `engine/shaders/mesh_forward.frag.glsl` |
-| The view uniform block | `engine/include/graphics/vulkan/MeshViewUniforms.h` and `engine/shaders/mesh_view.glsli` |
+| The view uniform block | `engine/include/render/MeshViewUniforms.h` and `engine/shaders/mesh_view.glsli` |
 
 ## Conventions used here
 

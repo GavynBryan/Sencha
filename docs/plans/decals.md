@@ -220,7 +220,7 @@ Measured: a layer of decals that fills the view costs 0.21 ms of GPU time, and f
   decal over a lightmap seam; one on a placed prop; one parented to a moving prop; a preserved
   light bake.
 
-### D4. Triangles kept for marks
+### D4. Triangles kept for marks (merged)
 
 - Loading a static mesh also builds, on the loading thread, a compact copy of the triangles that
   take decals, with a tree for finding the few near a point. A machine that presents nothing
