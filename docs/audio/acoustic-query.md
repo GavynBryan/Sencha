@@ -85,17 +85,19 @@ clear line, and not round corners. Links are not followed yet.
 
 ## In Kyusu: why can I not hear this?
 
-**Listen From Here**, among the View actions, puts a listener where the active view's camera is and leaves it
-there; using it again takes it away. Each object you select is then shown as a sound heard from that place:
+**Listen From Here**, among the View actions, puts a listener where the perspective view's camera is and leaves
+it there. Using it again, or opening another level, takes it away. The first eight objects you select are then
+shown as sounds heard from that place:
 
 - the straight line, red through each solid, with its thickness, what it is made of and what it takes;
-- each way round in green, with what each turn takes;
+- each way round in green, with what each turn takes, and what being behind something takes where that is more;
 - at the object, how much quieter all of it together is than with nothing in the way. When there is no way
-  round, it says why: something is inside a wall, the search stopped, or there is none.
+  round, it says why: one of the two is inside a wall, the search stopped, or there is none.
 
 It asks what the level's last cook published, as **Acoustics** draws it, and warns the same way when that is
-out of date. It takes every sound to be half as loud at each doubling of its distance from 1 m. In a world it
-knows the open zone only, so a sound in the next zone shows no way round.
+out of date. It takes every sound to be half as loud at each doubling of its distance from 1 m, and every surface to
+stop what `SolidLoss` says unless told otherwise. In a world it knows the open zone only, and says so for a
+listener or a sound outside it.
 
 ## Limits
 

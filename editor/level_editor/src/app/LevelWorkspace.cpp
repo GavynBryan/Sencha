@@ -86,6 +86,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <optional>
 #include <span>
@@ -289,31 +290,48 @@ void LevelWorkspace::ShowAcoustics()
         RenderFeature->SetAcousticLines(view.ShowAcoustics ? Acoustics->Shown() : nullptr);
 
     std::string note = PublishedAcousticsNote(Acoustics->State());
-    if (note != AcousticsNote && !note.empty())
-        Notices.Post(note, NoticeTone::Warning, NoticeClockNow());
     if (!note.empty() && Acoustics->Shown() != nullptr)
         Workspace->Interaction.Overlay.Labels.push_back(
             { .World = Acoustics->Top(), .Color = EditorTheme::ProblemWarning, .Text = note });
-    AcousticsNote = std::move(note);
+    SayWhenNew(std::move(note), NoticeTone::Warning, AcousticsNote);
     ShowHearing();
+}
+
+void LevelWorkspace::SayWhenNew(std::string note, NoticeTone tone, std::string& last)
+{
+    if (note != last && !note.empty())
+        Notices.Post(note, tone, NoticeClockNow());
+    last = std::move(note);
 }
 
 void LevelWorkspace::ShowHearing()
 {
+    // More than this at once cannot be read.
+    constexpr std::size_t kMostMarked = 8;
     const std::optional<Vec3d>& ear = Workspace->WorldView.ListenFrom;
     const ReadAcoustics* read = Acoustics->Asked();
+    const EditorScene& scene = Workspace->World.FocusDocument().GetScene();
+    std::vector<Vec3d> sounds;
+    for (const SelectableRef& ref : Workspace->Selection.GetSelection())
+        if (const Transform3f* sound = ref.IsEntity() ? scene.TryGetWorldTransform(ref.Entity) : nullptr)
+            sounds.push_back(sound->Position);
+
+    std::string note;
+    if (ear && sounds.empty())
+        note = "Listening from here: select an object to see how it is heard";
+    else if (ear && sounds.size() > kMostMarked)
+        note = std::format("Showing how the first {} of the selected objects are heard", kMostMarked);
+    SayWhenNew(std::move(note), NoticeTone::Info, HearingNote);
     if (!ear || read == nullptr)
         return;
+
     EditorOverlayState& overlay = Workspace->Interaction.Overlay;
     overlay.Labels.push_back({ .World = *ear, .Color = EditorTheme::DimensionLabel, .Text = "Listening from here" });
     Hearing.StandAt(read->Zones, *ear);
-    const EditorScene& scene = Workspace->World.FocusDocument().GetScene();
-    for (const SelectableRef& ref : Workspace->Selection.GetSelection())
+    sounds.resize(std::min(sounds.size(), kMostMarked));
+    for (const Vec3d& sound : sounds)
     {
-        const Transform3f* sound = ref.IsEntity() ? scene.TryGetWorldTransform(ref.Entity) : nullptr;
-        if (sound == nullptr)
-            continue;
-        const HearingMarks marks = MarkHearing(Hearing, sound->Position, read->Surfaces);
+        const HearingMarks marks = MarkHearing(Hearing, sound, read->Surfaces);
         overlay.HearingLines.insert(overlay.HearingLines.end(), marks.Lines.begin(), marks.Lines.end());
         overlay.Labels.insert(overlay.Labels.end(), marks.Labels.begin(), marks.Labels.end());
     }

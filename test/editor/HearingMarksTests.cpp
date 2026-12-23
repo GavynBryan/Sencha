@@ -21,12 +21,14 @@ namespace
 class HearingMarksTest : public ::testing::Test
 {
 protected:
-    void PutRooms(std::span<const Hole> holes)
+    void PutRooms(std::span<const Hole> holes) { Put(TwoRooms(holes)); }
+
+    void Put(const Level& level)
     {
         const std::string surfaces[] = { "surface.brick" };
         ASSERT_TRUE(Surfaces.RegisterTag(surfaces[0]).has_value());
         LoadedAcousticZone loaded{
-            .Zone = Bake(TwoRooms(holes)).Zone, .SurfaceTags = FindTags(&Surfaces, surfaces), .Ways = {}, .Joins = {}
+            .Zone = Bake(level).Zone, .SurfaceTags = FindTags(&Surfaces, surfaces), .Ways = {}, .Joins = {}
         };
         std::ranges::fill(loaded.Zone.SurfaceMaterials, std::uint8_t{ 0 });
         Zones.Put(ZoneId{ 1 }, std::move(loaded), {});
@@ -80,11 +82,34 @@ TEST_F(HearingMarksTest, ABlockedSoundShowsTheWallAndTheDoorwayWithWhatEachTakes
 EXPECT_EQ(marks.Lines.size(), 5u);
 }
 
+TEST_F(HearingMarksTest, BehindSomethingInTheSameRoomSaysWhatThatTakes)
+{
+    Level level;
+    AddShell(level, { 10.0f, kHeight, 10.0f });
+    level.AddSolid({ 4.6f, 0.0f, 4.6f }, { 5.4f, kHeight, 5.4f });
+    Put(level);
+    const HearingMarks marks = Marks({ 2.0f, 1.6f, 5.0f }, { 8.0f, 1.6f, 5.0f });
+    EXPECT_NE(LabelWith(marks, "goes round, being behind it: \xE2\x88\x92" "4 dB"), nullptr);
+}
+
+TEST_F(HearingMarksTest, OutsideWhatWasCookedItSaysSoAndDrawsNothing)
+{
+    PutRooms(std::array{ kDoor });
+    const Vec3d inside(3.0f, 1.6f, 3.0f);
+    const Vec3d outside(30.0f, 1.6f, 3.0f);
+    const HearingMarks ofSound = Marks(inside, outside);
+    EXPECT_TRUE(ofSound.Lines.empty());
+    EXPECT_NE(LabelWith(ofSound, "the sound is outside"), nullptr);
+    EXPECT_NE(LabelWith(Marks(outside, inside), "the listener is outside"), nullptr);
+}
+
 TEST_F(HearingMarksTest, ASoundWithNoWayRoundSaysWhy)
 {
-    PutRooms({});
-    EXPECT_NE(LabelWith(Marks({ 3.0f, 1.6f, 3.0f }, { 9.0f, 1.6f, 3.0f }), "No way round"), nullptr);
-    const Vec3d under(9.0f, -2.0f, 3.0f);
-    EXPECT_NE(LabelWith(Marks({ 3.0f, 1.6f, 3.0f }, under), "The sound is inside something solid"), nullptr);
-    EXPECT_NE(LabelWith(Marks(under, { 3.0f, 1.6f, 3.0f }), "The listener is inside something solid"), nullptr);
+    Level level = TwoRooms({});
+    level.AddSolid({ 8.0f, 0.0f, 0.0f }, { 12.0f, kHeight, 6.0f });
+    Put(level);
+    EXPECT_NE(LabelWith(Marks({ 3.0f, 1.6f, 3.0f }, { 7.0f, 1.6f, 3.0f }), "No way round"), nullptr);
+    const Vec3d deep(10.0f, 1.6f, 3.0f);
+    EXPECT_NE(LabelWith(Marks({ 3.0f, 1.6f, 3.0f }, deep), "The sound is inside something solid"), nullptr);
+    EXPECT_NE(LabelWith(Marks(deep, { 3.0f, 1.6f, 3.0f }), "The listener is inside something solid"), nullptr);
 }

@@ -18,6 +18,7 @@
 #include "actions/ActionContext.h"
 #include "workspaces/ExplorerTable.h"
 #include "input/ViewportNavigation.h"
+#include "notices/NoticeQueue.h"
 #include "tools/RadialMenuModel.h"
 #include "tools/RadialMenuSession.h"
 #include "tools/ToolRegistryMenuModel.h"
@@ -36,6 +37,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 class MaterialThumbnailCache;
@@ -150,6 +152,8 @@ private:
     void ShowAcoustics();
     // Marks how each selected object is heard from where the views listen.
     void ShowHearing();
+    // Posts a note that has changed since `last`, which it becomes.
+    void SayWhenNew(std::string note, NoticeTone tone, std::string& last);
     void BuildFileActions();
     void OfferDocumentActions();
     // The selection's verbs and properties, its handles, and the explorers.
@@ -259,6 +263,7 @@ private:
     std::unique_ptr<EditorCookRuntime>  CookRuntime;
     std::unique_ptr<PublishedAcoustics> Acoustics;
     std::string                         AcousticsNote; // the last one said
+    std::string                         HearingNote;   // the last one said
     AcousticQuery                       Hearing;
     SpawnedPrefabChecks SpawnChecks;
     std::unique_ptr<CookProfilesModal>  ProfilesModal;

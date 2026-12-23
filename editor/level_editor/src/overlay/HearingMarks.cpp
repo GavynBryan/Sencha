@@ -4,6 +4,7 @@
 
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <spatial/acoustic/AcousticQuery.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
 
 #include <algorithm>
 #include <cmath>
@@ -11,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace
 {
@@ -27,6 +29,12 @@ float FallingOff(float metres)
 float InDecibels(float gain)
 {
     return 20.0f * std::log10(gain);
+}
+
+bool IsInside(const AcousticZones& zones, const Vec3d& position)
+{
+    return std::ranges::any_of(zones.All(), [&](const auto& zone)
+                               { return zone.second.Zone.Cells.Lattice.Zone.Contains(position); });
 }
 
 class HearingWriter
@@ -75,8 +83,10 @@ private:
     void WriteWayRound(const AcousticRoute& route)
     {
         Vec3d from = Here;
+        AcousticLoss byTurns;
         for (const AcousticTurn& turn : Query.Walked().TurnsOf(route))
         {
+            byTurns = byTurns + turn.Loss;
             Line(from, turn.Position, EditorTheme::AcousticOpen);
             from = turn.Position;
             if (turn.Loss.Decibels >= kWorthSaying)
@@ -85,6 +95,9 @@ private:
         }
         if (route.TurnCount > 0)
             Line(from, Sound, EditorTheme::AcousticOpen);
+        if (const float behind = (route.Loss - byTurns).Decibels; behind >= kWorthSaying)
+            Label(Vec3d::Lerp(from, Sound, 0.75f), EditorTheme::AcousticOpen,
+                  std::format("goes round, being behind it: \xE2\x88\x92{:.0f} dB", behind));
     }
 
     [[nodiscard]] std::string Summary(std::span<const AcousticArrival> arrivals) const
@@ -141,6 +154,13 @@ private:
 
 HearingMarks MarkHearing(AcousticQuery& query, const Vec3d& sound, const GameplayTagRegistry& surfaces)
 {
+    const AcousticWalk& walk = query.Walked();
+    for (const auto& [position, name] : { std::pair(walk.Position(), "listener"), std::pair(sound, "sound") })
+        if (!IsInside(walk.WalkedZones(), position))
+            return { .Lines = {},
+                     .Labels = { { .World = sound,
+                                   .Color = EditorTheme::ProblemWarning,
+                                   .Text = std::format("Cannot say: the {} is outside the open level's acoustics", name) } } };
     const std::span<const AcousticArrival> arrivals = query.Ask(sound, {});
     HearingWriter writer(query, sound, surfaces);
     writer.Write(arrivals);

@@ -196,6 +196,7 @@ void EditorWorkspace::ResetInteractionState()
 
     // Transient view/interaction state that may reference the outgoing document.
     Interaction.ClearTransient();
+    WorldView.ListenFrom.reset();
     Pivot = {};
 
     BuildInteractionState();
@@ -403,9 +404,14 @@ bool EditorWorkspace::FrameSelection()
 void EditorWorkspace::ToggleListening()
 {
     if (WorldView.ListenFrom)
+    {
         WorldView.ListenFrom.reset();
-    else if (const EditorViewport* view = Layout.Active())
-        WorldView.ListenFrom = view->Camera.Position;
+        return;
+    }
+    // Only its camera is anywhere: the others look along an axis.
+    for (const ViewportLayout::ViewportStorage& view : Layout.All())
+        if (view->Orientation == ViewportOrientation::Perspective)
+            WorldView.ListenFrom = view->Camera.Position;
 }
 
 void EditorWorkspace::AlignGridToSelectedFace()

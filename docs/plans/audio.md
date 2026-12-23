@@ -306,13 +306,13 @@ One pull request each. Each is tested without a window or a sound device.
     Cells are large in open air and small at surfaces, so a zone can be kilometres across. The rays for
     ringing and echo (decision 7, step 3) are baked with stage 16, which uses them.
 13. `AcousticQuery` within and across zones ([acoustic-query.md](../audio/acoustic-query.md)), and then "Why
-    can I not hear this?". The query is built.
+    can I not hear this?". Built: Kyusu's **Listen From Here** answers the second.
 14. The player hears it: muffled through walls, arriving by doorways.
 15. `SoundBlocker`.
 16. Ringing and hallway echo, as the one effect a bus may have.
 17. `acoustic.materials`, `AcousticVolume`, and hearing from the viewport.
 18. Through portals ("Sight and hearing through a link", the hearing half).
-19. Enemies hear through the same query.
+19. Enemies hear through the same query, and Kyusu says whether a given enemy would hear a sound.
 
 Stages 9 to 11 do not wait for 8, and 12 does not wait for 9 except for surface tags,
 where it treats everything as one material until they exist.
