@@ -3959,6 +3959,16 @@ loses the priority, volume and index it carried: `BiasPriority`, `UvwMinVolume` 
 
 ## v214
 
+**A component's id is found in a fixed table.** `ComponentIdTable` (`ecs/ComponentIdTable.h`) takes the place of `World`'s hash
+map from type to id, and `World::GetComponentIdByType` and `IsRegistered` are inline, so `World` changes size. `ResourceStore`
+hashes each type once. Agents released from a hold together decide at once, as before, and then each at its own time
+again. `DecisionRunSettings::PlaceRuns` becomes `PlaceWork`: a tick starts place
+runs until they have done that much work, which `CandidateRunResult::Weighed` counts, so a game that set four runs drops
+the setting or names the work it allows. The `backstop` measure now runs with the measures that cast rays, and `crowding` with
+the arithmetic ones unless its bearing is by route. No save, wire or cooked format changes.
+
+## v215
+
 **The player hears through world links.** `AcousticZones::JoinLinks` joins zones through links as it does through docks, and
 `AcousticLinkSystem` (`spatial/acoustic/AcousticLinkSystem.h`), which every host runs before the simulation, hands it the
 active ones. `AcousticWay` gains `Mapping`, `AcousticRoute` `PassesLink`, and `AcousticTurn` `ContinuesFrom` and
@@ -3968,7 +3978,7 @@ one frame, the sound is heard as it is there at once. `math/geometry/3d/Aperture
 `zone/WorldTopologyCook.h` `AuthoredApertureFrame`. No save, wire, scene or cooked format changes. A level without links
 sounds as it did.
 
-## v215
+## v216
 
 **Characters hear round and through what is in the way.** The hearing pass asks `AcousticQuery` how far off a stimulus
 seems, and hears it when that is within its radius times the ear's sensitivity. In the open, and where nothing was cooked

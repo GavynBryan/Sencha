@@ -67,6 +67,27 @@ TEST(CandidateGenerationBounds, PathologicalNumbersAreRefusedWhenTheEvaluationCo
     EXPECT_FALSE(harness.CompileErrors(Generator("candidates.generator.surface", R"({ "rows": 1e12 })")).empty());
 }
 
+TEST(CandidateGenerationBounds, ARunWeighsItsStartWhatItMakesAndWhatEachMeasureIsPutTo)
+{
+    CandidateHarness harness;
+    harness.AttachZone(kRoom, Floor(10.0f));
+    const CandidateEvaluation evaluation = harness.Compile(R"({
+        "slots": [{ "name": "spots" }],
+        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "spots" } }],
+        "criteria": [
+            { "measure": "candidates.measure.distance", "arguments": { "slot": "querier" }, "require": { "max": 5 } },
+            { "measure": "candidates.measure.height", "arguments": { "slot": "querier" }, "require": { "max": 5 } } ],
+        "selection": { "mode": "all_qualified" } })");
+    const std::array spots{ CandidatePoint{ .Position = Vec3d(1, 0, 0) }, CandidatePoint{ .Position = Vec3d(2, 0, 0) },
+                            CandidatePoint{ .Position = Vec3d(9, 0, 0) } };
+    const std::array slots{ CandidateSlotBinding{ 1, spots } };
+    CandidateContext context = QuerierAt(harness, kRoom, Vec3d::Zero());
+    context.Slots = slots;
+    const CandidateRunResult result = harness.Run(evaluation, context);
+    EXPECT_EQ(result.Qualified, 2u);
+    EXPECT_EQ(result.Weighed, kCandidateRunStart + 3u + 3u + 2u);
+}
+
 TEST(CandidateGenerationBounds, FailedProjectionsSpendAttemptsAndStopGeneration)
 {
     CandidateHarness harness;
