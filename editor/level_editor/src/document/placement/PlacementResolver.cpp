@@ -1,8 +1,11 @@
 #include "PlacementResolver.h"
 
+#include "document/EditorScene.h"
 #include "document/JointAuthoring.h"
 #include "viewport/GridSettings.h"
 #include "viewport/ViewportOrientation.h"
+
+#include <physics/components/Collider.h>
 
 namespace
 {
@@ -24,6 +27,19 @@ PlacementSite SiteStandingOn(const SurfaceHit& surface, Vec3d point, PlacementSt
     if (stance == PlacementStance::Upright)
         return UprightSite(point);
     return SiteOnSurface(LaidOnSurface(surface, point), surface.Normal);
+}
+
+bool HasRoundCollider(const EditorScene& scene, EntityId entity)
+{
+    const Collider* collider = scene.GetRegistry().Components.TryGetIfRegistered<Collider>(entity);
+    return collider != nullptr && collider->Shape.Type != CollisionShapeType::Box;
+}
+
+// A round body faces another way beside the point that was hit, so what aligns to it stays at that point.
+bool TakesTheLattice(const EditorScene& scene, EntityId body, PlacementStance stance)
+{
+    const bool leansWithRoundBody = stance == PlacementStance::OutFromSurface && HasRoundCollider(scene, body);
+    return !IsDynamicBody(scene, body) && !leansWithRoundBody;
 }
 } // namespace
 
@@ -48,8 +64,8 @@ std::optional<PlacementLanding> PlacementLandingAt(const PickingService& picking
     {
         const SurfaceHit struck{ .Point = body->Point, .Normal = body->Normal, .Entity = body->Entity,
                                  .Distance = body->Distance };
-        // What cannot move is level, and takes the lattice as a brush does.
-        const Vec3d point = IsDynamicBody(scene, body->Entity) ? struck.Point : SnappedAcross(struck, grid);
+        const Vec3d point =
+            TakesTheLattice(scene, body->Entity, stance) ? SnappedAcross(struck, grid) : struck.Point;
         return PlacementLanding{ .Site = SiteStandingOn(struck, point, stance), .On = body->Entity };
     }
     const std::optional<PlacementSite> site =

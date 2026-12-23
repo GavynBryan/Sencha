@@ -490,18 +490,34 @@ TEST_F(PlacementOnSurfacesTest, AlignedItLeansWithASlopeAndStaysOnIt)
         << "snapping took it off the slope";
 }
 
-TEST_F(PlacementOnSurfacesTest, AlignedItStandsOutFromAMovingBodyWhereThePointerMeetsIt)
+TEST_F(PlacementOnSurfacesTest, AlignedItStandsOnABallWhereThePointerMeetsItWhetherOrNotTheBallMoves)
 {
     const Vec3d middle(0.0f, 2.0f, 0.0f);
-    (void)LinkPrefabs::AddBody(Workspace.ActiveDocument(), CollisionShape::MakeSphere(1.0f), RigidBody{},
-                               Transform3f::Translation(middle));
+    AlignToSurface("true");
+    for (const BodyMotion motion : { BodyMotion::Static, BodyMotion::Dynamic })
+    {
+        const EntityId ball = LinkPrefabs::AddBody(Workspace.ActiveDocument(), CollisionShape::MakeSphere(1.0f),
+                                                   RigidBody{ .Motion = motion }, Transform3f::Translation(middle));
+        Scene().RefreshDerivedTransforms();
+        const Vec3d met(0.4f, 0.3f, std::sqrt(0.75f));
+        Move(middle + met);
+        ASSERT_NE(Session().Pending(), nullptr);
+        ExpectNear(Session().Pending()->Site.Point - middle, met);
+        ExpectNear(UpOf(Session().Pending()->Placement), met);
+        Scene().DestroyEntity(ball);
+    }
+}
+
+TEST_F(PlacementOnSurfacesTest, AlignedItSnapsAcrossAFixedBox)
+{
+    (void)LinkPrefabs::AddBody(Workspace.ActiveDocument(), CollisionShape::MakeBox(Vec3d(1.0f, 1.0f, 1.0f)),
+                               std::nullopt, Transform3f::Translation(Vec3d(0.0f, 2.0f, 0.0f)));
     Scene().RefreshDerivedTransforms();
     AlignToSurface("true");
-    Move(middle + Vec3d(0.4f, 0.3f, std::sqrt(0.75f)));
+    Move(Vec3d(0.1f, 2.1f, 1.0f));
     ASSERT_NE(Session().Pending(), nullptr);
-    const Vec3d out = Session().Pending()->Site.Point - middle;
-    EXPECT_NEAR(out.Magnitude(), 1.0f, 1e-3f);
-    EXPECT_NEAR(UpOf(Session().Pending()->Placement).Dot(out), 1.0f, 1e-3f);
+    ExpectNear(Session().Pending()->Site.Point, Vec3d(0.0f, 2.0f, 1.0f));
+    ExpectNear(UpOf(Session().Pending()->Placement), Vec3d::Backward());
 }
 
 TEST_F(PlacementOnSurfacesTest, DraggingOnAWallTurnsItAboutTheWallsNormal)

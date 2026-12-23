@@ -30,7 +30,8 @@ struct PlacementLanding
 
 // A body in front of the surface is landed on where the pointer meets it. One that
 // can move, a dynamic body, is met exactly, on no lattice. One that cannot is level
-// like a brush, and snapped across the way it faces as a surface is.
+// like a brush, and snapped across the way it faces as a surface is, unless it is round
+// and the placement aligns to it.
 [[nodiscard]] std::optional<PlacementLanding> PlacementLandingAt(const PickingService& picking,
                                                                  const EditorViewport& viewport, Vec2d pixel,
                                                                  const EditorScene& scene, const GridSettings& grid,
