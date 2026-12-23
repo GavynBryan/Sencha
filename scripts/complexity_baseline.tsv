@@ -162,7 +162,6 @@
 43	editor/level_editor/src/document/DocumentCookInput.cpp	CollectDocumentCookInput
 17	editor/level_editor/src/document/DocumentCookInput.cpp	CollectLightmapPlacements
 20	editor/level_editor/src/document/DocumentFileActions.cpp	DocumentFileActions::RegisterCommands
-16	editor/level_editor/src/document/DocumentPublication.cpp	StageDocumentReceipt
 24	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::BuildSceneSource
 26	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::LoadFromSceneText
 19	editor/level_editor/src/document/EditorEntityRecipe.cpp	RemapWorldConnectionDuplicateSnapshots

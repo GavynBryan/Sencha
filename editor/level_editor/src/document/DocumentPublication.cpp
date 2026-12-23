@@ -169,6 +169,17 @@ bool KeepForReuse(const DocumentCookContext& ctx, std::string_view sourceRel, co
     ctx.Result.Error = "CookDocument: " + error;
     return false;
 }
+
+bool StageCookState(const DocumentCookContext& ctx, std::string_view sourceRel, const DocumentCookReceipt& receipt)
+{
+    std::string error;
+    if (!SaveDocumentCookReceipt(ctx.Transaction.Stage(ctx.Paths.Receipt), receipt, &error))
+        ctx.Result.Error = "CookDocument: " + error;
+    else if (!NameCookState(ctx.AssetsRoot, sourceRel, ctx.Transaction))
+        ctx.Result.Error =
+            "CookDocument: could not write in '" + CookStateFolder(ctx.AssetsRoot, sourceRel).generic_string() + "'";
+    return ctx.Result.Error.empty();
+}
 } // namespace
 
 bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourceRel,
@@ -183,10 +194,8 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
 {
     DocumentArtifactCatalog& catalog = ctx.Catalog;
     const DocumentCookPaths& paths = ctx.Paths;
-    CookArtifactTransaction& transaction = ctx.Transaction;
     DocumentCookResult& result = ctx.Result;
     const std::string stemStr(ctx.Stem());
-    std::string cookError;
     DocumentCookReceipt receipt;
     receipt.Target = paths.Target;
     receipt.PublishedProfileId = profile.Id;
@@ -271,15 +280,5 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
         .Artifacts = std::move(catalog.Artifacts()),
         .Metadata = DocumentCookResultMetadata(result),
     });
-    if (!SaveDocumentCookReceipt(transaction.Stage(paths.Receipt), receipt, &cookError))
-    {
-        result.Error = "CookDocument: " + cookError;
-        return false;
-    }
-    if (!NameCookState(ctx.AssetsRoot, sourceRel, transaction))
-    {
-        result.Error = "CookDocument: could not write '" + CookStateFolder(ctx.AssetsRoot, sourceRel).generic_string() + "'";
-        return false;
-    }
-    return true;
+    return StageCookState(ctx, sourceRel, receipt);
 }
