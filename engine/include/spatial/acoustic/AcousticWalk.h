@@ -42,7 +42,7 @@ struct AcousticRoute
     std::uint32_t TurnCount = 0;
 };
 
-// One turn of a route, at an opening.
+// One turn of a route, at an opening. AcousticQuery can count more against a route than its turns.
 struct AcousticTurn
 {
     Vec3d Position;
@@ -74,9 +74,10 @@ public:
         MostNodes,   // and some were left when kMostNodes had been reached
     };
 
-    // `zones` is only read, and must last until the next call.
+    // `zones` is only read, and must outlast every call up to the next StandAt.
     void StandAt(const AcousticZones& zones, const Vec3d& position);
-    // Walks again from the same position if a zone has come or gone. Needs an earlier StandAt.
+    // Walks again from the same position if a zone has come or gone. After one has, this or StandAt
+    // comes before FindPlaces, RoutesTo and TurnsOf.
     void FollowZones();
 
     [[nodiscard]] const AcousticZones& WalkedZones() const { return *Zones; }
@@ -143,6 +144,7 @@ private:
     [[nodiscard]] static bool IsLater(const Candidate& a, const Candidate& b);
     [[nodiscard]] static Passage PassThrough(const AcousticWay& way, const Passage& start, const Vec3d& toward,
                                              Next next);
+    [[nodiscard]] bool HasEveryZone() const;
     [[nodiscard]] bool IsStale(const AcousticZones& zones, const Vec3d& position);
     void FindPlaceBeside(const Vec3d& position, std::vector<AcousticPlace>& places) const;
     void NumberPlaces();

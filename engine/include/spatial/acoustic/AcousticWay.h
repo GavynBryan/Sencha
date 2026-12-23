@@ -15,7 +15,8 @@ struct AcousticWay
     std::uint32_t From = kNoAcousticNode;
     ZoneId ToZone;
     std::uint32_t To = kNoAcousticNode;
-    // The same for every way through one opening, in either direction; zones number their own alike.
+    // The same for every way through one opening, in either direction. Two zones use the same numbers for
+    // their own, so only ways that meet at one node can be compared.
     std::uint32_t Opening = 0;
     ApertureFrame Frame;  // its normal points the way this leads
     float Area = 0.0f;    // square metres of the opening that are open

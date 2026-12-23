@@ -448,6 +448,53 @@ TEST_F(AcousticQueryTest, AZoneThatComesAfterStandingIsHeardAtOnce)
     EXPECT_EQ(OfKind(Query.Ask({ 9.0f, kEar, 5.5f }, {}), AcousticArrivalKind::Around).size(), 1u);
 }
 
+TEST_F(AcousticQueryTest, AZoneThatGoesAfterStandingIsNotAskedAgain)
+{
+    PutHalves(TwoRooms(std::array{ kDoor }), std::array{ kDoor });
+    Query.StandAt(Zones, { 3.0f, kEar, 5.5f });
+    Zones.Remove(kEast);
+    EXPECT_TRUE(OfKind(Query.Ask({ 9.0f, kEar, 5.5f }, {}), AcousticArrivalKind::Around).empty());
+}
+
+TEST_F(AcousticQueryTest, StandingFaceToFaceAWallComesBetweenByNoMoreThanWhatBeingBehindItTakes)
+{
+    PutWhole(TwoRooms(std::array{ kDoor }));
+    AcousticMix before;
+    float most = 0.0f;
+    float mostOfHighs = 0.0f;
+    for (int step = 0; step <= 40; ++step)
+    {
+        const float z = kDoor.ZMax - 0.4f + 0.02f * static_cast<float>(step);
+        const Vec3d here(4.0f, kEar, z);
+        const AcousticMix now = MixArrivals(Between(here, { 8.2f, kEar, z }), here, FallingOff);
+        if (step > 0)
+        {
+            most = std::max(most, std::abs(20.0f * std::log10(now.Gain / before.Gain)));
+            mostOfHighs = std::max(mostOfHighs, std::abs(20.0f * std::log10(now.HighGain / before.HighGain)));
+        }
+        before = now;
+    }
+    EXPECT_GT(most, 0.5f) << "docs/audio/acoustic-query.md says this steps";
+    EXPECT_LT(most, 2.0f);
+    EXPECT_LT(mostOfHighs, 4.5f);
+}
+
+TEST_F(AcousticQueryTest, ATurnInANarrowOpeningTakesMore)
+{
+    const auto lossBy = [this](const Hole& hole)
+    {
+        PutWhole(TwoRooms(std::array{ hole }));
+        const std::vector<AcousticArrival> around =
+            OfKind(Between({ 4.0f, kEar, 5.5f }, { 8.2f, kEar, 5.5f }), AcousticArrivalKind::Around);
+        EXPECT_EQ(around.size(), 1u);
+        return around.empty() ? 0.0f : around[0].Route.Loss.Decibels;
+    };
+    // Both end at the same edge, so sound turns as far in either.
+    const float wide = lossBy({ 1.5f, 3.5f, 0.0f, 2.1f });
+    const float narrow = lossBy({ 3.1f, 3.5f, 0.0f, 2.1f });
+    EXPECT_GT(narrow, wide + 1.0f);
+}
+
 TEST_F(AcousticQueryTest, WhereZonesOverlapEitherWillDo)
 {
     const Level level = TwoRooms(std::array{ kDoor });

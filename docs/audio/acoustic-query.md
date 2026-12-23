@@ -35,22 +35,28 @@ a clear one.
 A loss is two numbers in decibels: `Decibels` for the sound as a whole and `HighDecibels` for its highs. A
 sound that loses more of its highs is duller.
 
-Whatever goes round something loses at least a little for being behind it, more the more metres of solid are
-on the straight line: up to 6 dB of the whole and 14 dB of the highs. In one room, behind a pillar, that is
-all it loses. It also stands for what a route does not know of, such as a crate in a doorway.
+A sound that goes round something also loses for being behind it. The more metres of solid on the straight
+line, the more it loses, up to 6 dB of the whole and 14 dB of the highs. A route loses this much at least,
+whatever its turns take. That stands for what a route does not know of, such as a crate in a doorway.
 
 The numbers for turns, narrow openings and what is behind something are estimates nobody has listened to.
 They are constants in `AcousticWalk.cpp` and `AcousticQuery.cpp`.
 
-## Whether it jumps
+## Where it steps
 
-A sound going straight through a doorway loses nothing there, so where the line is only just blocked, the
-way round loses almost nothing either. In the tests a step of 2 cm past or through a doorway changes less
-than half a decibel.
+A sound going straight through a doorway loses nothing there, so it does not drop away as it goes behind the
+frame. In the tests, walking past or through a doorway in steps of 2 cm never changes the loudness by half a
+decibel. Three things do change it at once:
 
-It can jump where the two ways round a sound had become one: stepping through a doorway into the room where
-they join changed 2 dB at once in nine furnished rooms. What plays a sound has to move to a new answer over a
-moment and not at once.
+- **A line along a face.** Two people who face each other through a doorway and step sideways together have
+  the whole wall between them at once: about 2 dB, and 4 dB of the highs. Along the side of something thicker
+  it is more.
+- **Two doorways into one room.** Only one route past that room is kept, so stepping into it can change the
+  loudness by 2 dB.
+- **Both sides of a building.** Left and right of a building that stands across an open dock are one arrival,
+  and so the direction changes sides as the shorter way does.
+
+What plays a sound has to move to a new answer over a moment.
 
 ## How the walk goes
 
@@ -70,7 +76,7 @@ set into a wall is heard that way.
 
 Zones are joined at their docks, when both are attached. The dock's rectangle is tested for air on both
 sides that nothing in either zone stands between. Each connected open part is one opening, cut into
-rectangles that hold nothing solid, so a building across a dock is gone round and not through. A shut wall
+rectangles that were open wherever they were tested, so a building across a dock is gone round and not through. A shut wall
 behind a dock lets nothing by, and a dock's directions, which are about streaming, are not asked. Detaching a
 zone takes its joins with it. Which of the two attached first makes no difference.
 
@@ -81,10 +87,10 @@ clear line, and not round corners. Links are not followed yet.
 
 | Limit | Value | What happens past it |
 | --- | --- | --- |
-| Metres to an opening | 150 | The walk goes no farther. What is past there is heard only through or directly. `Reached()` says so. |
-| Nodes walked | 1,024 | The nearest are kept. `Reached()` says so. |
+| Metres to an opening | 150 | The walk goes no farther. What is past there is heard only through or directly. `query.Walked().Reached()` says so. |
+| Nodes walked | 1,024 | The nearest are kept, and `Reached()` says so. |
 | Ways round heard at once | 3 | The longest and dullest are left out. |
-| Places tested on a dock | 256 | A dock over about 60 square metres is tested more than half a metre apart, and a gap smaller than that can be missed. |
+| Places tested on a dock | 256 | A dock over about 50 square metres can be tested more than half a metre apart, and a gap smaller than that can be missed. |
 
 What it costs, timed by hand on one machine with these files at `-O2`:
 

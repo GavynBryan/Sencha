@@ -263,7 +263,7 @@ All *est.* Each gets a test at its boundary, a counter, and an entry in
 | Sounds tracked | the sum of the buses' limits | a full bus refuses, or replaces the oldest of its least important |
 | Music decoded ahead | 4 s, 2 tracks. Built | a short fade to silence, then resumes |
 | Nodes per zone | 8,192 | the cook fails and names the zone |
-| Reach of one listener walk | 150 m or 2,048 nodes | beyond it, only the straight line counts |
+| Reach of one listener walk | 150 m or 1,024 nodes. Built | beyond it, only the straight line counts |
 | Enemy hearing walks | 16 a tick | the rest use straight-line distance, and the scan reports `Partial` |
 | Openings measured again | 32 a tick | the rest wait for the next tick, in entity order |
 

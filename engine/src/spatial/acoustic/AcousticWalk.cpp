@@ -84,13 +84,18 @@ void AcousticWalk::StandAt(const AcousticZones& zones, const Vec3d& position)
 void AcousticWalk::FollowZones()
 {
     assert(Zones != nullptr);
-    if (ZonesVersion != Zones->Version())
+    if (!HasEveryZone())
         StandAt(*Zones, Standing);
+}
+
+bool AcousticWalk::HasEveryZone() const
+{
+    return ZonesVersion == Zones->Version();
 }
 
 bool AcousticWalk::IsStale(const AcousticZones& zones, const Vec3d& position)
 {
-    if (Zones != &zones || ZonesVersion != zones.Version() || Vec3d::Distance(position, WalkedFrom) > kStride)
+    if (Zones != &zones || !HasEveryZone() || Vec3d::Distance(position, WalkedFrom) > kStride)
         return true;
     FindPlaces(position, PlacesNow);
     return PlacesNow != Roots;
@@ -115,6 +120,7 @@ void AcousticWalk::NumberPlaces()
 
 void AcousticWalk::FindPlaces(const Vec3d& position, std::vector<AcousticPlace>& places) const
 {
+    assert(HasEveryZone());
     places.clear();
     for (const ZoneInWalk& zone : Slots)
         if (const std::uint32_t node = FindAcousticNode(zone.Loaded->Zone, position); node != kNoAcousticNode)
@@ -317,6 +323,7 @@ AcousticRoute AcousticWalk::Trace(std::uint32_t lastLeg, const Vec3d& position)
 
 std::span<const AcousticRoute> AcousticWalk::RoutesTo(const Vec3d& position, std::span<const AcousticPlace> places)
 {
+    assert(HasEveryZone());
     Routes.clear();
     Turns.clear();
     FindNearest(position, places);
