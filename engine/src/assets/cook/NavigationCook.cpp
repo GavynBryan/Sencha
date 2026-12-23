@@ -1,5 +1,6 @@
 #include <assets/cook/NavigationCook.h>
 
+#include <math/IsFinite.h>
 #include <navigation/NavLinkComponent.h>
 #include <navigation/NavTileMesh.h>
 #include <navigation/NavTraversal.h>
@@ -36,11 +37,6 @@ namespace
         AddLinkDiagnostic(diagnostics, CookDiagnosticSeverity::Error, link, std::move(rule), message);
     }
 
-    bool Finite(const Vec3d& v)
-    {
-        return std::isfinite(v.X) && std::isfinite(v.Y) && std::isfinite(v.Z);
-    }
-
     // Authored-field checks that need no navmesh. False when the link cannot
     // be cooked at all.
     bool ValidateLink(const NavLinkRecord& link, std::set<std::uint64_t>& seenIds,
@@ -56,13 +52,13 @@ namespace
             fail("nav.link.id_invalid", "has no identity");
         else if (!seenIds.insert(link.Id.Value).second)
             fail("nav.link.id_duplicate", "identity is used by another link");
-        if (!Finite(link.Entry) || !Finite(link.Exit))
+        if (!IsFinite(link.Entry) || !IsFinite(link.Exit))
             fail("nav.link.anchor_nonfinite", "an anchor is not finite");
         else if ((link.Exit - link.Entry).Magnitude() < 1e-3f)
             fail("nav.link.degenerate", "entry and exit coincide");
         if (link.Directions == 0 || (link.Directions & ~NavLinkDirectionBoth) != 0)
             fail("nav.link.direction_invalid", "direction bits are invalid");
-        if (link.Anchored && !Finite(link.Anchor))
+        if (link.Anchored && !IsFinite(link.Anchor))
             fail("nav.link.anchor_nonfinite", "its rope anchor is not finite");
         if (link.Anchored && link.Directions != NavLinkDirectionForward)
             fail("nav.link.anchor_bidirectional", "an anchored link goes one way; author the return as its own link");

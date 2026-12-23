@@ -57,6 +57,11 @@ inline constexpr Vec4 TransitionLine{ 0.25f, 0.75f, 0.95f, 1.0f };
 // graphs; one validation warns about or fails takes the problem colours.
 inline constexpr Vec4 ZoneGraphLink{ 0.62f, 0.5f, 0.98f, 1.0f };
 inline constexpr Vec4 ZoneGraphCrossGraph{ 0.95f, 0.55f, 0.85f, 1.0f };
+// A zone's acoustics over the views: its nodes and what joins them, and an opening by how much of
+// its rectangle is open.
+inline constexpr Vec4 AcousticNode{ 0.45f, 0.75f, 1.0f, 0.8f };
+inline constexpr Vec4 AcousticNearlyShut{ 1.0f, 0.3f, 0.25f, 1.0f };
+inline constexpr Vec4 AcousticOpen{ 0.3f, 1.0f, 0.45f, 1.0f };
 inline constexpr Vec4 ProblemWarning{ 1.0f, 0.75f, 0.2f, 1.0f };
 inline constexpr Vec4 ProblemError{ 1.0f, 0.32f, 0.28f, 1.0f };
 // A rig's stage: its bones, where a simulated character went, a move root

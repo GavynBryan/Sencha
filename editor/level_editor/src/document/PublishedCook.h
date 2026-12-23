@@ -39,3 +39,7 @@ class EditorDocument;
 // them as they are now. What it names outside the cache is authored and was
 // mounted with the root.
 void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene);
+
+// MountCookedScene for a document cooked by itself, whose scene goes by the id
+// the document states, as it will once the root is mounted again.
+void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene);

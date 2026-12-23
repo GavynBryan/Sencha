@@ -29,7 +29,7 @@ scripted tile mesh with [0,1] lightmap UVs fake the instanced-placement leg
    overlapping brushes (kyusu never carves), those luxels bake black, and
    bilinear filtering drags the black past the base. Fixed in the rasterizer
    with buried-sample invalidation: a luxel whose first hit along its own
-   normal is a BACKFACE (BakeBvh::FirstHitIsBackface) is inside/under solid,
+   normal is a BACKFACE (TriangleBvh::FirstHitIsBackface) is inside/under solid,
    so it stays uncovered and dilation continues the neighboring lighting
    across it. Legitimate shadows (open air above) are untouched; the pillar
    recess shadows survive crisp. This fix is mandatory for v1: brush overlap

@@ -22,7 +22,7 @@ Read at `fbe262a3`.
 | Baked direct | Per-zone lightmap atlas, RGB9E5. Kernel `engine/src/assets/cook/DirectLightBake.cpp`. |
 | Ambient occlusion | R8, sharing the atlas layout. |
 | Probes | L1 volumes, at most 8 active. Kernel `engine/src/assets/cook/ProbeBake.cpp`. |
-| Occlusion | `BakeBvh` over render geometry, built per zone by `BuildDocumentOcclusionBvh`, including "halo" triangles from neighbouring zones within probe-ray reach. |
+| Occlusion | `TriangleBvh` over render geometry, built per zone by `BuildDocumentOcclusionBvh`, including "halo" triangles from neighbouring zones within probe-ray reach. |
 | Cook scope | `CollectWorldCookInput` loads every zone and hands each zone the others' halos; then `ExecuteDocumentCook` runs per zone. Only triangles cross zones. A zone's bake lights come from that zone's document alone. |
 | Fingerprints | `ComputeDocumentCookFingerprints`: per step, with the occlusion step including the content hashes of reachable halo zones. |
 | Forward lights | 64 per view, 64 bytes each, in the view uniform block (5712 bytes asserted, 8 KiB budget). Selected per camera. |

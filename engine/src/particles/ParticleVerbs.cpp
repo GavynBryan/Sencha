@@ -5,17 +5,8 @@
 #include <authored/VerbDispatcher.h>
 #include <core/assets/AssetRef.h>
 #include <ecs/World.h>
+#include <math/IsFinite.h>
 #include <particles/ParticleRuntime.h>
-
-#include <cmath>
-
-namespace
-{
-bool IsFinite(const Vec3d& value)
-{
-    return std::isfinite(value.X) && std::isfinite(value.Y) && std::isfinite(value.Z);
-}
-} // namespace
 
 VerbAdmission ParticleOperations::Emit(AuthoredDataRef effect, Vec3d point, std::optional<Vec3d> normal,
                                        std::int64_t seed, float scale)

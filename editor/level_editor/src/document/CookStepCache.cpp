@@ -1,15 +1,32 @@
 #include "CookStepCache.h"
 
+#include "CookArtifactPaths.h"
 #include "CookArtifactTransaction.h"
 #include "CookGraph.h"
 
 #include <core/assets/AssetPath.h>
 #include <core/hash/ContentHash.h>
+#include <core/io/FileBytes.h>
+#include <core/json/JsonParser.h>
+#include <core/json/JsonStringify.h>
 
 #include <format>
 
 namespace
 {
+    // Everything the cook keeps for itself about one source, relative to the assets root.
+    std::string StateFolder(std::string_view sourceRel)
+    {
+        return std::format(".cooked/.cook-state/{:016x}", HashBytes64(sourceRel));
+    }
+
+    std::string KeptStepFolder(std::string_view sourceRel, std::string_view stepId, std::uint64_t fingerprint)
+    {
+        return std::format("{}/{}/{:016x}", StateFolder(sourceRel), stepId, fingerprint);
+    }
+
+    constexpr const char* kKeptStepFileName = "step.json";
+
     bool ReceiptArtifactsMatch(const std::filesystem::path& assetsRoot,
                                const CookStepReceipt& receipt)
     {
@@ -45,10 +62,9 @@ namespace
 }
 
 std::filesystem::path DocumentCookReceiptPath(
-    const std::filesystem::path& assetsRoot, std::string_view sourceRel)
+    const std::filesystem::path& assetsRoot, std::string_view sourceRel, std::string_view target)
 {
-    return assetsRoot / ".cooked/.cook-state"
-        / std::format("{:016x}.json", HashBytes64(sourceRel));
+    return assetsRoot / StateFolder(sourceRel) / std::format("{:016x}.json", HashBytes64(target));
 }
 
 bool CookedSourceArtifactsMatch(const std::filesystem::path& assetsRoot,
@@ -71,27 +87,59 @@ bool CookedSourceArtifactsMatch(const std::filesystem::path& assetsRoot,
     return true;
 }
 
-const CookStepReceipt* FindReusableCookStep(
-    const DocumentCookReceipt* receipt,
+std::optional<CookStepReceipt> FindReusableCookStep(
     const std::filesystem::path& assetsRoot,
+    std::string_view sourceRel,
     std::string_view stepId,
     std::uint64_t fingerprint)
 {
-    if (receipt == nullptr)
-        return nullptr;
-    const CookStepReceipt* step = FindCookStepReceipt(*receipt, stepId);
+    const std::optional<JsonValue> kept =
+        JsonParseFile(assetsRoot / KeptStepFolder(sourceRel, stepId, fingerprint) / kKeptStepFileName);
     const CookStepDefinition* definition = FindDocumentCookStep(stepId);
-    if (step == nullptr || definition == nullptr
-        || step->Version != definition->Version
-        || step->InputFingerprint != fingerprint
-        || !ReceiptArtifactsMatch(assetsRoot, *step))
-        return nullptr;
+    CookStepReceipt step;
+    if (!kept || definition == nullptr || !ReadCookStepReceipt(*kept, step)
+        || step.StepId != stepId
+        || step.Version != definition->Version
+        || step.InputFingerprint != fingerprint
+        || !ReceiptArtifactsMatch(assetsRoot, step))
+        return std::nullopt;
     return step;
+}
+
+bool KeepCookStep(
+    CookStepReceipt step,
+    const std::filesystem::path& assetsRoot,
+    std::string_view sourceRel,
+    CookArtifactTransaction& transaction,
+    std::string* error)
+{
+    const std::string folder = KeptStepFolder(sourceRel, step.StepId, step.InputFingerprint);
+    for (CookedArtifact& artifact : step.Artifacts)
+    {
+        const std::filesystem::path published = transaction.Stage(assetsRoot / artifact.FileRelPath);
+        artifact.FileRelPath = folder + "/" + std::filesystem::path(artifact.FileRelPath).filename().generic_string();
+        const std::filesystem::path kept = transaction.Stage(assetsRoot / artifact.FileRelPath);
+        if (!CopyFile(published, kept, error))
+            return false;
+        if (!HashFileContents(kept.generic_string(), artifact.ContentHash))
+        {
+            if (error != nullptr)
+                *error = "could not fingerprint staged cook artifact '" + kept.generic_string() + "'";
+            return false;
+        }
+    }
+    const std::filesystem::path record = transaction.Stage(assetsRoot / folder / kKeptStepFileName);
+    if (WriteFileText(record, JsonStringify(WriteCookStepReceipt(step), true)))
+        return true;
+    if (error != nullptr)
+        *error = "could not write cook step '" + record.generic_string() + "'";
+    return false;
 }
 
 bool RestoreCookStepArtifacts(
     const CookStepReceipt& receipt,
     const std::filesystem::path& assetsRoot,
+    std::string_view stem,
     CookArtifactTransaction& transaction,
     std::vector<CookedArtifact>& publicArtifacts,
     std::unordered_set<std::string>& generatedPaths,
@@ -107,49 +155,22 @@ bool RestoreCookStepArtifacts(
                 *error = "cached step artifact has an invalid asset path";
             return false;
         }
-        const std::string relative(ContentRelativePath(cached.Path));
+        const std::string relative = DocumentArtifactRel(
+            stem, std::filesystem::path(ContentRelativePath(cached.Path)).filename().generic_string());
+        const std::string assetPath = AssetPathOf(relative);
         const std::filesystem::path active = assetsRoot / ".cooked" / relative;
         if (!CopyFile(assetsRoot / cached.FileRelPath,
                       transaction.Stage(active), error))
             return false;
         publicArtifacts.push_back(CookedArtifact{
-            cached.Path, ".cooked/" + relative, cached.Type, cached.ContentHash });
+            assetPath, ".cooked/" + relative, cached.Type, cached.ContentHash });
         if (sceneReference)
         {
-            generatedPaths.insert(cached.Path);
-            materialRefs.push_back(cached.Path);
+            generatedPaths.insert(assetPath);
+            materialRefs.push_back(assetPath);
         }
     }
     return true;
-}
-
-CookedArtifact CacheCookStepArtifact(
-    const CookedArtifact& artifact,
-    std::string_view sourceRel,
-    std::string_view stepId,
-    std::uint64_t fingerprint,
-    const std::filesystem::path& assetsRoot,
-    CookArtifactTransaction& transaction,
-    std::string* error)
-{
-    const std::filesystem::path publicStaged =
-        transaction.Stage(assetsRoot / artifact.FileRelPath);
-    const std::string privateRel = std::format(
-        ".cooked/.cook-state/{:016x}/{}/{:016x}/{}",
-        HashBytes64(sourceRel), stepId, fingerprint,
-        std::filesystem::path(artifact.FileRelPath).filename().generic_string());
-    const std::filesystem::path privateActive = assetsRoot / privateRel;
-    if (!CopyFile(publicStaged, transaction.Stage(privateActive), error))
-        return {};
-    std::uint64_t hash = 0;
-    if (!HashFileContents(publicStaged.generic_string(), hash))
-    {
-        if (error != nullptr)
-            *error = "could not fingerprint staged cook artifact '"
-                + publicStaged.generic_string() + "'";
-        return {};
-    }
-    return CookedArtifact{ artifact.Path, privateRel, artifact.Type, hash };
 }
 
 void RestoreDocumentCookResultMetadata(

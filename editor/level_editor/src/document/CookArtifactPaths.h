@@ -11,6 +11,7 @@ inline constexpr std::string_view kLightmapAtlasFile = "lightmap.stex";
 inline constexpr std::string_view kAoAtlasFile = "ao.stex";
 inline constexpr std::string_view kProbeVolumeFile = "probes.sprobe";
 inline constexpr std::string_view kNavigationFile = "navigation.snav";
+inline constexpr std::string_view kAcousticsFile = "acoustics.sacoustic";
 inline constexpr std::string_view kCollisionFile = "collision.scol";
 
 // Path relative to the cooked root (".cooked/") for a document's baked
@@ -43,6 +44,11 @@ inline constexpr std::string_view kCollisionFile = "collision.scol";
 [[nodiscard]] inline std::string NavigationRel(std::string_view stem)
 {
     return DocumentArtifactRel(stem, kNavigationFile);
+}
+
+[[nodiscard]] inline std::string AcousticsRel(std::string_view stem)
+{
+    return DocumentArtifactRel(stem, kAcousticsFile);
 }
 
 [[nodiscard]] inline std::string CollisionRel(std::string_view stem)

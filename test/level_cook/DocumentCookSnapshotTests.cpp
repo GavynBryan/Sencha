@@ -91,6 +91,7 @@ TEST_F(DocumentCookSnapshotTest, CollisionOnlySnapshotSkipsLightingInputs)
 
     // Selection lives in the graph.
     EXPECT_TRUE(input->Request().Selects(CookStepIds::Collision));
+    EXPECT_FALSE(input->Snapshot().Acoustics.has_value());
     EXPECT_FALSE(input->Request().Selects(CookStepIds::DirectLightmap));
     EXPECT_FALSE(input->Request().Selects(CookStepIds::IrradianceProbes));
 

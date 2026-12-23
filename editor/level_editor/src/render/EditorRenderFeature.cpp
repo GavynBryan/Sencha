@@ -914,9 +914,17 @@ void EditorRenderFeature::DrawViewportChrome(const FrameContext& local, EditorVi
         ZoneBounds.DrawViewport(local, viewport, camera, World, WorldView);
     if (WorldView.ShowZoneGraph)
         ZoneGraph.DrawViewport(local, viewport, camera, World);
+    DrawAcoustics(local, viewport, camera);
     Affordances.DrawViewport(local, viewport, camera);
     Preview.DrawViewport(local, viewport, camera);
     Annotations.DrawViewport(local, viewport, camera);
+}
+
+void EditorRenderFeature::DrawAcoustics(const FrameContext& frame, const EditorViewport& viewport,
+                                        const CameraRenderData& camera)
+{
+    if (AcousticLines != nullptr && !AcousticLines->empty())
+        WideLines.Submit(frame, viewport.Region(), camera, *AcousticLines, /*onTop*/ true, "Acoustics");
 }
 
 void EditorRenderFeature::RecordViewportBloom(const FrameContext& frame, EditorViewport& viewport,

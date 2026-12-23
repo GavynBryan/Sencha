@@ -2,6 +2,7 @@
 
 #include <anim/Skeleton.h>
 #include <core/assets/AssetPath.h>
+#include <math/IsFinite.h>
 
 #include <cmath>
 #include <limits>
@@ -16,11 +17,6 @@ namespace
     bool IsFinite(const Vec2d& value)
     {
         return IsFinite(value.X) && IsFinite(value.Y);
-    }
-
-    bool IsFinite(const Vec3d& value)
-    {
-        return IsFinite(value.X) && IsFinite(value.Y) && IsFinite(value.Z);
     }
 
     bool IsFinite(const Vec4& value)
