@@ -149,8 +149,8 @@ namespace
     Fall FallThrough(float rightingSeconds, int jobWorkers)
     {
         Fall seen;
-        RunFpsWorld<BodyProbe>(
-            "momentum", kFramesPerSecond,
+        RunFpsLevel<BodyProbe>(
+            LevelReference{ .Kind = LevelKind::World, .Name = "momentum" }, kFramesPerSecond,
             [&](BodyProbe& probe) {
                 probe.Approaches = { Approach{
                     .Name = "no key held", .Start = { 0.0f, 14.9f, 0.0f }, .LeaveTicks = 0, .Return = Hands{} } };

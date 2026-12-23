@@ -7,6 +7,7 @@
 #include <app/GameModuleLoader.h>
 #include <core/config/EngineConfig.h>
 #include <core/console/ConsoleStartupScript.h>
+#include <world/LevelReference.h>
 
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
@@ -17,13 +18,13 @@
 #include <utility>
 
 //=============================================================================
-// The FPS module run headless on one of its worlds, through the real module
+// The FPS module run headless on one of its levels, through the real module
 // path, with `Probe` registered on the engine. `prepare` sets the probe up
 // before the run and `read` takes what it saw while the engine still exists.
 //=============================================================================
 #if defined(TEST_FPS_MODULE_PATH)
 template <typename Probe>
-void RunFpsWorld(std::string world, double framesPerSecond, const std::function<void(Probe&)>& prepare,
+void RunFpsLevel(LevelReference level, double framesPerSecond, const std::function<void(Probe&)>& prepare,
                  const std::function<void(const Probe&)>& read, int jobWorkers = -1)
 {
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
@@ -49,7 +50,7 @@ void RunFpsWorld(std::string world, double framesPerSecond, const std::function<
     config.Debug.ConsoleLogging = false;
 
     ConsoleStartupScript startup;
-    startup.Add(ConsoleCommandLine{ .Args = { "world", std::move(world) } });
+    startup.Add(ConsoleCommandLine{ .Args = { level.Kind == LevelKind::World ? "world" : "map", std::move(level.Name) } });
     std::optional<Engine> engine;
     engine.emplace(std::move(config));
     engine->SetStartupScript(std::move(startup));
