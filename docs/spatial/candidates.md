@@ -188,7 +188,7 @@ per-region sample. A failed projection spends one. Running out sets
 `GenerationTruncated` and `BudgetExhausted` and ends generation, keeping what
 was generated in order. The grid generators walk only the cells inside their
 radius, so the work is what the attempts count. After warm-up a run
-allocates nothing. For `authored_query` that guarantee covers the engine's side
+allocates nothing but the lists its slots' queries answer with. For `authored_query` that guarantee covers the engine's side
 of the call with non-string constants; the game's implementation is its own.
 
 ### Freshness

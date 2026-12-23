@@ -43,7 +43,7 @@ namespace
     }
 
     bool CompileQuestion(const JsonValue& step, const SelectionTableDesc& table, SelectionConsiderationDesc& out,
-                       std::string_view subject, std::vector<std::string>& errors)
+                         std::string_view subject, std::vector<std::string>& errors)
     {
         out.Query = step.Find("query")->AsString();
         const JsonValue* constants = step.Find("arguments");

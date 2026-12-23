@@ -83,7 +83,7 @@ from where its target is now, and each is unavailable on an entity with no
 | Query | Answers |
 |---|---|
 | `has_target`, `sees_target`, `engaged` | it remembers a target; sees it this tick, not only hears it; has ever had one |
-| `target_distance`, `target_height`, `target_speed`, `target_closing_speed` | from where it last knew the target to be; unavailable until it has had one |
+| `target_distance`, `target_height`, `target_speed`, `target_closing_speed` | from where its memory has the target now; unavailable while it remembers none, even when engaged |
 | `seconds_since_contact`, `seconds_unseen_by_target` | since it last sensed the target; since the target last saw it |
 | `position_quality`, `option_seconds` | the score of the place it holds, 0 once stale; how long its option has run |
 

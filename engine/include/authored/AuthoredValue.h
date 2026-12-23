@@ -116,6 +116,7 @@ private:
 [[nodiscard]] const DataFieldSchema& AuthoredElementOf(const DataFieldSchema& field);
 
 // Values indexed by their field's position in the declaring record.
+// Copying one over another keeps the storage it has, so a reused pack stops allocating once warmed.
 class AuthoredArguments
 {
 public:

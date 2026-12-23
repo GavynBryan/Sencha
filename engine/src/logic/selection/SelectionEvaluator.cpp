@@ -183,9 +183,7 @@ std::optional<float> SelectionEvaluator::Ask(const SelectionQuestion& question, 
     if (Queries == nullptr)
         return std::nullopt;
 
-    scratch.Arguments.Resize(question.Call.Arguments.Size());
-    for (std::size_t slot = 0; slot < question.Call.Arguments.Size(); ++slot)
-        scratch.Arguments.Set(slot, question.Call.Arguments.At(slot));
+    scratch.Arguments = question.Call.Arguments;
     for (std::size_t index = 0; index < question.EntitySlots.size(); ++index)
     {
         const EntityId entity = context.Entities[question.Entities[index]];

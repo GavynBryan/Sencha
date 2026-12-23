@@ -79,9 +79,7 @@ std::optional<CandidateEvaluation::SlotQuery> BindSlotQuery(const CandidateSlotD
 void AppendSlotAnswer(const CandidateEvaluation::SlotQuery& query, const AuthoredQueryDispatcher& queries, EntityId asker,
                       AuthoredArguments& arguments, AuthoredValue& answer, std::vector<CandidatePoint>& points)
 {
-    arguments.Resize(query.Call.Arguments.Size());
-    for (std::size_t slot = 0; slot < query.Call.Arguments.Size(); ++slot)
-        arguments.Set(slot, query.Call.Arguments.At(slot));
+    arguments = query.Call.Arguments;
     for (const std::size_t slot : query.AskerSlots)
         arguments.Set(slot, AuthoredValue::Entity(asker));
     if (queries.Evaluate(query.Call.Query, arguments.Values(), answer) != AuthoredQueryStatus::Value)

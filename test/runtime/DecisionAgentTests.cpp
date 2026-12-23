@@ -540,3 +540,32 @@ TEST(DecisionAgents, HowLongItsTargetHasNotSeenItIsReadFromTheTargetsOwnEyes)
     world.Step(30);
     EXPECT_NEAR(world.Decisions.SecondsUnseenByTarget(watched).value_or(0.0f), 0.5f, 0.02f);
 }
+
+TEST(DecisionAgents, APlaceAMemberReachedIsItsWholeGroupsForHalfAMinute)
+{
+    DecisionAgentWorld world;
+    (void)world.Entities.GetResource<GameplayTagRegistry>().RegisterTag(kSquad);
+    world.ActWherePlaced();
+    world.Profile.DecisionSeconds = 0.0f;
+    world.Profile.Options[0].MarksVisited = true;
+    const std::vector<EntityId> squad = SquadAgents(world, 2);
+    world.LeftAlone = { squad[1] };
+    EXPECT_TRUE(world.Decisions.Visited(squad[1])->empty());
+    world.Step(3);
+    EXPECT_FALSE(world.Decisions.Visited(squad[1])->empty()) << "the other stands where its place is";
+    world.Mood.Eager = 0.0f;
+    world.Step(31 * 60);
+    EXPECT_TRUE(world.Decisions.Visited(squad[1])->empty());
+}
+
+TEST(DecisionAgents, HowLongItsOptionHasRunStartsAgainWithAnotherOption)
+{
+    DecisionAgentWorld world;
+    world.Profile.DecisionSeconds = 0.0f;
+    const EntityId agent = world.Agent();
+    world.Step(60);
+    EXPECT_NEAR(world.Decisions.OptionSeconds(agent).value_or(0.0f), 1.0f, 0.05f);
+    world.Mood.Eager = 0.0f;
+    world.Step(2);
+    EXPECT_LT(world.Decisions.OptionSeconds(agent).value_or(1.0f), 0.1f);
+}
