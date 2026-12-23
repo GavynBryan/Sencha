@@ -1,5 +1,6 @@
 #include "RingingTail.h"
 
+#include <audio/LowPass.h>
 #include <math/FiniteOr.h>
 
 #include <algorithm>
@@ -45,13 +46,13 @@ namespace
         return std::pow(10.0f, -3.0f * seconds / ringSeconds);
     }
 
-    // How much of its last sample a one-pole low pass keeps, for sounds at 5 kHz to come out at `share`
+    // How much of its last sample a one-pole low pass keeps, for sounds at kHighsHz to come out at `share`
     // of their level: the smaller root of |H(f)| = share.
     float DullingFor(float share, float sampleRate)
     {
         if (share >= 1.0f)
             return 0.0f;
-        const float turn = std::cos(2.0f * std::numbers::pi_v<float> * 5000.0f / sampleRate);
+        const float turn = std::cos(2.0f * std::numbers::pi_v<float> * kHighsHz / sampleRate);
         const float energy = share * share;
         const float half = (1.0f - energy * turn) / (1.0f - energy);
         return 1.0f / (half + std::sqrt(half * half - 1.0f));

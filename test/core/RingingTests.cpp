@@ -1,5 +1,6 @@
 // The ringing of a room and a single echo, checked on the samples that come out.
 
+#include "../../engine/src/audio/mix/AudioMixer.h"
 #include "../../engine/src/audio/mix/EchoTap.h"
 #include "../../engine/src/audio/mix/RingingTail.h"
 
@@ -46,7 +47,7 @@ namespace
         {
             RingingTail tail(kRate);
             tail.Set(settings, 0);
-            const double turnEach = 2.0 * std::numbers::pi * hertz * (1.0 + 0.02 * nearby) / static_cast<double>(kRate);
+            const double turnEach = 2.0 * std::numbers::pi * hertz * (1.0 + 0.005 * nearby) / static_cast<double>(kRate);
             std::vector<StereoSample> heard;
             for (std::size_t i = 0; i < FramesIn(1.0f); ++i)
                 heard.push_back(tail.Process(
@@ -80,8 +81,8 @@ TEST(RingingTail, HighSoundsDieSoonerInADullRoom)
 {
     const RingingSettings dull{ .Seconds = 2.0f, .HighShare = 0.25f, .Level = 1.0f };
     EXPECT_NEAR(FallAround(dull, 200.0), 30.0, 5.0);
-    EXPECT_NEAR(FallAround(dull, 5000.0), 120.0, 15.0);
-    EXPECT_NEAR(FallAround({ .Seconds = 2.0f, .Level = 1.0f }, 5000.0), 30.0, 5.0);
+    EXPECT_NEAR(FallAround(dull, 4000.0), 120.0, 15.0);
+    EXPECT_NEAR(FallAround({ .Seconds = 2.0f, .Level = 1.0f }, 4000.0), 30.0, 5.0);
 }
 
 TEST(RingingTail, ReachesBothSidesAlikeButNotTheSame)
@@ -185,4 +186,97 @@ TEST(EchoTap, ChangingTheDelayBendsNoPitchAndNeverClicks)
         ASSERT_LT(std::abs(heard - before), kTurnEach + 0.002) << i;
         before = heard;
     }
+}
+
+namespace
+{
+    constexpr RoomSound kHall{ .RingSeconds = 3.0f, .RingHighShare = 0.5f, .RingLevel = 0.5f, .EchoSeconds = 0.2f,
+                               .EchoLevel = 0.3f };
+
+    // A tenth of a second of noise, the same every time.
+    AudioClip Burst()
+    {
+        AudioClip clip{ .Samples = {}, .SampleRate = AudioMixer::kSampleRate, .ChannelCount = 1 };
+        std::uint32_t state = 1;
+        for (std::size_t i = 0; i < FramesIn(0.1f); ++i)
+        {
+            state = state * 1664525u + 1013904223u;
+            clip.Samples.push_back(static_cast<std::int16_t>(static_cast<std::int32_t>(state) >> 18));
+        }
+        return clip;
+    }
+
+    double LoudnessOfNext(AudioMixer& mixer, float seconds)
+    {
+        std::vector<float> stereo(FramesIn(seconds) * 2);
+        mixer.Render(stereo);
+        double sum = 0.0;
+        for (const float sample : stereo)
+            sum += static_cast<double>(sample) * sample;
+        return sum;
+    }
+}
+
+TEST(MixerRoom, RingsOnAfterTheSoundHasStopped)
+{
+    const AudioClip clip = Burst();
+    AudioMixer mixer(1);
+    mixer.SetRoom(kHall);
+    ASSERT_TRUE(mixer.Start(0, { .Body = &clip }, { .RoomShare = 1.0f }));
+    (void)LoudnessOfNext(mixer, 0.15f);
+    mixer.Stop(0);
+    EXPECT_FALSE(mixer.IsSounding(0));
+    EXPECT_GT(LoudnessOfNext(mixer, 0.5f), 0.1);
+}
+
+TEST(MixerRoom, HearsASoundTooFarOffToBeHeardItself)
+{
+    const AudioClip clip = Burst();
+    AudioMixer mixer(1);
+    mixer.SetRoom(kHall);
+    ASSERT_TRUE(mixer.Start(0, { .Body = &clip }, { .Gain = 0.0f, .RoomShare = 1.0f }));
+    EXPECT_GT(LoudnessOfNext(mixer, 0.5f), 0.1);
+}
+
+TEST(MixerRoom, AddsNothingToASoundWithNoShare)
+{
+    const AudioClip clip = Burst();
+    AudioMixer roomless(1), inHall(1);
+    inHall.SetRoom(kHall);
+    ASSERT_TRUE(roomless.Start(0, { .Body = &clip }, {}));
+    ASSERT_TRUE(inHall.Start(0, { .Body = &clip }, {}));
+    std::vector<float> without(FramesIn(0.5f) * 2), with(FramesIn(0.5f) * 2);
+    roomless.Render(without);
+    inHall.Render(with);
+    EXPECT_EQ(without, with);
+}
+
+TEST(MixerRoom, TakingItsLevelAwaySilencesWhatIsAlreadyRinging)
+{
+    const AudioClip clip = Burst();
+    AudioMixer mixer(1);
+    mixer.SetRoom(kHall);
+    ASSERT_TRUE(mixer.Start(0, { .Body = &clip }, { .RoomShare = 1.0f }));
+    (void)LoudnessOfNext(mixer, 0.3f);
+    mixer.SetRoomLevel(0.0f, kUnfilteredHz);
+    (void)LoudnessOfNext(mixer, 0.02f);
+    EXPECT_EQ(LoudnessOfNext(mixer, 0.5f), 0.0);
+}
+
+TEST(MixerRoom, SoundsTheSameHoweverTheStreamIsCut)
+{
+    const AudioClip clip = Burst();
+    std::vector<std::vector<float>> heard;
+    for (const std::size_t frames : { 24000u, 512u, 37u })
+    {
+        AudioMixer mixer(1);
+        mixer.SetRoom(kHall);
+        ASSERT_TRUE(mixer.Start(0, { .Body = &clip }, { .RoomShare = 1.0f }));
+        std::vector<float> stereo(24000 * 2);
+        for (std::size_t at = 0; at < stereo.size(); at += frames * 2)
+            mixer.Render(std::span(stereo).subspan(at, std::min(frames * 2, stereo.size() - at)));
+        heard.push_back(std::move(stereo));
+    }
+    EXPECT_EQ(heard[0], heard[1]);
+    EXPECT_EQ(heard[0], heard[2]);
 }

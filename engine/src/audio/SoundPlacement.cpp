@@ -10,8 +10,6 @@ namespace
 // The cutoff at which the mixer's filter, 12 dB an octave, leaves `share` of a sound's highs.
 float LowPassLeaving(float share)
 {
-    // Where the highs an acoustic loss speaks of are taken to be.
-    constexpr float kHighsHz = 4000.0f;
     if (share >= 1.0f)
         return kUnfilteredHz;
     return std::min(kUnfilteredHz, kHighsHz / std::pow(1.0f / (share * share) - 1.0f, 0.25f));

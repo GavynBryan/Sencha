@@ -12,7 +12,7 @@
 struct RingingSettings
 {
     float Seconds = 0.0f;   // for low sounds to fall by 60 dB
-    float HighShare = 1.0f; // the share of Seconds that sounds at 5 kHz ring for
+    float HighShare = 1.0f; // the share of Seconds that sounds at kHighsHz ring for
     float Level = 0.0f;     // how loud all of the ringing is together, against what made it
 };
 
