@@ -24,13 +24,13 @@ struct RuntimeZoneRecord;
 // decoded .sprobe payload; the set creates three RGBA16F 3D textures per
 // volume (one per SH color channel), uploads the fp16 planes verbatim, points
 // a lighting-set slot (LightBindings binding 2) at them, and keeps the CPU
-// header extraction copies into the frame UBO each frame. Slots are assigned
-// at load and stay stable until the owning zone releases them; volumes past
-// kMaxActiveProbeVolumes wait for one, and render with the hemispheric fallback
-// until they have it.
+// header extraction copies into the frame UBO each frame. A slot is
+// assigned at load and stays stable until the owning zone releases it. A volume
+// that finds all kMaxActiveProbeVolumes taken renders with the hemispheric
+// fallback until BeginFrame places it in a reclaimed one.
 //
 // Threading: Add/Release run on the owner thread at the async drain point,
-// extraction on the same thread later in the frame; there is no concurrent
+// extraction and BeginFrame on the same thread later in the frame; there is no concurrent
 // access. That ordering is about threads, not about the GPU -- a release at
 // the drain point happens while earlier frames are still executing, so slot
 // reuse waits on the frame clock (see BeginFrame) rather than on the phase.
@@ -45,7 +45,7 @@ public:
 
     // Advances the frame clock and reclaims volumes whose frames have retired:
     // their descriptors go back to the dummy, their images are handed to the
-    // deferred destroy, and their slots become acquirable again.
+    // deferred destroy, and their slots go to the volumes waiting for one.
     //
     // This must be driven from the render phase, not from extraction. A zone
     // unloads at FramePhase::ZoneResidency, several phases before the frame it
@@ -72,7 +72,7 @@ public:
     // Released volumes still waiting on the frames that named them.
     [[nodiscard]] std::size_t RetiringVolumeCount() const { return Retiring.size(); }
 
-    // Volumes that found every slot taken. The first to have come takes the next slot reclaimed.
+    // Volumes that found every slot taken.
     [[nodiscard]] std::size_t WaitingVolumeCount() const;
 
 private:

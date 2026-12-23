@@ -91,7 +91,7 @@ public:
     // Where a level's collision goes. The engine calls this once the game's
     // systems are registered, when they include physics, and before the first
     // frame: a zone that attaches earlier has no collision, and a world scene's
-    // waits for this. Without physics the cells a level carried are dropped at
+    // waits for this. Without physics, the collision that waits is discarded at
     // unload. The connection lasts across unloads.
     void ConnectCollision(CollisionShapeCache& shapes);
 

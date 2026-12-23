@@ -36,7 +36,7 @@ bool DecodeCookedWorld(std::span<const std::byte> bytes, WorldPartitionManifest&
     if (ReadHashedChunkFile(bytes, format, read, error) != HashedChunkFileRead::Read)
         return false;
 
-    std::string wrong = "manifest is not JSON";
+    std::string wrong = text.empty() ? "it holds no manifest" : "manifest is not JSON";
     std::optional<WorldPartitionManifest> decoded;
     if (const std::optional<JsonValue> json = JsonParse(text))
         decoded = ReadWorldPartitionManifest(*json, &wrong);

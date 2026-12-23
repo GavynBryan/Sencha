@@ -30,7 +30,8 @@ void ProbeVolumeSet::AddVolumes(StoragePartitionId partition, const ProbeVolumeF
         return;
     ReleasePartition(partition);
 
-    PartitionRecord& record = Partitions.emplace_back(PartitionRecord{ .Partition = partition });
+    PartitionRecord& record = Partitions.emplace_back();
+    record.Partition = partition;
     for (const ProbeVolumeRecord& volume : file.Volumes)
     {
         if (!HasEveryProbe(volume))
@@ -55,6 +56,7 @@ void ProbeVolumeSet::AddVolumes(StoragePartitionId partition, const ProbeVolumeF
     if (!record.Volumes.empty())
         Logging->GetLogger<ProbeVolumeSet>().Info("probe volumes resident: {} added ({} total)",
                                                   record.Volumes.size(), ResidentVolumeCount());
+    // Those the retiring slots will serve are only a few frames late.
     if (const std::size_t waiting = WaitingVolumeCount(); !record.Waiting.empty() && waiting > Retiring.size())
         Logging->GetLogger<ProbeVolumeSet>().Warn(
             "{} probe volumes wait for one of {} slots ({} retiring): hemispheric fallback until then", waiting,

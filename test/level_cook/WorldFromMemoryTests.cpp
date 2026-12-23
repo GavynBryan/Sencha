@@ -305,8 +305,11 @@ TEST(WorldFromMemory, ALaterMountsWorldReplacesAnEarlierOnes)
     mod[0].Bytes = EncodeCookedWorld(renamed);
 
     const MountInto mount = [&](AssetRegistry& registry) {
-        Alone(base)(registry);
-        Register(registry, mod, registry.AddMount("memory/mod"), std::make_shared<ReadPaths>());
+        const ContentMountId game = registry.AddMount("memory/game");
+        const ContentMountId later = registry.AddMount("memory/mod");
+        // The mount decides, not which was registered last.
+        Register(registry, mod, later, std::make_shared<ReadPaths>());
+        Register(registry, base, game, std::make_shared<ReadPaths>());
     };
     (void)RunOver(mount, [](ScriptedGame& game) {
         if (!game.Level().IsLoaded())

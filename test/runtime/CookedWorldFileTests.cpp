@@ -1,3 +1,5 @@
+#include "../support/SameWorld.h"
+
 #include <core/assets/AssetRef.h>
 #include <core/serialization/HashedChunkFile.h>
 #include <zone/CookedWorldFile.h>
@@ -55,10 +57,7 @@ TEST(CookedWorldFile, TheWorldComesBackAsItWasGivenAndIsWrittenTheSameEachTime)
     WorldPartitionManifest world;
     std::string error;
     ASSERT_TRUE(DecodeCookedWorld(bytes, world, &error)) << error;
-    EXPECT_EQ(world.Name, "Halls");
-    EXPECT_EQ(world.StartZone, ZoneId{ 0xa2 });
-    ASSERT_EQ(world.Zones.size(), 2u);
-    EXPECT_EQ(world.Zones[1].CookedSceneRef.Path, "asset://levels/162.smap");
+    EXPECT_TRUE(SameWorld(world, TwoZones()));
     EXPECT_EQ(EncodeCookedWorld(world), bytes);
 }
 
@@ -84,7 +83,7 @@ TEST(CookedWorldFile, EveryTruncationAndEveryByteFlipIsRefused)
 TEST(CookedWorldFile, AManifestThatIsMissingOrWrongIsRefusedWithTheReason)
 {
     HashedChunkFileWriter none(kCookedWorldFileMagic, kCookedWorldFormatVersion);
-    EXPECT_NE(RefusalOf(none.Finish(kCookedWorldChunkHash)).find("not JSON"), std::string::npos);
+    EXPECT_NE(RefusalOf(none.Finish(kCookedWorldChunkHash)).find("holds no manifest"), std::string::npos);
     EXPECT_NE(RefusalOf(FileOf(kCookedWorldFormatVersion, "{")).find("not JSON"), std::string::npos);
 
     const std::string old = RefusalOf(FileOf(

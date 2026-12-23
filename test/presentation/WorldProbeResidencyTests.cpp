@@ -148,9 +148,11 @@ private:
     {
         const AssetRef probes = RefByPath(AssetType::ProbeVolume, "asset://levels/" + name + ".sprobe");
         Add(probes, ProbeFileOf(0, volumes));
+        SmapContents contents;
+        contents.Sidecars.Probes = probes;
         std::vector<std::byte> bytes;
         SmapError error;
-        EXPECT_TRUE(WriteSmap({ .Sidecars = { .Probes = probes } }, GetEngine().SceneSerializers(), bytes, &error))
+        EXPECT_TRUE(WriteSmap(contents, GetEngine().SceneSerializers(), bytes, &error))
             << error.Message;
         AssetRef scene = RefByPath(AssetType::Scene, "asset://levels/" + name + ".smap");
         Add(scene, std::move(bytes));

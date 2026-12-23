@@ -120,7 +120,7 @@ zone releases them.
 
 There are `kMaxActiveProbeVolumes = 8` slots. A volume that finds them all taken
 waits, in memory, and renders with the hemispheric fallback until a slot is
-reclaimed; the volume that has waited longest gets it. A slot is reclaimed once the
+reclaimed. A slot is reclaimed once the
 frames that named it have retired, so a level loaded again as it is unloaded waits a
 few frames for its own slots, and a zone that arrives before its neighbour leaves
 takes that neighbour's. Nothing resident is evicted for a waiting volume. The log
@@ -134,7 +134,8 @@ there as long as the world is, and take their share of the eight for all of it.
 An engine without graphics never reads the probe files.
 
 Threading: `AddVolumes` and `ReleasePartition` run on the owner thread at the
-async drain point; extraction runs on the same thread later in the same frame.
+async drain point; extraction, and then `BeginFrame`, which reclaims slots and uploads
+the waiting volumes, run on the same thread later in the same frame.
 There is no concurrent access. Binding 2 is `UPDATE_AFTER_BIND` precisely so a
 slot swap is legal while frames holding the set are still in flight.
 

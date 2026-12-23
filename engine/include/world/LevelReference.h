@@ -26,6 +26,7 @@ struct EnumSchema<LevelKind>
 struct LevelReference
 {
     LevelKind Kind = LevelKind::Scene;
+    // A scene's path under its content root ("levels/hall"), or a world's under its worlds/ folder ("halls").
     std::string Name;
 
     friend bool operator==(const LevelReference&, const LevelReference&) = default;
