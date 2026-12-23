@@ -131,6 +131,33 @@ TEST(Crouch, ItGoesUnderWhatItCouldNotStandUnderAndStaysDownThere)
     EXPECT_FLOAT_EQ(scene.Height(), 1.8f) << "out from under it, it stands";
 }
 
+// Every height between crouched and standing: its rise goes by steps, and any of them may be the last that fits.
+TEST(Crouch, HoweverLowTheCeilingItRisesUnderItCanWalkOutAgain)
+{
+    constexpr float lowest = 1.25f;
+    constexpr float between = 0.005f;
+    for (int each = 0; lowest + between * static_cast<float>(each) < 1.9f; ++each)
+    {
+        const float underside = lowest + between * static_cast<float>(each);
+        CrouchScene scene;
+        const EntityId character = scene.Croucher(Vec3d::Zero());
+        scene.Tick(10);
+        scene.Down = true;
+        scene.Tick(CrouchScene::kDown);
+        (void)scene.Ceiling(underside);
+        scene.Tick(1);
+
+        scene.Down = false;
+        scene.Tick(30);
+        EXPECT_LT(scene.Soles() + scene.Height(), underside);
+        scene.Walk(character, Vec3d(0.0f, 0.0f, -3.0f));
+        scene.Tick(60);
+        EXPECT_LT(scene.Reader().TryGet<LocalTransform>(character)->Value.Position.Z, -1.3f)
+            << "wedged under a ceiling at " << underside << ", " << scene.Height() << " tall";
+        EXPECT_FLOAT_EQ(scene.Height(), 1.8f) << "under a ceiling at " << underside;
+    }
+}
+
 // Only a sweep takes a middle in the air across a link, so a crouch leaves it where it is.
 TEST(Crouch, InTheAirItDrawsUpBothEndsAndStretchesThemOutWhereThereIsRoom)
 {
