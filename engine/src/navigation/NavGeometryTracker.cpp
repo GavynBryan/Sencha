@@ -1,6 +1,5 @@
 #include "NavGeometryTracker.h"
 
-
 #include <ecs/EntityOrderedMerge.h>
 #include <ecs/World.h>
 #include <physics/CollisionShapeTriangles.h>

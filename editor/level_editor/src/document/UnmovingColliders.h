@@ -14,7 +14,6 @@ struct UnmovingCollider
     std::string Surface; // the gameplay tag its collider names, or empty
 };
 
-// Those of the document that are walls to sound for good, in the order the scene lists them. Left out are sensors,
-// what a RigidBody or character moves, what hangs on such a thing, a SoundBlocker, which is measured where it stands
-// at the time, and anything too small for sound to notice. A brush is no placed collider.
+// Those of the document that are walls to sound for good, in the order the scene lists them. What is left out, and
+// why: docs/audio/acoustic-bake.md, "In a level's cook".
 [[nodiscard]] std::vector<UnmovingCollider> CollectUnmovingColliders(const EditorDocument& document);

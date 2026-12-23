@@ -17,7 +17,9 @@
 #include <core/assets/AssetRef.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
+#include <attributes/AttributeSet.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <physics/CollisionProfiles.h>
 #include <physics/PhysicsTypes.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/Collider.h>
@@ -258,6 +260,12 @@ TEST_F(AcousticDocumentCookTest, WhatMayBeElsewhereWhenTheLevelRunsIsNoWall)
 {
     ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
     const std::vector<std::byte> open = ReadBytes(FilePath());
+    SetEditorModuleVocabulary([](World& world) {
+        std::string refusal;
+        ASSERT_TRUE(world.AddResource<CollisionProfiles>().AddProfile("Player Clip", std::array<std::string, 1>{ "World" },
+                                                                      std::array<std::string, 1>{ "Character" }, refusal))
+            << refusal;
+    });
     using Finish = std::function<void(EditorDocument&, EntityId)>;
     const auto hangOn = [](const auto& mover) -> Finish {
         return [mover](EditorDocument& document, EntityId prop) {
@@ -273,6 +281,15 @@ TEST_F(AcousticDocumentCookTest, WhatMayBeElsewhereWhenTheLevelRunsIsNoWall)
           [](EditorDocument& document, EntityId prop) {
               document.GetScene().GetRegistry().Components.TryGet<Collider>(prop)->IsTrigger = true;
           } },
+        { "a clip for characters alone",
+          [](EditorDocument& document, EntityId prop) {
+              World& world = document.GetScene().GetRegistry().Components;
+              world.TryGet<Collider>(prop)->Profile = CollisionProfilesOf(world).Find("Player Clip");
+          } },
+        { "a barrel that can be shot to pieces",
+          [](EditorDocument& document, EntityId prop) {
+              document.GetScene().GetRegistry().Components.AddComponent(prop, AttributeSet{});
+          } },
         { "a loose crate",
           [](EditorDocument& document, EntityId prop) {
               document.GetScene().GetRegistry().Components.AddComponent(prop, RigidBody{});
@@ -286,6 +303,23 @@ TEST_F(AcousticDocumentCookTest, WhatMayBeElsewhereWhenTheLevelRunsIsNoWall)
         ASSERT_TRUE(cooked.Success) << what << ": " << cooked.Error;
         EXPECT_EQ(ReadBytes(FilePath()), open) << what;
     }
+    SetEditorModuleVocabulary({});
+}
+
+TEST_F(AcousticDocumentCookTest, ABrushIsAWallByItsOwnSettingsAndNotByAColliderPutOnIt)
+{
+    ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
+    const std::vector<std::byte> open = ReadBytes(FilePath());
+    ASSERT_TRUE(Cook([](EditorDocument& document) {
+        AuthorTwoRooms(document);
+        World& world = document.GetScene().GetRegistry().Components;
+        const EntityId mist = document.GetScene().CreateBrush(kDoorway, kBoards);
+        BrushCookSettings settings;
+        settings.Collision = BrushCollision::None;
+        world.AddComponent(mist, settings);
+        world.AddComponent(mist, Collider{ .Shape = CollisionShape::MakeBox(kBoards) });
+    }).Success);
+    EXPECT_EQ(ReadBytes(FilePath()), open);
 }
 
 TEST_F(AcousticDocumentCookTest, APropTooSmallForSoundToNoticeBakesNothingAgain)
@@ -294,7 +328,10 @@ TEST_F(AcousticDocumentCookTest, APropTooSmallForSoundToNoticeBakesNothingAgain)
     const auto withCube = [](float half) -> Author {
         return [half](EditorDocument& document) {
             AuthorTwoRooms(document);
-            Place(document, kFirstRoom, { half, half, half });
+            const EntityId cube = document.GetScene().CreateEntity(
+                Transform3f(kFirstRoom, Quatf::FromAxisAngle(Vec3d::Up(), 0.7f), Vec3d::One()), "Cube");
+            document.GetScene().GetRegistry().Components.AddComponent(
+                cube, Collider{ .Shape = CollisionShape::MakeBox({ half, half, half }) });
         };
     };
     EXPECT_TRUE(Reused(Cook(withCube(0.37f))));

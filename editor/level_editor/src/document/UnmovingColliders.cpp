@@ -4,17 +4,17 @@
 #include "PlacedComponents.h"
 
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <math/geometry/3d/Aabb3d.h>
+#include <physics/CollisionProfiles.h>
 #include <physics/CollisionShapeTriangles.h>
+#include <physics/LevelGeometry.h>
+#include <physics/PhysicsTypes.h>
 #include <physics/components/CharacterController.h>
 #include <physics/components/Collider.h>
-#include <physics/components/RigidBody.h>
 #include <spatial/acoustic/SoundBlocker.h>
 #include <world/registry/Registry.h>
 
 #include <algorithm>
 #include <cstddef>
-#include <span>
 #include <utility>
 
 namespace
@@ -23,41 +23,45 @@ namespace
 // the bake as many cells as a wall does.
 constexpr float kSmallestWall = 0.75f;
 
-bool Moves(const World& world, EntityId entity)
+bool MayGo(const World& world, EntityId entity)
 {
-    const RigidBody* body = world.TryGetIfRegistered<RigidBody>(entity);
-    return (body != nullptr && body->Motion != BodyMotion::Static)
-        || world.TryGetIfRegistered<CharacterController>(entity) != nullptr;
+    return !IsLevelGeometry(world, entity) || world.HasComponent<CharacterController>(entity);
 }
 
-bool MovesOrHangsOnWhatMoves(const EditorScene& scene, const World& world, EntityId entity)
+bool MayGoOrHangsOnWhatMay(const EditorScene& scene, const World& world, EntityId entity)
 {
     // As many as there are entities is a cycle, in damaged parentage.
     for (std::size_t remaining = world.EntityCount(); entity.IsValid() && remaining > 0; --remaining)
     {
-        if (Moves(world, entity))
+        if (MayGo(world, entity))
             return true;
         entity = scene.GetParent(entity);
     }
     return false;
 }
 
+// What lets shots by, such as a clip that only stops characters, is nothing to hear either.
+bool StopsShots(const World& world, const Collider& collider)
+{
+    return FiltersMeet(CollisionProfilesOf(world).FilterOr(collider.Profile, kWorldCollision), kShotQuery);
+}
+
+float LongestSide(CollisionShape shape)
+{
+    shape.Center = Vec3d::Zero();
+    shape.Orientation = Quatf::Identity();
+    return 2.0f
+        * std::max({ CollisionShapeReach(shape, Vec3d::Right()), CollisionShapeReach(shape, Vec3d::Up()),
+                     CollisionShapeReach(shape, Vec3d::Forward()) });
+}
+
 std::vector<Vec3d> CornersOf(const CollisionShape& shape, const Transform3f& place)
 {
     std::vector<Vec3d> corners;
-    AppendShapeTriangles(ScaledCollisionShape(shape, place.Scale), corners);
+    AppendShapeTriangles(shape, corners);
     for (Vec3d& corner : corners)
         corner = place.Position + place.Rotation.RotateVector(corner);
     return corners;
-}
-
-bool IsWallToSound(std::span<const Vec3d> corners)
-{
-    Aabb3d bounds = Aabb3d::Empty();
-    for (const Vec3d& corner : corners)
-        bounds.ExpandToInclude(corner);
-    const Vec3d size = bounds.Max - bounds.Min;
-    return std::max({ size.X, size.Y, size.Z }) >= kSmallestWall;
 }
 } // namespace
 
@@ -68,13 +72,14 @@ std::vector<UnmovingCollider> CollectUnmovingColliders(const EditorDocument& doc
     const World& world = document.GetRegistry().Components;
     const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
     ForEachPlacedComponent<Collider>(document, [&](EntityId entity, const Collider& collider, const Transform3f& place) {
-        if (collider.IsTrigger || scene.TryGetBrush(entity) != nullptr
-            || world.TryGetIfRegistered<SoundBlocker>(entity) != nullptr || MovesOrHangsOnWhatMoves(scene, world, entity))
+        if (collider.IsTrigger || !StopsShots(world, collider) || scene.TryGetBrush(entity) != nullptr
+            || world.HasComponent<SoundBlocker>(entity) || MayGoOrHangsOnWhatMay(scene, world, entity))
             return;
-        std::vector<Vec3d> corners = CornersOf(collider.Shape, place);
-        if (IsWallToSound(corners))
-            unmoving.push_back({ .Corners = std::move(corners),
-                                 .Surface = std::string(tags != nullptr ? tags->GetName(collider.SurfaceKind) : "") });
+        const CollisionShape shape = ScaledCollisionShape(collider.Shape, place.Scale);
+        if (LongestSide(shape) < kSmallestWall)
+            return;
+        unmoving.push_back({ .Corners = CornersOf(shape, place),
+                             .Surface = std::string(tags != nullptr ? tags->GetName(collider.SurfaceKind) : "") });
     });
     return unmoving;
 }
