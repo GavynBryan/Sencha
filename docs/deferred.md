@@ -3543,9 +3543,11 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a test's script runs at the end of a frame, and on a busy machine the
   frame that spawns a body has ticked it once by then. Two tests that expect one
   that has not moved then fail: `AnUntouchedBodySavesAnEmptyPatch` and
-  `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`.
+  `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`. So does
+  `AQuicksaveMidJumpContinuesTheArcInAFreshRunWhoseTickDiffers`, which reads the
+  restored speed after the ticks of that frame.
 - **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.
-- **Impact:** one run in a loaded suite failed; 24 runs by themselves passed.
+- **Impact:** a run in a loaded suite fails now and then; runs by themselves pass.
 - **Fix:** let a script hold the simulation from the moment a body appears, so
   what it reads and saves is from before the first tick.
 - **Trigger:** the next change to these tests or to how `RunFps` drives a game.
