@@ -1,9 +1,9 @@
 #pragma once
 
-#include "render/EditorWideLinePipeline.h"
+#include "render/EditorLineSegment.h"
 #include "selection/SelectableRef.h"
 
-#include <graphics/vulkan/ColoredVertexPipelines.h>
+#include <render/ColoredVertex.h>
 
 #include <span>
 #include <vector>

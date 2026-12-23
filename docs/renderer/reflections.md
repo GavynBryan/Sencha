@@ -27,7 +27,7 @@ same calls give the same answers, whatever order the volumes are listed in.
   (`VolumesWithoutSlot`), and are to look as they would with no volume.
 - **One picture at a time**, a few faces a frame, into a working cube that goes into the slot when its
   sixth face is drawn. A slot holds a whole picture or none. All six faces are taken from the place the
-  volume had at the first, and the choice of volume stays open until then.
+  volume had at the first. Until that one is drawn, another volume may still go before it.
 - **Whose turn.** Volumes with no picture yet go first, the nearest before the others. Then those out of
   date, the one with the oldest picture first, so one that never settles cannot keep the rest waiting.
 - **Drawn or not.** The faces come again next frame unless `ConfirmFacesDrawn` is called, so a frame with
@@ -41,7 +41,7 @@ same calls give the same answers, whatever order the volumes are listed in.
 A picture is out of date once `HashReflectedContent` gives another number than when its first face was
 drawn. One that changes while it is being taken is finished and taken again, even if the change is undone
 meanwhile, since some of its faces show it. The number covers the box and the capture point, the still lights whose range reaches the box, whether each has
-its shadow, the lighting settings a view carries (`RenderLightSet`), and the zones resident within 200 m
+had its shadow yet, the lighting settings a view carries (`RenderLightSet`), and the zones resident within 200 m
 (`kReflectionReach`). Which shadow slot a light holds does not count, nor the order anything is listed in.
 
 It does not cover meshes, materials or textures. `InvalidateAll` puts every picture out of date.

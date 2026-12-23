@@ -124,6 +124,10 @@ removes.
 - **Removes:** the scene scope `LinkedViewRecorder` builds for itself, now shared, and the second way
   `LightBindings` clears and parks an image (`CreateDummies` and `ParkDepthImage`).
 
+- **From the review of R2.** Gather the still lights without the view's frustum. A light counts as having had its
+  shadow from then on. Fold in the probe volumes and carried lights if a capture draws them. Reset the schedule, not
+  `InvalidateAll`, when the cubes are made again. Measure the hash of every listed volume.
+
 ### R4. The picture, blurred by roughness
 
 - The compute pass from the working cube to a slot's mips, with goldens of the mips.
@@ -131,7 +135,8 @@ removes.
 ### R5. Surfaces that reflect
 
 - `reflection_sampling.glsli` in the mesh shader and the fluid; goldens of rough and smooth metal, a floor
-  and water; old goldens exact. Measured on the Intel GPU.
+  and water; old goldens exact. Measured on the Intel GPU. The volume joins Kyusu's create list, now that it does
+  something.
 
 ### R6. In Kyusu's viewports
 

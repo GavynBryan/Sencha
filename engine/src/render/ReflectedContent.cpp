@@ -13,7 +13,7 @@ namespace
 
     std::uint64_t hash = kFnv1aOffsetBasis;
     HashFnv1aValue(hash, light);
-    HashFnv1aValue(hash, reflected.HasItsShadow);
+    HashFnv1aValue(hash, reflected.HasHadItsShadow);
     HashFnv1aValue(hash, HashSpotShadowState(reflected.Light.SpotShadow, reflected.Light.ShadowTileSize));
     HashFnv1aValue(hash, HashPointShadowState(reflected.Light.PointShadow));
     return hash;

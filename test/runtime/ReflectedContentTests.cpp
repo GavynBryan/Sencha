@@ -101,6 +101,15 @@ TEST(ReflectedContent, StaysAsItIsWhenThePictureWould)
     }
 }
 
+TEST(ReflectedContent, ChangesWithTheShadowSoftnessOfEveryLight)
+{
+    const Room room;
+    RenderLightSet softer;
+    softer.ShadowSoftness += 1.0f;
+    EXPECT_NE(HashReflectedContent(room.Box, room.CapturePoint, { {}, {}, softer }),
+              HashReflectedContent(room.Box, room.CapturePoint, { {}, {}, room.Settings }));
+}
+
 TEST(ReflectedContent, DoesNotDependOnTheOrderZonesAreListedIn)
 {
     Room room;

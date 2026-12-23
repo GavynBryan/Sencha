@@ -16,7 +16,7 @@ namespace
 // A denser lattice than this stops drawing points (the bounds box remains);
 // past a few thousand markers the cloud reads as noise anyway.
 constexpr std::uint32_t kMaxDrawnProbes = 4096;
-constexpr float kCapturePointMetres = 0.25f;
+constexpr float kCaptureCrossHalfSize = 0.25f;
 
 void AppendCross(std::vector<ColoredVertex>& marks, const Vec3d& position, float halfSize, const Vec4& color)
 {
@@ -50,7 +50,7 @@ void AppendMarksOf(std::vector<ColoredVertex>& marks, const Aabb3d& bounds, cons
 
 void AppendMarksOf(std::vector<ColoredVertex>& marks, const Aabb3d& bounds, const ReflectionVolumeComponent& volume)
 {
-    AppendCross(marks, bounds.Center() + volume.CaptureOffset, kCapturePointMetres, EditorTheme::ReflectionVolume);
+    AppendCross(marks, bounds.Center() + volume.CaptureOffset, kCaptureCrossHalfSize, EditorTheme::ReflectionVolume);
 }
 
 template <typename Volume>
