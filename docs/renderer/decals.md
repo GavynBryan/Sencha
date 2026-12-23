@@ -28,7 +28,7 @@ its alpha.
 - **What it must not be.** A brush face painted with one has nothing behind it, so what is past the brush
   shows through. The cook warns, naming the brush (`brush.material.decal`).
 
-A decal lights its pixels again, so a wall under four of them costs what five walls do: the figures are in
+A decal lights its pixels again, so a wall under four of them costs about what six walls do: the figures are in
 [constraints.md](constraints.md#decals). How the pass draws them is in
 [features-and-passes.md](features-and-passes.md#meshforwardpass).
 
@@ -125,14 +125,17 @@ names the mesh, and the log says when no refused mesh is left and how many there
 
 ## Golden figures
 
-`test/render_golden/GoldenImageTests.cpp` draws these; `render_host.decals` lays the pictures
-(`test/fixtures/render_host/DecalFigure.cpp`), each cut by `ClipToDecalBox` from the wall it lies on.
+`test/render_golden/GoldenImageTests.cpp` draws these. The first five and `decal_overdraw` are decals placed in the level
+`golden_decals`, under its baked light. The three on links are laid by the test's host
+(`test/fixtures/render_host/DecalFigure.cpp`), for it lays their links and walls too.
 
-- `decal_room`: a sign on a lightmapped wall with grime running down over its end, grime wrapped round the corner of a
-  pier, and two dents that are mostly normal map. Grime under the sign means the order is lost; a
-  break at the corner, a clip that does not carry its picture across; dents lit from the wrong side, wrong tangents.
-- `decal_glow`: a glowing patch of slime, clear at its edges, over a sign. A bright rectangle round it means the
-  decal's alpha does not cover its glow.
+- `decal_room`: a sign on a wall with grime running down over its end, grime wrapped round the corner of a
+  pier, two dents that are mostly normal map, and a crate with a sign on its side. Grime under the sign means the order is lost; a
+  break at the corner, a clip that does not carry its picture across; dents lit from the wrong side, wrong tangents. A
+  piece lighter or darker than the wall round it does not read the wall's part of the lightmap.
+- `decal_glow`: a glowing patch of slime, clear at its edges, over a sign, on a wall of two brushes that each have
+  a part of the lightmap of their own. A bright rectangle round the slime means the decal's alpha does not cover its glow; a
+  step in the sign's light half way along, that one half reads the other's part.
 - `decal_grazing_near`, `decal_grazing_50m`: signs along a wall seen at 12 and 11 degrees, the second 50 m
   away. Stripes or holes in a sign mean the depth bias is too small.
 - `decal_under_trim`: a strip a centimetre proud of the wall crosses a sign two metres away, and stands over

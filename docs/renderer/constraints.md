@@ -126,22 +126,27 @@ lights its pixels again, so the cost follows the pixels covered and not the numb
 
 | Decals over a wall that fills the view | Opaque pass, GPU | Against the bare wall | Spread of the five runs | Recording it, CPU |
 |---|---|---|---|---|
-| none | 0.104 ms | | 0.001 ms | 0.012 ms |
-| one layer | 0.310 ms | +0.21 ms | under 0.001 ms | 0.016 ms |
-| two layers | 0.515 ms | +0.41 ms | under 0.001 ms | 0.019 ms |
-| four layers | 0.924 ms | +0.82 ms | 0.010 ms | 0.021 ms |
+| none, baked light | 0.081 ms | | under 0.001 ms | 0.012 ms |
+| one placed layer, baked light | 0.175 ms | +0.09 ms | 0.002 ms | 0.015 ms |
+| two placed layers, baked light | 0.268 ms | +0.19 ms | 0.001 ms | 0.016 ms |
+| four placed layers, baked light | 0.457 ms | +0.38 ms | 0.002 ms | 0.019 ms |
+| none, baked light, in a room of six lights | 0.104 ms | | 0.001 ms | 0.012 ms |
+| one layer without a lightmap, lit by the six | 0.310 ms | +0.21 ms | under 0.001 ms | 0.016 ms |
+| two layers without a lightmap, lit by the six | 0.515 ms | +0.41 ms | under 0.001 ms | 0.019 ms |
+| four layers without a lightmap, lit by the six | 0.924 ms | +0.82 ms | 0.010 ms | 0.021 ms |
 
-A layer that fills the view costs 0.21 ms, about twice the bare wall. The figure's decals are laid
-while the game runs, so they have no lightmap and each pixel is lit by the room's six lights, and
-they have a normal map; the wall is plain and takes its light from its lightmap. On the reference
-tier, by the threefold factor used under "Measured state", a layer is about 0.6 ms of MainColor's 6.0.
+A placed layer that fills the view, over a wall with baked light, costs 0.09 ms, a little more than the bare wall. The lower four rows
+are for a decal on something that has no lightmap, where each pixel is lit by the lights themselves. Its room had six
+lights in view and the upper one three, so the two sets do not say what a lightmap alone saves. The decals have a normal
+map and the walls are plain. On the reference tier, by the threefold factor used under "Measured state", a layer is about
+0.3 ms of MainColor's 6.0 with a lightmap and 0.6 ms without.
 
-Measured 2026-12-23 on an RTX 4060 laptop GPU, windowed at 1920x1052, Debug build with
-validation off, so the CPU column is an upper bound. The wall is `golden_decals`' long one,
-seen from 1.5 m with `render_host.decals` at `none`, `one_layer`, `two_layers`
-and `four_layers`. Each figure is the median of five interleaved runs' medians, over the last 400
-of 900 uncapped frames. The CPU figures varied by up to 0.003 ms from run to run. No run dropped a
-decal or an instance.
+Measured 2026-12-23 on an RTX 4060 laptop GPU, windowed at 1920x1052 (`SENCHA_WINDOW_SIZE=1920x1080`), Debug build with
+validation off, so the CPU column is an upper bound. Each figure is the median of five interleaved runs' medians, over
+the last 400 of 900 uncapped frames, after a run that warmed the pipeline cache. The CPU figures varied by up to 0.003 ms from
+run to run. No run dropped a decal or an instance. The upper rows are the render host in `levels/bench_decal_layers` with
+`render_host.camera.pose` at `1.5,3,Z,90,0`, where Z is 0 for the bare wall, then -14, -28 and -42 for one, two and four layers. The lower
+rows came from decals the test host laid while it ran, before a level could hold any, and that figure is gone.
 
 **What the kept triangles cost.** 50 to 85 bytes a triangle, more where vertices are shared less: 28 for each vertex, 17
 for each triangle and about 24 for its share of the tree.

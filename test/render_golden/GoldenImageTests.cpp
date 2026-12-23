@@ -1066,31 +1066,31 @@ TEST(GoldenImage, ALinkReachingBehindTheEyeStaysBehindTheStoneInFrontOfIt)
 TEST(GoldenImage, DecalsLieOnAWallRoundACornerAndOverOneAnother)
 {
     CheckScene({ .Name = "decal_room", .Map = "levels/golden_decals",
-                 .ExtraArgs = "+set render_host.decals room +set render_host.camera.pose -2,1.8,4.4,-13,0" });
+                 .ExtraArgs = "+set render_host.camera.pose -2,1.8,4.4,-13,0" });
 }
 
 TEST(GoldenImage, ADecalThatGlowsDoesNotGlowWhereItIsClear)
 {
     CheckScene({ .Name = "decal_glow", .Map = "levels/golden_decals",
-                 .ExtraArgs = "+set render_host.decals glow +set render_host.camera.pose -2,1.8,4.4,-13,0" });
+                 .ExtraArgs = "+set render_host.camera.pose -0.6,1.8,2.7,90,0" });
 }
 
 TEST(GoldenImage, ADecalSeenAtAGrazingAngleDoesNotFlicker)
 {
     CheckScene({ .Name = "decal_grazing_near", .Map = "levels/golden_decals",
-                 .ExtraArgs = "+set render_host.decals long_wall +set render_host.camera.pose 40.5,1.7,4,12,0" });
+                 .ExtraArgs = "+set render_host.camera.pose 40.5,1.7,4,12,0" });
 }
 
 TEST(GoldenImage, ADecalFiftyMetresAwayAtAGrazingAngleDoesNotFlicker)
 {
     CheckScene({ .Name = "decal_grazing_50m", .Map = "levels/golden_decals",
-                 .ExtraArgs = "+set render_host.decals long_wall +set render_host.camera.pose 50,3,4,11,0" });
+                 .ExtraArgs = "+set render_host.camera.pose 50,3,4,11,0" });
 }
 
 TEST(GoldenImage, TrimACentimetreOffTheWallStandsOverADecal)
 {
     CheckScene({ .Name = "decal_under_trim", .Map = "levels/golden_decals",
-                 .ExtraArgs = "+set render_host.decals long_wall +set render_host.camera.pose 41.2,1.5,2.6,45,-6" });
+                 .ExtraArgs = "+set render_host.camera.pose 41.2,1.5,2.6,45,-6" });
 }
 
 TEST(GoldenImage, ADecalAcrossAnOpeningIsCutWithItsWall)
@@ -1142,7 +1142,7 @@ TEST(DecalScratch, DecalsLostToAFullScratchCostNoLink)
 TEST(GoldenImage, OverdrawCountsDecals)
 {
     CheckScene({ .Name = "decal_overdraw", .Map = "levels/golden_decals",
-                 .ExtraArgs = "+set render_host.decals room +set render_host.camera.pose -2,1.8,4.4,-13,0 "
+                 .ExtraArgs = "+set render_host.camera.pose -2,1.8,4.4,-13,0 "
                               "+set render.debug.view overdraw" });
 }
 

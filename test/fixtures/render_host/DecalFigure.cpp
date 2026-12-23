@@ -21,14 +21,11 @@ namespace
 {
 constexpr std::string_view kSign = "asset://materials/decals/sign.smat";
 constexpr std::string_view kGrime = "asset://materials/decals/grime.smat";
-constexpr std::string_view kDent = "asset://materials/decals/dent.smat";
-constexpr std::string_view kGlow = "asset://materials/decals/glow.smat";
 
 struct DecalPlacement
 {
     std::string_view Material;
     DecalBox Box;
-    std::int32_t Order = 0;
 };
 
 struct DecalFigureLayout
@@ -49,67 +46,6 @@ DecalBox UprightDecal(Vec3d center, float yawDegrees, Vec3d size)
 Transform3f WallBetween(Vec3d low, Vec3d high)
 {
     return Transform3f{ (low + high) * 0.5f, Quatf::Identity(), high - low };
-}
-
-Transform3f RoomWall()
-{
-    return WallBetween(Vec3d{ -5.0f, 0.0f, -0.3f }, Vec3d{ 5.0f, 3.6f, 0.0f });
-}
-
-// golden_decals' corner room, glowing slime clear at its edges over a sign: a decal's alpha covers its glow.
-DecalFigureLayout GlowFigure()
-{
-    DecalFigureLayout layout;
-    layout.Walls = { RoomWall() };
-    layout.Decals = {
-        { kSign, UprightDecal(Vec3d{ -2.2f, 1.9f, 0.0f }, 0.0f, Vec3d{ 2.4f, 1.2f, 0.2f }) },
-        { kGlow, UprightDecal(Vec3d{ -1.3f, 1.7f, 0.0f }, 0.0f, Vec3d{ 2.0f, 2.4f, 0.2f }), 1 },
-    };
-    return layout;
-}
-
-// golden_decals' corner room: grime over a sign and round a corner, and dents, show order, clipping and normals.
-DecalFigureLayout RoomFigure()
-{
-    DecalFigureLayout layout;
-    layout.Walls = { RoomWall(),
-                     WallBetween(Vec3d{ 1.0f, 0.0f, 0.0f }, Vec3d{ 2.6f, 3.6f, 1.0f }) };
-    layout.Decals = {
-        { kSign, UprightDecal(Vec3d{ -1.5f, 1.9f, 0.0f }, 0.0f, Vec3d{ 2.4f, 1.2f, 0.2f }) },
-        { kGrime, UprightDecal(Vec3d{ -0.75f, 1.45f, 0.0f }, 0.0f, Vec3d{ 1.1f, 1.7f, 0.2f }), 1 },
-        { kGrime, UprightDecal(Vec3d{ 1.2f, 2.3f, 1.2f }, -45.0f, Vec3d{ 1.8f, 2.4f, 2.8f }) },
-        { kDent, UprightDecal(Vec3d{ -3.4f, 2.2f, 0.0f }, 0.0f, Vec3d{ 1.1f, 1.1f, 0.2f }) },
-        { kDent, UprightDecal(Vec3d{ 1.9f, 1.5f, 1.0f }, 0.0f, Vec3d{ 0.9f, 0.9f, 0.2f }), 1 },
-    };
-    return layout;
-}
-
-Transform3f LongWall()
-{
-    return WallBetween(Vec3d{ 39.7f, 0.0f, -62.0f }, Vec3d{ 40.0f, 6.0f, 6.0f });
-}
-
-// golden_decals' long wall, signs out to 50 m: the depth bias holds at grazing angles.
-DecalFigureLayout LongWallFigure()
-{
-    DecalFigureLayout layout;
-    layout.Walls = { LongWall() };
-    for (const float z : { 1.0f, -3.0f, -9.0f, -20.0f })
-        layout.Decals.push_back({ kSign, UprightDecal(Vec3d{ 40.0f, 1.6f, z }, 90.0f, Vec3d{ 3.0f, 1.5f, 0.2f }) });
-    layout.Decals.push_back(
-        { kSign, UprightDecal(Vec3d{ 40.0f, 3.0f, -46.0f }, 90.0f, Vec3d{ 12.0f, 5.5f, 0.2f }) });
-    return layout;
-}
-
-// `count` pictures stacked, each filling a view 1.5 m from the wall: what overlapping decals cost.
-DecalFigureLayout StackedDecalsFigure(int count)
-{
-    DecalFigureLayout layout;
-    layout.Walls = { LongWall() };
-    for (int order = 0; order < count; ++order)
-        layout.Decals.push_back(
-            { kDent, UprightDecal(Vec3d{ 40.0f, 3.0f, -20.0f }, 90.0f, Vec3d{ 8.0f, 6.0f, 0.2f }), order });
-    return layout;
 }
 
 // golden_linked_views: over the side and top of the flush link's opening, which cuts them with its wall.
@@ -151,24 +87,12 @@ DecalFigureLayout FarOutFigure()
 
 std::optional<DecalFigureLayout> LayoutOfFigure(std::string_view name)
 {
-    if (name == "room")
-        return RoomFigure();
-    if (name == "glow")
-        return GlowFigure();
-    if (name == "long_wall")
-        return LongWallFigure();
     if (name == "across_opening")
         return AcrossOpeningFigure();
     if (name == "far_room")
         return FarRoomFigure();
     if (name == "far_out")
         return FarOutFigure();
-    if (name == "one_layer")
-        return StackedDecalsFigure(1);
-    if (name == "two_layers")
-        return StackedDecalsFigure(2);
-    if (name == "four_layers")
-        return StackedDecalsFigure(4);
     return std::nullopt;
 }
 
@@ -196,8 +120,7 @@ EntityId PlaceDecal(World& world, StoragePartitionId partition, RuntimeAssets& a
     const EntityId entity = world.CreateEntity(partition);
     world.AddComponent<LocalTransform>(entity, LocalTransform{ pose });
     world.AddComponent<WorldTransform>(entity, WorldTransform{ pose });
-    world.AddComponent<StaticMeshComponent>(
-        entity, StaticMeshComponent{ .Mesh = meshHandle, .Materials = materials, .DecalOrder = decal.Order });
+    world.AddComponent<StaticMeshComponent>(entity, StaticMeshComponent{ .Mesh = meshHandle, .Materials = materials });
 
     assets.StaticMeshes->Release(meshHandle);
     assets.MaterialSets.Release(materials);
