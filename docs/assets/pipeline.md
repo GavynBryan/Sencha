@@ -398,15 +398,37 @@ source and target, so a cook finds, keeps and withdraws only what it published
 itself. An importer publishes in one place and leaves the target empty. A source
 moved or trashed in Kyusu takes every target's entry with it
 (`ForgetImportedSource`). One moved outside Kyusu keeps its id, so its next cook
-drops the entries of where it was; the files they named stay.
+drops the entry of where it was cooked by itself.
 
 What a bake made is kept apart from that, in
 `.cooked/.cook-state/<source hash>/<step>/<fingerprint>/` with a `step.json` that
 describes it. The fingerprint covers all the step read, so any target that needs
-the same bake copies it instead of baking again.
+the same bake copies it instead of baking again. The four used last of each step
+are kept (`kMaxKeptBakes`); a level that needs an older one bakes it again.
 
 A saved prefab recooks the scenes composed from it that are cooked by themselves.
 A scene cooked only as a world's zone waits for the world's next cook.
+
+#### What is deleted, and when
+
+Only a file an index entry named is deleted, never one found lying in `.cooked`,
+which a person may have put there. A file another entry still names stays. The
+index is saved without an entry before the entry's files go.
+
+| When | What goes |
+| --- | --- |
+| A document is cooked by itself | What its last cook published and this one does not: the mesh of a cell that is now empty, a lightmap the profile withdraws. In the cook's own transaction, and unregistered from the running editor. |
+| A source is moved or trashed in Kyusu | What it published by itself. |
+| A bake is kept | All but the four used last of that step. |
+| A project is opened, in Kyusu or by the command-line cook | What sources that are gone published; what is kept for scenes that are gone; every unfinished cook in `.staging`. |
+
+Opening a project clears only when no other Kyusu or command-line cook has it
+open, which `.cooked/.lock` tells (`OpenCookedFolders`). A game started by hand
+does not hold it. An index of another version names nothing, so nothing published
+is cleared by it. A branch without a level counts as the level being gone: going
+back to it cooks the level again.
+
+A packaged game leaves out `.cook-state`, `.staging`, `.trash` and per-user state.
 
 #### The cooked scene
 

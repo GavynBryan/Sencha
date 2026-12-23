@@ -1394,6 +1394,12 @@ TEST(SavedGames, AFileWithAThumbnailRestores)
 
 namespace
 {
+    // A script then sees a body before it has moved, whatever the machine's load.
+    void StepOncePerFrame(EngineConfig& config)
+    {
+        config.Runtime.MaxFixedTicksPerFrame = 1;
+    }
+
     struct ArrivedBody
     {
         Vec3d Stood;
@@ -1417,7 +1423,7 @@ namespace
                 arrived.Moving = world.TryGet<KinematicState>(body)->Velocity;
                 stage = 2;
             }
-        });
+        }, 60.0, StepOncePerFrame);
         EXPECT_EQ(stage, 2);
         return arrived;
     }
@@ -1485,7 +1491,7 @@ namespace
         RunFps(std::string(level), 60, root, [&](Engine&, World& world, int) {
             if (!spawned.has_value() && HasBody(world))
                 spawned = world.TryGet<LocalTransform>(LocalControlSubjectOf(world))->Value.Position;
-        });
+        }, 60.0, StepOncePerFrame);
         EXPECT_TRUE(spawned.has_value());
         return spawned.value_or(Vec3d::Zero());
     }

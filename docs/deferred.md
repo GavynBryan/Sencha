@@ -465,19 +465,6 @@ do the work and delete the entry.
   trashed files went. Then the trash empties what no journal step can reach
   any more (on exit, or a Shelf verb), or hands files to the OS trash.
 
-## Cooked artifacts a move or trash leaves behind
-
-- **What:** moving or trashing an imported source drops its cooked index entry
-  and registry records (`ForgetImportedSource`), but its artifact bytes stay
-  under `.cooked/`: content-hash dedup may share them with another source, so
-  they are never deleted by hand.
-- **Where:** `engine/src/assets/cook/ImportOnDemand.cpp`
-  (`ForgetImportedSource`); `PruneOrphanedGeneratedArtifacts`
-  (`assets/cook/CookPrune.h`) is the prune that knows which bytes no entry
-  names, run only by tests today.
-- **Trigger:** a project's `.cooked/` growing visibly from moves, or the batch
-  cook gaining a prune pass; then the prune runs over every root's index.
-
 ## Moving a file an open material or data document names
 
 - **What:** a material or data document writes the references it read back as
@@ -3368,16 +3355,3 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** up to 9 seconds on the template's levels in a Debug build.
 - **Trigger:** a level whose acoustics take long enough to be waited on in a
   Release build.
-
-## Clearing out bakes kept for reuse
-
-- **What:** what a bake made is kept for each input it was made from and never
-  removed, so a level lit a hundred ways keeps a hundred lightmaps. A cook that
-  runs out of disk fails and says which file it could not write.
-- **Where:** `KeepCookStep` (`CookStepCache.cpp`), in `.cooked/.cook-state/`.
-  `package_bundle.sh` copies that folder into a bundle, where nothing reads it.
-- **Fix:** keep the newest few for each source and step, and leave
-  `.cook-state` out of a bundle.
-- **Trigger:** a project whose `.cooked/.cook-state` outgrows the content it
-  was made from, or the packager that replaces the script.
-- **Consumer:** the deployment plan's packager (`docs/plans/deployment-packaging.md`).
