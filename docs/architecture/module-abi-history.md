@@ -3956,6 +3956,6 @@ it did.
 active ones. `AcousticWay` gains `Mapping`, `AcousticRoute` `PassesLink`, and `AcousticTurn` `ContinuesFrom` and
 `LinkExitNormal`. `AcousticQuery::Ask` can return Around arrivals beside a Direct one, and `MixArrivals` measures from the
 nearest arrival, which can be nearer than the straight line. When the listener, or what plays a sound, moves over 3 m in
-one frame, the sound is heard as it is there at once. `math/geometry/3d/ApertureFrame.h` has `CarriedAperture` and
-`NearestPointOnApertureEdge`, and `zone/WorldTopologyCook.h` `AuthoredApertureFrame`. No save, wire, scene or cooked format changes. A level without
+one frame, the sound is heard as it is there at once. `math/geometry/3d/ApertureFrame.h` has
+`CarriedAperture`, and `zone/WorldTopologyCook.h` `AuthoredApertureFrame`. No save, wire, scene or cooked format changes. A level without
 links sounds as it did.

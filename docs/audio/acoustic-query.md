@@ -103,11 +103,25 @@ active to `AcousticZones::JoinLinks` before each frame. Nothing is authored for 
   `MixArrivals` measures against the nearest arrival.
 - Sound passes a link both ways, also one that carries travellers one way only. Else what an ear hears of a mouth would
   not be what a mouth is heard by an ear.
-- A link is as open as the air in front of both its apertures, and at its front only. Behind one that stands free, on a
-  screen or a pillar, sound comes round its edge: about 8 dB quieter, and duller. The way round is not looked for past
-  the edge, so behind a screen much wider than the aperture it is heard a little too well.
+- A link is as open as the air in front of both its apertures, and at its front only
+  ([Behind a world link](#behind-a-world-link)).
 - A listener or a sound that moves over 3 m in a frame, as through most links, is heard as it is there at once
-  (`SoundPlayer`), not a tenth of a second later. Every sound in reach is then asked about in that one frame.
+  (`SoundPlayer`), not a tenth of a second later. When it is the listener, every sound in reach is asked about in that
+  one frame.
+
+### Behind a world link
+
+An aperture can stand free, on a screen or a pillar, and then someone can be behind it. No sound comes through its back:
+it comes round the edge, at least 8 dB quieter and much duller. Between a listener and a sound that are both behind
+their own ends it turns back twice, and is all but gone.
+
+`CrossWay` (`engine/src/spatial/acoustic/WayCrossing.h`) works that out as if whoever is behind were swung round one side
+of the rectangle, as a door swings on its hinge, until they stand beside it in its plane. They are as far from that side as
+before, and sound turns by as much as they swung. From there it goes as it does for anyone in front. Each of the four
+sides is tried and the loudest counts, so walking round a link never makes a sound jump.
+
+It looks no farther than the aperture's own edge. Behind a screen much wider than the aperture a sound is heard a little
+too well.
 - A `SoundBlocker` right against an aperture muffles nothing of what comes through the link. One in a doorway on the way
   to it does (`docs/deferred.md`, "A door in front of a world link").
 

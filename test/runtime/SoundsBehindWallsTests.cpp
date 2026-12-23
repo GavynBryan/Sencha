@@ -163,6 +163,7 @@ TEST_F(SoundsBehindWalls, ThroughAWorldLinkAFarSoundIsAsNearAsItLooks)
     EXPECT_FALSE(Scene.Sounds.WouldBeOutOfReach(Scene.Entities, Hums, { .Point = sound })) << "with nothing playing";
     zones.JoinLinks({});
     Scene.Frame(atOneEnd);
+    EXPECT_TRUE(Scene.Sounds.WouldBeOutOfReach(Scene.Entities, Hums, { .Point = sound })) << "the link has gone";
     const VoiceId voice = Hum(sound);
     EXPECT_FALSE(Scene.Sounds.IsInReach(voice)) << "nobody linked them yet";
     zones.JoinLinks({ &link, 1 });

@@ -3609,7 +3609,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Fix:** read the cooked world once, put every zone it names with the docks
   `WorldPartitionIndex` gives, and name the open zone by its own id.
 - **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
-  world names its scenes. Give it the world scene's links then too (`LinksWithin` finds a level's own).
+  world names its scenes. Give it the links between zones then too (`LinksWithinFocus` finds those within one).
 - **Consumer:** designers of worlds split into zones.
 
 ## A door in front of a world link

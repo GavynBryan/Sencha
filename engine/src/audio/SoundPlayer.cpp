@@ -234,8 +234,8 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
             FollowDefinition(*definition, playing);
         FollowTarget(world, playing);
     }
-    // A link can bring near what is far off, and only a walk tells.
-    if (ZonesOf(world).HasLinks()
+    // A link can bring near what is far off, and only a walk tells. So does its going.
+    if (ZonesOf(world).HasLinks() || Acoustics.Walked().PassesLinks()
         || std::ranges::any_of(Playing, [this](const PlayingSound& playing) { return CanBeMuffled(playing); }))
         StandAtListener(world);
     AskAboutAll(AcousticMaterialsOf(world));

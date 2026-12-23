@@ -37,23 +37,6 @@ namespace
     }
 }
 
-TEST(ApertureFrame, TheNearestPointOnTheEdgeIsOnTheNearestSide)
-{
-    const ApertureFrame frame = Frame(Vec3d{ 1, 2, 3 }); // two wide and four high
-    const auto edge = [&](float right, float up, float ahead)
-    { return ApertureCoordinates(frame, NearestPointOnApertureEdge(frame, AperturePoint(frame, { right, up }) + frame.Normal * ahead)); };
-    struct Case { Vec2d From; Vec2d Edge; };
-    for (const Case& at : { Case{ { 0.6f, 0.5f }, { 1.0f, 0.5f } }, Case{ { -0.6f, 0.5f }, { -1.0f, 0.5f } },
-                            Case{ { 0.2f, -1.8f }, { 0.2f, -2.0f } }, Case{ { 3.0f, 0.5f }, { 1.0f, 0.5f } },
-                            Case{ { 3.0f, 5.0f }, { 1.0f, 2.0f } } })
-        for (const float ahead : { -2.0f, 0.0f, 2.0f })
-        {
-            const Vec2d found = edge(at.From.X, at.From.Y, ahead);
-            EXPECT_NEAR(found.X, at.Edge.X, kClose) << at.From.X;
-            EXPECT_NEAR(found.Y, at.Edge.Y, kClose) << at.From.Y;
-        }
-}
-
 TEST(ApertureFrame, ForwardIsTheFrontNormalAndRightAndUpAreTheRectangleAxes)
 {
     const ApertureFrame frame = Frame(Vec3d{ 1, 2, 3 }, Yaw(90.0f));

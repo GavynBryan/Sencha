@@ -215,13 +215,14 @@ TEST_F(AcousticLinkTest, FromBehindOneItIsHeardOnlyRoundItsEdge)
 
     const std::optional<AcousticRoute> behind = ByLink(Between(BehindHere, InFrontThere));
     ASSERT_TRUE(behind);
-    EXPECT_GT(behind->Loss.Decibels, 5.0f);
-    EXPECT_GT(behind->Loss.HighDecibels, 12.0f);
+    EXPECT_GT(behind->Loss.Decibels, 8.0f);
+    EXPECT_GT(behind->Loss.HighDecibels, 18.0f);
     EXPECT_NEAR(std::abs(behind->FirstPoint.Z - Link.FrameA.Origin.Z), Link.FrameA.HalfExtents.X, 0.01f);
 
     const std::optional<AcousticRoute> back = ByLink(Between(InFrontThere, BehindHere));
     ASSERT_TRUE(back);
-    EXPECT_NEAR(back->Loss.Decibels, behind->Loss.Decibels, 0.5f) << "alike from either end";
+    EXPECT_NEAR(back->Loss.Decibels, behind->Loss.Decibels, 0.1f) << "alike from either end";
+    EXPECT_NEAR(back->Metres, behind->Metres, 0.01f);
 
     const std::optional<AcousticRoute> bothBehind = ByLink(Between(BehindHere, BehindThere));
     ASSERT_TRUE(bothBehind);
@@ -232,18 +233,25 @@ TEST_F(AcousticLinkTest, WalkingRoundBehindOneNeverJumps)
 {
     HangOnScreens();
     const Vec3d middle = Link.FrameA.Origin;
-    constexpr float kRound = 1.6f;
-    const auto at = [&](float angle)
-    { return Vec3d(middle.X - kRound * std::cos(angle), kEar, middle.Z + kRound * std::sin(angle)); };
-    float before = Loudness(at(0.0f), InFrontThere);
-    const float inFront = before;
-    for (float angle = 0.05f; angle < std::numbers::pi_v<float>; angle += 0.05f)
-    {
-        const float now = Loudness(at(angle), InFrontThere);
-        EXPECT_NEAR(now, before, 1.0f) << angle << " round";
-        before = now;
-    }
-    EXPECT_LT(before, inFront - 5.0f);
+    std::vector<Vec3d> round;
+    for (float angle = 0.0f; angle < std::numbers::pi_v<float> * 2.0f; angle += 0.02f)
+        round.push_back({ middle.X - 1.6f * std::cos(angle), kEar, middle.Z + 1.6f * std::sin(angle) });
+    std::vector<Vec3d> across;
+    for (float along = -2.0f; along < 2.0f; along += 0.03f)
+        across.push_back({ middle.X + 0.6f, kEar, middle.Z + along });
+    for (const std::vector<Vec3d>& walk : { round, across })
+        for (const Vec3d& sound : { InFrontThere, BehindThere, BehindThere + Vec3d(-0.8f, 0.0f, 1.0f),
+                                    BehindThere + Vec3d(0.4f, 0.0f, -1.5f) })
+        {
+            float before = Loudness(walk.front(), sound);
+            for (const Vec3d& here : walk)
+            {
+                const float now = Loudness(here, sound);
+                EXPECT_NEAR(now, before, 0.7f) << "at " << here.X << ", " << here.Z << ", sound at "
+                                               << sound.X - kAway.X << ", " << sound.Z;
+                before = now;
+            }
+        }
 }
 
 TEST_F(AcousticLinkTest, AHairPastOneIsStillStandingInIt)
