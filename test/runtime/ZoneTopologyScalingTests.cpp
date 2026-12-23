@@ -22,6 +22,8 @@
 
 #include "ZoneTopologyStressFixture.h"
 
+#include "../support/SameWorld.h"
+
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -213,7 +215,7 @@ TEST(ZoneTopologyScaling, ManifestSurvivesWriteAndReadAtEveryScale)
 
             ASSERT_TRUE(read.has_value())
                 << Describe(spec) << " failed to read back: " << error;
-            EXPECT_EQ(*read, manifest) << Describe(spec) << " changed across a round trip";
+            EXPECT_TRUE(SameWorld(*read, manifest)) << Describe(spec) << " changed across a round trip";
         }
     }
 }

@@ -171,11 +171,12 @@ the async path the preloader stages textures first (wave 1) so material commits
 hit warm caches (wave 2). This dependency drives the two-wave design in the
 preloader.
 
-A zone's collision, probes and navigation are kinds with a name and an extension
-and no loader: `RegisterScanOnlyAssetKind` registers them so the content scan finds
-them. Each belongs to one zone and is never shared, so there is nothing to cache.
-`StageSidecars` reads them beside the scene that names them (`docs/assets/pipeline.md`,
-"The cooked scene").
+A cooked world, and a zone's collision, probes and navigation, are kinds with a name and
+an extension and no loader: `RegisterScanOnlyAssetKind` registers them so the content
+scan finds them. Each has one reader at a time and is never shared, so there is nothing
+to cache. `StageSidecars` reads the last three beside the scene that names them, and
+`LoadedLevel` reads the world (`docs/assets/pipeline.md`, "The cooked scene" and "The
+cooked world").
 
 A loader whose commit resolves references to other assets takes the front door
 as a parameter (`CommitTyped(staged, assets)`); one with nothing to resolve does

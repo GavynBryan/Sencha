@@ -57,11 +57,11 @@ TEST_F(AssetComposition, EveryBuiltinKindReachesTheFrontDoor)
         EXPECT_FALSE(kind->RuntimeExtensions.empty());
 
         // Staging touches no cache, so it is wired for every kind -- including
-        // the ones this process has no cache to commit into. A zone's sidecars
-        // are read by the zone that names them (StageSidecars) and never commit.
-        const bool sidecar = type == AssetType::Collision || type == AssetType::ProbeVolume || type == AssetType::Navigation
-            || type == AssetType::Acoustics;
-        EXPECT_EQ(kind->Stager == nullptr, sidecar) << kind->Name;
+        // the ones this process has no cache to commit into. A world, and a zone's
+        // sidecars, are read by the level that loads them and never commit.
+        const bool readByItsLevel = type == AssetType::Collision || type == AssetType::ProbeVolume
+            || type == AssetType::Navigation || type == AssetType::Acoustics || type == AssetType::World;
+        EXPECT_EQ(kind->Stager == nullptr, readByItsLevel) << kind->Name;
     }
 }
 
