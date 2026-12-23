@@ -3,6 +3,7 @@
 #include <math/Mat.h>
 #include <math/geometry/3d/ConvexPolygonClip.h>
 #include <math/geometry/3d/OrthonormalBasis.h>
+#include <math/geometry/3d/Triangle3d.h>
 #include <math/geometry/3d/UnitOr.h>
 
 #include <algorithm>
@@ -13,6 +14,9 @@ namespace
 {
     // Metres. A corner this near a side of the box is on it.
     constexpr float kOnBoxSide = 1.0e-4f;
+
+    // The box's Z, in its own space.
+    constexpr Vec3d kOutOfThePicture{ 0.0f, 0.0f, 1.0f };
 
     // A triangle gains at most one corner from each of the box's six sides.
     constexpr std::size_t kMostCorners = 3 + 6;
@@ -61,11 +65,6 @@ namespace
         Vec3d PictureUp;
         float Handedness;
     };
-
-    bool FacesThePicture(const Vec3d& areaNormalInBox, float leastCosine)
-    {
-        return areaNormalInBox.Z > 0.0f && areaNormalInBox.Z >= leastCosine * areaNormalInBox.Magnitude();
-    }
 
     std::uint16_t LerpUnorm16(std::uint16_t from, std::uint16_t to, float along)
     {
@@ -128,6 +127,21 @@ namespace
     }
 }
 
+Aabb3d BoundsInSurfaceSpace(const DecalBox& box, const Transform3f& surfaceToWorld)
+{
+    const Vec3d center = box.Center - surfaceToWorld.Position;
+    const Vec3d halfSize = box.Size * 0.5f;
+    Aabb3d bounds = Aabb3d::Empty();
+    for (const float x : { -halfSize.X, halfSize.X })
+        for (const float y : { -halfSize.Y, halfSize.Y })
+            for (const float z : { -halfSize.Z, halfSize.Z })
+            {
+                const Vec3d corner = center + box.Rotation.RotateVector(Vec3d(x, y, z));
+                bounds.ExpandToInclude(surfaceToWorld.InverseTransformVector(corner));
+            }
+    return bounds;
+}
+
 DecalGeometry ClipToDecalBox(const DecalSurface& surface, const DecalBox& box)
 {
     const SurfaceInBox surfaceInBox(surface.ToWorld, box);
@@ -145,7 +159,7 @@ DecalGeometry ClipToDecalBox(const DecalSurface& surface, const DecalBox& box)
             const StaticMeshVertex& vertex = surface.Vertices[index];
             polygon.push_back({ .Vertex = vertex, .InBox = surfaceInBox.PointInBox(vertex.Position) });
         }
-        if (!FacesThePicture(surfaceInBox.AreaNormalInBox(polygon), leastCosine))
+        if (!FacesDirection(surfaceInBox.AreaNormalInBox(polygon), kOutOfThePicture, leastCosine))
             continue;
         CutToBoxSides(polygon, box.Size * 0.5f, scratch);
         AppendPolygon(polygon, surfaceInBox, box, decal);
