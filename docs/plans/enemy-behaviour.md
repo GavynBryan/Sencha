@@ -172,7 +172,7 @@ clock runs on while the game holds it, so everyone released together decides tog
 | `ObservationMemorySystem::Share` | under 3% | left alone |
 | `GroupRoster`, records, the waiting line, `EscapeRoutesMeasure`'s region search | under 1% each | left alone |
 
-**2.4 The limit.** 256 enemies may spend 3 ms of a tick seeing, remembering and deciding, on the
+**2.4 The limit.** 256 of one enemy may spend 2.5 ms of a tick seeing, remembering and deciding, on the
 machine crowd.md names. Loss Function's `scripts/check_enemy_cost.sh` measures each of its enemies
 and fails above that.
 

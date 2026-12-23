@@ -74,7 +74,7 @@ TEST(CandidateGenerationBounds, ARunWeighsItsStartWhatItMakesAndWhatEachMeasureI
         "slots": [{ "name": "spots" }],
         "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "spots" } }],
         "criteria": [
-            { "measure": "candidates.measure.distance", "require": { "max": 5 } },
+            { "measure": "candidates.measure.distance", "arguments": { "slot": "querier" }, "require": { "max": 5 } },
             { "measure": "candidates.measure.height", "arguments": { "slot": "querier" }, "require": { "max": 5 } } ],
         "selection": { "mode": "all_qualified" } })");
     const std::array spots{ CandidatePoint{ .Position = Vec3d(1, 0, 0) }, CandidatePoint{ .Position = Vec3d(2, 0, 0) },

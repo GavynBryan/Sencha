@@ -1,4 +1,6 @@
-# What a crowd of enemies costs, before step 2
+# What a crowd of enemies costs, before and after step 2
+
+## Before
 
 Measured 2026-12-23 at `f439d8ab8`, with Loss Function `d36c8b0`, on an Intel i7 (12 performance
 threads used), `profile` preset, headless. `loss_function_enemy_bench`, workload `ai`: every enemy
@@ -47,3 +49,44 @@ one player.
 
 Not suspected, and found: `World` finds a component's number in a hash map on every read. That lookup
 is 3 to 4% of deciding and 12 to 14% of the ability pass, apart from reading the component itself.
+
+## After
+
+Measured the same day on the same machine, 256 of each enemy, before and after run side by side and
+averaged over two rounds. The machine was busy with other builds, so the times are higher than a quiet
+one would give; the two columns had the same share of that. "Before" here is `f439d8ab8` again.
+
+| Enemy | All systems | Deciding | Sight |
+|---|---|---|---|
+| Fact Soldier | 6.42 to 5.44 | 2.36 to 1.73 | 0.52 to 0.24 |
+| Praying Man | 7.72 to 6.32 | 2.74 to 1.75 | 0.65 to 0.27 |
+| Threader | 4.14 to 3.26 | 1.55 to 1.16 | 0.56 to 0.25 |
+
+### Budgeting place runs by their work
+
+What one run costs, typically, with the four a tick there were:
+
+| Place run | Median ms | Points tried, places made and measures put to them |
+|---|---|---|
+| Soldier, firing position | 0.79 | about 1760 |
+| Praying Man, stalking step | 0.31 | about 830 |
+| Soldier, retreat | 0.31 | about 340, each with a path search |
+| Threader, any of three | 0.16 | about 580 |
+| Praying Man, hiding place | 0.10 | about 290 |
+
+The build with four runs a tick against the one with 1800 of work, the same in all else, on a less busy
+machine:
+
+| Enemy | Deciding, mean | Deciding, nine ticks in ten within |
+|---|---|---|
+| Fact Soldier | 1.94 to 1.67 | 2.6 to 2.1 |
+| Praying Man | 1.68 to 1.51 | 1.9 to 1.6 |
+| Threader | 1.24 to 1.15 | 1.5 to 1.3 |
+
+The price is that 256 enemies who all want a new place at once get about a fifth fewer a second. A
+fight of three never waits.
+
+### The limit
+
+Seeing, remembering and deciding take 2.1 ms at most for 256 of one enemy, against 2.8 before. The
+limit is 2.5 ms.
