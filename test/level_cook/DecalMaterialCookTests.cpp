@@ -12,7 +12,12 @@
 #include "document/EditorDocument.h"
 #include "document/EntityLabel.h"
 
+#include <assets/runtime/RuntimeAssets.h>
+#include <assets/static_mesh/MeshGeometry.h>
+#include <assets/static_mesh/MeshSerializer.h>
+#include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
+#include <render/StaticMeshComponent.h>
 
 #include <gtest/gtest.h>
 
@@ -20,6 +25,8 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -59,6 +66,29 @@ protected:
         const EntityId box = Document.GetScene().CreateBrushFromMesh(Transform3f::Translation(center), std::move(mesh));
         Document.GetScene().RefreshDerivedTransforms();
         return box;
+    }
+
+    // One lightmapped triangle, drawn by a section of slot 0 and again by one of slot 1.
+    void WriteMeshOfTwoCoincidentSections(std::string_view name)
+    {
+        MeshGeometry mesh;
+        for (const auto& [x, y] : { std::pair{ 0.0f, 0.0f }, std::pair{ 1.0f, 0.0f }, std::pair{ 0.0f, 1.0f } })
+        {
+            StaticMeshVertex vertex;
+            vertex.Position = Vec3d(x, y, 0.0f);
+            vertex.Normal = Vec3d(0.0f, 0.0f, 1.0f);
+            vertex.Tangent = Vec4(1.0f, 0.0f, 0.0f, 1.0f);
+            vertex.LightmapU = static_cast<std::uint16_t>(x * 65535.0f);
+            vertex.LightmapV = static_cast<std::uint16_t>(y * 65535.0f);
+            mesh.Vertices.push_back(vertex);
+        }
+        mesh.Indices = { 0, 1, 2, 0, 1, 2 };
+        mesh.LocalBounds = Aabb3d::FromMinMax(Vec3d(0, 0, 0), Vec3d(1, 1, 0));
+        mesh.Sections = { StaticMeshSection{ .IndexOffset = 0, .IndexCount = 3, .VertexCount = 3, .MaterialSlot = 0 },
+                          StaticMeshSection{ .IndexOffset = 3, .IndexCount = 3, .VertexCount = 3, .MaterialSlot = 1 } };
+        fs::create_directories(Root / "meshes");
+        MeshSerializer meshes(Logging);
+        ASSERT_TRUE(meshes.WriteToFile((Root / "meshes" / name).generic_string(), mesh));
     }
 
     std::vector<CookDiagnostic> DecalWarnings()
@@ -102,6 +132,25 @@ TEST_F(DecalMaterialCookTest, ABrushFaceThatWearsOneIsLeftOutOfWhatNeighboursBak
     const std::size_t whole = CollectBakeHalo(Document, Root, Logging).Triangles.size();
     Box({ 5, 0, 0 }, 2);
     EXPECT_EQ(CollectBakeHalo(Document, Root, Logging).Triangles.size(), whole + whole - 4);
+}
+
+TEST_F(DecalMaterialCookTest, APlacedMeshsDecalSectionIsReadFromItsMaterialAndDoesNotOcclude)
+{
+    WriteMeshOfTwoCoincidentSections("panel.smesh");
+    RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
+    (void)ScanAssetsDirectory(Root.generic_string(), assets.Registry, assets.Assets.Kinds());
+    const AssetLease mesh = assets.Assets.LoadLease("asset://meshes/panel.smesh", AssetType::StaticMesh);
+    const AssetLease plain = assets.Assets.LoadLease(kPlain.Path, AssetType::Material);
+    const AssetLease sticker = assets.Assets.LoadLease(kSticker.Path, AssetType::Material);
+    ASSERT_TRUE(mesh.IsValid() && plain.IsValid() && sticker.IsValid());
+    const MaterialHandle slots[] = { MaterialHandle::FromToken(plain.OpaqueToken()),
+                                     MaterialHandle::FromToken(sticker.OpaqueToken()) };
+    const EntityId panel = Document.GetScene().CreateEntity(Vec3d{ 0, 0, 0 });
+    Document.GetScene().GetRegistry().Components.AddComponent(
+        panel, StaticMeshComponent{ .Mesh = StaticMeshHandle::FromToken(mesh.OpaqueToken()),
+                                    .Materials = assets.MaterialSets.Acquire(slots) });
+
+    EXPECT_EQ(CollectBakeHalo(Document, Root, Logging, &assets).Triangles.size(), 1u);
 }
 
 TEST(DecalMaterialBake, ASectionThatWearsOneDoesNotOcclude)

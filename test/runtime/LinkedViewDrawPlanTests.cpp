@@ -6,7 +6,7 @@
 #include <render/FrameComposition.h>
 #include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
-#include <render/feature/LinkedViewRenderFeature.h>
+#include <render/ViewScratchNeeds.h>
 
 #include <algorithm>
 #include <array>

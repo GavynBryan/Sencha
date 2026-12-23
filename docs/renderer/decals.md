@@ -11,10 +11,12 @@ Nothing in Kyusu places one and nothing makes a mark while the game runs; the ap
 
 `"alpha_mode": "decal"` in a `.smat` makes every mesh section that wears the material a decal. It has the
 fields of any other material: colour, normal, roughness, metal and glow, lit where it lies. One alpha, the base
-colour's, covers them all: where it is 0 the wall is untouched.
+colour's, covers them all, the glow included: where it is 0 the wall is untouched. Glass differs: it glows whatever
+its alpha.
 
-- **Order.** `StaticMesh`'s `decal_order` says which of two that overlap lies on top, the higher. Within one
-  order they draw by mesh and section, so the same two always overlap the same way. Never by distance.
+- **Order.** `StaticMesh`'s `decal_order` says which of two that overlap lies on top, the higher. Give two
+  that overlap different orders. At one order the tie goes to where their meshes stand in the mesh cache, then to
+  which came first: it does not change as the camera moves, but can when a level loads again. Never by distance.
 - **When it draws.** After every opaque surface of the view and before anything transparent, so glass in front
   of a decal covers it. It writes no depth.
 - **What it lies on.** Its geometry is in the surface's own plane, pulled toward the eye by the
@@ -66,6 +68,8 @@ The polygon clip under it is `ClipConvexPolygonWithoutSliversInto`
 - `decal_room`: a sign on a lightmapped wall with grime running down over its end, grime wrapped round the corner of a
   pier, and two dents that are mostly normal map. Grime under the sign means the order is lost; a
   break at the corner, a clip that does not carry its picture across; dents lit from the wrong side, wrong tangents.
+- `decal_glow`: a glowing patch of slime, clear at its edges, over a sign. A bright rectangle round it means the
+  decal's alpha does not cover its glow.
 - `decal_grazing_near`, `decal_grazing_50m`: signs along a wall seen at 12 and 11 degrees, the second 50 m
   away. Stripes or holes in a sign mean the depth bias is too small.
 - `decal_under_trim`: a strip a centimetre proud of the wall crosses a sign two metres away, and stands over

@@ -1,7 +1,9 @@
 #pragma once
 
+struct GraphicsPipelineDesc;
 struct RenderFrameHealth;
 
+#include <graphics/FrameScratchRing.h>
 #include <graphics/vulkan/MeshDrawSubmitter.h>
 #include <graphics/vulkan/PipelineVariantSet.h>
 #include <graphics/vulkan/Renderer.h>
@@ -84,6 +86,13 @@ struct MeshInstanceData
     // identity for cooked cells, whose UVs are absolute atlas coordinates.
     Vec4 LightmapScaleBias;
 };
+
+// MATERIAL_ALPHA_COVERS_EMISSION in mesh_material.glsli.
+inline constexpr std::uint32_t kAlphaCoversEmissionConstant = 4;
+
+// The state one layer's pipeline has before it is given shaders, a layout and formats: an
+// OpaquePipelineId's bits, and 1 for items drawn in part.
+[[nodiscard]] GraphicsPipelineDesc MeshLayerPipelineState(MeshLayer layer, std::size_t variant, std::size_t inPart);
 
 class MeshForwardPass
 {
@@ -351,6 +360,8 @@ private:
     // One per queue of the DrawSolid being recorded: its decals draw with what its opaque items
     // did, so a view takes one block for both. Kept so a frame allocates nothing.
     std::vector<std::optional<VkDeviceSize>> SolidViewUniforms;
+    // What the blended items of those queues will take of the frame scratch. Decals leave it.
+    ScratchNeed BlendedNeed{};
     // The DrawSolid or DrawBlended being recorded.
     DrawStats Stats;
 };

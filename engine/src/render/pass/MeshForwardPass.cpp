@@ -15,6 +15,7 @@
 #include <graphics/vulkan/VulkanPipelineCache.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
 #include <graphics/vulkan/VulkanSwapchainService.h>
+#include <render/ViewScratchNeeds.h>
 #include <shaders/kMeshForwardFragClipDiscardSpv.h>
 #include <shaders/kMeshForwardFragLightImagesClipDiscardSpv.h>
 #include <shaders/kMeshForwardFragLightImagesSpv.h>
@@ -97,29 +98,13 @@ namespace
                                             VkPipelineLayout layout, const FrameContext& frame,
                                             std::size_t variant, std::size_t inPart, MeshLayer layer)
     {
-        const auto has = [variant](std::uint8_t bit) { return (variant & bit) != 0 ? 1u : 0u; };
-        const bool drawsOver = layer != MeshLayer::Opaque;
-        GraphicsPipelineDesc desc = MakeMeshPipelineBase(vertexShader, layout);
+        GraphicsPipelineDesc desc = MeshLayerPipelineState(layer, variant, inPart);
+        desc.VertexShader = vertexShader;
         desc.FragmentShader = fragmentShader;
-        desc.DepthTest = true;
-        desc.DepthWrite = !drawsOver;
-        if (layer == MeshLayer::Decal)
-        {
-            desc.DepthBiasEnable = true;
-            desc.DepthBiasConstantAwayFromEye = -OverlayDepthBias::StepsTowardEye;
-            desc.DepthBiasSlopeAwayFromEye = -OverlayDepthBias::DecalSlopeTowardEye;
-        }
-        desc.ColorBlend = { drawsOver ? PremultipliedOver() : ColorBlendAttachmentDesc{} };
+        desc.Layout = layout;
         desc.ColorFormats = { frame.TargetFormat };
         desc.DepthFormat = frame.DepthFormat;
         desc.StencilFormat = frame.StencilFormat;
-        desc.FragmentSpecializationConstants = {
-            ShaderSpecializationConstant{ .Id = 0, .Value = has(kOpaquePipelineUnlitBit) },
-            ShaderSpecializationConstant{ .Id = 1, .Value = has(kOpaquePipelineMaskedBit) },
-            ShaderSpecializationConstant{ .Id = 2, .Value = drawsOver ? 1u : 0u },
-            DrawnInPartConstant(inPart),
-        };
-        desc.CullMode = has(kOpaquePipelineDoubleSidedBit) != 0 ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
         return desc;
     }
 
@@ -192,6 +177,32 @@ namespace
         return push;
     }
 } // namespace
+
+GraphicsPipelineDesc MeshLayerPipelineState(MeshLayer layer, std::size_t variant, std::size_t inPart)
+{
+    const auto has = [variant](std::uint8_t bit) { return (variant & bit) != 0 ? 1u : 0u; };
+    const bool decal = layer == MeshLayer::Decal;
+    const bool drawsOver = layer != MeshLayer::Opaque;
+    GraphicsPipelineDesc desc = MakeMeshPipelineBase({}, VK_NULL_HANDLE);
+    desc.DepthTest = true;
+    desc.DepthWrite = !drawsOver;
+    if (decal)
+    {
+        desc.DepthBiasEnable = true;
+        desc.DepthBiasConstantAwayFromEye = -OverlayDepthBias::StepsTowardEye;
+        desc.DepthBiasSlopeAwayFromEye = -OverlayDepthBias::DecalSlopeTowardEye;
+    }
+    desc.ColorBlend = { drawsOver ? PremultipliedOver() : ColorBlendAttachmentDesc{} };
+    desc.FragmentSpecializationConstants = {
+        ShaderSpecializationConstant{ .Id = 0, .Value = has(kOpaquePipelineUnlitBit) },
+        ShaderSpecializationConstant{ .Id = 1, .Value = has(kOpaquePipelineMaskedBit) },
+        ShaderSpecializationConstant{ .Id = 2, .Value = drawsOver ? 1u : 0u },
+        DrawnInPartConstant(inPart),
+        ShaderSpecializationConstant{ .Id = kAlphaCoversEmissionConstant, .Value = decal ? 1u : 0u },
+    };
+    desc.CullMode = has(kOpaquePipelineDoubleSidedBit) != 0 ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
+    return desc;
+}
 
 static_assert(offsetof(MeshPushConstants, BaseColor) == 0);
 static_assert(offsetof(MeshPushConstants, EmissiveFactor) == 16);
@@ -571,8 +582,9 @@ uint32_t MeshForwardPass::BindInstanceStream(const FrameContext& frame, MeshLaye
     const ScratchTag tag = ActiveOutlineSlot != 0      ? ScratchTag::OutlineInstanceData
                          : layer == MeshLayer::Decal ? ScratchTag::DecalInstanceData
                                                        : ScratchTag::ForwardInstanceData;
-    const auto stream =
-        Scratch->AllocateVertexElements(static_cast<uint32_t>(order.size()), sizeof(MeshInstanceData), tag);
+    const auto asked = static_cast<uint32_t>(order.size());
+    const uint32_t most = layer == MeshLayer::Decal ? DecalsThatFit(Scratch->Room(), BlendedNeed, asked) : asked;
+    const auto stream = Scratch->AllocateVertexElements(most, sizeof(MeshInstanceData), tag);
     if (!stream.IsValid())
         return 0;
 
@@ -879,8 +891,11 @@ MeshForwardPass::DrawStats MeshForwardPass::DrawSolid(const FrameContext& frame,
     ClearForOverdraw(frame, queues);
 #endif
     SolidViewUniforms.clear();
+    BlendedNeed = {};
     for (const DrawContext& queue : queues)
     {
+        BlendedNeed = CombinedNeed(BlendedNeed, BlendedScratchNeed(queue.Queue.Transparent().size(),
+                                                                   Scratch->GetUniformAlignment()));
         ActivateQueue(queue);
         const bool drawsAny = !queue.Queue.Opaque().empty() || !queue.Queue.Decals().empty();
         SolidViewUniforms.push_back(drawsAny ? UploadViewUniforms(frame, queue) : std::nullopt);

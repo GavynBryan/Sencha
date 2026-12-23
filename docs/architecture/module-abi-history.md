@@ -3740,5 +3740,8 @@ takes the place of `AddOpaque` and `AddTransparent` and puts an item in its list
 in place of `DrawOpaque`, which took one, and `Draw` takes several too. `OverlayDepthBias` is in
 `graphics/vulkan/DepthState.h`, `DrawsDecals` in `render/RenderLight.h`. `ScratchTag::DecalInstanceData`,
 `RenderFrameHealth::DecalsDropped` and `RenderStats::DecalsDropped` are new, and the render capture's schema is 18.
+`render/ViewScratchNeeds.h` is new and holds `ScratchNeedsOf`, which was in `LinkedViewRenderFeature.h`, `BlendedScratchNeed`
+and `DecalsThatFit`; `MeshLayerPipelineState` is new in `render/pass/MeshForwardPass.h`. A material shader that writes through
+`MeshOutput` has its glow scaled by alpha when its material is a decal, and must be compiled again for it.
 A `.smat` may say `"alpha_mode": "decal"`, which an older engine refuses to load, and a scene's `StaticMesh` may carry
 `decal_order`, 0 when it is not there. No save, wire or cooked mesh format changes.

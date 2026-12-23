@@ -21,6 +21,7 @@ constexpr std::array<std::string_view, 4> kAlphaModes = { "Opaque", "Mask", "Ble
 
 bool Lit(const MaterialDescription& material) { return material.Shading == MaterialShading::StandardLit; }
 bool Masked(const MaterialDescription& material) { return material.AlphaMode == MaterialAlphaMode::Mask; }
+bool MayCastShadows(const MaterialDescription& material) { return material.AlphaMode != MaterialAlphaMode::Decal; }
 
 std::string Number(float value) { return std::format("{}", value); }
 
@@ -97,7 +98,7 @@ const std::array kFields = {
            [](M& m, std::string_view t) { return WriteToggle(m.DoubleSided, t); } },
     MaterialField{ "cast_shadows", "Material", "Casts shadows", PropertyKind::Toggle,
            [](const M& m) { return std::string(m.CastShadows ? "true" : "false"); },
-           [](M& m, std::string_view t) { return WriteToggle(m.CastShadows, t); } },
+           [](M& m, std::string_view t) { return WriteToggle(m.CastShadows, t); }, MayCastShadows },
     MaterialField{ "receive_shadows", "Material", "Receives shadows", PropertyKind::Toggle,
            [](const M& m) { return std::string(m.ReceiveShadows ? "true" : "false"); },
            [](M& m, std::string_view t) { return WriteToggle(m.ReceiveShadows, t); } },

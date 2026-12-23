@@ -1069,6 +1069,12 @@ TEST(GoldenImage, DecalsLieOnAWallRoundACornerAndOverOneAnother)
                  .ExtraArgs = "+set render_host.decals room +set render_host.camera.pose -2,1.8,4.4,-13,0" });
 }
 
+TEST(GoldenImage, ADecalThatGlowsDoesNotGlowWhereItIsClear)
+{
+    CheckScene({ .Name = "decal_glow", .Map = "levels/golden_decals",
+                 .ExtraArgs = "+set render_host.decals glow +set render_host.camera.pose -2,1.8,4.4,-13,0" });
+}
+
 TEST(GoldenImage, ADecalSeenAtAGrazingAngleDoesNotFlicker)
 {
     CheckScene({ .Name = "decal_grazing_near", .Map = "levels/golden_decals",

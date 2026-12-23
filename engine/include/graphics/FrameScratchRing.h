@@ -54,6 +54,16 @@ struct ScratchRoom
     return sum;
 }
 
+// `bytes` rounded up to `alignment`, a power of two; at its largest rather than wrapped past it.
+[[nodiscard]] constexpr std::uint64_t AlignedScratchBytes(std::uint64_t bytes, std::uint64_t alignment)
+{
+    if (alignment <= 1)
+        return bytes;
+    if (bytes > std::numeric_limits<std::uint64_t>::max() - (alignment - 1))
+        return std::numeric_limits<std::uint64_t>::max();
+    return (bytes + alignment - 1) & ~(alignment - 1);
+}
+
 // The largest offset alignment a descriptor binding into the ring can demand.
 // Vulkan caps both minUniformBufferOffsetAlignment and
 // minStorageBufferOffsetAlignment at 256 bytes, so no conformant device asks
@@ -72,9 +82,7 @@ inline constexpr std::uint64_t kMaxDescriptorOffsetAlignment = 256;
     const std::uint64_t alignment = uniformAlignment > kMaxDescriptorOffsetAlignment
         ? uniformAlignment
         : kMaxDescriptorOffsetAlignment;
-    if (alignment == 0)
-        return bytesPerFrame;
-    return (bytesPerFrame + alignment - 1) / alignment * alignment;
+    return AlignedScratchBytes(bytesPerFrame, alignment);
 }
 
 //=============================================================================

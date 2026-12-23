@@ -278,7 +278,8 @@ blended in the order they are given.
 
 `DrawSolid` takes all the queues of a view because a decal drawn with its own queue would be painted
 over by the next one's surfaces: Kyusu draws a viewport and a level's thumbnail from several. A
-queue's opaque items and its decals share one upload of the view's constants.
+queue's opaque items and its decals share one upload of the view's constants. It gives the decals only the frame
+scratch that the queues' blended items, which ask for theirs later, do not need.
 
 ### Pipeline variants
 
@@ -311,7 +312,8 @@ The masked variants discard when the sampled base-colour alpha falls below
 carries no material and the shadow vertex layout no UVs, so a masked surface
 still casts its whole silhouette.
 
-Decals have their own family of the four unmasked variants, `Forward/Decal*`: the shader is the blended one, depth is
+Decals have their own family of the four unmasked variants, `Forward/Decal*`: the shader is the blended one with
+`MATERIAL_ALPHA_COVERS_EMISSION` set, so that a clear part of a decal does not glow; depth is
 tested and not written, and the rasterizer pulls them toward the eye by `OverlayDepthBias` so that they show over the
 surface they lie on ([depth.md](depth.md#winning-a-tie)). They are built at start beside the opaque ones.
 
@@ -394,7 +396,7 @@ draw order, not a gap in it. Draws index instances by queue position, and every
 run left over would need slice space that the short grant just proved is gone.
 
 Decals left undrawn set neither: they are counted in `RenderFrameHealth::DecalsDropped`
-and lose nothing but themselves ([constraints.md](constraints.md)).
+and cost no mesh its place ([constraints.md](constraints.md#decals)).
 
 ### Push constants
 

@@ -230,10 +230,10 @@ and `MATERIAL_BLEND` (`constant_id = 2`), all bool, declared once in
 `mesh_material.glsli` for every shader that includes it, with `MESH_DRAWN_IN_PART`
 (`constant_id = 3`), true in the drawn-in-part family: it compiles in the test against
 the openings a draw is cut at, so an ordinary draw has no discard and keeps early
-depth rejection. `MeshOutput` there is the
+depth rejection. `MATERIAL_ALPHA_COVERS_EMISSION` (`constant_id = 4`) is true for decals. `MeshOutput` there is the
 one place a mesh fragment's colour is assembled: the clipped variant is cut there, and the
 blend variant writes it
-premultiplied, so emission adds at full strength whatever the coverage. The pipeline cache hashes fragment
+premultiplied, so emission adds at full strength whatever the coverage, except a decal's, which its alpha scales. The pipeline cache hashes fragment
 specialization constants as part of the pipeline
 desc, so the eight opaque variants are distinct `VkPipeline` objects sharing
 two `VkShaderModule` objects.

@@ -22,6 +22,7 @@ namespace
 constexpr std::string_view kSign = "asset://materials/decals/sign.smat";
 constexpr std::string_view kGrime = "asset://materials/decals/grime.smat";
 constexpr std::string_view kDent = "asset://materials/decals/dent.smat";
+constexpr std::string_view kGlow = "asset://materials/decals/glow.smat";
 
 struct DecalPlacement
 {
@@ -50,11 +51,28 @@ Transform3f WallBetween(Vec3d low, Vec3d high)
     return Transform3f{ (low + high) * 0.5f, Quatf::Identity(), high - low };
 }
 
+Transform3f RoomWall()
+{
+    return WallBetween(Vec3d{ -5.0f, 0.0f, -0.3f }, Vec3d{ 5.0f, 3.6f, 0.0f });
+}
+
+// golden_decals' corner room: slime that glows, whose picture is clear at its edges, over a sign.
+DecalFigureLayout GlowFigure()
+{
+    DecalFigureLayout layout;
+    layout.Walls = { RoomWall() };
+    layout.Decals = {
+        { kSign, UprightDecal(Vec3d{ -2.2f, 1.9f, 0.0f }, 0.0f, Vec3d{ 2.4f, 1.2f, 0.2f }) },
+        { kGlow, UprightDecal(Vec3d{ -1.3f, 1.7f, 0.0f }, 0.0f, Vec3d{ 2.0f, 2.4f, 0.2f }), 1 },
+    };
+    return layout;
+}
+
 // golden_decals' corner room.
 DecalFigureLayout RoomFigure()
 {
     DecalFigureLayout layout;
-    layout.Walls = { WallBetween(Vec3d{ -5.0f, 0.0f, -0.3f }, Vec3d{ 5.0f, 3.6f, 0.0f }),
+    layout.Walls = { RoomWall(),
                      WallBetween(Vec3d{ 1.0f, 0.0f, 0.0f }, Vec3d{ 2.6f, 3.6f, 1.0f }) };
     layout.Decals = {
         { kSign, UprightDecal(Vec3d{ -1.5f, 1.9f, 0.0f }, 0.0f, Vec3d{ 2.4f, 1.2f, 0.2f }) },
@@ -135,6 +153,8 @@ std::optional<DecalFigureLayout> LayoutOfFigure(std::string_view name)
 {
     if (name == "room")
         return RoomFigure();
+    if (name == "glow")
+        return GlowFigure();
     if (name == "long_wall")
         return LongWallFigure();
     if (name == "across_opening")

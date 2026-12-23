@@ -66,10 +66,12 @@ TEST_F(MaterialPropertiesTest, TheParametersShownAreTheOnesTheShadingReads)
     ASSERT_TRUE(Properties.BeginEdit("alpha_mode"));
     EXPECT_EQ(Properties.CommitEdit("alpha_mode", "Mask"), PropertyEditResult::Applied);
     EXPECT_TRUE(Shows("alpha_cutoff"));
+    EXPECT_TRUE(Shows("cast_shadows"));
     ASSERT_TRUE(Properties.BeginEdit("alpha_mode"));
     EXPECT_EQ(Properties.CommitEdit("alpha_mode", "Decal"), PropertyEditResult::Applied);
     EXPECT_EQ(Tab->Session.Working().AlphaMode, MaterialAlphaMode::Decal);
     EXPECT_FALSE(Shows("alpha_cutoff"));
+    EXPECT_FALSE(Shows("cast_shadows")) << "a decal casts none, whatever the flag says";
 }
 
 TEST_F(MaterialPropertiesTest, ADragPreviewsAndBecomesOneStepWhenItLetsGo)

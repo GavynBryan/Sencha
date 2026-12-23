@@ -1,20 +1,27 @@
 // Decals draw after every opaque surface of a view, in their authored order; they are cut at openings
 // with the wall they lie on, and block no light.
 
+#include <graphics/FrameScratchRing.h>
+#include <graphics/GpuFrameScratch.h>
 #include <graphics/RenderFrameHealth.h>
 #include <graphics/vulkan/DepthState.h>
+#include <graphics/vulkan/VulkanPipelineCache.h>
 #include <render/MaterialCache.h>
 #include <render/MeshDrawInstance.h>
 #include <render/RenderLight.h>
 #include <render/RenderQueue.h>
 #include <render/ShadowCasterSet.h>
 #include <render/StaticMeshComponent.h>
+#include <render/ViewScratchNeeds.h>
 #include <render/extract/ShadowCasterExtractionSystem.h>
 #include <render/outline/OutlineContributions.h>
 #include <render/outline/OutlineFrame.h>
+#include <render/pass/MeshForwardPass.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <numeric>
 #include <vector>
 
 namespace
@@ -160,12 +167,71 @@ TEST(DecalMaterials, OfTheDebugViewsOnlyOverdrawCountsThem)
 }
 #endif
 
-TEST(DecalMaterials, TheBiasIsTowardTheEye)
+TEST(DecalPipeline, IsPulledTowardTheEyeAndWritesNoDepth)
 {
-    const float steps = -OverlayDepthBias::StepsTowardEye * kAwayFromEye;
-    const float slope = -OverlayDepthBias::SlopeTowardEye * kAwayFromEye;
-    EXPECT_TRUE(IsNearerDepth(0.5f + steps, 0.5f));
-    EXPECT_TRUE(IsNearerDepth(0.5f + slope, 0.5f));
+    const GraphicsPipelineDesc decal = MeshLayerPipelineState(MeshLayer::Decal, 0, 0);
+    const RasterDepthBias bias = RasterDepthBiasOf(decal);
+    EXPECT_TRUE(decal.DepthBiasEnable);
+    EXPECT_TRUE(IsNearerDepth(0.5f + bias.Constant, 0.5f));
+    EXPECT_TRUE(IsNearerDepth(0.5f + bias.Slope, 0.5f));
+    EXPECT_TRUE(decal.DepthTest);
+    EXPECT_FALSE(decal.DepthWrite);
+    for (const MeshLayer layer : { MeshLayer::Opaque, MeshLayer::Blended })
+        EXPECT_FALSE(MeshLayerPipelineState(layer, 0, 0).DepthBiasEnable);
+}
+
+TEST(DecalPipeline, OnlyADecalsAlphaCoversItsGlow)
+{
+    const auto alphaCoversEmission = [](MeshLayer layer) {
+        const GraphicsPipelineDesc desc = MeshLayerPipelineState(layer, 0, 0);
+        const auto constant = std::ranges::find(desc.FragmentSpecializationConstants, kAlphaCoversEmissionConstant,
+                                                &ShaderSpecializationConstant::Id);
+        return constant != desc.FragmentSpecializationConstants.end() && constant->Value != 0;
+    };
+    EXPECT_TRUE(alphaCoversEmission(MeshLayer::Decal));
+    EXPECT_FALSE(alphaCoversEmission(MeshLayer::Blended));
+    EXPECT_FALSE(alphaCoversEmission(MeshLayer::Opaque));
+}
+
+// The blended items ask after the decals, for a uniform block and their instances.
+TEST(DecalRoom, DecalsStopWhereTheBlendedItemsRoomBegins)
+{
+    constexpr std::uint64_t uniformAlignment = 256;
+    constexpr std::uint64_t instance = sizeof(MeshInstanceData);
+    constexpr std::uint64_t vertex = GpuFrameScratch::kVertexAlignment;
+    constexpr std::uint32_t decals = 100;
+    constexpr std::uint64_t blendedItems = 40;
+    const ScratchNeed blended = BlendedScratchNeed(blendedItems, uniformAlignment);
+    const std::uint64_t blendedBytes = std::accumulate(blended.begin(), blended.end(), std::uint64_t{ 0 });
+    struct Case
+    {
+        std::uint64_t Slice;
+        std::uint32_t Drawn;
+    };
+    for (const Case& c : { Case{ blendedBytes + decals * instance, 100 }, Case{ blendedBytes + decals * instance - 1, 99 },
+                           Case{ blendedBytes + instance, 1 }, Case{ blendedBytes + instance - 1, 0 },
+                           Case{ blendedBytes, 0 } })
+    {
+        FrameScratchRing ring(1, c.Slice);
+        ring.BeginFrame();
+        const std::uint32_t drawn = DecalsThatFit(ring.Room(), blended, decals);
+        EXPECT_EQ(drawn, c.Drawn) << c.Slice;
+        (void)ring.AllocateElements(drawn, instance, vertex, PoolOf(ScratchTag::DecalInstanceData));
+        EXPECT_TRUE(ring.Allocate(sizeof(MeshViewUniforms), uniformAlignment, PoolOf(ScratchTag::ForwardViewUniforms)).IsValid());
+        EXPECT_EQ(ring.AllocateElements(blendedItems, instance, vertex, PoolOf(ScratchTag::ForwardInstanceData)).Bytes,
+                  blendedItems * instance)
+            << c.Slice;
+    }
+}
+
+TEST(DecalRoom, AViewWithNothingBlendedLeavesNothingAside)
+{
+    EXPECT_EQ(BlendedScratchNeed(0, 256), ScratchNeed{});
+    ScratchRoom room;
+    room.SharedLeft = 5 * sizeof(MeshInstanceData);
+    EXPECT_EQ(DecalsThatFit(room, {}, 3), 3u);
+    EXPECT_EQ(DecalsThatFit(room, {}, 9), 5u);
+    EXPECT_EQ(DecalsThatFit(room, {}, 0), 0u);
 }
 
 TEST(DecalMaterials, ALostOneIsLostWorkAndNotASkippedPass)

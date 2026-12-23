@@ -1168,8 +1168,8 @@ public:
             .DefaultValue = std::string{},
             .CurrentValue = std::string{},
             .Flags = CVarFlags::Transient,
-            .Help = "Decals laid on the level's walls once it is resident: room, long_wall, one_layer, two_layers and "
-                    "four_layers in golden_decals, across_opening, far_room and far_out in golden_linked_views. Empty lays none.",
+            .Help = "Decals laid on the level's walls once it is resident: room, glow, long_wall, one_layer, two_layers "
+                    "and four_layers in golden_decals, across_opening, far_room and far_out in golden_linked_views. Empty lays none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Decals.Name = std::get<std::string>(ctx.NewValue); },
         });

@@ -17,12 +17,6 @@ class GpuFrameScratch;
 class Logger;
 struct RenderFrameHealth;
 
-// What drawing `view` takes from the frame scratch, each stream rounded to its
-// binding's alignment. The essential uniform need includes the worst-case
-// cursor padding before the block, which the ring charges to the block's pool.
-[[nodiscard]] LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t surfaces,
-                                                    std::uint64_t uniformAlignment);
-
 // Draws each linked view the frame chose into its own target before the scene, as
 // LinkedViewDrawPlan decides and orders them: every scene content feature records
 // the view's record, in the main view's order. docs/renderer/linked-views.md.
