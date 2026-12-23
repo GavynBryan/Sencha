@@ -20,6 +20,8 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/json/JsonParser.h>
 #include <jobs/AsyncTaskQueue.h>
+#include <render/EngineMaterialShaders.h>
+#include <render/MaterialShaderCatalog.h>
 #include <zone/WorldPartitionManifest.h>
 
 #include <algorithm>
@@ -162,10 +164,16 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
 
     // Lends the module's components to every scene loaded below, while held.
     const ModuleComponents components(game.Instance);
+    MaterialShaderCatalog materialShaders;
+    RegisterEngineMaterialShaders(materialShaders);
     RuntimeAssets assets(logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
+    assets.Materials.UseShaders(materialShaders);
     RegisterLevelConventionsData(assets.DataTypes, assets.DataSchemas);
     if (game.IsValid())
+    {
         RegisterGameDataAssets(*game.Instance, assets);
+        game.Instance->OnRegisterMaterialShaders(materialShaders);
+    }
     const std::vector<FileLock> cookedFoldersInUse =
         ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
     const bool imported = MountEngineAndProjectContent(project, assets, logging);

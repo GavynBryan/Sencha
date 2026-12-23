@@ -93,16 +93,11 @@ void AnimationViewportExtraction::Extract(AnimationAuditionSelection& audition, 
     {
         RenderQueueItem item;
         item.SkinnedMesh = mesh;
-        item.Material = material;
+        item.DrawWith(material, *value);
         item.SectionIndex = static_cast<std::uint32_t>(section);
         item.WorldBounds = drawBounds;
         item.PoseSlot = slot;
-        item.Pipeline = SelectOpaquePipeline(*value);
-        item.Pass = ResolveMaterialPass(*value);
-        if (item.Pass == ShaderPassId::ForwardTransparent)
-            Scene.Queue.AddTransparent(item);
-        else
-            Scene.Queue.AddOpaque(item);
+        Scene.Queue.Add(item);
     }
     if (const std::vector<Mat4>* ghost = GhostPalette(audition, simulation, navigation, takeA);
         ghost != nullptr && ghost->size() == palette.size())
@@ -116,16 +111,14 @@ void AnimationViewportExtraction::Extract(AnimationAuditionSelection& audition, 
             {
                 RenderQueueItem item;
                 item.SkinnedMesh = mesh;
-                item.Material = GhostMaterial;
+                item.DrawWith(GhostMaterial, *ghostMaterial);
                 item.SectionIndex = static_cast<std::uint32_t>(section);
                 item.WorldBounds = geometry->LocalBounds;
                 item.PoseSlot = ghostSlot;
-                item.Pipeline = SelectOpaquePipeline(*ghostMaterial);
-                item.Pass = ResolveMaterialPass(*ghostMaterial);
-                Scene.Queue.AddTransparent(item);
+                Scene.Queue.Add(item);
             }
     }
-    Scene.Queue.SortOpaque();
+    Scene.Queue.Sort();
 }
 
 const std::vector<Mat4>* AnimationViewportExtraction::GhostPalette(const AnimationAuditionSelection& audition,

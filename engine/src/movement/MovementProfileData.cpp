@@ -130,6 +130,10 @@ namespace
             "Minimum estimated fraction of the character capsule inside the active volume.",
             "fraction", 0.0, 1.0);
 
+        DataFieldSchema surfaceFriction = FloatField(
+            "surface_friction_at_most", "Surface friction at most",
+            "Match on ground of this friction or less. Never matches in the air.", {}, 0.0);
+
         DataFieldSchema jump;
         jump.Key = "jump";
         jump.DisplayName = "Jumping";
@@ -150,6 +154,7 @@ namespace
             std::move(mode),
             std::move(support),
             std::move(immersion),
+            std::move(surfaceFriction),
             std::move(jump),
             TagQuerySchema("tags", "Gameplay tags", "Tag conditions evaluated against the character."),
         };
@@ -333,6 +338,7 @@ namespace
             else if (support->AsString() == "steep") condition.Support = MovementSupportCondition::Steep;
         }
         condition.ImmersionAtLeast = OptionalFloat(*value, "immersion_at_least");
+        condition.SurfaceFrictionAtMost = OptionalFloat(*value, "surface_friction_at_most");
         if (const JsonValue* jump = value->Find("jump"); jump && jump->IsBool())
             condition.Jump = jump->AsBool();
         ParseTags(value->Find("tags"), condition.AllTags, condition.AnyTags, condition.NoneTags);

@@ -142,6 +142,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `PhysicsBodyLink` | the live body teleported to the relocated pose; a dynamic, awake body's backend velocities set from the turned `RigidBody` (`Mirrors`) |
 | `CharacterMoverLink` | the mover moved to the relocated position without a snap (`Mirrors`) |
 | `LinkCrossing` | ended; a link crossing sets its own state after relocating |
+| `GravityFrame` | none: a relocation leaves which way is down for the traveller as it was (`docs/physics/rigid-bodies.md`, "An entity's own gravity") |
 
 A rigid body's pose and a dynamic body's velocities are pulled from the backend
 each step once the body exists, and a character's position is its mover's, so
@@ -678,12 +679,11 @@ one crossing: a predicted pawn's crossing leaves no `MirroredCrossing`, and a mi
 - **What differs from the machine that moves it.** How far the body was moved to find room is not sent, so
   the lean is a turn about where the body stands, and it starts at the snapshot's pose rather than at the plane.
 - **What it costs.** The turn is sent at a transform's precision, 12 bits a component: 6 bytes, when it changes.
-  That is with a tilted crossing and with the next move that is not one, and once in the first
-  snapshot of anything drawn between ticks. A record that names the serial also has one more mask
+  That is with a tilted crossing and with the next move that is not one. The first
+  snapshot of something no tilted link has carried leaves it out. A record that names the serial also has one more mask
   bit, which for a peer's own pawn is every snapshot that names the pawn. In memory it is 16 bytes beside the count.
-- **What it does to capacity.** Only seeding is dearer: one entity drawn between ticks with nothing else to send
-  is 35.6 bytes, 6 of them the turn, so a datagram seeds 32 where it would seed 38. One that sends its pose alone is
-  still 47 to a datagram, and one that moves costs the 12.4 bytes it did (`docs/plans/networking.md`, "Measured").
+- **What it does to capacity.** Nothing until a tilted link is crossed, but for that mask bit
+  (`docs/plans/networking.md`, "Measured").
 
 ## The frame-wide discontinuity bus
 

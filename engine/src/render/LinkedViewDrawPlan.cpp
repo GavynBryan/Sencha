@@ -5,21 +5,22 @@
 namespace
 {
 [[nodiscard]] LinkedViewAdmission Admit(const ScratchRoom& room, const ScratchNeed& reserved,
-                                        const LinkedViewScratchNeeds& needs)
+                                        const ScratchNeed& mainOptional, const LinkedViewScratchNeeds& needs)
 {
     const ScratchNeed essential = CombinedNeed(reserved, needs.Essential);
-    if (FitsScratch(room, CombinedNeed(essential, needs.Optional)))
+    if (FitsScratch(room, CombinedNeed(essential, CombinedNeed(needs.Optional, mainOptional))))
         return LinkedViewAdmission::Whole;
     return FitsScratch(room, essential) ? LinkedViewAdmission::WithoutOptional : LinkedViewAdmission::Dropped;
 }
 } // namespace
 
-void LinkedViewDrawPlan::Decide(std::span<LinkedView> views, const ScratchRoom& room, const ScratchNeed& main,
+void LinkedViewDrawPlan::Decide(std::span<LinkedView> views, const ScratchRoom& room,
+                                const LinkedViewScratchNeeds& main,
                                 std::span<const LinkedViewScratchNeeds> needs, LinkedViewTargetSource targets)
 {
     Admissions.fill(LinkedViewAdmission::Dropped);
     Admissions[kMainRenderView] = LinkedViewAdmission::Whole;
-    ScratchNeed reserved = main;
+    ScratchNeed reserved = main.Essential;
     for (std::size_t slot = 0; slot < views.size(); ++slot)
     {
         LinkedView& view = views[slot];
@@ -30,7 +31,7 @@ void LinkedViewDrawPlan::Decide(std::span<LinkedView> views, const ScratchRoom& 
             continue;
         }
         const LinkedViewScratchNeeds need = slot < needs.size() ? needs[slot] : LinkedViewScratchNeeds{};
-        const LinkedViewAdmission admission = Admit(room, reserved, need);
+        const LinkedViewAdmission admission = Admit(room, reserved, main.Optional, need);
         if (admission == LinkedViewAdmission::Dropped)
         {
             view.Outcome = LinkedViewOutcome::NoScratch;

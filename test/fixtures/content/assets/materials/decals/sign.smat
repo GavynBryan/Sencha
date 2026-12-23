@@ -1,0 +1,7 @@
+{
+  "id": "6cb72d6fa2beee31",
+  "version": 2,
+  "base_color_texture": "asset://textures/decals/sign.png",
+  "roughness_factor": 0.5,
+  "alpha_mode": "decal"
+}

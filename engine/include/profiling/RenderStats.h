@@ -28,6 +28,8 @@ struct RenderStats
     // scratch could not carry them. Nonzero means the frame is missing
     // geometry it was asked to render.
     std::uint32_t InstancesDropped = 0;
+    // Decals left undrawn for the same reason, linked views' included.
+    std::uint32_t DecalsDropped = 0;
 
     // Skinning. Every visible instance is in exactly one of the first five;
     // PosedBuffers and PosedBufferBytes are what live instances hold.

@@ -31,7 +31,7 @@ A tool with parameters raises a **tool card** from the station:
 | Face carve | mode, shape, turn, rise and segments (arch), pierce, Apply / Cancel |
 | Clip | keep front / back / split, cap, Apply / Cancel |
 | Edge cut | single / loop |
-| Entity | yaw, turn step (align to surface planned) |
+| Entity | yaw, turn step, align to surface |
 | Chain | length, spacing, turn every other link, joint, lean (swing and twist only), tie |
 
 The world-pinned Apply/Cancel buttons, the carve dial and the rise/segment
@@ -254,6 +254,8 @@ either way; a click places it as shown.
 Pressing on the spot and dragging away turns it to face the pointer, by the
 card's turn step while snapping is on, and lets go to place it; the next
 placement starts facing the same way, and Esc during the turn puts it back.
+With the card's **Align to surface** on, it stands out from the wall, ceiling or
+slope under the cursor instead of upright, and turns about the surface.
 Pressing a tile and dragging into the world is the same gesture — once the
 tile leaves the tray, the tray tucks away, the Entity tool takes the prefab
 and its ghost follows the pointer from view to view; letting go places it as
@@ -335,6 +337,9 @@ is solid, so glass hides what lies flush against it there. The
 cook's warnings about drawn faces (drawn twice, buried, uncleaned) describe what
 is drawn: a brush that is not visible is reported only for hidden faces the
 cook could not work out, since nobody sees it.
+
+A decal material (`docs/renderer/decals.md`) is for a decal, or a mesh, that lies on a wall. A brush face painted with
+one has no wall behind it and is seen through, and the cook warns `brush.material.decal`.
 
 ## Joints
 

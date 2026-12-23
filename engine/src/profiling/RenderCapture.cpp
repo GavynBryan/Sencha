@@ -72,6 +72,7 @@ namespace
 			{ "pipeline_switches_count", static_cast<double>(stats.PipelineSwitches) },
 			{ "material_switches_count", static_cast<double>(stats.MaterialSwitches) },
 			{ "instances_dropped_count", static_cast<double>(stats.InstancesDropped) },
+			{ "decals_dropped_count", static_cast<double>(stats.DecalsDropped) },
 			{ "lights_visible_count", static_cast<double>(stats.LightsVisible) },
 			{ "lights_dropped_at_cap_count", static_cast<double>(stats.LightsDroppedAtCap) },
 			{ "shadow_casting_lights_count", static_cast<double>(stats.ShadowCastingLights) },

@@ -7,6 +7,7 @@
 #include "document/DocumentCookSnapshot.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
+#include "document/LinkCook.h"
 
 #include <core/assets/AssetRef.h>
 #include <core/logging/LoggingProvider.h>
@@ -84,8 +85,8 @@ TEST_F(DocumentCookSnapshotTest, CollisionOnlySnapshotSkipsLightingInputs)
     AuthorFloorWithLight(doc);
 
     const CookProfile collisionOnly = CollisionOnlyProfile();
-    const std::optional<DocumentCookInput> input = CollectDocumentCookInput(
-        doc, Root, 16.0, Logging, nullptr, {}, {},
+    const std::optional<DocumentCookInput> input = CollectLevelCookInput(
+        doc, Root, 16.0, Logging, nullptr, {},
         DocumentCookOptions{ .Profile = &collisionOnly });
     ASSERT_TRUE(input.has_value());
 
@@ -114,7 +115,7 @@ TEST_F(DocumentCookSnapshotTest, FullSnapshotGathersLightingInputs)
     // Default profile is Full: it selects lighting, so collection gathers the
     // bake light and builds charts.
     const std::optional<DocumentCookInput> input =
-        CollectDocumentCookInput(doc, Root, 16.0, Logging);
+        CollectLevelCookInput(doc, Root, 16.0, Logging);
     ASSERT_TRUE(input.has_value());
 
     EXPECT_TRUE(input->Request().Selects(CookStepIds::DirectLightmap));

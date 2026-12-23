@@ -71,4 +71,5 @@ private:
     // Radians: where the next placement starts turned, and where a turn leaves it.
     float RestingYaw = 0.0f;
     std::size_t TurnStep = 1; // into the tool's turn steps
+    PlacementStance Stance = PlacementStance::Upright;
 };

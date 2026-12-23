@@ -528,15 +528,19 @@ do the work and delete the entry.
   share a name but not their rules, or the authored-UI hot reload work touching
   how blobs are named.
 
-## Placements standing on a surface
+## Upright placements snapped on a slope
 
-- **What:** the Entity card's planned "align to surface": a placement standing
-  along the normal of the surface under it rather than upright.
-- **Where:** `ResolvePlacementSite` (`editor/level_editor/src/document/placement/PlacementResolver.cpp`)
-  makes every site upright; `SiteOnPlane` and the turn already take any normal
-  (`docs/editor/placement.md`, Turning).
-- **Trigger:** the Entity card gaining the setting, or the first prefab meant
-  to hang on a wall or a ceiling.
+- **What:** with snapping on, an upright placement on a ramp, or on a fixed ball
+  or capsule, keeps the height the pointer met while it snaps to the side, so it
+  can float above the surface or sink into it. One that aligns to the surface is
+  moved back onto it.
+- **Where:** `SiteStandingOn`
+  (`editor/level_editor/src/document/placement/PlacementResolver.cpp`) calls
+  `MovedBackOntoSurface` only for the aligned stance.
+- **Why not now:** it changes where existing placements and chain ends land, which
+  is the owner's choice.
+- **Trigger:** the owner asking for it, or the next change to how upright
+  placements snap.
 
 ## A trigger pulled and released inside one frame
 
@@ -1201,6 +1205,31 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a spectator or third-person camera on a remote pawn, or a remote
   rig placed by its stride. Counting from the presented position's motion over
   the ground, rather than from velocity, serves both without sending anything.
+
+## A step taken again after a correction
+
+- **What:** a character put back to an earlier tick and run forward again, as a prediction correction does, can take
+  a step on another tick than it did the first time. A restore finds what the capsule touches afresh, at a finer
+  tolerance than the sweep that found it before. Measured on stairs with a small bevel on the nosing: 347 of 3,612
+  tries ended elsewhere, by at most 2.4 cm, and none on a plain riser. 321 of them did before stairs looked ahead the
+  way a character walks; the 26 it added are under 3 mm.
+- **Where:** `CharacterMoverPool::RestorePosition` and `CharacterMover::Move` (`engine/src/physics`).
+- **Trigger:** corrections seen at stairs in networked play, or a replay that has to end on the same bits there. What
+  a mover touched would then have to be saved and restored with its position.
+- **Consumer:** networked play in Loss Function.
+
+## Steps made of box colliders
+
+- **What:** a character walking straight at a step 0.29 to 0.32 m high that is a box collider stops at its
+  foot for good on a quarter to a half of tries: 36 of 144 at 0.29 m, 37 at 0.30, 73 at 0.31 and 70 at 0.32,
+  and none at 0.28 or 0.34. The same step in a level's mesh is always taken.
+- **Where:** `BoxShape::GetSurfaceNormal` in the backend. At an edge the box answers with whichever of its
+  two faces rounding picks. When that is the top, `CharacterVirtual` holds the character off by a contact
+  that is nearly a wall and counts it as a floor, so it never tries a step. Nothing the engine passes in
+  decides it.
+- **Trigger:** content with a step, a kerb or a low crate of that height as a box collider. Make the backend
+  answer for an edge by the contact's own normal, or give such a step a mesh.
+- **Consumer:** that content; levels' brushes are meshes.
 
 ## Leaving the ground, sliding, and striking a wall
 
@@ -2105,6 +2134,17 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a camera put on a turret, vehicle seat or carried prop that can cross a tilted link.
 - **Consumer:** Loss Function's vehicles.
 
+## What a peer newly sees of an entity it already knows
+
+- **What:** an entity that becomes anchored to a peer after that peer has been introduced to it does not send it
+  the owner-only values it can now see, unlike an ownership move. And an authored entity destroyed for a peer by
+  relevance does not come back until its zone is imported again. The first was found by reading, not reproduced.
+- **Where:** `ReplicationIntroduces` and its callers (`engine/src/net/ReplicationChangeStore.cpp`,
+  `engine/src/net/ReplicationSnapshot.cpp`).
+- **Trigger:** an anchor given to a peer mid-session that owns values of its own, or relevance used on authored
+  entities in a level that stays loaded.
+- **Consumer:** networked play in Loss Function.
+
 ## A replicated character with a parent on the client
 
 - **What:** `Parent` is not sent, and `CharacterMoverPool::Reconcile` detaches a parented character only
@@ -2503,15 +2543,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Decals left by particle contacts
 
-- **What:** a particle contact leaves no mark. Sencha has no decal renderer
-  yet (`docs/plans/decals.md`), and particles must not grow one of their own. No
+- **What:** a particle contact leaves no mark. Decal materials draw
+  (`docs/renderer/decals.md`), but nothing makes a mark while the game runs yet
+  (`docs/plans/decals.md`), and particles must not grow a way of their own. No
   contact record is kept for a future consumer either: nothing would read it.
 - **Where:** the contact is known in `EmitterStep::Sweep`
   (`engine/src/particles/ParticleStateStep.cpp`), beside the contact effect
   request, with its point, normal and the particle's seed.
-- **Consumer:** a blood, scorch or wet mark where a spray lands, once a decal
-  system exists.
-- **Trigger:** the engine's first decal consumer and its renderer landing. The
+- **Consumer:** a blood, scorch or wet mark where a spray lands, once marks
+  exist.
+- **Trigger:** marks landing. The
   particle side is then an authored `contact_decal` per emitter (as
   `contact_effect` is), turned into a bounded per-frame request on whatever queue
   that decal system reads, with the same per-update limit and refusal counting
@@ -2793,6 +2834,30 @@ described in `docs/navigation/runtime.md`, "Agents".
   views (`docs/plans/evidence/spatial-portals/nested-view-cost/`). Sharing the plan also has to
   settle its order: particles plan at presentation update, before extraction.
 
+## Decals that change only shine or bumps
+
+- **What:** a decal covers its surface's colour, roughness and bumps together, by
+  one alpha. It cannot make a patch of wall wet or polished, or dent it, and
+  leave the colour under it alone.
+- **Where:** the decal pipelines of `MeshForwardPass`, which light the decal's own
+  material and blend the lit result over the surface.
+- **Consumer:** a wet or polished patch, a dent that keeps the wall's paint.
+- **Trigger:** the first of those wanted on a surface whose colour the decal
+  cannot carry itself. The surface's shader must then read the decal before it
+  is lit, which costs every surface that can take one.
+
+## Decals projected onto the scene's depth
+
+- **What:** a decal is geometry cut from the surface it lies on, so one that moves
+  every frame is cut again every frame. Nothing paints a box's picture onto
+  whatever the depth buffer holds.
+- **Where:** `ClipToDecalBox` (`render/DecalClip.h`) and
+  `MeshForwardPass::DrawOpaqueThenDecals`. A projected one would be drawn from
+  `OverSceneDepth`, where a pass may read the scene's depth.
+- **Consumer:** markers that keep moving.
+- **Trigger:** a game that needs a glowing ring or a danger zone sliding over
+  uneven or detailed ground.
+
 ## Editor viewports on the scene view content
 
 - **What:** a linked view records the runtime's scene content features through
@@ -2802,8 +2867,9 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `editor/level_editor/src/render/EditorRenderFeature.cpp`,
   `render/SceneViewContent.h`.
 - **Consumer:** the editor drawing linked views ("Linked views in Kyusu
-  viewports" above), or any change that must reach both the game's views and
-  the editor's.
+  viewports" above), or a new pass that both the game's views and the editor's
+  must draw. A change inside a pass both already call, as
+  `MeshForwardPass::DrawOpaqueThenDecals` is, reaches both without this.
 - **Trigger:** either of those. Move the viewport's scene half onto content
   objects recording a `RenderViewFrame`, keeping editor chrome its own.
 
@@ -3172,6 +3238,26 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
+## Who set an entity's gravity
+
+- **What:** `SetGravityFrame` does not record who called it. The plan has it keep the kind of cause, the
+  link or entity behind it, the tick and the up before, in a World resource with an entry only for entities
+  ever set, and `entity.gravity` print it.
+- **Where:** `SetGravityFrame` (`engine/include/world/GravityFrame.h`) and `GravityQueries`;
+  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.2.
+- **Trigger:** the first caller of `SetGravityFrame` outside tests, which the plan makes `entity.gravity.set`.
+  It says what a cause must hold, and gives the argument every later caller fills in.
+- **Consumer:** `entity.gravity`, then `gravity.debug.draw` and links that carry gravity.
+
+## A saved body's gravity where it comes back
+
+- **What:** a save keeps a body's `GravityFrame`, and a restore puts the body at the arrival point the
+  save names. Someone who saved while standing on a wall would stand at that point still falling to the wall.
+- **Where:** the body patch in `docs/gameplay/saves.md`; `GravityFrame` is `SENCHA_SAVED`.
+- **Trigger:** when something in play sets a frame: decide it with the rule for spawning, which gives a body
+  its start's frame.
+- **Consumer:** saving in a level with links that carry gravity.
+
 ## A vehicle in the viewport
 
 - **What:** Kyusu shows a `Vehicle` as rows alone. Its wheels are not drawn where its definition puts them,
@@ -3370,3 +3456,40 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how
   a world names its scenes.
 - **Consumer:** `scripts/package_bundle.sh`, and the packager that replaces it.
+
+## Thresholds relative to another attribute or held by one entity
+
+- **What:** an attribute's thresholds are fixed numbers in its declaration, the same for every entity that holds it.
+  Nothing announces "Health fell below a quarter of MaxHealth", and an entity cannot watch a level of its own.
+- **Where:** `AttributeRegistry::SetThresholds`, `SettleAttributes` (`engine/src/effects/AttributeSettle.cpp`).
+- **Trigger:** the first content that must answer a ratio or a per-entity level rather than read it. A HUD's
+  critical level is a read and does not need this.
+- **Consumer:** that game's low-health answers, such as a heartbeat or a boss's second stage.
+
+## A render-mesh-only cook writes cells without lightmap coordinates
+
+- **What:** a cook profile that targets only render meshes keeps the lightmap of an earlier cook, but
+  lays out no charts, so the cells it writes, and the decals cut from them, have no lightmap
+  coordinates and do not read it.
+- **Where:** `BakesLightmap` (`document/DocumentCookSnapshot.h`), which `CollectDocumentCookInput`
+  asks before it charts the brushes.
+- **Impact:** a level cooked that way shows without its baked light until it is cooked in full.
+- **Trigger:** the first cook profile, built in or a project's own, that targets render meshes without
+  the lightmap.
+- **Consumer:** that profile's user: a designer who recooks geometry and keeps the light.
+
+## Placed decals of a prop hidden while the game runs
+
+- **What:** a placed decal on a mesh cooks to a mesh entity of its own, the mesh's child, with its own
+  visibility. Hiding the mesh leaves the decal drawn.
+- **Where:** `EmitDecals` (`document/DecalCook.cpp`); `docs/renderer/decals.md`, "Placed decals".
+- **Trigger:** the first game that hides a mesh while it runs that wears a placed decal.
+- **Consumer:** that game's props, such as a pickup or a breakable with a label.
+
+## Placed decals that reach into the next zone
+
+- **What:** each zone's cook cuts its decals from its own surfaces. A box that crosses a zone's border
+  takes nothing on the other side, and a mesh on several zones' borders gets its own zone's decals only.
+- **Where:** `CollectDecals` (`document/DecalCookInput.cpp`), which sees one zone's document.
+- **Trigger:** the first level that wants one picture across a border between two zones.
+- **Consumer:** designers of worlds split into zones.

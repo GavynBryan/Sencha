@@ -94,11 +94,14 @@ using GltfBufferReader = std::function<bool(std::string_view uri, std::vector<st
                                    std::string* error = nullptr,
                                    const GltfBufferReader& readBuffer = {});
 
-// MikkTSpace over one section's triangles: de-index, generate, re-weld
-// exact-duplicate vertices. Exposed for tests; the import calls it for
-// primitives that have UVs but no authored tangents. `influences`, when
-// given, is per vertex and is carried through with its vertex, so a corner
-// welds only with one that agrees on both.
+// Keeps one of each set of vertices that are equal bit for bit, in the order the indices first name
+// them, and drops those no index names. `influences`, when given, is per vertex: two weld only if it
+// agrees as well.
+void WeldIdenticalVertices(std::vector<StaticMeshVertex>& vertices, std::vector<uint32_t>& indices,
+                           std::vector<MeshSkinInfluence>* influences = nullptr);
+
+// MikkTSpace over one section's triangles: de-index, generate, WeldIdenticalVertices. The import calls
+// it for primitives that have UVs but no authored tangents.
 [[nodiscard]] bool GenerateSectionTangents(std::vector<StaticMeshVertex>& vertices,
                                            std::vector<uint32_t>& indices,
                                            std::string* error = nullptr,

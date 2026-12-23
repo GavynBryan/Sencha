@@ -86,7 +86,7 @@ void ChainTool::Reaim(ToolContext& ctx)
 InputConsumed ChainTool::OnHover(ToolContext& ctx, EditorViewport& viewport, Vec2d pos)
 {
     const std::optional<PlacementLanding> landing =
-        PlacementLandingAt(ctx.Picking, viewport, pos, ctx.Scene, ctx.Grid);
+        PlacementLandingAt(ctx.Picking, viewport, pos, ctx.Scene, ctx.Grid, PlacementStance::Upright);
     if (landing)
         Hang(ctx, ReadChainEnd(ctx.Document, *landing));
     else

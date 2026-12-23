@@ -38,7 +38,9 @@
 #include <projectile/ProjectileVerbs.h>
 #include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
+#include <logic/AttributeCrossed.h>
 #include <world/EntityDestruction.h>
+#include <world/GravityQueries.h>
 
 
 bool InstallEngineVocabulary(World& world)
@@ -83,11 +85,13 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<PhysicsQueryOperations>(nullptr, &queryScope);
     DeclareAuthoredApi<NavigationOperations>(nullptr, &queryScope);
     DeclareCounterVocabulary(scope, queryScope, eventScope);
+    DeclareAttributeCrossedEvent(eventScope);
     DeclareInventoryVocabulary(scope, queryScope);
     DeclareEquipmentVocabulary(scope, queryScope);
     DeclareAuthoredApi<VehicleOperations>(&scope, &queryScope);
     DeclareAuthoredApi<DecisionQueries>(nullptr, &queryScope);
     DeclareAuthoredApi<PawnOperations>(&scope, nullptr);
+    DeclareAuthoredApi<GravityQueries>(nullptr, &queryScope);
 
     const bool engineDeclared = CommitTogether(scope, queryScope, eventScope);
     const bool perceptionDeclared = InstallPerceptionVocabulary(world);

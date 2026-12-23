@@ -30,6 +30,7 @@
 #include <map>
 #include <span>
 #include <string_view>
+#include <utility>
 
 namespace
 {
@@ -318,14 +319,19 @@ GameplayTagDeclarations ContentTagDeclarations(RuntimeAssets& assets, const Conc
 void DeclareContentAttributes(RuntimeAssets& assets, const ConcreteDataPaths& data, AttributeRegistry& attributes,
                               std::vector<std::string>& errors)
 {
+    std::vector<std::pair<std::string, AttributeDeclarations>> files;
     ForEachDeclaration<AttributeDeclarations>(
         assets, data, kAttributeDeclarationsType, errors,
-        [&](const std::string& path, const AttributeDeclarations& declared) {
+        [&](const std::string& path, const AttributeDeclarations& declared) { files.emplace_back(path, declared); });
+    // Every file's attributes first, so a bound may name one declared anywhere.
+    for (const auto declare : { &DeclareAttributes, &DeclareAttributeLimits })
+        for (const auto& [path, declared] : files)
+        {
             std::vector<std::string> refused;
-            DeclareAttributes(declared, attributes, refused);
+            declare(declared, attributes, refused);
             for (const std::string& message : refused)
                 errors.push_back(std::format("{}: {}", path, message));
-        });
+        }
 }
 
 // Merged first, so a profile may name a channel another file declares. Any World may hold

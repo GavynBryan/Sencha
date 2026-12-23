@@ -323,17 +323,17 @@ struct ReplicationSnapshotWire
     static constexpr std::uint8_t CountBits = 11;
     static constexpr std::uint8_t ComponentCountBits = 8;
     static constexpr std::uint8_t ComponentIndexBits = 8;
-    // Whether an entity record carries the authored identity that lets a client
-    // recognise its own copy, and whether it carries any removals. One bit
-    // each, on every entity of every snapshot, because a reader cannot infer
-    // either from anything it holds -- and a presence bit the two sides
-    // disagree about is the rest of the snapshot read at the wrong offset.
-    //
-    // Bits rather than counts because both are rare and an entity is not: a
-    // byte-wide removal count on every entity cost more across a seeding
-    // datagram than the removals it described ever would.
-    static constexpr std::uint8_t AuthoredPresentBits = 1;
+    // Whether an entity record introduces anything, and whether it carries any
+    // removals. One bit each, on every entity of every snapshot, because a
+    // reader cannot infer either from anything it holds.
+    static constexpr std::uint8_t IntroducesBits = 1;
     static constexpr std::uint8_t RemovalsPresentBits = 1;
+    // Only in a record that introduces something: whether the peer may see
+    // owner-only runs, whether the authored identity follows, and beside each
+    // component whether it is one of those introduced (ReplicationIntroduces).
+    static constexpr std::uint8_t SeesOwnerFieldsBits = 1;
+    static constexpr std::uint8_t AuthoredPresentBits = 1;
+    static constexpr std::uint8_t ComponentIntroducedBits = 1;
     // Whether the record names the entity's zone, which it does only while the
     // peer may hold it somewhere else (ReplicationChangeStore::ZoneChangedAt).
     // The zone follows as a variable width; zero is the persistent partition.
