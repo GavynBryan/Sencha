@@ -67,9 +67,9 @@ BoundDecisionProfile* DecisionBindings::Bind(const World& world, const DecisionP
     const LeasedBindingStep step =
         bound->Table.Update(*Use.Assets, queries, world.TryGetResource<GameplayTagRegistry>(), Errors);
     const SelectionTable* table = bound->BoundTable();
-    if (step == LeasedBindingStep::Moved && table != nullptr)
+    if (step == LeasedBindingStep::Rebound && table != nullptr)
         Resolve(world, *bound, *table);
-    else if (step == LeasedBindingStep::Moved)
+    else if (step == LeasedBindingStep::Rebound)
         Report(std::format("Decision table '{}' did not bind: {}", bound->Profile.Table, JoinText(Errors, "; ")));
     return table != nullptr ? bound : nullptr;
 }
@@ -133,7 +133,7 @@ BoundDecisionOption DecisionBindings::ResolveOption(const World& world, const Bo
     }
     const std::string& claim = out.Plan->Claim.Tag;
     out.ClaimTag = ResolveTag(world, table, std::format("option '{}' claims", option.Name), claim);
-    out.Sound = (claim.empty() || out.ClaimTag.IsValid()) && ReadsOnlySuppliedInputs(option, bound);
+    out.Usable = (claim.empty() || out.ClaimTag.IsValid()) && ReadsOnlySuppliedInputs(option, bound);
     return out;
 }
 
@@ -160,9 +160,10 @@ bool DecisionBindings::IsGranted(const World& world, EntityId agent, BoundDecisi
     if (IsAbilityGranted(world, agent, bound.Ability))
         return true;
     if (!bound.WarnedNotGranted && Use.Log != nullptr)
-        Use.Log->Warn("Decision profile for table '{}' runs option '{}' by '{}', which its agent is not granted; the "
-                      "option is not chosen until it is",
-                      profile.Profile.Table, bound.Plan->Option, bound.Plan->Ability);
+        Use.Log->Warn("Decision profile for table '{}' runs option '{}' by '{}', which {}; the option is not chosen until "
+                      "it is",
+                      profile.Profile.Table, bound.Plan->Option, bound.Plan->Ability,
+                      bound.Ability.IsValid() ? "its agent is not granted" : "is not a defined ability");
     bound.WarnedNotGranted = true;
     return false;
 }
@@ -199,9 +200,10 @@ const CandidateEvaluation* DecisionBindings::BindPlace(const World& world, std::
     const CandidateBindEnvironment environment{ world.TryGetResource<GameplayTagRegistry>(),
                                                 Use.Queries != nullptr ? &Use.Queries->Registry() : nullptr };
     if (place->Evaluation.Update(*Use.Assets, Use.Assets->CandidateOperations, environment, Errors)
-        == LeasedBindingStep::Moved)
+        == LeasedBindingStep::Rebound)
         ReportPlace(*place);
-    return place->Evaluation.Get().Evaluation();
+    const CandidateEvaluation* evaluation = place->Evaluation.Get().Evaluation();
+    return evaluation != nullptr && CandidateEvaluator::Fits(*evaluation, PlaceScratch) ? evaluation : nullptr;
 }
 
 void DecisionBindings::ReportPlace(const BoundPlace& place) const
@@ -212,10 +214,16 @@ void DecisionBindings::ReportPlace(const BoundPlace& place) const
         Report(std::format("Decision place '{}' did not bind: {}", place.Path, JoinText(Errors, "; ")));
         return;
     }
+    std::size_t filled = 0;
     // Slot 0 is the querier, which the evaluator fills.
     for (const CandidateSlotDesc& slot : evaluation->Slots().subspan(1))
-        if (!Slots.Fills(slot.Name))
+        if (Slots.HasSlot(slot.Name))
+            ++filled;
+        else
             Report(std::format("Decision place '{}' has slot '{}', which nothing fills", place.Path, slot.Name));
+    if (filled > DecisionSlots::kMaxBound)
+        Report(std::format("Decision place '{}' has {} slots to fill and an agent fills at most {}; the rest stay empty",
+                           place.Path, filled, DecisionSlots::kMaxBound));
     if (!CandidateEvaluator::Fits(*evaluation, PlaceScratch))
         Report(std::format("Decision place '{}' never runs: it asks for more than the {} candidates, {} criteria and {} "
                            "reachable regions a place run holds",

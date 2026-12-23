@@ -132,10 +132,12 @@ chosen, and the agent's other options go on.
 | an option of the table with no plan in the profile | error | ruled out |
 | an option that reads an input the game does not register | error | ruled out |
 | a claim tag that is not a registered gameplay tag | error | ruled out |
-| an ability the agent is not granted | warning, at the first decision that finds it | ruled out until it is granted |
+| an ability that is not defined, or that the agent is not granted | warning, at the first decision that finds it | ruled out until it is granted |
 | a table or place evaluation that does not load | error, once until an asset is added or edited, when it is tried again | the agent does not decide without its table; an option is ruled out without its place |
+| a table or place evaluation path that names another type of data file | error, with the reason | as one that does not load |
 | a place evaluation that does not bind, or asks for more than a place run holds | error, with the reason | ruled out each time it is tried |
 | a place evaluation's slot that nothing fills | error | runs if the slot is not required |
+| a place evaluation with more than 16 slots for the agent to fill | error | the slots past the sixteenth stay empty |
 | a plan for an option the table does not have | error | none to rule out |
 | a `hostile` tag that is not a registered gameplay tag | error | the agent never has a target |
 | a table entity other than `querier` and `target` | error | what reads it has no value |
@@ -162,7 +164,8 @@ may also replace a built-in slot by registering the same name.
 
 ## Hooks
 
-`DecisionHooks`, all optional:
+`DecisionHooks`, all optional. A hook may write components but not add or remove one, nor destroy
+an entity: the pass holds pointers to the agents it is deciding for.
 
 | Hook | Called |
 |---|---|

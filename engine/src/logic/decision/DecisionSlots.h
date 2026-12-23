@@ -19,6 +19,8 @@ class PhysicsWorld;
 class DecisionSlots
 {
 public:
+    static constexpr std::size_t kMaxBound = 16;
+
     // `physics` stops a predicted target at walls and ledges; null predicts it straight on.
     explicit DecisionSlots(const PhysicsWorld* physics);
     DecisionSlots(const DecisionSlots&) = delete;
@@ -26,7 +28,7 @@ public:
 
     // Replaces a slot of the same name.
     void Register(std::string name, DecisionSlot slot);
-    [[nodiscard]] bool Fills(std::string_view name) const;
+    [[nodiscard]] bool HasSlot(std::string_view name) const;
     // The slots of `evaluation` that hold points for this agent now; valid until the next call.
     [[nodiscard]] std::span<const CandidateSlotBinding> Bind(const CandidateEvaluation& evaluation,
                                                              const DecisionSlotQuery& query);
@@ -44,7 +46,7 @@ private:
 
     const PhysicsWorld* Physics;
     std::vector<std::pair<std::string, DecisionSlot>> Slots;
-    std::array<CandidateSlotBinding, 16> Bindings{};
+    std::array<CandidateSlotBinding, kMaxBound> Bindings{};
     OnePoint TargetPoint{};
     OnePoint TargetPositionPoint{};
     OnePoint CurrentPoint{};

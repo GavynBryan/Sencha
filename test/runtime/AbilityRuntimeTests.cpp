@@ -2760,7 +2760,7 @@ TEST_F(AbilityRuntime, AStartAskedForAndRefusedIsReadableUntilTheNextPass)
     queue.Push({ .Kind = AbilityRequestKind::Activate, .Actor = actor, .Ability = charge });
     queue.Push({ .Kind = AbilityRequestKind::Activate, .Actor = actor, .Ability = read });
     Step();
-    const std::vector<AbilityRequestRefusal>& refused = Entities.GetResource<AbilityRequestRefusals>().Last;
+    const std::vector<AbilityRequestRefusal>& refused = Entities.GetResource<AbilityRequestRefusals>().LastPass;
     ASSERT_EQ(refused.size(), 1u) << "the start that went ahead is not among them";
     EXPECT_EQ(refused.front().Actor, actor);
     EXPECT_EQ(refused.front().Ability, read);
@@ -2780,8 +2780,21 @@ TEST_F(AbilityRuntime, ARefusedEntryStartNamesTheAbilityOfItsEntry)
     Entities.GetResource<AbilityRequestQueue>().Push(
         { .Kind = AbilityRequestKind::ActivateEntry, .Actor = actor, .Source = gone, .Entry = entry });
     Step();
-    const std::vector<AbilityRequestRefusal>& refused = Entities.GetResource<AbilityRequestRefusals>().Last;
+    const std::vector<AbilityRequestRefusal>& refused = Entities.GetResource<AbilityRequestRefusals>().LastPass;
     ASSERT_EQ(refused.size(), 1u);
     EXPECT_EQ(refused.front().Ability, read);
+    EXPECT_EQ(refused.front().Reason, AbilityRefusal::NotGranted);
+}
+
+TEST_F(AbilityRuntime, AStartAskedForAnActorWithNoAbilitiesIsRefused)
+{
+    const AbilityId read = Define("asset://abilities/read_source.sdata", kReadSource);
+    const EntityId bare = Entities.CreateEntity();
+    AbilityRequestQueue& queue = Entities.GetResource<AbilityRequestQueue>();
+    queue.Push({ .Kind = AbilityRequestKind::Cancel, .Actor = bare, .Ability = read });
+    queue.Push({ .Kind = AbilityRequestKind::Activate, .Actor = bare, .Ability = read });
+    Step();
+    const std::vector<AbilityRequestRefusal>& refused = Entities.GetResource<AbilityRequestRefusals>().LastPass;
+    ASSERT_EQ(refused.size(), 1u) << "a cancel is nothing to refuse";
     EXPECT_EQ(refused.front().Reason, AbilityRefusal::NotGranted);
 }

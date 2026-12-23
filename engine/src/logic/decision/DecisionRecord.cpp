@@ -47,16 +47,16 @@ namespace
 std::string DescribeDecision(const DecisionRecord& record)
 {
     const SelectionTable* table = record.Profile != nullptr ? record.Profile->BoundTable() : nullptr;
-    if (table == nullptr)
-        return "its decision table does not bind";
-    std::string text = std::format("table '{}': {}\n", table->Name(), record.Note);
-    text += DescribeSelectionTrace(record.Trace, *table);
+    std::string text = table != nullptr ? std::format("table '{}': {}\n", table->Name(), record.Note)
+                                        : "its decision table does not bind\n";
+    if (table != nullptr)
+        text += DescribeSelectionTrace(record.Trace, *table);
     if (!record.Refused.empty())
         text += std::format("  last refusal: {}\n", record.Refused);
     if (record.Places)
         text += DescribeCandidateTrace(*record.Places);
-    if (record.Nowhere)
-        text += "  last run that found nowhere:\n" + DescribeCandidateTrace(*record.Nowhere);
+    if (record.LastFailedPlaces)
+        text += "  last run that found nowhere:\n" + DescribeCandidateTrace(*record.LastFailedPlaces);
     return text;
 }
 

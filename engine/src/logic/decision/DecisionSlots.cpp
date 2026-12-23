@@ -14,7 +14,7 @@ namespace
     // How far ahead a predicted target is placed.
     constexpr float kPredictedSeconds = 1.2f;
     // How long a lost contact is followed on along its last motion.
-    constexpr float kMostContactSeconds = 2.0f;
+    constexpr float kMaxContactSeconds = 2.0f;
 }
 
 DecisionSlots::DecisionSlots(const PhysicsWorld* physics)
@@ -37,7 +37,7 @@ void DecisionSlots::Register(std::string name, DecisionSlot slot)
         Slots.emplace_back(std::move(name), std::move(slot));
 }
 
-bool DecisionSlots::Fills(std::string_view name) const
+bool DecisionSlots::HasSlot(std::string_view name) const
 {
     return std::ranges::find(Slots, name, &std::pair<std::string, DecisionSlot>::first) != Slots.end();
 }
@@ -57,7 +57,7 @@ std::span<const CandidateSlotBinding> DecisionSlots::Bind(const CandidateEvaluat
     return std::span(Bindings).first(bound);
 }
 
-// Seen now, the target is read where it stands; otherwise it is where it
+// While it is in sight, the target is read where it stands; otherwise it is where it
 // was known to be, facing the way it faced then.
 DecisionSlots::Points DecisionSlots::Target(const DecisionSlotQuery& query)
 {
@@ -90,7 +90,7 @@ DecisionSlots::Points DecisionSlots::Contact(const DecisionSlotQuery& query)
 {
     if (!query.Agent.Engaged)
         return std::nullopt;
-    const float ahead = std::min(query.Agent.SecondsSinceContact, kMostContactSeconds);
+    const float ahead = std::min(query.Agent.SecondsSinceContact, kMaxContactSeconds);
     const float speed = query.Agent.ContactVelocity.Magnitude();
     ContactPoint[0] = CandidatePoint{ .Position = query.Agent.ContactPosition + query.Agent.ContactVelocity * ahead,
                                       .Forward = speed > 0.1f ? query.Agent.ContactVelocity / speed : Vec3d::Zero() };

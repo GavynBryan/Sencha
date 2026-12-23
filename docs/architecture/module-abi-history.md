@@ -3865,10 +3865,11 @@ gains `RaycastBody`. No save, wire or cooked format changes, and a scene without
 
 ## v203
 
-**Enemy content that does not fit is said by name.** `DescribeSelectionTrace` takes the table, so it can name what it
+**Enemy content that does not fit is reported by name.** `DescribeSelectionTrace` takes the table, so it can name what it
 describes, and `SelectionConsideration` gains `Reads`. `DecisionRecord` leaves `logic/decision/DecisionAgentSystem.h`;
 `DecisionAgents::Describe` is how a game reads it. An option whose ability its agent is not granted is ruled out before
 `OptionChosen`, so a game cannot grant it there. An option whose start is refused is ruled out for a while, and has
 `OptionEnded` called only if it had run. New: `AbilityRequestRefusals` (a World resource, `abilities/AbilityRequestRefusals.h`),
-`IsAbilityGranted`, `JoinText` (`core/text/JoinText.h`), and `CandidateEvaluator::Fits` is public. No save, wire or cooked
+`IsAbilityGranted`, `JoinText` (`core/text/JoinText.h`), and `CandidateEvaluator::Fits` is public. A data file that does not
+load is always named in its error. No save, wire or cooked
 format changes.

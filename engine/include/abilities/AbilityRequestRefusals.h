@@ -17,5 +17,5 @@ struct AbilityRequestRefusal
 // ability pass turned away, in the order asked. Each pass begins it again.
 struct AbilityRequestRefusals
 {
-    std::vector<AbilityRequestRefusal> Last;
+    std::vector<AbilityRequestRefusal> LastPass;
 };

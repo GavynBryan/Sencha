@@ -32,7 +32,7 @@ struct BoundDecisionOption
     AbilityId Ability;
     GameplayTagId ClaimTag;
     // It has a plan, and all it reads and claims exists. One that is not sound is never chosen.
-    bool Sound = false;
+    bool Usable = false;
     bool WarnedNotGranted = false;
 };
 
@@ -75,7 +75,7 @@ public:
     [[nodiscard]] BoundDecisionProfile* Find(const DecisionProfile* profile) const;
     // Null while the evaluation is not loaded or does not bind.
     [[nodiscard]] const CandidateEvaluation* BindPlace(const World& world, std::string_view path);
-    // Whether `agent` holds the option's ability; the first of a profile's agents that does not is said.
+    // Whether `agent` holds the option's ability; the first of a profile's agents that does not is logged.
     [[nodiscard]] bool IsGranted(const World& world, EntityId agent, BoundDecisionProfile& profile,
                                  std::uint32_t option) const;
 

@@ -228,9 +228,7 @@ namespace
         if (!id.IsValid())
             return pass.Refuse(request.Actor, key, AbilityRefusal::Capacity).Refusal;
         const AbilityGrant grant = *actor.Grant(id);
-        AbilityActivationKey started = key;
-        started.Ability = entry->Ability;
-        const AbilityStart start = pass.TryStart(actor, grant, started, kAbilityNoTrigger, request.Instigator);
+        const AbilityStart start = pass.TryStart(actor, grant, key, kAbilityNoTrigger, request.Instigator);
         if (!start.Started())
             (void)RevokeAbilityGrant(world, request.Actor, id);
         return start.Refusal;
@@ -254,7 +252,7 @@ namespace
     }
 
     // The ability a request starts: its entry's, for one that names an entry.
-    AbilityId StartedBy(const World& world, const AbilityRequest& request)
+    AbilityId AbilityAskedFor(const World& world, const AbilityRequest& request)
     {
         const AbilityGrantEntries* entries = world.TryGetResource<AbilityGrantEntries>();
         const AbilityGrantEntry* entry = request.Kind == AbilityRequestKind::ActivateEntry && entries != nullptr
@@ -263,10 +261,11 @@ namespace
         return entry != nullptr ? entry->Ability : request.Ability;
     }
 
-    AbilityRefusal Answer(AbilityPass& pass, World& world, const StoragePartitionSet* partitions,
-                          AbilityRequestQueue& queue, const AbilityRequest& request, const AbilityActivationKey& key)
+    AbilityRefusal AnswerRequest(AbilityPass& pass, World& world, const StoragePartitionSet* partitions,
+                                 AbilityRequestQueue& queue, const AbilityRequest& request,
+                                 const AbilityActivationKey& key)
     {
-        if (!world.IsAlive(request.Actor) || !world.HasComponent<ActiveAbilities>(request.Actor))
+        if (!world.IsAlive(request.Actor))
             return AbilityRefusal::None;
         // A dormant actor keeps its request for the tick it wakes.
         if (partitions != nullptr && !partitions->Contains(world.GetEntityPartition(request.Actor)))
@@ -276,6 +275,10 @@ namespace
             queue.Push(request);
             return AbilityRefusal::None;
         }
+        if (!world.HasComponent<ActiveAbilities>(request.Actor))
+            return request.Kind == AbilityRequestKind::Cancel
+                ? AbilityRefusal::None
+                : pass.Refuse(request.Actor, key, AbilityRefusal::NotGranted).Refusal;
         const AbilityActor actor{ &world, request.Actor, {}, kLocalInputActionSource,
                                   &world.GetResource<AbilityActivations>(), &world.GetResource<AbilityGrantLists>() };
         switch (request.Kind)
@@ -287,11 +290,12 @@ namespace
         return AbilityRefusal::None;
     }
 
-    void Requests(AbilityPass& pass, World& world, const StoragePartitionSet* partitions, AbilityPassScratch& scratch)
+    void AnswerRequests(AbilityPass& pass, World& world, const StoragePartitionSet* partitions,
+                        AbilityPassScratch& scratch)
     {
         AbilityRequestRefusals* refusals = world.TryGetResource<AbilityRequestRefusals>();
         if (refusals != nullptr)
-            refusals->Last.clear();
+            refusals->LastPass.clear();
         AbilityRequestQueue* queue = world.TryGetResource<AbilityRequestQueue>();
         if (queue == nullptr || queue->Pending.empty())
             return;
@@ -303,12 +307,12 @@ namespace
             const AbilityRequest& request = scratch.Requests[i];
             // Counted per actor so a start's name owes nothing to what others asked.
             std::uint8_t& asked = scratch.RequestsByActor[request.Actor];
-            const AbilityActivationKey key{ .CommandTick = pass.Tick(), .Ability = request.Ability,
+            const AbilityActivationKey key{ .CommandTick = pass.Tick(), .Ability = AbilityAskedFor(world, request),
                                             .Origin = static_cast<std::uint8_t>(kAbilityRequestOrigin + asked) };
             asked = std::min<std::uint8_t>(asked + 1, 0x7F);
-            const AbilityRefusal refusal = Answer(pass, world, partitions, *queue, request, key);
-            if (refusal != AbilityRefusal::None && refusals != nullptr)
-                refusals->Last.push_back({ .Actor = request.Actor, .Ability = StartedBy(world, request), .Reason = refusal });
+            const AbilityRefusal refusal = AnswerRequest(pass, world, partitions, *queue, request, key);
+            if (refusal != AbilityRefusal::None && refusals != nullptr && request.Kind != AbilityRequestKind::Cancel)
+                refusals->LastPass.push_back({ .Actor = request.Actor, .Ability = key.Ability, .Reason = refusal });
         }
         scratch.Requests.clear();
     }
@@ -517,7 +521,7 @@ void RunAbilityPass(World& world, const AbilityHost& host, const FixedSimTime& n
     }
 
     if (authority)
-        Requests(pass, world, partitions, scratch);
+        AnswerRequests(pass, world, partitions, scratch);
 
     for (const EntityId entity : scratch.Actors)
         if (ready(entity))

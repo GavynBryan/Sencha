@@ -23,7 +23,7 @@ struct DecisionRecord
     std::string Refused{};
     std::optional<CandidateTrace> Places{};
     // The last place run that found nowhere, kept past the runs after it.
-    std::optional<CandidateTrace> Nowhere{};
+    std::optional<CandidateTrace> LastFailedPlaces{};
 };
 
 [[nodiscard]] std::string DescribeDecision(const DecisionRecord& record);

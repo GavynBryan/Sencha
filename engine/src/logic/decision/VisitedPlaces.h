@@ -1,10 +1,10 @@
 #pragma once
 
+#include <core/containers/BoundedRing.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
 #include <spatial/candidates/CandidateTypes.h>
 
-#include <cstddef>
 #include <span>
 #include <vector>
 
@@ -15,6 +15,7 @@ public:
     void Record(GameplayTagId group, const Vec3d& place, double now);
     // Those of the last half minute; valid until the next call.
     [[nodiscard]] std::span<const CandidatePoint> Recent(GameplayTagId group, double now);
+    void Clear() { Groups.clear(); }
 
 private:
     struct Visit
@@ -26,9 +27,7 @@ private:
     struct GroupVisits
     {
         GameplayTagId Group;
-        std::vector<Visit> Visits;
-        // The oldest once full, which the next visit overwrites.
-        std::size_t Next = 0;
+        BoundedRing<Visit> Visits;
     };
 
     std::vector<GroupVisits> Groups;
