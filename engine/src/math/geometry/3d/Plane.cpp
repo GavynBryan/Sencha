@@ -1,6 +1,6 @@
 #include <math/geometry/3d/Plane.h>
 
-#include "ConvexPolygonClip.h"
+#include <math/geometry/3d/ConvexPolygonClip.h>
 
 #include <cassert>
 #include <cmath>

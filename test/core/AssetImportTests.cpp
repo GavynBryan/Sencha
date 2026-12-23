@@ -739,14 +739,12 @@ TEST(ForgetImportedSource, ForgetsWhatEveryTargetPublished)
     {
         index.Put({ .SourceRelPath = "levels/hub.sscene", .Target = scene, .InputFingerprint = 1,
                     .Artifacts = { { "asset://" + scene, ".cooked/" + scene, AssetType::Scene } } });
-        AssetRecord record;
-        record.Type = AssetType::Scene;
-        record.Path = "asset://" + scene;
-        ASSERT_TRUE(registry.Register(record));
+        root.WriteFile(".cooked/" + scene, "a cooked scene");
     }
     const std::string indexPath = (root.Path() / ".cooked/index.json").generic_string();
-    std::filesystem::create_directories(root.Path() / ".cooked");
     ASSERT_TRUE(index.SaveToFile(indexPath));
+    (void)registry.AddMount(root.Path());
+    ASSERT_EQ(RegisterCookedAssets(root.Path().generic_string(), registry), 2);
 
     EXPECT_TRUE(ForgetImportedSource(root.Path().generic_string(), "levels/hub.sscene", registry));
     for (const std::string& scene : scenes)

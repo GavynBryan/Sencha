@@ -3725,6 +3725,13 @@ carry `Text`; `AbilityGrantEntries::Parameters` answers `AbilityParameterValue`s
 
 ## v192
 
+**A surface's triangles can be clipped to a decal's box.** New: `render/DecalClip.h` (`ClipToDecalBox`, `DecalSurface`,
+`DecalBox`, `DecalGeometry`) and `math/geometry/3d/ConvexPolygonClip.h`, the polygon clip under `ClipConvexPolygon` for
+any type of corner. Gone, with no replacement: `render/TextureProjectionPolicy.h`. No save, wire, scene or cooked format
+changes.
+
+## v193
+
 **A zone's acoustics are cooked and loaded with it.** `AssetType::Acoustics` and the `.sacoustic` file are new, and
 `SmapSidecars` and `StagedSidecars` gain `Acoustics`. New headers: `spatial/acoustic/` (`AcousticZone.h`, `AcousticCells.h`,
 `SolidSpans.h`, `AcousticZoneFile.h`, and `ZoneAcoustics.h`, whose `AcousticZones` is a World resource),
