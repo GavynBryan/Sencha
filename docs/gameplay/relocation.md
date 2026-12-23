@@ -137,7 +137,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `ObservationMemory` | emptied |
 | `DecisionAgent` | `ForgetDecisionPlace`: claim, target, destination and contact let go |
 | `NavAgentRequest` | given again with a fresh id, so its route is planned from where the agent now is; a point order's point stays where it was, since it names a place in the world |
-| sensor pairs touching the group | forgotten (group rule) |
+| sensor pairs touching the group | none: the next sample publishes Exit where it left and Enter where it arrived |
 | contact lines that are in the group or out from a member | drawn home through their own exit, `RetractContactLinesOf` (group rule); a line out from a member that stays behind has its tip, transforms and history carried through the mapping, so it draws home on the instigator's side |
 | `PhysicsBodyLink` | the live body teleported to the relocated pose; a dynamic, awake body's backend velocities set from the turned `RigidBody` (`Mirrors`) |
 | `CharacterMoverLink` | the mover moved to the relocated position without a snap (`Mirrors`) |

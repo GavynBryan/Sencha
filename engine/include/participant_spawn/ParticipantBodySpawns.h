@@ -12,6 +12,7 @@
 
 class Logger;
 class World;
+struct RestoredBodies;
 struct RestoredBody;
 
 struct ParticipantBodySpawnRequest
@@ -60,7 +61,6 @@ private:
     {
         SceneSpawnId Spawn;
         std::string Path;
-        bool Restored = false;
     };
     struct Attempt
     {
@@ -72,6 +72,8 @@ private:
     [[nodiscard]] Transform3f RestoredRoot(const RestoredBody& restored, const Transform3f& fallback) const;
     bool MatchesPending(EntityId participant, SceneSpawnId spawn) const;
     void Settle(const Attempt& attempt);
+    [[nodiscard]] RestoredBodies* RestoredBy(SceneSpawnId spawn) const;
+    void EndAttempt(EntityId participant);
 
     World& Entities;
     SceneSpawnService& Spawns;
