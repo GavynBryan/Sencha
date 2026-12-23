@@ -349,6 +349,52 @@ TEST_F(LiveDecalTest, AScratchDocumentShowsThoseThatLieOnWhatItHolds)
     EXPECT_FALSE(Shown().empty());
 }
 
+TEST_F(LiveDecalTest, EachPieceOfAMirroredAndArrayedBrushShowsItAsCooked)
+{
+    const EntityId brush = Box(kOnWall + Vec3d(-0.6f, 0, -1), 0, { 0.5f, 0.5f, 1 });
+    MirrorModifier mirror;
+    mirror.Source = MirrorPlaneSource::Custom;
+    mirror.CustomPlane = Plane::FromNormalAndDistance({ 0, 1, 0 }, -1.0f);
+    ArrayModifier array;
+    array.Placement = ArrayPlacement::ConstantOffset;
+    array.Count = 2;
+    array.Offset = { 1.2f, 0, 0 };
+    Document.GetScene().SetBrushModifiers(brush, { BrushModifier{ .Params = mirror }, BrushModifier{ .Params = array } });
+    PlaceDecal(Facing({}), Decal{ .Size = { 8, 8 } });
+
+    ExpectShownIsCooked();
+    float area = 0.0f;
+    for (const DecalTriangle& triangle : Shown())
+    {
+        const auto& [a, b, c] = triangle.Corners;
+        area += (b.Position - a.Position).Cross(c.Position - a.Position).Magnitude() * 0.5f;
+    }
+    EXPECT_NEAR(area, 4.0f, 1e-3f) << "a face of 1 m a side on each of the four pieces";
+}
+
+// Both levels give their entities the same ids.
+TEST_F(LiveDecalTest, ABuilderGivenAnotherDocumentAndThenTheFirstShowsEachOnesOwn)
+{
+    Wall();
+    PlaceDecal(Facing({}));
+    EditorDocument other{ Logging };
+    other.SetDefaultMaterial(kPlain);
+    const Vec3d away{ 20, 0, 0 };
+    other.GetScene().CreateBrush(kOnWall + away - Vec3d(0, 0, 1), { 4, 4, 1 });
+    const EntityId there = other.GetScene().CreateEntity(Facing(away), "Decal");
+    other.GetScene().GetRegistry().Components.AddComponent(there, Decal{ .Material = Material(kSticker) });
+    other.GetScene().RefreshDerivedTransforms();
+
+    ExpectShownIsCooked();
+    View.Build(other);
+    const std::vector<DecalTriangle> shownThere = ShownIn(View.BrushQueue());
+    ASSERT_FALSE(shownThere.empty());
+    for (const DecalTriangle& triangle : shownThere)
+        EXPECT_GT(triangle.Corners[0].Position.X, kOnWall.X + 10.0f);
+    ExpectShownIsCooked();
+    EXPECT_EQ(Bakes.BakeCount(), Bakes.DestroyCount() + Bakes.RecordCount() + 1) << "a decal's mesh was left behind";
+}
+
 TEST_F(LiveDecalTest, HangingADecalElsewhereWithoutMovingItMakesTheCompiledViewStale)
 {
     Wall();
