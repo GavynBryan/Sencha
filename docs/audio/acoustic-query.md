@@ -3,7 +3,8 @@
 `AcousticQuery` (`engine/include/spatial/acoustic/AcousticQuery.h`) answers how sound gets from one
 position to another: how far it goes, what it loses, and where it seems to come from. It knows no sound,
 no listener and no character, so what plays a sound and what perceives one get the same answer. Sounds
-play through it ([sound-definitions.md](sound-definitions.md), "Behind walls"); characters do not hear through it yet.
+play through it ([sound-definitions.md](sound-definitions.md), "Behind walls"); characters hear
+by it ([perception.md](../plans/perception.md), "What is in the way").
 
 It reads what [the acoustic bake](acoustic-bake.md) made of each zone:
 

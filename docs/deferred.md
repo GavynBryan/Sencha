@@ -3576,11 +3576,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** `AcousticZones::BlockingVersion` is one number for the whole world, so a door
   that opens where a listener cannot hear it still has that listener's walk made again.
 - **Where:** `AcousticWalk::KnowsEveryOpening` (`engine/src/spatial/acoustic/AcousticWalk.cpp`).
-- **Fix:** walk again only for a rectangle within reach of the walk. There is one listener
-  today, whose walk takes about 0.02 ms in nine furnished rooms and 3 ms at the most.
-- **Trigger:** stage 19 of `docs/plans/audio.md`, where many characters keep walks and it
-  is decided how they share them.
-- **Consumer:** hearing.
+- **Fix:** walk again only for a rectangle within reach of the walk. Two walks are kept: the
+  player's, about 0.02 ms in nine furnished rooms and 3 ms at the most, and that of the last sound
+  characters heard. Characters keep none of their own.
+- **Trigger:** more than one walk kept for the length of a room or longer, or a level whose doors
+  are measured to have the player's made again on most frames.
+- **Consumer:** several players' ears on one machine.
 
 ## Doors in Kyusu's Listen From Here
 

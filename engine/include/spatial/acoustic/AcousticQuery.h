@@ -95,7 +95,7 @@ class AcousticQuery
 public:
     // The position every Ask is about, until the next call. It can be the one who hears or the
     // sound, whichever is asked about more often.
-    // What is gone farther than `mostMetres` to an opening for is not heard round corners.
+    // Sound is not followed round corners through openings farther than `mostMetres`.
     void StandAt(const AcousticZones& zones, const Vec3d& position, float mostMetres = AcousticWalk::kMostMetres)
     {
         Walk.StandAt(zones, position, mostMetres);

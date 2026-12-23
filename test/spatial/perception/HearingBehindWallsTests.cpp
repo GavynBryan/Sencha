@@ -58,6 +58,7 @@ TEST_F(HearingBehindWallsTest, InTheOpenASoundCarriesAsFarAsItDidWithoutAcoustic
     const Vec3d sound(5.0f, 1.6f, 1.0f);
     const float before = Heard(ear, sound, 10.0f);
     EXPECT_EQ(Stats().Walks, 0u) << "nothing was baked";
+    EXPECT_EQ(Harness.CoverageOf(ear), ScanCoverage::Complete);
     PutRooms({});
     EXPECT_FLOAT_EQ(Heard(ear, sound, 10.0f), before);
     EXPECT_EQ(Stats().Walks, 1u);
@@ -105,6 +106,17 @@ TEST_F(HearingBehindWallsTest, AnAcousticEdgeCountsForCharactersToo)
     Zones.Volumes.Add(AcousticEdge{ .Decibels = 30.0f },
                       { .Shape = CollisionShape::MakeBox({ 0.5f, 0.5f, 0.5f }), .IsTrigger = true }, place);
     EXPECT_EQ(Heard(ear, kInWest, 12.0f), 0.0f);
+}
+
+TEST_F(HearingBehindWallsTest, WhereNothingWasBakedAnAcousticEdgeCountsForNothing)
+{
+    const EntityId ear = Harness.Ear(kInEast);
+    Transform3f place = Transform3f::Identity();
+    place.Position = kInEast;
+    Zones.Volumes.Add(AcousticEdge{ .Decibels = 30.0f },
+                      { .Shape = CollisionShape::MakeBox({ 0.5f, 0.5f, 0.5f }), .IsTrigger = true }, place);
+    EXPECT_GT(Heard(ear, kInWest, 12.0f), 0.0f);
+    EXPECT_EQ(Harness.CoverageOf(ear), ScanCoverage::Complete);
 }
 
 TEST_F(HearingBehindWallsTest, ThroughAWorldLinkASoundIsAsNearAsItLooks)
