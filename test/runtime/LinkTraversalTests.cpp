@@ -30,6 +30,7 @@
 #include <movement/components/CharacterMovement.h>
 #include <movement/components/LinkCrossing.h>
 #include <navigation/NavAgent.h>
+#include <physics/LocalCollisionSets.h>
 #include <physics/components/CharacterController.h>
 #include <runtime/spawn/SceneSpawnOverlay.h>
 #include <time/ActorTime.h>
@@ -672,6 +673,7 @@ TEST(LinkTraversal, ADestinationNotResidentHoldsUntilItArrives)
     ASSERT_NE(fx.Links().FindWaiting(kDoor), nullptr);
 
     const EntityId walker = fx.Character(Vec3d{ 0, 1, -1 });
+    EXPECT_TRUE(ApertureClosedTo(fx.Entities(), walker, { kDoor, DockSide::A }));
     fx.Walk(walker, { Vec3d{ 0, 1, 0.3f } });
     EXPECT_EQ(fx.Serial(walker), 0u);
     EXPECT_EQ(fx.Refusals(CrossingRefusal::DestinationNotResident), 1u);
@@ -1587,4 +1589,23 @@ TEST(LinkTraversalSystemTest, ANewRuntimeAtTheOldAddressIsStillANewRuntime)
     system.Drain();
     EXPECT_TRUE(runtime->IsParticipationLeaseValid(held)) << "a lease id from the old runtime released a new one's";
     EXPECT_EQ(runtime->ParticipationLeaseCount(), 1u);
+}
+
+// Two openings meet at a corner: one still touches the first as its centre goes through the second.
+TEST(LinkTraversal, OneThatStillTouchesAnApertureGoesThroughAnotherAllTheSame)
+{
+    TraversalWorld fx;
+    fx.Import(kRoom, Zone({ { kRoomAperture, At(Vec3d{ 0, 1, 0 }) }, { kRoomSecond, At(Vec3d{ 1, 1, -0.9f }, 90.0f) } }));
+    fx.Import(kHall, Zone({ { kHallAperture, At(Vec3d{ 40, 1, 0 }, 90.0f) } }));
+    fx.Import(kAnnex, Zone({ { kAnnexAperture, At(Vec3d{ 80, 1, 0 }) } }));
+    fx.Author({ Link(kDoor, kRoom, kRoomAperture, kHall, kHallAperture),
+                Link(kWindow, kRoom, kRoomSecond, kAnnex, kAnnexAperture) });
+    fx.Update();
+    const EntityId walker = fx.Character(Vec3d{ 0, 1, -0.6f });
+    fx.Walk(walker, { Vec3d{ 0.5f, 1, -0.25f } });
+    ASSERT_EQ(fx.Crossing(walker).Link, kDoor);
+    ASSERT_EQ(fx.Crossing(walker).Phase, CrossingPhase::Overlapping);
+    fx.Walk(walker, { Vec3d{ 0.95f, 1, -0.25f }, Vec3d{ 1.1f, 1, -0.25f } });
+    EXPECT_EQ(fx.Serial(walker), 1u) << "through the window";
+    EXPECT_EQ(fx.Crossing(walker).Link, kWindow);
 }

@@ -237,8 +237,9 @@ void BodyCarrySystem::Physics(PhysicsContext& ctx)
         return;
     FollowMovers(ctx);
     MeetAgainWhenApart(world);
-    SettleClaims(world);
+    // First, so that every hold left is still the one its carrier asks for.
     EndHolds(world, dt);
+    SettleClaims(world);
     BeginHolds(world, dt);
     for (Hold& hold : Holds)
         Drive(world, hold, dt);
@@ -267,8 +268,7 @@ void BodyCarrySystem::SettleClaims(World& world)
         const EntityId body = ResolvePersistableRef(readable, carry.Body);
         if (!body.IsValid())
             return;
-        const bool holding = std::ranges::find(Holds, carrier, &Hold::Carrier) != Holds.end();
-        Claims.push_back({ carrier, body, !holding && CanNeverBegin(readable, body, carry) });
+        Claims.push_back({ carrier, body, CanNeverBegin(readable, body, carry) });
     });
     if (Claims.empty())
         return;

@@ -118,14 +118,19 @@ bool ClearingItsExit(const LinkCrossing& crossing, const ApertureSight& seen)
 CrossingDecision DecideLinkCrossing(const LinkCrossing& crossing, const ApertureSight& seen, CrossingRefusal refusal)
 {
     CrossingDecision decision;
+    const bool goesOnEntering = crossing.Phase == CrossingPhase::Clear
+        || (crossing.Phase == CrossingPhase::Overlapping && CrossingIsAt(crossing, seen.Link, seen.Side));
     if (ClearingItsExit(crossing, seen))
         DecideClearing(crossing, seen, decision);
-    else if (crossing.Phase != CrossingPhase::Committed)
+    else if (goesOnEntering)
         DecideEntering(crossing, seen, refusal, decision);
     else
     {
-        // Straight back through the exit, or through another aperture before clearing it, is a crossing of its own.
-        decision.Record(EventOf(LinkCrossingEventKind::Cleared, crossing));
+        // Straight back through the exit, or at another aperture before this one is done with: a crossing of its own.
+        const LinkCrossingEventKind ended = crossing.Phase == CrossingPhase::Committed
+            ? LinkCrossingEventKind::Cleared
+            : LinkCrossingEventKind::BackedOut;
+        decision.Record(EventOf(ended, crossing));
         DecideEntering(CrossingEnded, seen, refusal, decision);
     }
     const bool goesThroughFloor = decision.Action == CrossingAction::GoThrough && seen.InFloor;
