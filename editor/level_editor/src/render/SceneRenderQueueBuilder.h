@@ -113,7 +113,6 @@ public:
     struct LightmapPreviewSource
     {
         std::filesystem::path CookedScenePath;
-        std::filesystem::path ContentRoot; // where the cook wrote its meshes; empty: no wireframe
         // False for a cook found on disk from an earlier session: nothing says
         // it matches the document, so it reads stale until a cook here.
         bool CookedThisSession = true;

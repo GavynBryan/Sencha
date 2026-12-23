@@ -64,10 +64,12 @@ protected:
         ASSERT_TRUE(MeshSerializer(Logging).WriteToFile(path.generic_string(), mesh));
     }
 
+    void ScanContent() { (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds()); }
+
     // Kept for the test, so the handle stays good.
     std::uint64_t TokenOf(std::string_view path, AssetType type)
     {
-        (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+        ScanContent();
         AssetLease& lease = Leases.emplace_back(Assets.Assets.LoadLease(path, type));
         EXPECT_TRUE(lease.IsValid()) << path;
         return lease.OpaqueToken();
