@@ -3479,14 +3479,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** P14 of `docs/plans/deployment-packaging.md`, or a project with two worlds of one name.
 - **Consumer:** mods that add a world.
 
-## Placed meshes as walls to sound
+## The acoustic bake on more than one thread
 
-- **What:** the acoustic bake reads the brushes a level collides with. A placed
-  mesh with a collider is an entity, so sound passes it as if it were air.
-- **Where:** `AcousticCookInput.cpp`, which takes `StaticCollisionGeometry`, and
-  `CollectStaticCollisionGeometry`.
-- **Trigger:** a level whose walls or floors are placed meshes. The bake then
-  takes the colliders of those that never move, as navigation will need to.
+- **What:** a cook bakes acoustics on one thread. `BakeAcousticZone` takes a `JobSystem` and gives the same bytes with
+  one, but no step of the document cook has any to give.
+- **Where:** `BakeAcoustics` (`editor/level_editor/src/document/AcousticCookInput.cpp`), and who runs a cook.
+- **Trigger:** a level whose acoustic bake takes over 10 s in an optimised build, or another cook step that wants
+  workers. A hall with 400 placed crates takes 4.4 s.
+- **Consumer:** every bake step of the document cook.
 
 ## Acoustics of a world's own scene
 

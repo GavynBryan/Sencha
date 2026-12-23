@@ -79,13 +79,16 @@ std::vector<ApertureFrame> CollectPartings(const EditorDocument& document)
     return partings;
 }
 
-std::optional<AcousticCookInput> CollectAcousticCookInput(const StaticCollisionGeometry& solid,
+std::optional<AcousticCookInput> CollectAcousticCookInput(StaticCollisionGeometry solid,
                                                           std::span<const ProbeHaloZone> neighbours,
                                                           std::span<const ApertureFrame> partings)
 {
     if (solid.Indices.empty())
         return std::nullopt;
-    AcousticCookInput input{ .Params = {}, .Zone = solid.Bounds, .NeighbourSolids = {}, .Partings = {} };
+    AcousticCookInput input{
+        .Solid = std::move(solid), .Params = {}, .Zone = {}, .NeighbourSolids = {}, .Partings = {}
+    };
+    input.Zone = input.Solid.Bounds;
     input.Zone.Max.Y += kAirOverSolids;
     for (const ProbeHaloZone& neighbour : neighbours)
         std::ranges::copy_if(neighbour.Solids, std::back_inserter(input.NeighbourSolids),
@@ -102,8 +105,9 @@ std::optional<AcousticCookInput> CollectAcousticCookInput(const StaticCollisionG
     return input;
 }
 
-AcousticBakeResult BakeAcoustics(const StaticCollisionGeometry& solid, const AcousticCookInput& input)
+AcousticBakeResult BakeAcoustics(const AcousticCookInput& input)
 {
+    const StaticCollisionGeometry& solid = input.Solid;
     std::vector<Triangle3d> triangles;
     triangles.reserve(solid.Indices.size() / 3 + input.NeighbourSolids.size());
     for (std::size_t i = 0; i + 2 < solid.Indices.size(); i += 3)

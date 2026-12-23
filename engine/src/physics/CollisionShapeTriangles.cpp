@@ -1,4 +1,4 @@
-#include "NavColliderTriangles.h"
+#include <physics/CollisionShapeTriangles.h>
 
 #include <cmath>
 #include <numbers>
@@ -69,7 +69,7 @@ namespace
     }
 }
 
-void TriangulateCollider(const CollisionShape& shape, std::vector<Vec3d>& vertices)
+void AppendShapeTriangles(const CollisionShape& shape, std::vector<Vec3d>& vertices)
 {
     const std::size_t first = vertices.size();
     switch (shape.Type)

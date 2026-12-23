@@ -14,7 +14,7 @@ a submarine, add the component beside a `Collider` that is a **Sensor**. A volum
 
 ## AcousticRoom
 
-Use it where the measuring cannot know: a cave made of placed meshes, which are no walls to sound, or a small chapel
+Use it where the measuring cannot know: a cave made of placed meshes without colliders, which are no walls to sound, or a small chapel
 that has to sound like a cathedral.
 
 | Field | Meaning | Starts at |

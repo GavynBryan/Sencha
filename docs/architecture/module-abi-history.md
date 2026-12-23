@@ -3987,3 +3987,9 @@ with acoustics, that is what it was. Behind a wall characters hear less than the
 `spatial/acoustic/AcousticLoss.h` and `AcousticQuery.h`, `AcousticZones::MetresToLink`, `EarPosition` in
 `perception/HearingSensor.h`, and how far to walk as a last argument of `AcousticWalk::StandAt` and `AcousticQuery::StandAt`.
 No save, wire, scene or cooked format changes.
+
+## v217
+
+**Placed colliders that never move are walls to sound.** They are once a level is cooked again. The bake takes their
+shapes, not their meshes. New: `AppendShapeTriangles` (`physics/CollisionShapeTriangles.h`), which was navigation's own,
+and `AppendSolid` in `assets/cook/StaticCollisionGeometry.h`. No save, wire, scene or cooked format changes.
