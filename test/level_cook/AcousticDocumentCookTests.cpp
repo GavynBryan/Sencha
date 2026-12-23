@@ -325,17 +325,20 @@ TEST_F(AcousticDocumentCookTest, ABrushIsAWallByItsOwnSettingsAndNotByAColliderP
 TEST_F(AcousticDocumentCookTest, APropTooSmallForSoundToNoticeBakesNothingAgain)
 {
     ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
-    const auto withCube = [](float half) -> Author {
-        return [half](EditorDocument& document) {
+    const auto withTurned = [](const CollisionShape& shape) -> Author {
+        return [shape](EditorDocument& document) {
             AuthorTwoRooms(document);
-            const EntityId cube = document.GetScene().CreateEntity(
-                Transform3f(kFirstRoom, Quatf::FromAxisAngle(Vec3d::Up(), 0.7f), Vec3d::One()), "Cube");
-            document.GetScene().GetRegistry().Components.AddComponent(
-                cube, Collider{ .Shape = CollisionShape::MakeBox({ half, half, half }) });
+            const EntityId prop = document.GetScene().CreateEntity(
+                Transform3f(kFirstRoom, Quatf::FromAxisAngle(Vec3d::Up(), 0.7f), Vec3d::One()), "Prop");
+            document.GetScene().GetRegistry().Components.AddComponent(prop, Collider{ .Shape = shape });
         };
     };
-    EXPECT_TRUE(Reused(Cook(withCube(0.37f))));
-    EXPECT_FALSE(Reused(Cook(withCube(0.38f))));
+    EXPECT_TRUE(Reused(Cook(withTurned(CollisionShape::MakeBox({ 0.37f, 0.37f, 0.37f })))));
+    EXPECT_TRUE(Reused(Cook(withTurned(CollisionShape::MakeSphere(0.37f)))));
+    EXPECT_TRUE(Reused(Cook(withTurned(CollisionShape::MakeCapsule(0.1f, 0.27f)))));
+    EXPECT_FALSE(Reused(Cook(withTurned(CollisionShape::MakeBox({ 0.38f, 0.38f, 0.38f })))));
+    EXPECT_FALSE(Reused(Cook(withTurned(CollisionShape::MakeSphere(0.38f)))));
+    EXPECT_FALSE(Reused(Cook(withTurned(CollisionShape::MakeCapsule(0.1f, 0.28f)))));
 }
 
 TEST_F(AcousticDocumentCookTest, APlacedColliderIsMadeOfWhatItNames)

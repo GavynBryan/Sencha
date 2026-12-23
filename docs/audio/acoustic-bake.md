@@ -91,9 +91,11 @@ this step existed keeps what was there too, until the step is added to it.
   - a `SoundBlocker`, which is measured where it stands at the time;
   - what is under 0.75 m along its longest side. Sound goes round that almost as if it were not there, and it
     costs the bake as many cells as a wall.
-- **A wall that goes in some other way** while the game runs still stops sound where it stood. A `SoundBlocker` on it
-  helps where it shuts an opening ([doors-and-curtains.md](doors-and-curtains.md)). Standing in the open it would stop
-  nothing.
+- **A wall that can be broken** is not baked when it has health, so sound passes it while it stands. Give it a
+  `SoundBlocker` where it shuts an opening ([doors-and-curtains.md](doors-and-curtains.md)): it muffles until the wall
+  is gone. Standing in the open a `SoundBlocker` stops nothing.
+- **A wall that goes in some other way** while the game runs is baked, and still stops sound where it stood. Give it a
+  `SoundBlocker` instead, as above.
 - **The space baked** is the box around the zone's solids and 8 m of air over it. Where there is
   nothing solid there are no acoustics.
 - **It bakes again** when any of that changes, a neighbour's wall within the box included, and
