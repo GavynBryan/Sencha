@@ -2,6 +2,8 @@
 
 #include "properties/SettingProperties.h"
 
+#include <core/text/JoinText.h>
+
 #include <utility>
 
 NumberScrub::NumberScrub(std::function<void(bool)> captures)
@@ -74,7 +76,7 @@ std::string NumberScrub::Written() const
     std::vector<std::string> parts = Parts;
     if (Pressed.Element >= 0 && static_cast<std::size_t>(Pressed.Element) < parts.size())
         parts[static_cast<std::size_t>(Pressed.Element)] = moved;
-    return JoinVector(parts);
+    return JoinText(parts, ", ");
 }
 
 void NumberScrub::Preview(bool coarse)

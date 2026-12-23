@@ -397,7 +397,8 @@ struct DecisionAgents::State
                 HearRefusal(world, refusal);
     }
 
-    // A start the ability system turned away never ran, so its option is ruled out rather than ended.
+    // An option refused its first start never ran, so it has not ended. One refused a start in a new place
+    // ran in the old one until it was cancelled for this start.
     void HearRefusal(World& world, const AbilityRequestRefusal& refusal)
     {
         const DecisionAgent* asked =
@@ -412,6 +413,9 @@ struct DecisionAgents::State
             std::format("{} could not start: {}", plan->Option, AbilityRefusalName(refusal.Reason));
         DecisionAgent& agent = *world.TryGet<DecisionAgent>(refusal.Actor);
         RuleOut(agent, *runtime, agent.Option);
+        const bool ranBefore = agent.OptionSeconds > 0.0f;
+        if (ranBefore && Hooks.OptionEnded)
+            Hooks.OptionEnded(world, refusal.Actor, plan->Option);
         agent.Option = kNoDecisionOption;
         agent.Running = {};
     }

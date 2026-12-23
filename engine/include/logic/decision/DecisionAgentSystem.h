@@ -94,8 +94,8 @@ struct DecisionHooks
         Prepare{};
     // The ability of the option it was running has ended.
     std::function<void(World&, EntityId, std::string_view option)> OptionEnded{};
-    // It chose an option, or chose a new place for the one it holds. One whose ability the ability system
-    // will not start never ends: another choice follows, or Stopped.
+    // It chose an option, or chose a new place for the one it holds. An option refused its first start never
+    // ends: another choice follows, or Stopped.
     std::function<void(World&, EntityId, std::string_view option, bool changed)> OptionChosen{};
     // Nothing qualified, so it stopped.
     std::function<void(World&, EntityId)> Stopped{};

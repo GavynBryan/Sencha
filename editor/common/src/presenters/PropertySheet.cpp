@@ -10,6 +10,8 @@
 #include "text/PathLeaf.h"
 #include "ui/DocumentLengths.h"
 
+#include <core/text/JoinText.h>
+
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -319,7 +321,7 @@ PropertyEditResult PropertySheet::SetElement(std::span<const PropertySection> se
     if (element >= parts.size())
         return PropertyEditResult::Gone;
     parts[element] = std::string(value);
-    return Set(*source, index, JoinVector(parts));
+    return Set(*source, index, JoinText(parts, ", "));
 }
 
 PropertyEditResult PropertySheet::ReleaseElement(std::span<const PropertySection> sections, std::size_t index,

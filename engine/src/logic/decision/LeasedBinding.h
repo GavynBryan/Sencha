@@ -2,11 +2,12 @@
 
 #include <assets/data/DataAssetLease.h>
 #include <assets/runtime/RuntimeAssets.h>
+#include <core/assets/AssetRegistry.h>
 
-#include <cstdint>
-#include <optional>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 enum class LeasedBindingStep
@@ -37,13 +38,13 @@ public:
         if (Tried)
             return Bound.Refresh(assets.DataAssets, against, environment, errors) ? LeasedBindingStep::Moved
                                                                                   : LeasedBindingStep::Unchanged;
-        // A load that failed is tried again once there is something new to find, as stand-ins are.
-        const std::uint64_t revision = assets.Registry.Revision();
-        if (FailedAtRevision == revision)
+        // The registry makes a new catalog when any asset is added or edited: until then the load fails the same way.
+        std::shared_ptr<const AssetCatalog> catalog = assets.Registry.CatalogSnapshot();
+        if (FailedIn == catalog)
             return LeasedBindingStep::NotLoaded;
         if (Lease.Get(assets.Assets, assets.DataAssets) == nullptr)
         {
-            FailedAtRevision = revision;
+            FailedIn = std::move(catalog);
             return LeasedBindingStep::NotLoaded;
         }
         Tried = true;
@@ -57,5 +58,5 @@ private:
     DataAssetLease<Desc> Lease;
     Binding Bound;
     bool Tried = false;
-    std::optional<std::uint64_t> FailedAtRevision;
+    std::shared_ptr<const AssetCatalog> FailedIn;
 };

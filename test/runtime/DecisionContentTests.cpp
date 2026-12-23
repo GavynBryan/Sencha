@@ -3,6 +3,7 @@
 
 #include "DecisionAgentWorld.h"
 
+#include <gameplay_tags/GameplayTagContainer.h>
 #include <logic/Claims.h>
 
 #include <gtest/gtest.h>
@@ -81,6 +82,30 @@ TEST(DecisionContent, ARefusedStartIsNotAnOptionThatRanAndEnded)
     EXPECT_EQ(std::ranges::count(world.Ended, "act"), 0);
 }
 
+TEST(DecisionContent, AnOptionRefusedAStartInANewPlaceEndsOnce)
+{
+    DecisionAgentWorld world;
+    LetIdleStart(world);
+    const GameplayTagId tired = *world.Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.tired");
+    AbilityCondition rested{ .Key = "rested", .HasTags = true };
+    rested.Tags.AddNone(tired);
+    AbilityDefinition act;
+    act.Phases.emplace_back();
+    act.Conditions = { rested };
+    act.Activation = { 0 };
+    (void)world.Entities.GetResource<AbilityRegistry>().Define(kActAbility, act);
+    world.ActWherePlaced();
+    const EntityId agent = world.Agent();
+    world.Entities.AddComponent<GameplayTagContainer>(agent, GameplayTagContainer{});
+    world.StepWithAbilities(60);
+    ASSERT_EQ(world.StateOf(agent).Running, world.Act) << world.Agents->Describe(agent);
+    ASSERT_EQ(std::ranges::count(world.Ended, "act"), 0);
+
+    world.Entities.TryGet<GameplayTagContainer>(agent)->Grant(tired);
+    world.StepWithAbilities(30);
+    EXPECT_EQ(std::ranges::count(world.Ended, "act"), 1) << world.Agents->Describe(agent);
+}
+
 TEST(DecisionContent, AnOptionThatReadsAnInputNothingSuppliesIsRuledOutAndSaid)
 {
     DecisionAgentWorld world(R"({
@@ -146,7 +171,7 @@ TEST(DecisionContent, APlaceSlotNothingFillsIsSaidOnce)
     EXPECT_EQ(world.Log.Count(LogLevel::Error, kDecisionPlacePath), 1u) << "the message does not name the file";
 }
 
-TEST(DecisionContent, APlaceThatDoesNotLoadIsSaidOnceUntilThereIsSomethingNewToLoad)
+TEST(DecisionContent, APlaceThatDoesNotLoadIsSaidOnceUntilItsFileChanges)
 {
     DecisionAgentWorld world;
     world.ActWherePlaced(R"({
@@ -159,7 +184,7 @@ TEST(DecisionContent, APlaceThatDoesNotLoadIsSaidOnceUntilThereIsSomethingNewToL
     EXPECT_EQ(world.StateOf(agent).Running, world.Idle);
 
     world.WritePlace(kWhereItStands);
-    world.RegisterDataFile("asset://data/test/new.sdata", world.PlaceFile);
+    world.Assets.Registry.NoteContentChanged(kDecisionPlacePath);
     world.Step(240);
     EXPECT_EQ(world.StateOf(agent).Running, world.Act) << world.Agents->Describe(agent);
 }
