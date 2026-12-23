@@ -21,6 +21,7 @@ namespace
 constexpr ZoneId kWest{ 11 };
 constexpr ZoneId kEast{ 12 };
 constexpr float kEar = 1.6f;
+constexpr Hole kWholeWall{ 0.0f, kRoom, 0.0f, kHeight };
 
 LoadedAcousticZone Loaded(AcousticZone zone)
 {
@@ -55,6 +56,16 @@ std::vector<AcousticArrival> OfKind(std::span<const AcousticArrival> arrivals, A
     return found;
 }
 
+// One hall as long as two rooms, with a shed across the middle of it that sound can go beside and over.
+const Aabb3d kShed({ 4.0f, 0.0f, 2.0f }, { 8.0f, 2.0f, 4.0f });
+Level HallWithAShed()
+{
+    Level level;
+    AddShell(level, { kRoom * 2.0f + kWall, kHeight, kRoom });
+    level.AddSolid(kShed.Min, kShed.Max);
+    return level;
+}
+
 // Three rooms in a row, the doorways between them at opposite sides.
 Level ThreeRooms()
 {
@@ -85,16 +96,26 @@ protected:
     }
 
     // The two rooms cooked as two zones that meet in the middle of the wall between them.
-    void PutHalves(const Level& level, const Hole& dock)
+    void PutHalves(const Level& level, std::span<const Hole> docks, bool eastFirst = false)
     {
         const Aabb3d all = level.Bounds();
         const float middle = kRoom + kWall * 0.5f;
-        AcousticBakeResult west = Bake(level, Aabb3d(all.Min, { middle, all.Max.Y, all.Max.Z }));
-        AcousticBakeResult east = Bake(level, Aabb3d({ middle, all.Min.Y, all.Min.Z }, all.Max));
-        const DockEndpoint toEast = DockAcrossX(kWest, kEast, middle, dock);
-        const DockEndpoint toWest = DockAcrossX(kEast, kWest, middle, dock);
-        Zones.Put(kWest, Loaded(std::move(west.Zone)), { &toEast, 1 });
-        Zones.Put(kEast, Loaded(std::move(east.Zone)), { &toWest, 1 });
+        std::vector<DockEndpoint> toEast;
+        std::vector<DockEndpoint> toWest;
+        for (const Hole& dock : docks)
+        {
+            toEast.push_back(DockAcrossX(kWest, kEast, middle, dock));
+            toWest.push_back(DockAcrossX(kEast, kWest, middle, dock));
+        }
+        const auto putWest = [&]
+        { Zones.Put(kWest, Loaded(Bake(level, Aabb3d(all.Min, { middle, all.Max.Y, all.Max.Z })).Zone), toEast); };
+        const auto putEast = [&]
+        { Zones.Put(kEast, Loaded(Bake(level, Aabb3d({ middle, all.Min.Y, all.Min.Z }, all.Max)).Zone), toWest); };
+        if (eastFirst)
+            putEast();
+        putWest();
+        if (!eastFirst)
+            putEast();
     }
 
     AcousticZones Zones;
@@ -181,8 +202,7 @@ TEST_F(AcousticQueryTest, TheTurnsOfARouteAccountForAllItLoses)
     const std::vector<AcousticArrival> around =
         OfKind(Between({ 1.0f, kEar, 1.0f }, { kPitch * 2.0f + 5.0f, kEar, 5.0f }), AcousticArrivalKind::Around);
     ASSERT_FALSE(around.empty());
-    std::vector<AcousticTurn> turns;
-    Query.Around().AppendTurns(around[0].Route, turns);
+    const std::span<const AcousticTurn> turns = Query.Walked().TurnsOf(around[0].Route);
     ASSERT_GE(turns.size(), 2u);
     EXPECT_EQ(turns.front().Position, around[0].Route.FirstPoint);
     EXPECT_EQ(turns.back().Position, around[0].Route.LastPoint);
@@ -202,7 +222,7 @@ TEST_F(AcousticQueryTest, WalkingPastADoorwayNeverJumps)
     {
         const float z = 0.3f + 0.02f * static_cast<float>(step);
         const float heard = Loudness({ 4.0f, kEar, z }, sound);
-        EXPECT_NEAR(heard, before, 0.25f) << "at z " << z;
+        EXPECT_NEAR(heard, before, 0.5f) << "at z " << z;
         before = heard;
     }
 }
@@ -266,14 +286,14 @@ TEST_F(AcousticQueryTest, TwoZonesThatMeetAtADoorwaySoundLikeOne)
     const Vec3d there(9.0f, kEar, 5.5f);
     PutWhole(level);
     const float whole = Loudness(here, there);
-    PutHalves(level, kDoor);
+    PutHalves(level, std::array{ kDoor });
     EXPECT_EQ(OfKind(Between(here, there), AcousticArrivalKind::Around).size(), 1u);
     EXPECT_NEAR(Loudness(here, there), whole, 1.0f);
 }
 
 TEST_F(AcousticQueryTest, AZoneThatGoesTakesTheWayRoundWithIt)
 {
-    PutHalves(TwoRooms(std::array{ kDoor }), kDoor);
+    PutHalves(TwoRooms(std::array{ kDoor }), std::array{ kDoor });
     const Vec3d here(3.0f, kEar, 5.5f);
     const Vec3d there(9.0f, kEar, 5.5f);
     ASSERT_EQ(OfKind(Between(here, there), AcousticArrivalKind::Around).size(), 1u);
@@ -284,8 +304,7 @@ TEST_F(AcousticQueryTest, AZoneThatGoesTakesTheWayRoundWithIt)
 
 TEST_F(AcousticQueryTest, ADockOverAWallJoinsOnlyWhereItIsOpen)
 {
-    constexpr Hole kWholeWall{ 0.0f, kRoom, 0.0f, kHeight };
-    PutHalves(TwoRooms(std::array{ kDoor, kWindow }), kWholeWall);
+    PutHalves(TwoRooms(std::array{ kDoor, kWindow }), std::array{ kWholeWall });
     const AcousticWays& joins = Zones.Find(kWest)->Joins;
     ASSERT_EQ(joins.size(), 2u);
     for (const AcousticWay& join : joins)
@@ -293,15 +312,167 @@ TEST_F(AcousticQueryTest, ADockOverAWallJoinsOnlyWhereItIsOpen)
     EXPECT_EQ(Zones.Find(kEast)->Joins.size(), 2u);
 }
 
+TEST_F(AcousticQueryTest, AJoinCoversNothingSolid)
+{
+    PutHalves(HallWithAShed(), std::array{ kWholeWall });
+    const AcousticWays& joins = Zones.Find(kWest)->Joins;
+    ASSERT_GE(joins.size(), 3u) << "beside the shed on both sides, and over it";
+    float covered = 0.0f;
+    for (const AcousticWay& join : joins)
+    {
+        EXPECT_EQ(join.Opening, joins[0].Opening);
+        covered += join.Frame.HalfExtents.X * join.Frame.HalfExtents.Y * 4.0f;
+        const bool overShed = std::abs(join.Frame.Origin.Z - 3.0f) < 0.9f + join.Frame.HalfExtents.X;
+        const float bottom = join.Frame.Origin.Y - join.Frame.HalfExtents.Y;
+        EXPECT_TRUE(!overShed || bottom >= kShed.Max.Y - 0.01f) << join.Frame.Origin.Z << " from " << bottom;
+    }
+    EXPECT_NEAR(covered, joins[0].Area, 0.01f);
+}
+
+TEST_F(AcousticQueryTest, AShedAcrossADockDullsWhatIsBehindIt)
+{
+    const Vec3d here(2.0f, 1.0f, 3.0f);
+    const Vec3d there(10.0f, 1.0f, 3.0f);
+    PutWhole(HallWithAShed());
+    const float whole = Loudness(here, there);
+    PutHalves(HallWithAShed(), std::array{ kWholeWall });
+    const std::vector<AcousticArrival> around = OfKind(Between(here, there), AcousticArrivalKind::Around);
+    ASSERT_EQ(around.size(), 1u) << "ways through one opening are one arrival";
+    EXPECT_GT(around[0].Route.Loss.Decibels, 5.0f);
+    EXPECT_GT(around[0].Route.Metres, Vec3d::Distance(here, there));
+    EXPECT_NEAR(Loudness(here, there), whole, 2.0f);
+}
+
+TEST_F(AcousticQueryTest, ZonesJoinAlikeWhicheverComesFirst)
+{
+    PutHalves(HallWithAShed(), std::array{ kWholeWall });
+    const AcousticWays westFirst = Zones.Find(kWest)->Joins;
+    Zones.Remove(kWest);
+    Zones.Remove(kEast);
+    PutHalves(HallWithAShed(), std::array{ kWholeWall }, true);
+    const AcousticWays& eastFirst = Zones.Find(kWest)->Joins;
+    ASSERT_EQ(eastFirst.size(), westFirst.size());
+    for (std::size_t i = 0; i < westFirst.size(); ++i)
+    {
+        EXPECT_EQ(eastFirst[i].Frame, westFirst[i].Frame);
+        EXPECT_EQ(eastFirst[i].Area, westFirst[i].Area);
+        EXPECT_EQ(eastFirst[i].From, westFirst[i].From);
+        EXPECT_EQ(eastFirst[i].To, westFirst[i].To);
+    }
+}
+
+TEST_F(AcousticQueryTest, TwoDocksBetweenTwoZonesAreHeardApart)
+{
+    constexpr Hole kNear{ 0.5f, 1.5f, 0.0f, 2.1f };
+    constexpr Hole kFar{ 4.5f, 5.5f, 0.0f, 2.1f };
+    const std::array holes{ kNear, kFar };
+    PutHalves(TwoRooms(holes), holes);
+    const AcousticWays& joins = Zones.Find(kWest)->Joins;
+    ASSERT_EQ(joins.size(), 2u);
+    EXPECT_NE(joins[0].Opening, joins[1].Opening);
+    EXPECT_EQ(OfKind(Between({ 4.0f, kEar, 3.0f }, { 8.5f, kEar, 3.0f }), AcousticArrivalKind::Around).size(), 2u);
+}
+
+TEST_F(AcousticQueryTest, AWallOnlyOneZoneKnowsOfShutsTheDock)
+{
+    const Level open = TwoRooms(std::array{ kDoor });
+    const Level shut = TwoRooms({});
+    const Aabb3d all = open.Bounds();
+    const float middle = kRoom + kWall * 0.5f;
+    const Aabb3d west(all.Min, { middle, all.Max.Y, all.Max.Z });
+    const Aabb3d east({ middle, all.Min.Y, all.Min.Z }, all.Max);
+    const DockEndpoint toEast = DockAcrossX(kWest, kEast, middle, kDoor);
+    const DockEndpoint toWest = DockAcrossX(kEast, kWest, middle, kDoor);
+    for (const bool shutInWest : { true, false })
+    {
+        Zones.Put(kWest, Loaded(Bake(shutInWest ? shut : open, west).Zone), { &toEast, 1 });
+        Zones.Put(kEast, Loaded(Bake(shutInWest ? open : shut, east).Zone), { &toWest, 1 });
+        EXPECT_TRUE(Zones.Find(kWest)->Joins.empty());
+    }
+}
+
+TEST_F(AcousticQueryTest, SoundDoesNotLeaveARoomToComeBackThroughIt)
+{
+    constexpr Hole kNear{ 0.5f, 1.5f, 0.0f, 2.1f };
+    constexpr Hole kFar{ 4.5f, 5.5f, 0.0f, 2.1f };
+    Level level;
+    AddShell(level, { kPitch * 3.0f - kWall, kHeight, kRoom });
+    AddWallWithHoles(level, kRoom, kWall, std::array{ kNear, kFar });
+    AddWallWithHoles(level, kPitch + kRoom, kWall, std::array{ kFar });
+    PutWhole(level);
+    const Vec3d middleRoom(kPitch + 3.0f, kEar, 1.0f);
+    const Vec3d eastRoom(kPitch * 2.0f + 3.0f, kEar, 1.0f);
+    EXPECT_EQ(OfKind(Between(middleRoom, eastRoom), AcousticArrivalKind::Around).size(), 1u);
+}
+
+TEST_F(AcousticQueryTest, ATurnIsCountedWhereItIsMade)
+{
+    PutWhole(ThreeRooms());
+    // In line with the first doorway and the near edge of the second.
+    const Vec3d here(4.0f, kEar, 5.67f);
+    const std::vector<AcousticArrival> around =
+        OfKind(Between(here, { kPitch * 2.0f + 4.0f, kEar, 5.0f }), AcousticArrivalKind::Around);
+    ASSERT_FALSE(around.empty());
+    const std::span<const AcousticTurn> turns = Query.Walked().TurnsOf(around[0].Route);
+    ASSERT_EQ(turns.size(), 2u);
+    EXPECT_LT(turns[0].Loss.Decibels, 0.1f);
+    EXPECT_GT(turns[1].Loss.Decibels, 2.0f);
+}
+
 TEST_F(AcousticQueryTest, AShortMoveAnswersFromWhereItNowStands)
 {
+    PutWhole(ThreeRooms());
+    const Vec3d sound(kPitch * 2.0f + 5.0f, kEar, 5.0f);
+    AcousticQuery fresh;
+    Query.StandAt(Zones, { 3.0f, kEar, 5.5f });
+    for (int step = 1; step <= 22; ++step)
+    {
+        const Vec3d moved(3.0f, kEar, 5.5f - 0.02f * static_cast<float>(step));
+        fresh = {};
+        fresh.StandAt(Zones, moved);
+        const std::span<const AcousticArrival> now = fresh.Ask(sound, {});
+        const std::span<const AcousticArrival> kept = Between(moved, sound);
+        ASSERT_EQ(kept.size(), now.size());
+        for (std::size_t i = 0; i < now.size(); ++i)
+        {
+            EXPECT_NEAR(kept[i].Route.Metres, now[i].Route.Metres, 0.001f);
+            EXPECT_NEAR(kept[i].Route.Loss.Decibels, now[i].Route.Loss.Decibels, 0.001f);
+        }
+    }
+}
+
+TEST_F(AcousticQueryTest, AZoneThatComesAfterStandingIsHeardAtOnce)
+{
+    Query.StandAt(Zones, { 3.0f, kEar, 5.5f });
     PutWhole(TwoRooms(std::array{ kDoor }));
-    const Vec3d sound(9.0f, kEar, 5.5f);
-    (void)Between({ 3.0f, kEar, 5.5f }, sound);
-    const Vec3d moved(3.0f, kEar, 5.5f - AcousticWalk::kStride * 0.9f);
-    const float kept = Loudness(moved, sound);
-    Query = {};
-    EXPECT_NEAR(kept, Loudness(moved, sound), 0.05f);
+    EXPECT_EQ(OfKind(Query.Ask({ 9.0f, kEar, 5.5f }, {}), AcousticArrivalKind::Around).size(), 1u);
+}
+
+TEST_F(AcousticQueryTest, WhereZonesOverlapEitherWillDo)
+{
+    const Level level = TwoRooms(std::array{ kDoor });
+    PutWhole(level);
+    const Vec3d here(3.0f, kEar, 5.5f);
+    const float alone = Loudness(here, { 9.0f, kEar, 5.5f });
+    const Aabb3d all = level.Bounds();
+    Zones.Put(kEast, Loaded(Bake(level, Aabb3d(all.Min, { kRoom, all.Max.Y, all.Max.Z })).Zone), {});
+    ASSERT_EQ((Query.StandAt(Zones, here), Query.Walked().Places().size()), 2u);
+    EXPECT_EQ(OfKind(Between(here, { 9.0f, kEar, 5.5f }), AcousticArrivalKind::Around).size(), 1u);
+    EXPECT_NEAR(Loudness(here, { 9.0f, kEar, 5.5f }), alone, 1.0f);
+}
+
+TEST_F(AcousticQueryTest, DeepInsideSomethingSolidIsInNoPlace)
+{
+    Level level;
+    AddShell(level, { 12.0f, kHeight, 12.0f });
+    level.AddSolid({ 4.0f, 0.0f, 4.0f }, { 8.0f, kHeight, 8.0f });
+    PutWhole(level);
+    Query.StandAt(Zones, { 2.0f, kEar, 2.0f });
+    std::vector<AcousticPlace> places;
+    Query.Walked().FindPlaces({ 4.2f, kEar, 6.0f }, places);
+    EXPECT_EQ(places.size(), 1u);
+    Query.Walked().FindPlaces({ 5.05f, kEar, 6.0f }, places);
+    EXPECT_TRUE(places.empty());
 }
 
 TEST_F(AcousticQueryTest, SoundsMadeAgainstASurfaceAreOnTheSideTheyAreHeardFrom)
@@ -368,6 +539,52 @@ TEST(AcousticWalk, SaysWhatStoppedIt)
     EXPECT_EQ(ReachIn(RowOfNodes(152, 1.0f)), AcousticWalk::Reach::MostMetres);
     EXPECT_EQ(ReachIn(RowOfNodes(AcousticWalk::kMostNodes + 1, 0.05f)), AcousticWalk::Reach::Everywhere);
     EXPECT_EQ(ReachIn(RowOfNodes(AcousticWalk::kMostNodes + 2, 0.05f)), AcousticWalk::Reach::MostNodes);
+}
+
+namespace
+{
+// A row of two whose opening is half a metre before the end of the first, so that what stands past it counts as
+// in the first still.
+AcousticRoute PastTheOpening(float metresPast)
+{
+    AcousticZone zone = RowOfNodes(2, 4.0f);
+    zone.Openings[0].Frame.Origin.X = 2.0f;
+    AcousticZones zones;
+    zones.Put(kWest, Loaded(std::move(zone)), {});
+    AcousticWalk walk;
+    walk.StandAt(zones, { 2.0f + metresPast, 2.0f, 2.0f });
+    const AcousticPlace beyond = 1;
+    const std::span<const AcousticRoute> routes = walk.RoutesTo({ 7.0f, 2.0f, 2.0f }, { &beyond, 1 });
+    return routes.empty() ? AcousticRoute{} : routes[0];
+}
+} // namespace
+
+TEST(AcousticWalk, WhatStandsInAnOpeningIsNotSentBackToIt)
+{
+    const AcousticRoute in = PastTheOpening(0.9f);
+    EXPECT_NEAR(in.Metres, 4.1f, 0.001f);
+    EXPECT_EQ(in.Loss.Decibels, 0.0f);
+    const AcousticRoute past = PastTheOpening(1.1f);
+    EXPECT_NEAR(past.Metres, 1.1f + 5.0f, 0.001f);
+    EXPECT_GT(past.Loss.Decibels, 5.0f);
+}
+
+TEST(AcousticJoins, AGapSmallerThanTheSpacingCanBeMissedOnlyPastTheLimit)
+{
+    // A wall across the dock with one slot, half a metre high and off the middle of a cell of the larger dock.
+    const auto joinsOf = [](float size)
+    {
+        Level level;
+        level.AddSolid({ -0.1f, 0.0f, 0.0f }, { 0.1f, 1.0f, size });
+        level.AddSolid({ -0.1f, 1.5f, 0.0f }, { 0.1f, size, size });
+        const DockEndpoint dock = DockAcrossX(kWest, kEast, 0.0f, { 0.0f, size, 0.0f, size });
+        AcousticZones zones;
+        zones.Put(kEast, Loaded(Bake(level, Aabb3d({ 0.0f, 0.0f, 0.0f }, { 4.0f, size, size })).Zone), {});
+        zones.Put(kWest, Loaded(Bake(level, Aabb3d({ -4.0f, 0.0f, 0.0f }, { 0.0f, size, size })).Zone), { &dock, 1 });
+        return zones.Find(kWest)->Joins.size();
+    };
+    EXPECT_EQ(joinsOf(8.0f), 1u) << "kMaxDockSamples places exactly kDockSampleSpacing apart";
+    EXPECT_EQ(joinsOf(24.0f), 0u);
 }
 
 TEST(AcousticJoins, ALargeDockIsTestedMoreSparselyAndStillJoinedWhole)

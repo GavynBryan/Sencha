@@ -73,11 +73,10 @@ public:
     void StandAt(const AcousticZones& zones, const Vec3d& position) { Walk.StandAt(zones, position); }
 
     // Every way sound goes between there and `other`: Direct alone, or Through and then at most
-    // AcousticWalk::kMostRoutes Around. Good until the next call.
-    // A zone that comes or goes ends what StandAt was given.
+    // AcousticWalk::kMostRoutes Around. Good until the next call. Needs an earlier StandAt.
     [[nodiscard]] std::span<const AcousticArrival> Ask(const Vec3d& other, std::span<const SolidLoss> losses);
 
-    [[nodiscard]] const AcousticWalk& Around() const { return Walk; }
+    [[nodiscard]] const AcousticWalk& Walked() const { return Walk; }
     // What the last Ask's straight line passed through.
     [[nodiscard]] std::span<const SolidSpan> Solids() const { return Line.Spans; }
 

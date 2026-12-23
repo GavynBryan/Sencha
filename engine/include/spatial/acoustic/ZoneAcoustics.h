@@ -29,20 +29,27 @@ struct LoadedAcousticZone
 class AcousticZones
 {
 public:
+    AcousticZones() = default;
+    AcousticZones(const AcousticZones&) = delete;
+    AcousticZones& operator=(const AcousticZones&) = delete;
+
     // Good until that zone is detached.
     [[nodiscard]] const LoadedAcousticZone* Find(ZoneId zone) const;
     [[nodiscard]] std::size_t Count() const { return Zones.size(); }
     [[nodiscard]] const std::map<ZoneId, LoadedAcousticZone>& All() const { return Zones; }
-    // Another number after every change, which is when what was read from it must be read again.
-    [[nodiscard]] std::uint64_t Version() const { return Changes; }
+    // Another number after every change, and never one that another AcousticZones has had.
+    [[nodiscard]] std::uint64_t Version() const { return Current; }
 
     // `docks` are the zone's own; it is joined to the zones across them that are here.
     void Put(ZoneId zone, LoadedAcousticZone loaded, std::span<const DockEndpoint> docks);
     void Remove(ZoneId zone);
 
 private:
+    [[nodiscard]] static std::uint64_t NextVersion();
+
     std::map<ZoneId, LoadedAcousticZone> Zones;
-    std::uint64_t Changes = 0;
+    std::uint64_t Current = NextVersion();
+    std::uint32_t NextOpening = kFirstJoinedOpening;
 };
 
 // Puts the zone's acoustics in the World's AcousticZones until the zone's record goes: at its

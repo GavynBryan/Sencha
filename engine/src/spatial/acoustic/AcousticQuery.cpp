@@ -11,8 +11,8 @@ namespace
 constexpr float kAgainstSurface = 0.05f;
 // Solids stop the highs more than the rest.
 constexpr float kHighsThroughSolid = 1.5f;
-// What going round something in the same room loses at most, as behind a pillar, and the metres of
-// solid that take half of it. Estimates nobody has listened to.
+// What going round something loses at the least, as behind a pillar: nearly this much behind metres of
+// solid, and half of it behind kHalfBehind. Estimates nobody has listened to.
 constexpr AcousticLoss kBehindSomething{ .Decibels = 6.0f, .HighDecibels = 14.0f };
 constexpr float kHalfBehind = 0.5f;
 
@@ -28,10 +28,24 @@ float MetresOfSolid(std::span<const SolidSpan> spans)
         metres += span.Leave - span.Enter;
     return metres;
 }
+
+AcousticLoss BehindLoss(std::span<const SolidSpan> spans)
+{
+    const float metres = MetresOfSolid(spans);
+    const float share = metres / (metres + kHalfBehind);
+    return { .Decibels = kBehindSomething.Decibels * share, .HighDecibels = kBehindSomething.HighDecibels * share };
+}
+
+AcousticLoss AtLeast(const AcousticLoss& loss, const AcousticLoss& least)
+{
+    return { .Decibels = std::max(loss.Decibels, least.Decibels),
+             .HighDecibels = std::max(loss.HighDecibels, least.HighDecibels) };
+}
 } // namespace
 
 std::span<const AcousticArrival> AcousticQuery::Ask(const Vec3d& other, std::span<const SolidLoss> losses)
 {
+    Walk.FollowZones();
     Arrivals.clear();
     FindSolids(other);
     const float through = SolidLossDecibels(Line.Spans, losses);
@@ -58,18 +72,17 @@ void AcousticQuery::FindSolids(const Vec3d& other)
 
 void AcousticQuery::AskAround(const Vec3d& other)
 {
+    const AcousticLoss behind = BehindLoss(Line.Spans);
     Walk.FindPlaces(other, Places);
-    const std::span<const AcousticPlace> here = Walk.Places();
-    if (std::ranges::find_first_of(Places, here) != Places.end())
+    if (std::ranges::find_first_of(Places, Walk.Places()) != Places.end())
     {
-        const float solid = MetresOfSolid(Line.Spans);
-        const float behind = solid / (solid + kHalfBehind);
         Arrivals.push_back({ .Kind = AcousticArrivalKind::Around,
-                             .Route = StraightLine(Walk.Position(), other,
-                                                   { .Decibels = kBehindSomething.Decibels * behind,
-                                                     .HighDecibels = kBehindSomething.HighDecibels * behind }) });
+                             .Route = StraightLine(Walk.Position(), other, behind) });
         return;
     }
-    for (const AcousticRoute& route : Walk.RoutesTo(other, Places))
+    for (AcousticRoute route : Walk.RoutesTo(other, Places))
+    {
+        route.Loss = AtLeast(route.Loss, behind);
         Arrivals.push_back({ .Kind = AcousticArrivalKind::Around, .Route = route });
+    }
 }

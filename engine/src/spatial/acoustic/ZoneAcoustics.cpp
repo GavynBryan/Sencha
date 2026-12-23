@@ -5,6 +5,7 @@
 #include <world/RuntimeWorld.h>
 #include <zone/WorldPartitionManifest.h>
 
+#include <atomic>
 #include <utility>
 
 namespace
@@ -31,6 +32,12 @@ private:
 };
 } // namespace
 
+std::uint64_t AcousticZones::NextVersion()
+{
+    static std::atomic<std::uint64_t> last{ 0 };
+    return ++last;
+}
+
 const LoadedAcousticZone* AcousticZones::Find(ZoneId zone) const
 {
     const auto found = Zones.find(zone);
@@ -45,12 +52,12 @@ void AcousticZones::Put(ZoneId zone, LoadedAcousticZone loaded, std::span<const 
     for (const DockEndpoint& dock : docks)
         if (const auto there = Zones.find(dock.OtherZone); there != Zones.end() && dock.OtherZone != zone)
             JoinAcrossDock(dock.Frame, { zone, here.Zone, here.Joins },
-                           { dock.OtherZone, there->second.Zone, there->second.Joins });
+                           { dock.OtherZone, there->second.Zone, there->second.Joins }, NextOpening);
 }
 
 void AcousticZones::Remove(ZoneId zone)
 {
-    ++Changes;
+    Current = NextVersion();
     Zones.erase(zone);
     for (auto& [id, other] : Zones)
         std::erase_if(other.Joins, [zone](const AcousticWay& way) { return way.ToZone == zone; });

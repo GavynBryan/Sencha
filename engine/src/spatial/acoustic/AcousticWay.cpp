@@ -13,7 +13,7 @@ constexpr float kBesideDock[] = { 0.1f, 0.4f, 1.0f };
 
 void SortByNode(AcousticWays& ways)
 {
-    std::ranges::stable_sort(ways, {}, [](const AcousticWay& way) { return std::tuple(way.From, way.ToZone); });
+    std::ranges::stable_sort(ways, {}, [](const AcousticWay& way) { return std::tuple(way.From, way.ToZone, way.Opening); });
 }
 
 AcousticAirPoint AirBeside(const AcousticZone& zone, const Vec3d& onDock, const Vec3d& away)
@@ -26,6 +26,14 @@ AcousticAirPoint AirBeside(const AcousticZone& zone, const Vec3d& onDock, const 
     }
     return {};
 }
+
+struct CellRectangle
+{
+    std::uint32_t Column = 0;
+    std::uint32_t Row = 0;
+    std::uint32_t Columns = 1;
+    std::uint32_t Rows = 1;
+};
 
 // A dock's rectangle in equal cells, each tested at its middle.
 struct DockGrid
@@ -40,7 +48,7 @@ struct DockGrid
         const float spacing =
             std::max(kDockSampleSpacing, std::sqrt(size.X * size.Y / static_cast<float>(kMaxDockSamples)));
         const auto along = [spacing](float metres, std::uint32_t most)
-        { return static_cast<std::uint32_t>(std::clamp(metres / spacing, 1.0f, static_cast<float>(most))); };
+        { return static_cast<std::uint32_t>(std::clamp(std::ceil(metres / spacing), 1.0f, static_cast<float>(most))); };
         Columns = along(size.X, kMaxDockSamples);
         Rows = along(size.Y, kMaxDockSamples / Columns);
         Cell = Vec2d(size.X / static_cast<float>(Columns), size.Y / static_cast<float>(Rows));
@@ -48,16 +56,19 @@ struct DockGrid
 
     [[nodiscard]] std::uint32_t Count() const { return Columns * Rows; }
 
-    // The rectangle of the cells from `first` to `last`, both included.
-    [[nodiscard]] ApertureFrame FrameOf(const ApertureFrame& dock, const Vec2i& first, const Vec2i& last) const
+    [[nodiscard]] ApertureFrame FrameOf(const ApertureFrame& dock, const CellRectangle& cells) const
     {
-        const Vec2d low(static_cast<float>(first.X) * Cell.X, static_cast<float>(first.Y) * Cell.Y);
-        const Vec2d high(static_cast<float>(last.X + 1) * Cell.X, static_cast<float>(last.Y + 1) * Cell.Y);
+        const Vec2d low(static_cast<float>(cells.Column) * Cell.X, static_cast<float>(cells.Row) * Cell.Y);
         ApertureFrame frame = dock;
-        const Vec2d middle = (low + high) * 0.5f - dock.HalfExtents;
-        frame.Origin = AperturePoint(dock, middle);
-        frame.HalfExtents = (high - low) * 0.5f;
+        frame.HalfExtents = Vec2d(static_cast<float>(cells.Columns) * Cell.X, static_cast<float>(cells.Rows) * Cell.Y)
+                          * 0.5f;
+        frame.Origin = AperturePoint(dock, low + frame.HalfExtents - dock.HalfExtents);
         return frame;
+    }
+
+    [[nodiscard]] Vec3d MiddleOf(const ApertureFrame& dock, std::uint32_t cell) const
+    {
+        return FrameOf(dock, { cell % Columns, cell / Columns, 1, 1 }).Origin;
     }
 };
 
@@ -82,15 +93,10 @@ Meeting MeetingAt(const Vec3d& onDock, const Vec3d& normal, const AcousticZone& 
     return { before.Node, beyond.Node };
 }
 
-struct Part
-{
-    Vec2i First{ INT32_MAX, INT32_MAX };
-    Vec2i Last{ -1, -1 };
-    std::uint32_t Cells = 0;
-};
+constexpr std::uint32_t kNoPart = UINT32_MAX;
 
-// The connected parts of like meetings, each at the index of its first cell and the rest empty.
-std::vector<Part> ConnectedParts(const DockGrid& grid, const std::vector<Meeting>& meetings)
+// For each cell, the connected part of like meetings it is in, named by one of its cells.
+std::vector<std::uint32_t> PartOfEachCell(const DockGrid& grid, const std::vector<Meeting>& meetings)
 {
     UnionFind sets(meetings.size());
     for (std::uint32_t i = 0; i < meetings.size(); ++i)
@@ -100,18 +106,27 @@ std::vector<Part> ConnectedParts(const DockGrid& grid, const std::vector<Meeting
         if (i >= grid.Columns && meetings[i] == meetings[i - grid.Columns])
             sets.Join(i, i - grid.Columns);
     }
-    std::vector<Part> parts(meetings.size());
+    std::vector<std::uint32_t> parts(meetings.size(), kNoPart);
     for (std::uint32_t i = 0; i < meetings.size(); ++i)
-    {
-        if (!meetings[i].IsOpen())
-            continue;
-        const Vec2i at(static_cast<int>(i % grid.Columns), static_cast<int>(i / grid.Columns));
-        Part& part = parts[sets.Find(i)];
-        part.First = Vec2i(std::min(part.First.X, at.X), std::min(part.First.Y, at.Y));
-        part.Last = Vec2i(std::max(part.Last.X, at.X), std::max(part.Last.Y, at.Y));
-        ++part.Cells;
-    }
+        if (meetings[i].IsOpen())
+            parts[i] = sets.Find(i);
     return parts;
+}
+
+// Takes out of `parts` a rectangle of one part's cells that starts at `first`: as long as it goes, then as high.
+CellRectangle TakeRectangle(const DockGrid& grid, std::vector<std::uint32_t>& parts, std::uint32_t first)
+{
+    const std::uint32_t part = parts[first];
+    CellRectangle taken{ .Column = first % grid.Columns, .Row = first / grid.Columns };
+    while (taken.Column + taken.Columns < grid.Columns && parts[first + taken.Columns] == part)
+        ++taken.Columns;
+    const auto row = [&](std::uint32_t up) { return std::span(parts).subspan(first + up * grid.Columns, taken.Columns); };
+    const auto isPart = [part](std::uint32_t cell) { return cell == part; };
+    while (taken.Row + taken.Rows < grid.Rows && std::ranges::all_of(row(taken.Rows), isPart))
+        ++taken.Rows;
+    for (std::uint32_t up = 0; up < taken.Rows; ++up)
+        std::ranges::fill(row(up), kNoPart);
+    return taken;
 }
 } // namespace
 
@@ -124,34 +139,45 @@ AcousticWays WaysWithin(ZoneId id, const AcousticZone& zone)
 {
     AcousticWays ways;
     ways.reserve(zone.Openings.size() * 2);
-    for (const AcousticOpening& opening : zone.Openings)
+    for (std::uint32_t i = 0; i < zone.Openings.size(); ++i)
     {
-        ways.push_back({ opening.NodeA, id, opening.NodeB, opening.Frame, opening.Area });
-        ways.push_back({ opening.NodeB, id, opening.NodeA, ApertureFromBehind(opening.Frame), opening.Area });
+        const AcousticOpening& opening = zone.Openings[i];
+        ways.push_back({ opening.NodeA, id, opening.NodeB, i, opening.Frame, opening.Area });
+        ways.push_back({ opening.NodeB, id, opening.NodeA, i, ApertureFromBehind(opening.Frame), opening.Area });
     }
     SortByNode(ways);
     return ways;
 }
 
-void JoinAcrossDock(const ApertureFrame& dock, const AcousticZoneSide& here, const AcousticZoneSide& there)
+void JoinAcrossDock(const ApertureFrame& dock, const AcousticZoneSide& here, const AcousticZoneSide& there,
+                    std::uint32_t& nextOpening)
 {
+    // Always cut from the same side, so the joins do not depend on which zone came first.
+    if (there.Id < here.Id)
+        return JoinAcrossDock(ApertureFromBehind(dock), there, here, nextOpening);
     const DockGrid grid(dock.HalfExtents);
     std::vector<Meeting> meetings(grid.Count());
     for (std::uint32_t i = 0; i < meetings.size(); ++i)
+        meetings[i] = MeetingAt(grid.MiddleOf(dock, i), dock.Normal, here.Zone, there.Zone);
+
+    std::vector<std::uint32_t> parts = PartOfEachCell(grid, meetings);
+    std::vector<float> areas(grid.Count());
+    for (const std::uint32_t part : parts)
+        if (part != kNoPart)
+            areas[part] += grid.Cell.X * grid.Cell.Y;
+
+    for (std::uint32_t i = 0; i < parts.size(); ++i)
     {
-        const Vec2i at(static_cast<int>(i % grid.Columns), static_cast<int>(i / grid.Columns));
-        meetings[i] = MeetingAt(grid.FrameOf(dock, at, at).Origin, dock.Normal, here.Zone, there.Zone);
-    }
-    const std::vector<Part> parts = ConnectedParts(grid, meetings);
-    for (std::size_t i = 0; i < parts.size(); ++i)
-    {
-        if (parts[i].Cells == 0)
+        const std::uint32_t part = parts[i];
+        if (part == kNoPart)
             continue;
-        const ApertureFrame frame = grid.FrameOf(dock, parts[i].First, parts[i].Last);
-        const float area = static_cast<float>(parts[i].Cells) * grid.Cell.X * grid.Cell.Y;
-        here.Joins.push_back({ meetings[i].Near, there.Id, meetings[i].Far, frame, area });
-        there.Joins.push_back({ meetings[i].Far, here.Id, meetings[i].Near, ApertureFromBehind(frame), area });
+        const auto [inHere, inThere] = meetings[i];
+        const ApertureFrame frame = grid.FrameOf(dock, TakeRectangle(grid, parts, i));
+        const std::uint32_t opening = nextOpening + part;
+        here.Joins.push_back({ inHere, there.Id, inThere, opening, frame, areas[part] });
+        there.Joins.push_back({ inThere, here.Id, inHere, opening, ApertureFromBehind(frame), areas[part] });
     }
+    nextOpening += grid.Count();
     SortByNode(here.Joins);
     SortByNode(there.Joins);
 }
