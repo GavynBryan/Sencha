@@ -2118,6 +2118,17 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a camera put on a turret, vehicle seat or carried prop that can cross a tilted link.
 - **Consumer:** Loss Function's vehicles.
 
+## What a peer newly sees of an entity it already knows
+
+- **What:** an entity that becomes anchored to a peer after that peer has been introduced to it does not send it
+  the owner-only values it can now see, unlike an ownership move. And an authored entity destroyed for a peer by
+  relevance does not come back until its zone is imported again. The first was found by reading, not reproduced.
+- **Where:** `ReplicationIntroduces` and its callers (`engine/src/net/ReplicationChangeStore.cpp`,
+  `engine/src/net/ReplicationSnapshot.cpp`).
+- **Trigger:** an anchor given to a peer mid-session that owns values of its own, or relevance used on authored
+  entities in a level that stays loaded.
+- **Consumer:** networked play in Loss Function.
+
 ## A replicated character with a parent on the client
 
 - **What:** `Parent` is not sent, and `CharacterMoverPool::Reconcile` detaches a parented character only
@@ -3210,6 +3221,26 @@ described in `docs/navigation/runtime.md`, "Agents".
   set the resource when the level loads. Changing it during play also needs the three
   above.
 - **Consumer:** that level; none is planned yet.
+
+## Who set an entity's gravity
+
+- **What:** `SetGravityFrame` does not record who called it. The plan has it keep the kind of cause, the
+  link or entity behind it, the tick and the up before, in a World resource with an entry only for entities
+  ever set, and `entity.gravity` print it.
+- **Where:** `SetGravityFrame` (`engine/include/world/GravityFrame.h`) and `GravityQueries`;
+  `docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.2.
+- **Trigger:** the first caller of `SetGravityFrame` outside tests, which the plan makes `entity.gravity.set`.
+  It says what a cause must hold, and gives the argument every later caller fills in.
+- **Consumer:** `entity.gravity`, then `gravity.debug.draw` and links that carry gravity.
+
+## A saved body's gravity where it comes back
+
+- **What:** a save keeps a body's `GravityFrame`, and a restore puts the body at the arrival point the
+  save names. Someone who saved while standing on a wall would stand at that point still falling to the wall.
+- **Where:** the body patch in `docs/gameplay/saves.md`; `GravityFrame` is `SENCHA_SAVED`.
+- **Trigger:** when something in play sets a frame: decide it with the rule for spawning, which gives a body
+  its start's frame.
+- **Consumer:** saving in a level with links that carry gravity.
 
 ## A vehicle in the viewport
 

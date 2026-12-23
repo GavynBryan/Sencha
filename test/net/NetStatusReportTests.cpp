@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include "../support/CapturedLog.h"
+
+#include <core/logging/LoggingProvider.h>
 #include <net/LoopbackTransport.h>
 #include <net/NetSession.h>
 #include <net/NetStats.h>
@@ -12,6 +15,7 @@
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
 
+#include <limits>
 #include <string>
 
 //=============================================================================
@@ -205,6 +209,7 @@ namespace
         ReplicationLayout Layout;
         World Entities;
         ReplicationRuntime Replication;
+        std::uint64_t Tick = 1;
         EntityId Subject;
 
         Published()
@@ -223,8 +228,14 @@ namespace
             Entities.AddComponent<NetReplicated>(Subject, NetReplicated{});
             NetSetOwner(Entities, Subject, PeerId{ 1 });
 
-            (void)Replication.Publish(Link.Host, Entities, Layout, 1);
+            (void)Replication.Publish(Link.Host, Entities, Layout, Tick);
             Link.Step(2);
+        }
+
+        void PublishAgain()
+        {
+            Tick += Replication.PublishIntervalTicks();
+            (void)Replication.Publish(Link.Host, Entities, Layout, Tick);
         }
 
         [[nodiscard]] NetEntityId Name() const
@@ -264,7 +275,9 @@ TEST(NetEntityReport, ARecordCarriesTheOwnerAndWhenEachRunLastMoved)
     // rotation alone -- "the transform changed" is not the answer.
     EXPECT_TRUE(Mentions(text, "local.position")) << text;
     EXPECT_TRUE(Mentions(text, "local.rotation")) << text;
-    EXPECT_TRUE(Mentions(text, "moved at gen")) << text;
+    EXPECT_TRUE(Mentions(text, "moved at gen 1")) << text;
+    EXPECT_TRUE(Mentions(text, "at its default")) << text;
+    EXPECT_FALSE(Mentions(text, "gen 0")) << text;
     EXPECT_TRUE(Mentions(text, "floor")) << text;
     EXPECT_TRUE(Mentions(text, "owner")) << text;
 }
@@ -285,6 +298,46 @@ TEST(NetEntityReport, APeerThatHasConfirmedNothingIsDistinguishedFromOneNeverSen
     // this" form of the question.
     EXPECT_TRUE(Mentions(text, "local.position")) << text;
     EXPECT_TRUE(Mentions(text, "sencha.net_owner:peer")) << text;
+}
+
+TEST(NetNotFiniteReport, EachComponentIsNamedOnceWhileItsValueIsBadAndOnceWhenThatEnds)
+{
+    Published published;
+    LoggingProvider logging;
+    CapturedLog& log = logging.AddSink<CapturedLog>();
+    Logger& logger = logging.GetLogger<ReplicationRuntime>();
+    const EntityId other = published.Entities.CreateEntity();
+    published.Entities.AddComponent<LocalTransform>(other, LocalTransform{});
+    published.Entities.AddComponent<NetReplicated>(other, NetReplicated{});
+    const auto xOf = [&](EntityId entity) -> float& {
+        return published.Entities.TryGet<LocalTransform>(entity)->Value.Position.X;
+    };
+    const auto publish = [&](int times) {
+        for (int i = 0; i < times; ++i)
+        {
+            published.PublishAgain();
+            published.Replication.ReportNotFinite(logger, published.Layout);
+            // A frame that published nothing says nothing new.
+            published.Replication.ReportNotFinite(logger, published.Layout);
+        }
+    };
+
+    xOf(published.Subject) = std::numeric_limits<float>::quiet_NaN();
+    publish(10);
+    ASSERT_EQ(log.Errors().size(), 1u);
+    EXPECT_TRUE(Mentions(log.Errors()[0], published.Layout.Find(ResolveComponentTypeId<LocalTransform>())->Name));
+    EXPECT_TRUE(Mentions(log.Errors()[0], "net entity " + std::to_string(published.Name().Value)));
+
+    xOf(other) = std::numeric_limits<float>::infinity();
+    publish(10);
+    EXPECT_EQ(log.Errors().size(), 2u) << "the first one's episode hid the second's";
+
+    xOf(published.Subject) = 1.0f;
+    published.Entities.DestroyEntity(other);
+    publish(40);
+    EXPECT_EQ(log.Errors().size(), 2u);
+    EXPECT_EQ(log.Count(LogLevel::Info, "finite again, or gone, after 20 publish(es)"), 1u);
+    EXPECT_EQ(log.Count(LogLevel::Info, "finite again, or gone, after 10 publish(es)"), 1u);
 }
 
 TEST(NetOwnersReport, AHostReportsWhatEachPeerOwns)

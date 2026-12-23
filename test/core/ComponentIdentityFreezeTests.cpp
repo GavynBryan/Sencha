@@ -62,6 +62,7 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "persistent_id",                        0xBB21CC0122FC1DD8ull },
     { "scene_instance",                       0x17084CA474E1957Full },
     { "sencha.relocation_serial",             0x66FC12F5AE8C21B4ull },
+    { "sencha.gravity_frame",                 0x05A704BE9AC6CFC7ull },
     { "StaticMesh",                           0xC8A13ED72D0FBD7Eull },
     { "SkinnedMesh",                          0x1EE6CB7FBD7486D6ull },
     { "ZoneLightmap",                         0xC85ECD44D42C5D5Dull },
@@ -153,6 +154,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "DecisionAgent",       0xCCDF07E040670BB4ull, MakeFourCC('D','C','A','G'), 0x343C2E608FCE2010ull },
     { "Dock Gate Binding",   0x9D8D4FD13397EBFCull, MakeFourCC('D','G','A','T'), 0xEC2836867FE6523Full },
     { "GameplayTags",        0x8AD70174123D7D06ull, MakeFourCC('G','T','A','G'), 0x8CAB70CB062B6AF0ull },
+    { "GravityFrame",        0x05A704BE9AC6CFC7ull, MakeFourCC('G','R','V','F'), 0x23D5D49BC00D2CAEull },
     { "IrradianceVolume",    0xB477A83303BC3F19ull, MakeFourCC('I','R','V','L'), 0x6225092380EBD0DAull },
     { "KinematicState",      0x912794F991AC3D64ull, MakeFourCC('K','N','S','T'), 0xA1549DC738487EA1ull },
     { "LookOrientation",     0x457DFC612E50E277ull, MakeFourCC('L','O','O','K'), 0x42326AC66D25F127ull },
@@ -167,7 +169,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "SeatOccupancy",       0xBE3E0C469DE692EEull, MakeFourCC('S','O','C','C'), 0x4AC7FE6EF1E8CEF7ull },
     { "SkinnedMesh",         0x1EE6CB7FBD7486D6ull, MakeFourCC('S','K','I','N'), 0x9F237F538CAB8860ull },
     { "SpotLight",           0x553229AC9C575AC7ull, MakeFourCC('S','P','O','T'), 0x481468E36895B04Eull },
-    { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x9D5456556A42771Aull },
+    { "StaticMesh",          0xC8A13ED72D0FBD7Eull, MakeFourCC('M','E','S','H'), 0x736DAFE90534837Eull },
     { "Transform",           0xC1FFF4F356DFB2FBull, MakeFourCC('X','F','R','M'), 0x85BD2E2A25C84BF3ull },
     { "Vehicle",             0xF6243C79E187B964ull, MakeFourCC('V','H','C','L'), 0x2F358003864E196Bull },
     { "VehicleControls",     0xCECBD4C1E3457C7Bull, MakeFourCC('V','C','T','L'), 0xA9C1371616B78853ull },
@@ -211,9 +213,9 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move gave
-// RelocationSerial the turn a mirrored body is drawn turning upright from.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x2DB22E925CDE51BAULL;
+// it is a deliberate act with a reason, never a side effect: the last move added
+// GravityFrame and mixed in every default, which a run left out of an introduction is at.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0xD979C24CC759005BULL;
 
 struct EngineVocabulary
 {

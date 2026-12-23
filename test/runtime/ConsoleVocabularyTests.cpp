@@ -20,6 +20,8 @@
 #include <inventory/InventoryVocabulary.h>
 #include <participant/LocalControl.h>
 #include <time/SimClock.h>
+#include <world/GravityFrame.h>
+#include <world/GravityQueries.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
@@ -114,6 +116,20 @@ TEST_F(ConsoleVocabularyTest, AGivePrintsTheEntryItMade)
     const ConsoleResult counted = Query({ "inventory.count", "container=@me" });
     ASSERT_TRUE(counted.Succeeded()) << Said(counted);
     EXPECT_EQ(Said(counted), "inventory.count: 2\n");
+}
+
+TEST_F(ConsoleVocabularyTest, AnEntitysGravityIsPrintedWithWhetherItIsTheWorlds)
+{
+    GravityQueries gravity(Entities());
+    const AuthoredApiBindings bound = BindAuthoredApi(nullptr, Queries.get(), gravity);
+    Entities().AddComponent<GravityFrame>(Hero, GravityFrame{});
+    const ConsoleResult worlds = Query({ "entity.gravity", "target=@me" });
+    ASSERT_TRUE(worlds.Succeeded()) << Said(worlds);
+    EXPECT_EQ(Said(worlds), "entity.gravity: {(0, -1, 0), 9.8100004196167, true}\n");
+
+    ASSERT_TRUE(SetGravityFrame(Entities(), Hero, Quatf::FromPitchYawRollDegrees(Vec3d(90.0f, 0.0f, 0.0f))));
+    EXPECT_EQ(Said(Query({ "entity.gravity", "target=@me" })),
+              "entity.gravity: {(0, 0, -1), 9.8100004196167, false}\n");
 }
 
 TEST_F(ConsoleVocabularyTest, ARefusedGivePrintsItsReason)
