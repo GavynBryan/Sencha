@@ -16,7 +16,9 @@
 #include <core/hash/ContentHash.h>
 
 #include <cstdint>
+#include <set>
 #include <string>
+#include <system_error>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -37,6 +39,21 @@ namespace
                     std::string(dependency),
                     DocumentCookStepFingerprint(fingerprints, dependency));
         return dependencies;
+    }
+
+    // A scene moved outside Kyusu took its id along, and only one file may go by it.
+    void ForgetWhereASourceWas(CookedCacheIndex& index, const CookedSourceEntry& cooked,
+                               const std::filesystem::path& assetsRoot)
+    {
+        if (!cooked.SourceId.IsValid())
+            return;
+        std::set<std::string> gone;
+        for (const auto& [key, entry] : index.Entries())
+            if (std::error_code ec; key.Source != cooked.SourceRelPath && entry.SourceId == cooked.SourceId
+                && !std::filesystem::exists(assetsRoot / key.Source, ec))
+                gone.insert(key.Source);
+        for (const std::string& source : gone)
+            index.Erase(source);
     }
 }
 
@@ -95,6 +112,7 @@ bool StageDocumentIndex(const DocumentCookContext& ctx, std::string_view sourceR
             artifact.ContentHash = hash;
     }
     entry.Artifacts = catalog.Artifacts();
+    ForgetWhereASourceWas(index, entry, assetsRoot);
     index.Put(std::move(entry));
     if (!transaction.Seed(paths.Index, &cookError)
         || !index.SaveToFile(transaction.Stage(paths.Index).generic_string()))

@@ -26,8 +26,11 @@ std::vector<std::string> RecookComposedDependents(std::span<const std::string> s
     for (const std::string& path : savedAssetPaths)
         saved.emplace_back(ContentRelativePath(path));
     std::vector<std::string> dependents;
+    const auto cookedByItself = [](const CookedEntryKey& key) {
+        return key.Target == DocumentCookTarget(key.Source, std::filesystem::path(key.Source).stem().generic_string());
+    };
     for (const auto& [key, entry] : index.Entries())
-        if (key.Target == DocumentCookTarget(key.Source, std::filesystem::path(key.Source).stem().generic_string())
+        if (cookedByItself(key)
             && std::ranges::any_of(entry.AdditionalSources, [&](const CookedAdditionalSource& read) {
                 return std::ranges::find(saved, read.RelPath) != saved.end();
             }))

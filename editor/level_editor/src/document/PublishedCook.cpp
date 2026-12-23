@@ -3,7 +3,9 @@
 #include "DocumentCookPaths.h"
 #include "EditorDocument.h"
 
+#include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetPath.h>
+#include <core/assets/AssetRegistry.h>
 #include <core/io/FileBytes.h>
 #include <core/json/JsonParser.h>
 #include <world/scene/SmapFormat.h>
@@ -79,4 +81,10 @@ void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const
             mountIfCooked(named.Sidecars.Acoustics->Path);
     }
     MountCookedFile(root, assets, scene);
+}
+
+void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene)
+{
+    MountCookedScene(root, assets, scene);
+    (void)RegisterCookedAssets(root.Authored.string(), assets.Registry);
 }

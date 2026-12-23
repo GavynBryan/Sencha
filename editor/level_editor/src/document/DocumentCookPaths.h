@@ -16,11 +16,9 @@
 // so a document cooks beside its family wherever it was authored. A world cook
 // publishes under a content-addressed stem inside its output namespace, so the
 // stem folds the document hash; a standalone cook publishes under its bare stem.
-// The target is the stem without that hash: what stays the same from one cook to
-// the next, so what an earlier cook published is found by source and target.
 struct DocumentCookPaths
 {
-    std::string           Target;
+    std::string           Target; // the stem without the hash: the same from one cook to the next
     std::string           Stem; // directory-qualified publication stem (no extension)
     std::filesystem::path CookedDir;
     std::filesystem::path Scene; // the .smap

@@ -145,6 +145,24 @@ TEST_F(PreservedSidecarCookTest, ACookThatBakesNoneStillNamesThemAll)
     EXPECT_EQ(after.Collision->Origin.X, First.Collision->Origin.X);
 }
 
+TEST_F(PreservedSidecarCookTest, AZoneWhoseContentChangedKeepsTheCollisionOfItsLastCook)
+{
+    DocumentCookOptions asZone{ .OutputNamespace = "_world-generations/world/1" };
+    const DocumentCookResult before = CookDocument(Level, Root, 16.0, nullptr, nullptr, {}, asZone);
+    ASSERT_TRUE(before.Success) << before.Error;
+    const std::string shape = ReadCookedScene(before.CookedScenePath).Sidecars.Collision.value().Shape.Path;
+
+    WriteLevelWithoutBrushes();
+    CookProfile profile;
+    profile.Id = "render_meshes_only_test";
+    profile.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
+    asZone.Profile = &profile;
+    const DocumentCookResult after = CookDocument(Level, Root, 16.0, nullptr, nullptr, {}, asZone);
+    ASSERT_TRUE(after.Success) << after.Error;
+    ASSERT_NE(after.CookedScenePath, before.CookedScenePath);
+    EXPECT_EQ(ReadCookedScene(after.CookedScenePath).Sidecars.Collision.value().Shape.Path, shape);
+}
+
 TEST_F(PreservedSidecarCookTest, WithdrawnCollisionIsNoLongerNamed)
 {
     CookProfile profile;

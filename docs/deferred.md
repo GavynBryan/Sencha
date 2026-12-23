@@ -3370,3 +3370,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** up to 9 seconds on the template's levels in a Debug build.
 - **Trigger:** a level whose acoustics take long enough to be waited on in a
   Release build.
+
+## Clearing out bakes kept for reuse
+
+- **What:** what a bake made is kept for each input it was made from and never
+  removed, so a level lit a hundred ways keeps a hundred lightmaps. A cook that
+  runs out of disk fails and says which file it could not write.
+- **Where:** `KeepCookStep` (`CookStepCache.cpp`), in `.cooked/.cook-state/`.
+  `package_bundle.sh` copies that folder into a bundle, where nothing reads it.
+- **Fix:** keep the newest few for each source and step, and leave
+  `.cook-state` out of a bundle.
+- **Trigger:** a project whose `.cooked/.cook-state` outgrows the content it
+  was made from, or the packager that replaces the script.
+- **Consumer:** the deployment plan's packager (`docs/plans/deployment-packaging.md`).

@@ -53,6 +53,11 @@ void AddSolids(EditorScene& scene, const Level& level)
 
 using Author = std::function<void(EditorDocument&)>;
 
+const CookProfile& LightingOnly()
+{
+    return *std::ranges::find(BuiltInCookProfiles(), "lighting_only", &CookProfile::Id);
+}
+
 void AuthorTwoRooms(EditorDocument& document)
 {
     AddSolids(document.GetScene(), TwoRooms(std::array{ kDoor }));
@@ -87,7 +92,7 @@ protected:
         std::ofstream(path, std::ios::trunc) << text;
     }
 
-    DocumentCookResult Cook(const Author& author, const std::string& material = "stone", bool force = false)
+    fs::path AuthorLevel(const Author& author, const std::string& material)
     {
         EditorDocument document(Logging);
         document.SetDefaultMaterial(AssetRef{ AssetType::Material, "asset://materials/" + material + ".smat" });
@@ -95,7 +100,12 @@ protected:
         const fs::path level = Root / "levels/rooms.json";
         fs::create_directories(level.parent_path());
         EXPECT_TRUE(document.SaveAs(level.generic_string()));
-        return CookDocument(level, Root, 16.0, &Logging, nullptr, {},
+        return level;
+    }
+
+    DocumentCookResult Cook(const Author& author, const std::string& material = "stone", bool force = false)
+    {
+        return CookDocument(AuthorLevel(author, material), Root, 16.0, &Logging, nullptr, {},
                             { .Profile = nullptr, .ForceRebuild = force });
     }
 
@@ -230,14 +240,17 @@ TEST_F(AcousticDocumentCookTest, ACookWithNothingToDoStillSaysWhatTheAcousticsAr
 
 TEST_F(AcousticDocumentCookTest, OneTargetReusesWhatAnotherBakedFromTheSameWalls)
 {
-    ASSERT_TRUE(Cook(AuthorTwoRooms).Success);
+    ASSERT_TRUE(Cook(AuthorTwoRooms, "plain").Success);
+    const std::vector<std::byte> plain = ReadBytes(FilePath());
+    ASSERT_TRUE(Cook(AuthorTwoRooms, "stone").Success);
+    ASSERT_NE(ReadBytes(FilePath()), plain) << "the last bake kept is of something else";
+    AuthorLevel(AuthorTwoRooms, "plain");
     const DocumentCookResult zone = CookDocument(Root / "levels/rooms.json", Root, 16.0, &Logging, nullptr, {},
                                                  { .OutputNamespace = "_world-generations/world/1" });
     ASSERT_TRUE(zone.Success) << zone.Error;
     EXPECT_FALSE(zone.CacheHit);
     EXPECT_TRUE(Reused(zone));
-    EXPECT_EQ(ReadBytes(fs::path(zone.CookedScenePath).replace_extension() / "acoustics.sacoustic"),
-              ReadBytes(FilePath()));
+    EXPECT_EQ(ReadBytes(fs::path(zone.CookedScenePath).replace_extension() / "acoustics.sacoustic"), plain);
 }
 
 TEST_F(AcousticDocumentCookTest, AForcedRecookIsByteIdentical)
@@ -346,7 +359,6 @@ TEST_F(AcousticWorldCookTest, AZoneCookedAloneFirstStillPublishesItsAcousticsInT
 
 TEST_F(AcousticWorldCookTest, AWorldKeepsItsOwnAcousticsWhenAZoneIsCookedAloneInBetween)
 {
-    const CookProfile& lightingOnly = BuiltInCookProfiles()[1];
     RoofFromTheNeighbour();
     const std::string worlds = AcousticsPathOf(Root / CookFirstZone().CookedSceneRef);
     const std::vector<std::byte> roofed = ReadBytes(CookedFile(worlds));
@@ -355,14 +367,13 @@ TEST_F(AcousticWorldCookTest, AWorldKeepsItsOwnAcousticsWhenAZoneIsCookedAloneIn
     ASSERT_TRUE(alone.Success) << alone.Error;
     ASSERT_NE(ReadBytes(CookedFile(AcousticsPathOf(alone.CookedScenePath))), roofed);
 
-    const std::string kept = AcousticsPathOf(Root / CookFirstZone(&lightingOnly).CookedSceneRef);
+    const std::string kept = AcousticsPathOf(Root / CookFirstZone(&LightingOnly()).CookedSceneRef);
     EXPECT_EQ(kept, worlds);
     EXPECT_EQ(ReadBytes(CookedFile(kept)), roofed);
 }
 
 TEST_F(AcousticWorldCookTest, AZoneCookedAloneKeepsItsOwnAcousticsWhenItsWorldIsCookedInBetween)
 {
-    const CookProfile& lightingOnly = BuiltInCookProfiles()[1];
     RoofFromTheNeighbour();
     ASSERT_TRUE(World_.SaveWorld());
     const DocumentCookResult alone = CookFirstZoneAlone();
@@ -371,7 +382,7 @@ TEST_F(AcousticWorldCookTest, AZoneCookedAloneKeepsItsOwnAcousticsWhenItsWorldIs
     const std::vector<std::byte> open = ReadBytes(CookedFile(own));
     ASSERT_NE(ReadBytes(CookedFile(AcousticsPathOf(Root / CookFirstZone().CookedSceneRef))), open);
 
-    const DocumentCookResult relit = CookFirstZoneAlone(&lightingOnly);
+    const DocumentCookResult relit = CookFirstZoneAlone(&LightingOnly());
     ASSERT_TRUE(relit.Success) << relit.Error;
     EXPECT_EQ(AcousticsPathOf(relit.CookedScenePath), own);
     EXPECT_EQ(ReadBytes(CookedFile(own)), open);

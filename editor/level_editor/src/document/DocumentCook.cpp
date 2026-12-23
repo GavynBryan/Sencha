@@ -344,7 +344,7 @@ namespace
                                            RuntimeAssets* assets)
     {
         if (result.Success && assets != nullptr)
-            MountCookedScene(ResolveContentRoot(assetsRoot), *assets, result.CookedScenePath);
+            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, result.CookedScenePath);
         return result;
     }
 }

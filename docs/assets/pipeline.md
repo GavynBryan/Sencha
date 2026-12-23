@@ -395,8 +395,10 @@ A target is where a cook of a source publishes, without the generation hash:
 `levels/room_2` for a level cooked by itself, `levels/_world-generations/<world>/<zone>`
 for the same level as a world's zone. The index and the document receipt go by
 source and target, so a cook finds, keeps and withdraws only what it published
-itself. An importer publishes in one place and leaves the target empty. A deleted
-or moved source takes every target's entry with it (`CookedCacheIndex::OfSource`).
+itself. An importer publishes in one place and leaves the target empty. A source
+moved or trashed in Kyusu takes every target's entry with it
+(`ForgetImportedSource`). One moved outside Kyusu keeps its id, so its next cook
+drops the entries of where it was; the files they named stay.
 
 What a bake made is kept apart from that, in
 `.cooked/.cook-state/<source hash>/<step>/<fingerprint>/` with a `step.json` that
