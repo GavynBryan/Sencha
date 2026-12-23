@@ -1,0 +1,49 @@
+# What a crowd of enemies costs, before step 2
+
+Measured 2026-12-23 at `f439d8ab8`, with Loss Function `d36c8b0`, on an Intel i7 (12 performance
+threads used), `profile` preset, headless. `loss_function_enemy_bench`, workload `ai`: every enemy
+awake and in front of the player, in `levels/bench_enemies`, 360 ticks after four seconds to settle.
+Best of three runs. Other builds were running on the machine, so read the order and the growth, not
+the third digit.
+
+Milliseconds a tick, one tick being 16.7 ms:
+
+| Enemy | Count | All systems | Deciding | Sight | Remembering and sharing | Aim | Abilities |
+|---|---|---|---|---|---|---|---|
+| Fact Soldier | 16 | 0.96 | 0.34 | 0.04 | 0.02 | 0.04 | 0.09 |
+| | 64 | 2.05 | 0.71 | 0.14 | 0.06 | 0.16 | 0.23 |
+| | 256 | 5.94 | 2.10 | 0.55 | 0.17 | 0.64 | 0.68 |
+| Praying Man | 16 | 0.46 | 0.07 | 0.03 | 0.01 | 0.01 | 0.04 |
+| | 64 | 0.99 | 0.27 | 0.09 | 0.02 | 0.02 | 0.11 |
+| | 256 | 4.29 | 1.55 | 0.47 | 0.10 | 0.11 | 0.44 |
+| Threader | 16 | 0.64 | 0.13 | 0.05 | 0.01 | 0.01 | 0.04 |
+| | 64 | 1.17 | 0.41 | 0.13 | 0.03 | 0.03 | 0.08 |
+| | 256 | 2.29 | 0.87 | 0.35 | 0.08 | 0.07 | 0.17 |
+
+## Where deciding goes, at 256
+
+The main thread's stack sampled 2000 times a second of its CPU time. Shares of the decision pass;
+they nest, so they do not add up.
+
+| | Soldier | Praying Man | Threader |
+|---|---|---|---|
+| Place runs, at most four a tick | 57% | 38% | 36% |
+| of which `escape_routes` | 25% | | |
+| The game gathering each member's group (`CombatSquad::GatherAllies`) | 14% | 21% | 15% |
+| Matching a profile by comparing all it holds, `memcmp` included | 5% | 9% | 9% |
+
+Of the sight pass, 52 to 60% is the loop over every pair of enemies, though each enemy looks for
+one player.
+
+## What this says of the suspects the plan named
+
+| Suspect | Finding |
+|---|---|
+| `ObservationMemorySystem::Share` | small: remembering and sharing together stay under 3% |
+| `SightScan` | the pair loop is over half of sight; fix |
+| Finding an agent's profile | a tenth of deciding, more through the game's own calls; fix |
+| `EscapeRoutesMeasure` searching its regions | under 1%; its cost is the searches it runs, which the place budget caps |
+| `GroupRoster`, records and the waiting line | under 1% each |
+
+Not suspected, and found: `World` finds a component's number in a hash map on every read. That lookup
+is 3 to 4% of deciding and 12 to 14% of the ability pass, apart from reading the component itself.

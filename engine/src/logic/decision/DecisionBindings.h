@@ -69,10 +69,14 @@ public:
 
     void RegisterInput(std::string name, DecisionInput input);
 
+    // Matching a profile compares all it holds, so what one matched is kept until this is called. Assets reload
+    // between passes, so each pass begins and ends with it.
+    void ForgetMatches() { Matches.clear(); }
+
     // Null while the profile's table is not loaded or does not bind.
     [[nodiscard]] BoundDecisionProfile* Bind(const World& world, const DecisionProfile* profile);
     // Null until Bind has been asked for it.
-    [[nodiscard]] BoundDecisionProfile* Find(const DecisionProfile* profile) const;
+    [[nodiscard]] BoundDecisionProfile* Find(const DecisionProfile* profile);
     // Null while the evaluation is not loaded or does not bind.
     [[nodiscard]] const CandidateEvaluation* BindPlace(const World& world, std::string_view path);
     // Whether `agent` holds the option's ability; the first of a profile's agents that does not is logged.
@@ -93,6 +97,16 @@ private:
         LeasedBinding<CandidateEvaluationDesc, CandidateEvaluationBinding> Evaluation;
     };
 
+    struct MatchedProfile
+    {
+        const DecisionProfile* Profile = nullptr;
+        BoundDecisionProfile* Bound = nullptr;
+        bool Refreshed = false;
+    };
+
+    // Null for a profile never bound.
+    [[nodiscard]] MatchedProfile* Match(const DecisionProfile& profile);
+    void Refresh(const World& world, BoundDecisionProfile& bound);
     void Resolve(const World& world, BoundDecisionProfile& bound, const SelectionTable& table);
     void ResolveInputs(BoundDecisionProfile& bound, const SelectionTable& table) const;
     void ResolveEntities(BoundDecisionProfile& bound, const SelectionTable& table) const;
@@ -110,6 +124,7 @@ private:
     const CandidateScratch& PlaceScratch;
     std::unordered_map<std::string, DecisionInput> Inputs;
     std::vector<std::unique_ptr<BoundDecisionProfile>> Profiles;
+    std::vector<MatchedProfile> Matches;
     std::vector<BoundPlace> Places;
     std::vector<std::string> Errors;
 };

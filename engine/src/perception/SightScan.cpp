@@ -48,7 +48,7 @@ void SightScan::Gather(const World& world, const StoragePartitionSet& partitions
     TaggedThisTick = 0;
 }
 
-std::span<const std::uint8_t> SightScan::TargetsCarrying(const World& world, GameplayTagId tag)
+std::span<const std::uint32_t> SightScan::TargetsCarrying(const World& world, GameplayTagId tag)
 {
     for (std::size_t index = 0; index < TaggedThisTick; ++index)
         if (Tagged[index].Tag == tag)
@@ -57,15 +57,19 @@ std::span<const std::uint8_t> SightScan::TargetsCarrying(const World& world, Gam
         Tagged.emplace_back();
     TaggedTargets& tagged = Tagged[TaggedThisTick++];
     tagged.Tag = tag;
-    tagged.Carrying.assign(PlacedTargets.size(), 0);
+    tagged.Carrying.clear();
     const GameplayTagRegistry* registry = world.TryGetResource<GameplayTagRegistry>();
-    if (registry == nullptr || !world.IsRegistered<GameplayTagContainer>())
-        return tagged.Carrying;
+    const bool readsTags = registry != nullptr && world.IsRegistered<GameplayTagContainer>();
     GameplayTagQuery query;
-    query.AddAny(tag, GameplayTagMatchMode::Hierarchical);
-    for (std::size_t index = 0; index < PlacedTargets.size(); ++index)
-        if (const GameplayTagContainer* tags = world.TryGet<GameplayTagContainer>(PlacedTargets[index].Entity))
-            tagged.Carrying[index] = query.Matches(*tags, *registry) ? 1 : 0;
+    if (tag.IsValid())
+        query.AddAny(tag, GameplayTagMatchMode::Hierarchical);
+    const auto carries = [&](EntityId target) {
+        const GameplayTagContainer* tags = readsTags ? world.TryGet<GameplayTagContainer>(target) : nullptr;
+        return tags != nullptr && query.Matches(*tags, *registry);
+    };
+    for (std::uint32_t index = 0; index < PlacedTargets.size(); ++index)
+        if (!tag.IsValid() || carries(PlacedTargets[index].Entity))
+            tagged.Carrying.push_back(index);
     return tagged.Carrying;
 }
 
@@ -105,37 +109,31 @@ void SightScan::Run(const World& world, const StoragePartitionSet& partitions, c
         const EntityId ignore[] = { observer.Entity };
         const PhysicsQueryFilter filter{ .IgnoreEntities = ignore, .Collision = kSightQuery };
 
-        const bool filtered = observer.LooksFor.IsValid();
-        const std::span<const std::uint8_t> carrying =
-            filtered ? TargetsCarrying(world, observer.LooksFor) : std::span<const std::uint8_t>{};
-        const auto lookedFor = [&](std::uint32_t index) {
-            return PlacedTargets[index].Entity != observer.Entity && (!filtered || carrying[index] != 0);
-        };
-
+        const std::span<const std::uint32_t> wanted = TargetsCarrying(world, observer.LooksFor);
         Geometry.clear();
         InView.clear();
-        for (std::uint32_t index = 0; index < PlacedTargets.size(); ++index)
+        for (std::uint32_t place = 0; place < wanted.size(); ++place)
         {
-            Geometry.push_back(lookedFor(index) ? TestSightGeometry(eye, PlacedTargets[index].Sample)
-                                                : SightOutcome::OutOfRange);
-            if (lookedFor(index) && Geometry.back() == SightOutcome::Seen)
-                InView.push_back(index);
+            const PlacedTarget& target = PlacedTargets[wanted[place]];
+            Geometry.push_back(TestSightGeometry(eye, target.Sample));
+            if (target.Entity != observer.Entity && Geometry.back() == SightOutcome::Seen)
+                InView.push_back(place);
         }
-        GrantRays(observer.Entity, settings.RaysPerObserver);
+        GrantRays(observer.Entity, wanted, settings.RaysPerObserver);
 
         frame.BeginScan(observer.Entity, settings.Sense);
         ScanCoverage coverage = ScanCoverage::Complete;
-        for (std::uint32_t index = 0; index < PlacedTargets.size(); ++index)
+        for (std::uint32_t place = 0; place < wanted.size(); ++place)
         {
-            if (!lookedFor(index))
+            const PlacedTarget& target = PlacedTargets[wanted[place]];
+            if (target.Entity == observer.Entity)
                 continue;
-            const PlacedTarget& target = PlacedTargets[index];
             ++stats.Candidates;
 
-            SightResult result{ .Outcome = Geometry[index] };
+            SightResult result{ .Outcome = Geometry[place] };
             if (result.Outcome == SightOutcome::Seen)
             {
-                if (Granted[index] != 0)
+                if (Granted[place] != 0)
                 {
                     result = TestSight(physics, eye, target.Sample, target.Entity, filter);
                     stats.Raycasts += result.CastRay ? 1u : 0u;
@@ -206,13 +204,13 @@ void SightScan::Replay(const World& world, const HeldScan& held, GameplayTagId s
         NextCursors.push_back(*cursor);
 }
 
-void SightScan::GrantRays(EntityId observer, std::uint32_t raysPerObserver)
+void SightScan::GrantRays(EntityId observer, std::span<const std::uint32_t> wanted, std::uint32_t raysPerObserver)
 {
-    Granted.assign(PlacedTargets.size(), 0);
+    Granted.assign(wanted.size(), 0);
     if (InView.size() <= raysPerObserver)
     {
-        for (const std::uint32_t index : InView)
-            Granted[index] = 1;
+        for (const std::uint32_t place : InView)
+            Granted[place] = 1;
         return;
     }
 
@@ -224,7 +222,7 @@ void SightScan::GrantRays(EntityId observer, std::uint32_t raysPerObserver)
     if (cursor != Cursors.end() && cursor->Observer == observer)
     {
         const auto after = std::ranges::upper_bound(InView, cursor->LastTested, {},
-                                                    [this](std::uint32_t index) { return PlacedTargets[index].Entity; });
+                                                    [&](std::uint32_t place) { return PlacedTargets[wanted[place]].Entity; });
         first = after == InView.end() ? 0 : static_cast<std::size_t>(after - InView.begin());
     }
     std::uint32_t last = 0;
@@ -233,5 +231,5 @@ void SightScan::GrantRays(EntityId observer, std::uint32_t raysPerObserver)
         last = InView[(first + granted) % InView.size()];
         Granted[last] = 1;
     }
-    NextCursors.push_back({ observer, PlacedTargets[last].Entity });
+    NextCursors.push_back({ observer, PlacedTargets[wanted[last]].Entity });
 }

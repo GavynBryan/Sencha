@@ -489,7 +489,7 @@
 20	engine/src/particles/ParticleStateStep.cpp	EmitterStep::Sweep
 35	engine/src/particles/ParticleStateStep.cpp	ParticleRuntime::Step
 23	engine/src/perception/ObservationMemorySystem.cpp	ObservationMemorySystem::Share
-31	engine/src/perception/SightScan.cpp	SightScan::Run
+27	engine/src/perception/SightScan.cpp	SightScan::Run
 17	engine/src/physics/HitRegionResolver.cpp	HitRegionResolver::Resolve
 18	engine/src/physics/PhysicsWorld.cpp	PhysicsWorld::AddBody
 17	engine/src/physics/RigidBodyBinding.cpp	RigidBodyBinding::Reconcile

@@ -30,12 +30,14 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <utility>
 
 namespace
 {
-    constexpr std::uint32_t kStaggerSlots = 8;
+    // Consecutive entities' multiples of this, less their whole part, fill a period evenly however many there are.
+    constexpr double kStaggerStep = 0.6180339887498949;
     // Within this of a step on the ground plane, the step counts as reached.
     constexpr float kArrivedMetres = 1.0f;
     // Within this of a visited place on the ground plane, it counts as reached.
@@ -104,6 +106,22 @@ namespace
         if (agent.Unavailable != 0 && (agent.UnavailableSeconds -= elapsed) <= 0.0f)
             agent.Unavailable = 0;
         agent.UntilDecision -= elapsed;
+    }
+
+    // The part of a period an agent's first decision waits.
+    float Stagger(EntityId entity)
+    {
+        const double along = entity.Index * kStaggerStep;
+        return static_cast<float>(along - std::floor(along));
+    }
+
+    // A whole number of periods on, so an agent that ran late keeps its place in the stagger.
+    float NextDecisionIn(float until, float period)
+    {
+        until += period;
+        if (until > 0.0f || period <= 0.0f)
+            return std::max(until, 0.0f);
+        return until + (std::floor(-until / period) + 1.0f) * period;
     }
 
     std::uint64_t SelectionSeed(EntityId self, const DecisionAgent& agent)
@@ -572,7 +590,8 @@ struct DecisionAgents::State
         if (!agent.Started)
         {
             agent.Started = true;
-            agent.UntilDecision = static_cast<float>(entity.Index % kStaggerSlots) / kStaggerSlots * 0.25f;
+            if (const DecisionProfile* profile = ProfileOf(world, entity))
+                agent.UntilDecision = Stagger(entity) * profile->DecisionSeconds;
         }
         const DecisionTurn turn = Hooks.Turn ? Hooks.Turn(world, entity, elapsed) : DecisionTurn::Decide;
         if (turn == DecisionTurn::Skip)
@@ -583,8 +602,18 @@ struct DecisionAgents::State
         const BoundDecisionProfile* resolved = Bindings.Find(ProfileOf(world, entity));
         const DecisionOptionPlan* underway = resolved != nullptr ? resolved->PlanOf(agent.Option) : nullptr;
         const bool committed = underway != nullptr && underway->Commits && IsAbilityLive(world, entity, agent.Running);
-        const bool mayDecide = !frozen && turn == DecisionTurn::Decide && !committed;
+        const bool held = frozen || turn == DecisionTurn::Hold;
+        // A held agent lets its decisions go by, so a group released together is not all due at once.
+        if (held && agent.UntilDecision <= 0.0f)
+            RestartClock(world, entity, agent);
+        const bool mayDecide = !held && !committed;
         return LiveAgent{ .Agent = seen, .MayDecide = mayDecide, .Ready = mayDecide && agent.UntilDecision <= 0.0f };
+    }
+
+    void RestartClock(const World& world, EntityId entity, DecisionAgent& agent) const
+    {
+        if (const DecisionProfile* profile = ProfileOf(world, entity))
+            agent.UntilDecision = NextDecisionIn(agent.UntilDecision, profile->DecisionSeconds);
     }
 
     [[nodiscard]] bool WaitsFor(EntityId entity, std::uint32_t option) const
@@ -609,7 +638,7 @@ struct DecisionAgents::State
     // A waiter's choice no longer stands once its option is ruled out, it would
     // choose another target, or its target has moved as far as would make a
     // chosen place stale.
-    bool StillWantsPlace(const World& world, const PlaceWaiter& waiter, const LiveAgent& seen) const
+    bool StillWantsPlace(const World& world, const PlaceWaiter& waiter, const LiveAgent& seen)
     {
         const BoundDecisionProfile* runtime = Bindings.Find(ProfileOf(world, waiter.Entity));
         const DecisionOptionPlan* plan = runtime != nullptr ? runtime->PlanOf(waiter.Option) : nullptr;
@@ -657,9 +686,7 @@ struct DecisionAgents::State
                 }
                 Waiters.erase(Waiters.begin() + static_cast<std::ptrdiff_t>(index));
                 seen.Ready = false;
-                DecisionAgent& agent = *seen.Agent.Agent;
-                if (const DecisionProfile* profile = ProfileOf(world, seen.Agent.Entity))
-                    agent.UntilDecision = std::max(agent.UntilDecision, 0.0f) + profile->DecisionSeconds;
+                RestartClock(world, seen.Agent.Entity, *seen.Agent.Agent);
                 Decide(world, seen.Agent, ctx.Time.TickIndex, budget);
             }
     }
@@ -704,6 +731,7 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     state.Drawing = settings.Drawing;
     state.Roster.Clear(&ctx.Partitions);
 
+    state.Bindings.ForgetMatches();
     state.HearRefusals(world);
     state.LiveAgents.clear();
     state.Agents.In(world).ForEachChunkIn(ctx.Partitions, [&](auto& view) {
@@ -725,10 +753,10 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
         if (!seen.Ready)
             continue;
         const DecidingAgent& due = seen.Agent;
-        if (const DecisionProfile* profile = state.ProfileOf(world, due.Entity))
-            due.Agent->UntilDecision = std::max(due.Agent->UntilDecision + profile->DecisionSeconds, 0.0f);
+        state.RestartClock(world, due.Entity, *due.Agent);
         state.Decide(world, due, ctx.Time.TickIndex, settings.PlaceRuns);
     }
+    state.Bindings.ForgetMatches();
     state.Spent.Waiting = static_cast<std::uint32_t>(state.Waiters.size());
     std::erase_if(state.Records, [&](const DecisionRecord& record) { return !world.IsAlive(record.Agent); });
 

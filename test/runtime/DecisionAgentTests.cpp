@@ -264,6 +264,32 @@ TEST(DecisionAgents, PlaceRunsGoToWhoeverHasWaitedLongestSoNoAgentStarves)
     EXPECT_LE(longest, 9.5f / 60.0f) << "eight in line and one run a tick: a turn comes round within nine ticks";
 }
 
+TEST(DecisionAgents, AGroupReleasedFromAHoldDecidesAStaggerApart)
+{
+    DecisionAgentWorld world;
+    const std::vector<EntityId> agents = Agents(world, 60);
+    const auto mostInATick = [&] {
+        std::uint64_t most = 0;
+        for (int tick = 0; tick < 60; ++tick)
+        {
+            const std::uint64_t before = world.Agents->Stats().Decisions;
+            world.Step();
+            most = std::max(most, world.Agents->Stats().Decisions - before);
+        }
+        return most;
+    };
+    world.Step(30);
+    const std::uint64_t usual = mostInATick();
+    ASSERT_LT(usual, agents.size() / 2);
+
+    world.HoldEveryone = true;
+    const std::uint64_t decided = world.Agents->Stats().Decisions;
+    world.Step(120);
+    EXPECT_EQ(world.Agents->Stats().Decisions, decided);
+    world.HoldEveryone = false;
+    EXPECT_LE(mostInATick(), usual + 1) << "the group came back in step";
+}
+
 TEST(DecisionAgents, AnAgentWaitingForAPlaceRunDecidesOnlyOnItsOwnClockAndKeepsItsTurn)
 {
     DecisionAgentWorld world;

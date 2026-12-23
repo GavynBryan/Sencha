@@ -84,6 +84,7 @@ struct DecisionAgentWorld
     std::uint64_t Tick = 0;
     std::uint32_t PlaceRuns = 4;
     std::vector<EntityId> LeftAlone;
+    bool HoldEveryone = false;
     std::vector<std::string> Ended;
     AbilityId Act;
     AbilityId Idle;
@@ -120,8 +121,9 @@ struct DecisionAgentWorld
                                       .Log = &Logging.GetLogger<DecisionAgents>() },
             DecisionHooks{ .ProfileOf = [this](const World&, EntityId) { return &Profile; },
                            .Turn = [this](World&, EntityId agent, float) {
-                               return std::ranges::find(LeftAlone, agent) != LeftAlone.end() ? DecisionTurn::Skip
-                                                                                             : DecisionTurn::Decide;
+                               if (std::ranges::find(LeftAlone, agent) != LeftAlone.end())
+                                   return DecisionTurn::Skip;
+                               return HoldEveryone ? DecisionTurn::Hold : DecisionTurn::Decide;
                            },
                            .OptionEnded = [this](World&, EntityId, std::string_view option) {
                                Ended.emplace_back(option);
