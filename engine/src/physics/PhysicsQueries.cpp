@@ -146,6 +146,19 @@ RaycastHit PhysicsQueries::Raycast(const Vec3d& origin,
                    filter.StaticCollision, filter.IgnoreEntities);
 }
 
+std::optional<float> PhysicsQueries::RaycastBody(PhysicsBodyId body, const Vec3d& origin, const Vec3d& unitDirection,
+                                                 float maxDistance) const
+{
+    const JPH::BodyLockRead lock(Simulation->Internal().System.GetBodyLockInterface(), ToJph(body));
+    if (!lock.Succeeded())
+        return std::nullopt;
+    JPH::RayCastResult result;
+    const JPH::RRayCast ray{ ToJphR(origin), ToJph(unitDirection) * maxDistance };
+    if (!lock.GetBody().GetTransformedShape().CastRay(ray, result))
+        return std::nullopt;
+    return result.mFraction * maxDistance;
+}
+
 namespace
 {
 // The surface is only found when asked for: shots at hit regions have no use for it.

@@ -111,7 +111,10 @@ write_bundle()
 
     # Content, cooked output included: a bundle that has to be cooked on the
     # target machine is not a bundle.
-    cp -r "$CONTENT_DIR/assets" "$dir/assets"
+    # What only the editor reads stays behind: bakes kept for the next cook,
+    # unfinished cooks, trashed files and one person's settings.
+    tar -C "$CONTENT_DIR" --exclude=.cook-state --exclude=.staging --exclude=.trash --exclude=.lock --exclude='*.user.json' \
+        -cf - assets | tar -C "$dir" -xf -
 
     find "$REPO_ROOT/third_party" -maxdepth 2 -iname "LICENSE*" 2>/dev/null | while read -r license; do
         cp "$license" "$dir/licenses/$(basename -- "$(dirname -- "$license")")-LICENSE.txt" 2>/dev/null || true

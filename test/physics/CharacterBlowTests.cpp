@@ -175,6 +175,32 @@ TEST(CharacterBlow, OneThatLandsOnAHeadStopsThere)
     }
 }
 
+// Its ground is a wall of the level, and what comes from over its head comes level.
+TEST(CharacterBlow, OneWhoStandsOnAWallIsHeldByItAndKnockedAlongIt)
+{
+    const Vec3d up(1.0f, 0.0f, 0.0f);
+    for (const bool ontoTheHead : { true, false })
+    {
+        Yard yard(Vec3d::Zero());
+        yard.AddFixed(Vec3d(9.5f, 5.0f, 0.0f), Vec3d(0.5f, 5.0f, 5.0f));
+        const Vec3d stood(10.0f + kMiddle, 5.0f, 0.0f);
+        CharacterMover onTheWall(yard.World, { .Up = up, .Mass = kMass }, stood);
+        CharacterMoveRequest request(up * -9.81f, up);
+        request.DeltaSeconds = kDt;
+        const Vec3d way = ontoTheHead ? -up : Vec3d(0.0f, -1.0f, 0.0f);
+        const PhysicsBodyId crate = yard.AddCrate(stood - way * 2.5f, 60.0f, way * kThrown);
+        for (int tick = 0; tick < 30 && yard.World.CharacterBlows().empty(); ++tick)
+        {
+            yard.World.Step(kDt);
+            request.Velocity = onTheWall.Move(request).Velocity;
+        }
+        ASSERT_EQ(yard.World.CharacterBlows().size(), 1u);
+        const float shared = ontoTheHead ? 0.0f : kThrown * 60.0f / (60.0f + kMass);
+        EXPECT_NEAR(yard.World.GetLinearVelocity(crate).Dot(way), shared, 0.1f);
+        EXPECT_NEAR(onTheWall.GetVelocity().Dot(way), shared, 0.1f);
+    }
+}
+
 TEST(CharacterBlow, OneWithAWallBehindItDoesNotGiveWay)
 {
     Yard yard;

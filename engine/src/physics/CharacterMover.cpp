@@ -8,13 +8,15 @@
 #include "StaticCollisionFilter.h"
 
 #include <algorithm>
+#include <cassert>
+#include <cmath>
 #include <utility>
 
 #include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 
 #include <math/Angle.h>
-#include <math/geometry/3d/UnitOr.h>
+#include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 
@@ -150,12 +152,12 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     settings->mMaxSlopeAngle = ToRadians(config.SlopeLimitDegrees);
     settings->mMass = config.Mass;
     settings->mMaxStrength = config.PushStrength;
-    settings->mUp = JPH::Vec3::sAxisY();
+    settings->mUp = ToJph(config.Up);
     settings->mCharacterPadding = std::max(0.0f, config.SkinWidth);
     settings->mPredictiveContactDistance = ContactScanDistance;
     settings->mSupportingVolume = RoundedBottom(cylinderHalfHeight);
 
-    Impl->Character = new CapsuleCharacter(settings, ToJphR(position), JPH::Quat::sIdentity(),
+    Impl->Character = new CapsuleCharacter(settings, ToJphR(position), ToJph(ShortestTurnFromUp(config.Up)),
                                                 PackEntity(config.Owner), &Impl->Scene->System);
     if (Impl->Character->GetInnerBodyID().IsInvalid())
         ++Impl->Scene->CapacityFailures.BodiesRefused;
@@ -172,7 +174,8 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
 {
     JPH::CharacterVirtual& character = *Impl->Character;
 
-    const Vec3d up = UnitOr(request.UpAxis, Vec3d::Up());
+    const Vec3d up = request.UpAxis;
+    StandAlong(up);
 
     // Gravity reaches the backend as a direction for its stair and floor-stick
     // passes only. Integrating it is locomotion's job: doing it here as well
@@ -188,7 +191,6 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     const MetByBodyFilter bodies(request.StaticCollision, Impl->Collision, *Impl->Scene, Impl->Body(),
                                  FromJphR(character.GetPosition()));
 
-    character.SetUp(ToJph(up));
     Impl->ImageContacts.ListenTo(character);
     if (std::exchange(Impl->Placed, false))
         character.RefreshContacts(broadPhase, layers, bodies, {}, Impl->Scene->Temp);
@@ -260,6 +262,18 @@ void CharacterMover::SetPosition(const Vec3d& position)
 {
     Impl->Character->SetPosition(ToJphR(position));
     Impl->SensorPosition = position;
+    Impl->Placed = true;
+}
+
+void CharacterMover::StandAlong(const Vec3d& up)
+{
+    assert(std::abs(up.SqrMagnitude() - 1.0f) < 1.0e-3f && "a character stands along a unit direction");
+    if (up == FromJph(Impl->Character->GetUp()))
+        return;
+    // SetUp goes first: SetRotation places the inner body by the up it finds. Turned, the capsule touches other things
+    // than it last did, so the next move looks afresh.
+    Impl->Character->SetUp(ToJph(up));
+    Impl->Character->SetRotation(ToJph(ShortestTurnFromUp(up)));
     Impl->Placed = true;
 }
 

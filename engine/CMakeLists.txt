@@ -106,6 +106,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/StaticMeshComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/ZoneLightmapComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/skinned_mesh/SkinnedMeshComponent.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/spatial/acoustic/SoundBlocker.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/spatial/sight/SightComponents.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTime.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeLeases.h"
@@ -810,6 +811,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/EntityDestruction.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityQueries.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityVerbs.h"
 )
 sencha_generate_component_metadata(sencha_engine
     INCLUDE_ROOT "${SENCHA_ENGINE_INCLUDE_DIR}"

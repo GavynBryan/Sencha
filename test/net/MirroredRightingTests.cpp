@@ -319,7 +319,7 @@ TEST(MirroredGravityFrame, ItIsDrawnWithTheSerialAndThePoseItCameWithWhateverIsL
                     if (link.Authority.Serial() == 1)
                     {
                         ++sinceCrossing;
-                        EXPECT_TRUE(SetGravityFrame(link.Authority.Entities(), link.Authority.Pawn, onAWall));
+                        EXPECT_TRUE(SetGravityFrame(link.Authority.Entities(), link.Authority.Pawn, onAWall, { "test" }));
                     }
                 },
                 sinceCrossing < 0 ? everyOther < 9 || tick % 2 == 0 : sinceCrossing % everyOther == everyOther - 1);

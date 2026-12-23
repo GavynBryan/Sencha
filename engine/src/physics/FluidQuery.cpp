@@ -34,7 +34,7 @@ std::optional<Plane> FluidSurfaceOf(const World& world, EntityId volume)
     const Collider* collider = world.TryGet<Collider>(volume);
     if (collider == nullptr || !collider->IsTrigger || collider->Mesh.IsValid() || !world.HasComponent<FluidVolume>(volume))
         return std::nullopt;
-    const Vec3d up = GravityOf(world).Up;
+    const Vec3d up = WorldGravityOf(world).Up;
     const Transform3f place = PlaceOf(world, volume);
     const Quatf turn = place.Rotation.Normalized();
     const float rise = CollisionShapeReach(ScaledCollisionShape(collider->Shape, place.Scale),
@@ -63,7 +63,7 @@ std::optional<FluidSample> QueryFluidAt(const World& world, const PhysicsQueries
 
 std::optional<Plane> FluidSurfaceNear(const World& world, const PhysicsQueries& queries, const Vec3d& point, float reach)
 {
-    const Vec3d away = GravityOf(world).Up * reach;
+    const Vec3d away = WorldGravityOf(world).Up * reach;
     std::vector<EntityId> sensors;
     queries.SensorsAlong(point - away, point + away, sensors);
     const std::optional<FluidSample> fluid = FirstFluidOf(world, sensors, point);

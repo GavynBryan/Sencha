@@ -105,7 +105,7 @@ struct Walkers : LinkedBoxes
         Step();
         const bool stands = Support(character).Kind == SupportKind::Stable;
         const float fallen = std::as_const(Runtime.Entities()).TryGet<KinematicState>(character)->Velocity.Y;
-        const Vec3d gravity = GravityOf(Runtime.Entities()).Acceleration();
+        const Vec3d gravity = WorldGravityOf(Runtime.Entities()).Acceleration();
         Tick(character, walk + (stands ? Support(character).SurfaceVelocity
                                        : Vec3d(0.0f, fallen, 0.0f) + gravity * kDt));
     }
@@ -357,7 +357,7 @@ TEST(LinkImage, WhoStandsOnItPressesOnTheBody)
             rooms.StepStanding(rooms.Stander);
         rooms.Step();
         const Vec3d gained = rooms.VelocityInTheHall(rooms.Post) - before;
-        const Vec3d weight = GravityOf(rooms.Runtime.Entities()).Acceleration() * CharacterMoverConfig{}.Mass;
+        const Vec3d weight = WorldGravityOf(rooms.Runtime.Entities()).Acceleration() * CharacterMoverConfig{}.Mass;
         const Vec3d expected = weight * (20.0f * kDt / kMass);
         EXPECT_NEAR(Vec3d::Distance(gained, expected), 0.0f, 0.1f * expected.Magnitude())
             << gained.Y << " for " << expected.Y;

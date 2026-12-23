@@ -3,6 +3,7 @@
 #include <ecs/World.h>
 #include <movement/CharacterTuning.h>
 #include <movement/CrouchStep.h>
+#include <movement/IntentInWorld.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/JumpState.h>
 #include <movement/ImmersionSampling.h>
@@ -22,7 +23,6 @@
 #include <physics/CharacterMoverPool.h>
 #include <world/ComponentSet.h>
 #include <world/GravityFrame.h>
-#include <world/WorldGravity.h>
 #include <time/ActorTime.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
@@ -55,8 +55,7 @@ bool CharacterTickModeSupported(const World& world, EntityId entity)
 }
 
 // Each is advanced by the step below except two, resumed so that a correction puts back the
-// authority's: the mode, which an arbiter chooses and the step follows from, and the gravity
-// frame, which no step reads or writes yet.
+// authority's: the mode, which an arbiter chooses, and the gravity frame. The step follows from both.
 using CharacterTickResumedComponents = ComponentSet<
     KinematicState, SupportState, LocalTransform, JumpState, CharacterCrouch, MotionBursts, TetherSession, LinkCrossing,
     RelocationSerial, RelocationTurns, CharacterMovement, ResolvedMovementTuning, GravityFrame>;
@@ -75,7 +74,6 @@ namespace
         const MovementIntent& Intent;
         // Null when nothing carries the character this tick.
         const RootMotionSample* RootMotion = nullptr;
-        Gravity Fall;
         // Actor seconds.
         float StepSeconds = 0.0f;
         float TimeScale = 1.0f; // actor seconds to one of the world's
@@ -135,10 +133,13 @@ namespace
         SupportState carried = *support;
         carried.SurfaceVelocity = carried.SurfaceVelocity * carryScale;
 
-        const LocomotionOutput locomotion = step(
-            world, entity,
-            LocomotionStepInput{ .Motion = *motion, .Support = carried, .Intent = tick.Intent, .Tuning = *tuning,
-                                 .Fall = tick.Fall, .Movers = tick.Movers, .DeltaSeconds = dt, .CarryScale = carryScale });
+        // Asked per step, as the live tick asks per tick: what the last step did may have turned the character.
+        const MovementIntent intentInWorld = IntentInWorld(world, entity, tick.Intent);
+        const LocomotionOutput locomotion = RunLocomotionStep(
+            step, world, entity,
+            LocomotionStepInput{ .Motion = *motion, .Support = carried, .Intent = intentInWorld,
+                                 .Tuning = *tuning, .Fall = GravityOf(world, entity), .Movers = tick.Movers,
+                                 .DeltaSeconds = dt, .CarryScale = carryScale });
 
         // The mailboxes are rebuilt per step rather than read off the entity: the
         // live tick clears them during composition, so a step that inherited them
@@ -172,7 +173,7 @@ namespace
         const bool moved = tick.Movers != nullptr ? tick.Movers->Step(world, entity, motionRequest, time, &swept)
                                                   : MoveUnobstructed(world, entity, motionRequest, dt, swept);
         if (moved)
-            AdvanceLinkCrossing(world, tick.Movers, entity, swept.From, swept.To, span, tick.Intent.WishDir);
+            AdvanceLinkCrossing(world, tick.Movers, entity, swept.From, swept.To, span, intentInWorld.WishDir);
     }
 }
 
@@ -198,7 +199,6 @@ void StepScaledCharacterTick(World& world,
         .Movers = movers,
         .Intent = intent,
         .RootMotion = carried ? &rootMotion : nullptr,
-        .Fall = GravityOf(world),
         .StepSeconds = static_cast<float>(fixedDeltaSeconds * scale / substeps),
         .TimeScale = static_cast<float>(scale),
     };

@@ -4,10 +4,12 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
 #include <world/RuntimeWorld.h>
+#include <zone/WorldPartitionManifest.h>
 
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace
@@ -23,7 +25,7 @@ protected:
 
     void AttachWithAcoustics(ZoneId zone, std::string surface = "Surface.Stone")
     {
-        AttachZoneAcoustics(*Runtime, Runtime->AttachZone(zone), AcousticsOver(std::move(surface)));
+        AttachZoneAcoustics(*Runtime, Runtime->AttachZone(zone), AcousticsOver(std::move(surface)), {});
     }
 
     void Detach(ZoneId zone)
@@ -62,6 +64,27 @@ TEST_F(ZoneAcousticsTest, AZonesAcousticsAreFoundByItsIdWhileItIsAttached)
     EXPECT_NE(Held().Find(Hall), nullptr);
 }
 
+TEST_F(ZoneAcousticsTest, ZonesThatDockAreJoinedWhicheverAttachesFirst)
+{
+    DockEndpoint toYard;
+    toYard.OwnerZone = Hall;
+    toYard.OtherZone = Yard;
+    toYard.Frame.Origin = Vec3d(1.0f, 1.0f, 1.0f);
+    toYard.Frame.HalfExtents = Vec2d(0.5f, 0.5f);
+    AttachZoneAcoustics(*Runtime, Runtime->AttachZone(Hall), AcousticsOver("Surface.Stone"), { &toYard, 1 });
+    EXPECT_TRUE(Held().Find(Hall)->Joins.empty());
+
+    DockEndpoint toHall = toYard;
+    std::swap(toHall.OwnerZone, toHall.OtherZone);
+    AttachZoneAcoustics(*Runtime, Runtime->AttachZone(Yard), AcousticsOver("Surface.Stone"), { &toHall, 1 });
+    ASSERT_EQ(Held().Find(Hall)->Joins.size(), 1u);
+    EXPECT_EQ(Held().Find(Hall)->Joins[0].ToZone, Yard);
+    EXPECT_EQ(Held().Find(Yard)->Joins[0].ToZone, Hall);
+
+    ASSERT_NO_FATAL_FAILURE(Detach(Yard));
+    EXPECT_TRUE(Held().Find(Hall)->Joins.empty());
+}
+
 TEST_F(ZoneAcousticsTest, AZoneCookedWithoutAnyHasNone)
 {
     AttachWithAcoustics(Yard);
@@ -72,7 +95,7 @@ TEST_F(ZoneAcousticsTest, AZoneCookedWithoutAnyHasNone)
 
 TEST_F(ZoneAcousticsTest, ARefusedImportLeavesNone)
 {
-    AttachZoneAcoustics(*Runtime, Runtime->BeginZoneImport(Hall), AcousticsOver("Surface.Stone"));
+    AttachZoneAcoustics(*Runtime, Runtime->BeginZoneImport(Hall), AcousticsOver("Surface.Stone"), {});
     EXPECT_EQ(Held().Count(), 1u);
     ASSERT_TRUE(Runtime->CancelZoneImport(Hall));
     EXPECT_EQ(Held().Count(), 0u);

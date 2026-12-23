@@ -420,7 +420,7 @@ TEST(FloorOpening, ALinkRemovedUnderACharacterWaistDeepLeavesItOnTheFloor)
     fx.DestroyLinks();
     fx.PreSimulate();
     fx.Traversal.ResolveVanishedLinks();
-    EXPECT_TRUE(CharacterHasRoomAt(fx.Physics, walker, CharacterController{}, fx.Centre(walker),
+    EXPECT_TRUE(CharacterHasRoomAt(fx.Physics, walker, CharacterController{}, Vec3d::Up(), fx.Centre(walker),
                                    StaticCollisionSource{}));
     fx.Walk(walker, Vec3d::Zero(), 30);
     fx.ExpectStandingInTheRoom(walker, "the floor closed");

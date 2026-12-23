@@ -1,7 +1,10 @@
 #include "CookArtifactTransaction.h"
 
+#include <assets/cook/CookedCache.h>
+#include <core/assets/AssetRegistry.h>
 #include <core/hash/ContentHash.h>
 
+#include <algorithm>
 #include <chrono>
 #include <format>
 
@@ -25,7 +28,7 @@ CookArtifactTransaction::CookArtifactTransaction(
     : Root(std::filesystem::absolute(assetsRoot).lexically_normal())
 {
     const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
-    Staging = Root / ".cooked/.staging"
+    Staging = Root / kCookedCacheDirName / kCookStagingFolder
         / (SafeTarget(target) + "_" + std::to_string(nonce));
     std::error_code ec;
     std::filesystem::create_directories(Staging, ec);
@@ -91,6 +94,9 @@ bool CookArtifactTransaction::Commit(std::string* error)
 {
     if (Finished)
         return Fail(error, "cook artifact transaction is already finished");
+
+    // Last, so a commit cut short leaves files too many and never an index naming one that is gone.
+    std::ranges::stable_partition(Entries, [](const Entry& entry) { return !entry.Withdrawn; });
 
     std::error_code ec;
     for (Entry& entry : Entries)

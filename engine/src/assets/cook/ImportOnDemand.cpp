@@ -4,6 +4,7 @@
 #include <core/io/FileBytes.h>
 
 #include <assets/cook/CookedCache.h>
+#include <assets/cook/CookPrune.h>
 #include <assets/cook/SourceRoots.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/hash/ContentHash.h>
@@ -291,7 +292,7 @@ namespace
     std::filesystem::path MakeStagingDir(const std::filesystem::path& root)
     {
         const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
-        return root / kCookedCacheDirName / ".staging"
+        return root / kCookedCacheDirName / kCookStagingFolder
             / ("import_" + std::to_string(nonce));
     }
 } // namespace
@@ -741,13 +742,18 @@ bool ForgetImportedSource(std::string_view rootDirectory, std::string_view sourc
     std::error_code ec;
     if (!std::filesystem::exists(indexPath, ec) || !CookedCacheIndex::LoadFromFile(indexPath.generic_string(), index))
         return false;
-    const std::vector<const CookedSourceEntry*> entries = index.OfSource(sourceRelPath);
-    if (entries.empty())
+    std::vector<CookedSourceEntry> dropped;
+    for (const CookedSourceEntry* entry : index.OfSource(sourceRelPath))
+        dropped.push_back(*entry);
+    if (dropped.empty())
         return false;
     const ContentMountId mount = registry.MountHolding(rootDirectory);
-    for (const CookedSourceEntry* entry : entries)
-        for (const CookedArtifact& artifact : entry->Artifacts)
+    for (const CookedSourceEntry& entry : dropped)
+        for (const CookedArtifact& artifact : entry.Artifacts)
             (void)registry.Unregister(artifact.Path, mount);
     index.Erase(sourceRelPath);
-    return index.SaveToFile(indexPath.generic_string());
+    if (!index.SaveToFile(indexPath.generic_string()))
+        return false;
+    DeleteDroppedArtifacts(dropped, index, rootDirectory);
+    return true;
 }

@@ -102,7 +102,7 @@ void FluidDisturbanceSystem::FindMoving(World& world, const StoragePartitionSet&
 {
     Moving.clear();
     const World& reader = world;
-    const Vec3d up = GravityOf(world).Up;
+    const Vec3d up = WorldGravityOf(world).Up;
     if (world.IsRegistered<CharacterController>())
         FindMovingIn(Characters, world, partitions, [](auto& view, std::uint32_t index, const Transform3f&) {
             const CharacterController& shape = view.template Read<CharacterController>()[index];

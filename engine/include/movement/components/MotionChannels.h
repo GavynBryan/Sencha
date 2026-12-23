@@ -18,7 +18,8 @@
 struct SENCHA_COMPONENT("sencha.locomotion_output") LocomotionOutput
 {
     Vec3d Velocity = Vec3d::Zero();
-    Vec3d UpAxis = Vec3d(0.0f, 1.0f, 0.0f);
+    // Left at zero, the character's own up: RunLocomotionStep fills it in. Any other length is made unit.
+    Vec3d UpAxis = Vec3d::Zero();
     float GravityScale = 1.0f;
     // Metres per second the composed velocity is held to, the ground's own included.
     float SpeedLimit = kDefaultCharacterSpeedLimit;
@@ -54,7 +55,8 @@ struct SENCHA_COMPONENT("sencha.motion_impulse") MotionImpulse
 struct SENCHA_COMPONENT("sencha.motion_request") MotionRequest
 {
     Vec3d Velocity = Vec3d::Zero();
-    Vec3d UpAxis = Vec3d(0.0f, 1.0f, 0.0f);
+    // Unit. Zero until one is composed, which the motor takes for the character's own up.
+    Vec3d UpAxis = Vec3d::Zero();
     float GravityScale = 1.0f;
     // Turned about UpAxis as the character moves.
     float TurnRadians = 0.0f;

@@ -96,7 +96,32 @@ are all the middle.
 Without a `falloff` a sound has no place: music, menus and the player's own voice. A clip meant to
 come from somewhere should be mono.
 
-Walls, doorways and echo do not count yet; see [the audio plan](../plans/audio.md).
+Echo does not count yet; see [the audio plan](../plans/audio.md).
+
+## Behind walls
+
+In a level cooked with [acoustics](acoustic-bake.md), a sound with a `falloff` is muffled by what is in its way.
+Nothing needs to be set up for it: `SoundPlayer` asks the [acoustic query](acoustic-query.md).
+
+- Through a wall it is quieter and duller, by how thick the wall is. Through metres of it, it is silent.
+- When the air leads round, it is also heard by the doorway it comes through, from that side.
+- What comes round is as far away as the way round is long, so a sound whose `outer` is 25 is not heard
+  round 30 metres of corridor.
+- A door in a doorway muffles what comes through it when it has a `SoundBlocker`
+  ([doors-and-curtains.md](doors-and-curtains.md)).
+- A sound without a `falloff` is not muffled by anything.
+
+What is in the way can change at once, as when someone steps behind a pillar. The sound follows over about a
+tenth of a second. One that starts behind a wall is muffled from its first moment.
+
+At most 16 sounds a frame are asked about again (`SoundPlayer::kMostAskedAgain`), in turn, and the others go by
+their last answer. With 64 in reach each is asked about every fourth frame, and nothing is dropped. One that has just
+started or come near enough is asked at once, over the 16. Timed by hand at `-O2` in nine furnished rooms, with the
+listener running: 0.3 ms a frame with 64 sounds or with 200, and 0.6 ms at worst. In a level without acoustics it
+is 0.01 ms with 64.
+
+A low pass says how dull the sound is: it takes what the query says of the highs to be so at 4,000 Hz. The lower of
+that and the bus's own low pass is the one heard.
 
 ## Playing one
 
@@ -108,7 +133,8 @@ Give it a target to follow, or a point to stay at. When a target is destroyed, t
 where the target last was. A sound that fades with distance and has neither is refused, and the log
 says so.
 
-A sound out of reach is still playing. It costs next to nothing to mix, and is heard from where it would
+A sound is out of reach when it is too far away, or so well shut off that less than a thousandth of it is left.
+It is still playing. It costs next to nothing to mix, and is heard from where it would
 have been when the listener comes near. It does hold one of its bus's places, so give a bus of placed
 loops room for all of them. `IsInReach` answers for one sound; captions use it, so a caption lasts while its
 sound is in reach, and one the player has turned down keeps its caption.

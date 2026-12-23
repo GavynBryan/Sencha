@@ -801,8 +801,10 @@ nothing to block it. Once the exit clears, the same push crosses.
 
 ### Crossing upright
 
-Gravity stays the world's and the capsule stays along world up, whatever the
-link's tilt. Walking into a wall whose other end lies in a floor, a character
+No link changes which way is down for who goes through it, so the capsule comes out standing
+along the up it went in with: the world's, for anyone whose gravity nothing has turned
+(`docs/physics/rigid-bodies.md`, "An entity's own gravity"). Room at the exit is asked
+for along that up. Walking into a wall whose other end lies in a floor, a character
 comes up out of the floor; falling into a floor whose other end is in a wall, it flies out
 of the wall at the speed it fell. There is one way through the code for every tilt:
 

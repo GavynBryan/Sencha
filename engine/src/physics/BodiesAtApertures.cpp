@@ -108,7 +108,7 @@ void BodiesAtApertures::Gather(const World& world)
 Vec3d BodiesAtApertures::TravelOf(const World& world, PhysicsBodyId body, float dt) const
 {
     return Physics.GetLinearVelocity(body) * dt
-        + GravityOf(world).Acceleration() * (Physics.GetGravityScale(body) * dt * dt);
+        + WorldGravityOf(world).Acceleration() * (Physics.GetGravityScale(body) * dt * dt);
 }
 
 LocalCollisionMotion BodiesAtApertures::MotionOf(const World& world, PhysicsBodyId body, float dt) const
@@ -120,7 +120,7 @@ LocalCollisionMotion BodiesAtApertures::MotionOf(const World& world, PhysicsBody
     const float turned = std::min(Physics.GetAngularVelocity(body).Magnitude() * dt, 1.0f) * radius;
     const Aabb3d swept =
         GrownBy(bounds.ExpandedToInclude(Aabb3d(bounds.Min + travel, bounds.Max + travel)), Ahead + turned);
-    return LocalCollisionMotion{ .Centre = centre, .Swept = swept, .Probed = swept, .Up = GravityOf(world).Up };
+    return LocalCollisionMotion{ .Centre = centre, .Swept = swept, .Probed = swept, .Up = WorldGravityOf(world).Up };
 }
 
 bool BodiesAtApertures::IsOpenTo(const World& world, EntityId entity, LocalCollisionKey at) const

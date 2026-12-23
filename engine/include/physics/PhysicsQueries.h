@@ -99,6 +99,11 @@ public:
                                      float maxDistance,
                                      const PhysicsQueryFilter& filter) const;
 
+    // How far along the ray it enters that one body, a trigger or not, whatever else is in the way. None when it
+    // misses, or the body is not in the world.
+    [[nodiscard]] std::optional<float> RaycastBody(PhysicsBodyId body, const Vec3d& origin,
+                                                   const Vec3d& unitDirection, float maxDistance) const;
+
     // Closest body hit while sweeping shape from origin along direction*maxDistance.
     [[nodiscard]] ShapeSweepHit SweepShape(
         const CollisionShape& shape,
