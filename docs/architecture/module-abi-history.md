@@ -3930,6 +3930,27 @@ surface at the squares' corners. No type changes size, and no save, wire or cook
 
 ## v211
 
+**Content says what each surface does to sound.** New: the data type `acoustic.materials` and the World resource
+`AcousticMaterials` (`spatial/acoustic/AcousticMaterials.h`). `SolidLoss` is gone, and `SolidLossDecibels` and
+`AcousticQuery::Ask` take the materials. `AcousticSurvey::Step` and `ListenerRoom::Follow` take them too, and
+`AcousticSurroundings` gains `Absorbs`, `AbsorbsHighs` and `EchoAbsorbs`. `TriangleBvhHit` gains `Triangle`, and of two
+triangles met in one place that face the same way the first counts. New: `gameplay_tags/TagRows.h`. A `cue.presentation`
+with a `by_surface` row that one above it always answers before is refused. No save, wire, scene or cooked format changes.
+A project without the asset sounds as it did, but for halls over 26 m from wall to wall on average: their highs ring a
+little longer.
+
+## v212
+
+**A designer can overrule how a place sounds.** New: the components `AcousticRoom` and `AcousticEdge`, and
+`AcousticVolumes`, which `AcousticZones` gains as `Volumes`. `AcousticQuery::Ask` takes from every arrival what the edges
+between the two take, so a Direct one can have a loss. `ListenerRoom::Follow` returns the placed room where there is one, and
+returns a room only when it differs from the last it returned. `RoomSound` gains `==`, and `audio/RoomSound.h` has
+`kLongestEchoSeconds`. New in `physics/CollisionShape.h`: `CollisionShapeHolds` and `CollisionShapeVolume`. Scenes gain the
+chunks `ACRM` and `ACED`. No save, wire or cooked format changes otherwise, and a level without either component sounds as
+it did.
+
+## v213
+
 **A sensor reports that something left, however it left.** What was inside and is gone when the sensor can next check
 publishes Exit: it left while the zone slept, its own zone unloaded, it was destroyed, it was carried through a portal, or a
 load did not bring it back. Such an Exit's activator is a dead entity, or none. `SensorOverlaps` loses `AnnouncedPairs` and

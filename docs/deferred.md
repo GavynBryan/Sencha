@@ -3610,6 +3610,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   world names its scenes.
 - **Consumer:** designers of worlds split into zones.
 
+## Hearing a sound definition that no object plays
+
+- **What:** Hear Selected plays the sounds of selected objects. A sound definition open in the
+  data editor, or picked in the Shelf, cannot be heard without placing an object that plays it.
+- **Where:** `SoundAudition` (`editor/level_editor/src/hearing/`) needs a definition and a place,
+  not a level. `SoundAudition` is in the level editor, which the data editor may not include.
+- **Fix:** move `SoundAudition` to `editor/common`, and give the data editor a play action for
+  a definition, heard from beside it with nothing in the way.
+- **Trigger:** the first game authoring its own sound definitions in Kyusu.
+- **Consumer:** Loss Function's weapon and footstep sounds.
+
 ## Ringing of a room the listener is not in
 
 - **What:** sounds ring in the listener's room only. A rifle fired in a hangar, heard from the

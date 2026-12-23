@@ -21,7 +21,8 @@ It serves anything that needs to know how sound moves, so it includes nothing fr
 a straight line loses. Each zone adds the crossings of its own surfaces only, so a wall two zones
 both know of counts once. Pairing the surface entered with the one left gives a wall's thickness, and
 solids that overlap count once. A surface is known by its gameplay tag there, because each zone has
-its own list of names and a line can pass through several zones. The decibels in `SolidLoss` are estimates nobody has listened to.
+its own list of names and a line can pass through several zones. How much each stops is content's to say
+([acoustic-materials.md](acoustic-materials.md)).
 
 ## The file
 

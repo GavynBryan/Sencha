@@ -126,6 +126,7 @@ behavior.
 - `docs/audio/acoustic-bake.md` says how a zone's rooms, doorways and walls are worked out for sound.
 - `docs/audio/acoustic-query.md` says how sound gets from one place to another, round corners and through walls.
 - `docs/audio/doors-and-curtains.md` says how to have a door muffle what is behind it.
+- `docs/audio/acoustic-volumes.md` says how a designer overrules how a place rings and what muffles it.
 - `docs/audio/footsteps-and-impacts.md` says how to give steps, landings and impacts a sound for each surface.
 - `docs/audio/captions-and-dialogue.md` is the working plan for subtitles,
   closed captions, semantic audio cues, and dialogue-line routing.

@@ -74,14 +74,17 @@ void ViewportLayout::SetActive(ViewportId id)
     SyncActiveFlags();
 }
 
+const EditorViewport* ViewportLayout::FindFacing(ViewportOrientation orientation) const
+{
+    const auto it = std::ranges::find_if(Viewports, [orientation](const ViewportStorage& viewport)
+                                         { return viewport != nullptr && viewport->Orientation == orientation; });
+    return it != Viewports.end() ? it->get() : nullptr;
+}
+
 void ViewportLayout::ActivateFacing(ViewportOrientation orientation)
 {
-    for (const ViewportStorage& viewport : Viewports)
-        if (viewport != nullptr && viewport->Orientation == orientation)
-        {
-            SetActive(viewport->Id);
-            return;
-        }
+    if (const EditorViewport* viewport = FindFacing(orientation))
+        SetActive(viewport->Id);
 }
 
 void ViewportLayout::OnResize(uint32_t width, uint32_t height)
