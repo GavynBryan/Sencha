@@ -139,6 +139,12 @@ namespace
         return NetVarUIntBits(id.Value);
     }
 
+    RelocationSerial DrawnSerialOf(const World& world, EntityId entity)
+    {
+        const RelocationSerial* drawn = world.TryGetIfRegistered<RelocationSerial>(entity);
+        return drawn != nullptr ? *drawn : RelocationSerial{};
+    }
+
     // The invalid zone is the persistent partition, which every machine has.
     std::optional<StoragePartitionId> ResidentPartitionOf(const RuntimeWorld& zones, ZoneId zone)
     {
@@ -1528,7 +1534,7 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                 mirroredPose = true;
         }
         if (!mirroredSerial && mirroredPose && request.Interpolation->TryAuthoritativeSerial(entity) == nullptr)
-            mirroredSerial = RelocationSerial{ RelocationSerialOf(world, entity) };
+            mirroredSerial = DrawnSerialOf(world, entity);
         if (mirroredSerial)
             request.Interpolation->CommitSerial(entity, *mirroredSerial);
 

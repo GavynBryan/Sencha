@@ -3694,6 +3694,19 @@ points; the templates' `game.settings` gives way to `pawn.settings`. No save, wi
 
 ## v190
 
+**A mirrored body turns upright after a tilted link too.** `RelocationSerial` gains `LeanTurn`, sent with it, and grows from
+4 to 20 bytes, so `kNetProtocolVersion` is 19 and the replication table hash moves. `AdvanceRelocationSerial` writes both.
+`FrameRelocation` gains `Root`, the member of its group that comes first.
+`FrameRelocations` gains `RecordMirrored`, `Mirrored` and `FindMirrored` for the new `MirroredCrossing`, with
+`RecordMirroredCrossing`, a `TimedCrossingOf` for one, and `WasKeptStandingThroughTiltedLink`.
+`ReplicationInterpolation::Present` is no longer const. Its `PresentedPose` holds the whole `RelocationSerial` as `Serial`
+and gains `FirstOfTrack`.
+`IsDrawnBeforeTiltingCrossing` is also true after a correction made such a crossing, until the next capture.
+`LeanFollower::QueueCrossing` takes a crossing with the serial of the last. `PresentationLeans` lets a body and its parts
+lean together or not at all. No save, scene or cooked format changes.
+
+## v191
+
 **Small verbs a game no longer writes for itself.** `world/EntityDestruction.h` is new: `entity.destroy`
 (`EntityDestroyOperations`), `RequestEntityDestroy` and `DestroyRequestedEntities`, run by the frame after the logic
 pass and its events, before physics; `PendingEntityDestroys` is a new World resource. `app/BlockingScreen.h` is new: a
@@ -3708,4 +3721,4 @@ parameters are typed (`AbilityParameterType`, `AbilityParameterDecl::Type` and `
 carry `Text`; `AbilityGrantEntries::Parameters` answers `AbilityParameterValue`s; a tag condition names tag parameters
 (`ParameterAll`, `ParameterNone` on the declaration and the compiled condition). A saved grant parameter is written as
 `text` when it is one, and an older save reads as before. The new end reason crosses the wire, so the net protocol is
-19. No cooked format changes.
+20. No cooked format changes.

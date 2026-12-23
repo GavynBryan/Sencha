@@ -128,8 +128,8 @@ namespace
     DropView SeeTheDrop(const Approach& approach, float rightingSeconds)
     {
         DropView seen;
-        RunFpsWorld<EyeProbe>(
-            "momentum", kFramesPerSecond,
+        RunFpsLevel<EyeProbe>(
+            LevelReference{ .Kind = LevelKind::World, .Name = "momentum" }, kFramesPerSecond,
             [&](EyeProbe& probe) {
                 probe.Approaches = { approach };
                 probe.RightingSeconds = rightingSeconds;

@@ -250,8 +250,8 @@ right: straight down comes out looking straight out of the wall.
 
 So the opening **entered** decides, by whether it stands or lies: a wall stands, a floor lies.
 `AimRotationThrough(rotation, entryNormal, up)` (`AimAngles.h`) takes a share `t = 1 - (entryNormal . up)^2`
-of the link's tilt out: after `rotation` it turns `t` of the shortest way from where `rotation` took
-up, back to up.
+of the link's tilt out. With all of it out, someone who walked in level comes out looking level and away
+from the exit; `t` is how much of the shorter way there from `rotation` is turned.
 
 | Entered | `t` | The aim |
 |---|---|---|
@@ -266,12 +266,76 @@ Link traversal is the one caller that decides it, where the crossing is worked o
 Only aims, and through them headings, are turned by it. Velocities, points, projectiles,
 particles and a camera's boom go through the mapping.
 
-A link that turns the world upside down (its exit rolled half round in a wall) has no shortest
-way back. Within a quarter of a degree of that, the tilt is taken out about the level line the
-traveller comes out along, so someone walking in still looks out of the exit. An exit that faces along
-up has no such line, and the whole rotation is kept.
+Someone who walks into a wall comes out looking away from the exit however it is rolled, whichever of its
+edges is up. An exit's **roll** is its turn about the way it faces, counted against the entry's: two walls rolled
+alike count as not rolled. Its **lean** is how far it is off lying flat in a floor or a ceiling: 0 degrees is
+flat, 90 is a wall. The roll is taken out first and the lean after it. For an exit that is not rolled
+that is the shortest turn from where `rotation` took up, back to up, and it is worked out as that.
 
-Three things follow, and are meant:
+### Where the rule has a seam
+
+A **seam** is a way of hanging an exit where a small change of its angle turns a walker's heading a long
+way. The rule has a few, put where levels least often meet them.
+
+An exit lying flat has no downhill side, so its up says which way is out: a walker comes out of a
+floor looking away from the exit's up, and out of a ceiling along it. An exit that leans is walked out
+of downhill, the level way it faces. The two are added, so that a hair of lean in a floor turns nobody round
+(`LevelWayOut`, `AimAngles.cpp`). With unit vectors `m` the way the exit faces, `v` where the link takes
+the walker's up in the exit's plane and `up` the walker's own up, the way out is along
+
+`(m - (m . up) up) + s (m (v . up) - v (m . up))`, with `s = sin(12.7 degrees) = 0.22`
+
+For an exit not rolled both parts point the same way. For a wall they do up to a quarter turn of roll; past
+it they oppose, and the first, always the longer there, wins. They cancel at two exits only: rolled exactly
+half a turn and leaning 12.7 degrees, one facing up and one facing down. Those are the seams of an entry in
+a wall.
+
+- An exit that leans more than 12.7 degrees never brings a walker out facing it, at any roll.
+- One that leans less and is rolled more than about a quarter turn can bring them out looking uphill,
+  over the opening, as it would lying flat.
+
+**Why there is one at all.** A walker's way out is a level direction for each way of hanging the exit, and no
+such choice is continuous over all of them (a sphere cannot be combed flat). Walls rolled any way look
+straight out and unrolled exits have to stay as they are, which leaves at least one seam among the exits
+facing up and one among those facing down. A rule that treats left and right alike has to put them at a roll of half a turn.
+
+**Why at 12.7 degrees.** Upside down on a ramp steeper than the seam, an exit is walked out of downhill; on a
+gentler one, uphill. 15 degrees is the step Kyusu's rotate handle snaps to, so the seam has to be below it.
+It cannot be clear of every ramp: 12.7 lies between 1 in 5 (11.3 degrees) and 1 in 4 (14.0), and
+on those, near half a turn, 1 degree of roll turns the heading by 9 degrees and 2 degrees by 18. On a 15 degree
+ramp it is 5.5 and 11. Nearer flat, a floor that leans 1 degree would turn people further from where a
+flat one does than the 4.5 degrees it does now.
+
+**What roll does to a ramp.** An exit that leans and is rolled part way brings a walker out nearer downhill
+than the shortest turn back to up would. By how many degrees of heading, for an entry in a wall:
+
+| Lean of the exit | Rolled 30 degrees | 60 | 90 | 100 | 135 |
+|---|---|---|---|---|---|
+| 1 degree | 2 | 3 | 4 | 4 | 3 |
+| 3 degrees | 4 | 8 | 10 | 11 | 9 |
+| 5 degrees | 6 | 12 | 17 | 18 | 18 |
+| 10 degrees | 9 | 18 | 29 | 32 | 44 |
+| 20 degrees | 10 | 22 | 39 | 46 | 81 |
+| 45 degrees | 8 | 18 | 33 | 40 | 79 |
+
+**Entered by a slope** only part of the tilt comes out, and with an exit rolled half a turn that part can come
+out either way about the way it faces. That is one more seam, about 0.06 degrees past half a turn, so that an
+exit hung exactly upside down is on one side of it. Across it a walker's heading changes by, in degrees:
+
+| Entry facing up | Exit leaning as the entry does | Exit in a wall | Exit facing 60 degrees down |
+|---|---|---|---|
+| 10 degrees | 0 | 1 | 7 |
+| 30 degrees | 0 | 21 | 61 |
+| 45 degrees | 0 | 48 | 130 |
+
+**At run time.** All of this is measured against the walker's own up, not the world's. While every character
+stands along world up, how a level is built says who meets a seam. Once an up belongs to each traveller, one
+whose up is turned can meet it at an exit that is nowhere near it for anyone else.
+
+**For a designer:** on a ramp near 12.7 degrees (1 in 5, 1 in 4), hang an exit exactly upside down or well away
+from it, never a degree or two off.
+
+Two things follow, and are meant:
 
 - The drawn view starts where the link carried it and turns to the aim over 0.3 s
   (`docs/gameplay/camera.md`, "Righting"). A shot in that time goes along the aim, where the view is
@@ -280,9 +344,6 @@ Three things follow, and are meant:
   level and falls straight back in without looking down comes out of the wall looking as far
   up or down as their neck goes, as anyone does who walks over an opening in a floor looking level.
   They face the way they first went in, so the key they walked in with, still held, walks them in again.
-- Into a wall whose exit both leans and is hung upside down, the shortest way back is over the
-  traveller's own head, so one walking in comes out facing the exit (`docs/deferred.md`, "An exit
-  hung upside down on a slope").
 
 ### Yaw and pitch
 
@@ -334,6 +395,11 @@ a presentation consumer that keeps its own history of an entity's pose
 saved: a load is a discontinuity of its own.
 
 It is the one discontinuity signal: nothing else counts jumps.
+
+Beside the count it holds `LeanTurn`, the turn off standing that the crossing which made this value
+carried the body with ("Righting a mirrored body" below). `AdvanceRelocationSerial` is the one way the count
+moves on and writes both, and a client copies both from what it was sent, so a turn never stands beside a
+later serial.
 
 A move that places an entity rather than carrying it through a mapping (a
 spawn's placement, `CharacterMoverPool::SetPosition` for a debug or dock-clamp
@@ -399,7 +465,7 @@ is read.
 
 ## `FrameRelocations`
 
-A World resource listing the frame's relocations in order: entity, serial after, mapping,
+A World resource listing the frame's relocations in order: entity, the root it moved with, serial after, mapping,
 the pose's own mapping, the aim's rotation, the world pose before, tick fraction and tick. A consumer that wants
 to carry its own history across reads the mapping; one that only needs to reset compares
 serials and never reads it. The two mappings and the pose before say where a view carried
@@ -433,6 +499,10 @@ each entry is an event something caused, and the work is proportional to it.
 A prediction replay drops the entries it recorded (`DropAfter`). They re-derive
 relocations the frame already reported, or the replay snaps the history
 instead.
+
+Beside them it keeps the frame's `MirroredCrossing`s ("Righting a mirrored body" below), at most one a
+tick for each mirrored body, with the same tick, emptied with the rest and in neither count. They say what a body is drawn
+as and nothing of a mapping, so what carries its own history across does not see them.
 
 ## Presenting
 
@@ -491,7 +561,9 @@ headless server, does not run it. A record whose `PoseMapping` turns
 otherwise than its `Mapping`, through a link that tilts world up, starts one for each member of
 the group that carries `WorldTransformHistory`. A crate or a bolt goes through whole, so it has
 nothing to come upright from, though its own two mappings differ by the hair that clears the
-exit's plane. An upright link starts nothing, and one crossed mid-ease carries what is left. The
+exit's plane. An upright link starts nothing, and one crossed mid-ease carries what is left. A
+body another machine moves has no record here and starts from what it is told ("Righting a mirrored
+body" below). The
 resource is added with the first body that needs it: a game without tilted links has none.
 
 **Where it is kept.** The frame's lean is a `PoseLean` on `WorldTransformHistory`, read while its
@@ -541,8 +613,10 @@ the next frame.
 (`LeanFollower::kMostCrossings`: the one eased and those waiting to be drawn past). Sixty-four is a
 chosen number, not a measured one: it fixes the storage, about 17 KB, and the work of a frame, and
 running out costs a body no more than its turn. A body with parts that keep their own history takes
-one for each. Past either the body stands upright at once, as with the setting at
-zero. It is counted (`Refused`) and logged once when a run of such frames starts and once when it
+one for each, and they have room together or not at all: a body that leaned while its pack hung upright beside it
+would look worse than neither leaning. That holds for one moved here and one mirrored, and for one already
+leaning that crosses again with a part there is no room for. Past either limit the body stands upright at
+once, as with the setting at zero. Each that does is counted (`Refused`) and logged once when a run of such frames starts and once when it
 ends. Nothing else is affected: what already leans goes on. A crossing the body is already drawn
 past takes no room, since only the last passed is eased from, so a frame that made any number of
 them, a camera's included, keeps the last.
@@ -553,6 +627,63 @@ rises as it turns, and dips into that floor by up to about 13 cm mid-way
 (`docs/zone/links.md`, "Crossing upright", for how far it is moved). A child with a history of its own
 eases to its place in a straight line while its body turns, so it cuts inside the arc: a pack 0.3 m
 from the centre is drawn up to 9 cm nearer at half way through a quarter turn.
+
+### Righting a mirrored body
+
+A client draws the characters other machines move from what the authority sends. The way one was carried
+through a tilted link is sent with its serial: `RelocationSerial::LeanTurn` is the difference between how
+the link would have it lie and how it was stood up, in the body's own space. With `B` the body's rotation
+on entering, `M` the mapping's and `P` the pose mapping's, it is `(P B)^-1 (M B)`: what
+`LeanAfterCrossing` gives for the body itself. So the client draws `standing * LeanTurn` first, whatever
+way the body has turned by the snapshot that tells of it, and does not need the link. The turn in world
+space (`M P^-1`) would come out wrong for a body that had turned since. It is the identity for a jump, a
+body carried whole, an upright link and everything below the root, which leans with it.
+
+What each machine knows of one crossing, and when:
+
+| Machine | Knows | Draws |
+|---|---|---|
+| The authority | the record in `FrameRelocations`, on the tick | the body from the record; a server without a window draws nothing |
+| The owner that predicted it | its own record, on its own tick. A replay's records are dropped | body and view from that record, once. The authority's copy goes to the prediction shadow and starts nothing |
+| The owner that missed it | `RelocationTurns`, when the correction lands between two ticks | the view, from the ring; the body stands at once |
+| A client watching | the serial with its turn, when the snapshot arrives; the pose under it, some ticks later | the body, from the frame that serial is first drawn |
+| A spectator following it | the same | the body as above, and the view from the same turn |
+
+`ReplicationInterpolation` keeps the turn with each sample. When the serial it presents is the one after
+the serial drawn and its turn tilts, it records a `MirroredCrossing` in `FrameRelocations`, in the tick
+that snaps the history. That holds the turn and the body's rotation in the world as drawn on either side (a
+client may have hung the body from something of its own, whose space its pose is then in), which give
+back the mapping's rotation, so a view or a part still leaning from an earlier crossing is carried on.
+`PresentationLeans` reads it after the frame's ticks, so the snap is past and does not end the lean, and
+`ViewRighting` reads the same one for a camera on the body. From there both are what any other crossing
+is: `LeanFollower`, the same time, the same limits and the same report. The time is counted from the
+tick whose capture first draws the body past, which is all a client knows of it. The body and the view read it from
+the one record, and it does not depend on the frame rate. Each part below the body with a
+history of its own is followed too, carried about the body's centre; finding them scans every `Parent`
+once for each crossing, as the relocation itself does.
+
+**Two sources for one turn.** An owner's view of a crossing it missed is righted from `RelocationTurns`, and
+everything else that is told of a crossing from `LeanTurn`. The two can differ by `LeanTurn`'s rounding, up to about
+0.06 degrees: the ring is sent whole and the turn beside the serial in 12 bits a component. Both stay.
+The ring carries commands and aims across a crossing, so it needs the mapping's own rotation and what turned the aim,
+for the last eight relocations, exactly; only the owner needs that, and at 256 bytes only the owner is sent it. The
+turn is one crossing's, about the body and not the world, and small enough for everyone. No view reads both for
+one crossing: a predicted pawn's crossing leaves no `MirroredCrossing`, and a mirror is not sent the ring.
+
+- **What gives none.** A serial more than one after the one drawn (two crossings between snapshots, or a
+  teleport in the same one), and the first pose drawn from what the authority said: a client that joins,
+  or sees the body again, does not know when it crossed.
+- **What ends one** is what ends any, and an upright link: the wire says the same of that as of a jump,
+  so the body stands at once. A second tilted crossing goes on from what is drawn.
+- **What differs from the machine that moves it.** How far the body was moved to find room is not sent, so
+  the lean is a turn about where the body stands, and it starts at the snapshot's pose rather than at the plane.
+- **What it costs.** The turn is sent at a transform's precision, 12 bits a component: 6 bytes, when it changes.
+  That is with a tilted crossing and with the next move that is not one, and once in the first
+  snapshot of anything drawn between ticks. A record that names the serial also has one more mask
+  bit, which for a peer's own pawn is every snapshot that names the pawn. In memory it is 16 bytes beside the count.
+- **What it does to capacity.** Only seeding is dearer: one entity drawn between ticks with nothing else to send
+  is 35.6 bytes, 6 of them the turn, so a datagram seeds 32 where it would seed 38. One that sends its pose alone is
+  still 47 to a datagram, and one that moves costs the 12.4 bytes it did (`docs/plans/networking.md`, "Measured").
 
 ## The frame-wide discontinuity bus
 

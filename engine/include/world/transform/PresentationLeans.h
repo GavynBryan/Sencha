@@ -13,6 +13,7 @@ class Logger;
 class StoragePartitionSet;
 class World;
 struct FrameRelocation;
+struct MirroredCrossing;
 struct PresentationTime;
 
 // A World resource, local to this machine: the drawn bodies turning upright after a link that tilts
@@ -21,7 +22,7 @@ struct PresentationTime;
 class PresentationLeans
 {
 public:
-    // Past it a body stands upright at once.
+    // A body and the parts of it that keep a history of their own have room together, or all stand upright at once.
     static constexpr std::size_t kMostBodies = 64;
 
     PresentationLeans()
@@ -47,13 +48,25 @@ private:
     struct RightedBody
     {
         EntityId Entity;
+        // The root of the body it is of, as the last crossing followed found it.
+        EntityId Root;
         // Of the last crossing followed.
         std::uint32_t Serial = 0;
         LeanFollower Follower;
     };
 
-    void FollowThrough(World& world, const FrameRelocation& relocation, const PresentationTime& now, double duration);
-    [[nodiscard]] RightedBody* BodyFor(World& world, const FrameRelocation& relocation);
+    // `group` is what one relocation moved, its root first.
+    void FollowRelocated(World& world, std::span<const FrameRelocation> group, const PresentationTime& now,
+                         double duration);
+    // The body and each part below it with a history of its own: only the body's crossing is told of.
+    void FollowMirrored(World& world, const MirroredCrossing& crossing, const PresentationTime& now, double duration);
+    void Queue(const World& world, RightedBody& body, EntityId root, const TimedCrossing& crossed,
+               const PresentationTime& now, double duration);
+    [[nodiscard]] RightedBody* Followed(EntityId entity);
+    // Follows each of a body's `members` that keeps a history from here on. False when there is no room for all of
+    // them, and then none is followed.
+    [[nodiscard]] bool FollowTogether(World& world, std::span<const EntityId> members);
+    void KeepLeansOfThoseCrossingAgain(World& world, std::span<const MirroredCrossing> crossings);
     void DropThoseNotRighting(const World& world);
     // Ends the body's righting once nothing is left of it.
     void WriteLean(World& world, RightedBody& body, const PresentationTime& now, double duration);

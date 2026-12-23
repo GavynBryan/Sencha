@@ -163,9 +163,12 @@ public:
     struct PresentedPose
     {
         LocalTransform Pose;
-        std::uint32_t Serial = 0;
+        RelocationSerial Serial;
+        // The first since the entity began to be tracked: what it is drawn at until then did not come from here.
+        bool FirstOfTrack = false;
     };
-    [[nodiscard]] std::optional<PresentedPose> Present(EntityId entity, std::uint64_t presentTick) const;
+    // Not const: it notes that the track has been presented.
+    [[nodiscard]] std::optional<PresentedPose> Present(EntityId entity, std::uint64_t presentTick);
 
     // Everything currently tracked, into storage the caller keeps. Filling a
     // caller's vector rather than returning one because this is read every tick,
@@ -198,7 +201,7 @@ private:
     {
         std::uint64_t Tick = 0;
         LocalTransform Pose;
-        std::uint32_t Serial = 0;
+        RelocationSerial Serial;
         bool Filled = false;
     };
 
@@ -213,6 +216,7 @@ private:
         bool SeenAuthority = false;
         RelocationSerial AuthoritativeSerial{};
         bool SeenSerial = false;
+        bool PresentedBefore = false;
     };
 
     std::unordered_map<EntityId, Track, EntityIdHash> Entities;

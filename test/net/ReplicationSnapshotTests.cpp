@@ -34,6 +34,8 @@
 #include "ReplicatedListFixture.h"
 #include "StubPrefabSpawner.h"
 #include <net/ReplicationInterpolation.h>
+#include <net/NetChannel.h>
+#include <net/NetProtocol.h>
 #include <net/ReplicationChangeStore.h>
 #include <net/ReplicationSchemas.h>
 #include <net/ReplicationSnapshot.h>
@@ -2083,6 +2085,45 @@ TEST(ReplicationBudget, APeerJoiningAWorldLargerThanOneDatagramIsSeededAnyway)
     }
 }
 
+// The numbers docs/plans/networking.md, "Measured", and docs/gameplay/relocation.md, "Righting a mirrored body",
+// give: move them together.
+TEST(ReplicationBudget, WhatAnEntityCostsAndHowManyADatagramSeedsAreAsWrittenDown)
+{
+    struct Cost
+    {
+        const char* Of;
+        bool DrawnBetweenTicks;
+        std::size_t SeedingBits;
+        std::uint32_t SeededInADatagram;
+        std::size_t MovingBits;
+    };
+    for (const Cost& cost : { Cost{ "a pose alone", false, 195, 47, 99 },
+                              Cost{ "a pose drawn between ticks", true, 285, 32, 99 } })
+    {
+        SCOPED_TRACE(cost.Of);
+        Pair pair;
+        std::vector<EntityId> world;
+        for (std::size_t i = 0; i < 80; ++i)
+        {
+            world.push_back(pair.SpawnReplicated(PoseAt(static_cast<float>(i), 0.0f, 0.0f)));
+            if (cost.DrawnBetweenTicks)
+                pair.Authority.AddComponent<WorldTransformHistory>(world.back(), WorldTransformHistory{});
+        }
+        pair.Budget = kNetMaxPayloadBytes - kNetPayloadKindBytes;
+        pair.Replicate();
+        EXPECT_GT(pair.LastWrite.EntitiesDeferred, 0u) << "the datagram is full";
+        EXPECT_EQ(pair.LastWrite.EntitiesWritten, cost.SeededInADatagram);
+        EXPECT_EQ(BitsSentFor(pair, world.front()), cost.SeedingBits);
+
+        pair.Budget = kSnapshotBytes;
+        pair.Replicate();
+        EXPECT_EQ(pair.Replicate(), 23u) << "nothing moved";
+        MoveTo(pair, { world.front() }, 200.0f);
+        pair.Replicate();
+        EXPECT_EQ(BitsSentFor(pair, world.front()), cost.MovingBits);
+    }
+}
+
 // Deferring is not describing. An entity left out for room must stay owed in
 // full: if making room advanced what the peer is believed to hold, the state it
 // was holding a place for would be measured as already delivered and never sent
@@ -3913,9 +3954,9 @@ TEST(ReplicatedRelocation, AnUnmappedSnapIsHeldAcrossOnMirrorsAndTurnsNoCommand)
         const auto presented = rig.interpolation.Present(rig.mirror, tick);
         ASSERT_TRUE(presented.has_value());
         const float x = presented->Pose.Value.Position.X;
-        EXPECT_TRUE((presented->Serial == 1 && x <= 5.0f + kWirePosition)
-                    || (presented->Serial == 2 && x >= 50.0f - kWirePosition))
-            << "tick " << tick << " drew x " << x << " under serial " << presented->Serial;
+        EXPECT_TRUE((presented->Serial.Value == 1 && x <= 5.0f + kWirePosition)
+                    || (presented->Serial.Value == 2 && x >= 50.0f - kWirePosition))
+            << "tick " << tick << " drew x " << x << " under serial " << presented->Serial.Value;
     }
 
     // A command framed before the snap is carried through it by no turn, and
