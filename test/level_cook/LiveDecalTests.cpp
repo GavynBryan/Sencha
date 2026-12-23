@@ -359,7 +359,8 @@ TEST_F(LiveDecalTest, EachPieceOfAMirroredAndArrayedBrushShowsItAsCooked)
     array.Placement = ArrayPlacement::ConstantOffset;
     array.Count = 2;
     array.Offset = { 1.2f, 0, 0 };
-    Document.GetScene().SetBrushModifiers(brush, { BrushModifier{ .Params = mirror }, BrushModifier{ .Params = array } });
+    Document.GetScene().SetBrushModifiers(brush,
+                                          { BrushModifier{ .Params = mirror }, BrushModifier{ .Params = array } });
     PlaceDecal(Facing({}), Decal{ .Size = { 8, 8 } });
 
     ExpectShownIsCooked();
