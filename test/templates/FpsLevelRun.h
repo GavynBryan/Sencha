@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SteppedFrameClock.h"
+
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
 #include <app/Game.h>
@@ -54,6 +56,7 @@ void RunFpsLevel(LevelReference level, double framesPerSecond, const std::functi
     std::optional<Engine> engine;
     engine.emplace(std::move(config));
     engine->SetStartupScript(std::move(startup));
+    StepEachFrameBy(*engine, framesPerSecond);
     Probe& probe = engine->Schedule().Register<Probe>();
     probe.Host = &*engine;
     prepare(probe);

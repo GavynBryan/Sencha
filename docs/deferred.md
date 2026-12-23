@@ -3546,20 +3546,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first level that wants one picture across a border between two zones.
 - **Consumer:** designers of worlds split into zones.
 
-## Saved-game tests that a busy machine can fail
-
-- **What:** a test's script runs at the end of a frame, and on a busy machine the
-  frame that spawns a body has ticked it once by then. `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`,
-  which expects one that has not moved, then fails. So does
-  `AQuicksaveMidJumpContinuesTheArcInAFreshRunWhoseTickDiffers`, which reads the
-  restored speed after the ticks of that frame.
-- **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.
-- **Impact:** a run in a loaded suite fails now and then; runs by themselves pass.
-- **Fix:** let a script hold the simulation from the moment a body appears, so
-  what it reads and saves is from before the first tick.
-- **Trigger:** the next change to these tests or to how `RunFps` drives a game.
-- **Consumer:** every session that runs `template_tests` beside other work.
-
 ## Joining zones' acoustics off the owner thread
 
 - **What:** a zone that attaches is joined to its neighbours at once, on the
