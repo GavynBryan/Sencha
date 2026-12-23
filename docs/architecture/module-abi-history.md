@@ -3948,3 +3948,13 @@ returns a room only when it differs from the last it returned. `RoomSound` gains
 `kLongestEchoSeconds`. New in `physics/CollisionShape.h`: `CollisionShapeHolds` and `CollisionShapeVolume`. Scenes gain the
 chunks `ACRM` and `ACED`. No save, wire or cooked format changes otherwise, and a level without either component sounds as
 it did.
+
+## v213
+
+**The player hears through world links.** `AcousticZones::JoinLinks` joins zones through links as it does through docks, and
+`AcousticLinkSystem` (`spatial/acoustic/AcousticLinkSystem.h`), which every host runs before the simulation, hands it the
+active ones. `AcousticWay` gains `Mapping`, `AcousticRoute` `PassesLink`, and `AcousticTurn` `Leaves`. `AcousticQuery::Ask`
+can return Around arrivals beside a Direct one, and `MixArrivals` measures from the nearest arrival, which can be nearer
+than the straight line. A sound whose listener or player is moved over 3 m in one frame is heard as it is there at once.
+`math/geometry/3d/ApertureFrame.h` has `CarriedAperture`. No save, wire, scene or cooked format changes. A level without
+links sounds as it did.

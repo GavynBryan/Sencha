@@ -8,9 +8,12 @@
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <physics/components/Collider.h>
+#include <spatial/acoustic/AcousticQuery.h>
 #include <spatial/acoustic/ZoneAcoustics.h>
+#include <world/identity/PersistentIdComponent.h>
 #include <world/registry/Registry.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/WorldConnectionComponents.h>
 
 #include <gtest/gtest.h>
 
@@ -166,6 +169,32 @@ TEST_F(PublishedAcousticsTest, VolumesAreAskedAsTheLevelHasThemNowWithoutAnother
     world.RemoveComponent<AcousticRoom>(placed);
     ShowAndRead(Published());
     EXPECT_EQ(Acoustics.WorldToAsk()->GetResource<AcousticZones>().Volumes.RoomAt(cave), nullptr);
+}
+
+TEST_F(PublishedAcousticsTest, AWorldLinkBetweenTwoPlacesOfTheLevelIsAskedAsItStandsNow)
+{
+    ShowAndRead(Published());
+    World& world = Level.GetScene().GetRegistry().Components;
+    const auto addEnd = [&](const Vec3d& at) {
+        const EntityId entity = Level.GetScene().CreateEntity(at);
+        world.AddComponent<LinkAperture>(entity, { .HalfExtents = Vec2d(0.2f, 0.2f) });
+        return world.TryGet<PersistentIdComponent>(entity)->Id;
+    };
+    // Both look along -Z in the one room the published acoustics have, two metres a side.
+    WorldLink link;
+    link.EndpointA.Target = addEnd({ 0.5f, 1.0f, 1.5f });
+    link.EndpointB.Target = addEnd({ 1.5f, 1.0f, 1.5f });
+    const EntityId placed = Level.GetScene().CreateEntity(Vec3d::Zero());
+    world.AddComponent<WorldLink>(placed, link);
+    const auto passesLinks = [&] {
+        ShowAndRead(Published());
+        AcousticQuery query;
+        query.StandAt(Acoustics.WorldToAsk()->GetResource<AcousticZones>(), { 0.5f, 1.0f, 0.5f });
+        return query.Walked().PassesLinks();
+    };
+    EXPECT_TRUE(passesLinks());
+    world.TryGet<WorldLink>(placed)->EndpointB = {};
+    EXPECT_FALSE(passesLinks()) << "a link with one end joins nothing";
 }
 
 TEST_F(PublishedAcousticsTest, ABrushVolumeIsAskedAsTheBoxItCooksTo)

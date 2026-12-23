@@ -47,8 +47,9 @@ public:
     using Lines = std::shared_ptr<const std::vector<EditorLineSegment>>;
     // Null while there is nothing to draw.
     [[nodiscard]] Lines Shown() const { return Loaded->Drawn; }
-    // Null while there is nothing to ask. A World without entities that has AcousticZones, with the volumes as the
-    // open level has them now, AcousticMaterials, and a GameplayTagRegistry that knows every surface the zones name.
+    // Null while there is nothing to ask. A World without entities that has AcousticZones, with the volumes and world
+    // links as the open level has them now, AcousticMaterials, and a GameplayTagRegistry that knows every surface the
+    // zones name.
     [[nodiscard]] const World* WorldToAsk() const { return Loaded->Asked.get(); }
     // Above the middle of what is drawn: where to say that it is out of date.
     [[nodiscard]] Vec3d Top() const { return Loaded->Top; }

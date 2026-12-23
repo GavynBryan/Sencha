@@ -33,6 +33,13 @@ AcousticLoss BehindLoss(std::span<const SolidSpan> spans)
     return { .Decibels = kBehindSomething.Decibels * share, .HighDecibels = kBehindSomething.HighDecibels * share };
 }
 
+// Off the wall an aperture lies in, which can be where a volume ends.
+Vec3d MovedToward(const Vec3d& position, const Vec3d& toward)
+{
+    const float metres = Vec3d::Distance(position, toward);
+    return Vec3d::Lerp(position, toward, kAgainstSurface / std::max(metres, kAgainstSurface));
+}
+
 AcousticLoss AtLeast(const AcousticLoss& loss, const AcousticLoss& least)
 {
     return { .Decibels = std::max(loss.Decibels, least.Decibels),
@@ -50,18 +57,36 @@ std::span<const AcousticArrival> AcousticQuery::Ask(const Vec3d& other, const Ac
     const bool isClear = Line.Spans.empty() && CrossedRectangles.empty();
     const AcousticArrivalKind kind = isClear ? AcousticArrivalKind::Direct : AcousticArrivalKind::Through;
     Arrivals.push_back({ .Kind = kind, .Route = StraightLine(Walk.Position(), other, loss) });
-    if (kind == AcousticArrivalKind::Through)
+    if (kind == AcousticArrivalKind::Through || Walk.PassesLinks())
         AskAround(other);
     ApplyEdgeLosses(other);
     return Arrivals;
 }
 
-// Every way between the inside of a volume and its outside crosses its edge.
+// Every way between the inside of a volume and its outside crosses its edge, but for one through a world link.
 void AcousticQuery::ApplyEdgeLosses(const Vec3d& other)
 {
-    const AcousticLoss edges = LossThroughSolid(Walk.WalkedZones().Volumes.DecibelsBetween(Walk.Position(), other));
+    const float decibels = Walk.WalkedZones().Volumes.DecibelsBetween(Walk.Position(), other);
     for (AcousticArrival& arrival : Arrivals)
-        arrival.Route.Loss = AtLeast(arrival.Route.Loss + edges, {});
+    {
+        const float crossed = arrival.Route.PassesLink ? EdgeDecibelsByLink(arrival.Route, other) : decibels;
+        arrival.Route.Loss = AtLeast(arrival.Route.Loss + LossThroughSolid(crossed), {});
+    }
+}
+
+float AcousticQuery::EdgeDecibelsByLink(const AcousticRoute& route, const Vec3d& other) const
+{
+    const AcousticVolumes& volumes = Walk.WalkedZones().Volumes;
+    float decibels = 0.0f;
+    Vec3d from = Walk.Position();
+    for (const AcousticTurn& turn : Walk.TurnsOf(route))
+    {
+        if (turn.Leaves == turn.Position)
+            continue;
+        decibels += volumes.DecibelsBetween(from, MovedToward(turn.Position, from));
+        from = MovedToward(turn.Leaves, other);
+    }
+    return decibels + volumes.DecibelsBetween(from, other);
 }
 
 void AcousticQuery::FindSolids(const Vec3d& other)
@@ -123,17 +148,20 @@ bool AcousticQuery::IsAlongLine(const AcousticRoute& route) const
 void AcousticQuery::AskAround(const Vec3d& other)
 {
     const AcousticLoss behind = BehindLoss(Line.Spans);
+    const bool isClear = Arrivals.front().Kind == AcousticArrivalKind::Direct;
     Walk.FindPlaces(other, Places);
-    if (std::ranges::find_first_of(Places, Walk.Places()) != Places.end())
-    {
+    const bool isInOnePlace = std::ranges::find_first_of(Places, Walk.Places()) != Places.end();
+    if (isInOnePlace && !isClear)
         Arrivals.push_back({ .Kind = AcousticArrivalKind::Around,
                              .Route = StraightLine(Walk.Position(), other, behind) });
-        return;
-    }
     for (AcousticRoute route : Walk.RoutesTo(other, Places))
     {
-        route.Loss = AtLeast(route.Loss, behind);
-        if (!IsAlongLine(route))
-            Arrivals.push_back({ .Kind = AcousticArrivalKind::Around, .Route = route });
+        if (!route.PassesLink)
+        {
+            if (isInOnePlace || IsAlongLine(route))
+                continue;
+            route.Loss = AtLeast(route.Loss, behind);
+        }
+        Arrivals.push_back({ .Kind = AcousticArrivalKind::Around, .Route = route });
     }
 }

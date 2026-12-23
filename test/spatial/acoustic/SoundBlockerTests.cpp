@@ -153,6 +153,21 @@ TEST_F(SoundBlockerTest, AShutDoorStopsWhatItSaysItDoes)
     EXPECT_EQ(LossOf(1), AcousticLoss{});
 }
 
+TEST_F(SoundBlockerTest, WhatStandsAgainstAWorldLinkIsInNoOpening)
+{
+    Put(kHouse, WallWithDoorways(0));
+    ApertureFrame here;
+    here.HalfExtents = kHalfDoorway;
+    ApertureFrame there = here;
+    there.Origin.X = 50.0f;
+    const AcousticLink link{ .ZoneA = kHouse, .ZoneB = kHouse, .FrameA = here, .FrameB = there };
+    Zones.JoinLinks({ &link, 1 });
+    ASSERT_EQ(Zones.Find(kHouse)->Joins.size(), 2u);
+    Stand(Vec3d::Zero());
+    Tick();
+    EXPECT_TRUE(Zones.BlockedRectangles().empty()) << "who stands beside it would be taken to be at the far end";
+}
+
 TEST_F(SoundBlockerTest, ADoorAjarLetsMostOfItsLossGo)
 {
     Put(kHouse, WallWithDoorways(1));

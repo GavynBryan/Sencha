@@ -324,7 +324,8 @@ One pull request each. Each is tested without a window or a sound device.
 17. `acoustic.materials` ([acoustic-materials.md](../audio/acoustic-materials.md)): built. Then acoustic volumes
     ([acoustic-volumes.md](../audio/acoustic-volumes.md)): built. Then hearing from the viewport: built, for
     placed sources. A definition by itself is heard by giving it to a placed source.
-18. Through portals ("Sight and hearing through a link", the hearing half).
+18. Through portals ("Sight and hearing through a link", the hearing half). *Built for what the player hears: a world link
+    is one more opening of the walk, whose far side is moved. What characters hear goes through it with stage 19.*
 19. Enemies hear through the same query, and Kyusu says whether a given enemy would hear a sound.
 
 Stages 9 to 11 do not wait for 8, and 12 does not wait for 9 except for surface tags,

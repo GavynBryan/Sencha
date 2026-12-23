@@ -41,6 +41,14 @@ namespace
 // What is in the way can change at once, as when someone steps behind a wall. This is how long most of
 // the change takes to hear.
 constexpr float kSettleSeconds = 0.1f;
+// Metres in one frame past which something has not moved but is elsewhere, as through a world link: what was in the
+// way before is no guide to what is now.
+constexpr float kElsewhere = 3.0f;
+
+bool IsElsewhere(const Vec3d& before, const Vec3d& now)
+{
+    return Vec3d::Distance(before, now) > kElsewhere;
+}
 
 bool HasPlace(const World& world, EntityId entity)
 {
@@ -125,11 +133,10 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
 
     playing.Gain = take.Gain * start.Gain;
     playing.Pitch = take.Pitch;
-    if (CanBeMuffled(playing))
-    {
+    if (playing.Falloff)
         StandAtListener(world);
+    if (CanBeMuffled(playing))
         AskWhatIsInTheWay(playing, AcousticMaterialsOf(world));
-    }
     const SoundPlacement placement = PlacementOf(playing);
     playing.InReach = placement.Gain > 0.0f;
     const std::optional<VoiceId> replaced = VoiceToReplace(playing, definition->MostAtOnce);
@@ -217,7 +224,7 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
                          double wallDeltaSeconds)
 {
     if (listener != nullptr)
-        Listener = *listener;
+        FollowListener(*listener);
     PresentationAlpha = presentationAlpha;
     Now += wallDeltaSeconds;
     std::erase_if(Playing, [&](const PlayingSound& playing) { return !IsPlaying(playing.Voice); });
@@ -227,7 +234,7 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
             FollowDefinition(*definition, playing);
         FollowTarget(world, playing);
     }
-    if (std::ranges::any_of(Playing, [&](const PlayingSound& playing) { return CanBeMuffled(playing); }))
+    if (std::ranges::any_of(Playing, [](const PlayingSound& playing) { return playing.Falloff.has_value(); }))
         StandAtListener(world);
     AskAboutAll(AcousticMaterialsOf(world));
     if (Listener && Service.HasRoom())
@@ -254,6 +261,14 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
     });
 }
 
+void SoundPlayer::FollowListener(const Transform3f& listener)
+{
+    if (Listener && IsElsewhere(Listener->Position, listener.Position))
+        for (PlayingSound& playing : Playing)
+            playing.Obstruction.reset();
+    Listener = listener;
+}
+
 void SoundPlayer::FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const
 {
     playing.Falloff = definition.Falloff;
@@ -269,8 +284,12 @@ void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const
         playing.ActorSpeed = static_cast<float>(ActorScaleNow(world, playing.Target));
     else if (playing.ActorSpeed <= 0.0f)
         playing.ActorSpeed = 1.0f; // or it would never end
-    if (HasPlace(world, playing.Target))
-        playing.LastPlace = PresentationPoseOf(world, playing.Target, PresentationAlpha).Position;
+    if (!HasPlace(world, playing.Target))
+        return;
+    const Vec3d place = PresentationPoseOf(world, playing.Target, PresentationAlpha).Position;
+    if (playing.LastPlace && IsElsewhere(*playing.LastPlace, place))
+        playing.Obstruction.reset();
+    playing.LastPlace = place;
 }
 
 const AcousticZones& SoundPlayer::ZonesOf(const World& world) const
@@ -324,7 +343,8 @@ float SoundPlayer::ClearGainOf(const PlayingSound& playing) const
         return 1.0f;
     if (!Listener || !playing.LastPlace)
         return 0.0f;
-    return ClearGainAt(*playing.Falloff, Vec3d::Distance(Listener->Position, *playing.LastPlace));
+    const float straight = Vec3d::Distance(Listener->Position, *playing.LastPlace);
+    return ClearGainAt(*playing.Falloff, std::min(straight, Acoustics.Walked().LeastMetresByLinkTo(*playing.LastPlace)));
 }
 
 SoundPlacement SoundPlayer::PlacementOf(const PlayingSound& playing) const

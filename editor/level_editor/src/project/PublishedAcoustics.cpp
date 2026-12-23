@@ -2,6 +2,7 @@
 
 #include "document/DocumentCookPaths.h"
 #include "document/EditorDocument.h"
+#include "document/PlacedAcousticLinks.h"
 #include "document/PlacedAcousticVolumes.h"
 #include "overlay/AcousticLines.h"
 
@@ -109,9 +110,10 @@ void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& pub
     EditedSince = level.IsDirty() || (madeFrom && *madeFrom != level.Revision());
     if (Loaded->Asked == nullptr)
         return;
-    AcousticVolumes& volumes = Loaded->Asked->GetResource<AcousticZones>().Volumes;
-    volumes.Clear();
-    AddPlacedVolumes(level, volumes);
+    AcousticZones& zones = Loaded->Asked->GetResource<AcousticZones>();
+    zones.Volumes.Clear();
+    AddPlacedVolumes(level, zones.Volumes);
+    zones.JoinLinks(LinksWithin(level, kOpenLevel));
 }
 
 PublishedAcousticsState PublishedAcoustics::State() const

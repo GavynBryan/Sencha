@@ -27,6 +27,17 @@ struct LoadedAcousticZone
     AcousticWays Joins;  // into the zones it docks with that are attached too
 };
 
+// The two apertures of a world link, their normals pointing out of their fronts.
+struct AcousticLink
+{
+    ZoneId ZoneA;
+    ZoneId ZoneB;
+    ApertureFrame FrameA;
+    ApertureFrame FrameB;
+
+    friend bool operator==(const AcousticLink&, const AcousticLink&) = default;
+};
+
 // A rectangle something stands in, so that sound is quieter through it.
 struct BlockedRectangle
 {
@@ -68,6 +79,9 @@ public:
     // `docks` are the zone's own; it is joined to the zones across them that are here.
     void Put(ZoneId zone, LoadedAcousticZone loaded, std::span<const DockEndpoint> docks);
     void Remove(ZoneId zone);
+    // Joins the zones that are here through these world links, and no longer through any others. To be called again
+    // after a Put. A link that is joined and stays costs nothing more.
+    void JoinLinks(std::span<const AcousticLink> links);
 
     // Has `blocker`, standing `along` metres past the plane of `way`, one of the zone's own, take `loss` from
     // sound through it both ways. No loss clears it.
@@ -80,11 +94,23 @@ public:
     AcousticVolumes Volumes;
 
 private:
+    // Its ways are those with an Opening from First up to End.
+    struct JoinedLink
+    {
+        AcousticLink Link;
+        std::uint32_t First = 0;
+        std::uint32_t End = 0;
+    };
+
     [[nodiscard]] static std::uint64_t NextVersion();
+    void Part(const JoinedLink& joined);
+    // False when one of its zones is not here.
+    bool Join(const AcousticLink& link);
     // Of the way out of the node through that rectangle.
     void SetLoss(ZoneId zone, std::uint32_t node, std::uint32_t rectangle, const AcousticLoss& loss);
 
     std::map<ZoneId, LoadedAcousticZone> Zones;
+    std::vector<JoinedLink> Links;
     std::uint64_t Current = NextVersion();
     std::uint64_t CurrentBlocking = NextVersion();
     std::vector<BlockedRectangle> CurrentlyBlocked;

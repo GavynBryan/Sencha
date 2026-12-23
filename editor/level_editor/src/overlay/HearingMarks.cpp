@@ -96,7 +96,9 @@ private:
         {
             byTurns = byTurns + turn.Loss;
             Line(from, turn.Position, EditorTheme::AcousticOpen);
-            from = turn.Position;
+            from = turn.Leaves;
+            if (turn.Leaves != turn.Position)
+                Label(turn.Leaves, EditorTheme::AcousticOpen, "comes through a world link");
             if (turn.Loss.Decibels >= kWorthSaying)
                 Label(turn.Position, EditorTheme::AcousticOpen,
                       std::format("turns in {:.1f} m\xC2\xB2: \xE2\x88\x92{:.0f} dB", turn.Area, turn.Loss.Decibels));
@@ -104,20 +106,23 @@ private:
         if (route.TurnCount > 0)
             Line(from, Sound, EditorTheme::AcousticOpen);
         const float behind = route.Loss.Decibels - byTurns.Decibels - EdgeDecibels;
-        if (route.Loss.Decibels > 0.0f && behind >= kWorthSaying)
+        if (!route.PassesLink && route.Loss.Decibels > 0.0f && behind >= kWorthSaying)
             Label(Vec3d::Lerp(from, Sound, 0.75f), EditorTheme::AcousticOpen,
                   std::format("for being behind it: \xE2\x88\x92{:.0f} dB", behind));
     }
 
     [[nodiscard]] std::string Summary(std::span<const AcousticArrival> arrivals) const
     {
-        const float metres = arrivals.front().Route.Metres;
-        if (arrivals.front().Route.Loss == AcousticLoss{})
+        const float metres = MetresOfNearest(arrivals);
+        const bool isNearerByLink = metres < arrivals.front().Route.Metres;
+        if (!isNearerByLink && arrivals.front().Route.Loss == AcousticLoss{})
             return std::format("Heard clearly, {:.1f} m", metres);
         const AcousticMix mix = MixArrivals(arrivals, Here, FallingOff);
         std::string text = std::format("{:.0f} dB quieter than in the clear, highs {:.0f} dB",
                                        InDecibels(FallingOff(metres) / mix.Gain),
                                        InDecibels(FallingOff(metres) / mix.HighGain));
+        if (isNearerByLink)
+            text += std::format(", {:.1f} m off by a world link", metres);
         if (arrivals.size() == 1 && arrivals.front().Kind == AcousticArrivalKind::Through)
             text += ". " + WhyNoWayRound();
         return text;

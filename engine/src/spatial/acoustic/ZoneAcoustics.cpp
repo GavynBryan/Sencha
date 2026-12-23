@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <ranges>
 #include <utility>
 
 namespace
@@ -63,7 +64,44 @@ void AcousticZones::Remove(ZoneId zone)
     Zones.erase(zone);
     for (auto& [id, other] : Zones)
         std::erase_if(other.Joins, [zone](const AcousticWay& way) { return way.ToZone == zone; });
+    std::erase_if(Links, [zone](const JoinedLink& joined)
+                  { return joined.Link.ZoneA == zone || joined.Link.ZoneB == zone; });
     std::erase_if(CurrentlyBlocked, [zone](const BlockedRectangle& blocked) { return blocked.Zone == zone || blocked.ToZone == zone; });
+}
+
+void AcousticZones::JoinLinks(std::span<const AcousticLink> links)
+{
+    const auto isGone = [links](const JoinedLink& joined)
+    { return std::ranges::find(links, joined.Link) == links.end(); };
+    for (const JoinedLink& joined : Links | std::views::filter(isGone))
+        Part(joined);
+    bool hasChanged = std::erase_if(Links, isGone) > 0;
+    for (const AcousticLink& link : links)
+        if (std::ranges::find(Links, link, &JoinedLink::Link) == Links.end())
+            hasChanged |= Join(link);
+    if (hasChanged)
+        Current = NextVersion();
+}
+
+void AcousticZones::Part(const JoinedLink& joined)
+{
+    const auto isOfLink = [&joined](const AcousticWay& way)
+    { return way.Opening >= joined.First && way.Opening < joined.End; };
+    std::erase_if(Zones.at(joined.Link.ZoneA).Joins, isOfLink);
+    std::erase_if(Zones.at(joined.Link.ZoneB).Joins, isOfLink);
+}
+
+bool AcousticZones::Join(const AcousticLink& link)
+{
+    const auto a = Zones.find(link.ZoneA);
+    const auto b = Zones.find(link.ZoneB);
+    if (a == Zones.end() || b == Zones.end())
+        return false;
+    const std::uint32_t first = NextOpening;
+    JoinAcrossLink(link.FrameA, link.FrameB, { link.ZoneA, a->second.Zone, a->second.Joins },
+                   { link.ZoneB, b->second.Zone, b->second.Joins }, NextOpening);
+    Links.push_back({ link, first, NextOpening });
+    return true;
 }
 
 bool BlockedRectangle::IsBeside(const Vec3d& position) const

@@ -85,6 +85,7 @@ private:
     };
 
     [[nodiscard]] const SoundDefinition* DefinitionOf(DataAssetHandle sound) const;
+    void FollowListener(const Transform3f& listener);
     // Again each frame, so a change made while the game runs is heard at once.
     void FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const;
     // Its target's place, and the speed of its time. A target that has gone leaves both as they were.

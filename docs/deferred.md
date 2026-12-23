@@ -2106,9 +2106,11 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Sight and hearing through a link
 
-- **What:** sight is a range and cone check and one straight ray; hearing is
-  straight-line distance. Neither follows a world link, so an observer standing
-  in front of an aperture is unaware of a target seen or heard through it.
+- **What:** sight is a range and cone check and one straight ray; a character's
+  hearing is straight-line distance. Neither follows a world link, so an observer standing
+  in front of an aperture is unaware of a target seen or heard through it. The player does
+  hear through one: `AcousticQuery` follows links, and hearing gets it by asking that query
+  (`docs/plans/audio.md`, stage 19).
   `ObservationMemory` holds world positions, and a relocation empties the
   relocated entity's memory.
 - **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`),
@@ -3607,8 +3609,19 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Fix:** read the cooked world once, put every zone it names with the docks
   `WorldPartitionIndex` gives, and name the open zone by its own id.
 - **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
-  world names its scenes.
+  world names its scenes. Give it the world scene's links then too (`LinksWithin` finds a level's own).
 - **Consumer:** designers of worlds split into zones.
+
+## A door in front of a world link
+
+- **What:** a `SoundBlocker` right in front of a world link's aperture does not muffle what comes through the link. One in
+  a doorway or at the mouth of a niche that the aperture lies behind does, since the acoustic bake has an opening there.
+- **Where:** `SoundBlockerSystem` (`engine/src/spatial/acoustic/SoundBlockerSystem.cpp`) passes over an `AcousticWay`
+  that has a `Mapping`. A link has a front at each end, and `BlockedRectangle` holds one place and one loss.
+- **Trigger:** the first level that shuts a door or draws a curtain against a link. First settle how a link is shut
+  ("Opening and closing a world link at run time"): one that its gate closes is not active, and then lets no sound
+  through as it is. A curtain is left, which takes a loss for each end, added up.
+- **Consumer:** levels that shut a portal off.
 
 ## Hearing a sound definition that no object plays
 

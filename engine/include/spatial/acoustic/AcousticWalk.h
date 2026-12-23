@@ -25,12 +25,14 @@ struct AcousticRoute
     Vec3d LastPoint;   // where it last turns, seen from the other end
     std::uint32_t FirstTurn = 0;  // of those AcousticWalk::TurnsOf gives
     std::uint32_t TurnCount = 0;
+    bool PassesLink = false;  // through a world link, so Metres can be less than the straight line
 };
 
 // One turn of a route, at an opening. AcousticQuery can count more against a route than its turns.
 struct AcousticTurn
 {
     Vec3d Position;
+    Vec3d Leaves;  // where it goes on from: Position, or at a world link the other end of it
     AcousticLoss Loss;
     float Area = 0.0f;  // square metres open there
     std::uint32_t Rectangle = 0;  // the AcousticWay's
@@ -73,11 +75,15 @@ public:
     [[nodiscard]] std::span<const AcousticPlace> Places() const { return Roots; }
     [[nodiscard]] Reach Reached() const { return Stopped; }
     [[nodiscard]] std::size_t LegCount() const { return Legs.size(); }
+    [[nodiscard]] bool PassesLinks() const { return !LinkExits.empty(); }
+    // No route through a world link is shorter, give or take kStride. Infinite when the walk passes none.
+    [[nodiscard]] float LeastMetresByLinkTo(const Vec3d& position) const;
 
     // As Places, for any position.
     void FindPlaces(const Vec3d& position, std::vector<AcousticPlace>& places) const;
 
-    // The routes to `position` in `places`, the shortest first; none to a place of the walk's own.
+    // The routes to `position` in `places`, the shortest first; to a place of the walk's own only those through
+    // a world link.
     // Good until the next call.
     [[nodiscard]] std::span<const AcousticRoute> RoutesTo(const Vec3d& position, std::span<const AcousticPlace> places);
 
@@ -112,7 +118,15 @@ private:
         std::uint32_t FirstOpening = 0;  // that the route left the first node by: the number of its first way
         AcousticPlace To = 0;
         std::uint32_t NextTo = kNoAcousticLeg;  // another leg that ends in the same place
+        bool PassesLink = false;                // this one or one before it
         Passage Start;
+    };
+
+    // Where the walk comes out of a world link, and how far that is at the least.
+    struct LinkExit
+    {
+        ApertureFrame Frame;
+        float Metres = 0.0f;
     };
 
     enum class Next : std::uint8_t
@@ -139,6 +153,7 @@ private:
     void NumberPlaces();
     void WalkOut();
     void SetOut(AcousticPlace root);
+    void NoteLinkExit(const Leg& leg);
     void GoOn(std::uint32_t leg);
     void Offer(const Leg& leg);
     // Whether the leg is worth going on from: false when the way has as many as it keeps.
@@ -164,6 +179,7 @@ private:
     std::vector<std::uint32_t> LegsTo;  // for each place, the first leg that ends in it
     std::vector<std::array<std::uint32_t, kMostRoutes>> FirstOpeningsBy;  // for each way, those of the legs through it
     std::uint32_t PlacesReached = 0;
+    std::vector<LinkExit> LinkExits;
 
     std::vector<AcousticPlace> PlacesNow;
     std::vector<Candidate> Nearest;
