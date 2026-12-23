@@ -128,7 +128,7 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
     if (CanBeMuffled(playing))
     {
         StandAtListener(world);
-        AskWhatIsInTheWay(playing);
+        AskWhatIsInTheWay(playing, AcousticMaterialsOf(world));
     }
     const SoundPlacement placement = PlacementOf(playing);
     playing.InReach = placement.Gain > 0.0f;
@@ -229,9 +229,9 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
     }
     if (std::ranges::any_of(Playing, [&](const PlayingSound& playing) { return CanBeMuffled(playing); }))
         StandAtListener(world);
-    AskAboutAll();
+    AskAboutAll(AcousticMaterialsOf(world));
     if (Listener && Service.HasRoom())
-        if (const auto room = Room.Follow(ZonesOf(world), Listener->Position))
+        if (const auto room = Room.Follow(ZonesOf(world), AcousticMaterialsOf(world), Listener->Position))
             Service.SetRoom(*room);
     const float settled = 1.0f - std::exp(-static_cast<float>(wallDeltaSeconds) / kSettleSeconds);
     for (PlayingSound& playing : Playing)
@@ -285,21 +285,21 @@ void SoundPlayer::StandAtListener(const World& world)
         Acoustics.StandAt(ZonesOf(world), Listener->Position);
 }
 
-void SoundPlayer::AskWhatIsInTheWay(PlayingSound& playing)
+void SoundPlayer::AskWhatIsInTheWay(PlayingSound& playing, const AcousticMaterials& materials)
 {
-    playing.Answer = ObstructionOf(Acoustics.Ask(*playing.LastPlace, {}), Listener->Position, *playing.Falloff);
+    playing.Answer = ObstructionOf(Acoustics.Ask(*playing.LastPlace, materials), Listener->Position, *playing.Falloff);
     if (!playing.Obstruction)
         playing.Obstruction = playing.Answer;
 }
 
-void SoundPlayer::AskAboutAll()
+void SoundPlayer::AskAboutAll(const AcousticMaterials& materials)
 {
     for (PlayingSound& playing : Playing)
     {
         if (!CanBeMuffled(playing))
             playing.Obstruction.reset();
         else if (!playing.Obstruction)
-            AskWhatIsInTheWay(playing);
+            AskWhatIsInTheWay(playing, materials);
     }
     std::size_t asked = 0;
     for (std::size_t passed = 0; passed < Playing.size() && asked < kMostAskedAgain; ++passed)
@@ -307,7 +307,7 @@ void SoundPlayer::AskAboutAll()
         LastAsked = (LastAsked + 1) % Playing.size();
         if (Playing[LastAsked].Obstruction)
         {
-            AskWhatIsInTheWay(Playing[LastAsked]);
+            AskWhatIsInTheWay(Playing[LastAsked], materials);
             ++asked;
         }
     }

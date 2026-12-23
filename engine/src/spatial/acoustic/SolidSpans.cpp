@@ -1,5 +1,6 @@
 #include <spatial/acoustic/SolidSpans.h>
 
+#include <spatial/acoustic/AcousticMaterials.h>
 #include <spatial/acoustic/AcousticZone.h>
 
 #include <algorithm>
@@ -54,9 +55,8 @@ void AppendSolidCrossings(const AcousticZone& zone, std::span<const GameplayTagI
     {
         if (crossing.Triangle >= zone.OwnSurfaceCount)
             continue;
-        const std::uint8_t material = zone.SurfaceMaterials[crossing.Triangle];
         line.Crossings.push_back({ .Distance = static_cast<float>(crossing.T * length),
-                                   .Surface = material < surfaceTags.size() ? surfaceTags[material] : GameplayTagId{},
+                                   .Surface = SurfaceTagOf(zone, surfaceTags, crossing.Triangle),
                                    .Entering = !crossing.Backface });
     }
 }
@@ -94,14 +94,13 @@ void PairSolidCrossings(SolidLine& line)
     MergeOverlapping(spans);
 }
 
-float SolidLossDecibels(std::span<const SolidSpan> spans, std::span<const SolidLoss> losses)
+float SolidLossDecibels(std::span<const SolidSpan> spans, const AcousticMaterials& materials)
 {
     float decibels = 0.0f;
     for (const SolidSpan& span : spans)
     {
-        const auto named = std::ranges::find(losses, span.Surface, &SolidLoss::Surface);
-        const SolidLoss loss = named != losses.end() ? *named : SolidLoss{};
-        decibels += loss.DecibelsPerSolid + loss.DecibelsPerMetre * (span.Leave - span.Enter);
+        const AcousticMaterial& material = materials.Of(span.Surface);
+        decibels += material.DecibelsPerSolid + material.DecibelsPerMetre * (span.Leave - span.Enter);
     }
     return decibels;
 }

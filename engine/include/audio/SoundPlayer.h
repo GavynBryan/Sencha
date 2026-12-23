@@ -98,9 +98,9 @@ private:
     // Before asking about any sound: the zones or the listener may have changed.
     void StandAtListener(const World& world);
     // What is in the way of one near enough to hear. The first answer holds at once, and it moves to a later one.
-    void AskWhatIsInTheWay(PlayingSound& playing);
+    void AskWhatIsInTheWay(PlayingSound& playing, const AcousticMaterials& materials);
     // Asks about those just come near enough, and then about some of the rest in turn.
-    void AskAboutAll();
+    void AskAboutAll(const AcousticMaterials& materials);
     // Invalid when there is room. Nothing when all there are matter as much: loops, or
     // sounds in reach while the new one is not.
     [[nodiscard]] std::optional<VoiceId> VoiceToReplace(const PlayingSound& starting, std::uint32_t mostAtOnce) const;

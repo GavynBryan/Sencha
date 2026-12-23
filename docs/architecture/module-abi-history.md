@@ -3927,3 +3927,32 @@ save, wire, scene or cooked format changes.
 **A fluid's surface is always cut into squares.** `FluidVolume::SurfaceCell` of 0 no longer leaves the surface whole: like any
 value under 0.1 it is cut into squares of 0.1 m, with the warning `fluid.surface.cell`. Lights without a shadow light the
 surface at the squares' corners. No type changes size, and no save, wire or cooked format changes.
+
+## v211
+
+**Content says what each surface does to sound.** New: the data type `acoustic.materials` and the World resource
+`AcousticMaterials` (`spatial/acoustic/AcousticMaterials.h`). `SolidLoss` is gone, and `SolidLossDecibels` and
+`AcousticQuery::Ask` take the materials. `AcousticSurvey::Step` and `ListenerRoom::Follow` take them too, and
+`AcousticSurroundings` gains `Absorbs`, `AbsorbsHighs` and `EchoAbsorbs`. `TriangleBvhHit` gains `Triangle`, and of two
+triangles met in one place that face the same way the first counts. New: `gameplay_tags/TagRows.h`. A `cue.presentation`
+with a `by_surface` row that one above it always answers before is refused. No save, wire, scene or cooked format changes.
+A project without the asset sounds as it did, but for halls over 26 m from wall to wall on average: their highs ring a
+little longer.
+
+## v212
+
+**A designer can overrule how a place sounds.** New: the components `AcousticRoom` and `AcousticEdge`, and
+`AcousticVolumes`, which `AcousticZones` gains as `Volumes`. `AcousticQuery::Ask` takes from every arrival what the edges
+between the two take, so a Direct one can have a loss. `ListenerRoom::Follow` returns the placed room where there is one, and
+returns a room only when it differs from the last it returned. `RoomSound` gains `==`, and `audio/RoomSound.h` has
+`kLongestEchoSeconds`. New in `physics/CollisionShape.h`: `CollisionShapeHolds` and `CollisionShapeVolume`. Scenes gain the
+chunks `ACRM` and `ACED`. No save, wire or cooked format changes otherwise, and a level without either component sounds as
+it did.
+
+## v213
+
+**The CPU puts probe volumes in order of precedence.** `VolumePrecedence` (`render/VolumePrecedence.h`) is new.
+`ProbeVolumeSet::AppendActive` appends a view's volumes in that order, and a shader takes the first that covers a point, so
+anything else that calls `RenderLightSet::AddProbeVolume` must add in that order too. `GpuProbeVolume` keeps its size and
+loses the priority, volume and index it carried: `BiasPriority`, `UvwMinVolume` and `UvwMaxStableIndex` are now `Bias`,
+`UvwMin` and `UvwMax`. `MakeGpuProbeVolume` takes only the grid and the slot. No save, wire, scene or cooked format changes.
