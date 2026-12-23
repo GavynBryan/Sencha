@@ -33,6 +33,8 @@ and the arena count as one consumer: the arena is the FPS with a session).
    (`App.Name`): the name titles the window and is the namespace its saved
    settings are filed under, so a game that ships should state one rather than
    inherit the host's fallback. The templates do.
+   Kyusu calls it too, on a config of its own, to learn the game's audio buses, so
+   it may only set values in the config it is given.
 2. `OnRegisterComponents` -- the module's components, into the engine's schema:
    `RegisterGeneratedComponents(registrar)` (`app/GeneratedRegistration.h`),
    which the build writes from the module's `COMPONENT_HEADERS`.

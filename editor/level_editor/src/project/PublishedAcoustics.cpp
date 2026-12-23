@@ -8,6 +8,7 @@
 #include <core/io/FileBytes.h>
 #include <ecs/World.h>
 #include <spatial/acoustic/AcousticZoneFile.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
 #include <world/scene/SmapFormat.h>
 
 #include <algorithm>
@@ -40,22 +41,21 @@ namespace
 // What the open level is called among the zones that are asked.
 constexpr ZoneId kOpenLevel{ 1 };
 
-std::shared_ptr<ReadAcoustics> ToAsk(ZoneId zone, AcousticZoneFile file, GameplayTagRegistry tags,
-                                           AcousticMaterials materials)
+std::shared_ptr<World> ToAsk(ZoneId zone, AcousticZoneFile file, GameplayTagRegistry tags, AcousticMaterials materials)
 {
-    auto read = std::make_shared<ReadAcoustics>();
-    read->Surfaces = std::move(tags);
-    read->Materials = std::move(materials);
+    auto world = std::make_shared<World>();
     for (const std::string& surface : file.SurfaceNames)
         if (!surface.empty())
-            (void)read->Surfaces.RegisterTag(surface);
-    read->Zones.Put(zone,
-                    { .Zone = std::move(file.Zone),
-                      .SurfaceTags = FindTags(&read->Surfaces, file.SurfaceNames),
-                      .Ways = {},
-                      .Joins = {} },
-                    {});
-    return read;
+            (void)tags.RegisterTag(surface);
+    world->AddResource<AcousticZones>().Put(zone,
+                                            { .Zone = std::move(file.Zone),
+                                              .SurfaceTags = FindTags(&tags, file.SurfaceNames),
+                                              .Ways = {},
+                                              .Joins = {} },
+                                            {});
+    world->AddResource<GameplayTagRegistry>(std::move(tags));
+    world->AddResource<AcousticMaterials>(std::move(materials));
+    return world;
 }
 } // namespace
 
@@ -109,7 +109,7 @@ void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& pub
     EditedSince = level.IsDirty() || (madeFrom && *madeFrom != level.Revision());
     if (Loaded->Asked == nullptr)
         return;
-    AcousticVolumes& volumes = Loaded->Asked->Zones.Volumes;
+    AcousticVolumes& volumes = Loaded->Asked->GetResource<AcousticZones>().Volumes;
     volumes.Clear();
     AddPlacedVolumes(level, volumes);
 }

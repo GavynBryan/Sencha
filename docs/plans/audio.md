@@ -322,7 +322,8 @@ One pull request each. Each is tested without a window or a sound device.
     ([ringing.md](../audio/ringing.md)). Then a `waver` in the pitch of what is under water
     ([mix-states.md](../audio/mix-states.md)), which is how requirement 4's distortion is met. Built.
 17. `acoustic.materials` ([acoustic-materials.md](../audio/acoustic-materials.md)): built. Then acoustic volumes
-    ([acoustic-volumes.md](../audio/acoustic-volumes.md)): built. Then hearing from the viewport.
+    ([acoustic-volumes.md](../audio/acoustic-volumes.md)): built. Then hearing from the viewport: built, for
+    placed sources. A definition by itself is heard by giving it to a placed source.
 18. Through portals ("Sight and hearing through a link", the hearing half).
 19. Enemies hear through the same query, and Kyusu says whether a given enemy would hear a sound.
 

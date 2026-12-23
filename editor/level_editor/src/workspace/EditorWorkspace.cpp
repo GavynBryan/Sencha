@@ -409,9 +409,8 @@ void EditorWorkspace::ToggleListening()
         return;
     }
     // Only the perspective camera has a real position; the others look along an axis.
-    for (const ViewportLayout::ViewportStorage& view : Layout.All())
-        if (view->Orientation == ViewportOrientation::Perspective)
-            WorldView.ListenFrom = view->Camera.Position;
+    if (const EditorViewport* view = Layout.FindFacing(ViewportOrientation::Perspective))
+        WorldView.ListenFrom = view->Camera.Position;
 }
 
 void EditorWorkspace::AlignGridToSelectedFace()
