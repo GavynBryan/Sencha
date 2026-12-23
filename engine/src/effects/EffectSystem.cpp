@@ -121,6 +121,17 @@ void SeedWatchedAttributes(World& world, EntityId target, const AttributeSet& se
             SeedAttributeWatch(world, target, m.Attr, set.GetCurrent(m.Attr));
 }
 
+void KeepLimits(World& world, EntityId target, AttributeSet& set, const EffectDefinition& def,
+                const AttributeRegistry& registry)
+{
+    for (int i = 0; i < set.Count; ++i)
+        set.Base[i] = registry.Clamp(set.Ids[i], set.Base[i]);
+    // Against what bounds it now, with this application's own changes, so
+    // overheal never stays in Base to absorb a later hit.
+    if (WritesBoundedAttribute(registry, def))
+        ResolveTargets(world, std::span(&target, 1));
+}
+
 void ApplyModifiersToBase(
     World& world,
     const BaseApplication& application,
@@ -151,14 +162,7 @@ void ApplyModifiersToBase(
     RefuseNanWrites(PassStateOf(world), set, before);
 
     if (attrReg != nullptr)
-    {
-        for (int i = 0; i < set.Count; ++i)
-            set.Base[i] = attrReg->Clamp(set.Ids[i], set.Base[i]);
-        // Against what bounds it now, with this application's own changes, so
-        // overheal never stays in Base to absorb a later hit.
-        if (WritesBoundedAttribute(*attrReg, def))
-            ResolveTargets(world, std::span(&application.Target, 1));
-    }
+        KeepLimits(world, application.Target, set, def, *attrReg);
     if (watched)
         WatchWrites(world, application, set, before, *attrReg);
     NoteUnresolved(world, application.Target);

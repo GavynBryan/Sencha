@@ -117,6 +117,18 @@ namespace
 
 namespace
 {
+    void DrainAndSettle(Engine& engine, World& entities, const StoragePartitionSet& logic, std::uint64_t tick)
+    {
+        // Chains announced during fixed logic complete this tick.
+        AuthoredEventDispatcher* events = engine.TryAuthoredEvents();
+        if (events != nullptr)
+            (void)events->Drain(tick);
+        // Attributes are final for the tick from here; what they crossed is heard at the next drain.
+        const std::span<const AttributeCrossing> crossings = SettleAttributes(entities, logic);
+        if (events != nullptr)
+            AnnounceAttributeCrossings(entities, crossings, *events, engine.Schedule().Get<ResponsesSystem>());
+    }
+
     // The poses of a zone that simulates no more are captured no more.
     void RestWhatStopped(World& world, std::span<const ZoneResidencyChange> changes)
     {
@@ -951,14 +963,7 @@ void Engine::RegisterSimulationFramePhases()
         };
         engine.Schedule().RunFixedLogic(logic);
 
-        // Chains announced during fixed logic complete this tick.
-        AuthoredEventDispatcher* events = engine.TryAuthoredEvents();
-        if (events != nullptr)
-            (void)events->Drain(ctx.CurrentTick.TickIndex);
-        // Attributes are final for the tick from here; what they crossed is heard at the next drain.
-        const std::span<const AttributeCrossing> crossings = SettleAttributes(entities, zones.Logic);
-        if (events != nullptr)
-            AnnounceAttributeCrossings(entities, crossings, *events, engine.Schedule().Get<ResponsesSystem>());
+        DrainAndSettle(engine, entities, zones.Logic, ctx.CurrentTick.TickIndex);
         // What the pass and its chains asked to end, ends with them, before physics.
         DestroyRequestedEntities(entities);
 

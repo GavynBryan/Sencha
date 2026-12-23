@@ -84,6 +84,16 @@ namespace
         return {};
     }
 
+    // The attributes that bound it and its thresholds, or an error.
+    std::string ReadLimits(const JsonValue& entry, std::size_t i, AttributeDeclaration& declaration)
+    {
+        declaration.MinAttribute = TextOr(entry, "min_attribute");
+        declaration.MaxAttribute = TextOr(entry, "max_attribute");
+        if (declaration.MinAttribute == declaration.Name || declaration.MaxAttribute == declaration.Name)
+            return std::format("$.data.attributes[{}] '{}' cannot bound itself.", i, declaration.Name);
+        return ReadThresholds(entry, i, declaration);
+    }
+
     DataAssetCompileResult Compile(const JsonValue& data)
     {
         auto value = std::make_shared<AttributeDeclarations>();
@@ -106,11 +116,7 @@ namespace
             declaration.Min = NumberOr(entry, "min", declaration.Min);
             declaration.Max = NumberOr(entry, "max", declaration.Max);
             declaration.Default = NumberOr(entry, "default", 0.0f);
-            declaration.MinAttribute = TextOr(entry, "min_attribute");
-            declaration.MaxAttribute = TextOr(entry, "max_attribute");
-            if (declaration.MinAttribute == declaration.Name || declaration.MaxAttribute == declaration.Name)
-                return { {}, {}, std::format("$.data.attributes[{}] '{}' cannot bound itself.", i, declaration.Name) };
-            if (std::string refused = ReadThresholds(entry, i, declaration); !refused.empty())
+            if (std::string refused = ReadLimits(entry, i, declaration); !refused.empty())
                 return { {}, {}, std::move(refused) };
             if (declaration.Min > declaration.Max)
                 return { {}, {}, std::format("$.data.attributes[{}].min '{}' has a minimum above its maximum.", i,
