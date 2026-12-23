@@ -264,6 +264,12 @@ ground.
 A character whose up is the World's gets the World's gravity bit for bit, and one whose frame is the identity is the
 same bits throughout. A frame turned only about up turns the wish and the look together, as any other does.
 
+In its own axes a run on a wall is the run on the floor to within half a millimetre, or 1.5 mm on
+the odd up between the axes, where a landing capsule keeps another share of the backend's
+millimetre of collision tolerance (`GravityFrameCharacterTests`). A float position at 8 km
+resolves to about half a millimetre, so any walk drifts some centimetres over the run there, on
+a wall as on the floor.
+
 #### Which way a body is turned
 
 A body's rotation is its frame followed by a yaw (`StandingRotation`). One system writes it for each kind of body:
@@ -279,12 +285,6 @@ it faces in its own axes. A scene that authors a frame on such a body authors it
 
 A new body starts in the frame of the arrival point it is put at, standing along it
 (`docs/gameplay/pawn-kit.md`). `PlaceEntity` moves one and leaves its frame as it was.
-
-In its own axes a run on a wall is the run on the floor to within half a millimetre, or 1.5 mm on
-the odd up between the axes, where a landing capsule keeps another share of the backend's
-millimetre of collision tolerance (`GravityFrameCharacterTests`). A float position at 8 km
-resolves to about half a millimetre, so any walk drifts some centimetres over the run there, on
-a wall as on the floor.
 
 ## Tuning profiles
 

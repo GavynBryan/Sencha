@@ -3891,3 +3891,23 @@ format changes.
 `Frame` the blocker stands, and `AcousticZones::Block` takes that. `StandingBlocker` gains `Strongest`, `AlongSum` and
 `Along()`, and its `Covered` counts all it covers. No save, wire, scene or cooked format changes; a level with a
 `SoundBlocker` in it bakes its acoustics again.
+
+## v206
+
+**A character looks, aims, faces and is carried through a link along its own up.** `LookOrientation`'s yaw and pitch are
+measured in the entity's gravity frame, as `MovementIntent::WishDir` is, so a system that turns either into a direction
+of its own asks `AimOf`, or `FrameToWorld` in `world/GravityFrame.h`. That header gains `GravityFrameOf`, `FrameToWorld`,
+`WorldToFrame`, `TurnInFrame`, `StandingRotation`, `StandingYaw`, `TurnsNothing` and `TurnGravityAndBody`, which turns the
+body with its gravity; `SetGravityFrame` still leaves the body as it lies. `IntentInWorld` applies a frame turned only
+about up, and `IntentFromWorld` is the way back. A system that writes a wish in world axes takes it through that. A
+navigation executor still steers in the World.
+
+`PoseMappingAbout` takes the up it keeps. `YawAboutWorldUp` is `YawOfRotation`, and `KeepsOwnUp` joins `RigidMapping.h`.
+`FrameRelocation` and `BodyCrossing` gain `Up`. `FrameRelocation::AimRotation` and `RelocationTurns::AimRotations` are in
+the entity's own frame; `RigidRelocation` and `RelocationFrame` hold the World's. `NavAgentFailure` gains
+`NotAlongWorldUp`. `ArrivalPointPlace` and `ParticipantBodySpawnRequest` gain `Frame`, and `PlayerStartPosition` is
+`PlayerStartPlace`, which returns the whole place. `AimFacingSystem` keeps its query and changes size.
+
+For anyone whose frame is the identity every value is what it was. No save, scene or cooked format changes. The wire's
+bytes and their layout do not either: a turned character's yaw, pitch and turns are the same numbers read in its own
+axes.
