@@ -436,6 +436,22 @@ where it stands (`CharacterMoverPool::Reconcile`).
 Config knobs (`CharacterMoverConfig`): capsule radius/height, slope limit,
 step height, ground-snap distance, skin width, push mass.
 
+### Steps
+
+A character stopped by something too steep to stand on is lifted by its step height, moved
+on, and put down. If what it comes down on is an edge, the motor looks for a floor a little
+further ahead (`CharacterMover::StairForwardTest`, 0.15 m), and takes the step only if one is
+there. Which way ahead is:
+
+- **Out from the edge it is against,** when the capsule's rounded bottom touches the edge of a
+  step. The ground's normal leans out from that edge, so this finds a tread that the way it walks
+  would run past, as beside a wall.
+- **The way it walks,** otherwise: a riser higher than the rounded bottom, or nothing.
+
+The backend would use the ground's normal in both cases. With no edge in it, that normal leans only as
+the floor does, or by its rounding, and says nothing of where the step is. A floor a millionth of a
+radian off level then kept a character at the foot of a 0.34 m riser for good on 14 of 144 tries.
+
 ### Moving ground
 
 A request is in world velocity, and the one made this tick was made from the
