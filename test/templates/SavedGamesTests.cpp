@@ -3845,6 +3845,49 @@ TEST(SavedGames, ThreeCratesOnThreeCountingPlatesReadThreeAfterALoadAndOneThatLe
     std::filesystem::remove_all(root);
 }
 
+TEST(SavedGames, ACrateDestroyedAsTheSaveIsWrittenExitsItsPlateAfterTheLoad)
+{
+    const std::filesystem::path root = RootFor("plate_destroyed");
+    int stage = 0;
+    int waited = 0;
+    std::int32_t leftAtWrite = -1;
+    std::int32_t leftAfterLoad = -1;
+    RunFps(
+        kFirst.Name, 60000, root,
+        [&](Engine& engine, World& world, int) {
+            if (stage == 0 && HasBody(world))
+            {
+                Travel(engine, kWorld, LevelMemory::Authored);
+                stage = 1;
+            }
+            else if (stage == 1 && Arrived(engine) && Resident(engine, kStartZone) && WorldCount(world, "test.plates") == 3
+                     && ++waited == 60)
+            {
+                leftAtWrite = WorldCount(world, "test.left");
+                world.DestroyEntity(Live(world, kFirstPlateCrate));
+                EXPECT_EQ(engine.Saves().RequestWrite("destroyed"), SaveAdmission::Accepted);
+                stage = 2;
+            }
+            else if (stage == 2 && engine.Saves().WriteStatus() == SaveStatus::Done)
+            {
+                EXPECT_EQ(engine.Saves().RequestRestore("destroyed"), SaveAdmission::Accepted);
+                waited = 0;
+                stage = 3;
+            }
+            else if (stage == 3 && RestoreArrived(engine) && (WorldCount(world, "test.left") > 0 || ++waited == 3000))
+            {
+                leftAfterLoad = WorldCount(world, "test.left");
+                stage = 4;
+                engine.RequestExit();
+            }
+        },
+        60.0, StreamBriskly);
+    ASSERT_EQ(stage, 4);
+    EXPECT_EQ(leftAtWrite, 0) << "the crate had left before the save, so this tests nothing";
+    EXPECT_EQ(leftAfterLoad, 1) << "the plate never reported that the crate it was saved with is gone";
+    std::filesystem::remove_all(root);
+}
+
 TEST(SavedGames, APlayerSavedOnAPlateDoesNotPressItAgainThoughTheBodyLandsLater)
 {
     const std::filesystem::path root = RootFor("plate_player");
