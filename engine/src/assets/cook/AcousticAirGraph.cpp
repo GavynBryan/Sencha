@@ -279,21 +279,14 @@ namespace
         }
     }
 
-    // A place on the plane itself counts as in front, so that no two sides meet through it.
-    bool StandsBetween(const ApertureFrame& parting, const Vec3d& a, const Vec3d& b)
-    {
-        const float ofA = ApertureSignedDistance(parting, a);
-        const float ofB = ApertureSignedDistance(parting, b);
-        return (ofA >= 0.0f) != (ofB >= 0.0f)
-            && InsideApertureRectangle(parting, ApertureCoordinates(parting, Vec3d::Lerp(a, b, ofA / (ofA - ofB))));
-    }
-
     void PartJoins(AirGraph& graph, std::span<const ApertureFrame> partings)
     {
         for (AirJoin& join : graph.Joins)
         {
+            const Vec3d& from = graph.Points[join.A].Position;
+            const Vec3d& to = graph.Points[join.B].Position;
             const auto between = std::ranges::find_if(partings, [&](const ApertureFrame& parting)
-                { return StandsBetween(parting, graph.Points[join.A].Position, graph.Points[join.B].Position); });
+                { return CrossAperture(parting, from, to).has_value(); });
             if (between != partings.end())
                 join.Parting = static_cast<std::uint32_t>(between - partings.begin());
         }
