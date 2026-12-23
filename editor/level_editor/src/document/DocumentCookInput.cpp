@@ -148,24 +148,26 @@ struct PlacedMesh
 {
     EntityId Entity;
     StaticMeshComponent Renderer;
-    Mat4 ToWorld = Mat4::Identity();
+    Transform3f ToWorld = Transform3f::Identity();
     std::shared_ptr<const MeshGeometry> Geometry;
     std::vector<AssetRef> SlotMaterials;
 };
 
 // In entity order. The geometry is read from disk, since the runtime caches hold none on the CPU.
 // None when `assets` is null, for nothing then says which file a handle names.
-std::vector<PlacedMesh> CollectPlacedMeshes(const World& world, const RuntimeAssets* assets, CookSourceFiles& files)
+std::vector<PlacedMesh> CollectPlacedMeshes(const EditorDocument& document, const RuntimeAssets* assets,
+                                            CookSourceFiles& files)
 {
+    const World& world = document.GetRegistry().Components;
     std::vector<PlacedMesh> placed;
-    if (assets == nullptr || !world.IsRegistered<StaticMeshComponent>() || !world.IsRegistered<LocalTransform>())
+    if (assets == nullptr || !world.IsRegistered<StaticMeshComponent>())
         return placed;
     world.ForEachComponent<StaticMeshComponent>([&](EntityId entity, const StaticMeshComponent& renderer) {
-        const LocalTransform* transform = world.TryGet<LocalTransform>(entity);
+        const Transform3f* toWorld = document.GetScene().TryGetWorldTransform(entity);
         const std::string_view path = assets->Assets.GetPathForLease(AssetType::StaticMesh, renderer.Mesh.ToToken());
-        if (transform == nullptr || path.size() <= kAssetPathPrefix.size())
+        if (toWorld == nullptr || path.size() <= kAssetPathPrefix.size())
             return;
-        PlacedMesh mesh{ entity, renderer, transform->Value.ToMat4(), files.FindMesh(path), {} };
+        PlacedMesh mesh{ entity, renderer, *toWorld, files.FindMesh(path), {} };
         if (mesh.Geometry == nullptr)
             return;
         if (const std::vector<MaterialHandle>* slots = assets->MaterialSets.Get(renderer.Materials))
@@ -211,12 +213,13 @@ std::vector<LightmapPlacement> LightmapPlacementsOf(std::span<const PlacedMesh> 
     {
         if (!GeometryHasLightmapUvs(*mesh.Geometry))
             continue;
-        const Vec2d extent = SheetExtentInWorld(*mesh.Geometry, mesh.ToWorld);
+        const Mat4 toWorld = mesh.ToWorld.ToMat4();
+        const Vec2d extent = SheetExtentInWorld(*mesh.Geometry, toWorld);
         if (extent.X <= 0.0f && extent.Y <= 0.0f)
             continue;
         LightmapPlacement& placement = placements.emplace_back();
         placement.Entity = mesh.Entity;
-        placement.ToWorld = mesh.ToWorld;
+        placement.ToWorld = toWorld;
         placement.Geometry = mesh.Geometry;
         placement.WorldExtent = Vec2d{ std::max(extent.X, 1e-3f), std::max(extent.Y, 1e-3f) };
         placement.OccludingSections = mesh.Renderer.AffectsBakedLighting
@@ -732,7 +735,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     }
     snapshot.Placements = (!BakesLightmap(snapshot) && snapshot.ProbeVolumes.empty())
         ? std::vector<LightmapPlacement>{}
-        : LightmapPlacementsOf(CollectPlacedMeshes(document.GetRegistry().Components, assets, files), files);
+        : LightmapPlacementsOf(CollectPlacedMeshes(document, assets, files), files);
     if (!snapshot.LinkedHalos.empty())
     {
         const bool lightmapBeforeReach = BakesLightmap(snapshot);
@@ -785,7 +788,7 @@ ProbeHaloZone CollectBakeHalo(const EditorDocument& document, CookSourceFiles& f
     // pressed between them, where no ray from outside reaches.
     const CookBrushStreams brushes = CollectCookBrushes(document);
     const std::vector<LightmapPlacement> placements =
-        LightmapPlacementsOf(CollectPlacedMeshes(document.GetRegistry().Components, assets, files), files);
+        LightmapPlacementsOf(CollectPlacedMeshes(document, assets, files), files);
 
     ProbeHaloZone zone;
     const auto occludes = [&](const CookFace& face) { return !files.IsDecal(face.Material); };
