@@ -266,47 +266,74 @@ Link traversal is the one caller that decides it, where the crossing is worked o
 Only aims, and through them headings, are turned by it. Velocities, points, projectiles,
 particles and a camera's boom go through the mapping.
 
-How an exit hangs in its surface, its roll, turns nobody to face it. The roll about the exit's
-front is taken out first and the lean after it, so someone who walks into a wall comes out looking
-away from the exit, whichever of its edges is up. The roll is counted against the entry's: two walls
-rolled alike keep world up. An exit that is not rolled comes to the shortest turn from
-where `rotation` took up, back to up, and is worked out as that.
+Someone who walks into a wall comes out looking away from the exit however it is rolled, whichever of its
+edges is up. An exit's **roll** is its turn about the way it faces, counted against the entry's: two walls rolled
+alike count as not rolled. Its **lean** is how far it is off lying flat in a floor or a ceiling: 0 degrees is
+flat, 90 is a wall. The roll is taken out first and the lean after it. For an exit that is not rolled
+that is the shortest turn from where `rotation` took up, back to up, and it is worked out as that.
 
 ### Where the rule has a seam
 
-An exit lying flat leans no way, so which way is out of it comes from its up instead: a walker comes
-out of a floor looking away from the exit's up, and out of a ceiling along it. A rule that read only the
-lean would turn a walker right round for a hair of tilt in a floor. So the two are added
-(`LevelWayOut`, `AimAngles.cpp`): with `m` the exit's front, `v` its up as the walker carried
-it there and `up` theirs, the way out is along
+A **seam** is a way of hanging an exit where a small change of its angle turns a walker's heading a long
+way. The rule has a few, put where levels least often meet them.
 
-`(m - (m . up) up) + 0.22 (m (v . up) - v (m . up))`
+An exit lying flat has no downhill side, so its up says which way is out: a walker comes out of a
+floor looking away from the exit's up, and out of a ceiling along it. An exit that leans is walked out
+of downhill, the level way it faces. The two are added, so that a hair of lean in a floor turns nobody round
+(`LevelWayOut`, `AimAngles.cpp`). With unit vectors `m` the way the exit faces, `v` where the link takes
+the walker's up in the exit's plane and `up` the walker's own up, the way out is along
 
-For a wall, or any exit that is not rolled, both parts point the same way. They cancel at two exits only:
-turned exactly half round and leaning 12.7 degrees (sine 0.22) from a flat floor, or from a flat
-ceiling. Close to one of those, a small change of the exit turns the way out a long way. Steeper than that, a
-walker always looks away from the exit, at every roll. Flatter, one rolled past a quarter turn can bring
-them out looking up the slope the opening lies in, as a flat floor would.
+`(m - (m . up) up) + s (m (v . up) - v (m . up))`, with `s = sin(12.7 degrees) = 0.22`
 
-No rule avoids this. A walker's way out is a level direction for each way of hanging the exit, and
-no such choice is continuous over all of them (a sphere cannot be combed flat). Walls turned any way up
-look straight out and unrolled exits must not change, which leaves at least one break among the exits
-facing up and one among those facing down. A rule that treats left and right alike has them on exits
-hung half round. The lean is a choice: 12.7 degrees is between the slopes levels are built
-with (1 in 5 and 1 in 4). Smaller, and a floor a degree off flat turns people further (4.5 degrees
-now, at most); larger, and more slopes are walked out of facing uphill.
+For an exit not rolled both parts point the same way. For a wall they do up to a quarter turn of roll; past
+it they oppose, and the first, always the longer there, wins. They cancel at two exits only: rolled exactly
+half a turn and leaning 12.7 degrees, one facing up and one facing down. Those are the seams of an entry in
+a wall.
 
-Entered by a slope only part of the tilt comes out, and with an exit rolled half round that part can
-come out either way about its front. How far the two ways turn a walker's heading apart:
+- An exit that leans more than 12.7 degrees never brings a walker out facing it, at any roll.
+- One that leans less and is rolled more than about a quarter turn can bring them out looking uphill,
+  over the opening, as it would lying flat.
 
-| Entry facing up | Exit as the entry | Exit in a wall | Exit facing 60 degrees down |
+**Why there is one at all.** A walker's way out is a level direction for each way of hanging the exit, and no
+such choice is continuous over all of them (a sphere cannot be combed flat). Walls rolled any way look
+straight out and unrolled exits have to stay as they are, which leaves at least one seam among the exits
+facing up and one among those facing down. A rule that treats left and right alike has to put them at a roll of half a turn.
+
+**Why at 12.7 degrees.** Upside down on a ramp steeper than the seam, an exit is walked out of downhill; on a
+gentler one, uphill. 15 degrees is the step Kyusu's rotate handle snaps to, so the seam has to be below it.
+It cannot be clear of every ramp: 12.7 lies between 1 in 5 (11.3 degrees) and 1 in 4 (14.0), and
+on those, near half a turn, 1 degree of roll turns the heading by 9 degrees and 2 degrees by 18. On a 15 degree
+ramp it is 5.5 and 11. Nearer flat, a floor that leans 1 degree would turn people further from where a
+flat one does than the 4.5 degrees it does now.
+
+**What roll does to a ramp.** An exit that leans and is rolled part way brings a walker out nearer downhill
+than the shortest turn back to up would. By how many degrees of heading, for an entry in a wall:
+
+| Lean of the exit | Rolled 30 degrees | 60 | 90 | 100 | 135 |
+|---|---|---|---|---|---|
+| 1 degree | 2 | 3 | 4 | 4 | 3 |
+| 3 degrees | 4 | 8 | 10 | 11 | 9 |
+| 5 degrees | 6 | 12 | 17 | 18 | 18 |
+| 10 degrees | 9 | 18 | 29 | 32 | 44 |
+| 20 degrees | 10 | 22 | 39 | 46 | 81 |
+| 45 degrees | 8 | 18 | 33 | 40 | 79 |
+
+**Entered by a slope** only part of the tilt comes out, and with an exit rolled half a turn that part can come
+out either way about the way it faces. That is one more seam, about 0.06 degrees past half a turn, so that an
+exit hung exactly upside down is on one side of it. Across it a walker's heading changes by, in degrees:
+
+| Entry facing up | Exit leaning as the entry does | Exit in a wall | Exit facing 60 degrees down |
 |---|---|---|---|
 | 10 degrees | 0 | 1 | 7 |
 | 30 degrees | 0 | 21 | 61 |
 | 45 degrees | 0 | 48 | 130 |
 
-The change from one to the other is kept 0.06 degrees past the half turn, so an exit hung exactly
-upside down stands clear of it.
+**At run time.** All of this is measured against the walker's own up, not the world's. While every character
+stands along world up, how a level is built says who meets a seam. Once an up belongs to each traveller, one
+whose up is turned can meet it at an exit that is nowhere near it for anyone else.
+
+**For a designer:** on a ramp near 12.7 degrees (1 in 5, 1 in 4), hang an exit exactly upside down or well away
+from it, never a degree or two off.
 
 Two things follow, and are meant:
 

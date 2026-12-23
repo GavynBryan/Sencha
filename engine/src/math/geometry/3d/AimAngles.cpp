@@ -34,28 +34,31 @@ namespace
         return forward.Y > 0.0f ? -top : top;
     }
 
-    // `Up` is where the link takes the part of the walker's up that lies in the entry's plane.
-    struct ExitWalkedOutOf
+    // How an exit hangs for a walker: the way it faces, and, in its plane, where the link takes the walker's
+    // up as the entry's plane holds it.
+    struct ExitHang
     {
-        Vec3d Front;
-        Vec3d Up;
+        Vec3d Facing;
+        Vec3d CarriedUp;
     };
 
-    constexpr float kUnrolledSine = 1.0e-4f;
+    constexpr float kNegligibleRollSine = 1.0e-4f;
 
-    bool IsRolled(const ExitWalkedOutOf& exit, const Vec3d& up)
+    bool IsRolled(const ExitHang& exit, const Vec3d& up)
     {
-        return std::abs(exit.Front.Cross(exit.Up).Dot(up)) > kUnrolledSine || exit.Up.Dot(up) < -kUnrolledSine;
+        const bool onItsSide = std::abs(exit.Facing.Cross(exit.CarriedUp).Dot(up)) > kNegligibleRollSine;
+        const bool upsideDown = exit.CarriedUp.Dot(up) < -kNegligibleRollSine;
+        return onItsSide || upsideDown;
     }
 
-    // How far off flat the exits with no level way out lean (docs/gameplay/relocation.md, "Where the rule has a seam").
+    // 12.7 degrees off flat (docs/gameplay/relocation.md, "Where the rule has a seam").
     constexpr float kSeamLeanSine = 0.22f;
 
-    Vec3d LevelWayOut(const ExitWalkedOutOf& exit, const Vec3d& up)
+    Vec3d LevelWayOut(const ExitHang& exit, const Vec3d& up)
     {
-        const Vec3d lean = ProjectOntoPlane(exit.Front, up);
-        const Vec3d awayFromItsUp = exit.Front * exit.Up.Dot(up) - exit.Up * exit.Front.Dot(up);
-        return UnitOr(lean + awayFromItsUp * kSeamLeanSine, lean);
+        const Vec3d downhill = ProjectOntoPlane(exit.Facing, up);
+        const Vec3d awayFromItsUp = exit.Facing * exit.CarriedUp.Dot(up) - exit.CarriedUp * exit.Facing.Dot(up);
+        return UnitOr(downhill + awayFromItsUp * kSeamLeanSine, downhill);
     }
 
     struct AxisTurn
@@ -65,14 +68,14 @@ namespace
     };
 
     // `from` and `to` are neither equal nor opposite.
-    AxisTurn ShortestTurn(const Vec3d& from, const Vec3d& to)
+    AxisTurn TurnBetweenDirections(const Vec3d& from, const Vec3d& to)
     {
         const Vec3d axis = from.Cross(to);
         return { axis, std::atan2(axis.Magnitude(), from.Dot(to)) };
     }
 
     // An exact half turn is always the positive one about `along`.
-    AxisTurn ShorterTurn(const Quatf& from, const Quatf& to, const Vec3d& along)
+    AxisTurn TurnBetweenRotations(const Quatf& from, const Quatf& to, const Vec3d& along)
     {
         const Quatf turn = to * from.Conjugate();
         const Vec3d axis{ turn.X, turn.Y, turn.Z };
@@ -106,15 +109,15 @@ Quatf AimRotationThrough(const Quatf& rotation, const Vec3d& entryNormal, const 
     if (entryFacesAlongUp || KeepsUp(rotation, up))
         return rotation;
 
-    const ExitWalkedOutOf exit{ rotation.RotateVector(-entryNormal),
-                                rotation.RotateVector(ProjectOntoPlane(up, entryNormal).Normalized()) };
-    AxisTurn righting = ShortestTurn(rotation.RotateVector(up), up);
+    const ExitHang exit{ .Facing = rotation.RotateVector(-entryNormal),
+                         .CarriedUp = rotation.RotateVector(ProjectOntoPlane(up, entryNormal).Normalized()) };
+    AxisTurn righting = TurnBetweenDirections(rotation.RotateVector(up), up);
     if (IsRolled(exit, up))
     {
         const Vec3d levelWayIn = ProjectOntoPlane(-entryNormal, up);
         const Vec3d levelWayOut = LevelWayOut(exit, up);
         const float heading = std::atan2(levelWayIn.Cross(levelWayOut).Dot(up), levelWayIn.Dot(levelWayOut));
-        righting = ShorterTurn(rotation, Quatf::FromAxisAngle(up, heading), exit.Front);
+        righting = TurnBetweenRotations(rotation, Quatf::FromAxisAngle(up, heading), exit.Facing);
     }
     const float tiltShare = 1.0f - entryAlongUp * entryAlongUp;
     return (Quatf::FromAxisAngle(righting.Axis, righting.Angle * tiltShare) * rotation).Normalized();

@@ -177,8 +177,8 @@ TEST(AimRotationThrough, AnOpeningThatTurnsTheWorldOverIsRightedAboutTheLineOut)
     }
 }
 
-// The exit faces straight up, so it has no level line to right the tilt about.
-TEST(AimRotationThrough, AnExitFacingAlongUpHasNoLineOutAndKeepsTheWholeRotation)
+// The tolerance for lying flat is KeepsUp's, about 0.26 degrees.
+TEST(AimRotationThrough, AnEntryAHairOffFlatIsTheWholeRotationToTheBit)
 {
     for (const float lean : { 0.2f, -0.2f })
         for (const float yaw : kYaws)
@@ -316,5 +316,100 @@ TEST(AimRotationThrough, AtTheSeamItIsStillATurnAboutUp)
             const Passage passage({}, { side * (90.0f - kSeamLean + off), 37.0f, 180.0f });
             EXPECT_NEAR(passage.AimRotation.Length(), 1.0f, 1e-5f) << passage.Label;
             EXPECT_TRUE(KeepsWorldUp(passage.AimRotation)) << passage.Label;
+        }
+}
+
+// Degrees from the way the exit leans, level, to the way a walker out of it looks.
+float OffDownhill(const Passage& passage)
+{
+    return ToDegrees(std::abs(YawBetween(YawOfDirection(WalkedOutLooking(passage)), YawOfDirection(passage.Exit.Normal))));
+}
+
+// 15 degrees is the step Kyusu's rotate handle snaps to, so a ramp designers get by dragging: a seam moved past it
+// would bring people out of these looking uphill.
+TEST(AimRotationThrough, AnExitUpsideDownOnAFifteenDegreeRampIsWalkedOutOfDownhill)
+{
+    for (const float elevation : { 75.0f, -75.0f })
+        for (const float yaw : kYaws)
+        {
+            const Passage passage({}, { elevation, yaw, 180.0f });
+            EXPECT_LT(OffDownhill(passage), 0.1f) << passage.Label;
+        }
+}
+
+// The value is worked out apart from the engine, from the formula in docs/gameplay/relocation.md.
+TEST(AimRotationThrough, AnExitRolledPartWayOnAGentleRampIsWalkedOutOfBetweenItsLeanAndItsUp)
+{
+    for (const float yaw : kYaws)
+    {
+        const Passage passage({}, { 87.0f, yaw, 100.0f });
+        EXPECT_NEAR(OffDownhill(passage), 86.26f, 0.05f) << passage.Label;
+    }
+}
+
+TEST(AimRotationThrough, OutOfARolledExitAnAimTurnsBackExactly)
+{
+    for (const float in : { 0.0f, 30.0f, -50.0f })
+        for (const Facing& out : { Facing{ 0.0f, 37.0f, 70.0f }, Facing{ 45.0f, 37.0f, 150.0f }, Facing{ -30.0f, 90.0f, 180.0f },
+                                   Facing{ 80.0f, -123.0f, 100.0f } })
+        {
+            const Passage passage({ .Elevation = in }, out);
+            for (const AimAngles& aim : AimsAround({ 0.0f, 90.0f, 180.0f, 270.0f }))
+            {
+                const AimAngles again = TurnAim(AimBeforeTurn(aim, passage.AimRotation), passage.AimRotation).Aim;
+                ASSERT_NEAR(again.Yaw, aim.Yaw, 2e-5f / std::cos(aim.Pitch)) << passage.Label;
+                ASSERT_NEAR(again.Pitch, aim.Pitch, 2e-5f) << passage.Label;
+            }
+        }
+}
+
+TEST(AimRotationThrough, ThereAndBackBetweenRolledWallsIsNoTurn)
+{
+    for (const float yaw : kYaws)
+        for (const float in : { 0.0f, 30.0f, 170.0f })
+            for (const float out : { 0.0f, 90.0f, 135.0f, 180.0f, 260.0f })
+            {
+                const Facing room{ .Yaw = 20.0f, .Roll = in };
+                const Facing hall{ .Yaw = yaw, .Roll = out };
+                const Passage there(room, hall);
+                const Passage back(hall, room);
+                EXPECT_LT(AngleBetween(back.AimRotation * there.AimRotation, Quatf::Identity()), ToRadians(0.002f))
+                    << there.Label;
+            }
+}
+
+// Either side of the roll that counts as none, a sine of 1e-4, the two ways of working the turn out agree.
+TEST(AimRotationThrough, WhereAnExitStartsToCountAsRolledNothingJumps)
+{
+    const auto degreesOf = [](float sine) { return ToDegrees(std::asin(sine)); };
+    constexpr float kUnder = 0.5e-4f;
+    constexpr float kOver = 2.0e-4f;
+    for (const float in : { 0.0f, 40.0f })
+    {
+        for (const float elevation : { -45.0f, 10.0f, 45.0f, 80.0f })
+        {
+            const float level = std::cos(ToRadians(elevation));
+            const Passage under({ .Elevation = in }, { elevation, 37.0f, degreesOf(kUnder / level) });
+            const Passage over({ .Elevation = in }, { elevation, 37.0f, degreesOf(kOver / level) });
+            EXPECT_LT(AngleBetween(under.AimRotation, over.AimRotation), 1e-3f) << over.Label;
+        }
+        const Passage under({ .Elevation = in }, { 90.0f - degreesOf(kUnder), 37.0f, 90.0f });
+        const Passage over({ .Elevation = in }, { 90.0f - degreesOf(kOver), 37.0f, 90.0f });
+        EXPECT_LT(AngleBetween(under.AimRotation, over.AimRotation), 1e-3f) << over.Label;
+    }
+}
+
+TEST(AimRotationThrough, ForAnUpThatIsNotTheWorldsTheWholeRuleTurnsWithIt)
+{
+    const Quatf tipped = Quatf::FromAxisAngle(Vec3d(1.0f, 2.0f, -0.5f).Normalized(), ToRadians(110.0f));
+    const Vec3d up = tipped.RotateVector(Vec3d::Up());
+    for (const float in : { 0.0f, 35.0f })
+        for (const Facing& out : { Facing{ 0.0f, 37.0f, 0.0f }, Facing{ 90.0f, 37.0f, 0.0f }, Facing{ 45.0f, 37.0f, 150.0f },
+                                   Facing{ -75.0f, 90.0f, 180.0f } })
+        {
+            const Passage passage({ .Elevation = in }, out);
+            const Quatf about = AimRotationThrough(tipped * passage.LinkRotation * tipped.Conjugate(),
+                                                   tipped.RotateVector(passage.Entry.Normal), up);
+            EXPECT_LT(AngleBetween(about, tipped * passage.AimRotation * tipped.Conjugate()), 1e-3f) << passage.Label;
         }
 }
