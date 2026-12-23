@@ -51,6 +51,7 @@ inline constexpr std::string_view kActOrIdleTable = R"({
         { "name": "act", "considerations": [ { "input": "eager", "require": { "min": 1 } } ] },
         { "name": "idle" } ] })";
 
+inline constexpr std::uint32_t kWhereItStandsWeighs = kCandidateRunStart + 1;
 inline constexpr std::string_view kWhereItStands = R"({
     "slots": [{ "name": "self" }],
     "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "self" } }],
@@ -76,14 +77,17 @@ struct DecisionAgentWorld
     World Entities;
     StoragePartitionSet Partitions;
     DecisionProfile Profile;
+    bool ProfileLoaded = true;
     WorldComponentSchema PlaceSchema = SealedEmptySchema();
     std::optional<RuntimeWorld> PlaceRuntime;
     std::optional<CandidateEvaluator> Places;
     std::optional<DecisionAgents> Agents;
     float Eager = 1.0f;
     std::uint64_t Tick = 0;
+    // How many runs of kWhereItStands a tick may start.
     std::uint32_t PlaceRuns = 4;
     std::vector<EntityId> LeftAlone;
+    bool HoldEveryone = false;
     std::vector<std::string> Ended;
     AbilityId Act;
     AbilityId Idle;
@@ -118,10 +122,11 @@ struct DecisionAgentWorld
             DecisionAgents::Services{ .Assets = &Assets,
                                       .Candidates = [this] { return Places ? &*Places : nullptr; },
                                       .Log = &Logging.GetLogger<DecisionAgents>() },
-            DecisionHooks{ .ProfileOf = [this](const World&, EntityId) { return &Profile; },
+            DecisionHooks{ .ProfileOf = [this](const World&, EntityId) { return ProfileLoaded ? &Profile : nullptr; },
                            .Turn = [this](World&, EntityId agent, float) {
-                               return std::ranges::find(LeftAlone, agent) != LeftAlone.end() ? DecisionTurn::Skip
-                                                                                             : DecisionTurn::Decide;
+                               if (std::ranges::find(LeftAlone, agent) != LeftAlone.end())
+                                   return DecisionTurn::Skip;
+                               return HoldEveryone ? DecisionTurn::Hold : DecisionTurn::Decide;
                            },
                            .OptionEnded = [this](World&, EntityId, std::string_view option) {
                                Ended.emplace_back(option);
@@ -217,6 +222,6 @@ private:
     {
         FixedLogicContext ctx{ .Config = Config, .Runtime = Loop, .Time = FixedSimTime{ .TickIndex = ++Tick },
                                .Entities = Entities, .Partitions = Partitions };
-        Agents->Run(ctx, DecisionRunSettings{ .PlaceRuns = PlaceRuns });
+        Agents->Run(ctx, DecisionRunSettings{ .PlaceWork = PlaceRuns * kWhereItStandsWeighs });
     }
 };

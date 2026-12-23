@@ -52,6 +52,27 @@ TEST(CandidateCompile, CriteriaRunCheapestFirstRequireBeforeScore)
     EXPECT_EQ(desc.Slots[0].Name, "querier");
 }
 
+TEST(CandidateCompile, AMeasureWaitsItsTurnByWhatItsArgumentsMakeItSpend)
+{
+    CandidateHarness harness;
+    const CandidateEvaluationDesc desc = harness.CompileDesc(R"({
+        "slots": [{ "name": "target" }],
+        "generators": [{ "generator": "candidates.generator.points", "arguments": { "slot": "target" } }],
+        "criteria": [
+            { "measure": "candidates.measure.crowding", "arguments": { "slot": "target", "bearing": "route" }, "require": { "max": 1 } },
+            { "measure": "candidates.measure.backstop", "arguments": { "slot": "target" }, "require": { "expect": true } },
+            { "measure": "candidates.measure.reachable", "require": { "expect": true } },
+            { "measure": "candidates.measure.crowding", "arguments": { "slot": "target", "mode": "distance", "bearing": "route" }, "require": { "max": 1 } },
+            { "measure": "candidates.measure.crowding", "arguments": { "slot": "target" }, "require": { "max": 1 } }
+        ]
+    })");
+
+    std::vector<std::uint32_t> order;
+    for (const CandidateCriterion& criterion : desc.Criteria)
+        order.push_back(criterion.AuthoredIndex);
+    EXPECT_EQ(order, (std::vector<std::uint32_t>{ 3, 4, 2, 1, 0 }));
+}
+
 TEST(CandidateCompile, ReportsEveryProblemWithoutAWorld)
 {
     CandidateHarness harness;
