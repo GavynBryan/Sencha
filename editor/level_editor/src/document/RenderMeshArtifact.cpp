@@ -17,10 +17,10 @@
 std::optional<RenderMeshArtifact> StageRenderMesh(const DocumentCookContext& ctx, std::span<const CookFace> faces,
                                                   std::string_view name)
 {
-    const std::vector<AssetRef> materials = CollectMaterialOrder(faces);
     RenderMeshArtifact mesh;
+    mesh.Materials = CollectMaterialOrder(faces);
     std::string bakeError;
-    if (!BakeBrushFacesToStaticMesh(faces, materials, mesh.Geometry, &bakeError))
+    if (!BakeBrushFacesToStaticMesh(faces, mesh.Materials, mesh.Geometry, &bakeError))
     {
         ctx.Result.Error = "CookDocument: " + bakeError;
         return std::nullopt;
@@ -37,8 +37,8 @@ std::optional<RenderMeshArtifact> StageRenderMesh(const DocumentCookContext& ctx
     ctx.Result.GeneratedMeshPaths.push_back(assetPath);
     // Bare asset:// paths; WriteCookedScene stamps the ones the id map knows.
     JsonValue::Array materialPaths;
-    materialPaths.reserve(materials.size());
-    for (const AssetRef& material : materials)
+    materialPaths.reserve(mesh.Materials.size());
+    for (const AssetRef& material : mesh.Materials)
     {
         ctx.Catalog.AddMaterial(material.Path);
         materialPaths.push_back(JsonValue(material.Path));

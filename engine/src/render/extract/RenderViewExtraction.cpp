@@ -30,7 +30,7 @@ void RenderViewExtraction::ExtractQueue(const World& world, const StoragePartiti
 {
     Meshes.Extract(world, partitions, caches, view.Camera, view.Queue, interpolationAlpha, poses, outlines,
                    straddling);
-    view.Queue.SortOpaque();
+    view.Queue.Sort();
 }
 
 void RenderViewExtraction::ExtractLights(const World& world, const StoragePartitionSet& partitions,
@@ -95,7 +95,7 @@ std::uint32_t RenderViewExtraction::CutOpenings(RenderViewRecords& views, const 
     const std::uint32_t closed = CutFlatOpenings(views);
     for (std::size_t record = 0; record < views.Count(); ++record)
         if (!views[record].Queue.OpeningCuts().empty())
-            views[record].Queue.SortOpaque();
+            views[record].Queue.Sort();
     if (outlines != nullptr)
         CutOutlines(views.Main(), state, *outlines);
     return closed;

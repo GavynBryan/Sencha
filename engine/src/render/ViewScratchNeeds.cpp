@@ -1,0 +1,75 @@
+#include <render/ViewScratchNeeds.h>
+
+#include <graphics/GpuFrameScratch.h>
+#include <render/pass/MeshForwardPass.h>
+
+#include <algorithm>
+#include <ranges>
+
+namespace
+{
+constexpr std::uint64_t kStreamAlignment = GpuFrameScratch::kVertexAlignment;
+
+[[nodiscard]] std::size_t PoolIndex(ScratchTag tag)
+{
+    return static_cast<std::size_t>(PoolOf(tag));
+}
+
+// A block starts on its own alignment, after streams that end on theirs.
+[[nodiscard]] std::uint64_t ViewBlockBytes(std::uint64_t uniformAlignment)
+{
+    const std::uint64_t padding = uniformAlignment > kStreamAlignment ? uniformAlignment - kStreamAlignment : 0;
+    return AlignedScratchBytes(sizeof(MeshViewUniforms), uniformAlignment) + padding;
+}
+
+[[nodiscard]] std::uint64_t InstanceBytes(std::size_t items)
+{
+    return AlignedScratchBytes(items * sizeof(MeshInstanceData), kStreamAlignment);
+}
+
+[[nodiscard]] ScratchNeed DecalScratchNeed(std::size_t decals)
+{
+    ScratchNeed need{};
+    need[PoolIndex(ScratchTag::DecalInstanceData)] = InstanceBytes(decals);
+    return need;
+}
+} // namespace
+
+ScratchNeed BlendedScratchNeed(std::size_t items, std::uint64_t uniformAlignment)
+{
+    ScratchNeed need{};
+    if (items == 0)
+        return need;
+    need[PoolIndex(ScratchTag::ForwardViewUniforms)] = ViewBlockBytes(uniformAlignment);
+    need[PoolIndex(ScratchTag::ForwardInstanceData)] = InstanceBytes(items);
+    return need;
+}
+
+LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t surfaces, std::uint64_t uniformAlignment)
+{
+    LinkedViewScratchNeeds needs;
+    // The opaque items and the decals over them draw with one block.
+    needs.Essential[PoolIndex(ScratchTag::ForwardViewUniforms)] = ViewBlockBytes(uniformAlignment);
+    needs.Essential[PoolIndex(ScratchTag::ForwardInstanceData)] = InstanceBytes(view.Queue.Opaque().size());
+    needs.Essential[PoolIndex(ScratchTag::LinkedViewSurfaces)] +=
+        AlignedScratchBytes(surfaces * sizeof(LinkedViewSurfaceInstance), kStreamAlignment);
+    needs.Essential =
+        CombinedNeed(needs.Essential, BlendedScratchNeed(view.Queue.Transparent().size(), uniformAlignment));
+
+    needs.Optional = DecalScratchNeed(view.Queue.Decals().size());
+    const std::size_t particles = view.Particles.Instances.empty() ? 0 : view.Particles.Instances.size() + 1;
+    needs.Optional[PoolIndex(ScratchTag::ParticleInstances)] +=
+        (particles > 0 ? ViewBlockBytes(uniformAlignment) : 0)
+        + AlignedScratchBytes(particles * sizeof(ParticleRenderInstance), kStreamAlignment)
+        + AlignedScratchBytes(view.Particles.MeshInstances.size() * sizeof(ParticleMeshInstance), kStreamAlignment);
+    return needs;
+}
+
+std::uint32_t DecalsThatFit(const ScratchRoom& room, const ScratchNeed& keptFree, std::uint32_t decals)
+{
+    const auto counts = std::views::iota(std::uint32_t{ 1 }, decals + 1);
+    const auto firstPast = std::ranges::partition_point(counts, [&](std::uint32_t count) {
+        return FitsScratch(room, CombinedNeed(keptFree, DecalScratchNeed(count)));
+    });
+    return static_cast<std::uint32_t>(firstPast - counts.begin());
+}

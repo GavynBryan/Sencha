@@ -31,6 +31,8 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <ranges>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -142,16 +144,55 @@ std::vector<ProbeVolumeInput> CollectProbeVolumes(const World& world)
     return volumes;
 }
 
-// Gathers placed StaticMesh entities whose mesh asset carries lightmap sheet
-// UVs. Needs the asset system (handle -> path) and disk access (the cook
-// loads CPU geometry; the runtime caches hold none); a null assetSystem cooks
-// brush-only and bakes no placements. Deterministic: entity iteration order.
+// The materials a document names, each read from its .smat under the content root once.
+class SourceMaterials
+{
+public:
+    explicit SourceMaterials(std::filesystem::path assetsRoot) : AssetsRoot(std::move(assetsRoot)) {}
+
+    // Null for one that cannot be read.
+    [[nodiscard]] const MaterialDescription* Find(const AssetRef& material)
+    {
+        const auto [at, added] = ByPath.try_emplace(material.Path);
+        MaterialDescription description;
+        if (added && !material.Path.empty()
+            && LoadMaterialFromFile((AssetsRoot / ContentRelativePath(material.Path)).generic_string(), description))
+            at->second = std::move(description);
+        return at->second.has_value() ? &*at->second : nullptr;
+    }
+
+    [[nodiscard]] bool IsDecal(const AssetRef& material)
+    {
+        const MaterialDescription* description = Find(material);
+        return description != nullptr && description->AlphaMode == MaterialAlphaMode::Decal;
+    }
+
+private:
+    std::filesystem::path AssetsRoot;
+    std::unordered_map<std::string, std::optional<MaterialDescription>> ByPath;
+};
+
+std::uint32_t OccludingSectionsOf(const StaticMeshComponent& renderer, const MeshGeometry& geometry,
+                                  const RuntimeAssets& assets, SourceMaterials& materials)
+{
+    if (!renderer.AffectsBakedLighting)
+        return 0;
+    std::vector<AssetRef> slots;
+    if (const std::vector<MaterialHandle>* handles = assets.MaterialSets.Get(renderer.Materials))
+        for (const MaterialHandle handle : *handles)
+            slots.push_back(AssetRef{ AssetType::Material,
+                                      std::string(assets.Assets.GetPathForLease(AssetType::Material, handle.ToToken())) });
+    return SectionsThatOcclude(geometry, slots, [&](const AssetRef& material) { return materials.IsDecal(material); });
+}
+
+// The placed StaticMesh entities whose mesh carries lightmap UVs, in entity order. Reads the
+// geometry from disk, since the runtime caches hold none on the CPU. None when `assets` is null.
 std::vector<LightmapPlacement> CollectLightmapPlacements(
-    const World& world, AssetSystem* assetSystem,
+    const World& world, const RuntimeAssets* assets, SourceMaterials& materials,
     const std::filesystem::path& assetsRoot, LoggingProvider& logging)
 {
     std::vector<LightmapPlacement> placements;
-    if (assetSystem == nullptr || !world.IsRegistered<StaticMeshComponent>()
+    if (assets == nullptr || !world.IsRegistered<StaticMeshComponent>()
         || !world.IsRegistered<LocalTransform>())
         return placements;
 
@@ -162,7 +203,7 @@ std::vector<LightmapPlacement> CollectLightmapPlacements(
             const LocalTransform* transform = world.TryGet<LocalTransform>(entity);
             if (transform == nullptr)
                 return;
-            const std::string_view assetPath = assetSystem->GetPathForLease(
+            const std::string_view assetPath = assets->Assets.GetPathForLease(
                 AssetType::StaticMesh, renderer.Mesh.ToToken());
             if (assetPath.size() <= kAssetPathPrefix.size())
                 return;
@@ -188,7 +229,7 @@ std::vector<LightmapPlacement> CollectLightmapPlacements(
 
             placement.Entity = entity;
             placement.ToWorld = transform->Value.ToMat4();
-            placement.CastsIntoBake = renderer.AffectsBakedLighting;
+            placement.OccludingSections = OccludingSectionsOf(renderer, placement.Geometry, *assets, materials);
 
             // World density of the sheet: the steepest world-per-sheet-unit
             // ratio over the indexed edges, per axis, measured on the PLACED
@@ -434,46 +475,74 @@ const DocumentCookSnapshot& DocumentCookInput::Snapshot() const { return Input->
 
 namespace
 {
-    std::optional<MaterialDescription> ReadBrushMaterial(const std::filesystem::path& assetsRoot,
-                                                         const AssetRef& material)
-    {
-        MaterialDescription description;
-        if (material.Path.empty()
-            || !LoadMaterialFromFile((assetsRoot / ContentRelativePath(material.Path)).generic_string(), description))
-            return std::nullopt;
-        return description;
-    }
-
-    SurfaceByMaterialPath SurfacesOf(std::span<const CookBrushGeometry> brushes, const std::filesystem::path& assetsRoot)
+    SurfaceByMaterialPath SurfacesOf(std::span<const CookBrushGeometry> brushes, SourceMaterials& materials)
     {
         SurfaceByMaterialPath surfaces;
         for (const CookBrushGeometry& brush : brushes)
             for (const CookFace& face : brush.Faces)
                 if (const auto [at, added] = surfaces.try_emplace(face.Material.Path); added)
-                    if (const auto material = ReadBrushMaterial(assetsRoot, face.Material))
+                    if (const MaterialDescription* material = materials.Find(face.Material))
                         at->second = material->Surface;
         std::erase_if(surfaces, [](const auto& entry) { return entry.second.empty(); });
         return surfaces;
     }
 
-    // Whether a material is fully opaque, read from its .smat under the content
-    // root once per material. One that cannot be read is not opaque: it hides
-    // nothing, so the worst a missing material does is leave faces in.
-    std::function<FaceSight(const AssetRef&)> MaterialSight(const std::filesystem::path& assetsRoot)
+    std::set<std::string, std::less<>> BrushFaceDecalMaterialPathsOf(std::span<const CookBrushGeometry> brushes,
+                                                                     SourceMaterials& materials)
     {
-        return [assetsRoot](const AssetRef& material) {
-            const std::optional<MaterialDescription> description = ReadBrushMaterial(assetsRoot, material);
-            if (!description)
+        std::set<std::string, std::less<>> decals;
+        for (const CookBrushGeometry& brush : brushes)
+            for (const CookFace& face : brush.Faces)
+                if (materials.IsDecal(face.Material))
+                    decals.insert(face.Material.Path);
+        return decals;
+    }
+
+    // Whether a material is fully opaque. One that cannot be read is not: it hides
+    // nothing, so the worst a missing material does is leave faces in.
+    std::function<FaceSight(const AssetRef&)> MaterialSight(SourceMaterials& materials)
+    {
+        return [&materials](const AssetRef& material) {
+            const MaterialDescription* description = materials.Find(material);
+            if (description == nullptr)
                 return FaceSight{};
             return FaceSight{ description->AlphaMode == MaterialAlphaMode::Opaque, description->DoubleSided };
         };
     }
 
-    std::vector<Triangle3d> BrushTriangles(std::span<const CookBrushGeometry> brushes)
+    bool WearsDecal(const BrushEvaluated& brush, const AssetRef& levelDefault, SourceMaterials& materials)
+    {
+        return std::ranges::any_of(brush.Pieces, [&](const BrushPiece& piece) {
+            return std::ranges::any_of(piece.Mesh->Faces, [&](const BrushFace& face) {
+                return materials.IsDecal(EffectiveMaterial(face.Material, levelDefault));
+            });
+        });
+    }
+
+    void WarnOfBrushesWearingDecals(const EditorDocument& document, SourceMaterials& materials,
+                                    std::vector<CookDiagnostic>& diagnostics)
+    {
+        for (const EntityId entity : CookedTopEntities(document).Cells)
+        {
+            const BrushEvaluated* brush = document.GetScene().TryGetBrushPieces(entity, BrushEvaluationPolicy::Cook());
+            if (brush == nullptr || !WearsDecal(*brush, document.GetDefaultMaterial(), materials))
+                continue;
+            CookDiagnostic& diagnostic = diagnostics.emplace_back();
+            diagnostic.Severity = CookDiagnosticSeverity::Warning;
+            diagnostic.Source = CookDiagnosticSource::Document;
+            diagnostic.Rule = "brush.material.decal";
+            diagnostic.Message = EntityLabel(document, entity)
+                + " has a face painted with a decal material. A decal lies over a surface and this one has none"
+                  " behind it, so what is past the brush shows through";
+        }
+    }
+
+    template <typename IsWantedFn>
+    std::vector<Triangle3d> TrianglesOfFaces(std::span<const CookBrushGeometry> brushes, const IsWantedFn& isWanted)
     {
         std::vector<Triangle3d> triangles;
         for (const CookBrushGeometry& brush : brushes)
-            for (const CookFace& face : brush.Faces)
+            for (const CookFace& face : brush.Faces | std::views::filter(isWanted))
                 for (std::size_t i = 0; i + 2 < face.Triangles.size(); i += 3)
                     triangles.push_back(Triangle3d{ face.Triangles[i].Position, face.Triangles[i + 1].Position,
                                                     face.Triangles[i + 2].Position });
@@ -624,6 +693,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     snapshot.Halo = WithoutSolids(fromWorld.Zones);
     snapshot.LinkedHalos.assign(fromWorld.Links.begin(), fromWorld.Links.end());
 
+    SourceMaterials materials(assetsRoot);
     AssetSystem* assetSystem = assets != nullptr ? &assets->Assets : nullptr;
     std::unordered_map<EntityIndex, std::uint32_t> sceneIndices;
     std::vector<std::string> refused;
@@ -663,14 +733,16 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     std::erase_if(snapshot.LinkedHalos, [](const LinkedBakeHalo& linked)
                   { return linked.DirectLights.empty() && !linked.FeedsProbes; });
     std::vector<CookBrushFailure> brushFailures;
-    const CookBrushCleanupInput cleanup{ request.Profile.BrushCleanup, MaterialSight(assetsRoot) };
+    const CookBrushCleanupInput cleanup{ request.Profile.BrushCleanup, MaterialSight(materials) };
     std::vector<CookBrushNote> cleanupNotes;
     snapshot.Brushes = CollectCookBrushes(
         document,
         BakesLightmap(snapshot) ? &snapshot.Charts : nullptr,
         snapshot.Lighting.ConeDegrees, snapshot.Lighting.LuxelSize,
         BrushEvaluationPolicy::Cook(), &brushFailures, &cleanup, &cleanupNotes);
-    snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), assetsRoot);
+    snapshot.Surfaces = SurfacesOf(snapshot.Brushes.CollisionBrushes(), materials);
+    snapshot.BrushFaceDecalMaterialPaths = BrushFaceDecalMaterialPathsOf(snapshot.Brushes.Render, materials);
+    WarnOfBrushesWearingDecals(document, materials, snapshot.BrushDiagnostics);
     for (const CookBrushNote& note : cleanupNotes)
         snapshot.BrushDiagnostics.push_back(BrushNoteDiagnostic(document, note));
     if (!brushFailures.empty())
@@ -696,7 +768,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     }
     snapshot.Placements = (!BakesLightmap(snapshot) && snapshot.ProbeVolumes.empty())
         ? std::vector<LightmapPlacement>{}
-        : CollectLightmapPlacements(document.GetRegistry().Components, assetSystem,
+        : CollectLightmapPlacements(document.GetRegistry().Components, assets, materials,
                                     assetsRoot, logging);
     if (!snapshot.LinkedHalos.empty())
     {
@@ -752,16 +824,17 @@ ProbeHaloZone CollectBakeHalo(const EditorDocument& document,
     // renders. Uncleaned: the faces cleanup removes are buried in solids or
     // pressed between them, where no ray from outside reaches.
     const CookBrushStreams brushes = CollectCookBrushes(document);
+    SourceMaterials materials(assetsRoot);
     const std::vector<LightmapPlacement> placements = CollectLightmapPlacements(
-        document.GetRegistry().Components,
-        assets != nullptr ? &assets->Assets : nullptr, assetsRoot, logging);
+        document.GetRegistry().Components, assets, materials, assetsRoot, logging);
 
     ProbeHaloZone zone;
-    zone.Triangles = BrushTriangles(brushes.Render);
-    zone.Solids = BrushTriangles(brushes.CollisionBrushes());
+    const auto occludes = [&](const CookFace& face) { return !materials.IsDecal(face.Material); };
+    const auto isSolid = [](const CookFace&) { return true; };
+    zone.Triangles = TrianglesOfFaces(brushes.Render, occludes);
+    zone.Solids = TrianglesOfFaces(brushes.CollisionBrushes(), isSolid);
     for (const LightmapPlacement& placement : placements)
-        if (placement.CastsIntoBake)
-            GatherWorldTriangles(placement.Geometry, placement.ToWorld, zone.Triangles);
+        GatherWorldTriangles(placement.Geometry, placement.OccludingSections, placement.ToWorld, zone.Triangles);
 
     for (const Triangle3d& triangle : zone.Triangles)
     {

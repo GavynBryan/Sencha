@@ -120,8 +120,9 @@ namespace
         if (mode == "opaque") { out = MaterialAlphaMode::Opaque; return true; }
         if (mode == "mask")   { out = MaterialAlphaMode::Mask; return true; }
         if (mode == "blend")  { out = MaterialAlphaMode::Blend; return true; }
+        if (mode == "decal")  { out = MaterialAlphaMode::Decal; return true; }
         return Fail(error, std::format(
-            "unknown alpha_mode '{}' (expected opaque, mask, or blend)", mode));
+            "unknown alpha_mode '{}' (expected opaque, mask, blend, or decal)", mode));
     }
 } // namespace
 

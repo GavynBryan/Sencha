@@ -3,6 +3,7 @@
 #include "DocumentCook.h"
 
 #include <assets/cook/BrushClustering.h>
+#include <core/assets/AssetRef.h>
 #include <core/json/JsonValue.h>
 #include <math/Vec.h>
 #include <assets/static_mesh/MeshGeometry.h>
@@ -26,6 +27,7 @@ struct PendingCellMesh
 {
     std::filesystem::path Physical;
     MeshGeometry          Geometry;
+    std::vector<AssetRef> Materials; // by section slot
     Vec3d                 Origin;
 };
 

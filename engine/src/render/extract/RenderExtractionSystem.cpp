@@ -241,6 +241,7 @@ void RenderExtractionSystem::EmitStaticMesh(const MeshRow<StaticMeshComponent>& 
                  instance.LightmapTextureIndex = lightmap.Lightmap;
                  instance.AoTextureIndex = lightmap.Ao;
                  instance.LightmapScaleBias = row.Mesh.LightmapScaleBias;
+                 instance.DecalOrder = row.Mesh.DecalOrder;
              },
              DrawnAsPlaced{});
 }

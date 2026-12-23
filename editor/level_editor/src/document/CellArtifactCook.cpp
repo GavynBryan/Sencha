@@ -66,7 +66,8 @@ bool EmitCellArtifacts(const DocumentCookContext& ctx,
         std::optional<RenderMeshArtifact> mesh = StageRenderMesh(ctx, cell.Faces, CellName(cell.Coord));
         if (!mesh)
             return false;
-        meshes.push_back(PendingCellMesh{ std::move(mesh->Staged), std::move(mesh->Geometry), cell.Origin });
+        meshes.push_back(PendingCellMesh{ std::move(mesh->Staged), std::move(mesh->Geometry),
+                                          std::move(mesh->Materials), cell.Origin });
         entities.push_back(BuildCellEntity(cell.Origin, std::move(mesh->Component)));
     }
     progress.Complete();
