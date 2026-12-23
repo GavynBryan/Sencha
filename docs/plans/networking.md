@@ -646,7 +646,8 @@ no migration; this list is what each version changed.
 | 17 | `LinkCrossing` tells the owner whether it fell through (`FellThrough`). |
 | 18 | The sounds, shakes and effects the authority's content starts are relayed (`CosmeticVerb`). |
 | 19 | A relocation serial carries the turn its crossing leaned the body by (`RelocationSerial::LeanTurn`, section 7.5). |
-| 20 | Which way is down for an entity is sent (`GravityFrame`, section 7.5). |
+| 20 | An ability can end because something it invoked was refused (`AbilityEndReason::InvokeRefused`). |
+| 21 | Which way is down for an entity is sent (`GravityFrame`, section 7.5). |
 
 ---
 

@@ -15,8 +15,8 @@ const float PROBE_SH_C1 = 0.4886025 * (2.0 / 3.0);
 // fragment, falling back to the caller's hemispheric value when none does.
 // Overlap precedence: highest priority, then smallest world volume, then
 // lowest cook-order id, so the winner can never flicker between frames.
-// Coverage is bounded by texel centers (UvwMin/Max), so the outer half cell
-// of a lattice falls back rather than sampling a clamped edge.
+// A surface lying on a volume's edge is inside it: UvwMin/Max reach
+// kProbeVolumeEdgeMargin past the outermost texel centers.
 vec3 SampleProbeAmbient(vec3 worldPos, vec3 normal, vec3 hemiAmbient)
 {
     int best = -1;

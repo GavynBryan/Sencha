@@ -44,6 +44,9 @@ struct AbilityCondition
     AbilityConditionKind Kind = AbilityConditionKind::Tags;
     GameplayTagQuery Tags;
     bool HasTags = false;
+    // Tags: indices of tag parameters the actor must carry, and must not.
+    std::vector<std::uint8_t> ParameterAll{};
+    std::vector<std::uint8_t> ParameterNone{};
     AttributeId Attribute;
     AbilityCompare Compare = AbilityCompare::AtLeast;
     AbilityValue Value;
@@ -85,7 +88,8 @@ struct AbilityOp
     AbilityValue From;
     // Commit: a bit per cost group.
     std::uint8_t Groups = 0;
-    bool ContinueOnFail = false;
+    // Commit, Invoke: a refusal ends the activation.
+    bool EndsOnFail = false;
     GameplayTagId Cue;
     std::optional<AbilityValue> At;
     // A cue run by a phase's pulse, which the pulse count carries, rather than a

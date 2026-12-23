@@ -557,6 +557,18 @@ no owner to hold one. An `AuthorityOnly` verb is refused where this World is not
 the authority: a client connected to a server runs it at the server's console.
 Both commands are `Developer` commands.
 
+Two read-outs answer what the verb and query commands cannot, because the
+answer is a list (`app/ActorReadoutCommands.h`):
+
+```
+ability.list   [entity]   every grant -- ability, key, kind, source, parameters -- and what is running
+attribute.list [entity]   every attribute, with its base and current value
+```
+
+The entity is read as the verb command reads one and is `@me` when left out.
+There is no command to grant, revoke or change: `verb ability.grant`, `verb
+ability.revoke` and `verb effect.apply` already do that.
+
 `save.write [slot] [arrival]` and `save.restore [slot]` are aliases for `verb
 save.write slot=... arrival=...` and `verb save.restore slot=...`. A developer
 command that is not a verb or a query, such as `save.describe`, stays its own

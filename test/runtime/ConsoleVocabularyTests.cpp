@@ -1,4 +1,10 @@
+#include <abilities/AbilityGrants.h>
 #include <abilities/AbilityKit.h>
+#include <abilities/AbilityRegistry.h>
+#include <abilities/AbilityVerbs.h>
+#include <app/ActorReadoutCommands.h>
+#include <attributes/AttributeRegistry.h>
+#include <attributes/AttributeSet.h>
 #include <app/EngineVocabulary.h>
 #include <app/VocabularyCommands.h>
 #include <authored/AuthoredQueryDispatcher.h>
@@ -58,6 +64,7 @@ protected:
         Verbs = std::make_unique<VerbDispatcher>(*FindVerbRegistry(world));
         Queries = std::make_unique<AuthoredQueryDispatcher>(*FindAuthoredQueryRegistry(world));
         Bound = BindAuthoredApi(Verbs.get(), Queries.get(), Items);
+        BoundAbilities = BindAuthoredApi(Verbs.get(), Queries.get(), Abilities);
     }
 
     World& Entities() { return Runtime.Entities(); }
@@ -90,7 +97,9 @@ protected:
     InventoryOperations Items{ Entities(), Clock };
     std::unique_ptr<VerbDispatcher> Verbs;
     std::unique_ptr<AuthoredQueryDispatcher> Queries;
+    AbilityOperations Abilities{ Entities() };
     AuthoredApiBindings Bound;
+    AuthoredApiBindings BoundAbilities;
 };
 } // namespace
 
@@ -160,4 +169,49 @@ TEST_F(ConsoleVocabularyTest, AnAuthorityOnlyVerbIsRefusedOnAClient)
     EXPECT_EQ(refused.Status, ConsoleStatus::ValidationFailed);
     EXPECT_NE(Said(refused).find("runs only on the authority"), std::string::npos) << Said(refused);
     EXPECT_TRUE(ItemsIn(Entities(), Hero).empty());
+}
+
+TEST_F(ConsoleVocabularyTest, AbilityListShowsWhatTheVerbGranted)
+{
+    World& world = Entities();
+    (void)world.GetResource<AbilityRegistry>().Define("asset://abilities/dash.sdata", AbilityDefinition{});
+    world.AddComponent<AbilityGrants>(Hero, AbilityGrants{});
+
+    const ConsoleResult granted = Verb({ "ability.grant", "target=@me", "ability=abilities/dash.sdata", "key=debug" });
+    ASSERT_TRUE(granted.Succeeded()) << Said(granted);
+
+    const ConsoleResult listed = RunAbilityListCommand(world, {});
+    ASSERT_TRUE(listed.Succeeded()) << Said(listed);
+    EXPECT_NE(Said(listed).find("asset://abilities/dash.sdata key=debug kind=request source=none"), std::string::npos)
+        << Said(listed);
+
+    const ConsoleResult revoked = Verb({ "ability.revoke", "target=@me", "ability=abilities/dash.sdata", "key=debug" });
+    ASSERT_TRUE(revoked.Succeeded()) << Said(revoked);
+    EXPECT_EQ(Said(RunAbilityListCommand(world, {})).find("dash"), std::string::npos);
+}
+
+TEST_F(ConsoleVocabularyTest, AttributeListShowsBaseAndCurrent)
+{
+    World& world = Entities();
+    const AttributeId health = world.GetResource<AttributeRegistry>().RegisterAttribute("Health", 0.0f, 100.0f, 0.0f);
+    AttributeSet set;
+    (void)set.Add(health, 50.0f);
+    *set.CurrentPtr(health) = 40.0f;
+    world.AddComponent<AttributeSet>(Hero, set);
+
+    std::string hero;
+    AppendEntityText(hero, Hero);
+    const ConsoleResult listed = RunAttributeListCommand(world, std::vector<std::string>{ hero });
+    ASSERT_TRUE(listed.Succeeded()) << Said(listed);
+    EXPECT_NE(Said(listed).find("Health base=50 current=40"), std::string::npos) << Said(listed);
+}
+
+TEST_F(ConsoleVocabularyTest, AReadOutNamesOnlyALivingEntity)
+{
+    EXPECT_EQ(RunAttributeListCommand(Entities(), std::vector<std::string>{ "999:7" }).Status,
+              ConsoleStatus::InvalidArguments);
+    EXPECT_EQ(RunAbilityListCommand(Entities(), std::vector<std::string>{ "@me", "extra" }).Status,
+              ConsoleStatus::InvalidArguments);
+    EXPECT_EQ(RunAbilityListCommand(Entities(), {}).Status, ConsoleStatus::ExecutionFailed)
+        << "an actor with no grants answered as if it had some";
 }

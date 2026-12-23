@@ -40,6 +40,7 @@
 #include <net/ReplicationChangeStore.h>
 #include <net/ReplicationSchemas.h>
 #include <net/ReplicationSnapshot.h>
+#include <world/EntityDestruction.h>
 #include <world/held/HeldRecordIndex.h>
 #include <world/held/HeldRecords.h>
 #include <world/identity/PersistentEntityIndex.h>
@@ -1580,6 +1581,48 @@ TEST(ReplicationVisibility, DestroyingAPrefabRootTakesItsGroup)
     EXPECT_FALSE(pair.Client.IsAlive(mirror));
     EXPECT_FALSE(pair.Client.IsAlive(child))
         << "the root's group outlived the entity the wire named";
+}
+
+// entity.destroy on the authority ends the root and what hangs under it there;
+// the client, told only of the root and of the replicated entities under it,
+// still ends with nothing of the subtree left. Plain destruction is enough: the
+// applier despawns the prefab group the wire never named.
+TEST(ReplicationVisibility, EndingAPrefabRootThroughEntityDestroyTakesTheWholeSubtree)
+{
+    Pair pair;
+    constexpr AssetId kPrefab{ 0xA2u };
+    StubPrefabSpawner prefabs;
+    EntityId clientBodyPart;
+    prefabs.Register(kPrefab, [&clientBodyPart](World& world, StoragePartitionId partition) {
+        const EntityId root = world.CreateEntity(partition);
+        clientBodyPart = world.CreateEntity(partition);
+        world.AddComponent<Parent>(clientBodyPart, Parent{ .Entity = root });
+        return std::vector<EntityId>{ root, clientBodyPart };
+    });
+
+    const EntityId authority = pair.SpawnReplicated(PoseAt(0.0f, 0.0f, 0.0f));
+    pair.Authority.AddComponent<NetSpawnPrefab>(authority, NetSpawnPrefab{ .Scene = kPrefab });
+    const EntityId authorityBodyPart = pair.Authority.CreateEntity();
+    pair.Authority.AddComponent<Parent>(authorityBodyPart, Parent{ .Entity = authority });
+    const EntityId carried = pair.SpawnReplicated(PoseAt(0.5f, 0.0f, 0.0f));
+    pair.Authority.AddComponent<Parent>(carried, Parent{ .Entity = authority });
+    pair.Replicate(0, &prefabs);
+
+    const EntityId mirror = pair.Mirror(authority);
+    const EntityId carriedMirror = pair.Mirror(carried);
+    ASSERT_TRUE(mirror.IsValid());
+    ASSERT_TRUE(carriedMirror.IsValid());
+    ASSERT_TRUE(pair.Client.IsAlive(clientBodyPart));
+
+    ASSERT_TRUE(RequestEntityDestroy(pair.Authority, authority));
+    DestroyRequestedEntities(pair.Authority);
+    EXPECT_FALSE(pair.Authority.IsAlive(authorityBodyPart));
+    EXPECT_FALSE(pair.Authority.IsAlive(carried));
+
+    pair.Replicate(0, &prefabs);
+    EXPECT_FALSE(pair.Client.IsAlive(mirror));
+    EXPECT_FALSE(pair.Client.IsAlive(clientBodyPart)) << "the prefab's own body outlived its root";
+    EXPECT_FALSE(pair.Client.IsAlive(carriedMirror)) << "a replicated entity under the root outlived it";
 }
 
 namespace

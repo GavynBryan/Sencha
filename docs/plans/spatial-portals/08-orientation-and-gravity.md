@@ -147,7 +147,8 @@ Preserved, when `R` tilts the traveller. Built first as: the world aim direction
 that was wrong through a wall: someone walking level into a wall came up out of a floor looking at
 the ceiling, and backing in looking a little down spun the view half round. The owner chose "looking
 level" (2026-12-19). So the opening entered decides. With `n` its front and `t = 1 - (n . up)^2`,
-the aim is turned by `R` followed by `t` of the shortest turn from `R up` back to up. Through a wall
+the aim is turned by `R` followed by `t` of the turn that takes its tilt out, any roll of the exit about
+its own front first. Through a wall
 the pitch is kept and the heading turns alike for every aim; into a floor or a ceiling the aim goes
 through `R` whole, as first built; a slope is between. The rule is in `docs/gameplay/relocation.md`,
 "Aim". Pitch is clamped within 10 degrees of the pole, and yaw comes from the carried up vector
