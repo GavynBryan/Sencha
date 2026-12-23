@@ -996,6 +996,7 @@ namespace
         SupportState& support = *pair.Authority.TryGet<SupportState>(pawn);
         support.Kind = SupportKind::Stable;
         support.SurfaceVelocity = Vec3d{ 0.25f, 0.0f, 0.0f };
+        support.SurfaceFriction = 0.02f;
         pair.Authority.TryGet<JumpState>(pawn)->CooldownRemaining = 0.12f;
         return pawn;
     }
@@ -1060,6 +1061,7 @@ TEST(ReplicationPawnState, TheOwnerGetsWhatItNeedsToResumeSimulating)
     ASSERT_NE(support, nullptr);
     EXPECT_EQ(support->Kind, SupportKind::Stable);
     EXPECT_FLOAT_EQ(support->SurfaceVelocity.X, 0.25f);
+    EXPECT_FLOAT_EQ(support->SurfaceFriction, 0.02f);
 
     EXPECT_EQ(pair.Client.TryGet<CharacterMovement>(mirror)->Mode.Value, 2u);
     EXPECT_FLOAT_EQ(pair.Client.TryGet<JumpState>(mirror)->CooldownRemaining,
@@ -1088,6 +1090,7 @@ TEST(ReplicationPawnState, EveryoneElseGetsThePoseAndNoneOfTheRest)
         << "another player's machine was handed simulation state it has no "
            "business holding";
     EXPECT_EQ(pair.Client.TryGet<SupportState>(mirror)->Kind, SupportKind::None);
+    EXPECT_FLOAT_EQ(pair.Client.TryGet<SupportState>(mirror)->SurfaceFriction, kDefaultBodyFriction);
     EXPECT_EQ(pair.Client.TryGet<CharacterMovement>(mirror)->Mode.Value, 0u)
         << "a spectator's mirror claims a locomotion mode, so movement systems "
            "on that machine would start driving a puppet";

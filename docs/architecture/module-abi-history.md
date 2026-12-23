@@ -3796,3 +3796,11 @@ without it reads as the world's gravity.
 `EffectRestoreSystem` (`effects/EffectRestoreSystem.h`) now puts a loaded entity's kept effects back, before the
 resolve, in place of `EffectLifetimeSystem`. No save, wire, scene or cooked format changes; the net protocol is
 unchanged.
+
+## v197
+
+**A character knows the friction of what it stands on.** `SupportState` and `CharacterSupportResult` gain
+`SurfaceFriction`, `MovementLayerCondition` and `BoundMovementLayerCondition` gain `SurfaceFrictionAtMost`, and
+`MovementResolveContext` gains `SurfaceFriction`. It is replicated to the character's owner, so `kNetProtocolVersion` is
+22 and the replication table hash moves. A `movement.profile` layer may say `surface_friction_at_most`, which an older
+engine refuses to load. No save, scene or cooked format changes.

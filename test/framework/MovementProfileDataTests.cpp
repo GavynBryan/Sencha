@@ -432,6 +432,42 @@ TEST(MovementProfileData, ALayerCanRequireThatNoJumpWasAskedFor)
         ResolvedMovementTuning{}.Friction);
 }
 
+TEST(MovementProfileData, ALayerCanAskForSlipperyGround)
+{
+    DataAssetTypeRegistry types;
+    DataSchemaRegistry schemas;
+    const auto profile = CompileProfile(types, schemas, R"({
+        "name": "slips",
+        "layers": [
+            { "set": { "friction": 8.0 } },
+            { "when": { "surface_friction_at_most": 0.03 }, "scale": { "friction": 0.5 } }
+        ],
+        "modes": []
+    })");
+    ASSERT_NE(profile, nullptr);
+    GameplayTagRegistry tags;
+    const MovementProfileBindResult bound = BindMovementProfile(
+        *profile, tags, [](std::string_view) { return LocomotionModeId{1}; });
+    ASSERT_TRUE(bound.IsValid()) << bound.Error;
+
+    struct Case
+    {
+        SupportKind Support;
+        float SurfaceFriction;
+        float Resolved;
+    };
+    for (const Case& at : { Case{ SupportKind::Stable, 0.02f, 4.0f }, Case{ SupportKind::Stable, 0.03f, 4.0f },
+                            Case{ SupportKind::Steep, 0.02f, 4.0f }, Case{ SupportKind::Stable, 0.2f, 8.0f },
+                            Case{ SupportKind::None, 0.02f, 8.0f } })
+    {
+        MovementResolveContext context;
+        context.Support = at.Support;
+        context.SurfaceFriction = at.SurfaceFriction;
+        EXPECT_FLOAT_EQ(ResolveMovementTuning(*bound.Profile, context, 7.0f, false).Tuning.Friction, at.Resolved)
+            << "support " << static_cast<int>(at.Support) << ", surface friction " << at.SurfaceFriction;
+    }
+}
+
 TEST(MovementProfileData, ModeSustainUsesBoundTagIds)
 {
     DataAssetTypeRegistry types;
