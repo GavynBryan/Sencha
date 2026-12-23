@@ -3886,6 +3886,14 @@ format changes.
 
 ## v205
 
+**A placed door parts the air where it stands.** `AcousticBakeInput` and `ProbeHaloZone` gain `Partings`, and
+`AcousticBakeResult` gains `PartingsLeftOut`. `BlockedRectangle` gains `From`, `To` and `Along`, how far past its
+`Frame` the blocker stands, and `AcousticZones::Block` takes that. `StandingBlocker` gains `Strongest`, `AlongSum` and
+`Along()`, and its `Covered` counts all it covers. No save, wire, scene or cooked format changes; a level with a
+`SoundBlocker` in it bakes its acoustics again.
+
+## v206
+
 **Decals keep their order across the queues of a view.** `MeshForwardPass::DrawOpaqueThenDecals` draws the decals of all
 its queues by `DecalOrder`, where it drew each queue's in turn; a view of one queue, as the game's is, draws as before.
 New: `OrderDecalsOfQueues`, `PartOfRunWithin` and `DecalStretch` in `render/RenderQueue.h`, `render/TakesDecals.h`, and

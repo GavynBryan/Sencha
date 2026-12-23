@@ -10,6 +10,7 @@
 #include <iterator>
 #include <numeric>
 #include <optional>
+#include <span>
 #include <tuple>
 
 namespace
@@ -35,6 +36,8 @@ namespace
     constexpr float kOneFace = 0.05f;
     // How far past a wall's faces a line must be clear to be through it, in smallest cells.
     constexpr float kPastWall = 0.25f;
+    // Metres outside a wall's faces where what shuts the opening in it can still stand: less than kBlockerReach.
+    constexpr float kPartingBesideWall = 0.3f;
 
     // The part of a cell face across which node A's air meets node B's.
     struct MeetingFace
@@ -46,6 +49,7 @@ namespace
         Vec3d AirB;
         Vec3d AreaNormal; // from A into B
         std::uint32_t Direction = 0;  // 0 to 5, for the axis and which way along it
+        std::uint32_t Parting = kNoParting;
 
         [[nodiscard]] bool Joins(std::uint32_t node) const { return node == NodeA || node == NodeB; }
     };
@@ -66,6 +70,7 @@ namespace
         MeetingFace face;
         face.NodeA = grouping.NodeOfPoint[from];
         face.NodeB = grouping.NodeOfPoint[to];
+        face.Parting = join.Parting;
         face.AirA = graph.Points[from].Position;
         face.AirB = graph.Points[to].Position;
         for (int axis = 0; axis < 3; ++axis)
@@ -447,8 +452,28 @@ namespace
         return plane.InWall ? MeasureInPlane(meeting, plane, zone) : std::nullopt;
     }
 
-    MeasuredOpenings MeasureMeeting(const Meeting& meeting, const AcousticZone& zone)
+    // In the wall around the parting or, where the wall goes on past it as in a long passage, where the parting stands.
+    OpeningPlane FindPlaneAt(const ApertureFrame& parting, const Meeting& meeting, const AcousticZone& zone)
     {
+        const OpeningPlane inWall = FindPlaneOf(meeting, zone);
+        const float beside = std::abs((parting.Origin - inWall.On).Dot(inWall.Normal)) - inWall.Depth * 0.5f;
+        if (inWall.InWall && beside <= kPartingBesideWall)
+            return inWall;
+        const bool leadsBack = parting.Normal.Dot(SummedNormalOf(meeting)) < 0.0f;
+        return { .On = parting.Origin,
+                 .Normal = leadsBack ? -parting.Normal : parting.Normal,
+                 .Past = zone.Cells.Lattice.Step };
+    }
+
+    MeasuredOpenings MeasureMeeting(const Meeting& meeting, const AcousticZone& zone,
+                                    std::span<const ApertureFrame> partings)
+    {
+        const auto parted = std::ranges::find_if(meeting, [](const MeetingFace& face) { return face.Parting != kNoParting; });
+        if (parted != meeting.end())
+            if (const std::optional<AcousticOpening> opening =
+                    MeasureInPlane(meeting, FindPlaneAt(partings[parted->Parting], meeting, zone), zone))
+                return { .Openings = { *opening } };
+
         std::vector<Meeting> parts{ meeting };
         if (AgreementOf(meeting) < kFacesAgree)
         {
@@ -467,12 +492,12 @@ namespace
 }
 
 MeasuredOpenings MeasureOpenings(const AirGraph& graph, const DividedCells& cells, const AirGrouping& grouping,
-                                 const AcousticZone& zone, JobSystem* jobs)
+                                 const AcousticZone& zone, std::span<const ApertureFrame> partings, JobSystem* jobs)
 {
     const std::vector<Meeting> meetings = FindMeetings(graph, cells, grouping);
     std::vector<MeasuredOpenings> ofMeeting(meetings.size());
     ForEachIndex(jobs, static_cast<std::uint32_t>(meetings.size()), 1,
-                 [&](std::uint32_t i) { ofMeeting[i] = MeasureMeeting(meetings[i], zone); });
+                 [&](std::uint32_t i) { ofMeeting[i] = MeasureMeeting(meetings[i], zone, partings); });
 
     MeasuredOpenings all;
     for (const MeasuredOpenings& measured : ofMeeting)
