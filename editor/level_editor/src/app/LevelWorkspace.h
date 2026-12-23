@@ -4,6 +4,7 @@
 
 #include "actions/ContextMenuModel.h"
 
+#include <spatial/acoustic/AcousticQuery.h>
 #include <app/GameContexts.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <ecs/ComponentTypeId.h>
@@ -147,6 +148,8 @@ private:
     void BuildPlayLoop();
     // Draws the open level's cooked acoustics while they are switched on, and says when they are not to be trusted.
     void ShowAcoustics();
+    // Marks how each selected object is heard from where the views listen.
+    void ShowHearing();
     void BuildFileActions();
     void OfferDocumentActions();
     // The selection's verbs and properties, its handles, and the explorers.
@@ -256,6 +259,7 @@ private:
     std::unique_ptr<EditorCookRuntime>  CookRuntime;
     std::unique_ptr<PublishedAcoustics> Acoustics;
     std::string                         AcousticsNote; // the last one said
+    AcousticQuery                       Hearing;
     SpawnedPrefabChecks SpawnChecks;
     std::unique_ptr<CookProfilesModal>  ProfilesModal;
     std::unique_ptr<CookTransport> CookControls;

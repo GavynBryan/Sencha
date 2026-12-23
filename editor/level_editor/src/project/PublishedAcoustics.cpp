@@ -33,26 +33,50 @@ void PublishedAcoustics::Hide()
     Loaded = std::make_shared<Content>();
 }
 
+namespace
+{
+// What the open level is called among the zones that are asked.
+constexpr ZoneId kOpenLevel{ 1 };
+
+std::shared_ptr<const ReadAcoustics> ToAsk(ZoneId zone, AcousticZoneFile file)
+{
+    auto read = std::make_shared<ReadAcoustics>();
+    for (const std::string& surface : file.SurfaceNames)
+        if (!surface.empty())
+            (void)read->Surfaces.RegisterTag(surface);
+    read->Zones.Put(zone,
+                    { .Zone = std::move(file.Zone),
+                      .SurfaceTags = FindTags(&read->Surfaces, file.SurfaceNames),
+                      .Ways = {},
+                      .Joins = {} },
+                    {});
+    return read;
+}
+} // namespace
+
 PublishedAcoustics::Content PublishedAcoustics::Read(const CookSession::Publication& published)
 {
     std::vector<std::byte> bytes;
     SmapContents scene;
     if (!ReadFileBytes(published.Scene, bytes) || !ReadSmapMetadata(bytes, scene))
-        return { .State = PublishedAcousticsState::Unreadable, .Drawn = nullptr, .Top = {} };
+        return { .State = PublishedAcousticsState::Unreadable };
     if (!scene.Sidecars.Acoustics)
-        return { .State = PublishedAcousticsState::NotCooked, .Drawn = nullptr, .Top = {} };
+        return { .State = PublishedAcousticsState::NotCooked };
     AcousticZoneFile file;
     if (!ReadFileBytes(CookAssetFilePath(published.ContentRoot, scene.Sidecars.Acoustics->Path), bytes)
         || !DecodeAcousticZoneFile(bytes, file))
-        return { .State = PublishedAcousticsState::Unreadable, .Drawn = nullptr, .Top = {} };
+        return { .State = PublishedAcousticsState::Unreadable };
 
     Aabb3d around = Aabb3d::Empty();
     for (const AcousticNode& node : file.Zone.Nodes)
         around.ExpandToInclude(node.Centre);
     const Vec3d middle = file.Zone.Nodes.empty() ? Vec3d::Zero() : around.Center();
+    const Vec3d top(middle.X, file.Zone.Nodes.empty() ? 0.0f : around.Max.Y + 1.0f, middle.Z);
+    auto lines = std::make_shared<const std::vector<EditorLineSegment>>(AcousticLines(file.Zone));
     return { .State = published.AcousticsRevision ? PublishedAcousticsState::Current : PublishedAcousticsState::Unverified,
-             .Drawn = std::make_shared<const std::vector<EditorLineSegment>>(AcousticLines(file.Zone)),
-             .Top = Vec3d(middle.X, file.Zone.Nodes.empty() ? 0.0f : around.Max.Y + 1.0f, middle.Z) };
+             .Drawn = std::move(lines),
+             .Asked = ToAsk(kOpenLevel, std::move(file)),
+             .Top = top };
 }
 
 void PublishedAcoustics::Show(const std::optional<CookSession::Publication>& published, std::uint64_t serial,

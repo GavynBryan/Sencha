@@ -1,0 +1,148 @@
+#include "HearingMarks.h"
+
+#include "EditorTheme.h"
+
+#include <gameplay_tags/GameplayTagRegistry.h>
+#include <spatial/acoustic/AcousticQuery.h>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <span>
+#include <string>
+#include <string_view>
+
+namespace
+{
+// Decibels from which a turn is worth a label.
+constexpr float kWorthSaying = 0.5f;
+// Metres at which every sound is taken to be whole, and half as loud at each doubling from there.
+constexpr float kWholeWithin = 1.0f;
+
+float FallingOff(float metres)
+{
+    return kWholeWithin / std::max(metres, kWholeWithin);
+}
+
+float InDecibels(float gain)
+{
+    return 20.0f * std::log10(gain);
+}
+
+class HearingWriter
+{
+public:
+    HearingWriter(const AcousticQuery& query, const Vec3d& sound, const GameplayTagRegistry& surfaces)
+        : Query(query)
+        , Here(query.Walked().Position())
+        , Sound(sound)
+        , Surfaces(surfaces)
+    {
+    }
+
+    void Write(std::span<const AcousticArrival> arrivals)
+    {
+        for (const AcousticArrival& arrival : arrivals)
+            if (arrival.Kind == AcousticArrivalKind::Around)
+                WriteWayRound(arrival.Route);
+            else
+                WriteStraightLine();
+        Label(Sound, EditorTheme::DimensionLabel, Summary(arrivals));
+    }
+
+    HearingMarks Marks;
+
+private:
+    void WriteStraightLine()
+    {
+        const Vec3d along = (Sound - Here).Normalized();
+        float clearFrom = 0.0f;
+        for (const SolidSpan& solid : Query.Solids())
+        {
+            const Vec3d enters = Here + along * solid.Enter;
+            const Vec3d leaves = Here + along * solid.Leave;
+            Line(Here + along * clearFrom, enters, EditorTheme::AcousticNode);
+            Line(enters, leaves, EditorTheme::AcousticNearlyShut);
+            clearFrom = solid.Leave;
+            const std::string_view surface = Surfaces.GetName(solid.Surface);
+            Label((enters + leaves) * 0.5f, EditorTheme::AcousticNearlyShut,
+                  std::format("{:.2f} m of {}: \xE2\x88\x92{:.0f} dB", solid.Leave - solid.Enter,
+                              surface.empty() ? "solid" : surface, SolidLossDecibels({ &solid, 1 }, {})));
+        }
+        Line(Here + along * clearFrom, Sound, EditorTheme::AcousticNode);
+    }
+
+    void WriteWayRound(const AcousticRoute& route)
+    {
+        Vec3d from = Here;
+        for (const AcousticTurn& turn : Query.Walked().TurnsOf(route))
+        {
+            Line(from, turn.Position, EditorTheme::AcousticOpen);
+            from = turn.Position;
+            if (turn.Loss.Decibels >= kWorthSaying)
+                Label(turn.Position, EditorTheme::AcousticOpen,
+                      std::format("turns in {:.1f} m\xC2\xB2: \xE2\x88\x92{:.0f} dB", turn.Area, turn.Loss.Decibels));
+        }
+        if (route.TurnCount > 0)
+            Line(from, Sound, EditorTheme::AcousticOpen);
+    }
+
+    [[nodiscard]] std::string Summary(std::span<const AcousticArrival> arrivals) const
+    {
+        const float metres = arrivals.front().Route.Metres;
+        if (arrivals.front().Kind == AcousticArrivalKind::Direct)
+            return std::format("Heard clearly, {:.1f} m", metres);
+        const AcousticMix mix = MixArrivals(arrivals, Here, FallingOff);
+        std::string text = std::format("{:.0f} dB quieter than in the clear, highs {:.0f} dB",
+                                       InDecibels(FallingOff(metres) / mix.Gain),
+                                       InDecibels(FallingOff(metres) / mix.HighGain));
+        if (arrivals.size() == 1)
+            text += ". " + WhyNoWayRound();
+        return text;
+    }
+
+    [[nodiscard]] std::string WhyNoWayRound() const
+    {
+        const AcousticWalk& walk = Query.Walked();
+        if (walk.Places().empty())
+            return "The listener is inside something solid";
+        std::vector<AcousticPlace> places;
+        walk.FindPlaces(Sound, places);
+        if (places.empty())
+            return "The sound is inside something solid";
+        switch (walk.Reached())
+        {
+        case AcousticWalk::Reach::MostMetres:
+            return std::format("No way round within {:.0f} m", AcousticWalk::kMostMetres);
+        case AcousticWalk::Reach::MostNodes:
+            return std::format("No way round within {} rooms", AcousticWalk::kMostNodes);
+        case AcousticWalk::Reach::Everywhere:
+            break;
+        }
+        return "No way round";
+    }
+
+    void Line(const Vec3d& from, const Vec3d& to, const Vec4& color)
+    {
+        Marks.Lines.push_back({ .From = from, .To = to, .Color = color, .Thickness = EditorTheme::OverlayLinePixels * 2.0f });
+    }
+
+    void Label(const Vec3d& at, const Vec4& color, std::string text)
+    {
+        Marks.Labels.push_back({ .World = at, .Color = color, .Text = std::move(text) });
+    }
+
+    const AcousticQuery& Query;
+    Vec3d Here;
+    Vec3d Sound;
+    const GameplayTagRegistry& Surfaces;
+};
+} // namespace
+
+HearingMarks MarkHearing(AcousticQuery& query, const Vec3d& sound, const GameplayTagRegistry& surfaces)
+{
+    const std::span<const AcousticArrival> arrivals = query.Ask(sound, {});
+    HearingWriter writer(query, sound, surfaces);
+    writer.Write(arrivals);
+    return std::move(writer.Marks);
+}

@@ -400,6 +400,14 @@ bool EditorWorkspace::FrameSelection()
     return true;
 }
 
+void EditorWorkspace::ToggleListening()
+{
+    if (WorldView.ListenFrom)
+        WorldView.ListenFrom.reset();
+    else if (const EditorViewport* view = Layout.Active())
+        WorldView.ListenFrom = view->Camera.Position;
+}
+
 void EditorWorkspace::AlignGridToSelectedFace()
 {
     GridEditing::AlignToSelectedFace(Grid, ActiveDocument().GetScene(), Selection.GetSelection(),
@@ -470,6 +478,7 @@ void EditorWorkspace::EscapeStep()
 void EditorWorkspace::UpdateOverlay()
 {
     Interaction.Overlay.Labels.clear();
+    Interaction.Overlay.HearingLines.clear();
 
     // Union the world bounds of every selected brush, so the dimension labels
     // describe the selection's extents as one box.

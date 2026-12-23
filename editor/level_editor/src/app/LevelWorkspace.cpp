@@ -1,4 +1,5 @@
 #include "LevelWorkspace.h"
+#include "overlay/HearingMarks.h"
 #include "workspace/ProposalTray.h"
 
 #include "operations/EditorOperations.h"
@@ -279,12 +280,13 @@ void LevelWorkspace::ShowAcoustics()
     if (Acoustics == nullptr)
         return;
     CookSession& cook = CookRuntime->GetSession();
-    if (Workspace->WorldView.ShowAcoustics)
+    const WorldViewSettings& view = Workspace->WorldView;
+    if (view.ShowAcoustics || view.ListenFrom)
         Acoustics->Show(cook.FocusPublication(), cook.PublicationSerial(), Workspace->World.FocusDocument());
     else
         Acoustics->Hide();
     if (RenderFeature != nullptr)
-        RenderFeature->SetAcousticLines(Acoustics->Shown());
+        RenderFeature->SetAcousticLines(view.ShowAcoustics ? Acoustics->Shown() : nullptr);
 
     std::string note = PublishedAcousticsNote(Acoustics->State());
     if (note != AcousticsNote && !note.empty())
@@ -293,6 +295,28 @@ void LevelWorkspace::ShowAcoustics()
         Workspace->Interaction.Overlay.Labels.push_back(
             { .World = Acoustics->Top(), .Color = EditorTheme::ProblemWarning, .Text = note });
     AcousticsNote = std::move(note);
+    ShowHearing();
+}
+
+void LevelWorkspace::ShowHearing()
+{
+    const std::optional<Vec3d>& ear = Workspace->WorldView.ListenFrom;
+    const ReadAcoustics* read = Acoustics->Asked();
+    if (!ear || read == nullptr)
+        return;
+    EditorOverlayState& overlay = Workspace->Interaction.Overlay;
+    overlay.Labels.push_back({ .World = *ear, .Color = EditorTheme::DimensionLabel, .Text = "Listening from here" });
+    Hearing.StandAt(read->Zones, *ear);
+    const EditorScene& scene = Workspace->World.FocusDocument().GetScene();
+    for (const SelectableRef& ref : Workspace->Selection.GetSelection())
+    {
+        const Transform3f* sound = ref.IsEntity() ? scene.TryGetWorldTransform(ref.Entity) : nullptr;
+        if (sound == nullptr)
+            continue;
+        const HearingMarks marks = MarkHearing(Hearing, sound->Position, read->Surfaces);
+        overlay.HearingLines.insert(overlay.HearingLines.end(), marks.Lines.begin(), marks.Lines.end());
+        overlay.Labels.insert(overlay.Labels.end(), marks.Labels.begin(), marks.Labels.end());
+    }
 }
 
 void LevelWorkspace::BuildFileActions()

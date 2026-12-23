@@ -122,6 +122,8 @@ public:
     bool FrameSelection();
     // Aligns the frame to the primary selected face: origin at its centroid, U
     // along its longest edge, V completing the basis in the face plane.
+    // Listens from the active view's camera, or stops.
+    void ToggleListening();
     void AlignGridToSelectedFace();
     void RotateGridInPlane(float degrees);
     void ResetGrid();
