@@ -3,6 +3,7 @@
 #include <math/Vec.h>
 #include <spatial/acoustic/AcousticWalk.h>
 #include <spatial/acoustic/SolidSpans.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
 
 #include <algorithm>
 #include <cmath>
@@ -10,12 +11,10 @@
 #include <span>
 #include <vector>
 
-class AcousticZones;
-
 enum class AcousticArrivalKind : std::uint8_t
 {
     Direct,   // nothing in the way
-    Through,  // the straight line, through what is solid
+    Through,  // the straight line, through what is solid or stands in an opening
     Around,   // round what is in the way
 };
 
@@ -88,10 +87,15 @@ public:
 
 private:
     void FindSolids(const Vec3d& other);
+    void FindCrossedRectangles(const Vec3d& other);
+    [[nodiscard]] AcousticLoss LossOfCrossed() const;
     void AskAround(const Vec3d& other);
+    [[nodiscard]] bool GoesPastWhereCrossed(const AcousticRoute& route, EntityId blocker) const;
+    [[nodiscard]] bool IsAlongLine(const AcousticRoute& route) const;
 
     AcousticWalk Walk;
     SolidLine Line;
+    std::vector<BlockedRectangle> CrossedRectangles;  // by the last Ask's straight line, those of one blocker together
     std::vector<AcousticPlace> Places;
     std::vector<AcousticArrival> Arrivals;
 };

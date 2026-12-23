@@ -3562,9 +3562,11 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a test's script runs at the end of a frame, and on a busy machine the
   frame that spawns a body has ticked it once by then. Two tests that expect one
   that has not moved then fail: `AnUntouchedBodySavesAnEmptyPatch` and
-  `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`.
+  `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`. So does
+  `AQuicksaveMidJumpContinuesTheArcInAFreshRunWhoseTickDiffers`, which reads the
+  restored speed after the ticks of that frame.
 - **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.
-- **Impact:** one run in a loaded suite failed; 24 runs by themselves passed.
+- **Impact:** a run in a loaded suite fails now and then; runs by themselves pass.
 - **Fix:** let a script hold the simulation from the moment a body appears, so
   what it reads and saves is from before the first tick.
 - **Trigger:** the next change to these tests or to how `RunFps` drives a game.
@@ -3582,6 +3584,43 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level whose zone attach is measured to take more than 2 ms for
   its docks.
 - **Consumer:** zone streaming in worlds with wide open borders.
+
+## A door part way along a passage
+
+- **What:** the bake parts air where rooms meet, so a doorway through more than about
+  a metre of wall, or a corridor, has openings only at its ends. A `SoundBlocker` that
+  shuts it anywhere else stands in no opening and muffles nothing.
+- **Where:** the nodes and openings of `engine/src/assets/cook/AcousticBake.cpp`, which
+  is given the level's geometry and no entities.
+- **Fix:** have the cook part the air at each authored `SoundBlocker` that shuts a
+  passage where it is placed, and make its cooked result part of the cook's key.
+- **Trigger:** the first change after stage 15 of `docs/plans/audio.md` merges, before
+  stage 16, which measures rooms by the same nodes.
+- **Consumer:** bunkers and corridors with doors.
+
+## Walking again for a door far away
+
+- **What:** `AcousticZones::BlockingVersion` is one number for the whole world, so a door
+  that opens where a listener cannot hear it still has that listener's walk made again.
+- **Where:** `AcousticWalk::KnowsEveryOpening` (`engine/src/spatial/acoustic/AcousticWalk.cpp`).
+- **Fix:** walk again only for a rectangle within reach of the walk. There is one listener
+  today, whose walk takes about 0.02 ms in nine furnished rooms and 3 ms at the most.
+- **Trigger:** stage 19 of `docs/plans/audio.md`, where many characters keep walks and it
+  is decided how they share them.
+- **Consumer:** hearing.
+
+## Doors in Kyusu's Listen From Here
+
+- **What:** Listen From Here takes every doorway to be clear, also one with a shut
+  door that has a `SoundBlocker`.
+- **Where:** `PublishedAcoustics` (`editor/level_editor/src/project/PublishedAcoustics.h`)
+  holds the `AcousticZones` it asks. The editor has no physics bodies for what is placed,
+  and `MeasureBlockers` finds blockers through `PhysicsQueries`.
+- **Fix:** give the placed blockers bodies in a `PhysicsWorld` of the view's own, and run
+  `SoundBlockerSystem::Update` over them when one is edited.
+- **Trigger:** stage 17 of `docs/plans/audio.md`, which has this view answer for authored
+  materials and volumes too, and decides how it follows edits.
+- **Consumer:** designers who place doors.
 
 ## Listening across a world's zones in Kyusu
 

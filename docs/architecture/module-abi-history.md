@@ -3857,6 +3857,14 @@ takes the verb dispatcher. `DebugLineDrawing` (`debug/DebugLineDrawing.h`) is ne
 
 ## v202
 
+**What stands in a doorway muffles it.** New: the `SoundBlocker` component (`spatial/acoustic/SoundBlocker.h`, scene
+chunk `SBLK`), `SoundBlockerSystem`, `MeasureBlockers` and `ecs/EntityOrderedMerge.h`. `AcousticLoss` moves to a header of
+its own. `AcousticWay` gains `Rectangle` and `BlockedLoss`, `WaysWithin` numbers rectangles from what it is given,
+`AcousticZones` gains `Block`, `BlockedRectangles` and `BlockingVersion`, and `AcousticTurn` gains `Rectangle`. `PhysicsQueries`
+gains `RaycastBody`. No save, wire or cooked format changes, and a scene without a `SoundBlocker` is written as before.
+
+## v203
+
 **Moving bodies touch through a link.** `KeyedAperture` gains `Exit`, an `ApertureExit`, which `LinkTraversalSystem`
 fills in. `BodyInOpening` (`physics/BodyInOpening.h`) is new, and `PhysicsWorld` gains `SetBodiesInOpenings`, which
 `BodiesAtApertures::BeforeStep` calls, and `LinkContactCount`. `ContactEvent::EstimatedImpulse` of a contact through a
