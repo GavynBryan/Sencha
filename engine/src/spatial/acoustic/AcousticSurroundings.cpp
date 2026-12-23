@@ -5,6 +5,7 @@
 #include <spatial/acoustic/ZoneAcoustics.h>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <numbers>
@@ -101,7 +102,7 @@ void AcousticSurvey::LookForEcho(const AcousticZones& zones, const Vec3d& toward
     const Look farthest = LookFarther(zones, *start);
     if (farthest.Met.Metres < kLeastEchoMetres || farthest.Met.Normal.Dot(-farthest.Direction) < kFacesBack)
         return;
-    const float squareMetres = WidestOnTheWay(zones, farthest);
+    const float squareMetres = AcrossTheWay(zones, farthest);
     // Of two, the one whose sound spreads less for how far it goes.
     if (farthest.Met.Metres * EchoSquareMetres > EchoMetres * squareMetres || EchoMetres == 0.0f)
     {
@@ -130,11 +131,11 @@ AcousticSurvey::Look AcousticSurvey::LookFarther(const AcousticZones& zones, Loo
     return longest;
 }
 
-float AcousticSurvey::WidestOnTheWay(const AcousticZones& zones, const Look& look) const
+// The middle one of three places, so that a side door at one of them does not make a corridor a hall.
+float AcousticSurvey::AcrossTheWay(const AcousticZones& zones, const Look& look) const
 {
     const auto [across, up] = OrthonormalBasisOf(look.Direction);
-    float widest = 0.0f;
-    for (const float share : { 0.25f, 0.5f, 0.75f })
+    const auto squareMetresAt = [&](float share)
     {
         const Vec3d place = Position + look.Direction * (look.Met.Metres * share);
         const auto metresBothWays = [&](const Vec3d& side)
@@ -148,9 +149,11 @@ float AcousticSurvey::WidestOnTheWay(const AcousticZones& zones, const Look& loo
             }
             return metres;
         };
-        widest = std::max(widest, metresBothWays(across) * metresBothWays(up));
-    }
-    return widest;
+        return metresBothWays(across) * metresBothWays(up);
+    };
+    std::array<float, 3> found{ squareMetresAt(0.25f), squareMetresAt(0.5f), squareMetresAt(0.75f) };
+    std::ranges::nth_element(found, found.begin() + 1);
+    return found[1];
 }
 
 const AcousticSurvey::Look* AcousticSurvey::LongestToward(const Vec3d& toward) const

@@ -10,10 +10,10 @@ class AcousticZones;
 // How the surfaces around one position hand sound back and forth. Docs: docs/audio/ringing.md
 struct AcousticSurroundings
 {
-    float MetresBetween = 0.0f; // on average from one surface to the next; 0 where there are none
-    float OpenShare = 1.0f;     // of the sound that leaves a surface, what meets no other
-    float EchoMetres = 0.0f;    // to the farthest wall, where that is far off and faces back; 0 without one
-    float EchoSquareMetres = 0.0f; // across the widest place on the way there
+    float MetresBetween = 0.0f;    // on average from one surface to the next; 0 where there are none
+    float OpenShare = 1.0f;        // of the sound that leaves a surface, what meets no other
+    float EchoMetres = 0.0f;       // to a wall that is far off and faces back; 0 without one
+    float EchoSquareMetres = 0.0f; // across the way there
 };
 
 // Measures the surroundings of one position in steps, so that no frame has to do all of it. It takes no account of
@@ -57,7 +57,7 @@ private:
     void FollowFlights(const AcousticZones& zones, Surface surface, std::uint32_t direction);
     void LookForEcho(const AcousticZones& zones, const Vec3d& toward);
     [[nodiscard]] Look LookFarther(const AcousticZones& zones, Look longest) const;
-    [[nodiscard]] float WidestOnTheWay(const AcousticZones& zones, const Look& look) const;
+    [[nodiscard]] float AcrossTheWay(const AcousticZones& zones, const Look& look) const;
     // Of those within a right angle of `toward`; of all when that is zero.
     [[nodiscard]] const Look* LongestToward(const Vec3d& toward) const;
 

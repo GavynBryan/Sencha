@@ -169,6 +169,23 @@ TEST(AcousticSurroundings, AnEchoSaysHowWideItsWayIs)
     EXPECT_GT(byTheDoor.EchoSquareMetres, 200.0f);
 }
 
+TEST(AcousticSurroundings, ASideDoorLeavesACorridorsEchoAsItWas)
+{
+    WalledRooms::Level level;
+    WalledRooms::AddShell(level, { 14.6f, 3.0f, 40.0f });
+    level.AddSolid({ 2.4f, 0.0f, 0.0f }, { 2.6f, 3.0f, 19.4f });
+    level.AddSolid({ 2.4f, 0.0f, 20.6f }, { 2.6f, 3.0f, 40.0f });
+    level.AddSolid({ 2.4f, 2.2f, 19.4f }, { 2.6f, 3.0f, 20.6f });
+    for (float along = 1.0f; along < 39.0f; along += 0.6f)
+    {
+        if (std::abs(along - 20.0f) < 3.0f)
+            continue; // the longest look goes through the door
+        const AcousticSurroundings walked = MeasureIn(level.Triangles, { 1.2f, kEars, along });
+        EXPECT_NEAR(walked.EchoMetres, std::max(along, 40.0f - along), 0.7f) << along;
+        EXPECT_NEAR(walked.EchoSquareMetres, 7.2f, 0.7f) << along;
+    }
+}
+
 TEST(AcousticSurroundings, ACorridorsOwnEndEchoesBeforeAHallFartherOff)
 {
     WalledRooms::Level level;

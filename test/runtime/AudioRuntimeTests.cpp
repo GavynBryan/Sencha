@@ -410,12 +410,28 @@ TEST(AudioServiceVoices, AFullBusKeepsASoundHeardRingingOverASilentOne)
     const auto play = [&](float roomShare) {
         return audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Gain = 0.0f, .RoomShare = roomShare, .Looping = true });
     };
+    audio.SetRoom({ .RingSeconds = 1.0f, .RingLevel = 0.5f });
     const VoiceId ringing = play(1.0f);
     const VoiceId silent = play(0.0f);
     EXPECT_TRUE(play(1.0f).IsValid());
     EXPECT_TRUE(audio.IsPlaying(ringing)) << "older, and heard";
     EXPECT_FALSE(audio.IsPlaying(silent));
     EXPECT_FALSE(play(0.0f).IsValid());
+}
+
+TEST(AudioServiceVoices, ASoundThatWouldOnlyRingTakesNoHeardOnesPlaceWhereNothingRings)
+{
+    EngineAudioConfig config = SoundTestContent::Bus("Sfx", 1);
+    config.Buses.front().StealPolicy = VoiceStealPolicy::StealOldest;
+    config.Buses.front().Rings = true;
+    SoundTestContent content(config);
+    AudioService& audio = content.Audio;
+    if (!audio.IsValid())
+        GTEST_SKIP() << "no audio backend";
+    const auto clip = std::make_shared<const AudioClip>(MakeClip());
+    const VoiceId heard = audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Gain = 1.0f, .Looping = true });
+    EXPECT_FALSE(audio.Play(AudioClipKey{ 1 }, clip, { .Bus = "Sfx", .Gain = 0.0f, .RoomShare = 0.5f }).IsValid());
+    EXPECT_TRUE(audio.IsPlaying(heard));
 }
 
 TEST(AudioServiceVoices, OnlyTheFirstOfTwoBusesRings)

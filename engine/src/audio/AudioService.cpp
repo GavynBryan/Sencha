@@ -115,6 +115,7 @@ struct AudioService::State
         , Sliders(SlidersFor(Buses, log))
         , Mixer(MixerVoicesFor(Buses))
     {
+        UpdateMix(); // so there is a level for every bus from the start
         if (enablePlayback)
             Device.emplace(log, Mixer);
     }
@@ -220,9 +221,10 @@ struct AudioService::State
     // be heard by one that cannot.
     [[nodiscard]] std::optional<VoiceId> SoundToReplaceOn(std::uint32_t bus, const PlayParams& starting)
     {
-        const auto asksToBeHeard = [&](float gain, float roomShare)
-        { return gain > 0.0f || (roomShare > 0.0f && Levels[bus].RoomShare > 0.0f); };
-        const auto worth = [&](const PlayingSound& sound) {
+        const float ringsAt = Levels[bus].RoomShare * RoomLoudness();
+        const auto asksToBeHeard = [ringsAt](float gain, float roomShare)
+        { return gain > 0.0f || roomShare * ringsAt >= kQuietestHeard; };
+        const auto worth = [asksToBeHeard](const PlayingSound& sound) {
             return std::tuple(sound.Priority, asksToBeHeard(sound.Asked.Gain, sound.Asked.RoomShare), sound.StartOrder);
         };
         std::uint32_t playing = 0;

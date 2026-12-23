@@ -17,7 +17,7 @@ starts from are ones nobody has listened to yet.
 - Doors count as open. A doorway is so little of a room's walls that this is hard to hear.
 - Only the listener's own room is heard. A shot in a hangar, heard from outside it, does not ring
   (`docs/deferred.md`, "Ringing of a room the listener is not in").
-- There is one echo, from one far wall. A canyon with several has the one that comes back strongest.
+- There is one echo, from one far wall. A canyon with several has the one whose way there is longest for how wide it is.
 - A cave more than 150 m across counts as partly open, and sounds almost dry.
 
 ## How it works
@@ -43,8 +43,10 @@ A corridor with an open end has none from there.
 
 An echo is as loud as its way is narrow. A corridor keeps the sound together. Where the way comes out into a hall, sound
 spreads, and little comes back. So each look also measures how wide and high the space is a quarter, half and three
-quarters of the way there, and the widest counts (`EchoSquareMetres`). Through the door of a small room the far wall of
-a hall gives a quarter of the echo a corridor does.
+quarters of the way there, and the middle one of the three counts (`EchoSquareMetres`), so a side door the sound passes
+changes nothing. Within 3 m of such a door the longest look can go through it, and the corridor's echo is missed there
+for a step or two. Through the door of a small room the far wall of a hall gives a quarter of the echo a corridor does.
+An alley without a roof gives a sixth, because its sound goes up and away.
 
 `RoomSoundOf` turns that into what the mixer takes ([mixer.md](mixer.md), "Ringing and echo"). Each time sound meets a
 surface a tenth of it is lost, and what is open is lost altogether. How long it then takes to fall by 60 dB is Eyring's

@@ -206,6 +206,7 @@ TEST(EchoTap, TakingItAwayPlaysNothingEarly)
     echo.Set(0.2f, 0.3f, 0);
     for (std::size_t i = 0; i < FramesIn(0.1f); ++i)
         ASSERT_EQ(echo.Process(0.5f), 0.0f);
+    echo.Set(0.0f, 0.3f, 4800); // the device can come between the two being told
     echo.Set(0.0f, 0.0f, 4800);
     for (std::size_t i = 0; i < FramesIn(0.3f); ++i)
         ASSERT_EQ(echo.Process(0.5f), 0.0f) << "it was gone before the first of it was due, " << i;

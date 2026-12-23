@@ -18,13 +18,12 @@ EchoTap::EchoTap(float sampleRate, float longestSeconds)
 
 void EchoTap::Set(float delaySeconds, float level, std::uint32_t glideFrames)
 {
-    const float wantedLevel = std::clamp(FiniteOr(level, 0.0f), 0.0f, 1.0f);
     const float frames = std::round(FiniteOr(delaySeconds, 0.0f) * SampleRate);
-    if (wantedLevel > 0.0f)
-        Wanted = static_cast<std::size_t>(std::clamp(frames, 1.0f, static_cast<float>(Heard.Frames())));
+    if (frames >= 1.0f)
+        Wanted = static_cast<std::size_t>(std::min(frames, static_cast<float>(Heard.Frames())));
     if (Level.IsSettledAtZero())
         From = To = Wanted;
-    Level.SetTarget(wantedLevel, glideFrames);
+    Level.SetTarget(std::clamp(FiniteOr(level, 0.0f), 0.0f, 1.0f), glideFrames);
 }
 
 float EchoTap::Process(float sample)
