@@ -231,6 +231,17 @@ namespace
 
     bool HasBody(const World& world) { return LocalControlSubjectOf(world).IsValid(); }
 
+    bool BodyRestsOnTheFloor(const World& world)
+    {
+        if (!HasBody(world))
+            return false;
+        const EntityId body = LocalControlSubjectOf(world);
+        const SupportState* support = world.TryGet<SupportState>(body);
+        const KinematicState* motion = world.TryGet<KinematicState>(body);
+        return support != nullptr && support->Kind == SupportKind::Stable && motion != nullptr
+            && motion->Velocity == Vec3d::Zero();
+    }
+
     bool Resolves(const World& world, PersistentEntityId id)
     {
         const PersistentEntityIndex* index = world.TryGetResource<PersistentEntityIndex>();
@@ -899,8 +910,8 @@ TEST(SavedGames, AnUntouchedBodySavesAnEmptyPatch)
 {
     const std::filesystem::path root = RootFor("untouched_body");
     int stage = 0;
-    RunFps("levels/room_2", 300, root, [&](Engine& engine, World& world, int) {
-        if (stage == 0 && HasBody(world))
+    RunFps("levels/nav_corner", 600, root, [&](Engine& engine, World& world, int) {
+        if (stage == 0 && BodyRestsOnTheFloor(world))
         {
             EXPECT_EQ(engine.Saves().RequestWrite(), SaveAdmission::Accepted);
             stage = 1;

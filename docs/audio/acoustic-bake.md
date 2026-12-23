@@ -91,8 +91,8 @@ this step existed keeps what was there too, until the step is added to it.
 - **It fails** past the node limit, and names the zone, the nodes it needs and the limit. It warns when
   the smallest cell had to double and when gaps or doors were left out, also when the file was kept.
 
-A world's own scene is baked like a zone, but nothing loads it, and the zones around it do not take its
-walls into account.
+A world's own scene is in no zone, so it is cooked without acoustics, and the zones around it do not take
+its walls into account.
 
 ## At run time
 

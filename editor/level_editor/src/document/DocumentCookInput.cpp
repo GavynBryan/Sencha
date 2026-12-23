@@ -546,6 +546,11 @@ namespace
     }
 }
 
+const CookProfile& SelectedCookProfile(const DocumentCookOptions& options)
+{
+    return options.Profile != nullptr ? *options.Profile : BuiltInCookProfiles().front();
+}
+
 namespace
 {
 AssetId IdStatedByFileOf(const EditorDocument& document)
@@ -604,9 +609,7 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     DocumentCookRequest& request = data->Request;
     DocumentCookSnapshot& snapshot = data->Snapshot;
 
-    request.Profile = options.Profile != nullptr
-        ? *options.Profile
-        : BuiltInCookProfiles().front();
+    request.Profile = SelectedCookProfile(options);
     request.Graph = ResolveDocumentCookGraph(request.Profile);
     if (!request.Graph.Valid)
         return fail("invalid cook profile: " + request.Graph.Error);

@@ -3469,6 +3469,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a designer picks one, or the next change to how a content root is mounted.
 - **Consumer:** every asset field in Kyusu.
 
+## Two worlds of one name in different folders
+
+- **What:** a world is cooked to `asset://worlds/<name>.swmap`, by its file's name alone, so `north/hall.sworld` and
+  `south/hall.sworld` in one project are cooked to the same file and the later cook replaces the earlier.
+- **Where:** `CookWorld` (`editor/level_editor/src/document/WorldCook.cpp`), which takes the stem of the world's file.
+- **Impact:** the game loads whichever was cooked last. A mod's world of a name the game also uses replaces the
+  game's, which may be meant.
+- **Fix:** name a cooked world by its path in the project, as a scene is. `CookedAssetOf` already takes a name with
+  folders in it. The world a game asks for by name then changes, so P14 decides it with the mount rules.
+- **Trigger:** P14 of `docs/plans/deployment-packaging.md`, or a project with two worlds of one name.
+- **Consumer:** mods that add a world.
+
 ## Placed meshes as walls to sound
 
 - **What:** the acoustic bake reads the brushes a level collides with. A placed
@@ -3480,10 +3492,10 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Acoustics of a world's own scene
 
-- **What:** what a world places outside every zone is baked and never loaded,
-  and is no wall to the zones around it.
-- **Where:** `DocumentAcousticCook.cpp` and `AcousticZones`, which is keyed by
-  zone.
+- **What:** what a world places outside every zone has no acoustics, and is no
+  wall to the zones around it.
+- **Where:** `CollectWorldCookInput` (`WorldCook.cpp`), which leaves the step out
+  of a world scene's cook, and `AcousticZones`, which is keyed by zone.
 - **Trigger:** a world that puts walls in its own scene. Either its solids join
   each zone's halo, or `AcousticZones` holds one more.
 
@@ -3552,9 +3564,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Saved-game tests that a busy machine can fail
 
 - **What:** a test's script runs at the end of a frame, and on a busy machine the
-  frame that spawns a body has ticked it once by then. Two tests that expect one
-  that has not moved then fail: `AnUntouchedBodySavesAnEmptyPatch` and
-  `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`. So does
+  frame that spawns a body has ticked it once by then. `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`,
+  which expects one that has not moved, then fails. So does
   `AQuicksaveMidJumpContinuesTheArcInAFreshRunWhoseTickDiffers`, which reads the
   restored speed after the ticks of that frame.
 - **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.

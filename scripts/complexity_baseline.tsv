@@ -159,7 +159,7 @@
 19	editor/level_editor/src/document/CookReceipt.cpp	ReadDocumentCookReceipt
 28	editor/level_editor/src/document/DocumentCook.cpp	ExecuteDocumentCook
 23	editor/level_editor/src/document/DocumentCookInput.cpp	BuildPassthroughScene
-38	editor/level_editor/src/document/DocumentCookInput.cpp	CollectDocumentCookInput
+37	editor/level_editor/src/document/DocumentCookInput.cpp	CollectDocumentCookInput
 20	editor/level_editor/src/document/DocumentFileActions.cpp	DocumentFileActions::RegisterCommands
 24	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::BuildSceneSource
 26	editor/level_editor/src/document/EditorDocument.cpp	EditorDocument::LoadFromSceneText
@@ -167,7 +167,7 @@
 17	editor/level_editor/src/document/LinkCook.cpp	CookAuthoredLinks
 42	editor/level_editor/src/document/SceneInstanceProjection.cpp	SceneInstanceProjection::Expand
 21	editor/level_editor/src/document/SceneInstanceProjection.cpp	SceneInstanceProjection::FoldHarvestsIntoRecords
-32	editor/level_editor/src/document/WorldCook.cpp	CollectWorldCookInput
+31	editor/level_editor/src/document/WorldCook.cpp	CollectWorldCookInput
 29	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::ApplyUserSidecar
 19	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::MigrateLegacyTransitions
 27	editor/level_editor/src/document/WorldDocument.cpp	WorldDocument::SaveWorld
@@ -338,7 +338,7 @@
 23	engine/src/app/EngineFramePhases.cpp	Engine::RegisterSimulationFramePhases
 21	engine/src/app/LinkTraversalSystem.cpp	LinkTraversalSystem::Drain
 20	engine/src/app/LinkTraversalSystem.cpp	LinkTraversalSystem::FollowFocusAfterReplay
-21	engine/src/app/LoadedLevel.cpp	LoadedLevel::LoadWorld
+16	engine/src/app/LoadedLevel.cpp	LoadedLevel::LoadWorld
 18	engine/src/app/VocabularyCommands.cpp	RunQueryCommand
 18	engine/src/app/VocabularyCommands.cpp	RunVerbCommand
 61	engine/src/assets/animation/AnimationClipSerializer.cpp	LoadSanimFromBytes
@@ -505,7 +505,6 @@
 18	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Resolve
 27	engine/src/render/FrameComposition.cpp	FrameComposition::Resolve
 22	engine/src/render/MeshOverrides.cpp	ComposeMeshOverrides
-18	engine/src/render/ProbeVolumeSet.cpp	ProbeVolumeSet::AddVolumes
 22	engine/src/render/ShadowSlotPool.cpp	ScheduleShadowSubViews
 19	engine/src/render/extract/RenderViewExtraction.cpp	RenderViewExtraction::ExtractLinkedViews
 26	engine/src/render/extract/ShadowCasterExtractionSystem.cpp	ShadowCasterExtractionSystem::Extract
