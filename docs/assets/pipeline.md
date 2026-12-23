@@ -387,6 +387,26 @@ source recooks.
 | 8 | Entries record the additional sources a cook read, so a multi-file source recooks when one of its inputs changes. |
 | 9 | Entries record the importer's cook identity, so an importer change recooks what it produced. |
 | 10 | Entries record their source's id and every artifact's (Decision A), so a cooked-only registry goes by the ids the sources state. |
+| 11 | A source has an entry for each target it is cooked for, and a document's entry lists its `.smap`. |
+
+#### Cook targets
+
+A target is where a cook of a source publishes, without the generation hash:
+`levels/room_2` for a level cooked by itself, `levels/_world-generations/<world>/<zone>`
+for the same level as a world's zone. The index and the document receipt go by
+source and target, so a cook finds, keeps and withdraws only what it published
+itself. An importer publishes in one place and leaves the target empty. A source
+moved or trashed in Kyusu takes every target's entry with it
+(`ForgetImportedSource`). One moved outside Kyusu keeps its id, so its next cook
+drops the entries of where it was; the files they named stay.
+
+What a bake made is kept apart from that, in
+`.cooked/.cook-state/<source hash>/<step>/<fingerprint>/` with a `step.json` that
+describes it. The fingerprint covers all the step read, so any target that needs
+the same bake copies it instead of baking again.
+
+A saved prefab recooks the scenes composed from it that are cooked by themselves.
+A scene cooked only as a world's zone waits for the world's next cook.
 
 #### The cooked scene
 
@@ -408,8 +428,8 @@ caller that asks what a scene uses without loading it. Both take bytes: where th
 came from is the caller's business. Both check the hash first, which covers the
 whole file, so neither can work from only the front of it.
 
-**Sidecars.** A zone's collision (`.scol`), light probes (`.sprobe`) and navigation
-(`.snav`) are assets of their own, registered by the content scan like any other. The
+**Sidecars.** A zone's collision (`.scol`), light probes (`.sprobe`), navigation
+(`.snav`) and acoustics (`.sacoustic`) are assets of their own, registered by the content scan like any other. The
 scene names the ones it was cooked with, by id and path. Nothing looks for a file by
 where the scene lies, so:
 
@@ -419,7 +439,7 @@ where the scene lies, so:
 - a later mount replaces one by registering an asset at the same path or id, without
   replacing the scene.
 
-All three are hashed chunk files (`core/serialization/HashedChunkFile.h`): a magic, a
+All four are hashed chunk files (`core/serialization/HashedChunkFile.h`): a magic, a
 format version, chunks, and a hash checked before any chunk is read. A `.scol` also
 states the version of Jolt that wrote it, because its shape is in Jolt's own binary form,
 which another version may read as nonsense. Any difference is refused with "recook the
@@ -432,7 +452,7 @@ and reads no file.
 
 A cook that leaves a step out keeps the file that step made before. A step that runs and
 makes nothing, and one the profile withdraws, removes the file and the scene stops naming
-it. Kept probes or navigation that cannot be read are dropped with a warning, and kept
+it. Kept probes, navigation or acoustics that cannot be read are dropped with a warning, and kept
 collision that cannot be read is baked again. A kept lightmap that is missing fails the
 cook, because the scene would render wrong without it.
 
@@ -937,6 +957,8 @@ is bounded:
 - **Navmesh.** Baked per zone by the document cook's `navigation` step as
   `<scene stem>/navigation.snav`, named by the cooked scene like its probe
   volumes, and streamed with the zone (`docs/navigation/runtime.md`).
+- **Acoustics.** Baked per zone by the `acoustics` step as `<scene stem>/acoustics.sacoustic`,
+  and streamed the same way (`docs/audio/acoustic-bake.md`).
 - **String tables (localization).** Wanted before any game UI ships,
   because retrofitting localization is the canonical expensive mistake.
 - **VFX emitter descriptors.** Data-authored particle definitions.

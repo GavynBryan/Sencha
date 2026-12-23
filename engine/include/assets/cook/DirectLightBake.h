@@ -7,7 +7,7 @@
 #include <math/Vec.h>
 
 struct MeshGeometry;
-class BakeBvh;
+class TriangleBvh;
 
 // Radiance ceiling for baked-direct lightmap texels, the RGB9E5 shared
 // exponent format's representable maximum: (511/512) * 2^17.
@@ -63,7 +63,7 @@ Vec3d EvaluateUnoccludedDirect(const Vec3d& worldPosition,
 Vec3d EvaluateBakedDirectRadiance(const Vec3d& worldPosition,
                                   const Vec3d& worldNormal,
                                   std::span<const BakeDirectLight> lights,
-                                  const BakeBvh& occluders,
+                                  const TriangleBvh& occluders,
                                   const DirectLightBakeParams& params);
 
 // Pack a linear RGB radiance into the RGB9E5 shared-exponent texel a lightmap

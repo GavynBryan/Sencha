@@ -138,7 +138,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALinkCompilesAsAOneZoneWorld)
     std::size_t occluderReads = 0;
     const LinkCookZone zone{ .Document = &Level, .Occluders = [&] {
                                 ++occluderReads;
-                                return std::span<const BakeTriangle>{};
+                                return std::span<const Triangle3d>{};
                             } };
     std::string error;
     const std::optional<CookedLinks> cooked =

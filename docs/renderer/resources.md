@@ -277,8 +277,8 @@ a handful of commands. A screen whose content is still costs nothing on the GPU.
 the surface's size (256 by 128 is about 0.3 MB together), one pass on the frames its
 content changes, and nothing on the frames it does not. A texture nothing shows is
 withdrawn at once and its images are freed after `QuietInterval`. Many distinct
-screens changing every frame would be many small passes; an atlas of tiles
-(`TextureProjectionPolicy`'s tile helpers) is the remedy if that is ever measured.
+screens changing every frame would be many small passes; an atlas of tiles is the
+remedy if that is ever measured.
 
 **Not implemented**, recorded in `docs/deferred.md`: a target per viewer (two local
 players' screens showing different pictures), and mips for a target seen from far

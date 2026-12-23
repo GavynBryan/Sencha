@@ -22,7 +22,7 @@ struct CookStepReceipt
 
 struct DocumentCookReceipt
 {
-    std::string Target;
+    std::string Target; // DocumentCookPaths::Target
     std::string PublishedProfileId;
     std::uint64_t PublishedFingerprint = 0;
     std::vector<std::string> PublishedOutputFamilies;
@@ -33,6 +33,9 @@ struct DocumentCookReceipt
     const DocumentCookReceipt& receipt, std::string_view stepId);
 void PutCookStepReceipt(DocumentCookReceipt& receipt, CookStepReceipt step);
 
+[[nodiscard]] JsonValue WriteCookStepReceipt(const CookStepReceipt& step);
+[[nodiscard]] bool ReadCookStepReceipt(const JsonValue& value, CookStepReceipt& out,
+                                       std::string* error = nullptr);
 [[nodiscard]] JsonValue WriteDocumentCookReceipt(const DocumentCookReceipt& receipt);
 [[nodiscard]] bool ReadDocumentCookReceipt(const JsonValue& value,
                                            DocumentCookReceipt& out,

@@ -741,12 +741,13 @@ bool ForgetImportedSource(std::string_view rootDirectory, std::string_view sourc
     std::error_code ec;
     if (!std::filesystem::exists(indexPath, ec) || !CookedCacheIndex::LoadFromFile(indexPath.generic_string(), index))
         return false;
-    const CookedSourceEntry* entry = index.Find(sourceRelPath);
-    if (entry == nullptr)
+    const std::vector<const CookedSourceEntry*> entries = index.OfSource(sourceRelPath);
+    if (entries.empty())
         return false;
     const ContentMountId mount = registry.MountHolding(rootDirectory);
-    for (const CookedArtifact& artifact : entry->Artifacts)
-        (void)registry.Unregister(artifact.Path, mount);
+    for (const CookedSourceEntry* entry : entries)
+        for (const CookedArtifact& artifact : entry->Artifacts)
+            (void)registry.Unregister(artifact.Path, mount);
     index.Erase(sourceRelPath);
     return index.SaveToFile(indexPath.generic_string());
 }

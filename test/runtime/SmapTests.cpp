@@ -161,6 +161,7 @@ SmapContents MakeContents()
                                     Vec3d(1.0f, 2.0f, 3.0f), { "", "surface.metal" } },
         .Probes = AssetRef{ AssetType::ProbeVolume, "asset://levels/zone/probes.sprobe", AssetId{ 82 } },
         .Navigation = AssetRef{ AssetType::Navigation, "asset://levels/zone/navigation.snav", AssetId{ 83 } },
+        .Acoustics = AssetRef{ AssetType::Acoustics, "asset://levels/zone/acoustics.sacoustic", AssetId{ 84 } },
     };
 
     SmapEntityRecord root;
@@ -248,6 +249,8 @@ TEST(SmapFormat, RoundTripPreservesEverySection)
     EXPECT_TRUE(SameReference(*read.Sidecars.Probes, *written.Sidecars.Probes));
     ASSERT_TRUE(read.Sidecars.Navigation.has_value());
     EXPECT_TRUE(SameReference(*read.Sidecars.Navigation, *written.Sidecars.Navigation));
+    ASSERT_TRUE(read.Sidecars.Acoustics.has_value());
+    EXPECT_TRUE(SameReference(*read.Sidecars.Acoustics, *written.Sidecars.Acoustics));
 
     // The cook asks what a scene names without knowing its components.
     SmapContents metadata;
@@ -359,6 +362,11 @@ TEST(SmapFormat, ASidecarReferenceOfAnotherKindIsNotWritten)
     SmapError error;
     EXPECT_FALSE(WriteSmap(contents, serializers, bytes, &error));
     EXPECT_NE(error.Message.find("navigation"), std::string::npos) << error.Message;
+
+    contents = MakeContents();
+    contents.Sidecars.Acoustics = contents.Sidecars.Navigation;
+    EXPECT_FALSE(WriteSmap(contents, serializers, bytes, &error));
+    EXPECT_NE(error.Message.find("acoustic"), std::string::npos) << error.Message;
 }
 
 TEST(SmapFormat, UnknownComponentRefusedAtWriteAndAtRead)

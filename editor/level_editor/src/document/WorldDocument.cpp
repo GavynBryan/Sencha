@@ -1510,6 +1510,7 @@ void WorldDocument::WriteUserSidecar() const
     {
         root.emplace_back("show_zone_bounds", JsonValue{ ViewSettings_->ShowZoneBounds });
         root.emplace_back("show_zone_graph", JsonValue{ ViewSettings_->ShowZoneGraph });
+        root.emplace_back("show_acoustics", JsonValue{ ViewSettings_->ShowAcoustics });
         root.emplace_back("show_cutters", JsonValue{ ViewSettings_->ShowCutters });
         root.emplace_back("streaming_preview", JsonValue{ ViewSettings_->StreamingPreview });
         // Preview overrides follow the absent-inherits model on disk too: no
@@ -1575,18 +1576,16 @@ WorldDocument::SidecarFocus WorldDocument::ApplyUserSidecar()
         }
     }
 
-    if (const JsonValue* show = root->Find("show_zone_bounds");
-        show != nullptr && show->IsBool() && ViewSettings_ != nullptr)
-        ViewSettings_->ShowZoneBounds = show->AsBool();
-    if (const JsonValue* graph = root->Find("show_zone_graph");
-        graph != nullptr && graph->IsBool() && ViewSettings_ != nullptr)
-        ViewSettings_->ShowZoneGraph = graph->AsBool();
-    if (const JsonValue* cutters = root->Find("show_cutters");
-        cutters != nullptr && cutters->IsBool() && ViewSettings_ != nullptr)
-        ViewSettings_->ShowCutters = cutters->AsBool();
-    if (const JsonValue* preview = root->Find("streaming_preview");
-        preview != nullptr && preview->IsBool() && ViewSettings_ != nullptr)
-        ViewSettings_->StreamingPreview = preview->AsBool();
+    const auto applySwitch = [&](std::string_view key, bool WorldViewSettings::* on) {
+        const JsonValue* saved = root->Find(key);
+        if (saved != nullptr && saved->IsBool() && ViewSettings_ != nullptr)
+            ViewSettings_->*on = saved->AsBool();
+    };
+    applySwitch("show_zone_bounds", &WorldViewSettings::ShowZoneBounds);
+    applySwitch("show_zone_graph", &WorldViewSettings::ShowZoneGraph);
+    applySwitch("show_acoustics", &WorldViewSettings::ShowAcoustics);
+    applySwitch("show_cutters", &WorldViewSettings::ShowCutters);
+    applySwitch("streaming_preview", &WorldViewSettings::StreamingPreview);
     if (const JsonValue* hops = root->Find("preview_hop_count");
         hops != nullptr && hops->IsNumber() && ViewSettings_ != nullptr)
         ViewSettings_->PreviewHopCount = std::max(0, static_cast<int>(hops->AsNumber()));

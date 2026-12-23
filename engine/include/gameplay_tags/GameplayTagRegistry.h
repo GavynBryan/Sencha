@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -72,3 +73,7 @@ private:
     // Invalid where two names share a key.
     std::unordered_map<std::uint32_t, GameplayTagId> IdsByWireKey;
 };
+
+// One id for each name, invalid where no tag has it, which is every name when there is no registry.
+[[nodiscard]] std::vector<GameplayTagId> FindTags(const GameplayTagRegistry* registry,
+                                                  std::span<const std::string> names);

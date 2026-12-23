@@ -17,6 +17,7 @@
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/json/JsonValue.h>
 #include <core/logging/LoggingProvider.h>
+#include <project/ProjectFiles.h>
 #include <render/PointLightComponent.h>
 #include <world/scene/SmapFormat.h>
 #include <world/serialization/ComponentSerializer.h>
@@ -61,6 +62,11 @@ namespace
             const fs::path p = Root / rel;
             fs::create_directories(p.parent_path());
             std::ofstream(p, std::ios::trunc) << contents;
+        }
+
+        [[nodiscard]] AssetId StatedOrPathId(const std::string& rel) const
+        {
+            return ReadStatedId(Root / rel).value_or(AssetIdOfPath("asset://" + rel));
         }
 
         fs::path AuthorPrefab(const std::string& rel, Vec3d lightPosition)
@@ -184,7 +190,7 @@ TEST_F(PrefabCookTest, ADerivedPrefabCooksComposedAndRecooksWhenItsBaseIsSaved)
 
     CookedCacheIndex index;
     ASSERT_TRUE(CookedCacheIndex::LoadFromFile((Root / ".cooked/index.json").generic_string(), index));
-    const CookedSourceEntry* entry = index.Find("prefabs/bright_bulb.sscene");
+    const CookedSourceEntry* entry = index.Find("prefabs/bright_bulb.sscene", "prefabs/bright_bulb");
     ASSERT_NE(entry, nullptr);
     ASSERT_EQ(entry->AdditionalSources.size(), 1u);
     EXPECT_EQ(entry->AdditionalSources[0].RelPath, "prefabs/bulb.sscene");
@@ -198,6 +204,48 @@ TEST_F(PrefabCookTest, ADerivedPrefabCooksComposedAndRecooksWhenItsBaseIsSaved)
     const std::vector<std::string> recooked = RecookComposedDependents(saved, Root, 16.0, Logging);
     EXPECT_EQ(recooked, std::vector<std::string>{ "prefabs/bright_bulb.sscene" });
     EXPECT_EQ(CookedIntensity(Root / ".cooked/prefabs/bright_bulb.smap"), 11.0);
+}
+
+TEST_F(PrefabCookTest, ASceneCookedBothWaysIsRecookedByItselfOnceWhenItsBaseIsSaved)
+{
+    (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 1, 0 });
+    WriteFile("levels/hall.sscene", "{ format_version: 3, extends: 'asset://prefabs/bulb.sscene', entities: [] }");
+    ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(Root / "levels/hall.sscene", Root, 16.0, nullptr, nullptr, {},
+                             { .OutputNamespace = "_world-generations/world/1" }).Success);
+
+    const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
+    EXPECT_EQ(RecookComposedDependents(saved, Root, 16.0, Logging), std::vector<std::string>{ "levels/hall.sscene" });
+}
+
+TEST_F(PrefabCookTest, AMovedPrefabTakesItsIdFromWhereItWas)
+{
+    constexpr std::string_view kBulb = "{ format_version: 3, id: '00000000000a11ce', entities: [ "
+                                       "{ id: '00000000000000b1', components: { PointLight: { intensity: 7 } } } ] }";
+    WriteFile("prefabs/bulb.sscene", kBulb);
+    ASSERT_TRUE(CookDocument(Root / "prefabs/bulb.sscene", Root, 16.0).Success);
+    fs::create_directories(Root / "prefabs/lamps");
+    fs::rename(Root / "prefabs/bulb.sscene", Root / "prefabs/lamps/bulb.sscene");
+    ASSERT_TRUE(CookDocument(Root / "prefabs/lamps/bulb.sscene", Root, 16.0).Success);
+
+    RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
+    MountContentRoot(ResolveContentRoot(Root), assets);
+    const AssetRecord* named = assets.Registry.FindById(AssetId{ 0xa11ce });
+    ASSERT_NE(named, nullptr);
+    EXPECT_EQ(named->Path, "asset://prefabs/lamps/bulb.smap");
+}
+
+TEST_F(PrefabCookTest, ASceneCookedOnlyForAWorldIsLeftToTheWorldWhenItsBaseIsSaved)
+{
+    (void)AuthorPrefab("prefabs/bulb.sscene", Vec3d{ 0, 1, 0 });
+    WriteFile("levels/hall.sscene", "{ format_version: 3, extends: 'asset://prefabs/bulb.sscene', entities: [] }");
+    const DocumentCookResult zone = CookDocument(Root / "levels/hall.sscene", Root, 16.0, nullptr, nullptr, {},
+                                                 { .OutputNamespace = "_world-generations/world/1" });
+    ASSERT_TRUE(zone.Success) << zone.Error;
+
+    const std::string saved[] = { std::string("asset://prefabs/bulb.sscene") };
+    EXPECT_TRUE(RecookComposedDependents(saved, Root, 16.0, Logging).empty());
+    EXPECT_FALSE(fs::exists(Root / ".cooked/levels/hall.smap"));
 }
 
 TEST_F(PrefabCookTest, AnAbstractPrefabIsNotCooked)
@@ -262,7 +310,7 @@ TEST_F(PrefabCookTest, AGuardChainCooksFlatAndRecordsItsSources)
 
     CookedCacheIndex index;
     ASSERT_TRUE(CookedCacheIndex::LoadFromFile((Root / ".cooked/index.json").generic_string(), index));
-    const CookedSourceEntry* entry = index.Find("prefabs/actors/elite_guard.sscene");
+    const CookedSourceEntry* entry = index.Find("prefabs/actors/elite_guard.sscene", "prefabs/actors/elite_guard");
     ASSERT_NE(entry, nullptr);
     EXPECT_EQ(entry->AdditionalSources.size(), 4u) << "the guard, the humanoid, and both fragments";
 }
@@ -382,10 +430,17 @@ TEST_F(PrefabCookTest, APrefabRecookedInARunReplacesTheCopyTheRunHolds)
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
     MountContentRoot(ResolveContentRoot(Root), assets);
 
+    CookedCacheIndex index;
+    index.Put({ .SourceRelPath = "textures/new.png", .InputFingerprint = 1,
+                .Artifacts = { { "asset://textures/new.png", ".cooked/textures/new.stex", AssetType::Texture, 1 } } });
+    ASSERT_TRUE(index.SaveToFile((Root / ".cooked/index.json").generic_string()));
+
     ASSERT_TRUE(CookDocument(prefab, Root, 16.0, &Logging, &assets).Success);
+    EXPECT_EQ(assets.Registry.FindByPath("asset://textures/new.png"), nullptr) << "an import registers its own";
     const AssetLease held = assets.Assets.LoadLease("asset://prefabs/bolt.smap", AssetType::Scene);
     ASSERT_TRUE(held.IsValid()) << "a prefab cooked in this run is registered for it";
     EXPECT_EQ(ResidentIntensity(assets, "asset://prefabs/bolt.smap"), 7.0);
+    EXPECT_EQ(assets.Registry.FindByPath("asset://prefabs/bolt.smap")->Id, StatedOrPathId("prefabs/bolt.sscene"));
 
     std::string brighter = ReadText(prefab);
     const std::size_t at = brighter.find("intensity: 7");

@@ -29,6 +29,7 @@
 #include "LightingReportFeed.h"
 #include "SelectionGlbExport.h"
 #include "EditorCookRuntime.h"
+#include "EditorTheme.h"
 #include "project/MaterialLibrary.h"
 #include "project/ModuleComponents.h"
 
@@ -205,6 +206,7 @@ LevelWorkspace::~LevelWorkspace()
     // tear them down before that state goes away.
     Files.reset();
     CookControls.reset();
+    Acoustics.reset();
     CookRuntime.reset();
     // Before Workspace, not after: the render feature holds references straight
     // into it -- the world document, the viewport layout, grid and world-view
@@ -269,6 +271,28 @@ void LevelWorkspace::BuildPlayLoop()
     CookRuntime->RegisterConsoleCommands(engine.Console().Registry(), kCommandOwner);
     CookRuntime->GetSession().SetSaveGate([this](std::string& error) { return Documents.SaveChanged(error); });
     CookRuntime->GetSession().SetSceneObserver([this](const EditorDocument& scene) { SpawnChecks.Check(scene); });
+    Acoustics = std::make_unique<PublishedAcoustics>(engine.Tasks());
+}
+
+void LevelWorkspace::ShowAcoustics()
+{
+    if (Acoustics == nullptr)
+        return;
+    CookSession& cook = CookRuntime->GetSession();
+    if (Workspace->WorldView.ShowAcoustics)
+        Acoustics->Show(cook.FocusPublication(), cook.PublicationSerial(), Workspace->World.FocusDocument());
+    else
+        Acoustics->Hide();
+    if (RenderFeature != nullptr)
+        RenderFeature->SetAcousticLines(Acoustics->Shown());
+
+    std::string note = PublishedAcousticsNote(Acoustics->State());
+    if (note != AcousticsNote && !note.empty())
+        Notices.Post(note, NoticeTone::Warning, NoticeClockNow());
+    if (!note.empty() && Acoustics->Shown() != nullptr)
+        Workspace->Interaction.Overlay.Labels.push_back(
+            { .World = Acoustics->Top(), .Color = EditorTheme::ProblemWarning, .Text = note });
+    AcousticsNote = std::move(note);
 }
 
 void LevelWorkspace::BuildFileActions()
@@ -750,6 +774,7 @@ void LevelWorkspace::ProcessFrame()
     if (Workspace && Visible)
     {
         Workspace->UpdateOverlay();
+        ShowAcoustics();
         Workspace->SyncOrthoViewsToGridFrame();
     }
 
