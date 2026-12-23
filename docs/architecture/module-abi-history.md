@@ -3969,6 +3969,17 @@ the arithmetic ones unless its bearing is by route. No save, wire or cooked form
 
 ## v215
 
+**The player hears through world links.** `AcousticZones::JoinLinks` joins zones through links as it does through docks, and
+`AcousticLinkSystem` (`spatial/acoustic/AcousticLinkSystem.h`), which every host runs before the simulation, hands it the
+active ones. `AcousticWay` gains `Mapping`, `AcousticRoute` `PassesLink`, and `AcousticTurn` `ContinuesFrom` and
+`LinkExitNormal`. `AcousticQuery::Ask` can return Around arrivals beside a Direct one, and `MixArrivals` measures from the
+nearest arrival, which can be nearer than the straight line. When the listener, or what plays a sound, moves over 3 m in
+one frame, the sound is heard as it is there at once. `math/geometry/3d/ApertureFrame.h` has `CarriedAperture`, and
+`zone/WorldTopologyCook.h` `AuthoredApertureFrame`. No save, wire, scene or cooked format changes. A level without links
+sounds as it did.
+
+## v216
+
 **A room can be given a reflection volume.** New: the component `ReflectionVolume` (`RFVL`), which `RenderComponents`
 registers after `IrradianceVolume`, and `ReflectionCaptureSchedule` and `HashReflectedContent`, which decide when its
 picture is taken. Nothing shows one yet. No save, wire or cooked format changes, and no scene changes without the component.

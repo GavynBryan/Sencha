@@ -109,10 +109,12 @@ Nothing needs to be set up for it: `SoundPlayer` asks the [acoustic query](acous
   round 30 metres of corridor.
 - A door in a doorway muffles what comes through it when it has a `SoundBlocker`
   ([doors-and-curtains.md](doors-and-curtains.md)).
+- A sound on the far side of a world link is heard at the link, as far off as the way through it is long.
 - A sound without a `falloff` is not muffled by anything.
 
 What is in the way can change at once, as when someone steps behind a pillar. The sound follows over about a
-tenth of a second. One that starts behind a wall is muffled from its first moment.
+tenth of a second. One that starts behind a wall is muffled from its first moment, and when the listener or what plays
+it moves over 3 m in one frame, as by a link or a respawn, it is heard at once as it is there.
 
 At most 16 sounds a frame are asked about again (`SoundPlayer::kMostAskedAgain`), in turn, and the others go by
 their last answer. With 64 in reach each is asked about every fourth frame, and nothing is dropped. One that has just

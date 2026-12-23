@@ -99,7 +99,8 @@ void SoundBlockerSystem::FindRectangles(const AcousticZones& zones)
     for (const auto& [id, loaded] : zones.All())
         for (const AcousticWays* ways : { &loaded.Ways, &loaded.Joins })
             for (const AcousticWay& way : *ways)
-                Rectangles.push_back({ .Zone = id, .Way = &way });
+                if (!way.Mapping)
+                    Rectangles.push_back({ .Zone = id, .Way = &way });
     const auto number = [](const OpenRectangle& rectangle) { return rectangle.Way->Rectangle; };
     std::ranges::stable_sort(Rectangles, {}, number);
     const auto secondWays = std::ranges::unique(Rectangles, {}, number);

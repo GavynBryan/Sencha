@@ -2,6 +2,7 @@
 
 #include "EditorTheme.h"
 #include "document/EditorDocument.h"
+#include "document/PlacedAcousticLinks.h"
 #include "overlay/HearingMarks.h"
 #include "workspace/EditorWorkspace.h"
 
@@ -106,7 +107,8 @@ PublishedAcoustics::Lines LevelHearing::DrawnAcoustics() const
 void LevelHearing::FollowAcoustics(const std::optional<CookSession::Publication>& published, std::uint64_t serial)
 {
     if (NeedsAcoustics())
-        Acoustics.Show(published, serial, Workspace.World.FocusDocument());
+        Acoustics.Show(published, serial, Workspace.World.FocusDocument(),
+                       LinksWithinFocus(Workspace.World, PublishedAcoustics::kOpenLevel));
     else
         Acoustics.Hide();
 
