@@ -108,6 +108,25 @@ stop what the project's materials said when the level was opened. It takes every
 stands in it. In a world it knows the open zone only. It says so for a listener or a sound outside that zone's bounds,
 but one in a zone that overlaps them is shown as if the open zone were all there is.
 
+## In Kyusu: what does this sound like?
+
+**Hear Selected**, among the View actions, plays the sound of every selected object that has an `AudioSource`, from where
+the object is. You hear it from the perspective view's camera, so fly round while it plays, or from the place where
+**Listen From Here** stands. Using it again stops it, and so does going to another level or workspace.
+
+It is the game's own `SoundPlayer` and mixer, on the buses the game asks for in `OnConfigure`, so walls muffle, rooms
+ring and volumes count as they will in the game. It differs in this:
+
+- Without a cook that has acoustics nothing is in the way of anything, and no room rings.
+- It has only the buses that `OnConfigure` adds to `context.Config.Audio`. A sound on another does not start.
+- [Mix states](mix-states.md), music, captions, the player's own volumes and `audio.room_strength` are not applied.
+- A sound stays where its object was when it started, also when that is moved or deleted. Play it again to hear a change.
+- It goes on while the level is played. Stop it first.
+- Every doorway is clear, and in a world only the open zone is known, as for Listen From Here.
+
+`LevelHearing` (`editor/level_editor/src/workspace/`) runs Listen From Here and Hear Selected. `SoundAudition` plays.
+A sound starts only once the acoustics are read, so that its first moment is as muffled as the rest.
+
 ## Limits
 
 | Limit | Value | What happens past it |
