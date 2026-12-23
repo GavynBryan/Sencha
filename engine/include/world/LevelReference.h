@@ -1,5 +1,7 @@
 #pragma once
 
+#include <core/assets/AssetPath.h>
+#include <core/assets/AssetRef.h>
 #include <core/metadata/EnumSchema.h>
 
 #include <array>
@@ -28,3 +30,11 @@ struct LevelReference
 
     friend bool operator==(const LevelReference&, const LevelReference&) = default;
 };
+
+// The cooked asset a level is loaded from.
+[[nodiscard]] inline AssetRef CookedAssetOf(const LevelReference& level)
+{
+    if (level.Kind == LevelKind::World)
+        return AssetRef{ .Type = AssetType::World, .Path = AssetPathOf("worlds/" + level.Name + ".swmap") };
+    return AssetRef{ .Type = AssetType::Scene, .Path = AssetPathOf(level.Name + ".smap") };
+}

@@ -13,6 +13,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -24,6 +26,7 @@ class Logger;
 class RuntimeContent;
 class RuntimeWorld;
 struct StagedSidecars;
+struct ZoneProbeResidency;
 struct RuntimeZoneRecord;
 
 //=============================================================================
@@ -122,16 +125,18 @@ public:
 private:
     // The source FocusSourceFollowing names for `subject`, when the world's partition holds it.
     [[nodiscard]] std::optional<FocusSourceId> HeldSourceFollowing(EntityId subject) const;
+    // Reads those of a scene's sidecars this engine has a use for, from the content mounted now. Any thread.
+    [[nodiscard]] std::function<StagedSidecars(const SmapSidecars&)> SidecarStage() const;
     // How a zone's cooked scene is loaded, with the sidecars it names.
-    [[nodiscard]] ZoneSceneRecipe RecipeForScene(std::string assetPath);
+    [[nodiscard]] ZoneSceneRecipe RecipeForScene(const AssetRef& scene);
     void AttachSceneContent(RuntimeWorld& runtime,
                             RuntimeZoneRecord& zone,
                             const SmapContents& contents,
                             StagedSidecars& staged);
+    // Imports a world's scene into the persistent partition. False, with nothing of it left there, on `error`.
+    [[nodiscard]] bool LoadWorldScene(const LevelReference& level, const AssetRef& scene, std::string& error);
+    void AttachWorldSceneSidecars(const SmapSidecars& sidecars);
     void PlaceWorldSceneCollision();
-    // The cooked directory world manifests are read from: the last mounted root's.
-    [[nodiscard]] std::string CookedRoot() const;
-    [[nodiscard]] std::string WorldManifestPath(std::string_view worldName) const;
 
     Engine& Host;
     RuntimeContent& Content;
@@ -160,5 +165,6 @@ private:
     // A world scene's collision, until there is a cache to put it in.
     std::optional<UnplacedCollision> PendingCollision;
     ZoneCollision WorldSceneCollision;
+    std::unique_ptr<ZoneProbeResidency> WorldSceneProbes;
     CollisionShapeCache* PhysicsShapes = nullptr;
 };

@@ -9,6 +9,7 @@
 #include <string_view>
 
 class EditorDocument;
+class LoggingProvider;
 
 // How a standalone cook of a document is named, where a published cook is found
 // again on disk -- what the compiled view shows, including a cook from an
@@ -27,11 +28,16 @@ class EditorDocument;
 [[nodiscard]] std::filesystem::path StandaloneCookScenePath(const std::filesystem::path& assetsRoot,
                                                             const EditorDocument& document);
 
+// The .swmap a cook of the world `worldStem` publishes.
+[[nodiscard]] std::filesystem::path CookedWorldPath(const std::filesystem::path& assetsRoot,
+                                                    std::string_view worldStem);
+
 // The .smap the last cook of the world `worldStem` published for `zone`, or for
-// the world scene without one, as its cooked world manifest names it; empty
-// when that cook is absent.
+// the world scene without one; empty when that cook is absent, or cannot be
+// read, which is logged.
 [[nodiscard]] std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot,
-                                                       std::string_view worldStem, std::optional<ZoneId> zone);
+                                                       std::string_view worldStem, std::optional<ZoneId> zone,
+                                                       LoggingProvider& logging);
 
 // A scene a cook published, with every dependency and sidecar it names that the
 // cook wrote into the cache -- the cell meshes and atlases a new cook adds --
@@ -39,3 +45,8 @@ class EditorDocument;
 // them as they are now. What it names outside the cache is authored and was
 // mounted with the root.
 void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene);
+
+// The world a cook published, with every scene it names as MountCookedScene
+// mounts one.
+void MountCookedWorld(const std::filesystem::path& assetsRoot, RuntimeAssets& assets, std::string_view worldStem,
+                      LoggingProvider& logging);

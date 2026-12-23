@@ -50,7 +50,7 @@ bool WorldPartitionRuntime::LoadManifest(WorldPartitionManifest manifest, std::s
     }
     for (const ZoneHeader& zone : manifest.Zones)
     {
-        if (zone.CookedSceneRef.empty())
+        if (!zone.CookedSceneRef.IsValid())
         {
             if (error != nullptr)
                 *error = "zone " + ZoneIdToString(zone.Id) + " ('" + zone.Name

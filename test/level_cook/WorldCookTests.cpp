@@ -1,3 +1,6 @@
+#include "../support/CapturedLog.h"
+#include "../support/CookedWorld.h"
+#include "../support/NavigationSettingsFixture.h"
 #include "../support/ReadBytes.h"
 
 #include <gtest/gtest.h>
@@ -23,6 +26,7 @@
 #include <core/json/JsonStringify.h>
 #include <math/HalfFloat.h>
 #include <core/logging/LoggingProvider.h>
+#include <navigation/NavLinkComponent.h>
 #include <render/IrradianceVolumeComponent.h>
 #include <render/PointLightComponent.h>
 #include <world/scene/SmapFormat.h>
@@ -80,16 +84,6 @@ protected:
 
     [[nodiscard]] static std::string ReadFile(const fs::path& path) { return ReadFileText(path); }
 
-    [[nodiscard]] static WorldPartitionManifest ParseCookedManifest(const fs::path& path)
-    {
-        const auto json = JsonParse(ReadFile(path));
-        EXPECT_TRUE(json.has_value());
-        std::string error;
-        const auto manifest = ReadWorldPartitionManifest(*json, &error);
-        EXPECT_TRUE(manifest.has_value()) << error;
-        return *manifest;
-    }
-
     // Rewrites a saved zone file through the scene-source layer, standing in
     // for content the editor cannot author: a file that predates persistent
     // identity, or one whose ids were written by hand.
@@ -138,13 +132,13 @@ TEST_F(WorldCookTest, CooksTwoZoneWorldToCookedManifest)
         ASSERT_TRUE(cooked.Success) << cooked.Error;
         EXPECT_EQ(cooked.ZoneCount, 2u);
 
-        const WorldPartitionManifest manifest = ParseCookedManifest(cooked.CookedManifestPath);
+        const WorldPartitionManifest manifest = ReadCookedWorld(cooked.CookedManifestPath);
         ASSERT_EQ(manifest.Zones.size(), 2u);
         for (const ZoneHeader& zone : manifest.Zones)
         {
             EXPECT_NE(zone.CookedContentHash, 0u);
-            EXPECT_FALSE(zone.CookedSceneRef.empty());
-            EXPECT_TRUE(fs::exists(Root / zone.CookedSceneRef));
+            EXPECT_TRUE(zone.CookedSceneRef.IsValid());
+            EXPECT_TRUE(fs::exists(CookedSceneFile(Root, zone.CookedSceneRef)));
         }
         EXPECT_EQ(manifest.Zones[0].Id, first);
         EXPECT_EQ(manifest.Zones[1].Id, second);
@@ -287,21 +281,21 @@ TEST_F(WorldCookTest, RecookWithoutEditsIsByteIdenticalAndEditsChangeOneHash)
 
     const WorldCookResult firstCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(firstCook.Success) << firstCook.Error;
-    const WorldPartitionManifest before = ParseCookedManifest(firstCook.CookedManifestPath);
+    const WorldPartitionManifest before = ReadCookedWorld(firstCook.CookedManifestPath);
 
     std::vector<std::string> artifactsBefore;
     for (const ZoneHeader& zone : before.Zones)
-        artifactsBefore.push_back(ReadFile(Root / zone.CookedSceneRef));
+        artifactsBefore.push_back(ReadFile(CookedSceneFile(Root, zone.CookedSceneRef)));
 
     // No edits: identical zone artifacts (id stability) and identical hashes.
     const WorldCookResult secondCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(secondCook.Success) << secondCook.Error;
-    const WorldPartitionManifest unchanged = ParseCookedManifest(secondCook.CookedManifestPath);
+    const WorldPartitionManifest unchanged = ReadCookedWorld(secondCook.CookedManifestPath);
     for (size_t i = 0; i < unchanged.Zones.size(); ++i)
     {
         EXPECT_EQ(unchanged.Zones[i].CookedContentHash, before.Zones[i].CookedContentHash);
-        EXPECT_EQ(unchanged.Zones[i].CookedSceneRef, before.Zones[i].CookedSceneRef);
-        EXPECT_EQ(ReadFile(Root / unchanged.Zones[i].CookedSceneRef), artifactsBefore[i]);
+        EXPECT_EQ(unchanged.Zones[i].CookedSceneRef.Path, before.Zones[i].CookedSceneRef.Path);
+        EXPECT_EQ(ReadFile(CookedSceneFile(Root, unchanged.Zones[i].CookedSceneRef)), artifactsBefore[i]);
     }
 
     // Edit the second zone only: its hash changes, the first zone's does not.
@@ -312,13 +306,13 @@ TEST_F(WorldCookTest, RecookWithoutEditsIsByteIdenticalAndEditsChangeOneHash)
     ASSERT_TRUE(world.SaveWorld());
     const WorldCookResult thirdCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(thirdCook.Success) << thirdCook.Error;
-    const WorldPartitionManifest edited = ParseCookedManifest(thirdCook.CookedManifestPath);
+    const WorldPartitionManifest edited = ReadCookedWorld(thirdCook.CookedManifestPath);
 
     EXPECT_EQ(edited.Zones[0].CookedContentHash, before.Zones[0].CookedContentHash);
     EXPECT_NE(edited.Zones[1].CookedContentHash, before.Zones[1].CookedContentHash);
-    EXPECT_EQ(edited.Zones[0].CookedSceneRef, before.Zones[0].CookedSceneRef);
-    EXPECT_NE(edited.Zones[1].CookedSceneRef, before.Zones[1].CookedSceneRef);
-    EXPECT_EQ(ReadFile(Root / edited.Zones[0].CookedSceneRef), artifactsBefore[0]);
+    EXPECT_EQ(edited.Zones[0].CookedSceneRef.Path, before.Zones[0].CookedSceneRef.Path);
+    EXPECT_NE(edited.Zones[1].CookedSceneRef.Path, before.Zones[1].CookedSceneRef.Path);
+    EXPECT_EQ(ReadFile(CookedSceneFile(Root, edited.Zones[0].CookedSceneRef)), artifactsBefore[0]);
 }
 
 TEST_F(WorldCookTest, CookReflectsCrossZoneMove)
@@ -335,12 +329,12 @@ TEST_F(WorldCookTest, CookReflectsCrossZoneMove)
     const EntityId moving = world.FocusDocument().GetScene().CreateBrush(Vec3d{ 777, 0, 0 });
     ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
 
-    const auto cookedEntityCount = [this](const std::string& sceneRef)
-    { return ReadCookedScene(Root / sceneRef).Entities.size(); };
+    const auto cookedEntityCount = [this](const AssetRef& scene)
+    { return ReadCookedScene(CookedSceneFile(Root, scene)).Entities.size(); };
 
     const WorldCookResult before = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(before.Success) << before.Error;
-    const WorldPartitionManifest beforeManifest = ParseCookedManifest(before.CookedManifestPath);
+    const WorldPartitionManifest beforeManifest = ReadCookedWorld(before.CookedManifestPath);
     EXPECT_EQ(cookedEntityCount(beforeManifest.Zones[0].CookedSceneRef), 2u);
     EXPECT_EQ(cookedEntityCount(beforeManifest.Zones[1].CookedSceneRef), 0u);
 
@@ -352,7 +346,7 @@ TEST_F(WorldCookTest, CookReflectsCrossZoneMove)
 
     const WorldCookResult after = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(after.Success) << after.Error;
-    const WorldPartitionManifest afterManifest = ParseCookedManifest(after.CookedManifestPath);
+    const WorldPartitionManifest afterManifest = ReadCookedWorld(after.CookedManifestPath);
 
     // Both zones changed content, and the moved geometry crossed over.
     EXPECT_NE(afterManifest.Zones[0].CookedContentHash, beforeManifest.Zones[0].CookedContentHash);
@@ -386,9 +380,9 @@ TEST_F(WorldCookTest, AZoneResolvesThePrefabItPlaces)
     const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
 
-    const WorldPartitionManifest manifest = ParseCookedManifest(cooked.CookedManifestPath);
+    const WorldPartitionManifest manifest = ReadCookedWorld(cooked.CookedManifestPath);
     ASSERT_EQ(manifest.Zones.size(), 1u);
-    const SmapContents zone = ReadCookedScene(Root / manifest.Zones[0].CookedSceneRef);
+    const SmapContents zone = ReadCookedScene(CookedSceneFile(Root, manifest.Zones[0].CookedSceneRef));
     const std::optional<JsonValue> lamp = FindFirstCookedComponent(zone, "PointLight");
     ASSERT_TRUE(lamp.has_value()) << "the placed prefab's light did not cook into the zone";
     const JsonValue* intensity = lamp->Find("intensity");
@@ -407,11 +401,11 @@ TEST_F(WorldCookTest, CooksWorldSceneBesideZones)
     const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
 
-    const WorldPartitionManifest manifest = ParseCookedManifest(cooked.CookedManifestPath);
+    const WorldPartitionManifest manifest = ReadCookedWorld(cooked.CookedManifestPath);
     EXPECT_EQ(manifest.WorldSceneRef, "levels/test_world.sscene");
-    ASSERT_FALSE(manifest.CookedWorldSceneRef.empty());
+    ASSERT_TRUE(manifest.CookedWorldSceneRef.IsValid());
     EXPECT_NE(manifest.CookedWorldContentHash, 0u);
-    EXPECT_TRUE(fs::exists(Root / manifest.CookedWorldSceneRef));
+    EXPECT_TRUE(fs::exists(CookedSceneFile(Root, manifest.CookedWorldSceneRef)));
 }
 
 TEST_F(WorldCookTest, WorldSceneRecookIsByteIdenticalAndEditChangesOnlyItsHash)
@@ -424,15 +418,15 @@ TEST_F(WorldCookTest, WorldSceneRecookIsByteIdenticalAndEditChangesOnlyItsHash)
 
     const WorldCookResult firstCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(firstCook.Success) << firstCook.Error;
-    const WorldPartitionManifest before = ParseCookedManifest(firstCook.CookedManifestPath);
-    const std::string artifactBefore = ReadFile(Root / before.CookedWorldSceneRef);
+    const WorldPartitionManifest before = ReadCookedWorld(firstCook.CookedManifestPath);
+    const std::string artifactBefore = ReadFile(CookedSceneFile(Root, before.CookedWorldSceneRef));
 
     // No edits: byte-identical world scene artifact, identical hash.
     const WorldCookResult secondCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(secondCook.Success) << secondCook.Error;
-    const WorldPartitionManifest unchanged = ParseCookedManifest(secondCook.CookedManifestPath);
+    const WorldPartitionManifest unchanged = ReadCookedWorld(secondCook.CookedManifestPath);
     EXPECT_EQ(unchanged.CookedWorldContentHash, before.CookedWorldContentHash);
-    EXPECT_EQ(ReadFile(Root / unchanged.CookedWorldSceneRef), artifactBefore);
+    EXPECT_EQ(ReadFile(CookedSceneFile(Root, unchanged.CookedWorldSceneRef)), artifactBefore);
 
     // A world-scene edit changes its own hash and no zone's.
     world.WorldSceneDocument().GetScene().CreateBrush(Vec3d{ 96, 0, 0 });
@@ -440,7 +434,7 @@ TEST_F(WorldCookTest, WorldSceneRecookIsByteIdenticalAndEditChangesOnlyItsHash)
     ASSERT_TRUE(world.SaveWorld());
     const WorldCookResult thirdCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(thirdCook.Success) << thirdCook.Error;
-    const WorldPartitionManifest edited = ParseCookedManifest(thirdCook.CookedManifestPath);
+    const WorldPartitionManifest edited = ReadCookedWorld(thirdCook.CookedManifestPath);
 
     EXPECT_NE(edited.CookedWorldContentHash, before.CookedWorldContentHash);
     ASSERT_EQ(edited.Zones.size(), before.Zones.size());
@@ -510,9 +504,9 @@ TEST_F(WorldCookTest, NeighborZoneGeometryOccludesTheProbeBake)
     // to a different content-addressed artifact generation.
     const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr, params);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
-    const WorldPartitionManifest manifest = ParseCookedManifest(cooked.CookedManifestPath);
-    ASSERT_FALSE(manifest.Zones[0].CookedSceneRef.empty());
-    const double blocked = ProbeC0Sum(Root / manifest.Zones[0].CookedSceneRef);
+    const WorldPartitionManifest manifest = ReadCookedWorld(cooked.CookedManifestPath);
+    ASSERT_TRUE(manifest.Zones[0].CookedSceneRef.IsValid());
+    const double blocked = ProbeC0Sum(CookedSceneFile(Root, manifest.Zones[0].CookedSceneRef));
 
     EXPECT_GT(blocked, 0.0);
     EXPECT_LT(blocked, open * 0.9);
@@ -544,7 +538,7 @@ TEST_F(WorldCookTest, NeighborEditRestalesOnlyZonesWithinBakeReach)
 
     const WorldCookResult firstCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(firstCook.Success) << firstCook.Error;
-    const WorldPartitionManifest before = ParseCookedManifest(firstCook.CookedManifestPath);
+    const WorldPartitionManifest before = ReadCookedWorld(firstCook.CookedManifestPath);
 
     // An edit beyond reach: the probe zone's hash must not move.
     world.FocusDocument().GetScene().CreateBrush(Vec3d{ 505, 0, 0 });
@@ -552,7 +546,7 @@ TEST_F(WorldCookTest, NeighborEditRestalesOnlyZonesWithinBakeReach)
     ASSERT_TRUE(world.SaveWorld());
     const WorldCookResult farCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(farCook.Success) << farCook.Error;
-    const WorldPartitionManifest afterFar = ParseCookedManifest(farCook.CookedManifestPath);
+    const WorldPartitionManifest afterFar = ReadCookedWorld(farCook.CookedManifestPath);
     EXPECT_EQ(afterFar.Zones[0].CookedContentHash, before.Zones[0].CookedContentHash);
     EXPECT_NE(afterFar.Zones[2].CookedContentHash, before.Zones[2].CookedContentHash);
 
@@ -563,7 +557,7 @@ TEST_F(WorldCookTest, NeighborEditRestalesOnlyZonesWithinBakeReach)
     ASSERT_TRUE(world.SaveWorld());
     const WorldCookResult nearCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(nearCook.Success) << nearCook.Error;
-    const WorldPartitionManifest afterNear = ParseCookedManifest(nearCook.CookedManifestPath);
+    const WorldPartitionManifest afterNear = ReadCookedWorld(nearCook.CookedManifestPath);
     EXPECT_NE(afterNear.Zones[0].CookedContentHash, afterFar.Zones[0].CookedContentHash);
     EXPECT_NE(afterNear.Zones[1].CookedContentHash, before.Zones[1].CookedContentHash);
 }
@@ -663,7 +657,7 @@ TEST_F(WorldCookTest, RefusesAZoneWithoutPersistentIdentity)
         ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
         setup.SceneRef = world.Manifest().Zones[1].SceneRef;
     }
-    ASSERT_FALSE(setup.SceneRef.empty());
+    ASSERT_TRUE(setup.SceneRef.IsValid());
 
     // Record the zone as closed while its file is still well-formed; a zone that
     // comes back open would be refused by the editor load instead.
@@ -748,10 +742,10 @@ TEST_F(WorldCookTest, CookedSceneCarriesAuthoredIdsAndGeneratedEntitiesCarryNone
     const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
 
-    const WorldPartitionManifest manifest = ParseCookedManifest(cooked.CookedManifestPath);
+    const WorldPartitionManifest manifest = ReadCookedWorld(cooked.CookedManifestPath);
     ASSERT_FALSE(manifest.Zones.empty());
     const SmapContents scene =
-        ReadCookedScene(Root / manifest.Zones[0].CookedSceneRef);
+        ReadCookedScene(CookedSceneFile(Root, manifest.Zones[0].CookedSceneRef));
 
     bool sawAuthoredId = false;
     std::size_t withoutId = 0;
@@ -832,7 +826,7 @@ TEST_F(WorldCookTest, CooksASpatialLinkWithBothApertureFrames)
 
     const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
-    const WorldPartitionManifest manifest = ParseCookedManifest(cooked.CookedManifestPath);
+    const WorldPartitionManifest manifest = ReadCookedWorld(cooked.CookedManifestPath);
     ASSERT_EQ(manifest.Zones.size(), 2u);
     ASSERT_EQ(manifest.Zones[0].Links.size(), 1u);
     ASSERT_EQ(manifest.Zones[1].Links.size(), 1u);
@@ -872,7 +866,7 @@ TEST_F(WorldCookTest, ALinkEditRestalesNoZone)
     ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
     const WorldCookResult first = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(first.Success) << first.Error;
-    const WorldPartitionManifest before = ParseCookedManifest(first.CookedManifestPath);
+    const WorldPartitionManifest before = ReadCookedWorld(first.CookedManifestPath);
 
     Registry& worldRegistry = world.WorldSceneDocument().GetScene().GetRegistry();
     worldRegistry.Components.TryGet<WorldLink>(linked.LinkEntity)->Directions = DockDirectionAToB;
@@ -880,7 +874,7 @@ TEST_F(WorldCookTest, ALinkEditRestalesNoZone)
     ASSERT_TRUE(world.SaveWorld());
     const WorldCookResult second = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(second.Success) << second.Error;
-    const WorldPartitionManifest after = ParseCookedManifest(second.CookedManifestPath);
+    const WorldPartitionManifest after = ReadCookedWorld(second.CookedManifestPath);
 
     ASSERT_EQ(after.Zones.size(), before.Zones.size());
     for (std::size_t zone = 0; zone < after.Zones.size(); ++zone)
@@ -891,15 +885,7 @@ TEST_F(WorldCookTest, ALinkEditRestalesNoZone)
 
 TEST_F(WorldCookTest, OnlyAnEditToALinkWithinAZoneRestalesThatZonesNavigation)
 {
-    const fs::path settings = Root / "data/navigation.sdata";
-    fs::create_directories(settings.parent_path());
-    std::ofstream(settings, std::ios::trunc) << R"({
-        "type": "navigation.settings", "version": 1,
-        "data": {
-            "profiles": [ { "tag": "navigation.profile.humanoid", "radius": 0.3,
-                            "height": 1.8, "max_slope_degrees": 45, "max_climb": 0.35,
-                            "cell_size": 0.2, "cell_height": 0.1, "tile_cells": 40 } ],
-            "areas": [] } })";
+    WriteTestNavigationSettings(Root);
 
     WorldDocument world(Logging);
     const LinkedWorld linked = AuthorLinkedWorld(world);
@@ -924,7 +910,7 @@ TEST_F(WorldCookTest, OnlyAnEditToALinkWithinAZoneRestalesThatZonesNavigation)
     const auto cook = [&] {
         const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
         EXPECT_TRUE(cooked.Success) << cooked.Error;
-        return ParseCookedManifest(cooked.CookedManifestPath);
+        return ReadCookedWorld(cooked.CookedManifestPath);
     };
     const auto directions = [&](EntityId entity, std::uint32_t value) {
         world.WorldSceneDocument().GetScene().GetRegistry().Components.TryGet<WorldLink>(entity)->Directions = value;
@@ -995,7 +981,7 @@ TEST_F(WorldCookTest, ASameZoneLinkInAClosedZoneIsNoLiveError)
 
     const WorldCookResult cooked = CookWorld(reloaded, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
-    const WorldPartitionManifest manifest = ParseCookedManifest(cooked.CookedManifestPath);
+    const WorldPartitionManifest manifest = ReadCookedWorld(cooked.CookedManifestPath);
     ASSERT_EQ(manifest.Zones[1].Links.size(), 2u);
     EXPECT_TRUE(manifest.Zones[1].Links[0].Aperture.has_value()) << "the cook opens every zone";
 }
@@ -1116,7 +1102,7 @@ std::filesystem::path ZoneScene(const std::filesystem::path& root, const WorldPa
 {
     for (const ZoneHeader& header : manifest.Zones)
         if (header.Id == zone)
-            return root / header.CookedSceneRef;
+            return CookedSceneFile(root, header.CookedSceneRef);
     ADD_FAILURE() << "zone " << ZoneIdToString(zone) << " is not in the cooked manifest";
     return {};
 }
@@ -1140,7 +1126,7 @@ TEST_F(WorldCookTest, ABakedRoomLightsItsNeighbourThroughTheLinkAndUnlinkingRest
     const WorldCookResult sealedCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(sealedCook.Success) << sealedCook.Error;
     EXPECT_EQ(sealedCook.LinkedHaloCount, 0u);
-    const WorldPartitionManifest sealed = ParseCookedManifest(sealedCook.CookedManifestPath);
+    const WorldPartitionManifest sealed = ReadCookedWorld(sealedCook.CookedManifestPath);
     EXPECT_FALSE(fs::exists(BesideScene(ZoneScene(Root, sealed, lit.Destination), "lightmap.stex")))
         << "the destination has no light of its own";
 
@@ -1149,7 +1135,7 @@ TEST_F(WorldCookTest, ABakedRoomLightsItsNeighbourThroughTheLinkAndUnlinkingRest
     const WorldCookResult linkedCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(linkedCook.Success) << linkedCook.Error;
     EXPECT_EQ(linkedCook.LinkedHaloCount, 2u) << "one halo per direction the link carries";
-    const WorldPartitionManifest linked = ParseCookedManifest(linkedCook.CookedManifestPath);
+    const WorldPartitionManifest linked = ReadCookedWorld(linkedCook.CookedManifestPath);
     EXPECT_NE(ZoneHash(linked, lit.Destination), ZoneHash(sealed, lit.Destination));
     EXPECT_EQ(ZoneHash(linked, lit.Source), ZoneHash(sealed, lit.Source))
         << "no light comes back from the unlit destination, so the source bakes as before";
@@ -1159,7 +1145,7 @@ TEST_F(WorldCookTest, ABakedRoomLightsItsNeighbourThroughTheLinkAndUnlinkingRest
     ASSERT_TRUE(world.SaveWorld());
     const WorldCookResult unlinkedCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(unlinkedCook.Success) << unlinkedCook.Error;
-    const WorldPartitionManifest unlinked = ParseCookedManifest(unlinkedCook.CookedManifestPath);
+    const WorldPartitionManifest unlinked = ReadCookedWorld(unlinkedCook.CookedManifestPath);
     EXPECT_EQ(ZoneHash(unlinked, lit.Destination), ZoneHash(sealed, lit.Destination));
 
     // Deleting the link entity outright seals the wall the same way.
@@ -1170,7 +1156,7 @@ TEST_F(WorldCookTest, ABakedRoomLightsItsNeighbourThroughTheLinkAndUnlinkingRest
     const WorldCookResult deletedCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(deletedCook.Success) << deletedCook.Error;
     EXPECT_EQ(deletedCook.LinkedHaloCount, 0u);
-    const WorldPartitionManifest deleted = ParseCookedManifest(deletedCook.CookedManifestPath);
+    const WorldPartitionManifest deleted = ReadCookedWorld(deletedCook.CookedManifestPath);
     EXPECT_EQ(ZoneHash(deleted, lit.Destination), ZoneHash(sealed, lit.Destination));
     EXPECT_FALSE(fs::exists(BesideScene(ZoneScene(Root, deleted, lit.Destination), "lightmap.stex")));
 }
@@ -1184,14 +1170,14 @@ TEST_F(WorldCookTest, ALinkCarriesBakedLightOnlyInItsAuthoredDirection)
     ASSERT_TRUE(backwards.Success) << backwards.Error;
     EXPECT_EQ(backwards.LinkedHaloCount, 1u);
     EXPECT_FALSE(fs::exists(BesideScene(
-        ZoneScene(Root, ParseCookedManifest(backwards.CookedManifestPath), lit.Destination), "lightmap.stex")));
+        ZoneScene(Root, ReadCookedWorld(backwards.CookedManifestPath), lit.Destination), "lightmap.stex")));
 
     EditLink(world, lit).Directions = DockDirectionAToB;
     ASSERT_TRUE(world.SaveWorld());
     const WorldCookResult forwards = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(forwards.Success) << forwards.Error;
     EXPECT_EQ(forwards.LinkedHaloCount, 1u);
-    EXPECT_GT(LightmapRedSum(ZoneScene(Root, ParseCookedManifest(forwards.CookedManifestPath), lit.Destination)),
+    EXPECT_GT(LightmapRedSum(ZoneScene(Root, ReadCookedWorld(forwards.CookedManifestPath), lit.Destination)),
               0.0);
 }
 
@@ -1207,14 +1193,14 @@ TEST_F(WorldCookTest, ProbesBehindALinkSeeTheLitRoomThroughIt)
     ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
     const WorldCookResult sealedCook = CookWorld(world, Root, 16.0, Logging, nullptr, params);
     ASSERT_TRUE(sealedCook.Success) << sealedCook.Error;
-    const double sealed = ProbeC0Sum(ZoneScene(Root, ParseCookedManifest(sealedCook.CookedManifestPath),
+    const double sealed = ProbeC0Sum(ZoneScene(Root, ReadCookedWorld(sealedCook.CookedManifestPath),
                                                lit.Destination));
 
     SetEndpoints(world, lit, true);
     ASSERT_TRUE(world.SaveWorld());
     const WorldCookResult linkedCook = CookWorld(world, Root, 16.0, Logging, nullptr, params);
     ASSERT_TRUE(linkedCook.Success) << linkedCook.Error;
-    const double linked = ProbeC0Sum(ZoneScene(Root, ParseCookedManifest(linkedCook.CookedManifestPath),
+    const double linked = ProbeC0Sum(ZoneScene(Root, ReadCookedWorld(linkedCook.CookedManifestPath),
                                                lit.Destination));
     EXPECT_EQ(sealed, 0.0) << "a black sky and no light of its own";
     EXPECT_GT(linked, 0.0);
@@ -1229,7 +1215,7 @@ TEST_F(WorldCookTest, LinkedLightBakesIdenticalBytesOnRepeatAndInEitherZoneOrder
 
     const WorldCookResult first = CookWorld(world, Root, 16.0, Logging, nullptr, {}, rebuild);
     ASSERT_TRUE(first.Success) << first.Error;
-    const WorldPartitionManifest firstManifest = ParseCookedManifest(first.CookedManifestPath);
+    const WorldPartitionManifest firstManifest = ReadCookedWorld(first.CookedManifestPath);
     const fs::path destination = ZoneScene(Root, firstManifest, lit.Destination);
     const std::vector<std::byte> lightmap = ReadBytes(BesideScene(destination, "lightmap.stex"));
     const std::vector<std::byte> probes = ReadBytes(BesideScene(destination, "probes.sprobe"));
@@ -1238,7 +1224,7 @@ TEST_F(WorldCookTest, LinkedLightBakesIdenticalBytesOnRepeatAndInEitherZoneOrder
 
     const WorldCookResult repeat = CookWorld(world, Root, 16.0, Logging, nullptr, {}, rebuild);
     ASSERT_TRUE(repeat.Success) << repeat.Error;
-    const WorldPartitionManifest repeatManifest = ParseCookedManifest(repeat.CookedManifestPath);
+    const WorldPartitionManifest repeatManifest = ReadCookedWorld(repeat.CookedManifestPath);
     EXPECT_EQ(ZoneHash(repeatManifest, lit.Destination), ZoneHash(firstManifest, lit.Destination));
     EXPECT_EQ(ReadBytes(BesideScene(ZoneScene(Root, repeatManifest, lit.Destination), "lightmap.stex")), lightmap);
     EXPECT_EQ(ReadBytes(BesideScene(ZoneScene(Root, repeatManifest, lit.Destination), "probes.sprobe")), probes);
@@ -1256,7 +1242,7 @@ TEST_F(WorldCookTest, LinkedLightBakesIdenticalBytesOnRepeatAndInEitherZoneOrder
     ASSERT_EQ(reversed.Manifest().Zones.front().Id, lit.Destination);
     const WorldCookResult swapped = CookWorld(reversed, Root, 16.0, Logging, nullptr, {}, rebuild);
     ASSERT_TRUE(swapped.Success) << swapped.Error;
-    const WorldPartitionManifest swappedManifest = ParseCookedManifest(swapped.CookedManifestPath);
+    const WorldPartitionManifest swappedManifest = ReadCookedWorld(swapped.CookedManifestPath);
     for (const ZoneId zone : { lit.Source, lit.Destination })
         EXPECT_EQ(ZoneHash(swappedManifest, zone), ZoneHash(firstManifest, zone));
     EXPECT_EQ(ReadBytes(BesideScene(ZoneScene(Root, swappedManifest, lit.Destination), "lightmap.stex")), lightmap);
@@ -1293,7 +1279,7 @@ TEST_F(WorldCookTest, MovingAnApertureRestalesTheZonesItLightsAndAnUnrelatedLink
 
     const WorldCookResult firstCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(firstCook.Success) << firstCook.Error;
-    const WorldPartitionManifest before = ParseCookedManifest(firstCook.CookedManifestPath);
+    const WorldPartitionManifest before = ReadCookedWorld(firstCook.CookedManifestPath);
 
     // The unrelated link now carries one way only: the zone it lights recooks,
     // the two it does not light keep their hashes.
@@ -1303,7 +1289,7 @@ TEST_F(WorldCookTest, MovingAnApertureRestalesTheZonesItLightsAndAnUnrelatedLink
     ASSERT_TRUE(world.SaveWorld());
     const WorldCookResult unrelatedCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(unrelatedCook.Success) << unrelatedCook.Error;
-    const WorldPartitionManifest afterUnrelated = ParseCookedManifest(unrelatedCook.CookedManifestPath);
+    const WorldPartitionManifest afterUnrelated = ReadCookedWorld(unrelatedCook.CookedManifestPath);
     EXPECT_EQ(ZoneHash(afterUnrelated, lit.Source), ZoneHash(before, lit.Source));
     EXPECT_EQ(ZoneHash(afterUnrelated, lit.Destination), ZoneHash(before, lit.Destination));
     EXPECT_NE(ZoneHash(afterUnrelated, third), ZoneHash(before, third));
@@ -1321,7 +1307,7 @@ TEST_F(WorldCookTest, MovingAnApertureRestalesTheZonesItLightsAndAnUnrelatedLink
     ASSERT_TRUE(world.SaveWorld());
     const WorldCookResult movedCook = CookWorld(world, Root, 16.0, Logging, nullptr);
     ASSERT_TRUE(movedCook.Success) << movedCook.Error;
-    const WorldPartitionManifest afterMove = ParseCookedManifest(movedCook.CookedManifestPath);
+    const WorldPartitionManifest afterMove = ReadCookedWorld(movedCook.CookedManifestPath);
     EXPECT_NE(ZoneHash(afterMove, lit.Source), ZoneHash(afterUnrelated, lit.Source));
     EXPECT_NE(ZoneHash(afterMove, lit.Destination), ZoneHash(afterUnrelated, lit.Destination));
     EXPECT_EQ(ZoneHash(afterMove, third), ZoneHash(afterUnrelated, third));
@@ -1342,11 +1328,10 @@ std::uint64_t CookedZoneHash(WorldDocument& world, const fs::path& root, Logging
     EXPECT_TRUE(world.SaveWorld());
     const WorldCookResult cooked = CookWorld(world, root, 16.0, logging, nullptr, params);
     EXPECT_TRUE(cooked.Success) << cooked.Error;
-    const auto json = JsonParse(ReadFileText(cooked.CookedManifestPath));
-    const auto parsed = ReadWorldPartitionManifest(*json, nullptr);
+    const WorldPartitionManifest published = ReadCookedWorld(cooked.CookedManifestPath);
     if (manifest != nullptr)
-        *manifest = *parsed;
-    return ZoneHash(*parsed, zone);
+        *manifest = published;
+    return ZoneHash(published, zone);
 }
 } // namespace
 
@@ -1524,7 +1509,60 @@ TEST_F(WorldCookTest, LinkedLightReachesAChartedMeshThatCastsNothing)
 
     const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, &assets);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
-    const fs::path scene = ZoneScene(Root, ParseCookedManifest(cooked.CookedManifestPath), lit.Destination);
+    const fs::path scene = ZoneScene(Root, ReadCookedWorld(cooked.CookedManifestPath), lit.Destination);
     ASSERT_TRUE(fs::exists(BesideScene(scene, "lightmap.stex")));
     EXPECT_GT(LightmapRedSum(scene), 0.0);
+}
+
+// Navigation is per zone, so a world scene's would be read by nothing.
+TEST_F(WorldCookTest, AWorldSceneNamesItsProbesAndHasNoNavigation)
+{
+    WriteTestNavigationSettings(Root);
+    WorldDocument world(Logging);
+    world.NewWorld("TestWorld");
+    world.FocusDocument().GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
+    EditorScene& scene = world.WorldSceneDocument().GetScene();
+    scene.CreateBrush(Vec3d{ 64, -0.5f, 0 }, Vec3d{ 5, 0.5f, 5 });
+    IrradianceVolumeComponent volume;
+    volume.HalfExtents = Vec3d(1.0f, 1.0f, 1.0f);
+    scene.GetRegistry().Components.AddComponent(scene.CreateEntity(Vec3d{ 64, 2, 0 }), volume);
+    ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
+
+    // As a cook that did bake it would have left it.
+    DocumentCookOptions options;
+    options.OutputNamespace = "_world-generations/test/world_scene";
+    const DocumentCookResult before =
+        CookDocument(world.ResolveScenePath(world.Manifest().WorldSceneRef), Root, 16.0, nullptr, nullptr, {}, options);
+    ASSERT_TRUE(before.Success) << before.Error;
+    ASSERT_TRUE(ReadCookedScene(before.CookedScenePath).Sidecars.Navigation.has_value());
+
+    const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
+    ASSERT_TRUE(cooked.Success) << cooked.Error;
+    const WorldPartitionManifest manifest = ReadCookedWorld(cooked.CookedManifestPath);
+    const SmapSidecars sidecars = ReadCookedScene(CookedSceneFile(Root, manifest.CookedWorldSceneRef)).Sidecars;
+    EXPECT_FALSE(sidecars.Navigation.has_value());
+    ASSERT_TRUE(sidecars.Probes.has_value());
+    EXPECT_TRUE(fs::exists(CookedSceneFile(Root, *sidecars.Probes)));
+    EXPECT_TRUE(ReadCookedScene(CookedSceneFile(Root, manifest.Zones[0].CookedSceneRef)).Sidecars.Navigation.has_value());
+}
+
+TEST_F(WorldCookTest, ANavigationLinkInAWorldSceneIsWarnedAbout)
+{
+    CapturedLog& log = Logging.AddSink<CapturedLog>();
+    WorldDocument world(Logging);
+    world.NewWorld("TestWorld");
+    EditorScene& scene = world.WorldSceneDocument().GetScene();
+    ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
+    ASSERT_TRUE(CookWorld(world, Root, 16.0, Logging, nullptr).Success);
+    EXPECT_EQ(log.Count("navigation links"), 0u);
+
+    NavLink link;
+    link.Id = NavLinkId{ 0xabcdef };
+    link.Traversal = NavTraversalName("navigation.traversal.jump");
+    link.ExitOffset = Vec3d{ 4, 0, 0 };
+    scene.GetRegistry().Components.AddComponent(scene.CreateEntity(Vec3d{}), link);
+    world.WorldSceneDocument().MarkDirty();
+    ASSERT_TRUE(world.SaveWorld());
+    ASSERT_TRUE(CookWorld(world, Root, 16.0, Logging, nullptr).Success);
+    EXPECT_EQ(log.Count(LogLevel::Warning, "navigation links"), 1u);
 }

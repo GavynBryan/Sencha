@@ -4,6 +4,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 
+#include "../support/NavigationSettingsFixture.h"
 #include "../support/ReadBytes.h"
 
 #include <core/assets/AssetId.h>
@@ -27,14 +28,6 @@ namespace
 {
 namespace fs = std::filesystem;
 
-constexpr std::string_view kNavigationSettings = R"({
-    "type": "navigation.settings", "version": 1,
-    "data": {
-        "profiles": [ { "tag": "navigation.profile.humanoid", "radius": 0.3,
-                        "height": 1.8, "max_slope_degrees": 45, "max_climb": 0.35,
-                        "cell_size": 0.2, "cell_height": 0.1, "tile_cells": 40 } ],
-        "areas": [] } })";
-
 // A lit floor cooked once with all three sidecars, for a second cook that bakes none of them.
 class PreservedSidecarCookTest : public ::testing::Test
 {
@@ -48,7 +41,7 @@ protected:
                + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
         fs::remove_all(Root);
         Write("materials/dev/gray.smat", "{}");
-        Write("data/navigation.sdata", kNavigationSettings);
+        WriteTestNavigationSettings(Root);
 
         LoggingProvider logging;
         EditorDocument doc(logging);

@@ -115,9 +115,9 @@ private:
 //=============================================================================
 // ZoneProbeResidency
 //
-// Zone-record resource tying a zone's probe residency to the record's
-// lifetime: zone destruction (streaming unload or shutdown) releases the
-// volumes without any explicit hook in the host game.
+// Releases a partition's volumes when it goes. A zone's record holds one, so
+// zone destruction (streaming unload or shutdown) needs no explicit hook in the
+// host game; LoadedLevel holds one for a world scene.
 //=============================================================================
 struct ZoneProbeResidency
 {

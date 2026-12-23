@@ -3,19 +3,22 @@
 #include "CookArtifactTransaction.h"
 #include "EditorDocument.h"
 #include "LinkCook.h"
+#include "NavigationCookInput.h"
+#include "PublishedCook.h"
 #include "WorldDocument.h"
 
 #include <assets/cook/LinkedLightTransport.h>
-#include <core/json/JsonStringify.h>
+#include <core/assets/AssetPath.h>
+#include <core/io/FileBytes.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/CookedWorldFile.h>
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldPartitionIds.h>
 #include <zone/WorldTopologyCook.h>
 
 #include <algorithm>
-#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -51,6 +54,15 @@ bool ValidateGateBindings(const Registry& registry,
         return false;
     }
     return true;
+}
+
+// Every route is asked for within a zone, and a world scene is in none (docs/navigation/runtime.md).
+CookProfile WithoutNavigation(CookProfile profile)
+{
+    std::erase_if(profile.OutputPolicies, [](const CookOutputPolicy& policy)
+                  { return policy.Family == CookOutputFamilies::Navigation; });
+    profile.OutputPolicies.push_back({ std::string(CookOutputFamilies::Navigation), CookOutputDisposition::Withdraw });
+    return profile;
 }
 
 } // namespace
@@ -230,8 +242,14 @@ std::optional<WorldCookInput> CollectWorldCookInput(
             logging.GetLogger<WorldDocument>().Warn(
                 "CookWorld: world scene '{}' sets presentation settings, which a world scene does not "
                 "carry; set them on the world instead", data->Manifest.WorldSceneRef);
+        if (!CollectNavLinks(document).empty())
+            logging.GetLogger<WorldDocument>().Warn(
+                "CookWorld: world scene '{}' has navigation links, which no route can use from there; "
+                "put each in the zone it stands in", data->Manifest.WorldSceneRef);
         std::string inputError;
         DocumentCookOptions documentOptions = options;
+        const CookProfile profile = WithoutNavigation(SelectedCookProfile(options));
+        documentOptions.Profile = &profile;
         documentOptions.OutputNamespace =
             "_world-generations/" + data->WorldStem + "/world_scene";
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
@@ -303,8 +321,11 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
         }
 
         std::error_code ec;
-        const std::string sceneRef = fs::relative(
-            cookedDocument.CookedScenePath, assetsRoot, ec).generic_string();
+        const AssetRef sceneRef{
+            .Type = AssetType::Scene,
+            .Path = AssetPathOf(fs::relative(cookedDocument.CookedScenePath,
+                                             ResolveContentRoot(assetsRoot).Cooked, ec).generic_string()),
+        };
         if (document.ZoneIndex != static_cast<std::size_t>(-1))
         {
             ZoneHeader& zone = cooked.Zones[document.ZoneIndex];
@@ -318,20 +339,10 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
         }
     }
 
-    const fs::path manifestPath = assetsRoot / ".cooked/worlds"
-        / (input.Input->WorldStem + ".sworld.json");
+    const fs::path manifestPath = CookedWorldPath(assetsRoot, input.Input->WorldStem);
     CookArtifactTransaction publication(assetsRoot,
         "worlds/" + input.Input->WorldStem);
-    std::ofstream file(publication.Stage(manifestPath),
-                       std::ios::binary | std::ios::trunc);
-    if (!file.is_open())
-    {
-        result.Error = "CookWorld: cannot stage '" + manifestPath.generic_string() + "'";
-        return result;
-    }
-    file << JsonStringify(WriteWorldPartitionManifest(cooked), true);
-    file.close();
-    if (!file.good())
+    if (!WriteFileBytes(publication.Stage(manifestPath), EncodeCookedWorld(cooked)))
     {
         result.Error = "CookWorld: write failed for '" + manifestPath.generic_string() + "'";
         return result;

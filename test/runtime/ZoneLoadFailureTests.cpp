@@ -42,7 +42,7 @@ std::string ManifestJson(std::uint64_t hubHash)
         R"({"id":"00000000000000a1","name":"Hub","region":"00000000000000b1",)"
         R"("scene":"levels/hub.sscene",)"
         R"("bounds":{"min":[-8,0,-8],"max":[8,4,8]},)"
-        R"("cooked_scene":"levels/hub.smap",)"
+        R"("cooked_scene":"asset://levels/hub.smap",)"
         R"("content_hash":")" + [hubHash]
         {
             char buffer[17];
@@ -53,7 +53,7 @@ std::string ManifestJson(std::uint64_t hubHash)
         R"({"id":"00000000000000a2","name":"Hallway","region":"00000000000000b1",)"
         R"("scene":"levels/hall.sscene",)"
         R"("bounds":{"min":[9,0,-2],"max":[20,4,2]},)"
-        R"("cooked_scene":"levels/hall.smap",)"
+        R"("cooked_scene":"asset://levels/hall.smap",)"
         R"("content_hash":"00000000000000d2"})"
         R"(]})";
 }

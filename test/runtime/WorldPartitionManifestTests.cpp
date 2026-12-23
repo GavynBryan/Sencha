@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <core/assets/AssetId.h>
+#include <core/assets/AssetRef.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <zone/WorldPartitionManifest.h>
@@ -74,7 +76,7 @@ TEST(WorldPartitionManifest, ManifestJsonRoundTrip)
     const auto second = ReadWorldPartitionManifest(written, &error);
 
     ASSERT_TRUE(second.has_value()) << error;
-    EXPECT_EQ(first, *second);
+    EXPECT_EQ(JsonStringify(WriteWorldPartitionManifest(*second)), JsonStringify(written));
     EXPECT_EQ(first.Name, "TestWorld");
     ASSERT_EQ(second->Zones.size(), 2u);
     EXPECT_EQ(second->Zones[0].Name, "Hub Room");
@@ -169,7 +171,7 @@ TEST(WorldPartitionManifest, ReadIgnoresUnknownKeys)
     const auto manifest = ReadWorldPartitionManifest(augmented, &error);
 
     ASSERT_TRUE(manifest.has_value()) << error;
-    EXPECT_EQ(*manifest, baseline);
+    EXPECT_EQ(JsonStringify(WriteWorldPartitionManifest(*manifest)), JsonStringify(WriteWorldPartitionManifest(baseline)));
 }
 
 TEST(WorldPartitionManifest, ReadAcceptsMissingOptionals)
@@ -289,7 +291,7 @@ TEST(WorldPartitionManifest, EndpointAndDebugMapsRoundTrip)
     std::string error;
     const auto reread = ReadWorldPartitionManifest(written, &error);
     ASSERT_TRUE(reread.has_value()) << error;
-    EXPECT_EQ(*reread, manifest);
+    EXPECT_EQ(JsonStringify(WriteWorldPartitionManifest(*reread)), JsonStringify(written));
 }
 
 TEST(WorldPartitionManifest, LinkApertureFramesRoundTripAndAreAllOrNothing)
@@ -313,7 +315,7 @@ TEST(WorldPartitionManifest, LinkApertureFramesRoundTripAndAreAllOrNothing)
     std::string error;
     const auto reread = ReadWorldPartitionManifest(written, &error);
     ASSERT_TRUE(reread.has_value()) << error;
-    EXPECT_EQ(*reread, manifest);
+    EXPECT_EQ(JsonStringify(WriteWorldPartitionManifest(*reread)), JsonStringify(written));
 
     // An endpoint with some of a frame's keys and not the rest is malformed.
     std::string text = JsonStringify(written, false);
@@ -368,7 +370,7 @@ TEST(WorldPartitionManifest, GraphStreamingRoundTripsPresentSubset)
     EXPECT_EQ(reread->Graphs[0].Streaming.Radius, 250.0);
     EXPECT_EQ(reread->Graphs[0].Streaming.NeighborLogicHops, 0);
     EXPECT_FALSE(reread->Graphs[0].Streaming.ResidentZoneCap.has_value());
-    EXPECT_EQ(*reread, manifest);
+    EXPECT_EQ(JsonStringify(WriteWorldPartitionManifest(*reread)), JsonStringify(written));
 }
 
 TEST(WorldPartitionManifest, GraphStreamingOmittedWhenAllAbsent)
@@ -512,4 +514,34 @@ TEST(WorldPartitionManifest, ReadRejectsAnInvalidPresentationLayerNamingWhere)
     std::string error;
     EXPECT_FALSE(ReadWorldPartitionManifest(*json, &error).has_value());
     EXPECT_NE(error.find("presentation"), std::string::npos) << error;
+}
+
+TEST(WorldPartitionManifest, CookedScenesAreNamedByAssetReference)
+{
+    WorldPartitionManifest manifest = ParseFixture(CanonicalFixture);
+    const AssetId id = AssetIdOfPath("asset://levels/hub.smap");
+    manifest.CookedWorldSceneRef = { .Type = AssetType::Scene, .Path = "asset://levels/world.smap" };
+    manifest.Zones[0].CookedSceneRef = { .Type = AssetType::Scene, .Path = "asset://levels/hub.smap", .Id = id };
+
+    const WorldPartitionManifest read =
+        ParseFixture(JsonStringify(WriteWorldPartitionManifest(manifest)).c_str());
+    EXPECT_EQ(read.CookedWorldSceneRef.Type, AssetType::Scene);
+    EXPECT_EQ(read.CookedWorldSceneRef.Path, "asset://levels/world.smap");
+    EXPECT_EQ(read.Zones.at(0).CookedSceneRef.Type, AssetType::Scene);
+    EXPECT_EQ(read.Zones.at(0).CookedSceneRef.Path, "asset://levels/hub.smap");
+    EXPECT_EQ(read.Zones.at(0).CookedSceneRef.Id, id);
+    EXPECT_FALSE(read.Zones.at(1).CookedSceneRef.IsValid());
+}
+
+TEST(WorldPartitionManifest, ACookedSceneNamedByAFilePathIsRefused)
+{
+    std::string error;
+    EXPECT_FALSE(TryParse(R"json({ "format_version": 1, "cooked_world_scene": ".cooked/levels/world.smap" })json", &error)
+                     .has_value());
+    EXPECT_NE(error.find("cooked_world_scene is not an asset reference"), std::string::npos) << error;
+
+    EXPECT_FALSE(TryParse(R"json({ "format_version": 1, "zones": [ { "id": "00000000000000a1",
+        "bounds": { "min": [0,0,0], "max": [1,1,1] }, "cooked_scene": ".cooked/levels/hub.smap" } ] })json", &error)
+                     .has_value());
+    EXPECT_NE(error.find("cooked_scene is not an asset reference"), std::string::npos) << error;
 }

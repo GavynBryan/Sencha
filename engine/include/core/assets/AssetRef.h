@@ -42,6 +42,8 @@ enum class AssetType : uint16_t
     Navigation = 16,
     // A recording decoded as it plays, where Audio is samples (docs/audio/music.md).
     CompressedAudio = 17,
+    // A cooked world (.swmap): its zones and the scene each loads.
+    World = 18,
     // One past the last real kind, so a range check over the enum cannot go
     // stale the next time one is added. Never serialized, never a valid tag.
     Count,
@@ -88,6 +90,7 @@ inline constexpr AssetTypeName kAssetTypeNames[] = {
     { AssetType::Font, "Font" },
     { AssetType::Navigation, "Navigation" },
     { AssetType::CompressedAudio, "CompressedAudio" },
+    { AssetType::World, "World" },
 };
 
 // A kind with no name would be written as "Unknown" and refused when read back, and with it the whole

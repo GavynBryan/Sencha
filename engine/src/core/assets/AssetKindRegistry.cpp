@@ -119,6 +119,8 @@ const AssetKindRegistry& BuiltinAssetKindRegistry()
         add(AssetType::Collision, "Collision", { ".scol" });
         add(AssetType::ProbeVolume, "ProbeVolume", { ".sprobe" });
         add(AssetType::Navigation, "Navigation", { ".snav" });
+        // Read once by LoadedLevel, which keeps the world it describes.
+        add(AssetType::World, "World", { ".swmap" });
         return built;
     }();
     return kinds;
