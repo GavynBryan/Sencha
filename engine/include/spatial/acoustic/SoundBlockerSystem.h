@@ -70,7 +70,7 @@ private:
     void QueueTouched(const Blocker& blocker);
     void Queue(OpenRectangle& rectangle);
     void MeasureQueued(AcousticZones& zones);
-    [[nodiscard]] AcousticLoss Measure(const AcousticZones& zones, OpenRectangle& rectangle);
+    void Measure(AcousticZones& zones, OpenRectangle& rectangle);
 
     const PhysicsWorld* Bodies;
     PhysicsQueries Queries;

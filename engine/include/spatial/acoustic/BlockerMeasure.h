@@ -21,6 +21,7 @@ struct StandingBlocker
     EntityId Entity;
     PhysicsBodyId Body;
     float Decibels = 0.0f;  // what it stops where it covers an opening completely
+    std::size_t Covered = 0;  // open places of the rectangle where it is the strongest, once measured
 };
 
 inline constexpr std::size_t kRaysAcross = 8;
@@ -31,7 +32,7 @@ inline constexpr std::size_t kRaysThrough = kRaysAcross * kRaysAcross;
                                                        const AcousticZone& there);
 
 // What the blockers take from sound through the way's rectangle, from the part of its open places that each covers.
-// Where two cover the same part the stronger counts.
+// Where two cover the same part the stronger counts. Adds to each one's Covered.
 [[nodiscard]] AcousticLoss MeasureBlockers(const AcousticWay& way, const std::bitset<kRaysThrough>& open,
-                                           std::span<const StandingBlocker> strongestFirst,
+                                           std::span<StandingBlocker> strongestFirst,
                                            const PhysicsQueries& bodies);

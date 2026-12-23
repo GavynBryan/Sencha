@@ -66,7 +66,7 @@ void AcousticZones::Remove(ZoneId zone)
     std::erase_if(CurrentlyBlocked, [zone](const BlockedRectangle& blocked) { return blocked.Zone == zone || blocked.ToZone == zone; });
 }
 
-void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId strongest)
+void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker)
 {
     // Less than this changes how loud a way round is, and not which one is best.
     constexpr float kWorthWalkingAgain = 3.0f;
@@ -78,9 +78,9 @@ void AcousticZones::Block(ZoneId zone, const AcousticWay& way, const AcousticLos
                                                      .Rectangle = way.Rectangle,
                                                      .Frame = way.Frame,
                                                      .Loss = {},
-                                                     .Strongest = {} });
+                                                     .Blocker = {} });
     blocked->Loss = loss;
-    blocked->Strongest = strongest;
+    blocked->Blocker = blocker;
     if (std::abs(loss.Decibels - blocked->DecibelsWalked) >= kWorthWalkingAgain)
     {
         blocked->DecibelsWalked = loss.Decibels;

@@ -188,6 +188,21 @@ TEST_F(SoundBlockerTest, OfTwoOneBehindTheOtherTheStrongerCounts)
     EXPECT_NEAR(LossOf(0).Decibels, 40.0f, 0.01f);
 }
 
+TEST_F(SoundBlockerTest, ADoorwayIsBlockedByWhatCoversMostOfIt)
+{
+    Put(kHouse, WallWithDoorways(1));
+    const EntityId curtain = Stand(Vec3d::Zero(), kHalfDoor, 5.0f, true);
+    Stand({ kHalfDoorway.X + 0.05f, 0.0f, 0.2f }, { 0.1f, 1.0f, 0.1f }, 60.0f);
+    Tick();
+    ASSERT_EQ(Zones.BlockedRectangles().size(), 1u);
+    EXPECT_EQ(Zones.BlockedRectangles()[0].Blocker, curtain) << "the crate touches it and covers none of it";
+
+    Stand({ -0.4f, 0.0f, 0.2f }, { 0.1f, 1.0f, 0.1f }, 60.0f);
+    Tick();
+    EXPECT_GT(LossOf(0).Decibels, 5.0f);
+    EXPECT_EQ(Zones.BlockedRectangles()[0].Blocker, curtain) << "the crate covers a quarter of it";
+}
+
 TEST_F(SoundBlockerTest, ACurtainPeopleWalkThroughStopsSound)
 {
     Put(kHouse, WallWithDoorways(1));

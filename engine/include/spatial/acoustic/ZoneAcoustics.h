@@ -34,7 +34,7 @@ struct BlockedRectangle
     std::uint32_t Rectangle = 0;
     ApertureFrame Frame;
     AcousticLoss Loss;
-    EntityId Strongest; // of what stands there: one door can stand in several, where zones overlap
+    EntityId Blocker; // what covers most of it: one door can stand in several, where zones overlap
     float DecibelsWalked = 0.0f; // when BlockingVersion last changed for it
 };
 
@@ -57,9 +57,9 @@ public:
     void Put(ZoneId zone, LoadedAcousticZone loaded, std::span<const DockEndpoint> docks);
     void Remove(ZoneId zone);
 
-    // Has what stands in the rectangle of `way`, one of the zone's own, take `loss` from sound both ways, `strongest`
-    // being the entity that takes most of it. No loss clears it.
-    void Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId strongest);
+    // Has what stands in the rectangle of `way`, one of the zone's own, take `loss` from sound both ways, `blocker`
+    // being the entity that covers most of it. No loss clears it.
+    void Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker);
     [[nodiscard]] std::span<const BlockedRectangle> BlockedRectangles() const { return CurrentlyBlocked; }
     // Another number once an opening is blocked so much more or less that the best way round may be another.
     [[nodiscard]] std::uint64_t BlockingVersion() const { return CurrentBlocking; }

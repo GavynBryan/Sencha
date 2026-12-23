@@ -157,22 +157,26 @@ void SoundBlockerSystem::MeasureQueued(AcousticZones& zones)
         left -= takes;
         ToMeasure.pop_front();
         rectangle.IsWaiting = false;
-        const AcousticLoss loss = Measure(zones, rectangle);
-        zones.Block(rectangle.Zone, *rectangle.Way, loss, Standing.empty() ? EntityId{} : Standing.front().Entity);
+        Measure(zones, rectangle);
     }
 }
 
-AcousticLoss SoundBlockerSystem::Measure(const AcousticZones& zones, OpenRectangle& rectangle)
+void SoundBlockerSystem::Measure(AcousticZones& zones, OpenRectangle& rectangle)
 {
     Standing.clear();
     for (const Blocker& blocker : Blockers)
         if (Touches(blocker, *rectangle.Way))
             Standing.push_back({ .Entity = blocker.Entity, .Body = blocker.Body, .Decibels = blocker.Decibels });
-    std::ranges::stable_sort(Standing, std::greater{}, &StandingBlocker::Decibels);
     if (Standing.empty())
-        return {};
+    {
+        zones.Block(rectangle.Zone, *rectangle.Way, {}, {});
+        return;
+    }
+    std::ranges::stable_sort(Standing, std::greater{}, &StandingBlocker::Decibels);
     if (!rectangle.OpenPlaces)
         rectangle.OpenPlaces =
             FindOpenPlaces(*rectangle.Way, zones.Find(rectangle.Zone)->Zone, zones.Find(rectangle.Way->ToZone)->Zone);
-    return MeasureBlockers(*rectangle.Way, *rectangle.OpenPlaces, Standing, Queries);
+    const AcousticLoss loss = MeasureBlockers(*rectangle.Way, *rectangle.OpenPlaces, Standing, Queries);
+    const auto most = std::ranges::max_element(Standing, {}, &StandingBlocker::Covered);
+    zones.Block(rectangle.Zone, *rectangle.Way, loss, most->Entity);
 }

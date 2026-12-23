@@ -20,12 +20,14 @@ Vec3d PlaceOf(const ApertureFrame& frame, std::size_t ray)
 }
 
 float DecibelsAlong(const Vec3d& from, const Vec3d& direction, float metres,
-                    std::span<const StandingBlocker> strongestFirst, const PhysicsQueries& bodies)
+                    std::span<StandingBlocker> strongestFirst, const PhysicsQueries& bodies)
 {
-    for (const StandingBlocker& blocker : strongestFirst)
-        if (bodies.RaycastBody(blocker.Body, from, direction, metres))
-            return blocker.Decibels;
-    return 0.0f;
+    const auto met = std::ranges::find_if(strongestFirst, [&](const StandingBlocker& blocker)
+                                          { return bodies.RaycastBody(blocker.Body, from, direction, metres).has_value(); });
+    if (met == strongestFirst.end())
+        return 0.0f;
+    ++met->Covered;
+    return met->Decibels;
 }
 
 // Adds up sound as energy, so what little is open counts for most.
@@ -64,7 +66,7 @@ std::bitset<kRaysThrough> FindOpenPlaces(const AcousticWay& way, const AcousticZ
 }
 
 AcousticLoss MeasureBlockers(const AcousticWay& way, const std::bitset<kRaysThrough>& open,
-                             std::span<const StandingBlocker> strongestFirst, const PhysicsQueries& bodies)
+                             std::span<StandingBlocker> strongestFirst, const PhysicsQueries& bodies)
 {
     if (strongestFirst.empty())
         return {};

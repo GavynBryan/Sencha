@@ -685,6 +685,38 @@ TEST_F(AcousticQueryTest, ADoorTwoZonesKnowOfTakesTheMoreOfWhatEachMeasured)
     EXPECT_FLOAT_EQ(Between({ 1.0f, 1.0f, 3.0f }, { 11.0f, 1.0f, 3.0f })[0].Route.Loss.Decibels, kShut.Decibels);
 }
 
+TEST_F(AcousticQueryTest, TwoDoorsTwoZonesKnowOfCountOnceEach)
+{
+    Level level;
+    AddShell(level, { kPitch * 3.0f - kWall, kHeight, kRoom });
+    AddWallWithHoles(level, kRoom, kWall, std::array{ kDoor });
+    AddWallWithHoles(level, kPitch + kRoom, kWall, std::array{ kDoor });
+    PutWhole(level);
+    Zones.Put(kEast, Loaded(Bake(level).Zone), {});
+    for (const ZoneId zone : { kWest, kEast })
+        for (const AcousticWay& way : Zones.Find(zone)->Ways)
+            Zones.Block(zone, way, kShut, { way.Frame.Origin.X < kPitch ? 41u : 40u, 1 });
+    ASSERT_EQ(Zones.BlockedRectangles().size(), 4u);
+    const auto heard = Between({ 1.0f, 1.0f, 3.0f }, { kPitch * 2.0f + 3.0f, 1.0f, 3.0f });
+    EXPECT_FLOAT_EQ(heard[0].Route.Loss.Decibels, kShut.Decibels * 2.0f);
+}
+
+TEST_F(AcousticQueryTest, RoundTheEndOfWhatShutsTheLineIsAWayRound)
+{
+    constexpr Hole kBeside{ 4.5f, 5.5f, 0.0f, 2.1f };
+    PutWhole(TwoRooms(std::array{ kDoor, kBeside }));
+    constexpr EntityId kCrate{ 40, 1 };
+    constexpr AcousticLoss kClipped{ .Decibels = 0.5f, .HighDecibels = 0.75f };
+    for (const AcousticWay& way : Zones.Find(kWest)->Ways)
+        Zones.Block(kWest, way, std::abs(way.Frame.Origin.Z - kDoorway) < 0.5f ? kShut : kClipped, kCrate);
+
+    const auto heard = Between({ 1.0f, 1.0f, 3.0f }, { 11.0f, 1.0f, 3.0f });
+    EXPECT_FLOAT_EQ(heard[0].Route.Loss.Decibels, kShut.Decibels);
+    const std::vector<AcousticArrival> around = OfKind(heard, AcousticArrivalKind::Around);
+    ASSERT_EQ(around.size(), 1u) << "the crate only clips the doorway beside";
+    EXPECT_LT(around[0].Route.Loss.Decibels, kShut.Decibels);
+}
+
 TEST_F(AcousticQueryTest, ADoorThatShutsFartherOnSendsSoundAnotherWayAtOnce)
 {
     constexpr Hole kFirst{ 0.5f, 1.5f, 0.0f, 2.1f };

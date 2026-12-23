@@ -88,13 +88,14 @@ public:
 private:
     void FindSolids(const Vec3d& other);
     void FindCrossedRectangles(const Vec3d& other);
+    [[nodiscard]] AcousticLoss LossOfCrossed() const;
     void AskAround(const Vec3d& other);
-    [[nodiscard]] bool GoesPast(const AcousticRoute& route, EntityId blocker) const;
+    [[nodiscard]] bool GoesPastWhereCrossed(const AcousticRoute& route, EntityId blocker) const;
     [[nodiscard]] bool IsAlongLine(const AcousticRoute& route) const;
 
     AcousticWalk Walk;
     SolidLine Line;
-    std::vector<BlockedRectangle> CrossedRectangles;  // by the last Ask's straight line, one for each blocker
+    std::vector<BlockedRectangle> CrossedRectangles;  // by the last Ask's straight line, those of one blocker together
     std::vector<AcousticPlace> Places;
     std::vector<AcousticArrival> Arrivals;
 };

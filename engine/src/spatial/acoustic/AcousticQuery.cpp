@@ -1,6 +1,7 @@
 #include <spatial/acoustic/AcousticQuery.h>
 
 #include <algorithm>
+#include <iterator>
 
 namespace
 {
@@ -45,9 +46,7 @@ std::span<const AcousticArrival> AcousticQuery::Ask(const Vec3d& other, std::spa
     Arrivals.clear();
     FindSolids(other);
     FindCrossedRectangles(other);
-    AcousticLoss loss = LossThroughSolid(SolidLossDecibels(Line.Spans, losses));
-    for (const BlockedRectangle& crossed : CrossedRectangles)
-        loss = loss + crossed.Loss;
+    const AcousticLoss loss = LossThroughSolid(SolidLossDecibels(Line.Spans, losses)) + LossOfCrossed();
     const bool isClear = Line.Spans.empty() && CrossedRectangles.empty();
     const AcousticArrivalKind kind = isClear ? AcousticArrivalKind::Direct : AcousticArrivalKind::Through;
     Arrivals.push_back({ .Kind = kind, .Route = StraightLine(Walk.Position(), other, loss) });
@@ -74,33 +73,42 @@ void AcousticQuery::FindSolids(const Vec3d& other)
 void AcousticQuery::FindCrossedRectangles(const Vec3d& other)
 {
     CrossedRectangles.clear();
-    for (const BlockedRectangle& blocked : Walk.WalkedZones().BlockedRectangles())
-    {
-        if (!CrossAperture(blocked.Frame, Walk.Position(), other))
-            continue;
-        const auto same = std::ranges::find(CrossedRectangles, blocked.Strongest, &BlockedRectangle::Strongest);
-        if (same == CrossedRectangles.end())
-            CrossedRectangles.push_back(blocked);
-        else if (blocked.Loss.Decibels > same->Loss.Decibels)
-            *same = blocked;
-    }
+    std::ranges::copy_if(Walk.WalkedZones().BlockedRectangles(), std::back_inserter(CrossedRectangles),
+                         [&](const BlockedRectangle& blocked)
+                         { return CrossAperture(blocked.Frame, Walk.Position(), other).has_value(); });
+    std::ranges::sort(CrossedRectangles, {}, &BlockedRectangle::Blocker);
 }
 
-bool AcousticQuery::GoesPast(const AcousticRoute& route, EntityId blocker) const
+// One door can stand in several of them, and takes the most it was measured to in any.
+AcousticLoss AcousticQuery::LossOfCrossed() const
 {
-    return std::ranges::any_of(Walk.WalkedZones().BlockedRectangles(), [&](const BlockedRectangle& blocked) {
-        return blocked.Strongest == blocker
-            && std::ranges::find(Walk.TurnsOf(route), blocked.Rectangle, &AcousticTurn::Rectangle)
-                   != Walk.TurnsOf(route).end();
+    const auto decibels = [](const BlockedRectangle& crossed) { return crossed.Loss.Decibels; };
+    AcousticLoss loss;
+    for (auto first = CrossedRectangles.begin(); first != CrossedRectangles.end();)
+    {
+        const auto last = std::ranges::upper_bound(first, CrossedRectangles.end(), first->Blocker, {},
+                                                   &BlockedRectangle::Blocker);
+        loss = loss + std::ranges::max_element(first, last, {}, decibels)->Loss;
+        first = last;
+    }
+    return loss;
+}
+
+bool AcousticQuery::GoesPastWhereCrossed(const AcousticRoute& route, EntityId blocker) const
+{
+    const std::span<const AcousticTurn> turns = Walk.TurnsOf(route);
+    return std::ranges::any_of(CrossedRectangles, [&](const BlockedRectangle& crossed) {
+        return crossed.Blocker == blocker
+            && std::ranges::find(turns, crossed.Rectangle, &AcousticTurn::Rectangle) != turns.end();
     });
 }
 
-// With nothing solid on the straight line, what goes past every blocker the line does has come along it. What leaves
-// one of them out has found a way round.
+// With nothing solid on the straight line, what goes past every blocker where the line does has come along it. What
+// leaves one out, or passes it where it covers less, has found a way round.
 bool AcousticQuery::IsAlongLine(const AcousticRoute& route) const
 {
     return Line.Spans.empty() && std::ranges::all_of(CrossedRectangles, [&](const BlockedRectangle& crossed)
-                                                     { return GoesPast(route, crossed.Strongest); });
+                                                     { return GoesPastWhereCrossed(route, crossed.Blocker); });
 }
 
 void AcousticQuery::AskAround(const Vec3d& other)

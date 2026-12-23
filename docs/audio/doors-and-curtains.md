@@ -25,8 +25,8 @@ and 3 dB with half of it open. A blast door with the same tenth open is no bette
 
 For a curtain that people walk through, tick `is_trigger` on the collider. It then needs no `RigidBody`.
 
-With several in one doorway, such as double doors, each covers its own part. Where two are one behind the other in
-the same doorway the stronger counts, and they do not add up.
+With several in one doorway, such as double doors, each covers its own part. Where two are one behind the other in the
+same doorway, or in doorways less than about half a metre apart, the stronger counts and they do not add up.
 
 ## What it does not do
 
@@ -34,7 +34,7 @@ the same doorway the stronger counts, and they do not add up.
   anything. **Acoustics** in Kyusu draws those openings. A crate in the middle of a room muffles nothing, however
   large it is.
 - A passage more than about a metre long, such as a doorway through a very thick wall, has its opening at one end. A
-  door anywhere else in it muffles nothing. Put the door at the end where Kyusu draws the opening.
+  door in it more than half a metre from there muffles nothing. Put the door at the end where Kyusu draws the opening.
 - Level geometry needs no `SoundBlocker`. The cook already knows it ([acoustic-bake.md](acoustic-bake.md)).
 - A level that was not cooked with acoustics has no openings, so a `SoundBlocker` does nothing there.
 - A door only counts while its zone has physics. In a zone kept without it the doorway is open to sound.
@@ -54,7 +54,7 @@ same way from one and a half times the decibels.
 
 `AcousticZones::Block` keeps the answer on the opening, for both directions and for both zones where it joins two.
 [The acoustic query](acoustic-query.md) reads it from there. Where zones overlap, one door can stand in an opening of
-each. The straight line counts it once.
+each, so every opening remembers which blocker covers most of it, and the straight line counts each blocker once.
 
 When an opening has become 3 dB easier or harder to get through, every search for the ways round
 (`AcousticWalk`) is made again, wherever the opening is. A shutter that never stops moving has that happen for as long
@@ -62,7 +62,7 @@ as it moves. It costs what a listener who keeps walking does.
 
 | Limit | Value | What happens past it |
 | --- | --- | --- |
-| Rectangles measured in a tick | 32 (`kMostMeasuredATick`). One measured for the first time counts as 8 | The rest wait for the next tick, longest waiting first, and sound goes by what they last measured. Nothing is dropped, so nothing is logged. `SoundBlockerSystem::Waiting` says how many. When a zone comes or goes, all that are blocked are measured again and the order starts afresh. |
+| Rectangles measured in a tick | 32 (`kMostMeasuredATick`). One measured for the first time counts as 8 | The rest wait for the next tick, longest waiting first, and sound goes by what they last measured. Nothing is dropped, so nothing is logged. `SoundBlockerSystem::Waiting` says how many. When a zone comes or goes, all that are blocked are measured again, each as if for the first time, before the doors of a zone that came. With 40 blocked that is 10 ticks in which a door that came lets sound by. |
 | Decibels an opening can lose | 120 (`kMostBlocked`) | More is taken as 120, and less than 0 as 0. |
 | Rays through an opening | 64 | A gap narrower than an eighth of the opening can be missed. |
 
