@@ -2,6 +2,7 @@
 
 #include "BakeTriangleGather.h"
 #include "CookSourceFiles.h"
+#include "DecalCookInput.h"
 #include "NavigationCookInput.h"
 #include "EditorDocument.h"
 #include "PlacedMeshes.h"
@@ -690,6 +691,8 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
                     + " exceeds the piece limit;";
         return fail(message.c_str());
     }
+    snapshot.Decals = CollectDecals(document, assets, files, sceneIndices, snapshot.Brushes.Render,
+                                    snapshot.AuthoringDiagnostics);
     if (selectNavigation)
     {
         NavigationSettingsLookup settings = FindNavigationSettings(files.Root());

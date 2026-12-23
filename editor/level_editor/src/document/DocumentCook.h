@@ -45,7 +45,7 @@ struct DocumentCookResult
     std::string              ProfileId;
     std::string              Error;
     std::vector<std::string> ReusedSteps;
-    std::vector<std::string> GeneratedMeshPaths; // asset:// per cell and fluid surface, in cook order
+    std::vector<std::string> GeneratedMeshPaths; // asset:// per cell, fluid surface and mesh of decals, in cook order
     std::filesystem::path    CookedScenePath;
     uint64_t                 ContentHash = 0; // the hash the cooked cache keyed this cook by
     std::size_t              CellCount = 0;
@@ -65,6 +65,8 @@ struct DocumentCookResult
     std::size_t              NavigationTileCount = 0;    // across every profile
     std::size_t              NavigationPolygonCount = 0;
     std::optional<AcousticCookSummary> Acoustics; // of the bake, or of the one reused
+    std::vector<std::uint32_t> DecalsOnNothing;    // by place in DecalCookInput::Decals
+    std::vector<std::int32_t>  CrowdedDecalOrders; // of decals in more runs of a material than one mesh draws
     // Structured problems from cook steps, naming the authored record at fault.
     // Any Error also fails the cook and sets Error.
     std::vector<CookDiagnostic> Diagnostics;

@@ -9,6 +9,7 @@
 #include "CookStepCache.h"
 #include "CookStepProgress.h"
 #include "CookedSceneAssembly.h"
+#include "DecalCook.h"
 #include "DocumentAcousticCook.h"
 #include "DocumentArtifactCatalog.h"
 #include "DocumentBakeOcclusion.h"
@@ -84,6 +85,7 @@ void ReportKept(const DocumentCookSnapshot& snapshot, const std::optional<CookSt
 {
     result.Diagnostics.insert(result.Diagnostics.begin(), snapshot.AuthoringDiagnostics.begin(),
                               snapshot.AuthoringDiagnostics.end());
+    ReportDecals(snapshot.Decals, result);
     if (snapshot.Acoustics && acoustics)
         ReportReusedAcoustics(*acoustics, stem, snapshot.Acoustics->Params, result);
 }

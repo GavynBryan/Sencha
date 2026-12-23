@@ -3,10 +3,10 @@
 A decal is geometry: the surface's own triangles, clipped to the decal's box. The pieces lie exactly on
 the surface and keep its normals and lightmap coordinates, so they are lit as the surface under them is.
 
-**Today** a decal can be modelled into a mesh, or cut by code with the clip below and drawn as any mesh is.
-Loaded meshes already keep the triangles that marks will be cut from. Nothing in Kyusu places a decal yet and
-nothing makes a mark while the game runs; the approved design of both is
-[docs/plans/decals.md](../plans/decals.md).
+**Today** a level can hold placed decals, which its cook cuts out of what they lie on, and a decal can be
+modelled into a mesh. Kyusu edits a placed decal as it does any component, and shows it only in the cooked level: it has no
+tool for one yet. Loaded meshes already keep the triangles that marks will be cut from, and nothing makes a mark while the
+game runs yet. The approved design of both is [docs/plans/decals.md](../plans/decals.md).
 
 ## Decal materials
 
@@ -33,6 +33,42 @@ A decal lights its pixels again, so a wall under four of them costs what five wa
 [features-and-passes.md](features-and-passes.md#meshforwardpass).
 
 In the Materials workspace the preview lays the decal on a plain surface of the shape shown.
+
+## Placed decals
+
+An entity with a `decal` component presses a picture onto the surfaces inside a box about it. The entity's Z points out of
+the wall at whoever looks, its Y is the picture's top, and its scale stretches the box and never mirrors the picture.
+
+| Field | Meaning |
+|---|---|
+| `material` | The picture: a material whose alpha mode is `decal` |
+| `size` | The picture's width and height, metres |
+| `depth` | How deep the box is, metres: half in front of the entity and half behind. A quarter of a metre lies on one wall; one that goes round a corner needs about its own width |
+| `order` | Which of two that overlap lies on top, the higher. It becomes the `decal_order` of what is drawn |
+| `angle` | How far a surface may turn away from the picture and still take it, 60 degrees unless set |
+
+**What one lies on.** Every surface inside the box that stands still: brushes, and placed meshes that physics does not move
+(neither they nor anything they hang from is a character or a body that is not static). A decal that hangs from an entity
+with a mesh lies on that mesh only, moving or not, which is how a crate gets its stencil. It may hang from it through other
+entities; the nearest mesh above it counts. Only opaque sections take one: not grates, glass or other decals, not a
+surface its material's shader moves, not a hidden section and not a skinned mesh. A decal hidden in Kyusu is not cooked.
+
+**What the cook makes** (`document/DecalCook.h`). For each cell of brushes or placed mesh, and each order, one mesh of the
+pieces `ClipToDecalBox` cuts out of it, drawn by a `StaticMesh` entity that casts no shadow and blocks no baked light. The
+component itself is not in the cooked level, so the game knows nothing of it. The pieces are cut after the lightmap is laid
+out and carry its coordinates, whether its light is baked by that cook or kept from an earlier one. On a placed mesh the entity is
+that mesh's child, in its space and with its part of the lightmap, so it moves, streams and is destroyed with it. Hiding the
+mesh while the game runs does not hide its decals.
+
+- **Of one order**, decals keep the order of the document. Neighbours in it that share a material share a section. Past 32 such
+  runs on one surface the cook makes another mesh, and warns, for which of two meshes of one order lies on top is not
+  promised.
+- **A decal that cannot be laid** is a warning that names it: `decal.left_out` when its material, its box or what it hangs
+  from is at fault, `decal.on_nothing` when nothing in its box takes it. A prefab cooked alone reports the second for a decal meant for the
+  wall it will be placed on; placed in a level, the decal lies on that wall.
+- **What cooks a level again:** a change to a decal, to whether a material takes them, or to what they lie on.
+
+A decal does not reach into another zone: each zone's cook sees its own surfaces.
 
 ## The clip
 

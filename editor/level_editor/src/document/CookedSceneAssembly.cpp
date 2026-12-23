@@ -4,6 +4,7 @@
 #include "CookGraph.h"
 #include "CookStepCache.h"
 #include "CookStepProgress.h"
+#include "DecalCook.h"
 #include "DocumentArtifactCatalog.h"
 #include "DocumentCookContext.h"
 #include "DocumentCookSnapshot.h"
@@ -51,6 +52,8 @@ bool WriteCookedSceneArtifacts(const DocumentCookContext& ctx,
         return false;
     }
     std::ranges::move(cellEntities, std::back_inserter(entities->AsArray()));
+    if (!EmitDecals(ctx, snapshot.Decals, meshes, cooked))
+        return false;
     progress.Complete();
     if (progress.Cancelled(result))
         return false;

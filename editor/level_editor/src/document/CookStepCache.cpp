@@ -59,6 +59,32 @@ namespace
                 + "' to '" + destination.generic_string() + "'";
         return false;
     }
+
+    constexpr std::string_view kDecalsOnNothing = "decals_on_nothing";
+    constexpr std::string_view kCrowdedDecalOrders = "crowded_decal_orders";
+
+    template <typename Number>
+    void ReadNumbers(const JsonValue& metadata, std::string_view field, std::vector<Number>& numbers)
+    {
+        const JsonValue* list = metadata.Find(field);
+        if (list == nullptr || !list->IsArray())
+            return;
+        for (const JsonValue& number : list->AsArray())
+            if (number.IsNumber())
+                numbers.push_back(static_cast<Number>(number.AsNumber()));
+    }
+
+    // An empty list is left out.
+    template <typename Number>
+    void WriteNumbers(JsonValue::Object& metadata, std::string_view field, const std::vector<Number>& numbers)
+    {
+        if (numbers.empty())
+            return;
+        JsonValue::Array list;
+        for (const Number number : numbers)
+            list.push_back(JsonValue(static_cast<double>(number)));
+        metadata.emplace_back(std::string(field), JsonValue(std::move(list)));
+    }
 }
 
 std::filesystem::path DocumentCookReceiptPath(
@@ -188,11 +214,13 @@ void RestoreDocumentCookResultMetadata(
     result.LightmapAtlasWidth = static_cast<std::uint32_t>(number("atlas_width"));
     result.LightmapAtlasHeight = static_cast<std::uint32_t>(number("atlas_height"));
     result.EffectiveLuxelSize = static_cast<float>(number("effective_luxel_size"));
+    ReadNumbers(metadata, kDecalsOnNothing, result.DecalsOnNothing);
+    ReadNumbers(metadata, kCrowdedDecalOrders, result.CrowdedDecalOrders);
 }
 
 JsonValue DocumentCookResultMetadata(const DocumentCookResult& result)
 {
-    return JsonValue(JsonValue::Object{
+    JsonValue::Object metadata{
         { "cell_count", JsonValue(static_cast<double>(result.CellCount)) },
         { "direct_light_count", JsonValue(static_cast<double>(result.DirectLightCount)) },
         { "probe_volume_count", JsonValue(static_cast<double>(result.ProbeVolumeCount)) },
@@ -200,5 +228,8 @@ JsonValue DocumentCookResultMetadata(const DocumentCookResult& result)
         { "atlas_width", JsonValue(static_cast<double>(result.LightmapAtlasWidth)) },
         { "atlas_height", JsonValue(static_cast<double>(result.LightmapAtlasHeight)) },
         { "effective_luxel_size", JsonValue(result.EffectiveLuxelSize) },
-    });
+    };
+    WriteNumbers(metadata, kDecalsOnNothing, result.DecalsOnNothing);
+    WriteNumbers(metadata, kCrowdedDecalOrders, result.CrowdedDecalOrders);
+    return JsonValue(std::move(metadata));
 }
