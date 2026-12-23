@@ -4,6 +4,7 @@
 #include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
+#include <physics/PhysicsTypes.h>
 
 #include <cstdint>
 #include <type_traits>
@@ -45,6 +46,11 @@ SupportState
     SENCHA_FIELD("surface_kind")
     SENCHA_LOCAL_ONLY
     GameplayTagId SurfaceKind{};
+
+    // The surface's own friction, as its collider or its triangle has it.
+    SENCHA_FIELD("surface_friction")
+    SENCHA_OWNER_ONLY
+    float SurfaceFriction = kDefaultBodyFriction;
 
     SENCHA_FIELD("contact_point")
     SENCHA_LOCAL_ONLY

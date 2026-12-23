@@ -39,6 +39,7 @@ struct BoundMovementLayerCondition
     std::optional<LocomotionModeId> Mode;
     MovementSupportCondition Support = MovementSupportCondition::Any;
     std::optional<float> ImmersionAtLeast;
+    std::optional<float> SurfaceFrictionAtMost;
     std::optional<bool> Jump;
     BoundMovementTagQuery Tags;
 };
@@ -88,6 +89,7 @@ using ResolveLocomotionModeFn =
 struct MovementResolveContext
 {
     SupportKind Support = SupportKind::None;
+    float SurfaceFriction = kDefaultBodyFriction; // means nothing without support
     float Immersion = 0.0f;
     bool Jump = false;
     LocomotionModeId Mode;
