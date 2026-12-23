@@ -2,9 +2,11 @@
 
 #include "project/CookSession.h"
 
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <math/Vec.h>
 #include <render/EditorLineSegment.h>
+#include <spatial/acoustic/ZoneAcoustics.h>
 
 #include <cstdint>
 #include <memory>
@@ -25,7 +27,13 @@ enum class PublishedAcousticsState : std::uint8_t
     Current,
 };
 
-// The acoustics the open level's last cook published, as lines to draw. Read on a task thread, and
+struct ReadAcoustics
+{
+    AcousticZones Zones;
+    GameplayTagRegistry Surfaces; // every name the zones use
+};
+
+// The acoustics the open level's last cook published, to draw and to ask. Read on a task thread, and
 // read again when the level or its cook changes. Owner thread.
 class PublishedAcoustics
 {
@@ -44,6 +52,8 @@ public:
     using Lines = std::shared_ptr<const std::vector<EditorLineSegment>>;
     // Null while there is nothing to draw.
     [[nodiscard]] Lines Shown() const { return Loaded->Drawn; }
+    // Null while there is nothing to ask.
+    [[nodiscard]] const ReadAcoustics* Asked() const { return Loaded->Asked.get(); }
     // Above the middle of what is drawn: where to say that it is out of date.
     [[nodiscard]] Vec3d Top() const { return Loaded->Top; }
 
@@ -59,8 +69,9 @@ private:
     struct Content
     {
         PublishedAcousticsState State = PublishedAcousticsState::Hidden;
-        Lines Drawn;
-        Vec3d Top;
+        Lines Drawn = nullptr;
+        std::shared_ptr<const ReadAcoustics> Asked = nullptr;
+        Vec3d Top = {};
     };
 
     [[nodiscard]] static Content Read(const CookSession::Publication& published);

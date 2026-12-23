@@ -346,7 +346,7 @@ void ProjectileSystem::FixedLogic(FixedLogicContext& ctx)
         for (std::uint32_t i = 0; i < view.Count(); ++i)
             Scratch.push_back(view.Entity(i));
     });
-    const Vec3d gravity = GravityOf(world).Acceleration();
+    const Vec3d gravity = WorldGravityOf(world).Acceleration();
     for (const EntityId projectile : Scratch)
         if (world.IsAlive(projectile) && world.HasComponent<ProjectileMotion>(projectile))
             Fly(projectile, ctx.Time, gravity);

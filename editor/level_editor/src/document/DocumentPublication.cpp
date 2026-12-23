@@ -9,14 +9,13 @@
 #include "DocumentArtifactCatalog.h"
 #include "DocumentCookReuse.h"
 #include "DocumentImportPublisher.h"
-#include "project/ProjectFiles.h"
 
+#include <assets/cook/CookPrune.h>
 #include <core/assets/AssetPath.h>
 
 #include <core/hash/ContentHash.h>
 
 #include <cstdint>
-#include <set>
 #include <string>
 #include <system_error>
 #include <unordered_set>
@@ -41,25 +40,45 @@ namespace
         return dependencies;
     }
 
-    // A scene moved outside Kyusu took its id along, and only one file may go by it.
-    void ForgetWhereASourceWas(CookedCacheIndex& index, const CookedSourceEntry& cooked,
-                               const std::filesystem::path& assetsRoot)
+    // A scene moved outside Kyusu took its id along, and only one file may go by it. What a world
+    // published goes by ids of its own, and the world still loads it.
+    std::vector<CookedSourceEntry> ForgetWhereASourceWas(CookedCacheIndex& index, const CookedSourceEntry& cooked,
+                                                         std::span<const std::filesystem::path> contentRoots)
     {
+        std::vector<CookedSourceEntry> forgotten;
         if (!cooked.SourceId.IsValid())
-            return;
-        std::set<std::string> gone;
+            return forgotten;
         for (const auto& [key, entry] : index.Entries())
-            if (std::error_code ec; key.Source != cooked.SourceRelPath && entry.SourceId == cooked.SourceId
-                && !std::filesystem::exists(assetsRoot / key.Source, ec))
-                gone.insert(key.Source);
-        for (const std::string& source : gone)
-            index.Erase(source);
+            if (key.Source != cooked.SourceRelPath && entry.SourceId == cooked.SourceId
+                && !IsInWorldGeneration(key.Target) && IsSourceGone(contentRoots, key.Source))
+                forgotten.push_back(entry);
+        for (const CookedSourceEntry& entry : forgotten)
+            index.Erase({ entry.SourceRelPath, entry.Target });
+        return forgotten;
+    }
+
+    void Withdraw(const DocumentCookContext& ctx, const std::string& fileRelPath, std::string assetPath)
+    {
+        ctx.Transaction.Withdraw(ctx.AssetsRoot / fileRelPath);
+        ctx.Result.WithdrawnPaths.push_back(std::move(assetPath));
+    }
+
+    // Puts the cook's entry in place of the last one, and withdraws what only the last one named.
+    void Supersede(const DocumentCookContext& ctx, CookedCacheIndex& index, CookedSourceEntry entry,
+                   std::span<const std::filesystem::path> contentRoots)
+    {
+        std::vector<CookedSourceEntry> superseded = ForgetWhereASourceWas(index, entry, contentRoots);
+        if (const CookedSourceEntry* last = index.Find(entry.SourceRelPath, entry.Target))
+            superseded.push_back(*last);
+        index.Put(std::move(entry));
+        for (CookedArtifact& artifact : UnneededArtifacts(superseded, index))
+            Withdraw(ctx, artifact.FileRelPath, std::move(artifact.Path));
     }
 }
 
 bool StageDocumentIndex(const DocumentCookContext& ctx, std::string_view sourceRel,
                         std::uint64_t documentHash, bool runReferencedAssets,
-                        PendingAssetImport pendingImports, std::span<const std::string> composedFrom)
+                        PendingAssetImport pendingImports, const DocumentCookSnapshot& snapshot)
 {
     DocumentArtifactCatalog& catalog = ctx.Catalog;
     const DocumentCookPaths& paths = ctx.Paths;
@@ -96,9 +115,9 @@ bool StageDocumentIndex(const DocumentCookContext& ctx, std::string_view sourceR
     CookedSourceEntry entry;
     entry.SourceRelPath = std::string(sourceRel);
     entry.Target = paths.Target;
-    entry.SourceId = ReadStatedId(assetsRoot / std::string(sourceRel)).value_or(AssetId{});
+    entry.SourceId = snapshot.SourceId;
     entry.InputFingerprint = documentHash;
-    for (const std::string& source : composedFrom)
+    for (const std::string& source : snapshot.ComposedFrom)
         entry.AdditionalSources.push_back({ .RelPath = std::string(ContentRelativePath(source)) });
     for (CookedArtifact& artifact : catalog.Artifacts())
     {
@@ -112,8 +131,7 @@ bool StageDocumentIndex(const DocumentCookContext& ctx, std::string_view sourceR
             artifact.ContentHash = hash;
     }
     entry.Artifacts = catalog.Artifacts();
-    ForgetWhereASourceWas(index, entry, assetsRoot);
-    index.Put(std::move(entry));
+    Supersede(ctx, index, std::move(entry), snapshot.ContentRoots);
     if (!transaction.Seed(paths.Index, &cookError)
         || !index.SaveToFile(transaction.Stage(paths.Index).generic_string()))
     {
@@ -151,6 +169,17 @@ bool KeepForReuse(const DocumentCookContext& ctx, std::string_view sourceRel, co
     ctx.Result.Error = "CookDocument: " + error;
     return false;
 }
+
+bool StageCookState(const DocumentCookContext& ctx, std::string_view sourceRel, const DocumentCookReceipt& receipt)
+{
+    std::string error;
+    if (!SaveDocumentCookReceipt(ctx.Transaction.Stage(ctx.Paths.Receipt), receipt, &error))
+        ctx.Result.Error = "CookDocument: " + error;
+    else if (!NameCookState(ctx.AssetsRoot, sourceRel, ctx.Transaction))
+        ctx.Result.Error =
+            "CookDocument: could not write in '" + CookStateFolder(ctx.AssetsRoot, sourceRel).generic_string() + "'";
+    return ctx.Result.Error.empty();
+}
 } // namespace
 
 bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourceRel,
@@ -165,11 +194,8 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
 {
     DocumentArtifactCatalog& catalog = ctx.Catalog;
     const DocumentCookPaths& paths = ctx.Paths;
-    const std::filesystem::path& assetsRoot = ctx.AssetsRoot;
-    CookArtifactTransaction& transaction = ctx.Transaction;
     DocumentCookResult& result = ctx.Result;
     const std::string stemStr(ctx.Stem());
-    std::string cookError;
     DocumentCookReceipt receipt;
     receipt.Target = paths.Target;
     receipt.PublishedProfileId = profile.Id;
@@ -216,7 +242,7 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
     };
     for (const auto& [withdrawn, file] : withdrawals)
         if (withdrawn)
-            transaction.Withdraw(assetsRoot / ".cooked" / file);
+            Withdraw(ctx, ".cooked/" + file, AssetPathOf(file));
 
     PutCookStepReceipt(receipt, CookStepReceipt{
         .StepId = std::string(DocumentCookStepIds::BrushCells),
@@ -254,10 +280,5 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
         .Artifacts = std::move(catalog.Artifacts()),
         .Metadata = DocumentCookResultMetadata(result),
     });
-    if (!SaveDocumentCookReceipt(transaction.Stage(paths.Receipt), receipt, &cookError))
-    {
-        result.Error = "CookDocument: " + cookError;
-        return false;
-    }
-    return true;
+    return StageCookState(ctx, sourceRel, receipt);
 }

@@ -22,5 +22,5 @@ template <typename T>
 
 [[nodiscard]] inline Vec3d UpOfFrame(const Quatf& frame)
 {
-    return GravityIn(Gravity{}, GravityFrame{ frame }).Up;
+    return UpOf(GravityFrame{ frame });
 }

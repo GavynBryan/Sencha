@@ -88,8 +88,7 @@ bool PlayLoop::Play(PlayTopology topology, std::string_view profileId, std::stri
 
 bool PlayLoop::RefreshScenes()
 {
-    const std::vector<std::filesystem::path> roots(Project_->ContentRoots.begin(), Project_->ContentRoots.end());
-    return Scenes.Refresh(Project_->AssetsRoot(), roots);
+    return Scenes.Refresh(Project_->AssetsRoot(), Project_->ContentRootPaths());
 }
 
 CookList PlayLoop::ListFor(const PlayTarget& target) const

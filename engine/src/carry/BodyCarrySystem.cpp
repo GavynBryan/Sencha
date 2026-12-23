@@ -407,7 +407,7 @@ void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
     const Aim aim = AimOf(world, hold.Carrier);
     const float arm = (hold.Target.Position - aim.Origin).Magnitude();
     const float weight =
-        hold.Mass * std::abs(Simulation->GetGravityScale(hold.BodyPhysics)) * GravityOf(world).Strength;
+        hold.Mass * std::abs(Simulation->GetGravityScale(hold.BodyPhysics)) * WorldGravityOf(world).Strength;
     const float lift = std::max(hold.Seen.MaxForce - weight, 0.0f);
     const CarryHeading asked = CarryHeadingOf(world, hold.Carrier, aim);
     hold.Swing.Follow(asked, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, arm), SwingLimitsOf(lift, hold.Mass, arm),

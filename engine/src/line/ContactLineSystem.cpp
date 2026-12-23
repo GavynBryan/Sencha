@@ -16,6 +16,7 @@
 #include <logic/ResponsesSystem.h>
 #include <movement/HeldMotionStep.h>
 #include <math/geometry/3d/FacingRotation.h>
+#include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <net/NetSpawnPrefab.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsQueries.h>
@@ -313,16 +314,6 @@ const WorldTransform* StrikablePose(const World& world, const ContactLine& autho
             return nullptr;
     return world.TryGet<WorldTransform>(target);
 }
-
-// A capsule's long axis is +Y: a turn from there onto the line.
-Quatf CapsuleAlong(const Vec3d& direction)
-{
-    const Vec3d up = Vec3d::Up();
-    const Vec3d axis = up.Cross(direction);
-    const float cosine = std::clamp(up.Dot(direction), -1.0f, 1.0f);
-    return axis.SqrMagnitude() > 1.0e-8f ? Quatf::FromAxisAngle(axis.Normalized(), std::acos(cosine))
-                                         : Quatf::Identity();
-}
 } // namespace
 
 void ContactLineSystem::Leash(EntityId line)
@@ -459,7 +450,7 @@ bool ContactLineSystem::StrikeAlong(EntityId line, ContactLineState& state, cons
     const PhysicsQueryFilter touching{ .IncludeTriggers = false, .IgnoreEntities = ignored, .IncludeCharacters = true };
     PhysicsQueries(*Host.Physics)
         .OverlapShape(CollisionShape::MakeCapsule(authored.Radius, std::max(reach * 0.5f, 0.001f)),
-                      root + direction * (reach * 0.5f), CapsuleAlong(direction), Overlaps, touching);
+                      root + direction * (reach * 0.5f), ShortestTurnFromUp(direction), Overlaps, touching);
     for (const EntityId target : Overlaps)
     {
         const WorldTransform* pose = StrikablePose(*Entities, authored, target);

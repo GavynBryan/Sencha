@@ -35,6 +35,9 @@ ctest --preset dev
 This produces a full Vulkan + cook debug build in `build/` and runs the test
 suite.
 
+Each test program works in a temp folder of its own, `sencha_test_<number>`, and removes it when it ends, so
+several checkouts can run their tests at once. One left behind is from a run that crashed.
+
 ## Presets
 
 | Preset    | Build type | Cook | Debug UI | Notes |

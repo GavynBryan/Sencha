@@ -1,7 +1,6 @@
 #include <zone/ResolvedLinksSystem.h>
 
 #include <app/GameContexts.h>
-#include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/Logger.h>
 #include <debug/DebugLines.h>
@@ -16,8 +15,6 @@
 
 namespace
 {
-    constexpr std::string_view kDebugDrawCVar = "world.links.debug.draw";
-    constexpr std::string_view kDebugChannel = "world.links";
     const Vec4 kUprightColor{ 0.3f, 0.85f, 0.95f, 1.0f };
     const Vec4 kTiltedColor{ 0.95f, 0.55f, 0.2f, 1.0f };
     const Vec4 kMappingColor{ 0.95f, 0.9f, 0.3f, 1.0f };
@@ -66,24 +63,18 @@ namespace
 
 ResolvedLinksSystem::ResolvedLinksSystem(RuntimeWorld& runtime, ConsoleRegistry* console, Logger* log)
     : Runtime(runtime)
-    , Console(console)
     , Log(log)
+    , Lines(console, { .CVar = "world.links.debug.draw",
+                       .Channel = "world.links",
+                       .Owner = "world",
+                       .Help = "Draws each active link's two apertures with their front normals, and a marker behind one "
+                               "aperture with where the link carries it." })
 {
     World& world = runtime.Entities();
     if (!world.HasResource<ResolvedLinks>())
         world.AddResource<ResolvedLinks>();
     if (console == nullptr)
         return;
-    console->RegisterCVar({
-        .Name = std::string(kDebugDrawCVar),
-        .Owner = "world",
-        .Type = CVarType::Bool,
-        .DefaultValue = false,
-        .CurrentValue = false,
-        .Help = "Draws each active link's two apertures with their front normals, and a marker behind one "
-                "aperture with where the link carries it.",
-        .Source = { "world" },
-    });
     (void)console->RegisterCommand({
         .Name = "world.links",
         .Owner = "world",
@@ -105,24 +96,17 @@ void ResolvedLinksSystem::PreSimulate(PreSimulateContext&)
             if (transition.To == LinkResolution::Invalid)
                 Log->Warn("world link {} {}", LinkIdToString(transition.Id), LinkFaultName(transition.Fault));
     // With no active link there is nothing to draw, and nothing to clear unless lines were drawn.
-    if (!links.Active().empty() || Drawing)
+    if (!links.Active().empty() || Lines.Drawn())
         Draw();
 }
 
 void ResolvedLinksSystem::Draw()
 {
-    const bool draw = ReadCVarBool(Console, kDebugDrawCVar, false);
-    if (!draw && !Drawing)
-        return;
     World& world = Runtime.Entities();
-    if (!world.HasResource<DebugLineChannels>())
-        world.AddResource<DebugLineChannels>();
-    DebugLineChannels& channels = world.GetResource<DebugLineChannels>();
-    DebugLineList& lines = channels.Lines(channels.Channel(kDebugChannel));
-    lines.Clear();
-    Drawing = draw;
-    if (!draw)
+    DebugLineList* drawn = Lines.Begin(world);
+    if (drawn == nullptr)
         return;
+    DebugLineList& lines = *drawn;
     for (const ResolvedLink& link : world.GetResource<ResolvedLinks>().Active())
     {
         const Vec4& color = link.Upright ? kUprightColor : kTiltedColor;

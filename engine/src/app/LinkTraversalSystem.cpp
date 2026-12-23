@@ -1,7 +1,6 @@
 #include <app/LinkTraversalSystem.h>
 
 #include <app/GameContexts.h>
-#include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/Logger.h>
 #include <debug/DebugLines.h>
@@ -9,6 +8,7 @@
 #include <ecs/World.h>
 #include <logic/ResponsesSystem.h>
 #include <movement/CharacterRoom.h>
+#include <movement/IntentInWorld.h>
 #include <movement/LinkCrossedEvent.h>
 #include <movement/LinkTraversal.h>
 #include <movement/MovementIntent.h>
@@ -23,9 +23,9 @@
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
 #include <seat/SeatSystem.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
-#include <world/WorldGravity.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/ResolvedLinks.h>
 
@@ -38,8 +38,6 @@
 
 namespace
 {
-    constexpr std::string_view kDebugDrawCVar = "world.links.traversal.debug.draw";
-    constexpr std::string_view kDebugChannel = "world.links.traversal";
     const Vec4 kOverlappingColor{ 0.3f, 0.95f, 0.4f, 1.0f };
     const Vec4 kCommittedColor{ 0.95f, 0.9f, 0.3f, 1.0f };
     const Vec4 kRefusedColor{ 0.95f, 0.25f, 0.2f, 1.0f };
@@ -147,6 +145,12 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
     : Runtime(runtime)
     , Entities(runtime.Entities())
     , Host(std::move(services))
+    , Lines(Host.Console,
+            { .CVar = "world.links.traversal.debug.draw",
+              .Channel = "world.links.traversal",
+              .Owner = "world",
+              .Help = "Draws each character crossing a link: its capsule's reach behind the plane, coloured by phase, and "
+                      "the aperture in red while it holds the character back (world.links.traversal names why)." })
 {
     (void)EnsureLinkCrossings(Entities);
     if (Host.Movers != nullptr)
@@ -155,16 +159,6 @@ LinkTraversalSystem::LinkTraversalSystem(RuntimeWorld& runtime, Services service
         Host.AtApertures->SetClosedTo(&ApertureClosedToBody);
     if (Host.Console == nullptr)
         return;
-    Host.Console->RegisterCVar({
-        .Name = std::string(kDebugDrawCVar),
-        .Owner = "world",
-        .Type = CVarType::Bool,
-        .DefaultValue = false,
-        .CurrentValue = false,
-        .Help = "Draws each character crossing a link: its capsule's reach behind the plane, coloured by phase, and "
-                "the aperture in red while it holds the character back (world.links.traversal names why).",
-        .Source = { "world" },
-    });
     (void)Host.Console->RegisterCommand({
         .Name = "world.links.traversal",
         .Owner = "world",
@@ -208,7 +202,7 @@ void LinkTraversalSystem::WatchBodies()
 
 bool LinkTraversalSystem::Idle() const
 {
-    if (!Straddlers_.empty() || Drawing || (Host.AtApertures != nullptr && Host.AtApertures->WatchesAny()))
+    if (!Straddlers_.empty() || Lines.Drawn() || (Host.AtApertures != nullptr && Host.AtApertures->WatchesAny()))
         return false;
     if (Host.Movers == nullptr)
         return true;
@@ -266,7 +260,7 @@ void LinkTraversalSystem::CrossRecordedSweeps()
     {
         const MovementIntent* intent = std::as_const(Entities).TryGetIfRegistered<MovementIntent>(sweep.Entity);
         AdvanceLinkCrossing(Entities, Host.Movers, sweep.Entity, sweep.From, sweep.To, {},
-                            intent != nullptr ? intent->WishDir : Vec3d::Zero());
+                            intent != nullptr ? IntentInWorld(Entities, sweep.Entity, *intent).WishDir : Vec3d::Zero());
     }
     Host.Movers->ClearRecordedSweeps();
 }
@@ -417,15 +411,16 @@ void LinkTraversalSystem::PutInFrontOfTheWall(const Straddler& straddler)
     const CharacterController* shape = Entities.IsRegistered<CharacterController>()
         ? std::as_const(Entities).TryGet<CharacterController>(straddler.Entity)
         : nullptr;
+    const Vec3d up = GravityOf(Entities, straddler.Entity).Up;
     const bool hasRoom = shape == nullptr || Host.Physics == nullptr
-        || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, centre, StaticCollisionSource{});
+        || CharacterHasRoomAt(*Host.Physics, straddler.Entity, *shape, up, centre, StaticCollisionSource{});
     if (ahead >= ApertureTolerance::PlaneSide && hasRoom)
         return;
     const Vec3d onSide = ahead >= ApertureStandOff(straddler.Frame)
         ? centre
         : MovedToApertureStandOff(straddler.Frame, centre);
     const std::optional<Vec3d> roomy = shape != nullptr
-        ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, GravityOf(Entities).Up, centre,
+        ? NearestRoomInFront(Host.Physics, straddler.Entity, *shape, straddler.Frame, up, centre,
                              StaticCollisionSource{})
         : std::nullopt;
     const Vec3d clear = roomy.value_or(onSide);
@@ -520,8 +515,9 @@ void LinkTraversalSystem::RescueStranded()
         const CharacterController* shape = std::as_const(Entities).TryGet<CharacterController>(straddler.Entity);
         if (shape == nullptr)
             continue;
+        const Vec3d up = GravityOf(Entities, straddler.Entity).Up;
         const std::optional<Vec3d> roomy = NearestRoomInFront(
-            Host.Physics, straddler.Entity, *shape, straddler.Frame, GravityOf(Entities).Up, centre,
+            Host.Physics, straddler.Entity, *shape, straddler.Frame, up, centre,
             StaticCollisionAt(Host.Movers, straddler.Link, straddler.On).value_or(StaticCollisionSource{}));
         if (roomy)
         {
@@ -653,17 +649,10 @@ void DeliverLinkCrossed(ResponsesSystem& responses, const ResolvedLink& link, En
 
 void LinkTraversalSystem::Draw()
 {
-    const bool draw = ReadCVarBool(Host.Console, kDebugDrawCVar, false);
-    if (!draw && !Drawing)
+    DebugLineList* drawn = Lines.Begin(Entities);
+    if (drawn == nullptr)
         return;
-    if (!Entities.HasResource<DebugLineChannels>())
-        Entities.AddResource<DebugLineChannels>();
-    DebugLineChannels& channels = Entities.GetResource<DebugLineChannels>();
-    DebugLineList& lines = channels.Lines(channels.Channel(kDebugChannel));
-    lines.Clear();
-    Drawing = draw;
-    if (!draw)
-        return;
+    DebugLineList& lines = *drawn;
     for (const Straddler& straddler : Straddlers_)
     {
         const LinkCrossing* crossing = Entities.TryGet<LinkCrossing>(straddler.Entity);
@@ -674,9 +663,9 @@ void LinkTraversalSystem::Draw()
             continue;
         const ApertureFrame& frame = straddler.Frame;
         const Vec3d centre = CentreOf(Entities, straddler.Entity);
-        const float halfSegment = CapsuleHalfSegment(*shape);
-        const ApertureInterval reach = CapsuleSupportInterval(frame, centre - Vec3d::Up() * halfSegment,
-                                                              centre + Vec3d::Up() * halfSegment, shape->Radius);
+        const Vec3d halfSegment = GravityOf(Entities, straddler.Entity).Up * CapsuleHalfSegment(*shape);
+        const ApertureInterval reach =
+            CapsuleSupportInterval(frame, centre - halfSegment, centre + halfSegment, shape->Radius);
         const float ahead = ApertureSignedDistance(frame, centre);
         const Vec4& color = crossing->Phase == CrossingPhase::Committed ? kCommittedColor : kOverlappingColor;
         lines.AddOnTop(centre + frame.Normal * (reach.Near - ahead), centre + frame.Normal * (reach.Far - ahead),

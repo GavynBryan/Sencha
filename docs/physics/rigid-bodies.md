@@ -64,7 +64,7 @@ characters, replayed ticks, projectiles and particles. The World resource
 squared, and a World without the resource has the default, so a test, a tool or a
 preview that installs nothing falls as a game does.
 
-`GravityOf(world)` answers a `Gravity`: the up direction, the strength, and the
+`WorldGravityOf(world)` answers a `Gravity`: the up direction, the strength, and the
 acceleration made from the two. Up is a field of its own because a world at zero
 strength still has one, which a character floating in it steers by. A loop asks
 once, before it starts. Content never states an acceleration: `gravity_scale` on a
@@ -90,23 +90,30 @@ strength").
 ### An entity's own gravity
 
 `GravityFrame` (`world/GravityFrame.h`) is the one record of which way is down for an
-entity. It holds a rotation: applied to world up, it gives the entity's up. Nothing falls
-by it yet: movement, look, aim, links and rigid bodies still ask the World. Every character has
+entity. It holds a rotation: applied to world up, it gives the entity's up. Every character has
 one, owed by `CharacterMovement`; nothing else does. A direction alone would not do,
 since a turn about up needs a zero and a direction has none on the ceiling
 (`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
 
-- **Which to ask.** `GravityOf(world)` for something with no way down of its own, such as water
+A character stands, falls and walks by it, on a wall as on the floor (`docs/gameplay/movement.md`,
+"Standing along one's own up"). How it looks, aims and is drawn are still the World's, and so are
+rigid bodies, projectiles and particles (`docs/deferred.md`, "Looking along one's own up" and
+"Things that fall the World's way beside someone who does not").
+
+- **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
   or a room. `GravityOf(world, entity)` for anything that falls or stands. `GravityIn(theWorlds, frame)`
   answers the same in a loop that already holds the world's gravity and reads the column. An entity with
-  no frame, or whose frame keeps world up, is answered with `GravityOf(world)` bit for bit.
+  no frame, or whose frame keeps world up, is answered with `WorldGravityOf(world)` bit for bit.
 - **Is it the world's.** `FallsAsTheWorldDoes` is the one answer. It asks only about up, since someone
   back on the floor may carry a turn about it.
-- **One writer.** `SetGravityFrame(world, entity, rotation)` makes every value. It refuses an entity with
+- **One writer.** `SetGravityFrame(world, entity, rotation, cause)` makes every value. It refuses an entity with
   no frame, and a rotation that is not finite or that a float cannot measure: a length under 1e-19, zero
   included, or over 1e19. Three other paths put back what it made: replication, on another machine; a
-  prediction's correction, on another tick; and loading, which reads a scene or a save through
-  `SetGravityFrame` and fails on a rotation it refuses.
+  prediction's correction, on another tick; and loading, which stores what a scene or a save says as
+  `SetGravityFrame` would and fails on a rotation it would refuse.
+- **Who turned it.** The cause names what did it, the entity behind it and the tick. The last one is kept
+  with the up before for each living entity ever turned (`LastGravityFrameChange`). It is for looking at:
+  this machine's own, never saved, sent or read by the simulation, and absent where nothing is turned.
 - **What the source check sees.** `gravity_frame_single_writer` (`cmake/CheckGravityFrameWriter.cmake`)
   fails when a source outside those paths names `GravityFrame` in a World call or a `Write<>` that can
   change it, or as a reference or pointer that is not const. It reads text, so it refuses a `TryGet` that
@@ -115,9 +122,13 @@ since a turn about up needs a zero and a direction has none on the ceiling
 - **What the wire can bring.** The decoder refuses a snapshot holding a float that is not finite, in this
   or any component (`docs/plans/networking.md`, section 10.4). A finite rotation that is no unit one can
   still come from a hostile authority, as it can in a pose. `GravityOf` answers an up of length one for
-  any of them, and the world's for zero.
-- **Asking from the console.** `query entity.gravity target=@me` prints which way is down, how hard
-  it pulls, and whether that way is the world's: `{(0, -1, 0), 9.81, true}`.
+  any of them, and the world's for zero. Code that rotates by a frame calls `UnitRotationOf(frame)` and never
+  reads `Rotation`: a hostile authority can send one that is not unit length.
+- **From the console.** `query entity.gravity target=@me` prints which way is down, how hard it pulls,
+  whether that way is the world's, and who last turned it: `{(0, -1, 0), 9.81, true, (none)}`.
+  `verb entity.gravity.set target=@me up=1,0,0` turns it, and `up=0,1,0` sets it back. The new frame is
+  the shortest turn from world up, so the same up always gives the same frame. `gravity.debug.draw`
+  draws a line up from each entity whose gravity is not the World's.
 
 It is 16 bytes on a character. It is saved, authorable, predicted by the machine that
 drives the character, and sent at full precision once it is not the identity (`docs/plans/networking.md`, section 7.5).

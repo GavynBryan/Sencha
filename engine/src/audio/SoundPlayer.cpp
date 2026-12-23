@@ -14,11 +14,34 @@
 #include <world/transform/PresentationPose.h>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
 
+struct SoundPlayer::PlayingSound
+{
+    VoiceId Voice{};
+    DataAssetHandle Sound{};
+    std::optional<DistanceFalloff> Falloff{};
+    DataAssetHandle HeldMixState{};
+    EntityId Target{};
+    std::optional<Vec3d> LastPlace{};
+    float Gain = 1.0f; // before distance
+    float Pitch = 1.0f; // before the actor's time
+    bool OnActorTime = false;
+    float ActorSpeed = 1.0f;
+    bool Looping = false;
+    bool InReach = true;
+    std::optional<SoundObstruction> Obstruction{}; // as heard now; nothing while too far away to hear
+    SoundObstruction Answer{}; // the last one asked for, which it moves to
+};
+
 namespace
 {
+// What is in the way can change at once, as when someone steps behind a wall. This is how long most of
+// the change takes to hear.
+constexpr float kSettleSeconds = 0.1f;
+
 bool HasPlace(const World& world, EntityId entity)
 {
     return world.IsAlive(entity)
@@ -102,6 +125,11 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
 
     playing.Gain = take.Gain * start.Gain;
     playing.Pitch = take.Pitch;
+    if (CanBeMuffled(playing))
+    {
+        StandAtListener(world);
+        AskWhatIsInTheWay(playing);
+    }
     const SoundPlacement placement = PlacementOf(playing);
     playing.InReach = placement.Gain > 0.0f;
     const std::optional<VoiceId> replaced = VoiceToReplace(playing, definition->MostAtOnce);
@@ -112,6 +140,7 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
                                    .Gain = playing.Gain * placement.Gain,
                                    .Pan = placement.Pan,
                                    .Pitch = playing.Pitch * playing.ActorSpeed,
+                                   .LowPassHz = placement.LowPassHz,
                                    .Priority = definition->Priority,
                                    .Looping = start.Looping,
                                    .Replaces = *replaced,
@@ -196,10 +225,21 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
         if (const SoundDefinition* definition = DefinitionOf(playing.Sound))
             FollowDefinition(*definition, playing);
         FollowTarget(world, playing);
+    }
+    if (std::ranges::any_of(Playing, [&](const PlayingSound& playing) { return CanBeMuffled(playing); }))
+        StandAtListener(world);
+    AskAboutAll();
+    const float settled = 1.0f - std::exp(-static_cast<float>(wallDeltaSeconds) / kSettleSeconds);
+    for (PlayingSound& playing : Playing)
+    {
+        if (playing.Obstruction)
+            playing.Obstruction = playing.Obstruction->BlendedWith(playing.Answer, settled);
         const SoundPlacement placement = PlacementOf(playing);
         playing.InReach = placement.Gain > 0.0f;
-        Service.SetGainPanAndPitch(playing.Voice, playing.Gain * placement.Gain, placement.Pan,
-                                   playing.Pitch * playing.ActorSpeed);
+        Service.Set(playing.Voice, { .Gain = playing.Gain * placement.Gain,
+                                     .Pan = placement.Pan,
+                                     .Pitch = playing.Pitch * playing.ActorSpeed,
+                                     .LowPassHz = placement.LowPassHz });
     }
     std::erase_if(Unplayable, [&](auto& failing) {
         const auto ended = failing.second.EndPeriod();
@@ -228,13 +268,63 @@ void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const
         playing.LastPlace = PresentationPoseOf(world, playing.Target, PresentationAlpha).Position;
 }
 
+void SoundPlayer::StandAtListener(const World& world)
+{
+    const AcousticZones* zones = world.TryGetResource<AcousticZones>();
+    if (Listener)
+        Acoustics.StandAt(zones != nullptr ? *zones : NoZones, Listener->Position);
+}
+
+void SoundPlayer::AskWhatIsInTheWay(PlayingSound& playing)
+{
+    playing.Answer = ObstructionOf(Acoustics.Ask(*playing.LastPlace, {}), Listener->Position, *playing.Falloff);
+    if (!playing.Obstruction)
+        playing.Obstruction = playing.Answer;
+}
+
+void SoundPlayer::AskAboutAll()
+{
+    for (PlayingSound& playing : Playing)
+    {
+        if (!CanBeMuffled(playing))
+            playing.Obstruction.reset();
+        else if (!playing.Obstruction)
+            AskWhatIsInTheWay(playing);
+    }
+    std::size_t asked = 0;
+    for (std::size_t passed = 0; passed < Playing.size() && asked < kMostAskedAgain; ++passed)
+    {
+        LastAsked = (LastAsked + 1) % Playing.size();
+        if (Playing[LastAsked].Obstruction)
+        {
+            AskWhatIsInTheWay(Playing[LastAsked]);
+            ++asked;
+        }
+    }
+}
+
+bool SoundPlayer::CanBeMuffled(const PlayingSound& playing) const
+{
+    return playing.Falloff && ClearGainOf(playing) > 0.0f;
+}
+
+float SoundPlayer::ClearGainOf(const PlayingSound& playing) const
+{
+    if (!playing.Falloff)
+        return 1.0f;
+    if (!Listener || !playing.LastPlace)
+        return 0.0f;
+    return ClearGainAt(*playing.Falloff, Vec3d::Distance(Listener->Position, *playing.LastPlace));
+}
+
 SoundPlacement SoundPlayer::PlacementOf(const PlayingSound& playing) const
 {
     if (!playing.Falloff)
         return { .Gain = 1.0f };
     if (!Listener || !playing.LastPlace)
         return {};
-    return PlaceSound(*Listener, *playing.LastPlace, *playing.Falloff);
+    return PlaceSound(*Listener, *playing.LastPlace, *playing.Falloff,
+                      playing.Obstruction.value_or(SoundObstruction{}));
 }
 
 bool SoundPlayer::WouldBeOutOfReach(const World& world, DataAssetHandle sound, const SoundStart& start) const
@@ -244,7 +334,7 @@ bool SoundPlayer::WouldBeOutOfReach(const World& world, DataAssetHandle sound, c
         return false;
     PlayingSound playing{ .Falloff = definition->Falloff, .Target = start.Target, .LastPlace = start.Point };
     FollowTarget(world, playing);
-    return playing.LastPlace && PlacementOf(playing).Gain <= 0.0f;
+    return playing.LastPlace && ClearGainOf(playing) <= 0.0f;
 }
 
 std::optional<VoiceId> SoundPlayer::VoiceToReplace(const PlayingSound& starting, std::uint32_t mostAtOnce) const
