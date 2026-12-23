@@ -1394,7 +1394,7 @@ TEST(SavedGames, AFileWithAThumbnailRestores)
 
 namespace
 {
-    // A script then sees a body before it has moved, whatever the machine's load.
+    // A script then sees a body at most one tick after it appears, whatever the machine's load.
     void StepOncePerFrame(EngineConfig& config)
     {
         config.Runtime.MaxFixedTicksPerFrame = 1;

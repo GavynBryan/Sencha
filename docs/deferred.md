@@ -3493,3 +3493,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `CollectDecals` (`document/DecalCookInput.cpp`), which sees one zone's document.
 - **Trigger:** the first level that wants one picture across a border between two zones.
 - **Consumer:** designers of worlds split into zones.
+
+## Saved-game tests that a busy machine can fail
+
+- **What:** a test's script runs at the end of a frame, and on a busy machine the
+  frame that spawns a body has ticked it once by then. Two tests that expect one
+  that has not moved then fail: `AnUntouchedBodySavesAnEmptyPatch` and
+  `ASaveWhoseBodySectionNamedItsArrivalRestoresTheBodyAtTheGamesSpawn`.
+- **Where:** `RunFps` and its scripts in `test/templates/SavedGamesTests.cpp`.
+- **Impact:** one run in a loaded suite failed; 24 runs by themselves passed.
+- **Fix:** let a script hold the simulation from the moment a body appears, so
+  what it reads and saves is from before the first tick.
+- **Trigger:** the next change to these tests or to how `RunFps` drives a game.
+- **Consumer:** every session that runs `template_tests` beside other work.
