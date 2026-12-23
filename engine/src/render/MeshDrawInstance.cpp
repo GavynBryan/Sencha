@@ -43,10 +43,6 @@ std::uint32_t EmitMeshSections(const MeshDrawInstance& instance,
         item.WorldMatrix = instance.WorldMatrix;
         item.WorldBounds = instance.WorldBounds;
         item.CameraDepth = instance.CameraDepth;
-        // Pass and pipeline come from the material, so they are view-independent and every
-        // host gets them. The editor used to leave them at their defaults,
-        // which drew unlit materials lit and double-sided materials
-        // back-face culled in the viewport but not in game.
         item.DrawWith(materialHandle, *material);
         item.LightmapTextureIndex = lightmapIndex;
         item.AoTextureIndex = aoIndex;

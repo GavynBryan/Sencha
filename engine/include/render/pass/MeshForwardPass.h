@@ -127,11 +127,9 @@ public:
         // Push-constant uploads. Equal to DrawCalls until the pass skips
         // redundant material state; the counter exists to show exactly that.
         uint32_t MaterialSwitches = 0;
-        // Set when a queue's opaque or blended items recorded no draws at all:
-        // missing pipelines, or a frame-scratch request it could not serve.
-        // The instances that went unrendered as a result are counted too, so
-        // a frame that dropped its scene cannot read as a cheap frame. Decals
-        // may be lost: RenderFrameHealth counts those apart.
+        // A queue's opaque or blended items recorded no draws at all, for want of pipelines or
+        // frame scratch. InstancesDropped counts them, so a frame that lost its scene does not
+        // read as a cheap one. RenderFrameHealth counts lost decals apart.
         bool Skipped = false;
         uint32_t InstancesDropped = 0;
     };

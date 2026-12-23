@@ -184,10 +184,8 @@ std::uint32_t OccludingSectionsOf(const StaticMeshComponent& renderer, const Mes
     return SectionsThatOcclude(geometry, slots, [&](const AssetRef& material) { return materials.IsDecal(material); });
 }
 
-// Gathers placed StaticMesh entities whose mesh asset carries lightmap sheet
-// UVs. Needs the assets (handle -> path) and disk access (the cook
-// loads CPU geometry; the runtime caches hold none); a null `assets` cooks
-// brush-only and bakes no placements. Deterministic: entity iteration order.
+// The placed StaticMesh entities whose mesh carries lightmap UVs, in entity order. Reads the
+// geometry from disk, since the runtime caches hold none on the CPU. None when `assets` is null.
 std::vector<LightmapPlacement> CollectLightmapPlacements(
     const World& world, const RuntimeAssets* assets, SourceMaterials& materials,
     const std::filesystem::path& assetsRoot, LoggingProvider& logging)

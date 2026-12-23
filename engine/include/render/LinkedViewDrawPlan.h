@@ -50,11 +50,9 @@ struct LinkedViewTargetSource
 class LinkedViewDrawPlan
 {
 public:
-    // In the order chosen, so a view's parent is decided first. A view draws when the
-    // view it is seen in drew, its scratch fits beside what `main` cannot draw without and
-    // the views drawn before it, and its target is acquired; it sheds its optional work when
-    // that does not fit beside all of `main`. Only a view that draws reserves scratch, and a
-    // target is asked for only when the scratch fits.
+    // `views` in the order chosen, so a view's parent is decided first. Only a view that draws
+    // reserves scratch, and a target is asked for only when the scratch fits. What decides
+    // whether a view draws, and what it sheds: docs/renderer/linked-views.md, "Limits".
     void Decide(std::span<LinkedView> views, const ScratchRoom& room, const LinkedViewScratchNeeds& main,
                 std::span<const LinkedViewScratchNeeds> needs, LinkedViewTargetSource targets);
 

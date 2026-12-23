@@ -282,11 +282,7 @@ void MeshForwardPass::Setup(const RendererServices& services, LightBindings& bin
 
     Descriptors->RequireFrameUniformRange(sizeof(MeshViewUniforms));
 
-    // Build the pipeline set now rather than inside the first Draw. Both
-    // formats are already known here, and driver compilation of the
-    // variants costs tens of milliseconds: paid at load it is invisible, paid
-    // on the first visible frame it is a hitch. A later format change still
-    // falls back to the rebuild inside EnsureShadedPipelines.
+    // Compiling the pipelines takes tens of milliseconds: a hitch if left to the first draw.
     if (PipelineLayout != VK_NULL_HANDLE && services.Swapchain != nullptr)
     {
         const FrameContext prewarm = SceneScopeFormats(services);

@@ -125,13 +125,7 @@ struct RenderQueueRun
     uint32_t Count = 0;
 };
 
-//=============================================================================
-// RenderQueue
-//
-// Transient per-frame list of draw calls. Populated by RenderExtractionSystem,
-// sorted by Sort(), then consumed by MeshRenderFeature. Call Reset() at
-// the start of each frame. Frustum culling is applied during extraction.
-//=============================================================================
+// One view's draws for one frame, already culled: Reset, Add, Sort, then draw.
 class RenderQueue
 {
 public:
@@ -162,9 +156,8 @@ public:
     }
 
     // Cuts `opening` out of every item that comes within the cut's depth of its plane and inside
-    // its rectangle's rim, except a half its own plane already ends there; a mesh that only meets
-    // the rim is not cut. False when an item touches it and the queue holds kMaxOpeningCuts
-    // already: nothing is cut.
+    // its rim, except a half its own plane already ends there. False, with nothing cut, when an
+    // item touches it and the queue holds kMaxOpeningCuts already.
     [[nodiscard]] bool CutAtOpening(const ApertureFrame& opening);
     [[nodiscard]] std::span<const OpeningCut> OpeningCuts() const { return Cuts; }
 

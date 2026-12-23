@@ -123,10 +123,7 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
 
 void SceneRenderQueueBuilder::EmitBrushQueue()
 {
-    // Emission order is irrelevant to batching: Sort keys on material,
-    // mesh and section above depth, so every placement of one baked mesh under
-    // one material lands in one instanced run. Runs only when the retained
-    // draws changed; an unchanged frame keeps the sorted queue as is.
+    // Runs only when the retained draws changed; an unchanged frame keeps the sorted queue as is.
     Brushes.Reset();
     for (const BrushDrawEntity& entity : Draws.Entities())
     {
