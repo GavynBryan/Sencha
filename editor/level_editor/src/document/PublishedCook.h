@@ -10,6 +10,7 @@
 
 class EditorDocument;
 class LoggingProvider;
+struct DocumentCookResult;
 
 // How a standalone cook of a document is named, where a published cook is found
 // again on disk -- what the compiled view shows, including a cook from an
@@ -18,10 +19,10 @@ class LoggingProvider;
 // A standalone cook takes the level's file name, "untitled" before a save.
 [[nodiscard]] std::string StandaloneCookName(const EditorDocument& document);
 
-// The project-relative source a standalone cook reads: the document's real
+// The project-relative source a cook of the document reads, by itself or in a world: the document's real
 // location, so prefabs/door.sscene publishes under prefabs/ and levels under
 // levels/; an unsaved document falls back to the levels/ convention.
-[[nodiscard]] std::string StandaloneCookSource(const EditorDocument& document, std::string_view levelName);
+[[nodiscard]] std::string DocumentCookSource(const EditorDocument& document, std::string_view levelName);
 
 // The .smap a standalone cook of `document` publishes; empty for a document
 // never saved.
@@ -51,6 +52,7 @@ void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const
 void MountCookedWorld(const std::filesystem::path& assetsRoot, RuntimeAssets& assets, std::string_view worldStem,
                       LoggingProvider& logging);
 
-// MountCookedScene for a document cooked by itself, whose scene goes by the id
-// the document states, as it will once the root is mounted again.
-void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene);
+// MountCookedScene for a document cooked by itself: its scene goes by the id the
+// document states, as it will once the root is mounted again, and what the cook
+// withdrew is unregistered.
+void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const DocumentCookResult& cook);

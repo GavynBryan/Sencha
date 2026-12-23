@@ -3827,6 +3827,20 @@ cooked format does.
 
 ## v200
 
+**The acoustics of attached zones can be asked how sound gets about.** `AcousticQuery`, `AcousticWalk` and `AcousticWay`
+join `spatial/acoustic/`. `LoadedAcousticZone` gains `Ways` and `Joins`. `AcousticZones` can no longer be copied or moved,
+its `Put` takes the zone's docks and so does `AttachZoneAcoustics`, and it gains `All` and `Version`. `AcousticZone.h`
+gains `FindNearestAir`, and `ApertureFrame.h` gains `AperturePoint`, `NearestPointInAperture` and `ApertureFromBehind`. No
+save, wire, scene or cooked format changes.
+
+**What is in the way of a sound muffles it.** `AudioService::SetGainPanAndPitch` becomes `Set`, which takes a
+`VoiceSettings`, now in `audio/AudioVoice.h`, and `PlayParams` gains `LowPassHz`. `SoundPlayer` changes size, and its
+`IsInReach` is also false for a sound too well shut off to hear. `spatial/acoustic/AcousticQuery.h` gains
+`DirectionHeard`, and `MixArrivals` weighs an arrival from within a metre less in `Toward`. No save, wire, scene or
+cooked format changes.
+
+## v201
+
 **A cooked world is an asset.** `AssetType::World` is new. `zone/CookedWorldFile.h` is new: a world cooks to a `.swmap`,
 read through the mounted content like a scene. `ZoneHeader::CookedSceneRef` and `WorldPartitionManifest::CookedWorldSceneRef`
 are `AssetRef`s where they were path strings, and both types lose `operator==`. `CookedAssetOf` is new in

@@ -203,7 +203,7 @@ CookSession::Work CookSession::CollectScene(const EditorDocument& document, std:
                 return result->Error;
             // What the cook wrote resolves in this editor from now on: the
             // compiled view reads the new cells, not the startup scan's.
-            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, result->CookedScenePath);
+            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, *result);
             state.RecordPublished(result->CookedScenePath.generic_string(), revisions);
             state.Last = Record{
                 .CookedScenePath = result->CookedScenePath,
@@ -250,14 +250,14 @@ CookSession::Unit CookSession::SceneUnit(std::string_view assetPath, bool skipAb
 {
     const std::string relative(ContentRelativePath(assetPath));
     return { relative, [this, relative, skipAbstract](const DocumentCookOptions& options, std::string& error) -> Work {
-                const std::filesystem::path assetsRoot = Project_->AssetsRoot();
                 EditorDocument document(Logging);
-                if (!LoadDocumentForCook(document, assetsRoot / relative, assetsRoot, Assets_, &error))
+                if (!LoadDocumentForCook(document, Project_->AssetsRoot() / relative, Project_->ContentRootPaths(),
+                                         Assets_, &error))
                     return {};
                 if (skipAbstract && document.IsAbstract())
                     return {};
                 const std::string name = StandaloneCookName(document);
-                return CollectScene(document, name, StandaloneCookSource(document, name), options, error);
+                return CollectScene(document, name, DocumentCookSource(document, name), options, error);
             } };
 }
 
@@ -271,7 +271,7 @@ bool CookSession::HoldsSavedWorld(const std::filesystem::path& file) const
 std::shared_ptr<WorldDocument> CookSession::ReadWorld(const std::filesystem::path& file, std::string& error)
 {
     auto world = std::make_shared<WorldDocument>(Logging, WorldDocument::UserState::Ignored);
-    world->SetContentRoots({ Project_->AssetsRoot() });
+    world->SetContentRoots(Project_->ContentRootPaths());
     world->SetAssetEnvironment(*Assets_);
     if (world->LoadWorld(file.string()))
         return world;
@@ -397,7 +397,7 @@ bool CookSession::Start(const CookProfile& profile, bool forceRebuild, std::stri
             levelName = StandaloneCookName(focus);
         units.push_back({ levelName, [this, levelName](const DocumentCookOptions& options, std::string& error) {
                              const EditorDocument& document = World_.FocusDocument();
-                             return CollectScene(document, levelName, StandaloneCookSource(document, levelName),
+                             return CollectScene(document, levelName, DocumentCookSource(document, levelName),
                                                  options, error);
                          } });
     }
@@ -464,8 +464,8 @@ void CookSession::RecookDependents(std::span<const std::string> savedSources)
             "cook: a cook is running; dependents of the saved scenes are not recooked");
         return;
     }
-    (void)RecookComposedDependents(savedSources, Project_->AssetsRoot(), CellSize(), Logging, Assets_,
-                                   ReadLightingParams(Console));
+    (void)RecookComposedDependents(savedSources, Project_->ContentRootPaths(), Project_->AssetsRoot(), CellSize(),
+                                   Logging, Assets_, ReadLightingParams(Console));
 }
 
 void CookSession::Cancel()

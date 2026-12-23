@@ -196,6 +196,7 @@ void EditorWorkspace::ResetInteractionState()
 
     // Transient view/interaction state that may reference the outgoing document.
     Interaction.ClearTransient();
+    WorldView.ListenFrom.reset();
     Pivot = {};
 
     BuildInteractionState();
@@ -400,6 +401,19 @@ bool EditorWorkspace::FrameSelection()
     return true;
 }
 
+void EditorWorkspace::ToggleListening()
+{
+    if (WorldView.ListenFrom)
+    {
+        WorldView.ListenFrom.reset();
+        return;
+    }
+    // Only the perspective camera has a real position; the others look along an axis.
+    for (const ViewportLayout::ViewportStorage& view : Layout.All())
+        if (view->Orientation == ViewportOrientation::Perspective)
+            WorldView.ListenFrom = view->Camera.Position;
+}
+
 void EditorWorkspace::AlignGridToSelectedFace()
 {
     GridEditing::AlignToSelectedFace(Grid, ActiveDocument().GetScene(), Selection.GetSelection(),
@@ -470,6 +484,7 @@ void EditorWorkspace::EscapeStep()
 void EditorWorkspace::UpdateOverlay()
 {
     Interaction.Overlay.Labels.clear();
+    Interaction.Overlay.HearingLines.clear();
 
     // Union the world bounds of every selected brush, so the dimension labels
     // describe the selection's extents as one box.

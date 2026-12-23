@@ -67,6 +67,9 @@ A sound already being heard counts as a quarter louder than it is, so two of nea
 loudness do not swap every frame. The log says when sounds start being crowded out and, once none
 has been for 60 frames, how many were. `IsHeard` answers for one sound.
 
+What is in the way of a sound is asked again for 16 of them a frame ([sound-definitions.md](sound-definitions.md),
+"Behind walls"). The rest wait their turn and drop nothing, so nothing is counted or logged.
+
 How many may play at all is the sum of the buses' limits. Silent ones are
 nearly free ([mixer.md](mixer.md), "Cost"), so a bus can allow far more than will be heard.
 

@@ -95,6 +95,9 @@ zone is attached, with the surfaces as gameplay tags; a tag the game does not de
 has it as well. A zone cooked without one has none. A missing or damaged file is an error in the log, and
 the zone loads without it.
 
+Attaching also joins the zone to those it docks with. [The acoustic query](acoustic-query.md) says how, and
+is what reads all this.
+
 ## In Kyusu
 
 **Acoustics**, among the View actions, draws what the open level's last cook published. It is off until

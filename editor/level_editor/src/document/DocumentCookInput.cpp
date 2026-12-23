@@ -42,6 +42,7 @@
 #include <utility>
 #include <vector>
 #include "DocumentSerialization.h"
+#include "project/ProjectFiles.h"
 #include "document/BrushComponents.h"
 #include "document/EntityLabel.h"
 #include "document/FluidSurfaceCook.h"
@@ -548,6 +549,14 @@ const CookProfile& SelectedCookProfile(const DocumentCookOptions& options)
     return options.Profile != nullptr ? *options.Profile : BuiltInCookProfiles().front();
 }
 
+namespace
+{
+AssetId IdStatedByFileOf(const EditorDocument& document)
+{
+    return document.HasFilePath() ? ReadStatedId(std::string(document.GetDisplayName())).value_or(AssetId{}) : AssetId{};
+}
+} // namespace
+
 std::optional<DocumentCookInput> CollectDocumentCookInput(
     const EditorDocument& document,
     CookSourceFiles& files,
@@ -634,6 +643,8 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
     std::unordered_map<EntityIndex, std::uint32_t> sceneIndices;
     std::vector<std::string> refused;
     snapshot.ComposedFrom = document.ComposedFrom();
+    snapshot.SourceId = IdStatedByFileOf(document);
+    snapshot.ContentRoots = document.ContentRoots();
     snapshot.PassthroughScene = BuildPassthroughScene(
         document, logging, assetSystem, sceneIndices, refused);
     snapshot.FluidSurfaces = CollectFluidSurfaces(document, sceneIndices, snapshot.AuthoringDiagnostics, refused);
@@ -724,11 +735,11 @@ std::optional<DocumentCookInput> CollectDocumentCookInput(
 
 bool LoadDocumentForCook(EditorDocument& document,
                          const std::filesystem::path& authoredScenePath,
-                         const std::filesystem::path& assetsRoot,
+                         std::span<const std::filesystem::path> contentRoots,
                          RuntimeAssets* assets,
                          std::string* error)
 {
-    document.SetContentRoots({ assetsRoot });
+    document.SetContentRoots({ contentRoots.begin(), contentRoots.end() });
     if (assets != nullptr)
         document.SetAssetEnvironment(*assets);
     return document.Load(authoredScenePath.generic_string(), error);

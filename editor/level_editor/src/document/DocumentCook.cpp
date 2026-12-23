@@ -79,6 +79,17 @@ bool CookSolidSteps(const DocumentCookContext& ctx, const DocumentCookSnapshot& 
         && (!runs.Acoustics || CookDocumentAcoustics(ctx, snapshot, reuse.Acoustics, made.Acoustics));
 }
 
+// After the commit, which must not fail over a bake nobody needs.
+void TidyKeptSteps(const std::filesystem::path& assetsRoot, std::string_view sourceRel,
+                   const DocumentCookFingerprints& fingerprints, const DocumentCookReuse& reuse)
+{
+    for (const std::optional<CookStepReceipt>* reused : { &reuse.Direct, &reuse.Ao, &reuse.Probes, &reuse.Acoustics })
+        if (*reused)
+            MarkKeptStepUsed(assetsRoot, sourceRel, (*reused)->StepId,
+                             DocumentCookStepFingerprint(fingerprints, (*reused)->StepId));
+    DeleteSurplusKeptSteps(CookStateFolder(assetsRoot, sourceRel));
+}
+
 // A cook with nothing to do still reports what the level and the acoustics it kept are like.
 void ReportKept(const DocumentCookSnapshot& snapshot, const std::optional<CookStepReceipt>& acoustics,
                 std::string_view stem, DocumentCookResult& result)
@@ -277,7 +288,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
         return result;
 
     if (!StageDocumentIndex(ctx, sourceRel, geometryHash, runReferencedAssets,
-                            std::move(pendingImports), snapshot.ComposedFrom))
+                            std::move(pendingImports), snapshot))
         return result;
 
     result.CellCount = cells.size();
@@ -296,6 +307,7 @@ DocumentCookResult ExecuteDocumentCook(DocumentCookInput::Data& data,
         return result;
     }
     progress.Complete();
+    TidyKeptSteps(assetsRoot, sourceRel, fingerprints, reuse);
 
     result.Success = true;
     result.CookedScenePath = paths.Scene;
@@ -346,7 +358,7 @@ namespace
                                            RuntimeAssets* assets)
     {
         if (result.Success && assets != nullptr)
-            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, result.CookedScenePath);
+            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, result);
         return result;
     }
 }
@@ -363,28 +375,15 @@ DocumentCookResult CookDocument(const std::filesystem::path& authoredLevelPath,
     LoggingProvider silent;
     LoggingProvider& log = logging != nullptr ? *logging : silent;
     EditorDocument doc(log);
-    if (std::string loadError; !LoadDocumentForCook(doc, authoredLevelPath, assetsRoot, assets, &loadError))
+    if (std::string loadError; !LoadDocumentForCook(doc, authoredLevelPath, { &assetsRoot, 1 }, assets, &loadError))
     {
         DocumentCookResult result;
         result.Error = "CookDocument: could not load '" + authoredLevelPath.generic_string() + "': " + loadError;
         return result;
     }
 
-    std::error_code ec;
-    const std::string sourceRel =
-        std::filesystem::relative(authoredLevelPath, assetsRoot, ec).generic_string();
-    std::string inputError;
-    std::optional<DocumentCookInput> input = CollectLevelCookInput(
-        doc, assetsRoot, cellSize, log, assets, lightmapParams, options, &inputError);
-    if (!input.has_value())
-    {
-        DocumentCookResult result;
-        result.Error = "CookDocument: " + inputError;
-        return result;
-    }
-    return MountPublishedScene(ExecuteDocumentCook(std::move(*input), authoredLevelPath.stem().generic_string(),
-                                                   sourceRel, assetsRoot, log),
-                               assetsRoot, assets);
+    return CookDocument(doc, authoredLevelPath.stem().generic_string(), assetsRoot, cellSize, log, assets,
+                        lightmapParams, options);
 }
 
 DocumentCookResult CookDocument(const EditorDocument& liveDocument,
@@ -406,7 +405,7 @@ DocumentCookResult CookDocument(const EditorDocument& liveDocument,
         return result;
     }
 
-    const std::string sourceRel = StandaloneCookSource(liveDocument, levelName);
+    const std::string sourceRel = DocumentCookSource(liveDocument, levelName);
     return MountPublishedScene(ExecuteDocumentCook(std::move(*input), levelName, sourceRel, assetsRoot, logging),
                                assetsRoot, assets);
 }

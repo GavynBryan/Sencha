@@ -8,6 +8,7 @@
 #include "PublishedCook.h"
 #include "WorldDocument.h"
 
+#include <assets/cook/CookedCache.h>
 #include <assets/cook/LinkedLightTransport.h>
 #include <core/assets/AssetPath.h>
 #include <core/io/FileBytes.h>
@@ -77,6 +78,11 @@ void WarnOfWhatAWorldSceneCannotCarry(const EditorDocument& scene, std::string_v
     if (!CollectNavLinks(scene).empty())
         log.Warn("CookWorld: world scene '{}' has navigation links, which no route can use from there; "
                  "put each in the zone it stands in", sceneRef);
+}
+
+std::vector<std::filesystem::path> ContentRootsOf(const WorldDocument& world, const std::filesystem::path& assetsRoot)
+{
+    return world.ContentRoots().empty() ? std::vector{ assetsRoot } : world.ContentRoots();
 }
 
 } // namespace
@@ -161,6 +167,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     data->Manifest = world.Manifest();
     data->WorldStem = fs::path(std::string(world.WorldPath())).stem().string();
 
+    const std::vector<fs::path> contentRoots = ContentRootsOf(world, assetsRoot);
     std::vector<fs::path> scenePaths;
     std::vector<std::unique_ptr<EditorDocument>> documents;
     std::vector<ProbeHaloZone> halos;
@@ -180,7 +187,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
                 + "' has no saved scene; save the world first");
 
         auto document = std::make_unique<EditorDocument>(logging);
-        if (std::string loadError; !LoadDocumentForCook(*document, scenePath, assetsRoot, assets, &loadError))
+        if (std::string loadError; !LoadDocumentForCook(*document, scenePath, contentRoots, assets, &loadError))
             return fail("CookWorld: zone '" + zone.Name
                 + "': could not load '" + scenePath.generic_string() + "': " + loadError);
         halos.push_back(CollectBakeHalo(*document, files, assets));
@@ -209,19 +216,17 @@ std::optional<WorldCookInput> CollectWorldCookInput(
     for (const std::vector<LinkedBakeHalo>& zoneHalos : links->Halos)
         data->LinkedHaloCount += zoneHalos.size();
 
+    const std::string generations = std::string(kWorldGenerationsFolder) + "/" + data->WorldStem + "/";
     for (std::size_t zoneIndex = 0;
          zoneIndex < data->Manifest.Zones.size(); ++zoneIndex)
     {
         std::swap(halos[zoneIndex], halos.back());
         const std::span<const ProbeHaloZone> neighbors(
             halos.data(), halos.size() - 1);
-        std::error_code ec;
-        const std::string sourceRel =
-            fs::relative(scenePaths[zoneIndex], assetsRoot, ec).generic_string();
+        const std::string levelName = scenePaths[zoneIndex].stem().generic_string();
         std::string inputError;
         DocumentCookOptions documentOptions = options;
-        documentOptions.OutputNamespace = "_world-generations/"
-            + data->WorldStem + "/"
+        documentOptions.OutputNamespace = generations
             + ZoneIdToString(data->Manifest.Zones[zoneIndex].Id);
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
             *documents[zoneIndex], files, cellSize, logging, assets,
@@ -236,8 +241,8 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         data->Documents.push_back(WorldCookInput::Data::Document{
             .ZoneIndex = zoneIndex,
             .Label = data->Manifest.Zones[zoneIndex].Name,
-            .LevelName = scenePaths[zoneIndex].stem().generic_string(),
-            .SourceRel = sourceRel,
+            .LevelName = levelName,
+            .SourceRel = DocumentCookSource(*documents[zoneIndex], levelName),
             .Input = std::move(*input),
         });
     }
@@ -250,7 +255,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
             return fail("CookWorld: world scene '" + data->Manifest.WorldSceneRef
                 + "' has no saved file; save the world first");
         EditorDocument document(logging);
-        if (std::string loadError; !LoadDocumentForCook(document, scenePath, assetsRoot, assets, &loadError))
+        if (std::string loadError; !LoadDocumentForCook(document, scenePath, contentRoots, assets, &loadError))
             return fail("CookWorld: could not load world scene '"
                 + scenePath.generic_string() + "': " + loadError);
         WarnOfWhatAWorldSceneCannotCarry(document, data->Manifest.WorldSceneRef, logging.GetLogger<WorldDocument>());
@@ -258,8 +263,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         DocumentCookOptions documentOptions = options;
         const CookProfile profile = WithoutWhatOnlyAZoneUses(SelectedCookProfile(options));
         documentOptions.Profile = &profile;
-        documentOptions.OutputNamespace =
-            "_world-generations/" + data->WorldStem + "/world_scene";
+        documentOptions.OutputNamespace = generations + "world_scene";
         std::optional<DocumentCookInput> input = CollectDocumentCookInput(
             document, files, cellSize, logging, assets, lightmapParams,
             {}, documentOptions, &inputError);
@@ -268,7 +272,7 @@ std::optional<WorldCookInput> CollectWorldCookInput(
         data->Documents.push_back(WorldCookInput::Data::Document{
             .Label = "world scene",
             .LevelName = scenePath.stem().generic_string(),
-            .SourceRel = fs::relative(scenePath, assetsRoot, ec).generic_string(),
+            .SourceRel = DocumentCookSource(document, scenePath.stem().generic_string()),
             .Input = std::move(*input),
         });
     }

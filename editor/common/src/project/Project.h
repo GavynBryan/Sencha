@@ -29,6 +29,11 @@ struct ProjectDescriptor
     // The project's own content root, `assets/` beside the descriptor.
     [[nodiscard]] std::filesystem::path AssetsRoot() const { return std::filesystem::path(Directory) / "assets"; }
 
+    [[nodiscard]] std::vector<std::filesystem::path> ContentRootPaths() const
+    {
+        return { ContentRoots.begin(), ContentRoots.end() };
+    }
+
     // Loads and resolves a descriptor. Returns false and sets *error on a missing
     // file, malformed JSON, or a missing required field.
     static bool Load(const std::string& path, ProjectDescriptor& out, std::string* error);

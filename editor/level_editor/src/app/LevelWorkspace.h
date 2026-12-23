@@ -4,6 +4,7 @@
 
 #include "actions/ContextMenuModel.h"
 
+#include <spatial/acoustic/AcousticQuery.h>
 #include <app/GameContexts.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <ecs/ComponentTypeId.h>
@@ -17,6 +18,7 @@
 #include "actions/ActionContext.h"
 #include "workspaces/ExplorerTable.h"
 #include "input/ViewportNavigation.h"
+#include "notices/NoticeQueue.h"
 #include "tools/RadialMenuModel.h"
 #include "tools/RadialMenuSession.h"
 #include "tools/ToolRegistryMenuModel.h"
@@ -35,6 +37,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 class MaterialThumbnailCache;
@@ -147,6 +150,10 @@ private:
     void BuildPlayLoop();
     // Draws the open level's cooked acoustics while they are switched on, and says when they are not to be trusted.
     void ShowAcoustics();
+    // Marks how each selected object is heard from where the views listen.
+    void ShowHearing();
+    // Posts a note that has changed since `last`, which it becomes.
+    void SayWhenNew(std::string note, NoticeTone tone, std::string& last);
     void BuildFileActions();
     void OfferDocumentActions();
     // The selection's verbs and properties, its handles, and the explorers.
@@ -256,6 +263,8 @@ private:
     std::unique_ptr<EditorCookRuntime>  CookRuntime;
     std::unique_ptr<PublishedAcoustics> Acoustics;
     std::string                         AcousticsNote; // the last one said
+    std::string                         HearingNote;   // the last one said
+    AcousticQuery                       Hearing;
     SpawnedPrefabChecks SpawnChecks;
     std::unique_ptr<CookProfilesModal>  ProfilesModal;
     std::unique_ptr<CookTransport> CookControls;

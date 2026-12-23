@@ -292,10 +292,8 @@ void KyusuApp::CloseRequestedWindows()
 
 std::vector<std::filesystem::path> KyusuApp::ContentRoots() const
 {
-    std::vector<std::filesystem::path> roots;
-    if (const ProjectDescriptor* project = Session != nullptr ? Session->Project() : nullptr)
-        roots.assign(project->ContentRoots.begin(), project->ContentRoots.end());
-    return roots;
+    const ProjectDescriptor* project = Session != nullptr ? Session->Project() : nullptr;
+    return project != nullptr ? project->ContentRootPaths() : std::vector<std::filesystem::path>{};
 }
 
 void KyusuApp::PublishAdoptionProblems()

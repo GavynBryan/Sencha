@@ -32,7 +32,7 @@ struct DocumentCookReuse;
     std::uint64_t documentHash,
     bool runReferencedAssets,
     PendingAssetImport pendingImports,
-    std::span<const std::string> composedFrom = {});
+    const DocumentCookSnapshot& snapshot);
 
 // Builds and stages the document cook receipt: the published output families
 // (produced or preserved per the plan), the withdrawal of any family the profile

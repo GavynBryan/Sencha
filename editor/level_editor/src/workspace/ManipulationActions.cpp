@@ -147,6 +147,9 @@ void OfferManipulationActions(ActionCatalog& catalog, ActionContext& context, Ed
     offer({ .Id = "view.acoustics", .Label = "Acoustics", .Category = "View" },
           { .Invoke = [w] { w->WorldView.ShowAcoustics = !w->WorldView.ShowAcoustics; },
             .Checked = [w] { return w->WorldView.ShowAcoustics; } });
+    offer({ .Id = "view.listen_from_here", .Label = "Listen From Here", .Category = "View" },
+          { .Invoke = [w] { w->ToggleListening(); },
+            .Checked = [w] { return w->WorldView.ListenFrom.has_value(); } });
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     for (std::uint32_t index = 0; index < kRenderDebugViewCount; ++index)
     {

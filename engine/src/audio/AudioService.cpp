@@ -26,9 +26,7 @@ namespace
     {
         std::uint32_t MixerVoice = 0;
         std::uint32_t Bus = 0;
-        float Gain = 1.0f;
-        float Pan = 0.0f;
-        float Pitch = 1.0f;
+        VoiceSettings Asked;
         std::uint8_t Priority = 0;
         bool HasEndClip = false;
         bool Paused = false;
@@ -122,15 +120,15 @@ struct AudioService::State
     [[nodiscard]] float GainIfHeard(const PlayingSound& sound) const
     {
         // At pitch 0 the mixer keeps it silent, so it must not take the place of one that is heard.
-        return sound.Paused || !(sound.Pitch > 0.0f) ? 0.0f : FiniteOr(sound.Gain * Levels[sound.Bus].Gain, 0.0f);
+        return sound.Paused || !(sound.Asked.Pitch > 0.0f) ? 0.0f : FiniteOr(sound.Asked.Gain * Levels[sound.Bus].Gain, 0.0f);
     }
 
     [[nodiscard]] VoiceSettings SettingsFor(const PlayingSound& sound) const
     {
         return { .Gain = sound.Heard ? GainIfHeard(sound) : 0.0f,
-                 .Pan = sound.Pan,
-                 .Pitch = sound.Pitch,
-                 .LowPassHz = Levels[sound.Bus].LowPassHz };
+                 .Pan = sound.Asked.Pan,
+                 .Pitch = sound.Asked.Pitch,
+                 .LowPassHz = std::min(sound.Asked.LowPassHz, Levels[sound.Bus].LowPassHz) };
     }
 
     // Chooses which sounds are heard, and tells the mixer.
@@ -187,7 +185,7 @@ struct AudioService::State
     [[nodiscard]] std::optional<VoiceId> SoundToReplaceOn(std::uint32_t bus, const PlayParams& starting)
     {
         const auto worth = [](const PlayingSound& sound) {
-            return std::tuple(sound.Priority, sound.Gain > 0.0f, sound.StartOrder);
+            return std::tuple(sound.Priority, sound.Asked.Gain > 0.0f, sound.StartOrder);
         };
         std::uint32_t playing = 0;
         const PlayingSound* least = nullptr;
@@ -206,7 +204,7 @@ struct AudioService::State
             return VoiceId{};
         if (Buses[bus].StealPolicy != VoiceStealPolicy::StealOldest || least->Priority > starting.Priority)
             return std::nullopt;
-        if (least->Gain > 0.0f && starting.Gain <= 0.0f)
+        if (least->Asked.Gain > 0.0f && starting.Gain <= 0.0f)
             return std::nullopt;
         return leastId;
     }
@@ -249,9 +247,10 @@ struct AudioService::State
         Stop(params.Replaces);
         const VoiceId id = Sounds.Emplace(PlayingSound{ .MixerVoice = *voice,
                                                         .Bus = *bus,
-                                                        .Gain = params.Gain,
-                                                        .Pan = params.Pan,
-                                                        .Pitch = params.Pitch,
+                                                        .Asked = { .Gain = params.Gain,
+                                                                   .Pan = params.Pan,
+                                                                   .Pitch = params.Pitch,
+                                                                   .LowPassHz = params.LowPassHz },
                                                         .Priority = params.Priority,
                                                         .HasEndClip = params.End != nullptr,
                                                         .StartOrder = NextStartOrder++ });
@@ -350,14 +349,10 @@ void AudioService::Resume(VoiceId id)
     Impl->SetPaused(id, false);
 }
 
-void AudioService::SetGainPanAndPitch(VoiceId id, float gain, float pan, float pitch)
+void AudioService::Set(VoiceId id, const VoiceSettings& settings)
 {
     if (PlayingSound* sound = Impl->Sounds.Find(id))
-    {
-        sound->Gain = gain;
-        sound->Pan = pan;
-        sound->Pitch = pitch;
-    }
+        sound->Asked = settings;
 }
 
 bool AudioService::HasBus(std::string_view busName) const

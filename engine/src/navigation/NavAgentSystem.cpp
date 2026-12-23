@@ -674,10 +674,7 @@ struct NavAgentSystem::State
 
     static Vec3d EdgeStand(const ApertureFrame& frame, const Vec3d& target, float halfWidth)
     {
-        const Vec2d at = ApertureCoordinates(frame, target);
-        const float across = std::clamp(at.X, -frame.HalfExtents.X, frame.HalfExtents.X);
-        const float up = std::clamp(at.Y, -frame.HalfExtents.Y, frame.HalfExtents.Y);
-        return frame.Origin + frame.Right * across + frame.Up * up - frame.Normal * (halfWidth + kEdgeClearance);
+        return NearestPointInAperture(frame, target) - frame.Normal * (halfWidth + kEdgeClearance);
     }
 
     void Commit(World& world, EntityId agent, const NavPlanInput& input, std::size_t index)

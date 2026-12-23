@@ -213,7 +213,7 @@ namespace
         const Vec2d share((static_cast<float>(index % kLines) + 0.5f) * kPart - 1.0f,
                           (static_cast<float>(index / kLines) + 0.5f) * kPart - 1.0f);
         const Vec2d at(share.X * frame.HalfExtents.X, share.Y * frame.HalfExtents.Y);
-        return { at, frame.Origin + frame.Right * at.X + frame.Up * at.Y };
+        return { at, AperturePoint(frame, at) };
     }
 
     // One face of the wall an opening is in.

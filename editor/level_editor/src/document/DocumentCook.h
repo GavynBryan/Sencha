@@ -47,6 +47,7 @@ struct DocumentCookResult
     std::vector<std::string> ReusedSteps;
     std::vector<std::string> GeneratedMeshPaths; // asset:// per cell, fluid surface and mesh of decals, in cook order
     std::filesystem::path    CookedScenePath;
+    std::vector<std::string> WithdrawnPaths; // asset://, published before and gone since this cook
     uint64_t                 ContentHash = 0; // the hash the cooked cache keyed this cook by
     std::size_t              CellCount = 0;
     std::size_t              DirectLightCount = 0;   // lights baked this cook
@@ -208,11 +209,11 @@ struct CookedTop
 };
 [[nodiscard]] CookedTop CookedTopEntities(const EditorDocument& document);
 
-// Loads a saved scene the way every cook reads one: the scenes it places
-// resolve under assetsRoot, and asset-handle components through `assets` when
-// given. False, with `error` saying why, when the file does not load.
+// Loads a saved scene the way every cook reads one. contentRoots are all of the project's, its
+// assets root among them: the scene is named by its place in them and what it places is found there.
+// Asset-handle components resolve through `assets` when given.
 [[nodiscard]] bool LoadDocumentForCook(EditorDocument& document,
                                        const std::filesystem::path& authoredScenePath,
-                                       const std::filesystem::path& assetsRoot,
+                                       std::span<const std::filesystem::path> contentRoots,
                                        RuntimeAssets* assets,
                                        std::string* error = nullptr);

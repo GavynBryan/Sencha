@@ -140,6 +140,25 @@ enum class ApertureSide : std::uint8_t
     const Vec3d offset = point - frame.Origin;
     return Vec2d{ offset.Dot(frame.Right), offset.Dot(frame.Up) };
 }
+// The point of the plane at those coordinates.
+[[nodiscard]] inline Vec3d AperturePoint(const ApertureFrame& frame, const Vec2d& coordinates)
+{
+    return frame.Origin + frame.Right * coordinates.X + frame.Up * coordinates.Y;
+}
+// The point of the rectangle nearest `point`.
+[[nodiscard]] inline Vec3d NearestPointInAperture(const ApertureFrame& frame, const Vec3d& point)
+{
+    const Vec2d coordinates = ApertureCoordinates(frame, point);
+    return AperturePoint(frame, { std::clamp(coordinates.X, -frame.HalfExtents.X, frame.HalfExtents.X),
+                                  std::clamp(coordinates.Y, -frame.HalfExtents.Y, frame.HalfExtents.Y) });
+}
+// The same rectangle with its other side in front, turned about Up.
+[[nodiscard]] inline ApertureFrame ApertureFromBehind(ApertureFrame frame)
+{
+    frame.Normal = -frame.Normal;
+    frame.Right = -frame.Right;
+    return frame;
+}
 [[nodiscard]] inline bool InsideApertureRectangle(const ApertureFrame& frame, const Vec2d& coordinates,
                                                   float edgeTolerance = ApertureTolerance::RectangleEdge)
 {
