@@ -1,7 +1,6 @@
 #include "CookedLeftovers.h"
 
 #include "CookStepCache.h"
-#include "project/ProjectFiles.h"
 
 #include <assets/cook/CookPrune.h>
 #include <assets/cook/CookedCache.h>
@@ -10,7 +9,7 @@
 
 #include <cstddef>
 #include <optional>
-#include <set>
+#include <string>
 #include <system_error>
 
 namespace
@@ -35,30 +34,28 @@ std::size_t DeleteAll(const fs::path& path)
     return ec ? 0 : static_cast<std::size_t>(deleted);
 }
 
-// An index this build cannot read says nothing about which files are needed.
-std::size_t ClearGoneSources(const fs::path& root)
+// An index this build cannot read says nothing about which files are needed, and
+// one that names no source here is of a folder that never held them.
+std::size_t ClearGoneSources(const fs::path& root, std::span<const fs::path> contentRoots)
 {
     const fs::path file = root / kCookedCacheDirName / kCookedCacheIndexFileName;
     CookedCacheIndex index;
     if (!CookedCacheIndex::LoadFromFile(file.generic_string(), index))
         return 0;
-    const std::vector<CookedSourceEntry> dropped = DropGoneSources(index, root);
-    if (dropped.empty() || !index.SaveToFile(file.generic_string()))
+    const std::vector<CookedSourceEntry> dropped = DropGoneSources(index, contentRoots);
+    if (dropped.empty() || index.Size() == 0 || !index.SaveToFile(file.generic_string()))
         return 0;
     return DeleteDroppedArtifacts(dropped, index, root);
 }
 
-std::size_t ClearKeptBakes(const fs::path& root)
+std::size_t ClearKeptBakes(const fs::path& root, std::span<const fs::path> contentRoots)
 {
-    const std::vector<fs::path> kept = EntriesOf(root / kCookStateRoot);
-    if (kept.empty())
-        return 0;
-    std::set<fs::path> live;
-    for (const fs::path& scene : ListProjectFiles({ &root, 1 }, ".sscene"))
-        live.insert(CookStateFolder(root, scene.lexically_relative(root).generic_string()));
     std::size_t deleted = 0;
-    for (const fs::path& entry : kept)
-        deleted += live.contains(entry) ? DeleteUnusedKeptSteps(entry) : DeleteAll(entry);
+    for (const fs::path& entry : EntriesOf(root / kCookStateRoot))
+    {
+        const std::optional<std::string> source = SourceOfCookState(entry);
+        deleted += source && !IsSourceGone(contentRoots, *source) ? DeleteSurplusKeptSteps(entry) : DeleteAll(entry);
+    }
     return deleted;
 }
 
@@ -71,7 +68,7 @@ std::size_t ClearUnfinishedCooks(const fs::path& root)
 }
 } // namespace
 
-std::vector<FileLock> OpenCookedFolders(std::span<const fs::path> contentRoots, Logger& log)
+std::vector<FileLock> ClearAndHoldCookedFolders(std::span<const fs::path> contentRoots, Logger& log)
 {
     std::vector<FileLock> held;
     for (const fs::path& root : contentRoots)
@@ -79,11 +76,15 @@ std::vector<FileLock> OpenCookedFolders(std::span<const fs::path> contentRoots, 
         const fs::path cooked = root / kCookedCacheDirName;
         std::error_code ec;
         fs::create_directories(cooked, ec);
-        if (const std::optional<FileLock> alone = FileLock::TryAlone(cooked / kLockFileName))
-            if (const std::size_t deleted = ClearGoneSources(root) + ClearKeptBakes(root) + ClearUnfinishedCooks(root))
+        if (const std::optional<FileLock> alone = FileLock::TryExclusive(cooked / kLockFileName))
+            if (const std::size_t deleted = ClearGoneSources(root, contentRoots) + ClearKeptBakes(root, contentRoots)
+                    + ClearUnfinishedCooks(root))
                 log.Info("Cleared {} files earlier cooks left in '{}'", deleted, cooked.generic_string());
         if (std::optional<FileLock> shared = FileLock::Share(cooked / kLockFileName))
             held.push_back(std::move(*shared));
+        else
+            log.Warn("'{}' cannot be locked, so another editor may clear it while this one has it open",
+                     cooked.generic_string());
     }
     return held;
 }

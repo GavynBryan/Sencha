@@ -351,7 +351,7 @@ TEST_F(LevelCookTest, PruneRemovesArtifactsWhenLevelDeleted)
 
     CookedCacheIndex index;
     ASSERT_TRUE(CookedCacheIndex::LoadFromFile((Root / ".cooked/index.json").generic_string(), index));
-    const std::vector<CookedSourceEntry> dropped = DropGoneSources(index, Root);
+    const std::vector<CookedSourceEntry> dropped = DropGoneSources(index, { &Root, 1 });
     EXPECT_EQ(dropped.size(), 1u);
     DeleteDroppedArtifacts(dropped, index, Root);
     EXPECT_TRUE(index.OfSource("levels/test.sscene").empty());

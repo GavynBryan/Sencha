@@ -152,7 +152,7 @@ void ProjectSession::MountContent()
         // Before the scan, so the registry reads the ids the files now state.
         const std::vector<std::filesystem::path> roots(Descriptor->ContentRoots.begin(), Descriptor->ContentRoots.end());
         Adopted = AdoptAssetIds(roots, [this](const ProjectFile& file) { return IsAsset(file); }, AdoptionFailures);
-        CookedFoldersInUse = OpenCookedFolders(roots, Host.Logging().GetLogger<ProjectSession>());
+        CookedFoldersInUse = ClearAndHoldCookedFolders(roots, Host.Logging().GetLogger<ProjectSession>());
         (void)MountProjectContent(*Descriptor, assets, Host.Logging(), &Host.Jobs());
     }
 #ifdef SENCHA_ENABLE_UI

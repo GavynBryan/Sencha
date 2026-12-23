@@ -50,8 +50,8 @@ namespace
         if (!cooked.SourceId.IsValid())
             return forgotten;
         for (const auto& [key, entry] : index.Entries())
-            if (std::error_code ec; key.Source != cooked.SourceRelPath && entry.SourceId == cooked.SourceId
-                && !IsInWorldGeneration(key.Target) && !std::filesystem::exists(assetsRoot / key.Source, ec))
+            if (key.Source != cooked.SourceRelPath && entry.SourceId == cooked.SourceId
+                && !IsInWorldGeneration(key.Target) && IsSourceGone({ &assetsRoot, 1 }, key.Source))
                 forgotten.push_back(entry);
         for (const CookedSourceEntry& entry : forgotten)
             index.Erase({ entry.SourceRelPath, entry.Target });
@@ -274,6 +274,11 @@ bool StageDocumentReceipt(const DocumentCookContext& ctx, std::string_view sourc
     if (!SaveDocumentCookReceipt(transaction.Stage(paths.Receipt), receipt, &cookError))
     {
         result.Error = "CookDocument: " + cookError;
+        return false;
+    }
+    if (!NameCookState(ctx.AssetsRoot, sourceRel, transaction))
+    {
+        result.Error = "CookDocument: could not write '" + CookStateFolder(ctx.AssetsRoot, sourceRel).generic_string() + "'";
         return false;
     }
     return true;

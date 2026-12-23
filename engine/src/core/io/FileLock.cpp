@@ -19,7 +19,7 @@ namespace
 enum class Wanted : std::uint8_t
 {
     Shared,
-    Alone,
+    Exclusive,
 };
 
 #if defined(_WIN32)
@@ -30,7 +30,7 @@ std::optional<std::intptr_t> Take(const std::filesystem::path& file, Wanted want
     if (handle == INVALID_HANDLE_VALUE)
         return std::nullopt;
     OVERLAPPED from{};
-    const DWORD how = wanted == Wanted::Alone ? LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY : 0;
+    const DWORD how = wanted == Wanted::Exclusive ? LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY : 0;
     if (::LockFileEx(handle, how, 0, 1, 0, &from) != 0)
         return reinterpret_cast<std::intptr_t>(handle);
     ::CloseHandle(handle);
@@ -49,7 +49,7 @@ std::optional<std::intptr_t> Take(const std::filesystem::path& file, Wanted want
         return std::nullopt;
     int taken = 0;
     do
-        taken = ::flock(handle, wanted == Wanted::Alone ? LOCK_EX | LOCK_NB : LOCK_SH);
+        taken = ::flock(handle, wanted == Wanted::Exclusive ? LOCK_EX | LOCK_NB : LOCK_SH);
     while (taken != 0 && errno == EINTR);
     if (taken == 0)
         return handle;
@@ -70,9 +70,9 @@ std::optional<FileLock> FileLock::Share(const std::filesystem::path& file)
     return handle ? std::optional(FileLock(*handle)) : std::nullopt;
 }
 
-std::optional<FileLock> FileLock::TryAlone(const std::filesystem::path& file)
+std::optional<FileLock> FileLock::TryExclusive(const std::filesystem::path& file)
 {
-    const std::optional<std::intptr_t> handle = Take(file, Wanted::Alone);
+    const std::optional<std::intptr_t> handle = Take(file, Wanted::Exclusive);
     return handle ? std::optional(FileLock(*handle)) : std::nullopt;
 }
 

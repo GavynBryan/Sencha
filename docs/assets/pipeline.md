@@ -154,8 +154,8 @@ reference names the id first and the path second.
   duplicate and delete are these steps. A file imported from outside is a
   copy too: it states its new path's id, never one it came with. The asset stack follows each step as a fresh mount would
   have found the files (`MountProjectFileChange`): a file gone loses its record
-  and its cooked index entry (`ForgetImportedSource`), whose artifact bytes
-  stay for content-hash dedup; a file appeared is registered, and imported when
+  and its cooked index entry (`ForgetImportedSource`), and the files only that
+  entry named; a file appeared is registered, and imported when
   an importer claims it.
 - **The known limit.** An asset named by C++ code resolves by path; moving it
   needs the code changed.
@@ -402,18 +402,25 @@ drops the entry of where it was cooked by itself.
 
 What a bake made is kept apart from that, in
 `.cooked/.cook-state/<source hash>/<step>/<fingerprint>/` with a `step.json` that
-describes it. The fingerprint covers all the step read, so any target that needs
-the same bake copies it instead of baking again. The four used last of each step
-are kept (`kMaxKeptBakes`); a level that needs an older one bakes it again.
+describes it; `source.txt` in the source's folder says whose it is. The
+fingerprint covers all the step read, so any target that needs the same bake
+copies it instead of baking again. The four used last of each step are kept
+(`kMaxKeptBakes`); a level that needs an older one bakes it again.
 
 A saved prefab recooks the scenes composed from it that are cooked by themselves.
 A scene cooked only as a world's zone waits for the world's next cook.
 
 #### What is deleted, and when
 
-Only a file an index entry named is deleted, never one found lying in `.cooked`,
-which a person may have put there. A file another entry still names stays. The
-index is saved without an entry before the entry's files go.
+Of the published files, only one an index entry named is deleted, never one found
+lying in `.cooked`, which a person may have put there. A file another entry still
+names stays. The index is saved without an entry before the entry's files go. The
+cook's own folders, `.cook-state` and `.staging`, hold nothing else and are cleared
+whole.
+
+A source is gone when none of the project's content roots holds it. A root that
+cannot be read answers for none of its sources, and a cooked folder with no source
+at all beside it is left as it is.
 
 | When | What goes |
 | --- | --- |
@@ -423,10 +430,11 @@ index is saved without an entry before the entry's files go.
 | A project is opened, in Kyusu or by the command-line cook | What sources that are gone published; what is kept for scenes that are gone; every unfinished cook in `.staging`. |
 
 Opening a project clears only when no other Kyusu or command-line cook has it
-open, which `.cooked/.lock` tells (`OpenCookedFolders`). A game started by hand
+open, which `.cooked/.lock` tells (`ClearAndHoldCookedFolders`). A game started by hand
 does not hold it. An index of another version names nothing, so nothing published
 is cleared by it. A branch without a level counts as the level being gone: going
-back to it cooks the level again.
+back to it cooks the level again. So does a level opened from outside the project's
+content. A prefab brought back from the trash is cooked by the next Play.
 
 A packaged game leaves out `.cook-state`, `.staging`, `.lock`, `.trash` and per-user state.
 

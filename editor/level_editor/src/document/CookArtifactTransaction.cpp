@@ -4,6 +4,7 @@
 #include <core/assets/AssetRegistry.h>
 #include <core/hash/ContentHash.h>
 
+#include <algorithm>
 #include <chrono>
 #include <format>
 
@@ -93,6 +94,9 @@ bool CookArtifactTransaction::Commit(std::string* error)
 {
     if (Finished)
         return Fail(error, "cook artifact transaction is already finished");
+
+    // Last, so a commit cut short leaves files too many and never an index naming one that is gone.
+    std::ranges::stable_partition(Entries, [](const Entry& entry) { return !entry.Withdrawn; });
 
     std::error_code ec;
     for (Entry& entry : Entries)

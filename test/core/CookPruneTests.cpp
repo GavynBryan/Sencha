@@ -48,7 +48,7 @@ namespace
 
         std::size_t Prune()
         {
-            const std::vector<CookedSourceEntry> dropped = DropGoneSources(Index, Root);
+            const std::vector<CookedSourceEntry> dropped = DropGoneSources(Index, { &Root, 1 });
             DeleteDroppedArtifacts(dropped, Index, Root);
             return dropped.size();
         }
@@ -72,6 +72,19 @@ TEST_F(CookPruneTest, OnlyAGoneSourceLosesItsEntryAndItsFiles)
     EXPECT_TRUE(fs::exists(Root / ".cooked/levels/a/m.smesh"));
     EXPECT_FALSE(fs::exists(Root / ".cooked/levels/b/m.smesh"));
     EXPECT_TRUE(fs::exists(Root / ".cooked/levels/c/m.smesh"));
+}
+
+TEST_F(CookPruneTest, ASourceIsGoneOnlyWhenEveryRootSaysSo)
+{
+    Touch("assets/levels/here.sscene");
+    Touch("shared/levels/there.sscene");
+    const fs::path roots[] = { Root / "assets", Root / "shared" };
+    EXPECT_FALSE(IsSourceGone(roots, "levels/here.sscene"));
+    EXPECT_FALSE(IsSourceGone(roots, "levels/there.sscene"));
+    EXPECT_TRUE(IsSourceGone(roots, "levels/nowhere.sscene"));
+
+    const fs::path withOneAway[] = { Root / "assets", Root / "unplugged" };
+    EXPECT_FALSE(IsSourceGone(withOneAway, "levels/nowhere.sscene"));
 }
 
 TEST_F(CookPruneTest, AGoneSourceLeavesItsZoneToTheWorldThatLoadsIt)

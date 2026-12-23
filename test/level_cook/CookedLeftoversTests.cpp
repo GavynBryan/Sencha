@@ -56,6 +56,7 @@ protected:
         const fs::path folder =
             CookStateFolder(Root, source) / CookStepIds::DirectLightmap / std::format("{:016x}", fingerprint);
         fs::create_directories(folder);
+        EXPECT_TRUE(WriteFileText(CookStateFolder(Root, source) / "source.txt", source));
         EXPECT_TRUE(WriteFileText(folder / "step.json", JsonStringify(WriteCookStepReceipt(step), true)));
         fs::last_write_time(folder / "step.json", fs::file_time_type::clock::now() - std::chrono::days(daysAgo));
         return folder;
@@ -75,7 +76,7 @@ protected:
 
     [[nodiscard]] std::string IndexFile() const { return (Root / ".cooked/index.json").generic_string(); }
 
-    [[nodiscard]] std::vector<FileLock> Open() { return OpenCookedFolders({ &Root, 1 }, Logging.GetLogger<CookedLeftoversTest>()); }
+    [[nodiscard]] std::vector<FileLock> Open() { return ClearAndHoldCookedFolders({ &Root, 1 }, Logging.GetLogger<CookedLeftoversTest>()); }
 
     fs::path Root;
     LoggingProvider Logging;
@@ -110,6 +111,28 @@ TEST_F(CookedLeftoversTest, AnIndexThatCannotBeReadClearsNothingPublished)
     EXPECT_TRUE(fs::exists(bake));
 }
 
+TEST_F(CookedLeftoversTest, ACookedFolderWithNoSourceBesideItIsLeftAsItIs)
+{
+    Record("levels/shipped.sscene", "levels/shipped.smap");
+    (void)Open();
+    EXPECT_TRUE(fs::exists(Root / ".cooked/levels/shipped.smap"));
+}
+
+TEST_F(CookedLeftoversTest, ALevelInAnotherContentRootKeepsWhatItPublished)
+{
+    const fs::path shared = Root / "shared";
+    Write("shared/levels/there.sscene");
+    Record("levels/hall.sscene", "levels/hall.smap");
+    Record("levels/there.sscene", "levels/there.smap");
+    const fs::path bake = KeepBake("levels/there.sscene", 1, 0);
+
+    const fs::path roots[] = { Root, shared };
+    EXPECT_EQ(ClearAndHoldCookedFolders(roots, Logging.GetLogger<CookedLeftoversTest>()).size(), 2u);
+
+    EXPECT_TRUE(fs::exists(Root / ".cooked/levels/there.smap"));
+    EXPECT_TRUE(fs::exists(bake));
+}
+
 TEST_F(CookedLeftoversTest, KeptBakesOfAGoneLevelAndUnfinishedCooksAreCleared)
 {
     const fs::path live = KeepBake("levels/hall.sscene", 1, 0);
@@ -127,6 +150,7 @@ TEST_F(CookedLeftoversTest, KeptBakesOfAGoneLevelAndUnfinishedCooksAreCleared)
 
 TEST_F(CookedLeftoversTest, NothingIsClearedWhileAnotherHasTheProjectOpen)
 {
+    Record("levels/hall.sscene", "levels/hall.smap");
     Record("levels/gone.sscene", "levels/gone.smap");
     const std::optional<FileLock> other = FileLock::Share(Root / ".cooked/.lock");
     ASSERT_TRUE(other);
@@ -138,6 +162,7 @@ TEST_F(CookedLeftoversTest, NothingIsClearedWhileAnotherHasTheProjectOpen)
 TEST_F(CookedLeftoversTest, AProjectHeldOpenIsNotClearedByTheNext)
 {
     const std::vector<FileLock> first = Open();
+    Record("levels/hall.sscene", "levels/hall.smap");
     Record("levels/gone.sscene", "levels/gone.smap");
 
     (void)Open();
@@ -149,14 +174,14 @@ TEST_F(CookedLeftoversTest, FourBakesOfAStepAreKeptAndTheOneUsedLongestAgoGoes)
     std::vector<fs::path> bakes;
     for (int i = 0; i < static_cast<int>(kMaxKeptBakes); ++i)
         bakes.push_back(KeepBake("levels/hall.sscene", 1 + i, i));
-    EXPECT_EQ(DeleteUnusedKeptSteps(CookStateFolder(Root, "levels/hall.sscene")), 0u);
+    EXPECT_EQ(DeleteSurplusKeptSteps(CookStateFolder(Root, "levels/hall.sscene")), 0u);
     for (const fs::path& bake : bakes)
         EXPECT_TRUE(fs::exists(bake)) << bake;
 
     // The oldest is used again, so the one before it is now the oldest.
     MarkKeptStepUsed(Root, "levels/hall.sscene", CookStepIds::DirectLightmap, kMaxKeptBakes);
     KeepBake("levels/hall.sscene", 99, 0);
-    EXPECT_GT(DeleteUnusedKeptSteps(CookStateFolder(Root, "levels/hall.sscene")), 0u);
+    EXPECT_GT(DeleteSurplusKeptSteps(CookStateFolder(Root, "levels/hall.sscene")), 0u);
     EXPECT_FALSE(fs::exists(bakes[kMaxKeptBakes - 2]));
     EXPECT_TRUE(fs::exists(bakes[kMaxKeptBakes - 1]));
 }
@@ -168,7 +193,7 @@ TEST_F(CookedLeftoversTest, ABakeThisBuildCannotUseTakesNoPlaceAndGoes)
     fs::create_directories(empty);
     const fs::path usable = KeepBake("levels/hall.sscene", 3, 30);
 
-    (void)DeleteUnusedKeptSteps(CookStateFolder(Root, "levels/hall.sscene"));
+    (void)DeleteSurplusKeptSteps(CookStateFolder(Root, "levels/hall.sscene"));
 
     EXPECT_FALSE(fs::exists(stale));
     EXPECT_FALSE(fs::exists(empty));

@@ -3,6 +3,7 @@
 #include <assets/cook/CookedCache.h>
 #include <core/assets/AssetRegistry.h>
 
+#include <algorithm>
 #include <set>
 #include <system_error>
 
@@ -16,12 +17,21 @@ bool IsInCookedFolder(const std::filesystem::path& file)
 }
 } // namespace
 
-std::vector<CookedSourceEntry> DropGoneSources(CookedCacheIndex& index, const std::filesystem::path& assetsRoot)
+bool IsSourceGone(std::span<const std::filesystem::path> contentRoots, std::string_view sourceRel)
+{
+    return std::ranges::all_of(contentRoots, [&](const std::filesystem::path& root) {
+        std::error_code ec;
+        return std::filesystem::is_directory(root, ec) && !std::filesystem::exists(root / sourceRel, ec) && !ec;
+    });
+}
+
+std::vector<CookedSourceEntry> DropGoneSources(CookedCacheIndex& index,
+                                               std::span<const std::filesystem::path> contentRoots)
 {
     std::set<std::string> gone;
     std::vector<CookedSourceEntry> dropped;
     for (const auto& [key, entry] : index.Entries())
-        if (std::error_code ec; !std::filesystem::exists(assetsRoot / key.Source, ec) && !ec)
+        if (IsSourceGone(contentRoots, key.Source))
         {
             gone.insert(key.Source);
             dropped.push_back(entry);

@@ -11,6 +11,7 @@
 #include <core/json/JsonStringify.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <format>
 #include <functional>
 #include <ranges>
@@ -30,6 +31,7 @@ namespace
     }
 
     constexpr const char* kKeptStepFileName = "step.json";
+    constexpr const char* kStateSourceFileName = "source.txt";
 
     // The step a folder says it keeps, when this build would still use it.
     std::optional<CookStepReceipt> ReadKeptStep(const std::filesystem::path& folder)
@@ -134,7 +136,7 @@ void MarkKeptStepUsed(const std::filesystem::path& assetsRoot, std::string_view 
                                      std::filesystem::file_time_type::clock::now(), ec);
 }
 
-std::size_t DeleteUnusedKeptSteps(const std::filesystem::path& stateFolder)
+std::size_t DeleteSurplusKeptSteps(const std::filesystem::path& stateFolder)
 {
     using LastUsed = std::pair<std::filesystem::file_time_type, std::filesystem::path>;
     std::vector<std::filesystem::path> unused;
@@ -161,6 +163,20 @@ std::size_t DeleteUnusedKeptSteps(const std::filesystem::path& stateFolder)
 std::filesystem::path CookStateFolder(const std::filesystem::path& assetsRoot, std::string_view sourceRel)
 {
     return assetsRoot / StateFolder(sourceRel);
+}
+
+bool NameCookState(const std::filesystem::path& assetsRoot, std::string_view sourceRel,
+                   CookArtifactTransaction& transaction)
+{
+    return WriteFileText(transaction.Stage(CookStateFolder(assetsRoot, sourceRel) / kStateSourceFileName), sourceRel);
+}
+
+std::optional<std::string> SourceOfCookState(const std::filesystem::path& stateFolder)
+{
+    std::vector<std::byte> bytes;
+    if (!ReadFileBytes(stateFolder / kStateSourceFileName, bytes))
+        return std::nullopt;
+    return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
 }
 
 bool KeepCookStep(

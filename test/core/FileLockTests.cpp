@@ -33,21 +33,21 @@ TEST_F(FileLockTest, ManyShareItAndNoneThenHasItAlone)
     std::optional<FileLock> first = FileLock::Share(File);
     std::optional<FileLock> second = FileLock::Share(File);
     ASSERT_TRUE(first && second);
-    EXPECT_FALSE(FileLock::TryAlone(File));
+    EXPECT_FALSE(FileLock::TryExclusive(File));
     first.reset();
-    EXPECT_FALSE(FileLock::TryAlone(File));
+    EXPECT_FALSE(FileLock::TryExclusive(File));
     second.reset();
-    EXPECT_TRUE(FileLock::TryAlone(File));
+    EXPECT_TRUE(FileLock::TryExclusive(File));
 }
 
 TEST_F(FileLockTest, OneHasItAloneUntilItGoes)
 {
-    std::optional<FileLock> alone = FileLock::TryAlone(File);
+    std::optional<FileLock> alone = FileLock::TryExclusive(File);
     ASSERT_TRUE(alone);
-    EXPECT_FALSE(FileLock::TryAlone(File));
+    EXPECT_FALSE(FileLock::TryExclusive(File));
     FileLock moved = std::move(*alone);
     alone.reset();
-    EXPECT_FALSE(FileLock::TryAlone(File)) << "the one moved to holds it";
+    EXPECT_FALSE(FileLock::TryExclusive(File)) << "the one moved to holds it";
     {
         const FileLock last = std::move(moved);
     }
@@ -57,5 +57,5 @@ TEST_F(FileLockTest, OneHasItAloneUntilItGoes)
 TEST_F(FileLockTest, AFolderThatIsNotThereHasNoLock)
 {
     EXPECT_FALSE(FileLock::Share(File / "none" / ".lock"));
-    EXPECT_FALSE(FileLock::TryAlone(File / "none" / ".lock"));
+    EXPECT_FALSE(FileLock::TryExclusive(File / "none" / ".lock"));
 }

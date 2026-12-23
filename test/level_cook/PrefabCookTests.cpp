@@ -6,16 +6,19 @@
 
 #include "brush/BrushOps.h"
 #include "document/BrushComponents.h"
+#include "document/CookedLeftovers.h"
 #include "document/DocumentCook.h"
 #include "document/DocumentRecook.h"
 #include "document/EditorDocument.h"
 #include "document/DocumentSerialization.h"
+#include "document/PublishedCook.h"
 #include "CookedSmapReaders.h"
 
 #include <assets/cook/CookedCache.h>
 #include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/json/JsonValue.h>
+#include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 #include <project/ProjectFiles.h>
 #include <render/PointLightComponent.h>
@@ -234,6 +237,25 @@ TEST_F(PrefabCookTest, AMovedPrefabTakesItsIdFromWhereItWas)
     const AssetRecord* named = assets.Registry.FindById(AssetId{ 0xa11ce });
     ASSERT_NE(named, nullptr);
     EXPECT_EQ(named->Path, "asset://prefabs/lamps/bulb.smap");
+}
+
+TEST_F(PrefabCookTest, APrefabInALinkedFolderIsCookedUnderTheNameContentGivesIt)
+{
+    const fs::path library = fs::path(Root.string() + "_library");
+    fs::create_directories(library);
+    std::error_code linked;
+    fs::create_directory_symlink(library, Root / "prefabs", linked);
+    if (linked)
+        GTEST_SKIP() << "this system makes no links: " << linked.message();
+    const fs::path bolt = AuthorPrefab("prefabs/bolt.sscene", Vec3d{ 0, 1, 0 });
+    ASSERT_TRUE(CookDocument(bolt, Root, 16.0).Success);
+
+    EditorDocument opened(Logging);
+    ASSERT_TRUE(LoadDocumentForCook(opened, bolt, Root, nullptr));
+    EXPECT_EQ(StandaloneCookSource(opened, "bolt"), "prefabs/bolt.sscene");
+    const std::vector<FileLock> held = ClearAndHoldCookedFolders({ &Root, 1 }, Logging.GetLogger<PrefabCookTest>());
+    EXPECT_TRUE(fs::exists(Root / ".cooked/prefabs/bolt.smap"));
+    fs::remove_all(library);
 }
 
 TEST_F(PrefabCookTest, ASceneCookedOnlyForAWorldIsLeftToTheWorldWhenItsBaseIsSaved)

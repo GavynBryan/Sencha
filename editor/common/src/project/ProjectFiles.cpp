@@ -123,17 +123,6 @@ std::vector<ProjectFile> ScanProjectFiles(std::span<const std::filesystem::path>
     return files;
 }
 
-std::vector<std::filesystem::path> ListProjectFiles(std::span<const std::filesystem::path> roots,
-                                                    std::string_view extension)
-{
-    std::vector<std::filesystem::path> files;
-    ForEachContentFile(roots, [&](const std::filesystem::path&, const std::filesystem::path& file) {
-        if (ExtensionOf(file) == extension)
-            files.push_back(file);
-    });
-    return files;
-}
-
 std::vector<ProjectFile> ScanProjectFilesOfSubtype(std::span<const std::filesystem::path> roots,
                                                    std::string_view subtype)
 {

@@ -3362,7 +3362,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   leaves the last one, so `_world-generations/` grows with every edit, and a
   packaged game carries every copy. Opening a project clears what other cooks
   leave behind and passes these over. So it does the files of a deleted world.
-- **Where:** `OpenCookedFolders` (`editor/level_editor/src/document/CookedLeftovers.cpp`);
+- **Where:** `ClearAndHoldCookedFolders` (`editor/level_editor/src/document/CookedLeftovers.cpp`);
   `UnneededArtifacts` (`assets/cook/CookPrune.h`) skips them.
 - **Fix:** read each cooked world, keep what its scenes reach and what the index
   records for them, and delete the rest of that world's folder. A world that

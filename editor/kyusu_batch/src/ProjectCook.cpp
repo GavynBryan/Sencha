@@ -168,7 +168,7 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
     if (game.IsValid())
         RegisterGameDataAssets(*game.Instance, assets);
     const std::vector<std::filesystem::path> roots(project.ContentRoots.begin(), project.ContentRoots.end());
-    const std::vector<FileLock> cookedFoldersInUse = OpenCookedFolders(roots, logging.GetLogger<CookSession>());
+    const std::vector<FileLock> cookedFoldersInUse = ClearAndHoldCookedFolders(roots, logging.GetLogger<CookSession>());
     const bool imported = MountEngineAndProjectContent(project, assets, logging);
     if (!imported)
         out << "failed: a source asset did not import; the log names it\n";

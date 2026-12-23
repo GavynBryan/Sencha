@@ -11,14 +11,17 @@ class CookedCacheIndex;
 struct CookedArtifact;
 struct CookedSourceEntry;
 
-// Deleting what a cook wrote and nothing uses any more. Only a file an index
+// Deleting what a cook published and nothing uses any more. Only a file an index
 // entry named is ever deleted, never one found lying in the cooked folder: a
 // person may have put it there.
 
-// Drops the entry of every target of each source whose file is gone from
-// `assetsRoot`, and returns them.
+// Whether none of the project's content roots holds the source. False when one
+// of them cannot be asked: its drive is away, or it cannot be read.
+[[nodiscard]] bool IsSourceGone(std::span<const std::filesystem::path> contentRoots, std::string_view sourceRel);
+
+// Drops the entry of every target of each gone source, and returns them.
 [[nodiscard]] std::vector<CookedSourceEntry> DropGoneSources(CookedCacheIndex& index,
-                                                             const std::filesystem::path& assetsRoot);
+                                                             std::span<const std::filesystem::path> contentRoots);
 
 // What `dropped` named and nothing needs: not what `index` still names, nor what
 // a published world may still load (IsInWorldGeneration).

@@ -86,7 +86,7 @@ void TidyKeptSteps(const std::filesystem::path& assetsRoot, std::string_view sou
         if (*reused)
             MarkKeptStepUsed(assetsRoot, sourceRel, (*reused)->StepId,
                              DocumentCookStepFingerprint(fingerprints, (*reused)->StepId));
-    DeleteUnusedKeptSteps(CookStateFolder(assetsRoot, sourceRel));
+    DeleteSurplusKeptSteps(CookStateFolder(assetsRoot, sourceRel));
 }
 
 // A cook with nothing to do still reports what the brushes and the acoustics it kept are like.

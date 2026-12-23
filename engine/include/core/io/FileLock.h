@@ -13,7 +13,7 @@ public:
     // Waits for a holder that has it alone; any number share it.
     [[nodiscard]] static std::optional<FileLock> Share(const std::filesystem::path& file);
     // Nothing when anyone holds it, in this process or another.
-    [[nodiscard]] static std::optional<FileLock> TryAlone(const std::filesystem::path& file);
+    [[nodiscard]] static std::optional<FileLock> TryExclusive(const std::filesystem::path& file);
 
     FileLock(FileLock&& other) noexcept;
     FileLock& operator=(FileLock&& other) noexcept;
