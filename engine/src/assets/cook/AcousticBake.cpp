@@ -4,6 +4,7 @@
 #include "AcousticCellDivision.h"
 #include "AcousticNodeGrouping.h"
 #include "AcousticOpeningMeasure.h"
+#include "AcousticPartings.h"
 
 #include <algorithm>
 #include <cassert>
@@ -103,37 +104,59 @@ namespace
         }
         return nodes;
     }
+
+    AcousticBakeResult BakeAround(const AcousticBakeInput& input, std::span<const ApertureFrame> partings,
+                                  const AcousticBakeParams& params, JobSystem* jobs)
+    {
+        const DividedCells divided = DivideAroundSurfaces(input.Geometry.Triangles(), partings, input.Zone,
+                                                          params.SmallestCell, params.MaxCells, jobs);
+        const AirGraph graph = BuildAirGraph(divided, input.Geometry, partings, jobs);
+        const AirGrouping grouping = GroupAirPoints(graph, divided, input.Geometry, jobs);
+
+        AcousticBakeResult result;
+        result.NodeCount = grouping.NodeCount;
+        result.CellCount = static_cast<std::uint32_t>(divided.Cubes.size());
+        result.SmallestCell = divided.SmallestCell;
+        if (grouping.NodeCount > params.MaxNodes)
+        {
+            result.Status = AcousticBakeStatus::TooManyNodes;
+            return result;
+        }
+
+        AcousticZone& zone = result.Zone;
+        zone.OwnSurfaceCount = input.OwnTriangleCount;
+        zone.SurfaceMaterials.assign(input.Materials.begin(), input.Materials.end());
+        zone.SurfaceMaterials.resize(input.OwnTriangleCount, 0);
+        zone.Surfaces.Build(SurfacesToKeep(input));
+        zone.Cells = NameCells(divided, graph, grouping);
+        zone.Nodes = DescribeNodes(graph, divided, grouping);
+        MeasuredOpenings measured = MeasureOpenings(graph, divided, grouping, zone, partings, jobs);
+        zone.Openings = std::move(measured.Openings);
+        result.GapsLeftOut = measured.GapsLeftOut;
+        return result;
+    }
+
+    // Whether the partings are what a limit was reached for.
+    bool IsWorseThan(const AcousticBakeResult& parted, const AcousticBakeResult& whole)
+    {
+        return whole.Status == AcousticBakeStatus::Baked
+            && (parted.Status != AcousticBakeStatus::Baked || parted.SmallestCell > whole.SmallestCell);
+    }
 }
 
 AcousticBakeResult BakeAcousticZone(const AcousticBakeInput& input, const AcousticBakeParams& params, JobSystem* jobs)
 {
     AssertCanBake(input, params);
-    AcousticBakeResult result;
     if (!input.Zone.IsValid())
-        return result;
-    const DividedCells divided = DivideAroundSurfaces(input.Geometry.Triangles(), input.Zone, params.SmallestCell,
-                                                params.MaxCells, jobs);
-    const AirGraph graph = BuildAirGraph(divided, input.Geometry, jobs);
-    const AirGrouping grouping = GroupAirPoints(graph, divided, input.Geometry, jobs);
-
-    result.NodeCount = grouping.NodeCount;
-    result.CellCount = static_cast<std::uint32_t>(divided.Cubes.size());
-    result.SmallestCell = divided.SmallestCell;
-    if (grouping.NodeCount > params.MaxNodes)
-    {
-        result.Status = AcousticBakeStatus::TooManyNodes;
-        return result;
-    }
-
-    AcousticZone& zone = result.Zone;
-    zone.OwnSurfaceCount = input.OwnTriangleCount;
-    zone.SurfaceMaterials.assign(input.Materials.begin(), input.Materials.end());
-    zone.SurfaceMaterials.resize(input.OwnTriangleCount, 0);
-    zone.Surfaces.Build(SurfacesToKeep(input));
-    zone.Cells = NameCells(divided, graph, grouping);
-    zone.Nodes = DescribeNodes(graph, divided, grouping);
-    MeasuredOpenings measured = MeasureOpenings(graph, divided, grouping, zone, jobs);
-    zone.Openings = std::move(measured.Openings);
-    result.GapsLeftOut = measured.GapsLeftOut;
-    return result;
+        return {};
+    const std::vector<ApertureFrame> partings = FindShutPartings(input.Partings, input.Geometry, params.SmallestCell);
+    AcousticBakeResult parted = BakeAround(input, partings, params, jobs);
+    const bool atLimit = parted.Status != AcousticBakeStatus::Baked || parted.SmallestCell > params.SmallestCell;
+    if (partings.empty() || !atLimit)
+        return parted;
+    AcousticBakeResult whole = BakeAround(input, {}, params, jobs);
+    if (!IsWorseThan(parted, whole))
+        return parted;
+    whole.PartingsLeftOut = static_cast<std::uint32_t>(partings.size());
+    return whole;
 }

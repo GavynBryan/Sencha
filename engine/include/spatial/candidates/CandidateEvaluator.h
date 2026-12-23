@@ -29,11 +29,13 @@ public:
                                               CandidateResultBuffer& results,
                                               CandidateTrace* trace = nullptr);
 
+    // Whether `scratch` holds what a run of `evaluation` may ask for; one it does not is never run.
+    [[nodiscard]] static bool Fits(const CandidateEvaluation& evaluation, const CandidateScratch& scratch);
+
 private:
     friend class CandidateRun;
 
     [[nodiscard]] bool IsCurrent(const CandidateEvaluation& evaluation) const;
-    [[nodiscard]] static bool Fits(const CandidateEvaluation& evaluation, const CandidateScratch& scratch);
     [[nodiscard]] static bool SlotsBound(const CandidateEvaluation& evaluation, const CandidateContext& context);
 
     void RunCriterion(CandidateRun& run, std::uint32_t criterion);

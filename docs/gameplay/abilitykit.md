@@ -508,6 +508,10 @@ to an action or not), and of two at that priority the one granted first. Its
 optional `source` takes only a grant that source supplied. `ability.grant` takes
 the same optional `source`.
 
+The starts a pass turned away are in the World's `AbilityRequestRefusals`, each with
+its actor, ability and `AbilityRefusal`, until the next pass begins. An asker that
+runs before the ability pass reads there what became of last tick's requests.
+
 A request of kind `ActivateEntry` starts a grant entry the actor is not
 granted, from a `source`: what a menu's "use" does with an item's ability. The
 pass grants the entry as `Transient` and starts it, with the same admission,

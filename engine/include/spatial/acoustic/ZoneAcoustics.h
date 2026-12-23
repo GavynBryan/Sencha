@@ -30,12 +30,23 @@ struct LoadedAcousticZone
 struct BlockedRectangle
 {
     ZoneId Zone;
+    std::uint32_t From = kNoAcousticNode;
     ZoneId ToZone; // another where it joins two
+    std::uint32_t To = kNoAcousticNode;
     std::uint32_t Rectangle = 0;
-    ApertureFrame Frame;
+    ApertureFrame Frame; // its normal from From to To
+    float Along = 0.0f;  // metres past Frame's plane where the blocker stands
     AcousticLoss Loss;
     EntityId Blocker; // what covers most of it: one door can stand in several, where zones overlap
     float DecibelsWalked = 0.0f; // when BlockingVersion last changed for it
+
+    // Whether `position` is in the doorway or within a metre of it, where the blocker's plane and not the
+    // wall's says which side it is on.
+    [[nodiscard]] bool IsBeside(const Vec3d& position) const;
+    // Whether it is on From's side of the blocker.
+    [[nodiscard]] bool IsBefore(const Vec3d& position) const;
+    // Whether a straight line from one to the other has to go through the blocker.
+    [[nodiscard]] bool StandsBetween(const Vec3d& a, const Vec3d& b) const;
 };
 
 // A resource of the World: the acoustics of every zone attached now that was cooked with some.
@@ -57,9 +68,9 @@ public:
     void Put(ZoneId zone, LoadedAcousticZone loaded, std::span<const DockEndpoint> docks);
     void Remove(ZoneId zone);
 
-    // Has what stands in the rectangle of `way`, one of the zone's own, take `loss` from sound both ways, `blocker`
-    // being the entity that covers most of it. No loss clears it.
-    void Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker);
+    // Has `blocker`, standing `along` metres past the plane of `way`, one of the zone's own, take `loss` from
+    // sound through it both ways. No loss clears it.
+    void Block(ZoneId zone, const AcousticWay& way, const AcousticLoss& loss, EntityId blocker, float along = 0.0f);
     [[nodiscard]] std::span<const BlockedRectangle> BlockedRectangles() const { return CurrentlyBlocked; }
     // Another number once an opening is blocked so much more or less that the best way round may be another.
     [[nodiscard]] std::uint64_t BlockingVersion() const { return CurrentBlocking; }

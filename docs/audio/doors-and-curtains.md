@@ -9,7 +9,13 @@ give the entity that is the door:
 
 Nothing says whether the door is open. The engine measures how much of the doorway the collider covers, so a door
 ajar, a shutter halfway up, a door torn off and a crate pushed into a vent all sound as they look. There is no need
-to cook again.
+to cook again when a door moves in the game.
+
+**Place a door where it stands shut.** The cook then puts an opening there, also in the middle of a long corridor or
+a bunker's thick wall, where it would find none by itself. A door that is placed open or ajar and slides shut in such a
+passage muffles nothing. In an ordinary doorway it does not matter how the door is placed. Cook again after placing one
+elsewhere. A level cooks with the doors of the zones around it, so cook the world when a door stands where two
+zones overlap.
 
 | What it is | `decibels` |
 | --- | --- |
@@ -33,14 +39,22 @@ same doorway, or in doorways less than about half a metre apart, the stronger co
 - Only what stands in an opening the cook found, or within half a metre of the wall either side of it, muffles
   anything. **Acoustics** in Kyusu draws those openings. A crate in the middle of a room muffles nothing, however
   large it is.
-- A passage more than about a metre long, such as a doorway through a very thick wall, has its opening at one end. A
-  door in it more than half a metre from there muffles nothing. Put the door at the end where Kyusu draws the opening.
+- The cook makes an opening only for a flat box: one at most half as thick as it is wide and high. A crate or a round
+  hatch cover in a long passage muffles only near an opening that is there anyway.
+- In a long passage, a door gets an opening of its own only when it shuts the passage where it is placed, with less than
+  40 cm open at any edge.
+- Between a shut door and a second blocker of 10 dB or more in the same doorway, one of the two rooms can be heard as
+  if nothing were in the way. It takes a gap wide enough to stand in, and the opening lying nearer the second.
 - Level geometry needs no `SoundBlocker`. The cook already knows it ([acoustic-bake.md](acoustic-bake.md)).
 - A level that was not cooked with acoustics has no openings, so a `SoundBlocker` does nothing there.
 - A door only counts while its zone has physics. In a zone kept without it the doorway is open to sound.
 - **Listen From Here** in Kyusu takes every doorway to be clear.
 
 ## How it works
+
+The cook takes each placed `SoundBlocker` with a flat box as a *parting* (`CollectPartings`): the air on its two sides
+is never joined through it. When it shuts what it stands in they become two nodes with an opening between them
+([acoustic-bake.md](acoustic-bake.md)).
 
 `SoundBlockerSystem` (`engine/include/spatial/acoustic/SoundBlockerSystem.h`) runs after physics in every fixed tick, on
 servers too. A blocker that came, went, moved 2 cm, turned a degree or changed its `decibels` has the openings it
@@ -51,6 +65,16 @@ once at which of 8 by 8 places in it there is air on both sides, since a rectang
 `MeasureBlockers` then sends a ray through each of those. Each loses what the strongest blocker it meets stops, and the
 rectangle loses the average of them as energy: `-10 log10(mean of 10^(-decibels / 10))`. The highs are worked out the
 same way from one and a half times the decibels.
+
+The nodes on both sides of an opening meet somewhere in the wall, which need not be where the door is. So an opening
+also keeps how far along it the blocker that covers most of it stands, and whoever is in the doorway counts as being on
+their own side of that (`AcousticWalk::OnItsSideOfBlockers`). With an ear against a shut door you hear through the door,
+also with a curtain in between. The one that covers most can also be the door of the next doorway along, so where
+another that covers as much and stops at least 10 dB stands nearer the opening, that one is taken (`WhereShut`).
+
+A straight line meets the blocker when its ends are on different sides of it and it goes through the blocker's rectangle
+or the doorway's (`BlockedRectangle::StandsBetween`). The second is for a door hung off the wall, past whose edge a line
+can come out of the doorway.
 
 `AcousticZones::Block` keeps the answer on the opening, for both directions and for both zones where it joins two.
 [The acoustic query](acoustic-query.md) reads it from there. Where zones overlap, one door can stand in an opening of

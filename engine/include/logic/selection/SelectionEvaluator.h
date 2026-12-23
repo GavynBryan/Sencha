@@ -99,8 +99,9 @@ struct SelectionScratch
     std::vector<std::uint8_t> Qualified;
 };
 
-// One line per option: unavailable, its score, or what disqualified it.
-[[nodiscard]] std::string DescribeSelectionTrace(const SelectionTrace& trace);
+// One line per option of `table`, the table the trace was filled from: unavailable, its score, or
+// what disqualified it and the value it had.
+[[nodiscard]] std::string DescribeSelectionTrace(const SelectionTrace& trace, const SelectionTable& table);
 
 // Owner thread; a pure read of the World and the queries it asks.
 class SelectionEvaluator

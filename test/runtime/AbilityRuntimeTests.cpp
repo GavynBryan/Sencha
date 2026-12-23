@@ -11,6 +11,7 @@
 #include <effects/ActiveEffect.h>
 #include <abilities/AbilityKit.h>
 #include <abilities/AbilityRequestQueue.h>
+#include <abilities/AbilityRequestRefusals.h>
 #include <abilities/AbilityVerbs.h>
 #include <authored/AuthoredApi.h>
 #include <app/EngineVocabulary.h>
@@ -2747,4 +2748,53 @@ TEST_F(AbilityRuntime, AnEffectInstanceGrantsThroughEntriesOfItsOwn)
     EXPECT_EQ(Entities.TryGet<AbilityGrants>(actor)->Count, 1u);
     EXPECT_TRUE(holds(right, rightEntry));
     EXPECT_EQ(Entities.GetResource<AbilityEffectGrants>().InstanceCount(), 1u) << "the ended instance is forgotten";
+}
+
+TEST_F(AbilityRuntime, AStartAskedForAndRefusedIsReadableUntilTheNextPass)
+{
+    const AbilityId read = Define("asset://abilities/read_source.sdata", kReadSource);
+    const AbilityId charge = Define("asset://abilities/charge.sdata", kCharge);
+    const EntityId actor = Actor();
+    Grant(actor, charge);
+    AbilityRequestQueue& queue = Entities.GetResource<AbilityRequestQueue>();
+    queue.Push({ .Kind = AbilityRequestKind::Activate, .Actor = actor, .Ability = charge });
+    queue.Push({ .Kind = AbilityRequestKind::Activate, .Actor = actor, .Ability = read });
+    Step();
+    const std::vector<AbilityRequestRefusal>& refused = Entities.GetResource<AbilityRequestRefusals>().LastPass;
+    ASSERT_EQ(refused.size(), 1u) << "the start that went ahead is not among them";
+    EXPECT_EQ(refused.front().Actor, actor);
+    EXPECT_EQ(refused.front().Ability, read);
+    EXPECT_EQ(refused.front().Reason, AbilityRefusal::NotGranted);
+
+    Step();
+    EXPECT_TRUE(refused.empty()) << "a pass nobody asked anything of still begins it again";
+}
+
+TEST_F(AbilityRuntime, ARefusedEntryStartNamesTheAbilityOfItsEntry)
+{
+    const AbilityId read = Define("asset://abilities/read_source.sdata", kReadSource);
+    const EntityId actor = Actor();
+    const EntityId gone = Entities.CreateEntity();
+    Entities.DestroyEntity(gone);
+    const std::uint16_t entry = Entities.GetResource<AbilityGrantEntries>().Intern({ "used", read, {} });
+    Entities.GetResource<AbilityRequestQueue>().Push(
+        { .Kind = AbilityRequestKind::ActivateEntry, .Actor = actor, .Source = gone, .Entry = entry });
+    Step();
+    const std::vector<AbilityRequestRefusal>& refused = Entities.GetResource<AbilityRequestRefusals>().LastPass;
+    ASSERT_EQ(refused.size(), 1u);
+    EXPECT_EQ(refused.front().Ability, read);
+    EXPECT_EQ(refused.front().Reason, AbilityRefusal::NotGranted);
+}
+
+TEST_F(AbilityRuntime, AStartAskedForAnActorWithNoAbilitiesIsRefused)
+{
+    const AbilityId read = Define("asset://abilities/read_source.sdata", kReadSource);
+    const EntityId bare = Entities.CreateEntity();
+    AbilityRequestQueue& queue = Entities.GetResource<AbilityRequestQueue>();
+    queue.Push({ .Kind = AbilityRequestKind::Cancel, .Actor = bare, .Ability = read });
+    queue.Push({ .Kind = AbilityRequestKind::Activate, .Actor = bare, .Ability = read });
+    Step();
+    const std::vector<AbilityRequestRefusal>& refused = Entities.GetResource<AbilityRequestRefusals>().LastPass;
+    ASSERT_EQ(refused.size(), 1u) << "a cancel is nothing to refuse";
+    EXPECT_EQ(refused.front().Reason, AbilityRefusal::NotGranted);
 }
