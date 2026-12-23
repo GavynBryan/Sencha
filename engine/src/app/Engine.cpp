@@ -96,6 +96,7 @@
 #include <runtime/spawn/SceneSpawnService.h>
 #include <seat/SeatRegistration.h>
 #include <seat/SeatSystem.h>
+#include <spatial/acoustic/AcousticLinkSystem.h>
 #include <spatial/acoustic/AcousticVolumeSystem.h>
 #include <spatial/acoustic/SoundBlockerSystem.h>
 #include <world/ComponentRegistrar.h>
@@ -1552,6 +1553,8 @@ int Engine::Run(Game& game)
     // Before the game's hook, so a consumer orders itself after it.
     EngineSystems.Register<ResolvedLinksSystem>(*RuntimeWorldState, &ConsoleState->Registry(),
                                                 &LoggingState.GetLogger<ResolvedLinksSystem>());
+    EngineSystems.Register<AcousticLinkSystem>();
+    EngineSystems.After<AcousticLinkSystem, ResolvedLinksSystem>();
     EngineSystems.Register<GravityFrameLinesSystem>(ConsoleState->Registry());
 
     if (PresentsAWindow(Configuration))

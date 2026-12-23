@@ -2106,9 +2106,11 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Sight and hearing through a link
 
-- **What:** sight is a range and cone check and one straight ray; hearing is
-  straight-line distance. Neither follows a world link, so an observer standing
-  in front of an aperture is unaware of a target seen or heard through it.
+- **What:** sight is a range and cone check and one straight ray; a character's
+  hearing is straight-line distance. Neither follows a world link, so an observer standing
+  in front of an aperture is unaware of a target seen or heard through it. The player does
+  hear through one: `AcousticQuery` follows links, and hearing gets it by asking that query
+  (`docs/plans/audio.md`, stage 19).
   `ObservationMemory` holds world positions, and a relocation empties the
   relocated entity's memory.
 - **Where:** `SightScan::Run` (`engine/src/perception/SightScan.cpp`),
@@ -3607,8 +3609,29 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Fix:** read the cooked world once, put every zone it names with the docks
   `WorldPartitionIndex` gives, and name the open zone by its own id.
 - **Trigger:** the cooked world file (`.swmap`) reaching main, which changes how a
-  world names its scenes.
+  world names its scenes. Give it the links between zones then too (`LinksWithinFocus` finds those within one).
 - **Consumer:** designers of worlds split into zones.
+
+## Walking behind a world link with a doorway at its exit
+
+- **What:** a listener who crosses the middle behind a free-standing aperture hears a sound past a doorway 0.3 m from
+  the far aperture jump by up to 9 dB, and its highs by 17. From 2 m on it is 0.3 dB or less.
+- **Where:** `LeastRound` (`engine/src/spatial/acoustic/WayCrossing.cpp`). The shortest way round goes from one edge to
+  the other there, and the doorway's turn is counted from it.
+- **Fix:** keep a place on each side for the next opening to be turned from, in place of one.
+- **Trigger:** a level with a free-standing link and a doorway within a metre of its exit.
+- **Consumer:** sound through links.
+
+## A door in front of a world link
+
+- **What:** a `SoundBlocker` right in front of a world link's aperture does not muffle what comes through the link. One in
+  a doorway or at the mouth of a niche that the aperture lies behind does, since the acoustic bake has an opening there.
+- **Where:** `SoundBlockerSystem` (`engine/src/spatial/acoustic/SoundBlockerSystem.cpp`) passes over an `AcousticWay`
+  that has a `Mapping`. A link has a front at each end, and `BlockedRectangle` holds one place and one loss.
+- **Trigger:** the first level that shuts a door or draws a curtain against a link. First settle how a link is shut
+  ("Opening and closing a world link at run time"): one that its gate closes is not active, and then lets no sound
+  through as it is. A curtain is left, which takes a loss for each end, added up.
+- **Consumer:** levels that shut a portal off.
 
 ## Hearing a sound definition that no object plays
 
@@ -3649,3 +3672,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level whose sensor counts occupants that walk by themselves or come from
   another zone.
 - **Consumer:** counting plates and doors that a body holds open.
+
+## A decal or cut-out material from a second content root
+
+- **What:** a cook reads materials from the content root it cooks and from the engine's. A project may have more roots;
+  a material of another one is not found, so its decals are left out and its cut-out faces block light as if solid.
+  Meshes are read as the registry knows them and do not have this fault.
+- **Where:** `CookSourceFiles::FileOf` (`editor/level_editor/src/document/CookSourceFiles.cpp`). Reading materials
+  through their asset records too would remove it and the `SourceRoots` member.
+- **Why not now:** `FindMaterial` also serves cooks that have no registry; what those should read is a decision of its own.
+- **Trigger:** a project with a second content root that holds a decal or cut-out material, or the next change to how a
+  cook finds materials.
+
+## Baked light on a mesh stretched unevenly
+
+- **What:** the light bake turns a placed mesh's normals with the placement's matrix, which is wrong when its scale
+  differs from axis to axis: the baked light then falls as if the surface leaned another way.
+- **Where:** `GatherChartTriangles` (`editor/level_editor/src/document/DocumentLightmapBake.cpp`), placements only.
+- **Why not now:** it changes the baked light of levels that already place such meshes, so it wants pictures of its own.
+- **Trigger:** a stretched mesh with a lightmap UV set looking wrong once baked, or the next change to the placement bake.

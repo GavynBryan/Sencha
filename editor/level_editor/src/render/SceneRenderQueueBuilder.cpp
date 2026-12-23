@@ -3,15 +3,14 @@
 #include <render/outline/OutlineFrame.h>
 #include "EditorRenderEntityKey.h"
 
-#include "document/DocumentCookPaths.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/RecordedMesh.h"
 #include "render/EditorLightGather.h"
 
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/static_mesh/MeshGeometry.h>
-#include <assets/static_mesh/MeshLoader.h>
 #include <core/hash/Fnv1a.h>
 #include <core/io/FileBytes.h>
 #include <core/logging/Logger.h>
@@ -355,12 +354,12 @@ void SceneRenderQueueBuilder::SetLightmapPreview(const LightmapPreviewSource& so
     // exact for its lifetime -- the runtime does the same thing every frame.
     PropagateTransforms(registry->Components);
 
-    // The cooked triangles, for the wireframe: each distinct mesh read once
-    // from the file the cook wrote, then placed wherever the scene draws it.
+    // The cooked triangles, for the wireframe: each distinct mesh read once,
+    // then placed wherever the scene draws it.
     const World& world = registry->Components;
-    if (!source.ContentRoot.empty() && world.IsRegistered<StaticMeshComponent>()
-        && world.IsRegistered<WorldTransform>())
+    if (world.IsRegistered<StaticMeshComponent>() && world.IsRegistered<WorldTransform>())
     {
+        const std::shared_ptr<const AssetCatalog> catalog = Assets.CatalogSnapshot();
         std::unordered_map<std::uint64_t, std::size_t> edgesOf;
         world.ForEachComponent<StaticMeshComponent>(
             [&](EntityId entity, const StaticMeshComponent& renderer)
@@ -378,7 +377,7 @@ void SceneRenderQueueBuilder::SetLightmapPreview(const LightmapPreviewSource& so
                         return;
                     MeshGeometry geometry;
                     std::string error;
-                    if (LoadMeshFromFile(CookAssetFilePath(source.ContentRoot, path), geometry, &error))
+                    if (ReadRecordedMesh(catalog->FindByPath(path), geometry, error))
                         PreviewEdges.back().Lines = TriangleEdgeLines(geometry);
                     else
                         Log.Error("compiled view: could not read mesh '{}': {}", path, error);
